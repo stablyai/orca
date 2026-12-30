@@ -32831,7 +32831,8 @@
       "notStartedOver": "Je travaille encore sur votre dernière demande ou j’attends votre réponse. Renvoyez !new ensuite.",
       "cannotCompact": "Mon agent ne peut pas résumer une discussion. En message direct, !new en commence une nouvelle.",
       "compacted": "C’est fait. J’ai résumé cette discussion, nous avons de nouveau de la place.",
-      "compactCut": "Je me suis arrêté avant d’avoir résumé cette discussion. Renvoyez !compact."
+      "compactCut": "Je me suis arrêté avant d’avoir résumé cette discussion. Renvoyez !compact.",
+      "nothingToCompact": "Il n’y a encore rien à résumer."
     },
     "newChatWithAgent": "Nouveau chat avec {{name}} · {{agent}}",
     "upcoming": {

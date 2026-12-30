@@ -36,6 +36,8 @@ export function chatRuns(deps: {
 }) {
   // What each chat runs now, as its status row and its host's feed show it.
   const running = new Map<string, AgentJournalRenderItem>()
+  // Chats whose command was sent and has no turn yet: at work already.
+  const starting = new Set<string>()
   const rows = new Map<string, AgentStatusIpcPayload>()
   const paneListeners = new Set<(change: AgentPaneChange) => void>()
   const show = (id: string, state: 'working' | 'done') => {
@@ -58,6 +60,7 @@ export function chatRuns(deps: {
       ({ body }) => body.kind === 'message' && body.role === 'user'
     )!
     running.set(id, opener)
+    starting.delete(id)
     const startedAt = show(id, 'working')
     const turnItemId = `run-${startedAt}`
     const row = (body: object): AgentJournalRenderItem => ({
@@ -89,7 +92,7 @@ export function chatRuns(deps: {
       },
       end: (
         outcome: 'success' | 'failure' | 'interruption',
-        failure?: { kind: string; detail?: { text: string; audience: string } }
+        why?: { failure?: object; tone?: 'warning' }
       ) => {
         stop()
         const ended = row({
@@ -97,12 +100,12 @@ export function chatRuns(deps: {
           outcome
         })
         state.items = state.items.map((item) => (item.itemId === turnItemId ? ended : item))
-        if (failure) {
+        if (why) {
           state.items.push({
             ...ended,
             itemId: `why-${turnItemId}`,
             // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a failure row's own fields.
-            body: { kind: 'status', text: '', failure } as never,
+            body: { kind: 'status', text: '', ...why } as never,
             turnScope: { kind: 'turn', turnItemId }
           })
         }
@@ -113,7 +116,12 @@ export function chatRuns(deps: {
 
   return {
     running,
+    starting,
     published,
+    runsCommand: (id: string) => {
+      const body = running.get(id)?.body
+      return body?.kind === 'message' && body.command !== undefined
+    },
     runLatest,
     chat: {
       observeJournalPublications: (sessionId: string, observer: () => void) => {

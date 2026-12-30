@@ -139,7 +139,7 @@ export class ExternalConversationSeam {
       const asked = this.linkedChat(key)?.sessionId
       if (await answersNothing(host.chat, key, asked, words)) {
         return this.send(host, key, meta.deliveryId, words).then((sent) =>
-          sent.outcome === 'accepted' && !sent.command && this.linkedChat(key)?.sessionId === asked
+          sent.outcome === 'accepted' && this.linkedChat(key)?.sessionId === asked
             ? refused('prompt_unsupported')
             : sent
         )
@@ -222,6 +222,7 @@ export class ExternalConversationSeam {
       this.audiences.any
     ))
     this.chatDeliveries.stopFollowing()
+    this.compactions.retry()
     if (host.account) {
       claimLinks(this.deps.store, host.account)
     }
@@ -363,6 +364,7 @@ export class ExternalConversationSeam {
     signal: AbortSignal
   ): Promise<Delivery> {
     this.linked.set(conversationId(key), { key, worktreeId: chat.worktreeId })
+    this.compactions.retry()
     const compact = chat.bot ? await compactOf(host.chat, key, chat.sessionId, message) : null
     if (compact) {
       // Linked by no send, and its end and the next message both need the link.

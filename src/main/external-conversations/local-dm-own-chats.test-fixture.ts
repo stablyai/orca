@@ -217,6 +217,7 @@ export function createRealSeamHarness(bot: Bot, onFilled: () => void) {
       if (refusals.length > 0) {
         return { ok: false as const, refusal: refusals.shift()! }
       }
+      void (req.body.command && runs.starting.add(sessionId))
       return {
         ok: true as const,
         value: { sessionId, submission: admit(sessionId, clientOperationId, req.body).submission }
@@ -244,14 +245,16 @@ export function createRealSeamHarness(bot: Bot, onFilled: () => void) {
     },
     ...runs.chat,
     currentWork: async (id: string) => ({
-      working: () => holds.get(id) === 'turn' || runs.running.has(id),
+      working: () => holds.get(id) === 'turn' || runs.running.has(id) || runs.starting.has(id),
       hasActionablePrompt: () => false,
       actionablePrompts: () => []
     }),
     readStatusSummary: (id: string) =>
       holds.get(id) === 'question'
         ? { awaitsQuestion: { itemId: 'q1', text: 'Which one?' } }
-        : undefined,
+        : runs.runsCommand(id)
+          ? { commandOnly: true }
+          : undefined,
     conversation: async (sessionId: string) => {
       const state = ensureSession(sessionId)
       return {
@@ -304,11 +307,13 @@ export function createRealSeamHarness(bot: Bot, onFilled: () => void) {
         unwatchedChatHost: host.chat,
         ...runs.panes,
         flush: async () => {
-          steps.push(`saved:${folderRecord.externalConversations?.map((l) => l.sessionId).join()}`)
+          const links = folderRecord.externalConversations ?? []
+          const owes = links.some((l) => l.compacting) ? ' owes' : ''
+          steps.push(`saved:${links.map((l) => l.sessionId).join()}${owes}`)
         },
         receipts: new DeliveryReceipts(() => orchDb),
         replyFill: () => conversationReplyFill(() => replyJournal, onFilled),
-        repliesFilled: onFilled,
+        repliesFilled: () => (steps.push('filled'), onFilled()),
         enqueueLocalTurnReply: (event) => localTurnReplies.enqueue(event)
       })
     )
@@ -440,6 +445,11 @@ export function createRealSeamHarness(bot: Bot, onFilled: () => void) {
     typeInOrca,
     cards,
     published: runs.published,
+    starting: runs.starting,
+    deleteChat: (id: string) => {
+      sessions.delete(id)
+      completionListeners.forEach((l) => l.onClosed?.(id))
+    },
     holds,
     steps,
     sent,

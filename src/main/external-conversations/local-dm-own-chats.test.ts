@@ -415,12 +415,42 @@ describe('Local connectors: own DM chats, bot-chat migration, and worker reports
       await vi.waitFor(() => expect(linkOf().compacting).toHaveLength(1))
       const why = 'the service is busy'
       h.runLatest(chat).end('failure', {
-        kind: 'compactionFailed',
-        detail: { text: why, audience: 'person' }
+        failure: { kind: 'compactionFailed', detail: { text: why, audience: 'person' } }
       })
       await vi.waitFor(() => expect(linkOf().compacting).toBeUndefined())
+      // Pi and OMP end well with a warning when there was nothing to do.
+      await say('m3', '!compact')
+      h.runLatest(chat).end('success', { tone: 'warning' })
+      await vi.waitFor(() => expect(linkOf().compacting).toBeUndefined())
       h.published(chat)
-      expect(await said()).toEqual([DONE, expect.stringContaining(why)])
+      expect(await said()).toEqual([
+        DONE,
+        expect.stringContaining(why),
+        'There is nothing to sum up yet.'
+      ])
+    })
+
+    it('tells the other chats when one line cannot be saved, and that one with the next message', async () => {
+      const { h, say, linkOf, said } = setup()
+      const topic = 'telegram:77:501:topic:9'
+      const save = h.replyJournal.enqueueFilled!
+      await say('m1', '!compact')
+      await say('p1', '!compact', { externalId: topic })
+      const broken = vi.spyOn(h.replyJournal, 'enqueueFilled').mockImplementation(async (row) => {
+        if (row.deliveryId === 'm1') {
+          throw new Error('disk')
+        }
+        return save(row)
+      })
+      vi.spyOn(console, 'warn').mockImplementation(() => {})
+      h.runLatest(linkOf().sessionId).end('success')
+      h.runLatest(linkOf(topic).sessionId).end('success')
+      await vi.waitFor(() => expect(linkOf(topic).compacting).toBeUndefined())
+      expect(linkOf().compacting).toHaveLength(1)
+      broken.mockRestore()
+      await say('p2', 'hello', { externalId: topic })
+      await vi.waitFor(() => expect(linkOf().compacting).toBeUndefined())
+      expect(await said()).toEqual(expect.arrayContaining([DONE, DONE]))
     })
 
     it('says so when the agent cannot compact, and still takes the next message', async () => {
@@ -509,8 +539,9 @@ describe('Local connectors: own DM chats, bot-chat migration, and worker reports
       const asker = { userId: '501', role: 'owner' as const, place, text, context: [] }
       const key = { source: 'telegram' as const, externalId: DM }
       const meta = { deliveryId: 'm2', asker, reply: { account: 'telegram:77' } }
-      expect(await h.seam.answer(h.host, key, 'q1', { text }, meta)).toMatchObject({
-        outcome: 'accepted'
+      expect(await h.seam.answer(h.host, key, 'q1', { text }, meta)).toEqual({
+        outcome: 'refused',
+        reason: 'prompt_unsupported'
       })
       expect(h.sent.map((each) => each.command)).toEqual([undefined, { name: 'compact' }])
     })
@@ -534,21 +565,38 @@ describe('Local connectors: own DM chats, bot-chat migration, and worker reports
       h.seam.dispose('connectors_disabled')
       h.cards.add(entry!.messageId)
       const waiting = h.openSeam()
-      // Read again only once the first look has ended, and it said nothing.
-      for (const looks of [1, 2]) {
+      // It waits in line, then leaves it with no turn yet. A second look comes only once the first
+      // has ended, and none says anything.
+      for (const looks of [1, 2, 3, 4]) {
         const place = `place:${entry!.messageId}`
         await vi.waitFor(() => expect(h.steps.filter((s) => s === place)).toHaveLength(looks))
+        void (looks === 2 && h.cards.clear())
         h.published(entry!.sessionId)
       }
       expect(await said()).toEqual([])
       expect(linkOf().compacting).toHaveLength(1)
       waiting.dispose('connectors_disabled')
-      h.cards.clear()
+      h.starting.clear()
       const restarted = h.openSeam()
       cleanups.push(() => restarted.dispose('connectors_disabled'))
       await h.waitOwed('telegram:77', CUT)
       await vi.waitFor(() => expect(linkOf().compacting).toBeUndefined())
       expect(await said()).toEqual([CUT])
+    })
+
+    it('forgets it on disk before its line goes out, and with a chat that is deleted', async () => {
+      const { h, say, linkOf, said } = setup()
+      await say('m1', '!compact')
+      const chat = linkOf().sessionId
+      h.runLatest(chat).end('success')
+      await vi.waitFor(() => expect(h.steps.at(-1)).toBe('filled'))
+      expect(h.steps.at(-2)).toBe(`saved:${chat}`)
+      await say('m2', '!compact')
+      const first = `place:${linkOf().compacting![0]!.messageId}`
+      await vi.waitFor(() => expect(h.steps).toContain(first))
+      h.deleteChat(chat)
+      await vi.waitFor(() => expect(linkOf().compacting).toBeUndefined())
+      expect(await said()).toEqual([DONE])
     })
 
     it('compacts a chat not opened since Orca started, and says why when it cannot now', async () => {

@@ -26,6 +26,8 @@ export const compacted = () =>
     'bots.chat.compacted',
     'Done. I summed up this chat, so we can go on with more room.'
   )
+export const nothingToCompact = () =>
+  translateMain('bots.chat.nothingToCompact', 'There is nothing to sum up yet.')
 export const compactCut = () =>
   translateMain(
     'bots.chat.compactCut',

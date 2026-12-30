@@ -2,6 +2,7 @@
 // an entry on the link says where Orca posts how it ended, also after a restart.
 import { randomUUID } from 'node:crypto'
 import { agentSessionCompactCommandText } from '#shared/agent-session/conversation-context/agent-session-conversation-command'
+import { isAgentSessionCompactionRow } from '#shared/agent-session/conversation-context/agent-session-compaction'
 import { readAgentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureSentence } from '#shared/agent-session/failures/agent-session-failure-words'
 import { agentSessionRefusalNotice } from '#shared/agent-session/failures/agent-session-refusal-notice'
@@ -19,7 +20,12 @@ import {
   type ConversationChat,
   type ConversationChatHost
 } from './external-conversation-chat'
-import { compactCut, compacted, sayInOrcasWords } from './external-conversation-direct-command'
+import {
+  compactCut,
+  compacted,
+  nothingToCompact,
+  sayInOrcasWords
+} from './external-conversation-direct-command'
 import type { ExternalConversationSeamDeps } from './external-conversation-host'
 import { allLinks, findLink, writeLink } from './external-conversation-links'
 import { turnVerdictOf } from './external-conversation-reply-evidence'
@@ -39,9 +45,8 @@ export class Compactions {
   private readonly watches = new Map<string, () => void>()
   private timer: ReturnType<typeof setTimeout> | null = null
   private moved = false
+  private failed = false
   private readonly sending = new Set<string>()
-  // Sent by this process to this host: one of an earlier run may never start any more.
-  private readonly ours = new Set<string>()
 
   constructor(
     private readonly deps: Pick<
@@ -54,7 +59,6 @@ export class Compactions {
   ) {
     const stopFollowing = deps.chats.onChanged(() => {
       this.unwatch()
-      this.ours.clear()
       this.follow()
     })
     signal.addEventListener('abort', () => (stopFollowing(), this.unwatch()), { once: true })
@@ -82,7 +86,6 @@ export class Compactions {
     const messageId = createStructuredAgentSessionOperationId(randomUUID)
     const { account, bindingId } = reply!
     const entry = { messageId, sessionId, deliveryId, account, ...(bindingId ? { bindingId } : {}) }
-    this.ours.add(messageId)
     this.sending.add(messageId)
     this.keep(key, (entries) => [...entries, entry])
     let taken = false
@@ -134,6 +137,14 @@ export class Compactions {
     return { outcome: 'accepted', command: true }
   }
 
+  /** The next message or reconnect tries an end again that could not be told. */
+  readonly retry = (): void => {
+    if (this.failed) {
+      this.failed = false
+      this.later()
+    }
+  }
+
   private readonly host = () => (this.signal.aborted ? null : this.deps.chats.current())
   private readonly follow = (): void => (this.watch(), this.later())
   private readonly owed = (): { link: ExternalConversationLink; entry: Entry }[] =>
@@ -154,7 +165,6 @@ export class Compactions {
   }
 
   private drop(key: ConversationKey, messageId: string): void {
-    this.ours.delete(messageId)
     this.keep(key, (entries) => entries.filter((each) => each.messageId !== messageId))
   }
 
@@ -165,7 +175,16 @@ export class Compactions {
     this.unwatch([...this.watches.keys()].filter((id) => !owing.has(id)))
     for (const id of chat ? owing : []) {
       if (!this.watches.has(id)) {
-        this.watches.set(id, chat!.observeJournalPublications(id, this.later))
+        const releases = [
+          chat!.observeJournalPublications(id, this.later),
+          // Its close moves no journal.
+          chat!.subscribeTurnCompletions({
+            id: `external-conversation-compact:${id}`,
+            emit: () => {},
+            onClosed: (closed) => void (closed === id && this.later())
+          })
+        ]
+        this.watches.set(id, () => releases.forEach((release) => release()))
       }
     }
   }
@@ -182,9 +201,7 @@ export class Compactions {
     this.moved = true
     this.timer ??= setTimeout(async () => {
       this.moved = false
-      await this.settle().catch((error: unknown) =>
-        console.warn('[connectors] could not settle !compact', error)
-      )
+      await this.settle()
       this.timer = null
       this.watch()
       void (this.moved && this.later())
@@ -195,28 +212,40 @@ export class Compactions {
   private async settle(): Promise<void> {
     const chat = this.host()
     for (const { link, entry } of chat ? this.owed() : []) {
-      const line = this.sending.has(entry.messageId) ? null : await this.endOf(chat!, entry)
-      if (
-        line &&
-        !this.signal.aborted &&
-        (await sayInOrcasWords(link, entry.sessionId, entry, line))
-      ) {
-        this.drop(link, entry.messageId)
-        this.deps.repliesFilled()
+      const { messageId, sessionId } = entry
+      // One that can't be read or posted now holds up no other.
+      try {
+        // Whoever deleted the chat needs no answer about it.
+        const gone = !chat!.deps.store.getConversation(sessionId)
+        const line = gone || this.sending.has(messageId) ? null : await this.endOf(chat!, entry)
+        if (this.signal.aborted) {
+          return
+        }
+        if (line !== null && !(await sayInOrcasWords(link, sessionId, entry, line))) {
+          throw new Error('no reply outbox')
+        }
+        if (line !== null || gone) {
+          this.drop(link, messageId)
+          // Before the line can be posted and forgotten: a quit in between would say it twice.
+          await this.deps.flush()
+          this.deps.repliesFilled()
+        }
+      } catch (error) {
+        console.warn('[connectors] could not settle !compact', error)
+        this.failed = true
       }
     }
   }
 
   /** What to say of how it ended; null while it waits in line or runs. */
   private async endOf(chat: ConversationChat, { messageId, sessionId }: Entry) {
-    if (!chat.deps.store.getConversation(sessionId)) {
-      return compactCut()
-    }
     // Its place in line first: one that starts in between is found as sent by the read after it.
     const { journal } = await chat.conversation(sessionId)
     if ((await journal.queuedMessages.get(messageId))?.state === 'waiting') {
       return null
     }
+    // Before the read as well: a chat at rest starts nothing that an earlier run left behind.
+    const working = (await chat.currentWork(sessionId))?.working()
     const reads = await chat.journalReads(sessionId)
     const { snapshot } = await reads.operationWindow({
       operationIds: [messageId],
@@ -234,14 +263,19 @@ export class Compactions {
         (openerIds.get(opener) ?? opener) === agentJournalSubmissionKey(sent.clientMessageId)
       )
     })
-    const state = turn && readAgentJournalTurn(turn.body)?.state
-    const end = turn && (turnVerdictOf(turn) ?? (state === 'completed' ? 'success' : null))
+    const running = turn && readAgentJournalTurn(turn.body)?.state === 'running'
     const starting = sent?.dispatchState === 'pending' || sent?.dispatchState === 'accepted'
-    if (end === null || (!turn && starting && this.ours.has(messageId))) {
+    if (running || (!turn && starting && working)) {
       return null
     }
+    const end = turn && turnVerdictOf(turn)
     if (end === 'success') {
-      return compacted()
+      const rows = snapshot.items.flatMap(({ body, turnScope }) =>
+        turnScope?.kind === 'turn' && turnScope.turnItemId === turn!.itemId ? [body] : []
+      )
+      // An agent that had nothing to do ends well too, with a warning in place of the summary.
+      const skipped = rows.some((body) => body.kind === 'status' && body.tone === 'warning')
+      return skipped && !rows.some(isAgentSessionCompactionRow) ? nothingToCompact() : compacted()
     }
     const failure = turn
       ? end === 'failure' && structuredAgentSessionTurnFailure(snapshot.items, turn.itemId)
