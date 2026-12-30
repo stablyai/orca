@@ -67,13 +67,14 @@ export function WorkspaceBranchPicker({
 }: WorkspaceBranchPickerProps) {
   const t = useTranslate()
   const [open, setOpen] = useState(false)
-  const { statusKnown, statusReadError, conflictOperation, entries } = useWorkspaceCopyStatus({
-    worktreeId,
-    worktreePath,
-    hostId,
-    open,
-    refreshOnOpen
-  })
+  const { statusKnown, statusTruncated, statusReadError, conflictOperation, entries } =
+    useWorkspaceCopyStatus({
+      worktreeId,
+      worktreePath,
+      hostId,
+      open,
+      refreshOnOpen
+    })
   const environmentId = target.kind === 'environment' ? target.environmentId : null
   const selectEnvironmentName = useMemo(
     () => createEnvironmentNameSelector(environmentId),
@@ -83,14 +84,15 @@ export function WorkspaceBranchPicker({
   const agentWorking = useAppStateValue(
     (state) => selectWorktreeAgentActivitySummary(state, worktreeId).hasLiveWorking
   )
+  const canCheckChanges = statusKnown && !statusReadError && conflictOperation === 'unknown'
   const changedCount = useMemo(
     () =>
-      statusKnown && !statusReadError && conflictOperation === 'unknown'
+      canCheckChanges && !statusTruncated
         ? new Set(entries.filter(blocksBranchSwitch).map((entry) => entry.path)).size
         : 0,
-    [statusKnown, statusReadError, conflictOperation, entries]
+    [canCheckChanges, statusTruncated, entries]
   )
-  const showDirtyBlocker = changedCount > 0
+  const showDirtyBlocker = canCheckChanges && (statusTruncated || changedCount > 0)
   const hostLabel = environmentName ?? getExecutionHostLabel(hostId)
   // Worktree ids repeat across hosts, so a remote copy is named with its host.
   const workspaceLabel =
@@ -137,17 +139,22 @@ export function WorkspaceBranchPicker({
               'Finish or abort the {{operation}} before switching branches.',
               { operation: conflictOperation }
             )
-          : showDirtyBlocker
+          : statusTruncated
             ? t(
-                'sourceControl.branchPicker.dirty',
-                'Commit or discard {{count}} changed files before switching branches.',
-                {
-                  count: changedCount,
-                  defaultValue_one:
-                    'Commit or discard {{count}} changed file before switching branches.'
-                }
+                'sourceControl.branchPicker.statusTruncated',
+                'Orca found too many changes to check them all. Commit or stash some changes before switching branches.'
               )
-            : null
+            : changedCount > 0
+              ? t(
+                  'sourceControl.branchPicker.dirty',
+                  'Commit or discard {{count}} changed files before switching branches.',
+                  {
+                    count: changedCount,
+                    defaultValue_one:
+                      'Commit or discard {{count}} changed file before switching branches.'
+                  }
+                )
+              : null
   return (
     <BranchPicker
       key={`${hostId}:${worktreeId}`}

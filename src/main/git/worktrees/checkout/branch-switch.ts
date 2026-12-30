@@ -281,7 +281,12 @@ async function readRefusal(
   }
   let untrackedOnly: string[] = []
   if (!creating) {
-    if (status.didHitLimit || (commitTarget && status.entries.length > 0)) {
+    if (status.didHitLimit) {
+      return refuse(
+        'Orca found too many changes to check them all. Commit or stash some changes before switching branches.'
+      )
+    }
+    if (commitTarget && status.entries.length > 0) {
       return refuse(changedFilesReason(status.entries, status.statusLength))
     }
     if (status.entries.length > 0) {
