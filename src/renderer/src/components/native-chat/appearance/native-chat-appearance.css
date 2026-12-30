@@ -33,16 +33,6 @@
   color: var(--chat-selection-foreground, var(--chat-source-foreground));
 }
 
-body[data-chat-text-drag],
-body[data-chat-text-drag] :is(.select-text, .native-chat-pane-shell, .pane-top-banner) {
-  user-select: none;
-}
-
-body[data-chat-text-drag] [data-chat-text-drag-source],
-body[data-chat-text-drag] [data-chat-text-drag-source] .select-text {
-  user-select: text;
-}
-
 .native-chat-appearance :is(.font-sans, textarea, [contenteditable='true']) {
   font-family: inherit;
 }
