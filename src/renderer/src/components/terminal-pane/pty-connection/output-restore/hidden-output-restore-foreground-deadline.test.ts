@@ -138,7 +138,13 @@ function createSnapshotRequests() {
         answers.push(resolve)
       })
   )
-  const answer = (request: number, frame = { data: 'frame', seq: 100 }): void => {
+  const answer = (
+    request: number,
+    frame: { data: string; seq: number; pendingDeliveryStartSeq?: number } = {
+      data: 'frame',
+      seq: 100
+    }
+  ): void => {
     answers[request]?.({ ...frame, cols: 80, rows: 24 })
   }
   return { getMainBufferSnapshot, answer }
@@ -289,6 +295,30 @@ it.each([
     expect(writes).not.toContain('old screen')
     expect(writes.at(-1)).toBe('newest screen')
     expect(session.hiddenRestore.needed).toBe(false)
+  }
+)
+
+it.each([
+  ['with more output still to send', 130, 'later', 145, 5],
+  ['with everything sent', 140, 'later', 145, 5],
+  ['with more output still to send, before a shell restart', 130, 'fresh', 5, 5],
+  ['with everything sent, before a shell restart', 140, 'fresh', 5, 5]
+])(
+  'writes output once when the repaint overtakes it %s',
+  async (_name, pendingDeliveryStartSeq, next, seq, rawLength) => {
+    const { getMainBufferSnapshot, answer } = createSnapshotRequests()
+    const { session, writes } = createRemotePane(getMainBufferSnapshot)
+    session.dataCallback('row 1.....', { seq: 110, rawLength: 10 })
+    session.markHiddenOutputRestoreNeeded()
+    answer(0, { data: 'rows 1 to 4', seq: 140, pendingDeliveryStartSeq })
+    await vi.advanceTimersByTimeAsync(100)
+    writes.length = 0
+    session.dataCallback('row 2.....', { seq: 120, rawLength: 10 })
+    session.dataCallback('row 3.....', { seq: 130, rawLength: 10 })
+    session.dataCallback('row 4.....', { seq: 140, rawLength: 10 })
+    session.dataCallback(next, { seq, rawLength })
+    expect(writes).toEqual([next])
+    expect(getMainBufferSnapshot).toHaveBeenCalledTimes(1)
   }
 )
 
