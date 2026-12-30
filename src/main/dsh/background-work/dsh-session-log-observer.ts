@@ -140,7 +140,9 @@ class DshSessionLogObserver implements AcpChildSessionObserver {
     if (this.closing.signal.aborted || idle) {
       return null
     }
-    const busy = this.work.running || this.children.size > 0 || this.input.now() < this.lookUntil
+    // Only a read begun after the window has seen all of it.
+    const looking = this.readAt < this.lookUntil
+    const busy = this.work.running || this.children.size > 0 || looking
     return busy ? POLL_MS : this.work.hasGoal ? GOAL_POLL_MS : null
   }
 
