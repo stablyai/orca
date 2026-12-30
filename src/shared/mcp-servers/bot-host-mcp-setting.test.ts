@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import {
   nextBotHostMcpOverride,
   resolveBotHostMcpSetting,
-  resolveBotHostMcpUiState
+  resolveBotHostMcpUiState,
+  resolveHostMcpDefaultSwitch
 } from './bot-host-mcp-setting'
 
 describe('resolveBotHostMcpSetting', () => {
@@ -43,7 +44,7 @@ describe('resolveBotHostMcpSetting', () => {
 
 describe('resolveBotHostMcpUiState', () => {
   it('marks inherited enabled state as On for all bots without reset button', () => {
-    expect(resolveBotHostMcpUiState(true, 'hostDefault', true)).toEqual({
+    expect(resolveBotHostMcpUiState(true, 'hostDefault')).toEqual({
       checked: true,
       source: 'hostDefault',
       inheritedFromHostDefault: true,
@@ -52,15 +53,15 @@ describe('resolveBotHostMcpUiState', () => {
     })
   })
 
-  it('shows explicit per-bot opt-out and opt-in overrides with reset when host default is on', () => {
-    expect(resolveBotHostMcpUiState(false, 'bot', true)).toEqual({
+  it('keeps explicit per-bot override status and reset available for both on and off overrides', () => {
+    expect(resolveBotHostMcpUiState(false, 'bot')).toEqual({
       checked: false,
       source: 'bot',
       inheritedFromHostDefault: false,
       statusKind: 'off-for-bot',
       canResetToDefault: true
     })
-    expect(resolveBotHostMcpUiState(true, 'bot', true)).toEqual({
+    expect(resolveBotHostMcpUiState(true, 'bot')).toEqual({
       checked: true,
       source: 'bot',
       inheritedFromHostDefault: false,
@@ -69,37 +70,23 @@ describe('resolveBotHostMcpUiState', () => {
     })
   })
 
-  it('stays quiet for standard off/on states when host default is off, and handles older hosts', () => {
-    expect(resolveBotHostMcpUiState(false, 'default', false)).toEqual({
+  it('stays quiet for unset default-off state and older hosts without source', () => {
+    expect(resolveBotHostMcpUiState(false, 'default')).toEqual({
       checked: false,
       source: 'default',
       inheritedFromHostDefault: false,
       statusKind: null,
       canResetToDefault: false
     })
-    expect(resolveBotHostMcpUiState(true, 'bot', false)).toEqual({
-      checked: true,
-      source: 'bot',
-      inheritedFromHostDefault: false,
-      statusKind: null,
-      canResetToDefault: false
-    })
-    expect(resolveBotHostMcpUiState(false, 'bot', false)).toEqual({
-      checked: false,
-      source: 'bot',
-      inheritedFromHostDefault: false,
-      statusKind: 'off-for-bot',
-      canResetToDefault: true
-    })
     // Older host that omits hostMcpServersSource
-    expect(resolveBotHostMcpUiState(true, undefined, undefined)).toEqual({
+    expect(resolveBotHostMcpUiState(true, undefined)).toEqual({
       checked: true,
       source: 'bot',
       inheritedFromHostDefault: false,
       statusKind: null,
       canResetToDefault: false
     })
-    expect(resolveBotHostMcpUiState(false, undefined, undefined)).toEqual({
+    expect(resolveBotHostMcpUiState(false, undefined)).toEqual({
       checked: false,
       source: 'default',
       inheritedFromHostDefault: false,
@@ -112,5 +99,37 @@ describe('resolveBotHostMcpUiState', () => {
     expect(nextBotHostMcpOverride({ kind: 'toggle', next: false })).toBe(false)
     expect(nextBotHostMcpOverride({ kind: 'toggle', next: true })).toBe(true)
     expect(nextBotHostMcpOverride({ kind: 'reset' })).toBeNull()
+  })
+})
+
+describe('resolveHostMcpDefaultSwitch', () => {
+  it('holds the acknowledged value steady until the host list prop catches up without flickering', () => {
+    const hostId = 'local'
+    // Idle before click: reflects enabled prop.
+    expect(resolveHostMcpDefaultSwitch(null, hostId, false)).toEqual({
+      checked: false,
+      disabled: false
+    })
+    // In-flight save: shows target value and disables switch.
+    expect(
+      resolveHostMcpDefaultSwitch({ hostId, saving: true, acknowledged: null }, hostId, false)
+    ).toEqual({
+      checked: true,
+      disabled: true
+    })
+    // RPC resolved with true while list refresh still reports enabled=false: stays true (no flicker) and unlocks.
+    expect(
+      resolveHostMcpDefaultSwitch({ hostId, saving: null, acknowledged: true }, hostId, false)
+    ).toEqual({
+      checked: true,
+      disabled: false
+    })
+    // Switching hosts ignores state belonging to the previous host.
+    expect(
+      resolveHostMcpDefaultSwitch({ hostId, saving: null, acknowledged: true }, 'env:other', false)
+    ).toEqual({
+      checked: false,
+      disabled: false
+    })
   })
 })

@@ -3,13 +3,14 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Bot } from '#shared/bot-types'
-import { makeTestBot } from '../../../../../../shared/bots/core/bot.test-fixture'
+import { makeTestBot } from '#shared/bots/core/bot.test-fixture'
 import { cliWithLaunchTools } from '../../../../../bots/tools/bot-launch-tools'
 import type { BotToolsCli } from '../../../../../bots/tools/bot-tools-host'
 import { botToolsEpoch } from '../../../../../bots/tools/bot-tools-revision'
 import { botToolRelay } from '../../../../../bots/tool-relay/bot-tool-relay'
 import { botHomeFolder } from '../../../../../bots/workspaces/bot-home'
 import * as hostListFolder from '../../../../../mcp-servers/mcp-host-list-folder'
+import * as hostListFileReads from '../../../../../mcp-servers/mcp-host-list-file-reads'
 import { setMcpUseInAllBots } from '../../../../../mcp-servers/mcp-host-list'
 import { MCP_SERVER_METHODS } from '../../mcp-servers/mcp-servers'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
@@ -30,11 +31,16 @@ const tempDir = (prefix: string): string => {
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the method reads only id, folder and hostMcpServers.
 const BOT = { id: 'scout', folder: 'scout', hostMcpServers: undefined } as unknown as Bot
 
-function contextFor(caller: RpcContext['caller'], initial: Bot | Bot[] = BOT) {
+function contextFor(
+  caller: RpcContext['caller'],
+  initial: Bot | Bot[] = BOT,
+  options: { onBeforeUpdate?: () => Promise<void> } = {}
+) {
   const bots = Array.isArray(initial) ? [...initial] : [initial]
   const notifyBotsChanged = vi.fn()
   const notifyMcpServersChanged = vi.fn()
   const update = vi.fn(async (id: string, edit: (bot: Bot) => Partial<Bot>) => {
+    await options.onBeforeUpdate?.()
     const index = bots.findIndex((entry) => entry.id === id)
     const current = bots[index] ?? bots[0]!
     const next = { ...current, ...edit(current) }
@@ -176,6 +182,92 @@ describe('bots.tools.setHostMcpServers', () => {
     ).resolves.toEqual({ hostMcpServers: true, hostMcpServersSource: 'hostDefault' })
     expect(bots[0]!.hostMcpServers).toBeUndefined()
   })
+
+  it('still revokes host MCP access when host default turns on and grants between pre-read and records.update', async () => {
+    const hostFolder = tempDir('mcp-host-stale-optout-')
+    vi.spyOn(hostListFolder, 'mcpHostListFolder').mockReturnValue(hostFolder)
+
+    const liveBot = makeTestBot({
+      id: 'scout-stale-optout',
+      folder: tempDir('bot-stale-optout-'),
+      hostMcpServers: undefined
+    })
+    let grantedToken = ''
+    const beforeEpoch = botToolsEpoch(botHomeFolder(liveBot))
+    const { bots, context } = contextFor({ kind: 'desktop' }, liveBot, {
+      onBeforeUpdate: async () => {
+        // Simulate host default flipping ON and the inheriting bot launching while update waited in queue.
+        await setMcpUseInAllBots(true, hostFolder)
+        const grant = await botToolRelay.grant(liveBot.id, {
+          bot: botHomeFolder(liveBot),
+          host: hostFolder
+        })
+        grantedToken = grant.token
+      }
+    })
+
+    await expect(
+      setHostMcpServers!.handler({ botId: liveBot.id, enabled: false }, context)
+    ).resolves.toEqual({ hostMcpServers: false, hostMcpServersSource: 'bot' })
+    expect(bots[0]!.hostMcpServers).toBe(false)
+    expect(botToolsEpoch(botHomeFolder(liveBot))).toBe(beforeEpoch + 1)
+    expect(botToolRelay.kept.of(grantedToken)?.folders.host).toBeUndefined()
+    expect(botToolRelay.kept.isHostRevoked(liveBot.id)).toBe(true)
+  })
+
+  it('captures hostRevocationGeneration before awaiting readMcpUseInAllBots in botToolsHome', async () => {
+    const hostFolder = tempDir('mcp-host-tools-home-race-')
+    vi.spyOn(hostListFolder, 'mcpHostListFolder').mockReturnValue(hostFolder)
+    await setMcpUseInAllBots(true, hostFolder)
+
+    const botFolder = tempDir('bot-tools-home-race-')
+    const liveBot = makeTestBot({
+      id: 'scout-home-race',
+      agent: 'grok',
+      folder: botFolder,
+      hostMcpServers: undefined
+    })
+    const { context } = contextFor({ kind: 'desktop' }, liveBot)
+
+    const existing = await botToolRelay.grant(liveBot.id, {
+      bot: botHomeFolder(liveBot),
+      host: hostFolder
+    })
+    expect(botToolRelay.kept.of(existing.token)?.folders.host).toBeDefined()
+
+    const pausedRead = Promise.withResolvers<boolean>()
+    const originalRead = hostListFileReads.readMcpUseInAllBots
+    let intercepted = false
+    vi.spyOn(hostListFileReads, 'readMcpUseInAllBots').mockImplementation((folder) => {
+      if (!intercepted) {
+        intercepted = true
+        return pausedRead.promise
+      }
+      return originalRead(folder)
+    })
+
+    const pendingHome = botToolsHome(context.runtime, liveBot)
+    await vi.waitFor(() => expect(intercepted).toBe(true))
+
+    // Opt out while botToolsHome is still suspended in readMcpUseInAllBots.
+    await setHostMcpServers!.handler({ botId: liveBot.id, enabled: false }, context)
+    expect(botToolRelay.kept.of(existing.token)?.folders.host).toBeUndefined()
+    expect(botToolRelay.kept.isHostRevoked(liveBot.id)).toBe(true)
+
+    pausedRead.resolve(true)
+    const home = await pendingHome
+    const asCodexCli: BotToolsCli = {
+      ...home,
+      agent: 'codex',
+      command: 'codex',
+      prefixArgs: [],
+      env: {},
+      accountHome: null
+    }
+    await cliWithLaunchTools(asCodexCli, [])
+    expect(botToolRelay.kept.of(existing.token)?.folders.host).toBeUndefined()
+    expect(botToolRelay.kept.isHostRevoked(liveBot.id)).toBe(true)
+  })
 })
 
 describe('mcpServers.setUseInAllBots', () => {
@@ -242,5 +334,33 @@ describe('mcpServers.setUseInAllBots', () => {
     })
     expect(botToolRelay.kept.of(inheritedGrant.token)?.folders.host).toBeUndefined()
     expect(botToolRelay.kept.of(explicitGrant.token)?.folders.host).toBe(hostFolder)
+  })
+
+  it('still revokes inheriting bots under overlapping enable and disable requests', async () => {
+    const hostFolder = tempDir('mcp-host-overlap-')
+    vi.spyOn(hostListFolder, 'mcpHostListFolder').mockReturnValue(hostFolder)
+    const botInherited = makeTestBot({
+      id: 'inherited-overlap',
+      folder: tempDir('bot-inherited-overlap-'),
+      hostMcpServers: undefined
+    })
+    const { context } = contextFor({ kind: 'desktop' }, [botInherited])
+
+    // Existing grant representing an inheriting bot that acquired host MCP access between writes.
+    const grant = await botToolRelay.grant(botInherited.id, {
+      bot: botHomeFolder(botInherited),
+      host: hostFolder
+    })
+    const beforeEpoch = botToolsEpoch(botHomeFolder(botInherited))
+
+    const [enableReply, disableReply] = await Promise.all([
+      setUseInAllBots!.handler({ enabled: true }, context),
+      setUseInAllBots!.handler({ enabled: false }, context)
+    ])
+    expect(enableReply).toEqual({ useInAllBots: true })
+    expect(disableReply).toEqual({ useInAllBots: false })
+    expect(botToolsEpoch(botHomeFolder(botInherited))).toBeGreaterThan(beforeEpoch)
+    expect(botToolRelay.kept.of(grant.token)?.folders.host).toBeUndefined()
+    expect(botToolRelay.kept.isHostRevoked(botInherited.id)).toBe(true)
   })
 })

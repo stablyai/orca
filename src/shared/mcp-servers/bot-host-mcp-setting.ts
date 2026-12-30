@@ -42,8 +42,7 @@ export type BotHostMcpUiState = {
  */
 export function resolveBotHostMcpUiState(
   enabled: boolean,
-  source: BotHostMcpSource | undefined,
-  hostDefault?: boolean
+  source: BotHostMcpSource | undefined
 ): BotHostMcpUiState {
   if (source === undefined) {
     return {
@@ -64,30 +63,12 @@ export function resolveBotHostMcpUiState(
     }
   }
   if (source === 'bot') {
-    if (!enabled) {
-      return {
-        checked: false,
-        source,
-        inheritedFromHostDefault: false,
-        statusKind: 'off-for-bot',
-        canResetToDefault: true
-      }
-    }
-    if (hostDefault === true) {
-      return {
-        checked: true,
-        source,
-        inheritedFromHostDefault: false,
-        statusKind: 'on-for-bot',
-        canResetToDefault: true
-      }
-    }
     return {
-      checked: true,
+      checked: enabled,
       source,
       inheritedFromHostDefault: false,
-      statusKind: null,
-      canResetToDefault: false
+      statusKind: enabled ? 'on-for-bot' : 'off-for-bot',
+      canResetToDefault: true
     }
   }
   return {
@@ -104,4 +85,31 @@ export type BotHostMcpAction = { kind: 'toggle'; next: boolean } | { kind: 'rese
 /** Value sent to `bots.tools.setHostMcpServers`: explicit boolean on toggle, `null` to inherit default. */
 export function nextBotHostMcpOverride(action: BotHostMcpAction): boolean | null {
   return action.kind === 'reset' ? null : action.next
+}
+
+export type HostMcpDefaultSwitchState = {
+  hostId: string
+  /** In-flight requested value while saving, or null once settled. */
+  saving: boolean | null
+  /** Last value acknowledged by the host, kept until the host list prop catches up. */
+  acknowledged: boolean | null
+}
+
+/**
+ * Resolves the displayed checked/disabled state for the host-wide "Use in all bots" switch so
+ * resolving the RPC before the async list refresh completes never flickers back to the stale prop.
+ */
+export function resolveHostMcpDefaultSwitch(
+  state: HostMcpDefaultSwitchState | null,
+  hostId: string,
+  enabled: boolean
+): { checked: boolean; disabled: boolean } {
+  const scoped = state?.hostId === hostId ? state : null
+  if (!scoped) {
+    return { checked: enabled, disabled: false }
+  }
+  if (scoped.saving !== null) {
+    return { checked: scoped.saving, disabled: true }
+  }
+  return { checked: scoped.acknowledged ?? enabled, disabled: false }
 }

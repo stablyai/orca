@@ -114,7 +114,7 @@ export function BotHostMcpServersRow({
   const { list } = useMcpServers(target)
   const [saving, setSaving] = useState(false)
   const title = t('settings.bots.tools.hostMcp', 'Your MCP servers')
-  const ui = resolveBotHostMcpUiState(enabled, source, list?.useInAllBots)
+  const ui = resolveBotHostMcpUiState(enabled, source)
   const apply = (next: boolean | null): void => {
     setSaving(true)
     void callBotRpc(bot, 'bots.tools.setHostMcpServers', { botId: bot.id, enabled: next })

@@ -33,10 +33,9 @@ import {
   setMcpServerAgentEnabled,
   setMcpServerSharedProcess,
   setMcpServerWorkspaces,
-  setMcpUseInAllBots,
+  setMcpUseInAllBotsTransition,
   updateMcpServer
 } from '../../../../mcp-servers/mcp-host-list'
-import { readMcpUseInAllBots } from '../../../../mcp-servers/mcp-host-list-file-reads'
 import { mcpServerProblemTargets } from '../../../../mcp-servers/mcp-host-list-launch'
 import { addMcpServers } from '../../../../mcp-servers/mcp-host-list-add'
 import { mcpHostListFolder } from '../../../../mcp-servers/mcp-host-list-folder'
@@ -274,9 +273,8 @@ export const MCP_SERVER_METHODS = [
           if (!context.caller || isAgentRpcCaller(context.caller)) {
             throw new InvalidArgumentError('Change which servers bots get in Orca.')
           }
-          const wasEnabled = await readMcpUseInAllBots()
-          const useInAllBots = await setMcpUseInAllBots(params.enabled)
-          if (useInAllBots !== wasEnabled) {
+          const { previous, useInAllBots } = await setMcpUseInAllBotsTransition(params.enabled)
+          if (useInAllBots !== previous) {
             const inheriting = context.runtime.parts.bots.records
               .list()
               .filter((bot) => bot.hostMcpServers === undefined)

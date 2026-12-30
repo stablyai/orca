@@ -236,16 +236,19 @@ export class ToolRelayFronts {
     }
     watched.servedConnection = watched.connection
     const ended = (watched.ended ??= new Set<string>())
-    const served: Promise<void> = Promise.all([
-      client.request<ToolRelayFrontServeResult>(
+    const served: Promise<void> = client
+      .request<ToolRelayFrontServeResult>(
         'toolRelayFrontServe',
         undefined,
         FRONT_REQUEST_TIMEOUT_MS
-      ),
-      this.readHostMcpDefault().catch(() => false)
-    ])
-      .then(([{ port, kept }, hostMcpDefault]) => {
+      )
+      .then(async ({ port, kept }) => {
         // A reply after close or the client's retirement restores nothing.
+        if (this.closed || this.watched.get(client) !== watched) {
+          return
+        }
+        // Read the host-wide MCP default after the daemon replies so mid-flight toggles are observed.
+        const hostMcpDefault = await this.readHostMcpDefault().catch(() => false)
         if (this.closed || this.watched.get(client) !== watched) {
           return
         }

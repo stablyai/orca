@@ -71,8 +71,16 @@ export function McpServersPane({
   const confirm = useConfirmationDialog()
   const target = useStableMcpTarget(given)
   const mountedRef = useMountedRef()
-  const { list, discovered, problems, error, refreshing, checkingProblems, refresh } =
-    useMcpServers(target, true)
+  const {
+    list,
+    discovered,
+    problems,
+    error,
+    refreshing,
+    checkingProblems,
+    refresh,
+    applyUseInAllBots
+  } = useMcpServers(target, true)
   const agents = useMcpServerAgents(target)
   const workspaces = useMcpHostWorkspaces(target, list?.projectBoundBotHomeKeys)
   const [adding, setAdding] = useState(false)
@@ -397,7 +405,12 @@ export function McpServersPane({
         </>
       )}
       {list.useInAllBots !== undefined ? (
-        <McpUseInAllBotsGroup target={target} hostName={hostName} enabled={list.useInAllBots} />
+        <McpUseInAllBotsGroup
+          target={target}
+          hostName={hostName}
+          enabled={list.useInAllBots}
+          onSaved={applyUseInAllBots}
+        />
       ) : null}
       <McpServersAddDialog
         target={target}

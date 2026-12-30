@@ -65,6 +65,8 @@ const botToolSignInFolder = (botId: string): string =>
 
 /** The bot's tools on this host, with the agent CLI and account its next turn runs for Claude Code and Codex. */
 export async function botToolsHome(rt: OrcaRuntimeService, bot: Bot, agent = bot.agent) {
+  // Capture generation before reading live bot/host state so a revocation during awaits keeps this home stale.
+  const hostRevocationGeneration = botToolRelay.hostRevocationGeneration(bot.id)
   const bots = rt.parts.bots.records.list()
   const current = bots.find((entry) => entry.id === bot.id)
   const hostDefault =
@@ -79,7 +81,7 @@ export async function botToolsHome(rt: OrcaRuntimeService, bot: Bot, agent = bot
     hostMcpServers:
       current !== undefined &&
       resolveBotHostMcpSetting(current.hostMcpServers, hostDefault).enabled,
-    hostRevocationGeneration: botToolRelay.hostRevocationGeneration(bot.id),
+    hostRevocationGeneration,
     otherBotFolders: bots
       .filter((other) => other.id !== bot.id && other.agent === agent)
       .map((other) => botHomeFolder(other))

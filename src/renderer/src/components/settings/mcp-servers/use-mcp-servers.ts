@@ -27,6 +27,8 @@ export type McpServersState = {
   checkProblems: (ids?: readonly string[]) => Promise<Record<string, BotToolProblem> | null>
   /** Drops what a check found, or is still finding, for a server whose saved values changed. */
   forgetProblem: (id: string) => void
+  /** Applies an acknowledged host-wide "Use in all bots" value immediately before the next list read lands. */
+  applyUseInAllBots: (enabled: boolean) => void
 }
 
 type HostScopedState = {
@@ -197,6 +199,19 @@ export function useMcpServers(target: RuntimeClientTarget, withChecks = false): 
     [cancelActiveProblemsCheck, hostId]
   )
 
+  const applyUseInAllBots = useCallback(
+    (enabled: boolean) => {
+      // Advance generation so any readList started before this write cannot revert the acknowledged value.
+      generation.current += 1
+      setState((prev) =>
+        prev.hostId === hostId && prev.list
+          ? { ...prev, list: { ...prev.list, useInAllBots: enabled } }
+          : prev
+      )
+    },
+    [hostId]
+  )
+
   const refresh = useCallback(() => {
     setRefreshing(true)
     setState((prev) => ({
@@ -251,7 +266,8 @@ export function useMcpServers(target: RuntimeClientTarget, withChecks = false): 
     reload,
     refresh,
     checkProblems,
-    forgetProblem
+    forgetProblem,
+    applyUseInAllBots
   }
 }
 

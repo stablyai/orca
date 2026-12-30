@@ -85,4 +85,31 @@ describe('overlapping tool relay front serves', () => {
     await vi.waitFor(() => expect(servedAgain).toBe(true))
     fronts.close()
   })
+
+  it('reads the host MCP default after toolRelayFrontServe resolves so mid-flight toggles are observed', async () => {
+    const { serves } = daemonWithHeldServes()
+    let hostMcpDefault = false
+    const readHostMcpDefault = vi.fn(async () => hostMcpDefault)
+    const adoptedDefaults: boolean[] = []
+    const fronts = new ToolRelayFronts(
+      () => {},
+      (_client, _kept, resolvedDefault) => adoptedDefaults.push(resolvedDefault),
+      () => {},
+      () => {},
+      readHostMcpDefault
+    )
+
+    const serving = fronts.serveAll()
+    await vi.waitFor(() => expect(serves).toHaveLength(1))
+    expect(readHostMcpDefault).not.toHaveBeenCalled()
+
+    // Toggle host default while toolRelayFrontServe is still waiting on the daemon.
+    hostMcpDefault = true
+    serves[0]!.resolve(reply([relay('kept')]))
+    await serving
+
+    expect(readHostMcpDefault).toHaveBeenCalledTimes(1)
+    expect(adoptedDefaults).toEqual([true])
+    fronts.close()
+  })
 })

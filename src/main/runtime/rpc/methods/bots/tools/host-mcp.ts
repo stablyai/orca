@@ -27,19 +27,30 @@ export const BOT_TOOLS_HOST_MCP_METHODS = [
       ) {
         throw new InvalidArgumentError('Change which servers a bot gets in Orca.')
       }
-      const hostDefault = await readMcpUseInAllBots()
+      const preHostDefault = await readMcpUseInAllBots()
       const nextOverride = params.enabled === null ? undefined : params.enabled
-      let effectiveChanged = false
+      let previousOverride: boolean | undefined
       const bot = await context.runtime.parts.bots.records.update(
         targetBot(params, context).id,
         (current) => {
-          const before = resolveBotHostMcpSetting(current.hostMcpServers, hostDefault)
-          const after = resolveBotHostMcpSetting(nextOverride, hostDefault)
-          effectiveChanged = before.enabled !== after.enabled
+          previousOverride = current.hostMcpServers
           return { hostMcpServers: nextOverride }
         }
       )
-      const resolved = resolveBotHostMcpSetting(bot.hostMcpServers, hostDefault)
+      const liveHostDefault = await readMcpUseInAllBots()
+      const resolved = resolveBotHostMcpSetting(bot.hostMcpServers, liveHostDefault)
+      const beforePre = resolveBotHostMcpSetting(previousOverride, preHostDefault)
+      const beforeLive = resolveBotHostMcpSetting(previousOverride, liveHostDefault)
+      // Always revoke when saving an explicit false opt-out or clearing an explicit true override,
+      // even if preHostDefault was false while useInAllBots flipped on during the update queue wait.
+      const mustRevoke =
+        !resolved.enabled &&
+        previousOverride !== false &&
+        (nextOverride === false || previousOverride === true)
+      const effectiveChanged =
+        beforePre.enabled !== resolved.enabled ||
+        beforeLive.enabled !== resolved.enabled ||
+        mustRevoke
       // A tools change: the bot's running chats relaunch with it on their next turn.
       if (effectiveChanged) {
         const home = botHomeFolder(bot)

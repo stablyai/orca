@@ -179,15 +179,27 @@ export async function readMcpHostList(
   }
 }
 
+/** Atomically updates `useInAllBots` inside the host-list transaction and reports the committed transition. */
+export async function setMcpUseInAllBotsTransition(
+  enabled: boolean,
+  folder = mcpHostListFolder()
+): Promise<{ previous: boolean; useInAllBots: boolean }> {
+  let previous = false
+  await changeHostEntries(folder, (entries) => entries, {
+    topLevel: (file) => {
+      previous = mcpUseInAllBotsOf(file)
+      return { ...file, useInAllBots: enabled }
+    }
+  })
+  return { previous, useInAllBots: enabled }
+}
+
 /** Whether bots on this host without their own setting take the host's MCP servers by default. */
 export async function setMcpUseInAllBots(
   enabled: boolean,
   folder = mcpHostListFolder()
 ): Promise<boolean> {
-  await changeHostEntries(folder, (entries) => entries, {
-    topLevel: (file) => ({ ...file, useInAllBots: enabled })
-  })
-  return mcpUseInAllBotsOf((await readHostEntries(folder)).file)
+  return (await setMcpUseInAllBotsTransition(enabled, folder)).useInAllBots
 }
 
 /** The user's consent, or its withdrawal, for Orca to keep its servers in `agent`'s own MCP file. */
