@@ -1,3 +1,4 @@
+import { worktreeIdentityKey } from '#shared/worktree/id'
 import type { EventProps } from '#shared/telemetry/telemetry-event-classification'
 import type { WslMoveDriverDeps } from '../persistence/moving-wsl-projects/execution/wsl-move-driver-ports'
 
@@ -26,7 +27,8 @@ export function observeWslMoveSleeps(quiesce: Quiesce): {
   let tries = 0
   let mostTries = 0
   let failed = false
-  const lateEndsBefore = new Map<string, number>()
+  // By identity: a move lists one workspace under each spelling of its path.
+  const lateEndsBefore = new Map<string, { id: string; before: number }>()
   const lateEnds = (id: string): number => quiesce.lateSleepEnds?.(id) ?? 0
 
   return {
@@ -37,8 +39,9 @@ export function observeWslMoveSleeps(quiesce: Quiesce): {
         mostTries = Math.max(mostTries, tries)
         failed = false
         for (const id of workspaceIds) {
-          if (!lateEndsBefore.has(id)) {
-            lateEndsBefore.set(id, lateEnds(id))
+          const key = worktreeIdentityKey(id)
+          if (!lateEndsBefore.has(key)) {
+            lateEndsBefore.set(key, { id, before: lateEnds(id) })
           }
         }
         const slept = await quiesce.sleepWorkspaces(workspaceIds, pausedIds)
@@ -49,7 +52,7 @@ export function observeWslMoveSleeps(quiesce: Quiesce): {
     },
     props: () => {
       let endedLate = 0
-      for (const [id, before] of lateEndsBefore) {
+      for (const { id, before } of lateEndsBefore.values()) {
         endedLate += lateEnds(id) - before
       }
       return {
