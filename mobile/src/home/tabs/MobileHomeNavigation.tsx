@@ -43,8 +43,8 @@ export function MobileHomeNavigation(props: {
   const tasksPicker = useConnectedHostPicker(connectedHosts)
   const artifactsInBar = order.indexOf('artifacts') < HOME_BAR_SLOTS
   const navigationRequest = useRef(0)
-  // Asked before More opens, so the sheet opens at its full height.
-  const artifacts = useArtifactHosts(connectedHosts, props.focused)
+  // Asked before More opens, so the sheet opens at its full height; in the bar, the row needs no answer.
+  const artifacts = useArtifactHosts(connectedHosts, props.focused && (moreOpen || !artifactsInBar))
   const currentOffer = useRef(artifacts.offer)
   useLayoutEffect(() => {
     currentOffer.current = artifacts.offer

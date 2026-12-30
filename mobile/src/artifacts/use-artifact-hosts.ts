@@ -95,9 +95,13 @@ export function useArtifactHosts(
       }
     }
   }
+  const listing = getClients()
   return {
-    // Keeps the last answers while asking again, so the row doesn't come and go in an open sheet.
-    listed: results.some((result) => result.isSuccess && result.data?.enabled),
+    // Keeps a connected computer's last answer while asking again, or after a failed ask, so the row stays put.
+    listed: hosts.some(
+      ({ id }, index) =>
+        results[index]?.data?.enabled && listing.get(id)?.getState() === 'connected'
+    ),
     // Wait for all computers before choosing one.
     offer: available(results.some((result) => result.isFetching) ? [] : results),
     refresh: async () =>
