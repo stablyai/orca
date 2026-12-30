@@ -5,12 +5,7 @@ import {
   type UsagePercentageDisplay
 } from '#shared/agent-usage/display/usage-percentage-display'
 
-export {
-  getUsageHealthTone,
-  USAGE_URGENT_PERCENT,
-  USAGE_WARNING_PERCENT,
-  type UsageHealthTone
-} from '#shared/agent-usage/display/usage-percentage-display'
+export { USAGE_WARNING_PERCENT } from '#shared/agent-usage/display/usage-percentage-display'
 
 type UsageFillTone = 'plain' | 'healthy' | 'warning' | 'spent'
 
