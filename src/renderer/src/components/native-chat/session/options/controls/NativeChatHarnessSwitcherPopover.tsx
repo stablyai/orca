@@ -1,4 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { agentCliProductName } from '@/components/agent-cli-update/agent-cli-product-name'
+import { openAgentSettingsAction } from '@/components/settings/navigation/open-agent-settings'
+import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { runtimeEnvironmentById } from '@/runtime/hosts/runtime-environment-catalog-index'
 import { forgetHostModelCatalogSnapshots } from '@/runtime/native-chat/model-catalogs/host-model-catalog-snapshots'
@@ -235,6 +238,16 @@ function HarnessSwitcherBody({
     () => resolveModelCliUpdatePrompt(displayedCliUpdate, listedModelIds, searchQuery),
     [displayedCliUpdate, listedModelIds, searchQuery]
   )
+  const updateSettings =
+    target &&
+    !unavailable &&
+    !promptMatch &&
+    !searchQuery.trim() &&
+    paneCliUpdateView?.update?.agent === 'claude' &&
+    paneCliUpdateView.update.runnable &&
+    !paneCliUpdateView.run
+      ? openAgentSettingsAction(target, t)
+      : null
   const value = useMemo(
     () => harnessSwitcherValue(pickedTargetSelection, activeAgent, live),
     [pickedTargetSelection, activeAgent, live]
@@ -334,6 +347,28 @@ function HarnessSwitcherBody({
             cliUpdate={displayedCliUpdate}
             density="switcher"
           />
+        ) : updateSettings ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="xs"
+            className="h-auto w-full flex-wrap justify-between px-2.5 py-1 text-left whitespace-normal text-muted-foreground"
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') {
+                event.stopPropagation()
+              }
+            }}
+            onClick={() => {
+              onClose()
+              updateSettings.onClick()
+            }}
+          >
+            <span>
+              {agentCliProductName('claude', t)} ·{' '}
+              {t('agentCliUpdate.updateAvailable', 'Update available')}
+            </span>
+            <span className="text-foreground">{updateSettings.label}</span>
+          </Button>
         ) : null
       }
       onPick={pick}
