@@ -1,7 +1,11 @@
 import { agentArgTerminatorIndex } from '../../agent-session/options/launch/agent-session-option-agent-args'
 import { getTuiAgentDetectCommands, TUI_AGENT_CONFIG } from '../catalog/tui-agent-config'
 import type { TuiAgent } from '../catalog/tui-agent'
-import { findAgentExecutableIndex, isAgentExecutableToken } from './agent-executable-args'
+import {
+  findAgentExecutableIndex,
+  isAgentExecutableToken,
+  parseSafeAgentInvocation
+} from './agent-executable-args'
 import { startupProgramTokenIndex } from './powershell-call-operator'
 import {
   quoteStartupArg,
@@ -27,9 +31,12 @@ function agentOptionTokens(
     if (index !== -1) {
       return launch.tokens.slice(index + 1)
     }
-    // Step Code accepts a renamed executable, so its override can already contain the terminator.
+    // For renamed Step Code binaries, ignore any `--` belonging to a setup prefix.
     if (agent === 'step') {
-      return launch.tokens.slice(startupProgramTokenIndex(launch.tokens, shell) + 1)
+      const invocation = parseSafeAgentInvocation(launchCommand, shell, startupProgramTokenIndex)
+      if (invocation) {
+        return invocation.parsed.tokens.slice(invocation.head + 1)
+      }
     }
   }
   if (agent === 'claude') {
