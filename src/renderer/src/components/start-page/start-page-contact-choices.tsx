@@ -1,0 +1,121 @@
+import type {
+  StartPageComposerProps,
+  StartPageContactsProps
+} from '@/lib/workspace/creation/start-page-composer-props'
+import { useLayoutEffect, useMemo } from 'react'
+import type { AgentPickerChoice } from '@/components/agent/agent-picker-search-rows'
+import { BotAvatar } from '@/components/bots/avatars/BotAvatar'
+import { BotGroupFaces } from '@/components/bots/groups/BotGroupFaces'
+import { BotFaceIcon } from '@/components/icons/BotFaceIcon'
+import { useTranslate } from '@/i18n/use-translate'
+import { botRefKey } from '@/lib/bot-hosts'
+import { botGroupFaces } from '#shared/bots/groups/bot-group-face-layout'
+import type { StartPageContact } from '@/lib/workspace/creation/start-page-contact-pick'
+import { useLatestHandler } from '@/lib/use-latest-handler'
+import { focusOpenStartPage } from '@/lib/workspace/creation/start-page-field-focus'
+import {
+  registerStartPageProjectPicker,
+  type StartPageProjectShortcut
+} from '@/lib/workspace/creation/start-page-project-shortcut'
+
+const LISTED = 2
+
+function ContactPicture({ contact }: { contact: StartPageContact | undefined }): React.JSX.Element {
+  const [first] = contact?.members ?? []
+  if (contact?.kind === 'group') {
+    return (
+      <BotGroupFaces
+        faces={botGroupFaces(contact.members, botRefKey)}
+        slot={16}
+        className="size-4"
+      />
+    )
+  }
+  return first ? (
+    <BotAvatar bot={first} className="size-4 shrink-0 rounded-full text-[9px]" />
+  ) : (
+    <BotFaceIcon className="size-4" />
+  )
+}
+
+/** Bots and groups atop the box's own agent menu; past the first two, its search or a click finds them. */
+function useStartPageContactChoices(
+  { offered, list, pickedKey, onPick }: StartPageContactsProps,
+  pickedName?: string
+): readonly AgentPickerChoice[] {
+  const t = useTranslate()
+  return useMemo(() => {
+    if (!offered) {
+      return []
+    }
+    const choices: AgentPickerChoice[] = list
+      .filter(({ ready, key }) => ready || key === pickedKey)
+      .map((contact, index) => {
+        const listed = index < LISTED || contact.key === pickedKey
+        return {
+          id: contact.key,
+          label: contact.name,
+          searchDetail:
+            contact.kind === 'group'
+              ? t('agentPicker.contactGroup', 'Bot group')
+              : t('agentPicker.contactBot', 'Bot'),
+          icon: <ContactPicture contact={contact} />,
+          checked: contact.key === pickedKey,
+          leading: listed,
+          searchOnly: !listed,
+          onSelect: () => onPick(contact)
+        }
+      })
+    if (pickedKey && pickedName && !choices.some((choice) => choice.checked)) {
+      choices.unshift({
+        id: pickedKey,
+        label: pickedName,
+        icon: <ContactPicture contact={undefined} />,
+        checked: true,
+        leading: true,
+        onSelect: () => onPick(null)
+      })
+    }
+    return choices
+  }, [offered, list, pickedKey, pickedName, onPick, t])
+}
+
+export function useStartPageContactPicker({
+  contacts,
+  contact,
+  draftScopeKey,
+  noProject,
+  disabled
+}: Pick<StartPageComposerProps, 'contacts' | 'contact' | 'draftScopeKey' | 'noProject'> & {
+  disabled: boolean
+}) {
+  const choices = useStartPageContactChoices(contacts, contact?.name)
+  const pickedContact = contacts.list.find(({ key }) => key === contacts.pickedKey)
+  const contactName = contact?.name
+  const picture = useMemo(
+    () =>
+      contactName
+        ? { name: contactName, picture: <ContactPicture contact={pickedContact} /> }
+        : undefined,
+    [contactName, pickedContact]
+  )
+  // A bot or group replaces the project picker, but New Chat still belongs to this draft.
+  const hasContact = contact !== null
+  const switchToChat = useLatestHandler((action: StartPageProjectShortcut) => {
+    if (action !== 'chat' || disabled || !noProject) {
+      return false
+    }
+    contacts.onPick(null)
+    noProject.onSelect()
+    focusOpenStartPage()
+    return true
+  })
+  useLayoutEffect(
+    () =>
+      hasContact
+        ? registerStartPageProjectPicker(draftScopeKey, switchToChat, 'contact')
+        : undefined,
+    [hasContact, draftScopeKey, switchToChat]
+  )
+  return { choices, picture }
+}

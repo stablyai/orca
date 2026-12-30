@@ -22,7 +22,7 @@ import { diffJsonValues } from '#shared/workspace-layout/layout-cache-oracle-dif
 import {
   failMainLayoutCacheOracle,
   isMainLayoutCacheOracleEnabled
-} from './layout-cache-oracle-gate'
+} from '../../../persistence/terminal-topology/layout-cache-oracle-gate'
 import type { ProjectedPartition } from './projected-layout-partition'
 import { workspaceFromPartitionLoad } from './workspace-layout-partition-reload'
 

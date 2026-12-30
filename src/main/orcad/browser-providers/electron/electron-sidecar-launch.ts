@@ -8,7 +8,7 @@ import { headlessServeOzonePlatformSwitches } from '../../../../shared/app-lifec
 import {
   BROWSER_SIDECAR_COOKIE_WARNING,
   BROWSER_SIDECAR_OWNER_ENV
-} from '../../../../shared/browser/runtime/browser-sidecar-lifetime'
+} from '#shared/browser/runtime/browser-sidecar-lifetime'
 import type { RuntimeMetadata } from '../../../../shared/remote-runtime/bootstrap/runtime-bootstrap'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import { sliceTailAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'

@@ -192,10 +192,10 @@ export function nativeChatPickerScannedSkills(
   }
   const namePrefix = profile.skillNamePrefix ?? ''
   return skills.map((skill) => {
-    if (skill.invocationName) {
-      return { ...skill, name: skill.invocationName, displayName: skill.name }
+    const name = `${namePrefix}${skill.invocationName ?? pluginSkillName(skill) ?? skill.name}`
+    if (skill.invocationName && profile.skillIdFromDirectory) {
+      return { ...skill, name, displayName: skill.name }
     }
-    const name = `${namePrefix}${pluginSkillName(skill) ?? skill.name}`
     return name === skill.name ? skill : { ...skill, name }
   })
 }
@@ -245,8 +245,9 @@ export function editReplacesTriggerToken(
 const MAX_SPACED_MENTION = 64
 
 // CJK prose often has no spaces. Keep word-internal @ in emails, package versions and paths literal.
+// The CJK punctuation is escaped because the server bundle allows only ASCII in a regex.
 const MENTION_TRIGGER =
-  /(?<![^\s\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}ー，。！？、：；（）【】《》「」『』“”‘’…—])@/gu
+  /(?<![^\s\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\u30fc\uff0c\u3002\uff01\uff1f\u3001\uff1a\uff1b\uff08\uff09\u3010\u3011\u300a\u300b\u300c\u300d\u300e\u300f\u201c\u201d\u2018\u2019\u2026\u2014])@/gu
 const MENTION_TRIGGER_AT = new RegExp(MENTION_TRIGGER.source, 'uy')
 
 export function isMentionTriggerAt(value: string, at: number): boolean {

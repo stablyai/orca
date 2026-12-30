@@ -59,27 +59,29 @@ export function createPhoneAccountAccess(
   userDataPath: string,
   linkedAccount: () => string | null
 ): PhoneAccountAccess | null {
-  const cloud = runtime.getConnectorCloud()
+  const cloud = runtime.parts.bots.getConnectorCloud()
   if (!cloud || !authConfig.configured) {
     return null
   }
   const origin = authConfig.config.apiBaseUrl
   const asThisSignIn: SignInCall = async (operation) =>
-    (await runtime.botCloudAuth?.((token) => operation(token))) ?? { status: 'reconnect-required' }
+    (await runtime.parts.bots.botCloudAuth?.((token) => operation(token))) ?? {
+      status: 'reconnect-required'
+    }
   const passes = new PhonePassVerifier({ origin, fetchImpl: mainSessionFetch })
   return new PhoneAccountAccess({
     cloud,
     kind,
     computer: () => {
-      const publicKey = runtime.botShareDevices?.getE2EEPublicKey()
-      const name = displayText(runtime.readMachineName())
+      const publicKey = runtime.parts.host.botShareDevices?.getE2EEPublicKey()
+      const name = displayText(runtime.parts.host.readMachineName())
       return publicKey && name ? { name, platform: process.platform, publicKey } : null
     },
-    onComputerReady: (listener) => runtime.onBotShareHostKeyReady(listener),
+    onComputerReady: (listener) => runtime.parts.bots.onBotShareHostKeyReady(listener),
     passes,
     teammates: new TeammatePhones({
       passes,
-      endPhones: (ended) => runtime.botShareDevices?.endTeammatePhones(ended)
+      endPhones: (ended) => runtime.parts.host.botShareDevices?.endTeammatePhones(ended)
     }),
     linkedAccount,
     phones: new SignedInPhones({
@@ -88,15 +90,16 @@ export function createPhoneAccountAccess(
       reportOpened: (sessionId) =>
         reportPhoneOpened(asThisSignIn, origin, {
           sessionId,
-          computerName: displayText(runtime.readMachineName())
+          computerName: displayText(runtime.parts.host.readMachineName())
         }),
       signOutPhone: (sessionId) => signOutPhone(asThisSignIn, origin, sessionId),
-      endPhones: (removed) => runtime.botShareDevices?.endAccountPhones(removed),
-      forgetPhones: (kept) => runtime.botShareDevices?.forgetAccountPhones(kept)
+      endPhones: (removed) => runtime.parts.host.botShareDevices?.endAccountPhones(removed),
+      forgetPhones: (kept) => runtime.parts.host.botShareDevices?.forgetAccountPhones(kept)
     }),
     mintCode: async (deviceName, pass) =>
-      await runtime.botShareDevices?.createAccountPhoneOffer(deviceName, pass),
-    endPhones: () => runtime.botShareDevices?.endAccountPhones(),
-    discardCode: (deviceId) => runtime.botShareDevices?.discardPendingMobilePairingDevice(deviceId)
+      await runtime.parts.host.botShareDevices?.createAccountPhoneOffer(deviceName, pass),
+    endPhones: () => runtime.parts.host.botShareDevices?.endAccountPhones(),
+    discardCode: (deviceId) =>
+      runtime.parts.host.botShareDevices?.discardPendingMobilePairingDevice(deviceId)
   })
 }

@@ -13,6 +13,7 @@ import { wakeLeavingFailedBun } from './orcad-managed-bun-wake'
 import { readMachineBoot, type MachineBoot } from './orcad-machine-boot'
 import { ManagedOrcadEventWindow } from './orcad-managed-event-window'
 import { onForgetManagedOrcadAutomaticFailures } from './orcad-managed-loaded-state'
+import { trackManagedOrcadStart } from './orcad-managed-start-tracking'
 import type { wakeStoppedManagedOrcad } from './orcad-managed-wake'
 
 export const MAX_FAILED_RUNS_PER_WINDOW = 3
@@ -184,6 +185,10 @@ export function wakeManagedOrcadUnlessCrashLooping(
     return wakeUnlessEngaged(environmentId, epoch, hostLabel, slot, onStarting)
   })()
   wakes.set(environmentId, wake)
+  trackManagedOrcadStart(
+    environmentId,
+    wake.then(({ outcome }) => outcome === 'started' || outcome === 'not-activated')
+  )
   void wake
     .catch(() => {})
     .finally(() => {

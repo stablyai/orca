@@ -5,6 +5,7 @@ import {
   toComposedSearchQuery,
   type ComposedSearchQuery
 } from '../../../../../shared/quick-open/quick-open-path-search'
+import { foldSearchText } from '#shared/locale-lowercase-index'
 
 // Path scores must exceed every display-name score; choose an offset above realistic display-name lengths.
 const PATH_SCORE_OFFSET = 1000
@@ -26,12 +27,12 @@ export function isRepoSearchQueryTooLarge(
 export type RepoSearchQuery = ComposedSearchQuery
 
 export function toRepoSearchQuery(rawQuery: string): RepoSearchQuery {
-  return toComposedSearchQuery(rawQuery.trim())
+  return toComposedSearchQuery(foldSearchText(rawQuery.trim()))
 }
 
 // The index is only a ranking score (fallback hits index the composed text).
 export function indexOfRepoSearchText(text: string, query: RepoSearchQuery): number {
-  return matchComposedSearchText(text.toLowerCase(), query, indexOfOrNull) ?? -1
+  return matchComposedSearchText(foldSearchText(text), query, indexOfOrNull) ?? -1
 }
 
 function indexOfOrNull(text: string, query: string): number | null {

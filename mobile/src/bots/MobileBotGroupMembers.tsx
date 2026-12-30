@@ -93,6 +93,14 @@ export function MobileBotGroupMembers({
       name,
       picked.map((bot) => bot.id)
     )
+  // By id, since `picked` is empty until the bot list has loaded.
+  const hasUnsavedDraft = group
+    ? !botGroupUnchanged(
+        { name: group.name, botIds: savedIds },
+        name,
+        botGroupPickOrder(savedIds, selected)
+      )
+    : name.trim() !== '' || selected.length > 0
   const defaultId = group?.replyMode.kind === 'bot' ? group.replyMode.botId : null
   const toggle = (id: string) => {
     setSelected((current) =>
@@ -128,7 +136,7 @@ export function MobileBotGroupMembers({
     }
   }
   return (
-    <BottomDrawer visible dismissible={!busy} onClose={onClose}>
+    <BottomDrawer visible dismissible={!busy && !hasUnsavedDraft} onClose={onClose}>
       <SheetHeader
         title={
           group
