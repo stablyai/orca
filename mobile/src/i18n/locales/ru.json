@@ -307,9 +307,6 @@
     }
   },
   "browser": {
-    "addressField": {
-      "urlPlaceholder": "URL"
-    },
     "bottomBar": {
       "typeOnPage": "Ввести текст на странице",
       "more": "Ещё",

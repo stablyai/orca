@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ActivityIndicator, Pressable, Text, View } from 'react-native'
+import { ActivityIndicator, Keyboard, Pressable, Text, View } from 'react-native'
 import {
   ArrowDown,
   ArrowDownUp,
@@ -35,6 +35,7 @@ import type {
   MobileNextStepTone
 } from './mobile-source-control-next-step'
 import { stylesSheet } from '../mobile-source-control-styles'
+import { useKeyboardPersistingTaps } from '../../platform/keyboard/keyboard-persisting-taps'
 import { useMobileDictationClearance } from '../../dictation/mobile-dictation-host-context'
 import { NextStepBarBodySwap, nextStepBarFrameStylesSheet } from './next-step-bar-frame'
 
@@ -94,9 +95,16 @@ export function MobileSourceControlNextStepBar({
   const styles = useThemedStyles(stylesThemedSheet)
   const frameStyles = useThemedStyles(nextStepBarFrameStylesSheet)
   const t = useMobileTranslation()
+  const keepsKeyboard = useKeyboardPersistingTaps('always')
   const [composerFocused, setComposerFocused] = useState(false)
-  // The bar rides the keyboard only for its own commit box; for any other field it steps aside.
-  const lift = composerFocused && view.kind === 'composer' ? keyboardLift : 0
+  // The bar rides the keyboard only for its own commit box, until it is down; for any other field it steps aside.
+  const [riding, setRiding] = useState(false)
+  if (composerFocused && !riding) {
+    setRiding(true)
+  } else if (!composerFocused && riding && keyboardLift === 0) {
+    setRiding(false)
+  }
+  const lift = riding && view.kind === 'composer' ? keyboardLift : 0
   const hidden = (view.kind === 'hidden' && !notice) || (keyboardLift > 0 && lift === 0)
   const [barHeight, setBarHeight] = useState(0)
   // A dictation pill floats above this bar instead of over its buttons.
@@ -118,6 +126,7 @@ export function MobileSourceControlNextStepBar({
   const reason = view.kind === 'button' ? view.reason : null
   return (
     <View
+      ref={keepsKeyboard}
       onLayout={(event) => {
         setBarHeight(event.nativeEvent.layout.height)
         onHeightChange(event.nativeEvent.layout.height)
@@ -347,7 +356,11 @@ function CommitComposer({
             primaryAction.disabled && sourceControlStyles.commitButtonDisabled,
             pressed && composerInputStyles.pressed
           ]}
-          onPress={primaryAction.onPress}
+          onPress={() => {
+            // The message is done, so the keyboard leaves with the tap.
+            Keyboard.dismiss()
+            primaryAction.onPress()
+          }}
           disabled={primaryAction.disabled}
           accessibilityRole="button"
           accessibilityLabel={primaryAction.accessibilityLabel}

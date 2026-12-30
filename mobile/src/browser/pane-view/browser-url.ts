@@ -11,9 +11,10 @@ export function normalizeBrowserUrl(value: string): string | null {
   return url === ORCA_BROWSER_BLANK_URL ? 'about:blank' : url
 }
 
+/** The address to edit; a blank page has none. */
 export function displayBrowserUrl(value: string | null | undefined): string {
   const trimmed = value?.trim() ?? ''
-  return isBlankBrowserUrl(trimmed) ? 'about:blank' : trimmed
+  return isBlankBrowserUrl(trimmed) ? '' : trimmed
 }
 
 function compactMobileBrowserFileAddress(value: string): string | null {

@@ -74,6 +74,8 @@ export type MarkdownBlockContext = MarkdownInlineContext & {
   mermaidOccurrences: Map<string, number>
   /** Keeps a drawn heading's view, so an in-page link can scroll to it. */
   headingRef?: (node: Heading) => RefCallback<HostInstance>
+  /** Keeps the view of each block that knows its lines, for a reader that tells its place by them. */
+  blockRef?: (node: RootContent) => RefCallback<HostInstance>
 }
 
 /** How a document draws an image: `inline` beside others in a row (its own width, no caption),
@@ -397,9 +399,19 @@ export function renderBlocks(
   text: ParagraphText,
   depth = 0
 ): ReactNode[] {
-  return nodes.map((node, index) =>
-    depth === 0
-      ? drawnBlock(node, ctx, text, () => renderBlock(node, index, ctx, text, 0))
-      : renderBlock(node, index, ctx, text, depth)
+  return nodes.map((node, index) => {
+    const block =
+      depth === 0
+        ? drawnBlock(node, ctx, text, () => renderBlock(node, index, ctx, text, 0))
+        : renderBlock(node, index, ctx, text, depth)
+    return ctx.blockRef && node.position ? blockInView(block, index, ctx.blockRef(node)) : block
+  })
+}
+
+function blockInView(block: ReactNode, key: number, ref: RefCallback<HostInstance>): ReactNode {
+  return (
+    <View key={key} ref={ref}>
+      {block}
+    </View>
   )
 }
