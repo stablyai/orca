@@ -257,6 +257,7 @@ export function renderResourceUsageSummary(
   {
     ownerSplit,
     hostTotalMemory,
+    hostUsedMemory,
     commitBadgeLabel,
     commitToneClass,
     agentsUnknown = false,
@@ -265,6 +266,7 @@ export function renderResourceUsageSummary(
     /** Null when the shown server can't be sampled: same layout, every value unknown. */
     ownerSplit: ResourceOwnerSplit | null
     hostTotalMemory?: number
+    hostUsedMemory?: number
     commitBadgeLabel: string | null
     commitToneClass: string | null
     /** The server predates sending agents, so its Agents value is unknown, not zero. */
@@ -280,6 +282,14 @@ export function renderResourceUsageSummary(
   const trackedLabel = ownerSplit ? formatMemoryCompact(trackedBytes) : '—'
   const hostTotalLabel =
     ownerSplit && hostBytes > 0 ? formatMemoryCompact(hostBytes, 'capacity') : null
+  const hostUsedLabel =
+    ownerSplit &&
+    typeof hostUsedMemory === 'number' &&
+    Number.isFinite(hostUsedMemory) &&
+    hostUsedMemory >= 0 &&
+    (hostBytes === 0 || hostUsedMemory <= hostBytes)
+      ? formatMemoryCompact(hostUsedMemory)
+      : null
   const privateLabel = t(
     'resourceManager.owner.privateBytes',
     'Committed by Orca, browser, agents and terminals'
@@ -288,25 +298,26 @@ export function renderResourceUsageSummary(
     <div className="shrink-0 border-b border-border px-3 py-2.5 text-xs tabular-nums">
       <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
         <span className="min-w-0 font-medium text-foreground wrap-anywhere">
-          {t('resourceManager.memory', 'Memory')}
+          {t('resourceManager.hostMemoryUsed', 'Host memory used')}
         </span>
-        <span
-          className="ml-auto shrink-0 whitespace-nowrap text-muted-foreground"
-          aria-hidden={hostTotalLabel !== null}
-        >
-          <span className="text-foreground">{trackedLabel}</span>
+        <span className="ml-auto shrink-0 whitespace-nowrap text-muted-foreground">
+          <span className="text-foreground">
+            {hostUsedLabel ?? (
+              <>
+                <span aria-hidden>—</span>
+                <span className="sr-only">{t('resourceManager.unknownValue', 'Unknown')}</span>
+              </>
+            )}
+          </span>
           {hostTotalLabel ? ` / ${hostTotalLabel}` : null}
         </span>
         {!ownerSplit && unknownReason && <span className="sr-only">{unknownReason}</span>}
-        {hostTotalLabel && (
-          <span className="sr-only">
-            {t(
-              'resourceManager.trackedMemoryOfCapacity',
-              '{{tracked}} tracked out of {{capacity}} physical RAM',
-              { tracked: trackedLabel, capacity: hostTotalLabel }
-            )}
-          </span>
-        )}
+      </div>
+      <div className="mt-1 flex flex-wrap items-baseline justify-between gap-x-2 text-muted-foreground">
+        <span className="min-w-0 wrap-anywhere">
+          {t('resourceManager.trackedMemory', 'Tracked by Orca')}
+        </span>
+        <span className="ml-auto whitespace-nowrap text-foreground">{trackedLabel}</span>
       </div>
       {/* Why: label over value in one column per owner, pinned to both edges, so narrow popovers never wrap the legend. */}
       <div
