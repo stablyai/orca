@@ -40,17 +40,21 @@ export function archiveCodexThreadSoon(threadId: string): void {
 }
 
 async function archiveOrForget(threadId: string, job: ArchiveJob): Promise<void> {
-  const done = await archiveWithRetries(threadId, job)
-  // A refused or timed-out attempt may still have archived it.
-  if (
-    (done && !job.cancelled) ||
-    (await isCodexThreadArchived(threadId, getSystemCodexHomePath()))
-  ) {
+  if (await archiveWithRetries(threadId, job)) {
     return
   }
-  // A newer request owns the record from here on.
-  if ((jobs.get(threadId) ?? job) === job) {
-    await forgetArchivedWorkerThread(threadId)
+  try {
+    // A refused or timed-out attempt may still have archived it.
+    const archived = await isCodexThreadArchived(threadId, getSystemCodexHomePath(), {
+      strictErrors: true
+    })
+    // After a cancel, whoever resumes the thread or archives it next owns the record.
+    if (!archived && !job.cancelled) {
+      await forgetArchivedWorkerThread(threadId)
+    }
+  } catch (error) {
+    // Keep the record: a wrong one lists an extra row, a missing one hides the conversation.
+    console.warn('[codex] could not check whether a worker thread is archived', threadId, error)
   }
 }
 
@@ -104,9 +108,13 @@ export async function cancelCodexThreadArchive(threadId: string): Promise<void> 
 }
 
 /** Whether the thread's rollout sits in the archive these homes share. */
-export async function isCodexThreadArchived(threadId: string, codexHome: string): Promise<boolean> {
+export async function isCodexThreadArchived(
+  threadId: string,
+  codexHome: string,
+  options: { strictErrors?: boolean } = {}
+): Promise<boolean> {
   for (const home of uniqueHomes([codexHome, getSystemCodexHomePath()])) {
-    if (await findCodexArchivedRollout(join(home, 'sessions'), threadId)) {
+    if (await findCodexArchivedRollout(join(home, 'sessions'), threadId, options)) {
       return true
     }
   }

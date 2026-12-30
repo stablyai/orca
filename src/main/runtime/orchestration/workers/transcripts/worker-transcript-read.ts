@@ -118,7 +118,7 @@ export async function readWorkerTranscript(args: {
     return result
   }
   // Archiving can move the file between finding it and opening it.
-  const moved = await findArchivedCodexTranscript(args.sessionId)
+  const moved = await findArchivedCodexTranscript(args.sessionId).catch(() => null)
   return moved && moved !== filePath ? readFrom(moved) : result
 }
 
