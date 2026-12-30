@@ -11,7 +11,7 @@ import { loginSaveResults } from '../../telemetry/claude-login-save'
 import { checkClaudeLogin } from './claude-login-renewal-due'
 import { countIo, expectIoAtScale } from '#shared/testing/operation-count.test-support'
 import type { ProviderChild } from '../../provider-process/provider-child'
-import { createProviderSpawnSpec } from '../../provider-process/provider-process-supervisor'
+import * as supervisor from '../../provider-process/provider-process-supervisor'
 import { bindClaudeRefreshWait } from './claude-refresh-lock'
 
 let cwd: string
@@ -44,7 +44,7 @@ function chat(dir = cwd, answered = true) {
   })
   bindClaudeRefreshWait(
     child,
-    createProviderSpawnSpec(
+    supervisor.createProviderSpawnSpec(
       { command: 'claude', args: [], cwd },
       { CLAUDE_CODE_ENTRYPOINT: 'orca', CLAUDE_CONFIG_DIR: dir },
       'win32'
@@ -237,4 +237,47 @@ it('keeps a lookup slot for a renewal after two closes in the same stalled folde
     await closing
   }
   await vi.waitFor(() => expect(loginSaveResults).toHaveLength(1))
+})
+
+it('lets a direct chat save its renewal on interrupt before closing its input', async () => {
+  const { openClaudeStreamJsonConnection } =
+    await import('../../claude/claude-stream-json-connection')
+  // The contracts job has no native provider supervisor.
+  const createSpec = supervisor.createProviderSpawnSpec
+  vi.spyOn(supervisor, 'createProviderSpawnSpec').mockImplementationOnce(
+    (launch, env, platform, options) =>
+      createSpec(launch, env, platform, { ...options, scriptOwner: true })
+  )
+  const cli = join(cwd, 'renew.js')
+  await writeFile(
+    cli,
+    `
+    const fs = require('node:fs')
+    const lock = '.oauth_refresh.lock'
+    fs.writeFileSync(lock, '')
+    fs.writeFileSync(lock + '.owner', JSON.stringify({ pid: process.pid }))
+    require('node:readline').createInterface({ input: process.stdin }).on('line', line => {
+      const { request_id, request } = JSON.parse(line)
+      if (request?.subtype === 'interrupt') {
+        fs.writeFileSync('saved', 'renewed')
+        fs.unlinkSync(lock)
+      }
+      console.log(JSON.stringify({ type: 'control_response', response: { subtype: 'success', request_id, response: {} } }))
+    })
+  `
+  )
+  const connection = await openClaudeStreamJsonConnection({
+    cwd,
+    relayChatKey: 'login-save',
+    pathToClaudeCodeExecutable: process.execPath,
+    prefixArgs: [cli],
+    env: { CLAUDE_CONFIG_DIR: cwd, HOME: cwd },
+    options: {}
+  })
+  try {
+    await connection.initializationResult()
+  } finally {
+    await connection.close()
+  }
+  expect(await fs.readFile(join(cwd, 'saved'), 'utf8')).toBe('renewed')
 })
