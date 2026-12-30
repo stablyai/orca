@@ -1831,7 +1831,10 @@
     },
     "newWorktreeModalDrawers": {
       "runOn": "Run on",
-      "addProject": "Add project…"
+      "addProject": "Add project…",
+      "recentProjects": "Recent",
+      "allProjects": "Projects",
+      "folderProjects": "Folders"
     },
     "newWorktreeProjectTargetFields": {
       "selectProject": "Select a project"

@@ -1,3 +1,4 @@
+import { useMemo } from 'react'
 import { useLocalSearchParams } from 'expo-router'
 import { NewWorktreeModalController } from './creation/modal/NewWorktreeModalController'
 import {
@@ -6,6 +7,7 @@ import {
 } from '../host-new-worktree-session-route'
 import { useHostLabelById } from './use-host-label-by-id'
 import { useHostWorktreeRows } from './use-host-worktree-rows'
+import { useHostServerWorktreeRows } from './use-host-server-worktree-rows'
 import { useRouteHandoff } from '../navigation/route-handoff'
 import { firstParam } from '../navigation/route-param-reader'
 import { workspaceRouteHref } from '../navigation/workspace-execution-host'
@@ -38,6 +40,11 @@ export function NewWorkspaceLauncher({
   const { hostCapabilities } = useHostProtocolGates()
   const connected = connState === 'connected'
   const worktrees = useHostWorktreeRows(client, connected, hostId)
+  const serverWorktrees = useHostServerWorktreeRows(client, connected, hostId, hostCapabilities)
+  const projectActivity = useMemo(
+    () => [...worktrees, ...serverWorktrees],
+    [serverWorktrees, worktrees]
+  )
   const hostLabelById = useHostLabelById(client, connected, hostId)
 
   return (
@@ -49,6 +56,7 @@ export function NewWorkspaceLauncher({
       hostId={hostId}
       hostLabelById={hostLabelById}
       existingWorktrees={worktrees}
+      projectActivity={projectActivity}
       openExternalUrl={openExternalLink}
       onCreated={(worktreeId, name, warning, executionHost) =>
         openSession(

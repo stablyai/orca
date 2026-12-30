@@ -34,7 +34,7 @@ export type NewWorkspaceRunTargetOption<TRepo extends WorkspaceRepo> = {
   repo: TRepo
 }
 
-function getCheckoutOptionId(repo: WorkspaceRepo): string {
+export function getCheckoutOptionId(repo: WorkspaceRepo): string {
   return `project-checkout:${getRepoHostIdentity(repo)}`
 }
 

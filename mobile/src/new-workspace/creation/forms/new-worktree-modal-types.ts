@@ -5,6 +5,7 @@ import type { StartedThread } from '../../launcher/start-launcher-thread'
 import type { Worktree } from '../../../worktree/workspace-list/workspace-list-types'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import { resolveRepoBadgeColor } from '../../../../../src/shared/repository/appearance/repo-badge-color'
+import type { NewWorkspaceProjectActivity } from '../../source-selection/presentation/new-workspace-project-recency'
 
 export type MobileWorkspaceRepo = Pick<SharedRepo, 'id' | 'displayName' | 'path'> &
   Partial<
@@ -61,6 +62,8 @@ export type NewWorktreeModalProps = {
   hostLabelById?: ReadonlyMap<ExecutionHostId, string>
   /** The computer's workspaces: paths and branches in use, and places a thread can start. */
   existingWorktrees?: readonly Worktree[]
+  /** Workspaces on the desktop and its servers; the Project picker lists the most recently active projects first. */
+  projectActivity?: readonly NewWorkspaceProjectActivity[]
   openExternalUrl: (url: string) => void
   /** `executionHost` names the server the workspace was created on; absent for the desktop's own. */
   onCreated: (

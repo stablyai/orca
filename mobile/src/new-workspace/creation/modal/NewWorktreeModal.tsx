@@ -7,6 +7,7 @@ import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { useTakenWorkspaceNames } from '../runtime/use-taken-workspace-names'
 import { BottomDrawerModalHost } from '../../../components/bottom-drawer/bottom-drawer-modal-host'
 import type { MobileWorkspaceRepo, NewWorktreeModalProps } from '../forms/new-worktree-modal-types'
+import { useNewWorkspaceProjectPicker } from './use-new-workspace-project-picker'
 import { useWorkspaceRepos } from '../forms/WorkspaceRepoPicker'
 import { NewWorktreeFormSheet } from '../forms/NewWorktreeFormSheet'
 import { NewWorktreeModalDrawers } from './NewWorktreeModalDrawers'
@@ -48,6 +49,7 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
     client: desktopClient,
     hostId,
     hostLabelById,
+    projectActivity,
     openExternalUrl,
     folderLaunch
   } = props
@@ -192,6 +194,13 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
     createBusy: createSubmit.creating,
     sshBlocked: executionTarget.sshGate.requiresConnection
   })
+  const { orderedProjectPickerItems, recentProjectIds } = useNewWorkspaceProjectPicker({
+    projectPickerItems,
+    repos,
+    groupCount: groupPick.options.length,
+    projectActivity,
+    projectDrawerOpen: visible && (navigation.drawerView === 'project' || menu === 'project')
+  })
 
   function pickRunTarget(repo: MobileWorkspaceRepo) {
     draft.setRunHost(getRepoExecutionHostId(repo))
@@ -219,7 +228,7 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
     setupScript,
     needsSetupChoice,
     reposChanged: selection.params !== undefined,
-    projectPickerItems,
+    projectPickerItems: orderedProjectPickerItems,
     selectedProject,
     selectedRepo,
     selectedRepoIsGit,
@@ -345,6 +354,7 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
           submit={submit}
           startsNew={startsNew}
           projectPickerItems={projectPickerItems}
+          recentProjectIds={recentProjectIds}
           selectedProject={selectedProject}
           selectedRepoIsGit={selectedRepoIsGit}
           addProject={addProject}

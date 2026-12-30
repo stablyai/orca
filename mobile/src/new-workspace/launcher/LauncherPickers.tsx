@@ -8,6 +8,7 @@ import {
 import type { useNewWorkspaceAddProject } from '../creation/modal/use-new-workspace-add-project'
 import type { NewWorkspaceGroupOption } from '../creation/modal/use-new-workspace-group-target'
 import type { NewWorktreeDrawerView } from '../creation/modal/use-new-worktree-drawer-navigation'
+import { useNewWorkspaceProjectSections } from '../creation/modal/use-new-workspace-project-picker'
 import type { NewWorktreeAgentOption } from '../creation/runtime/new-worktree-agent-selection'
 import type { WorkspaceAgentPicker } from '../creation/runtime/use-new-workspace-agent-selection'
 import type { NewWorkspaceProjectOption } from '../source-selection/presentation/new-workspace-project-targets'
@@ -24,6 +25,7 @@ import type { useLauncherPlace } from './use-launcher-place'
 export function LauncherPickers(props: {
   view: NewWorktreeDrawerView
   projectPickerItems: readonly NewWorkspaceProjectOption<MobileWorkspaceRepo>[]
+  recentProjectIds?: readonly string[]
   selectedProjectId: string | null
   groupPick: ReturnType<typeof useNewWorkspaceAddProject>['groupPick']
   /** Set when this computer takes new projects from the phone. */
@@ -45,16 +47,20 @@ export function LauncherPickers(props: {
   const t = useMobileTranslation()
   const colors = useMobileColors()
   const { view, groupPick, placement, selectedRepoIsGit, selectedProjectId, bots, onClose } = props
+  const projectList = useNewWorkspaceProjectSections(
+    props.projectPickerItems,
+    groupPick.options,
+    props.recentProjectIds ?? [],
+    t
+  )
   return (
     <>
       <LauncherListPicker
         visible={view === 'project'}
         placeholder={t('newWorkspace.launcher.searchProjects', 'Search projects')}
-        items={[
-          ...(groupPick.noProject ? [groupPick.noProject] : []),
-          ...props.projectPickerItems,
-          ...groupPick.options
-        ]}
+        items={[...(groupPick.noProject ? [groupPick.noProject] : []), ...projectList.items]}
+        leadingItems={groupPick.noProject ? [groupPick.noProject] : undefined}
+        sections={projectList.sections}
         describe={(item) => item}
         renderIcon={(item) =>
           'group' in item ? (

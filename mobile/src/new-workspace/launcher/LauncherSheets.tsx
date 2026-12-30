@@ -29,6 +29,7 @@ export function LauncherSheets(props: {
   submit: LauncherBoxModel['submit']
   startsNew: boolean
   projectPickerItems: readonly NewWorkspaceProjectOption<MobileWorkspaceRepo>[]
+  recentProjectIds?: readonly string[]
   selectedProject: NewWorkspaceProjectOption<MobileWorkspaceRepo> | null
   selectedRepoIsGit: boolean
   addProject: Pick<ReturnType<typeof useNewWorkspaceAddProject>, 'available' | 'open' | 'groupPick'>
@@ -85,6 +86,7 @@ export function LauncherSheets(props: {
       <LauncherPickers
         view={visible ? navigation.drawerView : 'form'}
         projectPickerItems={props.projectPickerItems}
+        recentProjectIds={props.recentProjectIds}
         selectedProjectId={props.selectedProject?.id ?? null}
         groupPick={groupPick}
         onAddProject={addProject.available ? () => addProject.open('choose', 'project') : undefined}
