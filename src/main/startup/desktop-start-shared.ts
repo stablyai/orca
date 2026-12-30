@@ -6,7 +6,7 @@ import {
   type ActiveOrcaProfileState
 } from '../orca-profiles/profile-index-store'
 import { scheduleSecretProtectionGapReport } from '../host/deferred-secret-protection-report'
-import { hasAppImagePathEnvironment } from '../updater/linux-package/appimage-runtime-identity'
+import { hasAppImagePathEnvironment } from '../cli/appimage/appimage-runtime-identity'
 import { logStartupMilestone } from '../diagnostics/startup-diagnostics'
 import { mainProcessState as state } from './main-process-state'
 import { mainWindow } from '../window/app-window-registry'
