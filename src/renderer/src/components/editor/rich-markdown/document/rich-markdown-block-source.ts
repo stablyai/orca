@@ -173,7 +173,6 @@ function reconcileBlock(
       })
 }
 
-/** Reuse exact source for equal blocks, even when character-level reconciliation cannot match. */
 /** A loop, because `\n+$` takes quadratic time on a long run of blank lines. */
 function trimOuterNewlines(text: string | null): string | null {
   let start = 0
@@ -187,6 +186,7 @@ function trimOuterNewlines(text: string | null): string | null {
   return text?.slice(start, end) ?? null
 }
 
+/** Reuse exact source for equal blocks, even when character-level reconciliation cannot match. */
 export function reconcileRichMarkdownBlockSource(
   editor: Editor,
   originalSource: string,
