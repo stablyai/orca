@@ -218,8 +218,12 @@ export class LarkRouter {
     const inChain = event.threadId ? null : thread
     // People also quote each other. When Lark can't say whom, it counts as neither: like a follow-up
     // in a thread, which never wakes a chat that was left nor answers a stranger.
+    // A quote of the assistant that names only other people is for them.
+    const toOther = isGroup && isLarkAddressedToOther(event.mentions, app.botOpenId)
     const quotedBot =
-      inChain && !mentionedBot ? await this.deps.quotesAssistant?.(app, event) : undefined
+      inChain && !mentionedBot && !toOther
+        ? await this.deps.quotesAssistant?.(app, event)
+        : undefined
     if (inChain && isLarkStopWord(text ?? '')) {
       const asker = { app, bot, event, isGroup, mentionedBot: true }
       if (await this.stopsChain(asker, inChain, mentionedBot || quotedBot === true)) {
@@ -242,8 +246,7 @@ export class LarkRouter {
       text,
       hasContent: text !== null || attachments.some((a) => a.kind !== 'unsupported'),
       mentioned: mentionedBot || quotedBot === true,
-      addressedToOther:
-        isGroup && (quotedBot === false || isLarkAddressedToOther(event.mentions, app.botOpenId)),
+      addressedToOther: toOther || quotedBot === false,
       bufferTeammate: Boolean(thread),
       conversationId: thread?.rootMessageId ?? event.rootId ?? event.messageId,
       writtenFor: event.writtenFor?.openId

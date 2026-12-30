@@ -71,10 +71,10 @@ async function group({
     messageId: `m_${deliveryId}`,
     queued: false
   })
-  /** A message that tags nobody. */
+  /** A message that does not tag the assistant. */
   const say = (input: Parameters<typeof topicMentionEvent>[0]) => {
     const event = topicMentionEvent(input)
-    event.message = Object.assign({}, event.message, { mentions: [] })
+    event.message = Object.assign({}, event.message, { mentions: input.otherMentions ?? [] })
     return h.server.pushEvent(APP_SCOUT, 'im.message.receive_v1', event)
   }
   return {
@@ -674,11 +674,19 @@ describe('answers in the message stream of a Feishu/Lark group', () => {
       messagesById: { om_answer: messageBy('om_answer', APP_SCOUT, 'app', 'Yes.') }
     })
     await g.ask('om_first')
-    vi.spyOn(g.fake.seam, 'send').mockResolvedValue({
+    const send = vi.spyOn(g.fake.seam, 'send').mockResolvedValue({
       outcome: 'refused',
       reason: 'agent_not_reachable'
     })
-    await g.say({ id: 'om_lost', text: 'sure?', rootId: 'om_first', parentId: 'om_answer' })
+    const quote = { rootId: 'om_first', parentId: 'om_answer' }
+    // A quote of its answer that names only a colleague is for them.
+    await g.say({
+      id: 'om_to_sam',
+      text: '@_user_2 sure?',
+      ...quote,
+      otherMentions: [{ key: '@_user_2', id: { open_id: SAM }, name: 'Sam' }]
+    })
+    await g.say({ id: 'om_lost', text: 'sure?', ...quote })
     await vi.waitFor(() =>
       expect(g.posted()).toContainEqual(
         expect.objectContaining({
@@ -688,6 +696,8 @@ describe('answers in the message stream of a Feishu/Lark group', () => {
         })
       )
     )
+    expect(send).toHaveBeenCalledOnce()
+    expect(g.posted().map(({ to }) => to)).not.toContain('om_to_sam')
   })
 
   it('sends a file under the request it is for, not one that waits', async () => {
