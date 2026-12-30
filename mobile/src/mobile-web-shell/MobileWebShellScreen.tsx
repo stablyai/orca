@@ -339,7 +339,8 @@ export function MobileWebShellScreen({
     // Reuse the app’s platform haptics mapping; device failures are already swallowed there.
     onHaptic: playPageHaptic,
     // The page has one history entry; only the native stack can handle Back.
-    onNavigateBack: backOrHome,
+    // A page under another screen may still be finishing something; only the one in front goes back.
+    onNavigateBack: () => (navigation.isFocused() ? backOrHome() : 'nothing-to-pop'),
     // The stream survives dropped frames; keep a count because diagnostics print only once per host.
     onBinaryFramesDropped: reportDroppedBinaryFrames
   })

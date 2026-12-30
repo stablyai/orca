@@ -1,6 +1,6 @@
-import { AGENT_SESSION_FAILURE_COPY } from '../../../../shared/agent-session/failures/agent-session-failure-copy'
-import type { SubmissionRejectionFact } from '../../../../shared/agent-session/failures/agent-session-failure'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { AGENT_SESSION_FAILURE_COPY } from '#shared/agent-session/failures/agent-session-failure-copy'
+import type { SubmissionRejectionFact } from '#shared/agent-session/failures/agent-session-failure'
+import { errorMessage } from '#shared/errors/error-message'
 
 /** Option validation failed before the provider session was mutated. */
 export class AgentSessionOptionRejectedError extends Error {

@@ -1,7 +1,7 @@
 // Closed-enum, non-throwing telemetry helpers for automatic account switching.
 // Never copy movedTo, movedFrom, label, email, account id, path, session id or error text into props.
 
-import { effectiveCutCooldownResetAt } from '../../shared/agent-accounts/account-cooldown-codec'
+import { effectiveCutCooldownResetAt } from '#shared/agent-accounts/account-cooldown-codec'
 import type {
   TerminalMoveOutcome,
   AutomaticAccountSwitchAttemptProps,
@@ -12,7 +12,7 @@ import type {
   AutomaticAccountSwitchRuntime,
   AutomaticAccountSwitchSurface,
   AutomaticAccountSwitchTelemetryProvider
-} from '../../shared/telemetry/schemas/telemetry-automatic-account-switch-event-schemas'
+} from '#shared/telemetry/schemas/telemetry-automatic-account-switch-event-schemas'
 import type {
   AutomaticAccountSwitchCut,
   AutomaticAccountSwitchResult
