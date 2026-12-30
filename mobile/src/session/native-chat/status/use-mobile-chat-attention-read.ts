@@ -1,4 +1,4 @@
-import { useContext, useEffect, useMemo, useReducer, useRef, useState } from 'react'
+import { useContext, useEffect, useEffectEvent, useMemo, useReducer, useRef, useState } from 'react'
 import type { HostInstance } from 'react-native'
 import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
 import { AGENT_SESSION_PHONE_ATTENTION_ACK_RUNTIME_CAPABILITY } from '#shared/agent-session/view/agent-session-attention-capabilities'
@@ -48,22 +48,22 @@ export function useMobileChatAttentionReadState(args: {
   )
 }
 
-/** Tells the host this chat was read, once per settled turn or prompt as the desktop does.
+/** Runs `send` once per `readKey` while its row is on screen, and again on each new look or reconnect.
  *  `endMark` sits after the transcript's last row; a parked reader, who has it off screen, has not seen it. */
-export function useMobileChatAttentionRead(
-  read: MobileChatAttentionRead | null,
-  endMark: HostInstance | null
+export function useReadOnScreen(
+  readKey: string | null,
+  endMark: HostInstance | null,
+  send: () => void
 ): void {
-  const observationKey = read?.observationKey ?? null
   const [seen, setSeen] = useState<string | null>(null)
   useEffect(() => {
-    if (observationKey === null || !(typeof Element === 'function' && endMark instanceof Element)) {
+    if (readKey === null || !(typeof Element === 'function' && endMark instanceof Element)) {
       return
     }
     const observer = new IntersectionObserver((entries) => {
       if (entries.at(-1)?.isIntersecting) {
         observer.disconnect()
-        setSeen(observationKey)
+        setSeen(readKey)
       }
     })
     observer.observe(endMark)
@@ -71,15 +71,14 @@ export function useMobileChatAttentionRead(
       observer.disconnect()
       setSeen(null)
     }
-  }, [endMark, observationKey])
+  }, [endMark, readKey])
   const active = useAppActive()
   const topRoute = useContext(RouteBackActiveContext)
   const covered = useContext(ScreenCoveredContext)
-  const relayed = useRouteRelaysCapability(AGENT_SESSION_PHONE_ATTENTION_ACK_RUNTIME_CAPABILITY)
-  const onScreen =
-    read !== null && active && seen === observationKey && topRoute && !covered && relayed
-  const sent = useRef<MobileChatAttentionRead | null>(null)
+  const onScreen = readKey !== null && active && seen === readKey && topRoute && !covered
+  const sent = useRef<string | null>(null)
   const [uncovered, recheck] = useReducer((count: number) => count + 1, 0)
+  const sendRead = useEffectEvent(send)
   // An alert can land for a turn already read here, so each new look or reconnect sends again.
   useEffect(
     () => () => {
@@ -88,22 +87,34 @@ export function useMobileChatAttentionRead(
     [onScreen]
   )
   useEffect(() => {
-    if (
-      !read ||
-      !onScreen ||
-      (sent.current?.sessionId === read.sessionId &&
-        sent.current.observationKey === read.observationKey)
-    ) {
+    if (!onScreen || sent.current === readKey) {
       return
     }
     if (isPageUnderModal()) {
       return onPageModalClosed(recheck)
     }
-    sent.current = read
-    const { client, sessionId, observedCursor } = read
-    void callAgentSession(client, 'agentSession.acknowledgeAttention', {
-      sessionId,
-      observedCursor
-    }).catch(() => {})
-  }, [onScreen, read, uncovered])
+    sent.current = readKey
+    sendRead()
+  }, [onScreen, readKey, uncovered])
+}
+
+/** Tells the host this chat was read, once per settled turn or prompt as the desktop does. */
+export function useMobileChatAttentionRead(
+  read: MobileChatAttentionRead | null,
+  endMark: HostInstance | null
+): void {
+  const relayed = useRouteRelaysCapability(AGENT_SESSION_PHONE_ATTENTION_ACK_RUNTIME_CAPABILITY)
+  useReadOnScreen(
+    read && relayed ? `${read.sessionId}\n${read.observationKey}` : null,
+    endMark,
+    () => {
+      if (read) {
+        const { client, sessionId, observedCursor } = read
+        void callAgentSession(client, 'agentSession.acknowledgeAttention', {
+          sessionId,
+          observedCursor
+        }).catch(() => {})
+      }
+    }
+  )
 }

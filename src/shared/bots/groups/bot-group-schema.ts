@@ -59,6 +59,8 @@ export const BotGroupTurnSchema = lazyZodSchema(() =>
     durationMs: z.number().finite().nonnegative().optional().catch(undefined),
     /** When the turn ended, on the clock `order.reply` uses, saved beside `reply`. */
     endedAt: z.number().finite().optional().catch(undefined),
+    /** When its end made the group unread, on its host's clock; read marks compare with it. */
+    newsAt: z.number().finite().optional().catch(undefined),
     /** The later person post that joined this turn and took its reply from there on. */
     continuedBy: z.string().optional().catch(undefined),
     /** Steered into a turn an earlier post opened and keeps: that post holds the reply, so this
@@ -108,10 +110,14 @@ export const BotGroupRemoteAskSchema = lazyZodSchema(() =>
           kind: z.literal('answer'),
           text: z.string(),
           /** Shortened here; the whole answer is in this computer's mail. */
-          truncated: z.literal(true).optional()
+          truncated: z.literal(true).optional(),
+          newsAt: z.number().finite().optional().catch(undefined)
         }),
         /** That computer told this one the bot won't answer. */
-        z.object({ kind: z.literal('notice') })
+        z.object({
+          kind: z.literal('notice'),
+          newsAt: z.number().finite().optional().catch(undefined)
+        })
       ])
       .optional()
   })

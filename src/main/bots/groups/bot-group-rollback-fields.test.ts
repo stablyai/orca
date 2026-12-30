@@ -6,6 +6,7 @@ import {
   type BotGroupMessage
 } from '../../../shared/bots/groups/bot-group'
 import { botGroupRoomMailAddress } from '../../../shared/bots/groups/bot-group-room-mail'
+import { botGroupNews } from '#shared/bots/groups/bot-group-news'
 import { botGroupRoomTimeline } from '#shared/bots/groups/bot-group-room-order'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import {
@@ -15,6 +16,8 @@ import {
 } from './bot-group-remote-answers'
 import { remoteVisibleHistory } from './bot-group-remote-question'
 import type { BotGroupRuntime } from './bot-group-runtime'
+import { readBotGroupChats } from './bot-group-read'
+import { botGroupRuntimes } from './bot-group-runtime-registry'
 import { BotGroupStore } from './bot-group-store'
 import { reserveGroupTurns } from './bot-group-turn-reservation'
 import { presentBotGroupPageMessage } from './bot-group-turn-rows'
@@ -153,7 +156,7 @@ describe('a rollback to a build that predates these fields', () => {
     expect(groups.store.get(group.id).remoteMembers).toEqual([ATLAS])
     expect(groups.store.message(posted.id)).toEqual(answered)
     expect(answered.images).toEqual([image])
-    expect(answered.remoteAsks![0].reply).toEqual({ kind: 'answer', text: 'Green on main.' })
+    expect(answered.remoteAsks![0].reply).toMatchObject({ kind: 'answer', text: 'Green on main.' })
   })
 })
 
@@ -201,7 +204,7 @@ describe('a remote answer arriving', () => {
     db.prepare("UPDATE messages SET created_at = '2026-01-02 03:04:05' WHERE id = 'msg_q-3'").run()
     settleStoredRoomMail(groups)
     expect.soft(raised()).toEqual([4, 'Thread is green.'])
-    expect.soft(reply('post-3')).toEqual({ kind: 'answer', text: 'Last month: green.' })
+    expect.soft(reply('post-3')).toMatchObject({ kind: 'answer', text: 'Last month: green.' })
   })
 
   it('shows an answer in the list only while nothing newer was said there', () => {
@@ -277,7 +280,7 @@ describe('a remote answer arriving', () => {
     arrive('q-1', 'One.')
     arrive('q-2', 'Two.')
     remoteRoomMailArrived(groups, group.id)
-    expect(reply('post-2')).toEqual({ kind: 'answer', text: 'Two.' })
+    expect(reply('post-2')).toMatchObject({ kind: 'answer', text: 'Two.' })
     expect(unread()).toEqual([])
   })
 
@@ -289,7 +292,7 @@ describe('a remote answer arriving', () => {
     ).run()
     arrive('q-1', 'One.')
     remoteRoomMailArrived(groups, group.id)
-    expect(reply('post-1')).toEqual({ kind: 'answer', text: 'One.' })
+    expect(reply('post-1')).toMatchObject({ kind: 'answer', text: 'One.' })
     expect(unread()).toEqual([])
     expect(latest()?.text).toBe('One.')
   })
@@ -303,7 +306,7 @@ describe('a remote answer arriving', () => {
     expect(unread()).toHaveLength(1)
     db.exec('DROP TRIGGER reject_post')
     remoteRoomMailArrived(groups, group.id)
-    expect(reply('post-1')).toEqual({ kind: 'answer', text: 'Green on main.' })
+    expect(reply('post-1')).toMatchObject({ kind: 'answer', text: 'Green on main.' })
     expect(unread()).toEqual([])
   })
 })
@@ -423,5 +426,58 @@ describe('answers from another computer', () => {
       return true
     })
     expect(history.at(-1)?.id).toBe('reply:q-1')
+  })
+})
+
+describe('a read of a group', () => {
+  it('leaves the dot for a reply still being saved, and for an answer that replaced a read notice', async () => {
+    const { groups, group, arrive } = room()
+    const home = { isUnread: true, lastActivityAt: 0 }
+    let ui = {}
+    const store = {
+      getFolderWorkspace: () => home,
+      getUI: () => ui,
+      updateUI: (next: object) => void (ui = { ...ui, ...next })
+    }
+    Object.assign(groups.runtime.parts.host, { requireStore: () => store })
+    vi.mocked(groups.runtime.updateFolderWorkspace).mockImplementation(async (_id, updates) => {
+      Object.assign(home, updates)
+      return null
+    })
+    botGroupRuntimes.set(groups.runtime, groups)
+    const shown = () => botGroupNews(group.id, groups.store.roomMessages(group.id, undefined))
+    const read = async (news = shown()) => {
+      for (const [key, at] of news) {
+        await readBotGroupChats(groups.runtime, [key], at || 1)
+      }
+      return home.isUnread
+    }
+
+    const intent = { sessionId: 'bot-group-member-1', turnId: 't', groupId: group.id }
+    groups.store.reserveReplyIntent({
+      ...intent,
+      threadId: undefined,
+      after: 0,
+      reply: 7,
+      endedAt: 7
+    })
+    expect(await read()).toBe(true)
+    groups.store.deleteReplyIntent(7)
+    expect(await read()).toBe(false)
+
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() })
+    const asked = groups.store.message('post-1')!
+    const notice = { kind: 'notice' as const, newsAt: Date.now() }
+    groups.store.update({
+      ...asked,
+      remoteAsks: [{ ...asked.remoteAsks![0], reply: notice }]
+    })
+    const noticeShown = shown()
+    vi.advanceTimersByTime(1000)
+    arrive('q-1', 'Green on main.')
+    remoteRoomMailArrived(groups, group.id)
+    expect(home.isUnread).toBe(true)
+    expect(await read(noticeShown)).toBe(true)
+    expect(await read()).toBe(false)
   })
 })

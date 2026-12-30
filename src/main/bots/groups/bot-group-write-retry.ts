@@ -62,9 +62,6 @@ export function reserveLiveReply(
     ) {
       return
     }
-    if (!owner) {
-      verified?.(groups, member.group, endedAt, retry)
-    }
     owner = member
     const {
       group: { id: groupId },
@@ -79,6 +76,9 @@ export function reserveLiveReply(
       endedAt,
       after: groups.store.messages(groupId, 1, before)[0]?.sequence ?? 0
     }
-    return groups.store.reserveReplyIntent(original)
+    const intent = groups.store.reserveReplyIntent(original)
+    // Only once it is kept: a read in between would find nothing unread and clear the mark.
+    verified?.(groups, member.group, endedAt, retry)
+    return intent
   })
 }

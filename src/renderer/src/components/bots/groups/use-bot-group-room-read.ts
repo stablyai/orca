@@ -1,17 +1,42 @@
-import { useEffect } from 'react'
+import { useEffect, useMemo } from 'react'
 import { useAppStore } from '@/store'
 import { isWorkspaceFlagSet } from '@/store/slices/workspace-attention/workspace-unread-flag-reads'
 import { isOrcaWindowForegroundFocused } from '@/attention/orca-window-foreground-focus'
+import { botHostTarget } from '@/lib/bot-hosts'
+import { groupHostSettlesUnread } from '@/lib/bot-group-unread-owner'
+import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import type { BotGroup, BotGroupMessage } from '#shared/bots/groups/bot-group'
+import { botGroupNews } from '#shared/bots/groups/bot-group-news'
 
-/** An open room reads the unread a member's reply raised on its home while it was already on
- *  screen; the window's scan settles the flag only when a screen arrives. */
+/** An open room marks its chats read up to the replies it shows; the group's host then decides
+ *  whether its dot goes. For an older host the open room clears it. */
 export function useBotGroupRoomRead(
-  folderWorkspaceId: string | undefined,
+  group: BotGroup | undefined,
+  roomId: string,
+  messages: readonly BotGroupMessage[],
   isVisible: boolean
 ): void {
-  const workspaceId = folderWorkspaceId === undefined ? null : folderWorkspaceKey(folderWorkspaceId)
+  const hostId = group?.hostId
+  const workspaceId = group ? folderWorkspaceKey(group.folderWorkspaceId) : null
   const unread = useAppStore((s) => workspaceId !== null && isWorkspaceFlagSet(s, workspaceId))
+  const shown = useMemo(() => JSON.stringify(botGroupNews(roomId, messages)), [roomId, messages])
+  useEffect(() => {
+    const send = async (): Promise<void> => {
+      if (!isVisible || !hostId || !isOrcaWindowForegroundFocused()) {
+        return
+      }
+      const news: ReturnType<typeof botGroupNews> = JSON.parse(shown)
+      for (const [paneKey, at] of groupHostSettlesUnread(hostId) ? news : []) {
+        const read = { paneKeys: [paneKey], read: true, upToTimestamp: at || 1 }
+        await callRuntimeRpc(botHostTarget(hostId), 'agentActivity.setRead', read)
+      }
+    }
+    const read = () => void send().catch(() => {})
+    read()
+    window.addEventListener('focus', read)
+    return () => window.removeEventListener('focus', read)
+  }, [hostId, isVisible, shown])
   useEffect(() => {
     if (unread && isVisible && workspaceId !== null && isOrcaWindowForegroundFocused()) {
       useAppStore

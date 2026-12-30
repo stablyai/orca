@@ -85,6 +85,7 @@ export async function postWokenGroupReply(
       reply: finished.text,
       outcome: ended.outcome,
       durationMs: ended.durationMs,
+      newsAt: intent.endedAt,
       ...(mailed ? { mailed } : {})
     }
     groups.store.transaction(() => {

@@ -41,6 +41,7 @@ import { botGroupNavFaces } from './bot-group-nav-faces'
 import { MobileBotGroupRoomWait } from './MobileBotGroupRoomWait'
 import { useBotGroupRoomFaces } from './use-bot-group-room-faces'
 import type { PendingBotGroupPost } from './bot-group-pending-posts'
+import { useMobileBotGroupRead } from './use-mobile-bot-group-read'
 import { useMobileBotGroupTranscript } from './use-mobile-bot-group-transcript'
 import { groupStylesSheet } from './mobile-bot-group-styles'
 import { MobileBotGroupMembers } from './MobileBotGroupMembers'
@@ -160,6 +161,7 @@ export function MobileBotGroupRoom({
   const { data, apply, bots, readers, loadEarlier, timeline } = transcript
   // The list's copy stands in until a room has been read.
   const anyRoomGroup = transcript.group ?? listed?.group
+  useMobileBotGroupRead(client, roomId, data, visible && connected, endMark)
   // Until every member has loaded, the request shown can give way to an earlier member's.
   const allLoaded = readers.every((turn) => loaded.has(turn.sessionId))
   // Null until the paired desktop reports it, so the execution host applies its own.
