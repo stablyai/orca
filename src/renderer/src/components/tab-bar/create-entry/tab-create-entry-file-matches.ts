@@ -4,11 +4,14 @@ import {
   rankQuickOpenFiles,
   type QuickOpenIndexedFile
 } from '../../../../../shared/quick-open/quick-open-path-search'
+import type { QuickOpenQueryTarget } from '#shared/quick-open/quick-open-query-target'
 
 export type ExistingFileMatch = {
   kind: 'existing-file'
   matchKind: 'exact-path' | 'exact-basename' | 'literal-basename' | 'fuzzy'
   relativePath: string
+  /** Set when the query also names a line. */
+  location?: QuickOpenQueryTarget
 }
 
 function normalizeFileMatchQuery(query: string): string {

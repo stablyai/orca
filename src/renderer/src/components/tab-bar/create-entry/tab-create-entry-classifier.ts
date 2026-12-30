@@ -3,6 +3,11 @@ import {
   getPreparedQuickOpenFiles,
   isQuickOpenQueryTooLarge
 } from '../../../../../shared/quick-open/quick-open-path-search'
+import {
+  parseQuickOpenQueryTarget,
+  preferListedQuickOpenTarget,
+  type QuickOpenQueryTarget
+} from '#shared/quick-open/quick-open-query-target'
 import type { RuntimeFileListState } from '../../file-actions/quick-open/quick-open-file-list'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
@@ -53,7 +58,7 @@ export type TabEntryClassification =
   | { kind: 'host-url'; url: string }
   | { kind: 'search'; engine: SearchEngine; query: string }
   | { kind: 'new-file'; relativePath: string; outsideGit?: boolean }
-  | { kind: 'absolute-file'; filePath: string }
+  | { kind: 'absolute-file'; filePath: string; location?: QuickOpenQueryTarget }
   | { kind: 'file-url'; filePath: string; hash?: string }
   | { kind: 'blocked'; message: string }
 
@@ -134,6 +139,10 @@ function toOptions(
   return options
 }
 
+function locationOf(target: QuickOpenQueryTarget): { location?: QuickOpenQueryTarget } {
+  return target.line === undefined ? {} : { location: target }
+}
+
 export function classifyTabEntryQuery(
   query: string,
   fileList: RuntimeFileListState,
@@ -182,8 +191,9 @@ export function getTabEntryOptions(
       ]
     }
     try {
-      const filePath = validateNewTabEntryAbsolutePath(trimmed, context.localPlatform, t)
-      return toOptions([{ kind: 'absolute-file', filePath }], limit)
+      const target = parseQuickOpenQueryTarget(trimmed)
+      const filePath = validateNewTabEntryAbsolutePath(target.pathQuery, context.localPlatform, t)
+      return toOptions([{ kind: 'absolute-file', filePath, ...locationOf(target) }], limit)
     } catch (error) {
       return [blockedOption('invalid-absolute-path', errorMessage(error))]
     }
@@ -237,11 +247,17 @@ export function getTabEntryOptions(
   }
 
   const actionLimit = clampActionLimit(limit)
-  const existingFiles = findExistingFileMatches(
+  const target = preferListedQuickOpenTarget(
     trimmed,
+    parseQuickOpenQueryTarget(trimmed),
+    fileList.files
+  )
+  const namesLine = target.line !== undefined
+  const existingFiles = findExistingFileMatches(
+    target.pathQuery,
     getPreparedQuickOpenFiles(fileList.files),
     Math.max(actionLimit, 1)
-  )
+  ).map((file) => ({ ...file, ...locationOf(target) }))
   const exactExistingFiles = existingFiles.filter(
     (file) => file.matchKind === 'exact-path' || file.matchKind === 'exact-basename'
   )
@@ -281,7 +297,8 @@ export function getTabEntryOptions(
       )
     ]
   }
-  const createFile = context.hasWorkspace !== false && newFile ? [newFile] : []
+  // `src/cart.ts:12` is a line of a file that exists, never the name of a new one.
+  const createFile = context.hasWorkspace !== false && newFile && !namesLine ? [newFile] : []
   if (hostUrl?.kind === 'blocked') {
     return [blockedOption('invalid-url', hostUrl.message)]
   }
@@ -295,15 +312,20 @@ export function getTabEntryOptions(
       ? toOptions(existingFiles, actionLimit)
       : [invalidPathOption(pathError)]
   }
-  if (isLikelyNewFileIntent(trimmed)) {
-    return toOptions([...createFile, search, ...existingFiles], actionLimit)
+  if (isLikelyNewFileIntent(target.pathQuery)) {
+    return toOptions(
+      namesLine
+        ? [...existingFiles.slice(0, Math.max(actionLimit - 1, 1)), search]
+        : [...createFile, search, ...existingFiles],
+      actionLimit
+    )
   }
   // Treat extensionless phrases as search so accidental creation cannot leave an empty file that permanently outranks it.
   if (/\s/.test(trimmed)) {
     return toOptions([search, ...existingFiles], actionLimit)
   }
   // Short Latin tokens match too many filenames to imply file intent; CJK words can be short.
-  if (/^[\p{Script=Latin}\p{Nd}]{1,2}$/u.test(trimmed.normalize('NFC'))) {
+  if (/^[\p{Script=Latin}\p{Nd}]{1,2}$/u.test(target.pathQuery.normalize('NFC'))) {
     return toOptions([search, ...existingFiles, ...createFile], actionLimit)
   }
   const literalFiles = existingFiles.filter((file) => file.matchKind === 'literal-basename')

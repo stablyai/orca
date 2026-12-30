@@ -166,3 +166,34 @@ describe('tab create entry .local / .localhost folder file creation', () => {
     ).not.toContain('new-file')
   })
 })
+
+describe('tab create entry file locations', () => {
+  it('opens a listed file at its line instead of creating a file named after the location', async () => {
+    await ensureListedDomainParserLoaded()
+    const files = {
+      ...EMPTY_FILES,
+      files: ['src/cart.ts', 'packages/web/src/app.ts', 'plan:12.md']
+    }
+    const optionsFor = (query: string) =>
+      getTabEntryOptions(query, files, 4, { allowAbsolutePaths: true }).map(
+        ({ classification }) => classification
+      )
+
+    expect(optionsFor('src/cart.ts:12:3')[0]).toMatchObject({
+      relativePath: 'src/cart.ts',
+      location: { line: 12, column: 3 }
+    })
+    expect(optionsFor('src/app.ts(4,1)')[0]).toMatchObject({
+      relativePath: 'packages/web/src/app.ts',
+      location: { line: 4, column: 1 }
+    })
+    expect(optionsFor('/repo/src/cart.ts:12')).toMatchObject([
+      { kind: 'absolute-file', filePath: '/repo/src/cart.ts', location: { line: 12 } }
+    ])
+    expect(optionsFor('src/missing.ts:12').map(({ kind }) => kind)).toEqual(['search'])
+    expect(optionsFor('plan:12.md')[0]).not.toHaveProperty('location')
+    expect(optionsFor('localhost:3000')).toEqual([
+      { kind: 'host-url', url: 'http://localhost:3000/' }
+    ])
+  })
+})
