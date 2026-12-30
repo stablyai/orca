@@ -1,5 +1,5 @@
 // Same-rollout directors otherwise contend on inventory locks together; longer idempotent sweep periods spread arrivals without increasing load.
-export const SWEEP_JITTER_FRACTION = 0.2
+const SWEEP_JITTER_FRACTION = 0.2
 
 export function jitteredSweepIntervalMs(
   baseMs: number,

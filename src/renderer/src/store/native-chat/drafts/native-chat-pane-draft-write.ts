@@ -1,4 +1,4 @@
-import { textLeftAfterSubmission } from '../../../../../shared/native-chat/input/drafts/submitted-draft-text'
+import { textLeftAfterSubmission } from '#shared/native-chat/input/drafts/submitted-draft-text'
 import { committedPaneRevision } from './native-chat-pane-draft-revisions'
 import { joinPaneDrafts, rebasePaneDraft } from './native-chat-pane-draft-rebase'
 import { savedForm } from './native-chat-composer-draft-saved-form'
