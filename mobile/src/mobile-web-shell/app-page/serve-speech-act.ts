@@ -43,6 +43,7 @@ export async function serveSpeechAct(act: SpeechAction): Promise<BridgeAppActRes
     case 'speech-preference':
       if (act.value !== undefined) {
         await saveSpeechPreference(act.value)
+        return { done: true, value: act.value }
       }
       return { done: true, value: await loadSpeechPreference() }
   }
