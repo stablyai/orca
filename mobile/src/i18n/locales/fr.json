@@ -2871,8 +2871,8 @@
   "diagnostics": {
     "connectionDiagnosticsView": {
       "copyReport": "Copier le rapport",
-      "noEvents": "Aucun événement de connexion pour le moment. Les événements s'affichent lorsque l'application tente de se connecter à cet hôte.",
-      "noHosts": "Aucun hôte appairé.",
+      "noEvents": "Aucun événement de connexion pour le moment. Ils s’affichent lorsque l’application se connecte à cet ordinateur.",
+      "noHosts": "Aucun ordinateur appairé pour l’instant.",
       "status": {
         "connecting": "Connexion",
         "handshaking": "Sécurisation de la connexion",
@@ -2901,15 +2901,15 @@
       "elapsedMilliseconds": "{{elapsedMs}} ms",
       "fetchBundle": "Récupérer le paquet web mobile",
       "fetching": "Récupération du paquet…",
-      "host": "Hôte",
-      "unknownHost": "hôte inconnu"
+      "host": "Ordinateur",
+      "unknownHost": "ordinateur inconnu"
     },
     "mobileWebShellUpdateFailureRow": {
       "title": "Mises à jour des espaces de travail"
     },
     "troubleshootCommonIssues": {
       "allowNotifications": "Vérifiez que les paramètres système autorisent les notifications Orca et que le mode Concentration ou Ne pas déranger est désactivé.",
-      "checkTailnet": "Vérifiez que l'ordinateur n'est pas en veille et apparaît connecté à votre tailnet.",
+      "checkTailnet": "Vérifiez que l’ordinateur n’est pas en veille et apparaît connecté à votre tailnet.",
       "disableVpn": "Désactivez ce VPN ou activez le routage fractionné / « Autoriser le LAN ».",
       "notificationsIssue": "Les notifications n'arrivent pas",
       "wifiIssue": "Pas sur le même Wi-Fi",
@@ -2919,7 +2919,7 @@
       "vpnIssue": "Un autre VPN est activé",
       "firewallIssue": "Le port {{port}} est bloqué",
       "linuxFirewall": "Linux: sudo ufw allow {{port}}",
-      "keepTailscaleOn": "Les adresses d'hôte comme 100.x.x.x ou *.ts.net passent par Tailscale — laissez-le ACTIVÉ.",
+      "keepTailscaleOn": "Les adresses comme 100.x.x.x ou *.ts.net passent par Tailscale. Laissez-le activé.",
       "macosFirewall": "macOS : Réglages Système → Réseau → Pare-feu — autorisez Orca.",
       "notificationNetwork": "Essayez les données mobiles ou un autre réseau Wi-Fi. Si les alertes arrivent après ce changement, votre réseau retarde peut-être leur réception.",
       "openDesktop": "Orca doit être ouvert sur votre ordinateur pour accepter les connexions.",
@@ -2929,7 +2929,7 @@
       "restartDesktop": "Essayez de redémarrer Orca — le serveur compagnon démarre au lancement.",
       "restartTailscale": "Sous iOS/Android, le tunnel peut se bloquer sans avertissement : désactivez puis réactivez Tailscale dans l'application Tailscale.",
       "restrictedNetwork": "Les réseaux d'entreprise ou d'établissement scolaire peuvent bloquer le P2P — essayez un point d'accès personnel.",
-      "retryHost": "Revenez à la liste des hôtes et touchez votre hôte pour réessayer.",
+      "retryHost": "Revenez à vos ordinateurs et touchez-en un pour réessayer.",
       "sameNetwork": "Les deux appareils doivent être sur le même LAN (sauf s'ils sont connectés via Tailscale).",
       "sameSubnet": "Ethernet et le WiFi doivent utiliser le même sous-réseau.",
       "updateTailscale": "Mettez à jour l'application Tailscale — les versions récentes corrigent des bugs de reconnexion.",
@@ -2950,14 +2950,14 @@
     },
     "useTroubleshootDiagnostics": {
       "connected": "Connecté",
-      "hostDataFailed": "Impossible de lire les données des hôtes",
+      "hostDataFailed": "Impossible de lire les données de vos ordinateurs",
       "hostTestFailed": "Test impossible",
       "hosts": "Ordinateurs",
       "internet": "Internet",
       "noConnection": "Aucune connexion",
       "noPairedHosts": "Aucun — scannez un QR code pour appairer",
       "pairedCount": "Appairages : {{count}}",
-      "pairedHosts": "Hôtes appairés",
+      "pairedHosts": "Ordinateurs appairés",
       "platform": "Plateforme",
       "reachable": "Accessible à l'adresse {{endpoint}}",
       "unexpectedResponse": "Réponse inattendue"
