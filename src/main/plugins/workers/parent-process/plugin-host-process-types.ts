@@ -36,6 +36,9 @@ export type PluginWorkerChatHandle = {
   /** Chat app ids the worker registered on activate. */
   apps: readonly string[]
   connect(input: PluginChatConnectInput): Promise<PluginChatConnection>
+  /** Starts no post until the result is called; resolves once those under way have their answer.
+   *  Messages are still taken. */
+  holdPosts(): Promise<() => void>
 }
 
 export type PluginWorkerHandle = {
