@@ -1,4 +1,4 @@
-import { shell } from 'electron'
+import { revealItemInFolder } from '../../reveal-item-in-folder'
 import type { ShellOpenLocalPathResult } from '../../../shared/shell/opening/shell-open-types'
 import { wslMountedDriveEntryPath } from '../../wsl/filesystem/wsl-mounted-drive-path'
 import type { ShellCorePort } from './shell-core-port'
@@ -19,7 +19,7 @@ export async function openInFileManager(
     return target
   }
   try {
-    shell.showItemInFolder(target.path)
+    revealItemInFolder(target.path)
     return { ok: true }
   } catch {
     return { ok: false, reason: 'launch-failed' }

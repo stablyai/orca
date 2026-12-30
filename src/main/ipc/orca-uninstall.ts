@@ -2,7 +2,8 @@ import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-seri
 import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import { homedir } from 'node:os'
-import { app, ipcMain, shell } from 'electron'
+import { app, ipcMain } from 'electron'
+import { revealItemInFolder } from '../reveal-item-in-folder'
 import type { IpcHandleRegistrar } from './lazy-ipc-handle-group'
 import { spawnDetachedWithoutInheritance } from '@orca/process-host/isolated-detached-spawn'
 import {
@@ -217,7 +218,7 @@ export function registerOrcaUninstallHandlers(
       const { plan } = approved
       if (action === 'reveal-app') {
         if (plan.appPath) {
-          shell.showItemInFolder(plan.appPath)
+          revealItemInFolder(plan.appPath)
         }
         return null
       }
