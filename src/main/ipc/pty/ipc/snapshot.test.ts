@@ -109,4 +109,18 @@ describe('pty:getMainBufferSnapshot pendingDeliveryStartSeq', () => {
     expect(result?.seq).toBe(518)
     expect(result?.pendingDeliveryStartSeq).toBe(500)
   })
+
+  it('reads again when a shared capture ends before output the pane already received', async () => {
+    const captures = [
+      { data: 'rows to 1443', cols: 80, rows: 24, seq: 400 },
+      { data: 'rows to 1499', cols: 80, rows: 24, seq: 500 }
+    ]
+    const { handler } = installHandler(
+      { getPtyOutputSequence: () => 500 },
+      { serializeHiddenOutputRecoveryBuffer: async () => captures.shift() ?? null }
+    )
+
+    const result = await handler(FAKE_EVENT, { id: 'pty-shared-capture' })
+    expect(result?.data).toBe('rows to 1499')
+  })
 })

@@ -17,8 +17,9 @@ const socket = new Socket({ fd: workerData.fd, readable: true, writable: false }
 socket.on('error', () => {})
 socket.once('close', () => {
   setTimeout(() => {
-    if (workerData.extendShutdown && Atomics.load(shutdownStarted, 0) === 1) {
-      setTimeout(() => process.kill(process.pid, 'SIGKILL'), workerData.graceMs)
+    const shutdownGraceMs = Atomics.load(shutdownStarted, 0)
+    if (workerData.extendShutdown && shutdownGraceMs > 0) {
+      setTimeout(() => process.kill(process.pid, 'SIGKILL'), shutdownGraceMs)
       return
     }
     process.kill(process.pid, 'SIGKILL')
@@ -30,7 +31,7 @@ parentPort.postMessage('ready')
 
 type PluginWorkerParentWatchdog = {
   ready: Promise<void>
-  markShutdownStarted: () => void
+  markShutdownStarted: (graceMs: number) => void
 }
 
 export function startPluginWorkerParentWatchdog(
@@ -77,8 +78,8 @@ export function startPluginWorkerParentWatchdog(
   })
   return {
     ready,
-    markShutdownStarted: () => {
-      Atomics.store(shutdownFlag, 0, 1)
+    markShutdownStarted: (graceMs) => {
+      Atomics.store(shutdownFlag, 0, graceMs)
     }
   }
 }
