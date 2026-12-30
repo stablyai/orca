@@ -65,7 +65,7 @@ function keepListFocus(getList: () => HTMLElement | null, focusRow: () => void):
   document.addEventListener('focusout', onFocusOut, true)
   document.addEventListener('keydown', onKeyDown, true)
   document.addEventListener('pointerdown', onPointerDown, true)
-  // A pane that loads its file first takes focus after the row is gone.
+  // A pane that loads its file first takes focus after the delete is done.
   const stopSoon = (): void => {
     if (!stopped) {
       window.clearTimeout(stopTimer)
@@ -87,13 +87,14 @@ export function useDeletedRowFocus({
   rowProjection: FileExplorerRowProjection
   activeWorktreeId: string | null
   scrollToIndex: (index: number) => void
-  requestDeleteAll: (nodes: TreeNode[]) => void
+  requestDeleteAll: (nodes: TreeNode[]) => Promise<void>
 }): (nodes: TreeNode[]) => void {
   const deletingRef = useRef<{ worktreeId: string | null; paths: string[]; index: number } | null>(
     null
   )
   const rowProjectionRef = useRef(rowProjection)
   const keptFocusRef = useRef<KeptListFocus | null>(null)
+  const pendingDeletesRef = useRef(0)
 
   const focusRow = useCallback(
     (deletedIndex: number) => {
@@ -130,7 +131,6 @@ export function useDeletedRowFocus({
     if (document.activeElement === document.body) {
       focusRow(deleting.index)
     }
-    keptFocusRef.current?.stopSoon()
   }, [activeWorktreeId, focusRow, rowProjection])
 
   return useCallback(
@@ -147,7 +147,14 @@ export function useDeletedRowFocus({
           () => focusRow(index)
         )
       }
-      requestDeleteAll(nodes)
+      pendingDeletesRef.current += 1
+      // Also after a failed or cancelled delete, whose rows stay.
+      void requestDeleteAll(nodes).finally(() => {
+        pendingDeletesRef.current -= 1
+        if (pendingDeletesRef.current === 0) {
+          keptFocusRef.current?.stopSoon()
+        }
+      })
     },
     [activeWorktreeId, containerRef, focusRow, requestDeleteAll, rowProjection]
   )

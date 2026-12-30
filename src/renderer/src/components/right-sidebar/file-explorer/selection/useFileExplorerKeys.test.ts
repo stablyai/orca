@@ -151,7 +151,7 @@ describe('useFileExplorerKeys delete target', () => {
           rowProjection: createFileExplorerRowProjection(rows),
           activeWorktreeId: 'wt-1',
           scrollToIndex: () => {},
-          requestDeleteAll: () => {}
+          requestDeleteAll: async () => {}
         }),
       { initialProps: { rows: [row('a'), row('b')] } }
     )
