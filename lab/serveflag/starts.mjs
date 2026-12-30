@@ -23,7 +23,8 @@ import {
   processes,
   serverOf,
   startServe,
-  startSsh
+  startSsh,
+  WINDOWS
 } from './common.mjs'
 
 const [mode, OUT, bunPackage] = process.argv.slice(2)
@@ -155,20 +156,46 @@ await attempt('another Node', async () => {
     server?.command
   )
 })
-await attempt('crash', async () => {
-  const data = folder('crash')
-  await startServe(build, data, ['--supervise'])
-  const first = serverOf(build)
-  process.kill(first.pid, 'SIGKILL')
-  const second = await waitFor('a restarted server', () => {
-    const next = serverOf(build)
-    return next.pid !== first.pid && next
+if (WINDOWS) {
+  // --supervise is refused on Windows, so after a crash the same start runs again on the same profile.
+  for (const [step, start] of [
+    ['orca serve', startServe],
+    ['SSH start', startSsh]
+  ]) {
+    await attempt(`${step} again`, async () => {
+      const data = folder(`again-${step.replace(' ', '-')}`)
+      await start(build, data)
+      const first = serverOf(build)
+      process.kill(first.pid, 'SIGKILL')
+      await waitFor(
+        'the end of the first server',
+        () => !processes().some((p) => p.pid === first.pid)
+      )
+      await start(build, data)
+      const second = serverOf(build)
+      check(
+        second.pid !== first.pid && second.command.includes(FLAG),
+        `${step}: started again after the server was killed`,
+        { before: first.command, after: second.command }
+      )
+    })
+  }
+} else {
+  await attempt('crash', async () => {
+    const data = folder('crash')
+    await startServe(build, data, ['--supervise'])
+    const first = serverOf(build)
+    process.kill(first.pid, 'SIGKILL')
+    const second = await waitFor('a restarted server', () => {
+      const next = serverOf(build)
+      return next.pid !== first.pid && next
+    })
+    check(second.command.includes(FLAG), 'restart after a crash', {
+      before: first.command,
+      after: second.command
+    })
   })
-  check(second.command.includes(FLAG), 'restart after a crash', {
-    before: first.command,
-    after: second.command
-  })
-})
+}
 if (process.platform === 'linux') {
   await attempt('update', async () => {
     const data = folder('update')

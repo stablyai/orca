@@ -1,6 +1,6 @@
 {
   "arms": "off,same",
-  "note": "Windows starts again, now with the crash restart",
+  "note": "Windows starts again, now started again after the server was killed",
   "rows": [{ "name": "starts-win", "os": "windows-2025", "kind": "starts", "n": 1 }],
   "bun": false
 }
