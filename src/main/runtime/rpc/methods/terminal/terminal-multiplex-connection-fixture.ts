@@ -67,8 +67,7 @@ export function connectionWithSixBytesOfCredit() {
   installMultiplexCleanup(state)
   installMultiplexSlotFrames(state)
 
-  async function open(streamId: number) {
-    const terminal = `term-${streamId}`
+  async function open(streamId: number, terminal = `term-${streamId}`) {
     const request = {
       streamId,
       terminal,
