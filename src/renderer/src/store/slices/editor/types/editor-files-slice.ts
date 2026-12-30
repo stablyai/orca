@@ -173,6 +173,8 @@ export type EditorFilesSlice = {
       keepEditorBuffer?: EditorBufferKeepRequest
       placementWorkspaceId?: string
       discardUnsavedDraft?: boolean
+      /** The file is gone from this path, so a remote host need not refuse the pin. */
+      pinConfirmed?: boolean
       /** Drops this window's record only: another window still shows the file. */
       recordOnly?: boolean
     }
