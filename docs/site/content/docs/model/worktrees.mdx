@@ -12,7 +12,7 @@ Orca is worktree-native. Instead of branching and stashing on one checkout, ever
 - Each repo has a **base ref** (usually `origin/main`).
 - Each worktree has a **start-from ref** — what it branches off.
 - Each worktree has its own branch, its own files on disk, and its own agent terminals.
-- Deleting a worktree removes both the directory and the branch (with confirmation). Letting git remove the checkout means removal does not stall chat or file operations. If git can't finish removing the checkout, the workspace stays listed so you can retry — Orca offers **Force Delete** when the failure allows it. **Force Delete** is a split control: its arrow menu offers **Always force delete**, which remembers the choice for all future workspace deletions. If git keeps a local branch because it may still have unmerged commits, Orca can offer a review step — see [Preserved branches](#preserved-branches).
+- Deleting a worktree removes its directory. Orca normally deletes a merged branch and keeps an unmerged one for review. Letting git remove the checkout means removal does not stall chat or file operations. If git can't finish removing the checkout, the workspace stays listed so you can retry — Orca offers **Force Delete** when the failure allows it. **Force Delete** is a split control: its arrow menu offers **Always force delete**, which remembers the choice for all future workspace deletions. If git keeps a local branch because it may still have unmerged commits, Orca can offer a review step — see [Preserved branches](#preserved-branches).
 
 ## Per-feature lifecycle
 
@@ -22,7 +22,7 @@ Use **Card style** next to the Projects header to switch between minimal and PR-
 1. **Work** — agent terminals, editor tabs, browser tabs, terminal panes all scoped to this worktree.
 1. **Review** — diff view against the start-from ref, Annotate AI Diff, Attribution.
 1. **Ship** — commit, push, open PR, wait on checks — all inline.
-1. **Archive or delete** — remove the worktree folder and, once merged, its branch (unmerged branches are kept for review).
+1. **Archive or delete** — save any work you need before removing the folder. Check your [branch cleanup choice](#preserved-branches) if you plan to keep the branch.
 
 ## Creation runs in the background
 
@@ -145,6 +145,8 @@ In a project's settings, **Workspace cleanup → Cleanup rules** can use the hos
 From a terminal, `orca workspace cleanup preview` shows what the current rules would remove or keep and why. `orca workspace cleanup run` runs those rules, and `orca workspace cleanup report` shows activity and the next run. See the [CLI reference](/docs/cli/reference).
 
 ## Preserved branches
+
+When Orca keeps an unmerged branch, you can leave it in the repository or choose **Force Delete Branch** in the notification. The arrow next to that action offers **Always delete preserved branches**. If you enable it, Orca can delete eligible unmerged branches automatically after future workspace deletions. Save any commits you need elsewhere first. Detached commits still need confirmation, and an incomplete default branch check needs a manual retry.
 
 Bulk-deleting workspaces (sidebar multi-select or Resource Manager cleanup) still removes the on-disk folders. If git refuses to drop a local branch because it may contain unmerged commits, Orca keeps those branches and shows a toast such as **Review N Branches**. Opening it lists the kept branches so you can force-delete some and leave others. Unselected branches stay in the repository; workspace folders are not restored.
 
