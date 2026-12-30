@@ -1,2 +1,2 @@
-const { keep } = await import('../../zsh-home.mjs')
-await keep({ fixed: false })
+const { run } = await import('../../old-tab.mjs')
+await run('control')
