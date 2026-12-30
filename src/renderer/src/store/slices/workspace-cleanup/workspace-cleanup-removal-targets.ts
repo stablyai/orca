@@ -61,7 +61,7 @@ export type WorkspaceCleanupPreflightResult =
 
 type WorkspaceCleanupRemovalTargetState = Pick<
   AppState,
-  'worktreesByRepo' | 'detectedWorktreesByRepo'
+  'repos' | 'worktreesByRepo' | 'detectedWorktreesByRepo'
 >
 
 function ambiguousHostFailure(

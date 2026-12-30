@@ -26,6 +26,9 @@ export function useMobileNativeChatSendWithPin(args: {
       if (mine <= sends.left) {
         return sent
       }
+      if (sends.pinned === mine) {
+        listRef.current?.sentRowAnswered?.()
+      }
       if (sent) {
         // Not pinned, as when sent mid-reply without a row: it lands below the fold.
         if (sends.pinned < mine) {

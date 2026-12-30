@@ -1,3 +1,5 @@
+import { announceHeldTerminal } from '@/lib/provider-accounts/restart-typing-hold'
+import { hostAgentAvailabilityChanged } from '@/runtime/agent-launch-settings/host-agent-launch-preferences-resource'
 import { emitAutomationsChangedWindowEvent } from '@/components/automations/events/automations-changed-window-event'
 import { emitWorkspaceCleanupRunFinishedWindowEvent } from '@/runtime/workspace-cleanup/workspace-cleanup-run-finished-window-event'
 import type { RuntimeClientEvent } from '../../../../../shared/remote-runtime/session-graph/runtime-client-events'
@@ -16,6 +18,12 @@ export function emitRuntimeClientWindowEvent(
   environmentId: string,
   event: RuntimeClientEvent
 ): boolean {
+  if (event.type === 'settingsChanged') {
+    if (event.keys.includes('disabledTuiAgents')) {
+      hostAgentAvailabilityChanged(environmentId)
+    }
+    return true
+  }
   if (event.type === 'automationsChanged') {
     // Why: without the environment the subscriber cannot attribute the changed authority.
     emitAutomationsChangedWindowEvent({
@@ -47,6 +55,13 @@ export function emitRuntimeClientWindowEvent(
   }
   if (event.type === 'terminalAgentAttention') {
     wakeSessionMirrorsForAgentAttention(environmentId)
+    return true
+  }
+  if (event.type === 'agentHeldForUnsentText') {
+    announceHeldTerminal(event, {
+      hostId: toRuntimeExecutionHostId(environmentId),
+      noticeId: event.noticeId
+    })
     return true
   }
   if (event.type === 'workspaceCleanupRunFinished') {

@@ -60,6 +60,7 @@ export type MobileNativeChatMessageProps = {
   onToggleUserMessage?: (messageId: string) => void
   /** No copy and ⋯: a group room draws one time line per turn, and a chat only under a settled turn's last words. */
   withoutMeta?: boolean
+  groupPostText?: string
   /** Pre-resolved by the row wrapper so a row subscribes to folded bot mail at most once. */
   foldedIntoRequest?: boolean
 }

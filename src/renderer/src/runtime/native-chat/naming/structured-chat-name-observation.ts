@@ -19,6 +19,7 @@ import {
 import { isUnifiedTabOwnedByWorktree } from '@/lib/workspace/ownership/unified-tab-host-ownership'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { Worktree } from '../../../../../shared/worktree/types'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 type NamingFeedStamp = { feed: unknown; revision: number }
 
@@ -185,10 +186,6 @@ function worktreeChatNameEntries(
   )
 }
 
-function subscribeNothing(): () => void {
-  return () => {}
-}
-
 /** One workspace's chat names: a name arriving for another workspace's chat neither re-renders
  *  the caller nor changes the returned map. `tabsKey` is that workspace's tab list, whose identity
  *  changes whenever the map's tab keys do. */
@@ -198,7 +195,7 @@ export function useWorktreeStructuredChatTabNames(
   enabled: boolean
 ): StructuredChatTabNames {
   const signature = useAppViewExternalStore(
-    enabled && worktree ? subscribeStructuredChatTabNames : subscribeNothing,
+    enabled && worktree ? subscribeStructuredChatTabNames : subscribeToNothing,
     () =>
       enabled && worktree
         ? JSON.stringify(

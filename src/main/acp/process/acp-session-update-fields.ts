@@ -1,4 +1,4 @@
-import { leadingJsonEnvelope } from '../../../shared/json-stream/json-rpc-record-prefix'
+import { leadingJsonEnvelope } from '#shared/json-stream/json-rpc-record-prefix'
 import type { AcpUpdateNormalization } from '../acp-dialects/acp-update-normalization-dialect'
 
 type MessageRowId = AcpUpdateNormalization['messageRowId']

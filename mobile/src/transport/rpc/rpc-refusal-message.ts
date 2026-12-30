@@ -1,4 +1,5 @@
 import { hostCopyDataCode } from '../../../../src/shared/host-copy/host-copy-error'
+import { offlineWslRefusalText } from '../../automations/automation-offline-wsl-project-text'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { hostCopyCodeText } from '../../session/native-chat/host-copy-text'
 import { RpcRefusedError } from './rpc-refused-error'
@@ -34,7 +35,7 @@ export function hostRpcErrorText(reply: { message: string; data?: unknown }, t: 
 export function hostRpcErrorText(error: unknown, t: Translate): string {
   if (error instanceof Error) {
     const data = error instanceof RpcRefusedError ? error.data : undefined
-    return hostCopyCodeText(hostCopyDataCode(data), t) ?? error.message
+    return hostErrorWords(error.message, data, t)
   }
   if (
     typeof error === 'object' &&
@@ -43,7 +44,11 @@ export function hostRpcErrorText(error: unknown, t: Translate): string {
     typeof error.message === 'string'
   ) {
     const data = 'data' in error ? error.data : undefined
-    return hostCopyCodeText(hostCopyDataCode(data), t) ?? error.message
+    return hostErrorWords(error.message, data, t)
   }
   return String(error)
+}
+
+function hostErrorWords(message: string, data: unknown, t: Translate): string {
+  return hostCopyCodeText(hostCopyDataCode(data), t) ?? offlineWslRefusalText(message, t) ?? message
 }

@@ -10,7 +10,10 @@ import {
   type NO_HOST_LIST_INPUT
 } from '../../host-screen/catalog/host-list-queries'
 import { defineHostQuery } from '../../query/host-query'
+import { ReadCrossedReconnectError } from '../../query/host-query-errors'
+import { hostConnectionEpoch } from '../../query/host-status-query'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import { acceptedDeletes } from './accepted-deletes'
 import {
   appendHomeAgentEntries,
   type HomeAgentBot,
@@ -34,6 +37,7 @@ export type HomeWorktreeCounts = {
   totalWorktrees: number
   activeCount: number
   agents: readonly HomeAgentEntry[]
+  deletesSeen?: number
   /** Unread rows' ids, for the rows Home draws over a hidden home (a group room). */
   unreadWorktreeIds?: readonly string[]
   /** Bot homes, which Bots lists instead of the workspace list. Never stored. */
@@ -56,12 +60,17 @@ export const homeWorktreeCountsQuery = defineHostQuery<
   family: HOME_WORKTREE_COUNTS_FAMILY,
   fetch: async (client, _target, _input, previous, { hostId }) => {
     // Bot homes are listed as bots, not worktrees; a host too old to name them keeps today's count.
+    const deletesSeen = acceptedDeletes()
+    const epoch = hostConnectionEpoch(client)
     const bots = readHostBots(client, hostBotsKey(hostId))
     const catalog = await readWorktreeCatalogSnapshot(client, previous?.catalog)
     const botByHomeId = botsByHomeWorktreeId(await bots)
     const folderRecords =
       botByHomeId.size > 0 ? await readFolderRecords(client, catalog, previous) : undefined
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the rows stay opaque because three screens project a row differently. Home reads `status`, `sidebarStatus` and its counts through their own guards, plus the host-typed `agents` the Agents list shows, and the `worktree-home-catalog` golden records the row it is given as `{worktreeId, displayName, repo, status}`.
+    if (epoch !== hostConnectionEpoch(client)) {
+      throw new ReadCrossedReconnectError()
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the rows stay opaque because three screens project a row differently. Home reads `status`, `sidebarStatus` and its counts through their own guards, plus the host-typed `agents` the Agents list shows.
     const worktrees = catalog.worktrees as HomeWorktreeSummary[]
     const agents: HomeAgentEntry[] = []
     const unreadWorktreeIds: string[] = []
@@ -81,7 +90,7 @@ export const homeWorktreeCountsQuery = defineHostQuery<
       if (row.unread === true) {
         unreadWorktreeIds.push(row.worktreeId)
       }
-      if (!bot) {
+      if (!bot && !row.idleCompanion) {
         totalWorktrees++
         if (isWorktreeActive(row)) {
           activeCount++
@@ -93,6 +102,7 @@ export const homeWorktreeCountsQuery = defineHostQuery<
       totalWorktrees,
       activeCount,
       agents,
+      deletesSeen,
       unreadWorktreeIds,
       botHomeWorktreeIds,
       catalog,

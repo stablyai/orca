@@ -12,6 +12,7 @@ import {
   type BundledSkillUnsupportedReason
 } from '@/runtime/skills/bundled/runtime-bundled-skills-client'
 import { INSTALLED_AGENT_SKILLS_CHANGED_EVENT } from '../discovery/installed-agent-skills-change-event'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 // Alt-tab fires focus repeatedly; briefly reuse a completed plan to avoid re-reading and re-hashing every target.
 const FOCUS_RESCAN_COOLDOWN_MS = 15_000
@@ -201,10 +202,6 @@ function subscribe(subscriber: () => void): () => void {
   }
 }
 
-function subscribeDisabled(): () => void {
-  return () => {}
-}
-
 function getSnapshot(): SkillFreshnessSnapshot {
   return snapshot
 }
@@ -238,7 +235,7 @@ export function useSkillFreshness(target: BundledSkillTarget | null): SkillFresh
   const previousKeyRef = useRef(targetKey)
   const reenabled = targetKey !== null && previousKeyRef.current === null
   const current = useSyncExternalStore(
-    target ? subscribe : subscribeDisabled,
+    target ? subscribe : subscribeToNothing,
     target ? getSnapshot : getDisabledSnapshot,
     target ? getSnapshot : getDisabledSnapshot
   )

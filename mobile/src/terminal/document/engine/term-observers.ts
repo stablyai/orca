@@ -5,7 +5,7 @@ import { reportScrolledUp, updateScrollIndicator } from '../viewport/viewport-tr
 import type { TerminalDocumentScope } from '../document-scope'
 import { observeRowMoves } from '../selection/selection-state-and-eviction'
 import { repositionOverlay } from '../selection/selection-overlay'
-import { applyXtermSelection } from '../selection/selection-range'
+import { applyXtermSelection, selectionColumnsChanged } from '../selection/selection-range'
 import {
   emitKeyboardAvoidanceMetrics,
   scheduleKeyboardAvoidanceMetrics
@@ -49,7 +49,7 @@ function resetObserverVisualSync(scope: TerminalDocumentScope) {
 function flushObserverVisualSync(scope: TerminalDocumentScope, sync: ObserverVisualSync) {
   const needsIndicator = sync.needsIndicator
   const needsBackdrop = sync.needsBackdrop
-  const needsSelection = sync.needsSelection
+  const needsSelection = sync.needsSelection || selectionColumnsChanged(scope)
   sync.needsIndicator = false
   sync.needsBackdrop = false
   sync.needsSelection = false

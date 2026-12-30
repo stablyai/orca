@@ -34,7 +34,7 @@ export function attachPaneDevice(args: {
 }): Promise<EmulatorPaneAttachResult> {
   return attachWithAvdFallback(args.devices, args.target, args.onRetarget, async (device) => {
     try {
-      return await attachEmulatorOnRuntime<EmulatorPaneAttachResult>(
+      return await attachEmulatorOnRuntime(
         args.worktreeId,
         {
           ...(device ? { device } : {}),

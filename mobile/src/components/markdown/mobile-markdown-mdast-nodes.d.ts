@@ -75,6 +75,11 @@ declare module 'mdast' {
     centered?: boolean
   }
   // oxlint-disable-next-line typescript/consistent-type-definitions -- Declaration merging registers the node.
+  interface EmphasisData {
+    /** Written `*so*`, not `_so_`: Slack's bold. */
+    starred?: boolean
+  }
+  // oxlint-disable-next-line typescript/consistent-type-definitions -- Declaration merging registers the node.
   interface ListItemData {
     /** A chat list item's typed number, shown as written. */
     value?: number

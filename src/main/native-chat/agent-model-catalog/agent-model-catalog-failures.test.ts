@@ -1,0 +1,157 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import {
+  AgentModelCatalogFailures,
+  AgentModelCatalogListingStoppedError,
+  agentModelCatalogProbeUnavailability
+} from './agent-model-catalog-failures'
+import { AgentModelCatalogListingWaiters } from './agent-model-catalog-listing-waiters'
+import { refreshAgentModelCatalogListing, type InFlightListing } from './agent-model-catalog-lister'
+import { AgentModelCatalogProbeError } from './agent-model-catalog-probe-runner'
+import { AgentSessionPreSpawnError } from '../agent-session-wire/providers/structured-agent-session-adapter-errors'
+import {
+  withMissingProviderExecutable,
+  withProviderSpawnAbsence
+} from '../../provider-process/provider-executable-missing'
+import { setActiveSink } from '../../observability/tracer'
+
+function captureDiscoverySpans(): unknown[] {
+  const records: unknown[] = []
+  setActiveSink({
+    push(record) {
+      records.push(record)
+    },
+    flush() {},
+    close() {}
+  })
+  return records
+}
+
+function runListing(
+  listModels: () => Promise<never>,
+  failed = vi.fn(),
+  budget?: Parameters<typeof refreshAgentModelCatalogListing>[0]['budget']
+) {
+  const refreshes = new Map<string, InFlightListing>()
+  const listingWaiters = new AgentModelCatalogListingWaiters(
+    () => null,
+    () => false
+  )
+  return {
+    failed,
+    promise: refreshAgentModelCatalogListing({
+      fingerprint: 'fp-1',
+      agent: 'opencode',
+      listModels,
+      maxTargets: 4,
+      targetDue: () => false,
+      targetAttempted: () => {},
+      budget,
+      refreshes,
+      listingWaiters,
+      failed,
+      writeSuccess: () => null
+    })
+  }
+}
+
+afterEach(() => {
+  setActiveSink(null)
+})
+
+describe('agentModelCatalogProbeUnavailability and discovery spans (#46415)', () => {
+  it('maps executableMissing probe errors and spawn missing-executable errors to cliMissing without misclassifying missing folders or pre-spawn checks', () => {
+    const probeMissing = new AgentModelCatalogProbeError('mimo could not start', 'spawn', true)
+    const probeOtherSpawn = new AgentModelCatalogProbeError('spawn EACCES', 'spawn', false)
+    const acpMissing = withMissingProviderExecutable(new Error('spawn opencode ENOENT'))
+    const folderMissing = withProviderSpawnAbsence(
+      new Error('spawn opencode ENOENT'),
+      'launchFolder'
+    )
+    const preSpawnMissing = new AgentSessionPreSpawnError('codex is not installed', {
+      reason: 'cliMissing'
+    })
+
+    expect(agentModelCatalogProbeUnavailability(probeMissing)).toEqual({ reason: 'cliMissing' })
+    expect(agentModelCatalogProbeUnavailability(acpMissing)).toEqual({ reason: 'cliMissing' })
+    expect(agentModelCatalogProbeUnavailability(probeOtherSpawn)).toBeNull()
+    expect(agentModelCatalogProbeUnavailability(folderMissing)).toBeNull()
+    expect(agentModelCatalogProbeUnavailability(preSpawnMissing)).toBeNull()
+
+    const failures = new AgentModelCatalogFailures(() => 1_000)
+    failures.probeFailed('fp-missing', 'mimo-code', probeMissing)
+    expect(failures.get('fp-missing')).toMatchObject({
+      agent: 'mimo-code',
+      unavailable: { reason: 'cliMissing' }
+    })
+  })
+
+  it('closes stopped, retired, and cliMissing discovery spans cleanly while still failing spans on unexpected errors', async () => {
+    const stoppedSpans = captureDiscoverySpans()
+    const stopped = runListing(() =>
+      Promise.reject(new AgentModelCatalogListingStoppedError('folderless probe skipped'))
+    )
+    await stopped.promise
+    expect(stopped.failed).not.toHaveBeenCalled()
+    expect(stoppedSpans).toEqual([
+      expect.objectContaining({
+        name: 'agentModelCatalog.discovery',
+        exit: { _tag: 'Success' }
+      })
+    ])
+
+    const missingSpans = captureDiscoverySpans()
+    const missing = runListing(() =>
+      Promise.reject(withMissingProviderExecutable(new Error('spawn opencode ENOENT')))
+    )
+    await missing.promise
+    expect(missing.failed).toHaveBeenCalledTimes(1)
+    expect(missingSpans).toEqual([
+      expect.objectContaining({
+        name: 'agentModelCatalog.discovery',
+        attributes: expect.objectContaining({
+          agent: 'opencode',
+          unavailable: 'cliMissing'
+        }),
+        exit: { _tag: 'Success' }
+      })
+    ])
+
+    const unexpectedSpans = captureDiscoverySpans()
+    const unexpected = runListing(() => Promise.reject(new Error('malformed model JSON')))
+    await unexpected.promise
+    expect(unexpected.failed).toHaveBeenCalledTimes(1)
+    expect(unexpectedSpans).toEqual([
+      expect.objectContaining({
+        name: 'agentModelCatalog.discovery',
+        exit: expect.objectContaining({
+          _tag: 'Failure'
+        })
+      })
+    ])
+
+    const retiredSpans = captureDiscoverySpans()
+    const lifetime = new AbortController()
+    const started = Promise.withResolvers<void>()
+    const gate = Promise.withResolvers<never>()
+    const retired = runListing(
+      () => {
+        started.resolve()
+        return gate.promise
+      },
+      vi.fn(),
+      { lifetime: lifetime.signal }
+    )
+    await started.promise
+    lifetime.abort()
+    gate.reject(new Error('late error after shutdown'))
+    await retired.promise
+    await new Promise((resolve) => setImmediate(resolve))
+    expect(retired.failed).not.toHaveBeenCalled()
+    expect(retiredSpans).toEqual([
+      expect.objectContaining({
+        name: 'agentModelCatalog.discovery',
+        exit: { _tag: 'Success' }
+      })
+    ])
+  })
+})

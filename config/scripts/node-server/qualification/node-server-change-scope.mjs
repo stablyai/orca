@@ -58,6 +58,7 @@ const ALWAYS_PREFIXES = [
   'src/main/sqlite/',
   'src/main/orcad/',
   'src/main/runtime/',
+  'src/main/bun-runtime/',
   'src/main/claude/',
   'src/main/daemon/pty-subprocess/conpty-startup-input-reader.ts',
   'src/main/daemon/pty-subprocess/daemon-pty-physical-owner.ts',

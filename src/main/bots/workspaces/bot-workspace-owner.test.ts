@@ -2,14 +2,14 @@ import { describe, expect, it } from 'vitest'
 import { botOwnerOf, readHostBotWorkspacePlace } from './bot-workspace-place'
 import { updateRuntimeManagedWorktreeMetadata } from '../../runtime/workspaces/metadata/runtime-managed-worktree-metadata'
 import { makeTestBot } from '../core/bot.test-fixture'
-import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
-import type { WorkspaceBotOwner } from '../../../shared/worktree/types'
-import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
-import type { WorkspaceLineage, WorktreeLineage } from '../../../shared/worktree/lineage-types'
-import type { WorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
+import type { WorkspaceBotOwner } from '#shared/worktree/types'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import type { WorkspaceLineage, WorktreeLineage } from '#shared/worktree/lineage-types'
+import type { WorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import type { ResolvedWorktree } from '../../runtime/workspaces/catalog/runtime-worktree-path-identity'
-import type { Bot } from '../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 
 const INST_ALPHA = 'inst-alpha'
 const BOT_NOVA_ID = 'bot-nova'
@@ -138,6 +138,7 @@ function makeInMemoryStore(init?: {
     getWorktreeMeta: (id: string) => metas[id],
     getAllWorktreeMeta: () => metas,
     peekWorktreeMetaForHost: (id: string) => metas[id],
+    getWorktreeMetaForHost: (id: string) => metas[id],
     setWorktreeMeta: (target: string | { id: string }, patch: Partial<WorktreeMeta>) => {
       const id = typeof target === 'string' ? target : target.id
       metas[id] = { ...(metas[id] ?? makeMeta(id)), ...patch }

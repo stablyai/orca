@@ -57,12 +57,3 @@ export type PtyOutputIngestionDeps = {
   pruning: Late<PtyPruning, 'resetStateLeftByExitedProcess'>
   registry: Late<PtyRegistry, 'ensurePtyRecord' | 'recordPtyWorktree'>
 }
-
-/** What the runtime service offers its callers from here. */
-export const PTY_OUTPUT_INGESTION_API = [
-  'emitDaemonPtyTransientFact',
-  'ingestSyntheticTitleFrame',
-  'notePtyDataGap',
-  'onPtyData',
-  'setPtyTransientFactDelegation'
-] as const

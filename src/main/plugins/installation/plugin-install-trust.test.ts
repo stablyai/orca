@@ -2,7 +2,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import type { PluginInstallSource } from '../../../shared/plugins/installation/plugin-install-lockfile'
+import type { PluginInstallSource } from '#shared/plugins/installation/plugin-install-lockfile'
 import {
   installBundledPlugin,
   installPluginFromLocalPath,

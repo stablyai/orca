@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect } from 'react'
+import { useEffect, useLayoutEffect, type ReactNode } from 'react'
 import { Alert, Linking, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useNavigation, useNavigationContainerRef, useRouter } from 'expo-router'
@@ -30,6 +30,7 @@ import { processDeviceStore } from '../device-store/device-store'
 import { serveDeviceStoreVerb } from './native-capabilities/device-store-verb-server'
 import { keepPairConfirmServerName } from '../pairing/pair-confirm-server-name'
 import { BRIDGE_STORE_VERB } from './bridge/native-capabilities/bridge-store-verb'
+import { BRIDGE_BACK_SWIPE_PROGRESS_GRANT } from './bridge/native-capabilities/bridge-back-swipe'
 import { useShellPageBack } from './routing/use-shell-page-back'
 import { useShellConnectorReturnOwner } from './session/shell-connector-returns'
 import { useShellStackPop } from './routing/use-shell-stack-pop'
@@ -48,6 +49,8 @@ import {
 import { usePeerBoundPageRoute } from './routing/use-peer-bound-page-route'
 import { isStandaloneSessionHref } from '../navigation/host-stack-navigation'
 import { nativeSessionReturn, nativeStackReturn } from './routing/native-stack-return'
+import { newWorkspaceOverlayHref } from '../new-workspace/new-workspace-overlay-route'
+import { overlayPageRouteHostId } from '../new-workspace/overlay-page-route'
 import { useResponsiveLayout } from '../layout/responsive-layout'
 import {
   isBridgeHostFileVerb,
@@ -87,6 +90,8 @@ export type MobileWebShellScreenProps = {
   // Where the page has navigated inside its own document; without it the location is only held for a fold.
   onPageLocation?: (href: string) => void
   runtime?: MobileWebShellRuntime
+  // Floats over the page while it has nothing of its own open.
+  floating?: ReactNode
   // A native line above the page for what the page itself may be too old to say.
   notice?: string
 }
@@ -100,6 +105,7 @@ export function MobileWebShellScreen({
   onPageLocation,
   onOverlayLoad,
   runtime,
+  floating,
   notice
 }: MobileWebShellScreenProps) {
   const styles = useThemedStyles(stylesSheet)
@@ -149,7 +155,7 @@ export function MobileWebShellScreen({
   const noticeShown = banner !== null
   // Edge-to-edge disables adjustResize and zeroes WebView IME insets, so visualViewport never shrinks; publish native keyboard height to the page.
   const keyboardInset = Math.max(0, useKeyboardOcclusion())
-  const pageFold = usePageFoldDivision()
+  const pageFold = usePageFoldDivision(routeGrants)
   const pageInsets = pageSafeAreaInsets({
     insets: pageFold.safeAreaInsets,
     topCovered: noticeShown
@@ -196,6 +202,10 @@ export function MobileWebShellScreen({
   const openPageRoute = (href: string, replace = false) => {
     if (overlay) {
       return void router.replace(href)
+    }
+    const launcherHostId = overlayPageRouteHostId(href)
+    if (launcherHostId !== null) {
+      return void router.push(newWorkspaceOverlayHref([launcherHostId], { overHost: true }))
     }
     // Return to an existing screen rather than pushing a duplicate over the live one.
     const rootState = navigationContainer.getRootState()
@@ -413,6 +423,7 @@ export function MobileWebShellScreen({
         {...bridge.viewProps}
         backEdgeSwipe={backClaimed}
         onBackEdgeSwipe={bridge.sendBack}
+        backSwipeProgress={routeGrants.includes(BRIDGE_BACK_SWIPE_PROGRESS_GRANT)}
         onExternalNavigation={(event) => {
           // Drop schemes outside the three allowed ones; shell-document URLs are already refused before this callback.
           const target = cancelledShellNavigationTarget(event.nativeEvent.url)
@@ -435,6 +446,8 @@ export function MobileWebShellScreen({
         }}
       />
       {overlay ? null : <ShellPageCover label={openingLabel} visible={pageFrame === 'unpainted'} />}
+      {/* A wide window's sidebar, when it is drawn here, has its own. */}
+      {pageFrame === 'painted' && !backClaimed && (!isWideLayout || ownsHostArea) ? floating : null}
       <ShellDevFacts state={state} droppedBinaryFrames={droppedBinaryFrames} />
     </View>
   )

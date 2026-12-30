@@ -102,7 +102,7 @@ async function performLocalWorktreeCreate(
   // A task id in the note names the parent here, as it does for every other create path.
   const noteLineage =
     args.comment && !args.parentWorkspace && !args.crossStoreParent
-      ? await runtime
+      ? await runtime.parts.projects
           .resolveLineageForWorktreeCreate({ comment: args.comment }, repo)
           .catch(() => undefined)
       : undefined
@@ -140,7 +140,7 @@ async function performLocalWorktreeCreate(
     base: startedBase.base,
     reusedBranch
   })
-  const { base, name, staleBaseWarning } = await settleLocalCreateBaseAndName(
+  const { base, name, staleBase } = await settleLocalCreateBaseAndName(
     create,
     startedBase,
     startedName,
@@ -252,7 +252,7 @@ async function performLocalWorktreeCreate(
   })
 
   // Startup resolves the new id before lifecycle notifications invalidate runtime caches.
-  runtime.invalidateWorktreeCatalog(repo.id)
+  runtime.parts.catalog.invalidateWorktreeCatalog(repo.id)
   const stagedStartup = await startLocalCreateTerminals(create, worktree, preparedSetup)
 
   extendOrcaWorktreeSettle(repo.id)
@@ -260,7 +260,7 @@ async function performLocalWorktreeCreate(
     (repoId) => {
       notifyWorktreesChanged(request.mainWindow, repoId)
       // Paired clients otherwise hear of the new checkout only once its held watcher echoes flush.
-      runtime.notifyWorktreesChangedForRemoteClients(repoId)
+      runtime.parts.events.notifyWorktreesChangedForRemoteClients(repoId)
     },
     repo.id,
     lineage.lineage?.parentWorktreeId
@@ -270,7 +270,7 @@ async function performLocalWorktreeCreate(
     lineage,
     addResult: checkout.addResult,
     baseFallback: base.baseFallback,
-    staleBaseWarning,
+    staleBase,
     taskFolder,
     includeCopyWarning,
     preparedSetup,

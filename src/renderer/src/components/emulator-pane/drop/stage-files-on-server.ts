@@ -1,6 +1,7 @@
 import { translate } from '@/i18n/i18n'
 import { userNamedFileAccess } from '@/lib/files/access/local-file-access'
 import { describeSharedDropFailureReason } from '@/lib/files/drop/drop-skip-reason-copy'
+import { joinPath } from '@/lib/path'
 import { emulatorMessageText } from '@/lib/simulator/launch/emulator-error-copy'
 import {
   resolveAgentStagingWorktreePath,
@@ -13,7 +14,10 @@ import {
 } from '../../../../../shared/emulator/emulator-added-file'
 import { emulatorCodedMessage } from '../../../../../shared/emulator/emulator-failure-copy'
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { getRuntimePathBasename } from '../../../../../shared/file-access/cross-platform-path'
+import {
+  getRuntimePathBasename,
+  relativePathInsideRoot
+} from '../../../../../shared/file-access/cross-platform-path'
 import { DROP_STAGING_RELATIVE_DIR } from '../../../../../shared/file-import/drop-staging-ignore'
 
 /** Throws for a file not worth uploading. A server's emulator pane only runs iOS Simulators. */
@@ -77,7 +81,11 @@ export async function stageFileOnServer(
     path: copy.hostPath,
     discard: async () => {
       // keepNames gives each upload its own folder, so removing that folder removes only the copy.
-      const folder = copy.hostPath.split(/[\\/]/).at(-2)
+      const dropsDir = joinPath(worktreePath, DROP_STAGING_RELATIVE_DIR)
+      const folder = relativePathInsideRoot(dropsDir, copy.hostPath)?.split('/')[0]
+      if (!folder) {
+        return
+      }
       await deleteRuntimeRelativePath(
         { target: { kind: 'environment', environmentId }, worktreeId, worktreePath },
         `${DROP_STAGING_RELATIVE_DIR}/${folder}`,

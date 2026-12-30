@@ -16,10 +16,11 @@ import {
   parseClaudeOAuthCredentialsJson,
   type ClaudeOAuthCredentialReadResult
 } from '../../rate-limits/providers/claude/claude-oauth-credentials'
-import { resolveLoginShellEnvironment } from '../../startup/shell-environment/login-shell-environment'
+import { resolveLoginShellEnvironment } from '../../shell-environment/login-shell-environment'
 import { readUserClaudeConfigDir } from '../profiles/claude-profile-paths'
 import { getClaudeProfileRouter } from '../profiles/routing/claude-profile-installed-router'
 import { claudeStateFileAsync } from '../sign-in/claude-account-folder'
+import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
 
 const CACHE_LIMIT = 16
 const parsedCredentialsCache = new Map<
@@ -243,7 +244,12 @@ export async function withClaudeSystemDefaultSignInStatus(
       systemDefaultHome(),
       state.systemDefaultEmail
     )
-    return issue ? { ...state, systemDefaultNeedsSignIn: issue } : state
+    return issue
+      ? ({ ...state, systemDefaultNeedsSignIn: issue } satisfies AddedReplyField<
+          ClaudeRateLimitAccountsState,
+          'systemDefaultNeedsSignIn'
+        >)
+      : state
   } catch {
     return state
   }

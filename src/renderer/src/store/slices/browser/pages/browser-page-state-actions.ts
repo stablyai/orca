@@ -125,7 +125,8 @@ export function createBrowserPageStateActions(
         }
         const nextState: Partial<AppState> = { browserPagesByWorkspace }
         linkRecordWrite(browserPagesByWorkspace, s.browserPagesByWorkspace, [workspace.id])
-        if (updates.faviconUrl !== undefined && updates.faviconUrl !== page.faviconUrl) {
+        // Leaving for another site clears the tab's icon while page.url is still the page being left.
+        if (updates.faviconUrl && updates.faviconUrl !== page.faviconUrl) {
           const normalizedPageUrl = normalizeBrowserHistoryUrl(page.url)
           const historyIndex = s.browserUrlHistory.findIndex(
             (entry) => entry.normalizedUrl === normalizedPageUrl

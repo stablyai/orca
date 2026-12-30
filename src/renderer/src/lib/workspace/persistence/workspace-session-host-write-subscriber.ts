@@ -26,6 +26,7 @@ export function subscribeWorkspaceSessionHostWrites({
   return createSessionWriteSubscriber({
     store,
     onPersistError,
+    hasUnkeptDrafts: () => acknowledged.isUnkept('openFilesByWorktree'),
     onPureClientUnfrozen: (environmentId) => {
       acknowledged.forget(toRuntimeExecutionHostId(environmentId))
     },

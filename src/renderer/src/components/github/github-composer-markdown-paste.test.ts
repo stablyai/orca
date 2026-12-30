@@ -61,9 +61,9 @@ it('keeps pasted Markdown, and shows it as typed when pasted as plain text', () 
 
 it.each([
   [
-    'a list item the editor cannot hold',
+    'a list item that starts with a code block',
     '- a\n- ```\n  x\n  ```',
-    '\\- a\n\n\\- ```\n\n  x\n\n  \\`\\`\\`'
+    '- a\n- \n  ```\n  x\n  ```'
   ],
   [
     'lines that read as link definitions',
@@ -99,7 +99,7 @@ it.each([
   [
     'a heading right after a table with a pipe in code',
     '| Field | Type |\n| --- | --- |\n| a | `string | null` |\n## Next section',
-    '| Field | Type |\n\n| --- | --- |\n\n| a | `string | null` |\n\n\\## Next section'
+    '\n| Field | Type             |\n| ----- | ---------------- |\n| a     | `string \\| null` |\n\n\n## Next section'
   ],
   [
     'the ++ of C++ and of code',

@@ -54,14 +54,18 @@ export function axTreeOrientation(tree: unknown): AxNode['orientation'] {
   return axRoots(tree)[0]?.orientation
 }
 
+/** Whether anything in the tree has a position; a screen that is still starting has none. */
+export function hasAxFrames(tree: unknown): boolean {
+  const hasFrame = (node: AxNode): boolean =>
+    hasArea(node.frame) || (node.children ?? []).some(hasFrame)
+  return axRoots(tree).some(hasFrame)
+}
+
 /** Whether a missing label proves it is off screen: not in an empty tree, one without positions, or a cut-off one. */
 export function isCompleteAxTree(tree: unknown): boolean {
   const isWhole = (node: AxNode): boolean =>
     node.truncated !== true && (node.children ?? []).every(isWhole)
-  const hasFrame = (node: AxNode): boolean =>
-    hasArea(node.frame) || (node.children ?? []).some(hasFrame)
-  const roots = axRoots(tree)
-  return roots.every(isWhole) && roots.some(hasFrame)
+  return axRoots(tree).every(isWhole) && hasAxFrames(tree)
 }
 
 /** On-screen elements labelled `label`; a whole label beats one line of a multi-line label. */

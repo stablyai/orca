@@ -78,30 +78,3 @@ export type HeadlessScreensDeps = {
   pruning: Late<PtyPruning, 'replaceProviderProcess'>
   registry: Late<PtyRegistry, 'ensurePtyRecord'>
 }
-
-/** What the runtime service offers its callers from here. */
-export const HEADLESS_SCREENS_API = [
-  'clearHeadlessTerminalBuffer',
-  'clearTerminalBuffer',
-  'hasHeadlessTerminalState',
-  'headlessTerminalRecovery',
-  'holdHeadlessTerminalThroughExit',
-  'isTerminalAlternateScreen',
-  'maybeHydrateHeadlessFromRenderer',
-  'readHeadlessTerminalColorState',
-  'readPlaceholderImageCommands',
-  'reflowHeadlessTerminalToPtyGrid',
-  'rendererTerminalSerializer',
-  'resetHeadlessTerminalInputModes',
-  'resetTerminalInputModes',
-  'resizeHeadlessTerminalToPtyGrid',
-  'resolveProviderSnapshotSequence',
-  'seedHeadlessTerminal',
-  'seedTerminalRestoreTail',
-  'serializeAuthoritativeTerminalBuffer',
-  'serializeHiddenOutputRecoveryBuffer',
-  'serializeMainTerminalBuffer',
-  'serializeRendererTerminalBuffer',
-  'serializeTerminalBuffer',
-  'synchronizePtyOutputSequenceFromProvider'
-] as const

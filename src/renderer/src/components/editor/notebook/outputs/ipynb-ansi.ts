@@ -10,8 +10,11 @@ export type AnsiStyle = {
   fg?: AnsiColor
   bg?: AnsiColor
   bold?: boolean
+  dim?: boolean
   italic?: boolean
   underline?: boolean
+  inverse?: boolean
+  strikethrough?: boolean
 }
 
 export type AnsiSegment = AnsiStyle & { text: string }
@@ -66,16 +69,27 @@ function applySgr(style: AnsiStyle, params: string): AnsiStyle {
       next = {}
     } else if (code === 1) {
       next.bold = true
+    } else if (code === 2) {
+      next.dim = true
     } else if (code === 3) {
       next.italic = true
     } else if (code === 4) {
       next.underline = true
+    } else if (code === 7) {
+      next.inverse = true
+    } else if (code === 9) {
+      next.strikethrough = true
     } else if (code === 22) {
       next.bold = undefined
+      next.dim = undefined
     } else if (code === 23) {
       next.italic = undefined
     } else if (code === 24) {
       next.underline = undefined
+    } else if (code === 27) {
+      next.inverse = undefined
+    } else if (code === 29) {
+      next.strikethrough = undefined
     } else if (code >= 30 && code <= 37) {
       next.fg = code - 30
     } else if (code >= 90 && code <= 97) {

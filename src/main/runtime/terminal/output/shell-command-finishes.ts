@@ -15,6 +15,7 @@ export class ShellCommandFinishes {
       getPty: (ptyId) => records.ptysById.get(ptyId),
       hostProvesAgent: (ptyId) => agents.launchedAgentHostProvesAgent(ptyId),
       readForeground: (ptyId, agent) => agents.readCommandMarkForeground(ptyId, agent),
+      onFinishMark: (ptyId) => deps.output.terminalSideEffects.noteFinishMark(ptyId),
       onFinished: (ptyId, exitCode, startedAt) => this.finish(ptyId, exitCode, startedAt)
     })
   }

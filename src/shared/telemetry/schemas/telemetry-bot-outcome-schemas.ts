@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+import { TASK_PROVIDERS } from '../../work-items/task-providers'
 
 const MAX = 65_535
 const n = (min = 0) => z.number().int().min(min).max(MAX)
@@ -116,8 +117,26 @@ export const botWorkspaceCleanupRunSchema = lazyZodSchema(() => {
       )
     })
 })
+/** One per press of Send in Send to bot…, from the renderer. */
+export const botTaskSentSchema = lazyZodSchema(() =>
+  obj({
+    provider: en(TASK_PROVIDERS),
+    surface: en(['list', 'board', 'detail', 'project']),
+    result: en([
+      'sent',
+      'unconfirmed',
+      'invalid_task',
+      'start_failed',
+      'send_failed',
+      'open_failed',
+      'bot_unavailable'
+    ]),
+    has_note: z.boolean()
+  }).strict()
+)
 export const botOutcomeEventSchemas = {
   bot_agent_switch: botAgentSwitchSchema,
   slack_question_card: slackQuestionCardSchema,
-  bot_workspace_cleanup_run: botWorkspaceCleanupRunSchema
+  bot_workspace_cleanup_run: botWorkspaceCleanupRunSchema,
+  bot_task_sent: botTaskSentSchema
 } as const

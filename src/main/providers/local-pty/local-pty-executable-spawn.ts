@@ -8,6 +8,7 @@ import {
   hostReportsChildExitStatus,
   wrapShellSpawnForMacosTccAttribution
 } from '../shell-launch/macos/tcc-login-shell'
+import { windowsAttemptEnv } from '../shell-launch/windows/shell-fallback-chain'
 import { formatLocalPtyEnvironmentDiag } from '../working-directory/validation'
 import { spawnWithSystemConptyFallback } from '../../windows/bundled-conpty-fallback'
 
@@ -100,6 +101,8 @@ export type WindowsShellSpawnAttempt = {
   effectiveCwd: string
   validationCwd: string
   startupCommandDeliveredInShellArgs: boolean
+  /** Extra variables shellArgs reads; add them to this shell's spawn only. */
+  spawnEnv?: Record<string, string>
 }
 
 export type ShellSpawnParams = {
@@ -163,7 +166,7 @@ function spawnWindowsFallbackChain(
         cols,
         rows,
         cwd: attempt.effectiveCwd,
-        env
+        env: windowsAttemptEnv(env, attempt)
       })
       console.warn(
         `[pty] Primary shell "${params.shellPath}" failed (${primaryError}), fell back to "${attempt.shellPath}"`
@@ -227,7 +230,7 @@ export function spawnShellWithFallback(params: ShellSpawnParams): ShellSpawnResu
           cols,
           rows,
           cwd,
-          env,
+          env: windowsAttemptEnv(env, params.windowsFallbackAttempts?.[0]),
           ptySpawn
         }),
         shellPath,

@@ -77,6 +77,37 @@ function afterValue(text: string, start: number): number {
   throw new Error('Unterminated notebook value')
 }
 
+function skipComma(text: string, end: number): number {
+  const next = skipSpace(text, end)
+  return text[next] === ',' ? skipSpace(text, next + 1) : next
+}
+
+/** The visible cell whose JSON holds the first character at or after an offset; -1 when none does. */
+export function findIpynbCellAtOffset(notebook: ParsedIpynb, offset: number): number {
+  const text = notebook.sourceText
+  const target = skipSpace(text, offset)
+  let found = -1
+  let pos = skipSpace(text, skipSpace(text, hasByteOrderMark(text) ? 1 : 0) + 1)
+  while (text[pos] !== '}') {
+    const keyEnd = afterString(text, pos)
+    const valueStart = skipSpace(text, skipSpace(text, keyEnd) + 1)
+    if (text[valueStart] === '[' && JSON.parse(text.slice(pos, keyEnd)) === 'cells') {
+      // JSON.parse uses the last occurrence of a duplicate key.
+      found = -1
+      let index = 0
+      for (let start = skipSpace(text, valueStart + 1); text[start] !== ']'; index++) {
+        const end = afterValue(text, start)
+        if (start <= target && target < end) {
+          found = index
+        }
+        start = skipComma(text, end)
+      }
+    }
+    pos = skipComma(text, afterValue(text, valueStart))
+  }
+  return notebook.visibleIndices.indexOf(found)
+}
+
 type Value = { end: number; text: string | null }
 type MemberEdit = Value & { keyIndex: number; previousEnd: number; valueStart: number }
 type EncodedObject = { end: number; text: string }
@@ -110,10 +141,7 @@ export function editIpynbJson(
     return json.includes('\n') ? json.replaceAll('\n', line(depth)) : json
   }
 
-  function nextMember(end: number): number {
-    const next = skipSpace(text, end)
-    return text[next] === ',' ? skipSpace(text, next + 1) : next
-  }
+  const nextMember = (end: number): number => skipComma(text, end)
 
   function object(start: number, patch: Members, depth: number): EncodedObject {
     const keys = Object.keys(patch)

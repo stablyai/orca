@@ -47,7 +47,9 @@ export class HeadlessTerminalLiveOutput {
             state.rendererSeedEscapeTail ?? '',
             data
           )
-          state.outputSequence = outputSequence
+          if (!state.emulator.hasWriteGap) {
+            state.outputSequence = outputSequence
+          }
           return
         }
         const escapeTail = state.rendererSeedEscapeTail
@@ -68,53 +70,65 @@ export class HeadlessTerminalLiveOutput {
         : { forwardQueryReplies }
       for (const chunk of chunks) {
         await state.emulator.write(chunk, wholeWriteOpts)
-        const pty = this.host.getPty(ptyId)
-        if (!pty || this.models.live.get(ptyId) !== state) {
-          continue
-        }
-        const command = this.host.getSpawnCommand(ptyId)
-        const readStatus = () => this.host.readStatusRow(ptyId, pty)
-        // Remote hosts report status themselves, but only this runtime can settle its own dispatches.
-        if (
-          observeCodexReconnectFailure(state.emulator, chunk, command, pty.launchAgent, readStatus)
-        ) {
-          this.host.settleLostAgentSession(ptyId)
-        }
-        if (!pty.connectionId) {
-          this.trustDialogStatus.observe(ptyId, state.emulator, chunk)
-          const payload =
-            observeCodexCapacityTerminalStatus(
-              state.emulator,
-              chunk,
-              command,
-              pty.launchAgent,
-              readStatus,
-              outputObservedAt
-            ) ??
-            observeFreebuffTerminalStatus(
-              state.emulator,
-              chunk,
-              command,
-              pty.launchAgent,
-              isWholeChunk && preScanned?.oscTitle?.completeInChunk
-                ? preScanned.oscTitle.title
-                : undefined
-            )
-          if (payload) {
-            pty.lastExplicitAgentStatus = {
-              state: payload.state,
-              updatedAt: Date.now(),
-              sessionBoundary: payload.sessionBoundary
-            }
-            this.host.publishStatus(ptyId, {
-              cleanData: '',
-              payloads: [payload],
-              lastPayloadCleanOffset: null
-            })
+        try {
+          const pty = this.host.getPty(ptyId)
+          if (!pty || this.models.live.get(ptyId) !== state || state.emulator.hasWriteGap) {
+            continue
           }
+          const command = this.host.getSpawnCommand(ptyId)
+          const readStatus = () => this.host.readStatusRow(ptyId, pty)
+          // Remote hosts report status themselves, but only this runtime can settle its own dispatches.
+          if (
+            observeCodexReconnectFailure(
+              state.emulator,
+              chunk,
+              command,
+              pty.launchAgent,
+              readStatus
+            )
+          ) {
+            this.host.settleLostAgentSession(ptyId)
+          }
+          if (!pty.connectionId) {
+            this.trustDialogStatus.observe(ptyId, state.emulator, chunk)
+            const payload =
+              observeCodexCapacityTerminalStatus(
+                state.emulator,
+                chunk,
+                command,
+                pty.launchAgent,
+                readStatus,
+                outputObservedAt
+              ) ??
+              observeFreebuffTerminalStatus(
+                state.emulator,
+                chunk,
+                command,
+                pty.launchAgent,
+                isWholeChunk && preScanned?.oscTitle?.completeInChunk
+                  ? preScanned.oscTitle.title
+                  : undefined
+              )
+            if (payload) {
+              pty.lastExplicitAgentStatus = {
+                state: payload.state,
+                updatedAt: Date.now(),
+                sessionBoundary: payload.sessionBoundary
+              }
+              this.host.publishStatus(ptyId, {
+                cleanData: '',
+                payloads: [payload],
+                lastPayloadCleanOffset: null
+              })
+            }
+          }
+        } catch {
+          // A status observer cannot interrupt later chunks from this PTY write.
         }
       }
-      state.outputSequence = outputSequence
+      if (!state.emulator.hasWriteGap) {
+        state.outputSequence = outputSequence
+      }
     })
     state.writeChain = completion.catch(() => {})
   }

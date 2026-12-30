@@ -1,5 +1,5 @@
-import { isAgentStatusHooksEnabledForAgent } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
-import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import { isAgentStatusHooksEnabledForAgent } from '#shared/agent-hook-listener/configuration/agent-status-hooks-setting'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { isHookStartupQuitting } from '../../agent-hooks/installation/agent-hook-birth-proof'
 import type { ClaudeAgentViewService } from '../../claude/agent-view/agent-view-service'
 import type { Store } from '../../persistence/loading-store/store'

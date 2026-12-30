@@ -40,8 +40,7 @@ import {
 } from '../../../../../../../shared/agent-session/options/model-catalog/host-model-listing-waits'
 import { usesModelSpecificAcpEfforts } from '../../../../../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import { AGENT_SESSION_MODEL_EFFORT_DISCOVERY_CAPABILITY } from '../../../../../../../shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
-
-const subscribeToNothing = (): (() => void) => () => {}
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 /** Warm visible chats from the host catalog and share one listing wait per chat. Recheck held unavailability on agent changes, focus and turn edges. */
 export function useHostModelCatalogUpgrade(args: {
@@ -52,6 +51,7 @@ export function useHostModelCatalogUpgrade(args: {
   optionCatalog: AgentSessionOptionCatalog | null
   /** The pane is on screen: a read can start a listing process, so hidden restored tabs must not. */
   enabled: boolean
+  transportEnabled: boolean
   /** A launch runs the CLI default when nothing is seeded; a reopened session may not. */
   newLaunch: boolean
   /** Where the launch runs: the host names no default its config could replace. */
@@ -86,6 +86,7 @@ export function useHostModelCatalogUpgrade(args: {
     optionCatalog,
     sessionId,
     target,
+    transportEnabled,
     updateOptionState,
     worktree
   } = args
@@ -96,7 +97,8 @@ export function useHostModelCatalogUpgrade(args: {
     receiver.current = args.receiveCatalog
     recordsNewChat.current = newLaunch && args.hasTurn !== true
   }, [args.receiveCatalog, newLaunch, args.hasTurn])
-  const waitKey = `${structuredAgentSessionHostKey(target)}\u0000${agent}\u0000${sessionId}`
+  // Publishing pins the chat’s account and invalidates any listing read begun before creation.
+  const waitKey = `${structuredAgentSessionHostKey(target)}\u0000${agent}\u0000${sessionId}\u0000${transportEnabled}`
   // Re-read Antigravity's catalog and drop stale signed-out verdicts on sign-in or auth changes across threads.
   const antigravityCatalogVersion = useSyncExternalStore(
     agent === 'antigravity' && enabled ? subscribeAntigravityChatSignIns : subscribeToNothing,
@@ -177,7 +179,7 @@ export function useHostModelCatalogUpgrade(args: {
       ...(newLaunch && worktree ? { worktree } : {})
     }
     const read = (waitForListing: boolean): Promise<AgentSessionModelCatalogResult> =>
-      callStructuredAgentSession<AgentSessionModelCatalogResult>(
+      callStructuredAgentSession(
         target,
         'agentSession.modelCatalog',
         waitForListing ? { ...params, waitForListing } : params
@@ -209,7 +211,9 @@ export function useHostModelCatalogUpgrade(args: {
           : { key: waitKey, unavailable: next, catalogVersion }
       })
       // A new chat's answer is the account's a new chat pins, so the next chat starts from it.
-      if (catalog && records) {
+      // Before publication the host has no such chat, so its bare unknown must not retire the held list.
+      const unproven = !transportEnabled && catalog?.origin === 'unknown' && !catalog.unavailable
+      if (catalog && records && !unproven) {
         recordHostModelCatalogSnapshot(target, agent, worktree ?? '', catalog)
       }
       receiver.current(catalog, settled ? 'settled' : event)
@@ -286,6 +290,7 @@ export function useHostModelCatalogUpgrade(args: {
     selectedModel,
     turnWhileSaid,
     target,
+    transportEnabled,
     updateOptionState,
     waitKey,
     worktree

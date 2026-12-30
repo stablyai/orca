@@ -1,3 +1,4 @@
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { subscribeRuntimeRpc } from '@/runtime/rpc/subscriptions/runtime-rpc-subscribe'
 import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
@@ -101,7 +102,7 @@ function observeWorkerApprovals(
         close = undefined
         const code =
           typeof error === 'object' && error !== null && 'code' in error ? error.code : undefined
-        if (code !== 'method_not_found' && code !== 'forbidden') {
+        if (!isMethodMissing(error, HOSTS_BEFORE.v1_4_258) && code !== 'forbidden') {
           retry = setTimeout(open, RETRY_MS)
         }
       }

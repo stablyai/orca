@@ -2,12 +2,12 @@ import {
   BROWSER_CLIENT_HOST_PAGE_INVENTORY_URL_MAX_LENGTH,
   type BrowserClientHostedPageInventory,
   type BrowserClientHostCommandEvent
-} from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
-import { BrowserClientProfileMetadata } from '../../../../shared/browser/client-hosting/browser-client-profile-switch-protocol'
+} from '#shared/browser/client-hosting/browser-client-host-protocol'
+import { BrowserClientProfileMetadata } from '#shared/browser/client-hosting/browser-client-profile-switch-protocol'
 import {
   normalizeBrowserNavigationUrl,
   redactKagiSessionToken
-} from '../../../../shared/browser/navigation/browser-url'
+} from '#shared/browser/navigation/browser-url'
 import { sameBrowserClientPageAuthority } from '../../client-hosts/commands/browser-client-host-command-authority'
 import { assertBrowserClientPageCommandNotAborted } from '../execution/browser-client-page-command-admission'
 import { BrowserClientPageCommandError } from '../execution/browser-client-page-command-failure'

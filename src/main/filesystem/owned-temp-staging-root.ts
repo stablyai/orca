@@ -1,10 +1,10 @@
-import { isSafeOwnedDirectory } from '../../shared/secure-storage/owned-private-directory'
+import { isSafeOwnedDirectory } from '#shared/secure-storage/owned-private-directory'
 
 import { lstat, mkdir } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
-import { removeTree } from '../../shared/file-write/windows-transient-lock-removal'
-import { openDirectory, type DirectoryHandle } from '../../shared/open-directory'
-import { isFileMissing } from '../../shared/errors/errno-code'
+import { removeTree } from '#shared/file-write/windows-transient-lock-removal'
+import { openDirectory, type DirectoryHandle } from '#shared/open-directory'
+import { isFileMissing } from '#shared/errors/errno-code'
 
 const SWEEP_CONCURRENCY = 8
 

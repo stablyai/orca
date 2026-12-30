@@ -48,6 +48,8 @@ export type PointerDeliveryDependencies<TWaiter extends OrchestrationMessageWait
 /** How delivery writes a pointer into its PTY and times the Enter after it. */
 export type OrchestrationPointerPty = {
   writePty: (ptyId: string, data: string) => WriteSettlement | Promise<WriteSettlement>
+  /** The bytes that submit a typed notice; Enter when absent. */
+  readSubmitInput?: (ptyId: string) => Promise<string>
   /** When the agent's running turn began; null while it rests or nothing reports its turns. */
   getRunningTurnStart: (ptyId: string) => number | null
   onTerminalInput: TerminalRunFactsRegister['onInput']

@@ -1,7 +1,7 @@
-import { readdir, realpath } from 'node:fs/promises'
+import { lstat, readdir, realpath } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
-import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
-import { listLinkedWorktreePaths } from '../../../../shared/git/worktrees/git-worktree-admin'
+import { mapWithConcurrency } from '#shared/concurrency/map-with-concurrency'
+import { listLinkedWorktreePaths } from '#shared/git/worktrees/git-worktree-admin'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import {
   gitOptionsForWorktree,
@@ -25,6 +25,18 @@ function parentPaths(path: string): string[] {
   return parents
 }
 
+function excludeArguments(patterns: readonly string[]): string[] {
+  return patterns.map((pattern) => `--exclude=${pattern}`)
+}
+
+function remainingArgumentChars(excludeArgs: readonly string[]): number {
+  return MAX_ARGUMENT_CHARS - excludeArgs.reduce((sum, arg) => sum + arg.length + 3, 0)
+}
+
+export function patternArgumentsFit(patterns: readonly string[]): boolean {
+  return remainingArgumentChars(excludeArguments(patterns)) >= 0
+}
+
 async function listUntracked(
   repoPath: string,
   args: string[],
@@ -45,24 +57,54 @@ async function listUntracked(
 
 type NamedFolder = { prefix: string; suffix: string; maxDepth: number }
 
+function parentSegments(pattern: string): string[] {
+  return pattern
+    .replace(/^\/|\/+$/g, '')
+    .split('/')
+    .slice(0, -1)
+}
+
+/** Literal text around any wildcards in a segment. */
+function literalEnds(segment: string): { prefix: string; suffix: string } {
+  const name = segment.toLowerCase()
+  let prefix: string | undefined
+  let suffix = ''
+  // Git accepts both \[ and [[] for a literal opening bracket.
+  for (const [token, escaped, single] of name.matchAll(/\\(.?)|\[([*?[\]])\]|./gsu)) {
+    if (token === '[') {
+      // Leave character classes to Git. Only trust literal text after the last possible delimiter.
+      return { prefix: prefix ?? suffix, suffix: name.slice(name.search(/[^*?\]\\]*$/)) }
+    }
+    if (token === '*' || token === '?') {
+      prefix ??= suffix
+      suffix = ''
+    } else {
+      suffix += escaped ?? single ?? token
+    }
+  }
+  return { prefix: prefix ?? suffix, suffix }
+}
+
 /** Folder names a pattern spells out before its last segment, as literal text around any wildcards. */
 function namedFolders(patterns: readonly string[]): NamedFolder[] {
   return patterns
-    .filter((pattern) => !pattern.startsWith('!'))
     .flatMap((pattern) => {
-      const folders = pattern
-        .replace(/^\/|\/+$/g, '')
-        .split('/')
-        .slice(0, -1)
+      const folders = parentSegments(pattern)
       // Below a named parent, a pattern without `**` matches nothing in folders deeper than the ones it lists.
       const maxDepth = pattern.includes('**') ? Infinity : folders.length
-      return folders.map((segment) => ({
-        prefix: (/^[^*?[\\]*/.exec(segment)?.[0] ?? '').toLowerCase(),
-        suffix: segment.slice(segment.search(/[^*?\]\\]*$/)).toLowerCase(),
-        maxDepth
-      }))
+      return folders.map((segment) => ({ ...literalEnds(segment), maxDepth }))
     })
     .filter(({ prefix, suffix }) => prefix || suffix)
+}
+
+/** Levels a pattern such as `?/keep.txt` reaches before a segment that names a folder. */
+function leadingWildcardDepth(pattern: string): number {
+  const folders = parentSegments(pattern)
+  const end = folders.findIndex((segment) => {
+    const { prefix, suffix } = literalEnds(segment)
+    return prefix || suffix
+  })
+  return end === -1 ? folders.length : end
 }
 
 /** Git for Windows turns a pathspec backslash into a slash, so wildcards are escaped as one-character classes. */
@@ -71,12 +113,20 @@ function escapeGlobPath(path: string): string {
 }
 
 /** Keeps git out of ignored folders no pattern names; searching every node_modules takes many seconds. */
-function searchScope(
+export function searchScope(
   ignored: readonly IgnoredEntry[],
   patterns: readonly string[],
   budget: number
 ): string[] {
-  const named = namedFolders(patterns)
+  const included = patterns.filter((pattern) => !pattern.startsWith('!'))
+  const named = namedFolders(included)
+  // A `**` pattern has no depth limit, so it would open every ignored folder to all the other patterns.
+  const wildcardReaches = included
+    .filter((pattern) => !pattern.includes('**'))
+    .map((pattern) => ({
+      parentDepth: leadingWildcardDepth(pattern),
+      matchDepth: parentSegments(pattern).length + 1
+    }))
   const isNamed = (path: string): boolean => {
     const names = path.toLowerCase().split('/')
     return named.some(({ prefix, suffix, maxDepth }) =>
@@ -92,9 +142,16 @@ function searchScope(
   // One rule covers every node_modules, since a monorepo can hold more than a command line can list.
   const excludes = isNamed(NODE_MODULES) ? [] : [`:(exclude,glob)**/${NODE_MODULES}/**`]
   for (const { path, isDirectory } of ignored) {
-    if (isDirectory && !isNodeModules(path) && !isNamed(path)) {
-      excludes.push(`:(exclude,glob)${escapeGlobPath(path)}/**`)
+    if (!isDirectory || isNodeModules(path) || isNamed(path)) {
+      continue
     }
+    const depth = path.split('/').length
+    const matchDepth = Math.max(
+      depth,
+      ...wildcardReaches.flatMap((reach) => (depth <= reach.parentDepth ? [reach.matchDepth] : []))
+    )
+    // Git still searches the levels a wildcard parent can match, but nothing below them.
+    excludes.push(`:(exclude,glob)${escapeGlobPath(path)}/${'*/'.repeat(matchDepth - depth)}**`)
   }
   const scope = ['--', '.']
   let remaining = budget
@@ -126,12 +183,13 @@ function intersect(
 async function expandAroundLiterals(
   repoPath: string,
   entry: IgnoredEntry,
-  literals: ReadonlySet<string>
+  literals: ReadonlySet<string>,
+  literalParents: ReadonlySet<string>
 ): Promise<IgnoredEntry[]> {
   if (literals.has(entry.path)) {
     return []
   }
-  if (!entry.isDirectory || ![...literals].some((path) => path.startsWith(`${entry.path}/`))) {
+  if (!entry.isDirectory || !literalParents.has(entry.path)) {
     return [entry]
   }
   const children = await readdir(join(repoPath, entry.path), { withFileTypes: true }).catch(
@@ -142,7 +200,8 @@ async function expandAroundLiterals(
       expandAroundLiterals(
         repoPath,
         { path: `${entry.path}/${child.name}`, isDirectory: child.isDirectory() },
-        literals
+        literals,
+        literalParents
       )
     )
   )
@@ -166,12 +225,9 @@ function* ancestors(path: string): Generator<string> {
   }
 }
 
-/** Copying a linked worktree would leave two checkouts claiming one registration. */
-export async function withoutLinkedWorktrees(
-  repoPath: string,
-  sortedPaths: readonly string[],
-  limit: number
-): Promise<string[]> {
+async function readLinkedCheckouts(
+  repoPath: string
+): Promise<{ root: string; linked: Set<string>; containers: Set<string> }> {
   const root = await realpath(repoPath)
   const worktrees = await Promise.all(
     (await listLinkedWorktreePaths(repoPath)).map((path) => realpath(path).catch(() => path))
@@ -183,7 +239,47 @@ export async function withoutLinkedWorktrees(
       containers.add(ancestor)
     }
   }
+  return { root, linked, containers }
+}
 
+/** Lists a literal folder by its contents when it holds linked worktrees, leaving those checkouts out. */
+export async function expandAroundLinkedWorktrees(
+  repoPath: string,
+  literalPaths: readonly string[]
+): Promise<string[]> {
+  const { root, linked, containers } = await readLinkedCheckouts(repoPath)
+  const skipped: string[] = []
+  const expand = async (entry: string): Promise<string[]> => {
+    const path = join(root, entry)
+    const target = await realpath(path).catch(() => path)
+    if (!containers.has(pathKey(target))) {
+      return [entry]
+    }
+    // The copier follows a top-level link, so a link to a checkout or its parent is left out too.
+    if (linked.has(pathKey(target)) || (await lstat(path)).isSymbolicLink()) {
+      skipped.push(entry)
+      return []
+    }
+    const names = await readdir(path)
+    const children = await mapWithConcurrency(names, PATH_CONCURRENCY, (name) =>
+      expand(`${entry}/${name}`)
+    )
+    return children.flat()
+  }
+  const expanded = await mapWithConcurrency(literalPaths, PATH_CONCURRENCY, expand)
+  if (skipped.length > 0) {
+    console.warn(`[worktree-include] Skipping other worktrees: ${skipped.join(', ')}`)
+  }
+  return expanded.flat().sort()
+}
+
+/** Copying a linked worktree would leave two checkouts claiming one registration. */
+export async function withoutLinkedWorktrees(
+  repoPath: string,
+  sortedPaths: readonly string[],
+  limit: number
+): Promise<string[]> {
+  const { root, linked, containers } = await readLinkedCheckouts(repoPath)
   const allowed: string[] = []
   for (let start = 0; start < sortedPaths.length; start += PATH_CONCURRENCY) {
     const batch = sortedPaths.slice(start, start + PATH_CONCURRENCY)
@@ -215,10 +311,11 @@ export async function listWorktreeIncludePatternCandidates(
   repoPath: string,
   patterns: readonly string[],
   literalPaths: readonly string[] = [],
-  options: GitRuntimeOptions = {}
+  options: GitRuntimeOptions = {},
+  scopePatterns: readonly string[] = patterns
 ): Promise<string[]> {
-  const excludeArgs = patterns.map((pattern) => `--exclude=${pattern}`)
-  const budget = MAX_ARGUMENT_CHARS - excludeArgs.reduce((sum, arg) => sum + arg.length + 3, 0)
+  const excludeArgs = excludeArguments(patterns)
+  const budget = remainingArgumentChars(excludeArgs)
   if (budget < 0) {
     console.warn('[worktree-include] Skipping patterns: they are too long to pass to git')
     return []
@@ -227,7 +324,7 @@ export async function listWorktreeIncludePatternCandidates(
   if (ignored.length === 0) {
     return []
   }
-  const matchArgs = [...excludeArgs, ...searchScope(ignored, patterns, budget)]
+  const matchArgs = [...excludeArgs, ...searchScope(ignored, scopePatterns, budget)]
   const matches = await listUntracked(repoPath, ['--directory', ...matchArgs], options)
   // Before about Git 2.30, --directory misses matches inside ignored folders; this check's 2.36 floor covers that.
   if (!(await supportsGitHookRun(repoPath, options))) {
@@ -241,8 +338,9 @@ export async function listWorktreeIncludePatternCandidates(
     )
   }
   const literals = new Set(literalPaths)
+  const literalParents = new Set(literalPaths.flatMap(parentPaths))
   const entries = await mapWithConcurrency(intersect(matches, ignored), PATH_CONCURRENCY, (entry) =>
-    expandAroundLiterals(repoPath, entry, literals)
+    expandAroundLiterals(repoPath, entry, literals, literalParents)
   )
   return entries.flat().map((entry) => entry.path)
 }

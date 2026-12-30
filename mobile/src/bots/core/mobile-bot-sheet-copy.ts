@@ -58,6 +58,16 @@ const EVENT_LABELS: Partial<Record<string, Partial<Record<string, (t: Translate)
     mentioned: (t) => t('bots.events.linear.mentioned', 'When mentioned in Linear'),
     issue_created: (t) => t('bots.events.linear.issueCreated', 'When a Linear issue is created'),
     issue_moved: (t) => t('bots.events.linear.issueMoved', 'When a Linear issue moves')
+  },
+  lark: {
+    message: (t) => t('bots.events.lark.message', 'On a Feishu / Lark message')
+  },
+  telegram: {
+    message: (t) => t('bots.events.telegram.message', 'On a Telegram message')
+  },
+  teams: {
+    mentioned: (t) => t('bots.events.teams.mentioned', 'When you’re mentioned in Microsoft Teams'),
+    message: (t) => t('bots.events.teams.message', 'On a Microsoft Teams message')
   }
 }
 

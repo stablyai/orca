@@ -1,6 +1,6 @@
 import { dispatchItemUid } from '../../../../../bots/items/bot-item-dispatch-facts'
 import type { BotItemsRemote } from '../../../../../bots/items/bot-items-ops'
-import { resolveItem } from '../../bots-items-write-support'
+import { resolveItem } from '../../bots/items/write-support'
 import { resolveWorkerLineage } from '../../../../orchestration/db/dispatch-context/worker-follow-up-lineage'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import { parseWorkerTerminalPriorOwnerIds } from '../../../../orchestration/db/pane-key-match'
@@ -127,7 +127,7 @@ export async function workingWorkerIsOnItem(args: {
   ) {
     return false
   }
-  const store = await ctx.runtime.botItems.existingStore(false)
+  const store = await ctx.runtime.parts.bots.botItems.existingStore(false)
   const trimmed = forItem.trim()
   const item = store
     ? /^\d+$/.test(trimmed)
@@ -162,7 +162,7 @@ export async function assertSameItem(
   plan: Extract<WorkerFollowUpPlan, { kind: 'start' }>,
   forItem: string
 ): Promise<void> {
-  const store = ctx.runtime.botItems.store()
+  const store = ctx.runtime.parts.bots.botItems.store()
   const item = await resolveItem(store, forItem)
   const { elsewhere, unchecked } = await inspectWorkerLineageForItem(
     store,

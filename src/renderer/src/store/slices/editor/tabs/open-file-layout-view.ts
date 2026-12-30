@@ -11,6 +11,7 @@ const DIFF_VIEW_FIELDS = [
   'branchCompare',
   'commitCompare',
   'branchOldPath',
+  'stagedInSubmodule',
   'combinedAlternate',
   'combinedAreaFilter',
   'branchEntriesSnapshot',

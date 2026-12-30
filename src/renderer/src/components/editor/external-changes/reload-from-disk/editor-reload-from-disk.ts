@@ -79,7 +79,16 @@ async function reconcileAfterFlush(
   }
   // Content the decision read can't compare: reload it the way a watcher event would.
   if (!comparable) {
-    reloadEditorFileThroughWatcherPath(file)
+    let settled: OpenFile | null = file
+    if (shown?.mediaUrl) {
+      // Best effort: a viewer that failed on its own only restarts on a new URL.
+      await window.api.fs.forgetPreviewRevision({ url: shown.mediaUrl }).catch(() => undefined)
+      settled = stillSameTab(file)
+      if (deps.isSuperseded?.() || !settled) {
+        return { kind: 'skipped' }
+      }
+    }
+    reloadEditorFileThroughWatcherPath(settled)
     return { kind: 'reloaded' }
   }
   const baselineAtStart = modelBaseline(state, decider)

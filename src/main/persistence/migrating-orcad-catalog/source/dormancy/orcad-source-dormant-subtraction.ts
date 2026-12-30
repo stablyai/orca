@@ -1,10 +1,10 @@
-import type { OrcadMigrationManifest } from '../../../../../shared/orcad-migration/orcad-migration-manifest'
-import type { PersistedState } from '../../../../../shared/orca-profiles/persisted-state-types'
+import type { OrcadMigrationManifest } from '#shared/orcad-migration/orcad-migration-manifest'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
 import { subtractOrcadSourceWorktreeMetadata } from '../worktrees/orcad-source-worktree-metadata'
 import { subtractOrcadMigrationSourceAutomationState } from '../automations/orcad-source-automation-subtraction'
 import { subtractOrcadMigrationSourceWorkspaceSession } from '../sessions/orcad-source-workspace-session-subtraction'
 import { subtractOrcadMigrationClientState } from '../clients/orcad-source-client-subtraction'
-import type { WorkspaceLineage } from '../../../../../shared/worktree/lineage-types'
+import type { WorkspaceLineage } from '#shared/worktree/lineage-types'
 
 /** Mutate a delta-view copy only. */
 export function subtractOrcadMigrationSourceDormantState(

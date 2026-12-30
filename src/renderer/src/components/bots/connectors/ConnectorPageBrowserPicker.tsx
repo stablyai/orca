@@ -160,7 +160,7 @@ export function ConnectorPageBrowserPicker({
   choices: readonly ConnectorBrowser[]
   className?: string
   size?: 'default' | 'sm' | 'xs'
-  variant?: 'outline' | 'default'
+  variant?: 'outline' | 'default' | 'ghost'
   autoFocus?: boolean
   disabled?: boolean
   ariaLabel?: string

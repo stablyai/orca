@@ -1,6 +1,6 @@
 import { readdir, readFile } from 'node:fs/promises'
 import { basename } from 'node:path'
-import { isShellProcess } from '../../../shared/agent-status/process/shell-process-detection'
+import { isShellProcess } from '#shared/agent-status/process/shell-process-detection'
 
 /** Only a childless foreground shell can skip the Enter delay without a full job census. */
 export async function confirmLinuxIdleShell(pid: number, shellPath: string): Promise<boolean> {

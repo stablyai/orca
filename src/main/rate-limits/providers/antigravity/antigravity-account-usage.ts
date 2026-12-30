@@ -11,6 +11,7 @@ import {
   getAntigravityAccountVaultPath
 } from '../../../antigravity/accounts/native-account-host'
 import {
+  AntigravityAccountsUnreadableError,
   readAntigravityUsageSnapshot,
   recordAntigravityUsageReading,
   resolvePromptFreeLogin,
@@ -124,7 +125,7 @@ export function createAntigravityAccountUsageRecorderForService(
     recordInactiveReadings: async (target, inputs) =>
       (await service.runPromptFreeUsageOp(
         (deps) => recordInactiveAntigravityUsageReadings(deps, target, inputs),
-        'skip'
+        inputs.some((input) => input.refreshedCredentials) ? 'parallel' : 'skip'
       )) ?? null
   }
 }
@@ -148,7 +149,8 @@ export function createAntigravityAccountUsageRecorder(): AntigravityAccountUsage
         return { accounts: [], login: null }
       }
       if (vault.status === 'error') {
-        throw vault.error
+        const service = await getAntigravityAccountService(resolved.serviceTarget)
+        throw new AntigravityAccountsUnreadableError(vault.error, service.savedAccounts)
       }
       const { serviceTarget } = resolved
       // Without a verified login, sample it only after the CLI and credentials pass preflight.

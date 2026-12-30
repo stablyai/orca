@@ -68,6 +68,8 @@ export type TerminalInput = {
   /** The PTY a handle names right now, read without resolving or refusing the handle. */
   handlePtyId(handle: string): string | undefined
   sendTerminal: PluginHookedTerminalInput['send']
+  /** The bytes that submit the prompt of the agent in this terminal. */
+  readTerminalSubmitInput(ptyId: string): Promise<string>
   getTerminalInteractiveWait(
     handle: string
   ): Promise<RuntimeTerminalInteractiveWait | null | undefined>
@@ -150,24 +152,3 @@ export type TerminalInputDeps = {
   resume: Late<AgentResume, 'sleptAgentWakes' | 'sleptAgents'>
   workers: Late<AgentWorkers, 'hasOpenApproval' | 'workerStopInput'>
 }
-
-/** What the runtime service offers its callers from here. */
-export const TERMINAL_INPUT_API = [
-  'assertTerminalPromptBinding',
-  'composerHoldsUnsentText',
-  'evaluateLaunchDraftPluginHook',
-  'forgetTerminalAgentPromptRequest',
-  'getTerminalInteractiveWait',
-  'getTerminalPromptRequestBinding',
-  'noteRuntimeTerminalInput',
-  'observeTerminalAgentPrompt',
-  'readOpenCodeStartupPromptOwner',
-  'readTerminalPersonHold',
-  'readUnsentText',
-  'registerCarriedLaunchPromptDelivery',
-  'sendTerminal',
-  'sendTerminalAgentPrompt',
-  'terminalLimit',
-  'waitForTerminal',
-  'writeTerminalPreviewInput'
-] as const

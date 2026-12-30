@@ -1,6 +1,6 @@
 import type { EventEmitter } from 'node:events'
 import { installBrowserGuestExecution } from '../../../../preload/browser/element-grab/browser-guest-execution'
-import type { GrabExecutionRequest } from '../../../../shared/browser/element-grab/grab-execution-protocol'
+import type { GrabExecutionRequest } from '#shared/browser/element-grab/grab-execution-protocol'
 import type { BrowserGuestPickerAuthority } from '../../../../preload/browser/element-grab/browser-guest-picker-authority'
 
 /** Only replaces the IPC transport; supplied guest script implementations produce the real result. */

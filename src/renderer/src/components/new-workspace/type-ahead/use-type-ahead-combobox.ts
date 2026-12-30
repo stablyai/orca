@@ -4,7 +4,10 @@ import { useWheelScrollable } from './use-wheel-scrollable'
 /** Track selection by row key and query so late host lists cannot retarget a keypress; clear queries on close to restore the committed display. */
 export function useTypeAheadCombobox(
   deriveRowKeys: (query: string) => readonly string[],
-  options?: { nonDefaultKeys?: ReadonlySet<string> }
+  options?: {
+    openState?: [boolean, React.Dispatch<React.SetStateAction<boolean>>]
+    nonDefaultKeys?: ReadonlySet<string>
+  }
 ): {
   query: string
   setQuery: (value: string) => void
@@ -25,7 +28,8 @@ export function useTypeAheadCombobox(
   setListNode: (node: HTMLDivElement | null) => void
 } {
   const [query, setQuery] = useState('')
-  const [open, setOpen] = useState(false)
+  const localOpen = useState(false)
+  const [open, setOpen] = options?.openState ?? localOpen
   const [armed, setArmed] = useState<{ key: string; query: string } | null>(null)
   const rowKeys = deriveRowKeys(query)
   const nonDefaultKeys = options?.nonDefaultKeys
@@ -76,7 +80,7 @@ export function useTypeAheadCombobox(
     setOpen(false)
     setQuery('')
     setArmed(null)
-  }, [])
+  }, [setOpen])
 
   const handleOpenChange = useCallback(
     (next: boolean): void => {
@@ -86,7 +90,7 @@ export function useTypeAheadCombobox(
       }
       close()
     },
-    [close]
+    [close, setOpen]
   )
 
   return useMemo(
@@ -105,7 +109,19 @@ export function useTypeAheadCombobox(
       listId,
       setListNode
     }),
-    [arm, close, handleOpenChange, listId, moveArm, open, query, resolvedKey, rowKeys, setListNode]
+    [
+      arm,
+      close,
+      handleOpenChange,
+      listId,
+      moveArm,
+      open,
+      query,
+      resolvedKey,
+      rowKeys,
+      setListNode,
+      setOpen
+    ]
   )
 }
 

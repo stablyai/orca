@@ -354,8 +354,6 @@ export interface IUnicodeService {
   activeVersion: string;
   /** Event triggered when the active version changes. */
   readonly onChange: IEvent<string>;
-  /** Orca: whether printable ASCII is always one plain column, so runs of it can skip `charProperties`. */
-  readonly hasPlainAscii: boolean;
 
   /**
    * Unicode version dependent

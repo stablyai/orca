@@ -19,6 +19,7 @@ import { zstdCompressSync } from 'node:zlib'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AiVaultSession } from '../../../../shared/ai-vault/contracts/ai-vault-types'
 import type { RuntimeStore } from '../../../runtime/construction/runtime-store-contract'
+import { withCatalogReads } from '../../../runtime/construction/test-context/catalog-reads-fixture'
 import {
   createCodexRolloutDeleteKeptCounts,
   deleteCodexRolloutsPermanently,
@@ -155,7 +156,7 @@ async function holdRealFlock(lockFilePath: string): Promise<() => Promise<void>>
 function makeStore(base: string): RuntimeStore {
   mkdirSync(join(base, 'repos', 'app'), { recursive: true })
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the sweep reads only these store methods
-  return {
+  return withCatalogReads({
     getSettings: () => ({
       workspaceDir: join(base, 'workspaces'),
       nestWorkspaces: true,
@@ -172,7 +173,7 @@ function makeStore(base: string): RuntimeStore {
     ],
     getAllWorktreeMeta: () => ({}),
     getFolderWorkspaces: () => []
-  } as unknown as RuntimeStore
+  }) as unknown as RuntimeStore
 }
 
 describe('sweepDeletedWorkspaceChatHistory with Codex rollouts', () => {

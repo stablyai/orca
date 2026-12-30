@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
+import type { PluginEditorShotResult } from '#shared/plugins/view/plugin-view-replies'
 import type { HandlerContext } from '../../dispatch/dispatch'
 import { getOptionalPositiveIntegerFlag } from '../../arguments/flags'
 import { printPluginResult } from '../plugin-cli-output'
@@ -19,26 +20,7 @@ import {
 import { callPlugins, resolveHostPluginPath, stringFlag } from '../plugin-runtime'
 import { readPluginFolderKey } from './plugin-shot-scenario'
 
-/** What `plugins.shotEditor` answers; `png` is base64. */
-type PluginEditorShotReply = {
-  pluginKey: string
-  editorId: string
-  title: string
-  filePath: string
-  png: string
-  width: number
-  height: number
-  colorScheme: 'light' | 'dark'
-  themeApplied: boolean
-  themeReason?: string
-  settled: boolean
-  subscribed: boolean
-  errors: string[]
-  acted?: number
-  copy?: true
-}
-
-export type PluginEditorShotSaved = Omit<PluginEditorShotReply, 'png' | 'colorScheme'> & {
+export type PluginEditorShotSaved = Omit<PluginEditorShotResult, 'png' | 'colorScheme'> & {
   path: string
   theme: 'light' | 'dark'
 }
@@ -127,7 +109,7 @@ export async function runPluginEditorShot(
 ): Promise<void> {
   const pluginKey = await editorShotPluginKey(ctx)
   const acts = parseEditorShotActs(ctx)
-  const reply = await callPlugins<PluginEditorShotReply>(
+  const reply = await callPlugins(
     ctx,
     'plugins.shotEditor',
     {

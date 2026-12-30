@@ -211,7 +211,12 @@ function createCodexTranslation(
         return genericFrames.appendUnhandled(requestKey, event.params, event.threadId)
       }
       if (event.type === 'provider-frame') {
-        return genericFrames.appendUnhandled(event.kind, event.payload, event.threadId)
+        return genericFrames.appendUnhandled(
+          event.kind,
+          event.payload,
+          event.threadId,
+          turnBoundaries
+        )
       }
       if (event.type !== 'notification') {
         return CODEX_JOURNAL_ADMITTED
@@ -230,6 +235,7 @@ function createCodexTranslation(
         if (!failure.accepted) {
           return failure
         }
+        compactions.turnEnded(event.threadId, event.params)
         const admission = turnBoundaries.complete(event)
         if (admission.accepted && turnId) {
           genericFrames.forgetTurnFailure(event.threadId, turnId)
@@ -272,7 +278,8 @@ function createCodexTranslation(
       const unhandled = genericFrames.appendUnhandled(
         `notification:${event.method}`,
         event.params,
-        event.threadId
+        event.threadId,
+        turnBoundaries
       )
       if (unhandled.accepted && event.method === 'error') {
         commands.errorShown(event.threadId, event.params, activeTurns.current(event.threadId))

@@ -14,6 +14,7 @@ import { createRepoRowExecutionHostLookup } from '../../shared/execution-host/wo
 import { parseLinuxStartTicks } from '../orcad/instance-lock/parse-linux-start-ticks'
 import { readAllWorktreeMetaForHost } from '../persistence/host-qualified-worktree-meta'
 import { isFolderRepo } from '../../shared/repository/repo-kind'
+import { HOST_COPY, type WorkspacePortHostCopyCode } from '#shared/host-copy/host-copy'
 import type {
   WorkspacePortKillRequest,
   WorkspacePortKillResult,
@@ -75,14 +76,15 @@ function buildStoreWorkspacePortProbes(
     if (folder && !isRuntimeFolderWorkspaceIdForRepo(repo, worktreeId)) {
       continue
     }
-    const worktreePath = folder ? meta.taskFolderRoot || repo.path : parsed.worktreePath
+    const worktreePath = meta.taskFolderRoot?.trim() || (folder ? repo.path : parsed.worktreePath)
     probes.push({
       id: worktreeId,
       hostId: meta.hostId ?? (folder && meta.instanceId ? LOCAL_EXECUTION_HOST_ID : undefined),
       instanceId: meta.instanceId,
       repoId: parsed.repoId,
       displayName: meta.displayName || path.basename(worktreePath),
-      path: worktreePath
+      path: worktreePath,
+      ...(folder ? {} : { checkoutPath: parsed.worktreePath })
     })
   }
   return probes
@@ -126,7 +128,8 @@ export function filterWorkspacePortProbes(
         instanceId: worktree.instanceId,
         repoId: worktree.repoId,
         displayName: worktree.displayName || path.basename(worktree.path),
-        path: worktree.path
+        path: worktree.path,
+        checkoutPath: worktree.checkoutPath
       }
     ]
   })
@@ -145,25 +148,27 @@ function sameLocalWorkspace(
   )
 }
 
+export function refuseWorkspacePortStop(code: WorkspacePortHostCopyCode): WorkspacePortKillResult {
+  return { ok: false, reason: HOST_COPY[code], reasonCode: code }
+}
+
 export async function killWorkspacePort(
   store: PortProbeStore,
   args: WorkspacePortKillRequest,
   getProbes: () => readonly WorkspacePortProbe[] | Promise<readonly WorkspacePortProbe[]> = () =>
-    getStoreWorkspacePortProbes(store, args.repoId)
+    getStoreWorkspacePortProbes(store),
+  protectedPids?: readonly number[]
 ): Promise<WorkspacePortKillResult> {
   const { pid } = args
   if (!Number.isSafeInteger(pid) || pid <= 0 || !Number.isSafeInteger(args.port)) {
-    return { ok: false, reason: 'Invalid process or port.' }
+    return refuseWorkspacePortStop('workspacePortInvalidTarget')
   }
-  if (pid === process.pid) {
-    return { ok: false, reason: 'Orca cannot stop its own process.' }
+  if (pid === process.pid || protectedPids?.includes(pid)) {
+    return refuseWorkspacePortStop('workspacePortCannotStopSelf')
   }
 
   const deadline = monotonicNow() + STOP_OWNERSHIP_BUDGET_MS
-  const timedOut = {
-    ok: false,
-    reason: 'Port ownership verification timed out. Rescan and try again.'
-  } as const
+  const timedOut = refuseWorkspacePortStop('workspacePortOwnershipTimeout')
   const scan = advertisedUrlWatcher.localScans.begin()
   const readOwner = async (expected?: WorkspacePortProbe) => {
     const probes = await getProbes()
@@ -189,11 +194,16 @@ export async function killWorkspacePort(
       return timedOut
     }
     if (!initial) {
-      return { ok: false, reason: 'The port is no longer listening.' }
+      return refuseWorkspacePortStop('workspacePortNotListening')
     }
     const { probe, listener } = initial
-    if (!probe?.instanceId || probe.hostId !== LOCAL_EXECUTION_HOST_ID) {
-      return { ok: false, reason: 'Only workspace-owned local processes can be stopped here.' }
+    // Probes cover every repo: another repo's workspace can sit inside this one's Task Folder.
+    if (
+      !probe?.instanceId ||
+      probe.hostId !== LOCAL_EXECUTION_HOST_ID ||
+      (args.repoId && probe.repoId !== args.repoId)
+    ) {
+      return refuseWorkspacePortStop('workspacePortLocalOwnedOnly')
     }
 
     const live = await beforeDeadline(readOwner(probe), deadline)
@@ -213,10 +223,7 @@ export async function killWorkspacePort(
       scan.wasRemoved(probe.id) ||
       !sameLocalWorkspace(getCachedStoreWorkspacePortProbes(store).getWorktree(probe.id), probe)
     ) {
-      return {
-        ok: false,
-        reason: 'Workspace ownership changed. Rescan before stopping the process.'
-      }
+      return refuseWorkspacePortStop('workspacePortOwnershipChanged')
     }
     return monotonicNow() >= deadline ? timedOut : signalPortOwner(pid)
   } finally {
@@ -234,7 +241,9 @@ function signalPortOwner(pid: number): WorkspacePortKillResult {
       return { ok: true }
     }
     const message = errorMessage(error)
-    return { ok: false, reason: message || 'Failed to stop the process.' }
+    return message
+      ? { ok: false, reason: message }
+      : refuseWorkspacePortStop('workspacePortStopFailed')
   }
 }
 

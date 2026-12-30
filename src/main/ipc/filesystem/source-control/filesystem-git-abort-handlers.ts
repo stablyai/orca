@@ -1,6 +1,6 @@
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
-import type { GitAbortOperationRequest } from '../../../../shared/git/status/git-status-types'
-import { getConnectionExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import type { GitAbortOperationRequest } from '#shared/git/status/git-status-types'
+import { getConnectionExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   abortMerge,
   abortRebase

@@ -1,4 +1,4 @@
-import type { AgentSessionConversationView } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
+import type { AgentSessionConversationView } from '#shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import { clearSuccessor } from './agent-session-sender-identity-revision'
 
 /** Sessions a committed /clear continued into each one, derived from every held conversation

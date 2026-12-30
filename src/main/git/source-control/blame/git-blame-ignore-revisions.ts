@@ -6,7 +6,7 @@ import {
   type GitRuntimeOptions
 } from '../../command-runner/git-runtime-options'
 import { readStampWithinDeadline, type StampProbes } from '../input-stamps/deadline-bounded-stamp'
-import { readStampedGitConfig, type StampedGitConfig } from '../input-stamps/stamped-git-config'
+import type { StampedGitConfig } from '../input-stamps/stamped-git-config'
 import { canProveUnchangedByStamp, readHostFilesStamp } from '../input-stamps/worktree-diff-stamp'
 
 const configuredFiles = new WeakMap<StampedGitConfig, Promise<readonly string[] | null>>()
@@ -15,9 +15,9 @@ const ignoreFileProbes: StampProbes = new Map()
 /** Empty: no ignore file is configured. Null: unverifiable (WSL, or a missing `:(optional)` file). */
 export async function readBlameIgnoreRevisionsIdentity(
   repoRoot: string,
-  options: GitRuntimeOptions
+  options: GitRuntimeOptions,
+  config: StampedGitConfig | null
 ): Promise<string | null> {
-  const config = await readStampedGitConfig(repoRoot, options)
   if (!config) {
     return null
   }

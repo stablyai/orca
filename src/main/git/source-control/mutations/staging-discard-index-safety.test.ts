@@ -1,4 +1,4 @@
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, rename, rm, symlink, writeFile } from 'node:fs/promises'
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -6,7 +6,7 @@ import * as path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { runProcess } from '@orca/process-host'
 import type * as GitDiscardPathSafety from '../../../../shared/git/paths/git-discard-path-safety'
-import { bulkUnstageFiles, unstageFile } from './staging'
+import { bulkStageFiles, bulkUnstageFiles, stageFile, unstageFile } from './staging'
 import { bulkDiscardChanges, discardChanges } from './discard-changes'
 import { applyEmptyIndexRemovals } from './intent-to-add-discard'
 
@@ -111,6 +111,40 @@ describe('staging and discard preserve index authority', () => {
   })
 
   it.each(modes)(
+    'keeps a folder that replaces an untracked file during bulk=$bulk discard',
+    async (mode) => {
+      const report = path.join(repo, 'report')
+      const draft = path.join(report, 'draft.md')
+      await writeFile(path.join(repo, '.gitignore'), '*.local\n')
+      gitCommit(repo, 'initial')
+      await writeFile(report, 'old output')
+      concurrentStageHook.beforeRemove = async () => {
+        await rename(report, path.join(repo, 'previous'))
+        await mkdir(report)
+        await writeFile(draft, 'new draft')
+        await writeFile(path.join(report, 'notes.local'), 'ignored notes')
+      }
+
+      await mutate(mode, 'discard', ['report'])
+
+      expect(await readFile(draft, 'utf8')).toBe('new draft')
+      expect(await readFile(path.join(report, 'notes.local'), 'utf8')).toBe('ignored notes')
+    }
+  )
+
+  it('does not revert edits to a newly staged child through a stale file selection', async () => {
+    gitCommit(repo, 'initial')
+    const draft = path.join(repo, 'report', 'draft.md')
+    await mkdir(path.dirname(draft))
+    await writeFile(draft, 'staged')
+    await git(['add', 'report/draft.md'])
+    await writeFile(draft, 'later edit')
+
+    await expect(bulkDiscardChanges(repo, ['report'])).rejects.toThrow('is in the way')
+    expect(await readFile(draft, 'utf8')).toBe('later edit')
+  })
+
+  it.each(modes)(
     'keeps a staged deletion when discarding its intent-to-add re-creation on bulk=$bulk',
     async (mode) => {
       await writeFile(path.join(repo, 'file.txt'), 'committed\n')
@@ -183,6 +217,70 @@ describe('staging and discard preserve index authority', () => {
           'A  race-staged.txt\n'
         )
       }
+    }
+  )
+
+  it('stages the rest of a bulk selection when an untracked file vanished after listing', async () => {
+    await writeFile(path.join(repo, 'edited.txt'), 'old\n')
+    await writeFile(path.join(repo, 'deleted.txt'), 'old\n')
+    await mkdir(path.join(repo, 'removed'))
+    await writeFile(path.join(repo, 'removed/deleted.txt'), 'old\n')
+    gitCommit(repo, 'initial')
+    await writeFile(path.join(repo, 'edited.txt'), 'new\n')
+    await rm(path.join(repo, 'deleted.txt'))
+    await rm(path.join(repo, 'removed'), { recursive: true })
+
+    await bulkStageFiles(repo, [
+      'edited.txt',
+      'vanished.txt',
+      'deleted.txt',
+      'removed',
+      'gone/too.txt'
+    ])
+
+    expect(await git(['status', '--porcelain'])).toBe(
+      'D  deleted.txt\nM  edited.txt\nD  removed/deleted.txt\n'
+    )
+  })
+
+  it('stages valid paths when another selected path cannot be staged', async () => {
+    await writeFile(path.join(repo, 'edited.txt'), 'old\n')
+    gitCommit(repo, 'initial')
+    // Git then also names edited.txt in a line-ending warning.
+    await git(['config', 'core.autocrlf', 'true'])
+    await writeFile(path.join(repo, 'edited.txt'), 'new\n')
+    const nested = path.join(repo, 'nested')
+    await mkdir(nested)
+    gitInit(nested)
+
+    await expect(bulkStageFiles(repo, ['edited.txt', 'nested'])).rejects.toThrow(
+      'does not have a commit checked out'
+    )
+
+    expect(await git(['diff', '--cached', '--name-only'])).toBe('edited.txt\n')
+  })
+
+  it.skipIf(process.platform === 'win32').each(modes)(
+    'stages files whose folder became a symlink on bulk=$bulk without touching the moved copies',
+    async (mode) => {
+      await mkdir(path.join(repo, 'skills/deep'), { recursive: true })
+      await writeFile(path.join(repo, 'skills/a.md'), 'a\n')
+      await writeFile(path.join(repo, 'skills/deep/b.md'), 'b\n')
+      await writeFile(path.join(repo, 'edited.txt'), 'old\n')
+      gitCommit(repo, 'initial')
+      await writeFile(path.join(repo, 'edited.txt'), 'new\n')
+      await rename(path.join(repo, 'skills'), path.join(repo, 'shared'))
+      await symlink(path.join(repo, 'shared'), path.join(repo, 'skills'))
+
+      await (mode.bulk
+        ? bulkStageFiles(repo, ['edited.txt', 'skills/a.md', 'skills/deep/b.md'])
+        : stageFile(repo, 'skills/a.md'))
+
+      expect(await git(['diff', '--cached', '--name-status'])).toBe(
+        mode.bulk ? 'M\tedited.txt\nD\tskills/a.md\nD\tskills/deep/b.md\n' : 'D\tskills/a.md\n'
+      )
+      expect(await readFile(path.join(repo, 'shared/a.md'), 'utf8')).toBe('a\n')
+      expect(await readFile(path.join(repo, 'shared/deep/b.md'), 'utf8')).toBe('b\n')
     }
   )
 

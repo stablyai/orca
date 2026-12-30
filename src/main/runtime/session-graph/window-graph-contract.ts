@@ -50,11 +50,3 @@ export type WindowGraphDeps = {
   sidebar: SidebarInputs
   registry: PtyRegistry
 }
-
-/** What the runtime service offers its callers from here. */
-export const WINDOW_GRAPH_API = [
-  'attachWindow',
-  'graphLifecycle',
-  'listPtyIdsForWorktree',
-  'syncWindowGraph'
-] as const

@@ -24,6 +24,8 @@ export const STRUCTURED_AGENT_SESSION_MCP_METHODS = [
     name: 'agentSession.mcp',
     permission: 'workspace',
     share: 'not-shared',
+    // The `/mcp` sheet; phones offer it where the host advertises agent-session.mcp.v1.
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: AgentSessionMcpParams,
     // MCP management talks to the running agent directly, outside the conversation's mutation queue.
     handler: async ({ sessionId, operation }, ctx): Promise<AgentSessionMcpResult> => {
@@ -56,7 +58,7 @@ export const STRUCTURED_AGENT_SESSION_MCP_METHODS = [
           : null
       const workspaceKey = isBot
         ? resolveBotMcpWorkspaceKey(
-            botOfHomeWorkspace(ctx.runtime.bots.list(), saved.location.workspaceId),
+            botOfHomeWorkspace(ctx.runtime.parts.bots.records.list(), saved.location.workspaceId),
             ctx.runtime
           )
         : mcpServerWorkspaceKeyOf(saved.location.workspaceId)

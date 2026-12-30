@@ -25,6 +25,7 @@ import {
 import { recordPtyConnectDiagnostic } from './instrumentation/pty-connect-diagnostics'
 import { defersToMainPaneStart } from './spawn/main-pane-start-request'
 import { attachesMainStartedPane, waitsForPaneStartOwner } from './attach/main-pane-attach'
+import { waitsForVisiblePane } from './attach/visible-pane-first'
 import { findTerminalTabForPane } from './terminal-tab-id'
 import { isDeferredSplitInputHold } from './pane-transport-options'
 import { bindBuildColdRestoreAgentResumeStartup } from './startup/cold-restore-resume-startup'
@@ -56,7 +57,6 @@ import {
 } from './output/hidden-startup-renderer-query-write'
 import { bindHiddenOutputRestoreChunk } from './output-restore/hidden-output-restore-chunk'
 import { bindSnapshotKittyKeyboardModes } from './emulation/snapshot-kitty-keyboard-modes'
-import { bindRendererOrderedSequence } from './output/renderer-ordered-sequence'
 import { bindHiddenOutputRestoreDrain } from './output-restore/hidden-output-restore-drain'
 import { bindAbandonHiddenOutputRestore } from './output-restore/hidden-output-restore-abandon'
 import { bindHiddenOutputRestoreSnapshot } from './output-restore/hidden-output-restore-snapshot'
@@ -214,7 +214,8 @@ export function installRunDeferredConnect(session: ConnectPanePtySession): void 
     if (
       waitsForPaneStartOwner(session, session.runDeferredConnect) ||
       (!attachesMainStartedPane(session) &&
-        defersToMainPaneStart(session, session.runDeferredConnect))
+        defersToMainPaneStart(session, session.runDeferredConnect)) ||
+      waitsForVisiblePane(session, session.runDeferredConnect)
     ) {
       cancelScheduledConnect()
       return
@@ -287,7 +288,6 @@ export function installRunDeferredConnect(session: ConnectPanePtySession): void 
     bindHiddenStartupRendererQueryWrite(session)
     bindHiddenOutputRestoreChunk(session)
     bindSnapshotKittyKeyboardModes(session)
-    bindRendererOrderedSequence(session)
     bindHiddenOutputRestoreDrain(session)
     bindAbandonHiddenOutputRestore(session)
     bindHiddenOutputRestoreReset(session)

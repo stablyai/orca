@@ -124,6 +124,29 @@ describe('a detached agent with output no app took', () => {
     cap.stop()
   })
 
+  it('is never stopped once an app starts attaching while its left jobs are read', async () => {
+    let now = 0
+    const cap = new ProviderRelayDetachedCap(
+      () => {},
+      () => now
+    )
+    const jobs = Promise.withResolvers<'none'>()
+    const returning = relay('returning', { tracking: true, unread: true, finished: true })
+    returning.idleStopPolicy.detachedJobs = () => jobs.promise
+    cap.detached(returning)
+    cap.idleUnread(returning)
+    now = RELAY_DETACHED_CAP_MS
+    await vi.advanceTimersByTimeAsync(RELAY_DETACHED_CAP_MS)
+    // An attach disarms tracking at once, but the cap forgets the relay only after its replay.
+    Object.assign(returning, { attachedClientId: 'app' })
+    Object.assign(returning.idleStopPolicy, { tracking: false })
+    jobs.resolve('none')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(returning.close).not.toHaveBeenCalled()
+    expect(returning.stoppedBy).toBeNull()
+    cap.stop()
+  })
+
   it('is stopped 24 h after its detach once idle with unread output or with work unknown, on one timer; busy work never', async () => {
     let now = 0
     const cap = new ProviderRelayDetachedCap(

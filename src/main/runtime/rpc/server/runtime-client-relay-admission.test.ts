@@ -22,6 +22,7 @@ const method = (name: string, permission: 'workspace' | 'pairing-admin' | 'deskt
     name,
     permission,
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: null,
     handler: () => ({ ranHere: true })
   })
@@ -39,6 +40,7 @@ const methods = [
     name: 'settings.update',
     permission: 'settings-write',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: null,
     handler: () => ({ ranHere: true })
   })

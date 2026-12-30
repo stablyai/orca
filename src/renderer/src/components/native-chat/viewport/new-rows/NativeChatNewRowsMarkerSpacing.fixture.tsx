@@ -88,7 +88,7 @@ const scenes = {
 
 /** Shows the hover-only actions as a pointer resting on the row would. */
 const SHOW_HOVER_ACTIONS =
-  '[data-fixture-hovered] [data-native-chat-find-skip] { opacity: 1 !important; z-index: 10; }'
+  '[data-fixture-hovered] :is([data-native-chat-find-skip], [data-native-chat-find-skip] time) { opacity: 1 !important; z-index: 10; }'
 
 function NewLineScene({ scene, hovered }: { scene: Scene; hovered: boolean }) {
   const slots = buildNativeChatTranscriptSlots({

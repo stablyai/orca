@@ -52,18 +52,21 @@ export function useGitHubDescriptionEdit(body: string) {
     },
     close,
     save: async (
-      post: (draft: string, edit: GitHubDescriptionEdit) => Promise<void>
+      post: (text: string, edit: GitHubDescriptionEdit) => Promise<void>,
+      readDraft?: (original: string) => string
     ): Promise<void> => {
-      if (draft === body) {
+      const baseBody = original ?? body
+      const text = draft === body ? body : (readDraft?.(baseBody) ?? draft)
+      if (text === body) {
         close()
         return
       }
       const sent = await send(async () => {
         try {
-          await post(draft, { baseBody: original ?? body, unconfirmedBodies })
+          await post(text, { baseBody, unconfirmedBodies })
         } catch (error) {
           if (!(error instanceof GitHubDescriptionNotSentError)) {
-            addUnconfirmedBody(draft)
+            addUnconfirmedBody(text)
           }
           throw error
         }

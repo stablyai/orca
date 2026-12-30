@@ -1,22 +1,22 @@
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 // A shared bot's transport manifest: package identity and every file with its role and hashes. These
 // are the rules the Orca Cloud connector service checks bot envelopes by, kept the same here.
 import { createHash } from 'node:crypto'
 import * as z from 'zod'
-import { MAX_BOT_AVATAR_BYTES } from '../../../shared/bot-avatar'
-import { hasUnsafeText, withoutUnsafeText } from '../../../shared/bots/sharing/bot-text-scan'
+import { MAX_BOT_AVATAR_BYTES } from '#shared/bot-avatar'
+import { hasUnsafeText, withoutUnsafeText } from '#shared/bots/sharing/bot-text-scan'
 import {
   BOT_PACKAGE_MAX_MANIFEST_BYTES,
   botPackagePartOf,
   botPackageRole
-} from '../../../shared/bots/sharing/bot-package'
+} from '#shared/bots/sharing/bot-package'
 import {
   SkillPackageFileSchema,
   rejectSkillPackagePathCollisions,
   validateSkillPackageName,
   validateSkillPackagePath
-} from '../../../shared/skills/packages/skill-package-manifest'
-import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
+} from '#shared/skills/packages/skill-package-manifest'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 
 export const BOT_TRANSPORT_MANIFEST_PATH = 'dev.orca.bot-sharing/manifest.json'
 

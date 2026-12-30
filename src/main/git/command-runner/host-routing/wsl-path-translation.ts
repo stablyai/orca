@@ -2,7 +2,7 @@ import {
   isDrvfsLinuxPath,
   toWindowsWslPath,
   toWindowsWslUncPath
-} from '../../../../shared/file-access/wsl-paths'
+} from '#shared/file-access/wsl-paths'
 import { parseWslPath } from '../../../wsl/filesystem/unc-path-access'
 import {
   wslAutomountRootFor,

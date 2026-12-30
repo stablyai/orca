@@ -1,4 +1,4 @@
-import { Suspense, useState, type CSSProperties } from 'react'
+import { Fragment, Suspense, useState, type CSSProperties } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { TerminalRestoringPlaceholder } from '../mounting/TerminalRestoringPlaceholder'
 import { terminalPaneMenuAgentIdProps } from '../context-menu/terminal-pane-menu-agent-session-actions'
@@ -19,6 +19,7 @@ import { TerminalPaneProcessExitPortals } from '../process-exit/TerminalPaneProc
 import { TerminalPaneSshReconnectPortals } from '../pty-transport/recovery/ssh/TerminalPaneSshReconnectPortals'
 import { TerminalPaneRecoveryPortals } from '../pty-transport/remote-runtime/recovery/TerminalPaneRecoveryPortals'
 import { TerminalUrlHover } from '../links/http/TerminalUrlHover'
+import { TerminalLinkTooltip } from '../links/TerminalLinkTooltip'
 import { TerminalPaneLazyOverlays } from './TerminalPaneLazyOverlays'
 import type { TerminalPaneGroups } from './terminal-pane-groups'
 // oxfmt-ignore
@@ -228,13 +229,16 @@ export function TerminalPaneSurface({ groups }: { groups: TerminalPaneGroups }):
         !contextMenu.open &&
         !groups.linkAction.terminalLinkActionRequest &&
         managedPanes.map((pane) => (
-          <TerminalUrlHover
-            key={pane.leafId}
-            paneId={pane.id}
-            terminal={pane.terminal}
-            worktreeId={worktreeId}
-            paneTransportsRef={paneTransportsRef}
-          />
+          <Fragment key={pane.leafId}>
+            <TerminalLinkTooltip tooltip={pane.linkTooltip} />
+            <TerminalUrlHover
+              paneId={pane.id}
+              terminal={pane.terminal}
+              linkTooltip={pane.linkTooltip}
+              worktreeId={worktreeId}
+              paneTransportsRef={paneTransportsRef}
+            />
+          </Fragment>
         ))}
       <TerminalPaneLazyOverlays
         tabSurface={groups.tabSurface}

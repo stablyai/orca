@@ -31,6 +31,7 @@ import {
 } from './native-chat-github-repo'
 
 export const ProjectGitHubReposContext = createContext<{
+  chatSource?: GitHubRepoReference
   projects?: GitHubProjectReferences
   retain?: () => () => void
 }>({})
@@ -39,6 +40,7 @@ type Snapshot = {
   repos: readonly Repo[]
   version: number
   chat: Repo | null
+  chatSource?: GitHubRepoReference
   projects: GitHubProjectReferences
   settled: boolean
 }
@@ -67,29 +69,62 @@ export function useProjectGitHubRepos(isVisible: boolean, worktreeId?: string) {
       return
     }
     let cancelled = false
-    let owner: string | null = null
+    let chatSource: GitHubRepoReference | undefined
+    const answers = new Map<Repo, string | null | undefined>()
     let remaining = visible.length + 1
     let complete = true
     const candidates: GitHubRepoReference[] = []
-    const receive = (identity: string | null | undefined, target?: Repo) => {
+    const receive = async (identity: string | null | undefined, target?: Repo) => {
       if (cancelled) {
         return
+      }
+      const repo = target ?? chat
+      if (repo) {
+        answers.set(repo, identity)
       }
       remaining -= 1
       complete = complete && identity !== undefined
       const host = githubHostFromIdentityKey(identity)
       const ref = identity && githubReferenceRepo(host ? identity.slice(host.length + 1) : identity)
       if (!target) {
-        owner = ref && !host ? ref.owner : null
+        chatSource = ref && !host ? ref : undefined
       } else if (ref) {
         candidates.push({ ...ref, host })
       }
+      const owner = chatSource?.owner ?? null
       // Only a confirmed owner match can be linked before the full list settles.
       if (remaining && (!owner || host || !ref || ref.owner !== owner)) {
         return
       }
+      // A remote can change while a slower host answers. Recheck before relying on uniqueness.
+      if (
+        !remaining &&
+        complete &&
+        answers.size > 1 &&
+        candidates.some((r) => !r.host && r.owner !== owner)
+      ) {
+        const same = await Promise.all(
+          Array.from(
+            answers,
+            async ([project, key]) => (await verifiedProjectSource(project, true)) === key
+          )
+        )
+        if (cancelled) {
+          return
+        }
+        if (same.includes(false)) {
+          setSnapshot({
+            repos,
+            chat,
+            version,
+            projects: { repos: [], complete: false },
+            settled: true
+          })
+          return
+        }
+      }
       const projects = { repos: candidates.slice(), owner, complete: !remaining && complete }
-      setSnapshot({ repos, chat, version, projects, settled: remaining === 0 })
+      setSnapshot({ repos, chat, version, chatSource, projects, settled: remaining === 0 })
     }
     void (chat ? verifiedProjectSource(chat) : Promise.resolve(null)).then((key) => receive(key))
     for (const repo of visible) {
@@ -117,21 +152,22 @@ export function useProjectGitHubRepos(isVisible: boolean, worktreeId?: string) {
     return () => clearTimeout(timer)
   }, [current])
   const projects = current?.projects
-  return useMemo(() => ({ projects, retain }), [projects, retain])
+  const chatSource = current?.chatSource
+  return useMemo(() => ({ projects, chatSource, retain }), [projects, chatSource, retain])
 }
 
 const PROJECT_REFERENCE = /[a-zA-Z0-9_.-]#[1-9]/
 
 export function useChatGitHubReferences(isDocument: boolean, content: string) {
   const { githubRepo } = useContext(NativeChatLinkPeekContext)
-  const { projects, retain } = useContext(ProjectGitHubReposContext)
+  const { projects, chatSource, retain } = useContext(ProjectGitHubReposContext)
   const wantsProjects = isDocument && PROJECT_REFERENCE.test(content)
   useEffect(() => (wantsProjects ? retain?.() : undefined), [wantsProjects, retain])
   if (!isDocument) {
     return {}
   }
   return {
-    githubRepo: githubRepo?.referenceRepo,
+    githubRepo: githubRepo?.referenceRepo && (chatSource ?? githubRepo.referenceRepo),
     linkQualifiedGitHubReferences: githubRepo?.linkQualifiedGitHubReferences,
     projectGitHubRepos: wantsProjects ? projects : undefined
   }

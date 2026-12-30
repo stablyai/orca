@@ -1,3 +1,4 @@
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import { useEffect, useMemo, useState } from 'react'
 import { useAppStore } from '@/store/index'
 import { findKnownWorktreeById } from '@/store/slices/worktrees/listing/detected-worktree-meta'
@@ -62,10 +63,14 @@ const issueSourceLookups = new WeakMap<Repo, ReferenceSourceLookup>()
 
 function requestIssueSource(
   repo: Repo,
-  originKey: string | null
+  originKey: string | null,
+  recheck = false
 ): Promise<string | null | undefined> {
   const lookup = issueSourceLookups.get(repo)
-  if (lookup?.originKey === originKey && lookup.expiresAt > Date.now()) {
+  if (
+    lookup?.originKey === originKey &&
+    (lookup.expiresAt === Infinity || (!recheck && lookup.expiresAt > Date.now()))
+  ) {
     return lookup.request
   }
   const authority = parseHostAuthorityKey(githubPreviewRepoAuthorityKey(repo))
@@ -95,16 +100,16 @@ function requestIssueSource(
 }
 
 // A short link may use only the owning runtime's verified answer, never preview aliases.
-export function verifiedProjectSource(repo: Repo) {
-  return requestIssueSource(repo, readCachedOriginKey(repo)).catch(() => undefined)
+export function verifiedProjectSource(repo: Repo, recheck = false) {
+  return requestIssueSource(repo, readCachedOriginKey(repo), recheck).catch(() => undefined)
 }
 
 function resolveReferenceSource(repo: Repo, originKey: string) {
   return requestIssueSource(repo, originKey).catch((error: unknown) => {
     // Older mobile peers may deny an unknown method at their allowlist.
     if (
-      error instanceof RuntimeRpcCallError &&
-      (error.code === 'method_not_found' || error.code === 'forbidden')
+      isMethodMissing(error, HOSTS_BEFORE.v1_4_288) ||
+      (error instanceof RuntimeRpcCallError && error.code === 'forbidden')
     ) {
       return repoUpstreamIdentityKey(repo, originKey) ?? originKey
     }

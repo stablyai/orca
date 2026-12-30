@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { structuredAgentSessionPayloadFingerprint } from '../../../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import type { AgentSessionThreadGoalChange } from '../../../../shared/agent-session/thread-goals/agent-session-thread-goal-wire'
+import { readBackgroundStartHold } from '../../../runtime/agent-session/records/agent-session-background-start-hold'
 import type { StructuredAgentSessionHost } from '../host/structured-agent-session-host'
 import { refuseThreadGoalUnsupported } from '../operations/structured-agent-session-thread-goal'
 import type { UsageLimitContinueDeps } from './structured-agent-session-usage-limit-continue-deps'
@@ -9,6 +10,7 @@ type GoalHost = Pick<
   StructuredAgentSessionHost,
   'send' | 'deps' | 'conversation' | 'observeConversationPublications'
 > & { mutations: Pick<StructuredAgentSessionHost['mutations'], 'changeThreadGoal'> }
+type UsageLimitDistroReads = Pick<GoalHost['deps'], 'store' | 'resolveWorkspacePath' | 'logger'>
 type JournalReads = Awaited<ReturnType<StructuredAgentSessionHost['journalReads']>>
 
 const CONTINUE_TURN_WAIT_MS = 30_000
@@ -24,9 +26,12 @@ const ACTIVE: AgentSessionThreadGoalChange = {
 /** The automatic continue's calls into the host, made as Orca's own usage-limit caller. */
 export function usageLimitContinueHostCalls(
   host: GoalHost,
-  now: () => number
-): Pick<UsageLimitContinueDeps, 'send' | 'resumeStoppedGoal'> {
+  now: () => number,
+  reads: UsageLimitDistroReads
+): Pick<UsageLimitContinueDeps, 'send' | 'resumeStoppedGoal' | 'distroAsleep'> {
   return {
+    distroAsleep: async (id) =>
+      (await readBackgroundStartHold(reads, id, 'usage-limit-continue')) !== null,
     send: (params) => host.send(CALLER, params),
     resumeStoppedGoal: (id, continueId) =>
       resumeUsageLimitedThreadGoal(host, id, continueId, now()).catch((error: unknown) =>

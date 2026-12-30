@@ -2,7 +2,7 @@ import {
   CLAUDE_HOOK_PLUGIN_NAME,
   CLAUDE_MANAGED_HOOK_COMMAND_PATTERN,
   CLAUDE_MANAGED_HOOK_FINDSTR_PATTERNS
-} from '../../../shared/agent-hook-listener/providers/claude/claude-hook-plugin'
+} from '#shared/agent-hook-listener/providers/claude/claude-hook-plugin'
 
 // Claude reloads settings.json while it runs but keeps its plugins, so once Orca's hooks are back there
 // both copies fire. Only the plugin's copy gets CLAUDE_PLUGIN_ROOT, and it leaves the event to the other.

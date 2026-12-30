@@ -2,10 +2,10 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { AUTOMATION_RUN_CANCELLED_ERROR } from '../../shared/automations/history/automation-run'
-import { createGlobalSettingsFixture } from '../../shared/settings/global-settings-test-fixture'
-import type { GlobalSettings } from '../../shared/settings/global-settings-types'
-import { eventSchemas } from '../../shared/telemetry/telemetry-event-registry'
+import { AUTOMATION_RUN_CANCELLED_ERROR } from '#shared/automations/history/automation-run'
+import { createGlobalSettingsFixture } from '#shared/settings/global-settings-test-fixture'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { eventSchemas } from '#shared/telemetry/telemetry-event-registry'
 import { openProfileStateDatabase } from '../persistence/profile-state/database/profile-state-database'
 import {
   AUTOMATION_RUNS_ARRAY,
@@ -149,6 +149,17 @@ describe('outcome telemetry invariants', () => {
   it('samples daily events in reporters rather than track()', () => {
     expect(telemetryEventSampleRate('orchestration_outcomes_daily', {}, 0, () => undefined)).toBe(1)
     expect(telemetryEventSampleRate('automation_runs_daily', {}, 0, () => undefined)).toBe(1)
+    const found = { provider: 'grok', result: 'reset_found', prompt_open: false }
+    const noReset = { provider: 'grok', result: 'no_reset', reason: 'no_period', prompt_open: true }
+    expect(eventSchemas.native_chat_reset_continue.safeParse(found).success).toBe(true)
+    expect(
+      eventSchemas.native_chat_reset_continue.safeParse({ ...found, reason: 'no_period' }).success
+    ).toBe(false)
+    expect(
+      [found, noReset, { result: 'sent' }].map((p) =>
+        telemetryEventSampleRate('native_chat_reset_continue', p, 0, () => undefined)
+      )
+    ).toEqual([1, 1, 0.1])
   })
 
   it('classifies operator_close, worktree_create, malformed start_options, and excludes 23:45 mail regardless of prune time', async () => {

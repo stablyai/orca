@@ -1,5 +1,5 @@
 /** Keeps the few bytes the hidden gate dropped since a PTY's hide point, so a short absence replays them on reveal instead of a scrollback-sized snapshot. */
-import type { PtyHiddenOutputTail } from '../../../../shared/terminal/replay/pty-model-restore-marker'
+import type { PtyHiddenOutputTail } from '#shared/terminal/replay/pty-model-restore-marker'
 import { advanceEscapeBoundary } from './pty-escape-boundary'
 import { ptySizes } from './visibility-state'
 

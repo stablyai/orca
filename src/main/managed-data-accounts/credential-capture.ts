@@ -1,10 +1,11 @@
-import { lstatSync, readFileSync, rmSync } from 'node:fs'
+import { rmSync } from 'node:fs'
+import { lstat, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { parse } from 'smol-toml'
 import SyncDatabase from '../sqlite/sync-database'
-import { tableExists } from '../opencode-usage/schema-helpers'
+import { tableExists } from '../sqlite/sqlite-schema-probes'
 import { writeSecureFile } from '../../shared/secure-storage/secure-file'
 import type { ManagedDataAccountProvider } from '../../shared/agent-accounts/managed-account-types'
 
@@ -22,8 +23,8 @@ const credential = lazyZodSchema(() =>
   ])
 )
 
-function requireRegularFile(path: string): void {
-  const stat = lstatSync(path)
+async function requireRegularFile(path: string): Promise<void> {
+  const stat = await lstat(path)
   if (!stat.isFile() || stat.isSymbolicLink() || stat.size > 16 * 1024 * 1024) {
     throw new Error('Credential capture requires a regular file smaller than 16 MiB.')
   }
@@ -82,15 +83,61 @@ function auditOpenCodeCredentials(database: SyncDatabase): string[] {
   })
 }
 
+const museCredentialEntry = lazyZodSchema(() =>
+  z.union([
+    z.looseObject({
+      mechanism: z.literal('oauth'),
+      access_token: z.string().trim().min(1)
+    }),
+    z.looseObject({
+      api_key: z.string().trim().min(1)
+    })
+  ])
+)
+
+const museAuthFileSchema = lazyZodSchema(() =>
+  z.looseObject({
+    schema_version: z.number().int().positive(),
+    providers: z.record(z.string().min(1), museCredentialEntry)
+  })
+)
+
 export async function captureDataAccountCredentials(
   provider: ManagedDataAccountProvider,
   sourceDataHome: string,
-  destinationDataHome: string
+  destinationDataHome: string,
+  options?: { sourceConfigHome?: string; destinationConfigHome?: string }
 ): Promise<string[]> {
+  if (provider === 'muse') {
+    const sourceConfigHome = options?.sourceConfigHome?.trim()
+    const destinationConfigHome = options?.destinationConfigHome?.trim()
+    if (!sourceConfigHome || !destinationConfigHome) {
+      throw new Error('Muse credential capture requires a config directory.')
+    }
+    const source = join(sourceConfigHome, 'muse', 'auth.json')
+    await requireRegularFile(source)
+    const content = await readFile(source, 'utf8')
+    let parsed: unknown
+    try {
+      parsed = JSON.parse(content)
+    } catch {
+      throw new Error('Unsupported Muse credential format.')
+    }
+    const checked = museAuthFileSchema.safeParse(parsed)
+    const integrations = checked.success ? Object.keys(checked.data.providers) : []
+    if (integrations.length === 0 || integrations.length > 64) {
+      throw new Error('Muse login did not save supported credentials.')
+    }
+    if (!writeSecureFile(join(destinationConfigHome, 'muse', 'auth.json'), content)) {
+      throw new Error('Could not restrict Muse credential file permissions.')
+    }
+    return integrations
+  }
+
   if (provider === 'devin') {
     const source = join(sourceDataHome, 'devin', 'credentials.toml')
-    requireRegularFile(source)
-    const content = readFileSync(source, 'utf8')
+    await requireRegularFile(source)
+    const content = await readFile(source, 'utf8')
     let parsed: unknown
     try {
       parsed = parse(content)
@@ -107,7 +154,7 @@ export async function captureDataAccountCredentials(
   }
 
   const databasePath = join(sourceDataHome, 'opencode', 'opencode.db')
-  requireRegularFile(databasePath)
+  await requireRegularFile(databasePath)
   const database = new SyncDatabase(databasePath, {
     readonly: true,
     fileMustExist: true,
@@ -123,7 +170,7 @@ export async function captureDataAccountCredentials(
     }
     await database.backup(destination)
     // Source writes can race backup; publish only after validating the completed private snapshot.
-    requireRegularFile(destination)
+    await requireRegularFile(destination)
     const snapshot = new SyncDatabase(destination, { readonly: true, fileMustExist: true })
     try {
       return auditOpenCodeCredentials(snapshot)

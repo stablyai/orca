@@ -2,7 +2,7 @@
 import type {
   ConnectorActionArgs,
   ConnectorActionResponse
-} from '../../shared/connector-action-contract'
+} from '#shared/connector-action-contract'
 import type { LocalActionContext } from '../local-connectors/chat-actions'
 import {
   getLarkMessage,
@@ -21,6 +21,8 @@ import {
 import { canIncludeLarkMessageAttachments, listLarkMessageAttachments } from './lark-attachments'
 import { extractLarkCardText, formatLarkListedMessage } from './lark-message-text'
 import { addLarkCardNames, withOriginalLarkCards } from './lark-original-cards'
+import { larkReadRefusal } from './lark-read-access'
+import type { LarkListedMessage } from './lark-rest-client'
 import { lookupLarkSentReply } from './lark-topic-history'
 
 const MAX_LARK_READ_LIMIT = 50
@@ -50,7 +52,23 @@ export async function handleLarkRead(
     dest.kind === 'thread' ? dest.threadId : dest.kind === 'message' ? dest.threadId : undefined
   try {
     if (args.download) {
-      return await handleLarkReadDownload(client, ownerOpenId, dest, label, args.download, context)
+      const readRefusal = (message: LarkListedMessage) =>
+        larkReadRefusal(
+          host,
+          client,
+          { ...dest, kind: 'message', messageId: message.messageId, threadId: message.threadId },
+          context,
+          message
+        )
+      return await handleLarkReadDownload(
+        client,
+        ownerOpenId,
+        dest,
+        label,
+        args.download,
+        context,
+        readRefusal
+      )
     }
     if (dest.kind === 'message' && !resolvedThreadId) {
       const fetched = await getLarkMessage(client, dest.messageId)
@@ -79,7 +97,26 @@ export async function handleLarkRead(
       ...(args.before ? { pageToken: args.before } : {})
     }
     const page = await client.listMessages(listQuery)
+    const { appId } = dest
+    const readIn =
+      page.items[0]?.chatId ??
+      host.stateStore.findThread(appId, { threadId: resolvedThreadId })?.chatId ??
+      ''
+    const refusal = await larkReadRefusal(
+      host,
+      client,
+      resolvedThreadId
+        ? { kind: 'thread', appId, chatId: readIn, threadId: resolvedThreadId }
+        : { kind: 'chat', appId, chatId: dest.chatId },
+      context
+    )
+    if (refusal) {
+      return refusal
+    }
     const seen = new Map(host.stateStore.listSeenPeople(dest.appId).map((p) => [p.openId, p.name]))
+    if (botOpenId && resolved.app.botName) {
+      seen.set(botOpenId, resolved.app.botName)
+    }
     if (resolved.app.ownerOpenId && resolved.app.ownerName && !seen.get(resolved.app.ownerOpenId)) {
       seen.set(resolved.app.ownerOpenId, resolved.app.ownerName)
     }
@@ -116,8 +153,7 @@ export async function handleLarkRead(
           bot: context.bot,
           appId: dest.appId,
           ownerOpenId,
-          chatId,
-          isGroup: true
+          chatId
         })
           ? rawFiles.map((entry) => ({
               id: entry.key,
@@ -132,7 +168,6 @@ export async function handleLarkRead(
         ...(isApp ? { app: true as const } : {}),
         text:
           formatLarkListedMessage(msg, {
-            botOpenId,
             localCardText,
             mentionNames: seen,
             placeholder: true

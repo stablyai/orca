@@ -1,6 +1,6 @@
 import type { z } from 'zod'
-import { runKeyedSerializedOperation } from '../../../../../shared/concurrency/keyed-serialized-operations'
-import type { TerminalSend } from '../../../../../shared/rpc-contract/terminal/terminal-unary-params'
+import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
+import type { TerminalSend } from '#shared/rpc-contract/terminal/terminal-unary-params'
 import { assertLegacyAiVaultResumeCommandAllowed } from '../../../../ai-vault/structured-sessions/structured-session-ownership'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import { assertTerminalSendTextsWithinLimit } from './terminal-send-pre-wake-refusal'
@@ -18,8 +18,8 @@ export function assertTerminalSendTextsAllowed(
       if (text) {
         await assertLegacyAiVaultResumeCommandAllowed(
           text,
-          () => runtime.ensureStructuredAgentSessionHost(),
-          () => runtime.resolveTerminalResumeScopeForHandle?.(params.terminal)
+          () => runtime.parts.chatHost.ensureStructuredAgentSessionHost(),
+          () => runtime.parts.resume.resolveTerminalResumeScopeForHandle(params.terminal)
         )
       }
     }

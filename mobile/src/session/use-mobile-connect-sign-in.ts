@@ -9,6 +9,7 @@ import {
 import { sessionTabsListRead } from './tabs/mobile-session-tab-read-operations'
 import type { MobileBrowserTab, MobileSessionTab } from './tabs/mobile-session-tabs'
 import type { AuthoritativeBrowserSnapshot } from './tabs/authoritative-browser-snapshot-store'
+import { subscribeToNothing } from '../../../src/shared/collections/subscribe-to-nothing'
 
 function isMobileBrowserTab(candidate: unknown): candidate is MobileBrowserTab {
   if (!candidate || typeof candidate !== 'object') {
@@ -65,8 +66,6 @@ type SignInFallbackState = {
   baselineRevision: number
   baselineEpoch: string | null
 }
-
-const noopSubscribe = () => () => {}
 
 function readDirectSignInSnapshot(
   snapshot: unknown,
@@ -269,7 +268,7 @@ export function useMobileConnectSignIn(
       ? signInFallback
       : null
   const fallbackSuperseded = useSyncExternalStore(
-    pendingFallback ? subscribeAuthoritativeBrowserSnapshot : noopSubscribe,
+    pendingFallback ? subscribeAuthoritativeBrowserSnapshot : subscribeToNothing,
     () =>
       pendingFallback
         ? isFallbackSupersededBySnapshot(getAuthoritativeBrowserSnapshot(), pendingFallback)

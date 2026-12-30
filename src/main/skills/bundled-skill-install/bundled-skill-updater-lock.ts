@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { join } from 'node:path'
-import { isRecord } from '../../../shared/validation/record'
+import { isRecord } from '#shared/validation/record'
 import { lfNormalizedSkillText } from './bundled-skill-classification'
 import type { BundledSkillFilesystem } from './bundled-skill-filesystem'
 

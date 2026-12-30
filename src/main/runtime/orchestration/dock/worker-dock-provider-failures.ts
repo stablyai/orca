@@ -1,11 +1,8 @@
 import type { OrchestrationDb } from '../db/orchestration-db'
 import { runLifecycleWriteTransaction } from '../db/lifecycle-write-transaction-runner'
 import type { StructuredAgentSessionStatusSink } from '../../../native-chat/agent-session-wire/observations/structured-agent-session-status-ownership'
-import type { AgentChildWorkReconcileOutcome } from '../../../../shared/agent-status/child-work/agent-status-child-work-evidence-admission'
-import {
-  WorkerDockEntry,
-  WorkerDockIdentity
-} from '../../../../shared/orchestration/dock/worker-dock'
+import type { AgentChildWorkReconcileOutcome } from '#shared/agent-status/child-work/agent-status-child-work-evidence-admission'
+import { WorkerDockEntry, WorkerDockIdentity } from '#shared/orchestration/dock/worker-dock'
 import { workerDockSourceOfSession } from './worker-dock-source'
 
 export function retainProviderFailures(

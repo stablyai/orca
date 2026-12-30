@@ -28,7 +28,7 @@ import {
 } from '../../guest-lifecycle/input/browser-streamed-clipboard-rpc'
 import type { AgentBrowserCommandExecutor } from '../command-queue/agent-browser-command-executor'
 import { waitForPagePaint, focusPageForPress } from './agent-browser-page-input'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 type CdpPointerEventParams = {
   type: 'mouseMoved' | 'mousePressed' | 'mouseReleased' | 'mouseWheel'
@@ -140,7 +140,8 @@ export class AgentBrowserPointerCommands {
     x: number,
     y: number,
     worktreeId?: string,
-    browserPageId?: string
+    browserPageId?: string,
+    reportEffects = true
   ): Promise<unknown> {
     return this.executor.enqueueInertAction(
       worktreeId,
@@ -155,7 +156,7 @@ export class AgentBrowserPointerCommands {
             result: { moved: true }
           }
         }),
-      { ensureSession: false }
+      { ensureSession: false, reportEffects }
     )
   }
 
@@ -265,7 +266,8 @@ export class AgentBrowserPointerCommands {
     worktreeId?: string,
     browserPageId?: string,
     x?: number,
-    y?: number
+    y?: number,
+    reportEffects = true
   ): Promise<unknown> {
     return this.executor.enqueueInertAction(
       worktreeId,
@@ -294,7 +296,7 @@ export class AgentBrowserPointerCommands {
             }
           }
         }),
-      { ensureSession: false }
+      { ensureSession: false, reportEffects }
     )
   }
 }

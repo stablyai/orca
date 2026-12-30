@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { isBackgroundTaskBlock } from '../../../shared/native-chat/native-chat-types'
-import type { AgentChildWorkEvidence } from '../../../shared/agent-status/child-work/agent-status-child-work-evidence'
+import { isBackgroundTaskBlock } from '#shared/native-chat/native-chat-types'
+import type { AgentChildWorkEvidence } from '#shared/agent-status/child-work/agent-status-child-work-evidence'
 import type { ProviderTimelineEvent } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import { ProviderRelayWorkReader } from '../../daemon/provider-relay/provider-relay-work-markers'
 import {

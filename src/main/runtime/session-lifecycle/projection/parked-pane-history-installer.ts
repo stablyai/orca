@@ -49,6 +49,7 @@ export async function installParkedTabHistory(input: {
   session: WorkspaceSessionState | null | undefined
   resolveLocalCwd: () => Promise<string | null>
   readRefPaths: (ref: string) => string[]
+  wasReplaced?: (ptyId: string) => boolean
 }): Promise<Map<string, string>> {
   const installed = new Map<string, string>()
   const layout = input.session?.terminalLayoutsByTabId?.[input.tabId]
@@ -82,6 +83,9 @@ export async function installParkedTabHistory(input: {
       input.worktreeId,
       makePaneKey(input.tabId, candidate.leafId)
     )
+    if (input.wasReplaced?.(sessionId)) {
+      continue
+    }
     const dir = paneHistorySessionDir(input.historyRoot, sessionId)
     const install = runSerialized(dir, () =>
       installLeaf({

@@ -5,6 +5,7 @@ import {
   getAiVaultResumePlatform,
   type AiVaultResumePlatformState
 } from '@/lib/agent-session/resume/history/ai-vault-resume-platform'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import {
   buildAiVaultLocalResumeStartup,
   type AiVaultResumeCommandSession,
@@ -19,6 +20,7 @@ import {
   buildAiVaultRemoteResumeStartup,
   resolveAiVaultResumeHostShell
 } from '../../../../../../shared/ai-vault/resume/ai-vault-resume-host-startup'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
 
 export type AiVaultResumeWorktreeArgs = {
   state: AiVaultResumePlatformState
@@ -75,7 +77,9 @@ export function buildAiVaultPreparedDropStartup(args: {
       },
       args.prepared
     ),
-    commandOverride: args.state.settings?.agentCmdOverrides?.[args.payload.agent]
+    commandOverride: isTuiAgent(args.payload.agent)
+      ? args.state.settings?.agentCmdOverrides?.[args.payload.agent]
+      : undefined
   })
 }
 
@@ -86,7 +90,10 @@ function buildAiVaultResumeForWorktree(
   clearEnvNames?: readonly string[]
 ): AiVaultResumeStartup {
   assertAntigravityReferenceTarget(args)
-  const remote = buildAiVaultRemoteResumeStartup(args.session, args.commandOverride)
+  // A session resumes only on its own host, where this client's launch settings never apply.
+  const pairedHost = parseExecutionHostId(args.session.executionHostId)?.kind === 'runtime'
+  const commandOverride = pairedHost ? undefined : args.commandOverride
+  const remote = buildAiVaultRemoteResumeStartup(args.session, commandOverride)
   if (remote) {
     return remote
   }
@@ -94,8 +101,8 @@ function buildAiVaultResumeForWorktree(
   return buildAiVaultLocalResumeStartup({
     session: args.session,
     host,
-    settings: args.state.settings,
-    commandOverride: args.commandOverride,
+    settings: pairedHost ? { agentPermissionDefault: 'own' } : args.state.settings,
+    commandOverride,
     agentArgs: args.agentArgs,
     embedCwd,
     clearEnvNames

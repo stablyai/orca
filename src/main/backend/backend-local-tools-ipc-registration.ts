@@ -2,9 +2,10 @@ import {
   AVATAR_GENERATION_IPC_CHANNELS,
   BACKEND_LOCAL_TOOLS_IPC_INVOKE_CHANNELS,
   PREFLIGHT_IPC_CHANNELS
-} from '../../shared/backend/backend-local-tools-ipc-channels'
+} from '#shared/backend/backend-local-tools-ipc-channels'
 import type { AgentHookIpcRegistrar } from '../ipc/agent-hooks/agent-hooks'
 import { registerAgentCliAutoUpdate } from '../ipc/settings/agent-cli-auto-update'
+import { registerWslDistroUnregisteredHandler } from '../ipc/wsl/wsl-distro-unregistered-handler'
 import type { Store } from '../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { registerLazyBackendIpcGroup } from './backend-core-ipc-host'
@@ -15,7 +16,7 @@ export type RegisterBackendLocalToolsIpcOptions = {
   store: Store
 }
 
-/** Registers agent detection, agent CLI auto-update, and avatar generation handlers in the desktop backend. */
+/** Registers agent detection, agent CLI auto-update, avatar generation, and WSL distro check handlers in the desktop backend. */
 export function registerBackendLocalToolsIpcHandlers(
   options: RegisterBackendLocalToolsIpcOptions
 ): () => void {
@@ -29,8 +30,12 @@ export function registerBackendLocalToolsIpcHandlers(
   registerLazyBackendIpcGroup(registrar, AVATAR_GENERATION_IPC_CHANNELS, async (ipc) => {
     const { registerAvatarGenerationHandlers } =
       await import('../avatar-generation/avatar-generation-ipc')
-    registerAvatarGenerationHandlers(() => runtime.getCommitMessageAgentEnvironmentResolvers(), ipc)
+    registerAvatarGenerationHandlers(
+      () => runtime.parts.host.accounts.getCommitMessageAgentEnvironment(),
+      ipc
+    )
   })
+  registerWslDistroUnregisteredHandler(registrar)
   const disposeAgentCliAutoUpdate = registerAgentCliAutoUpdate(runtime, store, registrar)
 
   return () => {

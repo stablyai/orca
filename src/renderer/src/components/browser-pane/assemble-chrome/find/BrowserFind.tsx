@@ -1,9 +1,14 @@
 import { ImeInput } from '@/lib/text-input/ime/ime-text-field'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ChevronUp, ChevronDown, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { getFindRequestQuery } from '@/lib/text-search/find-query-bounds'
+import {
+  consumeBrowserFindQuery,
+  saveBrowserFindQuery
+} from '@/lib/browser/navigation/browser-find-session'
+import { requestBrowserFocus } from '@/lib/browser/navigation/browser-focus'
 import { useGuestEscape } from '../../host-guest/input/use-guest-escape'
 import type { BrowserFindResultEvent, BrowserFindTarget } from './browser-find-target'
 import { resetBrowserPinchZoom } from '../../host-guest/viewport/browser-pinch-zoom'
@@ -29,6 +34,7 @@ export default function BrowserFind({
   const t = useTranslate()
   const inputRef = useRef<HTMLInputElement>(null)
   const wasOpenRef = useRef(isOpen)
+  const queryRef = useRef('')
   const activeFindRef = useRef<{
     query: string
     guestGeneration: number | null
@@ -47,6 +53,18 @@ export default function BrowserFind({
     result?.query === requestQuery && result.guestGeneration === guestGeneration ? result : null
   const activeMatch = currentResult?.activeMatch ?? 0
   const totalMatches = currentResult?.totalMatches ?? 0
+
+  useLayoutEffect(() => {
+    const restoredQuery = consumeBrowserFindQuery(browserPageId)
+    if (restoredQuery) {
+      setQuery(restoredQuery)
+    }
+    return () => saveBrowserFindQuery(browserPageId, queryRef.current)
+  }, [browserPageId])
+
+  useEffect(() => {
+    queryRef.current = query
+  }, [query])
 
   const safeFindInPage = useCallback(
     (text: string, opts?: { forward?: boolean; findNext?: boolean }): void => {
@@ -183,6 +201,12 @@ export default function BrowserFind({
     setResult(null)
   }
 
+  const closeBar = useCallback((): void => {
+    // Before the bar unmounts its focused control, which would drop focus on <body>.
+    requestBrowserFocus({ pageId: browserPageId, target: 'webview' })
+    onClose()
+  }, [browserPageId, onClose])
+
   // Like Chrome, Escape typed in the page closes the bar.
   useGuestEscape(browserPageId, isOpen, onClose)
 
@@ -191,10 +215,10 @@ export default function BrowserFind({
       e.stopPropagation()
 
       if (e.key === 'Escape') {
-        onClose()
+        closeBar()
       }
     },
-    [onClose]
+    [closeBar]
   )
 
   // Why: stepping only from the input leaves Enter on a focused bar button to its native click.
@@ -275,7 +299,7 @@ export default function BrowserFind({
         type="button"
         variant="ghost"
         size="icon-xs"
-        onClick={onClose}
+        onClick={closeBar}
         className="shrink-0"
         title={t('auto.components.browser.pane.BrowserFind.c9d5f63fdc', 'Close')}
       >

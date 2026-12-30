@@ -1,7 +1,7 @@
 /** Every folder a project names, and which of them keep it from moving with its distro. */
 import type { Repo } from '../repository/repo-types'
 import { normalizeRuntimePathForComparison } from '../file-access/cross-platform-path'
-import { resolveWslRepoWorktreeBasePath } from '../file-access/wsl-paths'
+import { isDrvfsLinuxPath, resolveWslRepoWorktreeBasePath } from '../file-access/wsl-paths'
 import { ignoresWindowsWorktreeLocation } from './wsl-move-worktree-location'
 import {
   toWslDistroUncPath,
@@ -81,9 +81,14 @@ export function wslMoveOutsideFolders(
   const isOutside = (path: string): boolean =>
     wslMoveSourcePathToLinux(path, distro, mappedDrives) === null
   const base = worktreeLocationOf(repo, mappedDrives)
+  // `/mnt/c` is a Windows drive, not the distro; for a project there it isn't what keeps it here.
+  const isOnDrive = (path: string): boolean =>
+    isDrvfsLinuxPath(wslMoveSourcePathToLinux(path, distro, mappedDrives)?.toLowerCase() ?? '')
+  const isBlocking = (path: string): boolean =>
+    isOutside(path) || (isOnDrive(path) && !isOnDrive(repo.path))
   const folders = new Map(
     [repo.path, ...otherFolders(repo)]
-      .filter(isOutside)
+      .filter(isBlocking)
       .map((path) => [normalizeRuntimePathForComparison(path), path] as const)
   )
   const worktreeLocation =

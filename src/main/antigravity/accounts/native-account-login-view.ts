@@ -184,8 +184,10 @@ export class AntigravityLoginReader {
     snapshotChanged: boolean,
     hasVerified: boolean,
     syncCache: boolean,
-    rewritesBefore: number
+    rewritesBefore: number,
+    recoveredSelection: string | null
   ): Promise<void> {
+    const pending = vault.pendingManualSelection
     if (!syncCache || (!vault.accounts.length && !vault.verifiedLogin)) {
       if (snapshotChanged) {
         await this.withVaultWrite(() => this.store.write(vault))
@@ -200,6 +202,11 @@ export class AntigravityLoginReader {
       const applied =
         hasVerified && this.rewrites === rewritesBefore ? this.applyVerified(target) : null
       let changed = applied?.changed ?? false
+      if (pending && target.pendingManualSelection === pending) {
+        target.selectedAccountId = recoveredSelection ?? target.selectedAccountId
+        delete target.pendingManualSelection
+        changed = true
+      }
       if (!applied?.matched && target.verifiedLogin) {
         delete target.verifiedLogin
         changed = true
@@ -208,6 +215,10 @@ export class AntigravityLoginReader {
         await this.store.write(target)
       }
       if (target !== vault) {
+        if (pending) {
+          vault.selectedAccountId = target.selectedAccountId
+          delete vault.pendingManualSelection
+        }
         if (target.verifiedLogin) {
           vault.verifiedLogin = target.verifiedLogin
         } else {
@@ -275,7 +286,10 @@ export class AntigravityLoginReader {
     }
     const vault = await this.store.read()
     const login = await this.known(vault, quiet.fingerprint, persist)
-    if (!vault.selectedAccountId || login?.accountId === vault.selectedAccountId) {
+    if (
+      !vault.selectedAccountId ||
+      (!vault.pendingManualSelection && login?.accountId === vault.selectedAccountId)
+    ) {
       return vault.selectedAccountId ?? ''
     }
     if (this.refused?.fingerprint === quiet.fingerprint) {

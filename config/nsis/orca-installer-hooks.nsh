@@ -4,6 +4,8 @@
 !include "${__FILEDIR__}\orca-user-path-cleanup.nsh"
 !include "${__FILEDIR__}\orca-other-install-check.nsh"
 !include "${__FILEDIR__}\orca-install-directory.nsh"
+!include "${__FILEDIR__}\orca-daemon-host-stop.nsh"
+!include "${__FILEDIR__}\orca-app-data-delete.nsh"
 
 !ifndef BUILD_UNINSTALLER
   Var /GLOBAL orcaPreviousDisplayVersion
@@ -158,8 +160,8 @@
 
 ; Relocated hosts escape $INSTDIR’s process/file sweep, surviving updates but requiring real-uninstall cleanup.
 ; Keep ${isUpdated}: uninstallOldVersion runs this hook on every update and must preserve terminals.
-; Sync LOCALAPPDATA root with LOCAL_HOST_ROOT_NAME in src/main/daemon/daemon-host-relocation.ts;
-; see docs/reference/windows-daemon-host-relocation.md.
+; Sync LOCALAPPDATA root with LOCAL_HOST_ROOT_NAME in
+; src/main/daemon/executable-host/windows/daemon-host-relocation.ts.
 !macro customUnInstall
   ${ifNot} ${isUpdated}
     Push $0
@@ -190,6 +192,15 @@
     ${if} $installMode == "all"
       SetShellVarContext current
     ${endIf}
+    !insertmacro ORCA_STOP_DAEMON_HOSTS
+    ; The daemons ended above did not crash; sync with src/main/daemon/launch/bun-daemon-run-record.ts.
+    Delete "$APPDATA\${APP_FILENAME}\daemon\bun-daemon-run-*.json"
+    !ifdef APP_PRODUCT_FILENAME
+      Delete "$APPDATA\${APP_PRODUCT_FILENAME}\daemon\bun-daemon-run-*.json"
+    !endif
+    !ifdef APP_PACKAGE_NAME
+      Delete "$APPDATA\${APP_PACKAGE_NAME}\daemon\bun-daemon-run-*.json"
+    !endif
     StrCpy $1 ""
     StrCpy $2 ""
     ${if} ${FileExists} "$APPDATA\${APP_FILENAME}\wsl-distro-holders\*.json"
@@ -267,4 +278,5 @@
   !insertmacro ORCA_UNREGISTER_DOCUMENT_OPEN_WITH ".csv" "${TABULAR_PROGID}"
   !insertmacro ORCA_UNREGISTER_DOCUMENT_OPEN_WITH ".tsv" "${TABULAR_PROGID}"
   System::Call "shell32::SHChangeNotify(i,i,i,i) (0x08000000, 0x1000, 0, 0)"
+  !insertmacro ORCA_DELETE_APP_DATA
 !macroend

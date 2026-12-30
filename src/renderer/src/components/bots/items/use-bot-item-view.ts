@@ -22,7 +22,7 @@ import {
   withBotItemViewChanges
 } from './bot-item-view-scheduler'
 import { BotItemOwnerCheck } from './bot-item-owner-check'
-import { showBotItem, type BotItemShow } from './use-bot-items'
+import { showBotItem, type BotItemShow } from './list/use-bot-items'
 
 export type BotItemViewRead = {
   item: BotItem | null
@@ -141,9 +141,11 @@ export function useBotItemView(bot: BotRef, uid: string, listed?: BotItem): BotI
       try {
         const known = current.current.loaded
         let item: BotItem
+        let workersTimedOut = false
         if (!known?.eventsRead) {
           const page = await showBotItem(ref, uid, { newest: true })
           item = page.item
+          workersTimedOut = page.workersTimedOut === true
           if (live) {
             setLoaded(loadedFrom(page))
           }
@@ -159,6 +161,9 @@ export function useBotItemView(bot: BotRef, uid: string, listed?: BotItem): BotI
                 ? await showBotItem(ref, uid, { after, eventsOnly: true })
                 : await showBotItem(ref, uid, after ? { after } : { newest: true })
             item = page.item ?? item
+            if (!eventsOnly) {
+              workersTimedOut = page.workersTimedOut === true
+            }
             added.push(...page.events.filter((event) => event.id !== after))
             if (after && page.nextCursor) {
               after = page.nextCursor
@@ -183,7 +188,10 @@ export function useBotItemView(bot: BotRef, uid: string, listed?: BotItem): BotI
             hasAutomationLinks: item.links.some((link) => link.kind === 'automation')
           }
           lastReadFailed = false
-          recordBotItemShow(hostId, 'bot_item_show_ok')
+          recordBotItemShow(
+            hostId,
+            workersTimedOut ? 'bot_item_show_worker_deadline' : 'bot_item_show_ok'
+          )
           setFailed(false)
           setForbidden(false)
           // Why: a change during this read is read next; until then this read may be stale.

@@ -5,7 +5,6 @@
 
 import { Disposable } from '../Lifecycle';
 import { IAttributeData, IBuffer, IBufferLine, IBufferSet } from '../buffer/Types';
-import type { Buffer } from '../buffer/Buffer';
 import { BufferLine } from '../buffer/BufferLine';
 import { BufferSet } from '../buffer/BufferSet';
 import { IBufferService, ILogService, IOptionsService, type IBufferResizeEvent } from './Services';
@@ -90,7 +89,9 @@ export class BufferService extends Disposable implements IBufferService {
       const append = bottomRow === buffer.lines.length - 1;
       if (append) {
         const next = willBufferBeTrimmed ? buffer.lines.recycle() as BufferLine : new BufferLine(0);
-        next.copyFrom(newLine as BufferLine, true);
+        // recycle has already advanced the ring, while push has not.
+        const outgoing = willBufferBeTrimmed ? topRow - 1 : topRow;
+        next.resetForScroll(newLine as BufferLine, outgoing >= 0 ? buffer.lines.get(outgoing) as BufferLine : undefined);
         if (!willBufferBeTrimmed) {
           buffer.lines.push(next);
         }
@@ -114,8 +115,8 @@ export class BufferService extends Disposable implements IBufferService {
       }
 
       // Orca: compact the line that just scrolled off the viewport into scrollback.
-      if (buffer.ybase > 0) {
-        (buffer as Buffer).compactScrolledLine();
+      if (!append && buffer.ybase > 0) {
+        (buffer.lines.get(buffer.ybase - 1) as BufferLine | undefined)?.compact();
       }
     } else {
       // scrollTop is non-zero which means no line will be going to the

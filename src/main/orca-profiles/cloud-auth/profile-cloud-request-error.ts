@@ -1,5 +1,5 @@
-import { errorMessage } from '../../../shared/errors/error-message'
-import { hostCopyEnglish, type HostCopyCode } from '../../../shared/host-copy/host-copy'
+import { errorMessage } from '#shared/errors/error-message'
+import { hostCopyEnglish, type HostCopyCode } from '#shared/host-copy/host-copy'
 import { connectionFailure } from '../../network/connection-failure'
 
 export class OrcaCloudRequestError extends Error {

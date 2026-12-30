@@ -449,4 +449,71 @@ describe('open-timing renderer rules', () => {
 
     expect(sent).toEqual([{ kind: 'chat_failed', reason: 'read_error' }])
   })
+
+  it('splits refusal reasons and counts recovery once only while the failed chat stays on screen', () => {
+    // Transient journalUnavailable fails once, ignores repeat errors, recovers once on ready, and unsubscribes.
+    const transient = openRealChatPane('chat-recover')
+    now += 200
+    transportMock.current!.applyError('busy', {
+      code: 'agent_session_journal_unreadable',
+      details: { reason: 'journalUnavailable' }
+    })
+    now += 750
+    transportMock.current!.applyError('still busy', {
+      code: 'agent_session_journal_unreadable',
+      details: { reason: 'journalUnavailable' }
+    })
+    now += 750
+    transportMock.current!.applyEvent(makeReadySnapshot('chat-recover'), {
+      opensSubscription: true
+    })
+    // Subsequent ready events must not double-count recovery.
+    transportMock.current!.applyEvent(makeReadySnapshot('chat-recover'))
+    transient.close()
+
+    // A failed chat closed before it becomes ready does not count as recovered.
+    const closedEarly = makeOwner()
+    const stopClosedEarly = beginChatOpen('chat-disk-full', closedEarly, true, true)!()
+    closedEarly.emit({
+      status: 'error',
+      readRefusal: {
+        code: 'agent_session_journal_unreadable',
+        details: { reason: 'journalStorageFull' }
+      }
+    })
+    stopClosedEarly()
+    expect(closedEarly.listenerCount()).toBe(0)
+    closedEarly.emit({ status: 'ready', epoch: 'ep-late' })
+
+    // Missing record vs residual refusal classification.
+    const missing = makeOwner()
+    const stopMissing = beginChatOpen('chat-missing', missing, true, true)!()
+    missing.emit({
+      status: 'error',
+      readRefusal: {
+        code: 'agent_session_identity_required',
+        details: { reason: 'recordMissing' }
+      }
+    })
+    stopMissing()
+
+    const other = makeOwner()
+    const stopOther = beginChatOpen('chat-other-refusal', other, true, true)!()
+    other.emit({
+      status: 'error',
+      readRefusal: {
+        code: 'structured_agent_session_unsupported',
+        details: { reason: 'hostDisabled' }
+      }
+    })
+    stopOther()
+
+    expect(sent).toEqual([
+      { kind: 'chat_failed', reason: 'journal_unavailable' },
+      { kind: 'chat_failed_recovered' },
+      { kind: 'chat_failed', reason: 'disk_full' },
+      { kind: 'chat_failed', reason: 'record_missing' },
+      { kind: 'chat_failed', reason: 'refused' }
+    ])
+  })
 })

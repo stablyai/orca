@@ -1,7 +1,7 @@
-import { redactKagiSessionToken } from '../../../../shared/browser/navigation/browser-url'
-import { redactBrowserMetadata } from '../../../../shared/browser/browser-metadata-redaction'
-import type { BrowserLoadError } from '../../../../shared/browser/workspaces/browser-workspace-types'
-import type { BrowserGuestMetadata } from '../../../../shared/browser/guest-lifecycle/browser-guest-metadata'
+import { redactKagiSessionToken } from '#shared/browser/navigation/browser-url'
+import { redactBrowserMetadata } from '#shared/browser/browser-metadata-redaction'
+import type { BrowserLoadError } from '#shared/browser/workspaces/browser-workspace-types'
+import type { BrowserGuestMetadata } from '#shared/browser/guest-lifecycle/browser-guest-metadata'
 import { readGuestNavigationState } from './browser-guest-navigation-state'
 import { isChromiumInternalErrorUrl } from '../manager/navigation/browser-main-frame-navigation'
 import { isBrowserPageFirstLoadHeld } from '../../extensions/profile-sessions/browser-extension-page-start'
@@ -68,6 +68,8 @@ export function installBrowserGuestMetadata({
 }): () => void {
   let revision = 0
   let navigationRevision = 0
+  let entryIndex = guest.navigationHistory.getActiveIndex()
+  let replacedEntry = false
   let committedUrl = isChromiumInternalErrorUrl(guest.getURL())
     ? ''
     : redactKagiSessionToken(guest.getURL())
@@ -92,6 +94,7 @@ export function installBrowserGuestMetadata({
       errorPage,
       loadError: redactBrowserMetadata({ loadError: readLoadError() }).loadError,
       hasCertificateFailure: hasCertificateFailure(),
+      replacedEntry,
       ...readGuestNavigationState(guest)
     }
   }
@@ -133,15 +136,22 @@ export function installBrowserGuestMetadata({
     committedUrl = redactKagiSessionToken(url)
     title = redactKagiSessionToken(guest.getTitle())
     navigationRevision++
+    entryIndex = guest.navigationHistory.getActiveIndex()
+    replacedEntry = false
     publish('navigation')
   }
   const onInPage = (_event: Electron.Event, url: string, isMainFrame: boolean): void => {
+    const index = guest.navigationHistory.getActiveIndex()
+    const keptEntry = index === entryIndex
+    // Subframe pushes move the shared index too, so track it before ignoring them.
+    entryIndex = index
     if (!isMainFrame || isChromiumInternalErrorUrl(url)) {
       return
     }
     committedUrl = redactKagiSessionToken(url)
     title = redactKagiSessionToken(guest.getTitle())
     navigationRevision++
+    replacedEntry = keptEntry
     publish('in-page')
   }
   const onTitle = (_event: Electron.Event, nextTitle: string): void => {

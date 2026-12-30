@@ -9,15 +9,15 @@ import { cn } from '@/lib/class-names'
 import type { BotAutomationRow } from '../../../../../shared/bots/automations/bot-automation-rows'
 import type { BotOnHost } from '@/lib/bot-hosts'
 import { openBotAutomation } from '../automations/bot-automation-open'
-import { BotItemNumberColumn } from '../items/BotItemNumberColumn'
+import { BotItemNumberColumn } from '../items/list/BotItemNumberColumn'
 import { BotRowHoverCard } from '../panel/BotPanelRow'
 import {
   BOT_ITEM_ROW_FOCUS_RING,
   BOT_ITEM_ROW_HOVER_ACTIONS
-} from '../items/bot-item-row-hover-actions'
+} from '../items/list/bot-item-row-hover-actions'
 import { useNeedsYouRowCommit } from './use-needs-you-focus'
 import type { Bot } from '../../../../../shared/bot-types'
-import { BotItemRowFace } from '../items/BotItemRowFace'
+import { BotItemRowFace } from '../items/list/BotItemRowFace'
 
 /** The bot an ask is from, in a group's merged Needs you; the rows under it show its face. */
 export const NeedRowBot = createContext<Bot | null>(null)
