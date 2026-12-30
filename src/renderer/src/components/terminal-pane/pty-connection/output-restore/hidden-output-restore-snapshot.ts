@@ -138,6 +138,7 @@ export function bindHiddenOutputRestoreSnapshot(session: HiddenOutputRestoreSnap
           // Decided here, in paint order: the host can push a newer image while this answer waits its turn.
           newerImageSeq = session.hiddenRestore.paintedPast(snapshot.seq)
           if (newerImageSeq !== undefined) {
+            session.unwrittenOutput.noteImageEnd(snapshot.seq, snapshot.pendingEscapeTailAnsi)
             writeTerminalColorState(session.pane.terminal, snapshot.colorState)
             return
           }
@@ -163,6 +164,8 @@ export function bindHiddenOutputRestoreSnapshot(session: HiddenOutputRestoreSnap
             session.settleCoveredOutput(snapshot.seq, {
               isPaint: true,
               hasColors: true,
+              // An image that the host pushed since then paints next, and may be older.
+              arrivedSeq: session.pendingReplayData?.arrivedSeq,
               discarded: discardedOutput.map(({ data }) => data).join('')
             })
           }

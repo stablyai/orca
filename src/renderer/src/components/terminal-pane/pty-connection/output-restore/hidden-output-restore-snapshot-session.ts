@@ -13,6 +13,7 @@ export type HiddenOutputRestoreSnapshotSession = PaneSessionBase &
   Pick<
     ConnectPanePtySession,
     | 'writePtyOutputToXterm'
+    | 'pendingReplayData'
     | 'beforeTerminalOutputWrite'
     | 'hiddenDropEpisodes'
     | 'requestRemoteProgramRedraw'

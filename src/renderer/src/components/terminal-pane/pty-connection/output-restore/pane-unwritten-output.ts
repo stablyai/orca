@@ -221,16 +221,24 @@ export class PaneUnwrittenOutput {
     this.settle(endSeq)
   }
 
+  /** What the output up to `seq` ends in, by an image that ends there; older hosts do not always tell. */
+  noteImageEnd(seq: number | undefined, escape: string | undefined): void {
+    if (seq === undefined || escape === undefined) {
+      return
+    }
+    this.nextImageEnd = { seq, escape }
+    if (escape && this.arrivedSeq > seq) {
+      this.output.noteEscapeAt(seq, escape)
+    }
+  }
+
   /** Returns the escape that must still be written behind the image. With a position, the output itself needs it. */
   notePainted(seq: number | undefined, escape: string | undefined): string {
     if (seq === undefined) {
       this.terminalEscape = null
       return escape ?? ''
     }
-    this.nextImageEnd = escape === undefined ? null : { seq, escape }
-    if (escape && this.arrivedSeq > seq) {
-      this.output.noteEscapeAt(seq, escape)
-    }
+    this.noteImageEnd(seq, escape)
     return ''
   }
 
