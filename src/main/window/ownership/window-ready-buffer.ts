@@ -9,7 +9,21 @@ export type WindowReadyBuffer<T> = {
 export function createWindowReadyBuffer<T>(ttlMs: number): WindowReadyBuffer<T> {
   const tracked = new Set<number>()
   const ready = new Set<number>()
-  const pending = new Map<number, { readonly value: T; readonly until: number }>()
+  const pending = new Map<
+    number,
+    { readonly value: T; readonly until: number; readonly send: () => void }
+  >()
+
+  const flushAfterLoad = (contents: WebContents): void => {
+    const entry = pending.get(contents.id)
+    if (!entry || contents.isLoadingMainFrame() || !ready.has(contents.id)) {
+      return
+    }
+    pending.delete(contents.id)
+    if (Date.now() <= entry.until) {
+      entry.send()
+    }
+  }
 
   const track = (contents: WebContents): void => {
     const id = contents.id
@@ -21,6 +35,8 @@ export function createWindowReadyBuffer<T>(ttlMs: number): WindowReadyBuffer<T> 
       ready.delete(id)
     }
     contents.on('did-navigate', awaitNextPull)
+    // A pull can land before the main frame finishes loading; a send held meanwhile goes out then.
+    contents.on('did-stop-loading', () => flushAfterLoad(contents))
     contents.on('render-process-gone', awaitNextPull)
     contents.once('destroyed', () => {
       tracked.delete(id)
@@ -33,7 +49,7 @@ export function createWindowReadyBuffer<T>(ttlMs: number): WindowReadyBuffer<T> 
     deliver: (contents, value, send, hold = false) => {
       track(contents)
       if (hold || contents.isLoadingMainFrame() || !ready.has(contents.id)) {
-        pending.set(contents.id, { value, until: Date.now() + ttlMs })
+        pending.set(contents.id, { value, until: Date.now() + ttlMs, send })
         return
       }
       pending.delete(contents.id)
