@@ -10,7 +10,8 @@ import type {
 } from '../../../../src/shared/bots/chat-tree/bot-chat-tree'
 import {
   botItemsByDispatch,
-  botItemsNeedingOwner
+  botItemsNeedingOwner,
+  type BotItemGroups
 } from '../../../../src/shared/bots/bot-item-groups'
 import type { BotItem } from '../../../../src/shared/bots/items/bot-items'
 import type { PairedServerAskCard } from '../../../../src/shared/rpc-contract/paired-server-asks-params'
@@ -36,6 +37,7 @@ import type { PhoneBotItems } from './use-phone-bot-items'
 import { chatSessionId, useChatPrompts, type PhoneChatPrompt } from './use-phone-chat-prompts'
 import {
   afterNeedsYouAnswers,
+  isNeedsYouAskHidden,
   useNeedsYouUnanswered,
   type NeedsYouWorkerTarget
 } from './needs-you-held-answers'
@@ -226,6 +228,14 @@ export const needsYouAskWorker = (ask: PhoneAsk): NeedsYouWorkerTarget | null =>
 
 export const needsYouItemKey = (item: BotItem): string =>
   `item:${item.uid}@${item.question?.eventId ?? ''}`
+
+/** The groups less the items answered here, for a walk that starts now. */
+export function unansweredNow(groups: BotItemGroups): BotItemGroups {
+  return {
+    ...groups,
+    needs_you: groups.needs_you.filter((item) => !isNeedsYouAskHidden(needsYouItemKey(item), null))
+  }
+}
 
 const NO_CONNECTORS: readonly PhoneConnectorNeed[] = []
 const NO_ITEMS: readonly BotItem[] = []

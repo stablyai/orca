@@ -33,7 +33,7 @@ export function RisenSheetRows({
     return () => clearTimeout(timer)
   }, [])
   return (
-    <View style={style} pointerEvents={risen ? 'auto' : 'none'}>
+    <View style={style} pointerEvents={risen ? undefined : 'none'}>
       {children}
     </View>
   )

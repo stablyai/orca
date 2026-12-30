@@ -16,6 +16,7 @@ import {
   MobileStateView
 } from '../components/feedback/MobileStateView'
 import { MobileOfflineState } from '../components/host-connection/MobileOfflineState'
+import { MovingRows, TouchedList } from '../components/list/moving-rows'
 import { NavBarButton } from '../components/nav-bar/NavBarButton'
 import { SheetHeader } from '../components/nav-bar/SheetHeader'
 import { useNow } from '../hooks/use-now'
@@ -39,7 +40,12 @@ import { MobileBotNeedsYouGroup } from './items/MobileBotNeedsYouGroup'
 import { createWorkerApprovalScope } from './items/worker-approval-stream-store'
 import { HeldWorkerApprovalStreams } from './items/MobileBotWorkerApprovalAnswers'
 import { useNeedsYouAnswersOwner, useNeedsYouUnanswered } from './items/needs-you-held-answers'
-import { needsYouItemKey, openPhoneAsk, type PhoneAsk } from './items/phone-needs-you-asks'
+import {
+  needsYouItemKey,
+  openPhoneAsk,
+  unansweredNow,
+  type PhoneAsk
+} from './items/phone-needs-you-asks'
 import { useBotItemMoves } from './items/use-bot-item-moves'
 import { usePhoneBotItemWalk } from './items/use-phone-bot-item-walk'
 import { useBotItemVisit } from './items/use-bot-item-visit'
@@ -55,7 +61,7 @@ import type { BotGroupItemReads } from './use-mobile-bot-group-transcript'
 
 function groupItemsState(
   read: MobileBotGroupItemsRead,
-  shown: MobileBotGroupItemsRead['groups'],
+  needsYou: number,
   online: boolean,
   waitingForHost: boolean
 ) {
@@ -63,7 +69,7 @@ function groupItemsState(
     (read.allRead || !online) &&
     (read.asks.length > 0 ||
       read.closedTotal > 0 ||
-      BOT_ITEM_GROUP_IDS.some((id) => shown[id].length > 0))
+      BOT_ITEM_GROUP_IDS.some((id) => (id === 'needs_you' ? needsYou : read.groups[id].length) > 0))
   ) {
     return 'rows'
   }
@@ -162,15 +168,8 @@ export function MobileBotGroupItems({
       visible ? members.map((bot) => ({ id: bot.id, avatar: mobileBotAvatarSource(bot) })) : [],
     [visible, members]
   )
-  const unansweredNeedsYou = useNeedsYouUnanswered(groups.needs_you, needsYouItemKey)
-  const visibleGroups = useMemo(
-    () =>
-      unansweredNeedsYou === groups.needs_you
-        ? groups
-        : { ...groups, needs_you: [...unansweredNeedsYou] },
-    [groups, unansweredNeedsYou]
-  )
-  const needsYouShown = visibleGroups.needs_you.length + asks.length
+  const needsYou = useNeedsYouUnanswered(groups.needs_you, needsYouItemKey)
+  const needsYouShown = needsYou.length + asks.length
 
   const page = pager.page
   const shownItem = page?.startsWith('item:') ? walk.shown(page.slice('item:'.length)) : null
@@ -210,7 +209,7 @@ export function MobileBotGroupItems({
     [askBots, open, visit]
   )
 
-  const state = groupItemsState(read, visibleGroups, online, waitingForHost)
+  const state = groupItemsState(read, needsYou.length, online, waitingForHost)
   const disabled = !online || failed
   let body: ReactNode
   if (state === 'offline') {
@@ -268,7 +267,7 @@ export function MobileBotGroupItems({
           disabled={disabled}
           owner={mobileGroupOwnerBadge(owner, itemSourceOf(item))}
           onPress={() =>
-            walk.open(item, botItemWalkOf(visibleGroups, visibleGroups.closed.length, item.uid))
+            walk.open(item, botItemWalkOf(unansweredNow(groups), groups.closed.length, item.uid))
           }
           onLongPress={(anchor) => setSheet({ kind: 'row', item, anchor })}
           answers={answers}
@@ -285,52 +284,58 @@ export function MobileBotGroupItems({
       !needsYouOnly &&
       asks.length === 0 &&
       (group?.remoteMembers?.length ?? 0) === 0 &&
-      BOT_ITEM_GROUP_IDS.some((id) => visibleGroups[id].length > 0) &&
-      visibleGroups.needs_you.length + working === 0
+      BOT_ITEM_GROUP_IDS.some((id) => groups[id].length > 0) &&
+      needsYou.length + working === 0
     const clearGroup = scope === 'group' ? group?.name : undefined
+    const totalOf = (id: BotItemGroupId) =>
+      id === 'closed' ? Math.max(closedTotal, groups.closed.length) : groups[id].length
     body = (
-      <>
-        {allClear ? <MobileBotGroupItemsAllClear members={members} groupName={clearGroup} /> : null}
-        {BOT_ITEM_GROUP_IDS.map((id) =>
-          id === 'needs_you' ? (
-            <MobileBotNeedsYouGroup
-              workerApprovals={workerApprovals}
-              key={id}
-              botName={group?.name ?? ''}
-              asks={asks.map(({ ask }) => ask)}
-              ownerOf={ownerOfAsk}
-              items={visibleGroups.needs_you}
-              now={now}
-              disabled={disabled}
-              renderItem={(item, answers) => row(item, id, answers)}
-              onOpenAsk={openAsk}
-              client={client}
-              hostName={hostName}
-              showToast={showToast}
-            />
-          ) : (
-            <ItemGroup
-              key={id}
-              id={id}
-              items={groups[id]}
-              total={
-                id === 'closed' ? Math.max(closedTotal, groups.closed.length) : groups[id].length
-              }
-              online={online}
-              onMoreClosed={
-                id === 'closed' && !needsYouOnly && moreClosed.length > 0
-                  ? async () => {
-                      await Promise.all(moreClosed.map((more) => more()))
-                    }
-                  : null
-              }
-              isUnseen={isUnseen}
-              renderItem={(item) => row(item, id)}
-              onCancelAll={null}
-            />
-          )
-        )}
-      </>
+      <TouchedList>
+        <MovingRows scope={`${scope}:${needsYouOnly}:${botIds?.join() ?? ''}`}>
+          {allClear ? (
+            <MobileBotGroupItemsAllClear key="all-clear" members={members} groupName={clearGroup} />
+          ) : null}
+          {BOT_ITEM_GROUP_IDS.map((id) =>
+            id === 'needs_you' ? (
+              asks.length + needsYou.length > 0 ? (
+                <MobileBotNeedsYouGroup
+                  workerApprovals={workerApprovals}
+                  key={id}
+                  botName={group?.name ?? ''}
+                  asks={asks.map(({ ask }) => ask)}
+                  ownerOf={ownerOfAsk}
+                  items={needsYou}
+                  now={now}
+                  disabled={disabled}
+                  renderItem={(item, answers) => row(item, id, answers)}
+                  onOpenAsk={openAsk}
+                  client={client}
+                  hostName={hostName}
+                  showToast={showToast}
+                />
+              ) : null
+            ) : totalOf(id) > 0 ? (
+              <ItemGroup
+                key={id}
+                id={id}
+                items={groups[id]}
+                total={totalOf(id)}
+                online={online}
+                onMoreClosed={
+                  id === 'closed' && !needsYouOnly && moreClosed.length > 0
+                    ? async () => {
+                        await Promise.all(moreClosed.map((more) => more()))
+                      }
+                    : null
+                }
+                isUnseen={isUnseen}
+                renderItem={(item) => row(item, id)}
+                onCancelAll={null}
+              />
+            ) : null
+          )}
+        </MovingRows>
+      </TouchedList>
     )
   }
 
