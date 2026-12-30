@@ -28196,7 +28196,6 @@
       "add": "Copiar comando de configuración",
       "refresh": "Actualizar cuentas",
       "upgrade": "Si las cuentas no aparecen, actualiza o reinicia el host de Orca.",
-      "system": "Predeterminada del sistema",
       "remove": "Eliminar",
       "removeTitle": "¿Eliminar la cuenta administrada?",
       "removeFilesInUse": "Otro programa sigue usando los archivos de esta cuenta. Ciérralo y vuelve a intentarlo.",
@@ -28382,11 +28381,9 @@
       "systemDefaultIsSaved": "Predeterminado del sistema ha iniciado sesión como {{value0}}, que también es una cuenta guardada. Puede que una versión anterior de Orca haya copiado ese inicio de sesión allí. Si no es tu propio inicio de sesión, selecciona Predeterminado del sistema y ejecuta claude /login.",
       "systemDefaultIsSavedDismiss": "Descartar",
       "signInRequired": "Inicia sesión de nuevo para usar esta cuenta",
-      "signInAgain": "Iniciar sesión de nuevo",
       "usageSignInLabel": "Iniciar sesión de nuevo",
       "usageSignInMessage": "Esta cuenta necesita que inicies sesión de nuevo.",
       "signIn": "Iniciar sesión",
-      "moreSignInOptions": "Más opciones de inicio de sesión",
       "copySignInLink": "Copiar el enlace de inicio de sesión en su lugar",
       "signInLinkCopyFailed": "No se pudo copiar el enlace.",
       "switchSessions": {
@@ -28514,7 +28511,8 @@
       "handle": "Reordenar {{account}}",
       "moveDown": "Bajar",
       "moveUp": "Subir",
-      "saveFailed": "No se pudo guardar el orden de las cuentas"
+      "saveFailed": "No se pudo guardar el orden de las cuentas",
+      "drag": "Arrastra para definir la prioridad"
     },
     "automaticSwitchReason": {
       "noOtherAccount": "{{agent}} alcanzó su límite de uso. Solo tienes una cuenta de {{agent}} guardada, así que no hay otra a la que cambiar.",
@@ -28535,10 +28533,11 @@
       "codexSystemDefaultNote": "El cambio automático solo pasa a cuentas guardadas en Orca."
     },
     "pause": {
-      "pause": "Pausar cuenta del cambio automático",
-      "resume": "Reanudar cuenta para el cambio automático",
       "badge": "En pausa",
-      "badgeTooltip": "En pausa para el cambio automático"
+      "badgeTooltip": "En pausa para el cambio automático",
+      "pauseSwitching": "Pausar en el cambio automático",
+      "resumeSwitching": "Reanudar el cambio automático",
+      "inUse": "En uso, en pausa para el cambio automático"
     },
     "rowMenu": {
       "moreActions": "Más acciones",
