@@ -5,27 +5,18 @@ import type { Worktree } from '#shared/worktree/types'
 
 type AutomationRunDisplayWorktree = Pick<Worktree, 'displayName'>
 
-const pairedOwnerWorkspaceByLabel = new Map<string, AutomationRunDisplayWorktree>()
+// Why shared: memoized run rows compare by identity. Rows show the run's recorded name, never this one.
+const PAIRED_OWNER_WORKTREE: AutomationRunDisplayWorktree = { displayName: '' }
 
-/** The worktree a run's table row shows, including one only its paired owner can open yet. */
-export function getAutomationRunDisplayWorktree(target: {
-  worktree: Worktree | null
-  viewState: { canOpen: boolean; actionLabel: string }
-}): AutomationRunDisplayWorktree | null {
+/** The worktree a run's table row shows, including a named one only its paired owner can open yet. */
+export function getAutomationRunDisplayWorktree(
+  run: Pick<AutomationRun, 'workspaceDisplayName'>,
+  target: { worktree: Worktree | null; viewState: { canOpen: boolean } }
+): AutomationRunDisplayWorktree | null {
   if (target.worktree) {
     return target.worktree
   }
-  if (!target.viewState.canOpen) {
-    return null
-  }
-  // Why cached: memoized run rows compare by identity, and a fresh object redraws them every tick.
-  const label = target.viewState.actionLabel
-  let shown = pairedOwnerWorkspaceByLabel.get(label)
-  if (!shown) {
-    shown = { displayName: label }
-    pairedOwnerWorkspaceByLabel.set(label, shown)
-  }
-  return shown
+  return target.viewState.canOpen && run.workspaceDisplayName?.trim() ? PAIRED_OWNER_WORKTREE : null
 }
 
 type AutomationRunWorkspaceDisplay = {

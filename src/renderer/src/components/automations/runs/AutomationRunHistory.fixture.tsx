@@ -42,10 +42,9 @@ const pairedRunOf = (runNumber: number, run: Partial<AutomationRun>): Automation
   })
 }
 
-// Newest first: openable named, openable unnamed, confirmed removed.
+// Newest first: openable, confirmed removed.
 const runs = [
-  pairedRunOf(3, { workspaceDisplayName: 'Quartz Lab - Watch (nightly flaky-test sweep on main)' }),
-  pairedRunOf(2, { workspaceDisplayName: null }),
+  pairedRunOf(2, { workspaceDisplayName: 'Quartz Lab - Watch (nightly flaky-test sweep on main)' }),
   pairedRunOf(1, { workspaceDisplayName: 'Docs cleanup', terminalPtyId: null })
 ]
 
@@ -109,6 +108,7 @@ export const pairedOwnerOnly = defineFixture({
           new Map(
             runs.flatMap((run): [string, Pick<Worktree, 'displayName'>][] => {
               const worktree = getAutomationRunDisplayWorktree(
+                run,
                 resolveAutomationRunTarget(useAppStore.getState(), run, PAIRED_AUTHORITY)
               )
               return worktree ? [[run.id, worktree]] : []

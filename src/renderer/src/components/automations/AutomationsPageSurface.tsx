@@ -192,6 +192,7 @@ export function AutomationsPageSurface({
             now={relativeNow}
             worktreeForRun={(entry) =>
               getAutomationRunDisplayWorktree(
+                entry.run,
                 resolveAutomationRunTarget(
                   useAppStore.getState(),
                   entry.run,
@@ -354,7 +355,7 @@ export function AutomationsPageSurface({
           worktreeMap={
             new Map(
               setup.selectedRuns.flatMap((run) => {
-                const worktree = getAutomationRunDisplayWorktree(list.runTargetFor(run))
+                const worktree = getAutomationRunDisplayWorktree(run, list.runTargetFor(run))
                 return worktree ? [[run.id, worktree] as const] : []
               })
             )
