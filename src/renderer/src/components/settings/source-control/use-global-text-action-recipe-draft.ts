@@ -1,18 +1,18 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import type {
   SourceControlAiSettings,
   SourceControlAiSettingsPatch
-} from '../../../../../shared/source-control/ai/settings/source-control-ai-settings-types'
-import { replaySourceControlAiModelEdits } from '../../../../../shared/source-control/ai/settings/source-control-ai-action-model-edits'
-import { normalizeSourceControlAiSettings } from '../../../../../shared/source-control/ai/settings/source-control-ai-settings'
+} from '#shared/source-control/ai/settings/source-control-ai-settings-types'
+import { replaySourceControlAiModelEdits } from '#shared/source-control/ai/settings/source-control-ai-action-model-edits'
+import { normalizeSourceControlAiSettings } from '#shared/source-control/ai/settings/source-control-ai-settings'
 import {
   DEFAULT_SOURCE_CONTROL_ACTION_COMMAND_TEMPLATES,
   setSourceControlActionDefault,
   type GlobalAiTextActionId
-} from '../../../../../shared/source-control/ai/recipes/source-control-ai-actions'
-import { CUSTOM_AGENT_ID } from '../../../../../shared/source-control/ai/generation/commit-message-agent-spec'
-import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
+} from '#shared/source-control/ai/recipes/source-control-ai-actions'
+import { CUSTOM_AGENT_ID } from '#shared/source-control/ai/generation/commit-message-agent-spec'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import { replayGlobalTextModelEdits } from './text-actions/source-control-text-action-model-replay'
 import type { ActionRecipeDraftValue } from './source-control-ai-action-recipe-draft'
 

@@ -55,7 +55,7 @@ export type AgentSectionListActions = Readonly<{
   onToggle: (key: string) => void
   /** Flips a section's or group's disclosure; opening shows a full page. */
   onToggleSection: (entry: AgentListWindowSection) => void
-  /** One more page past `shown`, the rows the section shows now. */
+  /** One more page past `shown`. */
   onShowMore: (sectionKey: string, shown: number) => void
   onShowMoreWorkers: (rowKey: string) => void
   onShowMoreGroups: () => void
@@ -167,7 +167,7 @@ export function MobileAgentSectionList(props: {
               <MorePager
                 remaining={section.remaining}
                 inset={HOME_ROW_TEXT_INSET}
-                onPress={() => actions.onShowMore(section.key, section.total - section.remaining)}
+                onPress={() => actions.onShowMore(section.key, section.paged)}
               />
             ) : null}
             {clear ? (

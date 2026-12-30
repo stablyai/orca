@@ -8,14 +8,14 @@ import {
   useRepoLabelsBySlug,
   useRepoAssigneesBySlug
 } from '@/lib/work-items/github/useGitHubSlugMetadata'
-import { githubRepoIdentityKey } from '../../../../../shared/github/repositories/repository-identity-key'
-import { resolveGitHubLabelColor } from '../../../../../shared/github/work-items/label-colors'
+import { githubRepoIdentityKey } from '#shared/github/repositories/repository-identity-key'
+import { resolveGitHubLabelColor } from '#shared/github/work-items/label-colors'
 import { getGitHubRepoRoutingTarget } from '@/lib/work-items/github/github-source-runtime-context'
 import type { TaskPageGitHubCloseAction } from '@/components/task-page/github/issue-status/task-page-github-status-actions'
 import {
   parseGitHubItemRepository as parseOwnerRepoFromItemUrl,
   resolveGitHubItemUrlRepository
-} from '../../../../../shared/github/work-items/work-item-target'
+} from '#shared/github/work-items/work-item-target'
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import type { GitHubItemDialogEditSectionProps } from '../load-item-details/github-item-dialog-types'

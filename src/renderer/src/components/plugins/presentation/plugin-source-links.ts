@@ -3,13 +3,10 @@ import {
   pluginListingRepositoryUrl,
   pluginRepositoryPageUrl,
   pluginReadmePageUrl
-} from '../../../../../shared/plugins/catalog/plugin-repository-link'
-import {
-  isSamePluginSource,
-  pluginSourceLabel
-} from '../../../../../shared/plugins/catalog/plugin-marketplace'
+} from '#shared/plugins/catalog/plugin-repository-link'
+import { isSamePluginSource, pluginSourceLabel } from '#shared/plugins/catalog/plugin-marketplace'
 import { isQualifiedPluginKey } from '#shared/plugins/frames/plugin-tab-key'
-import { gitUrlPluginPublisher } from '../../../../../shared/plugins/installation/plugin-publisher-derivation'
+import { gitUrlPluginPublisher } from '#shared/plugins/installation/plugin-publisher-derivation'
 
 function installedGitLocation(entry: PluginListEntry): { url: string; path?: string } | null {
   const source = entry.installed?.source

@@ -9,16 +9,19 @@ import {
   type TestInfo
 } from '@stablyai/playwright-test'
 import { runProcess } from '@orca/process-host'
-import { forwardElectronProcessLogs } from './orca-app'
+import { forwardElectronProcessLogs } from '../electron-app/orca-app'
 import { getE2ECompletedOnboardingProfile } from '../../e2e/desktop/electron-fixtures/e2e-completed-onboarding-profile'
 import { getElectronIsolatedKeychainArgs } from '../../e2e/desktop/electron-fixtures/electron-launch-args'
-import { cleanupE2EDaemons, closeElectronAppForE2E } from './electron-process-shutdown'
+import {
+  cleanupE2EDaemons,
+  closeElectronAppForE2E
+} from '../electron-app/electron-process-shutdown'
 import {
   assertElectronResolvedIsolatedHome,
   createElectronHomeIsolation
 } from '../../e2e/desktop/electron-fixtures/electron-home-isolation'
-import type { RuntimeDesktopPairingOffer } from './paired-electron-client'
-import type { OrcaCliResult } from './compiled-orca-cli'
+import type { RuntimeDesktopPairingOffer } from '../paired-clients/paired-electron-client'
+import type { OrcaCliResult } from '../server-hosts/compiled-orca-cli'
 import {
   cleanPackagedInheritedEnv,
   collectCleanupFailures,
