@@ -110,17 +110,9 @@ read_packaged_version() {
 }
 
 is_stable_package_version() {
-  local version="$1"
-  case "$version" in
-    *[!0-9.]* | "" | .* | *. | *..*) return 1 ;;
-    *.*.*)
-      local rest="${version#*.}"
-      case "$rest" in
-        *.*.*) return 1 ;;
-        *.*) return 0 ;;
-        *) return 1 ;;
-      esac
-      ;;
+  case "$1" in
+    "" | *[!0-9.]* | .* | *. | *..* | *.*.*.*) return 1 ;;
+    *.*.*) return 0 ;;
     *) return 1 ;;
   esac
 }
@@ -211,27 +203,18 @@ register_deb_repo() {
 
   if [ -e "$sources_file" ] || [ -L "$sources_file" ]; then
     # Refresh the keyring on upgrades only when the repo file is Orca-managed.
-    if is_managed_repo_file "$sources_file"; then
-      safe_install_file "$key_src" "$keyring" || true
-    fi
+    is_managed_repo_file "$sources_file" && safe_install_file "$key_src" "$keyring" || true
     return 0
   fi
-  if [ -e "$legacy_list" ] || [ -L "$legacy_list" ]; then
+  if [ -e "$legacy_list" ] || [ -L "$legacy_list" ] || [ -e "$keyring" ] || [ -L "$keyring" ]; then
     return 0
   fi
-  if has_existing_apt_source "$apt_source_parts" "$apt_sources_list" "$keyring"; then
-    return 0
-  fi
-  if [ -e "$keyring" ] || [ -L "$keyring" ]; then
-    return 0
-  fi
+  if has_existing_apt_source "$apt_source_parts" "$apt_sources_list" "$keyring"; then return 0; fi
 
   safe_install_file "$key_src" "$keyring" || return 0
 
   local deb_arch=""
-  if command -v dpkg >/dev/null 2>&1; then
-    deb_arch="$(dpkg --print-architecture 2>/dev/null || true)"
-  fi
+  if command -v dpkg >/dev/null 2>&1; then deb_arch="$(dpkg --print-architecture 2>/dev/null || true)"; fi
   if [ -z "$deb_arch" ]; then
     case "$(uname -m 2>/dev/null || true)" in
       x86_64 | amd64) deb_arch="amd64" ;;
@@ -240,18 +223,17 @@ register_deb_repo() {
   fi
 
   {
-    printf '%s\n' "### THIS FILE IS AUTOMATICALLY CONFIGURED ###"
-    printf '%s\n' "$MANAGED_REPO_MARKER"
-    printf '%s\n' "# You may comment out or disable this entry; upgrades will preserve your changes."
-    printf '%s\n' "Types: deb"
-    printf '%s\n' "URIs: https://downloads.orca.dev/apt"
-    printf '%s\n' "Suites: stable"
-    printf '%s\n' "Components: main"
-    if [ -n "$deb_arch" ]; then
-      printf '%s\n' "Architectures: $deb_arch"
-    fi
+    printf '%s\n' \
+      "### THIS FILE IS AUTOMATICALLY CONFIGURED ###" \
+      "$MANAGED_REPO_MARKER" \
+      "# You may comment out or disable this entry; upgrades will preserve your changes." \
+      "Types: deb" \
+      "URIs: https://downloads.orca.dev/apt" \
+      "Suites: stable" \
+      "Components: main"
+    if [ -n "$deb_arch" ]; then printf '%s\n' "Architectures: $deb_arch"; fi
     printf '%s\n' "Signed-By: /usr/share/keyrings/orca-ide.gpg"
-  } | safe_install_file - "$sources_file"
+  } | safe_install_file - "$sources_file" || { rm -f "$keyring" || true; return 1; }
 }
 
 register_rpm_repo() {
@@ -284,58 +266,31 @@ register_rpm_repo() {
   local keyring="/etc/pki/rpm-gpg/RPM-GPG-KEY-orca-ide"
   if [ -e "$repo_file" ] || [ -L "$repo_file" ]; then
     # Refresh the keyring on upgrades only when the repo file is Orca-managed.
-    if is_managed_repo_file "$repo_file"; then
-      safe_install_file "$key_src" "$keyring" || true
-    fi
+    is_managed_repo_file "$repo_file" && safe_install_file "$key_src" "$keyring" || true
     return 0
   fi
 
   local other_repo_dir="/etc/yum.repos.d"
-  if [ "$rpm_mgr" = "yum" ]; then
-    other_repo_dir="/etc/zypp/repos.d"
-  fi
+  if [ "$rpm_mgr" = "yum" ]; then other_repo_dir="/etc/zypp/repos.d"; fi
   if is_trusted_dir "$other_repo_dir" && is_managed_repo_file "$other_repo_dir/orca-ide.repo"; then
     safe_install_file "$key_src" "$keyring" || true
     return 0
   fi
 
-  if has_existing_rpm_repo "$keyring"; then
-    return 0
-  fi
-  if [ -e "$keyring" ] || [ -L "$keyring" ]; then
+  if [ -e "$keyring" ] || [ -L "$keyring" ] || has_existing_rpm_repo "$keyring"; then
     return 0
   fi
 
   safe_install_file "$key_src" "$keyring" || return 0
 
-  if [ "$rpm_mgr" = "zypp" ]; then
-    {
-      printf '%s\n' "$MANAGED_REPO_MARKER"
-      cat <<'EOF'
-[orca-ide]
-name=Orca
-type=rpm-md
-baseurl=https://downloads.orca.dev/rpm/stable
-enabled=1
-autorefresh=1
-gpgcheck=1
-gpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-orca-ide
-keeppackages=0
-EOF
-    } | safe_install_file - "$repo_file"
-  else
-    {
-      printf '%s\n' "$MANAGED_REPO_MARKER"
-      cat <<'EOF'
-[orca-ide]
-name=Orca
-baseurl=https://downloads.orca.dev/rpm/stable
-enabled=1
-gpgcheck=1
-gpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-orca-ide
-EOF
-    } | safe_install_file - "$repo_file"
-  fi
+  {
+    printf '%s\n' "$MANAGED_REPO_MARKER" "[orca-ide]" "name=Orca"
+    if [ "$rpm_mgr" = "zypp" ]; then printf '%s\n' "type=rpm-md"; fi
+    printf '%s\n' "baseurl=https://downloads.orca.dev/rpm/stable" "enabled=1"
+    if [ "$rpm_mgr" = "zypp" ]; then printf '%s\n' "autorefresh=1"; fi
+    printf '%s\n' "gpgcheck=1" "gpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-orca-ide"
+    if [ "$rpm_mgr" = "zypp" ]; then printf '%s\n' "keeppackages=0"; fi
+  } | safe_install_file - "$repo_file" || { rm -f "$keyring" || true; return 1; }
 }
 
 register_linux_repo() {

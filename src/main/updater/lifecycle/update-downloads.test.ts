@@ -185,46 +185,51 @@ it('keeps retrying the offered download directly after a network error', async (
   expect(updater.getUpdateStatus()).toMatchObject({ state: 'downloading', version: '1.4.325' })
 })
 
-it('marks repo-managed Linux stable offers externallyManaged and blocks download while allowing pinned offers', async () => {
+it('handles repo-managed Linux offers, pinned retries after errors, and stale check races', async () => {
   Object.defineProperty(process, 'platform', { value: 'linux' })
-  let repoEnabled = true
-  linuxExternallyManagedHandler = async (options) =>
-    Boolean(
-      repoEnabled && options?.isRoutineRelease && options.version && !options.version.includes('-')
-    )
+  let [repoEnabled, deferRoutine] = [true, false]
+  let resolveStale: ((v: boolean) => void) | null = null
+  const st = () => updater.getUpdateStatus()
+  const check = async (o?: Parameters<typeof updater.checkForUpdatesFromMenu>[0]) => {
+    updater.checkForUpdatesFromMenu(o)
+    await flushAsync()
+  }
+  const dl = async () => {
+    updater.downloadUpdate()
+    await flushAsync()
+  }
+  linuxExternallyManagedHandler = async (o) =>
+    o?.isRoutineRelease && deferRoutine
+      ? new Promise<boolean>((r) => {
+          resolveStale = r
+        })
+      : Boolean(repoEnabled && o?.isRoutineRelease && o.version && !o.version.includes('-'))
 
-  updater.checkForUpdatesFromMenu()
-  await flushAsync()
-  expect(updater.getUpdateStatus()).toMatchObject({
-    state: 'available',
-    version: '1.4.325',
-    externallyManaged: true
-  })
-
-  updater.downloadUpdate()
-  await flushAsync()
+  await check()
+  expect(st()).toMatchObject({ state: 'available', version: '1.4.325', externallyManaged: true })
+  await dl()
   expect(downloadUrls).toEqual([])
-  expect(updater.getUpdateStatus()).toMatchObject({
-    state: 'error',
-    messageCode: 'linuxPackageExternallyManaged',
-    retryable: false
-  })
+  expect(st()).toMatchObject({ state: 'error', messageCode: 'linuxPackageExternallyManaged' })
 
-  // Disabling the repo and rechecking flips externallyManaged off and allows download.
   repoEnabled = false
-  updater.checkForUpdatesFromMenu()
-  await flushAsync()
-  expect(updater.getUpdateStatus()).toMatchObject({ state: 'available', version: '1.4.325' })
-  expect(updater.getUpdateStatus()).not.toHaveProperty('externallyManaged', true)
+  await check()
+  expect([st().state, 'externallyManaged' in st()]).toEqual(['available', false])
 
-  // Re-enabling the repo still lets pinned/RC checks download manually.
-  repoEnabled = true
-  updater.checkForUpdatesFromMenu({ channel: 'stable', targetTag: 'v1.4.400' })
-  await flushAsync()
-  expect(updater.getUpdateStatus()).toMatchObject({ state: 'available', version: '1.4.400' })
-  expect(updater.getUpdateStatus()).not.toHaveProperty('externallyManaged', true)
-
+  // A stale routine check settling after a same-version pinned replacement must not clear it,
+  // and retrying that pinned stable offer after an error restores the release feed must still work.
+  deferRoutine = true
   updater.downloadUpdate()
+  expect(resolveStale).not.toBeNull()
+
+  repoEnabled = true
+  await check({ channel: 'stable', targetTag: 'v1.4.325' })
+  expect([st().state, 'externallyManaged' in st()]).toEqual(['available', false])
+  resolveStale!(true)
   await flushAsync()
-  expect(downloadUrls).toEqual([releaseUrl('1.4.400')])
+  expect(st()).toMatchObject({ state: 'available', version: '1.4.325' })
+
+  await failDownload('net::ERR_CONNECTION_RESET')
+  await dl()
+  expect(downloadUrls).toEqual([releaseUrl('1.4.325'), releaseUrl('1.4.325')])
+  expect(st()).toMatchObject({ state: 'downloading', version: '1.4.325' })
 })

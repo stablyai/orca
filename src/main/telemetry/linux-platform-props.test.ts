@@ -95,40 +95,29 @@ describe('linux-platform-props', () => {
   })
 
   it('wires live linux_repo_configured for deb/rpm installs and omits it for AppImage', async () => {
-    vi.resetModules()
     Object.defineProperty(process, 'platform', { value: 'linux' })
-    let mockPackageType: 'deb' | 'rpm' | 'non-root' = 'deb'
-    let mockRepoConfigured = true
+    let mockPkg: 'deb' | 'rpm' | 'non-root' = 'deb'
+    let mockRepo = true
     vi.doMock('../updater/linux-package/linux-update-package-type', () => ({
-      readLinuxPackageType: async () => mockPackageType
+      readLinuxPackageType: async () => mockPkg
     }))
     vi.doMock('../updater/linux-package/linux-repo-detection', () => ({
-      isLinuxRepoConfigured: async () => mockRepoConfigured
+      isLinuxRepoConfigured: async () => mockRepo
     }))
-
     try {
-      const debMod = await import('./linux-platform-props')
-      expect(await debMod.readLinuxAppOpenedProps()).toMatchObject({
-        linux_package_type: 'deb',
-        linux_repo_configured: true
-      })
-
-      vi.resetModules()
-      mockPackageType = 'rpm'
-      mockRepoConfigured = false
-      const rpmMod = await import('./linux-platform-props')
-      expect(await rpmMod.readLinuxAppOpenedProps()).toMatchObject({
-        linux_package_type: 'rpm',
-        linux_repo_configured: false
-      })
-
-      vi.resetModules()
-      mockPackageType = 'non-root'
-      mockRepoConfigured = true
-      const appImageMod = await import('./linux-platform-props')
-      const appImageProps = await appImageMod.readLinuxAppOpenedProps()
-      expect(appImageProps?.linux_package_type).toBe('appimage')
-      expect(appImageProps).not.toHaveProperty('linux_repo_configured')
+      for (const [pkg, repo, exp] of [
+        ['deb', true, { linux_package_type: 'deb', linux_repo_configured: true }],
+        ['rpm', false, { linux_package_type: 'rpm', linux_repo_configured: false }],
+        ['non-root', true, { linux_package_type: 'appimage' }]
+      ] as const) {
+        vi.resetModules()
+        ;[mockPkg, mockRepo] = [pkg, repo]
+        const props = await (await import('./linux-platform-props')).readLinuxAppOpenedProps()
+        expect(props).toMatchObject(exp)
+        if (pkg === 'non-root') {
+          expect(props).not.toHaveProperty('linux_repo_configured')
+        }
+      }
     } finally {
       vi.doUnmock('../updater/linux-package/linux-update-package-type')
       vi.doUnmock('../updater/linux-package/linux-repo-detection')

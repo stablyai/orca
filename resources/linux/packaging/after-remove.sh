@@ -53,16 +53,26 @@ safe_remove_managed_repo_file() {
   return 1
 }
 
+file_references_keyring() {
+  local file="$1"
+  local keyring="$2"
+  local base escaped_base
+  [ -r "$file" ] || return 0
+  grep -Fq "$keyring" "$file" 2>/dev/null && return 0
+  base="${keyring##*/}"
+  escaped_base="$(printf '%s' "$base" | sed 's/[.[\*^$+?(){}|]/\\&/g')"
+  grep -Eq "(^|[/=[:space:]'\",])${escaped_base}([[:space:]'\",;]|\]|$)" "$file" 2>/dev/null
+}
+
 any_apt_source_references_keyring() {
   local source_parts="$1"
   local sources_list="$2"
   local keyring="$3"
   local src_file
   for src_file in "${source_parts}"*.list "${source_parts}"*.sources "$sources_list"; do
-    [ -f "$src_file" ] || continue
-    if grep -Fq "$keyring" "$src_file" 2>/dev/null; then
-      return 0
-    fi
+    [ -e "$src_file" ] || [ -L "$src_file" ] || continue
+    [ -f "$src_file" ] || return 0
+    file_references_keyring "$src_file" "$keyring" && return 0
   done
   return 1
 }
@@ -71,10 +81,9 @@ any_rpm_repo_references_keyring() {
   local keyring="$1"
   local repo_file
   for repo_file in /etc/yum.repos.d/*.repo /etc/zypp/repos.d/*.repo; do
-    [ -f "$repo_file" ] || continue
-    if grep -Fq "$keyring" "$repo_file" 2>/dev/null; then
-      return 0
-    fi
+    [ -e "$repo_file" ] || [ -L "$repo_file" ] || continue
+    [ -f "$repo_file" ] || return 0
+    file_references_keyring "$repo_file" "$keyring" && return 0
   done
   return 1
 }

@@ -8,6 +8,45 @@ const MAX_DIR_ENTRIES = 128
 const OPEN_FLAGS =
   fsConstants.O_RDONLY | (fsConstants.O_NONBLOCK ?? 0) | (fsConstants.O_NOFOLLOW ?? 0)
 const REPO_URI_PARTS_RE = /^([a-z][a-z0-9+.-]*):\/\/([^/?#]+)(\/[^?#]*)?$/i
+const DEBIAN_ARCH: Record<string, string> = {
+  x64: 'amd64',
+  ia32: 'i386',
+  arm: 'armhf',
+  ppc64: 'ppc64el'
+}
+const toDebianArch = (arch: string = process.arch): string => DEBIAN_ARCH[arch] ?? arch
+const splitTokens = (value: string | undefined, sep = /\s+/): string[] =>
+  (value ?? '').split(sep).filter(Boolean)
+
+function matchesAptListArch(options: string | undefined, targetArch: string): boolean {
+  if (!options) {
+    return true
+  }
+  let allowed: Set<string> | null = null
+  let excluded: Set<string> | null = null
+  for (const token of splitTokens(options)) {
+    const opt = /^arch([+-]?)=([^\s]*)$/i.exec(token)
+    if (!opt) {
+      continue
+    }
+    const values = splitTokens(opt[2].toLowerCase(), /,/)
+    if (opt[1] === '') {
+      allowed = new Set(values)
+      excluded = null
+    } else if (opt[1] === '+') {
+      values.forEach((v) => {
+        allowed?.add(v)
+        excluded?.delete(v)
+      })
+    } else if (allowed) {
+      values.forEach((v) => allowed?.delete(v))
+    } else {
+      excluded ??= new Set()
+      values.forEach((v) => excluded?.add(v))
+    }
+  }
+  return allowed ? allowed.has(targetArch) : !excluded?.has(targetArch)
+}
 
 function matchesOrcaRepoUri(uri: string, expectedPath: '/apt' | '/rpm/stable'): boolean {
   const match = REPO_URI_PARTS_RE.exec(uri)
@@ -48,10 +87,7 @@ async function readBoundedUtf8(filePath: string): Promise<string | null> {
       }
       totalRead += bytesRead
     }
-    if (totalRead > MAX_REPO_FILE_BYTES) {
-      return null
-    }
-    return buf.subarray(0, totalRead).toString('utf8')
+    return totalRead > MAX_REPO_FILE_BYTES ? null : buf.subarray(0, totalRead).toString('utf8')
   } catch {
     return null
   } finally {
@@ -69,22 +105,19 @@ async function listRepoFiles(
     return []
   }
   const matched: string[] = []
-  let inspected = 0
   try {
-    while (inspected < MAX_DIR_ENTRIES) {
+    for (let inspected = 0; inspected < MAX_DIR_ENTRIES; inspected += 1) {
       const entry = await dir.read()
       if (!entry) {
         break
       }
-      inspected += 1
       if (
-        entry.name === skipName ||
-        !entry.isFile() ||
-        !extensions.some((ext) => entry.name.endsWith(ext))
+        entry.name !== skipName &&
+        entry.isFile() &&
+        extensions.some((ext) => entry.name.endsWith(ext))
       ) {
-        continue
+        matched.push(path.join(dirPath, entry.name))
       }
-      matched.push(path.join(dirPath, entry.name))
     }
   } catch {
     return matched
@@ -94,8 +127,22 @@ async function listRepoFiles(
   return matched
 }
 
+async function anyRepoFileMatches(
+  filePaths: readonly string[],
+  matches: (content: string, filePath: string) => boolean
+): Promise<boolean> {
+  for (const filePath of filePaths) {
+    const content = await readBoundedUtf8(filePath)
+    if (content !== null && matches(content, filePath)) {
+      return true
+    }
+  }
+  return false
+}
+
 /** True if any active DEB822 stanza enables stable/main binary deb packages from downloads.orca.dev/apt. */
-export function hasActiveDeb822OrcaRepo(raw: string): boolean {
+export function hasActiveDeb822OrcaRepo(raw: string, arch?: string): boolean {
+  const targetArch = toDebianArch(arch)
   let fields: Map<string, string> | null = null
   let lastKey: string | null = null
 
@@ -105,19 +152,17 @@ export function hasActiveDeb822OrcaRepo(raw: string): boolean {
     }
     const enabled = fields.get('enabled')
     const active = enabled === undefined || /^(?:yes|true|1|on)$/i.test(enabled.trim())
-    const types = (fields.get('types') ?? '').toLowerCase().split(/\s+/).filter(Boolean)
-    const uris = (fields.get('uris') ?? '').split(/\s+/).filter(Boolean)
-    const suites = (fields.get('suites') ?? '').split(/\s+/).filter(Boolean)
-    const components = (fields.get('components') ?? '').split(/\s+/).filter(Boolean)
+    const archs = splitTokens(fields.get('architectures')?.toLowerCase(), /[\s,]+/)
+    const matched =
+      active &&
+      splitTokens(fields.get('types')?.toLowerCase()).includes('deb') &&
+      splitTokens(fields.get('uris')).some((uri) => matchesOrcaRepoUri(uri, '/apt')) &&
+      splitTokens(fields.get('suites')).includes('stable') &&
+      splitTokens(fields.get('components')).includes('main') &&
+      (archs.length === 0 || archs.includes(targetArch))
     fields = null
     lastKey = null
-    return (
-      active &&
-      types.includes('deb') &&
-      uris.some((uri) => matchesOrcaRepoUri(uri, '/apt')) &&
-      suites.includes('stable') &&
-      components.includes('main')
-    )
+    return matched
   }
 
   for (const rawLine of raw.split(/\r?\n/)) {
@@ -138,29 +183,29 @@ export function hasActiveDeb822OrcaRepo(raw: string): boolean {
     if (colon <= 0) {
       continue
     }
-    const key = rawLine.slice(0, colon).trim().toLowerCase()
-    const value = rawLine.slice(colon + 1).trim()
+    lastKey = rawLine.slice(0, colon).trim().toLowerCase()
     fields ??= new Map()
-    fields.set(key, value)
-    lastKey = key
+    fields.set(lastKey, rawLine.slice(colon + 1).trim())
   }
   return flush()
 }
 
 /** True if any uncommented one-line APT entry enables stable/main binary deb packages from downloads.orca.dev/apt. */
-export function hasActiveAptListOrcaRepo(raw: string): boolean {
+export function hasActiveAptListOrcaRepo(raw: string, arch?: string): boolean {
+  const targetArch = toDebianArch(arch)
   for (const rawLine of raw.split(/\r?\n/)) {
     const line = rawLine.replace(/#.*$/, '').trim()
-    if (!line) {
-      continue
-    }
-    const match = /^deb\s+(?:\[[^\]]*\]\s+)?(\S+)\s+(\S+)\s+(.+)$/i.exec(line)
+    const match = /^deb\s+(?:\[([^\]]*)\]\s+)?(\S+)\s+(\S+)\s+(.+)$/i.exec(line)
     if (!match) {
       continue
     }
-    const [, uri, suite, rest] = match
-    const components = rest.trim().split(/\s+/)
-    if (matchesOrcaRepoUri(uri, '/apt') && suite === 'stable' && components.includes('main')) {
+    const [, options, uri, suite, rest] = match
+    if (
+      matchesAptListArch(options, targetArch) &&
+      matchesOrcaRepoUri(uri, '/apt') &&
+      suite === 'stable' &&
+      splitTokens(rest).includes('main')
+    ) {
       return true
     }
   }
@@ -175,11 +220,10 @@ export function hasActiveRpmOrcaRepo(raw: string): boolean {
   let lastKey: string | null = null
 
   const flush = (): boolean => {
-    if (!inSection) {
-      return false
-    }
-    const active = enabled === undefined || /^(?:1|true|yes|on)$/i.test(enabled.trim())
-    const matched = active && baseurls.some((uri) => matchesOrcaRepoUri(uri, '/rpm/stable'))
+    const matched =
+      inSection &&
+      (enabled === undefined || /^(?:1|true|yes|on)$/i.test(enabled.trim())) &&
+      baseurls.some((uri) => matchesOrcaRepoUri(uri, '/rpm/stable'))
     inSection = false
     enabled = undefined
     baseurls.length = 0
@@ -202,8 +246,8 @@ export function hasActiveRpmOrcaRepo(raw: string): boolean {
     if (!inSection) {
       continue
     }
-    if (/^[ \t]+/.test(rawLine) && lastKey === 'baseurl') {
-      baseurls.push(...trimmed.split(/[\s,]+/).filter(Boolean))
+    if (/^[ \t]+/.test(rawLine) && lastKey === 'baseurl' && !trimmed.includes('=')) {
+      baseurls.push(...splitTokens(trimmed, /[\s,]+/))
       continue
     }
     const eq = trimmed.indexOf('=')
@@ -217,7 +261,7 @@ export function hasActiveRpmOrcaRepo(raw: string): boolean {
     if (key === 'enabled') {
       enabled = value
     } else if (key === 'baseurl') {
-      baseurls.push(...value.split(/[\s,]+/).filter(Boolean))
+      baseurls.push(...splitTokens(value, /[\s,]+/))
     }
   }
   return flush()
@@ -229,47 +273,30 @@ export async function isLinuxRepoConfigured(
   paths: LinuxRepoDetectionPaths = {}
 ): Promise<boolean> {
   if (packageType === 'deb') {
-    const aptSourcesDir = paths.aptSourcesDir ?? '/etc/apt/sources.list.d'
-    const aptSourcesList = paths.aptSourcesList ?? '/etc/apt/sources.list'
-    const primary = await readBoundedUtf8(path.join(aptSourcesDir, 'orca-ide.sources'))
-    if (primary !== null && hasActiveDeb822OrcaRepo(primary)) {
-      return true
-    }
-    const files = await listRepoFiles(aptSourcesDir, ['.sources', '.list'], 'orca-ide.sources')
-    for (const filePath of files) {
-      const content = await readBoundedUtf8(filePath)
-      if (content === null) {
-        continue
-      }
-      const matched = filePath.endsWith('.sources')
+    const dir = paths.aptSourcesDir ?? '/etc/apt/sources.list.d'
+    const list = paths.aptSourcesList ?? '/etc/apt/sources.list'
+    const matchApt = (content: string, filePath: string): boolean =>
+      filePath.endsWith('.sources')
         ? hasActiveDeb822OrcaRepo(content)
         : hasActiveAptListOrcaRepo(content)
-      if (matched) {
-        return true
-      }
-    }
-    const mainList = await readBoundedUtf8(aptSourcesList)
-    return mainList !== null && hasActiveAptListOrcaRepo(mainList)
-  }
-
-  const repoDirs = [
-    paths.yumReposDir ?? '/etc/yum.repos.d',
-    paths.zyppReposDir ?? '/etc/zypp/repos.d'
-  ]
-  for (const dirPath of repoDirs) {
-    const primary = await readBoundedUtf8(path.join(dirPath, 'orca-ide.repo'))
-    if (primary !== null && hasActiveRpmOrcaRepo(primary)) {
+    if (await anyRepoFileMatches([path.join(dir, 'orca-ide.sources')], matchApt)) {
       return true
     }
+    const files = await listRepoFiles(dir, ['.sources', '.list'], 'orca-ide.sources')
+    return anyRepoFileMatches([...files, list], matchApt)
   }
-  for (const dirPath of repoDirs) {
-    const files = await listRepoFiles(dirPath, ['.repo'], 'orca-ide.repo')
-    for (const filePath of files) {
-      const content = await readBoundedUtf8(filePath)
-      if (content !== null && hasActiveRpmOrcaRepo(content)) {
-        return true
-      }
-    }
+
+  const dirs = [paths.yumReposDir ?? '/etc/yum.repos.d', paths.zyppReposDir ?? '/etc/zypp/repos.d']
+  if (
+    await anyRepoFileMatches(
+      dirs.map((d) => path.join(d, 'orca-ide.repo')),
+      hasActiveRpmOrcaRepo
+    )
+  ) {
+    return true
   }
-  return false
+  const files = (
+    await Promise.all(dirs.map((d) => listRepoFiles(d, ['.repo'], 'orca-ide.repo')))
+  ).flat()
+  return anyRepoFileMatches(files, hasActiveRpmOrcaRepo)
 }

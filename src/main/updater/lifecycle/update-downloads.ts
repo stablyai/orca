@@ -26,7 +26,7 @@ import { AUTO_UPDATE_RETRY_INTERVAL_MS } from './updater-state'
 
 /** Offers a found update, downloads it, and passes a finished download on to be installed. */
 export class UpdateDownloads {
-  private checkingLinuxInstallability = false
+  private checkingLinuxInstallabilityGeneration: number | null = null
 
   constructor(
     private readonly updater: {
@@ -149,7 +149,7 @@ export class UpdateDownloads {
       handoff.isAdmitted ||
       macStaging.version !== null ||
       available.isDownloadInFlight ||
-      this.checkingLinuxInstallability
+      this.checkingLinuxInstallabilityGeneration === available.offerGeneration
     ) {
       return
     }
@@ -170,18 +170,22 @@ export class UpdateDownloads {
       return
     }
     // Enforce host installability in main for older renderers and direct IPC callers.
-    const isRoutineRelease = feed.isRoutine
-    this.checkingLinuxInstallability = true
+    const offerGeneration = available.offerGeneration
+    const isRoutineRelease = available.isRoutineOffer
+    this.checkingLinuxInstallabilityGeneration = offerGeneration
     void isExternallyManagedLinuxInstall({ version, isRoutineRelease })
       .catch(() => false)
       .then((externallyManaged) => {
-        this.checkingLinuxInstallability = false
+        if (this.checkingLinuxInstallabilityGeneration === offerGeneration) {
+          this.checkingLinuxInstallabilityGeneration = null
+        }
         if (
           feed.isSelectingBuild ||
           handoff.isAdmitted ||
           macStaging.version !== null ||
           available.isDownloadInFlight ||
-          teamRules.hold(version)
+          teamRules.hold(version) ||
+          available.offerGeneration !== offerGeneration
         ) {
           return
         }
