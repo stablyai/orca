@@ -1,6 +1,6 @@
 const openWatches = new Map<string, Promise<boolean>[][]>()
 
-/** Chat sends to one terminal run one after another, so an answer belongs to its oldest open watch. */
+/** Chat sends to one terminal run one after another, so an answer goes to the oldest open watch; an unwatched retry's may too. */
 export function noteRuntimePtyAnswer(ptyId: string, accepted: Promise<boolean>): void {
   openWatches.get(ptyId)?.[0]?.push(accepted)
 }
