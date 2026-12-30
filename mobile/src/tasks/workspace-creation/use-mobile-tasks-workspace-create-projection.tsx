@@ -27,6 +27,7 @@ import {
   getTaskRepoDetail
 } from '../repositories/mobile-tasks-repository-presentation'
 import { useThemedStyles } from '../../theme/themed-styles'
+import { taskItemResultKey } from '../item-detail/github-task-identity'
 import { taskWorkspaceSuggestedName } from '../task-list/mobile-tasks-options'
 
 const NO_BASE_BRANCH = {
@@ -47,6 +48,7 @@ export function useMobileTasksWorkspaceCreateProjection(
     repos,
     runtimeTaskSettings,
     setError,
+    clearItemFailure,
     setOrcaYamlTrustPrompt,
     setWorkspaceRepoPickerItem,
     updateForm,
@@ -167,8 +169,9 @@ export function useMobileTasksWorkspaceCreateProjection(
       })
       setOrcaYamlTrustPrompt(null)
       setError('')
+      clearItemFailure(taskItemResultKey(item), 'create')
     },
-    [jiraIssueKeyCasing]
+    [clearItemFailure, jiraIssueKeyCasing]
   )
   const startWorkspaceFor = useCallback(
     (item: ActionableTaskItem): void => {

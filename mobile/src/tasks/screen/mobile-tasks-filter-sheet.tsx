@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react'
 import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tasks-connection-presentation'
 import type { ProjectBoard } from '../project-board/use-project-board'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
@@ -78,6 +79,15 @@ export function MobileTasksFilterSheet({
     leaveProject()
     model.setShowFilterSheet(false)
   }
+  const sources = model.connectedSources.length
+  const sourcesRef = useRef(sources)
+  // A source that just connected shows ticked among the others.
+  useEffect(() => {
+    if (sources > sourcesRef.current && pager.page === 'connect') {
+      pager.close()
+    }
+    sourcesRef.current = sources
+  }, [pager, sources])
   const back = pager.page ? onBack : null
   // Back from a page returns to the main sheet; the drawer's own claim closes it from there.
   useBottomDrawerModalHostBackClaim(back)

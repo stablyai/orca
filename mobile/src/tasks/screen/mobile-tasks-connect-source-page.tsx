@@ -19,13 +19,11 @@ export function ConnectSourcePage({ model }: { model: ConnectionPresentationMode
     model.setLinearConnectState('idle')
     model.setLinearConnectError('')
     model.bindLinearAccountHost()
-    model.setShowFilterSheet(false)
     model.setShowLinearConnect(true)
   }
   const connectJira = () => {
     setError('')
     model.bindJiraAccountHost()
-    model.setShowFilterSheet(false)
     model.setShowJiraConnect(true)
   }
   const checkJira = () => {

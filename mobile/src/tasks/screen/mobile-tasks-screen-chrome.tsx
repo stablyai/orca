@@ -1,6 +1,8 @@
+import type { RefObject } from 'react'
 import { View } from 'react-native'
 import { ChevronLeft, RefreshCw } from 'lucide-react-native'
 import { MobileSegmentedControl } from '../../components/controls/MobileSegmentedControl'
+import { scrollListToTop } from '../../components/list/scroll-to-top'
 import { NavBar } from '../../components/nav-bar/NavBar'
 import { NavBarButton } from '../../components/nav-bar/NavBarButton'
 import { useHostProfile } from '../../host-catalog/use-host-profile'
@@ -14,19 +16,23 @@ import type { ProjectBoard } from '../project-board/use-project-board'
 import type { TasksTab } from '../task-list/task-view'
 import { selectTasksTab } from './mobile-tasks-filter-selection'
 
+type OpenList = RefObject<Parameters<typeof scrollListToTop>[0]>
 type BoardRefresh = Pick<ProjectBoard, 'githubProjectLoading' | 'refreshGitHubProject'>
 
 // Back, Tasks and Refresh, then the tabs: sources and filters live in the bar's filter sheet.
-export function renderMobileTasksChrome(model: ConnectionPresentationModel & BoardRefresh) {
+export function renderMobileTasksChrome(
+  model: ConnectionPresentationModel & BoardRefresh,
+  list: OpenList
+) {
   return (
     <View ref={model.setTaskCopyFeedbackRootRef} style={model.styles.topChrome}>
       <MobileTasksNavBar model={model} />
-      <MobileTasksTabs model={model} />
+      <MobileTasksTabs model={model} list={list} />
     </View>
   )
 }
 
-function MobileTasksTabs({ model }: { model: ConnectionPresentationModel }) {
+function MobileTasksTabs({ model, list }: { model: ConnectionPresentationModel; list: OpenList }) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const { tasksView } = model
@@ -42,7 +48,9 @@ function MobileTasksTabs({ model }: { model: ConnectionPresentationModel }) {
       ]}
       // A board has no tab; any of these leaves it.
       selected={tasksView === 'board' ? undefined : tasksView}
-      onSelect={(tab) => selectTasksTab(model, tab)}
+      onSelect={(tab) =>
+        tab === tasksView ? scrollListToTop(list.current) : selectTasksTab(model, tab)
+      }
       testIDPrefix="mobile-tasks-tab-"
       style={styles.tabs}
     />

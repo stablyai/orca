@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import {
   isTasksGitHubUpdateRefusal,
   TasksGitHubUpdateNotice
@@ -12,7 +12,7 @@ import {
 import type { ConnectionPresentationModel } from './screen-state/use-mobile-tasks-connection-presentation'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { SafeAreaView } from 'react-native-safe-area-context'
-import { View, Text, Pressable } from 'react-native'
+import { View, Text, Pressable, type FlatList } from 'react-native'
 import { AlertTriangle, GitBranch } from 'lucide-react-native'
 import { pressedStyle } from '../theme/mobile-theme'
 import { ActionSheetModal } from '../components/sheets/ActionSheetModal'
@@ -47,6 +47,7 @@ import {
 import type { WorkspaceCreation } from './workspace-creation/use-workspace-creation'
 import { WorkspaceCreationSheets } from './workspace-creation/workspace-creation-sheets'
 import type { ProjectBoard } from './project-board/use-project-board'
+import type { TaskListEntry } from './mobile-tasks-project-workspace-types'
 import type { ProjectRowOwner } from './project-board/project-row-sheet-model'
 import { renderMobileTasksProjectDetailDrawer } from './project-board/mobile-tasks-project-detail-drawer'
 import { renderMobileTasksProjectMissingRepoDrawer } from './project-board/mobile-tasks-missing-repo-drawer'
@@ -74,6 +75,7 @@ export function MobileTasksLegacySurface({
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const [bottomBarHeight, setBottomBarHeight] = useState(0)
+  const list = useRef<FlatList<TaskListEntry>>(null)
   const addProject = useMobileTasksAddProject(projectRowSheet, workspaceCreation.form.target)
   const sendToBot = useSendTaskToBot(screen, projectRow)
   const {
@@ -112,7 +114,7 @@ export function MobileTasksLegacySurface({
         sendToBot={sendToBot}
       >
         <View style={styles.container}>
-          {renderMobileTasksChrome(boardScreen)}
+          {renderMobileTasksChrome(boardScreen, list)}
 
           {error && !mobileTasksListShowsError(screen) && isTasksGitHubUpdateRefusal(error) ? (
             <TasksGitHubUpdateNotice message={error} model={screen} />
@@ -209,7 +211,8 @@ export function MobileTasksLegacySurface({
             boardScreen,
             setProjectRowItem,
             colorScheme,
-            bottomBarHeight
+            bottomBarHeight,
+            list
           )}
 
           {renderMobileTasksSearchControl(boardScreen, setBottomBarHeight)}

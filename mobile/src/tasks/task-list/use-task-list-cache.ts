@@ -5,7 +5,7 @@ import {
   useQuery,
   useQueryClient
 } from '@tanstack/react-query'
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { type HostQueryKey, type HostQueryParams, hostScopeKey } from '../../query/host-query-key'
 import { persistedHostQueryKey, restoreStoredHostQueries } from '../../query/host-query-persistence'
 import type { TaskRepo } from '../../../../src/shared/work-items/task-repo-selection'
@@ -16,7 +16,12 @@ import {
   parseTaskRepoKey,
   taskStreamSourceSignature
 } from '../repositories/hosted-repo-selection'
-import { readTaskList, taskListQuery, type TaskListSnapshot } from '../screen-state/task-queries'
+import {
+  readTaskList,
+  taskListParams,
+  taskListQuery,
+  type TaskListSnapshot
+} from '../screen-state/task-queries'
 import { beginStreamInFlightSource, recordStreamSnapshotSource } from './stream-snapshot-sources'
 import {
   taskLastListKey,
@@ -26,37 +31,40 @@ import {
 } from '../screen-state/task-query-storage'
 import type { ProviderLoadActionsModel } from './use-mobile-tasks-provider-load-actions'
 
-type TaskListView = Pick<
-  ProviderLoadActionsModel,
-  | 'hostId'
-  | 'items'
-  | 'provider'
-  | 'setError'
-  | 'setItems'
-  | 'setGithubPages'
-  | 'setGithubRepoSources'
-  | 'setGithubSourceErrors'
-  | 'setGithubSourceFallbacks'
-  | 'setGithubCountedTotalPages'
-  | 'setLoading'
-  | 'setTaskListSettled'
-  | 'taskUiReady'
->
+type TaskListView = Parameters<typeof taskListParams>[0] &
+  Pick<
+    ProviderLoadActionsModel,
+    | 'hostId'
+    | 'items'
+    | 'resetGitHubItemsState'
+    | 'setError'
+    | 'setItems'
+    | 'setGithubPages'
+    | 'setGithubRepoSources'
+    | 'setGithubSourceErrors'
+    | 'setGithubSourceFallbacks'
+    | 'setGithubCountedTotalPages'
+    | 'setLoading'
+    | 'setTaskListSettled'
+    | 'taskUiReady'
+  >
 
 // Drawn by the screen, never fetched; the meta makes the write-behind keep it.
 const LAST_LIST_META = { streamBacked: true, persist: taskLastListStorage.persist }
 
 /** The lists each filter read last, and which of them a read in flight is standing on. */
-export function useTaskListCache(view: TaskListView) {
+export function useTaskListCache(view: TaskListView, savedRepoKey: string) {
   const queryClient = useQueryClient()
   const {
     hostId,
     provider,
+    resetGitHubItemsState,
     setError,
     setGithubPages,
     setGithubRepoSources,
     setGithubSourceErrors,
     setGithubSourceFallbacks,
+    setItems,
     taskUiReady
   } = view
   // Set while kept rows stand in for a read in flight; drives the header's refresh line, not the list spinner.
@@ -109,7 +117,11 @@ export function useTaskListCache(view: TaskListView) {
 
   // Calls `paint` with a list an earlier launch stored once the phone's store answers, unless something else landed first.
   const whenStored = useCallback(
-    (key: HostQueryKey, paint: (snapshot: TaskListSnapshot) => void): object => {
+    (
+      key: HostQueryKey,
+      paint: (snapshot: TaskListSnapshot) => void,
+      missing?: () => void
+    ): object => {
       const awaiting = {}
       awaitingStoredRef.current = awaiting
       const stored = persistedHostQueryKey(taskListStorage, key)
@@ -117,9 +129,14 @@ export function useTaskListCache(view: TaskListView) {
         .catch(() => {})
         .then(() => {
           const snapshot = queryClient.getQueryData<TaskListSnapshot>(key)
-          if (awaitingStoredRef.current === awaiting && snapshot) {
+          if (awaitingStoredRef.current !== awaiting) {
+            return
+          }
+          if (snapshot) {
             awaitingStoredRef.current = null
             paint(snapshot)
+          } else {
+            missing?.()
           }
         })
       return awaiting
@@ -127,25 +144,40 @@ export function useTaskListCache(view: TaskListView) {
     [queryClient]
   )
 
-  // Until Tasks is ready (connecting, offline, or waiting on its first read), the screen shows the list it showed last.
-  useEffect(() => {
-    if (taskUiReady || !lastList) {
+  // Only the open tab says which GitHub list is wanted; Linear's board opens on its last one.
+  const openList = provider === 'github' ? taskListParams(view, savedRepoKey) : lastList
+  const openListHash = openList && hashKey(taskListKey(hostId, openList))
+  // Until Tasks is ready (connecting, offline, or waiting on its first read), the screen shows that list as last read.
+  useLayoutEffect(() => {
+    if (taskUiReady || !openList) {
       return
     }
-    const key = taskListKey(hostId, lastList)
-    const awaiting = whenStored(key, (snapshot) => {
-      // Rows this document read stay; another provider's rows give way.
-      if (shownRowsRef.current.length === 0 || shownProviderRef.current !== provider) {
-        paintRows(key, snapshot, provider, false)
+    const key = taskListKey(hostId, openList)
+    // Rows this document read for it stay; another list's rows give way.
+    if (shownRowsRef.current.length > 0 && shownListRef.current === openListHash) {
+      return
+    }
+    const paint = (snapshot: TaskListSnapshot) => paintRows(key, snapshot, provider, false)
+    const kept = queryClient.getQueryData<TaskListSnapshot>(key)
+    if (kept) {
+      awaitingStoredRef.current = null
+      paint(kept)
+      return
+    }
+    const awaiting = whenStored(key, paint, () => {
+      if (shownRowsRef.current.length > 0) {
+        shownListRef.current = null
+        setItems([])
+        resetGitHubItemsState()
       }
     })
-    // A provider or host this screen has left no longer wants that list.
+    // A tab or host this screen has left no longer wants that list.
     return () => {
       if (awaitingStoredRef.current === awaiting) {
         awaitingStoredRef.current = null
       }
     }
-  }, [hostId, lastList, paintRows, provider, taskUiReady, whenStored])
+  }, [hostId, openListHash, paintRows, provider, taskUiReady, whenStored])
 
   // Stops a replaced or abandoned read before its next repo; the kept rows stay as they were.
   const cancelRead = useCallback((): void => {

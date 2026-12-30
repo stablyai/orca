@@ -14,6 +14,17 @@ function steadyEntries(
   )
 }
 
+/** The shown rows exactly where they are, with what changed in them, and the new rows below them. */
+function untouchedEntries(
+  shown: readonly TaskListEntry[],
+  next: readonly TaskListEntry[]
+): TaskListEntry[] {
+  const latest = new Map(next.map((entry) => [entry.key, entry]))
+  const known = new Set(shown.map(({ key }) => key))
+  const lastKnown = next.findLastIndex(({ key }) => known.has(key))
+  return [...shown.map((entry) => latest.get(entry.key) ?? entry), ...next.slice(lastKnown + 1)]
+}
+
 function newGitHubEntries(
   previous: readonly TaskListEntry[],
   next: readonly TaskListEntry[]
@@ -47,16 +58,18 @@ type SteadyEntriesOptions = {
 /**
  * While someone is reading down the list, rows a slow source or a re-read brings in above wait until
  * they are back at the top; what changed, loaded below, or came from a requested page shows at once.
+ * At the top nothing moves while the list is `touched`.
  */
 export function useSteadyEntries(
   entries: TaskListEntry[],
-  scrolled: boolean,
+  { scrolled, touched }: { scrolled: boolean; touched: boolean },
   options?: SteadyEntriesOptions
 ): TaskListEntry[] {
   const admitGitHubPage = options?.admitGitHubPage ?? false
   const githubPageCount = options?.githubPageCount ?? 0
   const [held, setHeld] = useState({
     scrolled,
+    touched,
     admitGitHubPage,
     githubPageCount,
     source: entries,
@@ -65,6 +78,7 @@ export function useSteadyEntries(
   if (
     held.source === entries &&
     held.scrolled === scrolled &&
+    held.touched === touched &&
     held.admitGitHubPage === admitGitHubPage &&
     held.githubPageCount === githubPageCount
   ) {
@@ -73,7 +87,7 @@ export function useSteadyEntries(
   const pageLanded =
     held.admitGitHubPage || (githubPageCount > 1 && githubPageCount > held.githubPageCount)
   const steady =
-    held.source === entries && held.scrolled === scrolled
+    held.source === entries && held.scrolled === scrolled && held.touched === touched
       ? held.entries
       : scrolled
         ? steadyEntries(
@@ -81,7 +95,9 @@ export function useSteadyEntries(
             entries,
             pageLanded ? newGitHubEntries(held.source, entries) : undefined
           )
-        : entries
-  setHeld({ scrolled, admitGitHubPage, githubPageCount, source: entries, entries: steady })
+        : touched
+          ? untouchedEntries(held.entries, entries)
+          : entries
+  setHeld({ scrolled, touched, admitGitHubPage, githubPageCount, source: entries, entries: steady })
   return steady
 }
