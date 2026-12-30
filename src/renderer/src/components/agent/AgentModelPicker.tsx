@@ -10,14 +10,13 @@ import {
   type AgentModelPickerSectionContent as Section,
   type AgentModelPickerRow as Row
 } from './AgentModelPickerSection'
-import { AgentModelPickerBotSetup, AgentModelPickerCard } from './AgentModelPickerCard'
+import { agentModelCard, agentModelCardRow } from './AgentModelPickerCard'
 import { AgentModelPickerRail } from './AgentModelPickerRail'
-import { AgentModelPickerSetup } from './AgentModelPickerSetup'
 import { AgentModelPickerSetupDock } from './AgentModelPickerSetupDock'
 import { AgentPickerRowIcon } from './AgentPickerRowIcon'
 import { usePointerHeadedToSetup, useSetupFitsBeside } from './agent-model-setup-beside'
 import { agentPickBlocked } from './AgentLaunchOpenIn'
-import { ownDraft, rememberDraft, switchSurface } from './agent-model-own-draft'
+import { ownDraft, rememberDraft } from './agent-model-own-draft'
 import { agentModelHomeSections, type AgentModelIdentity } from './agent-model-home-sections'
 import { agentModelSearchSections } from './agent-model-search-rows'
 import { agentStartDetail } from './agent-model-start-detail'
@@ -31,7 +30,6 @@ import { movesHighlight, usePickerHighlight } from './use-picker-highlight'
 import { useGroupedAgents } from './use-picker-grouped-agents'
 import { agentPickerRowDraft, usePickerRowDraft } from './use-picker-row-draft'
 import type { AgentLaunchPickerDropdownPick } from './AgentLaunchPickerDropdown'
-import { applyAgentPickerEdit } from '#shared/agent-launch/picker/agent-launch-picker-edits'
 import {
   agentPickerListsModels,
   agentPickerModelRowKey,
@@ -222,15 +220,7 @@ export function AgentModelPicker({
     query.trim()
   )
   const [cardSide, setCardSide] = useState<'left' | 'right'>('right')
-  const picked = rows.find((row) => row.current)
-  const lit = rows.find((row) => row.key === highlight.lit)
-  // A row that only shows more rows sets nothing, so the card stays on the one before it.
-  const litOrHeld =
-    lit?.toggles && !lit.setup
-      ? (rows.find((row) => row.key === highlight.before && !row.toggles) ?? picked)
-      : lit
-  // Under the list, the setup is reached across other rows, so it stays the picked model's.
-  const shown = beside ? litOrHeld : picked
+  const shown = agentModelCardRow(rows, highlight, beside)
   const shownEntry = shown?.disabled ? undefined : shown?.setup?.entry
   const shownPatch =
     shown?.setup?.patch !== undefined && !shown.current && shown.key !== edited
@@ -288,7 +278,7 @@ export function AgentModelPicker({
       onClose()
     }
   }
-  const jumps = searching ? [] : sections.flatMap((section) => section.jumps ?? [])
+  const jumps = sections.flatMap((section) => section.jumps ?? [])
   const jump = useLatestHandler((to: AgentModelJump) => {
     clearTimeout(leaving.current)
     scroll.browse()
@@ -360,33 +350,6 @@ export function AgentModelPicker({
       focusSearch()
     }
   }
-  const controls = shown?.bot ? (
-    <AgentModelPickerBotSetup {...shown.bot} />
-  ) : shownEntry && shownDraft && shownEntry.surfaces.length > 0 ? (
-    <AgentModelPickerSetup
-      draftScope={draftScope}
-      selected={shown?.current || shown?.key === edited}
-      entry={shownEntry}
-      draft={shownDraft}
-      disabled={disabled}
-      onEdit={(edit) => editShown(applyAgentPickerEdit(shownEntry, shownDraft, edit))}
-      onSurface={(surface) => editShown(switchSurface(shownEntry, shownDraft, surface))}
-      onDone={onClose}
-    />
-  ) : null
-  const setup = controls ? (
-    <div
-      ref={setupPanel}
-      onPointerEnter={() => clearTimeout(leaving.current)}
-      onPointerLeave={(event) => {
-        if (!event.buttons && !setupPanel.current?.contains(document.activeElement)) {
-          leave()
-        }
-      }}
-    >
-      {controls}
-    </div>
-  ) : null
   const settings = choices.find((choice) => choice.id === AGENT_SETTINGS_CHOICE)
   const searchLabel = choices.some((choice) => choice.id !== AGENT_SETTINGS_CHOICE)
     ? t('agentPicker.searchBotsAndModels', 'Search bots and models')
@@ -397,14 +360,14 @@ export function AgentModelPicker({
       ref={root}
       data-agent-launch-picker="true"
       data-agent-launch-setup=""
-      className="flex min-h-0 flex-1 flex-col"
+      className="flex min-h-0 flex-1 flex-col [timeline-scope:--command-list]"
       onKeyDownCapture={onKeyDownCapture}
       onKeyDown={onKeyDown}
     >
       <Command
         surface="inline"
         shouldFilter={false}
-        className="agent-model-command h-auto min-h-0 flex-1"
+        className="h-auto min-h-0 flex-1"
         {...highlight.command}
         onPointerMoveCapture={(event) => {
           clearTimeout(leaving.current)
@@ -440,7 +403,7 @@ export function AgentModelPicker({
         <CommandInput
           ref={searchInputRef}
           variant="switcher"
-          wrapperClassName="px-3.5"
+          iconClassName="ml-0.75"
           value={query}
           onValueChange={search}
           placeholder={searchLabel}
@@ -455,7 +418,8 @@ export function AgentModelPicker({
         />
         <CommandList
           ref={list}
-          className="agent-model-list worktree-sidebar-scrollbar max-h-none min-h-0 flex-1 scroll-pt-8 scroll-pb-7"
+          variant="lane"
+          className="max-h-none min-h-0 flex-1"
           onPointerMove={scroll.browse}
         >
           {sections.map((section) => (
@@ -483,7 +447,7 @@ export function AgentModelPicker({
             </p>
           ) : null}
         </CommandList>
-        <div className="agent-model-list-fade pointer-events-none z-10 -mt-7 mr-2 h-7 shrink-0 bg-linear-to-t from-popover" />
+        <div className="command-list-fade pointer-events-none z-10 -mt-7 mr-2 h-7 shrink-0 bg-linear-to-t from-popover" />
       </Command>
       <AgentModelPickerSetupDock
         beside={beside}
@@ -498,13 +462,22 @@ export function AgentModelPicker({
         onSide={setCardSide}
         onClose={onClose}
       >
-        {shown && setup ? (
-          <AgentModelPickerCard row={shown} titled={beside}>
-            {setup}
-          </AgentModelPickerCard>
-        ) : null}
+        {agentModelCard({
+          row: shown,
+          titled: beside,
+          panelRef: setupPanel,
+          entry: shownEntry,
+          draft: shownDraft,
+          draftScope,
+          edited,
+          disabled,
+          onEdit: editShown,
+          onEnter: () => clearTimeout(leaving.current),
+          onLeave: leave,
+          onDone: onClose
+        })}
       </AgentModelPickerSetupDock>
-      {beside && jumps.length > 1 ? (
+      {beside ? (
         <AgentModelPickerRail
           listRef={list}
           rootRef={root}

@@ -120,17 +120,17 @@ export function useAgentModelRail({
     scroller.addEventListener('scroll', sync, { passive: true })
     window.addEventListener('resize', measure)
     picker.addEventListener('keydown', onKeyDown, true)
-    for (const type of ['wheel', 'touchmove', 'pointerdown'] as const) {
-      scroller.addEventListener(type, release, { passive: true })
-    }
+    scroller.addEventListener('wheel', release, { passive: true })
+    scroller.addEventListener('touchmove', release, { passive: true })
+    scroller.addEventListener('pointerdown', release)
     return () => {
       resized.disconnect()
       scroller.removeEventListener('scroll', sync)
       window.removeEventListener('resize', measure)
       picker.removeEventListener('keydown', onKeyDown, true)
-      for (const type of ['wheel', 'touchmove', 'pointerdown'] as const) {
-        scroller.removeEventListener(type, release)
-      }
+      scroller.removeEventListener('wheel', release)
+      scroller.removeEventListener('touchmove', release)
+      scroller.removeEventListener('pointerdown', release)
       clearTimeout(leaving.current)
     }
   }, [list, root, sync, measure])

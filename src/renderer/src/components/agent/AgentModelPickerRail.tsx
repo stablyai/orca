@@ -58,7 +58,7 @@ function Rail({
     resized.observe(strip)
     return () => resized.disconnect()
   }, [strip, out, active])
-  if (!rail.used) {
+  if (!rail.used || jumps.length < 2) {
     return null
   }
   return (

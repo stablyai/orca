@@ -107,16 +107,17 @@ export function AgentModelPickerSection({
           ) : null}
         </div>
       ) : null}
-      {/* The scrollbar's 8px lane is the right inset. */}
-      <CommandGroup className={cn('pr-0 pl-2', section.reservedHeight && 'min-h-[8.5rem]')}>
+      <CommandGroup
+        variant="lane"
+        className={section.reservedHeight ? 'min-h-[8.5rem]' : undefined}
+      >
         {section.rows.map((row) => (
           <CommandItem
             key={row.key}
             ref={row.key === shownKey ? shownRef : undefined}
             value={row.key}
             selection="palette"
-            density="search"
-            className="px-1.5"
+            density="lane"
             disabled={disabled || row.disabled}
             data-jump={row.key}
             data-current={row.current}
