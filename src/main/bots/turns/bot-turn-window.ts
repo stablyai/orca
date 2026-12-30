@@ -18,7 +18,6 @@ import type {
 } from '../access/bot-request-asker'
 import { ownerTypedActsFor, requestTurnAskedBy } from '../access/bot-request-askers-of'
 import { originOf, requestsOriginPlace } from '../requests/bot-request-origin-place'
-import { isOrcasContinue } from './bot-orcas-continue'
 import { requestTextOf } from '../requests/bot-request-text'
 import { carriedAskersOf, stampedPerson } from '../access/bot-stamped-askers'
 import {
@@ -193,17 +192,13 @@ export function reportIsFor(
     : {}
 }
 
-/** Everyone who wrote in one turn (`BotActingTurn.wrote`), each message on its own word: the chat it is
- *  in names nobody. */
+/** Everyone who wrote these messages of a turn (`BotActingTurn.wrote`), each on its own word: the chat
+ *  they are in names nobody. */
 export function turnWriters(
   window: readonly AgentJournalRenderItem[],
-  lookups: BotActingTurnLookups,
-  sends: PersonSends
+  lookups: BotActingTurnLookups
 ): readonly BotRequestAsker[] {
   const nobodyKnown: readonly BotRequestAsker[] = [{ kind: 'unknown' }]
-  if (window.length === 0) {
-    return nobodyKnown
-  }
   const writers = ({ body }: AgentJournalRenderItem): readonly BotRequestAsker[] => {
     const reading = readItem(body, lookups)
     switch (reading.kind) {
@@ -230,9 +225,7 @@ export function turnWriters(
     }
   }
   return window.flatMap((item) => [
-    ...(isOrcasContinue(item, sends)
-      ? []
-      : (reportIsFor([item], lookups).reportFor ?? writers(item))),
+    ...(reportIsFor([item], lookups).reportFor ?? writers(item)),
     ...carriedAskersOf(item.body, lookups.conversationWorkspaceId)
   ])
 }

@@ -197,7 +197,8 @@ export function readBotActingTurnWithin(
     const [opening] = window
     const wentOn = opening !== undefined && isOrcasContinue(opening, sends)
     if (goesBack) {
-      wrote.push(...turnWriters(window, lookups, sends))
+      const theirs = wentOn ? window.slice(1) : window
+      wrote.push(...(opening ? turnWriters(theirs, lookups) : [{ kind: 'unknown' as const }]))
       goesBack = wentOn
     }
     const turn = readTurnWindow(window, index, lookups, sends)
