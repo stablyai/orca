@@ -42,8 +42,10 @@ const HTTPS_SIGN_IN_PROMPT_REFUSED =
 const SSH_TRANSPORT_DIAGNOSTIC =
   /\bssh|permission denied \(|connection (?:closed|reset|refused|timed out) by/i
 
-/** ssh's own reason it could not connect. A failed jump host prints a vaguer line after it. */
+/** ssh's own reason it could not connect. */
 const SSH_CONNECT_FAILURE_LINE = /^ssh: .+/m
+/** All that is left to say once a jump host failed, e.g. `Connection closed by UNKNOWN port 65535`. */
+const SSH_CONNECTION_LOST_LINE = /^(?:[\w ]+: )?Connection /
 
 export function getGitCloneFailureMessage(
   stderr: string,
@@ -111,7 +113,11 @@ function getGitCloneFailureLine(
 /** Git's closing line names no reason; ssh or the server printed it earlier. */
 function findSshFailureLine(scrubbedStderr: string): string | null {
   const before = scrubbedStderr.slice(0, scrubbedStderr.lastIndexOf(REMOTE_READ_FAILURE_LINE))
-  return SSH_CONNECT_FAILURE_LINE.exec(before)?.[0] ?? findRemoteReadFailureCause(before)
+  const cause = findRemoteReadFailureCause(before)
+  // Only then: a ProxyCommand may fail on one host and get through on the next.
+  return cause !== null && SSH_CONNECTION_LOST_LINE.test(cause)
+    ? (SSH_CONNECT_FAILURE_LINE.exec(before)?.[0] ?? cause)
+    : cause
 }
 
 function formatGitCloneFailureLine(line: string, options: { clonePath?: string | null }): string {

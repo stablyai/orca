@@ -125,7 +125,7 @@ export const REMOTE_READ_FAILURE_LINE = 'fatal: Could not read from remote repos
 export const REMOTE_READ_FAILURE_CAUSE_PATTERN =
   /^(?:ERROR:|Received disconnect|(?:\S+: )?Permission denied|Host key verification failed)/
 const REMOTE_READ_FAILURE_NOISE_LINE_PATTERN =
-  /^(?:(?:remote:)?[\s=]*|Warning: Permanently added .*|\*\* .*|Cloning into .*)$/
+  /^(?:(?:remote:)?[\s=]*|Warning: Permanently added .*|\*\* .*|Cloning into .*|warning: .*)$/
 // Why: bound work and output against hostile multi-MB stderr.
 const DIAGNOSTIC_STDERR_TAIL_MAX_CHARS = 64 * 1024
 const DIAGNOSTIC_LINE_MAX_CHARS = 500
