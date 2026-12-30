@@ -347,7 +347,7 @@ export function showStartPage(pages: StartPages, id: number, state: StartPageOpe
     if (page.id !== id) {
       return page
     }
-    const { resting, ...awake } = currentStartPage(page)
+    const { resting: _resting, ...awake } = currentStartPage(page)
     return {
       ...awake,
       projectStart: awake.projectStart && awake.draft.text === '',
