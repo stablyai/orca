@@ -1,0 +1,70 @@
+import { findKnownWorktreeById } from '@/store/slices/worktrees/listing/detected-worktree-meta'
+import {
+  selectDetectedWorktreesByRepo,
+  selectFolderWorkspaces,
+  selectWorktreesByRepo
+} from '@/store/workspaces/catalog/workspace-record-fields'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import {
+  createNormalizedPathInsideOrEqualMatcher,
+  normalizeRuntimePathForComparison
+} from '#shared/file-access/cross-platform-path'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import {
+  resolveNativeChatSessionFolder,
+  type NativeChatTabDirectoryState
+} from './native-chat-tab-directory'
+
+/** The other workspace on the chat's host that holds the folder its agent runs in: a chat moved
+ *  between workspaces keeps its folder. Null when that is the chat's own workspace or unknown. */
+export function findNativeChatMovedCheckout(
+  state: NativeChatTabDirectoryState,
+  tabId: string,
+  worktreeId: string,
+  executionHostId: ExecutionHostId | null
+): NonNullable<ReturnType<typeof findKnownWorktreeById>> | null {
+  const pinned = resolveNativeChatSessionFolder(state, tabId, worktreeId)
+  if (!pinned || !executionHostId) {
+    return null
+  }
+  const worktreesByRepo = selectWorktreesByRepo(state)
+  const folderWorkspaces = selectFolderWorkspaces(state)
+  const catalog = {
+    projectGroups: state.projectGroups,
+    repos: state.repos,
+    worktreesByRepo,
+    detectedWorktreesByRepo: selectDetectedWorktreesByRepo(state) ?? {},
+    folderWorkspaces,
+    floatingWorkspacePath: state.floatingWorkspacePath
+  }
+  const own = findKnownWorktreeById(catalog, worktreeId, executionHostId)
+  if (!own) {
+    return null
+  }
+  const folder = normalizeRuntimePathForComparison(pinned)
+  const depthOf = (path: string) =>
+    path && createNormalizedPathInsideOrEqualMatcher(path)(folder)
+      ? normalizeRuntimePathForComparison(path).length
+      : 0
+  const candidates = [
+    ...Object.values(worktreesByRepo).flat(),
+    ...folderWorkspaces.map(({ id, folderPath }) => ({
+      id: folderWorkspaceKey(id),
+      path: folderPath
+    }))
+  ]
+  let deepest = depthOf(own.path)
+  let holder: typeof own | null = null
+  for (const { id, path } of candidates) {
+    const depth = depthOf(path)
+    if (depth <= deepest) {
+      continue
+    }
+    const row = findKnownWorktreeById(catalog, id, executionHostId)
+    if (row?.path === path) {
+      deepest = depth
+      holder = row
+    }
+  }
+  return holder
+}
