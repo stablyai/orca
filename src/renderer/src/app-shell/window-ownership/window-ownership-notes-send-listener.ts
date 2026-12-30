@@ -1,6 +1,7 @@
 import { addQuoteToAgent } from '@/components/native-chat/selection-quotes/native-chat-workspace-selection'
 import { lastEnteredDoneAt } from '@/components/dashboard/rows/agent-finished-timestamp'
 import { resolveAgentRowPaneLiveTitle } from '@/components/dashboard/rows/agent-row-pane-live-title'
+import { agentWorkspaceId } from '@/components/editor/review-note-delivery/notes-agent-checkout'
 import { orderSendTargetsByWorktreeAgentRows } from '@/components/editor/review-note-delivery/review-notes-send-target-order'
 import { getSharedWorktreeAgentRowsSelector } from '@/components/sidebar/workspace-card/activity/worktree-agent-rows-projection'
 import { translate } from '@/i18n/i18n'
@@ -88,18 +89,22 @@ export function listLocalNotesSendTargetsForWorkspace(
     return []
   }
   const agentRows = getSharedWorktreeAgentRowsSelector(worktreeId)(state)
-  return orderSendTargetsByWorktreeAgentRows(sendTargets, agentRows).map(({ target, agent }) => ({
-    paneKey: target.paneKey,
-    tabId: target.tabId,
-    messageTarget: target.messageTarget,
-    agentType: target.agentType ?? agent?.agentType,
-    tabTitle: target.tabTitle,
-    name: agent ? resolveCrossWindowRowName(state, agent, chatNames) : '',
-    dotState: agent ? agentRowDisplayDotState(agent) : 'idle',
-    timestampMs: resolveCrossWindowRowTimestamp(agent),
-    status: target.status,
-    ...(target.disabledReason ? { disabledReason: target.disabledReason } : {})
-  }))
+  return orderSendTargetsByWorktreeAgentRows(sendTargets, agentRows).map(({ target, agent }) => {
+    const worksIn = agentWorkspaceId(state, worktreeId, target)
+    return {
+      paneKey: target.paneKey,
+      tabId: target.tabId,
+      messageTarget: target.messageTarget,
+      agentType: target.agentType ?? agent?.agentType,
+      tabTitle: target.tabTitle,
+      name: agent ? resolveCrossWindowRowName(state, agent, chatNames) : '',
+      dotState: agent ? agentRowDisplayDotState(agent) : 'idle',
+      timestampMs: resolveCrossWindowRowTimestamp(agent),
+      status: target.status,
+      ...(target.disabledReason ? { disabledReason: target.disabledReason } : {}),
+      ...(worksIn !== worktreeId ? { worksIn } : {})
+    }
+  })
 }
 
 export async function executeCrossWindowNotesSend(
