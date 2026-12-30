@@ -61,12 +61,11 @@ export function useLandingFileResults({
     matches.map(({ path }) => path),
     onResultsChange
   )
+  // Why: a deferred query that lags a non-empty one keeps its last answer, or "No matches" would blink on every key.
   const loading =
     worktreePath !== null &&
     trimmedQuery !== '' &&
-    (deferredQuery !== trimmedQuery ||
-      listing ||
-      (hostSearch?.pending === true && matches.length === 0))
+    (deferredQuery === '' || listing || hostSearch?.pending === true)
   if (!worktreePath || matches.length === 0) {
     return { loading, content: null }
   }
