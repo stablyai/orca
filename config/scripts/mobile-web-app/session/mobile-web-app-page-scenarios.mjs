@@ -118,7 +118,7 @@ const SETTINGS_SCREENS = [
     pathname: '/notifications',
     shown: 'notifications.notificationDeliverySection.onlyWhenAgentNeedsInput'
   },
-  { pathname: '/voice-settings', shown: 'settings.voiceTranscribeOn.heading' },
+  { pathname: '/voice-settings', shown: 'settings.voiceSettingsScreen.dictation' },
   { pathname: '/about', shown: 'settings.appUpdateSettingsRows.checkUpdates' }
 ]
 

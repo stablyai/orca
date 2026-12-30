@@ -74,6 +74,7 @@ import {
   renderIosTooOldPanel,
   webKitRunsThePage
 } from '../src/mobile-web-shell/bridge/page-lifecycle/page-ios-too-old'
+import { preloadBootRoutes } from '../src/navigation/boot-route-preload'
 import { publishExternalLinkOpener } from '../src/platform/external-links/external-link.web'
 import { publishContainedFaultReporter } from '../src/diagnostics/contained-fault'
 import { publishHapticsNotifier } from '../src/platform/haptics/haptics.web'
@@ -105,7 +106,6 @@ import {
 import { publishAlertPresenter } from './alert-page'
 // Body replaced at build time: esbuild has no require.context, so the builder synthesizes one.
 import routeContext from './route-manifest'
-import { preloadBootRoutes } from './boot-route-preload'
 
 const PAGE_FRAMES = {
   requestFrame: (callback: () => void) => requestAnimationFrame(callback),

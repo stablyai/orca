@@ -314,11 +314,13 @@
       "systemMono": "Monoespaciada del sistema",
       "defaultFont": "Predeterminada",
       "resetFont": "Restablecer ajustes de fuente",
-      "phoneSize": "Tamaño de teléfono",
+      "fontReset": "Ajustes de fuente restablecidos",
+      "phoneSize": "Nunca",
       "offline": "Sin conexión",
       "fontAndSize": "Fuente y tamaño",
       "keyRow": "Fila de teclas",
-      "leaveAppFooter": "El temporizador restaura el tamaño de escritorio.",
+      "leaveAppFooter": "Cuándo vuelven los terminales al tamaño de tu equipo. Con «Nunca» se queda el tamaño del teléfono.",
+      "leaveAppSaveFailed": "No se guardó tu elección para {{name}}. Vuelve a intentarlo.",
       "noComputers": "Aún no hay equipos emparejados.",
       "pinchFooter": "Pellizca en una terminal para cambiar el tamaño.",
       "reorderKeys": "Reordenar teclas",
@@ -409,12 +411,13 @@
     "stream": {
       "updateApp": "Actualiza la app de Orca para transmitir aquí las pestañas del navegador.",
       "hostCannotStream": "Este host no puede transmitir aquí las pestañas del navegador.",
-      "checking": "Comprobando si el navegador del escritorio admite la transmisión.",
       "pageUnavailable": "La página del navegador aún no está disponible.",
       "timedOut": "Se agotó el tiempo de espera de la transmisión del navegador.",
       "stopped": "Transmisión detenida",
       "dialogTitle": "Diálogo del navegador",
-      "failed": "Error en la transmisión del navegador."
+      "failed": "Error en la transmisión del navegador.",
+      "noPictureFrom": "No llega imagen de {{host}}. Es posible que su pantalla esté apagada.",
+      "noPicture": "No llega imagen de tu equipo. Es posible que su pantalla esté apagada."
     },
     "loadFailure": {
       "retry": "Reintentar",
@@ -2000,6 +2003,7 @@
   },
   "common": {
     "details": "Detalles",
+    "undo": "Deshacer",
     "loadError": {
       "title": "No se pudo cargar",
       "generic": "Algo salió mal. Vuelve a intentarlo.",
@@ -2452,7 +2456,9 @@
       "delete": "Eliminar",
       "deleteKey": "Eliminar {{label}}",
       "yourKeys": "Tus teclas",
-      "resetKeys": "Restablecer teclas"
+      "resetKeys": "Restablecer teclas",
+      "resetTitle": "¿Restablecer la fila de teclas?",
+      "resetMessage": "La barra, las teclas y su orden vuelven a los valores predeterminados. Tus propias teclas se conservan."
     },
     "useCodexResetCreditAction": {
       "confirmTitle": "¿Usar un restablecimiento de límites de uso?",
@@ -3510,6 +3516,7 @@
     },
     "feed": {
       "nothingNeedsYou": "Nada requiere tu atención",
+      "nothingWasWaiting": "Última consulta, {{time}}: nada pendiente",
       "moreInSessions": "{{count}} más en Hilos",
       "ask": {
         "plan": "Plan listo para tu revisión",
@@ -4498,7 +4505,10 @@
       "titleOthers_other": "¿Cerrar las otras {{count}} pestañas?",
       "confirm_many": "Cerrar {{count}} pestañas",
       "confirm_one": "Cerrar {{count}} pestaña",
-      "confirm_other": "Cerrar {{count}} pestañas"
+      "confirm_other": "Cerrar {{count}} pestañas",
+      "stops_many": "{{count}} agentes aún no han terminado. Al cerrar, se detienen.",
+      "stops_one": "{{count}} agente aún no ha terminado. Al cerrar, se detiene.",
+      "stops_other": "{{count}} agentes aún no han terminado. Al cerrar, se detienen."
     },
     "commandDock": {
       "liveInputHint": "El texto que escribes se envía directamente a la terminal activa.",
@@ -5464,6 +5474,9 @@
     },
     "terminalSelection": {
       "selectAll": "Seleccionar todo"
+    },
+    "terminalInput": {
+      "notSentReconnecting": "No se envió, reconectando"
     }
   },
   "settings": {
@@ -5571,7 +5584,9 @@
       "spacingCompact": "Compacto",
       "spacingDefault": "Predeterminado",
       "spacingRelaxed": "Amplio",
-      "reset": "Restablecer ajustes de texto"
+      "reset": "Restablecer ajustes de texto",
+      "resetDone": "Ajustes de texto restablecidos",
+      "sample": "La prueba fallaba porque leía la respuesta **demasiado pronto**. Ahora espera.\n\n- Pasan las 42 pruebas\n- Compruébalo con `pnpm test resume`"
     },
     "nativeNotificationDeliverySettings": {
       "loadFailed": "No se pudo cargar la configuración de entrega. Vuelve a abrir esta pantalla para reintentarlo.",
@@ -6307,7 +6322,7 @@
       "stageAll": "Agregar todo al stage",
       "mergedCleanly": "Fusionado sin conflictos",
       "unstageAll": "Quitar todo del stage",
-      "onThisBranch": "En esta rama {{count}}",
+      "onThisBranchHeading": "En esta rama",
       "versusBase": "vs. {{base}}"
     },
     "diff": {
@@ -6452,7 +6467,6 @@
       "allTeams": "Todos los equipos",
       "changeStatus": "Cambiar estado",
       "statesFailed": "No se pudieron cargar los estados. Vuelve a abrir para intentarlo de nuevo.",
-      "linearIssue": "Issue de Linear",
       "loadingStates": "Cargando estados…",
       "noStates": "No hay estados disponibles",
       "switchWorkspaceFailed": "No se pudo cambiar de espacio de trabajo",
@@ -6515,14 +6529,16 @@
       "mergeMergeRequest": "Hacer merge de la merge request",
       "mergePullRequest": "Hacer merge del pull request",
       "addCommentFailed": "Error al agregar el comentario",
-      "addLinearCommentFailed": "Error al agregar el comentario de Linear",
       "copyLinkFailed": "Error al copiar el enlace",
       "copyTextFailed": "Error al copiar el texto",
       "githubMergeConflicts": "GitHub informa conflictos de fusión. Abre en GitHub para continuar.",
       "mergeFailed": "Error al fusionar",
-      "updateGitLabItemFailed": "Error al actualizar el elemento de GitLab",
       "updateLinearIssueFailed": "Error al actualizar el issue de Linear",
-      "openWorkspace": "Abrir espacio de trabajo"
+      "openWorkspace": "Abrir espacio de trabajo",
+      "closed": "{{item}} cerrado",
+      "reopened": "{{item}} reabierto",
+      "merged": "{{item}} mergeado",
+      "mergeScheduled": "Se hará merge de {{item}} cuando esté listo"
     },
     "itemDetailContent": {
       "checks": "Checks",
@@ -6847,7 +6863,6 @@
       "noSupportedViews": "Este proyecto no tiene vistas compatibles.",
       "selectProjectFailed": "Error al seleccionar el proyecto",
       "updateGitHubItemFailed": "Error al actualizar el elemento de GitHub",
-      "updateGitHubStatusFailed": "Error al actualizar el estado de GitHub",
       "updateItemFailed": "Error al actualizar el elemento",
       "updateStatusFailed": "Error al actualizar el estado"
     },
@@ -8772,7 +8787,7 @@
         "done": "Marcar como hecho",
         "changeStatus": "Cambiar estado",
         "openChat": "Abrir {{chat}}",
-        "cancelShort": "Cancelar"
+        "cancelItem": "Cancelar elemento"
       },
       "stale": {
         "confirm_many": "¿Cancelar {{count}} elementos inactivos?",

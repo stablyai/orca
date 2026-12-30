@@ -307,7 +307,16 @@ export function MobileSourceControlPanel({
   })
   const statusGate =
     screenState.kind === 'loading' ? (
-      <MobileStateView loading title={t('sourceControl.panel.loading', 'Loading changes…')} />
+      <MobileStateView
+        loading
+        title={
+          activeTab !== 'pr'
+            ? t('sourceControl.panel.loading', 'Loading changes…')
+            : prController.prSidebarProvider === 'gitlab'
+              ? t('components.prSidebar.loadingMr', 'Loading merge request…')
+              : t('components.prSidebar.loading', 'Loading pull request…')
+        }
+      />
     ) : screenState.kind === 'unavailable' ? (
       <HostUpdateNotice hostId={hostId} variant="screen" feature={screenState.message} />
     ) : screenState.kind === 'error' && connState !== 'connected' ? (
