@@ -17,8 +17,6 @@ pnpm -C mobile install --frozen-lockfile   # mobile/ has its own lockfile; build
 pnpm dev
 ```
 
-To serve workspace pages to Orca Mobile from this checkout, run `pnpm build:mobile-web` before `pnpm dev`. See [Start Desktop Orca](https://github.com/stablyai/orca/blob/main/mobile/README.md#start-desktop-orca) for setup and troubleshooting.
-
 `pnpm dev` in a linked Git worktree uses its own profile and ports, so instances in different worktrees run side by side.
 
 For repeated background launches in a checkout where you own `out/`, set `ORCA_BACKGROUND_LAUNCH=1` and `ORCA_DEV_BUNDLE_REUSE=1` for `pnpm dev`. An unchanged CLI, main process and preload can skip compilation after verification. The renderer still supports hot reload. A first launch does extra verification work. Leave reuse off when another build may write to the same checkout during the session.
