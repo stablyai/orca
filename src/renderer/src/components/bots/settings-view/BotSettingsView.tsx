@@ -272,7 +272,8 @@ export function BotSettingsView({
         // A new screen starts at its top, with focus on it.
         key={page ?? 'root'}
         ref={showScreen}
-        onPaste={onPaste}
+        // Beside the chat, a paste here may be meant for the composer; the open picture picker takes its own.
+        onPaste={host === 'page' ? onPaste : undefined}
         onKeyDown={(event) => {
           // The panel takes Escape only from inside itself; dialogs and menus are portaled outside it.
           if (

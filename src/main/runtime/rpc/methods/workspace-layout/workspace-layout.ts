@@ -29,6 +29,7 @@ import { getAppEnvironment } from '../../../../../shared/app-lifecycle/app-envir
 import { listEnvironments } from '../../../../../shared/remote-runtime/host-store/runtime-environment-store'
 import { openTeammateLayoutStream } from '../../../../bots/team-share/teammate-layout-stream'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import { MEMBER_FILTERED, MEMBER_OWN } from '../../callers/rpc-method-callers'
 
 let layoutSubscriptionSeq = 0
 
@@ -41,7 +42,7 @@ export const WORKSPACE_LAYOUT_METHODS = [
     name: 'layout.subscribe',
     permission: 'workspace',
     share: 'not-shared',
-    callers: { phone: 'refused', teammate: { class: 'filtered', hostWindow: 'none' } },
+    callers: { phone: 'refused', teammate: MEMBER_FILTERED },
     params: LayoutSubscribeParams,
     handler: async (params, context, emitFrame) => {
       const { runtime, connectionId, windowKey, signal, clientCapabilities, pairedDeviceId } =
@@ -83,7 +84,7 @@ export const WORKSPACE_LAYOUT_METHODS = [
         await new Promise<void>((resolve) => {
           const subscriptionId = `layout-remote-${++layoutSubscriptionSeq}`
           const cleanupKey = layoutCleanupKey(connectionId, subscriptionId)
-          const release = (): void => runtime.cleanupSubscription(cleanupKey)
+          const release = (): void => runtime.parts.events.subscriptions.cleanup(cleanupKey)
           let ended = false
           const forward = (frame: WorkspaceLayoutStreamFrame): void => {
             if (frame.type === 'end') {
@@ -114,7 +115,7 @@ export const WORKSPACE_LAYOUT_METHODS = [
             resolve()
             return
           }
-          runtime.registerSubscriptionCleanup(
+          runtime.parts.events.subscriptions.register(
             cleanupKey,
             () => {
               sub.unsubscribe()
@@ -141,7 +142,7 @@ export const WORKSPACE_LAYOUT_METHODS = [
       await new Promise<void>((resolve) => {
         const subscriptionId = `layout-${connectionId ?? 'inproc'}-${++layoutSubscriptionSeq}`
         const cleanupKey = layoutCleanupKey(connectionId, subscriptionId)
-        const release = (): void => runtime.cleanupSubscription(cleanupKey)
+        const release = (): void => runtime.parts.events.subscriptions.cleanup(cleanupKey)
         const forward = (event: WorkspaceLayoutStreamEvent): void => {
           if (event.type === 'records') {
             // Emit even unrelated events so subscriber positions stay gapless.
@@ -162,7 +163,7 @@ export const WORKSPACE_LAYOUT_METHODS = [
         if (windowKey !== undefined) {
           layout.noteWindowLayoutSubscriptionOpened(windowKey)
         }
-        runtime.registerSubscriptionCleanup(
+        runtime.parts.events.subscriptions.register(
           cleanupKey,
           () => {
             unsubscribe()
@@ -195,10 +196,12 @@ export const WORKSPACE_LAYOUT_METHODS = [
     name: 'layout.unsubscribe',
     permission: 'workspace',
     share: 'not-shared',
-    callers: { phone: 'refused', teammate: { class: 'own', hostWindow: 'none' } },
+    callers: { phone: 'refused', teammate: MEMBER_OWN },
     params: LayoutUnsubscribeParams,
     handler: async (params, { runtime, connectionId }) => {
-      runtime.cleanupSubscription(layoutCleanupKey(connectionId, params.subscriptionId))
+      runtime.parts.events.subscriptions.cleanup(
+        layoutCleanupKey(connectionId, params.subscriptionId)
+      )
       return { unsubscribed: true }
     }
   }),

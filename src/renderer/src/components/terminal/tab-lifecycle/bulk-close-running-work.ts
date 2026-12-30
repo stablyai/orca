@@ -37,7 +37,10 @@ async function checkTab(worktreeId: string, id: string, timeoutMs: number): Prom
     return { running: false }
   }
   const terminalTabId = tab?.entityId ?? id
-  const probes = await probePtyRunningWork(collectTabPtyIds(state, terminalTabId), { timeoutMs })
+  const probes = await probePtyRunningWork(collectTabPtyIds(state, terminalTabId), {
+    timeoutMs,
+    leaveStoppedHost: true
+  })
   return { running: busyPtyIdsForClose(terminalTabId, probes).length > 0 }
 }
 

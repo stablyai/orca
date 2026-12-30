@@ -7,13 +7,14 @@ import { codexItemBody } from '../../codex/structured/items/codex-structured-ite
 
 const SCRIPT_ITEM_TYPES = new Set(['CommandExecution', 'FileChange', 'McpToolCall'])
 
-/** Outside a script the response records already show the same call, so only script items count. */
-export function codexScriptItemMessage(
+/** Plans live in completed items. For tools outside scripts the response records already show the call. */
+export function codexCompletedItemMessage(
   item: Record<string, unknown>,
   id: string,
   timestamp: number | null
 ): NativeChatMessage | null {
-  if (!isCodexScriptItemId(id) || !SCRIPT_ITEM_TYPES.has(String(item.type))) {
+  const scriptTool = isCodexScriptItemId(id) && SCRIPT_ITEM_TYPES.has(String(item.type))
+  if (item.type !== 'Plan' && !scriptTool) {
     return null
   }
   const source = codexRolloutItem(item)
