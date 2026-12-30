@@ -72,7 +72,7 @@ export function SessionPageStage({
       const shown = fading instanceof HTMLElement ? 1 - Number(getComputedStyle(fading).opacity) : 1
       return look ? { look, row: null, from: shown, delay: 0 } : 'none'
     }
-    if (look && from.tabId) {
+    if (from.tabId) {
       looks.keep(from.tabId, look, ground)
     }
     if (!arriving || !to.tabId || !swiped) {
