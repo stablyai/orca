@@ -179,7 +179,7 @@ export function NewWorkspaceComposerProjectSection(
         disabled={disabled}
         scope={startPage.draftScopeKey}
         projects={startPage.projectChips}
-        showOnlySelectedProject={startPage.showOnlySelectedProject}
+        pinnedProject={startPage.showOnlySelectedProject ? selectedProjectOption : null}
         chatSelected={noProject?.selected === true}
         onChat={noProject?.onSelect}
         onNewChat={noProject?.onNewChat}
