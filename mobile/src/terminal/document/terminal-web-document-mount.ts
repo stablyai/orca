@@ -1,4 +1,5 @@
 import { Terminal } from '@xterm/xterm'
+import { SerializeAddon } from '@xterm/addon-serialize'
 import { Unicode11Addon } from '@xterm/addon-unicode11'
 import { WebglAddon } from '@xterm/addon-webgl'
 import type { TerminalDocumentTerminal } from './document-terminal-shape'
@@ -29,6 +30,7 @@ import {
   unzoomedTerminalTextStyle
 } from './terminal-text-unzoom'
 import type { TerminalWebViewCommand } from '../webview/terminal-webview-messages'
+import type { TerminalScreenRows } from '../webview/terminal-webview-contract'
 import { errorMessage } from '../../../../src/shared/errors/error-message'
 
 // Mount the native document factory with page-owned seams and fresh scope so overlapping terminals cannot share state.
@@ -36,6 +38,7 @@ import { errorMessage } from '../../../../src/shared/errors/error-message'
 export type TerminalWebDocument = {
   send: (command: TerminalWebViewCommand & { id: number }) => void
   notifyViewport: () => void
+  screenRows: () => TerminalScreenRows | null
   dispose: () => void
 }
 
@@ -104,12 +107,33 @@ export function mountTerminalWebDocument(
       started.send(command)
     },
     notifyViewport: viewport.notify,
+    screenRows: () => serializeScreen(started.shownTerminal()),
     dispose: () => {
       unsubscribeLanguage()
       started.stop()
       host.innerHTML = ''
       host.classList.remove(HOST_CLASS)
     }
+  }
+}
+
+const HIDE_CURSOR = '\u001b[?25l'
+
+/** The rows on screen in their colours, without the modes that would make a repaint of them take input. */
+function serializeScreen(term: TerminalDocumentTerminal | null): TerminalScreenRows | null {
+  if (!term) {
+    return null
+  }
+  const addon = new SerializeAddon()
+  term.loadAddon(addon)
+  try {
+    const data = addon.serialize({ scrollback: 0, excludeModes: true })
+    return data ? { cols: term.cols, rows: term.rows, data: `${data}${HIDE_CURSOR}` } : null
+  } catch {
+    // Read while its screen closes, so a failure must not stop that.
+    return null
+  } finally {
+    addon.dispose()
   }
 }
 

@@ -36729,7 +36729,7 @@
         "removeTitle": "Retirer {{name}} de {{place}} ?",
         "removeNote": "Le retrait arrête les nouvelles tâches depuis {{service}} et efface ses identifiants de {{host}}. Cela ne supprime pas l’application dans {{service}}.",
         "removeConfirm": "Retirer",
-        "howToAsk": "Envoyez un message privé à <code>{{name}}</code> ou mentionnez <code>@{{name}}</code> dans un groupe pour démarrer un fil. Répondez dans le fil pour continuer.",
+        "howToAsk": "Envoyez un message privé à <code>{{name}}</code> ou mentionnez <code>@{{name}}</code> dans un groupe. Répondez à ses messages pour continuer.",
         "appSettings": "Paramètres de l’application {{service}}",
         "exportDiagnostics": "Exporter les diagnostics",
         "listensLocal": "Écoute tant que {{host}} est éveillé.",
@@ -36992,8 +36992,8 @@
         "failedNext": "Rien n’est perdu. Réessayez pour reprendre à cet endroit. Si l’échec persiste, déconnectez et configurez de nouveau {{name}}."
       },
       "prepare": {
-        "seen": "Voici comment les autres le voient dans Teams.",
-        "check": "Vérifiez d’abord le nom et l’image. Les modifier plus tard nécessite à nouveau votre administrateur Teams."
+        "seen": "Dans Teams, les autres voient ce nom, pas cette image.",
+        "check": "Vérifiez d’abord le nom. Le modifier plus tard nécessite à nouveau votre administrateur Teams."
       },
       "done": {
         "title": "{{name}} est dans Teams",
@@ -37099,9 +37099,9 @@
       },
       "update": {
         "button": "Mettre à jour dans Teams",
-        "old": "Teams affiche encore l’ancien nom ou l’ancienne image de {{name}}.",
+        "old": "Teams affiche encore l’ancien nom de {{name}}.",
         "title": "Mettre à jour {{name}} dans Teams",
-        "how": "Teams affiche encore l’ancien nom et l’ancienne image. Votre administrateur Teams les met à jour avec ce fichier.",
+        "how": "Teams affiche encore l’ancien nom. Votre administrateur Teams le met à jour avec ce fichier.",
         "message": "Merci de mettre à jour l’assistant {{name}} dans le centre d’administration Teams : ouvrez-le sous Gérer les applications, choisissez Charger un fichier, puis le fichier joint.",
         "addAgain": "Après la mise à jour, retirez {{name}} de chaque équipe et ajoutez-le de nouveau. Sinon, il pourrait ne plus voir les messages précédents des fils."
       },

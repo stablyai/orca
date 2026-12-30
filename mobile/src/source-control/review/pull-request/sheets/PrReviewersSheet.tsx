@@ -26,6 +26,7 @@ import { livePrDetails, readyPrData, type MobilePrTab } from '../use-mobile-pr-t
 import type { PrTabSheetRequest } from '../pr-tab-requests'
 import { prSheetStylesSheet } from '../pr-tab-styles'
 import { useThemedStyles } from '../../../../theme/themed-styles'
+import { WaitSpinner } from '../../../../components/feedback/WaitSpinner'
 
 function reviewerStateLabel(
   item: GitHubWorkItemDetails['item'],
@@ -187,7 +188,7 @@ export function PrReviewersSheet({
           ) : connectionLabel ? (
             <Text style={sheetStyles.note}>{connectionLabel}</Text>
           ) : (
-            <ActivityIndicator color={colors.textSecondary} />
+            <WaitSpinner />
           )
         ) : !details ? (
           detailsFailed ? (
@@ -198,7 +199,7 @@ export function PrReviewersSheet({
               )}
             </Text>
           ) : (
-            <ActivityIndicator color={colors.textSecondary} />
+            <WaitSpinner />
           )
         ) : visibleRows.length === 0 ? (
           <MobileStateView
