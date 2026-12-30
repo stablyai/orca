@@ -13,7 +13,7 @@ const TOOL_PROGRESS_HOOK_EVENTS = new Set([
   'PostToolBatch'
 ])
 
-export function isToolProgressWorkingAfterInterrupt(next: AgentHookEventPayload): boolean {
+function isToolProgressWorkingAfterInterrupt(next: AgentHookEventPayload): boolean {
   if (next.payload.state !== 'working') {
     return false
   }

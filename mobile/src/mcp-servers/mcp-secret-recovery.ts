@@ -18,7 +18,7 @@ export type RecoveryHeader = {
   prefix?: string
 }
 
-export type RecoveryHeaderError = 'invalid-name' | 'duplicate' | 'invalid-value'
+type RecoveryHeaderError = 'invalid-name' | 'duplicate' | 'invalid-value'
 
 export function headerPrefixFor(server: PhoneMcpServer, rawKey: string): string | undefined {
   const trimmedKey = rawKey.trim()
@@ -30,7 +30,7 @@ export function headerPrefixFor(server: PhoneMcpServer, rawKey: string): string 
   )?.value
 }
 
-export function applyHeaderPrefix(prefix: string | undefined, value: string): string {
+function applyHeaderPrefix(prefix: string | undefined, value: string): string {
   const trimmedValue = value.trim()
   return prefix && trimmedValue !== '' && !/\s/.test(trimmedValue)
     ? `${prefix}${trimmedValue}`

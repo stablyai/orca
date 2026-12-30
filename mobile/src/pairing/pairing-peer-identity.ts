@@ -5,7 +5,7 @@ import { decodeCanonicalBase64Bytes } from '../transport/encryption/base64-byte-
 
 const FINGERPRINT_BYTES = 8
 
-export type PairingPeerIdentity = {
+type PairingPeerIdentity = {
   endpointHost: string | null
   fingerprint: string | null
   usesRelay: boolean
