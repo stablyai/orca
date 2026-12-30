@@ -38,6 +38,7 @@ export function NativeChatDictationButton({
           variant={compact && !isDictating ? 'ghost-muted' : 'chat-ghost'}
           size={compact ? 'icon-xs' : 'icon-sm'}
           aria-label={label}
+          data-dictation-control=""
           disabled={disabled}
           onClick={isHoldMode ? undefined : onToggle}
           onPointerDown={(event) => {

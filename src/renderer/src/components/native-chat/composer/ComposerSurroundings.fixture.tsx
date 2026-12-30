@@ -1,4 +1,4 @@
-import { useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { setRendererUiLanguage } from '@/i18n/i18n'
 import type { StructuredPromptItem } from '../../../../../shared/agent-session/view/structured-agent-session-message-projection'
@@ -18,6 +18,9 @@ import {
   usageLimitFixtureMessages,
   type UsageLimitFixtureState
 } from '../usage/native-chat-usage-limit-fixture-state'
+import { DictationIndicator } from '../../dictation/DictationIndicator'
+import type { DictationPillAnchor } from '../../dictation/dictation-pill-anchor'
+import { resetDictationMeter } from '../../dictation/dictation-meter-store'
 
 // Dev-only: everything drawn around the message box, every neighbour on, in main's order.
 // Read composer/AGENTS.md before changing the composer or anything above or below it.
@@ -39,6 +42,8 @@ type Scene = {
   zh?: boolean | 'zh-Hant'
   /** Override which tray rows appear (for 1-row, 2-row, 4-row stack coverage). */
   trayRows?: { tasks?: boolean; goal?: boolean; mcp?: boolean; queue?: boolean }
+  /** Dictation just ended and "Send when dictation ends" counts down, its pill in the composer's slot. */
+  countdown?: boolean
 }
 
 const mcpRow = (
@@ -151,6 +156,39 @@ async function showJumpToLatest(frame: HTMLElement): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve, 100))
 }
 
+// The pill as the dictation controller draws it, anchored above the composer like a chat's.
+function CountdownPill({ pane }: { pane: React.RefObject<HTMLDivElement | null> }) {
+  const [anchor, setAnchor] = useState<DictationPillAnchor | null>(null)
+  const [deadline] = useState(() => performance.now() + 2000)
+  // After the commit, once the pane's ref is set.
+  useEffect(() => {
+    const composer = pane.current?.querySelector<HTMLElement>('[data-composer-field]')
+    setAnchor(composer ? { element: composer, placement: 'above' } : null)
+  }, [pane])
+  return anchor ? (
+    <DictationIndicator
+      captureLive
+      anchor={anchor}
+      failure={null}
+      queued={null}
+      cleanup={{ cleaning: false, notice: null, dismissNotice: () => {} }}
+      autoSend={{ deadline, delayMs: 2000 }}
+      setup={null}
+      onSetupClose={() => {}}
+    />
+  ) : null
+}
+
+function ScenePane(props: { width: number; countdown: boolean; children: React.ReactNode }) {
+  const pane = useRef<HTMLDivElement>(null)
+  return (
+    <div ref={pane} style={{ width: props.width }}>
+      {props.children}
+      {props.countdown ? <CountdownPill pane={pane} /> : null}
+    </div>
+  )
+}
+
 function scene(
   width: number,
   {
@@ -162,7 +200,8 @@ function scene(
     prompt,
     held = false,
     zh = false,
-    trayRows
+    trayRows,
+    countdown = false
   }: Scene
 ) {
   const showTasks = trayRows ? Boolean(trayRows.tasks) : !bare
@@ -170,9 +209,12 @@ function scene(
   const showMcp = trayRows ? Boolean(trayRows.mcp) : false
   const showQueue = trayRows ? Boolean(trayRows.queue) : !bare
   return defineFixture({
+    ...(countdown
+      ? { store: { dictationState: 'stopping' as const }, setup: resetDictationMeter }
+      : {}),
     // Size the pane itself so ComponentFixtureFrame's outer padding does not steal from 320/390/720.
     render: () => (
-      <div style={{ width }}>
+      <ScenePane width={width} countdown={countdown}>
         <UsageLimitFixtureProviders state={usage} active={stopped}>
           {(block) => (
             <NativeChatUsageLimitDock
@@ -205,7 +247,7 @@ function scene(
             </NativeChatUsageLimitDock>
           )}
         </UsageLimitFixtureProviders>
-      </div>
+      </ScenePane>
     ),
     interact: async (frame) => {
       await setRendererUiLanguage(zh === 'zh-Hant' ? 'zh-Hant' : zh ? 'zh' : 'en')
@@ -282,3 +324,9 @@ export const trayFourRows720 = scene(720, {
   stopped: false,
   trayRows: { tasks: true, goal: true, mcp: true, queue: true }
 })
+export const countdown320 = scene(320, { usage: limitHit, countdown: true })
+export const countdown390 = scene(390, { usage: limitHit, countdown: true })
+export const countdown720 = scene(720, { usage: limitHit, countdown: true })
+export const countdownBack320 = scene(320, { usage: back, countdown: true })
+export const countdownBack390 = scene(390, { usage: back, countdown: true })
+export const countdownBack720 = scene(720, { usage: back, countdown: true })

@@ -8,6 +8,7 @@ import type { DictationTranscriptDelivery } from './dictation-transcript-deliver
 import { trimLandedOverlap } from './dictation-retry-overlap'
 import { appendDictationText } from '../../../../shared/speech/dictation/dictation-transcript-spacing'
 import { showRetryOverlapUnmatchedToast } from './dictation-toasts'
+import { createDictationAudioFeeds, type DictationAudioFeeds } from './dictation-audio-feeds'
 
 // The cloud cap, ten minutes, is about 38 MB of 16 kHz float audio.
 const MAX_KEPT_SAMPLES = CLOUD_DICTATION_MAX_SECONDS * DICTATION_SAMPLE_RATE
@@ -21,6 +22,11 @@ export type DictationKeptRecording = {
   deliver: DictationTranscriptDelivery
   /** A retry spells with the dictionary of the place it started in. */
   context: DictationContext
+  /** Capture lost audio or ended it before the user did (mic lost, a dropped frame, cloud cap), so its
+   *  words land only as a draft. */
+  cutOff: boolean
+  /** Its own, so a feed that never answers in one recording can't hold up the next. */
+  feeds: DictationAudioFeeds
 }
 
 export function createDictationKeptRecording(
@@ -31,6 +37,8 @@ export function createDictationKeptRecording(
   keep: (samples: Float32Array) => void
   /** The host stopped accepting audio at its own cap, so the first ten minutes are all it would hear. */
   reachedHostLimit: () => void
+  /** The mic went away, a frame never reached the host, or a failure ended capture before Stop. */
+  lostAudio: () => void
 } {
   let samples = 0
   let hostLimited = false
@@ -41,6 +49,8 @@ export function createDictationKeptRecording(
     target,
     deliver,
     context,
+    cutOff: false,
+    feeds: createDictationAudioFeeds(),
     keep: (frame: Float32Array): void => {
       const room = MAX_KEPT_SAMPLES - samples
       if (room <= 0) {
@@ -57,6 +67,10 @@ export function createDictationKeptRecording(
     reachedHostLimit: (): void => {
       hostLimited = true
       recording.complete = true
+      recording.cutOff = true
+    },
+    lostAudio: (): void => {
+      recording.cutOff = true
     }
   }
   return recording
