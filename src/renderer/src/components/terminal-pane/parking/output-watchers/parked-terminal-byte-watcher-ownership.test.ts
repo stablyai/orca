@@ -8,8 +8,8 @@ import {
   clearTerminalProviderGoneSessions,
   markTerminalProviderSessionBound,
   probeTerminalProviderGoneSessions
-} from '../../../terminal/provider-snapshots/terminal-provider-gone-sessions'
-import { terminalProviderAllowsParking } from '../../../terminal/provider-snapshots/terminal-provider-snapshot-capability'
+} from '@/components/terminal/provider-snapshots/terminal-provider-gone-sessions'
+import { terminalProviderAllowsParking } from '@/components/terminal/provider-snapshots/terminal-provider-snapshot-capability'
 import { isEvictionExemptTerminalTab } from '../retention/terminal-eviction-exempt-tabs'
 import { startParkedTerminalByteWatcher } from './parked-terminal-byte-watcher'
 import {
