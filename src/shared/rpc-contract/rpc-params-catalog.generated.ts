@@ -458,6 +458,7 @@ import {
   ScreencastUnsubscribe
 } from './browser/browser-screencast-params'
 import { BrowserOpenUrlParams, BrowserTabCreateParams } from './browser/browser-tab-create-params'
+import { ChatMoveCheckParams } from './chat-move/chat-move-check'
 import {
   ChatMoveCreateParams,
   ChatMoveDiscardParams,
@@ -482,6 +483,7 @@ import { UiMutateOrcaHookTrust } from './client-ui/client-ui-hook-trust-params'
 import { UiSetWorkspaceNotificationMuted } from './client-ui/client-ui-notification-mute-params'
 import { FeatureInteractionIdParam, UiUpdate } from './client-ui/client-ui-params'
 import { ClientWorkspaceViewParams } from './client-ui/client-workspace-view-params'
+import { MobileAnnouncementsSeenParams } from './client-ui/mobile-announcements-params'
 import { SidebarSessionBeginParams } from './client-ui/sidebar-session-params'
 import { ClientWriteAnswer } from './client-writes/client-write-params'
 import {
@@ -1928,6 +1930,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'browser.wait': Wait,
   'browser.zoom': PageZoom,
   'chatMove.cancel': ChatMoveIdentity,
+  'chatMove.check': ChatMoveCheckParams,
   'chatMove.create': ChatMoveCreateParams,
   'chatMove.decision': ChatMoveIdentity,
   'chatMove.discard': ChatMoveDiscardParams,
@@ -2373,6 +2376,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'mcpServers.signIn.wait': McpServerSignInWait,
   'mcpServers.signOut': McpServerTarget,
   'mcpServers.update': McpServerUpdate,
+  'mobileAnnouncements.seen': MobileAnnouncementsSeenParams,
   'mobileRelay.hosts.list': null,
   'mobileRelay.hosts.unwatchRows': null,
   'mobileRelay.hosts.worktrees': MobileRelayHostWorktreesParamsSchema,

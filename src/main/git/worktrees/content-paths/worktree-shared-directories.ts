@@ -11,8 +11,8 @@ import type { GitRuntimeOptions } from '../../command-runner/git-runtime-options
 import { hasCheckoutOnlyArchiveHook } from '../../../workspace-hooks/checkout-only-archive-hook'
 import { getEffectiveHooksFromConfig } from '../../../workspace-hooks/effective-hook-config'
 import { loadHooksAsync, readHooksFileAsync } from '../../../workspace-hooks/hooks'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
+import type { Repo } from '#shared/repository/repo-types'
+import { mapWithConcurrency } from '#shared/concurrency/map-with-concurrency'
 
 const CONFIGURED_SHARED_DIRECTORIES_CACHE_TTL_MS = 30_000
 const CONFIG_READ_FAILURE_TTL_MS = 2_000

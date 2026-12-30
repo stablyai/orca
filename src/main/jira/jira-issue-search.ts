@@ -47,7 +47,7 @@ async function readIssuesForClient(
   limit: number,
   agileFields: JiraAgileFieldIds,
   signal: AbortSignal,
-  laterPagesSignal: AbortSignal
+  laterPagesSignal: AbortSignal | undefined
 ): Promise<JiraIssue[]> {
   if ('jql' in query) {
     try {
@@ -282,7 +282,8 @@ async function runIssueSearch(
               safeLimit,
               agileFields,
               requestSignal,
-              laterPagesSignal
+              // A strict caller takes what it gets for the whole answer, so no page may be left out.
+              strict ? undefined : laterPagesSignal
             )
           } catch (error) {
             if (requestSignal.aborted) {

@@ -12,7 +12,8 @@ const hostFields = [
   'botSidebarFolders',
   'threadNotificationSnoozes',
   'threadRecords',
-  'threadRecordsFloor'
+  'threadRecordsFloor',
+  'mobileAnnouncementsSeen'
 ] as const
 
 /** Host-only writes should not make every renderer rebuild its repo state. */

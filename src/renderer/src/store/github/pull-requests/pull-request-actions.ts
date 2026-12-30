@@ -1,10 +1,10 @@
 import type { AppStoreGet, AppStoreSet } from '../../types'
 import type { GitHubSlice } from '../github-slice-contract'
-import type { PRInfo } from '../../../../../shared/github/pull-requests/pull-request-types'
+import type { PRInfo } from '#shared/github/pull-requests/pull-request-types'
 import type { GitHubPRFallbackSource } from '../cache/cache-model'
 import { getHostedReviewCacheKey } from '../../slices/hosted-review/hosted-review-cache-identity'
 import { findRepoForGitHubOwner } from '../repositories/repository-routing'
-import { getGitHubRepoCacheKey } from '../../../../../shared/github/cache/github-cache-key'
+import { getGitHubRepoCacheKey } from '#shared/github/cache/github-cache-key'
 import { isFresh } from '../cache/cache-policy'
 import {
   buildGitHubPRRefreshStateClearToken,
@@ -17,13 +17,13 @@ import {
   prRequestGenerations,
   type InflightPR
 } from '../requests/request-coordination'
-import { sharedPromiseSettlementWaiters } from '../../../../../shared/concurrency/promise-settlement-waiters'
+import { sharedPromiseSettlementWaiters } from '#shared/concurrency/promise-settlement-waiters'
 import { getGitHubSourceTarget, settingsForGitHubRepoOwner } from '../work-items/work-item-routing'
 import { captureLinkedReviewClearScope, clearLinkedReview } from './linked-review-clear'
-import { shouldClearDivergedLinkedMergedPR } from '../../../../../shared/github/pull-requests/refresh/linked-pr-staleness'
+import { shouldClearDivergedLinkedMergedPR } from '#shared/github/pull-requests/refresh/linked-pr-staleness'
 import { startPullRequestLookup } from './pull-request-execution'
 import { findWorktreeById } from '../refresh/worktree-refresh'
-import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 
 export const createPullRequestActions = (
   set: AppStoreSet,

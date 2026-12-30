@@ -165,6 +165,10 @@ const HOST_OWNED_SETTINGS = {
   codexTerminalServerIsolation: hostSwitch(true),
   providerAccountOrder: hostSetting(() => ProviderAccountOrderSchema, {}),
   automaticAccountSwitching: hostSwitch(false),
+  automaticAccountSwitchingByProvider: hostSetting(
+    () => z.partialRecord(z.enum(AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS), z.boolean()),
+    {}
+  ),
   pausedAccounts: hostSetting(() => PausedAccountsSchema, {}),
   deleteChatHistoryWithWorkspace: hostSwitch(false),
   deleteOrcaChatsWithWorkspace: hostSwitch(false),

@@ -1,10 +1,10 @@
-import { normalizeCompatibleAgentTitleForOwner } from '../../../../../shared/agent-status/title/agent-title-owner'
+import { normalizeCompatibleAgentTitleForOwner } from '#shared/agent-status/title/agent-title-owner'
 import {
   isNormalizedAgentTitleStamp,
   normalizeTerminalTitle
-} from '../../../../../shared/agent-status/title/agent-title-status'
-import { resolveExplicitTerminalTitleAgentType } from '../../../../../shared/agent-status/title/terminal-title-agent-type'
-import type { AgentType } from '../../../../../shared/agent-status/contracts/agent-status-types'
+} from '#shared/agent-status/title/agent-title-status'
+import { resolveExplicitTerminalTitleAgentType } from '#shared/agent-status/title/terminal-title-agent-type'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
 
 /** Normalize display title using resolved compatible ownership instead of raw wrapper text. */
 export function resolvePaneDisplayTitle(

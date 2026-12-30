@@ -2,7 +2,7 @@ import type {
   AntigravityChatAuth,
   AntigravityChatSignInState,
   AntigravityChatSignInStatus
-} from '../../../../../shared/agent-accounts/antigravity/antigravity-account-types'
+} from '#shared/agent-accounts/antigravity/antigravity-account-types'
 
 export type SettledAntigravityAuth = {
   runtimeId: string | undefined

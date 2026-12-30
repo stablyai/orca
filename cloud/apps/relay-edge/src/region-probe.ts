@@ -16,9 +16,9 @@ import { metric, requestPlace } from './metrics'
 import { admitPreAuth } from './preauth'
 
 // Under the desktop's own probe timeout (1.5 s), so a slow object reads as unreachable there too.
-export const REGION_PROBE_TIMEOUT_MS = 1_200
+const REGION_PROBE_TIMEOUT_MS = 1_200
 
-export function regionProbeObject(region: RelayRegion): string {
+function regionProbeObject(region: RelayRegion): string {
   return `probe:${REGION_LOCATION_HINT[region]}`
 }
 

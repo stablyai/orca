@@ -97,12 +97,12 @@ function registerImportSourceHandlers(ipc: IpcHandleRegistrar): void {
       const folder = await import('../../browser/import/browser-import-folder')
       return mode === 'counts'
         ? folder.previewImportFolderCounts(sender, id)
-        : folder.previewImportFolder(sender, id)
+        : folder.previewImportFolder(sender, id, mode === 'allow-pending' ? mode : 'review')
     }
   )
   ipc.handle(
     'browser:session:previewImportBrowser',
-    async ({ sender }, family: unknown, directory: unknown) => {
+    async ({ sender }, family: unknown, directory: unknown, mode?: unknown) => {
       if (
         !isTrustedBrowserRenderer(sender) ||
         typeof family !== 'string' ||
@@ -111,7 +111,12 @@ function registerImportSourceHandlers(ipc: IpcHandleRegistrar): void {
         return {}
       }
       const { previewImportBrowser } = await import('../../browser/import/browser-import-preview')
-      return previewImportBrowser(family, directory, sender.id)
+      return previewImportBrowser(
+        family,
+        directory,
+        sender,
+        mode === 'extensionNames' ? mode : 'preview'
+      )
     }
   )
 
