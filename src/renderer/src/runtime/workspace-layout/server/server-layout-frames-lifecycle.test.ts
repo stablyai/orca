@@ -517,44 +517,42 @@ describe('paired server layout frames lifecycle', () => {
     expect(store.getState().editorDrafts[shown!.id]).toBe('stored')
   })
 
-  it('replays and refreshes session.tabs once on frame flush when a desktop-hosted browser tab still lacks placement', async () => {
+  it('replays and refreshes session.tabs once on frame flush, waits for snapshot freshness, and prunes removed workspaces', async () => {
     const store = harness.mirroredStore()
     harness.setServers(store, [{ ...CAPABLE, remoteClient: true }])
     const key = sessionTabsFreshnessKey(ENV, WT)
-    latestSessionTabsSnapshotByWorktree.set(key, {
-      publicationEpoch: 'epoch-1',
-      snapshotVersion: 4
-    })
     harness.install(store)
     const stream = mocks.streams!.openTo(ENV)
     const sender = mainLayoutFrameSender()
-    const layout: PublishedWorkspaceLayout = {
-      ...serverLayout([
-        {
-          ...serverTerminalTab('browser-1', LEAF_ID, 'p'),
-          kind: 'browser',
-          entityId: 'browser-1',
-          terminal: undefined
-        }
-      ]),
-      browserTabs: [
-        {
-          id: 'browser-1',
-          createdAt: NOW,
-          pageIds: ['page-1'],
-          clientHost: { browserHostClientId: 'desktop-own', savedAt: NOW }
-        }
-      ]
+    const send = async (layouts: Record<string, PublishedWorkspaceLayout>, seq: number) =>
+      void (mocks.streams!.send(stream, senderSnapshot(sender, layouts, seq)), await settle())
+    const tab = {
+      ...serverTerminalTab('browser-1', LEAF_ID, 'p'),
+      kind: 'browser' as const,
+      entityId: 'browser-1',
+      terminal: undefined
     }
-    mocks.streams!.send(stream, senderSnapshot(sender, { [WT]: layout }, 1))
+    const bt = {
+      id: 'browser-1',
+      createdAt: NOW,
+      pageIds: ['page-1'],
+      clientHost: { browserHostClientId: 'desktop-own', savedAt: NOW }
+    }
+    const layout: PublishedWorkspaceLayout = { ...serverLayout([tab]), browserTabs: [bt] }
+    await send({ [WT]: layout }, 1)
+    expect(mocks.refreshCalls).toHaveLength(0)
+    const snap = { publicationEpoch: 'epoch-1', snapshotVersion: 4 }
+    latestSessionTabsSnapshotByWorktree.set(key, snap)
+    redrawServerLayoutWorkspace(ENV, WT)
     await settle()
-    expect(replayableSessionTabsSnapshotByWorktree.get(key)).toEqual({
-      publicationEpoch: 'epoch-1',
-      snapshotVersion: 4
-    })
-    expect(mocks.refreshCalls).toEqual([{ environmentId: ENV, worktreeId: WT }])
-    mocks.streams!.send(stream, senderSnapshot(sender, { [WT]: layout }, 2))
-    await settle()
+    expect([replayableSessionTabsSnapshotByWorktree.get(key), mocks.refreshCalls]).toEqual([
+      snap,
+      [{ environmentId: ENV, worktreeId: WT }]
+    ])
+    await send({ [WT]: layout }, 2)
     expect(mocks.refreshCalls).toHaveLength(1)
+    await send({}, 3)
+    await send({ [WT]: layout }, 4)
+    expect(mocks.refreshCalls).toHaveLength(2)
   })
 })

@@ -174,36 +174,29 @@ describe('adoptFrameDrawnClientHostedBrowserHandles', () => {
 
   it('legacy apply-browser-records and frame-drawn adoption set placedHere only for own host and clear it on explicit foreign host', () => {
     const empty = createTestStore().getState()
-    const ownPatch = applyWebSessionTabsSnapshotWithContext(
+    const own = applyWebSessionTabsSnapshotWithContext(
       empty,
       makeSnapshot('desktop-own', 1, 1),
       ENV,
       10
     )
-    expect(ownPatch.remoteBrowserPageHandlesByPageId?.['page-dev']).toMatchObject({
+    expect(own.remoteBrowserPageHandlesByPageId?.['page-dev']).toMatchObject({
       environmentId: ENV,
       remotePageId: 'page-dev',
       placedHere: true
     })
     expect(mocks.reclaimed).toEqual([ENV])
-
     mocks.reclaimed.length = 0
-    // Explicit foreign host ID must clear historical placedHere and never reclaim on either path.
-    const foreignSnap = makeSnapshot('desktop-other', 2, 2)
-    const legacyForeign = applyWebSessionTabsSnapshotWithContext(
-      { ...empty, ...ownPatch },
-      foreignSnap,
-      ENV,
-      20
-    )
-    const frameForeign = adoptFrameDrawnClientHostedBrowserHandles(
-      makeState(ownPatch.remoteBrowserPageHandlesByPageId?.['page-dev']),
-      foreignSnap,
+    const foreign = makeSnapshot('desktop-other', 2, 2)
+    const p1 = applyWebSessionTabsSnapshotWithContext({ ...empty, ...own }, foreign, ENV, 20)
+    const p2 = adoptFrameDrawnClientHostedBrowserHandles(
+      makeState(own.remoteBrowserPageHandlesByPageId?.['page-dev']),
+      foreign,
       ENV,
       WT
     )
-    expect(legacyForeign.remoteBrowserPageHandlesByPageId?.['page-dev']?.placedHere).toBeUndefined()
-    expect(frameForeign.remoteBrowserPageHandlesByPageId?.['page-dev']?.placedHere).toBeUndefined()
+    expect(p1.remoteBrowserPageHandlesByPageId?.['page-dev']?.placedHere).toBeUndefined()
+    expect(p2.remoteBrowserPageHandlesByPageId?.['page-dev']?.placedHere).toBeUndefined()
     expect(mocks.reclaimed).toEqual([])
   })
 })

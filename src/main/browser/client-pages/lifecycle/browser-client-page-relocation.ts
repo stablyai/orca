@@ -109,27 +109,6 @@ export function startTrackedWakeEntry(
   entry.promise = run(entry).finally(() => waking.get(id) === entry && waking.delete(id))
   return (waking.set(id, entry), entry)
 }
-const canJoinRestrictedWake = (
-  deps: WakePlanDeps,
-  existing: WakeEntry,
-  id: string,
-  targetId?: number,
-  expectedGen?: number
-): boolean => {
-  const live = deps.host.pages.get(id)
-  const freed = deps.freed.get(id)
-  const gen = live?.generation ?? freed?.inventory.pageHostGeneration
-  const assigned = existing.targetRendererWebContentsId ?? freed?.rendererWebContentsId
-  return Boolean(
-    gen !== undefined &&
-    matchesGen(gen, expectedGen) &&
-    !deps.host.failedPages.has(id) &&
-    !live?.retiring &&
-    (!live || targetId === undefined || onTarget(live, targetId)) &&
-    (targetId === undefined || assigned === undefined || assigned === targetId)
-  )
-}
-
 function resolveFreedOrDeferred(
   deps: WakePlanDeps,
   id: string,
@@ -141,36 +120,52 @@ function resolveFreedOrDeferred(
 ): Promise<boolean> | null {
   const { host } = deps
   const freed = deps.freed.get(id)
+  const badTarget = targetId !== undefined && !canSelect(host, targetId)
   if (freed) {
-    const foreign =
-      freedOnly &&
-      targetId !== undefined &&
-      freed.rendererWebContentsId !== undefined &&
-      freed.rendererWebContentsId !== targetId
-    return !matchesGen(freed.inventory.pageHostGeneration, expectedGen) ||
-      (targetId !== undefined && !canSelect(host, targetId)) ||
-      (freedOnly && host.failedPages.has(id)) ||
-      foreign
-      ? null
-      : settleOk(deps.remake(id, targetId))
+    const owner = freed.rendererWebContentsId
+    const blocked =
+      !matchesGen(freed.inventory.pageHostGeneration, expectedGen) ||
+      badTarget ||
+      (freedOnly &&
+        (host.failedPages.has(id) ||
+          (targetId !== undefined && owner !== undefined && owner !== targetId)))
+    return blocked ? null : settleOk(deps.remake(id, targetId))
   }
   const deferred = host.deferredPages.get(id)
-  if (
-    waited ||
-    !deferred ||
-    !matchesGen(deferred.pageHostGeneration, expectedGen) ||
-    (targetId !== undefined && !canSelect(host, targetId))
-  ) {
+  if (waited || !deferred || !matchesGen(deferred.pageHostGeneration, expectedGen) || badTarget) {
     return null
   }
-  return (async () => {
-    const signal = deps.signal()
-    await deps.waitDeferred(id, signal)
-    return signal.aborted
-      ? false
-      : ((await resolveWakePlan(deps, id, targetId, expectedGen, retried, freedOnly, true)) ??
-          false)
-  })().catch(() => false)
+  const signal = deps.signal()
+  return deps
+    .waitDeferred(id, signal)
+    .then(() =>
+      signal.aborted
+        ? false
+        : (resolveWakePlan(deps, id, targetId, expectedGen, retried, freedOnly, true) ?? false)
+    )
+    .catch(() => false)
+}
+
+function canJoinRestrictedWake(
+  deps: WakePlanDeps,
+  id: string,
+  ex: WakeEntry,
+  targetId?: number,
+  expectedGen?: number
+): boolean {
+  const { host } = deps
+  const live = host.pages.get(id)
+  const freed = deps.freed.get(id)
+  const gen = live?.generation ?? freed?.inventory.pageHostGeneration
+  const owner = ex.targetRendererWebContentsId ?? freed?.rendererWebContentsId
+  return (
+    gen !== undefined &&
+    matchesGen(gen, expectedGen) &&
+    !host.failedPages.has(id) &&
+    !live?.retiring &&
+    (!live || targetId === undefined || onTarget(live, targetId)) &&
+    (targetId === undefined || owner === undefined || owner === targetId)
+  )
 }
 
 export function resolveWakePlan(
@@ -195,7 +190,7 @@ export function resolveWakePlan(
   if (existing) {
     if (freedOnly) {
       // Join a compatible wake without mutating a skipReopen command's navigation intent.
-      return canJoinRestrictedWake(deps, existing, id, targetId, expectedGen)
+      return canJoinRestrictedWake(deps, id, existing, targetId, expectedGen)
         ? settleOk(existing.promise)
         : null
     }

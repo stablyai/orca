@@ -5,14 +5,10 @@ import { useAppStore } from '@/store/index'
 import { annotateBrowserPageHandles } from '@/store/slices/browser/hosts/browser-initialization-presentation-ownership'
 import { useClientHostedPageAttachment } from './use-client-hosted-page-attachment'
 
-type Viewer = 'own-computer' | 'teammate' | null
-type Wake = {
-  onMounted: () => void
-  onUnavailable: () => void
-  options?: { freedOnly?: boolean }
-  stopped: boolean
-}
-
+type V = 'own-computer' | 'teammate' | null
+type Fn = () => void
+type Opts = { freedOnly?: boolean }
+type Wake = { onMounted: Fn; onUnavailable: Fn; options?: Opts; stopped: boolean }
 const m = vi.hoisted(() => {
   const wakes: Wake[] = []
   const outcomes: string[] = []
@@ -20,24 +16,18 @@ const m = vi.hoisted(() => {
     wakes,
     outcomes,
     shown: true,
-    shownCbs: new Set<() => void>(),
+    attached: false,
+    shownCbs: new Set<Fn>(),
     refresh: vi.fn<() => Promise<void>>(async () => {}),
-    readViewer: vi.fn<() => Promise<Viewer>>(async () => 'own-computer'),
-    viewerCbs: new Set<(e: { environmentId: string; viewer: Viewer }) => void>()
+    readViewer: vi.fn<() => Promise<V>>(async () => 'own-computer'),
+    viewerCbs: new Set<(e: { environmentId: string; viewer: V }) => void>()
   }
 })
-
 vi.mock('../../host-guest/client-pages/browser-client-page-renderer-installation', () => ({
-  hasAttachedBrowserClientPage: () => false,
-  wakeBrowserClientPage: (
-    _p: unknown,
-    onMounted: () => void,
-    onUnavailable: () => void,
-    options?: { freedOnly?: boolean }
-  ) => {
+  hasAttachedBrowserClientPage: () => m.attached,
+  wakeBrowserClientPage: (_p: unknown, onMounted: Fn, onUnavailable: Fn, options?: Opts) => {
     const c: Wake = { onMounted, onUnavailable, options, stopped: false }
-    m.wakes.push(c)
-    return () => void (c.stopped = true)
+    return (m.wakes.push(c), () => void (c.stopped = true))
   }
 }))
 vi.mock('../../host-guest/client-pages/browser-client-page-freed-pages', () => ({
@@ -46,7 +36,7 @@ vi.mock('../../host-guest/client-pages/browser-client-page-freed-pages', () => (
 }))
 vi.mock('../../host-guest/client-pages/browser-client-page-paint-retention', () => ({
   isBrowserClientPageContainerShown: () => m.shown,
-  whenBrowserClientPageContainerShown: (_el: HTMLElement, cb: () => void) =>
+  whenBrowserClientPageContainerShown: (_el: HTMLElement, cb: Fn) =>
     m.shown ? (cb(), () => {}) : (m.shownCbs.add(cb), () => void m.shownCbs.delete(cb))
 }))
 vi.mock('@/runtime/browser/client-hosting/restored-client-hosted-browser-host-attach', () => ({
@@ -62,16 +52,31 @@ vi.mock('@/diagnostics/telemetry/remote-outcome-telemetry', () => ({
 const ENV = 'env-1'
 const PAGE = 'page-1'
 const UNAVAIL = 'browser_client_page_renderer_visible_page_unavailable'
+const GUEST_UNAVAIL = 'browser_client_page_guest_unavailable'
+const LIVE = {
+  runtimeId: 'rt-1',
+  rendererGraphEpoch: 0,
+  graphStatus: 'ready' as const,
+  authoritativeWindowId: null,
+  liveTabCount: 0,
+  liveLeafCount: 0
+}
+const P3 = {
+  kind: 'client' as const,
+  browserHostClientId: 'desktop-own',
+  browserHostGeneration: 1,
+  pageHostGeneration: 3
+}
 const flush = async () => {
   for (let i = 0; i < 6; i++) {
     await Promise.resolve()
   }
 }
-const step = (fn: () => void) => act(async () => void (fn(), await flush()))
-const mount = (pageId = PAGE, runtimeEnvironmentId = ENV) =>
+const step = (fn: Fn) => act(async () => void (fn(), await flush()))
+const mount = (p = PAGE, runtimeEnvironmentId = ENV) =>
   renderHook(() =>
     useClientHostedPageAttachment(
-      pageId,
+      p,
       vi.fn(),
       { current: null },
       {
@@ -81,150 +86,162 @@ const mount = (pageId = PAGE, runtimeEnvironmentId = ENV) =>
       }
     )
   )
-const setContact = (envId: string, up: boolean) => {
-  const map = new Map(useAppStore.getState().runtimeStatusByEnvironmentId)
-  map.set(envId, {
-    status: up
-      ? {
-          runtimeId: 'rt-1',
-          rendererGraphEpoch: 0,
-          graphStatus: 'ready',
-          authoritativeWindowId: null,
-          liveTabCount: 0,
-          liveLeafCount: 0
-        }
-      : null,
-    checkedAt: 1
-  })
-  useAppStore.setState({ runtimeStatusByEnvironmentId: map })
-}
+const setContact = (id: string, up: boolean) =>
+  useAppStore.setState((s) => ({
+    runtimeStatusByEnvironmentId: new Map(s.runtimeStatusByEnvironmentId).set(id, {
+      status: up ? LIVE : null,
+      checkedAt: 1
+    })
+  }))
+const show = () => Array.from(m.shownCbs).forEach((cb) => (m.shownCbs.delete(cb), cb()))
+const emitV = (environmentId: string, viewer: V) =>
+  act(() => Array.from(m.viewerCbs).forEach((cb) => cb({ environmentId, viewer })))
 
 describe('client-hosted page attachment recovery lifecycle', () => {
   let el: HTMLDivElement
   beforeEach(() => {
     m.wakes.length = m.outcomes.length = 0
-    m.shown = true
+    Object.assign(m, { shown: true, attached: false })
     m.shownCbs.clear()
     m.viewerCbs.clear()
     m.refresh.mockReset().mockResolvedValue(undefined)
     m.readViewer.mockReset().mockResolvedValue('own-computer')
     el = document.body.appendChild(document.createElement('div'))
-    const handles = {
-      [PAGE]: {
-        environmentId: ENV,
-        remotePageId: PAGE,
-        placement: {
-          kind: 'client' as const,
-          browserHostClientId: 'desktop-own',
-          browserHostGeneration: 1,
-          pageHostGeneration: 3
-        }
-      }
-    }
-    annotateBrowserPageHandles(handles, [PAGE])
-    useAppStore.setState({ remoteBrowserPageHandlesByPageId: handles })
+    const handles = { [PAGE]: { environmentId: ENV, remotePageId: PAGE, placement: P3 } }
+    useAppStore.setState({
+      remoteBrowserPageHandlesByPageId: annotateBrowserPageHandles(handles, [PAGE])
+    })
     setContact(ENV, true)
+    const onViewer = (cb: (e: { environmentId: string; viewer: V }) => void) => (
+      m.viewerCbs.add(cb),
+      () => void m.viewerCbs.delete(cb)
+    )
     vi.stubGlobal('window', {
       api: {
         runtimeEnvironments: {
           browserClientHostViewer: () => m.readViewer(),
-          onBrowserClientHostViewerChanged: (
-            cb: (e: { environmentId: string; viewer: Viewer }) => void
-          ) => (m.viewerCbs.add(cb), () => void m.viewerCbs.delete(cb))
+          onBrowserClientHostViewerChanged: onViewer
         }
       }
     })
   })
   afterEach(() => void (cleanup(), el.remove(), vi.unstubAllGlobals()))
 
-  it('bounds repeated reopen failures to 1 freedOnly wake and preserves Reload across Stop', async () => {
-    const gate = Promise.withResolvers<void>()
-    m.refresh.mockReturnValueOnce(gate.promise)
-    const { result } = mount()
+  it('bounds reopen failures, preserves Reload across Stop, fences hide/contact/late-mounts, and shares 1 viewer listener', async () => {
+    const { result: r } = mount()
+    const doIntent = (i: 'stop' | 'reload') =>
+      act(() => r.current.reloadRecovery.onGuestMissing?.(i))
+    const wake = (h = r, g = 3) => act(() => void h.current.wakeWhenShown(el, g, UNAVAIL))
+    const lose = () => act(() => r.current.recoverLostGuest(el, 3))
+    const rev = () => r.current.remountRevision
+    const fail = (i = m.wakes.length - 1) => step(() => m.wakes[i]!.onUnavailable())
+    const done = (i = m.wakes.length - 1) => step(() => m.wakes[i]!.onMounted())
+    const missBoth = async (h = r, g = 3) => {
+      wake(h, g)
+      await fail()
+      await fail()
+      return m.wakes.at(-1)!
+    }
+    const reloadWake = () => act(() => void (doIntent('reload'), wake()))
+    const reloadLose = () => act(() => void (doIntent('reload'), lose()))
 
-    act(() => result.current.recoverLostGuest(el, 3))
-    act(() => void (m.wakes[0]!.onMounted(), result.current.setAttachmentError(null)))
-    act(() => result.current.recoverLostGuest(el, 3))
-    expect([
-      m.wakes.length,
-      m.wakes[0]?.options,
-      result.current.attachmentError,
-      m.outcomes
-    ]).toEqual([
-      1,
-      { freedOnly: true },
-      'browser_client_page_guest_unavailable',
-      ['client_hosted_page_recover_wake_failed']
-    ])
-
-    act(() => result.current.reloadRecovery.onGuestMissing?.('reload'))
-    act(() => void result.current.wakeWhenShown(el, 3, UNAVAIL))
-    act(() => result.current.reloadRecovery.onGuestMissing?.('stop'))
-    expect(m.wakes[1]?.stopped).toBe(true)
-    expect(result.current.reloadRecovery.onGuestMissing).toBeDefined()
-    act(() => result.current.reloadRecovery.onGuestMissing?.('reload'))
-    expect(result.current.remountRevision).toBe(3)
-
-    act(() => void result.current.wakeWhenShown(el, 3, UNAVAIL))
-    await step(() => m.wakes[2]!.onUnavailable())
-    act(() => result.current.reloadRecovery.onGuestMissing?.('stop'))
-    gate.resolve()
-    await act(flush)
+    // 1. Bounded unmarked-loss freedOnly + Stop/Reload + generation-scoped telemetry.
+    act(() => void (lose(), m.wakes[0]!.onMounted(), r.current.setAttachmentError(null), lose()))
+    expect(m.wakes.map((w) => w.options)).toEqual([{ freedOnly: true }])
+    expect(r.current.attachmentError).toBe(GUEST_UNAVAIL)
+    expect(m.outcomes).toEqual(['client_hosted_page_recover_wake_failed'])
+    act(() => void (doIntent('reload'), wake(), doIntent('stop')))
+    expect(m.wakes[1]?.stopped && Boolean(r.current.reloadRecovery.onGuestMissing)).toBe(true)
+    const g0 = Promise.withResolvers<void>()
+    m.refresh.mockReturnValueOnce(g0.promise)
+    reloadWake()
+    expect(rev()).toBe(3)
+    await fail()
+    await step(() => (doIntent('stop'), g0.resolve()))
     expect(m.wakes).toHaveLength(3)
-    act(() => result.current.reloadRecovery.onGuestMissing?.('reload'))
-    expect(result.current.remountRevision).toBe(4)
-  })
+    m.outcomes.length = 0
+    act(() => void (reloadLose(), doIntent('stop'), r.current.noteSettledNavigation(4)))
+    reloadLose()
+    act(() => void (m.wakes.at(-1)!.onMounted(), r.current.setAttachmentError(null)))
+    act(() => r.current.noteSettledNavigation(4))
+    expect(m.outcomes).toEqual([])
 
-  it('fences hide/contact loss during final wake, records ok on settled nav, and shares 1 viewer listener', async () => {
-    const { result } = mount()
-    act(() => void result.current.wakeWhenShown(el, 3, UNAVAIL))
-    await step(() => m.wakes[0]!.onUnavailable())
+    // 2. Hide/contact fencing during final wake + settled nav ok + viewer catch-up + 1 shared bridge.
+    reloadWake()
+    await fail()
     m.shown = false
-    await step(() => m.wakes[1]!.onUnavailable())
-    expect([
-      m.wakes[0]?.stopped,
-      result.current.attachmentError,
-      m.outcomes,
-      m.shownCbs.size
-    ]).toEqual([true, null, [], 1])
-
-    m.shown = true
-    await step(() => Array.from(m.shownCbs).forEach((cb) => (m.shownCbs.delete(cb), cb())))
-    act(() => setContact(ENV, false))
-    await step(() => m.wakes[2]!.onMounted())
-    expect([result.current.remountRevision, m.outcomes]).toEqual([0, []])
-
-    await step(() => setContact(ENV, true))
-    act(() => void (m.wakes[3]!.onMounted(), result.current.noteSettledNavigation()))
-    expect([result.current.remountRevision, m.outcomes]).toEqual([
-      1,
-      ['client_hosted_page_recover_ok']
+    await fail()
+    expect([m.wakes[5]?.stopped, r.current.attachmentError, m.shownCbs.size]).toEqual([
+      true,
+      null,
+      1
     ])
-
-    // In-between viewer arrival + 2nd loss/return cycle via 1 shared bridge listener across 2 panes.
+    await step(() => ((m.shown = true), show()))
+    await step(() => (setContact(ENV, false), m.wakes.at(-1)!.onMounted()))
+    expect([rev(), m.outcomes]).toEqual([6, []])
+    await step(() => setContact(ENV, true))
+    act(() => void (m.wakes.at(-1)!.onMounted(), r.current.noteSettledNavigation(3)))
+    expect([rev(), m.outcomes]).toEqual([7, ['client_hosted_page_recover_ok']])
     let reads = 0
     m.readViewer.mockImplementation(async () => (++reads <= 2 ? null : 'own-computer'))
-    act(() => void result.current.wakeWhenShown(el, 3, UNAVAIL))
-    await step(() => m.wakes[4]!.onUnavailable())
-    expect(result.current.remountRevision).toBe(2)
-
+    wake()
+    await fail()
+    expect(rev()).toBe(8)
     m.readViewer.mockResolvedValue('own-computer')
     setContact('env-2', true)
     const p2 = mount('page-2', 'env-2')
-    for (const [hook, gen, i] of [
-      [result, 3, 5],
-      [p2.result, 1, 7]
-    ] as const) {
-      act(() => void hook.current.wakeWhenShown(el, gen, UNAVAIL))
-      await step(() => m.wakes[i]!.onUnavailable())
-      await step(() => m.wakes[i + 1]!.onUnavailable())
-    }
+    await missBoth(r, 3)
+    await missBoth(p2.result, 1)
     expect(m.viewerCbs.size).toBe(1)
-    act(() => {
-      for (const viewer of [null, 'own-computer'] as const) {
-        Array.from(m.viewerCbs).forEach((cb) => cb({ environmentId: ENV, viewer }))
-      }
-    })
-    expect([result.current.remountRevision, p2.result.current.remountRevision]).toEqual([3, 0])
+    emitV(ENV, null)
+    emitV(ENV, 'own-computer')
+    expect([rev(), p2.result.current.remountRevision]).toEqual([9, 0])
+
+    // 3. Offline constant-viewer waits only for contact; late mounts & freedOnly stay fenced.
+    p2.unmount()
+    const readsBefore = m.readViewer.mock.calls.length
+    act(() => void (setContact(ENV, false), (m.attached = true), wake()))
+    await fail()
+    expect([rev(), m.readViewer.mock.calls.length - readsBefore, m.viewerCbs.size]).toEqual([
+      9, 0, 0
+    ])
+    await step(() => setContact(ENV, true))
+    expect(rev()).toBe(10)
+    for (const hidden of [false, true]) {
+      m.attached = false
+      void (hidden && doIntent('reload'))
+      const late = await missBoth()
+      const [before, wakes] = [rev(), m.wakes.length]
+      m.attached = true
+      void (hidden ? (m.shown = false) : setContact(ENV, false))
+      await step(() => late.onMounted())
+      expect([rev(), m.shownCbs.size]).toEqual([before, hidden ? 1 : 0])
+      await step(() => (hidden ? ((m.shown = true), show()) : setContact(ENV, true)))
+      expect([rev(), m.wakes.length]).toEqual([before + 1, wakes])
+    }
+    act(() => void ((m.attached = false), reloadLose(), (m.shown = false)))
+    await fail()
+    await step(() => ((m.shown = true), show()))
+    expect([m.wakes.length, r.current.attachmentError]).toEqual([20, GUEST_UNAVAIL])
+    act(() => void (reloadLose(), setContact(ENV, false), (m.attached = true)))
+    await done()
+    expect(rev()).toBe(15)
+    await step(() => setContact(ENV, true))
+    expect([rev(), m.wakes.length]).toEqual([16, 21])
+
+    // 4. Viewer loss and direct distinct successor across async recovery.
+    m.attached = false
+    for (const ev of [null, 'teammate'] as const) {
+      const g = Promise.withResolvers<void>()
+      m.refresh.mockReturnValueOnce(g.promise)
+      const before = rev()
+      reloadWake()
+      await fail()
+      emitV(ENV, ev)
+      await step(() => g.resolve())
+      await fail()
+      expect(rev()).toBe(before + (ev ? 2 : 1))
+      void (!ev && (emitV(ENV, 'own-computer'), expect(rev()).toBe(before + 2)))
+    }
   })
 })

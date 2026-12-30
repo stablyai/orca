@@ -239,6 +239,9 @@ export function ClientHostedBrowserPagePane(props: Props) {
         Boolean(state.url) && !state.errorPage && !state.loadError && !state.hasCertificateFailure
       const presentDocument =
         validDocument && !browserGuestPreservesRequestedDocument(webview, state.url, pending.url)
+      const settledNav =
+        state.kind === 'navigation' ||
+        (!state.loading && (state.kind === 'stop' || state.kind === 'snapshot'))
       if (
         state.kind === 'navigation' ||
         ((state.kind === 'stop' || (state.kind === 'snapshot' && !state.loading)) && validDocument)
@@ -247,11 +250,10 @@ export function ClientHostedBrowserPagePane(props: Props) {
       }
       if (
         presentDocument &&
-        (!isBlankBrowserUrl(state.url) || isBlankBrowserUrl(pending.url)) &&
-        (state.kind === 'navigation' ||
-          (!state.loading && (state.kind === 'stop' || state.kind === 'snapshot')))
+        settledNav &&
+        (!isBlankBrowserUrl(state.url) || isBlankBrowserUrl(pending.url))
       ) {
-        noteSettledNavigation()
+        noteSettledNavigation(pageHostGeneration)
       }
       if (state.loadError) {
         loadFailureRef.current = state.loadError

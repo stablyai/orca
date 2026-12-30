@@ -4,6 +4,11 @@ import type { BrowserInitializationDelivery } from '@/runtime/web-session-tabs-s
 type Handles = Record<string, RemoteBrowserPageHandle>
 type HandleWrite = Set<string> | 'hydration'
 const writes = new WeakMap<Handles, HandleWrite>()
+const envRevisions = new Map<string, number>()
+let unannotatedRev = 0
+const bumpEnv = (id?: string) => id && envRevisions.set(id, (envRevisions.get(id) ?? 0) + 1)
+export const readBrowserPageHandlesEnvRevision = (id: string): number =>
+  (envRevisions.get(id) ?? 0) + unannotatedRev
 
 export function annotateBrowserPageHandles(
   next: Handles,
@@ -73,6 +78,7 @@ export function commitBrowserPageHandleOwnership(
     if (checkInvariant) {
       throw new Error('Browser page handle write is missing changed page IDs')
     }
+    unannotatedRev += 1
     return
   }
   const ids =
@@ -88,6 +94,10 @@ export function commitBrowserPageHandleOwnership(
   }
   const deltas = new Map<BrowserInitializationDelivery, number>()
   for (const id of ids) {
+    if (previous[id] !== next[id]) {
+      bumpEnv(previous[id]?.environmentId)
+      bumpEnv(next[id]?.environmentId)
+    }
     const before = contribution(previous[id])
     const after = contribution(next[id])
     if (before === after) {

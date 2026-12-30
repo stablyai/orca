@@ -156,15 +156,14 @@ export function whenBrowserClientPageContainerShown(
   onShown: () => void
 ): () => void {
   if (isBrowserClientPageContainerShown(container)) {
-    onShown()
-    return () => {}
+    return (onShown(), () => {})
   }
   let stopped = false
   const observers: { disconnect(): void }[] = []
   const stop = (): void => {
     if (!stopped) {
       stopped = true
-      observers.forEach((observer) => observer.disconnect())
+      observers.forEach((o) => o.disconnect())
       document.removeEventListener('visibilitychange', check)
     }
   }
@@ -175,10 +174,11 @@ export function whenBrowserClientPageContainerShown(
     }
   }
   if (typeof Node === 'undefined' || container instanceof Node) {
-    for (const Obs of [
+    const ctors = [
       typeof ResizeObserver === 'undefined' ? null : ResizeObserver,
       typeof IntersectionObserver === 'undefined' ? null : IntersectionObserver
-    ]) {
+    ]
+    for (const Obs of ctors) {
       if (Obs) {
         const obs = new Obs(check)
         obs.observe(container)
@@ -187,11 +187,9 @@ export function whenBrowserClientPageContainerShown(
     }
     if (typeof MutationObserver !== 'undefined') {
       const mo = new MutationObserver(check)
+      const opts = { attributes: true, attributeFilter: ['style', 'class', 'hidden', 'data-state'] }
       for (let el: Element | null = container; el; el = el.parentElement) {
-        mo.observe(el, {
-          attributes: true,
-          attributeFilter: ['style', 'class', 'hidden', 'data-state']
-        })
+        mo.observe(el, opts)
       }
       observers.push(mo)
     }

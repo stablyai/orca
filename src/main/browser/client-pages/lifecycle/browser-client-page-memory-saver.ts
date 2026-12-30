@@ -72,17 +72,16 @@ export class BrowserClientPageMemorySaver implements BrowserClientPageMemoryOwne
     this.settleDeferred(browserPageId)
   }
 
-  settleDeferred(browserPageId: string): void {
-    const waiter = this.deferredWaiters.get(browserPageId)
-    if (waiter) {
-      this.deferredWaiters.delete(browserPageId)
-      waiter.resolve()
+  settleDeferred(id?: string): void {
+    for (const key of id === undefined ? [...this.deferredWaiters.keys()] : [id]) {
+      this.deferredWaiters.get(key)?.resolve()
+      this.deferredWaiters.delete(key)
     }
   }
 
   cancelWakes(): void {
     this.wakeEpoch.abort()
-    this.settleAllDeferred()
+    this.settleDeferred()
   }
 
   resumeWakes(): void {
@@ -248,7 +247,7 @@ export class BrowserClientPageMemorySaver implements BrowserClientPageMemoryOwne
   async close(): Promise<void> {
     this.lifetime.abort()
     this.wakeEpoch.abort()
-    this.settleAllDeferred()
+    this.settleDeferred()
     const retirings = [...this.freed.values(), ...this.dropping.values()].map((f) => f.retiring)
     this.freed.clear()
     this.dropping.clear()
@@ -336,23 +335,13 @@ export class BrowserClientPageMemorySaver implements BrowserClientPageMemoryOwne
     })
   }
 
-  private settleAllDeferred(): void {
-    for (const waiter of this.deferredWaiters.values()) {
-      waiter.resolve()
-    }
-    this.deferredWaiters.clear()
-  }
-
   private waitDeferred(id: string, signal: AbortSignal): Promise<void> {
     if (signal.aborted || !this.host.deferredPages.has(id)) {
       return Promise.resolve()
     }
-    let waiter = this.deferredWaiters.get(id)
-    if (!waiter) {
-      waiter = Promise.withResolvers<void>()
-      this.deferredWaiters.set(id, waiter)
-    }
-    return awaitWithSignal(waiter.promise, signal)
+    const w = this.deferredWaiters.get(id) ?? Promise.withResolvers<void>()
+    this.deferredWaiters.set(id, w)
+    return awaitWithSignal(w.promise, signal)
   }
 
   private async awaitReopen(browserPageId: string, signal: AbortSignal): Promise<void> {

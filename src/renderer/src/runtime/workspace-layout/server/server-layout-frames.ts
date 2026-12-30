@@ -48,6 +48,7 @@ import {
   setPureClientServerEnvironment
 } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
 import { isClientHostedBrowserPageHandle } from '@/store/slices/browser/hosts/browser-host-state'
+import { readBrowserPageHandlesEnvRevision } from '@/store/slices/browser/hosts/browser-initialization-presentation-ownership'
 import {
   acceptReplayedWebSessionTabsSnapshot,
   latestSessionTabsSnapshotByWorktree,
@@ -55,29 +56,20 @@ import {
 } from '../../web-session-tabs-sync/state'
 import { refreshWebRuntimeSessionTabsSnapshot } from '../../web-session-tabs-sync/inventory/web-runtime-session-snapshot'
 
-function needsClientHostedPlacementRefresh(
-  state: AppState,
-  environmentId: string,
-  worktreeId: string
-): boolean {
-  return (state.browserTabsByWorktree[worktreeId] ?? []).some(
-    (tab) =>
-      tab.clientHost?.desktopOnly !== true &&
-      (state.browserPagesByWorkspace[tab.id] ?? []).some((page) => {
-        const handle = state.remoteBrowserPageHandlesByPageId[page.id]
-        return (
-          page.browserRuntimeEnvironmentId !== null &&
-          (!handle || handle.environmentId === environmentId) &&
-          Boolean(
-            tab.clientHost ||
-            page.remoteBrowserPageClientHosted ||
-            (handle && isClientHostedBrowserPageHandle(handle))
-          ) &&
-          (!handle?.placement || handle.restoredFromSession === true)
-        )
+const needsClientHostedPlacementRefresh = (s: AppState, envId: string, wtId: string): boolean =>
+  (s.browserTabsByWorktree[wtId] ?? []).some(
+    (t) =>
+      t.clientHost?.desktopOnly !== true &&
+      (s.browserPagesByWorkspace[t.id] ?? []).some((p) => {
+        const h = s.remoteBrowserPageHandlesByPageId[p.id]
+        const own = p.browserRuntimeEnvironmentId !== null && (!h || h.environmentId === envId)
+        const c =
+          t.clientHost ||
+          p.remoteBrowserPageClientHosted ||
+          (h && isClientHostedBrowserPageHandle(h))
+        return Boolean(own && c && (!h?.placement || h.restoredFromSession === true))
       })
   )
-}
 
 /** Every workspace this window mirrors from this server, visited or not: its frames are the only source of its tabs. */
 function serverDraws(environmentId: string): (state: AppState) => (key: string) => boolean {
@@ -164,13 +156,13 @@ function openServerFrames(
   }
   // Bound once the sync exists: a stream refused while opening hands back before then.
   let releaseShown = (): void => {}
-  const replayedClientPlacementWorktrees = new Set<string>()
-  const checkedClientPlacementHandles = new Map<string, unknown>()
+  const replayed = new Set<string>()
+  const checkedRev = new Map<string, number>()
   const handBack = (notifyMainUnfreeze = false): void => {
     live = false
     selectForFrame = undefined
-    replayedClientPlacementWorktrees.clear()
-    checkedClientPlacementHandles.clear()
+    replayed.clear()
+    checkedRev.clear()
     pureFreeze.unfreeze(notifyMainUnfreeze)
     handover.close()
     handover = startHandover()
@@ -207,13 +199,16 @@ function openServerFrames(
     translate: (frame) => {
       const translated = translator.translate(frame)
       if (translated.type === 'snapshot') {
-        translated.workspaces.forEach((ws) => checkedClientPlacementHandles.set(ws.key, null))
+        const liveKeys = new Set(translated.workspaces.map((ws) => ws.key))
+        replayed.forEach((k) => !liveKeys.has(k) && replayed.delete(k))
+        checkedRev.clear()
       } else if (translated.type === 'workspace') {
-        checkedClientPlacementHandles.set(translated.key, null)
+        checkedRev.delete(translated.key)
       } else if (translated.type === 'records') {
-        translated.workspaces
-          .filter((c) => c.change !== 'records' || c.tabs || c.browserTabs)
-          .forEach((c) => checkedClientPlacementHandles.set(c.key, null))
+        for (const c of translated.workspaces) {
+          void (c.change === 'removed' && replayed.delete(c.key))
+          void ((c.change !== 'records' || c.tabs || c.browserTabs) && checkedRev.delete(c.key))
+        }
       }
       // A tab this desktop created that the server now lists is the server's from here on.
       const listed = translator.keys()
@@ -240,23 +235,21 @@ function openServerFrames(
       translator.markHydrated(keys)
       awaited.noteDrawn(keys)
       const state = store.getState()
-      const handles = state.remoteBrowserPageHandlesByPageId
+      const envRev = readBrowserPageHandlesEnvRevision(environmentId)
       for (const key of keys) {
-        if (
-          !checkedClientPlacementHandles.has(key) ||
-          checkedClientPlacementHandles.get(key) === handles
-        ) {
+        const fresh = latestSessionTabsSnapshotByWorktree.has(
+          sessionTabsFreshnessKey(environmentId, key)
+        )
+        if (replayed.has(key) || checkedRev.get(key) === envRev || !fresh) {
           continue
         }
-        checkedClientPlacementHandles.set(key, handles)
-        if (
-          !replayedClientPlacementWorktrees.has(key) &&
-          latestSessionTabsSnapshotByWorktree.has(sessionTabsFreshnessKey(environmentId, key)) &&
-          needsClientHostedPlacementRefresh(state, environmentId, key)
-        ) {
-          replayedClientPlacementWorktrees.add(key)
+        if (needsClientHostedPlacementRefresh(state, environmentId, key)) {
+          replayed.add(key)
+          checkedRev.delete(key)
           acceptReplayedWebSessionTabsSnapshot(environmentId, key)
           void refreshWebRuntimeSessionTabsSnapshot(environmentId, key, { background: true })
+        } else {
+          checkedRev.set(key, envRev)
         }
       }
     },
@@ -275,7 +268,7 @@ function openServerFrames(
     const added = live ? regate() : []
     showHeld()
     if (added.length > 0) {
-      added.forEach((key) => checkedClientPlacementHandles.set(key, null))
+      added.forEach((key) => checkedRev.delete(key))
       // The mirror may have drawn them meanwhile.
       sync.redraw(added)
     }
@@ -333,8 +326,8 @@ function openServerFrames(
       stopControlWatch()
       viewReport.close()
       sync.close()
-      replayedClientPlacementWorktrees.clear()
-      checkedClientPlacementHandles.clear()
+      replayed.clear()
+      checkedRev.clear()
       selectForFrame = undefined
       if (returnWorkspaces) {
         handBack()

@@ -60,14 +60,13 @@ export function installBrowserClientHostReclaim(
 }
 
 /** First reachable status for a frame-drawn desktop-owned tab claims hosting if no viewer is live yet. */
-export function reclaimBrowserClientHostOnFirstContact(
+export const reclaimBrowserClientHostOnFirstContact = (
   state: RestoredBrowserHandleSource,
   environmentId: string
-): void {
-  if (hostsPageHere(state, environmentId)) {
-    reclaimBrowserClientHostForAdoptedPage(environmentId)
-  }
-}
+): void =>
+  void (
+    hostsPageHere(state, environmentId) && reclaimBrowserClientHostForAdoptedPage(environmentId)
+  )
 
 /** The server lists a page on this desktop's host id; after a relaunch nothing here hosts it until asked, so ask now. */
 export function reclaimBrowserClientHostForAdoptedPage(environmentId: string): void {
@@ -86,9 +85,9 @@ export function reclaimBrowserClientHostForAdoptedPage(environmentId: string): v
       adoptionChecks.delete(environmentId)
       if (preparingPromises.has(environmentId)) {
         askedWhilePreparing.add(environmentId)
-        return
+      } else {
+        retryReclaimAfterFailure(environmentId, error)
       }
-      retryReclaimAfterFailure(environmentId, error)
     }
   )
 }
@@ -219,28 +218,32 @@ export async function ensureBrowserClientHostOnRuntimeContact(
 }
 
 async function prepareBrowserClientHost(
+  envId: string,
+  preference: BrowserClientHostPlacementPreference,
+  repreparesWhenBusy = false
+): Promise<void> {
+  const existing = preparingPromises.get(envId)
+  if (existing) {
+    if (repreparesWhenBusy && environmentIdsAwaitingRepreparation.get(envId) !== 'client') {
+      environmentIdsAwaitingRepreparation.set(envId, preference)
+    }
+    return existing
+  }
+  const inFlight = Promise.withResolvers<void>()
+  preparingPromises.set(envId, inFlight.promise)
+  try {
+    await runPrepareBrowserClientHost(envId, preference, inFlight.promise)
+  } finally {
+    void (preparingPromises.get(envId) === inFlight.promise && preparingPromises.delete(envId))
+    inFlight.resolve()
+  }
+}
+
+async function runPrepareBrowserClientHost(
   environmentId: string,
   preference: BrowserClientHostPlacementPreference,
-  repreparesWhenBusy = false,
-  activeToken?: Promise<void>
+  token: Promise<void>
 ): Promise<void> {
-  const existing = activeToken ? undefined : preparingPromises.get(environmentId)
-  if (existing) {
-    if (repreparesWhenBusy) {
-      const awaiting = environmentIdsAwaitingRepreparation.get(environmentId)
-      environmentIdsAwaitingRepreparation.set(
-        environmentId,
-        awaiting === 'client' ? awaiting : preference
-      )
-    }
-    await existing
-    return
-  }
-  const inFlight = activeToken ? null : Promise.withResolvers<void>()
-  const token = activeToken ?? inFlight!.promise
-  if (inFlight) {
-    preparingPromises.set(environmentId, token)
-  }
   let failure: { error: unknown } | null = null
   let hosting = false
   try {
@@ -282,7 +285,7 @@ async function prepareBrowserClientHost(
     if (asked) {
       askedWhilePreparing.add(environmentId)
     }
-    await prepareBrowserClientHost(environmentId, awaitingPreference, false, token)
+    await runPrepareBrowserClientHost(environmentId, awaitingPreference, token)
   } else if (failure || lost) {
     retryReclaimAfterFailure(environmentId, failure?.error)
   } else if (reclaimRetries.has(environmentId)) {
@@ -297,12 +300,6 @@ async function prepareBrowserClientHost(
       preparingPromises.delete(environmentId)
     }
     await reclaimBrowserClientHost(environmentId)
-  }
-  if (inFlight) {
-    if (preparingPromises.get(environmentId) === token) {
-      preparingPromises.delete(environmentId)
-    }
-    inFlight.resolve()
   }
 }
 

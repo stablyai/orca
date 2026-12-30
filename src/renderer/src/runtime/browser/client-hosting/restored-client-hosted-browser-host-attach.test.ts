@@ -6,10 +6,7 @@ import {
   reclaimBrowserClientHostForAdoptedPage
 } from './restored-client-hosted-browser-host-attach'
 
-const mocks: { ownHostId: string | null } = vi.hoisted(() => ({ ownHostId: 'desktop-own' }))
-vi.mock('./browser-client-host-identity', () => ({
-  readBrowserClientHostId: () => mocks.ownHostId
-}))
+vi.mock('./browser-client-host-identity', () => ({ readBrowserClientHostId: () => 'desktop-own' }))
 
 const ENV = 'env-1'
 const REQ = { selector: ENV, preference: 'client', requireStatus: true }
@@ -24,55 +21,41 @@ const ownHandle = {
     pageHostGeneration: 1
   }
 }
-const stubEnvApi = (runtimeEnvironments: Record<string, unknown>) =>
+const stubApi = (re: Record<string, unknown>) =>
   vi.stubGlobal('window', {
-    api: {
-      runtimeEnvironments: { onBrowserClientHostLost: () => () => {}, ...runtimeEnvironments }
-    }
+    api: { runtimeEnvironments: { onBrowserClientHostLost: () => () => {}, ...re } }
   })
 
 describe('restored client-hosted browser host attach', () => {
-  let stopReclaim: (() => void) | null = null
-  beforeEach(() => {
-    vi.useFakeTimers()
-    mocks.ownHostId = 'desktop-own'
-  })
-  afterEach(() => {
-    stopReclaim?.()
-    stopReclaim = null
-    vi.useRealTimers()
-    vi.unstubAllGlobals()
-  })
+  let stop: (() => void) | null = null
+  beforeEach(() => vi.useFakeTimers())
+  afterEach(() => void (stop?.(), (stop = null), vi.useRealTimers(), vi.unstubAllGlobals()))
 
-  it('reclaims on first reachable status and retries via backoff when viewer read rejects', async () => {
+  it('reclaims on first contact, retries viewer errors, and awaits in-flight own-page preparations', async () => {
     const prepare = vi.fn().mockResolvedValue({ kind: 'client' })
     const viewer = vi
       .fn()
       .mockResolvedValueOnce(null)
       .mockRejectedValueOnce(new Error('ipc_transient'))
-    stubEnvApi({ browserClientHostViewer: viewer, prepareBrowserClientHostPlacement: prepare })
+    stubApi({ browserClientHostViewer: viewer, prepareBrowserClientHostPlacement: prepare })
     const store = createTestStore()
     store.setState({ remoteBrowserPageHandlesByPageId: { 'page-1': ownHandle } })
-    stopReclaim = installBrowserClientHostReclaim({
+    const status = {
+      runtimeId: 'rt-1',
+      rendererGraphEpoch: 0,
+      graphStatus: 'ready' as const,
+      authoritativeWindowId: null,
+      liveTabCount: 0,
+      liveLeafCount: 0
+    }
+    stop = installBrowserClientHostReclaim({
       readState: () => store.getState(),
       isInContact: (id) => Boolean(store.getState().runtimeStatusByEnvironmentId.get(id)?.status)
     })
-    store.getState().setRuntimeEnvironmentStatus(ENV, {
-      status: {
-        runtimeId: 'rt-1',
-        rendererGraphEpoch: 0,
-        graphStatus: 'ready',
-        authoritativeWindowId: null,
-        liveTabCount: 0,
-        liveLeafCount: 0
-      },
-      checkedAt: 1
-    })
+    store.getState().setRuntimeEnvironmentStatus(ENV, { status, checkedAt: 1 })
     await vi.advanceTimersByTimeAsync(0)
     expect(viewer).toHaveBeenCalledWith(ENV)
     expect(prepare).toHaveBeenCalledWith(expect.objectContaining(REQ))
-
-    // Wait past the 30s stable window, then reject viewer read -> retries after 2s backoff.
     await vi.advanceTimersByTimeAsync(31_000)
     prepare.mockClear()
     reclaimBrowserClientHostForAdoptedPage(ENV)
@@ -80,34 +63,28 @@ describe('restored client-hosted browser host attach', () => {
     expect(prepare).not.toHaveBeenCalled()
     await vi.advanceTimersByTimeAsync(2_000)
     expect(prepare).toHaveBeenCalledWith(expect.objectContaining(REQ))
-  })
 
-  it('routes own-page contact reclaim through requireStatus + backoff and awaits in-flight preparation', async () => {
+    stop()
     const first = Promise.withResolvers<{ kind: 'client' | 'server' }>()
-    const prepare = vi
+    const p2 = vi
       .fn()
       .mockReturnValueOnce(first.promise)
       .mockRejectedValueOnce(new Error('probe_miss'))
       .mockResolvedValueOnce({ kind: 'client' })
-    stubEnvApi({ prepareBrowserClientHostPlacement: prepare })
+    stubApi({ prepareBrowserClientHostPlacement: p2 })
     const state = { remoteBrowserPageHandlesByPageId: { 'page-1': ownHandle } }
-    stopReclaim = installBrowserClientHostReclaim({
-      readState: () => state,
-      isInContact: () => true
-    })
-    const call1 = ensureBrowserClientHostOnRuntimeContact(state, ENV)
-    let call2Resolved = false
-    const call2 = ensureBrowserClientHostOnRuntimeContact(state, ENV).then(() => {
-      call2Resolved = true
-    })
+    stop = installBrowserClientHostReclaim({ readState: () => state, isInContact: () => true })
+    const c1 = ensureBrowserClientHostOnRuntimeContact(state, ENV)
+    let c2Done = false
+    const c2 = ensureBrowserClientHostOnRuntimeContact(state, ENV).then(() => void (c2Done = true))
     await Promise.resolve()
-    expect(call2Resolved).toBe(false)
+    expect(c2Done).toBe(false)
     first.resolve({ kind: 'client' })
-    await Promise.all([call1, call2])
-    expect(call2Resolved).toBe(true)
-    expect(prepare).toHaveBeenNthCalledWith(1, expect.objectContaining(REQ))
-    expect(prepare).toHaveBeenNthCalledWith(2, expect.objectContaining(REQ))
+    await Promise.all([c1, c2])
     await vi.advanceTimersByTimeAsync(2_000)
-    expect(prepare).toHaveBeenCalledTimes(3)
+    expect(c2Done).toBe(true)
+    expect(p2).toHaveBeenCalledTimes(3)
+    expect(p2).toHaveBeenNthCalledWith(1, expect.objectContaining(REQ))
+    expect(p2).toHaveBeenNthCalledWith(2, expect.objectContaining(REQ))
   })
 })
