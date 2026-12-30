@@ -41,7 +41,7 @@
 
 </td>
 <td width="50%">
-  <a href="https://orca.dev/bots"><picture><source srcset="../assets/readme-features/bots.webp" type="image/webp"><img src="../assets/readme-features/bots.poster.jpg" alt="Бот в Orca, который исправил ошибку оформления заказа с помощью двух исполнителей, добавил ссылку на пул-реквест и ждёт вашего ответа на вопрос в разделе «Ждёт вас»" width="100%" /></picture></a>
+  <a href="https://orca.dev/bots"><picture><source srcset="../assets/readme-features/bots.webp" type="image/webp"><img src="../assets/readme-features/bots.poster.jpg" alt="Бот в Orca, который исправил ошибку оформления заказа с помощью двух исполнителей, привязал пул-реквест и ждёт вашего ответа на вопрос" width="100%" /></picture></a>
 </td>
 </tr>
 <tr>
@@ -277,7 +277,7 @@
   <a href="https://github.com/esengine/DeepSeek-Reasonix"><kbd><img src="../../src/shared/agent-icons/reasonix.png" alt="Логотип Reasonix" width="16" valign="middle" /> Reasonix</kbd></a> &nbsp;
   <a href="https://github.com/openclaw/openclaw"><kbd><img src="../../src/shared/agent-icons/openclaw.png" alt="Логотип OpenClaw" width="16" valign="middle" /> OpenClaw</kbd></a> &nbsp;
   <a href="https://docs.trae.cn/cli_get-started-with-trae-cli"><kbd><img src="../../src/shared/agent-icons/trae.png" alt="Логотип Trae" width="16" valign="middle" /> Trae</kbd></a> &nbsp;
-  <kbd>+ любой другой CLI-агент</kbd>
+  <kbd>+ любой CLI-агент</kbd>
 </p>
 
 ---
