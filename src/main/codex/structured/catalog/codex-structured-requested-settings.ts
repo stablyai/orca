@@ -22,10 +22,7 @@ export async function installCodexRequestedSettings(
   const { model, effort } = input.executionOptions ?? {}
   const picked = {
     ...(model !== undefined ? { model } : {}),
-    ...(effort !== undefined ? { effort } : {}),
-    ...(input.interactionMode && session.appliedSettings?.interactionModeKnown
-      ? { interactionMode: input.interactionMode }
-      : {})
+    ...(effort !== undefined ? { effort } : {})
   }
   const requested = codexTurnRequestOptions(session, picked)
   let previousApplied = session.appliedTurnOptions
@@ -42,7 +39,14 @@ export async function installCodexRequestedSettings(
     const installed = await session.appliedSettings?.install(
       session.connection,
       session.threadId,
-      { ...(effort !== undefined ? { effort: undefined } : {}), ...requested },
+      {
+        ...(effort !== undefined ? { effort: undefined } : {}),
+        ...requested,
+        // Not recorded as applied here: a running turn keeps its mode, and the next one records its own.
+        ...(input.interactionMode && session.appliedSettings.interactionModeKnown
+          ? { interactionMode: input.interactionMode }
+          : {})
+      },
       timeoutMs,
       input.signal,
       () => {
@@ -72,7 +76,7 @@ export async function installCodexRequestedSettings(
         previousInput = session.appliedTurnInputOptions
         const known = { ...previousApplied }
         const knownInput = { ...previousInput }
-        for (const key of ['model', 'effort', 'interactionMode'] as const) {
+        for (const key of ['model', 'effort'] as const) {
           if (requested[key] !== undefined && requested[key] !== known[key]) {
             delete known[key]
           }

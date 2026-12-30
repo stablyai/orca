@@ -49,6 +49,12 @@ export class CodexAppliedSettings {
     return this.snapshot.interactionMode !== undefined
   }
 
+  /** The mode Codex reports for the thread, unless a write it has not confirmed asks for another. */
+  get confirmedInteractionMode(): string | undefined {
+    const { interactionMode } = this.snapshot
+    return this.equivalent({ interactionMode }) ? interactionMode : undefined
+  }
+
   observe(value: unknown): void {
     const row = readRecord(value)
     const { mode } = readRecord(row.collaborationMode)
