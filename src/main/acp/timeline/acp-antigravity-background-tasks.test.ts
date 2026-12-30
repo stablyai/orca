@@ -497,7 +497,9 @@ it.each(['one-shot cron', '20s cron', '5m timer', '40m timer'] as const)(
     if (kind === '5m timer') {
       expect(work(300_000 - 1)).toEqual({ command: false, schedule: true })
       update('completed', 300_000)
-      expect(work(300_000)).toBeUndefined()
+      expect(work(300_000)).toEqual({ command: false, schedule: true })
+      expect(work(start + 899_999)?.schedule).toBe(true)
+      expect(work(start + 900_000)).toBeUndefined()
       return
     }
     if (kind === '20s cron') {

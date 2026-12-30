@@ -1,4 +1,7 @@
 import { afterEach, expect, it } from 'vitest'
+import { ANTIGRAVITY_ACP_DIALECT } from '../../../../acp/acp-dialects/antigravity-dialect'
+import { AcpToolBackgroundHandoff } from '../../../../acp/timeline/acp-tool-background-handoff'
+import { retainedStructuredAgentSessionWork } from '../../delivery/structured-agent-session-outgrown-retirement'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import {
   createQueuedMessageTestRig,
@@ -125,3 +128,57 @@ it.each(['command', 'schedule'])('keeps an idle %s silently until the next send'
   await chat.sendAfterStop()
   expect(chat.child()?.accountKey).toBe('account-b')
 })
+
+it.each([true, false])(
+  'holds work through its report with automatic switching %s',
+  async (automatic) => {
+    const { host } = (await idleSavedAccountChat()).rig
+    const { deps, sessions, clientDelivery } = host.collaboratorsForTests()
+    deps.usageLimitAutoContinue = {
+      isAutomaticAccountSwitchingOn: () => automatic,
+      isEnabled: () => false,
+      isWorkspaceAsleep: () => false,
+      subscribe: () => () => {}
+    }
+    const work = retainedStructuredAgentSessionWork(
+      {
+        deps,
+        sessions,
+        childWorkOpen: clientDelivery.childWorkOpen,
+        readChildWork: clientDelivery.readChildWork
+      },
+      SESSION
+    )
+    const deadline = NOW + 15 * 60_000
+    for (const [at, until, scheduleHeld] of [
+      [NOW - 1, undefined, true],
+      [deadline - 1, deadline, true],
+      [deadline, deadline, false],
+      [deadline + 1, deadline, false]
+    ] as const) {
+      for (const name of ['schedule', 'run_command']) {
+        const tasks = new AcpToolBackgroundHandoff()
+        const input = name === 'schedule' ? { DurationSeconds: 300 } : { command: 'pnpm test' }
+        tasks.handoff('task', { kind: 'tool-call', name, input, state: 'running' }, input)
+        deps.adapter.usageLimitWork = () =>
+          tasks.usageLimitWork(at, ANTIGRAVITY_ACP_DIALECT.canOutliveFailedTurn, until)
+        const held = () => [
+          work.holdsAccountSwitch?.(),
+          work.nonAgentChildWorkOpen?.(until !== undefined)
+        ]
+        const scheduled = name === 'schedule' && scheduleHeld
+        const expected = [name === 'run_command' || scheduled, scheduled && until !== undefined]
+        expect(held()).toEqual(expected)
+        tasks.update(
+          { toolCallId: 'task', status: 'completed' },
+          ANTIGRAVITY_ACP_DIALECT,
+          at,
+          () => 'done'
+        )
+        expect(held()).toEqual(expected)
+        tasks.endTurn()
+        expect(held()).toEqual([false, false])
+      }
+    }
+  }
+)

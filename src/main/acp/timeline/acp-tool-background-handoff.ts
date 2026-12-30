@@ -143,8 +143,9 @@ export class AcpToolBackgroundHandoff {
     hold: AcpDialect['canOutliveFailedTurn'],
     scheduleHoldUntil?: number
   ) {
+    const withinScheduleHold = now < (scheduleHoldUntil ?? Infinity)
     let command = this.awaitingCommandReport
-    let schedule = this.awaitingScheduleReport && scheduleHoldUntil === undefined
+    let schedule = withinScheduleHold && this.awaitingScheduleReport
     for (const entry of this.active.values()) {
       if (entry.state === 'unverifiable' && now >= entry.holdUntil) {
         continue
@@ -157,7 +158,7 @@ export class AcpToolBackgroundHandoff {
         continue
       }
       const name = entry.state === 'running' ? entry.name : entry.update.fallbackLabel
-      if (name && now < (scheduleHoldUntil ?? Infinity) && hold?.({ name })) {
+      if (withinScheduleHold && name && hold?.({ name })) {
         schedule = true
       }
     }
