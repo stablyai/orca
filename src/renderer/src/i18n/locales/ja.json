@@ -7959,9 +7959,7 @@
           "confirmHost": "対象ホスト: {{host}}。",
           "confirmPermanent": "これを元に戻すことはできません。",
           "failed": "スキルを削除できませんでした",
-          "hostUnavailable": "選択したマシンに到達できませんでした。更新して再試行してください。",
           "hostUnresolved": "これらのスキルを所有するマシンを特定しています。",
-          "hostUpdateRequired": "スキルを削除するには、選択したマシンの Orca を更新してください。",
           "nothingOne": "そのスキルはここから削除できません。",
           "placementSummaryParts": "{{roots}} にある {{parts}} を削除します。",
           "placementJoin": " と ",
@@ -15801,7 +15799,7 @@
           "newInVersion": "このバージョンの新機能:",
           "titleMany": "{{value0}} 件の更新を確認",
           "history": "{{value0}} で変更を見る",
-          "chatApp": "新しい要求はありません。チャットアプリに接続するプラグインは、更新のたびに Orca が確認します。"
+          "chatApp": "新しい要求はありません。チャットアプリに接続するプラグインは、更新のたびに Orca が許可を求めます。"
         },
         "PluginNotOfficialWarning": {
           "unknownPublisher": "公開元",
@@ -17657,6 +17655,13 @@
             "createInProgress": "PR を作成中…",
             "workspaceHostUnresolved": "ワークスペースのホストを特定できません。ワークスペースを更新して再試行してください。",
             "branchDiscoveryFailed": "ブランチの検出に失敗しました。"
+          },
+          "PullRequestCreateForm": {
+            "baseBranch": "ベースブランチ、{{value0}}",
+            "pushAndCreateDraft": "プッシュして下書きの {{value0}} を作成",
+            "createDraft": "下書きの {{value0}} を作成",
+            "generate": "タイトルと説明を生成",
+            "stop": "タイトルと説明の生成を停止"
           }
         }
       },
@@ -19641,6 +19646,7 @@
           "stagedDiff": "{{name}}（ステージ済みの差分）",
           "branchDiff": "{{name}}（ブランチの差分）",
           "commitDiff": "{{name}}（コミットの差分）",
+          "pullRequestDiff": "{{name}}（PR #{{number}}）",
           "diff": "{{name}}（差分）",
           "preview": "{{name}}（プレビュー）",
           "allChanges": "すべての変更",
@@ -23067,6 +23073,7 @@
       },
       "notices": {
         "contextCleared": "コンテキストをクリアしました",
+        "hook": "フック: {{reason}}",
         "compaction": "コンテキストを圧縮しました",
         "configurationWarning": "{{agent}} の設定に関する警告。詳細を表示。",
         "deprecationNotice": "{{agent}} からの非推奨のお知らせ。詳細を表示。",
@@ -26396,6 +26403,10 @@
         "close": "閉じる",
         "closeAgent": "Agent を閉じる"
       }
+    },
+    "paneHeader": {
+      "split": "分割",
+      "buttons": "ヘッダーのボタン"
     }
   },
   "dashboardPopout": {
@@ -27113,6 +27124,7 @@
         "needJson": "{{browser}} の Cookie には JSON ファイルが必要です。",
         "another": "別のファイルを選択",
         "add": "エクスポートしたファイルを追加",
+        "cookiesExpired": "Cookie の有効期限が切れました。新しいファイルをエクスポートして、もう一度お試しください。",
         "expired": "続行するには、エクスポートしたファイルをもう一度選択してください。"
       },
       "historyShared": "Orca のすべてのブラウザプロファイルで共有されます",
@@ -27378,6 +27390,8 @@
       "addErrors": {
         "alreadyAdded": "{{distro}} はすでにホストです。",
         "distroStopped": "一覧の読み取り後に {{distro}} が停止しました。「起動して追加」を選択して起動してください。",
+        "setUpCommandFailed": "Orca は {{distro}} のセットアップを完了できませんでした。もう一度お試しください。",
+        "setUpCommandUnanswered": "Orca がセットアップしている間に {{distro}} から時間内に応答がありませんでした。もう一度お試しください。",
         "distroStoppedInSetUp": "Orca がセットアップしている間に {{distro}} が停止しました。もう一度追加すると起動します。",
         "distroUnverifiable": "WSL から {{distro}} が実行中かどうかの応答がありませんでした。一覧を更新するか、ダイアログから追加してください（必要に応じて起動します）。",
         "distroListUnavailable": "インストール済みの WSL ディストリビューションの一覧を Windows から取得できませんでした。しばらくしてからもう一度お試しください。",
@@ -27394,6 +27408,7 @@
         "guestUnanswered": "ディストリビューションは実行中ですが、Orca の確認に応答しませんでした。",
         "orcadUnanswered": "ディストリビューション内の Orca サーバーが応答しませんでした。",
         "restartGaveUp_other": "{{count}} 回試行しましたが、{{distro}} 内の Orca サーバーを再起動できませんでした",
+        "distroStoppedMeanwhile": "Orca の処理が終わる前に {{distro}} が停止しました。Orca は、指示があったときにのみ再起動します。",
         "serviceUnconfirmed": "WSL サービスからディストリビューションが実行中かどうかの確認が得られませんでした。",
         "peerCheckFailed": "Orca は WSL ホストに、このコンピュータ上の別の Orca がまだ使用しているかを問い合わせられませんでした: {{detail}}",
         "removalUnrecorded": "Orca は、今回の削除後も実行中のものを記録できませんでした: {{detail}}",
@@ -27418,7 +27433,9 @@
         "setAsideContainer": "Orca は {{distro}} を確認できませんでした: Orca がコンテナ内でも実行されています。何も変更されていません。コンテナ内の Orca を閉じてから、もう一度お試しください。",
         "setAsideUnanswered": "Orca は {{distro}} を確認できませんでした: 以前のサーバーから明確な応答がありませんでした。何も変更されていません。{{distro}} に接続している他の Orca をすべて閉じてから、もう一度お試しください。それでも解決しない場合は、Windows で `wsl --shutdown` を実行してから、もう一度接続してください。他のすべてのディストリビューションと Docker Desktop も停止します。",
         "setAsideMoveFailed": "Orca は {{distro}} を確認できませんでした: 古いファイルを移動できませんでした。何も変更されていません。ディスクに空きがあり、読み取り専用でないことを確認してから、もう一度お試しください。",
-        "setAsideUnfinished": "Orca は {{distro}} を確認できませんでした: 確認中に変化がありました。何も変更されていません。もう一度お試しください。"
+        "setAsideUnfinished": "Orca は {{distro}} を確認できませんでした: 確認中に変化がありました。何も変更されていません。もう一度お試しください。",
+        "unrecordedServer": "{{distro}} で別の Orca サーバーが実行中ですが、安全に使用できるかどうかを Orca が確認できません。別の場所から Orca が {{distro}} に接続している場合は、そちらの Orca を閉じてから、もう一度お試しください。それでも解決しない場合は、{{distro}} での作業を保存し、PowerShell で `{{command}}` を実行してから、もう一度お試しください。これにより、{{distro}} で実行中のものはすべて終了します。",
+        "unrecordedServerBusy": "Orca が接続しようとしている間に、{{distro}} の Orca サーバーの状態が変化していました。少し待ってから、もう一度お試しください。"
       },
       "setAside": {
         "button": "古いサーバーファイルを退避…",
@@ -30986,7 +31003,9 @@
       "counts": "プロジェクト: {{projects}} · ワークスペース: {{workspaces}} · ターミナル: {{terminals}} · チャット: {{chats}}",
       "whatHappens": "ファイルは現在の場所に残ります。ターミナルは同じフォルダーで再起動し、出力、シェル履歴、Agent との会話は保持されます。",
       "whyHost": "作業はファイルのすぐそばの Linux 内で実行されるため、ターミナル、Git、ファイル変更がより速く確実になります。プロジェクトは変わりません。",
+      "staysUsable": "その間も、これらのプロジェクトは Windows から引き続き使えます。",
       "projects": "{{distro}} 内のプロジェクト",
+      "inParts": "これらのプロジェクトは、まとめて 1 回で移動するにはデータが多すぎます。先にチェックしたものを移動し、その後で残りを移動してください。",
       "folderBadge": "フォルダー",
       "notMoving": "移動しない",
       "checking": "選択したプロジェクトを確認しています…",
@@ -31208,6 +31227,11 @@
       "pathConflictUnnamed": "{{distro}} ホストへのプロジェクトの移動は一時停止しています: あるプロジェクトがすでに別のプロジェクトとしてホスト上に存在します。いずれかを削除してから「再確認」を選んでください。",
       "autoMovedNotice": "離席中に Orca が {{distro}} のプロジェクトを WSL ホストへ移動しました。",
       "autoMovedNoticeDetail": "今後はホストから開かれます。サイドバーでは「WSL ホストに移動済み」の下に表示されます。",
+      "autoMovedPartNotice": "離席中に Orca が {{distro}} のプロジェクトの一部を WSL ホストへ移動しました。",
+      "autoMovedPartNoticeDetail": "まとめて 1 回で移動するにはデータが多すぎます。",
+      "autoMovedPartNoticeNext_other": "残りの {{count}} 件は、次の離席中に Orca が移動を試みます。",
+      "movedPartNotice": "{{distro}} のプロジェクトの一部を WSL ホストへ移動しました。",
+      "movedPartNoticeNext": "残りを移動するには、設定で {{distro}} ホストの「プロジェクトを移動」を選択してください。",
       "autoMovedNoticeOk": "OK",
       "autoStoppedNotice": "Orca は {{distro}} プロジェクトの自動移動を停止しました。",
       "autoStoppedNoticeDetail": "設定で {{distro}} ホストを確認してから、「再確認」を選んでください。",
@@ -31247,8 +31271,10 @@
       "titleOne": "{{distro}} の 1 件のプロジェクトを Windows から開いています",
       "titleMany": "{{distro}} の {{n}} 件のプロジェクトを Windows から開いています",
       "why": "今後のアップデートで、WSL プロジェクトを Windows から開く方法は使えなくなります。ファイルはそのまま残ります。",
-      "switchOff": "WSL ホストをオンにしてから、{{distro}} ホストに移動してください。",
-      "declined": "Orca で引き続き使うには、{{distro}} ホストに移動してください。",
+      "turnOnThenMoveOne": "WSL ホストをオンにしてから、プロジェクトを {{distro}} ホストに移動してください。",
+      "turnOnThenMoveMany": "WSL ホストをオンにしてから、プロジェクトを {{distro}} ホストに移動してください。",
+      "moveOne": "Orca で引き続き使うには、プロジェクトを {{distro}} ホストに移動してください。",
+      "moveMany": "Orca で引き続き使うには、プロジェクトを {{distro}} ホストに移動してください。",
       "copyCommand": "コマンドをコピー",
       "copied": "コマンドをコピーしました",
       "turnOn": "WSL ホストをオンにする",
@@ -31417,6 +31443,7 @@
       "botPaused": "{{bot}} は一時停止中のため、Orca はこの実行をスキップしました。",
       "earlierRunQueued": "以前のスケジュール実行がまだ開始待ちだったため、Orca はこの実行をスキップしました。",
       "mailSenderNotConfirmed": "新着メールがこのルールに一致しましたが、Orca は Gmail の確認結果から送信者を確認できなかったため、スキップしました。",
+      "chatMoveInProgress": "このチャットは移動中です。メッセージは送信されませんでした。",
       "sessionBusy": "セッションが使用中",
       "precheckDidNotExit": "事前チェックが {{seconds}} 秒以内に終了しませんでした。",
       "newWorkspaceDidNotStart": "新しいワークスペースとその Agent が {{seconds}} 秒以内に開始しませんでした。",
@@ -35626,6 +35653,8 @@
       "answerTooOld": "{{app}} が 1 日以内に受け付けませんでした。回答は Orca にあります。",
       "answerMayMiss": "{{app}} で {{bot}} の回答の一部が欠けている可能性があります",
       "answerUnsure": "{{app}} が次の部分の受信を確認しませんでした:",
+      "chatClosed": "ほかの人が参加したため、ボットはそこでの読み書きをやめました。一緒に続けるには、ボットを入れた新しいグループを作成してください。",
+      "chatStopped": "{{bot}} は {{app}} のダイレクトチャットで停止しました",
       "webhookNeedsLook": "{{bot}} の Webhook を確認してください",
       "webhookRefusals": "「{{automation}}」は直近 10 分間に {{refused}} 件の呼び出しを拒否しました。想定外であれば一時停止してください。",
       "webhookHourlyCap": "「{{automation}}」は 1 時間あたり {{limit}} 回の実行上限に達しました。以降の呼び出しは待機します。止めるには一時停止してください。",
@@ -35960,7 +35989,8 @@
       "loginLost": "保存されたログイン情報がありません。続けるには再接続してください。",
       "credentialsUnreadable": "{{host}} に保存されたプラグインのチャットアプリのログイン情報を読み取れませんでした。別の Orca が保存した可能性があります。もう一度設定すると、このコンピューターのすべての Agent について、すべてのログイン情報を入力し直す必要があります。",
       "howToAsk": "<code>{{handle}}</code> にダイレクトメッセージを送るか、グループでメンションしてください。メッセージに返信して続けられます。",
-      "says": "{{app}} からのメッセージ: {{text}}"
+      "says": "{{app}} からのメッセージ: {{text}}",
+      "codeExpired": "コードの有効期限が切れました。"
     },
     "lark": {
       "setup": {
@@ -37536,6 +37566,11 @@
     "undo": "元に戻す"
   },
   "wslDriveWorktreeMove": {
+    "offlineGit": {
+      "where": "このワークスペースはオフラインのため、{{distro}} のターミナル（このプロジェクトのメインワークスペースのターミナルなど）で Git を実行してください。フォルダーへは次のコマンドで移動します:",
+      "keepWorking": "{{distro}} ホストで作業を続けられます。このワークスペースを開き、「{{button}}」を選択してください。何も削除されません。タブとチャットは元の項目に残ります。",
+      "removeToGoOn": "続行するにはこのワークスペースを削除してください。"
+    },
     "filesAndMore": "{{names}} ほか {{more}} 件",
     "card": {
       "text": "このプロジェクトの {{count}} 個のワークスペースは {{distro}} 内にあり、Git for Windows では使用できません。Orca はそれらを Windows ドライブ上に再作成し、このプロジェクトを Git for Windows に切り替えられます。古いフォルダーはディスク上に残り、Orca はその中の何も削除しません。",
@@ -37597,15 +37632,15 @@
       "unsavedCommits": "最新のコミットはどのブランチにもありません。先にブランチを作成してください。",
       "noCommit": "まだコミットがありません。",
       "locked": "git worktree lock でロックされています。先にロックを解除してください。",
-      "worktreeInside": "別のワークスペースがそのフォルダー内にあります: {{path}}。",
+      "worktreeInside": "別のワークスペースがそのフォルダー内にあります: {{path}}。先に git worktree move で外に移動してください。",
       "folderMissing": "フォルダーが見つかりません。",
       "folderUnreadable": "Orca はそのフォルダーを読み取れませんでした。",
       "otherRepo": "そのフォルダーは別のリポジトリに属しています。",
-      "submodules": "Orca がまだ移動できないサブモジュールを使用しています。続行するにはこのワークスペースを削除してください。",
-      "lfs": "Orca がまだ移動できない Git LFS を使用しています。続行するにはこのワークスペースを削除してください。",
-      "contentFilter": "Orca がまだ移動できない Git コンテンツフィルターを使用しています。続行するにはこのワークスペースを削除してください。",
-      "sparseCheckout": "Orca がまだ移動できないスパースチェックアウトを使用しています。続行するにはこのワークスペースを削除してください。",
-      "worktreeConfig": "Orca がまだ移動できない独自の Git 設定があります。続行するにはこのワークスペースを削除してください。",
+      "submodules": "Orca がまだ移動できないサブモジュールを使用しています。{{next}}",
+      "lfs": "Orca がまだ移動できない Git LFS を使用しています。{{next}}",
+      "contentFilter": "Orca がまだ移動できない Git コンテンツフィルターを使用しています。{{next}}",
+      "sparseCheckout": "Orca がまだ移動できないスパースチェックアウトを使用しています。{{next}}",
+      "worktreeConfig": "Orca がまだ移動できない独自の Git 設定があります。{{next}}",
       "nameNotAllowed": "Windows ではこのファイル名を使用できません: {{path}}。",
       "namesDifferByCase": "Windows は {{first}} と {{second}} の両方を保持できません。大文字と小文字だけが異なります。",
       "symlinks": "Git for Windows はこのコンピューターでシンボリックリンクを作成できません: {{path}}。",
@@ -37793,5 +37828,12 @@
     "menuItem": "ワークスペースへ移動…",
     "title": "タブをワークスペースへ移動",
     "description": "同じホスト上のワークスペースを選択してください。"
+  },
+  "pullRequestSidebar": {
+    "checksPassed": "{{count}} 件成功",
+    "couldNotLoadChecks": "チェックを読み込めませんでした",
+    "loadingChecks": "チェックを読み込み中",
+    "noChecksYet": "チェックはまだありません",
+    "openOnProvider": "{{provider}} で開く"
   }
 }

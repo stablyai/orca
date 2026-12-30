@@ -4,7 +4,7 @@ import {
   paneTitleForEvent,
   statusPreviewForEntry
 } from './activity-thread-presentation'
-import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
 import type {
   ActivityEvent,
   ActivityLiveAgentSnapshot,

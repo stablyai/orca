@@ -9,7 +9,7 @@ import {
   decodeTerminalStreamFrame,
   decodeTerminalStreamJson,
   decodeTerminalStreamText
-} from '../../../../../../shared/terminal/stream/terminal-stream-protocol'
+} from '#shared/terminal/stream/terminal-stream-protocol'
 
 /**
  * Test files keep `subscriptionCallbacks`/`resolvedPaneHandle` as their own bindings so specs can

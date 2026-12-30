@@ -188,11 +188,20 @@ export function applyRelayHookEvent(
     ...(claudeSettledRequests ? { claudeSettledRequests } : {})
   })
   options.onAccepted?.(event)
+  const sender = incoming.agentPresence?.process
+  const owner = event.agentPresence
+  const forwardContinuation =
+    incoming.continuesOwnerSession === true &&
+    (!owner?.process ||
+      (event.payload.hasEarlierTurns !== true &&
+        !owner.ended &&
+        owner.agent === event.payload.agentType &&
+        Boolean(sender && isSameAgentProcess(sender, owner.process))))
   // Forward continuation metadata so desktop validates against its own retained owner even after a relay restart.
   host.forward(
     buildRelayHookEnvelope(event, source, env, version, {
       ...options,
-      ...(incoming.continuesOwnerSession && !event.agentPresence?.process
+      ...(forwardContinuation
         ? {
             continuesOwnerSession: true,
             ...(incoming.continuesFromSession
@@ -202,8 +211,6 @@ export function applyRelayHookEvent(
         : {})
     })
   )
-  const sender = incoming.agentPresence?.process
-  const owner = event.agentPresence
   // Why: a live hook proves its own process alive; only another process's hook casts doubt on the owner.
   if (
     options.checkPresence !== false &&

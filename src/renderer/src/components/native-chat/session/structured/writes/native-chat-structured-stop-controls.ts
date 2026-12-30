@@ -1,4 +1,4 @@
-import { agentStopDisplayStatus } from '../../../../../../../shared/agent-status/lifecycle/agent-stop-display-status'
+import { agentStopDisplayStatus } from '#shared/agent-status/lifecycle/agent-stop-display-status'
 import type { useStructuredAgentSession } from '../use-structured-agent-session'
 import type { NativeChatAfterStopSend } from '../../../composer/submit/native-chat-composer-target'
 

@@ -17,7 +17,7 @@ export type NativeChatSteerChordPreviewResult = {
 }
 
 // Long enough that Cmd+C, Cmd+V and other quick chords never flash the button.
-export const NATIVE_CHAT_STEER_CHORD_HOLD_MS = 150
+const NATIVE_CHAT_STEER_CHORD_HOLD_MS = 150
 
 const PROMPT_EDITOR_ATTR = 'data-native-chat-prompt-editor'
 const COMPOSITION_RESET_ATTR = 'data-native-chat-composition-reset'

@@ -8,15 +8,15 @@ import { refreshBotHostOrcaAccount } from '@/lib/bot-host-orca-account'
 import { openConnectorPageByDefault } from '@/lib/connector-page-browser-open'
 import type { ConnectorBrowser } from '@/lib/connector-page-browser-policy'
 import { readBotSlack, refreshBotSlack, slackReturnUrl } from '@/lib/bot-slack-state'
-import type { Bot } from '../../../../../shared/bot-types'
-import { CONNECT_ACCOUNT_CHANGED } from '../../../../../shared/connectors/connector-cloud-contract'
+import type { Bot } from '#shared/bot-types'
+import { CONNECT_ACCOUNT_CHANGED } from '#shared/connectors/connector-cloud-contract'
 import {
   onePressAtATime,
   settleSlackSetup,
   slackOrcaOpened,
   type SlackOrcaStep
-} from '../../../../../shared/bots/slack-orca-setup'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+} from '#shared/bots/slack-orca-setup'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { botSlackErrorMessage } from './bot-slack-copy'
 import { useBotHostLabel } from '../hosts/use-bot-host-label'
 import { slackSetupShownStep, useSlackApprovalOutcome } from './slack-setup-shown-step'
