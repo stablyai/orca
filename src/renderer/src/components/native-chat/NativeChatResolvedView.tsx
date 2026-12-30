@@ -390,6 +390,7 @@ export function NativeChatResolvedView({
               optimisticSendOutcome={{
                 reject: delivery.reject,
                 holdUnconfirmed: delivery.holdUnconfirmed,
+                holdUnanswered: delivery.holdUnanswered,
                 returnToComposer: delivery.returnToComposer
               }}
               onSlashCommand={onSlashCommand}

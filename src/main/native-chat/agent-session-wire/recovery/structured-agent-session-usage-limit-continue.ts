@@ -298,7 +298,9 @@ export class StructuredAgentSessionUsageLimitContinue {
     )
 
   switchHoldsEnd = (id: string, cut: HostUsageLimitCut | null | undefined) =>
-    this.deps.accountSwitch?.holdsEnd(id, this.activeCut(id, cut ?? null)) ?? false
+    cut && this.deps.host.adapter?.usageLimitWork?.(id) === 'schedule-or-workflow'
+      ? false
+      : (this.deps.accountSwitch?.holdsEnd(id, this.activeCut(id, cut ?? null)) ?? false)
 
   awaitLimitSwitch = async (
     id: string,

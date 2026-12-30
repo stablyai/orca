@@ -1,6 +1,6 @@
 import { Suspense, useRef, useState } from 'react'
 import { Plus } from 'lucide-react'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { AddProjectMenu } from '@/components/sidebar/project-admission/menu/AddProjectMenu'
 import type { AddRepoDialogEntryRequest } from '@/components/sidebar/project-admission/dialog/add-repo-dialog-types'

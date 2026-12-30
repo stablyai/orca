@@ -1,5 +1,5 @@
 import type { ConnectorFailure } from '../../connectors/connector-cloud-contract'
-import { isLocalChatAppSource } from '#shared/connectors/external-conversation-link'
+import { isLocalChatAppSource } from '../../connectors/external-conversation-link'
 import type { ConnectorWorkLink } from '../../connector-work-link-contract'
 
 /** How an admitted connector request ended, as the machine that ran it says. */

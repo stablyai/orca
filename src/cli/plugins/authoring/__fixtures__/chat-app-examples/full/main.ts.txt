@@ -29,8 +29,11 @@ function toMessage(app: App, m: Message): Incoming {
 
 /** One place that turns an answer of the app into a result. */
 function result(answer: Answer): Result {
+  return answer.status === 'ok' ? { kind: 'done' } : failure(answer)
+}
+
+function failure(answer: Exclude<Answer, { status: 'ok' }>): Exclude<Result, { kind: 'done' }> {
   switch (answer.status) {
-    case 'ok': return { kind: 'done' }
     case 'too-fast': return { kind: 'later', afterMs: answer.waitMs }
     case 'too-long': return { kind: 'never', why: 'too-long' }
     case 'over': return { kind: 'never', why: 'expired' }
@@ -116,9 +119,10 @@ export default function activate(orca: OrcaWorkerApi) {
         async send(post, signal) {
           const answer = await app.post(post, { signal })
           if (answer.status === 'moved') return { kind: 'moved', to: answer.newId }
-          return answer.status === 'ok'
-            ? { kind: 'done', id: answer.id, thread: answer.threadId, sentAt: answer.time }
-            : result(answer)
+          if (answer.status === 'ok') {
+            return { kind: 'done', id: answer.id, thread: answer.threadId, sentAt: answer.time }
+          }
+          return failure(answer)
         },
         edit: async (at, change, signal) => result(await app.change(at, change, { signal })),
         remove: async (at, signal) => result(await app.remove(at, { signal })),
@@ -131,7 +135,9 @@ export default function activate(orca: OrcaWorkerApi) {
         },
         async find({ text }, signal) {
           const { users, rooms } = await app.search(text, { signal })
-          const chats = rooms.map((r) => ({ id: r.id, kind: 'group' as const, name: r.name }))
+          const chats = rooms
+            .filter((r) => r.type === 'group')
+            .map((r) => ({ id: r.id, kind: 'group' as const, name: r.name }))
           return { kind: 'done', people: users.map(person), chats }
         },
         async isMember({ person, chat }, signal) {
