@@ -70,6 +70,7 @@ export function pasteCsvSelection(
           maxCells: CLIPBOARD_CELLS,
           maxColumns: CSV_MAX_COLUMNS,
           maxRecordLength: CSV_PASTE_MAX_TSV_RECORD_LENGTH,
+          requireCompleteQuotes: true,
           stripBom: false
         }).rows
   const bounds = csvSelectionBounds(selection)

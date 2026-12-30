@@ -15,6 +15,7 @@ const MARK_TEXT_CLASS: Record<ThreadMark, string> = {
   limited: 'text-agent-question-text',
   done: 'text-status-success',
   unread: 'text-muted-foreground',
+  woke: 'text-foreground',
   failed: 'text-destructive',
   unverifiable: 'text-status-warning-text',
   unconfirmed: 'text-status-warning-text',

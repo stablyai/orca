@@ -4,6 +4,10 @@ import {
 } from '../../../shared/secure-storage/integration-credential-errors'
 import type { LinearIssue } from '../../../shared/linear/issue-types'
 import type { LinearWorkspaceSelection } from '../../../shared/linear/workspace-types'
+import {
+  isSmartWorkspaceLinearIssueIntentMatch,
+  parseBoundedSmartWorkspaceLinearIssueUrlIntent
+} from '#shared/new-workspace/smart-workspace-linear-intent'
 import { acquire, release } from '../requests/linear-request-concurrency'
 import { clearToken } from '../accounts/linear-token-store'
 import { getClients, isAuthError } from '../accounts/linear-account-client'
@@ -200,6 +204,7 @@ export async function searchIssues(
     return []
   }
 
+  const link = parseBoundedSmartWorkspaceLinearIssueUrlIntent(query)
   const results = await Promise.allSettled(
     entries.map(async (entry) => {
       await acquire()
@@ -207,9 +212,17 @@ export async function searchIssues(
         const result = await entry.client.client.rawRequest<
           LinearIssueConnectionResponse,
           LinearRawVariables
-        >(SEARCH_ISSUES_QUERY, { term: query, first: limit, ...(filter ? { filter } : {}) })
+        >(SEARCH_ISSUES_QUERY, {
+          term: link?.identifier ?? query,
+          first: limit,
+          ...(filter ? { filter } : {})
+        })
         const nodes = result.data?.searchIssues?.nodes ?? []
-        return nodes.map((issue) => mapRawIssueForWorkspace(entry, issue))
+        const issues = nodes.map((issue) => mapRawIssueForWorkspace(entry, issue))
+        // Another workspace can have the same identifier.
+        return link
+          ? issues.filter((issue) => isSmartWorkspaceLinearIssueIntentMatch(link, issue))
+          : issues
       } catch (error) {
         if (isAuthError(error)) {
           await clearToken(entry.workspace.id)

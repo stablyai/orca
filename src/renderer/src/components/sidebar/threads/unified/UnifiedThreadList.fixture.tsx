@@ -9,6 +9,7 @@ import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import { hoverRow } from '../../../../component-fixtures/hover-row'
 import { stubBots } from '../../../../component-fixtures/fixture-bots'
 import { subscribeThroughCall } from '../../../../component-fixtures/fixture-runtime-subscribe'
+import { finishCustomSnooze } from '../snooze/custom-snooze-request'
 import SidebarWorkspaceOptionsMenu from '../../worktree-list/controls/SidebarWorkspaceOptionsMenu'
 import {
   ARCHIVED,
@@ -20,10 +21,12 @@ import {
   PROJECT_GROUPS,
   REPOS,
   search,
+  SNOOZE_RECORDS,
+  SNOOZED,
   TERMINAL,
   WORKTREES
 } from './unified-thread-list-fixture-data'
-import { ARCHIVED_GROUP_KEY } from './unified-thread-rows'
+import { ARCHIVED_GROUP_KEY, SNOOZED_GROUP_KEY } from './unified-thread-rows'
 import UnifiedThreadList from './UnifiedThreadList'
 import { NO_UNIFIED_THREADS, useUnifiedThreads } from './unified-threads-store'
 
@@ -31,6 +34,8 @@ type Options = {
   /** The thread in front; without one the workspace in front has none. */
   front?: string
   openArchived?: boolean
+  /** Snoozed threads, and one that woke. */
+  snoozed?: 'folded' | 'open'
   /** More finished threads than Done has room for. */
   manyDone?: boolean
   /** A thread titled only by its agent. */
@@ -81,6 +86,7 @@ const PR_CACHE = Object.fromEntries(
 
 function seed(view: Partial<UnifiedSidebarView> | null, options: Options = {}): void {
   stubBots([])
+  finishCustomSnooze(null)
   Reflect.set(window.api.runtime, 'subscribe', subscribeThroughCall)
   const front = OPEN_THREADS.find((thread) => thread.tab.id === options.front)
   const worktreeId = front?.worktree.id ?? search.id
@@ -92,10 +98,11 @@ function seed(view: Partial<UnifiedSidebarView> | null, options: Options = {}): 
       : REPOS.map((repo) => ({ ...repo, projectGroupId: groupOf[repo.id] ?? null })),
     worktreesByRepo: empty ? {} : WORKTREES,
     prCache: PR_CACHE,
-    projectGroups: grouped ? PROJECT_GROUPS : [FOLDER_GROUP],
+    projectGroups: empty ? [] : grouped ? PROJECT_GROUPS : [FOLDER_GROUP],
     folderWorkspaces: empty ? [] : [FOLDER],
     collapsedGroups: new Set([
       ...(options.openArchived ? [ARCHIVED_GROUP_KEY] : []),
+      ...(options.snoozed === 'open' ? [SNOOZED_GROUP_KEY] : []),
       ...(options.folded ?? []).map((id) => `threads:project:repo:${id}`)
     ]),
     activeView: 'terminal',
@@ -155,8 +162,26 @@ function seed(view: Partial<UnifiedSidebarView> | null, options: Options = {}): 
   const terminals = view?.plainTerminals && !empty ? [TERMINAL] : []
   useUnifiedThreads.setState({
     ...NO_UNIFIED_THREADS,
-    actions: { open: () => {}, archive: () => {}, restore: () => {}, remove: () => {} },
-    threadPanes: new Map([...threads, ...terminals].map((thread) => [thread.paneKey, 'open'])),
+    actions: {
+      open: () => {},
+      archive: () => {},
+      restore: () => {},
+      remove: () => {},
+      snooze: async () => true,
+      wake: () => {}
+    },
+    threadPanes: new Map(
+      [...threads, ...terminals, ...SNOOZED].map((thread) => [thread.paneKey, 'open'])
+    ),
+    ...(options.snoozed
+      ? {
+          snoozed: SNOOZED.map((thread) => ({
+            thread,
+            until: SNOOZE_RECORDS.get(thread.paneKey)?.snoozedUntil ?? 0
+          })),
+          records: SNOOZE_RECORDS
+        }
+      : {}),
     threads,
     closed: empty ? [] : CLOSED,
     terminals,
@@ -206,6 +231,31 @@ export const doneScrolls = list(
   {},
   { front: 'totals', openArchived: true, manyDone: true, height: 640 }
 )
+export const snoozedFolded = list({}, { front: 'totals', snoozed: 'folded', height: 760 })
+export const snoozedOpen = list({}, { front: 'totals', snoozed: 'open', height: 1000 })
+/** Both sections share the bottom half, however long one of them is. */
+export const snoozedAndDone = list(
+  {},
+  { front: 'totals', snoozed: 'open', openArchived: true, manyDone: true, height: 900 }
+)
+
+async function openSnooze(frame: HTMLElement, pane: string): Promise<void> {
+  const row = frame.querySelector(`[data-thread-list-row="${pane}"]`)
+  row
+    ?.querySelector('[data-activity-thread-control]')
+    ?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))
+  await new Promise((resolve) => setTimeout(resolve, 500))
+}
+export const snoozeMenu = {
+  ...list({}, { front: 'totals', height: 760 }),
+  width: 420,
+  interact: (frame: HTMLElement) => openSnooze(frame, 'launch-currency')
+}
+export const wokeMenu = {
+  ...list({}, { front: 'totals', snoozed: 'folded', height: 760 }),
+  width: 420,
+  interact: (frame: HTMLElement) => openSnooze(frame, 'launch-guide')
+}
 export const unnamedThread = list({}, { front: 'totals', unnamed: true, height: 480 })
 export const narrow = list({ plainTerminals: true }, { front: 'totals', width: 220 })
 export const grouped = list({}, { front: 'totals', grouped: true, height: 1080 })

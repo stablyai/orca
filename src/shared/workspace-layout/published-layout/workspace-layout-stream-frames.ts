@@ -3,6 +3,7 @@
 import type { PublishedWorkspaceLayout } from './workspace-layout-published'
 import type { WorkspaceLayoutRecordChange } from './workspace-layout-records'
 import { isPlainRecord } from '../../validation/plain-record'
+import { isNonEmptyString } from '../../validation/non-empty-string'
 
 /** Stream position after this frame; rises once per change during the host’s lifetime. layout.apply replies identify their effect’s position. Absent on older hosts. */
 type Sequenced = {
@@ -39,15 +40,13 @@ export type WorkspaceLayoutStreamFrame =
       workspaces: WorkspaceLayoutSnapshotEntry[]
       /** A layout-owner host's stream epoch; its records frames carry the same one. */
       epoch?: string
+      /** Run of the paired server that sent it, as its layout.apply replies name it. */
+      sourceRuntimeId?: string
     } & Sequenced)
   | WorkspaceLayoutStreamEvent
   | { type: 'end' }
 
 export type WorkspaceLayoutChangeFrame = Exclude<WorkspaceLayoutStreamFrame, { type: 'end' }>
-
-function isKey(value: unknown): value is string {
-  return typeof value === 'string' && value.length > 0
-}
 
 // Checks the top-level shape only; the fields inside are the host's published contract.
 function isPublishedWorkspaceLayout(value: unknown): value is PublishedWorkspaceLayout {
@@ -83,7 +82,9 @@ function sequenced(value: Record<string, unknown>): Sequenced {
 }
 
 function isSnapshotEntry(value: unknown): value is WorkspaceLayoutSnapshotEntry {
-  return isPlainRecord(value) && isKey(value.key) && isPublishedWorkspaceLayout(value.layout)
+  return (
+    isPlainRecord(value) && isNonEmptyString(value.key) && isPublishedWorkspaceLayout(value.layout)
+  )
 }
 
 const RECORD_KINDS = [
@@ -97,7 +98,7 @@ const RECORD_KINDS = [
 ] as const
 
 const isKeyList = (value: unknown) =>
-  value === undefined || (Array.isArray(value) && value.every(isKey))
+  value === undefined || (Array.isArray(value) && value.every(isNonEmptyString))
 
 function isRecordChanges(value: unknown): boolean {
   return (
@@ -111,7 +112,7 @@ function isRecordChanges(value: unknown): boolean {
 
 // Validate only top-level shape; nested fields follow the published host contract.
 function isRecordChange(value: unknown): value is WorkspaceLayoutRecordChange {
-  if (!isPlainRecord(value) || !isKey(value.key)) {
+  if (!isPlainRecord(value) || !isNonEmptyString(value.key)) {
     return false
   }
   switch (value.change) {
@@ -166,22 +167,27 @@ export function readWorkspaceLayoutStreamFrame(value: unknown): WorkspaceLayoutS
     case 'snapshot':
       return Array.isArray(value.workspaces) &&
         value.workspaces.every(isSnapshotEntry) &&
-        (value.epoch === undefined || isKey(value.epoch))
+        (value.epoch === undefined || isNonEmptyString(value.epoch))
         ? {
             type: 'snapshot',
             workspaces: value.workspaces,
             ...sequenced(value),
-            ...(isKey(value.epoch) ? { epoch: value.epoch } : {})
+            ...(isNonEmptyString(value.epoch) ? { epoch: value.epoch } : {}),
+            ...(isNonEmptyString(value.sourceRuntimeId)
+              ? { sourceRuntimeId: value.sourceRuntimeId }
+              : {})
           }
         : null
     case 'records':
       return readRecordsFrame(value)
     case 'workspace':
-      return isKey(value.key) && isPublishedWorkspaceLayout(value.layout)
+      return isNonEmptyString(value.key) && isPublishedWorkspaceLayout(value.layout)
         ? { type: 'workspace', key: value.key, layout: value.layout, ...sequenced(value) }
         : null
     case 'removed':
-      return isKey(value.key) ? { type: 'removed', key: value.key, ...sequenced(value) } : null
+      return isNonEmptyString(value.key)
+        ? { type: 'removed', key: value.key, ...sequenced(value) }
+        : null
     case 'end':
       return { type: 'end' }
     default:

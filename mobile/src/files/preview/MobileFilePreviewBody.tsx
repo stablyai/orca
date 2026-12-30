@@ -145,6 +145,7 @@ export function MobileFilePreviewBody({
     ) : (
       <MobileMarkdownLinksContext value={markdownLinks}>
         <MobileFileMarkdownPreview
+          key={`${options.previewMode}:${linkParams?.anchor ?? ''}`}
           mode={options.previewMode}
           relativePath={options.relativePath}
           client={options.client}

@@ -61,7 +61,8 @@ export function openLayoutFrameStream(
     (frame) => {
       noteLayoutFrameEpoch(
         frame.type === 'snapshot' || frame.type === 'records' ? frame.epoch : undefined,
-        key
+        key,
+        frame.type === 'snapshot' ? frame.sourceRuntimeId : undefined
       )
       receive(source.translate ? source.translate(frame) : frame)
     },

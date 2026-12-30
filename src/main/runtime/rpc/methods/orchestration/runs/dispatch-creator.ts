@@ -1,4 +1,5 @@
 import type { DispatchCreator } from '../../../../orchestration/db/dispatch-depth'
+import type { BotRequestAsker } from '#shared/bots/access/bot-acts-for'
 import type { RpcCallerScope } from '../../../callers/rpc-caller-scope'
 import { dispatchStarterOf } from '../../../../../bots/team-share/dispatch-starter'
 import {
@@ -15,12 +16,15 @@ export function startingDispatchCreator(
   runtime: OrcaRuntimeService,
   callerHandle: string | undefined,
   callerSession: OrchestrationEntryCaller | undefined,
-  callerScope: RpcCallerScope | undefined
+  callerScope: RpcCallerScope | undefined,
+  /** `startedWorkIsFor` the calling turn. */
+  startedFor?: readonly BotRequestAsker[]
 ): DispatchCreator {
   const creator = resolveDispatchCreator(runtime, callerHandle, callerSession)
   return {
     ...creator,
-    starter: dispatchStarterOf(runtime, runtime.parts.bots.records.list(), creator, callerScope)
+    starter: dispatchStarterOf(runtime, runtime.parts.bots.records.list(), creator, callerScope),
+    ...(startedFor ? { startedFor } : {})
   }
 }
 

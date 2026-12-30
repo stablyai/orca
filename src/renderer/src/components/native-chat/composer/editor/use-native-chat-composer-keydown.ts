@@ -145,7 +145,8 @@ export function useNativeChatComposerKeyDown({
           autocomplete.dispatchable
         ) {
           event.preventDefault()
-          dispatchPickerCommand(item)
+          const pick = item.insertOnPick ? completePickerItem : dispatchPickerCommand
+          pick(item)
           return
         }
         if (picks && items.length > 0) {
@@ -185,7 +186,8 @@ export function useNativeChatComposerKeyDown({
           return
         }
         // With no picker open, Esc first drops a reply the message box holds, then interrupts.
-        if (!cancelNativeChatReplyFrom(event.target)) {
+        // A held key is one press, so it cannot confirm its own Stop.
+        if (!event.repeat && !cancelNativeChatReplyFrom(event.target)) {
           interrupt?.()
         }
         return

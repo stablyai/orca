@@ -25,6 +25,7 @@ export function useSendTaskToBot(
   const { closeProjectRow, projectRowItem } = projectRow
   const [target, setTarget] = useState<SendTaskTarget | null>(null)
   const [busy, updateBusy] = useState(false)
+  const [hasNote, setHasNote] = useState(false)
   const hostLabel = useHostDisplay(useHostProfile(hostId)).title
   const eligible = projectRowItem !== null && canCreateWorkspaceFromProjectRow(projectRowItem)
   const presentHosts = target !== null
@@ -59,7 +60,7 @@ export function useSendTaskToBot(
     [hostId, nav, routeShown, router, closeProjectRow]
   )
   const onClose = useCallback(() => setTarget(null), [])
-  const sheet = { heading, hostKeys, busy, setBusy, onSent: openChat, onClose }
+  const sheet = { heading, hostKeys, busy, setBusy, setHasNote, onSent: openChat, onClose }
   return {
     offered,
     open: (next: SendTaskTarget) => setTarget(next),
@@ -68,7 +69,7 @@ export function useSendTaskToBot(
         sheet={target}
         sheetKey={() => 'send-to-bot'}
         onClose={sheet.onClose}
-        dismissible={!busy}
+        dismissible={!busy && !hasNote}
         zIndex={TASK_SECONDARY_DRAWER_Z_INDEX}
       >
         {(presented) => <SendTaskToBotSheet target={presented} {...sheet} />}

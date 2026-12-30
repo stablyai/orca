@@ -14,6 +14,7 @@ import type { InlineInput } from './file-explorer-inline-input-row'
 import type { TreeNode } from '@/lib/files/explorer/file-explorer-types'
 import { useFileDuplicate } from './useFileDuplicate'
 import type { IsClickOnRowMovedByOpenedLink } from './use-opened-link-click-guard'
+import { useDeletedRowFocus } from '../selection/use-deleted-row-focus'
 import { useFileExplorerKeys } from '../selection/useFileExplorerKeys'
 import type { OpenExplorerSearchOptions } from '../selection/file-explorer-search-shortcut'
 import type { LocalPathOpenOwner } from '@/lib/files/os-open/local-path-open-guard'
@@ -37,7 +38,7 @@ type UseFileExplorerNodeCommandsParams = {
   inlineInput: InlineInput | null
   startRename: (node: TreeNode) => void
   requestDelete: (node: TreeNode) => void
-  requestDeleteAll: (nodes: TreeNode[]) => void
+  requestDeleteAll: (nodes: TreeNode[]) => Promise<void>
   refreshDir: (dirPath: string) => Promise<void>
   handleClick: (node: TreeNode) => void
   handleDoubleClick: (node: TreeNode) => void
@@ -100,6 +101,13 @@ export function useFileExplorerNodeCommands({
     },
     [handleClick]
   )
+  const deleteRows = useDeletedRowFocus({
+    containerRef,
+    rowProjection,
+    activeWorktreeId,
+    scrollToIndex,
+    requestDeleteAll
+  })
   useFileExplorerKeys({
     containerRef,
     rowProjection,
@@ -113,7 +121,7 @@ export function useFileExplorerNodeCommands({
     toggleDir,
     startRename,
     requestDelete,
-    requestDeleteAll,
+    requestDeleteAll: deleteRows,
     scrollToIndex,
     onOpenSearch,
     activeWorktreeId,
@@ -124,12 +132,12 @@ export function useFileExplorerNodeCommands({
   const handleContextMenuDelete = useCallback(
     (node: TreeNode) => {
       if (selectedPaths.has(node.path) && selectedNodes.length > 1) {
-        requestDeleteAll(selectedNodes.filter((selected) => !selected.outsideProject))
+        deleteRows(selectedNodes.filter((selected) => !selected.outsideProject))
       } else {
-        requestDelete(node)
+        deleteRows([node])
       }
     },
-    [selectedPaths, selectedNodes, requestDelete, requestDeleteAll]
+    [selectedPaths, selectedNodes, deleteRows]
   )
 
   const handleDuplicate = useFileDuplicate({ activeWorktreeId, worktreePath, refreshDir })

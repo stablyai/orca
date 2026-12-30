@@ -57,7 +57,7 @@ import {
   createSettleTerminalTabRecovery,
   createSetRenamingWorktreeId
 } from './session/worktree-slice-lookups'
-import { createPurgeStaleRuntimeHostState } from './teardown/purge-stale-runtime-host-state'
+import { createPurgeStaleRuntimeHostState } from './teardown/purge/purge-stale-runtime-host-state'
 import { createMigrateWorktreeIdentity } from './session/migrate-worktree-identity'
 
 export const createWorktreeSlice: StateCreator<AppState, [], [], WorktreeSlice> = (

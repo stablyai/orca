@@ -48,7 +48,7 @@ export function ContextualTourOverlay(): JSX.Element | null {
     'activeContextualTourWasFeaturePreviouslyInteracted'
   )
   const activeModal = useAppStoreKey('activeModal')
-  const heldByStartPage = useTourHeldByStartPage(activeTourId)
+  const heldByStartPage = useTourHeldByStartPage(activeTourId, activeTourSource)
   const onboardingVisible = useAppStoreKey('contextualToursOnboardingVisible')
   const blockingSurfaceVisible = useAppStoreKey('contextualToursBlockingSurfaceVisible')
   const activeTourSuppressed = useAppStoreKey('activeContextualTourSuppressed')
