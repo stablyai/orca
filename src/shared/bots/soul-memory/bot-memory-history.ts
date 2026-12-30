@@ -13,7 +13,7 @@ const BotMemoryLineSchema = lazyZodSchema(() =>
   })
 )
 
-export const BotMemoryAuthorSchema = lazyZodSchema(() =>
+const BotMemoryAuthorSchema = lazyZodSchema(() =>
   z.discriminatedUnion('kind', [
     /** A chat's turn wrote it; `source` is who outside spoke in that window, null the owner. */
     z.object({ kind: z.literal('chat'), sessionId: z.string(), source: z.string().nullable() }),

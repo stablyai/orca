@@ -9,6 +9,7 @@ import type {
   WslMoveOrchestratorTrigger,
   WslMoveOrchestratorUserAction
 } from '#shared/wsl-move/wsl-move-orchestrator-types'
+import { WSL_MOVE_NOTICE_SKIPPED_MAX } from '#shared/wsl-move/wsl-move-orchestrator-types'
 import { wslMoveVisibleNotice } from '#shared/wsl-move/wsl-move-orchestrator-notice'
 import type { WslMoveOutcome } from './wsl-move-orchestrator-outcome'
 import type { WslMoveOrchestratorPorts } from './wsl-move-orchestrator-ports'
@@ -52,6 +53,23 @@ export function withWslMoveOwnMoveNotice(
   return !earned && outcome.next === 'idle' && outcome.settled
     ? withSkippedSeen(told, outcome)
     : told
+}
+
+/** Added to those of an earlier move the user has not dismissed. */
+export function withWslMoveUnlistedWorkspaces(
+  record: WslMoveOrchestratorRecord,
+  found: readonly string[]
+): WslMoveOrchestratorRecord {
+  const earlier = record.unlistedWorkspaces
+  const names = [...(earlier?.names ?? []), ...found]
+  const more = (earlier?.more ?? 0) + Math.max(0, names.length - WSL_MOVE_NOTICE_SKIPPED_MAX)
+  return {
+    ...record,
+    unlistedWorkspaces: {
+      names: names.slice(0, WSL_MOVE_NOTICE_SKIPPED_MAX),
+      ...(more > 0 ? { more } : {})
+    }
+  }
 }
 
 /** The left-behind notice for an idle outcome's list, or null when it listed nothing. */

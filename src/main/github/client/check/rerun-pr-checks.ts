@@ -2,7 +2,12 @@ import {
   withGitHubRepoExecution,
   type LocalGitExecOptions
 } from '../../repositories/github-repository-identity'
-import type { GitHubRerunPRChecksResult } from '#shared/github/checks/check-types'
+import { githubRepositoryWebHost } from '../../repositories/github-repository-host'
+import { resolveRerunCheckTarget } from '#shared/github/checks/rerun-check-target'
+import type {
+  GitHubRerunPRCheckInput,
+  GitHubRerunPRChecksResult
+} from '#shared/github/checks/check-types'
 import { ghExecFileAsync } from '../../../git/command-runner/hosted-cli/gh-exec-file'
 import { acquire, release } from '../../execution/github-operation-slots'
 
@@ -103,6 +108,99 @@ export async function rerunPRChecks(
         : classifiedFailure(failure)
     } finally {
       release()
+    }
+  })
+}
+
+export async function rerunPRCheck(
+  repoPath: string,
+  input: GitHubRerunPRCheckInput,
+  connectionId?: string | null,
+  localGitOptions: LocalGitExecOptions = {},
+  signal?: AbortSignal
+): Promise<GitHubRerunPRChecksResult> {
+  return withGitHubRepoExecution(repoPath, connectionId, localGitOptions, async () => {
+    const { ownerRepo, ghOptions } = await resolveGitHubRepoExecution(
+      repoPath,
+      input.prRepo,
+      connectionId,
+      localGitOptions
+    )
+    signal?.throwIfAborted()
+    if (!ownerRepo) {
+      return codeHostFailure('github.repoUnresolved')
+    }
+    const target = resolveRerunCheckTarget(input, {
+      ...ownerRepo,
+      host: githubRepositoryWebHost(ownerRepo)
+    })
+    if (!target) {
+      return codeHostFailure('invalidRequest', 'Could not identify a single check to rerun.')
+    }
+
+    const root = `repos/${ownerRepo.owner}/${ownerRepo.repo}`
+    const jobPath = `${root}/actions/jobs/${target.id}`
+    let rerequest = target.kind === 'check'
+    let admitted = false
+    try {
+      await acquire(signal)
+      admitted = true
+      signal?.throwIfAborted()
+      if (target.kind === 'verify') {
+        const response = await ghExecFileAsync(['api', jobPath], {
+          ...ghOptions,
+          signal,
+          idempotent: false,
+          wslUrgent: false
+        }).catch((err: unknown) => {
+          // A workflow reporter can create a check that has no corresponding Actions job.
+          if (
+            target.allowRerequest &&
+            !(err instanceof Error && err.name === 'AbortError') &&
+            /\(HTTP 404\)\s*$/i.test(extractExecError(err).stderr)
+          ) {
+            return null
+          }
+          throw err
+        })
+        signal?.throwIfAborted()
+        if (response === null) {
+          rerequest = true
+        } else {
+          const job: unknown = JSON.parse(response.stdout)
+          if (
+            !job ||
+            typeof job !== 'object' ||
+            !('id' in job) ||
+            job.id !== target.id ||
+            !('run_id' in job) ||
+            job.run_id !== target.runId
+          ) {
+            return codeHostFailure(
+              'invalidRequest',
+              'The job does not match the selected workflow run.'
+            )
+          }
+        }
+      }
+      const endpoint = rerequest ? `${root}/check-runs/${target.id}/rerequest` : `${jobPath}/rerun`
+      signal?.throwIfAborted()
+      await ghExecFileAsync(['api', '-X', 'POST', endpoint], {
+        ...ghOptions,
+        signal,
+        idempotent: false
+      })
+      return { ok: true, count: 1 }
+    } catch (err) {
+      signal?.throwIfAborted()
+      if (err instanceof Error && err.name === 'AbortError') {
+        throw err
+      }
+      return classifiedFailure(classifyRerunChecksError(extractExecError(err).stderr))
+    } finally {
+      if (admitted) {
+        release()
+      }
     }
   })
 }

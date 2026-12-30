@@ -2,6 +2,7 @@ import type { AntigravityAccountStore, AntigravityAccountVault } from './native-
 import type { AntigravityNativeCredential } from '../credentials/native-credential-codec'
 export type SwitchHandle = { confirmReadback: (at?: number) => void; end: () => void }
 export type AntigravityLaunchRestore = {
+  current?: () => string | null
   signInHoldsLogin: () => boolean
   mayHaveDrifted: (accountId: string) => boolean
   driftGeneration?: () => number

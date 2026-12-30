@@ -1,7 +1,7 @@
 import type { JSX } from 'react'
-import type { FeatureTip } from '../../../../shared/feature-education/feature-tips'
+import type { FeatureTip } from '#shared/feature-education/feature-tips'
 import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { formatShortcutLabel, useShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
+import { formatShortcutLabel, useOptionalShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
 import { CmdJPaletteFeatureTipVisual } from './CmdJPaletteFeatureTipVisual'
 import { FeatureTipActions } from './FeatureTipActions'
 import { getLocalizedFeatureTipCopy } from './feature-tip-localized-copy'
@@ -31,11 +31,8 @@ export function CmdJPaletteTipDialog({
 }): JSX.Element {
   const t = useTranslate()
   // Use the live binding for rebindings and platform-specific shortcuts.
-  const worktreePaletteShortcutLabel = useShortcutLabel('worktree.palette')
   const displayShortcutLabel =
-    worktreePaletteShortcutLabel !== 'Unassigned'
-      ? worktreePaletteShortcutLabel
-      : formatShortcutLabel('worktree.palette')
+    useOptionalShortcutLabel('worktree.palette') ?? formatShortcutLabel('worktree.palette')
   // Split the translated placeholder to render the shortcut as an inline key chip.
   const copy = getLocalizedFeatureTipCopy(tip)
   const titleParts = copy.title.split('<shortcut>')

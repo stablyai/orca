@@ -17,10 +17,9 @@ import {
   keptSlot,
   stored
 } from './kept-server-bot-listings'
+import { isRecord } from '../../../../src/shared/validation/record'
 
 const COMPUTER_KEY = 'bots.homeComputer.v1'
-
-const someObject = (value: unknown): boolean => typeof value === 'object' && value !== null
 
 /** One computer's last good answer, and when it was read. */
 export type KeptComputerAnswer = BotComputerAnswer & { readAt: number }
@@ -58,8 +57,8 @@ const keptAnswerSchema = z.object({
 const keptComputerSchema = z.object({
   answers: z.array(keptAnswerSchema),
   // Legacy v1 cache stored only the paired computer's rooms under `groups`; migrated on read below.
-  groups: z.array(z.custom<BotGroup>(someObject)).optional(),
-  groupsByKey: z.record(z.string(), z.array(z.custom<BotGroup>(someObject))).optional(),
+  groups: z.array(z.custom<BotGroup>(isRecord)).optional(),
+  groupsByKey: z.record(z.string(), z.array(z.custom<BotGroup>(isRecord))).optional(),
   lastActivity: z.record(z.string(), z.number())
 })
 

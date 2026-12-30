@@ -207,6 +207,15 @@ const WORK_IN_THE_WAY: WslMoveBlockerView[] = [
       chats: [{ sessionId: 'chat-1', workspaceId: 'billing', title: 'Fix the invoice export' }]
     },
     projects: [{ kind: 'repo', id: 'storefront', name: 'storefront' }]
+  },
+  {
+    blocker: {
+      kind: 'unverifiable',
+      ids: ['tab-2:leaf-1', 'pty:billing@@1'],
+      actions: ['wait', 'skip-project'],
+      causes: { 'tab-2:leaf-1': 'no_shell', 'pty:billing@@1': 'no_pane' }
+    },
+    projects: []
   }
 ]
 
@@ -234,6 +243,28 @@ export const workInTheWay = defineFixture({
       notMoving={[]}
       notMovingRefused={false}
       blockers={WORK_IN_THE_WAY}
+      onToggle={() => undefined}
+      onSkip={() => undefined}
+      onRecheck={() => undefined}
+      onStart={() => undefined}
+      onClose={() => undefined}
+    />
+  )
+})
+
+export const failedCheck = defineFixture({
+  width: DIALOG_CONTENT_WIDTH,
+  store: LEFT_OUT_STORE,
+  render: () => (
+    <WslMovePreviewBody
+      distro="Ubuntu"
+      rows={[{ kind: 'repo', id: 'billing', name: 'billing' }]}
+      selected={[{ kind: 'repo', id: 'billing' }]}
+      counts={null}
+      preview={{ outcome: 'refused', code: 'wsl_move_unavailable', detail: 'preview-failed' }}
+      notMoving={[]}
+      notMovingRefused={false}
+      blockers={[]}
       onToggle={() => undefined}
       onSkip={() => undefined}
       onRecheck={() => undefined}
