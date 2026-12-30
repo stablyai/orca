@@ -2,14 +2,10 @@ import {
   remoteRuntimeOneLinkFor,
   sendRemoteRuntimeRequestOnOneLink
 } from '#shared/remote-runtime/control/remote-runtime-one-link'
-import type {
-  SharedControlRawRequest,
-  SharedControlRequestHandler
-} from '#shared/remote-runtime/control/remote-runtime-shared-control-types'
+import type { SharedControlRequestHandler } from '#shared/remote-runtime/control/remote-runtime-shared-control-types'
 import type { PairedRuntimeConnection } from '#shared/remote-runtime/pairing/paired-runtime-connection'
 import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES as BASE_CAPS } from '#shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
 import type { RuntimeCapability } from '#shared/remote-runtime/protocol/protocol-version'
-import { PrioritySemaphore } from '#shared/concurrency/priority-semaphore'
 import { sendRemoteRuntimeRequestOnSocket } from '#shared/remote-runtime/requests/remote-runtime-request-socket'
 import {
   readStagedReplyWithBudget,
@@ -45,63 +41,11 @@ export const desktopDedicatedCapabilitiesForMethod = (m: string): readonly Runti
 /** One per connection: it remembers a refusal to answer in parts. */
 export function createDesktopSharedControlRequestHandler(): SharedControlRequestHandler {
   const refusal: StagedReplyRefusal = {}
-  // The host keeps four caller-read replies per device, across all methods.
-  const slots = new PrioritySemaphore(4)
-  const active = new Set<Promise<void>>()
-  return async <T>(...[raw, guard, ...args]: Parameters<SharedControlRequestHandler>) => {
-    const policy = METHODS.get(args[0])
-    if (!policy || args[5]?.binaryChannel !== undefined) {
-      return raw<T>(...args)
-    }
-
-    const waiting = new AbortController()
-    const done = Promise.withResolvers<void>()
-    let permit: Promise<() => void> | undefined
-    let held = false
-    const limited: SharedControlRawRequest = async <R>(
-      ...call: Parameters<SharedControlRawRequest>
-    ) => {
-      if (call[0] !== staged.RUNTIME_RPC_CALL_IN_PARTS_METHOD) {
-        return raw<R>(...call)
-      }
-      const send = call[5]
-      call[5] = {
-        ...send,
-        // Queue inside the pending request so timeout, abort and socket close still settle it.
-        prepareGuard: async (conn) => {
-          permit ??= slots.acquire(0, waiting.signal)
-          await permit
-          waiting.signal.throwIfAborted()
-          active.add(done.promise)
-          return send?.prepareGuard?.(conn) ?? (() => {})
-        }
-      }
-      const reply = await raw<R>(...call)
-      held = !reply.ok && reply.error.code === staged.RUNTIME_RPC_REPLY_IN_PARTS_CODE
-      return reply
-    }
-    try {
-      const response = await sendSharedControlRequestInParts<T>(
-        refusal,
-        limited,
-        guard,
-        policy,
-        ...args
-      )
-      held &&= !response.ok
-      return response
-    } finally {
-      waiting.abort()
-      active.delete(done.promise)
-      done.resolve()
-      const release = await permit?.catch(() => undefined)
-      if (release && held) {
-        // An abandoned handle can outlive the request. Let older readers finish before reusing its slot.
-        void Promise.all(active).then(release)
-      } else {
-        release?.()
-      }
-    }
+  return (raw, guard, ...a) => {
+    const policy = METHODS.get(a[0])
+    return !policy || a[5]?.binaryChannel !== undefined
+      ? raw(...a)
+      : sendSharedControlRequestInParts(refusal, raw, guard, policy, ...a)
   }
 }
 

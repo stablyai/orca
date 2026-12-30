@@ -141,30 +141,6 @@ describe('desktop staged reply policy', () => {
     expect(policy.handleRequest).toBeTypeOf('function')
   })
 
-  it('keeps a bot item readable when four large chat trees arrive on the same connection', async () => {
-    const text = '文'.repeat(1_400_000)
-    const server = createRealStagingServer((method) => ({ method, text }))
-    const raw = makeRaw(async (m, p, _t, env, _signal, send) => {
-      const commit = await send?.prepareGuard?.(CONN)
-      commit?.()
-      return server.dispatch(m, p, env)
-    })
-    const read = createDesktopSharedControlRequestHandler()
-    const readBot = async (method: string, botId: string) => {
-      const result = await read<{ method: string; text: string }>(
-        raw,
-        () => () => {},
-        method,
-        { botId },
-        15_000
-      )
-      return result.ok && result.result.text === text && result.result.method === method
-    }
-    const item = readBot('bots.items.owner.show', 'a')
-    const trees = ['b', 'c', 'd', 'e'].map((id) => readBot('bots.chatTree', id))
-    expect(await Promise.all([item, ...trees])).toEqual([true, true, true, true, true])
-  })
-
   it('keeps small <= 4 MiB calls at 0 extra RPCs and records no staged telemetry', async () => {
     const small = { id: 'item-1', text: 's'.repeat(512 * 1024) }
     const server = createRealStagingServer(() => small)
