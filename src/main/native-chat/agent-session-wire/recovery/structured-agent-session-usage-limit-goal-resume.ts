@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { dispatchWasWithdrawn } from '#shared/agent-session/requests/structured-agent-session-dispatch-rejection'
-import { STRUCTURED_AGENT_SESSION_STARTUP_CEILING_MS as START_WAIT_MS } from '../startup/structured-agent-session-startup-attempt-contract'
+import { STRUCTURED_AGENT_SESSION_STARTUP_CEILING_MS } from '../startup/structured-agent-session-startup-attempt-contract'
+import { CHILD_EVICTION_TIMEOUT_MS } from '../termination/structured-agent-session-host-teardown'
 import { structuredAgentSessionPayloadFingerprint } from '../../../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import type { AgentSessionThreadGoalChange } from '../../../../shared/agent-session/thread-goals/agent-session-thread-goal-wire'
 import { readBackgroundStartHold } from '../../../runtime/agent-session/records/agent-session-background-start-hold'
@@ -20,6 +21,8 @@ type UsageLimitDistroReads = Pick<GoalHost['deps'], 'store' | 'resolveWorkspaceP
 type JournalReads = Awaited<ReturnType<StructuredAgentSessionHost['journalReads']>>
 
 const GOAL_WAIT_MS = 30_000
+// Delivery may retire the old child before the new startup clock begins.
+const START_WAIT_MS = CHILD_EVICTION_TIMEOUT_MS + STRUCTURED_AGENT_SESSION_STARTUP_CEILING_MS
 
 const CALLER = { callerKey: 'trusted-local:usage-limit-continue' }
 // Codex re-reads the goal in the change's lane, so a pause that landed first is kept.

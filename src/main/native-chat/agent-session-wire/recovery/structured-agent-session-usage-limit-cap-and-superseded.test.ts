@@ -29,15 +29,16 @@ function makeRecord(sessionId: string): AgentSessionRecord {
 }
 
 it.each([
-  ['slow', 'turn_started', undefined],
-  ['goal error', 'turn_started', undefined],
-  ['reset', 'turn_started', undefined],
-  ['stop', 'not_continued', 'person_or_newer_work'],
-  ['quit', 'start_unconfirmed', 'start_unconfirmed'],
-  ['timeout', 'start_unconfirmed', 'start_unconfirmed']
+  ['slow', 'turn_started', undefined, 31_000],
+  ['goal error', 'turn_started', undefined, 0],
+  ['reset', 'turn_started', undefined, 0],
+  ['stop', 'not_continued', 'person_or_newer_work', 0],
+  ['quit', 'start_unconfirmed', 'start_unconfirmed', 0],
+  ['late refusal', 'failed_other', 'continue_failed', 600_001],
+  ['timeout', 'start_unconfirmed', 'start_unconfirmed', 630_000]
 ] as const)(
   'reports one continuation after %s during startup',
-  async (scenario, result, reason) => {
+  async (scenario, result, reason, elapsed) => {
     vi.useFakeTimers()
     try {
       let now = 1000
@@ -101,17 +102,18 @@ it.each([
         'continue',
         tracker.takeStartReport('move', false)
       )
-      await vi.advanceTimersByTimeAsync(
-        scenario === 'slow' ? 31_000 : scenario === 'timeout' ? 600_000 : 0
-      )
+      await vi.advanceTimersByTimeAsync(elapsed)
       opener = 'continue'
       if (scenario === 'reset') {
         now = RESET_AT + 1
       }
-      const state = scenario === 'stop' ? 'rejected' : 'accepted'
+      const state = scenario === 'stop' || scenario === 'late refusal' ? 'rejected' : 'accepted'
       send = {
         dispatchState: state,
-        rejection: scenario === 'stop' ? { kind: 'cancelled' } : undefined
+        rejection:
+          state === 'rejected'
+            ? { kind: scenario === 'stop' ? 'cancelled' : 'startFailed' }
+            : undefined
       }
       const publication = { items: [], promptDispatches: [{ clientMessageId: 'continue', state }] }
       publish?.(scenario === 'quit' ? { kind: 'end' } : { kind: 'commit', commit: { publication } })
