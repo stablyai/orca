@@ -1,7 +1,7 @@
 import type { AgentSessionConversationKeys } from '../runtime/agent-session/records/agent-session-conversation-key-index'
 import type { AgentSessionConversationView } from '#shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import { isNativeLocalLocation } from '#shared/execution-host/execution-host'
-import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
+import type { BotUsageOwnershipRows } from './bot-usage-ownership-rows'
 import { exposeUtcTimestamp } from '../runtime/orchestration/db/utc-timestamp'
 import { chatPaneKeySessionId } from '#shared/agent-session/view/structured-agent-session-projection'
 
@@ -26,42 +26,22 @@ export function usageOriginProven(
   )
 }
 
-export const USAGE_ASSIGNEE_DISPATCHES_SQL = `SELECT id, assignee_orca_session_id, created_at
-  FROM dispatch_contexts INDEXED BY idx_dispatch_assignee_orca_session_id
-  WHERE assignee_orca_session_id IN (SELECT value FROM json_each(?))`
-
 /** A session reused outside this bot's graph, and work started beneath it, has no exclusive owner. */
-export function readBotUsageOwnership(
-  db: OrchestrationDb,
-  sessionIds: readonly string[],
+export function botUsageOwnership(
+  rows: BotUsageOwnershipRows,
   dispatchIds: readonly string[],
   rootOf: (id: string) => string
 ): { excluded: Set<string>; startedAt: Map<string, number>; children: Map<string, string[]> } {
   const excluded = new Set<string>()
   const startedAt = new Map<string, number>()
   const children = new Map<string, string[]>()
-  if (sessionIds.length === 0) {
-    return { excluded, startedAt, children }
-  }
   const allowed = new Set(dispatchIds)
-  for (const row of db.db.prepare(USAGE_ASSIGNEE_DISPATCHES_SQL).all(JSON.stringify(sessionIds))) {
-    if (
-      typeof row !== 'object' ||
-      row === null ||
-      !('id' in row) ||
-      !('assignee_orca_session_id' in row) ||
-      typeof row.assignee_orca_session_id !== 'string'
-    ) {
-      continue
-    }
-    const root = rootOf(row.assignee_orca_session_id)
-    if (typeof row.id !== 'string' || !allowed.has(row.id)) {
+  for (const { id, sessionId, createdAt } of rows.assignments) {
+    const root = rootOf(sessionId)
+    if (!allowed.has(id)) {
       excluded.add(root)
     }
-    const at =
-      'created_at' in row && typeof row.created_at === 'string'
-        ? Date.parse(exposeUtcTimestamp(row.created_at) ?? '')
-        : Number.NaN
+    const at = Date.parse(exposeUtcTimestamp(createdAt) ?? '')
     if (!Number.isFinite(at)) {
       excluded.add(root)
     } else {
@@ -69,7 +49,7 @@ export function readBotUsageOwnership(
     }
   }
   const creatorByWorker = new Map<string, string>()
-  for (const link of db.dispatchLinks.listDispatchLinksByIds(dispatchIds)) {
+  for (const link of rows.links) {
     if (!link.assigneeOrcaSessionId) {
       continue
     }

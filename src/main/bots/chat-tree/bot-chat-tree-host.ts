@@ -83,7 +83,19 @@ function handedWorker(row: ReturnType<typeof handedAgentRows>[number]): BotChatT
   }
 }
 
-export async function readBotChatBase(host: BotChatTreeHost, bot: Bot) {
+export async function readBotChatBase(
+  host: Pick<
+    BotChatTreeHost,
+    | 'sessionRecords'
+    | 'index'
+    | 'db'
+    | 'backgroundRuns'
+    | 'externalConversations'
+    | 'automations'
+    | 'automationRuns'
+  >,
+  bot: Bot
+) {
   const store = await host.sessionRecords()
   const inputs = readBotChatInputs(host, bot)
   // The index keeps the base between reads; without one, a read builds it from every record.

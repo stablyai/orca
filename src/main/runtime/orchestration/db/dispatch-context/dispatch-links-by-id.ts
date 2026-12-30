@@ -115,7 +115,7 @@ export function dispatchLinkRows(rows: unknown[]): DispatchCreatorLink[] {
   )
 }
 
-const DISPATCH_LINKS_BY_IDS_SQL = `
+export const DISPATCH_LINKS_BY_IDS_SQL = `
   SELECT ${DISPATCH_LINK_COLUMNS} FROM dispatch_contexts d ${DISPATCH_LINK_JOINS}
   WHERE d.id IN (SELECT value FROM json_each(?1))
   UNION ALL

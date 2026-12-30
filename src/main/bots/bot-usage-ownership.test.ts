@@ -13,12 +13,19 @@ import { claudeProviderHandle } from '#shared/agent-session/lifecycle/provider-h
 import { testOrcaSessionId } from '#shared/agent-session/identity/orca-session-address-test-fixture'
 import { agentSessionRecordFixture } from '#shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
 import { agentSessionConversationView } from '#shared/agent-session/lifecycle/leases/agent-session-conversation-view'
+import { nativeUsageAliases, botUsageOwnership, usageOriginProven } from './bot-usage-ownership'
 import {
-  nativeUsageAliases,
-  readBotUsageOwnership,
-  usageOriginProven,
+  readBotUsageOwnershipRows,
   USAGE_ASSIGNEE_DISPATCHES_SQL
-} from './bot-usage-ownership'
+} from './bot-usage-ownership-rows'
+
+const readBotUsageOwnership = (
+  db: OrchestrationDb,
+  sessionIds: string[],
+  dispatchIds: string[],
+  rootOf: (id: string) => string
+) =>
+  botUsageOwnership(readBotUsageOwnershipRows(db, { sessionIds, dispatchIds }), dispatchIds, rootOf)
 
 it('excludes shared worker lineages and their children using indexed historical dispatch ownership', () => {
   const directory = mkdtempSync(join(tmpdir(), 'orca-bot-usage-owners-'))

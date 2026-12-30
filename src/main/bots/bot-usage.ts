@@ -13,40 +13,32 @@ import { invokeHostUsageAnalytics } from '../usage/host-usage-analytics'
 import { getPublishedHostDescriptor } from '../runtime/hosts/platform-probe/host-descriptor'
 import { addBotUsageCounts } from '../usage/reporting/bot-usage-query'
 import { isBotBackgroundRun } from './automations/bot-background-run-records'
-import { readBotChatBase, runtimeBotChatTreeHost } from './chat-tree/bot-chat-tree-host'
+import type { AgentSessionRecordStore } from '../runtime/agent-session/records/agent-session-record-store'
+import type { BotChatBaseBuild } from './chat-tree/bot-chat-tree-base'
+import { readBotChatBase } from './chat-tree/bot-chat-tree-host'
+import { runtimeBotActivityHost } from './work/bot-activity-host'
+import { orchestrationReader } from '../runtime/orchestration/db/reader-worker/orchestration-reader-client'
 import {
   nativeUsageAliases,
-  readBotUsageOwnership,
+  botUsageOwnership,
   excludeUsageDescendants,
   usageAliasKey,
   usageOriginProven
 } from './bot-usage-ownership'
 
-export async function readBotUsage(
+type UsageSubject = {
+  sessionId: string
+  chatId: string | null
+  kind: 'chat' | 'worker' | 'background'
+}
+
+/** The sessions whose usage may be the bot's: its chats, their workers and its background runs. */
+function collectUsageSubjects(
   runtime: OrcaRuntimeService,
   bot: Bot,
-  from: string,
-  to: string
-): Promise<BotUsageReport> {
-  const store = await runtime.parts.host.openAgentSessionRecordStore()
-  const host = {
-    ...runtimeBotChatTreeHost(runtime),
-    sessionRecords: async () => conversationRecordReader(store)
-  }
-  const { build } = await readBotChatBase(host, bot)
-  const claims: Record<'claude' | 'codex', BotUsageQueryInput['claims']> = {
-    claude: [],
-    codex: []
-  }
-  const excluded = { claude: new Set<string>(), codex: new Set<string>() }
-  const unsupportedProviders = new Set<string>()
-  if (bot.agent !== 'claude' && bot.agent !== 'codex') {
-    unsupportedProviders.add(bot.agent)
-  }
-  const unprovenOrigins = new Set<string>()
-  const seenClaims = new Set<string>()
-  const walkedWorkers = new Set<string>()
-  const workerRoots = new Set<string>()
+  store: AgentSessionRecordStore,
+  build: BotChatBaseBuild
+) {
   const scope = {
     executionHostId: 'local' as const,
     wslDistro: null,
@@ -57,11 +49,9 @@ export async function readBotUsage(
   const dispatches = build.placement.dispatches()
   let workersWithoutSession = 0
   let remoteDispatches = 0
-  const subjects: {
-    sessionId: string
-    chatId: string | null
-    kind: 'chat' | 'worker' | 'background'
-  }[] = []
+  const subjects: UsageSubject[] = []
+  const walkedWorkers = new Set<string>()
+  const workerRoots = new Set<string>()
   for (const dispatch of dispatches) {
     if (dispatch.serverEnvironmentId) {
       remoteDispatches++
@@ -113,13 +103,58 @@ export async function readBotUsage(
         record && isBotBackgroundRun(runtime.parts.bots.lookAround, record) ? 'background' : 'chat'
     })
   }
-  const ownership = readBotUsageOwnership(
-    host.db(),
-    [...new Set(subjects.map((subject) => subject.sessionId))],
-    dispatches.map((dispatch) => dispatch.id),
+  return {
+    subjects,
+    dispatches,
+    workersWithoutSession,
+    remoteDispatches,
+    unreadable: home.hasUnreadable === true
+  }
+}
+
+export async function readBotUsage(
+  runtime: OrcaRuntimeService,
+  bot: Bot,
+  from: string,
+  to: string
+): Promise<BotUsageReport> {
+  const store = await runtime.parts.host.openAgentSessionRecordStore()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
+  const { build } = await readBotChatBase(
+    {
+      ...runtimeBotActivityHost(runtime),
+      db: () => db,
+      backgroundRuns: runtime.parts.bots.lookAround,
+      ...(runtime.parts.bots.botChatTreeIndex
+        ? { index: runtime.parts.bots.botChatTreeIndex }
+        : {}),
+      sessionRecords: async () => conversationRecordReader(store)
+    },
+    bot
+  )
+  const claims: Record<'claude' | 'codex', BotUsageQueryInput['claims']> = {
+    claude: [],
+    codex: []
+  }
+  const excluded = { claude: new Set<string>(), codex: new Set<string>() }
+  const unsupportedProviders = new Set<string>()
+  if (bot.agent !== 'claude' && bot.agent !== 'codex') {
+    unsupportedProviders.add(bot.agent)
+  }
+  const unprovenOrigins = new Set<string>()
+  const seenClaims = new Set<string>()
+  const { subjects, dispatches, workersWithoutSession, remoteDispatches, unreadable } =
+    collectUsageSubjects(runtime, bot, store, build)
+  const dispatchIds = dispatches.map((dispatch) => dispatch.id)
+  const ownership = botUsageOwnership(
+    await orchestrationReader().read(db, 'botUsageOwnershipRows', {
+      sessionIds: [...new Set(subjects.map((subject) => subject.sessionId))],
+      dispatchIds
+    }),
+    dispatchIds,
     build.rootOf
   )
-  let recordsUnavailable = home.hasUnreadable === true
+  let recordsUnavailable = unreadable
   for (const subject of subjects) {
     const record = store.getConversation(subject.sessionId)
     if (!record || !isNativeLocalLocation(record.location)) {
