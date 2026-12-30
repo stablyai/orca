@@ -20,14 +20,14 @@ export function deriveMobileAiVaultScopePaths(
   liveWorktrees: readonly ScopeWorktree[],
   projectSetups: readonly MobileAiVaultProjectSetup[] = []
 ): string[] {
-  if (!activeWorktree) {
+  if (!activeWorktree || typeof activeWorktree.path !== 'string') {
     return []
   }
   // Desktop's resolveActiveProjectKey: the repo's setup names its project, else the repo is its own.
   const setup = projectSetups.find((candidate) => candidate.repoId === activeWorktree.repoId)
   return deriveAiVaultScopeSessionPaths(
     toScopePathWorktree(activeWorktree),
-    liveWorktrees.map(toScopePathWorktree),
+    liveWorktrees.filter((worktree) => typeof worktree.path === 'string').map(toScopePathWorktree),
     {
       scope,
       activeProjectKey: toAiVaultProjectKey(setup?.projectId, activeWorktree.repoId),
@@ -36,12 +36,21 @@ export function deriveMobileAiVaultScopePaths(
   )
 }
 
-/** The scope sent to the host: capped because older hosts reject oversized scopePaths; All keeps the recency scan. */
+export function isMobileAiVaultScopeResolved(
+  scope: AiVaultScope,
+  scopePaths: readonly string[]
+): boolean {
+  return scope === 'all' || scopePaths.length > 0
+}
+
+/** A scoped scan with no paths would be treated by the host as All. */
 export function mobileAiVaultScanScopeArgs(
   scope: AiVaultScope,
   scopePaths: readonly string[]
-): Pick<AiVaultListArgs, 'scopePaths' | 'scopeOnly'> {
-  return boundedAiVaultScopeArgs(scopePaths, scope !== 'all')
+): Pick<AiVaultListArgs, 'scopePaths' | 'scopeOnly'> | null {
+  return isMobileAiVaultScopeResolved(scope, scopePaths)
+    ? boundedAiVaultScopeArgs(scopePaths, scope !== 'all')
+    : null
 }
 
 function toScopePathWorktree(worktree: ScopeWorktree) {

@@ -28,15 +28,13 @@ export function buildMobileAgentHistorySections(
     scopeFilterPaths: readonly string[]
   }
 ): MobileAgentHistorySection[] {
-  // Until worktree.ps supplies prefixes, leave scoped tabs unfiltered rather than flash empty; memo reruns when paths arrive.
-  const narrowByPath = options.scope !== 'all' && options.scopeFilterPaths.length > 0
   const filtered = filterAiVaultSessions(sessions, {
     query: options.query,
     agents: options.agents,
-    scope: narrowByPath ? 'workspace' : 'all',
+    scope: options.scope === 'all' ? 'all' : 'workspace',
     sessionKind: options.sessionKind,
     sort: options.sort,
-    activeWorktreePaths: narrowByPath ? options.scopeFilterPaths : [],
+    activeWorktreePaths: options.scopeFilterPaths,
     hideEmptySessions: true
   })
 
