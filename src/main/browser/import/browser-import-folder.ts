@@ -173,7 +173,7 @@ export async function previewImportFolderCounts(
   if (counts) {
     return counts
   }
-  const { historyCount, extensions, issue } = await previewImportFolder(owner, id, true)
+  const { historyCount, extensions, issue } = await previewImportFolder(owner, id, 'counts')
   return { historyCount, extensionCount: extensions.length, issue }
 }
 
@@ -181,11 +181,14 @@ function needsHistory(profile: PreparedProfile): boolean {
   return profile.preview.historyCount > 0 && !profile.history
 }
 
+type PreviewMode = 'counts' | 'review' | 'finish-count'
+
 export async function previewImportFolder(
   owner: Electron.WebContents,
   id: string,
-  countsOnly = false
+  mode: PreviewMode = 'review'
 ): Promise<BrowserImportFolderPreview> {
+  const countsOnly = mode === 'counts'
   const selection = selections.get(owner)
   const candidate = selection?.candidates.get(id)
   if (!selection || !candidate) {
@@ -200,7 +203,7 @@ export async function previewImportFolder(
     if (!preview.historyCount) {
       return preview
     }
-    return previewImportFolder(owner, id)
+    return previewImportFolder(owner, id, 'finish-count')
   }
   delete selection.pending
   const cached = selection.prepared.get(id)
@@ -214,7 +217,7 @@ export async function previewImportFolder(
     selection,
     candidate,
     id,
-    countsOnly,
+    mode,
     () => selections.get(owner) === selection && selection.pending?.task === task
   )
   selection.pending = { id, countsOnly, task }
@@ -232,7 +235,7 @@ async function prepareFolderProfile(
   selection: FolderSelection,
   candidate: FolderCandidate,
   id: string,
-  countsOnly: boolean,
+  mode: PreviewMode,
   currentPreview: () => boolean
 ): Promise<BrowserImportFolderPreview> {
   const cached = selection.prepared.get(id)
@@ -246,12 +249,13 @@ async function prepareFolderProfile(
       { history, historyCount = 0, issue: historyIssue },
       { extensions, issue: extensionIssue }
     ] = await Promise.all([
-      prepareHistory(owner, candidate, id, countsOnly, currentPreview).catch(() => ({
+      prepareHistory(owner, candidate, id, mode === 'counts', currentPreview).catch(() => ({
         history: undefined,
         historyCount: 0,
         issue: 'unreadable' as const
       })),
-      cached && !countsOnly && needsHistory(cached)
+      // Joining an ongoing read shares its warning. A later selection retries it.
+      cached && needsHistory(cached) && (!cached.preview.issue || mode === 'finish-count')
         ? { extensions: cached.extensions, issue: cached.preview.issue }
         : prepareExtensions(candidate).catch(() => ({
             extensions: [],
