@@ -49,7 +49,15 @@ export function createDaemonRestartHandler(awaitStartupLaunch?: () => Promise<vo
     try {
       const { restartDaemon } =
         await import('../../../daemon/providers/lifecycle/daemon-provider-restart')
-      const result = await restartDaemon(confirmation)
+      let result = await restartDaemon(confirmation)
+      if (
+        result.status === 'confirmation-required' &&
+        confirmation?.onlyIfSilent &&
+        !getDaemonProvider()
+      ) {
+        // It answered: connect to it before asking, so its terminals reconnect even if the user cancels.
+        result = await restartDaemon()
+      }
       if (result.status === 'confirmation-required') {
         forgetSilent(confirmation)
         pending = {
