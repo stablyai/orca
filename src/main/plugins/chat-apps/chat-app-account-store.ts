@@ -17,6 +17,8 @@ const chatAppAccountSchema = lazyZodSchema(() =>
     /** Who the account is in the chat app, from its first connection on. */
     me: z.object({ id: z.string().min(1), name: z.string().optional() }).optional(),
     server: z.string().optional(),
+    /** What the app is called, also for when the plugin does not run. */
+    appName: z.string().optional(),
     /** Orca stays out until the owner acts, also after a restart. */
     halted: z
       .object({
