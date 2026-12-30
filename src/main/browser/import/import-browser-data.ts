@@ -114,6 +114,25 @@ async function importFolderData(
   return { ok: true, browserFamily: 'folder', browserLabel: source.name, categories }
 }
 
+async function resolveImportBrowser(
+  request: BrowserDataImportRequest,
+  run: InstalledImportRun | undefined,
+  runCookies: boolean
+) {
+  const pinned = run?.browser
+  if (!pinned) {
+    return detectInstalledBrowserByFamily(request.browserFamily, {
+      requireCookies: false,
+      profileDirectory: request.browserProfile
+    })
+  }
+  // Chromium can move Cookies into Network while the approval is open.
+  if (runCookies && pinned.rootPath) {
+    return (await selectBrowserProfile(pinned, pinned.selectedProfile)) ?? pinned
+  }
+  return pinned
+}
+
 export async function importBrowserDataFromBrowser(
   request: BrowserDataImportRequest,
   deps: {
@@ -189,12 +208,7 @@ export async function importBrowserDataFromBrowser(
       return await importFolderData(request, extensionOptions)
     }
 
-    let browser =
-      deps.run?.browser ??
-      (await detectInstalledBrowserByFamily(request.browserFamily, {
-        requireCookies: false,
-        profileDirectory: request.browserProfile
-      }))
+    let browser = await resolveImportBrowser(request, deps.run, runCookies)
     if (!browser) {
       return { ok: false, reason: 'Browser not found on this system.' }
     }
