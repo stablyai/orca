@@ -49,8 +49,11 @@ export function createMobileTerminalControls(deps: MobileTerminalsDeps) {
 
   const workspaceAgentSessionResume = new WorkspaceAgentSessionResume({
     claims: resume.agentSessionResumeClaims,
-    resolveLaunchScope: (selector) =>
-      catalog.resolveTerminalWorkspaceLaunchScope(selector, undefined, { wslUserAct: true }),
+    resolveLaunchScope: (selector, options) =>
+      catalog.resolveTerminalWorkspaceLaunchScope(selector, undefined, {
+        wslUserAct: true,
+        ...options
+      }),
     isLiveInAnotherPane: (session, paneKey) =>
       resume.providerSessionHolders.isLiveInAnotherPane(session, paneKey),
     getSession: (worktreeId) => sessions.getWorkspaceSessionForWorktree(worktreeId),

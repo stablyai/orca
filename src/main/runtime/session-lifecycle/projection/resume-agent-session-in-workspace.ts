@@ -47,7 +47,10 @@ type CreateTerminal = MobileTerminals['createRuntimeOwnedMobileSessionTerminal']
 export type WorkspaceAgentSessionResumeHost = {
   readonly claims: Pick<AgentSessionResumeClaims, 'claim'>
   /** Resolved as an act of the user's, who asked for the resume. */
-  resolveLaunchScope(worktreeSelector: string): Promise<TerminalWorkspaceLaunchScope>
+  resolveLaunchScope(
+    worktreeSelector: string,
+    options?: { materializePushTarget?: boolean }
+  ): Promise<TerminalWorkspaceLaunchScope>
   isLiveInAnotherPane(session: ResumedAgentSession, paneKey: string): Promise<boolean>
   getSession(worktreeId: string): WorkspaceSessionState | null | undefined
   isPaneOwnedRecord(record: SleepingAgentSessionRecord): boolean
@@ -153,7 +156,10 @@ export class WorkspaceAgentSessionResume {
     }
     let workspace
     try {
-      workspace = await this.host.resolveLaunchScope(`id:${worktreeId}`)
+      // Pre-check only: push-target materialization runs during createTerminal after final identity checks.
+      workspace = await this.host.resolveLaunchScope(`id:${worktreeId}`, {
+        materializePushTarget: false
+      })
     } catch {
       return refuse('no_resume_command')
     }

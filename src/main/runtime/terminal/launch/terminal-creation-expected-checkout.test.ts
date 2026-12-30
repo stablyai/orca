@@ -672,15 +672,12 @@ describe('deferred push-target materialization ordering (#89648)', () => {
             resumeProviderSession: { key: 'session_id', id: 'synthetic-session' }
           }) as never,
         claimSleepRecord: async () => true,
-        createTerminal: (id, launch) => {
-          h.createTerminalCalls.push({ id, launch })
-          return h.owned.create(id, false, undefined, launch)
-        }
+        createTerminal: (id, launch) => h.owned.create(id, false, undefined, launch)
       })
 
     const request = {
       agent: 'claude' as const,
-      providerSession: { key: 'session_id', id: 'synthetic-session' },
+      providerSession: { key: 'session_id' as const, id: 'synthetic-session' },
       captureHostId: 'local' as const,
       mutationId: 'mut-resume',
       expectedCheckout
