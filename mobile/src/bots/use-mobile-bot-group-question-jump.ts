@@ -12,7 +12,7 @@ export type LoadEarlier = () => Promise<boolean> | undefined
 
 /** Goes to the post or turn an answer replies to, loading earlier pages until it is drawn. */
 export function useMobileBotGroupQuestionJump(
-  scrollRef: RefObject<ScrollViewInstance | null>,
+  scrollRef: RefObject<Pick<ScrollViewInstance, 'getInnerViewRef' | 'scrollTo'> | null>,
   roomId: string,
   data: BotGroupTranscript | null,
   loadEarlier: LoadEarlier | undefined,

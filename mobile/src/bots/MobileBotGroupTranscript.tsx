@@ -31,6 +31,7 @@ import { groupStylesSheet } from './mobile-bot-group-styles'
 import { MobileBotFaceStack } from './avatars/MobileBotFaceStack'
 import type { MobileBotAvatarSource } from './host-bot-row-facts'
 import type { Translate } from '../i18n/mobile-i18n'
+import { groupScrollIsByReader, retainGroupReaderWindow } from './group-reader-scroll-window'
 import {
   useMobileBotGroupQuestionJump,
   type LoadEarlier,
@@ -38,7 +39,6 @@ import {
 } from './use-mobile-bot-group-question-jump'
 import { useThemedStyles } from '../theme/themed-styles'
 
-const READER_SCROLL_MS = 300
 const EMPTY_FACES = 34
 /** Names an empty room lists before "and N more". */
 const NAMED = 3
@@ -84,7 +84,7 @@ export function MobileBotGroupTranscript({
   const attach = tail.listProps.ref
   // The page's ScrollView reports no drags, so a scroll right after the reader's touch is theirs.
   const readerAt = useRef(0)
-  const scrollRef = useRef<ScrollViewInstance | null>(null)
+  const scrollRef = useRef<Pick<ScrollViewInstance, 'getInnerViewRef' | 'scrollTo'> | null>(null)
   const { jump, cancel } = useMobileBotGroupQuestionJump(
     scrollRef,
     roomId,
@@ -102,7 +102,6 @@ export function MobileBotGroupTranscript({
   }
   const ref = useCallback(
     (scroll: ScrollViewInstance | null) => {
-      scrollRef.current = scroll
       const node: unknown = Platform.OS === 'web' ? scroll?.getScrollableNode() : null
       if (node instanceof Object) {
         registerStatusBarTapScroller(node, {
@@ -112,14 +111,30 @@ export function MobileBotGroupTranscript({
           }
         })
       }
-      attach(
-        scroll
-          ? {
-              scrollToEnd: (options) => scroll.scrollToEnd(options),
-              scrollToOffset: ({ offset, animated }) => scroll.scrollTo({ y: offset, animated })
-            }
-          : null
-      )
+      if (!scroll) {
+        scrollRef.current = null
+        attach(null)
+        return
+      }
+      // A jump, a pin, or a question scroll is ours. Keeping the touch window would read it as the reader.
+      const dropReaderWindow = () => {
+        readerAt.current = retainGroupReaderWindow(readerAt.current, true)
+      }
+      const scrollTo: ScrollViewInstance['scrollTo'] = (options) => {
+        dropReaderWindow()
+        scroll.scrollTo(options)
+      }
+      scrollRef.current = {
+        getInnerViewRef: () => scroll.getInnerViewRef(),
+        scrollTo
+      }
+      attach({
+        scrollToEnd: (options) => {
+          dropReaderWindow()
+          scroll.scrollToEnd(options)
+        },
+        scrollToOffset: ({ offset, animated }) => scrollTo({ y: offset, animated })
+      })
     },
     [attach, cancel]
   )
@@ -172,7 +187,7 @@ export function MobileBotGroupTranscript({
               Platform.OS === 'web'
                 ? tail.pageListProps.onEndDistance(
                     distanceFromTail(event.nativeEvent),
-                    Date.now() - readerAt.current < READER_SCROLL_MS
+                    groupScrollIsByReader(readerAt.current, Date.now())
                   )
                 : tail.recordScrollMetrics(event.nativeEvent)
             }

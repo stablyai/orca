@@ -4,6 +4,7 @@ import {
   useMobileNativeChatTailFollow,
   type MobileScrollTailMetrics
 } from '../../session/native-chat/transcript/viewport/use-mobile-native-chat-tail-follow'
+import { itemActivityJump } from './item-activity-jump'
 
 /** What the page's ScrollView gives the follow. */
 export type BotItemActivityScrollView = {
@@ -27,7 +28,7 @@ function centringStep(centring: CentringScroll, y: number, max: number) {
 
 /** Desktop's item follow: opens at the end of the activity, follows it there, holds a place scrolled up. */
 export function useBotItemActivityFollow(args: { scopeKey: string; hasItems: boolean }) {
-  const { scopeKey } = args
+  const { scopeKey, hasItems: hasActivity } = args
   const tail = useMobileNativeChatTailFollow(args)
   const scroll = useRef<BotItemActivityScrollView | null>(null)
   const offset = useRef(0)
@@ -143,9 +144,23 @@ export function useBotItemActivityFollow(args: { scopeKey: string; hasItems: boo
   )
   const followTail = tail.jumpToTail
   const jumpToTail = useCallback(() => {
-    centring.current = null
+    const decision = itemActivityJump({
+      hasActivity,
+      offset: offset.current,
+      contentHeight: contentHeight.current,
+      viewHeight: viewHeight.current
+    })
+    // No events: the follower hides the button and does not scroll. Claim the page scroll so web
+    // does not treat it as the reader.
+    centring.current =
+      decision.kind === 'page' && decision.claim
+        ? { scope: scopeKey, target: decision.claim.target, at: offset.current }
+        : null
     followTail()
-  }, [followTail])
+    if (decision.kind === 'page') {
+      scroll.current?.scrollToEnd({ animated: false })
+    }
+  }, [followTail, hasActivity, scopeKey])
   return { tail, ref, onScroll, onContentSizeChange, onLayout, center, jumpToTail }
 }
 
