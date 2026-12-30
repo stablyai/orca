@@ -78,7 +78,8 @@ describe('markdownPlainText GitHub alerts', () => {
   it.each([
     ['> [!WARNING]\n> Do not merge yet.', 'Do not merge yet.'],
     ['Summary\r\n\r\n> [!note]  \r\n> Tests **pass**.\r\n\r\nDone', 'Summary Tests pass. Done'],
-    ['```sh\nls\n```\n\n> [!TIP]\n> one\n\n> [!CAUTION]\n> two', 'ls one two']
+    ['```sh\nls\n```\n\n> [!TIP]\n> one\n\n> [!CAUTION]\n> two', 'ls one two'],
+    ['> [!NOTE]\n> body\n>\n> ---\n> after', 'body after']
   ])('drops the marker of an alert from %j', (markdown, expected) => {
     expect(markdownPlainText(markdown)).toBe(expected)
   })
@@ -94,6 +95,7 @@ describe('markdownPlainText GitHub alerts', () => {
     ['<pre>\n\n> [!NOTE]\n> body\n</pre>', '<pre> [!NOTE] body </pre>'],
     ['>     [!NOTE]\n> body', '[!NOTE] body'],
     ['> [!NOTE]\n> ---', '[!NOTE]'],
+    ['> [!NOTE]\n> body\n> more\n> ===', '[!NOTE] body more'],
     ['> [!NOTE]\n>', '[!NOTE]']
   ])('keeps a marker that GitHub shows as text in %j', (markdown, expected) => {
     expect(markdownPlainText(markdown)).toBe(expected)
