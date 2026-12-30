@@ -8,7 +8,7 @@ export const ACTION_WIDTH = 84
 export const ROW_SETTLE = { ...SETTLE_SPRING, duration: 300, overshootClamping: true }
 export const ROW_FLICK = { ...FLICK_SPRING, duration: 300 }
 export const DRAG_CLICK_WINDOW_MS = 400
-export type SwipeRow = { shut: () => void }
+type SwipeRow = { shut: () => void }
 
 // One open row at a time: touching a row shuts the one last swiped.
 let lastSwipedRow: SwipeRow | null = null

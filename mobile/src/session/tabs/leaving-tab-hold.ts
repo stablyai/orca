@@ -1,5 +1,5 @@
 // Past the longest a computer takes to close a tab, so a lost answer can't keep a closed one on screen.
-const LONGEST_HOLD_MS = 20_000
+const LONGEST_HOLD_MS = 35_000
 
 type Hold = {
   tabId: string

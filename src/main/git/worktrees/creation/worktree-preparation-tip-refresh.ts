@@ -14,14 +14,23 @@ import {
   verifyWorktreePreparationLockAtPath
 } from './worktree-preparation-lock'
 
-export async function refreshPreparedWorktreeTip(
-  repoPath: string,
-  preparedPath: string,
-  canonicalBase: string,
-  lockReason: string,
-  options: GitWorktreeExecOptions = {},
+type PreparedTipRefresh = {
+  repoPath: string
+  preparedPath: string
+  canonicalBase: string
+  lockReason: string
+  options?: GitWorktreeExecOptions
   operation?: WorktreePreparationOperation
-): Promise<void> {
+}
+
+export async function refreshPreparedWorktreeTip({
+  repoPath,
+  preparedPath,
+  canonicalBase,
+  lockReason,
+  options = {},
+  operation
+}: PreparedTipRefresh): Promise<void> {
   const refreshOptions = {
     ...(operation?.executionOptions() ?? options),
     timeout: options.timeout ?? resolveWorktreeAddTimeoutMs()

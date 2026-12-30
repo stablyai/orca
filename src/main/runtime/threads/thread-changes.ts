@@ -75,8 +75,9 @@ export class ThreadChanges {
   /** Changes to one thread run in the order they came: a close takes time. */
   change(request: ThreadsChangeRequest): Promise<ThreadsChangeResult> {
     // One thread can be named by its session or by its pane.
-    const located = this.deps.locate(request.id)
-    const key = located ? threadKey(located.thread) : request.id
+    const undone = request.action === 'undo' ? this.changes.get(request.expect) : undefined
+    const named = undone ?? this.deps.locate(request.id)
+    const key = named ? threadKey(named.thread) : request.id
     const run = (this.queues.get(key) ?? Promise.resolve())
       .catch(() => {})
       .then(() => this.apply(request))

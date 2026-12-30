@@ -1,4 +1,5 @@
 import { useCallback, useSyncExternalStore } from 'react'
+import { useRouter } from 'expo-router'
 import {
   announceThreadPutAside,
   latestThreadPutAside,
@@ -6,11 +7,7 @@ import {
   type PutAsideHere
 } from './put-aside-notices'
 
-export type TellBeneath = (
-  notice: Omit<PutAsideHere, 'at'>,
-  /** Nothing of this page is beneath the session. */
-  standalone: boolean
-) => boolean
+export type TellBeneath = (notice: Omit<PutAsideHere, 'at'>) => boolean
 
 export function useLatestThreadPutAside(): PutAsideHere | null {
   return useSyncExternalStore(onThreadPutAside, latestThreadPutAside)
@@ -18,8 +15,6 @@ export function useLatestThreadPutAside(): PutAsideHere | null {
 
 /** Tells the screen under a session what was put away; false when that screen can't be told. */
 export function useTellScreenBeneath(): TellBeneath {
-  return useCallback((notice) => {
-    announceThreadPutAside(notice)
-    return true
-  }, [])
+  const router = useRouter()
+  return useCallback((notice) => router.canGoBack() && announceThreadPutAside(notice), [router])
 }

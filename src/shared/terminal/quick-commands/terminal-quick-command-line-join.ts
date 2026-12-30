@@ -62,18 +62,24 @@ const HOLDS_COMMANDS = new Set<string | undefined>([undefined, '(', '((', '`', '
  * The innermost quote, array, `case` or bracket still open at the end of each line, or `<<` where the
  * next line is the text of a here-document.
  * With `commentStarts`, also records where each line's `#` comment starts and skips the comment.
+ * Records where each `((` closed by a touching `))` starts; a second pass with them reads it as arithmetic.
  */
 function findOpenSyntax(
   lines: string[],
   commentStarts?: number[],
-  readsQuotedDefaults = false
+  readsQuotedDefaults = false,
+  arithmeticStarts = new Set<number>()
 ): (string | undefined)[] {
   // Innermost last, so commands in an array element's `$(...)` still get their `;`.
   const open: string[] = []
+  const parens = trackArithmetic(arithmeticStarts)
+  let nextLineStart = 0
   let recordedStarts = commentStarts
   let hereDocumentEnd = -1
   let hereDocuments: HereDocument[] = []
   return lines.map((line, lineIndex) => {
+    const lineStart = nextLineStart
+    nextLineStart += line.length + 1
     if (lineIndex <= hereDocumentEnd) {
       return lineIndex < hereDocumentEnd ? '<<' : open.at(-1)
     }
@@ -119,7 +125,8 @@ function findOpenSyntax(
         const isQuotedDefault =
           readsQuotedDefaults && startsQuotedParameterDefault(line, index, inside)
         index += 1
-        open.push(isQuotedDefault ? '"${' : line[index])
+        const isArithmetic = parens.open(open.length, lineStart + index)
+        open.push(isQuotedDefault ? '"${' : isArithmetic ? 'arithmetic' : line[index])
       } else if (inside === '"') {
         continue
       } else if (inside === '"${') {
@@ -137,6 +144,7 @@ function findOpenSyntax(
         recordedStarts[lineIndex] = index
         break
       } else if (caseWords.get(index) === 'case' && inside !== 'array') {
+        parens.holdsCommands(open.length - 1)
         open.push('case')
       } else if (caseWords.get(index) === 'esac' && inside === 'case') {
         open.pop()
@@ -146,13 +154,19 @@ function findOpenSyntax(
       } else if (doubleBracketStarts.has(index) && HOLDS_COMMANDS.has(inside)) {
         open.push('[[')
         index += 1
-      } else if (char === '<' && !open.includes('((')) {
+      } else if (char === '<' && !open.includes('((') && !open.includes('arithmetic')) {
         // Inside `((`, `<<` shifts a number.
         hereDocuments.push(...readHereDocumentStart(line, index))
       } else if (char === '(') {
-        open.push(readOpenParenthesis(line, index, inside, arrayStarts))
+        const isArithmetic = parens.open(open.length, lineStart + index, line[index - 1])
+        open.push(
+          isArithmetic || inside === 'arithmetic'
+            ? 'arithmetic'
+            : readOpenParenthesis(line, index, inside, arrayStarts)
+        )
       } else if (char === ')' && inside !== 'case') {
         open.pop()
+        parens.close(open.length, lineStart + index)
       }
     }
     // The text starts below the whole command line; that of a second here-document below the first.
@@ -165,6 +179,31 @@ function findOpenSyntax(
     }
     return lineIndex < hereDocumentEnd ? '<<' : open.at(-1)
   })
+}
+
+/** Adds each `((` closed by a touching `))` to `starts`. Offsets are in the whole script. */
+function trackArithmetic(starts: Set<number>) {
+  const opened: number[] = []
+  const closed = new Map<number, number>()
+  return {
+    /** Whether an earlier pass found that arithmetic starts here. */
+    open(depth: number, at: number, before?: string): boolean {
+      // The `(` of `<(` or `>(` holds commands, so `<((a; b))` is a subshell in one.
+      opened[depth] = before === '<' || before === '>' ? -2 : at
+      return starts.has(at)
+    },
+    /** A `case` is a command, so the parentheses right around it are not arithmetic. */
+    holdsCommands(depth: number): void {
+      opened[depth] = -2
+    },
+    close(depth: number, at: number): void {
+      const start = opened[depth]
+      if (closed.get(start + 1) === at - 1) {
+        starts.add(start)
+      }
+      closed.set(start, at)
+    }
+  }
 }
 
 function readOpenParenthesis(
@@ -474,9 +513,14 @@ export function joinShellLines(
   // In fish, `case x in` and `function f` are complete commands.
   const isFish = FISH_END_RE.test(unquotedScript) && !ESAC_RE.test(unquotedScript)
   const opensCase = lines.map((line) => OPENS_CASE_RE.test(line))
+  const readsQuotedDefaults = isPosixHost && keepQuotedLineBreaks
+  const arithmeticStarts = new Set<number>()
+  if (!isPowerShell) {
+    findOpenSyntax(lines, undefined, readsQuotedDefaults, arithmeticStarts)
+  }
   const openSyntax = isPowerShell
     ? findWindowsOpenSyntax(lines)
-    : findOpenSyntax(lines, undefined, isPosixHost && keepQuotedLineBreaks)
+    : findOpenSyntax(lines, undefined, readsQuotedDefaults, arithmeticStarts)
   const casePatternLines = findCasePatternLines(lines, opensCase)
   return lines
     .map((line, index) => {
@@ -490,6 +534,7 @@ export function joinShellLines(
         (hasThen && ENDS_WITH_ELSE_RE.test(line)) ||
         openSyntax[index] === 'array' ||
         openSyntax[index] === '[[' ||
+        openSyntax[index] === 'arithmetic' ||
         (!isFish &&
           !QUOTES.has(openSyntax[index]) &&
           (opensCase[index] ||

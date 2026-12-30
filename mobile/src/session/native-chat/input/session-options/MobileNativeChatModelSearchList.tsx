@@ -45,11 +45,14 @@ export function MobileNativeChatModelSearchList({
   model,
   disabled,
   moreChoices,
+  updateRow,
   onSetOption
 }: {
   model: SessionOptionDescriptor
   disabled: boolean
   moreChoices: { shown: boolean; onToggle: () => void }
+  /** The row for models a newer CLI would bring, or null when none match the search. */
+  updateRow?: (query: string) => React.JSX.Element | null
   onSetOption: (value: SessionOptionValue) => void
 }): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
@@ -83,6 +86,7 @@ export function MobileNativeChatModelSearchList({
     Keyboard.dismiss()
     onSetOption(value)
   }
+  const update = updateRow?.(query)
   const only = matches && items.length === 1 ? items[0] : undefined
   return (
     <>
@@ -100,12 +104,14 @@ export function MobileNativeChatModelSearchList({
         style={styles.search}
       />
       {items.length === 0 ? (
-        <MobileNoMatchState
-          message={t('chat.sessionOptionPickers.noModelsMatch', 'No models match “{{query}}”', {
-            query: query.trim()
-          })}
-          onClear={() => setQuery('')}
-        />
+        update ? null : (
+          <MobileNoMatchState
+            message={t('chat.sessionOptionPickers.noModelsMatch', 'No models match “{{query}}”', {
+              query: query.trim()
+            })}
+            onClear={() => setQuery('')}
+          />
+        )
       ) : (
         <FlatList
           data={items}
@@ -128,6 +134,7 @@ export function MobileNativeChatModelSearchList({
           showsVerticalScrollIndicator={false}
         />
       )}
+      {update}
     </>
   )
 }

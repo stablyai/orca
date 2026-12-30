@@ -41,7 +41,7 @@ export function useThreadActions(
   }, [])
 
   const failed = useCallback(
-    (outcome: Extract<ThreadChangeOutcome, { ok: false }>) => {
+    (outcome: Extract<ThreadChangeOutcome, { ok: false }>, retry?: TransientToastAction) => {
       const words: Record<ThreadChangeRefusal, () => string> = {
         thread_running: () =>
           t('agents.threads.stillRunning', 'It’s still running. Try again when it stops.'),
@@ -53,7 +53,8 @@ export function useThreadActions(
       showToast(
         outcome.refusal
           ? words[outcome.refusal]()
-          : t('agents.threads.failed', 'Couldn’t update the thread.')
+          : t('agents.threads.failed', 'Couldn’t update the thread.'),
+        outcome.refusal ? undefined : retry
       )
     },
     [showToast, t]
@@ -98,7 +99,8 @@ export function useThreadActions(
   )
 
   const undo = useCallback(
-    async ({ hostId, executionHost, id, expect, closed, before }: PutAsideThread) => {
+    async function undo(thread: PutAsideThread): Promise<void> {
+      const { hostId, executionHost, id, expect, closed, before } = thread
       const address = { hostId, executionHost, id }
       // Found now: a toast for another computer may be up by the time this one answers.
       const client = clientsRef.current.find((entry) => entry.hostId === hostId)?.client
@@ -106,13 +108,16 @@ export function useThreadActions(
       if (!undone.ok) {
         // Opened again since, so nothing is left to undo.
         if (undone.refusal !== 'thread_changed' || !openedAgain.current.has(id)) {
-          failed(undone)
+          failed(undone, {
+            label: t('agents.threads.undo', 'Undo'),
+            onPress: () => void undo(thread)
+          })
         }
       } else if (closed && client) {
         await bringBack(address, client)
       }
     },
-    [bringBack, changeThread, failed]
+    [bringBack, changeThread, failed, t]
   )
   const showPutAside = useCallback(
     (thread: PutAsideThread) => {
