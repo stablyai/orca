@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { createReadStream } from 'node:fs'
-import { mkdir, open, readdir, rm } from 'node:fs/promises'
+import { mkdir, open, readdir, rm, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { CHAT_MOVE_CHUNK, ChatMoveFile } from '#shared/rpc-contract/chat-move/chat-move-params'
 import type { JournalSqlDatabase } from '../database/journal-sql-database'
@@ -52,6 +52,15 @@ async function removeUnusedTransfers(root: string): Promise<void> {
     ) {
       await removeTransfer(path)
     }
+  }
+}
+
+/** Once after start-up: what a move left behind when this computer stopped in the middle of it. */
+export async function clearLeftTransfers(root: string): Promise<void> {
+  // Without a folder no chat ever moved, and none is made for this.
+  const moved = await stat(directory(root)).catch(() => null)
+  if (moved) {
+    await removeUnusedTransfers(root)
   }
 }
 
