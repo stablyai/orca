@@ -1,6 +1,6 @@
-import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../../../shared/github/repositories/repository-identity'
-import { githubRepoIdentityKey } from '../../../../../../shared/github/repositories/repository-identity-key'
-import type { GitLabProjectRef } from '../../../../../../shared/gitlab/gitlab-types'
+import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '#shared/github/repositories/repository-identity'
+import { githubRepoIdentityKey } from '#shared/github/repositories/repository-identity-key'
+import type { GitLabProjectRef } from '#shared/gitlab/gitlab-types'
 
 function normalizedPRRepoIdentity(prRepo?: GitHubOwnerRepo | null): string {
   return prRepo ? githubRepoIdentityKey(prRepo) : 'none'

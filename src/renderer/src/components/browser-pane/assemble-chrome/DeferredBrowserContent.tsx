@@ -7,7 +7,7 @@ import {
   useState,
   type ReactNode
 } from 'react'
-import type { BrowserWorkspace } from '../../../../../shared/browser/workspaces/browser-workspace-types'
+import type { BrowserWorkspace } from '#shared/browser/workspaces/browser-workspace-types'
 import { registerHiddenDocumentPreview } from '@/lib/browser/guest/browser-guest-page-retention'
 import { useBrowserGuestPaintRetention } from '../host-guest/retention/browser-guest-paint-retention'
 import { useAnyBrowserPageMountAdmission } from '@/store/slices/browser/pages/browser-page-mount-admission'

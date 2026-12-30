@@ -15,11 +15,11 @@ import {
 } from '@/lib/work-items/github/github-source-runtime-context'
 import { startFixChecksAgent } from '@/lib/source-control/checks/fix-checks-agent-launch'
 import { buildPullRequestFixChecksPrompt } from '@/lib/source-control/checks/pull-request-fix-checks-prompt'
-import type { PRCheckDetail } from '../../../../../shared/github/checks/check-types'
-import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../../shared/github/repositories/repository-identity'
-import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
-import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
-import { errorMessage } from '../../../../../shared/errors/error-message'
+import type { PRCheckDetail } from '#shared/github/checks/check-types'
+import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '#shared/github/repositories/repository-identity'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
+import { errorMessage } from '#shared/errors/error-message'
 import { translate } from '@/i18n/i18n'
 import {
   codeHostErrorText,
