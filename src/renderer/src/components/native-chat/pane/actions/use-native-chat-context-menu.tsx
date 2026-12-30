@@ -10,6 +10,7 @@ import { flushSync } from 'react-dom'
 import {
   formatNativeChatQuote,
   nativeChatSelectionText,
+  readNativeChatQuotableSelection,
   shadowTreeSelection
 } from '../../../../../../shared/native-chat/input/quotes/native-chat-quote-selection'
 import { readNativeChatTranscriptSelection } from '../../selection-quotes/native-chat-transcript-selection'
@@ -204,8 +205,12 @@ export function useNativeChatContextMenu({
       const selectedText = getNativeChatSelectedText(root)
       const missesSelection =
         selectedText !== '' && menuPointMissesSelection(event.clientX, event.clientY)
-      // Native menus drop a selection the press missed; editors own theirs, so only a reply's goes.
-      if (missesSelection && root && readNativeChatTranscriptSelection(root)) {
+      // Native menus drop a selection the press missed; editors own theirs, so only the chat's goes.
+      if (
+        missesSelection &&
+        root &&
+        (readNativeChatTranscriptSelection(root) || readNativeChatQuotableSelection(root))
+      ) {
         window.getSelection()?.removeAllRanges()
       }
       setState({
