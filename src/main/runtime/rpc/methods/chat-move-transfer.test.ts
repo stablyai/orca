@@ -57,7 +57,7 @@ it('cancelling after the last write but before the lock leaves neither computer 
         }
       },
       identity,
-      { from: null, to: null, project: null, repoId: null },
+      { from: null, to: null, project: null, held: [], repoId: null },
       abort.signal,
       async () => 'locked'
     )
