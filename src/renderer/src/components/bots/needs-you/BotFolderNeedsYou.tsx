@@ -23,7 +23,7 @@ export function BotFolderNeedsYou({
     <button
       type="button"
       aria-label={`${name} · ${label}`}
-      className="group/needs-you -my-0.5 flex h-6 shrink-0 cursor-pointer items-center rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+      className="group/needs-you -my-0.5 -mr-1 flex h-6 shrink-0 cursor-pointer items-center rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset *:mr-0"
       onPointerDown={(event) => event.stopPropagation()}
       onClick={(event) => {
         event.stopPropagation()
