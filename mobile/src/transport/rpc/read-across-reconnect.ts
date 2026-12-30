@@ -15,6 +15,7 @@ export async function readAcrossReconnect<T>(
   let retries = 0
   for (;;) {
     try {
+      signal.throwIfAborted()
       return await read()
     } catch (error) {
       if (client.getState() === 'connected') {

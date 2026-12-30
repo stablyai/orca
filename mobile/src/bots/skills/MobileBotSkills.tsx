@@ -317,7 +317,6 @@ function LinkProjectPage(
   const { client, linked } = props
   const [query, setQuery] = useState('')
   const [repos, setRepos] = useState<{ id: string; displayName: string }[] | null>(null)
-  const [reposFailed, setReposFailed] = useState(false)
   useEffect(() => {
     if (!client) {
       return
@@ -332,18 +331,8 @@ function LinkProjectPage(
     )
       .then((reply) => botSkillHostRepos.interpret(reply))
       .then(
-        (read) => {
-          if (!signal.aborted) {
-            setRepos(read)
-            setReposFailed(false)
-          }
-        },
-        () => {
-          if (!signal.aborted) {
-            setRepos([])
-            setReposFailed(true)
-          }
-        }
+        (read) => signal.aborted || setRepos(read),
+        () => signal.aborted || setRepos([])
       )
     return () => reading.abort()
   }, [client])
@@ -407,9 +396,7 @@ function LinkProjectPage(
         <ListGroup>
           {shown.length === 0 ? (
             <SettingsEmptyRow>
-              {reposFailed
-                ? t('bots.settings.readFailed', 'Couldn’t load')
-                : t('bots.skills.noMatch', 'No projects match your search.')}
+              {t('bots.skills.noMatch', 'No projects match your search.')}
             </SettingsEmptyRow>
           ) : null}
           {shown.map((repo) => {
