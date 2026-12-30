@@ -1,4 +1,5 @@
 import {
+  agentSessionRunLaunchFence,
   agentSessionRunPlacement,
   relayedPlacementRootExited
 } from '#shared/agent-session/lifecycle/agent-session-run-placement'
@@ -77,15 +78,15 @@ type ChatMove = NonNullable<ReturnType<(typeof moving)['get']>>
 
 /** From the stop until the chat goes on, a person's Stop reaches the move as it does an account
  *  change. Any message, the continuation too, ends that: from there Stop is the ordinary one. */
-function beginMove(h: Context, id: string, journal: AgentSessionJournal): ChatMove {
+function beginMove(h: Context, id: string, moveId: string, journal: AgentSessionJournal): ChatMove {
   const held = moving.get(journal)
-  if (held?.chatMove) {
+  if (held?.chatMove === moveId) {
     return held
   }
   const cancel = new AbortController()
   const move: ChatMove = {
     cancel,
-    chatMove: true,
+    chatMove: moveId,
     closed: {},
     send: (queued) => queued || endMove(journal, move)
   }
@@ -110,7 +111,7 @@ function beginMove(h: Context, id: string, journal: AgentSessionJournal): ChatMo
   return move
 }
 
-function endMove(journal: AgentSessionJournal, move = moving.get(journal)): void {
+function endMove(journal: AgentSessionJournal, move: ChatMove | undefined): void {
   if (move?.chatMove && moving.get(journal) === move) {
     moving.delete(journal)
   }
@@ -136,11 +137,13 @@ async function stopRunningAgent(
     return keepWaiting(h, id, journal)
   }
   await runtimeState.flushEventSink(id)
+  const launchFence = agentSessionRunLaunchFence(deps.store.getRecord(id), child.fence)
   const found: Found = findingsOf(journal, child) ?? {
     child: { fence: child.fence, generation: child.generation },
     marker: await structuredAgentSessionWorkingAtStop({
       sessionId: id,
-      session,
+      // A reply from before a restart carries the fence its agent was launched at.
+      session: { journal, child: { ...child, fence: launchFence } },
       getRecord: deps.store.getConversation,
       childWork: clientDelivery.readChildWork,
       childWorkOpen: clientDelivery.childWorkOpen,
@@ -296,7 +299,7 @@ export async function stopForMove(h: Context, id: string, moveId: string): Promi
     })
     return unproven
   }
-  const move = beginMove(h, id, opened)
+  const move = beginMove(h, id, moveId, opened)
   const earlier = findings.get(opened)
   if (earlier && !earlier.personStop.aborted) {
     earlier.personStop = move.cancel.signal
@@ -372,6 +375,9 @@ export async function continueAfterMove(
   destination: MoveDestination
 ) {
   const { deps, sessions, lifetime } = h
+  const begun = sessions.get(id)?.journal
+  // Another move may begin while the agent starts: only this one ends here.
+  const move = begun && moving.get(begun)
   let journal: AgentSessionJournal | undefined
   const answer = async () => {
     const opened = (await host.conversation(id)).journal
@@ -467,7 +473,7 @@ export async function continueAfterMove(
       : ({ sessionId: id, outcome: 'unknown' } as const)
   } finally {
     if (journal) {
-      endMove(journal)
+      endMove(journal, move)
       host.queued.refresh(id)
     }
   }
