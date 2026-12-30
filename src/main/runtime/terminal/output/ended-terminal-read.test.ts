@@ -90,6 +90,37 @@ it('keeps a 60k line split across PTY chunks for cursor reads before and after e
   })
 })
 
+it('does not mark a whole 6k line truncated when a cursor-up redraw follows its newline', async () => {
+  const { runtime, handle } = await terminalThatPrinted('')
+  runtime.parts.ingestion.onPtyData('pty-1', 'x'.repeat(6_000), 2)
+  runtime.parts.ingestion.onPtyData('pty-1', '\n\x1b[A', 3)
+
+  expect(await runtime.parts.queries.readTerminal(handle)).toMatchObject({
+    tail: ['x'.repeat(6_000)],
+    truncated: false
+  })
+  expect(await runtime.parts.queries.readTerminal(handle, { cursor: 0 })).toMatchObject({
+    tail: ['x'.repeat(6_000)],
+    truncated: false
+  })
+
+  await runtime.parts.exits.onPtyExit('pty-1', 0)
+  expect(await runtime.parts.queries.readTerminal(handle)).toMatchObject({
+    tail: ['x'.repeat(6_000)],
+    truncated: false
+  })
+})
+
+it('keeps single-line carriage-return redraw partials capped at 4,000 characters', async () => {
+  const { runtime, handle } = await terminalThatPrinted('')
+  runtime.parts.ingestion.onPtyData('pty-1', `\r${'a'.repeat(30_000)}${'b'.repeat(30_000)}`, 2)
+
+  expect(await runtime.parts.queries.readTerminal(handle)).toMatchObject({
+    tail: ['b'.repeat(4_000)],
+    truncated: true
+  })
+})
+
 it('says when an ended terminal no longer has the lines a cursor asks for', async () => {
   const lines = Array.from({ length: 300 }, (_, index) => `line ${index}\r\n`)
   const { runtime, handle } = await terminalThatPrinted(lines.join(''))
