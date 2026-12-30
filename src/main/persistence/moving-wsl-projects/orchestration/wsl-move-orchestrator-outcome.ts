@@ -39,7 +39,8 @@ export type WslMoveOutcome =
   | ({ next: 'idle'; settled?: true } & WslMoveOutcomeSkipped)
   /** This process already runs the move; a run marked here goes back to waiting. */
   | { next: 'stay' }
-  | { next: 'deferred'; blockers: Blockers }
+  /** `checked`: only open work is in the way of everything left. */
+  | { next: 'deferred'; blockers: Blockers; checked?: true }
   /** `undone`: the refusal proves the pause was undone, so a first failure may retry soon. */
   /** `excused`: the distro was stopped, or the user's own doing or open work was in the way. */
   | {
@@ -180,7 +181,11 @@ export function classifyWslMoveOutcome(result: WslMovePreview | WslMoveResult): 
   switch (result.outcome) {
     case 'ready':
       return result.blockers.length > 0
-        ? { next: 'deferred', blockers: result.blockers }
+        ? {
+            next: 'deferred',
+            blockers: result.blockers,
+            ...(result.later?.length ? {} : { checked: true as const })
+          }
         : { next: 'start' }
     case 'refused':
       return refusalOutcome(result.code, result)

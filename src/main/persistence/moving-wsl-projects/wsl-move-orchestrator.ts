@@ -388,14 +388,14 @@ export class WslMoveOrchestrator {
     this.commit(key, 'timer', take(this.recordFor(key, distro)), undefined, take)
   }
 
-  /** The move dialog's check; a running step counts for itself, and a changed record drops its result. */
+  /** The move dialog's check of everything left; a running step counts for itself, and a changed record drops its result. */
   userPreviewed(distro: string, preview: WslMovePreview): void {
     const key = wslMoveJournalKey(distro)
     const record = this.records.get(key)
     const answered =
       preview.outcome === 'ready' || wslMoveHostAnswered(classifyWslMoveOutcome(preview))
     if (record && answered && !this.busy.has(key)) {
-      this.commit(key, 'timer', withoutWslMoveFailedTries(record, this.ports.now()))
+      this.commit(key, 'timer', withoutWslMoveFailedTries(record, this.ports.now(), true))
     }
   }
 

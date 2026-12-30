@@ -159,17 +159,15 @@ class WslHostSetupFailures {
       await this.keep(ALL_MOVES, { reason: 'move_state_unreadable' })
       return
     }
-    await this.loaded
     const newer = new Set([...unread].map(moveKey))
-    await this.drop(
-      [...this.failed].flatMap(([key, entry]) =>
-        key === ALL_MOVES || (!newer.has(key) && reasonsOf(entry).includes('move_state_newer'))
-          ? [key]
-          : []
-      )
-    )
     for (const key of newer) {
-      await this.keep(key, { reason: 'move_state_newer' })
+      await this.addReason(key, 'move_state_newer')
+    }
+    await this.drop([ALL_MOVES])
+    for (const key of this.failed.keys()) {
+      if (key.startsWith('move:') && !newer.has(key)) {
+        await this.dropReason(key, 'move_state_newer')
+      }
     }
   }
 
@@ -372,7 +370,7 @@ export async function noteWslMoveStopped(
   distro: string,
   reason: WslMoveStoppedReason
 ): Promise<void> {
-  if (reason === 'window_unavailable') {
+  if (reason === 'window_unavailable' || reason === 'keeps_failing') {
     // Says nothing about an earlier failure, which only a finished move ends.
     await failures?.addReason(moveKey(distro), reason)
     return
@@ -380,7 +378,7 @@ export async function noteWslMoveStopped(
   await failures?.keep(moveKey(distro), { reason })
 }
 
-/** Its failed tries count from zero again: the host answered, or the user's check passed. */
+/** A check of everything left got through since its failed tries. */
 export async function noteWslMoveNotFailing(distro: string): Promise<void> {
   await failures?.dropReason(moveKey(distro), 'keeps_failing')
 }
@@ -401,10 +399,13 @@ export async function noteWslDriveConversion(
 export async function noteWslMoveLeftBehind(
   distro: string,
   reasons: readonly WslMoveLeftReason[],
-  details: WslBridgeHoldDetails = {}
+  details: WslBridgeHoldDetails = {},
+  whole = true
 ): Promise<void> {
   await failures?.keep(leftKey(distro), { reasons: reasons.toSorted(), details })
-  await failures?.noteKnown(distro)
+  if (whole) {
+    await failures?.noteKnown(distro)
+  }
 }
 
 /** Nothing of the distro is left for a move to take; without `whole`, only if no project is. */

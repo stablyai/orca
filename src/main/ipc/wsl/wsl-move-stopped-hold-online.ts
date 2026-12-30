@@ -141,7 +141,8 @@ function stoppedStateReason(state: WslMoveOrchestratorState): WslMoveStoppedReas
 /** At launch, before the window restores a project: the orchestrator reads its records only later. */
 export async function noteSavedStoppedMoves(userDataPath: string): Promise<void> {
   const saved = await readSavedWslMoveOrchestrator(userDataPath)
-  await noteWslMovesRead(saved ? distrosOf(saved.unknownKeys) : 'all')
+  const known = saved && !saved.holdDistrosOnceListed
+  await noteWslMovesRead(known ? distrosOf(saved.unknownKeys) : 'all')
   noteStoppedMoves(saved?.records ?? [])
 }
 
@@ -155,7 +156,7 @@ function noteStoppedMoves(records: Iterable<WslMoveOrchestratorRecord>): void {
     if (reason && !(isLeftToUser && reason === 'window_unavailable')) {
       void noteWslMoveStopped(record.distro, reason)
     }
-    if (record.failing?.tries === 0) {
+    if (record.failing?.passed) {
       void noteWslMoveNotFailing(record.distro)
     }
     const { distro, state } = record
@@ -179,10 +180,11 @@ export function holdOnlineForStoppedMoves(
 ): WslMoveOrchestratorStore {
   // A damaged file was set aside, and which distros to park isn't known yet.
   let listing = false
+  let unread: string[] = []
   return {
     load: () => {
       const loaded = store.load()
-      const unread = loaded.kind === 'readable' ? [...loaded.unknownKeys] : []
+      unread = loaded.kind === 'readable' ? [...loaded.unknownKeys] : []
       listing = loaded.kind === 'readable' && loaded.holdDistrosOnceListed === true
       void noteWslMovesRead(loaded.kind === 'unreadable' || listing ? 'all' : distrosOf(unread))
       if (loaded.kind === 'readable') {
@@ -194,7 +196,7 @@ export function holdOnlineForStoppedMoves(
       noteStoppedMoves(records.values())
       if (listing && !holdDistrosOnceListed) {
         listing = false
-        void noteWslMovesRead(new Set())
+        void noteWslMovesRead(distrosOf(unread))
       }
       store.save(records, holdDistrosOnceListed)
     }

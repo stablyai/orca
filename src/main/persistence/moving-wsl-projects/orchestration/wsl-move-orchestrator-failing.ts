@@ -40,14 +40,22 @@ export function withWslMoveFailedTry(
   }
 }
 
-/** Counts from zero. Never without a count beside a backoff: that reads as an older build's record. */
+/**
+ * Counts from zero. Never without a count beside a backoff: that reads as an older build's record.
+ * `passed`: a check of everything left got through, so what the tries held for ends too.
+ */
 export function withoutWslMoveFailedTries(
   record: WslMoveOrchestratorRecord,
-  now: number
+  now: number,
+  passed = false
 ): WslMoveOrchestratorRecord {
   const { failing, state } = record
-  const isReset = failing ? failing.tries === 0 : state.kind !== 'backoff'
-  return isReset ? record : { ...record, failing: { tries: 0, since: now, last: now } }
+  const isReset = failing
+    ? failing.tries === 0 && (!passed || failing.passed === true)
+    : state.kind !== 'backoff'
+  return isReset
+    ? record
+    : { ...record, failing: { tries: 0, since: now, last: now, ...(passed ? { passed } : {}) } }
 }
 
 /** The waits reached their longest step. The time counts too: the user's own tries come quickly. */

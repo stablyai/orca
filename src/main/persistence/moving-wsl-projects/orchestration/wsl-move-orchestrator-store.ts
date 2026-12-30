@@ -129,6 +129,7 @@ const recordSchema = lazyZodSchema(() =>
         tries: z.number().int().nonnegative(),
         since: z.number(),
         last: z.number(),
+        passed: z.literal(true).optional().catch(undefined),
         hostSetup: z.literal(true).optional().catch(undefined)
       })
       .optional()
@@ -318,9 +319,11 @@ export async function readWslMoveOrchestratorRecords(
 }
 
 /** As `readWslMoveOrchestratorRecords`, with the keys of the records that don't parse. */
-export async function readSavedWslMoveOrchestrator(
-  userDataPath: string
-): Promise<{ records: WslMoveOrchestratorRecord[]; unknownKeys: string[] } | null> {
+export async function readSavedWslMoveOrchestrator(userDataPath: string): Promise<{
+  records: WslMoveOrchestratorRecord[]
+  unknownKeys: string[]
+  holdDistrosOnceListed?: boolean
+} | null> {
   let text: string
   try {
     text = await readFile(wslMoveOrchestratorStorePath(userDataPath), 'utf8')
@@ -341,7 +344,7 @@ export async function readSavedWslMoveOrchestrator(
       unknownKeys.push(key)
     }
   }
-  return { records, unknownKeys }
+  return { records, unknownKeys, holdDistrosOnceListed: read.holdDistrosOnceListed === true }
 }
 
 function parseSidecar(text: string): SidecarRead {

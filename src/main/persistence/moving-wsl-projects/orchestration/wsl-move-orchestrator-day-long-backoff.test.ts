@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { WslHostFailureReason } from '#shared/remote-runtime/wsl-hosts/wsl-host-failure-reason'
-import { WSL_MOVE_TEXT_NOT_KEPT_DETAIL } from '#shared/wsl-move/wsl-move-driver-types'
+import {
+  WSL_MOVE_TEXT_NOT_KEPT_DETAIL,
+  type WslMovePreview
+} from '#shared/wsl-move/wsl-move-driver-types'
 import { wslMoveJournalKey } from '#shared/wsl-move/wsl-move-cutover'
 import type { WslMoveOrchestratorRecord } from '#shared/wsl-move/wsl-move-orchestrator-types'
 import { WslMoveOrchestrator } from '../wsl-move-orchestrator'
@@ -194,6 +197,26 @@ describe('a move whose preview keeps failing', () => {
     orchestrator.userPreviewed('Ubuntu', ready('Ubuntu'))
     expect(tries()).toBe(0)
     expect(orchestrator.list()[0]?.state.kind).toBe('backoff')
+  })
+
+  // The bridge goes offline on it, so less than a check of everything left must not do.
+  it('has passed only once a check got through for everything left', async () => {
+    const passed = () => orchestrator.list()[0]?.failing?.passed
+    const next = async (preview: WslMovePreview) => {
+      vi.mocked(ports.preview).mockResolvedValueOnce(preview)
+      await orchestrator.trigger('Ubuntu', 'connect')
+      return passed()
+    }
+    const stopped = { failed: 'distro_stopped' as const, setupError: 'stopped' }
+    vi.mocked(ports.prepareHost).mockResolvedValueOnce(stopped)
+    await orchestrator.trigger('Ubuntu', 'connect')
+    expect(orchestrator.list()[0]?.failing?.tries).toBe(0)
+    expect(passed()).toBeUndefined()
+    const later = [{ kind: 'repo' as const, id: 'r2' }]
+    expect(await next(Object.assign(ready('Ubuntu', [blocker]), { later }))).toBeUndefined()
+    const code = 'wsl_move_terminals_blocked'
+    expect(await next({ outcome: 'refused', code, blockers: [blocker] })).toBeUndefined()
+    expect(await next(ready('Ubuntu', [blocker]))).toBe(true)
   })
 
   // At the computer Orca never checks further, so old failed set-ups would add up to "for good".

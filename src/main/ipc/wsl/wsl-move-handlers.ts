@@ -118,7 +118,7 @@ function checkedEveryProject(
   preview: WslMovePreview
 ): boolean {
   if (wholeDistro(request) || preview.outcome !== 'ready') {
-    return wholeDistro(request)
+    return wholeDistro(request) && !('later' in preview && preview.later?.length)
   }
   try {
     const { repoIds = [], folderWorkspaceIds = [] } = request
@@ -174,12 +174,11 @@ function registerWslMoveDriverHandlers(
       const preview = await notingUserMove(parsed.distro, false, () =>
         runTrackedWslMovePreview(parsed.distro, 'user', () => previewWslMove(driverDeps(), parsed))
       )
-      currentWslMoveOrchestrator()?.userPreviewed(parsed.distro, preview)
-      notingLeftBehind(
-        parsed.distro,
-        preview,
-        checkedEveryProject(getUserDataPath(), driverDeps, parsed, preview)
-      )
+      const whole = checkedEveryProject(getUserDataPath(), driverDeps, parsed, preview)
+      if (whole) {
+        currentWslMoveOrchestrator()?.userPreviewed(parsed.distro, preview)
+      }
+      notingLeftBehind(parsed.distro, preview, whole)
       return offerReplacedDistro(
         parsed.distro,
         await holdingForOpenWork(parsed.distro, preview, recordOf(parsed.distro))

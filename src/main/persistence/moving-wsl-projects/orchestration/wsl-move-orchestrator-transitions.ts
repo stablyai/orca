@@ -154,7 +154,8 @@ function withTriesCounted(
   { now, paused }: Parameters<typeof outcomeRecord>[2]
 ): WslMoveOrchestratorRecord {
   if (wslMoveHostAnswered(outcome)) {
-    return withoutWslMoveFailedTries(next, now)
+    const passed = outcome.next === 'deferred' ? outcome.checked : !('later' in outcome)
+    return withoutWslMoveFailedTries(next, now, passed)
   }
   // Failures after a pause and uncounted waits have their own limits, which park.
   const counts =

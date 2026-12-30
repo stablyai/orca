@@ -46,15 +46,14 @@ export function notingLeftBehind<T extends WslMovePreview | WslMoveResult>(
     result.outcome === 'moved' ||
     (result.outcome === 'refused' && result.code === 'wsl_move_nothing_new')
   if (left.size > 0) {
-    void noteWslMoveLeftBehind(distro, [...left], {
-      conflictWith: wslMovePathConflictsWith(refused)
-    })
+    const conflictWith = wslMovePathConflictsWith(refused)
+    void noteWslMoveLeftBehind(distro, [...left], { conflictWith }, isAll)
     if (result.outcome === 'moved' && isAll) {
       void noteWslMoveOpenWorkGone(distro)
     }
   } else if (ended) {
     void noteWslMoveFinished(distro, isAll)
-  } else if (result.outcome === 'ready' && whole) {
+  } else if (result.outcome === 'ready' && isAll) {
     void noteWslMoveReady(distro)
   }
   return result
