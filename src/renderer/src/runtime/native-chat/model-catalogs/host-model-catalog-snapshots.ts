@@ -5,6 +5,7 @@ import {
   type HostModelCatalogLaunch,
   type HostModelCatalogSnapshot
 } from '../../../../../shared/agent-session/options/model-catalog/host-model-catalog-snapshot-rules'
+import { createListenerSet } from '#shared/collections/listener-set'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { callStructuredAgentSession } from '../requests/structured-agent-session-call'
 import { structuredAgentSessionHostKey } from '../host-capabilities/structured-agent-session-host-capability'
@@ -29,6 +30,9 @@ export type HostModelCatalogForgottenListener = (
   options?: HostModelCatalogForgetOptions
 ) => void
 const forgottenListeners = new Set<HostModelCatalogForgottenListener>()
+const changes = createListenerSet()
+/** Called after any host's answer is recorded or dropped. */
+export const subscribeHostModelCatalogSnapshots = changes.subscribe
 // Bumped per host and agent by each chat's answer, so an older preload never replaces it.
 const chatAnswers = new Map<string, number>()
 
@@ -56,8 +60,9 @@ export function recordHostModelCatalogSnapshot(
   catalog: AgentSessionModelCatalogResult
 ): void {
   const key = snapshotKey(structuredAgentSessionHostKey(target), agent)
-  const next = withHostModelCatalogAnswer(snapshots.get(key), worktree, catalog)
-  if (worktree !== null && next !== snapshots.get(key) && next?.byWorktree.has(worktree)) {
+  const previous = snapshots.get(key)
+  const next = withHostModelCatalogAnswer(previous, worktree, catalog)
+  if (worktree !== null && next !== previous && next?.byWorktree.has(worktree)) {
     chatAnswers.set(key, (chatAnswers.get(key) ?? 0) + 1)
   }
   if (next) {
@@ -65,6 +70,8 @@ export function recordHostModelCatalogSnapshot(
   } else {
     snapshots.delete(key)
   }
+  // Even with the same lists: why an agent listed none is kept outside them.
+  changes.notify()
 }
 
 /** Drop all or selected agents’ host answers when the account a new chat pins may change. */
@@ -124,6 +131,7 @@ function notifyForgottenListeners(
       listener(hostKey, agents, options)
     }
   }
+  changes.notify()
 }
 
 /** Changes only when this host's catalog for `agent` (or the whole host) is dropped. */
@@ -136,6 +144,14 @@ export function hostModelCatalogAgentGeneration(
     (hostWideGenerations.get(hostKey) ?? 0) +
     (agentGenerations.get(snapshotKey(hostKey, agent)) ?? 0)
   )
+}
+
+/** Changes whenever a chat or picker records a listed workspace-scoped answer for this host and agent. */
+export function hostModelCatalogAgentAnswerRevision(
+  target: RuntimeClientTarget,
+  agent: string
+): number {
+  return chatAnswers.get(snapshotKey(structuredAgentSessionHostKey(target), agent)) ?? 0
 }
 
 /** Changes only when this host's catalog for `agent` (or the whole host) was explicitly refreshed. */

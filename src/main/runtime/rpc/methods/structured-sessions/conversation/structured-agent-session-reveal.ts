@@ -38,7 +38,7 @@ export const STRUCTURED_AGENT_SESSION_REVEAL_METHODS = [
     share: 'not-shared',
     callers: {
       phone: 'execution-host',
-      teammate: { class: 'scoped', hostWindow: 'callerNavigation' }
+      teammate: { class: 'scoped', hostWindow: 'callerNavigation', member: true }
     },
     params: RevealParams,
     handler: async (
@@ -137,8 +137,12 @@ export const STRUCTURED_AGENT_SESSION_REVEAL_METHODS = [
             throw new StructuredWorkspaceUnavailable('obsolete')
           }
         }
+        const person = callerTabPerson(ctx.callerScope)
         await ctx.runtime.parts.chats.publishStructuredAgentSessionTab({
-          person: callerTabPerson(ctx.callerScope),
+          person,
+          ...(person === 'owner' && !params.navigation && params.tabPlacement
+            ? { placement: params.tabPlacement }
+            : {}),
           workspaceAuthority: {
             writerFence: publicationFence?.fence,
             check,

@@ -1,4 +1,4 @@
-import ts from 'typescript-api'
+import { getTypeScript } from '../../tool-invocation/typescript-api.mjs'
 import { sourceImportPath } from '../../workspace/source-imports/source-import-path.mjs'
 import { isGrowthExempt } from './growth-rule-scope.mjs'
 
@@ -104,7 +104,7 @@ const LAYERS = [
     lower:
       /^src\/main\/(?!ipc\/|startup\/|backend\/[^/]+-ipc-registration\.ts$|window\/attach-main-window-services\.ts$)/,
     unfinished:
-      /^src\/main\/(?:avatar-generation|backend|backend-desktop|bots|browser|core-desktop|crash-reporting|emulator|ephemeral-vm|github|host|media|native-chat|opencode|orcad|persistence|plugins|runtime|ssh|star-nag|telemetry|updater|window|workspaces\/removal\/execution)(?:\/|$)/,
+      /^src\/main\/(?:avatar-generation|backend|backend-desktop|bots|browser|core-desktop|crash-reporting|emulator|ephemeral-vm|github|host|media|native-chat|opencode|orcad|plugins|runtime|ssh|star-nag|telemetry|updater|window|workspaces\/removal\/execution)(?:\/|$)/,
     upper: /^src\/main\/ipc\//,
     advice:
       'src/main/ipc only registers handlers. Move the logic into the src/main/<domain> folder that owns it and call it from both.'
@@ -130,6 +130,7 @@ function upwardImports(file, source, { lower, upper }) {
   if (!file || source === null || !lower.test(file) || isGrowthExempt(file)) {
     return []
   }
+  const ts = getTypeScript()
   const imports = new Map()
   const lines = source.split(/\r?\n/)
   for (const { fileName: specifier, pos } of ts.preProcessFile(source, true, true).importedFiles) {

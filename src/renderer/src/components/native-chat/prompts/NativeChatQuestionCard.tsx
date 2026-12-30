@@ -53,10 +53,12 @@ export function NativeChatQuestionCard({
   requiresEveryAnswer = false,
   onCollapse,
   shouldFocus = false,
+  takesFocusedKeys = false,
   answerInputRef,
   look,
   draft,
   memoryKey,
+  savedAnswer,
   joinedAbove = null,
   attachments
 }: NativeChatQuestionCardProps): React.JSX.Element {
@@ -76,7 +78,7 @@ export function NativeChatQuestionCard({
   const waitsOnFiles = attachments?.pending === true
   const autoAdvance = useNativeChatQuestionAutoAdvance(blocked)
   const { index, setIndex, selections, setSelections, otherText, setOtherText } =
-    useNativeChatQuestionForm({ prompt, freeTextInputs, draft, memoryKey })
+    useNativeChatQuestionForm({ prompt, freeTextInputs, draft, memoryKey, savedAnswer })
   useNativeChatPromptCardFocus(cardRef, shouldFocus, index)
   useNativeChatQuestionStepHeight(surfaceRef, index)
   // Holds a sent answer until the next commit, which carries the caller's own pending state;
@@ -277,7 +279,7 @@ export function NativeChatQuestionCard({
   }
   useNativeChatQuestionKeys(
     cardRef,
-    shouldFocus && !isSubmitting,
+    isSubmitting ? 'none' : shouldFocus ? 'pane' : takesFocusedKeys ? 'card' : 'none',
     q.options.length,
     pickOption,
     (delta) => {
@@ -338,6 +340,7 @@ export function NativeChatQuestionCard({
       ref={cardRef}
       data-native-chat-prompt-card-focus={shouldFocus || undefined}
       data-native-chat-question-card
+      data-native-chat-question-takes-keys={takesFocusedKeys || undefined}
       data-native-chat-composer-scope={attachments?.dropScope}
       // How many choices its digit keys pick, for a surface that sends other typing elsewhere.
       data-native-chat-question-options={q.options.length}

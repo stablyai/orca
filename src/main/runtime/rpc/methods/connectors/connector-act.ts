@@ -28,6 +28,7 @@ import type { ReplyTarget } from '../../../../external-conversations/external-co
 import { defineMethod, type RpcContext } from '../../core'
 import type { z } from 'zod'
 import type { BotActingTurn } from '../../../../bots/access/bot-request-asker'
+import { readIsForAnother } from '../../../../bots/turns/bot-read-for'
 import { botTurnFor } from '../../../../bots/turns/bot-turn-for'
 import { sessionCallerOf } from '../../../orchestration/addressing/orchestration-caller-identity'
 import { noteBotRequestPost } from '../orchestration/messaging/bot-request-outcome'
@@ -44,7 +45,11 @@ import {
   signedOutError
 } from './connector-act-error'
 import { orcaCloudNeedsSignIn } from '../../../../../shared/bots/hosts/host-orca-sign-in'
-import { requireCloudCapabilities, requireStillPostable } from './connector-act-capabilities'
+import {
+  requireCloudCapabilities,
+  requireStillPostable,
+  stillTaken
+} from './connector-act-capabilities'
 
 export { actFailure, ConnectorActError } from './connector-act-error'
 
@@ -159,7 +164,8 @@ export async function actAsBot(request: ActRequest, context: RpcContext, turn?: 
   enforceScopedSource(source, ref, args.workspace)
   const localAnswer = await dispatchLocalConnectorAction(
     { bot, sessionId, source, verb, ref, args },
-    context
+    context,
+    { verifiedSessionId, turn }
   )
   if (localAnswer !== null) {
     return localAnswer
@@ -177,11 +183,14 @@ export async function actAsBot(request: ActRequest, context: RpcContext, turn?: 
   const place = verb === 'find' && args.search && !ref ? searchedWorkspace(target) : ref
   const actsFor = await botTurnFor(runtime, sessionId, { verifiedSessionId }, turn)
   // A post (its words, or a file and its comment) shows another Orca bot whom its turn acts for.
-  // Any other verb says only owner: the cloud believes a host's other answer over its own record.
+  // Any other verb says owner, or that it is for someone else.
+  const posts = verb === 'post' || verb === 'reply' || verb === 'attach'
   const turnFor =
-    verb === 'post' || verb === 'reply' || verb === 'attach' || actsFor === 'owner'
+    posts || actsFor === 'owner'
       ? actsFor
-      : undefined
+      : (await readIsForAnother(runtime, bot.id, sessionId, verifiedSessionId, turn))
+        ? 'someone_else'
+        : undefined
   requireStillPostable(request, cloud.cloudFeatures())
   const toSlack =
     proactiveCard ||
@@ -205,7 +214,9 @@ export async function actAsBot(request: ActRequest, context: RpcContext, turn?: 
       ...(conversation && target?.turnId != null ? { turnId: target.turnId } : {}),
       ...(turnFor ? { turnFor } : {})
     },
-    signal
+    signal,
+    undefined,
+    () => stillTaken(request, cloud.cloudFeatures())
   )
   const certain = certainlyNotPosted(answer)
   if (certain) {

@@ -4,6 +4,7 @@ import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tas
 import type { ProjectBoard } from './use-project-board'
 import type { ProjectBoardSheetModel } from './project-board-sheet-model'
 import { View, Text, Pressable, FlatList } from 'react-native'
+import { RefreshControl } from '../../components/list/RefreshControl'
 import { spacing, type MobileColorScheme, pressedStyle } from '../../theme/mobile-theme'
 import { ChevronDown, Inbox } from 'lucide-react-native'
 import { TaskProviderLogo } from '../../components/icons/TaskProviderLogo'
@@ -56,6 +57,7 @@ function isProjectFieldEmpty(row: GitHubProjectRow, field: GitHubProjectField): 
 
 export function renderMobileTasksGitHubProjectList(
   model: ConnectionPresentationModel & ProjectBoard,
+  openRow: (row: GitHubProjectRow) => void,
   colorScheme: MobileColorScheme,
   bottomBarHeight: number
 ) {
@@ -67,6 +69,7 @@ export function renderMobileTasksGitHubProjectList(
     githubProjectError,
     githubProjectListEntries,
     githubProjectLoading,
+    githubProjectRefreshing,
     githubProjectRepoSlugReady,
     githubProjectTable,
     hasSearch,
@@ -79,7 +82,9 @@ export function renderMobileTasksGitHubProjectList(
   } = model
   // Shared grouping words the empty bucket in English; name it here, as the desktop header does.
   const groupFieldName = githubProjectTable?.selectedView.groupByFields?.[0]?.name ?? ''
-  return githubProjectLoading ? (
+  // A pull holds its spinner over the table it refreshes.
+  const keepsTable = githubProjectRefreshing && githubProjectTable !== null
+  return githubProjectLoading && !keepsTable ? (
     <MobileStateView
       loading
       title={t('tasks.githubProjectList.loading', 'Loading project…')}
@@ -87,8 +92,9 @@ export function renderMobileTasksGitHubProjectList(
     />
   ) : !activeGitHubProject ? (
     <View style={[styles.centered, { paddingBottom: bottomBarHeight }]}>
-      <Text style={styles.emptyText}>
-        {t('tasks.githubProjectList.chooseProject', 'Choose a GitHub project')}
+      <Text style={githubProjectError ? styles.detailError : styles.emptyText}>
+        {githubProjectError ||
+          t('tasks.githubProjectList.chooseProject', 'Choose a GitHub project')}
       </Text>
       <Pressable
         style={({ pressed }) => [
@@ -115,7 +121,7 @@ export function renderMobileTasksGitHubProjectList(
       onRetry={() => void refreshGitHubProject()}
       bottomInset={bottomBarHeight}
     />
-  ) : githubProjectTable && !githubProjectRepoSlugReady ? (
+  ) : githubProjectTable && !githubProjectRepoSlugReady && !keepsTable ? (
     <MobileStateView
       loading
       title={t('tasks.githubProjectList.loading', 'Loading project…')}
@@ -143,8 +149,9 @@ export function renderMobileTasksGitHubProjectList(
         styles.list,
         { paddingBottom: spacing.lg + Math.max(insets.bottom, bottomBarHeight) }
       ]}
-      refreshing={githubProjectLoading}
-      onRefresh={refreshGitHubProject}
+      refreshControl={
+        <RefreshControl refreshing={githubProjectLoading} onRefresh={refreshGitHubProject} />
+      }
       renderItem={({ item: entry }) => {
         if (entry.type === 'group') {
           return (
@@ -179,6 +186,7 @@ export function renderMobileTasksGitHubProjectList(
         return (
           <ProjectRow
             model={model}
+            onOpen={openRow}
             row={entry.row}
             projectTitle={githubProjectTable.project.title}
           />
@@ -190,23 +198,24 @@ export function renderMobileTasksGitHubProjectList(
 
 function ProjectRow({
   model,
+  onOpen,
   row,
   projectTitle
 }: {
-  model: ProjectBoardSheetModel & Pick<ConnectionPresentationModel, 'setProjectRowItem'>
+  model: ProjectBoardSheetModel
+  onOpen: (row: GitHubProjectRow) => void
   row: GitHubProjectRow
   projectTitle: string
 }) {
   const age = useTaskAge(row.updatedAt)
-  const { colors, styles, t, findProjectRowRepo, githubProjectSummaryFields, setProjectRowItem } =
-    model
+  const { colors, styles, t, findProjectRowRepo, githubProjectSummaryFields } = model
   const count = githubProjectSummaryFields.length - 4
   const repo = findProjectRowRepo(row)
   return (
     <Pressable
       style={({ pressed }) => [styles.taskRow, pressed && styles.taskRowPressed]}
       onPress={() => {
-        setProjectRowItem(row)
+        onOpen(row)
       }}
     >
       <View style={styles.taskIcon}>
