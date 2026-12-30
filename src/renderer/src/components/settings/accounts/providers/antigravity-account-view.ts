@@ -90,3 +90,15 @@ export function agyCurrentLabel(
       )
     : (state.currentAccount?.email ?? undefined)
 }
+
+export function agyExpiredOn(
+  at: number | undefined,
+  locale: string,
+  t: Translate,
+  unused = false
+): string {
+  const date = new Date(at ?? 0).toLocaleDateString(locale)
+  return unused
+    ? t('accounts.antigravity.expiredUnused', 'Expired {{date}} · not saved', { date })
+    : t('accounts.antigravity.expiredOn', 'Expired {{date}}', { date })
+}
