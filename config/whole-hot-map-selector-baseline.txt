@@ -77,7 +77,6 @@
 2 src/renderer/src/components/browser-pane/assemble-chrome/profile-routing/use-browser-page-cookie-import.ts:wildcard
 3 src/renderer/src/components/browser-pane/assemble-chrome/profile-routing/use-ssh-workspace-browser-route.ts:wildcard
 1 src/renderer/src/components/browser-pane/extension-side-panel/BrowserExtensionSidePanelDock.tsx:wildcard
-1 src/renderer/src/components/browser-pane/import/BrowserDataImportDialog.tsx:wildcard
 3 src/renderer/src/components/browser-pane/navigate/device-move/browser-page-device-move-item.tsx:wildcard
 1 src/renderer/src/components/browser-pane/navigate/device-move/browser-page-device-move.ts:wildcard
 1 src/renderer/src/components/browser-pane/page-prompts/browser-page-prompts.tsx:wildcard
@@ -295,16 +294,12 @@
 1 src/renderer/src/components/sidebar/chrome/SidebarTaskNavButton.tsx:wildcard
 1 src/renderer/src/components/sidebar/chrome/SidebarToolbar.tsx:wildcard
 1 src/renderer/src/components/sidebar/chrome/TabWindowSidebarHost.tsx:wildcard
-1 src/renderer/src/components/sidebar/chrome/WorkspaceBoardMovedHint.fixture.tsx:wildcard
-1 src/renderer/src/components/sidebar/chrome/WorkspaceBoardMovedHint.tsx:wildcard
-1 src/renderer/src/components/sidebar/chrome/use-workspace-board-moved-hint.ts:wildcard
 1 src/renderer/src/components/sidebar/hidden-projects/HiddenProjectsSectionSurface.tsx:wildcard
 2 src/renderer/src/components/sidebar/host-lifecycle/HostRemoveDialogSurface.tsx:wildcard
-3 src/renderer/src/components/sidebar/index.tsx:wildcard
+2 src/renderer/src/components/sidebar/index.tsx:wildcard
 1 src/renderer/src/components/sidebar/sidebar-reveal-target-state.ts:wildcard
 1 src/renderer/src/components/sidebar/workspace-actions/context-menu/WorktreeRemoveParentMenuItem.tsx:wildcard
 1 src/renderer/src/components/sidebar/workspace-actions/context-menu/use-worktree-menu-data.ts:wildcard
-1 src/renderer/src/components/sidebar/workspace-actions/deletion/DeleteNestedWorktreesDialog.tsx:wildcard
 4 src/renderer/src/components/sidebar/workspace-actions/deletion/RemoveFolderDialog.tsx:wildcard
 1 src/renderer/src/components/sidebar/workspace-actions/open/WorktreeOpenInMenu.tsx:wildcard
 1 src/renderer/src/components/sidebar/workspace-actions/open/WorktreeRowOpenInSubMenu.tsx:wildcard
@@ -319,8 +314,6 @@
 1 src/renderer/src/components/sidebar/workspace-board/surface/use-visible-workspace-kanban-worktree-ids.ts:ptyIdsByTabId
 1 src/renderer/src/components/sidebar/workspace-board/surface/use-visible-workspace-kanban-worktree-ids.ts:runtimeStatusByEnvironmentId
 3 src/renderer/src/components/sidebar/workspace-board/surface/use-visible-workspace-kanban-worktree-ids.ts:wildcard
-1 src/renderer/src/components/sidebar/workspace-card/activity/focused-agent-row-highlight.ts:wildcard
-1 src/renderer/src/components/sidebar/workspace-card/activity/use-worktree-activity-status.ts:wildcard
 1 src/renderer/src/components/sidebar/workspace-card/activity/use-worktree-agent-send-targets.ts:wildcard
 3 src/renderer/src/components/sidebar/workspace-card/controller/use-worktree-card-host-status.ts:wildcard
 1 src/renderer/src/components/sidebar/workspace-card/metadata/WorktreeMetaDialog.tsx:wildcard
@@ -359,7 +352,7 @@
 2 src/renderer/src/components/status-bar/plugins/PluginStatusBarItems.tsx:wildcard
 2 src/renderer/src/components/status-bar/usage/UsageMachine.fixture.tsx:wildcard
 1 src/renderer/src/components/status-bar/usage/use-owner-usage-rate-limits.ts:wildcard
-4 src/renderer/src/components/status-bar/usage/use-usage-host-options.ts:wildcard
+3 src/renderer/src/components/status-bar/usage/use-usage-host-options.ts:wildcard
 1 src/renderer/src/components/status-bar/workspace-storage/manager/use-workspace-space-manager-bindings.ts:agentStatusByPaneKey
 1 src/renderer/src/components/status-bar/workspace-storage/manager/use-workspace-space-manager-bindings.ts:browserTabsByWorktree
 1 src/renderer/src/components/status-bar/workspace-storage/manager/use-workspace-space-manager-bindings.ts:ptyIdsByTabId
@@ -457,7 +450,6 @@
 1 src/renderer/src/app-shell/app-commands/settings-sidebar-ipc-bridge.ts:wildcard
 1 src/renderer/src/app-shell/app-commands/use-global-keybindings.ts:wildcard
 1 src/renderer/src/app-shell/app-commands/workspace-shortcut-ipc-bridge.ts:wildcard
-2 src/renderer/src/hooks/composer-state/workspace-target/composer-target-store.ts:wildcard
 1 src/renderer/src/app-shell/ipc-events/agent-status/agent-status-ipc-bridge.ts:wildcard
 3 src/renderer/src/app-shell/ipc-events/app-lifetime-ipc-bridge.ts:wildcard
 1 src/renderer/src/app-shell/ipc-events/bot-deep-link-ipc-bridge.ts:wildcard
@@ -507,6 +499,7 @@
 1 src/renderer/src/lib/workspace/creation/setup/hook-command-delayed-delivery.ts:wildcard
 1 src/renderer/src/lib/workspace/creation/worktree-creation-ready-toast.tsx:wildcard
 1 src/renderer/src/lib/workspace/creation/worktree-creation-structured-session.ts:wildcard
+1 src/renderer/src/lib/workspace/ownership/select-revealed-tab.ts:wildcard
 1 src/renderer/src/lib/workspace/ownership/worktree-git-copy.ts:wildcard
 1 src/renderer/src/lib/workspace/ownership/worktree-host-connection-phase.ts:wildcard
 1 src/renderer/src/runtime/activity-marks/activity-mark-host-sync.ts:wildcard
@@ -535,7 +528,6 @@
 1 src/renderer/src/app-shell/window-ownership/set-window-selection-sync.ts:wildcard
 1 src/renderer/src/app-shell/window-ownership/window-ownership-moved-toast.ts:wildcard
 1 src/renderer/src/app-shell/window-ownership/window-ownership-selection-sync.ts:wildcard
-1 src/renderer/src/app-shell/window-ownership/window-ownership-tab-reveal.ts:wildcard
 2 src/renderer/src/runtime/workspace-cleanup/unsaved-editor-host-report.ts:wildcard
 1 src/renderer/src/runtime/workspace-layout/frames/workspace-layout-frame-sync.ts:wildcard
 1 src/renderer/src/runtime/workspace-layout/server/server-layout-frames.ts:wildcard

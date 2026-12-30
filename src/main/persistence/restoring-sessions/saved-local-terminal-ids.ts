@@ -62,7 +62,7 @@ export function decodeSavedLocalTerminalIds(session: WorkspaceSessionState): Wor
   }
 }
 
-export function decodeSavedLocalAutomationRun<T extends { terminalPtyId: string | null }>(
+export function decodeSavedLocalAutomationRun<T extends { terminalPtyId?: string | null }>(
   run: T
 ): T {
   if (typeof run.terminalPtyId !== 'string') {

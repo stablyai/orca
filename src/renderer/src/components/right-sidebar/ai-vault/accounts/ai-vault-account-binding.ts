@@ -24,9 +24,10 @@ export function sessionAccountBinding(session: SessionAccountSource): SessionAcc
     return { value: null }
   }
   const home = session.accountHome
+  const agent: string = session.agent
   const defaultValue = () =>
-    session.agent === 'claude' || session.agent === 'codex'
-      ? cliLoginLabel(session.agent, translate)
+    agent === 'claude' || agent === 'codex'
+      ? cliLoginLabel(agent, translate)
       : translate('auto.components.status.bar.StatusBar.c676918adc', 'System default')
   if (home === null) {
     return { value: defaultValue() }
@@ -41,12 +42,15 @@ export function sessionAccountBinding(session: SessionAccountSource): SessionAcc
     const binding = { kind: 'opencode' as const, id: home.locator.managedProfileId }
     return { key: JSON.stringify([session.agent, session.executionHostId, binding]), binding }
   }
-  if (
-    (session.agent === 'claude' && home.variable === 'CLAUDE_CONFIG_DIR') ||
-    (session.agent === 'codex' && home.variable === 'CODEX_HOME')
-  ) {
+  const bindingKind =
+    session.agent === 'claude' && home.variable === 'CLAUDE_CONFIG_DIR'
+      ? ('claude' as const)
+      : session.agent === 'codex' && home.variable === 'CODEX_HOME'
+        ? ('codex' as const)
+        : null
+  if (bindingKind) {
     const binding: NativeAccountBinding = {
-      kind: session.agent,
+      kind: bindingKind,
       scope: accountRuntimeScope(
         session.accountWslDistro ? 'wsl' : 'host',
         session.accountWslDistro

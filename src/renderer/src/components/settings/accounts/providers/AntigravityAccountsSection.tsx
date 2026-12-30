@@ -44,7 +44,12 @@ import { SignInAgainButton } from '../account-problem'
 import { AccountRowActionButton } from '../provider-account-list'
 import { joinAccountDetails } from '../scope/accounts-pane-runtime'
 import { runAntigravityAccountRename } from './antigravity-account-rename-runner'
-import { agyAccountSearchText, agyAccountView, agyCurrentLabel } from './antigravity-account-view'
+import {
+  agyExpiredOn,
+  agyAccountSearchText,
+  agyAccountView,
+  agyCurrentLabel
+} from './antigravity-account-view'
 import {
   AntigravityAgyAccountRows,
   type AntigravityAccountAction,
@@ -154,8 +159,8 @@ export function AntigravityAccountsSection({
     }
   }, [])
 
-  const handleRename = (account: AntigravityAccountSummary, displayName: string): void => {
-    void runAntigravityAccountRename({
+  const handleRename = (account: AntigravityAccountSummary, displayName: string): Promise<void> =>
+    runAntigravityAccountRename({
       owner,
       target,
       hostLabel: renameHostLabel,
@@ -164,7 +169,6 @@ export function AntigravityAccountsSection({
       mounted,
       setRenamingAccountIds
     })
-  }
 
   /** `keepShown`: a background re-read, which leaves an error on screen. */
   async function perform(
@@ -257,9 +261,7 @@ export function AntigravityAccountsSection({
   const showSetup = !query || match('agy')
   const showCurrent = showSetup || Boolean(unsaved && match(login.email, login.subject))
   const expired = !view.launchesUse && view.currentExpiredAt !== undefined
-  const expiredText = t('accounts.antigravity.expiredOn', 'Expired {{date}}', {
-    date: new Date(view.currentExpiredAt ?? 0).toLocaleDateString(locale)
-  })
+  const expiredText = agyExpiredOn(view.currentExpiredAt, locale, t)
   const launch = view.launchAccount
   const current = agyCurrentLabel(state, view, Boolean(listError), t)
   const count = state?.accounts.length
@@ -365,7 +367,7 @@ export function AntigravityAccountsSection({
           start: setRenameTarget,
           save: (account, displayName) => {
             setRenameTarget((current) => (current?.id === account.id ? null : current))
-            handleRename(account, displayName)
+            return handleRename(account, displayName)
           },
           cancel: (account) =>
             setRenameTarget((current) => (current?.id === account.id ? null : current))

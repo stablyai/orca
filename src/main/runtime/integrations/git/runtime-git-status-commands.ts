@@ -36,13 +36,11 @@ import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
 } from '../../../../shared/execution-host/execution-host'
+import { FOLDER_PROJECT_STATUS_READ_ERROR } from '#shared/git/status/folder-project-status-read-error'
 import { guardWslUncPathAccess } from '../../../wsl/filesystem/wsl-unc-access-gate'
 import type { WorktreeAtRiskLocalFiles } from '../../../../shared/worktree/removal/at-risk-local-files'
 import { readWorktreeAtRiskLocalFiles } from '../../../git/worktrees/removal/worktree-at-risk-local-files'
 import { withCheckoutOnlyArchiveHook } from '../../../workspace-hooks/checkout-only-archive-hook'
-
-const FOLDER_PROJECT_STATUS_READ_ERROR =
-  'fatal: not a git repository (or any of the parent directories): .git'
 
 // Followers nobody is looking at: a stopped distro must stay stopped for them.
 async function resolveGatedGitTarget(
@@ -71,14 +69,15 @@ export class RuntimeGitStatusCommands {
     // Git would report an enclosing repo's changes, with ../ paths, for a folder project inside it;
     // answer as Git does for a plain folder so clients keep skipping repository-only reads.
     // The repo row may be another host's fallback; only this host's folder row proves the target is a folder.
-    if (
-      target.repo &&
-      isFolderRepo(target.repo) &&
-      getRepoExecutionHostId(target.repo) === target.executionHostId
-    ) {
+    const repo =
+      target.repo && getRepoExecutionHostId(target.repo) === target.executionHostId
+        ? target.repo
+        : undefined
+    if (repo && isFolderRepo(repo)) {
       return {
         entries: [],
         conflictOperation: 'unknown',
+        folderProject: true,
         readError: FOLDER_PROJECT_STATUS_READ_ERROR
       }
     }
@@ -90,14 +89,17 @@ export class RuntimeGitStatusCommands {
       Object.keys(statusOptions).length > 0
         ? provider.getStatus(target.worktree.path, statusOptions)
         : provider.getStatus(target.worktree.path)
-    if (target.executionHostId !== LOCAL_EXECUTION_HOST_ID) {
-      return read()
-    }
     // A client's poll must not boot a stopped distro, as the desktop IPC twin refuses it.
-    return guardWslUncPathAccess(target.worktree.path, read, {
-      wake: wakeWslDistro === true,
-      wslDistro: localGitOptionsForTarget(target).wslDistro
-    })
+    const status =
+      target.executionHostId !== LOCAL_EXECUTION_HOST_ID
+        ? await read()
+        : await guardWslUncPathAccess(target.worktree.path, read, {
+            wake: wakeWslDistro === true,
+            wslDistro: localGitOptionsForTarget(target).wslDistro
+          })
+    return repo && status.readError === FOLDER_PROJECT_STATUS_READ_ERROR
+      ? { ...status, folderProject: false }
+      : status
   }
 
   /**
@@ -200,7 +202,14 @@ export class RuntimeGitStatusCommands {
             admissionTier: 'interactive',
             includeLineStats: false
           }),
-        checkout: () => provider.checkoutBranch(worktreePath, checkoutTarget, undefined, detached),
+        checkout: (_branch, _creation, leaveSubmodules) =>
+          provider.checkoutBranch(
+            worktreePath,
+            checkoutTarget,
+            undefined,
+            detached,
+            leaveSubmodules
+          ),
         getAgentBlocker: async () => this.host.getAgentSwitchBlocker?.(worktreePath) ?? null,
         onSwitched: () => this.host.recordBranchSwitched?.(target.worktree, detached)
       }
@@ -223,10 +232,8 @@ export class RuntimeGitStatusCommands {
         {
           getStatus: () =>
             provider.getStatus(path, { admissionTier: 'interactive', includeLineStats: false }),
-          checkout: (branch, creation) =>
-            creation
-              ? provider.checkoutBranch(path, branch, creation)
-              : provider.checkoutBranch(path, branch),
+          checkout: (branch, creation, leaveSubmodules) =>
+            provider.checkoutBranch(path, branch, creation, false, leaveSubmodules),
           getAgentBlocker: async () => this.host.getAgentSwitchBlocker?.(path) ?? null,
           onSwitched: () => this.host.recordBranchSwitched?.(target.worktree)
         }

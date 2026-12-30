@@ -4,6 +4,7 @@ import {
 } from './process-inspection/agent-process-inspection-queue'
 import {
   recognizeAgentProcess,
+  recognizeCustomCliAgentProcess,
   type RecognizedAgentProcess
 } from '../../../../../shared/agent-status/process/agent-process-recognition'
 import { isShellProcess } from '../../../../../shared/agent-status/process/shell-process-detection'
@@ -161,7 +162,8 @@ export function createAgentCompletionProcessMonitor({
             !isClientOnlyUnverifiableInspection(result) &&
             result.childProcessEvidence !== 'unverifiable' &&
             !result.hasChildProcesses &&
-            !recognizeAgentProcess(result.foregroundProcess)
+            !recognizeAgentProcess(result.foregroundProcess) &&
+            !recognizeCustomCliAgentProcess(result.foregroundProcess)
           ) {
             const processSessionAtConfirmation = state.processSession
             const foregroundProcess = await options.confirmForegroundProcess(ptyId)

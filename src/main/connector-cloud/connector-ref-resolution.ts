@@ -20,6 +20,8 @@ export type ConnectorRefResolver = (
 
 /** The cloud answered and the bot reaches nothing by that name: saved anyway, it would never match. */
 export class ConnectorRefNotFoundError extends Error {}
+/** It answered with places of a like name only. */
+export class ConnectorRefInexactError extends Error {}
 
 // The owner/name a GitHub repo, issue or pull request's name or link starts with.
 const GITHUB_REPO =
@@ -53,12 +55,13 @@ const Matches = lazyZodSchema(() =>
 /**
  * Through the cloud's find, which alone reads links, #names and keys; only one exact match is taken.
  * takesWorkspaces: the cloud matches a whole workspace as a place; an older one would save it and
- * never match it.
+ * never match it. teamsOn: asked before a repeat, so nothing of Teams is sent once it is off.
  */
 export function connectorRefResolver(
   transport: ConnectorTransport,
   signal: AbortSignal,
-  takesWorkspaces: boolean
+  takesWorkspaces: boolean,
+  teamsOn: () => boolean
 ): ConnectorRefResolver {
   return async (botId, source, role, input) => {
     if (!takesWorkspaces && isConnectorWorkspaceRef(input)) {
@@ -69,7 +72,9 @@ export function connectorRefResolver(
     const answer = await postConnectorAction(
       transport,
       { botId, verb: 'find', ref: input, args: { of: role } },
-      signal
+      signal,
+      undefined,
+      () => source !== 'teams' || teamsOn()
     )
     if (!answer.ok) {
       throw new Error(
@@ -95,7 +100,8 @@ export function connectorRefResolver(
       throw notFound(source, input)
     }
     const listed = found.map((match) => `${match.ref}  ${match.label}`)
-    throw new Error(
+    const Refusal = exact.length === 0 ? ConnectorRefInexactError : Error
+    throw new Refusal(
       [`"${input}" names no one place exactly; pass one of these refs:`, ...listed].join('\n')
     )
   }

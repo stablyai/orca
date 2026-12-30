@@ -1,7 +1,7 @@
 import { AlertCircle, RefreshCw, Save } from 'lucide-react'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import type { AntigravityAccountState } from '../../../../../../shared/agent-accounts/antigravity/antigravity-account-types'
-import { agyAccountSearchText, agyAccountView } from './antigravity-account-view'
+import { agyExpiredOn, agyAccountSearchText, agyAccountView } from './antigravity-account-view'
 import { getOptionalEmailAccountPrimaryLabel } from '../../../../../../shared/agent-accounts/managed-account-display-names'
 import { openAppHttpLinkFromAnchor } from '@/lib/browser/navigation/app-http-link-open'
 import { Button } from '../../../ui/button'
@@ -10,6 +10,7 @@ import { AccountCard, AccountCardPlaceholder, AccountCardTag } from '../account-
 import { SignInAgainButton } from '../account-problem'
 import type { AccountsPanePaused } from '../accounts-pane-types'
 import { SavedAccountList } from '../provider-account-list'
+import { AgyFailedListFocus } from './agy-failed-list-focus'
 import { AntigravityAgySignedInCard } from './AntigravityAgySignedInCard'
 import {
   AntigravitySavedAccountCard,
@@ -67,10 +68,6 @@ export function AntigravityAgyAccountRows({
   const signInVerification = !adc && !signingIn ? (signIn?.verification ?? null) : null
   const signInAlert =
     !signInVerification && signIn?.alert ? <ActionError message={signIn.alert} /> : null
-  const expiredOn = (at: number) =>
-    t('accounts.antigravity.expiredOn', 'Expired {{date}}', {
-      date: new Date(at).toLocaleDateString(locale)
-    })
   const saveCurrent = (
     <Button size="xs" variant="ghost-muted" disabled={busy} onClick={() => run('AddCurrent')}>
       <Save />
@@ -103,9 +100,8 @@ export function AntigravityAgyAccountRows({
     showCurrent &&
     state &&
     !signingIn &&
-    (!state.currentAccount ||
+    ((state.currentAccount ? !state.activeAccountId : !adc) ||
       unread ||
-      !state.activeAccountId ||
       state.accounts.some((account) => account.id === state.activeAccountId))
   )
   const cards: React.ReactNode[] = []
@@ -136,7 +132,7 @@ export function AntigravityAgyAccountRows({
   }
   if (error && state && error.accountId === null && !currentCard) {
     cards.push(
-      <p key="error" className="text-xs">
+      <p key="error" className="text-xs last:pb-3">
         <ActionError message={error.message} />
       </p>
     )
@@ -147,7 +143,18 @@ export function AntigravityAgyAccountRows({
         title={t('accounts.antigravity.loadFailed', "Couldn't load agy accounts")}
         detail={<ActionError message={error.message} />}
         action={
-          <Button size="xs" variant="ghost-muted" disabled={busy} onClick={() => run('List')}>
+          // aria-disabled, not disabled: a disabled button would drop keyboard focus mid-retry.
+          <Button
+            size="xs"
+            variant="ghost-muted"
+            className="aria-disabled:cursor-default"
+            aria-disabled={busy || undefined}
+            onClick={() => {
+              if (!busy) {
+                run('List')
+              }
+            }}
+          >
             <RefreshCw />
             {t('accounts.antigravity.retry', 'Retry')}
           </Button>
@@ -215,17 +222,7 @@ export function AntigravityAgyAccountRows({
       (expired
         ? t('accounts.antigravity.googleLogin', 'Google login')
         : t('accounts.antigravity.currentLogin', 'Current agy login'))
-    const problem = expired
-      ? {
-          lines: [
-            adc
-              ? t('accounts.antigravity.expiredUnused', 'Expired {{date}} · not saved', {
-                  date: new Date(currentExpiredAt).toLocaleDateString(locale)
-                })
-              : expiredOn(currentExpiredAt)
-          ]
-        }
-      : null
+    const problem = expired ? { lines: [agyExpiredOn(currentExpiredAt, locale, t, adc)] } : null
     const alert = currentError ?? (expired ? signInAlert : null)
     // Without a button to say it, the row itself says the login has expired.
     const expiry = problem && !(signIn && !adc) ? problem.lines[0] : null
@@ -315,7 +312,9 @@ export function AntigravityAgyAccountRows({
               onTogglePause={pause && (() => pause.toggle('antigravity', account.id))}
               adc={adc}
               expiredOn={
-                active && currentExpiredAt !== undefined ? expiredOn(currentExpiredAt) : null
+                active && currentExpiredAt !== undefined
+                  ? agyExpiredOn(currentExpiredAt, locale, t)
+                  : null
               }
               cardError={errorOn(account.id) ?? (active ? currentError : null)}
               signInAlert={signInAlert}
@@ -339,7 +338,7 @@ export function AntigravityAgyAccountRows({
   }
   if (showSetup && alertBelow && signInAlert) {
     cards.push(
-      <p key="sign-in-alert" className="text-xs">
+      <p key="sign-in-alert" className="pb-3 text-xs">
         {signInAlert}
       </p>
     )
@@ -358,7 +357,7 @@ export function AntigravityAgyAccountRows({
       </p>
     )
   }
-  return <>{cards}</>
+  return <AgyFailedListFocus failed={Boolean(error && !state)}>{cards}</AgyFailedListFocus>
 }
 
 /** Detail lines that each start on their own line once they don't fit side by side. */
