@@ -9,6 +9,7 @@ const said = (id: string, more: Partial<ChatIncoming> = {}): ChatIncoming => ({
   sender: { id: 'maya' },
   text: id,
   addressed: 'nobody',
+  forwarded: [],
   ...more
 })
 async function read(messages: ChatIncoming[], heard: ChatIncoming[], since = false) {
