@@ -149,119 +149,135 @@ class QuietTurn {
   }
 }
 
-export function resolveQuietSqlAssistant(input: QuietSqlInput): {
+type ResolvedAssistant = {
   assistant: string
   quietAnswer: boolean
   quietFallback?: JournalQuietFallback
-} {
-  const { selects, floor, commands, bodyOf, latestRequest, latestTurnOrdinal } = input
-  let { assistant, assistantRow } = input
-  const keepAssistant = Boolean(assistantRow)
-  // A newer outside user/mail row clears lastAssistantMessage, but must not hide a settled quiet turn.
+}
+
+const turnOf = ({ item }: JournalStatusItem): string | undefined =>
+  item.turnScope?.kind === 'turn' ? item.turnScope.turnItemId : undefined
+
+/** The settled latest turn's quiet marker, when a newer outside user or mail row hides it. */
+function hiddenQuietMarker(input: QuietSqlInput): JournalStatusItem | undefined {
+  const { selects, floor, commands, bodyOf, blockingUser, latestRequest, latestTurnOrdinal } = input
   if (
-    !assistantRow &&
-    latestRequest?.kind === 'turn' &&
-    latestRequest.turnState !== 'running' &&
-    latestRequest.outcome === 'success' &&
-    latestTurnOrdinal &&
-    (input.blockingUser?.item.turnScope?.kind !== 'turn' ||
-      input.blockingUser.item.turnScope.turnItemId !== latestTurnOrdinal.itemId)
+    latestRequest?.kind !== 'turn' ||
+    latestRequest.turnState === 'running' ||
+    latestRequest.outcome !== 'success' ||
+    !latestTurnOrdinal
   ) {
-    for (const row of selects({
-      kind: 'assistant-prose',
-      turnItemId: latestTurnOrdinal.itemId,
-      floor
-    })) {
-      if (
-        isStructuredAgentSessionCommandRow(row.item, commands) ||
-        codexBrowserCompletionTitle(row.item) !== null
-      ) {
-        continue
-      }
-      const prose = latestStructuredAgentSessionAssistantMessage([row.item], bodyOf)
-      if (!prose.trim()) {
-        continue
-      }
-      if (isQuietAssistantRow(row.item, prose)) {
-        let steeredAfter = false
-        for (const user of selects({
-          kind: 'users',
-          after: row.position,
-          before: input.blockingUser?.position,
-          floor
-        })) {
-          if (
-            user.item.turnScope?.kind === 'turn' &&
-            user.item.turnScope.turnItemId === latestTurnOrdinal.itemId
-          ) {
-            steeredAfter = true
-            break
-          }
-        }
-        if (!steeredAfter) {
-          assistant = prose
-          assistantRow = row
-        }
-      }
-      break
+    return undefined
+  }
+  const turnItemId = latestTurnOrdinal.itemId
+  if (blockingUser && turnOf(blockingUser) === turnItemId) {
+    return undefined
+  }
+  for (const row of selects({ kind: 'assistant-prose', turnItemId, floor })) {
+    if (
+      isStructuredAgentSessionCommandRow(row.item, commands) ||
+      codexBrowserCompletionTitle(row.item) !== null
+    ) {
+      continue
     }
-  }
-  let quietAnswer = isQuietAssistantRow(assistantRow?.item, assistant)
-  if (!quietAnswer) {
-    return { assistant, quietAnswer: false }
-  }
-  // After a bot's quiet answer, its preview is its newest answer that said something.
-  assistant = ''
-  let quietFallback: JournalQuietFallback | undefined
-  const markers = new Map<string, JournalStatusItem>()
-  if (assistantRow?.item.turnScope?.kind === 'turn') {
-    markers.set(assistantRow.item.turnScope.turnItemId, assistantRow)
-  }
-  let quietTurn: QuietTurn | undefined
-  for (const row of selects({
-    kind: 'assistant-prose',
-    ...(keepAssistant ? {} : { turnItemId: latestTurnOrdinal?.itemId }),
-    floor
-  })) {
-    const { item } = row
-    const prose = isStructuredAgentSessionCommandRow(item, commands)
-      ? ''
-      : latestStructuredAgentSessionAssistantMessage([item], bodyOf)
+    const prose = latestStructuredAgentSessionAssistantMessage([row.item], bodyOf)
     if (!prose.trim()) {
       continue
     }
-    const turnItemId = item.turnScope?.kind === 'turn' ? item.turnScope.turnItemId : undefined
-    if (isQuietAssistantRow(item, prose)) {
-      if (turnItemId !== undefined && !markers.has(turnItemId)) {
-        markers.set(turnItemId, row)
+    return isQuietAssistantRow(row.item, prose) && !wasSteeredAfter(input, row, turnItemId)
+      ? row
+      : undefined
+  }
+  return undefined
+}
+
+function wasSteeredAfter(
+  { selects, blockingUser, floor }: QuietSqlInput,
+  { position }: JournalStatusItem,
+  turnItemId: string
+): boolean {
+  for (const user of selects({
+    kind: 'users',
+    after: position,
+    before: blockingUser?.position,
+    floor
+  })) {
+    if (turnOf(user) === turnItemId) {
+      return true
+    }
+  }
+  return false
+}
+
+/** The newest answer that said something before a bot's quiet marker, in the whole chat or only in `turnItemId`. */
+function newestAnswerBefore(
+  quietMarker: JournalStatusItem,
+  input: QuietSqlInput,
+  turnItemId?: string
+): ResolvedAssistant {
+  const { selects, floor, commands, bodyOf } = input
+  const markers = new Map<string, JournalStatusItem>()
+  const markedTurnItemId = turnOf(quietMarker)
+  if (markedTurnItemId !== undefined) {
+    markers.set(markedTurnItemId, quietMarker)
+  }
+  let quietFallback: JournalQuietFallback | undefined
+  let quietTurn: QuietTurn | undefined
+  for (const row of selects({ kind: 'assistant-prose', turnItemId, floor })) {
+    const prose = isStructuredAgentSessionCommandRow(row.item, commands)
+      ? ''
+      : latestStructuredAgentSessionAssistantMessage([row.item], bodyOf)
+    if (!prose.trim()) {
+      continue
+    }
+    const rowTurnItemId = turnOf(row)
+    if (isQuietAssistantRow(row.item, prose)) {
+      if (rowTurnItemId !== undefined && !markers.has(rowTurnItemId)) {
+        markers.set(rowTurnItemId, row)
       }
       continue
     }
     quietFallback ??= { reply: row, quietTurnItemIds: new Set(markers.keys()) }
-    if (quietTurn && quietTurn.turnItemId !== turnItemId) {
-      assistant = quietTurn.preview()
-      quietTurn = undefined
+    if (quietTurn && quietTurn.turnItemId !== rowTurnItemId) {
+      const assistant = quietTurn.preview()
       if (assistant) {
-        break
+        return { assistant, quietAnswer: true, quietFallback }
       }
+      quietTurn = undefined
     }
-    const marker = turnItemId === undefined ? undefined : markers.get(turnItemId)
-    if (turnItemId !== undefined && marker) {
-      quietTurn ??= new QuietTurn(input, turnItemId, marker)
+    const marker = rowTurnItemId === undefined ? undefined : markers.get(rowTurnItemId)
+    if (rowTurnItemId !== undefined && marker) {
+      quietTurn ??= new QuietTurn(input, rowTurnItemId, marker)
     }
-    if (!quietTurn || quietTurn.answers(row, prose)) {
-      assistant = prose
+    if (!quietTurn) {
+      return { assistant: prose, quietAnswer: true, quietFallback }
+    }
+    if (quietTurn.answers(row, prose)) {
       // Only the newest marker's turn says whether this reply was quiet; a late marker also passes newer quiet turns.
-      quietAnswer = quietTurn?.marker !== assistantRow || markers.size > 1
-      break
+      const quietAnswer = quietTurn.marker !== quietMarker || markers.size > 1
+      return { assistant: prose, quietAnswer, quietFallback }
     }
   }
-  assistant ||= quietTurn?.preview() ?? ''
-  return {
-    assistant: keepAssistant ? assistant : '',
-    quietAnswer,
-    ...(keepAssistant && quietAnswer && quietFallback ? { quietFallback } : {})
+  return { assistant: quietTurn?.preview() ?? '', quietAnswer: true, quietFallback }
+}
+
+export function resolveQuietSqlAssistant(input: QuietSqlInput): ResolvedAssistant {
+  const { assistant, assistantRow, latestTurnOrdinal } = input
+  if (!assistantRow) {
+    // The newer user row still waits for words, so only whether the turn was quiet counts.
+    const marker = hiddenQuietMarker(input)
+    return {
+      assistant: '',
+      quietAnswer:
+        marker !== undefined &&
+        newestAnswerBefore(marker, input, latestTurnOrdinal?.itemId).quietAnswer
+    }
   }
+  if (!isQuietAssistantRow(assistantRow.item, assistant)) {
+    return { assistant, quietAnswer: false }
+  }
+  const { quietFallback, ...answer } = newestAnswerBefore(assistantRow, input)
+  return { ...answer, ...(answer.quietAnswer && quietFallback ? { quietFallback } : {}) }
 }
 
 /** A visual, card or other non-text block, which the prose reads leave out. */
