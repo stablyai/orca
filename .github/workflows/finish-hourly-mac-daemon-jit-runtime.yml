@@ -40,21 +40,31 @@ jobs:
         run: |
           set -euo pipefail
           run="repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID"
-          while (( SECONDS < 90 * 60 )); do
-            # Read before the files, so a finished job cannot hide the one it uploaded last.
-            finished="$(gh api "$run/jobs?per_page=100" | jq --arg name "build-hourly-mac-arch ($MAC_ARCH)" \
-              '[.jobs[] | select(.name == $name and .status == "completed")] | length' || true)"
-            status="$(gh api "$run" --jq .status || true)"
+          # All jobs of this repository share one hourly allowance of API calls, so ask rarely. No app job is done sooner.
+          sleep 720
+          for (( round = 1; SECONDS < 90 * 60; round++ )); do
+            pause=60 is_over=
+            if (( round % 5 == 0 )); then
+              # Read before the files, so a finished job cannot hide the one it uploaded last.
+              if finished="$(gh api "$run/jobs?per_page=100" --jq \
+                "[.jobs[] | select(.name == \"build-hourly-mac-arch ($MAC_ARCH)\" and .status == \"completed\")] | length")" &&
+                status="$(gh api "$run" --jq .status)"; then
+                [[ "$finished" != 1 && "$status" != completed ]] || is_over=1
+              else
+                pause=300
+              fi
+            fi
+            # Only an answer counts; a refused or failed call means asking again later.
             if files="$(gh api "$run/artifacts?name=hourly-mac-daemon-notarized-$MAC_ARCH" --jq .total_count)"; then
               if [[ "$files" == 1 ]]; then
                 echo "found=true" >>"$GITHUB_OUTPUT"
                 exit 0
               fi
-              if [[ "$finished" == 1 || "$status" == completed ]]; then
-                break
-              fi
+              [[ -z "$is_over" ]] || break
+            else
+              pause=300
             fi
-            sleep 30
+            sleep "$pause"
           done
           echo "::warning::The hourly notarized no daemon for $MAC_ARCH, so its Macs stay on Node."
 

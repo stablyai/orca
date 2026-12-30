@@ -33,23 +33,31 @@ jobs:
           RUN_ID: ${{ github.event.workflow_run.id }}
         run: |
           set -euo pipefail
-          while (( SECONDS < 55 * 60 )); do
-            job="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/jobs?per_page=100" --jq '
+          # All jobs of this repository share one hourly allowance of API calls, so ask less often after two minutes.
+          for (( round = 1; SECONDS < 55 * 60; round++ )); do
+            pause=$(( SECONDS < 120 ? 20 : 60 ))
+            if job="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/jobs?per_page=100" --jq '
               .jobs[] | select(.name == "prepare-hourly-mac-release" and .status == "completed")
-              | [.conclusion, .started_at, .completed_at] | @tsv' || true)"
-            if [[ -n "$job" ]]; then
-              IFS=$'\t' read -r conclusion started completed <<<"$job"
-              if [[ "$conclusion" == success ]]; then
-                started="${started//[!0-9]/}" completed="${completed//[!0-9]/}"
-                # An hourly's version ends in the UTC minute in which that job made it.
-                echo "from=${started:0:12}" >>"$GITHUB_OUTPUT"
-                echo "to=${completed:0:12}" >>"$GITHUB_OUTPUT"
+              | [.conclusion, .started_at, .completed_at] | @tsv')"; then
+              if [[ -n "$job" ]]; then
+                IFS=$'\t' read -r conclusion started completed <<<"$job"
+                if [[ "$conclusion" == success ]]; then
+                  started="${started//[!0-9]/}" completed="${completed//[!0-9]/}"
+                  # An hourly's version ends in the UTC minute in which that job made it.
+                  echo "from=${started:0:12}" >>"$GITHUB_OUTPUT"
+                  echo "to=${completed:0:12}" >>"$GITHUB_OUTPUT"
+                fi
+                exit 0
               fi
-              exit 0
+              # A cancelled hourly may never list that job.
+              if (( round % 5 == 0 )); then
+                status="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" --jq .status || true)"
+                [[ "$status" != completed ]] || exit 0
+              fi
+            else
+              pause=180
             fi
-            status="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" --jq .status || true)"
-            [[ "$status" != completed ]] || exit 0
-            sleep 20
+            sleep "$pause"
           done
       - name: Mint hourly repo token
         id: token
