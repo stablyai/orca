@@ -10,6 +10,7 @@ import {
 import {
   ensureBoundTerminalSliceAsync,
   OOM_CONTINUE_PROPERTY,
+  PROVIDER_SCOPE_ARGS,
   resolveTerminalScopes,
   sanitizeTerminalScopeId,
   terminalSliceName,
@@ -266,7 +267,7 @@ export function wrapPtySpawnInTerminalScope(
  * so a heavy agent cannot starve Orca. The daemon reuses its terminal slice (its relayed agents end
  * with it anyway); the app uses an unbound slice, only once the daemon's terminal slice proves this
  * user manager accepts scopes. Both keep OOMPolicy=continue when supported. Only daemon owners
- * inherit verified memory limits. TasksMax and the shutdown timeout stay specific to PTYs.
+ * inherit verified memory limits. TasksMax stays specific to PTYs.
  */
 export function wrapProviderOwnerInTerminalScope(
   file: string,
@@ -306,7 +307,7 @@ export function wrapProviderOwnerInTerminalScope(
     scopes,
     [
       `--unit=orca_provider_${scopes.launchId}_${process.pid}_${scopeCounter}.scope`,
-      ...(scopes.oomContinue ? [`--property=${OOM_CONTINUE_PROPERTY}`] : []),
+      ...(scopes.oomContinue ? PROVIDER_SCOPE_ARGS : []),
       ...(daemon?.providerMemoryArgs ?? [])
     ],
     file,
