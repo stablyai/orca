@@ -27,7 +27,7 @@ import {
   updateStructuredAgentSessionPendingSend,
   type StructuredAgentSessionPendingSend
 } from '@/lib/agent-session/messaging/structured-agent-session-pending-sends'
-import { touchOrcaOpenedChat } from '@/store/native-chat/orca-opened-chats'
+import { markOrcaOpenedChatUsed } from '@/store/native-chat/orca-opened-chats'
 
 export type StructuredAgentSessionAttachmentPreparationControls = {
   onProgress?: () => void
@@ -153,7 +153,7 @@ export function takeStructuredAgentSessionSendSlot(
     entry.returnOnPageHide = true
     installStructuredAgentSessionSendTeardown()
   }
-  touchOrcaOpenedChat(input.sessionId)
+  markOrcaOpenedChatUsed(input.sessionId)
   publishStructuredAgentSessionSends(input.sessionId, {
     entries: [...getStructuredAgentSessionPendingSends(input.sessionId), entry],
     // The notice explains text given back to this chat's composer; only its own sends replace it.

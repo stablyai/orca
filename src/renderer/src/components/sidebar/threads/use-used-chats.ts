@@ -13,6 +13,7 @@ import type { SavedThread } from './thread-record'
 
 const sameChats = (chats: ReadonlyMap<string, SavedThread['host']>) => chats
 const sameIds = (ids: ReadonlySet<string>) => ids
+const sameFeeds = (feeds: ReadonlySet<StructuredAgentSessionStatusFeedOwner>) => feeds
 
 function reportsUse(feed: StructuredAgentSessionStatusFeedOwner, chat: string): boolean {
   return !!(
@@ -53,9 +54,12 @@ export function useUsedChats(rows: ReadonlyMap<string, SavedThread>): {
       }),
     [marked]
   )
+  const activeFeeds = useShallow(sameFeeds)(
+    useMemo(() => new Set(feeds.map(({ feed }) => feed)), [feeds])
+  )
   const [revision, refresh] = useReducer((count: number) => count + 1, 0)
   useEffect(() => {
-    const stops = feeds.flatMap(({ chat, feed }) => {
+    const stops = feeds.map(({ chat, feed }) => {
       const check = () => {
         if (reportsUse(feed, chat)) {
           markOrcaOpenedChatUsed(chat)
@@ -63,14 +67,19 @@ export function useUsedChats(rows: ReadonlyMap<string, SavedThread>): {
         refresh()
       }
       check()
-      return [feed.subscribeSession(chat, check), feed.activate()]
+      return feed.subscribeSession(chat, check)
     })
     return () => stops.forEach((stop) => stop())
   }, [feeds])
+  // Apart from the rows: releasing a feed's last hold restarts its stream and shows every hidden row.
+  useEffect(() => {
+    const stops = [...activeFeeds].map((feed) => feed.activate())
+    return () => stops.forEach((stop) => stop())
+  }, [activeFeeds])
   const unused = useMemo(
     () => new Set(feeds.flatMap(({ chat, feed }) => (confirmsUnused(feed, chat) ? [chat] : []))),
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- The feeds change in place; the revision says when to read them again.
     [feeds, revision]
   )
-  return { used: useUsedOrcaOpenedChats(), unused: useShallow(sameIds)(unused) }
+  return { used: useUsedOrcaOpenedChats(marked), unused: useShallow(sameIds)(unused) }
 }
