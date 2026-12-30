@@ -5,6 +5,22 @@ vi.mock('./browser-navigation-error', () => ({
   browserNavigationError: (error: Error) => error
 }))
 vi.mock('./browser-page-memory-state', () => ({ pages: pageState.pages }))
+vi.mock('../cdp/debugger/electron-debugger-lease', () => ({
+  acquireElectronDebugger: (guest: {
+    leaseAcquired: number
+    leaseReleased: number
+    debuggerAttached: boolean
+  }) => {
+    guest.leaseAcquired++
+    guest.debuggerAttached = true
+    return {
+      release: () => {
+        guest.leaseReleased++
+        guest.debuggerAttached = false
+      }
+    }
+  }
+}))
 import { waitForBrowserGuestLoad } from './browser-guest-load'
 import { observeBrowserPageHistoryRestore } from './browser-page-history-restore'
 
@@ -14,6 +30,8 @@ class FakeGuest extends EventEmitter {
   readyState = 'interactive'
   waitingForResponse = false
   debuggerAttached = true
+  leaseAcquired = 0
+  leaseReleased = 0
   isDestroyed() { return this.destroyed }
   isLoadingMainFrame() { return this.loading }
   isWaitingForResponse() { return this.waitingForResponse }
@@ -76,6 +94,47 @@ it('does not probe the old document while the requested navigation waits for its
   expect(settled).toBe(false)
   guest.waitingForResponse = false
   guest.readyState = 'interactive'
+  guest.emit('did-navigate')
+  guest.emit('dom-ready')
+  await vi.advanceTimersByTimeAsync(0)
+  expect(settled).toBe(true)
+})
+
+it('acquires a debugger lease for the probe and releases it when the wait ends', async () => {
+  vi.useFakeTimers()
+  const guest = new FakeGuest()
+  guest.debuggerAttached = false
+  let settled = false
+  void waitForBrowserGuestLoad(guest as never).then(() => {
+    settled = true
+  })
+  await vi.advanceTimersByTimeAsync(0)
+  expect(settled).toBe(true)
+  expect(guest.leaseAcquired).toBe(1)
+  expect(guest.leaseReleased).toBe(1)
+})
+
+it('ignores a probe reply that arrives after a new navigation starts', async () => {
+  vi.useFakeTimers()
+  const guest = new FakeGuest()
+  const reply = Promise.withResolvers<Record<string, unknown>>()
+  const sendCommand = guest.debugger.sendCommand
+  guest.debugger.sendCommand = (method: string, params: { expression?: string }) => {
+    void sendCommand(method, params)
+    return reply.promise
+  }
+  let settled = false
+  void waitForBrowserGuestLoad(guest as never).then(() => {
+    settled = true
+  })
+  await vi.advanceTimersByTimeAsync(0)
+  expect(settled).toBe(false)
+  guest.waitingForResponse = true
+  guest.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false })
+  reply.resolve({ result: { value: 'complete' } })
+  await vi.advanceTimersByTimeAsync(0)
+  expect(settled).toBe(false)
+  guest.waitingForResponse = false
   guest.emit('did-navigate')
   guest.emit('dom-ready')
   await vi.advanceTimersByTimeAsync(0)

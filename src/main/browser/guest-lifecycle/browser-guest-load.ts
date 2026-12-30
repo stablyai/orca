@@ -1,4 +1,8 @@
 import { BrowserError } from '../browser-error'
+import {
+  acquireElectronDebugger,
+  type ElectronDebuggerLease
+} from '../cdp/debugger/electron-debugger-lease'
 import { browserNavigationError } from './browser-navigation-error'
 
 // CDP, not executeJavaScript: Electron holds executeJavaScript until the page stops loading.
@@ -26,11 +30,18 @@ export function waitForBrowserGuestLoad(
 ): Promise<void> {
   return new Promise((resolve, reject) => {
     let committed = false
+    let navigationEpoch = 0
+    let lease: ElectronDebuggerLease | null = null
     const finish = (error?: Error): void => {
+      if (lease) {
+        lease.release()
+        lease = null
+      }
       clearTimeout(timer)
       guest.off('did-finish-load', loaded)
       guest.off('dom-ready', documentReady)
       guest.off('did-navigate', navigated)
+      guest.off('did-start-navigation', started)
       guest.off('did-fail-load', failed)
       guest.off('did-stop-loading', loaded)
       guest.off('destroyed', destroyed)
@@ -41,6 +52,14 @@ export function waitForBrowserGuestLoad(
       }
     }
     const loaded = (): void => finish()
+    const started = (
+      details: Electron.Event<Electron.WebContentsDidStartNavigationEventParams>
+    ): void => {
+      if (details.isMainFrame && !details.isSameDocument) {
+        navigationEpoch++
+        committed = false
+      }
+    }
     // DOMContentLoaded is not enough while a new main-frame response is pending: the old document is
     // still the one a probe would read. Only a main-frame commit makes the readable document the new one.
     const documentReady = (): void => {
@@ -78,6 +97,7 @@ export function waitForBrowserGuestLoad(
     guest.on('did-finish-load', loaded)
     guest.on('dom-ready', documentReady)
     guest.on('did-navigate', navigated)
+    guest.on('did-start-navigation', started)
     guest.on('did-fail-load', failed)
     guest.once('destroyed', destroyed)
     const waitingForResponse = (): boolean => {
@@ -110,8 +130,19 @@ export function waitForBrowserGuestLoad(
       // The current main document already committed. Probe through CDP, which does not wait for
       // DOMContentLoaded or for a main-frame image that never finishes.
       committed = true
+      const epoch = navigationEpoch
+      try {
+        lease ??= acquireElectronDebugger(guest)
+      } catch {
+        return
+      }
       void readDocumentReadyState(guest).then((state) => {
-        if (committed && (state === 'interactive' || state === 'complete')) {
+        if (
+          committed &&
+          navigationEpoch === epoch &&
+          !waitingForResponse() &&
+          (state === 'interactive' || state === 'complete')
+        ) {
           loaded()
         }
       })
