@@ -31,6 +31,7 @@ import {
   antigravityKeyringFallbackMarker,
   probeFilePresence,
   readAntigravityKeyringFallback,
+  readFallbackTokenFile,
   readHostCredentialWithFallback,
   resolveHostWriteSlotAccess
 } from './native-linux-file-fallback'
@@ -70,6 +71,7 @@ function createKeychainLockCredentialBackend(home: string): AntigravityCredentia
   return {
     automaticSelection: async () => (await current()).automaticSelection?.() ?? true,
     read: async () => (await current()).read(),
+    readForImport: async () => (await current()).readForImport!(),
     async readWithoutPrompt() {
       const backend = await current()
       return backend.readWithoutPrompt?.() ?? { credential: await backend.read() }
@@ -78,19 +80,20 @@ function createKeychainLockCredentialBackend(home: string): AntigravityCredentia
   }
 }
 
+export function createProfileCredentialBackend(appDataDir: string) {
+  return createPosixCredentialBackend(appDataDir, true, appDataDir, {})
+}
+
 function createPosixCredentialBackend(
   home: string,
-  keyringBypassed: boolean
+  keyringBypassed: boolean,
+  root = join(home, '.gemini', 'antigravity-cli'),
+  env = process.env
 ): AntigravityCredentialBackend {
-  const root = join(home, '.gemini', 'antigravity-cli')
   const fileFor = (slot: AntigravityCredentialSlot) =>
     createAntigravityFileCredentialBackend(join(root, antigravityTokenFileForSlot(slot)))
   const files = { legacy: fileFor('legacy'), unified: fileFor('unified') }
-  const location = {
-    userHome: home,
-    appDataDir: root,
-    keyringBypassed
-  }
+  const location = { userHome: home, appDataDir: root, keyringBypassed, env }
   const activeSlot = () => resolveActiveAntigravitySlot(location)
   async function readableSlot(resolveSlot = activeSlot) {
     const slot = await resolveSlot()
@@ -100,7 +103,7 @@ function createPosixCredentialBackend(
     return slot
   }
   const slotted = {
-    env: process.env,
+    env,
     flagPath: antigravityUnifiedSessionFlagPath(location),
     activeSlot
   }
@@ -109,6 +112,7 @@ function createPosixCredentialBackend(
     return {
       automaticSelection: async () => true,
       read: readActive,
+      readForImport: async () => readFallbackTokenFile(root, await readableSlot(), false),
       write: (contents, expected, beforeWrite) => {
         let sourceSlot: AntigravityCredentialSlot | undefined
         const verifySource = async () => {
@@ -139,14 +143,16 @@ function createPosixCredentialBackend(
   const fileStoreOnly = async () => (await readAntigravityKeyringFallback(home)) === 'active'
   const readStoredSlot = async (slot: AntigravityCredentialSlot, fileOnly = false) =>
     (fileOnly || (await fileStoreOnly()) ? null : await keyrings[slot].read()) ?? files[slot].read()
-  const readActiveCredential = async (allowMissingSecretTool: boolean) => {
+  const readActiveCredential = async (allowMissingSecretTool: boolean, recover = true) => {
     const slot = await readableSlot()
     return readHostCredentialWithFallback({
       location,
       slot,
       fileStoreOnly,
       readKeyring: () => keyrings[slot].read(),
-      readFallbackFile: () => files[slot].read(),
+      recover,
+      readFallbackFile: () =>
+        recover ? files[slot].read() : readFallbackTokenFile(root, slot, false),
       env: process.env,
       allowMissingSecretTool
     })
@@ -207,6 +213,7 @@ function createPosixCredentialBackend(
       return otherPresence === 'timeout' ? otherPresence : otherPresence !== 'locked'
     },
     read: () => readActiveCredential(true),
+    readForImport: () => readActiveCredential(true, false),
     ...(process.platform === 'darwin'
       ? {
           async readWithoutPrompt() {

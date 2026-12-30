@@ -9,6 +9,7 @@ import {
 } from '../orca-home/antigravity-orca-home-config-sync'
 import { parseAntigravityNativeCredential as parse } from '../credentials/native-credential-codec'
 import * as slots from '../credentials/native-credential-slot'
+import { createProfileCredentialBackend } from '../credentials/native-credential-backend'
 import * as files from '../credentials/native-file-credentials'
 import { publishPosixCredentialFile } from '../credentials/native-file-credential-publish'
 import * as stage from '../credentials/native-file-credential-stage'
@@ -136,6 +137,46 @@ export async function publishProfileCredential(
       }
       console.warn('[antigravity] Could not clean up the previous credential.')
     })
+  } finally {
+    await pinned.close()
+  }
+}
+
+export async function syncProfileCredential(
+  dir: string,
+  saved: ReturnType<typeof parse>,
+  firstUse: () => Promise<ReturnType<typeof parse> | null>
+) {
+  const pinned = await openPinnedSubdirectory(dirname(dir), [basename(dir)], {
+    create: false,
+    rejectLinks: true
+  })
+  if (!pinned) {
+    conflict()
+  }
+  try {
+    const file = createProfileCredentialBackend(antigravityProfileAppDataDir(pinned.dirPath))
+    const live = await file.read()
+    const other = live ?? (await firstUse())
+    const expiry = saved.accessTokenExpiresAt
+    const nextExpiry = other?.accessTokenExpiresAt
+    if (
+      live &&
+      (live.contents === saved.contents ||
+        expiry == null ||
+        nextExpiry == null ||
+        nextExpiry === expiry)
+    ) {
+      // Neither expiry proves a repair. Leave both copies intact.
+      return null
+    }
+    const next =
+      other && expiry != null && nextExpiry != null && nextExpiry > expiry ? other : saved
+    await pinned.assertStillContained()
+    if (next !== live) {
+      await file.write(next.contents, live?.contents ?? null)
+    }
+    return next
   } finally {
     await pinned.close()
   }

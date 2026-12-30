@@ -25,7 +25,11 @@ export type AgyChatNotMoved = { sessionId: string; to: string; reason: string }
 /** No saved account selected: agy runs on whatever login it holds. */
 const NONE = ''
 
+export const privateAntigravityAccountsEnabled = (): boolean => false
+
 export class AgyAccountSelection {
+  constructor(private readonly privateAccounts = privateAntigravityAccountsEnabled()) {}
+
   /** Undefined until the host's vault was first read. */
   private selected: string | null | undefined
   private revision = 0
@@ -38,7 +42,7 @@ export class AgyAccountSelection {
   private updatedAts = new Map<string, number>()
   private readonly tracked = new AgyAccountProcessTracker()
   private readVault: (() => Promise<unknown>) | null = null
-  private readingVault: Promise<void> | null = null
+  private readingVault: Promise<unknown> | null = null
   private readonly listeners = new Set<SelectionChangedListener>()
   private readonly oldLoginsGone = new Set<() => void>()
   private readonly driftingChanged = new Set<() => void>()
@@ -194,8 +198,12 @@ export class AgyAccountSelection {
   readonly atLaunch = async (): Promise<string> => {
     if (this.selected === undefined && this.readVault) {
       this.readingVault ??= this.readVault()
-        .catch(() => undefined)
-        .then(() => {
+        .catch((error: unknown) => {
+          if (this.privateAccounts) {
+            throw error
+          }
+        })
+        .finally(() => {
           this.readingVault = null
         })
       await this.readingVault
