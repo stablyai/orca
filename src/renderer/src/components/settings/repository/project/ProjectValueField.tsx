@@ -101,8 +101,8 @@ export function ProjectValueField({
       onPaste={(event) => {
         const pasted = event.clipboardData.getData('text').replace(/\r\n?/g, '\n')
         const { readOnly, selectionStart, selectionEnd } = event.currentTarget
-        // A copied line often ends in a line break, which is not part of the value.
-        if (readOnly || !pasted.trim().includes('\n')) {
+        // Line breaks after a copied line are not part of the value, and an <input> drops them.
+        if (readOnly || !pasted.trimEnd().includes('\n')) {
           return
         }
         event.preventDefault()
