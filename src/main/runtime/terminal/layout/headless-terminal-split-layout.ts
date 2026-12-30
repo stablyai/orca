@@ -13,6 +13,7 @@ export function buildHeadlessTerminalSplitLayout(
   args: {
     leafId: string
     ptyId: string
+    equalize?: boolean
     splitFromLeafId: string
     direction: 'horizontal' | 'vertical'
   }
@@ -31,7 +32,8 @@ export function buildHeadlessTerminalSplitLayout(
       existingRoot,
       args.splitFromLeafId,
       args.leafId,
-      args.direction === 'vertical' ? 'right' : 'bottom'
+      args.direction === 'vertical' ? 'right' : 'bottom',
+      args.equalize ? 'equalize' : undefined
     ),
     activeLeafId: args.leafId,
     expandedLeafId: existing?.expandedLeafId ?? null,

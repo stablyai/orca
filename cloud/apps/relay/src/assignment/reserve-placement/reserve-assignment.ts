@@ -5,13 +5,16 @@ import type { AssignOptions, RelayAssignment } from '../assignment-types.js'
 import { CELL_RESERVE_TTL_MS } from '../../cell/reservations/cell-reserve-contract.js'
 import type { CellReserveClient } from '../../cell/reservations/cell-reserve-client.js'
 import { relayHostLogDigest } from '../../observability/relay-host-log-digest.js'
-import type { RehomeSkip, RehomeTargetRoom, ReserveRehome } from './reserve-rehome.js'
+import type { RehomeTargetRoom, ReserveRehome } from './reserve-rehome.js'
 import {
   mintEpoch,
   type PlacementCell,
   type ReservePlacer
 } from './reserve-placement.js'
-import type { OutrankedSeat, SeatFeedCell, ShadowSeat, ShadowSeatDirectory } from '../../cell/seats/shadow-seat-directory.js'
+import { emptySummary, type PlacementSummary, type RehomeRecord } from './reserve-placement-summary.js'
+import type { OutrankedSeat, ShadowSeat } from '../../cell/seats/shadow-seat.js'
+import type { ShadowSeatDirectory } from '../../cell/seats/shadow-seat-directory.js'
+import type { SeatFeedCell } from '../../cell/seats/shadow-seat-poller.js'
 
 // Director estimates/picks from its memory map, but the cell decides every booking; other hosts retain database placement.
 
@@ -190,8 +193,7 @@ export class ReserveAssignment {
     const seats = directory.seatsOf(identity.userId, identity.relayHostId)
     const left = directory
       .recentlyLeftOf(identity.userId, identity.relayHostId, now)
-      .filter((entry) => now - entry.at <= RESERVE_STICKY_RECENT_MS)
-      .at(-1)
+      .findLast((entry) => now - entry.at <= RESERVE_STICKY_RECENT_MS)
     const booking = directory.bookingOf(identity.userId, identity.relayHostId)
     const rowFloor = this.rowFloor(identity, now)
     const drainedFrom = this.drainSource(identity, seats, left, booking)
@@ -821,57 +823,3 @@ export class ReserveAssignment {
 
 type DemotedSeat = { userId: string; relayHostId: string; cellId: string; epoch: number; joinedAt: number }
 type DemoteVia = 'reconcile' | 'placement' | 'feed'
-
-type PlacementSummary = {
-  sticky: number
-  stickyReserves: number
-  placed: number
-  // Placements the database lane would have sent out of the region.
-  regionKept: number
-  // Reserve bookings after the database lane found no cell anywhere, and by region pair.
-  spill: number
-  spills: Record<string, number>
-  // Rehome on reconnect, by region pair: moves, and why an eligible host was not moved.
-  rehomes: Record<string, RehomeRecord>
-  calls: number
-  database: number
-  supersedes: number
-  // Reserve-lane placements of hosts re-asking off a draining cell, keyed by that cell.
-  drainReplaced: Record<string, number>
-  outcomes: Record<string, number>
-  retries: { mapIncomplete: number; database: number; paced: number }
-  dryRun: {
-    outcomes: Record<string, number>
-    latenciesMs: number[]
-    // Keyed by the picked cell, so bounded by the fleet.
-    cells: Record<string, DryRunCellSummary>
-  }
-}
-
-type RehomeRecord = { count: number; skippedByRule: Partial<Record<RehomeSkip, number>> }
-
-type DryRunCellSummary = {
-  outcomes: Record<string, number>
-  fullWithRoom: number
-  // Lowest map free share (of the ceiling) among this cell's `full` refusals.
-  minFullFreeShare: number | null
-}
-
-function emptySummary(): PlacementSummary {
-  return {
-    sticky: 0,
-    stickyReserves: 0,
-    placed: 0,
-    regionKept: 0,
-    spill: 0,
-    spills: {},
-    rehomes: {},
-    calls: 0,
-    database: 0,
-    supersedes: 0,
-    drainReplaced: Object.create(null),
-    outcomes: {},
-    retries: { mapIncomplete: 0, database: 0, paced: 0 },
-    dryRun: { outcomes: {}, latenciesMs: [], cells: Object.create(null) }
-  }
-}

@@ -1,5 +1,5 @@
-import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
-import { emulatorFailureText } from '../../../shared/emulator/emulator-failure-copy'
+import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
+import { emulatorFailureText } from '#shared/emulator/emulator-failure-copy'
 import { EmulatorError } from '../emulator-errors'
 import { ensureAdbOk } from './android-adb-result'
 import type { AndroidCommandRunner } from './android-command-runner'

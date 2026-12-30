@@ -14,7 +14,7 @@ import { browserExtensionFailureMessage } from './browser-extension-failure-mess
 import { Button } from '../../../ui/button'
 import { Label } from '../../../ui/label'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../../ui/tooltip'
-import { useConfirmationDialog } from '../../../dismiss/confirmation/confirmation-dialog-context'
+import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { describeUnsupportedBrowserExtensionFeatures } from '../../../browser-pane/assemble-chrome/extensions/browser-extension-permission-messages'
 import { browserExtensionRemovalDescription } from '../../../browser-pane/assemble-chrome/extensions/browser-extension-removal-description'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'

@@ -15,13 +15,3 @@ export const PromptSuggestionPredictorSchema: z.ZodType<PromptSuggestionPredicto
       })
     ])
   )
-
-export const PROMPT_SUGGESTIONS_HOST_SETTING_SCHEMA = {
-  nativeChatPromptSuggestionsFallback: lazyZodSchema(() => z.boolean()),
-  nativeChatPromptSuggestionPredictor: PromptSuggestionPredictorSchema
-} as const
-
-export const PROMPT_SUGGESTIONS_HOST_SETTING_FALLBACKS = {
-  nativeChatPromptSuggestionsFallback: false,
-  nativeChatPromptSuggestionPredictor: { mode: 'auto' as const }
-} as const

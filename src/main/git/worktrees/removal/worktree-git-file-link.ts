@@ -1,8 +1,8 @@
 // A linked worktree's own `.git` file names its record; Repair checks it before naming the folder.
 import { readFile, stat } from 'node:fs/promises'
 import { join } from 'node:path'
-import { hasErrorCode } from '../../../../shared/errors/errno-code'
-import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import { hasErrorCode } from '#shared/errors/errno-code'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 
 /**
  * A worktree folder as Repair finds it. `missing` only when nothing is there (ENOENT, ENOTDIR);

@@ -75,7 +75,7 @@ export function antigravityAlternativeQuestion(
           )
         : t(
             'components.native-chat.antigravityAuth.askApiKeySaved',
-            'Use the Gemini API key saved in Orca instead?'
+            'Use your saved Gemini API key instead?'
           )
     case 'agent-platform':
       return t(

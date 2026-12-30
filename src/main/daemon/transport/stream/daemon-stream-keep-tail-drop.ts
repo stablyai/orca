@@ -1,7 +1,7 @@
 /** Thin the monitoring stream while retaining the complete daemon model for snapshot recovery. */
 import { clampToSafeSplitIndex } from '../framing/daemon-stream-data-split'
 import { recordDaemonStreamBacklogEvent } from './daemon-stream-backlog-probe'
-import type { PendingStreamDataBatch } from './daemon-stream-data-batch'
+import { createStreamQueueEntry, type PendingStreamDataBatch } from './daemon-stream-data-batch'
 import type { DataGapEvent } from '../../protocol/daemon-stream-events'
 import {
   accountDaemonStreamEntry,
@@ -112,16 +112,15 @@ export function dropOldestQueuedForSession(
     batch.queue.splice(
       Math.max(0, insertGapAt),
       0,
-      accountDaemonStreamEntry(batch, {
-        sessionId,
-        data: '',
-        control: {
+      accountDaemonStreamEntry(
+        batch,
+        createStreamQueueEntry(sessionId, '', undefined, undefined, undefined, {
           type: 'event',
           event: 'dataGap',
           sessionId,
           payload: { droppedChars: dropped, sequenceChars: droppedSequenceChars }
-        }
-      })
+        })
+      )
     )
     insertGapAt = Math.max(0, insertGapAt) + 1
   }
@@ -133,7 +132,10 @@ export function dropOldestQueuedForSession(
     batch.queue.splice(
       at,
       0,
-      accountDaemonStreamEntry(batch, { sessionId, data: salvaged, sequenceChars: 0 })
+      accountDaemonStreamEntry(
+        batch,
+        createStreamQueueEntry(sessionId, salvaged, 0, undefined, undefined, undefined)
+      )
     )
     batch.queuedChars += salvaged.length
     batch.queuedCharsBySession.set(

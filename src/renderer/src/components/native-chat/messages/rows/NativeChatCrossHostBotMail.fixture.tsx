@@ -5,7 +5,7 @@ import { makeTestBot } from '../../../../../../shared/bots/core/bot.test-fixture
 import { toRuntimeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
 import { publishBots, setBotHostListing, stampBotHost } from '@/lib/bot-catalog-snapshot'
-import { NativeChatVisualOwnerContext } from '../../media/visuals/native-chat-visual-owner'
+import { NativeChatVisualOwnerContext } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
 import { NativeChatAgentMessageCard } from './NativeChatAgentMessageCard'
 import { NativeChatBotUpdateFold } from './NativeChatBotUpdateFold'
 

@@ -2,7 +2,7 @@ import {
   createProviderRecordReader,
   type ProviderRecordMerging
 } from '../../provider-process/provider-record-reader'
-import { isPlainRecord } from '../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 const AGENT_MESSAGE_DELTA_METHOD = 'item/agentMessage/delta'
 /** A run ends here, so a resumed backlog is handed on in bounded pieces, not one record. */

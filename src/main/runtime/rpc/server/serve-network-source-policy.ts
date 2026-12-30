@@ -1,7 +1,7 @@
 // Which source addresses `orca serve` accepts, decided once at startup.
 import { classifyRemotePairingHostname } from '../../../../shared/remote-runtime/pairing/remote-pairing-address'
 import { resolveAdvertisedPairingHostname } from './pairing/network/pairing-endpoint'
-import { isPairingWildcardHostname } from '../../../../shared/network/pairing-url'
+import { isPairingWildcardHostname } from '#shared/remote-runtime/pairing/pairing-url'
 import { classifyNetworkSource } from '../transports/websocket/source-admission/network-source-class'
 import {
   PublicSourceRefusal,

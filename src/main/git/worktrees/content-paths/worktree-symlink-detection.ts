@@ -1,10 +1,10 @@
 import { lstat, readlink, realpath } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, parse, resolve, sep, toNamespacedPath } from 'node:path'
-import { parseWslUncPath, wslUncPathToLinux } from '../../../../shared/file-access/wsl-paths'
-import { stripWin32LongPathPrefix } from '../../../../shared/file-access/windows-path-access'
-import { resolveWorktreeHostPath } from '../../../../shared/git/metadata/git-metadata-path'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
+import { parseWslUncPath, wslUncPathToLinux } from '#shared/file-access/wsl-paths'
+import { stripWin32LongPathPrefix } from '#shared/file-access/windows-path-access'
+import { resolveWorktreeHostPath } from '#shared/git/metadata/git-metadata-path'
+import type { Repo } from '#shared/repository/repo-types'
+import { mapWithConcurrency } from '#shared/concurrency/map-with-concurrency'
 
 // Keep read-only symlink detection independent of APFS materialization and child-process imports.
 
@@ -14,15 +14,28 @@ export type SafeRelativePathResult = { safe: true; rel: string } | { safe: false
 const WINDOWS_DRIVE_DESIGNATOR = /^[a-zA-Z]:/
 const SYMLINK_PROBE_CONCURRENCY = 8
 
-export function getSafeRelativePath(rawPath: string): SafeRelativePathResult {
+export type SafeRelativePathOptions = {
+  preserveEdgeSpaces?: boolean
+}
+
+export function getSafeRelativePath(
+  rawPath: string,
+  options: SafeRelativePathOptions = {}
+): SafeRelativePathResult {
   // Strip either separator style before validating so host syntax cannot change the verdict.
-  const rel = rawPath.trim().replace(/^[\\/]+/, '')
+  const rel = (options.preserveEdgeSpaces ? rawPath : rawPath.trim()).replace(/^[\\/]+/, '')
   // Validate both separator styles and drive prefixes after ./ normalization on every host.
   const segments = rel.split(/[\\/]/).filter((segment) => segment !== '' && segment !== '.')
+  const trimmedSegments = rawPath
+    .trim()
+    .replace(/^[\\/]+/, '')
+    .split(/[\\/]/)
+    .filter((segment) => segment !== '' && segment !== '.')
   if (
-    segments.length === 0 ||
-    WINDOWS_DRIVE_DESIGNATOR.test(segments[0]) ||
-    segments.includes('..')
+    rel.trim().length === 0 ||
+    trimmedSegments.length === 0 ||
+    WINDOWS_DRIVE_DESIGNATOR.test(trimmedSegments[0]) ||
+    trimmedSegments.includes('..')
   ) {
     return { safe: false }
   }
@@ -34,6 +47,10 @@ export function getSafeRelativePath(rawPath: string): SafeRelativePathResult {
           .split('/')
           .filter((segment) => segment !== '' && segment !== '.')
           .join('/')
+  // Win32 can drop a trailing space, which would open a different file.
+  if (options.preserveEdgeSpaces && sep === '\\' && gitRel.endsWith(' ')) {
+    return { safe: false }
+  }
   return gitRel ? { safe: true, rel: gitRel } : { safe: false }
 }
 

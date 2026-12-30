@@ -6,8 +6,13 @@ import {
   getConnectionExecutionHostId,
   getRepoExecutionHostId
 } from '#shared/execution-host/execution-host'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
 import { isFloatingWorkspaceSelector } from '#shared/workspace/identity/floating-workspace-worktree'
-import { composeWorktreeId, splitWorktreeIdForFilesystem } from '#shared/worktree/id'
+import {
+  composeWorktreeId,
+  isFolderWorkspaceInstanceId,
+  splitWorktreeIdForFilesystem
+} from '#shared/worktree/id'
 import type { RuntimeWorkspaceFileTargets } from '../../workspaces/workspace-file-session-targets'
 import type { Repo } from '#shared/repository/repo-types'
 
@@ -21,6 +26,7 @@ export type ModelCatalogWorkspaceFolderHost = {
   folderConnectionId(folder: FolderWorkspace): string | null
   explicitWorktreeId(selector: string): string | null
   selectRepos(selector: string): Repo[]
+  resolveScopedId(worktreeId: string): Promise<ResolvedWorktree | null>
   buildWorktree(worktreeId: string): ResolvedWorktree | null
 }
 
@@ -37,7 +43,7 @@ export class ModelCatalogWorkspaceFolder {
     try {
       const target = isFloatingWorkspaceSelector(selector)
         ? await this.host.resolveFileTarget(selector)
-        : this.targetNamed(selector)
+        : await this.targetNamed(selector)
       return target && isNativeLocalLocation(this.locations.ofTarget(target))
         ? target.worktree.path
         : null
@@ -47,8 +53,8 @@ export class ModelCatalogWorkspaceFolder {
   }
 
   /** The one workspace a catalog read names, derived from its selector and the repo rows without
-   *  listing worktrees: a model picker's cost must not grow with the fleet. */
-  private targetNamed(selector: string): FileTarget | null {
+   *  listing all worktrees: a model picker's cost must not grow with the fleet. */
+  private async targetNamed(selector: string): Promise<FileTarget | null> {
     const folder = this.host.resolveFolder(selector)
     if (folder) {
       return {
@@ -57,7 +63,8 @@ export class ModelCatalogWorkspaceFolder {
       }
     }
     let worktreeId = this.host.explicitWorktreeId(selector)
-    if (selector.startsWith('path:')) {
+    const byPath = selector.startsWith('path:')
+    if (byPath) {
       const repos = this.host.selectRepos(selector)
       // The same path on two hosts names no one workspace.
       if (new Set(repos.map(getRepoExecutionHostId)).size !== 1) {
@@ -66,6 +73,11 @@ export class ModelCatalogWorkspaceFolder {
       worktreeId = composeWorktreeId(repos[0].id, repos[0].path)
     } else if (!worktreeId && splitWorktreeIdForFilesystem(selector)) {
       worktreeId = selector
+    }
+    // An instance ID encodes the project folder, but its registered task can live elsewhere.
+    if (worktreeId && !byPath && isFolderWorkspaceInstanceId(worktreeId)) {
+      const instance = await this.host.resolveScopedId(worktreeId)
+      return instance && !parseWslUncPath(instance.path) ? this.host.targetOf(instance) : null
     }
     const worktree = worktreeId ? this.host.buildWorktree(worktreeId) : null
     return worktree ? this.host.targetOf(worktree) : null

@@ -6,7 +6,7 @@ import { forgetForegroundTerminalTabs } from '@/store/terminals/parking/foregrou
 import { forgetAgentStartupDeliveriesForTabs } from '@/lib/agent-session/launch/startup/agent-startup-delivery-guards'
 // Use store-free registry to avoid a slice-evaluation cycle through terminal-parked-tab-watchers.
 import { retireParkedTerminalTab } from '@/components/terminal-pane/parking/output-watchers/terminal-parked-watcher-registry'
-import { forgetNativeChatPromptDismissalsForTab } from '@/components/native-chat/prompts/native-chat-prompt-dismissals'
+import { forgetNativeChatPromptDismissalsForTab } from '@/store/native-chat/prompts/native-chat-prompt-dismissals'
 import { retireAgentPaneAuthorityAliasesByOwnerTab } from '../../slices/agent-status/pane-authority/agent-pane-authority'
 import {
   buildAgentStatusTabPrefixDropPatch,

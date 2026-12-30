@@ -139,6 +139,15 @@ export class DaemonPtyIdleReplacement {
     )
   }
 
+  /** Replace a daemon that cannot start terminals only after its live sessions drain. */
+  async replaceIdleDaemonForFreshSpawns(): Promise<boolean> {
+    if (!this.parts.respawn.canRespawn) {
+      return false
+    }
+    const prefix = '[daemon] Daemon cannot start terminals'
+    return this.replaceIdleDaemon(prefix, `${prefix} - respawning daemon`, 'failed_health_check')
+  }
+
   private async replaceIdleDaemon(
     prefix: string,
     respawnMessage: string,

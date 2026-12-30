@@ -2,8 +2,8 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
-import { agentSessionLeaseFixture } from '../../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
-import { countIo, expectIoAtScale } from '../../../../shared/testing/operation-count.test-support'
+import { agentSessionLeaseFixture } from '#shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
+import { countIo, expectIoAtScale } from '#shared/testing/operation-count.test-support'
 import {
   initializeJournalDomainDatabase,
   openJournalDomainDatabase

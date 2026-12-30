@@ -1,13 +1,14 @@
 import type {
   AntigravityAccountUsage,
   ProviderRateLimits
-} from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
 import {
   createEmptyUsageReadingsSnapshot,
   LOCAL_USAGE_READINGS_HOST_ID,
   type UsageReadingsSnapshot
-} from '../../../shared/agent-usage/rate-limits/usage-readings-types'
+} from '#shared/agent-usage/rate-limits/usage-readings-types'
 import type { UsageReadingsStore } from '../readings/usage-readings-store'
+import { isUnattributedAntigravityReading } from '#shared/agent-usage/rate-limits/antigravity-unconfirmed-usage'
 import type { InternalRateLimitState } from './service-types'
 
 /** Keeps each reading in the saved per-account history. */
@@ -35,6 +36,9 @@ export class UsageReadingHistory {
   }
 
   record(limits: ProviderRateLimits | null | undefined, explicitAccountKey?: string | null): void {
+    if (isUnattributedAntigravityReading(limits)) {
+      return
+    }
     if (
       !explicitAccountKey &&
       limits?.provider === 'antigravity' &&

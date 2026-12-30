@@ -1,4 +1,4 @@
-import type { EditorTabViewStateOwner } from '@/components/editor/model-lifetime/retention/editor-view-state-cache'
+import type { EditorTabViewStateOwner } from '@/lib/editor/view-state/editor-view-state-cache'
 import type { useNativeChatImageFrame } from '../images/native-chat-image-original'
 import type { DialogContent } from '@/components/ui/dialog'
 import type { NativeChatMediaNote, NativeChatNotesSource } from './native-chat-media-notes'

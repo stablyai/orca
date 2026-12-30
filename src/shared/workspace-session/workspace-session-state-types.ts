@@ -40,6 +40,8 @@ export type PersistedOpenFile = {
   strandedDrafts?: PersistedOpenFile[]
   /** Unsaved text a project move carried to its host, until it is saved or discarded. */
   fromProjectMove?: true
+  /** Unsaved text whose workspace left the list unasked: no tab shows it, so it opens on its own. */
+  workspaceMissing?: true
   /** Persist read-only only when true so log tabs stay read-only and older sessions stay writable. */
   readOnly?: boolean
   /** Opt-in streaming append for a read-only local log tab. */

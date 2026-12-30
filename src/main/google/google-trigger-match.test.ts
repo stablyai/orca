@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { AutomationGoogleTrigger } from '../../shared/automation-google-triggers'
+import type { AutomationGoogleTrigger } from '#shared/automation-google-triggers'
 import type { NewMail } from './google-gmail-changes'
 import { gmailRuleMatches, googleRuleTargets } from './google-trigger-match'
 
@@ -47,6 +47,13 @@ describe('Gmail from= rules match the real sender address', () => {
     expect(fromBoss('boss@gmail.com, "other"@gmail.com')).toBe(false)
     expect(fromBoss('boss@gmail.com, <attacker@gmail.com')).toBe(false)
     expect(fromBoss('boss@gmail.com, "attacker')).toBe(false)
+  })
+
+  it('reads @domain as everyone at that domain only', () => {
+    const fromAcme = (from: string) => gmailRuleMatches(rule(['@acme.com']), mail(from), null)
+    expect(fromAcme('Sam <sam@acme.com>')).toBe(true)
+    expect(fromAcme('sam@evil-acme.com')).toBe(false)
+    expect(fromAcme('"sam@acme.com" <attacker@gmail.com>')).toBe(false)
   })
 
   it('still needs Gmail to verify the sender', () => {

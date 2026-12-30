@@ -172,6 +172,45 @@ describe('prepareForLaunch unsaved native login handling', () => {
     )
   })
 
+  it('keeps the selected account and leaves external native writes in place when an untracked process refreshes another saved account', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const h = harness(credential('a', 1))
+    const a = (await h.service.addCurrentAccount()).activeAccountId!
+    h.setNative(credential('b', 2))
+    const b = (await h.service.addCurrentAccount()).activeAccountId!
+    await h.service.selectAccount(b)
+    vi.mocked(h.backend.write).mockClear()
+
+    const refreshedA = refreshedWithoutIdToken(3, 'refresh-1', 'a@example.invalid')
+    h.setNative(refreshedA)
+    await expect(h.service.prepareForLaunch({ mayPrompt: false })).rejects.toThrow(
+      'native Antigravity account changed'
+    )
+    expect(h.backend.write).not.toHaveBeenCalled()
+    expect(h.getNative()).toBe(refreshedA)
+    expect(h.getVault().selectedAccountId).toBe(b)
+    expect(warn).toHaveBeenCalledWith(
+      '[antigravity] launch native account mismatch:',
+      expect.objectContaining({
+        selected: 'b@example.invalid',
+        native: 'a@example.invalid',
+        savedMatches: 1,
+        outcome: 'kept-selection-external-native'
+      })
+    )
+
+    warn.mockClear()
+    await expect(h.service.prepareForLaunch({ mayPrompt: false, quiet: true })).resolves.toBeNull()
+    expect(h.backend.write).not.toHaveBeenCalled()
+    expect(h.getNative()).toBe(refreshedA)
+    expect(h.getVault().selectedAccountId).toBe(b)
+
+    h.setDriftingAccounts([a])
+    expect(await h.service.prepareForLaunch({ mayPrompt: false })).toBe(b)
+    expect(h.getNative()).toBe(h.getVault().accounts.find((entry) => entry.id === b)?.credentials)
+    expect(h.getVault().selectedAccountId).toBe(b)
+  })
+
   it('preserves existing vault and native login if auto-save fails mid-write', async () => {
     const h = harness(credential('a', 1))
     const a = (await h.service.addCurrentAccount()).activeAccountId!

@@ -1,4 +1,4 @@
-import { checkJobIdentities } from '@/components/editor/check-details/reading/check-details-reading-cache'
+import { checkJobIdentities } from '@/lib/editor/view-state/check-details-reading-cache'
 import {
   getCheckStatusLabel,
   isGitLabAllowedFailureJob

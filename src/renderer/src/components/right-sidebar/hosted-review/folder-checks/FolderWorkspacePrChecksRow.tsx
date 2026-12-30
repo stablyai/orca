@@ -81,7 +81,9 @@ export function FolderWorkspacePrChecksRow({
               return
             }
             event.preventDefault()
-            onToggle()
+            if (!event.repeat) {
+              onToggle()
+            }
           }}
           aria-expanded={expanded}
           aria-label={toggleDetailsLabel}
@@ -136,10 +138,11 @@ export function FolderWorkspacePrChecksRow({
         ) : null}
       </div>
       {expanded ? (
-        <div className="border-t border-border">
+        <div className="border-t border-border empty:hidden">
           <ChecksList
             checks={row.checks}
             checksLoading={row.isRefreshing}
+            checksRead={row.checksRead}
             checkDetailsContextKey={row.refreshIdentity}
             onLoadCheckDetails={onLoadCheckDetails}
             githubRepository={row.githubRepository ?? null}

@@ -29,6 +29,8 @@ export const INITIAL_PROJECT_GROUP_DRAG_STATE: ProjectGroupDragState = {
 export type DragPoint = Pick<globalThis.PointerEvent, 'clientX' | 'clientY'>
 
 export type UseProjectGroupHeaderDragArgs = RootProjectHeaderDrag & {
+  /** False when the list ranks itself, so a header can only go to another window. */
+  canReorder?: boolean
   sidebarProjectGroupHeaderIdsByBucket: ReadonlyMap<
     ProjectGroupHeaderDragBucketKey,
     readonly string[]

@@ -32,6 +32,7 @@ export class UnsentComposerText {
     const isAntigravity = this.mailGuard.isTarget(ptyId, agent)
     return providerVisibleScreenHasComposerDraft(
       this.screens.currentProviderFrame(ptyId),
+      agent,
       isAntigravity,
       isAntigravity || this.host.getLastDrivingInputAt(ptyId) !== null
     )
@@ -41,7 +42,11 @@ export class UnsentComposerText {
   private readNow(ptyId: string): boolean | null {
     const isAntigravity = this.mailGuard.isTarget(ptyId)
     if (this.host.prefersProvider(ptyId) || !this.host.hasModel(ptyId)) {
-      return providerScreenHoldsUnsentText(this.screens.currentProviderFrame(ptyId), isAntigravity)
+      return providerScreenHoldsUnsentText(
+        this.screens.currentProviderFrame(ptyId),
+        this.host.getPaneAgent(ptyId),
+        isAntigravity
+      )
     }
     const state = this.screens.wholeModel(ptyId)
     if (

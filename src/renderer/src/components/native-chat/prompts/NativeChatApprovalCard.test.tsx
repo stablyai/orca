@@ -4,7 +4,7 @@ import { act, useRef } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { NativeChatApprovalCard } from './NativeChatApprovalCard'
-import { useNativeChatComposerMount } from '../composer/focus/native-chat-composer-mount'
+import { useNativeChatComposerMount } from '@/store/native-chat/mounted-composers/native-chat-composer-mount'
 import type { NativeChatComposerInput } from '../composer/editor/native-chat-composer-input'
 
 let container: HTMLDivElement

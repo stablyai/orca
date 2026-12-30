@@ -2,7 +2,7 @@ import React from 'react'
 import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { getScreenSubmitModifierLabel } from '@/lib/keyboard/screen-submit-shortcut'
-import type { PrimaryAction } from './source-control-primary-action-types'
+import type { PrimaryAction } from '@/lib/source-control/actions/source-control-primary-action-types'
 
 // Show only useful tooltip context: blockers, counts, shortcuts, or the Create intent's hidden stage/commit/push steps.
 export function shouldShowPrimaryTooltip(

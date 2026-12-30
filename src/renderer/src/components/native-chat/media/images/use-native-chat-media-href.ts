@@ -70,7 +70,8 @@ export function useNativeChatMediaHref({
         worktree: toRuntimeWorktreeSelector(runtimeContext.worktreeId),
         pathText,
         cwd: cwd ?? runtimeContext.worktreePath,
-        nativeChatContext: { tabId, sessionId }
+        nativeChatContext: { tabId, sessionId },
+        forSave: false
       },
       {
         signal: controller.signal,

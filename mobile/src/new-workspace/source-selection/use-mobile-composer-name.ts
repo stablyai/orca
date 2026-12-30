@@ -2,9 +2,12 @@ import { useCallback, useRef, useState } from 'react'
 import { shouldApplyAutoName } from './composer-linked-work-item'
 import type { WorkspaceSourceLinkedItem as MobileLinkedWorkItem } from '../../../../src/shared/new-workspace/workspace-source'
 
-export function useMobileComposerName(linkedWorkItem: MobileLinkedWorkItem | null) {
-  const [name, setNameState] = useState('')
-  const lastAutoNameRef = useRef('')
+export function useMobileComposerName(
+  linkedWorkItem: MobileLinkedWorkItem | null,
+  initial?: { name: string; autoName: string } | null
+) {
+  const [name, setNameState] = useState(initial?.name ?? '')
+  const lastAutoNameRef = useRef(initial?.autoName ?? '')
   const setName = useCallback((value: string) => setNameState(value), [])
   const applyAutoName = useCallback(
     (suggested: string, currentName: string) => {

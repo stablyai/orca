@@ -1,3 +1,4 @@
+import { fileMemberReason } from '@/lib/workspace/ownership/bot-member-limit'
 import type { AppStoreApi, EditorSaveQueue } from './editor-save-queue-contract'
 import {
   clearScheduledEditorAutoSave,
@@ -9,13 +10,14 @@ import {
   isAutosaveSuspendedForFile,
   ORCA_EDITOR_FILE_SAVED_EVENT,
   type EditorFileSavedDetail
-} from '../../autosave/editor-autosave'
+} from '@/lib/editor/autosave/editor-autosave'
 import {
   flushEditorViewsForSave,
+  hasEditorFrameFlush,
   hasPendingEditorBufferChange
 } from '@/store/slices/editor/buffers/editor-pending-flush'
 import { createAutoSaveHolds } from '../../autosave/editor-autosave-holds'
-import { editorPhysicalFileKey } from '../../model-lifetime/identity/editor-physical-file-key'
+import { editorPhysicalFileKey } from '@/lib/editor/autosave/editor-physical-file-key'
 import {
   editorBufferIdOfView,
   editorBufferSiblingViewIds
@@ -24,7 +26,7 @@ import {
   clearSelfWrite,
   recordSelfWrite,
   SELF_WRITE_REMOTE_TTL_MS
-} from '../../external-changes/editor-self-write-registry'
+} from '@/lib/editor/external-changes/editor-self-write-registry'
 import { getDiskBaselineSignature } from '../../../../../../shared/file-write/disk-baseline-signature'
 import {
   markEditorSaveRefusal,
@@ -36,6 +38,7 @@ import type { FileWriteResult } from '../../../../../../shared/file-write/file-w
 import {
   editorSavePrecondition,
   editorSaveGrant,
+  hasUnreadableText,
   writeEditorSave,
   type EditorSaveResult,
   type EditorSaveTrigger
@@ -52,11 +55,13 @@ import { EditorSaveDiscardedError } from '../flush/editor-discard-epoch'
 import { isEditDroppedOnClose } from '@/store/slices/editor/closing/edits-dropped-on-close'
 import { hasEditorBytesDraft, saveEditorBytesDraft } from '../bytes/editor-bytes-documents'
 import { insertFinalNewlineBeforeSave } from '../transforms/editor-final-newline'
+import { isActiveMoveSourcePath } from '@/lib/editor/file-operations/editor-path-move-inflight'
 
 // Keep debounce and settle coordination with the queue to prevent competing saves.
 export function createEditorSaveQueue(store: AppStoreApi): EditorSaveQueue {
   const autoSaveTimers = new Map<string, number>()
   const autoSaveScheduledContent = new Map<string, string>()
+  let disposed = false
 
   const recordKeyOf = (fileId: string): string => editorBufferIdOfView(store.getState(), fileId)
 
@@ -96,6 +101,11 @@ export function createEditorSaveQueue(store: AppStoreApi): EditorSaveQueue {
       throw new Error('This file is still restoring its workspace owner. Try saving again.')
     }
 
+    const memberReason = fileMemberReason(state, liveFile)
+    if (memberReason && trigger !== 'autosave') {
+      throw new Error(memberReason)
+    }
+
     // Explicit saves bypass autosave suspension but remain guarded; only Overwrite grants conflict consent.
     if (
       trigger === 'autosave' &&
@@ -112,15 +122,32 @@ export function createEditorSaveQueue(store: AppStoreApi): EditorSaveQueue {
     if (discarded()) {
       return nothingToWrite
     }
+    // Read before the flush: a frame view that unmounts during it answers true and unregisters.
+    const framed = hasEditorFrameFlush(store.getState(), fileId)
     if (!(await flushEditorViewsForSave(store.getState, fileId, trigger === 'autosave'))) {
       return discarded() ? nothingToWrite : 'failed'
     }
     // Earlier saves or reloads can leave a queued dirty request with nothing to write.
     const isDirty = store.getState().openFiles.find((file) => file.id === fileId)?.isDirty === true
-    if (!isDirty && request.requestedDirty && trigger !== 'overwrite') {
+    const overwrites = trigger === 'overwrite' || trigger === 'overwrite-convert'
+    if (!isDirty && request.requestedDirty && !overwrites) {
+      return nothingToWrite
+    }
+    // Why: a frame view hands its edits over in the flush above; '' is the Save shortcut's stand-in for text it does not have, so without a hand-over there is nothing to write.
+    if (
+      framed &&
+      isDirty &&
+      request.fallbackContent === '' &&
+      store.getState().editorDrafts[fileId] === undefined &&
+      !hasEditorBytesDraft(fileId)
+    ) {
       return nothingToWrite
     }
     const buffered = store.getState().editorDrafts[fileId] ?? request.fallbackContent
+    // Asked before the save transforms, so Cancel leaves the draft as it was.
+    if (trigger === 'overwrite' && hasUnreadableText(buffered) && !hasEditorBytesDraft(fileId)) {
+      return 'not-utf8'
+    }
     const transformed = editorSaveTransform(store, liveFile, request, buffered)
     const transformedContent = transformed ? await transformed : buffered
     if (
@@ -209,7 +236,10 @@ export function createEditorSaveQueue(store: AppStoreApi): EditorSaveQueue {
     if (!writeResult.ok) {
       clearSelfWrite(liveFile.filePath, liveFile.runtimeEnvironmentId)
       // Explicit saves request conversion rather than suspending autosave.
-      if (writeResult.diskConflict === 'not-utf8' && trigger === 'user') {
+      if (
+        writeResult.diskConflict === 'not-utf8' &&
+        (trigger === 'user' || trigger === 'stage' || trigger === 'overwrite')
+      ) {
         return 'not-utf8'
       }
       const current = store.getState()
@@ -291,7 +321,10 @@ export function createEditorSaveQueue(store: AppStoreApi): EditorSaveQueue {
     return slots.enqueue(request.recordId, request)
   }
   const queueSave: EditorSaveQueue['queueSave'] = (file, content, trigger = 'user') =>
-    enqueueSave(captureRequest(file, content, trigger))
+    // A rename moves the file before main rekeys the tab; a save in between would recreate the old path, so keep the views' edits and let the next Save follow the rename.
+    isActiveMoveSourcePath(file.worktreeId, file.runtimeEnvironmentId, file.filePath)
+      ? flushEditorViewsForSave(store.getState, file.id).then(() => 'failed' as const)
+      : enqueueSave(captureRequest(file, content, trigger))
 
   const settleFileSaves = async (fileId: string, flush = true): Promise<void> => {
     // Flush debounced rich-text serialization before dropping its timer.
@@ -310,10 +343,12 @@ export function createEditorSaveQueue(store: AppStoreApi): EditorSaveQueue {
     autoSaveScheduledContent,
     clearScheduledAutoSave,
     captureRequest,
-    enqueueSave
+    enqueueSave,
+    () => disposed
   )
 
   const dispose = (): void => {
+    disposed = true
     for (const timerId of autoSaveTimers.values()) {
       window.clearTimeout(timerId)
     }

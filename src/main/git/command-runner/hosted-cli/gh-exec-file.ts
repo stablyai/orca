@@ -2,6 +2,7 @@ import {
   classifyGhRateLimitBucket,
   createGhRateLimitBlockedError,
   getGhRateLimitBlockedUntilMs,
+  ghRateLimitRoute,
   ghRateLimitScopeKey,
   isGhPrimaryRateLimitStderr,
   isGhLocalOnlyCommand,
@@ -12,6 +13,7 @@ import {
 import { extractExecError, parseRetryAfterMs } from '../process-capture/exec-error'
 import { resolveCommandAsync, type ResolvedCommand } from '../host-routing/wsl-command-resolution'
 import { resolveDefaultWslCliFallback } from './default-wsl-cli-fallback'
+import { noteDefaultWslCliUsed } from './default-wsl-cli-use'
 import {
   canFallBackToHostGitHubCli,
   isHostCommandMissing,
@@ -100,7 +102,8 @@ function assertGhRateLimitScopeAvailable(
   const blockedUntilMs = getGhRateLimitBlockedUntilMs(
     bucket,
     Date.now(),
-    ghRateLimitScope(args, options, resolved)
+    ghRateLimitScope(args, options, resolved),
+    ghRateLimitRoute(args)
   )
   if (blockedUntilMs !== null) {
     throw createGhRateLimitBlockedError(bucket, blockedUntilMs)
@@ -230,6 +233,9 @@ export async function ghExecFileWithScopeAsync(
       if (lifetime) {
         await lifetime.waitPending(options.signal)
       }
+      if (attemptedDefaultWslFallback && resolved.wsl) {
+        noteDefaultWslCliUsed('gh')
+      }
       GhExecutableAbsenceBatch.recordSuccess(resolved, boundEnv ?? options.env ?? process.env)
       return {
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Capture decodes stdout with the requested string encoding above.
@@ -268,7 +274,8 @@ export async function ghExecFileWithScopeAsync(
       }
       const { stderr } = extractExecError(err)
       if (isGhPrimaryRateLimitStderr(stderr)) {
-        notifyGhPrimaryRateLimit(rateLimitBucket, ghRateLimitScope(args, options, resolved))
+        const scope = ghRateLimitScope(args, options, resolved)
+        notifyGhPrimaryRateLimit(rateLimitBucket, scope, ghRateLimitRoute(args))
       }
       if (
         process.platform === 'win32' &&

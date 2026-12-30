@@ -4,7 +4,7 @@ import type {
   WslHostAddResult,
   WslHostDistro
 } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
-import { addWslHostDistro } from '@/components/sidebar/host-admission/wsl/add-wsl-host-distro'
+import { addWslHostDistro } from '@/runtime/hosts/wsl/add-wsl-host-distro'
 import {
   wslHostAddRefusalMessage,
   wslHostStatusDetailMessage
@@ -20,11 +20,19 @@ export type BotWslSetupState =
       stage: BotWslSetupStage | null
       /** What the add waits for, such as another install's lock. */
       wait: string | null
+      /** `wait` is the Node download, which can outlast the card's usual estimate. */
+      downloading: boolean
     }
   /** The host exists; New bot is learning its agents. */
   | { phase: 'finding-agents'; distro: WslHostDistro; environmentId: string }
   /** `message` is a coded refusal's copy; null for main's verbatim error, which only `detail` holds. */
-  | { phase: 'failed'; distro: WslHostDistro; message: string | null; detail: string | null }
+  | {
+      phase: 'failed'
+      distro: WslHostDistro
+      message: string | null
+      detail: string | null
+      errorCode?: string
+    }
 
 export type BotWslSetup = {
   state: BotWslSetupState
@@ -45,10 +53,15 @@ export const BOT_WSL_FINDING_AGENTS_TIMEOUT_MS = 30_000
 function failure(result: Extract<WslHostAddResult, { ok: false }>): {
   message: string | null
   detail: string | null
+  errorCode?: string
 } {
   // An uncoded failure is main's verbatim error (often a command line): it sits behind Details.
   return result.errorCode
-    ? { message: wslHostAddRefusalMessage(result), detail: null }
+    ? {
+        message: wslHostAddRefusalMessage(result),
+        detail: result.failureDetail ?? null,
+        errorCode: result.errorCode
+      }
     : { message: null, detail: result.message }
 }
 
@@ -76,7 +89,10 @@ export function useBotWslSetup(
           ? {
               ...previous,
               stage: laterBotWslSetupStage(previous.stage, progress.stage),
-              wait: wslHostStatusDetailMessage(progress)
+              wait: wslHostStatusDetailMessage(progress),
+              downloading:
+                progress.detailCode === 'downloadingNode' ||
+                progress.detailCode === 'downloadingNodeSized'
             }
           : previous
       )
@@ -100,7 +116,7 @@ export function useBotWslSetup(
     (distro: WslHostDistro): void => {
       generation.current += 1
       const current = generation.current
-      setState({ phase: 'running', distro, stage: null, wait: null })
+      setState({ phase: 'running', distro, stage: null, wait: null, downloading: false })
       const settle = (next: BotWslSetupState): void => {
         if (generation.current === current) {
           setState(next)

@@ -9,7 +9,7 @@ import {
   localizedPushCount,
   localizedSyncCounts,
   localizedUnpublishedForcePush
-} from './source-control-count-localized-copy'
+} from '@/lib/source-control/actions/source-control-count-localized-copy'
 
 export function localizedRemoteCopy(t: Translate = translate): RemoteDropdownCopy {
   return {

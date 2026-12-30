@@ -4,7 +4,7 @@ import {
 } from '@/store/terminals/retirement/terminal-notice-lifetime'
 /** Store-free registry/disposal lets shutdown slices stop watchers synchronously without re-entering store initialization through the watcher lifecycle import. */
 import { WorkspaceParkedTerminalRegistry } from './workspace-parked-terminal-registry'
-import { invalidateTerminalParkingInputs } from '../terminal-parking-input-events'
+import { invalidateTerminalParkingInputs } from '@/store/terminals/parking/terminal-parking-input-events'
 import type { NotificationWorkspaceOwner } from '../../../../../../shared/notifications/notification-source'
 import {
   discardPreHandlerPtyState,
@@ -13,7 +13,7 @@ import {
 import { parseRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../../shared/workspace/identity/floating-workspace-id'
 import { releaseTerminalScrollIntentKey } from '../../../../lib/pane-manager/terminal-scroll/terminal-scroll-intent-key-store'
-import { clearPreservedParkedWatcherEviction } from './parked-watcher-eviction-preservation'
+import { clearPreservedParkedWatcherEviction } from '@/store/terminals/parking/parked-watcher-eviction-preservation'
 
 export type ParkedTerminalPaneCapture = {
   noticeLifetime?: TerminalNoticeLifetime

@@ -1,12 +1,16 @@
 import { create } from 'zustand'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { AgentType } from '../../../../../../shared/agent-status/contracts/agent-status-types'
-import type { CloseTerminalDialogCopyKind } from '@/components/terminal-pane/layout/close/CloseTerminalDialog'
+
+/** What the confirmation says is still running. */
+export type CloseTerminalDialogCopyKind = 'command' | 'agent' | 'chat-agent'
 
 /** A pending confirmation for closing a terminal tab whose shell still has a
  *  running child process. `onConfirm` performs the original close. */
 export type RunningTerminalCloseConfirmRequest = {
   terminalTabId: string
+  /** Set when only one split pane closes: that pane and its programs, all the consent covers. */
+  paneSubject?: string
   copyKind: CloseTerminalDialogCopyKind
   /** The agent the title names; absent when unknown or several agents are busy. */
   agent?: AgentType
@@ -30,6 +34,11 @@ export type RunningTerminalCloseConfirmState = {
   confirmAllRunningTerminalCloses: () => void
   dismissRunningTerminalClose: () => boolean
 }
+
+const isSameClose = (
+  a: RunningTerminalCloseConfirmRequest,
+  b: RunningTerminalCloseConfirmRequest
+): boolean => a.terminalTabId === b.terminalTabId && a.paneSubject === b.paneSubject
 
 /** Merge duplicate tab requests so both initiating surfaces receive callbacks. */
 function mergeRequests(
@@ -78,14 +87,12 @@ export const useRunningTerminalCloseConfirmStore = create<RunningTerminalCloseCo
     requestRunningTerminalCloseConfirm: (request) => {
       const visible = get().runningTerminalCloseConfirm
       // Async process probes allow duplicate clicks before opening; share one prompt while resolving both closes.
-      if (visible?.terminalTabId === request.terminalTabId) {
+      if (visible && isSameClose(visible, request)) {
         set({ runningTerminalCloseConfirm: mergeRequests(visible, request) })
         return
       }
       const { queuedRequests } = get()
-      const queuedIndex = queuedRequests.findIndex(
-        (queued) => queued.terminalTabId === request.terminalTabId
-      )
+      const queuedIndex = queuedRequests.findIndex((queued) => isSameClose(queued, request))
       if (queuedIndex !== -1) {
         set({
           queuedRequests: queuedRequests.map((entry, index) =>

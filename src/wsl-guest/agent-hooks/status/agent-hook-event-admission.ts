@@ -14,9 +14,14 @@ import { cacheRelayLegacyAgentStatus } from '../../../shared/agent-status/transp
 import type { HookListenerState } from '../../../shared/agent-hook-listener/listener-state'
 import type { AgentHookEventPayload } from '../../../shared/agent-hook-listener/listener-event'
 import type { AgentHookSource } from '../../../shared/agent-hook-listener/transport/agent-hook-relay'
+import { claudeHasRequestAwaitingUser } from '#shared/agent-hook-listener/claude-tool-request-identity'
 import { retainClaudeSettledRequests } from '../../../shared/agent-hook-listener/claude-settled-permission-requests'
 import { reduceHostTurnEnd } from '../../../shared/agent-hook-listener/state/agent-hook-turn-end-timing'
 import { previousCodexTurnContext } from '../../../shared/agent-hook-listener/providers/codex/codex-session-start'
+import {
+  reportsOnlyComposerDraft,
+  withReportedComposerDraft
+} from '#shared/agent-hook-listener/providers/pi-family/reported-composer-draft'
 import { buildRelayHookEnvelope } from '../publication/agent-hook-envelope-build'
 import type { RelayHookForward } from '../server/agent-hook-server-contract'
 import { MAX_CACHED_PANES, type CachedPaneEnvelopeMeta } from './agent-hook-cached-pane-status'
@@ -142,7 +147,13 @@ export function applyRelayHookEvent(
       revised,
       Date.now(),
       options.isReplay !== true
-    )
+    ),
+    // Only the relay sees every open request, so it states when none waits; the host pairs that with its wait.
+    ...(revised.payload.agentType === 'claude' &&
+    revised.payload.state === 'working' &&
+    !claudeHasRequestAwaitingUser(host.state, revised.paneKey)
+      ? { payload: { ...revised.payload, permissionSettled: true as const } }
+      : {})
   }
   // Drop retired-pane posts and cached status so clients cannot auto-resume a ghost pane onto an orphan’s live transcript (#12447).
   if (host.isPaneSurfaceRetired(event.paneKey)) {
@@ -152,9 +163,12 @@ export function applyRelayHookEvent(
   if (event.payload.state !== 'done' || event.payload.lastAssistantMessage) {
     host.clearAssistantMessageRetry(event.paneKey)
   }
+  // Why: replay sends the cached row, so typing must not restamp or rename the turn it reports.
+  const cachedRow =
+    previous && reportsOnlyComposerDraft(event) ? withReportedComposerDraft(previous, event) : event
   // Retain PostCompact replay identity so reconnect can recheck ownership instead of resurrecting a retired pane.
   if (
-    !cacheRelayLegacyAgentStatus(host.state, event, MAX_CACHED_PANES, (paneKey) =>
+    !cacheRelayLegacyAgentStatus(host.state, cachedRow, MAX_CACHED_PANES, (paneKey) =>
       host.clearPaneState(paneKey)
     )
   ) {

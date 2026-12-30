@@ -1,3 +1,4 @@
+import { settlePublishedRestartSelection } from '../delivery/structured-agent-session-input-readiness'
 import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import {
   isDisplayOnlySentRequest,
@@ -104,11 +105,12 @@ export class StructuredAgentSessionConversations extends Map<
       if (!current()) {
         return
       }
-      if (commit.planWrite) {
-        const live = this.get(sessionId)
-        if (live) {
-          live.lastPlanWrite = commit.planWrite
-        }
+      const owner = this.get(sessionId)
+      if (owner && commit.planWrite) {
+        owner.lastPlanWrite = commit.planWrite
+      }
+      if (owner?.restartSelection && commit.publication) {
+        settlePublishedRestartSelection(owner, commit.publication)
       }
       if (!isDisplayOnlySentRequest(commit)) {
         operational = true

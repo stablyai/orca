@@ -1,6 +1,6 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { DaemonClient } from '../../../../daemon/transport/client/daemon-client'
-import type { AgentSessionRunPlacement } from '../../../../../shared/agent-session/lifecycle/agent-session-run-placement'
+import type { AgentSessionRunPlacement } from '#shared/agent-session/lifecycle/agent-session-run-placement'
 import type { ProviderRelayRunRecord } from '../../../../provider-relay/provider-relay-run-liveness'
 import type * as AppProviderRelays from '../../../../provider-relay/app-provider-relays'
 import type * as ProviderRelayRunVerdicts from '../../../../provider-relay/provider-relay-run-verdicts'

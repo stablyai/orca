@@ -1,4 +1,5 @@
 import React from 'react'
+import { isWhitespaceCode } from '#shared/text/whitespace-code'
 import { formatMarkdownReviewCardQuote } from '@/lib/editor/markdown/review-notes/markdown-review-notes'
 import type {
   MarkdownPreviewBlockRange,
@@ -19,28 +20,91 @@ export function getMarkdownPreviewBlockRange(
   return { startLine, endLine: Math.max(startLine, endLine) }
 }
 
-function getMarkdownPreviewReactText(node: React.ReactNode): string {
+// Stop collecting once we exceed MAX_CARD_QUOTE_LENGTH (60) normalized code units so truncation triggers accurately.
+const MAX_PREVIEW_QUOTE_NORMALIZED_CHARS = 62
+
+type PreviewQuoteCollector = {
+  normalized: string
+  pendingWhitespace: boolean
+}
+
+function appendNormalizedText(raw: string, collector: PreviewQuoteCollector): void {
+  for (
+    let i = 0;
+    i < raw.length && collector.normalized.length < MAX_PREVIEW_QUOTE_NORMALIZED_CHARS;
+    i += 1
+  ) {
+    const code = raw.charCodeAt(i)
+    if (isWhitespaceCode(code)) {
+      if (collector.normalized.length > 0) {
+        collector.pendingWhitespace = true
+      }
+      continue
+    }
+    if (collector.pendingWhitespace) {
+      collector.normalized += ' '
+      collector.pendingWhitespace = false
+      if (collector.normalized.length >= MAX_PREVIEW_QUOTE_NORMALIZED_CHARS) {
+        break
+      }
+    }
+    // Keep surrogate pairs intact when the limit lands on a high surrogate.
+    if (code >= 0xd800 && code <= 0xdbff && i + 1 < raw.length) {
+      const next = raw.charCodeAt(i + 1)
+      if (next >= 0xdc00 && next <= 0xdfff) {
+        collector.normalized += raw.slice(i, i + 2)
+        i += 1
+        continue
+      }
+    }
+    collector.normalized += raw.charAt(i)
+  }
+}
+
+function appendPreviewReactText(node: React.ReactNode, collector: PreviewQuoteCollector): void {
+  if (collector.normalized.length >= MAX_PREVIEW_QUOTE_NORMALIZED_CHARS) {
+    return
+  }
   if (typeof node === 'string' || typeof node === 'number') {
-    return String(node)
+    appendNormalizedText(String(node), collector)
+    return
   }
   if (!node || typeof node === 'boolean') {
-    return ''
+    return
   }
   if (Array.isArray(node)) {
-    return node.map(getMarkdownPreviewReactText).join(' ')
+    for (
+      let i = 0;
+      i < node.length && collector.normalized.length < MAX_PREVIEW_QUOTE_NORMALIZED_CHARS;
+      i += 1
+    ) {
+      if (i > 0 && collector.normalized.length > 0) {
+        collector.pendingWhitespace = true
+      }
+      appendPreviewReactText(node[i], collector)
+    }
+    return
   }
   if (!React.isValidElement(node)) {
-    return ''
+    return
   }
   const props = node.props as { alt?: unknown; children?: React.ReactNode }
   if (typeof props.alt === 'string' && props.alt.trim()) {
-    return props.alt
+    appendPreviewReactText(props.alt, collector)
+    return
   }
-  return getMarkdownPreviewReactText(props.children)
+  appendPreviewReactText(props.children, collector)
 }
 
-export function getMarkdownPreviewAnnotationQuote(node: React.ReactNode): string | undefined {
-  return formatMarkdownReviewCardQuote(getMarkdownPreviewReactText(node))
+export type MarkdownPreviewAnnotationQuote = { cardText: string; isCut: boolean }
+
+export function getMarkdownPreviewAnnotationQuote(
+  node: React.ReactNode
+): MarkdownPreviewAnnotationQuote | undefined {
+  const collector: PreviewQuoteCollector = { normalized: '', pendingWhitespace: false }
+  appendPreviewReactText(node, collector)
+  const cardText = formatMarkdownReviewCardQuote(collector.normalized)
+  return cardText === undefined ? undefined : { cardText, isCut: cardText !== collector.normalized }
 }
 
 export function hasMarkdownPreviewNestedBlock(

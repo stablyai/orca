@@ -1,6 +1,6 @@
 import { realpath, stat } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
-import { BoundedMap } from '../../../../shared/collections/bounded-map'
+import { BoundedMap } from '#shared/collections/bounded-map'
 import {
   openLocalRegularFile,
   readLocalFilePrefix

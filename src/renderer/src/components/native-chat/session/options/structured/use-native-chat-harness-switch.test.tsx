@@ -5,21 +5,21 @@ import { useNativeChatHarnessSwitch } from './use-native-chat-harness-switch'
 import {
   readNativeChatComposerDraft,
   updateNativeChatComposerDraft
-} from '../../../drafts/native-chat-composer-draft-store'
-import { clearDraftMemoryForTests } from '../../../drafts/native-chat-composer-draft-memory'
+} from '@/store/native-chat/drafts/native-chat-composer-draft-store'
+import { clearDraftMemoryForTests } from '@/store/native-chat/drafts/native-chat-composer-draft-memory'
 import {
   createMemoryNativeChatComposerDraftStorage,
   setNativeChatComposerDraftStorageForTests
-} from '../../../drafts/native-chat-composer-draft-storage'
+} from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
 import {
   nativeChatComposerDraftWritesSettled,
   resetNativeChatComposerDraftPersistenceForTests
-} from '../../../drafts/native-chat-composer-draft-persistence'
-import { structuredAgentSessionDraftScopeKey } from '../../../drafts/native-chat-draft-scope'
+} from '@/store/native-chat/drafts/native-chat-composer-draft-persistence'
+import { structuredAgentSessionDraftScopeKey } from '@/store/native-chat/drafts/native-chat-draft-scope'
 import {
   hydrateNativeChatComposerDrafts,
   resetNativeChatComposerDraftLoadForTests
-} from '../../../drafts/native-chat-composer-draft-load'
+} from '@/store/native-chat/drafts/native-chat-composer-draft-load'
 
 const { released, remoteCapability, callSession, hostStatusSelector, clientVersion } = vi.hoisted(
   () => ({
@@ -96,7 +96,7 @@ it('refuses a pick before saved drafts load, so the saved text survives', async 
   await nativeChatComposerDraftWritesSettled()
   const saved = new Map(disk.drafts)
   vi.resetModules()
-  const storage = await import('../../../drafts/native-chat-composer-draft-storage')
+  const storage = await import('@/store/native-chat/drafts/native-chat-composer-draft-storage')
   const restarted = storage.createMemoryNativeChatComposerDraftStorage()
   for (const [key, value] of saved) {
     restarted.drafts.set(key, value)
@@ -110,9 +110,9 @@ it('refuses a pick before saved drafts load, so the saved text survives', async 
     accepted = await hook.result.current?.switchTo('codex', CODEX.options)
   })
   expect(accepted).toBe(false)
-  const load = await import('../../../drafts/native-chat-composer-draft-load')
+  const load = await import('@/store/native-chat/drafts/native-chat-composer-draft-load')
   await load.hydrateNativeChatComposerDrafts()
-  const store = await import('../../../drafts/native-chat-composer-draft-store')
+  const store = await import('@/store/native-chat/drafts/native-chat-composer-draft-store')
   expect(store.readNativeChatComposerDraft(scope).text).toBe('Review the migration')
   hook.unmount()
 })
@@ -147,6 +147,24 @@ it('ignores out-of-order earlier switchTo RPC failure so it does not clobber a n
   })
   expect(hook.result.current?.selectedAgent).toBe('antigravity')
   expect(readNativeChatComposerDraft(scope).targetSelection?.agent).toBe('antigravity')
+})
+
+it('sends to the last accepted model after two overlapping picks are refused', async () => {
+  const hook = renderHook(() => useNativeChatHarnessSwitch(args))
+  await act(async () => {
+    await hook.result.current?.switchTo('codex', CODEX.options)
+  })
+
+  const refused = { ok: false, refusal: { code: 'agent_session_operation_invalid' } }
+  callSession.mockResolvedValue(refused)
+  await act(async () => {
+    await Promise.all([
+      hook.result.current?.switchTo('antigravity'),
+      hook.result.current?.switchTo('codex', { model: 'other' })
+    ])
+  })
+
+  expect(hook.result.current?.targetSelection).toEqual(CODEX)
 })
 
 it('does not let an earlier in-flight request publishing Codex override a newer in-flight cancel to Claude', async () => {
@@ -191,4 +209,23 @@ it('does not let an earlier in-flight request publishing Codex override a newer 
     expect(await promiseB).toBe(true)
   })
   expect(hook.result.current?.selectedAgent).toBe('claude')
+})
+
+it('does not send a retained pick to another host with the same session id', async () => {
+  remoteCapability.mockReturnValue('supported')
+  const other = { kind: 'environment' as const, environmentId: 'other' }
+  const hook = renderHook(
+    (remote: boolean) =>
+      useNativeChatHarnessSwitch({ ...args, target: remote ? other : args.target }),
+    { initialProps: false }
+  )
+  await act(async () => {
+    await hook.result.current?.switchTo('codex', CODEX.options)
+  })
+  expect(hook.result.current?.targetSelection).toEqual(CODEX)
+
+  hook.rerender(true)
+  expect(hook.result.current?.targetSelection).toEqual({ agent: 'claude' })
+  hook.rerender(false)
+  expect(hook.result.current?.targetSelection).toEqual(CODEX)
 })

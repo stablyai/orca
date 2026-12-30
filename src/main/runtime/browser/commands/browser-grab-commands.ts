@@ -8,8 +8,8 @@ import {
 } from '../../../browser/element-grab/browser-grab-mode-sequencer'
 import { supersededGrabMode } from '../../../browser/element-grab/browser-grab-mode-admission'
 import { watchBrowserGuestDocument } from '../../../browser/element-grab/watch-browser-guest-document'
-import type { BrowserGuestDocumentEvent } from '../../../../shared/browser/annotations/browser-guest-document-event'
-import type { BrowserDomNavDirection } from '../../../../shared/browser/element-grab/browser-dom-navigation'
+import type { BrowserGuestDocumentEvent } from '#shared/browser/annotations/browser-guest-document-event'
+import type { BrowserDomNavDirection } from '#shared/browser/element-grab/browser-dom-navigation'
 import type {
   BrowserGrabRect,
   BrowserGrabResult,
@@ -17,8 +17,8 @@ import type {
   BrowserExtractHoverResult,
   BrowserNavigateGrabResult,
   BrowserSetGrabModeResult
-} from '../../../../shared/browser/element-grab/browser-grab-types'
-import type { BrowserAnnotationViewportBridgeMarker } from '../../../../shared/browser/annotations/browser-annotation-viewport-bridge'
+} from '#shared/browser/element-grab/browser-grab-types'
+import type { BrowserAnnotationViewportBridgeMarker } from '#shared/browser/annotations/browser-annotation-viewport-bridge'
 import type { BrowserCommandTargetParams } from './browser-command-contracts'
 import type { RuntimeBrowserCommandTargets } from './browser-command-targets'
 import type { RuntimeBrowserTabCatalog } from '../tabs/browser-tab-catalog'

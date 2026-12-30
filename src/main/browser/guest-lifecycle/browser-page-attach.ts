@@ -4,8 +4,8 @@ import { randomUUID } from 'node:crypto'
 import { BrowserError } from '../browser-error'
 import { waitForBrowserGuestLoad } from './browser-guest-load'
 import { browserNavigationError } from './browser-navigation-error'
-import { createKagiPrivateNavigationQueue } from '../../../shared/browser/navigation/kagi-private-navigation-queue'
-import { redactKagiSessionToken } from '../../../shared/browser/navigation/browser-url'
+import { createKagiPrivateNavigationQueue } from '#shared/browser/navigation/kagi-private-navigation-queue'
+import { redactKagiSessionToken } from '#shared/browser/navigation/browser-url'
 import {
   claims,
   pages,

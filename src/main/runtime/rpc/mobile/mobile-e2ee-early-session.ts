@@ -1,6 +1,6 @@
 import type { WebSocket } from 'ws'
 import { DesktopMobileE2EEV2Session } from './e2ee/mobile-e2ee-v2-desktop-session'
-import { parseRemoteRuntimeJsonText } from '../../../../shared/remote-runtime/requests/remote-runtime-request-frames'
+import { parseRemoteRuntimeJsonText } from '#shared/remote-runtime/requests/remote-runtime-request-frames'
 
 export type PreparedEarlyRelayE2EE = {
   readyJson: string

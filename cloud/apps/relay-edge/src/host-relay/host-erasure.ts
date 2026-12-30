@@ -37,8 +37,12 @@ export class HostErasure {
   async wipe(markErased: boolean): Promise<void> {
     await this.storage.deleteAlarm()
     await this.storage.deleteAll()
-    for (const cache of this.needs.memory) { cache.forget() }
-    if (markErased) { await this.storage.put(ERASED_KEY, true) }
+    for (const cache of this.needs.memory) {
+      cache.forget()
+    }
+    if (markErased) {
+      await this.storage.put(ERASED_KEY, true)
+    }
   }
 
   // Daily, object backend: the credential store's own expiry cleanup (the cells run it from the
@@ -49,7 +53,8 @@ export class HostErasure {
     const assignment = database.store.assignment()
     const left =
       assignment === null ||
-      (assignment.cellId !== config.cellId && now - (database.store.assignmentUpdatedAt() ?? now) >= config.leftRetentionMs)
+      (assignment.cellId !== config.cellId &&
+        now - (database.store.assignmentUpdatedAt() ?? now) >= config.leftRetentionMs)
     if (left && sockets.all().length === 0) {
       await this.wipe(assignment === null && (await this.marked()))
       metric(this.env, 'sweep', 1, 'wiped')

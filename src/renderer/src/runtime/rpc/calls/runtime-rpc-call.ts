@@ -5,7 +5,12 @@ import type {
 } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { RpcMethodName } from '../../../../../shared/rpc-contract/rpc-params-catalog.generated'
 import type { RpcResultByMethod } from '../../../../../shared/rpc-contract/rpc-result-by-method'
-import type { RpcSendParams } from '../../../../../shared/rpc-contract/rpc-send-params'
+import type {
+  TypedCallRest,
+  TypedReplyMethod,
+  UntypedReplyMethod
+} from '#shared/rpc-contract/rpc-typed-call'
+import { gitWriteRpcResponseTimeoutMs } from '#shared/git/commands/git-write-rpc-timeout'
 import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { withBrowserPaneUiRuntimeRpcSource } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-feature-interaction-source'
 import { createRuntimeRpcAbortError } from './abortable-runtime-environment-call'
@@ -31,11 +36,13 @@ import {
   relistRelayedWslHostAfterWake
 } from '../../hosts/relayed-wsl-hosts/relayed-wsl-host-catalog'
 
-type RuntimeRpcCallOptions = {
+export type RuntimeRpcCallOptions = {
   /** Bounds a paired host's call and the LOCAL_DEADLINE_READS; other local calls ignore it. */
   timeoutMs?: number
   /** Reply budget once the host is reachable; timeoutMs still bounds compatibility and connect. */
   responseTimeoutMs?: number
+  /** A chat picture: it waits in places of its own, never ahead of a file or a download. */
+  chatImage?: boolean
   suppressFeatureInteraction?: boolean
   reuseRecentCompatibilityFailure?: boolean
   skipCompatibilityCheck?: boolean
@@ -58,30 +65,18 @@ type RuntimeRpcCallOptions = {
   /** A paired host keeps this orchestration write's receipt under this key, as local IPC does.
    *  Not with `signal`: an abortable call carries none. */
   orchestrationRequestId?: string
+  /** Told which run of the host sent the successful reply. */
+  answeredBy?: (runtimeId: string) => void
 }
-
-type TypedReplyMethod = keyof RpcResultByMethod
-
-type TypedCallRest<Method extends TypedReplyMethod> =
-  undefined extends RpcSendParams<Method>
-    ? [params?: RpcSendParams<Method>, options?: RuntimeRpcCallOptions]
-    : [params: RpcSendParams<Method>, options?: RuntimeRpcCallOptions]
-
-/** Without an explicit result type, a method in RpcResultByMethod must use the typed overload. */
-type UntypedReplyMethod<Method extends RpcMethodName> = RpcMethodName extends Method
-  ? RpcMethodName
-  : Method extends TypedReplyMethod
-    ? `params do not match the schema of ${Method}` // Shown in the error, which names only this overload.
-    : Method
 
 export async function callRuntimeRpc<Method extends TypedReplyMethod>(
   target: RuntimeClientTarget,
   method: Method,
-  ...rest: TypedCallRest<Method>
+  ...rest: TypedCallRest<Method, RuntimeRpcCallOptions>
 ): Promise<RpcResultByMethod[Method]>
 export async function callRuntimeRpc<TResult, Method extends RpcMethodName = RpcMethodName>(
   target: RuntimeClientTarget,
-  method: UntypedReplyMethod<Method>,
+  method: UntypedReplyMethod<Method, RpcMethodName>,
   params?: unknown,
   options?: RuntimeRpcCallOptions
 ): Promise<NoInfer<TResult>>
@@ -91,17 +86,19 @@ export async function callRuntimeRpc<TResult>(
   params?: unknown,
   options: RuntimeRpcCallOptions = {}
 ): Promise<TResult> {
-  return (await callRuntimeRpcResponse<TResult>(target, method, params, options)).result
+  const response = await callRuntimeRpcResponse<TResult>(target, method, params, options)
+  options.answeredBy?.(response._meta.runtimeId)
+  return response.result
 }
 
 export async function callRuntimeRpcResponse<Method extends TypedReplyMethod>(
   target: RuntimeClientTarget,
   method: Method,
-  ...rest: TypedCallRest<Method>
+  ...rest: TypedCallRest<Method, RuntimeRpcCallOptions>
 ): Promise<RuntimeRpcSuccess<RpcResultByMethod[Method]>>
 export async function callRuntimeRpcResponse<TResult, Method extends RpcMethodName = RpcMethodName>(
   target: RuntimeClientTarget,
-  method: UntypedReplyMethod<Method>,
+  method: UntypedReplyMethod<Method, RpcMethodName>,
   params?: unknown,
   options?: RuntimeRpcCallOptions
 ): Promise<RuntimeRpcSuccess<NoInfer<TResult>>>
@@ -234,6 +231,7 @@ async function callRuntimeRpcResponseOnce<TResult>(
     : selectedParams
   target[runtimeRequestGuard]?.assertCurrent()
   options.beforeSend?.()
+  const responseTimeoutMs = options.responseTimeoutMs ?? gitWriteRpcResponseTimeoutMs(method)
   const response =
     target.kind === 'local'
       ? await callLocalRuntime(method, nextParams, options)
@@ -242,9 +240,8 @@ async function callRuntimeRpcResponseOnce<TResult>(
           method,
           params: nextParams,
           timeoutMs: options.timeoutMs,
-          ...(options.responseTimeoutMs !== undefined
-            ? { responseTimeoutMs: options.responseTimeoutMs }
-            : {}),
+          ...(responseTimeoutMs !== undefined ? { responseTimeoutMs } : {}),
+          ...(options.chatImage ? { chatImage: true } : {}),
           signal: options.signal,
           expectedEnvironmentPairingRevision,
           expectedEnvironmentRuntimeId:

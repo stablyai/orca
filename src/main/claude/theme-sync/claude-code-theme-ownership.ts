@@ -1,11 +1,11 @@
 import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { parseHooksJsonText } from '../../agent-hooks/installation/configuration/hooks-json-read'
 import { writeHooksJsonAsync } from '../../agent-hooks/installation/configuration/hooks-json-write-async'
 import { withManagedHookInstallLock } from '../../agent-hooks/installation/locking/managed-hook-install-lock'
-import { isPlainRecord } from '../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 import { orcaUserDir } from '../../credentials/orca-user-directory'
 
 /** What Orca replaced in one config dir's settings.json, so turning the sync off can put it back. */

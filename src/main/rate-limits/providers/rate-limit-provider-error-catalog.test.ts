@@ -234,7 +234,7 @@ const CASES: Case[] = [
     'Antigravity usage needs agy ${minVersion} or newer for the active unified session (found ${detectedVersion}). Run \\`agy update\\` to show accurate quota.'
   ],
   [
-    '../service/service-full-cycle-application.ts',
+    '../service/sibling-providers/zcode-usage.ts',
     'zcodeAccountChanged',
     'ZCode Coding Plan account changed during refresh'
   ]

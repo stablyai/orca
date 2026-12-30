@@ -4,7 +4,7 @@ import {
   agentMessageRowFallback,
   agentMessageRowLead
 } from '../messages/rows/agent-message-row-lead'
-import { systemSenderDisplayLabel } from '../messages/agent-senders/native-chat-agent-message-sender-label'
+import { systemSenderDisplayLabel } from '@/lib/agent-session/senders/native-chat-agent-message-sender-label'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import {
   agentMessageHeading,

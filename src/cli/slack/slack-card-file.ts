@@ -1,12 +1,8 @@
 import { open } from 'node:fs/promises'
 import { isAbsolute } from 'node:path'
 import { parse as parseJsonc, type ParseError } from 'jsonc-parser'
-import {
-  SLACK_CARD_LIMITS,
-  validateSlackCard,
-  type SlackCard
-} from '../../shared/connector-slack-card'
-import { errorMessage } from '../../shared/errors/error-message'
+import { SLACK_CARD_LIMITS, validateSlackCard, type SlackCard } from '#shared/connector-slack-card'
+import { errorMessage } from '#shared/errors/error-message'
 import { resolveCallerFilePath } from '../arguments/caller-file-path'
 import { decodeInputText } from '../arguments/flag-or-stdin-payload'
 import { getWslCallerDistro } from '../hosts/wsl-caller-distro'

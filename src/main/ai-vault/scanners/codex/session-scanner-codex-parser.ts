@@ -109,6 +109,40 @@ export function cloneCodexParseState(state: CodexSessionParseState): CodexSessio
     accumulator: cloneSessionAccumulator(state.accumulator)
   }
 }
+function consumeCodexSessionMeta(
+  state: CodexSessionParseState,
+  payload: Record<string, unknown>
+): void {
+  const { accumulator } = state
+  const origin = readCodexNonUserOrigin(payload)
+  if (
+    origin &&
+    origin.source !== 'internal' &&
+    (!origin.threadSource || origin.threadSource.toLowerCase() === 'subagent') &&
+    (origin.kind === 'thread_spawn' || !origin.kind)
+  ) {
+    accumulator.sessionOrigin = 'codex'
+    accumulator.title = origin.parentage?.agentNickname ?? origin.parentage?.agentRole ?? null
+  } else if (origin) {
+    state.nonUserOrigin = origin
+    return
+  }
+  state.sawSessionMeta = true
+  state.inInitialContext = true
+  state.historyMode = extractString(payload.history_mode)
+  const sessionId = extractString(payload.id)
+  if (sessionId) {
+    accumulator.sessionId = sessionId
+  }
+  const metadataTitle = extractCodexSessionMetadataTitle(payload)
+  if (metadataTitle) {
+    accumulator.title = metadataTitle
+    state.titleSource = 'meta'
+  }
+  accumulator.cwd = extractString(payload.cwd) ?? accumulator.cwd
+  accumulator.branch = extractGitBranch(payload.git) ?? accumulator.branch
+}
+
 function consumeCodexRecordLine(state: CodexSessionParseState, line: string): void {
   if (state.nonUserOrigin) {
     return
@@ -123,24 +157,7 @@ function consumeCodexRecordLine(state: CodexSessionParseState, line: string): vo
   const payload = asRecord(record.payload)
   // Forks may copy parent metadata later; the first session_meta defines this thread.
   if (record.type === 'session_meta' && payload && !state.sawSessionMeta) {
-    state.nonUserOrigin = readCodexNonUserOrigin(payload)
-    if (state.nonUserOrigin) {
-      return
-    }
-    state.sawSessionMeta = true
-    state.inInitialContext = true
-    state.historyMode = extractString(payload.history_mode)
-    const sessionId = extractString(payload.id)
-    if (sessionId) {
-      accumulator.sessionId = sessionId
-    }
-    const metadataTitle = extractCodexSessionMetadataTitle(payload)
-    if (metadataTitle) {
-      accumulator.title = metadataTitle
-      state.titleSource = 'meta'
-    }
-    accumulator.cwd = extractString(payload.cwd) ?? accumulator.cwd
-    accumulator.branch = extractGitBranch(payload.git) ?? accumulator.branch
+    consumeCodexSessionMeta(state, payload)
     return
   }
 

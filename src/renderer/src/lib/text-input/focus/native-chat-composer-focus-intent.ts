@@ -126,6 +126,48 @@ export function captureNativeChatComposerFocusIntent(): NativeChatComposerFocusI
   }
 }
 
+let itemOpenSuppression: { matches: (tabId: string) => boolean } | null = null
+
+/** While an item open brings its chat forward, that chat's activation leaves focus on the item.
+ *  Returns the release, which clears only this suppression, not a newer one. */
+export function suppressComposerFocusForItemOpen(matches: (tabId: string) => boolean): () => void {
+  if (pendingFocusRequest?.tabId && matches(pendingFocusRequest.tabId)) {
+    pendingFocusRequest.cancel()
+  }
+  const suppression = { matches }
+  itemOpenSuppression = suppression
+  return () => {
+    if (itemOpenSuppression === suppression) {
+      itemOpenSuppression = null
+    }
+  }
+}
+
+let itemChatReveal: { tabId: string } | null = null
+
+/** The chat an item open just brought in front leaves focus on the item for this one reveal, however
+ *  late its composer mounts. Leaving the item releases an unclaimed reveal. */
+export function markItemChatReveal(tabId: string): () => void {
+  const reveal = { tabId }
+  itemChatReveal = reveal
+  return () => {
+    if (itemChatReveal === reveal) {
+      endItemChatReveal()
+    }
+  }
+}
+
+export function isItemChatReveal(tabId: string): boolean {
+  return itemChatReveal?.tabId === tabId || itemOpenSuppression?.matches(tabId) === true
+}
+
+/** Ends the reveal of `tabId`, or of any chat when absent. */
+export function endItemChatReveal(tabId = itemChatReveal?.tabId): void {
+  if (itemChatReveal && itemChatReveal.tabId === tabId) {
+    itemChatReveal = null
+  }
+}
+
 /** Re-clicking a chat's active tab claims its composer again, as a terminal tab refocuses xterm. */
 export function requestNativeChatComposerFocus(
   tabId: string,
@@ -136,6 +178,10 @@ export function requestNativeChatComposerFocus(
     revealedComposerReclaims.get(tabId)?.reclaim(true)
     return
   }
+  if (!options.revealDraft && options.append === undefined && itemOpenSuppression?.matches(tabId)) {
+    return
+  }
+  endItemChatReveal()
   const text: ComposerFocusText | undefined =
     options.append !== undefined
       ? { append: options.append }

@@ -6,6 +6,7 @@ import type {
   LinearMutationResult
 } from '../../../../shared/rpc-contract/linear/linear-rpc-results'
 import { callRuntimeRpc } from '../rpc/calls/runtime-rpc-call'
+import { callRememberedRuntimeWrite } from '../rpc/calls/remembered-runtime-write'
 import { getLinearRuntimeTarget } from './runtime-linear-client'
 import type { RowLessSource as RuntimeLinearSettings } from '../hosts/selection/default-creation-host'
 
@@ -26,7 +27,7 @@ export async function linearCreateIssue(
 ): Promise<LinearCreateIssueResult> {
   const target = getLinearRuntimeTarget(settings)
   return target.kind === 'environment'
-    ? callRuntimeRpc(target, 'linear.createIssue', args, {
+    ? callRememberedRuntimeWrite(target, 'linear.createIssue', args, {
         timeoutMs: 30_000
       })
     : window.api.linear.createIssue(args)
@@ -87,7 +88,7 @@ export async function linearAddIssueComment(
 ): Promise<LinearCommentResult> {
   const target = getLinearRuntimeTarget(settings)
   return target.kind === 'environment'
-    ? callRuntimeRpc(
+    ? callRememberedRuntimeWrite(
         target,
         'linear.addIssueComment',
         { issueId, body, workspaceId: workspaceId ?? undefined },

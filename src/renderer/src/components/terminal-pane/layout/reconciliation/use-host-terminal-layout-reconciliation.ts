@@ -9,6 +9,7 @@ import {
 import { collectLeafIds } from '../../../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
 import type { TerminalPaneGroups } from '../../controller/terminal-pane-groups'
 import { useAppStore } from '@/store/index'
+import { isFocusInsideOrUnclaimed } from '@/lib/pane-manager/pane-focus/pane-overlay-focus'
 import { frameDrawnServerEnvironmentId } from '@/runtime/workspace-layout/frames/paired-server-workspace'
 import {
   takeOwnSplitPane,
@@ -166,7 +167,11 @@ export function useHostTerminalLayoutReconciliation({
       if (expandedPaneId !== null && expandedPaneId !== nextActivePaneId) {
         toggleExpandPane(expandedPaneId, { focus: false })
       }
-      manager.setActivePane(nextActivePaneId, { focus: isActive })
+      const takesKeyboard =
+        requestedPaneId !== null ||
+        ownSplitActivePaneId !== null ||
+        manager.getPanes().some((pane) => isFocusInsideOrUnclaimed(pane.container))
+      manager.setActivePane(nextActivePaneId, { focus: isActive && takesKeyboard })
     }
     // Why ptyRecoveryStatesByPaneId: a host-retired pane whose PTY has not yet
     // finished ending is kept until this re-run, when its transport reports a new

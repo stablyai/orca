@@ -77,7 +77,7 @@ export async function botQuestionNotices(
   messageIds: readonly string[],
   readChat?: ChatStateReader
 ): Promise<QuestionNoticeWriter> {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   await ensureSenderRecords(
     runtime,
     messageIds.map((id) => db.inbox.getMessageById(id))

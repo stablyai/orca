@@ -51,7 +51,8 @@ const MIRRORED_TAB_KINDS: ReadonlySet<TabContentType> = new Set([
   'terminal',
   'agent-session',
   'browser',
-  'editor'
+  'editor',
+  'diff'
 ])
 
 /** Whether a page opened through the relay is one its server has not published yet. */

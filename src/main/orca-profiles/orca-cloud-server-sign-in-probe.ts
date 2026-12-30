@@ -1,5 +1,5 @@
 import { mainSessionFetch } from '../network/main-session-fetch'
-import { HostCopyError } from '../../shared/host-copy/host-copy-error'
+import { HostCopyError } from '#shared/host-copy/host-copy-error'
 import { cloudSignInFailure } from './cloud-auth/profile-cloud-request-error'
 import type { OrcaCloudAuthConfig } from './cloud-auth/profile-cloud-auth-config'
 

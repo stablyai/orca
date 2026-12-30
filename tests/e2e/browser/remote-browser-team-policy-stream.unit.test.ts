@@ -51,13 +51,14 @@ import {
   monotonicNow
 } from '../../../src/shared/concurrency/deadline-settle-notifier'
 import type { RuntimeRpcResponse } from '../../../src/shared/remote-runtime/rpc/runtime-rpc-envelope'
-import { createHarness } from '../../../src/renderer/src/components/browser-pane/stream-remote/remote-browser-stream-lifecycle-test-harness'
+import { createHarness } from '../../../src/renderer/src/components/browser-pane/stream-remote/stream/remote-browser-stream-lifecycle-test-harness'
 import type { RemoteBrowserRpcCall } from '../../../src/renderer/src/components/browser-pane/stream-remote/remote-browser-page-session'
-import type { RemoteBrowserScreencastSubscribe } from '../../../src/renderer/src/components/browser-pane/stream-remote/remote-browser-screencast-subscription'
+import type { RemoteBrowserScreencastSubscribe } from '../../../src/renderer/src/components/browser-pane/stream-remote/stream/remote-browser-screencast-subscription'
 import {
   remoteBrowserStreamUnreachableNotice,
   remoteBrowserStreamUnsupportedNotice
-} from '../../../src/renderer/src/components/browser-pane/stream-remote/remote-browser-stream-status'
+} from '../../../src/renderer/src/components/browser-pane/stream-remote/stream/remote-browser-stream-status'
+import { noClientBrowserPages } from '../../../src/main/runtime/rpc/testing/no-client-browser-pages.test-fixtures'
 
 type Transport = Pick<
   RpcDispatchStreamingOptions,
@@ -131,16 +132,24 @@ function createHost(options: { advertiseScreencast?: boolean; tabShowError?: Err
     certificateFailure: null
   })
   const runtime = {
-    getRuntimeId: () => 'runtime-fixture',
-    getStartedAt: () => 1,
-    recordFeatureInteraction: () => {},
-    registerSubscriptionCleanup: () => {},
-    machineNameReady: async () => {},
-    getStatus: () => ({
-      runtimeId: 'runtime-fixture',
-      capabilities:
-        options.advertiseScreencast === false ? [] : [BROWSER_SCREENCAST_RUNTIME_CAPABILITY]
-    }),
+    parts: {
+      events: { subscriptions: { register: () => {} } },
+      host: {
+        getRuntimeId: () => 'runtime-fixture',
+        getStartedAt: () => 1,
+        machineNameReady: async () => {},
+        getStatus: () => ({
+          runtimeId: 'runtime-fixture',
+          capabilities:
+            options.advertiseScreencast === false ? [] : [BROWSER_SCREENCAST_RUNTIME_CAPABILITY]
+        })
+      },
+      browser: noClientBrowserPages,
+      commands: { recordFeatureInteraction: () => {} },
+      layout: {
+        answerLayoutWrite: async (run: () => Promise<object>) => ({ ...(await run()), frameSeq: 0 })
+      }
+    },
     browserTabShow: async ({ page }: { page: string }) => {
       reached.tabShow += 1
       if (options.tabShowError) {
@@ -158,10 +167,6 @@ function createHost(options: { advertiseScreencast?: boolean; tabShowError?: Err
       return { browserPageId }
     },
     browserTabClose: async () => ({ closed: true }),
-    answerLayoutWrite: async (request: () => Promise<object>) => ({
-      ...(await request()),
-      frameSeq: 0
-    }),
     browserScreencast: async (
       params: { page: string },
       context: { emit: (event: unknown) => void; signal?: AbortSignal }

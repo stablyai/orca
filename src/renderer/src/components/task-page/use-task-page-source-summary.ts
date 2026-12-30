@@ -1,5 +1,6 @@
 import type { TaskPageGroups } from './task-page-groups'
 import { useMemo } from 'react'
+import { useTranslate } from '@/i18n/use-translate'
 import { recomputeOn } from '@/lib/recompute-on'
 import type { TaskProvider } from '../../../../shared/work-items/task-providers'
 import type {
@@ -26,6 +27,7 @@ export function useTaskPageSourceSummary(
     | 'sourceHosts'
   >
 ) {
+  const t = useTranslate()
   const { languageRevision } = groups.taskPage
   const {
     preflightStatus,
@@ -155,11 +157,14 @@ export function useTaskPageSourceSummary(
   ])
   const githubEmptyState = useMemo(
     () =>
-      getRepoBackedTaskEmptyState({
-        provider: 'github',
-        selectedRepoCount: selectedRepos.length
-      }),
-    [selectedRepos.length]
+      getRepoBackedTaskEmptyState(
+        {
+          provider: 'github',
+          selectedRepoCount: selectedRepos.length
+        },
+        t
+      ),
+    [selectedRepos.length, t]
   )
   return { taskSourceAvailabilityNoticeByProvider, taskSourceAvailabilityNotice, githubEmptyState }
 }

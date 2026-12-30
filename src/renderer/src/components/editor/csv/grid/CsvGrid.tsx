@@ -3,14 +3,39 @@ import { useVirtualizer } from '@tanstack/react-virtual'
 import { Button } from '@/components/ui/button'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { useLatestHandler } from '@/lib/use-latest-handler'
-import { csvSelectionBounds } from './csv-cell-selection'
+import {
+  useViewerPendingFocus,
+  type ViewerFocusPane
+} from '@/components/editor/commands/use-viewer-pending-focus'
+import { csvSelectionBounds, type CsvCellPosition } from './csv-cell-selection'
 import { CsvGridRowCells } from './CsvGridCell'
 import type { CsvGridInteraction } from './csv-grid-interaction'
-import type { CsvColumnWidths } from './columns/csv-column-width-preferences'
+import type { CsvColumnWidths } from '@/lib/editor/csv/csv-column-width-preferences'
 
 const ROW_HEIGHT = 28
 // Keep the scroll surface below Chromium's layout extent limit.
 const SCROLL_WINDOW_ROWS = 500_000
+
+function isCsvCellInViewport(
+  grid: HTMLDivElement | null,
+  position: CsvCellPosition,
+  viewport: DOMRect
+): boolean {
+  const cell = grid
+    ?.querySelector(`[data-csv-row="${position.row}"][data-csv-column="${position.column}"]`)
+    ?.getBoundingClientRect()
+  return Boolean(
+    cell &&
+    cell.bottom > viewport.top + (position.row ? ROW_HEIGHT : 0) &&
+    cell.top < viewport.bottom &&
+    cell.right > viewport.left &&
+    cell.left < viewport.right
+  )
+}
+
+function isSameCellPosition(a: CsvCellPosition | null, b: CsvCellPosition): boolean {
+  return a !== null && a.row === b.row && a.column === b.column
+}
 
 export function CsvGrid({
   header,
@@ -22,7 +47,8 @@ export function CsvGrid({
   onOpenUrl,
   interaction,
   columnWidths,
-  onColumnWidthsChange
+  onColumnWidthsChange,
+  focusPane = null
 }: {
   header: string[]
   rowCount: number
@@ -34,6 +60,7 @@ export function CsvGrid({
   interaction?: CsvGridInteraction
   columnWidths?: CsvColumnWidths
   onColumnWidthsChange?: (widths: CsvColumnWidths) => void
+  focusPane?: ViewerFocusPane | null
 }): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
@@ -42,7 +69,9 @@ export function CsvGrid({
   const gridId = useId()
   const dragging = useRef(false)
   const scrolledFocusVersion = useRef(-1)
+  const pendingEditScroll = useRef<CsvCellPosition | null>(null)
   const focusGrid = useCallback(() => gridRef.current?.focus({ preventScroll: true }), [])
+  useViewerPendingFocus(focusPane, gridRef)
   const [requestedWindowStart, setWindowStart] = useState(0)
   const windowStart = Math.min(
     requestedWindowStart,
@@ -133,6 +162,7 @@ export function CsvGrid({
   )
   const selection = interaction?.selection ?? null
   const active = selection?.focus
+  const editingPosition = interaction?.editing?.position ?? null
   const bounds = selection && csvSelectionBounds(selection)
   const renderCells = (row: number, values: string[] | undefined): React.JSX.Element => (
     <CsvGridRowCells
@@ -148,28 +178,55 @@ export function CsvGrid({
       focusGrid={focusGrid}
     />
   )
+  const activeMounted =
+    active &&
+    virtualColumns.some((column) => column.index === active.column) &&
+    (active.row === 0 || virtualRows.some((row) => row.index + windowStart + 1 === active.row))
+  useLayoutEffect(() => {
+    if (!editingPosition) {
+      pendingEditScroll.current = null
+      return
+    }
+    const viewport = scrollRef.current?.getBoundingClientRect()
+    if (
+      isSameCellPosition(pendingEditScroll.current, editingPosition) &&
+      activeMounted &&
+      viewport &&
+      isCsvCellInViewport(gridRef.current, editingPosition, viewport)
+    ) {
+      pendingEditScroll.current = null
+    }
+  }, [activeMounted, editingPosition])
   useLayoutEffect(() => {
     if (!active || scrolledFocusVersion.current === interaction?.focusVersion) {
       return
     }
-    if (interaction?.editing) {
-      scrolledFocusVersion.current = interaction.focusVersion
-      return
-    }
+    // The sticky header belongs to every row window. Only its column can be off screen.
     const targetWindow =
-      Math.floor(Math.max(0, active.row - 1) / SCROLL_WINDOW_ROWS) * SCROLL_WINDOW_ROWS
+      active.row === 0
+        ? windowStart
+        : Math.floor((active.row - 1) / SCROLL_WINDOW_ROWS) * SCROLL_WINDOW_ROWS
     if (targetWindow !== windowStart) {
+      if (editingPosition) {
+        pendingEditScroll.current = editingPosition
+      }
       setWindowStart(targetWindow)
       return
     }
+    const viewport = scrollRef.current?.getBoundingClientRect()
+    if (
+      editingPosition &&
+      viewport &&
+      !isCsvCellInViewport(gridRef.current, editingPosition, viewport)
+    ) {
+      pendingEditScroll.current = editingPosition
+    }
     if (active.row > 0) {
       rows.scrollToIndex(active.row - 1 - windowStart, { align: 'auto' })
-    } else {
-      scrollRef.current?.scrollTo({ top: 0 })
     }
     columns.scrollToIndex(active.column, { align: 'auto' })
     scrolledFocusVersion.current = interaction?.focusVersion ?? -1
-  }, [active, interaction?.editing, interaction?.focusVersion, rows, columns, windowStart])
+  }, [active, editingPosition, interaction?.focusVersion, rows, columns, windowStart])
   useEffect(() => {
     const finish = (): void => {
       dragging.current = false
@@ -198,10 +255,6 @@ export function CsvGrid({
     const column = Number(cell.getAttribute('data-csv-column'))
     return Number.isInteger(row) && Number.isInteger(column) ? { row, column } : null
   }
-  const activeMounted =
-    active &&
-    virtualColumns.some((column) => column.index === active.column) &&
-    (active.row === 0 || virtualRows.some((row) => row.index + windowStart + 1 === active.row))
 
   const totalWidth = columns.getTotalSize()
   const gridTemplate = `${rowNumberWidth}px ${Math.max(0, (virtualColumns[0]?.start ?? rowNumberWidth) - rowNumberWidth)}px ${virtualColumns.map((column) => `${column.size}px`).join(' ')} ${Math.max(0, totalWidth - (virtualColumns.at(-1)?.end ?? rowNumberWidth))}px`
@@ -220,20 +273,15 @@ export function CsvGrid({
             return
           }
           const position = interaction.editing.position
-          const cell = gridRef.current
-            ?.querySelector(
-              `[data-csv-row="${position.row}"][data-csv-column="${position.column}"]`
-            )
-            ?.getBoundingClientRect()
           const viewport = event.currentTarget.getBoundingClientRect()
+          if (isSameCellPosition(pendingEditScroll.current, position)) {
+            if (isCsvCellInViewport(gridRef.current, position, viewport)) {
+              pendingEditScroll.current = null
+            }
+            return
+          }
           // Caret visibility can scroll a clipped input while the user is still typing.
-          if (
-            cell &&
-            cell.bottom > viewport.top + (position.row ? ROW_HEIGHT : 0) &&
-            cell.top < viewport.bottom &&
-            cell.right > viewport.left &&
-            cell.left < viewport.right
-          ) {
+          if (isCsvCellInViewport(gridRef.current, position, viewport)) {
             return
           }
           if (!interaction.commit()) {
@@ -254,7 +302,7 @@ export function CsvGrid({
           aria-activedescendant={
             activeMounted ? `${gridId}-${active.row}-${active.column}` : undefined
           }
-          onKeyDown={interaction?.keyDown}
+          onKeyDown={(event) => interaction?.keyDown(event, () => moveWindow(0))}
           onCopy={interaction?.copy}
           onPaste={interaction?.paste}
           onPointerDown={(event) => {
@@ -276,7 +324,7 @@ export function CsvGrid({
           }}
           aria-rowcount={rowCount + 1}
           aria-colcount={columnCount + 1}
-          className="relative min-w-full"
+          className="relative min-w-full outline-none"
           style={{ width: totalWidth }}
         >
           <div

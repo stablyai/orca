@@ -2,12 +2,12 @@ import { vi, type Mock } from 'vitest'
 import type {
   OrcadMigrationCatalogState,
   OrcadMigrationManifest
-} from '../../../../../shared/orcad-migration/orcad-migration-manifest'
-import { parseOrcadMigrationManifest } from '../../../../../shared/orcad-migration/orcad-migration-manifest-validation'
+} from '#shared/orcad-migration/orcad-migration-manifest'
+import { parseOrcadMigrationManifest } from '#shared/orcad-migration/orcad-migration-manifest-validation'
 import { advertisedOrcadMigrationDestinationCapabilities } from '../../../../orcad/migration/orcad-migration-destination-capabilities'
 import { assertOrcadMigrationManifestDigest } from '../../../../orcad/migration/orcad-migration-manifest-digest'
 import type { Store } from '../../../../persistence/loading-store/store'
-import type { OrcadMigrationDestinationCatalog } from '../orcad-migration-cutover-coordinator'
+import type { OrcadMigrationDestinationCatalog } from '../../catalog/orcad-migration-destination-catalog'
 
 type Catalog = OrcadMigrationDestinationCatalog
 

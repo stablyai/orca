@@ -132,20 +132,21 @@ export class WorkerStopStore extends OrchestrationStore {
       try {
         const worker = this.orchestration.workerDispatches.getWorkerDispatch(dispatchId)
         const dispatch = this.orchestration.dispatches.getDispatchContextById(dispatchId)
-        const unproven = worker !== undefined && isStopTurnUnproven(worker)
-        if (!worker || !dispatch || (worker.state !== 'stopping' && !unproven)) {
+        if (!worker || !dispatch || !['stopping', 'stop_unknown'].includes(worker.state)) {
           throw new OrchestrationError(
             'dispatch_inactive',
             `Dispatch ${dispatchId} is not stopping.`
           )
         }
+        const unproven = isStopTurnUnproven(worker)
         transitionLifecycleWithDb(this.db, {
           entity: 'worker',
           id: dispatchId,
           from: worker.state,
           to: unproven ? 'abandoned' : 'stopped',
           projection: {
-            ...(unproven ? { last_error: end?.error ?? null } : { stage: 'process_stopped' }),
+            ...(unproven ? {} : { stage: 'process_stopped' }),
+            last_error: unproven ? (end?.error ?? null) : null,
             updated_at: new Date().toISOString()
           }
         })

@@ -1,9 +1,9 @@
 import { translate } from '@/i18n/i18n'
-import { resolveAgentTypeFromTerminalTitle } from '@/components/sidebar/workspace-card/activity/worktree-title-derived-agent-rows'
+import { resolveAgentTypeFromTerminalTitle } from '@/lib/workspace/activity/worktree-title-derived-agent-rows'
 import {
   processReadAgent,
   type TitleDerivedPaneForeground
-} from '@/components/sidebar/workspace-card/activity/title-derived-pane-agent-identity'
+} from '@/lib/workspace/activity/title-derived-pane-agent-identity'
 import { collectLeafIdsInReplayCreationOrder } from '@/lib/terminal/layout/terminal-layout-leaf-traversal'
 import { detectAgentStatusFromTitle } from '../../../../../shared/agent-status/title/agent-title-status'
 import { tabHasLivePty } from '../../../../../shared/workspace-layout/terminal-surfaces/tab-has-live-pty'
@@ -253,7 +253,7 @@ export function getWorktreeStatusLabel(status: WorktreeStatus): string {
 
 /**
  * Apply the WorktreeCard priority overlay on top of the title-heuristic base. Explicit agent rows may
- * promote the dot; sleep cleanup removes stale rows.
+ * promote the dot; sleeping pane rows stay excluded from the dot.
  *
  * Map args are narrowed to this worktree. `hasPermission`/`hasLiveWorking`/
  * `hasLiveDone` are fresh hook entries ({blocked,waiting} / {working} / {done});

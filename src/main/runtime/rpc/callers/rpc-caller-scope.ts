@@ -1,6 +1,7 @@
 /** Transport stamps proven scope; unstamped calls are local desktop/owner CLI. Non-owner methods require an explicitly granted permission. */
 import { MOBILE_RPC_METHOD_ALLOWLIST } from '../server/runtime-rpc-mobile-method-allowlist'
-import { teammateMethodClass } from '../../../bots/team-share/teammate-rules'
+import { memberMayCall, teammateMethodClass } from '../../../bots/team-share/teammate-rules'
+import { BOT_TEAM_PAUSED_TEXT } from '#shared/bots/sharing/bot-share-role'
 import { PHONE_CHAT_METHODS } from './phone-chat-methods'
 import type { RpcMethodPermission, RuntimeDeviceGrant } from './rpc-method-permission'
 import type { RpcMethodShare } from '../../../../shared/bots/sharing/bot-share-rpc-methods'
@@ -24,8 +25,13 @@ export type BotShareCallerScope = {
   botId: string
   accountId: string
   /** Their Orca works in the agent's workspaces (`bots.share-workspaces.v1`): every method as
-   *  teammate-method-classes.json classifies it, each list kept to the agent's workspaces. */
+   *  `teammateMethodClass` classifies it, each list kept to the agent's workspaces. */
   workspaceTier?: true
+  /** Shared with them by their team, where they are a Member: only methods marked for Members. Read
+   *  from their share on every call (`BotShareRoles.accessOf`). */
+  member?: true
+  /** Shared with them by a team whose list can't be read now: only what keeps the connection. */
+  paused?: true
   /** A phone that accepted with its own sign-in: only PHONE_CHAT_METHODS, whatever it claims. */
   chatOnly?: true
   /** A view of this teammate's workspace (teammate-view-caller.ts): calls land in their list, but
@@ -55,6 +61,17 @@ const RELAY_CREDENTIAL_SELF_METHODS: ReadonlySet<string> = new Set([
   'pairing.provisionRelay'
 ])
 
+// A connection that could not even ask for these would read as an unpaired or too old host. An upload
+// the pause cut off is given up, so it holds no place until it runs out.
+const CONNECTION_METHODS: ReadonlySet<string> = new Set([
+  'status.get',
+  'runtime.clientCapabilities.update',
+  'pairing.getEndpoints',
+  'pairing.provisionRelay',
+  'pairing.renewPhonePass',
+  'agentSessionAttachment.uploadAbort'
+])
+
 /** Mobile checks unknown methods by name because older phones interpret forbidden as unsupported; other callers retain method_not_found. */
 export function denyRpcMethodForCaller(
   scope: RpcCallerScope,
@@ -75,8 +92,13 @@ export function denyRpcMethodForCaller(
     const shared = scope.workspaceTier
       ? teammateMethodClass(methodName) !== 'refused'
       : share !== undefined && share !== 'not-shared'
+    if (scope.paused && !CONNECTION_METHODS.has(methodName)) {
+      return BOT_TEAM_PAUSED_TEXT
+    }
     const allowed = shared && (!scope.chatOnly || PHONE_CHAT_METHODS.has(methodName))
-    return allowed ? null : `Method '${methodName}' is not available to a shared agent's teammates`
+    return allowed && (!scope.member || memberMayCall(methodName))
+      ? null
+      : `Method '${methodName}' is not available to a shared agent's teammates`
   }
   if (scope.kind === 'owner' || permission === undefined) {
     return null

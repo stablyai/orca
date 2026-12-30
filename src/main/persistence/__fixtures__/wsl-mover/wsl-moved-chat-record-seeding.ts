@@ -2,8 +2,8 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { WslMovedProject } from '../../../../shared/wsl-move/wsl-moved-project'
-import type { WslMoveCutover } from '../../../../shared/wsl-move/wsl-move-cutover'
+import type { WslMovedProject } from '#shared/wsl-move/wsl-moved-project'
+import type { WslMoveCutover } from '#shared/wsl-move/wsl-move-cutover'
 import { loadWslMoveFence } from '../../moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import {
   loadWslMovedChatRecord,

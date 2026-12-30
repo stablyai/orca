@@ -8,15 +8,20 @@ import { restartContinuationMessage } from '../../../../shared/agent-session/lif
 import type { AgentSessionResumeMarker } from '../../../../shared/agent-session/lifecycle/resume/agent-session-resume-marker'
 import type { AgentSessionMutationEnvelope } from '../../../../shared/agent-session/agent-session-wire'
 
+const ACCOUNT_MOVE_CONTINUATION =
+  'This chat moved to another account. If a question or approval you asked for shows as declined, the move did that, not the user, so ask again if you still need it. Check whether your last action completed before repeating it, then carry on with the interrupted work.'
+
 export function restartContinuationBody(
   marker: Pick<AgentSessionResumeMarker, 'activity'>,
   claim?: AgentJournalConnectorClaim
 ): AgentJournalMessageItem {
+  const text =
+    'accountMove' in marker ? ACCOUNT_MOVE_CONTINUATION : restartContinuationMessage(marker)
   return {
     kind: 'message',
     role: 'user',
     origin: 'restart-continuation',
-    blocks: [{ type: 'text', text: restartContinuationMessage(marker) }],
+    blocks: [{ type: 'text', text }],
     ...(claim ? { connectorClaim: claim } : {})
   }
 }

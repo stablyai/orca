@@ -1,8 +1,7 @@
 import type {
   LinearIssueRelationship,
-  LinearIssueRelationWriteRequest,
-  LinearIssueRelationWriteResult
-} from '../../shared/linear/issue-relation-write'
+  LinearIssueRelationWriteRequest
+} from '#shared/linear/issue-relation-write'
 import type { CommandHandler } from '../dispatch/dispatch'
 import { getRequiredStringFlag } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
@@ -20,11 +19,9 @@ export function linearRelationWriteHandler(operation: 'add' | 'remove'): Command
       relationship: parseRelationship(getRequiredStringFlag(flags, 'type')),
       operation
     }
-    const response = await client.call<LinearIssueRelationWriteResult>(
-      'linear.issueRelationWrite',
-      request,
-      { timeoutMs: LINEAR_WRITE_TIMEOUT_MS }
-    )
+    const response = await client.call('linear.issueRelationWrite', request, {
+      timeoutMs: LINEAR_WRITE_TIMEOUT_MS
+    })
     printResult(response, json, formatLinearRelationWrite)
   }
 }

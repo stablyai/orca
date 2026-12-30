@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState, type JSX } from 'react'
 import { toast } from 'sonner'
-import { getDefaultVoiceSettings } from '../../../../shared/orca-profiles/constants'
+import { getDefaultVoiceSettings } from '#shared/orca-profiles/constants'
+import { useAppStore } from '@/store'
+import { setUpDictation } from '../settings/voice/first-run-setup'
 import {
   ORCHESTRATION_ENABLED_STORAGE_KEY,
   ORCHESTRATION_SETUP_DISMISSED_STORAGE_KEY,
   notifyOrchestrationSetupStateChanged
-} from '@/components/orchestration/setup/orchestration-setup-state'
+} from '@/lib/skills/orchestration-setup-state'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { ChatUiHereTipDialog } from './ChatUiHereTipDialog'
 import { BotsTeammateTipDialog } from './BotsTeammateTipDialog'
@@ -186,16 +188,14 @@ export default function FeatureTipsModal(): JSX.Element | null {
         break
       }
       case 'enable-voice': {
-        const voice = settings?.voice ?? getDefaultVoiceSettings()
-        void updateSettings({
-          voice: {
-            ...voice,
-            enabled: true
-          }
-        })
         closeModal()
-        openSettingsTarget({ pane: 'voice', repoId: null })
-        openSettingsPage()
+        const readVoice = () => useAppStore.getState().settings?.voice ?? getDefaultVoiceSettings()
+        await setUpDictation({
+          readVoice,
+          readUiLanguage: () => useAppStore.getState().settings?.uiLanguage,
+          updateVoiceSettings: (patch) => updateSettings({ voice: { ...readVoice(), ...patch } }),
+          refreshModelStates: appStoreActions.refreshModelStates
+        })
         break
       }
       case 'enable-session-search': {

@@ -1,22 +1,23 @@
-import type { RuntimeClientEvent } from '../../../../shared/remote-runtime/session-graph/runtime-client-events'
-import type { RuntimeTerminalShow } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
+import type { RuntimeClientEvent } from '#shared/remote-runtime/session-graph/runtime-client-events'
+import type { RuntimeTerminalShow } from '#shared/terminal/runtime/runtime-terminal-contracts'
 import type { ResolvedWorktree } from '../../workspaces/catalog/runtime-worktree-path-identity'
 import {
   linearError,
   LinearAgentAccessError
 } from '../../../linear/issues/context/linear-access-errors'
 import { readLinearIssueContext } from '../../../linear/issues/context/read-issue-context'
-import type { LinearCurrentIssueContextHints } from '../../../../shared/linear/agent-access'
+import type { LinearCurrentIssueContextHints } from '#shared/linear/agent-access'
 import { getIssueByUuidForAgent as getLinearIssueByUuidForAgent } from '../../../linear/issues/linear-issue-lookups'
 import type { LinearAgentWriteTarget } from './linear-agent-write-target'
 import { resolve } from 'node:path'
-import { isPathInsideOrEqual } from '../../../../shared/file-access/cross-platform-path'
+import { isPathInsideOrEqual } from '#shared/file-access/cross-platform-path'
 import {
   getLinearCurrentIssueFromWorktree,
   resolveLegacyLinearLinkWorkspace
 } from '../../../linear/issues/context/worktree-current-issue'
 import { isWslMoveWorktreeBlocked } from '../../../persistence/moving-wsl-projects/orchestration/wsl-move-background-backoff'
-import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { readLinearWriteLookup } from './linear-read-failure'
 
 export type RuntimeLinearCommandPorts = {
@@ -205,6 +206,10 @@ export class RuntimeLinearCommandBase {
     const currentPath = resolve(cwd)
     let best: ResolvedWorktree | null = null
     for (const candidate of await this.ports.listResolvedWorktrees()) {
+      // A local cwd never names another machine's checkout, even when the path text matches.
+      if ((candidate.hostId ?? LOCAL_EXECUTION_HOST_ID) !== LOCAL_EXECUTION_HOST_ID) {
+        continue
+      }
       if (!isPathInsideOrEqual(candidate.path, currentPath)) {
         continue
       }

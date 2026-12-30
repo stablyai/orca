@@ -3,7 +3,7 @@ import { cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store/index'
 import { createFileExplorerRowProjection } from '../tree/file-explorer-row-projection'
-import type { TreeNode } from '../tree/file-explorer-types'
+import type { TreeNode } from '@/lib/files/explorer/file-explorer-types'
 import { useFileExplorerKeys } from './useFileExplorerKeys'
 
 const initialStoreState = useAppStore.getState()
@@ -81,7 +81,7 @@ describe('useFileExplorerKeys delete target', () => {
     depth: 0
   })
 
-  function pressDelete(selected: string[], focused: string) {
+  function pressDelete(selected: string[], focused: string, repeat = false) {
     const rows: TreeNode[] = [row('a'), row('x'), { ...row('o'), outsideProject: true }]
     const shell = document.createElement('div')
     const buttons = new Map<string, HTMLButtonElement>()
@@ -106,7 +106,7 @@ describe('useFileExplorerKeys delete target', () => {
       throw new Error(`missing row ${focused}`)
     }
     target.focus()
-    dispatchKey(target, { key: 'Delete', code: 'Delete' })
+    dispatchKey(target, { key: 'Delete', code: 'Delete', repeat })
     return requestDeleteAll
   }
 
@@ -127,5 +127,9 @@ describe('useFileExplorerKeys delete target', () => {
 
   it('does not fall back to the focused row when only outside rows are selected', () => {
     expect(pressDelete(['o'], 'x')).not.toHaveBeenCalled()
+  })
+
+  it('does not delete the next row while the key is held', () => {
+    expect(pressDelete([], 'x', true)).not.toHaveBeenCalled()
   })
 })

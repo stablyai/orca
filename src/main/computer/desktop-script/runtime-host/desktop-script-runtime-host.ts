@@ -16,7 +16,7 @@ import {
   isExecutionPolicyBlocked,
   windowsPowerShellRuntimeArgs
 } from './windows-powershell-execution-policy'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 const REQUEST_TIMEOUT_MS = 30_000
 const IDLE_SHUTDOWN_MS = 120_000

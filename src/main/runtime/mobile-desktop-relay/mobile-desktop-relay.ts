@@ -208,13 +208,14 @@ export class MobileDesktopRelay {
   }
 
   closePhoneConnection(connectionId: string): void {
-    this.binaryLanes.forgetSocket(connectionId)
     this.runtimeHosts.connectionClosed(connectionId)
     for (const link of this.links.values()) {
       if (link.phone.connectionId === connectionId) {
         this.endLink(link, null)
       }
     }
+    // Last: ending a link records its closed channels under this socket again.
+    this.binaryLanes.forgetSocket(connectionId)
   }
 
   retireEnvironment(environmentId: string): void {

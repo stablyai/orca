@@ -16,15 +16,21 @@ function entryRowsVisible(worktreeId: string | null): boolean {
   )
 }
 
-// Wrap nullable ownership to distinguish an empty slot from a null-owned one.
-let entryFailureSlotOwner: { worktreeId: string | null } | null = null
+type EntryFailure = { worktreeId: string | null }
 
-/** Dismiss only the completing attempt's workspace slot so slow old retries cannot erase another workspace's failure. */
-export function dismissSourceControlEntryFailureToast(worktreeId: string | null): void {
-  if (!entryFailureSlotOwner || entryFailureSlotOwner.worktreeId !== worktreeId) {
+let shownEntryFailure: EntryFailure | null = null
+
+/** Read when an attempt starts: its success may clear only the failure already shown for its worktree. */
+export function getShownSourceControlEntryFailure(worktreeId: string | null): EntryFailure | null {
+  return shownEntryFailure?.worktreeId === worktreeId ? shownEntryFailure : null
+}
+
+/** Dismiss this exact failure; one raised since then keeps the shared slot. */
+export function dismissSourceControlEntryFailureToast(failure: EntryFailure | null): void {
+  if (!failure || shownEntryFailure !== failure) {
     return
   }
-  entryFailureSlotOwner = null
+  shownEntryFailure = null
   toast.dismiss(ENTRY_FAILURE_TOAST_ID)
 }
 
@@ -85,7 +91,8 @@ export function showSourceControlEntryFailureToast({
   const isActiveWorktree = useAppStore.getState().activeWorktreeId === worktreeId
   const title = entryFailureTitle(operation, filePath, deletesFile)
   const offerRetry = Boolean(onRetry) && entryRowsVisible(worktreeId)
-  entryFailureSlotOwner = { worktreeId }
+  const failure: EntryFailure = { worktreeId }
+  shownEntryFailure = failure
   toast.error(
     isActiveWorktree || !worktreeName
       ? title
@@ -107,7 +114,7 @@ export function showSourceControlEntryFailureToast({
                 // Own dismissal instead of Sonner's delayed ID removal, which could erase a fast retry failure in the same slot.
                 event.preventDefault()
                 if (!entryRowsVisible(worktreeId)) {
-                  dismissSourceControlEntryFailureToast(worktreeId)
+                  dismissSourceControlEntryFailureToast(failure)
                   return
                 }
                 onRetry()

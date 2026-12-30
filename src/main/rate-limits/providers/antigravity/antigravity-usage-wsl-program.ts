@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { join } from 'node:path'
-import type { NetworkProxySettings } from '../../../../shared/network/network-proxy'
-import { buildWslCapturedLoginShellCommand } from '../../../../shared/shell/wsl/wsl-login-shell-command'
+import type { NetworkProxySettings } from '#shared/network/network-proxy'
+import { buildWslCapturedLoginShellCommand } from '#shared/shell/wsl/wsl-login-shell-command'
 import { hostShellEnvironment } from '../../../runtime/agent-session/environment/structured-agent-shell-environment'
 import {
   hasCompleteStdoutFence,

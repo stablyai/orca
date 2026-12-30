@@ -15,6 +15,7 @@ import {
   readAgentPermissionNextMessageFrame,
   type AgentPermissionNextMessageNotice
 } from './agent-permission-next-message-notice'
+import { readBotOfflineSkillsFrame, type BotOfflineSkillsNotice } from './bot-offline-skills-notice'
 import { AGENT_SESSION_TURN_NOTICE_PRESENTATION } from '../../../agent-session/journal/agent-session-turn-notice'
 import {
   isAgentSessionHostStatusPresentation,
@@ -91,6 +92,8 @@ export type NativeChatNoticeLook =
   | ({ kind: 'account-switch' } & AgentAccountSwitchNotice)
   /** A permission pick that couldn't apply to the running reply and waits for the next message. */
   | ({ kind: 'permission-next-message' } & AgentPermissionNextMessageNotice)
+  /** A bot's chat that started without the skills of its offline WSL projects. */
+  | ({ kind: 'bot-offline-skills' } & BotOfflineSkillsNotice)
   /** Faint, as a system row with no notice of its own is. */
   | { kind: 'aside' }
   | {
@@ -223,6 +226,13 @@ export function nativeChatNoticeLook(
   if (permissionNextMessage) {
     return { kind: 'permission-next-message', ...permissionNextMessage }
   }
+  const offlineSkills =
+    presentation === AGENT_SESSION_TURN_NOTICE_PRESENTATION && !block.failure
+      ? readBotOfflineSkillsFrame(block.providerFrame)
+      : null
+  if (offlineSkills) {
+    return { kind: 'bot-offline-skills', ...offlineSkills }
+  }
   // Declared notification kinds select disclosure; prose and nested failures do not.
   if (presentation === undefined && !block.failure && !block.orcaStop) {
     const frame = block.providerFrame
@@ -230,7 +240,11 @@ export function nativeChatNoticeLook(
     if (denial) {
       return { kind: 'auto-review-denied', agent: 'Codex', denial }
     }
-    if (frame?.provider === 'codex' && frame.kind === 'notification:configWarning') {
+    if (
+      frame?.provider === 'codex' &&
+      (frame.kind === 'notification:configWarning' ||
+        (frame.kind === 'notification:warning' && isCodexIgnoredHookOptionWarning(block.text)))
+    ) {
       return { kind: 'codex-notice', label: 'configuration', agent: 'Codex', tone: 'warning' }
     }
     if (frame?.provider === 'codex' && frame.kind === 'notification:deprecationNotice') {
@@ -255,6 +269,13 @@ export function nativeChatNoticeLook(
     kind: 'line',
     tone: tone === 'warning' || tone === 'error' || tone === 'notice' ? tone : null
   }
+}
+
+/** Codex reports an ignored hook option as a thread warning, not a configWarning. */
+function isCodexIgnoredHookOptionWarning(text: string): boolean {
+  return /^ignoring additionalContextLimit for \S+ hook in .+: this event cannot emit additionalContext$/u.test(
+    text.trim()
+  )
 }
 
 /** The host writes "Forked from <name>"; the name is what links to the source. */

@@ -1,7 +1,7 @@
 import { constants, type Stats } from 'node:fs'
 import fs from 'node:fs/promises'
 import { StringDecoder } from 'node:string_decoder'
-import { isBinaryBuffer } from '../../../../shared/file-preview/binary-buffer'
+import { isBinaryBuffer } from '#shared/file-preview/binary-buffer'
 import {
   LOCAL_READ_OPEN_FLAGS,
   readLocalFilePrefix

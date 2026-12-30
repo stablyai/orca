@@ -1,13 +1,13 @@
 import {
   BROWSER_GRAB_HOVER_ATTRIBUTE,
   BROWSER_GRAB_SELECTED_ATTRIBUTE
-} from '../../../shared/browser/annotations/browser-annotation-viewport-bridge'
+} from '#shared/browser/annotations/browser-annotation-viewport-bridge'
 import {
   createDomNavigationTracker,
   type BrowserDomNavDirection
-} from '../../../shared/browser/element-grab/browser-dom-navigation'
-import { guestFocusTakesTyping } from '../../../shared/browser/element-grab/browser-grab-native-keys'
-import { BrowserPickerFrameDom } from '../../../shared/browser/element-grab/browser-picker-frame-dom'
+} from '#shared/browser/element-grab/browser-dom-navigation'
+import { guestFocusTakesTyping } from '#shared/browser/element-grab/browser-grab-native-keys'
+import { BrowserPickerFrameDom } from '#shared/browser/element-grab/browser-picker-frame-dom'
 
 const HOST_ID = '__orca-grab-host'
 

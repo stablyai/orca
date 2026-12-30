@@ -16,8 +16,8 @@ import {
   isHostWorkspaceRoot,
   revealHostWorkspaceRoot,
   type HostWorkspaceFile
-} from '../../host-files/terminal-host-workspace-file'
-import type { FileOpenFailure } from './terminal-file-open-failure'
+} from '@/lib/files/open/terminal-host-workspace-file'
+import type { FileOpenFailure } from '@/lib/files/open/terminal-file-open-failure'
 import {
   getTerminalFileContext,
   type TerminalFileContext

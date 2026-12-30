@@ -28,7 +28,10 @@ export function getDominantStatus(statuses: Iterable<GitFileStatus>): GitFileSta
 }
 
 // Git separates paths with '/' on every OS; a backslash is part of a POSIX file name.
-export function buildStatusMap(entries: readonly StatusPath[]): Map<string, GitFileStatus> {
+export function buildStatusMap(
+  entries: readonly StatusPath[],
+  ignoreCase = false
+): Map<string, GitFileStatus> {
   const statusByPath = new Map<string, GitFileStatus>()
 
   for (const entry of entries) {
@@ -39,13 +42,18 @@ export function buildStatusMap(entries: readonly StatusPath[]): Map<string, GitF
     statusByPath.set(entry.path, resolved)
   }
 
+  if (ignoreCase) {
+    ignoreCaseMaps.add(statusByPath)
+  }
   return statusByPath
 }
 
 export function buildFolderStatusMap(
-  entries: readonly StatusPath[]
+  entries: readonly StatusPath[],
+  ignoreCase = false
 ): Map<string, GitFileStatus | null> {
   const folderStatuses = new Map<string, GitFileStatus[]>()
+  const spellingsByFolded = ignoreCase ? new Map<string, Set<string>>() : null
 
   for (const entry of entries) {
     if (!shouldPropagateStatus(entry.status)) {
@@ -61,21 +69,39 @@ export function buildFolderStatusMap(
     let currentPath = ''
     for (const segment of segments) {
       currentPath = currentPath ? `${currentPath}/${segment}` : segment
-      const statuses = folderStatuses.get(currentPath)
+      const key = spellingsByFolded ? foldPathCase(currentPath) : currentPath
+      if (spellingsByFolded) {
+        let spellings = spellingsByFolded.get(key)
+        if (!spellings) {
+          spellings = new Set()
+          spellingsByFolded.set(key, spellings)
+        }
+        spellings.add(currentPath)
+      }
+      const statuses = folderStatuses.get(key)
       if (statuses) {
         statuses.push(entry.status)
       } else {
-        folderStatuses.set(currentPath, [entry.status])
+        folderStatuses.set(key, [entry.status])
       }
     }
   }
 
-  return new Map(
-    Array.from(folderStatuses.entries()).map(([folderPath, statuses]) => [
-      folderPath,
-      getDominantStatus(statuses)
-    ])
-  )
+  const result = new Map<string, GitFileStatus | null>()
+  for (const [key, statuses] of folderStatuses) {
+    const dominant = getDominantStatus(statuses)
+    if (spellingsByFolded) {
+      for (const spelling of spellingsByFolded.get(key) ?? []) {
+        result.set(spelling, dominant)
+      }
+    } else {
+      result.set(key, dominant)
+    }
+  }
+  if (ignoreCase) {
+    ignoreCaseMaps.add(result)
+  }
+  return result
 }
 
 export function shouldPropagateStatus(status: GitFileStatus): boolean {
@@ -85,6 +111,12 @@ export function shouldPropagateStatus(status: GitFileStatus): boolean {
 // Code units below U+0300 never change under NFC, so ASCII and Latin-1 paths skip normalize().
 const MAY_CHANGE_UNDER_NFC = /[\u0300-\uffff]/
 const NON_ASCII = /[\u0080-\uffff]/
+const AMBIGUOUS_CASE_FOLD = Symbol('ambiguous-case-fold')
+const ignoreCaseMaps = new WeakSet<ReadonlyMap<string, unknown>>()
+const foldedKeysByMap = new WeakMap<
+  ReadonlyMap<string, unknown>,
+  Map<string, string | typeof AMBIGUOUS_CASE_FOLD>
+>()
 
 function composedVariant(relativePath: string): string | null {
   if (!MAY_CHANGE_UNDER_NFC.test(relativePath)) {
@@ -94,8 +126,37 @@ function composedVariant(relativePath: string): string | null {
   return composed === relativePath ? null : composed
 }
 
+function foldPathCase(relativePath: string): string {
+  const normalized = MAY_CHANGE_UNDER_NFC.test(relativePath)
+    ? relativePath.normalize('NFC')
+    : relativePath
+  return normalized.toLowerCase()
+}
+
+function getFoldedKeyMap<T>(
+  byPath: ReadonlyMap<string, T>
+): Map<string, string | typeof AMBIGUOUS_CASE_FOLD> {
+  let folded = foldedKeysByMap.get(byPath)
+  if (folded) {
+    return folded
+  }
+  folded = new Map<string, string | typeof AMBIGUOUS_CASE_FOLD>()
+  for (const [key, value] of byPath) {
+    const foldedKey = foldPathCase(key)
+    const existingKey = folded.get(foldedKey)
+    if (existingKey === undefined) {
+      folded.set(foldedKey, key)
+    } else if (existingKey !== AMBIGUOUS_CASE_FOLD && byPath.get(existingKey) !== value) {
+      folded.set(foldedKey, AMBIGUOUS_CASE_FOLD)
+    }
+  }
+  foldedKeysByMap.set(byPath, folded)
+  return folded
+}
+
 // Why: macOS lists names as stored, often decomposed (NFD), while Git reports them composed (NFC).
-// Only the lookup key is composed; on byte-exact hosts the listed path still wins when present.
+// On repositories with core.ignorecase=true, disk casing can also differ from Git's tracked spelling.
+// Exact and composed spellings always win first; case-folding only runs when Git reports ignoreCase.
 export function getPathDecoration<T>(
   byPath: ReadonlyMap<string, T>,
   relativePath: string
@@ -108,7 +169,20 @@ export function getPathDecoration<T>(
     return direct
   }
   const composed = composedVariant(relativePath)
-  return composed === null ? null : (byPath.get(composed) ?? null)
+  if (composed !== null) {
+    const composedHit = byPath.get(composed)
+    if (composedHit !== undefined) {
+      return composedHit
+    }
+  }
+  if (!ignoreCaseMaps.has(byPath)) {
+    return null
+  }
+  const matchedKey = getFoldedKeyMap(byPath).get(foldPathCase(relativePath))
+  if (matchedKey === undefined || matchedKey === AMBIGUOUS_CASE_FOLD) {
+    return null
+  }
+  return byPath.get(matchedKey) ?? null
 }
 
 const UNICODE_TWIN_FORMS: readonly ('NFC' | 'NFD')[] = ['NFC', 'NFD']

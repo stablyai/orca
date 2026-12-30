@@ -19,7 +19,7 @@ export async function stopRemoteAttachment(
   runtime: OrcaRuntimeService,
   params: { dispatchId: string }
 ): Promise<WorkerStopReceipt> {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const begun = db.remoteStops.beginRemoteAttachmentStop(params.dispatchId)
   if (['succeeded', 'failed', 'stopped', 'abandoned'].includes(begun.state)) {
     return {
@@ -68,7 +68,7 @@ async function closeAttachedWorkerTerminal(
   attachedAt: string,
   turn: HermesWorkerTurn | null
 ): Promise<WorkerStopReceipt> {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const turnEnded = !turn || (await turn.stop())
   // The user may have kept the pane open during that wait.
   if (isUserKeptWorkerTerminalOwner(db, params.dispatchId)) {
@@ -85,14 +85,14 @@ async function closeAttachedWorkerTerminal(
     }
   }
   archiveWorkerOutputBeforeStop({
-    runtime,
+    workers: runtime.parts.workers,
     db,
     dispatchId: params.dispatchId,
     terminalHandle,
     attachedAt
   })
   try {
-    const close = await runtime.closeTerminal(terminalHandle)
+    const close = await runtime.parts.tabClose.closeTerminal(terminalHandle)
     if (!close.ptyKilled || !turnEnded) {
       // The tab is retired but the process or its turn was never confirmed stopped, so
       // the coordinator must not be told this dispatch reached 'stopped'.

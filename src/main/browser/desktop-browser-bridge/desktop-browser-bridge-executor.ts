@@ -7,9 +7,9 @@ import {
   desktopBrowserBridgeUnroutedMessage,
   isDesktopBrowserBridgeMethod,
   type DesktopBrowserBridgeRequest
-} from '../../../shared/browser/client-hosting/desktop-browser-bridge-protocol'
-import { normalizeBrowserNavigationUrl } from '../../../shared/browser/navigation/browser-url'
-import { errorMessage } from '../../../shared/errors/error-message'
+} from '#shared/browser/client-hosting/desktop-browser-bridge-protocol'
+import { normalizeBrowserNavigationUrl } from '#shared/browser/navigation/browser-url'
+import { errorMessage } from '#shared/errors/error-message'
 import type { RpcResponse } from '../../runtime/rpc/core'
 import { BrowserError } from '../browser-error'
 import { assertTeamAllowsBrowserUse } from '../browser-team-policy'

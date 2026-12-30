@@ -9,8 +9,8 @@ import type {
   BrowserFocusResult,
   BrowserClearResult,
   BrowserSelectAllResult
-} from '../../../../shared/browser/runtime/runtime-browser-contracts'
-import { assertClipboardTextWriteWithinLimitWithYield } from '../../../../shared/clipboard/clipboard-text'
+} from '#shared/browser/runtime/runtime-browser-contracts'
+import { assertClipboardTextWriteWithinLimitWithYield } from '#shared/clipboard/clipboard-text'
 import {
   FILL_ELEMENT_FUNCTION,
   SELECT_OPTION_TARGET_FUNCTION,

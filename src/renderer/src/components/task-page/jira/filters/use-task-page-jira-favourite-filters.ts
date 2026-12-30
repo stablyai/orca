@@ -151,9 +151,8 @@ export function useTaskPageJiraFavouriteFilters(
         setApplyError({
           lifetime,
           message:
-            reason instanceof Error
-              ? reason.message
-              : t('jira.favourites.applyFailed', 'Could not apply the Jira favourite.')
+            readIpcErrorDetail(reason) ??
+            t('jira.favourites.applyFailed', 'Could not apply the Jira favourite.')
         })
       }
       return false

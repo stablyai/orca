@@ -16,7 +16,7 @@ import {
   removeTerminalHistorySessionTrees,
   schedulePendingSessionTreeRemovals
 } from './terminal-history-session-tombstone'
-import { TerminalHistorySessionWriter } from './terminal-history-session-writer'
+import { TerminalHistorySessionWriter, type KeptOutput } from './terminal-history-session-writer'
 import {
   newTerminalHistoryMeta,
   stampTerminalHistoryResizeModelAsync,
@@ -30,6 +30,8 @@ import type { TerminalSnapshot } from '../../protocol/terminal-snapshot'
 import { TERMINAL_HISTORY_CHECKPOINT_MAX_BYTES } from './terminal-history-file-limits'
 import { TerminalHistoryMutationTracker } from './terminal-history-mutation-tracker'
 import type {
+  HistoryAppendResult,
+  HistoryCheckpointOptions,
   HistoryCheckpointResult,
   HistoryManagerOptions,
   OpenSessionOptions
@@ -100,6 +102,7 @@ export class HistoryManager {
       throw new Error('terminal_history_recovery_already_frozen')
     }
 
+    const writer = this.writers.get(sessionId)
     this.writers.delete(sessionId)
     const handle: HistoryRecoveryFreeze = {
       sessionId,
@@ -109,6 +112,10 @@ export class HistoryManager {
     this.recoveryFreezes.hold(sessionId, activeFreeze)
     try {
       await this.mutations.wait(sessionId)
+      // Kept output is in no other place; the freeze keeps new writers out meanwhile.
+      if (writer?.keptOutput && this.recoveryFreezes.get(sessionId) === activeFreeze) {
+        await this.mutations.track(sessionId, writer.appendKept())
+      }
       activeFreeze.fingerprint = fingerprintTerminalHistorySession(this.basePath, sessionId)
       return handle
     } catch (err) {
@@ -127,11 +134,15 @@ export class HistoryManager {
   }
 
   // Warm reattach must preserve on-disk recovery until the next checkpoint.
-  registerWriter(sessionId: string, recoveryFreeze?: HistoryRecoveryFreeze): void {
+  registerWriter(
+    sessionId: string,
+    recoveryFreeze?: HistoryRecoveryFreeze,
+    damagedMeta?: SessionMeta
+  ): void {
     if (this.writers.has(sessionId)) {
       return
     }
-    if (hasTerminalHistoryRecoveryProtection(this.basePath, sessionId)) {
+    if (!damagedMeta && hasTerminalHistoryRecoveryProtection(this.basePath, sessionId)) {
       this.abandonRecoveryFreeze(recoveryFreeze)
       return void this.disabledSessions.add(sessionId)
     }
@@ -155,8 +166,24 @@ export class HistoryManager {
     const dir = this.sessionDir(sessionId)
     this.writers.set(
       sessionId,
-      new TerminalHistorySessionWriter(dir, false, this.checkpointMaxBytes)
+      new TerminalHistorySessionWriter(
+        dir,
+        false,
+        this.checkpointMaxBytes,
+        damagedMeta ? { basePath: this.basePath, sessionId, meta: damagedMeta } : null
+      )
     )
+  }
+
+  /** Saves a tab again whose files are damaged; its first full save replaces them. */
+  replaceDamagedSession(
+    sessionId: string,
+    recoveryFreeze: HistoryRecoveryFreeze,
+    opts: Pick<SessionMeta, 'cwd' | 'cols' | 'rows'>
+  ): void {
+    this.disabledSessions.delete(sessionId)
+    const meta = newTerminalHistoryMeta(opts, this.hostingResizeModel() ?? null)
+    this.registerWriter(sessionId, recoveryFreeze, meta)
   }
 
   // Wake preserves the sleep checkpoint and clears the clean-end marker for future recovery.
@@ -189,7 +216,7 @@ export class HistoryManager {
     sessionId: string,
     seq: number,
     records: PendingOutputRecord[]
-  ): Promise<'ok' | 'checkpoint-due' | 'needs-checkpoint'> {
+  ): Promise<HistoryAppendResult> {
     const writer =
       !this.disabledSessions.has(sessionId) && records.length > 0
         ? this.writers.get(sessionId)
@@ -211,7 +238,8 @@ export class HistoryManager {
     return writer
       ? this.mutations.track(
           sessionId,
-          writer.recordProbedCwd(cwd).catch((err) => this.handleWriteError(sessionId, err))
+          // The next save records it again.
+          writer.recordProbedCwd(cwd).catch(() => {})
         )
       : Promise.resolve()
   }
@@ -219,7 +247,7 @@ export class HistoryManager {
   checkpoint(
     sessionId: string,
     snapshot: TerminalSnapshot,
-    opts?: { pendingOutputSeq?: number }
+    opts?: HistoryCheckpointOptions
   ): Promise<HistoryCheckpointResult> {
     return this.mutations.track(sessionId, this.checkpointUntracked(sessionId, snapshot, opts))
   }
@@ -227,7 +255,7 @@ export class HistoryManager {
   private async checkpointUntracked(
     sessionId: string,
     snapshot: TerminalSnapshot,
-    opts?: { pendingOutputSeq?: number }
+    opts?: HistoryCheckpointOptions
   ): Promise<HistoryCheckpointResult> {
     if (this.disabledSessions.has(sessionId)) {
       return 'unavailable'
@@ -243,7 +271,8 @@ export class HistoryManager {
       const resizeModel = this.hostingResizeModel()
       // The fresh log is recorded against the daemon hosting the session now; unknown keeps the stamp.
       if (checkpoint.result === 'committed' && resizeModel !== undefined) {
-        await stampTerminalHistoryResizeModelAsync(writer.dir, resizeModel)
+        // The next full save stamps it again.
+        await stampTerminalHistoryResizeModelAsync(writer.dir, resizeModel).catch(() => {})
       }
       if (checkpoint.result === 'retryable') {
         this.onWriteError?.(sessionId, checkpoint.error)
@@ -256,12 +285,17 @@ export class HistoryManager {
   }
 
   async closeSession(sessionId: string, exitCode: number): Promise<void> {
-    if (!this.writers.delete(sessionId)) {
+    const writer = this.writers.get(sessionId)
+    if (!writer) {
       return
     }
+    this.writers.delete(sessionId)
     // Normal exit must also release IDs disabled by transient write failures.
     this.disabledSessions.delete(sessionId)
     await this.mutations.wait(sessionId)
+    if (writer.keepsDamagedFiles) {
+      return
+    }
     // Missing endedAt would falsely authorize cold restore on the next launch.
     this.updateMeta(sessionId, { endedAt: new Date().toISOString(), exitCode })
   }
@@ -283,6 +317,37 @@ export class HistoryManager {
     return this.disabledSessions.size
   }
 
+  /** The files lack some of its output; ending its terminal now would lose that. */
+  hasUnsavedOutput(sessionId: string): boolean {
+    return this.savingWriter(sessionId)?.hasUnsavedOutput === true
+  }
+
+  keptOutput(sessionId: string): KeptOutput | null {
+    return this.savingWriter(sessionId)?.keptOutput ?? null
+  }
+
+  keepOutput(sessionId: string, kept: KeptOutput | null, error?: unknown): void {
+    this.savingWriter(sessionId)?.keepOutput(kept, error)
+  }
+
+  confirmSaved(sessionId: string): void {
+    this.savingWriter(sessionId)?.confirmSaved()
+  }
+
+  async appendKept(sessionId: string): Promise<HistoryAppendResult> {
+    const writer = this.savingWriter(sessionId)
+    return writer?.keptOutput ? await this.mutations.track(sessionId, writer.appendKept()) : 'ok'
+  }
+
+  private savingWriter(sessionId: string): TerminalHistorySessionWriter | undefined {
+    return this.disabledSessions.has(sessionId) ? undefined : this.writers.get(sessionId)
+  }
+
+  /** Its files are damaged and not replaced yet. */
+  keepsDamagedFiles(sessionId: string): boolean {
+    return this.writers.get(sessionId)?.keepsDamagedFiles === true
+  }
+
   hasWriter(sessionId: string): boolean {
     return this.writers.has(sessionId)
   }
@@ -302,6 +367,9 @@ export class HistoryManager {
     await Promise.all(openWriters.map(([sessionId]) => this.mutations.wait(sessionId)))
     // Mark orderly teardown clean so ended sessions cannot trigger cold restore.
     for (const [sessionId, writer] of openWriters) {
+      if (writer.keepsDamagedFiles) {
+        continue
+      }
       try {
         updateTerminalHistoryMeta(writer.dir, { endedAt: new Date().toISOString(), exitCode: null })
       } catch {

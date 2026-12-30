@@ -12,6 +12,7 @@ import { readManagedHookEventsFromJson } from '../agent-hooks/installation/confi
 import { wrapWindowsBatchHookCommand } from '../agent-hooks/installation/commands/windows-direct-cmd-hook-command'
 import { refreshManagedScriptIfPresent } from '../agent-hooks/installation/scripts/managed-hook-script-refresh'
 import { parseMuseSettingsText } from './hook-config-json'
+import { managedMuseAccountConfigHomes } from './muse-managed-account-env'
 import { resolveXdgAppConfigDirectory } from '../../shared/agent-launch/environment/xdg-app-config-directory'
 
 const MUSE_SCRIPT_BASE = 'muse-hook'
@@ -35,16 +36,16 @@ export const MUSE_HOOK_EVENTS = [
 
 export const MUSE_MANAGED_HOOKS_FILE_NAME = 'muse-hooks.json'
 
-function getMuseConfigDir(home: string): string {
+function getMuseConfigDir(home: string, configHome?: string): string {
   return resolveXdgAppConfigDirectory(
-    { XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME },
+    { XDG_CONFIG_HOME: configHome?.trim() || process.env.XDG_CONFIG_HOME },
     home,
     'muse'
   )
 }
 
-export function getMuseConfigPath(): string {
-  return join(getMuseConfigDir(homedir()), 'settings.json')
+export function getMuseConfigPath(configHome?: string): string {
+  return join(getMuseConfigDir(homedir(), configHome), 'settings.json')
 }
 
 export function getMuseManagedScriptFileName(): string {
@@ -91,12 +92,19 @@ export function buildMuseManagedHooksFile(command: string): string {
 
 export async function refreshMuseManagedHooksFile(): Promise<void> {
   const managedHooksPath = getMuseManagedHooksPath()
-  const [settings, existing] = await Promise.all([
-    readFile(getMuseConfigPath(), 'utf8').catch(() => null),
-    readFile(managedHooksPath, 'utf8').catch(() => null)
+  const configPaths = [
+    getMuseConfigPath(),
+    ...managedMuseAccountConfigHomes().map((configHome) => getMuseConfigPath(configHome))
+  ]
+  const [existing, ...settingsTexts] = await Promise.all([
+    readFile(managedHooksPath, 'utf8').catch(() => null),
+    ...configPaths.map((path) => readFile(path, 'utf8').catch(() => null))
   ])
-  const config = settings === null ? null : parseMuseSettingsText(settings, 'Muse settings.json')
-  if (!existing || config?.managed_hooks_path !== managedHooksPath) {
+  const anyPointsToManaged = settingsTexts.some((settings) => {
+    const config = settings === null ? null : parseMuseSettingsText(settings, 'Muse settings.json')
+    return config?.managed_hooks_path === managedHooksPath
+  })
+  if (!existing || !anyPointsToManaged) {
     return
   }
   const next = buildMuseManagedHooksFile(getMuseManagedCommand(getMuseManagedScriptPath()))

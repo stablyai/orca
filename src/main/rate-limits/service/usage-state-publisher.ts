@@ -1,5 +1,5 @@
-import type { RateLimitState } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
-import type { AccountUsageUpdate } from '../../../shared/agent-usage/rate-limits/rate-limit-usage-updates'
+import type { RateLimitState } from '#shared/agent-usage/rate-limits/rate-limit-types'
+import type { AccountUsageUpdate } from '#shared/agent-usage/rate-limits/rate-limit-usage-updates'
 import { AccountUsagePublication } from './account-usage-publication'
 import type { InternalRateLimitState } from './service-types'
 import type { UsageWindow } from './usage-window'
@@ -25,7 +25,7 @@ export class UsageStatePublisher {
       isStopped: () => boolean
       readings: { readonly current: InternalRateLimitState }
       antigravityAccounts: () => unknown
-      generations: () => { claude: number; codex: number; antigravity: number }
+      generations: () => { claude: number; codex: number; antigravity: number; muse: number }
       readState: () => Promise<AccountStreamUsage>
     }
   ) {}
@@ -65,7 +65,8 @@ export class UsageStatePublisher {
       readings.current,
       readings.current.claude,
       readings.current.codex,
-      antigravityAccounts()
+      antigravityAccounts(),
+      readings.current.muse
     ]
     this.lastSwitchState = next
     // Advance on switchable slot changes or direct cache/roster pushes, not no-change updateState().
@@ -74,7 +75,8 @@ export class UsageStatePublisher {
       prev[0] === next[0] ||
       prev[1] !== next[1] ||
       prev[2] !== next[2] ||
-      prev[3] !== next[3]
+      prev[3] !== next[3] ||
+      prev[4] !== next[4]
     ) {
       this.bumpUsageRevision()
     }
@@ -161,6 +163,7 @@ export class UsageStatePublisher {
         const claudeGeneration = generations().claude
         const codexGeneration = generations().codex
         const antigravityGeneration = generations().antigravity
+        const museGeneration = generations().muse
         let state: AccountStreamUsage
         try {
           state = await readState()
@@ -180,7 +183,8 @@ export class UsageStatePublisher {
         if (
           claudeGeneration !== generations().claude ||
           codexGeneration !== generations().codex ||
-          antigravityGeneration !== generations().antigravity
+          antigravityGeneration !== generations().antigravity ||
+          museGeneration !== generations().muse
         ) {
           this.publicationPending = true
           continue

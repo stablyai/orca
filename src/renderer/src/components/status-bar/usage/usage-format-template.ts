@@ -13,7 +13,7 @@ import { selectAntigravitySummaryBuckets } from '../../../../../shared/agent-usa
 import { getProviderDisplayName } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import { formatPrepaidBalanceSummary } from '../../../../../shared/agent-usage/display/prepaid-balance-format'
 import { formatCompactResetDuration, formatWindowLabel } from './rate-limit-window-localized-label'
-import { formatPlanLabel } from './usage-roster-formatting'
+import { formatPlanLabel } from '@/lib/provider-accounts/usage-roster-formatting'
 
 export type UsageFormatValues = Record<string, string>
 

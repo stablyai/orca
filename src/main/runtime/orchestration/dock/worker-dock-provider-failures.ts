@@ -1,11 +1,8 @@
 import type { OrchestrationDb } from '../db/orchestration-db'
 import { runLifecycleWriteTransaction } from '../db/lifecycle-write-transaction-runner'
 import type { StructuredAgentSessionStatusSink } from '../../../native-chat/agent-session-wire/observations/structured-agent-session-status-ownership'
-import type { AgentChildWorkReconcileOutcome } from '../../../../shared/agent-status/child-work/agent-status-child-work-evidence-admission'
-import {
-  WorkerDockEntry,
-  WorkerDockIdentity
-} from '../../../../shared/orchestration/dock/worker-dock'
+import type { AgentChildWorkReconcileOutcome } from '#shared/agent-status/child-work/agent-status-child-work-evidence-admission'
+import { WorkerDockEntry, WorkerDockIdentity } from '#shared/orchestration/dock/worker-dock'
 import { workerDockSourceOfSession } from './worker-dock-source'
 
 export function retainProviderFailures(
@@ -36,7 +33,8 @@ export function retainProviderFailures(
         resultId: null,
         stoppable: false
       })
-      changed ||= insert.run(id, source, id, at, JSON.stringify(entry)).changes > 0
+      const result = insert.run(id, source, id, at, JSON.stringify(entry))
+      changed ||= result.changes > 0
     }
   })
   // A failure already kept (a replayed batch) changes nothing anyone reads.

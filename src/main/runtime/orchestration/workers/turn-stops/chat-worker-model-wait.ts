@@ -177,6 +177,7 @@ export class ChatWorkerModelWait {
         if (!turn || !isRootAgentJournalItem(item)) {
           continue
         }
+        const endsTurn = item.itemId === watch.turnItemId || (watch.seeding && !watch.turnItemId)
         if (turn.state === 'running' && item.itemId !== watch.turnItemId) {
           watch.turnItemId = item.itemId
           watch.turnKey = `${sessionId}:${item.itemId}`
@@ -185,7 +186,7 @@ export class ChatWorkerModelWait {
           watch.stopSuppressed = false
           watch.endInferred = false
           this.recordActivity(watch)
-        } else if (turn.state !== 'running' && item.itemId === watch.turnItemId) {
+        } else if (turn.state !== 'running' && endsTurn) {
           watch.turnItemId = undefined
           watch.tools.clear()
           watch.endInferred = turn.endInferred === true

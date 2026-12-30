@@ -1,6 +1,7 @@
 import type { RemoteBrowserPageHandle } from '../../../store/slices/browser/browser-slice-contract'
 import { isClientHostedBrowserPageHandle } from '../../../store/slices/browser/hosts/browser-host-state'
 import type { BrowserClientHostPlacementPreference } from '../../../../../shared/browser/client-hosting/browser-client-host-placement'
+import { RESTORED_BROWSER_CLIENT_HOST_ID } from '#shared/browser/client-hosting/runtime-browser-placement'
 import { RUNTIME_IDLE_STOPPED_ERROR_CODE } from '../../../../../shared/remote-runtime/orcad-lifecycle/orcad-idle-stop-signal'
 import { hasRuntimeRpcErrorCode } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
 import { readBrowserClientHostId } from './browser-client-host-identity'
@@ -285,14 +286,16 @@ function hasOwnClientHostedPage(
   )
 }
 
-/** Pages that are dead until this desktop hosts again: on its own host id, or staged or restored here and not placed yet. */
+/** Pages that are dead until this desktop hosts again: on its own host id, or staged or restored and not placed yet. */
 function hostsPageHere(state: RestoredBrowserHandleSource, environmentId: string): boolean {
   const hostId = readBrowserClientHostId()
   return Object.values(state.remoteBrowserPageHandlesByPageId ?? {}).some(
     (handle) =>
       handle.environmentId === environmentId &&
       isClientHostedBrowserPageHandle(handle) &&
-      (handle.placement?.kind !== 'client' || handle.placement.browserHostClientId === hostId)
+      (handle.placement?.kind !== 'client' ||
+        handle.placement.browserHostClientId === hostId ||
+        handle.placement.browserHostClientId === RESTORED_BROWSER_CLIENT_HOST_ID)
   )
 }
 

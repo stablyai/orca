@@ -1,4 +1,4 @@
-import { RelayFrameBuffer } from '../../../shared/remote-runtime/relay/relay-frame-buffer'
+import { RelayFrameBuffer } from '#shared/remote-runtime/relay/relay-frame-buffer'
 import { decodeSetClipboardText } from './scrcpy-control-protocol'
 
 // scrcpy server device messages v2.4 (DeviceMessageWriter.java): a type byte, then a body.

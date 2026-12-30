@@ -2,12 +2,12 @@
 // it. Indexed reads on the reader, so a long chat sends main a few rows, not its transcript.
 
 import type Database from '../../../sqlite/sync-database'
-import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
-import { isRootAgentJournalItem } from '../../../../shared/agent-session/journal/agent-session-journal-producer'
-import { readAgentJournalTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
-import { isStructuredAgentSessionCommandTurn } from '../../../../shared/agent-session/requests/structured-agent-session-command-entry'
-import { isAgentSessionContextClear } from '../../../../shared/agent-session/conversation-context/agent-session-context-clear'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
+import { isRootAgentJournalItem } from '#shared/agent-session/journal/agent-session-journal-producer'
+import { readAgentJournalTurn } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
+import { isStructuredAgentSessionCommandTurn } from '#shared/agent-session/requests/structured-agent-session-command-entry'
+import { isAgentSessionContextClear } from '#shared/agent-session/conversation-context/agent-session-context-clear'
 import { readJournalStoredItem } from '../items/journal-stored-output-rows'
 import { journalDomainContextHead } from '../continuation/journal-sql-continuation-context'
 

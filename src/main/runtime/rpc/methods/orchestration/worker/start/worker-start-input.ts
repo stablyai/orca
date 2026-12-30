@@ -1,3 +1,4 @@
+import type { BotRequestAsker } from '#shared/bots/access/bot-acts-for'
 import type { RpcCallerScope } from '../../../../callers/rpc-caller-scope'
 import type { OrcaRuntimeService } from '../../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
@@ -20,6 +21,8 @@ export type WorkerStartInput = z.infer<typeof WorkerStartParams> & {
   inheritedLaunchPreferences?: boolean
   /** Set internally when `worktree` was defaulted from `--retry-of`, never supplied by callers. */
   inheritedWorktree?: boolean
+  /** Set internally when `forQuestion` is the caller's only open question, never supplied by callers. */
+  questionInferred?: boolean
 }
 
 export type LocalWorkerStartRequest = {
@@ -33,6 +36,8 @@ export type LocalWorkerStartRequest = {
   callerSession?: OrchestrationEntryCaller
   /** Who the call came from (`startingDispatchCreator`): whose work this worker is. */
   callerScope?: RpcCallerScope
+  /** Whom the turn it was called from is for (`startedWorkIsFor`). */
+  startedFor?: readonly BotRequestAsker[]
   existingTask?: TaskRow
   orchestrationMutation?: WorkerStartMutation
   /** Settings-driven; the executing host still gets to refuse below. */
@@ -43,4 +48,7 @@ export type LocalWorkerStartRequest = {
   /** Set when a worker starts its own helper; the helper reports to this Dispatch. */
   helperCreator?: DispatchContextRow
   followUp?: WorkerFollowUp
+  itemWaitEvent?: number
+  /** The handoff mail this worker is started for (`handoffOfWorkerStart`). */
+  handoffMessageId?: string
 }

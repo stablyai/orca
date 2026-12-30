@@ -6,7 +6,7 @@ import type {
   NativeChatMessage
 } from '../../../../../shared/native-chat/native-chat-types'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
-import { NativeChatVisualOwnerContext } from '../../native-chat/media/visuals/native-chat-visual-owner'
+import { NativeChatVisualOwnerContext } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
 import { BotFirstScreen } from './BotFirstScreen'
 
 const builder: Bot = {

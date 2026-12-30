@@ -54,7 +54,7 @@ export function isUnconfirmedSshCommandTermination(
 }
 
 /** stdout excludes quoted command text so classifiers see host output only. */
-type SshCommandExitError = Error & { exitCode: number; stdout: string }
+export type SshCommandExitError = Error & { exitCode: number; stdout: string }
 
 export function isSshCommandExitError(error: unknown): error is SshCommandExitError {
   return (

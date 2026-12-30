@@ -1,4 +1,4 @@
-import type { GitHubRepositoryIdentity as OwnerRepo } from '../../../../shared/github/repositories/repository-identity'
+import type { GitHubRepositoryIdentity as OwnerRepo } from '#shared/github/repositories/repository-identity'
 import type { GitHubRepoExecOptions } from '../../repositories/github-api-repository'
 import type { HostedReviewLocalGitOptions } from '../../../source-control/hosted-review-git-options'
 import {

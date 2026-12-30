@@ -30,7 +30,7 @@ import type {
   WorkspaceSplitWindow
 } from '../../../../../shared/window-ownership/window-claims'
 import { getWorktreeIdFromHostIdentity } from '../../../../../shared/worktree/host-qualified-identity'
-import { getEffectiveLayoutForWorktree } from '../../terminal/workspace-mounting/split-group-mount'
+import { getEffectiveLayoutForWorktree } from '@/store/terminals/mounting/split-group-mount'
 
 type ChipStatus = 'permission' | 'working' | null
 

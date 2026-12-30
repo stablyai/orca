@@ -47,7 +47,7 @@ export class PtyTabCloseSurfaces {
       return null
     }
     const [hostId] = this.host.getSessionHostIdsForTab(list, surface.tab.parentTabId)
-    const session = hostId ? (this.host.getStore()?.getWorkspaceSession?.(hostId) ?? null) : null
+    const session = hostId ? (this.host.getStore()?.getWorkspaceSession(hostId) ?? null) : null
     const sessionWorktreeId = session ? resolveTerminalSessionWorktreeId(session, list) : null
     const persistedTab = sessionWorktreeId
       ? session?.tabsByWorktree[sessionWorktreeId]?.find(

@@ -32,6 +32,7 @@ import {
   startupAcquisitionRefusal,
   providerExitObserved,
   startFailureDiagnosticOf,
+  wslOfflineOf,
   structuredAgentSessionStartFailure
 } from '../startup/structured-agent-session-failure-text'
 import { structuredAgentSessionFailureWordsContext } from '../operations/structured-agent-session-send-preparation'
@@ -143,7 +144,8 @@ function failedAcquisitionDetails(
     return { reason: typed.reason, ...(typed.account ? { account: typed.account } : {}) }
   }
   if (isAgentSessionPreSpawnError(error) && error.reason) {
-    return { reason: error.reason }
+    const wslOffline = wslOfflineOf(error)
+    return { reason: error.reason, ...(wslOffline ? { wslOffline } : {}) }
   }
   if (isSpawnSettledAcquisitionFailure(error) && providerExecutableMissing(error)) {
     return { reason: 'cliMissing' }

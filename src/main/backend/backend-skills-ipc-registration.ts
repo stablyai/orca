@@ -1,7 +1,7 @@
 import {
   SKILL_DELETE_IPC_CHANNELS,
   SKILLS_IPC_CHANNELS
-} from '../../shared/backend/backend-skills-ipc-channels'
+} from '#shared/backend/backend-skills-ipc-channels'
 import type { IpcHandleRegistrar } from '../ipc/lazy-ipc-handle-group'
 import type { SkillIpcSender } from '../ipc/skills/skill-ipc-main-window'
 import type { Store } from '../persistence/loading-store/store'

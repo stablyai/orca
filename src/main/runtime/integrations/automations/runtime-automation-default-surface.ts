@@ -1,9 +1,10 @@
-import { hasExtraAgentArgs } from '../../../../shared/agent-launch/startup/automation-extra-agent-args'
-import { applyAutomationLaunchSetupPatch } from '../../../../shared/automations/launch/automation-launch-setup'
+import { hasExtraAgentArgs } from '#shared/agent-launch/startup/automation-extra-agent-args'
+import { applyAutomationLaunchSetupPatch } from '#shared/automations/launch/automation-launch-setup'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { RuntimeAutomationCreateInput } from './runtime-automation-run-context'
 import type { RuntimeAutomationTarget } from './runtime-automation-target'
-import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 
 export type AutomationChatSupport = (
   target: RuntimeAutomationTarget,
@@ -40,7 +41,8 @@ export async function defaultAutomationLaunchSetup(
   })
   const chat =
     initial.mode === 'structured' &&
-    (await support.supportsAutomationChat?.(target, input.agentId).catch(() => false))
+    (!isTuiAgent(input.agentId) ||
+      Boolean(await support.supportsAutomationChat?.(target, input.agentId).catch(() => false)))
   return {
     ...input,
     extraAgentArgs: undefined,

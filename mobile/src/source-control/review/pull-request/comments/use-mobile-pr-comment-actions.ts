@@ -64,6 +64,7 @@ export function useMobilePrCommentActions(input: PrCommentActionsInput) {
   } = input
   const [busyKeys, setBusyKeys] = useState<ReadonlySet<string>>(() => new Set())
   const [error, setError] = useState<string | { kind: 'actionFailed' } | null>(null)
+  const [postedIds, setPostedIds] = useState<readonly number[]>([])
   // Guard against overlapping fires of the same key (double-tap before the write settles).
   const inFlightRef = useRef<Set<string>>(new Set())
   const { mutate, blockedOffline } = useHostMutation(prCommentWrite, { hostId, client })
@@ -115,7 +116,7 @@ export function useMobilePrCommentActions(input: PrCommentActionsInput) {
       setError(null)
       triggerSelection()
       try {
-        await mutate({
+        const { commentId } = await mutate({
           provider,
           worktreeId,
           prNumber,
@@ -124,6 +125,9 @@ export function useMobilePrCommentActions(input: PrCommentActionsInput) {
           target,
           write: change
         })
+        if (commentId !== undefined) {
+          setPostedIds((ids) => [...ids, commentId])
+        }
         return true
       } catch (err) {
         // Contain refusals as false with feedback; callers rely on the boolean contract.
@@ -217,7 +221,8 @@ export function useMobilePrCommentActions(input: PrCommentActionsInput) {
       isResolveBusy,
       isEditBusy,
       isDeleteBusy,
-      draftKey
+      draftKey,
+      postedIds
     }),
     [
       reply,
@@ -228,7 +233,8 @@ export function useMobilePrCommentActions(input: PrCommentActionsInput) {
       isResolveBusy,
       isEditBusy,
       isDeleteBusy,
-      draftKey
+      draftKey,
+      postedIds
     ]
   )
 
@@ -241,6 +247,8 @@ export function useMobilePrCommentActions(input: PrCommentActionsInput) {
         : t('session.usePrCommentActions.actionFailed', 'Comment action failed'),
     clearError: useCallback(() => setError(null), []),
     isRootBusy: busyKeys.has(ROOT_KEY),
+    /** The person's own new comments and replies, oldest first. */
+    postedIds,
     draftKey,
     addRootComment,
     toggleResolve,

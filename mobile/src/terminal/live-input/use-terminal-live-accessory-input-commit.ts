@@ -18,6 +18,7 @@ export type TerminalLiveAccessoryInputCommitResult =
 
 type TerminalLiveAccessoryInputCommitOptions = {
   readonly activeHandle: string | null
+  readonly appOwnsCaretKeys?: (handle: string) => boolean
   readonly applyLiveInputMirror: (
     handle: string,
     fieldText: string,
@@ -59,9 +60,19 @@ export function readLiveInputSelection(
   return { start: node.selectionStart, end: node.selectionEnd }
 }
 
+export function isLiveInputCaretAtFieldEnd(
+  liveInputRef: RefObject<TextInputInstance | null>,
+  liveInputTextRef: RefObject<string>
+): boolean {
+  const fieldText = liveInputTextRef.current
+  const selection = readLiveInputSelection(liveInputRef.current, fieldText)
+  return !selection || (selection.start === fieldText.length && selection.end === fieldText.length)
+}
+
 /** Keeps accessory edits local and orders terminal controls after pending text has been sent. */
 export function useTerminalLiveAccessoryInputCommit({
   activeHandle,
+  appOwnsCaretKeys,
   applyLiveInputMirror,
   clearPendingLiveInputCommit,
   endLiveInputSessionThenSend,
@@ -90,7 +101,15 @@ export function useTerminalLiveAccessoryInputCommit({
       }
       const heldText = ownsPendingState ? heldLiveInputTextRef.current : ''
       const sentText = ownsPendingState ? sentLiveInputTextRef.current : ''
-      const decision = getTerminalLiveAccessoryBytesDecision({ ...input, heldText, sentText })
+      const decision = getTerminalLiveAccessoryBytesDecision({
+        ...input,
+        forwardDelete:
+          liveInputComposingRef.current !== true &&
+          appOwnsCaretKeys?.(activeHandle) === true &&
+          isLiveInputCaretAtFieldEnd(liveInputRef, liveInputTextRef),
+        heldText,
+        sentText
+      })
       switch (decision.kind) {
         case 'send-now': {
           // Line-ending controls also end the field session so later input cannot reuse stale text.
@@ -143,6 +162,7 @@ export function useTerminalLiveAccessoryInputCommit({
     },
     [
       activeHandle,
+      appOwnsCaretKeys,
       applyLiveInputMirror,
       clearPendingLiveInputCommit,
       endLiveInputSessionThenSend,

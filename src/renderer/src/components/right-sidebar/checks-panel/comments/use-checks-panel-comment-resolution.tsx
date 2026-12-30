@@ -11,7 +11,10 @@ import {
   restorePRCommentThreadSnapshot
 } from '@/lib/source-control/review/comments/pr-comment-thread-resolution'
 import { checksPanelAsyncResultKey } from '../refresh/checks-panel-async-result-key'
-import { resolveGitLabMRDiscussionForChecks } from '../review-data/gitlab-review-client'
+import {
+  isGitLabDiscussionResolutionInFlight,
+  resolveGitLabMRDiscussionForChecks
+} from '../review-data/gitlab-review-client'
 import { checksPanelReviewStableKey, clearPendingPRCommentAiAck } from './pr-comments-ai-launch-ack'
 import type { PRComment } from '../../../../../../shared/github/comments/comment-types'
 import { translate } from '@/i18n/i18n'
@@ -60,6 +63,10 @@ export function useChecksPanelCommentResolution({
         setComments((prev) => restorePRCommentThreadSnapshot(prev, previousThreadComments))
       }
       if (repo && activeGitLabReview) {
+        if (isGitLabDiscussionResolutionInFlight(threadId)) {
+          return true
+        }
+        const requestKey = asyncResultKeyRef.current
         let previousThreadComments: PRComment[] = []
         let result: GitLabDiscussionResolveResult
         try {
@@ -81,7 +88,11 @@ export function useChecksPanelCommentResolution({
           result = { ok: false, error: errorMessage(error) }
         }
         if (!result.ok) {
-          if (previousThreadComments.length > 0) {
+          if (
+            previousThreadComments.length > 0 &&
+            checksPanelReviewStableKey(asyncResultKeyRef.current) ===
+              checksPanelReviewStableKey(requestKey)
+          ) {
             rollbackThread(previousThreadComments)
           }
           if (notifyOnFailure) {
@@ -212,19 +223,37 @@ export function useChecksPanelCommentResolution({
     setAgentComposerState
   ])
   const commentResolutionBlockedReason = commentResolutionAckBusy
-    ? 'Still finishing the previous comment launch.'
+    ? t(
+        'auto.components.right.sidebar.checks.panel.content.commentLaunchStillFinishing',
+        'Still finishing the previous comment launch.'
+      )
     : commentsLoading
-      ? 'Comments are still loading.'
+      ? t(
+          'auto.components.right.sidebar.checks.panel.content.commentsStillLoading',
+          'Comments are still loading.'
+        )
       : actionDisabledReason('resolveComments')
         ? actionDisabledReason('resolveComments')
         : !activeReview
-          ? 'Open a PR or MR before launching an AI action.'
+          ? t(
+              'auto.components.right.sidebar.checks.panel.content.openReviewBeforeAiAction',
+              'Open a PR or MR before launching an AI action.'
+            )
           : !repo
-            ? 'Select a repository before launching an AI action.'
+            ? t(
+                'auto.components.editor.check.run.details.fix.with.ai.4f2d9a8c17',
+                'Select a repository before launching an AI action.'
+              )
             : activeReview.provider === 'github' && !prNumber
-              ? 'Open a GitHub PR before resolving comments.'
+              ? t(
+                  'auto.components.right.sidebar.checks.panel.content.openGitHubPrBeforeResolvingComments',
+                  'Open a GitHub PR before resolving comments.'
+                )
               : activeReview.provider === 'gitlab' && !activeGitLabReview
-                ? 'Open a GitLab MR before resolving comments.'
+                ? t(
+                    'auto.components.right.sidebar.checks.panel.content.openGitLabMrBeforeResolvingComments',
+                    'Open a GitLab MR before resolving comments.'
+                  )
                 : undefined
   return {
     handleResolve,

@@ -8,10 +8,11 @@ import { withoutRspecExampleId } from './terminal-rspec-example-id'
 // Ansible `in 'path': line 12, column 5`; VCS `"path", 12:`;
 // OCaml/Reason/Coq `..., characters 5-10` (counted from 0); Gradle `Build file 'path' line: 6`; others `"path":12:4`.
 // OCaml spans lines as `lines 5-7`, opened at the first line; IBM XL writes a 1-based `line 12.5:` column.
+// Erlang prints a raw stack frame as `{a,foo,1,[{file,"src/a.erl"},{line,12}]}`.
 // Nu Html Checker prints `"file:/path":5.9-10.5:`, `:12-14:` or `:7.2:`, opened at the first line and column.
 // Why the lookahead: in compact JSON (`{"src/a.ts":95,"b"`, `:87.5`, `:12e3}`) the number is a value, not a line.
 const QUOTED_LINE_SUFFIX_REGEX =
-  /["'](?:(?:, line(?:s|no)? | line: |: line )(\d+)(?:-\d+)?(?:\.(\d+))?(?:,? (?:col(?:umn)? (\d+)|characters (\d+))(?!\w))?|:(\d+)(?::(\d+))?(?=[:,]?(?:[\s;)\]}]|$))|:(\d+)(?:\.(\d+)(?:-\d+\.\d+)?|-\d+):(?=\s)|, (\d+):(?=\s|$))/y
+  /["'](?:(?:, line(?:s|no)? | line: |: line )(\d+)(?:-\d+)?(?:\.(\d+))?(?:,? (?:col(?:umn)? (\d+)|characters (\d+))(?!\w))?|:(\d+)(?::(\d+))?(?=[:,]?(?:[\s;)\]}]|$))|:(\d+)(?:\.(\d+)(?:-\d+\.\d+)?|-\d+):(?=\s)|, (\d+):(?=\s|$)|\},\{line,(\d+)\})/y
 const JSON_KEY_OPEN_PREFIX_REGEX = /[{,]\s*$/
 const JSON_VALUE_AFTER_NUMBER_REGEX = /^\s*[,}]/
 
@@ -40,6 +41,26 @@ function withLineBeforePath(
   return location.line === null ? link : { ...link, ...location }
 }
 
+// Read Git and pip prefixes last so a path position such as src/foo.ts(9): still takes precedence.
+const FALLBACK_LINE_PREFIX_REGEX =
+  /(?<=fatal: bad config line (\d+) in file |\(from line (\d+) of )/y
+
+function withFallbackPrefixLine(
+  link: ParsedTerminalFileLink,
+  lineText: string
+): ParsedTerminalFileLink {
+  if (link.line !== null) {
+    return link
+  }
+  FALLBACK_LINE_PREFIX_REGEX.lastIndex = link.startIndex
+  const match = FALLBACK_LINE_PREFIX_REGEX.exec(lineText)
+  if (!match || (match[2] && lineText[link.endIndex] !== ')')) {
+    return link
+  }
+  const location = parseLineColumn(match[1] ?? match[2], undefined)
+  return location.line === null ? link : { ...link, ...location }
+}
+
 function withQuotedLineSuffix(
   link: ParsedTerminalFileLink,
   lineText: string
@@ -53,7 +74,7 @@ function withQuotedLineSuffix(
     return link
   }
   const location = parseLineColumn(
-    match[1] ?? match[5] ?? match[7] ?? match[9],
+    match[1] ?? match[5] ?? match[7] ?? match[9] ?? match[10],
     match[2] ?? match[3] ?? oneBasedColumnDigits(match[4]) ?? match[6] ?? match[8]
   )
   if (location.line === null) {
@@ -258,6 +279,24 @@ function withRustDoctestLine(
   return location.line === null ? link : { ...link, ...location }
 }
 
+// R prints a source reference as `path#line`: `traceback()` frames (`2: g() at a.R#12`), sourced errors
+// (`Error in g() (from a.R#12) : message`) and the browser (`debug at a.R#12: expr`). Why the extension check:
+// elsewhere `#12` after a path is an issue number or an anchor.
+const R_PATH_REGEX = /\.r$/i
+const R_SRCREF_LINE_SUFFIX_REGEX = /#(\d+)(?![\p{L}\p{N}_#])/uy
+
+function withRSourceReferenceLine(
+  link: ParsedTerminalFileLink,
+  lineText: string
+): ParsedTerminalFileLink {
+  if (link.line !== null || !R_PATH_REGEX.test(link.pathText)) {
+    return link
+  }
+  R_SRCREF_LINE_SUFFIX_REGEX.lastIndex = link.endIndex
+  const location = parseLineColumn(R_SRCREF_LINE_SUFFIX_REGEX.exec(lineText)?.[1], undefined)
+  return location.line === null ? link : { ...link, ...location }
+}
+
 // NAG prints `Error: path, line 12: message`; PGI and NVIDIA HPC print `message (path: 12)`.
 const FORTRAN_LINE_SUFFIX_REGEX = /, line (\d+)(?!\w)|: (\d+)\)/y
 
@@ -275,6 +314,8 @@ function withFortranLine(link: ParsedTerminalFileLink, lineText: string): Parsed
 // `path:12.5-10` (before 2.8, `path:12,5-10`), Vala, Bison and SML/NJ only `path:12.5-14`. All count from 1; the
 // path scanner already read the line. Why the comma is Agda's alone: elsewhere `a.ts:12,15` names two lines.
 const TRAILING_COLUMN_SUFFIX_REGEX = /(?:: characters? | char:)(\d+)(?!\w)/y
+// Simplified Chinese Windows PowerShell prints `所在位置 path:12 字符: 5`. Match both labels to avoid prose.
+const ZH_CN_POWERSHELL_COLUMN_SUFFIX_REGEX = / 字符: (\d+)(?=\s|$)/y
 const AGDA_COLUMN_SUFFIX_REGEX = /[.,](\d+)(?!\w)/y
 const AGDA_PATH_REGEX = /\.(?:agda|lagda(?:\.(?:md|tex|rst|org|tree|typ))?)$/
 const DOT_COLUMN_SUFFIX_REGEX = /\.(\d+)(?!\w)/y
@@ -332,7 +373,11 @@ function withTrailingColumnSuffix(
   if (link.line === null || link.column !== null) {
     return link
   }
-  const column = readPathColumnSuffix(link.pathText, lineText, link.endIndex)
+  const column =
+    readPathColumnSuffix(link.pathText, lineText, link.endIndex) ??
+    (lineText.endsWith('所在位置 ', link.startIndex)
+      ? readColumnSuffix(ZH_CN_POWERSHELL_COLUMN_SUFFIX_REGEX, lineText, link.endIndex)
+      : null)
   return column === null ? link : { ...link, column }
 }
 
@@ -375,6 +420,8 @@ export function createTerminalLineSuffixReader(
     resolved = withMessageLocationSuffix(resolved, lineText, lineEnd)
     resolved = withRustDoctestLine(resolved, lineText)
     resolved = withFortranLine(resolved, lineText)
-    return withTrailingColumnSuffix(resolved, lineText)
+    resolved = withRSourceReferenceLine(resolved, lineText)
+    resolved = withTrailingColumnSuffix(resolved, lineText)
+    return withFallbackPrefixLine(resolved, lineText)
   }
 }

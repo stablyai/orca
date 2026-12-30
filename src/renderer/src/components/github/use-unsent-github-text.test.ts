@@ -2,7 +2,7 @@
 import { createElement } from 'react'
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, expect, it } from 'vitest'
-import { GitHubWorkItemTargetContext } from '@/components/github-item-dialog/load-item-details/github-work-item-target-context'
+import { GitHubWorkItemTargetContext } from '@/lib/work-items/github/github-work-item-target-context'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { GitHubWorkItemTarget } from '../../../../shared/github/work-items/work-item-target'
 import { useUnsentGitHubText } from './use-unsent-github-text'

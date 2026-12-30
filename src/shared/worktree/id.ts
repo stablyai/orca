@@ -108,7 +108,7 @@ export function splitWorktreeId(worktreeId: string): ParsedWorktreeId | null {
 }
 
 /** A folder name can end in ASCII spaces; any other outer whitespace is never part of a path. */
-export function endsInSpacesOnly(value: string): boolean {
+function endsInSpacesOnly(value: string): boolean {
   return value === value.trimStart() && /^ +$/.test(value.slice(value.trimEnd().length))
 }
 
@@ -124,6 +124,25 @@ export function isWorkspaceIdSpacingValid(workspaceId: string): boolean {
     isRuntimePathAbsolute(parsed.worktreePath) &&
     endsInSpacesOnly(workspaceId)
   )
+}
+
+/** `path:` names a folder directly; `id:` and raw selectors carry a workspace id. */
+export function isWorktreeSelectorSpacingValid(selector: string): boolean {
+  if (selector === selector.trim()) {
+    return true
+  }
+  if (selector.startsWith('path:')) {
+    return endsInSpacesOnly(selector) && selector.trimEnd() !== 'path:'
+  }
+  return isWorkspaceIdSpacingValid(
+    selector.startsWith('id:') ? selector.slice('id:'.length) : selector
+  )
+}
+
+/** Drops stray outer whitespace, but not the spaces ending a selected folder's name. */
+export function trimWorktreeSelector(selector: string): string {
+  const value = selector.trimStart()
+  return isWorktreeSelectorSpacingValid(value) ? value : value.trimEnd()
 }
 
 /** `worktreeId` with its path mapped; the repo id and a folder workspace's instance suffix stay. */

@@ -1,7 +1,7 @@
-import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
-import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
-import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
-import { withTimeout } from '../../../shared/concurrency/promise-timeout-fallback'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import { detectLocalTuiAgentCliPresence } from './local-agent-cli-presence'
 
 /** Agents whose plugins a plain shell may install, for a CLI the user types later. */

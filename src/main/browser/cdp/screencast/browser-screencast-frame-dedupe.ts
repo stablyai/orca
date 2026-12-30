@@ -1,5 +1,5 @@
 import { Buffer } from 'node:buffer'
-import type { BrowserScreencastFrameMetadata } from '../../../../shared/browser/screencast/browser-screencast-protocol'
+import type { BrowserScreencastFrameMetadata } from '#shared/browser/screencast/browser-screencast-protocol'
 import type { PendingScreencastFrame } from './browser-screencast-stream-types'
 
 export type ScreencastDuplicateState = {

@@ -23,7 +23,8 @@ import {
 import {
   fetchIssueWorkItem,
   fetchPullRequestWorkItem,
-  fetchPullRequestWorkItemFromCandidates
+  fetchPullRequestWorkItemFromCandidates,
+  type PRWorkItemReadOptions
 } from './work-item-fetch'
 import { fetchWorkItemPreview } from './work-item-preview'
 
@@ -34,7 +35,7 @@ export async function getWorkItem(
   connectionId?: string | null,
   localGitOptions: LocalGitExecOptions = {},
   preference?: IssueSourcePreference,
-  options: { rejectOnFailure?: boolean } = {}
+  options: PRWorkItemReadOptions = {}
 ): Promise<MainWorkItem | null> {
   const { item } = await getWorkItemWithRepository(
     repoPath,
@@ -65,12 +66,8 @@ export async function getWorkItemWithRepository(
   {
     rejectOnFailure = false,
     includeIssueDetails = false,
-    includeChecksSummary
-  }: {
-    rejectOnFailure?: boolean
-    includeIssueDetails?: boolean
-    includeChecksSummary?: boolean
-  } = {}
+    ...readOptions
+  }: PRWorkItemReadOptions & { includeIssueDetails?: boolean } = {}
 ): Promise<WorkItemRepositoryLookup> {
   return withGitHubRepoExecution(repoPath, connectionId, localGitOptions, async () => {
     await acquire()
@@ -114,7 +111,7 @@ export async function getWorkItemWithRepository(
             connectionId,
             localGitOptions,
             preference,
-            { includeChecksSummary, rejectOnFailure }
+            { ...readOptions, rejectOnFailure }
           ),
           repository: null
         }
@@ -153,7 +150,7 @@ export async function getWorkItemWithRepository(
           connectionId,
           localGitOptions,
           preference,
-          { includeChecksSummary, rejectOnFailure }
+          { ...readOptions, rejectOnFailure }
         ),
         repository: null
       }
@@ -179,7 +176,7 @@ export async function getWorkItemByOwnerRepo(
   type: 'issue' | 'pr',
   connectionId?: string | null,
   localGitOptions: LocalGitExecOptions = {},
-  options: { preview?: boolean; speculative?: boolean } = {}
+  options: { preview?: boolean; speculative?: boolean; omitMergeSettings?: boolean } = {}
 ): Promise<MainWorkItem | GitHubPreviewRefused | null> {
   const { item, refused } = await getWorkItemWithExactRepository(
     repoPath,
@@ -200,12 +197,10 @@ export async function getWorkItemWithExactRepository(
   type: 'issue' | 'pr',
   connectionId?: string | null,
   localGitOptions: LocalGitExecOptions = {},
-  options: {
+  options: PRWorkItemReadOptions & {
     preview?: boolean
     speculative?: boolean
-    rejectOnFailure?: boolean
     issueDetails?: { fresh: boolean }
-    includeChecksSummary?: boolean
   } = {}
 ): Promise<WorkItemRepositoryLookup> {
   return withGitHubRepoExecution(repoPath, connectionId, localGitOptions, async () => {

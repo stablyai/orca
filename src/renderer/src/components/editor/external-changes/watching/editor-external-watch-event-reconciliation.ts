@@ -1,7 +1,7 @@
 import { useAppStore } from '@/store'
 import { externalChangePathKeyFor } from '@/store/slices/editor/buffers/editor-buffer-identity'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
-import { canAutoSaveOpenFile } from '@/components/editor/autosave/editor-autosave'
+import { canAutoSaveOpenFile } from '@/lib/editor/autosave/editor-autosave'
 import {
   indexEditorExternalWatchBatchPaths,
   type EditorExternalWatchBatchPathIndex
@@ -21,7 +21,7 @@ import {
   getLocalWindowsWslAliasOption,
   getOpenFileRuntimeOwner,
   type EditorExternalWatchTarget
-} from './editor-external-watch-targets'
+} from '@/lib/editor/external-changes/watching/editor-external-watch-targets'
 import {
   scheduleDebouncedEditorExternalReload,
   scheduleEditorChangedOnDiskMark,

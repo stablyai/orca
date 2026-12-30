@@ -12,6 +12,11 @@ import {
   visibleRowStyles,
   writeToTerminal
 } from '../../../../../shared/terminal/replay/testing/terminal-restore-parity-fixture'
+import { createTerminalOutputCredit } from './terminal-output-credit'
+import { buildResumeGapChunk } from './terminal-stream-replay'
+import { TerminalStreamResumeLedger } from './terminal-stream-resume-ledger'
+import { TerminalPublishedOutputRing } from '../../../terminal/output/terminal-published-output-ring'
+import { sendTerminalCreditRecoverySnapshot } from './terminal-subscribe-recovery-snapshot'
 import { publishTerminalSubscribeBinarySnapshot } from './terminal-subscribe-binary-snapshot'
 import type { TerminalOutputChunk } from './terminal-stream-types'
 import type {
@@ -29,6 +34,7 @@ type PhonePublication = {
   beforeCut?: string
   /** Live bytes the phone receives once the stream is live. */
   afterCut?: string
+  creditRecovery?: { skippedUnits: number }
   pendingQuery?: TerminalReplyQuerySequence
   /** Output buffered while the snapshot was taken. */
   pendingOutput?: TerminalOutputChunk[]
@@ -52,17 +58,21 @@ function registrationFixture(): TerminalSubscriptionRegistration {
   }
 }
 
-/** Publishes a phone's first screen from a real headless model that parsed `beforeCut`; returns what the phone writes, in order. */
+/** Publishes a phone snapshot from a real headless model that parsed `beforeCut`; returns what the phone writes, in order. */
 async function publishToPhone({
   beforeCut = BEFORE_CUT,
   afterCut = AFTER_CUT,
   pendingQuery,
+  creditRecovery,
   pendingOutput = []
 }: PhonePublication = {}): Promise<string[]> {
   const model = new HeadlessEmulator({ cols: 30, rows: 4 })
   await model.write(beforeCut)
   const snapshot = model.getSnapshot({ scrollbackRows: 0 })
-  expect(snapshot.pendingEscapeTailAnsi).toBe(beforeCut.slice(beforeCut.lastIndexOf('\x1b')))
+  const escapeStart = beforeCut.lastIndexOf('\x1b')
+  expect(snapshot.pendingEscapeTailAnsi).toBe(
+    escapeStart === -1 ? undefined : beforeCut.slice(escapeStart)
+  )
   const snapshotChunks: string[] = []
   const live: string[] = []
   const state: TerminalSubscribeBinaryState = {
@@ -98,7 +108,7 @@ async function publishToPhone({
     }
   }
   const runtime = new OrcaRuntimeService()
-  vi.spyOn(runtime, 'serializeTerminalBuffer').mockResolvedValue({
+  vi.spyOn(runtime.parts.screens, 'serializeTerminalBuffer').mockResolvedValue({
     data: snapshot.rehydrateSequences + snapshot.snapshotAnsi,
     scrollbackAnsi: snapshot.scrollbackAnsi,
     pendingEscapeTailAnsi: snapshot.pendingEscapeTailAnsi,
@@ -126,14 +136,40 @@ async function publishToPhone({
     serializerGenerationBeforeMobileFit: 0
   }
   model.dispose()
-  await publishTerminalSubscribeBinarySnapshot(args, state, null)
+  if (creditRecovery) {
+    let sent: ReturnType<typeof sendTerminalCreditRecoverySnapshot> | undefined
+    const output = createTerminalOutputCredit({
+      send: (data) => live.push(data),
+      sendRecoverySnapshot: () => {
+        sent = sendTerminalCreditRecoverySnapshot(args, state)
+        return sent
+      }
+    })
+    // Fill the phone's credit so the recovery replaces the following held output.
+    const flood = 'x'.repeat(1024 * 1024)
+    output.deliver(flood)
+    live.length = 0
+    output.deliver(beforeCut, { seq: beforeCut.length, rawLength: beforeCut.length })
+    output.recoverHeldOutput()
+    output.acknowledge(flood.length)
+    await sent
+    output.deliver(afterCut, {
+      seq: beforeCut.length + creditRecovery.skippedUnits + afterCut.length,
+      rawLength: afterCut.length
+    })
+    output.dispose()
+  } else {
+    await publishTerminalSubscribeBinarySnapshot(args, state, null)
+    live.push(afterCut)
+  }
   // The phone resets its xterm and writes `ESC[0m` + the snapshot, then live output.
-  return [`\x1b[0m${snapshotChunks.join('')}`, ...live, afterCut]
+  return [`\x1b[0m${snapshotChunks.join('')}`, ...live]
 }
 
 async function writePhone(phoneWrites: string[]): Promise<{
   phone: ReturnType<typeof createRendererParityTerminal>
   cursorReplies: number
+  replies: string[]
 }> {
   const phone = createRendererParityTerminal({ cols: 30, rows: 4 })
   const replies: string[] = []
@@ -141,7 +177,23 @@ async function writePhone(phoneWrites: string[]): Promise<{
   for (const data of phoneWrites) {
     await writeToTerminal(phone.terminal, data)
   }
-  return { phone, cursorReplies: replies.filter((data) => data.endsWith('R')).length }
+  return { phone, replies, cursorReplies: replies.filter((data) => data.endsWith('R')).length }
+}
+
+function receivedGap(before: string, data: string): string {
+  const ring = new TerminalPublishedOutputRing(0, () => ({ cols: 30, rows: 4 }))
+  const ledger = new TerminalStreamResumeLedger('phone', ring)
+  ledger.anchor(0)
+  const first = { data: before, rawLength: before.length, seq: before.length, transformed: false }
+  ring.append(first)
+  const units = [...ledger.outputFrames(before, first)].reduce(
+    (n, frame) => n + frame.displayLength,
+    0
+  )
+  const seq = before.length + data.length
+  ring.append({ data, rawLength: data.length, seq, transformed: false })
+  const gap = ledger.readGap(units, seq)!
+  return buildResumeGapChunk(gap.output, gap.before)!.data
 }
 
 async function expectPhoneMatchesDesktop(
@@ -160,6 +212,176 @@ describe('phone terminal snapshot cut inside an escape', () => {
     expect(visibleRows(phone.terminal)[1]).toBe('Error')
     await expectPhoneMatchesDesktop(phone)
   })
+
+  it('recovers a held query once before completing the interrupted color on a phone', async () => {
+    const beforeCut = '\x1b[6n$ claude\r\n\x1b[38;2;200;'
+    const { phone, cursorReplies } = await writePhone(
+      await publishToPhone({ beforeCut, creditRecovery: { skippedUnits: 0 } })
+    )
+    expect(cursorReplies).toBe(1)
+    expect(visibleRows(phone.terminal)[1]).toBe('Error')
+    expect(phone.terminal.buffer.active.getLine(1)?.getCell(0)?.getFgColor()).toBe(0xc81e1e)
+  })
+
+  it.each(['\x18', '\x1a'])(
+    'does not replay text between a canceled DCS (%j) and a later ST',
+    async (cancel) => {
+      const beforeCut = `\x1bP$qm${cancel}HELLO\x1b]2;title\x1b\\\x1b[3`
+      const { phone, replies } = await writePhone(
+        await publishToPhone({ beforeCut, afterCut: '1m!', creditRecovery: { skippedUnits: 0 } })
+      )
+      expect(visibleRows(phone.terminal)[0]).toBe('HELLO!')
+      expect(replies).toEqual([])
+    }
+  )
+
+  it.each([
+    ['\x1bP$qm\x1b', '\\done'],
+    ['\x90$q', 'm\x9cdone']
+  ])('answers a DCS split at %j exactly once', async (beforeCut, afterCut) => {
+    const { phone, replies } = await writePhone(
+      await publishToPhone({ beforeCut, afterCut, creditRecovery: { skippedUnits: 0 } })
+    )
+    expect(visibleRows(phone.terminal)[0]).toBe('done')
+    expect(replies).toEqual(['\x1bP1$r0m\x1b\\'])
+  })
+
+  it('keeps a split eight-bit title out of the recovered screen', async () => {
+    const { phone } = await writePhone(
+      await publishToPhone({
+        beforeCut: '\x9d2;ti',
+        afterCut: 'tle\x07done',
+        creditRecovery: { skippedUnits: 0 }
+      })
+    )
+    expect(visibleRows(phone.terminal)[0]).toBe('done')
+  })
+
+  it.each([
+    ['', '\x1bP$qm\x1b[6nHELLO\x1b\\'],
+    ['\x1bPfoo', '\x1b[6nHELLO'],
+    ['\x1b]2;title', '\x9b6nHELLO']
+  ])('keeps the terminator when removing a query after %j on resume', async (before, data) => {
+    const gap = buildResumeGapChunk([
+      { data, seq: before.length + data.length, rawLength: data.length, transformed: false }
+    ])
+    const { phone, replies } = await writePhone([before, gap!.data])
+    expect(visibleRows(phone.terminal)[0]).toBe('HELLO')
+    expect(replies).toEqual([])
+  })
+
+  it.each([
+    ['\x1bP$qm', '\x1b[6nHELLO', 0],
+    ['\x1bP0$qm', '\x1b[6nHELLO', 0],
+    ['\x1bP\uFEFF$qm', '\x1b[\uFEFF6nHELLO', 0],
+    ['\x1b[0', '6;1nHELLO', 0],
+    ['\x1b[6', 'nHELLO', 0],
+    // The ring evicts this whole append but still covers the gap after its receipt.
+    [`${'\x00'.repeat(65_533)}\x1b[6`, 'nHELLO', 0],
+    ['\x9d11;?', '\x1b[5nHELLO', 0],
+    ['\x1b\nP\x7f$qm', '\x1b[6nHELLO', 1],
+    ['\x1b[6', '\nnHELLO', 1]
+  ])('does not answer a retained query again on resume (case %#)', async (before, data, row) => {
+    const missed = receivedGap(before, data)
+    const { phone, replies } = await writePhone([before, missed])
+    expect(visibleRows(phone.terminal)[row]).toBe('HELLO')
+    expect(replies).toEqual([])
+  })
+
+  it('keeps only the command ID when a clipboard payload starts after a split OSC ID', () => {
+    const ring = new TerminalPublishedOutputRing(3, () => ({ cols: 30, rows: 4 }))
+    const ledger = new TerminalStreamResumeLedger('phone', ring)
+    ledger.anchor(3, '\x1b]5')
+    const data = '2;c;Zml4dHVyZQ=='
+    const chunk = { data, rawLength: data.length, seq: 19, transformed: false }
+    ring.append(chunk)
+    const frames = [...ledger.outputFrames(data, chunk)]
+    expect(ledger.readGap(frames[0]!.displayLength, 19)?.before).toBe('\x1b]52;')
+  })
+
+  it('keeps mounted history when a second disconnect cuts a filtered replay', () => {
+    const ring = new TerminalPublishedOutputRing(3, () => ({ cols: 30, rows: 4 }))
+    const ledger = new TerminalStreamResumeLedger('phone', ring)
+    ledger.anchor(3, '\x1b[6')
+    const data = `n${'x'.repeat(49_151)}x\x1b[5`
+    const chunk = { data, rawLength: data.length, seq: 49_159, transformed: false }
+    ring.append(chunk)
+    const missed = buildResumeGapChunk([chunk], '\x1b[6')!
+    const frames = [...ledger.outputFrames(missed.data, missed.meta)]
+    expect(frames.map((frame) => frame.displayLength)).toEqual([49_152, 4])
+    expect(ledger.readGap(49_152, 49_159)).toMatchObject({
+      before: '\x1b[5',
+      continuation: 'x\x1b[5',
+      output: []
+    })
+  })
+
+  it('keeps the final palette set without repeating the report in an oversized OSC', async () => {
+    const before = `\x1b]4;${'1;#aaa;'.repeat(1200)}1;#123456;1;?`
+    const missed = receivedGap(before, '\x1b[6nHELLO')
+    const phone = createRendererParityTerminal({ cols: 30, rows: 4 })
+    const palette: string[] = []
+    phone.terminal.parser.registerOscHandler(4, (body) => {
+      palette.push(body)
+      return true
+    })
+    await writeToTerminal(phone.terminal, before)
+    await writeToTerminal(phone.terminal, missed)
+    expect(palette).toEqual(['1;#123456;1;'])
+    expect(visibleRows(phone.terminal)[0]).toBe('HELLO')
+    phone.terminal.dispose()
+  })
+
+  it('keeps text visible after a gap that could have contained a title terminator', async () => {
+    const { phone } = await writePhone(
+      await publishToPhone({
+        beforeCut: '$ ls\r\n\x1b]2;title',
+        afterCut: 'hello',
+        creditRecovery: { skippedUnits: 1 }
+      })
+    )
+    expect(visibleRows(phone.terminal)[1]).toBe('hello')
+  })
+
+  it.each(['overlap', 'trim', 'same cut'])(
+    'replays a subscription before its split withdrawal across two snapshots (%s)',
+    async (scenario) => {
+      const before = 'covered\x1b[?2031h\x1b[?2031'
+      const burst = scenario === 'trim' ? 'a'.repeat(256 * 1024) : ''
+      const cut = { seq: before.length, escapeTail: '\x1b[?2031' }
+      const first = Promise.resolve(cut)
+      const second = Promise.resolve(
+        scenario === 'same cut' ? cut : { seq: before.length + 1 + burst.length }
+      )
+      const snapshots = [first, second]
+      const writes: string[] = []
+      const output = createTerminalOutputCredit({
+        send: (data) => writes.push(data),
+        sendRecoverySnapshot: () => snapshots.shift()!
+      })
+      const flood = 'x'.repeat(1024 * 1024)
+      output.deliver(flood)
+      writes.length = 0
+      output.deliver(before, { seq: before.length, rawLength: before.length })
+      output.recoverHeldOutput()
+      output.acknowledge(flood.length)
+      const withdraw = (): void => output.deliver('l', { seq: before.length + 1, rawLength: 1 })
+      if (scenario !== 'same cut') {
+        withdraw()
+      }
+      if (burst) {
+        output.deliver(burst, { seq: before.length + 1 + burst.length, rawLength: burst.length })
+      }
+      output.recoverHeldOutput()
+      await first
+      await second
+      if (scenario === 'same cut') {
+        withdraw()
+      }
+      output.dispose()
+      expect(writes.join('')).toBe('\x1b[?2031h\x1b[?2031l')
+    }
+  )
 
   it('lets a buffered chunk that crosses the snapshot finish the cut query', async () => {
     const beforeCut = '$ ls\r\n\x1b[6'

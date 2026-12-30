@@ -12,7 +12,8 @@ const TEST_BASENAME = new RegExp(
     // Restrict test_ to Python or fixtures/pages become tests. test_client.py remains indistinguishable from a pytest module.
     /(?:^|[/\\])test_[^./\\]*\.py/,
     /(?:^|[/\\])conftest\.py/,
-    /(?:^|[/\\])tests\.py/, // Django and unittest test modules (polls/tests.py)
+    /(?:^|[/\\])tests\.(?:py|rs)/, // Django, unittest and Rust test modules (polls/tests.py, parser/tests.rs)
+    /\.t\.sol/, // Foundry tests (Token.t.sol)
     /\.snap/
   ]
     .map((pattern) => pattern.source)

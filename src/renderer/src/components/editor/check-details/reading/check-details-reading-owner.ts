@@ -1,9 +1,6 @@
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { resolveStepOutcome } from '../../../../../../shared/source-control/checks/pr-check-step-status'
-import {
-  scrollTopCache,
-  setWithLRU
-} from '@/components/editor/model-lifetime/retention/editor-view-state-cache'
+import { scrollTopCache, setWithLRU } from '@/lib/editor/view-state/editor-view-state-cache'
 import {
   cancelCheckReadingIntents,
   checkDetailsReadingKey,
@@ -11,7 +8,7 @@ import {
   checkLogDigest,
   checkReadingLogKey,
   claimCheckReadingIntent
-} from './check-details-reading-cache'
+} from '@/lib/editor/view-state/check-details-reading-cache'
 
 type ReadingStore = {
   getState(): { openFiles: OpenFile[] }

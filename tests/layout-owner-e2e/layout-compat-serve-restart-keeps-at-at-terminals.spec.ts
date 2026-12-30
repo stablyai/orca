@@ -14,7 +14,7 @@ import {
   readUntil,
   sessionTabsBaseline
 } from './helpers/layout-compat-baseline'
-import { readTerminalAccessibilityText } from './helpers/terminal-accessibility-tree'
+import { readTerminalAccessibilityText } from '../e2e/terminal/input/terminal-accessibility-tree'
 import type { RuntimeTerminalCreate } from '../../src/shared/terminal/runtime/runtime-terminal-create-contract'
 
 const PANE = '.pane[data-leaf-id]:visible'

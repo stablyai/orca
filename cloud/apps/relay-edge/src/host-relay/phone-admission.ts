@@ -2,7 +2,10 @@
 // the host to attach to, and confirms it once the host's data socket has.
 import nacl from 'tweetnacl'
 import { RELAY_CLOSE_CODE } from '../../../../packages/relay-contract/src/close-codes'
-import { MAX_EARLY_E2EE_HEADER_BYTES, RELAY_HOST_CAPABILITY_EARLY_E2EE_HELLO } from '../../../../packages/relay-contract/src/control-messages'
+import {
+  MAX_EARLY_E2EE_HEADER_BYTES,
+  RELAY_HOST_CAPABILITY_EARLY_E2EE_HELLO
+} from '../../../../packages/relay-contract/src/control-messages'
 import type { RelayHello } from '../../../../packages/relay-contract/src/credential-messages'
 import { RELAY_PROTOCOL_LIMITS } from '../../../../packages/relay-contract/src/protocol-limits'
 import { b64url } from '../bytes'
@@ -21,7 +24,13 @@ import type { ObjectAlarm } from './object-alarm'
 import type { PhoneSlots } from './phone-slots'
 
 export type AuthorizeResult =
-  | { ok: true; connTicket: string; generation: number; e2eeHelloSent?: boolean; hostPlace?: string }
+  | {
+      ok: true
+      connTicket: string
+      generation: number
+      e2eeHelloSent?: boolean
+      hostPlace?: string
+    }
   | { ok: false; code: number; reason?: string }
 export type ConfirmResult = { ok: true; hello: RelayHello } | { ok: false; code: number }
 
@@ -37,34 +46,54 @@ type AdmissionNeeds = {
   alarm: Pick<ObjectAlarm, 'reschedule'>
 }
 
-const hostFull = (conns: Conns) => Object.keys(conns).length >= RELAY_PROTOCOL_LIMITS.maxConnectionsPerHost
+const hostFull = (conns: Conns) =>
+  Object.keys(conns).length >= RELAY_PROTOCOL_LIMITS.maxConnectionsPerHost
 
 export class PhoneAdmission {
-  constructor(private readonly env: Env, private readonly needs: AdmissionNeeds) {}
+  constructor(
+    private readonly env: Env,
+    private readonly needs: AdmissionNeeds
+  ) {}
 
   // Same order and answers as a cell (host-session-registry acceptClient): one device read for a
   // resume token, else the invite/reservation path; a refused token is 4401; a valid invite between
   // tries is 4429; a missing seat is 4409 when the assignment names another cell, else 4404; a full
   // host is 4429. Database failures answer 4503, never 4401.
-  async authorize(connId: string, credentialToken: string, e2eeHello?: string): Promise<AuthorizeResult> {
+  async authorize(
+    connId: string,
+    credentialToken: string,
+    e2eeHello?: string
+  ): Promise<AuthorizeResult> {
     const { sockets, liveness, database, connections, slots, alarm } = this.needs
     const hostId = parseConnId(connId)?.relayHostId
-    if (!hostId) { return { ok: false, code: RELAY_CLOSE_CODE.BAD_OUTER_CREDENTIAL } }
+    if (!hostId) {
+      return { ok: false, code: RELAY_CLOSE_CODE.BAD_OUTER_CREDENTIAL }
+    }
     let reservation: CredentialReservation | typeof INVITE_BUSY | null
     try {
       const found = await database.backend.lookupResume(hostId, credentialToken)
-      if (found.outcome === 'refused') { return { ok: false, code: RELAY_CLOSE_CODE.BAD_OUTER_CREDENTIAL } }
+      if (found.outcome === 'refused') {
+        return { ok: false, code: RELAY_CLOSE_CODE.BAD_OUTER_CREDENTIAL }
+      }
       reservation =
-        found.outcome === 'resume' ? found.reservation : await database.backend.reserveCredential(hostId, credentialToken)
+        found.outcome === 'resume'
+          ? found.reservation
+          : await database.backend.reserveCredential(hostId, credentialToken)
     } catch {
       return { ok: false, code: RELAY_CLOSE_CODE.DRAINING }
     }
-    if (!reservation) { return { ok: false, code: RELAY_CLOSE_CODE.BAD_OUTER_CREDENTIAL } }
-    if (reservation === INVITE_BUSY) { return { ok: false, code: RELAY_CLOSE_CODE.LIMIT_EXCEEDED } }
+    if (!reservation) {
+      return { ok: false, code: RELAY_CLOSE_CODE.BAD_OUTER_CREDENTIAL }
+    }
+    if (reservation === INVITE_BUSY) {
+      return { ok: false, code: RELAY_CLOSE_CODE.LIMIT_EXCEEDED }
+    }
     // A keepalive host may have died unnoticed (no alarm watches an idle one): probe it first.
     await liveness.probeSilent()
     let control = sockets.active()
-    if (!seats(control, reservation)) { return this.refuseUnseated(control, reservation) }
+    if (!seats(control, reservation)) {
+      return this.refuseUnseated(control, reservation)
+    }
     let conns = await connections.read()
     if (hostFull(conns)) {
       let recordReclaimed = () => {}
@@ -73,7 +102,9 @@ export class PhoneAdmission {
       if (hostFull(conns)) {
         const full = conns
         // Re-read after it: another phone may have taken the freed slot meanwhile.
-        if (await slots.reclaimOwn(reservation, conns, details)) { conns = await connections.read() }
+        if (await slots.reclaimOwn(reservation, conns, details)) {
+          conns = await connections.read()
+        }
         const { place } = control.a
         if (hostFull(conns)) {
           slots.recordFull('refused', reservation, full, details, place)
@@ -84,7 +115,9 @@ export class PhoneAdmission {
       }
       // The control may have closed, rebound or been replaced during the calls above.
       control = sockets.active()
-      if (!seats(control, reservation)) { return this.refuseUnseated(control, reservation) }
+      if (!seats(control, reservation)) {
+        return this.refuseUnseated(control, reservation)
+      }
       recordReclaimed()
     }
     slots.settlePick(connId)
@@ -107,7 +140,9 @@ export class PhoneAdmission {
       ...(e2eeHelloSent ? { e2eeHello } : {})
     })
     // The first phone of a keepalive host arms its silence check (reschedule).
-    if (sockets.keepalive(control.a)) { await alarm.reschedule() }
+    if (sockets.keepalive(control.a)) {
+      await alarm.reschedule()
+    }
     return {
       ok: true,
       connTicket,
@@ -119,7 +154,11 @@ export class PhoneAdmission {
 
   // Persists the connection basis (what device-resume-confirm and install read later), then
   // answers the phone's relay-hello.
-  async confirm(connId: string, generation: number, e2eeHelloForwarded: boolean): Promise<ConfirmResult> {
+  async confirm(
+    connId: string,
+    generation: number,
+    e2eeHelloForwarded: boolean
+  ): Promise<ConfirmResult> {
     const { sockets, database, connections } = this.needs
     const conns = await connections.read()
     const conn = conns[connId]
@@ -131,9 +170,16 @@ export class PhoneAdmission {
     }
     const r = conn.reservation
     const deadline =
-      r.credentialKind === 'resume' ? Date.now() + RELAY_PROTOCOL_LIMITS.resumeConfirmationDeadlineMs : r.leaseExpiresAt
+      r.credentialKind === 'resume'
+        ? Date.now() + RELAY_PROTOCOL_LIMITS.resumeConfirmationDeadlineMs
+        : r.leaseExpiresAt
     try {
-      await database.backend.recordConnectionBasis({ ...r, basisConnId: connId, owningControlGeneration: generation, deadline })
+      await database.backend.recordConnectionBasis({
+        ...r,
+        basisConnId: connId,
+        owningControlGeneration: generation,
+        deadline
+      })
     } catch {
       delete conns[connId]
       await connections.save(conns)
@@ -145,8 +191,16 @@ export class PhoneAdmission {
     return { ok: true, hello: relayHello(r, e2eeHelloForwarded) }
   }
 
-  private async refuseUnseated(control: Control | null, reservation: CredentialReservation): Promise<AuthorizeResult> {
-    const why = !control || control.a.generation === undefined ? 'no_control' : !authActive(control.a) ? 'auth_expired' : 'user_mismatch'
+  private async refuseUnseated(
+    control: Control | null,
+    reservation: CredentialReservation
+  ): Promise<AuthorizeResult> {
+    const why =
+      !control || control.a.generation === undefined
+        ? 'no_control'
+        : !authActive(control.a)
+          ? 'auth_expired'
+          : 'user_mismatch'
     metric(this.env, 'phone_unseated', 1, why, [], '', control?.a.place)
     await this.needs.database.backend.failReservation(reservation).catch(() => {})
     return this.missedSeat(reservation)
@@ -155,14 +209,23 @@ export class PhoneAdmission {
   private async missedSeat(reservation: CredentialReservation): Promise<AuthorizeResult> {
     let elsewhere: boolean
     try {
-      elsewhere = await this.needs.database.backend.assignedElsewhere(reservation.userId, reservation.relayHostId)
+      elsewhere = await this.needs.database.backend.assignedElsewhere(
+        reservation.userId,
+        reservation.relayHostId
+      )
     } catch {
       // As the cells: an unreadable row sends the phone to its director rather than pinning it.
       elsewhere = true
     }
-    if (elsewhere) { return { ok: false, code: RELAY_CLOSE_CODE.WRONG_CELL } }
+    if (elsewhere) {
+      return { ok: false, code: RELAY_CLOSE_CODE.WRONG_CELL }
+    }
     const session = await this.needs.session.read()
-    return { ok: false, code: RELAY_CLOSE_CODE.HOST_OFFLINE, reason: rememberedCloseReason(session) ?? GENERIC_REJECT_REASON }
+    return {
+      ok: false,
+      code: RELAY_CLOSE_CODE.HOST_OFFLINE,
+      reason: rememberedCloseReason(session) ?? GENERIC_REJECT_REASON
+    }
   }
 
   // A conn-open the seat cannot take (its socket is closing) is otherwise silent until the phone's attach deadline.
@@ -170,7 +233,15 @@ export class PhoneAdmission {
     try {
       ws.send(JSON.stringify(payload))
     } catch (error) {
-      metric(this.env, 'conn_open_send_failed', 1, error instanceof Error ? error.name : 'unknown', [], '', this.needs.sockets.attachment(ws)?.place)
+      metric(
+        this.env,
+        'conn_open_send_failed',
+        1,
+        error instanceof Error ? error.name : 'unknown',
+        [],
+        '',
+        this.needs.sockets.attachment(ws)?.place
+      )
     }
   }
 }
@@ -187,7 +258,9 @@ function seats(control: Control | null, reservation: CredentialReservation): con
 
 function relayHello(r: CredentialReservation, e2eeHelloForwarded: boolean): RelayHello {
   const forwarded = e2eeHelloForwarded ? { e2eeHelloForwarded: true as const } : {}
-  if (r.credentialKind !== 'resume') { return { ok: true, credentialKind: 'invite', leaseExpiresAt: r.leaseExpiresAt, ...forwarded } }
+  if (r.credentialKind !== 'resume') {
+    return { ok: true, credentialKind: 'invite', leaseExpiresAt: r.leaseExpiresAt, ...forwarded }
+  }
   return {
     ok: true,
     credentialKind: 'resume',

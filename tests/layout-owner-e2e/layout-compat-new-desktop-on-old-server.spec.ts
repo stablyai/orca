@@ -28,7 +28,7 @@ import { isFrameDrawn } from './helpers/paired-desktop-server-layout'
 import { readPairedPaneContent } from './helpers/paired-host-terminal'
 import { LAYOUT_REMOTE_CLIENT_CAPABILITY } from './helpers/paired-server-new-path-probes'
 import { focusActiveTerminalInput } from './helpers/terminal'
-import { readTerminalAccessibilityText } from './helpers/terminal-accessibility-tree'
+import { readTerminalAccessibilityText } from '../e2e/terminal/input/terminal-accessibility-tree'
 import { setPaneTitleFromHeader } from './helpers/terminal-restart-persistence'
 
 const PANE = '.pane[data-leaf-id]:visible'

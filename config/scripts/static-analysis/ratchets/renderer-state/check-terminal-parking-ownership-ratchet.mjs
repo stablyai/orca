@@ -24,10 +24,7 @@ const ROOTS = new Map([
     `${RENDERER}components/terminal/workspace-mounting/terminal-parking-pass-candidates.ts`,
     ['collectTerminalParkingPassCandidates']
   ],
-  [
-    `${RENDERER}components/terminal/workspace-mounting/split-group-mount.ts`,
-    ['anyMountedWorktreeHasLayout']
-  ],
+  [`${RENDERER}store/terminals/mounting/split-group-mount.ts`, ['anyMountedWorktreeHasLayout']],
   [
     `${RENDERER}components/terminal-pane/parking/lifecycle/use-parked-terminal-watcher-synchronization.ts`,
     ['useParkedTerminalWatcherSynchronization']

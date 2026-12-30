@@ -104,14 +104,16 @@ export function useTabDragHoverPreview({
       }
 
       const state = useAppStore.getState()
-      const splitTarget = resolveActivePaneColumnSplitTarget({
-        event,
-        groupsByWorktree: state.groupsByWorktree,
-        layoutByWorktree: state.layoutByWorktree,
-        worktreeId,
-        getDragPointer,
-        geometry: dragGeometryRef.current
-      })
+      const splitTarget = isTabOutsideRef.current
+        ? null
+        : resolveActivePaneColumnSplitTarget({
+            event,
+            groupsByWorktree: state.groupsByWorktree,
+            layoutByWorktree: state.layoutByWorktree,
+            worktreeId,
+            getDragPointer,
+            geometry: dragGeometryRef.current
+          })
       updateHoveredDropTargetFromSplit(splitTarget)
       if (splitTarget || isTabOutsideRef.current) {
         tabInsertion.clear()

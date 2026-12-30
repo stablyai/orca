@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
-import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
+import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store/index'
 import { appStoreActions } from '@/store/actions'
@@ -200,6 +200,7 @@ export function useSidebarRevealRequests(args: {
       revealWorktreeInSidebar(currentSidebarWorktreeId, {
         behavior: 'smooth',
         highlight: true,
+        unfoldSection: true,
         beginRename: (detail as { beginRename?: boolean } | undefined)?.beginRename === true,
         executionHostId: currentSidebarExecutionHostId ?? undefined
       })

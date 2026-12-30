@@ -16,6 +16,13 @@ const MAX_INVITE_TTL_MS = 10 * 60 * 1000
 // Cell-stamped expiry needs skew leeway or an ahead cell clock invalidates every invite (as with host-proof freshness).
 const INVITE_EXPIRY_CLOCK_SKEW_MS = 30 * 1000
 
+export function isPairingInviteFresh(inviteExpiresAt: number, now: number): boolean {
+  return (
+    inviteExpiresAt > now &&
+    inviteExpiresAt <= now + MAX_INVITE_TTL_MS + INVITE_EXPIRY_CLOCK_SKEW_MS
+  )
+}
+
 function isCanonicalHttpsOrigin(value: string): boolean {
   if (
     value.length > PAIRING_RELAY_URL_MAX_CHARACTERS ||
@@ -64,13 +71,10 @@ export function createPairingOfferSchema(now: () => number = () => Date.now()) {
     inviteExpiresAt: z
       .number()
       .int()
-      .refine((value) => {
-        const currentTime = now()
-        return (
-          value > currentTime &&
-          value <= currentTime + MAX_INVITE_TTL_MS + INVITE_EXPIRY_CLOCK_SKEW_MS
-        )
-      }, 'Expected a future invite expiry no more than 10 minutes away')
+      .refine(
+        (value) => isPairingInviteFresh(value, now()),
+        'Expected a future invite expiry no more than 10 minutes away'
+      )
   })
 
   return z

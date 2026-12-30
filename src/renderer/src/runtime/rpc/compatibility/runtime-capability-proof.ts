@@ -22,14 +22,15 @@ export async function runtimeEnvironmentSupportsCapability(
   environmentId: string,
   capability: RuntimeCapability,
   timeoutMs?: number,
-  admissionSignal?: AbortSignal
+  admissionSignal?: AbortSignal,
+  background?: boolean
 ): Promise<boolean> {
   const { supported } = await resolveRuntimeEnvironmentCapabilities(
     environmentId,
     [capability],
     timeoutMs,
     undefined,
-    { admissionSignal }
+    { admissionSignal, background }
   )
   return supported[0]
 }
@@ -85,7 +86,11 @@ async function resolveRuntimeEnvironmentCapabilities(
   capabilities: readonly RuntimeCapability[],
   timeoutMs?: number,
   optional: readonly RuntimeCapability[] = [],
-  { admissionSignal, wake }: { admissionSignal?: AbortSignal; wake?: boolean } = {}
+  {
+    admissionSignal,
+    wake,
+    background
+  }: { admissionSignal?: AbortSignal; wake?: boolean; background?: boolean } = {}
 ): Promise<{ supported: boolean[]; status: RuntimeStatus }> {
   const readSupported = (status: RuntimeStatus) =>
     capabilities.map(
@@ -154,7 +159,7 @@ async function resolveRuntimeEnvironmentCapabilities(
   }
   throwIfSignalAborted(admissionSignal)
   const status = await waitForPromiseWithSignal(
-    getRuntimeEnvironmentStatus(trimmed, timeoutMs, wake),
+    getRuntimeEnvironmentStatus(trimmed, timeoutMs, wake, background),
     admissionSignal
   )
   const supported = readSupported(status)

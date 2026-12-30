@@ -137,8 +137,8 @@ function getRepositorySearchParts(
     : {
         title: t('auto.components.settings.repository.search.7a89e2dc09', 'Project runtime'),
         description: t(
-          'auto.components.settings.repository.search.projectRuntimeDescription',
-          'Choose whether this project runs on Windows or WSL.'
+          'settings.repository.projectRuntimeWhere',
+          'Choose where this project’s terminals and agents run.'
         ),
         keywords: searchKeywords(
           [

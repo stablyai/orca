@@ -91,8 +91,8 @@ export function wslMoveOrchestratorLine(
     return {
       kind: 'distro-replaced',
       text: t(
-        'wslMove.orchestrator.distroReplaced',
-        '{{distro}} was replaced or restored since your projects moved to it. Move them to its host, or remove the host from Orca. Nothing in the distro is deleted.',
+        'wslMove.orchestrator.distroReplacedOrImported',
+        '{{distro}} was replaced, restored or imported again since Orca last used it. If it is the distro you want, choose Move to host and your projects go on there. If not, remove the host from Orca. Nothing in the distro is deleted.',
         { distro: record.distro }
       )
     }
@@ -183,6 +183,19 @@ function waitingLine(
   if (!record.userAsked && !(host.hasMovableProjects && isWslMoveFailingRepeatedly(record))) {
     return null
   }
+  // That try did what it could: this one's projects move next, now that the earlier move is done.
+  if (state.kind === 'backoff' && state.reason === 'wsl_move_finished_earlier_move') {
+    return host.hasMovableProjects
+      ? {
+          kind: 'waiting',
+          text: t(
+            'wslMove.orchestrator.finishedEarlierMove',
+            'Orca finished an earlier move to the {{distro}} host. Choose Check again to move the remaining projects now.',
+            { distro }
+          )
+        }
+      : null
+  }
   const connected = host.connection === 'connected'
   // `waits`: an earlier move or the window held this one up, so no try of it failed.
   const heldUp = state.kind === 'backoff' && state.waits !== undefined
@@ -191,7 +204,7 @@ function waitingLine(
     const detail =
       connectFailed && host.failure !== undefined
         ? host.failure
-        : connected
+        : connected || state.reason === 'wsl_move_distro_unverified'
           ? wslMoveFailureReason(state, distro, t)
           : state.error && wslFailureWithoutCommand(state.error)
     return {

@@ -4,7 +4,7 @@ import { isTerminalLinkActionActivation } from '@/components/terminal-pane/links
 import { useAppStore } from '@/store/index'
 import { createNativeChatFileHref } from '../../../../../../shared/native-chat/file-access/native-chat-href-routing'
 import { isChatAttachmentStorePath } from '../../../../../../shared/native-chat/attachments/native-chat-text-attachment-references'
-import { isHtmlFilePath } from '../../../terminal-pane/links/files/local-html-file-destinations'
+import { isHtmlFilePath } from '@/lib/files/open/local-html-file-destinations'
 import { nativeChatPlainLinkClickBehavior } from '../../links/actions/native-chat-link-click-behavior'
 
 export type ChatAttachmentClickTarget = {

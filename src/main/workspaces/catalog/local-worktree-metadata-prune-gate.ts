@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { splitWorktreeId } from '../../../shared/worktree/id'
+import { splitWorktreeId } from '#shared/worktree/id'
 import { getPersistedWorktreeOwnerId } from '../../persistence/restoring-sessions/session-worktree-ownership'
 import {
   recordLocalWorktreeMetadataPruneBump,

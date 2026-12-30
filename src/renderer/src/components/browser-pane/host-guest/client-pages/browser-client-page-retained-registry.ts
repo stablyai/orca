@@ -16,7 +16,7 @@ import {
   readBrowserClientPageAttachedGuestId
 } from './browser-client-page-retained-elements'
 import { browserClientPageRetainedKey } from './browser-client-page-retained-key'
-import { retireBrowserGuestMetadata } from '../metadata/browser-guest-metadata-cache'
+import { retireBrowserGuestMetadata } from '@/lib/browser/guest/browser-guest-metadata-cache'
 import {
   resolveBrowserClientPageRetainedLimits,
   type BrowserClientPageRetainedLimits,

@@ -25,11 +25,11 @@ import {
   getDaemonSocketPath,
   getDaemonTokenPath
 } from '../../../../src/main/daemon/launch/daemon-spawner'
-import { daemonJitDownloadUrl } from '../../../../src/main/runtime/daemon-jit-download'
+import { daemonJitDownloadUrl } from '../../../../src/main/bun-runtime/daemon-jit-download'
 import {
   setBunAotFallbackObserver,
   setBunAotReadyObserver
-} from '../../../../src/main/runtime/bun-aot-runtime-health'
+} from '../../../../src/main/bun-runtime/bun-aot-runtime-health'
 import { setAppEnvironment } from '../../../../src/shared/app-lifecycle/app-environment'
 import {
   resolveDaemonJitRuntimePath,

@@ -115,6 +115,12 @@ export type StructuredAgentSessionEndedEvent = {
 export type StructuredAgentSessionOptionsReportedEvent =
   ProviderOpen.StructuredAgentSessionProviderOpenResult & {
     type: 'options-reported'
+    /** A live command changed the selection, conditional on the prior input still being current. */
+    commandSelection?: {
+      clientMessageId: string
+      previous: { model: string; effort?: string }
+      next: { model?: string; effort?: string }
+    }
     sessionId: string
     fence: number
     acquisitionGeneration: string
@@ -242,6 +248,8 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
   }): Promise<{ ok: true } | { ok: false; rejected: string; goalsDisabled?: true }>
   /** Derive unanswered retained work from the live child; false without one. */
   holdsDispatch?(sessionId: string): boolean
+  /** Settles once a usage limit's missing reset for `turnItemId` was read or given up on. */
+  usageLimitResetRead?(sessionId: string, turnItemId: string): Promise<void> | undefined
   /** Fresh answer before an idle stop: provider-declared work keeps the child; undefined has none to ask. */
   confirmIdle?(sessionId: string): Promise<AgentSessionIdleConfirmation> | undefined
   /** Settle provider child work whose process exited or idle hold elapsed; true when new evidence was queued. */
@@ -253,8 +261,9 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
   /** The live agent takes another send now though earlier ones are still unread: it reads every
    *  waiting send together. Otherwise later sends wait for the earlier one's turn. */
   takesSendNow?(sessionId: string): boolean
-  /** Model-step queue boundary while background work keeps a prompt open: `'drain'` drains queued
-   *  follow-ups now; `'hold'` keeps later mail behind boundary-eligible follow-ups until it settles. */
+  /** Model-step queue boundary while background work keeps a prompt open, or while the provider
+   *  runs turns of its own back to back: `'drain'` drains queued follow-ups now; `'hold'` keeps
+   *  later mail behind boundary-eligible follow-ups until it settles. */
   queueBoundaryState?(sessionId: string): 'drain' | 'hold' | undefined
   /** The live child opened in another approval mode than requested and this input picks another model. */
   requiresModelTransitionRestart?(input: {
@@ -388,4 +397,4 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
 
 export type RestartAccountCheck = (key: string | undefined, apiKey?: boolean) => boolean
 /** `cardId`: the queued card a restart send became, which keeps it through each redelivery. */
-export type RestartSelection = { messageId: string; cardId?: string; current: RestartAccountCheck }
+export type { RestartSelection } from '../host/structured-agent-session-account-move-transition'

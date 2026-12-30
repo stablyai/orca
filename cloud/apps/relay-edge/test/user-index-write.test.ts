@@ -2,7 +2,15 @@
 // sent from the object's alarm, retried until the index acknowledges. Off without the director.
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { USER_INDEX_PENDING_KEY, USER_INDEX_RETRY_MIN_MS } from '../src/user-index'
-import { DIRECTOR_URL, DIRECTOR_VARS, baseEnv, hostNamespace, relaySigner, stubObjectGlobals, type RelaySigner } from './director-fixture'
+import {
+  DIRECTOR_URL,
+  DIRECTOR_VARS,
+  baseEnv,
+  hostNamespace,
+  relaySigner,
+  stubObjectGlobals,
+  type RelaySigner
+} from './director-fixture'
 
 vi.mock('cloudflare:workers', () => ({
   DurableObject: class {
@@ -38,18 +46,31 @@ function edge(vars: Record<string, unknown> = DIRECTOR_VARS) {
       const index = users.namespace.get(id)
       const call = async (op: () => Promise<void>) => {
         control.calls += 1
-        if (control.failing) { throw new Error('index unreachable') }
+        if (control.failing) {
+          throw new Error('index unreachable')
+        }
         await op()
       }
-      return { add: (relayHostId: string) => call(() => index.add(relayHostId)), remove: (relayHostId: string) => call(() => index.remove(relayHostId)) }
+      return {
+        add: (relayHostId: string) => call(() => index.add(relayHostId)),
+        remove: (relayHostId: string) => call(() => index.remove(relayHostId))
+      }
     }
   }
   const host = () => hosts.namespace.get(HOST)
   const hostState = () => hosts.objects.get(HOST)!.state
-  const listed = async (userId: string) => (await users.namespace.get(userId).list()).map((h) => h.relayHostId)
+  const listed = async (userId: string) =>
+    (await users.namespace.get(userId).list()).map((h) => h.relayHostId)
   const assign = async (user: string) => {
     const token = await signer.mint({ user, host: HOST })
-    const response = await worker.fetch(new Request(`${DIRECTOR_URL}/v1/assign`, { method: 'POST', headers: { authorization: `Bearer ${token}` }, body: JSON.stringify({ v: 1, relayHostId: HOST }) }), env)
+    const response = await worker.fetch(
+      new Request(`${DIRECTOR_URL}/v1/assign`, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${token}` },
+        body: JSON.stringify({ v: 1, relayHostId: HOST })
+      }),
+      env
+    )
     expect(response.status).toBe(200)
   }
   // As the runtime runs it: the alarm that fired is no longer set while its handler runs.
@@ -65,7 +86,10 @@ describe('erasure index writes from the director assign', () => {
     const e = edge()
     await e.assign('user-1')
     expect(e.control.calls).toBe(0)
-    expect(e.hostState().kv.get(USER_INDEX_PENDING_KEY)).toMatchObject({ relayHostId: HOST, ops: { 'user-1': 'add' } })
+    expect(e.hostState().kv.get(USER_INDEX_PENDING_KEY)).toMatchObject({
+      relayHostId: HOST,
+      ops: { 'user-1': 'add' }
+    })
     // The first attempt is due at once.
     expect(await e.hostState().ctx.storage.getAlarm()).toBeLessThanOrEqual(Date.now() + 1)
     await e.fire()
@@ -81,10 +105,14 @@ describe('erasure index writes from the director assign', () => {
     await e.assign('user-1')
     await e.fire()
     // The legacy director gave the host to user-2, and the backfill indexed that row.
-    await e.host().adminAssign({ userId: 'user-2', relayHostId: HOST, cellId: 'edge', assignmentEpoch: 2 })
+    await e
+      .host()
+      .adminAssign({ userId: 'user-2', relayHostId: HOST, cellId: 'edge', assignmentEpoch: 2 })
     await e.users.namespace.get('user-2').add(HOST)
     await e.assign('user-3')
-    expect(e.hostState().kv.get(USER_INDEX_PENDING_KEY)).toMatchObject({ ops: { 'user-1': 'remove', 'user-2': 'remove', 'user-3': 'add' } })
+    expect(e.hostState().kv.get(USER_INDEX_PENDING_KEY)).toMatchObject({
+      ops: { 'user-1': 'remove', 'user-2': 'remove', 'user-3': 'add' }
+    })
     await e.fire()
     expect(await e.listed('user-1')).toEqual([])
     expect(await e.listed('user-2')).toEqual([])
@@ -98,7 +126,11 @@ describe('erasure index writes from the director assign', () => {
     await e.assign('user-1')
     await e.fire()
     const pending = e.hostState().kv.get(USER_INDEX_PENDING_KEY)
-    expect(pending).toMatchObject({ ops: { 'user-1': 'add' }, attempts: 1, retryAt: Date.now() + USER_INDEX_RETRY_MIN_MS })
+    expect(pending).toMatchObject({
+      ops: { 'user-1': 'add' },
+      attempts: 1,
+      retryAt: Date.now() + USER_INDEX_RETRY_MIN_MS
+    })
     expect(await e.hostState().ctx.storage.getAlarm()).toBe(Date.now() + USER_INDEX_RETRY_MIN_MS)
     // Not due yet: no call.
     const calls = e.control.calls

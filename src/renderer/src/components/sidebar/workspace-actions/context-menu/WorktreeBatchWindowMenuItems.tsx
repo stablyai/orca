@@ -6,6 +6,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useBots } from '@/lib/bot-catalog'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
+  canMoveBetweenWindows,
   claimWindowItems,
   currentWindowKey,
   focusWindowByKey,
@@ -31,10 +32,7 @@ export function WorktreeBatchWindowMenuItems({
   disabled?: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const supportsWindows =
-    typeof window !== 'undefined' &&
-    Boolean(window.api?.ownership) &&
-    typeof window.api?.runtime?.call === 'function'
+  const supportsWindows = canMoveBetweenWindows()
   const repos = useAppStoreKey('repos')
   const repoMap = useMemo(() => new Map(repos.map((repo) => [repo.id, repo])), [repos])
   const defaultHostId = LOCAL_EXECUTION_HOST_ID

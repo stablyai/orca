@@ -1,4 +1,8 @@
+import { mkdir, mkdtemp, rm, stat, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { reclaimOrphanedMaintenanceLock } from './orphaned-maintenance-lock'
 import {
   hasCustomGitExecPath,
   isDefaultObjectsPath,
@@ -137,5 +141,20 @@ describe('isGitAutoMaintenanceDisabled & withoutLegacyGitConfigEnv', () => {
     expect(normalizeRepoCommonDirKey('C:/Repo/.git/')).toBe(
       normalizeRepoCommonDirKey('c:\\repo\\.git')
     )
+  })
+})
+
+describe('reclaimOrphanedMaintenanceLock', () => {
+  it('keeps a lock taken since boot, whose owner may still be deleting packs', async () => {
+    const commonDir = await mkdtemp(join(tmpdir(), 'orca-maintenance-lock-'))
+    try {
+      await mkdir(join(commonDir, 'objects'))
+      const lock = join(commonDir, 'objects', 'maintenance.lock')
+      await writeFile(lock, '')
+      expect(await reclaimOrphanedMaintenanceLock(commonDir)).toBe(false)
+      expect((await stat(lock)).isFile()).toBe(true)
+    } finally {
+      await rm(commonDir, { recursive: true, force: true })
+    }
   })
 })

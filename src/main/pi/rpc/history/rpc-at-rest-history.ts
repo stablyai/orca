@@ -111,6 +111,7 @@ export function createPiAtRestHistory() {
           readView: (history, signal) =>
             readPiHistoryJournalView(history, new Set([sessionFile]), signal),
           prepare: async ({ view, history, check, yieldTurn, signal }) => {
+            complete = false
             const header = await readPiSessionHeader(sessionFile).catch(() => null)
             if (
               !header ||

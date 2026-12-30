@@ -26,6 +26,7 @@ export function getLocalWorktreeScanGeneration(repoId: string): number {
 }
 
 const routeInputListeners = new Set<() => void>()
+const bumpedRepoListeners = new Set<(repoId: string) => void>()
 const forgottenRepoListeners = new Set<(repoId: string) => void>()
 let routeInputsRevision = 0
 let routeInputNotificationQueued = false
@@ -33,6 +34,10 @@ let routeInputNotificationQueued = false
 /** Repo, project and runtime-setting writes change which route runs a repo's Git; listeners run after the write. */
 export function onWorktreeRouteInputsChanged(listener: () => void): void {
   routeInputListeners.add(listener)
+}
+
+export function onLocalWorktreeScanGenerationBumped(listener: (repoId: string) => void): void {
+  bumpedRepoListeners.add(listener)
 }
 
 export function onLocalWorktreeScanGenerationForgotten(listener: (repoId: string) => void): void {
@@ -61,6 +66,9 @@ export function bumpLocalWorktreeScanGeneration(repoId: string): void {
   generationByRepoId.set(repoId, ++generationSequence)
   mutationRevision += 1
   markWorktreeRouteInputsChanged()
+  for (const listener of bumpedRepoListeners) {
+    listener(repoId)
+  }
 }
 
 export function forgetLocalWorktreeScanGeneration(repoId: string): void {

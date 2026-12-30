@@ -1,14 +1,22 @@
-import type { GitUpstreamStatus } from '../../../../shared/git/status/git-status-types'
-import type { GitUpstreamDivergedProbeMode } from '../../../../shared/git/remotes/git-upstream-status'
-import type { GitPushTarget } from '../../../../shared/worktree/types'
+import type { GitUpstreamStatus } from '#shared/git/status/git-status-types'
+import type { GitUpstreamDivergedProbeMode } from '#shared/git/remotes/git-upstream-status'
+import type { GitPushTarget } from '#shared/worktree/types'
 import {
   InFlightPromiseDedupe,
   stableInFlightKey
-} from '../../../../shared/concurrency/in-flight-promise-dedupe'
+} from '#shared/concurrency/in-flight-promise-dedupe'
 
 /** Fix key order for JSON.stringify and make new push-target fields fail the exhaustive type check. */
 function pushTargetKeyParts(pushTarget: GitPushTarget): readonly unknown[] {
-  const { remoteName, branchName, remoteUrl, remoteCreated, localBranchName, ...rest } = pushTarget
+  const {
+    remoteName,
+    branchName,
+    remoteUrl,
+    remoteCreated,
+    localBranchName,
+    formerBranchTip,
+    ...rest
+  } = pushTarget
   const exhaustive: Record<string, never> = rest
   void exhaustive
   return [
@@ -17,7 +25,8 @@ function pushTargetKeyParts(pushTarget: GitPushTarget): readonly unknown[] {
     branchName,
     remoteUrl ?? null,
     remoteCreated ?? null,
-    localBranchName ?? null
+    localBranchName ?? null,
+    formerBranchTip ?? null
   ]
 }
 

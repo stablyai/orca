@@ -13,6 +13,9 @@ import type {
   EditorPanelFileContentLoader,
   OutstandingDiffRead
 } from './editor-panel-content-types'
+import { takeRecentFilePickWake } from '@/lib/workspace/activation/workspace-switch-user-act'
+import { hasLiveRead } from './live-content-read'
+import { stampCleanTabDiskBaseline } from '../external-changes/editor-clean-tab-disk-baseline'
 import { isReloadableSingleFileDiffTab } from './editor-panel-diff-reload'
 import type { EditorPanelDiffContentLoader } from './useEditorPanelDiffContentLoader'
 import { useQuickOpenHistoryVisit } from '../panel/use-quick-open-history-visit'
@@ -21,13 +24,14 @@ import {
   gitDiffEncodingKey
 } from '../../../../../shared/git/diff/git-diff-encoding'
 
-// Showing a tab is a user act: its first load may start a stopped WSL distro. Re-runs from
-// polls (git status, overview views) are not, so they read without waking.
+// Only a tab the user opened or picked may start a stopped WSL distro. A tab restored at start, after
+// a reload or by a reconnect, and re-runs from polls read without waking.
 const ACTIVE_TAB_LOAD = { wakeWslDistro: true }
 
 type GitStatusByWorktree = ReturnType<typeof useAppStore.getState>['gitStatusByWorktree']
 
 type UseEditorPanelActiveTabContentLoadParams = {
+  refusalsForgotten: number
   activeFile: OpenFile | null
   selectedConflictReviewFile: OpenFile | null
   isVisible: boolean
@@ -43,17 +47,8 @@ type UseEditorPanelActiveTabContentLoadParams = {
   loadDiffContent: EditorPanelDiffContentLoader
 }
 
-// Reuse live reads across visibility changes; invalidation generations distinguish superseded reads.
-function hasLiveRead(
-  generationsById: Record<string, number>,
-  outstandingById: Record<string, number>,
-  id: string
-): boolean {
-  const generation = generationsById[id]
-  return generation !== undefined && outstandingById[id] === generation
-}
-
 export function useEditorPanelActiveTabContentLoad({
+  refusalsForgotten,
   activeFile,
   selectedConflictReviewFile,
   isVisible,
@@ -89,6 +84,8 @@ export function useEditorPanelActiveTabContentLoad({
       ? ''
       : conflictOverviewViewsKey(state, overviewWorktreeId, overviewPaths)
   )
+  // Why: any tab change drops the text of overview files that have no tab, so this must read it again.
+  const overviewContents = overviewPaths.length === 0 ? null : fileContents
   const encodingKey = useAppStoreFields(['settings'], ({ settings }) =>
     gitDiffEncodingKey(
       getGitDiffEncodingOptions(settings?.diffFileEncoding, settings?.diffGuessFileEncoding)
@@ -123,8 +120,21 @@ export function useEditorPanelActiveTabContentLoad({
       return
     }
     const tabId = selectedConflictReviewFile?.id ?? activeFile?.id ?? null
-    const load = tabId !== wokenTabIdRef.current ? ACTIVE_TAB_LOAD : undefined
+    const shown = [selectedConflictReviewFile, activeFile].filter((file) => file !== null)
+    const load =
+      tabId !== wokenTabIdRef.current &&
+      shown.some((file) => takeRecentFilePickWake(file.id, file.worktreeId))
+        ? ACTIVE_TAB_LOAD
+        : undefined
     wokenTabIdRef.current = tabId
+    const readTab = (tab: OpenFile): void => {
+      const shown = fileContents[tab.id]
+      if (shown && tab.lastKnownDiskSignature === undefined) {
+        // Shown text read before the tab existed can be edited at once, so its own version is the baseline.
+        stampCleanTabDiskBaseline(tab.id, shown, shown.diskSignature)
+      }
+      void loadFileContent(tab.filePath, tab.id, tab.worktreeId, tab.relativePath, load)
+    }
     if (activeFile?.mode === 'conflict-review' && !selectedConflictReviewFile) {
       const snapshotEntries = activeFile.conflictReview?.entries ?? []
       if (snapshotEntries.length === 0) {
@@ -150,10 +160,21 @@ export function useEditorPanelActiveTabContentLoad({
           absolutePath
         )
         // Why the view's own owner: another workspace's view must load as it would, never re-owned.
-        if (view ? needsFileRead(view.id) : needsFileRead(absolutePath)) {
-          void (view
-            ? loadFileContent(view.filePath, view.id, view.worktreeId, view.relativePath, load)
-            : loadFileContent(absolutePath, absolutePath, activeFile.worktreeId, entry.path, load))
+        // Text read for no tab is always marked stale; the overview needs only the first read.
+        if (
+          view ? needsFileRead(view.id) : !fileContents[absolutePath] && needsFileRead(absolutePath)
+        ) {
+          if (view) {
+            readTab(view)
+          } else {
+            void loadFileContent(
+              absolutePath,
+              absolutePath,
+              activeFile.worktreeId,
+              entry.path,
+              load
+            )
+          }
         }
       }
       return
@@ -168,13 +189,7 @@ export function useEditorPanelActiveTabContentLoad({
         return
       }
       if (needsFileRead(fileToLoad.id)) {
-        void loadFileContent(
-          fileToLoad.filePath,
-          fileToLoad.id,
-          fileToLoad.worktreeId,
-          fileToLoad.relativePath,
-          load
-        )
+        readTab(fileToLoad)
       }
       if (isChangesMode && needsDiffRead(fileToLoad.id, fileToLoad.isDirty)) {
         void loadDiffContent(fileToLoad, load)
@@ -198,7 +213,9 @@ export function useEditorPanelActiveTabContentLoad({
     gitStatusEntries,
     encodingKey,
     overviewViewsKey,
+    overviewContents,
     selectedDiff?.encodingKey,
-    hasSelectedDiff
+    hasSelectedDiff,
+    refusalsForgotten
   ])
 }

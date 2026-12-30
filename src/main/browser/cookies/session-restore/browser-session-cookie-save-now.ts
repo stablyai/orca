@@ -1,5 +1,5 @@
 import { session } from 'electron'
-import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import {
   flushBrowserSessionCookiesOnQuit,
   saveSessionCookies

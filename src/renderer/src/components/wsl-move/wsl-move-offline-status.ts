@@ -1,4 +1,4 @@
-/** What an offline project's menu says about its distro's move; null while nothing went wrong. */
+/** What an offline project's menu says about its distro's move; null while nothing holds it up. */
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import type { WslMoveOrchestratorRecord } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
@@ -9,7 +9,7 @@ export function wslMoveOfflineStatus(
   record: WslMoveOrchestratorRecord | undefined,
   t: Translate = translate
 ): string | null {
-  if (record?.state.kind === 'parked') {
+  if (record?.state.kind === 'parked' || record?.state.kind === 'deferred') {
     return wslMoveOrchestratorLine(record, t)?.text ?? null
   }
   if (record?.state.kind !== 'backoff' || !isWslMoveFailingRepeatedly(record)) {

@@ -26,6 +26,7 @@ import { useCalmConnectionState } from '../transport/connection/calm-connection-
 import {
   isConnectionOutage,
   verdictDisplayLabel,
+  verdictLabelBesideName,
   type ConnectionVerdict
 } from '../transport/connection/connection-health'
 import { useHostOfflineBanner } from '../components/host-connection/HostOfflineBanner'
@@ -53,9 +54,10 @@ export function HostConnectionStatus({
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const uiLocale = useMobileUiLocale()
-  const { client, catalog, connectionVerdict, connState, hostDisplay, lastConnectedAt } = controller
+  const { client, catalog, connectionVerdict, connState, hostDisplay, hostId, lastConnectedAt } =
+    controller
   // Why: a drop healed in a few seconds must not flash the host dot amber.
-  const presentedConnState = useCalmConnectionState(connState, lastConnectedAt)
+  const presentedConnState = useCalmConnectionState(connState, lastConnectedAt, hostId)
   const calmed = presentedConnState !== connState && !isErrorVerdict(connectionVerdict)
   const outage = isConnectionOutage(connectionVerdict)
   // When the shown rows were last live: the drop this document saw, else when they were read.
@@ -84,7 +86,7 @@ export function HostConnectionStatus({
       : connectionVerdict.kind === 'auth-failed'
         ? t('hostScreen.hostScreenHeader.notConnected', 'Not connected')
         : isErrorVerdict(connectionVerdict)
-          ? verdictDisplayLabel(connectionVerdict, t)
+          ? verdictLabelBesideName(connectionVerdict, t)
           : presentedConnState === 'connected'
             ? (hostDisplay.machineLine ??
               hostDisplay.descriptorLine ??

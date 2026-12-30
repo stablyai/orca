@@ -10,6 +10,7 @@ import { createStructuredChatProviderNamer } from './structured-chat-provider-na
 const FIRST_MESSAGE = 'https://example.com/issues/12 please look at this login bug'
 const FIRST_MESSAGE_NAME = 'https://example.com/issues/12 please look at…'
 const TITLE = { type: 'ai-title', aiTitle: 'Login redirect loop', sessionId: 'claude-1' }
+const NOW = Date.parse('2026-12-28T00:00:00Z')
 const REPLY = { type: 'assistant', message: { content: 'x'.repeat(1000) } }
 
 let home: string
@@ -44,6 +45,7 @@ function chat(
     provider: 'claude',
     location: { workspaceId: 'w', executionHostId: 'local', wslDistro: null },
     conversationName: FIRST_MESSAGE_NAME,
+    createdAt: NOW,
     updatedAt: 1,
     ...saved
   } as AgentSessionRecord
@@ -62,6 +64,7 @@ function chat(
         setUserConversationName: async () => ({ record, applied: false, changed: false })
       }),
       getSettings: () => ({ nativeChatAutoName: true }),
+      now: () => NOW,
       workerTaskTitle: () => null,
       readJournalFirstPrompt: async () => FIRST_MESSAGE,
       readOwnTitle: () => {
@@ -91,6 +94,15 @@ it("takes Claude's own title once, in place of the first message", async () => {
 
   await named.endTurn()
   expect(named.transcriptReads()).toBe(1)
+})
+
+it('keeps the first-message name of a chat more than a day old', async () => {
+  const session = await writtenTitle()
+  const named = chat(() => readClaudeOwnTitle(session), {
+    createdAt: NOW - 25 * 60 * 60 * 1000
+  })
+  await named.endTurn()
+  expect(named.name()).toBe(FIRST_MESSAGE_NAME)
 })
 
 it.each<[string, Partial<AgentSessionRecord>, Parameters<typeof chat>[2]]>([

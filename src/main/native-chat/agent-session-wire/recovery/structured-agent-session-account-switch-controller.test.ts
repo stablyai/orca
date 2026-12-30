@@ -58,6 +58,7 @@ it.each([
   const context = {
     now: () => now,
     sessions: new Set(ids),
+    childWorkOpen: () => false,
     serialize: (_id: string, run: () => Promise<unknown>) => run(),
     conversation: async () => ({ journal: { appendItem: async () => {} } }),
     deps: {

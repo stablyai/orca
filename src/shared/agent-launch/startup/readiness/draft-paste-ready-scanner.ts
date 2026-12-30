@@ -22,6 +22,7 @@ import {
   antigravityComposerReady,
   SGR_RUN
 } from './antigravity-composer-ready'
+import { QODER_COMPOSER_READY } from './qoder-composer-ready'
 
 // Paste mode precedes composer readiness; per-agent markers avoid guessing from output silence.
 const DECSET_BRACKETED_PASTE = '\x1b[?2004h'
@@ -130,6 +131,13 @@ const DRAFT_PASTE_READY_SIGNALS: Record<SingleSignal, DraftPasteReadySignalSpec>
     markerAnchors: [{ enter: DECSET_BRACKETED_PASTE, exit: DECRST_BRACKETED_PASTE }],
     marker: antigravityComposerReady,
     rejectedMarker: ANTIGRAVITY_SHORTCUTS_HINT,
+    quietAnchor: null
+  },
+  // Its trust and sign-in menus never draw the input box. No quiet fallback: the shell prompt's 2004h
+  // would arm it before Qoder starts (#26487). Evidence: the qoder-*.txt captures.
+  'qoder-composer-prompt': {
+    markerAnchors: [{ enter: DECSET_BRACKETED_PASTE, exit: DECRST_BRACKETED_PASTE }],
+    marker: QODER_COMPOSER_READY,
     quietAnchor: null
   },
   // Its loading spinner and mascot keep the quiet window from settling for seconds after the composer accepts paste.

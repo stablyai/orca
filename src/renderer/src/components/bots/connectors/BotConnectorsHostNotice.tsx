@@ -27,7 +27,7 @@ import type { OrcaAccountServerStatus } from '../../../../../shared/orca-account
 import { joinSentences } from '../../../../../shared/text/sentence-joining'
 import { useBotHostLabel } from '../hosts/use-bot-host-label'
 import { BotHostSignInBlocked, useBotHostSignInFromHere } from '../hosts/bot-host-sign-in-from-here'
-import { openBotConnectorsTab } from '../panel/bot-settings-open'
+import { openBotConnectorsTab } from '@/lib/bots/settings/bot-settings-open'
 
 /** What the notice says for a server bot; null says nothing. */
 export type BotHostNoticeState =

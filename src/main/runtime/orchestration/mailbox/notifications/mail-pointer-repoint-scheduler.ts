@@ -1,4 +1,4 @@
-import { isHostShuttingDown } from '../../../../startup/quit/host-shutdown-state'
+import { isHostShuttingDown } from '../../../../host/host-shutdown-state'
 import { federationRelayRetryDelayMs } from '../../federation/relay/federation-relay-scheduler'
 
 const MAIL_POINTER_REPOINT_DELAY_MS = 2_000

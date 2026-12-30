@@ -1,11 +1,9 @@
 import { receiptRow } from '../writing/journal-sql-receipt-row'
 import type { JournalForkStageBegin, JournalForkInstall } from '../forks/journal-fork-stages'
+import { chatMovePath, stageMovedChat, type MovedChat } from '../forks/chat-move-file'
 import type { JournalSqlForkCopy } from '../forks/journal-sql-fork-copy'
 import type { AgentSessionJournalOptions } from '../journal-store-contracts'
-import {
-  writeJournalAutomaticSubmission,
-  type JournalAutomaticAnswers
-} from '../submissions/journal-sql-automatic-submission'
+import * as automatic from '../submissions/journal-sql-automatic-submission'
 import { JournalGoalAttachmentInverse } from '../writing/journal-goal-attachment-inverse'
 import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type {
@@ -44,7 +42,7 @@ import type { JournalDomainEditLeaseOutcome } from '../queued-messages/journal-d
 /** Every writer command a live handle sends; the open command belongs to the database. */
 export type JournalSqlStoreOperation = Exclude<JournalWriterOperation, { kind: 'open' }>
 
-export type JournalSqlStorePreparation = JournalAutomaticAnswers & {
+export type JournalSqlStorePreparation = automatic.JournalAutomaticAnswers & {
   forkInstall?: JournalForkInstall
   facts?: Omit<JournalWriterHostFacts, 'identity'>
   receipt?: JournalOperationReceipt
@@ -73,6 +71,8 @@ export class SqlAgentSessionJournal extends SqlJournalAppends {
   private closed = false
   private closing: Promise<void> | undefined
   private listener: ((commit: JournalWriterCommit) => void) | undefined
+  // A deletion can remove the carrier even when the public epoch stays the same.
+  retainedHandoffs: { catchUp?: string; switchFence?: number } = {}
   readonly epochReplacements = new JournalEpochReplacements()
   readonly stateDirectory: string
 
@@ -137,6 +137,7 @@ export class SqlAgentSessionJournal extends SqlJournalAppends {
   openingCursor = (): AgentJournalCursor => ({ ...this.openedThrough })
   /** Fallback reopen boundary until this handle's mark commits; usually null. */
   reopenFloor = (): ReturnType<SqlJournalReopenMarks['floor']> => this.reopenMarks.floor()
+  retainRestartHold = () => this.reopenMarks.retainRestart(this.physicalCursor())
   cursor = (): AgentJournalCursor => ({ ...this.acknowledged })
   physicalCursor = (): AgentJournalCursor => ({
     epoch: this.target.epoch,
@@ -202,12 +203,19 @@ export class SqlAgentSessionJournal extends SqlJournalAppends {
         }
         commit =
           operation.kind === 'automatic-submission' || operation.kind === 'send-admission'
-            ? await writeJournalAutomaticSubmission(writer, command, preparation, queue)
+            ? await automatic.writeJournalAutomaticSubmission(writer, command, preparation, queue)
             : await writer.write(command)
         preparation.settle?.(commit)
         staged?.settle(commit.receiptWritten ? commit.effects : undefined)
         this.stopMarks.observeCommit(operation.kind, commit.forkInstalled)
         queue.adoptCommit(commit, operation.kind)
+        if (
+          commit.publication?.removedItemIds?.length ||
+          operation.kind === 'epoch-replace' ||
+          commit.forkInstalled
+        ) {
+          this.retainedHandoffs = {}
+        }
         if (commit.forkInstalled) {
           this.epochReplacements.notify(Promise.resolve(commit))
         }
@@ -251,18 +259,47 @@ export class SqlAgentSessionJournal extends SqlJournalAppends {
     copy: JournalSqlForkCopy,
     input: Omit<JournalForkStageBegin, 'target' | 'identity' | 'source'>
   ): Promise<JournalForkInstall> {
+    const { source } = copy.input
+    if (source.capability === 'move') {
+      throw new Error('chat_move_requires_file')
+    }
     return this.admit((writer) =>
       copy.stage(writer, {
         ...input,
         target: this.target,
         identity: this.identity,
-        source: copy.input.source
+        source
       })
     )
   }
 
+  async stageMove(
+    move: MovedChat,
+    input: Omit<JournalForkStageBegin, 'target' | 'identity' | 'source'>
+  ): Promise<JournalForkInstall> {
+    const { target, identity, stateDirectory } = this
+    const source = { ...move, path: chatMovePath(stateDirectory, move.file, 'in') }
+    try {
+      return await this.admit((writer) =>
+        stageMovedChat(writer, { ...input, target, identity, source })
+      )
+    } catch (error) {
+      this.discardUnfinishedMove()
+      throw error
+    }
+  }
+
+  /** The unfinished chat goes to the forgotten chats' cleanup; a retry under its id founds a new one. */
+  private discardUnfinishedMove(): void {
+    this.database.conversions.forgetReady(this.target.sessionId)
+    this.database.requestSweep()
+  }
+
   async abortFork(installation: JournalForkInstall): Promise<void> {
     await this.admit((writer) => writer.maintain({ kind: 'fork-abort', token: installation.token }))
+    if (installation.move) {
+      this.discardUnfinishedMove()
+    }
     this.database.requestSweep()
   }
 

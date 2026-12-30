@@ -165,11 +165,10 @@ describe('PerServerJsonFile write durability', () => {
 
   it('dispose closes the writer in finally even when flushSync throws', async () => {
     const targetPath = join(dir, FILE_NAME)
-    mkdirSync(targetPath)
-
     const file = new PerServerJsonFile(FILE_NAME, 1, parseEntries, 10)
     file.initialize(dir)
     await file.ready()
+    mkdirSync(targetPath)
 
     let markEntered = (): void => {}
     const writeEntered = new Promise<void>((resolve) => {

@@ -29,19 +29,20 @@ vi.mock('@orca/process-host', async (importOriginal) => ({
 }))
 
 import { registerShellHandlers } from './shell'
+import type { ShellCorePort } from './shell-core-port'
 
 const realPlatform = process.platform
 let directory = ''
 let script = ''
 
 function openFilePath(location?: { line: number }): Promise<unknown> | undefined {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler reads only these store members.
-  const store = {
-    getSettings: () => ({ allowedUncHosts: [] }),
-    getRepos: () => [],
-    getSshTarget: () => undefined
-  } as unknown as Parameters<typeof registerShellHandlers>[0]
-  registerShellHandlers(store, async () => [])
+  const core: ShellCorePort = {
+    getOpenInApplications: () => undefined,
+    permitNetworkPaths: async (paths) => paths.map(() => false),
+    getSshTarget: () => undefined,
+    approveUncHost: () => true
+  }
+  registerShellHandlers(core, async () => [])
   return handlers.get('shell:openFilePath')?.({}, script, 'local', location)
 }
 

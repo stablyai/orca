@@ -4,7 +4,7 @@ import { afterEach, expect, it } from 'vitest'
 import { useAppStore } from '@/store'
 import { chatPaneAddressTabId } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
 import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
-import { retireNativeChatSubagentViews } from '../../subagents/native-chat-open-subagent'
+import { retireNativeChatSubagentViews } from '@/lib/agent-session/navigation/native-chat-open-subagent'
 import {
   readNativeChatViewMemory,
   releaseNativeChatViewTabs,

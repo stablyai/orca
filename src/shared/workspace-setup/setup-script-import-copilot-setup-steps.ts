@@ -6,7 +6,8 @@ import {
 } from './setup-script-import-command-limits'
 import { SETUP_SCRIPT_IMPORT_MAX_COMMAND_PARTS } from './setup-script-import-limits'
 import { posixSetupStep, type ImportedStep } from './posix-setup-step'
-import { asRecord, collectPresentFields, parseYamlObject } from './setup-script-import-parsers'
+import { collectPresentFields, parseYamlObject } from './setup-script-import-parsers'
+import { asPlainRecord } from '../validation/plain-record'
 
 const COPILOT_SETUP_STEPS_PATH = '.github/workflows/copilot-setup-steps.yml'
 // The only job the agent runs; any other job in the file is ignored there too.
@@ -23,7 +24,7 @@ export async function inspectCopilotSetupStepsConfig(
   readFile: SetupScriptImportFileRead
 ): Promise<SetupScriptImportCandidate | null> {
   const workflow = parseYamlObject(await readFile(COPILOT_SETUP_STEPS_PATH))
-  const job = asRecord(asRecord(workflow?.jobs)?.[COPILOT_SETUP_JOB])
+  const job = asPlainRecord(asPlainRecord(workflow?.jobs)?.[COPILOT_SETUP_JOB])
   if (!workflow || !job || !Array.isArray(job.steps)) {
     return null
   }
@@ -42,7 +43,7 @@ export async function inspectCopilotSetupStepsConfig(
   const imported: ImportedStep[] = []
   for (let index = 0; index < job.steps.length; index++) {
     const step = stepToImported(
-      asRecord(job.steps[index]),
+      asPlainRecord(job.steps[index]),
       defaults,
       `steps.${index}`,
       unsupportedFields
@@ -72,8 +73,8 @@ function resolveRunDefaults(
   workflow: Record<string, unknown>,
   job: Record<string, unknown>
 ): RunDefaults {
-  const workflowRun = asRecord(asRecord(workflow.defaults)?.run)
-  const jobRun = asRecord(asRecord(job.defaults)?.run)
+  const workflowRun = asPlainRecord(asPlainRecord(workflow.defaults)?.run)
+  const jobRun = asPlainRecord(asPlainRecord(job.defaults)?.run)
   return {
     shell: jobRun?.shell ?? workflowRun?.shell,
     workingDirectory: jobRun?.['working-directory'] ?? workflowRun?.['working-directory']

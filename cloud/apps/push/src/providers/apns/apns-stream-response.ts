@@ -21,7 +21,9 @@ export function readApnsStreamResponse(
   return new Promise<ApnsResponse>((resolve, reject) => {
     let settled = false
     const settle = (run: () => void): void => {
-      if (settled) return
+      if (settled) {
+        return
+      }
       settled = true
       run()
     }

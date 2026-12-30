@@ -1,8 +1,5 @@
 import { useCallback, useState } from 'react'
-import type {
-  OrcaHooks,
-  RepoHookSettings
-} from '../../../../../shared/workspace-setup/orca-yaml-hook-types'
+import type { OrcaHooks } from '../../../../../shared/workspace-setup/orca-yaml-hook-types'
 import type {
   Project,
   ProjectHostSetup,
@@ -15,7 +12,9 @@ import { useFolderSetupSupport } from '@/lib/workspace/creation/setup/folder-set
 // oxfmt-ignore
 import { getRepoExecutionHostId, type ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { useShallow } from '@/store/shallow'
+import { getRepoHostIdentity } from '#shared/repository/repo-host-identity'
 import { RepositoryHooksSection } from './hooks/RepositoryHooksSection'
+import type { UpdateHookSettings } from './hooks/use-repository-hook-settings-draft'
 import { RepositoryMcpSection } from './mcp/RepositoryMcpSection'
 import { WorktreeSymlinksSection } from './worktrees/WorktreeSymlinksSection'
 import { SparsePresetSettingsSection } from './worktrees/SparsePresetSettingsSection'
@@ -149,11 +148,8 @@ export function RepositoryPane({
   // Project-name search navigates to the project; it must not hide child controls that omit the name.
   const forceFullPaneForRepoMatch = matchesRepositoryIdentitySearch(searchQuery, repo)
 
-  const updateSelectedRepoHookSettings = (nextSettings: RepoHookSettings) => {
-    updateSelectedRepo(repo.id, {
-      hookSettings: nextSettings
-    })
-  }
+  const updateSelectedRepoHookSettings: UpdateHookSettings = (_settings, change) =>
+    updateSelectedRepo(repo.id, change)
 
   const refreshRepoWorktrees = useCallback(
     (repoId: string) =>
@@ -282,7 +278,10 @@ export function RepositoryPane({
     ) : null,
     !isFolder &&
     (forceFullPaneForRepoMatch || matchesSettingsSearch(searchQuery, sparsePresetEntries)) ? (
-      <SparsePresetSettingsSection key={`sparse-presets:${repo.id}`} repoId={repo.id} />
+      <SparsePresetSettingsSection
+        key={`sparse-presets:${getRepoHostIdentity(repo)}`}
+        repo={repo}
+      />
     ) : null,
     forceFullPaneForRepoMatch || matchesSettingsSearch(searchQuery, mcpEntries) ? (
       <RepositoryMcpSection key={`mcp-configs:${selectedHostId}:${repo.id}`} repo={repo} />

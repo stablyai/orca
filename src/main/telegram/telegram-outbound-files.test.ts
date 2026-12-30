@@ -3,8 +3,8 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { ConnectorReply } from '../../shared/rpc-contract/connectors/connector-params'
-import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
+import { ConnectorReply } from '#shared/rpc-contract/connectors/connector-params'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import {
@@ -103,21 +103,25 @@ describe('Telegram outbound files (RPC -> shared owner -> Telegram Bot API)', ()
     options?: { telegramHost?: { bridge: TelegramBridge; repliesFilled: () => void } | null }
   ) {
     const runtime = {
-      bots: { enabled: () => true, list: () => [BOT] },
-      getExternalConversationSeam: () => ({
-        replyTarget: () => ({
-          key: { source: 'telegram' as const, externalId },
-          turnId: 1,
-          worktreeId: folderWorkspaceKey(BOT.folderWorkspaceId),
-          bot: { kind: 'bot', botId: BOT.id },
-          place: 'the Telegram DM'
-        })
-      }),
-      getConnectorCloud: () => null,
-      telegramHost:
-        options && 'telegramHost' in options
-          ? options.telegramHost
-          : { bridge, repliesFilled: () => void bridge.drainReplies(TG_BOT_ID) }
+      parts: {
+        bots: {
+          getExternalConversationSeam: () => ({
+            replyTarget: () => ({
+              key: { source: 'telegram' as const, externalId },
+              turnId: 1,
+              worktreeId: folderWorkspaceKey(BOT.folderWorkspaceId),
+              bot: { kind: 'bot', botId: BOT.id },
+              place: 'the Telegram DM'
+            })
+          }),
+          getConnectorCloud: () => null,
+          telegramHost:
+            options && 'telegramHost' in options
+              ? options.telegramHost
+              : { bridge, repliesFilled: () => void bridge.drainReplies(TG_BOT_ID) },
+          records: { enabled: () => true, list: () => [BOT] }
+        }
+      }
     }
     return async (input: { text?: string; files: string[] }) => {
       replySeq += 1

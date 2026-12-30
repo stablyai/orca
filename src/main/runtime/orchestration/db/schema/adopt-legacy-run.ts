@@ -1,5 +1,5 @@
 import type Database from '../../../../sqlite/sync-database'
-import { ORCHESTRATION_LEGACY_RUN_ID as LEGACY_RUN_ID } from '../../../../../shared/orchestration/orchestration-rpc-contract'
+import { ORCHESTRATION_LEGACY_RUN_ID as LEGACY_RUN_ID } from '#shared/orchestration/orchestration-rpc-contract'
 import { generateId } from '../generated-id'
 
 export function adoptLegacyRunIfNeeded(db: Database.Database): void {

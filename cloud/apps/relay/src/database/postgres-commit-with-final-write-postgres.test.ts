@@ -37,7 +37,9 @@ describePostgres('PostgreSQL counter write committed in the same round trip', ()
   beforeEach(async () => {
     await admin.query(`DELETE FROM ${table}`)
     await admin.query(`DELETE FROM ${table}_log`)
-    await admin.query(`INSERT INTO ${table} (id, n, cap) VALUES ('a', 0, 2), ('b', 0, 2), ('it''s', 0, 2)`)
+    await admin.query(
+      `INSERT INTO ${table} (id, n, cap) VALUES ('a', 0, 2), ('b', 0, 2), ('it''s', 0, 2)`
+    )
   })
 
   afterAll(async () => {
