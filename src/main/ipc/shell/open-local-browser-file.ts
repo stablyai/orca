@@ -152,7 +152,10 @@ async function resolveLocalPathNoFollow(
       if (queue.length === 0) {
         names.push(rawTarget)
       }
-      root = targetSplit.root
+      // A lone separator root has no drive; keep the link's volume (POSIX root is always "/").
+      if (targetSplit.root.length > 1) {
+        root = targetSplit.root
+      }
       resolvedSegments.length = 0
       queue.unshift(...targetSplit.segments)
     } else {

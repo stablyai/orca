@@ -9,7 +9,7 @@ import {
 } from 'node:fs'
 import { lstat, type readlink } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, parse, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { SHELL_IPC_CHANNELS } from '../register-core-handlers/lazy-setup-ipc-handlers'
@@ -225,6 +225,41 @@ describe('openLocalBrowserFile', () => {
 
     expect(openExternal).toHaveBeenCalledWith(pathToFileURL(otherPagePath).toString())
     expect(openExternal).not.toHaveBeenCalledWith(pathToFileURL(basePagePath).toString())
+    expect(openPath).not.toHaveBeenCalled()
+  })
+
+  it('preserves the link volume root for drive-less rooted symlink targets', async () => {
+    const targetPath = join(directory, 'rooted-target.html')
+    writeFileSync(targetPath, '<!doctype html><html><body>rooted</body></html>')
+    const linkPath = join(directory, 'rooted-link.html')
+    const { root } = parse(targetPath)
+    const driveLessRootedTarget = `${sep}${targetPath.slice(root.length)}`
+
+    const lstatCalls: string[] = []
+    const mockLstat = vi.fn(async (target: Parameters<typeof lstat>[0]) => {
+      const pathStr = String(target)
+      lstatCalls.push(pathStr)
+      if (pathStr === linkPath) {
+        return { isSymbolicLink: () => true } as Awaited<ReturnType<typeof lstat>>
+      }
+      return lstat(pathStr)
+    }) as unknown as typeof lstat
+
+    const mockReadlink = vi.fn(async () => driveLessRootedTarget) as unknown as typeof readlink
+    const openExternal = vi.fn(async () => {})
+    const openPath = vi.fn(async () => '')
+
+    await expect(
+      openLocalBrowserFile(core, pathToFileURL(linkPath).toString(), {
+        lstat: mockLstat,
+        readlink: mockReadlink,
+        openExternal,
+        openPath
+      })
+    ).resolves.toBe(true)
+
+    expect(lstatCalls.every((p) => p.startsWith(root))).toBe(true)
+    expect(openExternal).toHaveBeenCalledWith(pathToFileURL(targetPath).toString())
     expect(openPath).not.toHaveBeenCalled()
   })
 
