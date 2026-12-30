@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { SYSTEM_NOTE_TURN } from '../../shared/agent-session/journal/journal-connector-reply'
+import { SYSTEM_NOTE_TURN } from '#shared/agent-session/journal/journal-connector-reply'
 import { replyEventsOf } from './connector-reply-outbox'
 
 const row = (deliveryId: string, turnStartedAt: number) => ({
