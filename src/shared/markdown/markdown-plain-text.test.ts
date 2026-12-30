@@ -81,7 +81,9 @@ describe('markdownPlainText GitHub alerts', () => {
     ['```sh\nls\n```\n\n> [!TIP]\n> one\n\n> [!CAUTION]\n> two', 'ls one two'],
     ['> [!NOTE]\n> body\n>\n> ---\n> after', 'body after'],
     ['> [!NOTE]\n> body\n>     ===', 'body'],
-    ['> [!NOTE]\n> body\n> # Heading\n> ---', 'body Heading']
+    ['> [!NOTE]\n> body\n> # Heading\n> ---', 'body Heading'],
+    ['Summary\n> [!NOTE]\n> body', 'Summary body'],
+    ['> [!NOTE]\n>\n> body', 'body']
   ])('drops the marker of an alert from %j', (markdown, expected) => {
     expect(markdownPlainText(markdown)).toBe(expected)
   })
