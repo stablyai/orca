@@ -26,6 +26,8 @@ export type Threads = {
 
   /** What already waits on the person in a pane. */
   standingRequests(paneKey: string): readonly string[] | undefined
+  /** The person chose something for the thread open in this pane. */
+  keepLook(paneKey: string): void
   chatTabHidden(sessionId: string): void
   agentEnded(row: EnrichedAgentHookEventPayload): void
   /** The person opened or read these panes' threads. */
