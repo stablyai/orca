@@ -7,6 +7,7 @@ import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-conc
 import {
   expandAroundLinkedWorktrees,
   listWorktreeIncludePatternCandidates,
+  patternArgumentsFit,
   withoutLinkedWorktrees
 } from './worktree-include-patterns'
 import { getSafeRelativePath } from './worktree-symlink-detection'
@@ -189,6 +190,40 @@ async function resolvePatterns(
   }
 }
 
+/** Ignored paths the `!` lines name, or null when they cannot be listed. */
+async function listExcludedPaths(
+  repoPath: string,
+  patterns: readonly string[],
+  folderPatterns: readonly string[],
+  options: GitRuntimeOptions
+): Promise<string[] | null> {
+  const exclusions = patterns
+    .filter((pattern) => pattern.startsWith('!'))
+    .map((pattern) => pattern.slice(1).replace(/^!/, '\\!'))
+    .filter(Boolean)
+  if (exclusions.length === 0) {
+    return []
+  }
+  if (!patternArgumentsFit(exclusions)) {
+    console.warn(
+      `[worktree-include] Skipping literal folder contents: excluded ${WORKTREE_INCLUDE_FILE} patterns are too long to pass to git`
+    )
+    return null
+  }
+  try {
+    return await listWorktreeIncludePatternCandidates(repoPath, exclusions, [], options, [
+      ...exclusions,
+      ...folderPatterns
+    ])
+  } catch (error) {
+    console.warn(
+      `[worktree-include] Failed to list excluded ${WORKTREE_INCLUDE_FILE} paths:`,
+      error
+    )
+    return null
+  }
+}
+
 /** Copy only existing, gitignored paths; failures return [] so inclusion cannot block creation. */
 export async function resolveWorktreeIncludePaths(
   repoPath: string,
@@ -206,17 +241,26 @@ export async function resolveWorktreeIncludePaths(
       literals,
       options
     )
-    const patternPaths = await resolvePatterns(
-      repoPath,
-      patterns,
-      literalPaths,
-      WORKTREE_INCLUDE_MAX_PATTERN_MATCHES,
-      options
-    )
+    const [patternPaths, excludedPaths] = await Promise.all([
+      resolvePatterns(
+        repoPath,
+        patterns,
+        literalPaths,
+        WORKTREE_INCLUDE_MAX_PATTERN_MATCHES,
+        options
+      ),
+      // Git cannot exclude a file below a folder that already matched, so `!` lines are listed on their own.
+      folderPatterns.length > 0
+        ? listExcludedPaths(repoPath, patterns, folderPatterns, options)
+        : null
+    ])
+    if (excludedPaths === null) {
+      return [...literalPaths, ...patternPaths]
+    }
     const folderPaths = await resolvePatterns(
       repoPath,
-      [...folderPatterns, ...patterns.filter((pattern) => pattern.startsWith('!'))],
-      [...literalPaths, ...patternPaths],
+      folderPatterns,
+      [...literalPaths, ...patternPaths, ...excludedPaths],
       WORKTREE_INCLUDE_MAX_PATTERN_MATCHES - patternPaths.length,
       options
     )

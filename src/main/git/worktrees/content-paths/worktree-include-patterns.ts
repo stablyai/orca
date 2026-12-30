@@ -25,6 +25,18 @@ function parentPaths(path: string): string[] {
   return parents
 }
 
+function excludeArguments(patterns: readonly string[]): string[] {
+  return patterns.map((pattern) => `--exclude=${pattern}`)
+}
+
+function remainingArgumentChars(excludeArgs: readonly string[]): number {
+  return MAX_ARGUMENT_CHARS - excludeArgs.reduce((sum, arg) => sum + arg.length + 3, 0)
+}
+
+export function patternArgumentsFit(patterns: readonly string[]): boolean {
+  return remainingArgumentChars(excludeArguments(patterns)) >= 0
+}
+
 async function listUntracked(
   repoPath: string,
   args: string[],
@@ -299,10 +311,11 @@ export async function listWorktreeIncludePatternCandidates(
   repoPath: string,
   patterns: readonly string[],
   literalPaths: readonly string[] = [],
-  options: GitRuntimeOptions = {}
+  options: GitRuntimeOptions = {},
+  scopePatterns: readonly string[] = patterns
 ): Promise<string[]> {
-  const excludeArgs = patterns.map((pattern) => `--exclude=${pattern}`)
-  const budget = MAX_ARGUMENT_CHARS - excludeArgs.reduce((sum, arg) => sum + arg.length + 3, 0)
+  const excludeArgs = excludeArguments(patterns)
+  const budget = remainingArgumentChars(excludeArgs)
   if (budget < 0) {
     console.warn('[worktree-include] Skipping patterns: they are too long to pass to git')
     return []
@@ -311,7 +324,7 @@ export async function listWorktreeIncludePatternCandidates(
   if (ignored.length === 0) {
     return []
   }
-  const matchArgs = [...excludeArgs, ...searchScope(ignored, patterns, budget)]
+  const matchArgs = [...excludeArgs, ...searchScope(ignored, scopePatterns, budget)]
   const matches = await listUntracked(repoPath, ['--directory', ...matchArgs], options)
   // Before about Git 2.30, --directory misses matches inside ignored folders; this check's 2.36 floor covers that.
   if (!(await supportsGitHookRun(repoPath, options))) {

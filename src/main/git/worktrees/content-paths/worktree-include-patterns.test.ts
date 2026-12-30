@@ -235,6 +235,60 @@ it('copies the ignored files inside a literal folder whose name has pattern char
   expect(await resolveLines('[slug]/', '/!vault/')).toEqual(['!vault/token', '[slug]/token'])
 })
 
+it('keeps excluded files out of a literal folder with a tracked subfolder', async () => {
+  write('.gitignore', '.env*\n')
+  write('apps/web/index.ts')
+  git('add', '.gitignore', 'apps/web/index.ts')
+  git('commit', '-qm', 'tracked subfolder')
+  write('apps/.env')
+  write('apps/web/.env')
+  write('apps/web/.env.production')
+
+  expect(await resolveLines('apps/')).toEqual([
+    'apps/.env',
+    'apps/web/.env',
+    'apps/web/.env.production'
+  ])
+  expect(await resolveLines('apps/', '**/.env*', '!.env.production')).toEqual([
+    '.envrc',
+    'apps/.env',
+    'apps/web/.env',
+    'svc-a/.envrc',
+    'svc-b/.envrc'
+  ])
+  expect(await resolveLines('apps/', '!.env.production')).toEqual(['apps/.env', 'apps/web/.env'])
+})
+
+it('keeps files in an excluded subfolder out of a literal folder', async () => {
+  write('.gitignore', 'secrets/*\n!secrets/keep\n')
+  write('secrets/keep')
+  write('secrets/d/tracked.txt')
+  git('add', '.gitignore', 'secrets/keep')
+  git('add', '-f', 'secrets/d/tracked.txt')
+  git('commit', '-qm', 'tracked secrets subfolder')
+  write('secrets/top')
+  write('secrets/d/k')
+
+  expect(await resolveLines('secrets/')).toEqual(['secrets/d/k', 'secrets/top'])
+  expect(await resolveLines('secrets/', '!/secrets/d/')).toEqual(['secrets/top'])
+})
+
+it('keeps excluded files inside an ignored subfolder of a literal folder', async () => {
+  write('.gitignore', '.env*\ncache/\n')
+  write('apps/keep.txt')
+  git('add', '.gitignore', 'apps/keep.txt')
+  git('commit', '-qm', 'tracked app')
+  write('apps/.env')
+  write('apps/cache/.env')
+  write('apps/cache/.env.production')
+
+  expect(await resolveLines('apps/')).toEqual(['apps/.env', 'apps/cache'])
+  expect(await resolveLines('apps/', '!.env.production')).toEqual(['apps/.env', 'apps/cache/.env'])
+  // Only an exclusion that names node_modules is worth searching it for.
+  write('apps/node_modules/pkg/index.js')
+  expect(await resolveLines('apps/', '!**/node_modules/**')).toEqual(['apps/.env', 'apps/cache'])
+})
+
 it('fills the limit after excluding checkout ancestors and descendants at path boundaries', async () => {
   const checkout = join(repo, '.agent', 'one')
   git('worktree', 'add', '-q', checkout, '--detach')
