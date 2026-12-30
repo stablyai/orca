@@ -16,21 +16,13 @@ export function ripgrepPatternArgs(
     return wholeWord ? wholeWordTextArgs(query) : { modeArgs: ['--fixed-strings'], pattern: query }
   }
   const portable = withPortableCodePoints(query)
-  const { multiline, hasAbsoluteStartAnchor } = scanMultilineRegex(portable)
+  const multiline = multilineRegex(portable)
   if (multiline !== null) {
     return { modeArgs: ['--engine', 'auto', '--multiline'], pattern: multiline }
   }
   const crlf = query.includes('$') && !CRLF_INCOMPATIBLE_REGEX.test(query)
   // Why: auto picks PCRE2 only when the default engine rejects the regex (look-around, backrefs).
-  return {
-    modeArgs: [
-      '--engine',
-      'auto',
-      ...(hasAbsoluteStartAnchor ? ['--multiline'] : []),
-      ...(crlf ? ['--crlf'] : [])
-    ],
-    pattern: portable
-  }
+  return { modeArgs: ['--engine', 'auto', ...(crlf ? ['--crlf'] : [])], pattern: portable }
 }
 
 /** What rg counts as part of a word, its Unicode `\w`. */
@@ -71,8 +63,8 @@ const TOO_COSTLY_ACROSS_LINES = new RegExp(
   'y'
 )
 
-// PCRE2 reads \Q...\E as literal text; a POSIX class ends with a `]` of its own.
-const QUOTED_TEXT = /\\Q[^]*?(?:\\E|$)/y
+// PCRE2 reads \Q...\E as literal text and skips (?#...); a POSIX class ends with a `]` of its own.
+const QUOTED_TEXT_OR_COMMENT = /\\Q[^]*?(?:\\E|$)|\(\?#[^)]*\)/y
 const POSIX_CLASS = /\[:\^?\w+:\]/y
 
 function matchAt(pattern: RegExp, text: string, index: number): string | undefined {
@@ -80,13 +72,11 @@ function matchAt(pattern: RegExp, text: string, index: number): string | undefin
   return pattern.exec(text)?.[0]
 }
 
-function scanMultilineRegex(query: string): {
-  multiline: string | null
-  hasAbsoluteStartAnchor: boolean
-} {
+/** `query` rewritten for rg --multiline, or null when it can be searched line by line. */
+function multilineRegex(query: string): string | null {
   let pattern = ''
   let namesLineBreak = false
-  let hasAbsoluteStartAnchor = false
+  let namesFileStart = false
   let hasAnyCharacterClass = false
   let tooCostlyAcrossLines = false
   let classStart = -1
@@ -97,7 +87,7 @@ function scanMultilineRegex(query: string): {
     const lineFeed = matchAt(LINE_FEED_ESCAPE, query, index)
     const token =
       lineFeed ??
-      matchAt(classStart === -1 ? QUOTED_TEXT : POSIX_CLASS, query, index) ??
+      matchAt(classStart === -1 ? QUOTED_TEXT_OR_COMMENT : POSIX_CLASS, query, index) ??
       (ch === '\\' ? query.slice(index, index + 2) : ch)
     const isLineBreak = lineFeed !== undefined
     const tokenStart = index
@@ -113,7 +103,8 @@ function scanMultilineRegex(query: string): {
       // An explicit \r\n already names the CR.
       pattern += previousToken === '\\r' ? '\\n' : '(?:\\r?\\n)'
     } else {
-      hasAbsoluteStartAnchor ||= token === '\\A'
+      // Line by line, \A would match at the start of every line.
+      namesFileStart ||= token === '\\A'
       // \R already matches CRLF, and only PCRE2 has it.
       namesLineBreak ||=
         token === '\\R' ||
@@ -131,8 +122,7 @@ function scanMultilineRegex(query: string): {
     }
     previousToken = token
   }
-  return {
-    multiline: namesLineBreak || (hasAnyCharacterClass && !tooCostlyAcrossLines) ? pattern : null,
-    hasAbsoluteStartAnchor
-  }
+  return namesLineBreak || ((hasAnyCharacterClass || namesFileStart) && !tooCostlyAcrossLines)
+    ? pattern
+    : null
 }
