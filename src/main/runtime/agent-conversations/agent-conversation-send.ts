@@ -173,6 +173,12 @@ async function admitTarget(
       `Orca can't verify agent ${orcaSessionId}'s current conversation after /clear. Open the agent in Orca and try again. Nothing was sent.`
     )
   }
+  if (running.record.chatMove) {
+    throw new AgentConversationRefusal(
+      CODES.unavailable,
+      `This chat continues on ${running.record.chatMove.label}. No message was sent.`
+    )
+  }
   const { sessionId } = running
   if (sessionId.startsWith('bot-group-')) {
     // As the chat's own send refuses: a group member speaks through its room, for its audience.

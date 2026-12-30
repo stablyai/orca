@@ -106,6 +106,32 @@ function markRead(db: OrchestrationDb, ids: MessageIds, taker: MailTaker, delive
 }
 
 export class MessageInboxStore extends OrchestrationStore {
+  private closing?: Map<string, { label: string; done: Promise<void> }>
+  chatLockRevision = 0
+  closingChat(address: string) {
+    return this.closing?.get(address)
+  }
+
+  // Keep the last inbox check and the journal worker's lock one admission boundary.
+  async lockChat<T>(address: string, label: string, save: () => Promise<T>): Promise<T> {
+    if (this.closing?.has(address) || this.hasUnreadMessages(address)) {
+      throw new Error('chat_move_busy')
+    }
+    const { promise, resolve } = Promise.withResolvers<void>()
+    this.closing ??= new Map()
+    this.closing.set(address, { label, done: promise })
+    try {
+      return await save()
+    } finally {
+      this.chatLockRevision++
+      this.closing.delete(address)
+      if (!this.closing.size) {
+        this.closing = undefined
+      }
+      resolve()
+    }
+  }
+
   hasUnreadMessages(toHandle: string): boolean {
     return (
       this.db

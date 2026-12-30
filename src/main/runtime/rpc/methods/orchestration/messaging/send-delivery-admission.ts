@@ -76,6 +76,15 @@ export function filterReadableGroupRecipients<T extends { to: string; runId?: st
       return false
     }
     seen.add(key)
+    const closing = ctx.db.inbox.closingChat(r.to)
+    if (closing) {
+      ctx.warnings.push({
+        code: 'recipient_unreachable',
+        recipient: r.to,
+        message: `This chat is moving to ${closing.label}. No message was sent.`
+      })
+      return false
+    }
     const dispatch = r.to.startsWith('dispatch:')
       ? ctx.db.dispatches.getDispatchContextById(r.to.slice(9))
       : undefined

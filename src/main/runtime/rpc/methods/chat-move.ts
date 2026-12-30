@@ -64,17 +64,18 @@ async function checkSource(ctx: RpcContext, host: Host, sessionId: string) {
   const { location } = host.deps.store.requireWritableRecord(sessionId)
   const db = ctx.runtime.parts.orchestration.getOrchestrationDb()
   const root = createChatOrcaSessionIdResolver()(sessionId)
+  const address = `orca_session_id:${root}`
   if (
     location.wslDistro ||
     (location.workspaceKind !== 'git-worktree' && !isFloatingWorkspaceId(location.workspaceId)) ||
     isBotGroupMemberSession(sessionId) ||
     botOfSession(ctx.runtime.parts.bots.records, sessionId, host) ||
-    db.inbox.hasUnreadMessages(`orca_session_id:${root}`) ||
     chatWorkerDispatches(sessionId, db).length ||
     db.dispatches.listDispatchesCreatedByAny({ orcaSessionIds: [root], paneKeys: [] }, 0).length
   ) {
     throw new Error('chat_move_busy')
   }
+  return { inbox: db.inbox, address }
 }
 
 async function moveHost(ctx: RpcContext, identity: ChatMoveIdentity, side: 'source' | 'target') {
@@ -115,8 +116,8 @@ export const CHAT_MOVE_METHODS = [
           const state = host.deps.store.chatMove(sessionId)
             ? await lock()
             : await host.withClosedMoveJournal(sessionId, async () => {
-                await checkSource(ctx, host, sessionId)
-                return lock()
+                const { inbox, address } = await checkSource(ctx, host, sessionId)
+                return inbox.lockChat(address, label, lock)
               })
           if (state !== 'locked' && state !== 'moved') {
             throw new Error('chat_move_changed')
@@ -241,7 +242,10 @@ export const CHAT_MOVE_METHODS = [
     handler: ({ sessionId }, ctx) =>
       forPerson(ctx, async () => {
         const host = await requireInstalledStructuredHost(ctx, sessionId)
-        await checkSource(ctx, host, sessionId)
+        const { inbox, address } = await checkSource(ctx, host, sessionId)
+        if (inbox.hasUnreadMessages(address)) {
+          throw new Error('chat_move_busy')
+        }
         return packChat(
           host.deps.journalDatabase,
           sessionId,

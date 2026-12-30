@@ -120,6 +120,18 @@ export function readSessionRecipient(
     : null
 }
 
+export function recheckMovingRecipient(address: string, db: OrchestrationDb) {
+  const sessionId = parseOrcaSessionAddress(address)
+  return sessionId
+    ? refuseUndeliverableSessionRecipient(
+        { sessionId, address: formatOrcaSessionAddress(sessionId) },
+        readAgentSessionRecordStore(),
+        db,
+        null
+      )
+    : null
+}
+
 /** Share mail/task reachability: null admits storage/delivery here, otherwise return the refusal. */
 export function refuseUndeliverableSessionRecipient(
   recipient: SessionRecipient,
