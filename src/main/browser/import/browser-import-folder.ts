@@ -39,6 +39,7 @@ type FolderSelection = {
   pending?: {
     id: string
     countsOnly: boolean
+    historyStarted?: boolean
     queuedReview?: string
     task: Promise<BrowserImportFolderPreview>
   }
@@ -118,6 +119,10 @@ async function prepareHistory(
   }
   if (!currentPreview()) {
     return {}
+  }
+  const pending = selections.get(owner)?.pending
+  if (pending?.countsOnly) {
+    pending.historyStarted = true
   }
   const read = readForeignBrowserHistory(source.path, candidate.format, source.identity, {
     rendererId: owner.id,
@@ -221,7 +226,9 @@ export async function previewImportFolder(
   if (pending?.id === id && (countsOnly || !pending.countsOnly)) {
     return consumePreview(selection, pending.task)
   }
-  if (pending?.countsOnly) {
+  // A selection takes priority over a sibling that has not started its database read.
+  const keepCount = pending?.countsOnly && (pending.id === id || pending.historyStarted)
+  if (keepCount) {
     delete pending.queuedReview
   } else if (pending) {
     delete selection.pending
@@ -233,11 +240,11 @@ export async function previewImportFolder(
     if (countsOnly || !needsHistory(cached)) {
       return cached.preview
     }
-    if (mode === 'allow-pending' && pending?.countsOnly) {
+    if (mode === 'allow-pending' && keepCount) {
       return { ...cached.preview, pendingHistory: true }
     }
   }
-  if (!countsOnly && pending?.countsOnly) {
+  if (!countsOnly && keepCount) {
     pending.queuedReview = id
     const preview = await pending.task
     if (pending.queuedReview !== id || selections.get(owner) !== selection) {
