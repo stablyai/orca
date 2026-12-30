@@ -226,7 +226,8 @@ export async function activateBackendRuntime(
     setClaudeStatusLineListener: (listener) =>
       agentHookServer.setClaudeStatusLineListener(listener),
     registerCleanup,
-    clientCodexHomes: codexAccountHomes
+    clientCodexHomes: codexAccountHomes,
+    statusBarVisibility: host.statusBarVisibility
   })
   const { loadAgentSessionClaimSigner } =
     await import('../runtime/agent-session/ownership/agent-session-claim-identity')
@@ -428,6 +429,9 @@ export async function activateBackendRuntime(
       (await runtime.parts.browser.getEmulatorBridge()?.hasLiveManagedSessions()) ?? false,
     registerCleanup
   })
+  const { startOrcadUpdateSchedule } =
+    await import('../orcad/host-runtime/orcad-update-schedule-host')
+  startOrcadUpdateSchedule(runtime, profileStore, () => agentHookServer.getStatusSnapshot())
   const codexRuntimeHome = accountLaunch?.codexRuntimeHome ?? null
   const accountServices = accountLaunch?.services ?? null
   const fenceCloudForRelaunch = (): void => {
