@@ -158,21 +158,24 @@ export async function gmailBodyText(
       !data && attachmentId ? await gmailAttachmentData(api, message.id, attachmentId) : data
     return partText(part, stored, format === 'html')
   }
-  const chosen: { text: string; plain?: Part[] }[] = []
+  const chosen: { text: string; groups: Part[][] }[] = []
   for (const part of bodyParts(message.payload, plainVersions)) {
-    chosen.push({ text: await textOf(part), plain: plainVersions?.get(part) })
+    chosen.push({ text: await textOf(part), groups: plainVersions?.get(part) ?? [] })
   }
-  const settled = new Set(chosen.filter(({ text }) => text.trim()).map(({ plain }) => plain))
+  const withText = new Set(chosen.flatMap(({ text, groups }) => (text.trim() ? groups : [])))
+  const shown = new Set<Part[]>()
   const texts: string[] = []
-  for (const { text, plain } of chosen) {
-    // Image-only HTML converts to no text (raw `html` keeps its markup), so show its plain version.
-    if (plain && !settled.has(plain)) {
-      settled.add(plain)
+  for (const { text, groups } of chosen) {
+    // Image-only HTML converts to no text (raw `html` keeps its markup), so show the plain version
+    // of the widest group left without text; a narrower one would repeat part of it.
+    const plain = groups.find((group) => !withText.has(group))
+    if (!plain) {
+      texts.push(text)
+    } else if (!shown.has(plain)) {
+      shown.add(plain)
       for (const part of plain) {
         texts.push(await textOf(part))
       }
-    } else {
-      texts.push(text)
     }
   }
   const text = texts.join('\n')

@@ -78,9 +78,9 @@ function decode(data: string | undefined): string {
   return data ? Buffer.from(data, 'base64url').toString('utf-8') : ''
 }
 
-/** For each HTML part chosen over plain text, the parts to show if that HTML has no text. HTML
- * parts chosen together share one array. */
-export type PlainVersions = Map<Part, Part[]>
+/** For each HTML part chosen over plain text, the parts to show if that HTML has no text: one array
+ * per enclosing group, outermost first. HTML parts chosen together share that group's array. */
+export type PlainVersions = Map<Part, Part[][]>
 
 const hasContent = (part: Part): boolean => Boolean(part.body?.data || part.body?.attachmentId)
 
@@ -116,7 +116,7 @@ function relatedBodyParts(
   }
   for (const part of related.parts ?? []) {
     const found = part === root ? [] : textParts(part, isSkipped, plainVersions)
-    const plain = found.flatMap((chosen) => plainVersions?.get(chosen) ?? [])
+    const plain = found.flatMap((chosen) => plainVersions?.get(chosen)?.flat() ?? [])
     if ([...found, ...plain].some(hasContent)) {
       return found
     }
@@ -160,7 +160,7 @@ function preferHtml(
     return readable
   }
   const plain = isAlternative ? textParts(group, isSkipped) : replaced
-  html.forEach((part) => plainVersions.set(part, plain))
+  html.forEach((part) => plainVersions.set(part, [plain, ...(plainVersions.get(part) ?? [])]))
   return readable.filter((part) => !replaced.includes(part))
 }
 
