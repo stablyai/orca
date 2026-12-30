@@ -16,10 +16,7 @@ import {
   removeTerminalHistorySessionTrees,
   schedulePendingSessionTreeRemovals
 } from './terminal-history-session-tombstone'
-import {
-  TerminalHistorySessionWriter,
-  type KeptOutputBatch
-} from './terminal-history-session-writer'
+import { TerminalHistorySessionWriter, type KeptOutput } from './terminal-history-session-writer'
 import {
   newTerminalHistoryMeta,
   stampTerminalHistoryResizeModelAsync,
@@ -34,7 +31,6 @@ import { TERMINAL_HISTORY_CHECKPOINT_MAX_BYTES } from './terminal-history-file-l
 import { TerminalHistoryMutationTracker } from './terminal-history-mutation-tracker'
 import type {
   HistoryAppendResult,
-  HistoryCheckpointOptions,
   HistoryCheckpointResult,
   HistoryManagerOptions,
   OpenSessionOptions
@@ -115,9 +111,9 @@ export class HistoryManager {
     this.recoveryFreezes.hold(sessionId, activeFreeze)
     try {
       await this.mutations.wait(sessionId)
-      // Output a failed save still holds is in no other place; the freeze keeps new writers out meanwhile.
-      if (writer?.hasFailedWrite && this.recoveryFreezes.get(sessionId) === activeFreeze) {
-        await this.mutations.track(sessionId, writer.appendIncrements(0, [])).catch(() => {})
+      // Kept output is in no other place; the freeze keeps new writers out meanwhile.
+      if (writer?.keptOutput && this.recoveryFreezes.get(sessionId) === activeFreeze) {
+        await this.mutations.track(sessionId, writer.appendKept())
       }
       activeFreeze.fingerprint = fingerprintTerminalHistorySession(this.basePath, sessionId)
       return handle
@@ -220,8 +216,11 @@ export class HistoryManager {
     seq: number,
     records: PendingOutputRecord[]
   ): Promise<HistoryAppendResult> {
-    const writer = this.disabledSessions.has(sessionId) ? null : this.writers.get(sessionId)
-    if (!writer || (records.length === 0 && !writer.hasFailedWrite)) {
+    const writer =
+      !this.disabledSessions.has(sessionId) && records.length > 0
+        ? this.writers.get(sessionId)
+        : null
+    if (!writer) {
       return Promise.resolve('ok')
     }
     return this.mutations.track(
@@ -247,7 +246,7 @@ export class HistoryManager {
   checkpoint(
     sessionId: string,
     snapshot: TerminalSnapshot,
-    opts?: HistoryCheckpointOptions
+    opts?: { pendingOutputSeq?: number }
   ): Promise<HistoryCheckpointResult> {
     return this.mutations.track(sessionId, this.checkpointUntracked(sessionId, snapshot, opts))
   }
@@ -255,7 +254,7 @@ export class HistoryManager {
   private async checkpointUntracked(
     sessionId: string,
     snapshot: TerminalSnapshot,
-    opts?: HistoryCheckpointOptions
+    opts?: { pendingOutputSeq?: number }
   ): Promise<HistoryCheckpointResult> {
     if (this.disabledSessions.has(sessionId)) {
       return 'unavailable'
@@ -317,20 +316,30 @@ export class HistoryManager {
     return this.disabledSessions.size
   }
 
-  /** The disk refused the tab's last save; ending its terminal now would lose that output. */
-  hasFailedWrite(sessionId: string): boolean {
-    return (
-      !this.disabledSessions.has(sessionId) && this.writers.get(sessionId)?.hasFailedWrite === true
-    )
+  /** The files lack some of its output; ending its terminal now would lose that. */
+  hasUnsavedOutput(sessionId: string): boolean {
+    return this.savingWriter(sessionId)?.hasUnsavedOutput === true
   }
 
-  async outputMissingFromFiles(sessionId: string): Promise<KeptOutputBatch[] | null> {
-    return (await this.writers.get(sessionId)?.outputMissingFromFiles()) ?? null
+  keptOutput(sessionId: string): KeptOutput | null {
+    return this.savingWriter(sessionId)?.keptOutput ?? null
   }
 
-  keepForNextSave(sessionId: string, error: unknown, batch: KeptOutputBatch): boolean {
-    const writer = this.disabledSessions.has(sessionId) ? null : this.writers.get(sessionId)
-    return writer?.keepForNextSave(error, batch) === true
+  keepOutput(sessionId: string, kept: KeptOutput | null, error?: unknown): void {
+    this.savingWriter(sessionId)?.keepOutput(kept, error)
+  }
+
+  confirmSaved(sessionId: string): void {
+    this.savingWriter(sessionId)?.confirmSaved()
+  }
+
+  async appendKept(sessionId: string): Promise<HistoryAppendResult> {
+    const writer = this.savingWriter(sessionId)
+    return writer?.keptOutput ? await this.mutations.track(sessionId, writer.appendKept()) : 'ok'
+  }
+
+  private savingWriter(sessionId: string): TerminalHistorySessionWriter | undefined {
+    return this.disabledSessions.has(sessionId) ? undefined : this.writers.get(sessionId)
   }
 
   /** Its files are damaged and not replaced yet. */

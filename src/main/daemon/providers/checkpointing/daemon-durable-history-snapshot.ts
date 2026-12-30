@@ -276,7 +276,7 @@ export function rebaseOnOlderRows(
   }
 }
 
-async function replayPendingRecords(
+export async function replayPendingRecords(
   replay: ColdRestoreReplayWriter,
   records: readonly PendingOutputRecord[]
 ): Promise<boolean> {

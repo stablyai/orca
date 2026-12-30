@@ -157,7 +157,7 @@ export class DaemonPtySessionShutdown {
       if (!committed) {
         throw new FinalCheckpointWaitExpiredError(id)
       }
-      if (this.parts.historyManager?.hasFailedWrite(id)) {
+      if (this.parts.historyManager?.hasUnsavedOutput(id)) {
         throw new FinalCheckpointNotWrittenError(id)
       }
       const wslDistro = this.parts.sessions.wslDistros.get(id)

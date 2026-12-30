@@ -12,10 +12,12 @@ import type { CheckpointNeeds } from './daemon-checkpoint-needs'
 const CHECKPOINT_INTERVAL_MS = 5_000
 const PERIODIC_CHECKPOINT_DEADLINE_MS = 15_000
 const QUIT_RETRY_DELAY_MS = 750
+// One budget for all tabs: an update quit has 4 s in total.
+const QUIT_RETRY_BUDGET_MS = 1_000
 
 type CheckpointSchedulerParts = {
   client: Pick<DaemonClient, 'protocolVersion'>
-  historyManager: Pick<HistoryManager, 'hasFailedWrite'> | null
+  historyManager: Pick<HistoryManager, 'hasUnsavedOutput'> | null
   sessions: Pick<DaemonPtySessions, 'active'>
   needs: CheckpointNeeds
   admission: CheckpointAdmission
@@ -162,11 +164,12 @@ export class DaemonPtyCheckpointScheduler {
   async checkpointAllSessions(): Promise<void> {
     const completed = await this.checkpointSessions(this.parts.sessions.active, { final: true })
     const refused = [...this.parts.sessions.active].filter((sessionId) =>
-      this.parts.historyManager?.hasFailedWrite(sessionId)
+      this.parts.historyManager?.hasUnsavedOutput(sessionId)
     )
     if (refused.length > 0) {
       await delay(QUIT_RETRY_DELAY_MS)
-      const saved = await this.checkpointSessions(refused, { final: true })
+      const startUntil = Date.now() + QUIT_RETRY_BUDGET_MS
+      const saved = await this.checkpointSessions(refused, { final: true, startUntil })
       saved.forEach((sessionId) => completed.add(sessionId))
     }
     for (const sessionId of completed) {
@@ -176,7 +179,7 @@ export class DaemonPtyCheckpointScheduler {
 
   async checkpointSessions(
     sessionIds: Iterable<string>,
-    opts?: { final?: boolean; teardown?: boolean }
+    opts?: { final?: boolean; teardown?: boolean; startUntil?: number }
   ): Promise<Set<string>> {
     const completed = new Set<string>()
     if (!this.parts.historyManager) {
@@ -197,7 +200,7 @@ export class DaemonPtyCheckpointScheduler {
         }
         const index = nextIndex
         nextIndex++
-        if (index >= ids.length) {
+        if (index >= ids.length || (opts?.startUntil && Date.now() > opts.startUntil)) {
           return
         }
         const sessionId = ids[index]

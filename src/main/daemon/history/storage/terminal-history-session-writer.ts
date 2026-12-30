@@ -1,4 +1,5 @@
 import { promises as fsPromises } from 'node:fs'
+import type { FileHandle } from 'node:fs/promises'
 import { join } from 'node:path'
 import { isFileMissing } from '#shared/errors/errno-code'
 import {
@@ -31,21 +32,21 @@ import {
   PRIVATE_FILE_MODE,
   tightenPathModeAsync
 } from '../../endpoint/publication/daemon-private-file-modes'
-import type {
-  HistoryAppendResult,
-  HistoryCheckpointOptions
-} from './terminal-history-manager-options'
+import type { HistoryAppendResult } from './terminal-history-manager-options'
 import { tightenTerminalHistorySessionDirMode } from './terminal-history-session-files'
 
 // Bound replay work and disk use; a full log requests a checkpoint before accepting more output.
 const LOG_MAX_BYTES = 5 * 1024 * 1024
 // Leaves room for later batches, so compaction can fold the log while it still holds every drained record.
 const LOG_CHECKPOINT_DUE_BYTES = LOG_MAX_BYTES / 2
-const KEPT_OUTPUT_MAX_BYTES = 2 * 1024 * 1024
 
-const EMPTY_OUTPUT: PendingOutputRecord = { kind: 'output', data: '' }
-
-export type KeptOutputBatch = { seq: number; records: PendingOutputRecord[] }
+/** Output that left the daemon but is not in the files. */
+export type KeptOutput = {
+  seq: number
+  records: PendingOutputRecord[]
+  /** False when output before it may be missing too; the log must have no gap. */
+  followsLog: boolean
+}
 
 export class TerminalHistorySessionWriter {
   readonly checkpointPath: string
@@ -54,10 +55,8 @@ export class TerminalHistorySessionWriter {
   private logBytes: number | null
   private logStateLoad: Promise<void> | null = null
   private lastRecordedCwd: string | null = null
-  /** Batches the disk refused; the daemon no longer has them. */
-  private kept: KeptOutputBatch[] = []
-  private keptBytes = 0
-  private lastWriteFailed = false
+  private kept: KeptOutput | null = null
+  private outputUnsaved = false
   private logTorn = false
 
   constructor(
@@ -79,8 +78,24 @@ export class TerminalHistorySessionWriter {
     return this.damaged !== null
   }
 
-  get hasFailedWrite(): boolean {
-    return this.lastWriteFailed
+  get hasUnsavedOutput(): boolean {
+    return this.outputUnsaved
+  }
+
+  get keptOutput(): KeptOutput | null {
+    return this.kept
+  }
+
+  keepOutput(kept: KeptOutput | null, error?: unknown): void {
+    this.kept = kept
+    if (error && !this.outputUnsaved) {
+      console.warn('[history] save failed; a later one tries again:', this.dir, error)
+    }
+    this.outputUnsaved = true
+  }
+
+  confirmSaved(): void {
+    this.outputUnsaved = this.kept !== null
   }
 
   async appendIncrements(
@@ -90,42 +105,66 @@ export class TerminalHistorySessionWriter {
     if (this.damaged) {
       return 'needs-checkpoint'
     }
-    const added = records.length > 0 ? [{ seq, records }] : []
+    const added = { seq, records, followsLog: true }
     try {
-      await this.resolveLogState()
-      const batch = Buffer.concat(
-        [...this.kept, ...added].map((entry) => encodeLogBatch(entry.seq, entry.records))
-      )
-      const projectedBytes = Math.max(this.logBytes ?? 0, LOG_HEADER_BYTES) + batch.length
-      if (
-        projectedBytes > LOG_MAX_BYTES ||
-        !(await this.retryFirstFailure(() => this.appendToLog(batch)))
-      ) {
-        return 'needs-checkpoint'
+      const result = await this.appendToLog(added)
+      if (result === 'needs-checkpoint') {
+        this.keepOutput(added)
+      } else {
+        this.confirmSaved()
       }
+      return result
     } catch (error) {
-      if (!this.keepForNextSave(error, added[0])) {
-        throw error
-      }
+      this.keepOutput(added, error)
       return 'not-written'
     }
-    this.dropKept()
+  }
+
+  /** The output still counts as unsaved until a later take shows that none was lost meanwhile. */
+  async appendKept(): Promise<HistoryAppendResult> {
+    if (!this.kept) {
+      return 'ok'
+    }
+    if (!this.kept.followsLog) {
+      return 'needs-checkpoint'
+    }
+    try {
+      const result = await this.appendToLog(this.kept)
+      if (result !== 'needs-checkpoint') {
+        this.kept = null
+      }
+      return result
+    } catch {
+      return 'not-written'
+    }
+  }
+
+  private async appendToLog({
+    seq,
+    records
+  }: KeptOutput): Promise<'ok' | 'checkpoint-due' | 'needs-checkpoint'> {
+    await this.resolveLogState()
+    const batch = encodeLogBatch(seq, records)
+    const projectedBytes = Math.max(this.logBytes ?? 0, LOG_HEADER_BYTES) + batch.length
+    if (projectedBytes > LOG_MAX_BYTES) {
+      return 'needs-checkpoint'
+    }
+    const write = (): Promise<boolean> => this.writeBatch(batch)
+    // A tab that already failed is tried at every save; quick retries on top would hold up others.
+    if (!(await (this.outputUnsaved ? write() : retryWindowsFileOperationAsync(write)))) {
+      return 'needs-checkpoint'
+    }
     return (this.logBytes ?? 0) > LOG_CHECKPOINT_DUE_BYTES ? 'checkpoint-due' : 'ok'
   }
 
-  /** A tab that already failed is tried at every save; quick retries on top would hold up a quit. */
-  private retryFirstFailure<T>(operation: () => Promise<T>): Promise<T> {
-    return this.lastWriteFailed ? operation() : retryWindowsFileOperationAsync(operation)
-  }
-
   /** False when the log is no longer the one this writer wrote. */
-  private async appendToLog(batch: Buffer): Promise<boolean> {
+  private async writeBatch(batch: Buffer): Promise<boolean> {
     if (this.logBytes === 0) {
       await fsPromises.writeFile(this.logPath, encodeLogHeader(this.logGeneration ?? 0), {
         mode: PRIVATE_FILE_MODE
       })
       this.logBytes = LOG_HEADER_BYTES
-    } else if (this.logTorn && !(await this.cutTornLog())) {
+    } else if (this.logTorn && !(await this.cutTornLog(this.logBytes ?? 0))) {
       return false
     }
     this.logTorn = true
@@ -135,9 +174,16 @@ export class TerminalHistorySessionWriter {
     return true
   }
 
-  private async cutTornLog(): Promise<boolean> {
-    const length = this.logBytes ?? 0
-    const handle = await fsPromises.open(this.logPath, 'r+')
+  private async cutTornLog(length: number): Promise<boolean> {
+    let handle: FileHandle
+    try {
+      handle = await fsPromises.open(this.logPath, 'r+')
+    } catch (error) {
+      if (isFileMissing(error)) {
+        return false
+      }
+      throw error
+    }
     try {
       const header = Buffer.alloc(LOG_HEADER_BYTES)
       await handle.read(header, 0, LOG_HEADER_BYTES, 0)
@@ -145,71 +191,27 @@ export class TerminalHistorySessionWriter {
         return false
       }
       await handle.truncate(length)
+      return true
     } finally {
       await handle.close()
     }
-    this.logTorn = false
-    return true
-  }
-
-  /** What a save must add to the files; null when only the live screen can replace them. */
-  async outputMissingFromFiles(): Promise<KeptOutputBatch[] | null> {
-    if (this.logTorn && !(await this.retryFirstFailure(() => this.cutTornLog()))) {
-      return null
-    }
-    return this.kept
-  }
-
-  /** False above the limit; the caller then stops saving the tab. */
-  keepForNextSave(error: unknown, batch?: KeptOutputBatch): boolean {
-    if (batch && this.keptBytes >= KEPT_OUTPUT_MAX_BYTES) {
-      this.dropKept()
-      return false
-    }
-    if (batch) {
-      // Every take has a number, and a missing one makes the whole log unreadable.
-      const records = batch.records.length > 0 ? batch.records : [EMPTY_OUTPUT]
-      this.kept.push({ seq: batch.seq, records })
-      this.keptBytes += encodeLogBatch(batch.seq, records).length
-    }
-    if (!this.lastWriteFailed) {
-      console.warn('[history] save failed; trying again at the next one:', this.dir, error)
-    }
-    this.lastWriteFailed = true
-    return true
-  }
-
-  private dropKept(): void {
-    this.kept = []
-    this.keptBytes = 0
-    this.lastWriteFailed = false
   }
 
   async checkpoint(
     snapshot: TerminalSnapshot,
-    opts?: HistoryCheckpointOptions
+    opts?: { pendingOutputSeq?: number }
   ): Promise<{ result: 'committed' | 'not-written' } | { result: 'retryable'; error: Error }> {
-    let published = false
     try {
-      return await this.writeCheckpoint(snapshot, opts, () => {
-        published = true
-      })
+      return await this.writeCheckpoint(snapshot, opts)
     } catch (error) {
-      const batch =
-        !published && opts?.pendingOutputSeq !== undefined && opts.drainedRecords
-          ? { seq: opts.pendingOutputSeq, records: opts.drainedRecords }
-          : undefined
-      if (!this.keepForNextSave(error, batch)) {
-        throw error
-      }
+      this.keepOutput(this.kept, error)
       return { result: 'not-written' }
     }
   }
 
   private async writeCheckpoint(
     snapshot: TerminalSnapshot,
-    opts: HistoryCheckpointOptions | undefined,
-    onPublished: () => void
+    opts?: { pendingOutputSeq?: number }
   ): Promise<{ result: 'committed' } | { result: 'retryable'; error: Error }> {
     // Damaged metadata can be any size, and this save replaces it.
     const meta = this.damaged?.meta ?? (await readTerminalHistoryMetaFromDirAsync(this.dir))
@@ -238,8 +240,6 @@ export class TerminalHistorySessionWriter {
       }
     }
     await this.publishCheckpoint(data)
-    onPublished()
-    this.dropKept()
     this.logTorn = false
     this.logGeneration = generation
     this.logBytes = 0
@@ -253,7 +253,8 @@ export class TerminalHistorySessionWriter {
     }
     this.lastRecordedCwd = effectiveCwd
     if (meta?.lastProbedCwd !== undefined || meta?.movedFolders !== undefined) {
-      await updateTerminalHistoryProbedCwd(this.dir, null)
+      // All output is saved by now; the next full save clears it again.
+      await updateTerminalHistoryProbedCwd(this.dir, null).catch(() => {})
     }
     if (this.damaged) {
       await replaceTerminalHistoryMetaAsync(this.dir, this.damaged.meta)
@@ -261,6 +262,8 @@ export class TerminalHistorySessionWriter {
       this.damaged = null
     }
     await clearTerminalHistoryRecoveryProtectionAsync(this.dir)
+    this.kept = null
+    this.outputUnsaved = false
     return { result: 'committed' }
   }
 
@@ -277,7 +280,9 @@ export class TerminalHistorySessionWriter {
         copiesDir = await copyDamagedTerminalHistoryAside(this.damaged, this.dir)
       }
       // A transient AV lock here would otherwise disable the session's history until it exits.
-      await renameFileWithWindowsRetryAsync(tmpPath, this.checkpointPath)
+      await renameFileWithWindowsRetryAsync(tmpPath, this.checkpointPath, undefined, {
+        attempts: this.outputUnsaved ? 1 : undefined
+      })
     } catch (error) {
       if (this.damaged) {
         // A partial file or unneeded copies would keep a full disk full.

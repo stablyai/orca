@@ -1,4 +1,3 @@
-import type { PendingOutputRecord } from '../../protocol/daemon-rpc-contract'
 import type { HistoryRecoveryFreeze } from './terminal-history-recovery-quarantine'
 
 export type OpenSessionOptions = {
@@ -16,13 +15,7 @@ export type HistoryManagerOptions = {
   resizeModel?: () => string | null | undefined
 }
 
-/** not-written: the disk refused it, and the next save tries again. */
+/** not-written: the disk refused it, and a later save tries again. */
 export type HistoryCheckpointResult = 'committed' | 'retryable' | 'not-written' | 'unavailable'
-
-export type HistoryCheckpointOptions = {
-  pendingOutputSeq?: number
-  /** Kept in the app if the disk refuses the save; absent when only the live screen holds them. */
-  drainedRecords?: PendingOutputRecord[]
-}
 
 export type HistoryAppendResult = 'ok' | 'checkpoint-due' | 'needs-checkpoint' | 'not-written'
