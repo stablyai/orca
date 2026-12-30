@@ -280,11 +280,14 @@ function refreshRateLimits(
   if (displayedAccounts?.includes('codebuddy')) {
     const sharedList = displayedAccounts.filter((provider) => provider !== 'codebuddy')
     const codebuddy = readRateLimits(true, 'codebuddy')
-    return sharedList.length
-      ? Promise.all([readRateLimits(true, undefined, sharedList), codebuddy]).then(
-          ([state]) => state
-        )
-      : codebuddy
+    if (!sharedList.length) {
+      return codebuddy
+    }
+    // Both lanes publish their snapshots; resolve with the latest publication so a shared
+    // lane finishing early cannot hand the caller an older state over a newer reading.
+    return Promise.all([readRateLimits(true, undefined, sharedList), codebuddy]).then(
+      () => lastState ?? createEmptyRateLimitState()
+    )
   }
   if (displayedAccounts?.length) {
     return readRateLimits(true, undefined, displayedAccounts)

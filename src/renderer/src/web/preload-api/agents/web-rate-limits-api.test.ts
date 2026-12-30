@@ -142,15 +142,20 @@ describe('web accounts.list CodeBuddy compatibility', () => {
   it('retries a displayed CodeBuddy through refreshProvider instead of the shared list', async () => {
     const sharedState = createEmptyRateLimitState({ copilotAuthConfigured: true })
     const codebuddyState = createEmptyRateLimitState()
+    // The shared lane settles first; the refresh must resolve with CodeBuddy's newer publication.
     mocks.callRuntimeResult.mockImplementation(
       (_method: string, params: { refreshProvider?: string }) =>
         params.refreshProvider === 'codebuddy'
-          ? { claude: claudeAccounts, codex: codexAccounts, rateLimits: codebuddyState }
+          ? Promise.resolve().then(() => ({
+              claude: claudeAccounts,
+              codex: codexAccounts,
+              rateLimits: codebuddyState
+            }))
           : { claude: claudeAccounts, codex: codexAccounts, rateLimits: sharedState }
     )
     const api = createRateLimitsApi()
 
-    await expect(api.refresh(['claude', 'codex', 'codebuddy'])).resolves.toEqual(sharedState)
+    await expect(api.refresh(['claude', 'codex', 'codebuddy'])).resolves.toEqual(codebuddyState)
     expect(mocks.callRuntimeResult).toHaveBeenCalledTimes(2)
     expect(mocks.callRuntimeResult).toHaveBeenCalledWith(
       'accounts.list',
