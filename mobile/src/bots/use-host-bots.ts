@@ -11,13 +11,16 @@ import type { ConnectionState } from '../transport/connection/connection-state'
 import { mergeHostBotListing, shownHostBotListings, type HostBotListing } from './host-bot-listing'
 import { hostBotsKey } from './core/host-bots-read'
 import type { ListingTarget } from './host-bot-listing-read'
-import { useQueries, useQueryClient } from '@tanstack/react-query'
+import { useQueries, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import * as botQueries from './host-bot-listing-query'
 import { keptBotListsFamily, keptBots, useKeepBots } from './hosts/kept-bot-lists'
 import { useKeptServerBotListings } from './hosts/use-kept-server-bot-listings'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 
 const NO_LISTINGS: readonly HostBotListing[] = []
+
+const keptListings = (cache: QueryClient, hostId: string | undefined) =>
+  keptBots(cache, keptBotListsFamily, hostId) ?? NO_LISTINGS
 
 /** Each host's bots for its list: the paired host's, and every relayed server's, as `shownHostBotListings` keeps them. */
 export function useHostBots(args: {
@@ -49,12 +52,16 @@ export function useHostBots(args: {
   } = args
   const cache = useQueryClient()
   const relaysCreate = hostCapabilities.includes(BOTS_CREATE_RUNTIME_CAPABILITY)
-  const keptListings = () => keptBots(cache, keptBotListsFamily, pairedHostId) ?? NO_LISTINGS
-  const [listings, setListings] = useState(keptListings)
+  const [listings, setListings] = useState(() => keptListings(cache, pairedHostId))
   const [listedFor, setListedFor] = useState(pairedHostId)
   const retained = useMemo(
     () =>
-      new Map((listedFor === pairedHostId ? listings : keptListings()).map((l) => [l.hostId, l])),
+      new Map(
+        (listedFor === pairedHostId ? listings : keptListings(cache, pairedHostId)).map((l) => [
+          l.hostId,
+          l
+        ])
+      ),
     [cache, listedFor, pairedHostId, listings]
   )
   const targets: ListingTarget[] = []
