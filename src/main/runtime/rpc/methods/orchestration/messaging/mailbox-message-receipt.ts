@@ -7,7 +7,12 @@ import type { OrchestrationSessionCaller } from '../../../../orchestration/addre
 import { getMessagesByIds } from '../../../../orchestration/db/messages/messages-by-id'
 import { replyFollowUp } from './reply-follow-up'
 import { botItemOfReport } from '../../../../../bots/items/bot-item-report-fact'
-import type { BotItemReportFact } from '../../../../../../shared/bots/items/bot-item-report-hint'
+import {
+  formatBotItemReportHint,
+  type BotItemReportFact
+} from '#shared/bots/items/bot-item-report-hint'
+import { escapeTerminalControlCharacters } from '#shared/terminal/output/terminal-control-character-escape'
+import { mailBytesLeft } from '../../../../orchestration/db/messages/mail-batch-size'
 import type { ReportFollowUpAction } from '../../../../../../shared/orchestration/mailbox/orchestration-report-follow-up'
 
 // Hide read/sequence, pointer_* and sender_pane_key: they are runtime delivery plumbing, not caller mailbox truth.
@@ -171,14 +176,23 @@ export function withReplyFollowUps<T>(
   }
 }
 
+/** As `--json` or as plain text, whichever is longer. */
+function printedItemBytes(item: BotItemReportFact): number {
+  return Math.max(
+    Buffer.byteLength(JSON.stringify(item)),
+    Buffer.byteLength(escapeTerminalControlCharacters(formatBotItemReportHint(item)))
+  )
+}
+
 type ReportReceipt = MailboxMessageReceipt & { follow_up?: ReportFollowUpAction }
 
 /** Names the open item each finished worker's report was started for, read now. A failed read leaves
- *  that report as it was. */
+ *  that report as it was, and so does an item too long for what a `limited` check may still print. */
 export async function withReportItems<T>(
   runtime: OrcaRuntimeService,
   db: OrchestrationDb,
-  result: T
+  result: T,
+  limited: boolean
 ): Promise<T> {
   if (typeof result !== 'object' || result === null || !('messages' in result)) {
     return result
@@ -206,6 +220,16 @@ export async function withReportItems<T>(
       }
     })
   )
+  let bytesLeft = limited ? mailBytesLeft([...rows.values()]) : Infinity
+  for (const { id } of reports) {
+    const item = items.get(id)
+    const bytes = item ? printedItemBytes(item) : 0
+    if (bytes > bytesLeft) {
+      items.delete(id)
+    } else {
+      bytesLeft -= bytes
+    }
+  }
   if (items.size === 0) {
     return result
   }
