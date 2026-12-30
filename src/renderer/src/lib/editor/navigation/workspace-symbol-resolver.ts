@@ -2,9 +2,9 @@ import type {
   SearchFileResult,
   SearchOptions,
   SearchResult
-} from '../../../../../shared/file-search/code-search-types'
-import { normalizeRelativePath } from '../../../../../shared/file-access/cross-platform-path'
-import { escapeRegex } from '../../../../../shared/text/regex-escaping'
+} from '#shared/file-search/code-search-types'
+import { normalizeRelativePath } from '#shared/file-access/cross-platform-path'
+import { escapeRegex } from '#shared/text/regex-escaping'
 import { isTestCodePath } from '#shared/git/status/test-code-path'
 import { isRuntimeFileSearchTextWithinLimit } from '@/runtime/files/search/runtime-file-search-bounds'
 import { createParsedLineReader } from './parsed-source-lines'
