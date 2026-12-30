@@ -1,6 +1,5 @@
 import { useEffect, useId, useState } from 'react'
 import { FolderOpen } from 'lucide-react'
-import { toast } from 'sonner'
 import { floatingWorkspaceUnavailableReason } from '@/store/workspaces/floating/floating-workspace-availability'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import type { FloatingTerminalTriggerLocation } from '#shared/ui-chrome/ui-chrome-types'
@@ -73,10 +72,7 @@ export function FloatingWorkspacePane({
   }, [settings.floatingTerminalCwd])
 
   const pickFloatingWorkspaceDirectory = async (): Promise<void> => {
-    const path = await window.api.app.pickFloatingWorkspaceDirectory().catch(() => {
-      toast.error(t('sessionHistory.settings.saveError', 'Could not save. Try again.'))
-      return null
-    })
+    const path = await window.api.app.pickFloatingWorkspaceDirectory()
     if (!path) {
       return
     }
