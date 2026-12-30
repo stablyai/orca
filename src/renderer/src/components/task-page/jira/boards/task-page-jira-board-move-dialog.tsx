@@ -119,19 +119,8 @@ export function JiraBoardMoveDialog({
             <Button variant="ghost" disabled={pending} onClick={onClose}>
               {t('jira.board.cancel', 'Cancel')}
             </Button>
-            {requirement?.kind === 'none' ? (
-              <Button
-                variant="secondary"
-                disabled={pending}
-                onClick={() => {
-                  if (prompt?.selected) {
-                    onChoose(prompt.selected)
-                  }
-                }}
-              >
-                {t('jira.transitions.retry', 'Retry')}
-              </Button>
-            ) : !prompt.selected && prompt.transitions.length === 0 ? (
+            {requirement?.kind === 'none' ||
+            (!prompt.selected && prompt.transitions.length === 0) ? (
               <Button variant="secondary" disabled={pending || prompt.loading} onClick={onRetry}>
                 {t('jira.transitions.retry', 'Retry')}
               </Button>
