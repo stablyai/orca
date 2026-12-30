@@ -1,7 +1,7 @@
 import {
   getOptionalPositiveIntegerFlag,
   getOptionalStringFlag,
-  getRepeatedStringFlag,
+  getPresentNonBlankRepeatedStringFlag,
   getRequiredStringFlag
 } from '../arguments/flags'
 import type { CommandHandler } from '../dispatch/dispatch'
@@ -22,7 +22,7 @@ export const QUESTION_HANDLERS: Record<string, CommandHandler> = {
   'question add': async ({ flags, client, json }) => {
     const prompt = getRequiredStringFlag(flags, 'title')
     const context = getOptionalStringFlag(flags, 'context')
-    const options = getRepeatedStringFlag(flags, 'option').map(botItemAskOption)
+    const options = getPresentNonBlankRepeatedStringFlag(flags, 'option').map(botItemAskOption)
     // The host's ask schema refuses a number past the last option.
     const recommended = getOptionalPositiveIntegerFlag(flags, 'recommended')
     const terminal = await askingTerminal(flags, client)
