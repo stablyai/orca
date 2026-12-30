@@ -5,7 +5,7 @@ import {
   shareCodexAccountHistory,
   unshareCodexAccountHistory
 } from './codex-account-history-links'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 // Runs inside a WSL distro on Orca's pinned Node: `<share|unshare> <account home> <store home>`.
 // Prints each rollout still owed an index row, then `{"result":…,"pendingDir":…}` last.
