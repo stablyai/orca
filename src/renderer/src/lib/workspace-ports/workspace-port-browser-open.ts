@@ -1,4 +1,4 @@
-import { translate } from '@/i18n/i18n'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { resolveModifierRouting } from '@/lib/browser/navigation/http-link-modifier-routing'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 
@@ -25,22 +25,23 @@ function isMacShortcutPlatform(): boolean {
   return typeof navigator !== 'undefined' && navigator.userAgent.includes('Mac')
 }
 
-export function getPortSystemBrowserHint(isMac: boolean = isMacShortcutPlatform()): string {
-  return translate(
+function getPortSystemBrowserHint(t: Translate): string {
+  return t(
     'auto.lib.workspacePortBrowserOpen.systemBrowserHint',
     '{{shortcut}}+click to open in the system browser',
-    { shortcut: isMac ? '⇧⌘' : '⇧+Ctrl' }
+    { shortcut: isMacShortcutPlatform() ? '⇧⌘' : '⇧+Ctrl' }
   )
 }
 
 /** Omits the system-browser hint when that modifier click opens Orca instead. */
 export function usePortOpenBrowserTooltipLabel(openLabel: string): string {
+  const t = useTranslate()
   const modifierOpensOrca = useAppStoreKey('settings', modifierClickOpensPortInOrca)
   return modifierOpensOrca
     ? openLabel
-    : translate('auto.lib.workspacePortBrowserOpen.tooltip', '{{label}}. {{hint}}', {
+    : t('auto.lib.workspacePortBrowserOpen.tooltip', '{{label}}. {{hint}}', {
         label: openLabel,
-        hint: getPortSystemBrowserHint()
+        hint: getPortSystemBrowserHint(t)
       })
 }
 
