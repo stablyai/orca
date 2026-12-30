@@ -6,12 +6,12 @@
  * standing request, so it is the one non-interactive wake. Nothing here boots a distro to check.
  * A run due while this desktop last saw the host ready already ran there, so it never wakes it.
  */
-import type { Automation } from '../../../shared/automations/automation-definition'
+import type { Automation } from '#shared/automations/automation-definition'
 import {
   latestAutomationOccurrenceAtOrBefore,
   nextAutomationOccurrenceAfter
-} from '../../../shared/automations/scheduling/automation-schedule-occurrences'
-import { MAX_SCHEDULE_SPREAD_MS } from '../../../shared/automations/scheduling/automation-schedule-spread'
+} from '#shared/automations/scheduling/automation-schedule-occurrences'
+import { MAX_SCHEDULE_SPREAD_MS } from '#shared/automations/scheduling/automation-schedule-spread'
 
 export type WslHostAutomationSchedule = {
   rrule: string

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
+import type { SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
 import type * as SshTargetRegistry from '../../ssh/targets/ssh-target-registry'
 
 const mocks = vi.hoisted(() => ({
@@ -38,7 +38,7 @@ vi.mock('../../runtime/environments/catalog/runtime-environment-saved-ids', () =
 vi.mock('../../managed-server/lifecycle/orcad-managed-migration-status', () => ({
   listPendingManagedOrcadMigrations: mocks.pendingMigrations
 }))
-vi.mock('../../../shared/app-lifecycle/app-environment', () => ({
+vi.mock('#shared/app-lifecycle/app-environment', () => ({
   getAppEnvironment: () => ({ getPath: () => '/user-data' })
 }))
 

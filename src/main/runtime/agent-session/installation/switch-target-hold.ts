@@ -1,3 +1,4 @@
+import { isAutomaticSwitchingOn } from '#shared/settings/automatic-account-switching'
 import { automaticHostPick } from '../../../providers/accounts/host-account-mutation-queue'
 import { usageLoginRefusedAt } from '#shared/agent-usage/rate-limits/usage-sign-out'
 import type { SwitchProvider } from '../../../../shared/agent-accounts/usage-limited-switch'
@@ -127,7 +128,7 @@ export function switchTargetHold(
   readers.set(hold, observations)
   const liveAccount = (id: string | null | undefined, model: string | undefined, now: number) => {
     const s = settings()
-    if (provider === 'antigravity' || !s.automaticAccountSwitching) {
+    if (provider === 'antigravity' || !isAutomaticSwitchingOn(s, provider)) {
       return
     }
     const selected = automaticHostPick(provider, s)

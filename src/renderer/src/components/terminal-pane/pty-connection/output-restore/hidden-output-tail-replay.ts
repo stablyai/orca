@@ -1,5 +1,5 @@
 /** Replays the bytes main dropped while a still-mounted pane was hidden when xterm can continue them exactly; any doubt leaves the reveal to the snapshot restore. */
-import type { PtyHiddenOutputTail } from '../../../../../../shared/terminal/replay/pty-model-restore-marker'
+import type { PtyHiddenOutputTail } from '#shared/terminal/replay/pty-model-restore-marker'
 import { queuedByTerminal } from '@/lib/pane-manager/terminal-output/pane-terminal-output-queue-registry'
 import { isTerminalWritePipelineCertifiedDead } from '@/lib/pane-manager/terminal-output/terminal-write-pipeline-health'
 import { isXtermInstanceDisposed } from '@/lib/pane-manager/terminal-output/xterm-instance-disposed'

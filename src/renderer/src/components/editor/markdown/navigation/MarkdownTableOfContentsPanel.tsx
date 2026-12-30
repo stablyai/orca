@@ -19,7 +19,7 @@ import {
   MARKDOWN_TOC_PANEL_MIN_WIDTH,
   clampMarkdownTocPanelWidth,
   computeMaxMarkdownTocPanelWidth
-} from '../../../../../../shared/editor/markdown/markdown-toc-panel-width'
+} from '#shared/editor/markdown/markdown-toc-panel-width'
 import { appStoreActions } from '@/store/actions'
 
 type MarkdownTableOfContentsPanelProps = {

@@ -10,7 +10,7 @@ import {
   releaseMobileNativeChatTerminalWrite
 } from '../../composer/delivery/mobile-native-chat-terminal-write-lock'
 
-export function sendMobileNativeChatPermissionResponse(args: {
+function sendMobileNativeChatPermissionResponse(args: {
   client: RpcClient
   terminal: string
   deviceToken: string | null

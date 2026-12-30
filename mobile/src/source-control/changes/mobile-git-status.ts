@@ -33,13 +33,12 @@ function hasKnownArea<TEntry extends MobileGitStatusEntry>(
   return entry.area !== undefined
 }
 
-export type MobileSourceControlSection<TEntry extends MobileGitStatusEntry = MobileGitStatusEntry> =
-  {
-    id: SourceControlDisplaySectionId
-    area: SourceControlDisplaySectionArea
-    title: string
-    data: TEntry[]
-  }
+type MobileSourceControlSection<TEntry extends MobileGitStatusEntry = MobileGitStatusEntry> = {
+  id: SourceControlDisplaySectionId
+  area: SourceControlDisplaySectionArea
+  title: string
+  data: TEntry[]
+}
 
 function sectionTitles(t: Translate): Record<SourceControlDisplaySectionId, string> {
   return {

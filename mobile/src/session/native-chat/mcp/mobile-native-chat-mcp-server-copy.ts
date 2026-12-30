@@ -74,7 +74,7 @@ export function mobileMcpServerStatusLine(server: AgentSessionMcpServer, t: Tran
   }
 }
 
-export type MobileMcpSummaryPart = { text: string; attention: boolean }
+type MobileMcpSummaryPart = { text: string; attention: boolean }
 
 /** The tray header's summary after the title: the sign-in under way, else the non-zero counts. */
 export function mobileMcpTraySummary(

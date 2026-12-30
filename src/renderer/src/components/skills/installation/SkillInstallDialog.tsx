@@ -9,8 +9,8 @@ import type {
   SkillInstallDestination,
   SkillInstallPreview,
   SkillInstallResult
-} from '../../../../../shared/skills/installation/skill-install-contract'
-import { parseSkillShareId } from '../../../../../shared/skills/sharing/skill-share-link'
+} from '#shared/skills/installation/skill-install-contract'
+import { parseSkillShareId } from '#shared/skills/sharing/skill-share-link'
 import { skillInstallWorkspaceChoices } from './skill-install-workspace-choices'
 import {
   isSkillBundleVersion,
@@ -22,7 +22,7 @@ import { SkillInstallHostBlockNotice } from './SkillInstallHostBlockNotice'
 import { SkillInstallTargetFields } from './SkillInstallTargetFields'
 import { defaultSelectedSkillProviders } from './skill-install-provider-groups'
 import { useSkillInstallDetectedAgents } from './use-skill-install-detected-agents'
-import type { SkillInstallProviderId } from '../../../../../shared/skills/installation/skill-install-providers'
+import type { SkillInstallProviderId } from '#shared/skills/installation/skill-install-providers'
 import {
   SkillInstallOutcome,
   SkillInstallReview,
@@ -35,7 +35,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { resolveSkillShareForInstall } from './preview/skill-warning-preview-gate'
 import { useSkillInstallRisk } from './use-skill-install-risk'
 import { SkillInstallDialogFooter } from './SkillInstallDialogFooter'
-import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
+import { createNonSecureContextUuid as createBrowserUuid } from '#shared/identifiers/non-secure-context-uuid'
 import { useFoldersOnOffer } from '@/store/workspaces/catalog/folders-on-offer'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 

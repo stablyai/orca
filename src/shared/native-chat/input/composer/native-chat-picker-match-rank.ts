@@ -1,4 +1,5 @@
 import type { NativeChatPickerItem } from './native-chat-picker-items'
+import { foldSearchText } from '../../../locale-lowercase-index'
 import {
   includesComposedSearchText,
   matchComposedSearchText,
@@ -18,11 +19,11 @@ export function getMatchRank(
   matchDescriptions: boolean
 ): number | null {
   // Why: macOS can store a skill or command name decomposed (NFD) while typed text is composed (NFC).
-  let rank = matchComposedSearchText(item.name.toLowerCase(), query, getNameRank)
+  let rank = matchComposedSearchText(foldSearchText(item.name), query, getNameRank)
   if (item.displayName) {
     rank = bestRankWithLabel(
       rank,
-      matchComposedSearchText(item.displayName.toLowerCase(), query, getNameRank)
+      matchComposedSearchText(foldSearchText(item.displayName), query, getNameRank)
     )
   }
   for (const alias of item.aliases ?? NO_ALIASES) {
@@ -34,7 +35,7 @@ export function getMatchRank(
   if (
     matchDescriptions &&
     item.description &&
-    includesComposedSearchText(item.description.toLowerCase(), query)
+    includesComposedSearchText(foldSearchText(item.description), query)
   ) {
     return 4
   }

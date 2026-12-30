@@ -2,7 +2,7 @@ import { loadChunkWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import {
   throwIfSignalAborted,
   waitForPromiseWithSignal
-} from '../../../../../shared/concurrency/abort-signal-reason'
+} from '#shared/concurrency/abort-signal-reason'
 import {
   captureRuntimeTargetPairing,
   type RuntimeTargetPairing

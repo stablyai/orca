@@ -1,9 +1,9 @@
 import type { Dispatch, SetStateAction } from 'react'
-import type { Repo } from '../../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 import type {
   TerminalQuickCommand,
   TerminalQuickCommandScope
-} from '../../../../shared/terminal/quick-commands/terminal-quick-command-types'
+} from '#shared/terminal/quick-commands/terminal-quick-command-types'
 import { Label } from '@/components/ui/label'
 import {
   Select,

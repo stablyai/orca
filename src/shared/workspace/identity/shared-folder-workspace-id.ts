@@ -9,7 +9,7 @@ const SHARED_FOLDER_PREFIX = 'shared~'
 const SHARED_BOT_ENVIRONMENT_PREFIX = 'shared-bot-'
 const SHARE_ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/
 
-export type ParsedSharedFolderWorkspaceId = { shareId: string; rawFolderId: string }
+type ParsedSharedFolderWorkspaceId = { shareId: string; rawFolderId: string }
 
 /** Parses `shared~<shareId>~<rawFolderId>`; null for any un-scoped or malformed folder id. */
 export function parseSharedFolderWorkspaceId(

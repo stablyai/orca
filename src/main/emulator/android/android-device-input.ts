@@ -1,4 +1,4 @@
-import { isUSKeyboardText } from '../../../shared/emulator/emulator-keyboard-frame'
+import { isUSKeyboardText } from '#shared/emulator/emulator-keyboard-frame'
 import { EmulatorError } from '../emulator-errors'
 import type { EmulatorGesturePoint } from '../emulator-gesture-sender'
 import { sensitiveStreamLost } from '../sensitive-text-input'

@@ -8,7 +8,7 @@ import {
   stub
 } from '../connectors/bot-connectors-host-fixture'
 import { openBotConnectorPage } from '@/lib/bots/settings/bot-connector-page'
-import type { BotOwnTool } from '../../../../../shared/bot-tools'
+import type { BotOwnTool } from '#shared/bot-tools'
 
 const tool: BotOwnTool = {
   name: 'gateway-example-com',

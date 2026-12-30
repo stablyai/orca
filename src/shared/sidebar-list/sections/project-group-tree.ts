@@ -25,7 +25,7 @@ type GroupedProjectEntry = ProjectSectionEntry<
   ProjectSectionRepo & Partial<Pick<Repo, 'projectGroupId' | 'projectGroupOrder'>>
 >
 
-export type ProjectGroupTreeVisitor<V extends GroupedProjectEntry> = {
+type ProjectGroupTreeVisitor<V extends GroupedProjectEntry> = {
   /** Lists a group header; returns whether its contents follow (false when collapsed). */
   group: (group: ProjectGroup, depth: number, count: number) => boolean
   projects: (entries: [string, V][], depth: number) => void
