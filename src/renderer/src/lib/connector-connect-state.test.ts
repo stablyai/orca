@@ -629,12 +629,12 @@ it('ends a sign-in cancelled before the computer had begun it, and opens no page
     slackLink: { slackPerson: { teamId: 'T1' }, expectedAccountId: 'maya' }
   })
   cancelConnectorConnect('local', 'slack', 'a')
-  // Nothing to end there yet.
-  expect(asked).toEqual(['bots.connect.start', 'bots.connect.cancel'])
+  // Nothing of it to end there yet, and what runs there is another window's.
+  expect(asked).toEqual(['bots.connect.start'])
   started.resolve({ ok: true, value: { tripId: 'late', authorizeUrl: url } })
   await start
-  expect(asked).toEqual(['bots.connect.start', 'bots.connect.cancel', 'bots.connect.cancel'])
+  expect(asked).toEqual(['bots.connect.start', 'bots.connect.cancel'])
   // By its own id, so another window's newer sign-in goes on.
-  expect(ended).toEqual([undefined, 'late'])
+  expect(ended).toEqual(['late'])
   expect(openUrl).not.toHaveBeenCalled()
 })

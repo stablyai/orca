@@ -16,8 +16,9 @@ import type { ConnectorLinkedAccount } from '#shared/connectors/connector-connec
 /** `linked` carries what the trip linked; the account's state is refreshed before it shows. */
 export type ConnectorConnectView =
   | { status: 'idle' }
-  /** `allowUrl`: Microsoft's page where an admin allows Orca, for a person it stops. */
-  | { status: 'waiting'; allowUrl?: string }
+  /** `allowUrl`: Microsoft's page where an admin allows Orca, for a person it stops. `starting`: a held
+   *  Slack sign-in the host hasn't begun, so no page is open yet. */
+  | { status: 'waiting'; allowUrl?: string; starting?: true }
   | { status: 'linked'; link: ConnectorLinkedAccount }
   | { status: 'failed'; error: string }
 
@@ -29,6 +30,8 @@ type Trip = {
   latest: number
   owner: string | null
   resume: string | null
+  /** A held Slack sign-in's trip on the host, by which alone it is cancelled there. */
+  hostTrip?: string
   /** Teams: the start's place among the questions about Teams. */
   question?: number
   /** Where a client-returned trip begun here comes back. */

@@ -167,7 +167,8 @@ it('ends a teammate’s sign-in only for the teammate who began it', async () =>
 
 it('sends a Slack sign-in held to one person only to a cloud that holds it to them', async () => {
   const path = `${CONNECTOR_PATHS.slack}/connect`
-  answers[path] = { ok: true, value: PAGE }
+  const held = { ...PAGE, authorizeUrl: `${PAGE.authorizeUrl}?team=T1` }
+  answers[path] = { ok: true, value: held }
   const start = (slackPerson: object, more: object = {}) =>
     call(
       'bots.connect.start',
@@ -192,6 +193,15 @@ it('sends a Slack sign-in held to one person only to a cloud that holds it to th
     { v: 1, pressed: 'sealed' },
     { v: 1, teamId: 'T1' }
   ])
+  await call('bots.connect.cancel', { source: 'slack' }, OWNER)
+
+  // Rolled back since that hello: the server that took the start would link whoever signs in.
+  answers[path] = { ok: true, value: PAGE }
+  expect(await start({ pressed: 'sealed' })).toEqual(off)
+  expect(await start({ teamId: 'T1' })).toEqual(off)
+  // The settings' own Link is held to nobody.
+  const free = { source: 'slack', switchAccount: false, returnTo: 'client' }
+  expect(await call('bots.connect.start', free, OWNER)).toMatchObject({ ok: true })
   await call('bots.connect.cancel', { source: 'slack' }, OWNER)
 
   // The person was shown another account than the computer has by now.

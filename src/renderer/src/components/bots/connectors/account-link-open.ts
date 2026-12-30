@@ -27,10 +27,13 @@ export type AccountLink = { hostId: ExecutionHostId; account: string | null } & 
 let open: AccountLink | null = null
 const listeners = createListenerSet()
 let presses = 0
+let focusBefore: Element | null = null
 
 function publish(next: AccountLink | null): void {
   if (open) {
     cancelConnectorConnect(open.hostId, open.source, ACCOUNT_LINK_TRIP)
+  } else if (next) {
+    focusBefore = document.activeElement
   }
   open = next
   listeners.notify()
@@ -95,6 +98,12 @@ export function closeAccountLink(): void {
   // Nor does one still being checked open it again.
   presses++
   publish(null)
+}
+/** Back to the setup it was opened over, which kept no trigger for it. */
+export function returnAccountLinkFocus(): void {
+  if (!open && focusBefore instanceof HTMLElement) {
+    focusBefore.focus()
+  }
 }
 export const isAccountLinkOpen = (): boolean => open !== null
 

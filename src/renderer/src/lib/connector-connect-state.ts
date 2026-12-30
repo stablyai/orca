@@ -157,7 +157,8 @@ async function startTrip(
   trip.paired = undefined
   trip.owner = options.owner ?? null
   trip.question = source === 'teams' ? nextTeamsQuestion() : undefined
-  setConnectorTrip(trip, { status: 'waiting' })
+  trip.hostTrip = undefined
+  setConnectorTrip(trip, { status: 'waiting', ...(options.slackLink ? { starting: true } : {}) })
   const { bot, destination } = options
   let pairedReturn: PairedConnectorReturn | undefined
   let loopback: ConnectorLoopbackHandle | null = null
@@ -211,6 +212,10 @@ async function startTrip(
       void calls.cancel(started.value.tripId)
     }
     return
+  }
+  if (options.slackLink) {
+    trip.hostTrip = started.value.tripId
+    setConnectorTrip(trip, { status: 'waiting' })
   }
   const activeLoopback = loopback && started.value.clientLoopback === true ? loopback : null
   if (loopback && !activeLoopback) {
@@ -430,15 +435,16 @@ export function cancelConnectorConnect(
   if (owner !== undefined && trip.owner !== owner) {
     return
   }
-  const waiting = trip.view.status === 'waiting'
+  // One the host hasn't begun is ended once it has (startTrip); by now it would end another window's.
+  const waiting = trip.view.status === 'waiting' && !trip.view.starting
   trip.latest++
   setConnectorTrip(trip, IDLE)
-  const { paired } = trip
+  const { paired, hostTrip } = trip
   trip.paired = undefined
   // The host's trip and its way back are another window's when none waits here, or a newer one began there.
   if (!waiting || (paired && !hasConnectorReturnHost(source, paired))) {
     return
   }
   forgetPairedConnectorReturn(source, paired)
-  void connectorTripCalls(hostId, source, paired?.pairingRevision).cancel()
+  void connectorTripCalls(hostId, source, paired?.pairingRevision).cancel(hostTrip)
 }

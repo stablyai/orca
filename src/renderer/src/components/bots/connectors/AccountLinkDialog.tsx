@@ -11,7 +11,6 @@ import { cancelConnectorConnect, useConnectorConnect } from '@/lib/connector-con
 import { useBotHostOrcaAccount } from '@/lib/bot-host-orca-account'
 import { useConnectorSetupOpen } from '@/lib/connector-setup-open'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { BOT_SLACK_DESKTOP_ERRORS } from '#shared/connector-bot-slack-contract'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { useBotHostLabel } from '../hosts/use-bot-host-label'
 import {
@@ -23,11 +22,13 @@ import { TeamsProblem } from '../teams/TeamsSetupParts'
 import {
   ACCOUNT_LINK_TRIP,
   closeAccountLink,
+  returnAccountLinkFocus,
   startAccountLink,
   type AccountLink
 } from './account-link-open'
 import { ConnectWaiting, ConnectorSetupHeader } from './connector-connect-parts'
 import { connectorTripErrorMessage } from './connector-trip-copy'
+import { OrcaCloudSignInGate, orcaCloudSignInReason } from './orca-cloud-sign-in'
 
 type AccountLinkWords = {
   Icon: typeof SlackIcon
@@ -55,7 +56,7 @@ function useAccountLinkWords(link: AccountLink, hostEmail: string | undefined): 
       why: t('bots.teams.itsMe.why', 'so your bots know you in Teams'),
       which: t(
         'bots.teams.itsMe.which',
-        'Sign in with the account you use in Teams at the company where you pressed Link Orca account. It is linked to your Orca account.'
+        'Sign in with the account you use in Teams at the company where you pressed Link Orca account. It will be linked to your Orca account.'
       ),
       next: t('bots.teams.setup.continue', 'Continue with Microsoft'),
       waiting: t('bots.teams.setup.waiting', 'Finish signing in to Microsoft in your browser…'),
@@ -118,7 +119,6 @@ export function AccountLinkDialog({ link }: { link: AccountLink }): React.JSX.El
   const accountId = paired ? hostAccount?.userId : link.account
   const words = useAccountLinkWords(link, hostAccount?.email)
   const signIn = useConnectorConnect(hostId, source, ACCOUNT_LINK_TRIP)
-  const signedOut = useAppStoreKey('orcaProfileAuthStatus', (auth) => auth !== null && !auth.cloud)
   useConnectorSetupOpen(source, true)
   const closeButton = (
     <Button variant="ghost" onClick={closeAccountLink}>
@@ -132,9 +132,7 @@ export function AccountLinkDialog({ link }: { link: AccountLink }): React.JSX.El
       case 'idle':
         return (
           <>
-            <p className="text-sm break-words whitespace-pre-line">
-              {signedOut && !paired ? words.error(BOT_SLACK_DESKTOP_ERRORS.signedOut) : words.which}
-            </p>
+            <p className="text-sm break-words whitespace-pre-line">{words.which}</p>
             <DialogFooter>
               {closeButton}
               <Button
@@ -149,7 +147,14 @@ export function AccountLinkDialog({ link }: { link: AccountLink }): React.JSX.El
           </>
         )
       case 'waiting':
-        return <ConnectWaiting label={words.waiting} onCancel={stop} />
+        return (
+          <ConnectWaiting
+            label={
+              signIn.starting ? t('bots.slack.setup.checking', 'Checking Slack…') : words.waiting
+            }
+            onCancel={stop}
+          />
+        )
       case 'failed': {
         const error = words.error(signIn.error)
         return (
@@ -193,14 +198,26 @@ export function AccountLinkDialog({ link }: { link: AccountLink }): React.JSX.El
   const done = signIn.status === 'linked'
   return (
     <Dialog open onOpenChange={(open) => (open ? undefined : closeAccountLink())}>
-      <DialogContent surface="security" scrollable className="sm:max-w-lg">
-        <ConnectorSetupHeader
-          connector={{ id: source, Icon: words.Icon }}
-          title={done ? words.done : words.title}
-          intro={done ? '' : words.why}
-          done={done}
-        />
-        <div className="space-y-4">{body}</div>
+      <DialogContent
+        surface="security"
+        scrollable
+        className="sm:max-w-lg"
+        onCloseAutoFocus={returnAccountLinkFocus}
+      >
+        <OrcaCloudSignInGate
+          hostId={hostId}
+          title={words.title}
+          reason={orcaCloudSignInReason(source)}
+          onCancel={closeAccountLink}
+        >
+          <ConnectorSetupHeader
+            connector={{ id: source, Icon: words.Icon }}
+            title={done ? words.done : words.title}
+            intro={done ? '' : words.why}
+            done={done}
+          />
+          <div className="space-y-4">{body}</div>
+        </OrcaCloudSignInGate>
       </DialogContent>
     </Dialog>
   )
