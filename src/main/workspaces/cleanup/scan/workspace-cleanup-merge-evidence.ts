@@ -275,24 +275,28 @@ async function resolveCommitOid(git: CleanupGit, ref: string): Promise<string | 
   }
 }
 
-const MAX_LIVE_REMOTE_TIP_PROBES = 4
+const MAX_LIVE_REMOTE_REF_HINTS = 4
 
-async function isCommitAncestor(
+// `rev-parse <ref>` would fall back to a branch or tag named `refs/remotes/...` once the ref is pruned; ref patterns never do.
+async function isCommitOnLiveRemoteRef(
   git: CleanupGit,
-  ancestorOid: string,
-  descendantRef: string,
-  signal: AbortSignal
+  commitOid: string,
+  remoteRefs: readonly string[]
 ): Promise<boolean> {
-  if (descendantRef.startsWith('-')) {
+  if (remoteRefs.length === 0) {
     return false
   }
   try {
-    await git(['merge-base', '--is-ancestor', ancestorOid, descendantRef])
-    return true
-  } catch (error) {
-    if (signal.aborted) {
-      throw error
-    }
+    const { stdout } = await git([
+      'for-each-ref',
+      '--count=1',
+      '--format=%(refname)',
+      '--contains',
+      commitOid,
+      ...remoteRefs
+    ])
+    return stdout.trim().length > 0
+  } catch {
     return false
   }
 }
@@ -319,24 +323,16 @@ export async function readWorkspaceCleanupUnpushedCommitCount(
         // remote ref so a concurrent `git fetch --prune` cannot mask unpushed commits.
         const remotes = await repoRefs.remoteRefs()
         if (remotes) {
-          const normalizedHead = commitOid.toLowerCase()
-          const tipRefs = remotes.tipRefsByOid.get(normalizedHead)
-          if (tipRefs && tipRefs.length > 0) {
-            for (const remoteRef of tipRefs.slice(0, MAX_LIVE_REMOTE_TIP_PROBES)) {
-              const liveOid = await resolveCommitOid(git, remoteRef)
-              if (liveOid?.toLowerCase() === normalizedHead) {
-                return 0
-              }
-            }
-          }
           const branchName = worktree.branch.replace(/^refs\/heads\//, '').trim()
-          const branchRemoteRefs = branchName ? remotes.refsByBranch.get(branchName) : undefined
-          if (branchRemoteRefs && branchRemoteRefs.length > 0) {
-            for (const remoteRef of branchRemoteRefs.slice(0, MAX_LIVE_REMOTE_TIP_PROBES)) {
-              if (await isCommitAncestor(git, commitOid, remoteRef, timeoutSignal)) {
-                return 0
-              }
-            }
+          const hints = [
+            ...(remotes.tipRefsByOid.get(commitOid.toLowerCase()) ?? []).slice(
+              0,
+              MAX_LIVE_REMOTE_REF_HINTS
+            ),
+            ...(remotes.refsByBranch.get(branchName) ?? []).slice(0, MAX_LIVE_REMOTE_REF_HINTS)
+          ]
+          if (await isCommitOnLiveRemoteRef(git, commitOid, hints)) {
+            return 0
           }
         }
         const result = await git(['rev-list', '--count', commitOid, '--not', '--remotes'])
