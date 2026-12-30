@@ -31649,7 +31649,8 @@
       "autoMovedNoticeChats_other": "Seus chats abertos continuam neste computador. Encontre-os na barra lateral, em Movidos para hosts WSL.",
       "showChats_other": "Mostrar chats",
       "unlistedWorkspaces_one": "O Git não lista mais este espaço de trabalho, então o host {{distro}} não o mostra: {{names}}. Sua pasta ainda está na distro.",
-      "unlistedWorkspaces_other": "O Git não lista mais estes espaços de trabalho, então o host {{distro}} não os mostra: {{names}}. Suas pastas ainda estão na distro."
+      "unlistedWorkspaces_other": "O Git não lista mais estes espaços de trabalho, então o host {{distro}} não os mostra: {{names}}. Suas pastas ainda estão na distro.",
+      "unlistedWorkspaces_many": "O Git não lista mais estes espaços de trabalho, então o host {{distro}} não os mostra: {{names}}. Suas pastas ainda estão na distro."
     },
     "bridgePrompt": {
       "label": "Mover projetos para o host {{distro}}",
