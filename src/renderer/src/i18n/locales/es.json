@@ -9191,7 +9191,7 @@
                 "unverified": "La versión antigua del entorno de ejecución del host no pudo confirmar el cierre de las terminales. El espacio de trabajo se mantuvo abierto; actualiza el host y vuelve a intentarlo."
               },
               "output": {
-                "unsaved": "No se pudo guardar en el disco parte de la salida de las terminales, por lo que el espacio de trabajo se mantuvo abierto. Comprueba el espacio libre en disco y vuelve a intentarlo."
+                "unsaved": "No se pudo guardar en el disco parte de la salida de las terminales, por lo que el espacio de trabajo se mantuvo abierto. Comprueba que haya espacio libre en el disco y que Orca pueda acceder a su carpeta de datos, y vuelve a intentarlo."
               },
               "twin": {
                 "unattributed": "Orca no pudo determinar qué host ejecuta las terminales de este espacio de trabajo, por lo que el espacio de trabajo se mantuvo abierto. Vuelve a conectar sus hosts e inténtalo de nuevo."
@@ -22777,6 +22777,7 @@
         "send": "Enviar",
         "sendShortcutHint": "{{shortcut}} para enviar",
         "alternateSteerHint": "{{shortcut}} para enviar ahora",
+        "escapeAgainToStop": "Pulsa Esc otra vez para detener",
         "alternateInterruptHint": "{{shortcut}} para interrumpir y enviar",
         "previewQueue": "Poner en cola",
         "previewSteer": "Enviar ahora",
@@ -25414,6 +25415,15 @@
         "sendShortcutCopy": "Elige {{shortcut}} o {{shiftShortcut}} para añadir líneas nuevas con Intro.",
         "sendShortcutSearchNewLine": "nueva línea",
         "sendShortcutSearchShortcut": "atajo de teclado",
+        "escapeToStopTitle": "Detener con Esc",
+        "escapeToStopCopy": "Cuántas veces hay que pulsar Esc en el cuadro de mensaje para detener el agente. El botón Detener siempre funciona con un solo clic.",
+        "escapeToStopOptionStop": "Pulsar una vez",
+        "escapeToStopOptionConfirm": "Pulsar dos veces",
+        "escapeToStopOptionIgnore": "No hacer nada",
+        "escapeToStopSearchEscape": "escape",
+        "escapeToStopSearchStop": "detener",
+        "escapeToStopSearchTwice": "pulsar dos veces",
+        "escapeToStopSearchNothing": "no hacer nada",
         "followUpBehaviorCopy": "Retiene mensajes e imágenes hasta que termine el turno. Cmd/Ctrl+Intro invierte esto para un mensaje. Con el cuadro vacío, envía ahora el primer mensaje en espera.",
         "inlineVisualsTitle": "Elementos visuales en línea",
         "inlineVisualsCopy": "Permite que los agentes incluyan gráficos, diagramas y maquetas en chats nuevos.",
@@ -31252,7 +31262,8 @@
     "compat": {
       "compatible": "El cliente y el servidor del entorno de ejecución son compatibles.",
       "clientTooOld": "Este cliente de Orca es demasiado antiguo para el servidor seleccionado. Actualiza Orca en este equipo. Protocolo del cliente: {{clientProtocol}}; el servidor requiere el protocolo de cliente {{requiredProtocol}}.",
-      "serverTooOld": "Esta app necesita una versión más reciente de Orca en {{host}}. En ese equipo, abre orca.dev/download e instala Orca sobre la versión anterior. Mientras tanto, lo que se esté ejecutando allí seguirá en marcha."
+      "serverTooOld": "Esta app necesita Orca {{version}} o posterior en {{host}}. En ese equipo, abre orca.dev/download, instala Orca sobre la versión anterior y reinícialo. Mientras tanto, lo que se esté ejecutando allí seguirá en marcha.",
+      "serverTooOldOpenUpdates": "Esta app necesita Orca {{version}} o posterior en {{host}}. Abre «Actualizaciones» en la barra de estado para actualizarlo o ver cómo hacerlo. Mientras tanto, lo que se esté ejecutando allí seguirá en marcha."
     },
     "remoteServerPairingErrors": {
       "invalidPairingCode": "Código de emparejamiento no válido. Se esperaba una URL orca://pair?... o datos de emparejamiento sin URL.",
