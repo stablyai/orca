@@ -4,12 +4,12 @@ import { chatPaneKeySessionId } from '#shared/agent-session/view/chat-pane-addre
 import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import {
   choiceHolds,
-  lastLook,
   findThreadRecord,
   threadKey,
   threadTurn,
   type ThreadChoice,
-  type ThreadIdentity
+  type ThreadIdentity,
+  type ThreadRecord
 } from '#shared/threads/thread-record'
 import type { ThreadState } from '#shared/threads/thread-wire'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
@@ -90,7 +90,17 @@ export function returnFields(
 export function openThreadState(
   store: ThreadRecordStore,
   source: RuntimeWorktreeAgentSource,
-  { running, newsYetToStand, now }: { running: boolean; newsYetToStand: boolean; now: number }
+  {
+    running,
+    newsYetToStand,
+    closedLook,
+    now
+  }: {
+    running: boolean
+    newsYetToStand: boolean
+    closedLook: (record: ThreadRecord | undefined) => ThreadRecord['last']
+    now: number
+  }
 ): ThreadState | undefined {
   const { paneKey, worktreeId, agentType, providerSessionId, status } = source
   const thread = openThreadIdentity(paneKey, worktreeId, agentType, providerSessionId)
@@ -105,7 +115,7 @@ export function openThreadState(
     ? store.snoozeState(thread, newsYetToStand ? undefined : facts, now)
     : undefined
   const turn = threadTurn(status)
-  const { at, title } = lastLook(record, status) ?? {}
+  const { at, title } = closedLook(record) ?? {}
   const past = at === undefined ? {} : { at, title }
   // Done ends a snooze and its Woke mark, so either still there came later.
   if (

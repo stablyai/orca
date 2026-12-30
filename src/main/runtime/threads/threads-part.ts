@@ -63,6 +63,8 @@ export class ThreadsPart implements Threads {
   private readonly store: ThreadRecordStore
   /** By pane: a tab takes its name with it when it closes, before its agent's row goes. */
   private readonly lastSeen = new Map<string, { title: string | null; worker: boolean }>()
+  /** Keys of the threads whose saved look was taken while they were open, since this server started. */
+  private readonly openLooks = new Set<string>()
   private readonly waiting = new Map<string, NodeJS.Timeout>()
   /** By pane: the questions and faults that have yet to stand, and since when. */
   private readonly news = new Map<string, ReadonlyMap<string, number>>()
@@ -100,6 +102,7 @@ export class ThreadsPart implements Threads {
         : openThreadState(this.store, source, {
             running: running.has(source.paneKey),
             newsYetToStand: this.news.has(source.paneKey),
+            closedLook: (record) => this.closedLook(record, source.status),
             now
           })
   }
@@ -197,21 +200,26 @@ export class ThreadsPart implements Threads {
   private refreshLook(row: AgentStatusIpcPayload): void {
     const thread = row.state === 'done' ? threadOfRow(row) : undefined
     const record = thread && findThreadRecord(this.store.records(), thread)
-    if (!record?.last || record.last.at === row.stateStartedAt) {
-      return
-    }
-    // Chosen for while its turn ran, which has now finished.
-    const sameTurn = record.last.turn !== undefined && record.last.turn === threadTurn(row)
-    if (sameTurn || !lastLook(record, row)) {
-      this.captureOpen(row, sameTurn)
+    if (record?.last && record.last.at !== row.stateStartedAt && !this.closedLook(record, row)) {
+      this.captureOpen(row)
     }
   }
 
-  private captureOpen(row: AgentStatusIpcPayload, looksNew = false): void {
-    if (!chatPaneKeySessionId(row.paneKey) && row.executionHost !== 'shared') {
+  private captureOpen(row: AgentStatusIpcPayload): void {
+    const thread = threadOfRow(row)
+    if (thread && !thread.chat && row.executionHost !== 'shared') {
+      const closed = this.closedLook(findThreadRecord(this.store.records(), thread), row)
       this.noteSeen(row)
-      this.capture(row, looksNew)
+      this.capture(row)
+      if (!closed) {
+        this.openLooks.add(threadKey(thread))
+      }
     }
+  }
+
+  /** How a reopened thread looked when it closed. What was saved of an agent that still runs is no such look. */
+  private closedLook(record: ThreadRecord | undefined, row: LastRow): ThreadRecord['last'] {
+    return record && !this.openLooks.has(threadKey(record)) ? lastLook(record, row) : undefined
   }
 
   /** Its row can outlive the tab, or go before this is told. */
@@ -238,6 +246,8 @@ export class ThreadsPart implements Threads {
     } else if (row.executionHost !== 'shared') {
       this.capture(row)
     }
+    const thread = threadOfRow(row)
+    this.openLooks.delete(thread ? threadKey(thread) : '')
     this.lastSeen.delete(row.paneKey)
     this.news.delete(row.paneKey)
   }
@@ -347,7 +357,7 @@ export class ThreadsPart implements Threads {
     }
   }
 
-  private capture(row: LastRow, looksNew = false): void {
+  private capture(row: LastRow): void {
     const turn = threadTurn(row)
     const seen = this.lastSeen.get(row.paneKey)
     const identity = threadOfRow(row)
@@ -361,7 +371,7 @@ export class ThreadsPart implements Threads {
       return
     }
     const prior = findThreadRecord(this.store.records(), identity)
-    const unchanged = looksNew ? undefined : lastLook(prior, row)
+    const unchanged = this.closedLook(prior, row)
     const title = seen?.title || getAgentRowPrimaryText({ prompt: row.prompt })
     this.store.put({
       ...identity,
