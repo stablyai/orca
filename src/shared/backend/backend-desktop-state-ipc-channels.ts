@@ -62,7 +62,6 @@ export const BACKEND_DESKTOP_STATE_IPC_INVOKE_CHANNELS = [
 ] as const
 
 export const BACKEND_DESKTOP_STATE_HOST_SEND_CHANNELS = [
-  'session:pure-client-frozen-changed',
   'agentHooks:changed',
   'settings:changed',
   'settings:file-status-changed',
