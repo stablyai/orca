@@ -20,7 +20,7 @@ import {
 } from '../merge-requests/mr-reviewers-and-approvals'
 import { retryJob } from '../pipelines/pipeline-job-mutations'
 import { getWorkItemDetails } from '../work-items/work-item-details'
-import { _resetKnownHostsCache, getGlabKnownHosts } from './gitlab-known-host-probe'
+import { _resetKnownHostsCache, allHostsProbes, getGlabKnownHosts } from './gitlab-known-host-probe'
 import { getProjectRef } from './gitlab-project-ref-resolution'
 
 vi.mock('../../git/command-runner/hosted-cli/glab-exec-file', () => ({
@@ -250,6 +250,47 @@ it('never offers an environment token to the hosts that glab omits', async () =>
   expect((await listIssues(repoPath)).items).toEqual([])
   expect(allHostsProbeCount()).toBe(0)
   expect(calls).toEqual([])
+})
+
+it('does not ask every glab login about an alias of another public forge', async () => {
+  addRemote('origin', 'git@github-work:acme/app.git')
+  mockSshConfig({ 'github-work': 'github.com' })
+  mockGlab({ sshHosts: { [apiHost]: sshHost }, projects: {} })
+
+  expect(await getProjectRef(repoPath, await getGlabKnownHosts())).toBeNull()
+  expect(allHostsProbeCount()).toBe(0)
+})
+
+it('does not wait again for every glab login after that check timed out', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  addRemote('origin', remote('demo/sample'))
+  mockGlab({
+    sshHosts: { [apiHost]: sshHost, [otherApiHost]: '' },
+    defaultHost: otherApiHost,
+    projects: { [apiHost]: ['demo/sample'] }
+  })
+  const answer = vi.mocked(glabExecFileAsync).getMockImplementation()!
+  const retry = Promise.withResolvers<void>()
+  vi.mocked(glabExecFileAsync).mockImplementation(async (args, options) => {
+    if (args.includes('--all')) {
+      if (allHostsProbeCount() === 1) {
+        throw Object.assign(new Error('timed out'), { killed: true, signal: 'SIGTERM' })
+      }
+      await retry.promise
+    }
+    return answer(args, options)
+  })
+  const knownHosts = await getGlabKnownHosts()
+  expect(await getProjectRef(repoPath, knownHosts)).toBeNull()
+
+  vi.setSystemTime(Date.now() + 5 * 60_001)
+  expect(await getProjectRef(repoPath, knownHosts)).toBeNull()
+
+  retry.resolve()
+  await allHostsProbes.get('native')?.promise
+  vi.setSystemTime(Date.now() + 5 * 60_001)
+  expect(await getProjectRef(repoPath, knownHosts)).toEqual({ host: apiHost, path: 'demo/sample' })
+  expect(allHostsProbeCount()).toBe(2)
 })
 
 it('writes issues to the verified API host when every host shares the SSH host', async () => {

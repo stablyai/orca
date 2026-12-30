@@ -221,6 +221,7 @@ async function resolveProjectRefForRemote(
       // Evidence from an unsettled discovery uses the same finite expiry and never remembers auth.
       return partial ? acceptProject(partial) : null
     }
+    let sshHostname: string | undefined
     const resolveAsWrittenOrAliased = async (): Promise<ProjectRefResolution | null> => {
       const asWritten = await resolveCandidate()
       if (asWritten || connectionId || !parseGitLabProjectRefCandidate(stdout)) {
@@ -230,6 +231,7 @@ async function resolveProjectRefForRemote(
       if (ssh && !ssh.hostname) {
         return { project: null, settled: !isGitLabSshAlias(executionKey, ssh.alias) }
       }
+      sshHostname = ssh?.hostname ?? undefined
       const aliased = ssh ? await resolveCandidate(ssh) : null
       if (ssh && aliased?.project) {
         rememberSshAliasedGlabHost(aliased.project.host)
@@ -242,7 +244,8 @@ async function resolveProjectRefForRemote(
     if (resolved) {
       return resolved
     }
-    if (!isHttpOrGitUrl && parseGitLabProjectRefCandidate(stdout)) {
+    // An alias of another public forge has no GitLab login to learn.
+    if (!isHttpOrGitUrl && parseGitLabProjectRefCandidate(stdout, sshHostname)) {
       await learnOmittedGlabHosts(repoPath, connectionId, localGitOptions)
       // Another remote's lookup may have learned them meanwhile.
       if (getGlabHostWebLocations(connectionId, localGitOptions) !== locationsBefore) {

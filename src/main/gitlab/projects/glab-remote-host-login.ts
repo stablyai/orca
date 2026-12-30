@@ -112,7 +112,8 @@ export async function learnOmittedGlabHosts(
   ) {
     return
   }
-  await runCoalescedProbe(allHostsProbes, runKey, async (ownsKey) => {
+  const lastRunFailed = allHostsRetryAt.has(runKey)
+  const probe = runCoalescedProbe(allHostsProbes, runKey, async (ownsKey) => {
     const output = await readAllGlabHosts(runKey, {
       timeout: GLAB_KNOWN_HOSTS_TIMEOUT_MS,
       ...(connectionId ? {} : { allowDefaultWslFallback: false, ...localGitOptions })
@@ -123,6 +124,12 @@ export async function learnOmittedGlabHosts(
     allHostsRetryAt.set(runKey, output === null ? Date.now() + NEGATIVE_ENTRY_TTL_MS : Infinity)
     rememberGlabHostWebLocations(output ?? '', connectionId, localGitOptions)
   })
+  if (lastRunFailed) {
+    // An unreachable instance may hold it up again; a later lookup reads what it learns.
+    void probe.catch(() => {})
+    return
+  }
+  await probe
 }
 
 async function readAllGlabHosts(
