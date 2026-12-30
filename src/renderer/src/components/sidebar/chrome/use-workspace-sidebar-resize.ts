@@ -1,43 +1,67 @@
-import { useLayoutEffect, useState } from 'react'
+import { useLayoutEffect, useState, useSyncExternalStore } from 'react'
 import { useSidebarResize } from '@/hooks/useSidebarResize'
 import { appStoreActions } from '@/store/actions'
-import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStoreFieldsWhen, useAppStoreKey } from '@/store/use-app-store-keys'
 import { selectAppRailWidth } from '@/components/app-rail/app-rail-layout'
 import {
   RIGHT_SIDEBAR_MIN_WIDTH,
   selectRightSidebarActivityBarWidth
 } from '@/components/right-sidebar/layout/right-sidebar-width'
-import { useWindowWidth } from '@/components/right-sidebar/layout/use-window-width'
 import {
   SIDEBAR_COLUMNS_MIN_WIDTH,
   SIDEBAR_COLUMNS_MIN_WORKBENCH_WIDTH,
   resolveSidebarColumnsDraw
 } from '#shared/sidebar-bots-column'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 import { observeSidebarLiveWidth } from './sidebar-live-width'
 
 const MIN_WIDTH = 220
 const MAX_WIDTH = 500
 
+type WidthBesideSidebarState = Parameters<typeof selectAppRailWidth>[0] &
+  Parameters<typeof selectRightSidebarActivityBarWidth>[0] & {
+    rightSidebarOpen: boolean
+    rightSidebarWidth: number
+  }
+
+// The saved right width, not the drawn one: the right sidebar clamps itself against this sidebar.
+function selectWidthBesideSidebar(state: WidthBesideSidebarState): number {
+  const right = state.rightSidebarOpen
+    ? Math.max(RIGHT_SIDEBAR_MIN_WIDTH, state.rightSidebarWidth) +
+      selectRightSidebarActivityBarWidth(state)
+    : 0
+  return selectAppRailWidth(state) + right
+}
+
+function subscribeToWindowResize(onChange: () => void): () => void {
+  window.addEventListener('resize', onChange)
+  return () => window.removeEventListener('resize', onChange)
+}
+
+const readWindowWidth = (): number => window.innerWidth
+const readNoWidth = (): null => null
+
 /** Width the sidebar can take while the workbench keeps its minimum; unlimited with the Bots column off. */
 function useSidebarRoom(enabled: boolean): number | null {
-  const windowWidth = useWindowWidth()
-  const railWidth = useAppStoreFields(
-    ['settings', 'appRailIntroStage', 'appRailPreview'],
-    selectAppRailWidth
+  // Paused with the Bots column off, so window and right-sidebar resizes do not re-render the sidebar.
+  const windowWidth = useSyncExternalStore(
+    enabled ? subscribeToWindowResize : subscribeToNothing,
+    enabled ? readWindowWidth : readNoWidth
   )
-  const rightSidebarOpen = useAppStoreKey('rightSidebarOpen')
-  const rightSidebarWidth = useAppStoreKey('rightSidebarWidth')
-  const activityBarWidth = useAppStoreKey('activityBarPosition', (activityBarPosition) =>
-    selectRightSidebarActivityBarWidth({ activityBarPosition })
+  const beside = useAppStoreFieldsWhen(
+    enabled,
+    [
+      'settings',
+      'appRailIntroStage',
+      'appRailPreview',
+      'rightSidebarOpen',
+      'rightSidebarWidth',
+      'activityBarPosition'
+    ],
+    selectWidthBesideSidebar,
+    0
   )
-  if (!enabled || windowWidth === null) {
-    return null
-  }
-  // The saved right width, not the drawn one: the right sidebar clamps itself against this sidebar.
-  const right = rightSidebarOpen
-    ? Math.max(RIGHT_SIDEBAR_MIN_WIDTH, rightSidebarWidth) + activityBarWidth
-    : 0
-  return windowWidth - railWidth - right - SIDEBAR_COLUMNS_MIN_WORKBENCH_WIDTH
+  return windowWidth === null ? null : windowWidth - beside - SIDEBAR_COLUMNS_MIN_WORKBENCH_WIDTH
 }
 
 /**
