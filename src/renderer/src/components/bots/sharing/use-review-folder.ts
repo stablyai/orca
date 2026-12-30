@@ -48,7 +48,7 @@ async function reviewDecisions(
     if (signal.aborted) {
       return
     }
-    const { decisions, incomplete } = await folderDecisions(review, view, signal)
+    const { decisions, incomplete } = await folderDecisions(review, view, signal, scope === 'bot')
     if (signal.aborted) {
       return
     }
