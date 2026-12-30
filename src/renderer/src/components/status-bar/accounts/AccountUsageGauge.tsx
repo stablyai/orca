@@ -165,10 +165,10 @@ export function AccountUsageGauge({
   const primaryAria = [poolLabel, windowLabel, usageLabel].filter(Boolean).join(' ')
   const ariaLabel = [
     primaryAria,
+    resetCaption,
     secondary && secondaryPoolLabel
       ? `${secondaryPoolLabel} ${formatUsagePercentageLabel(secondary.window.usedPercent, display, t)}`
-      : null,
-    resetCaption
+      : null
   ]
     .filter((part): part is string => Boolean(part))
     .join(' · ')
@@ -206,6 +206,14 @@ export function AccountUsageGauge({
           className="w-9 shrink-0 text-right text-xs font-medium"
         />
       </div>
+      {resetCaption ? (
+        <span
+          data-usage-reset-caption
+          className="max-w-full truncate text-3xs tabular-nums text-muted-foreground"
+        >
+          {resetCaption}
+        </span>
+      ) : null}
       {secondary && secondaryPoolLabel ? (
         <span
           data-usage-secondary-pool
@@ -213,14 +221,6 @@ export function AccountUsageGauge({
           className="max-w-full truncate text-3xs tabular-nums text-muted-foreground"
         >
           {`${secondaryPoolLabel} ${formatBareUsagePercentage(secondary.window.usedPercent, display, t)}`}
-        </span>
-      ) : null}
-      {resetCaption ? (
-        <span
-          data-usage-reset-caption
-          className="max-w-full truncate text-3xs tabular-nums text-muted-foreground"
-        >
-          {resetCaption}
         </span>
       ) : null}
     </div>

@@ -159,11 +159,8 @@ export function getTightestUsageSection(
   return { ...tightest, label: shortUsageLabel(p, tightest, true, t) }
 }
 
-/** Once the pick is spent, the spent section that resets last: its reset frees the pool. */
+/** Of the spent sections, the one that resets last: its reset frees the pool. */
 function getLastSpentSection(sections: readonly UsageSection[], pick: UsageSection): UsageSection {
-  if (clampUsedPercent(pick.window.usedPercent) < 100) {
-    return pick
-  }
   let latest = pick
   let latestAt = validResetAt(pick.window.resetsAt)
   for (const section of sections) {
@@ -185,7 +182,10 @@ export function getAccountUsageWindow(
   t?: Translate
 ): RateLimitWindow | null {
   const headline = getTightestUsageSection(p, t)
-  return headline && getLastSpentSection(primarySections(p, t), headline).window
+  if (!headline || clampUsedPercent(headline.window.usedPercent) < 100) {
+    return headline?.window ?? null
+  }
+  return getLastSpentSection(primarySections(p, t), headline).window
 }
 
 export function getUsageHeadlineSection(
@@ -251,7 +251,10 @@ export function getTopScopedSection(
   const mostUsed = scoped.reduce((a, b) =>
     clampUsedPercent(b.window.usedPercent) > clampUsedPercent(a.window.usedPercent) ? b : a
   )
-  const top = getLastSpentSection(scoped, mostUsed)
+  const top =
+    clampUsedPercent(mostUsed.window.usedPercent) < 100
+      ? mostUsed
+      : getLastSpentSection(scoped, mostUsed)
   return { ...top, label: shortUsageLabel(p, top, false, t) }
 }
 
