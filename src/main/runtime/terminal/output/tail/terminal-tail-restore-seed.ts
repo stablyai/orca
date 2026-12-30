@@ -122,7 +122,9 @@ export function buildRestoredTerminalTailSeed(text: string): RestoredTerminalTai
     EMPTY_TRANSCRIPT_LINE_RING,
     0,
     tail.newlyCompletedLines,
-    tail.newCompleteLines
+    tail.newCompleteLines,
+    undefined,
+    tail.clippedCompleteOffsets
   )
   return {
     lines: tail.lines,

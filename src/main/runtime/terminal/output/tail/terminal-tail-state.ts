@@ -79,7 +79,8 @@ export function appendCompletedTerminalTranscript(
   previousCharacters: number,
   newlyCompletedLines: readonly string[],
   newCompleteLineCount: number,
-  owner?: TerminalLineRingOwner
+  owner?: TerminalLineRingOwner,
+  clippedCompleteOffsets?: readonly number[]
 ): { lines: TerminalLineRing; characters: number; truncated: boolean } {
   let lines = owner !== undefined ? previousLines.ensureWritableForOwner(owner) : previousLines
   if (newCompleteLineCount === 0) {
@@ -94,10 +95,24 @@ export function appendCompletedTerminalTranscript(
   let evicted = false
   if (omittedNewLineCount > 0) {
     if (!lines.isReadonlyEmpty) {
-      evicted = lines.replaceAll(newlyCompletedLines, MAX_TAIL_LINES, MAX_TAIL_CHARS, 0)
+      evicted = lines.replaceAll(
+        newlyCompletedLines,
+        MAX_TAIL_LINES,
+        MAX_TAIL_CHARS,
+        0,
+        true,
+        clippedCompleteOffsets
+      )
     }
   } else if (newlyCompletedLines.length > 0) {
-    evicted = lines.append(newlyCompletedLines, MAX_TAIL_LINES, MAX_TAIL_CHARS, 0)
+    evicted = lines.append(
+      newlyCompletedLines,
+      MAX_TAIL_LINES,
+      MAX_TAIL_CHARS,
+      0,
+      true,
+      clippedCompleteOffsets
+    )
   }
 
   return {

@@ -2,7 +2,11 @@ import {
   hasCanonicalNumericCsiParams,
   parseAnsiControlSequence
 } from '../terminal-ansi-normalization'
-import { isHighSurrogate, isLowSurrogate } from '#shared/text/surrogate-safe-text-slice'
+import {
+  isHighSurrogate,
+  isLowSurrogate,
+  sliceTailAtCodeUnitLimit
+} from '#shared/text/surrogate-safe-text-slice'
 import { MAX_TAIL_CHARS, MAX_TAIL_LINES, MAX_TAIL_PARTIAL_CHARS } from './terminal-tail-limits'
 
 export function terminalLineContentEnd(line: string): number {
@@ -102,24 +106,37 @@ export function consumeTerminalTailCompleteSegments(
   segments: string[],
   plain: boolean,
   firstLineClipped: boolean
-): string[] {
+): { lines: string[]; clippedOffsets: number[] } {
+  const clippedOffsets: number[] = []
   let totalChars = 0
   for (let index = segments.length - 1; index >= 0; index -= 1) {
     const segment = segments[index]!
     const result = plain
       ? null
       : applyTerminalLineControls(segment, index === 0 && firstLineClipped)
-    if (result?.clipped) {
-      return segments.slice(index + 1)
+    let line = trimTerminalLineRight(result?.text ?? segment)
+    let lineClipped = result ? result.clipped : index === 0 && firstLineClipped
+    if (line.length > MAX_TAIL_CHARS) {
+      line = sliceTailAtCodeUnitLimit(line, MAX_TAIL_PARTIAL_CHARS)
+      lineClipped = true
     }
-    const line = trimTerminalLineRight(result?.text ?? segment)
+    if (lineClipped) {
+      clippedOffsets.push(index)
+    }
     segments[index] = line
     totalChars += line.length
     if (totalChars > MAX_TAIL_CHARS) {
-      return segments.slice(index + 1)
+      const start = index + 1
+      const shiftedClipped: number[] = []
+      for (const offset of clippedOffsets) {
+        if (offset >= start) {
+          shiftedClipped.push(offset - start)
+        }
+      }
+      return { lines: segments.slice(start), clippedOffsets: shiftedClipped }
     }
   }
-  return segments
+  return { lines: segments, clippedOffsets }
 }
 
 /** Length of a leading ESC[K / ESC[0K / ESC[1K / ESC[2K sequence at index 0, or 0 if not one. */

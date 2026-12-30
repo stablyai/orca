@@ -24,6 +24,7 @@ export function readPtyTerminal(
     completedLineCount: endedOutput.linesTotal,
     bufferTruncated: endedOutput.truncated,
     oldestCompletedLineSliced: endedOutput.oldestCompletedLineSliced,
+    clippedCompletedOffsets: endedOutput.clippedCompletedOffsets,
     cursor: opts.cursor,
     limit: opts.limit
   })

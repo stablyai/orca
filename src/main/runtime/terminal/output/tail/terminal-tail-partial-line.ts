@@ -1,5 +1,9 @@
 import { ownRetainedString } from '#shared/text/own-retained-string'
-import { isLowSurrogate, sliceFromCodeUnitStart } from '#shared/text/surrogate-safe-text-slice'
+import {
+  isLowSurrogate,
+  sliceFromCodeUnitStart,
+  sliceTailAtCodeUnitLimit
+} from '#shared/text/surrogate-safe-text-slice'
 import { terminalLineContentEnd, trimTerminalLineRight } from './terminal-tail-line-controls'
 import { MAX_TAIL_CHARS, MAX_TAIL_PARTIAL_CHARS } from './terminal-tail-limits'
 
@@ -80,13 +84,20 @@ export class RetainedTerminalPartial {
     return RetainedTerminalPartial.from(previous).append(text)
   }
 
-  static complete(previous: TerminalPartialLine, text: string): string | null {
+  static complete(previous: TerminalPartialLine, text: string): { text: string; clipped: boolean } {
     const partial = RetainedTerminalPartial.from(previous)
     const end = terminalLineContentEnd(text)
-    if (partial.clipped || (end > 0 && partial.wouldClipContent(end, MAX_TAIL_CHARS))) {
-      return null
+    if (!partial.clipped && (end === 0 || !partial.wouldClipContent(end, MAX_TAIL_CHARS))) {
+      return {
+        text: end === 0 ? partial.trimmedText() : partial.text() + text.slice(0, end),
+        clipped: false
+      }
     }
-    return end === 0 ? partial.trimmedText() : partial.text() + text.slice(0, end)
+    const completed = end === 0 ? partial : partial.append(text.slice(0, end))
+    return {
+      text: sliceTailAtCodeUnitLimit(completed.trimmedText(), MAX_TAIL_PARTIAL_CHARS),
+      clipped: true
+    }
   }
 
   static fromRedraw(text: string, clipped = false): RetainedTerminalPartial {
@@ -132,18 +143,20 @@ export class RetainedTerminalPartial {
     }
     // A blank suffix becomes chargeable only when followed by a nonblank code unit.
     const clipped = this.clipped || this.wouldClipContent(end, this.limit)
+    // Once clipped, keep only the bounded suffix so earlier lines are not evicted by a dead prefix.
+    const nextLimit = clipped ? MAX_TAIL_PARTIAL_CHARS : this.limit
     // Clipped padding already fills the suffix. Unclipped padding owns all its pieces.
     const beforeText = this.paddingClipped
       ? this.padding
-      : this.content.append(this.padding.text(), this.limit, true)
-    const content = beforeText.append(text.slice(0, end), this.limit)
-    const padding = EMPTY_TEXT.append(text.slice(end), this.limit)
+      : this.content.append(this.padding.text(), nextLimit, true)
+    const content = beforeText.append(text.slice(0, end), nextLimit)
+    const padding = EMPTY_TEXT.append(text.slice(end), nextLimit)
     return new RetainedTerminalPartial(
       content,
       padding,
-      this.limit,
+      nextLimit,
       clipped,
-      text.length - end > this.limit
+      text.length - end > nextLimit
     )
   }
 

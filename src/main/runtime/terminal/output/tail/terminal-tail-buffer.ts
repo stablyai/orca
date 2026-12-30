@@ -32,6 +32,7 @@ type TailBufferAppendResult = {
   truncated: boolean
   newCompleteLines: number
   newlyCompletedLines: string[]
+  clippedCompleteOffsets?: number[]
 }
 
 /**
@@ -139,14 +140,12 @@ function appendTailSegments(
 
   const keepsFirstLine = completeLineCount === segments.length
   const previousClipped = typeof previousPartialLine !== 'string' && previousPartialLine.clipped
+  let firstLineClipped = keepsFirstLine && previousClipped
   if (plain) {
     if (keepsFirstLine && segments.length > 0 && previousPartialLine !== '') {
       const firstLine = RetainedTerminalPartial.complete(previousPartialLine, segments[0]!)
-      if (firstLine === null) {
-        segments = segments.slice(1)
-      } else {
-        segments[0] = firstLine
-      }
+      segments[0] = firstLine.text
+      firstLineClipped = firstLine.clipped
     }
     partial = RetainedTerminalPartial.append(
       completeLineCount === 0 ? previousPartialLine : '',
@@ -168,11 +167,9 @@ function appendTailSegments(
     }
   }
 
-  const newlyCompletedLines = consumeTerminalTailCompleteSegments(
-    segments,
-    plain,
-    keepsFirstLine && previousClipped
-  )
+  const consumed = consumeTerminalTailCompleteSegments(segments, plain, firstLineClipped)
+  const newlyCompletedLines = consumed.lines
+  const clippedCompleteOffsets = consumed.clippedOffsets
   for (let index = 0; index < newlyCompletedLines.length; index += 1) {
     newlyCompletedLines[index] = ownRetainedString(newlyCompletedLines[index]!)
   }
@@ -184,17 +181,33 @@ function appendTailSegments(
   const evicted =
     !lines.isReadonlyEmpty &&
     (omittedCompleteLines
-      ? lines.replaceAll(newlyCompletedLines, MAX_TAIL_LINES, MAX_TAIL_CHARS, partialChars)
+      ? lines.replaceAll(
+          newlyCompletedLines,
+          MAX_TAIL_LINES,
+          MAX_TAIL_CHARS,
+          partialChars,
+          true,
+          clippedCompleteOffsets
+        )
       : (newlyCompletedLines.length > 0 || lines.totalChars + partialChars > MAX_TAIL_CHARS) &&
-        lines.append(newlyCompletedLines, MAX_TAIL_LINES, MAX_TAIL_CHARS, partialChars))
+        lines.append(
+          newlyCompletedLines,
+          MAX_TAIL_LINES,
+          MAX_TAIL_CHARS,
+          partialChars,
+          true,
+          clippedCompleteOffsets
+        ))
 
   return {
     lines,
     partialLine: partial.isEmptyPlain ? '' : partial,
     redrawCursor,
-    truncated: partial.clipped || omittedCompleteLines || evicted,
+    truncated:
+      partial.clipped || omittedCompleteLines || evicted || clippedCompleteOffsets.length > 0,
     newCompleteLines: completeLineCount,
-    newlyCompletedLines
+    newlyCompletedLines,
+    ...(clippedCompleteOffsets.length > 0 ? { clippedCompleteOffsets } : {})
   }
 }
 
@@ -208,14 +221,7 @@ function appendNormalizedToMultilineTailBuffer(
   previousPartialWasCapped: boolean,
   previousRedrawCursor: RetainedTailRedrawCursor | null,
   owner?: TerminalLineRingOwner
-): {
-  lines: TerminalLineRing
-  partialLine: TerminalPartialLine
-  redrawCursor: RetainedTailRedrawCursor | null
-  truncated: boolean
-  newCompleteLines: number
-  newlyCompletedLines: string[]
-} {
+): TailBufferAppendResult {
   const windowRows =
     maxUpwardCursorReach(
       normalizedChunk,
@@ -245,7 +251,10 @@ function appendNormalizedToMultilineTailBuffer(
       redrawCursor: unwindowed.redrawCursor,
       truncated: unwindowed.truncated,
       newCompleteLines: unwindowed.newCompleteLines,
-      newlyCompletedLines: unwindowed.newlyCompletedLines
+      newlyCompletedLines: unwindowed.newlyCompletedLines,
+      ...(unwindowed.clippedCompleteOffsets
+        ? { clippedCompleteOffsets: unwindowed.clippedCompleteOffsets }
+        : {})
     }
   }
   const prefixLength = previousLines.length - windowRows
@@ -276,6 +285,9 @@ function appendNormalizedToMultilineTailBuffer(
     redrawCursor: windowed.redrawCursor,
     truncated: windowed.truncated || builtTruncated,
     newCompleteLines: windowed.newCompleteLines,
-    newlyCompletedLines: windowed.newlyCompletedLines
+    newlyCompletedLines: windowed.newlyCompletedLines,
+    ...(windowed.clippedCompleteOffsets
+      ? { clippedCompleteOffsets: windowed.clippedCompleteOffsets }
+      : {})
   }
 }

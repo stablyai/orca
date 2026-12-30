@@ -182,7 +182,8 @@ function appendToTail(
     record.tailTranscriptChars,
     tail.newlyCompletedLines,
     tail.newCompleteLines,
-    record
+    record,
+    tail.clippedCompleteOffsets
   )
   record.tailBuffer = tail.lines
   record.tailTranscriptBuffer = transcript.lines

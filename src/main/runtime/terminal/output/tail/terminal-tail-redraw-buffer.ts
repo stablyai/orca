@@ -3,6 +3,7 @@ import {
   parseAnsiControlSequence
 } from '../terminal-ansi-normalization'
 import { ownRetainedString } from '#shared/text/own-retained-string'
+import { sliceTailAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import {
   clampTerminalPreviewCursor,
   retainPartialLineBlanks,
@@ -36,6 +37,7 @@ export function appendNormalizedToMultilineTailBufferUnwindowed(
   droppedLeadingRows: boolean
   newCompleteLines: number
   newlyCompletedLines: string[]
+  clippedCompleteOffsets?: number[]
 } {
   const rows: RetainedTerminalRow[] = [
     ...previousLines.map((line) => retainedRow(line, true)),
@@ -48,13 +50,18 @@ export function appendNormalizedToMultilineTailBufferUnwindowed(
   let cursorColumn = previousRedrawCursor?.column ?? boundedPreviousPartialLine.length
   let newCompleteLines = 0
   const newlyCompletedLines: string[] = []
+  const newlyCompletedClipped: number[] = []
   let newlyCompletedLineCharacters = 0
   let newlyCompletedLineStart = 0
   let truncated = previousPartialWasCapped
   let droppedLeadingRows = false
 
-  const retainNewlyCompletedLine = (line: string): void => {
+  const retainNewlyCompletedLine = (line: string, clipped = false): void => {
+    const lineIndex = newlyCompletedLines.length
     newlyCompletedLines.push(line)
+    if (clipped) {
+      newlyCompletedClipped.push(lineIndex)
+    }
     newlyCompletedLineCharacters += line.length
     while (
       newlyCompletedLines.length - newlyCompletedLineStart > MAX_TAIL_LINES ||
@@ -66,6 +73,15 @@ export function appendNormalizedToMultilineTailBufferUnwindowed(
     // Why: a single PTY chunk can carry unbounded newlines; compact in batches while retaining the suffix needed for stable pagination.
     if (newlyCompletedLineStart >= MAX_TAIL_LINES) {
       newlyCompletedLines.splice(0, newlyCompletedLineStart)
+      let write = 0
+      for (let i = 0; i < newlyCompletedClipped.length; i += 1) {
+        const shifted = newlyCompletedClipped[i]! - newlyCompletedLineStart
+        if (shifted >= 0) {
+          newlyCompletedClipped[write] = shifted
+          write += 1
+        }
+      }
+      newlyCompletedClipped.length = write
       newlyCompletedLineStart = 0
     }
   }
@@ -123,13 +139,14 @@ export function appendNormalizedToMultilineTailBufferUnwindowed(
       const row = rows[cursorRow]!
       row.completed = true
       newCompleteLines += 1
-      if (row === clippedRow) {
-        // Cursor offsets require a contiguous suffix after the omitted line.
-        newlyCompletedLineStart = newlyCompletedLines.length
-        newlyCompletedLineCharacters = 0
-      } else {
-        retainNewlyCompletedLine(retainedRowSnapshot(row))
+      let snapshot = retainedRowSnapshot(row)
+      let isClipped = row === clippedRow
+      if (isClipped || snapshot.length > MAX_TAIL_CHARS) {
+        snapshot = sliceTailAtCodeUnitLimit(snapshot, MAX_TAIL_PARTIAL_CHARS)
+        isClipped = true
+        truncated = true
       }
+      retainNewlyCompletedLine(snapshot, isClipped)
       cursorRow += 1
       cursorColumn = 0
       ensureCursorRow()
@@ -180,18 +197,28 @@ export function appendNormalizedToMultilineTailBufferUnwindowed(
   }
 
   spliceTrimmedRows()
-  return finalizeRetainedTerminalRows(
-    rows,
-    cursorRow,
-    cursorColumn,
-    truncated,
-    droppedLeadingRows,
-    clippedRow,
-    newCompleteLines,
-    newlyCompletedLineStart > 0
-      ? newlyCompletedLines.slice(newlyCompletedLineStart)
-      : newlyCompletedLines
-  )
+  const clippedCompleteOffsets: number[] = []
+  for (let i = 0; i < newlyCompletedClipped.length; i += 1) {
+    const shifted = newlyCompletedClipped[i]! - newlyCompletedLineStart
+    if (shifted >= 0) {
+      clippedCompleteOffsets.push(shifted)
+    }
+  }
+  return {
+    ...finalizeRetainedTerminalRows(
+      rows,
+      cursorRow,
+      cursorColumn,
+      truncated,
+      droppedLeadingRows,
+      clippedRow,
+      newCompleteLines,
+      newlyCompletedLineStart > 0
+        ? newlyCompletedLines.slice(newlyCompletedLineStart)
+        : newlyCompletedLines
+    ),
+    ...(clippedCompleteOffsets.length > 0 ? { clippedCompleteOffsets } : {})
+  }
 }
 
 function isRedrawControlCode(code: number): boolean {
@@ -223,13 +250,19 @@ function finalizeRetainedTerminalRows(
 } {
   let truncated = initialTruncated
   let droppedLeadingRows = initialDroppedLeadingRows
-  let retainedRows = rows.map((row, index) => ({
-    text:
+  let retainedRows = rows.map((row, index) => {
+    const raw =
       !row.completed && index === rows.length - 1
         ? retainPartialLineBlanks(row.text)
-        : retainedRowSnapshot(row),
-    completed: row.completed
-  }))
+        : retainedRowSnapshot(row)
+    return {
+      text:
+        row === clippedRow || (row.completed && raw.length > MAX_TAIL_CHARS)
+          ? sliceTailAtCodeUnitLimit(raw, MAX_TAIL_PARTIAL_CHARS)
+          : raw,
+      completed: row.completed
+    }
+  })
 
   if (retainedRows.length > MAX_TAIL_LINES + 1) {
     const removeCount = retainedRows.length - (MAX_TAIL_LINES + 1)

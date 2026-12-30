@@ -123,22 +123,31 @@ it('keeps the full redraw line when the next chunk completes it', async () => {
   expect(await runtime.parts.queries.readTerminal(handle, { cursor: 0 })).toMatchObject(expected)
 })
 
-it('reports a clipped redraw completed by split CRLF and keeps a subsequent CR reset', async () => {
-  const { runtime, handle } = await terminalThatPrinted(`\r${'x'.repeat(6_000)}\r`)
+it('keeps earlier lines when a clipped redraw is completed by split CRLF and keeps a subsequent CR reset', async () => {
+  const header = Array.from({ length: 50 }, (_, i) => `line-${i}\n`).join('')
+  const { runtime, handle } = await terminalThatPrinted(`${header}\r${'x'.repeat(6_000)}\r`)
   runtime.parts.ingestion.onPtyData('pty-1', '\n', 2)
-  expect(await runtime.parts.queries.readTerminal(handle, { cursor: 0 })).toMatchObject({
-    tail: [],
+  const read = await runtime.parts.queries.readTerminal(handle, { cursor: 0 })
+  expect(read).toMatchObject({
     truncated: true,
-    oldestCursor: '1',
-    nextCursor: '1'
+    oldestCursor: '0',
+    nextCursor: '51'
+  })
+  expect(read.tail.slice(0, 50)).toEqual(Array.from({ length: 50 }, (_, i) => `line-${i}`))
+  expect(read.tail[50]).toBe('x'.repeat(4_000))
+  expect(await runtime.parts.queries.readTerminal(handle, { cursor: 51 })).toMatchObject({
+    tail: [],
+    truncated: false,
+    oldestCursor: '0',
+    nextCursor: '51'
   })
 
   runtime.parts.ingestion.onPtyData('pty-1', `\r${'y'.repeat(6_000)}\r`, 3)
   runtime.parts.ingestion.onPtyData('pty-1', 'replacement\n', 4)
-  expect(await runtime.parts.queries.readTerminal(handle, { cursor: 1 })).toMatchObject({
+  expect(await runtime.parts.queries.readTerminal(handle, { cursor: 51 })).toMatchObject({
     tail: ['replacement'],
     truncated: false,
-    nextCursor: '2'
+    nextCursor: '52'
   })
 })
 
@@ -158,43 +167,111 @@ it('reports only the clipped completion when erasing to the end of a line', asyn
 
   runtime.parts.ingestion.onPtyData('pty-1', 'x'.repeat(300_001), 3)
   runtime.parts.ingestion.onPtyData('pty-1', '\x1b[K\n', 4)
-  const expected = { tail: [], truncated: true, oldestCursor: '2', nextCursor: '2' }
+  const expected = {
+    tail: ['x'.repeat(4_000)],
+    truncated: true,
+    oldestCursor: '0',
+    nextCursor: '2'
+  }
+  expect(await runtime.parts.queries.readTerminal(handle, { cursor: 0 })).toMatchObject({
+    tail: [whole, 'x'.repeat(4_000)],
+    truncated: true,
+    oldestCursor: '0',
+    nextCursor: '2'
+  })
   expect(await runtime.parts.queries.readTerminal(handle, { cursor: 1 })).toMatchObject(expected)
+  expect(await runtime.parts.queries.readTerminal(handle, { cursor: 2 })).toMatchObject({
+    tail: [],
+    truncated: false,
+    oldestCursor: '0',
+    nextCursor: '2'
+  })
   await runtime.parts.exits.onPtyExit('pty-1', 0)
   expect(await runtime.parts.queries.readTerminal(handle, { cursor: 1 })).toMatchObject(expected)
 })
 
-it('keeps a clipped line out of cursor reads when erase and newline arrive separately', async () => {
-  const { runtime, handle } = await terminalThatPrinted('x'.repeat(300_001))
+it('keeps earlier lines and marks only a clipped line truncated when erase and newline arrive separately', async () => {
+  const header = Array.from({ length: 50 }, (_, i) => `line-${i}\n`).join('')
+  const { runtime, handle } = await terminalThatPrinted(`${header}${'x'.repeat(300_001)}`)
   runtime.parts.ingestion.onPtyData('pty-1', '\x1b[K', 2)
   runtime.parts.ingestion.onPtyData('pty-1', '\nnext\n', 3)
 
-  expect(await runtime.parts.queries.readTerminal(handle, { cursor: 0 })).toMatchObject({
-    tail: ['next'],
+  const all = await runtime.parts.queries.readTerminal(handle, { cursor: 0 })
+  expect(all).toMatchObject({
     truncated: true,
-    oldestCursor: '1',
-    nextCursor: '2'
+    oldestCursor: '0',
+    nextCursor: '52'
   })
-  expect(await runtime.parts.queries.readTerminal(handle, { cursor: 1 })).toMatchObject({
+  expect(all.tail.slice(0, 50)).toEqual(Array.from({ length: 50 }, (_, i) => `line-${i}`))
+  expect(all.tail.slice(50)).toEqual(['x'.repeat(4_000), 'next'])
+  expect(await runtime.parts.queries.readTerminal(handle, { cursor: 51 })).toMatchObject({
     tail: ['next'],
     truncated: false,
-    nextCursor: '2'
+    nextCursor: '52'
   })
 })
 
-it('reports a clipped completion when the same chunk moves the cursor up', async () => {
-  const { runtime, handle } = await terminalThatPrinted('x'.repeat(300_001))
+it('keeps earlier lines when a clipped completion moves the cursor up in the same chunk', async () => {
+  const header = Array.from({ length: 50 }, (_, i) => `line-${i}\n`).join('')
+  const { runtime, handle } = await terminalThatPrinted(`${header}${'x'.repeat(300_001)}`)
   runtime.parts.ingestion.onPtyData('pty-1', '\x1b[K\n\x1b[A', 2)
   const read = await runtime.parts.queries.readTerminal(handle, { cursor: 0 })
-  expect(read).toMatchObject({ truncated: true, oldestCursor: '1', nextCursor: '1' })
-  expect(read.tail).toEqual([])
+  expect(read).toMatchObject({ truncated: true, oldestCursor: '0', nextCursor: '51' })
+  expect(read.tail.slice(0, 50)).toEqual(Array.from({ length: 50 }, (_, i) => `line-${i}`))
+  expect(read.tail[50]).toBe('x'.repeat(4_000))
 
   runtime.parts.ingestion.onPtyData('pty-1', '\x1b[2K\x1b[1Greplacement\n', 3)
-  expect(await runtime.parts.queries.readTerminal(handle, { cursor: 1 })).toMatchObject({
+  expect(await runtime.parts.queries.readTerminal(handle, { cursor: 51 })).toMatchObject({
     tail: ['replacement'],
     truncated: false,
-    nextCursor: '2'
+    nextCursor: '52'
   })
+})
+
+it('keeps earlier completed lines when a clipped plain or CR partial completes across chunks', async () => {
+  const expectedHeader = Array.from({ length: 50 }, (_, i) => `line-${i}`)
+  const header = `${expectedHeader.join('\n')}\n`
+
+  const plain = await terminalThatPrinted(header)
+  let seq = 2
+  for (let offset = 0; offset < 270_000; offset += 20_000) {
+    plain.runtime.parts.ingestion.onPtyData(
+      'pty-1',
+      'z'.repeat(Math.min(20_000, 270_000 - offset)),
+      seq++
+    )
+  }
+  plain.runtime.parts.ingestion.onPtyData('pty-1', '\nnext-line\n', seq)
+  expect(await plain.runtime.parts.queries.readTerminal(plain.handle)).toMatchObject({
+    truncated: true,
+    oldestCursor: '0',
+    nextCursor: '52'
+  })
+  const plainAll = await plain.runtime.parts.queries.readTerminal(plain.handle, { cursor: 0 })
+  expect(plainAll).toMatchObject({ truncated: true, oldestCursor: '0', nextCursor: '52' })
+  expect(plainAll.tail.slice(0, 50)).toEqual(expectedHeader)
+  expect(plainAll.tail.slice(50)).toEqual(['z'.repeat(4_000), 'next-line'])
+  expect(
+    await plain.runtime.parts.queries.readTerminal(plain.handle, { cursor: 51 })
+  ).toMatchObject({ tail: ['next-line'], truncated: false, nextCursor: '52' })
+
+  const control = await terminalThatPrinted(header)
+  control.runtime.parts.ingestion.onPtyData('pty-1', `\r${'q'.repeat(2_500)}`, 2)
+  control.runtime.parts.ingestion.onPtyData('pty-1', 'q'.repeat(2_500), 3)
+  control.runtime.parts.ingestion.onPtyData('pty-1', '\nnext-line\n', 4)
+  const controlPreview = await control.runtime.parts.queries.readTerminal(control.handle)
+  expect(controlPreview).toMatchObject({ truncated: true, oldestCursor: '0', nextCursor: '52' })
+  expect(controlPreview.tail.slice(0, 50)).toEqual(expectedHeader)
+  const controlAll = await control.runtime.parts.queries.readTerminal(control.handle, { cursor: 0 })
+  expect(controlAll).toMatchObject({ truncated: true, oldestCursor: '0', nextCursor: '52' })
+  expect(controlAll.tail.slice(0, 50)).toEqual(expectedHeader)
+  expect(controlAll.tail.slice(50)).toEqual(['q'.repeat(4_000), 'next-line'])
+  expect(
+    await control.runtime.parts.queries.readTerminal(control.handle, { cursor: 51 })
+  ).toMatchObject({ tail: ['next-line'], truncated: false, nextCursor: '52' })
+  expect(
+    await control.runtime.parts.queries.readTerminal(control.handle, { cursor: 52 })
+  ).toMatchObject({ tail: [], truncated: false, nextCursor: '52' })
 })
 
 it('keeps single-line carriage-return redraw partials capped at 4,000 characters', async () => {

@@ -4,6 +4,7 @@ import type {
   RuntimeTerminalState
 } from '../../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import { sliceFromCodeUnitStart } from '../../../../../shared/text/surrogate-safe-text-slice'
+import { TerminalLineRing } from './terminal-line-ring'
 import { trimTerminalPartialLine, type TerminalPartialLine } from './terminal-tail-partial-line'
 import { sliceTailLines, tailLineAt, type TerminalTailLineSource } from './terminal-tail-state'
 import {
@@ -56,6 +57,7 @@ export function readTerminalTail(args: {
   completedLineCount: number
   bufferTruncated: boolean
   oldestCompletedLineSliced?: boolean
+  clippedCompletedOffsets?: readonly number[]
   cursor?: number
   limit?: number
 }): RuntimeTerminalRead {
@@ -82,13 +84,22 @@ export function readTerminalTail(args: {
     const startIndex = startCursor - oldestCursor
     const availableCount = Math.max(0, args.completedLines.length - startIndex)
     const tail = sliceTailLines(args.completedLines, startIndex, startIndex + limit)
+    const endIndex = startIndex + tail.length
+    const hasClippedLine =
+      args.completedLines instanceof TerminalLineRing
+        ? args.completedLines.hasClippedInRange(startIndex, endIndex)
+        : args.clippedCompletedOffsets?.some(
+            (offset) => offset >= startIndex && offset < endIndex
+          ) === true
     const nextCursor = startCursor + tail.length
     return {
       handle: args.handle,
       status: args.status,
       tail,
       truncated:
-        args.cursor < oldestCursor || (startIndex === 0 && args.oldestCompletedLineSliced === true),
+        args.cursor < oldestCursor ||
+        (startIndex === 0 && args.oldestCompletedLineSliced === true) ||
+        hasClippedLine,
       limited: tail.length < availableCount,
       oldestCursor: String(oldestCursor),
       nextCursor: String(nextCursor),
