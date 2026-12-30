@@ -80,6 +80,16 @@ export function resolveTerminalDaemonJitRuntimePath(forkEntryPath: string): stri
 
 /** The provider relay shares this launcher; off macOS only the terminal daemon has its own switch. */
 export function resolveDaemonBunAotRuntimePath(forkEntryPath: string): string | null {
+  if (
+    process.platform === 'darwin' &&
+    process.env.ORCA_MAC_TERMINAL_PREVIEW === '1' &&
+    process.env.ORCA_DISABLE_BUN_AOT_RUNTIME !== '1' &&
+    getAppEnvironment().isPackaged() &&
+    process.resourcesPath &&
+    resolveOrcaInternalChildName(forkEntryPath) === 'daemon-entry'
+  ) {
+    return join(process.resourcesPath, 'runtime', 'bun-aot', 'orca-runtime')
+  }
   const jitRuntime = resolveTerminalDaemonJitRuntimePath(forkEntryPath)
   if (jitRuntime) {
     return jitRuntime

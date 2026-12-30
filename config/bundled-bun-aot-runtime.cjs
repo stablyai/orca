@@ -8,6 +8,7 @@ const BUNDLED_BUN_AOT_RESOURCE_SEGMENTS = ['runtime', 'bun-aot']
 // Why: afterPack signs the bundled Bun AOT Mach-O with app entitlements before outer app signing.
 const BUNDLED_BUN_AOT_MAC_SIGN_IGNORE = [
   '/Contents/Resources/runtime/bun-aot/orca-runtime(?:\\.libsqlite3\\.dylib)?$',
+  '/Contents/Resources/runtime/bun-aot/resident\\.dylib$',
   '/Contents/Resources/runtime/bun-aot/orca-daemon-runtime$'
 ]
 
@@ -213,6 +214,21 @@ function verifyBundledBunAotRuntimeSmoke(
         `[bundled-bun-aot-runtime] staged binary embedded build version mismatch: expected ${embeddedAllowList.join(' or ')}, got "${embeddedVersion}"`
       )
     }
+  }
+  if (
+    platform === 'darwin' &&
+    env.ORCA_MAC_ADHOC === '1' &&
+    env.ORCA_ADHOC_BUILD_VERSION?.includes('-adhoc.vt.')
+  ) {
+    const preview = runInternalChildProbe(stagedPath, ['terminal-preview-probe'], {
+      platform,
+      arch,
+      env
+    })
+    if (preview !== 'VT ready') {
+      throw new Error('The signed terminal model did not pass its probe')
+    }
+    console.log(`[terminal-preview] verified signed native grid and cursor on ${arch}`)
   }
   // On macOS this also proves the signed runtime may load the signed library.
   const sqlite = runInternalChildProbe(stagedPath, ['sqlite-probe'], { platform, arch, env })

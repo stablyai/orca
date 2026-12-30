@@ -42,6 +42,13 @@ async function bootDesktopBunAotRuntime(): Promise<void> {
   if (process.argv[2] === ORCA_INTERNAL_CHILD_FLAG) {
     const childName = process.argv[3] ?? ''
     const remainingArgs = process.argv.slice(4)
+    if (process.platform === 'darwin' && childName === 'terminal-preview-probe') {
+      const { probeTerminalPreview } =
+        await import('../../../src/main/daemon/resident/preview-entry')
+      probeTerminalPreview()
+      process.stdout.write('VT ready\n')
+      return
+    }
     if (childName === 'sqlite-probe') {
       loadBundledSqlite()
       process.stdout.write(`${probeSqlite()}\n`)
@@ -60,6 +67,15 @@ async function bootDesktopBunAotRuntime(): Promise<void> {
       delete process.env.BUN_OPTIONS
     }
     loadBundledSqlite()
+    if (
+      process.platform === 'darwin' &&
+      childName === 'daemon-entry' &&
+      process.env.ORCA_MAC_TERMINAL_PREVIEW === '1'
+    ) {
+      const { enableTerminalPreview } =
+        await import('../../../src/main/daemon/resident/preview-entry')
+      enableTerminalPreview(remainingArgs)
+    }
     const { dispatchOrcadInternalMainChild } =
       await import('../orcad-distribution/server-bundle/orcad-internal-child-dispatch')
     await dispatchOrcadInternalMainChild(childName, remainingArgs)

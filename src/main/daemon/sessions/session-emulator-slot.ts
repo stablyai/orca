@@ -1,3 +1,4 @@
+import { resumeFromNativeCheckpoint, type Resident } from '../resident/registration'
 import type { HeadlessEmulator } from '../emulation/headless-emulator'
 import { fitsReply, replyRoom, type ReplySnapshotOptions } from '../emulation/reply-sized-snapshot'
 import type { TerminalSnapshot } from '../protocol/terminal-snapshot'
@@ -22,15 +23,28 @@ import {
   type SuspendedEmulatorCheckpoint
 } from './suspended-emulator-checkpoint'
 
+type Model = HeadlessEmulator | Resident
+
+function captureForSleep(model: Model): SuspendedEmulatorCheckpoint | null {
+  if ('checkpoint' in model) {
+    const shot = model.checkpoint()
+    if (shot) {
+      return shot
+    }
+  }
+  const emulator = 'materialize' in model ? model.materialize('checkpoint') : model
+  return emulator ? tryCaptureSuspendedCheckpoint(emulator) : null
+}
+
 const MAX_DEFERRED_SUSPEND_RETRIES = 5
 
 type EmulatorSlotState =
-  | { kind: 'resident'; emulator: HeadlessEmulator }
+  | { kind: 'resident'; emulator: Model }
   | { kind: 'suspended'; checkpoint: SuspendedEmulatorCheckpoint }
   | { kind: 'disposed' }
 
 export type SessionEmulatorSlotOptions = {
-  emulator?: HeadlessEmulator
+  emulator?: Model
   initialCheckpoint?: SuspendedEmulatorCheckpoint
   recreateOptions: EmulatorRecreateOptions
   canSuspend: () => boolean
@@ -63,7 +77,7 @@ export class SessionEmulatorSlot {
     return this.state.kind === 'suspended'
       ? this.state.checkpoint
       : this.state.kind === 'resident'
-        ? tryCaptureSuspendedCheckpoint(this.state.emulator)
+        ? captureForSleep(this.state.emulator)
         : null
   }
 
@@ -136,14 +150,18 @@ export class SessionEmulatorSlot {
       return false
     }
     this.cancelTimer()
-    const checkpoint = tryCaptureSuspendedCheckpoint(emulator)
+    const checkpoint = captureForSleep(emulator)
     if (!checkpoint) {
       this.currentDelayMs = null
       return false
     }
     this.state = { kind: 'suspended', checkpoint }
     this.deferredRetries = 0
-    disposeEmulatorSafely(emulator)
+    if ('materialize' in emulator) {
+      emulator.dispose()
+    } else {
+      disposeEmulatorSafely(emulator)
+    }
     return true
   }
 
@@ -158,17 +176,17 @@ export class SessionEmulatorSlot {
     this.handleIdleExpiry(false)
   }
 
-  private activateEmulator(): HeadlessEmulator | null {
+  private activateEmulator(pendingData?: string): Model | null {
     if (this.isInactive()) {
       return null
     }
-    const emulator = this.ensureResident()
+    const emulator = this.ensureResident(pendingData)
     this.noteActivity()
     return emulator
   }
 
   writeFireAndForget = (data: string): void => {
-    this.activateEmulator()?.writeFireAndForget(data)
+    this.activateEmulator(data)?.writeFireAndForget(data)
   }
 
   resize(cols: number, rows: number): void {
@@ -250,7 +268,12 @@ export class SessionEmulatorSlot {
     }
     const emulator = this.ensureResident()
     this.noteActivity()
-    return emulator.hasWriteGap ? null : projectResidentVisibleProjection(emulator)
+    if (emulator.hasWriteGap) {
+      return null
+    }
+    return 'materialize' in emulator
+      ? emulator.getVisibleProjection()
+      : projectResidentVisibleProjection(emulator)
   }
 
   markDisposed(): void {
@@ -277,17 +300,16 @@ export class SessionEmulatorSlot {
     this.state = { kind: 'disposed' }
   }
 
-  private ensureResident(): HeadlessEmulator {
+  private ensureResident(pendingData?: string): Model {
     if (this.state.kind === 'resident') {
       return this.state.emulator
     }
     if (this.state.kind === 'disposed') {
       throw new Error('Emulator has been disposed')
     }
-    const { emulator, recoveredFromFailure } = rehydrateOrFallbackEmulator(
-      this.state.checkpoint,
-      this.recreateOptions
-    )
+    const { emulator, recoveredFromFailure } =
+      resumeFromNativeCheckpoint(this.state.checkpoint, this.recreateOptions, pendingData) ??
+      rehydrateOrFallbackEmulator(this.state.checkpoint, this.recreateOptions)
     if (recoveredFromFailure) {
       this.currentDelayMs = null
     }

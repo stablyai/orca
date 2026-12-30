@@ -117,6 +117,14 @@ export function captureSuspendedEmulatorCheckpoint(
     lastTitle: snapshot.lastTitle,
     visibleProjection: projectTerminalVisibleLines(emulator, { clipToGrid: true })
   }
+  return packCheckpoint(snapshot, extraState, visibleProjection)
+}
+
+export function packCheckpoint(
+  snapshot: TerminalSnapshot,
+  extraState: HeadlessEmulatorExtraSuspendState,
+  visibleProjection: BaseVisibleProjectionSnapshot
+): SuspendedEmulatorCheckpoint {
   const payload: CompressedCheckpointPayload = { snapshot, extraState }
   const rawBytes = Buffer.from(JSON.stringify(payload), 'utf8')
   const compressed = lz4CompressBlock(rawBytes)
@@ -133,7 +141,7 @@ export function captureSuspendedEmulatorCheckpoint(
   }
 }
 
-function decompressCheckpointPayload(
+export function decompressCheckpointPayload(
   checkpoint: SuspendedEmulatorCheckpoint
 ): CompressedCheckpointPayload {
   const rawBytes = lz4DecompressBlock(
@@ -192,7 +200,7 @@ export function tryDecompressSuspendedVisibleProjection(
 
 export function evaluateCanSuspend(
   canSuspend: () => boolean,
-  emulator: HeadlessEmulator
+  emulator: Pick<HeadlessEmulator, 'canSuspendSynchronously'>
 ): 'allow' | 'defer' | 'disable' {
   try {
     return canSuspend() && emulator.canSuspendSynchronously ? 'allow' : 'defer'

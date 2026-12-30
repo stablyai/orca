@@ -1,3 +1,4 @@
+import { freshSession, type Resident } from '../resident/registration'
 import type { PtyCellSize } from '../../../shared/terminal/pty/pty-cell-size'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import type { PtyOwnerBackend } from '../../../shared/terminal/pty/lifecycle/pty-owner-backend'
@@ -134,15 +135,16 @@ export function createSeededHeadlessEmulator(params: {
   historySeedChunks?: readonly string[]
   historySeedAfterContent?: true
 }): {
-  emulator: HeadlessEmulator
+  emulator: HeadlessEmulator | Resident
   historySeeded?: boolean
   historySeedShellPosition?: string
 } {
-  const emulator = new HeadlessEmulator({
+  const opts = {
     cols: params.cols,
     rows: params.rows,
     ...params.recreateOptions
-  })
+  }
+  const emulator = freshSession(opts) ?? new HeadlessEmulator(opts)
   const chunks = params.historySeedChunks
   const legacyPosition = buildFreshShellViewportSequence(params.rows, false)
   const replacePosition = params.historySeedAfterContent && chunks?.at(-1)?.endsWith(legacyPosition)

@@ -197,7 +197,8 @@ const extraMetadata = buildElectronBuilderExtraMetadata({
 })
 // Separate dev-channel repos: 24 hourly tags/day would evict stable/RC from the ten-entry release feed; isolate adhoc from hourly subscribers too.
 const devChannelRepo = isHourlyChannel ? 'orca-hourly' : isAdhocChannel ? 'orca-adhoc' : null
-const appId = 'com.stablyai.orca'
+const terminalPreview = isMacAdhoc && devChannelBuildVersion?.includes('-adhoc.vt.')
+const appId = terminalPreview ? 'com.stablyai.orca.terminalpreview' : 'com.stablyai.orca'
 // Freshness checks need immutable build identity, not skill bytes or runtime network access.
 const skillFreshnessResources = {
   from: 'resources/skills',
@@ -536,6 +537,9 @@ module.exports = {
     orcadTemplateDir = join(__dirname, '..', orcadTemplateExtraResource.from),
     ensureProviderExec = ensureBundledProviderExec
   ) => {
+    if (terminalPreview) {
+      require('../native/terminal-preview/package.cjs').prepare()
+    }
     // The template is the server every SSH host gets, so a dark test template must never ship.
     assertNotDarkBuild([join(__dirname, '..', 'out', 'main'), mobileWebBundleDir, orcadTemplateDir])
     assertPackagedNativeVariantsInstalled(context.electronPlatformName, context.arch)
@@ -759,6 +763,16 @@ module.exports = {
     const archEnumByNodeArch = { ia32: 0, x64: 1, armv7l: 2, arm64: 3 }
     const hostArchEnum = archEnumByNodeArch[process.arch]
     const canExecuteTargetArch = context.arch === hostArchEnum || context.arch === 4
+    if (terminalPreview) {
+      if (!bundledBunAotPath || !canExecuteTargetArch) {
+        throw new Error('Terminal Preview requires the matching Mac runtime')
+      }
+      const library = require('../native/terminal-preview/package.cjs').stage(
+        bundledBunAotPath,
+        packagedArch
+      )
+      await signMacStandaloneHelper(library, 'native terminal model', context.packager)
+    }
     if (context.electronPlatformName === 'darwin' && bundledBunAotPath) {
       await signMacStandaloneHelper(
         bunAotSqliteLibraryPath(bundledBunAotPath),
@@ -1243,6 +1257,10 @@ module.exports = {
     releaseType: devChannelRepo ? 'prerelease' : 'draft',
     ...getWindowsUpdateChannelPublishOptions()
   }
+}
+
+if (terminalPreview) {
+  require('../native/terminal-preview/package.cjs').configure(module.exports)
 }
 
 // Stamp the effective channel version where node-mode CLI code can read it.

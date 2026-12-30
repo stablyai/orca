@@ -1,0 +1,138 @@
+{
+  "PageList.zig": [
+    [
+      322,
+      1,
+      "const std_capacity = pagepkg.std_capacity.fitRows(128 * 1024) orelse @compileError(\"invalid budget\");\n"
+    ],
+    [5867, 0, "        if (self.pages.first == node) continue;\n"]
+  ],
+  "formatter.zig": [
+    [
+      416,
+      1,
+      "                const current = switch (mode) {\n                    .alt_screen_save_cursor_clear_enter,.synchronized_output,.wraparound,.mouse_event_x10,.mouse_event_normal,.mouse_event_button,.mouse_event_any,\n                    .mouse_format_sgr,.mouse_format_sgr_pixels,.mouse_format_urxvt,.mouse_format_utf8=>@field(self.terminal.modes.default, field),\n                    else=>self.terminal.modes.get(mode),\n                };\n"
+    ],
+    [
+      454,
+      8,
+      "            try writer.writeAll(\"\\r\");\n            var last_stop:usize=0;\n            for (0..self.terminal.cols) |i| {\n                if (!self.terminal.tabstops.get(i)) continue;\n                const delta=i-last_stop;\n                if (delta==8) try writer.writeAll(\"\\x1b[8C\")\n                else if (delta>0) try writer.print(\"\\x1b[{d}C\",.{delta});\n                try writer.writeAll(\"\\x1bH\");\n                last_stop=i;\n"
+    ],
+    [
+      967,
+      1,
+      "            var read_page = chunk.node.pagePreservingState(self.list.pool.alloc) catch return error.WriteFailed;\n            defer read_page.deinit();\n            var formatter: PageFormatter = .init(read_page.page(), self.opts);\n"
+    ],
+    [
+      1374,
+      0,
+      "            // Make a soft wrap scroll with the default erase color before writing its first styled cell.\n            if (comptime emit == .vt) if (self.opts.unwrap and row.wrap_continuation and\n                row_start_x == 0 and cells_subset.len == self.page.size.cols and blank_cells == 0 and cells_subset[0].hasText() and\n                self.cellStyle(&cells_subset[0]).bg_color.value() != .none)\n            {\n                try writer.writeAll(\"\\x1b[m \\x08\");\n                style = .{};\n                style_id = 0;\n            };\n"
+    ],
+    [
+      1394,
+      1,
+      "                        if (blank_cells > cell_i or (self.opts.unwrap and row.wrap_continuation and blank_cells==cell_i)) break :fast;\n"
+    ],
+    [
+      1471,
+      1,
+      "                    if (blank_cells <= cell_i and !(self.opts.unwrap and row.wrap_continuation and blank_cells==cell_i)) {\n"
+    ],
+    [1559, 0, "                    const from_default=style.default();\n"],
+    [1567, 0, "                        from_default,\n"],
+    [1577, 0, "                            from_default,\n"],
+    [2229, 0, "        relative: bool,\n"],
+    [2238, 0, "                formatter.relative=relative;\n"],
+    [2261, 1, "            .vt => \"\\x1b[m\",\n"]
+  ],
+  "style.zig": [
+    [
+      145,
+      1,
+      "            .unknown => |extra| {\n                if (extra.partial.len>0) {\n                    switch (extra.partial[0]) {\n                        221=>s.flags.bold=false,\n                        222=>s.flags.faint=false,\n                        else=>{},\n                    }\n                }\n            },\n\n"
+    ],
+    [406, 0, "        relative: bool = false,\n"],
+    [
+      495,
+      1,
+      "            if(len==4) return writer.writeAll(\"\\x1b[m\");\n            var merged:[128]u8=undefined;\n            merged[0..2].*=\"\\x1b[\".*;\n            var to:usize=2;\n            var from:usize=if (self.relative) 4 else 0;\n            var fields:usize=0;\n            while(from<len) {\n                var k=from+2;\n                from=k;\n                while(k<len and buf[k]!='m') : (k+=1) {\n                    if(buf[k]==';' or buf[k]==':')fields+=1;\n                }\n                fields+=1;\n                if (fields>16 or k>=len) return writer.writeAll(buf[0..len]);\n                if(to>2){merged[to]=';';to+=1;}\n                @memcpy(merged[to..][0..k-from],buf[from..k]);\n                to+=k-from;\n                from=k+1;\n            }\n            merged[to]='m';\n            try writer.writeAll(merged[0..to+1]);\n\n"
+    ],
+    [
+      520,
+      0,
+      "                    if(idx<16 and prefix!=58) {\n                        buf[0..2].*=\"\\x1b[\".*;\n                        const color_code:u8=prefix-8+@as(u8,if(idx>=8)60 else 0)+(idx&7);\n                        const n=fastprint.printDecimal(u8,buf[2..],color_code);\n                        buf[2+n]='m';\n                        return 3+n;\n                    }\n"
+    ]
+  ],
+  "Tabstops.zig": [
+    [171, 2, "    var i: usize = 0;\n    while (i < self.cols) : (i += interval) {\n"]
+  ],
+  "stream_terminal.zig": [
+    [
+      640,
+      0,
+      "        const model=self.terminal;\n        const status=&model.trial_warn;\n        if (status.* & 0x40000000 != 0) return;\n        const cur=&model.screens.active.cursor;\n        if (action==.horizontal_tab_back and cur.pending_wrap) {\n            status.* &= 0x7fffffff;\n            return;\n        }\n        const saved=status.*&128!=0;\n        status.* &= ~@as(u32,128);\n        if(action==.save_cursor or action==.left_and_right_margin_ambiguous)status.* |=128;\n        if(action==.reset_mode and value.mode==.alt_screen_save_cursor_clear_enter and saved and model.screens.active_key==.primary) {\n            status.*|=0x20000000;\n            return;\n        }\n        switch(action){\n           .set_mode,.reset_mode=>switch(value.mode){\n               .mouse_format_utf8,.mouse_format_urxvt,.grapheme_cluster=>{\n                  status.* &= 0x7fffffff;\n                  return;\n               },\n               else=>{},\n           },\n           .semantic_prompt,.tab_reset,.request_mode_unknown,.xtversion,.request_xt_checksum,.clipboard_contents,.kitty_clipboard,.kitty_color_report,.show_desktop_notification,.program_status=>{\n               status.* &= 0x7fffffff;\n               return;\n           },\n           else=>{},\n        }\n        const stop=switch(action) {\n            .set_mode,.reset_mode=>switch(value.mode){\n                .alt_screen_save_cursor_clear_enter=>blk:{\n                    status.*|=0x20000000;\n                    if (action == .set_mode and cur.x > 0 and model.screens.active_key == .primary) {\n                        // The reference restores this cursor with a relative move from the right edge.\n                        var edge = model.screens.active.pages.getTopLeft(.active);\n                        for (0..model.rows) |idx| {\n                            const cell = &edge.cells(.all)[model.cols - 1];\n                            if (!cell.isEmpty() or cell.hasStyling()) break :blk true;\n                            if (idx + 1 < model.rows) edge = edge.down(1) orelse break :blk true;\n                        }\n                    }\n                    break :blk (action==.set_mode)==(model.screens.active_key==.alternate) or\n                         (action==.set_mode and cur.pending_wrap) or\n                         (action==.reset_mode and model.screens.active.saved_cursor!=null);\n                },\n                .cursor_visible,.cursor_blinking,.bracketed_paste,.wraparound,.cursor_keys,.focus_event,\n                .mouse_event_x10,.mouse_event_any,.mouse_event_normal,.mouse_event_button,.mouse_format_sgr,\n                .mouse_format_sgr_pixels,.mouse_alternate_scroll,.report_color_scheme,.synchronized_output=>false,\n                .origin,.keypad_keys=>action==.set_mode,\n                else=>true,\n            },\n            .erase_display_below,.erase_display_above,.erase_display_complete,.erase_display_scrollback,\n            .erase_line_right,.erase_line_left,.erase_line_complete,.erase_line_right_unless_pending_wrap,.erase_chars=>\n                cur.pending_wrap or cur.page_row.wrap_continuation or cur.page_row.wrap or ((model.screens.active.pages.total_rows>model.rows) and\n                (action!=.erase_line_right and action!=.erase_line_left and action!=.erase_line_complete and action!=.erase_line_right_unless_pending_wrap and action!=.erase_chars)),\n            .top_and_bottom_margin=>value.top_left>1 or (value.bottom_right!=0 and value.bottom_right!=model.rows),\n            .set_attributes=>blk:{\n                var attributes=value.parser();\n                if (attributes.params.len==0) break :blk false;\n                if (attributes.params.len==1 and attributes.params_sep.count()==0) {\n                    const op=attributes.params[0];\n                    break :blk op==6 or op==38 or op==48 or op==58;\n                }\n                var i:usize=0;\n                while (i<attributes.params.len) {\n                    const op=attributes.params[i];\n                    const colon=attributes.params_sep.isSet(i);\n                    const seq=attributes.params[i..];\n                    const count:usize=if (op==6) break :blk true else if(op==4 and colon) attr: {\n                        if (seq.len<2 or seq[1]>5) break :blk true;\n                        break :attr 2;\n                    } else if (op==38 or op==48 or op==58) color: {\n                        if (seq.len<3) break :blk true;\n                        if (seq[1]==5) break :color 3;\n                        if (seq[1]!=2 or seq.len<5) break :blk true;\n                        if (colon and seq[2]==0 and !attributes.params_sep.isSet(i+4)) break :blk true;\n                        break :color if (colon and attributes.params_sep.isSet(i+4)) 6 else 5;\n                    } else 1;\n                    if (count>seq.len) break :blk true;\n                    for(0..count) |j| {\n                        if (attributes.params_sep.isSet(i+j)!=(colon and j+1<count)) break :blk true;\n                        if (j!=0 and seq[j]>255) break :blk true;\n                    }\n                    i+=count;\n                }\n                break :blk false;\n            },\n            .start_hyperlink=>true,\n            .left_and_right_margin_ambiguous=>cur.pending_wrap or model.modes.get(.enable_left_and_right_margin),\n            .save_cursor,.tab_set,.tab_clear_current=>cur.pending_wrap,\n            .kitty_keyboard_push,.kitty_keyboard_pop,.kitty_keyboard_set,.kitty_keyboard_set_or,.kitty_keyboard_set_not,.modify_key_format=>blk:{\n                status.*|=0x20000000;\n                break :blk false;\n            },\n            .print,.print_slice,.bell,.backspace,.horizontal_tab,.horizontal_tab_back,.linefeed,.carriage_return,.index,\n            .cursor_up,.cursor_down,.cursor_left,.cursor_right,.cursor_col,.cursor_row,.cursor_pos,.cursor_style,\n            .tab_clear_all,.modify_key_query,.restore_cursor,\n            .size_report,.device_attributes,.device_status,.kitty_keyboard_query,\n            .end_hyperlink,.window_title,.report_pwd,.mouse_shape,.invoke_charset,.configure_charset,\n            .progress_report,.request_mode,.mouse_shape_reset,.color_operation,.osc_unknown=>false,\n            else=>true,\n        };\n        if (stop) {\n            status.*|=0x40000000;\n            return;\n        }\n        if (action==.print or action==.print_slice) {status.*|=0x80000000;} else {status.*&=0x7fffffff;}\n"
+    ],
+    [
+      645,
+      0,
+      "        self.terminal.trial_warn=(self.terminal.trial_warn & ~@as(u32,128))|0x80000000;\n"
+    ]
+  ],
+  "Terminal.zig": [
+    [
+      57,
+      0,
+      "trial_y: u32 = 0,\ntrial_mode: u32 = 4,\ntrial_warn:u32=0,\ntrial_cap: u32 = 0xffffffff,\ntrial_keys: u32 = 0,\n"
+    ],
+    [58, 0, "parked_tabs: ?Tabstops = null,\n"],
+    [400, 0, "    if (self.parked_tabs) |*stops| stops.deinit(alloc);\n"],
+    [2535, 0, "    const prev_y=self.screens.active.cursor.y;\n"],
+    [
+      2536,
+      0,
+      "    const cursor=&self.screens.active.cursor;\n    if(cursor.y!=prev_y and cursor.page_row.wrap_continuation) {\n        if (cursor.page_pin.up(1)) |prior| rowClearWrap(prior);\n        rowClearWrapContinuation(cursor.page_pin.*);\n    }\n"
+    ],
+    [
+      2708,
+      0,
+      "    const trial_bit:u32=if(self.screens.active_key==.alternate)262144 else 131072;\n    if(self.modes.get(.wraparound)){self.trial_keys &= ~trial_bit;}else{self.trial_keys |= trial_bit;}\n    if(self.screens.active_key==.primary) {\n        const screen=self.screens.active;\n        self.trial_y=@intCast(@min(screen.pages.total_rows-self.rows,self.trial_cap)+screen.cursor.y);\n    }\n"
+    ],
+    [
+      2724,
+      0,
+      "    if(self.trial_mode&4!=0 and self.screens.active_key==.primary) {\n        const p=self.screens.active;\n        if(p.saved_cursor) |*r| r.y=@intCast(@min(self.rows-1,self.trial_y-|@min(self.trial_cap,p.pages.total_rows-self.rows)));\n    }\n"
+    ],
+    [
+      2749,
+      0,
+      "    if(self.trial_mode&4!=0){\n        const trial_bit:u32=if(self.screens.active_key==.alternate)262144 else 131072;\n        self.modes.set(.wraparound,self.trial_keys&trial_bit==0);\n    }\n"
+    ],
+    [
+      5873,
+      0,
+      "    if (key == .alternate) {\n        const defaults = try Tabstops.init(self.gpa(), self.cols, 8);\n        if (self.parked_tabs) |*z| z.deinit(self.gpa());\n        self.parked_tabs = self.tabstops;\n        self.tabstops = defaults;\n    } else if (self.parked_tabs) |stops| {\n        self.tabstops.deinit(self.gpa());\n        self.tabstops = stops;\n        self.parked_tabs = null;\n    } else self.tabstops.reset(8);\n"
+    ]
+  ],
+  "stream.zig": [
+    [
+      835,
+      0,
+      "            if (comptime T == @import(\"stream_terminal.zig\").Handler) {\n                if (self.handler.terminal.trial_warn & 0x40000000 != 0) {\n                    const item=u.stopPtr();\n                    item.consumed=@intFromPtr(end)-@intFromPtr(u.base);\n                    item.reached.insert(.ground);\n                    return true;\n                }\n            }\n"
+    ],
+    [
+      1615,
+      0,
+      "            if (comptime T == @import(\"stream_terminal.zig\").Handler) {\n                const count = @as(usize,p.params_idx)+@intFromBool(p.param_acc_idx!=0);\n                const extended = count>1;\n                const ineligible = count>16 or\n                    (p.params_idx!=0 and p.param_acc_idx==0) or\n                    (c!='m' and p.params_sep.count()!=0) or\n                    ((c=='I' or c=='Z') and count==1 and p.param_acc==0) or\n                    (c=='u' and count==1 and p.param_acc>99) or\n                    (extended and switch(c){\n                        'm','t'=>false,\n                        'H','f','r','u'=>count>2,\n                        else=>true,\n                    }) or\n                    (c=='u' and count>0 and !(p.intermediates_idx==1 and p.intermediates[0]=='<') and (if(extended)p.params[0] else p.param_acc)>31);\n                if (ineligible) {\n                    self.handler.terminal.trial_warn|=0x40000000;\n                    return;\n                }\n            }\n"
+    ],
+    [
+      1686,
+      0,
+      "            if (comptime T == @import(\"stream_terminal.zig\").Handler) {\n                const suffix = input.final;\n                const args = input.params;\n                const ok = switch (input.intermediates.len) {\n                    0 => switch (suffix) {\n                        'm' => args.len <= 16,\n                        'f', 'H', 'r' => args.len <= 2,\n                        't' => args.len == 1 and (args[0] == 14 or args[0] == 16 or args[0] == 18),\n                        'J' => args.len == 0 or (args.len == 1 and args[0] <= 3),\n                        'K' => args.len == 0 or (args.len == 1 and args[0] <= 2),\n                        'g' => args.len == 0 or (args.len == 1 and (args[0] == 0 or args[0] == 3)),\n                        's', 'u' => args.len == 0,\n                        'A'...'D', 'G', 'I', 'X', 'Z', 'a', 'c', 'd', 'e', 'n', 0x60 => args.len <= 1,\n                        else => false,\n                    },\n                    1 => switch (input.intermediates[0]) {\n                        '?' => switch (suffix) {\n                            'h', 'l' => args.len == 1 and switch (args[0]) {\n                                66 => suffix == 'l',\n                                1, 6, 7, 9, 12, 25, 1000, 1002, 1003, 1004, 1005, 1006, 1007,\n                                1015, 1016, 1034, 1049, 2004, 2026, 2027, 2031 => true,\n                                else => false,\n                            },\n                            'n' => args.len == 1,\n                            'W' => args.len == 1 and args[0] == 5,\n                            'u' => args.len == 0,\n                            else => false,\n                        },\n                        '>' => switch (suffix) {\n                            'q', 'c', 'u' => args.len <= 1,\n                            'm' => args.len >= 1 and args.len <= 2 and args[0] == 4 and\n                                (args.len == 1 or args[1] <= 2),\n                            else => false,\n                        },\n                        '=' => suffix == 'u' and (args.len == 1 or\n                            (args.len == 2 and args[1] >= 1 and args[1] <= 3)),\n                        '<' => suffix == 'u' and args.len <= 1,\n                        ' ' => suffix == 'q' and (args.len == 0 or (args.len == 1 and args[0] <= 6)),\n                        '$' => suffix == 'p' and args.len == 1,\n                        else => false,\n                    },\n                    2 => suffix == 'p' and args.len == 1 and input.intermediates[0] == '?' and\n                        input.intermediates[1] == '$',\n                    else => false,\n                };\n                if (!ok) {\n                    self.handler.terminal.trial_warn |= 0x40000000;\n                    return;\n                }\n            }\n"
+    ],
+    [
+      2339,
+      0,
+      "                                if (comptime Handler == @import(\"stream_terminal.zig\").Handler) {\n                                    if (input.params[0]==4) {\n                                        const dest=&self.handler.terminal.trial_keys;\n                                        const level:u32=if(input.params.len>1) input.params[1] else 0;\n                                        if(level!=0 or dest.*&65536!=0) dest.*=(dest.*&~@as(u32,131071))|65536|level;\n                                    }\n                                }\n"
+    ]
+  ]
+}

@@ -261,6 +261,13 @@ export function configureOrcaUserDataPathEnv(): void {
   if (serveProfileRefusal) {
     throw new Error(serveProfileRefusal)
   }
+  if (
+    process.env.ORCA_MAC_TERMINAL_PREVIEW === '1' &&
+    (userDataPath !== resolve(homedir(), '..', 'data') ||
+      process.env.ORCA_USER_DATA_PATH !== userDataPath)
+  ) {
+    throw new Error('Orca Terminal Preview requires its own profile')
+  }
   // Canonicalize stale inherited profile overrides before CLI modules derive runtime-home paths.
   process.env.ORCA_USER_DATA_PATH = userDataPath
   // An Orca launched from another Orca terminal must own its CLI children.

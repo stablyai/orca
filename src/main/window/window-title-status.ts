@@ -92,7 +92,9 @@ export function installWindowTitleCoordinator(source: WindowTitleSource): {
       }
       preventHtmlTitleOverwrite(entry.window)
       try {
-        entry.window.setTitle(title)
+        entry.window.setTitle(
+          process.env.ORCA_MAC_TERMINAL_PREVIEW === '1' ? `VT Preview · ${title}` : title
+        )
       } catch {
         // Ignore disposed windows during shutdown.
       }

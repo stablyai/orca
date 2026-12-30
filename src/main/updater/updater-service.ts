@@ -19,6 +19,7 @@ import type { UpdateInstallMode } from './lifecycle/updater-state'
 import { setDesktopReportUpdateStatus } from '../orca-profiles/cloud-auth/desktop-client-report'
 import { registerUpdaterService } from './updater-service-slot'
 
+const preview = process.platform === 'darwin' && process.env.ORCA_MAC_TERMINAL_PREVIEW === '1'
 const updater = new UpdaterSetup()
 setDesktopReportUpdateStatus(() => updater.getUpdateStatus())
 registerUpdaterService({
@@ -27,7 +28,7 @@ registerUpdaterService({
   isNativeUpdateInstallUnderWay: () => updater.isNativeUpdateInstallUnderWay(),
   applyTeamPolicyBeforeQuit: () => updater.applyTeamPolicyBeforeQuit(),
   recordInstallOnQuit: () => updater.recordInstallOnQuit(),
-  applyAutomaticUpdatesSetting: () => updater.applyAutomaticUpdatesSetting()
+  applyAutomaticUpdatesSetting: () => applyAutomaticUpdatesSetting()
 })
 
 export function resolveUpdateInstallMode(isServeMode: boolean): UpdateInstallMode {
@@ -65,22 +66,33 @@ export function installRemoteServerUpdate(
 }
 
 export function checkForUpdates(): void {
-  updater.checkForUpdates()
+  if (!preview) {
+    updater.checkForUpdates()
+  }
 }
 
 export function checkForUpdatesFromMenu(options?: UpdateCheckOptions): void {
-  updater.checkForUpdatesFromMenu(options)
+  if (!preview) {
+    updater.checkForUpdatesFromMenu(options)
+  }
 }
 
 export function applyAutomaticUpdatesSetting(): void {
-  updater.applyAutomaticUpdatesSetting()
+  if (!preview) {
+    updater.applyAutomaticUpdatesSetting()
+  }
 }
 
 export function downloadUpdate(): void {
-  updater.downloadUpdate()
+  if (!preview) {
+    updater.downloadUpdate()
+  }
 }
 
 export function quitAndInstall(): QuitAndInstallAdmission {
+  if (preview) {
+    return { accepted: false, reason: 'unsupported-install' }
+  }
   return updater.quitAndInstall('manual')
 }
 
@@ -131,5 +143,7 @@ export function setupAutoUpdater(
   mainWindow: BrowserWindow | null,
   opts?: UpdaterSetupOptions
 ): void {
-  updater.setupAutoUpdater(mainWindow, opts)
+  if (!preview) {
+    updater.setupAutoUpdater(mainWindow, opts)
+  }
 }

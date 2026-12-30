@@ -1,0 +1,4 @@
+if [[ $- == *i* ]]; then
+  export PATH="$HOME/.local/bin:$PATH"
+  PS1='[VT Preview] \W \$ '
+fi

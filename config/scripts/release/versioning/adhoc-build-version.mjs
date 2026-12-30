@@ -66,7 +66,10 @@ export function getAdhocBuildIdentity(now = new Date(), label = '', publishedVer
     encoding: 'utf8'
   }).trim()
   const base = resolveDevChannelBaseVersion(packageJson.version, publishedVersions)
-  const version = createAdhocBuildVersion(base, now)
+  // A separate app identity must never be offered by the stock updater.
+  const standard = createAdhocBuildVersion(base, now)
+  const version =
+    label === 'Terminal-Preview-Mac' ? standard.replace('-adhoc.', '-adhoc.vt.') : standard
   return {
     commit,
     version,

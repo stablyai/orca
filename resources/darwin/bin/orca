@@ -40,6 +40,13 @@ fi
 
 CONTENTS="$APP_PATH/Contents"
 ELECTRON="$CONTENTS/MacOS/Orca"
+if [ -x "$CONTENTS/MacOS/Orca Terminal Preview" ]; then
+	ELECTRON="$CONTENTS/MacOS/Orca Terminal Preview"
+	case "$HOME" in
+		*/.orca-vt-preview-1/home) export ORCA_USER_DATA_PATH="${HOME%/home}/data" ;;
+		*) echo "Run the preview CLI from a preview terminal." >&2; exit 1 ;;
+	esac
+fi
 CLI="$CONTENTS/Resources/app.asar.unpacked/out/cli/index.js"
 
 export ORCA_NODE_OPTIONS="${NODE_OPTIONS-}"

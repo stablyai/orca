@@ -1,0 +1,27 @@
+#!/bin/bash
+set -eu
+case "$HOME" in */.orca-vt-preview-1/home) ;; *) printf 'Open a terminal inside Orca Terminal Preview first.\n'; exit 1;; esac
+case "${1:-}" in
+  status) cat -- "$HOME/../data/daemon/terminal-preview.json";;
+  tui)
+    trap 'printf "\033[0m\033[?25h\033[?1049l"' EXIT
+    trap 'exit' INT HUP TERM
+    printf '\033[?1049h\033[?25l\033[H\033[2J\033[1;36m  ORCA    /    Terminal Preview\033[0m\r\n\r\n'
+    printf '  Switch tabs, detach and return. Press Enter to restore your history.\r\n'
+    for ((i=1;i<=8;i++)); do
+      printf '\033[%d;3H\033[38;5;%dm%-16s\033[0m%04d     %s' "$((i+4))" "$((i+35))" 'Agent' "$i" 'ready'
+    done
+    for ((i=0;;i=(i+1)%100)); do
+      printf '\033[15;3HRefresh  \033[1;32m%02d\033[0m' "$i"
+      if IFS= read -r -t 1; then break; fi
+    done ;;
+  fallback) printf 'Wide glyph handoff    東京  🐋    Back in the same shell.\n' ;;
+  ''|scroll)
+    for ((i=1;i<=1200;i++));do
+      printf '\033[38;5;%dm%04d\033[0m  agent-%02d    build step %04d   \033[32mcomplete\033[0m   preview data\n' "$((i%48+29))" "$i" "$((i%24+1))" "$i"
+    done
+    printf '\n\033[1mScroll up, switch tabs, and return.\033[0m\n'
+    printf 'Try  try-vt tui  for a full-screen test,  try-vt status  for counts,\n'
+    printf 'or   try-vt fallback  to hand this terminal to xterm.js.\n';;
+  *) echo 'Use try-vt [scroll|tui|fallback|status]';exit 1 ;;
+esac

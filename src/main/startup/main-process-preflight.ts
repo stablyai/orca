@@ -144,9 +144,10 @@ function initializeMainProcessPreflight(options: MainProcessPreflightOptions): b
     reserveServeStdoutForReadiness()
   }
   state.devInstanceIdentity = getDevInstanceIdentity(isDev)
-  state.devAgentHookEndpointNamespace = state.devInstanceIdentity.isDev
-    ? state.devInstanceIdentity.appUserModelId
-    : undefined
+  state.devAgentHookEndpointNamespace =
+    state.devInstanceIdentity.isDev || process.env.ORCA_MAC_TERMINAL_PREVIEW === '1'
+      ? state.devInstanceIdentity.appUserModelId
+      : undefined
   state.desktopActivationGate = createServeDesktopActivationGate({
     // Hold activation until the startup window exists; early second-instance activation otherwise opens a duplicate and aborts launch.
     initialState: 'initializing',

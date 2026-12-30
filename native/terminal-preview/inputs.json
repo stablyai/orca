@@ -1,0 +1,33 @@
+{
+  "zig": "0.17.1",
+  "archives": {
+    "aro-d0c8c4d9c55daa7ef6e40cf0f630a5b5e900989b.tar.gz": {
+      "sha256": "cbe70387fdec7ba9bdaea4c28f1ea4a09a771eec03fd8165bff1f9ae9f604daa",
+      "manifest": "build.zig.zon"
+    },
+    "highway-66486a10623fa0d72fe91260f96c892e41aceb06.tar.gz": {
+      "sha256": "87d4f8893ef4e08f224973608ffebf94268a81380ba79c12e8841968c80aa212",
+      "manifest": "pkg/highway/build.zig.zon"
+    },
+    "translate_c-02ff0c523fb92a38939b04d0145c4a9602a74d56.tar.gz": {
+      "sha256": "e344433bcce14759529e58ea600e67d7c39846b1775b122f88db7cb4dad58591",
+      "manifest": "pkg/translate-c/build.zig.zon"
+    },
+    "uucode-1fb73433bba5d93366c57f23ff2e9d7939746500.tar.gz": {
+      "sha256": "9e574f5b72c07f426eb31e2604860f22ba0fc5f9ccb44ef44e3212a5e9001828",
+      "manifest": "build.zig.zon"
+    },
+    "wuffs-7411f488fe2e2c205c3d3b3d28638b7356522930.tar.gz": {
+      "sha256": "17877d346f7988651d6c62e45b2e3b05c86809a6442c5e34612374b2a9719a1c",
+      "manifest": "pkg/wuffs/build.zig.zon"
+    }
+  },
+  "compiler": {
+    "aarch64": "75f1bc7a1e9852f17ec9a0c1895f767c4ec56d46bc8a834920eece1d0359dd8d",
+    "x86_64": "9af07b20319fbd0c92ee46ad23e81d6a782b1aaea2cfb8dcbff35f1d2c7ddbb7"
+  },
+  "source": {
+    "url": "https://api.github.com/repositories/475553026/tarball/3aec13b768d95ee3c3079915834fcde5d5fc0d21",
+    "sha256": "f0d6327797748376968f223421ca2e54c5c2914b91ac46f1ff750619f32b9369"
+  }
+}

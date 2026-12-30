@@ -55,16 +55,18 @@ export function getDevInstanceIdentity(
   env: NodeJS.ProcessEnv = process.env
 ): DevInstanceIdentity {
   if (!isDev) {
+    const preview = process.platform === 'darwin' && env.ORCA_MAC_TERMINAL_PREVIEW === '1'
+    const name = preview ? 'Orca Terminal Preview' : BASE_APP_NAME
     return {
-      name: BASE_APP_NAME,
-      appName: BASE_APP_NAME,
+      name,
+      appName: name,
       isDev: false,
       devLabel: null,
       devBranch: null,
       devWorktreeName: null,
       devRepoRoot: null,
       dockBadgeLabel: null,
-      appUserModelId: BASE_APP_USER_MODEL_ID
+      appUserModelId: preview ? 'com.stablyai.orca.terminalpreview' : BASE_APP_USER_MODEL_ID
     }
   }
 

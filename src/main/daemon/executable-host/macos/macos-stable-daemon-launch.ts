@@ -110,8 +110,12 @@ export function noteMacDaemonJitUse(
 }
 
 function macLaunchdIneligibility(
-  options: Pick<DaemonLaunchPolicy, 'macosLoginSessionWatch'>
+  options: Pick<DaemonLaunchPolicy, 'macosLoginSessionWatch' | 'entryFileName'>
 ): 'not-eligible' | 'os-too-old' | null {
+  // The isolated preview ships its own desktop runtime and never replaces the app in place.
+  if (process.env.ORCA_MAC_TERMINAL_PREVIEW === '1' && mayRunOnBun(options)) {
+    return 'not-eligible'
+  }
   // GUI login-session watching excludes serve mode.
   if (
     process.platform !== 'darwin' ||
