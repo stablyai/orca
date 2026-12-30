@@ -81,12 +81,15 @@ export function trackLaunchPlaceState(read: () => PlaceNavigationState | undefin
   rootState = read
 }
 
-function pathOf(href: string): string {
-  return href.split('?')[0] ?? href
+// The same workspace id can be on two servers.
+function screenIdentity(href: string): string {
+  const [path, query] = href.split('?')
+  const params = new URLSearchParams(query)
+  return JSON.stringify([path, params.get('executionHost'), params.get('expectedPeerFingerprint')])
 }
 
 function reopenedPage(screen: PlaceRoute): PagePlace | undefined {
-  return reopening && pathOf(screenHref(screen)) === pathOf(reopening.stack.screen)
+  return reopening && screenIdentity(screenHref(screen)) === screenIdentity(reopening.stack.screen)
     ? reopening.page
     : undefined
 }

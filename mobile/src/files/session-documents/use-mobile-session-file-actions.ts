@@ -14,6 +14,7 @@ export function useMobileSessionFileActions(
   scope: Pick<
     MobileSessionGroups,
     | 'route'
+    | 'screenLayout'
     | 'connection'
     | 'tabState'
     | 'streams'
@@ -30,6 +31,7 @@ export function useMobileSessionFileActions(
   >
 ) {
   const { hostId, worktreeId, routeWorktreeName } = scope.route
+  const { activePanel, setActivePanel } = scope.screenLayout
   const { client } = scope.connection
   const { sessionTabsRef, activeSessionTabIdRef } = scope.tabState
   const { terminalCwdRef, ptyModesRef } = scope.streams
@@ -99,7 +101,16 @@ export function useMobileSessionFileActions(
     scope.markdownActions.getDirtyMarkdownDrafts().length > 0
   const returns = canReturnToChat || itemReturn.holdsBack
   const leavesHost = useContext(RouteBesideHostListContext) && scope.route.router.canGoBack()
-  useBackClaim(guardExit || returns || leavesHost ? handleBack : null, 'screen-guard')
+  // Android's Back closes a docked panel first; the header's arrow is for the chat.
+  const pressBack = () => {
+    if (activePanel === null) {
+      return handleBack()
+    }
+    setActivePanel(null)
+    return true
+  }
+  const claims = guardExit || returns || leavesHost || activePanel !== null
+  useBackClaim(claims ? pressBack : null, 'screen-guard')
 
   const { handleFileTap, handleNativeChatFileTap } = useMobileFileTapHandlers<MobileSessionTab>({
     client,

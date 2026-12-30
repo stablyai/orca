@@ -126,10 +126,15 @@ export function useMobileSessionMarkdownActions(
   useEffect(() => () => clearTimeout(ignoredBack.current), [])
   const besideHostList = useContext(RouteBesideHostListContext)
   const leaveHost = useLeaveHostList(true)
+  // Read when a save finishes, which can be after a rotation.
+  const leaveHostRef = useRef<(() => void) | null>(null)
+  useLayoutEffect(() => {
+    leaveHostRef.current = besideHostList ? leaveHost : null
+  })
   const leaveSession = useCallback(() => {
     // Going back would only empty this side: the list is on screen already.
-    if (besideHostList) {
-      leaveHost()
+    if (leaveHostRef.current) {
+      leaveHostRef.current()
       return
     }
     const { router: leaving } = scopeRef.current.route
@@ -146,7 +151,7 @@ export function useMobileSessionMarkdownActions(
         router.replace(`/h/${encodeURIComponent(hostId)}`)
       }
     }, IGNORED_BACK_MS)
-  }, [besideHostList, leaveHost])
+  }, [])
 
   // The sheet's Copy and Discard both settle the phone's drafts, so none is offered back next time.
   const leaveSessionDroppingDrafts = useCallback(

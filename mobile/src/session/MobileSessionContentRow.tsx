@@ -22,7 +22,6 @@ import {
 import { MobileDictationLiveContext } from '../dictation/mobile-dictation-live-context'
 import { useMobileDictationLive } from '../dictation/use-mobile-dictation-live'
 import { useThemedStyles } from '../theme/themed-styles'
-import { useBackClaim } from '../navigation/use-back-claim'
 import { HostUpdateNotice } from '../host-update-notice/HostUpdateNotice'
 import { MobileSessionDockOverlapContext } from './mobile-session-dock-overlap'
 import type { MobileSessionActiveContentController } from './mobile-session-active-content-controller'
@@ -68,12 +67,6 @@ export const MobileSessionContentRow = memo(function MobileSessionContentRow({
   // Read before the JSX so the docked panel re-renders for these two values, not for their whole groups.
   const { botPanel } = controller.bot
   const { botItemsPageSlot } = controller.sheets
-  const dockedPanel = canDockPanel ? activePanel : null
-  const closeDockedPanel = () => {
-    setActivePanel(null)
-    return true
-  }
-  useBackClaim(dockedPanel === null ? null : closeDockedPanel, 'screen-guard')
   const dictationLive = useMobileDictationLive(dictation, cancelDictation, hostId)
   // The phone dock's open keys cover the terminal's bottom; its output lifts by that much.
   const [dockOverlap, setDockOverlap] = useState(0)
@@ -143,16 +136,16 @@ export const MobileSessionContentRow = memo(function MobileSessionContentRow({
         </MobileDictationLiveContext.Provider>
         <MobileSessionConnectionBanner controller={controller} connectionIssue={connectionIssue} />
       </View>
-      {dockedPanel !== null && (
+      {canDockPanel && activePanel !== null && (
         <SessionDockColumn
-          activePanel={dockedPanel}
+          activePanel={activePanel}
           hostId={hostId}
           worktreeId={worktreeId}
           name={worktreeName || ''}
           itemsOpen={botPanel}
           itemsSlot={botItemsPageSlot}
           availableWidth={sessionContentRowWidth}
-          onRequestClose={closeDockedPanel}
+          onRequestClose={() => setActivePanel(null)}
         />
       )}
     </View>
@@ -166,6 +159,7 @@ function CreateWarningDismiss(props: { label: string; onPress: () => void }) {
     <Pressable
       style={({ pressed }) => [styles.createWarningDismiss, pressed && pressedStyle]}
       onPress={props.onPress}
+      accessibilityRole="button"
       accessibilityLabel={props.label}
       hitSlop={8}
     >
