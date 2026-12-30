@@ -7,12 +7,14 @@ import { spacing } from '../../theme/mobile-theme'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
+import { Presence } from '../../components/motion/AutoHeight'
 import { SHEET_CURVE } from '../../components/motion/sheet-motion-values'
 import { CircleCheck } from 'lucide-react-native'
 import { MobileLoadErrorState, MobileStateView } from '../../components/feedback/MobileStateView'
 import { MobileSourceControlChangesHeader } from './MobileSourceControlChangesHeader'
 import { MobileCommitFailurePanel } from '../commits/MobileCommitFailurePanel'
 import { MobileSourceControlFileList } from './MobileSourceControlFileList'
+import { SourceControlErrorText } from './SourceControlErrorText'
 import { mobileStatusReadError } from './mobile-status-read-error'
 import type { MobileSourceControlState } from '../use-mobile-source-control-state'
 import { stylesSheet } from '../mobile-source-control-styles'
@@ -84,6 +86,8 @@ export function MobileSourceControlContent({
     branchLabel,
     branchCompareResult,
     actionError,
+    actionErrorLead,
+    dismissActionError,
     commitFailureRecovery,
     commitFailureRecoveryAction,
     openBranchPicker,
@@ -198,11 +202,14 @@ export function MobileSourceControlContent({
             />
           </ListGroup>
         ) : feedbackError ? (
-          // Whole but bounded: a git error's useful part ("hint: …") is usually its last lines.
+          // Bounded, so a long hook log scrolls here instead of pushing the files away.
           <ScrollView style={styles.feedbackScroll} nestedScrollEnabled>
-            <Text style={[styles.feedbackText, styles.feedbackError]} selectable>
-              {feedbackError}
-            </Text>
+            <SourceControlErrorText
+              error={feedbackError}
+              lead={actionErrorLead}
+              onClose={actionError ? dismissActionError : undefined}
+              style={[styles.feedbackText, styles.feedbackError]}
+            />
           </ScrollView>
         ) : null}
       </View>
@@ -211,7 +218,7 @@ export function MobileSourceControlContent({
   if (!hasVisibleChanges && readError !== undefined) {
     return (
       <View style={hubStyles.tabBody}>
-        {feedback}
+        <Presence>{feedback}</Presence>
         {status?.branch || status?.head ? (
           <View style={hubStyles.changesControls}>{header}</View>
         ) : null}
@@ -226,7 +233,7 @@ export function MobileSourceControlContent({
   if (!hasVisibleChanges) {
     return (
       <View style={hubStyles.tabBody}>
-        {feedback}
+        <Presence>{feedback}</Presence>
         {state.folderProject ? null : <View style={hubStyles.changesControls}>{header}</View>}
         <CleanStateFade animate={cleanedByCommit}>
           <MobileStateView
@@ -240,7 +247,7 @@ export function MobileSourceControlContent({
   }
   return (
     <View style={hubStyles.tabBody}>
-      {feedback}
+      <Presence>{feedback}</Presence>
       {list}
     </View>
   )

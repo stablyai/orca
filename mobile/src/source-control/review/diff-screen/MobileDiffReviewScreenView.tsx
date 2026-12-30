@@ -4,6 +4,7 @@ import { Text, View, type LayoutChangeEvent } from 'react-native'
 import type { useMobileDiffReviewController } from '../use-mobile-diff-review-controller'
 import { useResponsiveLayout } from '../../../layout/responsive-layout'
 import { mobileStatusReadError } from '../../changes/mobile-status-read-error'
+import { SourceControlErrorText } from '../../changes/SourceControlErrorText'
 import { MobileDiffReviewBody } from './MobileDiffReviewBody'
 import {
   useMobilePrCommentActions,
@@ -13,6 +14,7 @@ import { PrThreadScreen } from '../pull-request/comments/PrThreadScreen'
 import { useNow } from '../../../hooks/use-now'
 import { useBackClaim } from '../../../navigation/use-back-claim'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
+import { Presence } from '../../../components/motion/AutoHeight'
 import { MobileStateButton } from '../../../components/feedback/MobileStateView'
 import { MobileDiffReviewDrawers } from './MobileDiffReviewDrawers'
 import { MobileDiffReviewFileSummary } from './MobileDiffReviewFileSummary'
@@ -171,11 +173,18 @@ export function MobileDiffReviewScreenView({ controller, hostConnection, onBack 
                 <Text style={styles.actionErrorText}>{threadCommentActions.error}</Text>
               </View>
             ) : null}
-            {controller.actionError ? (
-              <View style={styles.actionError}>
-                <Text style={styles.actionErrorText}>{controller.actionError}</Text>
-              </View>
-            ) : null}
+            <Presence>
+              {controller.actionError ? (
+                <View style={styles.actionError}>
+                  <SourceControlErrorText
+                    error={controller.actionError}
+                    lead={controller.actionErrorLead}
+                    onClose={controller.dismissActionError}
+                    style={styles.actionErrorText}
+                  />
+                </View>
+              ) : null}
+            </Presence>
             {staleReadError ? (
               <View style={styles.actionError}>
                 <Text style={styles.actionErrorText}>{staleReadError}</Text>

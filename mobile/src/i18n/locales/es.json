@@ -6312,6 +6312,11 @@
       "unstageFailed": "No se pudo quitar {{name}} del stage.",
       "unstageSomeFailed": "No se pudieron quitar algunos archivos del stage."
     },
+    "gitErrors": {
+      "busy": "Git está ocupado en tu equipo. Inténtalo de nuevo en un momento.",
+      "changesInTheWay": "Algunos de tus cambios lo impiden. Haz commit o descártalos primero.",
+      "pullFirst": "El remoto tiene commits más nuevos. Haz pull primero."
+    },
     "fileList": {
       "stageAll": "Agregar todo al stage",
       "mergedCleanly": "Fusionado sin conflictos",

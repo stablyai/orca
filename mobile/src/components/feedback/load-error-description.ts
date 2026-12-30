@@ -1,6 +1,6 @@
 import type { Translate } from '../../i18n/mobile-i18n'
 
-type LoadErrorDescription = {
+export type LoadErrorDescription = {
   message: string
   /** Raw host or transport text, shown only behind a Details disclosure. */
   details: string | null
@@ -13,7 +13,11 @@ const RAW_TEXT =
   /\n|\bat \S+ \(|\(node:|\b[a-z]+_(error|not_found|failed)\b|\b[a-z]+\.[a-zA-Z]+ failed\b/
 
 /** Turns a load failure into one translated sentence, keeping raw text for Details. */
-export function describeLoadError(error: unknown, t: Translate): LoadErrorDescription {
+export function describeLoadError(
+  error: unknown,
+  t: Translate,
+  longest = 160
+): LoadErrorDescription {
   const raw = (
     error instanceof Error ? error.message : typeof error === 'string' ? error : ''
   ).trim()
@@ -27,7 +31,7 @@ export function describeLoadError(error: unknown, t: Translate): LoadErrorDescri
       details: raw
     }
   }
-  if (RAW_TEXT.test(raw) || raw.length > 160) {
+  if (RAW_TEXT.test(raw) || raw.length > longest) {
     return { message: generic, details: raw }
   }
   return { message: raw, details: null }

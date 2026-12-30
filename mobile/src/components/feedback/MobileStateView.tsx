@@ -1,5 +1,13 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native'
+import {
+  ActivityIndicator,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+  type StyleProp,
+  type TextStyle
+} from 'react-native'
 import { CircleAlert, SearchX, WifiOff, type LucideIcon } from 'lucide-react-native'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { feedback, radii, spacing, type, typography, pressedStyle } from '../../theme/mobile-theme'
@@ -144,7 +152,13 @@ export function MobileStateButton({
   )
 }
 
-export function MobileStateDetails({ details }: { details: string }) {
+export function MobileStateDetails({
+  details,
+  style
+}: {
+  details: string
+  style?: StyleProp<TextStyle>
+}) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const [open, setOpen] = useState(false)
@@ -162,7 +176,7 @@ export function MobileStateDetails({ details }: { details: string }) {
         </Text>
       </Pressable>
       {open ? (
-        <Text style={styles.details} selectable>
+        <Text style={[styles.details, style]} selectable>
           {details}
         </Text>
       ) : null}

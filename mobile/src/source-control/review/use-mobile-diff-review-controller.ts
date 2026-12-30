@@ -278,6 +278,11 @@ export function useMobileDiffReviewController(input: ControllerInput) {
         : null,
     clearScrollToLine,
     actionError: actionError ?? staging.failureText,
+    actionErrorLead: actionError === null ? staging.failureLead : null,
+    dismissActionError: () => {
+      setActionError(null)
+      staging.clearFailure()
+    },
     busyAction,
     commentsByLine,
     composerBody,

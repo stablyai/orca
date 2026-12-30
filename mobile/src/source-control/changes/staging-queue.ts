@@ -250,14 +250,13 @@ export function moveFailedText(to: StagingSide, path: string, t: Translate): str
     : t('sourceControl.staging.unstageFailed', 'Couldn’t unstage {{name}}.', { name })
 }
 
-/** What did not move in one sentence, then Git's own words. */
-export function stagingFailureText({ to, paths, reason }: StagingFailure, t: Translate): string {
+/** What did not move, in one sentence. */
+export function stagingFailureLead({ to, paths }: StagingFailure, t: Translate): string {
   const [path] = paths
-  const what =
-    paths.size === 1 && path !== undefined
-      ? moveFailedText(to, path, t)
-      : to === 'staged'
-        ? t('sourceControl.staging.stageSomeFailed', 'Couldn’t stage some files.')
-        : t('sourceControl.staging.unstageSomeFailed', 'Couldn’t unstage some files.')
-  return reason ? `${what}\n${reason}` : what
+  if (paths.size === 1 && path !== undefined) {
+    return moveFailedText(to, path, t)
+  }
+  return to === 'staged'
+    ? t('sourceControl.staging.stageSomeFailed', 'Couldn’t stage some files.')
+    : t('sourceControl.staging.unstageSomeFailed', 'Couldn’t unstage some files.')
 }

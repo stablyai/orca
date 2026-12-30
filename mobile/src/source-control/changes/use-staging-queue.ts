@@ -5,7 +5,7 @@ import { useWorkspaceExecutionHost } from '../../navigation/workspace-execution-
 import { triggerSelection } from '../../platform/haptics/haptics'
 import type { HostQueryTarget } from '../../query/host-query-key'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import { StagingQueue, stagingFailureText } from './staging-queue'
+import { StagingQueue, stagingFailureLead } from './staging-queue'
 import { stagingMove, type StageableFile, type StagingSide } from './staging-moves'
 
 const queues = new WeakMap<QueryClient, Map<string, StagingQueue>>()
@@ -46,10 +46,13 @@ export function useStagingQueue(hostId: string, client: RpcClient | null, worktr
     },
     [client, queue]
   )
+  const failureLead = failure ? stagingFailureLead(failure, t) : null
   return {
     moves,
     failure,
-    failureText: useMemo(() => (failure ? stagingFailureText(failure, t) : null), [failure, t]),
+    failureLead,
+    /** The lead, then Git's own words. */
+    failureText: failure?.reason ? `${failureLead}\n${failure.reason}` : failureLead,
     move,
     settled: queue.settled,
     clearFailure: queue.clearFailure

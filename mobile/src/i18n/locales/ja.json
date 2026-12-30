@@ -6149,6 +6149,11 @@
       "unstageFailed": "{{name}} のステージを解除できませんでした。",
       "unstageSomeFailed": "一部のファイルのステージを解除できませんでした。"
     },
+    "gitErrors": {
+      "busy": "コンピュータで Git が処理中です。少し待ってからもう一度お試しください。",
+      "changesInTheWay": "一部の変更が妨げになっています。先にコミットするか破棄してください。",
+      "pullFirst": "リモートに新しいコミットがあります。先にプルしてください。"
+    },
     "fileList": {
       "stageAll": "すべてステージ",
       "mergedCleanly": "競合なくマージ済み",
