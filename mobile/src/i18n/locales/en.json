@@ -325,7 +325,8 @@
       "editComputer": "Edit computer",
       "save": "Save",
       "removeComputer": "Remove computer",
-      "updateStepsDesktop": "On the computer, open Orca and check for updates."
+      "updateStepsDesktop": "On the computer, open Orca and check for updates.",
+      "discardMessage": "Your changes to this computer’s name or address aren’t saved."
     },
     "updates": {
       "cliFailedTitle": "{{product}} update failed",
