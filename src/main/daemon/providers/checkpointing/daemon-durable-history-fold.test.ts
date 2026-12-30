@@ -1,6 +1,6 @@
 // A fold that extends the log replay in place must commit the same checkpoint as replaying its serialization.
 import { afterEach, assert, beforeEach, describe, expect, it } from 'vitest'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, statSync, truncateSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
@@ -20,6 +20,7 @@ import { coldRestorePayloadFromInfo } from '../../history/restoration/cold-resto
 import { HistoryReader } from '../../history/restoration/history-reader'
 import { replayTerminalSnapshot } from '../../history/restoration/terminal-checkpoint-serializer'
 import { getHistorySessionDirName } from '../../history/storage/history-paths'
+import { encodeLogBatch, encodeLogHeader } from '../../history/storage/terminal-history-log'
 import { TerminalHistorySessionWriter } from '../../history/storage/terminal-history-session-writer'
 import type { PendingOutputRecord } from '../../protocol/daemon-rpc-contract'
 
@@ -302,5 +303,149 @@ describe('foldDurableHistorySnapshot', () => {
     })
 
     expect(folded).toBe(liveSnapshot)
+  })
+
+  it.each<[string, PendingOutputRecord[], [number, number][]]>([
+    [
+      'more rows than live holds',
+      [output(numberedLines(1601, 3600))],
+      [
+        [1, 1400],
+        [1601, 3600]
+      ]
+    ],
+    [
+      'a clear',
+      [output(numberedLines(1601, 1700)), { kind: 'clear' }, output(numberedLines(1701, 3600))],
+      [[1701, 3600]]
+    ],
+    [
+      "the shell's own clear code",
+      [output('\x1b[H\x1b[2J\x1b[3'), output(`J${numberedLines(1701, 3600)}`)],
+      [[1701, 3600]]
+    ],
+    ['a terminal reset', [output(`\x1bc${numberedLines(1701, 3600)}`)], [[1701, 3600]]],
+    [
+      'a clear inside a full-screen program',
+      [
+        output('\x1b[?1049h\x1b[Htui'),
+        { kind: 'clear' },
+        output(`\x1b[?1049l${numberedLines(1601, 3600)}`)
+      ],
+      [
+        [1, 1400],
+        [1601, 3600]
+      ]
+    ],
+    [
+      'the screen of a program opened before it',
+      [output(`${numberedLines(9001, 9900)}\x1b[?1049l`), output(numberedLines(1601, 3600))],
+      [
+        [1, 1400],
+        [1601, 3600]
+      ]
+    ],
+    [
+      'the screen of a program opened before it, and few rows since',
+      [output(`${numberedLines(6001, 9900)}\x1b[?1049l`), output(numberedLines(1601, 1640))],
+      [[1, 1640]]
+    ],
+    [
+      'a program left that was never open',
+      [
+        output(numberedLines(1601, 3500)),
+        output('\x1b7\x1b[?1049l'),
+        output(numberedLines(3501, 3600))
+      ],
+      [
+        [1, 1400],
+        [1601, 3600]
+      ]
+    ]
+  ])('keeps drained output with %s when output before it is missing', async (_, pending, kept) => {
+    const liveSnapshot = writeDurableHistoryFoldSession(dir, 'gap', {
+      ...sessions.plain,
+      pending: [
+        output(numberedLines(1401, 1600)),
+        ...(_.startsWith('the screen of') ? [output('\x1b[?1049h')] : []),
+        ...pending
+      ]
+    })
+
+    const folded = await foldDurableHistorySnapshot({
+      historyReader: reader,
+      sessionId: 'gap',
+      liveSnapshot,
+      pendingRecords: pending,
+      isFirstTake: false,
+      requiredPreviousPendingOutputSeq: FOLD_LOG_SEQ + 1,
+      joinsOverGap: true
+    })
+
+    const restored = await replayTerminalSnapshot(folded, { scrollbackRows: 5_000 })
+    try {
+      const rows = restored.getBufferTailLines(5_024).filter((row) => row.length > 0)
+      const expected = kept.flatMap(([from, to]) => numberedLines(from, to).trimEnd().split('\r\n'))
+      expect(rows.filter((row) => row.startsWith('line'))).toEqual(expected)
+    } finally {
+      restored.dispose()
+    }
+  })
+
+  it('keeps the rows of a cut last record that the live screen still holds', async () => {
+    const liveSnapshot = writeDurableHistoryFoldSession(dir, 'cut', sessions.plain)
+    const log = join(dir, getHistorySessionDirName('cut'), 'output.log')
+    truncateSync(log, statSync(log).size - 5)
+
+    const folded = await foldDurableHistorySnapshot({
+      historyReader: reader,
+      sessionId: 'cut',
+      liveSnapshot,
+      pendingRecords: sessions.plain.pending,
+      isFirstTake: false,
+      requiredPreviousPendingOutputSeq: FOLD_LOG_SEQ,
+      joinsOverGap: true
+    })
+
+    const restored = await replayTerminalSnapshot(folded, { scrollbackRows: 5_000 })
+    try {
+      const rows = restored.getBufferTailLines(5_024).filter((row) => row.length > 0)
+      expect(rows).toEqual(numberedLines(1, 1800).trimEnd().split('\r\n'))
+    } finally {
+      restored.dispose()
+    }
+  })
+  it('keeps the rows of an earlier shell whose only log record is cut', async () => {
+    writeDurableHistoryFoldSession(dir, 'earlier', sessions.plain)
+    const log = join(dir, getHistorySessionDirName('earlier'), 'output.log')
+    const records: PendingOutputRecord[] = [
+      output(numberedLines(801, 900)),
+      { kind: 'resize', cols: FOLD_COLS, rows: FOLD_ROWS },
+      output(numberedLines(901, 905))
+    ]
+    const bytes = Buffer.concat([encodeLogHeader(1), encodeLogBatch(1, records)])
+    writeFileSync(log, bytes.subarray(0, -5))
+    const live = new HeadlessEmulator({ cols: FOLD_COLS, rows: FOLD_ROWS })
+    live.writeSync('new 1\r\nnew 2\r\nnew 3\r\n')
+
+    const folded = await foldDurableHistorySnapshot({
+      historyReader: reader,
+      sessionId: 'earlier',
+      liveSnapshot: live.getSnapshot(),
+      pendingRecords: [output('new 1\r\nnew 2\r\nnew 3\r\n')],
+      isFirstTake: true,
+      requiredPreviousPendingOutputSeq: 0,
+      joinsOverGap: true
+    })
+    live.dispose()
+
+    const restored = await replayTerminalSnapshot(folded, { scrollbackRows: 5_000 })
+    try {
+      const rows = restored.getBufferTailLines(5_024).filter((row) => /^(line|new)/.test(row))
+      const old = numberedLines(1, 900).trimEnd().split('\r\n')
+      expect(rows).toEqual([...old, 'new 1', 'new 2', 'new 3'])
+    } finally {
+      restored.dispose()
+    }
   })
 })

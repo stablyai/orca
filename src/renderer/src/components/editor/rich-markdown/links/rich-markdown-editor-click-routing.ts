@@ -12,8 +12,10 @@ import {
 } from '@/lib/editor/markdown/markdown-internal-links'
 import { openMarkdownFileLinkWithSystemDefault } from '../../markdown/link-routing/markdown-file-link-system-open'
 import { openRemoteMarkdownFileWithSystemDefault } from '../../markdown/link-routing/markdown-remote-file-system-open'
-import { preferRepositoryRootHref } from '@/lib/editor/markdown/link-routing/markdown-repository-root-link'
-import { beginLinkOpenRequest, takeLinkOpenOrder } from '@/lib/links/link-open-request'
+import {
+  createMarkdownFileOpenRequest,
+  preferRepositoryRootHref
+} from '@/lib/editor/markdown/link-routing/markdown-repository-root-link'
 import { scrollToAnchorInEditor } from '../../markdown/navigation/markdown-anchor-scroll'
 import { getRichMarkdownCommentAtPos } from '../review/rich-markdown-review-annotations'
 import { toRuntimeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
@@ -220,10 +222,9 @@ async function openShiftModifiedMarkdownLink({
   if (sourceOwner.kind === 'unknown') {
     return
   }
-  // Why: taken before the lookup, so a slow host cannot put this click ahead of a newer one.
-  const clickOrder = takeLinkOpenOrder()
+  const beginFileOpen = createMarkdownFileOpenRequest()
   const source = { sourceFilePath: filePath, sourceOwner, worktreeId, worktreeRoot }
-  const href = await preferRepositoryRootHref(rawHref, source, useAppStore.getState)
+  const href = await preferRepositoryRootHref(rawHref, source, useAppStore.getState, beginFileOpen)
   const classified = resolveMarkdownLinkTarget(href, filePath, worktreeRoot)
   if (!classified) {
     return
@@ -240,8 +241,15 @@ async function openShiftModifiedMarkdownLink({
   if (classified.kind === 'anchor') {
     return
   }
+  const isCurrent = beginFileOpen()
+  if (!isCurrent()) {
+    return
+  }
   // Scripts main declines to launch open in a tab, like a plain click.
-  const openInEditor = (): void =>
+  const openInEditor = (): void => {
+    if (!isCurrent()) {
+      return
+    }
     void activateMarkdownLink(href, {
       sourceFilePath: filePath,
       worktreeId,
@@ -249,8 +257,8 @@ async function openShiftModifiedMarkdownLink({
       runtimeEnvironmentId,
       sourceOwner
     })
+  }
   if (sourceOwner.kind === 'runtime' || sourceOwner.kind === 'ssh') {
-    const isCurrent = beginLinkOpenRequest(clickOrder)
     void openRemoteMarkdownFileWithSystemDefault({
       sourceOwner,
       sourceWorktreeId: worktreeId,
@@ -278,6 +286,9 @@ async function openShiftModifiedMarkdownLink({
     void window.api.shell
       .pathExists(classified.absolutePath, { wakeWslDistro: true })
       .then((exists) => {
+        if (!isCurrent()) {
+          return
+        }
         if (!exists) {
           toast.error(
             translate(

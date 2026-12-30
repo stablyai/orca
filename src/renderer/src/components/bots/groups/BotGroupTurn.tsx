@@ -41,6 +41,7 @@ import { BotGroupTranscriptOwner, type useBotGroupFileContexts } from './BotGrou
 import { useRecheckNativeChatFileLinksWhenSettled } from '../../native-chat/links/actions/use-native-chat-file-link-existence'
 import { NativeChatLinkProviders } from '../../native-chat/links/actions/NativeChatLinkProviders'
 import { useNativeChatMcpAppShown } from '../../native-chat/mcp-apps/native-chat-mcp-app-visibility'
+import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
 import { NativeChatBotAnswerContext } from '../../native-chat/messages/rows/native-chat-bot-answer-context'
 import { NativeChatReplyBotContext } from '../../native-chat/composer/reply/native-chat-reply-context'
 import { useBotGroupMemberLinks, type BotGroupRoomLinks } from './use-bot-group-room-links'
@@ -281,6 +282,7 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
   useRecheckNativeChatFileLinksWhenSettled(files?.existence ?? null, working)
   const links = useBotGroupMemberLinks(files?.fileLinkContext ?? null, roomLinks)
   const context: NativeChatTranscriptRowContext = {
+    agentName: structuredAgentLabel(turn.agent),
     runtimeContext: files?.runtimeContext,
     expandSignal: false,
     revealedDiff: null,

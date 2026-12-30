@@ -516,7 +516,7 @@
       "continuedOutsideRewound": "已在此聊天外繼續對話。上方較早的回覆已不在此對話的歷史記錄中。",
       "continuedInNewHome": "已在新的主聊天中繼續對話。",
       "antigravityOutdated": "你的 Antigravity CLI 版本低於 1.5.15。當此對話進入閒置狀態時，背景子代理程式可能會被停止；已完成的背景命令可能要在你傳送下一則訊息後才會顯示。請執行「agy update」，然後開始新的對話。",
-      "dshSandboxKept": "此聊天儲存時已開啟 DeepSeek Harness 沙箱，因此命令和檔案變更一開始都會在沙箱中執行。若使用「完整存取權」，Orca 會自動核准在沙箱外執行的請求。若不想使用沙箱，請開始新的聊天。",
+      "dshSandboxKept": "此聊天儲存時已開啟 DeepSeek Harness 沙箱，因此命令和檔案變更一開始都會在沙箱中執行。若使用「完整存取權」，在沙箱外執行的請求會自動獲得核准。若不想使用沙箱，請開始新的聊天。",
       "antigravityUpdated": "Antigravity CLI 已更新。開始新對話即可使用新版本。",
       "historyItemTooLarge": "聊天的這一部分過大，無法顯示。",
       "historyRepaired": "此聊天的部分歷史記錄無法載入。"
@@ -672,23 +672,23 @@
     },
     "orcaStop": {
       "canContinue": "你可以在此對話中繼續。",
-      "crash": "此回覆進行期間，{{machine}} 上的 Orca 意外停止。",
-      "quit": "此回覆進行期間，{{machine}} 上的 Orca 已關閉。",
+      "crash": "此回覆進行期間，{{machine}} 上的應用程式已重新啟動。",
+      "quit": "此回覆進行期間，{{machine}} 上的應用程式已關閉。",
       "reboot": "{{machine}} 在此回覆進行期間重新啟動了。",
       "rebootUnnamed": "遠端伺服器在此回覆進行期間重新啟動了。",
-      "remote": "此回覆進行期間，{{machine}} 上的 Orca 已停止。",
+      "remote": "此回覆進行期間，{{machine}} 上的應用程式已停止。",
       "unnamedServer": "遠端伺服器",
-      "update": "此回覆進行期間，{{machine}} 上的 Orca 為更新而重新啟動。"
+      "update": "此回覆進行期間，{{machine}} 上的應用程式為更新而重新啟動。"
     },
     "interruptedContinue": {
       "failed": "無法繼續此聊天。請重試，或傳送一則訊息。",
       "explanation": "繼續後，代理程式會先檢查其上一步是否已完成。"
     },
     "restartNote": {
-      "continued": "Orca 在重新啟動後已請代理程式繼續。",
-      "refused": "Orca 在重新啟動後無法繼續此聊天。請傳送訊息以繼續。",
-      "unconfirmed": "Orca 在重新啟動後已請此代理程式繼續，但無法確認它是否照做。傳送其他訊息前，請先查看它的最新回覆。",
-      "notConnected": "Orca 在重新啟動後無法重新連線到此聊天，因此未請代理程式繼續。"
+      "continued": "重新啟動後已請代理程式繼續。",
+      "refused": "重新啟動後無法繼續此聊天。請傳送訊息以繼續。",
+      "unconfirmed": "重新啟動後已請此代理程式繼續，但無法確認它是否照做。傳送其他訊息前，請先查看它的最新回覆。",
+      "notConnected": "重新啟動後無法重新連線到此聊天，因此未請代理程式繼續。"
     },
     "sendError": {
       "dismiss": "關閉",
@@ -4405,7 +4405,7 @@
       "hostFault": "Orca 遇到問題，因此此操作未完成。",
       "hostFaultTryAgain": "Orca 遇到問題，因此此操作未完成。請重試。",
       "hostDiskFull": "執行此聊天的電腦磁碟已滿，因此 {{agent}} 已停止。",
-      "hostRestarted": "此訊息傳送前 Orca 已重新啟動。",
+      "hostRestarted": "此訊息傳送前應用程式已重新啟動。",
       "hostStopped": "{{agent}} 始終未完成啟動，因此 Orca 已將其停止。",
       "interactiveAgentNotSignedIn": "請在執行此聊天的電腦上啟動 `{{loginCommand}}` 並使用 `{{slashCommand}}` 登入 {{agent}}。",
       "launchFolderMissing": "此聊天執行所在的資料夾已不存在。請恢復該資料夾以繼續此聊天。",
@@ -4430,6 +4430,8 @@
       "providerRateLimited": "{{agent}} 受到速率限制，正在重試。",
       "providerUnavailable": "{{agent}} 因服務忙碌而無法回覆。請選擇其他模型，或稍候片刻後重新傳送。",
       "providerSafetyStopped": "{{agent}} 在安全檢查後停止了此次回覆。請檢查你的請求後重新傳送。",
+      "providerSafetyStoppedInChat": "{{agent}} 在安全檢查後停止了此次回覆。請換個方式描述你的訊息。如果此問題持續發生，請傳送 /clear 重新開始。",
+      "providerSafetyStoppedInGroup": "{{agent}} 在安全檢查後停止了此次回覆。請換個方式描述你的訊息。如果此問題持續發生，請開始新討論串。",
       "providerResponseFailed": "{{agent}} 未能完成此回覆。開啟詳細資料以取得更多資訊。",
       "providerResponseFailedQuoted": "{{agent}} 未能完成此回覆：{{detail}}。",
       "selectedModel": "所選模型",
@@ -9401,6 +9403,8 @@
       "needYou_one": "{{count}} 個需要你"
     },
     "failures": {
+      "agentDisabledWithAlternatives": "這台主機的代理程式設定已關閉 bot 代理程式「{{agent}}」。這台主機可用的代理程式：{{agents}}。",
+      "agentDisabledNoAlternatives": "這台主機的代理程式設定已關閉 bot 代理程式「{{agent}}」。這台主機目前沒有可執行 bot 的代理程式。",
       "itemsReadOnly": "這個 Orca 比上次變更你的項目時使用的 Orca 舊。請更新 Orca 才能編輯這些項目。",
       "lookUnfinished": "上次檢視沒有完成。",
       "lookTimedOut": "上次檢視在 {{minutes}} 分鐘後被停止。",
@@ -10731,7 +10735,8 @@
       "tryAgain": "再試一次",
       "companyRule": "無法開啟 {{name}}",
       "companyRuleDetail": "你的公司不允許從手機開啟它。",
-      "online": "線上"
+      "online": "線上",
+      "updateNeeded": "部分電腦需要更新 Orca 才會顯示在這裡。"
     }
   },
   "github": {
