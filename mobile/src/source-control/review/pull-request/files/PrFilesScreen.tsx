@@ -34,7 +34,7 @@ export function PrFilesScreen({ tab, onBack, bottomInset = 0, onOpenFile }: Scre
       {details && !files ? (
         <MobileLoadErrorState
           error={t('files.fileExplorerPanel.loadFailed', 'Unable to load files')}
-          onRetry={() => tab.refetch({ includeDetails: true })}
+          onRetry={() => tab.refetch({ includeDetails: true, refresh: true })}
         />
       ) : files ? (
         <FlatList
