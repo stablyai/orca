@@ -19,7 +19,12 @@ export function forwardBackendAppearance(backend: Pick<BackendSupervisor, 'callR
         senderId: 0,
         args: [dark]
       })
-      .catch(() => {})
+      .catch(() => {
+        // Not received, so the next update must send it even when it is the same.
+        if (lastDark === dark) {
+          lastDark = undefined
+        }
+      })
   }
   return (connected: boolean): void => {
     nativeTheme.off('updated', publish)
