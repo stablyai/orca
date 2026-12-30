@@ -54,7 +54,7 @@ export class DaemonPtyCheckpointPersistence {
   // Defer without appending so cooldown preserves a consistent log prefix; keep the session dirty for retry.
   async writeSessionCheckpoint(
     sessionId: string,
-    opts: { final: boolean; teardown: boolean }
+    opts: { final: boolean; teardown: boolean; joinsUntil?: number }
   ): Promise<'done' | 'deferred'> {
     if (this.parts.client.protocolVersion < TAKE_PENDING_OUTPUT_PROTOCOL_VERSION) {
       const result = await this.parts.client.request<GetSnapshotResult>('getSnapshot', {
@@ -78,6 +78,7 @@ export class DaemonPtyCheckpointPersistence {
         periodic: !opts.final,
         // Quit tries all refused tabs again after one shared pause.
         tryOnce: opts.final && !opts.teardown,
+        joinsUntil: opts.joinsUntil,
         forceLiveSnapshot: this.parts.needs.live.has(sessionId),
         requireContinuityProof: this.parts.needs.continuity.has(sessionId)
       })
@@ -117,6 +118,7 @@ export class DaemonPtyCheckpointPersistence {
       const checkpoint = await this.takeSnapshotAndCheckpoint(sessionId, {
         teardown: false,
         tryOnce: opts.final,
+        joinsUntil: opts.joinsUntil,
         periodic: !opts.final,
         forceLiveSnapshot: true
       })
@@ -289,7 +291,10 @@ export class DaemonPtyCheckpointPersistence {
       const missesOutput = opts.forceLiveSnapshot === true || take.overflowed
       const depth = historyDepthRows()
       // Short rows fill the default depth on their own; wide ones do not.
-      const joinsFiles = missesOutput && (isDeepHistory(depth) || live.scrollbackLines < depth)
+      const joinsFiles =
+        missesOutput &&
+        (isDeepHistory(depth) ||
+          (live.scrollbackLines < depth && Date.now() <= (opts.joinsUntil ?? Infinity)))
       // An older daemon cannot say whether the lost output cleared the scrollback.
       const lastClearSeq = take.lastClearSeq ?? (joinsFiles ? Infinity : undefined)
       let durable: TerminalSnapshot | null
