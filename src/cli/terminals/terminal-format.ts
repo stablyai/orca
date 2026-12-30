@@ -1,3 +1,4 @@
+import { describeTerminalExitCause } from '#shared/terminal/pty/lifecycle/terminal-exit-cause'
 import {
   PTY_LIVE_NOTE,
   describeUnconfirmedCloseStop
@@ -11,6 +12,7 @@ import type {
   RuntimeTerminalClose,
   RuntimeTerminalFocus,
   RuntimeTerminalListResult,
+  RuntimeTerminalMetadata,
   RuntimeTerminalVisualLayout,
   RuntimeTerminalVisualLayoutNode,
   RuntimeTerminalVisualPaneNode,
@@ -100,6 +102,19 @@ function formatVisualPaneNode(node: RuntimeTerminalVisualPaneNode, depth: number
   return [
     `${indent}${marker}${node.handle}  ${node.paneTitle ?? node.title ?? '(untitled)'}  tab=${node.tabId} leaf=${node.leafId}`
   ]
+}
+
+export function formatTerminalMetadata({
+  metadata
+}: {
+  metadata: RuntimeTerminalMetadata
+}): string {
+  return [
+    `handle: ${metadata.handle}`,
+    `incarnationId: ${metadata.incarnationId ?? 'none'}`,
+    `connected: ${metadata.connected}`,
+    ...(metadata.exitCause ? [`exitCause: ${describeTerminalExitCause(metadata.exitCause)}`] : [])
+  ].join('\n')
 }
 
 export function formatTerminalShow(result: { terminal: RuntimeTerminalShow }): string {

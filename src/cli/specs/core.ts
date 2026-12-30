@@ -162,6 +162,17 @@ export const CORE_COMMAND_SPECS: CommandSpec[] = [
     allowedFlags: [...GLOBAL_FLAGS, 'terminal']
   },
   {
+    path: ['terminal', 'metadata'],
+    summary: 'Check terminal identity and connection without reading output',
+    rootHelp: { section: 'Terminals' },
+    usage: 'orca terminal metadata --terminal <handle> [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'terminal'],
+    notes: [
+      'Requires an explicit terminal handle. With --json, result.metadata contains handle, incarnationId, connected and the recorded exitCause when available.',
+      'A disconnected terminal may have no known exit cause. During Agent Sleep the handle stays connected with a null incarnationId.'
+    ]
+  },
+  {
     path: ['terminal', 'read'],
     summary: 'Read bounded terminal output',
     rootHelp: { section: 'Terminals' },

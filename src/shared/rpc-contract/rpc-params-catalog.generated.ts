@@ -2685,6 +2685,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'terminal.inspectProcess': TerminalInspectProcess,
   'terminal.isRunningAgent': TerminalHandle,
   'terminal.list': TerminalListParams,
+  'terminal.metadata': TerminalHandle,
   'terminal.multiplex': TerminalMultiplex,
   'terminal.openInputSession': TerminalOpenInputSession,
   'terminal.read': TerminalRead,

@@ -12,6 +12,7 @@ import type {
   RuntimeTerminalFocus,
   RuntimeTerminalListResult,
   RuntimeTerminalListResultWithoutPreview,
+  RuntimeTerminalMetadata,
   RuntimeTerminalRead,
   RuntimeTerminalRename,
   RuntimeTerminalResolvePane,
@@ -46,6 +47,7 @@ export type TerminalRpcResults = {
   'terminal.inspectProcess': { process: TerminalProcessInspection }
   'terminal.isRunningAgent': { isRunningAgent: boolean }
   'terminal.list': RuntimeTerminalListResult | RuntimeTerminalListResultWithoutPreview
+  'terminal.metadata': { metadata: RuntimeTerminalMetadata }
   'terminal.read': { terminal: RuntimeTerminalRead }
   'terminal.readKittyFile': TerminalKittyFileResult
   'terminal.recoverPane': { terminal: RuntimeTerminalResolvePane }

@@ -151,6 +151,20 @@ export const TERMINAL_QUERY_METHODS = [
     })
   }),
   defineMethod({
+    name: 'terminal.metadata',
+    permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none', member: false } },
+    params: TerminalHandle,
+    handler: async (params, { runtime }) => {
+      const metadata = runtime.parts.queries.terminalMetadata(params.terminal)
+      if (params.expectedIncarnationId && params.expectedIncarnationId !== metadata.incarnationId) {
+        throw new Error('terminal_handle_stale')
+      }
+      return { metadata }
+    }
+  }),
+  defineMethod({
     // Read identity only: structured workers have no writable terminal, so never return terminal.show's shape.
     name: 'terminal.resolveIdentity',
     permission: 'workspace',

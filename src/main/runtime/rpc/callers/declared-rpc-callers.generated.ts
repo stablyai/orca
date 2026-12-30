@@ -1462,6 +1462,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'terminal.inspectProcess': CALLERS_8,
   'terminal.isRunningAgent': CALLERS_8,
   'terminal.list': { phone: 'execution-host', teammate: { class: 'filtered', hostWindow: 'none' } },
+  'terminal.metadata': CALLERS_15,
   'terminal.multiplex': CALLERS_20,
   'terminal.openInputSession': CALLERS_8,
   'terminal.read': CALLERS_8,

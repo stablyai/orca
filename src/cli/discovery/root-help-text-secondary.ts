@@ -31,6 +31,7 @@ export const ROOT_HELP_TEXT_SECONDARY = [
   '  orca file open-changed [--mode edit|diff|both] [--worktree <selector>] [--focus] [--json]',
   '  orca terminal list [--worktree <selector>] [--limit <n>] [--include-visual-layouts] [--json]',
   '  orca terminal show [--terminal <handle>] [--json]',
+  '  orca terminal metadata --terminal <handle> [--json]',
   '  orca terminal read [--terminal <handle>] [--cursor <n>] [--limit <n>] [--screen] [--json]',
   '  orca terminal send [--terminal <handle>] [--text <text>] [--enter] [--interrupt] [--wait-submit <seconds>] [--retry-request <id>] [--json]',
   '  orca terminal wait [--terminal <handle>] --for exit|tui-idle [--timeout-ms <ms>] [--json]',

@@ -25,7 +25,7 @@ import {
   type TerminalInspectionOptions
 } from './inspect-terminal-process'
 import { resolveTerminalPane } from './resolve-terminal-pane'
-import { showTerminal } from './show-terminal'
+import { showTerminal, terminalMetadata } from './show-terminal'
 import { DEFAULT_TERMINAL_LIST_LIMIT } from './terminal-list-limit'
 import type { TerminalQueries, TerminalQueriesDeps } from './terminal-queries-contract'
 import { createTerminalQueryControls, type TerminalQueryControls } from './terminal-query-controls'
@@ -69,6 +69,10 @@ export class TerminalQueriesPart implements TerminalQueries {
 
   showTerminal(handle: string): Promise<RuntimeTerminalShow> {
     return showTerminal(this.deps, this.summaries, handle)
+  }
+
+  terminalMetadata(handle: string) {
+    return terminalMetadata(this.deps, handle)
   }
 
   readTerminal(
