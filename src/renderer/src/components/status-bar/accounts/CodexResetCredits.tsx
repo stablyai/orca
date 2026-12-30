@@ -11,7 +11,6 @@ import {
   DialogHeader,
   DialogTitle
 } from '@/components/ui/dialog'
-import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from '../composition/status-bar-context-menu-policy'
@@ -143,7 +142,7 @@ export function CodexResetCredits({
   resetFailed = false,
   disabled = false,
   onReset,
-  asMenuItem = false,
+  renderAction,
   unsupportedRuntime,
   availableLabel,
   actionTooltip
@@ -155,7 +154,7 @@ export function CodexResetCredits({
   resetFailed?: boolean
   disabled?: boolean
   onReset: () => void
-  asMenuItem?: boolean
+  renderAction?: (action: React.ReactElement) => React.ReactNode
   unsupportedRuntime?: ResetCreditUnsupportedRuntime
   availableLabel?: string
   actionTooltip?: string
@@ -175,19 +174,7 @@ export function CodexResetCredits({
           resetFailed={resetFailed}
           disabled={disabled}
           onReset={onReset}
-          wrapTrigger={
-            asMenuItem
-              ? (button) => (
-                  <DropdownMenuItem
-                    asChild
-                    disabled={isRedeemingReset}
-                    onSelect={(event) => event.preventDefault()}
-                  >
-                    {button}
-                  </DropdownMenuItem>
-                )
-              : undefined
-          }
+          wrapTrigger={renderAction}
           tooltip={actionTooltip}
         />
       ) : null}

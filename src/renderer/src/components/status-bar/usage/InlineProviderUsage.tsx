@@ -1,5 +1,5 @@
 import { Loader2 } from 'lucide-react'
-import React, { useContext } from 'react'
+import React from 'react'
 import { Button } from '@/components/ui/button'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -9,19 +9,16 @@ import type {
 } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { isSpendWithoutLimit } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import { getBlockedUsageWindows } from '../../../../../shared/agent-usage/rate-limits/rate-limit-spent-windows'
-import { normalizeUsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
+import {
+  getDisplayedUsagePercentage,
+  normalizeUsagePercentageDisplay,
+  clampUsedPercent
+} from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { useResetCountdownClock } from '@/components/status-bar/usage/useResetCountdownClock'
 import { formatCompactExtraUsage } from './format-compact-extra-usage'
-import { isUsageDimmed, STRONG_USAGE_TRACK_CLASS } from './usage-health-tone'
-import { FullSpentBarContext, UsageBar } from './usage-meter'
-import { UsageReadingTooltip } from './UsageReadingTooltip'
+import { STRONG_USAGE_TRACK_CLASS, usageBarClass } from './usage-health-tone'
 import { formatWindowLabel } from '../../../../../shared/agent-usage/rate-limits/rate-limit-window-label'
-import {
-  formatBareUsagePercentage,
-  formatUsagePercentageLabel,
-  formatUsageReading,
-  fullUsageSection
-} from './usage-percentage-label'
+import { formatBareUsagePercentage, formatUsagePercentageLabel } from './usage-percentage-label'
 import { getUsageRosterRowState } from './usage-roster-row-state'
 import { formatLocalizedResetDuration, formatResetsInCaption } from './usage-reset-caption'
 import { formatBlockedUsageReason } from './usage-blocked-reason'
@@ -44,7 +41,6 @@ export function InlineUsageBars({
 }): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
-  const fullWhenSpent = useContext(FullSpentBarContext)
   const display = normalizeUsagePercentageDisplay(useAppStoreKey('usagePercentageDisplay'))
   // Why: tick every displayed reset countdown live via one boundary-scheduled clock (#5399).
   const now = useResetCountdownClock([
@@ -58,7 +54,7 @@ export function InlineUsageBars({
     limits.session
       ? {
           key: 'session',
-          used: limits.session.usedPercent,
+          used: clampUsedPercent(limits.session.usedPercent),
           label: formatWindowLabel(limits.session.windowMinutes),
           resetsAt: limits.session.resetsAt,
           source: limits.session
@@ -67,7 +63,7 @@ export function InlineUsageBars({
     limits.weekly
       ? {
           key: 'weekly',
-          used: limits.weekly.usedPercent,
+          used: clampUsedPercent(limits.weekly.usedPercent),
           label: t('auto.components.status.bar.StatusBar.5c938d39ac', 'wk'),
           resetsAt: limits.weekly.resetsAt,
           source: limits.weekly
@@ -76,7 +72,7 @@ export function InlineUsageBars({
     limits.fableWeekly
       ? {
           key: 'fableWeekly',
-          used: limits.fableWeekly.usedPercent,
+          used: clampUsedPercent(limits.fableWeekly.usedPercent),
           label: t('auto.components.status.bar.StatusBar.54e8d6bb2d', 'Fable'),
           resetsAt: limits.fableWeekly.resetsAt,
           source: limits.fableWeekly
@@ -86,7 +82,7 @@ export function InlineUsageBars({
     limits.monthly && !limits.session && !limits.weekly
       ? {
           key: 'monthly',
-          used: limits.monthly.usedPercent,
+          used: clampUsedPercent(limits.monthly.usedPercent),
           label: formatWindowLabel(limits.monthly.windowMinutes),
           resetsAt: limits.monthly.resetsAt,
           source: limits.monthly
@@ -114,29 +110,21 @@ export function InlineUsageBars({
         const resetCaption = formatResetsInCaption(window.resetsAt, now, intlLocale, t)
         const blocker = blocked.get(window.source)
         const blockedReason = formatBlockedUsageReason(limits, blocker, now, t)
-        const dimmed = isUsageDimmed(window.used, blocker !== undefined, fullWhenSpent)
-        const read = (): string =>
-          formatUsageReading(
-            limits,
-            fullUsageSection(limits, window.source, t),
-            display,
-            t,
-            blockedReason
-          )
-        const line = (
+        return (
           <div
+            key={window.key}
             role="img"
-            className={`col-span-full grid min-w-0 grid-cols-subgrid items-center text-3xs text-muted-foreground ${dimmed ? 'opacity-50' : ''}`}
+            className={`col-span-full grid min-w-0 grid-cols-subgrid items-center text-3xs text-muted-foreground ${blocker ? 'opacity-50' : ''}`}
+            title={blockedReason ?? undefined}
             aria-label={`${window.label}: ${formatUsagePercentageLabel(window.used, display, t)}${resetCaption ? `, ${resetCaption}` : ''}${blockedReason ? `, ${blockedReason}` : ''}`}
           >
             <span className="truncate">{window.label}</span>
-            <UsageBar
-              usedPercent={window.used}
-              display={display}
-              tone={dimmed ? 'plain' : 'health'}
-              className="h-1 [&>span]:transition-none"
-              trackClassName={STRONG_USAGE_TRACK_CLASS}
-            />
+            <div className={`h-1 overflow-hidden rounded-full ${STRONG_USAGE_TRACK_CLASS}`}>
+              <div
+                className={`h-full rounded-full ${usageBarClass(window.used, blocker ? 'plain' : 'health')}`}
+                style={{ width: `${getDisplayedUsagePercentage(window.used, display)}%` }}
+              />
+            </div>
             <span className="text-right tabular-nums">
               {formatBareUsagePercentage(window.used, display, t)}
             </span>
@@ -144,11 +132,6 @@ export function InlineUsageBars({
               {formatLocalizedResetDuration(window.resetsAt, now, intlLocale)}
             </span>
           </div>
-        )
-        return (
-          <UsageReadingTooltip key={window.key} read={read} title={blockedReason}>
-            {line}
-          </UsageReadingTooltip>
         )
       })}
       {emptyState ? (
@@ -177,7 +160,8 @@ export function InlineUsageSignInAction({
   disabled,
   accountLabel,
   onSignIn,
-  showBusyLabel = false
+  showBusyLabel = false,
+  filled = false
 }: {
   isSigningIn: boolean
   disabled: boolean
@@ -185,6 +169,8 @@ export function InlineUsageSignInAction({
   onSignIn: () => void
   /** Say "Signing in…" while busy instead of keeping the "Sign in" label beside the spinner. */
   showBusyLabel?: boolean
+  /** A soft filled button instead of the accent link, for the account card. */
+  filled?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   return (
@@ -199,7 +185,7 @@ export function InlineUsageSignInAction({
     >
       <Button
         type="button"
-        variant="theme-accent-link"
+        variant={filled ? 'soft-fill' : 'theme-accent-link'}
         size="xs"
         disabled={disabled}
         aria-label={`${t('auto.components.status.bar.StatusBar.c35af53b73', 'Sign in')}: ${accountLabel}`}

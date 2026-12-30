@@ -4,8 +4,8 @@ import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-
 import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { formatBalanceOnlyLabel } from './format-compact-extra-usage'
 import {
-  getFlaggedScopedSection,
   getTopScopedSection,
+  getUrgentScopedSection,
   getUsageHeadlineSection,
   type UsageSection
 } from './usage-headline-sections'
@@ -16,7 +16,8 @@ import {
 } from './usage-reset-caption'
 import { isSpendWithoutLimit } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import { getBlockedUsageWindows } from '../../../../../shared/agent-usage/rate-limits/rate-limit-spent-windows'
-import { formatBareUsagePercentage } from './usage-percentage-label'
+import { formatBareUsagePercentage, formatScopedUsageTitle } from './usage-percentage-label'
+import { getUsageHealthTone } from './usage-health-tone'
 import { UsageBar, UsageValue } from './usage-meter'
 import { formatWindowLabel } from './rate-limit-window-localized-label'
 import { formatSummaryPoolGroupLabel } from './usage-pool-label'
@@ -37,6 +38,7 @@ function ScopedUsageFlag({
   return (
     <span
       data-usage-scoped-urgent
+      title={formatScopedUsageTitle(p, section, display, t)}
       className={
         className
           ? `shrink-0 text-2xs tabular-nums text-muted-foreground ${className}`
@@ -81,7 +83,11 @@ export function UsageRosterRowSummary({
     return (
       <span className="ml-auto flex shrink-0 items-center gap-2">
         {only ? (
-          <span data-usage-scoped-only className="text-right text-[12px] font-medium tabular-nums">
+          <span
+            data-usage-scoped-only
+            title={formatScopedUsageTitle(p, only, display, t)}
+            className="text-right text-[12px] font-medium tabular-nums"
+          >
             <span className="text-[11px] font-normal text-muted-foreground">{only.label}</span>{' '}
             {formatBareUsagePercentage(only.window.usedPercent, display, t)}
           </span>
@@ -94,7 +100,13 @@ export function UsageRosterRowSummary({
     )
   }
   const poolLabel = formatSummaryPoolGroupLabel(p, headline.window)
-  const scoped = getFlaggedScopedSection(p, headline, t)
+  const headlineUrgent = getUsageHealthTone(headline.window.usedPercent) === 'urgent'
+  // Show Antigravity's secondary pool whenever either pool is urgent; other providers keep reset when primary is urgent.
+  const scoped = headlineUrgent
+    ? p.provider === 'antigravity'
+      ? getTopScopedSection(p, t)
+      : null
+    : getUrgentScopedSection(p, t)
   // Why: a window blocked by a spent one frees nothing at its own reset; name the blocker's.
   const blocker = getBlockedUsageWindows(p).get(headline.window)
   const resetsAt = validResetAt((blocker ?? headline.window).resetsAt)
@@ -134,7 +146,9 @@ export function UsageRosterRowSummary({
         </span>
       ) : null}
       {poolLabel ? (
-        <span className="max-w-24 truncate text-2xs text-muted-foreground">{poolLabel}</span>
+        <span className="max-w-24 truncate text-2xs text-muted-foreground" title={poolLabel}>
+          {poolLabel}
+        </span>
       ) : null}
       <UsageBar
         usedPercent={headline.window.usedPercent}

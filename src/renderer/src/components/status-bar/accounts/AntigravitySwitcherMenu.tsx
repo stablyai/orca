@@ -1,4 +1,5 @@
 import React, { useCallback, useState } from 'react'
+import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
 import { runWithFinally } from '@/lib/run-with-finally'
 import {
@@ -20,15 +21,19 @@ import type {
   AntigravityAccountState,
   AntigravityAccountTarget
 } from '../../../../../shared/agent-accounts/antigravity/antigravity-account-types'
-import { getOptionalEmailAccountPrimaryLabel } from '../../../../../shared/agent-accounts/managed-account-display-names'
+import {
+  getOptionalEmailAccountInlineLabel,
+  getOptionalEmailAccountPrimaryLabel
+} from '../../../../../shared/agent-accounts/managed-account-display-names'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { hasUsageData } from '../../../../../shared/agent-usage/display/usage-provider-windows'
+import { InlineUsageSkeleton } from '../usage/InlineProviderUsage'
 import { formatResetCreditExpiry, formatTimeAgo } from '../usage/provider-usage-labels'
 import { ProviderDetailsMenu } from '../usage/ProviderDetailsMenu'
 import type { OwnerUsageRateLimits } from '../usage/use-owner-usage-rate-limits'
-import { LiveAccountUsage, UnlistedAccountUsage } from './AccountUsageList'
+import { AccountSwitchSection } from './AccountSwitchList'
 import { antigravityChatBillingSource } from '@/components/provider-accounts/antigravity-chat-billing-words'
 import { AccountSwitchRowItem } from './AccountSwitchRowItem'
-import { AccountSwitchSection } from './AccountSwitchList'
 import { AccountUsageGauge } from './AccountUsageGauge'
 import { AntigravityUnreadUsage, antigravityUnreadStatusResolver } from './AntigravityUnreadUsage'
 import { CodexResetCredits } from './CodexResetCredits'
@@ -47,6 +52,7 @@ type AntigravitySwitcherProps = {
 type AntigravitySwitcherRow = {
   id: string
   label: string
+  inlineLabel: string
   detail?: string
   active: boolean
   /** True when agy already holds this account and launches keep it, so clicking is a no-op. */
@@ -270,29 +276,20 @@ function AntigravitySwitcherForOwner({
         displayName: account.displayName
       }))
 
-  const chatBilling = antigravityChatBillingSource(antigravity.usageMetadata?.chatBilledMethod, t)
-  // Chats billing Google Cloud leave the live reading without windows; the accounts keep their own.
-  // A login known only by its email is an unsaved one, unless a saved account has that email.
-  const liveEmail = antigravity.usageMetadata?.account?.email?.trim().toLowerCase()
-  const liveRowId = chatBilling
-    ? null
-    : (liveAccountId ??
-      (liveEmail
-        ? sourceAccounts.find((account) => account.email?.trim().toLowerCase() === liveEmail)?.id
-        : activeAccountId))
   const savedLabel = t('accounts.antigravity.saved', 'Saved Google account')
   const rows: AntigravitySwitcherRow[] = sourceAccounts.map((account) => {
     const active = activeAccountId === account.id
     const current = active && (selectedAccountId === null || selectedAccountId === account.id)
     const cachedUsage = cachedById.get(account.id)?.rateLimits ?? null
     const label = getOptionalEmailAccountPrimaryLabel(account, savedLabel)
+    const inlineLabel = getOptionalEmailAccountInlineLabel(account, savedLabel)
     const namedEmail = account.email && label !== account.email ? account.email : null
     const statusDetail =
       account.id === launchesUse
         ? t('accounts.antigravity.launchesUse', 'New agy launches use this account')
         : launchesUse && active
           ? t('accounts.antigravity.loginNow', "agy's login right now")
-          : !active && account.id !== liveRowId && cachedUsage?.updatedAt
+          : !active && cachedUsage?.updatedAt
             ? t('accounts.antigravity.lastReadAgo', 'Last read {{time}}', {
                 time: formatTimeAgo(cachedUsage.updatedAt, t)
               })
@@ -301,6 +298,7 @@ function AntigravitySwitcherForOwner({
     return {
       id: account.id,
       label,
+      inlineLabel,
       detail,
       active,
       current,
@@ -308,16 +306,27 @@ function AntigravitySwitcherForOwner({
     }
   })
 
-  const liveRow = rows.find((row) => row.id === liveRowId)
-  const unlistedLabel =
+  const liveReadingRow = liveAccountId ? rows.find((row) => row.id === liveAccountId) : undefined
+  const activeRow = rows.find((row) => row.active)
+  const chatBilling = antigravityChatBillingSource(antigravity.usageMetadata?.chatBilledMethod, t)
+  const accountLabel =
     chatBilling?.name ??
+    liveReadingRow?.inlineLabel ??
     antigravity.usageMetadata?.account?.email ??
+    activeRow?.inlineLabel ??
     state?.currentAccount?.email ??
     undefined
 
   const renderRowUsage = (row: AntigravitySwitcherRow): React.ReactNode => {
-    if (row === liveRow) {
-      return <LiveAccountUsage limits={antigravity} />
+    const showsLiveReading = row.active && (liveAccountId === null || liveAccountId === row.id)
+    // Chats billing Google Cloud leave the live reading without windows; the account keeps its own.
+    if (showsLiveReading && !(antigravity.usageMetadata?.chatBilledMethod && row.cachedUsage)) {
+      if (antigravity.status === 'fetching' && !hasUsageData(antigravity)) {
+        return <InlineUsageSkeleton />
+      }
+      return (
+        <AccountUsageGauge limits={antigravity} isFetching={antigravity.status === 'fetching'} />
+      )
     }
     if (row.cachedUsage) {
       return <AccountUsageGauge limits={row.cachedUsage} isFetching={false} />
@@ -343,21 +352,6 @@ function AntigravitySwitcherForOwner({
       />
     ) : null
 
-  const readingFooter =
-    changed || resetCreditsFooter ? (
-      <div className="space-y-2">
-        {resetCreditsFooter}
-        {changed ? (
-          <p className="text-[11px] text-muted-foreground">
-            {t(
-              'accounts.antigravity.changed',
-              'The native account changed. Select a saved account again before launching agy.'
-            )}
-          </p>
-        ) : null}
-      </div>
-    ) : undefined
-
   return (
     <ProviderDetailsMenu
       provider={antigravity}
@@ -367,51 +361,66 @@ function AntigravitySwitcherForOwner({
         'accounts.antigravity.openSwitcherAria',
         'Open Antigravity details and account switcher'
       )}
+      variant="account"
+      accountLabel={accountLabel}
+      panelFooter={
+        changed || resetCreditsFooter ? (
+          <div className="space-y-2">
+            {resetCreditsFooter}
+            {changed ? (
+              <p className="text-[11px] text-muted-foreground">
+                {t(
+                  'accounts.antigravity.changed',
+                  'The native account changed. Select a saved account again before launching agy.'
+                )}
+              </p>
+            ) : null}
+          </div>
+        ) : undefined
+      }
       open={open}
       onOpenChange={handleOpenChange}
     >
-      <AccountSwitchSection
-        readings={[antigravity, ...rows.map((row) => (row === liveRow ? null : row.cachedUsage))]}
-        unlisted={
-          liveRow ? null : (
-            <UnlistedAccountUsage
-              limits={antigravity}
-              label={unlistedLabel}
-              active={!rows.some((row) => row.active)}
-              footer={readingFooter}
-            />
-          )
-        }
-        rosterKnown
-        onlyActiveAccount={rows.length === 1 && rows[0] === liveRow && rows[0].active}
-        onOpenSettings={openAccountSettings}
-      >
-        {rows.map((row) => (
-          <AccountSwitchRowItem
-            key={row.id}
-            label={row.label}
-            detail={row.detail}
-            active={row.active}
-            paused={
-              owner.wslHostDistro === null &&
-              targetRuntime === 'host' &&
-              row.id !== null &&
-              ownerUsage.pausedAccounts?.antigravity?.has(row.id)
-            }
-            footer={row === liveRow ? readingFooter : undefined}
-            disabled={isSwitching}
-            onSelect={(event) => {
-              // Keep the menu open while switching so any running-terminal prompt stays in flow.
-              event.preventDefault()
-              if (!row.current) {
-                void handleSelectAccount(row.id)
+      {rows.length > 0 ? (
+        <AccountSwitchSection
+          heading={t('auto.components.status.bar.AccountSwitchList.accounts', 'Accounts')}
+          targets={rows}
+          panelShowsActiveAccount={Boolean(accountLabel) && !chatBilling}
+          onOpenSettings={openAccountSettings}
+        >
+          {rows.map((row) => (
+            <AccountSwitchRowItem
+              key={row.id}
+              label={row.label}
+              detail={row.detail}
+              active={row.active}
+              paused={
+                owner.wslHostDistro === null &&
+                targetRuntime === 'host' &&
+                row.id !== null &&
+                ownerUsage.pausedAccounts?.antigravity?.has(row.id)
               }
-            }}
-          >
-            {renderRowUsage(row)}
-          </AccountSwitchRowItem>
-        ))}
-      </AccountSwitchSection>
+              disabled={isSwitching || row.current}
+              onSelect={(event) => {
+                // Keep the menu open while switching so any running-terminal prompt stays in flow.
+                event.preventDefault()
+                if (!row.current) {
+                  void handleSelectAccount(row.id)
+                }
+              }}
+            >
+              {renderRowUsage(row)}
+            </AccountSwitchRowItem>
+          ))}
+        </AccountSwitchSection>
+      ) : (
+        <>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem onSelect={openAccountSettings}>
+            {t('auto.components.status.bar.StatusBar.75ded02687', 'Manage Accounts…')}
+          </DropdownMenuItem>
+        </>
+      )}
     </ProviderDetailsMenu>
   )
 }

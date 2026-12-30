@@ -36,7 +36,6 @@ function accountIdentities(accounts: ClaudeStatusAccount[], activeId: string | n
     {
       selected?: ClaudeStatusAccount
       representative: ClaudeStatusAccount
-      ids: string[]
       usable?: ClaudeStatusAccount
     }
   >()
@@ -46,8 +45,7 @@ function accountIdentities(accounts: ClaudeStatusAccount[], activeId: string | n
     left.id.localeCompare(right.id)
   for (const account of accounts) {
     const key = claudeAccountIdentityKey(account) ?? `record:${account.id}`
-    const current = identities.get(key) ?? { representative: account, ids: [] }
-    current.ids.push(account.id)
+    const current = identities.get(key) ?? { representative: account }
     if (account.id === activeId) {
       current.selected = account
     }
@@ -139,7 +137,7 @@ export function buildClaudeStatusSwitchGroups(
           active: activeId === null,
           runtimeTarget: target
         },
-        ...identities.map(({ selected, representative, usable, ids }) => {
+        ...identities.map(({ selected, representative, usable }) => {
           const account = selected ?? usable ?? representative
           const signedOut = Boolean(account.needsSignIn || account.mismatchedLogin)
           const signInCopy = getClaudeStatusSignInCopy(account)
@@ -148,7 +146,6 @@ export function buildClaudeStatusSwitchGroups(
             translate('accounts.claude.personalOrganization', 'Personal')
           return {
             id: account.id,
-            identityIds: ids,
             usageAccountId: usable?.id ?? account.id,
             usableAccountId: usable?.id ?? null,
             ...(account.runsOnSystemDefault ? { runsOnSystemDefault: true } : {}),

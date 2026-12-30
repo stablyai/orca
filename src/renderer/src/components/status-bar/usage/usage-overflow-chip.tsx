@@ -4,7 +4,6 @@ import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/d
 import { useTranslate } from '@/i18n/use-translate'
 import { getStatusBarUsageSections } from '../composition/status-bar-usage-sections'
 import { formatUsageChipTitle } from './usage-chip-title'
-import { UsageReadingTooltip } from './UsageReadingTooltip'
 
 /** Stands in for the chips a narrow bar leaves out; its tooltip names them and the popover lists them. */
 export function UsageOverflowChip({
@@ -19,23 +18,21 @@ export function UsageOverflowChip({
   hostLabel?: string
 }): React.JSX.Element {
   const t = useTranslate()
-  const read = (): string => {
-    const names = hidden
-      .map((p) =>
-        formatUsageChipTitle(p, getStatusBarUsageSections(p, 'compact', t)[0], display, t)
-      )
-      .join(', ')
-    return [
-      t('auto.components.status.bar.StatusBar.hiddenUsageProviders', 'Also: {{value0}}', {
-        value0: names
-      }),
-      hostLabel
-    ]
-      .filter(Boolean)
-      .join('\n')
-  }
-  const chip = (
-    <span className="inline-grid h-4 items-center justify-items-center rounded-full border border-border px-1.5 text-[11px] font-medium tabular-nums text-foreground">
+  const names = hidden
+    .map((p) => formatUsageChipTitle(p, getStatusBarUsageSections(p, 'compact', t)[0], display, t))
+    .join(', ')
+  return (
+    <span
+      title={[
+        t('auto.components.status.bar.StatusBar.hiddenUsageProviders', 'Also: {{value0}}', {
+          value0: names
+        }),
+        hostLabel
+      ]
+        .filter(Boolean)
+        .join('\n')}
+      className="inline-grid h-4 items-center justify-items-center rounded-full border border-border px-1.5 text-[11px] font-medium tabular-nums text-foreground"
+    >
       {/* Why: reserve the widest count so the measured width doesn't depend on how many are hidden. */}
       <span aria-hidden="true" className="invisible col-start-1 row-start-1">
         +{providerCount}
@@ -43,6 +40,4 @@ export function UsageOverflowChip({
       <span className="col-start-1 row-start-1">+{Math.max(1, hidden.length)}</span>
     </span>
   )
-  // Why: the off-layout copy that reserves this chip's width hides nothing.
-  return hidden.length > 0 ? <UsageReadingTooltip read={read}>{chip}</UsageReadingTooltip> : chip
 }

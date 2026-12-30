@@ -2,28 +2,43 @@ import React from 'react'
 import { Card } from '@/components/ui/card'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
-import { getProviderDisplayName } from '../../../../../shared/agent-usage/display/usage-provider-windows'
-import { ProviderIcon } from '../usage/provider-usage-labels'
+import { useTranslate } from '@/i18n/use-translate'
+import {
+  getProviderDisplayName,
+  hasUsageData
+} from '../../../../../shared/agent-usage/display/usage-provider-windows'
+import { formatTimeAgo, ProviderIcon } from '../usage/provider-usage-labels'
 import { ProviderPanel } from '../usage/provider-usage-panel'
+import { UsageRefreshButton } from '../usage/UsageRefreshButton'
 import { UsageDisplayToggle } from '../usage/usage-meter'
-import { hidesUsageMeterControls, useUsageUpdatedLabel } from './ProviderUsageHeader'
 
 export function ProviderIdentityCard({
   p,
   accountLabel,
   footer,
+  usageSignInHint,
   statusContent,
-  usagePercentageDisplay
+  usagePercentageDisplay,
+  onRefresh,
+  isRefreshing = false,
+  inMenu = false
 }: {
   p: ProviderRateLimits
   accountLabel?: string
   statusContent?: React.ReactNode
   footer?: React.ReactNode
+  usageSignInHint?: string
   usagePercentageDisplay: UsagePercentageDisplay
+  onRefresh?: () => void
+  isRefreshing?: boolean
+  /** Inside a dropdown, the Used/Left toggle must be a menu item to stay keyboard reachable. */
+  inMenu?: boolean
 }): React.JSX.Element {
+  const t = useTranslate()
   const providerName = getProviderDisplayName(p.provider)
-  const updatedLabel = useUsageUpdatedLabel(p)
-  const hideMeterControls = hidesUsageMeterControls(p)
+  const hideMeterControls =
+    Boolean(p.usageMetadata?.chatBilledMethod || p.usageMetadata?.apiKeyBilling) ||
+    (p.status === 'unavailable' && !hasUsageData(p))
   return (
     <div className="w-full space-y-2 text-xs">
       <div className="flex items-center justify-between gap-2">
@@ -31,9 +46,24 @@ export function ProviderIdentityCard({
           <ProviderIcon provider={p.provider} />
           {providerName}
         </div>
-        <span className="min-w-0 truncate text-muted-foreground" hidden={hideMeterControls}>
-          {updatedLabel}
-        </span>
+        <div className="flex min-w-0 items-center gap-1 text-muted-foreground">
+          <span className="min-w-0 truncate" hidden={hideMeterControls}>
+            {isRefreshing
+              ? t('auto.components.status.bar.UsageRosterPanel.refreshing', 'Refreshing…')
+              : p.updatedAt
+                ? t('auto.components.status.bar.tooltip.updatedAgo', 'Updated {{time}}', {
+                    time: formatTimeAgo(p.updatedAt, t)
+                  })
+                : t('auto.components.status.bar.tooltip.notYetUpdated', 'Not yet updated')}
+          </span>
+          {onRefresh ? (
+            <UsageRefreshButton
+              providerName={providerName}
+              isRefreshing={isRefreshing}
+              onRefresh={onRefresh}
+            />
+          ) : null}
+        </div>
       </div>
       <Card size="sm">
         <div className="space-y-3 px-2.5">
@@ -42,14 +72,18 @@ export function ProviderIdentityCard({
             <div className="min-h-5 min-w-0 truncate text-sm font-medium" title={accountLabel}>
               {accountLabel}
             </div>
-            {hideMeterControls ? null : <UsageDisplayToggle />}
+            {usageSignInHint || hideMeterControls ? null : (
+              <UsageDisplayToggle asMenuItem={inMenu} />
+            )}
           </div>
           {statusContent ?? (
             <ProviderPanel
               p={p}
               embedded
               showResetCredits={false}
+              usageSignInHint={usageSignInHint}
               usagePercentageDisplay={usagePercentageDisplay}
+              className={isRefreshing ? 'animate-pulse motion-reduce:animate-none' : undefined}
             />
           )}
           {footer}

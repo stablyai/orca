@@ -192,18 +192,11 @@ const OTHER_ACCOUNT: ProviderRateLimits = {
 }
 
 // Why a component: the heading must re-render when a fixture switches the UI language.
-function FixtureAccountList({
-  children,
-  display
-}: {
-  children: React.ReactNode
-  display: UsagePercentageDisplay
-}): React.JSX.Element {
+function FixtureAccountList({ children }: { children: React.ReactNode }): React.JSX.Element {
   const t = useTranslate()
   return (
     <AccountSwitchList
       heading={t('auto.components.status.bar.AccountSwitchList.accounts', 'Accounts')}
-      display={display}
     >
       {children}
     </AccountSwitchList>
@@ -232,9 +225,9 @@ function cardFixture(preset: Preset, display: UsagePercentageDisplay) {
           <DropdownMenuTrigger>Claude</DropdownMenuTrigger>
           <DropdownMenuContent align="start" className="w-[440px] max-w-[calc(100vw-1rem)]">
             <div className="p-2">
-              <LiveIdentityCard p={claude} accountLabel="alpha@example.com" />
+              <LiveIdentityCard p={claude} accountLabel="alpha@example.com" inMenu />
             </div>
-            <FixtureAccountList display={display}>
+            <FixtureAccountList>
               {accounts.map((account) => (
                 <AccountSwitchRowItem
                   key={account.label}
@@ -364,6 +357,7 @@ export const cardExtraUsageLeft = defineFixture({
                 }
               }}
               accountLabel="alpha@example.com"
+              inMenu
             />
           </div>
         </DropdownMenuContent>
@@ -408,3 +402,31 @@ export const rosterFableOnlyRefreshError = rosterFixture(
 
 export const rosterFableOnlyLow = rosterFixture(PRESETS.fableOnlyLow, 'used', 'compact')
 export const rosterFableOnlyLowDetailed = rosterFixture(PRESETS.fableOnlyLow, 'used', 'verbose')
+
+// Why: native title tooltips never paint in a screenshot, so print each Fable title under the roster.
+function revealFableTitles(frame: HTMLElement): void {
+  const doc = frame.ownerDocument
+  const titles = [
+    ...doc.querySelectorAll<HTMLElement>(
+      '[data-usage-scoped-only],[data-usage-scoped-urgent],[data-usage-window][title]'
+    )
+  ]
+    .map((element) => element.title)
+    .filter(Boolean)
+  doc.querySelector('[data-fixture-titles]')?.remove()
+  const note = doc.createElement('pre')
+  note.setAttribute('data-fixture-titles', '')
+  note.style.cssText =
+    'position:fixed;left:12px;bottom:12px;padding:6px 8px;border:1px dashed currentColor;font:12px ui-monospace,monospace;z-index:99999;background:var(--background);color:var(--foreground)'
+  note.textContent = `title: ${titles.join('\ntitle: ') || '(none)'}`
+  doc.body.appendChild(note)
+}
+
+export const rosterFableTitleUsed = defineFixture({
+  ...rosterFixture(PRESETS.fableOnly, 'used', 'compact'),
+  interact: revealFableTitles
+})
+export const rosterFableTitleLeft = defineFixture({
+  ...rosterFixture(PRESETS.fable, 'remaining', 'verbose'),
+  interact: revealFableTitles
+})

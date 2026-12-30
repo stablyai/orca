@@ -9,7 +9,8 @@ import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-
 import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { formatCompactExtraUsage } from './format-compact-extra-usage'
 import { ProviderIcon } from './provider-usage-labels'
-import { UsageProviderRefreshContext, UsageRefreshButton } from './UsageRefreshButton'
+import { UsageRefreshButton } from './UsageRefreshButton'
+import { UsageProviderRefreshContext } from './ProviderDetailsMenu'
 import { needsUsageRefresh } from './usage-row-actions'
 import {
   getUsageWindowSections,
@@ -24,8 +25,7 @@ import { getUsageRosterRowState, type UsageRosterRowState } from './usage-roster
 import type { StatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
 import { shortUsageLabel, sortUsageRosterProviders, usedSections } from './usage-headline-sections'
 import { soonestResetLabel } from './usage-reset-caption'
-import { formatUsageReading, formatUsageRowReading } from './usage-percentage-label'
-import { UsageReadingTooltip } from './UsageReadingTooltip'
+import { formatScopedUsageTitle } from './usage-percentage-label'
 import { UsageHeaderRefreshButton, UsageOptionsMenu } from './UsageOptionsMenu'
 import type { UsageMachineView } from './use-usage-host-options'
 import { UsageMachineSwitcher } from './UsageMachineSwitcher'
@@ -181,11 +181,9 @@ export function UsageRow({
         ) : (
           <span className="ml-auto flex shrink-0 items-center gap-2">
             {action}
-            <UsageReadingTooltip read={() => formatUsageRowReading(p, display, now, t)}>
-              <span className={pulseClass}>
-                <UsageRosterRowSummary p={p} display={display} now={now} />
-              </span>
-            </UsageReadingTooltip>
+            <span className={pulseClass}>
+              <UsageRosterRowSummary p={p} display={display} now={now} />
+            </span>
           </span>
         )}
       </div>
@@ -199,6 +197,7 @@ export function UsageRow({
           {sections.map((section) => {
             const label = shortUsageLabel(p, section, false, t, poolContext)
             const blocker = blocked?.get(section.window)
+            const title = formatScopedUsageTitle(p, { ...section, label }, display, t)
             const reason = formatBlockedUsageReason(p, blocker, now, t)
             return (
               <DetailMetric
@@ -206,7 +205,7 @@ export function UsageRow({
                 section={section}
                 label={label}
                 display={display}
-                read={() => formatUsageReading(p, section, display, t, reason)}
+                title={title && reason ? `${title}. ${reason}` : (reason ?? title)}
                 blocked={blocker !== undefined}
               />
             )

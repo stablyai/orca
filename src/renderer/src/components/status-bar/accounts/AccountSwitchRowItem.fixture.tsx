@@ -56,10 +56,7 @@ function accountRows(
             style={{ maxWidth: width - 24 }}
             align="start"
           >
-            <AccountSwitchList
-              display="used"
-              heading={provider === 'codex' ? 'Codex Account' : 'Claude Account'}
-            >
+            <AccountSwitchList heading={provider === 'codex' ? 'Codex Account' : 'Claude Account'}>
               {['2cdb7eb6', '9a41e0d3'].map((id, index) => (
                 <AccountSwitchRowItem
                   key={id}
