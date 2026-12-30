@@ -1,7 +1,7 @@
 import { rmSync } from 'node:fs'
 import { afterAll, describe, expect, it, vi } from 'vitest'
 import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
-import type { CodexProbeContact } from './codex-rpc-failure-kind'
+import { classifyCodexProbeContact, type CodexProbeContact } from './codex-rpc-failure-kind'
 import {
   heldCodexProbeReplay,
   runGuardedCodexProbe,
@@ -84,5 +84,54 @@ describe('app-server probes', () => {
     const { probe, result } = await probeWith(key, 'unknown', 4)
     expect(probe).not.toHaveBeenCalled()
     expect(result?.updatedAt).toBe(3)
+  })
+})
+
+describe('classifyCodexProbeContact', () => {
+  const usagePrefix =
+    'failed to fetch codex rate limits: GET https://chatgpt.com/backend-api/wham/usage failed:'
+
+  it('treats upstream 401 and 403 usage responses as refused', () => {
+    expect(
+      classifyCodexProbeContact(
+        { kind: 'rpc-error', message: `${usagePrefix} 401 Unauthorized` },
+        true
+      )
+    ).toBe('refused')
+    expect(
+      classifyCodexProbeContact(
+        { kind: 'rpc-error', message: `${usagePrefix} 403 Forbidden` },
+        true
+      )
+    ).toBe('refused')
+  })
+
+  it('classifies 429, 5xx, transport errors, unsent requests, ok, and unknown errors', () => {
+    expect(classifyCodexProbeContact({ kind: 'ok' }, true)).toBe('ok')
+    expect(classifyCodexProbeContact({ kind: 'rpc-error', message: 'timeout' }, false)).toBe('none')
+    expect(
+      classifyCodexProbeContact(
+        { kind: 'rpc-error', message: `${usagePrefix} 429 Too Many Requests` },
+        true
+      )
+    ).toBe('unavailable')
+    expect(
+      classifyCodexProbeContact(
+        { kind: 'rpc-error', message: `${usagePrefix} 503 Service Unavailable` },
+        true
+      )
+    ).toBe('unavailable')
+    expect(
+      classifyCodexProbeContact(
+        { kind: 'rpc-error', message: 'failed to fetch codex rate limits: error sending request' },
+        true
+      )
+    ).toBe('none')
+    expect(
+      classifyCodexProbeContact(
+        { kind: 'rpc-error', message: 'failed to fetch codex rate limits: unexpected payload' },
+        true
+      )
+    ).toBe('unknown')
   })
 })

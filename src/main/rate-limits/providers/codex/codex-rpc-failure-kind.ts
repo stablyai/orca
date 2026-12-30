@@ -32,7 +32,7 @@ export function classifyCodexProbeContact(
   }
   if (response.kind === 'rpc-error' && response.message !== undefined) {
     const status = Number(UPSTREAM_USAGE_STATUS.exec(response.message)?.[1])
-    if (status === 401) {
+    if (status === 401 || status === 403) {
       return 'refused'
     }
     if (status === 429 || status >= 500) {
