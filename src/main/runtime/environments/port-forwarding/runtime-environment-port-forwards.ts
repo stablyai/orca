@@ -8,8 +8,8 @@ import {
   closePairedPortForwards,
   configurePairedPortForwards,
   forgetPairedPortForwards,
-  listPairedPortForwards,
   pairedPortForwardEnvironmentIds,
+  pairedPortForwardSnapshot,
   resetPairedPortForwardTunnel,
   restorePairedPortForwards
 } from '../../../ports/paired-forwards/paired-port-forwards'
@@ -123,8 +123,7 @@ export function configureRuntimeEnvironmentPortForwards(
     },
     onChanged: (environmentId) =>
       publishChanged({
-        environmentId,
-        forwards: listPairedPortForwards(environmentId),
+        ...pairedPortForwardSnapshot(environmentId),
         ...(restoredPairedPortForwardMovesPending() ? { movesPending: true as const } : {})
       }),
     saved: {

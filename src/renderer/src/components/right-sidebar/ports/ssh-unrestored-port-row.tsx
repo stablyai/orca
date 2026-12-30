@@ -8,13 +8,14 @@ import { useMountedRef } from '@/hooks/useMountedRef'
 import type { UnrestoredPortForward } from '../../../../../shared/remote-runtime/ssh/ssh-types'
 import { useTranslate } from '@/i18n/use-translate'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
+import { removeSavedPortForward, type PortForwardOwner } from './port-forward-owner'
 
 /** A saved forward that isn't open, e.g. its local port is taken; removable so it stops retrying. */
 export function SshUnrestoredPortRow({
-  targetId,
+  owner,
   forward
 }: {
-  targetId: string
+  owner: PortForwardOwner
   forward: UnrestoredPortForward
 }): React.JSX.Element {
   const t = useTranslate()
@@ -28,12 +29,7 @@ export function SshUnrestoredPortRow({
       }
       setRemoving(true)
       try {
-        await window.api.ssh.removeSavedPortForward({
-          targetId,
-          localPort: forward.localPort,
-          remoteHost: forward.remoteHost,
-          remotePort: forward.remotePort
-        })
+        await removeSavedPortForward(owner, forward)
       } catch (error) {
         toast.error(readIpcErrorDetail(error) ?? String(error))
       }
@@ -41,7 +37,7 @@ export function SshUnrestoredPortRow({
         setRemoving(false)
       }
     },
-    [forward.localPort, forward.remoteHost, forward.remotePort, mountedRef, targetId]
+    [forward, mountedRef, owner]
   )
   const removeLabel = t('auto.components.right.sidebar.PortsPanel.e740075063', 'Remove')
 

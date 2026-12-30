@@ -97,8 +97,12 @@ export function LocalWorkspacePortsPanel({
       sshConnectionStates.get(sshForwardTargetId)?.status === 'connected'
   )
   const canForward = forwardOwner?.kind === 'ssh' ? sshConnected : serverForwards
+  const hasUnrestored = useAppStoreKey('unrestoredPortForwardsByConnection', (entries) =>
+    Boolean(forwardEnvironmentId && entries[forwardEnvironmentId]?.length)
+  )
   const showForwarded =
-    forwardOwner !== null && (forwardOwner.kind === 'ssh' || serverForwards || forwards.length > 0)
+    forwardOwner !== null &&
+    (forwardOwner.kind === 'ssh' || serverForwards || forwards.length > 0 || hasUnrestored)
   const forwardedKeys = useMemo(
     () => new Set(forwards.map((entry) => portForwardKey(entry.remoteHost, entry.remotePort))),
     [forwards]

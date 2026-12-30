@@ -8,8 +8,10 @@ import {
 import {
   addPairedPortForward,
   ensurePairedPortForward,
-  listPairedPortForwards,
+  pairedPortForwardEnvironmentIds,
+  pairedPortForwardSnapshot,
   removePairedPortForward,
+  removeSavedPairedPortForward,
   updatePairedPortForward
 } from '../../../ports/paired-forwards/paired-port-forwards'
 import {
@@ -43,7 +45,9 @@ export function registerRuntimeEnvironmentPortForwardHandlers(
   options: RuntimeEnvironmentPortForwardOptions
 ): void {
   configureRuntimeEnvironmentPortForwards(options, publishPortForwardsChanged)
-  ipcMain.handle('runtimeEnvironments:listPortForwards', () => listPairedPortForwards())
+  ipcMain.handle('runtimeEnvironments:listPortForwards', () =>
+    pairedPortForwardEnvironmentIds().map(pairedPortForwardSnapshot)
+  )
   ipcMain.handle('runtimeEnvironments:addPortForward', (_event, input: unknown) =>
     addPairedPortForward(ForwardSpec.parse(input))
   )
@@ -53,6 +57,10 @@ export function registerRuntimeEnvironmentPortForwardHandlers(
   ipcMain.handle('runtimeEnvironments:removePortForward', (_event, input: unknown) =>
     removePairedPortForward(z.object({ id: z.string().min(1).max(64) }).parse(input).id)
   )
+  ipcMain.handle('runtimeEnvironments:removeSavedPortForward', (_event, input: unknown) => {
+    const { environmentId, ...mapping } = ForwardSpec.omit({ label: true }).parse(input)
+    return removeSavedPairedPortForward(environmentId, mapping)
+  })
   ipcMain.handle('runtimeEnvironments:ensurePortForward', (event, input: unknown) => {
     const args = z
       .object({

@@ -149,7 +149,7 @@ export function SshPortsPanel({
             {unrestoredForwards.map((forward) => (
               <SshUnrestoredPortRow
                 key={`${forward.localPort}:${forward.remoteHost}:${forward.remotePort}`}
-                targetId={activeConnectionId}
+                owner={owner}
                 forward={forward}
               />
             ))}
@@ -212,7 +212,7 @@ export function SshPortsPanel({
               {unrestoredForwards.map((forward) => (
                 <SshUnrestoredPortRow
                   key={`${forward.localPort}:${forward.remoteHost}:${forward.remotePort}`}
-                  targetId={activeConnectionId}
+                  owner={owner}
                   forward={forward}
                 />
               ))}

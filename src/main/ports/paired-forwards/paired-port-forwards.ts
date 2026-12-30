@@ -1,4 +1,5 @@
 import type { PortForwardEntry } from '#shared/remote-runtime/ssh/ssh-types'
+import type { RuntimeEnvironmentPortForwardSnapshot } from '#shared/remote-runtime/host-catalog/runtime-environment-port-forward-channel'
 import { requireLoopbackPortForwardDialHost } from '#shared/workspace/ports/port-forward-loopback-host'
 import {
   PortForwardTornDownError,
@@ -13,6 +14,7 @@ import {
   dropPairedPortForwardSession,
   forwardsPortFor,
   ownPairedPortForward,
+  pairedPortForwardSession,
   type SessionForwardRemoval
 } from './paired-port-forward-sessions'
 import {
@@ -62,12 +64,23 @@ registerForwardPortHolder(() => manager.heldLocalPorts())
 
 export function configurePairedPortForwards(next: PairedPortForwardsDeps): void {
   deps = next
-  setPairedPortForwardStore(next.saved ?? null)
+  setPairedPortForwardStore(next.saved ?? null, next.onChanged)
 }
 
 type ForwardSpec = ForwardMapping & { environmentId: string; label?: string }
 
 export const listPairedPortForwards = (id?: string): PortForwardEntry[] => manager.listForwards(id)
+
+export function pairedPortForwardSnapshot(
+  environmentId: string
+): RuntimeEnvironmentPortForwardSnapshot {
+  const forwards = manager.listForwards(environmentId)
+  const live = new Set(forwards.map(forwardKey))
+  const unrestored = (savedPairedPortForwards(environmentId)?.forwards ?? []).filter(
+    (forward) => !live.has(forwardKey(forward))
+  )
+  return { environmentId, forwards, unrestored }
+}
 
 /** Servers with forwards here or saved, including one whose first forward is still starting. */
 export function pairedPortForwardEnvironmentIds(): string[] {
@@ -154,14 +167,67 @@ export async function removePairedPortForward(id: string, only?: SessionForwardR
     if (only && !only.when()) {
       return false
     }
-    const hostKey = pairedForwardTunnel(environmentId)?.hostKeyFingerprint
-    const removed = await manager.removeForwardAndWait(id)
-    dropPairedPortForwardSession(id)
-    retireIdleTunnel(environmentId)
-    save(environmentId, hostKey, removed ? [removed] : [])
-    deps?.onChanged(environmentId)
-    return removed !== null
+    return removePairedForwardMapping(environmentId, id)
   })
+}
+
+type SavedRemoval = { mapping: ForwardMapping; hostKey: string }
+const pendingSavedRemovals = new Map<string, Set<SavedRemoval>>()
+
+export async function removeSavedPairedPortForward(
+  environmentId: string,
+  mapping: ForwardMapping
+): Promise<void> {
+  const saved = savedPairedPortForwards(environmentId)
+  const requestedKey = forwardKey(mapping)
+  if (!saved?.forwards.some((forward) => forwardKey(forward) === requestedKey)) {
+    deps?.onChanged(environmentId)
+    return
+  }
+  const pending = pendingSavedRemovals.get(environmentId) ?? new Set<SavedRemoval>()
+  const removal = { mapping, hostKey: saved.hostKeyFingerprint }
+  pending.add(removal)
+  pendingSavedRemovals.set(environmentId, pending)
+  try {
+    await serializePortForwardChange(forwardChangeKey(environmentId), async () => {
+      const current = savedPairedPortForwards(environmentId)
+      const key = forwardKey(removal.mapping)
+      if (
+        current?.hostKeyFingerprint !== removal.hostKey ||
+        !current.forwards.some((forward) => forwardKey(forward) === key)
+      ) {
+        return
+      }
+      const live = manager
+        .listForwards(environmentId)
+        .find(
+          (entry) => forwardKey(entry) === key && pairedPortForwardSession(entry.id) === undefined
+        )
+      await removePairedForwardMapping(environmentId, live?.id, removal.mapping)
+    })
+  } finally {
+    pending.delete(removal)
+    if (pending.size === 0) {
+      pendingSavedRemovals.delete(environmentId)
+    }
+  }
+}
+
+async function removePairedForwardMapping(
+  environmentId: string,
+  id: string | undefined,
+  mapping?: ForwardMapping
+): Promise<boolean> {
+  const hostKey = pairedForwardTunnel(environmentId)?.hostKeyFingerprint
+  const removed = id ? await manager.removeForwardAndWait(id) : null
+  if (id) {
+    dropPairedPortForwardSession(id)
+  }
+  retireIdleTunnel(environmentId)
+  const dropped = mapping ?? removed
+  save(environmentId, hostKey, dropped ? [dropped] : [])
+  deps?.onChanged(environmentId)
+  return removed !== null
 }
 
 /** The forward for a server localhost port, started on the same port number here when that is free. */
@@ -249,9 +315,15 @@ export function restorePairedPortForwards(environmentId: string): Promise<void> 
     retireIdleTunnel(environmentId)
     // A moved forward is saved on its new port, so the address the person is told stays put.
     save(environmentId, hostKey, [...moved.keys()])
-    moved.forEach((localPort, from) =>
+    moved.forEach((localPort, from) => {
+      // A removal queued during restore still refers to the same forward after a port move.
+      for (const removal of pendingSavedRemovals.get(environmentId) ?? []) {
+        if (removal.hostKey === hostKey && forwardKey(removal.mapping) === forwardKey(from)) {
+          removal.mapping = { ...from, localPort }
+        }
+      }
       recordRestoredPortForwardMove(environmentId, from, localPort)
-    )
+    })
     deps?.onChanged(environmentId)
   }).catch((error: unknown) => {
     if (!(error instanceof PortForwardTornDownError)) {
@@ -285,9 +357,7 @@ async function stopForwards(environmentId: string): Promise<void> {
   const forwards = manager.listForwards(environmentId)
   await manager.removeAllForwards(environmentId)
   forwards.forEach((entry) => dropPairedPortForwardSession(entry.id))
-  if (forwards.length > 0) {
-    deps?.onChanged(environmentId)
-  }
+  deps?.onChanged(environmentId)
 }
 
 /** The server's transport was replaced; forwards keep listening and redial on their next connection. */
@@ -313,6 +383,7 @@ async function requireForwardableServer(environmentId: string): Promise<string> 
   const hostKey = runtimeHostKeyFingerprint(connection.hostPublicKeyB64)
   if ((savedPairedPortForwards(environmentId)?.hostKeyFingerprint ?? hostKey) !== hostKey) {
     forgetSavedPairedPortForwards(environmentId)
+    deps?.onChanged(environmentId)
   }
   if ((pairedForwardTunnel(environmentId)?.hostKeyFingerprint ?? hostKey) !== hostKey) {
     await stopForwards(environmentId)

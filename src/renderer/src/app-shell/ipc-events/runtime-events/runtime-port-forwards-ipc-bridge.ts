@@ -1,6 +1,15 @@
-import { useAppStore } from '@/store/index'
-import type { PortForwardEntry } from '../../../../../shared/remote-runtime/ssh/ssh-types'
+import { appStoreActions } from '@/store/actions'
+import type { RuntimeEnvironmentPortForwardSnapshot } from '#shared/remote-runtime/host-catalog/runtime-environment-port-forward-channel'
 import { announceRestoredPortForwardMoves } from '@/lib/workspace-ports/server-port-forward-open'
+
+function applySnapshot({
+  environmentId,
+  forwards,
+  unrestored
+}: RuntimeEnvironmentPortForwardSnapshot) {
+  appStoreActions.setPortForwards(environmentId, forwards)
+  appStoreActions.setUnrestoredPortForwards(environmentId, unrestored)
+}
 
 /** Mirrors paired servers' forwards into the store; a renderer reload re-reads the ones main still holds. */
 export function registerRuntimePortForwardsIpcBridge(unsubs: (() => void)[]): void {
@@ -22,10 +31,10 @@ export function registerRuntimePortForwardsIpcBridge(unsubs: (() => void)[]): vo
       .catch((error) => console.error('Failed to read moved server port forwards:', error))
   }
   unsubs.push(
-    api.onChanged(({ environmentId, forwards, movesPending }) => {
-      pushed.add(environmentId)
-      useAppStore.getState().setPortForwards(environmentId, forwards)
-      if (movesPending) {
+    api.onChanged((snapshot) => {
+      pushed.add(snapshot.environmentId)
+      applySnapshot(snapshot)
+      if (snapshot.movesPending) {
         announceMoves()
       }
     })
@@ -33,20 +42,13 @@ export function registerRuntimePortForwardsIpcBridge(unsubs: (() => void)[]): vo
   announceMoves()
   void api
     .list()
-    .then((forwards) => {
+    .then((snapshots) => {
       if (stopped) {
         return
       }
-      const byEnvironment = new Map<string, PortForwardEntry[]>()
-      for (const entry of forwards) {
-        byEnvironment.set(entry.connectionId, [
-          ...(byEnvironment.get(entry.connectionId) ?? []),
-          entry
-        ])
-      }
-      for (const [environmentId, entries] of byEnvironment) {
-        if (!pushed.has(environmentId)) {
-          useAppStore.getState().setPortForwards(environmentId, entries)
+      for (const snapshot of snapshots) {
+        if (!pushed.has(snapshot.environmentId)) {
+          applySnapshot(snapshot)
         }
       }
     })

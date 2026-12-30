@@ -5,6 +5,7 @@ import type { PortForwardEntry } from '#shared/remote-runtime/ssh/ssh-types'
 import {
   RUNTIME_ENVIRONMENT_PORT_FORWARDS_CHANGED_CHANNEL,
   type RestoredPortForwardMove,
+  type RuntimeEnvironmentPortForwardSnapshot,
   type RuntimeEnvironmentPortForwardsChanged
 } from '#shared/remote-runtime/host-catalog/runtime-environment-port-forward-channel'
 
@@ -17,11 +18,11 @@ type RuntimePortForwardSpec = {
 }
 
 export type RuntimePortForwardsPreloadApi = {
-  /** Every paired server's forwards; each entry's connectionId is its server's environment id. */
-  list: () => Promise<PortForwardEntry[]>
+  list: () => Promise<RuntimeEnvironmentPortForwardSnapshot[]>
   add: (args: RuntimePortForwardSpec) => Promise<PortForwardEntry>
   update: (args: RuntimePortForwardSpec & { id: string }) => Promise<PortForwardEntry>
   remove: (args: { id: string }) => Promise<boolean>
+  removeSaved: (args: Omit<RuntimePortForwardSpec, 'label'>) => Promise<void>
   /** The server localhost port's forward, started on the same port number here when free.
    *  `session`: one emulator attach whose own forward this is, never shared or saved; it closes
    *  when the session ends or this window reloads. */
@@ -47,6 +48,7 @@ export const runtimePortForwardsApi: RuntimePortForwardsPreloadApi = {
   add: (args) => ipcRenderer.invoke('runtimeEnvironments:addPortForward', args),
   update: (args) => ipcRenderer.invoke('runtimeEnvironments:updatePortForward', args),
   remove: (args) => ipcRenderer.invoke('runtimeEnvironments:removePortForward', args),
+  removeSaved: (args) => ipcRenderer.invoke('runtimeEnvironments:removeSavedPortForward', args),
   ensure: (args) => ipcRenderer.invoke('runtimeEnvironments:ensurePortForward', args),
   wslHostSharesLoopback: (args) =>
     ipcRenderer.invoke('runtimeEnvironments:wslHostSharesLoopback', args),
