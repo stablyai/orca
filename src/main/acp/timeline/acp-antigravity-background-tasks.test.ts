@@ -35,13 +35,16 @@ function createHarness(dialect: AcpDialect = ANTIGRAVITY_ACP_DIALECT) {
   return { translator, childWork, evidence, apply, update, blocks }
 }
 
-function expectCommandReport(h: ReturnType<typeof createHarness>, at: number) {
-  expect(h.translator.usageLimitWork(at)).toBeDefined()
+function expectCommandReport(h: ReturnType<typeof createHarness>, at: number, stop = false) {
+  expect(h.translator.usageLimitWork(at)).toEqual({ command: true, schedule: false })
   h.update(
     { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Test result' } },
     at + 100
   )
-  h.apply(h.translator.endAgentTurn(at + 200), at + 200)
+  const end = stop
+    ? h.translator.endAgentTurn(at + 200, 'cancelled', 'stop')
+    : h.translator.endAgentTurn(at + 200)
+  h.apply(end, at + 200)
   expect(h.translator.usageLimitWork(at + 201)).toBeUndefined()
 }
 
@@ -359,9 +362,14 @@ describe('Antigravity in-turn background command handoff', () => {
   })
 })
 
-it.each(['same', 'earlier'])(
-  'keeps the %s-turn daemon schedule and command through a quota notice',
-  (when) => {
+it.each([
+  ['same', true],
+  ['earlier', true],
+  ['same', false],
+  ['earlier', false]
+] as const)(
+  'keeps the %s-turn command through its report after quota with automatic continuation %s',
+  (when, autoContinue) => {
     const h = createHarness()
     h.translator.openPrompt('msg', 10)
     h.update(
@@ -419,8 +427,10 @@ it.each(['same', 'earlier'])(
     expect(h.translator.usageLimitWork(500)).toEqual({ command: true, schedule: true })
     h.update({ sessionUpdate: 'tool_call_update', toolCallId: 'timer', status: 'completed' }, 600)
     expect(h.translator.usageLimitWork(700)?.command).toBe(true)
-    h.translator.openPrompt('reset', 20_000)
-    h.apply(h.translator.promptResult('reset', { stopReason: 'end_turn' }, 21_000), 21_000)
+    if (autoContinue) {
+      h.translator.openPrompt('reset', 20_000)
+      h.apply(h.translator.promptResult('reset', { stopReason: 'end_turn' }, 21_000), 21_000)
+    }
     expect(h.translator.usageLimitWork(4_000_000)?.command).toBe(true)
     h.update(
       {
@@ -430,7 +440,7 @@ it.each(['same', 'earlier'])(
       },
       4_000_100
     )
-    expectCommandReport(h, 4_000_200)
+    expectCommandReport(h, 4_000_200, when === 'same')
   }
 )
 
