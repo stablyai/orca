@@ -31000,6 +31000,7 @@
       "counts": "プロジェクト: {{projects}} · ワークスペース: {{workspaces}} · ターミナル: {{terminals}} · チャット: {{chats}}",
       "whatHappens": "ファイルは現在の場所に残ります。ターミナルは同じフォルダーで再起動し、出力、シェル履歴、Agent との会話は保持されます。",
       "whyHost": "作業はファイルのすぐそばの Linux 内で実行されるため、ターミナル、Git、ファイル変更がより速く確実になります。プロジェクトは変わりません。",
+      "staysUsable": "その間も、これらのプロジェクトは Windows から引き続き使えます。",
       "projects": "{{distro}} 内のプロジェクト",
       "folderBadge": "フォルダー",
       "notMoving": "移動しない",
