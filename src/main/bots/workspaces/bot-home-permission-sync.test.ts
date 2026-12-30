@@ -7,7 +7,7 @@ import { applyBotUpdates, type BotHostUpdates } from '#shared/rpc-contract/bots-
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { updateBot } from '../../runtime/rpc/methods/bots-update'
-import { syncDefaultBotHomePermissions } from './bot-home-permission-sync'
+import { syncBotHomePermission, syncDefaultBotHomePermissions } from './bot-home-permission-sync'
 import { homesFollowed, type BotHomeFollowChanges } from '../core/bot-controller-store'
 import type { RpcContext } from '../../runtime/rpc/core'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
@@ -175,6 +175,38 @@ describe("a bot's Permissions pick applies to its existing Home chat", () => {
       copy.permission = 'own'
       await pass(true)
       expect(records.get('home')?.permissionMode).toBe('own')
+    } finally {
+      setStructuredAgentSessionHost(null)
+    }
+  })
+
+  it('revokes full access after copy deletion only on an explicit reset to Default', async () => {
+    const { records } = heldHomeHost({ home: 'full-access' }, 'claude.work')
+    const { permissionMode: _pin, ...bot } = makeTestBot({
+      agent: 'claude',
+      agentCopy: 'claude.work',
+      chatSessionId: 'home'
+    })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the runtime subset the sync reads.
+    const runtime = {
+      parts: {
+        bots: { records: { list: () => [bot], setHomePermissionFollowed: async () => {} } },
+        orchestration: { getExistingOrchestrationDbForReceipts: () => null },
+        host: {
+          requireStore: () => ({
+            getSettings: () => ({ agentPermissionDefault: 'ask', agentCopies: [] })
+          })
+        },
+        chatHost: { ensureStructuredAgentSessionHost: async () => undefined }
+      }
+    } as unknown as Parameters<typeof syncBotHomePermission>[0]
+    try {
+      await syncDefaultBotHomePermissions(runtime, true)
+      expect(records.get('home')?.permissionMode).toBe('full-access')
+      await syncDefaultBotHomePermissions(runtime)
+      expect(records.get('home')?.permissionMode).toBe('full-access')
+      await syncBotHomePermission(runtime, bot.id)
+      expect(records.get('home')?.permissionMode).toBe('ask')
     } finally {
       setStructuredAgentSessionHost(null)
     }

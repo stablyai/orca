@@ -111,8 +111,11 @@ async function applyBotPermission(
         continue
       }
       const copy = agentCopyForAgent(record.agentCopy, record.provider)
-      // A deleted or renamed copy has no default to follow. Keep the chat on its current mode.
-      if ((copiesOnly && !copy) || (settings && copy && !findAgentCopy(settings, copy))) {
+      // Only an explicit reset can apply the fallback default after a copy disappears.
+      if (
+        (copiesOnly && !copy) ||
+        (followOnly && settings && copy && !findAgentCopy(settings, copy))
+      ) {
         continue
       }
       const mode = configuredChatPermissionMode(
