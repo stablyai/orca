@@ -1,5 +1,5 @@
 import type SyncDatabase from '../../sqlite/sync-database'
-import { escapeRegex } from '../../../shared/text/regex-escaping'
+import { escapeRegex } from '#shared/text/regex-escaping'
 import { identifierShadowTerms } from '../storage/session-search-identifier-split'
 import type { SessionSearchScope } from './session-search-engine-types'
 import {
@@ -21,6 +21,18 @@ export function sentenceEndExpression(words: readonly string[]): string {
   return orExpression([phrase, `${phrase}.`, `${phrase}...`].filter((ending) => ending !== typed))
 }
 
+function wordOrSentenceEnd(word: string): string {
+  return `(${quoteFtsTerm(word)} OR ${sentenceEndExpression([word])})`
+}
+
+export function everyWordExpression(words: readonly string[]): string {
+  return words.map(wordOrSentenceEnd).join(' AND ')
+}
+
+export function anySentenceEndExpression(words: readonly string[]): string {
+  return words.map((word) => sentenceEndExpression([word])).join(' OR ')
+}
+
 /** Rows that may hold every word inside a longer one; `writesInnerWords` settles which do. Null for
  *  plain prose, whose common words would cost a second broad search. */
 export function innerWordsExpression(
@@ -36,7 +48,7 @@ export function innerWordsExpression(
     .map((word, at) =>
       pieces[at].length > 0
         ? andExpression(pieces[at])
-        : scopedExpression(scope, `(${quoteFtsTerm(word)} OR ${sentenceEndExpression([word])})`)
+        : scopedExpression(scope, wordOrSentenceEnd(word))
     )
     .join(' AND ')
 }

@@ -1,12 +1,13 @@
 import { useEffect } from 'react'
 
-export type SessionLeaveGuard = (leaving?: 'document') => boolean
+type SessionLeaveGuard = (destination?: 'shell') => boolean
 
 let documentLeaveGuard: SessionLeaveGuard | null = null
 
-// Both the sidebar and an item's Back can leave the session underneath without its own Back running.
-export const holdSessionLeave: SessionLeaveGuard = (leaving) =>
-  documentLeaveGuard?.(leaving) ?? false
+// The page-drawn host sidebar shares this document with the session it would replace, so it asks here before switching.
+export function holdSessionLeave(destination?: 'shell'): boolean {
+  return documentLeaveGuard?.(destination) ?? false
+}
 
 // Publish the open session's guard while it has a leave to hold; a true return keeps the session.
 export function useSessionLeaveGuard(guard: SessionLeaveGuard | null): void {

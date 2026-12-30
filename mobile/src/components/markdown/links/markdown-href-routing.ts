@@ -1,12 +1,17 @@
 import { botItemReferenceNumber } from '../../../../../src/shared/bots/items/bot-item-references'
+import {
+  botWorkTopicOfLink,
+  type BotWorkTopic
+} from '../../../../../src/shared/bots/settings/bot-work-intro'
 import { formatFileLinkLocation } from '../../../../../src/shared/file-links/file-link-location'
-import { routeNativeChatHref } from '../../../../../src/shared/native-chat/file-access/native-chat-href-routing'
+import { routeNativeChatHrefWithAnchor } from '../../../../../src/shared/native-chat/file-access/native-chat-href-routing'
 import { parseTerminalFileUriDestination } from '../../../../../src/shared/terminal/links/terminal-file-uri-link'
 
 export type MarkdownHrefRoute =
   | { kind: 'web'; url: string }
-  | { kind: 'file'; pathText: string }
+  | { kind: 'file'; pathText: string; anchor?: string }
   | { kind: 'item'; number: number }
+  | { kind: 'bot-settings'; topic: BotWorkTopic }
   | { kind: 'none' }
 
 function preserveFileUriHref(href: string): string | null {
@@ -28,20 +33,28 @@ function preserveFileUriHref(href: string): string | null {
   }
 }
 
-export function routeMarkdownHref(href: string): MarkdownHrefRoute {
+export function routeMarkdownHref(href: string, inChat = false): MarkdownHrefRoute {
   // An agent's link to its tracked work (`item:<n>`), as desktop chat reads it.
   const number = botItemReferenceNumber(href)
   if (number !== null) {
     return { kind: 'item', number }
   }
+  const topic = botWorkTopicOfLink(href)
+  if (topic) {
+    return { kind: 'bot-settings', topic }
+  }
   // Keep local file: URIs intact so splitFilePathLineSuffix distinguishes encoded colons from :line.
   const fileUri = preserveFileUriHref(href)
-  if (fileUri) {
-    return { kind: 'file', pathText: fileUri }
-  }
-  const route = routeNativeChatHref(href)
+  const route = routeNativeChatHrefWithAnchor(fileUri ?? href)
   if (route.kind !== 'file') {
-    return route
+    return fileUri ? { kind: 'file', pathText: fileUri } : route
   }
-  return { kind: 'file', pathText: formatFileLinkLocation(route) }
+  // Keep the wrapper until the tap distinguishes a literal filename from a :line location.
+  return {
+    kind: 'file',
+    pathText:
+      fileUri ??
+      (inChat && route.pathKind === 'literal' ? href.trim() : formatFileLinkLocation(route)),
+    ...(route.anchor ? { anchor: route.anchor } : {})
+  }
 }

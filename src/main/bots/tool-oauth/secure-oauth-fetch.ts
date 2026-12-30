@@ -6,8 +6,8 @@ import { NULL_BODY_STATUSES } from '../../network/readable-web-body'
 import {
   FetchResponseBodyTooLargeError,
   readFetchResponseBytesWithinLimit
-} from '../../../shared/network/fetch-response-body'
-import { resolveEnvProxyForUrl } from '../../../shared/network/websocket/env-proxy-websocket-agent'
+} from '#shared/network/fetch-response-body'
+import { resolveEnvProxyForUrl } from '#shared/network/websocket/env-proxy-websocket-agent'
 import { isPublicIpAddress } from '../../network/public-ip-address'
 import {
   coalescedProxySessionReadiness,

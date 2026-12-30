@@ -1,8 +1,3 @@
-import { botItemPaneKey } from '../../../src/shared/bots/chats/bot-notification-pane-keys'
-import { hostBotsKey } from '../bots/core/host-bots-read'
-import { botItemUidFromCommentScope } from '../bots/items/bot-item-comment-drafts'
-import { hostStackRouteHref, ITEM_ONLY_PARAM } from '../navigation/host-stack-navigation'
-import { placeSessionTarget } from '../navigation/restore/launch-place'
 import { translate } from '../i18n/mobile-i18n'
 import { recordTerminalInputHistory } from '../terminal/history/terminal-input-history'
 import { useHostUpdateToast } from '../host-update-notice/HostUpdateNotice'
@@ -20,7 +15,11 @@ import type { UseMobileDictationResult } from './recording/mobile-dictation-sess
 import { useRouteHandoff } from '../navigation/route-handoff'
 import { triggerEdgeBump, triggerError } from '../platform/haptics/haptics'
 import { useClipboardWriter } from '../platform/clipboard/clipboard'
-import { dictationFailureMessage, isDictationSetupRequiredError } from './mobile-dictation-setup'
+import {
+  dictationFailureMessage,
+  isDictationSetupRequiredError,
+  isSpeechlessServerError
+} from './mobile-dictation-setup'
 import { useMobileDictationHaptics } from './use-mobile-dictation-haptics'
 import { useMobileDictationSilenceStop } from './use-mobile-dictation-silence-stop'
 import { DEFAULT_STOP_AFTER_SILENCE_SECONDS } from '../../../src/shared/speech/dictation/dictation-silence-stop'
@@ -95,27 +94,12 @@ export function MobileDictationHostProvider({ children }: { children: ReactNode 
   // Bring a dictation's target back: its screen if one is still mounted, otherwise open the session again.
   const openOwner = useCallback(
     (target: MobileDictationOwner) => {
-      const session = placeSessionTarget(target.href)
-      const item =
-        session && target.target?.field === 'chat'
-          ? (target.target.answer?.uid ??
-            botItemUidFromCommentScope(
-              hostBotsKey(target.hostId, session.params.executionHost),
-              target.target.scope
-            ))
-          : undefined
-      // A different copy of the session can bring back the chat but not this item's editor.
-      const screen = screenFor(screensRef.current, target, Boolean(item))
+      const screen = screenFor(screensRef.current, target, false)
       if (screen) {
         screen.bringToFront(target.paneKey)
-        return
-      }
-      if (!item || !session) {
+      } else {
         router.push(target.href)
-        return
       }
-      const params = { ...session.params, paneKey: botItemPaneKey(item), [ITEM_ONLY_PARAM]: 'chat' }
-      router.push(hostStackRouteHref({ ...session, params }))
     },
     [router]
   )
@@ -185,7 +169,11 @@ export function MobileDictationHostProvider({ children }: { children: ReactNode 
       })
     },
     onError: (err, { kept }) => {
-      if (kept) {
+      if (
+        kept &&
+        !isDictationSetupRequiredError(err.message) &&
+        !isSpeechlessServerError(err.message)
+      ) {
         triggerError()
       } else {
         reportFailureRef.current(err)
@@ -213,10 +201,17 @@ export function MobileDictationHostProvider({ children }: { children: ReactNode 
     cancel: cancelDictation,
     retry
   } = dictation
+  const underway = isUnderway(dictation)
+  const release = owner?.target?.field === 'chat' ? owner.target.writer?.release : undefined
+  // Keep the draft through Retry, and release it on finish, cancellation or document exit.
+  useLayoutEffect(() => {
+    if (underway) {
+      return release
+    }
+    release?.()
+  }, [release, underway])
   const away =
-    owner !== null &&
-    isUnderway(dictation) &&
-    screenFor(screensRef.current, owner, false)?.shown() !== true
+    owner !== null && underway && screenFor(screensRef.current, owner, false)?.shown() !== true
   const { noteCancel } = useMobileDictationAnnouncements(
     dictation,
     { computerName: owner?.computerName ?? null, away, toast: toast?.message ?? null },
@@ -247,12 +242,7 @@ export function MobileDictationHostProvider({ children }: { children: ReactNode 
     [cancel, meter, retry, startDictation, stopDictation]
   )
   const idleRef = useRef(idle)
-  const answer = owner?.target?.field === 'chat' ? owner.target.answer : undefined
-  useLayoutEffect(() => answer?.release, [answer])
   useLayoutEffect(() => {
-    if (!isUnderway(published)) {
-      answer?.release()
-    }
     liveRef.current = published
     idleRef.current = idle
     for (const listener of listenersRef.current) {
@@ -276,7 +266,7 @@ export function MobileDictationHostProvider({ children }: { children: ReactNode 
       ownerRef.current = next
       setOwner(next)
       try {
-        await startDictation(next.client)
+        await startDictation(next.client, next.setupIfHost)
       } catch (err) {
         // The starting screen may already be gone, so a refused start is told wherever the user is now.
         reportFailureRef.current(err instanceof Error ? err : new Error(String(err)))

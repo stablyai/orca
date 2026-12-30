@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process'
 import { assert, describe, expect, it } from 'vitest'
-import { inspectCopilotSetupStepsConfig } from '../../shared/workspace-setup/setup-script-import-copilot-setup-steps'
+import { inspectCopilotSetupStepsConfig } from '#shared/workspace-setup/setup-script-import-copilot-setup-steps'
 import { buildPosixRunnerScript, buildWindowsRunnerScript } from './setup-runner-script-text'
 
 const HEADER =
@@ -489,7 +489,9 @@ describe.skipIf(process.platform === 'win32')('buildPosixRunnerScript', () => {
     ['#!/bin/bash -t', 'echo first\nexit 7 | cat\nexit 8', 8],
     ['#!/bin/bash -o onecmd', 'echo first\nexit 7 | cat\nexit 8', 8],
     ['#!/bin/bash -eno pipefail', 'exit 7 | cat\nexit 8', 7],
+    ['#!/usr/bin/env -S bash -Eeuo pipefail', 'exit 7 | cat\necho ready', 7],
     ['#!/bin/bash -nu', 'echo "$ORCA_UNSET_SHEBANG_TEST_VAR"\nexit 0', 1],
+    ['#!/bin/bash -Eeu', 'echo "$ORCA_UNSET_SHEBANG_TEST_VAR"\nexit 0', 1],
     ['#!/bin/bash -euo noexec', 'echo "$ORCA_UNSET_SHEBANG_TEST_VAR"\nexit 0', 1],
     ['#!/bin/bash -uto onecmd', 'echo "$ORCA_UNSET_SHEBANG_TEST_VAR"\nexit 0', 1],
     ['#!/usr/bin/env python3 -u', 'echo "$ORCA_UNSET_SHEBANG_TEST_VAR"\nexit 0', 0],

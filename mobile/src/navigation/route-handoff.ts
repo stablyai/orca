@@ -3,10 +3,7 @@ import { useNavigation, useRouter } from 'expo-router'
 
 import { WorkspacePeerContext, workspacePeerHref } from './workspace-peer-route'
 
-type Router = ReturnType<typeof useRouter>
-export type RouteHandoff = Omit<Router, 'push'> & {
-  push: (...args: Parameters<Router['push']>) => void | 'refused'
-}
+export type RouteHandoff = ReturnType<typeof useRouter>
 
 // Native routes use Expo directly; the web sibling hands targets outside the page back to the shell.
 export function useRouteHandoff(): RouteHandoff {

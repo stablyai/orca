@@ -3,7 +3,13 @@ import {
   isSignedOutReSignInMove,
   signedOutCutFence
 } from '../../../providers/accounts/automatic-switch-onward'
-import type { AccountQuotaDemand } from '../../../../shared/agent-accounts/next-account-in-order'
+import {
+  demandReadingShowsRoom,
+  demandReadingSpentUntil,
+  type AccountQuotaDemand
+} from '../../../../shared/agent-accounts/next-account-in-order'
+import { withoutResetWindows } from '#shared/agent-usage/rate-limits/without-reset-windows'
+import { STALE_THRESHOLD_MS } from '../../../rate-limits/service/service-types'
 import type { NativeChatUsageLimitCut } from '../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { StructuredAgentSessionHostDeps } from '../host/structured-agent-session-host-types'
@@ -91,7 +97,7 @@ export class UsageLimitAccountHolds {
     const record = host.store.getRecord(id)
     const hit = usageLimitCutLaunch(
       record,
-      signedOutCutFence(record?.launchedAccount?.fence, limited),
+      signedOutCutFence(record, limited),
       limited.signedOut ? undefined : limited.launchAccount
     )
     const auto = host.usageLimitAutoContinue
@@ -277,6 +283,26 @@ export class UsageLimitAccountHolds {
       unknownReset: verdict.unknownReset || blocked === null,
       resetsAt: Math.max(blocked ?? 0, verdict.resetsAt)
     }
+  }
+
+  /** The account's reading is recent and shows no room. */
+  readsSpent(id: string, now: number): boolean {
+    const reading = this.scopes.get(id)?.account?.read()
+    return (
+      !!reading &&
+      now - reading.updatedAt <= STALE_THRESHOLD_MS &&
+      demandReadingSpentUntil(withoutResetWindows(reading, now), this.demands.get(id)) !== undefined
+    )
+  }
+
+  /** The account's reading is recent and shows room. */
+  readsRoom(id: string, now: number): boolean {
+    const reading = this.scopes.get(id)?.account?.read()
+    return (
+      !!reading &&
+      now - reading.updatedAt <= STALE_THRESHOLD_MS &&
+      demandReadingShowsRoom(reading, this.demands.get(id), now)
+    )
   }
 
   schedulable = (

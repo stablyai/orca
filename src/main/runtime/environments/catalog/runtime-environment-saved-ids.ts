@@ -1,4 +1,4 @@
-import { readEnvironmentStoreRecords } from '../../../../shared/remote-runtime/host-store/runtime-environment-registry'
+import { readEnvironmentStoreRecords } from '#shared/remote-runtime/host-store/runtime-environment-registry'
 
 /** Every server id still saved, including newer-format and overlay-hidden ones; null when the
  *  registry can't prove which servers were removed, so callers must not clean anything up.

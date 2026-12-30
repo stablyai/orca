@@ -86,8 +86,15 @@ const TEAMMATE_LISTS: Readonly<Record<string, ListScope>> = {
     limited: 'worktrees'
   },
   'worktree.detectedList': {
-    after: (result, { has }) =>
-      keepRows(result, 'worktrees', (row) => has(text(row.id)), clearHostUnread)
+    after: (result, { has }) => {
+      const kept = keepRows(result, 'worktrees', (row) => has(text(row.id)), clearHostUnread)
+      if (!isRow(kept) || !Array.isArray(kept.keptWorktreeIds)) {
+        return kept
+      }
+      const { keptWorktreeIds: _all, ...rest } = kept
+      const theirs = kept.keptWorktreeIds.filter((id) => has(text(id)))
+      return theirs.length > 0 ? { ...rest, keptWorktreeIds: theirs } : rest
+    }
   },
   'worktree.lineageList': {
     after: (result, { has }) =>
@@ -127,6 +134,8 @@ export const TEAMMATE_HANDLER_FILTERED: ReadonlySet<string> = new Set([
   'bots.github.state',
   'bots.linear.state',
   'bots.discord.state',
+  'bots.telegram.state',
+  'bots.lark.state',
   'google.status'
 ])
 

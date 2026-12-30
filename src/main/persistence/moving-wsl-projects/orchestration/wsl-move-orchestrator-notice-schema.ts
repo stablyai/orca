@@ -3,7 +3,7 @@ import { z } from 'zod'
 import {
   WSL_MOVE_NOTICE_SKIPPED_MAX,
   WSL_MOVE_NOTICE_SKIPPED_REASONS
-} from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
+} from '#shared/wsl-move/wsl-move-orchestrator-types'
 
 /** Built inside the lazy schemas that use it. */
 export const parkReason = () =>
@@ -36,6 +36,15 @@ export const wslMoveOrchestratorToldSkippedSchema = () =>
   z
     .object({
       ids: z.array(z.string()).max(WSL_MOVE_NOTICE_SKIPPED_MAX),
+      more: z.number().int().positive().optional().catch(undefined)
+    })
+    .optional()
+    .catch(undefined)
+
+export const wslMoveUnlistedWorkspacesSchema = () =>
+  z
+    .object({
+      names: z.array(z.string()).min(1).max(WSL_MOVE_NOTICE_SKIPPED_MAX),
       more: z.number().int().positive().optional().catch(undefined)
     })
     .optional()

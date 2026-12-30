@@ -50,12 +50,16 @@ function ansiSegmentStyle(
   const resolve = (color: AnsiColor | undefined): string | undefined =>
     typeof color === 'number' ? palette[color] : color
   let color = resolve(segment.fg)
-  let backgroundColor = resolve(segment.bg)
+  // Why: the light palette is ink for a white page; text on a block of it cannot be read.
+  let backgroundColor = typeof segment.bg === 'number' ? ANSI_PALETTES.dark[segment.bg] : segment.bg
   if (segment.inverse) {
     ;[color, backgroundColor] = [
       backgroundColor ?? 'var(--editor-surface)',
       color ?? 'var(--foreground)'
     ]
+  } else if (typeof segment.bg === 'number') {
+    // Both blacks get white text, every other block black text.
+    color ??= ANSI_PALETTES.dark[segment.bg % 8 === 0 ? 15 : 0]
   }
   if (segment.dim) {
     color = `color-mix(in srgb, ${color ?? 'currentColor'} 50%, transparent)`
@@ -108,15 +112,25 @@ function DisplayItem({ item }: { item: IpynbOutputItem }): React.JSX.Element | n
         alt={item.mime}
         width={item.width}
         height={item.height}
-        // Why: base CSS overrides a lone height attribute; a cap, unlike a fixed height, leaves no blank bands in a narrow pane.
-        style={
-          item.height !== undefined && item.width === undefined
-            ? { maxHeight: `min(${item.height}px, 520px)` }
-            : undefined
-        }
+        style={{
+          // Why: base CSS overrides a lone height attribute; a cap, unlike a fixed height, leaves no blank bands in a narrow pane.
+          maxHeight:
+            item.height !== undefined && item.width === undefined
+              ? `min(${item.height}px, 520px)`
+              : undefined,
+          // Why: the background fills the box, which stays full width when the height cap shrinks the image.
+          maxWidth:
+            item.needsBackground && item.width && item.height
+              ? `min(100%, ${(520 * item.width) / item.height}px)`
+              : undefined
+        }}
         loading="lazy"
         decoding="async"
-        className="mx-3 max-h-[520px] max-w-full self-start object-contain object-left"
+        className={cn(
+          'mx-3 max-h-[520px] max-w-full self-start object-contain object-left',
+          item.needsBackground === 'light' && 'dark:bg-white',
+          item.needsBackground === 'dark' && 'bg-black dark:bg-transparent'
+        )}
       />
     ) : null
   }

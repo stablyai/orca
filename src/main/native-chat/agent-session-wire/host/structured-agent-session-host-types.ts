@@ -93,6 +93,7 @@ type StructuredAgentSessionChildClose = {
   /** Retain the first Stop cause through all joined requests. */
   readonly cause: StructuredAgentSessionStopCause
   readonly evictedBy?: StructuredAgentSessionEvictedBy
+  onEvicted?: () => void
   /** Quit leftovers recover as crash state on next open. */
   readonly quit?: true
   /** Caller confirmed the child was idle before stopping it (idle sweep/release or idle quit). */
@@ -207,9 +208,8 @@ export type StructuredAgentSessionHostDeps = {
   resolveLaunchArgs?: (
     provider: AgentSessionRecord['provider']
   ) => Promise<string[] | undefined> | string[] | undefined
-  resolveLaunchEnv?: (
-    provider: AgentSessionRecord['provider']
-  ) => Promise<Record<string, string> | undefined> | Record<string, string> | undefined
+  /** The environment a chat of `provider` starts from now; its saved conversations are found there. */
+  resolveLaunchEnv?: (provider: AgentSessionRecord['provider']) => Promise<Record<string, string>>
   /** The account `agent` launches under in this chat's location, for a queued cross-agent send. */
   resolveSwitchAccountHome?: accounts.SwitchAccountHomeResolver
   /** Release gate for send-bound agent selections; production uses the shared gate. */

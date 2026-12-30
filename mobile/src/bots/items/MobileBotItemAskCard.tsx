@@ -2,7 +2,7 @@
 // with its options (detail, Recommended, pick several where the agent asked so), Other… for your own
 // words, one question at a time when there are several. The answers post as one comment naming the ask,
 // so the agent wakes once; lines left unanswered close as skipped. Not now folds it to the chat's strip.
-import { useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { useContext, useEffect, useState } from 'react'
 import { Alert, Keyboard, Pressable, Text } from 'react-native'
 import { ChevronUp } from 'lucide-react-native'
 import {
@@ -19,7 +19,6 @@ import {
 import type { AskAnswerSelection } from '../../../../src/shared/native-chat/input/questions/native-chat-ask-answer'
 import type { AskPrompt } from '../../../../src/shared/native-chat/input/questions/native-chat-ask-types'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { RouteBackActiveContext } from '../../navigation/route-shown'
 import { pressedStyle, radii, spacing, typography } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
@@ -33,8 +32,8 @@ import { useMobilePromptTypingDeferral } from '../../session/native-chat/input/p
 import { MobileDictationHostContext } from '../../dictation/mobile-dictation-host-context'
 import { BotItemCommentMicContext } from './bot-item-comment-mic'
 import {
-  botItemAskScopePrefix,
-  claimBotItemAskCard,
+  botItemAnswerEditors,
+  captureBotItemAnswer,
   readBotItemAskCardDraft,
   retireBotItemAskCardDraft,
   saveBotItemAskCardDraft
@@ -196,46 +195,24 @@ export function useMobileBotItemAskSlot({
   fold: () => void
 } {
   const t = useMobileTranslation()
+  const [editor] = useState(() => Symbol())
   const [folded, setFolded] = useState<string | null>(null)
   // As chat's card, it waits while dictation runs or lands in the comment box (never when dictating in this card).
   const mic = useContext(BotItemCommentMicContext)
   const dictationHost = useContext(MobileDictationHostContext)
-  const card = useId()
-  const askScopePrefix = ask ? botItemAskScopePrefix(itemKey, ask.askId) : null
+  const askScopePrefix = ask ? `bot-item-ask:${itemKey}:${ask.askId}` : null
   const micBusy = mic?.micActive === true || mic?.micProcessing === true
   const ownerTarget = dictationHost?.owner?.target
   const activeQuestionKey =
     micBusy &&
     askScopePrefix !== null &&
     ownerTarget?.field === 'chat' &&
-    ownerTarget.scope.startsWith(`${askScopePrefix}\0`)
-      ? ownerTarget.scope.slice(ownerTarget.scope.lastIndexOf(':') + 1)
+    ownerTarget.scope.startsWith(`${askScopePrefix}:`)
+      ? ownerTarget.scope.slice(askScopePrefix.length + 1)
       : null
   const commentMicBusy = micBusy && activeQuestionKey === null
   const commentFocused = useMobileComposerFocused(commentScope)
   const key = ask?.askId ?? null
-  const active = useContext(RouteBackActiveContext)
-  const [seed, setSeed] = useState(() => ({
-    scope: askScopePrefix,
-    saved: key === null ? undefined : readBotItemAskCardDraft(itemKey, key),
-    revision: 0
-  }))
-  const ownAnswers = useRef(seed.saved)
-  useLayoutEffect(() => {
-    if (active && key !== null) {
-      claimBotItemAskCard(itemKey, key, card)
-      // The card saves all answers together. Restore edits made in another copy while covered.
-      const saved = readBotItemAskCardDraft(itemKey, key)
-      if (seed.scope !== askScopePrefix || ownAnswers.current !== saved) {
-        ownAnswers.current = saved
-        setSeed((prior) => ({
-          scope: askScopePrefix,
-          saved,
-          revision: prior.revision + 1
-        }))
-      }
-    }
-  }, [active, itemKey, key, card, askScopePrefix, seed.scope])
   const typingDeferral = useMobilePromptTypingDeferral(
     key,
     commentFocused || hasDraft || commentMicBusy
@@ -256,11 +233,11 @@ export function useMobileBotItemAskSlot({
     // Each read: a card kept for a replaced, answered or closed ask goes; the open ask's stays
     // across Back, offline, Not now, a failed Send and history still loading.
     if (hostItem && hostEvents) {
-      retireBotItemAskCardDraft(itemKey, hostItem, hostEvents)
+      retireBotItemAskCardDraft(itemKey, hostItem, hostEvents, ask)
     }
-  }, [itemKey, hostItem, hostEvents])
+  }, [itemKey, hostItem, hostEvents, ask])
   const fold = (): void => setFolded(key)
-  if (!ask || seed.scope !== askScopePrefix) {
+  if (!ask) {
     return { card: null, askOpen, askShown, strip: null, fold }
   }
   const first = ask.shape.decisions[ask.open[0]!]!
@@ -282,15 +259,13 @@ export function useMobileBotItemAskSlot({
     // Offline it folds, so the comment box says why; its picks stay for when the host is back.
     card: (
       <MobileNativeChatAsk
-        key={`${ask.askId}:${seed.revision}`}
+        key={ask.askId}
         prompt={askPrompt(ask)}
         questionKeys={ask.open.map(String)}
         drafts={{
-          saved: seed.saved,
-          onChange: (questions) => {
-            saveBotItemAskCardDraft(itemKey, ask.askId, card, questions)
-            ownAnswers.current = readBotItemAskCardDraft(itemKey, ask.askId)
-          }
+          editors: botItemAnswerEditors(itemKey, ask.askId),
+          saved: readBotItemAskCardDraft(itemKey, ask.askId),
+          onChange: (questions) => saveBotItemAskCardDraft(itemKey, ask.askId, questions, editor)
         }}
         answerPending={!online}
         onAnswer={async (selections) => {
@@ -318,9 +293,11 @@ export function useMobileBotItemAskSlot({
           mic?.onMicPress && askScopePrefix
             ? {
                 mic,
-                scopePrefix: `${askScopePrefix}\0${card}`,
+                scopePrefix: askScopePrefix,
                 activeQuestionKey,
-                disabled: !online
+                disabled: !online,
+                captureAway: (question, anchor) =>
+                  captureBotItemAnswer(itemKey, ask.askId, question, anchor, editor)
               }
             : null
         }

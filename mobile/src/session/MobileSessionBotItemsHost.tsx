@@ -348,7 +348,7 @@ export function MobileSessionBotItemsHost({
     }
     return ({ open, close, docked, shown }) => {
       const onClose =
-        !docked && 'item' in open && open.only
+        'item' in open && open.only
           ? () => actionsRef.current.closeActivityItem(closePanel, close)
           : close
       const panel = (

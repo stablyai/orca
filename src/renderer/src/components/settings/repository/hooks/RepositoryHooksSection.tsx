@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { toast } from 'sonner'
 import type {
   OrcaHooks,
   RepoHookSettings,
@@ -92,11 +93,27 @@ export function RepositoryHooksSection({
   })
   const {
     hookSettingsDraft,
+    scriptSaveStatus,
     updateScriptDraft,
     commitScriptDraft,
     flushScriptDraftOnUnmount,
     updateHookSettingsPolicyDraft
-  } = useRepositoryHookSettingsDraft({ repo, repoHostIdentity, onUpdateHookSettings })
+  } = useRepositoryHookSettingsDraft({
+    repo,
+    repoHostIdentity,
+    onUpdateHookSettings,
+    // A project group reports its own failures.
+    onSaveFailed: gitRepo
+      ? () =>
+          toast.error(
+            t(
+              'components.settings.repositoryHooks.saveFailed',
+              'The hook settings for {{name}} may not have been saved. Check them and try again.',
+              { name: gitRepo.displayName }
+            )
+          )
+      : undefined
+  })
   const isFolder = isFolderRepo(repo)
   const hookSearch = getRepositoryGitHooksSearchParts(repo, t)
   const localHookFields = getLocalHookFields(t, isFolder)
@@ -162,6 +179,7 @@ export function RepositoryHooksSection({
             value={hookSettingsDraft.scripts.setup ?? ''}
             hasShared={hookPolicy.hasSharedSetupScript}
             sharedScript={yamlHooks?.scripts.setup}
+            saveStatus={scriptSaveStatus.setup}
             onChange={(next) => updateScriptDraft('setup', next)}
             onCommit={commitScriptDraft}
             sectionId={getRepositoryLocalCommandsSectionId(repo.id)}
@@ -230,6 +248,7 @@ export function RepositoryHooksSection({
               value={hookSettingsDraft.scripts.archive ?? ''}
               hasShared={hookPolicy.hasSharedArchiveScript}
               sharedScript={yamlHooks?.scripts.archive}
+              saveStatus={scriptSaveStatus.archive}
               onChange={(next) => updateScriptDraft('archive', next)}
               onCommit={commitScriptDraft}
             />

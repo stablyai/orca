@@ -1,6 +1,6 @@
 import type { MobileSessionGroups } from './mobile-session-groups'
 import { useCallback, useEffect, useMemo, useRef } from 'react'
-import { Platform, View } from 'react-native'
+import { View } from 'react-native'
 import { stylesSheet } from './mobile-session-styles'
 import { useThemedStyles } from '../theme/themed-styles'
 import {
@@ -61,7 +61,7 @@ export function MobileSessionSurface({
   const styles = useThemedStyles(stylesSheet)
   const { setMobileSessionRootRef } = controller.accessorySelection
   const layout = useResponsiveLayout()
-  const { itemsOnPhone, openBotPanel, routeBot, openItemNumber, coverBot } = controller.bot
+  const { itemsOnPhone, openBotPanel, routeBot, openItemNumber } = controller.bot
   const { rememberItemChat } = controller.fileActions.itemReturn
   const latestChatTabScope: BotChatTabScope = {
     client: controller.connection.client,
@@ -101,6 +101,8 @@ export function MobileSessionSurface({
     controller.presentation.presentedConnState !== 'connected' ||
     controller.presentation.connectionEscalated ||
     controller.presentation.showConnectionRetry
+  // The header beside a docked sidebar names the outage already.
+  const besideOutage = connectionIssue && sidebarDocked
   const openItem = useMemo(
     () =>
       itemsOnPhone ? (itemUid: string) => openBotPanel({ item: itemUid, fromChat: true }) : null,
@@ -123,12 +125,7 @@ export function MobileSessionSurface({
     [itemsOnPhone, routeBotId, openBotPanel, automationIds]
   )
   return (
-    <View
-      ref={setMobileSessionRootRef}
-      style={styles.container}
-      aria-hidden={!!coverBot}
-      {...(Platform.OS === 'web' && coverBot ? { inert: true } : {})}
-    >
+    <View ref={setMobileSessionRootRef} style={styles.container}>
       <MobileSessionSidebarStage
         sidebar={sidebar}
         cardLabel={
@@ -139,8 +136,12 @@ export function MobileSessionSurface({
             controller={controller}
             sidebar={sidebar}
             summaries={summaries}
-            place={controller.presentation.terminalSummary}
-            connectionIssue={connectionIssue}
+            place={
+              besideOutage
+                ? (controller.presentation.place ?? '')
+                : controller.presentation.terminalSummary
+            }
+            connectionIssue={connectionIssue && !besideOutage}
           />
         }
       >

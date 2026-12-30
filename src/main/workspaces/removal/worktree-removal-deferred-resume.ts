@@ -1,7 +1,7 @@
 import { deferUntilWslDistroRunning } from '../../wsl/discovery/wsl-distro-deferred-work'
 import { runAsWslUserAct } from '../../wsl/discovery/wsl-user-act-scope'
-import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
-import type { RemoveWorktreeResult } from '../../../shared/worktree/create-types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { RemoveWorktreeResult } from '#shared/worktree/create-types'
 import { waitForPendingWorktreeRemoval as joinPendingWorktreeRemoval } from './worktree-removal-settlement'
 
 type DeferredResume = {

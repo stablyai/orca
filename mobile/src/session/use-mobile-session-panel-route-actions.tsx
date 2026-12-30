@@ -75,7 +75,7 @@ export function useMobileSessionPanelRouteActions(
         : createTabAgentOptions.map((option) => ({
             id: `agent:${option.agent}`,
             label: option.label,
-            hint: t('session.usePanelRouteActions.newSessionHint', 'New agent session'),
+            hint: t('session.usePanelRouteActions.newSessionHint', 'New agent thread'),
             icon: Bot,
             onPress: () => {
               const delivery = pendingDiffNotesDelivery
@@ -119,7 +119,7 @@ export function useMobileSessionPanelRouteActions(
       return
     }
     const descriptor = panelRouteDescriptor(action.panel)
-    return router.push({
+    router.push({
       pathname: descriptor.pathname,
       params: {
         hostId,

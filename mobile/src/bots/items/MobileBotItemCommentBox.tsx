@@ -27,7 +27,6 @@ import { useMobileNativeChatComposerMenu } from '../../session/native-chat/compo
 import { useMobileNativeChatMentionBots } from '../../session/native-chat/composer/menus/use-mobile-native-chat-mention-bots'
 import { shownDictationPreview } from '../../session/native-chat/composer/menus/mobile-native-chat-bot-mention-display'
 import { useMobileNativeChatWorkspaceCatalog } from '../../session/native-chat/composer/attachments/use-mobile-native-chat-workspace-catalog'
-import { useRouteShown } from '../../navigation/route-shown'
 import { useRouteCapability } from '../../worktree/execution-hosts/use-route-capability'
 import { ComposerSendButton } from '../../components/composer-input/ComposerSendButton'
 import { InputFocusBackdrop } from '../../components/composer-input/InputFocusBackdrop'
@@ -58,12 +57,11 @@ import { BotItemCommentMicContext } from './bot-item-comment-mic'
 import { mobileBotItemCommentBoxStylesSheet as stylesSheet } from './MobileBotItemCommentBox.styles'
 import { MobileBotItemReplyQuote } from './MobileBotItemReplyQuote'
 import { useBotDraftImages } from '../core/use-bot-draft-images'
+import { botItemAskCardKey } from './bot-item-ask-card-drafts'
 import {
-  botItemCommentDraftKey,
-  botItemCommentScope,
+  botItemCommentEditor,
   botItemCommentDrafts as drafts,
-  useBotItemCommentDraft,
-  writeBotItemCommentDraft
+  useBotItemCommentDraft
 } from './bot-item-comment-drafts'
 import { botItemHeldAnswersLimitNotice } from './bot-item-held-answers-notice'
 import { useMobileNativeChatHiddenCharacters } from '../../session/native-chat/composer/hidden-characters/use-mobile-native-chat-hidden-characters'
@@ -128,26 +126,23 @@ export function MobileBotItemCommentBox({
   const inputStyles = useThemedStyles(inputStylesSheet)
   const t = useMobileTranslation()
   const mic = useContext(BotItemCommentMicContext)
-  const key = botItemCommentDraftKey(hostKey, item.uid)
-  const shown = useRouteShown() && !boxHidden
-  const text = useBotItemCommentDraft(key, shown)
+  const key = botItemAskCardKey(hostKey, bot.id, item.uid)
+  const text = useBotItemCommentDraft(key)
+  const editor = useMemo(() => botItemCommentEditor(key), [key])
   const quote = question && !replyMark.hidden ? question : null
   const [refusal, setRefusal] = useState<{ text: string; message: string } | null>(null)
-  if (refusal && refusal.text !== text) {
-    setRefusal(null)
-  }
-  const error = refusal?.message
-  const refuse = (message: string) => setRefusal({ text, message })
+  const error = refusal?.text === text ? refusal.message : null
   const cancelRef = useRef<HostInstance>(null)
   const setText = useCallback(
     (next: string) => {
       setRefusal(null)
-      writeBotItemCommentDraft(key, next)
+      editor.write(next)
     },
-    [key]
+    [editor]
   )
-  const editText = useCallback(
-    (edit: (draft: string) => string) => setText(edit(drafts.get(key) ?? '')),
+  // A late transcript lands in this item's draft even after the box closed.
+  const insertDictation = useCallback(
+    (insert: (draft: string) => string) => setText(insert(drafts.get(key) ?? '')),
     [setText, key]
   )
   const boxRef = useRef<HostInstance>(null)
@@ -202,19 +197,20 @@ export function MobileBotItemCommentBox({
     },
     focusField: () => input.current?.focus()
   })
-  const scope = botItemCommentScope(key)
+  const scope = `bot-item-comment:${key}`
   const { focused, fieldFocusProps } = useMobileComposerFocus(scope)
   const dictation = useMobileNativeChatComposerDictation({
     draftScopeKey: scope,
     value: text,
-    insertDictation: editText,
+    insertDictation,
+    captureAway: editor.capture,
     placeCaret: menu.placeCaret
   })
   const photos = useBotDraftImages({
     client,
-    draftKey: key,
+    draftKey: item.uid,
     sessionId: attachTo,
-    editText,
+    editText: (change) => setText(change(drafts.get(key) ?? '')),
     showToast
   })
   const micActive = mic?.micActive ?? false
@@ -227,6 +223,7 @@ export function MobileBotItemCommentBox({
     online && (text.trim().length > 0 || photos.images.length > 0) && !photos.uploading && !micLive
   const send = () => {
     if (canSend) {
+      const refuse = (message: string) => setRefusal({ text, message })
       let skills: BotItemCommentSkill[]
       try {
         skills = sentBotItemCommentSkills(text, pickedSkills.get(key) ?? NO_SKILLS, bot.agent)

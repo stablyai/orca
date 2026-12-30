@@ -36,7 +36,7 @@ const loadMarkdownParser = memoizeSuccessfulLoad((): Promise<MarkdownParser> =>
   Promise.all([
     import('unified'),
     import('remark-parse'),
-    import('../../shared/comment-markdown-parse-plugins')
+    import('#shared/comment-markdown-parse-plugins')
   ]).then(([{ unified }, { default: remarkParse }, { commentMarkdownParsePlugins }]) => {
     const processor = unified().use(remarkParse).use(commentMarkdownParsePlugins)
     return (markdown: string): MdNode => processor.runSync(processor.parse(markdown), markdown)
@@ -301,7 +301,8 @@ function blockNode(node: MdNode, context: ConversionContext): AdfNode[] {
 }
 
 /** Converts Markdown typed in Orca into the ADF document Jira Cloud (REST v3) stores. */
-export async function markdownToAdf(markdown: string): Promise<AdfNode> {
+export async function markdownToAdf(input: string): Promise<AdfNode> {
+  const markdown = input.replace(/\r\n?/g, '\n')
   const parse = await loadMarkdownParser()
   const root = parse(markdown)
   const context: ConversionContext = {

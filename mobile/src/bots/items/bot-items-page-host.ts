@@ -10,7 +10,6 @@ import {
   useSyncExternalStore,
   type ReactNode
 } from 'react'
-import { useRouteShown } from '../../navigation/route-shown'
 import type { BotPanelOpen } from '../panel/MobileBotPanel'
 import { subscribeToNothing } from '../../../../src/shared/collections/subscribe-to-nothing'
 
@@ -158,23 +157,21 @@ export function useBotItemsPageInFront(key: string | null): boolean {
 
 const ITEM_ONLY_COVER_MS = 8000
 
-/** An item from another chat can arrive late. Keep that chat covered, with a way back. */
-export function useCoverUntilBotItemsPage(pageKey: string, requested: boolean, fromChat = false) {
-  const [coverBot, setCoverBot] = useState<boolean | 'slow' | 'failed'>(requested)
-  // The incoming item mounts before its slide has hidden the destination chat.
-  const shown = useRouteShown()
-  const itemInFront = useBotItemsPageInFront(coverBot && !shown ? pageKey : null)
-  if (coverBot && (itemInFront || !requested)) {
+/** Uncover once, even if the user later opens the underlying chat. Bound the wait for unavailable pages. */
+export function useCoverUntilBotItemsPage(pageKey: string, requested: boolean) {
+  const [coverBot, setCoverBot] = useState(requested)
+  const itemInFront = useBotItemsPageInFront(coverBot ? pageKey : null)
+  if (coverBot && itemInFront) {
     setCoverBot(false)
   }
   useEffect(() => {
-    if (coverBot !== true) {
+    if (!coverBot) {
       return
     }
-    const timer = setTimeout(() => setCoverBot(fromChat ? 'slow' : false), ITEM_ONLY_COVER_MS)
+    const timer = setTimeout(() => setCoverBot(false), ITEM_ONLY_COVER_MS)
     return () => clearTimeout(timer)
-  }, [coverBot, fromChat])
-  return [coverBot, setCoverBot] as const
+  }, [coverBot])
+  return coverBot
 }
 
 /** A pushed page's side: its Back, while it is mounted. */
