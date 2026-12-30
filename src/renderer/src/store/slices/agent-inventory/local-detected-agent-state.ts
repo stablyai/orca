@@ -95,9 +95,9 @@ export const createLocalDetectedAgentState: LocalDetectedAgentStateCreator = (se
       const contextKey = localAgentInventoryContextKey(context, includeDisabled)
       const hostScopeKey = localAgentInventoryHostScopeKey(context, includeDisabled)
       const existing = get().localDetectedAgentIdsByContext[contextKey]
-      const usable = existing?.length && !lifecycle.failedDetectContextKeys.has(contextKey)
+      const healthy = existing != null && !hasLocalAgentInventoryFailed(contextKey, existing)
       // A click never rides a check main may refuse, nor settles for the empty list one left.
-      if (wakeWslDistro && !usable && isWslPreflightContext(context)) {
+      if (wakeWslDistro && (!healthy || !existing.length) && isWslPreflightContext(context)) {
         const wake = { wakeWslDistro }
         return refreshLocalAgentInventory(set, get, lifecycle, worktreeId, includeDisabled, wake)
       }
@@ -108,7 +108,7 @@ export const createLocalDetectedAgentState: LocalDetectedAgentStateCreator = (se
         }
         return inflightRefresh
       }
-      if (existing != null && !hasLocalAgentInventoryFailed(contextKey, existing)) {
+      if (healthy) {
         if (!isolatedInventory) {
           lifecycle.detectedContextKey = contextKey
           const state = get()
@@ -198,23 +198,27 @@ export const createLocalDetectedAgentState: LocalDetectedAgentStateCreator = (se
             requestGeneration === lifecycle.localDetectionGeneration &&
             lifecycle.detectPromises.get(contextKey) === pending
           ) {
-            lifecycle.failedDetectContextKeys.add(contextKey)
+            const fallback = existing ?? []
+            if (existing == null) {
+              lifecycle.failedDetectContextKeys.add(contextKey)
+            }
             markLocalAgentRefusal(lifecycle, contextKey, error)
             const exposeToLegacy = lifecycle.legacyDetectContextKey === contextKey
             if (exposeToLegacy) {
               lifecycle.legacyDetectContextKey = null
             }
             set((state) => ({
-              ...(exposeToLegacy ? { detectedAgentIds: [], isDetectingAgents: false } : {}),
+              ...(exposeToLegacy ? { detectedAgentIds: fallback, isDetectingAgents: false } : {}),
               localDetectedAgentIdsByContext: {
                 ...state.localDetectedAgentIdsByContext,
-                [contextKey]: []
+                [contextKey]: fallback
               },
               isDetectingLocalAgentsByContext: contextEviction.removeLocalAgentContextEntry(
                 state.isDetectingLocalAgentsByContext,
                 contextKey
               )
             }))
+            return fallback
           }
           return []
         })
