@@ -3177,6 +3177,10 @@
       "saveVideo": "儲存影片",
       "videoSaved": "已儲存影片"
     },
+    "markdownDocLink": {
+      "ambiguous": "有多個文件符合 {{target}}",
+      "notFound": "找不到文件：{{target}}"
+    },
     "markdownFileLink": {
       "openFailed": "無法開啟 {{path}}",
       "timedOut": "開啟 {{path}} 逾時",

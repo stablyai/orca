@@ -3019,6 +3019,10 @@
       "restore": "Restore",
       "copyMyEdits": "Copy my edits"
     },
+    "markdownDocLink": {
+      "ambiguous": "More than one document matches {{target}}",
+      "notFound": "Document not found: {{target}}"
+    },
     "markdownFileLink": {
       "openFailed": "Couldn't open {{path}}",
       "timedOut": "Timed out opening {{path}}",

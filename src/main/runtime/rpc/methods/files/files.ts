@@ -314,7 +314,7 @@ export const FILE_METHODS = [
   defineMethod({
     name: 'files.listMarkdownDocuments',
     ...notShared('workspace'),
-    callers: { phone: 'refused', teammate: MEMBER_SCOPED },
+    callers: { phone: 'execution-host', teammate: MEMBER_SCOPED },
     params: WorktreeSelector,
     handler: async (params, { runtime }) => runtime.listRuntimeMarkdownDocuments(params.worktree)
   }),

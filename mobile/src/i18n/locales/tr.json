@@ -3181,6 +3181,10 @@
       "saveVideo": "Videoyu kaydet",
       "videoSaved": "Video kaydedildi"
     },
+    "markdownDocLink": {
+      "ambiguous": "Birden fazla belge {{target}} ile eşleşiyor",
+      "notFound": "Belge bulunamadı: {{target}}"
+    },
     "markdownFileLink": {
       "openFailed": "{{path}} açılamadı",
       "timedOut": "{{path}} açılırken zaman aşımına uğradı",

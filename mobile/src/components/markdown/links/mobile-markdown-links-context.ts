@@ -4,6 +4,14 @@ import type { NativeChatFileLinkExistence } from '../../../../../src/shared/nati
 import type { BotWorkTopic } from '../../../../../src/shared/bots/settings/bot-work-intro'
 import type { GitHubRepoReference } from '../../../../../src/shared/github/markdown/github-reference-links'
 
+/** Where a document's `[[wikilinks]]` lead. */
+export type MobileMarkdownDocLinks = {
+  /** Whether the target names exactly one document. */
+  opens: (target: string) => boolean
+  /** Opens the document, or tells the reader why it cannot. */
+  open: (target: string) => void
+}
+
 /** What a chat or file preview knows about its workspace for links in its text; absent elsewhere. */
 export type MobileMarkdownLinks = {
   /** Null until the workspace's folder is known; paths then link without a check. */
@@ -16,6 +24,8 @@ export type MobileMarkdownLinks = {
   openItem: ((number: number) => void) | null
   /** Opens the chat's bot's settings, for Orca's own link to them; absent likewise. */
   openBotSettings?: ((topic: BotWorkTopic) => void) | null
+  /** Links `[[wikilinks]]`; without it they stay text. */
+  docLinks?: MobileMarkdownDocLinks | null
 }
 
 export const MobileMarkdownLinksContext = createContext<MobileMarkdownLinks | null>(null)

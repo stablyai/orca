@@ -1,10 +1,8 @@
 import type React from 'react'
 import type { Editor } from '@tiptap/react'
 import type { MarkdownDocument } from '../../../../../../shared/file-listing/file-document'
-import {
-  getMarkdownDocCompletionTarget,
-  stripMarkdownExtension
-} from '../../markdown/documents/markdown-doc-links'
+import { stripMarkdownExtension } from '#shared/markdown/markdown-doc-links'
+import { getMarkdownDocCompletionTarget } from '../../markdown/documents/markdown-doc-links'
 
 export type DocLinkMenuState = {
   query: string

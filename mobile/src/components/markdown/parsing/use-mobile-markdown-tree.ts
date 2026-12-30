@@ -1,6 +1,7 @@
 import type { EmphasisData, Root } from 'mdast'
 import { useMemo, useRef } from 'react'
 import { linkGitHubReferences } from '../../../../../src/shared/github/markdown/github-reference-links'
+import { linkMarkdownDocLinks } from '../../../../../src/shared/markdown/markdown-doc-links'
 import type { MobileMarkdownLinks } from '../links/mobile-markdown-links-context'
 import {
   linkNativeChatFilePaths,
@@ -98,6 +99,8 @@ export type MobileMarkdownTreeLinks = {
   githubRepo: MobileMarkdownLinks['githubRepo'] | undefined
   slackMentions?: boolean
   slackPeople?: ChatPeople | null
+  /** Links `[[wikilinks]]`. */
+  docLinks?: boolean
 }
 
 function isStarredEmphasis(node: { type: string; data?: EmphasisData }): boolean {
@@ -120,7 +123,8 @@ export function useMobileMarkdownTree(
     fileLinkRootName,
     githubRepo,
     slackMentions = false,
-    slackPeople = null
+    slackPeople = null,
+    docLinks = false
   }: MobileMarkdownTreeLinks,
   documentImages = false
 ): {
@@ -143,6 +147,9 @@ export function useMobileMarkdownTree(
       } else if (slackPeople) {
         showSlackMentionTokens(tree, slackPeople, mentionNode)
       }
+      if (docLinks) {
+        linkMarkdownDocLinks(tree)
+      }
       // Same order as desktop: file links first, so a path's `#` never becomes an issue link.
       if (fileLinkExists) {
         linkNativeChatFilePaths(tree, fileLinkExists, false, fileLinkRootName)
@@ -151,7 +158,7 @@ export function useMobileMarkdownTree(
         linkGitHubReferences(tree, githubRepo === 'qualified-only' ? null : githubRepo)
       }
     },
-    [fileLinkExists, fileLinkRootName, githubRepo, slackMentions, slackPeople]
+    [docLinks, fileLinkExists, fileLinkRootName, githubRepo, slackMentions, slackPeople]
   )
   // Streaming text grows a little each frame; blocks it finished earlier are not parsed again.
   const cache = useRef<MobileMarkdownTreeCache | null>(null)

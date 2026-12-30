@@ -1,4 +1,4 @@
-import { splitMarkdownDocLinkText } from '../../markdown/documents/markdown-doc-links'
+import { splitMarkdownDocLinkText } from '#shared/markdown/markdown-doc-links'
 import type { MarkdownTocItem } from '../../markdown/navigation/markdown-table-of-contents'
 import { foldWhitespace } from '../../../../../../shared/text/whitespace-folding'
 

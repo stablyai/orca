@@ -2,11 +2,10 @@ import { describe, expect, it } from 'vitest'
 import type { MarkdownDocument } from '../../../../../../shared/file-listing/file-document'
 import {
   formatMarkdownDocLink,
-  getMarkdownDocCompletionTarget,
   getMarkdownDocumentIndex,
-  resolveMarkdownDocLink,
   splitMarkdownDocLinkText
-} from './markdown-doc-links'
+} from '#shared/markdown/markdown-doc-links'
+import { getMarkdownDocCompletionTarget, resolveMarkdownDocLink } from './markdown-doc-links'
 
 function markdownDocument(relativePath: string): MarkdownDocument {
   const basename = relativePath.slice(relativePath.lastIndexOf('/') + 1)

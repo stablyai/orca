@@ -3,7 +3,7 @@ import 'katex/dist/katex.min.css'
 import '@/assets/markdown-preview.css'
 import { useCallback, useMemo, useState, type RefObject } from 'react'
 import { Collapse, HorizontalCollapse } from '@/components/ui/collapse'
-import { parseMarkdownDocLinkHref } from '../../markdown/documents/markdown-doc-links'
+import { parseMarkdownDocLinkHref } from '#shared/markdown/markdown-doc-links'
 import { extractFrontMatter } from '../../../../../../shared/markdown/markdown-front-matter'
 import { markdownFrontMatterInner } from '../../markdown/source-scanning/markdown-frontmatter'
 import {

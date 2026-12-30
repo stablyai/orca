@@ -1,5 +1,5 @@
 import type { editor, IDisposable, IRange } from 'monaco-editor'
-import { getMarkdownDocLinkTarget } from '../../markdown/documents/markdown-doc-links'
+import { getMarkdownDocLinkTarget } from '#shared/markdown/markdown-doc-links'
 import {
   createMarkdownFenceRangeCursor,
   getMarkdownFenceRanges
