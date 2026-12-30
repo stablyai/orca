@@ -29,6 +29,7 @@ import {
   recoveryTrackerKey,
   DEFAULT_ACCOUNT_COOLDOWN_MS
 } from '../../../shared/settings/account-fallback-cooldowns'
+import { CLAUDE_NO_PLAN_COOLDOWN_MS } from '#shared/agent-usage/rate-limits/usage-sign-out'
 import type { RateLimitService } from '../../rate-limits/service/rate-limit-service'
 import * as chain from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
 export const isEligibleSwitchChain = chain.isEligibleSwitchChain
@@ -100,6 +101,37 @@ export function resolveManagedCutSourceKey(
   return cut.launchedAccountId && hostAccounts.some((a) => a.id === cut.launchedAccountId)
     ? cut.launchedAccountId
     : undefined
+}
+
+/** Skips an account without a plan until a reading shows room, a person picks it, or a day passes. */
+export function recordNoSubscriptionCooldown(
+  provider: OrderedAccountProvider,
+  accountId: string,
+  refusedAt: number,
+  now: number,
+  deps: {
+    settings: () => AccountSwitchSettings
+    saveState: (patch: AccountSwitchStatePatch) => void
+  }
+): void {
+  const payer = codec.hostCooldownPayer(provider, accountId)
+  const key = payer && codec.encodeAccountCooldownKey(provider, payer)
+  if (!key) {
+    return
+  }
+  const patch = applyManagedCooldownUpdates(
+    deps.settings(),
+    provider,
+    {
+      explicit: { [key]: refusedAt + CLAUDE_NO_PLAN_COOLDOWN_MS },
+      guessed: {},
+      refusedAt: { [key]: refusedAt }
+    },
+    now
+  )
+  if (patch) {
+    deps.saveState(patch)
+  }
 }
 
 /** Records valid source cooldowns idempotently without consuming handled IDs; returns updated settings. */
