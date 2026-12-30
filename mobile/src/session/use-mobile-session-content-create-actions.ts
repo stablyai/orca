@@ -1,7 +1,6 @@
 import type { MobileSessionGroups } from './mobile-session-groups'
 import { WorkspacePeerContext } from '../navigation/workspace-peer-route'
 import { useContext, useLayoutEffect, useRef } from 'react'
-import { Keyboard } from 'react-native'
 import { createNonSecureContextUuid as createBrowserPageId } from '../../../src/shared/identifiers/non-secure-context-uuid'
 import { isBlankBrowserUrl, normalizeBrowserUrl } from '../browser/pane-view/browser-url'
 import { markNewBrowserTabForAddressFocus } from '../browser/pane-view/new-browser-tab-address-focus'
@@ -200,7 +199,6 @@ export function useMobileSessionContentCreateActions(
     setCreateError('')
     const dropPending = () => dropPendingTab(setPendingTab, provisionalPageId)
     if (!tappedLink) {
-      Keyboard.dismiss()
       setPendingTab({
         key: provisionalPageId,
         type: 'browser',

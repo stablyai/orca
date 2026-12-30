@@ -1,5 +1,4 @@
 import type { MobileSessionTerminalCreateScope } from './mobile-session-terminal-create-scope'
-import { Keyboard } from 'react-native'
 import type { RpcSuccess } from '../../../transport/rpc/rpc-wire-types'
 import { sessionTabCreateTerminal } from '../../../session/tabs/mobile-session-tab-write-operations'
 import { triggerError, triggerSelection } from '../../../platform/haptics/haptics'
@@ -115,8 +114,6 @@ export function useMobileSessionTerminalCreateActions(scope: MobileSessionTermin
     setCreating(true)
     setCreateError('')
     if (!sourceFork) {
-      // The tab in front is no longer the one being typed into.
-      Keyboard.dismiss()
       setPendingTab({
         key: clientMutationId,
         type: 'terminal',

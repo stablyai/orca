@@ -1,6 +1,6 @@
 import type { MobileSessionGroups } from './mobile-session-groups'
-import { memo, useContext, useState } from 'react'
-import { View, Text, Pressable } from 'react-native'
+import { memo, useContext, useEffect, useState } from 'react'
+import { Keyboard, View, Text, Pressable } from 'react-native'
 import { AlertTriangle, X } from 'lucide-react-native'
 import { SessionDockColumn } from './SessionDockColumn'
 import { SidebarPageDragContext } from './tabs/sidebar-page-drag'
@@ -172,7 +172,7 @@ export const MobileSessionContentRow = memo(function MobileSessionContentRow({
   )
 })
 
-// Keeps every touch from the tab under it, which is no longer the one in front.
+// Keeps typing and touches from the tab under it, which is no longer the one in front.
 function PendingTabPage({
   tab,
   terminals
@@ -182,6 +182,7 @@ function PendingTabPage({
 }) {
   const styles = useThemedStyles(stylesSheet)
   const theme = terminals[0]?.terminalTheme?.theme ?? DEFAULT_TERMINAL_THEME
+  useEffect(() => Keyboard.dismiss(), [])
   return (
     <View
       style={[
