@@ -142,6 +142,10 @@ export class ResolvedWorktreeCatalog {
     return { worktrees, platformByRepoId }
   }
 
+  isCurrent(): boolean {
+    return this.cache.isCurrent(getWorktreeScanMutationRevision())
+  }
+
   /** A warm fleet snapshot already answers any selector for free, so scoped scanning must yield to it. */
   isFresh(): boolean {
     return this.cache.isFresh(getWorktreeScanMutationRevision())
