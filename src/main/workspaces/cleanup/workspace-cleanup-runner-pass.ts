@@ -79,7 +79,6 @@ export async function runWorkspaceCleanupRemovalPass(args: {
       removeWorkspacesForCleanup({
         runtime: args.runtime,
         store: args.store,
-        historyDirectory: args.historyDirectory,
         globalRules: args.globalRules,
         removals,
         now: () => Date.now(),
