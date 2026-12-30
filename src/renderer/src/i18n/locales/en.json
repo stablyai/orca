@@ -29346,6 +29346,9 @@
       "moreActionsFor": "More actions for {{label}}",
       "remove": "Remove…"
     },
+    "usage": {
+      "otherAccount": "Other account"
+    },
     "usageRead": {
       "updatesOnRun": "Updates the next time {{agent}} runs.",
       "reading": "Reading usage…",
