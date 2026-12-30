@@ -60,8 +60,7 @@ export function resolveRemoteReplyTimeoutMs(
   timeoutMs: number,
   explicit?: { timeoutMs?: number }
 ): number | undefined {
-  const replyTimeoutMs =
-    method === 'projectHostSetup.clone' ? PROJECT_CLONE_TIMEOUT_MS : googleDownloadTimeoutMs(method)
+  const replyTimeoutMs = extendedReplyTimeoutMs(method)
   return replyTimeoutMs > 0 && explicit?.timeoutMs === undefined
     ? Math.max(replyTimeoutMs, timeoutMs)
     : undefined
@@ -73,10 +72,13 @@ export function resolveLocalReplyTimeoutMs(
   timeoutMs: number,
   explicit?: { timeoutMs?: number }
 ): number {
-  return explicit?.timeoutMs ?? Math.max(googleDownloadTimeoutMs(method), timeoutMs)
+  return explicit?.timeoutMs ?? Math.max(extendedReplyTimeoutMs(method), timeoutMs)
 }
 
-function googleDownloadTimeoutMs(method: string): number {
+function extendedReplyTimeoutMs(method: string): number {
+  if (method === 'projectHostSetup.clone') {
+    return PROJECT_CLONE_TIMEOUT_MS
+  }
   return method === 'google.gmail.attachment' || method === 'google.drive.download'
     ? GOOGLE_DOWNLOAD_TIMEOUT_MS
     : 0

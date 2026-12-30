@@ -34,6 +34,7 @@ import {
   type LookAroundRun
 } from '../automations/bot-background-run-history'
 import { usageLimitedUntil } from '../look-around/bot-look-around-failures'
+import { botGroupTurnWords } from '../groups/bot-group-turn-words'
 import { isUntaggedUserMessage, ownerOnlyTurns } from '../turns/bot-turn-rows'
 
 /** A tidy-up still going after this long awake is stopped and recorded as failed. */
@@ -304,9 +305,10 @@ export function ownerChatLines(
       body.role,
       nativeChatProseToMarkdown(body.blocks)
     ).trim()
-    return text && (owner || reply)
-      ? [{ by: owner ? ('owner' as const) : ('bot' as const), text }]
-      : []
+    if (!text || !(owner || reply)) {
+      return []
+    }
+    return [owner ? { by: 'owner', text: botGroupTurnWords(text) } : { by: 'bot', text }]
   })
 }
 

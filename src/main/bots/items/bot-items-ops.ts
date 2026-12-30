@@ -18,6 +18,7 @@ const BOT_ITEMS_READ_OPS = [
   'activeCleanupHolds',
   'reportFact',
   'itemSlackOrigin',
+  'titleWhen',
   'madeActsFor',
   'slackIntentsDirty',
   'slackIntentsDirtyPage',
@@ -47,6 +48,7 @@ const BOT_ITEMS_READ_OPS = [
 
 const BOT_ITEMS_WRITE_OPS = [
   'ackSlackIntent',
+  'setSlackIntentCard',
   'retireSlackIntents',
   'reconcileSlackIntents',
   'add',

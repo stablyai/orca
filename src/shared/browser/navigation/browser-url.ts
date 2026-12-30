@@ -241,9 +241,22 @@ export function buildSearchUrl(
   return `${SEARCH_ENGINE_URLS[engine]}${encodeWellFormedURIComponent(query)}`
 }
 
-export function looksLikeSearchQuery(input: string): boolean {
+function hasDottedHostQueryBeforeSpace(input: string, firstSpace: number): boolean {
+  const queryIndex = input.indexOf('?')
+  const fragmentIndex = input.indexOf('#')
   return (
-    input.includes(' ') ||
+    queryIndex !== -1 &&
+    queryIndex < firstSpace &&
+    (fragmentIndex === -1 || firstSpace < fragmentIndex) &&
+    CJK_DOTTED_HOST_URL_PATTERN.test(input.slice(0, queryIndex)) &&
+    /(?:^|&)[^\s&=]+=/.test(input.slice(queryIndex + 1, firstSpace))
+  )
+}
+
+export function looksLikeSearchQuery(input: string): boolean {
+  const firstSpace = input.indexOf(' ')
+  return (
+    (firstSpace !== -1 && !hasDottedHostQueryBeforeSpace(input, firstSpace)) ||
     SHORT_DOTTED_NUMBER_PATTERN.test(input) ||
     NUMERIC_FRACTION_PATTERN.test(input) ||
     isTypedNumberPair(input) ||

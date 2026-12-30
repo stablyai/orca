@@ -86,6 +86,7 @@ export function applyLocalTargetReading(
     !next.weekly &&
     failureKind !== 'stale-token' &&
     failureKind !== 'missing-credentials' &&
+    failureKind !== 'no-subscription' &&
     previous?.status === 'ok' &&
     isSameUsageSlot(previous.usageMetadata?.readingAccount, next.usageMetadata?.attemptedAccount)
   ) {

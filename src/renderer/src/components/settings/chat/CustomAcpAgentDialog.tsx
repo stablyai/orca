@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { createContext, useContext, useEffect, useId, useRef, useState } from 'react'
 import { ChevronRight } from 'lucide-react'
 import {
   customAcpAgentIdFromName,
@@ -31,6 +31,11 @@ import {
 
 import { CustomAcpAdvancedFields } from './CustomAcpAdvancedFields'
 import { CustomAcpProbeSection } from './CustomAcpProbeSection'
+import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
+
+export const CustomAgentDirtyContext = createContext<((dirty: boolean) => void) | undefined>(
+  undefined
+)
 
 type CustomAcpAgentDialogProps = {
   open: boolean
@@ -233,13 +238,21 @@ export function CustomAcpAgentForm({
   const [error, setError] = useState<string | null>(null)
   const [advancedOpen, setAdvancedOpen] = useState(() => hasCustomAcpAdvancedFields(initial))
   const mountedRef = useRef(true)
+  const [initialForm] = useState(() => initialCustomAcpAgentFormState(initial))
+  const onDirtyChange = useContext(CustomAgentDirtyContext)
 
   useEffect(() => {
     mountedRef.current = true
     return () => {
       mountedRef.current = false
+      onDirtyChange?.(false)
     }
-  }, [])
+  }, [onDirtyChange])
+  useEffect(() => {
+    const current = { ...form, idTouched: false }
+    const baseline = { ...initialForm, idTouched: false }
+    onDirtyChange?.(JSON.stringify(current) !== JSON.stringify(baseline))
+  }, [form, initialForm, onDirtyChange])
 
   const otherIds = isEditing ? existingIds.filter((id) => id !== initial?.id) : existingIds
   const derivedId =
@@ -377,18 +390,29 @@ export function CustomAcpAgentDialog({
   target,
   onSave
 }: CustomAcpAgentDialogProps): React.JSX.Element {
+  const [dirty, setDirty] = useState(false)
+  const guardOutsideDismiss = preventOutsideDismissWhenDirty(() => dirty)
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       {open ? (
-        <DialogContent surface="security" scrollable className="sm:max-w-lg">
-          <CustomAcpAgentForm
-            key={initial?.id ?? 'new'}
-            initial={initial}
-            existingIds={existingIds}
-            target={target}
-            onSave={onSave}
-            onClose={() => onOpenChange(false)}
-          />
+        <DialogContent
+          surface="security"
+          scrollable
+          className="sm:max-w-lg"
+          onPointerDownOutside={guardOutsideDismiss}
+          onInteractOutside={guardOutsideDismiss}
+        >
+          <CustomAgentDirtyContext.Provider value={setDirty}>
+            <CustomAcpAgentForm
+              key={initial?.id ?? 'new'}
+              initial={initial}
+              existingIds={existingIds}
+              target={target}
+              onSave={onSave}
+              onClose={() => onOpenChange(false)}
+            />
+          </CustomAgentDirtyContext.Provider>
         </DialogContent>
       ) : null}
     </Dialog>

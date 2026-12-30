@@ -31,7 +31,11 @@ export type ClientOnlyUnverifiableInspection = {
   foregroundExitWatched?: never
   idleShellProven?: never
   foregroundCommandLines?: never
+  codexAccount?: never
 }
+
+/** Account ids; null is the system default. */
+export type TerminalCodexAccount = { launchId: string | null; selectedId: string | null }
 
 /** Compatibility-shaped host/local inspection returned by the inspect RPC. */
 export type HostProcessInspection = {
@@ -50,6 +54,8 @@ export type HostProcessInspection = {
   idleShellProven?: true
   /** Observed argv strings of live foreground process(es) when the host read them; absent on older hosts or when unreadable. */
   foregroundCommandLines?: readonly string[]
+  /** Which Codex account the terminal started on and which its lane now selects; absent when not recorded, for teammates and on older hosts. */
+  codexAccount?: TerminalCodexAccount
   verdict?: never
   reason?: never
 }
