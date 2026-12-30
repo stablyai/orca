@@ -17,9 +17,13 @@ export function thisComputerKey(): string | undefined {
  * refused token, so within that renewal's limits. Never rejects.
  */
 export async function tellComputerKey(call: BotInviteCloudCall | null): Promise<void> {
-  await call?.(async (_token, _origin, session) => {
-    if (session.computerKey !== servedKey) {
-      throw new OrcaCloudRequestError(401)
-    }
-  }).catch(() => {})
+  try {
+    await call?.(async (_token, _origin, session) => {
+      if (session.computerKey !== servedKey) {
+        throw new OrcaCloudRequestError(401)
+      }
+    })
+  } catch {
+    // Told at the next register or renewal.
+  }
 }
