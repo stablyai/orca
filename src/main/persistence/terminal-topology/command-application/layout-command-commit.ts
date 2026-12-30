@@ -4,6 +4,7 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execu
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import type {
+  CommandOf,
   LayoutApplyOutcome,
   LayoutCommand,
   LayoutCommandResult,
@@ -125,6 +126,29 @@ function withMovedPaneRecords(
       committed.rollback?.()
     }
   }
+}
+
+export function unchangedPaneStart(
+  hostIds: readonly WorkspaceSessionPartitionId[],
+  command: CommandOf<'startPane'>,
+  context: TerminalTopologyCommitContext,
+  live: LayoutLiveContext
+): PaneLayoutChange<LayoutApplyOutcome> | undefined {
+  let routed: PaneLayoutChange<LayoutApplyOutcome> | undefined
+  for (const hostId of hostIds) {
+    const { change } = changeIn(hostId, command, context, live)
+    if (
+      !change.value.ok ||
+      change.session !== null ||
+      change.views !== undefined ||
+      change.effects?.stopPtyIds.length ||
+      change.effects?.stoppedPtys?.length
+    ) {
+      return undefined
+    }
+    routed ??= change
+  }
+  return routed
 }
 
 export function commitLayoutCommand(

@@ -70,6 +70,8 @@ export type TelemetrySettings = {
     day: number
     counts: EventProps<'agy_account_result'>['counts']
   }
+  /** UTC day `managed_agent_update` last reported each agent, trigger and result. */
+  managedAgentUpdateDays?: Record<string, number>
   /** Picker accepts counted for one UTC day, sent as daily rows once that day ends. */
   pickerAccepts?: {
     day: number

@@ -24,6 +24,7 @@ import type * as accountTypes from '../../../shared/agent-accounts/antigravity/a
 import * as signInFailure from '../login/antigravity-sign-in-failure'
 import { agyLoginAnswer, agyLoginLink } from '../login/antigravity-sign-in-url'
 import { HOST_COPY } from '../../../shared/host-copy/host-copy'
+import * as reasons from '../../telemetry/sign-in-failure'
 import * as signInTelemetry from '../../telemetry/account-sign-in-telemetry'
 
 // Google's sign-in page stays usable about this long.
@@ -42,8 +43,8 @@ type Flow = {
   ended: AbortController
   done: Promise<void>
   attempt: ReturnType<typeof signInTelemetry.createSignInAttempt>
+  reason?: reasons.SignInReason
   refused?: boolean
-  reason?: signInTelemetry.SignInReason
   plan?: signInFailure.PlanResponse
   link?: string
   hostOpenedBrowser?: boolean
@@ -91,7 +92,7 @@ function publish(
     antigravityChatSignIn.set({ ...value, auth: auth ?? value.auth, flow })
   }
   if (settled(next.phase)) {
-    current.attempt.finish(outcome, current.reason ?? 'unknown', current.plan === 'single')
+    current.attempt.finish(outcome, current.reason, current.plan === 'single')
     current.ended.abort()
   }
 }
@@ -159,12 +160,16 @@ async function runFlow(current: Flow, host: AntigravityChatSignInHost): Promise<
       publish(current, { phase: 'failed', ...failure }, undefined, outcome)
     }
   } catch (error) {
+    const reason = reasons.signInReason(error)
+    if (reason !== 'unknown') {
+      current.reason = reason
+    }
     if (!current.ended.signal.aborted) {
       const message =
         (!host.profile && error instanceof Error && error.message) || signInFailure.SIGN_IN_FAILED
       console.warn('[antigravity] agy sign-in failed:', message)
       const outcome = signInTelemetry.classifySignInError(error)
-      if (outcome === 'refused') {
+      if (outcome === 'refused' && current.reason === 'launch_failed') {
         current.reason = 'unknown'
       }
       publish(current, { phase: 'failed', error: message }, undefined, outcome)
@@ -173,7 +178,7 @@ async function runFlow(current: Flow, host: AntigravityChatSignInHost): Promise<
     clearTimeout(deadline)
     current.attempt.finish(
       'error',
-      signedIn ? 'save_failed' : (current.reason ?? 'unknown'),
+      current.reason ?? (signedIn ? 'save_failed' : 'unknown'),
       current.plan === 'single'
     )
     current.ended.abort()
@@ -220,7 +225,10 @@ async function logIn(
     const exit = fallback ? await run(['acp', ...acp, '--login']) : login
     const failure = signInFailure.agyLoginExitFailureInfo(exit, proxyFallbackReason, current.plan)
     current.refused = failure?.refused
-    current.reason = failure?.reason
+    current.reason =
+      exit && failure?.reason === 'unknown' && !failure.refused
+        ? reasons.loginFailureReason(exit.tail)
+        : failure?.reason
     return failure?.info ?? null
   }
 }

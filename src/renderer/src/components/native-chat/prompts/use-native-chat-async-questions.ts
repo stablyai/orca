@@ -251,11 +251,10 @@ export function useNativeChatAsyncQuestions({
       ownerKey
     ]
   )
-  const promptForQueue = useCallback(
-    (texts?: readonly string[]) => aggregate(contributors, texts),
-    [aggregate, contributors]
+  const prompt = useMemo(
+    () => aggregate(contributors, queuedTexts),
+    [aggregate, contributors, queuedTexts]
   )
-  const prompt = useMemo(() => promptForQueue(queuedTexts), [promptForQueue, queuedTexts])
   useEffect(() => {
     const text = scan ? takeNewAsyncQuestions(seen, sourceKey, scan.contributors, structure) : ''
     if (text || (scan && !prompt)) {
@@ -280,7 +279,6 @@ export function useNativeChatAsyncQuestions({
   )
   return {
     prompt,
-    promptForQueue,
     // Withdrawing a queued answer gives back a question that was absent at Submit.
     omittedOccurrences: (included: readonly string[] = []) => {
       const ids = new Set(contributors.map((row) => asyncQuestionOccurrenceId(sourceScope, row)))

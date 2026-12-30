@@ -59,6 +59,12 @@ export const CONNECTOR_CLOUD_MENTIONED_FEATURE = 'sends.mentioned'
 /** The cloud supports `orca bot reply --leave-thread` on Discord guild threads (silence + reopen). */
 export const CONNECTOR_CLOUD_DISCORD_LEAVE_THREAD_FEATURE = 'discord.leaveThread'
 
+/** The cloud posts in a Discord channel, outside any conversation. */
+export const CONNECTOR_CLOUD_DISCORD_POST_FEATURE = 'discord.post'
+
+/** The cloud lists the channels a bot's results can go to. */
+export const CONNECTOR_CLOUD_RESULT_PLACES_FEATURE = 'results.places'
+
 /** The cloud takes a turn's answer up to maxLongAnswerBytes; without it this Orca keeps to
  *  maxLastAssistantMessageBytes. Its own constant, as the cloud's contract keeps it. */
 export const CONNECTOR_CLOUD_LONG_ANSWERS_FEATURE = 'answers.long'

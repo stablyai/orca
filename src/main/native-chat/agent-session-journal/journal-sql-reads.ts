@@ -233,6 +233,7 @@ export function journalSqlReads(
     },
     claudeHistoryPrompts: async (sessionId, uuids, signal) =>
       (await read({ kind: 'claude-history-prompts', sessionId, uuids }, { signal })).prompts,
+    handoffCarrier: (clientMessageId) => read({ kind: 'handoff-carrier', clientMessageId }),
     submission: async (clientMessageId) =>
       (await read({ kind: 'submission', clientMessageId })).submission,
     submissionBody: async (clientMessageId, options) =>

@@ -1,3 +1,4 @@
+import { browserCallLifetime } from '../../rpc/callers/active-call'
 import type { BrowserCommandTargetParams } from './browser-command-contracts'
 
 /** A page operation whose caller withdrew it while it waited for page admission. */
@@ -20,7 +21,9 @@ export function setPageAdmissionSignal(
 }
 
 export function pageAdmissionSignal(params: BrowserCommandTargetParams): AbortSignal | undefined {
-  return admissionSignals.get(params)
+  const lifetime = browserCallLifetime()
+  const admission = admissionSignals.get(params)
+  return lifetime && admission ? AbortSignal.any([lifetime, admission]) : (lifetime ?? admission)
 }
 
 export function throwIfAdmissionAborted(signal: AbortSignal | undefined): void {
