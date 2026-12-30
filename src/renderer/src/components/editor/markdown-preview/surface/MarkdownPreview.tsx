@@ -12,6 +12,8 @@ import {
 } from '../render-tree/use-markdown-preview-components'
 import { MarkdownPreviewImageContext } from '../render-tree/MarkdownPreviewImage'
 import { useMarkdownPreviewFoundation } from './use-markdown-preview-foundation'
+import { useMarkdownPreviewOpenNote } from '../review/use-markdown-preview-open-note'
+import { diffCommentOwnerKey } from '@/store/slices/diff-comments/diff-comment-owner'
 import { useMarkdownPreviewReviewActions } from '../review/use-markdown-preview-review-actions'
 import { exceedsMarkdownRichModeSizeLimit } from '../../markdown/render-mode/markdown-rich-size-limit'
 import { useMarkdownPreviewDocument } from '../document-worker/use-markdown-preview-document'
@@ -44,7 +46,7 @@ export default function MarkdownPreview({
 }: MarkdownPreviewProps): React.JSX.Element {
   const incomingLargePreview = exceedsMarkdownRichModeSizeLimit(content)
   const largeNavigationRef = useRef<VirtualMarkdownPreviewNavigation | null>(null)
-  const foundation = useMarkdownPreviewFoundation({
+  const documentFoundation = useMarkdownPreviewFoundation({
     content,
     filePath,
     sourceFileId,
@@ -55,17 +57,22 @@ export default function MarkdownPreview({
     markdownAnnotationsEnabled,
     largePreview: incomingLargePreview
   })
-  const { rootRef } = foundation
+  const { rootRef, commentOwner, renderedContent } = documentFoundation
   useViewerPendingFocus(focusPane, rootRef)
-  const largePreview = exceedsMarkdownRichModeSizeLimit(foundation.renderedContent)
+  const largePreview = exceedsMarkdownRichModeSizeLimit(renderedContent)
   const recordBeforeSwap = useCallback(() => {
     rootRef.current?.dispatchEvent(new Event(VIRTUALIZED_SCROLL_ANCHOR_RECORD_EVENT))
   }, [rootRef])
-  const documentState = useMarkdownPreviewDocument(
-    foundation.renderedContent,
-    largePreview,
-    recordBeforeSwap
-  )
+  const documentState = useMarkdownPreviewDocument(renderedContent, largePreview, recordBeforeSwap)
+  const displayedContent =
+    documentState.status === 'ready' ? documentState.content : renderedContent
+  const openNote = useMarkdownPreviewOpenNote({
+    noteKey: `markdown-preview-note:${scrollCacheKey}:${commentOwner ? diffCommentOwnerKey(commentOwner) : ''}`,
+    displayedContent,
+    rootRef,
+    largePreview
+  })
+  const foundation = { ...documentFoundation, ...openNote }
   const annotationsEnabled = markdownAnnotationsEnabled && !documentState.refreshing
   const largeDocument = documentState.status === 'ready' ? documentState.document : null
   const largeClient = documentState.status === 'ready' ? documentState.client : null
@@ -82,8 +89,6 @@ export default function MarkdownPreview({
     largeNavigationRef
   })
   const reviewActions = useMarkdownPreviewReviewActions({ foundation, viewport })
-  const displayedContent =
-    documentState.status === 'ready' ? documentState.content : foundation.renderedContent
   const annotationRenderers = useMarkdownPreviewAnnotationRenderers({
     foundation: { ...foundation, renderedContent: displayedContent },
     reviewActions,
@@ -95,6 +100,7 @@ export default function MarkdownPreview({
     foundation,
     viewport,
     filePath,
+    scrollCacheKey,
     onOpenDocument
   })
 

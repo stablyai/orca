@@ -45,11 +45,11 @@ A brand-new worktree is a clean checkout. Dependencies, caches, and local secret
 
 Orca fills that gap in three complementary ways:
 
-1. **Worktree Shared Paths** (per repo, in Project Settings → Worktrees & files) — paths materialize from the primary checkout into each new worktree (APFS clone-copy on macOS when possible, otherwise a symlink).
+1. **Worktree shared paths** (per repo, in Project Settings → Worktrees & files) — paths materialize from the primary checkout into each new worktree (APFS clone-copy on macOS when possible, otherwise a symlink).
 1. **`worktree.sharedDirectories` in `orca.yaml`** — repo-checked-in list of **gitignored directories** to share by link (including on APFS). Use this for large rebuildable trees like `.cache`. Entries must exist as directories in the primary checkout **and** be gitignored; tracked or missing paths are skipped.
 1. **`.worktreeinclude` at the repo root** — list of **gitignored files or directories to copy** (not symlink) into each new worktree, so each worktree owns its copy. Typical entries: `.env`, local config under `.vscode/`. Blank lines and `#` comments are allowed. Lines can be literal paths from the repo root or `.gitignore`-style patterns such as `**/.envrc`. Paths that are tracked, missing, or not gitignored are not copied.
 
-`orca.yaml` shared directories **add to** the per-user Worktree Shared Paths list; they never replace it. Paths already shared/linked are not re-copied from `.worktreeinclude`.
+`orca.yaml` shared directories **add to** the per-user Worktree shared paths list; they never replace it. Paths already shared/linked are not re-copied from `.worktreeinclude`.
 
 See the [orca.yaml & .worktreeinclude reference](/docs/model/orca-yaml) for setup scripts, default tabs, command selection, path rules, limits, and which checkout supplies each setting.
 
@@ -88,7 +88,7 @@ In the workspace name field you can type Slack-style shortcodes (`:rocket:`) and
 
 By default Orca derives the new worktree's branch name from the workspace name you type, or from the linked GitHub PR, Linear/Jira issue, or GitLab MR when the workspace is created from one of those. To set an explicit branch name instead, expand the **Advanced** drawer in the Create Worktree dialog and type into the **Branch name** field (placeholder `feature/my-branch`).
 
-A workspace name you type is used for the branch even when **Auto-Rename Branch From Work** is on; automatic renaming replaces only names Orca generated.
+A workspace name you type is used for the branch even when **Automatically rename branches and worktrees** is on; automatic renaming replaces only names Orca generated.
 
 You can also create a child worktree from an existing worktree's context menu. The same drawer lets you choose an active worktree from the same repository as the new workspace's **Parent workspace**. This only nests the workspaces in Orca's sidebar; it does not change Git history or branches. Orca excludes archived workspaces and choices that would create a cycle.
 
@@ -136,13 +136,13 @@ Use **Resource Manager → Clean up workspaces** when you need to review workspa
 
 ## Automatic workspace cleanup
 
-**Settings → Workspace Cleanup** lets you preview matching workspaces, turn on cleanup rules, run them now, and review activity. Rules are off by default. Review the deletion preview before enabling a rule: matching workspaces can be deleted within seconds. Cleanup deletes workspaces; automatic archiving is not available. Cleanup activity reports how much disk space was reclaimed.
+**Settings → Workspace Cleanup** lets you preview matching workspaces, turn on cleanup rules, run them now, and review activity. New profiles start with **Delete finished bot workspaces** on and the other rules off. Preview a rule before enabling it. Orca can delete matching workspaces within seconds. Cleanup permanently removes workspaces. Cleanup activity reports how much disk space was reclaimed.
 
-You can also enable deletion of Orca, Claude Code, and Codex chats from deleted workspaces in **Settings → Workspace Cleanup**. This option is off by default. Enabling it asks for confirmation and includes previously deleted workspaces; deleted chats cannot be recovered. See [Agent session history](/docs/agents/session-history).
+In **Settings → Agents**, new profiles have **Delete Orca chats with workspaces** on and **Delete Claude Code and Codex chats with workspaces** off. Orca asks for confirmation when you turn either setting on. Automatic and manual cleanup can permanently delete chats from previously deleted workspaces, even with all workspace rules off. See [Agent session history](/docs/agents/session-history).
 
 In a project's settings, **Workspace cleanup → Cleanup rules** can use the host's global rules, turn cleanup off for that project, or use custom rules. Custom rules start from the global rules; changes can take effect within seconds and do not show the global page's deletion confirmation. Folder projects are excluded from automatic cleanup.
 
-From a terminal, `orca workspace cleanup preview` shows what the current rules would remove or keep and why. `orca workspace cleanup run` runs those rules, and `orca workspace cleanup report` shows activity and the next run. See the [CLI reference](/docs/cli/reference).
+From a terminal, use `orca workspace cleanup preview --json` to see every row the host returned without removing anything. The text preview omits workspaces that no rule watches. See the [CLI reference](/docs/cli/reference#workspace-cleanup) to check recent activity or run cleanup.
 
 ## Preserved branches
 
@@ -166,7 +166,7 @@ Every Orca worktree is a real git worktree. You can open a terminal in it and us
 
 Worktrees you create yourself with `git worktree add` stay external until you show them in Orca. If a repo hides them, the sidebar shows a **hidden worktrees** card. Click it to open **Non-Orca worktrees**, then choose **Show** for the worktrees you want in the sidebar.
 
-In **Settings → General → Workspaces**, set global defaults for external-worktree sources: Claude Code worktrees, GSD worktrees, other locations, and any custom absolute-path locations you add. Those defaults apply to current and future worktrees on that host; new global custom roots start hidden. In a project's **Non-Orca worktrees** dialog, you can override a source for that project or return it to the global setting, then search and recover individual hidden worktrees.
+In **Settings → General → Workspaces → Worktrees from other tools**, set global defaults for external-worktree sources: Claude Code worktrees, GSD worktrees, other locations, and any custom absolute-path locations you add. Those defaults apply to current and future worktrees on that host; new global custom roots start hidden. In a project's **Non-Orca worktrees** dialog, you can override a source for that project or return it to the global setting, then search and recover individual hidden worktrees.
 
 <Callout>
   If you `git worktree remove` from the CLI, Orca will notice and clean up its own state the next

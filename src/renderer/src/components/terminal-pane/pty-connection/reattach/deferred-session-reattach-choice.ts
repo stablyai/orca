@@ -6,7 +6,7 @@ import { isWebTerminalSurfaceTabId } from '../../../../../../shared/workspace-la
 import { pendingSpawnByPaneKey, pendingSpawnGenerationByPaneKey } from '../spawn/pending-pane-spawn'
 import { recordPtyConnectDiagnostic } from '../instrumentation/pty-connect-diagnostics'
 import { canRestorePairedParkedTerminal } from './paired-parked-terminal-restore'
-import { isPtySessionIdOwnedByWorktree as isSessionOwnedByWorktree } from '../../../../../../shared/terminal/pty/lifecycle/pty-session-id-format'
+import { isPanePtyOfWorktree } from '#shared/terminal/pty/lifecycle/moved-pty-workspace'
 import { errorMessage } from '../../../../../../shared/errors/error-message'
 import {
   startDeferredSessionReattachUnlessHiddenAgentResume,
@@ -169,7 +169,7 @@ export function runDeferredSessionReattachChoice(
     pairedParkedReattachSessionId ??
     (candidateReattachSessionId &&
     !isRemoteRuntimePtyId(candidateReattachSessionId) &&
-    isSessionOwnedByWorktree(candidateReattachSessionId, session.deps.worktreeId)
+    isPanePtyOfWorktree(candidateReattachSessionId, session.deps.worktreeId)
       ? candidateReattachSessionId
       : null)
   const detachedPtyId = detachedRemoteLeafPtyId ?? detachedLivePtyId

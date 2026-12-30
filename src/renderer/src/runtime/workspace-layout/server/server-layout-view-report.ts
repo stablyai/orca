@@ -1,7 +1,7 @@
 // Report each frame-drawn workspace’s shown group to server main so CLI/phone opens land in view; group IDs stay server-native. Fire-and-forget.
 
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import { errorMessage } from '../../../../../shared/errors/error-message'
-import { hasRuntimeRpcErrorCode } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { changedActiveGroups } from '../../sync-runtime-graph/active-group-publication'
 import {
@@ -144,7 +144,7 @@ export function createServerViewReport(
           if (unsupported) {
             return
           }
-          if (hasRuntimeRpcErrorCode(error, 'method_not_found')) {
+          if (isMethodMissing(error, HOSTS_BEFORE.v1_4_236)) {
             unsupported = true
             console.warn(
               '[layout-owner] this server takes no view reports; files open in its saved view'

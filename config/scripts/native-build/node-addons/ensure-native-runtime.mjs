@@ -475,6 +475,14 @@ function buildSharedNodeRuntimeModule(moduleName, packageDir) {
 
 function runNodeGyp(moduleName, { args, cwd }) {
   const env = nativeBuildEnvironment()
+  // MSBuild still writes .lastbuildstate with file tracking off. Keep it under build/ on deep pnpm paths.
+  if (
+    process.platform === 'win32' &&
+    moduleName === '@vscode/windows-process-tree' &&
+    !Object.keys(env).some((key) => key.toLowerCase() === 'tloglocation')
+  ) {
+    env.TLogLocation = 'tlog\\'
+  }
   const result = runProcessSync({
     program: process.execPath,
     args,

@@ -1,3 +1,4 @@
+import type { HostSettingsReply } from '#shared/rpc-contract/client-ui/client-settings-rpc-results'
 import { useMemo, useState } from 'react'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 import {
@@ -24,8 +25,7 @@ import {
   getHostSettingUnsupportedNote,
   getHostSettingUpdateFailedMessage,
   useServerSettingValue,
-  useSettingsHostLabel,
-  type HostSettingsReply
+  useSettingsHostLabel
 } from '../../host-scope/use-host-setting'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { searchKeywords } from '../../search/settings-search-keywords'

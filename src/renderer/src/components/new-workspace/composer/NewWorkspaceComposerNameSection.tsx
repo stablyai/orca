@@ -136,6 +136,7 @@ export function NewWorkspaceComposerNameSection({
             onBaseBranchChange={onBaseBranchChange}
             resetHint={startFromResetHint}
             readOnly={selectedRepoRequiresConnection}
+            focusAfterPickRef={nameInputRef}
           />
         ) : null}
       </div>
@@ -179,7 +180,7 @@ export function NewWorkspaceComposerNameSection({
       />
       {bare ? null : (
         <>
-          <Collapse open={Boolean(forkPushWarning)} className="!mt-0">
+          <Collapse open={Boolean(forkPushWarning)} className="-mt-1 flow-root">
             {forkPushWarning ? (
               <p className="flex items-start gap-1.5 pt-1 text-[11px] text-status-warning">
                 <AlertTriangle className="mt-0.5 size-3 shrink-0" aria-hidden="true" />

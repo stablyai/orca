@@ -1,8 +1,8 @@
 // In-memory bounded ring buffer of recent seen group/topic messages (Telegram has no history API).
 import type { Bot } from '../../shared/bot-types'
 import type { ConnectorContextItem } from '../../shared/connectors/connector-cloud-contract'
-import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import { localConnectorContextItem } from '../local-connectors/admission'
+import { RecentMessages } from '../local-connectors/recent-messages'
 import { quotedAuthorAccess } from '../local-connectors/sender-role'
 import { formatTelegramMessageRef } from './telegram-action-refs'
 import type { TelegramMessage } from './telegram-api-types'
@@ -14,10 +14,6 @@ import {
   type TelegramAttachmentEntry
 } from './telegram-media'
 import { forwardedLabel } from './telegram-quoted-message'
-
-export const TELEGRAM_RECENT_CONTEXT_MAX_MESSAGES = 20
-export const TELEGRAM_RECENT_CONTEXT_MAX_RINGS = 256
-export const TELEGRAM_RECENT_CONTEXT_MAX_CHARS = 2000
 
 export type TelegramRecentMessage = {
   messageId: number
@@ -39,14 +35,9 @@ function ringKey(chatId: number, topicId?: number): string {
 }
 
 export class TelegramRecentContext {
-  private readonly perBot = new Map<string, Map<string, TelegramRecentMessage[]>>()
-  private readonly maxMessages: number
-  private readonly maxRings: number
+  private readonly perBot = new Map<string, RecentMessages<TelegramRecentMessage>>()
 
-  constructor(options?: { maxMessages?: number; maxRings?: number }) {
-    this.maxMessages = options?.maxMessages ?? TELEGRAM_RECENT_CONTEXT_MAX_MESSAGES
-    this.maxRings = options?.maxRings ?? TELEGRAM_RECENT_CONTEXT_MAX_RINGS
-  }
+  constructor(private readonly options: { maxMessages?: number; maxRings?: number } = {}) {}
 
   pushMessage(
     telegramBotId: string,
@@ -82,32 +73,17 @@ export class TelegramRecentContext {
     }
     let rings = this.perBot.get(telegramBotId)
     if (!rings) {
-      rings = new Map()
+      rings = new RecentMessages(this.options.maxMessages, this.options.maxRings)
       this.perBot.set(telegramBotId, rings)
     }
     const key = ringKey(chatId, topicId)
-    const existing = rings.get(key) ?? []
-    // Refresh LRU order by re-inserting.
-    rings.delete(key)
-    const kept = existing.filter((m) => m.messageId !== entry.messageId)
-    const clipped: TelegramRecentMessage = {
+    const kept = (rings.places.get(key) ?? []).filter((m) => m.messageId !== entry.messageId)
+    rings.push(key, kept, {
       ...entry,
       previousIds: kept.slice(-2).map((m) => m.messageId),
       attachments,
-      text:
-        text.length > TELEGRAM_RECENT_CONTEXT_MAX_CHARS
-          ? `${sliceAtCodeUnitLimit(text, TELEGRAM_RECENT_CONTEXT_MAX_CHARS - 1)}…`
-          : text
-    }
-    const next = [...kept, clipped].slice(-this.maxMessages)
-    rings.set(key, next)
-    while (rings.size > this.maxRings) {
-      const oldestKey = rings.keys().next().value
-      if (oldestKey === undefined) {
-        break
-      }
-      rings.delete(oldestKey)
-    }
+      text
+    })
   }
 
   readExcluding(
@@ -118,7 +94,7 @@ export class TelegramRecentContext {
     afterMessageId?: number,
     chainRootId?: number
   ): TelegramRecentMessage[] {
-    const list = this.perBot.get(telegramBotId)?.get(ringKey(chatId, topicId)) ?? []
+    const list = this.perBot.get(telegramBotId)?.places.get(ringKey(chatId, topicId)) ?? []
     return list.filter(
       (m) =>
         (excludeMessageId === undefined || m.messageId !== excludeMessageId) &&
@@ -128,7 +104,7 @@ export class TelegramRecentContext {
   }
 
   findMessage(botId: string, chatId: number, topicId: number | undefined, messageId: number) {
-    const list = this.perBot.get(botId)?.get(ringKey(chatId, topicId))
+    const list = this.perBot.get(botId)?.places.get(ringKey(chatId, topicId))
     return list?.find((m) => m.messageId === messageId && !m.migrated) ?? null
   }
 
@@ -146,7 +122,7 @@ export class TelegramRecentContext {
     /** Handed over in full as the quoted message. */
     quotedId?: number
   ): ConnectorContextItem[] {
-    const list = this.perBot.get(telegramBotId)?.get(ringKey(chatId, topicId)) ?? []
+    const list = this.perBot.get(telegramBotId)?.places.get(ringKey(chatId, topicId)) ?? []
     const chatStr = String(chatId)
     // An album keeps its first item's ID but is handled after messages sent between its items.
     const newer = following
@@ -202,7 +178,7 @@ export class TelegramRecentContext {
   }
 
   migrateChat(telegramBotId: string, oldChatId: number, newChatId: number): void {
-    const rings = this.perBot.get(telegramBotId)
+    const rings = this.perBot.get(telegramBotId)?.places
     if (!rings) {
       return
     }
@@ -227,6 +203,6 @@ export class TelegramRecentContext {
   }
 
   ringCount(telegramBotId: string): number {
-    return this.perBot.get(telegramBotId)?.size ?? 0
+    return this.perBot.get(telegramBotId)?.places.size ?? 0
   }
 }

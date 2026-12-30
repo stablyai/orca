@@ -40,10 +40,10 @@ export function isUntaggedTrackerCall(request: TrackerCall): boolean {
  */
 export async function withDefaultScopeServer<Request extends TrackerCall>(
   request: Request,
-  runtime: { getClientDefaultScopeHost: () => ExecutionHostId },
+  runtimeHost: { getClientDefaultScopeHost: () => ExecutionHostId },
   relayHosts: { relayReady: (hostId: ExecutionHostId) => Promise<boolean> } | null
 ): Promise<Request> {
-  const host = runtime.getClientDefaultScopeHost()
+  const host = runtimeHost.getClientDefaultScopeHost()
   if (!host.startsWith('runtime:')) {
     return request
   }

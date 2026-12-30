@@ -1,5 +1,5 @@
 import { isAzureDevOpsOrganizationName } from '#shared/git/remotes/azure-devops-organization-name'
-import { isLocalFilesystemRemote } from '#shared/git/remotes/git-remote-identity'
+import { isLocalFilesystemRemote, parseScpRemoteUrl } from '#shared/git/remotes/git-remote-identity'
 import { getPublicForgeProviderForHost } from '#shared/git/remotes/public-forge-host'
 import { decodeURIComponentOrOriginal } from '#shared/text/lenient-uri-decoding'
 import { localGitRuntimeDistro } from '../git/command-runner/host-routing/local-git-runtime-router'
@@ -135,13 +135,15 @@ function parseVisualStudioUrl(url: URL): AzureDevOpsRepoRef | null {
   if (!organization) {
     return null
   }
+  const protocol = url.protocol.toLowerCase()
+  const origin = protocol === 'http:' || protocol === 'https:' ? url.origin : `https://${host}`
   return {
     host,
     organization,
     project: parsed.project,
     repository: parsed.repository,
-    apiBaseUrl: joinUrl(url.origin, [...parsed.prefix, parsed.project]),
-    webBaseUrl: joinUrl(url.origin, [...parsed.prefix, parsed.project, '_git', parsed.repository])
+    apiBaseUrl: joinUrl(origin, [...parsed.prefix, parsed.project]),
+    webBaseUrl: joinUrl(origin, [...parsed.prefix, parsed.project, '_git', parsed.repository])
   }
 }
 
@@ -234,9 +236,9 @@ function parseAzureDevOpsRemote(remoteUrl: string): AzureDevOpsRemote | null {
     return null
   }
   // Azure DevOps project and repository names can contain spaces.
-  const scp = /^(?:[^@/:\s\\]+@)?([^@:\s/\\]+):(?!\/\/|:)([^?#\\\r\n\t\v\f]+)$/.exec(trimmed)
-  if (scp) {
-    return cloudSshRemote(scp[1], scp[2])
+  const scp = parseScpRemoteUrl(trimmed, { allowSpacesInPath: true })
+  if (scp && !/[?#\\\r\n\t\v\f]/.test(scp.path)) {
+    return cloudSshRemote(scp.host, scp.path)
   }
 
   try {

@@ -196,7 +196,7 @@ export async function releaseFailedPreHandoverStructuredWorker(args: {
     archive: null,
     lastError
   })
-  await runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
+  await runtime.parts.chatHost.ensureStructuredAgentSessionHost().catch(() => undefined)
   if (!getStructuredAgentSessionHost()) {
     return retainUnproven(
       'The structured agent-session host is not installed; no session was closed.'

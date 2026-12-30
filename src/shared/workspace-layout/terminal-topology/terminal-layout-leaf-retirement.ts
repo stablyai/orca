@@ -52,6 +52,9 @@ export function retireLeavesFromTerminalLayout(
         ? layout.expandedLeafId
         : null,
     ptyIdsByLeafId: omitLeafRecords(layout.ptyIdsByLeafId, retiredLeafIds),
+    ...(layout.movedPtyIdsByLeafId
+      ? { movedPtyIdsByLeafId: omitLeafRecords(layout.movedPtyIdsByLeafId, retiredLeafIds) }
+      : {}),
     buffersByLeafId: omitLeafRecords(layout.buffersByLeafId, retiredLeafIds),
     scrollbackRefsByLeafId: omitLeafRecords(layout.scrollbackRefsByLeafId, retiredLeafIds),
     titlesByLeafId: omitLeafRecords(layout.titlesByLeafId, retiredLeafIds)

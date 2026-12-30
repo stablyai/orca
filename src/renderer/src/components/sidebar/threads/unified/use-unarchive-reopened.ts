@@ -4,6 +4,7 @@ import { useAppStore } from '@/store'
 import { selectFrontTab } from '@/store/slices/tabs/active-tab-selection'
 import type { useThreadHistory } from '../thread-history'
 import { routelessKey, type SidebarThread } from '../thread-record'
+import { placeholderTabId } from './thread-archive-rule'
 
 /** An archived thread opened from Session History or search leaves Archived, as one opened here does. */
 export function useUnarchiveReopened(
@@ -18,7 +19,8 @@ export function useUnarchiveReopened(
       const record = records.get(thread.paneKey)
       const pane = record && before.get(routelessKey(record))
       // A terminal back in its own pane was not opened by the user; a reopened chat keeps its pane key.
-      if (record?.done && pane && (pane !== record.pane || isChatInFront(thread))) {
+      const moved = pane && pane !== record.pane && placeholderTabId(pane) !== thread.tab.id
+      if (record?.done && pane && (moved || isChatInFront(thread))) {
         restore(thread.paneKey)
       }
     }

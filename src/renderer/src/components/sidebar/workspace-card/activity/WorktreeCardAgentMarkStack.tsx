@@ -240,7 +240,11 @@ function hasMultipleDotStates(dotStates: readonly AgentDotState[]): boolean {
 const MONITORING_LOGO_CUTOUT_CLASS =
   'mask-[radial-gradient(circle_at_11px_11px,transparent_5px,#000_5.5px)]'
 
-function MarkBadgeGlyph({ badge }: { badge: Exclude<MarkBadgeKind, null> }): React.JSX.Element {
+export function MarkBadgeGlyph({
+  badge
+}: {
+  badge: Exclude<MarkBadgeKind, null>
+}): React.JSX.Element {
   if (badge === 'monitoring') {
     return (
       <Activity

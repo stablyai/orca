@@ -132,6 +132,8 @@ export type QuickSubmitOptions = {
   startPageDraft?: WorktreeCreationRequest['startPageDraft']
   /** Shows the form a failed create kept; false where it is gone and has to be opened anew. */
   onReopen?: () => boolean
+  /** Opens a form as this one was when Create was pressed. */
+  openForm: () => void
   launchChoice?: AgentLaunchChoice
   launchInputs?: WorktreeCreationRequest['launchInputs']
   legacyLaunchInputs?: WorktreeCreationRequest['legacyLaunchInputs']
@@ -214,6 +216,15 @@ export function buildQuickCreationRequest(
     ...(input.suppressTerminalFocusOnCompletion ? { suppressTerminalFocusOnCompletion: true } : {}),
     ...(input.agent === null ? { setupOnly: input.setupOnly } : {})
   }
+}
+
+export function setupChangedError(): Error {
+  return new Error(
+    translate(
+      'auto.hooks.useComposerState.setupChangedDuringCreate',
+      'The setup script or its run setting was changed elsewhere. Check it, then create again.'
+    )
+  )
 }
 
 export function setupStartupPolicyError(): Error {

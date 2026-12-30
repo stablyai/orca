@@ -20,12 +20,13 @@ import {
   liveTextViewerKey,
   registerLiveTextViewer
 } from './structured-agent-session-live-text-viewers'
+import { MEMBER_SCOPED } from '../../../callers/rpc-method-callers'
 
 export const STRUCTURED_AGENT_SESSION_SUBSCRIBE_METHOD = defineStreamingMethod({
   name: 'agentSession.subscribe',
   permission: 'workspace',
   share: SHARE_BY_SESSION,
-  callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
+  callers: { phone: 'execution-host', teammate: MEMBER_SCOPED },
   params: SubscribeParams,
   handler: async (params, ctx, emitFrame) => {
     const { capabilities } = params

@@ -90,7 +90,9 @@ export async function confirmTerminalHostShell(
   if (session?.isAlive !== true) {
     return false
   }
-  const confirmed = await session[proof]()
+  const confirmed = await (proof === 'confirmShellForeground'
+    ? session.confirmShellForeground()
+    : session.confirmMouseTrackingStale())
   return confirmed && sessions.get(sessionId) === session && session.isAlive
 }
 
@@ -136,7 +138,7 @@ export function getTerminalHostAppliedSize(
 export function takeTerminalHostPendingOutput(
   session: Session | undefined,
   includeSnapshot: boolean,
-  opts: { teardownSnapshot?: boolean }
+  opts: { teardownSnapshot?: boolean; overflowTail?: boolean }
 ): TakePendingOutputResult | null {
   if (!session || !session.isAlive) {
     return null

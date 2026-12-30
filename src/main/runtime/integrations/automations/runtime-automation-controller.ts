@@ -1,3 +1,4 @@
+import type { BeforeManualRun } from '../../../automations/dispatch/automation-run-place'
 import { hostQualifiedRepoSelector } from '../../workspaces/catalog/runtime-repo-selector'
 import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { AutomationService } from '../../../automations/automation-service'
@@ -31,6 +32,7 @@ import type {
   RuntimeAutomationUpdateInput
 } from './runtime-automation-run-context'
 import type { ConnectorRefResolver } from '../../../connector-cloud/connector-ref-resolution'
+import type { ResultPlaceLookup } from '../../../bots/runs/bot-result-place'
 import type { Bot } from '../../../../shared/bot-types'
 import type { LocalTriggerRefLookup } from '../../../local-connectors/message-trigger-refs'
 import type { TriggerPeopleSearch } from '../../../automations/bot-trigger-people'
@@ -48,6 +50,8 @@ export class RuntimeAutomationController {
   takesThreadReplies: () => boolean = () => false
   /** Looks places up as refs where this host's Orca Cloud takes them; set with the connector. */
   placeRefs: () => ConnectorRefResolver | null = () => null
+  /** The place a result's channel names, in any of the bot's chat apps; set with the runtime. */
+  resultPlaces: ResultPlaceLookup = async (_bot, _askers, _written, inSlack) => inSlack()
   /** Who a rule's from= names, where this host's Orca Cloud takes it; set with the connector. */
   triggerPeople: (bot: Bot) => TriggerPeopleSearch | null = () => null
   /** What rules on this host's own chat apps name; set with the runtime, which runs them. */
@@ -227,6 +231,12 @@ export class RuntimeAutomationController {
     assertThreadReplies(this.takesThreadReplies, updates.bot, updates.on ?? current.on, current)
     if (current.bot) {
       await patchBotAutomationUpdate(this, store, { ...current, bot: current.bot }, updates, patch)
+    } else if (patch.agentId !== undefined) {
+      const { isTuiAgent } =
+        await import('../../../../shared/agent-launch/catalog/tui-agent-config')
+      if (!isTuiAgent(patch.agentId)) {
+        throw new Error('Custom ACP agents are currently supported only on bot automations.')
+      }
     }
     let resolvedRepo: Repo | undefined
     if (targetChanged) {
@@ -299,9 +309,11 @@ export class RuntimeAutomationController {
   async runNow(
     id: string,
     expectedOwner?: AutomationOwnerPrecondition,
-    startedBy?: AutomationRunStarter
+    startedBy?: AutomationRunStarter,
+    beforeRun?: BeforeManualRun
   ): Promise<AutomationRun> {
     const service = this.requireService()
+    await beforeRun?.(service.manualRunPlaces(id))
     const { runAutomationNowFenced } =
       await import('../../../automations/dispatch/refused-manual-run')
     return await runAutomationNowFenced({

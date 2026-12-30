@@ -57,6 +57,8 @@ export class AcpToolTimeline {
   readonly backgrounded = new AcpToolBackgroundHandoff()
   // Ownership remembers only the latest ended turn; late updates may name older calls.
   private readonly endedCalls = new BoundedMap<string, true>({ maxEntries: 512 })
+  /** Maps toolCallId -> recognized subagent id so partial updates omitting _meta still close it. */
+  private readonly subagentIds = new BoundedMap<string, string>({ maxEntries: 256 })
 
   private storeImages = true
 
@@ -64,6 +66,23 @@ export class AcpToolTimeline {
 
   skipImageStore(): void {
     this.storeImages = false
+  }
+
+  /** Whether a running call is still awaiting approval across status-less partial updates. */
+  isPending(toolCallId: string): boolean {
+    return this.tools.get(toolCallId)?.pending === true
+  }
+
+  rememberSubagentId(toolCallId: string, subagentId: string): void {
+    this.subagentIds.set(toolCallId, subagentId)
+  }
+
+  subagentId(toolCallId: string): string | undefined {
+    return this.subagentIds.get(toolCallId)
+  }
+
+  forgetSubagentId(toolCallId: string): void {
+    this.subagentIds.delete(toolCallId)
   }
 
   /** Close running calls as launched; each that `detaches` continues as a background task.
@@ -276,5 +295,6 @@ export class AcpToolTimeline {
     this.unseen.clear()
     this.backgrounded.clear()
     this.endedCalls.clear()
+    this.subagentIds.clear()
   }
 }

@@ -30,6 +30,7 @@ import {
   extractVaultVirtualRowIndexes,
   getVaultStickyHeaderIndexes,
   VAULT_GROUP_HEADER_ROW_HEIGHT,
+  VAULT_LIST_EDGE_PADDING,
   VAULT_SESSION_ROW_HEIGHT
 } from './ai-vault-virtual-rows'
 import type { AiVaultResumeInChatEligibility } from '../session-actions/ai-vault-session-resume-in-chat'
@@ -192,6 +193,8 @@ export function AiVaultSessionVirtualList({
           : VAULT_SESSION_ROW_HEIGHT
     },
     overscan: VAULT_ROW_OVERSCAN,
+    paddingStart: stickyHeaderIndexes.length > 0 ? 0 : VAULT_LIST_EDGE_PADDING,
+    paddingEnd: VAULT_LIST_EDGE_PADDING,
     // Why: the pinned group header covers the list's top, so a row scrolled into view stops below it.
     scrollPaddingStart: stickyHeaderIndexes.length > 0 ? VAULT_GROUP_HEADER_ROW_HEIGHT : 0,
     // Keep the active group header mounted so CSS sticky survives row virtualization.

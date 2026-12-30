@@ -2,6 +2,7 @@
 
 import { agentSessionAccountHome } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import {
+  resumeInvocationAfterMarker,
   resumeInvocationFromOptions,
   titleSearchResumeAsTargetless,
   type StructuredAgentResumeInvocation
@@ -23,17 +24,17 @@ import type { StructuredAgentRuntimeMetadata } from './structured-agent-runtime-
 export function parseMuseResumeArgs(
   args: readonly string[]
 ): StructuredAgentResumeInvocation | null {
-  if (args[0] === 'resume') {
-    const candidate = args[1] && !args[1].startsWith('-') ? args[1] : null
-    return titleSearchResumeAsTargetless({ target: candidate })
-  }
   if (args[0] === 'exec') {
     return resumeInvocationFromOptions(args.slice(1), {
       targetless: [],
       markers: ['--session-id']
     })
   }
-  return null
+  // Global flags may precede `resume`; any other first word is another command or prose.
+  if (args[0] !== 'resume' && !args[0]?.startsWith('-')) {
+    return null
+  }
+  return titleSearchResumeAsTargetless(resumeInvocationAfterMarker(args, ['resume']))
 }
 
 export const MUSE_MSP_RUNTIME_METADATA: StructuredAgentRuntimeMetadata = {

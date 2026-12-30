@@ -1,4 +1,4 @@
-import { notifyEqualizedTerminalSplit } from '@/lib/terminal/layout/terminal-split-preference'
+import { notifyEqualizedTerminalSplit } from './TerminalSplitNotice'
 import { trackTerminalPaneSplit } from '@/diagnostics/telemetry/feature-education-telemetry'
 import { useAppStore } from '@/store/index'
 import type { TerminalPaneSplitSource } from '../../../../../../shared/feature-education/feature-education-telemetry'

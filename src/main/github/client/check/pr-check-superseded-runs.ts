@@ -1,6 +1,26 @@
 import type { PRCheckContext, PRCheckSuite } from './pr-check-rollup'
 
-type ActionsCheckRun = { key: string; checkRunId: number; workflowRunId: number; suiteId: number }
+export type ActionsCheckRun = { key: string; checkRunId: number; workflowRunId: number }
+
+// Like `gh pr checks` (workflow, event, check name), but by workflow id, not name.
+export function actionsCheckKey(
+  workflowId: number,
+  event: string | null | undefined,
+  name: string | null | undefined
+): string {
+  return JSON.stringify([workflowId, event ?? '', name ?? ''])
+}
+
+/** Marks the runs whose check has a newer check run in another workflow run. */
+export function supersededActionsRuns(runs: readonly (ActionsCheckRun | null)[]): boolean[] {
+  const newest = new Map<string, ActionsCheckRun>()
+  for (const run of runs) {
+    if (run && run.checkRunId > (newest.get(run.key)?.checkRunId ?? -1)) {
+      newest.set(run.key, run)
+    }
+  }
+  return runs.map((run) => run !== null && newest.get(run.key)?.workflowRunId !== run.workflowRunId)
+}
 
 function actionsCheckRun(context: PRCheckContext): ActionsCheckRun | null {
   if (context.__typename !== 'CheckRun' || typeof context.databaseId !== 'number') {
@@ -12,11 +32,9 @@ function actionsCheckRun(context: PRCheckContext): ActionsCheckRun | null {
     return null
   }
   return {
-    // Like `gh pr checks` (workflow, event, check name), but by workflow id, not name.
-    key: JSON.stringify([workflowId, run.event ?? '', context.name ?? '']),
+    key: actionsCheckKey(workflowId, run.event, context.name),
     checkRunId: context.databaseId,
-    workflowRunId: run.databaseId,
-    suiteId: context.checkSuite.databaseId
+    workflowRunId: run.databaseId
   }
 }
 
@@ -27,21 +45,16 @@ export function withoutSupersededCheckRuns(
   contexts: PRCheckContext[],
   suites: PRCheckSuite[]
 ): { contexts: PRCheckContext[]; suites: PRCheckSuite[] } {
-  const runs = contexts.map(actionsCheckRun)
-  const newest = new Map<string, ActionsCheckRun>()
-  for (const run of runs) {
-    if (run && run.checkRunId > (newest.get(run.key)?.checkRunId ?? -1)) {
-      newest.set(run.key, run)
-    }
-  }
+  const superseded = supersededActionsRuns(contexts.map(actionsCheckRun))
   const supersededSuites = new Set<number>()
-  const kept = contexts.filter((_, index) => {
-    const run = runs[index]
-    if (!run || newest.get(run.key)?.workflowRunId === run.workflowRunId) {
+  const kept = contexts.filter((context, index) => {
+    if (!superseded[index]) {
       return true
     }
     // Why: a dropped suite would otherwise look run-less and could read as pending approval.
-    supersededSuites.add(run.suiteId)
+    if (context.__typename === 'CheckRun') {
+      supersededSuites.add(context.checkSuite.databaseId)
+    }
     return false
   })
   return {

@@ -4,6 +4,7 @@ import type { PairedServerCatalog } from '#shared/sidebar-list/catalog/sidebar-p
 import type { MobileDesktopRelayHosts } from './mobile-desktop-relay-hosts'
 import { relayHostFence, type DescribedRelayHost } from './mobile-relay-host-descriptions'
 import { SERVER_FETCH_TIMEOUT_MS, withinFetchBound } from './server-worktree-fetch'
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 
 export type { PairedServerCatalog } from '#shared/sidebar-list/catalog/sidebar-project-catalog'
 
@@ -43,7 +44,7 @@ export async function fetchPairedServerCatalog(
       // Older servers may omit project/setup RPCs; only transient errors or group-read failures withhold watch coverage.
       if (
         !response.ok &&
-        (method === 'projectGroup.list' || response.error.code !== 'method_not_found')
+        (method === 'projectGroup.list' || !isMethodMissing(response.error, HOSTS_BEFORE.v1_4_68))
       ) {
         partialFailure = true
       }
