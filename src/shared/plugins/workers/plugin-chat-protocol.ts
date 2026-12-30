@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+import { isSafeDisplayText, toSafeDisplayLine } from '../../text/display-text-safety'
 import { sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
 
 /**
@@ -35,7 +36,20 @@ export const OWNER_TEXT_MAX_LENGTH = 1_000
 export const CHAT_MESSAGE_TEXT_MAX_LENGTH = 256 * 1024
 const QUOTE_TEXT_MAX_LENGTH = 32 * 1024
 
-const id = () => z.string().min(1).max(ID_MAX_LENGTH)
+/** Refused, not cleaned: two ids that differ only in what Orca took out would become one. */
+const id = () =>
+  z
+    .string()
+    .min(1)
+    .max(ID_MAX_LENGTH)
+    .refine(isSafeDisplayText, 'must not contain control or invisible characters')
+/** A name as Orca shows it anywhere: one line, with nothing that hides or turns around text. */
+const label = () =>
+  z
+    .string()
+    .transform(
+      (text) => sliceAtCodeUnitLimit(toSafeDisplayLine(text), LABEL_MAX_LENGTH) || undefined
+    )
 const cut = (limit: number) => z.string().transform((text) => sliceAtCodeUnitLimit(text, limit))
 const time = () => z.number().nonnegative()
 /** A new random handle for each try to connect, so that no call reaches another account. */
@@ -49,7 +63,7 @@ function word<const T extends string>(known: readonly T[], unknown: T) {
 const personSchema = lazyZodSchema(() =>
   z.object({
     id: id(),
-    name: cut(LABEL_MAX_LENGTH).optional(),
+    name: label().optional(),
     bot: z.boolean().optional()
   })
 )
@@ -60,7 +74,7 @@ const incomingSchema = lazyZodSchema(() =>
     chat: z.object({
       id: id(),
       kind: word(['direct', 'group'], 'group'),
-      name: cut(LABEL_MAX_LENGTH).optional()
+      name: label().optional()
     }),
     thread: id().optional(),
     sender: personSchema,

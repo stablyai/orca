@@ -134,16 +134,21 @@ export async function applyAcpSessionOption(
       `${session.spec.agent} offers no session option named ${input.key}`
     )
   }
-  if (!session.options.adoptSatisfiedWrite(input.key, input.value, write)) {
+  const satisfied = session.options.adoptSatisfiedWrite(input.key, input.value, write)
+  if (!satisfied) {
     session.options.notePick(input.key)
     await writeAcpSessionOption(session.connection, session.options, write, {
       ...bound,
       key: input.key,
       value: input.value
     })
-    if (input.key === 'model') {
-      onModelSwitched?.()
-    }
+  }
+  const answering = session.options.answering
+  if (
+    (input.key === 'model' && (!satisfied || answering)) ||
+    (answering && session.options.currentModel() !== answering.model)
+  ) {
+    onModelSwitched?.()
   }
   if (input.key === 'model' || input.key === 'effort') {
     session.syncResumeCursor?.()

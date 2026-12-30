@@ -89,7 +89,7 @@ export const CHAT_APPS: Readonly<Record<ChatAppSource, ChatAppDescriptor>> = {
 }
 
 const CHAT_APP_SET: ReadonlySet<string> = new Set(CHAT_APP_SOURCES)
-const LOCAL_CHAT_APP_SOURCES = ['lark', 'telegram', 'imessage'] as const
+const LOCAL_CHAT_APP_SOURCES = ['lark', 'telegram', 'imessage', 'plugin'] as const
 export type LocalChatAppSource = (typeof LOCAL_CHAT_APP_SOURCES)[number]
 const LOCAL_CHAT_APP_SET: ReadonlySet<string> = new Set(LOCAL_CHAT_APP_SOURCES)
 
@@ -97,7 +97,9 @@ export function isChatAppSource(value: string): value is ChatAppSource {
   return CHAT_APP_SET.has(value)
 }
 
-export function isLocalChatAppSource(value: string): value is LocalChatAppSource {
+export function isLocalChatAppSource<Source extends string>(
+  value: Source
+): value is Source & LocalChatAppSource {
   return LOCAL_CHAT_APP_SET.has(value)
 }
 
@@ -118,7 +120,8 @@ const URL_SOURCE_PATTERNS: readonly (readonly [RegExp, ConnectorSource])[] = [
   [/^https?:\/\/(?:www\.)?github\.com\//i, 'github'],
   [/^https?:\/\/(?:www\.)?linear\.app\//i, 'linear']
 ]
-// "teams:" also starts ordinary titles, so only a ref naming a company counts as Teams.
+// "teams:" and "plugin:" also start ordinary titles: only a ref naming a company counts as Teams, and
+// nothing takes a plugin's ref yet.
 const TEAMS_REF = /^teams:[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}(?::|$)/
 const GITHUB_ISSUE_SHORTHAND = /^[\w.-]+\/[\w.-]+#\d+$/
 
@@ -132,7 +135,7 @@ export function explicitRefSourceOf(input: string): ConnectorSource | null {
   if (colon > 0) {
     const prefix = trimmed.slice(0, colon)
     const matched = CONNECTOR_SOURCES.find((source) => source === prefix)
-    if (matched && (matched !== 'teams' || TEAMS_REF.test(trimmed))) {
+    if (matched && matched !== 'plugin' && (matched !== 'teams' || TEAMS_REF.test(trimmed))) {
       return matched
     }
   }

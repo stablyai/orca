@@ -2,6 +2,7 @@ import {
   agentSessionFailureFact,
   type AgentSessionFailureFact
 } from '#shared/agent-session/failures/agent-session-failure'
+import type { AgentSessionUsageLimitWindow } from '#shared/agent-session/failures/agent-session-usage-limit'
 import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
 import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
@@ -43,14 +44,19 @@ export async function appendUsageLimitedTurn(
   {
     resetsAt,
     name = 'usage-limited',
+    window,
     ...turn
-  }: Omit<FailedTurn, 'name'> & { resetsAt: number | null; name?: string }
+  }: Omit<FailedTurn, 'name'> & {
+    resetsAt: number | null
+    name?: string
+    window?: AgentSessionUsageLimitWindow
+  }
 ): Promise<void> {
   await appendFailedTurn(
     journal,
     { ...turn, name },
     agentSessionFailureFact('usageLimitReached', {
-      usageLimit: resetsAt === null ? {} : { resetsAt }
+      usageLimit: { ...(window && { window }), ...(resetsAt !== null && { resetsAt }) }
     })
   )
 }

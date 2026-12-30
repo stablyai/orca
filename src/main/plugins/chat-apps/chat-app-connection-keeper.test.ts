@@ -297,6 +297,7 @@ describe('ChatAppConnectionKeeper', () => {
       store: new ChatAppAccountStore(join(world.folder, 'accounts.enc')),
       botExists: () => true,
       botBeingDeleted: () => false,
+      listAccounts: async () => undefined,
       received: async () => undefined,
       clearPluginData: () => undefined
     })
@@ -468,7 +469,12 @@ describe('ChatAppConnectionKeeper', () => {
     const { installChatAppHost } = await import('./chat-app-host-install')
     const host = installChatAppHost({
       userDataPath: world.folder,
-      deps: { botExists: () => true, botBeingDeleted: () => false, received: async () => undefined }
+      deps: {
+        botExists: () => true,
+        botBeingDeleted: () => false,
+        listAccounts: async () => undefined,
+        received: async () => undefined
+      }
     })
     expect(await host.ensureStarted()).toEqual({ status: 'off' })
   })
