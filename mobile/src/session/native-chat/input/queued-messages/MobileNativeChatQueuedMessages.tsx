@@ -210,6 +210,8 @@ export function MobileNativeChatQueuedMessages({
   const sendingAll = busyIds.get(QUEUE_KEY) === 'sendAll'
   const actionReason =
     sendAll?.block && !sendingAll ? queueBatchBlockText(sendAll.block, t) : undefined
+  // Above a prompt card, keep the header to one line by omitting a blocked Send all and its reason.
+  const shownSendAll = abovePrompt && actionReason ? undefined : sendAll
   // The card the steer shortcut presses.
   const headId = headSendableQueuedMessageCard(cards, agentWorking, steerInterrupts)?.messageId
   const messageIds = cards.map((card) => card.messageId)
@@ -235,6 +237,8 @@ export function MobileNativeChatQueuedMessages({
         ids={clearIds}
         pending={busyIds.get(QUEUE_KEY) === 'deleteAll'}
         disabled={clearBusy}
+        // The gap after Send all comes out of this button's empty side, not the state label.
+        marginLeft={pause && shownSendAll ? -spacing.sm : undefined}
         onConfirm={clearAll}
       />
     ) : null
@@ -248,7 +252,8 @@ export function MobileNativeChatQueuedMessages({
           'Resume sending the queued messages'
         )}
         icon={<Play size={type.fontSize} color={colors.textPrimary} strokeWidth={2} />}
-        style={pausedActionStyle}
+        // Above Delete all, whose empty side can overlap this button.
+        style={[pausedActionStyle, { zIndex: 1 }]}
         labelStyle={[styles.actionLabel, type, { fontWeight: '600' }]}
         spinnerColor={colors.textPrimary}
         pending={busyIds.get(QUEUE_KEY) === 'resume'}
@@ -318,12 +323,13 @@ export function MobileNativeChatQueuedMessages({
           attention={attention}
           actions={headerActions}
           sendAll={
-            sendAll && {
+            shownSendAll && {
               style: pause ? pausedActionStyle : styles.headerAction,
               accessibilityHint: actionReason,
               pending: sendingAll,
               disabled: Boolean(actionReason) || busyIds.size > 0,
-              onPress: () => void run(QUEUE_KEY, sendAll.send, [MOVE_KEY, ...messageIds], 'sendAll')
+              onPress: () =>
+                void run(QUEUE_KEY, shownSendAll.send, [MOVE_KEY, ...messageIds], 'sendAll')
             }
           }
           onToggle={toggleFold}

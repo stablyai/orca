@@ -1,4 +1,4 @@
-import { useContext, type ComponentProps, type ReactNode } from 'react'
+import type { ComponentProps, ReactNode } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { ChevronDown, ChevronUp, Send } from 'lucide-react-native'
 import type { Translate } from '../../../../i18n/mobile-i18n'
@@ -10,7 +10,6 @@ import { chatMetaType } from '../../transcript/messages/mobile-native-chat-messa
 import { useThemedStyles } from '../../../../theme/themed-styles'
 import { useLargeSystemText } from '../../../../theme/use-large-system-text'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
-import { MobileNativeChatQueueAbovePromptContext } from '../../lower-region/mobile-native-chat-lower-region-context'
 import {
   QUEUE_ICON_SIZE,
   queuedMessageStylesSheet
@@ -52,15 +51,12 @@ export function MobileQueuedCardHeader({
   const t = useMobileTranslation()
   const largeText = useLargeSystemText()
   const type = chatMetaType(useNativeChatFontScale())
-  const abovePrompt = useContext(MobileNativeChatQueueAbovePromptContext)
-  // Above a prompt card, keep the header to one line by omitting a blocked Send all and its reason.
-  const shownSendAll = abovePrompt && sendAll?.accessibilityHint ? undefined : sendAll
   // Alone, Delete all fits beside the title at any text size.
-  const ownLine = largeText && (paused || shownSendAll !== undefined)
-  const controls = shownSendAll ? (
+  const ownLine = largeText && (paused || sendAll !== undefined)
+  const controls = sendAll ? (
     <>
       <MobilePendingButton
-        {...shownSendAll}
+        {...sendAll}
         label={t('chat.queuedMessages.sendAll', 'Send all')}
         icon={paused && <Send size={type.fontSize} color={colors.textPrimary} strokeWidth={2} />}
         labelStyle={[styles.actionLabel, type]}
@@ -79,7 +75,7 @@ export function MobileQueuedCardHeader({
     paused && styles.headerLabelPaused,
     { flexShrink: 1 }
   ]
-  const reason = shownSendAll?.accessibilityHint
+  const reason = sendAll?.accessibilityHint
   const state = unsent
     ? t('chat.offlineQueue.unsent', 'Unsent')
     : paused
