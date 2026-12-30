@@ -1,7 +1,5 @@
-import {
-  buildContextualLocaleLowercaseIndex,
-  type LocaleLowercaseIndex
-} from '../../locale-lowercase-index'
+import { foldBotSearchText, type FoldedBotSearchText } from '../../bots/sidebar/bot-sidebar-search'
+import { foldSearchText } from '../../locale-lowercase-index'
 
 /** A matched run in a name or detail, as UTF-16 offsets into the original text. */
 export type NativeChatMentionHit = { start: number; length: number }
@@ -28,10 +26,11 @@ export type RankableMember = {
   unavailable?: string
 }
 
-type Word = LocaleLowercaseIndex & { start: number }
+type Folded = { text: string } & Pick<FoldedBotSearchText, 'starts' | 'ends'>
+type Word = Folded & { start: number }
 type PreparedMember = {
   name: string
-  folded: LocaleLowercaseIndex
+  folded: Folded
   words: Word[]
   compact: string
   sortKey: string
@@ -42,11 +41,10 @@ export const EXPLICIT_MENTION_FILE_PATH_PREFIX = /^(?:\.\.?\/|\/|\\)/
 export const isExplicitMentionFilePathQuery = (q: string): boolean =>
   EXPLICIT_MENTION_FILE_PATH_PREFIX.test(q)
 
-/** Lowercase for matching. Final and medial sigma compare equal, so `@ΟΣ` (folded to `ος`) still
- *  starts `ΟΣΚΑΡ` (`οσκαρ`); both are one UTF-16 unit, so hit offsets are unchanged. */
-function fold(text: string): LocaleLowercaseIndex {
-  const index = buildContextualLocaleLowercaseIndex(text)
-  return index.text.includes('ς') ? { ...index, text: index.text.replaceAll('ς', 'σ') } : index
+/** Case and accents aside, as Search bots matches: `@zoe` finds "Zoë". Dotless \u0131 is an i too. */
+function fold(text: string): Folded {
+  const { folded, starts, ends } = foldBotSearchText(text.replaceAll('\u0131', 'i'))
+  return { text: folded, starts, ends }
 }
 
 /** Space, `-`, `_`, `.`, `/` and any other punctuation split words. */
@@ -65,13 +63,13 @@ function wordsOf(text: string): Word[] {
 }
 
 function originalHit(
-  text: LocaleLowercaseIndex,
+  text: Folded,
   start: number,
   length: number,
   offset = 0
 ): NativeChatMentionHit {
-  const originalStart = text.originalStartByNormalizedOffset?.[start] ?? start
-  const end = text.originalEndByNormalizedOffset?.[start + length - 1] ?? start + length
+  const originalStart = text.starts?.[start] ?? start
+  const end = text.ends?.[start + length - 1] ?? start + length
   return { start: offset + originalStart, length: end - originalStart }
 }
 
@@ -95,10 +93,7 @@ function prepareMember(member: RankableMember): PreparedMember {
   return prepared
 }
 
-function matchUnspaced(
-  text: string | LocaleLowercaseIndex,
-  raw: string
-): NativeChatMentionHit | null {
+function matchUnspaced(text: string | Folded, raw: string): NativeChatMentionHit | null {
   if (!UNSPACED_SCRIPT.test(raw)) {
     return null
   }
@@ -243,9 +238,11 @@ export function nativeChatRoomNameMatches(
   const compact = words.join('')
   const raw = fold(query.trim()).text
   // A finished name plus a space is message text; an unfinished one (`@eng `) still needs the list.
+  // Finished as a send reads it: `@Zoe ` isn't "Zoë" yet.
+  const spelled = foldSearchText(query.trim())
   if (
     /\s$/.test(query) &&
-    members.some((member) => !member.unavailable && prepareMember(member).folded.text === raw)
+    members.some((member) => !member.unavailable && foldSearchText(member.name) === spelled)
   ) {
     return false
   }
@@ -283,10 +280,18 @@ export function rankNativeChatRoomMembers(
   const compact = words.join('')
   const raw = fold(query.trim()).text
   // The name exactly as typed, punctuation included, leads names equal only once it is ignored.
+  const spelled = foldSearchText(query.trim())
   const literal = (match: NativeChatRoomMemberMatch): boolean =>
-    match.tier === 1 && byValue.get(match.value)?.p.folded.text === raw
+    match.tier === 1 && foldSearchText(match.name) === spelled
+  // Names with the accents as typed lead those found only without them.
+  const letters = foldSearchText((query.match(WORD) ?? []).join(''))
+  const accentsAsTyped = ({ name, nameHits }: NativeChatRoomMemberMatch): boolean =>
+    foldSearchText(
+      nameHits.map(({ start, length }) => name.slice(start, start + length)).join('')
+    ) === letters
   const order = (a: NativeChatRoomMemberMatch, b: NativeChatRoomMemberMatch): number =>
     Number(a.unavailable) - Number(b.unavailable) ||
+    Number(accentsAsTyped(b)) - Number(accentsAsTyped(a)) ||
     a.tier - b.tier ||
     Number(literal(b)) - Number(literal(a)) ||
     (byValue.get(a.value)?.r ?? recent.length) - (byValue.get(b.value)?.r ?? recent.length) ||

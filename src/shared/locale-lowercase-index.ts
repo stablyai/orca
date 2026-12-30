@@ -54,19 +54,6 @@ export function foldSearchText(text: string, mode: FindFoldMode = 'turkish-i'): 
   return foldDottedI(variants).toLowerCase().replaceAll('\u03c2', '\u03c3')
 }
 
-export function buildContextualLocaleLowercaseIndex(original: string): LocaleLowercaseIndex {
-  const text = foldDottedI(original).toLowerCase()
-  // Only a dropped combining dot changes the length.
-  if (text.length !== original.length) {
-    return { ...buildLocaleLowercaseIndex(original), text }
-  }
-  return {
-    text,
-    originalStartByNormalizedOffset: null,
-    originalEndByNormalizedOffset: null
-  }
-}
-
 export function buildLocaleLowercaseIndex(
   input: string,
   trackOffsets = true,
