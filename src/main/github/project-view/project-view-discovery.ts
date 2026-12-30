@@ -49,6 +49,7 @@ type RawViewer = NonNullable<RawViewerDiscovery['viewer']>
 type ViewerProjectNode = NonNullable<NonNullable<RawViewer['projectsV2']>['nodes']>[number]
 type RawOrganizations = NonNullable<RawViewer['organizations']>
 
+type DiscoveryFailure = { owner: string; message: string }
 type DiscoveryTarget = { pinnedHost: string | undefined; host: string; exec: ProjectGhExecOptions }
 type ViewerDiscovery = {
   ok: true
@@ -73,10 +74,7 @@ export async function listAccessibleProjects(
   return {
     ok: true,
     projects: [...viewer.projects, ...organizations.projects],
-    // The '*' owner marks the organization-list failure for the partial-results banner.
-    ...(organizations.failure !== undefined
-      ? { partialFailures: [{ owner: '*', message: organizations.failure }] }
-      : {})
+    ...(organizations.failure ? { partialFailures: [organizations.failure] } : {})
   }
 }
 
@@ -126,16 +124,17 @@ async function discoverOrganizationProjects({
   pinnedHost,
   host,
   exec
-}: DiscoveryTarget): Promise<{ projects: GitHubProjectSummary[]; failure?: string }> {
+}: DiscoveryTarget): Promise<{ projects: GitHubProjectSummary[]; failure?: DiscoveryFailure }> {
   const projects: GitHubProjectSummary[] = []
-  let failure: string | undefined
+  let failure: DiscoveryFailure | undefined
   let cursor: string | null = null
   let orgsSeen = 0
   do {
     const vars: GraphqlVars = cursor ? { orgAfter: cursor } : {}
     const res = await runGraphql<RawViewerDiscovery>(organizationsQuery(cursor), vars, exec)
     if (!res.ok) {
-      failure ??= discoveryError(res.error, pinnedHost).message
+      // The '*' owner marks the organization-list failure for the partial-results banner.
+      failure ??= { owner: '*', message: discoveryError(res.error, pinnedHost).message }
     }
     const page = res.ok ? res.data.viewer?.organizations : parsePartialOrganizations(res.raw.stdout)
     if (!page) {
