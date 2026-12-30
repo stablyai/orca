@@ -160,12 +160,15 @@ export function useKeybindingActionEditor() {
     const blockingConflict = findKeybindingConflictsForDefinitions(
       definitions,
       platform,
-      resolveKeybindingOverrides(
-        platform,
-        next,
-        keybindingSnapshot?.defaultOverrides ?? {},
-        inactiveFloatingWorkspaceActionIds(floatingWorkspaceShortcutsActive)
-      ),
+      // Resolving drops an inherited default that shares the chord; only a reset may do that unasked.
+      shouldReset
+        ? resolveKeybindingOverrides(
+            platform,
+            next,
+            keybindingSnapshot?.defaultOverrides ?? {},
+            inactiveFloatingWorkspaceActionIds(floatingWorkspaceShortcutsActive)
+          )
+        : { ...keybindings, ...next },
       {
         ignoredActionIds: ignoredConflictActionIds,
         includeMainProcessInterception: true,
