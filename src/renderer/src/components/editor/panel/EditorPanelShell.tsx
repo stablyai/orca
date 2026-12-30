@@ -42,6 +42,7 @@ type EditorPanelShellProps = {
   renameError: string | null
   disableRenameBrowse: boolean
   onCopyPath: () => void
+  onCopyMarkdown?: () => void
   onOpenDiffTargetFile: (preferredMarkdownViewMode?: 'rich') => void
   onOpenPreview: () => void
   onOpenMarkdownPreview: () => void
@@ -87,6 +88,7 @@ export function EditorPanelShell({
   renameError,
   disableRenameBrowse,
   onCopyPath,
+  onCopyMarkdown,
   onOpenDiffTargetFile,
   onOpenPreview,
   onOpenMarkdownPreview,
@@ -145,6 +147,7 @@ export function EditorPanelShell({
           openFileState={model.openFileState}
           executableBitChange={model.executableBitChange}
           onCopyPath={onCopyPath}
+          onCopyMarkdown={onCopyMarkdown}
           onOpenDiffTargetFile={onOpenDiffTargetFile}
           onOpenPreview={onOpenPreview}
           onOpenMarkdownPreview={onOpenMarkdownPreview}

@@ -53,7 +53,9 @@ import type {
 } from '../../../shared/browser/guest-lifecycle/browser-guest-events'
 import type {
   BrowserDataImportRequest,
-  BrowserDataImportResult
+  BrowserDataImportResult,
+  BrowserImportSourcesApi,
+  BrowserImportProfile
 } from '../../../shared/browser/import/browser-data-import-types'
 import type {
   BrowserCertificateFailure,
@@ -238,6 +240,7 @@ export type BrowserApi = {
     browserProfile?: string
   }) => Promise<BrowserCookieSourceSitesResult>
   sessionImportDataFromBrowser: (args: BrowserDataImportRequest) => Promise<BrowserDataImportResult>
+  sessionImportSources: BrowserImportSourcesApi | undefined
   /** Null when the environment's pages are not client-hosted on this desktop. */
   sessionImportFromBrowserForClientHost: (
     args: BrowserClientHostCookieImportArgs & {
@@ -304,11 +307,7 @@ export type BrowserApi = {
   BrowserSignInImportApi &
   BrowserTabAudioApi
 
-export type DetectedBrowserProfileInfo = {
-  name: string
-  directory: string
-  account?: string
-}
+export type DetectedBrowserProfileInfo = BrowserImportProfile
 
 export type DetectedBrowserInfo = {
   family: BrowserSessionProfileSource['browserFamily']

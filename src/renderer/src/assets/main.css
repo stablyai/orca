@@ -1368,6 +1368,11 @@ body[data-modal-overlay-open]
     -moz-osx-font-smoothing: grayscale;
   }
 
+  /* A selection drag that leaves its pane must not tint the whole page. */
+  webview {
+    user-select: none;
+  }
+
   /* Chromium breaks Korean lines at any syllable; keep words whole unless one cannot fit. */
   :root:lang(ko) {
     word-break: keep-all;
@@ -2864,6 +2869,12 @@ html.native-shell body > .status-bar-change-notice-card {
 [data-slot='dialog-overlay'],
 [data-slot='dialog-content'] {
   -webkit-app-region: no-drag;
+}
+
+/* An outgoing preview can be invisible while Radix still holds it for the exit animation. */
+[data-radix-popper-content-wrapper]:has(> [data-row-hover-card][data-state='closed']),
+[data-row-hover-card][data-state='closed'] {
+  pointer-events: none !important;
 }
 
 /* Modal inline pointer styles must not turn noninteractive labels into hit targets. */
