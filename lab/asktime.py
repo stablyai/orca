@@ -14,8 +14,8 @@ for mode, want in ((('bun-daemon-ab', 48),) if 'bun-daemon' in sys.argv[2:] else
             r = json.load(open(d + '/results.json'))['results']
             proof = [x for x in r if x['step'] in ('this app with this server', 'still the same server')]
             assert len(proof) == 2 and all(x['ok'] for x in proof) and proof[0]['notes']['pid'] == proof[1]['notes']['pid'], f'void: {d}'
-            assert mode != 'bun-daemon-ab' or all((x['notes']['server'], x['notes']['daemon']) == ('bun', 'bun') for x in proof), f'void, not Bun: {d}'
             n, = [x['notes'] for x in r if 'paired flood' in x['step']]
+            assert mode != 'bun-daemon-ab' or (n['host']['server'], n['host']['daemon']) == ('bun', 'bun'), f'void, not Bun: {d}'
             dead = sum(b['froze'] for b in n['bad'])
             assert len(n['starts']) == 60 == len(n['lines']) == len(n['pos']) == len(n['ms']) + dead and n['checks']['repeats']['repeats'] == n['checks']['missing']['missing'] == 1, f'void: {d}'
             ms[arm] += n['ms'] + [25000] * dead

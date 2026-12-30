@@ -42,4 +42,4 @@ WHY: the last three commits change only the server, not the daemon. But the serv
 RUN: Bun server with Bun daemon, main and both, the builds of part 2, same orders, 4 sessions of 60 floods a job, 48 jobs.
 LIMIT, unchanged: the upper one-sided 95 % end over the jobs at most 5 %; 0 floods with missing or changed lines and 0 unfinished ones with both. Repeats are shown.
 SIZE: over the 16 old jobs the spread between jobs was 3.1 points with 120 floods a session and 2.7 with 60, so more floods don't help, more jobs do. If the true cost is still 3.6 %, 16 jobs pass half of the time and 48 about 91 %; at a true cost of 5 % either passes 5 % of the time.
-The old jobs are not added. Judge: asktime.py <dir> bun-daemon, once; it also checks that server and daemon were Bun at both ends of every session. A void job is run again in full. No second run if it misses.
+The old jobs are not added. Judge: asktime.py <dir> bun-daemon, once; it also checks that server and daemon were Bun when the floods of each session began, and that the server was the same process at the end. A void job is run again in full. No second run if it misses.
