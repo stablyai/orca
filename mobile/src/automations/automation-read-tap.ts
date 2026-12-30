@@ -1,16 +1,20 @@
 import { useLayoutEffect } from 'react'
-import { isHostNotConnectedError, shouldRetryHostQuery } from '../query/host-query-errors'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import type { SendRequestOptions } from '../transport/rpc/unvalidated-rpc-request-port'
 
 /** The desktop never starts a server it stopped for being idle for a read marked this way. */
 export const POLL_OPTIONS: SendRequestOptions = { envelope: { idlePassive: true } }
 
-const TAP_COVERS_MS = 30_000
+// Long enough for a page to connect after the tap that opened it.
+const TAP_COVERS_MS = 5_000
 const taps = new Map<string, number>()
 
 export function noteReadTap(key: string): void {
   taps.set(key, performance.now())
+}
+
+export function dropReadTap(key: string): void {
+  taps.delete(key)
 }
 
 /** Notes a tap whenever `key` or `tap` changes; null is a view nobody tapped. */
@@ -20,16 +24,14 @@ export function useReadTap(key: string, tap: string | null): void {
       return
     }
     noteReadTap(key)
-    return () => {
-      taps.delete(key)
-    }
+    return () => dropReadTap(key)
   }, [key, tap])
 }
 
 /** A marked read the server's desktop refused: the last answer still stands. */
 export class PollRefusedError extends Error {}
 
-/** One tap covers one server read; every other one goes out marked as a poll. */
+/** One tap covers one server read; every other one, a resend too, goes out marked as a poll. */
 export async function readAfterTap<T>(
   client: RpcClient,
   key: string,
@@ -45,10 +47,6 @@ export async function readAfterTap<T>(
   try {
     return await read(tapped ? undefined : POLL_OPTIONS)
   } catch (error) {
-    // Lost with the connection, so the read after the reconnect is still the tap's.
-    if (tapped && (isHostNotConnectedError(error) || shouldRetryHostQuery(0, error))) {
-      taps.set(key, at)
-    }
     const message = error instanceof Error ? error.message : ''
     throw !tapped && message.startsWith('remote_runtime_unavailable: ')
       ? new PollRefusedError(message)

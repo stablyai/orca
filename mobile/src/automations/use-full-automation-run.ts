@@ -1,7 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { automationRunRead } from './automation-operations'
-import { readAfterTap, useReadTap } from './automation-read-tap'
+import { dropReadTap, readAfterTap, useReadTap } from './automation-read-tap'
 import type { MobileAutomationRun } from './automation-reply-schema'
 import type { AutomationRunScope } from './use-automation-runs'
 
@@ -36,6 +36,9 @@ export function useFullAutomationRun(
   useReadTap(tapKey, `${run.id}\n${attempt}`)
   // A failed read keeps the preview, marked truncated; Retry, a reconnect or the next history read of the row retries.
   useEffect(() => {
+    if (client && client.getState() !== 'connected') {
+      dropReadTap(tapKey)
+    }
     if (!key || loaded || !client || !connected) {
       return
     }

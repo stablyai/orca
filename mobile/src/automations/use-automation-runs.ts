@@ -8,7 +8,13 @@ import {
 import { compareAutomationRunsNewestFirst } from '../../../src/shared/automations/history/automation-run-cursor'
 import { automationRunsRead } from './automation-operations'
 import { automationErrorMessage } from './automation-error'
-import { noteReadTap, PollRefusedError, readAfterTap, useReadTap } from './automation-read-tap'
+import {
+  dropReadTap,
+  noteReadTap,
+  PollRefusedError,
+  readAfterTap,
+  useReadTap
+} from './automation-read-tap'
 import type { MobileAutomationRow, MobileAutomationRun } from './automation-reply-schema'
 
 export type AutomationRunScope = {
@@ -180,10 +186,14 @@ export function useAutomationRuns(
     }
   }, [client, key, connected])
   useEffect(() => {
+    // A tap made offline must not start a stopped server once the phone reconnects.
+    if (client && client.getState() !== 'connected') {
+      dropReadTap(tapKey)
+    }
     if (connected && observing) {
       void load()
     }
-  }, [load, connected, observing, revision, selected?.id])
+  }, [client, tapKey, load, connected, observing, revision, selected?.id])
   return {
     runs: history.ids.flatMap((id) => {
       const run = records.current.get(id)

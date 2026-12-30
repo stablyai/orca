@@ -2,7 +2,7 @@ import { CalendarClock } from 'lucide-react-native'
 import { Fragment, useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { Alert, Animated as ScrollAnimated, View } from 'react-native'
 import Animated, { FadeIn } from 'react-native-reanimated'
-import type { MobileRelayHost } from '../../../../src/shared/remote-runtime/relay/mobile-relay-hosts-contract'
+import { normalizeExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
 import { toAutomationOwnerPrecondition } from '../../../../src/shared/automations/ownership/automation-owner-precondition'
 import {
   automationErrorMessage,
@@ -135,16 +135,12 @@ export function MobileHomeAutomationsTab(props: {
               loading
               title={t('home.automationsTab.loading', 'Loading automations…')}
             />
-          ) : unavailable ? (
-            <AutomationsEmpty
-              title={hostTitle}
-              message={t('automations.mobile.unavailable', 'Unavailable')}
-            />
           ) : host ? (
             <HostAutomations
               key={JSON.stringify([host.id, server])}
               client={server ? relay.client : client}
-              server={relay.server}
+              // Stays mounted through a dropped connection: mounting again would count as a tap.
+              server={server ? { id: server, title: hostTitle, unavailable } : undefined}
               active={props.active !== false}
               screenFocused={props.screenFocused !== false}
               host={host}
@@ -172,7 +168,7 @@ function HostAutomations(props: {
   screenFocused: boolean
   host: HostProfile
   client: RpcClient | null
-  server?: MobileRelayHost
+  server?: { id: string; title: string; unavailable: boolean }
   state: ConnectionState | undefined
   onOpen: (automationId: string, runId?: string) => void
 }) {
@@ -182,10 +178,15 @@ function HostAutomations(props: {
   const { client, server } = props
   // Only opening the tab counts as a tap; coming back to Home from a page does not.
   const tap = props.active ? '' : null
-  const catalog = useAutomationCatalog(props.host.id, client, server?.hostId, {
-    reading: props.active && props.screenFocused,
-    tap
-  })
+  const catalog = useAutomationCatalog(
+    props.host.id,
+    client,
+    normalizeExecutionHostId(server?.id) ?? undefined,
+    {
+      reading: props.active && props.screenFocused,
+      tap
+    }
+  )
   const history = useAutomationRuns(
     client,
     null,
@@ -202,6 +203,14 @@ function HostAutomations(props: {
   const emptyTitle = t('home.automationsTab.emptyTitle', 'Schedule agent work')
 
   if (!catalog.loaded) {
+    if (server?.unavailable) {
+      return (
+        <AutomationsEmpty
+          title={server.title}
+          message={t('automations.mobile.unavailable', 'Unavailable')}
+        />
+      )
+    }
     if (catalog.error) {
       // The catalog reports an old desktop's missing automation methods with this sentence.
       const outdated = catalog.hostOutdated
@@ -209,7 +218,7 @@ function HostAutomations(props: {
         <HostUpdateNotice
           hostId={props.host.id}
           hostName={desktop}
-          serverName={server?.label}
+          serverName={server?.title}
           variant="screen"
           feature={t('home.automationsTab.needsNewerOrca', 'Automations need a newer version.')}
         />
@@ -217,6 +226,7 @@ function HostAutomations(props: {
         <AutomationsEmpty
           title={emptyTitle}
           message={describeLoadError(catalog.error, t).message}
+          onRetry={() => void catalog.refresh(true)}
         />
       )
     }
@@ -356,8 +366,16 @@ function useOptimisticEnabled(catalog: AutomationCatalog) {
   }
 }
 
-function AutomationsEmpty(props: { title: string; message: string }) {
-  return <MobileStateView icon={CalendarClock} title={props.title} message={props.message} />
+function AutomationsEmpty(props: { title: string; message: string; onRetry?: () => void }) {
+  const t = useMobileTranslation()
+  return (
+    <MobileStateView
+      icon={CalendarClock}
+      title={props.title}
+      message={props.message}
+      action={props.onRetry && { label: t('common.retry', 'Retry'), onPress: props.onRetry }}
+    />
+  )
 }
 
 const stylesSheet = themedStyleSheet(() => ({
