@@ -52,17 +52,29 @@ export function readLastStartPageContact(): StartPageContactPick | null {
   }
 }
 
-export function saveLastStartPageContact(contact: StartPageContactPick | null): void {
-  try {
-    const key = storageKey()
-    if (key && contact) {
-      const { kind, hostId, id, name } = contact
-      localStorage.setItem(key, JSON.stringify({ kind, hostId, id, name }))
-    } else if (key) {
-      localStorage.removeItem(key)
+let lastSend = 0
+let lastSaved = 0
+
+/** For a send: saves who it went to, or null for an agent, once that chat has started. */
+export function lastStartPageContactSaver(contact: StartPageContactPick | null): () => void {
+  // The profile can change, or a later send can finish, while this one is on its way.
+  const key = storageKey()
+  const send = ++lastSend
+  return () => {
+    if (!key || send < lastSaved) {
+      return
     }
-  } catch {
-    // Without storage, New Chat only opens on the default agent.
+    lastSaved = send
+    try {
+      if (contact) {
+        const { kind, hostId, id, name } = contact
+        localStorage.setItem(key, JSON.stringify({ kind, hostId, id, name }))
+      } else {
+        localStorage.removeItem(key)
+      }
+    } catch {
+      // Without storage, New Chat only opens on the default agent.
+    }
   }
 }
 

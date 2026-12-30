@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import type { ComposerSubmitOutcome } from '@/hooks/composer-state/workspace-target/composer-target-store'
 import {
@@ -36,7 +36,7 @@ import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import {
   readLastStartPageContact,
   readStartPageContactStanding,
-  saveLastStartPageContact,
+  lastStartPageContactSaver,
   subscribeToStartPageContactStanding,
   type StartPageContactStanding
 } from './last-start-page-contact'
@@ -99,16 +99,26 @@ function useLastContactSettling(
   // Its words reach the box only once a sentence ends.
   const dictating = useAppStoreKeyWhen(pick !== null, 'dictationState', isDictating, false)
   const written = hasTask || dictating
+  const writtenTo = useRef<StartPageContactPick | null>(null)
   useEffect(() => {
     // Out of sight, what is known of its computer stays as it was.
     if (!pick || !shown) {
       return
     }
+    // Deleting what was written does not let the recipient change.
+    if (written) {
+      writtenTo.current = pick
+    }
+    const keeps = writtenTo.current === pick
     if (standing !== 'waiting') {
-      settle(written || standing === 'here')
+      settle(keeps || standing === 'here')
       return
     }
-    const timer = setTimeout(() => settle(written || ready), LAST_CONTACT_WAIT_MS)
+    // It can be written to already; the list still being read says whether it is gone.
+    if (ready) {
+      return
+    }
+    const timer = setTimeout(() => settle(keeps), LAST_CONTACT_WAIT_MS)
     return () => clearTimeout(timer)
   }, [pick, shown, written, ready, standing, settle])
   return standing
@@ -117,7 +127,7 @@ function useLastContactSettling(
 const contactKey = ({ kind, ...ref }: StartPageContactPick): string => `${kind}:${botRefKey(ref)}`
 
 async function startContactChat(
-  source: StartPageContact['source'],
+  contact: StartPageContact,
   text: string,
   images: readonly NativeChatComposerDraftImage[],
   onClose: (outcome: ComposerSubmitOutcome) => void,
@@ -125,7 +135,12 @@ async function startContactChat(
   isInFront: (() => boolean) | undefined,
   setStarting: (starting: boolean) => void
 ): Promise<void> {
-  const onSaid = (): void => onClose('created')
+  const { source } = contact
+  const save = lastStartPageContactSaver(contact)
+  const onSaid = (): void => {
+    save()
+    onClose('created')
+  }
   try {
     const chats = await import('@/components/bots/chats/start-chat-with-message')
     await ('bot' in source
@@ -246,16 +261,7 @@ export function useStartPageContacts({
         return
       }
       setStarting(true)
-      saveLastStartPageContact(contact)
-      return startContactChat(
-        contact.source,
-        text,
-        images,
-        onClose,
-        isCancelled,
-        isInFront,
-        setStarting
-      )
+      return startContactChat(contact, text, images, onClose, isCancelled, isInFront, setStarting)
     },
     [contact, starting, onClose, isCancelled, isInFront]
   )
