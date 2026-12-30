@@ -4,8 +4,8 @@
 const CRLF_INCOMPATIBLE_REGEX =
   /\r|\(\s*\?[\w\s]*-[\w\s]*m|(?<!\\)(?:\\\\)*\\(?:[rz]|c\s*m|0*15(?!\d)|o\s*\{[\s0]*15\s*\}|(?:[xu]\s*\{|N\s*\{\s*U\+)[\s0]*d\s*\}|(?:x\s*0|u(?:\s*0){3}|u(?:\s*0){7})\s*d)/i
 
-// Comments, (?x), \Q, set operations and nested brackets can change what a class holds.
-const UNCERTAIN_CLASS_SYNTAX = /\(\s*\?(?:#|[\w^\s-]*x)|\\Q|--|&&|~~/
+// Comments, (?x), \Q, \c, set operations and nested brackets can change what a class holds.
+const UNCERTAIN_CLASS_SYNTAX = /\(\s*\?(?:#|[\w^\s-]*x)|\\Q|(?<!\\)(?:\\\\)*\\c|--|&&|~~/
 const ESCAPE_OR_SIMPLE_CLASS = /\\[^]|\[(?!\^?\])(\^?)(?:\\[^]|[^\\[\]])+\]/g
 
 /** A negated class that names CR never matches one, so it cannot conflict with --crlf. */

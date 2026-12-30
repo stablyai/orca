@@ -69,6 +69,15 @@ it('matches a negated class before $ on both CRLF and LF lines', async () => {
   ])
 })
 
+it('distinguishes PCRE2 control escapes from literal backslashes', async () => {
+  expect(await matchesByFile('1;[^\\c\\r]$', 'win.txt')).toEqual([['win.txt', [[1, 5, 3]]]])
+  expect(await matchesByFile('1;[^\\cMr]$', 'win.txt')).toEqual([])
+  writeFileSync(join(root, 'path.txt'), 'C:\\code\\a\r\n')
+  expect(await matchesByFile('^C:\\\\code[^\\r\\n]+$', 'path.txt')).toEqual([
+    ['path.txt', [[1, 1, 9]]]
+  ])
+})
+
 it('matches $ before CRLF after a non-CR escape and still accepts every CR escape', async () => {
   writeFileSync(join(root, 'tail.txt'), 'c \r\n')
   for (const query of ['\\x20$', '\\u{20}$', '\\\\x0d|\\x20$']) {
