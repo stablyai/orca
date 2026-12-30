@@ -52,8 +52,7 @@ export function writeLinkFact(
     | Pick<ExternalConversationLink, 'lastTurn'>
     | Pick<ExternalConversationLink, 'adoptedTurn'>
     | Pick<ExternalConversationLink, 'muted' | 'leaveLine'>
-    | Pick<ExternalConversationLink, 'leaveLine'>
-    | Pick<ExternalConversationLink, 'startsOver'>,
+    | Pick<ExternalConversationLink, 'leaveLine'>,
   workspace?: AgentPaneWorkspace
 ): boolean {
   const kept = workspace && readLinks(store, workspace).find((link) => sameConversation(link, key))
@@ -84,8 +83,7 @@ export function writeLinkFact(
     next.lastTurn === linked.link.lastTurn &&
     next.adoptedTurn === linked.link.adoptedTurn &&
     next.muted === linked.link.muted &&
-    next.leaveLine === linked.link.leaveLine &&
-    next.startsOver === linked.link.startsOver
+    next.leaveLine === linked.link.leaveLine
   ) {
     return false
   }
@@ -230,9 +228,9 @@ export function forgetEarlierChat(store: ExternalConversationLinkStore, sessionI
 }
 
 /** The chats `!new` took the conversation from, the one it takes it from now included. */
-function earlierChatsOf(kept: ExternalConversationLink | undefined) {
+function earlierChatsOf(kept: ExternalConversationLink | undefined, chat: LinkableChat) {
   const before = kept?.earlierChats ?? []
-  const now = kept?.bot?.kind === 'bot' && kept.startsOver ? [...before, kept.sessionId] : before
+  const now = kept?.bot?.kind === 'bot' && chat.startsOver ? [...before, kept.sessionId] : before
   return now.length > 0 ? { earlierChats: now } : {}
 }
 
@@ -253,7 +251,7 @@ export function writeChatLink(
   const movedBot = Boolean(found?.link.bot && chat.bot && found.link.bot.botId !== chat.bot.botId)
   const existing = movedBot ? null : found
   const title =
-    (existing?.link.startsOver ? undefined : existing?.link.title) ??
+    (chat.startsOver ? undefined : existing?.link.title) ??
     (text === undefined ? '' : externalConversationTitle(key.source, text))
   // Sends follow the first link found, and events and replies name a chat's conversation by its pane.
   // A bot's chat is the exception: its Home chat answers whichever conversation wrote to it last.
@@ -272,7 +270,7 @@ export function writeChatLink(
   const named = appName ?? found?.link.appName
   const link: ExternalConversationLink = {
     ...base,
-    ...earlierChatsOf(kept),
+    ...earlierChatsOf(kept, chat),
     ...(kept?.compacting ? { compacting: kept.compacting } : {}),
     ...(named ? { appName: named } : {}),
     ...(slackPlace ? { slackPlace } : kept?.slackPlaceChecked ? { slackPlaceChecked: true } : {}),

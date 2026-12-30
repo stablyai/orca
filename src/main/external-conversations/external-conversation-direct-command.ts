@@ -4,6 +4,8 @@ import { isSlackDirectMessage } from '#shared/connectors/slack-direct-message'
 import { slackPlaceOfRef } from '#shared/connectors/slack-place'
 import { translateMain } from '../bots/shared-with-me/shared-bot-host-answers'
 import { enqueueLocalFilledReply, localReplyJournal } from '../local-connectors/disconnect-replies'
+import { readAgentSessionRecordStore } from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
+import { botChatRecordEmpty } from '../runtime/rpc/methods/bots/chats/chat-list'
 import { readAwaitedQuestion } from './external-conversation-async-questions'
 import { chatHasWork, type ConversationChatHost } from './external-conversation-chat'
 import type { ConnectorMessage, ConversationKey } from './external-conversation-types'
@@ -47,7 +49,9 @@ export function directCommandOf(
         })
       : source === 'telegram'
         ? externalId.endsWith(':dm')
-        : source !== 'lark' || externalId.endsWith(`:${asker?.place.id}`)
+        : source === 'plugin'
+          ? externalId.endsWith(':direct')
+          : source !== 'lark' || externalId.endsWith(`:${asker?.place.id}`)
   // Without the reply outbox Orca has no way to answer it, so the agent reads the words.
   const ordinary = !asker || !reply || images?.length || notAnAnswer || asker.app || asker.via
   if (ordinary) {
@@ -110,10 +114,16 @@ export const answersNothing = async (
   directCommandOf(key, message) === 'new' ||
   (sessionId !== undefined && (await compactOf(chats, key, sessionId, message)) !== null)
 
+/** Whether nobody has written in the chat yet. */
+export function chatIsEmpty(sessionId: string): boolean {
+  const record = readAgentSessionRecordStore()?.getRecord(sessionId)
+  return Boolean(record && botChatRecordEmpty(record))
+}
+
 /** Answers in Orca's own words, through the outbox every chat app posts from. */
 export const sayInOrcasWords = (
   { source, externalId }: ConversationKey,
-  sessionId: string | undefined,
+  sessionId: string,
   { account, bindingId, deliveryId }: { account: string; bindingId?: string; deliveryId: string },
   prose: string
 ): Promise<boolean> =>
@@ -122,7 +132,7 @@ export const sayInOrcasWords = (
     ...(bindingId ? { bindingId } : {}),
     deliveryId,
     conversation: { source, externalId },
-    sessionId: sessionId ?? `post:${externalId}`,
+    sessionId,
     prose,
     filledAt: Date.now(),
     // Before any turn, so the one still running keeps its working sign.

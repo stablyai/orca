@@ -11,6 +11,7 @@ import { LarkStateStore } from '../lark/lark-state-store'
 import { findLink, findLinkForSession } from './external-conversation-links'
 import { forgetEarlierChat } from './external-conversation-link-writes'
 import { deliverLocalMessage } from './local-connector-admission'
+import * as sessionLineage from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import * as disconnectReplies from '../local-connectors/disconnect-replies'
 import type { ConversationEvent, ConversationSnapshot } from './external-conversation-event-types'
 import { HOST_CLOCK } from './external-conversation-host'
@@ -193,6 +194,13 @@ describe('Local connectors: own DM chats, bot-chat migration, and worker reports
     h.finishLatestInboundTurn(ownerSession, 'Long task done')
     await vi.waitFor(() => expect(countSent('oc_dm_maya', 'Long task done')).toBe(1))
     await vi.waitFor(() => expect(stateStore.listPendingStatusCards(LARK_APP_ID)).toEqual([]))
+    // Idle, it leaves one line and no card.
+    const before = server.ops.length
+    await pushDm('ou_member_daniel', 'oc_dm_daniel', 'om_daniel_2', '!new')
+    await vi.waitFor(() => expect(countSent('oc_dm_daniel', 'New chat started.')).toBe(1))
+    expect(
+      server.ops.slice(before).filter((op) => targetOf(op) === 'oc_dm_daniel' && op.content)
+    ).toHaveLength(1)
 
     // `!compact` shows its Working card until Orca's line takes its place.
     await pushDm('ou_owner_maya', 'oc_dm_maya', 'om_maya_4', '!compact')
@@ -224,10 +232,25 @@ describe('Local connectors: own DM chats, bot-chat migration, and worker reports
 
   describe('`!new`', () => {
     const DM = 'telegram:77:501:dm'
+    const ownerSays = (text: string) => ({
+      userId: '501',
+      role: 'owner' as const,
+      place: { kind: 'direct_message' as const, id: '501' },
+      text,
+      context: []
+    })
     const setup = (bot = scoutBot()) => {
       const h = createRealSeamHarness(bot, () => {})
       cleanups.push(() => h.close())
       vi.spyOn(disconnectReplies, 'localReplyJournal').mockReturnValue(h.replyJournal)
+      vi.spyOn(sessionLineage, 'readAgentSessionRecordStore').mockReturnValue(
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only what tells an empty chat.
+        {
+          getRecord: (id: string) =>
+            h.textsIn(id).length > 0 ? null : { providerHandleChain: [] },
+          listRecords: () => []
+        } as unknown as ReturnType<typeof sessionLineage.readAgentSessionRecordStore>
+      )
       const say = (
         id: string,
         text: string,
@@ -245,13 +268,7 @@ describe('Local connectors: own DM chats, bot-chat migration, and worker reports
           agent: bot.agent,
           target: { kind: 'bot', botId: bot.id },
           prompt: text,
-          asker: {
-            userId: '501',
-            role: 'owner',
-            place: { kind: 'direct_message', id: '501' },
-            text,
-            context: []
-          },
+          asker: ownerSays(text),
           reply: { account: 'telegram:77' },
           ...(images ? { images } : {})
         })
@@ -272,22 +289,24 @@ describe('Local connectors: own DM chats, bot-chat migration, and worker reports
       h.finishLatestInboundTurn(old, 'Noted')
       h.steps.length = 0
       expect(await say('m2', ' !NEW ')).toEqual({ outcome: 'accepted', answered: true })
-      expect(await say('m2b', '!new')).toEqual({ outcome: 'accepted', answered: true })
-      expect((await said()).filter((prose) => prose === 'New chat started.')).toHaveLength(2)
-      await say('m2c', '!compact')
-      expect((await said()).at(-1)).toBe('There is nothing to sum up yet.')
-      expect(linkOf().sessionId).toBe(old)
-      expect(h.steps.join()).not.toContain('admit')
-      h.steps.length = 0
-      await say('m3', 'fix the login')
+      expect((await said()).at(-1)).toBe('New chat started.')
       const next = linkOf().sessionId
       expect(next).not.toBe(old)
       // Saved before the new chat hears anything: a restart between never leads back to the old one.
       expect(h.steps[0]).toMatch(/^saved:/)
       expect(h.steps[0]).toContain(next)
       expect(h.steps[0]).not.toContain(old)
-      expect(h.steps[1]).toBe(`admit:${next}`)
-      expect(h.textsIn(next)).toHaveLength(1)
+      // Nobody has written in it, so it stays the one, whatever the old chat asks meanwhile.
+      h.holds.set(old, 'question')
+      await say('m2b', '!new')
+      h.holds.clear()
+      expect(linkOf().sessionId).toBe(next)
+      expect(h.steps.join()).not.toContain('admit')
+      const key = { source: 'telegram' as const, externalId: DM }
+      expect(
+        (await h.seam.send(h.host, key, 'r1', { text: 'Continue', resume: true })).outcome
+      ).toBe('refused')
+      await say('m3', 'fix the login')
       expect(h.textsIn(next).join()).toContain('fix the login')
       expect(h.textsIn(old).join()).not.toContain('fix the login')
       expect(linkOf('telegram:77:502:dm').sessionId).toBe(teammate)
@@ -299,7 +318,6 @@ describe('Local connectors: own DM chats, bot-chat migration, and worker reports
       await h.waitOwed('telegram:77', 'Done while nothing watched')
       h.runOrcaTypedTurn(old, 'a note typed in Orca', 'Only for Orca')
       await say('m4', '!new')
-      await say('m5', 'next topic')
       expect(linkOf().earlierChats).toEqual([old, next])
       expect(findLinkForSession(h.store, old)?.link.externalId).toBe(DM)
       const owed = await h.replyJournal.readOwed('telegram:77', null, 50)
@@ -322,13 +340,7 @@ describe('Local connectors: own DM chats, bot-chat migration, and worker reports
         expect(await say(id, '!new')).toEqual({ outcome: 'accepted', answered: true })
       }
       // Typed as the answer to that question, it is stored nowhere and the question stays open.
-      const asker = {
-        userId: '501',
-        role: 'owner' as const,
-        place: { kind: 'direct_message' as const, id: '501' },
-        text: '!new',
-        context: []
-      }
+      const asker = ownerSays('!new')
       expect(
         await h.seam.answer(
           h.host,
@@ -351,48 +363,54 @@ describe('Local connectors: own DM chats, bot-chat migration, and worker reports
     it('starts one new chat for a delivery that comes twice, a restart in between included', async () => {
       const { h, say, linkOf } = setup()
       await say('m1', 'hello')
-      await Promise.all([say('m2', '!new'), say('m2', '!new'), say('m2b', 'and now')])
+      await Promise.all([say('m2', '!new'), say('m2', '!new')])
       const next = linkOf().sessionId
-      expect(h.textsIn(next).join()).toContain('and now')
       await say('m2', '!new')
-      await say('m2c', 'more')
       expect(linkOf().sessionId).toBe(next)
       expect(linkOf().earlierChats).toHaveLength(1)
 
-      // Orca quits after `!new`, then with the link saved and the new chat not told yet.
-      await say('n3', '!new')
-      const reopened = h.openSeam()
-      cleanups.push(() => reopened.dispose('connectors_disabled'))
-      h.onNextAdmit(() => new Promise(() => {}))
-      void say('m3', 'first words', { seam: reopened })
-      await vi.waitFor(() => expect(linkOf().sessionId).not.toBe(next))
+      await say('m2b', 'and now')
+      await say('m3', '!new')
       const saved = linkOf().sessionId
-      h.onNextAdmit(async () => {})
+      expect(saved).not.toBe(next)
       const restarted = h.openSeam()
       cleanups.push(() => restarted.dispose('connectors_disabled'))
-      expect(await say('m3', 'first words', { seam: restarted })).toMatchObject({
-        outcome: 'unknown'
-      })
+      await say('m3', '!new', { seam: restarted })
+      expect(await say('m3b', '!new', { seam: restarted })).toMatchObject({ answered: true })
       expect(linkOf().sessionId).toBe(saved)
       await say('m4', 'go on', { seam: restarted })
       expect(h.textsIn(saved).join()).toContain('go on')
     })
 
-    it('takes `!new` as the first message ever, and the next one after it', async () => {
-      const { h, say, linkOf, said } = setup()
-      expect(await say('m1', '!new')).toEqual({ outcome: 'accepted', answered: true })
-      expect(await said()).toEqual(['New chat started.'])
-      const key = { source: 'telegram' as const, externalId: DM }
-      await h.seam.send(h.host, key, 'm2', { text: 'hello' })
-      expect(h.textsIn(linkOf().sessionId).join()).toContain('hello')
-      expect(linkOf().earlierChats).toBeUndefined()
+    it('tells the cloud of the chat it opened, under its account and Slack place', async () => {
+      const { h } = setup()
+      const host = { ...h.host, account: 'acct-1' }
+      const key = { source: 'slack' as const, externalId: 'opaque-dm' }
+      const heard: unknown[] = []
+      h.seam.watch(host, (event) => heard.push(event))
+      await h.seam.start(host, key, 'm1', {
+        agent: 'codex',
+        target: { kind: 'bot', botId: 'bot-scout' },
+        prompt: '!new',
+        asker: { ...ownerSays('!new'), messageRef: 'slack:T1:D1:1700000000.000100' },
+        reply: { account: 'acct-1' }
+      })
+      expect(findLink(h.store, key)?.link).toMatchObject({
+        account: 'acct-1',
+        slackPlace: { channelId: 'D1' }
+      })
+      expect(heard).toContainEqual(expect.objectContaining({ kind: 'linked' }))
     })
 
     it('leaves the Home Chat behind, and is an ordinary message anywhere else', async () => {
       const { h, say, linkOf } = setup()
       h.seedLegacyBotChatLink('telegram', DM)
+      h.runOrcaTypedTurn(
+        findLink(h.store, { source: 'telegram', externalId: DM })!.link.sessionId,
+        'hi',
+        'Hi!'
+      )
       await say('m1', '/new')
-      await h.seam.send(h.host, { source: 'telegram', externalId: DM }, 'm1b', { text: 'hello' })
       expect(linkOf().bot?.kind).toBe('bot')
       expect(linkOf().earlierChats).toBeUndefined()
       const chat = linkOf().sessionId

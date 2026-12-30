@@ -1,5 +1,9 @@
 import type { ConnectorAsker, ConnectorAnswer } from '#shared/connectors/connector-cloud-contract'
-import { slackChannelPlaceOf, type SlackPlace } from '#shared/connectors/slack-place'
+import {
+  opaqueSlackPlaceFromRef,
+  slackChannelPlaceOf,
+  type SlackPlace
+} from '#shared/connectors/slack-place'
 import type { AdmittedMessage } from '../native-chat/agent-session-wire/host/structured-agent-session-host-types'
 import { nameLinkedPlace } from './external-conversation-place'
 import { isBotAgent } from '#shared/bot-types'
@@ -7,11 +11,11 @@ import * as chatHost from './external-conversation-chat'
 import {
   answersNothing,
   cannotCompact,
+  chatIsEmpty,
   chatIsHeld,
   compactOf,
   directCommandOf,
   notStartedOver,
-  nothingToCompact,
   sayInOrcasWords,
   startedOver
 } from './external-conversation-direct-command'
@@ -26,12 +30,7 @@ import {
 } from './external-conversation-chat-delivery'
 import { cancelConversation } from './external-conversation-cancel'
 import { resumeRefusal } from './external-conversation-resume'
-import {
-  ConversationChain,
-  refusalOf,
-  type QueuedWork,
-  type ReadyAsker
-} from './external-conversation-chain'
+import { ConversationChain, type QueuedWork, type ReadyAsker } from './external-conversation-chain'
 import { GoneChats, unlinkedByRelink, unlinkedOf } from './external-conversation-gone-chats'
 import type { ConversationEvents, ConversationWatchListener } from './external-conversation-events'
 import { WatchAudiences } from './external-conversation-watch-audiences'
@@ -52,8 +51,7 @@ import {
   labelLink,
   noteOpaqueSlackPlace,
   readSlackPlace,
-  writeChatLink,
-  writeLinkFact
+  writeChatLink
 } from './external-conversation-link-writes'
 import {
   conversationId,
@@ -134,11 +132,11 @@ export class ExternalConversationSeam {
     const given = typeof answer === 'string' ? { optionId: answer } : answer
     if (given.text !== undefined && meta?.asker && meta.deliveryId) {
       const words = { ...meta, text: given.text, asker: { ...meta.asker, text: given.text } }
-      // A command answers nothing: its question stays open unless its chat is left behind.
+      // A command answers nothing: its question stays open unless its chat was replaced.
       const asked = this.linkedChat(key)?.sessionId
       if (await answersNothing(host.chat, key, asked, words)) {
         return this.send(host, key, meta.deliveryId, words).then((sent) =>
-          sent.outcome === 'accepted' && !findLink(this.deps.store, key)?.link.startsOver
+          sent.outcome === 'accepted' && this.linkedChat(key)?.sessionId === asked
             ? refused('prompt_unsupported')
             : sent
         )
@@ -362,11 +360,6 @@ export class ExternalConversationSeam {
     message: ConnectorMessage & { deliveryId: string },
     signal: AbortSignal
   ): Promise<Delivery> {
-    if (findLink(this.deps.store, key)?.link.startsOver) {
-      // On disk before that chat hears anything, so after a restart people still write to it.
-      this.linkChat(key, chat, message.asker?.text ?? message.text, message.asker)
-      await this.deps.flush()
-    }
     this.linked.set(conversationId(key), { key, worktreeId: chat.worktreeId })
     this.compactions.retry()
     const compact = chat.bot ? await compactOf(host.chat, key, chat.sessionId, message) : null
@@ -404,8 +397,7 @@ export class ExternalConversationSeam {
     return delivered
   }
 
-  /** `!new`: the next message opens a new chat, unless this one is held. Null for any other message, but
-   *  a `!compact` in between finds nothing to sum up. */
+  /** `!new`: a new chat takes the conversation, unless its chat is held or empty; null for any other. */
   private async startOver(
     host: ExternalConversationHost,
     key: ConversationKey,
@@ -413,33 +405,31 @@ export class ExternalConversationSeam {
     message: ConnectorMessage & { deliveryId: string },
     signal: AbortSignal
   ): Promise<Delivery | null> {
-    const old = this.linkedChat(key, botId)
-    const pending = findLink(this.deps.store, key)?.link.startsOver
-    if (old && pending && (await compactOf(host.chat, key, old.sessionId, message))) {
-      return this.say(key, old.sessionId, message, nothingToCompact())
-    }
     if (directCommandOf(key, message) !== 'new' || !host.bots || host.bots.refusal(botId)) {
       return null
     }
-    const held = old !== null && !pending && (await chatIsHeld(host.chat, old.sessionId, signal))
-    if (signal.aborted) {
-      return refused(refusalOf(signal))
-    }
-    if (old && !held) {
-      writeLinkFact(this.deps.store, key, { startsOver: true })
-    } else if (!old) {
-      // Whoever is told a message was taken sends the next one to its chat.
+    let sessionId = this.linkedChat(key, botId)?.sessionId
+    const held = sessionId !== undefined && (await chatIsHeld(host.chat, sessionId, signal))
+    if (!sessionId || !(held || chatIsEmpty(sessionId))) {
       const bot = { kind: 'bot' as const, botId }
-      this.linkChat(key, { ...(await host.bots.open(bot, { key, ...message })), bot }, '')
+      const slackPlace = opaqueSlackPlaceFromRef(key, message.asker?.messageRef) ?? undefined
+      const chat = await host.bots.open(bot, { key, ...message })
+      if (signal.aborted) {
+        return refused('connectors_disabled')
+      }
+      const target = { ...chat, bot, slackPlace, account: host.account, startsOver: true as const }
+      this.linkChat(key, target, '', message.asker)
+      // Saved before it is said, so after a restart people write to the new chat.
+      await this.deps.flush()
+      sessionId = chat.sessionId
     }
-    await this.deps.flush()
-    return this.say(key, old?.sessionId, message, held ? notStartedOver() : startedOver())
+    return this.say(key, sessionId, message, held ? notStartedOver() : startedOver())
   }
 
   /** Orca's own answer to a command that did not run. */
   private async say(
     key: ConversationKey,
-    sessionId: string | undefined,
+    sessionId: string,
     { reply, deliveryId }: ConnectorMessage & { deliveryId: string },
     prose: string
   ): Promise<Delivery> {
