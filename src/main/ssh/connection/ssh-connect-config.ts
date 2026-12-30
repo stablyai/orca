@@ -111,8 +111,8 @@ function resolveEffectivePort(target: SshTarget, resolved: SshResolvedConfig | n
   if (isOpenSshConfigBackedTarget(target) && resolved) {
     return resolved.port || target.port || 22
   }
-  // Config aliases persist default22 even when Include/wildcard rules resolve a different port.
-  if (target.configHost && target.port === 22 && resolved?.port) {
+  // An unedited default can stand for a Port set by Include or a wildcard.
+  if (target.configHost && target.port === 22 && !target.portPinned && resolved?.port) {
     return resolved.port
   }
   return target.port || resolved?.port || 22

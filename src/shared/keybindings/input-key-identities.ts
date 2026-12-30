@@ -233,6 +233,18 @@ function macAccentedLetterForCapture(
   return isMacChord ? accentedLetterFromInput(input, platform) : null
 }
 
+// Windows types characters from keypad digits held under Alt (Alt+0233 -> é); keypad arrows (NumLock off) stay shortcuts.
+export function isWindowsAltCodeDigit(input: KeybindingInput, platform: NodeJS.Platform): boolean {
+  return (
+    platform === 'win32' &&
+    /^[0-9]$/.test(input.key ?? '') &&
+    input.code?.startsWith('Numpad') === true &&
+    hasModifier(input, 'alt') &&
+    !hasModifier(input, 'control') &&
+    !hasModifier(input, 'meta')
+  )
+}
+
 export function keyTokenFromInput(
   input: KeybindingInput,
   platform: NodeJS.Platform

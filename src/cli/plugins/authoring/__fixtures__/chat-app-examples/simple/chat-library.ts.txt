@@ -1,0 +1,40 @@
+// Stands for the library of the chat app.
+type Room = { id: string; type: 'direct' | 'private' | 'public' }
+type Message = {
+  id: string
+  userId: string
+  userName: string
+  isBot: boolean
+  isEdit: boolean
+  isNotice: boolean
+  isForwarded: boolean
+  mentions: string[]
+  quoted?: { id: string; userId: string }
+  room: Room
+  time: number
+  text: string
+  confirm(): Promise<void>
+}
+type Answer =
+  | { status: 'posted'; id: string }
+  | { status: 'too-fast'; waitMs: number }
+  | { status: 'too-long' | 'forbidden' | 'other' }
+type App = {
+  botId: string
+  botName: string
+  botTag: string
+  address: string
+  onLost(listener: (why: string) => void): void
+  onMessage(listener: (message: Message) => void): void
+  post(
+    chat: string,
+    text: string,
+    options: { quote?: string; signal: AbortSignal }
+  ): Promise<Answer>
+  close(): Promise<void>
+}
+export class WrongLogin extends Error {}
+export declare function openChat(
+  login: Record<string, string>,
+  options: { signal: AbortSignal }
+): Promise<App>

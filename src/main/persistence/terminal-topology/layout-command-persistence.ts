@@ -27,7 +27,11 @@ import {
   topologyCommitContext,
   type TerminalTopologyCommitContext
 } from './terminal-topology-commit'
-import { keepFrozen, type LayoutCommandRun } from './command-application/layout-command-commit'
+import {
+  keepFrozen,
+  unchangedPaneStart,
+  type LayoutCommandRun
+} from './command-application/layout-command-commit'
 import { applyLayoutRenames } from './command-application/terminal-layout-renames-commit'
 import {
   applyChatTabBatch,
@@ -98,21 +102,25 @@ export class LayoutCommandPersistence {
       stopBeforeWrite?: (ptyIds: readonly string[]) => boolean
       onEffects?: (effects: LayoutEffects, result: LayoutCommandResult) => void
       onApplied?: LayoutCommandRun['onApplied']
+      onTabMoved?: LayoutCommandRun['onTabMoved']
       /** Force save-first durability even for layout-only commands (e.g. paired-server ownership commits). */
       durable?: boolean
     } = {}
   ): Promise<LayoutApplyOutcome> {
     const resolved = hostIds.length > 0 ? hostIds.map(resolveHostId) : [resolveHostId()]
     let effects: LayoutEffects | undefined
+    const context = this.topology()
+    const live = { leadChatOf: this.leadChatOf, ...run.live, visibility: run.visibility }
     const commit = raisingBindingGenerations(
       this.runtime.ptyBindingGenerations,
       resolved,
       (hostId) => this.sessions.getWorkspaceSession(hostId),
-      applyLayout(resolved, command, this.topology(), {
-        live: { leadChatOf: this.leadChatOf, ...run.live, visibility: run.visibility },
+      applyLayout(resolved, command, context, {
+        live,
         stopBeforeWrite: run.stopBeforeWrite,
         noteEffects: (noted) => (effects = noted),
-        onApplied: run.onApplied
+        onApplied: run.onApplied,
+        onTabMoved: run.onTabMoved
       })
     )
     const admitted = (): BatchableDurableProfileStateMutation<LayoutApplyOutcome> => {
@@ -129,7 +137,8 @@ export class LayoutCommandPersistence {
           this.runtime.admission.isClosed,
           (hostId) => this.sessions.getWorkspaceSession(hostId),
           (paneKey, edit, hostId) =>
-            this.sessionSnapshots.editSleepingAgentSession(paneKey, edit, hostId)
+            this.sessionSnapshots.editSleepingAgentSession(paneKey, edit, hostId),
+          run.live?.isBindingLive
         )
         if (liveStatus) {
           return liveStatus
@@ -138,8 +147,20 @@ export class LayoutCommandPersistence {
       return commit()
     }
     // External side effects (onApplied, stopBeforeWrite) and explicit durable requests cannot defer durability.
-    const batchable = !run.onApplied && !run.stopBeforeWrite
+    const batchable = !run.onApplied && !run.onTabMoved && !run.stopBeforeWrite
     const writeBehind = batchable && !run.durable && isWriteBehindLayoutCommand(command)
+    const unchanged =
+      command.type === 'startPane' &&
+      !run.durable &&
+      !run.admit &&
+      !run.onApplied &&
+      !run.onTabMoved
+        ? this.writes.tryReadDuringBackgroundSnapshot(() => {
+            const start = unchangedPaneStart(resolved, command, context, live)
+            effects = start?.effects
+            return start?.value
+          })
+        : undefined
     // Applied closes must stay closed even when persistence fails; layout-only edits commit in memory and write behind.
     const applied: Promise<LayoutApplyOutcome> = writeBehind
       ? this.writes.runDurableMutation(writingOnly(resolved, admitted), { writeBehind: true })
@@ -153,10 +174,11 @@ export class LayoutCommandPersistence {
             writingOnly(resolved, admitted),
             this.writeLater
           )
-        : this.writes.runDurableMutation(
+        : (unchanged ??
+          this.writes.runDurableMutation(
             writingOnly(resolved, admitted),
             batchable ? { batchable: true } : undefined
-          )
+          ))
     if (!run.onEffects) {
       return applied
     }
@@ -187,7 +209,8 @@ export class LayoutCommandPersistence {
 
   /** Persist partition renames together and return per-tab refusals. */
   applyTabRenames(
-    batches: readonly { hostId: string; renames: readonly CommandOf<'renameTab'>[] }[]
+    batches: readonly { hostId: string; renames: readonly CommandOf<'renameTab'>[] }[],
+    visibility?: LayoutClientVisibility
   ): Promise<{ rename: CommandOf<'renameTab'>; code: LayoutRefusalCode }[]> {
     const resolved = batches.map(({ hostId, renames }) => ({
       hostId: resolveHostId(hostId),
@@ -196,7 +219,7 @@ export class LayoutCommandPersistence {
     return this.writes.runDurableMutation(
       writingOnly(
         resolved.map(({ hostId }) => hostId),
-        applyLayoutRenames(resolved, this.topology())
+        applyLayoutRenames(resolved, this.topology(), visibility)
       ),
       { batchable: true }
     )

@@ -78,7 +78,7 @@ export async function writeRuntimeFileBytes(
       'files.writeBase64Chunk',
       async (capabilities) => {
         if (!capabilities.includes(FILE_REPLACE_WITH_UPLOAD_RUNTIME_CAPABILITY)) {
-          throw new Error(FILE_BYTES_SAVE_UPDATE_REQUIRED_MESSAGE)
+          return { missingCapability: new Error(FILE_BYTES_SAVE_UPDATE_REQUIRED_MESSAGE) }
         }
         return { params: chunk(0) }
       },

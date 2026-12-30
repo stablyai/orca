@@ -1,5 +1,6 @@
 import type { Repo } from '../../../shared/repository/repo-types'
 import { getRepoExecutionHostId } from '../../../shared/execution-host/execution-host'
+import { hydrateRepoDisplayName } from '#shared/repository/repo-display-name'
 import { getDefaultRepoHookSettings } from '../../../shared/workspace-setup/repo-hook-settings-defaults'
 import { isFolderRepo } from '../../../shared/repository/repo-kind'
 import { sanitizeRepoIcon } from '../../../shared/repository/appearance/repo-icon'
@@ -13,9 +14,9 @@ import { normalizeExcludePathPrefixes } from '#shared/quick-open/quick-open-filt
 import {
   sanitizeForkSyncMode,
   sanitizeGitRemoteIdentity,
-  sanitizeRepoProjectHostSetupMethod,
-  sanitizeRepoUpstream
+  sanitizeRepoProjectHostSetupMethod
 } from './repo-sanitization'
+import { sanitizeRepoUpstream } from '../../../shared/rpc-contract/projects/repo-update'
 import {
   normalizeCustomWorktreeVisibilitySources,
   normalizeWorktreeVisibilitySourcePreferences
@@ -72,6 +73,7 @@ export function hydrateRepo(repo: Repo, gitUsernameCache: ReadonlyMap<string, st
 
   return {
     ...repoWithoutIcon,
+    displayName: hydrateRepoDisplayName(repo),
     ...(typeof folderUpgradeGitRootPath === 'string' && folderUpgradeGitRootPath
       ? { folderUpgradeGitRootPath }
       : {}),

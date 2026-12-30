@@ -16,7 +16,7 @@ import {
   WslHostPairedAccountMissingError
 } from '../orcad/wsl-orcad-account-facts'
 import { OrcadManagedIdentityError } from '../../managed-server/lifecycle/orcad-managed-tunnel-identity'
-import type { WslOrcadConnectIntent } from '../orcad/wsl-orcad-connection-status'
+import type { WslOrcadConnectIntent } from '../orcad/connection/wsl-orcad-connection-status'
 import { isRuntimeEnvironmentManuallyDisconnected } from '../../runtime/environments/connectivity/runtime-environment-manual-disconnect'
 import { rereadWslDistroRegistryIdShared } from '../discovery/wsl-distro-registry-id'
 import { connectReplacedWslDistro, replacedWslDistroGuid } from './wsl-host-replaced-distro-connect'
@@ -83,6 +83,7 @@ async function connectWslHost(
         ...(signal ? { signal } : {}),
         ...(noBoot ? { noBoot } : {}),
         ...(background ? { background } : {}),
+        ...(noBoot || background ? {} : { endOnStop: true }),
         ...more
       })
     }
@@ -116,7 +117,7 @@ async function connectWslHost(
   }
   // The stop closed the bridge even when it refused: reconnect, so the host is never left off.
   if (!refused) {
-    await port.connector.connect(distro)
+    await port.connector.connect(distro, { endOnStop: true })
     return
   }
   await port.connector.connect(distro).catch(() => {})
