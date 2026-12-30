@@ -21,7 +21,9 @@ export function UnreadFileSurface({
   }
   return (
     <div className="flex h-full min-h-0 flex-col bg-editor-surface">
-      <div className="shrink-0 border-b border-border">{state}</div>
+      <div className="max-h-3/5 shrink-0 overflow-y-auto scrollbar-editor border-b border-border">
+        {state}
+      </div>
       <div className="shrink-0 px-4 pt-3 text-xs text-muted-foreground">
         {t('auto.components.Terminal.21295c6b8c', 'Unsaved Changes')}
       </div>
