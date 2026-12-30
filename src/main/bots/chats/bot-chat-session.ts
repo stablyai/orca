@@ -9,12 +9,14 @@ import {
   newChatPermissionMode
 } from '../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { Bot } from '../../../shared/bot-types'
+import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { botHomeRootOf, type BotHomeHost } from '../workspaces/bot-home-chat-name'
-import { botHome, botHomeKey, type BotHomeOf } from '#shared/bots/chats/bot-home-of'
+import { botHomeOfChat } from '../access/bot-conversation-acts-for'
+import { botHome, botHomeActsFor, botHomeKey, type BotHomeOf } from '#shared/bots/chats/bot-home-of'
 import { botHomeLifecycle, type BotHomeHandover } from '../workspaces/bot-home-lifecycle'
 import { botHomePlace } from '../workspaces/bot-home-place'
 import type { ChatStatusLineHost } from './bot-chat-status-line'
-import { botStructuredHost } from '../hosts/bot-structured-host'
+import { botStructuredHost, requireStructuredHost } from '../hosts/bot-structured-host'
 export { requireStructuredHost } from '../hosts/bot-structured-host'
 import {
   botMessageBody,
@@ -32,12 +34,22 @@ import { createBackgroundStructuredAgentSession } from '../../runtime/rpc/method
 import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-serialized-operations'
 import type { StructuredAgentSessionCloseOutcome } from '../../runtime/agent-session/lifecycle/structured-agent-session-close'
 import type { BotController } from '../core/bot-controller'
-import { botWorkspaceSelector } from './bot-chat-replacement'
+import {
+  botWorkspaceSelector,
+  closeReplacedBotChat,
+  dropReplacedChatMail,
+  handOverReplacedBotChatRuns,
+  isBotSessionThreadLinked
+} from './bot-chat-replacement'
 export { botOnAgent, botWorkspaceSelector, closeBotSession } from './bot-chat-replacement'
 import type { QueuedCarryHost } from './bot-chat-queued-carry'
 import { botStartOptions } from './bot-start-options'
 import { BotSessionRefusedError } from './bot-session-refused-error'
-import type { BotSessionTabHost } from './bot-session-tab-show'
+import {
+  showBotSessionTab,
+  syncBotSessionTabSnapshot,
+  type BotSessionTabHost
+} from './bot-session-tab-show'
 import { supportedStructuredSeedOptions } from '../../runtime/agent-session/installation/structured-agent-runtime-metadata'
 
 export type BotChatHost = StructuredAgentTurnHost &
@@ -334,4 +346,50 @@ export async function startBotSession(
   return sessionId
 }
 
-export { runtimeBotChats } from '../bot-home-chat-runtime'
+export function runtimeBotChats(
+  runtime: OrcaRuntimeService,
+  overrides: Partial<BotChatDependencies> = {}
+) {
+  return botChatSessions({
+    bots: runtime.parts.bots.records,
+    host: () => requireStructuredHost(runtime),
+    moveRunChat: (run, from, to) => runtime.parts.commands.automations.moveRunChat(run, from, to),
+    createChat: async (bot, sessionId, of) => {
+      await startBotSession(runtime, bot, {
+        sessionId,
+        actsFor: { actsFor: botHomeActsFor(bot, of) }
+      })
+    },
+    showTab: (bot, sessionId) => showBotSessionTab(runtime.parts.chats, bot, sessionId),
+    isTabActive: (bot, sessionId) =>
+      runtime.parts.chats.isActiveStructuredAgentSessionTab(
+        folderWorkspaceKey(bot.folderWorkspaceId),
+        sessionId
+      ),
+    activateTab: async (bot, sessionId) => {
+      await showBotSessionTab(runtime.parts.chats, bot, sessionId, { activate: true })
+      runtime.parts.chats.focusLaunchedChatInHostWindow(
+        folderWorkspaceKey(bot.folderWorkspaceId),
+        sessionId,
+        { inPlace: true }
+      )
+    },
+    holdTabPlace: (sessionId) => runtime.parts.chats.holdChatTabPlace(sessionId),
+    syncVisibleTab: (host, bot, sessionId) =>
+      syncBotSessionTabSnapshot(runtime.parts, host, bot, sessionId),
+    closeChat: (sessionId) => closeReplacedBotChat(runtime, sessionId),
+    holdQuestions: (sessionId) => runtime.parts.bots.holdQuestionSession(sessionId),
+    handOverRuns: (bot, of, replaced, next) =>
+      handOverReplacedBotChatRuns(
+        runtime,
+        bot,
+        overrides.replacementSource?.() ?? replaced,
+        next,
+        of
+      ),
+    dropUnreadMail: (bot, replaced) => dropReplacedChatMail(runtime, bot.id, replaced),
+    isThreadLinked: (sessionId) => isBotSessionThreadLinked(runtime, sessionId),
+    homeOfChat: (bot, sessionId) => botHomeOfChat(runtime, bot, sessionId),
+    ...overrides
+  })
+}

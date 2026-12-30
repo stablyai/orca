@@ -21,6 +21,7 @@ import {
 import { systemBackgroundRunPower } from './automations/bot-background-run-power'
 import { requireStructuredHostUnlessShuttingDown } from './hosts/bot-structured-host'
 import { runtimeBotChats } from './chats/bot-chat-session'
+import { automaticHomeReplacement } from './automatic-home-replacement'
 import { botHomeFolder, localBotHomeFilesystem } from './workspaces/bot-home'
 import { isHostShuttingDown } from '../host/host-shutdown-state'
 
@@ -107,11 +108,14 @@ export async function tickBotHomeRotation(runtime: OrcaRuntimeService): Promise<
           rotationReads.set(candidate, cachedReads)
         }
         const cached = cachedReads
-        const chats = runtimeBotChats(runtime, {
-          admit: allowed,
-          liveSessionId: () => liveSessionId,
-          summaryCursor: () => summaryCursor
-        })
+        const chats = runtimeBotChats(
+          runtime,
+          automaticHomeReplacement(runtime, {
+            admit: allowed,
+            liveSessionId: () => liveSessionId,
+            summaryCursor: () => summaryCursor
+          })
+        )
         await chats.resetWhen(candidate.id, expected, async () => {
           const resolved = resolveLineageRunningSession(
             conversationRecordReader(host.deps.store),
