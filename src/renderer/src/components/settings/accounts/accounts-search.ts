@@ -161,6 +161,8 @@ export const getAccountsOpencodeSearchEntries = createLocalizedCatalog(() => [
         { aliases: ['api', 'key'] }
       ],
       ['auto.components.settings.integrations.search.3c3d3d8ffa', 'connect'],
+      ['auto.components.settings.accounts.search.cursor.kw.usage', 'usage'],
+      ['auto.components.settings.repository.search.fa3131f223', 'model', { aliases: ['models'] }],
       ['auto.components.settings.accounts.search.e949b08ffb', 'rate limit'],
       ['auto.components.settings.accounts.search.86edc96bc9', 'status bar']
     ])
