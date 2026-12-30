@@ -184,7 +184,7 @@ export const getExperimentalSearchEntry = createLocalizedCatalog(
 
 /** Experiments new users no longer see. Their rows and search entries stay only for people who
  *  already turned them on, so nobody loses a feature they use. */
-export type OptInOnlyExperimentKey = 'agentDashboard'
+type OptInOnlyExperimentKey = 'agentDashboard'
 
 export type OptInOnlyExperimentVisibility = Record<OptInOnlyExperimentKey, boolean>
 

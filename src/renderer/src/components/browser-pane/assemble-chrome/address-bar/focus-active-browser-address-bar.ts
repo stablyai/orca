@@ -7,7 +7,7 @@ import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floati
 import { getActiveSidebarWorkspaceId } from '#shared/workspace/identity/workspace-scope'
 import { requestBrowserFocus } from '@/lib/browser/navigation/browser-focus'
 
-export type ActiveBrowserAddressBarFocusState = Pick<
+type ActiveBrowserAddressBarFocusState = Pick<
   AppState,
   | 'activeView'
   | 'activeModal'

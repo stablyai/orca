@@ -20,7 +20,7 @@ import { useServerUnsavedTextsLabel } from '../../../sidebar/host-lifecycle/use-
 import type { ManagedServerLifecycle } from './use-managed-server-lifecycle'
 
 // Unloaded status means unknown; only loaded evidence can claim Not running.
-export function managedServerVersionLabel(
+function managedServerVersionLabel(
   status: OrcadManagedRuntimeStatus | null,
   statusError: string | null,
   t: Translate = translate

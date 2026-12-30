@@ -16,7 +16,7 @@ import { useTaskPageGitLabTodosLoading } from './use-task-page-gitlab-todos-load
 export const GITLAB_TASK_FETCH_CONCURRENCY = 6
 
 // Rows and errors belong to the query that loaded them, so a changed filter never shows the previous filter's rows.
-export function gitLabListQueryKey(
+function gitLabListQueryKey(
   view: string,
   filter: string,
   involvement: string | null,

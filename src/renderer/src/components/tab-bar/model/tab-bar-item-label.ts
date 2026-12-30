@@ -84,7 +84,7 @@ export function getTabDragLabel(
   )
 }
 
-export function getTabLayoutSignature(
+function getTabLayoutSignature(
   item: TabBarItem,
   {
     generatedTitlesEnabled,

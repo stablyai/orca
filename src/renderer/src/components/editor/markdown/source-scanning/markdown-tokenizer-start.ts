@@ -3,7 +3,7 @@ type MarkdownTokenizerStart = (source: string) => number | void
 const startMarkers = new WeakMap<MarkdownTokenizerStart, string>()
 const startCursorFactories = new WeakMap<MarkdownTokenizerStart, () => MarkdownTokenizerStart>()
 
-export function registerMarkdownTokenizerStart(marker: string, start: (source: string) => number) {
+function registerMarkdownTokenizerStart(marker: string, start: (source: string) => number) {
   startMarkers.set(start, marker)
   return start
 }

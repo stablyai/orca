@@ -70,7 +70,7 @@ import { useScrolledUnder } from '@/lib/list-interaction/use-scrolled-under'
 import { AUTOMATIONS_FLUSH_TABS_CLASS } from '../use-automations-list-chrome'
 
 const EMPTY_AUTOMATION_RUNS: ReadonlyMap<string, AutomationRun> = new Map()
-export type AutomationsListPanelProps = {
+type AutomationsListPanelProps = {
   tabs: React.ReactNode
   notice: React.ReactNode
   hasListItems: boolean

@@ -18,7 +18,7 @@ import type { SourceControlLaunchActionId } from '#shared/source-control/ai/reci
 import type { FailureFix, RecoveryAgent } from './commit-area-types'
 import { SourceControlFixSplitButton } from '../panel/source-control-fix-split-button'
 
-export type SourceControlRecoveryKind = 'commit' | 'push'
+type SourceControlRecoveryKind = 'commit' | 'push'
 
 type ErrorMessage = {
   id: string
@@ -257,7 +257,7 @@ export function SourceControlRecoveryNotice({
   )
 }
 
-export function SourceControlErrorCard({
+function SourceControlErrorCard({
   id,
   detailsTitle,
   summary,

@@ -29,7 +29,7 @@ export type AutomationListSearchRow = {
 /** Only display names are read; the map accepts the page's worktree map as-is. */
 export type AutomationWorkspaceNameLookup = ReadonlyMap<string, { displayName?: string | null }>
 
-export type AutomationSearchRowContext = {
+type AutomationSearchRowContext = {
   repoMap: ReadonlyMap<string, Repo>
   worktreeMap?: AutomationWorkspaceNameLookup
 }
@@ -68,7 +68,7 @@ export function buildAutomationSearchFields(
   }
 }
 
-export function buildExternalAutomationSearchFields(
+function buildExternalAutomationSearchFields(
   entry: ExternalAutomationListEntry
 ): AutomationListSearchFields {
   return {

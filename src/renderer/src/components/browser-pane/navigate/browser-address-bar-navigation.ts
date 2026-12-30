@@ -7,7 +7,7 @@ import {
 import type { BrowserLoadError } from '#shared/browser/workspaces/browser-workspace-types'
 import { parseChromeExtensionUrl } from '#shared/browser/extensions/browser-extension-url'
 
-export type BrowserAddressBarSubmission =
+type BrowserAddressBarSubmission =
   | { status: 'navigate'; url: string }
   | { status: 'invalid'; loadError: BrowserLoadError }
 

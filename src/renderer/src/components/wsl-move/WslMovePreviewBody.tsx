@@ -27,7 +27,7 @@ import type { WslMoveCounts, WslMoveProjectRow } from './wsl-move-scope-rows'
 import { useWslBridgeWayBack } from './use-wsl-bridge-way-back'
 import { WslMoveBlockerList, type WslMoveBlockerView } from './WslMoveBlockerList'
 
-export type WslMovePreviewBodyProps = {
+type WslMovePreviewBodyProps = {
   distro: string
   rows: WslMoveProjectRow[]
   selected: readonly WslMoveRowRef[]
@@ -244,7 +244,7 @@ function checkBrokeOff({ code, detail, hostFailure }: WslMoveRefusal): boolean {
 }
 
 /** A start settles an earlier unfinished move first, so that refusal does not block one. */
-export function wslMovePreviewStartable(preview: WslMovePreview | null, blockers: number): boolean {
+function wslMovePreviewStartable(preview: WslMovePreview | null, blockers: number): boolean {
   return preview?.outcome === 'ready'
     ? blockers === 0
     : preview?.code === 'wsl_move_already_in_flight'

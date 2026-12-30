@@ -31,7 +31,7 @@ function rememberRefs(key: string, patch: Partial<LastKnownRefs>): void {
 }
 
 /** `unverifiable`: WSL gave no answer, so the distro may well be running. */
-export type RefusedWslDistro = { distro: string; state: 'stopped' | 'unverifiable' }
+type RefusedWslDistro = { distro: string; state: 'stopped' | 'unverifiable' }
 
 function wslRefusalOf(error: unknown): RefusedWslDistro | null {
   const distro = wslNotRunningRefusalDistro(error)
@@ -50,7 +50,7 @@ function withKnownSpelling(
     : next
 }
 
-export type CreateFromPickerRefs = {
+type CreateFromPickerRefs = {
   defaultBaseRef: string | null
   searchResults: string[]
   isSearching: boolean

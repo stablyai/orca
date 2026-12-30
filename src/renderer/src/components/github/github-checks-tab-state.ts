@@ -86,7 +86,7 @@ export function toggleGitHubChecksTabExpandedKey(
 }
 
 /** Writes without requestId retire in-flight settlements; use beginGitHubChecksTabDetails when a result must settle. */
-export function updateGitHubChecksTabDetails(
+function updateGitHubChecksTabDetails(
   state: GitHubChecksTabState,
   key: string,
   details: CheckDetailsLoadState

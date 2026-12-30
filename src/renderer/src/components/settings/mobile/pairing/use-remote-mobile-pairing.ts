@@ -25,7 +25,7 @@ import type { MobileRelayMintFailure } from '#shared/remote-runtime/relay/mobile
 const MAX_SAME_EXPIRY_RETRIES = 2
 const SAME_EXPIRY_RETRY_LEAD_MS = 95_000
 
-export type RemoteMobileOfferUnavailable = {
+type RemoteMobileOfferUnavailable = {
   reason: string
   guidance: string
   relayFailure?: MobileRelayMintFailure

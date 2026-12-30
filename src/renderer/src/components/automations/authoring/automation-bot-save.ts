@@ -33,7 +33,7 @@ import type { AutomationHostCatalogEntry } from '../hosts/automation-host-catalo
 import { automationHostRecoveryActions } from '../hosts/automation-host-status-descriptors'
 
 /** Why the bot's host can't hold a new automation, with the repair that can help: an old server needs updating, not Retry. */
-export function botHostUnavailableNotice(
+function botHostUnavailableNotice(
   botHost: AutomationHostCatalogEntry | null
 ): AutomationActionNotice {
   const recovery = botHost ? automationHostRecoveryActions(botHost).authority : null

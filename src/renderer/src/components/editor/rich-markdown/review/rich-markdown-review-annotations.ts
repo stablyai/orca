@@ -20,7 +20,7 @@ const RICH_MARKDOWN_ANNOTATION_EDGE_PADDING_PX = 8
 const RICH_MARKDOWN_ANNOTATION_SELECTION_GAP_PX = 8
 const RICH_MARKDOWN_ANNOTATION_POPOVER_MIN_HEIGHT_PX = 220
 
-export type RichMarkdownComposerState = {
+type RichMarkdownComposerState = {
   lineNumber: number
   startLine?: number
 }
@@ -197,7 +197,7 @@ function getCurrentRichMarkdownSelectionRect(root: HTMLElement): DOMRect | null 
   return Array.from(range.getClientRects()).find((candidate) => candidate.width > 0) ?? null
 }
 
-export function getRichMarkdownAnnotationButtonTop(
+function getRichMarkdownAnnotationButtonTop(
   selectionBottomInRoot: number,
   rootHeight: number
 ): number {

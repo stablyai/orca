@@ -5,7 +5,7 @@ import type { Worktree } from '#shared/worktree/types'
 import { parseExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
 import { i18n } from '@/i18n/i18n'
 
-export function DeleteWorktreeDialogDescription({
+function DeleteWorktreeDialogDescription({
   description,
   targetClassName,
   targetName

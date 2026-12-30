@@ -19,7 +19,7 @@ import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/ru
 import type { BotRpcResults } from '#shared/rpc-contract/bots-rpc-results'
 import type { BotSessionStartParams } from '#shared/rpc-contract/bots-params'
 
-export const TEAMMATE_WORKSPACE_ACTION_UNAVAILABLE = 'teammate_workspace_action_unavailable'
+const TEAMMATE_WORKSPACE_ACTION_UNAVAILABLE = 'teammate_workspace_action_unavailable'
 
 export type ResolvedWorkspaceAction = WorkspaceAgentContext & {
   /** RPC target for this workspace; `null` when a teammate workspace has no view environment (fail closed). */
@@ -61,7 +61,7 @@ function requireTarget(resolved: ResolvedWorkspaceAction): RuntimeClientTarget {
 }
 
 /** Keeps the workspace's Home Chat, or creates one if it has none that still fits. */
-export async function openWorkspaceHomeChat(agent: Bot, workspaceId?: string): Promise<string> {
+async function openWorkspaceHomeChat(agent: Bot, workspaceId?: string): Promise<string> {
   const resolved = resolveWorkspaceAction(agent, workspaceId)
   const { sessionId } = await callRuntimeRpc(requireTarget(resolved), 'bots.chat.open', {
     botId: resolved.agent.id

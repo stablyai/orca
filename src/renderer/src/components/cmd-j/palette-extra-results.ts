@@ -55,7 +55,7 @@ export type PaletteExtraSource = {
   hidesWorkspace?: (worktree: Worktree) => boolean
 }
 
-export type PaletteExtraMatch = {
+type PaletteExtraMatch = {
   rank: PaletteDocumentRank
   qualityClass: PaletteResultQualityClass
   rangesByField: ReadonlyMap<string, readonly MatchRange[]>

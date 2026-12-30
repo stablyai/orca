@@ -52,7 +52,7 @@ export function nativeChatNoticeFromError(
 }
 
 /** Says `headline` through a notice setter, with the error's own text apart when it has any. */
-export function setNativeChatNoticeFromError(
+function setNativeChatNoticeFromError(
   setNotice: (text: string | null, errorText?: string) => void,
   error: unknown,
   headline: string,

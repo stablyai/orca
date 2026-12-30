@@ -18,7 +18,7 @@ import {
   repoUpstreamIdentityKey
 } from '#shared/github/repositories/repository-identity-key'
 
-export type RepoWithOriginKey = { repo: Repo; originKey: string | null }
+type RepoWithOriginKey = { repo: Repo; originKey: string | null }
 
 export function githubPreviewRepoAuthorityKey(repo: Repo): HostAuthorityKey | null {
   const authority = parseHostAuthorityKey(getRepoExecutionHostId(repo))
@@ -76,7 +76,7 @@ export function readGitHubPreviewRouteRepo(
 
 /** The repo to ask about a link when the chat has no repo on its GitHub host: the linked repo's own
  *  clone first, else any repo with a remote on that host, whose sign-in main lets a preview use. */
-export function pickGitHubPreviewRouteRepo(
+function pickGitHubPreviewRouteRepo(
   candidates: readonly RepoWithOriginKey[],
   link: GitHubIssueOrPRLink
 ): Repo | null {

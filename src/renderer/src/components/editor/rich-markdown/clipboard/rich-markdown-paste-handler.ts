@@ -8,7 +8,7 @@ import { handleRichMarkdownTerminalPathPaste } from './rich-markdown-terminal-pa
 import { inspectRichMarkdownSourceOwningSlice } from './rich-markdown-source-owning-slice'
 import { getRichMarkdownVisibleText } from '../review/rich-markdown-visible-text-map'
 
-export type RichMarkdownPasteHandlerArgs = {
+type RichMarkdownPasteHandlerArgs = {
   editor: Editor | null
   event: ClipboardEvent
   filePath: string

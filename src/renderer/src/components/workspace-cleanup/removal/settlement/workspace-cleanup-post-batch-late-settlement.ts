@@ -46,12 +46,12 @@ type PostBatchLateSettlementState = {
   onRowStarted: ((candidate: WorkspaceCleanupCandidate) => void) | undefined
 }
 
-export type PostBatchLateSettlementResultReporter = (
+type PostBatchLateSettlementResultReporter = (
   result: WorkspaceCleanupRemoveResult,
   pendingSettlementFailures?: ReadonlySet<WorkspaceCleanupFailure>
 ) => void
 
-export type PostBatchLateSettlementReporterSelector = (
+type PostBatchLateSettlementReporterSelector = (
   candidate: WorkspaceCleanupLateSettlementCandidate
 ) => WorkspaceCleanupLateSettlementReporter
 

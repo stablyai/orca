@@ -213,7 +213,7 @@ export function buildResourcePtyRows(args: {
 
 const NO_RUNTIME_TITLES = { runtimePaneTitlesByTabId: {} }
 
-export const UNBOUND_RESOURCE_PTY_GROUP_KEY = 'unbound'
+const UNBOUND_RESOURCE_PTY_GROUP_KEY = 'unbound'
 
 export function resourcePtyGroupKey(row: ResourcePtyRow): string {
   return row.binding === 'unbound'

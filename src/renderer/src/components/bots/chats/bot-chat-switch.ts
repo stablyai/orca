@@ -13,7 +13,7 @@ import { AGENT_SESSION_CONFIRMED_HOME_SWITCH_CAPABILITY } from '#shared/agent-se
 import { useBotForWorkspace } from '@/lib/bots/workspaces/bot-workspace'
 
 /** Set in a bot's chat other than its Home Chat, where a switch leaves the bot's default alone. */
-export type BotChatSwitchScope = { botName: string; defaultAgent: string }
+type BotChatSwitchScope = { botName: string; defaultAgent: string }
 
 export const BotChatSwitchScopeContext = createContext<BotChatSwitchScope | null>(null)
 

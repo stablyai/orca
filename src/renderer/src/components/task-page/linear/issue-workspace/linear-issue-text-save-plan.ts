@@ -4,7 +4,7 @@ export type LinearIssueTextField = 'title' | 'description'
 
 type LinearIssueTextPatch = Pick<LinearIssue, 'title'> | Pick<LinearIssue, 'description'>
 
-export type LinearIssueTextSavePlan =
+type LinearIssueTextSavePlan =
   | { kind: 'changed'; patch: LinearIssueTextPatch }
   | { kind: 'empty-title' }
   | { kind: 'unchanged' }

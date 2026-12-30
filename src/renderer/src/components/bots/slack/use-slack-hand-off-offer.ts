@@ -15,7 +15,7 @@ export type SlackHandOffOffer = { email: string; teamIds: string[] }
  * Workspaces this computer's own bots are in, so this account has a token there and the names are
  * known; the bot's own left out. A lapsed token on the host offers only its workspace.
  */
-export function slackHandOffTeams(
+function slackHandOffTeams(
   bot: Pick<Bot, 'slack' | 'slackApps'>,
   localBots: readonly Bot[],
   lapsedTeamId: string | undefined

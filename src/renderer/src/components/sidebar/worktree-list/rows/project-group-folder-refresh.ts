@@ -10,7 +10,7 @@ import type { ProjectGroup } from '#shared/project/groups/project-group-types'
 import type { Repo } from '#shared/repository/repo-types'
 import { createNestedRepoScanId } from '../../project-admission/dialog/add-repo-dialog-types'
 
-export type FolderProjectGroupRefreshDependencies = Pick<
+type FolderProjectGroupRefreshDependencies = Pick<
   AppState,
   'scanNestedRepos' | 'importNestedRepos' | 'moveProjectToGroup'
 > & {
@@ -35,7 +35,7 @@ function getRefreshOwner(
   return null
 }
 
-export function canRefreshFolderProjectGroup(group: ProjectGroup | null): group is ProjectGroup {
+function canRefreshFolderProjectGroup(group: ProjectGroup | null): group is ProjectGroup {
   return getRefreshOwner(group) !== null
 }
 

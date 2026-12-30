@@ -42,12 +42,12 @@ type TabPlacementState = Pick<
   'unifiedTabsByWorktree' | 'groupsByWorktree' | 'layoutByWorktree'
 >
 
-export type BotHomeTabMove =
+type BotHomeTabMove =
   | { kind: 'group'; tabId: string; groupId: string }
   | { kind: 'order'; groupId: string; tabOrder: string[] }
 
 /** Groups of `(hostId, worktreeId)` claimed by another window (tab windows); undefined when none. */
-export function claimedElsewhereGroupIds(
+function claimedElsewhereGroupIds(
   snapshot: WindowOwnershipSnapshot,
   hostId: ExecutionHostId,
   worktreeId: string,

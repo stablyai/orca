@@ -42,7 +42,7 @@ const CODE_CONTEXT_SKELETON_MAX_HEIGHT_PX = 240
 const CODE_CONTEXT_SKELETON_WIDTHS = ['w-3/5', 'w-4/5', 'w-2/3', 'w-11/12', 'w-1/2', 'w-3/4']
 
 /** Why: each host owns a private PR file-contents cache, so the loader is injected instead of shared. */
-export type LoadPRFileContents = (args: {
+type LoadPRFileContents = (args: {
   repoPath: string
   repoId: string
   sourceContext?: TaskSourceContext | null

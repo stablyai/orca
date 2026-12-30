@@ -15,7 +15,7 @@ import { formatPrepaidBalanceSummary } from '#shared/agent-usage/display/prepaid
 import { formatCompactResetDuration, formatWindowLabel } from './rate-limit-window-localized-label'
 import { formatPlanLabel } from '@/lib/provider-accounts/usage-roster-formatting'
 
-export type UsageFormatValues = Record<string, string>
+type UsageFormatValues = Record<string, string>
 
 const PLACEHOLDER_RE = /\{([a-zA-Z0-9_.]+)\}/g
 // Why: one level of brackets only — nested optional groups aren't worth the parsing cost for a footer string.
@@ -42,7 +42,7 @@ export function renderUsageFormatTemplate(template: string, values: UsageFormatV
   return substitute(withGroups, values)
 }
 
-export type UsageFormatValueOptions = {
+type UsageFormatValueOptions = {
   display: UsagePercentageDisplay
   now?: number
   t: Translate

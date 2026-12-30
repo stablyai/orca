@@ -10,7 +10,7 @@ export type HoveredTabInsertion = {
   side: 'left' | 'right'
 }
 
-export type TabIndicatorEdge = {
+type TabIndicatorEdge = {
   visibleTabId: string
   side: 'left' | 'right'
 }

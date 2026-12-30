@@ -17,7 +17,7 @@ export type PreviewState = {
   loading: boolean
 }
 
-export type ResolvePathInputArgs = {
+type ResolvePathInputArgs = {
   raw: string
   resolvedPath: string
   pathFlavor: FilesystemPathFlavor

@@ -16,7 +16,7 @@ import { appStoreActions } from '@/store/actions'
 
 export type SessionSearchTipStage = 'offer' | 'indexing' | 'ready'
 
-export type SessionSearchTipSetup = {
+type SessionSearchTipSetup = {
   stage: SessionSearchTipStage
   status: AiVaultSearchStatus | null
   /** Turns local search on; the stage then follows the index. */

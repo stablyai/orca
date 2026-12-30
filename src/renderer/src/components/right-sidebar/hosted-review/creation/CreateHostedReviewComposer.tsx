@@ -47,12 +47,12 @@ import {
 
 const EMPTY_DROPDOWN_ITEMS: DropdownEntry[] = []
 
-export type CreateHostedReviewComposerPrimaryAction = {
+type CreateHostedReviewComposerPrimaryAction = {
   disabled: boolean
   title: string
 }
 
-export type CreateHostedReviewComposerProps = {
+type CreateHostedReviewComposerProps = {
   imageUpload?: GitHubImageIntake
   imageUploadPending?: boolean
   className?: string

@@ -11,7 +11,7 @@ import { afterRowCardCrossing } from '@/components/activity/thread-preview/hover
 import { reuseArrayIfEqual } from '@/lib/workspace/activity/worktree-agent-row-selectors'
 
 /** The lists that hold their order; each holds only while engaged with itself. */
-export type OrderHoldList = 'projects' | 'bots'
+type OrderHoldList = 'projects' | 'bots'
 
 const LIST_SELECTORS: [OrderHoldList, string][] = [
   ['projects', '[data-worktree-sidebar-container]'],

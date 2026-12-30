@@ -24,16 +24,16 @@ import { getWorkspaceSpaceWorktreeIdentity } from './workspace-space-delete-sele
 
 export type WorkspaceSpaceSortKey = 'size' | 'name' | 'repo' | 'activity'
 export type WorkspaceSpaceSortDirection = 'asc' | 'desc'
-export const WORKSPACE_SPACE_FILTER_QUERY_MAX_BYTES = 2 * 1024
+const WORKSPACE_SPACE_FILTER_QUERY_MAX_BYTES = 2 * 1024
 
-export function isWorkspaceSpaceFilterQueryTooLarge(
+function isWorkspaceSpaceFilterQueryTooLarge(
   query: string,
   maxBytes = WORKSPACE_SPACE_FILTER_QUERY_MAX_BYTES
 ): boolean {
   return isClipboardTextByteLengthOverLimit(query, maxBytes)
 }
 
-export type WorkspaceSpaceDeleteReadiness = {
+type WorkspaceSpaceDeleteReadiness = {
   isActive: boolean
   canOpenWorkspace?: boolean
   changedFileCount: number | null
@@ -46,7 +46,7 @@ export type WorkspaceSpaceDeleteReadiness = {
   linearIssueLabel: string | null
 }
 
-export type WorkspaceSpaceAgentActivityInputs = {
+type WorkspaceSpaceAgentActivityInputs = {
   worktreeId: string
   tabs: readonly Pick<TerminalTab, 'id' | 'title'>[]
   agentStatusByPaneKey: AcceptedAgentStatuses
@@ -148,7 +148,7 @@ export function countWorkspaceSpaceActiveAgents({
   return count
 }
 
-export function getWorkspaceSpaceSearchText(
+function getWorkspaceSpaceSearchText(
   worktree: WorkspaceSpaceWorktree,
   branch = worktree.branch
 ): string {

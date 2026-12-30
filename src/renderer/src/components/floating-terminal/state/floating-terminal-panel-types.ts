@@ -2,7 +2,7 @@ import type { FloatingWorkspacePanelOwnedAction } from '@/lib/keyboard/floating-
 import type { KeybindingActionId, PhysicalModifierToken } from '#shared/keybindings/types'
 import type { TerminalAgentTabShortcut } from '@/components/terminal/keyboard-shortcuts/terminal-agent-tab-shortcut'
 
-export type FloatingWorkspaceTourInteractionSnapshot = {
+type FloatingWorkspaceTourInteractionSnapshot = {
   wasPreviouslyInteracted?: boolean
   persisted?: Promise<void>
   recordFeatureInteractionForTour: boolean

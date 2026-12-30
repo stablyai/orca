@@ -195,7 +195,7 @@ export function getAutomationTargetAvailability(
   }
 }
 
-export function getRuntimeAutomationAvailability(
+function getRuntimeAutomationAvailability(
   environmentId: string,
   runtimeStatusByEnvironmentId: ReadonlyMap<string, RuntimeEnvironmentStatus> | undefined,
   t: Translate = translate

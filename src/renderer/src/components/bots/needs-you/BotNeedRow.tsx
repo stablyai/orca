@@ -24,7 +24,7 @@ export const NeedRowBot = createContext<Bot | null>(null)
 /** The chat or place an outside ask is from in a group's Everything view. */
 export const NeedRowPlace = createContext<string | null>(null)
 
-export type NeedKind = 'approval' | 'question' | 'sign-in' | 'access' | 'stopped'
+type NeedKind = 'approval' | 'question' | 'sign-in' | 'access' | 'stopped'
 
 const GLYPH = 'size-3 stroke-[2.25]'
 
@@ -43,7 +43,7 @@ function NeedGlyph({ kind }: { kind: NeedKind }): React.JSX.Element {
   }
 }
 
-export type NeedAction = {
+type NeedAction = {
   label: string
   onOpen: () => void
   /** The label already names the row ("Open GitHub"), so it is the whole accessible name. */

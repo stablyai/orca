@@ -7,7 +7,7 @@ import { anchorNativeChatTimedRows } from '#shared/native-chat/transcript/native
 
 export type NativeChatTimedRow = { key: string; at: number; node: React.ReactNode }
 
-export type NativeChatTimedRowPlacement = {
+type NativeChatTimedRowPlacement = {
   /** Keyed by message id: the rows drawn after that message, oldest first. */
   afterMessage: ReadonlyMap<string, readonly NativeChatTimedRow[]>
   /** Rows in a conversation with no dated message, drawn at its end. */

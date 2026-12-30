@@ -13,7 +13,7 @@ import { botUpcomingRows, type BotUpcomingRow } from './bot-upcoming-rows'
 export const AUTOMATION_CARD_CAP = 5
 
 /** What a row says of its newest run; null says nothing. */
-export type BotRunMark = { kind: 'running' } | { kind: 'failed' } | { kind: 'ran'; at: number }
+type BotRunMark = { kind: 'running' } | { kind: 'failed' } | { kind: 'ran'; at: number }
 
 export type BotAutomationCardRow = BotUpcomingRow & {
   failed: boolean
@@ -153,9 +153,7 @@ function rank(row: BotAutomationCardRow): number {
 }
 
 /** Failed, running, then soonest next; rows with no next keep their fixed order, paused ones last. */
-export function rankAutomationCardRows(
-  rows: readonly BotAutomationCardRow[]
-): BotAutomationCardRow[] {
+function rankAutomationCardRows(rows: readonly BotAutomationCardRow[]): BotAutomationCardRow[] {
   return rows
     .map((row, index) => ({ row, index }))
     .sort(

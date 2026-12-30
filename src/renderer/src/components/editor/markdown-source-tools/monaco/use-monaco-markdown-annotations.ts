@@ -108,7 +108,7 @@ function useMarkdownCommentTarget(
   return { target, bodyRef, savingRef }
 }
 
-export type MonacoMarkdownAnnotations = {
+type MonacoMarkdownAnnotations = {
   shouldShowMarkdownAnnotations: boolean
   shouldShowMarkdownAnnotationsRef: MutableRefObject<boolean>
   commentPopover: MarkdownCommentPopoverState | null

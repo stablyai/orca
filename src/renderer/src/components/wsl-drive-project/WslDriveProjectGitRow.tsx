@@ -255,7 +255,7 @@ export function WslDriveProjectGitRow({
   )
 }
 
-export function isWslDriveProject(
+function isWslDriveProject(
   resolution: ProjectExecutionRuntimeResolution,
   repoPath: string
 ): resolution is Extract<ProjectExecutionRuntimeResolution, { status: 'resolved' }> & {

@@ -70,7 +70,7 @@ function truncatePreservingSurrogates(value: string, maxLength: number): string 
   return truncated
 }
 
-export function activityThreadResponseRenderPreview({
+function activityThreadResponseRenderPreview({
   responsePreview
 }: {
   responsePreview: string
@@ -250,9 +250,9 @@ export function activityStatusLabel(status: ActivityThreadStatusId, t: Translate
   }
 }
 
-export type ActivityThreadStatusKind = 'tool' | 'message' | 'state' | 'none'
+type ActivityThreadStatusKind = 'tool' | 'message' | 'state' | 'none'
 
-export type ActivityThreadRowCopy = {
+type ActivityThreadRowCopy = {
   taskTitle: string
   statusLine: string
   statusKind: ActivityThreadStatusKind

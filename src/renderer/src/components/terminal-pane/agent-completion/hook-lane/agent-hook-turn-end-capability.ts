@@ -24,7 +24,7 @@ function ptyHostStampsTurnEnds(ptyId: string | null | undefined): boolean {
   )
 }
 
-export type HookTurnEndEvidence = 'identified' | 'ambiguous' | 'legacy'
+type HookTurnEndEvidence = 'identified' | 'ambiguous' | 'legacy'
 
 /** Gate pane turn-end behavior by bound-host evidence: identified gives hook authority, ambiguous retains title authority, and legacy/unbound preserves main behavior. */
 export function hookTurnEndEvidence(

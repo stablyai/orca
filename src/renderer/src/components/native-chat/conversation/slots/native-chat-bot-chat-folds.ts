@@ -50,7 +50,7 @@ function failedWorker(
 }
 
 /** A drawn background update with nothing of its own around it (a bar, a diff, a receipt). */
-export function nativeChatSlotIsBotUpdate(
+function nativeChatSlotIsBotUpdate(
   slot: NativeChatTranscriptSlot,
   workers: readonly OrchestrationSessionWorker[],
   resolvedAskMessageIds?: ReadonlySet<string>
@@ -202,7 +202,7 @@ function fadesToUpdate(
 }
 
 /** Slots with each run of two or more updates folded into its first; a lone update stays plain. */
-export function nativeChatBotChatFolds(
+function nativeChatBotChatFolds(
   slots: readonly NativeChatTranscriptSlot[],
   workers: readonly OrchestrationSessionWorker[],
   {

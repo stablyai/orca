@@ -15,7 +15,7 @@ const RECONCILE_SIZE_CAP_CODE_UNITS = 50_000
 // Bound replacement-heavy diffs; canonical fallback handles edits that exceed this budget.
 const RECONCILE_DIFF_TIMEOUT_MS = 10
 
-export type ReconcileSerializedMarkdownParams = {
+type ReconcileSerializedMarkdownParams = {
   /** Source-style baseline, possibly noncanonical or CRLF. */
   originalSource: string
   /** Canonical serialization of `originalSource` (what getMarkdown returns unedited). */

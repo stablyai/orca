@@ -27,7 +27,7 @@ function attributeSelector(name: string, value: string): string {
  * hosts, so its rows match only by the host-qualified key; rail and history rows (one
  * automation on one host) match by id.
  */
-export function automationsRunReturnSelector(runId: string, rowKey: string | undefined): string {
+function automationsRunReturnSelector(runId: string, rowKey: string | undefined): string {
   const byId = attributeSelector('data-automation-run-id', runId)
   return rowKey
     ? `${attributeSelector('data-automation-run-key', automationRunFocusKey(rowKey, runId))}, ${byId}:not([data-automation-run-key])`
@@ -35,14 +35,12 @@ export function automationsRunReturnSelector(runId: string, rowKey: string | und
 }
 
 /** The run page's focus identity; the same run id can exist under two hosts. */
-export function automationsRunPageFocusKey(runId: string, rowKey: string | undefined): string {
+function automationsRunPageFocusKey(runId: string, rowKey: string | undefined): string {
   return `run:${rowKey ? automationRunFocusKey(rowKey, runId) : runId}`
 }
 
 /** A missing destination is still where the user went; replaying it shows not-found again. */
-export function automationsPageNotFoundLocation(
-  notFound: AutomationRunNotFound
-): AutomationsPageLocation {
+function automationsPageNotFoundLocation(notFound: AutomationRunNotFound): AutomationsPageLocation {
   return notFound.runId
     ? {
         page: 'run',

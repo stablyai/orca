@@ -22,7 +22,7 @@ import {
 } from './linear-project-overview-metadata'
 import { LinearProjectColorMark } from './linear-project-table-content'
 
-export type LinearProjectOverviewContentProps = {
+type LinearProjectOverviewContentProps = {
   project: LinearProjectDetail | LinearProjectSummary | null
   loading: boolean
   error?: string | null

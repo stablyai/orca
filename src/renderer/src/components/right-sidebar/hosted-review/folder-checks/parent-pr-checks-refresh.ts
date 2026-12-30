@@ -50,7 +50,7 @@ export function reviewFetchOwner(repos: readonly Repo[], repo: Repo): ReviewFetc
     : { repoId: repo.id }
 }
 
-export type ParentPrChecksRefreshCandidate = {
+type ParentPrChecksRefreshCandidate = {
   identity: string
   worktree: Worktree
   repo: Repo
@@ -60,7 +60,7 @@ export type ParentPrChecksRefreshCandidate = {
   knownReview: boolean
 }
 
-export type RunLimitedParentPrChecksRefreshesArgs = {
+type RunLimitedParentPrChecksRefreshesArgs = {
   candidates: readonly ParentPrChecksRefreshCandidate[]
   concurrency?: number
   force?: boolean

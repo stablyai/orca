@@ -13,14 +13,14 @@ export type TaskPageGitHubCloseAction =
   | { stateReason: Exclude<GitHubIssueCloseReason, 'duplicate'> }
   | { stateReason: 'duplicate'; duplicateOf: number }
 
-export type TaskPageGitHubDuplicateValidation =
+type TaskPageGitHubDuplicateValidation =
   | { ok: true; duplicateOf: number }
   | {
       ok: false
       reason: 'missing' | 'not_integer' | 'not_positive' | 'same_issue'
     }
 
-export type TaskPageGitHubDuplicateValidationError = Extract<
+type TaskPageGitHubDuplicateValidationError = Extract<
   TaskPageGitHubDuplicateValidation,
   { ok: false }
 >

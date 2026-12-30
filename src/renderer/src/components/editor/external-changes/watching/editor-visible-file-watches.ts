@@ -18,7 +18,7 @@ import {
 } from './editor-visible-file-watch-pause'
 import type { VisibleFileWatchTarget } from '@/lib/editor/external-changes/watching/editor-visible-file-watch-targets'
 
-export const VISIBLE_FILE_WATCH_DELAY_MS = 250
+const VISIBLE_FILE_WATCH_DELAY_MS = 250
 
 type WatchTargets = ReadonlyMap<string, VisibleFileWatchTarget>
 type WatchSource = 'answer' | 'event'

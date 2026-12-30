@@ -25,7 +25,7 @@ import {
 import { foldSearchText } from '#shared/locale-lowercase-index'
 import { linearIssueKey } from './task-page-linear-cache-selectors'
 
-export type LinkedLinearIssueRef = {
+type LinkedLinearIssueRef = {
   identifier: string
   workspaceId: string | null
   organizationUrlKey?: string

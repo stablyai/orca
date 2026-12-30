@@ -36,7 +36,7 @@ export function noteArmsHibernatedPaneWake(record: SleepingAgentSessionRecord): 
 }
 
 /** A pane's own Agent Sleep record: a targeted wake resumes it. Workspace Sleep waits for its tab. */
-export function resumesSleptAgentRecord(record: SleepingAgentSessionRecord): boolean {
+function resumesSleptAgentRecord(record: SleepingAgentSessionRecord): boolean {
   return record.origin === 'worktree-sleep' && !isWorkspaceSleepRecord(record)
 }
 

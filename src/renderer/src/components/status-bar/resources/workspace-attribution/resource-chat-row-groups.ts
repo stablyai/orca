@@ -47,10 +47,7 @@ function sameNumbers(a: readonly number[], b: readonly number[]): boolean {
 }
 
 /** Whether two chat lists render the same. */
-export function sameChats(
-  before: readonly ChatAgentMemory[],
-  after: readonly ChatAgentMemory[]
-): boolean {
+function sameChats(before: readonly ChatAgentMemory[], after: readonly ChatAgentMemory[]): boolean {
   return (
     before === after ||
     (before.length === after.length &&

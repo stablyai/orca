@@ -80,7 +80,7 @@ export function getDiffSectionBodyHeight({
   )
 }
 
-export function getDiffSectionEstimatedHeight({
+function getDiffSectionEstimatedHeight({
   collapsed,
   measuredContentHeight,
   originalContent,

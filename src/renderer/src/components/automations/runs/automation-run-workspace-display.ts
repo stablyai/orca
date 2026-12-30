@@ -3,7 +3,7 @@ import type { Translate } from '@/i18n/use-translate'
 import type { AutomationRun } from '#shared/automations/history/automation-run'
 import type { Worktree } from '#shared/worktree/types'
 
-export type AutomationRunWorkspaceDisplay = {
+type AutomationRunWorkspaceDisplay = {
   rowLabel: string
   detailLabel: string
   muted: boolean

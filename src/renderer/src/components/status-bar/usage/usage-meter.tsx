@@ -67,7 +67,7 @@ export function UsageValue({
   )
 }
 
-export function useUsageDisplayLabel(display: UsagePercentageDisplay): string {
+function useUsageDisplayLabel(display: UsagePercentageDisplay): string {
   const t = useTranslate()
   return display === 'used'
     ? t('auto.components.status.bar.AccountSwitchList.used', 'Used')

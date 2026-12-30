@@ -179,7 +179,7 @@ function reachWords(
 }
 
 /** What anyone who can ask the bot reaches through it, one line each. */
-export function BotAccessReachList({
+function BotAccessReachList({
   bot,
   connector,
   approvers,

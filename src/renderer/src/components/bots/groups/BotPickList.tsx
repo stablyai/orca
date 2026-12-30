@@ -104,10 +104,10 @@ export function BotPickRows({
   )
 }
 
-export const BOT_PICK_POP_EASING = 'cubic-bezier(0.34, 1.56, 0.64, 1)'
+const BOT_PICK_POP_EASING = 'cubic-bezier(0.34, 1.56, 0.64, 1)'
 
 /** Pops `el` in, as New group's faces and checks do. */
-export function popIn(el: HTMLElement | null, duration = 320): void {
+function popIn(el: HTMLElement | null, duration = 320): void {
   if (el && !readPrefersReducedMotion()) {
     el.animate(
       [

@@ -31,7 +31,7 @@ import { cancelPendingSettingsTargetFocus } from '../navigation/settings-target-
 
 const RESOLVED_WRITE_QUEUE = Promise.resolve()
 
-export type SettingsInteractionModel = Pick<
+type SettingsInteractionModel = Pick<
   SettingsStoreModel,
   | 'activeSectionId'
   | 'closeSettingsPage'

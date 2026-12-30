@@ -7,7 +7,7 @@ import { botRefKey } from '@/lib/bot-hosts'
 import type { Bot } from '#shared/bot-types'
 
 /** `updated`: Teams shows today's name since it was last seen with an old one, until that was read. */
-export type TeamsNameShown = 'old' | 'updated' | null
+type TeamsNameShown = 'old' | 'updated' | null
 
 // Kept over restarts: an admin may take days.
 const wasOldKey = (bot: Bot, companyId: string): string =>

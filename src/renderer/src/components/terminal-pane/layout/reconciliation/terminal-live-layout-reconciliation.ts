@@ -18,7 +18,7 @@ export function isHostAuthoritativeLayout(args: {
   )
 }
 
-export type TerminalLiveLayoutInsertion = {
+type TerminalLiveLayoutInsertion = {
   sourceLeafId: string
   sourceLeafIds: string[]
   newLeafId: string

@@ -11,7 +11,7 @@ import {
   RUNNING_CLOSE_PROBE_TIMEOUT_MS
 } from './terminal-close-ptys'
 
-export type RunningTerminalCloseGuardOptions = {
+type RunningTerminalCloseGuardOptions = {
   force?: boolean
   rejectPinned?: boolean
   reason?: TerminalTabCloseIntent

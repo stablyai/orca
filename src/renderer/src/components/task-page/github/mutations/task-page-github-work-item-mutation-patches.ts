@@ -15,7 +15,7 @@ export type TaskPageGitHubMutationIntent =
   | { type: 'merge' }
   | { type: 'setAutoMerge'; enabled: boolean }
 
-export type TaskPageGitHubWholeFieldPatch = {
+type TaskPageGitHubWholeFieldPatch = {
   kind: 'whole'
   opKey: string
   previous: Partial<GitHubWorkItem>
@@ -24,7 +24,7 @@ export type TaskPageGitHubWholeFieldPatch = {
   families: string[]
 }
 
-export type TaskPageGitHubListFieldPatch = {
+type TaskPageGitHubListFieldPatch = {
   kind: 'list'
   opKey: string
   family: TaskPageGitHubListFamily
@@ -34,7 +34,7 @@ export type TaskPageGitHubListFieldPatch = {
   families: string[]
 }
 
-export type TaskPageGitHubBuiltPatch = TaskPageGitHubWholeFieldPatch | TaskPageGitHubListFieldPatch
+type TaskPageGitHubBuiltPatch = TaskPageGitHubWholeFieldPatch | TaskPageGitHubListFieldPatch
 
 function freezeUsers(users: readonly GitHubAssignableUser[]): GitHubAssignableUser[] {
   return users.map((user) => ({

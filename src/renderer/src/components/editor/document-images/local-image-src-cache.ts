@@ -196,7 +196,7 @@ export function subscribeToLocalImageCacheInvalidation(listener: () => void): ()
 }
 
 /** Committed chat attachments never change, so a re-read on focus would only download them again. */
-export function isImmutableLocalImageCacheKey(key: string): boolean {
+function isImmutableLocalImageCacheKey(key: string): boolean {
   return isCommittedAgentSessionAttachmentPath(localImageCacheKeyPath(key))
 }
 
@@ -351,7 +351,7 @@ function handleWorktreeFileChange({
   }
 }
 
-export function disposeLocalImageCacheState(): void {
+function disposeLocalImageCacheState(): void {
   if (typeof window !== 'undefined') {
     window.removeEventListener('focus', refreshLocalImagesOnFocus)
     window.removeEventListener(ORCA_WORKTREE_FILE_CHANGE_EVENT, handleWorktreeFileChange)

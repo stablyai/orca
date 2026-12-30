@@ -14,7 +14,7 @@ import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyb
 
 // Capture pointerdown before Monaco’s bubble handler on the same view node so gutter selection cannot compete with the drag.
 
-export type DiffCommentRangeDragEditor = Pick<
+type DiffCommentRangeDragEditor = Pick<
   monacoEditor.ICodeEditor,
   | 'createDecorationsCollection'
   | 'getLayoutInfo'

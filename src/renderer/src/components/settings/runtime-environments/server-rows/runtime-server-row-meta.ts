@@ -13,7 +13,7 @@ import type { RemoteServerUpdateEntry } from '#shared/remote-runtime/host-update
 import type { RuntimeServerRowState } from './runtime-server-row-state'
 import { isOldOrcadManualUpdate } from '../updates/RemoteServerUpdateStatus'
 
-export type RuntimeServerProblemLine = {
+type RuntimeServerProblemLine = {
   text: string
   destructive: boolean
   /** What to do about it, for the details; its row line isn't an error to copy. */

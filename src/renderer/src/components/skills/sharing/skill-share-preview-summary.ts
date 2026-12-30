@@ -16,10 +16,10 @@ function executableCountLabel(count: number, t: Translate = translate): string {
   })
 }
 
-export type SkillShareRiskSummary = { risky: boolean; label: string }
+type SkillShareRiskSummary = { risky: boolean; label: string }
 
 /** Name executable/script content explicitly; omit empty counts. */
-export function summarizeExecutableContent(
+function summarizeExecutableContent(
   scriptCount: number,
   executableCount: number,
   t: Translate = translate
@@ -46,7 +46,7 @@ export function summarizeShareRisk(
   return summarizeExecutableContent(preview.scriptPaths.length, preview.executablePaths.length, t)
 }
 
-export type SkillShareSensitiveFile = { path: string; script: boolean; executable: boolean }
+type SkillShareSensitiveFile = { path: string; script: boolean; executable: boolean }
 
 /** Preview exposes script/executable paths only, not the full package file list. */
 export function sensitiveShareFiles(preview: SkillSharePreview): SkillShareSensitiveFile[] {

@@ -5,7 +5,7 @@ import { AGENT_TUI_CLEAR_INPUT_MAX } from '#shared/agent-launch/startup/agent-tu
 import { readNativeChatInputLine } from './native-chat-paste-landed'
 
 /** Gap after a clear so the agent reads it on its own and the input line can be re-read. */
-export const NATIVE_CHAT_CLEAR_CONFIRM_MS = 140
+const NATIVE_CHAT_CLEAR_CONFIRM_MS = 140
 
 export type NativeChatSendOptions = {
   owner?: RemotePtyOwner

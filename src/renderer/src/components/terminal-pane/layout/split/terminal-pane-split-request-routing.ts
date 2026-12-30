@@ -3,7 +3,7 @@ import { BACKGROUND_WORKTREE_MEASURE_WINDOW_MS } from '../../../terminal/workspa
 import { createListenerSet } from '#shared/collections/listener-set'
 
 // Why 32: ordinary use has one request; the cap tolerates automation bursts without letting a stalled renderer retain unbounded commands or mount leases.
-export const TERMINAL_PANE_SPLIT_QUEUE_CAPACITY = 32
+const TERMINAL_PANE_SPLIT_QUEUE_CAPACITY = 32
 
 type SplitMountLease = {
   timer: ReturnType<typeof setTimeout>
@@ -130,7 +130,7 @@ export function holdTerminalPaneMount(tabId: string, worktreeId: string): () => 
   }
 }
 
-export function takeQueuedTerminalPaneSplitRequests(
+function takeQueuedTerminalPaneSplitRequests(
   tabId: string,
   worktreeId?: string
 ): SplitTerminalPaneDetail[] {

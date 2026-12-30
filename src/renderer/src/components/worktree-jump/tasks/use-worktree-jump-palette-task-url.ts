@@ -35,7 +35,7 @@ import {
 } from '#shared/work-items/task-source-context'
 import type { WorktreePaletteRequestGuard } from '@/lib/workspace/search/worktrees/worktree-palette-create-action'
 
-export type CmdJLinearIssuePreview = {
+type CmdJLinearIssuePreview = {
   query: string
   issue: LinearIssue | null
   loading: boolean
@@ -43,7 +43,7 @@ export type CmdJLinearIssuePreview = {
   sourceContext: TaskSourceContext | null
 }
 
-export type CmdJGitHubWorkItemPreview = {
+type CmdJGitHubWorkItemPreview = {
   query: string
   item: GitHubWorkItem | null
   loading: boolean

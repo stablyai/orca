@@ -60,10 +60,7 @@ export type AccountCardResetAction = {
 }
 
 /** True when a free re-read could change what a Claude or Codex card displays. */
-export function needsAccountUsageRefresh(
-  reading: ProviderRateLimits | null,
-  now = Date.now()
-): boolean {
+function needsAccountUsageRefresh(reading: ProviderRateLimits | null, now = Date.now()): boolean {
   return Boolean(
     reading &&
     (reading.provider === 'claude' || reading.provider === 'codex') &&
@@ -72,7 +69,7 @@ export function needsAccountUsageRefresh(
 }
 
 /** Earliest future reset time across used windows so Refresh appears once a window expires. */
-export function getNextAccountUsageResetAt(
+function getNextAccountUsageResetAt(
   reading: ProviderRateLimits | null,
   now: number
 ): number | null {

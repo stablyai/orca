@@ -14,7 +14,7 @@ export type EphemeralVmRecipeOption = NonNullable<OrcaHooks['environmentRecipes'
 
 export const RUN_TARGET_ADD_HOST_KEY = 'add-host'
 export const RUN_TARGET_MANAGE_HOSTS_KEY = 'manage-hosts'
-export const RUN_TARGET_RECIPES_KEY = 'per-workspace-env'
+const RUN_TARGET_RECIPES_KEY = 'per-workspace-env'
 
 export type RunTargetHostOption = {
   id: string
@@ -44,16 +44,13 @@ export function getEphemeralVmLabel(t: Translate = translate): string {
   return t('auto.components.NewWorkspaceComposerCard.ephemeralVm', 'Per-Workspace Environment')
 }
 
-export function getRecipeCommandDisplay(command: string): string {
+function getRecipeCommandDisplay(command: string): string {
   const trimmed = command.trim()
   const quoted = trimmed.match(/^"([^"]+)"/) ?? trimmed.match(/^'([^']+)'/)
   return quoted?.[1] ?? trimmed.split(/\s+/)[0] ?? trimmed
 }
 
-export function getRecipeDestroyLabel(
-  recipe: EphemeralVmRecipeOption,
-  t: Translate = translate
-): string {
+function getRecipeDestroyLabel(recipe: EphemeralVmRecipeOption, t: Translate = translate): string {
   if (recipe.destroyDisabled) {
     return t('auto.components.NewWorkspaceComposerCard.destroyDisabled', 'destroy disabled')
   }

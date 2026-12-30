@@ -57,7 +57,7 @@ export function withNativeChatResumeCommand(
 }
 
 /** Parse optional /resume search text using host command syntax; null for other drafts. */
-export function parseNativeChatResumeDraft(draft: string): string | null {
+function parseNativeChatResumeDraft(draft: string): string | null {
   const firstToken = draft.split(/\s/, 1)[0] ?? ''
   if (firstToken.toLowerCase() !== `/${NATIVE_CHAT_RESUME_COMMAND}`) {
     return null

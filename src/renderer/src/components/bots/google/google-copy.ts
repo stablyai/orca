@@ -102,7 +102,7 @@ export function googleFixLabel(fix: NonNullable<ReturnType<typeof googleReadines
 }
 
 /** One row per thing the person picked (Drive, Docs and Sheets together), each showing its worst state. */
-export type GoogleReadinessRow = { key: string; label: string; readiness: GoogleServiceReadiness }
+type GoogleReadinessRow = { key: string; label: string; readiness: GoogleServiceReadiness }
 
 export function googleReadinessRows(account: GoogleAccountView): GoogleReadinessRow[] {
   const rows = new Map<string, GoogleReadinessRow>()

@@ -6,7 +6,7 @@ import { threadMarkWords } from './thread-mark-words'
 import { ThreadMarkGlyph } from './ThreadMarkGlyph'
 
 /** What a row's corner says in place of its time. The row's label reads it out. */
-export function ThreadRowState({
+function ThreadRowState({
   glyph,
   words,
   className

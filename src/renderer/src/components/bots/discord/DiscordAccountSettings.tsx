@@ -23,7 +23,7 @@ import { ConnectorDefaultBotPicker } from '../connectors/ConnectorDefaultBotPick
 import { notifyDiscordKeptOnOtherComputer } from './BotDiscordCard'
 import { botDiscordErrorMessage } from './bot-discord-copy'
 
-export const shouldShowDiscordAccountSettings = (view: BotDiscordView, count: number): boolean =>
+const shouldShowDiscordAccountSettings = (view: BotDiscordView, count: number): boolean =>
   view.status === 'failed'
     ? count > 0
     : view.status === 'ready' &&

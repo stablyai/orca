@@ -23,7 +23,7 @@ export function ProjectOptionMark({
   return markRepo ? <RepoMark repo={markRepo} /> : <RepoBadgeMark color={option.badgeColor} />
 }
 
-export function MatchedText({
+function MatchedText({
   text,
   hits,
   className

@@ -27,12 +27,12 @@ export function botItemSkippedLinesScope(bot: BotRef, uid: string, askId: string
 }
 
 /** An ask's skipped lines from the draft store: true where that question is marked skipped. */
-export function readBotItemSkippedLines(shape: BotItemQuestionShape, stored: string): boolean[] {
+function readBotItemSkippedLines(shape: BotItemQuestionShape, stored: string): boolean[] {
   return skippedLines.read(shape, stored).map((line) => line !== null)
 }
 
 /** What the draft store keeps for an ask's skipped lines: empty when none is skipped. */
-export function writeBotItemSkippedLines(
+function writeBotItemSkippedLines(
   shape: BotItemQuestionShape,
   skipped: readonly boolean[]
 ): string {

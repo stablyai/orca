@@ -77,7 +77,7 @@ export function toWorktreeDeleteIdentities(
   }))
 }
 
-export type WorktreeDeleteTargetLookup = (
+type WorktreeDeleteTargetLookup = (
   worktreeId: string,
   hostId: ExecutionHostId | undefined
 ) => Worktree | undefined

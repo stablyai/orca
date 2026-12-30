@@ -1,5 +1,5 @@
-export const SORT_ORDER_PERSIST_DEBOUNCE_MS = 500
-export const SORT_ORDER_PERSIST_MAX_WAIT_MS = 2_000
+const SORT_ORDER_PERSIST_DEBOUNCE_MS = 500
+const SORT_ORDER_PERSIST_MAX_WAIT_MS = 2_000
 
 export type SortOrderPersistCoalescer = {
   schedule: (ids: readonly string[]) => void

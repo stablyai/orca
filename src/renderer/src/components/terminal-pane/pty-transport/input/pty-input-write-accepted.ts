@@ -6,7 +6,7 @@ import {
   type PtyInputWriteQueueDeps
 } from './pty-input-write-queue-contract'
 
-export type AcceptedWriteRunner = {
+type AcceptedWriteRunner = {
   run: (work: () => Promise<boolean> | boolean) => Promise<boolean>
   writeBatch: (
     id: string,
@@ -60,7 +60,7 @@ export function createAcceptedWriteRunner(
   }
 }
 
-export function collectRemainingInputChunks(firstChunk: string, rest: Iterator<string>): string[] {
+function collectRemainingInputChunks(firstChunk: string, rest: Iterator<string>): string[] {
   const remaining = [firstChunk]
   for (let step = rest.next(); !step.done; step = rest.next()) {
     remaining.push(step.value)

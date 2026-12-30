@@ -23,7 +23,7 @@ import { BotToolPastedServers } from './BotToolPastedServers'
 import { BotToolSourceField } from './BotToolSourceField'
 
 /** The editor outside a bot (Settings › MCP servers): its own words, and no bot facts. */
-export type BotToolEditorWords = {
+type BotToolEditorWords = {
   sourceLabel: string
   sourceHint: string
   nameTaken: (name: string) => string

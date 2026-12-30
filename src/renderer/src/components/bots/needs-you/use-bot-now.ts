@@ -37,7 +37,7 @@ import {
   useBotSessionFeedState
 } from '../home-chat/bot-feed-home-status'
 
-export type BotNowView = BotNow<BotConnectorEntry, HostAccessRequest>
+type BotNowView = BotNow<BotConnectorEntry, HostAccessRequest>
 export type BotNeedView = BotNeed<BotConnectorEntry, HostAccessRequest>
 
 /** What needs the owner and what is working, for the panel header, Activity tab and list, and panel toggle. */

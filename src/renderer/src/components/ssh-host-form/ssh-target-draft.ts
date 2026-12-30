@@ -74,7 +74,7 @@ export function getEditingTargetFromSshConfigHost(host: SshConfigHostResolution)
   }
 }
 
-export type ParsedSshHostInput = {
+type ParsedSshHostInput = {
   host: string
   username?: string
   port?: number

@@ -48,7 +48,7 @@ export type BotCreateHost = {
   waking?: boolean
 }
 
-export type BotCreateHostsInput = Pick<AppState, 'runtimeEnvironments' | 'sshTargetLabels'> & {
+type BotCreateHostsInput = Pick<AppState, 'runtimeEnvironments' | 'sshTargetLabels'> & {
   wslHostStatuses?: AppState['wslHostStatuses']
   /** Orca Web's one server (`getPairedWebClientEnvironmentId`): its "this computer", so listed once. */
   webServerId?: string | null
@@ -60,7 +60,7 @@ export type BotCreateHostsInput = Pick<AppState, 'runtimeEnvironments' | 'sshTar
 }
 
 /** Configured computers, with creation available locally and on bot-capable paired servers. */
-export function botCreateHosts(input: BotCreateHostsInput): BotCreateHost[] {
+function botCreateHosts(input: BotCreateHostsInput): BotCreateHost[] {
   const registry = buildExecutionHostRegistry({
     repos: [],
     settings: null,
@@ -174,7 +174,7 @@ export type BotCreateHostChoice = {
 
 /** Each server's environment by its host id, built once per host list: the Computer list looks one up
  *  per row, so a scan per row would grow with the square of the hosts. */
-export function serverEnvironmentIndex(
+function serverEnvironmentIndex(
   hosts: readonly BotCreateHost[]
 ): ReadonlyMap<ExecutionHostId, string> {
   const index = new Map<ExecutionHostId, string>()

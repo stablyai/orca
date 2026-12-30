@@ -14,7 +14,7 @@ export type DirEntry = {
   isDirectory: boolean
 }
 
-export const REMOTE_FILE_BROWSER_FILTER_QUERY_MAX_BYTES = 2 * 1024
+const REMOTE_FILE_BROWSER_FILTER_QUERY_MAX_BYTES = 2 * 1024
 
 export function isRemoteFileBrowserFilterQueryTooLarge(
   query: string,
@@ -36,10 +36,7 @@ export function filterEntries(entries: DirEntry[], filter: string): DirEntry[] {
 }
 
 // Enter prefers a unique folder; otherwise a unique file shows a hint, and ambiguous matches do nothing.
-export type EnterAction =
-  | { type: 'navigate'; name: string }
-  | { type: 'fileHint' }
-  | { type: 'noop' }
+type EnterAction = { type: 'navigate'; name: string } | { type: 'fileHint' } | { type: 'noop' }
 
 export function decideEnterAction(filteredEntries: DirEntry[]): EnterAction {
   const folders = filteredEntries.filter((e) => e.isDirectory)
@@ -52,13 +49,13 @@ export function decideEnterAction(filteredEntries: DirEntry[]): EnterAction {
   return { type: 'noop' }
 }
 
-export type EscAction = { type: 'clearFilter' } | { type: 'cancel' }
+type EscAction = { type: 'clearFilter' } | { type: 'cancel' }
 
 export function decideEscAction(filter: string): EscAction {
   return filter.length > 0 ? { type: 'clearFilter' } : { type: 'cancel' }
 }
 
-export type ParsedInput =
+type ParsedInput =
   | { mode: 'filter'; filter: string }
   | {
       mode: 'path'
@@ -190,7 +187,7 @@ export function typedBrowsePath(
   return /\s$/.test(path) ? `${path}/` : path
 }
 
-export type SegmentOutcome =
+type SegmentOutcome =
   | { type: 'stay' }
   | { type: 'descend'; name: string }
   | { type: 'error'; message: string }

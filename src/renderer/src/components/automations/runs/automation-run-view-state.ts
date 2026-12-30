@@ -16,23 +16,18 @@ export type AutomationRunWorkspaceRecord = Pick<
 > &
   Partial<Pick<AutomationRun, 'outputSnapshot'>>
 
-export type AutomationRunViewAvailability =
-  | 'chat'
-  | 'terminal'
-  | 'workspace'
-  | 'snapshot'
-  | 'metadata'
+type AutomationRunViewAvailability = 'chat' | 'terminal' | 'workspace' | 'snapshot' | 'metadata'
 
-export type AutomationRunViewState = {
+type AutomationRunViewState = {
   availability: AutomationRunViewAvailability
   actionLabel: string
   statusLabel: string
   canOpen: boolean
 }
 
-export const AUTOMATION_RERUN_PENDING_MIN_VISIBLE_MS = 800
+const AUTOMATION_RERUN_PENDING_MIN_VISIBLE_MS = 800
 
-export function getAutomationRerunPendingRemainingMs({
+function getAutomationRerunPendingRemainingMs({
   pendingStartedAt,
   now = Date.now()
 }: {

@@ -6,7 +6,7 @@ import {
   toComposedSearchQuery
 } from '#shared/quick-open/quick-open-path-search'
 
-export const JIRA_PROJECT_PICKER_QUERY_MAX_BYTES = 2 * 1024
+const JIRA_PROJECT_PICKER_QUERY_MAX_BYTES = 2 * 1024
 
 function isJiraProjectPickerQueryTooLarge(
   query: string,

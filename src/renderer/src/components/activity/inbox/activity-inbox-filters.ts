@@ -98,7 +98,7 @@ function inboxThreadText(thread: AgentPaneThread): string {
   return text
 }
 
-export function matchesActivityInboxSearch(entry: ActivityInboxEntry, rawQuery: string): boolean {
+function matchesActivityInboxSearch(entry: ActivityInboxEntry, rawQuery: string): boolean {
   const searchQuery = toComposedSearchQuery(foldSearchText(rawQuery.trim()))
   if (searchQuery.lower.length === 0) {
     return true

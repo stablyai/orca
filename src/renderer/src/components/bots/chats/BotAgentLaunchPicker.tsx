@@ -66,7 +66,7 @@ function permissionOn(
 }
 
 /** What a pick in the bot's picker keeps: the choices made, and nothing for what follows the defaults. */
-export function botAgentSetupFromDraft(agent: BotAgent, draft: AgentPickerDraft): BotAgentSetup {
+function botAgentSetupFromDraft(agent: BotAgent, draft: AgentPickerDraft): BotAgentSetup {
   const launch = botLaunchFromChoices(draft.choices)
   const { permissionMode } = draft.choices
   return {
@@ -208,7 +208,7 @@ function useBotAgentPickerEntries({
 }
 
 /** A "Same as <bot>" row under the card: the choice that follows the bot rather than naming an agent. */
-export type BotAgentLaunchInherit = {
+type BotAgentLaunchInherit = {
   label: string
   /** What it runs now, under the label: "Claude Code · Opus 5.5". */
   detail?: string
