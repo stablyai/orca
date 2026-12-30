@@ -140,6 +140,9 @@
       "enterCodeStep": "このコードを入力",
       "waitingForPage": "ページでの操作が終わるのを待っています",
       "signedInAs": "{{email}} としてサインインしました"
+    },
+    "cliLogin": {
+      "name": "{{agent}} CLI ログイン"
     }
   },
   "agentHistory": {
@@ -3543,7 +3546,9 @@
         "runningInstancesCheckFailed": "他の実行中の Orca インスタンスを確認できませんでした。Orca は開いたままです。もう一度お試しください。確認が引き続き失敗する場合は、他の Orca インスタンスとバックグラウンドの orca serve サーバーを閉じてから Orca を終了し、終了時にアップデートをインストールさせてください。その後、Orca を再度開いてください。",
         "serveRestartPrepareFailed": "スーパーバイザー管理下のサーバーの再起動を準備できませんでした。Orca は引き続き実行中です。",
         "serveNotSupervised": "この orca serve プロセスはアップデート対応のスーパーバイザーによって起動されていません。このまま実行を続け、サービスマネージャーから Orca を更新してください。",
-        "serveUpdateIncomplete": "サーバーのアップデートが完了しませんでした: {{reason}}"
+        "serveUpdateIncomplete": "サーバーのアップデートが完了しませんでした: {{reason}}",
+        "updateServerUnreachable": "更新サーバーに接続できませんでした。数分後にもう一度お試しください。",
+        "releaseNotReady": "このデバイス向けの新しいリリースはまだ利用できません。後でもう一度確認してください。"
       }
     },
     "updateNotice": {
@@ -4583,7 +4588,7 @@
       "startServiceRestarted": "このチャットの起動中に Orca のバックグラウンドサービスが再起動しました。",
       "startServerLog": "詳細は、そのコンピュータの Orca データフォルダーにあるサーバーログ logs/orcad.trace.ndjson で確認できます。",
       "mcpServerFailed": "MCP サーバー「{{server}}」に接続できませんでした。再接続するか削除してください。",
-      "codexSystemHomeMissing": "このチャットを開始しようとしたときに Codex の「システムのデフォルト」フォルダーが見つかりませんでした。このチャットを実行しているコンピューターで、同じ HOME を持つターミナルを開き、対応している同じ Codex インストールで `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` を実行してください。Codex が ~/.codex を作成したら、そのコマンドを停止してチャットを再試行してください。",
+      "codexSystemHomeMissing": "このチャットを開始しようとしたときに Codex CLI ログインのフォルダーが見つかりませんでした。このチャットを実行しているコンピューターで、同じ HOME を持つターミナルを開き、対応している同じ Codex インストールで `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` を実行してください。Codex が ~/.codex を作成したら、そのコマンドを停止してチャットを再試行してください。",
       "conversationOpenElsewhere": "別の Codex ウィンドウ、ターミナル、またはチャットでこの会話が開かれています。そちらを閉じてから、もう一度お試しください。",
       "conversationHeldByOrcaServer": "Orca 自身の Codex サーバーでこの会話がまだ開かれています。他の Codex チャットを閉じて 2 分ほど待ってから、もう一度お試しください。",
       "permissionCheckUnavailable": "{{agent}} はツール権限を確認できませんでした。一部の操作は実行されませんでした。このチャットで続行できます。",
@@ -10600,7 +10605,7 @@
     "codexLoginExited": "Codex のログインはコード {{code}} で終了しました。",
     "codexLoginExitedWithoutCode": "Codex のログインは不明なコードで終了しました。",
     "codexLoginWithoutEmail": "Codex のログインは完了しましたが、Orca はアカウントのメールアドレスを特定できませんでした。",
-    "codexCustomProviderPinned": "Orca は、~/.codex/config.toml がカスタムプロバイダー {{provider}} を固定している間は Codex OAuth アカウントを追加できません。このプロバイダーではシステムの既定のアカウントを使い続けるか、OAuth アカウントを追加する前に model_provider を削除するか、\"openai\" に設定してください。Orca は設定を変更していません。",
+    "codexCustomProviderPinned": "Orca は、~/.codex/config.toml がカスタムプロバイダー {{provider}} を固定している間は Codex OAuth アカウントを追加できません。このプロバイダーではCodex CLI ログインを使い続けるか、OAuth アカウントを追加する前に model_provider を削除するか、\"openai\" に設定してください。Orca は設定を変更していません。",
     "codexSignInTimedOut": "Codex へのサインインに時間がかかりすぎました。もう一度お試しください。",
     "codexSignInClosedEarly": "Codex へのサインインが完了しませんでした",
     "claudeCliNotFound": "Claude Code CLI が見つかりません。Claude Code をインストールし、`claude` が PATH に含まれていることを確認してから（インストール直後の場合は Orca を再起動してください）、もう一度お試しください。",
@@ -10793,5 +10798,9 @@
       "update": "更新が必要",
       "waking": "復帰中"
     }
+  },
+  "whatsNew": {
+    "title": "新機能",
+    "page": "{{count}} ページ中 {{number}} ページ目"
   }
 }

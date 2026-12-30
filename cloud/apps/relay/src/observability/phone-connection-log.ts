@@ -3,13 +3,13 @@ import { relayHostLogDigest } from './relay-host-log-digest.js'
 
 // Phone-connection anomalies that repeat per dial (a stuck database, a lost ledger write, a
 // half-open control): per kind, one line opens the window and one closing line carries the rest.
-export const PHONE_CONNECTION_LOG_WINDOW_MS = 60_000
+const PHONE_CONNECTION_LOG_WINDOW_MS = 60_000
 
 export type PhoneDatabaseCause = 'database_transient' | 'error'
 
 // What the cell knew of the desktop's control when a phone's attach deadline passed: a stale
 // pong is a half-open control, a fresh one a slow or failing desktop data dial.
-export type AttachDeadlineEvidence = {
+type AttachDeadlineEvidence = {
   credentialKind: 'invite' | 'resume'
   msSinceLastPong: number
   pingOutstanding: boolean
