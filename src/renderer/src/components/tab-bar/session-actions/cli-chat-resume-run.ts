@@ -31,7 +31,11 @@ import {
   reportCliChatResumeFailureInChat,
   reportCliChatResumeTerminalChanged
 } from './cli-chat-resume-feedback'
-import { moveCliChatResumeDraft, readyCliChatResumeTerminal } from './cli-chat-resume-unsent'
+import {
+  cliChatResumeWords,
+  moveCliChatResumeDraft,
+  readyCliChatResumeTerminal
+} from './cli-chat-resume-unsent'
 import type { ConfirmationDialogContextValue } from '@/lib/confirmation/confirmation-dialog-context'
 import { adoptingAgentOnHost } from '@/lib/agent-session/resume/history/ai-vault-session-resume-in-chat-launch'
 import { createListenerSet } from '../../../../../shared/collections/listener-set'
@@ -143,6 +147,7 @@ export async function runCliChatResume(
     timer = startTimer()
     return agreed
   }
+  const words = cliChatResumeWords(source)
   // The chat's create waits for the terminal's proven exit; false abandons it, a refusal fails it.
   let releaseCreate: ((go: StructuredAgentSessionCreateGate) => void) | undefined
   let dispatched = false
@@ -185,6 +190,12 @@ export async function runCliChatResume(
       return
     }
     const closes = close === 'close' || close === 'ask'
+    const ready = () =>
+      readyCliChatResumeTerminal(source, target, askWithoutDeadline, words, controller.signal)
+    let settled = close === 'close' ? await ready() : undefined
+    if (settled === null || !isCurrent()) {
+      return
+    }
     const verdict = adoptAgentSessionLaunchVerdict({
       route: 'structured-native-chat',
       requestId: createNonSecureContextUuid(),
@@ -210,60 +221,39 @@ export async function runCliChatResume(
     const chatOpened = new Promise<string | null>((resolve) => {
       tabOpened = resolve
     })
-    const beginLaunch = () =>
-      beginStructuredAgentSessionProvisionalLaunch(
-        closes
-          ? {
-              plan,
-              hooks: {
-                beforeCreate: handoff,
-                createAfter: new Promise<StructuredAgentSessionCreateGate>((resolve) => {
-                  releaseCreate = resolve
-                })
-              },
-              // The chat takes the terminal's place, shown before the terminal goes.
-              afterTabId: source.tabId,
-              // Asked before the close, leaving out the panes it stops.
-              resumeWritersChecked: true,
-              onTabOpenSettled: (tabId) => {
-                if (finished && tabId && !closed) {
-                  // Its create was abandoned when the run ended without closing the terminal.
-                  useAppStore.getState().closeUnifiedTab(tabId)
-                  return
-                }
-                tabOpened?.(tabId)
+    const launch = beginStructuredAgentSessionProvisionalLaunch(
+      closes
+        ? {
+            plan,
+            hooks: {
+              beforeCreate: handoff,
+              createAfter: new Promise<StructuredAgentSessionCreateGate>((resolve) => {
+                releaseCreate = resolve
+              })
+            },
+            // The chat takes the terminal's place, shown before the terminal goes.
+            afterTabId: source.tabId,
+            // Asked before the close, leaving out the panes it stops.
+            resumeWritersChecked: true,
+            onTabOpenSettled: (tabId) => {
+              if (finished && tabId && !closed) {
+                // Its create was abandoned when the run ended without closing the terminal.
+                useAppStore.getState().closeUnifiedTab(tabId)
+                return
               }
+              tabOpened?.(tabId)
             }
-          : {
-              plan,
-              hooks: { beforeCreate: handoff },
-              deferPublication: true,
-              // Captured at the click: the terminal stays, but its tab may move before the chat opens.
-              target: { surfaceAddress }
-            }
-      )
-    let launch: ReturnType<typeof beginLaunch> | undefined
-    const openChat = async (): Promise<string | undefined> => {
-      if (launch === undefined) {
-        launch = beginLaunch()
-        if (closes && launch) {
-          chatTabId = await waitForPromiseWithSignal(chatOpened, controller.signal)
-        }
-      }
-      return chatSessionId()
-    }
-    const mayClose =
-      close === 'close'
-        ? await readyCliChatResumeTerminal(
-            source,
-            target,
-            askWithoutDeadline,
-            openChat,
-            controller.signal
-          )
-        : await openChat().then(() => () => true)
-    if (!mayClose) {
-      return
+          }
+        : {
+            plan,
+            hooks: { beforeCreate: handoff },
+            deferPublication: true,
+            // Captured at the click: the terminal stays, but its tab may move before the chat opens.
+            target: { surfaceAddress }
+          }
+    )
+    if (closes && launch) {
+      chatTabId = await waitForPromiseWithSignal(chatOpened, controller.signal)
     }
     if (held.holder) {
       await showCliChatResumeLaunchHolder(held.holder, openOwner, target)
@@ -282,8 +272,15 @@ export async function runCliChatResume(
       }
       closed = await closeCliChatResumeTerminal(
         source,
-        () => isCurrent() && mayClose(),
+        () => isCurrent() && settled?.mayClose() !== false,
         {
+          // The chat took a moment to open: anything typed or begun since is asked about anew.
+          recheck: async () => {
+            while (settled && !(await settled.holds())) {
+              settled = await ready()
+            }
+            return settled !== null
+          },
           // The close's own confirmations and exit waits have their own bounds.
           prepared: () => clearTimeout(timer),
           closing: () => {
@@ -349,6 +346,9 @@ export async function runCliChatResume(
     finished = true
     clearTimeout(timer)
     stopSource()
+    if (!closing) {
+      words.stay()
+    }
     if (releaseCreate && !closed) {
       // Before the close the terminal stayed, so its replacement goes with nothing created.
       releaseCreate(false)

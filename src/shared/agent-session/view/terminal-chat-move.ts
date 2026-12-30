@@ -19,21 +19,23 @@ type MoveStatus = Pick<
 export type TerminalChatMove = {
   agent: string
   conversationId: string
-  /** The screen's last `TERMINAL_MOVE_READ_ROWS` rows and its input. */
+  /** The screen's last `TERMINAL_MOVE_READ_ROWS` rows and its input, with `composer`. */
   read: () => Promise<TerminalInputRead | null | undefined>
   status: () => MoveStatus | null | undefined
   press: (key: string) => Promise<unknown>
   ask: (stake: { stops: boolean; loss: UnsentTerminalLoss | null }) => Promise<boolean>
-  /** Saves the words where they outlive the terminal, in place of an earlier call's; false if it can't. */
+  /** Saves the words where they outlive the terminal; false if it can't. Never drops earlier ones. */
   keep: (words: string) => Promise<boolean>
   isCancelled: () => boolean
 }
 
 export type TerminalChatMoveResult =
-  /** `mayClose` holds until another reply or conversation begins. */
-  | { kind: 'ready'; mayClose: () => boolean }
-  /** The person said no, or no fact proves what closing would lose. The terminal stays. */
-  | { kind: 'declined' | 'unknown' | 'unsaved' }
+  /** `holds` reads the terminal again: whether its input and turn are still the ones settled here.
+   *  `mayClose` answers for the turn alone, at the moment of the close. */
+  | { kind: 'ready'; holds: () => Promise<boolean>; mayClose: () => boolean }
+  /** The person said no, or no fact proves what closing would lose. The terminal stays; `words` are
+   *  the last seen on its line. */
+  | { kind: 'declined' | 'unknown' | 'unsaved'; words: string }
 
 /** Reaches past a tall unsent message to the notice above it. */
 export const TERMINAL_MOVE_READ_ROWS = 60
@@ -48,28 +50,21 @@ const STOP_SETTLE_MS = 1_000
 const POLL_MS = 100
 const RECALL_WAIT_MS = 300
 
-/** Whether closing the agent's terminal stops a reply, a question to the person, or background work. */
-export function closingStopsAgentWork(status: Pick<AgentStatusEntry, 'state'>): boolean {
-  return status.state !== 'done'
-}
-
-const replyRuns = (status: MoveStatus): boolean =>
-  closingStopsAgentWork(status) && status.mainAgent?.state !== 'done'
+const replies = (status: MoveStatus): boolean =>
+  status.state === 'working' && status.mainAgent?.state !== 'done'
 
 const turnOf = (status: MoveStatus): number => status.turnStartedAt ?? status.stateStartedAt
 
 /** Claude sends its queued messages as soon as it is stopped; Up puts them back on its line first.
- *  Its notice of them stands right above the input box. */
-function holdsClaudeQueue(agent: string, read: TerminalInputRead): boolean {
+ *  Its notice of them stands right above the input box; null when that is out of view. */
+function holdsClaudeQueue(agent: string, read: TerminalInputRead): boolean | null {
   if (resolveNativeChatTranscriptAgent(agent) !== 'claude') {
     return false
   }
   const rows = read.tail ?? []
-  const bottom = rows.findLastIndex((row) => COMPOSER_FRAME_LINE.test(row))
-  const top = rows
-    .slice(0, Math.max(0, bottom))
-    .findLastIndex((row) => COMPOSER_FRAME_LINE.test(row))
-  return /^\s*⎿\s+Queued\b/.test(rows[top - 1] ?? '')
+  const frames = rows.flatMap((row, index) => (COMPOSER_FRAME_LINE.test(row) ? [index] : []))
+  const above = rows[(frames.at(-2) ?? 0) - 1]
+  return above === undefined ? null : /^\s*⎿\s+Queued\b/.test(above)
 }
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
@@ -79,87 +74,102 @@ const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout
 export async function readyTerminalForChat(
   move: TerminalChatMove
 ): Promise<TerminalChatMoveResult> {
-  const { conversationId, isCancelled, status: readStatus } = move
+  const { conversationId, isCancelled } = move
+  let ownKeys = 0
+  let words = ''
   const current = (): MoveStatus | null => {
-    const status = readStatus()
+    const status = move.status()
     return status?.providerSession?.id === conversationId ? status : null
   }
-  let agreedTurn: number | null = null
-  let agreedLoss = ''
-  let presses = 0
-  let recalls = 0
-  // Dismissing a question ends its turn, though Claude may report it working for good.
-  let dismissedTurn: number | null = null
-  const runs = (status: MoveStatus): boolean =>
-    replyRuns(status) && !(status.state === 'working' && turnOf(status) === dismissedTurn)
-  while (!isCancelled()) {
+  const look = async () => {
     const read = await move.read()
     const input = readUnsentTerminalInput(read)
     const status = current()
     if (!read || !input || !status) {
-      return { kind: 'unknown' }
+      return null
     }
-    const running = runs(status)
-    const turn = closingStopsAgentWork(status) ? turnOf(status) : null
-    // A question to the person covers the input box; it shows again once the reply is stopped.
-    const lossKey = running && !read.draft ? '' : input.lossKey
-    if ((turn !== null && turn !== agreedTurn) || (lossKey !== '' && lossKey !== agreedLoss)) {
-      if (!(await move.ask({ stops: turn !== null, loss: lossKey ? input.loss : null }))) {
-        return { kind: 'declined' }
+    words = input.words
+    // The host counts every typed key, whoever pressed it.
+    return { read, input, status, typed: (read.composer?.typed ?? 0) - ownKeys }
+  }
+  let agreed: { turn: number | null; draft: string | null; typed: number } = {
+    turn: null,
+    draft: null,
+    typed: 0
+  }
+  /** Presses a key only while the reply the person agreed to stop still runs. */
+  const press = async (key: string): Promise<boolean> => {
+    const now = current()
+    if (!now || !replies(now) || turnOf(now) !== agreed.turn) {
+      return false
+    }
+    ownKeys += 1
+    await move.press(key)
+    return true
+  }
+  let stops = 0
+  let recalls = 0
+  while (!isCancelled()) {
+    const seen = await look()
+    if (!seen) {
+      return { kind: 'unknown', words }
+    }
+    const { read, input, status, typed } = seen
+    const turn = status.state === 'done' ? null : turnOf(status)
+    // A box hidden while the agent works is read again once it is stopped.
+    const loss = replies(status) && !input.draft ? null : input.loss
+    if (
+      (turn !== null && turn !== agreed.turn) ||
+      // The same label can stand for another picture, so typing since the yes asks again.
+      (loss && (input.draft !== agreed.draft || typed !== agreed.typed))
+    ) {
+      if (!(await move.ask({ stops: turn !== null, loss }))) {
+        return { kind: 'declined', words }
       }
-      agreedTurn = turn
-      agreedLoss = lossKey
-      presses = 0
+      agreed = { turn, draft: input.draft, typed }
+      stops = 0
       continue
     }
     if (!(await move.keep(input.words))) {
-      return { kind: 'unsaved' }
+      return { kind: 'unsaved', words }
     }
-    if (!running) {
-      return {
-        kind: 'ready',
-        mayClose: () => {
-          const now = current()
-          return (
-            now !== null &&
-            !runs(now) &&
-            (!closingStopsAgentWork(now) || turnOf(now) === agreedTurn)
-          )
-        }
+    if (!replies(status)) {
+      const isSettled = (now: MoveStatus | null): boolean =>
+        now?.state === status.state && turnOf(now) === turnOf(status) && !replies(now)
+      const holds = async (): Promise<boolean> => {
+        const again = await look()
+        return (
+          again?.input.draft === input.draft && again.typed === typed && isSettled(again.status)
+        )
       }
+      if (await holds()) {
+        return { kind: 'ready', holds, mayClose: () => isSettled(current()) }
+      }
+      continue
     }
-    if (holdsClaudeQueue(move.agent, read)) {
-      if (recalls === RECALL_PRESSES) {
-        return { kind: 'unknown' }
-      }
+    const queued = holdsClaudeQueue(move.agent, read)
+    if (queued === null || stops === STOP_PRESSES || recalls === RECALL_PRESSES) {
+      return { kind: 'unknown', words }
+    }
+    if (queued) {
       recalls += 1
-      await move.press(UP)
-      await sleep(RECALL_WAIT_MS)
+      if (await press(UP)) {
+        await sleep(RECALL_WAIT_MS)
+      }
       continue
     }
-    if (presses === STOP_PRESSES) {
-      return { kind: 'unknown' }
-    }
-    // Saving took a moment; the yes was for this reply only.
-    const now = current()
-    if (!now || !runs(now) || turnOf(now) !== agreedTurn) {
-      continue
-    }
-    dismissedTurn = now.state === 'working' ? dismissedTurn : agreedTurn
-    presses += 1
-    await move.press(ESC)
-    if (nativeChatStopSendsSecondEscape(move.agent)) {
-      await move.press(ESC)
-    }
+    stops += 1
+    const pressed =
+      (await press(ESC)) && (!nativeChatStopSendsSecondEscape(move.agent) || (await press(ESC)))
     let overFor = 0
-    for (let waited = 0; waited < STOP_WAIT_MS && !isCancelled(); waited += POLL_MS) {
+    for (let waited = 0; pressed && waited < STOP_WAIT_MS && !isCancelled(); waited += POLL_MS) {
       await sleep(POLL_MS)
       const after = current()
-      overFor = after && !runs(after) ? overFor + POLL_MS : 0
-      if (overFor >= STOP_SETTLE_MS || (after && turnOf(after) !== agreedTurn)) {
+      overFor = after && !replies(after) ? overFor + POLL_MS : 0
+      if (overFor >= STOP_SETTLE_MS || (after && turnOf(after) !== agreed.turn)) {
         break
       }
     }
   }
-  return { kind: 'declined' }
+  return { kind: 'declined', words }
 }
