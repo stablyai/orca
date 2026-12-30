@@ -6932,13 +6932,9 @@
       "addProjectFailed": "Не удалось добавить проект.",
       "addRepoBeforeCreateWorkspace": "Добавьте репозиторий элемента проекта в Orca перед созданием рабочего пространства.",
       "expectedProjectUrlOrOwnerNumber": "Ожидался URL проекта или формат owner/number.",
-      "itemNotEditableOnMobile": "Этот элемент проекта нельзя изменить с мобильного устройства.",
       "loadProjectViewFailed": "Не удалось загрузить представление проекта",
-      "mergePullRequestFailed": "Не удалось выполнить слияние пул-реквеста",
       "noSupportedViews": "В этом проекте нет поддерживаемых представлений.",
       "selectProjectFailed": "Не удалось выбрать проект",
-      "updateGitHubItemFailed": "Не удалось обновить элемент GitHub",
-      "updateItemFailed": "Не удалось обновить элемент",
       "updateStatusFailed": "Не удалось обновить статус"
     },
     "workspaceCreationErrors": {

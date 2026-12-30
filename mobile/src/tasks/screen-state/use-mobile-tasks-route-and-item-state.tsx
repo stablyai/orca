@@ -43,9 +43,7 @@ import type {
   ActionableTaskItem,
   PendingHostedMerge,
   PendingHostedStateChange,
-  PendingProjectGitHubMerge,
   HostedMergeStart,
-  ProjectMergeStart,
   TaskItem
 } from '../mobile-tasks-project-workspace-types'
 import { useTaskItemFailures, type SideAction } from '../item-detail/use-task-item-failures'
@@ -222,10 +220,7 @@ export function useMobileTasksRouteAndItemState() {
     () => new Set()
   )
   const [mergeMethodTaskItem, setMergeMethodTaskItem] = useState<HostedMergeStart | null>(null)
-  const [mergeMethodProjectRow, setMergeMethodProjectRow] = useState<ProjectMergeStart | null>(null)
   const [pendingHostedMerge, setPendingHostedMerge] = useState<PendingHostedMerge | null>(null)
-  const [pendingProjectGitHubMerge, setPendingProjectGitHubMerge] =
-    useState<PendingProjectGitHubMerge | null>(null)
   const [pendingHostedStateChange, setPendingHostedStateChange] =
     useState<PendingHostedStateChange | null>(null)
   return {
@@ -366,12 +361,8 @@ export function useMobileTasksRouteAndItemState() {
     clearItemFailure,
     mergeMethodTaskItem,
     setMergeMethodTaskItem,
-    mergeMethodProjectRow,
-    setMergeMethodProjectRow,
     pendingHostedMerge,
     setPendingHostedMerge,
-    pendingProjectGitHubMerge,
-    setPendingProjectGitHubMerge,
     pendingHostedStateChange,
     setPendingHostedStateChange,
     copiedLinkKey,

@@ -40,11 +40,11 @@ export function useMobileTasksRuntimeHydration(
     | 'setGithubProjectSettings'
     | 'setGithubProjectTable'
   >,
-  openRow: Pick<OpenProjectRow, 'clearProjectRowDetail' | 'closeProjectRow'>,
+  openRow: Pick<OpenProjectRow, 'closeProjectRow' | 'setProjectRepoNotInOrca'>,
   openItem: Pick<OpenTaskItem, 'setActionItem'>
 ) {
   const { setActionItem } = openItem
-  const { clearProjectRowDetail, closeProjectRow } = openRow
+  const { closeProjectRow, setProjectRepoNotInOrca } = openRow
   const {
     closeBoardPickers,
     setGithubProjectHiddenFieldIdsByView,
@@ -74,11 +74,9 @@ export function useMobileTasksRuntimeHydration(
     setLinearStatusPickerItem,
     setLinearTeams,
     setLinearWorkspaces,
-    setMergeMethodProjectRow,
     setMergeMethodTaskItem,
     setPendingHostedMerge,
     setPendingHostedStateChange,
-    setPendingProjectGitHubMerge,
     setRuntimeTaskSettings,
     setSelectedLinearTeamIds,
     setSelectedLinearWorkspaceId,
@@ -193,14 +191,12 @@ export function useMobileTasksRuntimeHydration(
       clearPendingTrackerSetup()
       setShowFilterSheet(false)
       closeBoardPickers()
-      clearProjectRowDetail()
+      setProjectRepoNotInOrca(null)
       setShowCreateTargetPicker(false)
       setLinearStatusPickerItem(null)
       setPendingHostedMerge(null)
-      setPendingProjectGitHubMerge(null)
       setPendingHostedStateChange(null)
       setMergeMethodTaskItem(null)
-      setMergeMethodProjectRow(null)
       applyKeptView(readKeptTaskHydration(queryClient, hostId))
       return
     }
@@ -211,14 +207,12 @@ export function useMobileTasksRuntimeHydration(
     clearPendingTrackerSetup()
     setShowFilterSheet(false)
     closeBoardPickers()
-    clearProjectRowDetail()
+    setProjectRepoNotInOrca(null)
     setShowCreateTargetPicker(false)
     setLinearStatusPickerItem(null)
     setPendingHostedMerge(null)
-    setPendingProjectGitHubMerge(null)
     setPendingHostedStateChange(null)
     setMergeMethodTaskItem(null)
-    setMergeMethodProjectRow(null)
 
     // A revisit opens on the hydration this document last read for the host; the reads below confirm or correct it.
     const kept = readKeptTaskHydration(queryClient, hostId)
@@ -258,15 +252,13 @@ export function useMobileTasksRuntimeHydration(
         closeBoardPickers()
         setActionItem(null)
         closeProjectRow()
-        clearProjectRowDetail()
+        setProjectRepoNotInOrca(null)
         setShowCreateTask(false)
         setShowCreateTargetPicker(false)
         setLinearStatusPickerItem(null)
         setPendingHostedMerge(null)
-        setPendingProjectGitHubMerge(null)
         setPendingHostedStateChange(null)
         setMergeMethodTaskItem(null)
-        setMergeMethodProjectRow(null)
         closeWorkspaceCreation()
         setTaskStateHydrated(false)
         return

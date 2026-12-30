@@ -6671,13 +6671,9 @@
       "addProjectFailed": "プロジェクトの追加に失敗しました。",
       "addRepoBeforeCreateWorkspace": "ワークスペースを作成する前に、プロジェクト項目のリポジトリを Orca に追加してください。",
       "expectedProjectUrlOrOwnerNumber": "プロジェクト URL または owner/number 形式で入力してください。",
-      "itemNotEditableOnMobile": "このプロジェクト項目はモバイルから編集できません。",
       "loadProjectViewFailed": "プロジェクトビューの読み込みに失敗しました",
-      "mergePullRequestFailed": "PR のマージに失敗しました",
       "noSupportedViews": "このプロジェクトにはサポートされているビューがありません。",
       "selectProjectFailed": "プロジェクトの選択に失敗しました",
-      "updateGitHubItemFailed": "GitHub 項目の更新に失敗しました",
-      "updateItemFailed": "項目の更新に失敗しました",
       "updateStatusFailed": "ステータスの更新に失敗しました"
     },
     "workspaceCreationErrors": {
