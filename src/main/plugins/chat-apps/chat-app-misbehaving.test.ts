@@ -8,6 +8,7 @@ import { makeFakeJournal } from '../../lark/__tests__/fake-reply-journal'
 import type { PluginService } from '../plugin-service'
 import type { ChatAppConnectionKeeper } from './chat-app-connection-keeper'
 import type { ChatAppOwnerNotice } from './chat-app-outbox'
+import { PLUGIN_CHAT_APPS_SINCE } from '#shared/plugins/manifest/plugin-schema-field-docs'
 
 const KEY = 'samples.my-app'
 const ID = `${KEY}/my-app/chat.example.com/scout`
@@ -128,7 +129,7 @@ class World {
         id: 'my-app',
         version,
         main: 'main.mjs',
-        engines: { orca: '>=1.4.325' },
+        engines: { orca: `>=${PLUGIN_CHAT_APPS_SINCE}` },
         contributes: { chatApps: [{ id: 'my-app', name: 'My App', chatApi: 1, fields }] }
       },
       { 'main.mjs': source }
