@@ -3,7 +3,6 @@ import type SyncDatabase from '../../sqlite/sync-database'
 import { botItemPrRefOfUrl, type BotItemStatus } from '../../../shared/bots/items/bot-items'
 import {
   getProvenWorkspaceReferenceIdentity,
-  getWorkspaceReferenceIdentifier,
   parseWorkspaceReferenceUrl
 } from '#shared/workspace-attachments/workspace-reference-identity'
 import type { BotItemLinkInput } from './bot-items-input'
@@ -88,28 +87,25 @@ function readPlainUrlsOfPr(db: SyncDatabase, prRef: string): string[] {
     .filter((url) => botItemPrRefOfUrl(url) === prRef)
 }
 
-/** The issue or review a URL opens; null for any other page. */
-function workOfUrl(url: string): { id: string; identity: string } | null {
-  try {
-    const work = parseWorkspaceReferenceUrl(url)
-    const identity = getProvenWorkspaceReferenceIdentity(work)
-    const id = getWorkspaceReferenceIdentifier(work) ?? String(work.number)
-    return identity ? { id, identity } : null
-  } catch {
-    return null
-  }
-}
-
 /** Links to the issue or review this URL opens. One of its comments, or a Linear title that changed
  *  since, gives the same issue another URL. */
 function readUrlsOfSameWork(db: SyncDatabase, url: string): string[] {
-  const work = workOfUrl(url)
+  const work = workIdentityOfUrl(url)
   if (!work) {
     return []
   }
   return db
-    .prepare(`SELECT DISTINCT ref FROM item_links WHERE kind = 'url' AND ref LIKE ?`)
-    .all(`%${work.id}%`)
+    .prepare(`SELECT DISTINCT ref FROM item_links WHERE kind = 'url'`)
+    .all()
     .map((row) => String(row.ref))
-    .filter((ref) => workOfUrl(ref)?.identity === work.identity)
+    .filter((ref) => workIdentityOfUrl(ref) === work)
+}
+
+/** Undefined for a page that is no issue or review. */
+function workIdentityOfUrl(url: string): string | undefined {
+  try {
+    return getProvenWorkspaceReferenceIdentity(parseWorkspaceReferenceUrl(url))
+  } catch {
+    return undefined
+  }
 }
