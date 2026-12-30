@@ -10,6 +10,10 @@ import {
   isDropSentinelMeta
 } from '../../pty-transport/delivery/terminal-stream-position'
 
+import {
+  placeEarlyAttachOutput,
+  type EarlyAttachOutput
+} from '#shared/terminal/pty/lifecycle/early-attach-output'
 import { shouldWritePtyOutputForeground } from './foreground-output-visibility'
 import { hasHiddenGraphicsOutputGap } from './hidden-graphics-delivery'
 import {
@@ -18,6 +22,7 @@ import {
 } from './hidden-startup-renderer-query-write'
 import { registerE2eTerminalPtyDataInjection } from '../instrumentation/e2e-terminal-pty-harness'
 
+import { noteOutputLostAgain } from '../output-restore/hidden-output-flood-repaint'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import type {
   PaneStreamAdmission,
@@ -30,6 +35,8 @@ import type { HiddenOutputRestoreChunk } from '../output-restore/hidden-output-r
 export type LiveDataCallback = {
   unregisterE2ePtyDataInjection: () => void
   dataCallback: (data: string, meta?: PtyDataMeta, streamGeneration?: number) => void
+  /** Set while the painted snapshot may be followed by output in the old numbering. */
+  earlyOutput: (EarlyAttachOutput & { streamGeneration: number }) | null
 }
 
 type LiveDataCallbackSession = PaneSessionBase &
@@ -51,6 +58,7 @@ type LiveDataCallbackSession = PaneSessionBase &
     | 'observeLiveMode2031Chunk'
     | 'isForegroundRestoreBackpressureContext'
     | 'noteHiddenOutputRestoreFloodBackpressure'
+    | 'hiddenRestoreBudget'
     | 'markHiddenOutputRestoreAfterGap'
     | 'mainSideEffectAuthority'
     | 'observeTerminalGitHubPRLink'
@@ -60,6 +68,7 @@ type LiveDataCallbackSession = PaneSessionBase &
     | 'reportError'
     | 'syncHiddenRendererPtyDelivery'
     | 'restoredSnapshot'
+    | 'restoreFlood'
     | 'schedulePendingStartupCommandDelivery'
     | 'shouldAnswerPaneOscColorQueries'
     | 'requestHiddenOutputRestoreIfNeeded'
@@ -93,6 +102,7 @@ function cutToOutputAfterNewerImage(
 }
 
 export function bindLiveDataCallback(session: LiveDataCallbackSession): void {
+  session.earlyOutput = null
   session.dataCallback = (
     data: string,
     meta?: PtyDataMeta,
@@ -140,9 +150,19 @@ export function bindLiveDataCallback(session: LiveDataCallbackSession): void {
       })
       return
     }
+    // Only against the snapshot it was placed for: an exit clears that and restarts the numbering.
+    if (
+      ptyId &&
+      session.earlyOutput?.streamGeneration === streamGeneration &&
+      session.restoredSnapshot.belongsTo(ptyId)
+    ) {
+      meta = placeEarlyAttachOutput(session.earlyOutput, meta)
+      arrivedMeta = meta
+    }
     // A cap sentinel carries no bytes but stands for output the PTY printed.
     if (data.length > 0 || meta?.droppedOutput === true) {
       session.hasReceivedPtyOutput = true
+      session.restoreFlood.noteOutput()
       recordAgentHibernationPaneOutput(session.cacheKey)
       // Why: output is what arms a foreground read: an agent start always prints, and its exit redraws the prompt.
       session.agentCompletionCoordinator.observeOutputActivity()
@@ -152,6 +172,7 @@ export function bindLiveDataCallback(session: LiveDataCallbackSession): void {
     session.observeLiveMode2031Chunk(data)
     // A gap before a chunk the newer image covers is healed by that image.
     if (meta?.droppedOutput === true && !newerImageShowsAll(meta)) {
+      noteOutputLostAgain(session)
       // Why gated (rc.7.perf loop): a visible pane's cap-drop during its own restore is self-caused backpressure; defer to one post-flood repaint instead of re-arming per sentinel.
       if (meta?.background !== true && session.isForegroundRestoreBackpressureContext()) {
         session.noteHiddenOutputRestoreFloodBackpressure()
@@ -206,6 +227,7 @@ export function bindLiveDataCallback(session: LiveDataCallbackSession): void {
       return
     }
     if (reconciliation.action === 'force-fresh-restore') {
+      noteOutputLostAgain(session)
       // Why gated (rc.7.perf loop): foreground-flood seq gaps are our own backpressure drops; snapshot-per-gap IS the loop, so retire the baseline and heal post-flood.
       if (foreground && session.isForegroundRestoreBackpressureContext()) {
         session.noteHiddenOutputRestoreFloodBackpressure()

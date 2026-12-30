@@ -46,7 +46,7 @@ export class DegradedDaemonOwnerRecovery {
   probe = async (sessionId: string): Promise<boolean | null> =>
     await this.livenessResolver.probe(sessionId)
 
-  discoverRoutes = async (): Promise<void> => await this.attachResolver.discoverRoutes()
+  discoverRoutes = async (): Promise<boolean> => await this.attachResolver.discoverRoutes()
 
   async listProcesses(
     opts?: Parameters<IPtyProvider['listProcesses']>[0]

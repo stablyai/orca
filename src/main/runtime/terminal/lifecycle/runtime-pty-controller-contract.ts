@@ -63,7 +63,7 @@ export type RuntimePtyController = {
     beforeStop?: () => void
     stop: () => Promise<void>
     hasStopResult: () => boolean
-  }): Promise<{ release: () => void; keptOldAccount?: boolean }>
+  }): Promise<{ release: () => void; keptOldAccount?: boolean; transcriptPath?: string }>
   adoptStablePane?(opts: {
     onOutcome?: (outcome: PtySpawnOutcome, operation: PaneSpawnOperation) => void
     signal?: AbortSignal
@@ -261,6 +261,8 @@ export type RuntimePtyController = {
     timeoutMs?: number,
     signal?: AbortSignal
   ): Promise<boolean>
+  /** The runtime dropped this terminal's record, so nobody can ask for its screen any more. */
+  forgetRendererSerializer?(ptyId: string): void
   getSize?(ptyId: string): { cols: number; rows: number } | null
   /** False only when the owning provider proved the PTY absent; null = unknown (never a denial). */
   probePtyLiveness?(ptyId: string): Promise<boolean | null>

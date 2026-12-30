@@ -24,6 +24,7 @@ import { getCodexAccountSyncKey, getCodexSwitcherSettings } from './provider-acc
 import {
   getCodexStatusRuntimeKey,
   getStatusBarPreferredWslDistro,
+  isOfferOfSlot,
   shouldIncludeSettingsWslRuntime,
   toCodexStatusRuntimeTarget,
   type CodexStatusRuntimeTarget,
@@ -31,7 +32,7 @@ import {
 } from './status-bar-runtime-targets'
 import {
   buildCodexStatusSwitchGroups,
-  getCodexStatusActiveId,
+  getCodexStatusSelection,
   normalizeCodexStatusRuntimeTarget,
   resolveCodexStatusAccountState
 } from './status-bar-codex-accounts'
@@ -127,7 +128,8 @@ export function useCodexSwitcherController(
     if (isSwitching || reauthenticatingAccountId !== null) {
       return
     }
-    const previousActiveAccountId = getCodexStatusActiveId(accountState, target)
+    const previousSelection = getCodexStatusSelection(accountState, target)
+    const previousActiveAccountId = previousSelection ?? null
     setIsSwitching(true)
     try {
       const next = await selectCodexProviderAccount(runtimeTarget, {
@@ -138,7 +140,7 @@ export function useCodexSwitcherController(
         readCodexAccountsIfSwitched(
           runtimeTarget,
           error,
-          (accounts) => getCodexStatusActiveId(accounts, target) !== previousActiveAccountId
+          (accounts) => getCodexStatusSelection(accounts, target) !== previousSelection
         )
       )
       recordFeatureInteraction('codex-account-switching')
@@ -147,8 +149,9 @@ export function useCodexSwitcherController(
       if (!hasActiveRuntimeEnvironment) {
         await fetchSettings()
       }
-      const nextActiveAccountId = getCodexStatusActiveId(next, target)
-      if (previousActiveAccountId !== nextActiveAccountId) {
+      const nextSelection = getCodexStatusSelection(next, target)
+      const nextActiveAccountId = nextSelection ?? null
+      if (previousSelection !== nextSelection) {
         await markLiveCodexSessionsForRestart({
           previousAccountLabel: resolveCodexRestartPromptAccountLabel(
             accountState.accounts,
@@ -158,9 +161,17 @@ export function useCodexSwitcherController(
             next.accounts,
             nextActiveAccountId
           ),
+          resolvePreviousAccountLabel: (launchAccountId) =>
+            resolveCodexRestartPromptAccountLabel(
+              accountState.accounts,
+              launchAccountId,
+              next.accounts
+            ),
           // Emails can coincide; IDs determine whether switching returns to the launch account.
-          previousAccountId: previousActiveAccountId ?? null,
-          nextAccountId: nextActiveAccountId ?? null,
+          ...(previousSelection === undefined
+            ? {}
+            : { previousAccountId: previousActiveAccountId }),
+          nextAccountId: nextActiveAccountId,
           // Only this owner/runtime slot changed; other lanes keep their current launch accounts.
           owner: runtimeTarget,
           target,
@@ -244,14 +255,18 @@ export function useCodexSwitcherController(
   const selectedGroup =
     switchGroups.find((group) => group.key === accountRuntimeKey) ?? switchGroups[0]
   const activeTarget = selectedGroup?.targets.find((target) => target.active)
-  const isHostResetEligible = wslHostDistro === null && codexTarget.runtime !== 'wsl'
+  const isHostResetEligible =
+    wslHostDistro === null &&
+    codexTarget.runtime !== 'wsl' &&
+    isOfferOfSlot(codex, getCodexStatusSelection(accountState, requestedTarget))
+  const resetReading = isHostResetEligible ? codex : { ...codex, rateLimitResetCredits: null }
   const mayOfferRowReset =
     checkHostSupport &&
-    canOfferReset(codex, {
+    canOfferReset(resetReading, {
       canRedeemReset: isHostResetEligible && (codex.rateLimitResetCredits?.availableCount ?? 0) > 0
     })
   const reset = useCodexResetAction(
-    codex,
+    resetReading,
     activeRuntimeEnvironmentId,
     hasActiveRuntimeEnvironment ? ownerUsage.accounts : null,
     open || mayOfferRowReset,

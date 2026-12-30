@@ -255,6 +255,9 @@ export const AGENT_ACTIVITY_METHODS = [
               )
             : null
       )
+      if (params.read && ownsHostReadMarks(context.callerScope)) {
+        context.runtime.parts.threads.noteRead(params.paneKeys)
+      }
       return { applied: true }
     }
   }),

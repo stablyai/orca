@@ -7,7 +7,6 @@ import {
   type AgentPickerDraft,
   type AgentPickerEntry
 } from '../../../../../shared/agent-launch/picker/agent-launch-picker'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { LaunchSource } from '../../../../../shared/telemetry/schemas/telemetry-property-schemas'
 import type { NewTabAgentMenuRow } from '../../../../../shared/agent-launch/picker/agent-launch-picker-rows'
 import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
@@ -20,7 +19,7 @@ import {
   newAgentPromptOutcome
 } from '@/lib/agent-session/launch/prompt/new-agent-prompt-outcome'
 import { activeAgentNotesSendFailureMessage } from '@/lib/agent-session/messaging/terminal/active-agent-note-send-result'
-import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
+import { getAgentCatalog, getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { translate } from '@/i18n/i18n'
 import { readAgentMenuTerminalPending } from '@/lib/agent-session/launch/routing/agent-menu-launch-facts'
 import {
@@ -40,6 +39,7 @@ export type QuickLaunchAgentMenuItemsProps = {
   promptDelivery?: 'auto-submit' | 'draft' | 'submit-after-ready'
   /** Default launch telemetry to tab_bar_quick_launch. */
   launchSource?: LaunchSource
+  sendingReviewNotes?: boolean
   canSendPrompt?: () => boolean
   /** Called after a prompt is queued into the agent, or immediately for argv prompt launches. */
   onPromptDelivered?: () => void
@@ -50,8 +50,13 @@ export type QuickLaunchAgentMenuItemsProps = {
   disabled?: boolean
 }
 
-export function getCatalogEntry(agent: TuiAgent): { id: TuiAgent; label: string } | null {
-  return getAgentCatalog().find((a) => a.id === agent) ?? null
+export function getCatalogEntry(agent: string): { id: string; label: string } | null {
+  const builtIn = getAgentCatalog().find((a) => a.id === agent)
+  if (builtIn) {
+    return builtIn
+  }
+  const label = getAgentLabel(agent)
+  return { id: agent, label }
 }
 
 export function useTabAgentMenuLaunch({
@@ -61,6 +66,7 @@ export function useTabAgentMenuLaunch({
   prompt,
   promptDelivery,
   launchSource,
+  sendingReviewNotes,
   canSendPrompt,
   onPromptDelivered,
   onPromptDeliveryUnconfirmed,
@@ -86,6 +92,21 @@ export function useTabAgentMenuLaunch({
         return false
       }
       if (canSendPrompt && !canSendPrompt()) {
+        return false
+      }
+      if (sendingReviewNotes && row.kind === 'terminal' && row.custom) {
+        toast.error(
+          translate('auto.store.slices.ui.53883b7bc3', "Couldn't send to {{value0}}", {
+            value0: row.displayName || row.agent
+          }),
+          {
+            id: 'custom-cli-review-notes',
+            description: translate(
+              'components.agentNotes.customCliUnavailable',
+              'Your notes are still editable. Choose a built-in agent if available.'
+            )
+          }
+        )
         return false
       }
       const { agent } = row
@@ -115,7 +136,7 @@ export function useTabAgentMenuLaunch({
       const result = launchAgentInNewTabWithOutcome({
         requestId,
         focusIntent: captureNativeChatComposerFocusIntent(),
-        ...(row.kind === 'chat' || row.kind === 'cli'
+        ...(row.kind === 'chat' || row.kind === 'cli' || (row.kind === 'terminal' && row.custom)
           ? {
               requestedSurface: row.kind === 'chat' ? ('chat' as const) : ('terminal' as const),
               selectedExecutionHostId: row.executionHostId
@@ -177,6 +198,7 @@ export function useTabAgentMenuLaunch({
       prompt,
       promptDelivery,
       launchSource,
+      sendingReviewNotes,
       canSendPrompt,
       onPromptDelivered,
       onPromptDeliveryUnconfirmed,
