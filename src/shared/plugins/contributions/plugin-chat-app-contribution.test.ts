@@ -2,6 +2,8 @@ import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { orcadTemplateCommonFilenames } from '../../remote-runtime/orcad-distribution/orcad-artifacts'
+import { orcadStandaloneTemplateCommonFilenames } from '../../remote-runtime/orcad-distribution/orcad-standalone-artifacts'
 import { satisfiesOrcaEngineRange } from '../manifest/plugin-manifest-engine-range'
 import { PLUGIN_CHAT_APPS_SINCE } from '../manifest/plugin-schema-field-docs'
 
@@ -74,6 +76,16 @@ describe('chat apps switched off', () => {
       ])
     ).toEqual([{ kind: 'themes', name: 'Dusk' }])
     expect(Object.values(pluginSchemaGeneratedFiles()).join('\n')).not.toMatch(/chat ?app/i)
+  })
+
+  // Whoever finds the types in a released server would build on them.
+  it('leaves the types out of the server package', () => {
+    const files = [
+      ...orcadTemplateCommonFilenames([]),
+      ...orcadStandaloneTemplateCommonFilenames([])
+    ]
+    expect(files.filter((file) => file.includes('types/orca-worker.'))).toHaveLength(2)
+    expect(files.filter((file) => file.includes('types/orca-chat.'))).toEqual([])
   })
 
   // The fingerprint is the one Orca gave before chat apps; another one would ask everybody again.
