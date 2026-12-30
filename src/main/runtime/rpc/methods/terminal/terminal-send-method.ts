@@ -190,7 +190,7 @@ export const TERMINAL_SEND_METHODS = [
                   runtime.parts.input.getTerminalPromptRequestBinding(handle),
                 readTerminal: (handle, options) =>
                   runtime.parts.queries.readTerminal(handle, options),
-                terminalRunFacts: runtime.terminalRunFacts
+                terminalRunFacts: runtime.parts.records.terminalRunFacts
               },
               params.terminal
             )
