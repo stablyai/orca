@@ -73,7 +73,7 @@ export function connectorFailureSentence(
     case 'unconfirmed':
       return `Lost track of this on ${ownersMachine}. It may still finish. Check Orca.`
     case 'agent_error':
-      return `${agent} ran into an error, so ${actor} stopped. Send again to retry. If you can open the chat in Orca, it shows what happened.`
+      return `${agent} ran into an error, so ${actor} stopped. Send again to retry.`
   }
 }
 
