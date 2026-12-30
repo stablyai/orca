@@ -5,6 +5,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { SidebarHeaderActions } from './sidebar-header-actions'
 import { cancelPendingProjectsReveal } from '../worktree-list/navigation/pending-reveal-inputs'
 import { SidebarSectionHeader } from '../SidebarSectionHeader'
+import { useSidebarListTitle } from '../use-sidebar-list-title'
 import { PROJECTS_SECTION_GROUP_KEY } from '../../../../../shared/sidebar-list/sections/group-keys'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverAnchor } from '@/components/ui/popover'
@@ -12,7 +13,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { preloadSidebarActivityList } from '@/components/activity/sidebar/sidebar-activity-list-preload'
 import { Bell } from 'lucide-react'
 import { lazyWithPreload } from '@/app-shell/startup/lazy-with-retry'
-import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
+import { useLatchedOpen } from '@/hooks/use-latched-open'
 import { appStoreActions } from '@/store/actions'
 
 const LazyAgentsSidebarIntroPopoverContent = lazyWithPreload(
@@ -109,13 +110,8 @@ const SidebarHeader = React.memo(function SidebarHeader({
   )
   const toggleCollapsedGroup = appStoreActions.toggleCollapsedGroup
   const inboxShowing = !scopedWindow && activityInbox && agentsViewActive
-  const sidebarTitle = inboxShowing
-    ? t('appRail.activity', 'Activity')
-    : threadListOnly
-      ? t('threads.title', 'Threads')
-      : scopedWindow && groupBy !== 'repo'
-        ? t('dashboard.sidebar.workspaces', 'Workspaces')
-        : t('dashboard.sidebar.projects', 'Projects')
+  const listTitle = useSidebarListTitle(threadListOnly)
+  const sidebarTitle = inboxShowing ? t('appRail.activity', 'Activity') : listTitle
   const activityLabel = t(
     agentsViewActive ? 'dashboard.sidebar.closeActivity' : 'dashboard.sidebar.openActivity',
     agentsViewActive ? 'Turn off activity view' : 'View activity'

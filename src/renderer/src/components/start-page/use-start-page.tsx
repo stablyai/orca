@@ -17,14 +17,17 @@ import {
   type ComposerAgentPick,
   type ComposerModalData
 } from '../new-workspace/composer/composer-modal-data'
-import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  parseRoutableExecutionHostId
+} from '#shared/execution-host/execution-host'
 import type {
   StartPageComposerProps,
   StartPageSourceMenuState
 } from '@/lib/workspace/creation/start-page-composer-props'
 import { linkedPromptSource, sourceTokenIndex } from '@/lib/workspace/creation/linked-prompt-source'
 import { reopenStartPage } from './start-page-drafts'
-import { startPageResume } from './start-page-resume'
+import { startPageResume, withFilled } from './start-page-resume'
 import { startPageTaskTitle } from './start-page-title'
 import { StartPagePlacementChip } from './StartPagePlacementChip'
 import { useMemberBranches } from './use-member-branches'
@@ -48,7 +51,17 @@ export type StartPageTaskSource = {
 
 type StartPageArgs = {
   modalData: ComposerModalData
-  composer: Pick<UseComposerStateResult, 'cardProps' | 'prompt' | 'snapshotSource' | 'readFilled'>
+  composer: Pick<
+    UseComposerStateResult,
+    | 'cardProps'
+    | 'prompt'
+    | 'snapshotSource'
+    | 'readFilled'
+    | 'pendingProjectGroupId'
+    | 'awaitingProjectChoice'
+    | 'isRestoredTarget'
+    | 'isTargetMissing'
+  >
   taskBox: StartPageTaskSource | undefined
   noProject: NoProjectChoice
   hostUpdate: StartPageHostUpdate | null
@@ -75,7 +88,7 @@ function keepSubmitted(
 
 function useStartPageInputs({
   modalData,
-  composer: { cardProps, prompt },
+  composer: { cardProps, prompt, pendingProjectGroupId },
   taskBox,
   noProject,
   agent,
@@ -100,11 +113,13 @@ function useStartPageInputs({
   const hasName = cardProps.name.trim() !== '' || cardProps.smartNameSelection !== null
   // Clearing the name keeps its row, which still has the cursor.
   const [nameOpen, setNameOpen] = useState(hasName)
-  if (hasName && !nameOpen) {
+  // A name typed in the options waits for them to close: its row would move them mid-word.
+  if (hasName && !nameOpen && !cardProps.advancedOpen) {
     setNameOpen(true)
   }
   const project = cardProps.projectOptions.find(({ id }) => id === cardProps.selectedProjectId)
-  const projectGroupId = project?.kind === 'project-group' ? project.projectGroupId : null
+  const projectGroupId =
+    project?.kind === 'project-group' ? project.projectGroupId : pendingProjectGroupId
   const { smartNameSelection, linkedWorkItem } = cardProps
   const contacts = useStartPageContacts({
     enabled: taskBox !== undefined && !modalData.lockProject && smartNameSelection === null,
@@ -116,9 +131,16 @@ function useStartPageInputs({
   // A project group's create cannot pass a plain terminal command, and offers no existing workspaces.
   const showsCommand = noProject.selected || contacts.picked !== null || !projectGroupId
   const terminalCommand = agent === null && showsCommand ? command.trim() : ''
+  // A contact hides Run on. Leave its saved chat host and pairing out of quick tabs.
+  const useChatHost = contacts.picked === null && noProject.active
   const placement = useStartPagePlacement({
     enabled: taskBox !== undefined,
     projectless: noProject.selected,
+    projectlessHostId: useChatHost ? noProject.threadHostId : null,
+    projectlessPairing:
+      useChatHost && noProject.threadHostId === noProject.draftHostId
+        ? noProject.projectlessPairing
+        : undefined,
     cardProps,
     startsWorkspace: asksForNewWorkspace(modalData),
     started: hasTask || terminalCommand !== '',
@@ -184,8 +206,9 @@ function useStartPageInputs({
 function usePageDraft(
   {
     modalData,
-    composer: { cardProps, snapshotSource, readFilled },
+    composer: { cardProps, snapshotSource, readFilled, awaitingProjectChoice, ...targetState },
     taskBox,
+    noProject,
     agent,
     readAgentPick,
     changed,
@@ -224,8 +247,29 @@ function usePageDraft(
       snapshotSource.ephemeralVmRecipeId
     ]),
     cardProps.selectedRepoProjectId,
-    modalData.resumed?.members
+    cardProps.repoId,
+    modalData.resumed?.members,
+    targetState,
+    !cardProps.selectedRepoIsGit
   )
+  const readResume = (): ComposerModalData =>
+    startPageResume({
+      modalData,
+      cardProps,
+      form: snapshotSource,
+      projectGroupId,
+      awaitingProjectChoice,
+      resumed: {
+        places: placement.places,
+        command,
+        projectless,
+        ...(noProject.draftHostId ? { projectlessHostId: noProject.draftHostId } : {}),
+        projectlessPairing: noProject.projectlessPairing,
+        ...(contacts.picked ? { contact: contacts.picked } : {}),
+        agent: readAgentPick(),
+        members
+      }
+    })
   useStartPageDraftReport({
     draftScopeKey: taskBox?.draftScopeKey ?? null,
     onDraftChange,
@@ -233,30 +277,18 @@ function usePageDraft(
       [startPageTaskTitle(task, t), startsThread || !projectGroupId ? command : '', ...details]
         .map((text) => text.trim())
         .find(Boolean) ?? untitled,
-    readResume: () =>
-      startPageResume({
-        modalData,
-        cardProps,
-        form: snapshotSource,
-        projectGroupId,
-        resumed: {
-          places: placement.places,
-          command,
-          projectless,
-          ...(contacts.picked ? { contact: contacts.picked } : {}),
-          agent: readAgentPick(),
-          members
-        }
-      }),
+    readResume,
     repoId:
-      projectless || contacts.picked ? null : cardProps.repoId || modalData.initialRepoId || null,
+      projectless || contacts.picked || awaitingProjectChoice
+        ? null
+        : cardProps.repoId || modalData.initialRepoId || null,
     projectGroupId: projectless || contacts.picked ? null : projectGroupId,
     startsTerminal: agent === null && !contacts.picked,
     restored: modalData.resumed !== undefined,
     readFilled
   })
 
-  return projectGroupId
+  return { projectGroupId, readResume: () => withFilled(readResume(), readFilled()) }
 }
 
 function showsHost(cardProps: StartPageArgs['composer']['cardProps']): boolean {
@@ -267,11 +299,34 @@ function showsHost(cardProps: StartPageArgs['composer']['cardProps']): boolean {
   )
 }
 
+function quickOpenProps(
+  { noProject, composer: { cardProps } }: StartPageArgs,
+  hasContact: boolean,
+  open: ReturnType<typeof useStartPagePlacement>['openQuickTab']
+): StartPageComposerProps['quickOpen'] {
+  if (!noProject.offered) {
+    return undefined
+  }
+  // Quick tabs need a fresh thread folder even when a project supplies the host.
+  const host = parseRoutableExecutionHostId(
+    hasContact
+      ? noProject.defaultChatHost
+      : noProject.active
+        ? noProject.threadHostId
+        : cardProps.selectedEphemeralVmRecipeId
+          ? null
+          : cardProps.selectedRepoExecutionHostId
+  )
+  return host && host.kind !== 'ssh'
+    ? { disabled: false, onOpen: (tab) => open(tab, host.id) }
+    : undefined
+}
+
 /** What the create form needs to be the start page; inert while it is today's dialog. */
 export function useStartPage(args: StartPageArgs) {
   const t = useTranslate()
   const inputs = useStartPageInputs(args)
-  const projectGroupId = usePageDraft(args, inputs, t)
+  const { projectGroupId, readResume } = usePageDraft(args, inputs, t)
   const {
     composer: { cardProps, prompt },
     taskBox,
@@ -311,10 +366,7 @@ export function useStartPage(args: StartPageArgs) {
   }
   const composerProps: StartPageComposerProps | undefined = taskBox
     ? {
-        quickOpen:
-          noProject.offered && !noProject.blockedReason
-            ? { disabled: false, onOpen: placement.openQuickTab }
-            : undefined,
+        quickOpen: quickOpenProps(args, contacts.picked !== null, placement.openQuickTab),
         draftScopeKey: taskBox.draftScopeKey,
         startsThread,
         threadListOnly: taskBox.threadListOnly,
@@ -338,13 +390,13 @@ export function useStartPage(args: StartPageArgs) {
           worktreeId: contacts.picked ? contacts.homeKey : sourceWorktreeId,
           hostId: contacts.picked
             ? contacts.picked.hostId
-            : projectless
+            : noProject.active
               ? noProject.hostId
               : cardProps.selectedRepoExecutionHostId,
           holdsFiles: contacts.picked
             ? contacts.holdsFiles
-            : projectless
-              ? noProject.startsHere
+            : noProject.active
+              ? noProject.hostId === LOCAL_EXECUTION_HOST_ID
               : (cardProps.selectedRepoExecutionHostId ?? LOCAL_EXECUTION_HOST_ID) ===
                   LOCAL_EXECUTION_HOST_ID && !cardProps.selectedEphemeralVmRecipeId,
           onUploadingChange: setUploading,
@@ -353,7 +405,11 @@ export function useStartPage(args: StartPageArgs) {
         // A project group's create has no way to pass a terminal its command.
         command: startsThread || !projectGroupId ? { value: command, onChange: setCommand } : null,
         showsName: !startsThread && nameOpen && !inTask,
-        showsHost: showsHost(cardProps),
+        showsHost: noProject.runOn
+          ? noProject.runOn.needsChoice ||
+            noProject.runOn.options.length > 1 ||
+            noProject.runOn.hostId !== LOCAL_EXECUTION_HOST_ID
+          : showsHost(cardProps),
         source:
           !projectless && !contacts.picked && cardProps.selectedProjectId
             ? {
@@ -442,6 +498,8 @@ export function useStartPage(args: StartPageArgs) {
       ? contacts.startDisabled
       : placement.startDisabled || noProject.blockedReason !== null,
     terminalCommand,
+    /** For an event: the form as it is now. */
+    readResume,
     /** Keeps the draft until the workspace is there; a plain terminal is never told the task. */
     readCreateOptions: () => {
       if (!taskBox) {
@@ -462,7 +520,7 @@ export function useStartPage(args: StartPageArgs) {
     composerProps,
     onProjectChange: (id: string): void => {
       noProject.choose(false)
-      cardProps.onProjectChange(id)
+      cardProps.onProjectChange(id, noProject.preferredProjectHostId)
     }
   }
 }

@@ -73,8 +73,12 @@ export type ChatWorkerModelWaitElapsedState = ChatWorkerModelWaitReportState & {
 export function nextChatWorkerWaitCheck(
   state: ChatWorkerModelWaitElapsedState,
   toolName: string | undefined,
-  waitedMs: number
+  waitedMs: number,
+  suppressed: boolean
 ): number {
+  if (suppressed) {
+    return BACKGROUND_COMMAND_WAIT_MS - waitedMs
+  }
   const untilFollowup = WORKER_MODEL_WAIT_FOLLOWUP_MS - waitedMs
   return !toolName &&
     state.turnItemId !== undefined &&
@@ -90,7 +94,7 @@ export function reportChatWorkerModelWaitElapsed(
   state: ChatWorkerModelWaitElapsedState,
   toolName: string | undefined,
   waitedMs: number
-): void {
+): boolean {
   const followupDue =
     !toolName && state.turnItemId !== undefined && waitedMs >= WORKER_MODEL_WAIT_FOLLOWUP_MS
   clearChatWorkerModelWaitStalls(state)
@@ -99,7 +103,7 @@ export function reportChatWorkerModelWaitElapsed(
     waitedMs < BACKGROUND_COMMAND_WAIT_MS &&
     deps.chatRunsInTurnBackgroundCommand?.(sessionId)
   ) {
-    return
+    return true
   }
   const onStallRecorded = (clear: () => void): void => {
     state.clearStalls.add(clear)
@@ -128,6 +132,7 @@ export function reportChatWorkerModelWaitElapsed(
       onStallRecorded
     })
   }
+  return false
 }
 
 export function reportChatWorkerModelWait(

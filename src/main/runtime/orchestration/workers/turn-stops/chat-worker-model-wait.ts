@@ -318,9 +318,19 @@ export class ChatWorkerModelWait {
       return
     }
     const tool = watch.tools.values().next().value
-    reportChatWorkerModelWaitElapsed(this.deps, sessionId, watch, tool?.name, waited)
+    const suppressed = reportChatWorkerModelWaitElapsed(
+      this.deps,
+      sessionId,
+      watch,
+      tool?.name,
+      waited
+    )
     if (this.watches.get(sessionId) === watch && !watch.quietReported && !watch.stopSuppressed) {
-      this.arm(sessionId, watch, now + nextChatWorkerWaitCheck(watch, tool?.name, waited))
+      this.arm(
+        sessionId,
+        watch,
+        now + nextChatWorkerWaitCheck(watch, tool?.name, waited, suppressed)
+      )
     }
   }
 }

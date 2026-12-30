@@ -47,7 +47,9 @@ const before = {
   orchestrationWorkerAutoReleaseEnabled: true,
   orchestrationWorkerNoProgressMinutes: 10,
   orchestrationWorkerToolQuietMinutes: 15,
-  orchestrationCoordinatorApprovalsEnabled: false
+  orchestrationCoordinatorApprovalsEnabled: false,
+  customAcpAgents: undefined,
+  customCliAgents: undefined
 }
 const after = {
   codexTerminalServerIsolation: false,
@@ -58,7 +60,25 @@ const after = {
   orchestrationWorkerAutoReleaseEnabled: false,
   orchestrationWorkerNoProgressMinutes: 45,
   orchestrationWorkerToolQuietMinutes: 60,
-  orchestrationCoordinatorApprovalsEnabled: true
+  orchestrationCoordinatorApprovalsEnabled: true,
+  customAcpAgents: [
+    {
+      id: 'my-acp',
+      name: 'My ACP',
+      command: 'my-acp',
+      args: ['--acp'],
+      env: { API_TOKEN: 'secret-acp' }
+    }
+  ],
+  customCliAgents: [
+    {
+      id: 'my-cli',
+      name: 'My CLI',
+      command: 'my-cli',
+      args: [],
+      env: { CLI_TOKEN: 'secret-cli' }
+    }
+  ]
 }
 const paired = { kind: 'runtime-paired', grants: [] } as const
 const person = [ORCHESTRATION_PERSON_APPROVALS_CLIENT_CAPABILITY]
@@ -133,6 +153,34 @@ it('lets only a person at a paired desktop app change the settings that limit ag
     })
   }
   expect(persisted()).toEqual(after)
+
+  const read = (options: RpcDispatchStreamingOptions) =>
+    new RpcDispatcher({ runtime, methods: CLIENT_UI_METHODS }).dispatch(
+      { id: 'settings-read', authToken: 'test', method: 'settings.get', params: null },
+      options
+    )
+  const phoneReply = await read(refused['a phone'])
+  expect(phoneReply).toMatchObject({
+    ok: true,
+    result: {
+      settings: {
+        customAcpAgents: [{ id: 'my-acp', name: 'My ACP' }],
+        customCliAgents: [{ id: 'my-cli', name: 'My CLI' }]
+      }
+    }
+  })
+  expect(JSON.stringify(phoneReply)).not.toContain('secret-acp')
+  expect(JSON.stringify(phoneReply)).not.toContain('secret-cli')
+  const desktopReply = await read(desktopPerson)
+  expect(desktopReply).toMatchObject({
+    ok: true,
+    result: {
+      settings: {
+        customAcpAgents: [{ id: 'my-acp', env: { API_TOKEN: 'secret-acp' } }],
+        customCliAgents: [{ id: 'my-cli', env: { CLI_TOKEN: 'secret-cli' } }]
+      }
+    }
+  })
 })
 
 it('blocks mobile, plugin, and agent RPC callers from writing pausedAccounts while allowing desktop', async () => {

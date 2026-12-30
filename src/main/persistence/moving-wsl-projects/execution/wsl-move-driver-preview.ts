@@ -8,7 +8,6 @@ import {
   releaseWslMoveRun,
   wslMoveClaimRefusal
 } from '../orchestration/wsl-move-running-moves'
-import { unreadableSleptHistory } from '../terminal-state/wsl-move-slept-scrollback'
 import { wslMoveScopeCounts } from '../manifest-scope/wsl-move-scope-counts'
 import { RemoteRuntimeClientError } from '#shared/remote-runtime/remote-runtime-client-error'
 import { isRecoverableRemoteRuntimeConnectionError } from '#shared/remote-runtime/remote-runtime-client-error-classification'
@@ -102,15 +101,6 @@ async function previewPrepared(
   const prepared = await prepareWslMove(deps, request, migrationId, deps.now(), settleInterrupted)
   if ('outcome' in prepared) {
     return prepared
-  }
-  const unreadable = await unreadableSleptHistory(
-    deps,
-    request,
-    migrationId,
-    prepared.scope.workspaceIds
-  )
-  if (unreadable.length > 0) {
-    return refusal('wsl_move_export_incomplete', { reasons: unreadable })
   }
   const { plan, host } = prepared
   return {
