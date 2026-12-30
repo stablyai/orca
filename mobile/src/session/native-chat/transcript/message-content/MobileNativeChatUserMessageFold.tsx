@@ -58,9 +58,7 @@ export function MobileNativeChatUserMessageFold({
         <Pressable
           style={({ pressed }) => [styles.toggle, pressed && pressedStyle]}
           onPress={() => {
-            if (!open) {
-              leaveTail?.()
-            }
+            leaveTail?.(!open)
             onToggle()
             if (!open && recovery && recovery.load !== 'loading') {
               recovery.onPress()

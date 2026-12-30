@@ -56,6 +56,8 @@ export type MobileNativeChatListHandle = {
   sentRowAnswered?: (messageId?: string) => void
   /** Lists anchored at their end keep the reader's place only once it is noted. */
   notePlace?: () => void
+  /** Lists anchored at their end measure the reader's distance from it; others use the viewport's. */
+  fromEnd?: () => number | null
 }
 
 export type MobileNativeChatTailFollow = {
@@ -70,6 +72,7 @@ export type MobileNativeChatTailFollow = {
     onSentRowGone: (fromEnd: number) => void
     onLeaveTail: () => void
     onReturnToTail: () => void
+    onLaidOut: () => void
   }
   showJumpToTail: boolean
   pinToTail: (event?: LayoutChangeEvent) => void
@@ -79,8 +82,8 @@ export type MobileNativeChatTailFollow = {
   sendWithPin: (send: () => Promise<boolean>) => Promise<boolean>
   onStructuredSendSettled: (clientMessageId: string) => void
   releaseFollow: () => void
-  /** Before the reader opens text in a row, so it grows below their tap. */
-  releaseFollowInPlace: () => void
+  /** Before the reader opens or closes text in a row; see MobileNativeChatLeaveTailContext. */
+  onRowToggle: (opening: boolean) => void
   beginUserScroll: () => void
   endUserDrag: (event: MobileScrollTailEvent) => void
   beginMomentum: () => void
@@ -110,6 +113,8 @@ export function useMobileNativeChatTailFollow(args: {
   const userScrollSettleFrameRef = useRef<number | null>(null)
   const scopeKeyRef = useRef(scopeKey)
   const restoredScopeRef = useRef<string | null>(null)
+  // The reader closed a row, so the next layout decides whether they are back at the end.
+  const closedRowRef = useRef(false)
 
   const syncJumpToTail = useCallback(() => {
     setShowJumpToTail(!followingRef.current && !atTailRef.current)
@@ -118,6 +123,7 @@ export function useMobileNativeChatTailFollow(args: {
   // Single writer, so the event-time ref and the render flag cannot disagree.
   const setFollowing = useCallback(
     (next: boolean) => {
+      closedRowRef.current = false
       if (followingRef.current === next) {
         return
       }
@@ -147,6 +153,23 @@ export function useMobileNativeChatTailFollow(args: {
   }, [])
 
   const [viewport] = useState(createMobileNativeChatTailViewport)
+
+  const followIfAtEnd = useCallback(() => {
+    const list = listRef.current
+    const fromEnd = list?.fromEnd ? list.fromEnd() : viewport.fromEnd()
+    if (fromEnd !== null && fromEnd <= 1 && !pinned.active()) {
+      setFollowing(true)
+      list?.notePlace?.()
+    }
+  }, [pinned, setFollowing, viewport])
+
+  const onLaidOut = useCallback(() => {
+    if (closedRowRef.current) {
+      closedRowRef.current = false
+      followIfAtEnd()
+    }
+  }, [followIfAtEnd])
+
   const pinToTail = useCallback(
     (event?: LayoutChangeEvent) => {
       if (event) {
@@ -173,8 +196,9 @@ export function useMobileNativeChatTailFollow(args: {
       if (fromEnd !== null) {
         setAtTail(fromEnd <= AT_TAIL_SLOP)
       }
+      onLaidOut()
     },
-    [hasItems, setAtTail, viewport]
+    [hasItems, onLaidOut, setAtTail, viewport]
   )
 
   const clearUserScrollSettle = useCallback(() => {
@@ -265,10 +289,19 @@ export function useMobileNativeChatTailFollow(args: {
     setFollowing(false)
   }, [clearUserScrollSettle, setFollowing])
 
-  const releaseFollowInPlace = useCallback(() => {
-    releaseFollow()
-    listRef.current?.notePlace?.()
-  }, [releaseFollow])
+  const onRowToggle = useCallback(
+    (opening: boolean) => {
+      if (opening) {
+        releaseFollow()
+        listRef.current?.notePlace?.()
+      } else if (!followingRef.current) {
+        // Closing can only shorten the chat, so a reader already at the end stays there.
+        followIfAtEnd()
+        closedRowRef.current = !followingRef.current
+      }
+    },
+    [followIfAtEnd, releaseFollow]
+  )
 
   const beginUserScroll = useCallback(() => {
     clearUserScrollSettle()
@@ -366,7 +399,8 @@ export function useMobileNativeChatTailFollow(args: {
       onSendPinned,
       onSentRowGone,
       onLeaveTail: releaseFollow,
-      onReturnToTail: jumpToTail
+      onReturnToTail: jumpToTail,
+      onLaidOut
     },
     showJumpToTail,
     pinToTail,
@@ -375,7 +409,7 @@ export function useMobileNativeChatTailFollow(args: {
     sendWithPin,
     onStructuredSendSettled,
     releaseFollow,
-    releaseFollowInPlace,
+    onRowToggle,
     beginUserScroll,
     endUserDrag,
     beginMomentum,

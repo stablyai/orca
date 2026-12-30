@@ -1,4 +1,7 @@
 import { createContext } from 'react'
 
-/** Stops following the list's end, so what the reader opens grows below the tapped row. */
-export const MobileNativeChatLeaveTailContext = createContext<(() => void) | null>(null)
+/** Before a row opens or closes: opening stops following the list's end, so the text grows below the
+ *  tapped row; closing follows again if that leaves the reader at the end. */
+export const MobileNativeChatLeaveTailContext = createContext<((opening: boolean) => void) | null>(
+  null
+)

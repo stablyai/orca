@@ -41,6 +41,7 @@ import {
   resolveHeldRowDisclosure,
   resolveMobileNativeChatHeldRows,
   sameMobileNativeChatCommit,
+  sameMobileNativeChatHeldSnap,
   type MobileNativeChatCommitStamp
 } from './mobile-native-chat-growth-hold'
 import { useMobileNativeChatScrollHold } from './use-mobile-native-chat-scroll-hold'
@@ -82,6 +83,8 @@ type Props = {
   onSentRowGone?: (fromEnd: number) => void
   onLeaveTail: () => void
   onReturnToTail: () => void
+  /** The list drew its latest rows and put the reader back in place. */
+  onLaidOut: () => void
 }
 
 // End anchoring handles prepends. Scroll writes during a WebKit fling stop its momentum.
@@ -109,7 +112,8 @@ export function MobileNativeChatPageList({
   onSendPinned,
   onSentRowGone,
   onLeaveTail,
-  onReturnToTail
+  onReturnToTail,
+  onLaidOut
 }: Props): ReactElement {
   const scroll = useRef<ScrollViewInstance>(null)
   const rowsBoxRef = useRef<HTMLDivElement | null>(null)
@@ -129,9 +133,17 @@ export function MobileNativeChatPageList({
   const [stepGate] = useState(chatWindow.createWindowStepGate)
   const onSettledRef = useRef<(s: Scroller) => void>(() => {})
   const onHoldDispose = useCallback(() => stepGate.reset(), [stepGate])
+  // Freeze the keys and renderer too, since a regroup can change both without changing the message.
+  const liveSnap = {
+    rows: liveRows,
+    footer: liveFooter,
+    renderItem,
+    resolveRow,
+    layoutKey,
+    rowKeys
+  }
   const { heldRef, held, touching, growth, resting, hold, unhold } = useMobileNativeChatScrollHold({
-    // Freeze the keys and renderer too, since a regroup can change both without changing the message.
-    liveSnap: { rows: liveRows, footer: liveFooter, renderItem, resolveRow, layoutKey, rowKeys },
+    liveSnap,
     scroller,
     isFollowing,
     readerScrolledAt,
@@ -193,9 +205,10 @@ export function MobileNativeChatPageList({
     heights,
     drawn
   }
-  const latest = useRef({ ...commit, rowHeights, resolveRow: resolve })
+  const drawsLive = !held || sameMobileNativeChatHeldSnap(held, liveSnap)
+  const latest = useRef({ ...commit, rowHeights, resolveRow: resolve, drawsLive })
   useLayoutEffect(() => {
-    latest.current = { ...commit, rowHeights, resolveRow: resolve }
+    latest.current = { ...commit, rowHeights, resolveRow: resolve, drawsLive }
     ask.current = onNearTop
     askToFill.current = onUnderfilled
   })
@@ -279,6 +292,16 @@ export function MobileNativeChatPageList({
       }
     },
     [isFollowing, redraw, resting, rowBox, stepGate, topTrip]
+  )
+
+  const settleLayout = useCallback(
+    (s: Scroller, force = false, fromLayout = false) => {
+      drawAndFetch(s, topTrip.placeAfterLayout(s, force), fromLayout)
+      if (latest.current.drawsLive) {
+        onLaidOut()
+      }
+    },
+    [drawAndFetch, onLaidOut, topTrip]
   )
 
   useLayoutEffect(() => {
@@ -366,7 +389,7 @@ export function MobileNativeChatPageList({
     }
     // Track bottom-spacer shrink (not `last` index) so history prepends do not look like below-viewport mounts.
     const force = slack.layout(rowsBoxRef.current, bottomSpacerHeight, !resting() && !isFollowing())
-    drawAndFetch(s, topTrip.placeAfterLayout(s, force), true)
+    settleLayout(s, force, true)
   })
 
   // Content and viewport resizes (e.g. the composer growing) bypass commits; restore nested scroll boxes first.
@@ -380,9 +403,9 @@ export function MobileNativeChatPageList({
       scroll.current?.getInnerViewNode(),
       roots,
       (width) => chatWindow.syncViewportWidth(scrollMotion.current, width, latest.current, redraw),
-      () => drawAndFetch(s, topTrip.placeAfterLayout(s))
+      () => settleLayout(s)
     )
-  }, [scroller, roots, topTrip, drawAndFetch, redraw])
+  }, [scroller, roots, settleLayout, redraw])
 
   const scrolled = useCallback(
     (event: NativeSyntheticEvent<NativeScrollEvent>) => {

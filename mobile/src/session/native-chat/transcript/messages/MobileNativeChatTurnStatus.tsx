@@ -149,9 +149,7 @@ export function MobileNativeChatTurnStatus({
       <Pressable
         style={({ pressed }) => [styles.row, styles.hit, pressed && styles.pressed]}
         onPress={() => {
-          if (!expanded) {
-            leaveTail?.()
-          }
+          leaveTail?.(!expanded)
           onToggleExpanded()
         }}
         accessibilityRole="button"

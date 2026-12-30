@@ -192,7 +192,7 @@ export function MobileBotGroupTranscript({
                 </Text>
               </Pressable>
             ) : null}
-            <MobileNativeChatLeaveTailContext value={tail.releaseFollowInPlace}>
+            <MobileNativeChatLeaveTailContext value={tail.onRowToggle}>
               {renderedPosts}
             </MobileNativeChatLeaveTailContext>
             <View ref={endRef} />

@@ -65,7 +65,7 @@ type Props = Pick<
 export function MobileNativeChatRowList(props: Props): ReactElement {
   return (
     <MobileNativeChatPromptCardStateContext value={props.promptCardState}>
-      <MobileNativeChatLeaveTailContext value={props.tail.releaseFollowInPlace}>
+      <MobileNativeChatLeaveTailContext value={props.tail.onRowToggle}>
         <MobileNativeChatRows {...props} />
       </MobileNativeChatLeaveTailContext>
     </MobileNativeChatPromptCardStateContext>

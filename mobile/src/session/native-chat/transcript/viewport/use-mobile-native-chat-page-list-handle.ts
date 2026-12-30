@@ -71,6 +71,10 @@ export function useMobileNativeChatPageListHandle<
           redraw()
         }
       },
+      fromEnd: () => {
+        const s = scroller()
+        return s && Math.max(0, -s.scrollTop)
+      },
       notePlace: () => {
         const s = scroller()
         if (s) {
