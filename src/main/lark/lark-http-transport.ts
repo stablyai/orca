@@ -27,6 +27,8 @@ const TOKEN_REFRESH_LEAD_MS = 300_000
 const TOKEN_EXPIRED_CODES = new Set([99991661, 99991663, 99991664])
 const RATE_LIMIT_CODE = 99991400
 export const MAX_RATE_LIMIT_WAIT_SEC = 30
+// Refusals that pass on their own: 230020 frequency limit; 230049 message is still being sent.
+const PASSING_SEND_CODES = new Set([230020, 230049])
 const AUTH_ERROR_CODES = new Set([10003, 10014, 20001, 99991660, 99991665])
 const PERMISSION_PENDING_CODES = new Set([99991672, 99991679, 99991668, 230027, 10012])
 
@@ -62,10 +64,22 @@ export class LarkApiError extends Error {
     this.path = options.path
     this.retryAfterSec = options.retryAfterSec ?? null
   }
+
+  /** Sending it again won't help. */
+  get lasting(): boolean {
+    return !(
+      isLarkTransientError(this) ||
+      isLarkTokenExpiredError(this) ||
+      isLarkPassingSendError(this)
+    )
+  }
 }
 
 export const isLarkTokenExpiredError = (error: unknown): boolean =>
   error instanceof LarkApiError && error.code !== null && TOKEN_EXPIRED_CODES.has(error.code)
+
+export const isLarkPassingSendError = (error: unknown): boolean =>
+  error instanceof LarkApiError && error.code !== null && PASSING_SEND_CODES.has(error.code)
 
 export const isLarkRateLimitError = (error: unknown): error is LarkApiError =>
   error instanceof LarkApiError &&
