@@ -95,6 +95,26 @@ it('defers local removals until paired hosts confirm which hidden statuses still
   expect(readProjectStatusPreferences()).toEqual(new Map([['repo:remote', new Set(['qa'])]]))
 })
 
+it('resumes deferred removals after restart without dropping hidden statuses on a late host', () => {
+  stubPreferences('{"repo:a":["qa","shared"],"repo:b":["other"]}')
+  const observe = createStatusCatalogObserver(catalog([todo, qa, shared], {}, [peer]))
+  observe(catalog([todo], {}, [peer]))
+  setProjectStatusVisibility('repo:b', { id: 'todo', visible: false })
+
+  const restart = createStatusCatalogObserver(catalog([todo]))
+  const replacement = { ...peer, hostKeyFingerprint: 'replacement' }
+  restart(catalog([todo], { peer: [todo] }, [replacement]))
+  restart(catalog([todo], {}, [peer]))
+  expect(readProjectStatusPreferences().get('repo:a')).toEqual(new Set(['qa', 'shared']))
+  restart(catalog([todo], { peer: [shared] }, [peer]))
+  expect(readProjectStatusPreferences()).toEqual(
+    new Map([
+      ['repo:a', new Set(['shared'])],
+      ['repo:b', new Set(['other', 'todo'])]
+    ])
+  )
+})
+
 it('preserves another window’s changes when toggling, deleting a status and resetting one project', () => {
   const storage = stubPreferences(null)
   setProjectStatusVisibility('project:a', { id: 'todo', visible: false })

@@ -8,17 +8,31 @@ import {
 } from '@/store/slices/runtime-status/runtime-environment-peer-replacement'
 
 const KEY = 'orca.sidebar.hiddenStatusesByProject'
+const PENDING = '$pendingRemovals'
 type Preferences = ReadonlyMap<string, ReadonlySet<string>>
 const listeners = createListenerSet()
 
-export function parseProjectStatusPreferences(raw: string | null): Map<string, Set<string>> {
-  const projects = new Map<string, Set<string>>()
+type StatusSets = Map<string, Set<string>>
+
+function parseSavedFilters(raw: string | null) {
+  const projects: StatusSets = new Map()
+  const pending: StatusSets = new Map()
   try {
     const saved: unknown = JSON.parse(raw ?? '{}')
     if (!saved || typeof saved !== 'object' || Array.isArray(saved)) {
-      return projects
+      return { projects, pending }
     }
     for (const [key, value] of Object.entries(saved)) {
+      if (key === PENDING) {
+        if (value && typeof value === 'object' && !Array.isArray(value)) {
+          for (const [id, peers] of Object.entries(value)) {
+            if (Array.isArray(peers) && peers.every((peer) => typeof peer === 'string')) {
+              pending.set(id, new Set(peers))
+            }
+          }
+        }
+        continue
+      }
       if (!Array.isArray(value)) {
         continue
       }
@@ -30,7 +44,11 @@ export function parseProjectStatusPreferences(raw: string | null): Map<string, S
   } catch {
     // A damaged preference must never make a project inaccessible.
   }
-  return projects
+  return { projects, pending }
+}
+
+export function parseProjectStatusPreferences(raw: string | null): StatusSets {
+  return parseSavedFilters(raw).projects
 }
 
 function readSavedFilters(): string | null {
@@ -64,15 +82,31 @@ export function useProjectStatusPreferences(): Preferences {
   return useMemo(() => parseProjectStatusPreferences(saved), [saved])
 }
 
-function save(change: (next: Map<string, Set<string>>) => void): boolean {
+function serializeSets(sets: StatusSets) {
+  return Object.fromEntries(Array.from(sets, ([key, ids]) => [key, [...ids]]))
+}
+
+function save(change: (next: StatusSets, pending: StatusSets) => void | boolean): boolean {
   try {
     // Another window may have changed a different project since the menu opened.
     const previous = localStorage.getItem(KEY)
-    const next = parseProjectStatusPreferences(previous)
-    change(next)
-    const saved = next.size
-      ? JSON.stringify(Object.fromEntries(Array.from(next, ([key, ids]) => [key, [...ids]])))
-      : null
+    const { projects: next, pending } = parseSavedFilters(previous)
+    if (change(next, pending) === false) {
+      return true
+    }
+    const data: Record<string, unknown> = serializeSets(next)
+    if (pending.size) {
+      const hidden = new Set([...next.values()].flatMap((ids) => [...ids]))
+      for (const id of pending.keys()) {
+        if (!hidden.has(id)) {
+          pending.delete(id)
+        }
+      }
+      if (pending.size) {
+        data[PENDING] = serializeSets(pending)
+      }
+    }
+    const saved = next.size ? JSON.stringify(data) : null
     if (saved === previous) {
       return true
     }
@@ -135,15 +169,12 @@ export function createStatusCatalogObserver(initial: StatusCatalogs) {
   }
   // Only the last peer protects columns. Keep earlier snapshots for comparison on return.
   const hosts = new Map<string, Catalog[]>()
-  const pendingRemovals = new Set<string>()
   function observe(current: StatusCatalogs) {
     // Startup defaults are not evidence that the saved catalog lost a column.
     if (!current.persistedUIReady) {
       return
     }
-    for (const status of local) {
-      pendingRemovals.add(status.id)
-    }
+    const removed = new Set(local.map((status) => status.id))
     local = current.workspaceStatuses
     for (const [host, statuses] of Object.entries(current.hostWorkspaceStatuses)) {
       if (!statuses.length) {
@@ -163,7 +194,7 @@ export function createStatusCatalogObserver(initial: StatusCatalogs) {
       const previous = catalogs[index]
       if (previous && previous.statuses !== statuses) {
         for (const status of previous.statuses) {
-          pendingRemovals.add(status.id)
+          removed.add(status.id)
         }
       }
       if (previous) {
@@ -172,40 +203,81 @@ export function createStatusCatalogObserver(initial: StatusCatalogs) {
       catalogs.unshift({ peer, statuses })
       hosts.set(host, catalogs)
     }
-    for (const status of local) {
-      pendingRemovals.delete(status.id)
-    }
+    const active = new Set(local.map((status) => status.id))
     for (const [currentPeer] of hosts.values()) {
       for (const status of currentPeer.statuses) {
-        pendingRemovals.delete(status.id)
+        active.add(status.id)
       }
     }
-    if (!pendingRemovals.size || !current.runtimeEnvironmentCatalogHydrated) {
-      return
+    for (const id of active) {
+      removed.delete(id)
     }
-    // A project can span hosts. Wait until every paired host has supplied its own columns.
+    const waiting = new Set<string>()
+    const confirmed = new Set<string>()
     for (const peer of current.runtimeEnvironments) {
       const latest = hosts.get(peer.id)?.[0]
-      if (!latest || !samePeer(latest.peer, peer)) {
-        return
+      const revision = JSON.stringify([peer.id, peer.createdAt, peer.pairingRevision])
+      const key = peer.hostKeyFingerprint
+        ? JSON.stringify([peer.id, peer.hostKeyFingerprint])
+        : revision
+      if (latest && samePeer(latest.peer, peer)) {
+        confirmed.add(key)
+        // A managed host may acquire its fingerprint after the initial catalog read.
+        confirmed.add(revision)
+      } else {
+        waiting.add(key)
       }
     }
-    forgetRemovedStatuses(pendingRemovals)
-    pendingRemovals.clear()
+    reconcileRemovals(
+      removed,
+      active,
+      waiting,
+      confirmed,
+      current.runtimeEnvironmentCatalogHydrated
+    )
   }
   observe(initial)
   return observe
 }
 
-function forgetRemovedStatuses(removed: ReadonlySet<string>): void {
-  save((next) => {
-    for (const [key, ids] of next) {
-      for (const id of removed) {
-        ids.delete(id)
-      }
-      if (!ids.size) {
-        next.delete(key)
+function reconcileRemovals(
+  removed: Set<string>,
+  active: Set<string>,
+  waiting: Set<string>,
+  confirmed: Set<string>,
+  hydrated: boolean
+): void {
+  save((projects, pending) => {
+    if (!removed.size && !pending.size) {
+      return false
+    }
+    for (const id of removed) {
+      if (!pending.has(id)) {
+        pending.set(id, new Set())
       }
     }
+    for (const [id, required] of pending) {
+      if (active.has(id)) {
+        pending.delete(id)
+        continue
+      }
+      // A replacement or missing peer cannot confirm the previous peer's columns.
+      for (const key of confirmed) {
+        required.delete(key)
+      }
+      for (const key of waiting) {
+        required.add(key)
+      }
+      if (!hydrated || required.size) {
+        continue
+      }
+      pending.delete(id)
+      for (const [key, ids] of projects) {
+        if (ids.delete(id) && !ids.size) {
+          projects.delete(key)
+        }
+      }
+    }
+    return true
   })
 }
