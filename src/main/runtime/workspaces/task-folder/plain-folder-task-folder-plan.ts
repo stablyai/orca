@@ -20,7 +20,7 @@ import {
   WORKTREE_CREATE_MAX_SUFFIX_ATTEMPTS
 } from '../../../workspaces/creation/worktree-create-candidates'
 import {
-  computeWorkspaceRoot,
+  computeWorkspaceRootAsync,
   getWorktreePathSettings
 } from '../../../workspaces/paths/worktree-logic'
 import {
@@ -104,6 +104,7 @@ export async function resolvePlainFolderTaskRootPath(
     gitUsername?: string
     companions?: readonly ResolvedWorktreeMember[]
     fallbackId: string
+    workspaceRoot?: string
   } & MemberBases
 ): Promise<{
   taskRootPath: string
@@ -112,7 +113,8 @@ export async function resolvePlainFolderTaskRootPath(
   memberBranchNames: Map<string, string>
 }> {
   const pathSettings = getWorktreePathSettings(args.repo, args.settings)
-  const workspaceRoot = computeWorkspaceRoot(args.repo.path, pathSettings)
+  const workspaceRoot =
+    args.workspaceRoot ?? (await computeWorkspaceRootAsync(args.repo.path, pathSettings))
   const shortId = args.fallbackId.replaceAll(/[^a-zA-Z0-9]/g, '').slice(0, 8) || 'task'
   const fallbackName = `workspace-${shortId}`
   const baseBranchName =
@@ -221,9 +223,11 @@ export async function maybeMaterializePlainFolderTaskFolder(args: {
   if (!plan) {
     return null
   }
-  assertTaskFolderGitMembersShareRootFilesystem(plan, () =>
-    computeWorkspaceRoot(args.repo.path, getWorktreePathSettings(args.repo, args.settings))
+  const workspaceRoot = await computeWorkspaceRootAsync(
+    args.repo.path,
+    getWorktreePathSettings(args.repo, args.settings)
   )
+  assertTaskFolderGitMembersShareRootFilesystem(plan, () => workspaceRoot)
   await assertTaskFolderInitialCommits(plan, args)
   await assertTaskFolderMemberBases(plan.companions, args.memberBaseBranches)
   const gitUsername =
@@ -239,7 +243,8 @@ export async function maybeMaterializePlainFolderTaskFolder(args: {
     companions: plan.companions,
     baseBranch: args.baseBranch,
     memberBaseBranches: args.memberBaseBranches,
-    fallbackId: args.fallbackId
+    fallbackId: args.fallbackId,
+    workspaceRoot
   })
   return materializePlainFolderTaskFolder({
     plan,

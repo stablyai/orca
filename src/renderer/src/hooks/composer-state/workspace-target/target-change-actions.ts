@@ -37,8 +37,13 @@ export function useTargetChangeActions(
     setSelectedProjectHostSetupOverrideHostId,
     userSelectedHostRef
   } = groups.initialTargetState
-  const { folderSourceRepos, projectHostSetupOptions, repoId, selectedRepoProjectId } =
-    groups.runtimeTargetSelection
+  const {
+    folderSourceRepos,
+    moveStartPoint,
+    projectHostSetupOptions,
+    repoId,
+    selectedRepoProjectId
+  } = groups.runtimeTargetSelection
   const { linkedWorkItem, setLinkedTaskSourceContext, setLinkedWorkItem, setRepoId } =
     groups.sourceContextState
   const {
@@ -57,7 +62,7 @@ export function useTargetChangeActions(
     setReuseSelectedBranch,
     setStartFromResetHint
   } = groups.workspaceIdentityState
-  const { branchAutoNameRef, smartSourceSelectionRef } = groups.asyncComposerState
+  const { branchAutoNameRef, setCreateError, smartSourceSelectionRef } = groups.asyncComposerState
   const { reset: resetSparseCheckout } = groups.sparseCheckout
 
   const handleRepoChange = useCallback(
@@ -74,6 +79,7 @@ export function useTargetChangeActions(
         setRepoId(value)
         return
       }
+      setCreateError(null)
       // Retain the previous checkout-source label so repo switches can show what reset.
       let hint: string | null = null
       if (!options.preserveStartFrom) {
@@ -160,6 +166,7 @@ export function useTargetChangeActions(
       setBranchNameOverride,
       setBranchNameOverridePreservesNameEdits,
       setCompareBaseRef,
+      setCreateError,
       setForkPushWarning,
       setLinkedGitLabIssue,
       setLinkedGitLabMR,
@@ -184,6 +191,7 @@ export function useTargetChangeActions(
       if (!folderSourceRepos.some((repo) => repo.id === value)) {
         return
       }
+      setCreateError(null)
       setRepoId(value)
       smartSourceSelectionRef.current = null
       setLinkedWorkItem((current) =>
@@ -200,6 +208,7 @@ export function useTargetChangeActions(
     [
       folderSourceRepos,
       linkedWorkItem,
+      setCreateError,
       setRepoId,
       setLinkedGitLabIssue,
       setLinkedGitLabMR,
@@ -239,6 +248,7 @@ export function useTargetChangeActions(
       userSelectedHostRef.current = true
       setSelectedProjectHostSetupOverrideId(target.id)
       setSelectedProjectHostSetupOverrideHostId(target.hostId)
+      moveStartPoint(target)
       handleRepoChange(target.repoId, {
         preserveStartFrom: true,
         forceResetStartFrom: true
@@ -247,6 +257,7 @@ export function useTargetChangeActions(
     [
       handleRepoChange,
       hostOptions,
+      moveStartPoint,
       projectHostSetupOptions,
       selectedRepoProjectId,
       setSelectedProjectHostSetupOverrideId,

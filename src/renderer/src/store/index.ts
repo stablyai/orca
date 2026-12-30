@@ -1,3 +1,4 @@
+import { readMovedPtysFrom } from '#shared/terminal/pty/lifecycle/moved-pty-workspace'
 import { setAgentFullAccessPolicy } from '../../../shared/agent-launch/permissions/agent-full-access-policy'
 import {
   isOrcaCloudTeamFeatureBlocked,
@@ -223,3 +224,5 @@ if ((import.meta.env.DEV || e2eConfig.exposeStore) && typeof window !== 'undefin
     }
   }
 }
+
+readMovedPtysFrom(() => [useAppStore.getState()])

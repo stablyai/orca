@@ -77,6 +77,11 @@ export class BotShareRoles {
     return this.standingOf(person).role
   }
 
+  /** `roleOf` as the team was last read; absent while that can't be read, when nobody's is certain. */
+  teamRoleNow(person: Person): TeamRole | undefined {
+    return this.teamOf(person.botId) ? this.roleOf(person) : undefined
+  }
+
   /** Who a Member is sent to: the bot's owner, then the team's owners and admins, by name: an unnamed
    *  one's email never goes into a bot's words. */
   adminNames(botId: string, ownerName: string | null): string[] {

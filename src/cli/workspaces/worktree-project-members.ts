@@ -1,4 +1,3 @@
-import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
@@ -145,20 +144,6 @@ function resolveSingleMemberSelector(
   return match.id
 }
 
-async function listProjectsForMemberSelection(client: RuntimeClient): Promise<Project[]> {
-  try {
-    return (await client.call('project.list')).result.projects
-  } catch (error) {
-    if (isMethodMissing(error, HOSTS_BEFORE.v1_4_68)) {
-      throw new RuntimeClientError(
-        'incompatible_runtime',
-        'This Orca server does not support Multi-Repo Project member selection yet. Update Orca on the server and try again.'
-      )
-    }
-    throw error
-  }
-}
-
 export async function resolveProjectMemberSelection(
   flags: Map<string, string | boolean>,
   client: RuntimeClient,
@@ -176,7 +161,7 @@ export async function resolveProjectMemberSelection(
       `${members.length > 0 ? '--member' : '--member-base'} is only supported for local Multi-Repo Project setups (resolved host: ${resolvedHostId}).`
     )
   }
-  const projects = await listProjectsForMemberSelection(client)
+  const { projects } = (await client.call('project.list')).result
   const project = projects.find((candidate) => candidate.id === setup.projectId)
   if (!project) {
     throw new RuntimeClientError(

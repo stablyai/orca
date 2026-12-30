@@ -138,6 +138,8 @@ export type PersistedDraftTracker = {
   ) => Map<string, MobileNativeChatSavedDraft>
   writeSeq: () => number
   hasUnconfirmedWrite: () => boolean
+  /** True when no write is unconfirmed and, if named, that exact text is persisted for `tabId`. */
+  confirmedDraft: (tabId: string, expectedText?: string) => boolean
   isCurrentCommit: (seq: number) => boolean
   beginWrite: () => number
   commit: (
@@ -288,6 +290,10 @@ export function createPersistedDraftTracker(): PersistedDraftTracker {
     rekey: (drafts) => rekeyMovedDrafts(movedTabs, drafts),
     writeSeq: () => writeSeq,
     hasUnconfirmedWrite: () => writeSeq > persistedWriteSeq,
+    confirmedDraft: (tabId, expectedText) =>
+      writeSeq <= persistedWriteSeq &&
+      (expectedText === undefined ||
+        persisted.get(resolveMovedTab(movedTabs, tabId).target)?.text === expectedText),
     isCurrentCommit: (seq) => seq === persistedWriteSeq && ambiguousWriteSeq <= persistedWriteSeq,
     beginWrite: () => ++writeSeq,
     commit: (seq, kept, observedClearSeq = 0, keepClearedForLegacy = null) => {

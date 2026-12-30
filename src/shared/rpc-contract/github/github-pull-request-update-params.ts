@@ -93,7 +93,8 @@ export const SubmitPrReview = lazyZodSchema(() =>
     expectedGhAccount: OptionalGhAccountExpectation,
     // Blank is valid for an approval; the main-side writer enforces a body for the other events.
     body: z.string(),
-    commitId: FullGitObjectId.nullable().optional()
+    commitId: FullGitObjectId.nullable().optional(),
+    clientWriteId: ClientWriteId.optional()
   })
 )
 

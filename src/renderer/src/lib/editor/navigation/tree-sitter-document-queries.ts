@@ -115,7 +115,7 @@ export async function findAllDefinitionsInText(
               : null
         if (
           overflow
-            ? overflow.length >= MAX_DOCUMENT_SYMBOLS
+            ? overflow.length >= MAX_DOCUMENT_SYMBOLS || isOverloadSignature(declNode)
             : !shouldIncludeDocumentSymbol(declNode)
         ) {
           continue

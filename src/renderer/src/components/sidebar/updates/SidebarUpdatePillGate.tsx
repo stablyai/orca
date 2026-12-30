@@ -2,11 +2,14 @@ import { useAppStoreFields } from '@/store/use-app-store-keys'
 import React, { Suspense, useState } from 'react'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
+import { RecoverableRenderErrorBoundary } from '@/components/error-boundaries/RecoverableRenderErrorBoundary'
 import { classifyAppKind } from './sidebar-update-pill-model'
 
 const SidebarUpdatePill = lazy(() =>
   import('./SidebarUpdatePill').then((m) => ({ default: m.SidebarUpdatePill }))
 )
+
+const renderNoFallback = (): null => null
 
 export const SidebarUpdatePillGate = React.memo(function SidebarUpdatePillGate() {
   const show = useAppStoreFields(
@@ -31,8 +34,14 @@ export const SidebarUpdatePillGate = React.memo(function SidebarUpdatePillGate()
     setMounted(true)
   }
   return mounted ? (
-    <Suspense fallback={null}>
-      <SidebarUpdatePill />
-    </Suspense>
+    <RecoverableRenderErrorBoundary
+      boundaryId="sidebar.update-pill"
+      surface="sidebar"
+      fallback={renderNoFallback}
+    >
+      <Suspense fallback={null}>
+        <SidebarUpdatePill />
+      </Suspense>
+    </RecoverableRenderErrorBoundary>
   ) : null
 })

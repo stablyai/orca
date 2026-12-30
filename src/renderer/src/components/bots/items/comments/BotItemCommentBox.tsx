@@ -17,6 +17,7 @@ import { useSendAfterDictation } from '../../../dictation/use-dictation-queued-s
 import { useNativeChatDictation } from '../../../native-chat/composer/editor/use-native-chat-dictation'
 import { NativeChatComposerNotices } from '../../../native-chat/composer/controls/NativeChatComposerNotices'
 import { useNativeChatComposerNotice } from '../../../native-chat/composer/controls/use-native-chat-composer-notice'
+import { NativeChatComposerEditorOwner } from '../../../native-chat/composer/editor/native-chat-composer-editor-owner'
 import { NativeChatPromptEditor } from '../../../native-chat/composer/editor/NativeChatPromptEditor'
 import { registerNativeChatNotesBox } from '../../../native-chat/media/notes/native-chat-notes-handoff'
 import { NativeChatTextAttachmentScope } from '../../../native-chat/media/text/NativeChatTextAttachments'
@@ -53,7 +54,7 @@ export type { BotItemCommentBoxHandle }
 import type { Bot } from '../../../../../../shared/bot-types'
 import type { BotItemReplyMarkState } from '../../../../../../shared/bots/items/bot-item-reply-target'
 import { BOT_ITEM_LIMITS, type BotItem } from '../../../../../../shared/bots/items/bot-items'
-import { botItemCommentDraftScope } from './bot-item-comment-draft'
+import { useBotItemCommentDraftScope } from './bot-item-comment-draft'
 import { useKeepFloatingTerminalTriggerClear } from '../../../floating-terminal/trigger/floating-terminal-trigger-keep-clear'
 import { BOT_ITEM_TOOL_ROW_TOUCH_FIT } from '../BotItemStepper'
 import { BOT_ITEM_BOX_INSET, BOT_ITEM_BOX_PADDING } from '../bot-item-gutter'
@@ -80,7 +81,9 @@ type BotItemCommentBoxProps = Parameters<typeof BotItemCommentField>[0]
 export function BotItemCommentBox(props: BotItemCommentBoxProps): React.JSX.Element {
   return (
     <BotItemCommentRoom bot={props.bot}>
-      <BotItemCommentField {...props} />
+      <NativeChatComposerEditorOwner>
+        <BotItemCommentField {...props} />
+      </NativeChatComposerEditorOwner>
     </BotItemCommentRoom>
   )
 }
@@ -120,8 +123,8 @@ function BotItemCommentField({
   ref?: Ref<BotItemCommentBoxHandle>
 }): React.JSX.Element {
   const t = useTranslate()
-  const scopeKey = botItemCommentDraftScope(bot, item.uid)
   const ime = useImeEnterGestureOwnership()
+  const { scopeKey, settleScope } = useBotItemCommentDraftScope(bot, item.uid, ime.isComposing)
   const hangulChord = useMacHangulSendChord()
   const { draft, setDraft, flushDraftAppends } = useNativeChatDraft(scopeKey, ime.isComposing)
   const [caret, setCaret] = useState(draft.length)
@@ -348,7 +351,13 @@ function BotItemCommentField({
       }
     }
     settle()
-    hangulChord.replayAfterCommit(event.nativeEvent, () => flushSync(settle))
+    // Moved before the replayed Enter, so the new bot gets the comment.
+    hangulChord.replayAfterCommit(event.nativeEvent, () => {
+      flushSync(settle)
+      flushSync(settleScope)
+    })
+    // ProseMirror reads the committed text in a microtask queued before this one.
+    queueMicrotask(settleScope)
   })
   const editorBlur = useLatestHandler(() => {
     const composing = ime.isComposing()
@@ -356,6 +365,13 @@ function BotItemCommentField({
     if (composing && input.current) {
       events.onImeSettled(input.current)
     }
+    // A blur can land before ProseMirror's microtask reads the text a composition just committed.
+    queueMicrotask(settleScope)
+  })
+  const removeAttachment = useLatestHandler((id: string) => {
+    attachments.removeImageAttachment(id)
+    // The remove button left with its tile, so typing and Enter stay in the box.
+    input.current?.focus()
   })
   return (
     // Click-to-focus for the padding; the editor itself stays the keyboard target.
@@ -398,7 +414,7 @@ function BotItemCommentField({
                 hostEnvironmentId={attachTo?.runtimeEnvironmentId ?? undefined}
                 number={index + 1}
                 canReorder
-                onRemove={attachments.removeImageAttachment}
+                onRemove={removeAttachment}
               />
             ))}
           </div>
@@ -408,7 +424,6 @@ function BotItemCommentField({
           <div ref={field} className={cn('min-w-0 flex-1', layout.slot)}>
             <NativeChatTextAttachmentScope enabled draftScopeKey={scopeKey}>
               <NativeChatPromptEditor
-                key={scopeKey}
                 scopeKey={scopeKey}
                 imageRow={imageRow}
                 inputRef={input}

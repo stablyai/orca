@@ -8,7 +8,6 @@ import {
 } from '../../../../../shared/bots/core/bot-failure-copy'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { translate } from '@/i18n/i18n'
-import type { TerminalAgent } from '../../../../../shared/agent-status/identity/terminal-agent'
 import { BOT_AVATAR_TOO_BUSY } from '../../../../../shared/bots/avatars/bot-avatar-square'
 import { refusedForOlderHostPurposeLimit } from '../../../../../shared/bots/create/bot-proposal'
 import { UNSAVED_DRAFTS_REMOVAL_REFUSAL } from '../../../../../shared/worktree/removal/removal'
@@ -27,7 +26,7 @@ import { BOT_MEMORY_NO_FACT } from '../../../../../shared/bot-memory-quick-add'
 import { errorMessage } from '../../../../../shared/errors/error-message'
 
 /** Bots name their agent as the product does ("Claude Code"); the shared catalog's "Claude" stays app-wide. */
-export function botAgentLabel(agent: TerminalAgent): string {
+export function botAgentLabel(agent: string): string {
   return agent === 'claude'
     ? translate('bots.new.agentClaude', 'Claude Code')
     : getAgentLabel(agent)

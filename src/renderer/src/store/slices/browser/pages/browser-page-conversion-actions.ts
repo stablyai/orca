@@ -246,7 +246,7 @@ export function createBrowserPageConversionActions(
       })
     },
 
-    setActiveBrowserPage: (workspaceId, pageId) => {
+    setActiveBrowserPage: (workspaceId, pageId, options) => {
       set((s) => {
         const workspace = findWorkspace(s.browserTabsByWorktree, workspaceId)
         if (!workspace) {
@@ -279,6 +279,7 @@ export function createBrowserPageConversionActions(
       )
       const workspace = findWorkspace(get().browserTabsByWorktree, workspaceId)
       if (
+        options?.notifyActivation !== false &&
         workspace &&
         isLocalBrowserPageOwner(
           get(),
@@ -293,9 +294,9 @@ export function createBrowserPageConversionActions(
       if (!workspace) {
         return
       }
-      const item = Object.values(get().unifiedTabsByWorktree)
-        .flat()
-        .find((entry) => entry.contentType === 'browser' && entry.entityId === workspaceId)
+      const item = get().unifiedTabsByWorktree[workspace.worktreeId]?.find(
+        (entry) => entry.contentType === 'browser' && entry.entityId === workspaceId
+      )
       if (item) {
         get().setTabLabel(item.id, workspace.title)
       }

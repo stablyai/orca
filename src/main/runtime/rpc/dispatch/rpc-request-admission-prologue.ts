@@ -27,7 +27,11 @@ import {
 } from '../orchestration/callers/orchestration-session-caller'
 import { admitOrchestrationPeerCall } from '../orchestration/callers/orchestration-peer-caller'
 import { waitForRestoredWorkerCallerIdentity } from '../orchestration/callers/worker-caller-identity-restore-wait'
-import { BOT_TEAM_PAUSED } from '#shared/bots/sharing/bot-share-role'
+import {
+  BOT_MEMBER_REFUSED,
+  BOT_TEAM_PAUSED,
+  botMemberRefusalText
+} from '#shared/bots/sharing/bot-share-role'
 import { botMemberRefusal } from '../../../bots/team-share/bot-member-refusal'
 import {
   browserTarget,
@@ -45,6 +49,7 @@ import {
   teammateAgentRefusal
 } from '../../../bots/team-share/teammate-call-admission'
 import { rpcCallContext } from '../rpc-call-context'
+import { memberTurnRefuses } from '../methods/bots/access/member-turn'
 import { teammateHomeFirst } from '../../../bots/team-share/teammate-home-first'
 
 const HOST_WINDOW_REFUSAL =
@@ -129,7 +134,22 @@ export function admitRpcRequest<M extends RpcMethod | RpcStreamingMethod>(
     }
     const admitted = { method, request, caller, params: parsedParams.value }
     if (callerScope.kind !== 'bot-share') {
-      return admitted
+      const refuses = memberTurnRefuses(
+        runtime,
+        method.name,
+        admitted.params,
+        request.orchestrationCompatibilityEvidence?.agentSessionId ?? request.memberCheckChat,
+        options
+      )
+      // Names nobody: the bot may repeat it where people outside the team read.
+      const data = { reason: BOT_MEMBER_REFUSED, admins: [] }
+      return refuses
+        ? refuses.then((refused) =>
+            refused
+              ? reject(errorResponse(request.id, meta, 'forbidden', botMemberRefusalText([]), data))
+              : admitted
+          )
+        : admitted
     }
     // Every teammate call, either tier: nothing it opens, focuses or drives lands on the host's window.
     // A browser call's bucket (`TEAMMATE_BROWSER_METHODS`) and list are decided once, here.

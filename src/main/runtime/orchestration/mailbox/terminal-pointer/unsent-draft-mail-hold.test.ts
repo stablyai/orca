@@ -1,6 +1,7 @@
 import { rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { afterEach, expect, it, vi } from 'vitest'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import {
   createBoundRun,
   createDatabase,
@@ -43,11 +44,11 @@ function claudeComposer(beforeCursor = '', afterCursor = ''): string {
 const unfocusedComposer: typeof claudeComposer = (beforeCursor, afterCursor) =>
   `\x1b[?1049h\x1b[?1004h\x1b[?25l${claudeComposer(beforeCursor, afterCursor)}`
 
-async function claudeWithMail(composer = claudeComposer) {
+async function claudeWithMail(composer = claudeComposer, launchAgent: TuiAgent = 'claude') {
   vi.useFakeTimers()
   const db = createDatabase('orca-unsent-draft-mail-hold-')
   const { runtime, write } = await createRuntime(db, {
-    launchAgent: 'claude',
+    launchAgent,
     foregroundProcess: 'claude',
     size: { cols: 160, rows: 40 }
   })
@@ -122,6 +123,66 @@ it('does not hold mail for an undimmed suggestion in an unfocused full-screen bo
   }
 })
 
+// The last rows as Claude Code 2.1.358 paints them.
+it.each<{ shown: string; agent?: TuiAgent; rows: string[] }>([
+  {
+    shown: "an Agent Teams Claude's rewind menu",
+    agent: 'claude-agent-teams',
+    rows: [
+      '  ❯ 1. Restore code and conversation',
+      '    2. Never mind',
+      '  enter to confirm · esc to',
+      '  go back'
+    ]
+  },
+  {
+    shown: "a running turn's transcript",
+    rows: [
+      '● Running the tests',
+      RULE,
+      '  working · Showing detailed transcript · ctrl+o to toggle'
+    ]
+  },
+  {
+    shown: 'a search of earlier prompts',
+    rows: [RULE, '❯ ', RULE, '  search prompts:   ⏵⏵ bypass permissions on (shift+tab to cycle)']
+  }
+])('never types mail into $shown, and delivers once it closes', async ({ agent, rows }) => {
+  const claude = await claudeWithMail(claudeComposer, agent)
+  try {
+    await claude.paint(`\x1b[H\x1b[2J${rows.join('\r\n')}`)
+    const deliveredAt = claude.sendMail()
+
+    await vi.advanceTimersByTimeAsync(45 * MINUTE)
+    expect(claude.write).not.toHaveBeenCalled()
+
+    await claude.paint(claudeComposer())
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(pointerCount(claude.write)).toBe(1)
+    expect(deliveredAt()).toEqual(expect.any(String))
+  } finally {
+    claude.db.close()
+  }
+})
+
+it("delivers at a usage limit, whose notice offers Esc under Claude's live input box", async () => {
+  const claude = await claudeWithMail()
+  try {
+    await claude.paint(
+      claudeComposer().replace(
+        '  ? for shortcuts',
+        '    Continuing automatically at 5:46pm · esc to cancel'
+      )
+    )
+    const deliveredAt = claude.sendMail()
+
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(deliveredAt()).toEqual(expect.any(String))
+  } finally {
+    claude.db.close()
+  }
+})
+
 it.each([
   { shown: 'an undimmed suggestion', before: '', after: 'run the tests' },
   { shown: 'text Orca typed last', before: 'Read your brief', after: '', writer: 'orchestration' },
@@ -142,6 +203,23 @@ it.each([
     await vi.advanceTimersByTimeAsync(9 * MINUTE)
     expect(pointerCount(claude.write)).toBe(0)
     await vi.advanceTimersByTimeAsync(2 * MINUTE)
+    expect(deliveredAt()).toEqual(expect.any(String))
+  } finally {
+    claude.db.close()
+  }
+})
+
+it('never types mail into a shell-mode box, whose typing it may not have seen', async () => {
+  const claude = await claudeWithMail()
+  try {
+    await claude.paint(claudeComposer().replace('❯ ', '!\u00a0'))
+    const deliveredAt = claude.sendMail()
+
+    await vi.advanceTimersByTimeAsync(45 * MINUTE)
+    expect(claude.write).not.toHaveBeenCalled()
+
+    await claude.paint(claudeComposer())
+    await vi.advanceTimersByTimeAsync(10_000)
     expect(deliveredAt()).toEqual(expect.any(String))
   } finally {
     claude.db.close()

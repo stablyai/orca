@@ -1,7 +1,7 @@
 import { useCallback, useRef, useState } from 'react'
 import { View, BackHandler, ScrollView, Text, type HostInstance } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
+import { useFocusEffect, useLocalSearchParams, useNavigation, useRouter } from 'expo-router'
 import { ChevronLeft, CircleAlert, Laptop } from 'lucide-react-native'
 import { pairConfirmServerName } from '../src/pairing/pair-confirm-server-name'
 import { resolvePairingPeerIdentity } from '../src/pairing/pairing-peer-identity'
@@ -65,6 +65,7 @@ function PairConfirmContent({
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const router = useRouter()
+  const navigation = useNavigation()
   const refreshHostClient = useRefreshHostClient()
   const insets = useSafeAreaInsets()
   const [status, setStatus] = useState<Status>('awaiting-confirm')
@@ -89,8 +90,15 @@ function PairConfirmContent({
     mountedRef.current = false
     activePairingAttemptRef.current?.dispose()
     activePairingAttemptRef.current = null
-    router.replace('/')
-  }, [router])
+    // A link opens this screen twice, over whatever it replaced (usePairingLinks and Expo's own /pair), so its Back goes Home.
+    const { index, routes } = navigation.getState() ?? { index: 0, routes: [] }
+    const beneath = routes[index - 1]?.name
+    if (beneath !== undefined && beneath !== 'pair-confirm') {
+      router.back()
+    } else {
+      router.replace('/')
+    }
+  }, [navigation, router])
 
   useFocusEffect(
     useCallback(() => {
@@ -248,7 +256,7 @@ function PairConfirmContent({
       </View>
     )
   } else {
-    // Scrolls so an opened log never pushes Back to home off screen.
+    // Scrolls so an opened log never pushes Back off screen.
     body = (
       <ScrollView contentContainerStyle={styles.scrollFill}>
         <MobileStateView
@@ -256,7 +264,7 @@ function PairConfirmContent({
           title={t('app.pairScan.couldNotPair', 'Couldn’t pair')}
           message={resolvedErrorMessage}
           details={logs.length > 0 ? formatConnectionLogHistory(logs) : null}
-          action={{ label: t('app.pairConfirm.backToHome', 'Back to home'), onPress: cancel }}
+          action={{ label: t('common.back', 'Back'), onPress: cancel }}
           bottomInset={insets.bottom}
         />
       </ScrollView>

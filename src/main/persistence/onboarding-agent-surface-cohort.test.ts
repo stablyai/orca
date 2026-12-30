@@ -1,6 +1,6 @@
 import { build } from 'esbuild'
 import type * as crypto from 'node:crypto'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest'
@@ -81,25 +81,8 @@ async function close(store: Store): Promise<void> {
   stores.delete(store)
 }
 
-it('reserves a new Home without adopting existing files or reseeding on restart', async () => {
-  const options = { ...profile(), initializeHomeWorkspace: true }
-  const projects = join(dirname(options.dataFile), 'orca', 'projects')
-  mkdirSync(join(projects, 'Home'), { recursive: true })
-  writeFileSync(join(projects, 'Home', 'private.txt'), 'existing')
-  const fresh = await start(options)
-  const [repo] = fresh.getRepos()
-  const path = join(projects, 'Home 2')
-  expect(repo).toMatchObject({ kind: 'folder', path })
-  expect(readdirSync(path)).toEqual([])
-  await close(fresh)
-
-  const reopened = await start(options)
-  expect(reopened.getWorkspaceSession('local').activeWorktreeId).toBe(`${repo.id}::${path}`)
-  expect(readdirSync(projects).sort()).toEqual(['Home', 'Home 2'])
-})
-
 it('preserves the original home folder and active workspace through migration and restart', async () => {
-  const options = { ...profile(), initializeHomeWorkspace: true }
+  const options = profile()
   const home = dirname(options.dataFile)
   const repo = {
     id: 'original',
