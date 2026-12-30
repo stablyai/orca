@@ -1,3 +1,4 @@
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { applyAgentCopy, findAgentCopy } from '#shared/agent-launch/catalog/agent-copies'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
@@ -31,7 +32,7 @@ import {
 import type { SessionOptionDescriptor } from '#shared/native-chat/input/native-chat-session-options'
 import type { AgentSessionUnavailable } from '#shared/agent-session/failures/agent-session-availability'
 
-type LaunchSeedSettings = Parameters<typeof structuredLaunchSeedOptions>[0]
+type LaunchSeedSettings = GlobalSettings | null | undefined
 
 function createLaunchSeedSelector(agent: TuiAgent | null, agentCopy?: string) {
   let previous: LaunchSeedSettings
