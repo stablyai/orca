@@ -63,6 +63,8 @@ export async function closeEarlierHookReviewRunTerminals(
       !run.terminalPtyId ||
       runtime.parts.views.readTerminalClientUse(run.terminalPtyId) !== 'unused' ||
       !(await isStillOnHookReview(runtime, handle)) ||
+      // The user may type in or open the tab while the prompt probe is pending.
+      runtime.parts.views.readTerminalClientUse(run.terminalPtyId) !== 'unused' ||
       runTabWasFocused(runtime.parts.sessions, run)
     ) {
       continue
