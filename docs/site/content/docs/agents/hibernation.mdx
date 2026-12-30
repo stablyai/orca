@@ -19,7 +19,7 @@ Orca only hibernates an agent terminal when **all** of the following are true:
 - The agent is in a **done** state — it has finished its last turn and isn't waiting on input.
 - Its terminal tab isn't visible on screen (the active tab, a tab shown in another split group, or a terminal shown on the Activity page). Other tabs in the active worktree can still hibernate.
 - It hasn't received keystrokes since the agent finished.
-- The agent is one with a [resumable session](/docs/agents/session-history): Claude, Codex, Gemini, Antigravity, OpenCode, Pi, MiMo Code, Droid, Grok, Devin, or OMP.
+- Orca has a [resumable session](/docs/agents/session-history) and can build a resume command for this pane. Examples include Claude Code, Codex, Cursor CLI, Hermes and GitHub Copilot CLI.
 - It's been idle for at least the configured idle window (default 30 minutes).
 - No mobile session is currently driving the terminal.
 - No [orchestration](/docs/cli/orchestration) Dispatch is still unsettled (`pending`, `dispatched`, or unknown). Sleep is allowed again after runtime-confirmed `completed`, `failed`, or `circuit_broken`.
@@ -35,7 +35,7 @@ Under the **Put idle agents to sleep** toggle, **Sleep after** sets how many idl
 
 - Default: **30 minutes**.
 - Range: **1 minute** to **24 hours**.
-- The clock starts from the agent's last `done` update; any keystroke, new output, or returning to the agent's terminal tab resets it.
+- The idle window starts at the latest of the end of the turn, the last foreground visit, the terminal connection and the confirmation that the turn finished. Repeated `done` updates alone do not restart it.
 
 Longer windows trade memory savings for fewer pauses; shorter windows pause more aggressively but cost a resume next time you switch back.
 
@@ -53,7 +53,7 @@ If the agent CLI can't resume the session for any reason (the transcript was del
 
 ## Limitations
 
-Only the listed resumable agents hibernate. Cursor CLI, Hermes, Copilot, Trae, and other non-resumable terminals are left running.
+Even a supported agent stays running if Orca lacks the session details it needs to resume that particular pane. Panes with a shared execution host are also excluded.
 
 ## Next steps
 
