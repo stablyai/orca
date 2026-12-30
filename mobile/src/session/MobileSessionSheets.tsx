@@ -92,7 +92,8 @@ export const MobileSessionSheets = memo(function MobileSessionSheets({
   } = controller.keyPreferences
   const { showDictationSetup } = controller.dictationSettings
   const { closeDictationSetup } = controller.dictationControls
-  const { browserScreencastSupported, browserHostSupport } = controller.hostFeatures
+  const { browserScreencastSupported, browserHostSupport, quickCommandsSupported } =
+    controller.hostFeatures
   const { showToast } = controller.feedback
   const { confirmDiscardMarkdown } = controller.markdownActions
   const { handleDeleteCustomKey } = controller.keyboardState
@@ -126,7 +127,12 @@ export const MobileSessionSheets = memo(function MobileSessionSheets({
       />
       <QuickCommandsSheet
         visible={showQuickCommands}
-        onClose={() => setShowQuickCommands(false)}
+        worktreeId={worktreeId}
+        clientId={controller.connection.clientId}
+        setVisible={setShowQuickCommands}
+        available={
+          controller.connection.connState === 'connected' && quickCommandsSupported === true
+        }
         client={client}
         repoId={
           isFolderWorkspaceRoute || isFloatingWorkspaceRoute

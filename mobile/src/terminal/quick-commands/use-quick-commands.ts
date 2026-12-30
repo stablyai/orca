@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useReducer, useRef, useState } from 'react'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { isLogicalClientCutoverError } from '../../transport/connection/logical-client-cutover-error'
@@ -34,6 +34,7 @@ type QuickCommandsState = {
   error: string | null
   // Serialize optimistic writes and adopt the host’s canonical result.
   persist: (mutation: TerminalQuickCommandMutation) => Promise<boolean>
+  retry: (() => void) | null
 }
 
 type QuickCommandError = {
@@ -92,17 +93,13 @@ export function useQuickCommands({ client, enabled, readProjectSetups }: Args): 
   const t = useMobileTranslation()
   const [commands, setCommands] = useState<TerminalQuickCommand[]>([])
   const [projectSetups, setProjectSetups] = useState(EMPTY_PROJECT_SETUPS)
+  const [attempt, retry] = useReducer((n: number) => n + 1, 0)
   const [loading, setLoading] = useState(false)
   const [ready, setReady] = useState(false)
   const [error, setError] = useState<QuickCommandError | null>(null)
   const commandsRef = useRef<TerminalQuickCommand[]>([])
   const operationIdRef = useRef(0)
   const mutationContextRef = useRef<MutationContext | null>(null)
-  // Changes with each reconnect, so an open sheet reads the list again.
-  const connectedAt = useSyncExternalStore(
-    useCallback((onChange) => client?.onStateChange(onChange) ?? (() => {}), [client]),
-    () => client?.getLastConnectedAt() ?? null
-  )
 
   useEffect(() => {
     if (!enabled || !client) {
@@ -186,13 +183,13 @@ export function useQuickCommands({ client, enabled, readProjectSetups }: Args): 
     return () => {
       stale = true
     }
-  }, [client, connectedAt, enabled, readProjectSetups])
+  }, [client, enabled, readProjectSetups, attempt])
 
   const persist = useCallback(
     async (commandMutation: TerminalQuickCommandMutation) => {
       // Wait for the rollback baseline; mutating before load would invent recovery state.
       const mutationContext = mutationContextRef.current
-      if (!client || loading || !ready || mutationContext?.client !== client) {
+      if (!enabled || !client || loading || !ready || mutationContext?.client !== client) {
         return false
       }
       const mutation: PendingMutation = {
@@ -264,7 +261,7 @@ export function useQuickCommands({ client, enabled, readProjectSetups }: Args): 
       )
       return await request
     },
-    [client, loading, ready]
+    [client, enabled, loading, ready]
   )
 
   const errorMessage =
@@ -275,5 +272,13 @@ export function useQuickCommands({ client, enabled, readProjectSetups }: Args): 
           ? t('session.useQuickCommands.loadFailed', 'Failed to load quick commands')
           : t('session.useQuickCommands.saveFailed', 'Failed to save quick command')))
 
-  return { commands, projectSetups, loading, ready, error: errorMessage, persist }
+  return {
+    commands,
+    projectSetups,
+    loading,
+    ready: enabled && ready,
+    error: errorMessage,
+    persist,
+    retry: enabled && error?.kind === 'loadFailed' ? retry : null
+  }
 }

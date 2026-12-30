@@ -1,8 +1,8 @@
+import { useQuickCommandEditor, type QuickCommandSession } from './quick-command-recovery'
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { ConfirmContent } from '../../components/sheets/ConfirmModal'
-import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import {
   LOCAL_EXECUTION_HOST_ID,
   normalizeExecutionHostId
@@ -17,15 +17,12 @@ import {
   createEmptyQuickCommandDraft,
   draftToQuickCommand,
   isQuickCommandDraftValid,
-  quickCommandToDraft,
-  type QuickCommandDraft
+  quickCommandToDraft
 } from './quick-command-draft'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 
-type Props = {
-  visible: boolean
-  onClose: () => void
-  client: RpcClient | null
+type Props = QuickCommandSession & {
+  available: boolean
   repoId: string | null
   repoName: string | null
   executionHostId: string | null
@@ -33,38 +30,40 @@ type Props = {
   onLaunch: (command: TerminalQuickCommand) => boolean
 }
 
-type EditorDraft = QuickCommandDraft & { initial: QuickCommandDraft }
-type SheetView = 'list' | 'editor' | 'agent' | 'delete'
-
-export function QuickCommandsSheet({
-  visible,
-  onClose,
-  client,
-  repoId,
-  repoName,
-  executionHostId,
-  agentPromptMaxLength,
-  onLaunch
-}: Props) {
-  const t = useMobileTranslation()
-  const { commands, projectSetups, loading, ready, error, persist } = useQuickCommands({
+export function QuickCommandsSheet(props: Props) {
+  const {
+    visible,
+    available,
+    setVisible,
     client,
-    enabled: visible,
+    repoId,
+    repoName,
+    executionHostId,
+    agentPromptMaxLength,
+    onLaunch
+  } = props
+  const t = useMobileTranslation()
+  const { commands, projectSetups, loading, ready, error, persist, retry } = useQuickCommands({
+    client,
+    enabled: visible && available,
     readProjectSetups: repoId !== null
   })
   const targetHostId = normalizeExecutionHostId(executionHostId) ?? LOCAL_EXECUTION_HOST_ID
-  const [view, setView] = useState<SheetView>('list')
+  const { view, setView, draft, setDraft, sentCommandIdRef, restoring } =
+    useQuickCommandEditor(props)
   const [query, setQuery] = useState('')
-  const [draft, setDraft] = useState<EditorDraft | null>(null)
   const [deleting, setDeleting] = useState<TerminalQuickCommand | null>(null)
   const [saving, setSaving] = useState(false)
   const saveOwnerRef = useRef<symbol | null>(null)
   const draftRevisionRef = useRef(0)
   const editorGenerationRef = useRef(0)
-  const sentCommandIdRef = useRef<string | null>(null)
 
+  const editing = draft !== null
   const previousSurface = useRef({ visible, client, repoId })
   useLayoutEffect(() => {
+    if (visible && !available && !editing) {
+      setVisible(false)
+    }
     const contextChanged =
       previousSurface.current.client !== client || previousSurface.current.repoId !== repoId
     if (visible !== previousSurface.current.visible || contextChanged) {
@@ -75,13 +74,14 @@ export function QuickCommandsSheet({
         saveOwnerRef.current = null
         setSaving(false)
       }
-      if (visible || contextChanged) {
+      if (contextChanged || (visible && !restoring.current)) {
         setView('list')
         setQuery('')
         setDraft(null)
       }
+      restoring.current = false
     }
-  }, [visible, client, repoId])
+  }, [visible, available, editing, client, repoId, setVisible, restoring])
 
   const scoped = useMemo(() => {
     const matching = commands.filter((command) =>
@@ -121,7 +121,7 @@ export function QuickCommandsSheet({
 
   const handleLaunch = (command: TerminalQuickCommand) => {
     if (onLaunch(command)) {
-      onClose()
+      setVisible(false)
     }
   }
 
@@ -133,7 +133,7 @@ export function QuickCommandsSheet({
   }
 
   const handleSave = async () => {
-    if (!draft || saveOwnerRef.current !== null) {
+    if (!draft || !ready || saveOwnerRef.current !== null) {
       return
     }
     const built = draftToQuickCommand(
@@ -190,18 +190,24 @@ export function QuickCommandsSheet({
     )
 
   return (
-    <BottomDrawer visible={visible} dismissible={!hasUnsavedText} onClose={onClose}>
+    <BottomDrawer visible={visible} dismissible={!hasUnsavedText} onClose={() => setVisible(false)}>
       {/* Validation scans the whole prompt, so a hidden sheet skips it. */}
       {visible && view === 'editor' && draft ? (
         <SheetHeader
           title={title}
           leading={{ label: t('common.cancel', 'Cancel'), onPress: backToList }}
-          trailing={{
-            label: draft.id ? t('common.save', 'Save') : t('session.quickCommandsSheet.add', 'Add'),
-            onPress: () => void handleSave(),
-            disabled: !isQuickCommandDraftValid(draft, agentPromptMaxLength) || !ready,
-            busy: saving
-          }}
+          trailing={
+            retry
+              ? { label: t('common.retry', 'Retry'), onPress: retry }
+              : {
+                  label: draft.id
+                    ? t('common.save', 'Save')
+                    : t('session.quickCommandsSheet.add', 'Add'),
+                  onPress: () => void handleSave(),
+                  disabled: !ready || !isQuickCommandDraftValid(draft, agentPromptMaxLength),
+                  busy: saving
+                }
+          }
         />
       ) : view === 'agent' ? (
         <SheetHeader
