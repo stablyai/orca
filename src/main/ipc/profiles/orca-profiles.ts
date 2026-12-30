@@ -42,7 +42,10 @@ const ORCA_PROFILE_ACTION_IPC_CHANNELS = [
   ...ORCA_ACCOUNT_SESSION_CHANNELS
 ] as const
 
-type ProfileActions = RegisterOrcaProfileHandlersOptions & { store: Store }
+type ProfileActions = RegisterOrcaProfileHandlersOptions & {
+  store: Store
+  canDecodeAvatar: (bytes: Buffer) => boolean
+}
 type IsTrusted = (event: Parameters<IpcHandleListener>[0]) => boolean
 
 export function registerDesktopOrcaProfileHandlers(
@@ -68,7 +71,8 @@ export function registerOrcaProfileHandlers(
 
   const avatar = new OrcaAccountAvatarStore(
     () => orcaAccount.avatarWriteSession(),
-    getProfileUserDataPath
+    getProfileUserDataPath,
+    profiles?.canDecodeAvatar ?? 'checked-by-forwarder'
   )
   ipc.handle('orcaProfiles:readAvatar', (event) => (isTrusted(event) ? avatar.read() : null))
   ipc.handle('orcaProfiles:beginAvatar', (event, version: string) =>

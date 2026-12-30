@@ -1,6 +1,7 @@
 import {
   BrowserWindow,
   ipcMain,
+  nativeImage,
   type IpcMainEvent,
   type IpcMainInvokeEvent,
   type WebContents
@@ -12,7 +13,8 @@ import {
   isBackendRuntimeControlInvokeChannel
 } from '../../../shared/backend/backend-control-lane'
 import { BACKEND_FILESYSTEM_UNINTERRUPTED_WRITE_CHANNELS } from '../../../shared/backend/backend-filesystem-ipc-channels'
-import { ORCA_ACCOUNT_AVATAR_CHANNELS } from '../../../shared/backend/backend-orca-profiles-ipc-channels'
+import { ORCA_ACCOUNT_AVATAR_CHANNELS } from '#shared/backend/backend-orca-profiles-ipc-channels'
+import { accountAvatarBytes } from '../../orca-profiles/orca-account-avatar'
 import {
   BACKEND_CORE_IPC_INVOKE_CHANNELS,
   BACKEND_RENDERER_NOTIFY_CHANNELS,
@@ -180,13 +182,18 @@ export function createBackendCoreIpcForwarder(
   ): Promise<unknown> => {
     const senderWindow = resolveCoreSenderWindow(event.sender, channel)
     // A sender can outlive its window registration. Never reuse earlier trust for account data.
-    if (
-      ORCA_ACCOUNT_AVATAR_CHANNELS.some((name) => name === channel) &&
-      (!senderWindow || !event.senderFrame || event.sender.getType() !== 'window')
-    ) {
-      return channel === 'orcaProfiles:readAvatar' || channel === 'orcaProfiles:beginAvatar'
-        ? null
-        : false
+    if (ORCA_ACCOUNT_AVATAR_CHANNELS.some((name) => name === channel)) {
+      if (!senderWindow || !event.senderFrame || event.sender.getType() !== 'window') {
+        return channel === 'orcaProfiles:readAvatar' || channel === 'orcaProfiles:beginAvatar'
+          ? null
+          : false
+      }
+      if (channel === 'orcaProfiles:saveAvatar') {
+        const bytes = accountAvatarBytes(args[1])
+        if (!bytes || nativeImage.createFromBuffer(bytes).isEmpty()) {
+          return false
+        }
+      }
     }
     if (
       (channel === 'orcaProfiles:accountDeletionPreview' ||

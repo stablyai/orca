@@ -6,7 +6,6 @@ import { readPngDimensions } from '#shared/file-preview/raster-image-dimensions'
 import { ACCOUNT_AVATAR_SIZE, accountAvatarKey } from '#shared/orca-profiles/account-avatar'
 import type { OrcaAccountAvatarSnapshot } from '#shared/orca-profiles/orca-profiles'
 import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
-import { decodePngRgba } from '../browser/cdp/commands/cdp-png-codec'
 
 export type OrcaAccountAvatarSession = {
   userId: string
@@ -41,6 +40,18 @@ function validThumbnail(bytes: Buffer): boolean {
     size?.width === ACCOUNT_AVATAR_SIZE &&
     size.height === ACCOUNT_AVATAR_SIZE
   )
+}
+
+export function accountAvatarBytes(src: unknown): Buffer | null {
+  if (
+    typeof src !== 'string' ||
+    src.length > PREFIX.length + Math.ceil(MAX_BYTES / 3) * 4 ||
+    !src.startsWith(PREFIX)
+  ) {
+    return null
+  }
+  const bytes = Buffer.from(src.slice(PREFIX.length), 'base64')
+  return validThumbnail(bytes) ? bytes : null
 }
 
 // Keep the session check and rename dispatch in one turn, including after a Windows lock.
@@ -88,7 +99,8 @@ export class OrcaAccountAvatarStore {
 
   constructor(
     private readonly session: () => OrcaAccountAvatarSession | null,
-    private readonly userDataPath: () => string
+    private readonly userDataPath: () => string,
+    private readonly decode: ((bytes: Buffer) => boolean) | 'checked-by-forwarder'
   ) {}
 
   private current() {
@@ -150,23 +162,8 @@ export class OrcaAccountAvatarStore {
     ) {
       return false
     }
-    if (
-      typeof src !== 'string' ||
-      src.length > PREFIX.length + Math.ceil(MAX_BYTES / 3) * 4 ||
-      !src.startsWith(PREFIX)
-    ) {
-      return false
-    }
-    const bytes = Buffer.from(src.slice(PREFIX.length), 'base64')
-    if (!validThumbnail(bytes)) {
-      return false
-    }
-    try {
-      const { width, height } = decodePngRgba(bytes)
-      if (width !== ACCOUNT_AVATAR_SIZE || height !== ACCOUNT_AVATAR_SIZE) {
-        return false
-      }
-    } catch {
+    const bytes = accountAvatarBytes(src)
+    if (!bytes || (this.decode !== 'checked-by-forwarder' && !this.decode(bytes))) {
       return false
     }
     return runKeyedSerializedOperation(this.queues, current.name, async () => {

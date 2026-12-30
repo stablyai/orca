@@ -3,6 +3,7 @@ import { readdir, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { decodePngRgba } from '../browser/cdp/commands/cdp-png-codec'
 import { getOrcaCloudAuthConfig } from './cloud-auth/profile-cloud-auth-config'
 import type * as ProfileCloudClient from './cloud-auth/profile-cloud-client'
 import { beginCloudConnectAttempt } from './cloud-auth/profile-cloud-connect-attempts'
@@ -83,7 +84,15 @@ describe('local account pictures', () => {
       accountBoundLinks: { profileId: () => profileId, refusal: () => null }
     })
     const session = () => account.avatarWriteSession()
-    const open = () => new OrcaAccountAvatarStore(session, () => userDataPath)
+    const canDecode = (bytes: Buffer) => {
+      try {
+        decodePngRgba(bytes)
+        return true
+      } catch {
+        return false
+      }
+    }
+    const open = () => new OrcaAccountAvatarStore(session, () => userDataPath, canDecode)
     const store = open()
     const version = async () => {
       const current = await store.read()
