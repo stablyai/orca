@@ -32092,7 +32092,7 @@
       "mentionLabelChatUnavailable": "Erwähnter Bot: {{name}}, Chat nicht verfügbar",
       "mentionOwnChats": "Deine anderen Chats",
       "mentionLabelChat": "Erwähnter Bot: {{name}}, Chat",
-      "notStartedOver": "Ich arbeite noch an deiner letzten Anfrage oder warte auf deine Antwort. Sende danach noch einmal !new.",
+      "notStartedOver": "Die letzte Anfrage läuft noch oder wartet auf eine Antwort. Sende danach noch einmal !new.",
       "startedOver": "Neuer Chat gestartet."
     },
     "newChatWithAgent": "Neuer Chat mit {{name}} · {{agent}}",

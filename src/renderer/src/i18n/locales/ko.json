@@ -32247,7 +32247,7 @@
       "mentionLabelChatUnavailable": "멘션된 봇: {{name}}, 채팅을 사용할 수 없음",
       "mentionOwnChats": "내 다른 채팅",
       "mentionLabelChat": "멘션된 봇: {{name}}, 채팅",
-      "notStartedOver": "아직 이전 요청을 처리 중이거나 답변을 기다리고 있습니다. 끝난 뒤 !new를 다시 보내 주세요.",
+      "notStartedOver": "이전 요청을 처리 중이거나 답변을 기다리는 중입니다. 끝난 뒤 !new를 다시 보내 주세요.",
       "startedOver": "새 채팅을 시작했습니다."
     },
     "newChatWithAgent": "{{name}}과(와) 새 채팅 · {{agent}}",

@@ -36038,7 +36038,7 @@
       "mentionLabelChatUnavailable": "Bot mencionado: {{name}}, chat indisponível",
       "mentionOwnChats": "Seus outros chats",
       "mentionLabelChat": "Bot mencionado: {{name}}, chat",
-      "notStartedOver": "Ainda estou trabalhando no seu último pedido ou aguardando sua resposta. Depois disso, envie !new de novo.",
+      "notStartedOver": "O último pedido ainda está em andamento ou aguardando uma resposta. Depois disso, envie !new de novo.",
       "startedOver": "Novo chat iniciado."
     },
     "newChatWithAgent": "Novo chat com {{name}} · {{agent}}",

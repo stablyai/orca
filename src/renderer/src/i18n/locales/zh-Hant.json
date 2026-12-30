@@ -32136,7 +32136,7 @@
       "mentionLabelChatUnavailable": "已提及 bot：{{name}}，聊天無法使用",
       "mentionOwnChats": "你的其他聊天",
       "mentionLabelChat": "已提及 bot：{{name}}，聊天",
-      "notStartedOver": "我還在處理你的上一個請求，或在等你的回覆。之後請再次傳送 !new。",
+      "notStartedOver": "上一個請求仍在處理，或正在等待回覆。之後請再次傳送 !new。",
       "startedOver": "已開始新聊天。"
     },
     "newChatWithAgent": "與 {{name}} 的新聊天 · {{agent}}",

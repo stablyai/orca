@@ -32863,7 +32863,7 @@
       "mentionLabelChatUnavailable": "Bot mencionado: {{name}}, chat no disponible",
       "mentionOwnChats": "Tus otros chats",
       "mentionLabelChat": "Bot mencionado: {{name}}, chat",
-      "notStartedOver": "Sigo trabajando en tu última solicitud o esperando tu respuesta. Después, envía !new otra vez.",
+      "notStartedOver": "La última solicitud sigue en curso o espera una respuesta. Después, envía !new otra vez.",
       "startedOver": "Nuevo chat iniciado."
     },
     "newChatWithAgent": "Nuevo chat con {{name}} · {{agent}}",

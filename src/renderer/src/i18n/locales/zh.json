@@ -33593,7 +33593,7 @@
       "mentionLabelChatUnavailable": "提及的 bot：{{name}}，聊天不可用",
       "mentionOwnChats": "你的其他聊天",
       "mentionLabelChat": "提及的 bot：{{name}}，聊天",
-      "notStartedOver": "我还在处理你的上一个请求，或在等你的回复。之后请再次发送 !new。",
+      "notStartedOver": "上一个请求仍在处理，或正在等待回复。之后请再次发送 !new。",
       "startedOver": "已开始新聊天。"
     },
     "accessRequest": {

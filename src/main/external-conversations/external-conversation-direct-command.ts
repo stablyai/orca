@@ -71,7 +71,7 @@ export const answerStartOver = (
     prose: held
       ? translateMain(
           'bots.chat.notStartedOver',
-          'I’m still working on your last request or waiting for your answer. Send !new again after that.'
+          'Still working on the last request or waiting for an answer. Send !new again after that.'
         )
       : translateMain('bots.chat.startedOver', 'New chat started.'),
     filledAt: Date.now(),

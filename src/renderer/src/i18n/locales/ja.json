@@ -32288,7 +32288,7 @@
       "mentionLabelChatUnavailable": "メンションされたボット: {{name}}、チャットを利用できません",
       "mentionOwnChats": "自分のほかのチャット",
       "mentionLabelChat": "メンションされたボット: {{name}}、チャット",
-      "notStartedOver": "前の依頼に取り組んでいるか、回答をお待ちしています。それが済んでから、もう一度 !new を送信してください。",
+      "notStartedOver": "前の依頼を処理中か、回答待ちです。それが済んでから、もう一度 !new を送信してください。",
       "startedOver": "新しいチャットを開始しました。"
     },
     "newChatWithAgent": "{{name}} との新規チャット · {{agent}}",

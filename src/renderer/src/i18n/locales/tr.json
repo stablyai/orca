@@ -34773,7 +34773,7 @@
       "mentionLabelChatUnavailable": "Bahsedilen bot: {{name}} · Sohbet kullanılamıyor",
       "mentionOwnChats": "Diğer sohbetleriniz",
       "mentionLabelChat": "Bahsedilen bot: {{name}} · Sohbet",
-      "notStartedOver": "Hâlâ son isteğiniz üzerinde çalışıyorum veya yanıtınızı bekliyorum. Bundan sonra !new komutunu tekrar gönderin.",
+      "notStartedOver": "Son istek hâlâ işleniyor veya yanıt bekliyor. Bundan sonra !new komutunu tekrar gönderin.",
       "startedOver": "Yeni sohbet başlatıldı."
     },
     "newChatWithAgent": "{{name}} ile yeni sohbet · {{agent}}",
