@@ -283,6 +283,12 @@ export const SKILL_INSTALL_PROVIDERS = Object.freeze([
     displayName: 'Reasonix',
     globalSegments: null,
     workspaceSegments: null
+  },
+  {
+    id: 'arkloop',
+    displayName: 'ArkLoop',
+    globalSegments: null,
+    workspaceSegments: null
   }
 ] satisfies SkillInstallProviderEntry[])
 

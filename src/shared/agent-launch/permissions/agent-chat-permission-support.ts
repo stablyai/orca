@@ -60,7 +60,8 @@ export const NATIVE_CHAT_AGENTS = [
   'muse',
   'dsh',
   'qoder-cn',
-  'zcode'
+  'zcode',
+  'arkloop'
 ] as const
 
 export type NativeChatAgent = (typeof NATIVE_CHAT_AGENTS)[number]
@@ -105,7 +106,8 @@ const AGENT_CHAT_PERMISSION_MODES_BY_AGENT: Record<
   dsh: ACP_CHAT_PERMISSION_MODES,
   'qoder-cn': ACP_CHAT_PERMISSION_MODES,
   // ZCode native modes: build (ask), edit (accept-edits), yolo (full-access); auto is reserved/unimplemented.
-  zcode: EDIT_ACCEPTING_CHAT_PERMISSION_MODES
+  zcode: EDIT_ACCEPTING_CHAT_PERMISSION_MODES,
+  arkloop: ACP_CHAT_PERMISSION_MODES
 }
 
 // Built once so a caller comparing supports by identity sees one per agent, as with the full table.
