@@ -1,4 +1,5 @@
 import React from 'react'
+import { defaultFilter } from 'cmdk'
 import { Check, ChevronsUpDown, GitBranch, RotateCw, Star } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
@@ -29,6 +30,11 @@ import { useTranslate } from '@/i18n/use-translate'
 import { FilePathCursorTooltip } from '@/components/file-actions/file-path-cursor-tooltip'
 
 const DEFAULT_VALUE = '__project_default__'
+
+function filterBranch(value: string, search: string, keywords?: string[]): number {
+  const trimmedSearch = search.trim()
+  return trimmedSearch ? defaultFilter(value, trimmedSearch, keywords) : 1
+}
 
 function createBranchOptions(
   effectiveDefault: string | null,
@@ -259,7 +265,7 @@ export function CreateFromPicker({
               focusSearchInput()
             }}
           >
-            <Command>
+            <Command filter={filterBranch}>
               <CommandInput
                 ref={setInputNode}
                 value={query}
