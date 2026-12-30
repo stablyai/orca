@@ -199,7 +199,7 @@ export function MobileBotPanel(props: {
     refresh: props.routeBot.refresh,
     online: props.online
   })
-  const moves = useBotItemMoves({ client: props.client, hostName: props.hostName, showToast })
+  const moves = useBotItemMoves({ ...props, showToast })
   // A write the host took ends the selection it came from.
   const clearOnWrite = (ok: boolean): boolean => {
     if (ok) {
@@ -286,6 +286,7 @@ export function MobileBotPanel(props: {
             connector: showSettings
           }}
           client={props.client}
+          panelShown={props.shown}
           listVisible={props.shown && pager.page === null}
           showToast={showToast}
         />

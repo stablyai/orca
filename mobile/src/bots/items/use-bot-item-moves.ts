@@ -27,10 +27,12 @@ type BotItemMoves = {
 
 export function useBotItemMoves({
   client,
+  hostKey,
   hostName,
   showToast
 }: {
   client: RpcClient | null
+  hostKey: string
   hostName: string
   showToast: (toast: string | ToastContent) => void
 }): BotItemMoves {
@@ -59,7 +61,7 @@ export function useBotItemMoves({
         cancelTakesNoReason
       )
     if (client && (to === 'done' || to === 'canceled')) {
-      const { undo } = holdItemsClose(items, to, async () => {
+      const { undo } = holdItemsClose(hostKey, items, to, async () => {
         const outcome = await write(client)
         if (outcome.kind === 'done') {
           return null

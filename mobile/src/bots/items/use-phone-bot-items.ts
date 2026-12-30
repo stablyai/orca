@@ -234,14 +234,18 @@ export function usePhoneBotItems({
     return { items: next.items, more: next.cursor !== null }
   }, [client, read, cursor, hostKey, botId, chatIds, key])
 
-  const closes = useHeldItemCloses(read?.items ?? [])
+  const closes = useHeldItemCloses(hostKey)
   const shownRead = useMemo(() => read && readWithHeldCloses(read, closes), [read, closes])
+  const closedPages = useMemo(
+    () => (ownPages?.items ?? []).map((item) => withHeldClose(item, closes)),
+    [ownPages?.items, closes]
+  )
   return {
     read: shownRead,
     landed: landedKey === key,
     noteSeen,
     // While the depth is read again, the old rows stay up.
-    items: ownPages?.items ?? [],
+    items: closedPages,
     error: status?.key === key ? status.error : failedFirst?.key === key ? failedFirst.error : null,
     retry: () => setAttempt((value) => value + 1),
     currentReads:

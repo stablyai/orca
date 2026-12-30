@@ -3,6 +3,7 @@
 import {
   Children,
   createContext,
+  Fragment,
   isValidElement,
   useContext,
   useEffect,
@@ -83,16 +84,22 @@ export function TouchedList({
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const [list] = useState<TouchedList>(() => {
     const openedAt = Date.now()
+    const touch = createTouch()
     const moved = (): void => {
       clearTimeout(timer.current)
       timer.current = setTimeout(() => {
         timer.current = undefined
-        setMoving(false)
+        // A tap that began in the wait lands on nothing too.
+        touch.whenLifted(() => {
+          if (timer.current === undefined) {
+            setMoving(false)
+          }
+        })
       }, AIM_MS)
       setMoving(true)
     }
     return {
-      ...createTouch(),
+      ...touch,
       opening: () => Date.now() - openedAt < OPENING_MS,
       moved,
       resized: () => {
@@ -121,7 +128,8 @@ export function TouchedList({
   )
 }
 
-type Placed = { id: string; phase: FoldPhase }
+/** `life`: up by one each time it comes back mid-fold, so it starts over instead of as it was left. */
+type Placed = { id: string; phase: FoldPhase; life: number }
 
 /** `keys` in their new order, each row that left folding where it was. `reduced`: it goes at once, or
  *  a row that takes its place would first be drawn above its space. */
@@ -131,12 +139,14 @@ function placeRows(
   still: boolean,
   reduced: boolean
 ): Placed[] {
-  const known = new Set(last.map(({ id }) => id))
+  const known = new Map(last.map((row) => [row.id, row]))
   const present = new Set(keys)
   let arriving = 0
   const next = keys.map((id): Placed => {
-    const arrives = !still && !known.has(id) && arriving++ < FOLD_ANIMATED_ROWS
-    return { id, phase: arrives ? 'unfolding' : 'shown' }
+    const row = known.get(id)
+    const arrives = !still && !row && arriving++ < FOLD_ANIMATED_ROWS
+    const life = row ? row.life + (row.phase === 'folding' ? 1 : 0) : 0
+    return { id, phase: arrives ? 'unfolding' : 'shown', life }
   })
   if (still || reduced) {
     return next
@@ -149,9 +159,9 @@ function placeRows(
   )
   let at = next.length
   for (let index = last.length - 1; index >= 0; index -= 1) {
-    const { id } = last[index]!
+    const { id, life } = last[index]!
     if (leaving.has(id)) {
-      next.splice(at, 0, { id, phase: 'folding' })
+      next.splice(at, 0, { id, phase: 'folding', life })
     } else if (present.has(id)) {
       at = next.findIndex((row) => row.id === id)
     }
@@ -234,12 +244,18 @@ export function useMovingRows(
     )
     return () => clearTimeout(settle)
   }, [placed])
-  return shown.rows.flatMap(({ id, phase }) => {
+  return shown.rows.flatMap(({ id, phase, life }) => {
     const row = drawing.get(id)
     return row
       ? [
-          <FoldRow key={id} {...{ phase, reduced, room }} watched={room !== undefined}>
-            {row}
+          // What left can wait for a finger to lift before it folds, and takes no tap meanwhile.
+          <FoldRow
+            key={id}
+            {...{ phase, reduced, room }}
+            watched={room !== undefined}
+            gone={!rows.has(id)}
+          >
+            <Fragment key={life}>{row}</Fragment>
           </FoldRow>
         ]
       : []

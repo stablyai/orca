@@ -35,7 +35,7 @@ describe('held Needs you answers', () => {
     holdNeedsYouAnswer('chat:d', 'Yes', send('failed', 'offline'))
     expect(first.undo()).toBe(true)
     // A close goes before any later write to its item, and not twice.
-    holdItemsClose([], 'canceled', send('closed'))
+    holdItemsClose('host', [], 'canceled', send('closed'))
     await sendHeldCloses()
     await flushNeedsYouAnswers()
     await flushNeedsYouAnswers()

@@ -140,6 +140,7 @@ const REDUCED_FOLD = cssTransition(['opacity'], foldMs(true), SHEET_CURVE)
 export function FoldRow({
   phase,
   reduced,
+  gone = false,
   watched = false,
   room,
   onOpens,
@@ -147,6 +148,8 @@ export function FoldRow({
 }: {
   phase: FoldPhase
   reduced: boolean
+  /** It has left its list and is only drawn until it can fold. */
+  gone?: boolean
   /** Its content changes while it stands or is shut: it folds from the height on screen and opens to
    *  the one it has by then. */
   watched?: boolean
@@ -220,14 +223,14 @@ export function FoldRow({
         reduced || (!shut && natural === 0) ? null : { height: shut ? 0 : height }
       ]
     : null
-  const folding = phase === 'folding'
+  const inert = gone || phase === 'folding'
   return (
     <MotionView
       style={fits ? [styles.fits, frameStyle] : frameStyle}
-      pointerEvents={folding ? 'none' : undefined}
-      accessibilityElementsHidden={folding}
-      importantForAccessibility={folding ? 'no-hide-descendants' : 'auto'}
-      aria-hidden={folding}
+      pointerEvents={inert ? 'none' : undefined}
+      accessibilityElementsHidden={inert}
+      importantForAccessibility={inert ? 'no-hide-descendants' : 'auto'}
+      aria-hidden={inert}
     >
       <View
         ref={contentRef}

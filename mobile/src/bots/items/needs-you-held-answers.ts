@@ -41,14 +41,10 @@ export type NeedsYouWorkerTarget = { coordinator: string; dispatchId: string }
 /** An answer that can still be taken back, for the line in its row's place. */
 export type HeldNeedsYouLine = { id: string; says: string; undo: () => boolean }
 
-/** How a close held here leaves its item. `landed`: the host took it, so only reads from before then,
- *  the ones `seen` names by their last event, still show it open. */
-type HeldItemClose = {
-  status: 'done' | 'canceled'
-  at: number
-  landed: boolean
-  seen: Set<string>
-}
+/** How a close held here leaves its item. `landed`: its number among the closes the host took; a read
+ *  asked for before then still says open. */
+type HeldItemClose = { status: 'done' | 'canceled'; at: number; landed: number | null }
+/** One host's, by item: two hosts can hold the same ids. */
 export type HeldItemCloses = ReadonlyMap<string, HeldItemClose>
 
 type Entry = {
@@ -58,7 +54,7 @@ type Entry = {
   timer?: ReturnType<typeof setTimeout>
   workerApproval?: HeldWorkerApproval
   line?: HeldNeedsYouLine
-  close?: HeldItemClose & { uids: readonly string[] }
+  close?: HeldItemClose & { hostKey: string; uids: readonly string[] }
 }
 
 type HeldSnapshot = {
@@ -77,10 +73,15 @@ const EMPTY_STRING_SET: ReadonlySet<string> = new Set()
 const NO_CLOSES: HeldItemCloses = new Map()
 const entries = new Map<string, Entry>()
 let heldSnapshot: HeldSnapshot = { direct: new Set(), workerApprovals: new Map(), lines: new Map() }
-let heldCloses = NO_CLOSES
+let heldCloses: ReadonlyMap<string, HeldItemCloses> = new Map()
+let held = 0
+let landings = 0
+// The closes that had landed as each item was asked for, noted while any is held.
+const landedByRead = new WeakMap<BotItem, number>()
 let heldCoordinators: readonly string[] = []
 const listeners = createListenerSet()
 const inFlight = new Set<Promise<void>>()
+const closesInFlight = new Set<Promise<void>>()
 let appState: unknown
 let pendingOpen: (() => void) | null = null
 // The lists showing, latest last; a failure while none shows waits.
@@ -91,15 +92,17 @@ function changed(): void {
   const direct = new Set<string>()
   const workerApprovals = new Map<string, Set<string>>()
   const lines = new Map<string, HeldNeedsYouLine[]>()
-  const closes = new Map<string, HeldItemClose>()
+  const closes = new Map<string, Map<string, HeldItemClose>>()
   const coordinators = new Set<string>()
   for (const { askKey, sent, line, workerApproval, close } of entries.values()) {
     if (line && !sent) {
       lines.set(askKey, [...(lines.get(askKey) ?? []), line])
     }
     if (close) {
+      const ofHost = closes.get(close.hostKey) ?? new Map<string, HeldItemClose>()
+      closes.set(close.hostKey, ofHost)
       for (const uid of close.uids) {
-        closes.set(uid, { ...close })
+        ofHost.set(uid, { ...close })
       }
     } else if (workerApproval) {
       let ids = workerApprovals.get(askKey)
@@ -114,7 +117,7 @@ function changed(): void {
     }
   }
   heldSnapshot = { direct, workerApprovals, lines }
-  heldCloses = closes.size === 0 ? NO_CLOSES : closes
+  heldCloses = closes
   const nextCoordinators = [...coordinators]
   if (
     nextCoordinators.length !== heldCoordinators.length ||
@@ -148,7 +151,7 @@ function commit(entryKey: string, entry: Entry): void {
     .then((failure) => {
       if (failure === null) {
         if (entry.close) {
-          entry.close.landed = true
+          entry.close.landed = ++landings
           changed()
         }
         entry.timer = setTimeout(() => drop(entryKey, entry), SENT_HIDE_MS)
@@ -161,8 +164,14 @@ function commit(entryKey: string, entry: Entry): void {
         }
       }
     })
-    .finally(() => inFlight.delete(sending))
+    .finally(() => {
+      inFlight.delete(sending)
+      closesInFlight.delete(sending)
+    })
   inFlight.add(sending)
+  if (entry.close) {
+    closesInFlight.add(sending)
+  }
 }
 
 /** Sends every held answer now; resolves once every send in flight has settled. */
@@ -174,7 +183,7 @@ export function flushNeedsYouAnswers(): Promise<void> {
 /** Sends the close still held, so a later write to its items lands on top of it. */
 export async function sendHeldCloses(): Promise<void> {
   entries.forEach((entry, entryKey) => entry.close && commit(entryKey, entry))
-  await Promise.all(inFlight)
+  await Promise.all(closesInFlight)
 }
 
 function hold(entryKey: string, entry: Entry): void {
@@ -212,6 +221,7 @@ export function holdNeedsYouAnswer(
 
 /** Closes items here at once and tells the host once the toast's Undo has passed. */
 export function holdItemsClose(
+  hostKey: string,
   items: readonly BotItem[],
   status: HeldItemClose['status'],
   send: NeedsYouSend
@@ -219,9 +229,9 @@ export function holdItemsClose(
   // Its toast takes the place of the last close's, and that one's Undo with it.
   void sendHeldCloses()
   const uids = items.map(({ uid }) => uid)
-  const id = `close:${uids.join()}`
-  const seen = new Set(items.map(({ lastEventId }) => lastEventId))
-  const close = { uids, status, at: Date.now(), landed: false, seen }
+  // Its own entry each time: the last close of the same items can still be on its way.
+  const id = `close:${++held}`
+  const close = { hostKey, uids, status, at: Date.now(), landed: null }
   const entry: Entry = { askKey: id, sent: false, send, close }
   hold(id, entry)
   return { undo: () => !entry.sent && drop(id, entry) }
@@ -230,22 +240,23 @@ export function holdItemsClose(
 /** The item as a close held here leaves it, until a read past the close says how it stands. */
 export function withHeldClose(item: BotItem, closes: HeldItemCloses): BotItem {
   const close = closes.get(item.uid)
-  return close && (!close.landed || close.seen.has(item.lastEventId))
+  return close && (close.landed === null || (landedByRead.get(item) ?? 0) < close.landed)
     ? { ...item, status: close.status, closedAt: close.at, lastActivityAt: close.at }
     : item
 }
 
-/** `items`: as the host last said they stand. */
-export function useHeldItemCloses(items: readonly BotItem[]): HeldItemCloses {
-  const read = () => heldCloses
-  useEffect(() => {
-    for (const { uid, lastEventId } of heldCloses.size > 0 ? items : []) {
-      const close = heldCloses.get(uid)
-      if (close && !close.landed) {
-        close.seen.add(lastEventId)
-      }
+/** Call as a read of items starts, and the result with what it brought. */
+export function noteItemsRead(): (items: readonly BotItem[]) => void {
+  const landed = heldCloses.size > 0 ? landings : 0
+  return (items) => {
+    if (landed > 0) {
+      items.forEach((item) => landedByRead.set(item, landed))
     }
-  })
+  }
+}
+
+export function useHeldItemCloses(hostKey: string): HeldItemCloses {
+  const read = () => heldCloses.get(hostKey) ?? NO_CLOSES
   return useSyncExternalStore(listeners.subscribe, read, read)
 }
 
