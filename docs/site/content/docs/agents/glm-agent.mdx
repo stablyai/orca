@@ -7,12 +7,13 @@ import { Callout } from '@/components/docs/prose'
 
 GLM-5.4 works in Orca through the agent harness you already use. Configure GLM-5.4 in Claude Code, OpenCode, Cline, Kilo Code, Roo Code, Droid, OpenClaw, or another CLI agent, then launch that agent from Orca's picker.
 
-Orca supplies the isolated worktree, terminal panes, browser tab, review flow, and session management. Your [Z.ai CodePlan subscription](https://z.ai/subscribe) and agent config supply the model access.
+Orca supplies the isolated worktree, terminal panes, browser tab, review flow, and session management. Your [Z.ai CodePlan subscription](https://z.ai/subscribe) or [Zhipu BigModel Coding Plan](https://docs.bigmodel.cn/cn/coding-plan/tool/others) and agent config supply the model access.
 
 <Callout title="Prerequisite">
-  You need an active [Z.ai CodePlan subscription](https://z.ai/subscribe) with GLM Coding Plan
-  access before configuring GLM-5.4 in an agent harness. OpenAI-compatible harnesses also need a
-  Z.ai API key. Orca does not include or resell GLM access.
+  You need an active [Z.ai CodePlan subscription](https://z.ai/subscribe) or [Zhipu BigModel
+  Coding Plan](https://docs.bigmodel.cn/cn/coding-plan/tool/others) before configuring GLM-5.4 in
+  an agent harness. OpenAI-compatible harnesses also need an API key for the platform you use.
+  Orca does not include or resell GLM access.
 </Callout>
 
 <Callout title="Source">
@@ -46,6 +47,10 @@ Claude Code reads model overrides from `~/.claude/settings.json`. To use GLM-5.4
 Use the `[1m]` suffix when you want GLM-5.4's 1M context variant, and keep `CLAUDE_CODE_AUTO_COMPACT_WINDOW` set to `1000000` so Claude Code's compaction window matches that context size. If Claude Code says the `[1m]` model does not exist, update Claude Code and try again.
 
 For coding tasks, Z.ai recommends setting Claude Code effort to `max` with `/effort`. Claude Code's lower effort settings map to GLM-5.4 low or high effort, while `xhigh`, `max`, and `ultracode` map to GLM-5.4 max effort.
+
+## Zhipu BigModel (mainland China)
+
+Z.AI and Zhipu BigModel are separate platforms with their own endpoints and API keys. If your GLM Coding Plan is on Zhipu BigModel, use its endpoints instead of the Z.AI ones above. For Claude Code, set `ANTHROPIC_BASE_URL` to `https://open.bigmodel.cn/api/anthropic` and use your Zhipu BigModel API key as `ANTHROPIC_AUTH_TOKEN`. For OpenAI-compatible harnesses, use `https://open.bigmodel.cn/api/coding/paas/v4`. See [Zhipu BigModel's coding-plan guide](https://docs.bigmodel.cn/cn/coding-plan/tool/others) for the current model names and setup steps.
 
 ## OpenCode, Cline, Kilo Code, Roo Code, and Droid
 
