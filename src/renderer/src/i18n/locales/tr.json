@@ -209,7 +209,9 @@
         "setAsideContainer": "Orca {{distro}} dağıtımını denetleyemedi: Orca orada bir kapsayıcıda da çalışıyor. Hiçbir şey değiştirilmedi. Orca’yı kapsayıcıda kapatıp yeniden deneyin.",
         "setAsideUnanswered": "Orca {{distro}} dağıtımını denetleyemedi: önceki sunucu net bir yanıt vermedi. Hiçbir şey değiştirilmedi. Orca’yı {{distro}} dağıtımına bağlı olduğu diğer her yerde kapatıp yeniden deneyin. Sorun sürerse Windows’ta `wsl --shutdown` komutunu çalıştırıp yeniden bağlanın. Bu, diğer tüm dağıtımları ve Docker Desktop’ı da durdurur.",
         "setAsideMoveFailed": "Orca {{distro}} dağıtımını denetleyemedi: eski dosyalar taşınamadı. Hiçbir şey değiştirilmedi. Diskin dolu veya salt okunur olmadığından emin olup yeniden deneyin.",
-        "setAsideUnfinished": "Orca {{distro}} dağıtımını denetleyemedi: denetim sırasında bir şey değişti. Hiçbir şey değiştirilmedi. Yeniden deneyin."
+        "setAsideUnfinished": "Orca {{distro}} dağıtımını denetleyemedi: denetim sırasında bir şey değişti. Hiçbir şey değiştirilmedi. Yeniden deneyin.",
+        "unrecordedServer": "{{distro}} dağıtımında başka bir Orca sunucusu çalışıyor ve Orca bu sunucunun güvenle kullanılabileceğini doğrulayamıyor. Orca başka bir yerden {{distro}} dağıtımına bağlıysa Orca’yı orada kapatıp yeniden deneyin. Bu işe yaramazsa {{distro}} dağıtımındaki çalışmanızı kaydedin, PowerShell’de `{{command}}` komutunu çalıştırın ve yeniden deneyin. Bu, {{distro}} dağıtımında çalışan her şeyi sonlandırır.",
+        "unrecordedServerBusy": "Orca bağlanmaya çalışırken {{distro}} dağıtımındaki Orca sunucusu değişiyordu. Biraz bekleyip yeniden deneyin."
       },
       "setAside": {
         "button": "Eski sunucu dosyalarını kenara al…",
@@ -9278,9 +9280,7 @@
           "confirmHost": "{{host}} üzerinde.",
           "confirmPermanent": "Bu işlem geri alınamaz.",
           "failed": "Beceriler silinemedi",
-          "hostUnavailable": "Seçili makineye ulaşılamadı. Yenileyin ve tekrar deneyin.",
           "hostUnresolved": "Bu becerilerin sahibi olan makine hala aranıyor.",
-          "hostUpdateRequired": "Becerileri silmek için seçili makinede Orca'yı güncelleyin.",
           "nothingOne": "Bu beceri buradan silinemez.",
           "placementSummaryParts": "{{roots}} genelinde {{parts}} kaldırır.",
           "placementJoin": " ve ",
@@ -18986,6 +18986,13 @@
             "createInProgress": "PR oluşturuluyor...",
             "workspaceHostUnresolved": "Çalışma alanının sunucusu çözümlenemedi. Çalışma alanını yenileyip tekrar deneyin.",
             "branchDiscoveryFailed": "Branch'ler keşfedilemedi."
+          },
+          "PullRequestCreateForm": {
+            "baseBranch": "Temel branch, {{value0}}",
+            "pushAndCreateDraft": "Push Yap ve Taslak {{value0}} Oluştur",
+            "createDraft": "Taslak {{value0}} Oluştur",
+            "generate": "Başlık ve açıklama oluştur",
+            "stop": "Başlık ve açıklama oluşturmayı durdur"
           }
         }
       },
@@ -20967,6 +20974,7 @@
           "stagedDiff": "{{name}} (stage edilen değişikliklerin diff'i)",
           "branchDiff": "{{name}} (branch diff'i)",
           "commitDiff": "{{name}} (commit diff'i)",
+          "pullRequestDiff": "{{name}} (PR #{{number}})",
           "diff": "{{name}} (diff)",
           "preview": "{{name}} (önizleme)",
           "allChanges": "Tüm Değişiklikler",
@@ -23875,6 +23883,7 @@
       },
       "notices": {
         "contextCleared": "Bağlam temizlendi",
+        "hook": "Kanca: {{reason}}",
         "compaction": "Bağlam sıkıştırıldı",
         "configurationWarning": "{{agent}}: Yapılandırma uyarısı. Ayrıntıları görüntüleyin.",
         "deprecationNotice": "{{agent}}: Kullanımdan kaldırma bildirimi. Ayrıntıları görüntüleyin.",
@@ -27717,6 +27726,10 @@
         "close": "Kapat",
         "closeAgent": "Ajanı kapat"
       }
+    },
+    "paneHeader": {
+      "split": "Böl",
+      "buttons": "Başlık düğmeleri"
     }
   },
   "dashboardPopout": {
@@ -34408,6 +34421,8 @@
       "answerTooOld": "{{app}} yanıtı bir gün içinde kabul etmedi. Yanıt Orca’da.",
       "answerMayMiss": "{{bot}} yanıtının bir bölümü {{app}} uygulamasında eksik olabilir",
       "answerUnsure": "{{app}} şu bölümü onaylamadı:",
+      "chatClosed": "Sohbete biri katıldı, bu yüzden bot artık orada okumuyor ve yazmıyor. Birlikte devam etmek için botla yeni bir grup oluşturun.",
+      "chatStopped": "{{bot}}, {{app}} içindeki bir doğrudan sohbette durdu",
       "webhookNeedsLook": "{{bot}} webhook’unun kontrol edilmesi gerekiyor",
       "webhookRefusals": "\"{{automation}}\" son 10 dakikada {{refused}} çağrıyı reddetti. Beklemiyorsanız duraklatın.",
       "webhookHourlyCap": "\"{{automation}}\" saatte {{limit}} çalıştırma sınırına ulaştı; diğer çağrılar bekliyor. Durdurmak için duraklatın.",
@@ -35665,7 +35680,8 @@
       "loginLost": "Kayıtlı oturum bilgileri artık yok. Devam etmek için yeniden bağlan.",
       "credentialsUnreadable": "{{host}} üzerindeki eklenti sohbet uygulamalarının kayıtlı oturum bilgileri okunamadı. Başka bir Orca kopyası kaydetmiş olabilir. Yeniden kurarsan, bu bilgisayardaki her ajan için hepsinin yeniden girilmesi gerekir.",
       "howToAsk": "<code>{{handle}}</code> botuna doğrudan mesaj gönderin veya bir grupta etiketleyin. Devam etmek için mesajlarını yanıtlayın.",
-      "says": "{{app}} diyor ki: {{text}}"
+      "says": "{{app}} diyor ki: {{text}}",
+      "codeExpired": "Kodun süresi doldu."
     },
     "lark": {
       "setup": {

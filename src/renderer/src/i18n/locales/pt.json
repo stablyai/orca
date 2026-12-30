@@ -773,7 +773,9 @@
         "setAsideContainer": "O Orca não conseguiu verificar {{distro}}: o Orca também está em execução em um contêiner lá. Nada foi alterado. Feche-o no contêiner e tente novamente.",
         "setAsideUnanswered": "O Orca não conseguiu verificar {{distro}}: o servidor anterior não deu uma resposta clara. Nada foi alterado. Feche o Orca em qualquer outro lugar em que esteja conectado a {{distro}} e tente novamente. Se isso continuar acontecendo, execute `wsl --shutdown` no Windows e conecte novamente. Isso também encerra todas as outras distribuições e o Docker Desktop.",
         "setAsideMoveFailed": "O Orca não conseguiu verificar {{distro}}: não foi possível mover os arquivos antigos. Nada foi alterado. Verifique se o disco não está cheio nem é somente leitura e tente novamente.",
-        "setAsideUnfinished": "O Orca não conseguiu verificar {{distro}}: algo mudou durante a verificação. Nada foi alterado. Tente novamente."
+        "setAsideUnfinished": "O Orca não conseguiu verificar {{distro}}: algo mudou durante a verificação. Nada foi alterado. Tente novamente.",
+        "unrecordedServer": "Outro servidor do Orca está em execução em {{distro}}, e o Orca não consegue confirmar se é seguro usá-lo. Se o Orca estiver conectado a {{distro}} a partir de outro lugar, feche-o lá e tente novamente. Se isso não ajudar, salve seu trabalho em {{distro}}, execute `{{command}}` no PowerShell e tente novamente. Isso encerra tudo o que está em execução em {{distro}}.",
+        "unrecordedServerBusy": "O servidor do Orca em {{distro}} estava mudando enquanto o Orca tentava se conectar. Aguarde um momento e tente novamente."
       },
       "setAside": {
         "button": "Separar arquivos antigos do servidor…",
@@ -15509,6 +15511,13 @@
             "createInProgress": "Criação do PR em andamento...",
             "workspaceHostUnresolved": "Não foi possível resolver o host do espaço de trabalho. Atualize o espaço de trabalho e tente novamente.",
             "branchDiscoveryFailed": "Falha na detecção de branches."
+          },
+          "PullRequestCreateForm": {
+            "baseBranch": "Branch base, {{value0}}",
+            "pushAndCreateDraft": "Fazer Push e Criar {{value0}} em rascunho",
+            "createDraft": "Criar {{value0}} em rascunho",
+            "generate": "Gerar título e descrição",
+            "stop": "Parar de gerar título e descrição"
           }
         }
       },
@@ -17943,6 +17952,7 @@
           "stagedDiff": "{{name}} (diff das alterações no stage)",
           "branchDiff": "{{name}} (diff da branch)",
           "commitDiff": "{{name}} (diff do commit)",
+          "pullRequestDiff": "{{name}} (PR #{{number}})",
           "diff": "{{name}} (diff)",
           "preview": "{{name}} (pré-visualização)",
           "allChanges": "Todas as Alterações",
@@ -18222,9 +18232,7 @@
           "confirmHost": "Em {{host}}.",
           "confirmPermanent": "Isso não pode ser desfeito.",
           "failed": "Não foi possível excluir as skills",
-          "hostUnavailable": "Não foi possível alcançar a máquina selecionada. Atualize e tente novamente.",
           "hostUnresolved": "Ainda procurando a máquina que possui estas skills.",
-          "hostUpdateRequired": "Atualize o Orca na máquina selecionada para excluir skills.",
           "nothingOne": "Essa skill não pode ser excluída a partir daqui.",
           "placementSummaryParts": "Remove {{parts}} em {{roots}}.",
           "placementJoin": " e ",
@@ -24871,6 +24879,7 @@
         "details": "Detalhes",
         "plan": "Plano",
         "contextCleared": "Contexto limpo",
+        "hook": "Hook: {{reason}}",
         "historyRepaired": "Não foi possível carregar parte do histórico deste chat.",
         "historyItemTooLarge": "Esta parte do chat era grande demais para ser exibida.",
         "continuedOutside": "Continuou fora deste chat.",
@@ -29089,6 +29098,10 @@
         "close": "Fechar",
         "closeAgent": "Fechar agente"
       }
+    },
+    "paneHeader": {
+      "split": "Dividir",
+      "buttons": "Botões do cabeçalho"
     }
   },
   "csv": {
@@ -35741,6 +35754,8 @@
       "answerTooOld": "{{app}} não a aceitou em um dia. A resposta está no Orca.",
       "answerMayMiss": "Parte da resposta de {{bot}} pode estar faltando no {{app}}",
       "answerUnsure": "{{app}} não confirmou esta parte:",
+      "chatClosed": "Alguém entrou nele, então o bot não lê nem escreve mais ali. Para continuar juntos, crie um novo grupo com o bot.",
+      "chatStopped": "{{bot}} parou em um chat direto no {{app}}",
       "webhookNeedsLook": "O webhook de {{bot}} precisa de atenção",
       "webhookRefusals": "\"{{automation}}\" recusou {{refused}} chamadas nos últimos 10 minutos. Se você não as espera, pause-a.",
       "webhookHourlyCap": "\"{{automation}}\" atingiu o limite de {{limit}} execuções por hora; as demais chamadas aguardam. Para interrompê-las, pause-a.",
@@ -36470,7 +36485,8 @@
       "loginLost": "O login salvo não existe mais. Reconecte para continuar.",
       "credentialsUnreadable": "Não foi possível ler os logins salvos dos apps de chat de plugins em {{host}}. Eles podem ter sido salvos por outra cópia do Orca. Se você configurar novamente, todos terão de ser informados de novo, para cada agente deste computador.",
       "howToAsk": "Envie uma mensagem direta para <code>{{handle}}</code> ou mencione-o em um grupo. Responda às mensagens dele para continuar.",
-      "says": "{{app}} diz: {{text}}"
+      "says": "{{app}} diz: {{text}}",
+      "codeExpired": "Código expirado."
     },
     "lark": {
       "setup": {

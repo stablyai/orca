@@ -7962,9 +7962,7 @@
           "confirmHost": "{{host}}에서 삭제합니다.",
           "confirmPermanent": "이 작업은 취소할 수 없습니다.",
           "failed": "스킬을 삭제할 수 없습니다.",
-          "hostUnavailable": "선택한 시스템에 연결할 수 없습니다. 새로고침하고 다시 시도하세요.",
           "hostUnresolved": "이 스킬이 있는 컴퓨터를 아직 찾고 있습니다.",
-          "hostUpdateRequired": "스킬을 삭제하려면 선택한 컴퓨터에서 Orca를 업데이트하세요.",
           "nothingOne": "해당 스킬은 여기에서 삭제할 수 없습니다.",
           "placementSummaryParts": "{{roots}}에서 {{parts}}를 제거합니다.",
           "placementJoin": "와 ",
@@ -15814,7 +15812,7 @@
           "newInVersion": "이 버전의 새로운 점:",
           "titleMany": "업데이트 {{value0}}개 검토",
           "history": "{{value0}}에서 변경 사항 보기",
-          "chatApp": "새로 요청하는 권한이 없습니다. 채팅 앱을 연결하는 플러그인은 업데이트할 때마다 Orca가 먼저 확인합니다."
+          "chatApp": "새로 요청하는 권한이 없습니다. 채팅 앱을 연결하는 플러그인은 업데이트할 때마다 Orca가 승인을 요청합니다."
         },
         "PluginNotOfficialWarning": {
           "unknownPublisher": "게시자",
@@ -17670,6 +17668,13 @@
             "createInProgress": "PR 생성 중...",
             "workspaceHostUnresolved": "워크스페이스 호스트를 확인할 수 없습니다. 워크스페이스를 새로고침한 후 다시 시도하세요.",
             "branchDiscoveryFailed": "브랜치를 감지하지 못했습니다."
+          },
+          "PullRequestCreateForm": {
+            "baseBranch": "기준 브랜치, {{value0}}",
+            "pushAndCreateDraft": "푸시 및 초안 {{value0}} 만들기",
+            "createDraft": "초안 {{value0}} 만들기",
+            "generate": "제목 및 설명 생성",
+            "stop": "제목 및 설명 생성 중지"
           }
         }
       },
@@ -19650,6 +19655,7 @@
           "stagedDiff": "{{name}} (스테이징된 차이점)",
           "branchDiff": "{{name}} (브랜치 차이점)",
           "commitDiff": "{{name}} (커밋 차이점)",
+          "pullRequestDiff": "{{name}} (PR #{{number}})",
           "diff": "{{name}} (차이점)",
           "preview": "{{name}} (미리보기)",
           "allChanges": "모든 변경 사항",
@@ -23081,6 +23087,7 @@
       },
       "notices": {
         "contextCleared": "컨텍스트 지워짐",
+        "hook": "훅: {{reason}}",
         "compaction": "컨텍스트가 압축됨",
         "configurationWarning": "{{agent}} 설정 경고. 세부 정보 보기.",
         "deprecationNotice": "{{agent}}에서 보낸 사용 중단 권고 알림. 세부 정보 보기.",
@@ -26410,6 +26417,10 @@
         "close": "닫기",
         "closeAgent": "에이전트 닫기"
       }
+    },
+    "paneHeader": {
+      "split": "분할",
+      "buttons": "헤더 버튼"
     }
   },
   "dashboardPopout": {
@@ -27441,7 +27452,9 @@
         "setAsideContainer": "Orca가 {{distro}}을(를) 확인하지 못했습니다. Orca가 컨테이너에서도 실행 중입니다. 변경된 내용은 없습니다. 컨테이너에서 Orca를 닫은 후 다시 시도하세요.",
         "setAsideUnanswered": "Orca가 {{distro}}을(를) 확인하지 못했습니다. 이전 서버가 명확한 응답을 주지 않았습니다. 변경된 내용은 없습니다. {{distro}}에 연결된 다른 Orca를 모두 닫은 후 다시 시도하세요. 문제가 계속되면 Windows에서 `wsl --shutdown`을 실행한 후 다시 연결하세요. 다른 모든 배포판과 Docker Desktop도 중지됩니다.",
         "setAsideMoveFailed": "Orca가 {{distro}}을(를) 확인하지 못했습니다. 이전 파일을 옮길 수 없습니다. 변경된 내용은 없습니다. 디스크가 가득 찼거나 읽기 전용이 아닌지 확인한 후 다시 시도하세요.",
-        "setAsideUnfinished": "Orca가 {{distro}}을(를) 확인하지 못했습니다. 확인하는 동안 무언가 바뀌었습니다. 변경된 내용은 없습니다. 다시 시도하세요."
+        "setAsideUnfinished": "Orca가 {{distro}}을(를) 확인하지 못했습니다. 확인하는 동안 무언가 바뀌었습니다. 변경된 내용은 없습니다. 다시 시도하세요.",
+        "unrecordedServer": "{{distro}}에서 다른 Orca 서버가 실행 중이며, 이 서버를 사용해도 안전한지 Orca가 확인할 수 없습니다. 다른 곳에서 Orca가 {{distro}}에 연결되어 있다면 그곳에서 Orca를 닫고 다시 시도하세요. 그래도 해결되지 않으면 {{distro}}에서 하던 작업을 저장하고 PowerShell에서 `{{command}}` 명령을 실행한 후 다시 시도하세요. 이렇게 하면 {{distro}}에서 실행 중인 모든 것이 종료됩니다.",
+        "unrecordedServerBusy": "Orca가 연결을 시도하는 동안 {{distro}}의 Orca 서버 상태가 바뀌고 있었습니다. 잠시 기다린 후 다시 시도하세요."
       },
       "setAside": {
         "button": "이전 서버 파일 따로 보관…",
@@ -35585,6 +35598,8 @@
       "answerTooOld": "{{app}}에서 하루 안에 받지 않았습니다. 답변은 Orca에 있습니다.",
       "answerMayMiss": "{{app}}에서 {{bot}} 답변의 일부가 빠졌을 수 있습니다",
       "answerUnsure": "{{app}}에서 다음 부분을 확인하지 않았습니다:",
+      "chatClosed": "다른 사람이 참여해 봇이 더 이상 그곳에서 읽거나 쓰지 않습니다. 함께 계속하려면 봇과 새 그룹을 만드세요.",
+      "chatStopped": "{{app}}의 1:1 채팅에서 {{bot}}이(가) 멈췄습니다",
       "webhookNeedsLook": "{{bot}}의 웹훅을 확인해야 합니다",
       "webhookRefusals": "\"{{automation}}\"이(가) 최근 10분 동안 호출 {{refused}}건을 거부했습니다. 예상하지 못한 호출이라면 일시 중지하세요.",
       "webhookHourlyCap": "\"{{automation}}\"이(가) 시간당 실행 한도 {{limit}}회에 도달해 이후 호출은 대기합니다. 멈추려면 일시 중지하세요.",
@@ -35919,7 +35934,8 @@
       "loginLost": "저장된 로그인 정보가 없습니다. 계속하려면 다시 연결하세요.",
       "credentialsUnreadable": "{{host}}에 저장된 플러그인 채팅 앱의 로그인 정보를 읽을 수 없습니다. 다른 Orca에서 저장했을 수 있습니다. 다시 설정하면 이 컴퓨터의 모든 에이전트에 대해 로그인 정보를 전부 다시 입력해야 합니다.",
       "howToAsk": "<code>{{handle}}</code>에 다이렉트 메시지를 보내거나 그룹에서 멘션하세요. 계속하려면 메시지에 답장하세요.",
-      "says": "{{app}} 메시지: {{text}}"
+      "says": "{{app}} 메시지: {{text}}",
+      "codeExpired": "코드가 만료되었습니다."
     },
     "lark": {
       "setup": {

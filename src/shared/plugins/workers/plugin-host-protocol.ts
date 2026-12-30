@@ -77,7 +77,9 @@ export const pluginWorkerReadySchema = lazyZodSchema(() =>
     /** Command ids the worker registered handlers for (⊆ manifest commands). */
     commands: z.array(pluginCommandIdSchema).max(PLUGIN_COMMAND_LIMIT),
     /** Ids passed to `orca.chat.register`; only from a worker that has `orca.chat`. */
-    chatApps: z.array(pluginIdSchema).max(PLUGIN_CHAT_APP_LIMIT).optional()
+    chatApps: z.array(pluginIdSchema).max(PLUGIN_CHAT_APP_LIMIT).optional(),
+    /** Those of them that have a `signIn`. */
+    chatSignIns: z.array(pluginIdSchema).max(PLUGIN_CHAT_APP_LIMIT).optional()
   })
 )
 
