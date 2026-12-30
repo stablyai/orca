@@ -81,7 +81,13 @@ export function useStructuredAgentSessionHistoryWindow(
         endIsFixed = true
         result = await load(end)
       }
-      if (!current() || !result?.ok || !result.page.items.some(matches)) {
+      // A tail read carries no cursor, so the host can't refuse it after a /clear.
+      if (
+        !current() ||
+        !result?.ok ||
+        result.page.epoch !== epoch ||
+        !result.page.items.some(matches)
+      ) {
         return false
       }
       shownGeneration.current = at
