@@ -16,6 +16,8 @@ export function antigravityHostCopyText(code: string, t: Translate): string | nu
       return t('hostCopy.antigravityKeychainUnanswered', HOST_COPY.antigravityKeychainUnanswered)
     case 'antigravityKeychainDenied':
       return t('hostCopy.antigravityKeychainDenied', HOST_COPY.antigravityKeychainDenied)
+    case 'antigravityKeychainShowDenied':
+      return t('hostCopy.antigravityKeychainShowDenied', HOST_COPY.antigravityKeychainShowDenied)
     case 'antigravityMultipleSignInRequests':
       return t(
         'hostCopy.antigravityMultipleSignInRequests',

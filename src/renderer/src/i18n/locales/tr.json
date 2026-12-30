@@ -37316,6 +37316,7 @@
     "antigravityIdentifyUnreachable": "Antigravity hesabını belirlemek için Google'a ulaşılamadı; hiçbir şey kaydedilmedi.",
     "antigravityKeychainUnanswered": "Anahtar Zinciri yanıt vermedi. Kilidini açıp tekrar deneyin.",
     "antigravityKeychainDenied": "Orca'nın Anahtar Zinciri'ndeki agy oturumuna erişimi reddedildi. Hesapları göstermek veya değiştirmek için sorulduğunda izin verin.",
+    "antigravityKeychainShowDenied": "Orca'nın Anahtar Zinciri'ndeki agy oturumuna erişimi reddedildi. Hesapları göstermek için sorulduğunda izin verin.",
     "antigravityMultipleSignInRequests": "Antigravity birden fazla Google oturum açma isteği başlattı.",
     "orcaAccountCertificateFailed": "Orca oturum açma sunucusunun sertifikasını doğrulayamadı ({{code}}). Ağ veya proxy ayarlarınızı kontrol edin.",
     "orcaAccountOrgPolicyInvalid": "Bu cihazda geçersiz bir kuruluş ilkesi var ({{error}}). BT yöneticinizle iletişime geçin.",

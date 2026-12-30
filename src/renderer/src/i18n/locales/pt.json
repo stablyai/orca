@@ -38004,6 +38004,7 @@
     "antigravityIdentifyUnreachable": "Não foi possível conectar ao Google para identificar a conta do Antigravity; nada foi salvo.",
     "antigravityKeychainUnanswered": "O Keychain não respondeu. Desbloqueie-o e tente novamente.",
     "antigravityKeychainDenied": "O acesso do Orca ao login do agy no Keychain foi negado. Permita o acesso quando solicitado para mostrar ou trocar de conta.",
+    "antigravityKeychainShowDenied": "O acesso do Orca ao login do agy no Keychain foi negado. Permita o acesso quando solicitado para mostrar as contas.",
     "antigravityMultipleSignInRequests": "O Antigravity iniciou mais de uma solicitação de login do Google.",
     "orcaAccountCertificateFailed": "O Orca não conseguiu verificar o certificado do servidor de login ({{code}}). Confira as configurações de rede ou de proxy.",
     "orcaAccountOrgPolicyInvalid": "Este dispositivo tem uma política de organização inválida ({{error}}). Entre em contato com o administrador de TI.",

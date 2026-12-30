@@ -37988,6 +37988,7 @@
     "antigravityIdentifyUnreachable": "No se pudo conectar con Google para identificar la cuenta de Antigravity; no se guardó nada.",
     "antigravityKeychainUnanswered": "El llavero no respondió. Desbloquéalo e inténtalo de nuevo.",
     "antigravityKeychainDenied": "Se denegó a Orca el acceso al inicio de sesión de agy en el llavero. Permítelo cuando se solicite para mostrar o cambiar de cuenta.",
+    "antigravityKeychainShowDenied": "Se denegó a Orca el acceso al inicio de sesión de agy en el llavero. Permítelo cuando se solicite para mostrar las cuentas.",
     "antigravityMultipleSignInRequests": "Antigravity inició más de una solicitud de inicio de sesión de Google.",
     "orcaAccountCertificateFailed": "Orca no pudo verificar el certificado del servidor de inicio de sesión ({{code}}). Revisa la configuración de red o del proxy.",
     "orcaAccountOrgPolicyInvalid": "Este dispositivo tiene una política de organización no válida ({{error}}). Ponte en contacto con tu administrador de TI.",

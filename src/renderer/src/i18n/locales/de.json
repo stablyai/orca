@@ -37316,6 +37316,7 @@
     "antigravityIdentifyUnreachable": "Google konnte nicht erreicht werden, um das Antigravity-Konto zu identifizieren; es wurde nichts gespeichert.",
     "antigravityKeychainUnanswered": "Der Schlüsselbund hat nicht geantwortet. Entsperre ihn und versuche es erneut.",
     "antigravityKeychainDenied": "Orca wurde der Zugriff auf die agy-Anmeldung im Schlüsselbund verweigert. Erlaube den Zugriff bei Nachfrage, um Konten anzuzeigen oder zu wechseln.",
+    "antigravityKeychainShowDenied": "Orca wurde der Zugriff auf die agy-Anmeldung im Schlüsselbund verweigert. Erlaube den Zugriff bei Nachfrage, um Konten anzuzeigen.",
     "antigravityMultipleSignInRequests": "Antigravity hat mehr als eine Google-Anmeldeanfrage gestartet.",
     "orcaAccountCertificateFailed": "Orca konnte das Zertifikat des Anmeldeservers nicht überprüfen ({{code}}). Prüfe deine Netzwerk- oder Proxy-Einstellungen.",
     "orcaAccountOrgPolicyInvalid": "Dieses Gerät hat eine ungültige Organisationsrichtlinie ({{error}}). Wende dich an deinen IT-Administrator.",

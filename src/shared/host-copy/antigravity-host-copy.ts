@@ -7,5 +7,7 @@ export const ANTIGRAVITY_HOST_COPY = {
   antigravityKeychainUnanswered: "The keychain didn't answer. Unlock it and try again.",
   antigravityKeychainDenied:
     "Orca was denied access to agy's login in the keychain. Allow it when asked to show or switch accounts.",
+  antigravityKeychainShowDenied:
+    "Orca was denied access to agy's login in the keychain. Allow it when asked to show accounts.",
   antigravityMultipleSignInRequests: 'Antigravity started more than one Google sign-in request.'
 } as const
