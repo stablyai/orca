@@ -2,6 +2,7 @@ import { workspaceMemberReason } from '@/lib/workspace/ownership/bot-member-limi
 import { openQuickOpenFile } from '@/components/file-actions/quick-open/quick-open-file-navigation'
 import { workspaceFileRoot } from '@/lib/files/search/workspace-file-root'
 import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
+import { isUncHostAccessCancelledError } from '#shared/file-access/local-file-access'
 import { joinPath } from '@/lib/path'
 import { createRuntimePath } from '@/runtime/files/mutations/runtime-file-mutation-client'
 import {
@@ -228,6 +229,9 @@ export async function openTabEntryWithOperations({
         { targetGroupId: groupId }
       )
     } catch (error) {
+      if (isUncHostAccessCancelledError(error)) {
+        return
+      }
       throw isMissingRuntimePathError(error)
         ? new Error(getTabEntryFileNotFoundMessage(path))
         : error
