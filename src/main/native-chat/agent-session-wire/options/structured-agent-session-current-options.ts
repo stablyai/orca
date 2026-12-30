@@ -2,7 +2,9 @@ import type {
   AgentSessionAcceptedInputSources,
   AgentSessionOptionsResult
 } from '../../../../shared/agent-session/options/protocol/agent-session-options-result'
+import { listedModelDescribing } from '#shared/agent-session/options/model-catalog/structured-agent-session-listed-model'
 import { savedEffectiveEffort } from '../../../../shared/agent-session/options/reconciliation/structured-agent-session-effective-effort'
+import { ULTRACODE_EFFORT } from '#shared/native-chat/input/session-options/native-chat-effort-levels'
 import type { StructuredAgentDefinition } from '../providers/structured-agent-definition'
 import {
   confirmedCurrentOptions,
@@ -33,22 +35,28 @@ export function structuredAgentSessionCurrentOptions({
   displayDefault: string | undefined
   projectCurrent: StructuredAgentSessionLiveOptions['projectCurrent']
 }) {
-  const {
-    effort: storedEffort,
-    contextWindow: storedContextWindow,
-    ...choices
-  } = restingRules?.listedSelection?.(stored, reported.models) ?? stored
+  const listed = restingRules?.listedSelection?.(stored, reported.models)
+  const { effort: storedEffort, contextWindow: storedContextWindow, ...choices } = listed ?? stored
   const model =
     choices.model ?? (reported.current.model || selected.current.model || displayDefault)
-  const modelRows = reported.models.length > 0 ? reported.models : restingOptions.models
-  const contextChoices = model
-    ? modelRows.find((row) => row.id === model)?.contextWindows
-    : undefined
-  const validContextWindow = (value: string | undefined): string | undefined =>
-    value && contextChoices?.some((choice) => choice.value === value) ? value : undefined
-  const savedContextWindow = validContextWindow(storedContextWindow)
-  // A saved effort the saved model's listing lacks is no input; that model's own default runs.
-  const effort = savedEffectiveEffort({ model, effort: storedEffort }, agent, restingOptions)
+  const { saved: savedContextWindow, current: contextWindow } = resolveContextWindow(
+    model,
+    storedContextWindow,
+    reported,
+    selected,
+    restingOptions
+  )
+  const split = restingRules?.chatModelSplitsVariant && listed
+  const override = model === reported.current.model ? undefined : stored.effort
+  const effort = currentEffort(
+    agent,
+    model,
+    storedEffort,
+    restingOptions,
+    split || agent === 'antigravity'
+      ? { models: reported.models, override: split ? override : undefined }
+      : undefined
+  )
   const saved: Readonly<Record<string, string>> = {
     ...choices,
     ...(effort ? { effort } : {}),
@@ -58,6 +66,10 @@ export function structuredAgentSessionCurrentOptions({
   const current = {
     ...selected.current,
     ...reported.current,
+    // Only the catalog can distinguish a split selector from a literal model ID containing '#'.
+    ...(split && listed.model && effort && stored.model?.startsWith(`${listed.model}#`)
+      ? { savedModelSelector: stored.model }
+      : {}),
     ...(model !== undefined ? { model } : {}),
     // Another running model's reported effort counts only if the selected model's listing offers it.
     effort:
@@ -65,6 +77,11 @@ export function structuredAgentSessionCurrentOptions({
       (model === reported.current.model
         ? reported.current.effort
         : savedEffectiveEffort({ model, effort: reported.current.effort }, agent, restingOptions)),
+    // Unsaved, what the agent runs wins over the answer at rest, which can only say off.
+    ultracode:
+      saved.ultracode === undefined && saved.effort !== ULTRACODE_EFFORT
+        ? (reported.current.ultracode ?? selected.current.ultracode)
+        : selected.current.ultracode,
     // A running model's Fast says nothing about another selected model, which keeps its own default.
     fastMode:
       selected.current.fastMode ??
@@ -80,10 +97,7 @@ export function structuredAgentSessionCurrentOptions({
       saved.serviceTier !== undefined
         ? selected.current.serviceTier
         : (reported.current.serviceTier ?? selected.current.serviceTier),
-    contextWindow:
-      savedContextWindow ??
-      validContextWindow(reported.current.contextWindow) ??
-      validContextWindow(selected.current.contextWindow)
+    contextWindow
   }
   // Unsaved defaults are shown, never sent: the agent's own config decides what an unpicked chat runs.
   const defaultedBy = (key: 'model' | 'effort') =>
@@ -94,6 +108,7 @@ export function structuredAgentSessionCurrentOptions({
   for (const key of [
     'model',
     'effort',
+    'ultracode',
     'fastMode',
     'serviceTier',
     'interactionMode',
@@ -117,4 +132,51 @@ export function structuredAgentSessionCurrentOptions({
     confirmed: confirmedCurrentOptions(current, projected ?? reported.current),
     reportedEffort: projected?.confirmed?.includes('effort') ? projected.effort : undefined
   }
+}
+
+function resolveContextWindow(
+  model: string | undefined,
+  stored: string | undefined,
+  reported: Pick<AgentSessionOptionsResult, 'models' | 'current'>,
+  selected: Pick<AgentSessionOptionsResult, 'current'>,
+  restingOptions: StructuredAgentSessionRestingOptions
+): { saved: string | undefined; current: string | undefined } {
+  const modelRows = reported.models.length > 0 ? reported.models : restingOptions.models
+  const choices = model ? modelRows.find((row) => row.id === model)?.contextWindows : undefined
+  const valid = (value: string | undefined): string | undefined =>
+    value && choices?.some((choice) => choice.value === value) ? value : undefined
+  const saved = valid(stored)
+  return {
+    saved,
+    current: saved ?? valid(reported.current.contextWindow) ?? valid(selected.current.contextWindow)
+  }
+}
+
+// A live menu and the saved catalog can disagree while a model is changing.
+function currentEffort(
+  agent: string,
+  model: string | undefined,
+  effort: string | undefined,
+  resting: StructuredAgentSessionRestingOptions,
+  menu: { models: AgentSessionOptionsResult['models']; override: string | undefined } | undefined
+): string | undefined {
+  const override = menu?.override
+  if (
+    override &&
+    override !== effort &&
+    model &&
+    resting.listedModelIds &&
+    resting.inventory.origin !== 'unknown'
+  ) {
+    const row = listedModelDescribing(resting.inventory.models, resting.listedModelIds, model)
+    if (row?.efforts.some((level) => level.value === override)) {
+      return override
+    }
+  }
+  const saved = savedEffectiveEffort({ model, effort }, agent, resting)
+  if (saved || !menu || !effort) {
+    return saved
+  }
+  const live = menu.models.find((row) => row.id === model)
+  return live?.efforts.some((level) => level.value === effort) ? effort : undefined
 }

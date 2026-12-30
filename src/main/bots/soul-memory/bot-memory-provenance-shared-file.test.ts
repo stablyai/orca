@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { AgentJournalItemBody } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalItemBody } from '#shared/agent-session/journal/agent-session-journal-types'
 import { bot, edits, MEMORY, said } from './bot-memory-provenance.test-fixture'
 
 describe('two conversations writing one MEMORY.md', () => {

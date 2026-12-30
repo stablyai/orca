@@ -4,6 +4,7 @@ import {
   isOrcaSessionId
 } from '../../../../../shared/agent-session/identity/orca-session-address'
 import { canonicalOrcaSessionId } from '../../addressing/session-lineage/canonical-orca-session-id'
+import { noteQuestionEdge } from '../../db/messages/question-edges'
 import { readWorkerPresence } from '../../db/worker-presence/worker-presence-store'
 import { observeWorker } from './worker-presence-report'
 import { START_BLOCKED_FENCE } from './awaiting-worker-start-report'
@@ -148,6 +149,7 @@ export function observeWithheldRestartContinue(
     },
     deps
   )
+  noteQuestionEdge({ kind: 'dispatch', id: dispatchId })
 }
 
 /** A terminal worker, local or a paired server's, whose mailbox notice stayed in its prompt after

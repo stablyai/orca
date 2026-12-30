@@ -54,7 +54,7 @@ export type RuntimeGitCommandHost = {
   /** Shares the create's fetch queue and freshness. */
   getRemoteFetches?(): RuntimeRemoteFetchController
   getRuntimeSettings(): SourceControlAiSettingsInput &
-    Partial<Pick<GlobalSettings, 'agentDefaultEnv' | 'httpProxyUrl'>>
+    Partial<Pick<GlobalSettings, 'agentDefaultArgs' | 'agentDefaultEnv' | 'httpProxyUrl'>>
   getCommitMessageAgentEnvironment?(): CommitMessageAgentEnvironmentResolvers | undefined
   getStructuredAgentModelCatalog?(): Promise<AgentModelCatalogService | undefined>
   /** `undefined` keeps cached metadata; `null` is the authoritative unlinked answer. */
@@ -106,7 +106,7 @@ export function requireLocalRuntimeGitRoute(
 /** A provider for the target's own host; an `ssh:` host and a `runtime:` host both throw. */
 export function requireRuntimeGitProvider(
   target: RuntimeGitTarget,
-  options?: Pick<LocalGitProviderOptions, 'diffContent'>
+  options?: Pick<LocalGitProviderOptions, 'diffContent' | 'forgeRemotes'>
 ): LocalGitProvider {
   const { repo } = target
   const local = localGitOptionsForTarget(target)

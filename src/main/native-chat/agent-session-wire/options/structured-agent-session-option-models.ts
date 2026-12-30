@@ -86,6 +86,7 @@ export function confirmedCurrentOptions(
   return confirmed?.filter((key) =>
     key === 'model' ||
     key === 'effort' ||
+    key === 'ultracode' ||
     key === 'fastMode' ||
     key === 'serviceTier' ||
     key === 'contextWindow'

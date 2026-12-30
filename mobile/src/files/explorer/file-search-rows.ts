@@ -1,7 +1,8 @@
 import {
-  includesComposedSearchText,
-  toComposedSearchQuery
-} from '../../../../src/shared/quick-open/quick-open-path-search'
+  createFileNameFilterMatcher,
+  foldFinalSigma,
+  lowerFileNameFilterText
+} from '../../../../src/shared/file-listing/file-name-filter-tokens'
 import {
   getDirectoryCacheState,
   getMobileFileKind,
@@ -14,6 +15,11 @@ import {
   type TreeNode
 } from './file-tree'
 
+// Extending ΟΣ to ΟΣΚ changes the lowercased prefix from ος to οσ.
+export function continuesFileSearch(query: string, previous: string): boolean {
+  return query.startsWith(previous) || foldFinalSigma(query).startsWith(foldFinalSigma(previous))
+}
+
 /**
  * Paths in folders already listed whose name contains `query`, as the search reports them (folders as `dir/`).
  * The host's search sees no SSH workspace and none offline; what was opened still answers.
@@ -25,7 +31,8 @@ export function listedPathMatches(
   /** Paths already shown, which take none of the limit. */
   skip: ReadonlySet<string>
 ): string[] {
-  const composedQuery = toComposedSearchQuery(query.trim())
+  const needle = lowerFileNameFilterText(query.trim())
+  const matcher = createFileNameFilterMatcher([needle])
   const found: string[] = []
   const visit = (relativePath: string): void => {
     const entries = getDirectoryCacheState(cache, relativePath)?.entries
@@ -36,7 +43,7 @@ export function listedPathMatches(
       if (found.length >= limit) {
         return
       }
-      const matches = includesComposedSearchText(entry.name.toLowerCase(), composedQuery)
+      const matches = matcher.matches(lowerFileNameFilterText(entry.name))
       if (!matches && !entry.isDirectory) {
         continue
       }
@@ -50,7 +57,7 @@ export function listedPathMatches(
       }
     }
   }
-  if (composedQuery.lower !== '') {
+  if (needle !== '') {
     visit('')
   }
   return found

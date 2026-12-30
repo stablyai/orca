@@ -117,8 +117,10 @@ function retireBrowsers(hub: Promise<BrowserHub> | null): NamedQuitTeardown[] {
       name: 'browser',
       promise: hub.then(async () => {
         // Headless owners retire before the per-session children they share with the agent bridge.
-        await state.core.runtime?.getOffscreenBrowserBackend()?.destroyAll?.()
-        await state.core.runtime?.getAgentBrowserBridge()?.destroyAllSessions()
+        await state.core.runtime?.parts.browser.getOffscreenBrowserBackend()?.destroyAll?.()
+        const bridge =
+          state.core.runtime?.parts.browser.getAgentBrowserBridge() ?? state.agentBrowserBridge
+        await bridge?.destroyAllSessions()
       })
     },
     {
@@ -247,10 +249,7 @@ function installWillQuitHandler(): void {
             await drainBackendShutdownCheckpoint(pendingCheckpoint, checkpointDrainMs)
             await state.backend?.stop()
           })()
-          coreTeardowns = [
-            { name: 'backend', promise: backendStop },
-            { name: 'browser-startup', promise: hub ?? Promise.resolve() }
-          ]
+          coreTeardowns = [{ name: 'backend', promise: backendStop }, ...retireBrowsers(hub)]
         }
         // Bound unsettled transports so quit cannot hang (#9447); atomic swaps preserve old files if a debounce is lost.
         const { teardownsFulfilled } = await finishQuitTeardown({
@@ -306,7 +305,7 @@ function installWillQuitHandler(): void {
         if (teardownsFulfilled && !isDevParentShutdownRequested() && state.core.runtime) {
           const { maintainOrchestrationDbAtQuit } =
             await import('../../runtime/orchestration/db/maintenance/orchestration-db-incremental-conversion')
-          await maintainOrchestrationDbAtQuit(state.core.runtime, {
+          await maintainOrchestrationDbAtQuit(state.core.runtime.parts.orchestration, {
             convert: !state.isServeMode && !updateQuitInProgress
           })
         }

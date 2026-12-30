@@ -1,3 +1,4 @@
+import { BOT_WORK_TOPICS } from '../bots/settings/bot-work-intro'
 import type { ExecutionHostId } from '../execution-host/execution-host'
 import { parseWorkspaceKey } from '../workspace/identity/workspace-scope'
 import { isPlainRecord } from '../validation/plain-record'
@@ -17,7 +18,8 @@ export const BOT_OPEN_SETTINGS_PLACES = [
   'who-can-ask',
   'tools',
   'skills',
-  'sharing'
+  'sharing',
+  ...BOT_WORK_TOPICS
 ] as const
 
 export type BotOpenSettingsPlace = (typeof BOT_OPEN_SETTINGS_PLACES)[number]
@@ -41,7 +43,12 @@ export type BotOpenTarget =
   | { readonly kind: 'needsYou' }
   | { readonly kind: 'newChat' }
   | { readonly kind: 'home' }
-  | { readonly kind: 'item'; readonly uid: string }
+  | {
+      readonly kind: 'item'
+      readonly uid: string
+      readonly followChat?: true
+      readonly forwardedClickAt?: number
+    }
   | { readonly kind: 'itemNumber'; readonly number: number }
   | { readonly kind: 'settings'; readonly place?: BotOpenSettingsPlace }
   | { readonly kind: 'connectors'; readonly entryKey?: string }
@@ -135,7 +142,19 @@ export function parseBotOpenTarget(raw: unknown): BotOpenTarget | null {
     case 'home':
       return { kind: 'home' }
     case 'item':
-      return isNonEmptyString(raw.uid) ? { kind: 'item', uid: raw.uid } : null
+      if (
+        !isNonEmptyString(raw.uid) ||
+        (raw.followChat !== undefined && raw.followChat !== true) ||
+        (raw.forwardedClickAt !== undefined && !isPositiveSafeInteger(raw.forwardedClickAt))
+      ) {
+        return null
+      }
+      return {
+        kind: 'item',
+        uid: raw.uid,
+        ...(raw.followChat ? { followChat: raw.followChat } : {}),
+        ...(raw.forwardedClickAt !== undefined ? { forwardedClickAt: raw.forwardedClickAt } : {})
+      }
     case 'itemNumber':
       return typeof raw.number === 'number' && Number.isSafeInteger(raw.number) && raw.number > 0
         ? { kind: 'itemNumber', number: raw.number }

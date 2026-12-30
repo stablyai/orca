@@ -110,7 +110,9 @@ export function needsAcpInteractionMode(options: AcpStructuredOptions, value: st
 export async function applyAcpSessionOption(
   session: {
     spec: { agent: string }
-    connection: Pick<AcpStructuredConnection, 'setConfigOption' | 'setModel' | 'setMode' | 'prompt'>
+    connection: Pick<AcpStructuredConnection, 'setConfigOption' | 'setModel' | 'setMode'> & {
+      prompt?: AcpStructuredConnection['prompt']
+    }
     options: AcpStructuredOptions
     syncResumeCursor?: () => void
   },
@@ -153,7 +155,9 @@ export async function applyAcpSessionOption(
 
 /** A native setter carries its own call deadline, so an unanswered one fails only its send. */
 export async function writeAcpSessionOption(
-  connection: Pick<AcpStructuredConnection, 'setConfigOption' | 'setModel' | 'prompt'>,
+  connection: Pick<AcpStructuredConnection, 'setConfigOption' | 'setModel'> & {
+    prompt?: AcpStructuredConnection['prompt']
+  },
   options: AcpStructuredOptions,
   write: AcpOptionWrite,
   { onUncertain: _retire, ...bound }: AcpOptionWriteBound & { key: string; value: string }
@@ -170,12 +174,18 @@ export async function writeAcpSessionOption(
       if (!command) {
         throw new AgentSessionOptionRejectedError(`${bound.agent} has no context window command`)
       }
+      const prompt = connection.prompt
+      if (!prompt) {
+        throw new AgentSessionOptionRejectedError(
+          `${bound.agent} cannot run a context window command without a prompt connection`
+        )
+      }
       const text = command.text(write.value)
       return (async () => {
         const previousReply = options.commandReply
         options.commandReply = ''
         try {
-          const result = await connection.prompt([{ type: 'text', text }])
+          const result = await prompt([{ type: 'text', text }])
           const reply = options.commandReply.trim()
           if (result.stopReason !== 'end_turn') {
             throw new AgentSessionOptionRejectedError(
