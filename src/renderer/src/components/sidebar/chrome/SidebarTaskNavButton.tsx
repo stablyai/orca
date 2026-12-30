@@ -1,5 +1,6 @@
 import React from 'react'
 import { Github, Gitlab, List } from 'lucide-react'
+import { AzureDevOpsIcon } from '@/components/icons/AzureDevOpsIcon'
 import { JiraIcon } from '@/components/icons/JiraIcon'
 import { LinearIcon } from '@/components/icons/LinearIcon'
 import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
@@ -213,6 +214,17 @@ export function SidebarTaskNavButton(): React.JSX.Element | null {
                 onOpen={() => openTaskPage({ taskSource: 'jira' })}
               >
                 <JiraIcon className="size-3.5" />
+              </TaskProviderShortcut>
+            ) : null}
+            {visibleTaskProviders.includes('azure-devops') ? (
+              <TaskProviderShortcut
+                label={t(
+                  'auto.components.sidebar.SidebarNav.openAzureDevOpsTasks',
+                  'Open Azure DevOps tasks'
+                )}
+                onOpen={() => openTaskPage({ taskSource: 'azure-devops' })}
+              >
+                <AzureDevOpsIcon className="size-3.5" />
               </TaskProviderShortcut>
             ) : null}
           </span>

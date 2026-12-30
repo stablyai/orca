@@ -1,7 +1,7 @@
 import type { TaskPageGroups } from './task-page-groups'
 import { useMemo } from 'react'
 import { buildGitHubRepoUrl } from '../../../../shared/github/repositories/links'
-import { getTaskSourceContextSummary } from './source-selection/task-source-context-summary'
+import { getTaskSourceContextSummary } from './source-selection/task-source-context-summary-by-provider'
 import { getGitHubProjectSourceSummary } from './task-page-source-context'
 
 /** The Tasks source claims (summary, repo link) come from the list's resolved sources once mode and kind are known. */
@@ -17,6 +17,7 @@ export function useTaskPageSourceDisplay(
     | 'githubModeState'
     | 'githubSources'
     | 'githubMutations'
+    | 'azureDevOpsViews'
   >
 ) {
   const { selectedRepos } = groups.repoScope
@@ -43,6 +44,7 @@ export function useTaskPageSourceDisplay(
   const linearWorkspaceName =
     selectedLinearWorkspace?.organizationName ?? selectedLinearWorkspace?.id ?? null
   const jiraSiteName = selectedJiraSite?.displayName ?? selectedJiraSite?.siteUrl ?? null
+  const azureDevOpsProjectName = groups.azureDevOpsViews.projectLabel
   // Why the catalog dep: it changes with the language, and the summary's own copy is translated too.
   const taskSourceContextSummary = useMemo(() => {
     const providerLabel =
@@ -55,7 +57,8 @@ export function useTaskPageSourceDisplay(
         hostLabelById
       })
     }
-    if (taskSource === 'linear' || taskSource === 'jira') {
+    // Azure DevOps names a project, not a repository, so it reads as account-backed here.
+    if (taskSource === 'linear' || taskSource === 'jira' || taskSource === 'azure-devops') {
       return getTaskSourceContextSummary({
         provider: taskSource,
         providerLabel,
@@ -63,7 +66,8 @@ export function useTaskPageSourceDisplay(
         accountHostId: accountBackedTaskSourceHostId,
         hostLabelById,
         linearWorkspaceName,
-        jiraSiteName
+        jiraSiteName,
+        azureDevOpsProjectName
       })
     }
     return getTaskSourceContextSummary({
@@ -84,6 +88,7 @@ export function useTaskPageSourceDisplay(
   }, [
     accountBackedTaskSourceHostAvailability,
     accountBackedTaskSourceHostId,
+    azureDevOpsProjectName,
     githubActiveSources,
     githubMode,
     hostLabelById,
