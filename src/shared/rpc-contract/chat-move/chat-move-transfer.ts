@@ -8,7 +8,7 @@ import {
 } from './chat-move-params'
 import { ChatMoveCheckReply } from './chat-move-check'
 
-const size = z.number().int().nonnegative()
+const size = lazyZodSchema(() => z.number().int().nonnegative())
 
 const bundle = lazyZodSchema(() =>
   z.strictObject({
