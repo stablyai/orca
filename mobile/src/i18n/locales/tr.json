@@ -7512,9 +7512,6 @@
       "reachGoogleUnknown": "Oturum açarken verdiğiniz izinler kapsamında Google hesabınız",
       "trust": "Yalnızca bilgisayarınızın başına geçmesine güveneceğiniz kişileri ekleyin.",
       "adviceHeading": "Paylaşmadan önce",
-      "fixOnlyMe": "{{name}} botuna yalnızca siz erişin",
-      "fixOnlyMeDetail": "Burada eklediğiniz kişileri kaldırır.",
-      "fixOnlyMeAction": "Yalnızca beni bırak",
       "fixGoogle": "{{name}} için Google erişimini kapat",
       "fixGoogleDetail": "Botun bir sonraki Google isteğinden itibaren, siz dâhil herkes için geçerlidir.",
       "fixGoogleAction": "Kapat",
@@ -7523,10 +7520,7 @@
       "fixAskDetail": "{{name}} daha fazla işlem için önceden onay ister. İsteği gönderen kişi yine onay verebilir. Açık sohbetlerin izinleri değişmez.",
       "fixAskDetailCodex": "Bu durumda Codex, bir istek onaylanana kadar salt okunur modda çalışır. İsteği gönderen kişi yine onay verebilir. Açık sohbetlerin izinleri değişmez.",
       "fixAskAction": "Geçiş Yap",
-      "fixOnlyMeConfirm": "{{name}} botuna yalnızca siz mi erişmek istiyorsunuz?",
-      "fixOnlyMeConfirmDetail": "{{people}} artık {{name}} botuna istekte bulunamaz. Yeniden erişim verilmeden önce onayınız istenir.",
       "fixAskConfirm": "Yeni sohbetler “Onay iste” modunda başlatılsın mı?",
-      "fixOnlyMeFailed": "Şu kişiler kaldırılamadı: {{names}}. Yeniden deneyin.",
       "fixAskDone": "Yeni sohbetler “Onay iste” modunda başlar.",
       "undo": "Geri al",
       "separateBot": "Ekip için ayrı bir botun kendi izinleri, Google erişim ayarı ve araçları olur. Bot yine {{computer}} üzerinde sizin adınıza çalışır.",
@@ -7661,7 +7655,6 @@
         "updatePermissions": "Slack izinlerini güncelle…"
       },
       "mentionLinePlain": "Bir kanalda veya doğrudan mesajda @{{name}} yazarak bottan bahsedin.",
-      "replies": "Yanıtlar",
       "postAs": {
         "title": "Şu adla yayımla",
         "changeOn": "{{host}} üzerinde değiştir",
@@ -7671,7 +7664,8 @@
         "linePlain": "Orca’dan bir Slack ileti dizisini yanıtladığınızda {{name}} olarak paylaşılır.",
         "approve": "Slack’te onayla",
         "waitingOn": "{{name}} kimliğine geçmek için {{installer}} kişisinin Slack’te onay vermesi gerekiyor.",
-        "waiting": "{{name}} kimliğine geçmek için Slack’te onay gerekiyor."
+        "waiting": "{{name}} kimliğine geçmek için Slack’te onay gerekiyor.",
+        "replyAs": "Yanıtlarınızda görünen ad"
       },
       "token": {
         "open": "Yapılandırma belirteci al",
@@ -7716,6 +7710,9 @@
         "check": "Yeniden kontrol et",
         "denied": "Slack buna izin vermedi. Bunu yalnızca Slack yöneticiniz değiştirebilir.",
         "noAnswer": "Slack yöneticiniz henüz yanıt vermedi."
+      },
+      "owner": {
+        "yours": "Slack hesabınız bağlı değil. Bilgisayarınızda bağlayın."
       }
     },
     "cloudSignIn": {
@@ -7847,14 +7844,12 @@
       "retry": "Yeniden deneyin",
       "searching": "Aranıyor…",
       "cancel": "İptal",
-      "selectedHeading": "Seçili",
       "incomplete": "Listede herkes görünmüyor. Birini bulmak için adına göre arayın.",
       "searchIn": "{{workspace}} çalışma alanında kişi ara",
       "peopleIn": "{{workspace}} çalışma alanındaki kişiler",
       "noOneNamed": "{{workspace}} çalışma alanında “{{query}}” adlı kimse yok",
       "needsSlack": "Çalışma alanınızdan kişi seçebilmek için önce {{name}} botunu Slack’e ekleyin.",
       "noMatchDetail": "{{workspace}} adlı Slack çalışma alanındaki üyeleri, konukları ve diğer kuruluşlardan katılan kişileri ekleyebilirsiniz. Bunların dışındaki kişilere, size başvurmalarını isteyen özel bir mesaj gönderilir.",
-      "add": "Ekle",
       "allAdded": "Zaten sorabiliyorlar",
       "noneYet": "Henüz eklenecek başka kimse yok",
       "needsUpdate": "{{services}} üzerinden kişi eklemek için"
