@@ -1,0 +1,437 @@
+import {
+  chatPaneAddressTabId,
+  chatPaneKey,
+  chatPaneKeySessionId
+} from '#shared/agent-session/view/chat-pane-address'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
+import { getAgentRowPrimaryText } from '#shared/agent-status/presentation/agent-row-primary-text'
+import { formatAgentTypeLabel } from '#shared/agent-status/presentation/agent-type-label'
+import {
+  lastLook,
+  findThreadRecord,
+  threadKey,
+  threadTurn,
+  type ThreadIdentity,
+  type ThreadRecord
+} from '#shared/threads/thread-record'
+import type { ThreadsListResult } from '#shared/threads/thread-wire'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import type { EnrichedAgentHookEventPayload } from '../../agent-hooks/server/rows/status-row-types'
+import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import {
+  endThreadSnoozeOnNews,
+  markThreadsSeen,
+  setThreadNotificationSnooze,
+  SNOOZE_NEWS_STANDS_MS,
+  standingRequests,
+  threadSnoozes
+} from '../push/notifications/thread-notification-snoozes'
+import { contentSnapshotId } from '../rpc/workspace-client-views/content-snapshot-id'
+import { jsonWithoutCountdowns } from '../rpc/workspace-client-views/worktree-catalog-snapshot'
+import { isOwnerFiled } from '../terminal/records/pty-audience'
+import type { RuntimeWorktreeAgentSource } from '../workspaces/process-listing/runtime-worktree-agent-source'
+import {
+  buildRuntimeWorktreeSummaryPathIndex,
+  createRuntimeWorktreePsSummaryLookup
+} from '../workspaces/process-listing/runtime-worktree-summary-paths'
+import { closedThreads } from './closed-thread-list'
+import { openThreadState, runningPanes, withChatFacts } from './open-thread-states'
+import { ThreadRecordStore } from './thread-record-store'
+import { readThreadTabs, threadOfRow, type NamedRow, type ThreadTabs } from './thread-tabs'
+import type { Threads, ThreadsDeps } from './threads-contract'
+import { threadsAskedByWorker } from './worker-questions'
+
+const MAX_TITLE_CHARS = 200
+
+/** At least as loose as any host compares paths; the summary lookup decides. */
+const loosePath = (workspace: string): string =>
+  workspace
+    .normalize('NFC')
+    .replaceAll('\\', '/')
+    .toLowerCase()
+    .replace('//wsl$/', '//wsl.localhost/')
+    .replace('::/private/', '::/')
+    .replace(/\/+$/, '')
+
+type LastRow = NamedRow &
+  Pick<
+    AgentStatusIpcPayload,
+    | 'prompt'
+    | 'personSentAt'
+    | 'state'
+    | 'stateStartedAt'
+    | 'turnStartedAt'
+    | 'commandOnly'
+    | 'mainAgent'
+  >
+
+export class ThreadsPart implements Threads {
+  private readonly store: ThreadRecordStore
+  /** By pane: a tab takes its name with it when it closes, before its agent's row goes. */
+  private readonly lastSeen = new Map<string, { title: string | null; worker: boolean }>()
+  /** By pane: the key of its thread, whose saved look was taken while it was open there. */
+  private readonly openLooks = new Map<string, string>()
+  private readonly waiting = new Map<string, NodeJS.Timeout>()
+  /** By pane: the questions and faults that have yet to stand, and since when. */
+  private readonly news = new Map<string, ReadonlyMap<string, number>>()
+
+  constructor(private readonly deps: ThreadsDeps) {
+    this.store = new ThreadRecordStore(deps.host)
+  }
+
+  start(): void {
+    const { agents, bots, events } = this.deps
+    agents.agentTransitions.subscribeHostLists((change, row) => {
+      // Restored agents are only seeded, and can close before they ever move.
+      if (change.kind !== 'observed' && row) {
+        this.noteSeen(row)
+      }
+    })
+    this.store.onChanged(() => {
+      const botIds = bots.agentListChangedBotIds(new Set())
+      events.emitClientEvent({ type: 'agentListChanged', ...(botIds ? { botIds } : {}) })
+    })
+  }
+
+  openStates(
+    ...[rowSources, orchestration, worktrees]: Parameters<Threads['openStates']>
+  ): ReturnType<Threads['openStates']> {
+    const now = Date.now()
+    const running = runningPanes(rowSources, orchestration, now)
+    // A workspace a dispatch made is work of the thread that sent it, as on the desktop.
+    const dispatched = new Set(
+      worktrees.flatMap(({ id, orchestrationProvenance }) => (orchestrationProvenance ? [id] : []))
+    )
+    return (source: RuntimeWorktreeAgentSource) =>
+      dispatched.has(source.worktreeId ?? '')
+        ? undefined
+        : openThreadState(this.store, source, {
+            running: running.has(source.paneKey),
+            newsYetToStand: this.news.has(source.paneKey),
+            closedLook: (record) => this.closedLook(record, source.status),
+            now
+          })
+  }
+
+  agentRowChanged(row: AgentStatusIpcPayload): void {
+    this.refreshLook(row)
+    if (this.hasUnsettledNews(row)) {
+      this.lookAgain(row.paneKey)
+    }
+  }
+
+  /** Ends its own snooze, and that of a thread that started it, on news. Answers whether some has yet to stand. */
+  private hasUnsettledNews(row: AgentStatusIpcPayload): boolean {
+    const { store } = this.deps.host
+    const asks = row.state === 'waiting' || row.state === 'blocked'
+    if (!store || !(this.store.hasSnooze(row.paneKey) || (asks && this.store.hasSnoozes()))) {
+      return false
+    }
+    const facts = withChatFacts(row)
+    const known = this.news.get(row.paneKey)
+    const seenAt = (ids: readonly string[]) =>
+      Math.min(...ids.map((id) => known?.get(id) ?? Date.now()))
+    const pending = new Set(endThreadSnoozeOnNews(store, facts, seenAt))
+    const orchestration = asks ? this.orchestrationOf(row.paneKey) : undefined
+    const rows = threadSnoozes(store)
+    for (const { pane, revision, news } of threadsAskedByWorker(
+      facts,
+      orchestration,
+      (lead) => rows?.[lead]
+    )) {
+      if (Date.now() - seenAt(news) < SNOOZE_NEWS_STANDS_MS) {
+        news.forEach((id) => pending.add(id))
+      } else {
+        const change = { paneKey: pane, revision, snooze: null }
+        setThreadNotificationSnooze(store, change, { returnedAt: Date.now() })
+      }
+    }
+    if (pending.size === 0) {
+      this.news.delete(row.paneKey)
+      return false
+    }
+    this.news.set(row.paneKey, new Map([...pending].map((id) => [id, seenAt([id])])))
+    return true
+  }
+
+  /** The whole map is costly to rebuild, so it is read only for a chat or a terminal known as a worker. */
+  private orchestrationOf(pane: string) {
+    const { agents, bots } = this.deps
+    return chatPaneKeySessionId(pane) || agents.getAgentStatusOrchestrationContextForPaneKey(pane)
+      ? bots.agentOrchestrationByPaneKey()
+      : undefined
+  }
+
+  /** News ends a snooze only once it has stood as long as an alert would wait for it. */
+  private lookAgain(pane: string): void {
+    if (this.waiting.has(pane)) {
+      return
+    }
+    const oldest = Math.min(...(this.news.get(pane)?.values() ?? []), Date.now())
+    const timer = setTimeout(
+      () => {
+        this.waiting.delete(pane)
+        const [row] = this.deps.agents.readAgentStatusOfPanes([pane])
+        if (row) {
+          this.agentRowChanged(row)
+        }
+        // A timer can fire a little before the clock says so.
+      },
+      oldest + SNOOZE_NEWS_STANDS_MS + 50 - Date.now()
+    )
+    timer.unref()
+    this.waiting.set(pane, timer)
+  }
+
+  noteRead(paneKeys: readonly string[]): void {
+    if (this.deps.host.store) {
+      markThreadsSeen(this.deps.host.store, paneKeys)
+    }
+  }
+
+  standingRequests(paneKey: string): readonly string[] | undefined {
+    const [row] = this.deps.agents.readAgentStatusOfPanes([paneKey])
+    return row && standingRequests(withChatFacts(row))
+  }
+
+  /** Saves how an open thread looks, for the list to show should its agent not outlive this server. */
+  keepLook(paneKey: string): void {
+    const [row] = this.deps.agents.readAgentStatusOfPanes([paneKey])
+    if (row) {
+      this.captureOpen(row)
+    }
+  }
+
+  /** A listed thread must not look as it did when it was last chosen for, some turns ago. */
+  private refreshLook(row: AgentStatusIpcPayload): void {
+    const thread = threadOfRow(row)
+    if (this.openLooks.has(row.paneKey) && !this.hasOpenLook(thread, row)) {
+      this.openLooks.delete(row.paneKey)
+    }
+    const record = thread && findThreadRecord(this.store.records(), thread)
+    if (
+      row.state === 'done' &&
+      record?.last &&
+      record.last.at !== row.stateStartedAt &&
+      !this.closedLook(record, row)
+    ) {
+      this.captureOpen(row)
+    }
+  }
+
+  private captureOpen(row: AgentStatusIpcPayload): void {
+    const thread = threadOfRow(row)
+    if (thread && !thread.chat && row.executionHost !== 'shared') {
+      const closed = this.closedLook(findThreadRecord(this.store.records(), thread), row)
+      this.noteSeen(row)
+      this.capture(row, row.state !== 'done')
+      if (!closed) {
+        this.openLooks.set(row.paneKey, threadKey(thread))
+      }
+    }
+  }
+
+  /** How a reopened thread looked when it closed. What was saved of an agent that still runs is no such look. */
+  private closedLook(record: ThreadRecord | undefined, row: LastRow): ThreadRecord['last'] {
+    return this.hasOpenLook(record, row) ? undefined : lastLook(record, row)
+  }
+
+  private hasOpenLook(thread: ThreadIdentity | undefined, { paneKey }: LastRow): boolean {
+    const key = this.openLooks.get(paneKey)
+    return key !== undefined && !!thread && threadKey(thread) === key
+  }
+
+  /** Its row can outlive the tab, or go before this is told. */
+  chatTabHidden(sessionId: string): void {
+    const [row] = this.deps.agents.readAgentStatusOfPanes([chatPaneKey(sessionId)])
+    const saved = row ? undefined : this.savedChat(sessionId)
+    if (row) {
+      this.captureChat(sessionId, row)
+    } else if (
+      saved &&
+      isOwnerFiled(saved.workspace) &&
+      !this.deps.bots.botOfWorkspace(saved.workspace) &&
+      (findThreadRecord(this.store.records(), saved)?.last?.at ?? 0) < (saved.last?.at ?? 0)
+    ) {
+      this.store.put(saved)
+    }
+  }
+
+  agentEnded({ payload, ...ended }: EnrichedAgentHookEventPayload): void {
+    const row = { ...ended, ...payload }
+    const chat = chatPaneKeySessionId(row.paneKey)
+    if (chat) {
+      this.captureChat(chat, row)
+    } else if (row.executionHost !== 'shared') {
+      this.capture(row)
+    }
+    this.openLooks.delete(row.paneKey)
+    this.lastSeen.delete(row.paneKey)
+    this.news.delete(row.paneKey)
+  }
+
+  async listClosed(revision?: string): Promise<ThreadsListResult> {
+    const { host, catalog } = this.deps
+    const tabs = readThreadTabs(this.deps)
+    const quiet = this.chatsWithoutRow().filter((chat) => !tabs.isShown(chat))
+    const listed = new Set(quiet.map(threadKey))
+    const closed = Object.values(this.store.records()).filter(
+      (record) => !listed.has(threadKey(record))
+    )
+    const records = [...closed, ...quiet]
+    if (!records.some(({ last }) => last)) {
+      return { revision: 'none', ...(revision === 'none' ? { unchanged: true } : { threads: [] }) }
+    }
+    const named = new Set(records.map(({ workspace }) => loosePath(workspace)))
+    const { worktrees, platformByRepoId } = catalog.visibleResolvedWorktreeSnapshot(
+      await catalog.listResolvedWorktreeSnapshot(),
+      true,
+      true
+    )
+    const { buildRuntimeWorktreePsSummaries } =
+      await import('../workspaces/process-listing/runtime-worktree-ps-summaries')
+    const summaries = buildRuntimeWorktreePsSummaries({
+      store: host.store,
+      resolvedWorktrees: worktrees.filter((worktree) => !worktree.orchestrationProvenance),
+      // A phone asks often, and most hosts have hundreds of workspaces.
+      lists: (worktreeId) => named.has(loosePath(worktreeId)),
+      platformByRepoId
+    })
+    const summaryOf = createRuntimeWorktreePsSummaryLookup(summaries, () =>
+      buildRuntimeWorktreeSummaryPathIndex(summaries, platformByRepoId)
+    )
+    const now = Date.now()
+    const threads = closedThreads(records, {
+      now,
+      summaryOf: (workspace) => summaryOf(workspace) ?? undefined,
+      isOpen: (record) =>
+        tabs.isShown(record) ||
+        (tabs.panesOf(record).length > 0 && !this.store.isChosen(record)) ||
+        this.stillRuns(record),
+      titleOf: this.titles(),
+      paneOf: (record) => this.asleepIn(tabs, record)[0],
+      snoozeOf: (record) => this.store.snoozeState(record, undefined, now)
+    })
+    const next = contentSnapshotId(jsonWithoutCountdowns(threads))
+    return next === revision ? { revision: next, unchanged: true } : { revision: next, threads }
+  }
+
+  /** The tabs that would resume it once opened, and show nothing until then. */
+  private asleepIn(tabs: ThreadTabs, thread: ThreadIdentity): readonly string[] {
+    const { records } = this.deps
+    return tabs.panesOf(thread).filter((pane) => !records.hasLiveTerminalForPaneKey(pane))
+  }
+
+  /** A restart gives a slept chat no row, though its tab is still there. Reopening it shows that tab. */
+  private chatsWithoutRow(): ThreadRecord[] {
+    const chats = getStructuredAgentSessionHost()?.deps.store
+    return (chats?.listVisibleSessionIds() ?? []).flatMap((sessionId) => {
+      const thread = this.savedChat(sessionId)
+      return thread ? [thread] : []
+    })
+  }
+
+  /** A chat as its own saved record tells it, for one with no status. */
+  private savedChat(sessionId: string): ThreadRecord | undefined {
+    const chat = getStructuredAgentSessionHost()?.deps.store.getConversation(sessionId)
+    const pane = chatPaneKey(sessionId)
+    if (!chat?.lastTurn || this.isWorker(pane)) {
+      return undefined
+    }
+    const { at, prompt } = chat.lastTurn
+    const { workspaceId: workspace } = chat.location
+    const thread = { workspace, agent: chat.provider, chat: sessionId, pane }
+    const { choice } = findThreadRecord(this.store.records(), thread) ?? {}
+    return { ...thread, ...(choice ? { choice } : {}), last: { title: prompt ?? '', at } }
+  }
+
+  /** Its row can be gone from the lists while it still has its tab. */
+  private stillRuns({ chat, pane, provider }: ThreadRecord): boolean {
+    if (chat) {
+      const chats = getStructuredAgentSessionHost()?.deps.store
+      return !!chats && !chats.getConversation(chat)
+    }
+    const { agents, records } = this.deps
+    const identity = agents.readPaneAgentIdentity(pane)
+    return (
+      !!identity &&
+      !identity.ended &&
+      // A Claude that moved to the background goes on as another session, which the pane only shows.
+      (identity.status.providerSession?.id === provider || identity.executionHost === 'shared') &&
+      records.hasLiveTerminalForPaneKey(pane)
+    )
+  }
+
+  /** As worktree.ps nests its rows. */
+  private isWorker(paneKey: string): boolean {
+    return this.deps.bots.agentOrchestrationByPaneKey()?.[paneKey] !== undefined
+  }
+
+  private captureChat(sessionId: string, row: LastRow): void {
+    const chat = getStructuredAgentSessionHost()?.deps.store.getConversation(sessionId)
+    if (chat && !this.isWorker(row.paneKey)) {
+      this.noteSeen(row)
+      this.capture(row)
+    }
+  }
+
+  private capture(row: LastRow, midTurn = false): void {
+    const turn = threadTurn(row)
+    const seen = this.lastSeen.get(row.paneKey)
+    const identity = threadOfRow(row)
+    if (
+      !identity ||
+      !(identity.chat || identity.provider) ||
+      seen?.worker ||
+      !isOwnerFiled(identity.workspace) ||
+      this.deps.bots.botOfWorkspace(identity.workspace)
+    ) {
+      return
+    }
+    const prior = findThreadRecord(this.store.records(), identity)
+    const unchanged = this.closedLook(prior, row)
+    const title = seen?.title || getAgentRowPrimaryText({ prompt: row.prompt })
+    this.store.put({
+      ...identity,
+      ...(prior?.choice ? { choice: prior.choice } : {}),
+      last: unchanged ?? {
+        title: (title || prior?.last?.title || formatAgentTypeLabel(identity.agent)).slice(
+          0,
+          MAX_TITLE_CHARS
+        ),
+        at: row.stateStartedAt,
+        ...(turn === undefined ? {} : { turn }),
+        ...(midTurn ? { midTurn } : {})
+      }
+    })
+  }
+
+  private noteSeen(row: NamedRow): void {
+    const { agents, mail, records } = this.deps
+    const { paneKey } = row
+    const title = mail.orchestrationSenderNames.agentRowNamer()({
+      paneKey,
+      tabId: parsePaneKey(paneKey)?.tabId,
+      worktreeId: row.worktreeId,
+      ptyId: records.getPtyRecordForPaneKey(paneKey)?.ptyId,
+      agentType: row.agentType ?? null,
+      providerSessionId: row.providerSession?.id
+    })
+    const worker = agents.getAgentStatusOrchestrationContextForPaneKey(paneKey) !== undefined
+    this.lastSeen.set(paneKey, { title, worker })
+  }
+
+  /** A chat can be renamed after it closed. */
+  private titles(): (record: ThreadRecord) => string {
+    const nameOf = this.deps.mail.orchestrationSenderNames.agentRowNamer()
+    return ({ chat, workspace, agent, pane, last }) =>
+      (chat &&
+        nameOf({
+          paneKey: pane,
+          tabId: chatPaneAddressTabId(chat),
+          worktreeId: workspace,
+          agentType: agent
+        })) ||
+      (last?.title ?? '')
+  }
+}
