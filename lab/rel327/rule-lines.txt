@@ -30,3 +30,5 @@ the same in both, so arm B is not built again.
 TRAFFIC, arm C (run 52635496590): all ten rounds were read, but the traffic step ended with an error after its 5 minutes: the list of commands was larger than my reader takes. The bytes were kept (10.15 MB on main, 60 tries, nothing installed). The step has no limit and says nothing about lines, so the rounds stand.
 The step alone runs again for A and C with a larger reader (parts 8 and 9).
 TRAFFIC, the step alone (run 52646792330), 5 minutes with the files missing: #93699 13.8 MB, 5,318 commands, 58 starts; main 13.2 MB, 5,100 commands, 59 starts. The same commands. Seven in eight of them look up the server's port each time the app dials the dead tunnel again. It is old behaviour; #93699 adds none.
+
+VERDICT, judged once (A and C from run 52635496590, B from run 52638166580): 10 valid rounds in each arm, 0 repeats and 0 gaps in A, B and C. NOT REPRODUCED. #93699 merges only after #89021 and #91471. The line seen in run 52626872260 has no proven cause.
