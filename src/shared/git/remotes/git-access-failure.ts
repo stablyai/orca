@@ -10,6 +10,7 @@ const ACCESS_PATTERNS = [
   /unable to get password/i,
   /The requested URL returned error: 40[134]/i,
   /Permission denied \(publickey/i,
+  /Too many authentication failures|Cannot find repository/i,
   /Host key verification failed/i,
   /Could not read from remote repository/i,
   /Repository not found/i,
