@@ -102,6 +102,8 @@ export function NativeChatEffortControl({
   }
   // A single read-only level still shows on the track, as a disabled slider.
   const off = gone || !descriptor.settable || isReadOnlySessionOptionValue(descriptor)
+  // With one level, already set, there is nothing to slide to.
+  const onlyLevel = !ultracodeOn && stops.length === 1 && stops[0]?.value === current
   // In a launch draft no effort chosen means the agent's own default (its sentinel stop); a live
   // session that hasn't reported its effort stays unset.
   const level = ultracodeOn
@@ -156,7 +158,7 @@ export function NativeChatEffortControl({
               ? effortDefault()
               : undefined
         }
-        disabled={off}
+        disabled={off || onlyLevel}
         dimmed={ultracodeOn}
         busy={busy}
       />
