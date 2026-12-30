@@ -20,17 +20,17 @@ export async function refuseCommandLaunchInMissingFolder(
   if (target.kind !== 'existing' || !context.orchestrationCompatibilityEvidence) {
     return
   }
+  // What ran before replays its answer, even if its workspace is gone since.
+  if (params.operationId) {
+    // After a restart the record can still be opening.
+    await context.runtime.parts.host.openAgentSessionRecordStore()
+    if (isRecordedOperation(params, context)) {
+      return
+    }
+  }
   const scope = await launchScope(context.runtime, target.worktree)
-  if (scope.connectionId) {
-    return
-  }
-  const missing = await missingFolderMessage(scope.path)
-  if (missing === null) {
-    return
-  }
-  // After a restart the record can still be opening, and what ran before replays its answer.
-  await context.runtime.parts.host.openAgentSessionRecordStore()
-  if (!isRecordedOperation(params, context)) {
+  const missing = scope.connectionId ? null : await missingFolderMessage(scope.path)
+  if (missing !== null) {
     throw new OrchestrationError('runtime_error', `${missing} No effects were applied.`, {
       effectsApplied: false
     })
