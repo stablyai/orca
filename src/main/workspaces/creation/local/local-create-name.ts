@@ -8,6 +8,7 @@ import {
   isMatchingSelectedGitHubPr
 } from '../selected-review-branch'
 import {
+  allowsImplicitBranchReuse,
   findSelectedReview,
   resolveCandidateBranchConflict,
   resolveCreateBranchName
@@ -164,7 +165,7 @@ export async function resolveLocalCreateName(
         baseBranch: base.remoteTrackingBase ? base.remoteTrackingBase.ref : base.baseBranch,
         exactName,
         preferExistingBranch: Boolean(args.branchNameOverride || adoptedBranch),
-        allowImplicitReuse: args.branchIntent !== 'create-new' && !exactName,
+        allowImplicitReuse: allowsImplicitBranchReuse(args),
         gitOptions
       })
       branchName = resolvedBranch.branchName

@@ -19,6 +19,8 @@ import { providerExecFailure, reportProviderLaunchFailure } from './provider-lau
 import { ProviderFaultOwnership } from './provider-fault-ownership'
 import * as group from './direct-provider-group-reap'
 
+const SCOPE_START_TIMEOUT_MS = 1_500
+
 type Ownership = Awaited<ReturnType<typeof publishProviderOwnership>>
 
 export class DirectProviderChild extends EventEmitter implements ProviderChild {
@@ -142,11 +144,22 @@ export class DirectProviderChild extends EventEmitter implements ProviderChild {
     if (!bootstrap || !this.gate || !this.control || !this.raw.pid) {
       throw new Error('Provider bootstrap control pipes are unavailable')
     }
-    const { leaderPid, watcherPid } = await bootstrap.initial.catch((error: unknown) => {
-      // The gate opens only after this report, so without one no CLI ran or ever can.
-      this.scopeFailed = this.scoped
-      throw error
-    })
+    const timeout = this.scoped
+      ? setTimeout(() => {
+          // Close the execution gate first. A late owner can never launch the CLI.
+          this.cancelLaunch()
+          for (const pipe of this.raw.stdio ?? []) {
+            pipe?.destroy()
+          }
+        }, SCOPE_START_TIMEOUT_MS)
+      : undefined
+    const { leaderPid, watcherPid } = await bootstrap.initial
+      .finally(() => clearTimeout(timeout))
+      .catch((error: unknown) => {
+        // The gate opens only after this report, so without one no CLI ran or ever can.
+        this.scopeFailed = this.scoped
+        throw error
+      })
     this.writerPid = leaderPid
     this.watcherPid = watcherPid
     if (this.canceled || this.outcome !== undefined) {

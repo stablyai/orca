@@ -37,6 +37,7 @@ export type PtyIpcSpawnState = {
   codexHomeLaunchStartedAt: Date | undefined
   codexHomeLaunchStartedSequence: number | undefined
   spawnRequestedAt: number
+  savedCodexAccountId?: string
   reattachedCodexHomeRoutes: Map<string, CodexPaneHomeRoute | null>
   cwd: string | undefined
   prevalidatedCwd: string | undefined
