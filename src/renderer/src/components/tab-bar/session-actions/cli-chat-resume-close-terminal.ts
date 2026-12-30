@@ -255,6 +255,27 @@ async function reconcileUncertainTerminalStop(
   }
 }
 
+function openResumeWholeTabClose(args: {
+  tabId: string
+  consentedPtyId: string | undefined
+  skipRunningProcessConfirm: boolean
+  onCancel: () => void
+  beforeClose: () => boolean
+}): void {
+  closeTerminalTab(args.tabId, {
+    reason: 'user',
+    // Continuing is the user's consent to stop this pane's agent, so only other panes' work asks.
+    ...(args.skipRunningProcessConfirm
+      ? { skipRunningProcessConfirm: true }
+      : args.consentedPtyId
+        ? { consentedPtyId: args.consentedPtyId }
+        : {}),
+    preserveWorktreeSelection: true,
+    onCancel: args.onCancel,
+    beforeClose: args.beforeClose
+  })
+}
+
 /** True only when the host confirmed the terminal stopped for this attempt. */
 async function stopOnHost(
   target: RuntimeClientTarget,
@@ -451,20 +472,14 @@ export async function closeCliChatResumeTerminal(
     }
     const onCancel = (): void => (settling ? undefined : cancel())
     const { workspaceId: worktreeId, tabId } = source
-    const closeWholeTab = (skipRunningProcessConfirm: boolean): void => {
-      closeTerminalTab(source.tabId, {
-        reason: 'user',
-        // Continuing is the user's consent to stop this pane's agent, so only other panes' work asks.
-        ...(skipRunningProcessConfirm
-          ? { skipRunningProcessConfirm: true }
-          : consents && bindings[leafId]
-            ? { consentedPtyId: bindings[leafId] }
-            : {}),
-        preserveWorktreeSelection: true,
+    const closeWholeTab = (skipRunningProcessConfirm: boolean): void =>
+      openResumeWholeTabClose({
+        tabId,
+        consentedPtyId: consents ? bindings[leafId] : undefined,
+        skipRunningProcessConfirm,
         onCancel,
         beforeClose
       })
-    }
     if (!isCliChatResumeSplit(useAppStore.getState(), source)) {
       closeWholeTab(false)
       return
