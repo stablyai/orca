@@ -762,7 +762,7 @@ describe('Windows Codex account-switch Restart through layout.apply', () => {
       const automatic = reason === 'automatic' && moveAutomatically(env)
       expect(await Promise.all([env.applyRestart(), env.applyRestart()])).toMatchObject([
         keptReply,
-        kept
+        keptReply
       ])
       expect(env.boundPtyId()).toBe(OLD_PTY)
       expect([env.killed, env.stoppedAndWaited, env.launches()]).toEqual([[], [], 0])
