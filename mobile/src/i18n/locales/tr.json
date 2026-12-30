@@ -178,7 +178,6 @@
       "missingCode": "Eşleştirme kodu eksik"
     },
     "pairConfirm": {
-      "backToHome": "Ana ekrana dön",
       "connecting": "Bağlanılıyor…",
       "pairButton": "Eşleştir",
       "pairingFailed": "Eşleştirme yapılamadı: {{error}}",
@@ -663,6 +662,7 @@
       "accountSwitchBothUnknown": "Bu tur önceki hesapla tamamlanıyor. Sonraki mesajınızda seçilen hesap kullanılacak.",
       "accountNotMovedToUnknown": "Bu sohbet seçilen hesaba taşınamadı: {{reason}}",
       "modelFallback": "Claude model değiştirdi: {{from}} → {{to}}.",
+      "hook": "Kanca: {{reason}}",
       "signIn": "Oturum aç",
       "signInHint": "Bu sohbeti çalıştıran bilgisayarda bir terminal açar",
       "forkedFrom": "Çatallandığı kaynak",
@@ -3683,7 +3683,15 @@
   "newWorkspace": {
     "sent": {
       "ready": "Hazır",
-      "unconfirmed": "Çalışma alanı doğrulanamadı"
+      "unconfirmed": "Çalışma alanı doğrulanamadı",
+      "title": "Yeni çalışma alanları",
+      "creatingSeveral_one": "{{count}} çalışma alanı oluşturuluyor…",
+      "creatingSeveral_other": "{{count}} çalışma alanı oluşturuluyor…",
+      "someReady": "{{total}} çalışma alanından {{ready}} tanesi hazır",
+      "allReady_one": "{{count}} çalışma alanı hazır",
+      "allReady_other": "{{count}} çalışma alanı hazır",
+      "needAttention_one": "{{count}} çalışma alanı ilgilenmenizi bekliyor",
+      "needAttention_other": "{{count}} çalışma alanı ilgilenmenizi bekliyor"
     },
     "loadingDrawer": {
       "downloadProgress": "İndiriliyor… {{progress}}",
@@ -4529,7 +4537,6 @@
       "requestFailed": "İstek tamamlanamadı: {{method}}"
     },
     "header": {
-      "backToWorktrees": "Worktree'lere dön",
       "backToChat": "Sohbete dön",
       "moreActions": "Diğer oturum işlemleri",
       "reconnectToDesktop": "Masaüstüne yeniden bağlan",
@@ -10517,6 +10524,7 @@
     "antigravityMultipleSignInRequests": "Antigravity birden fazla Google oturum açma isteği başlattı.",
     "orcaAccountOrgPolicyInvalid": "Bu cihazda geçersiz bir kuruluş politikası var ({{error}}). BT yöneticinizle iletişime geçin.",
     "orcaAccountOrgNotApproved": "Bu cihaz kuruluşunuz tarafından yönetiliyor. Onaylı bir kuruluşa ait hesapla oturum açın.",
+    "folderInaccessible": "Klasöre erişilemiyor: {{path}}. Klasörün izinlerini kontrol edip yeniden deneyin.",
     "claudeLoginAlreadyUsed": "{{login}} olarak oturum açtınız, ancak bu hesabı başka bir Claude hesabı zaten kullanıyor. {{account}} olarak yeniden oturum açın.",
     "claudeLoginMismatch": "{{login}} olarak oturum açtınız, {{account}} olarak değil. {{account}} olarak yeniden oturum açın veya oturum açtığınız hesabı yeni bir hesap olarak ekleyin.",
     "claudeAccountAlreadyAdded": "Bu Claude hesabı zaten ekli.",

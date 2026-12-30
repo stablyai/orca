@@ -250,7 +250,6 @@
       "missingCode": "ペアリングコードがありません"
     },
     "pairConfirm": {
-      "backToHome": "ホームに戻る",
       "pairThisComputer": "このコンピュータとペアリングしますか？",
       "onlyYourOwn": "信頼できるコンピュータとのみペアリングしてください。",
       "pairNamedServer": "{{server}} とペアリングしますか？",
@@ -711,6 +710,7 @@
       "accountSwitchBothUnknown": "このターンは切り替え前のアカウントで完了します。次のメッセージでは選択したアカウントを使用します。",
       "accountNotMovedToUnknown": "このチャットを選択したアカウントに移せませんでした: {{reason}}",
       "modelFallback": "Claudeがモデルを切り替えました: {{from}} → {{to}}。",
+      "hook": "フック: {{reason}}",
       "signIn": "サインイン",
       "signInHint": "このチャットを実行しているコンピューターでターミナルを開きます",
       "forkedFrom": "分岐元",
@@ -3748,7 +3748,15 @@
   "newWorkspace": {
     "sent": {
       "ready": "準備完了",
-      "unconfirmed": "ワークスペースを確認できませんでした"
+      "unconfirmed": "ワークスペースを確認できませんでした",
+      "title": "新規ワークスペース",
+      "creatingSeveral_one": "{{count}} 個のワークスペースを作成中…",
+      "creatingSeveral_other": "{{count}} 個のワークスペースを作成中…",
+      "someReady": "{{total}} 個中 {{ready}} 個のワークスペースの準備完了",
+      "allReady_one": "{{count}} 個のワークスペースの準備完了",
+      "allReady_other": "{{count}} 個のワークスペースの準備完了",
+      "needAttention_one": "{{count}} 個のワークスペースに対応が必要です",
+      "needAttention_other": "{{count}} 個のワークスペースに対応が必要です"
     },
     "loadingDrawer": {
       "downloadProgress": "ダウンロード中… {{progress}}",
@@ -4600,7 +4608,6 @@
       "requestFailed": "リクエストに失敗しました: {{method}}"
     },
     "header": {
-      "backToWorktrees": "ワークツリー一覧に戻る",
       "backToChat": "チャットに戻る",
       "moreActions": "セッションのその他の操作",
       "reconnectToDesktop": "デスクトップに再接続",
@@ -10579,6 +10586,7 @@
     "antigravityMultipleSignInRequests": "Antigravity が複数の Google サインイン要求を開始しました。",
     "orcaAccountOrgPolicyInvalid": "このデバイスの組織ポリシーが無効です（{{error}}）。IT 管理者にお問い合わせください。",
     "orcaAccountOrgNotApproved": "このデバイスは組織によって管理されています。承認された組織に属するアカウントでサインインしてください。",
+    "folderInaccessible": "フォルダーにアクセスできません: {{path}}。権限を確認して、もう一度お試しください。",
     "claudeLoginAlreadyUsed": "{{login}} としてサインインしましたが、このログインは別の Claude アカウントですでに使用されています。{{account}} としてもう一度サインインしてください。",
     "claudeLoginMismatch": "{{login}} としてサインインしましたが、{{account}} ではありません。{{account}} としてもう一度サインインするか、新しいアカウントとして追加してください。",
     "claudeAccountAlreadyAdded": "この Claude アカウントはすでに追加されています。",

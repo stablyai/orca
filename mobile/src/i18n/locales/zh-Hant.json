@@ -178,7 +178,6 @@
       "missingCode": "缺少配對碼"
     },
     "pairConfirm": {
-      "backToHome": "返回首頁",
       "pairThisComputer": "要與這台電腦配對嗎？",
       "onlyYourOwn": "請只與你信任的電腦配對。",
       "pairNamedServer": "要與 {{server}} 配對嗎？",
@@ -640,6 +639,7 @@
       "accountSwitchBothUnknown": "此回合將使用先前的帳戶完成。你的下一則訊息會使用所選帳戶。",
       "accountNotMovedToUnknown": "無法將此聊天移至所選帳戶：{{reason}}",
       "modelFallback": "Claude 已切換模型：{{from}} → {{to}}。",
+      "hook": "掛鉤：{{reason}}",
       "signIn": "登入",
       "signInHint": "在執行此聊天的電腦上開啟終端機",
       "forkedFrom": "分支來源",
@@ -3679,7 +3679,15 @@
   "newWorkspace": {
     "sent": {
       "ready": "已就緒",
-      "unconfirmed": "無法確認工作區是否已建立"
+      "unconfirmed": "無法確認工作區是否已建立",
+      "title": "新工作區",
+      "creatingSeveral_one": "正在建立 {{count}} 個工作區…",
+      "creatingSeveral_other": "正在建立 {{count}} 個工作區…",
+      "someReady": "{{total}} 個工作區中有 {{ready}} 個已就緒",
+      "allReady_one": "{{count}} 個工作區已就緒",
+      "allReady_other": "{{count}} 個工作區已就緒",
+      "needAttention_one": "{{count}} 個工作區需要處理",
+      "needAttention_other": "{{count}} 個工作區需要處理"
     },
     "loadingDrawer": {
       "downloadProgress": "正在下載… {{progress}}",
@@ -4531,7 +4539,6 @@
       "requestFailed": "請求失敗：{{method}}"
     },
     "header": {
-      "backToWorktrees": "返回工作樹",
       "backToChat": "返回對話",
       "moreActions": "更多工作階段操作",
       "reconnectToDesktop": "重新連線至電腦",
@@ -10513,6 +10520,7 @@
     "antigravityMultipleSignInRequests": "Antigravity 發出了多個 Google 登入要求。",
     "orcaAccountOrgPolicyInvalid": "此裝置的組織原則無效（{{error}}）。請聯絡你的 IT 管理員。",
     "orcaAccountOrgNotApproved": "此裝置由你的組織管理。請使用屬於已核准組織的帳戶登入。",
+    "folderInaccessible": "無法存取資料夾：{{path}}。請檢查權限後再試一次。",
     "claudeLoginAlreadyUsed": "你登入的 {{login}} 已由另一個 Claude 帳戶使用。請以 {{account}} 重新登入。",
     "claudeLoginMismatch": "你登入的是 {{login}}，不是 {{account}}。請以 {{account}} 重新登入，或另行新增剛登入的帳戶。",
     "claudeAccountAlreadyAdded": "此 Claude 帳戶已經新增過了。",
