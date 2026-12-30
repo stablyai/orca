@@ -171,6 +171,8 @@ function MobileOnboardingFlow({
           release()
           return
         }
+        // From here a failure is about saving, which Settings can't help with.
+        setNotificationsBlocked(false)
         await setRemotePushEnabled(enabled)
         advanceOrContinue()
       } catch {
@@ -190,14 +192,18 @@ function MobileOnboardingFlow({
     if (!notificationsBlocked) {
       return undefined
     }
+    let asking = true
     const subscription = AppState.addEventListener('change', (next) => {
       if (next === 'active') {
         void getNotificationPermissionState()
-          .then(({ granted }) => (granted ? chooseNotifications('enable') : undefined))
+          .then(({ granted }) => (asking && granted ? chooseNotifications('enable') : undefined))
           .catch(() => {})
       }
     })
-    return () => subscription.remove()
+    return () => {
+      asking = false
+      subscription.remove()
+    }
   }, [chooseNotifications, notificationsBlocked])
 
   const translateX = useMemo(
