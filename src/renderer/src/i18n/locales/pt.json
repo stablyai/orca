@@ -2164,7 +2164,8 @@
         "installCanceled": "A instalação foi cancelada",
         "manifestV2Unsupported": "Extensões Manifest V2 não são mais suportadas",
         "onlyChromeWebStore": "Apenas extensões da Chrome Web Store podem ser importadas",
-        "turnedOff": "As extensões do navegador estão desativadas em Configurações."
+        "turnedOff": "As extensões do navegador estão desativadas em Configurações.",
+        "alreadyDisabled": "Já instalada. Ative-a em Extensões."
       },
       "historyNotFound": "Nenhum histórico de navegação encontrado em {{browser}}.",
       "historyPermissionDenied": "O macOS negou acesso ao histórico de {{browser}}. Conceda Acesso Total ao Disco ao Orca nos Ajustes do Sistema.",
@@ -4851,17 +4852,6 @@
           "memory": "memória",
           "performance": "desempenho",
           "startup": "inicialização"
-        }
-      },
-      "slackQuestionCards": {
-        "title": "Cartões de perguntas do Slack para Bots",
-        "description": "Quando um item precisa da sua resposta, os bots enviam a pergunta em um cartão no Slack.",
-        "kw": {
-          "slack": "slack",
-          "question": "pergunta",
-          "cards": "cartões",
-          "bots": "bots",
-          "items": "itens"
         }
       },
       "shallowCloneRepack": {
@@ -16616,6 +16606,9 @@
                 "unverified": "O host não conseguiu confirmar o encerramento do terminal. O espaço de trabalho foi mantido aberto; verifique a conexão e tente novamente."
               },
               "retry": "O espaço de trabalho foi mantido aberto. Tente novamente; se o problema continuar, verifique a conexão do host.",
+              "output": {
+                "unsaved": "Não foi possível salvar no disco parte da saída dos terminais, então o espaço de trabalho foi mantido aberto. Verifique o espaço livre em disco e tente novamente."
+              },
               "twin": {
                 "unattributed": "O Orca não conseguiu identificar qual host executa os terminais deste espaço de trabalho, então ele foi mantido aberto. Reconecte os hosts e tente novamente."
               },
@@ -20821,6 +20814,7 @@
             "ownerUnaskedDaemon": "Um serviço de terminal mais antigo ainda pode estar executando este terminal, então o Orca não iniciou uma segunda cópia. Encerre o Orca e abra-o novamente para tentar reconectá-lo.",
             "retryStillHeld": "Ainda retido. Encerre o Orca e abra-o novamente.",
             "retryRunningElsewhere": "Esta sessão de agente já está em execução em outra aba.",
+            "hostStoppedIdle": "Este host foi interrompido enquanto estava ocioso. Abra o espaço de trabalho dele ou inicie um terminal para iniciá-lo novamente.",
             "a7e2fd2699": "registre um issue",
             "5c8ce20be6": "Se isso persistir, por favor",
             "cc6d997c65": "Reinicie o daemon do terminal a partir daqui para limpar o estado obsoleto do daemon.",
@@ -27254,9 +27248,14 @@
       },
       "mcpApp": {
         "closed": "O app {{server}} foi fechado",
+        "hide": "Ocultar app",
+        "hideServer": "Ocultar app {{server}}",
+        "hideServerEverywhere": "Ocultar apps {{server}} em todos os chats",
         "loading": "Carregando o app {{server}}",
         "retry": "Tentar novamente",
+        "serverHidden": "Os apps {{server}} agora permanecem ocultos",
         "show": "Mostrar app",
+        "showServer": "Mostrar app {{server}}",
         "stopped": "O app {{server}} parou",
         "title": "App {{server}}",
         "unavailable": "O app {{server}} está indisponível",
@@ -27771,6 +27770,13 @@
         "promptSuggestionsSearchAgents": "ACP Antigravity OpenCode Grok",
         "promptSuggestionsSearchNext": "próximo prompt",
         "promptSuggestionsSearchGhost": "texto fantasma",
+        "hiddenMcpApp": "Os apps {{server}} estão ocultos",
+        "mcpAppsCopy": "Abre os apps interativos retornados por algumas ferramentas. Quando desativado, escolha Mostrar app em uma chamada de ferramenta para abrir um.",
+        "mcpAppsSearchCard": "cartão de app",
+        "mcpAppsSearchMcp": "Apps MCP",
+        "mcpAppsTitle": "Apps de ferramentas",
+        "showMcpApp": "Mostrar",
+        "showMcpAppLabel": "Mostrar apps {{server}}",
         "ciResultLinesTitle": "Resultados de CI",
         "ciResultLinesCopy": "Mostre resultados de CI para pull requests que o agente abriu ou para os quais enviou commits.",
         "ciResultLinesSearchChecks": "verificações",
@@ -31470,7 +31476,8 @@
       "tooLargeRunHistoryStep": "Mova menos projetos por vez ou exclua as automações que você não precisa mais: o histórico de execução delas vai junto.",
       "tooLargeDetailsStep": "A maior parte são detalhes do espaço de trabalho, como notas e comentários de revisão. Mova menos projetos por vez ou exclua primeiro os espaços de trabalho que você não precisa mais.",
       "tooLargeTabsStep": "Mova menos projetos por vez ou feche primeiro as abas não usadas e limpe o histórico antigo do terminal.",
-      "tooLargeStep": "Mova menos projetos por vez."
+      "tooLargeStep": "Mova menos projetos por vez.",
+      "notMainWindow": "Movimentações para um host WSL começam na janela principal do Orca. Se este projeto estiver aberto em uma janela própria, mova-o de volta para lá primeiro."
     },
     "step": {
       "preparing": "Preparando",
@@ -31503,6 +31510,7 @@
     "blockerHint": {
       "chatWorking": "Deixe-o terminar ou pare-o no chat e verifique novamente.",
       "agentWorking": "Deixe-o terminar, ou pare-o no terminal dele, e verifique novamente.",
+      "openCodeService": "O OpenCode ainda está em execução em segundo plano. Execute `opencode service stop` neste terminal para interrompê-lo. Isso também interrompe o trabalho do OpenCode em outros terminais.",
       "processRunning": "Pare o programa (por exemplo, um servidor de desenvolvimento ou editor) e verifique novamente.",
       "agentNotResumable": "Saia do agente no terminal dele e verifique novamente.",
       "unverifiable": "Aguarde um momento e verifique novamente. Nada é interrompido para que a movimentação aconteça.",
@@ -31631,7 +31639,10 @@
       "autoMovedNoticeChats_many": "Seus chats abertos continuam neste computador. Encontre-os na barra lateral, em Movidos para hosts WSL.",
       "showChats_many": "Mostrar chats",
       "autoMovedNoticeChats_other": "Seus chats abertos continuam neste computador. Encontre-os na barra lateral, em Movidos para hosts WSL.",
-      "showChats_other": "Mostrar chats"
+      "showChats_other": "Mostrar chats",
+      "unlistedWorkspaces_one": "O Git não lista mais este espaço de trabalho, então o host {{distro}} não o mostra: {{names}}. Sua pasta ainda está na distro.",
+      "unlistedWorkspaces_other": "O Git não lista mais estes espaços de trabalho, então o host {{distro}} não os mostra: {{names}}. Suas pastas ainda estão na distro.",
+      "unlistedWorkspaces_many": "O Git não lista mais estes espaços de trabalho, então o host {{distro}} não os mostra: {{names}}. Suas pastas ainda estão na distro."
     },
     "bridgePrompt": {
       "label": "Mover projetos para o host {{distro}}",
@@ -31678,6 +31689,12 @@
       "triesFailed": "As últimas tentativas de mover projetos para o host {{distro}} falharam.",
       "moveToDrive": "Mover para sua unidade do Windows…",
       "workspaceMoveInSettings": "O Orca não abre mais pastas dentro do WSL a partir do Windows. Para continuar usando este espaço de trabalho, mova-o para sua unidade do Windows nas configurações do projeto, em “Runtime do projeto”. Você também pode abrir a pasta em um terminal WSL ou removê-la do Orca (os arquivos continuam no WSL).",
+      "mainWindowWhy": "O Orca não abre mais projetos WSL pelo Windows, e as movimentações para o host {{distro}} começam na janela principal. Escolha primeiro “{{action}}”. Seus arquivos permanecem onde estão.",
+      "notInstalledWhy": "O WSL não lista mais {{distro}} como instalado, então o Orca não consegue abrir projetos nele. Se você instalá-lo novamente com o mesmo nome, escolha Verificar novamente. Caso contrário, você pode remover isto do Orca.",
+      "driveProjectRefusalPaired": "Este espaço de trabalho está dentro de {{distro}} em outro computador, onde o Orca não o abre mais pelo Windows. Nesse computador, remova-o do Orca (os arquivos continuam em {{distro}}) ou abra-o em um terminal WSL.",
+      "driveRefusalPaired": "Projetos de unidades do Windows abertos por {{distro}} em outro computador estão offline. Nesse computador, abra-os no caminho da unidade do Windows ou remova-os do Orca.",
+      "refusalPaired": "Projetos em {{distro}} abertos pelo Windows em outro computador estão offline. Nesse computador, mova-os para o host {{distro}} ou remova-os do Orca. Se {{distro}} usa WSL 1, converta-o primeiro lá: {{command}}",
+      "removeNotInstalled": "Isto remove apenas {{name}} do Orca. Os arquivos estavam em {{distro}}, que o WSL não lista mais como instalado.",
       "copyCommand": "Copiar {{command}}",
       "move": "Mover para o host {{distro}}…",
       "openOnDrive": "Abrir em {{drivePath}}…",

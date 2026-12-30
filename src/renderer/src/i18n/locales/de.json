@@ -1024,7 +1024,8 @@
         "installCanceled": "Installation wurde abgebrochen",
         "manifestV2Unsupported": "Manifest-V2-Erweiterungen werden nicht mehr unterstützt",
         "onlyChromeWebStore": "Nur Erweiterungen aus dem Chrome Web Store können importiert werden",
-        "turnedOff": "Browser-Erweiterungen sind in den Einstellungen deaktiviert."
+        "turnedOff": "Browser-Erweiterungen sind in den Einstellungen deaktiviert.",
+        "alreadyDisabled": "Bereits installiert. Aktiviere sie unter „Erweiterungen“."
       },
       "historyNotFound": "Kein Browserverlauf in {{browser}} gefunden.",
       "historyPermissionDenied": "macOS hat den Zugriff auf den Verlauf von {{browser}} verweigert. Erteile Orca in den Systemeinstellungen den Festplattenvollzugriff.",
@@ -3749,17 +3750,6 @@
           "memory": "Speicher",
           "performance": "Leistung",
           "startup": "Start"
-        }
-      },
-      "slackQuestionCards": {
-        "title": "Slack-Fragekarten für Bots",
-        "description": "Wenn ein Eintrag deine Antwort erfordert, senden Bots eine Karte mit der Frage in Slack.",
-        "kw": {
-          "slack": "slack",
-          "question": "Frage",
-          "cards": "Karten",
-          "bots": "bots",
-          "items": "Einträge"
         }
       },
       "shallowCloneRepack": {
@@ -10218,6 +10208,9 @@
               "8bc3fc0671": "Arbeitsbereich konnte nicht in den Ruhezustand versetzt werden",
               "legacy": {
                 "unverified": "Die ältere Host-Laufzeitumgebung konnte das Beenden der Terminals nicht bestätigen. Der Arbeitsbereich blieb geöffnet; den Host aktualisieren und erneut versuchen."
+              },
+              "output": {
+                "unsaved": "Ein Teil der Terminalausgabe konnte nicht auf dem Datenträger gespeichert werden, daher blieb der Arbeitsbereich geöffnet. Den freien Speicherplatz prüfen und erneut versuchen."
               },
               "twin": {
                 "unattributed": "Orca konnte nicht ermitteln, auf welchem Host die Terminals dieses Arbeitsbereichs laufen, daher blieb der Arbeitsbereich geöffnet. Die Hosts erneut verbinden und erneut versuchen."

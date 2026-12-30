@@ -1,3 +1,4 @@
+import { hash } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
@@ -9,6 +10,8 @@ import {
   parseSource,
   reactFunctionKind
 } from '../../../localization/reactive-translate/render-path-translate.mjs'
+import { analysisSignature } from '../../clone-result-cache/analysis-signature.mjs'
+import { openCloneResultCache } from '../../clone-result-cache/clone-result-cache.mjs'
 import {
   isProductTypeScriptPath,
   readTrackedSourcesMatching,
@@ -360,7 +363,7 @@ export function freshComparisonWrites(file, check) {
         states.set(setter.name.getText(), state.name.getText())
       }
     }
-    if (owner && ts.isIfStatement(node)) {
+    if (owner && states.size > 0 && ts.isIfStatement(node)) {
       inspect(node, owner, states)
     }
     ts.forEachChild(node, (child) => visit(child, owner, states))
@@ -376,14 +379,42 @@ export function findFreshComparisonWrites(root) {
     ['useState'],
     isProductTypeScriptPath
   )
-  const check = createFreshValueCheck((rel) => {
-    try {
-      return sources.get(rel) ?? fs.readFileSync(path.join(root, rel), 'utf8')
-    } catch {
-      return null
-    }
+  const passes = openCloneResultCache(root, {
+    name: 'render-write-passes',
+    disableVariable: 'ORCA_RENDER_WRITE_CACHE',
+    signature: () => analysisSignature(import.meta.filename, ['typescript-api']),
+    maxEntries: 10_000
   })
-  return [...sources.keys()].flatMap((file) => freshComparisonWrites(file, check))
+  const found = []
+  for (const [file, source] of sources) {
+    if (!source.includes('!==')) {
+      continue
+    }
+    const key = hash('sha256', `${file}\0${source}`, 'base64url')
+    if (passes.get(key)) {
+      continue
+    }
+    let selfContained = true
+    const check = createFreshValueCheck((rel) => {
+      if (rel === file) {
+        return source
+      }
+      // Even a missing helper can appear later without an edit to this file.
+      selfContained = false
+      try {
+        return sources.get(rel) ?? fs.readFileSync(path.join(root, rel), 'utf8')
+      } catch {
+        return null
+      }
+    })
+    const writes = freshComparisonWrites(file, check)
+    if (selfContained && writes.length === 0) {
+      passes.set(key, true)
+    }
+    found.push(...writes)
+  }
+  passes.save()
+  return found
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
