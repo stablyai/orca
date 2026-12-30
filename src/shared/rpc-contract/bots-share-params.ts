@@ -38,7 +38,7 @@ export const BotSharePrepare = lazyZodSchema(() =>
   })
 )
 
-export const BotShareCandidate = lazyZodSchema(() =>
+const BotShareCandidate = lazyZodSchema(() =>
   z.object({
     botId: BotId,
     candidateId: requiredString('Missing candidate')

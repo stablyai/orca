@@ -2,8 +2,8 @@ import { WINDOWS_FILE_ALL_ACCESS } from './windows-security-addon'
 import type { WindowsDacl } from '@orca/windows-security'
 
 /** SYSTEM and the local Administrators group: they can take ownership regardless, so denying them buys nothing. */
-export const LOCAL_SYSTEM_SID = 'S-1-5-18'
-export const BUILTIN_ADMINISTRATORS_SID = 'S-1-5-32-544'
+const LOCAL_SYSTEM_SID = 'S-1-5-18'
+const BUILTIN_ADMINISTRATORS_SID = 'S-1-5-32-544'
 
 export const ACCESS_ALLOWED_ACE_TYPE = 0
 export const ACCESS_DENIED_ACE_TYPE = 1

@@ -2,6 +2,11 @@
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { GitStatusEntry, GitStatusResult } from '#shared/git/status/git-status-types'
+import {
+  canDiscardStatusEntry,
+  canStageStatusEntry
+} from '#shared/source-control/listing/source-control-entry-actions'
+import { appStoreActions } from '@/store/actions'
 import { useAppStore } from '@/store/index'
 import { useSourceControlSubmoduleStatus } from './use-submodule-status'
 
@@ -58,6 +63,27 @@ afterEach(() => {
   vi.useRealTimers()
   readSubmodule.mockReset()
   useAppStore.setState({ gitStatusByWorktree: {} })
+})
+
+it('refreshes gitlink actions when only submodule flags change', () => {
+  const refresh = (submodule: GitStatusEntry['submodule']) => {
+    appStoreActions.setGitStatus('wt', {
+      entries: [{ ...gitlink, submodule }],
+      conflictOperation: 'unknown'
+    })
+    return useAppStore.getState().gitStatusByWorktree.wt
+  }
+  const moved = { commitChanged: true, trackedChanges: true, untrackedChanges: false }
+  const recursive = { ...moved, restoreRecurses: true }
+
+  expect(canDiscardStatusEntry(refresh(moved)[0])).toBe(false)
+  const entries = refresh(recursive)
+  expect(canDiscardStatusEntry(entries[0])).toBe(true)
+  expect(refresh({ ...recursive })).toBe(entries)
+  expect(canDiscardStatusEntry(refresh(moved)[0])).toBe(false)
+  expect(canStageStatusEntry(refresh(gitlink.submodule)[0])).toBe(false)
+  expect(canStageStatusEntry(refresh(moved)[0])).toBe(true)
+  expect(refresh(undefined)[0].submodule).toBeUndefined()
 })
 
 it('ends on the inner files read after the last equal parent status', async () => {

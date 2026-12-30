@@ -14,7 +14,7 @@ import { useBrowserPageChromeFocus } from '../assemble-chrome/focus/use-browser-
 import { useBrowserAddressBarEditSession } from '../assemble-chrome/address-bar/use-browser-address-bar-edit-session'
 import { useElementGuestFocus } from '../assemble-chrome/focus/browser-page-guest-focus'
 import { consumeBrowserPageDeferredNavigation } from '@/lib/browser/navigation/browser-page-deferred-navigation'
-import { isRemoteBrowserStreamBusy } from './remote-browser-stream-status'
+import { isRemoteBrowserStreamBusy } from './stream/remote-browser-stream-status'
 import type {
   BrowserChromeShortcutScope,
   BrowserPageUrlSetter,

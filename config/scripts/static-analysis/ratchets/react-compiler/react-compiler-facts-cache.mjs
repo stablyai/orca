@@ -12,6 +12,7 @@ export function openFactsCache(root) {
     name: 'react-compiler-ratchet-v1',
     disableVariable: 'ORCA_REACT_COMPILER_RATCHET_CACHE',
     signature: () => analysisSignature(FACTS_MODULE, ['oxc-transform-react', 'typescript-api']),
-    maxEntries: MAX_ENTRIES
+    maxEntries: MAX_ENTRIES,
+    shardByBase64Prefix: true
   })
 }

@@ -278,6 +278,7 @@ async function readAntigravityUsage(
   if (beforeBlocked) {
     return beforeBlocked
   }
+  const startedAt = now()
   const result = await run(
     antigravityUsageArgsForVersion(versionGate.version),
     ANTIGRAVITY_USAGE_TIMEOUT_MS
@@ -321,5 +322,5 @@ async function readAntigravityUsage(
     )
   }
 
-  return projectAntigravityUsageLimits(reading, now())
+  return projectAntigravityUsageLimits(reading, startedAt)
 }
