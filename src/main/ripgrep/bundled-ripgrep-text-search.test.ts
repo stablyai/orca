@@ -127,6 +127,22 @@ it('searches every folder named in the include, at any depth, and matches nothin
   ])
 })
 
+it('searches a route folder named with its brackets, also where they read as a character class', async () => {
+  for (const dir of ['app/[slug]', 'app/[post-id]', 'app/[[...all]]', 'app/s']) {
+    mkdirSync(join(root, dir), { recursive: true })
+    writeFileSync(join(root, dir, 'page.txt'), 'a = 1;\n')
+  }
+  const files = async (includePattern?: string, excludePattern?: string) =>
+    (await search('1;$', includePattern, excludePattern)).files.map((file) => file.relativePath)
+  expect(await files('app/[slug]')).toEqual(['app/[slug]/page.txt', 'app/s/page.txt'])
+  expect(await files('app/[slug]/page.txt')).toContain('app/[slug]/page.txt')
+  // rg rejects the class because its range runs backwards.
+  expect(await files('[post-id]')).toEqual(['app/[post-id]/page.txt'])
+  expect(await files('app/[[...all]]/**')).toEqual(['app/[[...all]]/page.txt'])
+  expect(await files('app', '[slug], app/[post-id]')).toEqual(['app/[[...all]]/page.txt'])
+  expect(await files('app/[!a-z]*')).toHaveLength(3)
+})
+
 it('searches one folder without its git-ignored files or a link out of the root', async () => {
   mkdirSync(join(root, '.git'))
   writeFileSync(join(root, '.gitignore'), 'dist/\n')

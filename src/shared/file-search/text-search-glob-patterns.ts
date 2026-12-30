@@ -118,15 +118,34 @@ export function withUnicodeSpellings(globs: string[]): string[] {
   )
 }
 
+/** rg rejects a class whose range runs backwards, as `t-i` does in `[post-id]`. */
+function hasBackwardsRange(glob: string): boolean {
+  return [...glob.matchAll(/\[[^\]]+\]/g)].some(([characterClass]) =>
+    [...characterClass.matchAll(/([^[])-([^\]])/g)].some(([, first, last]) => first > last)
+  )
+}
+
+// Why: `[slug]` in a typed path is a route folder far more often than a character class, so it selects both.
+function withLiteralBrackets(globs: string[]): string[] {
+  return globs.flatMap((glob) => {
+    const literal = glob.replace(/\\.|[[\]]/gs, (part) => (part.length > 1 ? part : `\\${part}`))
+    return literal === glob ? [glob] : hasBackwardsRange(glob) ? [literal] : [glob, literal]
+  })
+}
+
 export function toRgExcludeGlobs(excludePattern: string, withDescendants = false): string[] {
-  const globs = splitSearchGlobPatterns(excludePattern, 'rg').map(rootDotSlashGlob)
+  const globs = withLiteralBrackets(
+    splitSearchGlobPatterns(excludePattern, 'rg').map(rootDotSlashGlob)
+  )
   return withUnicodeSpellings(
     (withDescendants ? globs.flatMap(expandSearchGlob) : globs).map((glob) => `!${glob}`)
   )
 }
 
 export function toRgIncludeGlobs(includePattern: string, withDescendants = false): string[] {
-  const patterns = splitSearchGlobPatterns(includePattern, 'rg').map(rootDotSlashGlob)
+  const patterns = withLiteralBrackets(
+    splitSearchGlobPatterns(includePattern, 'rg').map(rootDotSlashGlob)
+  )
   const globs = patterns.flatMap((pat) => {
     if (!pat.startsWith('!')) {
       return expandSearchGlob(pat)
