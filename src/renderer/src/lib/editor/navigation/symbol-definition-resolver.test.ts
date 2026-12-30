@@ -7,12 +7,14 @@ import {
   joinWorktreePath
 } from './import-path-resolver'
 import { GRAMMAR_SPECS, type TreeSitterGrammarId } from './language-grammar-registry'
+import { scanSameFileDefinitions } from './same-file-definition-scan'
 import {
   clearDefinitionResolutionCache,
   resolveSymbolDefinitions,
   type DefinitionSearchHost
 } from './symbol-definition-resolver'
 import { resolveSymbolHoverPreview } from './symbol-hover-resolver'
+import { findAllDefinitionsInText } from './tree-sitter-document-queries'
 import { findDefinitionsInText } from './tree-sitter-runtime'
 import { searchWorkspaceSymbols } from './workspace-symbol-resolver'
 
@@ -123,6 +125,97 @@ describe('tree-sitter definition queries', () => {
       const sites = await findDefinitionsInText(spec.id, fixture.source, fixture.symbol)
       expect(sites, `grammar ${spec.id}`).toHaveLength(1)
       expect(sites[0]?.line, `grammar ${spec.id}`).toBe(fixture.expectedLine)
+    }
+  })
+
+  it('resolves C# local functions only for unqualified uses in their own scope', async () => {
+    const source = `app.MapGet("/health", GetHealth);
+static string GetHealth() => "ok";
+class Service {
+  void Run(Validator validator) {
+    Validate<int>(1);
+    validator.Validate(1);
+    validator?.Validate(1);
+    void Validate<T>(T value) {}
+    Action<Action> invoke = Validate => Validate();
+    Action<Action> call = delegate(Action Validate) { Validate(); };
+    Action useLocal = () => { Action Validate = () => {}; Validate(); };
+    Action loop = () => { foreach (Action Validate in actions) Validate(); };
+    Action useOuter = () => { Validate(1); };
+    Action generic = () => { Action Validate = () => {}; Validate<int>(1); };
+    Action pattern = () => { if (obj is Action Validate) Validate(); };
+    Action output = () => { TryGet(out var Validate); Validate(); };
+    Action caught = () => { try {} catch (Exception Validate) { Log(Validate); } };
+    Action resource = () => { using (IDisposable Validate = Open()) Log(Validate); };
+    Action sibling = () => { Action inner = () => TryGet(out var Validate); Validate(1); };
+  }
+  void Other() { Validate(1); GetHealth(); }
+}`
+    const lines = async (line: number, name: string) => {
+      const column = source.split('\n')[line - 1].lastIndexOf(name) + 1
+      const { sites } = await scanSameFileDefinitions('csharp', source, name, line, column)
+      return sites.map((site) => site.line)
+    }
+    expect(await lines(1, 'GetHealth')).toEqual([2])
+    expect(await lines(5, 'Validate')).toEqual([8])
+    expect(await lines(6, 'Validate')).toEqual([])
+    expect(await lines(7, 'Validate')).toEqual([])
+    expect(await lines(9, 'Validate')).toEqual([])
+    expect(await lines(10, 'Validate')).toEqual([])
+    expect(await lines(11, 'Validate')).toEqual([])
+    expect(await lines(12, 'Validate')).toEqual([])
+    expect(await lines(13, 'Validate')).toEqual([8])
+    expect(await lines(14, 'Validate')).toEqual([8])
+    expect(await lines(15, 'Validate')).toEqual([])
+    expect(await lines(16, 'Validate')).toEqual([])
+    expect(await lines(17, 'Validate')).toEqual([])
+    expect(await lines(18, 'Validate')).toEqual([])
+    expect(await lines(19, 'Validate')).toEqual([8])
+    expect(await lines(21, 'Validate')).toEqual([])
+    expect(await lines(21, 'GetHealth')).toEqual([])
+    expect(await findDefinitionsInText('csharp', source, 'Validate')).toEqual([])
+  })
+
+  it('finds C++ functions and classes defined under a nested qualified name', async () => {
+    const source = [
+      'void app::Widget::draw() { ui::Theme::apply(); }',
+      'app::Widget::~Widget() {}',
+      'bool app::Widget::operator==(const Widget& other) const { return true; }',
+      'template <typename T> void app::ui::Stack<T>::push(T value) {}',
+      'class Widget::Impl { int count; };',
+      'struct app::Widget::State { int id; };',
+      'struct app::Options makeOptions();',
+      'app::Widget::Widget() {}',
+      'template <typename T> app::Stack<T>::Stack() {}'
+    ].join('\n')
+    const symbols = await findAllDefinitionsInText('cpp', source)
+    expect(symbols.map(({ name, kind, line }) => `${line} ${kind} ${name}`)).toEqual([
+      '1 function draw',
+      '2 function ~Widget',
+      '3 function operator==',
+      '4 function push',
+      '5 class Impl',
+      '5 property count',
+      '6 struct State',
+      '6 property id',
+      '7 function makeOptions',
+      '8 function Widget',
+      '9 function Stack'
+    ])
+    for (const [name, line] of [
+      ['draw', 1],
+      ['push', 4],
+      ['Impl', 5],
+      ['State', 6]
+    ] as const) {
+      const sites = await findDefinitionsInText('cpp', source, name)
+      expect(
+        sites.map((site) => site.line),
+        name
+      ).toEqual([line])
+    }
+    for (const name of ['apply', 'Widget', 'Stack']) {
+      expect(await findDefinitionsInText('cpp', source, name), name).toEqual([])
     }
   })
 })
@@ -456,6 +549,37 @@ it('finds a declaration when the uses of its name alone fill the search cap', as
     const [symbol] = await searchWorkspaceSymbols({ worktreePath: '/repo', query }, host)
     expect(symbol).toMatchObject({ name: query, relativePath, line })
   }
+
+  // Why: Python module constants have no declaration keyword, so imports used to outrank them at the cap.
+  const pythonHits = []
+  for (const usesPerImporter of [0, 9]) {
+    const importer = `from settings import API_URL\n${'client.get(API_URL)\n'.repeat(usesPerImporter)}`
+    for (let index = 0; index < 16; index++) {
+      files[`/repo/api/client${index}.py`] = importer
+    }
+    files['/repo/settings.py'] = 'API_URL = "https://api.example.com"\n'
+    pythonHits.push(await searchWorkspaceSymbols({ worktreePath: '/repo', query: 'API_URL' }, host))
+  }
+  const assignment = { name: 'API_URL', relativePath: 'settings.py', line: 1, column: 1 }
+  expect(pythonHits).toMatchObject([[assignment], [assignment]])
+
+  for (let index = 0; index < 32; index++) {
+    files[`/repo/routes/route${index}.py`] = 'router = APIRouter()\n'
+  }
+  files['/repo/routing.py'] = 'class Router:\n    pass\n'
+  const routerHits = await searchWorkspaceSymbols({ worktreePath: '/repo', query: 'router' }, host)
+  expect(routerHits).toContainEqual(
+    expect.objectContaining({ name: 'Router', relativePath: 'routing.py', line: 1 })
+  )
+
+  for (let index = 0; index < 2000; index++) {
+    files[`/repo/pkg/m${index}.py`] = 'logger = getLogger(__name__)\n'
+  }
+  files['/repo/zlog.py'] = 'class Logger:\n    pass\n'
+  const loggerHits = await searchWorkspaceSymbols({ worktreePath: '/repo', query: 'Logger' }, host)
+  expect(loggerHits).toContainEqual(
+    expect.objectContaining({ name: 'Logger', relativePath: 'zlog.py' })
+  )
 })
 
 it('resolves a Go package qualifier through imports and scope instead of the caller package', async () => {

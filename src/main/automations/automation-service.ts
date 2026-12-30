@@ -1,3 +1,4 @@
+import { automationRunPlaces, type AutomationRunPlace } from './dispatch/automation-run-place'
 import { AutomationDispatchCancelledError } from './dispatch/automation-dispatch-cancelled-error'
 import type { Store } from '../persistence/loading-store/store'
 import {
@@ -27,7 +28,7 @@ import { createAutomationRunWriter, type CancellableRunWriter } from './run-hist
 import { reportAutomationScheduleDrift } from './dispatch/schedule-drift-report'
 import {
   canDispatchTo,
-  describeScheduledTickRefusal,
+  describeAdmissionRefusal,
   recordRefusedAutomationRun
 } from './dispatch/dispatch-refusal'
 import type { RunTerminalRetention } from './terminal-retention/run-terminal-retention'
@@ -81,8 +82,8 @@ export class AutomationService {
     this.completionWatcher = opts.terminalObserver
       ? new AutomationRunCompletionWatcher({
           observer: opts.terminalObserver,
-          readRun: (automationId, runId) =>
-            this.store.listAutomationRuns(automationId).find((entry) => entry.id === runId) ?? null,
+          getRunsSnapshot: () => store.getAutomationRunsSnapshot(),
+          pendingQuitResume: opts.pendingQuitResume,
           markDispatchResult: (result, onAccepted) => this.markDispatchResult(result, onAccepted),
           isHostQuitting: opts.isHostQuitting
         })
@@ -120,6 +121,13 @@ export class AutomationService {
     this.completionWatcher?.dispose()
     clearInterval(this.timer ?? undefined)
     this.timer = null
+  }
+
+  /** Empty when a manual run would start nothing on this computer or has no valid target. */
+  manualRunPlaces(automationId: string): AutomationRunPlace[] {
+    const automation = this.store.listAutomations().find((entry) => entry.id === automationId)
+    const target = automation && this.resolveTarget(automation)
+    return automation && target?.ok ? automationRunPlaces(this.store, automation, target) : []
   }
 
   /** With `rerunRunId`, retries that finished run for its own time and event. */
@@ -264,12 +272,12 @@ export class AutomationService {
       runs: this.runs,
       wakeGateDelayMs,
       inLane: (automationId, operation) => this.runInAutomationLane(automationId, operation),
-      describeRefusal: (target) => {
+      describeRefusal: (target, automation, trigger) => {
         const canDispatch = canDispatchTo(
           { repo: Boolean(this.availableLauncher()), bot: Boolean(this.opts.botDispatcher) },
           target
         )
-        return describeScheduledTickRefusal(this.store, { target, canDispatch })
+        return describeAdmissionRefusal(this.store, automation, trigger, { target, canDispatch })
       },
       resolveTarget: this.resolveTarget,
       dispatch: (automation, run, target) =>
@@ -347,7 +355,8 @@ export class AutomationService {
               run.id,
               this.resolveTarget,
               AbortSignal.any([signal, abort.signal]),
-              this.opts.botPrecheckHomeOf
+              this.opts.botPrecheckHomeOf,
+              this.opts.botPrecheckRefusal
             )
           },
           finishPrecheck: async () => {

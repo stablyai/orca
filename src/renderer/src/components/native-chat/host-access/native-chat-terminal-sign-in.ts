@@ -1,14 +1,11 @@
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import { useMemo } from 'react'
 import { useAppStore } from '@/store/index'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
 import { readRuntimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { worktreeUsesWslPath } from '@/store/terminals/tabs/creation/terminal-workspace-routing'
 import { resolveTerminalCreatedShell } from '@/store/terminals/tabs/creation/terminal-created-shell'
-import {
-  agentSessionSignInEnv,
-  type AgentSessionSignInEnv
-} from '../../../../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
-import { hasRuntimeRpcErrorCode } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
+import { agentSessionSignInEnv } from '../../../../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
 import { withTimeout } from '../../../../../shared/concurrency/promise-timeout-fallback'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { lastVerifiedRuntimeStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
@@ -27,12 +24,12 @@ export async function readNativeChatSignInEnv(
 ): Promise<Record<string, string> | undefined> {
   // An older host has no such read; its sign-in uses the terminal's own home, as before.
   const pinned = await withTimeout(
-    callStructuredAgentSession<AgentSessionSignInEnv>(target, 'agentSession.signInEnv', {
+    callStructuredAgentSession(target, 'agentSession.signInEnv', {
       sessionId
     }).then(
       (answer): Record<string, string> | undefined => answer.env,
       (error: unknown) => {
-        if (!hasRuntimeRpcErrorCode(error, 'method_not_found')) {
+        if (!isMethodMissing(error, HOSTS_BEFORE.v1_4_292)) {
           console.warn('[native-chat] sign-in opens without the chat account home', error)
         }
         return undefined
