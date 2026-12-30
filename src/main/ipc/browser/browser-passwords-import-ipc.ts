@@ -1,7 +1,7 @@
 import { BrowserWindow, dialog, ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { readFile, stat } from 'node:fs/promises'
-import type { BrowserPasswordImportResult } from '../../../shared/browser/passwords/browser-passwords-types'
+import type { BrowserPasswordImportResult } from '#shared/browser/passwords/browser-passwords-types'
 import { CHROMIUM_BROWSERS } from '../../browser/cookies/sources/browser-cookie-source-profiles'
 import { readChromiumBrowserPasswords } from '../../browser-passwords/browser-password-chromium-import'
 import { BROWSER_PASSWORD_CSV_MAX_BYTES } from '../../browser-passwords/browser-password-csv-import'

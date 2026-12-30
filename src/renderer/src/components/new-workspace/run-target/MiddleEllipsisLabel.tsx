@@ -20,7 +20,14 @@ function textWidth(text: string, { font, letterSpacing }: MeasuredFont): number 
   return measureContext.measureText(text).width
 }
 
-export function MiddleEllipsisLabel({ text }: { text: string }): React.JSX.Element {
+export function MiddleEllipsisLabel({
+  text,
+  tailLength
+}: {
+  text: string
+  /** Characters kept at the end, instead of an even cut. */
+  tailLength?: number
+}): React.JSX.Element {
   const locale = useIntlLocale()
   const ref = useRef<HTMLSpanElement>(null)
   const [box, setBox] = useState<({ width: number } & MeasuredFont) | null>(null)
@@ -57,7 +64,12 @@ export function MiddleEllipsisLabel({ text }: { text: string }): React.JSX.Eleme
   const shown =
     box === null || textWidth('', box) === null
       ? text
-      : middleEllipsis(text, (candidate) => (textWidth(candidate, box) ?? 0) <= box.width, locale)
+      : middleEllipsis(
+          text,
+          (candidate) => (textWidth(candidate, box) ?? 0) <= box.width,
+          locale,
+          tailLength
+        )
   // Plain end truncation stays as the fallback until it is measured.
   return (
     <span ref={ref} className="block min-w-0 flex-1 truncate whitespace-pre">
