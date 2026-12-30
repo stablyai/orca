@@ -110,6 +110,10 @@ export class HistoryReader {
     }
     const metaRead = await readTerminalHistoryMetaAsync(this.basePath, sessionId)
     if (metaRead.status === 'missing') {
+      // A folder that is away may come back with all its rows.
+      if (opts?.throwIfLocked && (await this.isSessionFolderMissing(sessionId))) {
+        throw new TerminalHistoryLockedError()
+      }
       return { status: 'none' }
     }
     if (metaRead.status === 'unreadable') {
@@ -198,6 +202,11 @@ export class HistoryReader {
       ...couldNotRead,
       ...(cwd === null ? { cwdFromSpawn: true } : {})
     }
+  }
+
+  private async isSessionFolderMissing(sessionId: string): Promise<boolean> {
+    const dir = join(this.basePath, getHistorySessionDirName(sessionId))
+    return isFileMissing(await access(dir).catch((error: unknown) => error))
   }
 
   listRestorable(): string[] {
