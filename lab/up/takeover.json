@@ -1,7 +1,7 @@
 {
-  "note": "rebased fix with one shared pause; thread blocks, key delay and output that fits",
+  "note": "memory of the open app only",
   "run": "trial",
-  "packages": "",
+  "packages": "52738515849",
   "main": "fc5a6e16a1a2c2538b85278fecf8e9cb22f877c2",
   "fix": "e93004a862eb566a006806045ea5be06d7c8a3ac",
   "os": ["ubuntu-24.04", "windows-2025"],
@@ -32,37 +32,16 @@
       "same": "7303"
     }
   ],
-  "rows": [
+  "try": 5,
+  "trial": [],
+  "memory": [
     {
       "os": "ubuntu-24.04",
-      "rows": "typed switch several quit again agent agent2"
+      "sessions": "751 main:takeover:loss fix:takeover:loss main:none:loss main:takeover:fit fix:takeover:fit main:none:fit; 752 main:takeover:loss fix:takeover:loss main:none:loss main:takeover:fit fix:takeover:fit main:none:fit"
     },
     {
       "os": "windows-2025",
-      "rows": "typed switch several quit again agent agent2"
-    }
-  ],
-  "try": 4,
-  "trial": [
-    {
-      "os": "ubuntu-24.04",
-      "sessions": "7411 main:1:nolook copy:1:nolook fix:1:nolook copy:20:nolook fix:20:nolook main:20:nolook fix:20:nolook:fit copy:20:nolook:fit main:20:nolook:fit; 7412 fix:20:nolook main:20:nolook copy:20:nolook main:20:nolook:fit fix:20:nolook:fit copy:20:nolook:fit copy:1:nolook fix:1:nolook main:1:nolook; 7413 copy:20:nolook:fit main:20:nolook:fit fix:20:nolook:fit fix:1:nolook main:1:nolook copy:1:nolook main:20:nolook copy:20:nolook fix:20:nolook",
-      "expect": 27
-    },
-    {
-      "os": "ubuntu-24.04",
-      "sessions": "7421 copy:1:nolook fix:1:nolook main:1:nolook fix:20:nolook main:20:nolook copy:20:nolook main:20:nolook:fit fix:20:nolook:fit copy:20:nolook:fit; 7422 main:20:nolook copy:20:nolook fix:20:nolook copy:20:nolook:fit main:20:nolook:fit fix:20:nolook:fit fix:1:nolook main:1:nolook copy:1:nolook; 7423 fix:20:nolook:fit copy:20:nolook:fit main:20:nolook:fit main:1:nolook copy:1:nolook fix:1:nolook copy:20:nolook fix:20:nolook main:20:nolook",
-      "expect": 27
-    },
-    {
-      "os": "windows-2025",
-      "sessions": "7431 fix:1:nolook main:1:nolook copy:1:nolook main:20:nolook copy:20:nolook fix:20:nolook copy:20:nolook:fit main:20:nolook:fit fix:20:nolook:fit; 7432 copy:20:nolook fix:20:nolook main:20:nolook fix:20:nolook:fit copy:20:nolook:fit main:20:nolook:fit main:1:nolook copy:1:nolook fix:1:nolook; 7433 main:20:nolook:fit fix:20:nolook:fit copy:20:nolook:fit copy:1:nolook fix:1:nolook main:1:nolook fix:20:nolook main:20:nolook copy:20:nolook",
-      "expect": 27
-    },
-    {
-      "os": "windows-2025",
-      "sessions": "7441 main:1:nolook copy:1:nolook fix:1:nolook copy:20:nolook fix:20:nolook main:20:nolook fix:20:nolook:fit copy:20:nolook:fit main:20:nolook:fit; 7442 fix:20:nolook main:20:nolook copy:20:nolook main:20:nolook:fit fix:20:nolook:fit copy:20:nolook:fit copy:1:nolook fix:1:nolook main:1:nolook; 7443 copy:20:nolook:fit main:20:nolook:fit fix:20:nolook:fit fix:1:nolook main:1:nolook copy:1:nolook main:20:nolook copy:20:nolook fix:20:nolook",
-      "expect": 27
+      "sessions": "761 main:takeover:loss fix:takeover:loss main:none:loss main:takeover:fit fix:takeover:fit main:none:fit; 762 main:takeover:loss fix:takeover:loss main:none:loss main:takeover:fit fix:takeover:fit main:none:fit"
     }
   ]
 }

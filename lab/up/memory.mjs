@@ -76,13 +76,38 @@ for (const spec of specs) {
       L.install(`${from}2`)
     }
     o.page = null
-    await o.open()
+    // Once a second from the new service's start, or its peak while the terminals restore would be missed.
+    r.open = []
+    let opened = false
+    const opening = o.open().finally(() => (opened = true))
+    opening.catch(() => {})
+    const sample = (pid) =>
+      r.open.push([Math.round((Date.now() - o.openedAt) / 100) / 10, mib(pid)])
+    while (!opened) {
+      let d = []
+      try {
+        d = o.daemons()
+      } catch {}
+      if (d.length === 1 && d[0].pid && (how === 'none' || d[0].pid !== old.pid)) {
+        sample(d[0].pid)
+      }
+      await sleep(1000)
+    }
+    await opening
     const now = service()
     need((now.pid !== old.pid) === (how === 'takeover'), 'takeover or none')
-    r.open = []
-    for (let i = 0; i < 18; i++) {
-      r.open.push([Math.round((Date.now() - o.openedAt) / 1000), mib(now.pid)])
-      await sleep(10000)
+    while (Date.now() - o.openedAt < 200000) {
+      sample(now.pid)
+      await sleep(Date.now() - o.openedAt < 60000 ? 1000 : 10000)
+    }
+    const last = r.open.filter(([at]) => at > 150).map((x) => x[1])
+    r.settled = med(last)
+    const peak = r.open.reduce((a, b) => (b[1] > a[1] ? b : a))
+    // How long it stays more than 10 MiB above where it settles.
+    r.peak = {
+      mib: peak[1],
+      at: peak[0],
+      until: r.open.findLast((x) => x[1] > r.settled + 10)?.[0] ?? null
     }
     r.app = await app()
     r.openLook = await look(now.pid)
@@ -106,11 +131,6 @@ for (const spec of specs) {
     fs.writeFileSync(join(OUT, `${id}.json`), JSON.stringify(r, null, 1))
     await sleep(2000)
   }
-  say(
-    'MEMORY',
-    id,
-    r.done ? 'done' : r.stopped,
-    j({ ...r, open: r.open && [r.open[0], med(r.open.map((x) => x[1])), r.open.at(-1)] }, 2000)
-  )
+  say('MEMORY', id, r.done ? 'done' : r.stopped, j({ ...r, open: r.open?.length }, 2000))
 }
 process.exit(0)

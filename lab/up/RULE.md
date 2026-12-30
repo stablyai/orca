@@ -449,3 +449,9 @@ For the counted run, set by the lead and written while the trial 52738515849 was
   fix that never is fails 93 times in 100; if main is low in only 1 of 9, clearly less often.
 - Memory before the update, Windows, 1 terminal: the old rule with 15 pairs. With the 40 sessions seen so far an identical copy passes 98 times in 100 with 15 pairs, 61 with 6.
 - Memory while the app is open gets a row of its own; its limit is written here before the counted run, from the same terminals without a takeover.
+
+Memory of the open app (memory.mjs), to find out what the 27 MiB more of the service are; judges nothing. 20 terminals, with loss (90,000 lines) and with output that fits (40,000), after a takeover on main
+and on the fix, and on main reopened without one. Every 10 s for 3 minutes the service's memory; then what it still holds of the kept output and its heap after a forced collection; the app's processes;
+the same once the app is closed again.
+Asked for by the lead before the run: the settled value (median of the samples from 150 s on, up to 200 s) and the value held after a forced collection are looked at separately, and the peak is reported with
+the time until the service stays within 10 MiB of where it settles. It is therefore sampled every second for the first minute, from the new service's start.
