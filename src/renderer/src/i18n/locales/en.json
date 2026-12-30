@@ -986,7 +986,7 @@
       "completeTitle": "Import complete",
       "retry": "Retry",
       "done": "Done",
-      "title": "Import from your browser",
+      "title": "Import browsing data",
       "subtitle": "Choose data to bring over to the built-in browser",
       "fromLabel": "From",
       "noBrowsers": "No supported browsers found on this device.",
@@ -1080,12 +1080,78 @@
         "cookieCount_other": "{{count}} cookies"
       },
       "detectFailed": "Couldn't look for installed browsers.",
+      "unavailable": "There’s no data available to import for this profile.",
       "folder": {
-        "expired": "Choose the profile folder again to continue."
+        "copyAddress": "Copy {{address}}",
+        "reading": "Checking this profile…",
+        "pages_one": "{{count, number}} recent page",
+        "pages_other": "{{count, number}} recent pages",
+        "notFound": "No profiles found. Choose a profile folder or its parent folder.",
+        "tooMany": "This folder has too many items. Choose an individual profile folder.",
+        "unreadable": "Orca couldn’t read this profile. Check its permissions or try another folder.",
+        "empty": "No compatible history or extensions found in this profile.",
+        "locked": "History is in use. Quit the other browser and try again.",
+        "expired": "Choose the profile folder again to continue.",
+        "extensionsOff": "Turn on extensions in Browser settings to import them.",
+        "historyLimit": "This profile’s history exceeds the 1 GB import limit.",
+        "extensionLimit": "This profile has too many extensions to review at once.",
+        "address": "Open that address in your browser, then copy the profile folder path it shows.",
+        "invalidPath": "Paste the full path, or browse for the folder.",
+        "where": "Where to find it",
+        "firefox": "Firefox, Zen and LibreWolf",
+        "most": "Most browsers",
+        "open": "Open",
+        "andCopy": "and copy",
+        "profileFolder": "Profile Folder",
+        "profilePath": "Profile Path",
+        "extensionCount_one": "{{count}} extension",
+        "extensionCount_other": "{{count}} extensions",
+        "none": "No browsers found on this computer. Point Orca to yours.",
+        "guide": "Point Orca to the folder that holds its data.",
+        "profileLabel": "Profile folder",
+        "paste": "Paste its path",
+        "use": "Use this folder",
+        "browse": "Browse…",
+        "hint": "A folder with several profiles works too.",
+        "profilesIn_one": "{{count}} profile in {{browser}}",
+        "profilesIn_other": "{{count}} profiles in {{browser}}"
       },
       "files": {
+        "failed": "Couldn’t import this file. Check the format and try again.",
+        "invalid": "No passwords or cookies in {{file}}.",
+        "large": "This export is too large. Choose a smaller file.",
+        "unavailable": "Import isn’t available for this file on this computer.",
+        "detail": "Passwords as CSV or cookies as JSON",
+        "passwords": "Passwords as CSV",
+        "cookies": "Cookies as JSON",
+        "label": "Exported file",
+        "deleteCsv": "Delete {{file}} now. Anyone who opens it can read your passwords.",
+        "warnCsv": "Anyone who opens {{file}} can read your passwords. Delete it after importing.",
+        "deleteJson": "Delete {{file}} now. Anyone who opens it can read your sign-ins.",
+        "warnJson": "Anyone who opens {{file}} can read your sign-ins. Delete it after importing.",
+        "have": "Have an export?",
         "expired": "Choose the exported file again to continue."
-      }
+      },
+      "another": "Another browser",
+      "kinds": {
+        "passwords": "passwords",
+        "cookies": "cookies",
+        "history": "history",
+        "extensions": "extensions"
+      },
+      "onComputer": "On this computer",
+      "moreProfiles": "{{count}} more",
+      "notListed": "Not listed?",
+      "anotherDetail": "Zen, Thorium, LibreWolf and others, from a profile folder",
+      "chooseProfile": "Choose one of {{count}} profiles.",
+      "profiles": "Profiles",
+      "profileFolderHidden": "Folder not shown",
+      "whichProfile": "Which {{name}}? Open",
+      "profileMatch": "in the one you want. Its {{field}} ends in {{folders}}.",
+      "back": "Back",
+      "failed": "Couldn’t import this data. Try again.",
+      "profilesCount_one": "{{count}} profile",
+      "profilesCount_other": "{{count}} profiles"
     },
     "docPreview": {
       "permissionRequired": "This file needs permission before the preview can read it."
@@ -1157,7 +1223,15 @@
     },
     "richMarkdown": {
       "tooLarge": "File is larger than the {{limit}} rich editing limit. Showing source mode instead.",
-      "openAnyway": "Open anyway"
+      "openAnyway": "Open anyway",
+      "tableCellCheckbox": {
+        "label": "Toggle checkbox"
+      },
+      "toolbar": {
+        "insert": "Insert",
+        "codeBlock": "Code block",
+        "math": "Math"
+      }
     },
     "markdownPreview": {
       "tooLarge": "File is larger than the {{limit}} preview limit. Open the file to view its source.",
@@ -1224,6 +1298,11 @@
         "stoppedBySignal": "Stopped by {{signal}}.",
         "timedOut": "Timed out."
       }
+    },
+    "panelHeader": {
+      "copyAsMarkdownCopied": "Copied Markdown",
+      "copyAsMarkdownFailed": "Couldn't copy Markdown.",
+      "copyAsMarkdown": "Copy as Markdown"
     }
   },
   "githubChecks": {
@@ -15481,6 +15560,7 @@
           "reconsent": "Changed since you approved it",
           "instructionalWarning": "Its commands can act for you or your agents",
           "mcpServersWarning": "Gives your agents its MCP servers, which can start programs and act for them",
+          "chatAppWarning": "Can read and write in your chat app as you, and give your bots orders and approvals in your name",
           "declarativeWarning": "Content only. No code runs.",
           "enable": "Enable plugin",
           "capability": {
@@ -16773,6 +16853,7 @@
           "panel": "Sidebar panel",
           "recipe": "Machine recipe",
           "mcpServer": "MCP server",
+          "chatApp": "Chat app",
           "access": "Can access",
           "accessLoading": "Reading the plugin…",
           "logs": "Logs",
@@ -20539,8 +20620,6 @@
           "d34a2021c8": "Heading 2",
           "abb5100a3d": "Heading 1",
           "b462641ed2": "Body text",
-          "91a843fb43": "More blocks",
-          "2cd9e0bbb3": "Headings",
           "b05e14620d": "Heading 4",
           "6bbf827ef5": "Heading 5",
           "d1bbf9a835": "Collapsible section"
@@ -29180,6 +29259,7 @@
       "removeTitle": "Remove managed account?",
       "removeFilesInUse": "Another program is still using this account's files. Close it, then try again.",
       "removeOpenCode": "Running OpenCode chats on this account stop. Your chats stay and continue on another login.",
+      "removeOpenCodeTerminalHistory": "Conversations from OpenCode terminals on this account are deleted.",
       "systemHistory": "OpenCode then saves them in this computer's own history.",
       "removeDescription": "Stop agents using this profile first. Removal deletes its saved credentials and conversation data. Your system login stays unchanged.",
       "cancel": "Cancel"
@@ -29874,6 +29954,7 @@
       "actions": "Copy issue context"
     },
     "savedFilters": {
+      "loading": "Loading…",
       "retry": "Retry",
       "find": "Find a saved filter",
       "noMatch": "No matching filters.",
@@ -35315,6 +35396,8 @@
       "openHome": "Open {{name}}’s Home"
     },
     "failures": {
+      "agentDisabledWithAlternatives": "Bot agent \"{{agent}}\" is turned off in Agent settings on this host. Available agents on this host: {{agents}}.",
+      "agentDisabledNoAlternatives": "Bot agent \"{{agent}}\" is turned off in Agent settings on this host. No runnable bot agents are currently available on this host.",
       "itemsReadOnly": "This Orca is older than the one that last changed your items. Update Orca to edit them.",
       "lookUnfinished": "The last look didn't finish.",
       "lookTimedOut": "The last look was stopped after {{minutes}} min.",
@@ -37271,7 +37354,8 @@
     "workspacePortStopFailed": "Failed to stop the process.",
     "workspacePortHostMismatch": "This port was found on a different host than the workspace runs on. Rescan first.",
     "workspacePortSshStopUnsupported": "Stopping processes on an SSH host is not supported yet.",
-    "workspacePortNotOnServer": "This workspace does not run on this server."
+    "workspacePortNotOnServer": "This workspace does not run on this server.",
+    "gitLabJobTraceHeadOmitted": "[Earlier log output omitted: this job log is too large to load in full.]"
   },
   "ports": {
     "relayedForwards": {
