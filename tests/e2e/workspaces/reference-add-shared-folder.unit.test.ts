@@ -6,7 +6,7 @@ import { REFERENCE_METHODS } from '../../../src/main/runtime/rpc/methods/referen
 import { STATUS_METHODS } from '../../../src/main/runtime/rpc/methods/host-management/status'
 import { FOLDER_WORKSPACE_METHODS } from '../../../src/main/runtime/rpc/methods/workspaces/folder-workspace'
 import { WORKTREE_METHODS } from '../../../src/main/runtime/rpc/methods/workspaces/worktree'
-import type { WorktreeMeta } from '../../../src/shared/worktree/meta-types'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
 import { RuntimeClient } from '../../../src/cli/runtime/client'
 import { RuntimeRpcFailureError } from '../../../src/cli/runtime/connection/types'
 import { REFERENCE_HANDLERS } from '../../../src/cli/references/reference'
