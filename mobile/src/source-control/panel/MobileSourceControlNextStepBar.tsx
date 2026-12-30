@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ActivityIndicator, Pressable, Text, View, type HostInstance } from 'react-native'
+import { ActivityIndicator, Keyboard, Pressable, Text, View, type HostInstance } from 'react-native'
 import {
   ArrowDown,
   ArrowDownUp,
@@ -38,6 +38,7 @@ import { stylesSheet } from '../mobile-source-control-styles'
 import { MotionView } from '../../components/motion/css-transition'
 import { useKeyboardFollow } from '../../components/motion/keyboard-follow'
 import { useWindowBottomKeyboardHeight } from '../../platform/keyboard/use-window-bottom-keyboard-height'
+import { useKeyboardPersistingTaps } from '../../platform/keyboard/keyboard-persisting-taps'
 import { useMobileDictationClearance } from '../../dictation/mobile-dictation-host-context'
 import { NextStepBarBodySwap, nextStepBarFrameStylesSheet } from './next-step-bar-frame'
 
@@ -97,6 +98,7 @@ export function MobileSourceControlNextStepBar({
   const styles = useThemedStyles(stylesThemedSheet)
   const frameStyles = useThemedStyles(nextStepBarFrameStylesSheet)
   const t = useMobileTranslation()
+  const keepsKeyboard = useKeyboardPersistingTaps('always')
   // The bar rides the keyboard only for its own commit box; for any other field it steps aside.
   const bodyRef = useRef<HostInstance>(null)
   const ownKeyboard = useWindowBottomKeyboardHeight(bottomInset, bodyRef)
@@ -123,6 +125,7 @@ export function MobileSourceControlNextStepBar({
   const reason = view.kind === 'button' ? view.reason : null
   return (
     <MotionView
+      ref={keepsKeyboard}
       onLayout={(event) => {
         setBarHeight(event.nativeEvent.layout.height)
         onHeightChange(event.nativeEvent.layout.height)
@@ -343,7 +346,11 @@ function CommitComposer({
             primaryAction.disabled && sourceControlStyles.commitButtonDisabled,
             pressed && composerInputStyles.pressed
           ]}
-          onPress={primaryAction.onPress}
+          onPress={() => {
+            // The message is done, so the keyboard leaves with the tap.
+            Keyboard.dismiss()
+            primaryAction.onPress()
+          }}
           disabled={primaryAction.disabled}
           accessibilityRole="button"
           accessibilityLabel={primaryAction.accessibilityLabel}
