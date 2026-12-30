@@ -193,8 +193,6 @@ export function createUiViewActions(set: AppStoreSet, get: AppStoreGet): Partial
     closePluginsPage: () =>
       set((state) => ({
         activeView: state.previousViewBeforePlugins
-      })),
-    setNewWorkspaceDraft: (draft) => set({ newWorkspaceDraft: draft }),
-    clearNewWorkspaceDraft: () => set({ newWorkspaceDraft: null })
+      }))
   }
 }

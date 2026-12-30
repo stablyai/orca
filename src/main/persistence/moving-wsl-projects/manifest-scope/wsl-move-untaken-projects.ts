@@ -1,4 +1,6 @@
 /** The distro's projects no earlier move took: one selection for the plan and for the check before it. */
+import { isDrvfsLinuxPath } from '#shared/file-access/wsl-paths'
+import { wslMoveSourcePathToLinux } from '#shared/wsl-move/wsl-mapped-drive-paths'
 import {
   WSL_MOVE_CUTOVER_PHASES,
   isWslMoveCutoverFinished,
@@ -78,9 +80,29 @@ export function readWslMoveUntakenProjects(
   }
 }
 
+/** Its own folder is on a Windows drive: no move ever takes it, and Orca's own reports nothing for it. */
+function isDriveProject(
+  state: WslMoveScopeState,
+  { kind, id, reason }: WslMoveScope['refused'][number],
+  distro: string,
+  drives: WslMoveScopeDrives
+): boolean {
+  const folders =
+    kind === 'repo'
+      ? state.repos.flatMap((repo) => (repo.id === id ? [repo.path] : []))
+      : state.folderWorkspaces.flatMap((row) => (row.id === id ? [row.folderPath] : []))
+  return (
+    reason === 'windows-drive' &&
+    folders.every((folder) => {
+      const linux = wslMoveSourcePathToLinux(folder, distro, drives.mappedDrives ?? [])
+      return linux !== null && isDrvfsLinuxPath(linux.toLowerCase())
+    })
+  )
+}
+
 /**
  * Whether a move of the distro could take, finish, clean up or report anything, from local records
- * alone. Only its host knows which projects it already holds, so those count.
+ * alone. A Windows drive's project counts for none of these. Only its host knows which projects it already holds, so those count.
  */
 export function mayHaveWslMoveWork(
   userDataPath: string,
@@ -91,7 +113,7 @@ export function mayHaveWslMoveWork(
   const { head, untaken, scope } = readWslMoveUntakenProjects(userDataPath, state, distro, drives)
   return (
     untaken.length > 0 ||
-    scope.refused.length > 0 ||
+    scope.refused.some((project) => !isDriveProject(state, project, distro, drives)) ||
     (head !== undefined && !isWslMoveCutoverFinished(head)) ||
     listWslMoveOwedHostAborts(userDataPath).some(
       (owed) => owed.journalKey === wslMoveJournalKey(distro)

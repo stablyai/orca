@@ -30,7 +30,7 @@ function classifyHeldInputRefusal(
   if (!ptyOwnership.has(id) || !tryGetProviderForPty(id)) {
     return 'provider_unavailable'
   }
-  if (session.runtime && isTerminalInputPaused(session.runtime, id, 'desktop')) {
+  if (session.runtime && isTerminalInputPaused(session.runtime.parts.views, id, 'desktop')) {
     return 'input_paused'
   }
   if (heldInput.length > TERMINAL_INPUT_MAX_BYTES || isTerminalInputTooLarge(heldInput)) {

@@ -27,7 +27,7 @@ export async function checkPtyIpcLaunchPane(ctx: PtyIpcSpawnState): Promise<void
       : null
   if (launchVerdict && args.worktreeId && args.tabId && args.leafId) {
     const verdict = await launchVerdict
-    ctx.deps.runtime?.reportAgentLaunchPaneVerdict?.(
+    ctx.deps.runtime?.parts.window.reportAgentLaunchPaneVerdict(
       { worktreeId: args.worktreeId, tabId: args.tabId, leafId: args.leafId },
       verdict
     )

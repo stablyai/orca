@@ -24,6 +24,7 @@ import { lookupGitHubWorkItemDetailsForSource } from '@/lib/work-items/github/gi
 import {
   type WorkItemDetailsCacheEntry,
   WORK_ITEM_DETAILS_UNAVAILABLE_MESSAGE,
+  forgetReadComments,
   WORK_ITEM_DETAILS_FRESH_MS,
   markUserActionWorkItemDetailsRead,
   touchWorkItemDetailsCache,
@@ -108,6 +109,7 @@ export async function settleWorkItemDetailsFetch(
   }
 ) {
   const { detailsCacheKey, inflight } = args
+  const startedAt = Date.now()
   let result: GitHubWorkItemDetails | null = null
   let error: string | undefined
   let targetError = false
@@ -155,6 +157,10 @@ export async function settleWorkItemDetailsFetch(
     return { status: 'failed', error: error ?? WORK_ITEM_DETAILS_UNAVAILABLE_MESSAGE } as const
   }
   const details = keepLoadedDescription(result, prev.details)
+  // An issue's read can stop early without saying so; a pull request's says it.
+  if (result.item.type === 'pr' && result.commentsLoaded !== false) {
+    forgetReadComments(detailsCacheKey, result.comments, startedAt)
+  }
   touchWorkItemDetailsCache(detailsCacheKey, {
     ...prev,
     details,

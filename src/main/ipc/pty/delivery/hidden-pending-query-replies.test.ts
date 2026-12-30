@@ -19,7 +19,7 @@ function createSession(remoteViewAnswers = false) {
   const window = new FakeWindow()
   const runtime = new OrcaRuntimeService()
   if (remoteViewAnswers) {
-    runtime.registerRemoteTerminalViewSubscriber(PTY_ID)
+    runtime.parts.views.registerRemoteTerminalViewSubscriber(PTY_ID)
   }
   const session = createPtyIpcSession({ mainWindow: window.asDelivery(), runtime })
   wirePtyIpcSession(session)

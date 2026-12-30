@@ -1,5 +1,6 @@
 import { memo, useEffect, useMemo } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
+import { useChatMemberLimits } from '@/lib/bots/use-bot-member-limit'
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import type { WorkerDockSnapshot } from '#shared/orchestration/dock/worker-dock'
 import { chatPaneKey } from '#shared/agent-session/view/structured-agent-session-projection'
@@ -92,7 +93,8 @@ export const BotGroupMemberWorkerReader = memo(function BotGroupMemberWorkerRead
       : null,
     ORCHESTRATION_PAIRED_WORKER_DOCK_OWNER_RUNTIME_CAPABILITY
   )
-  const ownerActionsAvailable = target.kind === 'local' || pairedOwnerActions
+  const memberReason = useChatMemberLimits(target, null).bot
+  const ownerActionsAvailable = target.kind === 'local' || (pairedOwnerActions && !memberReason)
   const feed = useWorkerDockFeed(target, sessionId, isVisible, workerDockPresence, expanded)
   const approvals = useNativeChatPinnedWorkerApprovals(target, feed.party)
   const openApprovals = useMemo(

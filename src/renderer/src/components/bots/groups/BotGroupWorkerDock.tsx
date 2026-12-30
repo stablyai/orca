@@ -190,6 +190,15 @@ export function BotGroupWorkerDock({
   const shownDetails = providerDetails?.owner === detailsOwner ? providerDetails : null
 
   const detailSession = shownDetails ? sessions.get(shownDetails.sessionId) : undefined
+  const { children: detailChildren, finishedRuns: detailFinishedRuns } =
+    detailSession?.backgroundTasks ?? {}
+  const detailChildViews = useMemo(
+    () =>
+      detailFinishedRuns?.length
+        ? [...(detailChildren ?? []), ...detailFinishedRuns]
+        : detailChildren,
+    [detailChildren, detailFinishedRuns]
+  )
   const detailBotId = shownDetails
     ? group.members.find((member) => member.sessionId === shownDetails.sessionId)?.botId
     : undefined
@@ -282,6 +291,7 @@ export function BotGroupWorkerDock({
                 <Suspense fallback={null}>
                   <WorkerDockProviderDetailsDialog
                     row={shownDetails.row}
+                    childViews={detailChildViews}
                     opener={shownDetails.opener}
                     openerPane={shownDetails.pane}
                     sessionId={shownDetails.sessionId}

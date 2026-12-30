@@ -37,7 +37,11 @@ const BOT_A = { id: 'bot-a', folderWorkspaceId: 'folder-a' }
 const BOT_B = { id: 'bot-b', folderWorkspaceId: 'folder-b' }
 const FOLDER_A = folderWorkspaceKey(BOT_A.folderWorkspaceId)
 const FOLDER_B = folderWorkspaceKey(BOT_B.folderWorkspaceId)
-const makeRuntime = () => ({ getRuntimeId: () => 'rt-vps', bots: { list: () => [BOT_A, BOT_B] } })
+const makeRuntime = () =>
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the page check reads the bots and only uses the runtime as a map key.
+  ({ parts: { bots: { records: { list: () => [BOT_A, BOT_B] } } } }) as unknown as Parameters<
+    typeof requireSetupPageInAgentWorkspace
+  >[0]
 const checkPage = (
   rt: ReturnType<typeof makeRuntime>,
   botId: string,

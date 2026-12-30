@@ -9,7 +9,8 @@ export function createAgentHookServerParts() {
     apply: (...args) => ingestParts.applier.apply(...args),
     restate: (...args) => ingestParts.applier.restate(...args),
     normalize: (...args) => ingestParts.normalizer.normalize(...args),
-    ownerLoaded: () => serverParts.owner.isLoaded
+    ownerLoaded: () => serverParts.owner.isLoaded,
+    followOpenDialog: (row) => ingestParts.openDialogs.followRow(row)
   })
   const paneParts = createPaneStatusParts(rowParts, (...args) => ingestParts.applier.apply(...args))
   const ingestParts: StatusIngestParts = createStatusIngestParts(rowParts, paneParts)

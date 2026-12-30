@@ -67,7 +67,11 @@ export function useQueuedCommandStop(
         return false
       }
       const method = 'agentSession.cancel'
-      const fields = { turnId: 'background-tasks', scope: 'background-tasks', commandsOnly: true }
+      const fields = {
+        turnId: 'background-tasks',
+        scope: 'background-tasks',
+        commandsOnly: true
+      } as const
       const { status } = await mutate(method, method, fields)
       if (status === 'unknown') {
         onSendError(

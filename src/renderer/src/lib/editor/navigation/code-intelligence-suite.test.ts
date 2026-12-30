@@ -16,7 +16,7 @@ describe('tsconfig-paths-resolver & path security', () => {
   })
 
   it('parses JSONC paths with longest-prefix precedence, preserves $id routes, and blocks traversal/absolute/null escapes', () => {
-    const jsonc = `{
+    const jsonc = `\uFEFF{
       // Single-line comment
       "compilerOptions": {
         "baseUrl": ".",
@@ -62,6 +62,38 @@ describe('tsconfig-paths-resolver & path security', () => {
       `{ "compilerOptions": { "baseUrl": "../../outside", "paths": { "@/*": ["./src/*"] } } }`
     )
     expect(badBase.config.rules).toEqual([])
+  })
+
+  it('resolves a specifier that names a folder to its index file only', () => {
+    const indexFiles = ['index.ts', 'index.tsx', 'index.js', 'index.jsx', 'index.d.ts']
+    expect(buildRelativeImportCandidates('test/a.ts', '..', 'ecmascript')).toEqual(indexFiles)
+    expect(buildRelativeImportCandidates('src/a.ts', './foo/', 'ecmascript')).toEqual(
+      indexFiles.map((name) => `src/foo/${name}`)
+    )
+    expect(buildRelativeImportCandidates('test/a.ts', '../..', 'ecmascript')).toEqual([])
+
+    const { config } = parseTsconfigPathsJson(
+      JSON.stringify({
+        compilerOptions: {
+          paths: {
+            '@root': ['./'],
+            '@pages/*': ['.\\src\\*\\'],
+            '@both': ['./src/', './src'],
+            '@via/*': ['${configDir}/src/*/']
+          }
+        }
+      })
+    )
+    expect(buildTsconfigAliasCandidates('@root', config)).toEqual(indexFiles)
+    expect(buildTsconfigAliasCandidates('@via/cart', config)[0]).toBe('src/cart.ts')
+    expect(buildTsconfigAliasCandidates('@via/cart/', config)[0]).toBe('src/cart/index.ts')
+    expect(buildTsconfigAliasCandidates('@pages/cart', config)).toEqual(
+      indexFiles.map((name) => `src/cart/${name}`)
+    )
+    expect(buildTsconfigAliasCandidates('@both', config).slice(0, 6)).toEqual([
+      ...indexFiles.map((name) => `src/${name}`),
+      'src.ts'
+    ])
   })
 })
 
@@ -141,5 +173,24 @@ describe('Honest Definition-Signature Hover & Markdown injection safety', () => 
     expect(blocks[1]).toContain('\\!\\[beacon\\]\\(https://evil\\.example/img\\)')
     expect(blocks[2]).toContain('my\\_module')
     expect(blocks[2]).toContain('\\!\\[x\\]')
+  })
+
+  it('reads C++ doc comments above [[...]] attributes without crossing attribute-prefixed declarations', () => {
+    const stacked = [
+      '/// Computes a 64-bit hash.',
+      '[[nodiscard]]',
+      '[[deprecated("see a[0]]"),',
+      '  gnu::pure]] // keep',
+      'uint64_t computeHash(const uint8_t* data, size_t len);'
+    ].join('\n')
+    expect(extractDeclarationSnippet(stacked, 5, 'cpp')?.docComment).toBe('Computes a 64-bit hash.')
+
+    const siblingDecl = ['/// Previous doc.', '[[nodiscard]] int prev = 1;', 'int next();'].join(
+      '\n'
+    )
+    expect(extractDeclarationSnippet(siblingDecl, 3, 'cpp')?.docComment).toBeNull()
+
+    const localDoc = ['/// Outer doc.', '[[nodiscard]]', '/// Local [0]', 'int foo();'].join('\n')
+    expect(extractDeclarationSnippet(localDoc, 4, 'cpp')?.docComment).toBe('Local [0]')
   })
 })

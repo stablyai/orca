@@ -1,10 +1,10 @@
 import type {
   BrowserClientHostPlacementPreference,
   BrowserPageCreationPlacement
-} from '../../../../shared/browser/client-hosting/browser-client-host-placement'
-import { resolveEnvironment } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
-import { RemoteRuntimeClientError } from '../../../../shared/remote-runtime/remote-runtime-client-error'
-import { parseRelayedWslHostEnvironmentId } from '../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
+} from '#shared/browser/client-hosting/browser-client-host-placement'
+import { resolveEnvironment } from '#shared/remote-runtime/host-store/runtime-environment-store'
+import { RemoteRuntimeClientError } from '#shared/remote-runtime/remote-runtime-client-error'
+import { parseRelayedWslHostEnvironmentId } from '#shared/remote-runtime/relay/relayed-wsl-host-id'
 import { prepareBrowserClientHostPlacement } from '../../../browser/client-hosts/lifecycle/browser-client-host-placement-preparation'
 import { isRuntimeEnvironmentManuallyDisconnected } from '../connectivity/runtime-environment-manual-disconnect'
 import { getRuntimeEnvironmentStatusSnapshot } from '../connections/runtime-environment-request-connections'
@@ -93,10 +93,14 @@ export async function prepareRuntimeEnvironmentBrowserPlacement(
 
 /** By the host's last answer; before any, only a WSL host is known to have no browser. */
 function mayHaveServerBrowser(environment: KnownRuntimeEnvironment): boolean {
-  const capabilities = getRuntimeEnvironmentStatusSnapshot(environment.id)?.status?.capabilities
-  return capabilities
-    ? capabilities.includes(BROWSER_SCREENCAST_RUNTIME_CAPABILITY)
-    : !isWslHostRuntimeEnvironment(environment)
+  return lastKnownServerCanStream(environment.id) ?? !isWslHostRuntimeEnvironment(environment)
+}
+
+/** Undefined for a host with no answer kept (a manual disconnect drops it); one that can't stream leaves its tabs to this desktop. */
+export function lastKnownServerCanStream(environmentId: string): boolean | undefined {
+  return getRuntimeEnvironmentStatusSnapshot(environmentId)?.status?.capabilities?.includes(
+    BROWSER_SCREENCAST_RUNTIME_CAPABILITY
+  )
 }
 
 function requireConnected(environmentId: string): void {

@@ -12,9 +12,11 @@ export function resolveWorkspaceForBrowserPage(browserPageId: string): Workspace
   const runtime = state.core.runtime
   const worktreeId = browserManager.getWorktreeIdForTab(browserPageId)
   if (worktreeId) {
-    return runtime ? runtime.resolveWorkspaceIdentity(worktreeId) : workspaceIdentityFor(worktreeId)
+    return runtime
+      ? runtime.parts.catalog.resolveWorkspaceIdentity(worktreeId)
+      : workspaceIdentityFor(worktreeId)
   }
-  return runtime?.findWorkspaceForBrowserPage(browserPageId) ?? null
+  return runtime?.parts.tabs.findWorkspaceForBrowserPage(browserPageId) ?? null
 }
 
 /** Resolve the window key that owns a browser page; defaults to main when unmapped. */

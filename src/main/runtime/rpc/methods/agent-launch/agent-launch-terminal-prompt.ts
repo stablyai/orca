@@ -1,7 +1,10 @@
+import type { TerminalHoldReason } from '#shared/telemetry/schemas/telemetry-automatic-account-switch-event-schemas'
 /** Deliver text the startup command cannot carry: stdin prompts, long/multiline text and reused terminals.
  * Reuse worker readiness and sendTerminalAgentPrompt for serialized, generation-fenced bracketed paste and per-agent Enter timing across local, WSL and SSH. */
 
 import { randomUUID } from 'node:crypto'
+import { PluginHookDeniedError } from '../../../../plugins/hooks/plugin-hook-dispatch'
+import { AgentPromptBlockedError } from '../../../terminal/input/agent-prompt-permission-hold'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { RuntimeTerminalWait } from '../../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import { isAgentPromptStalledError } from '../../../terminal/input/agent-prompt-submission-verification'
@@ -107,6 +110,7 @@ export async function writePrePastePrefix(args: {
 /** Report whether text reached the pane without failing an already-running launch.
  * A stalled post-write verification still means delivered; reporting not-delivered invites a duplicate turn. */
 export async function deliverTerminalAgentLaunchPrompt(args: {
+  onHold?: (reason: TerminalHoldReason) => void
   runtime: TerminalPromptRuntime
   handle: string
   agent: TuiAgent
@@ -132,6 +136,7 @@ export async function deliverTerminalAgentLaunchPrompt(args: {
   }
   // Check before paste and Enter: a ready signal may belong to a shell after the agent exits.
   const guard = createLaunchedAgentWriteGuard(args.runtime, args.agent, {
+    onHold: args.onHold,
     unprovableHost: args.unprovableHost
   })
   const { assertBeforePromptWrite, assertContinuation } = args
@@ -155,7 +160,9 @@ export async function deliverTerminalAgentLaunchPrompt(args: {
       })
     }
   }
-  // Once Enter left, a later throw (an abort during verification) cannot unsend the text.
+  let ready = false
+  // Automatic follow-ups observe Enter for telemetry only. Keep their existing failure result.
+  const acceptAfterEnter = args.signal || args.manualContinuation
   let submitted = false
   // An OpenCode or OMP held-prompt retry outlives the send and still writes through the guard.
   let heldPromptRetry: Promise<void> | undefined
@@ -171,13 +178,16 @@ export async function deliverTerminalAgentLaunchPrompt(args: {
     )
     // An unsatisfied wait does not authorize pasting into a dialog, dead process or unready agent.
     if (wait && !wait.satisfied) {
+      args.onHold?.(wait.blockedReason ? 'launch_dialog' : 'launch_unready')
       console.warn(
         `[agent-launch] the terminal agent did not become ready (${wait.status}); its launch prompt was not delivered`
       )
       return false
     }
+    ready = true
     const created = args.terminalCreation
     if (assertContinuation && (!created?.ptyId || !created.incarnationId)) {
+      args.onHold?.('launch_binding')
       return false
     }
     const sent = await args.runtime.parts.input.sendTerminalAgentPrompt(args.handle, args.text, {
@@ -200,7 +210,7 @@ export async function deliverTerminalAgentLaunchPrompt(args: {
       onHeldPromptRetry: (retry) => {
         heldPromptRetry = retry
       },
-      ...(args.signal || args.manualContinuation
+      ...(acceptAfterEnter || args.onHold
         ? {
             signal: args.signal,
             onSubmitWritten: () => {
@@ -212,6 +222,7 @@ export async function deliverTerminalAgentLaunchPrompt(args: {
     })
     const submit = sent.prompt?.submit
     if (assertContinuation && submit && 'withheldFor' in submit) {
+      args.onHold?.(submit.withheldFor === 'terminal-input' ? 'new_input' : 'submit_withheld')
       return false
     }
     if (args.manualContinuation && sent.accepted) {
@@ -220,9 +231,14 @@ export async function deliverTerminalAgentLaunchPrompt(args: {
     }
     return sent.accepted
   } catch (error) {
-    if (isAgentPromptStalledError(error) || submitted) {
+    if (isAgentPromptStalledError(error) || (submitted && acceptAfterEnter)) {
       args.manualContinuation?.unconfirmed()
       return !args.manualContinuation
+    }
+    if (!ready) {
+      args.onHold?.('launch_unready')
+    } else if (args.onHold) {
+      args.onHold(launchPromptFailureReason(error, submitted))
     }
     console.warn(
       '[agent-launch] the terminal agent started, its launch prompt was not delivered',
@@ -236,4 +252,30 @@ export async function deliverTerminalAgentLaunchPrompt(args: {
       guard.dispose()
     }
   }
+}
+
+function launchPromptFailureReason(error: unknown, submitted: boolean): TerminalHoldReason {
+  const code = error instanceof Error ? error.message : undefined
+  if (submitted) {
+    return 'send_after_enter'
+  }
+  if (error instanceof PluginHookDeniedError) {
+    return 'send_plugin_denied'
+  }
+  if (code === 'agent_prompt_blocked') {
+    const source = error instanceof AgentPromptBlockedError && error.source
+    return source ? `send_permission_${source}` : 'send_permission'
+  }
+  if (code === 'terminal_handle_stale') {
+    return 'launch_binding'
+  }
+  if (
+    code === 'terminal_not_writable' ||
+    code === 'terminal_not_found' ||
+    code === 'terminal_gone' ||
+    code === 'terminal_exited'
+  ) {
+    return 'send_not_writable'
+  }
+  return 'send_failed'
 }

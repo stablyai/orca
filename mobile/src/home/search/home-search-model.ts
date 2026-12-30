@@ -22,6 +22,7 @@ import { botHomeWorktreeId } from '../../bots/core/host-bots-read'
 import type { HostWorktreeInfo } from '../../worktree/catalog/home-worktree-info'
 import { routeExecutionHostOf } from '../../worktree/row-presentation/host-list-highlight'
 import type { HomeBotRow } from '../bots/home-bot-rows'
+import { shortBranchName } from '../../worktree/row-presentation/worktree-display-name'
 
 /** Each section shows at most this many; more typing narrows it. */
 export const HOME_SEARCH_SECTION_LIMIT = 8
@@ -73,17 +74,23 @@ export function homeSearchWorkspaces(
   }
   return hosts.flatMap((host) =>
     (worktreeInfo[host.id]?.rows ?? [])
-      .filter((row) => !row.isArchived && !botHomes.has(keyOf(host.id, row.hostId, row.worktreeId)))
+      .filter(
+        (row) =>
+          !row.isArchived &&
+          !row.idleCompanion &&
+          !botHomes.has(keyOf(host.id, row.hostId, row.worktreeId))
+      )
       .map((row) => {
         const executionHost = routeExecutionHostOf(row.hostId)
+        const branch = shortBranchName(row.branch)
         return {
           key: keyOf(host.id, row.hostId, row.worktreeId),
           hostId: host.id,
           hostLabel: host.name,
           worktreeId: row.worktreeId,
-          displayName: row.displayName || row.branch || row.repo,
+          displayName: row.displayName || branch || row.repo,
           repo: row.repo,
-          branch: row.branch,
+          branch,
           ...(executionHost ? { executionHost } : {}),
           activityAt: row.lastActivityAt ?? 0
         }
@@ -158,7 +165,7 @@ export function createHomeSearch(input: HomeSearchInput): (text: string) => Home
       title: row.title,
       secondaryTexts: [],
       worktreeName: row.entry.workspaceName,
-      branch: row.entry.branch,
+      branch: shortBranchName(row.entry.branch),
       repoName: row.entry.repo,
       workspaceLabel: names.get(row.hostId) ?? '',
       activityAt: row.timeAt

@@ -3,18 +3,18 @@
  * Reads only, and only while the distro runs: a stopped one is reported, never started.
  */
 import { join, win32 } from 'node:path'
-import { wslUncPathToLinux } from '../../../../shared/file-access/wsl-paths'
+import { wslUncPathToLinux } from '#shared/file-access/wsl-paths'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../../shared/execution-host/execution-host'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import { isFolderRepo } from '../../../../shared/repository/repo-kind'
+} from '#shared/execution-host/execution-host'
+import type { Repo } from '#shared/repository/repo-types'
+import { isFolderRepo } from '#shared/repository/repo-kind'
 import type {
   DistroWorktreeMoveBlocker,
   DistroWorktreeMoveCheck,
   DistroWorktreeMovePlan
-} from '../../../../shared/wsl-move/distro-worktree-move-types'
+} from '#shared/wsl-move/distro-worktree-move-types'
 import { gitVersionOlderThan } from '#shared/wsl-move/wsl-worktree-repair-types'
 import { splitWorktreeId } from '#shared/worktree/id'
 import {
@@ -33,6 +33,7 @@ import type { WslDistroRunningState } from '../../discovery/wsl-background-distr
 import { formerDriveWorktree, type AskDistroFolder } from '../wsl-drive-project-worktree-repair'
 import { windowsGitAvailable, type WslDriveProjectDeps } from '../wsl-drive-project-windows-git'
 import { checkDistroWorktree, type DistroWorktreeCheckDeps } from './distro-worktree-move-check'
+import { distroGitMessage } from './distro-worktree-read-git'
 import { openChatIds, savedCheckouts, type SavedWorktreeState } from './distro-worktree-saved-state'
 
 export type DistroWorktreeMovePlanDeps = Pick<
@@ -259,7 +260,12 @@ async function checkRepo(
       if (stoppedMeanwhile) {
         return stoppedMeanwhile
       }
-      check = { path, canMove: false, blocker: { kind: 'check-failed' } }
+      const gitMessage = distroGitMessage(error)
+      check = {
+        path,
+        canMove: false,
+        blocker: { kind: 'check-failed', ...(gitMessage && { gitMessage }) }
+      }
     }
     worktrees.push({ repoIds, repoPath: repo.path, entry, check })
   }

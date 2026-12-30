@@ -76,20 +76,23 @@ export function installMultiplexCleanup(state: TerminalMultiplexConnection): voi
     if (
       stream.isMobile &&
       stream.client?.id &&
-      runtime.canReleaseMobilePresence(
+      runtime.parts.views.canReleaseMobilePresence(
         stream.ptyId,
         stream.client.id,
         stream.exitWaiterAbort.signal
       )
     ) {
-      runtime.handleMobileUnsubscribe(stream.ptyId, stream.client.id)
+      runtime.parts.views.handleMobileUnsubscribe(stream.ptyId, stream.client.id)
     } else if (
       releaseRemoteDesktopDriver &&
       stream.registeredRemoteDesktopDriver &&
       stream.client?.id
     ) {
       // Release width floors only this stream took; passive streams cannot release peers' floors.
-      runtime.unregisterRemoteDesktopViewer(stream.ptyId, stream.remoteDesktopSubscriptionKey)
+      runtime.parts.views.unregisterRemoteDesktopViewer(
+        stream.ptyId,
+        stream.remoteDesktopSubscriptionKey
+      )
     }
     if (endVerdict) {
       emit({ type: 'end', streamId, verdict: endVerdict })
@@ -129,7 +132,7 @@ export function installMultiplexCleanup(state: TerminalMultiplexConnection): voi
     }
     // Batch same-PTY connection floors so cleanup scans each registry once.
     for (const [ptyId, subscriptionKeys] of remoteDesktopKeysByPty) {
-      void runtime.unregisterRemoteDesktopViewers(ptyId, subscriptionKeys)
+      void runtime.parts.views.unregisterRemoteDesktopViewers(ptyId, subscriptionKeys)
     }
     state.unregisterControlHandler()
     state.resolveMultiplex()

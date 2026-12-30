@@ -21,7 +21,12 @@ vi.mock('../chats/bot-session-open', () => ({ openReviewedBotChat: host.open }))
 vi.mock('@/diagnostics/telemetry/telemetry', () => ({ track: host.track }))
 import { workspaceAttachmentLabel } from '@/lib/workspace/references/worktree-attachment-editing'
 import { sendTaskToBot } from './send-task-to-bot'
-import { githubSendTarget } from './send-task-to-bot-open'
+import {
+  githubSendTarget,
+  gitlabSendTarget,
+  jiraSendTarget,
+  linearSendTarget
+} from './send-task-to-bot-open'
 
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the send reads only these fields of a bot.
 const bot = { id: 'b1', name: 'Triage', paused: false, hostId: 'local' } as unknown as Bot
@@ -94,28 +99,30 @@ describe('sendTaskToBot', () => {
 describe('the picked task in the picker', () => {
   const github = (url: string): BotTask =>
     githubSendTarget({ url, number: 412, title: 'Spinner never stops' }, 'list').task
-  const gitlab = 'https://gitlab.example.com/acme/web/-'
+  const gitlab = (type: 'issue' | 'mr', path: string, number: number): BotTask =>
+    gitlabSendTarget(
+      { type, url: `https://gitlab.example.com/acme/web/-/${path}/${number}`, number, title: 'T' },
+      'list'
+    ).task
 
   it.each<[string, BotTask]>([
     ['Issue #412', github('https://github.com/acme/web/issues/412')],
     ['PR #412', github('https://github.example.com/acme/web/pull/412')],
-    ['Issue #412', { provider: 'gitlab', kind: 'issue', url: `${gitlab}/issues/412`, number: 412 }],
-    ['MR !45', { provider: 'gitlab', kind: 'mr', url: `${gitlab}/merge_requests/45`, number: 45 }],
+    ['Issue #412', gitlab('issue', 'issues', 412)],
+    ['MR !45', gitlab('mr', 'merge_requests', 45)],
     [
       'ENG-412',
-      {
-        provider: 'linear',
-        url: 'https://linear.example.com/a/issue/ENG-412',
-        identifier: 'ENG-412'
-      }
+      linearSendTarget(
+        { url: 'https://linear.example.com/a/issue/ENG-412', identifier: 'ENG-412', title: 'T' },
+        'list'
+      ).task
     ],
     [
       'PROJ-412',
-      {
-        provider: 'jira',
-        url: 'https://jira.example.com/browse/PROJ-412',
-        identifier: 'PROJ-412'
-      }
+      jiraSendTarget(
+        { url: 'https://jira.example.com/browse/PROJ-412', key: 'PROJ-412', title: 'T' },
+        'board'
+      ).task
     ]
   ])('names it %s', (label, task) => {
     expect(workspaceAttachmentLabel(botTaskAttachment(task))).toBe(label)

@@ -1,10 +1,10 @@
-import { getAgentModelProbeSpec } from '../../../shared/agent-session/options/model-catalog/agent-model-probe-spec'
+import { getAgentModelProbeSpec } from '#shared/agent-session/options/model-catalog/agent-model-probe-spec'
 import {
   OMP_ENABLED_MODELS_ARGS,
   OMP_MODEL_LIST_ARGS,
   parseOmpEnabledModels
-} from '../../../shared/agent-session/options/model-catalog/omp-model-list-probe'
-import type { CommandTemplateBackslash } from '../../../shared/source-control/ai/generation/commit-message-prompt'
+} from '#shared/agent-session/options/model-catalog/omp-model-list-probe'
+import type { CommandTemplateBackslash } from '#shared/source-control/ai/generation/commit-message-prompt'
 import { resolveGenerationBinary } from '../execution/managed-generation-binary'
 import { runSourceControlPolicyProbe } from '../policies/source-control-policy-probe'
 import type {

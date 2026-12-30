@@ -11,6 +11,11 @@ import {
   OPENCODE_SQLITE_RESPONSE_MAX_BYTES
 } from './session-scanner-opencode-sqlite-process-framing'
 
+function isOptional(request: object, key: string, type: 'boolean' | 'string'): boolean {
+  const field: unknown = Reflect.get(request, key)
+  return field === undefined || typeof field === type
+}
+
 function validRequest(value: unknown): value is OpenCodeSqliteWorkerRequest {
   if (
     typeof value !== 'object' ||
@@ -49,7 +54,9 @@ function validRequest(value: unknown): value is OpenCodeSqliteWorkerRequest {
       (!('beforeMessageRowId' in value) ||
         (typeof value.beforeMessageRowId === 'number' &&
           Number.isSafeInteger(value.beforeMessageRowId) &&
-          value.beforeMessageRowId >= 0))
+          value.beforeMessageRowId >= 0)) &&
+      isOptional(value, 'includeAliases', 'boolean') &&
+      isOptional(value, 'olderThan', 'string')
     )
   }
   if (value.kind === 'fork-coverage') {

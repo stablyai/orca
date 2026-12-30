@@ -1,5 +1,5 @@
-// How many people a bot takes: BOT_MAX_MEMBERS in all, and the cloud's limit per Linear workspace or
-// GitHub installation (a hello carries no more, so anyone past it could never ask). An add that would
+// How many people a bot takes: BOT_MAX_MEMBERS in all, and the cloud's limit per Linear workspace,
+// GitHub installation or Teams company (a hello carries no more, so anyone past it could never ask). An add that would
 // pass either is refused whole, naming who and why, so access is never granted in part or in silence.
 import * as z from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
@@ -8,13 +8,14 @@ import {
   botMemberSource,
   gitHubMembersOf,
   linearMembersOf,
+  teamsMembersOf,
   type BotMember
 } from '../../bot-types'
 import { CONNECTOR_CLIENT_LIMITS } from '../../connectors/connector-cloud-contract'
 
 const BotMembersFullSchema = lazyZodSchema(() =>
   z.object({
-    /** `bot`: the bot's own limit; `workspace`: one Linear workspace's or GitHub installation's. */
+    /** `bot`: the bot's own limit; `workspace`: one Linear workspace's, GitHub installation's or Teams company's. */
     scope: z.enum(['bot', 'workspace']),
     limit: z.number(),
     /** Who could not be added, by name. */
@@ -22,7 +23,7 @@ const BotMembersFullSchema = lazyZodSchema(() =>
   })
 )
 
-export type BotMembersFull = z.infer<typeof BotMembersFullSchema>
+type BotMembersFull = z.infer<typeof BotMembersFullSchema>
 
 /** The people a connector's workspace counts against its limit; null for a service without one. */
 function workspaceMembers(members: readonly BotMember[], member: BotMember): BotMember[] | null {
@@ -35,6 +36,9 @@ function workspaceMembers(members: readonly BotMember[], member: BotMember): Bot
   }
   if (source === 'github') {
     return gitHubMembersOf(members, member.workspaceId)
+  }
+  if (source === 'teams') {
+    return teamsMembersOf(members, member.workspaceId)
   }
   return null
 }

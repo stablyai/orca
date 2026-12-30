@@ -3,9 +3,9 @@ import type { EphemeralVmRecipeContext } from './ephemeral-vm-recipe-runner'
 import { quoteShellToken } from './ephemeral-vm-recipe-process'
 import type { OrcaVmRecipe } from '../../workspace-setup/orca-yaml-hook-types'
 
-export type EphemeralVmRecipeLifecycleMode = 'suspend' | 'resume' | 'destroy'
+type EphemeralVmRecipeLifecycleMode = 'suspend' | 'resume' | 'destroy'
 
-export type EphemeralVmRecipeCleanupPayload = {
+type EphemeralVmRecipeCleanupPayload = {
   schemaVersion: 1
   mode: EphemeralVmRecipeLifecycleMode
   recipeId: string

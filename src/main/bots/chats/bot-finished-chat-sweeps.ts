@@ -116,7 +116,7 @@ async function finishedBotChatsByLastUse(
     if (!bot) {
       if (
         lastActivityAt <= quietBefore &&
-        !isHeldInChatTab(store, sessionId, runtime, teammateTabs) &&
+        !isHeldInChatTab(store, sessionId, runtime.parts.chats, teammateTabs) &&
         orphans.isCandidate(record)
       ) {
         finished.push({ bot: null, sessionId, lastActivityAt, why: 'quiet' })
@@ -132,7 +132,9 @@ async function finishedBotChatsByLastUse(
     chatsByBot.set(bot, chats)
   }
   const itemsStore =
-    chatsByBot.size > 0 ? await runtime.botItems?.existingStore?.().catch(() => null) : null
+    chatsByBot.size > 0
+      ? await runtime.parts.bots.botItems?.existingStore?.().catch(() => null)
+      : null
   for (const [bot, chats] of chatsByBot) {
     const held = itemsStore
       ? await itemsStore
@@ -178,9 +180,9 @@ export async function closeFinishedBotChatsOnStart(
   if (!host || host.deps.store.readOnly) {
     return 0
   }
-  const bots = runtime.bots.list()
+  const bots = runtime.parts.bots.records.list()
   const orphans = createOrphanSweeper(runtime, bots, botsRoot)
-  const teammateTabs = runtime.teammateChatTabSessionIds?.()
+  const teammateTabs = runtime.parts.chats.teammateChatTabSessionIds()
   const finished = await finishedBotChatsByLastUse(runtime, host, bots, orphans, teammateTabs)
   const reader = conversationRecordReader(host.deps.store)
   let closed = 0
@@ -201,7 +203,7 @@ export async function closeFinishedBotChatsOnStart(
           !sideChatOwesNothingSync(runtime, bot.id, chat.fromIds, chat.matchIds) ||
           // A task chat still in use stays open, so it takes no slot.
           (closedAt !== undefined && (await taskChatInUse(host, reader, chat.sessionId, closedAt)))
-        : isHeldInChatTab(host.deps.store, sessionId, runtime, teammateTabs) ||
+        : isHeldInChatTab(host.deps.store, sessionId, runtime.parts.chats, teammateTabs) ||
           host.reads.subscriberCount(sessionId) > 0
     ) {
       continue
@@ -241,12 +243,12 @@ export async function closeQuietBotChats(
   if (!host || host.deps.store.readOnly) {
     return 0
   }
-  const bots = runtime.bots.list()
+  const bots = runtime.parts.bots.records.list()
   const store = host.deps.store
   const currentTime = now ?? hostNow(host)
   const chatOf = botHomeChatOf(store, bots)
   const orphans = createOrphanSweeper(runtime, bots, botsRoot)
-  const teammateTabs = runtime.teammateChatTabSessionIds?.()
+  const teammateTabs = runtime.parts.chats.teammateChatTabSessionIds()
   const openIds = openSessionIds(store)
   const start = openIds.length > 0 && cursor ? cursor.offset % openIds.length : 0
   let visited = 0
@@ -260,7 +262,7 @@ export async function closeQuietBotChats(
     if (
       !found ||
       currentTime - botChatLastActivityAt(found.record) < QUIET_BOT_CHAT_CLOSE_MS ||
-      isHeldInChatTab(store, found.sessionId, runtime, teammateTabs) ||
+      isHeldInChatTab(store, found.sessionId, runtime.parts.chats, teammateTabs) ||
       (!found.bot && !orphans.isCandidate(found.record))
     ) {
       continue

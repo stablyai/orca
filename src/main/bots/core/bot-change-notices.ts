@@ -1,3 +1,6 @@
+import { agentBackgroundWait } from '#shared/agent-status/lifecycle/agent-background-wait'
+import type { AgentTransitionDetector } from '../../agent-hooks/observations/agent-transition-detector'
+import { createChatOrcaSessionIdResolver } from '../../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { chatPaneKeySessionId } from '../../../shared/agent-session/view/chat-pane-address'
 import { structuredAgentSessionIdOfTab } from '../../../shared/agent-session/view/structured-agent-session-tab'
 import {
@@ -130,7 +133,8 @@ export type BotPaneFacts = {
   /** The bot group room whose member the pane is, by group id; null when it is none's. */
   groupRoomOf: (sessionId: string) => string | null
   /** A Dispatch's worker pane. */
-  workerPane: (paneKey: string) => boolean
+  terminalDispatch: (paneKey: string) => string | undefined
+  workerPhase: (key: string, coveredBot: string | null, broadcast: boolean) => void
   /** Reads the chats of bots never read yet; false when one can't be read, so a worker pane may be an
    *  unread bot's. */
   readEveryBot: () => boolean
@@ -147,8 +151,11 @@ export function botPhaseChangeScopes(
   const worktreeId = change.workspace?.worktreeId
   const find = (): string | null =>
     (worktreeId ? facts.botOfWorkspace(worktreeId) : null) ?? facts.botOfPane(change.paneKey)
-  const worker = facts.workerPane(change.paneKey)
-  const kinds: BotChangeKind[] = worker ? ['status', 'workers'] : ['status']
+  if (change.kind === 'observed') {
+    const botId = find()
+    return botId ? [{ botIds: [botId], kinds: ['status'] }] : []
+  }
+  const worker = facts.terminalDispatch(change.paneKey)
   // A worker no read bot claims may be a never-read bot's: read those once, then look again.
   let botId = find()
   let everyBotRead = true
@@ -156,14 +163,19 @@ export function botPhaseChangeScopes(
     everyBotRead = facts.readEveryBot()
     botId = everyBotRead ? find() : null
   }
+  const tabId = parsePaneKey(change.paneKey)?.tabId
+  const sessionId = tabId ? structuredAgentSessionIdOfTab(tabId) : null
+  const key = worker ?? (sessionId && createChatOrcaSessionIdResolver()(sessionId))
+  if (key) {
+    facts.workerPhase(key, worker ? botId : null, !everyBotRead)
+  }
+  const kinds: BotChangeKind[] = worker ? ['status', 'workers'] : ['status']
   if (botId) {
     scopes.push({ botIds: [botId], kinds })
   } else if (!everyBotRead) {
     // It may be an unread bot's worker: every bot's readers hear of it.
     scopes.push({ kinds })
   }
-  const tabId = parsePaneKey(change.paneKey)?.tabId
-  const sessionId = tabId ? structuredAgentSessionIdOfTab(tabId) : null
   const groupId = sessionId ? facts.groupRoomOf(sessionId) : null
   if (groupId) {
     scopes.push({ kinds: ['groups'], groupIds: [groupId] })
@@ -171,15 +183,33 @@ export function botPhaseChangeScopes(
   return scopes
 }
 
-/** A phase change (working, needs you, done) of a pane a bot or group shows; per-tick observations are
- *  not. The detector follows the host's one agent-status store. */
+// A chat can switch between replying and waiting on a command without leaving the working phase.
 export function followAgentPhasesForBots(
-  transitions: { subscribe: (listener: (change: AgentPhaseChange) => void) => () => void },
+  transitions: Pick<AgentTransitionDetector, 'subscribe' | 'phaseOf'>,
   notices: Pick<BotChangeNotices, 'changed'>,
   facts: BotPaneFacts & { hasBots: () => boolean }
 ): () => void {
-  return transitions.subscribe((change) => {
-    if (change.kind !== 'observed' && facts.hasBots()) {
+  const waiting = new Set<string>()
+  return transitions.subscribe((change, row) => {
+    const { paneKey } = change
+    const wasWaiting = waiting.has(paneKey)
+    const waits = !!row && agentBackgroundWait(row) !== null
+    if (waits !== wasWaiting) {
+      if (waits) {
+        waiting.add(paneKey)
+      } else {
+        waiting.delete(paneKey)
+      }
+    }
+    if (
+      change.kind === 'observed' &&
+      (waits === wasWaiting ||
+        change.phase !== 'working' ||
+        transitions.phaseOf(paneKey) !== 'working')
+    ) {
+      return
+    }
+    if (facts.hasBots()) {
       for (const scope of botPhaseChangeScopes(change, facts)) {
         notices.changed(scope)
       }

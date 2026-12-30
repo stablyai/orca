@@ -129,16 +129,20 @@ function createHarness(options?: {
 
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Minimal stub implementing only the runtime methods exercised by Row 5 handlers.
   const runtime = {
-    getAllTerminalFitOverrides: () =>
-      new Map([['pty-1', { mode: 'mobile-fit' as const, cols: 80, rows: 24 }]]),
-    getAllTerminalDrivers: () =>
-      new Map([['pty-1', { kind: 'desktop', clientId: 'desktop-renderer', since: 1 }]]),
-    reclaimTerminalForDesktop:
-      options?.reclaimTerminalForDesktop ?? (async (ptyId: string) => ptyId === 'pty-1'),
-    getTerminalAttention: (ptyId: string) => ({
-      active: ptyId === 'pty-1',
-      readers: 1
-    })
+    parts: {
+      views: {
+        getAllTerminalFitOverrides: () =>
+          new Map([['pty-1', { mode: 'mobile-fit' as const, cols: 80, rows: 24 }]]),
+        getAllTerminalDrivers: () =>
+          new Map([['pty-1', { kind: 'desktop', clientId: 'desktop-renderer', since: 1 }]]),
+        reclaimTerminalForDesktop:
+          options?.reclaimTerminalForDesktop ?? (async (ptyId: string) => ptyId === 'pty-1'),
+        getTerminalAttention: (ptyId: string) => ({
+          active: ptyId === 'pty-1',
+          readers: 1
+        })
+      }
+    }
   } as unknown as OrcaRuntimeService
 
   host.attachRuntime(runtime)
@@ -178,11 +182,13 @@ function createHarness(options?: {
   )
 
   const runtimeForwarder = createBackendRuntimeForwarder({
+    readRuntimeControl: mainRpc.call.bind(mainRpc),
     callRuntimeControl: (method, params, signal, callOpts) =>
       mainRpc.call(method, params, signal, callOpts)
   })
   const terminalForwarder = createBackendTerminalForwarder(
     {
+      readRuntimeControl: mainRpc.call.bind(mainRpc),
       callRuntimeControl: (method, params, signal, callOpts) =>
         mainRpc.call(method, params, signal, callOpts)
     },
@@ -296,7 +302,7 @@ describe('backend terminal forwarding (Row 5)', () => {
     // Simulate backend crash (SIGKILL drops its MessagePort).
     h.port2.close()
 
-    await expect(pendingSpawn).rejects.toThrow()
+    await expect(pendingSpawn).rejects.toMatchObject({ code: 'backend_unavailable' })
     expect(spawnCalls).toBe(1)
   })
 

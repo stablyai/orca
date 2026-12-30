@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
+import { HostCopyError } from '#shared/host-copy/host-copy-error'
 import { createIntegrationStateFileCache } from '../../credentials/integration-state-file-cache'
 import {
   parseWslUncPath,
@@ -120,9 +121,9 @@ export class CodexConfigMirror {
     }
 
     // A custom-provider pin would prevent the new OAuth credentials from being used.
-    throw new Error(
-      `Orca cannot add a Codex OAuth account while ~/.codex/config.toml pins the custom provider ${JSON.stringify(modelProvider)}. Keep using the system-default account for this provider, or remove model_provider (or set it to "openai") before adding an OAuth account. Orca left your config unchanged.`
-    )
+    throw new HostCopyError('codexCustomProviderPinned', {
+      provider: JSON.stringify(modelProvider)
+    })
   }
 
   /** Host homes sync before this returns; WSL homes sync in one helper run per distro. */

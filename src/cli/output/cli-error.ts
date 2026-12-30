@@ -26,6 +26,7 @@ import { errorMessage } from '../../shared/errors/error-message'
 import { FILE_OPEN_SYMLINK_HINT } from '../specs/file'
 import { terminalHandleRecovery } from '../terminals/terminal-handle-recovery'
 import { repoListNextStep } from '../projects/repo-list-next-step'
+import { formatOrchestrationErrorLine } from './orchestration-error-line'
 
 type ContextRecovery = { nextSteps: readonly string[] } & Record<string, unknown>
 
@@ -154,6 +155,9 @@ function formatRuntimeUnavailableError(message: string, error: RuntimeClientErro
 // Streaming commands print one JSON object per line with --json, so their failure is one line too.
 const JSON_LINES_COMMANDS = new Set(['plugin dev watch'])
 
+// Pages and links can choose words in these commands' errors, such as one thrown by `browser eval`.
+const BROWSER_COMMANDS = new Set(['browser', 'open-url'])
+
 export function reportCliError(error: unknown, json: boolean, context: CliErrorContext = {}): void {
   const selector = contextRecovery(error, context)
   const concise = context.conciseOrchestration
@@ -171,25 +175,17 @@ export function reportCliError(error: unknown, json: boolean, context: CliErrorC
     }
   } else if (concise) {
     // Recovery detail goes to stdout so stderr stays the one-line failure.
-    const [first = '', ...detail] = formatCliError(error, context).split('\n')
+    const [first = '', ...detail] = formatCliError(error, context).split(/\r?\n/)
     if (detail.length > 0) {
       console.log(detail.join('\n'))
     }
     console.error(formatOrchestrationErrorLine(cliErrorCode(error) ?? 'runtime_error', first))
   } else {
     const text = formatCliError(error, context)
-    // A page can word its own errors, such as one thrown by `browser eval`.
-    console.error(context.commandPath?.[0] === 'browser' ? browserTextForTerminal(text) : text)
+    console.error(
+      BROWSER_COMMANDS.has(context.commandPath?.[0] ?? '') ? browserTextForTerminal(text) : text
+    )
   }
-}
-
-// Agents that read only stderr, or pipe stdout through tail, must still see the failure.
-export function formatOrchestrationErrorLine(
-  code: string,
-  message: string,
-  level: 'error' | 'warning' = 'error'
-): string {
-  return `${level}: ${code}: ${message.split('\n')[0]}`
 }
 
 function cliErrorJsonResponse(

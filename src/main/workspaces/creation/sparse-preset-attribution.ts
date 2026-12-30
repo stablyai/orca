@@ -1,4 +1,4 @@
-import type { SparsePreset } from '../../../shared/worktree/create-types'
+import type { SparsePreset } from '#shared/worktree/create-types'
 import { normalizeSparseDirectories } from './sparse-checkout-directories'
 
 /** Attribute a preset only when its directories still match; edited selections must not retain the old label. */

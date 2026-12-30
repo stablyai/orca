@@ -1,6 +1,6 @@
 /** Saved forwards that aren't open, why the last start failed, and when to try each again. */
-import type { UnrestoredPortForward } from '../../../shared/remote-runtime/ssh/ssh-types'
-import { errorMessage } from '../../../shared/errors/error-message'
+import type { UnrestoredPortForward } from '#shared/remote-runtime/ssh/ssh-types'
+import { errorMessage } from '#shared/errors/error-message'
 import { forwardKey, type ForwardMapping } from './saved-port-forward-list'
 import { getSshTargetRegistryStore } from '../targets/ssh-target-registry'
 import { portForwardManager } from '../application/ssh-application-context'

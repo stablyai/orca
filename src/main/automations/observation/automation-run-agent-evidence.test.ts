@@ -42,10 +42,12 @@ it("settles a terminal run by how its agent's last turn ended", async () => {
   const settle = (evidence: AutomationRunAgentEvidence) =>
     createRuntimeAutomationRunTerminalObserver(
       {
-        getTerminalHandleForPaneKey: () => 'term-1',
-        parts: { input: { waitForTerminal: async () => ({ satisfied: true }) } },
-        readTerminal: async () => ({ tail: ['screen'] }),
-        canOpenRunTerminals: () => true
+        parts: {
+          records: { getTerminalHandleForPaneKey: () => 'term-1' },
+          input: { waitForTerminal: async () => ({ satisfied: true }) },
+          queries: { readTerminal: async () => ({ tail: ['screen'] }) },
+          window: { canOpenRunTerminals: () => true }
+        }
       },
       evidence
     ).observeCompletion('term-1', { signal: new AbortController().signal, run: makeRun() })
@@ -93,4 +95,65 @@ it("settles a terminal run by how its agent's last turn ended", async () => {
     status: 'dispatch_failed',
     errorCode: 'agentStoppedOnError'
   })
+})
+
+it('blocks a signed-out Claude run unless the account switch continues it', async () => {
+  type Rows = Parameters<typeof makeEvidence>[0]
+  const turn = (at: number, mainAgent: Partial<NonNullable<Rows[number]['mainAgent']>>): Rows => [
+    {
+      agentType: 'claude',
+      state: 'done',
+      stateStartedAt: at,
+      mainAgent: { state: 'done', stateStartedAt: at, ...mainAgent }
+    }
+  ]
+  const authFailure = (message: string) =>
+    turn(SENT_AT + 1, {
+      outcome: 'failure',
+      failure: { error: 'authentication_failed', message }
+    })
+  const settle = (
+    evidence: AutomationRunAgentEvidence,
+    waitForTerminal = async () => ({ satisfied: true })
+  ) =>
+    createRuntimeAutomationRunTerminalObserver(
+      {
+        parts: {
+          records: { getTerminalHandleForPaneKey: () => 'term-1' },
+          input: { waitForTerminal },
+          queries: { readTerminal: async () => ({ tail: ['screen'] }) },
+          window: { canOpenRunTerminals: () => true }
+        }
+      },
+      evidence
+    ).observeCompletion('term-1', { signal: new AbortController().signal, run: makeRun() })
+  const expired = authFailure('Login expired \u00b7 Please run /login')
+
+  expect(await settle(makeEvidence(expired))).toMatchObject({
+    status: 'dispatch_failed',
+    blockedReason: 'agent-sign-in-prompt'
+  })
+  const exited = Object.assign(new Error('terminal_exited'), {
+    terminalExitCause: { kind: 'exited', exitCode: 1 }
+  })
+  expect(
+    await settle(makeEvidence(expired), async () => {
+      throw exited
+    })
+  ).toMatchObject({ status: 'dispatch_failed', blockedReason: 'agent-sign-in-prompt' })
+  // An unconfirmed gateway 401 stays a provider error.
+  expect(
+    await settle(makeEvidence(authFailure('API Error: 401 custom gateway rejected key')))
+  ).toMatchObject({ status: 'dispatch_failed', errorCode: 'agentStoppedOnError' })
+
+  let rows = expired
+  const switched: AutomationRunAgentEvidence = {
+    ...makeEvidence([]),
+    getAgentStatusRowsForPane: () => rows,
+    awaitLimitSwitch: async () => {
+      rows = turn(SENT_AT + 2, { outcome: 'success' })
+      return { outcome: 'moved', continued: true }
+    }
+  }
+  expect(await settle(switched)).toMatchObject({ status: 'completed', error: null })
 })

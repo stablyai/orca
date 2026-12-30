@@ -96,7 +96,22 @@ describe("Orca's own move of a distro", () => {
   })
 
   it('contacts them for a project it would only refuse, so its reason is shown', async () => {
-    repos = [repoAt('\\\\wsl.localhost\\Ubuntu\\mnt\\c\\app')]
+    const app = repoAt('\\\\wsl.localhost\\Ubuntu\\home\\me\\app')
+    repos = [{ ...app, worktreeBasePath: 'D:\\worktrees' }]
+    expect(await connect()).toEqual({ host: 1, window: 1 })
+    repos = [{ ...app, importedExternalWorktreePaths: ['\\\\wsl.localhost\\Ubuntu\\mnt\\c\\tree'] }]
+    expect(await connect()).toEqual({ host: 1, window: 1 })
+  })
+
+  // Nothing ever moves there, so Orca would install a host in the distro for nothing.
+  it('leaves a distro alone whose only projects are on a Windows drive', async () => {
+    repos = [repoAt('\\\\wsl.localhost\\Ubuntu\\mnt\\c\\app'), repoAt('Z:\\mnt\\d\\app', 'repo-2')]
+    expect(await connect()).toEqual({ host: 0, window: 0 })
+    const byUser = orchestrate()
+    await byUser.orchestrator.trigger('Ubuntu', 'user')
+    expect(byUser.ports.preview).toHaveBeenCalledOnce()
+
+    repos = [...repos, repoAt('\\\\wsl.localhost\\Ubuntu\\home\\me\\app', 'repo-3')]
     expect(await connect()).toEqual({ host: 1, window: 1 })
   })
 

@@ -8,6 +8,7 @@ import {
   rewriteItemLinks,
   type ItemLinkTreeNode
 } from '../../../cloud/packages/connector-contract/src/item-links'
+import { withoutBotWorkSettingsLinks } from '#shared/bots/settings/bot-work-intro'
 import { memoizeSuccessfulLoad } from '#shared/concurrency/memoize-successful-load'
 
 type MarkdownParser = { parse: (text: string) => unknown }
@@ -31,7 +32,8 @@ type Known = ((number: number) => boolean) | null
  * A link stays for a cloud that signs it, and only to an item this computer has; any other is its
  * words. Numbers that can't be read link nothing: the cloud signs whatever link arrives.
  */
-async function sent(text: string, facts: ConnectorItemLinkFacts, known: () => Promise<Known>) {
+async function sent(written: string, facts: ConnectorItemLinkFacts, known: () => Promise<Known>) {
+  const text = withoutBotWorkSettingsLinks(written)
   if (!mayHoldItemLinks(text)) {
     return text
   }
