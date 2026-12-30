@@ -27,7 +27,12 @@ function assertRoleMailboxExists(db: OrchestrationDb, mailbox: string): void {
   if (role === 'run' && !db.runs.getRunRaw(id)) {
     throw new OrchestrationError('run_not_found', `Run ${id} was not found.`)
   }
-  if (role === 'dispatch' && !db.dispatches.getDispatchContextById(id)) {
+  // A paired Orca's Run has a local row, but its Dispatch only an attachment.
+  if (
+    role === 'dispatch' &&
+    !db.dispatches.getDispatchContextById(id) &&
+    !db.remoteAttachments.getRemoteDispatchAttachment(id)
+  ) {
     throw new OrchestrationError('dispatch_not_found', `Dispatch ${id} was not found.`)
   }
 }
