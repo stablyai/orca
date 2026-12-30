@@ -3130,6 +3130,8 @@
     "automaticUpdates": {
       "title": "Güncelleme davranışı",
       "description": "Güncellemeleri arka planda kontrol edin, uygun güncellemeleri otomatik yükleyin veya güncellemeleri kapatın.",
+      "serverTitle": "{{host}} otomatik güncellensin",
+      "serverDescription": "Orca yeni sürümleri oraya yükler ve yalnızca hiçbir şey çalışmıyorken yeniden başlar.",
       "saveFailed": "Otomatik güncelleme ayarı kaydedilemedi.",
       "modeOff": "Kapalı",
       "modeNotify": "Kontrol et",

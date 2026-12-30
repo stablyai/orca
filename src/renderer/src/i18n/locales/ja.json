@@ -1855,6 +1855,8 @@
     "automaticUpdates": {
       "title": "アップデートの動作",
       "description": "バックグラウンドで更新を確認するか、対象の更新を自動インストールするか、更新を無効にするかを選択します。",
+      "serverTitle": "{{host}} を自動的に更新",
+      "serverDescription": "Orca が新しいバージョンをインストールし、何も実行されていないときだけ再起動します。",
       "saveFailed": "自動アップデートの設定を保存できませんでした。",
       "modeOff": "オフ",
       "modeNotify": "確認",
