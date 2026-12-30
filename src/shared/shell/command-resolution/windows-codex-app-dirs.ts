@@ -20,13 +20,13 @@ const APPMODEL_ROOT =
   'Software\\Classes\\Local Settings\\Software\\Microsoft\\Windows\\CurrentVersion\\AppModel\\Repository'
 const REG_QUERY_TIMEOUT_MS = 2_000
 
-export type WindowsCodexAppRegistryReader = {
+type WindowsCodexAppRegistryReader = {
   readHkcuKey: (
     subkey: string
   ) => Record<string, { value?: unknown } | undefined> | null | undefined
   decodeRegExeOutput?: (bytes: Buffer) => Promise<string>
 }
-export type WindowsRegQueryFn = (args: string[]) => Promise<{ code: number | null; stdout: string }>
+type WindowsRegQueryFn = (args: string[]) => Promise<{ code: number | null; stdout: string }>
 export type CodexAppDiscoveryOptions = {
   env?: NodeJS.ProcessEnv
   arch?: string

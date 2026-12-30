@@ -5,7 +5,7 @@ import type { AgentMessageSource } from '../../agent-session/journal/agent-sessi
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { BOT_ITEM_MAIL_SENDER } from './bot-item-mail-sender'
 
-export const BOT_ITEM_OWNER_ID_MAX_LENGTH = 200
+const BOT_ITEM_OWNER_ID_MAX_LENGTH = 200
 
 export type BotItemOwner = Readonly<{
   botId: string
