@@ -72,7 +72,7 @@ export type WorkspaceLayoutsDeps = {
   tabEdits: Late<SessionTabEdits, 'closedTabReopenHost'>
   restoredPanes: Late<
     RestoredPanes,
-    'forgetRestoredPaneStart' | 'paneStarter' | 'startLayoutCommandPane'
+    'forgetRestoredPaneStart' | 'paneStarter' | 'startLayoutCommandPane' | 'storedPaneBinding'
   >
   launches: Late<TerminalLaunches, 'awaitsAgentTab' | 'noteAgentTabOpened'>
   resume: Late<AgentResume, 'inResumeRecordOrder'>

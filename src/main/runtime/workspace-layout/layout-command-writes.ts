@@ -100,8 +100,8 @@ export class LayoutCommandWrites {
     command: WindowLayoutCommand,
     run: LayoutCommandRunOptions
   ): Promise<LayoutApplyReply> {
-    const { host, orchestration, sessions, restarts } = this.deps
-    return applyWindowLayoutCommand(
+    const { host, orchestration, records, restoredPanes, sessions, restarts } = this.deps
+    const written = applyWindowLayoutCommand(
       host.requireStore(),
       (worktreeId, tabId) =>
         tabId !== null
@@ -114,6 +114,13 @@ export class LayoutCommandWrites {
       },
       run
     )
+    const { refusedStarts } = records.paneStarts
+    return refusedStarts.isEmpty
+      ? written
+      : written.then((reply) => {
+          refusedStarts.dropGone((pane) => restoredPanes().storedPaneBinding(pane) === null)
+          return reply
+        })
   }
 
   /** A Restart drops the pane's binding before its start, which an offline project always refuses. */

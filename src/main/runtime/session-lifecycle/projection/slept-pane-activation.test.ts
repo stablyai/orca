@@ -180,36 +180,63 @@ describe('opening a pane while its server is putting it to sleep', () => {
   })
 })
 
-it('keeps a conversation from history that its account refused, so opening its pane starts it again', async () => {
+it('starts a refused conversation from history again as it was asked, until its tab closes', async () => {
   const { runtime, spawn, nextSpawns } = await headlessServerWithOnePane()
+  const { layout, launches, records } = runtime.parts
   const agentEnv = { ORCA_DATA_ACCOUNT_ID: 'aaaaaaaa-0000-4000-8000-000000000001' }
   const resumeProviderSession = { key: 'session_id' as const, id: 'ses_history' }
-  const pane = { tabId: 'tab-history', leafId: '33333333-3333-4333-8333-333333333333' }
-  nextSpawns.push({ error: new DataAccountError('opencode', 'unreadable') })
-  await expect(
-    runtime.parts.launches.createTerminal(`id:${WORKTREE_ID}`, {
-      ...pane,
-      keepPaneOnStartFailure: true,
-      command: 'opencode --session ses_history',
-      env: agentEnv,
-      launchAgent: 'opencode',
-      launchConfig: { agentArgs: '', agentEnv },
-      resumeProviderSession
-    })
-  ).rejects.toThrow("Couldn't read the OpenCode account")
-
-  await runtime.parts.layout.applyLayoutCommand({
-    type: 'startPane',
-    workspace: WORKTREE_ID,
-    tabId: pane.tabId,
-    paneKey: `${pane.tabId}:${pane.leafId}`
-  })
-  await vi.waitFor(() => expect(spawn).toHaveBeenCalledTimes(3))
-  expect(spawn.mock.lastCall?.[0]).toMatchObject({
-    ...pane,
+  const leafOf = (tabId: string) => `33333333-3333-4333-8333-33333333333${tabId.at(-1)}`
+  const open = (tabId: string, reason: 'removed' | 'unreadable') => {
+    nextSpawns.push({ error: new DataAccountError('opencode', reason) })
+    return launches
+      .createTerminal(`id:${WORKTREE_ID}`, {
+        tabId,
+        leafId: leafOf(tabId),
+        keepPaneOnStartFailure: true,
+        command: 'opencode --session ses_history',
+        env: agentEnv,
+        launchAgent: 'opencode',
+        launchConfig: { agentArgs: '', agentEnv },
+        resumeProviderSession
+      })
+      .catch((error: DataAccountError) => error.reason)
+  }
+  const tryAgain = async (tabId: string) => {
+    const leafId = leafOf(tabId)
+    const before = spawn.mock.calls.length
+    const paneKey = `${tabId}:${leafId}`
+    await layout.applyLayoutCommand({ type: 'startPane', workspace: WORKTREE_ID, tabId, paneKey })
+    await vi.waitFor(() => expect(spawn.mock.calls.length).toBeGreaterThan(before))
+    await runtime.parts.restoredPanes
+      .paneStarter()
+      .settled({ worktreeId: WORKTREE_ID, tabId, leafId })
+    return spawn.mock.calls.slice(before).map(([start]) => start)
+  }
+  const asAsked = expect.objectContaining({
     resumeProviderSession,
-    env: agentEnv
+    env: expect.objectContaining(agentEnv)
   })
+
+  // The same conversation, refused in two tabs: neither may end in a plain shell.
+  expect(await open('tab-1', 'unreadable')).toBe('unreadable')
+  expect(await open('tab-2', 'unreadable')).toBe('unreadable')
+  nextSpawns.push({ error: new DataAccountError('opencode', 'unreadable') })
+  expect(await tryAgain('tab-1')).toEqual([asAsked])
+  expect(await tryAgain('tab-1')).toEqual([asAsked])
+  expect(await tryAgain('tab-2')).toEqual([asAsked])
+  expect(records.paneStarts.refusedStarts.isEmpty).toBe(true)
+
+  await open('tab-3', 'unreadable')
+  expect(records.paneStarts.refusedStarts.isEmpty).toBe(false)
+  await layout.applyLayoutCommand({
+    type: 'closeTabs',
+    workspace: WORKTREE_ID,
+    tabIds: ['tab-3']
+  })
+  expect(records.paneStarts.refusedStarts.isEmpty).toBe(true)
+
+  expect(await open('tab-4', 'removed')).toBe('removed')
+  expect(records.paneStarts.refusedStarts.isEmpty).toBe(true)
 })
 
 describe('releasing a chat worker by sleeping its workspace', () => {

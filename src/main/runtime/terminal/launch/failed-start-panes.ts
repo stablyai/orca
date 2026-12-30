@@ -1,7 +1,5 @@
 // Main-owned starts retain a failed pane with its reason, even when failure preceded layout persistence.
 import { allocateTerminalPaneIdentity } from '../identity/runtime-terminal-pane-identity'
-import { DataAccountError } from '#shared/agent-launch/environment/managed-data-account-resume'
-import { isResumableTuiAgent } from '#shared/agent-session/lifecycle/agent-session-resume'
 import { PaneOwnerContentionError } from '../../../providers/pty/pane-owner-contention-error'
 import { isHostShuttingDown } from '../../../host/host-shutdown-state'
 import { paneStartFailure } from '../surface/pane-start-statuses'
@@ -68,7 +66,10 @@ export class FailedStartPanes {
           opts.startFailure
             ? Promise.reject(opts.startFailure)
             : this.creation.create(worktreeSelector, { ...opts, ...pane }, ...evidence),
-        (pane, error) => this.keep(worktreeSelector, pane, opts, error, ...evidence)
+        (pane, error) =>
+          this.keep(worktreeSelector, pane, opts, error, evidence, () =>
+            this.creation.create(worktreeSelector, { ...opts, ...pane }, ...evidence)
+          )
       )
     }
     return this.creation.create(worktreeSelector, opts, ...evidence)
@@ -78,11 +79,11 @@ export class FailedStartPanes {
   private async keep(
     worktreeSelector: string,
     pane: FailedStartPane,
-    opts: TerminalCreateOptions,
+    { title, wslUserAct, startFailureShown }: TerminalCreateOptions,
     error: unknown,
-    ...evidence: TerminalWorkspaceCreationEvidence
+    evidence: TerminalWorkspaceCreationEvidence,
+    again: () => Promise<RuntimeTerminalCreate>
   ): Promise<void> {
-    const { title, wslUserAct, startFailureShown } = opts
     const shown = startFailureShown ? startFailureShown(error) : error
     // Contention: another owner's terminal runs in the pane and the window attaches to it.
     // Quit: the start was cut short, not failed, and the failure shown is memory only; a tab its
@@ -101,50 +102,8 @@ export class FailedStartPanes {
     const reply = await this.host.applyLayoutCommand(title ? { ...create, title } : create)
     // `tab_exists`: the start wrote this pane before failing and kept it.
     if (reply.ok || reply.code === 'tab_exists') {
-      await this.keepRefusedConversation(workspace.id, pane, opts, error)
+      this.paneStarts.refusedStarts.note({ worktreeId: workspace.id, ...pane }, error, again)
       this.paneStarts.startStatuses.set(`${pane.tabId}:${pane.leafId}`, paneStartFailure(shown))
     }
-  }
-
-  /** A conversation opened from history has no record yet: without one, Try again finds nothing to start. */
-  private async keepRefusedConversation(
-    workspace: string,
-    { tabId, leafId }: FailedStartPane,
-    { launchAgent, resumeProviderSession, launchConfig }: TerminalCreateOptions,
-    error: unknown
-  ): Promise<void> {
-    if (
-      !(error instanceof DataAccountError) ||
-      !resumeProviderSession ||
-      !launchConfig ||
-      !isResumableTuiAgent(launchAgent)
-    ) {
-      return
-    }
-    const paneKey = `${tabId}:${leafId}`
-    const now = Date.now()
-    await this.host.applyLayoutCommand({
-      type: 'sleep',
-      workspace,
-      tabId,
-      paneKeys: [paneKey],
-      recordOnly: true,
-      records: [
-        {
-          paneKey,
-          tabId,
-          worktreeId: workspace,
-          agent: launchAgent,
-          providerSession: resumeProviderSession,
-          prompt: '',
-          state: 'done',
-          capturedAt: now,
-          updatedAt: now,
-          launchConfig,
-          origin: 'worktree-sleep',
-          restoreOnTabOpenOnly: true
-        }
-      ]
-    })
   }
 }

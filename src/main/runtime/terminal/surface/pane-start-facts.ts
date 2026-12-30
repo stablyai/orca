@@ -10,6 +10,7 @@ import {
   clearSleepingPanesForLivePty,
   type PaneFactSources
 } from './pane-start-statuses'
+import { RefusedPaneStarts } from './refused-pane-starts'
 import { isHoldingForNewerProtocolDaemon } from '../../../daemon/providers/routing/daemon-newer-protocol-hold'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
@@ -25,6 +26,9 @@ export class PaneStartFacts {
 
   /** Whether main's start of a pane resumed its agent, published while it stays bound. */
   readonly resumeOutcomes: PaneResumeOutcomes
+
+  /** Starts an account refused, kept to be asked again. */
+  readonly refusedStarts = new RefusedPaneStarts()
 
   constructor(onChanged: (paneKey: string) => void) {
     this.startStatuses = new PaneStartStatuses(onChanged)

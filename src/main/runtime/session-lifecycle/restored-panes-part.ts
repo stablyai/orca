@@ -161,6 +161,7 @@ export class RestoredPanesPart implements RestoredPanes {
       isLive: (ptyId) =>
         !ptyHost.isPtyStopRequested(ptyId) && records.ptysById.get(ptyId)?.connected === true,
       hasResumeRecord: (pane) =>
+        paneStarts.refusedStarts.has(pane) ||
         storedPaneResumeRecordIn(sessions.getWorkspaceSessionForWorktree(pane.worktreeId), pane),
       isHeld: (pane, bound) => paneStarts.isHeld(keyOf(pane), bound),
       isExited: (pane, bound) => paneStarts.isExited(keyOf(pane), bound),
@@ -169,7 +170,8 @@ export class RestoredPanesPart implements RestoredPanes {
         paneStarts.showRestored(keyOf(pane), { failed: error, automatic }),
       startEnded: (pane) => paneStarts.endStarting(keyOf(pane)),
       clearStatus: (pane) => paneStarts.showRestored(keyOf(pane), 'clear'),
-      start: (...start) => this.terminals.start(...start)
+      start: (pane, ...start) =>
+        paneStarts.refusedStarts.startAgain(pane) ?? this.terminals.start(pane, ...start)
     })
   }
 }
