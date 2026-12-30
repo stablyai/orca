@@ -4,7 +4,10 @@ import { routeLocalGitOptions } from '../command-runner/host-routing/local-git-r
 import { listCachedRemoteNames, type RemoteNameListingGitOptions } from './remote-name-listing'
 import { readCachedRemoteVerbose } from './remote-verbose-cache'
 
-type StandInOptions = RemoteNameListingGitOptions & { requireVerifiedProbe?: boolean }
+type StandInOptions = RemoteNameListingGitOptions & {
+  requireVerifiedProbe?: boolean
+  standIn?: string | null
+}
 
 async function readOriginStandInRemoteName(
   repoPath: string,
@@ -52,6 +55,9 @@ export async function resolveOriginWithStandIn<T>(
   if (origin !== null) {
     return origin
   }
-  const standIn = await readOriginStandInRemoteName(repoPath, connectionId, localGitOptions)
+  const standIn =
+    localGitOptions.standIn === undefined
+      ? await readOriginStandInRemoteName(repoPath, connectionId, localGitOptions)
+      : localGitOptions.standIn
   return standIn ? resolveRemote(standIn) : null
 }

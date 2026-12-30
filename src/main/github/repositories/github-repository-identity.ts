@@ -38,6 +38,7 @@ export type LocalGitExecOptions = {
 export type GitHubRemoteIdentityProbeOptions = {
   requireVerifiedSshProbe?: boolean
   requireVerifiedProbe?: boolean
+  remoteSnapshot?: { urls: ReadonlyMap<string, string>; standIn: string | null }
 }
 
 export function requiresVerifiedGitHubRemote(
