@@ -1,4 +1,4 @@
-import type { WorkspaceCleanupCodexReconciliationSummary } from '../../../../shared/workspace-cleanup/workspace-cleanup-run'
+import type { WorkspaceCleanupCodexReconciliationSummary } from '#shared/workspace-cleanup/workspace-cleanup-run'
 import type { CodexRolloutDeleteKeptCounts } from '../../../codex/history/cleanup/codex-rollout-workspace-references'
 import type {
   ChatHistorySweepResult,

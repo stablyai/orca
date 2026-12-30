@@ -6,8 +6,8 @@ import { getWslHostDeploymentStorePath } from './wsl-host-deployment-store'
 // Same racy-stamp guard as foreign-sqlite-reader: only cache when all files are settled >3s.
 export const ENVIRONMENT_STORE_STAMP_SETTLE_MS = 3_000
 
-export type RegularFileStamp = { token: string; newestMs: number } | 'missing' | null
-export type EnvironmentStoreListStamp = {
+type RegularFileStamp = { token: string; newestMs: number } | 'missing' | null
+type EnvironmentStoreListStamp = {
   token: string
   settled: boolean
   allMissing: boolean

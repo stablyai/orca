@@ -1,15 +1,12 @@
 import { useCallback, useSyncExternalStore } from 'react'
-import type { BrowserPage } from '../../../../../shared/browser/workspaces/browser-workspace-types'
-import {
-  isBlankBrowserUrl,
-  ORCA_BROWSER_BLANK_URL
-} from '../../../../../shared/browser/browser-blank-page'
-import { normalizeBrowserNavigationUrl } from '../../../../../shared/browser/navigation/browser-url'
+import type { BrowserPage } from '#shared/browser/workspaces/browser-workspace-types'
+import { isBlankBrowserUrl, ORCA_BROWSER_BLANK_URL } from '#shared/browser/browser-blank-page'
+import { normalizeBrowserNavigationUrl } from '#shared/browser/navigation/browser-url'
 import { findPage } from '@/store/slices/browser/pages/browser-page-records'
 import { isLocalBrowserViewportPresetWrite } from '@/store/slices/browser/pages/browser-page-viewport-actions'
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
-import { createListenerSet } from '../../../../../shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 // Why 60s: placement, create and the owner-pinned goto each wait up to 15s before the open settles.
 const UNSETTLED_CEILING_MS = 60_000

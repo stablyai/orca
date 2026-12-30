@@ -135,7 +135,9 @@ export default function activate(orca: OrcaWorkerApi) {
         },
         async find({ text }, signal) {
           const { users, rooms } = await app.search(text, { signal })
-          const chats = rooms.map((r) => ({ id: r.id, kind: 'group' as const, name: r.name }))
+          const chats = rooms
+            .filter((r) => r.type === 'group')
+            .map((r) => ({ id: r.id, kind: 'group' as const, name: r.name }))
           return { kind: 'done', people: users.map(person), chats }
         },
         async isMember({ person, chat }, signal) {
