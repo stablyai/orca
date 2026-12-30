@@ -51,7 +51,7 @@ import {
 import { MobileHomeBotsTab } from './tabs/MobileHomeBotsTab'
 import { HomeNewBotSheet } from './bots/HomeNewBotSheet'
 import { homeNewBotComputers, type HomeBotRow } from './bots/home-bot-rows'
-import { botGroupRouteHref } from '../bots/bot-group-room-host'
+import { openListedBotGroup } from '../bots/listed-bot-group'
 import { holdsStoredBotHomeChat } from '../bots/chats/stored-bot-home-chat'
 import { BotOpeningToast } from './bots/BotOpeningToast'
 import { HomeSentTray } from './HomeSentTray'
@@ -246,7 +246,7 @@ export function MobileHomeScreen() {
       if (row.kind === 'shared') {
         // A shared agent opens while its owner's computer is away: its page says so.
         router.push(
-          `/h/${encodeURIComponent(row.pairedHostId)}/shared/${encodeURIComponent(row.environmentId)}`
+          `/h/${encodeURIComponent(row.pairedHostId)}/shared/${encodeURIComponent(row.environmentId)}?name=${encodeURIComponent(row.title)}`
         )
         return
       }
@@ -271,10 +271,10 @@ export function MobileHomeScreen() {
           current: () => tap === botTap.current
         })
       } else {
-        router.push(botGroupRouteHref(row.pairedHostId, row.group.id, row.executionHost))
+        openListedBotGroup(queryClient, router, row)
       }
     },
-    [openBotHome, router, t]
+    [openBotHome, queryClient, router, t]
   )
   // + shows only when a connected computer takes a new bot; the tab's lines say why not.
   const canCreateBot = useMemo(

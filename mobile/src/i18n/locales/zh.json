@@ -6377,7 +6377,6 @@
       "viewNumber": "视图 #{{number}}",
       "viewOrder": "视图顺序"
     },
-    "prFileDiff": {},
     "projectComments": {
       "comments_one": "{{count}} 条评论",
       "comments_other": "{{count}} 条评论",
@@ -6410,13 +6409,11 @@
       "cloneTo": "克隆到 {{host}}",
       "chooseItsFolder": "选择其文件夹…"
     },
-    "projectFieldEditors": {},
     "projectMetadataEditors": {
       "description": "描述",
       "noDescription": "没有描述",
       "title": "标题"
     },
-    "projectReviewPanels": {},
     "providerPickers": {
       "allRepositories": "所有仓库",
       "upstreamSource": "上游 · {{slug}}",
@@ -7679,7 +7676,6 @@
       "replyToValue": "回复 {{value0}}",
       "create": "创建",
       "removingDefault": "移除 {{name}} 后，“回复”将改为“仅在被提及时”",
-      "loadEarlierMessages": "加载更早的消息",
       "memberRemoved": "成员已移除",
       "composerPlaceholder": "给群组发消息，@ 提及 bot",
       "repliesValue": "回复：{{value0}}",

@@ -1,7 +1,8 @@
 import { botGroupRoom } from '../../../src/shared/bots/groups/bot-group'
 import type { BotGroupRoomPlace } from './bot-group-room-host'
+import type { ListedBotGroup } from './listed-bot-group'
 import { hostBotsKey } from './core/host-bots-read'
-import { botFailureMessage } from './core/bot-failure-message'
+import { botErrorText } from './core/bot-failure-message'
 import { MobileBotGroupTranscript } from './MobileBotGroupTranscript'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import type { Translate } from '../i18n/mobile-i18n'
@@ -34,6 +35,9 @@ import { groupStop } from './bot-group-operations'
 import { MobileBotGroupRoomBar } from './MobileBotGroupRoomBar'
 import { useMobileBotGroupThreads, useStartBotGroupThread } from './use-closed-bot-group-threads'
 import { MobileBotFaceStack } from './avatars/MobileBotFaceStack'
+import { botGroupNavFaces } from './bot-group-nav-faces'
+import { MobileBotGroupRoomWait } from './MobileBotGroupRoomWait'
+import { useBotGroupRoomFaces } from './use-bot-group-room-faces'
 import { useMobileBotGroupTranscript } from './use-mobile-bot-group-transcript'
 import { groupStylesSheet } from './mobile-bot-group-styles'
 import { MobileBotGroupMembers } from './MobileBotGroupMembers'
@@ -57,9 +61,6 @@ import {
 } from './use-mobile-bot-group-dictation'
 import { useThemedStyles } from '../theme/themed-styles'
 
-/** The group's picture before its name, a chat avatar's 24pt slot. */
-const NAV_FACES = 24
-
 // Outside the room: a `?.` or `??` inside its try block makes React Compiler skip the whole room.
 function stopRefusalText(refused: { refusal?: { message: string } }, t: Translate): string {
   return (
@@ -77,7 +78,8 @@ export function MobileBotGroupRoom({
   connected = true,
   waitingForHost,
   outage = null,
-  hostName
+  hostName,
+  listed
 }: {
   client: RpcClient
   pairedHostClient?: RpcClient
@@ -90,6 +92,8 @@ export function MobileBotGroupRoom({
   outage?: MobileNativeChatHostOutage | null
   /** The computer the group runs on, for "Studio Mac is offline." */
   hostName: string
+  /** The group as the list it was opened from shows it. */
+  listed: ListedBotGroup | null
 }) {
   const { groupId, pairedHostId: hostId, executionHost } = place
   const styles = useThemedStyles(groupStylesSheet)
@@ -129,10 +133,11 @@ export function MobileBotGroupRoom({
     place,
     threads.threadId,
     visible && connected,
-    setError,
     roomError.setTranscriptReadError
   )
-  const { data, group: anyRoomGroup, apply, bots, readers, loadEarlier, timeline } = transcript
+  const { data, apply, bots, readers, loadEarlier, timeline } = transcript
+  // The list's copy stands in until a room has been read.
+  const anyRoomGroup = transcript.group ?? listed?.group
   // Until every member has loaded, the request shown can give way to an earlier member's.
   const allLoaded = readers.every((turn) => loaded.has(turn.sessionId))
   // Null until the paired desktop reports it, so the execution host applies its own.
@@ -150,7 +155,14 @@ export function MobileBotGroupRoom({
     onError: setError
   })
   const group = data?.group
-  const { recipientId, roomMentions, faces, audience, photos, attachPhotos, imageSource } =
+  const faces = useBotGroupRoomFaces({
+    room: group,
+    group: anyRoomGroup,
+    threadId: threads.threadId,
+    bots,
+    listed
+  })
+  const { recipientId, roomMentions, audience, photos, attachPhotos, imageSource } =
     useMobileBotGroupComposer(group, bots, composerDraft, client, takesPhotos, setError)
   const send = useMobileBotGroupSend({
     client,
@@ -191,7 +203,7 @@ export function MobileBotGroupRoom({
         setError(stopRefusalText(refused, t))
       }
     } catch (error) {
-      setError(botFailureMessage(error) ?? String(error))
+      setError(botErrorText(error))
     }
   }
   const stopBot = (botId: string) => void stop(botId)
@@ -234,16 +246,7 @@ export function MobileBotGroupRoom({
           />
         }
         title={anyRoomGroup?.name ?? t('bots.groups.group', 'Group')}
-        titleLeading={
-          faces.length > 0 ? <MobileBotFaceStack faces={faces} slot={NAV_FACES} /> : undefined
-        }
-        subtitle={
-          workingCount > 0
-            ? t('bots.groups.workingCount', '{{count}} working', { count: workingCount })
-            : faces.length > 0
-              ? t('bots.groups.memberCount', '{{count}} bots', { count: faces.length })
-              : undefined
-        }
+        {...botGroupNavFaces(faces, workingCount, t)}
         trailing={
           <>
             {itemsOnPhone ? (
@@ -271,34 +274,42 @@ export function MobileBotGroupRoom({
         />
       ) : null}
       <MobileNativeChatComposerMenuHost style={styles.grow}>
-        <MobileBotGroupTranscript
-          client={client}
-          roomId={roomId}
-          data={data}
-          members={faces}
-          onLoadEarlier={loadEarlier}
-          endRef={setEndMark}
-        >
-          {(fontScale, jump) =>
-            timeline.map((message) => (
-              <MobileBotGroupPost
-                key={message.id}
-                message={message}
-                client={client}
-                hostKey={hostBotsKey(hostId, executionHost)}
-                visible={visible && connected}
-                botFolderById={botFolderById}
-                updates={updates}
-                fontScale={fontScale}
-                faces={faces}
-                jump={jump}
-                onStop={stopBot}
-                onReply={replyToBot}
-                onOpenFile={openFile}
-              />
-            ))
-          }
-        </MobileBotGroupTranscript>
+        {data ? (
+          <MobileBotGroupTranscript
+            client={client}
+            roomId={roomId}
+            data={data}
+            members={faces}
+            earlierPhase={transcript.earlierPhase}
+            onLoadEarlier={loadEarlier}
+            endRef={setEndMark}
+          >
+            {(fontScale, jump) =>
+              timeline.map((message) => (
+                <MobileBotGroupPost
+                  key={message.id}
+                  message={message}
+                  client={client}
+                  hostKey={hostBotsKey(hostId, executionHost)}
+                  visible={visible && connected}
+                  botFolderById={botFolderById}
+                  updates={updates}
+                  fontScale={fontScale}
+                  faces={faces}
+                  jump={jump}
+                  onStop={stopBot}
+                  onReply={replyToBot}
+                  onOpenFile={openFile}
+                />
+              ))
+            }
+          </MobileBotGroupTranscript>
+        ) : (
+          <MobileBotGroupRoomWait
+            {...{ outage, hostName, failure: transcript.failure }}
+            onRetry={transcript.refresh}
+          />
+        )}
         {group ? (
           <MobileBotGroupApprovalDock
             {...{ group, bots, sessions: prompts, composer }}
@@ -308,7 +319,7 @@ export function MobileBotGroupRoom({
         <MobileNativeChatInputLockStatus
           lockReason="disconnected"
           waitingText=""
-          hostOutage={itemsOpen && itemsOnPhone ? null : outage}
+          hostOutage={(itemsOpen && itemsOnPhone) || !data ? null : outage}
         />
         <MobileNativeChatSendErrorBanner
           message={roomError.message}

@@ -45,7 +45,7 @@ export function MobileSharedAgentPage() {
   const colors = useMobileColors()
   const insets = useSafeAreaInsets()
   const router = useRouteHandoff()
-  const params = useLocalSearchParams<{ hostId: string; environmentId: string }>()
+  const params = useLocalSearchParams<{ hostId: string; environmentId: string; name?: string }>()
   const page = useSharedAgentPage(params.hostId, params.environmentId)
   const agent = page.kind === 'agent' ? page : null
   const shown = useRouteShown()
@@ -116,7 +116,7 @@ export function MobileSharedAgentPage() {
       .catch(() => {})
   }
   if (page.kind !== 'agent') {
-    return <MobileSharedAgentUnavailable page={page} onBack={back} />
+    return <MobileSharedAgentUnavailable page={page} name={params.name} onBack={back} />
   }
   const { view, bot } = page
   const name = bot?.name ?? view.botName

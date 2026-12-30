@@ -6609,7 +6609,6 @@
       "viewNumber": "Представление № {{number}}",
       "viewOrder": "Порядок представления"
     },
-    "prFileDiff": {},
     "projectComments": {
       "comments_few": "{{count}} комментария",
       "comments_many": "{{count}} комментариев",
@@ -6644,13 +6643,11 @@
       "cloneTo": "Клонировать на {{host}}",
       "chooseItsFolder": "Выбрать папку…"
     },
-    "projectFieldEditors": {},
     "projectMetadataEditors": {
       "description": "Описание",
       "noDescription": "Описания нет.",
       "title": "Заголовок"
     },
-    "projectReviewPanels": {},
     "providerPickers": {
       "allRepositories": "Все репозитории",
       "upstreamSource": "Вышестоящий · {{slug}}",
@@ -7994,7 +7991,6 @@
       "replyToValue": "Ответить {{value0}}",
       "create": "Создать",
       "removingDefault": "При удалении {{name}} режим «Ответы» меняется на «Только при упоминании».",
-      "loadEarlierMessages": "Загрузить более ранние сообщения",
       "memberRemoved": "Участник удалён",
       "composerPlaceholder": "Напишите группе, @ — упомянуть бота",
       "repliesValue": "Ответы: {{value0}}",
