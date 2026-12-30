@@ -268,6 +268,12 @@ export function McpServerLaunchGroup({
           event.preventDefault()
           save()
         }}
+        onKeyDown={(event) => {
+          if (event.key === 'Escape' && dirty) {
+            // Settings closes on an Escape nothing has handled.
+            event.preventDefault()
+          }
+        }}
       >
         <fieldset disabled={readOnly || saving} className="space-y-3 py-4">
           <McpLaunchField label={t('settings.mcpServers.launch.name', 'Name')}>

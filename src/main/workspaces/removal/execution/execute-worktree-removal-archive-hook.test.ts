@@ -89,6 +89,7 @@ function makeCtx(
           acquireFileWatcherRemoval: async () => ({ finish: opts.onGateFinish ?? asyncNoop }),
           closeFileWatchersForRemoval: asyncNoop
         },
+        ptyHost: { getPtyLivenessVerdict: () => null },
         stops: { stopTerminalsForWorktree: async () => ({ stopped: 0 }) },
         workspaces: { clearOptimisticReconcileToken: noop },
         workspaceRemoval: { publishWorktreeRemovalChange: noop }

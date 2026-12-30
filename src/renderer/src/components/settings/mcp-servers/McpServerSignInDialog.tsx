@@ -2,6 +2,7 @@
 // computer the browser comes back to the host's listener; on a remote host from Desktop, a local
 // loopback listener catches the return and relays the query; on a paired web client (or if binding
 // fails), its address is pasted back.
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import React, { useEffect, useRef, useState } from 'react'
 import { Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -62,6 +63,9 @@ function hostRefuses(error: unknown): boolean {
 
 /** Terminal wait errors that retrying cannot fix (flow ended/gone, invalid params, forbidden). */
 function isTerminalWaitError(error: unknown): boolean {
+  if (isMethodMissing(error, HOSTS_BEFORE.v1_4_278)) {
+    return true
+  }
   if (!(error instanceof RuntimeRpcCallError)) {
     return false
   }
@@ -69,7 +73,6 @@ function isTerminalWaitError(error: unknown): boolean {
     error.code === 'invalid_argument' ||
     error.code === 'forbidden' ||
     error.code === 'unauthorized' ||
-    error.code === 'method_not_found' ||
     error.code === 'mcp_servers_not_yet' ||
     error.code === 'mcp_server_no_sign_in'
   ) {

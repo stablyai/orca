@@ -6,12 +6,14 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBotLark } from '@/lib/bot-lark-state'
+import { isAccountOfPluginApp, useBotPlugins } from '@/lib/bot-plugin-state'
 import { useBotTelegram } from '@/lib/bot-telegram-state'
-import type { Bot } from '../../../../../shared/bot-types'
+import { botPluginAccounts, type Bot } from '../../../../../shared/bot-types'
 import { COMPOSIO_PAGES } from '../../../../../shared/composio/composio-apps'
 import { composioAppName } from '../../../../../shared/composio/composio-curated-apps'
 import { localConnectorStartupError } from '../connectors/bot-connector-status'
 import { type BotConnector, useBotConnectorState } from '../connectors/bot-connectors'
+import { pluginSetup } from '../plugin-chat/plugin-setup-request'
 import { botToolErrorMessage } from '../tools/bot-tools-client'
 import { useBotTools } from '../tools/bot-tool-checks'
 import {
@@ -42,7 +44,13 @@ import { BotAppsChips, type BotAppsView } from './BotAppsChips'
 import { BotAppsList } from './BotAppsList'
 import { AppsCatalogFrame } from './AppsCatalogFrame'
 import type { ConnectorSetupOptions } from '../connectors/ConnectorSetupDialogs'
-import { BotAppsNoMatch, DirectAppRow, useCustomApps, type DirectRow } from './BotAppsRows'
+import {
+  BotAppsNoMatch,
+  DirectAppRow,
+  directRowKey,
+  useCustomApps,
+  type DirectRow
+} from './BotAppsRows'
 import {
   botMcpAppUrlTag,
   botToolMatchesApp
@@ -89,6 +97,7 @@ export function BotAppsCatalog({
   const telegram = useBotTelegram(bot.hostId)
   const startupErrorOf = (id: BotConnector['id']) =>
     localConnectorStartupError(id === 'lark' ? lark : id === 'telegram' ? telegram : null)
+  const plugins = useBotPlugins(bot.hostId)
   const composio = useComposioBot(bot)
   const [view, setView] = useState<BotAppsView>('all')
   const [query, setQuery] = useState('')
@@ -107,7 +116,15 @@ export function BotAppsCatalog({
   const toolsView = useBotTools(bot, 'none').view
   const toolApps = botToolApps(toolsView)
   // A connector shows once it can be added or when the bot already has it.
-  const direct: DirectRow[] = DIRECT_APPS.flatMap((app): DirectRow[] => {
+  const pluginRows = (plugins.status === 'ready' ? plugins.apps : []).map((plugin): DirectRow => ({
+    app: { route: 'plugin', plugin, category: 'chat' },
+    name: plugin.name,
+    added: botPluginAccounts(bot).some((account) => isAccountOfPluginApp(account, plugin))
+  }))
+  const builtIn = DIRECT_APPS.flatMap((app): DirectRow[] => {
+    if (app.route === 'plugin') {
+      return []
+    }
     if (app.route === 'mcp') {
       const tool = toolApps.find((entry) => botToolMatchesApp(app, entry.tool))?.tool
       const tag = tool && botMcpAppUrlTag(app, tool.detail)
@@ -126,11 +143,13 @@ export function BotAppsCatalog({
             connector,
             name: connector.label,
             added,
-            ...(startupError ? { startupError } : {})
+            ...(startupError ? { startupError } : {}),
+            ...(connector.id === 'teams' && !state.available(connector) ? { full: true } : {})
           }
         ]
       : []
   })
+  const direct = [...builtIn, ...pluginRows]
   const signedIn = composioSignedIn(composio)
   const mineDirect = direct.filter((row) => row.added)
   const byUrl = toolApps.filter((entry) => entry.app === null)
@@ -269,12 +288,17 @@ export function BotAppsCatalog({
 
   const directRow = (row: DirectRow): React.JSX.Element => (
     <DirectAppRow
-      key={row.name}
+      key={directRowKey(row)}
       bot={bot}
       row={row}
       onAdd={(picked) => {
         if ('connector' in picked) {
           onAdd(picked.connector.id)
+          return
+        }
+        if (picked.app.route === 'plugin') {
+          close()
+          pluginSetup.open(bot, { app: picked.app.plugin })
           return
         }
         // Adding the tool updates the list before sign-in finishes. Keep the chosen name.

@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import * as z from 'zod'
+import { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
+import { BOT_ITEM_MAIL_ID_PREFIX } from '#shared/bots/items/bot-item-note-runs'
 import type { Bot } from '#shared/bot-types'
 import { SHARE_BY_BOT } from '#shared/bots/sharing/bot-share-rpc-methods'
 import {
@@ -56,7 +58,9 @@ function seedItem(store: BotItemsStore, comments = 3): { uid: string; number: nu
 function makeHost(store: BotItemsStore): BotItemsHost {
   return new BotItemsHost({
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test host exercises ownerShow and link join only.
-    workRuntime: { getOrchestrationDb: () => null } as never,
+    workRuntime: {
+      parts: { orchestration: { getOrchestrationDb: () => null } }
+    } as never,
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test host wraps the in-memory store directly.
     db: { items: () => store as never, dispose: async () => {} },
     bots: () => [BOT],
@@ -72,14 +76,23 @@ function makeHost(store: BotItemsStore): BotItemsHost {
   })
 }
 
-async function callOwnerShow(host: BotItemsHost, rawParams: Record<string, unknown>) {
+async function callOwnerShow(
+  host: BotItemsHost,
+  rawParams: Record<string, unknown>,
+  openedDb?: OrchestrationDb,
+  orchestrationDbPath = () => 'unused.db'
+) {
   const method = BOT_ITEMS_OWNER_METHODS.find((entry) => entry.name === 'bots.items.owner.show')!
   const params = method.params.parse(rawParams)
   const context = {
     runtime: {
-      bots: { assertEnabled: () => {}, list: () => [BOT] },
-      botItems: host,
-      getOrchestrationDb: () => null
+      parts: {
+        bots: {
+          botItems: host,
+          records: { assertEnabled: () => {}, list: () => [BOT] }
+        },
+        orchestration: { openedDb, orchestrationDbPath }
+      }
     }
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: handler reads only these context fields.
@@ -87,6 +100,38 @@ async function callOwnerShow(host: BotItemsHost, rawParams: Record<string, unkno
 }
 
 describe('bots.items.owner.show', () => {
+  it('reads unanswered mail from the injected database even with a configured file', async () => {
+    const db = new OrchestrationDb(':memory:')
+    try {
+      const store = openStore()
+      const { uid } = seedItem(store)
+      store.ownerComment(uid, 'Still there?', { kind: 'owner' })
+      const eventId = `e${store.get(uid)!.lastEventId}`
+      db.db
+        .prepare(`INSERT INTO messages (id, run_id, from_handle, to_handle, subject, body, type, priority, read, created_at)
+        VALUES (?, 'run_legacy_local', 'owner', 'orca_session_id:chat-1', 'note', 'body', 'status', 'normal', 1, '2026-12-27T00:00:00Z')`)
+        .run(BOT_ITEM_MAIL_ID_PREFIX + eventId)
+      const params = { item: uid, botId: 'bot-1' }
+      const result = await callOwnerShow(makeHost(store), params, db)
+      expect(result).toMatchObject({
+        item: { commentMail: { eventId, sessionId: 'chat-1', read: true } }
+      })
+    } finally {
+      db.close()
+    }
+  })
+
+  it('returns detail when optional mail acquisition throws', async () => {
+    const store = openStore()
+    const { uid } = seedItem(store)
+    store.ownerComment(uid, 'Still there?', { kind: 'owner' })
+    const params = { item: uid, botId: 'bot-1' }
+    const result = await callOwnerShow(makeHost(store), params, undefined, () => {
+      throw new Error('closed')
+    })
+    expect(result).toMatchObject({ item: { uid } })
+  })
+
   it('runs ownerShowRows in one transaction, skips redundant recent query on newest page, and enforces owner scope', () => {
     const store = openStore()
     const { uid } = seedItem(store, 4)
@@ -264,7 +309,14 @@ describe('bots.items.owner.show', () => {
     })
     const dispatcher = new RpcDispatcher({
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal runtime fake for unary dispatch trace test.
-      runtime: { getRuntimeId: () => 'rt-1', parts: { browser: noClientBrowserPages } } as never,
+      runtime: {
+        parts: {
+          host: {
+            getRuntimeId: () => 'rt-1'
+          },
+          browser: noClientBrowserPages
+        }
+      } as never,
       methods: [slowMethod]
     })
     const replies: RpcResponse[] = []

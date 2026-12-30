@@ -1,3 +1,4 @@
+import type { PluginDevEmitResult } from '#shared/plugins/events/plugin-dev-replies'
 import {
   PLUGIN_NOT_FOUND_CODE,
   PLUGIN_INVALID_CODE,
@@ -33,13 +34,6 @@ export type PluginDevEmitService = PluginDevFolderLookup & {
   panelBridge: {
     publishEvent(event: PluginEventName, payload: unknown, only: { pluginKey: string }): number
   }
-}
-
-export type PluginDevEmitResult = {
-  pluginKey: string
-  event: PluginEventName
-  /** `panels`: open panels of this plugin that subscribed with `orca.on(event)`. */
-  delivered: { worker: boolean; panels: number }
 }
 
 const LOGS_HINT =

@@ -1,5 +1,5 @@
 import type { IssueSourcePreference } from '../../../shared/repository/repo-types'
-import type { GitLabMRUpdate } from '../../../shared/gitlab/gitlab-types'
+import type { GitLabMRUpdate, GitLabMRUpdateResult } from '../../../shared/gitlab/gitlab-types'
 import { acquire, release } from '../requests/glab-request-admission'
 import { classifyGlabError } from '../requests/glab-error-classification'
 import { glabHostnameArgs, glabProjectExecOptions } from '../projects/gitlab-project-ref-resolution'
@@ -16,6 +16,10 @@ import {
 } from '../../../shared/source-control/code-host-failure-copy'
 import { errorMessage } from '../../../shared/errors/error-message'
 import { invalidateReviewLookupsAfterPRMutation } from '../../github/pull-requests/refresh/pr-mutation-review-invalidation'
+import {
+  DESCRIPTION_NOT_SAVED,
+  mergeDescriptionEdit
+} from '../../github/work-items/description-merge'
 
 export async function updateMR(
   repoPath: string,
@@ -25,8 +29,8 @@ export async function updateMR(
   connectionId?: string | null,
   projectRef?: ProjectRef | null,
   localGitOptions: LocalGitExecOptions = {}
-): Promise<{ ok: true } | { ok: false; error: string }> {
-  return withProjectRef<{ ok: true } | { ok: false; error: string }>(
+): Promise<GitLabMRUpdateResult> {
+  return withProjectRef<GitLabMRUpdateResult>(
     repoPath,
     preference,
     connectionId,
@@ -41,39 +45,51 @@ export async function updateMR(
       ) {
         return { ok: true }
       }
-      await acquire()
+      let slotTaken = false
       let readinessApplied = false
+      let bodySent = false
       try {
+        await acquire()
+        slotTaken = true
         if (updates.readyForReview && updates.title !== undefined) {
           return codeHostFailure('gitlab.readyTitleConflict')
         }
 
+        const apiArgs = [
+          'api',
+          ...glabHostnameArgs(projectRef, repoPath, connectionId, localGitOptions)
+        ]
+        const execOptions = glabProjectExecOptions(
+          repoPath,
+          projectRef,
+          connectionId,
+          localGitOptions
+        )
         const endpoint = `projects/${encodedProject(projectRef.path)}/merge_requests/${iid}`
+        const { baseBody, unconfirmedBodies } = updates
+        let { body } = updates
+        let result: GitLabMRUpdateResult = { ok: true }
+        if (body !== undefined && baseBody !== undefined) {
+          const { stdout } = await glabExecFileAsync([...apiArgs, endpoint], execOptions)
+          const current: { description?: string | null } = JSON.parse(stdout)
+          const edit = { body, baseBody, unconfirmedBodies }
+          const merged = await mergeDescriptionEdit(edit, current.description ?? '')
+          if (merged === null) {
+            result = { ok: false, error: DESCRIPTION_NOT_SAVED, bodyNotSent: true }
+          }
+          body = merged ?? undefined
+        }
         let title = updates.title?.trim()
         const query = `mutation { mergeRequestSetDraft(input: { projectPath: ${JSON.stringify(projectRef.path)}, iid: ${JSON.stringify(String(iid))}, draft: false }) { mergeRequest { iid } errors } }`
         if (updates.readyForReview) {
           readinessApplied = await tryMarkMRReady(
-            [
-              'api',
-              ...glabHostnameArgs(projectRef, repoPath, connectionId, localGitOptions),
-              'graphql',
-              '-i',
-              '-f',
-              `query=${query}`
-            ],
-            glabProjectExecOptions(repoPath, projectRef, connectionId, localGitOptions),
+            [...apiArgs, 'graphql', '-i', '-f', `query=${query}`],
+            execOptions,
             iid
           )
         }
         if (updates.readyForReview && !readinessApplied) {
-          const response = await glabExecFileAsync(
-            [
-              'api',
-              ...glabHostnameArgs(projectRef, repoPath, connectionId, localGitOptions),
-              endpoint
-            ],
-            glabProjectExecOptions(repoPath, projectRef, connectionId, localGitOptions)
-          )
+          const response = await glabExecFileAsync([...apiArgs, endpoint], execOptions)
           const currentTitle = (JSON.parse(response.stdout) as { title?: unknown }).title
           if (typeof currentTitle !== 'string') {
             return codeHostFailure('gitlab.mergeRequestTitleUnreadable')
@@ -90,8 +106,8 @@ export async function updateMR(
         } else if (updates.title !== undefined) {
           return codeHostFailure('titleRequired')
         }
-        if (updates.body !== undefined) {
-          fields.push(`description=${updates.body}`)
+        if (body !== undefined) {
+          fields.push(`description=${body}`)
         }
         const addLabels = (updates.addLabels ?? []).filter((label) => label.trim().length > 0)
         const removeLabels = (updates.removeLabels ?? []).filter((label) => label.trim().length > 0)
@@ -102,21 +118,15 @@ export async function updateMR(
           fields.push(`remove_labels=${removeLabels.join(',')}`)
         }
         if (fields.length === 0) {
-          return { ok: true }
+          return result
         }
 
+        bodySent = body !== undefined
         await glabExecFileAsync(
-          [
-            'api',
-            ...glabHostnameArgs(projectRef, repoPath, connectionId, localGitOptions),
-            '-X',
-            'PUT',
-            endpoint,
-            ...fields.flatMap((field) => ['-f', field])
-          ],
-          glabProjectExecOptions(repoPath, projectRef, connectionId, localGitOptions)
+          [...apiArgs, '-X', 'PUT', endpoint, ...fields.flatMap((field) => ['-f', field])],
+          execOptions
         )
-        return { ok: true }
+        return result
       } catch (err) {
         if (readinessApplied) {
           const metadata = [
@@ -135,9 +145,12 @@ export async function updateMR(
           }
         }
         const msg = errorMessage(err)
-        return classifiedFailure(classifyGlabError(msg))
+        const failure = classifiedFailure(classifyGlabError(msg))
+        return updates.body === undefined || bodySent ? failure : { ...failure, bodyNotSent: true }
       } finally {
-        release()
+        if (slotTaken) {
+          release()
+        }
         // Even a failed write may have landed; later reads must not reuse an answer from before it.
         invalidateReviewLookupsAfterPRMutation(repoPath, connectionId)
       }

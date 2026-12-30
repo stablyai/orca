@@ -2,6 +2,7 @@ import {
   requestDesktopBrowserBridgeReconcile,
   resetDesktopBrowserBridgeEnvironment
 } from '../../desktop-browser-bridge/desktop-browser-bridge-reconcile'
+import { stopWaitingForManagedOrcadStarts } from '../../../managed-server/lifecycle/orcad-managed-start-tracking'
 import { pairedTeammateViewHost } from '#shared/remote-runtime/pairing/paired-teammate-views'
 
 export const RUNTIME_MANUALLY_DISCONNECTED_MESSAGE = 'Runtime environment is manually disconnected.'
@@ -27,6 +28,7 @@ export function markRuntimeEnvironmentManuallyDisconnected(
   manualDisconnects.set(environmentId, (manualDisconnects.get(environmentId) ?? 0) + 1)
   // Disconnect must revoke the server's desktop browser access immediately.
   resetDesktopBrowserBridgeEnvironment(environmentId)
+  stopWaitingForManagedOrcadStarts(environmentId)
 }
 
 export function holdRuntimeEnvironmentAtLaunch(environmentId: string, reason: string): void {

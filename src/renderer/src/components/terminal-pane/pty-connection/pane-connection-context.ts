@@ -123,7 +123,9 @@ export function initializePaneConnectionContext(
   // Recovery generations cannot join replaced spawns; StrictMode preserves generation and may share in-flight work.
   session.pendingSpawnKey = JSON.stringify([session.cacheKey, session.tabGeneration])
   session.settlePaneAttachAttempt = (status: 'success' | 'failed' | 'timed-out'): void => {
-    settleTerminalPaneRecovery(session.deps.tabId, session.terminalRecoveryGeneration, status)
+    settleTerminalPaneRecovery(session.deps.tabId, session.terminalRecoveryGeneration, status, {
+      paneKey: session.cacheKey
+    })
     if (status === 'success') {
       session.withdrawHealedRecoveryOffer()
     }

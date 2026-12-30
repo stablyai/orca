@@ -30,7 +30,7 @@ import {
   useRecheckNativeChatFileLinksWhenSettled,
   type MobileMarkdownLinks
 } from '../../../components/markdown/links/mobile-markdown-links-context'
-import { BotItemNumberOpenContext } from '../../../bots/items/bot-item-open'
+import { BotItemNumberOpenContext, BotPanelOpenContext } from '../../../bots/items/bot-item-open'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import type { UnvalidatedRpcRequestPort } from '../../../transport/rpc/unvalidated-rpc-request-port'
 import { isMobileMethodUnavailableError } from '../../../transport/rpc/mobile-method-unavailable'
@@ -315,9 +315,17 @@ export function useMobileNativeChatMarkdownLinks({
   }, [client, asksGithub, worktreeId, worktreeHostId])
 
   const openItem = useContext(BotItemNumberOpenContext)
+  const panel = useContext(BotPanelOpenContext)
   const linkedRepo = githubRepo && !linksBareGitHubReferences ? 'qualified-only' : githubRepo
   return useMemo(
-    () => ({ fileLinks, githubRepo: linkedRepo, openItem }),
-    [fileLinks, linkedRepo, openItem]
+    () => ({
+      fileLinks,
+      githubRepo: linkedRepo,
+      openItem,
+      openBotSettings:
+        panel &&
+        ((topic) => panel.open({ settings: { kind: 'work-choice', topic }, fromChat: true }))
+    }),
+    [fileLinks, linkedRepo, openItem, panel]
   )
 }

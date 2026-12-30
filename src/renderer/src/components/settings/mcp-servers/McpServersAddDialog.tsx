@@ -6,6 +6,7 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { useTranslate } from '@/i18n/use-translate'
+import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
 import { AppsCatalogFrame } from '@/components/bots/apps/AppsCatalogFrame'
 import { AppsAddedButton } from '@/components/bots/apps/BotAppsAdded'
 import { BotAppsChips } from '@/components/bots/apps/BotAppsChips'
@@ -163,12 +164,18 @@ export function McpServersAddDialog({
 }): React.JSX.Element {
   const t = useTranslate()
   const [step, setStep] = useState<Step | null>(null)
+  const [customUnsaved, setCustomUnsaved] = useState(false)
   // Each opening's adds answer only that opening: one from before a close must not close or reset a later one.
   const opening = useRef(0)
   const close = (): void => {
     opening.current += 1
     onOpenChange(false)
     setStep(null)
+    setCustomUnsaved(false)
+  }
+  const backToCatalog = (): void => {
+    setStep(null)
+    setCustomUnsaved(false)
   }
   /** After an add: on to its sign-in when Orca signs in to it, else done. */
   const added = (server: McpServerView): void => {
@@ -183,6 +190,7 @@ export function McpServersAddDialog({
     )
   }
   const addEntry = (entry: McpServerCatalogEntry, url: string): void => {
+    setCustomUnsaved(false)
     setStep({ kind: 'adding', entry })
     const asked = opening.current
     void addMcpServer(target, {
@@ -200,6 +208,7 @@ export function McpServersAddDialog({
     )
   }
   const pickEntry = (entry: McpServerCatalogEntry): void => {
+    setCustomUnsaved(false)
     if (entry.headers) {
       setStep(customStart(entry))
     } else if (entry.variable) {
@@ -215,6 +224,7 @@ export function McpServersAddDialog({
         size="flush"
         showCloseButton={false}
         aria-describedby={undefined}
+        onInteractOutside={preventOutsideDismissWhenDirty(() => customUnsaved)}
         data-step={step !== null}
         data-form={step?.kind === 'custom'}
         className="flex h-175 max-h-[calc(100vh-4rem)] flex-col overflow-hidden sm:max-w-[min(57.5rem,calc(100vw-4rem))] data-[step=true]:h-auto data-[step=true]:sm:max-w-115 data-[form=true]:sm:max-w-120"
@@ -241,12 +251,13 @@ export function McpServersAddDialog({
                 })
               )
             }}
-            onCancel={() => setStep(null)}
+            onUnsavedChange={setCustomUnsaved}
+            onCancel={backToCatalog}
           />
         ) : step?.kind === 'variable' ? (
           <>
             <DialogTitle className="sr-only">{title}</DialogTitle>
-            <BotAppStepHeader onBack={() => setStep(null)} onClose={close} />
+            <BotAppStepHeader onBack={backToCatalog} onClose={close} />
             <BotAppUrlVariableForm
               className="px-6 pt-1 pb-6"
               app={{
@@ -259,6 +270,7 @@ export function McpServersAddDialog({
               }}
               variable={step.entry.variable!}
               onAdd={(url) => addEntry(step.entry, url)}
+              onUnsavedChange={setCustomUnsaved}
             />
           </>
         ) : step?.kind === 'adding' ? (
@@ -276,7 +288,10 @@ export function McpServersAddDialog({
           <Catalog
             servers={servers}
             onAdd={pickEntry}
-            onCustom={() => setStep({ kind: 'custom' })}
+            onCustom={() => {
+              setCustomUnsaved(false)
+              setStep({ kind: 'custom' })
+            }}
             onManage={(server) => {
               close()
               onManage(server)

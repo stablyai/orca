@@ -72,8 +72,8 @@ export function currentDispatchAssigneeRun(
   const key = dispatchAssigneeCoordinatorKey(
     dispatch,
     () => Boolean(db.federatedDispatches.getFederatedDispatch(dispatch.id)),
-    (handle) => runtime.getLiveTerminalPaneKey(handle),
-    (handle) => runtime.getTerminalProcessIncarnation(handle)
+    (handle) => runtime.parts.records.getLiveTerminalPaneKey(handle),
+    (handle) => runtime.parts.records.getTerminalProcessIncarnation(handle)
   )
   return !key
     ? undefined
@@ -259,7 +259,7 @@ export function resolveBareOrchestrationRecipient(params: {
   const paneKey =
     party.terminalHandle === null
       ? undefined
-      : (runtime.getLiveTerminalPaneKey(party.terminalHandle) ?? undefined)
+      : (runtime.parts.records.getLiveTerminalPaneKey(party.terminalHandle) ?? undefined)
   const dispatches = () => db.dispatchLookup.getActiveDispatchMailboxOwners(handle, paneKey)
   const resolution = selectBareRecipientOwner({
     ...params,

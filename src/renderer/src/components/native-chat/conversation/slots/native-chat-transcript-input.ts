@@ -1,3 +1,4 @@
+import type { NativeChatShownPauses } from '../turns/NativeChatLiveClock'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
 import type { NativeChatTurnStatus } from '../../../../../../shared/native-chat/transcript/turns/native-chat-turn-status'
 import type { NativeChatResolvedPrompt } from '../../../../../../shared/native-chat/input/questions/native-chat-resolution-receipt'
@@ -12,6 +13,7 @@ import type {
 import type { NativeChatSideChatForkOffer } from '../../messages/actions/native-chat-side-chat-fork-point'
 import type { NativeChatSubagentHead } from '../../subagents/native-chat-subagent-scope'
 
+import type { NativeChatMcpAppRef } from '#shared/native-chat/mcp-apps/native-chat-mcp-app'
 import type { OrchestrationSessionWorker } from '../../../../../../shared/orchestration-session-workers'
 import type { NativeChatMarkdownImageSources } from '../../../../../../shared/native-chat/transcript/images/native-chat-generated-image-answers'
 
@@ -53,7 +55,9 @@ export type NativeChatTranscriptSlotsInput = {
   /** The turn last shown working, read as the list is built: if it just settled quiet, it leaves too. */
   turnWatch?: NativeChatTurnWatch
   /** The open reasoning block the live activity line discloses: its row takes no slot meanwhile. */
-  liveReasoningId?: string | null
+  liveThoughtIds?: readonly string[]
+  /** Read as the list is built: which finished thoughts stand under one line. */
+  shownPauses?: NativeChatShownPauses
   /** Agent rows here are a bot's answers, whose quiet marker never draws. */
   botAnswers?: boolean
   /** A bot's own chat: item bookkeeping leaves it, asks draw as Needs you cards, and background
@@ -66,6 +70,8 @@ export type NativeChatTranscriptSlotsInput = {
   /** Ask messages whose live items no longer wait on that ask, so they fold with updates. */
   resolvedAskMessageIds?: ReadonlySet<string>
   timedRows?: readonly { key: string; at: number }[]
+  /** Whether an MCP App is on screen, so its call stays out of the turn's fold. */
+  showsMcpApp?: (app: NativeChatMcpAppRef) => boolean
 }
 
 export function parentQueueSendsNext(subagentId: string | null, queueSendsNext?: boolean): boolean {

@@ -203,7 +203,10 @@ export function McpServerPage({
   const { list, problems, error, checkingProblems, reload, checkProblems, forgetProblem } =
     useMcpServers(target)
   const agents = useMcpServerAgents(target)
-  const workspaces = useMcpHostWorkspaces(target, list?.projectBoundBotHomeKeys)
+  const { workspaces, closedThreadKeys } = useMcpHostWorkspaces(
+    target,
+    list?.projectBoundBotHomeKeys
+  )
   const workspacesCatalog = useMcpHostWorkspacesCatalog(target)
   const retryPage = (): void => {
     reload()
@@ -381,6 +384,7 @@ export function McpServerPage({
         target={target}
         server={server}
         workspaces={workspaces}
+        closedThreadKeys={closedThreadKeys}
         loading={workspacesCatalog.loading}
         retrying={workspacesCatalog.retrying}
         onRetry={workspacesCatalog.canRetry ? workspacesCatalog.retry : undefined}

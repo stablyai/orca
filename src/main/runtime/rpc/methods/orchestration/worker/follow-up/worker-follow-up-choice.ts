@@ -74,12 +74,14 @@ export async function chooseWorkerFollowUpPlacement(
   const structured = !!found && isStructuredWorkerHandle(found.terminal_handle)
   const chat = chatAssigneeSessionId(found?.terminal_handle)
   if ((structured || chat) && !getStructuredAgentSessionHost()) {
-    await runtime.ensureStructuredAgentSessionHost()
+    await runtime.parts.chatHost.ensureStructuredAgentSessionHost()
   }
   assertWorkerFollowUpUnclaimed(db, latest.id)
   // A tab that appears during lookup may belong to the user; only a previously open tab can be reused.
   const wasOpen = structured && !released(found) && chatTabOpen(db, found)
-  const workspace = await runtime.showManagedTerminalWorkspace(`id:${worktreeId}`).catch(() => null)
+  const workspace = await runtime.parts.catalog
+    .showManagedTerminalWorkspace(`id:${worktreeId}`)
+    .catch(() => null)
   if (!workspace) {
     throw new OrchestrationError(
       'worker_workspace_gone',
@@ -194,7 +196,7 @@ async function openWorkerTerminal(
   if (['missing', 'unattached', 'identity_changed'].includes(inspected.status)) {
     // Before a restart restores its terminals, a worker that still runs has no handle yet.
     const process = resource.process_incarnation
-      ? await runtime.inspectTerminalProcessIncarnationLiveness(
+      ? await runtime.parts.ptyHost.inspectTerminalProcessIncarnationLiveness(
           resource.process_incarnation,
           resource.host_scope
         )
@@ -277,7 +279,7 @@ export async function userTabHoldingSession(
       row.agentType === session.agent &&
       !row.structuredHost &&
       agentProviderSessionsEqual(session.agent, row.providerSession, session.providerSession)
-        ? runtime.getTerminalHandleForPaneKey(row.paneKey)
+        ? runtime.parts.records.getTerminalHandleForPaneKey(row.paneKey)
         : null
     if (handle && (await runtime.parts.agents.isTerminalRunningAgent(handle))) {
       return handle

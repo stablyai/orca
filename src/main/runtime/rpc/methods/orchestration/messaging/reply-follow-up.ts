@@ -82,15 +82,18 @@ export function refusedReplyFollowUp(
 ): ReportFollowUpAction | null {
   const request = db.botRequests.getBotRequest(original.id)
   const senderSession = parseOrcaSessionAddress(original.from_handle)
-  const senderBot = senderSession ? botOfSession(runtime.bots, senderSession) : null
+  const senderBot = senderSession ? botOfSession(runtime.parts.bots.records, senderSession) : null
   if (request) {
-    const replierBot = replier.sessionId ? botOfSession(runtime.bots, replier.sessionId) : null
+    const replierBot = replier.sessionId
+      ? botOfSession(runtime.parts.bots.records, replier.sessionId)
+      : null
     if (replierBot?.id === request.to_bot_id) {
       return null
     }
   } else if (senderBot) {
     const creator = creatorSession(db, replier.identity).sessionId
-    const ownWorker = creator !== null && botOfSession(runtime.bots, creator)?.id === senderBot.id
+    const ownWorker =
+      creator !== null && botOfSession(runtime.parts.bots.records, creator)?.id === senderBot.id
     // The mail's reader: its own address, or the Run it coordinates or the Dispatch it holds.
     const reader =
       replier.identity.address === original.to_handle ||
@@ -118,7 +121,7 @@ export function hintReplier(
         identity: orchestrationCallerIdentity(runtime, {
           handle: message.to_handle,
           session: undefined,
-          paneKey: runtime.getTerminalPaneKey(message.to_handle)
+          paneKey: runtime.parts.records.getTerminalPaneKey(message.to_handle)
         }),
         sessionId: null
       }
@@ -138,7 +141,7 @@ export function resolveCheckedReplyRecipient(
   const identity = orchestrationCallerIdentity(runtime, {
     handle: replying.from ?? original.to_handle,
     session: replying.caller,
-    paneKey: replying.from ? runtime.getTerminalPaneKey(replying.from) : null
+    paneKey: replying.from ? runtime.parts.records.getTerminalPaneKey(replying.from) : null
   })
   const followUp = refusedReplyFollowUp(runtime, db, original, {
     identity,

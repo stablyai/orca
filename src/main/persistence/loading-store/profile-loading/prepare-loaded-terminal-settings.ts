@@ -17,7 +17,6 @@ import {
   migrateTerminalScrollbackRows,
   migrateTerminalTuiScrollSensitivityDefault
 } from '../../applying-settings/terminal-settings-migrations'
-import { migrateTerminalAttentionDeprecationNotice } from '../../applying-settings/terminal-attention-deprecation-notice'
 import {
   canonicalizePersistedFloatingWorkspaceDirectory,
   canonicalTrustedFloatingTerminalCwd,
@@ -33,7 +32,6 @@ export type PreparedLoadedTerminalSettings = {
   }
   migratedTerminalScrollback: { rows: number; needsSave: boolean }
   migratedTerminalFontWeight: ReturnType<typeof migrateWindowsTerminalFontWeight>
-  migratedTerminalAttentionNotice: ReturnType<typeof migrateTerminalAttentionDeprecationNotice>
   migratedTerminalTuiScrollSensitivity: {
     settings: Pick<
       GlobalSettings,
@@ -83,11 +81,6 @@ export function prepareLoadedTerminalSettings(
     process.platform
   )
   if (Object.keys(migratedTerminalFontWeight).length > 0) {
-    markNeedsSave()
-  }
-  // Read before normalization strips the retired key, and save so the marker outlives it.
-  const migratedTerminalAttentionNotice = migrateTerminalAttentionDeprecationNotice(parsed.settings)
-  if (Object.keys(migratedTerminalAttentionNotice).length > 0) {
     markNeedsSave()
   }
   const migratedTerminalTuiScrollSensitivity = migrateTerminalTuiScrollSensitivityDefault(
@@ -209,7 +202,6 @@ export function prepareLoadedTerminalSettings(
     migratedExternalVisibility,
     migratedTerminalScrollback,
     migratedTerminalFontWeight,
-    migratedTerminalAttentionNotice,
     migratedTerminalTuiScrollSensitivity,
     migratedSourceControlAi,
     migratedOptionAsAlt,

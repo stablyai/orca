@@ -1,3 +1,4 @@
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { StateCreator } from 'zustand'
 import type { AppState } from '../../types'
 import type { StatsSummary } from '../../../../../shared/diagnostics/process-stats-types'
@@ -86,7 +87,9 @@ export const createStatsSlice: StateCreator<AppState, [], [], StatsSlice> = (set
       const host = get().statsHost
       const epoch = get().statsHostEpoch
       try {
-        const summary = await callRuntimeRpc<StatsSummary>(host, 'stats.summary')
+        const summary = await callRuntimeRpc<
+          Extract<RpcResultByMethod['stats.summary'], StatsSummary>
+        >(host, 'stats.summary')
         // An answer from an earlier view, even of the same host, is stale.
         if (get().statsHostEpoch === epoch) {
           // A host without a stats collector answers `{}`.

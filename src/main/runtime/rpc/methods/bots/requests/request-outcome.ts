@@ -17,7 +17,7 @@ export const BOT_REQUEST_OUTCOME_METHOD = defineMethod({
     if (context.caller?.kind === 'paired-device' && context.caller.agent) {
       throw new InvalidArgumentError('Bot requests are read in Orca.')
     }
-    const db = context.runtime.getOrchestrationDb()
+    const db = context.runtime.parts.orchestration.getOrchestrationDb()
     // Any window showing the asking chat reads it: what it says is that chat's own mail.
     if (onClient) {
       return readClientAskOutcome(db, messageId)

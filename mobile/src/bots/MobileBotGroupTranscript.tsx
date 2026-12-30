@@ -26,6 +26,7 @@ import { MobileNativeChatRowOverlaysHost } from '../session/native-chat/transcri
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import type { BotGroupTranscript } from '../../../src/shared/bots/groups/bot-group-transcript'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
+import { registerStatusBarTapScroller } from '../platform/status-bar/status-bar-tap-scrollers'
 import { groupStylesSheet } from './mobile-bot-group-styles'
 import { MobileBotFaceStack } from './avatars/MobileBotFaceStack'
 import type { MobileBotAvatarSource } from './host-bot-row-facts'
@@ -102,6 +103,15 @@ export function MobileBotGroupTranscript({
   const ref = useCallback(
     (scroll: ScrollViewInstance | null) => {
       scrollRef.current = scroll
+      const node: unknown = Platform.OS === 'web' ? scroll?.getScrollableNode() : null
+      if (node instanceof Object) {
+        registerStatusBarTapScroller(node, {
+          scrolling: () => {
+            cancel()
+            readerAt.current = Date.now()
+          }
+        })
+      }
       attach(
         scroll
           ? {
@@ -111,7 +121,7 @@ export function MobileBotGroupTranscript({
           : null
       )
     },
-    [attach]
+    [attach, cancel]
   )
   const folderId = data?.group.folderWorkspaceId
   const conversation = useMemo(() => ({ surfaceId: `group:${roomId}`, sessionId: null }), [roomId])
