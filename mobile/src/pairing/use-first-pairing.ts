@@ -38,7 +38,8 @@ export function useFirstPairing(initially: 'idle' | 'connecting' = 'idle') {
   const attemptRef = useRef<PreProfilePairingAttempt | null>(null)
   const offerRef = useRef<PairingOffer | null>(null)
 
-  const drop = useCallback(() => {
+  /** For leaving the screen: a pairing that finishes on the way out is not kept. */
+  const stop = useCallback(() => {
     attemptRef.current?.dispose()
     attemptRef.current = null
   }, [])
@@ -48,10 +49,10 @@ export function useFirstPairing(initially: 'idle' | 'connecting' = 'idle') {
     (node: unknown): void => {
       mountedRef.current = node !== null
       if (node === null) {
-        drop()
+        stop()
       }
     },
-    [drop]
+    [stop]
   )
 
   const fail = useCallback((failure: PairingFailure) => {
@@ -60,12 +61,12 @@ export function useFirstPairing(initially: 'idle' | 'connecting' = 'idle') {
   }, [])
 
   const reset = useCallback(() => {
-    drop()
+    stop()
     setState({ at: 'idle' })
-  }, [drop])
+  }, [stop])
 
   async function pair(offer: PairingOffer) {
-    drop()
+    stop()
     offerRef.current = offer
     setState({ at: 'connecting' })
     const logs: ConnectionLogEntry[] = []
@@ -112,5 +113,5 @@ export function useFirstPairing(initially: 'idle' | 'connecting' = 'idle') {
     void pair(offer)
   }
 
-  return { state, rootRef, pair, retry, fail, reset }
+  return { state, rootRef, pair, retry, fail, reset, stop }
 }

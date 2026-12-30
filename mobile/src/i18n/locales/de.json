@@ -333,7 +333,7 @@
     },
     "pairing": {
       "codeExpired": "Dieser Code ist abgelaufen oder wurde bereits verwendet. Auf dem Computer einen neuen Code anzeigen.",
-      "noAnswer": "Dein Computer hat nicht geantwortet. Prüfe, ob er eingeschaltet und Orca geöffnet ist, und versuche es erneut.",
+      "noAnswer": "Dein Computer hat nicht geantwortet. Vergewissere dich, dass er nicht im Ruhezustand ist und Orca geöffnet ist, und versuche es erneut.",
       "looking": "Dein Computer wird gesucht…",
       "stillTrying": "Versuch läuft noch. Lass Orca auf deinem Computer geöffnet."
     }

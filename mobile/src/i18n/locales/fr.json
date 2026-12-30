@@ -340,7 +340,7 @@
     },
     "pairing": {
       "codeExpired": "Ce code a expiré ou a déjà été utilisé. Affichez-en un nouveau sur votre ordinateur.",
-      "noAnswer": "Votre ordinateur n’a pas répondu. Vérifiez qu’il est allumé et qu’Orca est ouvert, puis réessayez.",
+      "noAnswer": "Votre ordinateur n’a pas répondu. Vérifiez qu’il n’est pas en veille et qu’Orca est ouvert, puis réessayez.",
       "looking": "Recherche de votre ordinateur…",
       "stillTrying": "Toujours en cours. Gardez Orca ouvert sur votre ordinateur."
     }
