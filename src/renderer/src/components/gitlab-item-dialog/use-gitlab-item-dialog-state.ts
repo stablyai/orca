@@ -102,14 +102,18 @@ export function useGitLabItemDialogState(detailsOwner: string | null) {
   }
   const clearInlineCommentTarget = useCallback(() => {
     // While the sheet is open the target stays for the next comment on the same file.
+    if (!detailsOwner || inlineCommentDrafts.keyListenerCount(detailsOwner) > 0) {
+      return
+    }
+    const current = inlineCommentDrafts.get(detailsOwner)
+    // The sent line can differ from the stored one after a push; the same target may have been picked again.
     if (
-      detailsOwner &&
-      !inlineCommentDrafts.keyListenerCount(detailsOwner) &&
-      inlineCommentDrafts.get(detailsOwner) === inlineCommentDraft
+      current === inlineCommentDraft ||
+      (current?.filePath === inlineCommentFilePath && current.line === inlineCommentLine)
     ) {
       inlineCommentDrafts.delete(detailsOwner)
     }
-  }, [detailsOwner, inlineCommentDraft])
+  }, [detailsOwner, inlineCommentDraft, inlineCommentFilePath, inlineCommentLine])
   const [expandedJobId, setExpandedJobId] = useState<number | null>(null)
   const [jobTraceById, setJobTraceById] = useState<Record<number, JobTraceState>>({})
   const [retryingJobId, setRetryingJobId] = useState<number | null>(null)
