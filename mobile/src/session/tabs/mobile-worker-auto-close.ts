@@ -154,11 +154,11 @@ export function useMobileWorkerAutoClose(
     let worker: boolean | undefined
     return pollWorkerAutoClose(
       () =>
-        readMobileWorkerAutoClose(client, subject).then((reply) => {
+        askMobileWorkerAutoClose(client, subject).then((reply) => {
           worker = reply.worker
           return reply.state
         }),
-      (next) => {
+      (next, answered) => {
         const intervalMs = workerAutoClosePollIntervalMs(next)
         nextPollRef.current = {
           client,
@@ -166,7 +166,11 @@ export function useMobileWorkerAutoClose(
           at: Date.now() + intervalMs,
           intervalMs
         }
-        publishWorkerAutoClose(key, next, worker)
+        if (answered) {
+          publishWorkerAutoClose(key, next, worker)
+        } else {
+          publishExpectedWorkerAutoClose(key, next)
+        }
       },
       initialDelayMs
     )

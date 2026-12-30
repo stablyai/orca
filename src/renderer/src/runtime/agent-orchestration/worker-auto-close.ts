@@ -73,9 +73,16 @@ export function readWorkerAutoClose(
   subject: WorkerAutoCloseSubject,
   options: { background?: boolean } = {}
 ): Promise<WorkerAutoCloseState | null> {
-  return hostKeepsWorkersOpen(target)
-    .then((supported) => (supported ? askWorkerAutoClose(target, subject, options) : null))
-    .catch(() => null)
+  return askSupportedWorkerAutoClose(target, subject, options).catch(() => null)
+}
+
+/** Rejects when the host can't be asked. */
+async function askSupportedWorkerAutoClose(
+  target: RuntimeClientTarget,
+  subject: WorkerAutoCloseSubject,
+  options: { background?: boolean }
+): Promise<WorkerAutoCloseState | null> {
+  return (await hostKeepsWorkersOpen(target)) ? askWorkerAutoClose(target, subject, options) : null
 }
 
 function askWorkerAutoClose(
@@ -217,8 +224,9 @@ export function useWorkerAutoClose(
     }
     return pollWorkerAutoClose(
       // A worker pane left open is no use of an idle WSL host.
-      () => readWorkerAutoClose(target, subject, { background: true }),
-      (next) => publishWorkerAutoClose(key, next)
+      () => askSupportedWorkerAutoClose(target, subject, { background: true }),
+      (next, answered) =>
+        answered ? publishWorkerAutoClose(key, next) : publishExpectedWorkerAutoClose(key, next)
     )
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- key covers target and subject by value.
   }, [key, active, activity])

@@ -70,21 +70,25 @@ export function workerAutoClosePollIntervalMs(state: WorkerAutoCloseState | null
   return state && !state.kept ? TEMPORARY_POLL_MS : SETTLED_POLL_MS
 }
 
-/** Reads now and again until the returned stop is called. */
+/** Reads now and again until the returned stop is called; a rejected read is a null state with no answer. */
 export function pollWorkerAutoClose(
   read: () => Promise<WorkerAutoCloseState | null>,
-  onState: (state: WorkerAutoCloseState | null) => void,
+  onState: (state: WorkerAutoCloseState | null, answered: boolean) => void,
   initialDelayMs = 0
 ): () => void {
   let stopped = false
   let timer: ReturnType<typeof setTimeout> | undefined
   const poll = (): void => {
-    void read().then((state) => {
+    const settle = (state: WorkerAutoCloseState | null, answered: boolean): void => {
       if (!stopped) {
-        onState(state)
+        onState(state, answered)
         timer = setTimeout(poll, workerAutoClosePollIntervalMs(state))
       }
-    })
+    }
+    void read().then(
+      (state) => settle(state, true),
+      () => settle(null, false)
+    )
   }
   if (initialDelayMs > 0) {
     timer = setTimeout(poll, initialDelayMs)
@@ -114,7 +118,7 @@ export function publishWorkerAutoClose(
   setPublished(key, { state, worker, answered: state })
 }
 
-/** Shows a change before the host answers. */
+/** Shows a state the host hasn't answered with: a change on its way, or null after a failed poll. */
 export function publishExpectedWorkerAutoClose(
   key: string,
   state: WorkerAutoCloseState | null
