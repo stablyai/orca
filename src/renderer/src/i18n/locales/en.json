@@ -995,11 +995,8 @@
       "retry": "Retry",
       "done": "Done",
       "title": "Import browsing data",
-      "subtitle": "Choose data to bring over to the built-in browser",
-      "fromLabel": "From",
       "noBrowsers": "No supported browsers found on this device.",
       "detectingBrowsers": "Looking for installed browsers…",
-      "fromFile": "Cookie file…",
       "cancel": "Cancel",
       "importing": "Importing…",
       "submit": "Import",
@@ -1037,8 +1034,6 @@
         "writeRejected_other": "{{count}} cookies couldn't be written to the session."
       },
       "actionShort": "Import",
-      "completeSubtitle": "Summary for {{browser}}",
-      "completeSubtitleGeneric": "Review the import results below",
       "cookiesHost": "Imports into {{host}}",
       "status": {
         "success": "Imported",
@@ -3150,6 +3145,8 @@
       }
     },
     "automaticUpdates": {
+      "serverTitle": "Update {{host}} automatically",
+      "serverDescription": "Orca installs new versions there and restarts only when nothing is running on it.",
       "saveFailed": "Could not save automatic updates.",
       "title": "Update behavior",
       "description": "Check for updates in the background, install eligible updates automatically or turn updates off.",
@@ -36413,8 +36410,8 @@
         "unnamed": "{{name}} can’t read earlier messages in a team. A team owner can fix it: remove {{name}} from the team and add it again."
       },
       "itsMe": {
-        "which": "Sign in with the account you use in Teams at the company where you pressed It’s me. It is linked to your Orca account.",
-        "again": "Each It’s me works once and for ten minutes. Press it again in Teams.",
+        "which": "Sign in with the account you use in Teams at the company where you pressed Link Orca account. It will be linked to your Orca account.",
+        "again": "Each Link Orca account button works once and for ten minutes. Press it again in Teams.",
         "goBack": "Go back to Teams and ask again.",
         "done": "Your Microsoft account is connected",
         "why": "so your bots know you in Teams",

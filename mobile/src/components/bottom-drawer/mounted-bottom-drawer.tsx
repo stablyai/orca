@@ -23,6 +23,8 @@ import {
 } from './bottom-drawer-drag-motion'
 import { bottomDrawerStylesSheet } from './bottom-drawer-styles'
 import { useSheetContentPullDown } from './sheet-content-pull-down'
+import { SECOND_TAP_MS } from '../motion/sheet-motion-values'
+import { HoldTapsContext, useTapHold } from './tap-hold'
 import {
   useBottomDrawerModalHost,
   useBottomDrawerModalHostBackClaim
@@ -137,6 +139,8 @@ export function MountedBottomDrawer({
   const insideModalHost = useBottomDrawerModalHost() !== null
   const footerSpace = footer ? footerHeight : 0
   const stageHeight = Math.max(0, screenHeight - footerSpace)
+  const tapHold = useTapHold()
+  const contentTouches = tapHold.held ? 'none' : undefined
   // Registered before the open effect below runs, so the page's first open is on the compositor.
   const pageLayers = useDrawerPageLayers({
     progress,
@@ -171,15 +175,17 @@ export function MountedBottomDrawer({
     }
   }, [interactive, visible])
 
+  const shownAtRef = useRef(0)
   useEffect(() => {
     // Both directions run from wherever the sheet is, so a reopen mid-close never jumps.
     if (visible) {
+      shownAtRef.current = performance.now()
       scrollOffsetY.value = 0
       showDrawer(motion)
     } else {
       Keyboard.dismiss()
       setKeyboardInset(0)
-      hideDrawer(motion, onHidden)
+      hideDrawer(motion, () => tapHold.afterHold(onHidden))
     }
   }, [onHidden, visible])
 
@@ -304,12 +310,15 @@ export function MountedBottomDrawer({
 
   const contentInset = !edgeToEdge && styles.contentInset
   const content = !contentScrollable ? (
-    <View style={[contentInset, styles.staticContent, fillAvailable && styles.staticContentFill]}>
+    <View
+      style={[contentInset, styles.staticContent, fillAvailable && styles.staticContentFill]}
+      pointerEvents={contentTouches}
+    >
       {children}
     </View>
   ) : dragContentToDismiss ? (
     <GestureDetector gesture={contentPanGesture}>
-      <Animated.View collapsable={false} style={styles.scrollFrame}>
+      <Animated.View collapsable={false} style={styles.scrollFrame} pointerEvents={contentTouches}>
         <GestureDetector gesture={scrollGesture}>
           <Animated.ScrollView
             ref={scrollRef}
@@ -334,6 +343,7 @@ export function MountedBottomDrawer({
       bounces={false}
       keyboardShouldPersistTaps="handled"
       showsVerticalScrollIndicator={false}
+      pointerEvents={contentTouches}
     >
       {children}
     </ScrollView>
@@ -361,7 +371,7 @@ export function MountedBottomDrawer({
 
   const overlay = (
     <Animated.View
-      pointerEvents={visible && interactive ? 'auto' : 'none'}
+      pointerEvents={(visible || tapHold.held) && interactive ? 'auto' : 'none'}
       style={[styles.overlay, { zIndex, elevation: zIndex }]}
       accessibilityViewIsModal={interactive}
       aria-modal={interactive}
@@ -377,7 +387,12 @@ export function MountedBottomDrawer({
           {interactive ? (
             <Pressable
               style={styles.backdropPressable}
-              onPress={dismiss}
+              onPress={() => {
+                // The second half of the double tap that opened the sheet lands here as it rises.
+                if (performance.now() - shownAtRef.current >= SECOND_TAP_MS) {
+                  dismiss()
+                }
+              }}
               accessibilityRole="button"
               accessibilityLabel={t(
                 'components.mountedBottomDrawer.dismissDrawer',
@@ -428,7 +443,7 @@ export function MountedBottomDrawer({
                   sheetHeight.value = event.nativeEvent.layout.height
                 }}
               >
-                {body}
+                <HoldTapsContext.Provider value={tapHold.hold}>{body}</HoldTapsContext.Provider>
                 <View style={styles.bottomExtension} />
               </Animated.View>
             </View>

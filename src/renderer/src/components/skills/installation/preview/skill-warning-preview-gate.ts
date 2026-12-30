@@ -9,7 +9,7 @@ export function isSkillWarningPreviewEnabled(): boolean {
   )
 }
 
-export async function skillWarningPreviewVersionForShare(
+async function skillWarningPreviewVersionForShare(
   shareId: string
 ): Promise<SkillCloudVersion | null> {
   if (!isSkillWarningPreviewEnabled() || shareId !== SKILL_WARNING_PREVIEW_SHARE_ID) {

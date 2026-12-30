@@ -461,6 +461,24 @@ describe('a `/compact` typed in Orca', () => {
     expect([chats.turnBusy(paneKey), settled]).toEqual([false, [link.externalId]])
   })
 
+  it('names the turn before it by its own start when it already runs as that turn’s end comes', async () => {
+    const { chats, events, settled, show, deliver, command, end } = setup()
+    deliver('m1')
+    show('working', 2_000, openerItem('m1'))
+    show('working', 3_000, null, true)
+    show('working', 3_010, command, true)
+    await end(2_900)
+    const told = events.flatMap((event) =>
+      event.kind === 'turn-started' ? [event.at] : event.kind === 'turn-ended' ? [event.turnId] : []
+    )
+    expect(told).toEqual([2_000, 2_000])
+    show('working', 3_010, command, true)
+    expect([chats.toldTurn(paneKey), chats.turnBusy(paneKey)]).toEqual([null, true])
+    show('done', 3_500)
+    expect([chats.turnBusy(paneKey), settled.at(-1)]).toEqual([false, link.externalId])
+    expect(events).toHaveLength(2)
+  })
+
   it('gives a message that waits behind it a turn of its own', () => {
     const { chats, events, show, deliver, command } = setup()
     show('working', 1_000, null, true)

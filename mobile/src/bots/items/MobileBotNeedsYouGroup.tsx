@@ -2,7 +2,7 @@
 // the bot set to Needs you), then access requests, then one row for every connector sign-in. Each is
 // a card: what it is about, what it asks, its age and the answers the phone can give. Five rows, then Show N more;
 // approvals never fold. A tap opens where the ask was made; a row the phone can't reach is dimmed.
-import { useState, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { View } from 'react-native'
 import { CONNECTOR_SOURCE_NAMES } from '../../../../src/shared/connectors/external-conversation-link'
 import { accessRequestPerson } from '../../../../src/shared/bots/access/bot-access-request'
@@ -10,11 +10,13 @@ import { needsYouFold } from '../../../../src/shared/bots/needs-you/needs-you-fo
 import { botNeedsYouCount } from '../../../../src/shared/bots/needs-you/bot-now'
 import type { BotItem } from '../../../../src/shared/bots/items/bot-items'
 import { botItemStatusName } from '../../../../src/shared/bots/items/bot-item-status-name'
-import { ListGroup, ListRow, SectionHeader } from '../../components/list/ListGroup'
+import { ListRow, SectionHeader } from '../../components/list/ListGroup'
+import { MovingRows, useMovingRows, useTouchedList } from '../../components/list/moving-rows'
+import { radii, spacing } from '../../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { needsYouAskKey, needsYouItemKey, type PhoneAsk } from './phone-needs-you-asks'
 import type { ToastContent } from '../../components/feedback/toast-content'
-import { useNeedsYouUnanswered } from './needs-you-held-answers'
 import {
   AccessAnswers,
   ItemAskAnswers,
@@ -175,33 +177,102 @@ export function MobileBotNeedsYouGroup({
   hostName: string
   showToast: (toast: string | ToastContent) => void
 }) {
+  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const [folded, setFolded] = useState(false)
   const [expanded, setExpanded] = useState(false)
+  const list = useTouchedList()
+  const height = useRef<number | null>(null)
   const last = (ask: PhoneAsk) =>
     ask.open !== null && ('access' in ask.open || 'connectors' in ask.open)
   const askRow = (ask: PhoneAsk): Row => ({ key: ask.key, approval: ask.approval, ask })
-  // Answered asks already left `asks`.
-  const unanswered = useNeedsYouUnanswered(items, needsYouItemKey)
+  const count = botNeedsYouCount(asks.length, items.length)
   const answer = useNeedsYouAnswer(showToast)
   const takesAnswers = useItemTakesAnswers()
   // Items are questions too: after the chats' asks, before access and sign-ins.
   const rows: Row[] = [
     ...asks.filter((ask) => !last(ask)).map(askRow),
-    ...unanswered.map((item) => ({ key: `item:${item.uid}`, approval: false, item })),
+    ...items.map((item) => ({ key: `item:${item.uid}`, approval: false, item })),
     ...asks.filter(last).map(askRow)
   ]
-  if (rows.length === 0) {
-    return null
-  }
   const fold = needsYouFold(rows, { expanded, focusedKey: null, showAll: disabled })
   const shown = new Set(fold.visible)
+  const drawRow = (row: Row): ReactNode =>
+    row.ask?.open && 'connectors' in row.ask.open ? (
+      <ConnectorsAskRow
+        needs={row.ask.open.connectors}
+        disabled={disabled}
+        onOpen={() => onOpenAsk(row.ask!)}
+      />
+    ) : row.ask?.open && 'pairedAsk' in row.ask.open ? (
+      <PairedAskRow
+        ask={row.ask}
+        card={row.ask.open.pairedAsk.card}
+        botName={botName}
+        now={now}
+        disabled={disabled}
+        onOpen={row.ask.open.pairedAsk.home ? () => onOpenAsk(row.ask!) : null}
+      />
+    ) : row.ask?.open && 'access' in row.ask.open ? (
+      <AccessAskRow
+        request={row.ask.open.access}
+        now={now}
+        disabled={disabled}
+        onOpen={() => onOpenAsk(row.ask!)}
+        answer={answer(needsYouAskKey(row.ask))}
+        decline={onDeclineAccess}
+      />
+    ) : row.ask ? (
+      <MobileBotNeedsYouAskRow
+        ask={row.ask}
+        ownerOf={ownerOf}
+        now={now}
+        client={client}
+        disabled={disabled}
+        onOpenAsk={onOpenAsk}
+        onSkipFailed={showToast}
+        answerFor={answer}
+      />
+    ) : (
+      renderItem(
+        row.item!,
+        takesAnswers(row.item!)
+          ? (onOpen) => (
+              <ItemAskAnswers
+                item={row.item!}
+                answer={answer(needsYouItemKey(row.item!))}
+                {...{ onOpen, client, hostName, disabled }}
+              />
+            )
+          : undefined
+      )
+    )
+  // One card per ask: under a hairline alone, one ask's answers read as the next one's.
+  const cardRows = [
+    ...fold.ordered
+      .filter((row) => shown.has(row.key))
+      .map((row) => (
+        <View key={row.key} style={styles.card}>
+          {drawRow(row)}
+        </View>
+      )),
+    fold.hidden > 0 ? (
+      <View key="more" style={styles.card}>
+        <ListRow
+          title={t('bots.items.group.showMore', 'Show {{count}} more', { count: fold.hidden })}
+          leading={<View />}
+          onPress={() => setExpanded(true)}
+        />
+      </View>
+    ) : null
+  ]
+  const cards = useMovingRows(cardRows, { guarded: !folded })
   return (
     <>
       <SectionHeader
         title={botItemStatusName('needs_you', t)}
-        count={botNeedsYouCount(asks.length, unanswered.length)}
-        accessibilityLabel={`${botItemStatusName('needs_you', t)} ${botNeedsYouCount(asks.length, unanswered.length)}`}
+        count={count || undefined}
+        accessibilityLabel={`${botItemStatusName('needs_you', t)} ${count}`}
         variant="prominent"
         expanded={!folded}
         onToggle={() => setFolded(!folded)}
@@ -209,82 +280,33 @@ export function MobileBotNeedsYouGroup({
       {folded || disabled ? null : (
         <VisibleWorkerApprovals rows={rows} shown={shown} scope={workerApprovals} />
       )}
-      {folded ? null : (
-        // One card per ask: under a hairline alone, one ask's answers read as the next one's.
-        <ListGroup cards>
-          {[
-            ...fold.ordered
-              .filter((row) => shown.has(row.key))
-              .map((row) =>
-                row.ask?.open && 'connectors' in row.ask.open ? (
-                  <ConnectorsAskRow
-                    key={row.key}
-                    needs={row.ask.open.connectors}
-                    disabled={disabled}
-                    onOpen={() => onOpenAsk(row.ask!)}
-                  />
-                ) : row.ask?.open && 'pairedAsk' in row.ask.open ? (
-                  <PairedAskRow
-                    key={row.key}
-                    ask={row.ask}
-                    card={row.ask.open.pairedAsk.card}
-                    botName={botName}
-                    now={now}
-                    disabled={disabled}
-                    onOpen={row.ask.open.pairedAsk.home ? () => onOpenAsk(row.ask!) : null}
-                  />
-                ) : row.ask?.open && 'access' in row.ask.open ? (
-                  <AccessAskRow
-                    key={row.key}
-                    request={row.ask.open.access}
-                    now={now}
-                    disabled={disabled}
-                    onOpen={() => onOpenAsk(row.ask!)}
-                    answer={answer(needsYouAskKey(row.ask))}
-                    decline={onDeclineAccess}
-                  />
-                ) : row.ask ? (
-                  <MobileBotNeedsYouAskRow
-                    key={row.key}
-                    ask={row.ask}
-                    ownerOf={ownerOf}
-                    now={now}
-                    client={client}
-                    disabled={disabled}
-                    onOpenAsk={onOpenAsk}
-                    onSkipFailed={showToast}
-                    answerFor={answer}
-                  />
-                ) : (
-                  renderItem(
-                    row.item!,
-                    takesAnswers(row.item!)
-                      ? (onOpen) => (
-                          <ItemAskAnswers
-                            item={row.item!}
-                            answer={answer(needsYouItemKey(row.item!))}
-                            {...{ onOpen, client, hostName, disabled }}
-                          />
-                        )
-                      : undefined
-                  )
-                )
-              ),
-            ...(fold.hidden > 0
-              ? [
-                  <ListRow
-                    key="more"
-                    title={t('bots.items.group.showMore', 'Show {{count}} more', {
-                      count: fold.hidden
-                    })}
-                    leading={<View />}
-                    onPress={() => setExpanded(true)}
-                  />
-                ]
-              : [])
-          ]}
-        </ListGroup>
-      )}
+      <MovingRows taps>
+        {folded ? null : (
+          <View
+            key="cards"
+            style={styles.cards}
+            onLayout={({ nativeEvent: { layout } }) => {
+              if (height.current !== null && height.current !== layout.height) {
+                list?.resized()
+              }
+              height.current = layout.height
+            }}
+          >
+            {cards}
+          </View>
+        )}
+      </MovingRows>
     </>
   )
 }
+
+const stylesSheet = themedStyleSheet((colors) => ({
+  // Each card carries the gap below it, so one that closes takes it along.
+  cards: { marginBottom: -spacing.sm },
+  card: {
+    marginBottom: spacing.sm,
+    borderRadius: radii.surface,
+    backgroundColor: colors.sheetGroup,
+    overflow: 'hidden'
+  }
+}))

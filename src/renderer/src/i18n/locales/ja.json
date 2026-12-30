@@ -1855,6 +1855,8 @@
     "automaticUpdates": {
       "title": "アップデートの動作",
       "description": "バックグラウンドで更新を確認するか、対象の更新を自動インストールするか、更新を無効にするかを選択します。",
+      "serverTitle": "{{host}} を自動的に更新",
+      "serverDescription": "Orca が新しいバージョンをインストールし、何も実行されていないときだけ再起動します。",
       "saveFailed": "自動アップデートの設定を保存できませんでした。",
       "modeOff": "オフ",
       "modeNotify": "確認",
@@ -26968,11 +26970,8 @@
       "retry": "再試行",
       "done": "完了",
       "title": "閲覧データをインポート",
-      "subtitle": "内蔵ブラウザに取り込むデータを選択",
-      "fromLabel": "インポート元",
       "noBrowsers": "このデバイスに対応ブラウザが見つかりませんでした。",
       "detectingBrowsers": "インストール済みのブラウザを検索中…",
-      "fromFile": "Cookie ファイル…",
       "cancel": "キャンセル",
       "importing": "インポート中…",
       "submit": "インポート",
@@ -27007,8 +27006,6 @@
         "writeRejected_other": "{{count}} 件の Cookie をセッションに書き込めませんでした。"
       },
       "actionShort": "インポート",
-      "completeSubtitle": "{{browser}} のインポート概要",
-      "completeSubtitleGeneric": "以下のインポート結果を確認してください",
       "status": {
         "success": "インポート済み",
         "warning": "警告付きでインポート済み",
@@ -36483,8 +36480,8 @@
       "itsMe": {
         "title": "Microsoft アカウントを接続",
         "why": "ボットが Teams であなたを認識できるように",
-        "which": "「It’s me」を押した会社の Teams で使っているアカウントでサインインしてください。Orca アカウントにリンクされます。",
-        "again": "「It’s me」は 1 回だけ、10 分間有効です。Teams でもう一度押してください。",
+        "which": "「Link Orca account」を押した会社の Teams で使っているアカウントでサインインしてください。Orca アカウントにリンクされます。",
+        "again": "「Link Orca account」ボタンは 1 回だけ、10 分間有効です。Teams でもう一度押してください。",
         "goBack": "Teams に戻って、もう一度依頼してください。",
         "done": "Microsoft アカウントを接続しました"
       },

@@ -8,9 +8,6 @@ export const mobileSessionFrameStylesSheet = themedStyleSheet((colors) => ({
     flex: 1,
     backgroundColor: colors.chatCanvas
   },
-  kavInner: {
-    flex: 1
-  },
   sessionContentRow: {
     flex: 1,
     flexDirection: 'row'

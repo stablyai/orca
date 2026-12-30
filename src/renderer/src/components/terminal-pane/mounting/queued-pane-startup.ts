@@ -1,6 +1,6 @@
 import type { PtyPaneStartup } from '../pty-connection/startup/pty-pane-startup'
 
-export function paneOwnsQueuedStartup(
+function paneOwnsQueuedStartup(
   paneStartup: PtyPaneStartup | null | undefined,
   queuedStartup: PtyPaneStartup | null | undefined
 ): boolean {
