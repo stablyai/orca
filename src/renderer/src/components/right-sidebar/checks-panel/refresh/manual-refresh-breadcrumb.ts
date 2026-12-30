@@ -1,5 +1,5 @@
 import { useAppStore } from '@/store/index'
-import type { HostedReviewProvider } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
+import type { HostedReviewProvider } from '#shared/source-control/hosted-review/hosted-review-contracts'
 import { recordChecksPanelPRRefreshBreadcrumb } from './checks-panel-pr-refresh-breadcrumb'
 import type { ChecksPanelGroups } from '../panel/panel-groups'
 

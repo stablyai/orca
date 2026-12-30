@@ -2,14 +2,14 @@ import { useEffect, useSyncExternalStore } from 'react'
 import { recomputeOn } from '@/lib/recompute-on'
 import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   createNativeChatRestartStore,
   type NativeChatRestartStore
 } from './native-chat-restart-runtime-store'
 import { localNativeChatRestartStore } from './native-chat-resume-on-restart-store'
 import { isResumeRunSessionStarting } from '../runs/native-chat-resume-run'
-import { createListenerSet } from '../../../../../shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 const stores = new Map<string, NativeChatRestartStore>()
