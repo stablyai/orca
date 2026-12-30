@@ -144,6 +144,23 @@ describe('rich markdown soft breaks', () => {
     })
   })
 
+  it('keeps the space that Chromium shows at the end of a line, before a hard break', async () => {
+    await withEditor('one  \ntwo\n', (editor) => {
+      editor.commands.setTextSelection(positionAfter(editor, 'one'))
+      const text = editor.view.dom.querySelector('p')?.firstChild
+      if (!text) {
+        throw new Error('expected the paragraph text node')
+      }
+      // A plain space would not show there, and the next key would drop it.
+      text.nodeValue = 'one\u00a0'
+      expect(readBack(editor, { node: text, offset: 4 }).content).toEqual([
+        { type: 'text', text: 'one\u00a0' },
+        { type: 'hardBreak' },
+        { type: 'text', text: 'two' }
+      ])
+    })
+  })
+
   it('keeps the soft breaks when a change spanning two paragraphs is read back', async () => {
     await withEditor('alpha one\nbeta two\n\nsecond para\nmore here\n', (editor) => {
       const { doc } = editor.state
