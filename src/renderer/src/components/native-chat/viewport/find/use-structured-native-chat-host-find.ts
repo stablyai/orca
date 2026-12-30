@@ -51,6 +51,7 @@ export function useStructuredNativeChatHostFind(
     historyWindow: {
       open: NativeChatHostFind['openAt']
       shown: boolean
+      endIsFixed: boolean
       returnToLive: () => void
     }
   },
@@ -111,7 +112,7 @@ export function useStructuredNativeChatHostFind(
   const localFallback = !isFindOpen || (answered ? !response.available : unknown)
   const drawnMode = localFallback ? 'turkish-i' : (foldSearchVariants ?? false)
   const { journalItems: items, liveJournalItems: liveItems } = chat
-  const { open: openAt, returnToLive, shown } = chat.historyWindow
+  const { open: openAt, returnToLive, shown, endIsFixed } = chat.historyWindow
   return useMemo(
     () => ({
       search,
@@ -121,11 +122,13 @@ export function useStructuredNativeChatHostFind(
       items,
       liveItems,
       windowEnd: shown ? items.findLast(nativeChatFindIsSettled)?.itemId : undefined,
+      windowEndIsFixed: endIsFixed,
       openAt,
       returnToLive
     }),
     [
       drawnMode,
+      endIsFixed,
       items,
       liveItems,
       localFallback,

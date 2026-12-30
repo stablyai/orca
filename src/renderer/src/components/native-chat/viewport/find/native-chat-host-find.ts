@@ -23,6 +23,8 @@ export type NativeChatHostFind = {
   liveItems: readonly AgentJournalRenderItem[]
   /** Last settled message in a detached page, where a match needs more context. */
   windowEnd?: string
+  /** No page holds that message with its replies, so a match there is selected as drawn. */
+  windowEndIsFixed?: boolean
   /** Shows a page around this hit in place of the live tail; false when it could not load. */
   openAt: (hit: NativeChatFindHit, signal?: AbortSignal) => Promise<boolean>
   /** Drops an older window, for a hit in the live tail. */

@@ -26,7 +26,7 @@ export type NativeChatFindHit = {
   itemId: string
   sequence: number
   /** Exclusive history cursor leaving room for replies after this hit; null reads the tail.
-   *  Absent when nothing follows, and from older hosts. */
+   *  Absent when no later message fits the hit's page, and from older hosts. */
   contextBefore?: number | null
   occurrence: number
   index: number

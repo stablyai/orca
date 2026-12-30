@@ -60,7 +60,12 @@ function startLanding(
 ): void {
   const landing: Landing = { ...hit, query, step: 'start' }
   landingRef.current = landing
-  if (!host || hit.itemId !== host.windowEnd || hit.contextBefore === undefined) {
+  if (
+    !host ||
+    hit.itemId !== host.windowEnd ||
+    host.windowEndIsFixed ||
+    hit.contextBefore === undefined
+  ) {
     settle()
     return
   }
@@ -125,6 +130,7 @@ export function useNativeChatHostFind({
   const itemOf = useMemo(() => new Map((items ?? []).map((item) => [item.itemId, item])), [items])
   const liveItems = host?.liveItems
   const windowEnd = host?.windowEnd
+  const windowEndIsFixed = host?.windowEndIsFixed
   const settled = useMemo(() => (liveItems ? nativeChatFindSettledKey(liveItems) : ''), [liveItems])
 
   const dropLanding = (): void => {
@@ -339,7 +345,11 @@ export function useNativeChatHostFind({
       stepRef.current?.abort()
       dropLanding()
       if (index !== -1) {
-        if (windowEnd && nativeChatFindEntryOf(drawnMatches[index]) === windowEnd) {
+        if (
+          windowEnd &&
+          !windowEndIsFixed &&
+          nativeChatFindEntryOf(drawnMatches[index]) === windowEnd
+        ) {
           const entry = current.result?.covered.find((row) => row.itemId === windowEnd)
           if (entry && entry.contextBefore !== undefined) {
             const globalIndex = nativeChatFindHostIndexAt(merge, next)
@@ -388,7 +398,19 @@ export function useNativeChatHostFind({
           }
         })
     },
-    [activePlace, current, drawn, drawnMatches, merge, query, range, request, search, windowEnd]
+    [
+      activePlace,
+      current,
+      drawn,
+      drawnMatches,
+      merge,
+      query,
+      range,
+      request,
+      search,
+      windowEnd,
+      windowEndIsFixed
+    ]
   )
 
   return merge

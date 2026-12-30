@@ -57,6 +57,8 @@ import type {
 } from './store/journal-sql-queued-messages'
 import type { JournalSqlItemRead, JournalSqlItemReadResult } from './history/journal-sql-item-reads'
 import type {
+  JournalFindContextRead,
+  JournalFindContextResult,
   JournalFindRowsRead,
   JournalFindRowsResult,
   JournalFindTextsRead,
@@ -75,6 +77,7 @@ import type { JournalAcpBackgroundTasksRead } from './provider-history/journal-d
 export type JournalSqlPointRead = {
   sessionId: string
   operation:
+    | JournalFindContextRead
     | JournalFindRowsRead
     | JournalFindTextsRead
     | { kind: 'mail-observation'; attempt: JournalMailAttempt }
@@ -141,6 +144,7 @@ export type JournalSqlPointRead = {
 }
 
 export type JournalSqlPointReadResult =
+  | JournalFindContextResult
   | JournalFindRowsResult
   | JournalFindTextsResult
   | { kind: 'mail-observation'; observation: JournalMailObservation }
