@@ -1,4 +1,5 @@
 // Identification and stray-root-file safety checks for multi-repo folder project task workspaces.
+import type { BigIntStats } from 'node:fs'
 import { lstat, readdir, readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
@@ -145,8 +146,14 @@ type FolderTaskRootExtraFilesResult =
 
 type ExpectedRole = 'git-member' | 'folder-member' | 'linked-entry' | 'container'
 
-function normalizeKey(relativePath: string, caseInsensitive: boolean): string {
-  return caseInsensitive ? relativePath.toLowerCase() : relativePath
+type ExpectedRootEntry = {
+  segments: string[]
+  role: ExpectedRole
+}
+
+type ExpectedRootIndex = {
+  exact: Map<string, ExpectedRole>
+  byLower: Map<string, ExpectedRootEntry[]>
 }
 
 function validRelativeSegments(relativePath: string): string[] | null {
@@ -160,17 +167,52 @@ function validRelativeSegments(relativePath: string): string[] | null {
   return segments
 }
 
-function addContainerAncestors(
-  expected: Map<string, ExpectedRole>,
-  segments: readonly string[],
-  caseInsensitive: boolean
+function registerExpectedEntry(
+  index: ExpectedRootIndex,
+  segments: string[],
+  role: ExpectedRole,
+  overwrite: boolean
 ): void {
-  for (let i = 1; i < segments.length; i += 1) {
-    const prefix = normalizeKey(segments.slice(0, i).join('/'), caseInsensitive)
-    if (!expected.has(prefix)) {
-      expected.set(prefix, 'container')
-    }
+  const rel = segments.join('/')
+  if (!overwrite && index.exact.has(rel)) {
+    return
   }
+  index.exact.set(rel, role)
+  const lower = rel.toLowerCase()
+  const existing = index.byLower.get(lower) ?? []
+  const filtered = existing.filter((entry) => entry.segments.join('/') !== rel)
+  filtered.push({ segments, role })
+  index.byLower.set(lower, filtered)
+}
+
+function addContainerAncestors(index: ExpectedRootIndex, segments: readonly string[]): void {
+  for (let i = 1; i < segments.length; i += 1) {
+    registerExpectedEntry(index, segments.slice(0, i), 'container', false)
+  }
+}
+
+function matchesFsIdentity(args: {
+  left: BigIntStats
+  right: BigIntStats
+  resolvedRoot: string
+  expectedLeafName: string
+  siblingEntryNames: ReadonlySet<string>
+}): boolean {
+  if (
+    args.left.ino !== 0n &&
+    args.right.ino !== 0n &&
+    args.left.dev === args.right.dev &&
+    args.left.ino === args.right.ino
+  ) {
+    return true
+  }
+  // Windows FAT/SMB volumes may report zero inodes; allow alternate casing only when no exact sibling exists.
+  return (
+    process.platform === 'win32' &&
+    !args.resolvedRoot.toLowerCase().startsWith('\\\\wsl') &&
+    (args.left.ino === 0n || args.right.ino === 0n) &&
+    !args.siblingEntryNames.has(args.expectedLeafName)
+  )
 }
 
 async function inspectOrcaDir(
@@ -269,17 +311,18 @@ export async function inspectFolderTaskRootExtraFiles(args: {
 async function readTaskFolderManifest(
   resolvedRoot: string
 ): Promise<
-  { kind: 'ok'; manifestAllowed: boolean; linkedRootEntries: string[] } | { kind: 'unreadable' }
+  | { kind: 'ok'; manifestStat: BigIntStats | null; linkedRootEntries: string[] }
+  | { kind: 'unreadable' }
 > {
   const manifestPath = path.join(resolvedRoot, '.orca-task-folder.json')
-  const manifestStat = await lstat(manifestPath).catch((error: unknown) =>
+  const manifestStat = await lstat(manifestPath, { bigint: true }).catch((error: unknown) =>
     isFileMissing(error) ? 'missing' : null
   )
   if (manifestStat === null) {
     return { kind: 'unreadable' }
   }
   if (manifestStat === 'missing') {
-    return { kind: 'ok', manifestAllowed: false, linkedRootEntries: [] }
+    return { kind: 'ok', manifestStat: null, linkedRootEntries: [] }
   }
   if (manifestStat.isSymbolicLink() || !manifestStat.isFile()) {
     return { kind: 'unreadable' }
@@ -288,16 +331,15 @@ async function readTaskFolderManifest(
   if (!manifestState) {
     return { kind: 'unreadable' }
   }
-  return { kind: 'ok', manifestAllowed: true, linkedRootEntries: manifestState.linkedRootEntries }
+  return { kind: 'ok', manifestStat, linkedRootEntries: manifestState.linkedRootEntries }
 }
 
 function buildExpectedRootEntries(
   resolvedRoot: string,
   members: readonly TaskFolderMemberCheckout[],
-  linkedRootEntries: readonly string[],
-  caseInsensitive: boolean
-): Map<string, ExpectedRole> | null {
-  const expected = new Map<string, ExpectedRole>()
+  linkedRootEntries: readonly string[]
+): ExpectedRootIndex | null {
+  const expected: ExpectedRootIndex = { exact: new Map(), byLower: new Map() }
   for (const member of members) {
     const resolvedCheckout = path.resolve(member.checkoutPath)
     if (!isCanonicalPathContained(resolvedCheckout, resolvedRoot)) {
@@ -311,57 +353,137 @@ function buildExpectedRootEntries(
     if (!areWorktreePathsEqual(expectedPath, resolvedCheckout)) {
       return null
     }
-    const key = normalizeKey(segments.join('/'), caseInsensitive)
-    expected.set(key, member.kind === 'git' ? 'git-member' : 'folder-member')
-    addContainerAncestors(expected, segments, caseInsensitive)
+    registerExpectedEntry(
+      expected,
+      segments,
+      member.kind === 'git' ? 'git-member' : 'folder-member',
+      true
+    )
+    addContainerAncestors(expected, segments)
   }
   for (const linked of linkedRootEntries) {
     const segments = validRelativeSegments(linked)
     if (!segments) {
       continue
     }
-    const key = normalizeKey(segments.join('/'), caseInsensitive)
-    if (!expected.has(key)) {
-      expected.set(key, 'linked-entry')
-      addContainerAncestors(expected, segments, caseInsensitive)
-    }
+    registerExpectedEntry(expected, segments, 'linked-entry', false)
+    addContainerAncestors(expected, segments)
   }
   return expected
 }
 
-async function classifyRootEntry(args: {
+async function resolveExpectedRole(args: {
+  resolvedRoot: string
   rel: string
+  entryStat: BigIntStats
+  expected: ExpectedRootIndex
+  siblingEntryNames: ReadonlySet<string>
+}): Promise<ExpectedRole | undefined> {
+  const exactRole = args.expected.exact.get(args.rel)
+  if (exactRole) {
+    return exactRole
+  }
+  const candidates = args.expected.byLower.get(args.rel.toLowerCase())
+  if (!candidates) {
+    return undefined
+  }
+  for (const candidate of candidates) {
+    const candidatePath = path.join(args.resolvedRoot, ...candidate.segments)
+    const candidateStat = await lstat(candidatePath, { bigint: true }).catch(() => null)
+    if (
+      candidateStat &&
+      matchesFsIdentity({
+        left: args.entryStat,
+        right: candidateStat,
+        resolvedRoot: args.resolvedRoot,
+        expectedLeafName: candidate.segments.at(-1)!,
+        siblingEntryNames: args.siblingEntryNames
+      })
+    ) {
+      return candidate.role
+    }
+  }
+  return undefined
+}
+
+async function handleRootMetadataEntry(args: {
+  resolvedRoot: string
+  entryName: string
   fullPath: string
+  entryStat: BigIntStats
+  manifestStat: BigIntStats | null
+  siblingEntryNames: ReadonlySet<string>
+  stray: string[]
+  signal: AbortSignal | undefined
+}): Promise<'handled' | 'not-metadata' | 'unreadable'> {
+  const { resolvedRoot, entryName, fullPath, entryStat, manifestStat, siblingEntryNames } = args
+  if (manifestStat !== null && entryName.toLowerCase() === '.orca-task-folder.json') {
+    const sameManifest =
+      entryName === '.orca-task-folder.json' ||
+      matchesFsIdentity({
+        left: entryStat,
+        right: manifestStat,
+        resolvedRoot,
+        expectedLeafName: '.orca-task-folder.json',
+        siblingEntryNames
+      })
+    return sameManifest ? 'handled' : 'not-metadata'
+  }
+  if (entryName.toLowerCase() === '.orca') {
+    let isCanonicalOrca = entryName === '.orca'
+    if (!isCanonicalOrca) {
+      const canonicalStat = await lstat(path.join(resolvedRoot, '.orca'), { bigint: true }).catch(
+        () => null
+      )
+      isCanonicalOrca =
+        canonicalStat !== null &&
+        matchesFsIdentity({
+          left: entryStat,
+          right: canonicalStat,
+          resolvedRoot,
+          expectedLeafName: '.orca',
+          siblingEntryNames
+        })
+    }
+    if (!isCanonicalOrca) {
+      return 'not-metadata'
+    }
+    return (await inspectOrcaDir(fullPath, args.stray, args.signal)) === 'unreadable'
+      ? 'unreadable'
+      : 'handled'
+  }
+  return 'not-metadata'
+}
+
+function classifyRootEntry(args: {
+  rel: string
+  entryStat: BigIntStats
   role: ExpectedRole | undefined
   queue: string[]
   stray: string[]
-}): Promise<'ok' | 'unreadable'> {
-  const { rel, fullPath, role, queue, stray } = args
-  const entryStat = await lstat(fullPath).catch(() => null)
-  if (!entryStat) {
-    return 'unreadable'
-  }
+}): void {
+  const { rel, entryStat, role, queue, stray } = args
   const strayLabel = entryStat.isDirectory() && !entryStat.isSymbolicLink() ? `${rel}/` : rel
   if (role === 'git-member') {
     if (entryStat.isSymbolicLink() || !entryStat.isDirectory()) {
       stray.push(rel)
     }
-    return 'ok'
+    return
   }
   if (role === 'folder-member') {
     if (!entryStat.isSymbolicLink()) {
       stray.push(strayLabel)
     }
-    return 'ok'
+    return
   }
   if (role === 'linked-entry') {
     const safeLink =
       entryStat.isSymbolicLink() ||
-      (process.platform === 'win32' && entryStat.isFile() && entryStat.nlink > 1)
+      (process.platform === 'win32' && entryStat.isFile() && entryStat.nlink > 1n)
     if (!safeLink) {
       stray.push(strayLabel)
     }
-    return 'ok'
+    return
   }
   if (role === 'container') {
     if (entryStat.isSymbolicLink() || !entryStat.isDirectory()) {
@@ -369,10 +491,9 @@ async function classifyRootEntry(args: {
     } else {
       queue.push(rel)
     }
-    return 'ok'
+    return
   }
   stray.push(strayLabel)
-  return 'ok'
 }
 
 async function walkTaskFolderRoot(
@@ -382,7 +503,7 @@ async function walkTaskFolderRoot(
 ): Promise<FolderTaskRootExtraFilesResult> {
   throwIfWorkspaceCleanupScanAborted(signal)
   const resolvedRoot = path.resolve(taskFolderRoot)
-  const rootStat = await lstat(resolvedRoot).catch(() => null)
+  const rootStat = await lstat(resolvedRoot, { bigint: true }).catch(() => null)
   if (!rootStat || rootStat.isSymbolicLink() || !rootStat.isDirectory()) {
     return { kind: 'unreadable' }
   }
@@ -392,15 +513,7 @@ async function walkTaskFolderRoot(
     return { kind: 'unreadable' }
   }
 
-  const caseInsensitive =
-    process.platform === 'darwin' ||
-    (process.platform === 'win32' && !resolvedRoot.toLowerCase().startsWith('\\\\wsl'))
-  const expected = buildExpectedRootEntries(
-    resolvedRoot,
-    members,
-    manifest.linkedRootEntries,
-    caseInsensitive
-  )
+  const expected = buildExpectedRootEntries(resolvedRoot, members, manifest.linkedRootEntries)
   if (!expected) {
     return { kind: 'unreadable' }
   }
@@ -417,6 +530,7 @@ async function walkTaskFolderRoot(
     if (!entries) {
       return { kind: 'unreadable' }
     }
+    const siblingEntryNames = new Set(entries.map((entry) => entry.name))
     for (const entry of entries) {
       throwIfWorkspaceCleanupScanAborted(signal)
       visited += 1
@@ -426,26 +540,36 @@ async function walkTaskFolderRoot(
       }
       const rel = currentRel ? `${currentRel}/${entry.name}` : entry.name
       const fullPath = path.join(currentDir, entry.name)
-      const lowerName = entry.name.toLowerCase()
-      if (currentRel === '' && lowerName === '.orca-task-folder.json' && manifest.manifestAllowed) {
-        continue
-      }
-      if (currentRel === '' && lowerName === '.orca') {
-        if ((await inspectOrcaDir(fullPath, stray, signal)) === 'unreadable') {
-          return { kind: 'unreadable' }
-        }
-        continue
-      }
-      const status = await classifyRootEntry({
-        rel,
-        fullPath,
-        role: expected.get(normalizeKey(rel, caseInsensitive)),
-        queue,
-        stray
-      })
-      if (status === 'unreadable') {
+      const entryStat = await lstat(fullPath, { bigint: true }).catch(() => null)
+      if (!entryStat) {
         return { kind: 'unreadable' }
       }
+      if (currentRel === '') {
+        const metaStatus = await handleRootMetadataEntry({
+          resolvedRoot,
+          entryName: entry.name,
+          fullPath,
+          entryStat,
+          manifestStat: manifest.manifestStat,
+          siblingEntryNames,
+          stray,
+          signal
+        })
+        if (metaStatus === 'unreadable') {
+          return { kind: 'unreadable' }
+        }
+        if (metaStatus === 'handled') {
+          continue
+        }
+      }
+      const role = await resolveExpectedRole({
+        resolvedRoot,
+        rel,
+        entryStat,
+        expected,
+        siblingEntryNames
+      })
+      classifyRootEntry({ rel, entryStat, role, queue, stray })
     }
   }
 

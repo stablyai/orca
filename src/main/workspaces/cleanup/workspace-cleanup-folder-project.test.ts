@@ -822,4 +822,40 @@ describe('automatic workspace cleanup for multi-repo folder project workspaces (
         ?.evaluation
     ).toEqual({ action: 'delete', reason: 'inactive' })
   })
+
+  it('keeps the whole folder workspace when a workspace terminal survives best-effort PTY teardown', async () => {
+    const fx = await createFolderProjectFixture({
+      foregroundById: new Map([['stubborn-pty', 'zsh']]),
+      hasChildrenById: new Map([['stubborn-pty', false]])
+    })
+    await squashMergeBranchIntoOriginMain(
+      fx.repoA.path,
+      fx.repoACheckout,
+      'feat/task-1',
+      'feature-a.txt'
+    )
+    advanceClockBy(2 * 60 * 60 * 1000)
+
+    // Idle shell PTY passes beforePtyStop, but stays present in provider inventory after teardown.
+    fx.setProcesses([
+      {
+        id: 'stubborn-pty',
+        worktreeId: fx.taskWorktreeId,
+        title: 'zsh',
+        cwd: fx.repoBCheckout
+      }
+    ])
+
+    const run = await fx.runner.runNow('cli')
+    expect(run.counts).toEqual({ removed: 0, archived: 0, kept: 1, failed: 0 })
+    expect(run.rows.find((row) => row.worktreeId === fx.taskWorktreeId)).toMatchObject({
+      outcome: 'kept',
+      keepCause: 'terminal-running',
+      keptOnRecheck: true
+    })
+    expect((await lstat(fx.taskFolderRoot)).isDirectory()).toBe(true)
+    expect((await lstat(fx.repoACheckout)).isDirectory()).toBe(true)
+    expect((await lstat(fx.repoBCheckout)).isDirectory()).toBe(true)
+    expect(fx.metaById[fx.taskWorktreeId]).toBeDefined()
+  })
 })

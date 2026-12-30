@@ -65,13 +65,17 @@ function formatKeepDetail(
   if (cause === 'extra-root-files' && details.extraRootFiles) {
     return formatWorkspaceCleanupFileSamples(details.extraRootFiles)
   }
-  if (cause === 'ignored-files' && details.ignoredFiles) {
-    return (
-      formatWorkspaceCleanupFileSamples(details.ignoredFiles) ??
-      (details.blockingRepos?.length
-        ? formatWorkspaceCleanupBlockingRepos(details.blockingRepos)
-        : null)
-    )
+  if (cause === 'ignored-files') {
+    const repos = details.blockingRepos?.length
+      ? formatWorkspaceCleanupBlockingRepos(details.blockingRepos)
+      : null
+    const files = details.ignoredFiles
+      ? formatWorkspaceCleanupFileSamples(details.ignoredFiles)
+      : null
+    if (repos && files) {
+      return `${repos} (${files})`
+    }
+    return files ?? repos
   }
   return details.blockingRepos?.length
     ? formatWorkspaceCleanupBlockingRepos(details.blockingRepos)

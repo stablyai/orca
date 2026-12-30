@@ -9,7 +9,7 @@ import {
 } from '../../../../../../shared/workspace-cleanup/workspace-cleanup-policy'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
 import { isSameRepoRow } from '@/store/repos/repo-host-identity'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import {
@@ -32,6 +32,7 @@ import {
   getRepositoryWorkspaceCleanupSearchEntry,
   resolveRepoWorkspaceCleanupOwner
 } from './repository-workspace-cleanup-search'
+import { isRepoEligibleForWorkspaceCleanupSettings } from './repository-workspace-cleanup-eligibility'
 import { isFolderRepo } from '../../../../../../shared/repository/repo-kind'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { matchesSettingsSearch } from '../../search/settings-search'
@@ -69,6 +70,7 @@ export function RepositoryWorkspaceCleanupSection({
   const t = useTranslate()
   const searchQuery = useAppStoreKey('settingsSearchQuery')
   const settings = useAppStoreKey('settings')
+  const repoWorktrees = useAppStoreEntry('worktreesByRepo', isFolderRepo(repo) ? repo.id : null)
   const updateSettings = appStoreActions.updateSettings
   const owner = resolveRepoWorkspaceCleanupOwner(repo)
   const target = owner ?? { kind: 'local' as const }
@@ -132,12 +134,15 @@ export function RepositoryWorkspaceCleanupSection({
 
   // Cleanup never removes plain non-Git folder projects or unmigrated SSH hosts, and a paired
   // browser reads its own settings rather than the global rules of the host it pairs with.
-  const plainFolderProject =
-    isFolderRepo(repo) && !project?.members?.some((member) => member.kind === 'git')
+  const folderProjectIneligible = !isRepoEligibleForWorkspaceCleanupSettings({
+    repo,
+    project,
+    repoWorktrees
+  })
   if (
     !owner ||
     hostRules.state !== 'ready' ||
-    plainFolderProject ||
+    folderProjectIneligible ||
     isWebClientLocation() ||
     !(forceVisible || matchesSettingsSearch(searchQuery, entry))
   ) {

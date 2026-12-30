@@ -35,11 +35,18 @@ import type { WorkspaceCleanupWorkspace } from './workspace-cleanup-run-evidence
 import type { BotAutomationIndex } from './scan/workspace-cleanup-bot-holds'
 import { isFullGitObjectId } from '../../git/refs/resolution/commit-object-ref'
 import { mayWorktreeWorkStartDistro } from '../../git/worktrees/catalog/worktree-list-from-records'
+import {
+  confirmedStoppedDistro,
+  distroKeptStopped
+} from '../../git/worktrees/catalog/worktree-stopped-distro'
 import type { VerifiedMergedBranchHead } from '../../git/worktrees/worktree-operation-options'
 import { worktreeBaseRefFamily } from '../../../shared/worktree/base-refs/base-ref'
 import { readWorktreeMetaForHost } from '../../persistence/host-qualified-worktree-meta'
 import { openWorkElsewhereBlocker, readCleanupOpenWork } from './workspace-cleanup-open-work'
-import { readWorkspaceCleanupRemovalEvidence } from './workspace-cleanup-terminal-activity'
+import {
+  readWorkspaceCleanupPostTeardownEvidence,
+  readWorkspaceCleanupRemovalEvidence
+} from './workspace-cleanup-terminal-activity'
 import {
   evaluateWithCleanupBlocker,
   withCleanupHostBlockers
@@ -142,20 +149,67 @@ async function assertUnattendedDistrosAwake(
   initialMembers: readonly TaskFolderMemberCheckout[] | undefined,
   isFolderProject: boolean
 ): Promise<void> {
-  const targets = isFolderProject
-    ? [
-        workspace.repo.path,
-        workspace.ref.path,
-        ...(initialMembers ?? [])
-          .filter((member) => member.kind === 'git')
-          .map((member) => member.sourcePath)
-      ]
-    : [workspace.repo.path]
-  for (const targetPath of targets) {
-    const held = await mayWorktreeWorkStartDistro(targetPath)
-    if (held) {
-      throw new WorkspaceCleanupHold(held === 'stopped' ? 'wsl-stopped' : 'git-unknown')
+  if (isFolderProject) {
+    // Non-Git folder roots use the filesystem distro guard; Git-record probing fails on non-Git paths.
+    for (const folderPath of [workspace.repo.path, workspace.ref.path]) {
+      if (await distroKeptStopped(folderPath)) {
+        const stopped = await confirmedStoppedDistro(folderPath)
+        throw new WorkspaceCleanupHold(stopped ? 'wsl-stopped' : 'git-unknown')
+      }
     }
+    const gitMemberSourcePaths = (initialMembers ?? [])
+      .filter((member) => member.kind === 'git')
+      .map((member) => member.sourcePath)
+    for (const repoPath of gitMemberSourcePaths) {
+      const held = await mayWorktreeWorkStartDistro(repoPath)
+      if (held) {
+        throw new WorkspaceCleanupHold(held === 'stopped' ? 'wsl-stopped' : 'git-unknown')
+      }
+    }
+    return
+  }
+  const held = await mayWorktreeWorkStartDistro(workspace.repo.path)
+  if (held) {
+    throw new WorkspaceCleanupHold(held === 'stopped' ? 'wsl-stopped' : 'git-unknown')
+  }
+}
+
+async function assertFolderTerminalsStoppedAfterTeardown(args: {
+  isFolderProject: boolean
+  runtime: OrcaRuntimeService
+  store: RuntimeStore
+  workspace: WorkspaceCleanupWorkspace
+  hostId: ExecutionHostId
+  now: () => number
+  signal: AbortSignal | undefined
+}): Promise<void> {
+  if (!args.isFolderProject) {
+    return
+  }
+  const { worktreeId, path } = args.workspace.ref
+  const members = readWorktreeMetaForHost(args.store, worktreeId, args.hostId)?.taskFolderMembers
+  const evidence = await readWorkspaceCleanupPostTeardownEvidence(
+    args.runtime,
+    args.runtime.parts.overview,
+    worktreeId,
+    listFolderTaskCleanupPaths(path, members)
+  )
+  assertCleanupRunning(args.signal)
+  if (!evidence) {
+    throw new WorkspaceCleanupHold('terminal-unknown')
+  }
+  const evaluation = evaluateWithCleanupBlocker(
+    withCleanupHostBlockers(
+      args.workspace.input,
+      evidence.summary,
+      readCleanupSession(args.store, args.runtime, worktreeId)
+    ),
+    evidence.terminalBlocker,
+    args.workspace.policy,
+    args.now()
+  )
+  if (evaluation.action === 'keep') {
+    throw new WorkspaceCleanupHold(evaluation.cause)
   }
 }
 
@@ -371,6 +425,15 @@ export async function deleteCheckedWorkspace(args: {
           blocker === 'active-workspace' ? blocker : 'terminal-unknown'
         )
       }
+      await assertFolderTerminalsStoppedAfterTeardown({
+        isFolderProject,
+        runtime,
+        store,
+        workspace,
+        hostId,
+        now,
+        signal
+      })
       await recheckFolderTaskRoot()
     }
     if (recheck.action === 'archive') {

@@ -187,6 +187,7 @@ const WORKSPACE_CLEANUP_CONCRETE_RISK_BLOCKERS = [
   'ignored-files',
   'dirty-editor-buffer',
   'unpushed-commits',
+  'extra-root-files',
   'bot-work-active',
   'bot-workspace-shared',
   'bot-storage-unverified'

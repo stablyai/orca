@@ -114,4 +114,59 @@ describe('workspace cleanup CLI formatting for multi-repo folder workspaces', ()
     expect(out).toContain('unpushed commits: repo-b (merged)')
     expect(out).toContain('extra files in workspace root: notes.txt (merged); found on re-check')
   })
+
+  it('shows blocking repositories alongside capped ignored-file samples in preview and run output', () => {
+    const ignoredFiles = {
+      count: 4,
+      samplePaths: ['repo-a/.env', 'repo-a/.env.local', 'repo-a/cache.tmp'],
+      complete: true
+    }
+    const preview: WorkspaceCleanupPreview = {
+      evaluatedAt: 1_800_000_000_000,
+      rows: [
+        {
+          worktreeId: 'folder-1::/proj::workspace:55555555-5555-4555-8555-555555555555',
+          repoId: 'folder-1',
+          repoName: 'Multi-Repo Folder',
+          displayName: 'task-ignored',
+          branch: 'feat/ignored',
+          path: '/workspaces/task-ignored',
+          blockingRepos: ['repo-a', 'repo-b'],
+          ignoredFiles,
+          evaluation: { action: 'keep', cause: 'ignored-files', reason: 'merged' }
+        }
+      ]
+    }
+    const run: WorkspaceCleanupRun = {
+      id: 'run-ignored',
+      trigger: 'cli',
+      startedAt: 1_800_000_000_000,
+      finishedAt: 1_800_000_001_000,
+      counts: { removed: 0, archived: 0, kept: 1, failed: 0 },
+      freedBytes: 0,
+      rows: [
+        {
+          worktreeId: 'folder-1::/proj::workspace:55555555-5555-4555-8555-555555555555',
+          repoId: 'folder-1',
+          repoName: 'Multi-Repo Folder',
+          displayName: 'task-ignored',
+          branch: 'feat/ignored',
+          path: '/workspaces/task-ignored',
+          outcome: 'kept',
+          keepCause: 'ignored-files',
+          reason: 'merged',
+          blockingRepos: ['repo-a', 'repo-b'],
+          ignoredFiles
+        }
+      ]
+    }
+
+    const previewOut = formatWorkspaceCleanupPreview(preview)
+    expect(previewOut).toContain('repo-a, repo-b')
+    expect(previewOut).toContain('repo-a/.env, repo-a/.env.local, repo-a/cache.tmp +1')
+
+    const runOut = formatWorkspaceCleanupRun(run)
+    expect(runOut).toContain('repo-a, repo-b')
+    expect(runOut).toContain('repo-a/.env, repo-a/.env.local, repo-a/cache.tmp +1')
+  })
 })

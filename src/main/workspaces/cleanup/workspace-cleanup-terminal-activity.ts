@@ -249,3 +249,39 @@ export async function readWorkspaceCleanupRemovalEvidence(
       ]
   }
 }
+
+/** Post-teardown terminal verification for folder workspaces: any surviving PTY or unreadable state blocks deletion. */
+export async function readWorkspaceCleanupPostTeardownEvidence(
+  runtime: WorkspaceCleanupTerminalRuntime,
+  overview: Pick<WorkspaceOverviewPart, 'getWorktreePs'>,
+  worktreeId: string,
+  extraPaths?: readonly string[]
+): Promise<WorkspaceCleanupRemovalEvidence | null> {
+  const provider = runtime.parts.host.getLocalProvider()
+  if (!provider) {
+    return null
+  }
+  let ptyIds: Map<string, string | null>
+  try {
+    ptyIds = await listWorktreePtyIds(runtime, provider, worktreeId, extraPaths)
+  } catch {
+    return null
+  }
+  const ps = await overview.getWorktreePs(undefined, true, false, worktreeId).catch((error) => {
+    console.warn(
+      '[workspace-cleanup] worktree.ps unreadable after teardown; keeping workspace',
+      error
+    )
+    return null
+  })
+  const summary = ps?.worktrees.find(
+    (row) => row.worktreeId === worktreeId && summaryHostId(row) === LOCAL_EXECUTION_HOST_ID
+  )
+  if (!summary) {
+    return null
+  }
+  return {
+    summary,
+    terminalBlocker: ptyIds.size > 0 ? 'running-terminal' : null
+  }
+}

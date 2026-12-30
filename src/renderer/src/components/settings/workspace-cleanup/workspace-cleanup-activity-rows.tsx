@@ -25,10 +25,8 @@ import { useTranslate } from '@/i18n/use-translate'
 import type { WorkspaceCleanupRunRow } from '../../../../../shared/workspace-cleanup/workspace-cleanup-run'
 import type { WorkspaceCleanupKeepCause } from '../../../../../shared/workspace-cleanup/workspace-cleanup-evaluation'
 import { Button } from '../../ui/button'
-import { formatAtRiskLocalFileNames } from '@/lib/workspace/display/at-risk-local-files-label'
 import { WorkspaceCleanupMetadataText } from '@/components/workspace-cleanup/candidate-list/workspace-cleanup-metadata-chip'
-import { formatWorkspaceCleanupBlockingRepos } from '#shared/workspace-cleanup/workspace-cleanup-verdict-labels'
-import { formatCleanupKeepCause } from './workspace-cleanup-run-labels'
+import { formatCleanupKeepCause, formatCleanupKeepDetail } from './workspace-cleanup-run-labels'
 import {
   WorkspaceCleanupWorkspaceLine,
   workspaceCleanupRowKey
@@ -182,15 +180,7 @@ function KeptReason({ row }: { row: WorkspaceCleanupRunRow }): React.JSX.Element
   if (!row.keepCause) {
     return null
   }
-  const detail =
-    row.keepCause === 'ignored-files' && row.ignoredFiles
-      ? (formatAtRiskLocalFileNames(row.ignoredFiles, t) ??
-        (row.blockingRepos?.length ? formatWorkspaceCleanupBlockingRepos(row.blockingRepos) : null))
-      : row.keepCause === 'extra-root-files' && row.extraRootFiles
-        ? formatAtRiskLocalFileNames(row.extraRootFiles, t)
-        : row.blockingRepos?.length
-          ? formatWorkspaceCleanupBlockingRepos(row.blockingRepos)
-          : null
+  const detail = formatCleanupKeepDetail(row, t)
   const cause = formatCleanupKeepCause(row.keepCause, t)
   const label = detail
     ? t('components.settings.workspaceCleanup.keep.withDetail', '{{cause}} · {{detail}}', {

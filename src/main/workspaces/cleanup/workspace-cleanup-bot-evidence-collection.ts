@@ -213,25 +213,34 @@ export async function collectBotCleanupPreGitContext(args: {
           continue
         }
         const existing = merged.get(summaryId)
-        merged.set(
-          summaryId,
-          existing
-            ? {
-                ...existing,
-                hasActiveOrRetainedWorker:
-                  existing.hasActiveOrRetainedWorker || memberEvidence.hasActiveOrRetainedWorker,
-                hasBotDispatch: existing.hasBotDispatch || memberEvidence.hasBotDispatch,
-                botOwnedDispatch: existing.botOwnedDispatch || memberEvidence.botOwnedDispatch,
-                hasRemoteCoordinatorDispatch:
-                  existing.hasRemoteCoordinatorDispatch ||
-                  memberEvidence.hasRemoteCoordinatorDispatch,
-                dispatchIds: [...new Set([...existing.dispatchIds, ...memberEvidence.dispatchIds])]
-              }
-            : memberEvidence
-        )
+        if (!existing) {
+          merged.set(summaryId, memberEvidence)
+          continue
+        }
+        const hasActiveOrRetainedWorker =
+          existing.hasActiveOrRetainedWorker || memberEvidence.hasActiveOrRetainedWorker
+        const createdWorkerStartedAt =
+          existing.createdWorkerStartedAt === null
+            ? memberEvidence.createdWorkerStartedAt
+            : memberEvidence.createdWorkerStartedAt === null
+              ? existing.createdWorkerStartedAt
+              : Math.max(existing.createdWorkerStartedAt, memberEvidence.createdWorkerStartedAt)
+        merged.set(summaryId, {
+          ...existing,
+          createdWorkerStartedAt,
+          hasActiveOrRetainedWorker,
+          settled: !hasActiveOrRetainedWorker && (existing.settled || memberEvidence.settled),
+          hasBotDispatch: existing.hasBotDispatch || memberEvidence.hasBotDispatch,
+          botOwnedDispatch: existing.botOwnedDispatch || memberEvidence.botOwnedDispatch,
+          hasPendingQuestion: existing.hasPendingQuestion || memberEvidence.hasPendingQuestion,
+          hasUnreadReport: existing.hasUnreadReport || memberEvidence.hasUnreadReport,
+          hasRemoteCoordinatorDispatch:
+            existing.hasRemoteCoordinatorDispatch || memberEvidence.hasRemoteCoordinatorDispatch,
+          dispatchIds: [...new Set([...existing.dispatchIds, ...memberEvidence.dispatchIds])]
+        })
       }
     }
-    orchestrationSnapshot = { status: 'ok', byWorktreeId: merged }
+    orchestrationSnapshot = { ...rawOrchestrationSnapshot, byWorktreeId: merged }
   }
   // Read after the await so a bot or automation created during the orchestration read is seen.
   const bots = readBots()
