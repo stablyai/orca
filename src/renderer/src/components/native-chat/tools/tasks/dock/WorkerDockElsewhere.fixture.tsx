@@ -1,11 +1,11 @@
 import { useState } from 'react'
 import { defineFixture } from '../../../../../component-fixtures/component-fixture'
-import type { WorkerDockElsewhereEntry } from '../../../../../../../shared/orchestration/dock/worker-dock'
+import type { WorkerDockElsewhereEntry } from '#shared/orchestration/dock/worker-dock'
 import { NativeChatBackgroundTasksStatus } from '../NativeChatBackgroundTasksStatus'
 import { workerDockFixturePane } from './worker-dock-pane-fixture'
 import { RealComposer, running } from './worker-dock-stack-fixture'
 import type { WorkerDockRowView } from './WorkerDockRow'
-import type { AgentSessionBackgroundTask } from '../../../../../../../shared/agent-session/background-tasks/agent-session-background-task-wire'
+import type { AgentSessionBackgroundTask } from '#shared/agent-session/background-tasks/agent-session-background-task-wire'
 
 // Dev-only: a chat's island with delegated chats, at the narrowest pane, folded and open, with
 // and without its own workers.

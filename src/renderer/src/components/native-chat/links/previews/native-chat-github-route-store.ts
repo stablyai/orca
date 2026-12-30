@@ -1,11 +1,11 @@
 import { waitForPendingRepoSlugs } from '@/lib/workspace/catalog/repo-slug-index'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
-import type { HostAuthorityKey } from '../../../../../../shared/execution-host/host-authority'
-import type { GitHubIssueOrPRLink } from '../../../../../../shared/github/repositories/links'
+import type { Repo } from '#shared/repository/repo-types'
+import type { HostAuthorityKey } from '#shared/execution-host/host-authority'
+import type { GitHubIssueOrPRLink } from '#shared/github/repositories/links'
 import {
   githubHostFromIdentityKey,
   githubRepoIdentityKey
-} from '../../../../../../shared/github/repositories/repository-identity-key'
+} from '#shared/github/repositories/repository-identity-key'
 import {
   getRepoSlugCacheVersion,
   nextRepoSlugFailureRetryDelay,

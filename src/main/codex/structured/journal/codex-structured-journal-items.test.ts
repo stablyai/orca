@@ -18,7 +18,7 @@ import {
   messageFixture,
   target
 } from '../../../native-chat/agent-session-journal/writing/journal-sql-message.test-fixture'
-import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import { savedTurnTiming } from '../threads/codex-kept-turn-seeding'
 import { createCodexJournalTranslator } from './codex-structured-journal-translation'
 
@@ -504,10 +504,11 @@ it.each(['on its start', 'in a piece without a start'])(
   }
 )
 
-it('keeps the earlier HTTP failure when Codex exhausts stream retries in just that turn', () => {
+it.each([
+  'stream disconnected before completion: stream closed before response.completed',
+  'stream disconnected before completion: websocket closed by server before response.completed'
+])('keeps the earlier HTTP failure in just the turn that ends with %s', (disconnect) => {
   const { send, rows, translator } = textTurnRecorder()
-  const disconnect =
-    'stream disconnected before completion: stream closed before response.completed'
   const cause =
     'unexpected status 503 Service Unavailable: Audio processing is temporarily unavailable.'
   const retry = (status: number | null, additionalDetails: string, turnId = 'turn-1') =>

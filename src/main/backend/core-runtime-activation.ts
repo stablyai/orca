@@ -1,4 +1,5 @@
 import { recoverRestoredTerminals } from '../startup/pty-startup/reboot-recovery'
+import { stopQuitService } from '../startup/quit/quit-service-stop'
 import type { BackendCoreHost } from './core-runtime'
 import type { OrcadHandle } from '../orcad/serve-startup/orcad-start-contract'
 import type { BackendCoreProfileShutdown } from './core-profile-shutdown'
@@ -174,6 +175,7 @@ export async function activateBackendRuntime(
   if (birthProof) {
     void birthProof.then(() => applyHookSettings(agentHookServer, profileStore.getSettings()))
   }
+  const publishStatus = host.installDesktopAgentStatusPublisher?.(agentHookServer, registerCleanup)
   await startOrcadAgentHookServer(agentHookServer, {
     ...(isDesktop
       ? hookServerSettings(profileStore.getSettings(), () => activeRuntime)
@@ -299,7 +301,7 @@ export async function activateBackendRuntime(
     () => runtime.parts.tabs
   )
   registerCleanup(runtime.attachAgentStatusStore(agentHookServer))
-  host.installDesktopAgentStatusPublisher?.(runtime, agentHookServer, registerCleanup)
+  publishStatus?.(runtime)
 
   // Headless registration threads Store into persistence; account homes prefer client then host selection.
   // WSL has no host selection and keeps the desktop-prepared environment.
@@ -345,10 +347,11 @@ export async function activateBackendRuntime(
     runtime,
     profileStore,
     pairedEnvironments.sharedHosts,
-    registerCleanup
+    registerCleanup,
+    host.desktopProfile ? 'desktop' : 'serve'
   )
 
-  const bindHost = resolveOrcadBindHost(host.options.bind)
+  const bindHost = host.desktopProfile ? null : resolveOrcadBindHost(host.options.bind)
   const rpc = createOrcadRuntimeRpcServer(runtime, runtimeUserDataPath, host.options, bindHost)
   pairedEnvironments.bindRpc(rpc)
   runtime.parts.tabs.setAgentSenderPeerKey(() => rpc.getE2EEPublicKey())
@@ -394,7 +397,9 @@ export async function activateBackendRuntime(
   connector.connect()
   relay.start(rpc)
   startOrcadDesktopPushService(runtime, rpc)
-  console.error(`[orcad] ${describeOrcadBindExposure(bindHost)}`)
+  if (bindHost !== null) {
+    console.error(`[orcad] ${describeOrcadBindExposure(bindHost)}`)
+  }
 
   const readiness = await buildOrcadServeReadiness({
     options: host.options,
@@ -424,7 +429,18 @@ export async function activateBackendRuntime(
     registerCleanup
   })
   const codexRuntimeHome = accountLaunch?.codexRuntimeHome ?? null
-  const extra = { orcaAccount, stats, automations, getAdditionalCodexHomePaths }
-  host.exposeRuntime?.(runtime, profileStore, { ...extra, codexRuntimeHome })
+  const accountServices = accountLaunch?.services ?? null
+  const fenceCloudForRelaunch = (): void => {
+    stopQuitService('connector', connector.fence)
+    stopQuitService('phone relay', relay.stop)
+  }
+  const extra = {
+    orcaAccount,
+    stats,
+    automations,
+    getAdditionalCodexHomePaths,
+    fenceCloudForRelaunch
+  }
+  host.exposeRuntime?.(runtime, profileStore, { ...extra, codexRuntimeHome, accountServices })
   return { readiness }
 }

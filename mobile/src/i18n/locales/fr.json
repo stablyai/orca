@@ -709,6 +709,10 @@
       "contextCleared": "Contexte effacé",
       "plan": "Plan",
       "botCreated": "Bot créé",
+      "modelRequiresCliVersion": "{{model}} nécessite {{cli}} {{minVersion}} ou une version ultérieure.",
+      "modelRequiresNewerCli": "{{model}} nécessite une version plus récente de {{cli}}.",
+      "cliUpdatedSendAgain": "{{cli}} a été mis à jour. Renvoyez le message.",
+      "cliUpdatedNewChat": "{{cli}} a été mis à jour. Démarrez un nouveau chat pour utiliser la nouvelle version.",
       "stoppedManually": "Arrêté manuellement",
       "permissionDenied": "{{agent}} a refusé la permission. Voir les détails.",
       "safetyReviewApproved": "{{agent}} a approuvé cette action. Voir les détails.",
@@ -723,6 +727,7 @@
       "accountSwitchBothUnknown": "Ce tour se termine sur le compte précédent. Votre prochain message utilisera le compte sélectionné.",
       "accountNotMovedToUnknown": "Impossible de déplacer ce chat vers le compte sélectionné : {{reason}}",
       "modelFallback": "Claude a changé de modèle : {{from}} → {{to}}.",
+      "hook": "Hook : {{reason}}",
       "signIn": "Se connecter",
       "signInHint": "Ouvre un terminal sur l’ordinateur qui exécute ce chat",
       "forkedFrom": "Branche créée à partir de",
@@ -3634,7 +3639,9 @@
         "runningInstancesCheckFailed": "Impossible de vérifier si d’autres instances d’Orca sont en cours d’exécution. Orca reste ouvert. Réessayez. Si la vérification échoue toujours, fermez les autres instances d’Orca et les serveurs orca serve en arrière-plan, puis quittez Orca pour laisser la mise à jour s’installer à la fermeture. Rouvrez Orca ensuite.",
         "serveRestartPrepareFailed": "Impossible de préparer le redémarrage supervisé du serveur. Orca continue de fonctionner.",
         "serveNotSupervised": "Ce processus orca serve n’a pas été démarré par un superviseur compatible avec les mises à jour. Laissez-le tourner et mettez à jour Orca via son gestionnaire de services.",
-        "serveUpdateIncomplete": "La mise à jour du serveur ne s’est pas terminée : {{reason}}"
+        "serveUpdateIncomplete": "La mise à jour du serveur ne s’est pas terminée : {{reason}}",
+        "updateServerUnreachable": "Impossible de joindre le serveur de mise à jour. Réessayez dans quelques minutes.",
+        "releaseNotReady": "Aucune version plus récente n'est encore disponible pour cet appareil. Vérifiez à nouveau plus tard."
       }
     },
     "updateNotice": {
@@ -7301,6 +7308,7 @@
       "botPaused": "{{bot}} est en pause, donc Orca a ignoré cette exécution.",
       "earlierRunQueued": "Une exécution planifiée précédente attendait encore de démarrer, Orca a donc ignoré celle-ci.",
       "mailSenderNotConfirmed": "Un nouvel e-mail correspondait à cette règle, mais Orca n'a pas pu confirmer son expéditeur à partir des vérifications de Gmail, il a donc été ignoré.",
+      "chatMoveInProgress": "Le déplacement de cette discussion est en cours. Aucun message n’a été envoyé.",
       "sessionBusy": "Session occupée",
       "precheckDidNotExit": "La vérification préalable ne s'est pas terminée en {{seconds}} s.",
       "newWorkspaceDidNotStart": "Le nouvel espace de travail et son agent n'ont pas démarré en {{seconds}} s.",
@@ -11016,5 +11024,9 @@
       "update": "Mise à jour requise",
       "waking": "Réveil"
     }
+  },
+  "whatsNew": {
+    "title": "Nouveautés",
+    "page": "Page {{number}} sur {{count}}"
   }
 }

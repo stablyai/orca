@@ -1,28 +1,35 @@
 import type { Bot } from '#shared/bot-types'
 import { PrioritySemaphore } from '#shared/concurrency/priority-semaphore'
 import { pluginConversationId, pluginIdPart } from '#shared/connectors/plugin-chat-accounts'
-import type { ChatIncoming, ChatSeen } from '#shared/plugins/workers/plugin-chat-protocol'
+import type {
+  ChatIncoming,
+  ChatPress,
+  ChatPressed,
+  ChatSeen
+} from '#shared/plugins/workers/plugin-chat-protocol'
 import type { ExternalConversationHost } from '../../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../../external-conversations/external-conversation-seam'
+import type { ReadyAsker } from '../../external-conversations/external-conversation-chain'
 import type { ConnectorStartInput } from '../../external-conversations/external-conversation-types'
 import { deliverLocalMessage } from '../../external-conversations/local-connector-admission'
 import { localReplyAccount } from '../../external-conversations/local-connector-replies'
 import { claimedGreeting } from '../../local-connectors/claim-codes'
-import { LocalConnectorAdmission } from '../../local-connectors/admission'
+import { LocalConnectorAdmission, type AdmissionDecision } from '../../local-connectors/admission'
 import type { DiscardableReplyJournal } from '../../local-connectors/disconnect-replies'
 import { isTooOldToAnswer } from '../../local-connectors/message-age'
 import { withGroupIdsNow } from '../../local-connectors/moved-groups'
 import { RecentMessages } from '../../local-connectors/recent-messages'
-import { canActOnLocalConversation, quotedAuthorAccess } from '../../local-connectors/sender-role'
+import { quotedAuthorAccess, refusedText } from '../../local-connectors/sender-role'
 import type { PluginChatConnection } from '../workers/parent-process/plugin-worker-chat-connections'
 import { saveChatAppFiles, type ChatAppFiles } from './chat-app-files'
 import { overheardText } from './chat-app-forwards'
 import { readChatAppHistory } from './chat-app-history'
 import type { ChatAppOutbox } from './chat-app-outbox'
 import type { ChatAppQuestions } from './chat-app-questions'
-import { startInputOf, type Asked, type Heard } from './chat-app-start-input'
+import { ChatAppSecondLook } from './chat-app-second-look'
+import { aboutWhat, startInputOf, type Asked, type Heard } from './chat-app-start-input'
 import type { ChatAppStateStore } from './chat-app-state-store'
-import { readTags, withoutAgentTags } from './chat-app-tags'
+import { readTags } from './chat-app-tags'
 import type { ChatAppWorkingPosts } from './chat-app-working-posts'
 
 /** Chats that start at the same time; each may have to start an agent. */
@@ -53,24 +60,8 @@ export type ChatAppInboxDeps = {
   outbox: ChatAppOutbox
   questions: ChatAppQuestions
   working: ChatAppWorkingPosts
+  press: (account: ChatAppInboxAccount, press: ChatPress) => Promise<ChatPressed>
   now?: () => number
-}
-
-/** `isLinked`: the chat has read the start of its thread already. */
-function aboutWhat({ replyTo, threadStart, forwarded = [] }: ChatIncoming, isLinked: boolean) {
-  const start = isLinked ? undefined : threadStart
-  const isSame = replyTo?.id === start?.id
-  const quoted =
-    isSame && start ? { ...start, files: start.files ?? replyTo?.files } : (replyTo ?? start)
-  const plain = <Q extends { text?: string }>(quote: Q | undefined) =>
-    quote?.text ? { ...quote, text: withoutAgentTags(quote.text) } : quote
-  return {
-    quoted: plain(quoted),
-    opening: isSame || !replyTo ? undefined : plain(start),
-    hasWords: [quoted, start, ...forwarded].some(
-      (words) => words?.text?.trim() || words?.files?.length
-    )
-  }
 }
 
 /** What becomes of a message in a plugin's chat app: who may ask, which chat it goes to, and what of
@@ -86,16 +77,21 @@ export class ChatAppInbox {
     this.admission = new LocalConnectorAdmission('plugin', { now: deps.now })
   }
 
-  /** `claim`: looks whether a direct message holds the pair code. */
+  /** `claim`: looks whether a direct message holds the pair code. `isHere`: whether the owner still has
+   *  the account. */
   async received(
     account: ChatAppInboxAccount,
     message: ChatIncoming,
-    claim: () => Promise<boolean>
+    claim: () => Promise<boolean>,
+    isHere: () => boolean
   ): Promise<void> {
-    const { state } = this.deps
+    const { state, outbox } = this.deps
     await state.ready()
+    if (await outbox.closes(account.id, message.chat)) {
+      return
+    }
     const isNew = !state.wasTaken(account.id, message.chat.id, message.id)
-    await this.decide(account, message, claim)
+    await this.decide(account, message, claim, isHere)
     if (isNew) {
       state.passed(account.id, message)
     }
@@ -117,16 +113,25 @@ export class ChatAppInbox {
     return home === state.homeOf(account, from)
   }
 
+  /** The app calls this chat a group, or `hasGrown`: it says that somebody joined it. */
+  async grew(account: string, chat: ChatIncoming['chat'], hasGrown: boolean): Promise<void> {
+    await this.deps.outbox.closes(account, chat, hasGrown)
+  }
+
   private async decide(
     account: ChatAppInboxAccount,
     message: ChatIncoming,
-    claim: () => Promise<boolean>
+    claim: () => Promise<boolean>,
+    isHere: () => boolean
   ): Promise<void> {
     const { state, now = Date.now } = this.deps
     const { chat, sender, thread, addressed } = message
     const home = state.homeOf(account.id, chat.id)
-    const saved = this.deps.bot(account.botId)
-    const bot = saved && withGroupIdsNow(saved, 'plugin', state.movedGroups)
+    const botNow = () => {
+      const saved = this.deps.bot(account.botId)
+      return saved && withGroupIdsNow(saved, 'plugin', state.movedGroups)
+    }
+    const bot = botNow()
     const seam = this.deps.seam()
     if (!bot || !seam) {
       throw new Error('Orca cannot take messages right now')
@@ -149,6 +154,7 @@ export class ChatAppInbox {
       state.take(account.id, chat.id, message.id, null, now())
       return
     }
+    state.isWith(account.id, chat.id, sender.id)
     if (account.owner === null) {
       if (!isGroup && (await claim())) {
         const { externalId } = this.conversationOf(account.id, message, isGroup)
@@ -166,23 +172,25 @@ export class ChatAppInbox {
     const ongoing = isGroup && isLinked
     const { quoted, opening, hasWords } = aboutWhat(message, isLinked)
     const place = `${home}\0${thread ?? ''}`
-    const decision = await this.admission.evaluateThread(bot, account.owner, {
-      accountId: account.id,
-      place: {
-        kind: isGroup ? 'group' : 'dm',
-        chatId: state.chatNow(account.id, home),
-        ...(isGroup ? { externalId } : {}),
-        ...(ongoing ? { threadId: externalId } : {})
-      },
-      author,
-      text,
-      hasContent: Boolean(text || message.files?.length || mentioned || hasWords),
-      mentioned,
-      addressedToOther: addressed === 'others',
-      botSenderId: account.me,
-      conversationId: place
-    })
-    if (decision.kind !== 'admit') {
+    const look = async (now: Bot, again?: true) =>
+      this.admission.evaluateThread(now, account.owner, {
+        accountId: account.id,
+        place: {
+          kind: isGroup ? 'group' : 'dm',
+          chatId: state.chatNow(account.id, home),
+          ...(isGroup ? { externalId } : {}),
+          ...(ongoing ? { threadId: externalId } : {})
+        },
+        author,
+        text,
+        hasContent: Boolean(text || message.files?.length || mentioned || hasWords),
+        mentioned,
+        addressedToOther: addressed === 'others',
+        botSenderId: account.me,
+        conversationId: place,
+        again
+      })
+    const turnDown = (decision: AdmissionDecision) => {
       if (decision.kind === 'notice') {
         const { text: notice, releaseNotice } = decision
         // The chat app need not wait until it is told.
@@ -194,7 +202,10 @@ export class ChatAppInbox {
         this.hear(account.id, place, message)
       }
       state.take(account.id, chat.id, message.id, known ? externalId : null, now())
-      return
+    }
+    const decision = await look(bot)
+    if (decision.kind !== 'admit') {
+      return turnDown(decision)
     }
     if (thread && known && !state.conversationOf(account.id, home, thread)) {
       // Opened under a post of the chain, so the answer goes there as well.
@@ -220,8 +231,14 @@ export class ChatAppInbox {
       role: decision.role
     }
     const delivery = [chat.id, message.id].map(pluginIdPart).join('/')
-    const mayAnswer = canActOnLocalConversation(bot, 'plugin', account.id, account.owner, sender.id)
-    await this.handOver(seam, asked, key, delivery, mayAnswer)
+    const second = new ChatAppSecondLook(this.deps, account, message, isHere, async () => {
+      const later = botNow()
+      return later ? look(later, true) : { kind: 'ignore' }
+    })
+    await this.handOver(seam, asked, key, delivery, second)
+    if (second.turnedDown) {
+      return turnDown(second.turnedDown)
+    }
     if (isGroup && inChain) {
       this.hear(account.id, place, message)
     } else {
@@ -236,13 +253,19 @@ export class ChatAppInbox {
     asked: Asked,
     key: { source: 'plugin'; externalId: string },
     delivery: string,
-    mayAnswer: boolean
+    second: ChatAppSecondLook
   ): Promise<void> {
     const { account, bot, message } = asked
     const { questions, working } = this.deps
     const isNew = !seam.receipts.known(key, delivery)
     const input = this.startInput(asked, key)
-    if (isNew && (await questions.answered(seam, key, delivery, input, message, mayAnswer))) {
+    if (isNew && (await this.typed(account, key.externalId, message, second.mayAnswer))) {
+      return
+    }
+    if (
+      isNew &&
+      (await questions.answered(seam, key, delivery, input, message, second.mayAnswer))
+    ) {
       return
     }
     const { chat, thread, id } = message
@@ -258,13 +281,41 @@ export class ChatAppInbox {
       }
       const whole = this.startInput({ ...asked, ...earlier }, key, files ?? undefined)
       const live = this.deps.outbox.connectionOf(account.id)
-      await this.deliver(seam, key, bot.id, delivery, whole)
-      if (live) {
+      await this.deliver(seam, key, bot.id, delivery, whole, second.prepare(whole.asker))
+      if (live && !second.turnedDown) {
         this.current.set(live, (this.current.get(live) ?? new Set()).add(key.externalId))
       }
     } finally {
       taken?.()
     }
+  }
+
+  /** Allow, Deny and Stop in an app without buttons: a reply to that very post, by the rules of a
+   *  press. */
+  private async typed(
+    account: ChatAppInboxAccount,
+    externalId: string,
+    message: ChatIncoming,
+    mayAnswer: () => boolean
+  ): Promise<boolean> {
+    const { outbox, questions, working, press } = this.deps
+    const live = outbox.connectionOf(account.id)
+    const typed = working.typed(externalId, message) ?? questions.typed(externalId, message)
+    if (typed === null) {
+      return false
+    }
+    const { note, post } =
+      typeof typed === 'string'
+        ? // Nobody hears how to answer who may not.
+          { note: mayAnswer() ? typed : refusedText('answer') }
+        : await press(account, typed)
+    if (typeof typed !== 'string' && post && live?.can.includes('edit')) {
+      void live.edit(typed.at, post)
+    }
+    if (note) {
+      void outbox.say(account.id, externalId, note, { joins: true })
+    }
+    return true
   }
 
   private accessOf(
@@ -417,7 +468,8 @@ export class ChatAppInbox {
     key: { source: 'plugin'; externalId: string },
     botId: string,
     first: string,
-    input: ConnectorStartInput
+    input: ConnectorStartInput,
+    prepare: ReadyAsker
   ): Promise<void> {
     const { receipts } = seam
     const done = await this.starts.acquire(0)
@@ -427,7 +479,7 @@ export class ChatAppInbox {
         const before = receipts.known(key, id)
         const result = before
           ? await receipts.recorded(key, id)
-          : await deliverLocalMessage(seam, this.deps.host(), key, id, input)
+          : await deliverLocalMessage(seam, this.deps.host(), key, id, input, false, prepare)
         if (
           result?.outcome === 'accepted' ||
           // Told in the chat: the agent could not start, or a person stopped it.

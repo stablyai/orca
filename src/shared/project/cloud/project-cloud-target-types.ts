@@ -1,8 +1,8 @@
 export type ProjectCloudMachineSize = 'standard' | 'large'
 
-export type ProjectCloudSecretProviderMode = 'cloud-vault' | 'external-vault' | 'hybrid'
+type ProjectCloudSecretProviderMode = 'cloud-vault' | 'external-vault' | 'hybrid'
 
-export type ProjectCloudExternalVaultConfig =
+type ProjectCloudExternalVaultConfig =
   | {
       provider: 'aws-secrets-manager'
       /** IAM role ARN assumed via OIDC in Orca Cloud (no static AWS keys stored). */

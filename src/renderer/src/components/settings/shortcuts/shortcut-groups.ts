@@ -1,9 +1,6 @@
-import { KEYBINDING_DEFINITIONS } from '../../../../../shared/keybindings/definitions'
-import type {
-  KeybindingActionId,
-  KeybindingDefinition
-} from '../../../../../shared/keybindings/types'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
+import { KEYBINDING_DEFINITIONS } from '#shared/keybindings/definitions'
+import type { KeybindingActionId, KeybindingDefinition } from '#shared/keybindings/types'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { localizeKeybindingDefinition } from './keybinding-title-copy'
 
 export type ShortcutGroup = {
