@@ -8,9 +8,9 @@ import { openCodeTextTaskTarget } from './opencode-text-task-target'
 import type { TextGenerationOperation } from '../../text-generation/source-control-text-generation-types'
 import { createOpenCodeTextTaskHttp } from './opencode-text-task-http'
 import { z } from 'zod'
-import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import type { OpenCodeTextTaskInput } from './opencode-text-task-input'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 
 export type OpenCodeTextTaskSession = {
   version: 'v1' | 'v2'

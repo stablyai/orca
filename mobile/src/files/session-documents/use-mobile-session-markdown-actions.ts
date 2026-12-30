@@ -151,6 +151,12 @@ export function useMobileSessionMarkdownActions(
     [draftScope, leaveSession]
   )
 
+  /** Whether Back would leave at once, with nothing unsaved to ask about first. */
+  const canLeaveSession = useCallback(
+    () => !dictationHoldsLeave && getDirtyMarkdownDrafts().length === 0,
+    [dictationHoldsLeave, getDirtyMarkdownDrafts]
+  )
+
   const requestLeaveSession = useCallback(
     (pending?: DirtyMarkdownDraft[]) => {
       if (holdLeaveForDictation()) {
@@ -304,6 +310,7 @@ export function useMobileSessionMarkdownActions(
     updateMarkdownLocalContent,
     copyMarkdownText,
     getDirtyMarkdownDrafts,
+    canLeaveSession,
     leaveSession,
     leaveSessionDroppingDrafts,
     requestLeaveSession,

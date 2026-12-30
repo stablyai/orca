@@ -1,11 +1,11 @@
-import type { Repo } from '../../../../shared/repository/repo-types'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import type { RemoveWorktreeResult } from '../../../../shared/worktree/create-types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { RemoveWorktreeResult } from '#shared/worktree/create-types'
 import {
   assertLocalWorktreeRemovalServed,
   assertWorktreeRemovalOnline
 } from '../local-worktree-removal-admission'
-import { isFolderRepo } from '../../../../shared/repository/repo-kind'
+import { isFolderRepo } from '#shared/repository/repo-kind'
 import type { LocalProjectWorktreeGitOptions } from '../../execution-host/project-runtime-git-options'
 import { getWorktreeRemovalGitOptions } from '../worktree-removal-git-options'
 import { listWorktreesStrict as listGitWorktreesStrict } from '../../../git/worktrees/catalog/worktree-listing'

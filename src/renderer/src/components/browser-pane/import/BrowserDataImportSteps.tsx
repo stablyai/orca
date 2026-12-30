@@ -37,7 +37,7 @@ function OpenSteps(props: BrowserDataImportDialogProps & { more: () => void }) {
   const importer = useBrowserDataImport(props, sources, () => setSource(null))
   const { progress, approval } = importer
   const file =
-    files.kinds.length > 0 ? (
+    files.kinds.length > 0 || files.error ? (
       <ExportedFileRow
         files={files}
         initial={initial === 'file'}
@@ -120,6 +120,7 @@ function OpenSteps(props: BrowserDataImportDialogProps & { more: () => void }) {
             disabled={files.busy}
             initial={initial}
             select={(profile) => {
+              files.reset()
               setInitial(profile.key)
               setSource(profile)
             }}
@@ -144,6 +145,7 @@ function OpenSteps(props: BrowserDataImportDialogProps & { more: () => void }) {
             initial={initial}
             disabled={files.busy}
             choose={(choice) => {
+              files.reset()
               setScrollTop(0)
               setInitial(choice.family)
               if (choice.profiles.length > 1) {
@@ -152,9 +154,10 @@ function OpenSteps(props: BrowserDataImportDialogProps & { more: () => void }) {
                 setSource(choice.profiles[0])
               }
             }}
-            error={files.error}
+            error={null}
             destination="Into your Default profile in Orca"
             locate={() => {
+              files.reset()
               setInitial(undefined)
               setLocating(true)
             }}

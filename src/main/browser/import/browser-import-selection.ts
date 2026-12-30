@@ -1,6 +1,9 @@
 const selections = new WeakMap<Electron.WebContents, Map<string, () => void>>()
 
-const pendingChoices = new WeakMap<Electron.WebContents, AbortController>()
+const pendingChoices = new WeakMap<
+  Electron.WebContents,
+  { id?: string; controller: AbortController }
+>()
 
 function onDocumentChange(owner: Electron.WebContents, invalidate: () => void): () => void {
   owner.once('destroyed', invalidate)
@@ -14,20 +17,20 @@ function onDocumentChange(owner: Electron.WebContents, invalidate: () => void): 
 }
 
 // Watch before opening a native picker. A new document can reuse the same WebContents.
-export function beginImportChoice(owner: Electron.WebContents) {
-  pendingChoices.get(owner)?.abort()
+export function beginImportChoice(owner: Electron.WebContents, id?: string) {
+  pendingChoices.get(owner)?.controller.abort()
   const controller = new AbortController()
-  pendingChoices.set(owner, controller)
+  pendingChoices.set(owner, { id, controller })
   const unwatch = onDocumentChange(owner, () => controller.abort())
-  return {
-    signal: controller.signal,
-    finish() {
-      unwatch()
-      if (pendingChoices.get(owner) === controller) {
-        pendingChoices.delete(owner)
-      }
+  function finish() {
+    unwatch()
+    controller.signal.removeEventListener('abort', finish)
+    if (pendingChoices.get(owner)?.controller === controller) {
+      pendingChoices.delete(owner)
     }
   }
+  controller.signal.addEventListener('abort', finish, { once: true })
+  return { signal: controller.signal, finish }
 }
 
 // A selection belongs to the window and document that made it. Releasing any profile releases the folder.
@@ -56,5 +59,9 @@ export function retainImportSelection(
 }
 
 export function releaseImportSelection(owner: Electron.WebContents, id: string): void {
+  const choice = pendingChoices.get(owner)
+  if (choice?.id === id) {
+    choice.controller.abort()
+  }
   selections.get(owner)?.get(id)?.()
 }

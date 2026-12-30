@@ -9,15 +9,15 @@ import {
   ClaimLegacyJournalRetirementParams,
   ClientEventsSubscribeParams,
   ClientEventsUnsubscribeParams
-} from '../../../../../shared/rpc-contract/client-ui/client-events-params'
-import { BROWSER_CLIENT_HOST_REQUEST_CAPABILITY } from '../../../../../shared/browser/client-hosting/browser-client-host-request-protocol'
+} from '#shared/rpc-contract/client-ui/client-events-params'
+import { BROWSER_CLIENT_HOST_REQUEST_CAPABILITY } from '#shared/browser/client-hosting/browser-client-host-request-protocol'
 import { getBrowserHostRequestRegistry } from '../../../browser-host/leases/browser-host-request-registry'
-import { GOOGLE_SETUP_CARDS_CLIENT_CAPABILITY } from '../../../../../shared/google/google-connect-types'
+import { GOOGLE_SETUP_CARDS_CLIENT_CAPABILITY } from '#shared/google/google-connect-types'
 import { registerGoogleCardRenderer } from '../../../../google/google-card-reach'
 import {
   STRUCTURED_CHAT_START_TELEMETRY_CLIENT_CAPABILITY,
   STRUCTURED_CHAT_PROMPT_TELEMETRY_CLIENT_CAPABILITY
-} from '../../../../../shared/agent-session/requests/structured-chat-dispatch-telemetry'
+} from '#shared/agent-session/requests/structured-chat-dispatch-telemetry'
 import { subscribeStructuredChatTelemetry } from '../../../../telemetry/structured-chat-dispatch'
 import { structuredCallerFor } from '../structured-sessions/creation/structured-agent-session-gate'
 import {
@@ -31,9 +31,9 @@ import {
   LEGACY_JOURNAL_HOST_VERSION_CAPABILITY,
   LEGACY_JOURNAL_RETIREMENT_AVAILABLE,
   LEGACY_JOURNAL_RETIREMENT_CLIENT_CAPABILITY
-} from '../../../../../shared/remote-runtime/protocol/legacy-journal-retirement-relay'
+} from '#shared/remote-runtime/protocol/legacy-journal-retirement-relay'
 import type { RpcContext } from '../../core'
-import type { BotNeedsYouCounts } from '../../../../../shared/bots/core/bot-change-scope'
+import type { BotNeedsYouCounts } from '#shared/bots/core/bot-change-scope'
 import { needsLegacyBotCounts } from '../bots/roster/list-facts'
 import { MEMBER_FILTERED, MEMBER_OWN } from '../../callers/rpc-method-callers'
 
