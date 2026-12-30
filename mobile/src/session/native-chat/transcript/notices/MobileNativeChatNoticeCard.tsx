@@ -119,7 +119,7 @@ export function MobileNativeChatNoticeCard({
             {text}
           </Text>
           {details && linked ? (
-            <MobileNativeChatMarkdown content={details} />
+            <MobileNativeChatMarkdown content={details} textScale={fontScale} />
           ) : details ? (
             <View style={toolStyles.codeBox}>
               <Text
