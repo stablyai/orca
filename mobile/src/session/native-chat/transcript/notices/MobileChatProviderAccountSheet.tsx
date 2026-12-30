@@ -12,6 +12,7 @@ import type { MobileNativeChatNoticeView } from './mobile-native-chat-notice-con
 import type { MobileNativeChatUsageLimit } from '../../status/use-mobile-native-chat-usage-limit'
 import { Text, View } from 'react-native'
 import { PickerListDrawer } from '../../../../components/sheets/PickerListDrawer'
+import { cliLoginLabel } from '../../../../../../src/shared/agent-accounts/cli-login-label'
 import { getManagedAccountPrimaryLabel } from '../../../../../../src/shared/agent-accounts/managed-account-display-names'
 import { getProviderDisplayName } from '../../../../../../src/shared/agent-usage/display/usage-provider-windows'
 import { getActiveCodexAccountIdForRateLimitTarget } from '../../../../accounts/usage/codex-reset-credit'
@@ -173,7 +174,7 @@ function MobileChatProviderAccountSheet({
   const items = [
     {
       id: SYSTEM_DEFAULT_ID,
-      label: t('accounts.screen.default', 'System default'),
+      label: cliLoginLabel(provider, t),
       detail: (defaultPlace && placeName(defaultPlace)) ?? undefined,
       usage: readingFor?.(null) ?? null
     },
