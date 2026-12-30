@@ -9,5 +9,7 @@ export function replaceTextareaText(
   const replacement = next.slice(start, next.length - (textarea.value.length - end))
   textarea.focus()
   textarea.setSelectionRange(start, end)
-  return textarea.ownerDocument.execCommand('insertText', false, replacement)
+  // insertText types line by line and stalls on long selections; a textarea keeps this HTML as plain text.
+  const html = replacement.replaceAll('&', '&amp;').replaceAll('<', '&lt;')
+  return textarea.ownerDocument.execCommand('insertHTML', false, html)
 }
