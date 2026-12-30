@@ -45,6 +45,8 @@ export type SavedThread = {
   archived?: boolean
   done?: boolean
   completionAt?: number
+  /** The `completionAt` of a Done that a week without activity made, and no person. */
+  restedAt?: number
   turn?: number
   /** When a person last sent it a message; its host may not say. */
   sentAt?: number
@@ -286,11 +288,16 @@ export function closedDeadline(row: SavedThread) {
   return deadline(row, !!row.pendingClose && row.protectedFromCompletion)
 }
 
+/** Done by a week without activity. */
+export function settled(row: SavedThread, completionAt: number): SavedThread {
+  return { ...row, ...snoozeOf(), done: true, completionAt, restedAt: completionAt }
+}
+
 export function settleInactive(row: SavedThread, now: number): SavedThread {
   if (now < completionDeadline(row)) {
     return row
   }
-  return { ...row, ...snoozeOf(), done: true, completionAt: now }
+  return settled(row, completionDeadline(row))
 }
 
 function reconcileCompletion(row: SavedThread, other: SavedThread): SavedThread {
@@ -316,6 +323,7 @@ function reconcileCompletion(row: SavedThread, other: SavedThread): SavedThread 
     turn: Math.max(row.turn ?? 0, other.turn ?? 0),
     ...messageFields(latest, latest === row ? other : row),
     completionAt: choice.completionAt,
+    restedAt: choice.restedAt,
     done: choice.done,
     archived: choice.archived,
     reopenedAt: choice.reopenedAt
@@ -400,6 +408,7 @@ export function transferTabChoice(
       ...snoozeAfterMessage(baseline, record),
       done: saved.done,
       completionAt: at,
+      restedAt: saved.restedAt,
       reopenedAt: saved.reopenedAt,
       archived: undefined
     }
@@ -423,6 +432,7 @@ const MERGED_FIELDS = [
   'agent',
   'done',
   'completionAt',
+  'restedAt',
   'turn',
   'sentAt',
   'promptId',
@@ -480,6 +490,7 @@ export function mergeThread(
     archived: undefined,
     done,
     completionAt,
+    restedAt: prior?.restedAt,
     turn,
     ...messageFields(row, prior),
     reopenedAt
