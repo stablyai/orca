@@ -1166,6 +1166,9 @@
     "richMarkdown": {
       "tooLarge": "檔案大小超過 {{limit}} 的 Markdown 視覺化編輯上限，將改以原始碼模式顯示。",
       "openAnyway": "仍要開啟",
+      "tableCellCheckbox": {
+        "label": "切換勾選狀態"
+      },
       "toolbar": {
         "insert": "插入",
         "codeBlock": "程式碼區塊",
@@ -29843,6 +29846,7 @@
       "actions": "複製議題上下文"
     },
     "savedFilters": {
+      "loading": "載入中…",
       "retry": "重試",
       "find": "查詢已儲存的篩選器",
       "noMatch": "沒有相符的篩選器。",

@@ -29833,6 +29833,7 @@
       "actions": "Issue-Kontext kopieren"
     },
     "savedFilters": {
+      "loading": "Wird geladen…",
       "retry": "Erneut versuchen",
       "find": "Gespeicherten Filter suchen",
       "noMatch": "Keine passenden Filter.",
