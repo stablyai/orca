@@ -1428,7 +1428,6 @@
           "antigravityUsageCommandUnsupported": "Antigravity usage is not available. This version of the Antigravity CLI answers `/usage` as a prompt instead of a command, so Orca stopped asking rather than spend quota on it. Update `agy` and restart Orca.",
           "chatgptAuthRequired": "ChatGPT authentication required to read rate limits",
           "claudeKeychainUnavailable": "Claude Keychain credentials unavailable",
-          "claudeNoSubscription": "Claude can't use this account's subscription. The plan may have ended, or a payment may be due.",
           "claudeOauthTokenUnavailable": "Claude OAuth access token unavailable",
           "claudePlanUsageUnavailable": "Claude plan usage is unavailable for this Claude CLI session.",
           "claudeRateLimited": "Claude usage is rate limited right now.",

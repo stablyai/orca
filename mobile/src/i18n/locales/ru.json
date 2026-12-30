@@ -7638,7 +7638,6 @@
           "chatgptAuthRequired": "Для чтения лимитов требуется аутентификация ChatGPT",
           "claudeRateLimited": "Получение данных об использовании Claude сейчас ограничено по частоте запросов.",
           "claudeUsageUnavailable": "Данные об использовании Claude сейчас недоступны.",
-          "claudeNoSubscription": "Claude не может использовать подписку этого аккаунта. Возможно, срок действия плана закончился или не внесена оплата.",
           "claudeOauthTokenUnavailable": "Токен доступа Claude OAuth недоступен",
           "claudeKeychainUnavailable": "Учётные данные Claude в связке ключей недоступны",
           "claudePlanUsageUnavailable": "Данные об использовании тарифа Claude недоступны для этой сессии Claude CLI.",

@@ -3,8 +3,7 @@ import { parseUsageRetryAfterMs } from '../usage-retry-after'
 import { errorMessage } from '#shared/errors/error-message'
 
 /** Claude refuses this login's subscription, usually because the plan ended. The login itself works. */
-export const CLAUDE_NO_SUBSCRIPTION_MESSAGE =
-  "Claude can't use this account's subscription. The plan may have ended, or a payment may be due."
+export const CLAUDE_NO_SUBSCRIPTION_MESSAGE = 'OAuth subscription refused.'
 
 export class OAuthUsageError extends Error {
   constructor(

@@ -7543,7 +7543,6 @@
           "chatgptAuthRequired": "Se requiere autenticación de ChatGPT para leer los límites de uso",
           "claudeRateLimited": "La consulta de uso de Claude está limitada ahora mismo.",
           "claudeUsageUnavailable": "El uso de Claude no está disponible ahora.",
-          "claudeNoSubscription": "Claude no puede usar la suscripción de esta cuenta. Es posible que el plan haya terminado o que haya un pago pendiente.",
           "claudeOauthTokenUnavailable": "Token de acceso OAuth de Claude no disponible",
           "claudeKeychainUnavailable": "Credenciales de Claude en el Llavero no disponibles",
           "claudePlanUsageUnavailable": "El uso del plan de Claude no está disponible para esta sesión de Claude CLI.",

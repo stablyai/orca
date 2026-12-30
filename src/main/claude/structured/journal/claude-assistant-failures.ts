@@ -71,6 +71,7 @@ export class ClaudeAssistantFailures {
     identity: AgentJournalItemIdentity
     kind: 'notSignedIn' | 'providerResponseFailed'
     text: string
+    noSubscription: boolean
   } | null = null
   private readonly confirmedSignInRows = new WeakSet<object>()
   private initExternalAuth = false
@@ -131,7 +132,10 @@ export class ClaudeAssistantFailures {
   noteRootWritten(
     turnId: string | null,
     identity: AgentJournalItemIdentity,
-    row: { kind: string; failure?: { kind?: string; detail?: { text?: string } } }
+    row: {
+      kind: string
+      failure?: { kind?: string; detail?: { text?: string }; noSubscription?: boolean }
+    }
   ): void {
     const kind = row.kind === 'status' ? row.failure?.kind : undefined
     if (
@@ -139,7 +143,13 @@ export class ClaudeAssistantFailures {
       (kind === 'notSignedIn' || kind === 'providerResponseFailed') &&
       !this.confirmedSignInRows.has(row)
     ) {
-      this.rootAuthFailure = { turnId, identity, kind, text: row.failure?.detail?.text ?? '' }
+      this.rootAuthFailure = {
+        turnId,
+        identity,
+        kind,
+        text: row.failure?.detail?.text ?? '',
+        noSubscription: row.failure?.noSubscription === true
+      }
     } else if (this.rootAuthFailure?.turnId === turnId) {
       this.rootAuthFailure = null
     }
@@ -184,7 +194,11 @@ export class ClaudeAssistantFailures {
     ) {
       return {
         identity: written.identity,
-        row: this.failureRow(nextKind, providerDiagnostic(resultText, 'person'))
+        row: this.failureRow(
+          nextKind,
+          providerDiagnostic(resultText, 'person'),
+          written.noSubscription
+        )
       }
     }
     return null

@@ -185,7 +185,6 @@ export async function switchAccountAfterLimit(
     const next = await markManagedOnwardSignedOut(
       provider,
       id,
-      active,
       affected,
       after,
       () => isCurrent(trigger),

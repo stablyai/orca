@@ -7543,7 +7543,6 @@
           "chatgptAuthRequired": "Authentification ChatGPT requise pour lire les limites de débit",
           "claudeRateLimited": "L'utilisation de Claude est soumise à une limite de débit pour le moment.",
           "claudeUsageUnavailable": "L'utilisation de Claude est indisponible pour le moment.",
-          "claudeNoSubscription": "Claude ne peut pas utiliser l’abonnement de ce compte. Le forfait a peut-être pris fin, ou un paiement est en attente.",
           "claudeOauthTokenUnavailable": "Jeton d'accès OAuth Claude indisponible",
           "claudeKeychainUnavailable": "Identifiants Claude du Trousseau indisponibles",
           "claudePlanUsageUnavailable": "L'utilisation du forfait Claude est indisponible pour cette session Claude CLI.",

@@ -7375,7 +7375,6 @@
           "chatgptAuthRequired": "사용량 한도를 읽으려면 ChatGPT 인증이 필요합니다",
           "claudeRateLimited": "지금은 Claude 사용량 요청이 제한되어 있습니다.",
           "claudeUsageUnavailable": "현재 Claude 사용량을 확인할 수 없습니다.",
-          "claudeNoSubscription": "Claude가 이 계정의 구독을 사용할 수 없습니다. 요금제가 종료되었거나 결제가 밀렸을 수 있습니다.",
           "claudeOauthTokenUnavailable": "Claude OAuth 액세스 토큰을 사용할 수 없습니다",
           "claudeKeychainUnavailable": "Claude 키체인 자격 증명을 사용할 수 없습니다",
           "claudePlanUsageUnavailable": "이 Claude CLI 세션에서는 Claude 플랜 사용량을 볼 수 없습니다.",

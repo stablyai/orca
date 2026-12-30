@@ -12,12 +12,6 @@ export const KNOWN_RATE_LIMIT_ERRORS_B: RateLimitKnownError[] = [
     fallback: 'Claude usage is unavailable right now.'
   },
   {
-    test: "Claude can't use this account's subscription. The plan may have ended, or a payment may be due.",
-    key: 'auto.lib.rateLimits.errors.claudeNoSubscription',
-    fallback:
-      "Claude can't use this account's subscription. The plan may have ended, or a payment may be due."
-  },
-  {
     test: 'Claude OAuth access token unavailable',
     key: 'auto.lib.rateLimits.errors.claudeOauthTokenUnavailable',
     fallback: 'Claude OAuth access token unavailable'

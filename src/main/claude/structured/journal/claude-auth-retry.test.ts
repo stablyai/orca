@@ -141,9 +141,9 @@ it("records Claude's refusal of an account without a plan once, in Claude's word
   }
   const text =
     "Claude Code can't use your Claude subscription, usually because your plan has ended or a payment is past due · Pay or renew at https://claude.ai/settings/billing (if you just paid, try again shortly)"
-  const facts = (externalAuth: boolean) => {
+  const facts = (externalAuth: boolean, shown = text) => {
     const { items, send } = claudeChat({ externalAuth: () => externalAuth })
-    send(authAssistant('a-plan', text, { error: 'oauth_org_not_allowed', ...refused }))
+    send(authAssistant('a-plan', shown, { error: 'oauth_org_not_allowed', ...refused }))
     send(errResult(403, text, { terminal_reason: 'api_error', ...refused }))
     expect(turnOutcome(items)).toBe('failure')
     expect(failureTexts(items)).toEqual([expect.stringContaining(text)])
@@ -152,6 +152,7 @@ it("records Claude's refusal of an account without a plan once, in Claude's word
     )
   }
   expect(facts(false)).toEqual([true])
+  expect(facts(false, 'Failed to authenticate.')).toEqual([true])
   expect(facts(true)).toEqual([undefined])
 })
 

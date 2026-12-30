@@ -166,7 +166,6 @@ export const limitedAccountToWaitOn = (
 export async function markManagedOnwardSignedOut(
   provider: 'claude' | 'codex',
   id: string,
-  active: { lastAuthenticatedAt: number },
   affected: readonly AutomaticAccountSwitchCut[],
   after: number,
   isCurrent: () => boolean,
@@ -185,7 +184,8 @@ export async function markManagedOnwardSignedOut(
   }
 ): Promise<AccountSwitchSettings | null> {
   const signedOutAt = Math.max(...affected.map((e) => e.onward!.signedOutAt))
-  if (active.lastAuthenticatedAt > signedOutAt) {
+  const active = deps.lane.accounts(deps.settings())?.find((account) => account.id === id)
+  if (!active || active.lastAuthenticatedAt > signedOutAt) {
     return null
   }
   if (stoppedWithoutPlan(affected)) {

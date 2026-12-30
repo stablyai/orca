@@ -3748,7 +3748,6 @@
         "errors": {
           "chatgptAuthRequired": "需要 ChatGPT 认证才能读取速率限制",
           "claudeKeychainUnavailable": "无法读取 Claude Keychain 凭据",
-          "claudeNoSubscription": "Claude 无法使用此账户的订阅。套餐可能已到期，或有款项尚未支付。",
           "claudeOauthTokenUnavailable": "Claude OAuth 访问令牌不可用",
           "claudePlanUsageUnavailable": "此 Claude CLI 会话无法获取套餐用量",
           "claudeRateLimited": "Claude 用量当前已达速率限制",
