@@ -28,11 +28,15 @@ type OwnerPlaceHost = { ownerPlace(botId: string): Promise<OwnerPlaceTarget | nu
 
 /** The apps on this host that can name the owner's own conversation. */
 export type OwnerPlaceRuntime = ReplyDrainers & {
-  larkHost?: (OwnerPlaceHost & { repliesFilled(): void }) | null
-  larkHostLifecycle?: LazyHost<OwnerPlaceHost>
-  telegramHost?: (OwnerPlaceHost & { repliesFilled(): void }) | null
-  telegramHostLifecycle?: LazyHost<OwnerPlaceHost>
-  imessageHost?: (OwnerPlaceHost & { repliesFilled(): void }) | null
+  parts: {
+    bots: {
+      larkHost?: (OwnerPlaceHost & { repliesFilled(): void }) | null
+      larkHostLifecycle?: LazyHost<OwnerPlaceHost>
+      telegramHost?: (OwnerPlaceHost & { repliesFilled(): void }) | null
+      telegramHostLifecycle?: LazyHost<OwnerPlaceHost>
+      imessageHost?: (OwnerPlaceHost & { repliesFilled(): void }) | null
+    }
+  }
 }
 
 export type PostToOwnerRuntime = OwnerPlaceRuntime & ChatHostRuntime
@@ -58,11 +62,12 @@ export async function ownerPostTarget(
   runtime: OwnerPlaceRuntime,
   botId: string
 ): Promise<OwnerPlaceTarget | null> {
+  const { bots } = runtime.parts
   const places = (
     await Promise.all([
-      hostOwnerPlace(runtime.larkHost, runtime.larkHostLifecycle, botId),
-      hostOwnerPlace(runtime.telegramHost, runtime.telegramHostLifecycle, botId),
-      runtime.imessageHost ? runtime.imessageHost.ownerPlace(botId) : null
+      hostOwnerPlace(bots.larkHost, bots.larkHostLifecycle, botId),
+      hostOwnerPlace(bots.telegramHost, bots.telegramHostLifecycle, botId),
+      bots.imessageHost ? bots.imessageHost.ownerPlace(botId) : null
     ])
   ).filter((target): target is OwnerPlaceTarget => target !== null)
   return places.length === 0

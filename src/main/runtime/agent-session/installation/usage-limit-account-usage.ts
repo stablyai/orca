@@ -7,7 +7,7 @@ import { switchDestinationBlock } from '../../../../shared/agent-accounts/switch
 import * as demandEval from '../../../../shared/agent-accounts/next-account-in-order'
 import * as cdCodec from '../../../../shared/agent-accounts/account-cooldown-codec'
 import { getObservedAccountUsage } from '../../../../shared/agent-usage/rate-limits/account-usage-observations'
-import { usageSignedOutAt } from '../../../../shared/agent-usage/rate-limits/usage-sign-out'
+import { usageLoginRefusedAt } from '#shared/agent-usage/rate-limits/usage-sign-out'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { readPausedAccountIds } from '../../../../shared/settings/paused-accounts'
 import { automaticAccountSwitchAfter } from '../../../../shared/settings/host-owned-settings'
@@ -260,7 +260,10 @@ export function earliestOtherCoolingDownAccountResetAt(
     }
     const r =
       obs && getObservedAccountUsage(obs, { accountId: a.id, runtime: 'host', wslDistro: null })
-    const out = Math.max(a.signedOutAt ?? -Infinity, (r && usageSignedOutAt(r)) ?? -Infinity)
+    const out = Math.max(
+      a.signedOutAt ?? -Infinity,
+      (r && usageLoginRefusedAt(r, now)) ?? -Infinity
+    )
     return out >= a.lastAuthenticatedAt ? [] : [check(a.id, r, a)]
   })
   return demandEval.earliestViablePayerResetAt(vs, now)
@@ -278,6 +281,21 @@ export function usageLimitAutoContinueSwitchDeps(
     isEnabled: () => continuesAfterUsageLimit(settings()),
     manualSwitchAt: (provider: string) =>
       isSwitchProvider(provider) ? (settings().automaticAccountSwitchFloors?.[provider] ?? 0) : 0,
+    followsPickedAccount: (provider: string) => {
+      const s = settings()
+      if (s.automaticAccountSwitching !== true || (provider !== 'claude' && provider !== 'codex')) {
+        return false
+      }
+      const picked = hostSelectionId(provider, s)
+      const accounts =
+        (provider === 'claude' ? s.claudeManagedAccounts : s.codexManagedAccounts) ?? []
+      return accounts.some(
+        (a) =>
+          a.id === picked &&
+          (a.signedOutAt ?? -Infinity) < a.lastAuthenticatedAt &&
+          !switchDestinationBlock(a, readPausedAccountIds(s, provider))
+      )
+    },
     isAutomaticAccountSwitchingOn: () => settings().automaticAccountSwitching === true,
     ...createAccountRecoveryDeps(settings, rateLimits, updateSettings, recovery),
     allowSwitchForCut: (provider: string | undefined, turnEndedAt?: number) => {

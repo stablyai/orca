@@ -247,7 +247,7 @@ export async function wakeReusedSleptAgent(
     return null
   }
   const processIncarnation = runtime.parts.resume.sleptAgents.paneForHandle(placed.terminalHandle)
-    ? runtime.getTerminalProcessIncarnation(placed.terminalHandle)
+    ? runtime.parts.records.getTerminalProcessIncarnation(placed.terminalHandle)
     : null
   const wake = runtime.parts.resume.wakeSleptAgentHandle(placed.terminalHandle, { timeoutMs })
   if (!wake) {

@@ -37,6 +37,8 @@ export type OrcaCloudSession = {
   identity?: OrcaCloudSessionIdentity
   /** The last refresh's wake token, kept so a launch can dial before the next refresh. */
   wakeToken?: OrcaCloudWakeToken
+  /** This computer's key as the sign-in service was last told it. */
+  computerKey?: string
 }
 
 export type OrcaCloudSessionIdentity = { userId: string; cloudProfileId: string }
@@ -152,11 +154,12 @@ export function captureSessionBeforeSignIn(profileId: string, userDataPath: stri
   }
 }
 
-export async function settleSessionSaves(): Promise<void> {
+export async function settleSessionSaves(): Promise<boolean> {
   flushUnsavedOrcaCloudSessions()
   while (saves.size) {
     await Promise.all(saves.values())
   }
+  return unsavedRotations.size === 0
 }
 
 function writeOrcaCloudSession(

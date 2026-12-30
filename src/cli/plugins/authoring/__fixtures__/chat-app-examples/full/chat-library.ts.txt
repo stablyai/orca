@@ -1,0 +1,92 @@
+// Stands for the library of the chat app.
+import type { Button, Change, IncomingFile, MessageAt, Outgoing, Press, Question } from 'orca/chat'
+
+type Options = { signal: AbortSignal }
+type Login = Record<string, string>
+type Confirmed = { confirm(): Promise<void> }
+type Room = { id: string; type: 'direct' | 'group'; name: string }
+export class WrongLogin extends Error {}
+export type User = { id: string; name: string; handle?: string; picture?: string; isBot: boolean }
+export type Message = Confirmed & {
+  id: string
+  user: User
+  room: Room
+  threadId?: string
+  time: number
+  text: string
+  mentions: string[]
+  quoted?: Message
+  forwarded?: Message[]
+  files?: IncomingFile[]
+  link?: string
+  replyKey?: string
+  isNotice: boolean
+  isEdit: boolean
+}
+type Failed =
+  | { status: 'too-fast'; waitMs: number }
+  | { status: 'forbidden'; reason: string }
+  | { status: 'too-long' | 'over' | 'other' }
+export type Answer = { status: 'ok' } | Failed
+type Posted =
+  | { status: 'ok'; id: string; threadId?: string; time?: number }
+  | { status: 'moved'; newId: string }
+  | Failed
+type Click = {
+  id: string
+  at: MessageAt
+  button: string
+  answers?: Press['answers']
+  replyKey?: string
+  user: User
+  note(text: string): Promise<void>
+  showForm(questions: Question[], note?: string): Promise<void>
+  change(look: { text: string; buttons?: Button[] }): Promise<void>
+}
+type Reaction = Confirmed & { id?: string; at: MessageAt; emoji: string; user: User }
+type RoomChange = Confirmed & {
+  what: 'joined' | 'left' | 'moved'
+  room: Room
+  oldId?: string
+  by?: User
+}
+export type App = {
+  botId: string
+  botName: string
+  botTag: string
+  address: string
+  onLost(listener: (why: string) => void): void
+  onLogin(listener: (login: Login) => Promise<void> | undefined): void
+  onMessage(listener: (message: Message) => void): void
+  onDeleted(listener: (deleted: Confirmed & { at: MessageAt }) => void): void
+  onReaction(listener: (reaction: Reaction) => void): void
+  onRoom(listener: (change: RoomChange) => void): void
+  onPress(listener: (click: Click) => Promise<void>): void
+  post(post: Outgoing, options: Options): Promise<Posted>
+  change(at: MessageAt, change: Change, options: Options): Promise<Answer>
+  remove(at: MessageAt, options: Options): Promise<Answer>
+  typing(at: MessageAt, on: boolean, options: Options): Promise<Answer>
+  react(at: MessageAt, emoji: string, on: boolean, options: Options): Promise<Answer>
+  save(
+    file: { id: string; at: MessageAt; path: string; maxBytes: number },
+    options: Options
+  ): Promise<Answer>
+  read(
+    from: { chat: string; thread?: string; before?: string },
+    limit: number,
+    options: Options
+  ): Promise<Message[]>
+  search(text: string, options: Options): Promise<{ users: User[]; rooms: Room[] }>
+  isMember(person: string, chat: string, options: Options): Promise<boolean>
+  direct(person: string, options: Options): Promise<string>
+  close(): Promise<void>
+}
+export declare function openChat(login: Login, options: Options): Promise<App>
+export declare function scanLogin(
+  fields: Login,
+  options: Options
+): Promise<{
+  onCode(listener: (code: { content: string; until: number }) => void): void
+  onDigits(listener: () => Promise<string>): void
+  finished: Promise<{ login: Login; user: User }>
+}>

@@ -19,8 +19,8 @@
     "detachedInMeta": "vars.metaRow && !vars.newStyle && !vars.folder && ws.detachedHead",
     "title": "trim(ws.title)",
     "branch": "!vars.folder && len(ws.branch) > 0 && !vars.newStyle && ws.branch != vars.title",
-    "identityInMeta": "vars.newStyle && vars.metaRow && options.show.branch && ws.identity != null && (vars.folder || ws.identity != vars.title)",
-    "folderInMeta": "vars.v1 ? vars.metaRow && options.show.branch && vars.folder && ws.identity != null : !vars.v2 && vars.folder",
+    "identityInMeta": "place.tab != true && vars.newStyle && vars.metaRow && options.show.branch && ws.identity != null && (vars.folder || ws.identity != vars.title)",
+    "folderInMeta": "place.tab != true && (vars.v1 ? vars.metaRow && options.show.branch && vars.folder && ws.identity != null : !vars.v2 && vars.folder && !ws.isThread)",
     "conflict": "git.conflictOperation == 'cherry-pick'",
     "hasComment": "len(trim(ws.comment)) > 0",
     "titlePr": "!vars.hasWindowMarker && !place.compactLine && vars.v2 && options.show.pr && (review != null || links.hasReview == true || (links.nonReviewCount != null && links.count > links.nonReviewCount))",
@@ -83,7 +83,12 @@
                   "props": { "narrowOnly": "=vars.v2 && vars.hostBadge && vars.tightMetaRow" }
                 },
                 {
+                  "el": "TabTitle",
+                  "when": "place.tab == true"
+                },
+                {
                   "el": "Title",
+                  "when": "place.tab != true",
                   "props": {
                     "dimWhenRead": "=vars.v1",
                     "tooltip": "=vars.hoverDetails ? 'top' : 'right'"
@@ -236,7 +241,7 @@
                 },
                 {
                   "el": "FolderPath",
-                  "when": "!vars.identityInMeta && vars.folder && !vars.newStyle"
+                  "when": "!vars.identityInMeta && vars.folderInMeta && !vars.newStyle"
                 },
                 {
                   "el": "Branch",
@@ -321,7 +326,10 @@
             "props": { "branchName": "=vars.hoverBranch", "closed": "=ws.isRenaming" },
             "children": [{ "el": "IdentityBlock" }]
           },
-          { "el": "IdentityBlock", "when": "!vars.hoverDetails" },
+          {
+            "el": "IdentityBlock",
+            "when": "!vars.hoverDetails"
+          },
           {
             "el": "RemoteBranchConflict",
             "when": "!vars.hasWindowMarker && git.remoteBranchConflict != null"
@@ -342,7 +350,9 @@
           {
             "el": "ThreadRows",
             "when": "place.listsThreads == true",
-            "props": { "tight": "=!(vars.hasMetaRow || git.remoteBranchConflict != null)" }
+            "props": {
+              "tight": "=!(vars.hasMetaRow || git.remoteBranchConflict != null)"
+            }
           },
           {
             "el": "ChildToggle",

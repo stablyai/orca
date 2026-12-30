@@ -40,7 +40,7 @@ export {
 }
 
 export const FIRST_ROWS = 24
-const DRAW_BATCH = 12
+export const DRAW_BATCH = 12
 // When >= 1.5 screens of draw-ahead already exist, top up in small steps to stay within one 16ms frame budget.
 const PREFETCH_BATCH = 4
 const MAX_EXTEND_ROWS = DRAW_BATCH * 3

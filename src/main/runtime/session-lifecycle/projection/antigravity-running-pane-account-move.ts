@@ -25,6 +25,12 @@ import type {
   AntigravityAccountSelectionChange
 } from '../../../../shared/agent-accounts/antigravity/antigravity-account-types'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
+import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
+
+type MoveAdds<Field extends keyof ClaudeHostRunningSessionsMove> = AddedReplyField<
+  ClaudeHostRunningSessionsMove,
+  Field
+>
 
 /** No saved account was selected as the terminal started, so agy ran on the login it held. */
 const NO_ACCOUNT = ''
@@ -196,7 +202,11 @@ export class AntigravityRunningPaneMoves {
       canRestart > 0
         ? { from: move.from, to: move.to, ...(move.ptyIds ? { ptyIds: move.ptyIds } : {}) }
         : this.askedMove
-    return { restarting: 0, notMoved: onPrevious.length, ...(canRestart > 0 ? { canRestart } : {}) }
+    return {
+      restarting: 0,
+      notMoved: onPrevious.length,
+      ...(canRestart > 0 ? ({ canRestart } satisfies MoveAdds<'canRestart'>) : {})
+    }
   }
 
   /** Restarts each terminal one at a time, resuming its conversation or starting a new one when
@@ -221,7 +231,7 @@ export class AntigravityRunningPaneMoves {
     return {
       restarting: restart.length,
       notMoved: terminals.length - restart.length,
-      ...(fresh > 0 ? { fresh } : {})
+      ...(fresh > 0 ? ({ fresh } satisfies MoveAdds<'fresh'>) : {})
     }
   }
 

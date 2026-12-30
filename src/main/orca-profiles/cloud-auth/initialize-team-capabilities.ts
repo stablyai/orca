@@ -11,10 +11,9 @@ export type TeamCapabilitiesLoadStatus = 'known' | 'unknown'
 
 export async function initializeTeamCapabilities(
   userDataPath: string,
-  profile: OrcaProfileSummary,
-  managedPolicy = initializeManagedPolicy()
+  profile: OrcaProfileSummary
 ): Promise<TeamCapabilitiesLoadStatus> {
-  await managedPolicy
+  await initializeManagedPolicy()
   const finish = initializeActiveTeamProfile(userDataPath, profile)
   if (!profile.cloud) {
     return 'known'

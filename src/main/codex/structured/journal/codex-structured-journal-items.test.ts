@@ -19,6 +19,7 @@ import {
   target
 } from '../../../native-chat/agent-session-journal/writing/journal-sql-message.test-fixture'
 import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { savedTurnTiming } from '../threads/codex-kept-turn-seeding'
 import { createCodexJournalTranslator } from './codex-structured-journal-translation'
 
 it('keeps a reply whose item id a provider reuses in a later turn as its own row', () => {
@@ -55,8 +56,7 @@ it('keeps a reply whose item id a provider reuses in a later turn as its own row
   expect(bodyJson('codex:t:turn-b:1')).toContain('second answer')
 })
 
-function textTurnRecorder() {
-  const rows = new Map<string, string>()
+function turnRecorder(rows = new Map<string, string>()) {
   const tombstones: string[] = []
   const translator = createCodexJournalTranslator({
     primaryThreadId: () => 't',
@@ -77,6 +77,11 @@ function textTurnRecorder() {
       method,
       params: { threadId: 't', turnId: 'turn-1', ...params }
     })
+  return { rows, tombstones, translator, send }
+}
+
+function textTurnRecorder() {
+  const { rows, tombstones, translator, send } = turnRecorder()
   const message = (method: string, id: string, text = '', extra: Record<string, unknown> = {}) =>
     send(method, { item: { type: 'agentMessage', id, text, ...extra } })
   const delta = (itemId: string, text: string) =>
@@ -90,6 +95,58 @@ function textTurnRecorder() {
   }
   return { rows, tombstones, translator, send, message, delta, completeTurn }
 }
+
+it('preserves a refused opener across reattach without failing a refused steer', async () => {
+  const { send, rows, translator } = turnRecorder()
+  const run = { eventName: 'userPromptSubmit', status: 'blocked' }
+  const end = (turnId: string) => ({ turnId, turn: { id: turnId, status: 'completed' } })
+  send('turn/started', { turn: { id: 'turn-1' } })
+  send('item/completed', { item: { type: 'userMessage', id: 'user-1', content: [] } })
+  send('hook/completed', { run })
+  send('turn/completed', end('turn-1'))
+  send('turn/started', { turnId: 'turn-2', turn: { id: 'turn-2' } })
+  send('hook/completed', { turnId: 'turn-2', run })
+  translator.dispose()
+
+  const saved = savedTurnTiming(
+    { itemBody: async (key) => JSON.parse(rows.get(key) ?? 'null') },
+    's',
+    't'
+  )
+  const replay = turnRecorder(rows)
+  replay.translator.seedKeptTurns('t', [
+    { id: 'turn-2', running: false, ...(await saved('turn-2', true)) }
+  ])
+  replay.send('turn/completed', end('turn-2'))
+  const turns = [...rows.values()]
+    .map((row) => JSON.parse(row))
+    .filter((body) => body.kind === 'turn')
+  expect(turns).toMatchObject([
+    { turnId: 'turn-1', outcome: 'success' },
+    { turnId: 'turn-2', outcome: 'failure' }
+  ])
+})
+
+it('keeps a terminal refusal distinct from the disconnect Codex retried', () => {
+  const { send, rows } = textTurnRecorder()
+  const message =
+    'stream disconnected before completion: example-model refused this request (safety filter: cyber_policy)'
+  send('error', {
+    willRetry: true,
+    error: {
+      message: 'Reconnecting... 1/5',
+      additionalDetails: message,
+      codexErrorInfo: { responseStreamDisconnected: { httpStatusCode: null } }
+    }
+  })
+  const error = { message, codexErrorInfo: 'other' }
+  send('error', { error, willRetry: false })
+  send('turn/completed', { turn: { id: 'turn-1', status: 'failed', error } })
+  expect([...rows.values()].map((row) => JSON.parse(row).failure?.kind).filter(Boolean)).toEqual([
+    'providerRetrying',
+    'providerSafetyStopped'
+  ])
+})
 
 it('discards explicit-retry drafts once the next attempt streams, reusing their ordinal', () => {
   const retry = {
@@ -386,3 +443,40 @@ it.each(['on its start', 'in a piece without a start'])(
     })
   }
 )
+
+it('keeps the earlier HTTP failure when Codex exhausts stream retries in just that turn', () => {
+  const { send, rows, translator } = textTurnRecorder()
+  const disconnect =
+    'stream disconnected before completion: stream closed before response.completed'
+  const cause =
+    'unexpected status 503 Service Unavailable: Audio processing is temporarily unavailable.'
+  const retry = (status: number | null, additionalDetails: string, turnId = 'turn-1') =>
+    send('error', {
+      turnId,
+      willRetry: true,
+      error: {
+        message: 'Reconnecting...',
+        additionalDetails,
+        codexErrorInfo: { responseStreamDisconnected: { httpStatusCode: status } }
+      }
+    })
+  retry(503, `${cause} password=example`)
+  retry(null, disconnect)
+  const error = { message: disconnect, codexErrorInfo: 'other' }
+  send('error', { willRetry: false, error })
+  send('turn/completed', { turn: { id: 'turn-1', status: 'failed', error } })
+  send('turn/started', { turnId: 'turn-2', turn: { id: 'turn-2' } })
+  send('turn/completed', { turnId: 'turn-2', turn: { id: 'turn-2', status: 'failed', error } })
+  // Output after the 503 means the service recovered, so the later closure is its own failure.
+  send('turn/started', { turnId: 'turn-3', turn: { id: 'turn-3' } })
+  retry(503, cause, 'turn-3')
+  send('item/started', { turnId: 'turn-3', item: { type: 'agentMessage', id: 'reply', text: '' } })
+  retry(null, disconnect, 'turn-3')
+  send('turn/completed', { turnId: 'turn-3', turn: { id: 'turn-3', status: 'failed', error } })
+  translator.dispose()
+  const details = [...rows.values()]
+    .map((row) => JSON.parse(row).failure)
+    .filter((failure) => failure?.kind === 'providerResponseFailed')
+    .map((failure) => failure.detail.text)
+  expect(details).toEqual([`${disconnect}\n${cause} password=[redacted]`, disconnect, disconnect])
+})
