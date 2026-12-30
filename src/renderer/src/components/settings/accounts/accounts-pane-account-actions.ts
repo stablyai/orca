@@ -106,6 +106,8 @@ type SharedActionContext = {
   recordFeatureInteraction: (featureId: FeatureInteractionId) => void
   /** False once the pane shows a different account owner than this action targeted. */
   isCurrentAccountOwner: () => boolean
+  /** Reads the roster again; the pane's local read is one-shot. */
+  reloadRoster?: () => void
 }
 
 type CodexActionContext = SharedActionContext & {
@@ -240,6 +242,10 @@ export function createCodexAccountActionRunner(
       if (errors.isCodexSignInClosedEarly(error)) {
         return started.retry(error, (pane) => pane.codex(action, operation, actionRuntime))
       }
+      // A removal can fail after the host already cleared the selection or dropped the row.
+      if (action.startsWith('remove:') && context.isCurrentAccountOwner()) {
+        context.reloadRoster?.()
+      }
       toast.error(
         isRemoteAccountScope && action === 'adding'
           ? translate(
@@ -264,8 +270,6 @@ type ClaudeActionContext = SharedActionContext & {
   claudeAccounts: ClaudeRateLimitAccountsState
   setClaudeAccounts: Dispatch<SetStateAction<ClaudeRateLimitAccountsState>>
   setClaudeAction: ActionSetter
-  /** Reads the roster again; the pane's local read is one-shot. */
-  reloadRoster?: () => void
 }
 
 export function createClaudeAccountActionRunner(
