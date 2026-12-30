@@ -30,6 +30,10 @@ async function requestConversation(
   subject: string,
   teammate: { accountId: string } | undefined
 ): Promise<string> {
+  const format =
+    record.purpose === 'handoff' || record.purpose === 'question'
+      ? runtime.parts.host.peekStore()?.getSettings().botRequestChatTitleFormat
+      : undefined
   const sessionId = await startBotSession(runtime, bot, {
     background: true,
     actsFor: {
@@ -38,7 +42,7 @@ async function requestConversation(
       ...(teammate ? { listHolder: teammateTabListKey({ botId: bot.id, ...teammate }) } : {})
     }
   })
-  const title = botRequestChatTitle(record, from, bot.id, subject)
+  const title = botRequestChatTitle(record, from, bot.id, subject, format)
   await (
     await requireStructuredHost(runtime)
   ).mutations
