@@ -50,7 +50,9 @@ export const structuredOpenReveal = openingRead(
       sessionId: z.string().min(1),
       workspaceId: z.string().min(1),
       agent: z.string().min(1),
-      readable: z.boolean()
+      readable: z.boolean(),
+      tabless: z.literal(true).optional(),
+      title: z.string().optional()
     }),
     z.object({
       ok: z.literal(false),

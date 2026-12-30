@@ -32,7 +32,7 @@ export function useMobileSessionBulkClose(
   const { client, connState } = scope.connection
   const { sessionTabs, sessionTabsRef, activeSessionTabIdRef } = scope.tabState
   const { markdownDocsRef } = scope.documents
-  const { orphanedMarkdownTabIdsRef, applySessionTabs } = scope.tabApplication
+  const { orphanedMarkdownTabIdsRef, previewChatTabIdRef, applySessionTabs } = scope.tabApplication
   const { pendingTerminalActivationAttemptRef, activeSessionTab } = scope.selection
   const { scheduleDelayedAction } = scope.feedback
   const {
@@ -87,6 +87,7 @@ export function useMobileSessionBulkClose(
     sessionTabsRef,
     markdownDocsRef,
     orphanedMarkdownTabIdsRef,
+    previewChatTabIdRef,
     activeSessionTabIdRef,
     switchSessionTab,
     closeSessionTab: (tab) => handleCloseSessionTab(tab, undefined, { ignoreMissing: true }),

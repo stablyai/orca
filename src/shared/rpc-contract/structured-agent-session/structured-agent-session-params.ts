@@ -53,7 +53,9 @@ export const RevealParams = lazyZodSchema(() =>
         bestEffort: z.literal(true).optional()
       })
       .optional(),
-    navigation: z.literal('caller').optional()
+    navigation: z.literal('caller').optional(),
+    /** Preview a tabless background run locally without creating a host tab; gate on reveal.background-preview.v1 because older strict hosts reject unknown keys. */
+    backgroundPreview: z.literal(true).optional()
   }).strict()
 )
 

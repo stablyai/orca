@@ -60,6 +60,37 @@ function mobileSessionCloseLanding(
   return tabs.slice(index + 1).find(staying) ?? tabs.slice(0, index).toReversed().find(staying)
 }
 
+function closePreviewChatTabLocally(
+  scope: MobileSessionCloseActionsScope,
+  tab: MobileSessionTab,
+  closingTogether: readonly string[]
+): boolean {
+  if (
+    tab.type !== 'agent-session' ||
+    scope.tabApplication.previewChatTabIdRef?.current !== tab.id
+  ) {
+    return false
+  }
+  const { sessionTabsRef, activeSessionTabIdRef, selectedSessionTabIdRef, setActiveSessionTabId } =
+    scope.tabState
+  const { activeSessionTabTypeRef, pendingSelectionRef } = scope.selection
+  const landing =
+    activeSessionTabIdRef.current === tab.id
+      ? mobileSessionCloseLanding(sessionTabsRef.current, tab.id, closingTogether)
+      : undefined
+  scope.tabApplication.clearPreviewChatTab?.(tab.id)
+  if (landing) {
+    scope.tabSwitching.switchSessionTab(landing)
+  } else if (activeSessionTabIdRef.current === tab.id) {
+    activeSessionTabTypeRef.current = null
+    activeSessionTabIdRef.current = null
+    selectedSessionTabIdRef.current = null
+    pendingSelectionRef.current = null
+    setActiveSessionTabId(null)
+  }
+  return true
+}
+
 export function useMobileSessionCloseActions(scope: MobileSessionCloseActionsScope) {
   const { hostId, worktreeId } = scope.route
   const { client } = scope.connection
@@ -205,6 +236,9 @@ export function useMobileSessionCloseActions(scope: MobileSessionCloseActionsSco
     if (tab.type === 'markdown' && orphanedMarkdownTabIdsRef?.current.has(tab.id)) {
       setDiscardMarkdownTarget?.(tab)
       return false
+    }
+    if (closePreviewChatTabLocally(scope, tab, closingTogether)) {
+      return true
     }
     if (!client) {
       return false

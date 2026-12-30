@@ -21,6 +21,7 @@ import {
   noteDesktopBrowserBridgeInputRequester
 } from '../../../../desktop-browser-bridge/desktop-browser-bridge-requester'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import { promoteTablessBackgroundRunTab } from './background-run-tab-promotion'
 
 /** Older clients wait past acceptance until handoff/rejection because they cannot show later failure.
  * Command-queued replies avoid request timeout; clients predating pending replies still wait for provider response. */
@@ -57,6 +58,9 @@ export async function sendStructuredAgentSessionForClient(
       { kind: 'session', id: params.envelope.sessionId },
       desktopBrowserBridgeRequesterPeerKey(context)
     )
+  }
+  if (result.ok) {
+    await promoteTablessBackgroundRunTab(context, host, params.envelope.sessionId)
   }
   const capabilities = context.clientCapabilities ?? []
   if (

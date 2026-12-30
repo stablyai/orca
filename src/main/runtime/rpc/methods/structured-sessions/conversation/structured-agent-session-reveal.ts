@@ -1,5 +1,6 @@
 import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
 import { assertBotLinkOpenAuthority } from '../../../../../bots/connectors/bot-link-open-authority'
+import { tryRevealTablessBackgroundPreview } from './background-run-tab-promotion'
 import { callerTabPerson } from '../../../../../bots/team-share/teammate-rules'
 import { holdAgentSessionPublicationFence } from '../../../../agent-session/agent-session-publication-fence'
 import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
@@ -47,6 +48,9 @@ export const STRUCTURED_AGENT_SESSION_REVEAL_METHODS = [
     ): Promise<RpcResultByMethod['agentSession.reveal'] & { openRefusal?: never }> => {
       const caller = params.navigation === 'caller' ? ctx.caller : undefined
       if (params.navigation === 'caller' && caller?.kind !== 'paired-device') {
+        throw new Error('forbidden')
+      }
+      if (params.backgroundPreview && !caller) {
         throw new Error('forbidden')
       }
       requireStructuredCapability(ctx)
@@ -138,6 +142,19 @@ export const STRUCTURED_AGENT_SESSION_REVEAL_METHODS = [
           }
         }
         const person = callerTabPerson(ctx.callerScope)
+        const preview = await tryRevealTablessBackgroundPreview({
+          ctx,
+          host,
+          requestedSessionId: params.sessionId,
+          backgroundPreview: params.backgroundPreview,
+          person,
+          record,
+          revealed,
+          check
+        })
+        if (preview) {
+          return preview
+        }
         await ctx.runtime.parts.chats.publishStructuredAgentSessionTab({
           person,
           ...(person === 'owner' && !params.navigation && params.tabPlacement

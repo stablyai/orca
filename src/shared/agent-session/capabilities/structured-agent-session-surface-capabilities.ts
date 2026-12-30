@@ -12,6 +12,9 @@ export const STRUCTURED_AGENT_SESSION_HOLD_RUNTIME_CAPABILITY =
 // Gate session-history tab reveal: old hosts lack the method, and its refusal is indistinguishable from a real failure.
 export const STRUCTURED_AGENT_SESSION_REVEAL_RUNTIME_CAPABILITY =
   'agent-session.structured.reveal.v1' as const
+// Gate tabless background-run preview on reveal: older strict reveal params reject unknown keys, and older clients expect a host tab.
+export const AGENT_SESSION_REVEAL_BACKGROUND_PREVIEW_RUNTIME_CAPABILITY =
+  'agent-session.reveal.background-preview.v1' as const
 // Offer Regenerate name only to hosts implementing agentSession.regenerateName.
 export const STRUCTURED_AGENT_SESSION_REGENERATE_NAME_RUNTIME_CAPABILITY =
   'agent-session.structured.regenerate-name.v1' as const
@@ -88,6 +91,7 @@ export const STRUCTURED_AGENT_SESSION_SURFACE_RUNTIME_CAPABILITIES = [
   AGENT_SESSION_MODEL_EFFORT_DISCOVERY_CAPABILITY,
   STRUCTURED_AGENT_SESSION_HOLD_RUNTIME_CAPABILITY,
   STRUCTURED_AGENT_SESSION_REVEAL_RUNTIME_CAPABILITY,
+  AGENT_SESSION_REVEAL_BACKGROUND_PREVIEW_RUNTIME_CAPABILITY,
   STRUCTURED_AGENT_SESSION_REGISTERED_AGENTS_RUNTIME_CAPABILITY,
   PI_STRUCTURED_DIALOGS_RUNTIME_CAPABILITY,
   STRUCTURED_AGENT_SESSION_RESUME_HISTORY_RUNTIME_CAPABILITY,

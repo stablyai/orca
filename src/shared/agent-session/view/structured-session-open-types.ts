@@ -36,6 +36,9 @@ export type StructuredSessionOpenTab = {
   id: string
   sessionId: string
   agent?: string
+  title?: string
+  /** Kept local to the caller without publishing a desktop tab (e.g., reading a background Look around). */
+  tabless?: true
   /** Another desktop window owns the chat and shows it. */
   inOwnerWindow?: true
 }
@@ -54,6 +57,11 @@ type Located =
   | OrchestrationPartyLocationResult
   | StructuredSessionOpenFailure
   | StructuredSessionOpenInventoryRecheck
+type StructuredSessionRevealTarget = StructuredSessionOpenTarget & {
+  tabless?: true
+  tabId?: string
+  title?: string
+}
 export type StructuredSessionOpenDeps = {
   locate: (address: string, messageIds: readonly string[]) => Promise<Located>
   /** A sender's lookup that may also open a closed worker's conversation; older hosts lack it. */
@@ -67,7 +75,7 @@ export type StructuredSessionOpenDeps = {
   reveal: (
     target: StructuredSessionOpenTarget
   ) => Promise<
-    | StructuredSessionOpenTarget
+    | StructuredSessionRevealTarget
     | StructuredSessionOpenFailure
     | StructuredSessionOpenInventoryRecheck
   >

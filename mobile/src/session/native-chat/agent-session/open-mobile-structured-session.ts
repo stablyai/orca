@@ -1,4 +1,5 @@
 import type { ExpectedRuntimeSource } from '../../../../../src/shared/remote-runtime/rpc/runtime-rpc-envelope'
+import { AGENT_SESSION_REVEAL_BACKGROUND_PREVIEW_RUNTIME_CAPABILITY } from '#shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
 import type { BotLinkOpenTarget } from '../../../../../src/shared/bots/links/bot-link-open-target'
 import {
   openStructuredAgentSession,
@@ -28,6 +29,10 @@ import { readWhileBotLinkConnected } from '../../../bots/links/bot-link-connecti
 import type { SendRequestOptions } from '../../../transport/rpc/unvalidated-rpc-request-port'
 import { chatPaneKey } from '../../../../../src/shared/agent-session/view/chat-pane-address'
 import { worktreeIdentityKey } from '../../../../../src/shared/worktree/id'
+import {
+  hostStatusProbe,
+  readProbedHostCapabilities
+} from '../../../transport/connection/host-status-probe-operations'
 
 /** The workspace client already carries executionHost; a single budget includes connect waits.
  *  A group member's chat comes back as its `room` and is never activated or revealed. */
@@ -42,6 +47,8 @@ export async function openMobileStructuredSession(args: {
   current: () => boolean
   signal?: AbortSignal
   inventory?: { worktreeId: string; tabs: readonly StructuredSessionOpenTab[] }
+  /** Ask capable hosts to preview a tabless background run locally without creating a desktop tab. */
+  backgroundPreview?: boolean | 'probe'
 }): Promise<StructuredSessionOpenResult | MobileGroupRoomTarget> {
   const deadline = Date.now() + (args.timeoutMs ?? 15_000)
   const generation = args.client.getGeneration?.()
@@ -199,12 +206,27 @@ export async function openMobileStructuredSession(args: {
       if (target.agent && !isStructuredAgentId(target.agent)) {
         return { reason: 'unsupported', beforeEffects: true }
       }
+      let useBackgroundPreview = args.backgroundPreview === true
+      if (args.backgroundPreview === 'probe') {
+        try {
+          const capabilities = readProbedHostCapabilities(
+            await stage((options) => hostStatusProbe.request(args.client, undefined, options))
+          )
+          useBackgroundPreview =
+            capabilities?.includes(AGENT_SESSION_REVEAL_BACKGROUND_PREVIEW_RUNTIME_CAPABILITY) ===
+            true
+        } catch {
+          // Fall back to standard reveal if probing fails; never send an unproven strict param.
+          useBackgroundPreview = false
+        }
+      }
       const reply = await write((options) =>
         structuredOpenReveal.request(
           args.client,
           {
             sessionId: target.sessionId,
             navigation: 'caller',
+            ...(useBackgroundPreview ? { backgroundPreview: true } : {}),
             ...(args.botLinkTarget ? { botLinkTarget: args.botLinkTarget } : {})
           },
           options
@@ -215,7 +237,15 @@ export async function openMobileStructuredSession(args: {
       }
       const result = structuredOpenReveal.interpret(reply)
       return result.ok
-        ? { sessionId: result.sessionId, worktreeId: result.workspaceId, agent: result.agent }
+        ? {
+            sessionId: result.sessionId,
+            worktreeId: result.workspaceId,
+            agent: result.agent,
+            ...(result.tabless
+              ? { tabless: true, tabId: `agent-session:${result.sessionId}` }
+              : {}),
+            ...(result.title ? { title: result.title } : {})
+          }
         : structuredSessionOpenFailure(result.refusal)
     }
   })

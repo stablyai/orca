@@ -39,6 +39,7 @@ export function useMobileSessionTabReconciliation(scope: MobileSessionTabReconci
   const { terminalsRef } = scope.terminalState
   const {
     orphanedMarkdownTabIdsRef,
+    previewChatTabIdRef,
     applySessionTabs,
     hasSenderSyncNeed,
     observeListSenderResult,
@@ -81,7 +82,9 @@ export function useMobileSessionTabReconciliation(scope: MobileSessionTabReconci
       // Only host-accepted strips; exclude synthetic orphaned draft tabs so discarded drafts never flash on reopen.
       rememberLastSessionTabs(
         hostListedTabs(effectiveTabs, pendingSelectionRef.current).filter(
-          (tab) => !orphanedMarkdownTabIdsRef?.current.has(tab.id)
+          (tab) =>
+            !orphanedMarkdownTabIdsRef?.current.has(tab.id) &&
+            previewChatTabIdRef?.current !== tab.id
         )
       )
       runAcceptedMobileSessionTabsEffects<MobileSessionTab>({

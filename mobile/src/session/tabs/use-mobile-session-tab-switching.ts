@@ -20,6 +20,24 @@ import type { MobileSessionTab } from './mobile-session-tabs'
 
 export type { SwitchSessionTabOptions } from './mobile-session-tab-switching-scope'
 
+function clearPreviewIfLeaving(
+  previewTabId: string | null | undefined,
+  targetTabId: string,
+  clearPreview: (() => void) | undefined
+): void {
+  if (previewTabId && targetTabId !== previewTabId) {
+    clearPreview?.()
+  }
+}
+
+function shouldActivateTabOnHost(
+  tabId: string,
+  orphanedIds: ReadonlySet<string> | undefined,
+  previewTabId: string | null | undefined
+): boolean {
+  return !orphanedIds?.has(tabId) && previewTabId !== tabId
+}
+
 export function useMobileSessionTabSwitching(scope: MobileSessionTabSwitchingScope) {
   const { worktreeId } = scope.route
   const { client } = scope.connection
@@ -35,7 +53,8 @@ export function useMobileSessionTabSwitching(scope: MobileSessionTabSwitchingSco
   const { setSplitTerminalHandles, visibleTerminalHandlesRef } = scope.panes
   const { markdownDocs, fileDocs } = scope.documents
   const { setPendingTab } = scope.creation
-  const { orphanedMarkdownTabIdsRef } = scope.tabApplication
+  const { orphanedMarkdownTabIdsRef, previewChatTabIdRef, clearPreviewChatTab } =
+    scope.tabApplication
   const { terminalUnsubsRef, subscribingHandlesRef, terminalDiagnosticsRef } = scope.streams
   const {
     activeHandleRef,
@@ -145,6 +164,7 @@ export function useMobileSessionTabSwitching(scope: MobileSessionTabSwitchingSco
   // Why: unsubscribe restores old dims (clears phone-fit banner); resubscribe phone-fits the new one.
   const switchTab = useCallback(
     (handle: string, options?: SwitchSessionTabOptions) => {
+      clearPreviewChatTab?.()
       pendingBrowserFocusPageIdRef.current = null
       tabSwitchSeqRef.current += 1
       const matchingTab = sessionTabs.find(
@@ -183,7 +203,14 @@ export function useMobileSessionTabSwitching(scope: MobileSessionTabSwitchingSco
         activateTab(matchingTab.id, options)
       }
     },
-    [activateTab, sessionTabs, setSplitTerminalHandles, subscribeToTerminal, unsubscribeTerminal]
+    [
+      activateTab,
+      clearPreviewChatTab,
+      sessionTabs,
+      setSplitTerminalHandles,
+      subscribeToTerminal,
+      unsubscribeTerminal
+    ]
   )
 
   const switchSessionTab = useCallback(
@@ -193,6 +220,7 @@ export function useMobileSessionTabSwitching(scope: MobileSessionTabSwitchingSco
         keepReturnedFile(pendingSelectionRef, tab.id)
         return
       }
+      clearPreviewIfLeaving(previewChatTabIdRef?.current, tab.id, clearPreviewChatTab)
       const previous = pendingSelectionRef.current
       if (
         previous?.kind === 'returned-file' &&
@@ -284,7 +312,13 @@ export function useMobileSessionTabSwitching(scope: MobileSessionTabSwitchingSco
       }
       activeHandleRef.current = null
       setActiveHandle(null)
-      if (!orphanedMarkdownTabIdsRef?.current.has(tab.id)) {
+      if (
+        shouldActivateTabOnHost(
+          tab.id,
+          orphanedMarkdownTabIdsRef?.current,
+          previewChatTabIdRef?.current
+        )
+      ) {
         activateTab(tab.id, options)
       }
       if (tab.type === 'browser') {
@@ -310,6 +344,7 @@ export function useMobileSessionTabSwitching(scope: MobileSessionTabSwitchingSco
     [
       activateTab,
       activeSessionTabId,
+      clearPreviewChatTab,
       client,
       fileDocs,
       markdownDocs,

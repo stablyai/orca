@@ -13,6 +13,7 @@ import {
   withoutPendingTabId
 } from './pending-session-selection'
 import { hostListedTabs, keepUnlistedCreatedTab, unlistedCreatedTab } from './unlisted-created-tab'
+import { useMobilePreviewChatTab } from './use-mobile-preview-chat-tab'
 import { leavingTabScope, waitsForLeavingTab } from './leaving-tab-hold'
 import { settlePendingSelection } from './pending-session-tab-application'
 import { useCallback, useLayoutEffect, useRef } from 'react'
@@ -76,6 +77,11 @@ export function useMobileSessionTabApplication(scope: MobileSessionTabApplicatio
   useLayoutEffect(() => {
     scopeRef.current = scope
   })
+  const { applyPreviewChatTab, ...previewChatTab } = useMobilePreviewChatTab(
+    hostId,
+    worktreeId,
+    scopeRef
+  )
   const applyRef = useRef<
     ((result: SessionTabsResult, source?: 'list' | 'stream', listFence?: number) => unknown) | null
   >(null)
@@ -133,6 +139,7 @@ export function useMobileSessionTabApplication(scope: MobileSessionTabApplicatio
           ...nextTabs
         ]
       }
+      nextTabs = applyPreviewChatTab(nextTabs, followsHost)
       const phoneOwnedTabIds = trackPhoneOwnedDraftTabs(
         draftOwnershipRef,
         `${hostId}\0${worktreeId}`,
@@ -317,6 +324,7 @@ export function useMobileSessionTabApplication(scope: MobileSessionTabApplicatio
     },
     [
       hostId,
+      applyPreviewChatTab,
       applySenderResult,
       mergeOrphanedMarkdownTabs,
       record,
@@ -328,5 +336,11 @@ export function useMobileSessionTabApplication(scope: MobileSessionTabApplicatio
   useLayoutEffect(() => {
     applyRef.current = applySessionTabs
   }, [applySessionTabs])
-  return { applySessionTabs, ...orphanedMarkdownDrafts, ...browserAuthority, ...senderSync }
+  return {
+    applySessionTabs,
+    ...previewChatTab,
+    ...orphanedMarkdownDrafts,
+    ...browserAuthority,
+    ...senderSync
+  }
 }

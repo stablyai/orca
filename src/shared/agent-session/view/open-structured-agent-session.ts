@@ -1,4 +1,5 @@
 import { workspaceKindForWorktreeId } from '../../agent-launch/contracts/workspace-launch-kind'
+import { structuredAgentSessionTabId } from './chat-pane-address'
 import * as openFailure from './structured-session-open-failure-detail'
 import type {
   StructuredSessionOpenDeps,
@@ -263,6 +264,23 @@ export async function openStructuredAgentSession(
         }
         if ('reason' in reply) {
           return { kind: 'failed', failure: failure(reply) }
+        }
+        if (reply.tabless) {
+          return {
+            kind: 'opened',
+            target: {
+              sessionId: reply.sessionId,
+              worktreeId: reply.worktreeId,
+              ...(reply.agent ? { agent: reply.agent } : {})
+            },
+            tab: {
+              id: reply.tabId ?? structuredAgentSessionTabId(reply.sessionId),
+              sessionId: reply.sessionId,
+              ...(reply.agent ? { agent: reply.agent } : {}),
+              ...(reply.title ? { title: reply.title } : {}),
+              tabless: true
+            }
+          }
         }
         revealed = true
         target = reply

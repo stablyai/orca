@@ -71,6 +71,8 @@ export type AgentSessionRevealReply =
       workspaceId: string
       agent: string
       readable?: boolean
+      tabless?: true
+      title?: string
       frameSeq?: number
     }
   | { ok: false; refusal: { code?: string; message?: string; details?: unknown } }

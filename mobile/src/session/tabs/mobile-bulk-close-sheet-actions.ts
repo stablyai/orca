@@ -11,6 +11,7 @@ type BulkCloseSheetDeps = {
   sessionTabsRef: { readonly current: readonly MobileSessionTab[] }
   markdownDocsRef: { readonly current: ReadonlyMap<string, MarkdownDocState> }
   orphanedMarkdownTabIdsRef?: { readonly current: ReadonlySet<string> }
+  previewChatTabIdRef?: { readonly current: string | null }
   activeSessionTabIdRef: { readonly current: string | null }
   switchSessionTab: (tab: MobileSessionTab) => void
   closeSessionTab: (tab: MobileSessionTab) => Promise<unknown>
@@ -20,6 +21,9 @@ type BulkCloseSheetDeps = {
 // Pass tab ids so long-press sheets share bulk-close orchestration without retaining full tabs.
 export function createBulkCloseSheetActions(deps: BulkCloseSheetDeps) {
   const canCloseDocument = (tab: MobileSessionTab) => {
+    if (deps.previewChatTabIdRef?.current === tab.id) {
+      return false
+    }
     if (tab.type !== 'markdown') {
       return true
     }

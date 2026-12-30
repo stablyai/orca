@@ -9,6 +9,7 @@ import {
   structuredCallerFor
 } from '../creation/structured-agent-session-gate'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import { promoteTablessBackgroundRunTab } from './background-run-tab-promotion'
 
 /** A person's slash command runs as their send; the desktop composer counts it as one too. */
 export async function runConversationCommandForClient(
@@ -28,5 +29,8 @@ export async function runConversationCommandForClient(
     userSend: true
   })
   recordMobileChatSend(ctx.clientKind, host.reads.sessionAgent(params.envelope.sessionId), result)
+  if (result.ok) {
+    await promoteTablessBackgroundRunTab(ctx, host, params.envelope.sessionId)
+  }
   return result
 }

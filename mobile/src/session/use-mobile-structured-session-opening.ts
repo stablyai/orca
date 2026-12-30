@@ -1,10 +1,13 @@
 import type { MobileSessionGroups } from './mobile-session-groups'
+import { AGENT_SESSION_REVEAL_BACKGROUND_PREVIEW_RUNTIME_CAPABILITY } from '#shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
+import { useOptionalHostProtocolGates } from '../components/host-connection/host-protocol-gates-context'
 import { hostRouteWithNotice } from '../host-route-notice'
 import { useHostUpdateToast } from '../host-update-notice/HostUpdateNotice'
 import { useCallback, useLayoutEffect, useMemo, useRef } from 'react'
 import { botGroupRouteHref } from '../bots/bot-group-room-host'
 import { useWorkspaceExecutionHost } from '../navigation/workspace-execution-host'
 import { useWorkspaceRouteHandoff } from '../navigation/workspace-route-handoff'
+import { useRouteRelaysCapability } from '../worktree/execution-hosts/workspace-server-context'
 import {
   openMobileStructuredSession,
   mobileStructuredSessionHref
@@ -40,10 +43,20 @@ export function useMobileStructuredSessionOpening(
   scope: Pick<
     MobileSessionGroups,
     'route' | 'connection' | 'tabState' | 'selection' | 'feedback' | 'tabSwitching'
-  >
+  > &
+    Partial<Pick<MobileSessionGroups, 'tabApplication'>>
 ) {
   const executionHost = useWorkspaceExecutionHost()
   const router = useWorkspaceRouteHandoff()
+  const gates = useOptionalHostProtocolGates()
+  const relaysBackgroundPreview = useRouteRelaysCapability(
+    AGENT_SESSION_REVEAL_BACKGROUND_PREVIEW_RUNTIME_CAPABILITY
+  )
+  const backgroundPreview: boolean | 'probe' = !relaysBackgroundPreview
+    ? false
+    : gates && !gates.statusPending
+      ? gates.hostCapabilities.includes(AGENT_SESSION_REVEAL_BACKGROUND_PREVIEW_RUNTIME_CAPABILITY)
+      : 'probe'
   // A chat only a newer Orca on this computer reopens says so as the shared update line.
   const hostUpdate = useHostUpdateToast()
   const { hostId, worktreeId } = scope.route
@@ -125,6 +138,7 @@ export function useMobileStructuredSessionOpening(
         client,
         source,
         current,
+        backgroundPreview,
         inventory: {
           worktreeId,
           tabs: scope.tabState.sessionTabsRef.current.flatMap((tab) =>
@@ -149,8 +163,13 @@ export function useMobileStructuredSessionOpening(
             id: result.tab.id,
             sessionId: result.target.sessionId,
             agent: result.tab.agent,
-            title: result.tab.agent,
+            title: result.tab.title ?? result.tab.agent,
             isActive: false
+          }
+          if (result.tab.tabless && !existing && tab.type === 'agent-session') {
+            scope.tabApplication?.openPreviewChatTab?.(tab)
+            scope.tabState.activeSessionTabIdRef.current = tab.id
+            scope.tabState.selectedSessionTabIdRef.current = tab.id
           }
           if (tab.type === 'agent-session') {
             options?.onOpened?.(tab)
@@ -181,6 +200,7 @@ export function useMobileStructuredSessionOpening(
     },
     [
       owner,
+      backgroundPreview,
       client,
       connState,
       worktreeId,

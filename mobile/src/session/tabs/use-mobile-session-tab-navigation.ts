@@ -65,7 +65,8 @@ export function useMobileSessionTabNavigation(
     tabState,
     selection,
     feedback,
-    tabSwitching
+    tabSwitching,
+    tabApplication
   })
   useNotificationPaneNavigation({
     sessionTabs: tabState.sessionTabs,
