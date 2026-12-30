@@ -9,14 +9,7 @@ import type { NativeChatReplyBot } from '../../composer/reply/native-chat-reply-
 
 /** Answers and approval choices reveal at the press; Stop and dismissing a prompt do not. */
 export function useNativeChatInteractiveSendReveal(
-  {
-    sendAnswer,
-    sendRaw,
-    sendRawVerified,
-    cancelPending,
-    cancelAsk,
-    cancel
-  }: NativeChatInteractiveSend,
+  { sendAnswer, sendRaw, sendChoice, cancelPending, cancelAsk, cancel }: NativeChatInteractiveSend,
   targetPtyId: string | null,
   revealLatest: () => void
 ): NativeChatInteractiveSend {
@@ -30,26 +23,17 @@ export function useNativeChatInteractiveSendReveal(
         return sendAnswer(prompt, selections, onDeliverySettled)
       },
       sendRaw,
-      sendRawVerified: (raw, requireStartupDialog) => {
+      sendChoice: (raw, requireStartupDialog) => {
         if (targetPtyId) {
           revealLatest()
         }
-        return sendRawVerified(raw, requireStartupDialog)
+        return sendChoice(raw, requireStartupDialog)
       },
       cancelPending,
       cancelAsk,
       cancel
     }),
-    [
-      cancel,
-      cancelAsk,
-      cancelPending,
-      revealLatest,
-      sendAnswer,
-      sendRaw,
-      sendRawVerified,
-      targetPtyId
-    ]
+    [cancel, cancelAsk, cancelPending, revealLatest, sendAnswer, sendRaw, sendChoice, targetPtyId]
   )
 }
 
