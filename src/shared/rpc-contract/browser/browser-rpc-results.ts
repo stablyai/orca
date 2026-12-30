@@ -152,6 +152,7 @@ export type BrowserRpcResults = {
   'browser.snapshot': BrowserSnapshotResult
   'browser.tabAnnotations': BrowserTabAnnotationsResult
   'browser.tabClose': { closed: boolean }
+  'browser.tabCloseBatch': { results: { page: string; closed: boolean; error?: string }[] | null }
   'browser.tabCreate': { browserPageId: string; homePageUsed?: boolean }
   'browser.tabCurrent': BrowserTabCurrentResult
   'browser.tabList': BrowserTabListResult

@@ -8,6 +8,8 @@ import {
   isDesktopBrowserBridgeMethod,
   type DesktopBrowserBridgeRequest
 } from '#shared/browser/client-hosting/desktop-browser-bridge-protocol'
+import { TabCloseBatch } from '#shared/rpc-contract/browser/browser-interaction-params'
+import { isPlainRecord } from '#shared/validation/plain-record'
 import { normalizeBrowserNavigationUrl } from '#shared/browser/navigation/browser-url'
 import { errorMessage } from '#shared/errors/error-message'
 import type { RpcResponse } from '../../runtime/rpc/core'
@@ -85,6 +87,32 @@ export async function executeDesktopBrowserBridgeRequest(
   hostRevoked?: AbortSignal,
   host?: DesktopBrowserBridgeHostChannel
 ): Promise<DesktopBrowserBridgeOutcome> {
+  if (request.method === 'browser.tabCloseBatch') {
+    const parsed = TabCloseBatch.safeParse(request.params)
+    if (!parsed.success) {
+      return {
+        ok: false,
+        error: { code: 'invalid_argument', message: 'Invalid browser page batch.' }
+      }
+    }
+    const { pages, worktree, closeBatchId } = parsed.data
+    // Share only the transport slot. Each page keeps its own scope, audit and layout reply.
+    const results = await Promise.all(
+      pages.map(async (page) => {
+        const outcome = await executeDesktopBrowserBridgeRequest(
+          { ...request, method: 'browser.tabClose', params: { page, worktree, closeBatchId } },
+          deps,
+          signal,
+          hostRevoked,
+          host
+        )
+        return outcome.ok
+          ? { page, closed: isPlainRecord(outcome.result) && outcome.result.closed === true }
+          : { page, closed: false, error: outcome.error.message }
+      })
+    )
+    return { ok: true, result: { results } }
+  }
   const audit: Omit<DesktopBrowserBridgeAuditEntry, 'outcome' | 'code'> = {
     environmentId: deps.environmentId,
     hostLabel: deps.hostLabel,

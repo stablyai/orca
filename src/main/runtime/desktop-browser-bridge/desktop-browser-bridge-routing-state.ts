@@ -214,6 +214,22 @@ export class DesktopBrowserBridgeRoutingState {
       pairedDeviceId: attachment.pairedDeviceId
     }
     const requestedPage = typeof params.page === 'string' && params.page ? params.page : undefined
+    if (method === 'browser.tabCloseBatch') {
+      if (Array.isArray(params.pages) && isPlainRecord(result) && Array.isArray(result.results)) {
+        const requested = new Set(params.pages)
+        for (const row of result.results) {
+          if (
+            isPlainRecord(row) &&
+            row.closed === true &&
+            typeof row.page === 'string' &&
+            requested.has(row.page)
+          ) {
+            this.pageOwners.delete(row.page)
+          }
+        }
+      }
+      return
+    }
     if (method === 'browser.tabClose') {
       if (!isPlainRecord(result) || result.closed !== false) {
         for (const id of [requestedPage, ...tabIdsOf(result)]) {

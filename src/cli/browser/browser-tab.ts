@@ -1,3 +1,12 @@
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
+import { mapSettledWithConcurrency } from '#shared/concurrency/map-with-concurrency'
+import {
+  DESKTOP_BROWSER_BRIDGE_MAX_PENDING,
+  DESKTOP_BROWSER_BRIDGE_NOT_FORWARDED_CODE,
+  DESKTOP_BROWSER_BRIDGE_RUNTIME_CAPABILITY
+} from '#shared/browser/client-hosting/desktop-browser-bridge-protocol'
+import { randomUUID } from 'node:crypto'
+import { normalizeBrowserPageReference } from '../tab-reference/copied-tab-reference'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { isFloatingWorkspaceId } from '#shared/workspace/identity/floating-workspace-worktree'
 import { getWslCallerDistro } from '../hosts/wsl-caller-distro'
@@ -149,6 +158,74 @@ export const BROWSER_TAB_HANDLERS: Record<string, CommandHandler> = {
     printBrowserResult(result, json, (v) => `Created tab ${v.browserPageId}`)
   },
   'tab close': async ({ flags, client, cwd, json }) => {
+    const pages = getPresentStringFlag(flags, 'pages')
+    if (pages !== undefined) {
+      const ids = pages.split(',').map((id) => normalizeBrowserPageReference(id.trim()))
+      if (
+        flags.has('index') ||
+        flags.has('page') ||
+        ids.length < 2 ||
+        ids.length > 200 ||
+        ids.some((id) => !id.trim()) ||
+        new Set(ids).size !== ids.length
+      ) {
+        throw new RuntimeClientError(
+          'invalid_argument',
+          'Use --pages with 2 to 200 distinct page IDs, without --page or --index.'
+        )
+      }
+      const { worktree } = await getBrowserCommandTarget(
+        new Map(flags).set('page', ids[0]),
+        cwd,
+        client
+      )
+      const closeBatchId = randomUUID()
+      const bridge =
+        !client.isRemote &&
+        (await client.call('status.get')).result.capabilities?.includes(
+          DESKTOP_BROWSER_BRIDGE_RUNTIME_CAPABILITY
+        )
+      let results: RpcResultByMethod['browser.tabCloseBatch']['results'] = null
+      let limit = ids.length
+      if (bridge) {
+        try {
+          const batch = await client.call(
+            'browser.tabCloseBatch',
+            { pages: ids, worktree, closeBatchId },
+            { timeoutMs: 65_000 }
+          )
+          results = batch.result.results
+        } catch (error) {
+          // Only these refusals precede dispatch. A lost reply may mean pages already closed.
+          if (
+            !(error instanceof RuntimeRpcFailureError) ||
+            (!isMethodMissing(error, HOSTS_BEFORE.v1_4_328) &&
+              error.code !== DESKTOP_BROWSER_BRIDGE_NOT_FORWARDED_CODE)
+          ) {
+            throw error
+          }
+          limit = DESKTOP_BROWSER_BRIDGE_MAX_PENDING
+        }
+      }
+      if (results === null) {
+        const replies = await mapSettledWithConcurrency(ids, limit, (page) =>
+          client.call('browser.tabClose', { page, worktree, closeBatchId })
+        )
+        results = replies.map((reply, index) => ({
+          page: ids[index],
+          closed: reply.status === 'fulfilled' && reply.value.result.closed !== false,
+          ...(reply.status === 'rejected'
+            ? { error: reply.reason instanceof Error ? reply.reason.message : 'Close failed' }
+            : {})
+        }))
+      }
+      const closed = results.filter((result) => result.closed).length
+      console.log(json ? JSON.stringify({ results }) : `Closed ${closed} of ${ids.length} pages`)
+      if (closed !== ids.length) {
+        process.exitCode = 1
+      }
+      return
+    }
     const index = getPresentNonNegativeIntegerFlag(flags, 'index')
     const target = await getBrowserCommandTarget(flags, cwd, client)
     const result = await client.call('browser.tabClose', {

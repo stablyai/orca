@@ -832,6 +832,7 @@
     "auto.components.terminal.pane.PinnedTabCloseDialog.0b38ee2f86",
     "auto.components.terminal.pane.PinnedTabCloseDialog.6c190f295a",
     "auto.components.terminal.pane.PinnedTabCloseDialog.c337c9d75c",
+    "auto.components.terminal.pane.PinnedTabCloseDialog.discard_batch",
     "auto.components.terminal.pane.PinnedTabCloseDialog.unsent_notes_discard",
     "auto.components.terminal.pane.PinnedTabCloseDialog.unsent_notes_title",
     "auto.components.terminal.pane.TerminalProcessExitOverlay.dismiss",

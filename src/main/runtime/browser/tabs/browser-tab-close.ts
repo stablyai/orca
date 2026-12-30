@@ -41,6 +41,7 @@ export class RuntimeBrowserTabClose {
   ) {}
 
   async browserTabClose(params: {
+    closeBatchId?: string
     index?: number
     page?: string
     worktree?: string
@@ -179,6 +180,7 @@ export class RuntimeBrowserTabClose {
       throw new Error('Tab close timed out')
     }
     await closeBrowserTabInRenderer(targetWindow.windowId, tabId, worktreeId, {
+      ...(params.closeBatchId && pageParam ? { closeBatchId: params.closeBatchId } : {}),
       skipReadinessWait: true,
       timeoutMs: targetWindow.remainingMs
     })

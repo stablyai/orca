@@ -70,6 +70,7 @@ export const BROWSER_COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, str
       '--focus                Show the new browser tab in its worktree without switching worktrees'
   },
   'browser tab close': {
-    index: '--index <n>            Tab index to close'
+    index: '--index <n>            Tab index to close',
+    pages: '--pages <id,id,...>    Close 2 to 200 distinct browser page IDs, separated by commas'
   }
 }

@@ -1,6 +1,7 @@
 /** Only orcad-local CLI browser calls forward to desktops; paired clients must never bounce back. */
 import { stat } from 'node:fs/promises'
 import path from 'node:path'
+import { TabCloseBatch } from '#shared/rpc-contract/browser/browser-interaction-params'
 import { BrowserError } from '../../browser/browser-error'
 import { stripWithheldActionEffectsPage } from '../../browser/agent-browser/agent-browser-withheld-page-text'
 import { assertUploadFilesExist } from '../../browser/cdp/input/browser-upload-files'
@@ -146,7 +147,23 @@ export async function routeDesktopBrowserBridgeRpc(options: {
   }
   const hostFiles = await hostFileTransfer(forwardedMethod, params)
   // Select after the last await: another desktop can attach while resolving workspace or files.
-  const selected = options.registry.selectAttachment(routingTarget)
+  const batch = method === 'browser.tabCloseBatch' ? TabCloseBatch.parse(params) : undefined
+  const selected = options.registry.selectAttachment(
+    batch ? { ...routingTarget, page: batch.pages[0] } : routingTarget
+  )
+  // Each page must independently route to the same attachment before any close can start.
+  if (
+    batch &&
+    batch.pages
+      .slice(1)
+      .some(
+        (id) =>
+          options.registry.selectAttachment({ ...routingTarget, page: id }).attachmentId !==
+          selected.attachmentId
+      )
+  ) {
+    throw new BrowserError('invalid_argument', 'Close pages from one desktop at a time.')
+  }
   const { attachmentId, enforcesExpectUrl, capabilities } = selected
   const declares = (capability: string): boolean => capabilities?.includes(capability) === true
   if (
