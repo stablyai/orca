@@ -1,8 +1,12 @@
 import {
   latestNativeChatUsageLimitCut,
-  nativeChatUsageLimitOfRow
+  nativeChatUsageLimitOfRow,
+  nativeChatUsageLimitCutNeedsOlderRows
 } from '#shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
-import { readJournalSqlUsageLimitCut } from '../../../native-chat/agent-session-journal/journal-sql-status-cuts'
+import {
+  readJournalSqlUsageLimitCut,
+  readJournalSqlUsageLimitCutBounded
+} from '../../../native-chat/agent-session-journal/journal-sql-status-cuts'
 import { JournalSqlScope } from '../../../native-chat/agent-session-journal/chat-reads/journal-sql-scope'
 import { JournalSqlStatusContext } from '../../../native-chat/agent-session-journal/status/journal-sql-status-context'
 import type { ClaudeStartedSend } from '../claude-structured-dispatch-state'
@@ -186,5 +190,25 @@ it.each([false, true])(
       NOW + 4
     )
     expect(quotaCuts()).toEqual(steer ? [null, null] : before)
+    const items = journal.items()
+    const reportIndex = items.findIndex(
+      (item) => readAgentJournalTurn(item.body)?.turnId === 'notice'
+    )
+    const report = items[reportIndex]!
+    const latest = {
+      itemId: report.itemId,
+      observedAt: report.observedAt,
+      turn: readAgentJournalTurn(report.body)!
+    }
+    expect
+      .soft(nativeChatUsageLimitCutNeedsOlderRows(items.slice(reportIndex), [], latest))
+      .toBe(!steer)
+    expect(nativeChatUsageLimitCutNeedsOlderRows(items, [], latest)).toBe(false)
+    if (!steer) {
+      const scope = new JournalSqlScope(journal.db, target.sessionId, target.epoch)
+      expect(
+        readJournalSqlUsageLimitCutBounded(new JournalSqlStatusContext(scope), 4).bounded
+      ).toBe(true)
+    }
   }
 )

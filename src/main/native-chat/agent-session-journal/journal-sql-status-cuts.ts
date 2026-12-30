@@ -85,7 +85,7 @@ export function latestRequestBoundary(
   let refusedContinue: AgentJournalSubmission | null | undefined
   const skipReports = includeReports
     ? () => false
-    : journalSqlReportCheck(state.scope, floor, switching)
+    : journalSqlReportCheck(state.scope, floor, switching, budget)
   const hit = scanJournalRequestBoundary(
     state
       .select({ kind: 'turns', root: true, floor, ...(maxRows !== undefined ? { maxRows } : {}) })

@@ -280,14 +280,14 @@ export class AcpToolBackgroundHandoff {
       terminated = dialect.agentTaskKill?.isTermination(normalized, exitCode, output) === true
       return this.agentKills.take(terminated)
     })
-    this.noteReport(held, dialect, normalized.toolCallId, settled.state, terminated)
+    this.noteReport(held ?? latched, dialect, normalized.toolCallId, settled.state, terminated)
     // An unverifiable task already left live child work; only in-turn running tasks still own a live row.
     this.settleTask(normalized.toolCallId, settled, held?.state === 'running' && held.liveInTurn)
     return settled
   }
 
   private noteReport(
-    held: ActiveBackgroundedCall | undefined,
+    held: ActiveBackgroundedCall | SettledBackgroundedCall | undefined,
     dialect: AcpDialect,
     id: string,
     state: AcpBackgroundTaskUpdate['state'],

@@ -344,7 +344,7 @@ describe('Antigravity in-turn background command handoff', () => {
   })
 })
 
-it.each(['same', 'earlier'])(
+it.each(['same', 'earlier', 'expired'])(
   'keeps the %s-turn daemon schedule and command through a quota notice',
   (when) => {
     const h = createHarness()
@@ -402,14 +402,24 @@ it.each(['same', 'earlier'])(
       )
     }
     expect(h.translator.usageLimitWork(500)).toBe('schedule-or-workflow')
-    h.update({ sessionUpdate: 'tool_call_update', toolCallId: 'timer', status: 'completed' }, 600)
+    const elapsed = when === 'expired' ? 4_000_000 : 0
+    if (elapsed) {
+      h.translator.ownership.tools.backgrounded.hasUnverified(elapsed)
+    }
+    h.update(
+      { sessionUpdate: 'tool_call_update', toolCallId: 'timer', status: 'completed' },
+      elapsed + 600
+    )
     const report = h.update(
       { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Timer fired.' } },
-      610
+      elapsed + 610
     )
     expect(report.find((event) => event.type === 'turn.open')).toMatchObject({
       originCallIds: ['timer']
     })
+    if (elapsed) {
+      return
+    }
     h.apply(h.translator.endAgentTurn(620), 620)
     expect(h.translator.usageLimitWork(700)).toBe('command')
     h.update({ sessionUpdate: 'tool_call_update', toolCallId: 'cmd', status: 'completed' }, 710)

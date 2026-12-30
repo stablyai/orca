@@ -89,6 +89,7 @@ export function latestNativeChatTurnSinceRequest(
   /** Each row the scan passes before it reaches the turn, newest first. */
   onPassed?: (item: AgentJournalRenderItem) => void,
   options?: {
+    onUnloadedRequest?: () => void
     ignoreUnconfirmedPending?: boolean
     usageLimitOfRow?: (row: AgentJournalRenderItem) => unknown
     /** A conversation command (e.g. /compact) counts as a request and its turn as the latest
@@ -143,7 +144,9 @@ export function latestNativeChatTurnSinceRequest(
     // A background report answers its task, leaving the person's request open.
     if (isStructuredAgentSessionWakeTurn(item.itemId, turn)) {
       if (turn.originCallIds?.length && options?.usageLimitOfRow) {
-        skipReports ??= hasLimitSinceRequest(items, ignoredSubmissionIds, options.usageLimitOfRow)
+        skipReports ??=
+          hasLimitSinceRequest(items, ignoredSubmissionIds, options.usageLimitOfRow) ??
+          !!options.onUnloadedRequest
         if (skipReports) {
           continue
         }
@@ -155,6 +158,7 @@ export function latestNativeChatTurnSinceRequest(
     }
     return turnWithVerdict(item, turn)
   }
+  options?.onUnloadedRequest?.()
   // No request or turn row in the tail, so every loaded row is newer than the host's latest turn.
   // Its command entry is off the tail too, so only its turn id can mark it as a command turn.
   const unloaded = options?.latestTurn
@@ -191,7 +195,7 @@ function hasLimitSinceRequest(
       return false
     }
   }
-  return false
+  return undefined
 }
 
 /** Turns with agent work in the rows after a turn row, which hold its rows. Built only once the

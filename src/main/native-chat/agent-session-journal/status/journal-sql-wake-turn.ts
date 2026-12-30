@@ -3,6 +3,10 @@ import { isStructuredAgentSessionWakeTurn } from '#shared/agent-session/requests
 import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import { refusedUsageLimitContinue } from '#shared/native-chat/transcript/continuation/native-chat-orca-stop-cut'
 import { agentJournalSubmissionReturnedToCard } from '#shared/agent-session/requests/agent-session-queued-submission'
+import {
+  consumeJournalCutRow,
+  type JournalCutRowBudget
+} from '../continuation/journal-sql-continuation-boundary'
 import { journalDomainInputForItem } from './journal-domain-status-inputs'
 import { hasJournalLookupIndex } from '../database/journal-sql-index-presence'
 import { JOURNAL_USAGE_LIMIT_STATUS_FAILURE_SQL } from '../database/journal-submission-window-indexes'
@@ -35,21 +39,27 @@ export function isJournalSqlSkippedWakeTurn(
 export function journalSqlReportCheck(
   scope: JournalSqlScope,
   floor = 0,
-  switching?: ReadonlySet<string>
+  switching?: ReadonlySet<string>,
+  budget?: JournalCutRowBudget
 ) {
   let skip: boolean | undefined
-  return () => (skip ??= hasLimitSinceRequest(scope, floor, switching))
+  return () => (skip ??= hasLimitSinceRequest(scope, floor, switching, budget))
 }
 
 function hasLimitSinceRequest(
   scope: JournalSqlScope,
   floor: number,
-  switching?: ReadonlySet<string>
+  switching?: ReadonlySet<string>,
+  budget?: JournalCutRowBudget
 ) {
   const { db, prefix } = scope
   const index = hasJournalLookupIndex(db, 'journal_items_usage_limit_status')
     ? 'journal_items_usage_limit_status'
     : 'journal_items_kind'
+  // Skipping the report forces the boundary scan's next pull to return bounded.
+  if (!consumeJournalCutRow(budget)) {
+    return true
+  }
   const limit = db
     .prepare(`SELECT sequence,sequence_index,ordinal FROM journal_items INDEXED BY ${index}
     WHERE session_id=? AND epoch=? AND hidden=0 AND root=1 AND kind='status'
@@ -62,8 +72,15 @@ function hasLimitSinceRequest(
   for (const row of db
     .prepare(`SELECT item_id FROM journal_items INDEXED BY journal_items_status_prompt
     WHERE session_id=? AND epoch=? AND hidden=0 AND prompt=1
-      AND (sequence,sequence_index,ordinal)>(?,?,?)`)
-    .iterate(...prefix, limit.sequence, limit.sequence_index, limit.ordinal)) {
+      AND (sequence,sequence_index,ordinal)>(?,?,?) LIMIT ?`)
+    .iterate(
+      ...prefix,
+      limit.sequence,
+      limit.sequence_index,
+      limit.ordinal,
+      budget?.remaining ?? -1
+    )) {
+    consumeJournalCutRow(budget)
     const id = String(row.item_id)
     if (switching?.has(id)) {
       continue
