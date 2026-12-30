@@ -227,8 +227,13 @@ export class ClaudeRunningPaneMoves {
     const record = this.panes.savedSessionOf(pty, recorded)
     const savedSession = record?.agent === 'claude' ? record.providerSession : undefined
     const rowSession = normalizeAgentProviderSession(row?.providerSession)
-    // A launch-seeded row repeats the resumed session's old transcript; only a hook names the new folder.
-    if (rowSession && !row?.providerSessionOnly) {
+    const note = this.restartedPanes.get(pty.ptyId)
+    const sameAsNote =
+      note &&
+      rowSession?.id === note.session.id &&
+      rowSession.transcriptPath === note.session.transcriptPath
+    // A launch-seeded or pre-restart row repeats the old transcript; only a hook naming another replaces it.
+    if (rowSession && !row?.providerSessionOnly && !sameAsNote) {
       this.restartedPanes.delete(pty.ptyId)
     }
     const session =

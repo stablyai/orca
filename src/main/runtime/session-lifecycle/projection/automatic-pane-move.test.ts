@@ -391,8 +391,9 @@ function claudeSwitchRaceFixture(options: {
   panes?: readonly (readonly [string, string, string, string?])[]
   pauseFirstRead?: boolean
   onForegroundRead?: (ptyId: string, readIndex: number) => Promise<void> | void
+  rowAccount?: () => string | undefined
 }) {
-  const { slowShell, pauseFirstRead, onForegroundRead } = options
+  const { slowShell, pauseFirstRead, onForegroundRead, rowAccount } = options
   const accountIds = options.accounts ?? ['Z', 'A', 'B', 'C', 'D']
   const paneSpecs = options.panes ?? [racePane('p0', 1, '01', 's1')]
   let setting: RacePolicy = options.setting ?? 'restart'
@@ -424,7 +425,27 @@ function claudeSwitchRaceFixture(options: {
     {
       ptys,
       paneKeyOf: (pty) => paneKeys.get(pty.ptyId) ?? null,
-      statusRowsOf: () => [],
+      statusRowsOf: (paneKey) => {
+        const account = rowAccount?.()
+        const session = account ? sessions.get(paneKey) : undefined
+        return session
+          ? [
+              {
+                state: 'done',
+                prompt: 'hello',
+                agentType: 'claude',
+                paneKey,
+                connectionId: null,
+                receivedAt: 1,
+                stateStartedAt: 1,
+                providerSession: {
+                  ...session,
+                  transcriptPath: `/tmp/claude-${account}/projects/repo/${session.id}.jsonl`
+                }
+              } satisfies AgentStatusIpcPayload
+            ]
+          : []
+      },
       savedSessionOf: (_pty, paneKey) => {
         const providerSession = sessions.get(paneKey)
         return (
@@ -483,11 +504,13 @@ function claudeSwitchRaceFixture(options: {
       tellWindowPaneHeld: () => {}
     }
   )
-  for (const [ptyId, paneKey, , accountId] of paneSpecs) {
-    moves.restartedPanes.set(ptyId, {
-      session: sessions.get(paneKey)!,
-      accountId: accountId ?? active
-    })
+  if (!rowAccount) {
+    for (const [ptyId, paneKey, , accountId] of paneSpecs) {
+      moves.restartedPanes.set(ptyId, {
+        session: sessions.get(paneKey)!,
+        accountId: accountId ?? active
+      })
+    }
   }
   const pick = (
     to: string,
@@ -525,7 +548,7 @@ function claudeSwitchRaceFixture(options: {
     await idle()
     return result
   }
-  return { moves, setSetting, runWhilePlanning, during, launches, pick, idle }
+  return { moves, ptys, setSetting, runWhilePlanning, during, launches, pick, idle }
 }
 
 it('stops retrying when Keep lands during a Claude host restart or final foreground read', async () => {
@@ -632,6 +655,35 @@ it('keeps summary and launches in agreement when the host setting flips before p
     expect(race.launches).toEqual(expectedLaunches)
   }
 })
+
+it.each([
+  [
+    'ask',
+    'the old path',
+    undefined,
+    { restarting: 0, notMoved: 1, canRestart: 1, askId: '2' },
+    ['B/s1']
+  ],
+  ['restart', 'the old path', undefined, { restarting: 1, notMoved: 0 }, ['B/s1', 'C/s1']],
+  ['keep', 'the old path', undefined, undefined, ['B/s1']],
+  ['restart', 'another folder', 'C', undefined, ['B/s1']]
+] as const)(
+  'handles a host restart note on %s when the full row names %s',
+  async (policy, _label, nextRowAccount, expectedSummary, expectedLaunches) => {
+    let rowAcct = 'Z'
+    const race = claudeSwitchRaceFixture({ slowShell: false, rowAccount: () => rowAcct })
+    await race.pick('B', { runningSessions: 'restart' })
+    await race.idle()
+    if (nextRowAccount) {
+      rowAcct = nextRowAccount
+      expect(race.moves.restartNoteOf(race.ptys.get('p-next-1')!)).toBeUndefined()
+      expect(race.moves.restartedPanes.has('p-next-1')).toBe(false)
+    }
+    expect(await race.pick('C', { runningSessions: policy })).toEqual(expectedSummary)
+    await race.idle()
+    expect(race.launches).toEqual(expectedLaunches)
+  }
+)
 
 it.each([
   ['shared viewer', null, null, 'shared_session'],
