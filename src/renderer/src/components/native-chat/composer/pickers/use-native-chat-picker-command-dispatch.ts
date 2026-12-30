@@ -22,8 +22,14 @@ import {
   type NativeChatLocalCommandAnswer
 } from '../../session/options/terminal/use-native-chat-local-command-answer'
 
+import {
+  settleNativeChatPickerUse,
+  type NativeChatPickerUseRecording
+} from './native-chat-picker-use-recording'
+
 export function useNativeChatPickerCommandDispatch(args: {
   agent: AgentType
+  capturePick: NativeChatPickerUseRecording['capturePick']
   draftScopeKey: string
   disabled: boolean
   isDispatchingSessionOption: boolean
@@ -43,6 +49,7 @@ export function useNativeChatPickerCommandDispatch(args: {
 }): (command: Extract<NativeChatPickerItem, { kind: 'command' }>) => void {
   const {
     agent,
+    capturePick,
     draftScopeKey,
     disabled,
     isDispatchingSessionOption,
@@ -67,6 +74,7 @@ export function useNativeChatPickerCommandDispatch(args: {
       if (!target || disabled || isDispatchingSessionOption) {
         return
       }
+      const use = capturePick(command)
       if (
         answerNativeChatCommandInComposer({
           draft: text,
@@ -81,6 +89,7 @@ export function useNativeChatPickerCommandDispatch(args: {
         })
       ) {
         emitNativeChatPickerItemAccepted({ agent, itemKind: 'command' })
+        use.record()
         setActiveSuggestion(0)
         return
       }
@@ -95,6 +104,7 @@ export function useNativeChatPickerCommandDispatch(args: {
             })
       trackPendingSend(delivery)
       emitNativeChatPickerItemAccepted({ agent, itemKind: 'command' })
+      settleNativeChatPickerUse(use, delivery, () => writeRefused)
       // Match typed-command composer cleanup; stale attachments must not ride the next prompt.
       onCommandSent(text, delivery)
       emitNativeChatMessageSent({
@@ -113,6 +123,7 @@ export function useNativeChatPickerCommandDispatch(args: {
     [
       agent,
       answerCommandLocally,
+      capturePick,
       clearImageAttachments,
       clearSkillOrigin,
       disabled,

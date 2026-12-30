@@ -24,6 +24,7 @@ type MainOwnedUIState =
   | 'starNagDeferredUntil'
   | 'starNagAgentValueMomentAppVersion'
   | 'starNagCleanAgentRuns'
+  | 'chatPickerUses'
   // Decided by the desktop at launch; a paired client must not mark onboarding settled.
   | 'onboardingSettled'
   | 'launchesSinceOnboardingClosed'

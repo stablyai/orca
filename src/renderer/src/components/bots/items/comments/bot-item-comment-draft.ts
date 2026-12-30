@@ -12,6 +12,10 @@ import {
   writeNativeChatDraftCache
 } from '@/store/native-chat/drafts/native-chat-draft-views'
 import {
+  moveCountedNativeChatToken,
+  rememberCountedNativeChatToken
+} from '#shared/native-chat/input/composer/native-chat-picker-use-lookup'
+import {
   botItemReplyTargetKey,
   createBotItemReplyTargetHook,
   putBackBotItemReplyTarget,
@@ -30,7 +34,9 @@ export const botItemReplyTargetDrafts: BotItemReplyTargetStore = {
 }
 
 function moveBotItemCommentDraft(from: string, to: string): void {
+  const before = readNativeChatComposerDraft(to).text
   moveNativeChatComposerDraft(from, to)
+  moveCountedNativeChatToken(from, to, { before, after: readNativeChatComposerDraft(to).text })
   const { read, write } = botItemReplyTargetDrafts
   const mark = read(botItemReplyTargetKey(from))
   // Empty when another open box on the item has already moved it.
@@ -90,5 +96,7 @@ export function returnBotItemCommentDraft(bot: BotRef, uid: string, text: string
   if (text.trim() && !draft.text.trim() && draft.images.length === 0) {
     putBackBotItemReplyTarget(botItemReplyTargetDrafts, scope)
     writeNativeChatDraftCache(scope, text)
+    // Sending the comment counted its command or skill; sending it again must not.
+    rememberCountedNativeChatToken(scope, text)
   }
 }

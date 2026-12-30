@@ -10,14 +10,21 @@ export function useNativeChatPreferredSuggestion(
   mentionRows: readonly string[],
   draft: string,
   caret: number,
-  setActiveSuggestion: Dispatch<SetStateAction<number>>
+  setActiveSuggestion: Dispatch<SetStateAction<number>>,
+  /** The unfiltered menu has a Top section, whose late rows must not take the highlight. */
+  hasTopSection = false
 ): Dispatch<SetStateAction<number>> {
   const slash = autocomplete.mode === 'slash' ? autocomplete : null
   // Why draft+caret, not just query: edits that keep the query (e.g. deleting text after it) still reset the highlight to 0.
   const editKey = autocomplete.mode === 'none' ? null : `${autocomplete.mode}\0${caret}\0${draft}`
-  const rowKey = (slash ? slash.items.map((item) => item.id) : mentionRows).join('\0')
+  const rowKey = (
+    slash
+      ? slash.items.map((item) => `${item.name}\n${item.id}`)
+      : mentionRows.map((row) => `\n${row}`)
+  ).join('\0')
+  const keepsRow = hasTopSection && slash?.query === ''
   const preferredIndex = slash ? preferredNativeChatPickerIndex(slash.items, slash.query) : 0
-  const shownRef = useRef<{ editKey: string; rowIds: string[] } | null>(null)
+  const shownRef = useRef<{ editKey: string; rows: string[] } | null>(null)
   const navigatedRef = useRef(false)
   // Why layout: the edit handlers reset the highlight to 0, and this replaces it before the menu paints.
   useLayoutEffect(() => {
@@ -27,8 +34,8 @@ export function useNativeChatPreferredSuggestion(
       navigatedRef.current = false
       return
     }
-    const rowIds = rowKey.split('\0')
-    shownRef.current = { editKey, rowIds }
+    const rows = rowKey.split('\0')
+    shownRef.current = { editKey, rows }
     if (prev?.editKey !== editKey) {
       navigatedRef.current = false
       setActiveSuggestion(preferredIndex)
@@ -36,10 +43,11 @@ export function useNativeChatPreferredSuggestion(
     }
     // Rows changed with no edit (a catalog refresh, a late file search): keep a row the user moved to, else follow the best match.
     setActiveSuggestion((current) => {
-      const kept = navigatedRef.current ? rowIds.indexOf(prev.rowIds[current]) : -1
+      const kept =
+        navigatedRef.current || keepsRow ? findRow(rows, prev.rows[current], keepsRow) : -1
       return kept === -1 ? preferredIndex : kept
     })
-  }, [editKey, rowKey, preferredIndex, setActiveSuggestion])
+  }, [editKey, keepsRow, rowKey, preferredIndex, setActiveSuggestion])
 
   return useCallback(
     (action: SetStateAction<number>) => {
@@ -48,4 +56,19 @@ export function useNativeChatPreferredSuggestion(
     },
     [setActiveSuggestion]
   )
+}
+
+function findRow(rows: readonly string[], shown: string | undefined, byName: boolean): number {
+  if (!shown) {
+    return -1
+  }
+  const [name, id] = splitRow(shown)
+  const index = rows.findIndex((row) => splitRow(row)[1] === id)
+  return index === -1 && byName ? rows.findIndex((row) => splitRow(row)[0] === name) : index
+}
+
+// An id can hold a file path with a line break; a name cannot.
+function splitRow(row: string): [name: string, id: string] {
+  const at = row.indexOf('\n')
+  return [row.slice(0, at), row.slice(at + 1)]
 }

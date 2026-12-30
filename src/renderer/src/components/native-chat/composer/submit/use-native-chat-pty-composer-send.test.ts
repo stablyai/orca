@@ -8,6 +8,7 @@ import {
 import { toRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 import { useNativeChatPendingDelivery } from '../../session/terminal/delivery/use-native-chat-pending-delivery'
 import { useNativeChatSendLifecycle } from '../../session/terminal/send/use-native-chat-send-lifecycle'
+import { NO_NATIVE_CHAT_PICKER_USE } from '../pickers/native-chat-picker-use-recording'
 import { useNativeChatPtyComposerSend } from './use-native-chat-pty-composer-send'
 
 const MESSAGE = 'fix the login bug'
@@ -68,6 +69,7 @@ function openChat(paneKey: string, answer: () => unknown) {
       readTerminalDraft: () => null,
       resolveTarget: () => ({ ptyId: PTY }),
       classifySend: () => 'chat',
+      captureTypedUse: () => NO_NATIVE_CHAT_PICKER_USE,
       onOptimisticSend: delivery.record,
       optimisticSendOutcome: delivery,
       onCommandSent: () => {},

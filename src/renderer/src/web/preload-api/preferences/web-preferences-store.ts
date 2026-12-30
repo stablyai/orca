@@ -25,6 +25,8 @@ import { republishWebKeybindingsForSettings } from '../keybindings/web-keybindin
 import { SETTINGS_STORAGE_KEY, UI_STORAGE_KEY, readJson, writeJson } from '../web-storage'
 
 let skillsPageOwner: string | null = null
+// Never stored: browser tabs share storage but can be paired with different computers.
+let hostMostUsed: { owner: string | null; settings: Partial<GlobalSettings> } | null = null
 
 export type WebSettingsApi = NonNullable<PreloadApi['settings']>
 
@@ -105,6 +107,8 @@ export function writeStoredSettings(
   const durable = prefNorm.retainOriginalWebChatSetting(settings, stored)
   delete durable.nativeChatAutoContinueAfterUsageLimit
   delete durable.skillsPageAvailable
+  delete durable.nativeChatPickerMostUsed
+  delete durable.nativeChatPickerMostUsedCount
   if (explicitActiveRuntimeEnvironmentId !== undefined) {
     durable.activeRuntimeEnvironmentId = explicitActiveRuntimeEnvironmentId
   } else if (Object.hasOwn(stored, 'activeRuntimeEnvironmentId')) {
@@ -171,6 +175,10 @@ export async function getRuntimeBackedStoredSettings(): Promise<GlobalSettings> 
       webRuntimeState.worktreeVisibilityDefaultsRuntimeValue = visibilityDefaults ?? null
     }
     if (zcodePlanSiteOwner(currentEnvironment) === requestedSiteOwner) {
+      hostMostUsed = {
+        owner: requestedSiteOwner,
+        settings: prefNorm.hostChatPickerMostUsedSettings(result.settings)
+      }
       // Older hosts predate the rollout and retain access.
       skillsPageOwner = result.settings.skillsPageAvailable !== false ? requestedSiteOwner : null
       webRuntimeState.zcodePlanSiteRuntimeOwner = requestedSiteOwner
@@ -200,6 +208,13 @@ export function settingsForActiveVisibilityOwner(settings: GlobalSettings): Glob
   const ownedSettings = chatSettings.project(settingsForZcodePlanSiteOwner(settings, environment))
   ownedSettings.skillsPageAvailable =
     skillsPageOwner !== null && zcodePlanSiteOwner(environment) === skillsPageOwner
+  // Off until this computer answers.
+  Object.assign(
+    ownedSettings,
+    hostMostUsed !== null && zcodePlanSiteOwner(environment) === hostMostUsed.owner
+      ? hostMostUsed.settings
+      : prefNorm.hostChatPickerMostUsedSettings({})
+  )
   if (!environment) {
     return ownedSettings
   }
@@ -245,9 +260,12 @@ export async function syncRuntimeBackedSettings(
     }
     const workspaceDirUpdates = prefNorm.runtimeWorkspaceDirectorySettingUpdates(updates)
     const hasWorkspaceDirUpdates = Object.keys(workspaceDirUpdates).length > 0
+    const mostUsedUpdates = prefNorm.runtimeChatPickerMostUsedSettings(updates)
+    const hasMostUsedUpdates = Object.keys(mostUsedUpdates).length > 0
     Object.assign(
       runtimeUpdates,
       workspaceDirUpdates,
+      mostUsedUpdates,
       await chatSettings.updates(updates, requestedEnvironment)
     )
     if (Object.keys(runtimeUpdates).length > 0) {
@@ -272,6 +290,12 @@ export async function syncRuntimeBackedSettings(
           webRuntimeState.worktreeVisibilityDefaultsRuntimeEnvironmentId = requestedEnvironment.id
           webRuntimeState.worktreeVisibilityDefaultsRuntimeValue = updatedVisibilityDefaults
         }
+        if (sameEnvironment && typeof result.settings.nativeChatPickerMostUsed === 'boolean') {
+          hostMostUsed = {
+            owner: zcodePlanSiteOwner(requestedEnvironment),
+            settings: prefNorm.hostChatPickerMostUsedSettings(result.settings)
+          }
+        }
         const kept = hostSettingsKeptByBrowser(
           result.settings,
           requestedEnvironment.id,
@@ -288,6 +312,7 @@ export async function syncRuntimeBackedSettings(
         if (
           visibilityDefaults ||
           hasWorkspaceDirUpdates ||
+          hasMostUsedUpdates ||
           typeof runtimeUpdates.nativeChatAutoContinueAfterUsageLimit === 'boolean'
         ) {
           throw error
