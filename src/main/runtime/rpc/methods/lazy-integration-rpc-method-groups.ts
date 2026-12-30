@@ -87,8 +87,7 @@ export const LAZY_INTEGRATION_RPC_METHOD_GROUPS = [
   ),
   prefixRpcMethodGroup(
     ['review.'],
-    async () => (await import('./source-control/reviews/ai-review')).AI_REVIEW_METHODS,
-    { streamingNames: ['review.subscribe'] }
+    async () => (await import('./source-control/reviews/ai-review')).AI_REVIEW_METHODS
   ),
   prefixRpcMethodGroup(['linear.'], async () => {
     const [{ LINEAR_METHODS }, { LINEAR_AGENT_ACCESS_METHODS }] = await Promise.all([
@@ -99,8 +98,7 @@ export const LAZY_INTEGRATION_RPC_METHOD_GROUPS = [
   }),
   prefixRpcMethodGroup(
     ['jira.'],
-    async () => (await import('./integrations/jira/jira')).JIRA_METHODS,
-    { streamingNames: ['jira.attachmentImage', 'jira.getIssueStream', 'jira.issueCommentsStream'] }
+    async () => (await import('./integrations/jira/jira')).JIRA_METHODS
   ),
   prefixRpcMethodGroup(
     ['computer.'],

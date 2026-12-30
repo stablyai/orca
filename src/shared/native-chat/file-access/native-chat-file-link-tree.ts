@@ -1,6 +1,6 @@
-import { createNativeChatFileHref, routeNativeChatHref } from './native-chat-href-routing'
+import { nativeChatLocationHref, routeNativeChatHref } from './native-chat-href-routing'
 import { isKnownExtensionlessFilename } from '../../file-links/extensionless-filenames'
-import { formatFileLinkLocation, parseFileLinkLocation } from '../../file-links/file-link-location'
+import { parseFileLinkLocation } from '../../file-links/file-link-location'
 import {
   extractTerminalFileLinkReadings,
   type ParsedTerminalFileLink
@@ -144,9 +144,15 @@ function hasPartialPathBoundary(value: string, link: ParsedTerminalFileLink): bo
 
 // Wrap parsed locations rather than raw file-URI display text so navigation receives the literal path.
 function createFileLinkNode(link: ParsedTerminalFileLink, child: MarkdownNode): MarkdownNode {
+  const route =
+    link.displayText.includes('#') && /^file:/i.test(link.displayText)
+      ? routeNativeChatHref(link.displayText)
+      : null
+  const anchor =
+    route?.kind === 'file' && route.pathText === link.pathText ? route.anchor : undefined
   return {
     type: 'link',
-    url: createNativeChatFileHref(formatFileLinkLocation(link)),
+    url: nativeChatLocationHref(anchor ? { ...link, anchor } : link),
     data: { nativeChatDetectedPath: true },
     children: [child]
   }
@@ -323,7 +329,7 @@ function transformFileLinks(
         nativeChatAuthoredUrl: authoredNativeChatLinkUrl(node) ?? node.url
       }
       // Resolve URL syntax once before wrapping literal location text.
-      node.url = createNativeChatFileHref(formatFileLinkLocation(route))
+      node.url = nativeChatLocationHref(route)
     }
     return false
   }
