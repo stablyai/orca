@@ -21,6 +21,8 @@ import { useMobilePrAiTriage, type MobilePrAiTriage } from '../agent-launch/use-
 import { usePRBotAuthorOverrides } from './comments/use-pr-bot-author-overrides'
 import { useHostProtocolGates } from '../../../components/host-connection/host-protocol-gates-context'
 import { useMobilePrPolling, type PrTabLive } from './use-mobile-pr-polling'
+import { useCreatedPr } from './use-created-pr'
+import { usePrTabPlace } from './use-pr-tab-place'
 import { unlinkMobileHostedReview } from '../creation/mobile-pr-link'
 import { translate } from '../../../i18n/mobile-i18n'
 import { usePrCheckRunDetails } from './checks/use-pr-check-run-details'
@@ -31,7 +33,7 @@ import {
   type PrTabScope
 } from './pr-tab-requests'
 
-export type PrTabScreen = 'checks' | 'comments'
+export type PrTabScreen = 'checks' | 'comments' | 'files'
 
 type Input = {
   hostId: string
@@ -64,6 +66,8 @@ type Input = {
   readCommitMessage?: () => string
   /** Runs before Create starts, e.g. to cancel a composer message still generating. */
   beforeCreate?: () => void
+  /** Brings the tab into view as a PR is created, while the Create sheet still covers it. */
+  onShowCreated?: () => void
   /** Every finished Create, failed ones too, since the run may have committed before failing. */
   onCreateSettled?: (settled: MobilePrCreateSettled) => void
 }
@@ -81,7 +85,6 @@ type MobilePrCreated = {
 export function useMobilePrTab(input: Input) {
   const {
     hostId,
-    state,
     queries,
     refetch,
     rereadSlices,
@@ -91,6 +94,8 @@ export function useMobilePrTab(input: Input) {
     gitBranch,
     onOpenScreen
   } = input
+  const branchScope = useSelectedScope({ client, worktreeId, branch: gitBranch, resource: null })
+  const { state, showCreated } = useCreatedPr(input, branchScope)
   const launchWorkspaceLabel = input.workspaceLabel || gitBranch
   const provider: PrSidebarProvider =
     state.kind === 'ready'
@@ -110,7 +115,7 @@ export function useMobilePrTab(input: Input) {
     resource:
       state.kind === 'ready' ? prSidebarResourceKey(state.data.pr, provider, gitlabProject) : null
   })
-  const branchScope = useSelectedScope({ client, worktreeId, branch: gitBranch, resource: null })
+  const { keptPlace, keepPlace } = usePrTabPlace(prScope)
   const requests = usePrTabRequests(prScope, branchScope)
   const { setSheet } = requests
   // Every attempted action re-reads what it changed; the write's own outcome stays the only feedback.
@@ -241,7 +246,11 @@ export function useMobilePrTab(input: Input) {
 
   return {
     ...input,
+    state,
     provider,
+    keptPlace,
+    keepPlace,
+    showCreated,
     workspaceLabel: launchWorkspaceLabel,
     actions,
     commentActions,
@@ -290,6 +299,7 @@ export function useMobilePrTab(input: Input) {
     }, [clearTextError, setSheet]),
     openChecksScreen: useCallback(() => onOpenScreen('checks'), [onOpenScreen]),
     openCommentsScreen: useCallback(() => onOpenScreen('comments'), [onOpenScreen]),
+    openFilesScreen: useCallback(() => onOpenScreen('files'), [onOpenScreen]),
     confirm: requests.confirm,
     setConfirm: openConfirm,
     // A confirmation whose PR departed closes without acting; a current one acts on the PR it opened for.
