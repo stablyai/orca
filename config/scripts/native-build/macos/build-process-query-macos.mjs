@@ -69,9 +69,12 @@ export function buildProcessQueryMacos({
   const output = join(outputDir, PROCESS_QUERY_EXECUTABLE)
   const fingerprint = processQueryFingerprint(root, target)
   // Not `.sha256`: a file of that name beside the helper is read as the helper's own checksum.
-  // An older checkout may have left one.
   const stamp = `${output}.source-stamp`
-  rmSync(`${output}.sha256`, { force: true })
+  // An older checkout wrote one, and may have replaced the helper too.
+  if (existsSync(`${output}.sha256`)) {
+    rmSync(`${output}.sha256`)
+    rmSync(stamp, { force: true })
+  }
   if (existsSync(output) && existsSync(stamp) && readFileSync(stamp, 'utf8') === fingerprint) {
     verifyMachO(output, arch)
     chmodSync(output, 0o755)
