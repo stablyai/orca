@@ -330,14 +330,11 @@ async function findSymbolsInFiles(
             declaredName ?? callback ?? classFunction,
             query
           )
-          // Rank these below named declarations but above calls in const initializers.
-          if (declaredName) {
-            fileScore = Math.max(fileScore, matchScore / 10)
-          } else {
-            // Callbacks in test files are mostly mocks, so they rank below lines that match no pattern.
-            const divisor = callback && inTestFile ? 45 : 20
-            ambiguousScore = Math.max(ambiguousScore, matchScore / divisor)
-          }
+          // Object functions in test files are mostly mocks, so they rank below lines that match no pattern.
+          const isLikelyMock = inTestFile && Boolean(callback ?? objectMember)
+          // Rank the rest below named declarations. Those that start a declaration beat calls in const initializers.
+          const divisor = declaredName ? 10 : 20
+          ambiguousScore = Math.max(ambiguousScore, matchScore / (isLikelyMock ? 45 : divisor))
         }
         const declaration = getPattern(grammar.family).exec(m.lineContent)
         if (declaration) {
