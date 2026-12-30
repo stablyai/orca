@@ -5,6 +5,7 @@ import { cn } from '@/lib/class-names'
 import { runSlashCommand } from './rich-markdown-slash-commands'
 import {
   isRichMarkdownBlockInsertDisabled,
+  isSelectionInTable,
   type SlashCommand,
   type SlashMenuState,
   type SlashCommandGroup
@@ -59,6 +60,7 @@ export function RichMarkdownSlashMenu({
     selectedIndex,
     filteredCommands
   )
+  const inTable = isSelectionInTable(editor?.state)
   let currentGroup: SlashCommand['group'] | null = null
 
   return (
@@ -96,7 +98,7 @@ export function RichMarkdownSlashMenu({
         ) : (
           filteredCommands.map((command, index) => {
             const showGroup = command.group !== currentGroup
-            const isDisabled = isRichMarkdownBlockInsertDisabled(editor, command.id)
+            const isDisabled = isRichMarkdownBlockInsertDisabled(editor, command.id, inTable)
             currentGroup = command.group
             return (
               <React.Fragment key={command.id}>

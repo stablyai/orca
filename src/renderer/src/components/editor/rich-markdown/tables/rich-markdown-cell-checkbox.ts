@@ -7,23 +7,25 @@ import {
   type MarkdownToken
 } from '@tiptap/core'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
-import { NodeSelection, Plugin, PluginKey, TextSelection, type Transaction } from '@tiptap/pm/state'
+import { NodeSelection, Plugin, PluginKey, TextSelection } from '@tiptap/pm/state'
 import { CellSelection, isInTable, selectionCell } from '@tiptap/pm/tables'
 import { translate } from '@/i18n/i18n'
+import {
+  findInvalidCellCheckboxesInTransactions,
+  isTableCellNode
+} from './rich-markdown-cell-checkbox-normalize'
 
 export const TABLE_CELL_CHECKBOX_NODE = 'tableCellCheckbox'
 
 const CELL_CHECKBOX_PREFIX = /^\[([ xX])\](?=[ \t]|$)/
+const SHORTCUT_CELL_CHECKBOX_LINK = /^\[([ xX])\]$/
+const LEADING_HORIZONTAL_SPACE = /^[ \t]/
 const CELL_CHECKBOX_INPUT_RULE = /^\[([ \u00a0xX]?)\][ \u00a0]$/
 const HTML_LINE_BREAK = /^<br\s*\/?>$/i
 const CELL_CHECKBOX_NORMALIZE_KEY = new PluginKey('richMarkdownCellCheckboxNormalize')
 
 function isCheckedMarkerChar(char: string | undefined): boolean {
   return char === 'x' || char === 'X'
-}
-
-function isTableCellNode(node: ProseMirrorNode | null | undefined): boolean {
-  return node?.type.name === 'tableCell' || node?.type.name === 'tableHeader'
 }
 
 function isValidCellCheckboxPosition(doc: ProseMirrorNode, pos: number): boolean {
@@ -66,13 +68,36 @@ export function parseTableCellInline(
   if (!tokens || tokens.length === 0) {
     return helpers.parseInline(tokens ?? [])
   }
-  const [first, ...rest] = tokens
-  if (
-    first?.type !== 'text' ||
-    typeof first.raw !== 'string' ||
-    typeof first.text !== 'string' ||
-    first.tokens !== undefined
-  ) {
+  const first = tokens[0]
+  if (!first || typeof first.raw !== 'string' || first.raw.charCodeAt(0) !== 91 /* '[' */) {
+    return helpers.parseInline(tokens)
+  }
+  if (first.type === 'link') {
+    const linkMatch = SHORTCUT_CELL_CHECKBOX_LINK.exec(first.raw)
+    if (!linkMatch) {
+      return helpers.parseInline(tokens)
+    }
+    if (tokens.length === 1) {
+      return [
+        helpers.createNode(TABLE_CELL_CHECKBOX_NODE, { checked: isCheckedMarkerChar(linkMatch[1]) })
+      ]
+    }
+    const second = tokens[1]
+    const hasFollowingSpace =
+      second?.type === 'text' &&
+      typeof second.raw === 'string' &&
+      typeof second.text === 'string' &&
+      LEADING_HORIZONTAL_SPACE.test(second.raw) &&
+      LEADING_HORIZONTAL_SPACE.test(second.text)
+    if (!hasFollowingSpace && !isCellHardBreakToken(second)) {
+      return helpers.parseInline(tokens)
+    }
+    return [
+      helpers.createNode(TABLE_CELL_CHECKBOX_NODE, { checked: isCheckedMarkerChar(linkMatch[1]) }),
+      ...helpers.parseInline(tokens.slice(1))
+    ]
+  }
+  if (first.type !== 'text' || typeof first.text !== 'string' || first.tokens !== undefined) {
     return helpers.parseInline(tokens)
   }
   const rawMatch = CELL_CHECKBOX_PREFIX.exec(first.raw)
@@ -87,16 +112,19 @@ export function parseTableCellInline(
     if (
       rawRest.length !== 0 ||
       textRest.length !== 0 ||
-      (rest.length > 0 && !isCellHardBreakToken(rest[0]))
+      (tokens.length > 1 && !isCellHardBreakToken(tokens[1]))
     ) {
       return helpers.parseInline(tokens)
     }
     return [
       helpers.createNode(TABLE_CELL_CHECKBOX_NODE, { checked: isCheckedMarkerChar(rawMatch[1]) }),
-      ...(rest.length > 0 ? helpers.parseInline(rest) : [])
+      ...(tokens.length > 1 ? helpers.parseInline(tokens.slice(1)) : [])
     ]
   }
-  const remainingTokens: MarkdownToken[] = [{ ...first, raw: rawRest, text: textRest }, ...rest]
+  const remainingTokens: MarkdownToken[] =
+    tokens.length === 1
+      ? [{ ...first, raw: rawRest, text: textRest }]
+      : [{ ...first, raw: rawRest, text: textRest }, ...tokens.slice(1)]
   return [
     helpers.createNode(TABLE_CELL_CHECKBOX_NODE, { checked: isCheckedMarkerChar(rawMatch[1]) }),
     ...helpers.parseInline(remainingTokens)
@@ -119,39 +147,10 @@ export function ensureSpaceAfterLeadingCellCheckbox(
   return markdown
 }
 
-function collectChangedScanRanges(
-  transactions: readonly Transaction[],
-  doc: ProseMirrorNode
-): [number, number][] {
-  const ranges: [number, number][] = []
-  const maxPos = doc.content.size
-  for (let trIndex = 0; trIndex < transactions.length; trIndex += 1) {
-    const tr = transactions[trIndex]
-    if (!tr.docChanged) {
-      continue
-    }
-    for (let stepIndex = 0; stepIndex < tr.mapping.maps.length; stepIndex += 1) {
-      tr.mapping.maps[stepIndex].forEach((_oldStart, _oldEnd, newStart, newEnd) => {
-        let from = tr.mapping.slice(stepIndex + 1).map(newStart, -1)
-        let to = tr.mapping.slice(stepIndex + 1).map(newEnd, 1)
-        for (let nextTr = trIndex + 1; nextTr < transactions.length; nextTr += 1) {
-          from = transactions[nextTr].mapping.map(from, -1)
-          to = transactions[nextTr].mapping.map(to, 1)
-        }
-        const clampedFrom = Math.max(0, Math.min(from, maxPos))
-        const clampedTo = Math.max(clampedFrom, Math.min(to, maxPos))
-        const $from = doc.resolve(clampedFrom)
-        const $to = doc.resolve(clampedTo)
-        const scanFrom = $from.depth > 0 ? $from.before($from.depth) : 0
-        const scanTo = $to.depth > 0 ? $to.after($to.depth) : maxPos
-        ranges.push([scanFrom, scanTo])
-      })
-    }
-  }
-  return ranges
-}
-
 export function toggleRichMarkdownChecklist(editor: Editor): boolean {
+  if (!editor.isEditable) {
+    return false
+  }
   if (!isInTable(editor.state)) {
     editor.commands.focus()
     return editor.commands.toggleTaskList()
@@ -216,6 +215,7 @@ export function toggleRichMarkdownChecklist(editor: Editor): boolean {
     if (!changed) {
       return false
     }
+    tr.setMeta(CELL_CHECKBOX_NORMALIZE_KEY, true)
     if (insertedEmptyCaretPos !== null) {
       tr.setSelection(TextSelection.create(tr.doc, insertedEmptyCaretPos))
     }
@@ -411,20 +411,12 @@ export const RichMarkdownCellCheckbox = Node.create({
       new Plugin({
         key: CELL_CHECKBOX_NORMALIZE_KEY,
         appendTransaction(transactions, _oldState, newState) {
-          const ranges = collectChangedScanRanges(transactions, newState.doc)
-          if (ranges.length === 0) {
-            return null
-          }
-          const invalidNodes = new Map<number, ProseMirrorNode>()
-          for (const [scanFrom, scanTo] of ranges) {
-            newState.doc.nodesBetween(scanFrom, scanTo, (node, pos) => {
-              if (node.type === checkboxType && !isValidCellCheckboxPosition(newState.doc, pos)) {
-                invalidNodes.set(pos, node)
-                return false
-              }
-              return node.type.name !== 'codeBlock'
-            })
-          }
+          const invalidNodes = findInvalidCellCheckboxesInTransactions(
+            transactions,
+            newState,
+            checkboxType,
+            CELL_CHECKBOX_NORMALIZE_KEY
+          )
           if (invalidNodes.size === 0) {
             return null
           }

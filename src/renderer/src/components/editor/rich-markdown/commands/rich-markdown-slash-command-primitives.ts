@@ -1,6 +1,8 @@
 import type React from 'react'
 import type { Editor } from '@tiptap/react'
-import { TextSelection } from '@tiptap/pm/state'
+import type { ResolvedPos } from '@tiptap/pm/model'
+import { NodeSelection, TextSelection, type EditorState } from '@tiptap/pm/state'
+import { CellSelection } from '@tiptap/pm/tables'
 import type { ToggleHeadingVariant } from '../details/details-markdown-html'
 
 export type SlashMenuState = {
@@ -66,6 +68,11 @@ const TABLE_CELL_DISALLOWED_SLASH_COMMANDS = new Set<SlashCommandId>([
   'code-block',
   'math-block',
   'divider',
+  'heading-1',
+  'heading-2',
+  'heading-3',
+  'heading-4',
+  'heading-5',
   'toggle-text',
   'toggle-h1',
   'toggle-h2',
@@ -75,11 +82,48 @@ const TABLE_CELL_DISALLOWED_SLASH_COMMANDS = new Set<SlashCommandId>([
   'mermaid'
 ])
 
+function findTableAncestorDepth($pos: ResolvedPos): number {
+  for (let depth = $pos.depth; depth > 0; depth -= 1) {
+    if ($pos.node(depth).type.name === 'table') {
+      return depth
+    }
+  }
+  return -1
+}
+
+export function isSelectionInTable(state: EditorState | null | undefined): boolean {
+  if (!state) {
+    return false
+  }
+  const { selection } = state
+  if (selection instanceof CellSelection) {
+    return true
+  }
+  if (selection instanceof NodeSelection) {
+    return selection.node.type.name === 'table' || findTableAncestorDepth(selection.$from) > 0
+  }
+  const tableDepth = findTableAncestorDepth(selection.$from)
+  if (selection.empty) {
+    return tableDepth > 0
+  }
+  if (tableDepth > 0) {
+    return selection.to <= selection.$from.end(tableDepth)
+  }
+  const nodeAfter = selection.$from.nodeAfter
+  return (
+    nodeAfter?.type.name === 'table' && selection.$from.pos + nodeAfter.nodeSize >= selection.to
+  )
+}
+
 export function isRichMarkdownBlockInsertDisabled(
   editor: Editor | null | undefined,
-  commandId: SlashCommandId
+  commandId: SlashCommandId,
+  inTable?: boolean
 ): boolean {
-  return Boolean(editor?.isActive('table') && TABLE_CELL_DISALLOWED_SLASH_COMMANDS.has(commandId))
+  if (!TABLE_CELL_DISALLOWED_SLASH_COMMANDS.has(commandId)) {
+    return false
+  }
+  return inTable ?? isSelectionInTable(editor?.state)
 }
 
 export function icon(component: React.ComponentType<{ className?: string }>): SlashCommandIcon {

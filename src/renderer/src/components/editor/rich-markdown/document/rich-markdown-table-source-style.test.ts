@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest'
 import { slashCommands } from '../commands/rich-markdown-slash-command-catalog'
 import {
   isRichMarkdownBlockInsertDisabled,
+  isSelectionInTable,
   type SlashCommandId
 } from '../commands/rich-markdown-slash-command-primitives'
 import { runSlashCommand } from '../commands/rich-markdown-slash-commands'
@@ -15,6 +16,7 @@ import { encodeRawMarkdownHtmlForRichEditor } from '../raw-source/raw-markdown-h
 import { createRichMarkdownExtensions } from '../schema/rich-markdown-extensions'
 import { normalizeEmptyListItems } from '../schema/rich-markdown-normalize'
 import {
+  parseTableCellInline,
   TABLE_CELL_CHECKBOX_NODE,
   toggleRichMarkdownChecklist
 } from '../tables/rich-markdown-cell-checkbox'
@@ -502,6 +504,11 @@ describe('rich markdown table source style', () => {
         'code-block',
         'math-block',
         'divider',
+        'heading-1',
+        'heading-2',
+        'heading-3',
+        'heading-4',
+        'heading-5',
         'toggle-text',
         'mermaid',
         'toggle-h1'
@@ -516,7 +523,7 @@ describe('rich markdown table source style', () => {
       expect(isRichMarkdownBlockInsertDisabled(editor, 'task-list')).toBe(false)
       expect(isRichMarkdownBlockInsertDisabled(editor, 'inline-math')).toBe(false)
 
-      // Typing after attempted Table/block inserts stays inside the cell and survives save.
+      // Typing after attempted Table/block/heading inserts stays inside the cell and survives save.
       typeIntoEditor(editor, ' NESTEDTEXT')
       let tableCount = 0
       let forbiddenBlockCount = 0
@@ -528,7 +535,8 @@ describe('rich markdown table source style', () => {
           node.type.name === 'codeBlock' ||
           node.type.name === 'horizontalRule' ||
           node.type.name === 'details' ||
-          node.type.name === 'blockMath'
+          node.type.name === 'blockMath' ||
+          node.type.name === 'heading'
         ) {
           forbiddenBlockCount += 1
         }
@@ -538,7 +546,7 @@ describe('rich markdown table source style', () => {
       expect(collectCellCheckboxes(editor).map((entry) => entry.checked)).toEqual([false, true])
       expect(editor.getMarkdown()).toContain('| [ ]  | [x] Ship NESTEDTEXT |')
 
-      // Outside a table, Table and block inserts are re-enabled.
+      // Outside a table, Table, heading, and block inserts are re-enabled.
       let outsidePos = -1
       editor.state.doc.descendants((node, pos) => {
         if (node.isText && node.text === 'Outside') {
@@ -547,6 +555,8 @@ describe('rich markdown table source style', () => {
       })
       editor.commands.setTextSelection(outsidePos)
       expect(isRichMarkdownBlockInsertDisabled(editor, 'table')).toBe(false)
+      expect(isRichMarkdownBlockInsertDisabled(editor, 'heading-4')).toBe(false)
+      expect(isRichMarkdownBlockInsertDisabled(editor, 'heading-5')).toBe(false)
     } finally {
       editor.destroy()
     }
@@ -646,5 +656,185 @@ describe('rich markdown table source style', () => {
     } finally {
       breakEditor.destroy()
     }
+  })
+
+  it('preserves [x] shortcut reference definitions and untouched CRLF rows when toggling a checkbox', () => {
+    const source = [
+      '| H | B |',
+      '| --- | --- |',
+      '| [ ] todo | a |',
+      '| \\[x] lit | b |',
+      '| [x](https://inline.example) | [x][ref] |',
+      '| [x]nospace | [x]`code` |',
+      '',
+      '[link][x]',
+      '',
+      '[x]: https://example.org',
+      '[ref]: https://ref.example',
+      ''
+    ].join('\r\n')
+
+    const editor = createRealEditor(source, true)
+    try {
+      const checkboxes = collectCellCheckboxes(editor)
+      expect(checkboxes).toHaveLength(1)
+      expect(checkboxes[0]!.checked).toBe(false)
+
+      const baseCanonical = editor.getMarkdown()
+      const firstCheckbox = checkboxes[0]!
+      editor.commands.command(({ tr, dispatch }) => {
+        const node = tr.doc.nodeAt(firstCheckbox.pos)
+        if (!node) {
+          return false
+        }
+        tr.setNodeMarkup(firstCheckbox.pos, undefined, { ...node.attrs, checked: true })
+        dispatch?.(tr)
+        return true
+      })
+
+      const edited = editor.getMarkdown()
+      const expectedSaved = source.replace('| [ ] todo | a |', '| [x] todo | a |')
+      expect(realRoundTrip(expectedSaved)).toBe(edited)
+      const saved = reconcileSerializedMarkdown({
+        originalSource: source,
+        baseCanonical,
+        edited,
+        roundTrip: realRoundTrip
+      })
+      expect(saved).toBe(expectedSaved)
+
+      const reopened = createRealEditor(saved)
+      try {
+        expect(collectCellCheckboxes(reopened).map((entry) => entry.checked)).toEqual([true])
+      } finally {
+        reopened.destroy()
+      }
+    } finally {
+      editor.destroy()
+    }
+
+    // Minimal repro where [x]: https://example.org is otherwise unused also preserves all untouched bytes.
+    const minimalSource = [
+      '| H | B |',
+      '| --- | --- |',
+      '| [ ] todo | a |',
+      '| \\[x] lit | b |',
+      '',
+      '[x]: https://example.org',
+      ''
+    ].join('\r\n')
+    expect(saveAfterEdit(minimalSource, (md) => md.replace('| [ ] todo |', '| [x] todo |'))).toBe(
+      minimalSource.replace('| [ ] todo |', '| [x] todo |')
+    )
+  })
+
+  it('blocks toggleRichMarkdownChecklist when the editor is read-only via setEditable(false, false)', () => {
+    const editor = createRealEditor('| Task |\n| --- |\n| [ ] todo |\n', true)
+    try {
+      let todoPos = -1
+      editor.state.doc.descendants((node, pos) => {
+        if (node.isText && node.text?.includes('todo')) {
+          todoPos = pos
+        }
+      })
+      expect(todoPos).toBeGreaterThan(0)
+      editor.commands.setTextSelection(todoPos)
+      editor.setEditable(false, false)
+
+      expect(toggleRichMarkdownChecklist(editor)).toBe(false)
+      expect(collectCellCheckboxes(editor).map((entry) => entry.checked)).toEqual([false])
+      expect(editor.getMarkdown()).toContain('| [ ] todo |')
+    } finally {
+      editor.destroy()
+    }
+  })
+
+  it('detects table context accurately without nodesBetween, forwards ordinary cell tokens untouched, and normalizes structural moves', () => {
+    const editor = createRealEditor(
+      'Before\n\n| A | B |\n| --- | --- |\n| [ ] one | two |\n| three | four |\n\nAfter',
+      true
+    )
+    try {
+      let beforePos = -1
+      let onePos = -1
+      let afterPos = -1
+      const cellPositions: number[] = []
+      editor.state.doc.descendants((node, pos) => {
+        if (node.isText && node.text === 'Before') {
+          beforePos = pos
+        }
+        if (node.isText && node.text?.includes('one')) {
+          onePos = pos
+        }
+        if (node.isText && node.text === 'After') {
+          afterPos = pos
+        }
+        if (node.type.name === 'tableCell') {
+          cellPositions.push(pos)
+        }
+      })
+
+      editor.commands.setTextSelection(beforePos)
+      expect(isSelectionInTable(editor.state)).toBe(false)
+
+      editor.commands.setTextSelection(onePos)
+      expect(isSelectionInTable(editor.state)).toBe(true)
+
+      // Mixed selections spanning outside and inside/across a table are not purely in a table.
+      editor.commands.setTextSelection({ from: beforePos, to: onePos })
+      expect(isSelectionInTable(editor.state)).toBe(false)
+      editor.commands.setTextSelection({ from: beforePos, to: afterPos })
+      expect(isSelectionInTable(editor.state)).toBe(false)
+
+      // CellSelection is in a table and bulk checklist toggles all selected cells cleanly.
+      editor.view.dispatch(
+        editor.state.tr.setSelection(
+          CellSelection.create(editor.state.doc, cellPositions[0]!, cellPositions[3]!)
+        )
+      )
+      expect(isSelectionInTable(editor.state)).toBe(true)
+      expect(toggleRichMarkdownChecklist(editor)).toBe(true)
+      expect(collectCellCheckboxes(editor)).toHaveLength(4)
+      expect(toggleRichMarkdownChecklist(editor)).toBe(true)
+      expect(collectCellCheckboxes(editor)).toHaveLength(0)
+      expect(editor.commands.undo()).toBe(true)
+      expect(collectCellCheckboxes(editor)).toHaveLength(4)
+
+      // Inserting a paragraph before paragraph 0 of a table cell turns the shifted checkbox into text.
+      const firstCellPos = cellPositions[0]!
+      const emptyPara = editor.state.schema.nodes.paragraph.create()
+      editor.view.dispatch(editor.state.tr.insert(firstCellPos + 1, emptyPara))
+      expect(collectCellCheckboxes(editor)).toHaveLength(3)
+      expect(editor.state.doc.nodeAt(firstCellPos)?.textContent).toContain('[ ]')
+    } finally {
+      editor.destroy()
+    }
+
+    // Ordinary cell tokens are forwarded directly without iterating or slicing the array.
+    let iteratorCalls = 0
+    const ordinaryTokens = [
+      { type: 'text', raw: 'plain ', text: 'plain ' },
+      { type: 'strong', raw: '**a**', text: 'a' },
+      { type: 'strong', raw: '**b**', text: 'b' }
+    ]
+    Object.defineProperty(ordinaryTokens, Symbol.iterator, {
+      value() {
+        iteratorCalls += 1
+        return Array.prototype[Symbol.iterator].call(this)
+      }
+    })
+    let forwardedRef: unknown = null
+    parseTableCellInline(ordinaryTokens, {
+      parseInline: (tokens) => {
+        forwardedRef = tokens
+        return []
+      },
+      parseChildren: () => [],
+      createTextNode: (text, marks) => ({ type: 'text', text, marks }),
+      createNode: (type, attrs, content) => ({ type, attrs, content }),
+      applyMark: (mark, content, attrs) => ({ mark, content, attrs })
+    })
+    expect(iteratorCalls).toBe(0)
+    expect(forwardedRef).toBe(ordinaryTokens)
   })
 })
