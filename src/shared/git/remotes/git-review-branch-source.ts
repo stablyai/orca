@@ -72,8 +72,10 @@ type BranchPushConfig = {
   trackedBranch: string | undefined
   /** Git refuses to push to an upstream that names several branches. */
   hasSeveralUpstreams: boolean
+  /** Named for this branch or for the whole repository. */
   hasPushRemote: boolean
-  pushesToTrackedRemote: boolean
+  /** Compared as written: a remote's name and its URL count as different here. */
+  pushRemoteIsTracked: boolean
   /** `remote.<name>.push`: these rules win over `push.default`. */
   specs: string[]
   pushDefault: string
@@ -111,9 +113,9 @@ function readBranchPushConfig(
       ? trackedRef.slice('refs/heads/'.length)
       : undefined,
     hasSeveralUpstreams:
-      trackedRemote !== undefined && (config.get(`branch.${branch}.merge`)?.length ?? 0) > 1,
+      Boolean(trackedRemote) && (config.get(`branch.${branch}.merge`)?.length ?? 0) > 1,
     hasPushRemote: pushRemoteValue !== undefined,
-    pushesToTrackedRemote: !pushRemoteValue || pushRemoteValue === trackedRemoteValue,
+    pushRemoteIsTracked: !pushRemoteValue || pushRemoteValue === trackedRemoteValue,
     specs: config.get(`remote.${remote}.push`) ?? [],
     pushDefault: lastConfigValue(config, 'push.default') ?? 'simple',
     autoSetupRemote: /^(true|yes|on|1)$/i.test(
@@ -133,7 +135,7 @@ function mappedDestination({ specs, branch }: BranchPushConfig): string | undefi
   return destinations.values().next().value
 }
 
-/** The branch a plain `git push` updates when the remote has no push rules; null when it refuses. */
+/** The branch a plain `git push` updates when the remote has no push rules; null when it updates none. */
 function defaultPushDestination(push: BranchPushConfig, defaultRemote: string): string | null {
   const { branch, remote, trackedRemote, trackedRef, trackedBranch } = push
   switch (push.pushDefault) {
@@ -161,7 +163,7 @@ function defaultPushDestination(push: BranchPushConfig, defaultRemote: string): 
       const refuses =
         (lacksUpstream && !push.autoSetupRemote) ||
         upstreamHasOtherName ||
-        (push.hasSeveralUpstreams && push.pushesToTrackedRemote)
+        (push.hasSeveralUpstreams && push.pushRemoteIsTracked)
       return refuses ? null : branch
     }
     default:
@@ -242,6 +244,7 @@ export async function createGitReviewBranchSourceResolver(
     expandedUrls.set(remote, result)
     return result
   }
+  // Without a remote called origin, the lookup of its URLs fails.
   const [firstRemote] = remotes.keys()
   const defaultRemote = remotes.size === 1 ? firstRemote : 'origin'
   const readSource = (branch: string): GitReviewBranchSource => {
