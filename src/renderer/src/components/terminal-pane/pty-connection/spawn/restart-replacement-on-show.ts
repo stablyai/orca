@@ -12,7 +12,7 @@ export type RestartReplacementOnShow = {
 
 type RestartReplacementOnShowSession = PaneSessionBase &
   RestartReplacementOnShow &
-  Pick<ConnectPanePtySession, 'spawnColdRestoreAgentResume'>
+  Pick<ConnectPanePtySession, 'spawnColdRestoreAgentResume' | 'wokenFromSleep'>
 
 /** After confirmed service-restart death, replace on reveal with saved output and optional agent resume; never resume every hidden agent at once. */
 export function armRestartReplacement(
@@ -29,6 +29,8 @@ export function armRestartReplacement(
 /** As above, but a pane in view offers its wake: nothing the user did asks for a new shell here. */
 export function armSleptReplacement(session: RestartReplacementOnShowSession, ptyId: string): void {
   session.restartReplacementPtyId = ptyId
+  // The pane still shows the rows its wake repaints.
+  session.wokenFromSleep = true
   if (session.deps.isVisibleRef.current) {
     setPaneSpawnDeferral(session.cacheKey, {
       reason: 'workspace_slept',
