@@ -61,12 +61,6 @@ export function GitHubPRStackMap({
     [stack.entries]
   )
 
-  const stackSummary = t(
-    'auto.components.right.sidebar.GitHubPRStackMap.cb440931b7',
-    '{{value0}} of {{value1}} · {{value2}}',
-    { value0: stack.position, value1: stack.size, value2: stack.baseRefName }
-  )
-
   return (
     <Collapsible
       open={open}
@@ -97,8 +91,12 @@ export function GitHubPRStackMap({
               value0: stack.number
             })}
           </span>
-          <span className="min-w-0 flex-1 truncate text-muted-foreground" title={stackSummary}>
-            {stackSummary}
+          <span className="min-w-0 flex-1 truncate text-muted-foreground">
+            {t(
+              'auto.components.right.sidebar.GitHubPRStackMap.cb440931b7',
+              '{{value0}} of {{value1}} · {{value2}}',
+              { value0: stack.position, value1: stack.size, value2: stack.baseRefName }
+            )}
           </span>
           <ChevronDown
             className={cn(
@@ -141,11 +139,9 @@ export function GitHubPRStackMap({
                 </button>
               )
             })}
-            <div className="flex min-w-0 items-center gap-2 px-2 py-1.5 text-[11px] text-muted-foreground">
+            <div className="flex items-center gap-2 px-2 py-1.5 text-[11px] text-muted-foreground">
               <GitBranch className="size-3.5 shrink-0" />
-              <span className="min-w-0 truncate" title={stack.baseRefName}>
-                {stack.baseRefName}
-              </span>
+              <span className="truncate">{stack.baseRefName}</span>
             </div>
           </div>
         ) : (
