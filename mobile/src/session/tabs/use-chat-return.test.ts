@@ -160,7 +160,7 @@ function mount(client: FakeRpcClient = createFakeRpcClient()): void {
         connection: { client, connState: 'connected' },
         tabState,
         selection,
-        feedback: { showToast: () => {} },
+        feedback: { showToast: () => true },
         tabSwitching
       })
     )
@@ -176,7 +176,7 @@ function mount(client: FakeRpcClient = createFakeRpcClient()): void {
           setPendingTab: () => {}
         },
         hostFeatures: { browserScreencastSupportedRef: { current: true } },
-        feedback: { showToast: () => {}, scheduleDelayedAction: () => {} },
+        feedback: { showToast: () => true, scheduleDelayedAction: () => {} },
         tabReconciliation: {
           fetchSessionTabs: () => Promise.resolve(),
           fetchPendingBrowserSessionTabs: () => Promise.resolve()
