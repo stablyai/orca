@@ -1,3 +1,4 @@
+import { useLatestThreadPutAside } from '../../agents/threads/put-aside-reach'
 import { useEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { AppState } from 'react-native'
 import { canRemove } from '../../account/computers/account-computers'
@@ -129,6 +130,7 @@ export function useAppPageFacts(
 
   const settings = useAppSettingsFacts()
   const sent = useSentWorkspaces()
+  const putAside = useLatestThreadPutAside()
   const version = isRetiredGithubAndroidApp ? undefined : update?.version
   const facts = useMemo(
     (): BridgeAppFacts =>
@@ -145,7 +147,8 @@ export function useAppPageFacts(
         ...(launchTap === null ? {} : { launchTap }),
         returns,
         settings,
-        sentWorkspaces: sent.slice(-MAX_SENT_CARDS).map(appSentWorkspace)
+        sentWorkspaces: sent.slice(-MAX_SENT_CARDS).map(appSentWorkspace),
+        ...(putAside === null ? {} : { putAside })
       })),
     [
       account,
@@ -154,6 +157,7 @@ export function useAppPageFacts(
       connectionsTick,
       focused,
       launchTap,
+      putAside,
       returns,
       sent,
       settings,

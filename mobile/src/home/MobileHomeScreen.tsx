@@ -14,6 +14,7 @@ import { ConfirmModal } from '../components/sheets/ConfirmModal'
 import { getHostListActionSheetActions } from '../host-list-action-sheet-actions'
 import { triggerError, triggerMediumImpact } from '../platform/haptics/haptics'
 import { useMobileDictationClearance } from '../dictation/mobile-dictation-host-context'
+import { useShowPutAside } from '../agents/threads/use-show-put-aside'
 import { useAgentListRowActions } from '../agents/use-agent-list-row-actions'
 import { useOpenMobileAutomations } from '../automations/use-open-mobile-automations'
 import { spacing } from '../theme/mobile-theme'
@@ -151,6 +152,7 @@ export function MobileHomeScreen() {
     applyAgentActivity,
     data.changeThread
   )
+  useShowPutAside(focused, agentActions.showPutAside)
 
   // Android Back from another tab returns to Feed before it leaves the app.
   useBackClaim(

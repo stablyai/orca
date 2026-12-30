@@ -13,11 +13,13 @@ import {
   setMobileNativeChatDraftText
 } from '../drafts/mobile-native-chat-draft-store'
 import {
+  keepMobileNativeChatDraftAfterClosing,
   loadMobileNativeChatDrafts,
   recordMobileNativeChatTabSessions
 } from '../drafts/mobile-native-chat-draft-persistence'
 import { isMobileNativeChatDraftUnsaved } from '../drafts/mobile-native-chat-unsaved-drafts'
 import { parseSavedDrafts } from '../drafts/mobile-native-chat-saved-drafts'
+import type { MobileSessionTab } from '../../../tabs/mobile-session-tabs'
 import type { MobileNativeChatSendIntent } from './mobile-native-chat-send'
 import {
   queueMobileNativeChatOfflineSend,
@@ -97,6 +99,30 @@ function chatTab(id: string, sessionId: string) {
     agent: 'codex',
     isActive: true
   } as const
+}
+
+function terminalTab(id: string, sessionId?: string): MobileSessionTab {
+  const providerSession = sessionId ? { key: 'session_id' as const, id: sessionId } : undefined
+  return {
+    type: 'terminal',
+    id,
+    title: '',
+    parentTabId: id,
+    leafId: id,
+    terminal: null,
+    isActive: true,
+    agentStatus: providerSession
+      ? {
+          state: 'done',
+          prompt: '',
+          updatedAt: 0,
+          stateStartedAt: 0,
+          stateHistory: [],
+          paneKey: id,
+          providerSession
+        }
+      : null
+  }
 }
 
 function queuedSend(text: string) {
@@ -517,6 +543,29 @@ describe('restoring the offline queue after a restart', () => {
     await vi.waitFor(() => expect(isMobileNativeChatDraftUnsaved(scopeOf(TAB))).toBe(false))
     const saved = parseSavedDrafts(JSON.parse((await AsyncStorage.getItem(key)) ?? 'null'))
     expect(saved.get(TAB)?.text).toBe('short draft!')
+  })
+
+  it('keeps the text of a tab marked done until its session is opened again, and of an open tab for itself', async () => {
+    const worktreeId = 'done-then-reopened'
+    const scopeOf = (id: string) => `host\0${worktreeId}\0${id}`
+    const list = (...tabs: MobileSessionTab[]) => {
+      recordMobileNativeChatTabSessions('host', worktreeId, tabs)
+      pruneMobileNativeChatTabDrafts('host', worktreeId, tabs, [])
+    }
+    await loadMobileNativeChatDrafts('host', worktreeId)
+    list(terminalTab('done', 'login'), terminalTab('open', 'docs'))
+    setMobileNativeChatDraftText(scopeOf('done'), 'check the cookie too', 'edit')
+    setMobileNativeChatDraftText(scopeOf('open'), 'for the next agent', 'edit')
+
+    keepMobileNativeChatDraftAfterClosing('host', worktreeId, 'done')
+    // The agent in the open tab quit, and its session is resumed beside it.
+    list(terminalTab('open'), terminalTab('resumed', 'docs'))
+    expect(readMobileNativeChatDraftText(scopeOf('open'))).toBe('for the next agent')
+    list(terminalTab('resumed', 'docs'))
+    expect(readMobileNativeChatDraftText(scopeOf('resumed'))).toBe('')
+
+    list(terminalTab('resumed', 'docs'), terminalTab('reopened', 'login'))
+    expect(readMobileNativeChatDraftText(scopeOf('reopened'))).toBe('check the cookie too')
   })
 
   it('preserves a saved offline queued send when stale composer text yields to a new sibling draft', async () => {

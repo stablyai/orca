@@ -15,8 +15,11 @@ import {
   type MobileNativeChatSavedImage
 } from './mobile-native-chat-saved-drafts'
 
-const draftContentKey = ({ sessionId: _sessionId, ...rest }: MobileNativeChatSavedDraft): string =>
-  JSON.stringify(rest)
+const draftContentKey = ({
+  sessionId: _sessionId,
+  keptUntil: _keptUntil,
+  ...rest
+}: MobileNativeChatSavedDraft): string => JSON.stringify(rest)
 
 function retainStillPresent<T>(
   previous: readonly T[],
@@ -153,6 +156,7 @@ function fallbackSavedDraft(
       : undefined
   const candidate: MobileNativeChatSavedDraft = {
     ...(previous.sessionId !== undefined ? { sessionId: previous.sessionId } : {}),
+    ...(current.keptUntil ? { keptUntil: current.keptUntil } : {}),
     text,
     skills,
     skillOrigin,
@@ -224,6 +228,7 @@ function deliveryOnlyFallback(
   }
   return {
     ...(fallback.sessionId !== undefined ? { sessionId: fallback.sessionId } : {}),
+    ...(fallback.keptUntil ? { keptUntil: fallback.keptUntil } : {}),
     text: '',
     skills: [],
     images: [],

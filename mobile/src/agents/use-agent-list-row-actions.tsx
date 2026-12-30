@@ -211,5 +211,5 @@ export function useAgentListRowActions(
       {threads.sheets}
     </>
   )
-  return { handlers, sheet, message, action }
+  return { handlers, sheet, message, action, showPutAside: threads.showPutAside }
 }
