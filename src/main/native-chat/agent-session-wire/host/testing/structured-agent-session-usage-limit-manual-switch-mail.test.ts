@@ -538,6 +538,28 @@ it.each([SESSION, 'bot-group-member-model-switch'])(
   }
 )
 
+it('keeps group mail queued across a model switch until an unconfirmed continue settles', async () => {
+  const sessionId = 'bot-group-member-ambiguous-switch'
+  const chat = await manualPickChat({
+    sessionId,
+    reset: NOW + 60_000,
+    read: true,
+    model: 'old-model'
+  })
+  const deps: UsageLimitSweepDeps = Reflect.get(chat.host.usageLimitContinue, 'deps')
+  const send = vi.spyOn(deps, 'send').mockRejectedValueOnce(new Error('reply lost'))
+  const mail = await chat.queueAgent('wait for the continue', mailNotice())
+  await eventually(async () => {
+    await chat.pass(100_000, reading(0, NOW + 100_000))
+    expect(send).toHaveBeenCalledTimes(1)
+  })
+  await chat.switchModel('new-model', 105_000)
+  await chat.pass(130_000, null)
+  expect((await chat.journal()).queuedMessages.releasedMailTurn).toBeUndefined()
+  expect(await chat.current.handoff(mail)).toBeUndefined()
+  expect(send).toHaveBeenCalledTimes(1)
+})
+
 it('releases group mail shortly after its known reset passes without a fresh reading or external handoff', async () => {
   const chat = await manualPickChat({
     sessionId: 'bot-group-member-reset',
