@@ -10763,7 +10763,6 @@
     }
   },
   "artifacts": {
-    "checkFailed": "Das Teilen von Artefakten konnte nicht geprüft werden. Versuche es erneut, um diesen Computer zu prüfen.",
     "openError": "Der Link konnte nicht geöffnet werden",
     "back": "Zurück zu den Artefakten",
     "phone": "Smartphone-Layout verwenden",
