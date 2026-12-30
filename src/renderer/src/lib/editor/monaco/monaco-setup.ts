@@ -14,6 +14,7 @@ import { registerCudaLanguage } from '../../monaco-languages/register-cuda'
 import { registerDotenvLanguage } from '../../monaco-languages/register-dotenv'
 import { registerGlimmerLanguages } from '../../monaco-languages/register-glimmer'
 import { registerGroovyLanguage } from '../../monaco-languages/register-groovy'
+import { registerHclLanguage } from '@/lib/monaco-languages/register-hcl'
 import { registerJsonlLanguage } from '../../monaco-languages/register-jsonl'
 import { registerLeanLanguage } from '../../monaco-languages/register-lean'
 import { registerMakeLanguage } from '../../monaco-languages/register-make'
@@ -22,6 +23,7 @@ import { registerNimLanguage } from '../../monaco-languages/register-nim'
 import { registerJuliaLanguage } from '@/lib/monaco-languages/register-julia'
 import { registerPythonLanguage } from '../../monaco-languages/register-python'
 import { registerQuartoLanguage } from '../../monaco-languages/register-quarto'
+import { registerRustLanguage } from '@/lib/monaco-languages/register-rust'
 import { registerShellLanguage } from '@/lib/monaco-languages/register-shell'
 import { registerSqlLanguage } from '@/lib/monaco-languages/register-sql'
 import { registerShellMarkdownAliases } from '../../monaco-languages/register-shell-markdown-aliases'
@@ -118,10 +120,12 @@ runMonacoSetupSteps([
   ['Typst language registration', () => registerTypstLanguage(monaco)],
   ['Zig language registration', () => registerZigLanguage(monaco)],
   ['Groovy language registration', () => registerGroovyLanguage(monaco)],
+  ['HCL language registration', () => registerHclLanguage(monaco)],
   ['CMake language registration', () => registerCMakeLanguage(monaco)],
   ['Make language registration', () => registerMakeLanguage(monaco)],
   ['Julia language registration', () => registerJuliaLanguage(monaco)],
   ['Python language registration', () => registerPythonLanguage(monaco)],
+  ['Rust language registration', () => registerRustLanguage(monaco)],
   ['Shell language registration', () => registerShellLanguage(monaco)],
   ['SQL language registration', () => registerSqlLanguage(monaco)],
   ['Swift language registration', () => registerSwiftLanguage(monaco)],

@@ -3,7 +3,7 @@ import { useGlobalSearchParams } from 'expo-router'
 import { firstParam } from '../../navigation/route-param-reader'
 import { dismissOpenedWorkspace, useSentWorkspaces } from './sent-workspaces'
 
-/** A workspace reached another way needs no card. */
+/** A workspace reached another way needs no notice. */
 export function DismissOnceOpened() {
   const params = useGlobalSearchParams<{
     hostId?: string

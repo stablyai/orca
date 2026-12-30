@@ -524,6 +524,17 @@ describe('rich markdown table cell pipes', () => {
   }
 
   it.each([
+    ['`alpha-beta`', 'alpha\\|beta'],
+    ['\\``alpha-beta`', '`alpha\\|beta']
+  ])('keeps a literal pipe typed into table code in %s', (input, expected) => {
+    const saved = markdownAfterTextReplace(table(input), '-', '\\|')
+    expect(cellTexts(saved).at(-1)).toEqual(['x', expected])
+    expect(getMarkdownRichModeUnsupportedReason(saved)).toBeNull()
+    expect(roundTripMarkdown(saved)).toBe(saved)
+    expect(markdownAfterTextReplace(saved, '\\|', '-')).toContain('`alpha-beta`')
+  })
+
+  it.each([
     ['a typed pipe', table('z'), 'z', 'z | w', '| x   | z \\| w |', 'z | w'],
     ['an escaped pipe', table('z \\| w'), 'z', 'q', '| x   | q \\| w |', 'q | w'],
     ['a pipe in a code span', table('`a | b`'), 'a | b', 'a | c', '| x   | `a \\| c` |', 'a | c'],
