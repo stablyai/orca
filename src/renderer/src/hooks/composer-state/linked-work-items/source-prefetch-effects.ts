@@ -1,7 +1,7 @@
 import type { ComposerGroups } from '../composer-groups'
 import { canUseRepoBackedComposerSources } from '@/lib/workspace/creation/new-workspace-ssh-gate'
 import { useEffect } from 'react'
-import { PER_REPO_FETCH_LIMIT } from '../../../../../shared/work-items/work-item-pagination'
+import { PER_REPO_FETCH_LIMIT } from '#shared/work-items/work-item-pagination'
 
 export function useSourcePrefetchEffects(
   groups: Pick<

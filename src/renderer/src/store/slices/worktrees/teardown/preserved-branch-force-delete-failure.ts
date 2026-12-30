@@ -1,17 +1,14 @@
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { RuntimeRpcCallError } from '../../../../runtime/rpc/calls/runtime-rpc-result'
-import { readOutermostSpecificRuntimeRpcErrorCode } from '../../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
-import {
-  toSafeDisplayBlock,
-  toSafeDisplayLine
-} from '../../../../../../shared/text/display-text-safety'
+import { readOutermostSpecificRuntimeRpcErrorCode } from '#shared/remote-runtime/rpc/runtime-rpc-error-code'
+import { toSafeDisplayBlock, toSafeDisplayLine } from '#shared/text/display-text-safety'
 import {
   classifyPreservedBranchForceDeleteRefusal,
   type PreservedBranchForceDeleteFailure,
   type PreservedBranchForceDeleteRefusalCode
-} from '../../../../../../shared/git/branches/preserved-branch-force-delete-refusal'
-import { errorMessage } from '../../../../../../shared/errors/error-message'
+} from '#shared/git/branches/preserved-branch-force-delete-refusal'
+import { errorMessage } from '#shared/errors/error-message'
 
 type RendererRefusalCode = 'cleanup_not_pending' | 'host_multiple_pending'
 

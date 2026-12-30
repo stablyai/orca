@@ -2,12 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import {
-  folderWorkspaceKey,
-  type WorkspaceKey
-} from '../../../../shared/workspace/identity/workspace-scope'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/execution-host/execution-host'
+import { folderWorkspaceKey, type WorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import { fetchWorkspaceSessionWithRuntimeHostOwners } from '../../lib/workspace/persistence/workspace-session-host-hydration'
 import { collectFolderWorkspaceKeysFromSession } from '../../lib/workspace/persistence/workspace-session-hydration-keys'
 import { useAppStore } from '../../store/index'

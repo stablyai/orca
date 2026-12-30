@@ -1,9 +1,9 @@
-import type { ReleaseBuild } from '../../../shared/updater/release-channel'
+import type { ReleaseBuild } from '#shared/updater/release-channel'
 import { compareVersions } from './updater-fallback'
 import { listMainRepoReleaseBuildsUntil } from './updater-release-builds'
-import { updateDelayDaysToMs } from '../../../shared/updater/update-delay'
-import type { DelayedUpdate } from '../../../shared/updater/update-status-types'
-import type { UpdaterCodedMessage } from '../../../shared/updater/updater-failure-copy'
+import { updateDelayDaysToMs } from '#shared/updater/update-delay'
+import type { DelayedUpdate } from '#shared/updater/update-status-types'
+import type { UpdaterCodedMessage } from '#shared/updater/updater-failure-copy'
 import { UpdaterCodedError } from '../lifecycle/updater-coded-error'
 import { AUTO_UPDATE_CHECK_INTERVAL_MS } from '../lifecycle/updater-state'
 
