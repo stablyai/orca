@@ -26093,6 +26093,18 @@
       "movedProjectChat": {
         "text": "This project moved to the {{distro}} host, so new chats start there.",
         "open": "New chat there"
+      },
+      "terminalInstall": {
+        "installing": "Installing {{agent}}",
+        "terminal": "Installs in a terminal.",
+        "terminalShort": "Installs in a terminal",
+        "pairedTerminal": "Installs in a terminal on the computer running this chat.",
+        "pairedTerminalShort": "Installs in a terminal on the computer running this chat",
+        "terminalOrCommand": "Installs in a terminal, or check its Command in Settings › Agents",
+        "website": "Opens {{agent}}'s website.",
+        "websiteShort": "Opens {{agent}}'s website",
+        "orCheckCommand": "Or check its Command in Settings › Agents",
+        "checkCommand": "Check its Command in Settings › Agents"
       }
     },
     "tab": {

@@ -27407,6 +27407,18 @@
       "movedProjectChat": {
         "text": "Este projeto foi movido para o host {{distro}}, então novos chats começam lá.",
         "open": "Novo chat lá"
+      },
+      "terminalInstall": {
+        "installing": "Instalando {{agent}}",
+        "terminal": "É instalado em um terminal.",
+        "terminalShort": "É instalado em um terminal",
+        "pairedTerminal": "É instalado em um terminal no computador que executa este chat.",
+        "pairedTerminalShort": "É instalado em um terminal no computador que executa este chat",
+        "terminalOrCommand": "É instalado em um terminal, ou verifique seu Comando em Configurações › Agentes",
+        "website": "Abre o site do {{agent}}.",
+        "websiteShort": "Abre o site do {{agent}}",
+        "orCheckCommand": "Ou verifique seu Comando em Configurações › Agentes",
+        "checkCommand": "Verifique seu Comando em Configurações › Agentes"
       }
     },
     "tab": {

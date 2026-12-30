@@ -75,6 +75,44 @@ async function isCommandTabStillRunning(
   return inspectionShowsSameRunningCommand(inspection, expected)
 }
 
+/** The terminal `open` last used for `command`; null when a paired computer didn't name it. */
+export function readHostCommandTabId(
+  target: RuntimeClientTarget,
+  worktreeId: string,
+  command: string
+): string | null {
+  const environmentId = target.kind === 'environment' ? target.environmentId : null
+  return (
+    openCommandTabs.get(hostCommandKey(environmentId, worktreeId, command, undefined))?.tabId ??
+    null
+  )
+}
+
+/** Proven idle only: a closed terminal, or one whose shell has nothing running. */
+export async function hostCommandTabIsIdle(
+  worktreeId: string,
+  tabId: string | null
+): Promise<boolean> {
+  if (tabId === null) {
+    return false
+  }
+  const store = useAppStore.getState()
+  const tab = store.tabsByWorktree[worktreeId]?.find((entry) => entry.id === tabId)
+  if (!tab) {
+    return true
+  }
+  const ptyId = tab.ptyId ?? store.ptyIdsByTabId[tabId]?.[0] ?? null
+  if (!ptyId || store.pendingStartupByTabId[tabId] !== undefined) {
+    return false
+  }
+  const inspection = await withTimeout(
+    inspectRuntimeTerminalProcess(ptyId, { scanChildProcesses: true }).catch(() => null),
+    COMMAND_RUNNING_PROBE_TIMEOUT_MS,
+    null
+  )
+  return inspection?.runningWork === 'idle' || inspection?.idleShellProven === true
+}
+
 export type NativeChatHostCommandTerminal = {
   opening: boolean
   /** `readEnv` runs once the press is admitted and its host is up. */
