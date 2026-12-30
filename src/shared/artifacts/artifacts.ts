@@ -10,6 +10,9 @@ export const ARTIFACT_MAX_REQUEST_BYTES = 11 * 1024 * 1024
 /** RPC error code for an artifact API 429; `data` carries the reset time and limit. */
 export const ARTIFACT_RATE_LIMITED_CODE = 'artifact_rate_limited'
 
+/** The artifact API's code, and the RPC's, for an id the signed-in account has no artifact with. */
+export const ARTIFACT_NOT_FOUND_CODE = 'artifact_not_found'
+
 /** Per-request budget for one call to the artifact cloud API. */
 export const ARTIFACT_CLOUD_REQUEST_TIMEOUT_MS = 20_000
 
