@@ -127,7 +127,7 @@ function PrMergeSheet({ tab, request }: { tab: MobilePrTab; request: PrTabSheetR
   }
   const pr = data.pr
   const provider = data.provider ?? 'github'
-  const base = pr.baseRefName ?? 'main'
+  const base = pr.stack?.baseRefName ?? pr.baseRefName ?? 'main'
   const merge = presentPrMerge(
     { ...pr, state: tab.actions.resolveState(pr.state) },
     method,
