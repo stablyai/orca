@@ -935,9 +935,9 @@
       "fileImported_one": "{{count}} Cookie aus der Datei importiert.",
       "fileImported_other": "{{count}} Cookies aus der Datei importiert.",
       "category": {
-        "passwords": "Gespeicherte Passwörter",
+        "passwords": "Passwörter",
         "cookies": "Cookies",
-        "history": "Browserverlauf",
+        "history": "Verlauf",
         "extensions": "Erweiterungen"
       },
       "completeTitle": "Import abgeschlossen",
@@ -948,7 +948,6 @@
       "fromLabel": "Quelle",
       "noBrowsers": "Auf diesem Gerät wurden keine unterstützten Browser gefunden.",
       "detectingBrowsers": "Installierte Browser werden gesucht…",
-      "chromiumOnly": "Nur Chromium-Browser",
       "fromFile": "Cookie-Datei…",
       "cancel": "Abbrechen",
       "importing": "Wird importiert…",
@@ -977,7 +976,6 @@
       "actionShort": "Importieren",
       "completeSubtitle": "Zusammenfassung für {{browser}}",
       "completeSubtitleGeneric": "Die Importergebnisse stehen unten",
-      "localProfilesOnly": "Nur lokale Profile",
       "status": {
         "success": "Importiert",
         "warning": "Mit Warnungen importiert",
@@ -1025,7 +1023,12 @@
         "manifestV2Unsupported": "Manifest-V2-Erweiterungen werden nicht mehr unterstützt",
         "onlyChromeWebStore": "Nur Erweiterungen aus dem Chrome Web Store können importiert werden",
         "turnedOff": "Browser-Erweiterungen sind in den Einstellungen deaktiviert.",
-        "alreadyDisabled": "Bereits installiert. Aktiviere sie unter „Erweiterungen“."
+        "alreadyDisabled": "Bereits installiert. Aktiviere sie unter „Erweiterungen“.",
+        "fromStore": "Aus dem Chrome Web Store",
+        "approval": "Mit deiner Zustimmung aus dem Chrome Web Store",
+        "list": "Zu installierende Erweiterungen",
+        "available_other": "{{count}} verfügbar",
+        "available_one": "{{count}} verfügbar"
       },
       "historyNotFound": "Kein Browserverlauf in {{browser}} gefunden.",
       "historyPermissionDenied": "macOS hat den Zugriff auf den Verlauf von {{browser}} verweigert. Erteile Orca in den Systemeinstellungen den Festplattenvollzugriff.",
@@ -1075,6 +1078,7 @@
       },
       "files": {
         "failed": "Die Datei konnte nicht importiert werden. Prüfe das Format und versuche es erneut.",
+        "from": "Aus {{file}}",
         "invalid": "{{file}} enthält keine Passwörter oder Cookies.",
         "large": "Dieser Export ist zu groß. Wähle eine kleinere Datei.",
         "unavailable": "Diese Datei kann auf diesem Computer nicht importiert werden.",
@@ -1089,6 +1093,8 @@
         "have": "Hast du eine Exportdatei?",
         "expired": "Wähle die exportierte Datei erneut aus, um fortzufahren."
       },
+      "historyShared": "Wird von allen deinen Browserprofilen in Orca genutzt",
+      "cookieDescription": "Anmeldungen und Website-Einstellungen",
       "another": "Anderer Browser",
       "kinds": {
         "passwords": "Passwörter",
