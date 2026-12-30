@@ -69,6 +69,7 @@ import {
   usePublishedSafeAreaInsets
 } from './page-geometry/page-safe-area-insets'
 import { usePageFoldDivision, usePublishedFoldDivision } from './page-geometry/page-fold-division'
+import { usePageFontScale } from './page-geometry/page-font-scale'
 import { usePublishedShellKeyRail, useShellKeyRail } from './terminal-controls/use-shell-key-rail'
 import { hostProfileUnreadableLine, pageFaultSummary } from './diagnostics/shell-lifecycle-log'
 import { recordShellLifecycleLine } from './diagnostics/shell-lifecycle-line-recorder'
@@ -112,6 +113,7 @@ export function MobileWebShellScreen({
   const styles = useThemedStyles(stylesSheet)
   const colorScheme = useMobileColorScheme()
   const t = useMobileTranslation()
+  const fontScale = usePageFontScale()
   const uiLocale = useMobileUiLocale()
   const insets = useSafeAreaInsets()
   const overlay = onOverlayLoad !== undefined
@@ -283,6 +285,7 @@ export function MobileWebShellScreen({
     foldDivision: pageFold.division,
     terminalKeyRail: keyRail.keys,
     colorScheme,
+    fontScale,
     uiLocale,
     pageRoutes,
     ...useSupportedVideoSave({ routeGrants, pageRouteGrants }),
@@ -296,8 +299,10 @@ export function MobileWebShellScreen({
     // Never throw from the page error boundary/native frame callback.
     onPageFault: (error, stacks) => {
       recordShellPageFault(hostId, error, stacks, state, pageRoutes, pageRoute.pathname)
-      openTarget.pageLost(false)
-      reportShellFailure('page-fault', false, pageFaultSummary(error))
+      if (!stacks.contained) {
+        openTarget.pageLost(false)
+        reportShellFailure('page-fault', false, pageFaultSummary(error))
+      }
     },
     // init already sees app writes in the map; refresh from persisted storage afterward on every ready, including document reloads.
     onPageReady: () => {

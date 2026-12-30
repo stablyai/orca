@@ -4,10 +4,7 @@ import type {
   NativeChatRole,
   NativeChatTextBlock
 } from '#shared/native-chat/native-chat-types'
-import {
-  AGENT_SESSION_REPLY_BOUNDARY_FRAME,
-  AGENT_SESSION_REPLY_BOUNDARY_TEXT
-} from '#shared/agent-session/journal/agent-session-reply-boundary'
+import { AGENT_SESSION_REPLY_BOUNDARY_FRAME } from '#shared/agent-session/journal/agent-session-reply-boundary'
 import { boundSubagentEntryId } from '../../subagent-entry-id-bounds'
 import type {
   AgentJournalBoundedPayload,
@@ -55,12 +52,12 @@ export function journalPayload(payload: string): AgentJournalBoundedPayload {
   }
 }
 
-export function agentSessionReplyBoundaryBody(): Required<
-  Pick<NativeChatTextBlock, 'text' | 'providerFrame'>
-> {
+export function agentSessionReplyBoundaryBody(
+  frame = AGENT_SESSION_REPLY_BOUNDARY_FRAME
+): Required<Pick<NativeChatTextBlock, 'text' | 'providerFrame'>> {
   return {
-    text: AGENT_SESSION_REPLY_BOUNDARY_TEXT,
-    providerFrame: { ...AGENT_SESSION_REPLY_BOUNDARY_FRAME, payload: journalPayload('') }
+    text: `${frame.provider} · ${frame.kind}`,
+    providerFrame: { ...frame, payload: journalPayload('') }
   }
 }
 

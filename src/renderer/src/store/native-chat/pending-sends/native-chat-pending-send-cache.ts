@@ -8,7 +8,7 @@ import {
   nativeChatPendingContentKey
 } from '#shared/native-chat/transcript/pending-sends/native-chat-pending-occurrence'
 
-export type NativeChatPendingSendScope = {
+type NativeChatPendingSendScope = {
   paneKey: string
   agent: string
 }

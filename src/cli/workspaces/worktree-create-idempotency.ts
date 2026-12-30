@@ -122,7 +122,7 @@ export async function createWorktreeIdempotently(args: {
   )
 }
 
-export function attachWorktreeCreateRecovery(
+function attachWorktreeCreateRecovery(
   error: unknown,
   recovery: {
     requestId: string

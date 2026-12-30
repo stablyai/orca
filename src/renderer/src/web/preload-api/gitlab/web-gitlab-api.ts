@@ -15,7 +15,7 @@ import {
 } from '../../runtime/client/web-runtime-calls'
 import { requireActiveEnvironment } from '../../runtime/client/web-runtime-session'
 
-export type WebGitLabApi = NonNullable<PreloadApi['gl']>
+type WebGitLabApi = NonNullable<PreloadApi['gl']>
 
 export function createGitLabApi(): WebGitLabApi {
   // Tasks checks each project's MR list; overlapping checks for one pairing share a status, and nothing outlives it.
