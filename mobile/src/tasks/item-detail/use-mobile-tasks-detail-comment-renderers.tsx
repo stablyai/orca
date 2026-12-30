@@ -96,6 +96,7 @@ export function useMobileTasksDetailCommentRenderers(model: TaskCreateActionsMod
       return (
         <Pressable
           key={id}
+          accessibilityRole="button"
           style={({ pressed }) => [styles.resolvedCommentSummary, pressed && pressedStyle]}
           onPress={() =>
             setExpandedResolvedCommentGroups((current) => {

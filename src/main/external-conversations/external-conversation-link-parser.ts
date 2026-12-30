@@ -1,14 +1,14 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
-import { isValidCustomAcpAgentId } from '../../shared/acp/custom-acp-agent-id'
-import { isNativeChatAgent } from '../../shared/agent-launch/permissions/agent-chat-permission-support'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { isValidCustomAcpAgentId } from '#shared/acp/custom-acp-agent-id'
+import { isNativeChatAgent } from '#shared/agent-launch/permissions/agent-chat-permission-support'
 import {
   CONNECTOR_SOURCES,
   SLACK_MIRROR_BLOCKS,
   SLACK_MIRROR_POST_STATES,
   type ExternalConversationLink
-} from '../../shared/connectors/external-conversation-link'
-import { parseSlackPlace, SLACK_ID, SLACK_TS } from '../../shared/connectors/slack-mirror-state'
+} from '#shared/connectors/external-conversation-link'
+import { parseSlackPlace, SLACK_ID, SLACK_TS } from '#shared/connectors/slack-mirror-state'
 
 const ExternalConversationLinkAgentSchema = lazyZodSchema(() =>
   z

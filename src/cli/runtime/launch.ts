@@ -7,17 +7,17 @@ import { isCmdInterpretedProgram } from '@orca/process-host/windows-command-line
 import {
   SERVE_UPDATE_HANDOFF_PATH_ENV,
   getServeUpdateHandoffPath
-} from '../../shared/remote-runtime/serve-supervisor/serve-update-handoff'
+} from '#shared/remote-runtime/serve-supervisor/serve-update-handoff'
 import {
   pinLaunchUserDataPath,
   pinServeUserDataPath,
   resolveLaunchUserDataPath
 } from './profile/launch-user-data-path'
-import { foregroundServeIsolatedProfileSwitches } from '../../shared/app-lifecycle/launch/electron-isolated-profile-switches'
-import { headlessServeOzonePlatformSwitches } from '../../shared/app-lifecycle/launch/headless-serve-ozone-platform'
+import { foregroundServeIsolatedProfileSwitches } from '#shared/app-lifecycle/launch/electron-isolated-profile-switches'
+import { headlessServeOzonePlatformSwitches } from '#shared/app-lifecycle/launch/headless-serve-ozone-platform'
 import { getMacAppBundlePath } from './serve/updates/mac-app-update-bundle'
 import { getPlatformUserDataPath } from './profile/metadata'
-import { isSameUserDataPath } from '../../shared/remote-runtime/serve-supervisor/serve-user-data-path'
+import { isSameUserDataPath } from '#shared/remote-runtime/serve-supervisor/serve-user-data-path'
 import {
   readServeUpdateHandoffSync,
   resumeInterruptedServeUpdate,
@@ -25,7 +25,7 @@ import {
 } from './serve/updates/serve-update-supervisor'
 import { RuntimeClientError } from './connection/types'
 import { spawnOutsideWindowsJob } from './app-launch/windows-job-breakaway-spawn'
-import { BACKGROUND_OPEN_ARG } from '../../shared/app-lifecycle/launch/background-open-argv'
+import { BACKGROUND_OPEN_ARG } from '#shared/app-lifecycle/launch/background-open-argv'
 import {
   getExecutableAppArgs,
   resolveAppChildCwd,
@@ -37,7 +37,7 @@ import {
   SERVE_RUNTIME_ELECTRON,
   SERVE_RUNTIME_ENV,
   type ServeRuntimeSelection
-} from '../../shared/remote-runtime/serve-supervisor/orcad-local-serve-selection'
+} from '#shared/remote-runtime/serve-supervisor/orcad-local-serve-selection'
 import {
   loadSupervisedOrcadUpdate,
   serveSelectedOrcadRuntime
@@ -46,7 +46,7 @@ import {
   foregroundReplacementServeArgs,
   serveOptionArgs,
   type ServeOrcaAppArgs
-} from '../../shared/remote-runtime/serve-supervisor/orcad-serve-argv'
+} from '#shared/remote-runtime/serve-supervisor/orcad-serve-argv'
 import { waitForRecipeJson } from './serve/startup/serve-recipe-json'
 import {
   preflightElectronServe,
@@ -70,7 +70,7 @@ import {
   resetSupervisedServeStop
 } from './serve/supervision/serve-supervised-stop'
 import type { SupervisedOrcadUpdate } from './serve/updates/serve-orcad-update-controller'
-import { openServeBundlePark } from '../../shared/remote-runtime/serve-supervisor/serve-bundle-park'
+import { openServeBundlePark } from '#shared/remote-runtime/serve-supervisor/serve-bundle-park'
 import {
   redactingSpawn,
   shouldRedactSupervisedStdout,

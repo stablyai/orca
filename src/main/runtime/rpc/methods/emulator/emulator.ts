@@ -1,7 +1,7 @@
 import { defineMethod } from '../../core'
 import path from 'node:path'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import {
   AddFileParams,
   AttachParams,
@@ -30,7 +30,7 @@ import {
   TapParams,
   TypeParams,
   WorktreeParam
-} from '../../../../../shared/rpc-contract/emulator/emulator-params'
+} from '#shared/rpc-contract/emulator/emulator-params'
 import { emulatorViewerOf } from '../../../emulator/emulator-viewers'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 

@@ -145,6 +145,10 @@ export class WorkerThreadRequestQueue<
     return this.active !== null || this.queue.size > 0
   }
 
+  isActive(signal: AbortSignal): boolean {
+    return this.active?.signal === signal
+  }
+
   private peekHead(): [number, PendingCall<TRequest, TResponse>] | undefined {
     return this.queue.entries().next().value
   }

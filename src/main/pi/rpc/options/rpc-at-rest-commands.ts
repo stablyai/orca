@@ -1,13 +1,13 @@
-import { PrioritySemaphore } from '../../../../shared/concurrency/priority-semaphore'
+import { PrioritySemaphore } from '#shared/concurrency/priority-semaphore'
 import {
   isLegacyAgentSessionAccountHome,
   requireLegacyAgentSessionAccountHome
-} from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import type { AgentSessionSlashCommand } from '../../../../shared/agent-session/agent-session-wire'
+} from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import type { AgentSessionSlashCommand } from '#shared/agent-session/agent-session-wire'
 import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import type { LinkedSkills } from '../../../native-chat/native-chat-skill-roots'
-import type { resolveCliCommand } from '../../../../shared/shell/command-resolution/node-cli-command-resolution'
+import type { resolveCliCommand } from '#shared/shell/command-resolution/node-cli-command-resolution'
 import type { AgentCliVersionReader } from '../../../agent-launch/preflight/agent-cli-version-probe'
 import type { StructuredAgentCommandSettings } from '../../../native-chat/agent-launch/structured-agent-command-resolution'
 import { runAgentModelCatalogSession } from '../../../native-chat/agent-model-catalog/agent-model-catalog-probe-runner'

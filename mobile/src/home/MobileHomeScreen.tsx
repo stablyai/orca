@@ -14,6 +14,7 @@ import { getHostListActionSheetActions } from '../host-list-action-sheet-actions
 import { triggerError, triggerMediumImpact } from '../platform/haptics/haptics'
 import { useMobileDictationClearance } from '../dictation/mobile-dictation-host-context'
 import { ACTIVITY_UNREAD_TOGGLE_HEIGHT } from '../activity/MobileActivityUnreadToggle'
+import { useShowPutAside } from '../agents/threads/use-show-put-aside'
 import { useAgentListRowActions } from '../agents/use-agent-list-row-actions'
 import { useOpenMobileAutomations } from '../automations/use-open-mobile-automations'
 import { spacing } from '../theme/mobile-theme'
@@ -151,6 +152,7 @@ export function MobileHomeScreen() {
   useMobileDictationClearance(focused && !atStart ? bottomCovered : 0)
   // Leaving Threads while one reopens is a choice to be elsewhere.
   const agentActions = useAgentListRowActions(data, focused && tab === 'agents')
+  useShowPutAside(focused, agentActions.showPutAside)
 
   // Android Back from another tab returns to Feed before it leaves the app.
   useBackClaim(
@@ -507,8 +509,7 @@ export function MobileHomeScreen() {
       >
         {(toastInset) => (
           <BotOpeningToast
-            message={agentActions.message}
-            action={agentActions.action}
+            {...agentActions.toast}
             onCancel={tab === 'bots' ? null : cancelOpening}
             bottomInset={toastInset}
           />

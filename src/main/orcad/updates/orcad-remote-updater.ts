@@ -3,20 +3,27 @@ import { chatMoveInstallHeld } from '../../updater/lifecycle/chat-move-install-h
 // one at a time under one abort lifetime, and host shutdown joins whatever is in flight.
 import { rm } from 'node:fs/promises'
 import process from 'node:process'
-import { compareAppVersions } from '../../../shared/app-lifecycle/identity/app-version'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { compareAppVersions } from '#shared/app-lifecycle/identity/app-version'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   assertExpectedRemoteUpdateVersion,
   type RemoteServerUpdaterSnapshot,
   type RemoteServerUpdateSupport
-} from '../../../shared/remote-runtime/host-catalog/remote-server-update'
-import { orcadUpdateNoticePath } from '../../../shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
-import { normalizeTagToVersion } from '../../../shared/updater/release-channel'
-import type { UpdateStatus } from '../../../shared/updater/update-status-types'
+} from '#shared/remote-runtime/host-catalog/remote-server-update'
+import { orcadUpdateNoticePath } from '#shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
+import { normalizeTagToVersion } from '#shared/updater/release-channel'
+import type { UpdateStatus } from '#shared/updater/update-status-types'
 import { configureRemoteServerUpdater } from '../../runtime/hosts/management/remote-server-updater'
 import { getRemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
-import { runOrcadBackgroundChecks } from './orcad-background-release-checks'
-import { answerOrcadReleaseCheck, type OrcadReleaseCheckAnswer } from './orcad-release-check'
+import {
+  answerOrcadReleaseCheck,
+  answerNewestOrcadReleaseCheck,
+  type OrcadReleaseCheckAnswer
+} from './orcad-release-check'
+import {
+  fetchNewestAgedOrcadRelease,
+  fetchOrcadReleasePublishedAtMs
+} from './orcad-release-age-policy'
 import {
   resolveOrcadReleaseTarget,
   stagedOrcadReleaseStands,
@@ -26,6 +33,7 @@ import {
   defaultOrcadAppVersion,
   probeOrcadRemoteStoreWritable,
   readInitialOrcadUpdateStatus,
+  rememberFailedOrcadVersion,
   requireOrcadUpdatePin,
   writePendingOrcadActivationIntent,
   type OrcadRemoteUpdaterController,
@@ -37,7 +45,13 @@ import {
 } from './orcad-remote-updater-staging'
 import { gcStandaloneOrcadSlots } from './orcad-standalone-slot-gc'
 import { createOwnedSlotCollector, probeOrcadSlotComplete } from './orcad-staged-slots'
+import {
+  createOrcadSelfUpdate,
+  type OrcadSelfUpdatePorts,
+  type OrcadStagedRelease
+} from './orcad-self-update'
 import { closeOrcadTerminalAdmissionForRestart } from './orcad-terminal-restart-safety'
+import { runOrcadUpdateSchedule } from './orcad-update-schedule'
 import {
   assertOrcadInstallAllowed,
   assertOrcadPinnedVersionAllowed,
@@ -72,6 +86,7 @@ export async function createOrcadRemoteUpdaterController(
     options.isSlotComplete ??
     ((remoteDir: string) => probeOrcadSlotComplete(remoteDir, host, signal))
   let status: UpdateStatus = await readInitialOrcadUpdateStatus(userDataPath)
+  const failedVersions = await rememberFailedOrcadVersion(userDataPath, status)
   // A manual install that reached the requested version leaves no failure to report.
   if (
     status.state === 'error' &&
@@ -82,7 +97,7 @@ export async function createOrcadRemoteUpdaterController(
   }
   let checkedRelease: OrcadReleaseTarget | null = null
   /** With the release it was downloaded and verified from. */
-  let stagedCandidate: (StagedOrcadCandidate & { release: OrcadReleaseTarget }) | null = null
+  let stagedCandidate: OrcadStagedRelease | null = null
   let operation: Operation | null = null
   let intentAccepted = false
 
@@ -152,28 +167,7 @@ export async function createOrcadRemoteUpdaterController(
     showCheckAnswer(await answerCheck(targetTag))
   }
 
-  /** Never claims the updater: anything a client did meanwhile wins, and a failure changes nothing. */
-  const checkInBackground = async (options: { keepFailure: boolean }): Promise<boolean> => {
-    const before = status
-    if (
-      operation ||
-      stagedCandidate ||
-      before.state === 'checking' ||
-      (options.keepFailure && before.state === 'error')
-    ) {
-      return true
-    }
-    const answer = await answerCheck(undefined)
-    if (operation || status !== before || signal.aborted) {
-      return true
-    }
-    if (answer.status.state === 'error') {
-      return false
-    }
-    showCheckAnswer(answer)
-    return true
-  }
-  let backgroundChecks: Promise<void> | null = null
+  let schedule: Promise<void> | null = null
 
   const runDownload = async (release: OrcadReleaseTarget): Promise<void> => {
     try {
@@ -213,7 +207,8 @@ export async function createOrcadRemoteUpdaterController(
   /** Resolves once the intent is durable; terminal admission then stays closed until this process exits. */
   const runInstall = async (
     candidate: StagedOrcadCandidate,
-    fromVersion: string
+    fromVersion: string,
+    isStillQuiet?: () => Promise<boolean>
   ): Promise<void> => {
     let admission: { release: () => void } | null = null
     try {
@@ -232,6 +227,9 @@ export async function createOrcadRemoteUpdaterController(
         listDaemonGenerations: options.listDaemonGenerations
       })
       signal.throwIfAborted()
+      if (isStillQuiet && !(await isStillQuiet())) {
+        throw new Error('Something started running on this server.')
+      }
       if (chatMoveInstallHeld()) {
         throw new Error('remote_update_busy')
       }
@@ -262,6 +260,44 @@ export async function createOrcadRemoteUpdaterController(
     }
   }
 
+  const startDownload = (release: OrcadReleaseTarget): Promise<void> => {
+    status = { state: 'downloading', percent: 0, version: release.version }
+    const downloading = runDownload(release)
+    own('downloading', downloading)
+    return downloading
+  }
+  const installAndStop = async (
+    candidate: StagedOrcadCandidate,
+    isStillQuiet?: () => Promise<boolean>
+  ): Promise<void> => {
+    const installing = runInstall(candidate, getAppVersion(), isStillQuiet)
+    own('installing', installing)
+    await installing
+    const timer = setTimeout(
+      () => options.getShutdownTrigger()?.('remote update'),
+      options.shutdownDelayMs ?? INSTALL_SHUTDOWN_DELAY_MS
+    )
+    timer.unref?.()
+  }
+
+  const selfUpdatePorts: OrcadSelfUpdatePorts = {
+    isOperating: () => operation !== null || signal.aborted,
+    getStatus: () => status,
+    setStatus: (next) => {
+      status = next
+    },
+    getOffered: () => checkedRelease,
+    getStaged: () => stagedCandidate,
+    checkNewest: (delayMs) =>
+      answerNewestOrcadReleaseCheck(delayMs, answerCheck, (ms) =>
+        fetchNewestAgedOrcadRelease(ms, options.fetch ?? fetch, signal)
+      ),
+    showCheckAnswer,
+    publishedAtMs: (tag) => fetchOrcadReleasePublishedAtMs(tag, options.fetch ?? fetch, signal),
+    download: startDownload,
+    install: installAndStop
+  }
+
   const stopEmergencyFloorWatcher = watchOrcadEmergencyFloor()
 
   return {
@@ -289,8 +325,7 @@ export async function createOrcadRemoteUpdaterController(
       if (status.state !== 'available' || !release) {
         throw new Error('remote_update_not_available')
       }
-      status = { state: 'downloading', percent: 0, version: release.version }
-      own('downloading', runDownload(release))
+      void startDownload(release)
       return getSnapshot(runtimeId)
     },
     install: async (runtimeId, installOptions) => {
@@ -307,23 +342,20 @@ export async function createOrcadRemoteUpdaterController(
       // Same tick as admission: nothing can swap the staged build between the check and the claim.
       assertExpectedRemoteUpdateVersion(expectedVersion, status.version, candidate.appVersion)
       const fromVersion = getAppVersion()
-      const installing = runInstall(candidate, fromVersion)
-      own('installing', installing)
-      await installing
-      const timer = setTimeout(
-        () => options.getShutdownTrigger()?.('remote update'),
-        options.shutdownDelayMs ?? INSTALL_SHUTDOWN_DELAY_MS
-      )
-      timer.unref?.()
+      await installAndStop(candidate)
       return { accepted: true, fromVersion, targetVersion: candidate.appVersion, runtimeId }
     },
-    startBackgroundChecks: (isEnabled) => {
-      backgroundChecks ??= runOrcadBackgroundChecks({ check: checkInBackground, isEnabled, signal })
+    startSchedule: (scheduleHost) => {
+      schedule ??= runOrcadUpdateSchedule({
+        ...createOrcadSelfUpdate(scheduleHost, selfUpdatePorts, failedVersions),
+        checksEnabled: scheduleHost.checksEnabled,
+        signal
+      })
     },
     close: async () => {
       stopEmergencyFloorWatcher()
       lifetime.abort(new Error('This server is stopping.'))
-      await Promise.all([operation?.settled, collector.settled(), backgroundChecks])
+      await Promise.all([operation?.settled, collector.settled(), schedule])
     }
   }
 }
