@@ -344,7 +344,7 @@ describe('backend core IPC forwarding and host', () => {
     forwarder.dispose()
   })
 
-  it('restricts account/key calls and pending login URL pushes to full-trust Orca windows', async () => {
+  it('restricts account, key and rate-limit calls and pending login URL pushes to full-trust Orca windows', async () => {
     const callRuntimeControl = vi.fn(async () => ({ accounts: [], activeAccountId: null }))
     const forwarder = createBackendCoreIpcForwarder(
       { callRuntimeControl, readRuntimeControl: callRuntimeControl },
@@ -368,6 +368,12 @@ describe('backend core IPC forwarding and host', () => {
     registerAppWindow(fakeWindow(companionSender), { kind: 'dashboard', restore: 'none' })
 
     const accountHandler = ipcHandles.get('claudeAccounts:list')!
+    await expect(
+      ipcHandles.get('rateLimits:get')!({
+        sender: companionSender,
+        senderFrame: companionSender.mainFrame
+      })
+    ).rejects.toThrow('full Orca window')
     const keyHandler = ipcHandles.get('deepseekCredentials:saveApiKey')!
     await expect(
       accountHandler({ sender: companionSender, senderFrame: companionSender.mainFrame })

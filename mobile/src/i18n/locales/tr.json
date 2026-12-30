@@ -10307,7 +10307,10 @@
       "computer": "Bilgisayar",
       "allComputers": "Tüm bilgisayarlar",
       "show": "Göster",
-      "workers": "Alt ajanlar"
+      "workers": "Alt ajanlar",
+      "projects": "Projeler",
+      "all": "Tümü",
+      "backToFilter": "Filtreye dön"
     }
   },
   "mcpServers": {
@@ -10621,7 +10624,8 @@
     "emptyBody": "Bir ajan başlatın, ileti dizisi burada görünür.",
     "segments": {
       "workspaces": "Çalışma alanları"
-    }
+    },
+    "filteredTitle": "Bu filtrelerle eşleşen ileti dizisi yok"
   },
   "homeWorkspaces": {
     "groupByComputer": "Bilgisayar",

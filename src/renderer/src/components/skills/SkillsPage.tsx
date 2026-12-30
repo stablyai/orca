@@ -221,7 +221,7 @@ export default function SkillsPage(): React.JSX.Element {
   const eligibleCount =
     selectionMode === 'delete'
       ? eligibleDeleteSkillCount(visibleSkills)
-      : eligibleShareSkillCount(visibleSkills, local)
+      : eligibleShareSkillCount(visibleSkills, skills, selectedSkillIds, local)
   const deleting = selectionMode === 'delete'
   const addSelected = (
     current: ReadonlySet<string>,

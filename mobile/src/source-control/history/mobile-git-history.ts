@@ -98,7 +98,14 @@ export function appendMobileGitHistoryPage(
   }
 }
 
-/** An offset belongs to the HEAD and base revisions that produced the loaded rows. */
+function hasSamePushedCount(
+  previous: MobileGitHistoryBranchRange | undefined,
+  next: MobileGitHistoryBranchRange | undefined
+): boolean {
+  return !previous || !next || previous.ahead - previous.unpushed === next.ahead - next.unpushed
+}
+
+/** Reuse loaded rows while the history range and push status still match. */
 export async function readNextMobileGitHistoryPage(
   pages: MobileGitHistoryPages,
   readPage: (skip: number) => Promise<MobileGitHistoryResult>,
@@ -109,12 +116,24 @@ export async function readNextMobileGitHistoryPage(
     return null
   }
   const sameBase = pages.branch?.baseRef.revision === result.branch?.baseRef.revision
-  if (sameBase && pages.headRevision === result.currentRef?.revision) {
+  const sameHead = pages.headRevision === result.currentRef?.revision
+  const sameUnpushed =
+    !pages.branch || !result.branch || pages.branch.unpushed === result.branch.unpushed
+  if (sameBase && sameHead && sameUnpushed) {
     return appendMobileGitHistoryPage(pages, result)
   }
   const first = await readPage(0)
-  // New commits on top of the old HEAD leave the loaded rows valid, so keep the user's place.
-  const onlyAdvanced = sameBase && first.items.some((item) => item.id === pages.headRevision)
+  if (!isCurrent()) {
+    return null
+  }
+  if (sameHead) {
+    return appendMobileGitHistoryPage(null, first)
+  }
+  const onlyAdvanced =
+    sameBase &&
+    hasSamePushedCount(pages.branch, result.branch) &&
+    hasSamePushedCount(pages.branch, first.branch) &&
+    first.items.some((item) => item.id === pages.headRevision)
   return onlyAdvanced
     ? appendMobileGitHistoryPage(pages, result)
     : appendMobileGitHistoryPage(null, first)
