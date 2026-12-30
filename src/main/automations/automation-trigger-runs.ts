@@ -11,7 +11,7 @@ import {
   automationRunFailure,
   type AutomationRunFailure
 } from '../../shared/automations/history/automation-run-failure-copy'
-import { onceClaimed, onceHasRetryableStartFailure } from '../../shared/automation-once'
+import { onceClaimed, onceHasRetryableStartFailure, waitMadeAt } from '../../shared/automation-once'
 import { isAutomationMovingToWsl } from '../persistence/moving-wsl-projects/orchestration/wsl-move-background-backoff'
 import { scheduledStartRetryDue } from '../../shared/automations/scheduling/automation-start-retry'
 
@@ -304,7 +304,7 @@ async function admitEvent(
   return { run, launch: { automation, target } }
 }
 
-/** The automation, while it takes the event; one from before it existed (a source's late resend) starts nothing. */
+/** The automation, while it takes the event; one from before it existed or became a wait (a source's late resend) starts nothing. */
 export function takingAutomation(
   store: Pick<Store, 'listAutomations'>,
   automationId: string,
@@ -312,7 +312,7 @@ export function takingAutomation(
 ): Automation | null {
   const automation = store.listAutomations().find((entry) => entry.id === automationId)
   return automation?.enabled &&
-    event.occurredAt >= automation.createdAt &&
+    event.occurredAt >= waitMadeAt(automation) &&
     automation.on?.some((trigger) => trigger.id === event.triggerId)
     ? automation
     : null

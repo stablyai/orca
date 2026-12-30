@@ -1,6 +1,9 @@
 // One scheduler tick: each automation whose time came, a wait at its deadline or expiry included.
 import type { Automation } from '../../shared/automations/automation-definition'
-import type { ReadonlyAutomationRun } from '../../shared/automations/history/automation-run'
+import {
+  isFinalAutomationRunStatus,
+  type ReadonlyAutomationRun
+} from '../../shared/automations/history/automation-run'
 import {
   onceClaimed,
   onceDueAt,
@@ -103,14 +106,22 @@ function hasInFlightLaunch(runs: readonly Pick<ReadonlyAutomationRun, 'status'>[
   return runs.some((run) => run.status === 'pending' || run.status === 'dispatching')
 }
 
-/** A wait goes once its one run has finished, however it ended; true when it went. */
+/** Its one run has finished and no other, such as one from its old schedule, still works: removing it
+ *  drops every run. */
+function waitIsOver(automation: Automation, runs: readonly ReadonlyAutomationRun[]): boolean {
+  return (
+    onceRunFinished(automation, runs) && runs.every((run) => isFinalAutomationRunStatus(run.status))
+  )
+}
+
+/** A wait goes once it is over, however it ended; true when it went. */
 async function removeFinishedWait(
   ctx: AutomationTriggerRunContext,
   automation: Automation,
   runs: readonly ReadonlyAutomationRun[]
 ): Promise<boolean> {
   const automationId = automation.id
-  if (!ctx.once || hasInFlightLaunch(runs) || !onceRunFinished(automation, runs)) {
+  if (!ctx.once || !waitIsOver(automation, runs)) {
     return false
   }
   try {
@@ -119,7 +130,7 @@ async function removeFinishedWait(
       if (!current) {
         return true
       }
-      if (!current.once || !onceRunFinished(current, ctx.store.listAutomationRuns(automationId))) {
+      if (!current.once || !waitIsOver(current, ctx.store.listAutomationRuns(automationId))) {
         return false
       }
       await ctx.once?.remove(automationId)

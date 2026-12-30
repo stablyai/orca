@@ -26,8 +26,8 @@ export const WAIT_MAX_DEADLINE_MS = 365 * DAY_MS
 
 type Wait = Pick<Automation, 'once'>
 
-/** When it became a wait. */
-function waitMadeAt({ once, createdAt }: Pick<Automation, 'once' | 'createdAt'>): number {
+/** When it became a wait; for any other automation, when it was made. */
+export function waitMadeAt({ once, createdAt }: Pick<Automation, 'once' | 'createdAt'>): number {
   return once?.since ?? createdAt
 }
 
