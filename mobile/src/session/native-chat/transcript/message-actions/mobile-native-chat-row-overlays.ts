@@ -40,6 +40,8 @@ export type MobileNativeChatRowOverlays = {
   openLinkInOrca?: (url: string) => void
   /** Whether the chat's composer is shown and editable, so Select text may quote into its draft. */
   reportComposerPresent?: (present: boolean) => void
+  /** Focuses the composer with the caret at the end of the draft after a sheet/modal quote closes. */
+  focusAfterQuote?: { current: (() => void) | null }
 }
 
 export const MobileNativeChatRowOverlaysContext = createContext<MobileNativeChatRowOverlays>({

@@ -223,6 +223,28 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
       }
     })
     const { dom } = instance.view
+    // Programmatic focus (e.g. Quote, menus) must restore ProseMirror's selection instead of letting
+    // WebView/Chromium collapse contenteditable focus to offset 0 before quoted text.
+    let focusing = false
+    let pendingFocusOptions: FocusOptions | undefined
+    const nativeFocus = dom.focus.bind(dom)
+    dom.focus = (options?: FocusOptions) => {
+      if (focusing) {
+        nativeFocus(options ?? pendingFocusOptions)
+        return
+      }
+      focusing = true
+      pendingFocusOptions = options
+      try {
+        instance.view.focus()
+        if (!options?.preventScroll) {
+          revealCaret(instance.view)
+        }
+      } finally {
+        focusing = false
+        pendingFocusOptions = undefined
+      }
+    }
     // Capture-phase keydown runs ahead of ProseMirror, which skips Android Chrome Enter and composing keys.
     const onKeyDown = (event: KeyboardEvent) =>
       void (!event.defaultPrevented && keyDown(instance.view, event))
@@ -308,6 +330,10 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
             .setMeta(promptDoc.DRAFT_SYNC, true)
             .scrollIntoView()
         )
+      } else if (document.activeElement === view.dom) {
+        // Resync DOM selection when ProseMirror's state already matches (e.g. quoting into an empty draft).
+        view.dom.focus({ preventScroll: true })
+        revealCaret(view)
       }
       applied = true
     }

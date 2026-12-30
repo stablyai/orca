@@ -65,6 +65,7 @@ type Props = {
   rewindable?: true
   rewindUnavailableMessage?: string
   editDraft?: Dispatch<SetStateAction<string>>
+  onQuoted?: () => void
   onClose: () => void
 }
 
@@ -73,6 +74,7 @@ export function MobileNativeChatMessageActionsSheet({
   rewindable,
   rewindUnavailableMessage,
   editDraft,
+  onQuoted,
   onClose
 }: Props): React.JSX.Element {
   const t = useMobileTranslation()
@@ -124,7 +126,7 @@ export function MobileNativeChatMessageActionsSheet({
   // Only agent replies are quotable, as on desktop and in the transcript.
   const quote =
     editDraft && message.role === 'assistant'
-      ? (passage: string) =>
+      ? (passage: string) => {
           editDraft(
             (draft) =>
               // The same strip as the composer's Quote tab, so no hidden instructions ride in.
@@ -133,6 +135,8 @@ export function MobileNativeChatMessageActionsSheet({
                 appendNativeChatQuote(draft, formatNativeChatQuote(passage))
               ).text
           )
+          onQuoted?.()
+        }
       : undefined
   // Like Fork: listed or not for as long as the sheet is open, while its enabled state stays live.
   const [quoteListed] = useState(quote !== undefined)
