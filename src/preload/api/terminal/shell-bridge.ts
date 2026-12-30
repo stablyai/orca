@@ -40,8 +40,12 @@ export const shellApi = {
   openFilePath: (
     path: string,
     ownerHostId: ExecutionHostId,
-    location?: RuntimeFileOpenPosition
-  ): Promise<boolean> => ipcRenderer.invoke('shell:openFilePath', path, ownerHostId, location),
+    location?: RuntimeFileOpenPosition,
+    htmlHash?: string
+  ): Promise<boolean> =>
+    htmlHash === undefined
+      ? ipcRenderer.invoke('shell:openFilePath', path, ownerHostId, location)
+      : ipcRenderer.invoke('shell:openFilePath', path, ownerHostId, location, htmlHash),
 
   openFileUri: (uri: string, ownerHostId: ExecutionHostId): Promise<ShellOpenFileResult> =>
     ipcRenderer.invoke('shell:openFileUri', uri, ownerHostId),

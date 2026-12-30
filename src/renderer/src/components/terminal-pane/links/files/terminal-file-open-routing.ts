@@ -189,11 +189,15 @@ export function openDetectedFilePath(
     if (opensWithSystemDefault && canOpenWithSystemDefault && !statResult.isDirectory) {
       // Shift+Cmd/Ctrl follows URL-link behavior and OS file associations without new editor settings.
       const location = line === null ? undefined : { line, column: column ?? undefined }
-      const opened = await window.api.shell.openFilePath(
-        mappedFilePath,
-        LOCAL_EXECUTION_HOST_ID,
-        location
-      )
+      const htmlHash = pageDestination === 'system' ? deps.htmlHash : undefined
+      const opened = htmlHash
+        ? await window.api.shell.openFilePath(
+            mappedFilePath,
+            LOCAL_EXECUTION_HOST_ID,
+            location,
+            htmlHash
+          )
+        : await window.api.shell.openFilePath(mappedFilePath, LOCAL_EXECUTION_HOST_ID, location)
       if (opened || !isCurrentRequest()) {
         return
       }
