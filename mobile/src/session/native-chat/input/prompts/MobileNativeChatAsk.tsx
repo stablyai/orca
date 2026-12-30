@@ -308,6 +308,8 @@ export function MobileNativeChatAsk({
                 pressed && pressedStyle
               ]}
               disabled={submitting || micLive}
+              accessibilityRole="tab"
+              aria-selected={i === index}
               onPress={() => {
                 showStep(() => i)
               }}
