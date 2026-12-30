@@ -5,6 +5,7 @@ import {
   type WebContents,
   type WebFrameMain
 } from 'electron'
+import type { BackendPortRpc } from '#shared/backend/backend-port-rpc'
 import { pathToFileURL } from 'node:url'
 import { agentTokenUsageDailySchema } from '../../shared/telemetry/schemas/telemetry-agent-token-usage-schema'
 import { claudeProfileTranscriptDirs } from '../claude-usage/transcript-file-discovery'
@@ -84,7 +85,8 @@ export function createBackendDesktopCapabilities(
   store: UsageWorktreeSource | null,
   secretsHost: DesktopSecretsHost = createDesktopSecretsHost(),
   onRuntimeControl?: (method: string, params: unknown, signal: AbortSignal) => Promise<unknown>,
-  heavyWorkers?: { handle(params: unknown): string | null }
+  heavyWorkers?: { handle(params: unknown): string | null },
+  browserControl?: () => BackendPortRpc
 ): (
   method: string,
   params: unknown,
@@ -110,8 +112,12 @@ export function createBackendDesktopCapabilities(
       (method === BACKEND_BROWSER_COMMAND || method === BACKEND_BROWSER_ANSWER)
     ) {
       const { handleBrowserCommand } = await import('./backend-browser-command-handler')
-      return handleBrowserCommand(params, signal, connection, async () =>
-        (await import('./backend-browser-command-host')).loadDesktopBrowserCommands()
+      return handleBrowserCommand(
+        params,
+        signal,
+        connection,
+        async () => (await import('./backend-browser-command-host')).loadDesktopBrowserCommands(),
+        browserControl?.()
       )
     }
     if (method === 'usage.catalog') {

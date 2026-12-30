@@ -22,6 +22,7 @@ import {
 import { HOST_COPY } from '#shared/host-copy/host-copy'
 import { PR_REFRESH_BACKEND_INCARNATION } from '../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
 import { coreIpcError } from '#shared/backend/backend-document-ipc'
+import { isRepeatableRead } from './backend-repeatable-reads'
 import {
   isFullAppWindowKind,
   mainWindowWebContents,
@@ -177,6 +178,18 @@ export function createBackendCoreIpcForwarder(
     surviveReload: boolean
   ): Promise<unknown> => {
     const senderWindow = resolveCoreSenderWindow(event.sender, channel)
+    // A sender can outlive its window registration. Never reuse earlier trust for deletion.
+    if (
+      (channel === 'orcaProfiles:accountDeletionPreview' ||
+        channel === 'orcaProfiles:accountDeletionStart') &&
+      (!senderWindow || !event.senderFrame || event.sender.getType() !== 'window')
+    ) {
+      return {
+        status: 'failed',
+        error: 'unauthorized_sender',
+        ...(channel === 'orcaProfiles:accountDeletionStart' && { errorCode: 'unauthorized_sender' })
+      }
+    }
     options.trackSender(event.sender)
     const controller = new AbortController()
     activeControllers.add(controller)
@@ -189,7 +202,10 @@ export function createBackendCoreIpcForwarder(
           await import('../../browser/hub/browser-hub-loader')
         reverifyStartedBrowserWebRtcPolicies()
       }
-      const result = await backend.callRuntimeControl(
+      const send = isRepeatableRead(channel, args)
+        ? backend.readRuntimeControl
+        : backend.callRuntimeControl
+      const result = await send(
         isBackendRuntimeControlInvokeChannel(channel)
           ? BACKEND_RUNTIME_CONTROL_INVOKE_METHOD
           : BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD,

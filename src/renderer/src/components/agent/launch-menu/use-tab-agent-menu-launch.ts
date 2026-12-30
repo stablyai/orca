@@ -46,6 +46,7 @@ export type QuickLaunchAgentMenuItemsProps = {
   promptDelivery?: 'auto-submit' | 'draft' | 'submit-after-ready'
   /** Default launch telemetry to tab_bar_quick_launch. */
   launchSource?: LaunchSource
+  sendingReviewNotes?: boolean
   canSendPrompt?: () => boolean
   /** Called after a prompt is queued into the agent, or immediately for argv prompt launches. */
   onPromptDelivered?: () => void
@@ -74,6 +75,7 @@ export function useTabAgentMenuLaunch({
   prompt,
   promptDelivery,
   launchSource,
+  sendingReviewNotes,
   canSendPrompt,
   onPromptDelivered,
   onPromptDeliveryUnconfirmed,
@@ -219,6 +221,21 @@ export function useTabAgentMenuLaunch({
       if (canSendPrompt && !canSendPrompt()) {
         return false
       }
+      if (sendingReviewNotes && row.kind === 'terminal' && row.custom) {
+        toast.error(
+          translate('auto.store.slices.ui.53883b7bc3', "Couldn't send to {{value0}}", {
+            value0: row.displayName || row.agent
+          }),
+          {
+            id: 'custom-cli-review-notes',
+            description: translate(
+              'components.agentNotes.customCliUnavailable',
+              'Your notes are still editable. Choose a built-in agent if available.'
+            )
+          }
+        )
+        return false
+      }
       if (prompt === undefined && !draft?.prompt && startsMemberSideChat(worktreeId, row.agent)) {
         return true
       }
@@ -232,6 +249,14 @@ export function useTabAgentMenuLaunch({
       )
       return launched instanceof Promise ? launched.then((owned) => owned ?? false) : launched
     },
-    [disabled, canSendPrompt, prompt, worktreeId, afterDeferredLaunch, launchOnAccount]
+    [
+      disabled,
+      canSendPrompt,
+      sendingReviewNotes,
+      prompt,
+      worktreeId,
+      afterDeferredLaunch,
+      launchOnAccount
+    ]
   )
 }

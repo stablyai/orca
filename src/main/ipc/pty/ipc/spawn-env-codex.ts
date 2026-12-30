@@ -13,6 +13,7 @@ export async function assemblePtyIpcSpawnCodexEnv(ctx: PtyIpcSpawnState): Promis
     shellOverride: ctx.effectiveShellOverride
   })
   const hostEnv = await resolvePtySpawnHostEnv({
+    savedRestore: args.resumeOrigin === 'saved' && !args.replacesPtyId,
     savedCodexAccountId: ctx.savedCodexAccountId,
     launchAgent: args.launchAgent,
     command: args.command,
