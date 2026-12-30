@@ -78,6 +78,7 @@ export {
 import {
   KeptProviderRelayEndedError,
   KeptProviderRelayUnreachableError,
+  noteKeptProviderRelayAttach,
   providerRelayRebinding
 } from './provider-relay-kept-rebind'
 export { KeptProviderRelayEndedError, KeptProviderRelayUnreachableError }
@@ -118,7 +119,11 @@ async function reattachListed(launch: ProviderRelayLaunch): Promise<RelayedProvi
     connected
   ) {
     const child = relayedChild(channel, info.relayId, info.pid, launch, launch.passWhileHeld)
-    const attach = await child.start(info.ackedSeq).catch(() => null)
+    noteKeptProviderRelayAttach(info.relayId)
+    const attach = await child.start(info.ackedSeq).catch((error: unknown) => {
+      noteKeptProviderRelayAttach(info.relayId, error)
+      return null
+    })
     // An agent that ended can't answer the chat's open, unless its integration opens ended ones.
     endedSince =
       (attach?.exit ?? null) !== null && !inventory.providerRelayAgentOpensEnded(info.agent)
