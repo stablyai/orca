@@ -2,7 +2,7 @@
 // and numbered lists, bold, italic, code and links. Tables and quotes go in as plain lines.
 
 import { createMarkdownFenceTracker } from '#shared/markdown/markdown-fence-scanner'
-import { GLOB_DOUBLE_STAR_PATTERN } from '#shared/markdown/markdown-glob-stars'
+import { GLOB_DOUBLE_STAR_PATTERN, maskQuotedGlobMarks } from '#shared/markdown/markdown-glob-stars'
 import { codeSpanEnds, IMAGE_DESTINATION, matchLinkDestination } from './google-docs-markdown-scan'
 import { markdownHardBreaks } from './google-docs-hard-breaks'
 import { createListNumbers } from './google-docs-list-numbers'
@@ -42,28 +42,11 @@ const WRAPPED_OPENER = String.raw`(?:(?<=(?:^|(?!\*)[\s\p{P}\p{S}])\*{1,3})|(?![
 const WRAPPED_CLOSER = String.raw`(?<!\s)(?!(?<=[\p{P}\p{S}])\*{1,3}[^\s\p{P}\p{S}])`
 const WRAPPED_BOLD = String.raw`${WRAPPED_OPENER}(?:(?!\\?(?:\s\*\*\S|(?!\\)[\p{P}\p{S}]\*\*[^\s\p{P}\p{S}]))(?:\\.|[^\\]))+?${WRAPPED_CLOSER}`
 const WRAPPED_ITALIC = String.raw`(?<!(?<!\\)\*\*)${WRAPPED_OPENER}(?:\\.|[^*\\\s])(?:\\.|[^*\\])*?${WRAPPED_CLOSER}(?!\*\*)`
-const EMPHASIS = String.raw`(?!${GLOB_DOUBLE_STAR_PATTERN})\*\*(?!\s)((?:${SAME_LINE_BOLD}|${WRAPPED_BOLD})(?!${GLOB_DOUBLE_STAR_PATTERN})(?=\*\*))\*\*|(?<![\p{L}\p{M}\p{N}_])__(?!\s)((?:\\.|(?!__)[^\\])+?)(?<!\s)__(?!_*[\p{L}\p{M}\p{N}])|(?:(?<!(?<!\\)\*)|(?=\*[\p{L}\p{M}\p{N}]))\*((?:${SAME_LINE_ITALIC}|${WRAPPED_ITALIC})(?!${GLOB_DOUBLE_STAR_PATTERN}))\*|(?<![\p{L}\p{M}\p{N}_])_((?:\\.|[^_\\\s])(?:\\.|[^_\\])*?)(?<!\s)_(?!_*[\p{L}\p{M}\p{N}])`
+// A star in a file pattern (`src/*.ts`) or between two digits (`$100*2`) is text.
+const LITERAL_STAR = String.raw`(?<=/)\*(?=/|\.[\w{])|(?<=\d)\*(?=\d)`
+const EMPHASIS = String.raw`(?!${GLOB_DOUBLE_STAR_PATTERN})\*\*(?!\s)((?:${SAME_LINE_BOLD}|${WRAPPED_BOLD})(?!${GLOB_DOUBLE_STAR_PATTERN})(?=\*\*))\*\*|(?<![\p{L}\p{M}\p{N}_])__(?!\s)((?:\\.|(?!__)[^\\])+?)(?<!\s)__(?!_*[\p{L}\p{M}\p{N}])|(?!${LITERAL_STAR})(?:(?<!(?<!\\)\*)|(?=\*[\p{L}\p{M}\p{N}]))\*((?:${SAME_LINE_ITALIC}|${WRAPPED_ITALIC})(?!${GLOB_DOUBLE_STAR_PATTERN}|${LITERAL_STAR}))\*|(?<![\p{L}\p{M}\p{N}_])_((?:\\.|[^_\\\s])(?:\\.|[^_\\])*?)(?<!\s)_(?!_*[\p{L}\p{M}\p{N}])`
 const LABEL_INLINE = new RegExp(`${ESCAPE_OR_BACKTICKS.source}|${EMPHASIS}`, 'gsu')
 const INLINE = new RegExp(`${LABEL_INLINE.source}|${LINK_LABEL}`, 'gsu')
-
-/** Decodes escapes in styled text, leaving code spans inside it as written. */
-function decodeInlineText(inner: string): string {
-  const codeEnds = codeSpanEnds(inner)
-  let text = ''
-  let last = 0
-  for (const { 0: whole, 1: escaped, index } of inner.matchAll(ESCAPE_OR_BACKTICKS)) {
-    if (index < last) {
-      continue
-    }
-    const end = escaped === undefined ? codeEnds.get(index) : index + whole.length
-    if (end === undefined) {
-      continue
-    }
-    text += inner.slice(last, index) + (escaped ?? inner.slice(index, end))
-    last = end
-  }
-  return text + inner.slice(last)
-}
 
 /** Whether a code span that opens in `line[start, end)` is still open at `end`. */
 function endsInsideCode(
@@ -81,15 +64,15 @@ function endsInsideCode(
   return last > end
 }
 
-/** One line's inline marks: the text without them, and where each style goes. */
-function inline(line: string, offset: number, marks = INLINE): { text: string; spans: Span[] } {
+/** Removes inline marks and adds their styles at offsets in the resulting text. */
+function inline(line: string, offset: number, spans: Span[], marks = INLINE): string {
   const codeEnds = codeSpanEnds(line)
   let text = ''
-  const spans: Span[] = []
   let last = 0
   let failedLinkRunEnd = -1
+  const markup = marks === ESCAPE_OR_BACKTICKS ? line : maskQuotedGlobMarks(line)
   marks.lastIndex = 0
-  for (let match = marks.exec(line); match; match = marks.exec(line)) {
+  for (let match = marks.exec(markup); match; match = marks.exec(markup)) {
     const [whole, escaped, ticks, bold1, bold2, italic1, italic2, linkedImage, label] = match
     const linkText = linkedImage ?? label
     const codeEnd = ticks === undefined ? undefined : codeEnds.get(match.index)
@@ -99,7 +82,7 @@ function inline(line: string, offset: number, marks = INLINE): { text: string; s
     const marker = (bold1 ?? bold2) === undefined ? 1 : 2
     if (
       (bold1 ?? bold2 ?? italic1 ?? italic2) !== undefined &&
-      /[\n\v]/.test(whole) &&
+      codeEnds.size > 0 &&
       endsInsideCode(line, match.index + marker, marks.lastIndex - marker, codeEnds)
     ) {
       marks.lastIndex = match.index + marker
@@ -139,16 +122,21 @@ function inline(line: string, offset: number, marks = INLINE): { text: string; s
       continue
     }
     if (link && linkText !== undefined) {
-      const label = inline(linkText, start, LABEL_INLINE)
-      text += label.text
+      const from = match.index + (linkedImage ? 3 : whole.startsWith('!') ? 2 : 1)
+      text += inline(line.slice(from, from + linkText.length), start, spans, LABEL_INLINE)
       const url = link.url.replace(
         LINK_ESCAPE,
         (_, punctuation: string | undefined) => punctuation ?? '&'
       )
-      spans.push(...label.spans, { start, end: offset + text.length, link: url })
+      spans.push({ start, end: offset + text.length, link: url })
       continue
     }
-    text += decodeInlineText(bold1 ?? bold2 ?? italic1 ?? italic2 ?? '')
+    text += inline(
+      line.slice(match.index + marker, last - marker),
+      start,
+      spans,
+      ESCAPE_OR_BACKTICKS
+    )
     const end = offset + text.length
     spans.push(
       bold1 !== undefined || bold2 !== undefined
@@ -156,7 +144,7 @@ function inline(line: string, offset: number, marks = INLINE): { text: string; s
         : { start, end, italic: true }
     )
   }
-  return { text: text + line.slice(last), spans }
+  return text + line.slice(last)
 }
 
 const TABLE_DELIMITER = /^[\s:|-][\s:-]*\|[\s:|-]*$/
@@ -226,11 +214,10 @@ export async function markdownToDocText(markdown: string): Promise<MarkdownText>
   let inTable = false
   const write = (line: string, style: ParagraphStyle, raw: boolean) => {
     const start = length + (out.length ? 1 : 0)
-    const shown = raw ? { text: line, spans: [] } : inline(line, start)
-    out.push(shown.text.replaceAll('\n', ' '))
-    length = start + shown.text.length
+    const shown = raw ? line : inline(line, start, spans)
+    out.push(shown.replaceAll('\n', ' '))
+    length = start + shown.length
     paragraphs.push({ start, end: length, ...style })
-    spans.push(...shown.spans)
     if (raw) {
       spans.push({ start, end: length, code: true })
     }

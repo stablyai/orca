@@ -35,6 +35,7 @@ export function useCombinedDiffSectionActions({
   isBranchMode,
   isCommitMode,
   isVisible,
+  sections,
   sectionsRef,
   setSections
 }: {
@@ -61,6 +62,7 @@ export function useCombinedDiffSectionActions({
   const { handleSectionSaveRef, modifiedEditorsRef } = useCombinedDiffSectionSave({
     file,
     isVisible,
+    sections,
     sectionsRef,
     setSections
   })
