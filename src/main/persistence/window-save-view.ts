@@ -78,16 +78,26 @@ import {
 
 export const isLayoutField = isLayoutSessionField
 
+type StoredViewSave = {
+  partition: ExecutionHostId
+  stored: WorkspaceSessionState
+  save: WorkspaceSessionPatch
+  record: WindowViewRecord
+  touched?: TouchedSessionRecords
+  computeKept?: boolean
+  skipFallbackCounters?: boolean
+}
+
 /** The stored partition with the record's view and facts written into main's own records (a slice when one is exact). */
-function storedWithViewRecord(
-  partition: ExecutionHostId,
-  stored: WorkspaceSessionState,
-  save: WorkspaceSessionPatch,
-  record: WindowViewRecord,
-  touched?: TouchedSessionRecords,
+function storedWithViewRecord({
+  partition,
+  stored,
+  save,
+  record,
+  touched,
   computeKept = false,
   skipFallbackCounters = false
-): { session: WorkspaceSessionState; kept?: WindowViewRecord } {
+}: StoredViewSave): { session: WorkspaceSessionState; kept?: WindowViewRecord } {
   const saved = { ...stored, ...save }
   const presentMaps = presentViewRecordMaps(record)
   // A visit-only record carries no view/fact maps; it can only add missing `terminalRowOwners`.
@@ -149,22 +159,37 @@ export function windowViewSaveForMain(
   reconnectFacts?: ReconnectFactsFor,
   cacheOwner?: SavedPartitionCacheOwner | null
 ): WorkspaceSessionState {
-  return windowViewSaveForMainWithTouched(stored, save, hostId, record, reconnectFacts, cacheOwner)
-    .session
+  return windowViewSaveForMainWithTouched({
+    stored,
+    save,
+    hostId,
+    record,
+    reconnectFacts,
+    cacheOwner
+  }).session
+}
+
+type WindowViewSave = {
+  stored: WorkspaceSessionState
+  save: WorkspaceSessionState
+  hostId: string | null | undefined
+  record: WindowViewRecord | undefined
+  reconnectFacts?: ReconnectFactsFor
+  cacheOwner?: SavedPartitionCacheOwner | null
 }
 
 /**
  * Same as `windowViewSaveForMain`, plus `touched` (layout keys written, or `null` for pass-through
  * runtime partitions) so callers can derive the exact write scope via `windowWrittenWorkspacesForFullSave`.
  */
-export function windowViewSaveForMainWithTouched(
-  stored: WorkspaceSessionState,
-  save: WorkspaceSessionState,
-  hostId: string | null | undefined,
-  record: WindowViewRecord | undefined,
-  reconnectFacts?: ReconnectFactsFor,
-  cacheOwner?: SavedPartitionCacheOwner | null
-): { session: WorkspaceSessionState; touched: TouchedSessionRecords | null } {
+export function windowViewSaveForMainWithTouched({
+  stored,
+  save,
+  hostId,
+  record,
+  reconnectFacts,
+  cacheOwner
+}: WindowViewSave): { session: WorkspaceSessionState; touched: TouchedSessionRecords | null } {
   const partition = normalizeExecutionHostId(hostId) ?? LOCAL_EXECUTION_HOST_ID
   if (parseExecutionHostId(partition)?.kind === 'runtime') {
     return runtimePassThroughSave(stored, save, partition, reconnectFacts)
@@ -189,7 +214,9 @@ export function windowViewSaveForMainWithTouched(
       (!hasAnyViewMapEntries(narrowed) && !hasAnyNewVisitedOwner(stored, savedVisited)))
   const touched: TouchedSessionRecords = new Map()
   const merged =
-    narrowed && !emptyNoop ? storedWithViewRecord(partition, stored, own, narrowed, touched) : null
+    narrowed && !emptyNoop
+      ? storedWithViewRecord({ partition, stored, save: own, record: narrowed, touched })
+      : null
   const writtenSession = merged ? merged.session : stored
   if (record && narrowed && narrowed !== record) {
     verifyNarrowedViewSaveOracle({
@@ -199,7 +226,15 @@ export function windowViewSaveForMainWithTouched(
       actualSession: writtenSession,
       actualTouched: touched,
       runFull: (fullTouched) =>
-        storedWithViewRecord(partition, stored, own, record, fullTouched, false, true)
+        storedWithViewRecord({
+          partition,
+          stored,
+          save: own,
+          record,
+          touched: fullTouched,
+          computeKept: false,
+          skipFallbackCounters: true
+        })
     })
   }
   const result = withMainLayoutFields(own, writtenSession, Object.keys(writtenSession))
@@ -286,7 +321,14 @@ export function windowViewPatchForMain(
       written = { session: merged.session, kept: merged.kept }
       partitionAdvance = merged.advance.canAdvanceCache ? merged.advance : undefined
     } else {
-      written = storedWithViewRecord(partition, stored, own, effectiveRecord, touched, true)
+      written = storedWithViewRecord({
+        partition,
+        stored,
+        save: own,
+        record: effectiveRecord,
+        touched,
+        computeKept: true
+      })
     }
   }
   const result = written ? withMainLayoutFields(own, written.session, touched.keys()) : own
@@ -310,7 +352,15 @@ export function windowViewPatchForMain(
       actualTouched: touched,
       actualUnkept: unkept,
       runFull: (fullTouched) =>
-        storedWithViewRecord(partition, stored, own, record, fullTouched, true, true)
+        storedWithViewRecord({
+          partition,
+          stored,
+          save: own,
+          record,
+          touched: fullTouched,
+          computeKept: true,
+          skipFallbackCounters: true
+        })
     })
   }
   return {
