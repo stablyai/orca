@@ -65,9 +65,10 @@ describe('report turn continuation keeps its connector thread link', () => {
     rig = null
   })
 
-  it.each(['restart', 'read error'])('ends the Slack wait after a %s', async (mode) => {
+  const waits = ['restart', 'signed out', 'missing failure', 'reset after refusal', 'read error']
+  it.each(waits)('ends the Slack wait after a %s', async (mode) => {
     const r = rig!
-    const decision = Promise.withResolvers<number>()
+    const decision = Promise.withResolvers<number | undefined>()
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the deferred notice is read.
     setStructuredAgentSessionHost({
       usageLimitContinue: { noticeAt: () => decision.promise }
@@ -83,19 +84,33 @@ describe('report turn continuation keeps its connector thread link', () => {
         usageLimit: true
       })
       expect(r.postedThreadReplies().turnEndedEvents).toEqual([])
-      if (mode === 'restart') {
+      if (mode !== 'read error') {
+        if (mode !== 'restart') {
+          // A refused Continue replaces the stored failure but keeps the usage-limit cut.
+          r.journalDb
+            .prepare('UPDATE journal_connector_replies SET failure_json = ? WHERE cut_kind = ?')
+            .run(
+              mode === 'missing failure' ? null : JSON.stringify({ category: 'signed_out' }),
+              'usage_limit'
+            )
+        }
         r.simulateRestartAfterCut()
         await r.recover()
-        decision.resolve(RESETS_AT)
+        decision.resolve(mode === 'signed out' ? undefined : RESETS_AT)
       } else {
         decision.reject(new Error('read failed'))
       }
       await new Promise((resolve) => setImmediate(resolve))
-      expect(r.postedThreadReplies().turnEndedEvents).toEqual([
-        mode === 'restart'
+      const { turnEndedEvents } = r.postedThreadReplies()
+      expect(turnEndedEvents).toEqual([
+        mode !== 'signed out' && mode !== 'read error'
           ? expectUsageLimitPausedEnd()
           : expect.objectContaining({ stateOnly: true, stopReason: 'failure' })
       ])
+      if (mode === 'signed out') {
+        expect(turnEndedEvents[0].failure).toEqual({ category: 'signed_out' })
+        expect(turnEndedEvents[0].resumes).toBeUndefined()
+      }
     } finally {
       decision.resolve(RESETS_AT)
       setStructuredAgentSessionHost(null)
