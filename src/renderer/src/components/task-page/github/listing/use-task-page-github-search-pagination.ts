@@ -15,7 +15,8 @@ import { useGitHubTaskSearchCommit } from '@/components/task-page/github/listing
 import { getTaskPageGitHubRepoArgs } from '@/components/task-page/task-page-source-context'
 import {
   classifyGitHubNumberedPage,
-  showGitHubNumberedPageFailure
+  showGitHubNumberedPageFailure,
+  updateGitHubIncompletePages
 } from './task-page-github-numbered-result'
 import type { TaskViewPresetId } from '../../../../../../shared/ui-chrome/ui-chrome-types'
 export function useTaskPageGitHubSearchPagination(
@@ -98,7 +99,7 @@ export function useTaskPageGitHubSearchPagination(
           showGitHubNumberedPageFailure(target)
           return
         }
-        if (reason !== 'loaded') {
+        if (reason === 'window-unreachable' || reason === 'end-of-data') {
           if (reason === 'window-unreachable') {
             toast.error(
               translate(
@@ -149,7 +150,9 @@ export function useTaskPageGitHubSearchPagination(
         nextPages[target] = overlayPendingOnTaskPagePages([items])[0] ?? []
         pagesRef.current = nextPages
         currentPageRef.current = target
-        setPages(nextPages)
+        setPages(nextPages, (previous) =>
+          updateGitHubIncompletePages(previous, target, reason === 'partial')
+        )
         setCurrentPage(target)
       } catch (err) {
         console.error('Failed to load next page:', err)

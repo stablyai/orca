@@ -12,6 +12,8 @@ import { githubCollectionScope } from '@/store/github/sources/source-preference-
 import { getTaskPageRepoSourceContext } from '../../../../lib/work-items/task-repo-source-context'
 import { buildTaskPageGitHubResumeContextKey } from '@/store/github/sources/task-page-github-resume-cache'
 
+const UNVERIFIED_LANDING_PAGE: ReadonlySet<number> = new Set([0])
+
 type CollectionInput = {
   collections: GitHubSourceCollections
   selectedRepos: Repo[]
@@ -56,27 +58,37 @@ export function useTaskPageGitHubCollectionState(input: CollectionInput) {
       }
     }
     if (merged.length === 0) {
-      return { key: githubResumeContextKey, value: empty }
+      return { key: githubResumeContextKey, value: empty, incompletePages: UNVERIFIED_LANDING_PAGE }
     }
     const page0 = limitWorkItems(
       sortWorkItemsByRecency(merged, (item) => item),
       githubPageSize
     )
-    return { key: githubResumeContextKey, value: [page0] }
+    return { key: githubResumeContextKey, value: [page0], incompletePages: UNVERIFIED_LANDING_PAGE }
   })
   const pages = useMemo(
     () => (pageState.key === githubResumeContextKey ? pageState.value : []),
     [githubResumeContextKey, pageState]
   )
+  const incompletePages =
+    pageState.key === githubResumeContextKey ? pageState.incompletePages : UNVERIFIED_LANDING_PAGE
   const setPages = useCallback(
-    (update: SetStateAction<(GitHubWorkItem[] | null)[]>) =>
-      setPageState((previous) => ({
-        key: githubResumeContextKey,
-        value:
-          typeof update === 'function'
-            ? update(previous.key === githubResumeContextKey ? previous.value : [])
-            : update
-      })),
+    (
+      update: SetStateAction<(GitHubWorkItem[] | null)[]>,
+      updateIncompletePages?: SetStateAction<ReadonlySet<number>>
+    ) =>
+      setPageState((previous) => {
+        const sameContext = previous.key === githubResumeContextKey
+        const incomplete = sameContext ? previous.incompletePages : UNVERIFIED_LANDING_PAGE
+        return {
+          key: githubResumeContextKey,
+          value: typeof update === 'function' ? update(sameContext ? previous.value : []) : update,
+          incompletePages:
+            typeof updateIncompletePages === 'function'
+              ? updateIncompletePages(incomplete)
+              : (updateIncompletePages ?? incomplete)
+        }
+      }),
     [githubResumeContextKey]
   )
   const countKey = collections.countKey(
@@ -110,5 +122,12 @@ export function useTaskPageGitHubCollectionState(input: CollectionInput) {
       })),
     [speculativeKey, knownCount]
   )
-  return { githubResumeContextKey, pages, setPages, countedTotalPages, setCountedTotalPages }
+  return {
+    githubResumeContextKey,
+    pages,
+    incompletePages,
+    setPages,
+    countedTotalPages,
+    setCountedTotalPages
+  }
 }

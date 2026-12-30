@@ -29,11 +29,33 @@ import {
 import { translate } from '@/i18n/i18n'
 import {
   classifyGitHubNumberedPage,
-  showGitHubNumberedPageFailure
+  showGitHubNumberedPageFailure,
+  updateGitHubIncompletePages
 } from '../listing/task-page-github-numbered-result'
 import { taskPageGitHubLandingRequestKey } from '../listing/use-task-page-github-list-pending'
 import { spendGitHubLandingEntry, taskPageGitHubLandingWake } from './task-page-github-landing-wake'
 import type { TaskPageGitHubLandingRefreshGroups } from './use-task-page-github-landing-refresh'
+
+function readGitHubLandingTargetPage(
+  githubPages: TaskPageGitHubLandingRefreshGroups['githubPages'],
+  targetPage: number,
+  contextChanged: boolean
+) {
+  const liveTargetItems = contextChanged ? null : githubPages.pagesRef.current[targetPage]
+  const liveTargetIsIncomplete =
+    liveTargetItems != null && githubPages.incompletePages.has(targetPage)
+  const cachedTargetPage = liveTargetItems
+    ? {
+        items: liveTargetItems,
+        cachedAt: Date.now()
+      }
+    : taskPageGitHubResumeCache.read(githubPages.githubResumeContextKey, targetPage)
+  const cachedTargetIsFresh =
+    !liveTargetIsIncomplete &&
+    cachedTargetPage !== null &&
+    Date.now() - cachedTargetPage.cachedAt < TASK_PAGE_GITHUB_RESUME_FRESH_MS
+  return { cachedTargetPage, cachedTargetIsFresh, liveTargetIsIncomplete }
+}
 
 export function runTaskPageGitHubLandingRefresh(groups: TaskPageGitHubLandingRefreshGroups) {
   const { githubLoad, githubPages } = groups
@@ -85,16 +107,8 @@ export function runTaskPageGitHubLandingRefresh(groups: TaskPageGitHubLandingRef
     : contextChanged
       ? 0
       : githubPages.currentPageRef.current
-  const liveTargetItems = contextChanged ? null : githubPages.pagesRef.current[targetPage]
-  const cachedTargetPage = liveTargetItems
-    ? {
-        items: liveTargetItems,
-        cachedAt: Date.now()
-      }
-    : taskPageGitHubResumeCache.read(githubPages.githubResumeContextKey, targetPage)
-  const cachedTargetIsFresh =
-    cachedTargetPage !== null &&
-    Date.now() - cachedTargetPage.cachedAt < TASK_PAGE_GITHUB_RESUME_FRESH_MS
+  const { cachedTargetPage, cachedTargetIsFresh, liveTargetIsIncomplete } =
+    readGitHubLandingTargetPage(githubPages, targetPage, contextChanged)
   if (savedPositionMatches) {
     pendingGithubScrollRestoreRef.current = savedPosition.scrollTop
   } else if (contextChanged) {
@@ -157,7 +171,8 @@ export function runTaskPageGitHubLandingRefresh(groups: TaskPageGitHubLandingRef
   }
   githubPages.pagesRef.current = landingPages
   githubPages.currentPageRef.current = targetPage
-  githubPages.setPages(landingPages)
+  // First-page pre-paint may combine incomplete or stale per-repo cache entries.
+  githubPages.setPages(landingPages, new Set(liveTargetIsIncomplete ? [0, targetPage] : [0]))
   githubPages.setCurrentPage(targetPage)
   if (contextChanged) {
     githubPages.setCountedTotalPages(null)
@@ -244,7 +259,7 @@ export function runTaskPageGitHubLandingRefresh(groups: TaskPageGitHubLandingRef
             return
           }
         }
-        if (outcome !== 'loaded') {
+        if (outcome !== 'loaded' && outcome !== 'partial') {
           if (githubPages.currentPageRef.current !== targetPage) {
             return
           }
@@ -253,24 +268,30 @@ export function runTaskPageGitHubLandingRefresh(groups: TaskPageGitHubLandingRef
           githubPages.setCurrentPage(0)
           const next = [githubPages.pagesRef.current[0] ?? []]
           githubPages.pagesRef.current = next
-          githubPages.setPages(next)
+          githubPages.setPages(next, (previous) => new Set(previous.has(0) ? [0] : []))
           return
         }
         const restoredItems = overlayPendingOnTaskPagePages([result.items])[0] ?? []
-        taskPageGitHubResumeCache.write(
-          githubPages.githubResumeContextKey,
-          targetPage,
-          restoredItems,
-          undefined,
-          selectedRepos.map((repo) => useAppStore.getState().githubSourceCollections.context(repo))
-        )
+        if (outcome === 'loaded') {
+          taskPageGitHubResumeCache.write(
+            githubPages.githubResumeContextKey,
+            targetPage,
+            restoredItems,
+            undefined,
+            selectedRepos.map((repo) =>
+              useAppStore.getState().githubSourceCollections.context(repo)
+            )
+          )
+        }
         const next = [...githubPages.pagesRef.current]
         while (next.length <= targetPage) {
           next.push(null)
         }
         next[targetPage] = restoredItems
         githubPages.pagesRef.current = next
-        githubPages.setPages(next)
+        githubPages.setPages(next, (previous) =>
+          updateGitHubIncompletePages(previous, targetPage, outcome === 'partial')
+        )
       })
       .catch((error) => {
         console.error('Failed to restore GitHub task page:', error)
@@ -298,6 +319,7 @@ export function runTaskPageGitHubLandingRefresh(groups: TaskPageGitHubLandingRef
       }
       return next
     })
+  let receivedPartialRows = false
   githubLoad.setGithubListRevalidating(true)
   void fetchWorkItemsAcrossRepos(
     repoArgs,
@@ -307,11 +329,9 @@ export function runTaskPageGitHubLandingRefresh(groups: TaskPageGitHubLandingRef
     {
       ...deriveTaskPageGitHubWorkItemsFetchOptions(forcedFetch, shouldProbeOnLanding),
       ...wake,
-      ...(forcedFetch
-        ? {
-            requireComplete: true
-          }
-        : {})
+      onPartial: () => {
+        receivedPartialRows = true
+      }
     }
   )
     .then((result) => {
@@ -333,7 +353,7 @@ export function runTaskPageGitHubLandingRefresh(groups: TaskPageGitHubLandingRef
         githubUnavailable: unavailable,
         requestFailureCount = 0
       } = result
-      const incomplete = failed > 0 || requestFailureCount > 0 || unavailable
+      const incomplete = receivedPartialRows || failed > 0 || requestFailureCount > 0 || unavailable
       // Hard refresh releases confirmed authority for non-pending fields; quiet refresh must retain it.
       if (forcedFetchAuthorityGeneration !== null && !incomplete) {
         clearTaskPageGitHubAuthorityThroughGeneration(
@@ -350,7 +370,9 @@ export function runTaskPageGitHubLandingRefresh(groups: TaskPageGitHubLandingRef
         patchWorkItem: useAppStore.getState().patchWorkItem,
         sourceContextByRepoId
       })
-      if (!retainFirstPage || !incomplete) {
+      const markFirstPage = (previous: ReadonlySet<number>) =>
+        updateGitHubIncompletePages(previous, 0, incomplete)
+      if (!retainFirstPage || !incomplete || items.length > 0) {
         if (targetPage > 0) {
           const next = [...githubPages.pagesRef.current]
           next[0] = materializeTaskPageItemList({
@@ -359,27 +381,32 @@ export function runTaskPageGitHubLandingRefresh(groups: TaskPageGitHubLandingRef
             queryKey: githubWorkItemMutationQueryKey
           })
           githubPages.pagesRef.current = next
-          githubPages.setPages(next)
+          githubPages.setPages(next, markFirstPage)
         } else if (shouldProbeOnLanding) {
           const replaceFirstPage = shouldReplaceTaskPageItemsAfterRefresh(page0Raw, items)
           const resetPagination = shouldResetTaskPagePaginationAfterLandingRefresh(page0Raw, items)
-          githubPages.setPages((current) =>
-            reconcileTaskPagePagesAfterLandingRefresh(current, items).map((page) =>
-              page ? (overlayPendingOnTaskPagePages([page])[0] ?? []) : null
-            )
+          githubPages.setPages(
+            (current) =>
+              reconcileTaskPagePagesAfterLandingRefresh(current, items).map((page) =>
+                page ? (overlayPendingOnTaskPagePages([page])[0] ?? []) : null
+              ),
+            markFirstPage
           )
           if (replaceFirstPage || resetPagination) {
             githubPages.currentPageRef.current = 0
             githubPages.setCurrentPage(0)
           }
         } else {
-          githubPages.setPages((previous) => [
-            materializeTaskPageItemList({
-              networkItems: items,
-              previousItems: previous.flatMap((page) => page ?? []),
-              queryKey: githubWorkItemMutationQueryKey
-            })
-          ])
+          githubPages.setPages(
+            (previous) => [
+              materializeTaskPageItemList({
+                networkItems: items,
+                previousItems: previous.flatMap((page) => page ?? []),
+                queryKey: githubWorkItemMutationQueryKey
+              })
+            ],
+            new Set(incomplete ? [0] : [])
+          )
           githubPages.currentPageRef.current = 0
           githubPages.setCurrentPage(0)
         }

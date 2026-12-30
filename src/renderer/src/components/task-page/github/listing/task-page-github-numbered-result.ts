@@ -12,7 +12,24 @@ export function classifyGitHubNumberedPage(result: NumberedResult, target: numbe
       .reason
   }
   // A sibling repository may still have rows, even when another proves its search window ended.
-  return failedCount > 0 || errorTypes.length > 0 ? 'load-failed' : 'loaded'
+  return failedCount > 0 || errorTypes.length > 0 ? 'partial' : 'loaded'
+}
+
+export function updateGitHubIncompletePages(
+  previous: ReadonlySet<number>,
+  page: number,
+  incomplete: boolean
+): ReadonlySet<number> {
+  if (previous.has(page) === incomplete) {
+    return previous
+  }
+  const next = new Set(previous)
+  if (incomplete) {
+    next.add(page)
+  } else {
+    next.delete(page)
+  }
+  return next
 }
 
 export function showGitHubNumberedPageFailure(target: number): void {
