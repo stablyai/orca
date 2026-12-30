@@ -1,11 +1,11 @@
 import { getProcessOutputFields } from '../../process-observation/process-output-field-scanner'
 
-export type GitRevListAheadBehindCounts = {
+type GitRevListAheadBehindCounts = {
   ahead: number
   behind: number
 }
 
-export type GitRevListAheadBehindParseResult =
+type GitRevListAheadBehindParseResult =
   | ({ status: 'ok' } & GitRevListAheadBehindCounts)
   | { status: 'unexpected-field-count' }
   | { status: 'unparseable-counts' }
