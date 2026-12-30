@@ -5,6 +5,8 @@ import { agentRowWorkspaceKey } from '../agents/agent-list-model'
 import { rowWorks, type AgentListRow } from '../agents/agent-list-rows'
 import { MobileAgentListRow, type AgentListRowHandlers } from '../agents/MobileAgentListRows'
 import { LIST_LEADING_SLOT } from '../components/list/ListRow'
+import { MobileSegmentedControl } from '../components/controls/MobileSegmentedControl'
+import { createStoredPreference } from '../storage/create-stored-preference'
 import type { HostProfile } from '../host-catalog/host-profile'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { spacing, type } from '../theme/mobile-theme'
@@ -27,6 +29,15 @@ export const FEED_WORKING_SHOWN = 3
 const noToggle = () => {}
 const agentRowKey = (row: AgentListRow) => row.key
 const feedAskRowKey = (line: FeedAskRow) => line.key
+
+type WorkingView = 'chats' | 'workers' | 'all'
+const workingView = createStoredPreference<WorkingView>({
+  key: 'orca:homeFeedWorkingView',
+  initial: 'chats',
+  decode: (raw) => (raw === 'workers' || raw === 'all' ? raw : 'chats'),
+  encode: (value) => value,
+  saveFailedMessage: 'Could not save the Home feed filter.'
+})
 
 // A new row must appear at its live rank even if the preceding row is below the cutoff.
 function mergeFeedOrder(previous: string[], live: readonly string[]): string[] {
@@ -81,10 +92,21 @@ export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(props: {
     [props.rows, props.now]
   )
   const heldWorking = useHeldListOrder(working, agentRowKey, holdOrder, { merge: mergeFeedOrder })
+  const view = workingView.useValue()
+  const workers = heldWorking.filter((agent) => agent.delegatedByBot)
+  const chats = heldWorking.length - workers.length
+  const mixed = workers.length > 0 && chats > 0
+  // A saved filter must never leave an empty preview when only the other kind is running.
+  const visible =
+    !mixed || view === 'all'
+      ? heldWorking
+      : view === 'workers'
+        ? workers
+        : heldWorking.filter((agent) => !agent.delegatedByBot)
   const hostById = new Map(props.hosts.map((host) => [host.id, host]))
   // Named only when what's working really spans computers.
   const nameDesktop = new Set(heldWorking.map((agent) => agent.hostId)).size > 1
-  const shownWorking = heldWorking.slice(0, FEED_WORKING_SHOWN)
+  const shownWorking = visible.slice(0, FEED_WORKING_SHOWN)
   const shownWorkspaces = shownWorking.map(agentRowWorkspaceKey)
   const sharesWorkspace = (key: string) =>
     shownWorkspaces.indexOf(key) !== shownWorkspaces.lastIndexOf(key)
@@ -155,7 +177,7 @@ export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(props: {
   const totalAsks = asks.length + (props.unfetchedAsks ?? 0)
   const moreAsks = heldLines.length - shownLines.length + (props.unfetchedBots ?? 0)
   const showNeedsYou = shownLines.length > 0 || (totalAsks > 0 && !props.asksLoading)
-  const moreWorking = heldWorking.length - FEED_WORKING_SHOWN
+  const moreWorking = visible.length - shownWorking.length
   if (props.pending) {
     return <>{props.placeholder}</>
   }
@@ -195,6 +217,27 @@ export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(props: {
             title={t('agents.sections.working', 'Working')}
             first={props.first && !showNeedsYou}
           />
+          {mixed ? (
+            <View style={styles.filters}>
+              <MobileSegmentedControl<WorkingView>
+                segments={[
+                  { value: 'chats', label: `${t('bots.panel.chats', 'Chats')} ${chats}` },
+                  {
+                    value: 'workers',
+                    label: `${t('agents.filterSheet.workers', 'Workers')} ${workers.length}`
+                  },
+                  {
+                    value: 'all',
+                    label: `${t('agentHistory.panel.all', 'All')} ${heldWorking.length}`
+                  }
+                ]}
+                selected={view}
+                onSelect={workingView.setValue}
+                scrollWhenCrowded
+                largeTargets
+              />
+            </View>
+          ) : null}
           {shownWorking.map((agent) => row(agent))}
           {moreWorking > 0 ? (
             <MoreRow
@@ -228,6 +271,7 @@ function MoreRow(props: { label: string; onPress: () => void }) {
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({
+  filters: { marginHorizontal: spacing.lg, marginBottom: spacing.sm },
   // On the rows' text edge, as quiet as a footnote: an empty Feed shouldn't shout that it's empty.
   calm: {
     ...type.rowSubtitle,

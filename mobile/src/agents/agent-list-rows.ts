@@ -61,6 +61,8 @@ export type AgentListRow = Readonly<{
   depth: number
   /** Nested workers in tree order; empty when workers are hidden. */
   workers: readonly AgentListRow[]
+  /** Feed flattens the list. Remember workers under a bot even if the bot itself is idle. */
+  delegatedByBot?: true
 }>
 
 export type AgentListInput = Readonly<{
@@ -259,17 +261,24 @@ export function selectActiveAgents(
   input: AgentListInput,
   reaching: (hostId: string) => boolean = () => false
 ): AgentListRow[] {
+  const active = (row: AgentListRow) =>
+    row.stale
+      ? reaching(row.hostId) &&
+        isActiveGroup(
+          listedAgentVerdict(row.entry.agent)?.status ?? agentDotState(row.entry.agent, input.now)
+        )
+      : isActiveGroup(row.dotState)
   return input.hosts
-    .flatMap((host) => everyRow(hostAgents(input, host.id).roots))
-    .filter((row) =>
-      row.stale
-        ? reaching(row.hostId) &&
-          isActiveGroup(
-            listedAgentVerdict(row.entry.agent)?.status ?? agentDotState(row.entry.agent, input.now)
-          )
-        : isActiveGroup(row.dotState)
+    .flatMap((host) => hostAgents(input, host.id).roots)
+    .flatMap((root) =>
+      [root, ...root.workers]
+        .filter(active)
+        .map((row) =>
+          root.entry.bot && row !== root && !row.entry.agent.restoredParent
+            ? { ...asTopLevel(row), delegatedByBot: true as const }
+            : asTopLevel(row)
+        )
     )
-    .map(asTopLevel)
     .sort(byStatusThenRecent)
 }
 
