@@ -29501,7 +29501,12 @@
       "retry": "重试",
       "batchNoneDeleted_one": "无法删除 {{count}} 个分支",
       "moreCount_one": "+另外 {{count}} 个"
-    }
+    },
+    "branchRestored": "Git 已恢复“{{branch}}”的最新提交",
+    "branchReflogWarning": "此前的引用日志（reflog）记录可能已丢失。",
+    "branchMissing": "本地分支“{{branch}}”已不存在",
+    "branchRecoveryUnconfirmed": "无法确认“{{branch}}”是否已恢复",
+    "keepLastCommit": "如需保留其最后已知的提交，请在 {{head}} 处创建新分支。"
   },
   "workspace": {
     "sourceSearch": {
