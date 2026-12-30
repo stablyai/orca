@@ -6,7 +6,7 @@ import {
   subscribeMirroredKey
 } from '../../../storage/mirrored-storage-keys'
 
-export const CHAT_HARDWARE_ENTER_KEY = 'orca:chatHardwareEnterToSend'
+const CHAT_HARDWARE_ENTER_KEY = 'orca:chatHardwareEnterToSend'
 
 let enabled = false
 let revision = 0

@@ -48,15 +48,6 @@ const DELETE_KEYS: Record<string, 'Backspace' | 'Delete'> = {
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: RN Web's TextInput instance is its DOM node; callers focus, blur, measure or register it.
 const asTextInput = (node: HTMLElement) => node as unknown as TextInputInstance
 
-function revealCaret(view: EditorView): void {
-  const box = view.dom.getBoundingClientRect()
-  if (box.bottom > box.top) {
-    const c = view.coordsAtPos(view.state.selection.head)
-    view.dom.scrollTop +=
-      c.top < box.top ? c.top - box.top : c.bottom > box.bottom ? c.bottom - box.bottom : 0
-  }
-}
-
 function clearUnfocusedCaret(field: HTMLElement): void {
   const selection = document.getSelection()
   if (document.activeElement !== field && field.contains(selection?.anchorNode ?? null)) {
