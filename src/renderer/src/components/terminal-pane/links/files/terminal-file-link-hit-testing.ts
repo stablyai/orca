@@ -3,8 +3,8 @@ import type { TerminalPathExistsCache } from './terminal-path-exists-cache'
 import {
   findTerminalFileLinksAtBufferPosition,
   findSoftWrappedTerminalHttpLinkAtBufferPosition
-} from '../../../../../../shared/terminal/links/terminal-link-buffer-hit-testing'
-import { terminalLogicalLinkHasOscLink } from '../../../../../../shared/terminal/links/terminal-osc-link-cells'
+} from '#shared/terminal/links/terminal-link-buffer-hit-testing'
+import { terminalLogicalLinkHasOscLink } from '#shared/terminal/links/terminal-osc-link-cells'
 import { findTableCellFileLinksOnRow } from './terminal-table-cell-file-links'
 import { openDetectedFilePath } from './terminal-file-open-routing'
 import { getTerminalFileContext } from '../../host-files/terminal-file-path-mapping'
@@ -18,7 +18,7 @@ import {
 import { isRepoRootFileLinkHostKnown, repoRootFileLinkHost } from './terminal-file-link-repo-root'
 import type { FileLinkHost, FileLinkTarget } from './terminal-file-link-target'
 import { createTerminalPathExistenceBatch } from './terminal-path-existence-batch'
-import { isWindowsFileLinkHost } from '../../../../../../shared/file-links/file-uri-path'
+import { isWindowsFileLinkHost } from '#shared/file-links/file-uri-path'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { getRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import type { FileOpenFailure } from '@/lib/files/open/terminal-file-open-failure'

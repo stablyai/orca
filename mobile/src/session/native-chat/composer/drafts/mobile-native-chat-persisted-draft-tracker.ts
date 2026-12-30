@@ -1,6 +1,6 @@
 import type { MobileNativeChatSavedDraft } from './mobile-native-chat-saved-drafts'
 
-export type RekeyedDraftEntry = {
+type RekeyedDraftEntry = {
   sourceTabId: string
   draft: MobileNativeChatSavedDraft
   incorporatedClearSeq: number

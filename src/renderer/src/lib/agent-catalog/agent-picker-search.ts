@@ -1,6 +1,6 @@
 import type { AgentCatalogEntry } from '@/lib/agent-catalog/agent-catalog'
-import { isClipboardTextByteLengthOverLimit } from '../../../../shared/clipboard/clipboard-text'
-import { isWhitespaceCode } from '../../../../shared/text/whitespace-code'
+import { isClipboardTextByteLengthOverLimit } from '#shared/clipboard/clipboard-text'
+import { isWhitespaceCode } from '#shared/text/whitespace-code'
 
 type RankedAgent = {
   agent: AgentCatalogEntry

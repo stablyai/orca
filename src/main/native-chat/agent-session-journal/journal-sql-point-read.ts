@@ -77,6 +77,8 @@ function read(
       return readJournalFindRows(scope, operation)
     case 'find-context':
       return readJournalFindContext(scope, operation)
+    case 'continuation-transcript':
+      throw new Error('continuation-transcript must be dispatched via stageContinuationTranscript')
     case 'find-texts':
       throw new Error('find-texts must be dispatched via readJournalSqlFindTexts')
     case 'mail-observation':

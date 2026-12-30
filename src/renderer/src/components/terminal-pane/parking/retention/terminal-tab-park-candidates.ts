@@ -1,4 +1,4 @@
-import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
 import type { TerminalTabColdParkCandidate } from '@/store/terminals/parking/terminal-hidden-view-parking'
 import type { TerminalTabActivationOrder } from './terminal-tab-activation-order'
 

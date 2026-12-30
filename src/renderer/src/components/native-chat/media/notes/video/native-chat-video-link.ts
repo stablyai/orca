@@ -2,8 +2,8 @@ import { basename } from '@/lib/path'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { getKnownExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import type { WorktreeRuntimeOwnerState } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
-import { filePreviewForPath } from '../../../../../../../shared/file-preview/file-preview-kind'
-import { isChatAttachmentStorePath } from '../../../../../../../shared/native-chat/attachments/native-chat-text-attachment-references'
+import { filePreviewForPath } from '#shared/file-preview/file-preview-kind'
+import { isChatAttachmentStorePath } from '#shared/native-chat/attachments/native-chat-text-attachment-references'
 import { openNativeChatVideoNotes } from './native-chat-video-notes-request'
 
 /** Whether a chat link to a video opens in the notes viewer: only in the desktop app, for a video

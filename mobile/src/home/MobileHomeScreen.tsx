@@ -1,7 +1,6 @@
 import { useCallback, useMemo, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Alert, View } from 'react-native'
-import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useAppScreenFocus, useAppScreenFocused } from '../navigation/use-app-screen-focus'
 import { useBackClaim } from '../navigation/use-back-claim'
@@ -44,7 +43,6 @@ import { MobileHomeActivityTab } from './tabs/MobileHomeActivityTab'
 import { useHomeActivityHost } from './tabs/use-home-activity-host'
 import { MobileHomeAgentsTab } from './tabs/MobileHomeAgentsTab'
 import { useHomeTabs } from './tabs/use-home-tabs'
-import { useHomeSessionsSegment } from './tabs/use-home-sessions-segment'
 import {
   MobileHomeAutomationsTab,
   type HomeAutomationTarget
@@ -63,11 +61,13 @@ import { MobileHomeFeedTab } from './tabs/MobileHomeFeedTab'
 import { MobileHomeNavigation } from './tabs/MobileHomeNavigation'
 import { HomeTabBarUnderKeyboard, HomeTabPane } from './tabs/MobileHomeTabBar'
 import { MobileHomeUsageTab } from './tabs/MobileHomeUsageTab'
+import { AnnouncingHome } from '../whats-new/AnnouncingHome'
+import { MobileHomeWorkspacesTab } from './tabs/MobileHomeWorkspacesTab'
 
 // Floating button height (56), gap above the tab bar, hitSlop (6), and breathing room for trailing controls.
 const FAB_CLEARANCE = 56 + spacing.lg + 6 + spacing.md
 
-const SEARCH_BAR_TABS: ReadonlySet<HomeTabId> = new Set(['feed', 'agents', 'bots'])
+const SEARCH_BAR_TABS: ReadonlySet<HomeTabId> = new Set(['feed', 'agents', 'workspaces', 'bots'])
 
 function useHomeFocus(cancelBot: () => void): boolean {
   useAppScreenFocus(
@@ -97,7 +97,7 @@ export function MobileHomeScreen() {
   const signInFirst = startsWithSignIn(usePhoneAccountState())
   // A list that could not be read is empty too, but not proof that nothing is paired.
   const atStart = signInFirst && data.hostCatalogAuthoritative && data.hostCatalog.length === 0
-  const { sortedHosts, applyAgentActivity } = data
+  const { sortedHosts } = data
   useHomeSparePage(data.hostCatalogLoaded ? sortedHosts.map((host) => host.id) : [])
   const insets = useSafeAreaInsets()
   const openMobileHostEdit = useOpenMobileHostEdit()
@@ -115,6 +115,7 @@ export function MobileHomeScreen() {
   const openBotHome = useOpenBotHome({ standalone: true })
   const [tabBarHeight, setTabBarHeight] = useState(0)
   const [agentsBarHeight, setAgentsBarHeight] = useState(0)
+  const [workspacesBarHeight, setWorkspacesBarHeight] = useState(0)
   const [botsBarHeight, setBotsBarHeight] = useState(0)
   const [botsSubViewOpen, setBotsSubViewOpen] = useState(false)
   const [feedBarHeight, setFeedBarHeight] = useState(0)
@@ -140,6 +141,7 @@ export function MobileHomeScreen() {
   const barHeights: Partial<Record<HomeTabId, number>> = {
     feed: data.hostCatalog.length ? feedBarHeight : 0,
     agents: agentsBarHeight,
+    workspaces: workspacesBarHeight,
     bots: botsBarHeight,
     activity: ACTIVITY_UNREAD_TOGGLE_HEIGHT + spacing.lg,
     automations: automationsHasFab ? FAB_CLEARANCE : 0
@@ -147,7 +149,8 @@ export function MobileHomeScreen() {
   const bottomCovered = tabBarHeight + (barHeights[tab] ?? 0)
   // The pill floats over whatever screen is on top, so only a focused Home asks it to clear Home's bars.
   useMobileDictationClearance(focused && !atStart ? bottomCovered : 0)
-  const agentActions = useAgentListRowActions(sortedHosts, applyAgentActivity)
+  // Leaving Threads while one reopens is a choice to be elsewhere.
+  const agentActions = useAgentListRowActions(data, focused && tab === 'agents')
 
   // Android Back from another tab returns to Feed before it leaves the app.
   useBackClaim(
@@ -166,7 +169,7 @@ export function MobileHomeScreen() {
 
   // Stable handlers keep the memoized Feed sections and desktop rows from redrawing on every Home update.
   const { router, setHostCatalog, bots, allClients } = data
-  const sessionsTab = useHomeSessionsSegment(useCallback(() => selectTab('agents'), [selectTab]))
+  const seeAllAgents = useCallback(() => selectTab('agents'), [selectTab])
   const seeAllBots = useCallback(() => selectTab('bots'), [selectTab])
   const activityTab = useHomeActivityHost(useCallback(() => selectTab('activity'), [selectTab]))
   const openHost = useCallback(
@@ -296,7 +299,7 @@ export function MobileHomeScreen() {
 
   return (
     // Agent rows swipe; no gesture root sits above Home.
-    <GestureHandlerRootView style={styles.fill}>
+    <AnnouncingHome data={data} focused={focused} onOpenTab={selectTab}>
       <SafeAreaView style={styles.container} edges={['top']}>
         <View style={styles.fill}>
           {HOME_TABS.map((id) =>
@@ -307,7 +310,7 @@ export function MobileHomeScreen() {
                     data={data}
                     bottomInset={spacing.xl}
                     agentHandlers={agentActions.handlers}
-                    onSeeAllAgents={sessionsTab.seeAllAgents}
+                    onSeeAllAgents={seeAllAgents}
                     onOpenBot={openBot}
                     onSeeAllBots={seeAllBots}
                     onSeeAllAsks={activityTab.seeAllAsks}
@@ -346,8 +349,13 @@ export function MobileHomeScreen() {
                     active={id === tab}
                     onBarHeightChange={setAgentsBarHeight}
                     onNewWorkspace={data.connectedHosts.length > 0 ? newWorkspace : undefined}
-                    segment={sessionsTab.segment}
-                    onSegmentChange={sessionsTab.setSegment}
+                  />
+                ) : id === 'workspaces' ? (
+                  <MobileHomeWorkspacesTab
+                    data={data}
+                    active={id === tab}
+                    onBarHeightChange={setWorkspacesBarHeight}
+                    onNewWorkspace={data.connectedHosts.length > 0 ? newWorkspace : undefined}
                   />
                 ) : id === 'usage' ? (
                   <MobileHomeUsageTab
@@ -500,12 +508,13 @@ export function MobileHomeScreen() {
         {(toastInset) => (
           <BotOpeningToast
             message={agentActions.message}
+            action={agentActions.action}
             onCancel={tab === 'bots' ? null : cancelOpening}
             bottomInset={toastInset}
           />
         )}
       </HomeSentTray>
-    </GestureHandlerRootView>
+    </AnnouncingHome>
   )
 }
 

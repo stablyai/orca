@@ -1,12 +1,12 @@
-import type { DraftPasteReadySignal } from '../../../../../../shared/agent-launch/catalog/tui-agent-config-types'
+import type { DraftPasteReadySignal } from '#shared/agent-launch/catalog/tui-agent-config-types'
 import { subscribeToPtyData } from '@/components/terminal-pane/pty-transport/delivery/pty-data-sidecar-subscriptions'
 import { replayPreHandlerPtyData } from '@/components/terminal-pane/pty-transport/delivery/pty-pre-handler-buffer'
-import { isRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
+import { isRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 import {
   subscribeToRuntimeTerminalData,
   type RemotePtyOwner
 } from '@/runtime/hosted-terminals/streams/runtime-terminal-data-subscription'
-import { createDraftPasteReadyScanner } from '../../../../../../shared/agent-launch/startup/readiness/draft-paste-ready-scanner'
+import { createDraftPasteReadyScanner } from '#shared/agent-launch/startup/readiness/draft-paste-ready-scanner'
 
 const BRACKETED_PASTE_QUIET_MS = 1500
 

@@ -3,12 +3,15 @@ import type { SwipeRowAction } from '../components/list/SwipeRowActions'
 import type { Translate } from '../i18n/mobile-i18n'
 import type { MobilePalette } from '../theme/mobile-theme'
 import type { AgentListRow } from './agent-list-rows'
+import type { ThreadHandlers } from './threads/thread-row-actions'
 
 export type AgentListRowHandlers = Readonly<{
   onOpen: (row: AgentListRow) => void
-  onLongPress: (row: AgentListRow) => void
+  /** `asThread`: held on Threads, whose menu puts threads aside instead of clearing them. */
+  onLongPress: (row: AgentListRow, asThread?: boolean) => void
   onSetRead: (rows: readonly AgentListRow[], read: boolean) => void
   onClear: (rows: readonly AgentListRow[]) => void
+  thread: ThreadHandlers
 }>
 
 export function clearSwipeAction(

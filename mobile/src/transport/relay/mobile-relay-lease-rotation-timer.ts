@@ -6,7 +6,7 @@ const LEASE_ROTATION_MARGIN_MS = 30_000
 const LEASE_ROTATION_MIN_DELAY_MS = 60_000
 const LEASE_ROTATION_MAX_DELAY_MS = 6 * 60 * 60 * 1000
 
-export type RelayLeaseRotationDependencies = {
+type RelayLeaseRotationDependencies = {
   now: () => number
   setTimer: ScheduleTimer
   clearTimer: typeof clearTimeout

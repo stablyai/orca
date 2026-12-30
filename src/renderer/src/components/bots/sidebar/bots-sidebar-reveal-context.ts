@@ -1,9 +1,9 @@
 // What the Bots section's rows read of a live "Reveal current" request.
 import { createContext, useContext, useEffect } from 'react'
-import type { BotSidebarChatView } from '../../../../../shared/bots/sidebar/bot-sidebar-tree'
-import type { SidebarBotsRevealTarget } from '../../../../../shared/sidebar-list/sidebar-reveal-target'
-import { getWorktreeHostIdentity } from '../../../../../shared/worktree/host-qualified-identity'
-import type { Worktree } from '../../../../../shared/worktree/types'
+import type { BotSidebarChatView } from '#shared/bots/sidebar/bot-sidebar-tree'
+import type { SidebarBotsRevealTarget } from '#shared/sidebar-list/sidebar-reveal-target'
+import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
+import type { Worktree } from '#shared/worktree/types'
 
 export type BotsRevealRequest = {
   target: SidebarBotsRevealTarget
