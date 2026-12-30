@@ -25,6 +25,7 @@ import { hostCopyCodeText } from '../../session/native-chat/host-copy-text'
 import { openGoogleConsoleLink } from './connector-link'
 import type { PhoneGoogle, PhoneGoogleStatus } from './phone-google-accounts'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { failToast } from '../../components/feedback/fail-toast'
 
 export type GoogleAccount = NonNullable<PhoneGoogleStatus['accounts']>[number]
 type Readiness = GoogleAccount['services'][number]
@@ -127,7 +128,7 @@ export function GoogleReadinessGroup(props: {
                         { clientId }
                       )
                     ),
-                  () => props.showToast(t('bots.settings.copyFailed', 'Couldn’t copy'))
+                  () => failToast(props.showToast, t('bots.settings.copyFailed', 'Couldn’t copy'))
                 )
             }
           : null

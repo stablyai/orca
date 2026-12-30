@@ -29,6 +29,7 @@ import type { createTerminalLiveAccessoryInput } from '../../live-input/terminal
 import { clearTerminalLiveInputFocusTimer } from '../../live-input/terminal-live-input'
 import { stripTerminalSelectionGutter } from '#shared/terminal/output/terminal-selection-gutter'
 import { useTerminalCopyTrimsGutter } from '../../preferences/terminal-copy-gutter-preference'
+import { failToast } from '../../../components/feedback/fail-toast'
 
 export function useMobileSessionAccessorySelection(
   scope: Pick<
@@ -196,7 +197,11 @@ export function useMobileSessionAccessorySelection(
           name: err.name,
           message: err.message
         })
-        showToast(translate('session.useAccessorySelection.copyFailed', "Couldn't copy"), 1500)
+        failToast(
+          showToast,
+          translate('session.useAccessorySelection.copyFailed', "Couldn't copy"),
+          1500
+        )
       }
     },
     [clipboard, showToast]
@@ -210,7 +215,11 @@ export function useMobileSessionAccessorySelection(
       try {
         await clipboard.writeText(text)
       } catch {
-        showToast(translate('session.useAccessorySelection.copyFailed', "Couldn't copy"), 1500)
+        failToast(
+          showToast,
+          translate('session.useAccessorySelection.copyFailed', "Couldn't copy"),
+          1500
+        )
       }
     },
     [activeHandleRef, clipboard, showToast]

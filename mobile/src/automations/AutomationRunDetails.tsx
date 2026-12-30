@@ -40,6 +40,7 @@ import {
   useNativeChatTextSettingsFollowingShell
 } from '../session/native-chat/preferences/native-chat-text-settings'
 import { scaledType } from '../session/native-chat/transcript/messages/mobile-native-chat-message-styles'
+import { failToast } from '../components/feedback/fail-toast'
 
 export function AutomationRunDetails(props: {
   run: MobileAutomationRun
@@ -305,7 +306,8 @@ function AutomationRunMenu(props: { runId: string; showToast: (message: string) 
               onPress: () =>
                 void clipboard.writeText(props.runId).then(
                   () => props.showToast(t('common.copied', 'Copied')),
-                  () => props.showToast(t('automations.mobile.copyFailed', 'Couldn’t copy'))
+                  () =>
+                    failToast(props.showToast, t('automations.mobile.copyFailed', 'Couldn’t copy'))
                 )
             }
           ]

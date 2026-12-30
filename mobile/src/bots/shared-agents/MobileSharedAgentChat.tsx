@@ -32,6 +32,7 @@ import { MobileChatViewerAccountContext } from '../../session/native-chat/transc
 import { MobileDictationSetupSheet } from '../../dictation/setup/MobileDictationSetupSheet'
 import { useSharedAgentPage } from './use-shared-agent-page'
 import { useSharedAgentSendAgain } from './use-shared-agent-views'
+import { failToast } from '../../components/feedback/fail-toast'
 
 const noop = () => {}
 
@@ -97,7 +98,7 @@ export function MobileSharedAgentChat() {
               onSendAgain: async () => {
                 const sent = await sendAgain(environmentId, word.clientMessageId)
                 if (!sent) {
-                  showToast(t('chat.sharedHeld.notHeld', 'Couldn’t send it again'))
+                  failToast(showToast, t('chat.sharedHeld.notHeld', 'Couldn’t send it again'))
                 }
                 return sent
               }

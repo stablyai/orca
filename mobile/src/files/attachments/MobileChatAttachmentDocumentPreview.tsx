@@ -370,7 +370,8 @@ export function MobileChatAttachmentDocumentPreview({
           trailing={
             canCopy ? (
               <NavBarButton
-                icon={copied ? Check : Copy}
+                icon={Copy}
+                swap={{ icon: Check, shown: copied }}
                 accessibilityLabel={copied ? copiedLabel : t('common.copy', 'Copy')}
                 onPress={copy}
               />

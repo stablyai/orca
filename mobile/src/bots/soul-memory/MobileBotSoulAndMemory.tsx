@@ -19,6 +19,7 @@ import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { MobileBotMemoryBody, MobileBotMemoryEditPage, type MemoryActions } from './MobileBotMemory'
 import { useBotHomeFile, useBotMemoryTopics, type BotHomeFileRead } from './use-bot-home-files'
+import { failToast } from '../../components/feedback/fail-toast'
 
 // File names, never translated.
 const SOUL_FILE = 'SOUL.md'
@@ -181,7 +182,8 @@ function MemoryEditor(
         await change(client)
         return true
       } catch (error) {
-        props.showToast(
+        failToast(
+          props.showToast,
           isHostNotConnectedError(error)
             ? t('bots.items.write.offline', '{{host}} is offline.', { host: props.hostName })
             : error instanceof Error && error.message

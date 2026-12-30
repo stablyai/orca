@@ -24,6 +24,7 @@ import type { ConnectorPage } from './connector-pages'
 import type { PhoneLinearView } from './use-phone-connector-account'
 import { usePhoneConnectTrip, useSignInOnOpen } from './use-phone-connect-trip'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { failToast } from '../../components/feedback/fail-toast'
 
 // Linear never returns from its own error page, so after this long the wait says what it likely is.
 const STUCK_MS = 30_000
@@ -325,7 +326,7 @@ export function MobileBotLinearSetup(props: {
               value={t('bots.linear.setup.installing', 'Waiting for the install…')}
               onPress={() =>
                 void copyText(step.installUrl, () =>
-                  props.showToast(t('bots.share.copyFailed', 'Couldn’t copy the link'))
+                  failToast(props.showToast, t('bots.share.copyFailed', 'Couldn’t copy the link'))
                 )
               }
             />

@@ -3,7 +3,7 @@ import { Alert } from 'react-native'
 import { Check, Copy } from 'lucide-react-native'
 import { SheetSecondaryButton } from '../../../../components/sheets/SheetSecondaryButton'
 import { useClipboardWriter } from '../../../../platform/clipboard/clipboard'
-import { triggerError, triggerSuccess } from '../../../../platform/haptics/haptics'
+import { triggerError } from '../../../../platform/haptics/haptics'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { errorMessage } from '#shared/errors/error-message'
@@ -11,7 +11,7 @@ import { errorMessage } from '#shared/errors/error-message'
 /** Long enough to read "Copied", short enough that a second copy finds the button ready. */
 const COPIED_MS = 1600
 
-/** A sheet's copy button: on a copy it turns to a green check and "Copied" for a moment, with a tap. */
+/** A sheet's copy button: on a copy it turns to a green check and "Copied" for a moment. */
 export function MobileNativeChatSheetCopyButton({
   label,
   text
@@ -35,7 +35,6 @@ export function MobileNativeChatSheetCopyButton({
   const copy = () => {
     void clipboard.writeText(text).then(
       () => {
-        triggerSuccess()
         setCopied(true)
         if (settle.current !== null) {
           clearTimeout(settle.current)

@@ -36,6 +36,7 @@ import { BOTS_GOOGLE_PHONE_SIGN_IN_RUNTIME_CAPABILITY } from '#shared/bot-runtim
 import type { GoogleSignInAsk } from './connector-pages'
 import type { PhoneGoogle } from './phone-google-accounts'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { failToast } from '../../components/feedback/fail-toast'
 
 export function MobileBotGoogleConnect(props: {
   client: RpcClient | null
@@ -76,7 +77,7 @@ export function MobileBotGoogleConnect(props: {
   const [failed, setFailed] = useState(false)
   const fail = () => {
     setFailed(true)
-    props.showToast(t('bots.errors.generic', 'Something went wrong. Try again.'))
+    failToast(props.showToast, t('bots.errors.generic', 'Something went wrong. Try again.'))
   }
 
   const turnOn = () => {
@@ -146,8 +147,8 @@ export function MobileBotGoogleConnect(props: {
         return
       }
     })().catch((error: unknown) =>
-      props.showToast(
-        // The host's coded refusal says what the file is instead; anything else keeps the short line.
+      failToast(
+        props.showToast, // The host's coded refusal says what the file is instead; anything else keeps the short line.
         (error instanceof RpcRefusedError && hostCopyCodeText(hostCopyDataCode(error.data), t)) ||
           t('bots.google.file.notAFile', 'That file isn’t a Google app file. Try another.'),
         2400

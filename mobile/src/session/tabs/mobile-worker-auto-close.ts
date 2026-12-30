@@ -22,6 +22,7 @@ import {
   type WorkerAutoCloseState
 } from '#shared/orchestration/workers/worker-auto-close'
 import type { MobileSessionTab } from './mobile-session-tabs'
+import { failToast } from '../../components/feedback/fail-toast'
 
 export type MobileWorkerSubject = { terminal: string } | { sessionId: string }
 
@@ -93,7 +94,8 @@ function showIfUnsent(
   t: ReturnType<typeof useMobileTranslation>
 ): void {
   if (!isRpcDeliveryUnknown(error)) {
-    showToast(
+    failToast(
+      showToast,
       t('session.workerAutoClose.changeFailed', "Couldn't change auto-close. Try again."),
       2400
     )

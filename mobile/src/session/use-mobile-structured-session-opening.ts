@@ -20,6 +20,7 @@ import {
   pendingSelectionTabId,
   withoutPendingTabId
 } from './tabs/pending-session-selection'
+import { failToast } from '../components/feedback/fail-toast'
 
 export type OpenMobileNativeSessionOptions = {
   /** A tab whose optimistic activation failed; skip it in local inventory and selection pinning. */
@@ -115,7 +116,8 @@ export function useMobileStructuredSessionOpening(
         return
       }
       if ('refusal' in source) {
-        showToast(
+        failToast(
+          showToast,
           source.refusal ?? translate('bots.chatStartFailed', 'Couldn’t start the chat'),
           3_000
         )

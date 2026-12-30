@@ -15,6 +15,7 @@ import {
 } from './mobile-browser-command-operations'
 import type { BrowserPoint } from './browser-touch-geometry'
 import type { BrowserPageParams } from './use-mobile-browser-request'
+import { failToast } from '../../components/feedback/fail-toast'
 
 type WriteMobileClipboardFn = (reply: unknown) => Promise<boolean>
 
@@ -32,7 +33,7 @@ export async function writeMobileStreamedClipboardText(
     return false
   }
   await clipboard.writeText(text).catch(() => {
-    onToast(translate('components.sourceCopyButton.copyFailed', 'Copy failed'), 1500)
+    failToast(onToast, translate('components.sourceCopyButton.copyFailed', 'Copy failed'), 1500)
   })
   return true
 }

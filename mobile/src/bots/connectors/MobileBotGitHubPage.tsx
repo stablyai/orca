@@ -40,6 +40,7 @@ import { connectorAccountErrorMessage } from './mobile-connector-account-copy'
 import type { PhoneGitHubView } from './use-phone-connector-account'
 import { MobileGhSignedOutLine } from './MobileGhSignedOutLine'
 import { GitHubAccountSection, GitHubRepositoriesSection } from './MobileBotGitHubSections'
+import { failToast } from '../../components/feedback/fail-toast'
 
 /** Off this org: the owner saves the bot, a teammate asks the host. */
 function RemoveGitHubConfirm(
@@ -187,7 +188,11 @@ export function MobileBotGitHubPage(props: {
   const place = installation?.accountLogin ?? BOT_CONNECTOR_NAMES.github
   const report = (result: { ok: true } | { ok: false; error: string }) => {
     if (!result.ok) {
-      props.showToast(connectorAccountErrorMessage('github', result.error, hostName, t), 2400)
+      failToast(
+        props.showToast,
+        connectorAccountErrorMessage('github', result.error, hostName, t),
+        2400
+      )
     }
     return github.refresh()
   }
