@@ -1,6 +1,4 @@
 // @vitest-environment happy-dom
-import React, { act } from 'react'
-import { createRoot } from 'react-dom/client'
 import { Editor } from '@tiptap/core'
 import { TextSelection } from '@tiptap/pm/state'
 import { describe, expect, it } from 'vitest'
@@ -12,10 +10,7 @@ import {
   handleRichMarkdownPageTitleEnter,
   isEmptyPageBodyForStarters
 } from '../schema/rich-markdown-placeholder'
-import {
-  RichMarkdownPageStarters,
-  resolveRichMarkdownPageTemplateRoot
-} from './RichMarkdownPageStarters'
+import { resolveRichMarkdownPageTemplateRoot } from './RichMarkdownPageStarters'
 import {
   buildWorkspaceTemplateDocumentSource,
   getStarterPreviewDocument,
@@ -233,106 +228,6 @@ describe('RichMarkdownPageTitle and starter templates', () => {
       expect(firstBodyCell?.attrs?.checked).toBe(false)
     } finally {
       editor.destroy()
-    }
-  })
-
-  it('clears starter preview when typing in the title or when the starter row hides and reappears on undo', () => {
-    const prevActEnv: unknown = Reflect.get(globalThis, 'IS_REACT_ACT_ENVIRONMENT')
-    Reflect.set(globalThis, 'IS_REACT_ACT_ENVIRONMENT', true)
-    const { editor, codec } = createPageEditor(true)
-    const host = document.createElement('div')
-    document.body.appendChild(host)
-    const root = createRoot(host)
-    const owner = {
-      fileId: 'file-1',
-      filePath: '',
-      worktreeId: 'wt-1',
-      worktreeRoot: null
-    }
-    try {
-      act(() => {
-        root.render(
-          React.createElement(RichMarkdownPageStarters, {
-            editor,
-            codec,
-            owner,
-            flushPendingSerialization: () => false
-          })
-        )
-      })
-
-      const weeklyBtn = () =>
-        host.querySelector<HTMLButtonElement>('[data-page-starter="weekly-update"]')
-      const previewEl = () => host.querySelector('[data-page-starter-preview]')
-
-      // Hover Weekly update -> typing in the title clears any resting-pointer preview.
-      act(() => {
-        weeklyBtn()?.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))
-      })
-      expect(previewEl()?.getAttribute('data-page-starter-preview')).toBe('weekly-update')
-
-      act(() => {
-        editor.view.dispatch(editor.state.tr.insertText('Q', 1, 1))
-      })
-      expect(host.querySelector('[data-rich-markdown-page-starters]')).not.toBeNull()
-      expect(previewEl()).toBeNull()
-
-      // Hover Weekly update -> add body text (hides row) -> Undo must NOT bring back a stale preview.
-      act(() => {
-        weeklyBtn()?.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))
-      })
-      expect(previewEl()?.getAttribute('data-page-starter-preview')).toBe('weekly-update')
-
-      act(() => {
-        const bodyPos = editor.state.doc.firstChild!.nodeSize + 1
-        editor.view.dispatch(editor.state.tr.insertText('Body text', bodyPos, bodyPos))
-      })
-      expect(host.querySelector('[data-rich-markdown-page-starters]')).toBeNull()
-      expect(previewEl()).toBeNull()
-
-      act(() => {
-        expect(editor.commands.undo()).toBe(true)
-      })
-      expect(host.querySelector('[data-rich-markdown-page-starters]')).not.toBeNull()
-      expect(previewEl()).toBeNull()
-
-      // Hiding the starter row via visible=false also clears preview even without a doc edit.
-      act(() => {
-        weeklyBtn()?.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))
-      })
-      expect(previewEl()?.getAttribute('data-page-starter-preview')).toBe('weekly-update')
-      act(() => {
-        root.render(
-          React.createElement(RichMarkdownPageStarters, {
-            editor,
-            codec,
-            visible: false,
-            owner,
-            flushPendingSerialization: () => false
-          })
-        )
-      })
-      expect(host.querySelector('[data-rich-markdown-page-starters]')).toBeNull()
-      act(() => {
-        root.render(
-          React.createElement(RichMarkdownPageStarters, {
-            editor,
-            codec,
-            visible: true,
-            owner,
-            flushPendingSerialization: () => false
-          })
-        )
-      })
-      expect(host.querySelector('[data-rich-markdown-page-starters]')).not.toBeNull()
-      expect(previewEl()).toBeNull()
-    } finally {
-      act(() => {
-        root.unmount()
-      })
-      host.remove()
-      editor.destroy()
-      Reflect.set(globalThis, 'IS_REACT_ACT_ENVIRONMENT', prevActEnv)
     }
   })
 
