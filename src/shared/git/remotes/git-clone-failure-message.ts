@@ -64,6 +64,10 @@ function appendCloneTransportGuidance(message: string, scrubbedStderr: string): 
   if (message.includes(CLONE_HOST_NOTE)) {
     return message
   }
+  // Keys play no part when the last host ssh tried could not be reached.
+  if (isGitConnectionFailure(findSshFailureLine(scrubbedStderr) ?? scrubbedStderr)) {
+    return message
+  }
   if (/host key verification failed/i.test(scrubbedStderr)) {
     return `${message} ${CLONE_HOST_KEY_HINT}`
   }
@@ -74,10 +78,8 @@ function appendCloneTransportGuidance(message: string, scrubbedStderr: string): 
     return `${message} ${CLONE_HTTPS_SIGN_IN_HINT}`
   }
   // Git’s HTTP helper shares this diagnostic; append key/agent guidance only with independent SSH evidence.
-  // Keys play no part when the last host ssh tried could not be reached.
   return /could not read from remote repository/i.test(scrubbedStderr) &&
-    SSH_TRANSPORT_DIAGNOSTIC.test(scrubbedStderr) &&
-    !isGitConnectionFailure(findSshFailureLine(scrubbedStderr) ?? scrubbedStderr)
+    SSH_TRANSPORT_DIAGNOSTIC.test(scrubbedStderr)
     ? `${message} ${CLONE_HOST_NOTE}`
     : message
 }
