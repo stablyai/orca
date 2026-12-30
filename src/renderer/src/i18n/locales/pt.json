@@ -2180,6 +2180,9 @@
       "passwordsUnsupportedBrowser": "Não é possível importar senhas diretamente de {{browser}}.",
       "folder": {
         "expired": "Escolha a pasta do perfil de novo para continuar."
+      },
+      "files": {
+        "expired": "Escolha novamente o arquivo exportado para continuar."
       }
     },
     "passkey": {
@@ -21858,14 +21861,6 @@
             "3ccd29d771": "Mudado para o perfil {{value0}}",
             "569bce8eb1": "Criar",
             "bf648471c5": "Criando…",
-            "c5f0e4d3b2a1_zero": "{{value0}} cookies importados de {{value1}} ({{value2}}).",
-            "c5f0e4d3b2a1_one": "{{value0}} cookie importado de {{value1}} ({{value2}}).",
-            "c5f0e4d3b2a1_many": "{{value0}} cookies importados de {{value1}} ({{value2}}).",
-            "c5f0e4d3b2a1_other": "{{value0}} cookies importados de {{value1}} ({{value2}}).",
-            "d6a1f5e4c3b2_zero": "{{value0}} cookies importados de {{value1}}.",
-            "d6a1f5e4c3b2_one": "{{value0}} cookie importado de {{value1}}.",
-            "d6a1f5e4c3b2_many": "{{value0}} cookies importados de {{value1}}.",
-            "d6a1f5e4c3b2_other": "{{value0}} cookies importados de {{value1}}.",
             "zoom": "Zoom",
             "zoomOut": "Diminuir zoom",
             "zoomIn": "Aumentar zoom",

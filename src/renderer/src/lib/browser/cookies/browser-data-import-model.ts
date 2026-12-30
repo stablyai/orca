@@ -1,4 +1,5 @@
 import type {
+  BrowserImportProfile,
   BrowserDataImportCategoryResults,
   BrowserDataImportSelection,
   BrowserImportCategory
@@ -12,7 +13,7 @@ export type BrowserImportDestinationRoute =
 export type DetectedImportBrowser = {
   family: string
   label: string
-  profiles: { name: string; directory: string; account?: string }[]
+  profiles: BrowserImportProfile[]
   selectedProfile: string
 }
 

@@ -1038,6 +1038,9 @@
       "detectFailed": "無法尋找已安裝的瀏覽器。",
       "folder": {
         "expired": "請重新選取設定檔資料夾以繼續。"
+      },
+      "files": {
+        "expired": "請重新選取匯出的檔案以繼續。"
       }
     },
     "passkey": {
@@ -21422,10 +21425,6 @@
             "3ccd29d771": "已切換到 {{value0}} 設定檔",
             "569bce8eb1": "建立",
             "bf648471c5": "建立中…",
-            "c5f0e4d3b2a1_one": "已從 {{value1}} ({{value2}}) 匯入 {{value0}} 個 Cookie。",
-            "c5f0e4d3b2a1_other": "已從 {{value1}} ({{value2}}) 匯入 {{value0}} 個 Cookie。",
-            "d6a1f5e4c3b2_one": "已從 {{value1}} 匯入 {{value0}} 個 Cookie。",
-            "d6a1f5e4c3b2_other": "已從 {{value1}} 匯入 {{value0}} 個 Cookie。",
             "zoom": "縮放",
             "zoomOut": "縮小",
             "zoomIn": "放大",
