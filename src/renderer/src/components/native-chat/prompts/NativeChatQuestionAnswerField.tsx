@@ -89,7 +89,7 @@ export function NativeChatQuestionAnswerField({
   onPointerChoose: () => void
   onEnter: () => void
   attach?: NativeChatQuestionAttachments
-  /** A pick's delayed advance must not send before the chosen files arrive. */
+  /** A pick's delayed advance must not send before the chosen files or spoken words arrive. */
   onAttachStart?: () => void
 }): React.JSX.Element {
   const scopeKey = `${useId()}:${step}`
@@ -104,6 +104,7 @@ export function NativeChatQuestionAnswerField({
     active: !disabled,
     answerCard: '[data-native-chat-question-card]',
     step,
+    onStart: onAttachStart,
     clean: (transcript) => cleanTranscript(transcript, scopeKey, singleLine)
   })
   // Pasted or dropped text loses hidden characters as the composer's does; a declared

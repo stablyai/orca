@@ -221,13 +221,12 @@ it('back in the chat before the words land, its composer alone sends them', asyn
   expect(sends).toEqual([])
 })
 
-/** Submit pressed on a card or message box while words are on their way, then `late` arrives. */
-async function pressWhileSpeaking(options: {
-  answer: boolean
+/** Submit pressed on an open question while words are on their way, then `late` arrives. */
+async function answerWhileSpeaking(options: {
   spokenHere: boolean
   leaveQuestion?: boolean
   late?: string
-}): Promise<{ landed: string[]; presses: number }> {
+}): Promise<{ landed: string[]; atOnce: number; presses: number }> {
   const root = { current: document.createElement('div') }
   const landed: string[] = []
   let presses = 0
@@ -235,7 +234,7 @@ async function pressWhileSpeaking(options: {
     root.current,
     (text) => landed.push(text) > 0,
     undefined,
-    options.answer ? () => {} : undefined
+    () => {}
   )
   const deliver = createDictationTranscriptDelivery()
   const kept: DictationKeptRecording = createDictationKeptRecording(
@@ -255,12 +254,13 @@ async function pressWhileSpeaking(options: {
     press = useSendAfterDictation(root, () => void presses++)
     return null
   }
-  const view = render(<Card />)
+  render(<Card />)
   if (options.spokenHere) {
     deliver('first', kept.target)
     await deliver.settled()
   }
   act(() => press())
+  const atOnce = presses
   if (options.leaveQuestion) {
     retireDictationAnswer(root.current)
   }
@@ -268,31 +268,23 @@ async function pressWhileSpeaking(options: {
     deliver(options.late, kept.target)
   }
   await act(() => release(1, true))
-  view.unmount()
   unregister()
-  return { landed, presses }
+  return { landed, atOnce, presses }
 }
 
 it('drops a waiting press once its question was left, even though words had landed', async () => {
-  const stayed = await pressWhileSpeaking({ answer: true, spokenHere: true })
-  expect(stayed).toEqual({ landed: ['first'], presses: 1 })
-  const left = await pressWhileSpeaking({ answer: true, spokenHere: true, leaveQuestion: true })
-  expect(left).toEqual({ landed: ['first'], presses: 0 })
+  const stayed = await answerWhileSpeaking({ spokenHere: true })
+  expect(stayed).toEqual({ landed: ['first'], atOnce: 0, presses: 1 })
+  const left = await answerWhileSpeaking({ spokenHere: true, leaveQuestion: true })
+  expect(left).toEqual({ landed: ['first'], atOnce: 0, presses: 0 })
 })
 
-it('keeps words spoken for no field out of an answer, while a message box still takes them', async () => {
-  const answer = await pressWhileSpeaking({ answer: true, spokenHere: false, late: 'stray' })
-  expect(answer.landed).toEqual([])
-  const box = await pressWhileSpeaking({ answer: false, spokenHere: false, late: 'stray' })
-  expect(box).toEqual({ landed: ['stray'], presses: 1 })
+it('answers at once and takes no words when the recording was not for that question', async () => {
+  const answer = await answerWhileSpeaking({ spokenHere: false, late: 'stray' })
+  expect(answer).toEqual({ landed: [], atOnce: 1, presses: 1 })
 })
 
 it('refuses late words once the question was answered another way', async () => {
-  const picked = await pressWhileSpeaking({
-    answer: true,
-    spokenHere: true,
-    leaveQuestion: true,
-    late: 'late'
-  })
+  const picked = await answerWhileSpeaking({ spokenHere: true, leaveQuestion: true, late: 'late' })
   expect(picked.landed).toEqual(['first'])
 })

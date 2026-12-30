@@ -161,8 +161,11 @@ export function useDictationQueuedSend(
 
   useEffect(() => {
     composerSendQueue = (root, scopeKey, send, cancel) => {
+      if (sessionRef.current.sessionId === null) {
+        return false
+      }
       const kept = keptRef.current
-      if (kept && !kept.target && sessionRef.current.sessionId !== null) {
+      if (kept && !kept.target) {
         const composer = getDictationComposerTarget(root)
         // An answer takes only words that were spoken for it.
         if (composer && !composer.answer && composer.scopeKey === scopeKey) {
@@ -174,8 +177,10 @@ export function useDictationQueuedSend(
       if (target?.kind !== 'composer') {
         return false
       }
-      const kind = target.answer && !target.answer.submits ? 'answer' : 'chat'
-      return matchesComposer(target, root, scopeKey) && queue(kind, send, cancel)
+      if (!matchesComposer(target, root, scopeKey)) {
+        return false
+      }
+      return queue(target.answer?.submits?.() === false ? 'answer' : 'chat', send, cancel)
     }
     return () => {
       composerSendQueue = null

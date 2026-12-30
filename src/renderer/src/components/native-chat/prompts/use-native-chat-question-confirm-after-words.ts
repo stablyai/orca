@@ -9,7 +9,7 @@ import { useSendAfterDictation } from '../../dictation/use-dictation-queued-send
 export function useNativeChatQuestionConfirmAfterWords(
   cardRef: RefObject<HTMLElement | null>,
   confirm: (fromKeyboard: boolean) => void,
-  /** Whether confirming would send the whole answer, once this question has one. */
+  /** Whether confirming would send the whole answer, once this question has one; read only if the press waits. */
   submits: () => boolean
 ): (fromKeyboard?: boolean) => void {
   const send = useSendAfterDictation<{ answer?: DictationAnswer; fromKeyboard: boolean }>(
@@ -23,7 +23,7 @@ export function useNativeChatQuestionConfirmAfterWords(
   return (fromKeyboard = true) => {
     const answer = dictationAnswerIn(cardRef.current)
     if (answer) {
-      answer.submits = submits()
+      answer.submits = submits
     }
     send({ answer, fromKeyboard })
   }

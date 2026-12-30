@@ -16,6 +16,7 @@ export function useBotItemOtherDictation({
   active,
   answerCard,
   step,
+  onStart,
   clean = joinLines
 }: {
   rowRef: RefObject<HTMLDivElement | null>
@@ -27,17 +28,21 @@ export function useBotItemOtherDictation({
   answerCard?: string
   /** The question shown, when one row serves several. */
   step?: number
+  /** Dictation into this field was asked for, by its mic or the shortcut. */
+  onStart?: () => void
   clean?: (transcript: string) => string
 }) {
   const valueRef = useRef(value)
   const onChangeRef = useRef(onChange)
   const cleanRef = useRef(clean)
+  const onStartRef = useRef(onStart)
   const selectionRef = useRef<TextSelection | null>(null)
   const pendingCaretRef = useRef<{ caret: number; text: string } | null>(null)
   useLayoutEffect(() => {
     valueRef.current = value
     onChangeRef.current = onChange
     cleanRef.current = clean
+    onStartRef.current = onStart
   })
   useLayoutEffect(() => {
     selectionRef.current = null
@@ -54,7 +59,13 @@ export function useBotItemOtherDictation({
       input.setSelectionRange(pending.caret, pending.caret)
     }
   }, [fieldRef, value])
-  const dictation = useNativeChatDictation(fieldRef, false)
+  const startRef = useRef({
+    focus: () => {
+      onStartRef.current?.()
+      rowRef.current?.querySelector('textarea')?.focus()
+    }
+  })
+  const dictation = useNativeChatDictation(startRef, false)
 
   useLayoutEffect(() => {
     const row = rowRef.current
@@ -98,13 +109,17 @@ export function useBotItemOtherDictation({
       selectionRef.current = { start: caret, end: caret, text: next }
       pendingCaretRef.current = { caret, text: next }
       onChangeRef.current(next)
+      // Unchanged text re-runs no caret effect, and later words would replace what is still selected.
+      if (focused && next === current) {
+        input.setSelectionRange(caret, caret)
+      }
       return true
     }
     return registerDictationComposerTarget(
       element,
       insert,
       undefined,
-      answerCard ? () => row.querySelector('textarea')?.focus() : undefined
+      answerCard ? startRef.current.focus : undefined
     )
   }, [active, answerCard, rowRef])
 

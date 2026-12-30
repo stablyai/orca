@@ -5,8 +5,8 @@ export type ComposerInsert = (text: string, scopeKey?: string) => boolean
 export type DictationAnswer = {
   live: boolean
   recording: boolean
-  /** A waiting press sends the whole answer, rather than opening another question. */
-  submits: boolean
+  /** Whether the waiting press sends the whole answer, rather than opening another question. */
+  submits?: () => boolean
   focus: () => void
 }
 
@@ -121,7 +121,7 @@ export function registerDictationComposerTarget(
 }
 
 function newDictationAnswer(focus: () => void): DictationAnswer {
-  return { live: true, recording: true, submits: false, focus }
+  return { live: true, recording: true, focus }
 }
 
 export function dictationAnswerIn(root: HTMLElement | null): DictationAnswer | undefined {
