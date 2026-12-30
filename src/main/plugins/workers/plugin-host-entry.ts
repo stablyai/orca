@@ -39,11 +39,24 @@ const runtime = createPluginWorkerRuntime({
 
 const holdsConnection = (): boolean => runtime.shutdownGraceMs() > PLUGIN_WORKER_SHUTDOWN_GRACE_MS
 
-function leave(code: number): void {
-  if (!process.connected && holdsConnection() && process.platform !== 'win32') {
-    // Orca is gone, so nobody else ends what this one started; it leads the group.
-    process.kill(-process.pid, 'SIGKILL')
+/** Orca ends what an exited one started, but Orca can be gone by then. Last, so that whatever the
+ *  plugin does at its exit still runs. */
+function endGroupAtExit(): void {
+  if (holdsConnection() && process.platform !== 'win32') {
+    process.off('exit', endGroup).on('exit', endGroup)
   }
+}
+
+function endGroup(): void {
+  try {
+    process.kill(-process.pid, 'SIGKILL')
+  } catch {
+    // It leads no group.
+  }
+}
+
+function leave(code: number): void {
+  endGroupAtExit()
   process.exit(code)
 }
 
@@ -85,6 +98,8 @@ let markParentWatchdogShutdown: ((graceMs: number) => void) | undefined
 // Parent death closes IPC: fail calls it will never answer, let deactivate release plugin
 // resources within the shutdown grace, then exit rather than linger as an orphan.
 process.on('disconnect', () => {
+  // The plugin may leave by itself now.
+  endGroupAtExit()
   markParentWatchdogShutdown?.(runtime.shutdownGraceMs())
   runtime.failPendingHostCalls(PARENT_GONE_ERROR)
   void runtime.shutdown()

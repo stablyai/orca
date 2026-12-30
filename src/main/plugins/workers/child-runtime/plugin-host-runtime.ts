@@ -44,6 +44,7 @@ import {
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
 import { createPluginWorkerPendingHostCalls } from './plugin-worker-pending-host-calls'
 import { createPluginWorkerChat, type PluginWorkerChat } from './plugin-worker-chat'
+import { isWrongCode } from './plugin-wrong-code'
 
 type PluginWorkerRuntimeOptions = {
   send: (message: PluginEnvelope) => void
@@ -114,9 +115,11 @@ export function createPluginWorkerRuntime(
     const entryUrl = pathToFileURL(join(input.pluginRoot, ...input.mainEntry.split(/[\\/]/))).href
     await options.prepareModuleLoading?.(input.pluginRoot)
     const module: unknown = await importModule(entryUrl).catch((error: unknown) => {
-      cannotLoad = true
+      cannotLoad = isWrongCode(error)
       throw error
     })
+    // What it exports does not change by itself either.
+    cannotLoad = true
     const activate = readExport(module, 'default')
     if (typeof activate !== 'function') {
       // Why name it: `export function activate` is the usual slip, and Orca never calls it.
@@ -130,6 +133,7 @@ export function createPluginWorkerRuntime(
     if (deactivateExport !== undefined && typeof deactivateExport !== 'function') {
       throw new Error(`plugin entry ${input.mainEntry} has a non-function deactivate export`)
     }
+    cannotLoad = false
     const orca: PluginWorkerOrcaApi = createPluginWorkerOrcaApi({
       tables,
       hostCall: (method, params, callOptions) =>

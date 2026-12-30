@@ -25,7 +25,7 @@ const child = fork(process.argv[2], [], {
 })
 child.stdout.resume()
 child.stderr.resume()
-child.on('message', (message) => process.send({ workerPid: child.pid, event: message.event }))
+child.on('message', (message) => process.send({ workerPid: child.pid, event: message.event, payload: message.payload }))
 process.on('message', (message) => child.send(message))
 `
 }
@@ -77,12 +77,21 @@ export default function activate() {
 // What a chat app plugin may start; it keeps the chat connected as long as it lives.
 const childOf = (then: string) => `
 import { spawn } from 'node:child_process'
-import { writeFileSync } from 'node:fs'
+import { existsSync, writeFileSync } from 'node:fs'
 export default function activate() {
   const child = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60_000)'], { stdio: 'ignore' })
   writeFileSync(process.env.BLOCKED_MARKER, String(child.pid))
   ${then}
 }
+`
+
+// Its work ends before it can notice that Orca is gone.
+const CLOSES_WHILE_ORCA_DIES = `
+}
+export function deactivate() {
+  writeFileSync(process.env.CLEANUP_MARKER, '')
+  const deadline = Date.now() + 5000
+  while (!existsSync(process.env.PARENT_KILLED) && Date.now() < deadline) {}
 `
 
 function isProcessAlive(pid: number): boolean {
@@ -114,10 +123,10 @@ describe('plugin host entry after its parent dies', () => {
 
   async function startReadyWorker(
     pluginSource: string,
-    { backend = false, holdsConnection = false } = {}
+    { backend = false, holdsConnection = false, main = 'index.mjs' } = {}
   ) {
     dir = await mkdtemp(join(tmpdir(), 'orca-plugin-host-entry-'))
-    await writeFile(join(dir, 'index.mjs'), pluginSource)
+    await writeFile(join(dir, main), pluginSource)
     await writeFile(join(dir, 'parent.mjs'), parentSource(backend, holdsConnection))
     const markers = {
       blocked: join(dir, 'blocked-marker'),
@@ -140,11 +149,11 @@ describe('plugin host entry after its parent dies', () => {
       }
     )
     parent = intermediate
-    const ready = new Promise<void>((settle) => {
+    const started = new Promise<{ event?: string; payload?: { cannotLoad?: true } }>((settle) => {
       intermediate.on('message', (message: { workerPid: number; event?: string }) => {
         workerPid = message.workerPid
-        if (message.event === WORKER_EVENTS.ready) {
-          settle()
+        if (message.event === WORKER_EVENTS.ready || message.event === WORKER_EVENTS.fatal) {
+          settle(message)
         }
       })
     })
@@ -152,15 +161,14 @@ describe('plugin host entry after its parent dies', () => {
       pluginEvent(WORKER_EVENTS.init, {
         pluginId: 'test.plugin',
         pluginRoot: dir,
-        mainEntry: 'index.mjs',
+        mainEntry: main,
         grantedCapabilities: [],
         ...(holdsConnection
           ? { holdsConnection, shutdownGraceMs: PLUGIN_CONNECTION_SHUTDOWN_GRACE_MS }
           : {})
       })
     )
-    await ready
-    return { intermediate, markers }
+    return { intermediate, markers, first: await started }
   }
 
   async function killParentOnceReady(pluginSource: string) {
@@ -223,7 +231,8 @@ describe('plugin host entry after its parent dies', () => {
   // Else the old connection stays beside the next one, and each message comes twice.
   it.runIf(process.platform !== 'win32').each([
     ['a stuck', 'setTimeout(() => { for (;;) {} })'],
-    ['a healthy', '']
+    ['a healthy', ''],
+    ['a closing', CLOSES_WHILE_ORCA_DIES]
   ])('ends %s chat app plugin and its children after Orca died', async (_name, then) => {
     const { intermediate, markers } = await startReadyWorker(childOf(then), {
       holdsConnection: true
@@ -231,7 +240,14 @@ describe('plugin host entry after its parent dies', () => {
     const child = Number(await readFile(markers.blocked, 'utf8'))
     try {
       expect(isProcessAlive(child)).toBe(true)
+      if (then === CLOSES_WHILE_ORCA_DIES) {
+        intermediate.send(pluginEvent(WORKER_EVENTS.shutdown))
+        await vi.waitFor(() => readFile(markers.cleanup))
+      }
+      const parentExit = once(intermediate, 'exit')
       intermediate.kill('SIGKILL')
+      await parentExit
+      await writeFile(markers.parentKilled, '')
       await vi.waitFor(() => expect([workerPid!, child].filter(isProcessAlive)).toEqual([]), {
         timeout: PLUGIN_WORKER_SHUTDOWN_GRACE_MS + 6_000
       })
@@ -240,5 +256,17 @@ describe('plugin host entry after its parent dies', () => {
         process.kill(child, 'SIGKILL')
       }
     }
+  })
+
+  // Else one bad moment of the disk takes the chat app offline until somebody notices.
+  it.each([
+    ['code that cannot be read', 'export default function (', true],
+    ['no function to start', 'export const name = 1', true],
+    ['a file that is not there now', "import './later'", false],
+    ['a saved state that is cut off', `JSON.parse('{"a":')`, false]
+  ])('says whether another try can help after %s', async (_name, source, cannotLoad) => {
+    const { first } = await startReadyWorker(source, { holdsConnection: true, main: 'index.ts' })
+    expect(first.event).toBe(WORKER_EVENTS.fatal)
+    expect(first.payload?.cannotLoad ?? false).toBe(cannotLoad)
   })
 })
