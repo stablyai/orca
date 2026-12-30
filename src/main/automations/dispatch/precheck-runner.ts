@@ -338,7 +338,8 @@ async function runSshPrecheck(
   }
   try {
     // Why: `cd && cmd` would still run `||`, `;` and later lines in $HOME when cd fails.
-    const remoteCommand = `cd ${quotePosixShell(target.cwd)} || exit\n${precheck.command}`
+    // Why: a short ssh2 exec gets no EOF on stdin, so readers like `cat` would hang until the timeout.
+    const remoteCommand = `cd ${quotePosixShell(target.cwd)} || exit\nexec </dev/null\n${precheck.command}`
     const channel = await connection.execWithClosedStdin(remoteCommand, { signal })
     return await runSshChannelPrecheck({ precheck, channel, startedAt, signal })
   } catch (error) {

@@ -10,7 +10,7 @@ export const HOST_HEADER_ROW_HEIGHT = 36
 export const WORKTREE_SIDEBAR_VIRTUAL_ROW_GAP = 0
 const SECONDARY_GROUP_HEADER_TOP_MARGIN = 4
 const IMPORTED_WORKTREES_LINE_ROW_HEIGHT = 36
-const PENDING_CREATION_ROW_HEIGHT = 56
+const PENDING_CREATION_ROW_HEIGHT = 36
 const FOLDER_WORKSPACE_ROW_HEIGHT = 64
 const PROJECT_WINDOW_MARKER_ROW_HEIGHT = 36
 
@@ -22,7 +22,9 @@ export function shouldUseHeaderTopSpacing(args: {
   const previousRenderRow = args.rows[args.index - 1]
   const followsCollapsedPinnedHeader =
     previousRenderRow?.type === 'header' && previousRenderRow.key === PINNED_GROUP_KEY
-  return args.index !== args.firstHeaderIndex && !followsCollapsedPinnedHeader
+  // Threads without a project come before the first heading.
+  const followsCard = previousRenderRow?.type === 'folder-workspace'
+  return (args.index !== args.firstHeaderIndex || followsCard) && !followsCollapsedPinnedHeader
 }
 
 export function estimateRenderRowSize(

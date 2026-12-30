@@ -1,7 +1,9 @@
 import { sameBotAgentSetup } from '#shared/bots/settings/bot-agent-setup'
+import { withBotSharesEmailed } from '#shared/bots/sharing/bot-team-shares'
 import { botWorkChoices, type BotWorkChoices } from '#shared/bots/settings/bot-work-choices'
 import { notifyLocalBotOwnershipGone } from '../../persistence/window-ownership-item-gone'
 import { BotShareNameChanges } from '../sharing/bot-share-name-changes'
+import { BotShareRoles } from '../team-share/bot-share-roles'
 import {
   type BotAllocationCheckpoint,
   type BotEdit,
@@ -77,6 +79,8 @@ export type BotControllerDependencies = {
   botsRoot: () => string
   /** App-owned folder for the bots' drawn Slack icons, outside their homes. */
   slackIconsRoot: () => string
+  /** Where shares come from and their roles (bot-share-roles.ts). */
+  shareRolesFile: () => string
   filesystem: BotHomeFilesystem
   /** The Orca account signed in now, recorded on the links a bot gets. */
   accountUserId?: () => string | null
@@ -88,6 +92,7 @@ export type BotControllerDependencies = {
 export class BotController {
   // One change at a time: two creates must never write the same home folder.
   private tail: Promise<unknown> = Promise.resolve()
+  private sharesWrite: Promise<void> | null = null
   private readonly avatarUploads: BotAvatarUploadGate<BotStore>
 
   /** Each bot's MEMORY.md as Orca last recorded it: turn ends restore against it, Forget edits it. */
@@ -97,9 +102,16 @@ export class BotController {
 
   /** Fires when a teammate Home's title changes (bot-share-name-changes.ts). */
   readonly shareNames = new BotShareNameChanges()
+  /** What each person a bot is shared with may do with it. */
+  readonly shareRoles: BotShareRoles
 
   constructor(private readonly deps: BotControllerDependencies) {
     this.memory = hostBotMemoryRecord(deps.filesystem)
+    this.shareRoles = new BotShareRoles({
+      file: deps.shareRolesFile,
+      bots: () => this.list(),
+      changed: () => deps.notifyBotsWritten(false)
+    })
     this.slackIcons = botSlackIconsOf(this, deps, (work) => this.serialize(work))
     this.avatarUploads = new BotAvatarUploadGate(
       {
@@ -232,7 +244,8 @@ export class BotController {
   update(botId: string, edit: BotEdit): Promise<Bot> {
     return this.serialize(async () => {
       const store = requireBotStore(this.deps.getStore())
-      const home = await readBotHomePicture(this.deps, requireStoredBot(store, botId))
+      const stored = requireStoredBot(store, botId)
+      const home = await readBotHomePicture(this.deps, stored)
       const updates = typeof edit === 'function' ? edit(home.bot) : edit
       if (updates === null) {
         return home.bot
@@ -272,6 +285,9 @@ export class BotController {
         store.updateFolderWorkspace(bot.folderWorkspaceId, { name: next.name })
       }
       store.saveBot(next)
+      if (updates.shares) {
+        await this.persistShares(store, stored)
+      }
       this.shareNames.saved(bot, next)
       this.deps.notifyBotsWritten(next.name !== bot.name)
       if (next.agent !== bot.agent) {
@@ -279,6 +295,45 @@ export class BotController {
       }
       return next
     })
+  }
+
+  /** Resolves once no changed share list still waits for the disk: a hello before that could name a
+   *  share a crash takes back. */
+  async sharesSaved(): Promise<void> {
+    while (this.sharesWrite) {
+      await this.sharesWrite
+    }
+  }
+
+  /** A refused write restores the record, so a retried removal still ends the person's access. */
+  private async persistShares(store: BotStore, before: Bot): Promise<void> {
+    const write = Promise.withResolvers<void>()
+    this.sharesWrite = write.promise
+    try {
+      await persistBotStore(store)
+    } catch (error) {
+      store.saveBot(before)
+      throw error
+    } finally {
+      this.sharesWrite = null
+      write.resolve()
+    }
+  }
+
+  /** Marks an invite whose email went out. In memory at once and on disk with the next save, so a
+   *  failed write never calls it unsent. */
+  shareEmailed(botId: string, shareId: string, at: number): Promise<void> {
+    const mark = () => {
+      const store = this.deps.getStore()
+      const bot = store?.getBots().find((entry) => entry.id === botId)
+      if (store && bot?.shares) {
+        store.saveBot({ ...bot, shares: withBotSharesEmailed(bot.shares, new Set([shareId]), at) })
+        this.deps.notifyBotsWritten(false)
+      }
+    }
+    mark()
+    // Again after a change already under way, which saves over it.
+    return this.serialize(async () => mark())
   }
 
   /** A square PNG of at least Slack's 512 px becomes the bot's picture, kept in its home. With
@@ -369,6 +424,9 @@ export class BotController {
       this.avatarUploads.forget(bot.id)
       await persistBotStore(store)
       notifyLocalBotOwnershipGone(bot.folderWorkspaceId)
+      await this.shareRoles
+        .saveTeams(new Map([[bot.id, null]]))
+        .catch((error: unknown) => console.warn('[bots] a deleted bot’s team stayed', error))
       await this.deps.forgetBot?.(bot.id)
       this.deps.notifyBotsWritten(true)
       return { deleted: true }

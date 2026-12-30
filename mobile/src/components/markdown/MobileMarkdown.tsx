@@ -20,7 +20,10 @@ import { classifyRemoteChatImageUrl } from '../../../../src/shared/native-chat/m
 import { MarkdownTextContext, type MarkdownTextSetup } from './mobile-markdown-text-setup'
 import { MarkdownLinkHandlerContext } from './links/markdown-link-handler'
 import { useMobileMarkdownTree } from './parsing/use-mobile-markdown-tree'
-import { useMobileMarkdownHeadingAnchors } from './links/use-mobile-markdown-heading-anchors'
+import {
+  useMobileMarkdownHeadingAnchors,
+  type PendingHeading
+} from './links/use-mobile-markdown-heading-anchors'
 import { useMobileMarkdownWordFade } from './parsing/mobile-markdown-word-fade'
 import { MobileMarkdownSlackPeopleContext } from './parsing/mobile-markdown-mentions'
 import {
@@ -48,7 +51,7 @@ type Props = {
   /** The prose's face; code keeps mono. */
   fontFamily?: string
   // File targets call this with relative/absolute path and optional :line(:col); omit on screens without viewer to leave paths plain.
-  onOpenFile?: (pathText: string) => void
+  onOpenFile?: (pathText: string, anchor?: string) => void
   /** Leaves bare file paths and code spans plain; only links the author wrote call `onOpenFile`. */
   authoredFileLinksOnly?: boolean
   // Enable ::orca-visual directives only in assistant native-chat prose; keep callback identity stable for memoization.
@@ -58,6 +61,8 @@ type Props = {
   documentImages?: boolean
   /** Auto-load remote https images without tap-to-load (opt-in for GitHub PR/Issue surfaces only). */
   autoLoadRemoteImages?: boolean
+  /** Signed addresses to load private images from, by the address in the text. */
+  imageUrls?: Record<string, string>
   renderVisual?: (directive: NativeChatVisualDirective, index: number) => ReactNode
   // Close incomplete streaming markup like desktop; diagrams remain code until text stops.
   growing?: boolean
@@ -74,13 +79,21 @@ type Props = {
   slackMentions?: boolean
   /** The scroll view the text is drawn in: in-page links (`#install`) scroll it to their heading. */
   scrollView?: RefObject<ScrollViewInstance | null>
+  initialAnchor?: RefObject<PendingHeading | undefined>
 }
 
 /** Opt-in auto-loading for GitHub PR/issue text surfaces. */
-function renderRemoteImage(href: string, alt: string, width?: number): ReactNode {
-  return /^https:\/\//i.test(href) ? (
-    <MobileMarkdownRemoteImage key={href} uri={href} alt={alt} width={width} />
-  ) : null
+function remoteImageRender(imageUrls?: Record<string, string>): MarkdownImageRender {
+  return (href, alt, width) =>
+    /^https:\/\//i.test(href) ? (
+      <MobileMarkdownRemoteImage
+        key={href}
+        uri={imageUrls?.[href] ?? href}
+        href={href}
+        alt={alt}
+        width={width}
+      />
+    ) : null
 }
 
 /** Safe default for chat/bot/agent surfaces: require tap-to-load before fetching remote images. */
@@ -112,6 +125,7 @@ function MobileMarkdownContent({
   renderVisual,
   renderImage,
   autoLoadRemoteImages = false,
+  imageUrls,
   documentImages = false,
   growing = false,
   streaming = false,
@@ -119,7 +133,8 @@ function MobileMarkdownContent({
   chatMath = false,
   tone: toneName = 'default',
   slackMentions = false,
-  scrollView
+  scrollView,
+  initialAnchor
 }: Props) {
   const styles = useThemedStyles(ramp === 'chat' ? chatStylesSheet : stylesSheet)
   const tones = useThemedStyles(markdownTonesSheet)
@@ -140,7 +155,8 @@ function MobileMarkdownContent({
     onOpenFile !== undefined,
     streaming
   )
-  const text = content?.trim() ?? ''
+  // Keep the first line's indentation: it can be an indented code block.
+  const text = content?.replace(/^\uFEFF?(?:[^\S\n]*\n)*/, '').trimEnd() ?? ''
   const { root, directives, cards } = useMobileMarkdownTree(
     text,
     renderVisual !== undefined,
@@ -156,7 +172,8 @@ function MobileMarkdownContent({
     documentImages
   )
   const fade = useMobileMarkdownWordFade(root, growing, fadeWords)
-  const anchors = useMobileMarkdownHeadingAnchors(root, scrollView)
+  const anchors = useMobileMarkdownHeadingAnchors(root, scrollView, initialAnchor)
+  const renderRemoteImage = useMemo(() => remoteImageRender(imageUrls), [imageUrls])
   if (!text) {
     return fallback ? (
       <MarkdownText selectable={rangeSelectable} style={styles.paragraph}>
@@ -201,11 +218,12 @@ function MobileMarkdownContent({
     renderImage: renderImage ?? (autoLoadRemoteImages ? renderRemoteImage : renderGatedRemoteImage),
     documentImages,
     mermaidOccurrences: new Map(),
-    ...anchors
+    headingRef: anchors.headingRef,
+    onOpenAnchor: anchors.onOpenAnchor
   }
   // Native-chat range selection is set on each block; nested inline spans inherit it.
   return (
-    <View style={styles.root}>
+    <View style={styles.root} onLayout={anchors.onLayout}>
       {renderBlocks(root.children, ctx, {
         style: [
           styles.paragraph,

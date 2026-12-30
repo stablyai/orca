@@ -10,6 +10,7 @@ import type {
   BotActingTurn,
   BotRequestConversation
 } from '../../../../../bots/access/bot-request-asker'
+import { stampedActsFor } from '../../../../../bots/access/bot-stamped-askers'
 import { withCarriedAskers } from '../../../../../bots/access/bot-request-askers-of'
 import type {
   AutomationTriggeredBy,
@@ -70,7 +71,7 @@ export function botAddressReach(
   if (name !== null) {
     const bot = botOfAddress(bots, name)
     // Mail another computer sent here with --on: it chose this computer, and our --on names mean nothing there.
-    const paired = fromPairedComputer ? undefined : runtime.pairedBotRosters.lastRead()
+    const paired = fromPairedComputer ? undefined : runtime.parts.bots.pairedBotRosters.lastRead()
     return bot
       ? { kind: 'bot', receiving: { bot, via: 'alias', chat: null } }
       : refuse(botNotFound(name, bots, paired))
@@ -187,6 +188,8 @@ export type ActingMail = {
   params?: { type?: string }
   /** Whom a paired computer's sending turn acts for, beside this sender's own. */
   carriedAskers?: readonly BotRequestAsker[]
+  /** Whom that turn is for. */
+  carriedIsFor?: readonly BotRequestAsker[]
   /** Sent by a teammate's Orca over the share of the bot it reaches: it is their ask, never the
    *  owner's, and lands in their Home. */
   teammate?: { accountId: string }
@@ -205,12 +208,14 @@ export async function readActingSender(
   if (mail.teammate && receiving) {
     // Their computer's owner is the teammate, so the owner it carries is them, never this one.
     const asker = botShareAskerOf(receiving.bot, mail.teammate.accountId)
-    const carried = mail.carriedAskers?.map((entry) => (entry.kind === 'owner' ? asker : entry))
+    const asTeammate = (entry: BotRequestAsker) => (entry.kind === 'owner' ? asker : entry)
+    const carried = mail.carriedAskers?.map(asTeammate)
+    const isFor = mail.carriedIsFor?.map(asTeammate)
     const turn = { ...OWNER_TURN, askers: [asker], askedBy: [asker] }
     return {
       sessionId: null,
       bot: null,
-      turn: withCarriedAskers(turn, carried),
+      turn: withCarriedAskers(turn, carried, isFor),
       conversation: null
     }
   }
@@ -224,7 +229,9 @@ export async function readActingSender(
     return null
   }
   const read = await readOwnActingSender(runtime, db, callerSessionId, mail.sender, receiving)
-  return read && { ...read, turn: withCarriedAskers(read.turn, mail.carriedAskers) }
+  return (
+    read && { ...read, turn: withCarriedAskers(read.turn, mail.carriedAskers, mail.carriedIsFor) }
+  )
 }
 
 async function readOwnActingSender(
@@ -254,10 +261,12 @@ async function readOwnActingSender(
         return refuse(BOT_REQUEST_GROUP_WORKER_REFUSAL)
       }
       const read = await readBotTurn(runtime, db, creator.sessionId)
+      const stamp = db.dispatches.getDispatchContextById(creator.dispatchId)?.acts_for
+      const actsFor = stamp ? stampedActsFor(stamp) : read.actsFor
       return {
         sessionId: creator.sessionId,
         bot: creatorBot,
-        turn: { ...OWNER_TURN, askers: read.actsFor, askedBy: read.actsFor },
+        turn: { ...OWNER_TURN, askers: actsFor, askedBy: actsFor },
         conversation: read.conversation,
         triggeredBy: read.triggeredBy,
         worker: creator.dispatchId,

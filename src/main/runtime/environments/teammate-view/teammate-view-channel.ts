@@ -18,7 +18,7 @@ import {
   type TeammateViewCaller
 } from '../../../bots/team-share/teammate-view-caller'
 import { teammateViewWindowMode } from '../../../bots/team-share/teammate-rules'
-import type { OrcaRuntimeService } from '../../orca-runtime'
+import type { RuntimeEvents } from '../../events/runtime-events-contract'
 import type { RuntimeBotsPart } from '../../agent-session/runtime-bots-part'
 import type { RuntimeHostPart } from '../../construction/runtime-host-part'
 import type { SessionTabListsPart } from '../../session-tabs/publication/session-tab-lists-part'
@@ -34,9 +34,10 @@ import { fingerprintAuthenticatedPairingCredential } from '../../rpc/server/pair
 import { onTeamSharingSwitched } from '../../../bots/team-share/team-sharing-switch'
 
 export type TeammateViewHost = {
-  runtime: Pick<OrcaRuntimeService, 'onBotsWritten' | 'cleanupSubscriptionsForConnection'> & {
+  runtime: {
     parts: {
-      bots: Pick<RuntimeBotsPart, 'records'>
+      events: { subscriptions: Pick<RuntimeEvents['subscriptions'], 'cleanupForConnection'> }
+      bots: Pick<RuntimeBotsPart, 'records' | 'onBotsWritten'>
       host: Pick<RuntimeHostPart, 'getRuntimeId'>
       tabs: Pick<SessionTabListsPart, 'forgetClientNavigationState'>
     }
@@ -76,7 +77,7 @@ export function setTeammateViewHost(next: TeammateViewHost | null): void {
   }
   // A share that ends or is declined ends its views' streams, as its devices' sockets end; sharing
   // turned off ends them all.
-  const stopBots = next.runtime.onBotsWritten(() => endViewsWithoutShare(next))
+  const stopBots = next.runtime.parts.bots.onBotsWritten(() => endViewsWithoutShare(next))
   const stopSwitch = onTeamSharingSwitched(() => endViewsWithoutShare(next))
   stopWatchingShares = () => {
     stopBots()
@@ -254,7 +255,7 @@ export function openTeammateViewStream(
     closed = true
     controller.abort()
     openStreams.delete(stream)
-    view.current.runtime.cleanupSubscriptionsForConnection(connectionId)
+    view.current.runtime.parts.events.subscriptions.cleanupForConnection(connectionId)
     router.deleteConnection(connectionId)
   }
   const end = (): void => {
