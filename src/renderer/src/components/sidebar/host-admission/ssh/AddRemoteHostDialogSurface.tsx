@@ -13,6 +13,14 @@ import { parseHostAccessLink } from '../../../../../../shared/remote-runtime/pai
 import { translateRemotePairingFailureDescription } from '@/lib/remote-pairing/remote-pairing-copy'
 import { AddRemoteHostSshConfigPicker } from './AddRemoteHostSshConfigPicker'
 import { AddRemoteHostSshFormPanel } from './AddRemoteHostSshFormPanel'
+import { AddRemoteHostVastPicker } from './AddRemoteHostVastPicker'
+import {
+  sshFormForVastInstance,
+  useVastInstancePicker,
+  vastInstanceName,
+  type VastPickerRow
+} from './use-vast-instance-picker'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { AddRemoteHostServerFormPanel } from './AddRemoteHostServerFormPanel'
 import { AddWslHostDialogBody } from '../wsl/AddWslHostDialogBody'
 import { remoteServerPairingFailureMessage } from '@/lib/remote-pairing/remote-server-pairing-error-copy'
@@ -37,7 +45,7 @@ export type AddRemoteHostDialogProps = {
   onCloseAutoFocus?: React.ComponentProps<typeof DialogContent>['onCloseAutoFocus']
 }
 
-type SshDialogView = 'form' | 'config-picker'
+type SshDialogView = 'form' | 'config-picker' | 'vast-picker'
 
 export function AddRemoteHostDialog({
   mode,
@@ -64,6 +72,8 @@ export function AddRemoteHostDialog({
   const [configHostsError, setConfigHostsError] = useState<string | null>(null)
   const [preferAdvancedOpen, setPreferAdvancedOpen] = useState(false)
   const [configFilledAlias, setConfigFilledAlias] = useState<string | null>(null)
+  const [vastFilledName, setVastFilledName] = useState<string | null>(null)
+  const vastPicker = useVastInstancePicker()
   const [serverName, setServerName] = useState('')
   const [pairingCode, setPairingCode] = useState('')
   const [allowLoopback, setAllowLoopback] = useState(false)
@@ -102,6 +112,7 @@ export function AddRemoteHostDialog({
     invalidatePendingConfigResolve()
     setPreferAdvancedOpen(false)
     setConfigFilledAlias(null)
+    setVastFilledName(null)
     setIsBulkImporting(false)
     setServerName('')
     setPairingCode('')
@@ -215,6 +226,25 @@ export function AddRemoteHostDialog({
     setSshForm(form)
     setPreferAdvancedOpen(openAdvanced)
     setConfigFilledAlias(host.alias)
+    setVastFilledName(null)
+    setSshView('form')
+    recordFeatureInteraction('ssh')
+  }
+
+  const openVastPicker = () => {
+    setSshView('vast-picker')
+    void vastPicker.load()
+  }
+
+  const selectVastInstance = (row: VastPickerRow) => {
+    const form = sshFormForVastInstance(row)
+    if (!form) {
+      return
+    }
+    setSshForm(form)
+    setPreferAdvancedOpen(false)
+    setConfigFilledAlias(null)
+    setVastFilledName(vastInstanceName(row))
     setSshView('form')
     recordFeatureInteraction('ssh')
   }
@@ -298,6 +328,8 @@ export function AddRemoteHostDialog({
   }
 
   const showSshConfigPicker = renderMode === 'ssh' && sshView === 'config-picker'
+  const showVastPicker = renderMode === 'ssh' && sshView === 'vast-picker'
+  const showPicker = showSshConfigPicker || showVastPicker
 
   return (
     <Dialog
@@ -315,9 +347,9 @@ export function AddRemoteHostDialog({
             (renderMode === 'server' && (serverName !== '' || pairingCode !== ''))
         )}
         onCloseAutoFocus={onCloseAutoFocus}
-        density={renderMode === 'ssh' && !showSshConfigPicker ? 'responsive' : 'default'}
+        density={renderMode === 'ssh' && !showPicker ? 'responsive' : 'default'}
         className={
-          showSshConfigPicker
+          showPicker
             ? 'flex max-h-[min(90vh,560px)] flex-col gap-0 overflow-hidden sm:max-w-xl'
             : renderMode === 'ssh'
               ? '@container/ssh flex h-[min(30rem,calc(100dvh-3rem))] flex-col overflow-clip sm:max-w-xl'
@@ -342,6 +374,17 @@ export function AddRemoteHostDialog({
               onAddAllToOrca={() => void addAllConfigHostsToOrca()}
             />
           </div>
+        ) : showVastPicker ? (
+          <div className="flex min-h-0 flex-1 flex-col">
+            <AddRemoteHostVastPicker
+              state={vastPicker.state}
+              onSelect={selectVastInstance}
+              onSaveKey={(key) => void vastPicker.saveKey(key)}
+              onForgetKey={() => void vastPicker.forgetKey()}
+              onRefresh={() => void vastPicker.load()}
+              onBack={() => setSshView('form')}
+            />
+          </div>
         ) : renderMode === 'wsl' ? (
           <AddWslHostDialogBody
             key={wslDistro}
@@ -364,6 +407,9 @@ export function AddRemoteHostDialog({
             onSubmit={(report) => void saveSshHost(report)}
             onCancel={close}
             onFillFromConfig={() => void openSshConfigPicker()}
+            // The key and the instance list live on the desktop app; a browser client has neither.
+            onFillFromVast={isWebClientLocation() ? undefined : openVastPicker}
+            vastFilledName={vastFilledName}
           />
         ) : (
           <AddRemoteHostServerFormPanel
