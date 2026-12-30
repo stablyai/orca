@@ -11,6 +11,14 @@ import { ORCHESTRATION_CALLER_METHODS } from '../../orchestration/caller-show'
 import { createWorkerReleaseFixture } from '../../orchestration/worker/release/worker-release.test-fixture'
 import { setStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { STRUCTURED_AGENT_SESSION_REVEAL_METHODS } from '../../structured-sessions/conversation/structured-agent-session-reveal'
+import { RuntimeWorkspaceSelection } from '../../../../workspaces/runtime-workspace-selection'
+import { TerminalWorkspaceTargets } from '../../../../terminal/launch/terminal-workspace-targets'
+import { ProjectTerminalSpawnAdmission } from '../../../../terminal/stop/project-terminal-spawn-admission'
+import { WorktreeTerminalLeases } from '../../../../terminal/stop/worktree-terminal-leases'
+import { dispatchPtySpawn } from '../../../../../ipc/pty/spawn/spawn-dispatch'
+import { folderWorkspaceToWorktree } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
+import { spawnWorktreeTarget } from '#shared/worktree/host-qualified-identity'
+import { verifyCheckoutIdentity } from '../../../../orchestration/workers/checkout-identity'
 
 const tempDirs: string[] = []
 const dbs: OrchestrationDb[] = []
@@ -427,5 +435,170 @@ describe('checkout identity & partyOpen concurrency (#88729)', () => {
       code: 'checkout_identity_changed',
       data: { effectsApplied: false }
     })
+  })
+
+  it('resumes an unchanged folder worker with no live tab and refuses replaced, removed, or wrong-host folders', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-folder-worker-'))
+    tempDirs.push(dir)
+    const expectedCheckout = {
+      recordedInstanceId: null,
+      recordedCreatedAt: '2026-12-28 12:00:00'
+    }
+    const runFolderCheck = async (cfg: {
+      createdAt: number
+      deleted?: boolean
+      spawnConnectionId?: string | null
+    }) => {
+      const folder = {
+        id: 'fld-worker-1',
+        projectGroupId: 'grp-1',
+        name: 'Synthetic Folder',
+        folderPath: dir,
+        connectionId: null,
+        executionHostId: 'local' as const,
+        linkedTask: null,
+        comment: '',
+        isArchived: false,
+        isUnread: false,
+        isPinned: false,
+        sortOrder: 0,
+        lastActivityAt: cfg.createdAt,
+        createdAt: cfg.createdAt,
+        updatedAt: cfg.createdAt
+      }
+      const store = {
+        getSettings: () => ({}),
+        getRepos: () => [],
+        getRepo: () => undefined,
+        getProjectGroups: () => [{ id: 'grp-1', name: 'Group 1', connectionId: null }],
+        getFolderWorkspaces: () => (cfg.deleted ? [] : [folder]),
+        getFolderWorkspace: (id: string) => (!cfg.deleted && id === folder.id ? folder : undefined),
+        peekWorktreeMetaForHost: () => undefined
+      }
+      const selection = new RuntimeWorkspaceSelection({
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal store covers folder scope.
+        getStore: () => store as never,
+        resolveCandidate: async () => ({ kind: 'folder', folder }),
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: folder row conversion.
+        folderToWorktree: (f) => folderWorkspaceToWorktree(f) as never
+      })
+      const targets = new TerminalWorkspaceTargets({
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal store covers launch target.
+        getStore: () => store as never,
+        selection,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: folder row conversion.
+        folderToWorktree: (f) => folderWorkspaceToWorktree(f) as never,
+        resolveGitWorktree: async () => {
+          throw new Error('unexpected git worktree')
+        },
+        savedLocalWorktree: () => null,
+        showWorktree: async () => {
+          throw new Error('unexpected showWorktree')
+        }
+      })
+      const scope = await targets.scopeOf('id:folder:fld-worker-1', undefined, { wslUserAct: true })
+      const scopeVerdict = verifyCheckoutIdentity({
+        recordedInstanceId: expectedCheckout.recordedInstanceId,
+        recordedCreatedAt: expectedCheckout.recordedCreatedAt,
+        workspace: scope
+      })
+      const admission = new ProjectTerminalSpawnAdmission(
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal store covers folder lookup.
+        () => store as never,
+        new WorktreeTerminalLeases(() => {})
+      )
+      const providerSpawn = vi.fn(async () => ({ id: 'pty-fld-1', incarnationId: 'inc-fld-1' }))
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal adapter exercises real lease + spawn guard.
+      const adapter = {
+        state: {
+          spawnOptions: { cwd: dir },
+          cwd: dir,
+          provider: { spawn: providerSpawn },
+          result: { id: '' },
+          releaseWorktreeSpawn: undefined,
+          preAdoptedStablePane: null,
+          stablePaneOwner: null,
+          stablePaneBindingPersisted: false,
+          pendingRegistrationPtyId: null,
+          pendingRegistrationClaim: undefined,
+          rejectedRegistrationCandidate: null,
+          provedSnapshotSeq: undefined,
+          preparedProvisionalExecutionContext: false,
+          paneSpawnReservationKey: null,
+          paneSpawnReservation: null,
+          finishTerminalInstall: () => {},
+          deps: {
+            store,
+            trustedTerminalHandleEnv: new Set<string>(),
+            runtime: {
+              parts: {
+                ptyHost: {
+                  acquireWorktreeTerminalSpawn: (
+                    target: Parameters<ProjectTerminalSpawnAdmission['acquire']>[0],
+                    opts: Parameters<ProjectTerminalSpawnAdmission['acquire']>[1]
+                  ) => admission.acquire(target, opts),
+                  ptyExecutionContexts: { prepare: () => false },
+                  ptyRegistrationClaims: { narrow: () => true }
+                },
+                // Mirrors real spawn-dispatch: showManagedTerminalWorkspace returns folderWorkspaceToWorktree (no instanceId).
+                catalog: {
+                  showManagedTerminalWorkspace: async () => folderWorkspaceToWorktree(folder)
+                },
+                window: { windowOwnership: undefined },
+                registry: {
+                  beginPtyRegistration: () => undefined,
+                  cancelPendingPtyRegistration: () => {},
+                  assertPtyRegistrationAllowed: () => {}
+                },
+                output: { getPtyOutputSequence: () => 0 },
+                screens: {
+                  resolveProviderSnapshotSequence: () => undefined,
+                  synchronizePtyOutputSequenceFromProvider: () => null
+                },
+                launches: { getTerminalLaunchResult: () => ({}) },
+                resume: { agentSessionResumeClaims: undefined }
+              }
+            }
+          },
+          args: {
+            worktreeId: 'folder:fld-worker-1',
+            connectionId: cfg.spawnConnectionId ?? null,
+            expectedCheckout
+          }
+        },
+        prepare: async () => {},
+        commit: async () => ({ kind: 'fresh' }),
+        facts: () => ({ sessionId: undefined, paneKey: null })
+      } as never
+      return { scope, scopeVerdict, admission, providerSpawn, adapter }
+    }
+
+    const original = await runFolderCheck({ createdAt: Date.parse('2026-12-28T11:59:00.000Z') })
+    expect(original.scopeVerdict).toBe('exact')
+    await dispatchPtySpawn(original.adapter)
+    expect(original.providerSpawn).toHaveBeenCalledTimes(1)
+
+    const replaced = await runFolderCheck({ createdAt: Date.parse('2026-12-28T12:05:00.000Z') })
+    expect(replaced.scopeVerdict).toBe('replaced')
+    await expect(dispatchPtySpawn(replaced.adapter)).rejects.toThrow('checkout_identity_changed')
+    expect(replaced.providerSpawn).not.toHaveBeenCalled()
+
+    const wrongHost = await runFolderCheck({
+      createdAt: Date.parse('2026-12-28T11:59:00.000Z'),
+      spawnConnectionId: 'ssh-other-host'
+    })
+    await expect(dispatchPtySpawn(wrongHost.adapter)).rejects.toThrow('checkout_identity_changed')
+    expect(wrongHost.providerSpawn).not.toHaveBeenCalled()
+
+    const deleted = await runFolderCheck({
+      createdAt: Date.parse('2026-12-28T11:59:00.000Z'),
+      deleted: true
+    })
+    await expect(
+      deleted.admission.acquire(spawnWorktreeTarget('folder:fld-worker-1', null), {
+        expectedCheckout,
+        resolveExpectedCheckoutWorkspace: async () => deleted.scope
+      })
+    ).rejects.toThrow('checkout_identity_changed')
   })
 })
