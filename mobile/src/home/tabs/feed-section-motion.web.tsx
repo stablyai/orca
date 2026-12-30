@@ -1,14 +1,20 @@
 import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import { View, type LayoutChangeEvent, type StyleProp, type ViewStyle } from 'react-native'
 import { runPageMotion } from '../../components/motion/page-motion.web'
-import { EASE_OUT_CSS } from '../../components/motion/sheet-motion-values'
+import { MOTION_ROLES } from '../../components/motion/motion-roles'
+import {
+  cubicBezierCss,
+  EASE_OUT_CSS,
+  SHEET_CURVE
+} from '../../components/motion/sheet-motion-values'
 
-export const SECTION_MOVE_MS = 220
+// As the rows in the section above it, so nothing opens between them.
+export const SECTION_MOVE_MS = MOTION_ROLES.listChange.ms
 export const SECTION_FADE_MS = 180
 // Further than this a slide would run over the rows between, so the section fades in where it now is.
 const SECTION_GLIDE_MAX = 120
 
-const MOVE = { duration: SECTION_MOVE_MS, easing: EASE_OUT_CSS }
+const MOVE = { duration: SECTION_MOVE_MS, easing: cubicBezierCss(SHEET_CURVE) }
 const FADE = { duration: SECTION_FADE_MS, easing: EASE_OUT_CSS }
 
 /**
@@ -47,11 +53,19 @@ export function GlidingSection(props: {
       fadeIn()
     }
     let top = node.offsetTop
+    // A list that keeps someone's place scrolls by as much as the sections moved, so they don't.
+    const scroller = list.parentElement
+    let scrolled = scroller?.scrollTop ?? 0
+    const noteScroll = () => {
+      scrolled = scroller?.scrollTop ?? 0
+    }
+    scroller?.addEventListener('scroll', noteScroll, { passive: true })
     // Runs between layout and paint, for a change in this section or any above it, so none is seen to jump.
     const observer = new ResizeObserver(() => {
       const next = node.offsetTop
-      const moved = top - next
+      const moved = top - next + (scroller?.scrollTop ?? 0) - scrolled
       top = next
+      noteScroll()
       if (moved === 0 || !latest.current.glides || list.offsetHeight === 0) {
         return
       }
@@ -75,6 +89,7 @@ export function GlidingSection(props: {
     }
     return () => {
       observer.disconnect()
+      scroller?.removeEventListener('scroll', noteScroll)
       gliding?.cancel()
     }
   }, [])
