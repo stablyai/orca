@@ -65,11 +65,13 @@ export function rangeReadTarget(args: RuntimeFileReadArgs): RuntimeRemoteFileAdd
 export type RuntimeFileSnapshot = PathStat & { ctime?: number }
 
 export function statRemoteRuntimeFile(
-  remote: RuntimeRemoteFileAddress
+  remote: RuntimeRemoteFileAddress,
+  beforeSend?: () => void
 ): Promise<RuntimeFileSnapshot> {
   const { method, params } = remoteFileRequest(remote.worktree, remote, 'stat')
   return callRuntimeRpc<RpcResultByMethod[typeof method]>(remote.target, method, params, {
     timeoutMs: 15_000,
+    beforeSend,
     expectedEnvironmentPairingRevision: remote.expectedEnvironmentPairingRevision
   })
 }
@@ -77,7 +79,8 @@ export function statRemoteRuntimeFile(
 export function readRemoteRuntimeFileChunk(
   remote: RuntimeRemoteFileAddress,
   offset: number,
-  length: number
+  length: number,
+  chatImage = false
 ): Promise<RuntimeFileReadChunkResult> {
   const { method, params } = remoteFileRequest(remote.worktree, remote, 'readChunk')
   return callRuntimeRpc<RpcResultByMethod[typeof method]>(
@@ -86,6 +89,7 @@ export function readRemoteRuntimeFileChunk(
     { ...params, offset, length },
     {
       timeoutMs: 60_000,
+      chatImage,
       expectedEnvironmentPairingRevision: remote.expectedEnvironmentPairingRevision
     }
   )

@@ -68,7 +68,7 @@
       "companyRule": "{{name}}を開けません",
       "companyRuleDetail": "会社の設定により、スマートフォンから開くことはできません。",
       "online": "オンライン",
-      "updateNeeded": "ここに表示するには、Orcaのアップデートが必要なコンピュータがあります。"
+      "updateNeeded": "未表示のコンピュータは、\nOrcaを更新。"
     }
   },
   "accounts": {
@@ -4499,6 +4499,8 @@
       "providerRateLimited": "{{agent}} はレート制限を受けているため、再試行しています。",
       "providerUnavailable": "サービスが混雑しているため、{{agent}} は応答できませんでした。別のモデルを選ぶか、しばらく待ってから再送してください。",
       "providerSafetyStopped": "{{agent}} は安全確認の後、この応答を停止しました。リクエストを見直して再送してください。",
+      "providerSafetyStoppedInChat": "{{agent}} は安全確認の後、この応答を停止しました。メッセージを書き換えてください。繰り返し起こる場合は、/clear を送信して最初からやり直してください。",
+      "providerSafetyStoppedInGroup": "{{agent}} は安全確認の後、この応答を停止しました。メッセージを書き換えてください。繰り返し起こる場合は、新規スレッドを開始してください。",
       "providerResponseFailed": "{{agent}} はこの応答を完了できませんでした。詳細を開いて確認してください。",
       "providerResponseFailedQuoted": "{{agent}} はこの応答を完了できませんでした: {{detail}}。",
       "selectedModel": "選択されたモデル",
@@ -4548,6 +4550,19 @@
       "agentSwitchNoAccount": "ここでは {{targetAgent}} にサインインしていないため、切り替えられませんでした。{{targetAgent}} にサインインしてから、このメッセージを再送信してください。このチャットでは引き続き {{agent}} を使用します。",
       "agentSwitchDropsApprovals": "{{targetAgent}} は実行前に承認を求められないため、承認が必要な設定の間はこのチャットで引き続き {{agent}} を使用します。",
       "agentSwitchFailed": "Agent を切り替えられなかったため、このチャットでは引き続き {{agent}} を使用します。",
+      "startProgramMissing": "このチャットを実行しているコンピュータで、必要なプログラムが見つかりませんでした。",
+      "startProgramMissingStep": "そのコンピュータのターミナルで {{agent}} が起動するか確認してから、メッセージをもう一度送信してください。",
+      "startNotAllowed": "このチャットを実行しているコンピュータで、Orca にプログラムを実行する権限またはフォルダーを使用する権限がありません。",
+      "startNotAllowedStep": "そのコンピュータの権限を確認してから、メッセージをもう一度送信してください。",
+      "startStorageFull": "このチャットを実行しているコンピュータに、Orca が使える空き容量がありません。",
+      "startStorageFullStep": "空き容量を増やしてから、メッセージをもう一度送信してください。",
+      "startFolderNotPrivate": "Orca のデータフォルダーにある {{folder}} フォルダーが非公開になっていません。",
+      "startFolderNotPrivateStep": "Orca を実行しているユーザーだけが所有し、開けるようにしてから、メッセージをもう一度送信してください。",
+      "startNoAnswer": "このチャットを実行しているコンピュータの応答に時間がかかりすぎました。",
+      "startNoAnswerStep": "過負荷になっていないか確認してから、メッセージをもう一度送信してください。",
+      "startNoAnswerHint": "Linux の場合は、ユーザーサービス（systemd）が応答していない可能性があります。",
+      "startServiceRestarted": "このチャットの起動中に Orca のバックグラウンドサービスが再起動しました。",
+      "startServerLog": "詳細は、そのコンピュータの Orca データフォルダーにあるサーバーログ logs/orcad.trace.ndjson で確認できます。",
       "mcpServerFailed": "MCP サーバー「{{server}}」に接続できませんでした。再接続するか削除してください。",
       "codexSystemHomeMissing": "このチャットを開始しようとしたときに Codex の「システムのデフォルト」フォルダーが見つかりませんでした。このチャットを実行しているコンピューターで、同じ HOME を持つターミナルを開き、対応している同じ Codex インストールで `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` を実行してください。Codex が ~/.codex を作成したら、そのコマンドを停止してチャットを再試行してください。",
       "conversationOpenElsewhere": "別の Codex ウィンドウ、ターミナル、またはチャットでこの会話が開かれています。そちらを閉じてから、もう一度お試しください。",
@@ -6893,6 +6908,7 @@
       "schedule": "スケジュール",
       "project": "プロジェクト",
       "unavailable": "利用不可",
+      "updateNeeded": "更新が必要",
       "workspace": "ワークスペース",
       "edit": "編集",
       "deleteAutomation": "オートメーションを削除",
@@ -8648,9 +8664,6 @@
       "reachGoogleUnknown": "あなたの Google アカウント（サインイン時に許可した範囲）",
       "trust": "自分のキーボードを任せられるほど信頼できる人だけを追加してください。",
       "adviceHeading": "共有する前に",
-      "fixOnlyMe": "{{name}} を自分専用にする",
-      "fixOnlyMeDetail": "ここで追加した人を削除します。",
-      "fixOnlyMeAction": "自分のみにする",
       "fixGoogle": "{{name}} の Google をオフにする",
       "fixGoogleDetail": "あなたを含む全員に対して、次回の Google リクエストから適用されます。",
       "fixGoogleAction": "オフにする",
@@ -8659,10 +8672,7 @@
       "fixAskDetail": "{{name}} はより多くの作業の前に確認を求めます。依頼した人は引き続き承認できます。すでに開いている会話は現在の権限のままです。",
       "fixAskDetailCodex": "以降、Codex はリクエストが承認されるまで読み取り専用で動作します。依頼した人は引き続き承認できます。すでに開いている会話は現在の権限のままです。",
       "fixAskAction": "切り替え",
-      "fixOnlyMeConfirm": "{{name}} を自分専用にしますか？",
-      "fixOnlyMeConfirmDetail": "{{people}} は {{name}} に質問できなくなります。再度アクセスを許可する場合は、事前にあなたの確認が必要です。",
       "fixAskConfirm": "新規会話を「承認を求める」で開始しますか？",
-      "fixOnlyMeFailed": "{{names}} を削除できませんでした。もう一度お試しください。",
       "fixAskDone": "新規会話は「承認を求める」で開始します。",
       "undo": "元に戻す",
       "separateBot": "チーム用に別のボットを作ると、独自の権限、Google のオン/オフ、ツールを持てます。ただし、引き続き {{computer}} 上であなたとして動作します。",
@@ -8678,6 +8688,7 @@
       "reachTeams": "{{name}} として Microsoft Teams に投稿",
       "reachTelegram": "{{name}} として Telegram に投稿",
       "reachLark": "{{name}} として Feishu / Lark に投稿",
+      "reachChatApp": "このチャットアプリに {{name}} として投稿",
       "titleManyGroups": "{{count}} 個のグループに {{name}} へのアクセスを許可しますか？",
       "titleManyRoles": "{{count}} 個のロールに {{name}} へのアクセスを許可しますか？",
       "titleMixed": "{{name}} へのアクセスを許可しますか？",
@@ -9222,6 +9233,7 @@
       "kindGithub": "GitHub スレッド",
       "kindAutomation": "オートメーションの実行",
       "kindSide": "サイドチャット",
+      "kindPlugin": "チャットアプリ",
       "personHome": "{{name}} のホーム",
       "replyingState": "返信中",
       "showMoreWorkers_other": "さらに {{count}} 件のワーカーを表示",
@@ -9657,14 +9669,12 @@
       "retry": "再試行",
       "searching": "検索中…",
       "cancel": "キャンセル",
-      "selectedHeading": "選択中",
       "incomplete": "全員は表示されていません。名前で検索して探してください。",
       "searchIn": "{{workspace}} のユーザーを検索",
       "peopleIn": "{{workspace}} のユーザー",
       "noOneNamed": "{{workspace}} に「{{query}}」という名前の人はいません",
       "needsSlack": "ワークスペースからユーザーを選ぶには、先に {{name}} を Slack に追加してください。",
       "noMatchDetail": "{{workspace}} の Slack のメンバー、ゲスト、他の組織のユーザーを追加できます。それ以外の人には、あなたにアクセスをリクエストするよう案内する非公開メッセージが届きます。",
-      "add": "追加",
       "allAdded": "すでに質問できます",
       "noneYet": "追加できる人はまだいません",
       "needsUpdate": "{{services}}のユーザーを追加するには更新が必要です"
@@ -9818,7 +9828,6 @@
         "updatePermissions": "Slack の権限を更新…"
       },
       "mentionLinePlain": "チャンネルや DM で @{{name}} をメンションしてください。",
-      "replies": "返信",
       "postAs": {
         "title": "投稿者",
         "changeOn": "{{host}} で変更してください",
@@ -9828,7 +9837,8 @@
         "linePlain": "Orca から Slack スレッドに返信すると、{{name}} として投稿されます。",
         "approve": "Slack で承認",
         "waitingOn": "{{name}} に切り替えるには、{{installer}} が Slack で承認する必要があります。",
-        "waiting": "{{name}} に切り替えるには、Slack での承認が必要です。"
+        "waiting": "{{name}} に切り替えるには、Slack での承認が必要です。",
+        "replyAs": "あなたの返信の投稿者名"
       },
       "token": {
         "open": "設定トークンを取得",
@@ -9873,6 +9883,9 @@
         "check": "再確認",
         "denied": "Slack で許可されませんでした。変更できるのは Slack の管理者だけです。",
         "noAnswer": "Slack の管理者からまだ回答がありません。"
+      },
+      "owner": {
+        "yours": "あなたの Slack アカウントは連携されていません。パソコンで連携してください。"
       }
     },
     "cloudSignIn": {
@@ -10283,6 +10296,11 @@
         "search": "Telegram のユーザーを検索",
         "heading": "Telegram のユーザー",
         "noMatch": "「{{query}}」に一致するユーザーが見つかりません"
+      }
+    },
+    "pluginChat": {
+      "whoCanAsk": {
+        "notYet": "{{app}} で {{name}} にメッセージを送った人をここに追加できます。"
       }
     },
     "lark": {

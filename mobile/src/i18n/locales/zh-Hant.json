@@ -4430,6 +4430,8 @@
       "providerRateLimited": "{{agent}} 受到速率限制，正在重試。",
       "providerUnavailable": "{{agent}} 因服務忙碌而無法回覆。請選擇其他模型，或稍候片刻後重新傳送。",
       "providerSafetyStopped": "{{agent}} 在安全檢查後停止了此次回覆。請檢查你的請求後重新傳送。",
+      "providerSafetyStoppedInChat": "{{agent}} 在安全檢查後停止了此次回覆。請換個方式描述你的訊息。如果此問題持續發生，請傳送 /clear 重新開始。",
+      "providerSafetyStoppedInGroup": "{{agent}} 在安全檢查後停止了此次回覆。請換個方式描述你的訊息。如果此問題持續發生，請開始新討論串。",
       "providerResponseFailed": "{{agent}} 未能完成此回覆。開啟詳細資料以取得更多資訊。",
       "providerResponseFailedQuoted": "{{agent}} 未能完成此回覆：{{detail}}。",
       "selectedModel": "所選模型",
@@ -4479,6 +4481,19 @@
       "agentSwitchNoAccount": "無法切換至 {{targetAgent}}：此處尚未登入。請登入 {{targetAgent}} 後重新傳送此訊息。此聊天仍使用 {{agent}}。",
       "agentSwitchDropsApprovals": "{{targetAgent}} 無法在執行前請求核准，因此此聊天在需要核准時會維持使用 {{agent}}。",
       "agentSwitchFailed": "無法切換代理程式，此聊天會維持使用 {{agent}}。",
+      "startProgramMissing": "在執行此聊天的電腦上找不到所需的程式。",
+      "startProgramMissingStep": "請檢查 {{agent}} 能否在該電腦的終端機中啟動，然後重新傳送你的訊息。",
+      "startNotAllowed": "在執行此聊天的電腦上，Orca 沒有權限執行某個程式或使用某個資料夾。",
+      "startNotAllowedStep": "請檢查該電腦上的權限，然後重新傳送你的訊息。",
+      "startStorageFull": "在執行此聊天的電腦上，Orca 沒有剩餘的儲存空間。",
+      "startStorageFullStep": "請釋出一些空間，然後重新傳送你的訊息。",
+      "startFolderNotPrivate": "Orca 資料目錄中的 {{folder}} 資料夾不是私人的。",
+      "startFolderNotPrivateStep": "請設定為僅執行 Orca 的使用者擁有並可開啟，然後重新傳送你的訊息。",
+      "startNoAnswer": "執行此聊天的電腦回應時間過長。",
+      "startNoAnswerStep": "請檢查它是否負載過高，然後重新傳送你的訊息。",
+      "startNoAnswerHint": "如果是 Linux，可能是其使用者服務 (systemd) 沒有回應。",
+      "startServiceRestarted": "此聊天啟動時，Orca 的背景服務重新啟動了。",
+      "startServerLog": "更多資訊請查看該電腦上 Orca 資料目錄中的伺服器記錄 logs/orcad.trace.ndjson。",
       "mcpServerFailed": "{{server}} MCP 伺服器連線失敗。請重新連線或將其移除。",
       "codexSystemHomeMissing": "此聊天嘗試啟動時，找不到 Codex 的「系統預設」資料夾。請在執行此聊天的電腦上，開啟與此聊天使用相同 HOME 的終端機，並使用此聊天所用且受支援的 Codex 執行 `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server`。待 Codex 建立 ~/.codex 後，停止該指令，再重試此聊天。",
       "conversationOpenElsewhere": "另一個 Codex 視窗、終端機或聊天已開啟此對話。請先在該處關閉，然後再試一次。",
@@ -6825,6 +6840,7 @@
       "agent": "代理程式",
       "project": "專案",
       "unavailable": "不可用",
+      "updateNeeded": "需要更新",
       "workspace": "工作區",
       "edit": "編輯",
       "deleteAutomation": "刪除自動化",
@@ -8627,9 +8643,6 @@
       "reachGoogleUnknown": "你的 Google 帳戶，在你登入時授權的範圍內",
       "trust": "只新增你放心把鍵盤交給對方的人。",
       "adviceHeading": "分享之前",
-      "fixOnlyMe": "讓 {{name}} 僅供你自己使用",
-      "fixOnlyMeDetail": "移除你在此處新增的人。",
-      "fixOnlyMeAction": "僅保留我",
       "fixGoogle": "為 {{name}} 關閉 Google",
       "fixGoogleDetail": "對所有人（包括你）生效，從它的下一次 Google 請求開始。",
       "fixGoogleAction": "關閉",
@@ -8638,10 +8651,7 @@
       "fixAskDetail": "{{name}} 會在更多操作前先徵求核准。提問的人仍可核准。已開啟的對話保留原有權限。",
       "fixAskDetailCodex": "之後 Codex 將以唯讀方式工作，直到請求獲得核准。提問的人仍可核准。已開啟的對話保留原有權限。",
       "fixAskAction": "切換",
-      "fixOnlyMeConfirm": "要讓 {{name}} 僅供你自己使用嗎？",
-      "fixOnlyMeConfirmDetail": "{{people}} 將無法再向 {{name}} 提問。再次授予他們存取權限時會先徵求你的確認。",
       "fixAskConfirm": "要讓新對話以「請求核准」模式開始嗎？",
-      "fixOnlyMeFailed": "無法移除 {{names}}。請重試。",
       "fixAskDone": "新對話將以「請求核准」模式開始。",
       "undo": "復原",
       "separateBot": "為團隊單獨建立的 bot 擁有自己的權限、Google 開關和工具。它仍會以你的身分在 {{computer}} 上執行。",
@@ -8657,6 +8667,7 @@
       "reachTeams": "以 {{name}} 的身分在 Microsoft Teams 中發文",
       "reachTelegram": "以 {{name}} 的身分在 Telegram 發文",
       "reachLark": "以 {{name}} 的身分在 Feishu / Lark 發文",
+      "reachChatApp": "以 {{name}} 的身分在此聊天應用程式中發文",
       "titleManyGroups": "要授予 {{count}} 個群組存取 {{name}} 的權限嗎？",
       "titleManyRoles": "要授予 {{count}} 個身分組存取 {{name}} 的權限嗎？",
       "titleMixed": "要授予存取 {{name}} 的權限嗎？",
@@ -9213,7 +9224,6 @@
         "updatePermissions": "更新 Slack 權限…"
       },
       "mentionLinePlain": "在頻道或私訊中提及 @{{name}}。",
-      "replies": "回覆",
       "postAs": {
         "title": "發布身分",
         "changeOn": "在 {{host}} 上更改",
@@ -9223,7 +9233,8 @@
         "linePlain": "你從 Orca 回覆 Slack 討論串時，會以 {{name}} 的身分發布。",
         "approve": "在 Slack 中核准",
         "waitingOn": "切換為 {{name}} 需要 {{installer}} 在 Slack 中核准。",
-        "waiting": "切換為 {{name}} 需要在 Slack 中獲得核准。"
+        "waiting": "切換為 {{name}} 需要在 Slack 中獲得核准。",
+        "replyAs": "你的回覆發布身分"
       },
       "token": {
         "open": "取得設定權杖",
@@ -9268,6 +9279,9 @@
         "check": "重新檢查",
         "denied": "Slack 未允許此操作。只有你的 Slack 管理員才能更改。",
         "noAnswer": "你的 Slack 管理員尚未答覆。"
+      },
+      "owner": {
+        "yours": "你的 Slack 帳戶未連結。請在電腦上連結。"
       }
     },
     "cloudSignIn": {
@@ -9367,6 +9381,7 @@
       "kindGithub": "GitHub 討論串",
       "kindAutomation": "自動化執行",
       "kindSide": "側邊聊天",
+      "kindPlugin": "聊天應用程式",
       "personHome": "{{name}} 的主聊天",
       "replyingState": "正在回覆",
       "showMoreWorkers_other": "再顯示 {{count}} 個工作者",
@@ -9917,14 +9932,12 @@
       "retry": "重試",
       "searching": "正在搜尋…",
       "cancel": "取消",
-      "selectedHeading": "已選擇",
       "incomplete": "這裡未列出所有人。請搜尋姓名來找人。",
       "searchIn": "在 {{workspace}} 中搜尋人員",
       "peopleIn": "{{workspace}} 中的人員",
       "noOneNamed": "{{workspace}} 中沒有名為「{{query}}」的人",
       "needsSlack": "請先將 {{name}} 新增到 Slack，才能從你的工作區中選擇人員。",
       "noMatchDetail": "可以新增 Slack 工作區 {{workspace}} 中的成員、訪客以及來自其他組織的人員。其他人會收到一則私密提示，可藉此向你申請存取權限。",
-      "add": "新增",
       "allAdded": "他們已經可以提問",
       "noneYet": "目前沒有其他人可新增",
       "needsUpdate": "更新後即可新增來自 {{services}} 的人員"
@@ -10217,6 +10230,11 @@
         "search": "搜尋 Telegram 中的人員",
         "heading": "Telegram 中的人員",
         "noMatch": "找不到符合「{{query}}」的人員"
+      }
+    },
+    "pluginChat": {
+      "whoCanAsk": {
+        "notYet": "成員在 {{app}} 中傳訊息給 {{name}} 後，即可在此新增。"
       }
     },
     "lark": {
@@ -10734,7 +10752,7 @@
       "companyRule": "無法開啟 {{name}}",
       "companyRuleDetail": "你的公司不允許從手機開啟它。",
       "online": "線上",
-      "updateNeeded": "部分電腦需要更新 Orca 才會顯示在這裡。"
+      "updateNeeded": "沒看到電腦？\n請更新那台電腦的 Orca。"
     }
   },
   "github": {
