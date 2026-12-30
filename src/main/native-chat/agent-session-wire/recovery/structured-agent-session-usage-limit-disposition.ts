@@ -185,14 +185,16 @@ export type UsageLimitContinueAttempt = {
   unconfirmed?: boolean
 }
 
+export const canRetryUsageLimitAttempt = (attempt?: UsageLimitContinueAttempt) =>
+  !attempt?.unconfirmed && (attempt?.count ?? 0) < 5
+
 export function isUsageLimitAttemptExhausted(
   cut: HostUsageLimitCut,
   attempt: UsageLimitContinueAttempt | undefined
 ): boolean {
   return (
     cut.chain >= USAGE_LIMIT_CONTINUE_CHAIN_LIMIT ||
-    (attempt?.identity === attemptIdentity(cut) &&
-      (attempt.count >= 5 || attempt.unconfirmed === true))
+    (attempt?.identity === attemptIdentity(cut) && !canRetryUsageLimitAttempt(attempt))
   )
 }
 
