@@ -70,3 +70,41 @@ describeOnPosix('WSL host transport commands past the Windows command-line limit
     }
   })
 })
+
+describeOnPosix('WSL host transport command that hangs in the reused shell', () => {
+  it('is not sent again when it may change something', async () => {
+    const lines: string[][] = []
+    const transport = transportRecordingCommandLines(lines, true)
+    try {
+      await expect(execCommand(transport, 'sleep 5', { timeoutMs: 200 })).rejects.toThrow(
+        'timed out'
+      )
+      expect(lines).toHaveLength(1)
+    } finally {
+      transport.dispose()
+    }
+  })
+
+  it('does not start a distro that stopped meanwhile to ask a read again', async () => {
+    const lines: string[][] = []
+    const transport = transportRecordingCommandLines(lines, true)
+    let stopped = false
+    transport.gateSpawns(
+      () => {},
+      async () => {
+        if (stopped) {
+          throw new Error('distro stopped')
+        }
+        stopped = true
+      }
+    )
+    try {
+      await expect(
+        execCommand(transport, 'sleep 5', { timeoutMs: 200, readOnly: true })
+      ).rejects.toThrow('distro stopped')
+      expect(lines).toHaveLength(1)
+    } finally {
+      transport.dispose()
+    }
+  })
+})

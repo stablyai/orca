@@ -10,6 +10,7 @@ import {
   limitSkillsAcrossScopes
 } from './native-chat-picker-skill-selection'
 import { getMatchRank } from './native-chat-picker-match-rank'
+import { foldSearchText } from '../../../locale-lowercase-index'
 import { toComposedSearchQuery } from '../../../quick-open/quick-open-path-search'
 
 export type NativeChatPickerItem =
@@ -265,7 +266,7 @@ function rankItems<T extends NativeChatPickerItem>(
   if (!query) {
     return entries.map((entry) => entry.item)
   }
-  const searchQuery = toComposedSearchQuery(query)
+  const searchQuery = toComposedSearchQuery(foldSearchText(query))
   return entries
     .map((entry) => ({ ...entry, rank: getMatchRank(entry.item, searchQuery, matchDescriptions) }))
     .filter((entry) => entry.rank !== null)
@@ -279,7 +280,7 @@ export function preferredNativeChatPickerIndex(
   items: readonly NativeChatPickerItem[],
   query: string
 ): number {
-  const searchQuery = toComposedSearchQuery(query)
+  const searchQuery = toComposedSearchQuery(foldSearchText(query))
   let bestIndex = 0
   let bestRank = Number.POSITIVE_INFINITY
   for (let index = 0; index < items.length; index += 1) {

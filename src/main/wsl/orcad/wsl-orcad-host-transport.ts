@@ -203,6 +203,9 @@ export function createWslOrcadHostTransport(
       exec: (command, execOptions) => open(['sh', '-c', fenced(command)], execOptions),
       async execWithClosedStdin(command, execOptions) {
         const line = fenced(command)
+        if (execOptions?.ownProcess) {
+          loops?.giveUp()
+        }
         const looped = await loops?.run(line, execOptions?.signal)
         if (looped) {
           return looped
