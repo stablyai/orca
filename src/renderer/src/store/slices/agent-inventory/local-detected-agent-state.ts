@@ -108,7 +108,7 @@ export const createLocalDetectedAgentState: LocalDetectedAgentStateCreator = (se
         }
         return inflightRefresh
       }
-      if (existing != null && !lifecycle.failedDetectContextKeys.has(contextKey)) {
+      if (existing != null && !hasLocalAgentInventoryFailed(contextKey, existing)) {
         if (!isolatedInventory) {
           lifecycle.detectedContextKey = contextKey
           const state = get()
