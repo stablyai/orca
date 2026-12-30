@@ -252,7 +252,7 @@ export async function rebaseLiveOnReplay(
   }
   // Bottom-relative row counts require both buffers to wrap on the same grid.
   await replay.resize(liveSnapshot.cols, liveSnapshot.rows)
-  await emulator.limitDeepHistory(replay.replayedChars)
+  await emulator.limitDeepHistory(replay.replayedBytes)
   const head = emulator.serializeNormalBufferHead(liveSnapshot.scrollbackLines + liveSnapshot.rows)
   return {
     ...rebaseOnOlderRows(liveSnapshot, head),

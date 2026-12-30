@@ -286,7 +286,10 @@ export class DaemonPtySpawnResult {
           ? { quarantineUnreadableRecovery: true }
           : {})
       })
-      if (seededFromMemory) {
+      if (!seededFromMemory) {
+        needs.savedRows.set(sessionId, 0)
+      } else {
+        needs.savedRows.delete(sessionId)
         markMemorySeededForCheckpoint(sessionId, needs.full, needs.lastFullAt, (id) =>
           this.parts.markSessionDirty(id)
         )

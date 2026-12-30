@@ -64,6 +64,55 @@ it('keeps the older rows of a deep terminal when a burst outruns what the termin
   expect(rows.at(-1)).toBe(47_999)
 })
 
+it.each([
+  ['dropped', 12_500],
+  ['kept', 47_500]
+])(
+  'does not bring cleared rows back when the clear is in the %s part of a burst',
+  async (_, at) => {
+    const sessionId = 'cleared'
+    await harness.adapter.spawn({ ...size, sessionId })
+    await print(sessionId, 0, 12_000)
+    await harness.adapter.spawn({ ...size, sessionId })
+    const pad = 'x'.repeat(60)
+    await print(sessionId, 12_000, at, pad)
+    harness.subprocess.emitData('\x1b[2J\x1b[3J\x1b[H')
+    for (let row = at; row < 48_000; row += 6000) {
+      await print(sessionId, row, Math.min(row + 6000, 48_000), pad)
+    }
+    await harness.adapter.disconnectOnly()
+
+    const saved = await harness.adapter['parts'].historyReader!.detectColdRestore(sessionId)
+    const rows = rowsIn(saved?.snapshotAnsi)
+    expect(rows[0]).toBeGreaterThanOrEqual(at)
+    expect(rows.at(-1)).toBe(47_999)
+  }
+)
+
+it('keeps a joined burst within the chosen depth', async () => {
+  readHistoryDepthFrom(() => 25_000)
+  const sessionId = 'bounded'
+  await harness.adapter.spawn({ ...size, sessionId })
+  await print(sessionId, 0, 12_000)
+  await harness.adapter.spawn({ ...size, sessionId })
+  for (let row = 12_000; row < 48_000; row += 6000) {
+    await print(sessionId, row, row + 6000, 'x'.repeat(60))
+  }
+  await harness.adapter.disconnectOnly()
+
+  const checkpoint = JSON.parse(
+    readFileSync(
+      join(harness.adapter['parts'].historyManager!['sessionDir'](sessionId), 'checkpoint.json'),
+      'utf8'
+    )
+  )
+  const rows = rowsIn(checkpoint.snapshotAnsi)
+  expect(checkpoint.scrollbackLines).toBeLessThanOrEqual(25_000)
+  expect(rows.length).toBeGreaterThan(24_900)
+  expect(rows[0]).toBeLessThan(12_000)
+  expect(rows.at(-1)).toBe(47_999)
+})
+
 it('saves other terminals while deep ones wait, and Sleep and an attach do not block each other', async () => {
   const { adapter } = harness
   const { checkpoints, deepSaves, needs, queue } = adapter['parts']
@@ -73,7 +122,6 @@ it('saves other terminals while deep ones wait, and Sleep and an attach do not b
   await print('deep', 9000, 9100)
   await adapter.spawn({ ...size, sessionId: 'small' })
   await print('small', 0, 50)
-  needs.savedRows.set('small', 24)
   needs.lastFullAt.clear()
   needs.full.add('deep').add('small')
 
@@ -91,7 +139,7 @@ it('saves other terminals while deep ones wait, and Sleep and an attach do not b
   expect(rowsIn(saved?.snapshotAnsi)).toEqual(upTo(9100))
 })
 
-it('lets a WSL move carry the newest rows of a deep terminal that is over its size limit', async () => {
+it('lets a WSL move carry the newest rows of a deep terminal whose text reached the size limit', async () => {
   const { adapter, options } = harness
   const sessionId = 'box'
   await adapter.spawn({ ...size, cols: 160, sessionId })
@@ -102,7 +150,9 @@ it('lets a WSL move carry the newest rows of a deep terminal that is over its si
   await adapter.disconnectOnly()
   const reader = adapter['parts'].historyReader!
   const saved = await reader.detectColdRestore(sessionId)
-  expect(Buffer.byteLength(saved!.snapshotAnsi)).toBeGreaterThan(16 * 1024 * 1024)
+  const savedBytes = Buffer.byteLength(saved!.snapshotAnsi)
+  expect(savedBytes).toBeGreaterThan(15 * 1024 * 1024)
+  expect(savedBytes).toBeLessThan(17 * 1024 * 1024)
 
   const paneKey = '11111111-1111-4111-8111-111111111111:22222222-2222-4222-8222-222222222222'
   const pane = { paneKey, sessionId, workspaceId: 'workspace' }

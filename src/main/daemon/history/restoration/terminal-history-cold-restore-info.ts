@@ -174,7 +174,7 @@ export async function coldRestoreInfoFromIncrementalLog(opts: {
       }
       continuing = false
     }
-    await emulator.limitDeepHistory(replay.replayedChars)
+    await emulator.limitDeepHistory(replay.replayedBytes)
     const snapshot = emulator.getSnapshot()
     const cwd = snapshot.cwd ?? meta.lastProbedCwd ?? checkpoint?.cwd ?? null
     return {

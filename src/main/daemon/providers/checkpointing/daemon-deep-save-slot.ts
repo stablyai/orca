@@ -5,6 +5,7 @@ import type { PendingOutputRecord } from '../../protocol/daemon-rpc-contract'
 
 // A write that hangs must not stop the full saves of every other deep terminal.
 const MAX_HOLD_MS = 30_000
+const WRAP_COLUMNS = 80
 
 type Waiter = { first: boolean; grant: () => void }
 
@@ -26,7 +27,7 @@ export class DeepSaveSlot {
     if (rows === undefined || isDeepHistory(rows) || !isDeepHistory(historyDepthRows())) {
       return
     }
-    this.savedRows.set(sessionId, rows + countLines(records))
+    this.savedRows.set(sessionId, rows + countRows(records))
   }
 
   isBusyFor(sessionId: string): boolean {
@@ -76,14 +77,16 @@ export class DeepSaveSlot {
   }
 }
 
-function countLines(records: readonly PendingOutputRecord[]): number {
-  let lines = 0
+/** Rather too many: that only makes a save wait, while too few would let it run beside others. */
+function countRows(records: readonly PendingOutputRecord[]): number {
+  let rows = 0
   for (const record of records) {
     if (record.kind === 'output') {
+      rows += Math.floor(record.data.length / WRAP_COLUMNS)
       for (let at = record.data.indexOf('\n'); at !== -1; at = record.data.indexOf('\n', at + 1)) {
-        lines += 1
+        rows += 1
       }
     }
   }
-  return lines
+  return rows
 }

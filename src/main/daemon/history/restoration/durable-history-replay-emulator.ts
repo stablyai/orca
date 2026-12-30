@@ -20,9 +20,9 @@ export type NormalBufferHead = {
 
 export class DurableHistoryReplayEmulator extends HeadlessEmulator {
   /** Drops the oldest rows beyond the default depth when dense colors would make their text too big. */
-  async limitDeepHistory(replayedChars: number): Promise<void> {
+  async limitDeepHistory(replayedBytes: number): Promise<void> {
     const rows = this.terminal.buffer.normal.length - this.terminal.rows
-    if (!isDeepHistory(rows) || replayedChars * 2 <= DEEP_HISTORY_MAX_BYTES) {
+    if (!isDeepHistory(rows) || replayedBytes * 2 <= DEEP_HISTORY_MAX_BYTES) {
       return
     }
     let fitting = 0
@@ -40,6 +40,17 @@ export class DurableHistoryReplayEmulator extends HeadlessEmulator {
       }
       fitting = next
     }
+  }
+
+  get normalRowCount(): number {
+    return this.terminal.buffer.normal.length
+  }
+
+  /** Rows on screen stay; returns how many went. */
+  dropOldestRows(count: number): number {
+    const before = this.normalRowCount
+    this.terminal.options.scrollback = Math.max(0, before - this.terminal.rows - count)
+    return before - this.normalRowCount
   }
 
   /** Serialize older normal-buffer rows even while the alternate buffer is active. */

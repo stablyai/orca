@@ -38,18 +38,38 @@ export async function readDrainedOutputScreen(
       startsInAlternate = new Set(before.filter((row) => row.trim() !== '')).size < 3
     }
   }
-  // Unsure what was open before the first switch: a clear there counts.
-  let isAlternate = first === undefined && startsInAlternate
-  let clearsNormal = false
-  for (const { kind } of switches) {
-    if (kind === 'clear') {
-      clearsNormal ||= !isAlternate
-    } else {
-      isAlternate = kind === 'enter'
-      clearsNormal ||= kind === 'reset'
-    }
+  return {
+    startsInAlternate,
+    // Unsure what was open before the first switch: a clear there counts.
+    clearsNormal: hasNormalClear(switches, first === undefined && startsInAlternate)
   }
-  return { startsInAlternate, clearsNormal }
+}
+
+/** Without a known screen before or after the records, their first switch tells. */
+export function clearsNormalScreen(
+  records: readonly PendingOutputRecord[],
+  inAlternate: { before?: boolean; after?: boolean }
+): boolean {
+  const switches = screenSwitches(records)
+  const first = switches.find((entry) => entry.kind !== 'clear')?.kind
+  return hasNormalClear(
+    switches,
+    inAlternate.before ?? (first ? first === 'leave' : inAlternate.after === true)
+  )
+}
+
+function hasNormalClear(
+  switches: ReturnType<typeof screenSwitches>,
+  startsInAlternate: boolean
+): boolean {
+  let isAlternate = startsInAlternate
+  for (const { kind } of switches) {
+    if (kind === 'reset' || (kind === 'clear' && !isAlternate)) {
+      return true
+    }
+    isAlternate = kind === 'enter' || (kind === 'clear' && isAlternate)
+  }
+  return false
 }
 
 export function asStartedInAlternate(

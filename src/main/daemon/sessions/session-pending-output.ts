@@ -1,6 +1,7 @@
 import { jsonBytes, REPLY_MAX_BYTES } from '../emulation/reply-sized-snapshot'
 import type { PendingOutputRecord, TakePendingOutputResult } from '../protocol/daemon-rpc-contract'
 import type { TerminalSnapshot } from '../protocol/terminal-snapshot'
+import { clearsNormalScreen } from '../providers/checkpointing/daemon-drained-output-screen'
 
 const PENDING_OUTPUT_MAX_BYTES = 2 * 1024 * 1024
 const SEGMENT_MAX_BYTES = PENDING_OUTPUT_MAX_BYTES / 2
@@ -16,9 +17,16 @@ const emptySegment = (base: TerminalSnapshot | null = null): Segment => ({
   bytes: 0
 })
 
+const clearsScrollback = ({ base, records }: Segment, next: Segment['base'] = null): boolean =>
+  clearsNormalScreen(records, {
+    before: base?.modes.alternateScreen,
+    after: next?.modes.alternateScreen
+  })
+
 export class SessionPendingOutputBuffer {
   private older: Segment | null = null
   private newest = emptySegment()
+  private droppedClear = false
   overflowed = false
   seq = 0
 
@@ -34,6 +42,7 @@ export class SessionPendingOutputBuffer {
     pendingOutputRecords: readonly PendingOutputRecord[]
     pendingOutputSeq: number
     pendingOutputOverflowed: boolean
+    pendingOutputCleared?: boolean
   }): void {
     this.clear()
     this.newest.records = state.pendingOutputRecords.slice()
@@ -42,6 +51,14 @@ export class SessionPendingOutputBuffer {
     }
     this.seq = state.pendingOutputSeq
     this.overflowed = state.pendingOutputOverflowed
+    this.droppedClear = state.pendingOutputCleared === true
+  }
+
+  /** Whether an overflow cleared the scrollback, so rows saved before it must not come back. */
+  get overflowCleared(): boolean {
+    return (
+      this.overflowed && (this.droppedClear || this.olderClears() || clearsScrollback(this.newest))
+    )
   }
 
   record(entry: PendingOutputRecord): void {
@@ -58,6 +75,7 @@ export class SessionPendingOutputBuffer {
     }
     // Drop a whole segment: the next one starts from a known screen, never inside an escape or a color.
     this.overflowed ||= this.older !== null
+    this.droppedClear ||= this.olderClears()
     this.older = this.newest
     this.newest = emptySegment(this.readBase())
   }
@@ -76,7 +94,7 @@ export class SessionPendingOutputBuffer {
     const snapshot = includeSnapshot
       ? takeSnapshot(() => jsonBytes([this.records, releasedHeldBytes]))
       : null
-    const { records, overflowed } = this
+    const { records, overflowed, overflowCleared } = this
     const overflowTail = overflowed && wantsOverflowTail ? this.keptTail() : undefined
     this.clear()
     if (includeSnapshot || records.length > 0) {
@@ -91,6 +109,7 @@ export class SessionPendingOutputBuffer {
       ...(includeSnapshot ? { drainedRecords: records } : {}),
       seq: this.seq,
       overflowed,
+      ...(overflowed ? { overflowCleared } : {}),
       snapshot
     }
     const withTail = { ...taken, overflowTail }
@@ -102,6 +121,11 @@ export class SessionPendingOutputBuffer {
     this.older = null
     this.newest = emptySegment()
     this.overflowed = false
+    this.droppedClear = false
+  }
+
+  private olderClears(): boolean {
+    return this.older !== null && clearsScrollback(this.older, this.newest.base)
   }
 
   /** Null when the screen is too large to hold or cannot be read; that part then has no known start. */

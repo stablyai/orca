@@ -19,6 +19,7 @@ import {
   rebaseLiveOnReplay,
   replayPendingRecords
 } from './daemon-durable-history-snapshot'
+import { clearsNormalScreen } from './daemon-drained-output-screen'
 import { restoreSegments } from './daemon-history-row-join'
 
 /** The text a save builds on when the files lack some of it: the daemon keeps only the newest rows,
@@ -72,14 +73,28 @@ export function sleptScreenOfFiles(
 
 /** Some output was dropped, but the files still hold the rows from before that. */
 export async function joinLiveOnFiles(
-  files: ColdRestoreInfo | null,
+  readFiles: () => Promise<ColdRestoreInfo | null>,
   take: TakePendingOutputResult & { snapshot: TerminalSnapshot },
   sessionId: string,
   resizeModel: string | null | undefined
 ): Promise<TerminalSnapshot> {
-  const older = sleptScreenOfFiles(files, null, take)
+  if (clearsOlderRows(take)) {
+    // A copy, so a refused save does not join it to the files later.
+    return { ...take.snapshot }
+  }
+  const older = sleptScreenOfFiles(await readFiles(), null, take)
   const joined = older && (await foldOnSleptScreen(older, take, sessionId, resizeModel))
   return joined ?? take.snapshot
+}
+
+function clearsOlderRows(take: TakePendingOutputResult): boolean {
+  const { overflowed, overflowCleared, overflowTail: tail } = take
+  return (
+    overflowed &&
+    (overflowCleared ??
+      (tail !== undefined &&
+        clearsNormalScreen(tail.records, { before: tail.base.modes.alternateScreen })))
+  )
 }
 
 /** The files, then a refused save that did not include them. */
@@ -121,6 +136,9 @@ export async function foldOnSleptScreen(
   resizeModel: string | null | undefined
 ): Promise<TerminalSnapshot | null> {
   const live = take.snapshot
+  if (clearsOlderRows(take)) {
+    return { ...live, cwd: live.cwd ?? slept.cwd }
+  }
   const { DurableHistoryReplayEmulator } = await loadHeadlessEmulator()
   const emulator = new DurableHistoryReplayEmulator({
     cols: slept.cols,

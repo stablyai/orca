@@ -122,6 +122,7 @@ export class DaemonPtyCheckpointPersistence {
       return 'done'
     }
     if (take.overflowed) {
+      this.parts.needs.savedRows.delete(sessionId)
       // Dropped records leave a log gap; re-anchor with a full snapshot.
       if (
         !opts.final &&
@@ -318,7 +319,7 @@ export class DaemonPtyCheckpointPersistence {
             : take.drainedRecords === undefined || missesOutput
               ? joinsDeepFiles
                 ? await joinLiveOnFiles(
-                    await this.readFilesForHeldScreen(sessionId),
+                    () => this.readFilesForHeldScreen(sessionId),
                     { ...take, snapshot: live },
                     sessionId,
                     this.parts.historyManager.hostingResizeModel()
