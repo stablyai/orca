@@ -83,7 +83,7 @@ export function SkillUsageExampleDialog(props: {
           </DialogHeader>
         </div>
 
-        <div className="min-h-0 flex-1 overflow-y-auto scrollbar-sleek px-6">
+        <div className="min-h-14 flex-1 overflow-y-auto scrollbar-sleek px-6">
           <div className="group relative my-5 rounded-md border border-border/70 bg-editor-surface shadow-xs">
             <p className="px-3 py-3 pr-11 font-mono text-[12px] leading-relaxed text-foreground">
               <SkillUsageExamplePromptText prompt={example.prompt} slashCommand={slashCommand} />
