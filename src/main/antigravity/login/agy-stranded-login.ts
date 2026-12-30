@@ -4,14 +4,18 @@
 // other agy reads. Orca publishes that login to agy's own token file, where the fallback of an agy
 // run outside Orca leaves it and every agy finds it.
 
+import { randomUUID } from 'node:crypto'
 import type { Dirent } from 'node:fs'
-import { readdir, rm, stat, unlink, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, rename, rm, stat, unlink, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import { antigravityLoginGrant } from '../accounts/native-account-usage-schema'
 import { inCredentialFileOrder } from '../../credentials/credential-file-io'
-import { isNativeChatScratchFolderName } from '../../native-chat/conversation-files/native-chat-scratch-folder'
+import {
+  isNativeChatScratchFolderName,
+  nativeChatScratchFolderName
+} from '../../native-chat/conversation-files/native-chat-scratch-folder'
 import {
   antigravityUsesFileStoreAsync,
   createAntigravityFileCredentialBackend,
@@ -243,6 +247,22 @@ export async function publishStrandedAgyLogin(
 
 export const antigravitySessionSlotsRoot = (dataDirectory: string): string =>
   join(dataDirectory, 'agy-sessions')
+
+/** Free the chat for its next launch. An unowned slot goes through the same recovery and cleanup. */
+export function moveStrandedAgyLoginAside(folder: string, userHome: string): Promise<void> {
+  return inTurn(userHome, async () => {
+    // A recovery or account removal may have claimed the login since the failed attempt.
+    if (!(await strandedLogins([folder])).length) {
+      return
+    }
+    const root = antigravitySessionSlotsRoot(getProfileUserDataPath())
+    const spare = join(root, nativeChatScratchFolderName(randomUUID()))
+    await mkdir(root, { recursive: true, mode: 0o700 })
+    await mkdir(spare, { mode: 0o700 })
+    await writeFile(marker(spare), '', { flag: 'wx', mode: 0o600 })
+    await rename(join(folder, TOKEN_FILE), join(spare, TOKEN_FILE))
+  })
+}
 
 async function chatFolders(dataDirectory: string): Promise<string[]> {
   const slotsRoot = antigravitySessionSlotsRoot(dataDirectory)

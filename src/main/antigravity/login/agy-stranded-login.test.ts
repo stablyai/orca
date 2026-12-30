@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as FsPromises from 'node:fs/promises'
-import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { runProcess } from '@orca/process-host'
@@ -114,26 +114,28 @@ describe.skipIf(process.platform === 'win32')('a login agy moved into a chat slo
     await rm(home, { recursive: true, force: true })
   })
 
-  it.each(['strip', 'delete', 'reuse'])(
+  function denyKeychain(timedOut = false): void {
+    vi.mocked(runProcess).mockResolvedValueOnce({
+      code: 36,
+      signal: null,
+      timedOut,
+      stdout: '',
+      stderr: ''
+    })
+  }
+
+  it.each(['strip', 'delete'])(
     'keeps the only login on %s until recovery succeeds',
     async (action) => {
       await agyStrandsLoginIn('chat-c')
       const folder = slotDir('chat-c')
-      vi.mocked(runProcess).mockResolvedValueOnce({
-        code: 36,
-        signal: null,
-        timedOut: action === 'delete',
-        stdout: '',
-        stderr: ''
-      })
+      denyKeychain(action === 'delete')
       if (action === 'strip') {
         expect(await stripAntigravitySessionSlotDir(folder, home)).toBe(false)
-      } else if (action === 'delete') {
+      } else {
         await mkdir(join(folder, 'conversations'))
         await deleteAntigravitySessionSlotDir(folder, home)
         expect(await present(join(folder, 'conversations'))).toBe(false)
-      } else {
-        expect(await copyAgyLoginIntoAppDataDir(folder, home, false)).toBe('pending')
       }
       expect(await present(agyLogin())).toBe(false)
       expect(await present(slotLogin('chat-c'))).toBe(true)
@@ -143,11 +145,38 @@ describe.skipIf(process.platform === 'win32')('a login agy moved into a chat slo
     }
   )
 
+  it.each(['resume', 'API key', 'incomplete login'])(
+    'allows %s without losing a pending login',
+    async (scenario) => {
+      await agyStrandsLoginIn('chat-c')
+      const folder = slotDir('chat-c')
+      const contents = scenario === 'incomplete login' ? '{' : LOGIN
+      if (contents !== LOGIN) {
+        await writeFile(slotLogin('chat-c'), contents)
+      } else {
+        denyKeychain()
+      }
+      expect(await copyAgyLoginIntoAppDataDir(folder, home, scenario !== 'API key')).toBe(true)
+      expect(await present(slotLogin('chat-c'))).toBe(false)
+      const saved = (await readdir(slots)).filter((name) => join(slots, name) !== folder)
+      expect(saved).toHaveLength(1)
+      const file = join(slots, saved[0], 'antigravity-oauth-token')
+      expect((await readFile(file, 'utf8')) === contents).toBe(true)
+      if (contents === LOGIN) {
+        expect(await publishStrandedAgyLoginFromSlots(home, home, 'absent')).toBe(true)
+        expect((await readFile(agyLogin(), 'utf8')) === LOGIN).toBe(true)
+      }
+    }
+  )
+
   it('does not recover a deferred login after its account is removed', async () => {
     const h = harness()
     const id = (await h.service.addCurrentAccount()).activeAccountId!
     await startChat('chat-c')
     await writeFile(slotLogin('chat-c'), credential('a'), { mode: 0o600 })
+    denyKeychain()
+    await stripAntigravitySessionSlotDir(slotDir('chat-c'), home)
+    expect(await present(slotLogin('chat-c'))).toBe(true)
     h.setNative(credential('b', 2))
     await h.service.removeAccount(id)
     await stripAntigravitySessionSlotDir(slotDir('chat-c'), home)

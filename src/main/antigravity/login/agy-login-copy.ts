@@ -29,6 +29,7 @@ import {
 import { resolveAgyCopySlot } from './agy-login-copy-slot'
 import {
   markAgyLoginAbsent,
+  moveStrandedAgyLoginAside,
   publishStrandedAgyLogin,
   unmarkAgyLoginAbsent
 } from './agy-stranded-login'
@@ -134,7 +135,8 @@ export async function copyAgyLoginIntoAppDataDir(
     await sweepTemps(folder)
     // Before the copy below replaces or removes it.
     if ((await publishStrandedAgyLogin([folder], userHome, undefined, env)) === 'unpublished') {
-      return 'pending'
+      staleCopyNeedsReplacement = true
+      await moveStrandedAgyLoginAside(folder, userHome)
     }
     const keyringBypassed = google ? await antigravityUsesFileStoreAsync(env) : false
     const resolved = google
