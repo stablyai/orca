@@ -3,17 +3,17 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
   type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import type {
   Project,
   ProjectConfig,
   ProjectSecretDeclaration
-} from '../../../../../../shared/project/project-types'
+} from '#shared/project/project-types'
 import type {
   ProjectSecretBindingSummary,
   ProjectSecretCheckEntry
-} from '../../../../../../shared/project/secrets/project-secret-types'
-import type { OrcaHooks } from '../../../../../../shared/workspace-setup/orca-yaml-hook-types'
+} from '#shared/project/secrets/project-secret-types'
+import type { OrcaHooks } from '#shared/workspace-setup/orca-yaml-hook-types'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {

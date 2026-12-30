@@ -595,6 +595,8 @@
         "unavailable": "浏览器身份不可用"
       },
       "sitePermissions": {
+        "unsaved": "此更改现已生效，但无法保存。退出 Orca 后可能会丢失。",
+        "changeFailed": "无法更改此权限。请重试。",
         "allow": "允许",
         "block": "阻止",
         "search": {
@@ -1315,7 +1317,8 @@
         "title": "操作确认",
         "running": "关闭运行中的聊天或终端",
         "chat": "删除聊天",
-        "phone": "移除手机"
+        "phone": "移除手机",
+        "thread": "删除对话"
       },
       "pages": {
         "folder": "工作区文件夹",
@@ -1363,7 +1366,8 @@
           "orcaUpdates": "Orca 更新",
           "aboutTitle": "关于",
           "nest": "嵌套",
-          "nonOrca": "非 Orca"
+          "nonOrca": "非 Orca",
+          "thread": "对话"
         }
       },
       "cli": {
@@ -26092,6 +26096,7 @@
     },
     "orchestration": {
       "workerAutoClose": {
+        "changeFailed": "无法更改自动关闭设置。请重试。",
         "badgeTooltip": "编排工作者",
         "keepOpen": "保持打开",
         "badge": "工作者",
@@ -26503,6 +26508,9 @@
     }
   },
   "browser": {
+    "prompts": {
+      "answerFailed": "您的回答未能送达。请重试，或取消后重新开始。"
+    },
     "passwords": {
       "savePrompt": {
         "open": "保存密码提示",
@@ -37460,8 +37468,8 @@
     "finishedUnread": "智能体已完成 · 未读",
     "delete": "删除对话",
     "deleteTitle": "删除对话“{{title}}”？",
-    "deleteClosed": "此操作会从侧边栏移除该对话。已保存的会话和工作区文件会保留。",
-    "deleteOpen": "此操作会关闭窗格，停止正在运行的智能体，并从侧边栏移除该对话。已保存的会话和工作区文件会保留。",
+    "deleteClosed": "从侧边栏移除。已保存的会话和文件会保留。",
+    "deleteOpen": "关闭窗格并停止正在运行的智能体。已保存的会话和文件会保留。",
     "changed": "对话已更改，请重试。",
     "stopUnconfirmed": "无法确认智能体是否已停止。请再次选择“删除对话”。",
     "closeError": "无法关闭对话。",
@@ -37470,8 +37478,9 @@
     "deleteCountMenu": "删除 {{count}} 个对话",
     "deleteCount": "删除 {{count}} 个对话",
     "deleteCountTitle": "删除 {{count}} 个对话？",
-    "deleteWorkspace": "这会关闭所有标签页，停止正在运行的任务，并丢弃未发送的消息。已保存的会话记录会保留。",
-    "filesKept": "在此创建的文件会保留。",
+    "deleteWorkspace": "关闭标签页并停止正在运行的任务。已保存的会话会保留。",
+    "deleteWorkspaceUnknownDrafts": "关闭标签页、停止正在运行的任务并丢弃未发送的消息。已保存的会话会保留。",
+    "filesKept": "文件会保留。",
     "showFiles": "显示文件",
     "filesStayOnHost": "{{hosts}} 上的文件会保留。",
     "doneError": "无法保存对话状态。",

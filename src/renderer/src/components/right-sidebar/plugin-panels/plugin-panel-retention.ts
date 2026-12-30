@@ -1,4 +1,4 @@
-import { isPluginPanelTabKey } from '../../../../../shared/plugins/frames/plugin-tab-key'
+import { isPluginPanelTabKey } from '#shared/plugins/frames/plugin-tab-key'
 
 /**
  * Which plugin panels stay mounted in a window: the shown one, plus a few hidden ones whose

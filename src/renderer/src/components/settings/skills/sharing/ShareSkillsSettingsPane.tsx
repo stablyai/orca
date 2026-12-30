@@ -16,10 +16,10 @@ import {
 } from '../../host-scope/use-host-setting'
 import { useLocalHostRename } from '@/runtime/hosts/display/saved-host-name'
 import { usePickedSettingsHostName } from '../../host-scope/setting-scope-label'
-import { getLocalExecutionHostLabel } from '../../../../../../shared/execution-host/execution-host'
+import { getLocalExecutionHostLabel } from '#shared/execution-host/execution-host'
 import { appStoreActions } from '@/store/actions'
 import { useOrcaTeamFeatureBlocked } from '@/lib/orca-team-policy'
-import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../../../../../shared/orca-profiles/orca-cloud-team-policy'
+import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '#shared/orca-profiles/orca-cloud-team-policy'
 
 type HowToStep = { key: string; title: string; description: string }
 

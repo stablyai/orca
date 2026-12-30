@@ -10,7 +10,7 @@ import {
 import {
   beginWorkspaceCleanupRemovalSnapshotPruneBatch,
   finishWorkspaceCleanupRemovalSnapshotPruneBatch
-} from '../../workspaces/cleanup/workspace-cleanup-removal-snapshot-prune'
+} from '../cleanup/workspace-cleanup-removal-snapshot-prune'
 import { getRepoExecutionHostId, toSshExecutionHostId } from '#shared/execution-host/execution-host'
 import { hostWorktreeTarget } from '#shared/worktree/host-qualified-identity'
 import { isRuntimeOwnedSshTarget } from '../../ssh/targets/ssh-target-runtime-ownership'

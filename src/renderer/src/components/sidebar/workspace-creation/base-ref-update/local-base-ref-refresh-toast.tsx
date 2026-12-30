@@ -24,10 +24,10 @@ import {
   retireLocalBaseRefToast
 } from './local-base-ref-toast-lifecycle'
 import type { AppState } from '@/store/types'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { LocalBaseRefRefreshResult } from '../../../../../../shared/worktree/base-refs/base-ref-drift-types'
-import type { Worktree } from '../../../../../../shared/worktree/types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { LocalBaseRefRefreshResult } from '#shared/worktree/base-refs/base-ref-drift-types'
+import type { Worktree } from '#shared/worktree/types'
 
 export function localBaseRefRefreshFailureDetail(result: LocalBaseRefRefreshResult): string {
   const ownerWorktreePath = result.ownerWorktreePath?.trim()

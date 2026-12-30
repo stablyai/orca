@@ -8,7 +8,7 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   normalizeUsagePercentageDisplay,
   type UsagePercentageDisplay
-} from '../../../../../shared/agent-usage/display/usage-percentage-display'
+} from '#shared/agent-usage/display/usage-percentage-display'
 import { formatBareUsagePercentage } from './usage-percentage-label'
 import { usageFill, type UsageBarTone } from './usage-health-tone'
 import { appStoreActions } from '@/store/actions'

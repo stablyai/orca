@@ -1,4 +1,4 @@
-export const SIDEBAR_SCROLL_HAIRLINE_THRESHOLD = 2
+const SIDEBAR_SCROLL_HAIRLINE_THRESHOLD = 2
 
 export function isSidebarHeaderScrolled(offsetY: number): boolean {
   return offsetY > SIDEBAR_SCROLL_HAIRLINE_THRESHOLD

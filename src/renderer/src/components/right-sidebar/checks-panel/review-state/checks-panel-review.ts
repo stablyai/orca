@@ -1,11 +1,11 @@
-import type { PRInfo } from '../../../../../../shared/github/pull-requests/pull-request-types'
+import type { PRInfo } from '#shared/github/pull-requests/pull-request-types'
 import type {
   HostedReviewInfo,
   HostedReviewInfo as ChecksPanelReview,
   HostedReviewProvider
-} from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
-import { hostedReviewInfoFromGitHubPRInfo as gitHubPRToChecksPanelReview } from '../../../../../../shared/source-control/hosted-review/hosted-review-github'
-import { isGitHubPRSuppressed } from '../../../../../../shared/worktree/hosted-review/github-pr-suppression'
+} from '#shared/source-control/hosted-review/hosted-review-contracts'
+import { hostedReviewInfoFromGitHubPRInfo as gitHubPRToChecksPanelReview } from '#shared/source-control/hosted-review/hosted-review-github'
+import { isGitHubPRSuppressed } from '#shared/worktree/hosted-review/github-pr-suppression'
 
 export type ChecksPanelReviewSelectionInput = {
   hostedReview: HostedReviewInfo | null | undefined
