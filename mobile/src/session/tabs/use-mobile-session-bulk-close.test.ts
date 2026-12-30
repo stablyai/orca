@@ -12,10 +12,10 @@ type Scope = Parameters<typeof useMobileSessionBulkClose>[0]
 
 const UNREADABLE = "Couldn't read the OpenCode account"
 const REMOVED = "OpenCode account removed\nThis terminal's conversation was deleted with it."
-const refused = (message: string, data?: unknown): RpcResponse => ({
+const refused = (message: string): RpcResponse => ({
   id: 'activate',
   ok: false,
-  error: { code: 'runtime_error', message, data },
+  error: { code: 'runtime_error', message },
   _meta: { runtimeId: 'host' }
 })
 const pending: MobileSessionTab = {
@@ -102,8 +102,8 @@ it('starts a refused terminal once per tap, whatever a reconnect or a late answe
   expect(answers).toHaveLength(3)
   await answer(1, refused(UNREADABLE))
   expect(reason()).toBeNull()
-  await answer(2, refused(REMOVED, { final: true }))
-  expect(screen?.pendingTerminalAccountRefusal).toMatchObject({ reason: 'removed', final: true })
+  await answer(2, refused(REMOVED))
+  expect(reason()).toBe('removed')
 
   // Started elsewhere, then asleep again: the old refusal is over.
   await show('connected', { ...pending, terminal: 'term-1' })

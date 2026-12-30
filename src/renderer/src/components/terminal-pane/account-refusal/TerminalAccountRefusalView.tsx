@@ -68,7 +68,7 @@ export function TerminalAccountRefusalView({
               "This terminal's conversation was deleted with it."
             )}
           </p>
-        ) : refusal.final ? null : (
+        ) : (
           <Button
             ref={buttonRef}
             className="mt-5"

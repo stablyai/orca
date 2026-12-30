@@ -72,7 +72,7 @@ export type RestoredPaneStartPorts = {
   hasResumeRecord?: (pane: RestoredPane) => boolean
   /** Main shows the pane held: a newer build's terminal service may still run it. */
   isHeld?: (pane: RestoredPane, boundPtyId: string | undefined) => boolean
-  /** Main retained this pane exited, or its refused first start final, until an explicit Restart. */
+  /** Main retained this pane in the exited state until an explicit Restart. */
   isExited?: (pane: RestoredPane, boundPtyId: string | undefined) => boolean
   /** Shows the pane starting, before any await, so no view starts it too. */
   starting?: (pane: RestoredPane) => void

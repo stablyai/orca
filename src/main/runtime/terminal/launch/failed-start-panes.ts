@@ -2,7 +2,7 @@
 import { allocateTerminalPaneIdentity } from '../identity/runtime-terminal-pane-identity'
 import { PaneOwnerContentionError } from '../../../providers/pty/pane-owner-contention-error'
 import { isHostShuttingDown } from '../../../host/host-shutdown-state'
-import { firstStartFailure, paneStartFailure } from '../surface/pane-start-statuses'
+import { paneStartFailure } from '../surface/pane-start-statuses'
 import type { TerminalCreateOptions } from './terminal-create-options'
 import type { RuntimeTerminalCreate } from '#shared/terminal/runtime/runtime-terminal-create-contract'
 import {
@@ -76,7 +76,7 @@ export class FailedStartPanes {
   private async keep(
     worktreeSelector: string,
     pane: FailedStartPane,
-    { title, wslUserAct, startFailureShown, resumesSleepingRecord }: TerminalCreateOptions,
+    { title, wslUserAct, startFailureShown }: TerminalCreateOptions,
     error: unknown,
     ...evidence: TerminalWorkspaceCreationEvidence
   ): Promise<void> {
@@ -98,10 +98,7 @@ export class FailedStartPanes {
     const reply = await this.host.applyLayoutCommand(title ? { ...create, title } : create)
     // `tab_exists`: the start wrote this pane before failing and kept it.
     if (reply.ok || reply.code === 'tab_exists') {
-      this.paneStarts.startStatuses.set(
-        `${pane.tabId}:${pane.leafId}`,
-        resumesSleepingRecord ? paneStartFailure(shown) : firstStartFailure(shown)
-      )
+      this.paneStarts.startStatuses.set(`${pane.tabId}:${pane.leafId}`, paneStartFailure(shown))
     }
   }
 }

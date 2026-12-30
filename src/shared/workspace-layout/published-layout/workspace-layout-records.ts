@@ -73,7 +73,6 @@ export function splitPublishedLayout(layout: PublishedWorkspaceLayout): Publishe
           ptyGeneration: _ptyGeneration,
           status: _status,
           statusReason: _statusReason,
-          startFinal: _startFinal,
           exitCode: _exitCode,
           resumeOutcome: _resumeOutcome,
           launchStatus: _launchStatus,

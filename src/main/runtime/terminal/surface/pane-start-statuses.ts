@@ -9,17 +9,10 @@ import type {
   PaneStartStatus,
   PublishedWorkspaceLayout
 } from '#shared/workspace-layout/published-layout/workspace-layout-published'
-import { DataAccountError } from '#shared/agent-launch/environment/managed-data-account-resume'
 import { errorMessage } from '#shared/errors/error-message'
 import { bindingOf, PaneLiveFacts } from './pane-live-facts'
 
-export type PaneStartFact = {
-  status: PaneStartStatus
-  reason?: string
-  exitCode?: number
-  /** A refused first start: no saved record can repeat it. */
-  final?: true
-}
+export type PaneStartFact = { status: PaneStartStatus; reason?: string; exitCode?: number }
 
 /** A pane's start status, given the pane's current binding (`bindingOf`). */
 export type PaneStartFactOf = (paneKey: string, binding: string) => PaneStartFact | null
@@ -178,7 +171,6 @@ export function withPaneStartFacts(
                       ...pane,
                       ...(fact.status ? { status: fact.status } : {}),
                       ...(fact.reason ? { statusReason: fact.reason } : {}),
-                      ...(fact.final ? { startFinal: true as const } : {}),
                       ...(fact.exitCode !== undefined ? { exitCode: fact.exitCode } : {}),
                       ...(fact.resumeOutcome ? { resumeOutcome: fact.resumeOutcome } : {}),
                       ...(fact.launchStatus ? { launchStatus: fact.launchStatus } : {})
@@ -200,12 +192,6 @@ export function isPaneStartHeld(
   newerDaemonHolding: boolean
 ): boolean {
   return newerDaemonHolding && statuses.peekBoundTo(paneKey, boundPtyId)?.status === 'held'
-}
-
-/** A pane's first start that threw: an account refusal is final, since nothing saved repeats it. */
-export function firstStartFailure(error: unknown, automatic = false): PaneStartFact {
-  const failure = paneStartFailure(error, automatic)
-  return error instanceof DataAccountError ? { ...failure, final: true } : failure
 }
 
 /** A start that threw: held when a newer build's terminal service may still run it, asleep when the

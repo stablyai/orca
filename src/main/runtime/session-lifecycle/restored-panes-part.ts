@@ -163,9 +163,7 @@ export class RestoredPanesPart implements RestoredPanes {
       hasResumeRecord: (pane) =>
         storedPaneResumeRecordIn(sessions.getWorkspaceSessionForWorktree(pane.worktreeId), pane),
       isHeld: (pane, bound) => paneStarts.isHeld(keyOf(pane), bound),
-      isExited: (pane, bound) =>
-        paneStarts.isExited(keyOf(pane), bound) ||
-        paneStarts.startStatuses.peek(keyOf(pane))?.final === true,
+      isExited: (pane, bound) => paneStarts.isExited(keyOf(pane), bound),
       starting: (pane) => paneStarts.showRestored(keyOf(pane), 'starting'),
       failed: (pane, error, { automatic }) =>
         paneStarts.showRestored(keyOf(pane), { failed: error, automatic }),

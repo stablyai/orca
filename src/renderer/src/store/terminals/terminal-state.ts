@@ -153,12 +153,7 @@ export type TerminalState = {
 }
 export type TerminalSlice = TerminalState & TerminalActions & PairedTerminalTabCloseIntentSlice
 
-export type TerminalPaneStart = {
-  status: PaneStartStatus
-  reason?: string
-  exitCode?: number
-  final?: true
-}
+export type TerminalPaneStart = { status: PaneStartStatus; reason?: string; exitCode?: number }
 /** `ptyGeneration` tells two starts under one terminal id apart (a daemon session id is reused). */
 export type TerminalPaneLaunchStatus = { ptyId: string; status: PaneLaunchStatus }
 

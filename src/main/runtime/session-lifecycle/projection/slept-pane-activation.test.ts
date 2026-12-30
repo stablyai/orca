@@ -188,58 +188,6 @@ describe('a start its account refuses', () => {
     env: expect.objectContaining(agentEnv)
   })
 
-  it('never turns a refused conversation from history into a shell, and opens it again once readable', async () => {
-    const { runtime, spawn, nextSpawns } = await headlessServerWithOnePane()
-    const { layout, launches, records, tabEdits, tabs } = runtime.parts
-    const leafId = '33333333-3333-4333-8333-333333333331'
-    const open = (tabId: string) =>
-      launches.createTerminal(`id:${WORKTREE_ID}`, {
-        tabId,
-        leafId,
-        keepPaneOnStartFailure: true,
-        command: 'opencode --session ses_refused',
-        env: agentEnv,
-        launchAgent: 'opencode',
-        launchConfig: { agentArgs: '', agentEnv },
-        resumeProviderSession: providerSession
-      })
-    const startPane = () =>
-      layout.applyLayoutCommand({
-        type: 'startPane',
-        workspace: WORKTREE_ID,
-        tabId: 'history-1',
-        paneKey: `history-1:${leafId}`
-      })
-    nextSpawns.push({ error: new DataAccountError('opencode', 'unreadable') })
-    await expect(open('history-1')).rejects.toMatchObject({ reason: 'unreadable' })
-    const starts = spawn.mock.calls.length
-    expect(records.paneStarts.startStatuses.peek(`history-1:${leafId}`)).toEqual({
-      status: 'failed',
-      reason: "Couldn't read the OpenCode account",
-      final: true
-    })
-
-    tabs.hydrateHeadlessMobileSessionTabsFromWorkspaceSession(WORKTREE_ID, { force: true })
-    // Neither a phone opening the tab nor a window asking for the pane starts anything.
-    await expect(
-      tabEdits.activateMobileSessionTab(`id:${WORKTREE_ID}`, 'history-1', leafId, {
-        person: 'owner',
-        intent: 'user'
-      })
-    ).rejects.toMatchObject({ reason: 'unreadable', data: { final: true } })
-    await startPane()
-    await layout.applyLayoutCommand({
-      type: 'closeTabs',
-      workspace: WORKTREE_ID,
-      tabIds: ['history-1']
-    })
-    expect(await startPane()).toMatchObject({ ok: false, code: 'pane_not_found' })
-    expect(spawn).toHaveBeenCalledTimes(starts)
-
-    await open('history-2')
-    expect(spawn.mock.calls.slice(starts)).toEqual([[asAsked]])
-  })
-
   it('starts a refused sleeping conversation again on its own account', async () => {
     const { runtime, sessions, spawn, nextSpawns, created, activate } =
       await headlessServerWithOnePane()
@@ -265,13 +213,7 @@ describe('a start its account refuses', () => {
     })
     const starts = spawn.mock.calls.length
     nextSpawns.push({ error: new DataAccountError('opencode', 'unreadable') })
-    const refused: DataAccountError = await activate('user').then(
-      () => expect.unreachable(),
-      (error) => error
-    )
-    expect(refused).toMatchObject({ reason: 'unreadable' })
-    expect(refused.data).toBeUndefined()
-    expect(runtime.startStatusOf(paneKey)?.final).toBeUndefined()
+    await expect(activate('user')).rejects.toMatchObject({ reason: 'unreadable' })
 
     await activate('user')
     expect(spawn.mock.calls.slice(starts)).toEqual([[asAsked], [asAsked]])
