@@ -1,6 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { PrioritySemaphore } from '#shared/concurrency/priority-semaphore'
-import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 import type {
   BrowserImportFolderPreview,
   BrowserImportPreview
@@ -14,11 +13,12 @@ import {
 } from '@/lib/browser/cookies/browser-data-import-model'
 import { useAppStore } from '@/store/index'
 import { appStoreActions } from '@/store/actions'
-import { useAppStoreFieldsWhen, useAppStoreKey } from '@/store/use-app-store-keys'
-import { getBrowserSettingsHostId } from '@/store/slices/browser/hosts/browser-host-state'
-import { pageCookieImportHostId } from '@/store/slices/browser/profiles/browser-page-cookie-import-route'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '#shared/orca-profiles/orca-cloud-team-policy'
 import type { BrowserDataImportDialogProps } from './BrowserDataImportDialog'
+
+// Settings switches to a fallback host before the store has cleared the old browser list.
+export const BrowserImportHostReady = createContext(true)
 
 const EMPTY_BROWSERS: readonly DetectedImportBrowser[] = []
 
@@ -46,24 +46,13 @@ function useInstalledSources(
   {
     detectedBrowsers: propBrowsers,
     detectedBrowsersLoaded: propLoaded,
-    destinationRoute,
     onFetchDetectedBrowsers
   }: BrowserDataImportDialogProps,
   cookiesOnlyRemote: boolean
 ) {
   const mountedRef = useMountedRef()
-  const settingsHostId = useAppStoreFieldsWhen(
-    !propBrowsers,
-    ['browserSessionHostIdOverride', 'settings'],
-    getBrowserSettingsHostId,
-    null
-  )
-  // When a host disappears, Settings renders the fallback before updating its store.
-  const targetHostId =
-    destinationRoute?.kind === 'remote-runtime'
-      ? toRuntimeExecutionHostId(destinationRoute.environmentId)
-      : pageCookieImportHostId(destinationRoute)
-  const ready = !settingsHostId || !targetHostId || settingsHostId === targetHostId
+  const hostReady = useContext(BrowserImportHostReady)
+  const ready = propBrowsers !== undefined || hostReady
   const storeBrowsers = useAppStoreKey('detectedBrowsers', (detectedBrowsers) =>
     propBrowsers || !ready ? null : detectedBrowsers
   )
@@ -92,14 +81,10 @@ function useInstalledSources(
     await appStoreActions.fetchDetectedBrowsers()
     // Settling without a result means the search itself never ran.
     const state = useAppStore.getState()
-    if (
-      mountedRef.current &&
-      settingsHostId === getBrowserSettingsHostId(state) &&
-      !state.detectedBrowsersLoaded
-    ) {
+    if (mountedRef.current && !state.detectedBrowsersLoaded) {
       setSearchFailed(true)
     }
-  }, [mountedRef, settingsHostId])
+  }, [mountedRef])
 
   useEffect(() => {
     if (ready) {
@@ -112,7 +97,7 @@ function useInstalledSources(
     detectedBrowsers,
     sourceMachine,
     detectedBrowsersLoaded,
-    searchFailed,
+    searchFailed: ready && searchFailed,
     searchForBrowsers
   }
 }
