@@ -1,7 +1,7 @@
 /** Match whole title tokens so cwd paths and hyphenated names cannot classify as another agent. */
 
 // OSC inference uses a narrow name set to avoid shell-title false positives from short names such as amp; telemetry uses explicit launch/session facts.
-export const AGENT_NAMES = [
+const AGENT_NAMES = [
   'claude',
   'openclaude',
   'codex',
@@ -24,7 +24,7 @@ export const AGENT_NAMES = [
 // Allow Windows launcher suffixes such as openclaude.exe while rejecting arbitrary dotted paths.
 const WINDOWS_EXECUTABLE_SUFFIX_RE = String.raw`(?:\.(?:exe|cmd|bat|ps1))`
 
-export function buildAgentNameRe(name: string): RegExp {
+function buildAgentNameRe(name: string): RegExp {
   return new RegExp(
     `(?:^|[^\\w./\\\\-])${name}(?:${WINDOWS_EXECUTABLE_SUFFIX_RE})?(?![\\w./\\\\-])`,
     'i'

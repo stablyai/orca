@@ -117,7 +117,7 @@ export type TerminalDocumentBuffer = {
 
 export type TerminalDocumentTheme = Record<string, string>
 
-export type TerminalDocumentTerminalOptions = {
+type TerminalDocumentTerminalOptions = {
   theme: TerminalDocumentTheme
   minimumContrastRatio: number
   fontSize: number

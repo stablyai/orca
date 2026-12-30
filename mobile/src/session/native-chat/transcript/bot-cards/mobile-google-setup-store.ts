@@ -16,7 +16,7 @@ import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import { googleSetupAnswer, googleSetupRead } from './mobile-bot-card-operations'
 import { createListenerSet } from '../../../../../../src/shared/collections/listener-set'
 
-export type MobileGoogleSetup = { run: GoogleSetupRun | null; blocker: GoogleSetupBlocker | null }
+type MobileGoogleSetup = { run: GoogleSetupRun | null; blocker: GoogleSetupBlocker | null }
 
 type Reading = { run: GoogleSetupRun | null; blocker?: unknown }
 

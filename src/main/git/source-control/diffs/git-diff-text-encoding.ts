@@ -1,6 +1,6 @@
 import { isAscii, isUtf8 } from 'node:buffer'
 import { setImmediate } from 'node:timers/promises'
-import type { GitDiffEncodingOptions } from '../../../../shared/git/diff/git-diff-encoding'
+import type { GitDiffEncodingOptions } from '#shared/git/diff/git-diff-encoding'
 import { decodeLegacySingleByteCodepage } from './legacy-single-byte-codepages'
 import { Windows949Decoder } from './windows-949'
 

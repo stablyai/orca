@@ -27,7 +27,7 @@ import {
   BRIDGE_TERMINAL_KEY_RAIL_GRANT
 } from '../native-capabilities/bridge-terminal-key'
 
-export type BridgeNotifyName = Extract<BridgeClientMessage, { type: 'notify' }>['name']
+type BridgeNotifyName = Extract<BridgeClientMessage, { type: 'notify' }>['name']
 
 // Require a row for every notify name; a string-keyed table would let missing rows act as ungated capabilities.
 // Names and grants differ: navigate-back uses navigate, while native.haptics.trigger uses haptics. Protocol-owned document reports remain ungated.

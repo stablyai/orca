@@ -5,10 +5,10 @@ import {
   useAgentCliUpdate,
   type AgentCliUpdateView
 } from '@/components/agent-cli-update/use-agent-cli-update'
-import { isAgentCliUpdateAgent } from '../../../../../shared/agent-launch/installation/agent-cli-update'
+import { isAgentCliUpdateAgent } from '#shared/agent-launch/installation/agent-cli-update'
 import { modelCliUpdateFacts } from '#shared/native-chat/input/session-options/native-chat-model-cli-update'
-import type { SessionOptionsCliUpdate } from '../../../../../shared/native-chat/input/native-chat-session-options'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { SessionOptionsCliUpdate } from '#shared/native-chat/input/native-chat-session-options'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import type { NativeChatHostSetup } from './native-chat-host-setup'
 import { AgentCliUpdateFailedChip } from '@/components/agent-cli-update/AgentCliUpdateFailedChip'
 import type { NativeChatComposerNotice } from '../composer/controls/native-chat-composer-notice'

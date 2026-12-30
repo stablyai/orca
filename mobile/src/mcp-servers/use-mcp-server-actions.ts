@@ -30,7 +30,7 @@ import { showMcpAppliesToast, type McpToastAction } from './mcp-server-stale-toa
 
 export { mcpAgentName }
 
-export type McpConfirm = {
+type McpConfirm = {
   title: string
   message: string
   confirmLabel: string

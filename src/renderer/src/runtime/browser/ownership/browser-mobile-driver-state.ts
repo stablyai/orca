@@ -1,6 +1,6 @@
 import { useRef, useSyncExternalStore } from 'react'
 import { recomputeOn } from '@/lib/recompute-on'
-import type { RuntimeTerminalDriverState } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeTerminalDriverState } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   getBrowserDriverSnapshot,
   getBrowserMobileDrivenPageIds,

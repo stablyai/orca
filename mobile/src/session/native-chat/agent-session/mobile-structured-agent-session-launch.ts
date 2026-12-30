@@ -69,7 +69,7 @@ type CreateSource = {
 
 /** What createSupport is asked about resuming: whether another terminal still runs it, apart from
  *  the panes the phone closes first. */
-export type MobileStructuredResumePreflight = {
+type MobileStructuredResumePreflight = {
   providerSessionId: string
   closingPaneKeys?: string[]
 }

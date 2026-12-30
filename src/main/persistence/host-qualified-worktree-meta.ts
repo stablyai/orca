@@ -2,21 +2,21 @@ import { noteWorkspaceRemovedInOrca } from '../workspaces/removal/workspaces-rem
 import {
   createRepoRowExecutionHostLookup,
   type RepoRowExecutionHostLookup
-} from '../../shared/execution-host/worktree-execution-host-resolution'
+} from '#shared/execution-host/worktree-execution-host-resolution'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../shared/execution-host/execution-host'
-import { isLocalOnlyWorktreeMetaId } from '../../shared/worktree/metadata/local-only-worktree-meta-ids'
-import type { Repo } from '../../shared/repository/repo-types'
-import type { WorktreeMeta } from '../../shared/worktree/meta-types'
-import { getRepoIdFromWorktreeId } from '../../shared/worktree/id'
-import { WORKTREE_ID_SEPARATOR } from '../../shared/terminal/pty/lifecycle/pty-session-id-format'
+} from '#shared/execution-host/execution-host'
+import { isLocalOnlyWorktreeMetaId } from '#shared/worktree/metadata/local-only-worktree-meta-ids'
+import type { Repo } from '#shared/repository/repo-types'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
+import { WORKTREE_ID_SEPARATOR } from '#shared/terminal/pty/lifecycle/pty-session-id-format'
 import {
   hostWorktreeTarget,
   type HostWorktreeTarget
-} from '../../shared/worktree/host-qualified-identity'
+} from '#shared/worktree/host-qualified-identity'
 
 /** Partial listing stores may lack host accessors; real Stores always provide them. */
 export type HostQualifiedWorktreeMetaStore = {

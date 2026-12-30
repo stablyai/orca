@@ -47,7 +47,7 @@ function closeFailureMessage(error?: RpcFailure['error']): string {
 }
 
 /** The tab to open when `closing` goes: the first one to its right outside `closingTogether`, else to its left. */
-export function mobileSessionCloseLanding(
+function mobileSessionCloseLanding(
   tabs: readonly MobileSessionTab[],
   closing: string,
   closingTogether: readonly string[]

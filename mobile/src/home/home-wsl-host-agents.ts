@@ -152,7 +152,7 @@ type Added = {
 }
 
 /** The phone's direct pairings by host, and each host's connection state. */
-export type HomeDirectPairings = {
+type HomeDirectPairings = {
   pairings: ReadonlyMap<string, DirectPairing>
   hostStates: Readonly<Record<string, ConnectionState>>
 }

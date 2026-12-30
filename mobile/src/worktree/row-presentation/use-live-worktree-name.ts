@@ -27,7 +27,7 @@ type Params = {
   worktreeId: string
 }
 
-export type LiveWorktreeName = {
+type LiveWorktreeName = {
   name: string
   /** Where the worktree lives on its host; null until the host's record arrives. */
   path: string | null

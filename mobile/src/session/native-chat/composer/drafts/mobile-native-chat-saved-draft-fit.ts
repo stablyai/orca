@@ -357,13 +357,13 @@ function categorizeDraftsForFit(
   }
 }
 
-export type FitSavedDraftsContext = {
+type FitSavedDraftsContext = {
   persisted?: ReadonlyMap<string, MobileNativeChatSavedDraft>
   unmigratedLegacy?: ReadonlyMap<string, MobileNativeChatSavedDraft>
   clearedText?: ReadonlySet<string>
 }
 
-export type FitSavedDraftsResult<Encoded> = {
+type FitSavedDraftsResult<Encoded> = {
   encoded: Encoded
   kept: Map<string, MobileNativeChatSavedDraft>
   omittedText: Set<string>
