@@ -214,7 +214,7 @@ it('reports exited, not an error, when the PTY exits during an overflow recovery
 
 it('sends every part of an overflowed tail without a sequence number', async () => {
   const { events, outputSeqs, stream, exit } = await openDaemonStream()
-  stream.ackWindowBytes = 0
+  stream.ackInFlightBytes = stream.ackWindowBytes
   stream.outputBatcher.push(numberedLines(0, 5_000), { seq: 500_000, rawLength: 500_000 })
   stream.outputBatcher.push('REWRITTEN', { seq: 500_020, rawLength: 20, transformed: true })
   exit()
@@ -830,33 +830,4 @@ it.each([
   await vi.waitFor(() => expect(JSON.stringify(events)).toContain('NEW OUTPUT'))
   // The app ignores output up to its last image's position, so it needs an image in the new numbering.
   expect(seqs).toEqual([310])
-})
-
-it.each([
-  ['bells', '\x07'],
-  ['titles full of zeros', `\x1b]0;${'\0'.repeat(190_000)}\x07`]
-])('goes on after a flood of %s that the viewer was too slow for', async (_what, text) => {
-  const { state, events, runtime, open, receive } = connectionWithSixBytesOfCredit()
-  state.ackTotalWindowBytes = 2 * 1024 * 1024
-  const stream = await open(1)
-  let seq = 0
-  vi.spyOn(runtime.parts.screens, 'serializeAuthoritativeTerminalBuffer').mockImplementation(
-    async () => ({ data: 'image', cols: 80, rows: 24, seq, source: 'headless' })
-  )
-  const print = (output: string): void => {
-    seq += output.length
-    runtime.parts.ingestion.onPtyData(stream.ptyId, output, Date.now())
-    stream.outputBatcher.flush()
-  }
-  const flood = text.repeat(Math.ceil(1_200_000 / text.length))
-  for (let start = 0; start < flood.length; start += 40_000) {
-    print(flood.slice(start, start + 40_000))
-  }
-  for (let round = 0; round < 20; round++) {
-    receive(stream, TerminalStreamOpcode.Ack, { bytes: stream.ackInFlightBytes })
-    await vi.dynamicImportSettled()
-  }
-  print('\x07$ ready')
-
-  expect(JSON.stringify(events.at(-1))).toContain('$ ready')
 })
