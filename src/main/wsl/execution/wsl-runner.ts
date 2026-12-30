@@ -17,6 +17,7 @@ import { isWslHostFailureExitCode } from './wsl-process-failure'
 import { mayStartWslExec } from '../discovery/wsl-background-exec-gate'
 import { signalWslDistroLaunched } from '../discovery/wsl-distro-launch-signal'
 import {
+  doubtWslDistroRunning,
   recordWslDistroMayHaveStopped,
   wslDistroMayHaveStoppedAt
 } from '../discovery/wsl-distro-stop-window'
@@ -218,7 +219,7 @@ function notStartedResult(environmentResolved: boolean, timedOut = false): WslRe
 
 function noteWslRunOutcome(
   distro: string | undefined,
-  result: { code: number | null; timedOut: boolean },
+  result: { code: number | null; timedOut: boolean; stdout: string; stderr: string },
   aborted: boolean,
   runStartedAt: number
 ): void {
@@ -240,6 +241,9 @@ function noteWslRunOutcome(
       noteActiveWslUserActLaunched(effective)
     }
     return
+  }
+  if (effective && result.code !== 0 && !result.stdout && !result.stderr) {
+    doubtWslDistroRunning(effective)
   }
   if (!effective || wslDistroMayHaveStoppedAt(effective) < runStartedAt) {
     // Any run starts its distro; a background gate must stop holding "stopped" for it.

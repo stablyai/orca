@@ -4,26 +4,26 @@ import { AgentDefaultArgsInput } from './launch-settings/AgentLaunchDefaultsEdit
 import { AgentPermissionMenu } from './launch-settings/AgentPermissionMenu'
 import { agentModelChoiceChips } from './launch-settings/agent-model-choice-chips'
 import { agentLaunchSetupState } from './agent-launch-setup-state'
-import { getAgentSessionOptionLaunchCatalog } from '../../../../shared/agent-session/options/agent-session-option-catalog'
-import { agentPickerPanelArguments } from '../../../../shared/agent-launch/picker/agent-launch-picker-arguments'
+import { getAgentSessionOptionLaunchCatalog } from '#shared/agent-session/options/agent-session-option-catalog'
+import { agentPickerPanelArguments } from '#shared/agent-launch/picker/agent-launch-picker-arguments'
 import {
   agentPickerArgumentsKnown,
   currentAgentPickerDraft
-} from '../../../../shared/agent-launch/picker/agent-launch-picker-authority'
+} from '#shared/agent-launch/picker/agent-launch-picker-authority'
 import {
   agentPickerEntryOptions,
   agentPickerPermissions
-} from '../../../../shared/agent-launch/picker/agent-launch-picker-catalog'
+} from '#shared/agent-launch/picker/agent-launch-picker-catalog'
 import {
   acceptAgentPickerArguments,
   applyAgentPickerEdit,
   type AgentPickerEdit
-} from '../../../../shared/agent-launch/picker/agent-launch-picker-edits'
+} from '#shared/agent-launch/picker/agent-launch-picker-edits'
 import type {
   AgentPickerDraft,
   AgentPickerEntry,
   AgentPickerSurface
-} from '../../../../shared/agent-launch/picker/agent-launch-picker'
+} from '#shared/agent-launch/picker/agent-launch-picker'
 
 function agentLaunchArgumentsNote(
   label: string,

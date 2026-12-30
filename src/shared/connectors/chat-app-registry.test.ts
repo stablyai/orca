@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { botConnectedChatApps, explicitRefSourceOf } from './chat-app-registry'
 import { listsTeams } from '#shared/connector-cloud-features'
 
@@ -29,11 +29,24 @@ describe('explicitRefSourceOf URL host matching', () => {
     )
   })
 
-  it('leaves a search for a title that begins like a plugin alone', () => {
-    expect(['plugin: auth', 'plugin:releases', 'telegram:1:2'].map(explicitRefSourceOf)).toEqual([
-      null,
-      null,
-      'telegram'
+  const account = 'plugin:acme.my-app/my-app//Team notes'
+  const titles = ['plugin: auth', 'plugin:releases', account, `${account}: draft`]
+  titles.push(`${account}:room:group/extra`, `${account}:draft:workspace`)
+  const places = [`${account}:room%3A1:group`, `${account}:workspace`]
+  afterEach(() => vi.unstubAllGlobals())
+
+  it.each([
+    ['off', null],
+    ['main', 'plugin']
+  ])('leaves a search for a title alone, with chat app plugins %s', async (mode, source) => {
+    vi.resetModules()
+    vi.stubGlobal('ORCA_CHAT_APP_PLUGINS', mode)
+    const { explicitRefSourceOf: sourceOf } = await import('./chat-app-registry')
+    expect(titles.map(sourceOf)).toEqual(titles.map(() => null))
+    expect(places.map(sourceOf)).toEqual([source, source])
+    expect(['telegram:1:2', 'plugin:a/b//c:room:group'].map(sourceOf)).toEqual([
+      'telegram',
+      'plugin'
     ])
   })
 })
