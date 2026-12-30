@@ -6,6 +6,8 @@ import { buildMarkdownExportHtml } from './markdown-export-html'
 import { holdLocalImageUrl } from '../../document-images/local-image-cache-pinning'
 import { pinMermaidColors } from '../../../../../../shared/document-preview/mermaid-diagram'
 import { errorMessage } from '../../../../../../shared/errors/error-message'
+import { MARKDOWN_PREVIEW_HTML_ID_PREFIX } from '../../markdown-preview/render-tree/markdown-preview-plugins'
+import { decodeURIComponentOrOriginal } from '#shared/text/lenient-uri-decoding'
 
 type MarkdownExportPayload = {
   title: string
@@ -71,6 +73,7 @@ export async function getActiveMarkdownExportPayload({
     match.removeAttribute('data-active')
   }
   await inlineExportImages(subtree, clone)
+  resolveExportFragmentLinks(clone)
 
   const renderedHtml = clone.innerHTML.trim()
   if (!renderedHtml) {
@@ -99,6 +102,24 @@ async function inlineExportImages(subtree: Element, clone: Element): Promise<voi
     await inlineBlobImageSources(clone)
   } finally {
     releases.forEach((release) => release())
+  }
+}
+
+// The preview's click handler allows for the sanitizer's id prefix; the export has no handler.
+function resolveExportFragmentLinks(root: Element): void {
+  const targets = new Set([
+    ...Array.from(root.querySelectorAll('[id]'), (node) => node.id),
+    ...Array.from(root.querySelectorAll<HTMLAnchorElement>('a[name]'), (anchor) => anchor.name)
+  ])
+  for (const link of root.querySelectorAll('a[href^="#"]:not([href="#"])')) {
+    const fragment = link.getAttribute('href')!.slice(1)
+    const names = [fragment, decodeURIComponentOrOriginal(fragment)]
+    if (
+      !names.some((name) => targets.has(name)) &&
+      names.some((name) => targets.has(`${MARKDOWN_PREVIEW_HTML_ID_PREFIX}${name}`))
+    ) {
+      link.setAttribute('href', `#${MARKDOWN_PREVIEW_HTML_ID_PREFIX}${fragment}`)
+    }
   }
 }
 
