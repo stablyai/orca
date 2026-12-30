@@ -18,7 +18,7 @@ function hasOpenWork(viewport: HTMLElement, key: string, liveTurnKey: string | u
     (key === liveTurnKey &&
       viewport.querySelector('[data-native-chat-turn-activity][data-state="open"]') != null) ||
     viewport.querySelector(
-      `[data-native-chat-turn-key="${CSS.escape(key)}"] [aria-expanded="true"]:not([data-native-chat-turn-status])`
+      `[data-native-chat-turn-key="${CSS.escape(key)}"] [aria-expanded="true"]:not([data-native-chat-turn-status], [data-native-chat-turn-diff-toggle])`
     ) != null
   )
 }

@@ -63,6 +63,7 @@ function workRunSlot(
         hasStatus: head.status !== undefined,
         hasTurnDiff: turnDiff !== undefined,
         turnDiffFileCount: turnDiff?.files.length,
+        turnDiffTruncated: turnDiff?.truncated,
         hasOpenedPullRequests: (openedPullRequests?.length ?? 0) > 0
       },
       typography

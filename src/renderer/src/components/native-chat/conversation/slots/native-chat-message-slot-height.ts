@@ -28,6 +28,7 @@ export function nativeChatMessageSlotHeight(
       hasStatus: slot.status !== undefined,
       hasTurnDiff: slot.turnDiff !== undefined,
       turnDiffFileCount: slot.turnDiff?.files.length,
+      turnDiffTruncated: slot.turnDiff?.truncated,
       hasOpenedPullRequests: (slot.openedPullRequests?.length ?? 0) > 0,
       folded: slot.folded,
       webhookSetupCard: slot.webhookSetupCard,
