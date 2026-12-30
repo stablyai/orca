@@ -72,7 +72,7 @@ function modelAndIncomingText(
   return [current, normalizeToModelEol(content, model, current)]
 }
 
-function attachedEditors(editorInstance: editor.ICodeEditor): readonly editor.ICodeEditor[] {
+export function attachedEditors(editorInstance: editor.ICodeEditor): readonly editor.ICodeEditor[] {
   return editorModelRegistry.get()?.editor.getEditors() ?? [editorInstance]
 }
 

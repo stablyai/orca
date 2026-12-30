@@ -9,6 +9,7 @@ import {
   type DiffSection
 } from '../../diff/sections/diff-section-types'
 import {
+  attachedEditors,
   LONE_LINE_BREAK_RE,
   normalizeToModelEol
 } from '../../model-lifetime/buffer-text/monaco-content-sync'
@@ -77,6 +78,14 @@ function unclaimedContentGeneration(
   }
 }
 
+/** Panes share a model, so they must keep or leave it together. */
+function isModelBeingTyped(openEditor: editor.ICodeEditor): boolean {
+  const model = openEditor.getModel()
+  return attachedEditors(openEditor).some(
+    (attached) => attached.getModel() === model && attached.hasTextFocus()
+  )
+}
+
 /** Changed content needs a fresh generation because model paths otherwise retain the old snapshot. */
 export function reloadedContentGeneration(
   current: DiffSection | undefined,
@@ -88,11 +97,12 @@ export function reloadedContentGeneration(
     return undefined
   }
   const generation = current.contentGeneration ?? 0
-  // A new editor would drop the keyboard while someone types in this one.
+  // A new editor would drop the keyboard while someone types in this text.
   // An open note still needs one: the swap is what moves the note with its line.
   const keepsEditor = current.loading
     ? generation === 0
-    : openEditor?.hasTextFocus() === true &&
+    : !!openEditor &&
+      isModelBeingTyped(openEditor) &&
       !hasOpenDiffCommentDraft(openEditor) &&
       canEditorTakeReload(openEditor.getModel(), current, next)
   if (keepsEditor) {
