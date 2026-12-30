@@ -1,3 +1,4 @@
+import { browserCallLifetime } from '../../rpc/callers/active-call'
 import { firefoxSourceLabel } from '../../../../shared/browser/import/firefox-profile-labels'
 import {
   BROWSER_FAMILY_LABELS,
@@ -67,6 +68,9 @@ export async function importCookiesIntoRuntimeProfile(
   if (!browser) {
     return browserCookieImportFailure('browserNotFound')
   }
+  if (browser.privacyDenied) {
+    return browserCookieImportFailure('macFullDiskAccess', { browser: browser.label })
+  }
 
   if (params.browserProfile && params.browserProfile !== browser.selectedProfile) {
     const reselected = await det.selectBrowserProfile(browser, params.browserProfile)
@@ -101,6 +105,7 @@ export async function importCookiesIntoRuntimeProfile(
     }
   }
 
+  browserCallLifetime()?.throwIfAborted()
   const result = await imp.importCookiesFromBrowser(browser, profile.partition, {
     canReportPartitionSkippedCookies: params.supportsPartitionSkippedCookies === true,
     ...(sites.sites ? { sites: sites.sites } : {})
@@ -170,6 +175,7 @@ export async function refreshCookiesInRuntimeProfile(
   }
   const { refreshBrowserCookies } =
     await import('../../../browser/cookies/refresh/browser-cookie-refresh-targets')
+  browserCallLifetime()?.throwIfAborted()
   const result = await refreshBrowserCookies(
     { profileId: params.profileId },
     params.includeChanged === true,

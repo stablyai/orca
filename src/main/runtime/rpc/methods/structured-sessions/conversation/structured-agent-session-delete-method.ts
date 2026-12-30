@@ -1,4 +1,5 @@
 import { defineLayoutWriteMethod } from '../../../layout-write-method'
+import { MEMBER_SCOPED } from '../../../callers/rpc-method-callers'
 import { OptionsParams } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-params'
 import { deleteOrcaChat } from '../../../../../native-chat/chat-deletion/orca-chat-delete'
 import { ownerOnly } from '../../bots/access/caller-gates'
@@ -11,7 +12,7 @@ export const STRUCTURED_AGENT_SESSION_DELETE_METHOD = defineLayoutWriteMethod({
   permission: 'workspace',
   share: 'not-shared',
   // Delete chat in an agent's Chats; phones gate on agent-session.delete.phone.v1.
-  callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
+  callers: { phone: 'execution-host', teammate: MEMBER_SCOPED },
   params: OptionsParams,
   handler: async (params, ctx): Promise<RpcResultByMethod['agentSession.delete']> => {
     requireStructuredCapability(ctx)

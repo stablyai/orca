@@ -27,6 +27,7 @@ import {
   assertCompanionMembersCleanForRemoval,
   assertCompanionSubmodulesSafe
 } from './companion-removal-preflight'
+import { isTaskFolderMemberDeleted } from './deleted-task-folder-member'
 import { runTaskFolderGit } from './task-folder-git'
 import {
   assertPathContainedWithoutIntermediateSymlinks,
@@ -74,6 +75,8 @@ export async function assertStoredWorktreeCompanionsClean(
   }
   await assertCompanionMembersCleanForRemoval({
     members: meta.taskFolderMembers,
+    taskFolderRoot: meta.taskFolderRoot,
+    worktreeId,
     anchorCheckoutPath,
     force,
     discardSubmoduleWork,
@@ -105,6 +108,7 @@ export async function cleanupStoredWorktreeCompanions(
   await cleanupCompanionMembersForWorktree({
     taskFolderRoot: meta.taskFolderRoot,
     members: meta.taskFolderMembers,
+    worktreeId,
     anchorCheckoutPath,
     force: options?.force,
     discardSubmoduleWork: options?.discardSubmoduleWork,
@@ -131,6 +135,7 @@ export async function cleanupCompanionMembersForWorktree(args: {
   taskFolderRoot: string
   members: readonly TaskFolderMemberCheckout[]
   anchorCheckoutPath: string
+  worktreeId?: string
   force?: boolean
   discardSubmoduleWork?: boolean
   keepCompanionChanges?: boolean
@@ -222,7 +227,9 @@ export async function cleanupCompanionMembersForWorktree(args: {
           await removeCompanionCheckout(member, checkedOutBranch, args)
         } else if (!args.force) {
           // A moved checkout can still depend on its original registration and index.
-          throw new Error('Missing companion checkout')
+          if (!(await isTaskFolderMemberDeleted(member, args))) {
+            throw new Error('Missing companion checkout')
+          }
         } else if (await pathExists(member.sourcePath)) {
           await assertCompanionSubmodulesSafe(member, args)
           const wslDistro = parseWslUncPath(member.sourcePath)?.distro

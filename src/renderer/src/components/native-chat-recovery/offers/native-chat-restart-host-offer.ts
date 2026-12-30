@@ -1,5 +1,5 @@
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
-import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { executionHostIdForStructuredTarget } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import type { ResumeCandidate, ResumeFailure } from '../tree/native-chat-resume-on-restart-grouping'
@@ -77,7 +77,7 @@ export async function readRestartHostOffer(target: RuntimeClientTarget): Promise
     return {
       candidates: [],
       failed: [],
-      available: error instanceof RuntimeRpcCallError && error.code === 'method_not_found'
+      available: isMethodMissing(error, HOSTS_BEFORE.v1_4_206)
     }
   }
 }
@@ -94,9 +94,7 @@ export async function readRestartHostLaunchTaken(
     return Array.isArray(answer.sessions) ? answer.sessions : []
   } catch (error) {
     // Any other failure still comes from a host that continues on its own; continuing here too would repeat it.
-    return error instanceof RuntimeRpcCallError && error.code === 'method_not_found'
-      ? 'unsupported'
-      : []
+    return isMethodMissing(error, HOSTS_BEFORE.v1_4_268) ? 'unsupported' : []
   }
 }
 

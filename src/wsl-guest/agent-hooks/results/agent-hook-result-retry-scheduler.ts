@@ -214,9 +214,17 @@ export class AgentHookResultRetryScheduler {
   ): void {
     const { source, body, original, env, version } = poll
     const logOffset = source === 'muse' ? museLogOffset(this.host.state, paneKey) : undefined
+    const agentTypeOverride =
+      original.payload.agentType !== source ? original.payload.agentType : undefined
     const event = codexReads
       ? pollCodexTranscriptStatus(this.host.state, original, body, this.host.env, codexReads)
-      : normalizeHookPayload(this.host.state, source, body, this.host.env)
+      : normalizeHookPayload(
+          this.host.state,
+          source,
+          body,
+          this.host.env,
+          agentTypeOverride ? { agentTypeOverride } : undefined
+        )
     if (!event) {
       return
     }
@@ -308,7 +316,15 @@ export class AgentHookResultRetryScheduler {
     ) {
       return
     }
-    const event = normalizeHookPayload(this.host.state, source, body, this.host.env)
+    const agentTypeOverride =
+      original.payload.agentType !== source ? original.payload.agentType : undefined
+    const event = normalizeHookPayload(
+      this.host.state,
+      source,
+      body,
+      this.host.env,
+      agentTypeOverride ? { agentTypeOverride } : undefined
+    )
     if (!event?.payload.lastAssistantMessage) {
       this.scheduleAssistantMessageRetry(
         source,

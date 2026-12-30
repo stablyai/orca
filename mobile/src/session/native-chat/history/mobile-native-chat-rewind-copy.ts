@@ -67,7 +67,7 @@ const copy = {
   'folder-changed': (t) =>
     t(
       'chat.rewind.folderChanged',
-      "Orca can't confirm this drive letter still leads to the folder the snapshot was taken in. Nothing was changed."
+      "Orca can't confirm this path still leads to the folder the snapshot was taken in. Nothing was changed."
     ),
   'folder-unverified': (t) =>
     t(
@@ -133,7 +133,7 @@ export function sayMobileNativeChatRewindCheckpointUnavailable(
     case 'folder-changed':
       return t(
         'chat.rewind.unavailableFolderChanged',
-        "Orca can't confirm this drive letter still leads to the folder the snapshot was taken in."
+        "Orca can't confirm this path still leads to the folder the snapshot was taken in."
       )
     case 'folder-unverified':
       return t(

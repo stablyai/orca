@@ -23,7 +23,7 @@ export function NativeChatLiveSweep({ words }: { words: string }): React.JSX.Ele
       data-native-chat-find-skip
       ref={observeOffscreenAnimation}
       onAnimationStart={handleShimmerAnimationStart}
-      className="pointer-events-none absolute inset-0 select-none overflow-hidden text-ellipsis text-transparent shimmer shimmer-color-foreground [--shimmer-fade-fill:var(--shimmer-color)] shimmer-angle-0 shimmer-spread-9 shimmer-duration-2200 shimmer-steps-30 motion-reduce:hidden forced-colors:hidden"
+      className="pointer-events-none absolute inset-0 select-none overflow-hidden text-ellipsis text-transparent shimmer shimmer-color-foreground shimmer-angle-0 shimmer-spread-9 shimmer-duration-2200 shimmer-steps-30 motion-reduce:hidden forced-colors:hidden"
     >
       {words}
     </span>
@@ -51,6 +51,8 @@ export function nativeChatSharesPause(
 /** The live turn's newest step: the call running now, or none while it is quiet. */
 export type NativeChatLiveStep = {
   call: NativeChatToolCallBlock | undefined
+  delayingCommand?: boolean
+  previousPauseStart?: number
   /** This client's time for the step's start. */
   startedAt: number | null
   shownPauses: NativeChatShownPauses

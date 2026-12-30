@@ -5,10 +5,7 @@ import {
   AGENT_SESSION_PHONE_REWIND_RUNTIME_CAPABILITY,
   AGENT_SESSION_REWIND_FILES_RUNTIME_CAPABILITY
 } from '../../../../../src/shared/agent-session/capabilities/agent-session-runtime-capabilities'
-import type {
-  AgentSessionRewindCheckpointAvailability,
-  AgentSessionRewindResult
-} from '../../../../../src/shared/agent-session/lifecycle/rewind/agent-session-rewind'
+import type { AgentSessionRewindCheckpointAvailability } from '../../../../../src/shared/agent-session/lifecycle/rewind/agent-session-rewind'
 import {
   agentSessionRewindReasonNotice,
   createAgentSessionRewindHook,
@@ -144,7 +141,7 @@ export function useMobileStructuredAgentRewind<A extends unknown[]>(
         return { kind: 'dropped' }
       }
       const { itemId, expectedEpoch, restoreFiles } = fields
-      const result = await requestStructuredAgentSessionMutation<AgentSessionRewindResult>({
+      const result = await requestStructuredAgentSessionMutation({
         client,
         method: 'agentSession.rewind',
         fingerprintMethod: 'agentSession.rewind',

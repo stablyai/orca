@@ -1,7 +1,11 @@
 import { claudeModelCatalogInputStamp } from './claude-model-catalog-inputs'
 import { withOrcaClaudeChatEntrypoint } from '../../../shared/agent-launch/startup/claude-chat-entrypoint'
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
-import type { ClaudeCliLaunch } from '../cli-capabilities/claude-cli-flag-support'
+import {
+  CLAUDE_CLI_FLAG_PROBE_KILL_AFTER_MS,
+  CLAUDE_ULTRACODE_ANY_LEVEL,
+  type ClaudeCliLaunch
+} from '../cli-capabilities/claude-cli-flag-support'
 import {
   assertStructuredAgentResolutionCurrent,
   type StructuredAgentResolutionOperation
@@ -64,7 +68,7 @@ import {
 } from '../../native-chat/agent-model-catalog/agent-model-catalog-probe-runner'
 
 export type ClaudeModelCatalogProbeDeps = ClaudeEnvDeps &
-  Pick<ClaudeStructuredLaunchPartDeps, 'resolveAuthPolicy'> & {
+  Pick<ClaudeStructuredLaunchPartDeps, 'resolveAuthPolicy' | 'cliFlags'> & {
     /** Existing captured environment only: saved preference reads never recover a missing CLI. */
     resolveSavedEnvironment?: () => Promise<Record<string, string>>
     resolveLaunchArgs?: () => Promise<string[]> | string[]
@@ -188,7 +192,8 @@ export function createClaudeModelCatalogProbe(
     ]
     const argsFor = (strictMcp: boolean, settingScopes: readonly string[]) => [
       ...buildClaudeModelListArgs(strictMcp, userArgs),
-      ...(cwd ? ['--setting-sources', settingScopes.join(',')] : []),
+      '--setting-sources',
+      settingScopes.join(','),
       ...userArgs
     ]
     const configDir = requireLegacyAgentSessionAccountHome(accountHome).path
@@ -199,14 +204,15 @@ export function createClaudeModelCatalogProbe(
     )
     assertStructuredAgentResolutionCurrent(operation)
     // A command line that may name files relative to the chat's folder runs there, reading only
-    // user settings so the project's settings never narrow the account's list.
+    // user settings so the project's settings never narrow the account's list; so does one
+    // without a folder, which runs wherever Orca was started.
     const listIn = catalogListingDirectory(
       command,
       [...prefixArgs, ...userArgs],
       cwd,
       launchDirectory
     )
-    const settingSources = listIn === cwd ? CLAUDE_DEFAULT_SETTING_SOURCES : ['user']
+    const settingSources = cwd && listIn === cwd ? CLAUDE_DEFAULT_SETTING_SOURCES : ['user']
     const args = argsFor(true, settingSources)
     const settings: (Record<string, unknown> | null)[] = []
     let file: string | null = null
@@ -254,6 +260,20 @@ export function createClaudeModelCatalogProbe(
       ): Promise<AgentModelCatalogSuccess> => {
         assertStructuredAgentResolutionCurrent(runOperation)
         signal?.throwIfAborted()
+        // Read beside the listing, whose own replies never name the CLI's version.
+        let ultracodeAtAnyLevel = false
+        const versionRead = deps.cliFlags
+          ?.check(
+            CLAUDE_ULTRACODE_ANY_LEVEL,
+            { command, prefixArgs, cwd: listIn ?? process.cwd(), env },
+            CLAUDE_CLI_FLAG_PROBE_KILL_AFTER_MS
+          )
+          .then(
+            (fact) => {
+              ultracodeAtAnyLevel = fact === 'supported'
+            },
+            () => {}
+          )
         const { env: listingEnv, deferred } = await claudeListingLogin(
           env,
           JSON.stringify([command, prefixArgs, args, listIn, configDir]),
@@ -311,7 +331,12 @@ export function createClaudeModelCatalogProbe(
                     settled.size > previous &&
                     listedModels(replies.get('orca-model-discovery')).length > 0
                   ) {
-                    const observation = readClaudeCatalogObservation(replies, env, account)
+                    const observation = readClaudeCatalogObservation(
+                      replies,
+                      env,
+                      account,
+                      ultracodeAtAnyLevel
+                    )
                     publish?.(observation, observation.accountKnown)
                   }
                 },
@@ -325,11 +350,6 @@ export function createClaudeModelCatalogProbe(
           if (outcome.executableMissing) {
             throw new AgentModelCatalogUnavailableError({ reason: 'cliMissing' })
           }
-          if (deferred) {
-            signal?.throwIfAborted()
-            holdListingWithoutOwnLogin(deferred.launch)
-            throw deferred.error
-          }
           throw outcome
         }
         const replies = readClaudeControlResponses(outcome)
@@ -337,7 +357,8 @@ export function createClaudeModelCatalogProbe(
           holdListingWithoutOwnLogin(deferred.launch)
           throw deferred.error
         }
-        return readClaudeCatalogObservation(replies, env, account)
+        await (versionRead && waitForPromiseWithSignal(versionRead, signal))
+        return readClaudeCatalogObservation(replies, env, account, ultracodeAtAnyLevel)
       }
     }
   }

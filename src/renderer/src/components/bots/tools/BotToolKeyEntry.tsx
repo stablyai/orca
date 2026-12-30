@@ -6,7 +6,11 @@ import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { useTranslate } from '@/i18n/use-translate'
 import type { BotRef } from '@/lib/bot-hosts'
-import type { BotOwnTool, BotToolDetails } from '../../../../../shared/bot-tools'
+import {
+  maySetUpBotTools,
+  type BotOwnTool,
+  type BotToolDetails
+} from '../../../../../shared/bot-tools'
 import {
   botToolDraftInput,
   draftFromServer,
@@ -25,11 +29,16 @@ export type BotToolKeyFix = {
   close: () => void
 }
 
-/** The row's line and Enter key for a tool whose saved key is missing; null for any other tool. */
-export function useBotToolKeyFix(tool: BotOwnTool, disabled: boolean): BotToolKeyFix | null {
+/** The row's line and Enter key for a tool whose saved key is missing; null for any other tool
+ *  and for a teammate. */
+export function useBotToolKeyFix(
+  bot: { shareViewer?: object },
+  tool: BotOwnTool,
+  disabled: boolean
+): BotToolKeyFix | null {
   const t = useTranslate()
   const [entering, setEntering] = useState(false)
-  if (!tool.keyMissing) {
+  if (!tool.keyMissing || !maySetUpBotTools(bot)) {
     return null
   }
   return {

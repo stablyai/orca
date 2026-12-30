@@ -51,7 +51,7 @@ export function HostBottomBar({
         connState === 'connected'
           ? {
               icon: Plus,
-              accessibilityLabel: t('hostScreen.hostBottomBar.newWorkspace', 'New workspace'),
+              accessibilityLabel: t('hostScreen.hostBottomBar.new', 'New'),
               onPress: actions.openNewWorktreeModal
             }
           : undefined

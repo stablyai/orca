@@ -251,6 +251,8 @@ export type AgentJournalApprovalItem = {
   personOnly?: true
   /** Its decline (the `reject_once` option) also carries the person's words to the agent. */
   declineFeedback?: true
+  /** The provider asked about a command and did not say which: `detail` is at most its reason. */
+  withoutCommand?: true
   detail: string | null
   options: AgentJournalPromptOption[]
   resolution: AgentJournalResolution
@@ -451,9 +453,7 @@ export type AgentJournalSubmission = {
   /** The queued draft this submission hands off; absent for a direct send. Read this, never
    *  a draft id compared with `clientMessageId`. */
   queuedMessageId?: string
-  /** Host-only: who asked for this turn — a person over the client send RPC, or Orca itself.
-   *  A restart or a close keeps only a person's Send cut short as a card. The snapshot still
-   *  carries it; no released client reads it. */
+  /** Who asked for this turn. A snapshot may omit it, so never infer a host retry from the ID. */
   origin?: 'client' | 'host'
   usageLimitContinuation?: { turnItemId: string; resetsAt: number; resetFromSwitch: true }
   /** Who it is from: the kind of its `AgentSessionMessageSource` ('user' or 'agent'), so a restart

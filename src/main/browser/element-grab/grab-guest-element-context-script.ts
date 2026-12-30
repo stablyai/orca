@@ -82,7 +82,7 @@ export const GRAB_GUEST_ELEMENT_CONTEXT_SCRIPT = `  function getComputedStyleSub
     while (current && current.nodeType === Node.ELEMENT_NODE && current !== stop && parts.length < 10) {
       var part = buildSelectorPart(current);
       var parent = pickerFrameDom.parentElement(current);
-      if (parent && !isUniqueSelector(doc, parts.concat([part]).reverse().join(' > '))) {
+      if (parent && !isUniqueSelector(doc, [part].concat(parts).join(' > '))) {
         part += getNthOfTypeSuffix(current);
       }
       parts.unshift(part);

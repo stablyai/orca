@@ -187,7 +187,7 @@ export async function usageLimitedAgents(
   }
   const { adapters, paneMover } = runtime.parts.usageLimits.getAutomaticSwitchRuntime()
   const adapter = adapters.get(provider)
-  const service = runtime.getUsageRateLimits()
+  const service = runtime.parts.host.accounts.usageRateLimits()
   const stale = choice && (choice.switchedAt !== switchedAt || auto === !!choice.cutIds)
   if (stale || !current() || !adapter?.terminal || !service) {
     return result

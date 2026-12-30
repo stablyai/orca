@@ -220,7 +220,7 @@ function deviceStoreBackend(workspace: Workspace, legacyKey: string): DurableDra
   if (!store?.available()) {
     return legacyBackend(legacyKey, workspace)
   }
-  const row = deviceStoreDraftBackend(store, workspace.row.key)
+  const row = deviceStoreDraftBackend(store, durableDraftRowKey('chat', workspace.worktreeId, ''))
   return {
     startEarlyWrite: store.startEarlyWrite,
     read: async () => {
@@ -315,7 +315,8 @@ function workspaceFor(hostId: string, worktreeId: string): Workspace {
       tracker: createPersistedDraftTracker(),
       unmigratedLegacy: null,
       legacyPruneChain: Promise.resolve(),
-      row: durableDraftRow(durableDraftRowKey('chat', worktreeId, ''), {
+      // The native launcher can seed chats for multiple paired hosts in one process.
+      row: durableDraftRow(legacyKey, {
         backend: () => deviceStoreBackend(created, legacyKey),
         snapshot: () => snapshot(created),
         needsWrite: () =>
@@ -451,12 +452,8 @@ function snapshot(workspace: Workspace): unknown {
   return savedDraftsValue(drafts)
 }
 
-/** Restores a workspace's saved chat drafts once per page; later calls wait for that load. */
 /** True once the saved drafts are in; a refused read leaves them for a later retry. */
-export async function loadMobileNativeChatDrafts(
-  hostId: string,
-  worktreeId: string
-): Promise<boolean> {
+export async function loadMobileNativeChatDrafts(hostId: string, worktreeId: string) {
   const { row } = workspaceFor(hostId, worktreeId)
   await row.load()
   return row.state() === 'loaded'
@@ -481,14 +478,16 @@ export function saveMobileNativeChatDraft(
   }
 }
 
-/** Flushes a seeded draft to durable storage before navigating to a separate session document. */
-export async function flushMobileNativeChatDraftSave(scope: string): Promise<void> {
+/** Flushes a seeded draft to durable storage before navigating to a separate session document; true once persisted. */
+export async function flushMobileNativeChatDraftSave(scope: string, expectedText?: string) {
   const tab = source ? tabOf(scope) : null
   if (!tab) {
-    return
+    return false
   }
-  tab.workspace.row.save('immediate')
-  await tab.workspace.row.load()
+  const { row, tracker } = tab.workspace
+  row.save('immediate')
+  await row.load()
+  return row.state() === 'loaded' && tracker.confirmedDraft(tab.tabId, expectedText)
 }
 
 /** Remembers each shown chat's session, so its unsent text is found once the chat returns under another tab id. */

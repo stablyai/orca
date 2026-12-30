@@ -18,6 +18,7 @@ import {
 } from '../mobile-delivery/bundled-mobile-web-bundle'
 import { warmGitBashAvailabilityWithin } from '../../../../pty/shell-startup/git-bash'
 import { sessionTabsHideAllAgentSessions } from '../session-tabs/session-tab-agent-status-projection'
+import { MEMBER_FILTERED } from '../../callers/rpc-method-callers'
 
 export function receiptStatus(context: RpcContext) {
   const token = isConsentDesktop(context) && agentCliAutoUpdate(context.runtime).loaded?.token()
@@ -35,7 +36,7 @@ export const STATUS_METHODS = [
     permission: 'workspace',
     share: SHARE_SCOPED,
     // A targeted status is the server's own, so a server workspace gates on what that server supports.
-    callers: { phone: 'execution-host', teammate: { class: 'filtered', hostWindow: 'none' } },
+    callers: { phone: 'execution-host', teammate: MEMBER_FILTERED },
     params: StatusGetParams,
     handler: async (params, context): Promise<RpcResultByMethod['status.get']> => {
       const { runtime, pairedDeviceId, clientKind, clientCapabilities } = context

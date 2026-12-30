@@ -20,7 +20,7 @@ import {
   SettingsGroupScrollRows
 } from '../../section-layout/SettingsGroup'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
-import { searchKeywords } from '../../search/settings-search-keywords'
+import { getProjectSecretsSearchEntry } from './project-configuration-search-entries'
 import {
   ProjectSecretBindingDialog,
   type SecretBindingSaveInput
@@ -160,30 +160,14 @@ export function ProjectSecretsSection({
     setDialogState(null)
   }
 
-  const sectionTitle = t('settings.project.secrets.secretsTitle', 'Secrets')
-  const baseDescription = t(
-    'settings.project.secrets.descriptionShort',
-    'Resolved on each host when a terminal or agent starts.'
-  )
+  const searchEntry = getProjectSecretsSearchEntry(t)
+  const { title: sectionTitle, description: baseDescription } = searchEntry
   const editingName = dialogState?.mode === 'edit' ? dialogState.name : undefined
   const editingSummary = editingName ? bindingByName.get(editingName) : undefined
   const showHostPicker = state.bindingTargets.length > 1 || Boolean(state.activeTarget?.isRemote)
 
   return (
-    <SearchableSetting
-      title={sectionTitle}
-      description={baseDescription}
-      keywords={searchKeywords(
-        [
-          ['settings.project.secrets.secretsTitle', 'Secrets', { aliases: ['aws', '1password'] }],
-          ['auto.components.settings.repository.search.0a3a582794', 'env'],
-          ['settings.browser.passwords.searchKeywords.vault', 'vault'],
-          ['auto.components.settings.accounts.search.7118d2f908', 'credentials']
-        ],
-        t
-      )}
-      forceVisible={forceVisible}
-    >
+    <SearchableSetting {...searchEntry} forceVisible={forceVisible}>
       <SettingsGroup
         title={
           <span className="inline-flex items-center gap-2">

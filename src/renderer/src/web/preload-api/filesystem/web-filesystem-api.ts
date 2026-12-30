@@ -1,5 +1,6 @@
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { callAbortableRuntimeEnvironment } from '../../../runtime/rpc/calls/abortable-runtime-environment-call'
+import { TEXT_SEARCH_REPLY_TIMEOUT_MS } from '@/runtime/files/search/runtime-file-search-client'
 import { unwrapRuntimeRpcResult } from '../../../runtime/rpc/calls/runtime-rpc-result'
 import type { PreloadApi } from '../../../../../preload/api-types'
 import type { SearchResult } from '../../../../../shared/file-search/code-search-types'
@@ -141,14 +142,10 @@ export function createFileApi(): NonNullable<Partial<PreloadApi>['fs']> {
     },
     listFiles: async ({ rootPath, excludePaths }) => {
       const file = await resolveRuntimeFilePath(rootPath)
-      const result = await callRuntimeResult<{ files: { relativePath: string }[] }>(
-        'files.listAll',
-        {
-          worktree: toRuntimeWorktreeSelector(file.worktree.id),
-          excludePaths
-        }
-      )
-      return result.files.map((entry) => entry.relativePath)
+      return callRuntimeResult('files.listAll', {
+        worktree: toRuntimeWorktreeSelector(file.worktree.id),
+        excludePaths
+      })
     },
     cancelListFiles: async () => {
       // Runtime RPC owns its timeout; no host-side search cancellation exists here.
@@ -178,7 +175,7 @@ export function createFileApi(): NonNullable<Partial<PreloadApi>['fs']> {
             includeSkipsIgnored: args.includeSkipsIgnored,
             maxResults: args.maxResults
           },
-          15_000,
+          TEXT_SEARCH_REPLY_TIMEOUT_MS,
           controller.signal
         )
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: files.search publishes the same SearchResult contract as the native bridge.

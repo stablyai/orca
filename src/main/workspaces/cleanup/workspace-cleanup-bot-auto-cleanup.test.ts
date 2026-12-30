@@ -38,6 +38,8 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/executio
 import { removeWorkspacesForCleanup } from './workspace-cleanup-removal-step'
 import { collectWorkspaceCleanupWorkspaces } from './workspace-cleanup-run-evidence'
 import { peekWorktreeMetaForHost } from '../../persistence/loading-store/worktree-metadata/worktree-identity-metadata'
+import { lastKnownWslMappedDrives } from '../../wsl/filesystem/wsl-mapped-drive-last-known-read'
+import { installRealWorkerThreadChildProcesses } from '../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
 import { deleteBranchAfterWorktreeRemoval } from '../../git/worktrees/removal/worktree-branch-removal'
 
 const DAY_MS = 24 * 60 * 60 * 1000
@@ -82,7 +84,8 @@ function createRealGitRepoAndWorktree(options?: {
   const root = makeTempDir('orca-bot-cleanup-')
   const remotePath = join(root, 'remote.git')
   const repoPath = join(root, 'repo')
-  const worktreePath = join(root, 'wt-bot')
+  // Git lists checkouts with forward slashes on Windows, and a worktree's id carries that path.
+  const worktreePath = join(root, 'wt-bot').replaceAll('\\', '/')
   const branch = options?.branch ?? 'bot/task-1'
   const env = testGitEnv()
   execFileSync('git', ['init', '--bare', remotePath], { encoding: 'utf8', env })
@@ -326,7 +329,16 @@ describe('bot worktree auto-cleanup policy defaults and opt-out preservation', (
   })
 })
 
+// Unanswered, a temp folder's drive other than C: may lead into a stopped WSL distro, and cleanup keeps it.
+lastKnownWslMappedDrives.set(tmpdir().charAt(0).toUpperCase(), {
+  share: null,
+  at: 0,
+  lookup: 'read'
+})
+
 describe('dedicated bot worktree qualification and human-only fast path', () => {
+  installRealWorkerThreadChildProcesses()
+
   it('qualifies clean no-change and closed-pushed bot workers while excluding human and handed-over worktrees', async () => {
     const cleanNoChange = createRealGitRepoAndWorktree({ branch: 'bot/clean' })
     const closedPushed = createRealGitRepoAndWorktree({
@@ -373,20 +385,18 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
               } as unknown as ReturnType<NonNullable<RuntimeStore['getAllWorkspaceLineage']>>)
             : {}
       })
+      const worktrees = [makeSummary({ worktreeId, repoId: repo.id, path, branch })]
       const workspaces = await collectWorkspaceCleanupWorkspaces({
         store,
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of fields exercised by this test.
         runtime: {
           parts: {
+            events: { clientEvents: { on: () => () => {} } },
+            bots: {},
             host: { readStoreInstallationId: async () => undefined },
             orchestration: { getExistingOrchestrationDb: () => db },
             commands: { hostPRCache: null },
-            overview: {
-              getWorktreePs: async () => ({
-                truncated: false,
-                worktrees: [makeSummary({ worktreeId, repoId: repo.id, path, branch })]
-              })
-            }
+            overview: { getWorktreePs: async () => ({ truncated: false, worktrees }) }
           }
         } as unknown as OrcaRuntimeService,
         globalRules: getDefaultWorkspaceCleanupRules(),
@@ -472,6 +482,8 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of host services exercised by cleanup.
       const runtime = {
         parts: {
+          events: { clientEvents: { on: () => () => {} } },
+          bots: {},
           host: {
             readStoreInstallationId: async () => undefined,
             getLocalProvider: () => ({ listProcesses: async () => [] })
@@ -694,6 +706,8 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fixture supplies the host services used by cleanup.
     const runtime = {
       parts: {
+        events: { clientEvents: { on: () => () => {} } },
+        bots: { botItems: itemHost },
         host: {
           readStoreInstallationId: async () => undefined,
           getLocalProvider: () => ({ listProcesses: async () => [] })
@@ -711,7 +725,6 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
           }
         }
       },
-      botItems: itemHost,
       listConnectedClientSessions: () => []
     } as unknown as OrcaRuntimeService
     const [workspace] = await collectWorkspaceCleanupWorkspaces({

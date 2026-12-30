@@ -99,7 +99,7 @@ it.each([
   [
     'a heading right after a table with a pipe in code',
     '| Field | Type |\n| --- | --- |\n| a | `string | null` |\n## Next section',
-    '| Field | Type |\n\n| --- | --- |\n\n| a | `string | null` |\n\n\\## Next section'
+    '\n| Field | Type             |\n| ----- | ---------------- |\n| a     | `string \\| null` |\n\n\n## Next section'
   ],
   [
     'the ++ of C++ and of code',

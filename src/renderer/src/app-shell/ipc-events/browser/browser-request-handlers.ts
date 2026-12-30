@@ -16,12 +16,25 @@ import {
   isBrowserWorkspaceOwnedByPairedServer,
   resolveRemoteCliBrowserWorkspace
 } from './browser-request-workspace-owner'
+import {
+  assertThisDeviceTarget,
+  createsOnPairedServer,
+  thisDeviceTargetForSelector,
+  thisDeviceTargetForWslFolder
+} from './browser-tab-on-this-device-target'
 import { createClientHostedTabBesideBrowserPage } from '@/lib/browser/palette/open-client-hosted-link-beside-page'
 
 function pairedServerWorkspaceError(): string {
   return translate(
     'browser.request.pairedServerWorkspace',
     "This workspace runs on a paired server. Use that server's browser tabs."
+  )
+}
+
+function pairedServerWorkspaceCreateError(): string {
+  return translate(
+    'browser.request.pairedServerWorkspaceCreate',
+    "This workspace runs on a paired server. Use that server's browser tabs, or pass --on-this-device to open the page on this computer's network."
   )
 }
 
@@ -86,7 +99,10 @@ export function createRequestedBrowserTab(
       data.fallbackWorktreeId && isKnownWorkspace(data.fallbackWorktreeId)
         ? data.fallbackWorktreeId
         : null
+    const named =
+      thisDeviceTargetForWslFolder(store, data) ?? thisDeviceTargetForSelector(store, data)
     const worktreeId =
+      named?.worktreeId ??
       data.worktreeId ??
       (data.split ? splitCallerWorktreeId(store, data.splitFromTabId) : undefined) ??
       activeWorktreeId ??
@@ -98,11 +114,13 @@ export function createRequestedBrowserTab(
       })
       return
     }
-    // Why only the fallback: main resolved an explicit id against its own catalog already.
-    if (!data.worktreeId && isBrowserWorkspaceOwnedByPairedServer(store, worktreeId)) {
+    const onThisDevice = data.onThisDevice
+      ? assertThisDeviceTarget(store, named ?? { worktreeId })
+      : undefined
+    if (createsOnPairedServer(store, data, worktreeId)) {
       window.api.ui.replyTabCreate({
         requestId: data.requestId,
-        error: pairedServerWorkspaceError()
+        error: pairedServerWorkspaceCreateError()
       })
       return
     }
@@ -184,6 +202,7 @@ export function createRequestedBrowserTab(
       // A split open asked to see the page beside the caller: show it there, keeping focus.
       ...(browserPaneGroupId ? { showInGroup: true } : {}),
       ...(data.afterTabId ? { afterTabId: data.afterTabId } : {}),
+      executionHostId: onThisDevice?.executionHostId,
       sessionProfileId,
       sessionPartition,
       // This runtime asks for desktop-rendered pages, including managed-SSH workspaces; explicit null prevents streaming another host’s page.

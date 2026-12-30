@@ -68,7 +68,7 @@ export async function observeAutomationChatRun(
       .requireStore()
       .listAutomations()
       .find((entry) => entry.id === run.automationId)
-  await ownerNoticeDatabaseLoading(run, automation, runtime.bots?.list() ?? [])
+  await ownerNoticeDatabaseLoading(run, automation, runtime.parts.bots.records.list())
   return new Promise((resolve, reject) => {
     let release: (() => void) | undefined
     let stopTurnEnds: (() => void) | undefined
@@ -82,7 +82,7 @@ export async function observeAutomationChatRun(
       run,
       sessionId,
       automation,
-      bots: runtime.bots?.list() ?? [],
+      bots: runtime.parts.bots.records.list(),
       host,
       deps: runtimeNoticeDeps(runtime),
       getTurnItemId: () => turnItemId,

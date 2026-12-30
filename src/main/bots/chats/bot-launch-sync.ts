@@ -42,11 +42,13 @@ function excludedNonHomeRoots(
       .map((r) => (r && typeof r === 'object' ? Object.values(r)[0] : null))
       .filter((id): id is string => typeof id === 'string')
   )
-  const ownIds = runtime
-    .listAutomationsForScope()
+  const ownIds = runtime.parts.commands.automations
+    .listForScope()
     .automations.filter((a) => a.bot?.botId === botId && a.bot.runsIn === 'new' && a.bot.agentSetup)
     .map((a) => a.id)
-  for (const runs of ownIds.length ? runtime.listAutomationRunsByAutomation(ownIds).values() : []) {
+  for (const runs of ownIds.length
+    ? runtime.parts.commands.automations.listRunsByAutomation(ownIds).values()
+    : []) {
     for (const run of runs) {
       if (run.chatSessionId) {
         excluded.add(rootOf(run.chatSessionId))
@@ -99,9 +101,13 @@ async function syncGroupSeats(
       ...(changedBy ? { changedBy } : {})
     })
   }
-  const bot = runtime.bots.list().find((entry) => entry.id === botId)
+  const bot = runtime.parts.bots.records.list().find((entry) => entry.id === botId)
   // A paused bot's queued post would fail for good if its queue looked now.
-  if (previousSetup?.agent === committed.agent || bot?.paused || !runtime.bots.enabled()) {
+  if (
+    previousSetup?.agent === committed.agent ||
+    bot?.paused ||
+    !runtime.parts.bots.records.enabled()
+  ) {
     return
   }
   // A post held by the old agent's usage limit can start on the new one now.
@@ -125,7 +131,7 @@ export function syncBotLaunchOptions(
       if (!host) {
         return 'host_unavailable'
       }
-      const bot = runtime.bots.list().find((entry) => entry.id === botId)
+      const bot = runtime.parts.bots.records.list().find((entry) => entry.id === botId)
       if (!bot || bot.agent !== committed.agent) {
         return 'superseded'
       }

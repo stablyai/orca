@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useMemo, useRef, useState } from 'react'
 import { ChevronsUpDown, Plus, Settings } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Command, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
@@ -25,6 +25,7 @@ import {
 } from './automation-project-groups'
 import { AutomationProjectOptionRow } from './AutomationProjectOptionRow'
 import { BotAvatar } from '@/components/bots/avatars/BotAvatar'
+import { useProjectHostHoverMenu } from './use-project-host-hover-menu'
 import { AutomationBotTargetOptions } from './AutomationBotTargetOptions'
 import { botTargetLabel } from './automation-bot-target-label'
 import { botRefKey, type BotRef } from '@/lib/bot-hosts'
@@ -68,13 +69,6 @@ export default function AutomationProjectCombobox({
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [commandValue, setCommandValue] = useState('')
-  const [hostMenuProjectKey, setHostMenuProjectKey] = useState<string | null>(null)
-  const hostMenuCloseTimerRef = useRef<number | null>(null)
-  const hostMenuHoverRef = useRef<{
-    projectKey: string | null
-    row: boolean
-    content: boolean
-  }>({ projectKey: null, row: false, content: false })
   const addRepo = appStoreActions.addRepo
   const fetchWorktrees = appStoreActions.fetchWorktrees
   const [isAdding, setIsAdding] = useState(false)
@@ -143,41 +137,8 @@ export default function AutomationProjectCombobox({
     })
   }, [cancelFocusFrame])
 
-  const clearHostMenuCloseTimer = useCallback(() => {
-    if (hostMenuCloseTimerRef.current !== null) {
-      window.clearTimeout(hostMenuCloseTimerRef.current)
-      hostMenuCloseTimerRef.current = null
-    }
-  }, [])
-
-  const resetHostMenuHover = useCallback(() => {
-    hostMenuHoverRef.current = { projectKey: null, row: false, content: false }
-  }, [])
-
-  const setHostMenuHover = useCallback(
-    (projectKey: string, region: 'row' | 'content', hovered: boolean) => {
-      clearHostMenuCloseTimer()
-      if (hostMenuHoverRef.current.projectKey !== projectKey) {
-        hostMenuHoverRef.current = { projectKey, row: false, content: false }
-      }
-      hostMenuHoverRef.current[region] = hovered
-      if (hovered) {
-        setHostMenuProjectKey(projectKey)
-        return
-      }
-      hostMenuCloseTimerRef.current = window.setTimeout(() => {
-        const hover = hostMenuHoverRef.current
-        if (hover.projectKey === projectKey && !hover.row && !hover.content) {
-          setHostMenuProjectKey((current) => (current === projectKey ? null : current))
-          resetHostMenuHover()
-        }
-        hostMenuCloseTimerRef.current = null
-      }, 100)
-    },
-    [clearHostMenuCloseTimer, resetHostMenuHover]
-  )
-
-  useEffect(() => clearHostMenuCloseTimer, [clearHostMenuCloseTimer])
+  const { hostMenuProjectKey, setHostMenuProjectKey, setHostMenuHover, closeHostMenu } =
+    useProjectHostHoverMenu()
 
   const handleOpenChange = useCallback(
     (nextOpen: boolean) => {
@@ -188,10 +149,9 @@ export default function AutomationProjectCombobox({
       }
       cancelFocusFrame()
       setQuery('')
-      setHostMenuProjectKey(null)
-      resetHostMenuHover()
+      closeHostMenu()
     },
-    [cancelFocusFrame, resetHostMenuHover, selectedBot, value]
+    [cancelFocusFrame, closeHostMenu, selectedBot, value]
   )
 
   const handleSelect = useCallback(
@@ -200,10 +160,9 @@ export default function AutomationProjectCombobox({
       onValueChange(repoId)
       setOpen(false)
       setQuery('')
-      setHostMenuProjectKey(null)
-      resetHostMenuHover()
+      closeHostMenu()
     },
-    [onValueChange, resetHostMenuHover]
+    [closeHostMenu, onValueChange]
   )
 
   const handleSelectBot = (bot: BotRef): void => {
@@ -342,6 +301,9 @@ export default function AutomationProjectCombobox({
                     highlighted={commandValue === group.repo.id}
                     hasHostMenu={hasHostMenu}
                     hostMenuOpen={hostMenuProjectKey === group.projectKey}
+                    otherHostMenuOpen={
+                      hostMenuProjectKey !== null && hostMenuProjectKey !== group.projectKey
+                    }
                     detail={detail}
                     showDetail={
                       Boolean(detail) && ambiguousProjectNames.has(group.repo.displayName)

@@ -39,4 +39,6 @@ export type MultiRepoWorkspaceStatusSnapshot = {
   repositories: MultiRepoRepositoryStatus[]
   totalChangedFiles: number
   scannedAt: number
+  /** Git members whose checkout and source repository were both deleted, so nothing is left to check. */
+  deletedMemberIds?: string[]
 }
