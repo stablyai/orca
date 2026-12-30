@@ -5,6 +5,47 @@ const DOT_RGB = { r: 0xf5, g: 0x9e, b: 0x0b }
 // A near-white halo separates the dot from the icon glyph on any tray theme.
 const RING_RGB = { r: 0xff, g: 0xff, b: 0xff }
 
+function attentionDotGeometry(width: number, height: number) {
+  const radius = Math.max(2, Math.round(Math.min(width, height) * 0.2))
+  // Top-right badge preserves the main bottom-left glyph; only the outer ring may clip a corner pixel.
+  return { radius, centerX: width - 1 - radius, centerY: radius }
+}
+
+/** Splits attention into a template glyph macOS can tint and an amber dot drawn over it. */
+export function splitTrayAttentionLayers(
+  base: NativeImage,
+  scaleFactor = 1
+): { glyph: NativeImage; dot: NativeImage } {
+  const size = base.getSize()
+  const width = size.width * scaleFactor
+  const height = size.height * scaleFactor
+
+  const glyph = base.toBitmap({ scaleFactor })
+  const dot = Buffer.alloc(glyph.length)
+  const { radius, centerX, centerY } = attentionDotGeometry(width, height)
+  // A clear gap separates the dot on any menu bar color, where a white ring only suits light ones.
+  const gapRadius = radius + Math.round(radius / 2)
+
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const distSq = (x - centerX) ** 2 + (y - centerY) ** 2
+      if (distSq > gapRadius * gapRadius) {
+        continue
+      }
+      const offset = (y * width + x) * 4
+      glyph.fill(0, offset, offset + 4)
+      if (distSq <= radius * radius) {
+        dot.set([DOT_RGB.b, DOT_RGB.g, DOT_RGB.r, 0xff], offset)
+      }
+    }
+  }
+
+  return {
+    glyph: nativeImage.createFromBitmap(glyph, { width, height }),
+    dot: nativeImage.createFromBitmap(dot, { width, height })
+  }
+}
+
 /** Non-template attention images need literal glyph pixels because macOS no longer tints them. */
 export function tintTrayTemplateForAttention(
   base: NativeImage,
@@ -40,11 +81,8 @@ export function composeTrayAttentionIcon(base: NativeImage): NativeImage {
 
   // Keep Electron's BGRA format through the bitmap round trip.
   const bitmap = base.toBitmap()
-  const dotRadius = Math.max(2, Math.round(Math.min(width, height) * 0.2))
+  const { radius: dotRadius, centerX, centerY } = attentionDotGeometry(width, height)
   const ringRadius = dotRadius + 1
-  // Top-right badge preserves the main bottom-left glyph; only the outer ring may clip a corner pixel.
-  const centerX = width - 1 - dotRadius
-  const centerY = dotRadius
   const dotRadiusSq = dotRadius * dotRadius
   const ringRadiusSq = ringRadius * ringRadius
 

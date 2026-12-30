@@ -1,6 +1,7 @@
 import { app, powerMonitor, type NativeImage } from 'electron'
 import type {
   MenuBarAction,
+  MenuBarImage,
   MenuBarItem,
   MenuBarQACommand,
   MenuBarSnapshot
@@ -9,6 +10,13 @@ import { MacMenuBarProcess } from './mac-menu-bar-process'
 
 export type TrayMenuItem = MenuBarItem & { click?: () => void }
 let retirement: Promise<void> = Promise.resolve()
+
+function encodeImage(image: NativeImage): MenuBarImage[] {
+  return [...new Set(image.getScaleFactors())].map((scale) => ({
+    scale,
+    png: image.toPNG({ scaleFactor: scale }).toString('base64')
+  }))
+}
 
 export function waitForMacMenuBarRetirement(): Promise<void> {
   return retirement
@@ -21,11 +29,16 @@ export class MacMenuBarTray {
   private started = false
   private destroyed = false
   private image: NativeImage
+  private badge: NativeImage | null = null
   private tooltip = ''
   private menu: TrayMenuItem[] = []
   private publishQueued = false
   // An unchanged image is encoded once, however many updates reuse it.
-  private encoded: { image: NativeImage; images: MenuBarSnapshot['images'] } | null = null
+  private encoded: {
+    image: NativeImage
+    badge: NativeImage | null
+    frames: Pick<MenuBarSnapshot, 'images' | 'badge'>
+  } | null = null
   private readonly suspend = (): void => this.owner.deadline.suspend()
   private readonly resume = (): void => this.owner.deadline.resume()
   // Liveness is checked only when the user comes back to Orca, never on a timer.
@@ -58,8 +71,9 @@ export class MacMenuBarTray {
     })
   }
 
-  setImage(image: NativeImage): void {
+  setImage(image: NativeImage, badge: NativeImage | null = null): void {
     this.image = image
+    this.badge = badge
     this.publish()
   }
   setToolTip(tooltip: string): void {
@@ -107,16 +121,16 @@ export class MacMenuBarTray {
   }
 
   private snapshot(): MenuBarSnapshot {
-    const image = this.image
-    if (this.encoded?.image !== image) {
-      const images = [...new Set(image.getScaleFactors())].map((scale) => ({
-        scale,
-        png: image.toPNG({ scaleFactor: scale }).toString('base64')
-      }))
-      this.encoded = { image, images }
+    const { image, badge } = this
+    if (this.encoded?.image !== image || this.encoded.badge !== badge) {
+      this.encoded = {
+        image,
+        badge,
+        frames: { images: encodeImage(image), badge: badge && encodeImage(badge) }
+      }
     }
     return {
-      images: this.encoded.images,
+      ...this.encoded.frames,
       template: image.isTemplateImage(),
       tooltip: this.tooltip,
       menu: this.menu.map(({ click: _click, ...item }) => item)

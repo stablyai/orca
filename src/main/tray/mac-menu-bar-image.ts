@@ -1,6 +1,7 @@
 import { nativeImage, type NativeImage } from 'electron'
 import menuBarIconPath from '../../../resources/tray/orca-menu-barTemplate.png?asset&asarUnpack'
 import menuBarIconRetinaPath from '../../../resources/tray/orca-menu-barTemplate@2x.png?asset&asarUnpack'
+import { splitTrayAttentionLayers } from './tray-attention-icon'
 import { stampTrayDevBadge } from './tray-dev-badge'
 
 export function createMacMenuBarImage(): NativeImage | null {
@@ -30,6 +31,20 @@ export function createMacMenuBarImage(): NativeImage | null {
   }
   image.setTemplateImage(true)
   return image
+}
+
+export function createMacAttentionLayers(base: NativeImage): {
+  glyph: NativeImage
+  dot: NativeImage
+} {
+  const layers = splitTrayAttentionLayers(base)
+  if (base.getScaleFactors().includes(2)) {
+    const retina = splitTrayAttentionLayers(base, 2)
+    layers.glyph.addRepresentation({ scaleFactor: 2, dataURL: retina.glyph.toDataURL() })
+    layers.dot.addRepresentation({ scaleFactor: 2, dataURL: retina.dot.toDataURL() })
+  }
+  layers.glyph.setTemplateImage(true)
+  return layers
 }
 
 // Badge dev pixels inside the production-width template; attention tint inherits them, unlike a separate tray title.

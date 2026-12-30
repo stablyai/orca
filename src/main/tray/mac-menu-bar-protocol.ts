@@ -12,8 +12,11 @@ export type MenuBarQACommand =
   | { operation: 'inspect' | 'tracking' }
   | { operation: 'invoke'; action: MenuBarAction }
 
+export type MenuBarImage = { scale: number; png: string }
 export type MenuBarSnapshot = {
-  images: { scale: number; png: string }[]
+  images: MenuBarImage[]
+  /** Drawn over the image in its own colors, so the image can stay a system-tinted template. */
+  badge: MenuBarImage[] | null
   template: boolean
   tooltip: string
   menu: MenuBarItem[]
