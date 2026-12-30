@@ -1,4 +1,7 @@
-import { agentSessionRunPlacement } from '#shared/agent-session/lifecycle/agent-session-run-placement'
+import {
+  agentSessionRunPlacement,
+  relayedPlacementRootExited
+} from '#shared/agent-session/lifecycle/agent-session-run-placement'
 import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import type {
   ChatMoveCut,
@@ -202,7 +205,7 @@ async function agentGone(h: Context, id: string): Promise<boolean> {
   const exited =
     released === true ||
     run?.kind !== 'relayed' ||
-    run.rootExited ||
+    (after !== null && relayedPlacementRootExited(after, run)) ||
     (death?.kind === 'exit-observed' && death.ownerFence === run.fence)
   return (
     stopped &&
@@ -445,7 +448,13 @@ export async function continueAfterMove(
       id,
       { chatMove: destination },
       clientMessageId
-    )
+    ).catch(async (error: unknown) => {
+      // A newer message took over: it must not stay behind the stop's pause.
+      if (error instanceof RestartContinuationSupersededError) {
+        await release()
+      }
+      throw error
+    })
     return 'done' in started
       ? started.done
       : ((await started.verdict(lifetime.signal)) ?? (await started.settleUnanswered()))

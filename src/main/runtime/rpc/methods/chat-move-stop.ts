@@ -10,7 +10,7 @@ import { sourceRefusal } from './chat-move-check'
 import type { requireInstalledStructuredHost } from './structured-sessions/creation/structured-agent-session-gate'
 import { bindStructuredAgentSessionStream } from './structured-sessions/subscriptions/structured-agent-session-status-stream'
 type Host = Awaited<ReturnType<typeof requireInstalledStructuredHost>>
-type Held = {
+export type Held = {
   id: string
   cut?: ChatMoveCut
   ending?: Promise<ChatMoveStepReply>

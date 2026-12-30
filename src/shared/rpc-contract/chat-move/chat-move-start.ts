@@ -5,7 +5,6 @@ import { ChatMoveCut } from '../../agent-session/lifecycle/resume/agent-session-
 import { ChatMoveCheckParams } from './chat-move-check'
 import {
   ChatMoveCreateParams,
-  ChatMoveFinishParams,
   ChatMoveIdentity,
   ChatMoveLockParams,
   ChatMovePackParams
@@ -38,7 +37,11 @@ export const ChatMoveStep = lazyZodSchema(() =>
     }),
     ChatMoveCreateParams.extend({ action: z.literal('create') }),
     ChatMoveIdentity.extend({ action: z.enum(['decision', 'cancel']) }),
-    ChatMoveFinishParams.extend({ action: z.literal('finish'), retry: z.uuid().optional() })
+    ChatMoveIdentity.extend({
+      action: z.literal('finish'),
+      answer: z.enum(['arrived', 'cancelled']),
+      retry: z.uuid().optional()
+    })
   ])
 )
 export type ChatMoveStep = z.infer<typeof ChatMoveStep>
@@ -51,7 +54,7 @@ export const ChatMoveStepReply = lazyZodSchema(() =>
   z.union([
     failure,
     z.strictObject({
-      state: z.enum(['stopped', 'stale', 'locked', 'released', 'moved', 'ended']),
+      state: z.enum(['stopped', 'locked', 'released', 'moved', 'ended']),
       retryFailure: chatMoveReason.optional(),
       cut: ChatMoveCut.optional(),
       outcome: outcome.optional()
