@@ -178,7 +178,18 @@ export const ANTIGRAVITY_ACCOUNT_METHODS = [
     ...notShared('accounts-admin'),
     callers: { phone: 'refused', teammate: 'refused' },
     params: paramsSchema.AntigravityAccountTargetParams,
-    handler: accountsAnswer((service) => service.readCurrentAccount(), 'sync')
+    handler: async (target, ctx) => {
+      const read = accountsAnswer((service) => service.readCurrentAccount(), 'sync')
+      const state = await read(target, ctx)
+      if (state.signedOutAccountIds) {
+        // The login just read can show its usage now, without another question.
+        void ctx.runtime.parts.host.accounts
+          .usageRateLimits()
+          ?.fetchInactiveAntigravityAccountsOnOpen()
+          .catch(() => {})
+      }
+      return state
+    }
   }),
   defineMethod({
     name: 'accounts.antigravityAddCurrent',
