@@ -45,7 +45,8 @@ function releaseRowsOfEndedProcess(
     .prepare(
       `SELECT id FROM worker_terminal_resources
         WHERE process_incarnation = +? AND ownership_state = 'external'
-          AND release_state = 'not_requested' AND retained_reason = 'external_terminal'`
+          AND ((release_state = 'not_requested' AND retained_reason = 'external_terminal')
+            OR (release_state = 'retained' AND retained_reason = 'user_requested'))`
     )
     .all(processIncarnation)
   for (const { id } of rows) {

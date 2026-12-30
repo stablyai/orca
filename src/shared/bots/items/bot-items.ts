@@ -70,6 +70,8 @@ export const BOT_ITEM_LIMITS = {
   wait: 200,
   /** A sanity bound, not a budget: a busy item gathers hundreds of workers. */
   links: 1_000,
+  /** A group's rooms and threads hold one session per member, and keep each one a member left. */
+  listChatsMax: 5_000,
   listPage: 50,
   /** Also the most items one list read names by uid. */
   listPageMax: 100,
@@ -340,6 +342,12 @@ export function botItemEventId(id: number): string {
 /** `e41` or `41`; null for anything else. */
 export function parseBotItemEventId(value: string): number | null {
   const match = /^e?(\d+)$/.exec(value.trim())
+  return match ? Number(match[1]) : null
+}
+
+/** An item's number as Orca shows it: `7`, `#7` in the app, `item:7` in a link; null for a uid. */
+export function parseBotItemNumber(value: string): number | null {
+  const match = /^(?:#|item:)?(\d+)$/.exec(value.trim())
   return match ? Number(match[1]) : null
 }
 

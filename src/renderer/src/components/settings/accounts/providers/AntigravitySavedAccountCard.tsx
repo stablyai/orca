@@ -3,14 +3,15 @@ import type { Translate } from '@/i18n/use-translate'
 import type { AntigravityAccountSummary } from '../../../../../../shared/agent-accounts/antigravity/antigravity-account-types'
 import { getOptionalEmailAccountPrimaryLabel } from '../../../../../../shared/agent-accounts/managed-account-display-names'
 import { Button } from '../../../ui/button'
-import { AccountCard } from '../account-card'
+import { AccountCard, AccountCardTag } from '../account-card'
 import { AccountCardUsage, AccountUsageDetails } from '../account-card-usage'
 import type {
   InactiveAntigravityReadStatus,
   ProviderRateLimits
 } from '../../../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { AntigravityUnreadUsage } from '../../../status-bar/accounts/AntigravityUnreadUsage'
+import { antigravityUnreadReason } from '../../../status-bar/accounts/AntigravityUnreadUsage'
 import { formatTimeAgo } from '../../../status-bar/usage/provider-usage-labels'
+import { EmptyAccountUsage } from '../account-usage-empty'
 import { AccountNameInlineEdit } from '../account-name-inline-edit'
 import { AccountRowMoreMenu } from '../account-row-more-menu'
 import { joinAccountDetails } from '../scope/accounts-pane-runtime'
@@ -19,7 +20,7 @@ export type AntigravityAccountRename = {
   editingId: string | null
   pendingIds: ReadonlySet<string>
   start: (account: AntigravityAccountSummary) => void
-  save: (account: AntigravityAccountSummary, displayName: string) => void
+  save: (account: AntigravityAccountSummary, displayName: string) => Promise<void>
   cancel: (account: AntigravityAccountSummary) => void
 }
 
@@ -127,7 +128,6 @@ export function AntigravitySavedAccountCard({
     <AccountCard
       accountId={account.id}
       orderHandle={orderHandle}
-      stackActions={expired}
       title={
         isEditing && rename ? (
           <AccountNameInlineEdit
@@ -145,28 +145,20 @@ export function AntigravitySavedAccountCard({
       label={label}
       usage={
         limits ? (
-          <AccountCardUsage
-            provider="antigravity"
-            reading={limits}
-            isRefreshing={false}
-            paused={paused}
-            t={t}
-          />
+          <AccountCardUsage provider="antigravity" reading={limits} isRefreshing={false} t={t} />
         ) : !active && unreadStatus != null ? (
-          paused ? (
-            <span className="opacity-60">
-              <AntigravityUnreadUsage status={unreadStatus} />
-            </span>
-          ) : (
-            <AntigravityUnreadUsage status={unreadStatus} />
-          )
+          <EmptyAccountUsage
+            provider="antigravity"
+            reason={antigravityUnreadReason(unreadStatus, t)}
+            loading={unreadStatus === 'reading'}
+          />
         ) : undefined
       }
       info={limits && <AccountUsageDetails limits={limits} />}
       paused={paused}
       editing={isEditing}
       renaming={renaming}
-      attention={expired ? expiredTag : undefined}
+      tags={expired ? <AccountCardTag>{expiredTag}</AccountCardTag> : undefined}
       detail={
         cardError || (expired && signInAlert) || subtitle ? (
           <span className="flex min-w-0 flex-wrap items-center gap-x-1.5">
@@ -182,28 +174,24 @@ export function AntigravitySavedAccountCard({
       onSelect={expired && signInAgain ? undefined : onSelect}
       selecting={selecting}
       selectDisabled={busy}
-      actions={
-        (expired && signInAgain) || moreMenu ? (
-          <>
-            {expired && signInAgain ? (
-              <Button
-                type="button"
-                size="xs"
-                variant="outline"
-                disabled={busy || signInAgain.disabled}
-                onClick={(event) => {
-                  event.stopPropagation()
-                  signInAgain.onClick()
-                }}
-              >
-                <LogIn />
-                {signInAgainLabel}
-              </Button>
-            ) : null}
-            {moreMenu}
-          </>
-        ) : null
+      action={
+        expired && signInAgain ? (
+          <Button
+            type="button"
+            size="xs"
+            variant="outline"
+            disabled={busy || signInAgain.disabled}
+            onClick={(event) => {
+              event.stopPropagation()
+              signInAgain.onClick()
+            }}
+          >
+            <LogIn />
+            {signInAgainLabel}
+          </Button>
+        ) : undefined
       }
+      menu={moreMenu}
     />
   )
 }

@@ -1,7 +1,4 @@
-import {
-  cardTemplateSchema,
-  type CardTemplate
-} from '../../../../../../shared/workspace-cards/card-template-schema'
+import { cardTemplateSchema, type CardTemplate } from '#shared/workspace-cards/card-template-schema'
 import defaultCardJson from './default-workspace-card.json'
 
 /** Today's card, as the built-in card template. */

@@ -40,7 +40,7 @@ export const GOOGLE_DEFAULT_HANDLERS: Record<string, CommandHandler> = {
 }
 
 /** A host with accounts but no default couldn't read its saved one, so nothing without --account runs. */
-export function googleDefaultAccountLine(
+function googleDefaultAccountLine(
   defaultAccount: string | null,
   accounts: readonly string[]
 ): string {

@@ -2,7 +2,7 @@ import { expect, it } from 'vitest'
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
 import { replaceTabBuckets } from '@/store/record-transitions/keyed-record-transitions'
-import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import { makeStructuredChatTab } from '@/store/slices/tabs/tab-group.test-fixture'
 import {
   selectVisibleAgentOrchestration,

@@ -17,6 +17,7 @@ import type {
   BrowserPage,
   BrowserPageDocLocation,
   BrowserSessionProfile,
+  BrowserSessionProfileChange,
   BrowserViewportPresetId,
   BrowserWorkspace
 } from '../../../../../shared/browser/workspaces/browser-workspace-types'
@@ -285,7 +286,10 @@ export type BrowserSlice = {
     error: string | null
   } | null
   /** Loads one host's profiles; defaults to the host Browser settings is showing. */
-  fetchBrowserSessionProfiles: (hostId?: ExecutionHostId) => Promise<void | {
+  fetchBrowserSessionProfiles: (
+    hostId?: ExecutionHostId,
+    change?: BrowserSessionProfileChange
+  ) => Promise<void | {
     hostId: ExecutionHostId
     environmentId: string
     pairingRevision: number | undefined
@@ -350,7 +354,10 @@ export type BrowserSlice = {
     options?: { bump?: boolean }
   ) => void
   /** Merges bulk imported history rows by normalized URL, keeping the newest visit and highest count. */
-  mergeBrowserHistoryEntries: (entries: readonly BrowserHistoryEntry[]) => number
+  mergeBrowserHistoryEntries: (entries: readonly BrowserHistoryEntry[]) => {
+    count: number
+    includesUpdates: boolean
+  }
   /** Returns what it removed so an Undo can put it back with its visit count. */
   removeBrowserHistoryEntry: (normalizedUrl: string) => RemovedBrowserHistory
   /** Puts removed or cleared entries back, except ones a revisit has already re-created. */

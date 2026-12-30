@@ -142,6 +142,11 @@ async function continueUnreadMail(
     } else {
       outcome = plan
     }
+    if (outcome?.kind === 'steer') {
+      // As one started for this mail would, the one that takes it goes on for whom its worker worked.
+      const people = db.dispatchBriefs.workersActedFor(dispatchId)
+      db.dispatchBriefs.joinDispatchActsFor(outcome.dispatchId, people, true)
+    }
   } catch (error) {
     const claimed = plan?.kind === 'start' ? getFollowUpDispatch(db, plan.latest.id) : undefined
     if (!claimed && unreadFollowUpMail(db, dispatchId).length === 0) {
