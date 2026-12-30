@@ -47,6 +47,7 @@ export class WorktreeTerminalSleep {
     if (!this.host.stillHoldsPane(ptyId)) {
       return
     }
+    this.leases.noteLateSleepEnd(worktreeId)
     commitSleptPtys(this.host, {
       worktreeId,
       generation: ++this.generation,

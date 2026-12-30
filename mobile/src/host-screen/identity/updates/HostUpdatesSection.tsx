@@ -30,7 +30,7 @@ import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import { HostAgentCliUpdateRow } from './HostAgentCliUpdateRow'
 import {
   HostAgentCliUpdateFailureSheet,
-  type HostAgentCliUpdateFailure
+  hostAgentCliUpdateFailure
 } from './HostAgentCliUpdateFailureSheet'
 import { HostOrcaUpdateSheet } from './HostOrcaUpdateSheet'
 import { useHostServerUpdates } from './HostServerUpdateRows'
@@ -186,16 +186,7 @@ export function HostUpdatesSection(props: {
       props.showToast(t('host.updates.commandNotCopied', 'Couldn’t copy the command'))
     )
   }
-  const failureRow = hostRows.find((row) => row.agent === failureAgent)
-  const failure: HostAgentCliUpdateFailure | null =
-    failureRow?.run?.phase === 'failed'
-      ? {
-          agent: failureRow.agent,
-          output: failureRow.run.output,
-          ...(failureRow.run.command ? { command: failureRow.run.command } : {}),
-          retryable: failureRow.update?.runnable === true
-        }
-      : null
+  const failure = hostAgentCliUpdateFailure(hostRows.find((row) => row.agent === failureAgent))
 
   // A sheet under way keeps its row, even once the computer stops offering the version; a failed one
   // only while the computer is still short of that version, so it never hides a newer offer.
