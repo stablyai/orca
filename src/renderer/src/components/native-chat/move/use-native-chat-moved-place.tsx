@@ -1,5 +1,5 @@
 import { ChatMoveStepReply } from '#shared/rpc-contract/chat-move/chat-move-start'
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { showChatOpenUnavailable } from '@/lib/agent-session/open/chat-open-failure-toast'
 import { subscribeRuntimeRpc } from '@/runtime/rpc/subscriptions/runtime-rpc-subscribe'
 import { useTranslate } from '@/i18n/use-translate'
@@ -54,12 +54,12 @@ async function copyChat(target: RuntimeClientTarget, sessionId: string, targetSe
 }
 
 const openingCopies = new Set<string>()
+const onScreen = new Set<string>()
 
 async function openCopy(
   target: RuntimeClientTarget,
   sessionId: string,
   targetSessionId: string,
-  onScreen: { readonly current: boolean },
   setCopying: (active: boolean) => void
 ) {
   if (openingCopies.has(sessionId)) {
@@ -70,11 +70,11 @@ async function openCopy(
   try {
     const id = await copyChat(target, sessionId, targetSessionId)
     // Someone who went on to another chat finds the copy in the list, and the draft still here.
-    if (id && !onScreen.current) {
+    if (id && !onScreen.has(sessionId)) {
       return
     }
     const opened = id && (await followMovedChat({ sessionId }, id, target)) === 'opened'
-    if (!opened && (!id || onScreen.current)) {
+    if (!opened && (!id || onScreen.has(sessionId))) {
       showChatOpenUnavailable()
     }
   } catch {
@@ -132,13 +132,12 @@ export function useNativeChatMovedPlace(
   )
   const run = useSyncExternalStore(subscribeChatMoveRuns, () => readChatMoveRun(sessionId))
   const [copying, setCopying] = useState(false)
-  const onScreen = useRef(isVisible)
   useEffect(() => {
-    onScreen.current = isVisible
-    return () => {
-      onScreen.current = false
+    if (isVisible) {
+      onScreen.add(sessionId)
     }
-  }, [isVisible])
+    return () => void onScreen.delete(sessionId)
+  }, [isVisible, sessionId])
   const reachable = environmentId === '' || connected
 
   const ask = useCallback(
@@ -205,8 +204,7 @@ export function useNativeChatMovedPlace(
   const copyAction = {
     label: t('components.native-chat.move.continueInCopy', 'Continue in a copy'),
     disabled: copying || Boolean(asking),
-    onClick: () =>
-      movedTo && void openCopy(target, sessionId, movedTo.sessionId, onScreen, setCopying)
+    onClick: () => movedTo && void openCopy(target, sessionId, movedTo.sessionId, setCopying)
   }
   if (state === 'moved') {
     const ended = environmentId === null || failure === 'deleted'
