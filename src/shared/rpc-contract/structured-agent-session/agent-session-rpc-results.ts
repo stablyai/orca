@@ -88,7 +88,7 @@ export type AgentSessionRpcResults = {
   'chatMove.cancel': ChatMoveIdentity & { answer: ChatMoveAnswer }
   'chatMove.create': ChatMoveIdentity & { answer: ChatMoveAnswer }
   'chatMove.pack': {
-    proof: string
+    proof?: string
     file: ChatMoveFile
     epoch: string
     sequence: number
