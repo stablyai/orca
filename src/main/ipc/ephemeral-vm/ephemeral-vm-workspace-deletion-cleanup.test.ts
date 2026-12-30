@@ -5,21 +5,21 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vite
 import {
   listEphemeralVmRuntimes,
   upsertEphemeralVmRuntime
-} from '../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store'
+} from '#shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store'
 import type {
   EphemeralVmCleanupOwner,
   EphemeralVmRuntimeRecord,
   EphemeralVmWorkspaceDeletion
-} from '../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
-import { addManagedOrcadEnvironment } from '../../../shared/remote-runtime/host-store/runtime-environment-managed-orcad-store'
+} from '#shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
+import { addManagedOrcadEnvironment } from '#shared/remote-runtime/host-store/runtime-environment-managed-orcad-store'
 import { resolveEnvironment } from '#shared/remote-runtime/host-store/runtime-environment-store'
 import {
   closeEnvironmentStore,
   useInlineEnvironmentStoreForCli
-} from '../../../shared/remote-runtime/host-store/runtime-environment-store-worker-client'
-import { encodePairingOffer } from '../../../shared/remote-runtime/pairing/pairing'
-import type { RuntimeRpcResponse } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
-import { removeTempDirs } from '../../../shared/testing/remove-temp-dirs.test-support'
+} from '#shared/remote-runtime/host-store/runtime-environment-store-worker-client'
+import { encodePairingOffer } from '#shared/remote-runtime/pairing/pairing'
+import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
+import { removeTempDirs } from '#shared/testing/remove-temp-dirs.test-support'
 import { Store } from '../../persistence/loading-store/store'
 import {
   closeTestStores,

@@ -1,6 +1,6 @@
 // The runtime's one Look around runner, shared by the scheduler tick, Look now and a bot's onboarding.
 import { onSavedAccountSelected } from '../../providers/accounts/selected-saved-account'
-import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import type { AutomationService } from '../../automations/automation-service'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { botTurns, runtimeBotAutomationSessions } from '../runs/bot-automation-sessions'
@@ -8,7 +8,7 @@ import { botBackgroundUsageLimit } from '../automations/bot-background-usage-lim
 import { systemBackgroundRunPower } from '../automations/bot-background-run-power'
 import { requireStructuredHost } from '../chats/bot-chat-session'
 import { writeInChat } from '../chats/bot-chat-status-line'
-import { lookAroundOffNoteBody } from '../../../shared/bots/look-around/bot-look-around-off-note'
+import { lookAroundOffNoteBody } from '#shared/bots/look-around/bot-look-around-off-note'
 import {
   limitedLookContinuesInItsChat,
   LOOK_FAILURES_TO_TURN_OFF,

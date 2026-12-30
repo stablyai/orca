@@ -2,7 +2,7 @@
 
 import { provenAccountId } from '../../../runtime/agent-session/records/agent-session-account-move'
 import { trackIdleAccountReplacement } from '../../../telemetry/automatic-account-switch-telemetry'
-import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalSubmission } from '#shared/agent-session/journal/agent-session-journal-types'
 import { effectiveHandoverExecutionOptions } from './structured-agent-session-handover-dispatch'
 import type { StructuredAgentSessionClientDelivery } from '../publication/subscribers/structured-agent-session-client-delivery'
 import type {
@@ -15,7 +15,7 @@ import {
   structuredAgentSessionChildOwesWork,
   type OutgrownAccountSwitchOutcome
 } from '../recovery/structured-agent-session-outgrown-child'
-import { agentSessionRunLaunchFence } from '../../../../shared/agent-session/lifecycle/agent-session-run-placement'
+import { agentSessionRunLaunchFence } from '#shared/agent-session/lifecycle/agent-session-run-placement'
 import { readJournalSqlWorkAnswerOnce } from '../../agent-session-journal/current-work/journal-sql-work-answer'
 import {
   captureHostStructuredAgentSessionWork,

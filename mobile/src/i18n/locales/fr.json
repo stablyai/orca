@@ -5233,6 +5233,7 @@
       "waitForWorkerTask": "Réessayez une fois cette tâche terminée."
     },
     "workerAutoClose": {
+      "changeFailed": "Impossible de modifier la fermeture automatique. Réessayez.",
       "badge": "Worker",
       "badgeTooltip": "Worker d’orchestration",
       "keepOpen": "Garder ouvert",

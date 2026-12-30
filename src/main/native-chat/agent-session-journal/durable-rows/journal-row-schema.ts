@@ -1,18 +1,18 @@
 import type { JournalInputContext, JournalInputLineage } from '../input-order/journal-input-lineage'
 import type { JournalItemEcho } from '../projection/journal-item-echo'
-import type { AgentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
-import type { AgentSessionExecutionOptions } from '../../../../shared/agent-session/options/protocol/agent-session-execution-options'
-import type { StructuredAgentSessionTargetSelection } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
-import type * as journalTypes from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { AGENT_SESSION_JOURNAL_SCHEMA_VERSION } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentJournalTurnScope } from '../../../../shared/agent-session/journal/agent-session-journal-turn-scope'
-import type { AgentSessionJournalProviderHandle } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import type { AgentSessionExecutionOptions } from '#shared/agent-session/options/protocol/agent-session-execution-options'
+import type { StructuredAgentSessionTargetSelection } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
+import type * as journalTypes from '#shared/agent-session/journal/agent-session-journal-types'
+import { AGENT_SESSION_JOURNAL_SCHEMA_VERSION } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalTurnScope } from '#shared/agent-session/journal/agent-session-journal-turn-scope'
+import type { AgentSessionJournalProviderHandle } from '#shared/agent-session/journal/agent-session-journal-identity'
 import {
   readAgentJournalItemBody,
   readAgentJournalMessageBody,
   type AgentJournalContentVerdict
-} from '../../../../shared/agent-session/journal/agent-session-journal-body-admission'
-import { isJournalTag } from '../../../../shared/agent-session/journal/agent-session-journal-open-union'
+} from '#shared/agent-session/journal/agent-session-journal-body-admission'
+import { isJournalTag } from '#shared/agent-session/journal/agent-session-journal-open-union'
 import type { StructuredAgentSessionStopCause } from '../../agent-session-wire/termination/structured-agent-session-stop-cause'
 import { dropUnusableRowAnnotations } from './journal-row-unusable-annotations'
 import { isUsageLimitContinuationRow } from './journal-usage-limit-continuation-row'
@@ -21,7 +21,7 @@ import {
   journalQueueRowContent,
   type JournalQueueRow
 } from '../queued-messages/journal-queue-events'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 // Upcast on read; preserve unknown versions/kinds and fail load instead of skipping history.
 // New kinds need reader-first rollout or a version bump because older builds may delete them.
 // Unknown body kinds remain readable; malformed annotations are dropped, malformed content fails load.
