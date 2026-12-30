@@ -4040,8 +4040,7 @@
         }
       },
       "workspacePorts": {
-        "targetUnavailable": "Los puertos del espacio de trabajo no están disponibles para este host de ejecución.",
-        "managementUnsupported": "El entorno de ejecución conectado aún no admite la gestión de puertos del espacio de trabajo."
+        "targetUnavailable": "Los puertos del espacio de trabajo no están disponibles para este host de ejecución."
       }
     },
     "hooks": {
@@ -8129,9 +8128,7 @@
           "confirmHost": "En {{host}}.",
           "confirmPermanent": "Esto no se puede deshacer.",
           "failed": "No se pudieron eliminar habilidades",
-          "hostUnavailable": "No se pudo acceder al equipo seleccionado. Actualiza la lista e inténtalo de nuevo.",
           "hostUnresolved": "Todavía se está buscando el equipo donde están guardadas estas habilidades.",
-          "hostUpdateRequired": "Actualiza Orca en el equipo seleccionado para eliminar habilidades.",
           "nothingOne": "Esa habilidad no se puede eliminar desde aquí.",
           "placementSummaryParts": "Elimina {{parts}} en {{roots}}.",
           "placementJoin": " y ",
@@ -11187,12 +11184,6 @@
           "ed3e3f069d": "Esto elimina el servidor guardado de Orca. No cambia el host predeterminado para proyectos nuevos.",
           "d25f0688b1": "Eliminar",
           "4b5c6d7e8f": "No se informaron capacidades",
-          "hostModelCapabilityUnknown": "Soporte de modelo de host: comprobando capacidades del servidor",
-          "hostModelCapabilitySupported": "Soporte de modelo de host: listo",
-          "hostModelCapabilityMissing": "Soporte de modelo de host: actualiza el servidor para {{value0}}",
-          "hostModelCapabilityProjectSetup": "configuración del proyecto",
-          "hostModelCapabilityTaskSourceContext": "contexto de la fuente de tareas",
-          "hostModelCapabilityWorkspaceRunContext": "contexto de ejecución del espacio de trabajo",
           "serverConnected": "Conectado",
           "serverChecking": "Comprobando…",
           "serverDisconnected": "Desconectado",
@@ -17953,6 +17944,13 @@
             "createInProgress": "Creando PR...",
             "workspaceHostUnresolved": "No se ha podido resolver el host del espacio de trabajo. Actualiza el espacio de trabajo e inténtalo de nuevo.",
             "branchDiscoveryFailed": "No se pudieron detectar las ramas."
+          },
+          "PullRequestCreateForm": {
+            "baseBranch": "Rama base, {{value0}}",
+            "pushAndCreateDraft": "Hacer push y crear borrador de {{value0}}",
+            "createDraft": "Crear borrador de {{value0}}",
+            "generate": "Generar título y descripción",
+            "stop": "Dejar de generar título y descripción"
           }
         }
       },
@@ -21588,7 +21586,6 @@
         "selectedProjectCount_many": "{{count}} proyectos seleccionados",
         "currentAccount": "Cuenta actual",
         "statusCheckingCapabilities": "comprobando capacidades del servidor",
-        "statusServerUpdateForTaskSources": "requiere actualizar el servidor para las fuentes de tareas",
         "statusProviderAuthNeeded": "requiere autenticación del proveedor",
         "statusSourceToolUnavailable": "herramienta de la fuente no disponible",
         "statusProviderUnsupported": "proveedor no compatible con este host",
@@ -23533,6 +23530,7 @@
       },
       "notices": {
         "contextCleared": "Contexto borrado",
+        "hook": "Hook: {{reason}}",
         "compaction": "Contexto compactado",
         "configurationWarning": "{{agent}}: advertencia de configuración. Ver detalles.",
         "deprecationNotice": "{{agent}}: aviso de obsolescencia. Ver detalles.",
@@ -26860,6 +26858,10 @@
         "close": "Cerrar",
         "closeAgent": "Cerrar agente"
       }
+    },
+    "paneHeader": {
+      "split": "Dividir",
+      "buttons": "Botones del encabezado"
     }
   },
   "dashboardPopout": {
@@ -32282,8 +32284,7 @@
         "jobProjectNotFound": "No se pudo encontrar el proyecto de GitLab de este job.",
         "jobLogFailed": "No se pudo cargar el registro del job: {{detail}}",
         "issueSearchUpdateRequired": "Buscar issues requiere un servidor de Orca más reciente. Actualiza el servidor y vuelve a intentarlo.",
-        "mrInvolvementUpdateRequired": "Filtrar los merge requests en los que participas requiere un servidor de Orca más reciente. Actualiza el servidor y vuelve a intentarlo.",
-        "readyForReviewUpdateRequired": "Marcar un merge request como listo requiere un servidor de Orca más reciente. Actualiza el servidor y vuelve a intentarlo."
+        "mrInvolvementUpdateRequired": "Filtrar los merge requests en los que participas requiere un servidor de Orca más reciente. Actualiza el servidor y vuelve a intentarlo."
       }
     },
     "startPoint": {
@@ -36235,6 +36236,8 @@
       "answerTooOld": "{{app}} no la aceptó en un día. La respuesta está en Orca.",
       "answerMayMiss": "Puede faltar una parte de la respuesta de {{bot}} en {{app}}",
       "answerUnsure": "{{app}} no confirmó esta parte:",
+      "chatClosed": "Alguien se unió, así que el bot ya no lee ni escribe ahí. Para continuar juntos, crea un grupo nuevo con el bot.",
+      "chatStopped": "{{bot}} se detuvo en un chat directo de {{app}}",
       "webhookNeedsLook": "El webhook de {{bot}} necesita revisión",
       "webhookRefusals": "«{{automation}}» rechazó {{refused}} llamadas en los últimos 10 minutos. Si no las esperas, ponla en pausa.",
       "webhookHourlyCap": "«{{automation}}» alcanzó su límite de {{limit}} ejecuciones por hora; las demás llamadas esperan. Para detenerlas, ponla en pausa.",
@@ -36569,7 +36572,8 @@
       "loginLost": "El inicio de sesión guardado ya no está. Vuelve a conectar para continuar.",
       "credentialsUnreadable": "No se pudieron leer los inicios de sesión guardados de las apps de chat de plugins en {{host}}. Puede que los haya guardado otra copia de Orca. Si lo configuras de nuevo, habrá que volver a introducirlos todos, para cada agente de este ordenador.",
       "howToAsk": "Envía un mensaje directo a <code>{{handle}}</code> o menciónalo en un grupo. Responde a sus mensajes para continuar.",
-      "says": "{{app}} dice: {{text}}"
+      "says": "{{app}} dice: {{text}}",
+      "codeExpired": "El código ha caducado."
     },
     "lark": {
       "setup": {

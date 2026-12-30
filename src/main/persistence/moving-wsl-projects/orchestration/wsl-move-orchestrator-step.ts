@@ -3,6 +3,7 @@
  * running-distro gate, then the preview and, when it is clear, the move. Every wait re-reads the
  * record, so a choice the user made meanwhile (a release, Not now) wins over the step's stale view.
  */
+import { wslMoveJournalKey } from '#shared/wsl-move/wsl-move-cutover'
 import { wslMoveStartFieldsOf } from '../../../../shared/wsl-move/wsl-move-request'
 import { wslMoveErrorCode } from '../../../../shared/wsl-move/wsl-move-error-code'
 import type {
@@ -72,6 +73,8 @@ export type WslMoveOrchestratorStepContext = {
   newHost?: WslMoveNewHostOffer
   /** A timer step re-checking a move that waited for the user to step away (no host may be up). */
   awayRecheck?: boolean
+  /** Distros whose last set-up by Orca's own move a stop may have cut off; none got through since. */
+  cutOffSetUps: Set<string>
   /** Waits until no other distro moves; false when the user's own step takes over meanwhile. */
   ownTurn: () => Promise<boolean>
   /**
@@ -280,6 +283,7 @@ export async function runWslMoveOrchestratorStep(
     return
   }
   const own = trigger !== 'user' && !record.userAsked
+  const key = wslMoveJournalKey(distro)
   const here = { ports, record, changedUnder, commit, apply }
   if (own && (await endsWithNothingToMove(here, distro))) {
     return
@@ -320,6 +324,11 @@ export async function runWslMoveOrchestratorStep(
       .catch((): WslMoveHostReadiness => 'unverifiable')
     if (readiness !== 'ready' || changedUnder(record)) {
       if (isHostSetupError(readiness) && !changedUnder(record)) {
+        // The first time only: twice in a row, the set-up itself may be what ends the distro.
+        if (own && readiness.maybeStopped && !context.cutOffSetUps.has(key)) {
+          context.cutOffSetUps.add(key)
+          return { unverified: true }
+        }
         // Nothing else would wake a move whose host could not be set up.
         const { refused, waits } = hostSetupWait(record, readiness, (refusal) =>
           apply(record, refusal)
@@ -331,6 +340,9 @@ export async function runWslMoveOrchestratorStep(
       const back = own ? userPresent(ports) : undefined
       return back ?? hostNotReady(readiness, own, awayRecheck)
     }
+  }
+  if (trigger !== 'user') {
+    context.cutOffSetUps.delete(key)
   }
   // A wake resuming the user's deferred Retry still starts their move.
   const initiator = trigger === 'user' || record.userAsked ? 'user' : 'auto'
