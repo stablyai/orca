@@ -1,5 +1,5 @@
-import { isKeybindingActionId } from '../../../../shared/keybindings/definitions'
-import type { KeybindingActionId } from '../../../../shared/keybindings/types'
+import { isKeybindingActionId } from '#shared/keybindings/definitions'
+import type { KeybindingActionId } from '#shared/keybindings/types'
 
 export type AppCommandSource =
   | 'plugin-keybinding'

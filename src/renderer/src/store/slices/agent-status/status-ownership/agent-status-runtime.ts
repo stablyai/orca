@@ -11,7 +11,7 @@ import {
   buildAgentStatusBatchPatch
 } from './agent-status-batch-update'
 import { projectAgentPaneConversation } from '../conversation/agent-pane-conversation'
-import { structuralValuesEqualIgnoringUndefined } from '../../../../../../shared/collections/structural-value-equality'
+import { structuralValuesEqualIgnoringUndefined } from '#shared/collections/structural-value-equality'
 import type { AppState, AppStoreGet, AppStoreSet } from '../../../types'
 import type {
   AgentStatusBatchTransaction,
