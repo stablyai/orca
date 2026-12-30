@@ -101,11 +101,27 @@ describe('loading a corrupt workspace directory history (#14016)', () => {
     vi.spyOn(app, 'getAppPath').mockReturnValue('C:/Program Files/Orca/resources/app.asar')
     await withPlatform('win32', async () => {
       const previous = store.updateSettings({ workspaceDir: 'C:/Program Files/Orca Projects' })
-      for (const workspaceDir of ['c:/PROGRAM FILES/Orca/', 'C:/Program Files/tmp/../Orca/work']) {
+      for (const workspaceDir of [
+        'c:/PROGRAM FILES/Orca/',
+        'C:/Program Files/tmp/../Orca/work',
+        'C:/Program Files/Orca.',
+        'C:/Program Files/Orca /work',
+        '\\\\?\\C:\\Program Files\\Orca\\work'
+      ]) {
         expect(() => store.updateSettings({ workspaceDir })).toThrow(/installation folder/)
+      }
+      const cwd = vi.spyOn(process, 'cwd').mockReturnValue('C:\\projects')
+      try {
+        for (const workspaceDir of ['\\Program Files\\Orca', '/Program Files/Orca/work']) {
+          expect(() => store.updateSettings({ workspaceDir })).toThrow(/installation folder/)
+        }
+      } finally {
+        cwd.mockRestore()
       }
       expect(store.getSettings().workspaceDir).toBe('C:/Program Files/Orca Projects')
       expect(store.getSettings().workspaceDirHistory).toEqual(previous.workspaceDirHistory)
+      const literal = '\\\\?\\C:\\Program Files\\Orca.'
+      expect(store.updateSettings({ workspaceDir: literal }).workspaceDir).toBe(literal)
     })
   })
 

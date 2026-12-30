@@ -60,6 +60,26 @@ export type SettingsMutationOperations = {
   notifySettingsChanged: (updates: Partial<GlobalSettings>, originWebContentsId?: number) => void
 }
 
+// Ordinary Win32 paths can alias names with trailing dots or spaces. Explicit namespaces are literal.
+function installComparisonPath(directory: string): string {
+  const plain = withoutWin32Namespace(directory)
+  if (plain !== directory) {
+    return plain
+  }
+  // Resolve the current drive and any dot segments before trimming individual names.
+  return win32
+    .resolve(directory)
+    .split('\\')
+    .map((part) => {
+      let end = part.length
+      while (end > 0 && (part[end - 1] === '.' || part[end - 1] === ' ')) {
+        end--
+      }
+      return part.slice(0, end)
+    })
+    .join('\\')
+}
+
 // Windows updates replace the installation tree. The desktop backend can run from a separate exe.
 function assertWorkspaceOutsideInstall(directory: string): void {
   if (process.platform !== 'win32' || !win32.isAbsolute(directory) || !hasAppEnvironment()) {
@@ -73,10 +93,10 @@ function assertWorkspaceOutsideInstall(directory: string): void {
   if (!bundle.toLowerCase().endsWith('\\resources\\app.asar')) {
     return
   }
-  const install = win32.dirname(win32.dirname(bundle))
+  const install = installComparisonPath(win32.dirname(win32.dirname(bundle)))
   if (
     install !== win32.parse(install).root &&
-    isPathInsideOrEqual(install, win32.normalize(withoutWin32Namespace(directory)))
+    isPathInsideOrEqual(install, installComparisonPath(directory))
   ) {
     throw new Error(
       "Choose a workspace directory outside Orca's installation folder. Updates replace its contents."

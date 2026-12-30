@@ -57,9 +57,12 @@ function LocalWorkspaceDirectorySetting({
   // settings:set creates directories; per-keystroke commits would create every typed prefix.
   const [draftValue, setDraftValue] = useState(value)
   const draftValueRef = useRef(value)
+  // The saved directory can change while the native picker is open.
+  const savedValueRef = useRef(value)
   const skipNextBlurCommitRef = useRef(false)
 
   useEffect(() => {
+    savedValueRef.current = value
     setDraftValue(value)
     draftValueRef.current = value
   }, [value])
@@ -73,15 +76,15 @@ function LocalWorkspaceDirectorySetting({
     // Show the value main will save, so a padded re-save of the saved path writes nothing.
     const next = normalizeWorkspaceDirInput(draftValueRef.current, isWindowsUserAgent())
     // Main saves blank as the default; when that is already the saved value, nothing else refills the field.
-    setDraft(next.trim() ? next : value)
-    if (next === value) {
+    setDraft(next.trim() ? next : savedValueRef.current)
+    if (next === savedValueRef.current) {
       return
     }
     try {
       await appStoreActions.updateSettingsOrThrow({ workspaceDir: next })
     } catch (error) {
       if (draftValueRef.current === next) {
-        setDraft(value)
+        setDraft(savedValueRef.current)
       }
       toast.error(getHostSettingUpdateFailedMessage(getLocalExecutionHostLabel(), t), {
         description: readIpcErrorDetail(error)
@@ -98,7 +101,7 @@ function LocalWorkspaceDirectorySetting({
   }
 
   const resetDraftValue = (): void => {
-    setDraft(value)
+    setDraft(savedValueRef.current)
   }
 
   useSaveBeforeWindowClose(draftValue, async (automatic) => {
