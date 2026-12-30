@@ -1,6 +1,11 @@
 import { expect, it } from 'vitest'
-import { ClaudeUsageLimits } from './claude-usage-limits'
+import { ClaudeUsageLimits, claudeStopFailureFact } from './claude-usage-limits'
+import { isClaudeUsageLimitError } from './claude-limit-line'
 import { readAgentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import { createHookListenerState } from '#shared/agent-hook-listener/listener-state'
+import { normalizeHookPayload } from '#shared/agent-hook-listener/normalization/normalize-hook-payload'
+import { detectClaudeTerminalUsageLimit } from '../../../runtime/terminal/recovery/claude-terminal-limit'
+import { terminalRequestError } from '../../../runtime/orchestration/workers/turn-stops/terminal-request-error'
 
 const NOW = Date.parse('2026-10-15T00:00:00.000Z')
 const POOLED_TEXT =
@@ -195,3 +200,134 @@ it('resolves the next exact wall-clock reset across calendar and clock changes',
       .toBe(expected ? Date.parse(expected) : undefined)
   }
 })
+
+it.each([
+  [
+    'Usage limit reached for Qwen3.8-Max.\nAccess resets at 3:00 PM (UTC).',
+    '2026-10-15T12:00:00.000Z',
+    '2026-10-15T15:00:00.000Z'
+  ],
+  [
+    'Usage limit reached for claude-sonnet-4.5. Access resets at 2026-10-15 15:30 (UTC).',
+    '2026-10-15T12:00:00.000Z',
+    '2026-10-15T15:30:00.000Z'
+  ],
+  [
+    'Usage limit reached for Auto · Access resets at 2026-10-15T18:00:00+08:00',
+    '2026-10-15T08:00:00.000Z',
+    '2026-10-15T10:00:00.000Z'
+  ],
+  [
+    'Usage limit reached for Qwen3.8-Max.\nAccess resets at Oct 16, 2:15pm (America/New_York).',
+    '2026-10-15T12:00:00.000Z',
+    '2026-10-16T18:15:00.000Z'
+  ],
+  [
+    'Qwen3.8-Max 的用量已达上限。\n访问额度将于 2026-10-15 15:00 (UTC) 重置。',
+    '2026-10-15T12:00:00.000Z',
+    '2026-10-15T15:00:00.000Z'
+  ],
+  [
+    'Qwen3.8-Max 的用量已达上限。访问额度将于 2026年10月15日 23:00 (Asia/Shanghai) 重置。',
+    '2026-10-15T12:00:00.000Z',
+    '2026-10-15T15:00:00.000Z'
+  ],
+  [
+    'qwen3-coder-plus 的用量已达上限。\n访问额度将于 10月16日 下午3:30 (Asia/Shanghai) 重置。',
+    '2026-10-15T12:00:00.000Z',
+    '2026-10-16T07:30:00.000Z'
+  ],
+  ['Usage limit reached for Qwen3.8-Max.', '2026-10-15T12:00:00.000Z', undefined],
+  ['Qwen3.8-Max 的用量已达上限。', '2026-10-15T12:00:00.000Z', undefined],
+  [
+    'Usage limit reached for Qwen3.8-Max.\nAccess resets at 2026-02-30 15:00 (UTC).',
+    '2026-10-15T12:00:00.000Z',
+    undefined
+  ]
+] as const)(
+  'parses Qoder English and zh-CN usage-limit messages (%s)',
+  (message, observedAt, expectedReset) => {
+    const at = Date.parse(observedAt)
+    expect(isClaudeUsageLimitError(message)).toBe(true)
+    const fact = claudeStopFailureFact({ error: 'rate_limit', message }, at)
+    expect(fact).toMatchObject({
+      kind: 'usageLimitReached',
+      usageLimit: expectedReset ? { resetsAt: Date.parse(expectedReset) } : {}
+    })
+    if (!expectedReset) {
+      expect(fact?.usageLimit?.resetsAt).toBeUndefined()
+    }
+  }
+)
+
+it.each([
+  'Fixed a bug where Usage limit reached for Qwen3.8-Max. was logged.',
+  'Usage limit reached for .',
+  'Usage limit reached for Qwen3.8-Max. Please check the documentation instead.',
+  '的用量已达上限。',
+  'Log entry: Qwen3.8-Max 的用量已达上限。',
+  'Too many requests, please retry later.'
+])('rejects non-limit prose and malformed Qoder mentions (%s)', (message) => {
+  expect(isClaudeUsageLimitError(message)).toBe(false)
+  const fact = claudeStopFailureFact({ error: 'rate_limit', message }, NOW)
+  expect(fact?.kind).toBe('providerResponseFailed')
+})
+
+it.each([
+  [
+    'qoder',
+    'Qoder CLI',
+    'Usage limit reached for Qwen3.8-Max.\nAccess resets at 3:00 PM (UTC).',
+    Date.parse('2026-10-15T15:00:00.000Z')
+  ],
+  [
+    'qoder-cn',
+    'Qoder CLI China',
+    'Qwen3.8-Max 的用量已达上限。\n访问额度将于 2026-10-15 15:00 (UTC) 重置。',
+    Date.parse('2026-10-15T15:00:00.000Z')
+  ]
+] as const)(
+  'detects terminal usage limit and formats session-row failure for %s StopFailure end to end',
+  (source, expectedAgentName, message, expectedResetsAt) => {
+    const at = Date.parse('2026-10-15T12:00:00.000Z')
+    const state = createHookListenerState()
+    const normalized = normalizeHookPayload(
+      state,
+      source,
+      {
+        paneKey: 'tab-1:11111111-1111-4111-8111-111111111111',
+        env: 'env-1',
+        payload: JSON.stringify({
+          hook_event_name: 'StopFailure',
+          session_id: 'sess-qoder',
+          error: 'rate_limit',
+          last_assistant_message: message
+        })
+      },
+      'env-1'
+    )
+    expect(normalized).not.toBeNull()
+    const row = {
+      ...normalized!.payload,
+      paneKey: normalized!.paneKey,
+      connectionId: null,
+      receivedAt: at,
+      stateStartedAt: at,
+      mainAgent: normalized!.payload.mainAgent
+        ? { ...normalized!.payload.mainAgent, stateStartedAt: at }
+        : undefined
+    }
+    expect(detectClaudeTerminalUsageLimit(row, at)).toEqual({ resetsAt: expectedResetsAt })
+    const requestError = terminalRequestError(row)
+    expect(requestError).toMatchObject({
+      kind: 'usageLimitReached',
+      usageLimit: { resetsAt: expectedResetsAt },
+      facts: {
+        agent: source,
+        failureKind: 'usageLimitReached',
+        resetsAt: new Date(expectedResetsAt).toISOString()
+      }
+    })
+    expect(requestError?.text).toContain(`${expectedAgentName} hit its usage limit.`)
+  }
+)

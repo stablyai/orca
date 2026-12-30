@@ -4,6 +4,10 @@ import {
   type AgentSessionUsageLimit,
   type AgentSessionUsageLimitBlocker
 } from '#shared/agent-session/failures/agent-session-usage-limit'
+import {
+  isQoderUsageLimitLine,
+  qoderUsageLimitLine
+} from '#shared/agent-session/failures/qoder-usage-limit-line'
 
 // The CLI's own limit line when it sends no typed api_error: older builds' "Claude AI usage limit
 // reached|<epoch s>", and "You've hit your session limit · resets 3pm (America/New_York)", whose
@@ -58,7 +62,7 @@ export function claudeLimitLine(text: string, now: number): AgentSessionUsageLim
   }
   const meter = hitLimitMeter(line)
   if (meter === null) {
-    return null
+    return qoderUsageLimitLine(trimmed, now)
   }
   const scope = meter && CLAUDE_LIMIT_SCOPES.get(meter)
   const resetsAt = usageLimitResetsAt(claudeResetAt(line, now), now)
@@ -233,7 +237,12 @@ const POOLED_RESET = /earliest reset at (\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(
 export function isClaudeUsageLimitError(text: string): boolean {
   const trimmed = text.trim()
   const line = unwrapCli429LimitLine(trimmed) ?? trimmed
-  return LEGACY_LIMIT.test(line) || hitLimitMeter(line) !== null || POOLED_LIMIT.test(trimmed)
+  return (
+    LEGACY_LIMIT.test(line) ||
+    hitLimitMeter(line) !== null ||
+    POOLED_LIMIT.test(trimmed) ||
+    isQoderUsageLimitLine(trimmed)
+  )
 }
 
 /** The limit a pooled-accounts 429 names, with its earliest reset when given; null for other text. */
