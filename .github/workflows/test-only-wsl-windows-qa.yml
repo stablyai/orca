@@ -914,6 +914,45 @@ jobs:
           name: historyequal-round1
           path: qa-out/r1
           retention-days: 3
+  mirror:
+    if: contains(github.event.head_commit.message, '[mirror]')
+    permissions:
+      actions: read
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        name: [full, other, killed, both, time, undo]
+    name: mirror-${{ matrix.name }}
+    runs-on: windows-2025
+    timeout-minutes: 75
+    env:
+      QA_OUT: ${{ github.workspace }}\qa-out\r1
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: slot-copy-round1
+          path: ${{ runner.temp }}\slot
+          run-id: 52690921444
+          github-token: ${{ github.token }}
+      - name: Runner facts and WSL2 distros
+        timeout-minutes: 12
+        run: ./qa/distros.ps1
+      - name: Rehearse
+        timeout-minutes: 55
+        run: ./qa/mirror/rehearse.ps1 ${{ matrix.name }}
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: mirror-${{ matrix.name }}-round1
+          path: qa-out/r1
+          retention-days: 3
   server:
     needs: plan
     if: needs.plan.outputs.runs != '[]'
