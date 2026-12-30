@@ -1157,7 +1157,12 @@
     },
     "richMarkdown": {
       "tooLarge": "File is larger than the {{limit}} rich editing limit. Showing source mode instead.",
-      "openAnyway": "Open anyway"
+      "openAnyway": "Open anyway",
+      "toolbar": {
+        "insert": "Insert",
+        "codeBlock": "Code block",
+        "math": "Math"
+      }
     },
     "markdownPreview": {
       "tooLarge": "File is larger than the {{limit}} preview limit. Open the file to view its source.",
@@ -1224,6 +1229,11 @@
         "stoppedBySignal": "Stopped by {{signal}}.",
         "timedOut": "Timed out."
       }
+    },
+    "panelHeader": {
+      "copyAsMarkdownCopied": "Copied Markdown",
+      "copyAsMarkdownFailed": "Couldn't copy Markdown.",
+      "copyAsMarkdown": "Copy as Markdown"
     }
   },
   "githubChecks": {
@@ -20539,8 +20549,6 @@
           "d34a2021c8": "Heading 2",
           "abb5100a3d": "Heading 1",
           "b462641ed2": "Body text",
-          "91a843fb43": "More blocks",
-          "2cd9e0bbb3": "Headings",
           "b05e14620d": "Heading 4",
           "6bbf827ef5": "Heading 5",
           "d1bbf9a835": "Collapsible section"
@@ -29148,6 +29156,7 @@
       "removeTitle": "Remove managed account?",
       "removeFilesInUse": "Another program is still using this account's files. Close it, then try again.",
       "removeOpenCode": "Running OpenCode chats on this account stop. Your chats stay and continue on another login.",
+      "removeOpenCodeTerminalHistory": "Conversations from OpenCode terminals on this account are deleted.",
       "systemHistory": "OpenCode then saves them in this computer's own history.",
       "removeDescription": "Stop agents using this profile first. Removal deletes its saved credentials and conversation data. Your system login stays unchanged.",
       "cancel": "Cancel"
