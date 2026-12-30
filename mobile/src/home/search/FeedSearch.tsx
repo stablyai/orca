@@ -2,7 +2,6 @@ import { Plus } from 'lucide-react-native'
 import { useState, useCallback, useMemo, useEffect, type ReactNode } from 'react'
 import { Keyboard, View } from 'react-native'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { useBackClaim } from '../../navigation/use-back-claim'
 import type { MobileHomeData } from '../use-mobile-home-data'
 import type { AgentListRowHandlers } from '../../agents/MobileAgentListRows'
 import type { HomeBotRow } from '../bots/home-bot-rows'
@@ -84,14 +83,6 @@ export function FeedSearch(props: FeedSearchProps & { children: ReactNode }) {
     setOpen(false)
     Keyboard.dismiss()
   }, [])
-  useBackClaim(
-    props.active && open
-      ? () => {
-          done()
-          return true
-        }
-      : null
-  )
   const then =
     <A extends unknown[]>(action: (...args: A) => void) =>
     (...args: A) => {

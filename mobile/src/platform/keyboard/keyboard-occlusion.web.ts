@@ -90,8 +90,3 @@ function subscribeKeyboardHeight(onChange: () => void): () => void {
 export function useKeyboardOcclusion(): number {
   return useSyncExternalStore(subscribeKeyboardHeight, currentSoftKeyboardHeight)
 }
-
-export function useSoftKeyboard(): { readonly height: number; readonly visible: boolean } {
-  const height = useKeyboardOcclusion()
-  return { height, visible: height > 0 }
-}

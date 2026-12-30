@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ComponentType } from 'react'
+import { useContext, useEffect, useId, useRef, useState, type ComponentType } from 'react'
 import {
   Keyboard,
   Platform,
@@ -6,6 +6,7 @@ import {
   StyleSheet,
   Text,
   View,
+  type HostInstance,
   type TextInputInstance,
   type ViewStyle
 } from 'react-native'
@@ -17,13 +18,18 @@ import { hexToRgb } from '../../../../src/shared/color/rgba-contrast'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useWindowBottomKeyboardHeight } from '../../platform/keyboard/use-window-bottom-keyboard-height'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
+import { useBackClaim } from '../../navigation/use-back-claim'
+import { hostOs } from '../../platform/host-os'
 import { feedback, radii, spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { BOTTOM_DRAWER_EASING } from '../bottom-drawer/bottom-drawer-constants'
+import { MotionView } from '../motion/css-transition'
+import { useKeyboardFollow, useRaisedByKeyboard } from '../motion/keyboard-follow'
 import { MobileSearchField } from '../controls/MobileSearchField'
 import { useMobileDictationClearance } from '../../dictation/mobile-dictation-host-context'
 import { MENU_SHADOW } from '../../ui/theme/ui-theme'
+import { TabBarHeightContext } from './above-tab-bar'
 
 /** The fade over the field: part of the covered height, but only the page shows in it. */
 export const BOTTOM_SEARCH_BAR_FADE = 36
@@ -89,6 +95,8 @@ type BottomSearchBarProps = {
   accessibilityLabel?: string
   /** Pinned under a sheet's page: the sheet insets its sides and rides the keyboard, and the fade is the sheet's colour. */
   inSheet?: boolean
+  /** On a sheet's page drawn as a screen, which lifts nothing: the room that screen keeps under the bar. */
+  roomBelow?: number
   /** Over a grouped page (grey under white groups): the fade is the page's grey. */
   grouped?: boolean
   /** True while kept mounted inside a display:none container (e.g. collapsed embedded sidebar). */
@@ -116,6 +124,7 @@ export function BottomSearchBar({
   editable,
   accessibilityLabel,
   inSheet = false,
+  roomBelow,
   grouped = false,
   hidden = false,
   prominent = false
@@ -124,27 +133,42 @@ export function BottomSearchBar({
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const insets = useSafeAreaInsets()
-  const rawKeyboardHeight = useWindowBottomKeyboardHeight(aboveNavigationBar ? 0 : insets.bottom)
-  const keyboardHeight = hidden ? 0 : rawKeyboardHeight
-  const keyboardUp = keyboardHeight > 0
+  const barRef = useRef<HostInstance>(null)
+  const keyboardHeight = useWindowBottomKeyboardHeight(
+    aboveNavigationBar ? 0 : insets.bottom,
+    barRef,
+    roomBelow !== undefined
+  )
+  const keyboardUp = keyboardHeight > 0 && !hidden
+  const tabBarHeight = useContext(TabBarHeightContext)
+  const restingPadding = inSheet ? 0 : Math.max(bottomInset, spacing.lg)
+  // The keyboard also covers what is under the bar, such as a tab bar or the room for the home indicator.
+  const covered = (roomBelow ?? tabBarHeight) + restingPadding
+  const rides = !inSheet || roomBelow !== undefined
+  const lift = keyboardUp && rides ? Math.max(0, keyboardHeight - covered + spacing.sm) : 0
+  const follow = useKeyboardFollow(lift)
   const fadeId = `bottom-search-bar-fade-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`
   const fadeColor = inSheet ? colors.sheetSurface : grouped ? colors.groupedPage : colors.bgBase
   const searchInputRef = useRef<TextInputInstance>(null)
   const [focused, setFocused] = useState(false)
   const [barHeight, setBarHeight] = useState(0)
-  const coveredHeight = barHeight + (inSheet ? 0 : keyboardHeight)
+  const [shown, setShown] = useState(true)
+  const coveredHeight = barHeight + lift
   useEffect(() => {
-    onCoveredHeightChange?.(coveredHeight)
-  }, [coveredHeight, onCoveredHeightChange])
+    if (barHeight > 0) {
+      onCoveredHeightChange?.(coveredHeight)
+    }
+  }, [barHeight, coveredHeight, onCoveredHeightChange])
   useEffect(() => {
     if (hidden && focused) {
       searchInputRef.current?.blur()
       setFocused(false)
     }
   }, [hidden, focused])
-  useMobileDictationClearance(hidden ? 0 : coveredHeight)
-  // Close stays until the keyboard is down: iOS's late click at the tapped spot would otherwise hit the primary action that replaced it.
+  useMobileDictationClearance(hidden || !shown ? 0 : coveredHeight)
   const searching = focused || keyboardUp || (hasSearch ?? value.trim() !== '')
+  // Close stays until the bar has come down: iOS's late click at the tapped spot would otherwise hit the primary action that replaced it.
+  const raised = useRaisedByKeyboard(keyboardUp)
 
   const closeSearch = () => {
     if (onClear) {
@@ -155,21 +179,26 @@ export function BottomSearchBar({
     setFocused(false)
     Keyboard.dismiss()
   }
+  // iOS has no Back button, and its edge swipe leaves the screen, search or not.
+  useBackClaim(
+    searching && !hidden && hostOs() === 'android'
+      ? () => {
+          closeSearch()
+          return true
+        }
+      : null
+  )
 
   return (
-    <View
-      style={[
-        styles.bar,
-        inSheet
-          ? styles.barInSheet
-          : keyboardUp
-            ? { bottom: keyboardHeight, paddingBottom: spacing.sm }
-            : { paddingBottom: Math.max(bottomInset, spacing.lg) }
-      ]}
+    <MotionView
+      ref={barRef}
+      style={[styles.bar, inSheet && styles.barInSheet, { paddingBottom: restingPadding }, follow]}
       onLayout={(event) => {
-        const nextHeight = event.nativeEvent.layout.height
-        if (!hidden || nextHeight > 0) {
-          setBarHeight(nextHeight)
+        // A screen left behind lays out at 0; its list keeps the room, or Back would find it scrolled.
+        const { height } = event.nativeEvent.layout
+        setShown(height > 0)
+        if (height > 0) {
+          setBarHeight(height)
         }
       }}
     >
@@ -229,7 +258,7 @@ export function BottomSearchBar({
             style={[styles.field, prominent && styles.prominent]}
           />
         </View>
-        {searching ? (
+        {searching || raised ? (
           <RoundButton
             button={{
               icon: X,
@@ -242,7 +271,7 @@ export function BottomSearchBar({
           <RoundButton button={primary} emphasis={!primary.plain} prominent={prominent} />
         ) : null}
       </View>
-    </View>
+    </MotionView>
   )
 }
 
@@ -354,7 +383,7 @@ const stylesSheet = themedStyleSheet((colors, scheme) => ({
     flex: 1,
     marginTop: -1
   },
-  barInSheet: { paddingHorizontal: 0, paddingBottom: 0 },
+  barInSheet: { paddingHorizontal: 0 },
   row: {
     flexDirection: 'row',
     alignItems: 'center',

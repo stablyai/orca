@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import { ActivityIndicator, Pressable, Text, View } from 'react-native'
+import { useEffect, useRef, useState } from 'react'
+import { ActivityIndicator, Pressable, Text, View, type HostInstance } from 'react-native'
 import {
   ArrowDown,
   ArrowDownUp,
@@ -35,6 +35,9 @@ import type {
   MobileNextStepTone
 } from './mobile-source-control-next-step'
 import { stylesSheet } from '../mobile-source-control-styles'
+import { MotionView } from '../../components/motion/css-transition'
+import { useKeyboardFollow } from '../../components/motion/keyboard-follow'
+import { useWindowBottomKeyboardHeight } from '../../platform/keyboard/use-window-bottom-keyboard-height'
 import { useMobileDictationClearance } from '../../dictation/mobile-dictation-host-context'
 import { NextStepBarBodySwap, nextStepBarFrameStylesSheet } from './next-step-bar-frame'
 
@@ -94,9 +97,11 @@ export function MobileSourceControlNextStepBar({
   const styles = useThemedStyles(stylesThemedSheet)
   const frameStyles = useThemedStyles(nextStepBarFrameStylesSheet)
   const t = useMobileTranslation()
-  const [composerFocused, setComposerFocused] = useState(false)
   // The bar rides the keyboard only for its own commit box; for any other field it steps aside.
-  const lift = composerFocused && view.kind === 'composer' ? keyboardLift : 0
+  const bodyRef = useRef<HostInstance>(null)
+  const ownKeyboard = useWindowBottomKeyboardHeight(bottomInset, bodyRef)
+  const lift = ownKeyboard > 0 ? ownKeyboard + KEYBOARD_COMMIT_BAR_CLEARANCE - bottomInset : 0
+  const follow = useKeyboardFollow(lift)
   const hidden = (view.kind === 'hidden' && !notice) || (keyboardLift > 0 && lift === 0)
   const [barHeight, setBarHeight] = useState(0)
   // A dictation pill floats above this bar instead of over its buttons.
@@ -117,7 +122,7 @@ export function MobileSourceControlNextStepBar({
   }
   const reason = view.kind === 'button' ? view.reason : null
   return (
-    <View
+    <MotionView
       onLayout={(event) => {
         setBarHeight(event.nativeEvent.layout.height)
         onHeightChange(event.nativeEvent.layout.height)
@@ -125,10 +130,8 @@ export function MobileSourceControlNextStepBar({
       style={[
         frameStyles.bar,
         onGroupedPage && frameStyles.barOnGroupedPage,
-        {
-          bottom: lift > 0 ? lift + KEYBOARD_COMMIT_BAR_CLEARANCE : 0,
-          paddingBottom: lift > 0 ? spacing.md : spacing.md + bottomInset
-        }
+        { bottom: 0, paddingBottom: spacing.md + bottomInset },
+        follow
       ]}
     >
       {agentNotice ? <AgentLaunchNotice {...agentNotice} errorStyle={styles.reasonError} /> : null}
@@ -141,7 +144,7 @@ export function MobileSourceControlNextStepBar({
         animateIn={hiddenBefore}
         swapKey={view.kind === 'button' ? `button:${view.icon}` : view.kind}
       >
-        <View style={styles.body}>
+        <View ref={bodyRef} style={styles.body}>
           {reason ? (
             <Text style={styles.reason} numberOfLines={2}>
               {reason.lead ? <Text style={styles.reasonLead}>{reason.lead} </Text> : null}
@@ -149,11 +152,7 @@ export function MobileSourceControlNextStepBar({
             </Text>
           ) : null}
           {view.kind === 'composer' ? (
-            <CommitComposer
-              composer={composer}
-              primaryAction={primaryAction}
-              onFocusChange={setComposerFocused}
-            />
+            <CommitComposer composer={composer} primaryAction={primaryAction} />
           ) : view.kind === 'button' ? (
             <BarButton
               label={view.label}
@@ -206,7 +205,7 @@ export function MobileSourceControlNextStepBar({
         onConfirm={() => mergeConfirm?.onConfirm()}
         onCancel={() => mergeConfirm?.onCancel()}
       />
-    </View>
+    </MotionView>
   )
 }
 
@@ -262,12 +261,10 @@ function BarButton({
 
 function CommitComposer({
   composer,
-  primaryAction,
-  onFocusChange
+  primaryAction
 }: {
   composer: ComposerState
   primaryAction: MobileSourceControlPrimaryAction
-  onFocusChange: (focused: boolean) => void
 }) {
   const sourceControlStyles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
@@ -284,8 +281,6 @@ function CommitComposer({
     cancelGenerateCommitMessage
   } = composer
   const ioBusy = busyAction !== null
-  // Unmounting a focused field sends no blur, so let go of focus on the way out.
-  useEffect(() => () => onFocusChange(false), [onFocusChange])
   // As desktop, Generate follows the Source Control AI switch; a running generation stays cancelable.
   const shouldShowGenerateButton = (commitMessageAiEnabled && stagedCount > 0) || generatingMessage
   // Typed text blocks regeneration; the same button cancels active generation.
@@ -295,8 +290,6 @@ function CommitComposer({
     <MessageBox
       value={stagedCount === 0 ? '' : commitMessage}
       onChangeText={setCommitMessage}
-      onFocus={() => onFocusChange(true)}
-      onBlur={() => onFocusChange(false)}
       placeholder={t('sourceControl.content.commitMessagePlaceholder', 'Commit message')}
       editable={stagedCount > 0 && !ioBusy}
       accessibilityLabel={
