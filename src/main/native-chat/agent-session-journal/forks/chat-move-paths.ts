@@ -1,12 +1,34 @@
 import type { JournalReplacementItem } from '../context-epochs/journal-epoch-replacement'
+import { botSentFilesOf } from '#shared/bots/connectors/bot-sent-files'
+import {
+  boundPayload,
+  PROVIDER_FRAME_PAYLOAD_LIMITS
+} from '../item-lifecycle/journal-payload-bounds'
 import {
   agentSessionAttachmentReferences,
-  textReferences
+  textReferences,
+  type AgentSessionAttachmentReferrer
 } from '../../agent-session-attachments/agent-session-attachment-references'
 import { collectNativeChatVisualFiles } from '#shared/native-chat/visuals/native-chat-visual-directive'
 
 export type MoveReferences = { uploads: Set<string>; visuals: Set<string> }
 type Body = JournalReplacementItem['body']
+
+type FileRow = Extract<Body, { kind: AgentSessionAttachmentReferrer['kind'] }>
+/** Rows that can't name a file of the chat. A new kind of row doesn't compile until it is here or packed. */
+const WITHOUT_FILES: Record<Exclude<Body['kind'], FileRow['kind']>, string> = {
+  diff: 'names files of the project',
+  approval: "names what the agent asked about, in the project or the person's folders",
+  turn: 'holds times and ids',
+  'agent-start': 'holds words and ids',
+  'agent-handoff': 'holds words and ids',
+  'automation-saved': "holds a bot's settings, and bot chats don't move",
+  'automation-run-not-started': "holds a bot's prompt, and bot chats don't move",
+  'wait-ended': "holds a bot's settings, and bot chats don't move",
+  'tool-added': 'names a program or address, not a file',
+  'bot-item-note': 'holds words and ids'
+}
+const namesFiles = (body: Body): body is FileRow => !(body.kind in WITHOUT_FILES)
 
 export function collectMoveReferences(root: string, body: Body, refs: MoveReferences) {
   if (body.kind === 'message' && body.role === 'assistant') {
@@ -18,7 +40,7 @@ export function collectMoveReferences(root: string, body: Body, refs: MoveRefere
       refs.visuals
     )
   }
-  if (body.kind === 'message' || body.kind === 'tool-call' || body.kind === 'question') {
+  if (namesFiles(body)) {
     for (const uploadId of agentSessionAttachmentReferences(root, body)) {
       refs.uploads.add(uploadId)
     }
@@ -97,5 +119,22 @@ export function moveBody(body: Body, source: MovePaths, target: MoveStore) {
         answer.attachments = answer.attachments.map(path)
       }
     }
+  } else if (body.kind === 'status') {
+    const sent = botSentFilesOf(body)
+    if (sent && body.providerFrame) {
+      const bound = (files: typeof sent.files) =>
+        boundPayload(JSON.stringify(files), PROVIDER_FRAME_PAYLOAD_LIMITS)
+      const moved = sent.files.map(({ name, path: file }) => ({
+        name,
+        ...(file ? { path: path(file) } : {})
+      }))
+      const payload = bound(moved)
+      // Cut JSON shows nothing, so longer paths here cost the paths and not the names.
+      body.providerFrame.payload = payload.truncated
+        ? bound(moved.map(({ name }) => ({ name })))
+        : payload
+    }
+  } else {
+    body satisfies Exclude<Body, FileRow>
   }
 }

@@ -585,7 +585,7 @@ it('moves the whole visible history without losing failed sends or publishing a 
     ).run(sessionId, epoch, echo, 'orca:asked')
     const patch = 'UPDATE journal_queue_cards SET payload_json=json_patch(payload_json,?)'
     db.prepare(`${patch} WHERE message_id='next'`).run(JSON.stringify(everyField))
-    const refused = { options: { model: 'gone' }, optionsAgent: 'claude' }
+    const refused = { targetSelection: { agent: 'claude', options: { model: 'gone' } } }
     db.prepare(`${patch},state='returned' WHERE message_id='back'`).run(JSON.stringify(refused))
     db.prepare('UPDATE journal_chat_state SET last_sequence=? WHERE session_id=?').run(
       rows.length,
