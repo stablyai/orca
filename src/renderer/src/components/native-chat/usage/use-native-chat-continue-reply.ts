@@ -5,36 +5,30 @@ import {
   getStructuredAgentSessionPendingSends,
   publishStructuredAgentSessionSends
 } from '@/lib/agent-session/messaging/structured-agent-session-pending-sends'
-import type { AgentSessionLatestTurn } from '#shared/agent-session/agent-session-wire'
-import type {
-  AgentJournalRenderItem,
-  AgentJournalSubmission
-} from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
-import { continuableReply } from '#shared/native-chat/transcript/continuation/native-chat-continuable-reply'
+import { continuableReplyRow } from '#shared/native-chat/transcript/continuation/native-chat-continuable-reply'
 
 /** Continue on the newest reply that ended early: the person's own "Continue" message, which the
  *  host takes only while that reply is still the newest. */
 export function useNativeChatContinueReply(input: {
   rows: readonly AgentJournalRenderItem[]
-  submissions: readonly AgentJournalSubmission[]
-  latestTurn: AgentSessionLatestTurn | null | undefined
-  /** The chat can take a message now; until then nothing is looked up. */
-  free: boolean
+  /** The newest turn when it failed and the chat can take a message now; else nothing is looked up. */
+  failedTurnItemId: string | null
   sessionId: string
   agent: AgentType
   latestTransport: RefObject<NativeChatStructuredComposerTransport>
   reportComposerError: (text: null) => void
   focusComposer: () => void
 }) {
-  const { rows, submissions, latestTurn, free, sessionId, agent } = input
+  const { rows, failedTurnItemId, sessionId, agent } = input
   const { latestTransport, reportComposerError, focusComposer } = input
   const [refused, setRefused] = useState<string | null>(null)
-  const reply = useMemo(
-    () => (free ? continuableReply(rows, submissions, latestTurn) : null),
-    [free, rows, submissions, latestTurn]
+  const rowId = useMemo(
+    () => (failedTurnItemId === null ? null : continuableReplyRow(rows, failedTurnItemId)),
+    [rows, failedTurnItemId]
   )
-  const turnItemId = reply?.turnItemId ?? null
+  const turnItemId = rowId === null ? null : failedTurnItemId
   const continueReply = useCallback(
     (hadFocus = false): void => {
       if (
@@ -71,9 +65,8 @@ export function useNativeChatContinueReply(input: {
     },
     [turnItemId, sessionId, reportComposerError, focusComposer, agent, latestTransport]
   )
-  const rowId = reply?.rowId
   const offered = useMemo(
-    () => (rowId === undefined ? null : { rowId, onContinue: continueReply }),
+    () => (rowId === null ? null : { rowId, onContinue: continueReply }),
     [rowId, continueReply]
   )
   return {

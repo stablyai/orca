@@ -29,7 +29,7 @@ import { queueUsageLimitApplies } from '../queue/structured-agent-session-queue-
 import { latestNativeChatOrcaStopCut } from '../../../../../shared/native-chat/transcript/continuation/native-chat-orca-stop-cut'
 import { rowsBesideStreamedText } from '../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
 import {
-  latestNativeChatTurnItemIdSinceSend,
+  latestNativeChatTurnSinceSend,
   latestNativeChatUsageLimitCut,
   latestUnresolvedNativeChatUsageLimitCut,
   NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE
@@ -114,10 +114,11 @@ export function useNativeChatInterruptedContinuation(input: {
     [structureRows, submissions, latestTurn]
   )
   // The transcript keeps this turn's usage-limit notice when the dock's card is not saying it.
-  const currentTurnItemId = useMemo(
-    () => latestNativeChatTurnItemIdSinceSend(structureRows, submissions, latestTurn),
+  const currentTurn = useMemo(
+    () => latestNativeChatTurnSinceSend(structureRows, submissions, latestTurn),
     [structureRows, submissions, latestTurn]
   )
+  const currentTurnItemId = currentTurn?.turnItem.itemId ?? null
   const {
     auto: usageLimitAutoContinue,
     unavailable: usageLimitAutoContinueUnavailable,
@@ -168,9 +169,7 @@ export function useNativeChatInterruptedContinuation(input: {
   const { continuableReply, continueReplyRefused, dismissContinueReplyRefusal } =
     useNativeChatContinueReply({
       rows: structureRows,
-      submissions,
-      latestTurn,
-      free,
+      failedTurnItemId: free && currentTurn?.verdict === 'failure' ? currentTurnItemId : null,
       sessionId,
       agent,
       latestTransport,
