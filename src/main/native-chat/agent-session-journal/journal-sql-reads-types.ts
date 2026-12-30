@@ -1,7 +1,9 @@
+import type { AgentSessionContinuationContext } from '#shared/agent-session/agent-session-wire'
 import type {
   CodexRepliesRead,
   readCodexReplies
 } from './provider-history/journal-domain-codex-replies'
+import type { ContinuationTranscript } from '../conversation-context/agent-session-continuation-transcript'
 import type { AgentSessionLaunchedAccount } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { CodexHistoryJournalView } from '../../codex/history/journal-views/codex-history-journal-view'
 import type { CodexHistoryRead } from './provider-history/journal-domain-codex-history'
@@ -70,6 +72,7 @@ export type JournalSqlReads = AgentSessionJournalReads & {
     compareSubmissions: boolean
   ): Promise<JournalForkBoundary>
   savedContent(): Promise<JournalSavedContent>
+  continuationTranscript(input: ContinuationTranscript): Promise<AgentSessionContinuationContext>
   conversationOutline(budgetBytes: number): Promise<AgentSessionConversationOutline>
   requestFailure(kind: JournalRequestMark['kind'], id: string): Promise<AgentJournalSnapshot>
   runningRequest(

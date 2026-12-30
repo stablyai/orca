@@ -1,8 +1,8 @@
 import type { ReadTerminalDraft } from '@/components/terminal-pane/chat/terminal-composer-draft-read'
-import type { AgentType } from '../../../../shared/agent-status/contracts/agent-status-types'
-import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
-import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { NativeChatSession } from '../../../../shared/native-chat/native-chat-types'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { NativeChatSession } from '#shared/native-chat/native-chat-types'
 import type { NativeChatContextMenuActions } from './pane/actions/use-native-chat-context-menu'
 
 export type NativeChatBridgeViewProps = {

@@ -2,11 +2,11 @@ import type { JSONContent, MarkdownToken } from '@tiptap/core'
 import { renderTableToMarkdown, Table, TableCell, TableHeader } from '@tiptap/extension-table'
 import { createRawMarkdownAtomScan, matchRawMarkdownAtomAt } from '../raw-source/raw-markdown-html'
 import { isEscapedAt } from '#shared/markdown/markdown-plain-delimiters'
-import type { MarkdownCodeSpanScanner } from '../../../../../../shared/markdown/markdown-code-span-runs'
+import type { MarkdownCodeSpanScanner } from '#shared/markdown/markdown-code-span-runs'
 import {
   createMarkdownCodeSpanScanner,
   skipMarkdownBacktickRun
-} from '../../../../../../shared/markdown/markdown-code-span-scanner'
+} from '#shared/markdown/markdown-code-span-scanner'
 
 import {
   ensureSpaceAfterLeadingCellCheckbox,

@@ -2,7 +2,7 @@ import { useCallback } from 'react'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { getRepoWorkspaceCreationTargetHint } from '@/lib/workspace/creation/project-host-workspace-target'
 import { resolveReviewRepository } from '@/lib/source-control/review/review-owner'
 import {
@@ -27,8 +27,8 @@ import {
 import { isThreadHomeWorktree } from '#shared/folder-workspaces/thread-home-worktree'
 import { threadDeleteTargets } from '../deletion/thread-workspace-delete'
 import type { useAppStore } from '@/store/index'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
-import type { WorkspaceStatusDefinition, Worktree } from '../../../../../../shared/worktree/types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { WorkspaceStatusDefinition, Worktree } from '#shared/worktree/types'
 import type { WorktreeDeleteIdentity } from '../deletion/worktree-delete-request'
 
 export type OpenedWorktreeDeleteTarget = {

@@ -2,7 +2,7 @@ import {
   getTerminalNoticeLifetime,
   retireTerminalNoticeLifetime
 } from '@/store/terminals/retirement/terminal-notice-lifetime'
-import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
 import { withoutSleepingSessionsOfTab } from './sleeping-session-tab-retirement'
 import { sweepRetiredTerminalTabState } from './retired-terminal-tab-state-sweep'
 import {
