@@ -117,7 +117,8 @@ export type OrcaChatDeletionObserver = {
 export async function forgetHostNativeChats(
   chats: readonly AgentSessionRecord[],
   shouldForget: (chat: AgentSessionRecord) => Promise<boolean>,
-  observer?: OrcaChatDeletionObserver
+  observer?: OrcaChatDeletionObserver,
+  graceMs = WORKSPACE_CLEANUP_RULE_GRACE_MS
 ): Promise<ChatHistorySweepResult> {
   const result: ChatHistorySweepResult = { deleted: 0, failed: 0, freedBytes: 0 }
   for (const chat of [...chats].sort((left, right) => right.createdAt - left.createdAt)) {
@@ -141,7 +142,7 @@ export async function forgetHostNativeChats(
         let deleted: boolean | 'uncopied'
         try {
           deleted = await host.deps.store.forgetIdleChat(
-            { sessionId, location, idleBefore: Date.now() - WORKSPACE_CLEANUP_RULE_GRACE_MS },
+            { sessionId, location, idleBefore: Date.now() - graceMs },
             () => shouldForget(chat),
             observer ? () => observer.started(sessionId) : undefined
           )

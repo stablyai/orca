@@ -69,6 +69,11 @@ const OP_LINK_BEHAVIOR: Record<BotItemsOp, BotItemsDispatchLinkBehavior> = {
   ownerSnooze: 'write',
   markMailSent: 'write',
   forgetBot: 'write',
+  // A bot move: its links name the old computer's Dispatches, which no update here reaches.
+  exportMoveRows: 'neutral',
+  moveRowSchema: 'neutral',
+  importMoveRows: 'write',
+  dropMoveRows: 'write',
   // Writes that insert rows into item_links
   add: 'add',
   link: 'link',

@@ -28,6 +28,11 @@ export class BotWorkRecord {
 
   constructor(private readonly deps: BotWorkRecordDeps) {}
 
+  /** The store itself, for a moving bot's rows. */
+  moveStore(): ReturnType<BotWorkRecordDeps['store']> {
+    return this.deps.store()
+  }
+
   /** A person's message started a turn, with or without attachments: it names the turn's
    *  conversation. */
   handedOver(sessionId: string, message: Pick<AgentJournalMessageItem, 'origin'>): void {

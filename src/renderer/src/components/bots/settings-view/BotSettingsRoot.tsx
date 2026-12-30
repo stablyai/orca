@@ -59,7 +59,8 @@ import { useTeamSharingOffered } from '@/runtime/hosts/shared-bot-hosts/shared-b
 import { BotShareFlow } from '../sharing/BotShareFlow'
 import { BotSharedFromLine } from './BotSharedFromLine'
 import { BotSharingGroup } from './BotSharingPage'
-import { useBotComputerName } from './BotComputerPage'
+import { useBotComputerName } from './bot-computer-name'
+import { useBotComputerRowValue } from './moving/use-bot-move-controls'
 import type { BotSettingsPage } from '@/lib/bots/settings/bot-settings-place'
 import { SettingsControlsOffContext, SettingsInsetGroup, SettingsInsetRow } from './BotSettingsRows'
 import { BotItemsSettingsGroup } from './BotItemsSettingsGroup'
@@ -292,6 +293,7 @@ export function BotSettingsRoot({
 }): React.JSX.Element {
   const t = useTranslate()
   const computer = useBotComputerName(bot)
+  const computerValue = useBotComputerRowValue(bot, computer)
   const agent = botAgentLabel(bot.agent)
   const model = bot.launch?.model && unlistedModelLabel(bot.agent, bot.launch.model)
   const permissionValue = useBotPermissionRowValue(bot, computer)
@@ -364,7 +366,7 @@ export function BotSettingsRoot({
         <SettingsInsetRow
           icon={bot.hostId === 'local' ? <Laptop /> : <Server />}
           title={t('bots.settingsView.computer', 'Computer')}
-          value={computer}
+          value={computerValue}
           page="computer"
           onOpen={() => open('computer')}
         />

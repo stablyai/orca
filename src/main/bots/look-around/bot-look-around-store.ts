@@ -50,7 +50,7 @@ const RunSchema = lazyZodSchema(() =>
   })
 )
 
-const BotLookSchema = lazyZodSchema(() =>
+export const BotLookSchema = lazyZodSchema(() =>
   z.object({
     armedAt: z.number().optional(),
     runs: z.array(RunSchema),

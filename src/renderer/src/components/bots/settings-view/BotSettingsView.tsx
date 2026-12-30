@@ -20,7 +20,7 @@ import {
   declineBotItemOpenRequest,
   usePendingBotItemOpenRequest
 } from '../items/opening/bot-item-open'
-import { useBotComputerName } from './BotComputerPage'
+import { useBotComputerName } from './bot-computer-name'
 import {
   createBotSettingsLeaveGuards,
   BotSettingsLeaveGuardContext

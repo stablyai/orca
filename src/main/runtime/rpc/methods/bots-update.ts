@@ -9,6 +9,7 @@ import { createBotUpdateSwitchTracker } from '../../../telemetry/bot-outcomes'
 import { isAgentRpcCaller } from '../callers/rpc-caller-identity'
 import { changedBotAnswer } from '../../../bots/team-share/bot-share-scoped-view'
 import { dropUnreadBotRequests } from './orchestration/messaging/bot-request-outcome'
+import { assertBotNotMoving } from '../../../bots/moving/bot-move-gate'
 import { releaseHeldBotMail } from '../../../bots/chats/bot-paused-mail'
 import { InvalidArgumentError, type RpcContext } from '../core'
 import { botShareScopeOf } from '../../../bots/team-share/bot-share-chats'
@@ -32,6 +33,9 @@ import { telegramConnectorOn } from '../../../telegram/telegram-switch'
 
 export async function updateBot(params: BotUpdateParams, context: RpcContext) {
   const u = params.updates
+  if (u.paused === false) {
+    assertBotNotMoving(context.runtime, params.botId)
+  }
   const isTeammate = Boolean(botShareScopeOf(context))
   if (u.slackMirror !== undefined) {
     const refusal = 'Only the owner can change what posts to Slack'
