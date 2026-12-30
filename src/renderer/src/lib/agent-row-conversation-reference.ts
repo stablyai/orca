@@ -4,13 +4,13 @@ import {
   getConnectionExecutionHostId,
   toRuntimeExecutionHostId
 } from '#shared/execution-host/execution-host'
-import { isAiVaultAgent } from '#shared/ai-vault/contracts/ai-vault-types'
+import { isBuiltInAiVaultAgent } from '#shared/ai-vault/contracts/ai-vault-types'
 import { getAgentRowPrimaryText } from '#shared/agent-status/presentation/agent-row-primary-text'
 import type { ConversationReferenceCreate } from '#shared/conversation-reference'
 import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
 import { structuredChatTabById } from './agent-session/tab-identity/structured-chat-tab-index'
 import { structuredAgentSessionOwnerForTab } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
-import { runtimeEnvironmentIdOrLocalUnlessTwin } from './workspace/ownership/worktree-runtime-owner'
+import { resolveOwnerOrLocal } from './workspace/ownership/worktree-runtime-owner'
 import { useAppStore } from '@/store'
 
 /** Finished chats retain their conversation identity after live execution ownership ends. */
@@ -40,16 +40,20 @@ export function agentRowConversationReference(
     }
   }
   const provider = row.entry.providerSession
-  if (!provider || !isAiVaultAgent(row.agentType)) {
+  if (!provider || !isBuiltInAiVaultAgent(row.agentType)) {
     return null
   }
-  const environment = runtimeEnvironmentIdOrLocalUnlessTwin(state, row.tab.worktreeId)
+  const match = resolveOwnerOrLocal(state, { workspaceId: row.tab.worktreeId })
+  if (match.kind !== 'resolved') {
+    return null
+  }
   return {
     source: { kind: 'transcript', agent: row.agentType, sessionId: provider.id },
     title: label,
-    executionHostId: environment
-      ? toRuntimeExecutionHostId(environment)
-      : getConnectionExecutionHostId(row.entry.connectionId)
+    executionHostId:
+      match.owner.endpoint.kind === 'environment'
+        ? toRuntimeExecutionHostId(match.owner.endpoint.environmentId)
+        : getConnectionExecutionHostId(row.entry.connectionId)
   }
 }
 

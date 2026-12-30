@@ -24,12 +24,18 @@ import {
   type ConversationReferenceComposer
 } from './conversation-reference-insertion'
 
-export type ConversationReferenceDropArgs = {
+type ConversationReferenceDropArgs = {
   scope: string
   input: RefObject<NativeChatComposerInput | null>
   disabled: boolean
   composing: () => boolean
   targetEnvironmentId?: string
+}
+
+export function useConversationReferencePending(scope: string): boolean {
+  return useSyncExternalStore(subscribeToConversationReferencePending, () =>
+    isConversationReferencePending(scope)
+  )
 }
 
 export function useNativeChatConversationReferenceDrop(

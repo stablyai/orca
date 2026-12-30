@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { isRecord } from '#shared/validation/record'
 import type {
   ConversationReferenceMessage,
   ConversationReferenceRead
@@ -48,10 +49,6 @@ function parseCursor(value: unknown): Cursor {
 
 function isNonNegativeInteger(value: unknown): value is number {
   return typeof value === 'number' && Number.isInteger(value) && value >= 0
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === 'object'
 }
 
 export function collectConversationReferencePage(

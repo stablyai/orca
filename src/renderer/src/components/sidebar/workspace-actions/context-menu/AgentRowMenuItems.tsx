@@ -21,6 +21,7 @@ import { useRowArchive } from '@/components/sidebar/threads/unified/use-row-arch
 import { useTranslate } from '@/i18n/use-translate'
 import { isAgentRowUnvisited } from '@/components/sidebar/workspace-card/activity/worktree-card-agent-ack-inputs'
 import { CopyTabIdMenuItem } from '@/components/tab-bar/pane-actions/CopyTabIdMenuItem'
+import { useAgentRowConversationName } from '@/components/dashboard/rows/use-agent-row-conversation-name'
 import { referenceConversationInFocusedChat } from '@/components/native-chat/conversation-reference-insertion'
 import {
   agentRowConversationReference,
@@ -93,6 +94,8 @@ function AgentRowMenuItems({
 }): React.JSX.Element {
   const t = useTranslate()
   const { agent } = target
+  const conversationName = useAgentRowConversationName(agent)
+  const displayTitle = target.title?.trim() || conversationName?.trim() || undefined
   const [reference] = useState(() =>
     resolveAgentRowMenuTab(useAppStore.getState(), worktreeId, agent)
   )
@@ -116,7 +119,9 @@ function AgentRowMenuItems({
       {canReferenceAgentRow(agent) ? (
         <DropdownMenuItem
           onSelect={() =>
-            void referenceConversationInFocusedChat(agentRowConversationReference(agent))
+            void referenceConversationInFocusedChat(
+              agentRowConversationReference(agent, displayTitle)
+            )
           }
         >
           <MessageSquareQuote className="size-3.5" />

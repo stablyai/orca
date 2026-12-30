@@ -5,7 +5,7 @@ import { lazyZodSchema } from './schema/lazy-zod-schema'
 
 export const CONVERSATION_REFERENCE_DRAG_TYPE = 'application/x-orca-conversation-reference'
 export const CONVERSATION_REFERENCE_NODE = 'nativeChatConversationReference'
-export const CONVERSATION_REFERENCE_SCHEME = 'orca-conversation:'
+const CONVERSATION_REFERENCE_SCHEME = 'orca-conversation:'
 
 export const ConversationSourceSchema = lazyZodSchema(() =>
   z.discriminatedUnion('kind', [
@@ -103,7 +103,7 @@ export const ConversationReferenceSchema = lazyZodSchema(() =>
     agent: z.string().min(1).max(128)
   })
 )
-export const ConversationReferenceMessageSchema = lazyZodSchema(() =>
+const ConversationReferenceMessageSchema = lazyZodSchema(() =>
   z.object({
     role: z.enum(['user', 'assistant', 'tool']),
     text: z.string(),

@@ -6,7 +6,10 @@ import {
 } from '#shared/conversation-reference'
 import { conversationReferenceOperations } from '../../../../ai-vault/conversation-reference-operations'
 import { assertBotGroupSessionAccess } from '../../../../bots/groups/bot-group-session-access'
-import { getRuntimeDesktopSurface } from '../../../construction/runtime-desktop-surface'
+import {
+  getRuntimeDesktopSurface,
+  type ConversationReferenceForwardOptions
+} from '../../../construction/runtime-desktop-surface'
 import { parseExecutionHostId } from '#shared/execution-host/execution-host'
 
 function hostOperations({ runtime, signal }: RpcContext) {
@@ -16,6 +19,24 @@ function hostOperations({ runtime, signal }: RpcContext) {
     ensureHost: () => runtime.parts.chatHost.ensureStructuredAgentSessionHost(),
     assertAccess: (sessionId) => assertBotGroupSessionAccess(runtime, sessionId)
   })
+}
+
+function forwardOptionsForCaller({
+  signal,
+  callerScope,
+  pairedDeviceParentId
+}: RpcContext): ConversationReferenceForwardOptions | undefined {
+  if (callerScope && callerScope.kind !== 'owner') {
+    // Remote paired clients may only reach this desktop's own WSL hosts, never unrelated paired servers.
+    if (callerScope.kind !== 'runtime-paired' || pairedDeviceParentId !== undefined) {
+      throw new Error('The referenced conversation is not available on this host.')
+    }
+    return {
+      ownWslHostsOnly: true,
+      ...(signal ? { signal } : {})
+    }
+  }
+  return signal ? { signal } : undefined
 }
 
 export const CONVERSATION_METHODS = [
@@ -31,17 +52,8 @@ export const CONVERSATION_METHODS = [
       if (host?.kind !== 'runtime' || !forward) {
         return hostOperations(context).create(params)
       }
-      const { signal, callerScope, pairedDeviceParentId } = context
-      if (callerScope && callerScope.kind !== 'owner') {
-        if (callerScope.kind !== 'runtime-paired' || pairedDeviceParentId !== undefined) {
-          throw new Error('The referenced conversation is not available on this host.')
-        }
-        return forward(params, {
-          ownWslHostsOnly: true,
-          ...(signal ? { signal } : {})
-        })
-      }
-      return signal ? forward(params, { signal }) : forward(params)
+      const options = forwardOptionsForCaller(context)
+      return options ? forward(params, options) : forward(params)
     }
   }),
   defineMethod({
@@ -54,23 +66,13 @@ export const CONVERSATION_METHODS = [
       return hostOperations(context).read(
         params,
         async (request) => {
-          const { signal, callerScope, pairedDeviceParentId } = context
           const forward = getRuntimeDesktopSurface().forwardConversationReference
           if (!forward) {
             throw new Error('The referenced conversation is not available on this host.')
           }
-          if (callerScope && callerScope.kind !== 'owner') {
-            // Remote paired clients may only reach this desktop's own WSL hosts, never unrelated paired servers.
-            if (callerScope.kind !== 'runtime-paired' || pairedDeviceParentId !== undefined) {
-              throw new Error('The referenced conversation is not available on this host.')
-            }
-            return forward('conversation.read', request, {
-              ownWslHostsOnly: true,
-              ...(signal ? { signal } : {})
-            })
-          }
-          return signal
-            ? forward('conversation.read', request, { signal })
+          const options = forwardOptionsForCaller(context)
+          return options
+            ? forward('conversation.read', request, options)
             : forward('conversation.read', request)
         },
         sessionCallerOf(context.orchestrationCaller)?.sessionId

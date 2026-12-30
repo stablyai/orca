@@ -184,9 +184,6 @@ export function NativeChatComposerField({
       event.stopPropagation()
       return
     }
-    if (conversationDrop.pending && event.key === 'Enter' && !event.shiftKey) {
-      return event.preventDefault()
-    }
     if (
       !imeEnterGesture.ownsKeyDown(event) &&
       !acceptNativeChatPromptSuggestion(
@@ -404,43 +401,43 @@ export function NativeChatComposerField({
                 ) : null}
               </div>
               <div className={oneRow ? 'shrink-0' : 'flex flex-wrap items-center gap-2 pt-0.5'}>
-              <NativeChatComposerActions
-                editSession={editSession}
-                attachDisabled={attachDisabled}
-                dictationDisabled={dictationDisabled}
-                sendDisabled={sendButtonDisabled || conversationDrop.pending}
-                saveReasonId={saveReasonId}
-                sendBlockedReason={sendBlockedReason}
-                sendPending={sendPending}
-                draftNotSaved={draftNotSaved}
-                isWorking={isWorking}
-                hasDraft={hasDraft}
-                alternateSend={alternateSend}
-                isStopping={isStopping}
-                isDictating={isDictating}
-                isDictationHoldMode={isDictationHoldMode}
-                onAttach={attach}
-                onDictationToggle={dictationToggle}
-                onDictationHoldStart={dictationHoldStart}
-                onDictationHoldEnd={dictationHoldEnd}
-                onSend={send}
-                steerPreview={steerPreview}
-                steerInterrupts={steerInterrupts}
-                onSteerPreview={runSteerPreview}
-                onStop={onStop ? stop : undefined}
-                stepEffortRef={stepEffort}
-                sessionOptionsSurface={sessionOptionsSurface}
-                sessionOptionsSnapshot={sessionOptionsSnapshot}
-                contextUsage={contextUsage}
-                sessionOptionsPickerRequest={sessionOptionsPickerRequest}
-                harnessSwitch={harnessSwitch}
-                focusComposer={focusComposer}
-                onExitGoalMode={goalMode?.active ? exitGoalMode : undefined}
-                launchPrompt={launchPrompt?.toolbar ?? launch}
-                {...(agent ? { agent } : {})}
-              />
+                <NativeChatComposerActions
+                  editSession={editSession}
+                  attachDisabled={attachDisabled}
+                  dictationDisabled={dictationDisabled}
+                  sendDisabled={sendButtonDisabled}
+                  saveReasonId={saveReasonId}
+                  sendBlockedReason={sendBlockedReason}
+                  sendPending={sendPending}
+                  draftNotSaved={draftNotSaved}
+                  isWorking={isWorking}
+                  hasDraft={hasDraft}
+                  alternateSend={alternateSend}
+                  isStopping={isStopping}
+                  isDictating={isDictating}
+                  isDictationHoldMode={isDictationHoldMode}
+                  onAttach={attach}
+                  onDictationToggle={dictationToggle}
+                  onDictationHoldStart={dictationHoldStart}
+                  onDictationHoldEnd={dictationHoldEnd}
+                  onSend={send}
+                  steerPreview={steerPreview}
+                  steerInterrupts={steerInterrupts}
+                  onSteerPreview={runSteerPreview}
+                  onStop={onStop ? stop : undefined}
+                  stepEffortRef={stepEffort}
+                  sessionOptionsSurface={sessionOptionsSurface}
+                  sessionOptionsSnapshot={sessionOptionsSnapshot}
+                  contextUsage={contextUsage}
+                  sessionOptionsPickerRequest={sessionOptionsPickerRequest}
+                  harnessSwitch={harnessSwitch}
+                  focusComposer={focusComposer}
+                  onExitGoalMode={goalMode?.active ? exitGoalMode : undefined}
+                  launchPrompt={launchPrompt?.toolbar ?? launch}
+                  {...(agent ? { agent } : {})}
+                />
+              </div>
             </div>
-          </div>
           </div>
           {workspaceFooter}
         </div>

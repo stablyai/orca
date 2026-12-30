@@ -175,12 +175,17 @@ const DashboardAgentRow = React.memo(function DashboardAgentRow({
     },
     [onActivate, agent]
   )
-  const menuTrigger = useAgentRowMenuTrigger(agent, handleActivate, sendTargetStatus)
+  const conversationName = useAgentRowConversationName(agent)
+  const prompt = conversationName ?? getAgentRowPrimaryText(agent.entry)
+  const menuTrigger = useAgentRowMenuTrigger(
+    agent,
+    handleActivate,
+    sendTargetStatus,
+    prompt || undefined
+  )
   const sendTargetRow = useAgentSendTargetRow(agent.paneKey, sendTargetStatus, onSendTargetClick)
   const startedAt = agent.startedAt > 0 ? agent.startedAt : null
   const doneAt = lastEnteredDoneAt(agent)
-  const conversationName = useAgentRowConversationName(agent)
-  const prompt = conversationName ?? getAgentRowPrimaryText(agent.entry)
   // Why: prompt is '' when unknown, so fall back to the state label to keep the row labeled.
   const displayLabel =
     prompt ||
@@ -286,9 +291,10 @@ const DashboardAgentRow = React.memo(function DashboardAgentRow({
   return (
     <div
       draggable={!sendTargetStatus && canReferenceAgentRow(agent)}
-      onDragStart={(event) =>
+      onDragStart={(event) => {
+        event.stopPropagation()
         startAgentRowReferenceDrag(event, agent, prompt, Boolean(sendTargetStatus))
-      }
+      }}
       onClickCapture={sendTargetRow.onClickCapture}
       onMouseDown={sendTargetRow.onMouseDown}
       onClick={handleActivate}

@@ -1,5 +1,6 @@
 import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import {
+  isBuiltInAiVaultAgent,
   isAiVaultAgent,
   type AiVaultAgent,
   type AiVaultSessionTitleKind
@@ -146,23 +147,28 @@ export function writeAiVaultSessionDragData(
   dataTransfer: DataTransfer,
   payload: AiVaultSessionDragPayload
 ): void {
-  writeConversationReferenceDrag(dataTransfer, {
-    source: payload.structuredSession
+  const referenceSource = payload.structuredSession
+    ? {
+        kind: 'structured' as const,
+        sessionId: payload.structuredSession.sessionId,
+        workspaceId: payload.structuredSession.workspaceId
+      }
+    : isBuiltInAiVaultAgent(payload.agent)
       ? {
-          kind: 'structured',
-          sessionId: payload.structuredSession.sessionId,
-          workspaceId: payload.structuredSession.workspaceId
-        }
-      : {
-          kind: 'transcript',
+          kind: 'transcript' as const,
           agent: payload.agent,
           sessionId: payload.sessionId,
           ...(payload.sessionFilePath ? { filePath: payload.sessionFilePath } : {}),
           codexHome: payload.codexHome
-        },
-    title: sliceAtCodeUnitLimit(payload.title, 1024),
-    executionHostId: payload.sessionExecutionHostId ?? 'local'
-  })
+        }
+      : null
+  if (referenceSource) {
+    writeConversationReferenceDrag(dataTransfer, {
+      source: referenceSource,
+      title: sliceAtCodeUnitLimit(payload.title, 1024),
+      executionHostId: payload.sessionExecutionHostId ?? 'local'
+    })
+  }
   let effectivePayload = payload
   let serialized = JSON.stringify({ kind: 'ai-vault-session', version: 1, ...effectivePayload })
   if (

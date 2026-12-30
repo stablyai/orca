@@ -179,7 +179,10 @@ export function useNativeChatComposerMentions(
     (value: string) => {
       const session = matches.rows.get(value)
       if (input && session && query !== null) {
-        pickConversationMention(input, aiVaultConversationReference(session), query)
+        const reference = aiVaultConversationReference(session)
+        if (reference) {
+          pickConversationMention(input, reference, query)
+        }
         return
       }
       const id = botIdOf(value)

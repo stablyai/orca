@@ -69,7 +69,7 @@ export const NativeChatFileReference = Node.create({
 })
 
 /** A referenced conversation. `token` is its markdown link, which the agent reads with the CLI. */
-export const NativeChatConversationReference = Node.create({
+const NativeChatConversationReference = Node.create({
   name: CONVERSATION_REFERENCE_NODE,
   group: 'inline',
   inline: true,

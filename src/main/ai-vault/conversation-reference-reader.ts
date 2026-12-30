@@ -157,16 +157,25 @@ function structuredSource(source: Extract<ConversationSource, { kind: 'structure
   return { host, record }
 }
 
-async function sourcePage(
-  source: ConversationSource,
-  agent: string,
-  id: string,
-  request: ConversationReferenceRead,
-  scope: ReferenceScope,
-  assertAccess?: Access,
-  signal?: AbortSignal,
+async function sourcePage({
+  source,
+  agent,
+  id,
+  request,
+  scope,
+  assertAccess,
+  signal,
+  ensureHost
+}: {
+  source: ConversationSource
+  agent: string
+  id: string
+  request: ConversationReferenceRead
+  scope: ReferenceScope
+  assertAccess?: Access
+  signal?: AbortSignal
   ensureHost?: () => Promise<void>
-): Promise<SourcePage> {
+}): Promise<SourcePage> {
   if (source.kind === 'transcript') {
     await assertTranscriptAccess(source, assertAccess, ensureHost)
     if (!source.filePath) {
@@ -263,16 +272,15 @@ export async function createLocalConversationReference(
     source = { ...source, filePath: session.filePath, codexHome: session.codexHome }
     agent = session.agent
   }
-  const page = await sourcePage(
+  const page = await sourcePage({
     source,
     agent,
-    '',
-    { reference: 'new', limit: 1 },
-    { creating: true },
+    id: '',
+    request: { reference: 'new', limit: 1 },
+    scope: { creating: true },
     assertAccess,
-    undefined,
-    source.kind === 'transcript' ? ensureHost : undefined
-  )
+    ensureHost: source.kind === 'transcript' ? ensureHost : undefined
+  })
   if (!page.guard) {
     throw new Error('Could not verify the source conversation.')
   }
@@ -314,16 +322,16 @@ export async function readLocalConversationReference(
     return null
   }
   const { stored, scope, identity } = opened
-  const page = await sourcePage(
-    stored.source,
-    stored.agent,
-    identity.id,
+  const page = await sourcePage({
+    source: stored.source,
+    agent: stored.agent,
+    id: identity.id,
     request,
     scope,
     assertAccess,
     signal,
     ensureHost
-  )
+  })
   return {
     reference: { uri: request.reference, agent: stored.agent, title: stored.title },
     ...page

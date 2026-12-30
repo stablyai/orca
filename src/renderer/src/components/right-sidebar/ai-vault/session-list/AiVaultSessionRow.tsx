@@ -177,19 +177,20 @@ export function VaultSessionRow({
           'The transcript source is unavailable.'
         )
   const requestDelete = (): void => onRequestDelete?.(session)
+  const reference = aiVaultConversationReference(session, title)
   const referenceable =
-    session.messageCount > 0 ||
-    session.previewMessages.length > 0 ||
-    Boolean(session.structuredSession)
+    reference !== null &&
+    (session.messageCount > 0 ||
+      session.previewMessages.length > 0 ||
+      Boolean(session.structuredSession))
   const draggable = !onPick && (!resumeDisabled || referenceable)
-  const referenceActions = referenceable
-    ? {
-        onReferenceConversation: (): void =>
-          void referenceConversationInFocusedChat(aiVaultConversationReference(session, title)),
-        onCopyReference: (): void =>
-          void copyConversationReference(aiVaultConversationReference(session, title))
-      }
-    : {}
+  const referenceActions =
+    referenceable && reference
+      ? {
+          onReferenceConversation: (): void => void referenceConversationInFocusedChat(reference),
+          onCopyReference: (): void => void copyConversationReference(reference)
+        }
+      : {}
   const detailsTooltip = detailsExpanded
     ? t('auto.components.right.sidebar.AiVaultSessionRow.hideDetails', 'Hide Details')
     : t('auto.components.right.sidebar.AiVaultSessionRow.showDetails', 'Show Details')
@@ -202,16 +203,15 @@ export function VaultSessionRow({
         return
       }
       if (resumeDisabled) {
-        writeConversationReferenceDrag(
-          event.dataTransfer,
-          aiVaultConversationReference(session, title)
-        )
+        if (reference) {
+          writeConversationReferenceDrag(event.dataTransfer, reference)
+        }
         return
       }
       writeSessionDrag(event.dataTransfer, session, title, resumeStartup, realHomeResumeStartup)
       window.dispatchEvent(new Event(AI_VAULT_SESSION_DRAG_START_EVENT))
     },
-    [draggable, resumeDisabled, realHomeResumeStartup, session, resumeStartup, title]
+    [draggable, reference, resumeDisabled, realHomeResumeStartup, session, resumeStartup, title]
   )
 
   const body = (

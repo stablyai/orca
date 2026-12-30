@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import type { DragEventHandler, ReactNode } from 'react'
 import { cn } from '@/lib/class-names'
 
 /** `cards` sits among the workspace cards, on their columns; the thread list draws the other two. */
@@ -19,6 +19,8 @@ export function ThreadRowFrame({
   revealed = false,
   dimmed = false,
   lit = false,
+  draggable,
+  onDragStart,
   onOpen,
   lead,
   children
@@ -32,6 +34,8 @@ export function ThreadRowFrame({
   dimmed?: boolean
   /** Keeps hover contrast while its context menu is open. */
   lit?: boolean
+  draggable?: boolean
+  onDragStart?: DragEventHandler<HTMLDivElement>
   onOpen: () => void
   /** Under the heading's icon. Undefined leaves the column out; null keeps it, empty. */
   lead?: ReactNode
@@ -39,6 +43,8 @@ export function ThreadRowFrame({
 }): React.JSX.Element {
   return (
     <div
+      draggable={draggable || undefined}
+      onDragStart={onDragStart}
       data-worktree-card-surface="true"
       data-worktree-card-active={selected ? 'primary' : undefined}
       // The Minimal card's borderless hover and selected fills, whatever card style is chosen.

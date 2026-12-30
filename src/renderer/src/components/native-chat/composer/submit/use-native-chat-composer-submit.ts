@@ -137,6 +137,7 @@ export function useNativeChatComposerSubmit(args: {
   imageAttachments: readonly NativeChatComposerImageAttachment[]
   disabled: boolean
   preparingDrop: boolean
+  pendingConversationReference?: boolean
   /** The draft names a bot chat that can't take it (or isn't checked yet): Enter keeps it. */
   held?: boolean
   /** Reason shown on Enter when a picked bot chat holds Send. */
@@ -157,7 +158,7 @@ export function useNativeChatComposerSubmit(args: {
 } {
   const { caret, disabled, draft, draftScopeKey, imageAttachments, sendPty, sendStructured } = args
   const held = args.held === true
-  const { heldReason, preparingDrop } = args
+  const { heldReason, pendingConversationReference = false, preparingDrop } = args
   const { agent, orcaCommands, setCaret, setDraft, structuredTransport, submitEmpty, textareaRef } =
     args
   const reportedMentionHold = useRef(false)
@@ -310,7 +311,7 @@ export function useNativeChatComposerSubmit(args: {
   const send = useCallback(
     (intent?: NativeChatComposerSendIntent) => {
       // Even /btw must see the pending chips before deciding whether the draft is text-only.
-      if (preparingDrop || orcaCommands?.consume(draft)) {
+      if (preparingDrop || pendingConversationReference || orcaCommands?.consume(draft)) {
         return
       }
       if (held) {
@@ -360,6 +361,7 @@ export function useNativeChatComposerSubmit(args: {
       held,
       heldReason,
       imageAttachments,
+      pendingConversationReference,
       preparingDrop,
       sendPty,
       sendStructured,

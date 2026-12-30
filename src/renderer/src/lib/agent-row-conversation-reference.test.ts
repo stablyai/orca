@@ -111,3 +111,90 @@ it('keeps the recorded host for a finished remote tab without requiring a runnin
     executionHostId: 'runtime:board'
   })
 })
+
+it('preserves a renamed conversation title when supplied and fails closed on unresolved twin transcript rows', () => {
+  useAppStore.setState({
+    unifiedTabsByWorktree: {
+      'folder:board': [
+        agentSessionTabFixture('chat-tab', 'folder:board', {
+          entityId: 'claude_renamed',
+          executionHostId: 'local'
+        })
+      ]
+    }
+  })
+  expect(agentRowConversationReference(stoppedRow(), 'Renamed title')).toMatchObject({
+    title: 'Renamed title'
+  })
+
+  // Unresolved twin: same worktreeId published by two different runtime environments.
+  useAppStore.setState({
+    unifiedTabsByWorktree: {},
+    detectedWorktreesByRepo: {
+      repo1: {
+        repoId: 'repo1',
+        authoritative: true,
+        source: 'git',
+        worktrees: [
+          {
+            id: 'wt-twin',
+            repoId: 'repo1',
+            path: '/repo/wt-twin',
+            head: 'main',
+            branch: 'main',
+            isBare: false,
+            isMainWorktree: false,
+            displayName: 'wt-twin',
+            comment: '',
+            linkedIssue: null,
+            linkedPR: null,
+            linkedLinearIssue: null,
+            isArchived: false,
+            isUnread: false,
+            isPinned: false,
+            sortOrder: 0,
+            lastActivityAt: 0,
+            ownership: 'orca-managed',
+            selectedCheckout: false,
+            visible: true,
+            hostId: 'runtime:host-a',
+            runtimeOwnerEnvironmentId: 'host-a'
+          },
+          {
+            id: 'wt-twin',
+            repoId: 'repo1',
+            path: '/repo/wt-twin',
+            head: 'main',
+            branch: 'main',
+            isBare: false,
+            isMainWorktree: false,
+            displayName: 'wt-twin',
+            comment: '',
+            linkedIssue: null,
+            linkedPR: null,
+            linkedLinearIssue: null,
+            isArchived: false,
+            isUnread: false,
+            isPinned: false,
+            sortOrder: 0,
+            lastActivityAt: 0,
+            ownership: 'orca-managed',
+            selectedCheckout: false,
+            visible: true,
+            hostId: 'runtime:host-b',
+            runtimeOwnerEnvironmentId: 'host-b'
+          }
+        ]
+      }
+    }
+  })
+  const twinRow: DashboardAgentRow = {
+    ...stoppedRow(),
+    tab: terminalTabFixture('term-tab', 'wt-twin'),
+    entry: {
+      ...stoppedRow().entry,
+      providerSession: { id: 'provider-twin-1', key: 'session_id' }
+    }
+  }
+  expect(agentRowConversationReference(twinRow)).toBeNull()
+})

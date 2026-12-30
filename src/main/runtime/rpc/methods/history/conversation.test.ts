@@ -104,7 +104,7 @@ describe('conversation reference RPC', () => {
     }
   })
 
-  it('applies paired caller authorization to create forwarding before contacting the source', async () => {
+  it('applies paired and non-owner caller authorization to create forwarding before contacting the source', async () => {
     const original = getRuntimeDesktopSurface()
     const forwardCreate = vi.fn(async () => ({
       uri: 'orca-conversation://reference/12345678-1234-4234-8234-123456789abc?host=runtime%3Asource',
@@ -125,15 +125,22 @@ describe('conversation reference RPC', () => {
         kind: 'runtime-paired',
         grants: []
       })
+      const controller = new AbortController()
       expect(
-        await paired.dispatch({
-          id: 'paired-create',
-          authToken: 'test',
-          method: 'conversation.createReference',
-          params
-        })
+        await paired.dispatch(
+          {
+            id: 'paired-create',
+            authToken: 'test',
+            method: 'conversation.createReference',
+            params
+          },
+          { signal: controller.signal }
+        )
       ).toMatchObject({ ok: true })
-      expect(forwardCreate).toHaveBeenCalledWith(params, { ownWslHostsOnly: true })
+      expect(forwardCreate).toHaveBeenCalledWith(params, {
+        ownWslHostsOnly: true,
+        signal: controller.signal
+      })
       expect(
         await paired.dispatch(
           {
@@ -145,10 +152,54 @@ describe('conversation reference RPC', () => {
           { pairedDeviceParentId: 'parent-device' }
         )
       ).toMatchObject({ ok: false })
+      const mobile = structuredDispatcher({}, CONVERSATION_METHODS, { kind: 'mobile' })
+      expect(
+        await mobile.dispatch({
+          id: 'mobile-create',
+          authToken: 'test',
+          method: 'conversation.createReference',
+          params
+        })
+      ).toMatchObject({ ok: false })
+      const teammate = structuredDispatcher({}, CONVERSATION_METHODS, {
+        kind: 'bot-share',
+        botId: 'bot-1',
+        accountId: 'acct-1'
+      })
+      expect(
+        await teammate.dispatch({
+          id: 'teammate-create',
+          authToken: 'test',
+          method: 'conversation.createReference',
+          params
+        })
+      ).toMatchObject({ ok: false })
       expect(forwardCreate).toHaveBeenCalledTimes(1)
     } finally {
       setRuntimeDesktopSurface(original)
     }
+  })
+
+  it('refuses creating a reference for a removed bot group member session', async () => {
+    const dispatcher = structuredDispatcher({}, CONVERSATION_METHODS)
+    expect(
+      await dispatcher.dispatch({
+        id: 'removed-bot-group-member',
+        authToken: 'test',
+        method: 'conversation.createReference',
+        params: {
+          source: {
+            kind: 'structured',
+            sessionId: 'bot-group-member-removed',
+            workspaceId: 'workspace'
+          },
+          title: 'Removed member'
+        }
+      })
+    ).toMatchObject({
+      ok: false,
+      error: { message: 'This bot is no longer a member of the group.' }
+    })
   })
 
   it('reads a native conversation through its journal without resuming its agent', async () => {

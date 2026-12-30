@@ -10,6 +10,7 @@ export type AgentRowMenuTarget = {
   event: Event
   element: HTMLElement
   agent: DashboardAgentRow
+  title?: string
   thread: ReturnType<typeof captureThreadMenuTarget>
   open: () => void
 }
@@ -22,7 +23,8 @@ export const AgentRowMenuTargetContext = createContext<
 export function useAgentRowMenuTrigger(
   agent: DashboardAgentRow,
   open: () => void,
-  sendTargetStatus: string | undefined
+  sendTargetStatus: string | undefined,
+  title?: string
 ): React.HTMLAttributes<HTMLElement> | undefined {
   const report = useContext(AgentRowMenuTargetContext)
   if (!report || sendTargetStatus !== undefined) {
@@ -41,6 +43,7 @@ export function useAgentRowMenuTrigger(
         event: event.nativeEvent,
         element: event.currentTarget,
         agent,
+        ...(title ? { title } : {}),
         thread: captureThreadMenuTarget(agent.paneKey),
         open
       })

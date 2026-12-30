@@ -36,7 +36,7 @@ const StoredConversationReference = lazyZodSchema(() =>
     .strict()
 )
 
-export type StoredConversationReference = z.infer<typeof StoredConversationReference>
+type StoredConversationReference = z.infer<typeof StoredConversationReference>
 
 // Keep old cuts for project-map links. A new reference embeds its guard so older hosts fail closed.
 const StoredConversationReferenceCut = lazyZodSchema(() =>

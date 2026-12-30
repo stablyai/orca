@@ -233,7 +233,12 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
     },
     [agent, onActivate]
   )
-  const menuTrigger = useAgentRowMenuTrigger(agent, handleActivate, sendTargetStatus)
+  const menuTrigger = useAgentRowMenuTrigger(
+    agent,
+    handleActivate,
+    sendTargetStatus,
+    primary || undefined
+  )
   const sendTargetRow = useAgentSendTargetRow(agent.paneKey, sendTargetStatus, onSendTargetClick)
   const archive =
     onArchive && sendTargetStatus === undefined ? () => onArchive(agent.paneKey) : undefined
