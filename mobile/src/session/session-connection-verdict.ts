@@ -85,3 +85,22 @@ export function sessionStatusDot(args: {
     ? { state: args.presentedConnState }
     : { state: args.connState, verdict: args.verdict }
 }
+
+/** Which stand-in the session body shows. It follows the calmed state: a short drop keeps loading or empty on screen, and offline replaces them only after that window. */
+export function sessionContentVisibility(args: {
+  /** The raw link. These flags do not read it; doing so blanks the body for the whole calm window. */
+  connState: ConnectionState
+  presentedConnState: ConnectionState
+  terminalsLoaded: boolean
+  visibleTabCount: number
+  activeHandle: unknown
+  nothingActive: boolean
+}): { showLoadingState: boolean; showEmptyState: boolean; showOfflineState: boolean } {
+  const connected = args.presentedConnState === 'connected'
+  return {
+    showLoadingState: connected && !args.terminalsLoaded && args.nothingActive,
+    showEmptyState:
+      connected && args.terminalsLoaded && args.visibleTabCount === 0 && !args.activeHandle,
+    showOfflineState: !connected && args.nothingActive
+  }
+}

@@ -10,6 +10,7 @@ import { useCalmConnectionState } from '../transport/connection/calm-connection-
 import {
   isSessionErrorVerdict,
   sessionConnectionVerdict,
+  sessionContentVisibility,
   sessionRetryAvailable,
   sessionStatusDot,
   sessionStatusLine
@@ -52,9 +53,6 @@ export function useMobileSessionPresentation(
   const { visibleTabs } = scope.bulkClose
   // A strip drawn from cache has no active tab until the host's snapshot lands, so the body shows a state, not an empty frame.
   const nothingActive = scope.selection.activeSessionTab === null && !activeHandle
-  const showLoadingState = connState === 'connected' && !terminalsLoaded && nothingActive
-  const showEmptyState =
-    connState === 'connected' && terminalsLoaded && visibleTabs.length === 0 && !activeHandle
 
   useInitialSessionTerminalAutoCreate({
     client,
@@ -88,8 +86,15 @@ export function useMobileSessionPresentation(
   // Delay reconnect header changes so brief self-healing drops cannot flicker the label.
   const presentedConnState = useCalmConnectionState(connState, lastConnectedAt, hostId)
   const hostRequestStalled = useHostRequestStalled(client, connState)
-  // A session with nothing to draw says it is offline instead of showing an empty frame.
-  const showOfflineState = presentedConnState !== 'connected' && nothingActive
+  // A short drop still presents connected. Follow that, or loading, empty, and offline are all false and the body is blank.
+  const { showLoadingState, showEmptyState, showOfflineState } = sessionContentVisibility({
+    connState,
+    presentedConnState,
+    terminalsLoaded,
+    visibleTabCount: visibleTabs.length,
+    activeHandle,
+    nothingActive
+  })
   const statusLine = sessionStatusLine({
     verdict: connectionVerdict,
     presentedConnState,
