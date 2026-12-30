@@ -306,11 +306,13 @@ export async function forkMobileStructuredChatIntoWorktree(input: {
   // A subagent works in the background; you stay in this chat.
   if (task) {
     if (result.kind === 'created') {
+      const started = translate('chat.fork.subagent.started', 'Subagent started in {{name}}', {
+        name: created.name
+      })
+      // A subagent never opens its worktree, so the host's warning (such as skipped setup) shows here.
       input.showToast(
-        translate('chat.fork.subagent.started', 'Subagent started in {{name}}', {
-          name: created.name
-        }),
-        3000
+        created.warning ? `${started}\n${created.warning}` : started,
+        created.warning ? 6000 : 3000
       )
     }
   } else {
