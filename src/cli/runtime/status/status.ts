@@ -1,3 +1,4 @@
+import { WORKSPACE_LINEAGE_POLICY_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import type {
   CliStatusResult,
   RuntimeStatus
@@ -149,6 +150,7 @@ function projectConnectedStatus(
       ...(response.result.remoteUpdateSupport
         ? { remoteUpdateSupport: response.result.remoteUpdateSupport }
         : {}),
+      ...projectWorkspaceLineagePolicy(response.result),
       ...(response.result.capabilities ? { capabilities: response.result.capabilities } : {}),
       ...(response.result.degradations ? { degradations: response.result.degradations } : {})
     },
@@ -167,4 +169,12 @@ function buildCliStatusResponse(result: CliStatusResult): RuntimeRpcSuccess<CliS
       runtimeId: result.runtime.runtimeId ?? 'none'
     }
   }
+}
+
+export function projectWorkspaceLineagePolicy(status: RuntimeStatus) {
+  const policy = status.workspaceLineagePolicy
+  return status.capabilities?.includes(WORKSPACE_LINEAGE_POLICY_RUNTIME_CAPABILITY) &&
+    (policy === 'any-project' || policy === 'same-project')
+    ? { workspaceLineagePolicy: policy }
+    : {}
 }

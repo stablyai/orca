@@ -145,6 +145,7 @@ export type CreateWorktreeArgs = {
   /** The workspace note; a task id in it names the parent the same way it does for a CLI create. */
   comment?: string
   /** A parent in another Orca store, named by that store's verified installationId (buildCrossStoreParentRef). */
+  crossStoreParentInferredFrom?: 'active-workspace'
   crossStoreParent?: CrossStoreParentRef
   /** Agent selected in the create surface. Omitted for blank-shell creates. */
   createdWithAgent?: TuiAgent

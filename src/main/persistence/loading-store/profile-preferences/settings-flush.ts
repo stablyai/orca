@@ -1,3 +1,4 @@
+import { effectiveLineagePolicy, holdLineageRestriction } from '#shared/workspace-lineage-policy'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { PrimaryStateWriteOperations } from '../profile-writing/primary-state-writes'
 import type { StoreRuntimeState } from '../store-runtime-state'
@@ -35,7 +36,11 @@ export class SettingsFlush {
   /** The live settings, but with agent hook settings only once they are saved. */
   confirmedSettings(): GlobalSettings {
     const { settings } = this.runtime.state
-    return this.committedHooks ? { ...settings, ...this.committedHooks } : settings
+    const live = this.committedHooks ? { ...settings, ...this.committedHooks } : settings
+    return live.workspaceLineagePolicy === 'any-project' &&
+      effectiveLineagePolicy(this.runtime.state) === 'same-project'
+      ? { ...live, workspaceLineagePolicy: 'same-project' }
+      : live
   }
 
   /** A later explicit choice survives the rollback of an earlier failed save. */
@@ -53,6 +58,7 @@ export class SettingsFlush {
     notifySettingsChanged: (updates: Partial<GlobalSettings>, origin?: number) => void
   ): Promise<GlobalSettings> {
     const { runtime } = this
+    let releaseRestriction: (() => boolean) | undefined
     let changed: [string, unknown][] = []
     const enablingRail =
       updates.experimentalAppRail === true && updates.experimentalActivityCenter === true
@@ -72,6 +78,12 @@ export class SettingsFlush {
       }
       if (options.deriveUpdates) {
         updates = { ...updates, ...options.deriveUpdates(previous) }
+      }
+      if (
+        previous.workspaceLineagePolicy === 'same-project' &&
+        updates.workspaceLineagePolicy === 'any-project'
+      ) {
+        releaseRestriction = holdLineageRestriction(runtime.state)
       }
       const next = apply(updates, (applied) => {
         changed = Object.entries(applied)
@@ -99,6 +111,7 @@ export class SettingsFlush {
           this.committedHooks = undefined
           const tentative = runtime.state.settings
           rollback()
+          releaseRestriction?.()
           // After the failed save has unwound: a listener may write settings itself.
           queueMicrotask(() =>
             runtime.settingsListeners.settingsApplied(tentative, runtime.state.settings)
@@ -113,10 +126,19 @@ export class SettingsFlush {
           }
         },
         rollbackOnIndeterminate:
-          !!this.committedHooks || shouldRollbackSettingsOnIndeterminate(updates, enablingRail)
+          !!releaseRestriction ||
+          !!this.committedHooks ||
+          shouldRollbackSettingsOnIndeterminate(updates, enablingRail)
       }
     })
     this.committedHooks = undefined
+    if (releaseRestriction?.()) {
+      const current = runtime.state.settings
+      runtime.settingsListeners.settingsApplied(
+        { ...current, workspaceLineagePolicy: 'same-project' },
+        current
+      )
+    }
     options.onCommitted?.()
     publishLiveChanges(options.originWebContentsId)
     return this.confirmedSettings()

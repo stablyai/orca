@@ -103,6 +103,10 @@ export function createUpdateWorktreeLineage(
         worktreeId,
         await setWorktreeLineageForRuntime(ownerRoute, worktreeId, args)
       )
+      // A restored cross-machine link is absent from the same-store Set Parent response.
+      if (args.handoverId && args.ifParentWorkspace !== undefined) {
+        await refreshWorktreeLineageBestEffort(ownerRoute.target, set, get)
+      }
     } catch (err) {
       console.error('Failed to update worktree lineage:', err)
       await refreshWorktreeLineageBestEffort(ownerRoute.target, set, get)
@@ -148,12 +152,12 @@ export function createAssignCrossStoreWorktreeParent(
       const prepared = await Promise.all(
         routes.map(async (route) => ({
           ...route,
-          crossStoreParent: await buildCrossStoreParentRef(
+          ...(await buildCrossStoreParentRef(
             get(),
             runtimeStatusSubscriptionsFor(store).readStatuses(),
             route.target,
             parent
-          )
+          ))
         }))
       )
       await settleAllOrThrowFirst(
@@ -165,6 +169,7 @@ export function createAssignCrossStoreWorktreeParent(
               worktree: toRuntimeWorktreeSelector(child.id),
               crossStoreParent,
               ...(isBotHomeParent(get(), parent) ? { crossStoreParentIsBotHome: true } : {}),
+              ...(options?.handoverId ? { handoverId: options.handoverId } : {}),
               ...(options?.ifParentWorkspace !== undefined
                 ? { ifParentWorkspace: options.ifParentWorkspace }
                 : {})

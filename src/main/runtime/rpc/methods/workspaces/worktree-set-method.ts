@@ -95,6 +95,7 @@ export const WORKTREE_SET_METHOD = defineMethod({
                   matchFolderWorkspaces: params.matchFolderWorkspaces === true,
                   ...(params.crossStoreParent ? { crossStoreParent: params.crossStoreParent } : {}),
                   ...(params.crossStoreParentIsBotHome ? { crossStoreParentIsBotHome: true } : {}),
+                  ...(params.handoverId ? { handoverId: params.handoverId } : {}),
                   noParent: params.noParent === true,
                   ...(params.ifParentWorkspace !== undefined
                     ? { ifParentWorkspace: params.ifParentWorkspace }

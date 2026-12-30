@@ -53,12 +53,16 @@ export function botCreatedLineage(
   ) {
     return resolution
   }
-  return workerCreatedLineage(input, {
+  const placement = workerCreatedLineage(input, {
     kind: 'lineage',
     parent: botHome,
     origin: 'orchestration',
     capture: BOT_CONTEXT
   })
+  // Keep the persisted task capture, but remember which parent was picked by the host.
+  return input.parentWorkspace || input.parentWorktree
+    ? placement
+    : { ...placement, inferredBotHome: true }
 }
 
 /** Actor -> botOwner: bot home -> that bot; group home -> acting member; else `botOwnerOf` (stamp or legacy chain). */

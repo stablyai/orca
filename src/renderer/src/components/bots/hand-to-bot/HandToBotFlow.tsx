@@ -57,6 +57,7 @@ import { useBotPurposes } from '../create/use-bot-purposes'
 import { closeHandToBot, type HandToBotRequest } from './hand-to-bot-open'
 import {
   botHomeParentFor,
+  temporaryMoveId,
   moveUnderParent,
   placementOf,
   restorePlacement
@@ -141,16 +142,18 @@ export function HandToBotFlow({
       )
       return false
     }
-    const before = placementOf(worktree)
+    const handoverId = await temporaryMoveId(worktree)
+    const before = handoverId ? null : placementOf(worktree)
     const trimmed = goal.trim()
     const outcome = await handOverWorkspace({
-      move: () => moveUnderParent(worktree, home),
+      move: () => moveUnderParent(worktree, home, undefined, handoverId),
       notify: () =>
         takeOverWorkspace(bot, {
           chat,
           takeOver: { ...takeOver, ...(trimmed ? { goal: trimmed } : {}) }
         }),
-      restore: () => restorePlacement(worktree, before, folderWorkspaceKey(bot.folderWorkspaceId))
+      restore: () =>
+        restorePlacement(worktree, before, folderWorkspaceKey(bot.folderWorkspaceId), handoverId)
     })
     if (outcome.ok) {
       if (chat === 'new') {

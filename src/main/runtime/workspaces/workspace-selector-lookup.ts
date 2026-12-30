@@ -258,7 +258,7 @@ export class WorkspaceSelectorLookup {
   ): Promise<WorkspaceSelectorCandidate> {
     const folderId = folderIdOfSelector(selector)
     const { requiredHostId } = options
-    if (folderId === undefined && !options.matchFolders) {
+    if (folderId === undefined && !options.matchFolders && !options.readOnlyAdmission) {
       return {
         kind: 'worktree',
         worktree: await this.findGitWorktree(selector, requiredHostId)
@@ -266,8 +266,12 @@ export class WorkspaceSelectorLookup {
     }
     const catalog = folderCatalogOf(this.store)
     if (folderId !== undefined && options.anyFolderHost) {
-      const row = catalog.folderWorkspaces.find((folder) => folder.id === folderId)
-      return selectWorkspaceCandidate(selector, row ? [folderCandidate(catalog, row)] : [], catalog)
+      const matches = catalog.folderWorkspaces.filter((folder) => folder.id === folderId)
+      return selectWorkspaceCandidate(
+        selector,
+        matches.map((folder) => folderCandidate(catalog, folder)),
+        catalog
+      )
     }
     const keyed = resolveKeyedFolderWorkspace(catalog, selector, requiredHostId)
     if (keyed) {
@@ -280,18 +284,24 @@ export class WorkspaceSelectorLookup {
     )
       .map((folder) => folderCandidate(catalog, folder))
       .filter((candidate) => onHost(candidate.hostId))
-    if (folders.length === 0) {
+    if (folders.length === 0 && !options.readOnlyAdmission) {
       return {
         kind: 'worktree',
         worktree: await this.findGitWorktree(selector, requiredHostId)
       }
     }
+    const rows = options.readOnlyAdmission
+      ? (await this.catalog.compute(undefined, true)).worktrees
+      : await this.host.listResolvedWorktrees()
     const worktrees = this.matchWorktreeCandidates(
       selector,
-      (await this.host.listResolvedWorktrees()).filter((row) => onHost(row.hostId)),
+      rows.filter((row) => onHost(row.hostId)),
       undefined,
       requiredHostId
     )
+    if (!folders.length) {
+      return { kind: 'worktree', worktree: selectSingleWorktreeCandidate(worktrees) }
+    }
     const candidate = selectWorkspaceCandidate(
       selector,
       [...worktrees.map((worktree) => ({ kind: 'worktree' as const, worktree })), ...folders],

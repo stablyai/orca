@@ -84,3 +84,13 @@ it('refuses a queued combined save without applying the theme or blocking later 
   await handleSettingsSet(store, undefined, event, { agentCliUpdateMode: 'remind' })
   expect(store.getSettings().agentCliUpdateMode).toBe('remind')
 })
+
+it('rejects an invalid renderer policy without freezing later durable saves', async () => {
+  const store = createStore()
+  const invalid = JSON.parse('{"workspaceLineagePolicy":"unsupported"}')
+  await expect(handleSettingsSet(store, undefined, event, invalid)).rejects.toThrow(
+    'Invalid workspace lineage policy'
+  )
+  await handleSettingsSet(store, undefined, event, { workspaceLineagePolicy: 'same-project' })
+  expect(store.getSettings().workspaceLineagePolicy).toBe('same-project')
+})

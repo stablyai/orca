@@ -190,6 +190,7 @@ type PassOpts = {
   rules?: ReturnType<typeof getDefaultWorkspaceCleanupRules>
   prCache?: PrCache
   summaryExtra?: Partial<RuntimeWorktreePsSummary>
+  hiddenParent?: 'manual' | 'handed-over'
   wtLineage?: Record<string, ReturnType<typeof manualEdge>>
   botItems?: BotItemsHost
   onBackfill?: (ids: readonly string[]) => void
@@ -202,6 +203,35 @@ async function runPass(wt: ReturnType<typeof createWt>, branch: string, a: PassO
     getRepos: () => [wt.repo],
     getBots: () => [],
     getWorktreeMeta: (id) => (id === wt.id ? a.meta : undefined),
+    ...(a.hiddenParent
+      ? {
+          parts: {
+            metadata: {
+              savedLineageReader: () => ({
+                getWorktreeLineage: () => manualEdge(wt.id),
+                getAllWorktreeLineage: () =>
+                  a.hiddenParent === 'manual' ? { [wt.id]: manualEdge(wt.id) } : {},
+                getWorkspaceLineage: () => undefined,
+                getAllWorkspaceLineage: () =>
+                  a.hiddenParent === 'handed-over'
+                    ? {
+                        [`worktree:${wt.id}`]: {
+                          childWorkspaceKey: `worktree:${wt.id}` as const,
+                          parentWorkspaceKey: 'folder:bot' as const,
+                          origin: 'orchestration' as const,
+                          capture: {
+                            source: 'bot-hand-over' as const,
+                            confidence: 'explicit' as const
+                          },
+                          createdAt: 1
+                        }
+                      }
+                    : {}
+              })
+            }
+          }
+        }
+      : {}),
     getAllWorktreeLineage: () => a.wtLineage ?? {},
     getGitHubCache: () => ({ pr: a.prCache ?? {}, issue: {} })
   })
@@ -271,6 +301,8 @@ describe('bot durable provenance, paired-server fail-closed, host-scoped meta, a
     const handed = mkMeta({ botOwner: HANDED })
     expect(await check({ meta: handed, now: D8, prCache: merged })).toEqual(UNMATCHED)
     expect(await check({ now: D8, wtLineage: { [wt.id]: manualEdge(wt.id) } })).toEqual(UNMATCHED)
+    expect(await check({ now: D8, hiddenParent: 'manual' })).toEqual(UNMATCHED)
+    expect(await check({ now: D8, hiddenParent: 'handed-over' })).toEqual(UNMATCHED)
     const autoMeta = mkMeta({ botOwner: CREATED, automationProvenance: clientAuto })
     expect(await check({ meta: autoMeta, now: D8 })).toEqual(keep('bot-storage-unverified'))
 

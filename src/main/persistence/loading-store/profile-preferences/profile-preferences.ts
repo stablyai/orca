@@ -118,7 +118,7 @@ export class ProfilePreferences {
       updates,
       options
     )
-    runtime.settingsListeners.settingsApplied(previous, runtime.state.settings)
+    runtime.settingsListeners.settingsApplied(previous, this.getSettings())
     return runtime.state.settings
   }
 

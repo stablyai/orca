@@ -1,3 +1,9 @@
+import { getWorkspaceLineagePolicy } from '#shared/workspace-lineage-policy'
+import {
+  readAllWorktreeMetaForHost,
+  worktreeRowTarget
+} from '../../../persistence/host-qualified-worktree-meta'
+import { projectConflictAfterCheckout } from './runtime-project-lineage'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 
 import type { Worktree } from '../../../../shared/worktree/types'
@@ -14,7 +20,6 @@ import {
   worktreeWorkspaceKey
 } from '../../../../shared/workspace/identity/workspace-scope'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
-import { worktreeRowTarget } from '../../../persistence/host-qualified-worktree-meta'
 
 type LineageParent =
   | {
@@ -36,6 +41,7 @@ export type WorktreeLineageRecordingResolution =
       parent: LineageParent
       origin: WorktreeLineage['origin']
       capture: WorktreeLineage['capture']
+      inferredBotHome?: true
       orchestrationRunId?: string
       taskId?: string
       coordinatorHandle?: string
@@ -68,7 +74,22 @@ export function crossStoreCreateLineage(input: {
   parentWorkspaceOrigin?: 'manual'
   crossStoreParentInferredFrom?: CrossStoreInferredSource
 }): CrossStoreLineageResolution {
-  if (input.parentWorkspaceOrigin === 'manual') {
+  if (
+    !input.parentWorkspaceOrigin &&
+    input.crossStoreParentInferredFrom === 'active-workspace' &&
+    input.crossStoreParent.workspaceKey.startsWith('folder:')
+  ) {
+    return {
+      kind: 'crossStore',
+      parent: input.crossStoreParent,
+      origin: 'manual',
+      capture: { source: 'active-workspace', confidence: 'inferred' }
+    }
+  }
+  if (
+    input.parentWorkspaceOrigin === 'manual' ||
+    input.crossStoreParentInferredFrom === 'active-workspace'
+  ) {
     return crossStoreManualLineage(input.crossStoreParent)
   }
   return {
@@ -84,7 +105,7 @@ export function crossStoreCreateLineage(input: {
 
 export function recordCreatedWorktreeLineage(
   store: RuntimeStore | null,
-  worktree: Pick<Worktree, 'id' | 'instanceId' | 'hostId'>,
+  worktree: Pick<Worktree, 'id' | 'instanceId' | 'hostId'> & { comment?: string },
   resolution: WorktreeLineageRecordingResolution
 ): {
   lineage: WorktreeLineage | null
@@ -94,18 +115,40 @@ export function recordCreatedWorktreeLineage(
 } {
   const warnings = resolution.kind === 'none' ? [...resolution.warnings] : []
   let lineage: WorktreeLineage | null = null
-  let workspaceLineage: WorkspaceLineage | null = null
+  let workspaceLineage: WorkspaceLineage | null | undefined = null
+  const target = store ? worktreeRowTarget(store, worktree) : undefined
+  const restricted = getWorkspaceLineagePolicy(store?.getSettings?.()) === 'same-project'
+  const rootWithDiagnostic = () => {
+    if (restricted && store && target && warnings.length) {
+      const meta = readAllWorktreeMetaForHost(store, target.hostId)[worktree.id]
+      const comment = appendLineageDiagnosticComment(meta?.comment, { kind: 'none', warnings })
+      if (comment !== undefined) {
+        if (comment !== meta?.comment) {
+          store.setWorktreeMeta(target, { comment })
+        }
+        // Creation returns this snapshot, which predates the diagnostic write.
+        worktree.comment = comment
+      }
+    }
+    return { lineage: null, workspaceLineage: null, warnings }
+  }
+  if (restricted && resolution.kind !== 'none') {
+    const conflict = projectConflictAfterCheckout(store, target, worktree, resolution)
+    if (conflict) {
+      warnings.push(conflict)
+      return rootWithDiagnostic()
+    }
+  }
   if (resolution.kind === 'crossStore') {
     return { lineage, workspaceLineage, ...recordCrossStoreLineage(store, worktree, resolution) }
   }
   if (resolution.kind !== 'lineage') {
-    return { lineage, workspaceLineage, warnings }
+    return rootWithDiagnostic()
   }
 
   const childInstanceId = worktree.instanceId
   const parentInstanceId = resolution.parent.instanceId
   const createdAt = Date.now()
-  const target = store ? worktreeRowTarget(store, worktree) : undefined
   if (
     resolution.parent.type === 'worktree' &&
     childInstanceId &&
@@ -189,7 +232,7 @@ export function recordCreatedWorktreeLineage(
   } else if (store) {
     workspaceLineage = store.setWorkspaceLineage(row)
   }
-  return { lineage, workspaceLineage, warnings }
+  return { lineage, workspaceLineage: workspaceLineage ?? null, warnings }
 }
 
 function recordCrossStoreLineage(
@@ -224,4 +267,31 @@ function recordCrossStoreLineage(
           }
         ]
   }
+}
+
+export function appendLineageDiagnosticComment(
+  comment: string | undefined,
+  resolution: { kind: string; warnings?: readonly WorktreeLineageWarning[] }
+): string | undefined {
+  if (resolution.kind !== 'none' || !resolution.warnings?.length) {
+    return comment
+  }
+  const diagnostics = resolution.warnings
+    .map((warning) => {
+      const details = warning.details ?? {}
+      const references = [
+        'parentWorkspaceKey',
+        'parentInstallationId',
+        'taskId',
+        'orchestrationRunId',
+        'coordinatorHandle',
+        'createdByTerminalHandle'
+      ].flatMap((key) => (typeof details[key] === 'string' ? [`${key}=${details[key]}`] : []))
+      return `${warning.message}${references.length ? ` (${references.join(', ')})` : ''}`
+    })
+    .join('\n')
+  if (comment?.endsWith(diagnostics)) {
+    return comment
+  }
+  return comment ? `${comment}\n\n${diagnostics}` : diagnostics
 }

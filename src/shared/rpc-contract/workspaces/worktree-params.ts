@@ -89,6 +89,7 @@ export const WorktreeSet = lazyZodSchema(() =>
     crossStoreParentIsBotHome: z.literal(true).optional(),
     /** Paired Hand to bot owner stamp; accepted only from a paired device with how='handed-over'. */
     botOwner: WorkspaceBotOwnerSchema.optional(),
+    handoverId: z.string().min(1).max(128).optional(),
     noParent: OptionalBoolean,
     /** With a parent change: apply it only while the current parent is this workspace key (`folder:<id>`,
      *  `worktree:<id>`); refuses with lineage_parent_changed otherwise, so a newer move stands. */

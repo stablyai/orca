@@ -65,10 +65,12 @@ export function isWorktreeUnderBotHome(
 /** True when a worktree was explicitly handed over from human work rather than created by a bot. */
 export function isHandedOverWorkspace(
   summary: Pick<RuntimeWorktreePsSummary, 'worktreeId' | 'crossStoreParent'>,
-  store: RuntimeStore,
-  meta = readLocalWorktreeMeta(store, summary.worktreeId)
+  source: RuntimeStore,
+  meta = readLocalWorktreeMeta(source, summary.worktreeId)
 ): boolean {
+  const store = source.parts?.metadata?.savedLineageReader?.() ?? source
   if (
+    store.getWorktreeLineage?.(summary.worktreeId)?.capture?.source === 'bot-hand-over' ||
     meta?.botOwner?.how === 'handed-over' ||
     summary.crossStoreParent?.capture.source === 'bot-hand-over'
   ) {
@@ -81,9 +83,10 @@ export function isHandedOverWorkspace(
 /** True when a user manually moved this worktree or any ancestor under a non-bot worktree or folder. */
 export function hasManualNonBotParent(
   summary: Pick<RuntimeWorktreePsSummary, 'worktreeId' | 'parentWorktreeId'>,
-  store: RuntimeStore,
+  source: RuntimeStore,
   underBotHome: boolean
 ): boolean {
+  const store = source.parts?.metadata?.savedLineageReader?.() ?? source
   if (underBotHome) {
     return false
   }

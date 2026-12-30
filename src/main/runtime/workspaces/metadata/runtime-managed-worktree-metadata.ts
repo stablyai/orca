@@ -1,9 +1,11 @@
+import { prepareLineageMove } from './requested-worktree-metadata'
+import { validateLineageUpdate } from '../lineage/runtime-project-lineage'
 import { createRepoRowExecutionHostLookup } from '../../../../shared/execution-host/worktree-execution-host-resolution'
 import type { WorkspaceBotOwner, Worktree } from '../../../../shared/worktree/types'
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
 import {
   folderWorkspaceKey,
-  parseWorkspaceKey,
+  folderIdOfSelector,
   worktreeWorkspaceKey
 } from '../../../../shared/workspace/identity/workspace-scope'
 import { splitWorktreeId } from '../../../../shared/worktree/id'
@@ -28,12 +30,11 @@ import {
 import { RuntimeLineageError, explicitParentError } from '../lineage/runtime-lineage-error'
 import type { ResolvedWorkspaceParent } from '../lineage/runtime-worktree-lineage-resolution'
 import { assertParentInAnotherStore } from '../lineage/cross-store-parent-store-check'
-import { LINEAGE_PARENT_CHANGED } from '../../../../shared/worktree/lineage-parent-changed'
 import type { ResolvedWorktree } from '../catalog/runtime-worktree-path-identity'
 import { WORKSPACE_SELECTOR_NOT_FOUND } from '../catalog/workspace-selector-candidates'
 
 export type RuntimeManagedWorktreeMetadataPorts = {
-  resolveWorktree: (selector: string) => Promise<ResolvedWorktree>
+  resolveWorktree: (selector: string, readOnlyAdmission?: boolean) => Promise<ResolvedWorktree>
   /** The parent by its real kind; throws `selector_not_found` when absent. */
   resolveParent: (
     selector: string,
@@ -53,9 +54,12 @@ export async function updateRuntimeManagedWorktreeMetadata(args: {
   store: RuntimeStore
   ports: RuntimeManagedWorktreeMetadataPorts
 }): Promise<Worktree> {
-  const worktree = await args.ports.resolveWorktree(args.selector)
   const { lineage, handedOverBotOwner, onlyIfNameAutomatic, ...metaUpdates } = args.updates
-  const folderParent = lineage?.parentWorktree ? folderParentKey(lineage.parentWorktree) : undefined
+  const restricted = validateLineageUpdate(args.store, metaUpdates, !!lineage?.crossStoreParent)
+  const worktree = await args.ports.resolveWorktree(args.selector, restricted && !!lineage)
+  const folderParent = lineage?.parentWorktree
+    ? folderIdOfSelector(lineage.parentWorktree)
+    : undefined
   const previousParentRepoId = lineage
     ? splitWorktreeId(args.store.getWorktreeLineage(worktree.id)?.parentWorktreeId ?? '')?.repoId
     : undefined
@@ -104,13 +108,18 @@ export async function updateRuntimeManagedWorktreeMetadata(args: {
     persisted.baseRef = undefined
   }
   // Checked just before each write, with no await between, so nothing moves it in between.
-  const assertParentUnchanged = (): void => {
-    if (
-      lineage?.ifParentWorkspace !== undefined &&
-      currentParentWorkspaceKey(args.store, worktree.id) !== lineage.ifParentWorkspace
-    ) {
-      throw new Error(`${LINEAGE_PARENT_CHANGED}: the workspace was moved since.`)
-    }
+  const move = prepareLineageMove(
+    args.store,
+    target,
+    worktree.instanceId,
+    lineage,
+    currentParentWorkspaceKey
+  )
+  const assertParentUnchanged = move.beforeWrite
+  if (move.restoreIfRequested()) {
+    args.ports.invalidateResolved()
+    args.ports.notifyChanged(worktree.repoId)
+    return args.ports.showWorktree(`id:${worktree.id}`)
   }
   if (lineage?.noParent === true) {
     assertParentUnchanged()
@@ -176,6 +185,7 @@ export async function updateRuntimeManagedWorktreeMetadata(args: {
       )
     }
   }
+  move.afterWrite()
   const metadataUpdates = stripOrcaProvenanceMetaUpdates(persisted)
   const botOwner = handedOverBotOwner
     ? pairedBotOwner(args.store, target, handedOverBotOwner, lineage)
@@ -293,12 +303,6 @@ function omitUndefinedProperties<T extends Record<string, unknown>>(value: T): P
   return Object.fromEntries(
     Object.entries(value).filter(([, entry]) => entry !== undefined)
   ) as Partial<T>
-}
-
-/** `folder:<id>` or `id:folder:<id>` names a multi-repo folder workspace parent. */
-function folderParentKey(selector: string): string | undefined {
-  const raw = selector.startsWith('id:') ? selector.slice(3) : selector
-  return parseWorkspaceKey(raw)?.type === 'folder' ? raw : undefined
 }
 
 /** The workspace key of a worktree's parent in this store, by whichever record holds it. */

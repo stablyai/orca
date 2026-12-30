@@ -1,3 +1,6 @@
+import { desktopParentOrigin } from '../../../workspaces/creation/local/local-create-lineage'
+import { appendLineageDiagnosticComment } from '../../../runtime/workspaces/lineage/runtime-worktree-lineage-recording'
+import { rootOnlyFolderLineage } from '../../../runtime/workspaces/lineage/folder-create-lineage'
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import { getLocalWorktreeCatalogVersion } from '../../../workspaces/catalog/local-worktree-scan-generation'
 import type {
@@ -150,7 +153,32 @@ export function registerWorktreeCreateHandlers(
             // Track operational failures; malformed IPC rejected above is outside the creation funnel.
             if (isFolderRepo(repo)) {
               // Folder creation registers metadata; its setup prep checks ownership itself.
-              result = await createFolderWorkspace(createArgs, repo, store)
+              if (store.getSettings().workspaceLineagePolicy === 'same-project') {
+                const resolution = rootOnlyFolderLineage(
+                  await runtime.parts.projects.resolveLineageForWorktreeCreate(
+                    {
+                      parentWorkspace: createArgs.parentWorkspace,
+                      ...desktopParentOrigin(createArgs),
+                      crossStoreParent: createArgs.crossStoreParent,
+                      comment: createArgs.comment
+                    },
+                    repo
+                  )
+                )
+                result = await createFolderWorkspace(
+                  {
+                    ...createArgs,
+                    comment: appendLineageDiagnosticComment(createArgs.comment, resolution)
+                  },
+                  repo,
+                  store
+                )
+                if (resolution.kind === 'none' && resolution.warnings.length) {
+                  result.warnings = resolution.warnings
+                }
+              } else {
+                result = await createFolderWorkspace(createArgs, repo, store)
+              }
             } else {
               // Resolve executionHostId-only SSH ownership before any local Git operation.
               const createRoute = requireWorktreeCreateRoute(repo)

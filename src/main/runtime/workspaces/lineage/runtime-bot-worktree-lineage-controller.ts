@@ -23,11 +23,11 @@ import {
   resolveBotCaller,
   resolveBotOwnerForActorWorkspace
 } from './runtime-bot-created-lineage'
+import { enforceCreateLineageHostBoundary, admitProject } from './runtime-project-lineage'
 import { RuntimeWorktreeLineageController } from './runtime-worktree-lineage-controller'
-import {
-  enforceCreateLineageHostBoundary,
-  type WorktreeLineageInput,
-  type WorktreeLineageResolution
+import type {
+  WorktreeLineageInput,
+  WorktreeLineageResolution
 } from './runtime-worktree-lineage-resolution'
 
 type LineageDeps = ConstructorParameters<typeof RuntimeWorktreeLineageController>[0]
@@ -212,7 +212,8 @@ export class BotWorktreeLineageController extends RuntimeWorktreeLineageControll
 
   override async resolveCreate(
     input?: WorktreeLineageInput,
-    childHostId?: ExecutionHostId
+    childHostId?: ExecutionHostId,
+    childProjectId?: string
   ): Promise<WorktreeLineageResolution> {
     const botCaller = await resolveBotCaller(input, {
       deps: {
@@ -226,18 +227,22 @@ export class BotWorktreeLineageController extends RuntimeWorktreeLineageControll
       showCallerTerminal: (handle) => this.botDeps.showTerminal(handle)
     })
     if (!botCaller || !input) {
-      return super.resolveCreate(input, childHostId)
+      return super.resolveCreate(input, childHostId, childProjectId)
     }
     const baseInput = botCaller.home
       ? (({ cwdParentAmbiguous: _ambiguous, ...unambiguous }) => unambiguous)(input)
       : input
-    const resolution = await super.resolveCreate(baseInput, childHostId)
+    const resolution = await super.resolveCreate(baseInput, childHostId, childProjectId)
     const placed = botCaller.home
       ? enforceCreateLineageHostBoundary(
           botCreatedLineage(resolution, botCaller, input),
           childHostId
         )
       : resolution
+    const approved =
+      placed === resolution
+        ? placed
+        : admitProject(this.botDeps.getStore(), placed, input, childHostId, childProjectId, true)
     const botOwner = botCaller.botOwner
       ? input.noParent === true
         ? (({ originChatSessionId: _origin, ...rest }) => ({
@@ -248,7 +253,7 @@ export class BotWorktreeLineageController extends RuntimeWorktreeLineageControll
       : undefined
     const provenance = resolution.orchestrationProvenance
     return {
-      ...placed,
+      ...approved,
       ...(botOwner ? { botOwner } : {}),
       ...(provenance ? { orchestrationProvenance: provenance } : {})
     }

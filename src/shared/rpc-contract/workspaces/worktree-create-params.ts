@@ -116,7 +116,13 @@ export const WorktreeCreate = lazyZodSchema(() =>
       botOwner: WorkspaceBotOwnerSchema.optional(),
       // No parent flag: the caller's own workspace implied it.
       crossStoreParentInferredFrom: z
-        .enum(['env-workspace', 'terminal-context', 'cwd-context', 'orchestration-context'])
+        .enum([
+          'env-workspace',
+          'terminal-context',
+          'cwd-context',
+          'orchestration-context',
+          'active-workspace'
+        ])
         .optional(),
       cwdParentWorktree: OptionalString,
       // Absent on older clients: retain the existing cwd parent.

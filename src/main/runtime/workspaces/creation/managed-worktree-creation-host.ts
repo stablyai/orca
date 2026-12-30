@@ -1,3 +1,6 @@
+import { formatAmbiguousCwdParentMessage } from '../lineage/runtime-worktree-lineage-resolution'
+import { handleWorktreeCreateLineageError } from '../lineage/runtime-lineage-error'
+import type { RuntimeManagedWorktreeCreateArgs } from './runtime-managed-worktree-create-types'
 import type { Repo } from '#shared/repository/repo-types'
 import type { Worktree } from '#shared/worktree/types'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
@@ -36,4 +39,20 @@ export type ManagedWorktreeCreationHost = {
     notifyWorktrees(repoId: string): void
     emitLifecycle(event: RuntimeWorktreeLifecycleEvent): void
   }
+}
+
+export function resolveCreationLineage(
+  host: ManagedWorktreeCreationHost,
+  repo: Repo,
+  lineageInput: WorktreeLineageInput | undefined,
+  args: RuntimeManagedWorktreeCreateArgs
+) {
+  return host.lineage.resolve(lineageInput, repo).catch((error: unknown) =>
+    handleWorktreeCreateLineageError(error, lineageInput, {
+      rootOnlyFolder: false,
+      ambiguousCwdMessage: formatAmbiguousCwdParentMessage(
+        args.startupAgent ?? args.createdWithAgent
+      )
+    })
+  )
 }

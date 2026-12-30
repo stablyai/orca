@@ -150,6 +150,11 @@ export class RuntimeClientSettingsController {
       if (!hookReconcile.isModeOnlyHookEdit(updates)) {
         await saved.hookResult
       }
+    } else if (patch.workspaceLineagePolicy !== undefined) {
+      if (!this.store.updateSettingsAndFlush) {
+        throw new Error('runtime_unavailable')
+      }
+      await this.store.updateSettingsAndFlush(patch, { notifyListeners: true })
     } else {
       this.store.updateSettings(patch, { notifyListeners: true })
     }

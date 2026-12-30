@@ -178,6 +178,7 @@ export type WorktreeApi = {
     parentWorktreeId?: string
     noParent?: boolean
     /** Apply only while the current parent is this workspace key. */
+    handoverId?: string
     ifParentWorkspace?: string
   }) => Promise<{ lineage: WorktreeLineage | null; workspaceLineage?: WorkspaceLineage | null }>
   persistSortOrder: (args: { orderedIds: string[]; hostIds?: string[] }) => Promise<void>

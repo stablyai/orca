@@ -1,3 +1,7 @@
+import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
+import { runtimeTargetSupportsCapability } from '@/runtime/rpc/compatibility/runtime-target-capability'
+import { tryRuntimeTargetForWorktreeOwner } from '@/store/slices/worktrees/listing/worktree-owner-target'
+import { WORKSPACE_HANDOVER_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/worktree-runtime-capabilities'
 // How Hand to bot moves a workspace under the bot's home: the same Set Parent write a sidebar drop makes.
 import { useAppStore } from '@/store'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
@@ -31,15 +35,27 @@ export function botHomeParentFor(child: Worktree, bot: Bot): Worktree | null {
   )
 }
 
+export async function temporaryMoveId(child: Worktree) {
+  const target = tryRuntimeTargetForWorktreeOwner(useAppStore.getState(), child.id, child.hostId)
+  return target &&
+    (await runtimeTargetSupportsCapability(target, WORKSPACE_HANDOVER_RUNTIME_CAPABILITY))
+    ? createNonSecureContextUuid()
+    : undefined
+}
+
 /** Moves `child` under `parent`, as Set Parent does: a cross-machine ref for a paired computer's
  *  workspace. With `ifParentWorkspace`, the owning store writes only while that is still its parent. */
 export async function moveUnderParent(
   child: Worktree,
   parent: Worktree,
-  ifParentWorkspace?: string
+  ifParentWorkspace?: string,
+  handoverId?: string
 ): Promise<void> {
   const state = useAppStore.getState()
-  const condition = ifParentWorkspace !== undefined ? { ifParentWorkspace } : {}
+  const condition = {
+    ...(ifParentWorkspace !== undefined ? { ifParentWorkspace } : {}),
+    ...(handoverId ? { handoverId } : {})
+  }
   if (isCrossStoreParent(child, parent)) {
     await state.assignCrossStoreWorktreeParent([child], parent, condition)
     return
@@ -73,13 +89,15 @@ export function placementOf(child: Worktree): Worktree | null {
 export async function restorePlacement(
   child: Worktree,
   parent: Worktree | null,
-  handedTo: string
+  handedTo: string,
+  handoverId?: string
 ): Promise<void> {
-  if (parent) {
+  if (parent && !handoverId) {
     await moveUnderParent(child, parent, handedTo)
     return
   }
   await useAppStore.getState().updateWorktreeLineage(child.id, {
+    ...(handoverId ? { handoverId } : {}),
     noParent: true,
     ifParentWorkspace: handedTo,
     ...(child.hostId ? { executionHostId: child.hostId } : {})

@@ -107,7 +107,10 @@ export class ResolvedWorktreeCatalog {
     return complete ? worktrees : this.listForRepo(repo)
   }
 
-  async compute(scopedRepos?: readonly Repo[]): Promise<ResolvedWorktreeSnapshot> {
+  async compute(
+    scopedRepos?: readonly Repo[],
+    readOnlyAdmission = false
+  ): Promise<ResolvedWorktreeSnapshot> {
     if (!this.store) {
       return { worktrees: [], platformByRepoId: new Map() }
     }
@@ -120,7 +123,12 @@ export class ResolvedWorktreeCatalog {
       repos
     )
     const platformByRepoId = platformsByRepoId(repos, projectRuntimeByRepoId)
-    const deps = this.rowDeps()
+    const deps = this.rowDeps(readOnlyAdmission)
+    if (readOnlyAdmission) {
+      deps.readOnlyAdmission = true
+      deps.listFolderWorkspaces = (repo, count) =>
+        projectRuntimeFolderWorkspaces(this.host.requireStore(), repo, count)
+    }
     const perRepoWorktrees = await Promise.all(
       repos.map(
         async (repo) =>
@@ -228,11 +236,12 @@ export class ResolvedWorktreeCatalog {
     )
   }
 
-  rowDeps(): RepoWorktreeRowDeps {
+  rowDeps(readOnlyAdmission = false): RepoWorktreeRowDeps {
     const store = this.host.requireStore()
     return {
       store,
-      scanRepo: (repo, projectRuntimeByRepoId) => this.listRepo(repo, projectRuntimeByRepoId),
+      scanRepo: (repo, projectRuntimeByRepoId) =>
+        this.listRepo(repo, projectRuntimeByRepoId, { readOnlyAdmission }),
       getCachedSuccessfulScan: (repo) => this.scans.cachedSuccess(repo, 'listing'),
       claimLineagePrune: claimRuntimeLineagePrune,
       listFolderWorkspaces: (repo, repoOwnerCount) =>
@@ -262,17 +271,18 @@ export class ResolvedWorktreeCatalog {
   async listRepo(
     repo: Repo,
     projectRuntimeByRepoId?: ReadonlyMap<string, ProjectExecutionRuntimeResolution>,
-    options: { claimsHygiene?: boolean } = {}
+    options: { claimsHygiene?: boolean; readOnlyAdmission?: boolean } = {}
   ): Promise<RuntimeWorktreeScanResult> {
     const cached = await this.scans.list(repo, projectRuntimeByRepoId, options)
     const store = this.host.requireStore()
+    const readOnly = options.readOnlyAdmission
     // Paired detectedList must retain folder-upgrade locators or folder ids lose metadata and terminals (#30150).
     const scan = {
       ...cached,
       worktrees: collapsePathEqualWorktreeRows(
         repo,
         await preserveFolderUpgradeWorktreePathAsync(repo, cached.worktrees),
-        (worktreeId) => readRuntimeWorktreeMetadata(store, repo, worktreeId) !== undefined
+        (id) => readRuntimeWorktreeMetadata(store, repo, id, undefined, readOnly) !== undefined
       )
     }
     const local = getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID

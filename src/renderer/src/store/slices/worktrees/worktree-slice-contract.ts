@@ -147,6 +147,7 @@ export type WorktreeSlice = {
       noParent?: boolean
       executionHostId?: ExecutionHostId
       /** Apply only while the current parent is this workspace key; a newer move stands. */
+      handoverId?: string
       ifParentWorkspace?: string
     }
   ) => Promise<void>
@@ -155,13 +156,14 @@ export type WorktreeSlice = {
     args: {
       parentWorktreeId: string
       executionHostId?: ExecutionHostId
+      handoverId?: string
       ifParentWorkspace?: string
     }
   ) => Promise<void>
   assignCrossStoreWorktreeParent: (
     children: readonly Worktree[],
     parent: Worktree,
-    options?: { ifParentWorkspace?: string }
+    options?: { handoverId?: string; ifParentWorkspace?: string }
   ) => Promise<void>
   createWorktree: (call: CreateWorktreeCall) => Promise<CreatedWorktreeResult>
   /** Register an in-flight background creation and make it the active surface. */

@@ -103,7 +103,16 @@ function createMetadataUpdates({
       notifyFolderWorkspaceChanged: () => events.notifyFolderWorkspaceChanged()
     },
     {
-      resolveWorktree: (selector) => catalog.resolveGitWorktreeSelector(selector),
+      resolveWorktree: async (selector, readOnlyAdmission) => {
+        if (!readOnlyAdmission) {
+          return catalog.resolveGitWorktreeSelector(selector)
+        }
+        const candidate = await projects.worktreeLineage.resolveWorktreeParent(selector)
+        if (candidate.type !== 'worktree') {
+          throw new Error('selector_not_found')
+        }
+        return candidate.worktree
+      },
       resolveParent: (selector, options) =>
         projects.worktreeLineage.resolveParent(selector, options),
       validateParent: (worktree, parent) =>

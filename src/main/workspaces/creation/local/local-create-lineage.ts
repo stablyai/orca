@@ -8,7 +8,7 @@ import { sharesWorktreeLineageBoundary } from '#shared/worktree/lineage/resolved
 import { CrossStoreParentRefSchema } from '#shared/rpc-contract/workspaces/cross-store-parent-params'
 import { assertParentInAnotherStore } from '../../../runtime/workspaces/lineage/cross-store-parent-store-check'
 import {
-  crossStoreManualLineage,
+  crossStoreCreateLineage,
   recordCreatedWorktreeLineage
 } from '../../../runtime/workspaces/lineage/runtime-worktree-lineage-recording'
 import type { WorktreeLineageResolution } from '../../../runtime/workspaces/lineage/runtime-worktree-lineage-resolution'
@@ -46,6 +46,7 @@ type CreatedWorktreeLineageRecords = {
   lineage: CreateWorktreeResult['lineage']
   workspaceLineage: CreateWorktreeResult['workspaceLineage']
   crossStoreLineage?: CreateWorktreeResult['crossStoreLineage']
+  warnings?: CreateWorktreeResult['warnings']
 }
 
 const NO_CREATED_WORKTREE_LINEAGE: CreatedWorktreeLineageRecords = {
@@ -53,7 +54,20 @@ const NO_CREATED_WORKTREE_LINEAGE: CreatedWorktreeLineageRecords = {
   workspaceLineage: null
 }
 
-/** `noteLineage`: the common create resolver's answer for a task id in the note, absent an explicit parent. */
+function logLineageWarnings(warnings: NonNullable<CreateWorktreeResult['warnings']>): void {
+  for (const warning of warnings) {
+    console.warn(`[worktree-create] ${warning.message}`)
+  }
+}
+
+export function desktopParentOrigin(args: CreateWorktreeArgs) {
+  return args.crossStoreParentInferredFrom === 'active-workspace' &&
+    args.crossStoreParent?.workspaceKey.startsWith('folder:')
+    ? { crossStoreParentInferredFrom: 'active-workspace' as const }
+    : { parentWorkspaceOrigin: 'manual' as const }
+}
+
+/** `noteLineage`: admission's captured parent, including explicit parents in restricted mode. */
 export function recordWorkspaceLineageForCreatedWorktree(
   store: Store,
   args: CreateWorktreeArgs,
@@ -61,27 +75,50 @@ export function recordWorkspaceLineageForCreatedWorktree(
   createdAt: number,
   noteLineage?: WorktreeLineageResolution
 ): CreatedWorktreeLineageRecords {
+  const restricted = store.getSettings?.().workspaceLineagePolicy === 'same-project'
+  if (restricted && args.parentWorkspace && !noteLineage) {
+    // Policy may change while checkout creation awaits; no earlier admission proves this parent.
+    noteLineage = {
+      kind: 'none',
+      warnings: [
+        {
+          code: 'LINEAGE_PARENT_CONTEXT_CONFLICT',
+          message:
+            'Workspace kept as a root because parent project admission changed during creation.',
+          details: {
+            parentWorkspaceKey: args.parentWorkspace,
+            explicitParent: args.parentWorkspace.startsWith('worktree:')
+          }
+        }
+      ]
+    }
+  }
   if (args.crossStoreParent) {
     const { crossStoreLineage, warnings } = recordCreatedWorktreeLineage(
       store,
       worktree,
-      crossStoreManualLineage(args.crossStoreParent)
+      noteLineage ??
+        crossStoreCreateLineage({
+          crossStoreParent: args.crossStoreParent,
+          ...desktopParentOrigin(args)
+        })
     )
-    for (const warning of warnings) {
-      console.warn(`[worktree-create] ${warning.message}`)
+    logLineageWarnings(warnings)
+    return {
+      ...NO_CREATED_WORKTREE_LINEAGE,
+      crossStoreLineage: crossStoreLineage ?? null,
+      ...(warnings.length ? { warnings } : {})
     }
-    return { ...NO_CREATED_WORKTREE_LINEAGE, crossStoreLineage: crossStoreLineage ?? null }
   }
-  if (!args.parentWorkspace && noteLineage) {
+  // A policy change during checkout must not replace the admission decision with a fresh lookup.
+  if (noteLineage) {
     const { lineage, workspaceLineage, warnings } = recordCreatedWorktreeLineage(
       store,
       worktree,
       noteLineage
     )
-    for (const warning of warnings) {
-      console.warn(`[worktree-create] ${warning.message}`)
-    }
-    return { lineage, workspaceLineage }
+    logLineageWarnings(warnings)
+    return { lineage, workspaceLineage, ...(warnings.length ? { warnings } : {}) }
   }
   if (!args.parentWorkspace || !worktree.instanceId) {
     return NO_CREATED_WORKTREE_LINEAGE

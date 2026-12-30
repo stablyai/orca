@@ -1,10 +1,14 @@
+import { translate } from '@/i18n/i18n'
 import type { AppState } from '../../../types'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { CrossStoreParentRef } from '../../../../../../shared/worktree/lineage-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import { lineageStoreKeyOfRow } from '../../../../../../shared/worktree/lineage/cross-store-lineage-resolution'
 import { crossStoreParentRefOfRow } from '../../../../../../shared/worktree/lineage/lineage-row-identity'
-import { assertCrossStoreLineageSupported } from '../../../../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
+import {
+  ACTIVE_FOLDER_LINEAGE_RUNTIME_CAPABILITY,
+  assertCrossStoreLineageSupported
+} from '../../../../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import { callRuntimeRpc } from '../../../../runtime/rpc/calls/runtime-rpc-call'
 import { getRuntimeEnvironmentDisplayName } from '../../../repos/owner-routing'
 import { selectLineageStoreInstallationId } from './cross-store-lineage-parents'
@@ -48,9 +52,21 @@ export async function buildCrossStoreParentRef(
   state: AppState,
   statuses: RuntimeStatuses,
   childTarget: RuntimeClientTarget,
-  parent: Worktree
-): Promise<CrossStoreParentRef> {
+  parent: Worktree,
+  automaticFolder = false
+): Promise<{
+  crossStoreParent: CrossStoreParentRef
+  crossStoreParentInferredFrom?: 'active-workspace'
+}> {
   const childStatus = await callRuntimeRpc(childTarget, 'status.get')
+  if (childStatus.workspaceLineagePolicy === 'same-project') {
+    throw new Error(
+      translate(
+        'worktree.sameProjectRequired',
+        'The workspace host requires a parent with a confirmed project in the same store.'
+      )
+    )
+  }
   assertCrossStoreLineageSupported(
     childStatus.capabilities,
     childTarget.kind === 'environment'
@@ -75,5 +91,11 @@ export async function buildCrossStoreParentRef(
       statuses,
       executionHostId: parent.hostId
     }) !== null
-  return botOwned ? { ...ref, botOwned: true } : ref
+  return {
+    crossStoreParent: botOwned ? { ...ref, botOwned: true } : ref,
+    ...(automaticFolder &&
+    childStatus.capabilities?.includes(ACTIVE_FOLDER_LINEAGE_RUNTIME_CAPABILITY)
+      ? { crossStoreParentInferredFrom: 'active-workspace' }
+      : {})
+  }
 }

@@ -36,14 +36,13 @@ export async function resolveCreateCrossStoreParent(
   const { pick } = create
   if (pick.crossStoreParentRow) {
     try {
-      return {
-        crossStoreParent: await buildCrossStoreParentRef(
-          state,
-          statuses,
-          target,
-          pick.crossStoreParentRow
-        )
-      }
+      return await buildCrossStoreParentRef(
+        state,
+        statuses,
+        target,
+        pick.crossStoreParentRow,
+        pick.crossStoreParentIsActiveFolder
+      )
     } catch (error) {
       if (!pick.crossStoreParentIsActiveFolder) {
         throw error
@@ -124,6 +123,7 @@ export function withoutRefusedInferredParent<T extends Partial<InferredNoteParen
   error: unknown
 ): Omit<T, keyof InferredNoteParent> | null {
   if (
+    attempt.crossStoreParentInferredFrom === 'active-workspace' ||
     !attempt.crossStoreParentInferredFrom ||
     !(error instanceof RuntimeRpcCallError && error.code.startsWith('LINEAGE_'))
   ) {

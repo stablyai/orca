@@ -60,6 +60,11 @@ export async function handleSettingsSet(
   hookResult?: AgentHookEditResult
 }> {
   const sanitizedArgs = sanitizeRendererSettingsUpdate(args)
+  // A rejected durable mutation freezes later saves. Reject malformed IPC input before it starts.
+  const policy = sanitizedArgs.workspaceLineagePolicy
+  if (policy !== undefined && policy !== 'any-project' && policy !== 'same-project') {
+    throw new Error('Invalid workspace lineage policy.')
+  }
   // Generic settings writers cannot change the server preference owned by Advanced controls.
   delete sanitizedArgs.activeRuntimeEnvironmentId
   // Only the main-process directory picker may grant trusted floating-workspace paths.
@@ -210,6 +215,7 @@ export async function handleSettingsSet(
     }
   } else if (
     hooks ||
+    'workspaceLineagePolicy' in sanitizedArgs ||
     'alwaysForceDeleteWorktrees' in sanitizedArgs ||
     'alwaysForceDeletePreservedBranches' in sanitizedArgs
   ) {

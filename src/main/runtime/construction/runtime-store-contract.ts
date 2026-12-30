@@ -134,6 +134,7 @@ export type RuntimeStore = {
     terminalEqualizeSplitsNoticePending?: boolean
     agentCliUpdateMode?: GlobalSettings['agentCliUpdateMode']
     checkAgentCliUpdates?: boolean
+    workspaceLineagePolicy?: GlobalSettings['workspaceLineagePolicy']
     agentCliAutoUpdateDefault?: GlobalSettings['agentCliAutoUpdateDefault']
     telemetry?: GlobalSettings['telemetry']
     browserClientHostedRemoteEnabled?: GlobalSettings['browserClientHostedRemoteEnabled']
@@ -235,5 +236,6 @@ export type RuntimeStore = {
   ) => unknown
   updateSettingsAndFlush?: Store['updateSettingsAndFlush']
   isWritesFrozen?: Store['isWritesFrozen']
+  onSettingsApplied?: Store['onSettingsApplied']
   onSettingsChanged?: Store['onSettingsChanged']
 }

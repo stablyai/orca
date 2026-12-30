@@ -11,8 +11,8 @@ import {
 } from '../../shared/orchestration/orchestration-rpc-contract'
 import type { PairedRuntimeConnection } from '../../shared/remote-runtime/pairing/paired-runtime-connection'
 import { getDefaultUserDataPath } from './profile/metadata'
-import { getCliStatus, getOfflineRuntimeAdmission } from './status/status'
-import type { OfflineRuntimeAdmission } from './status/status'
+import { getCliStatus } from './status/status'
+import * as cliStatus from './status/status'
 import { projectRemoteAppStatus } from '../../shared/remote-runtime/session-graph/cli-app-status-projection'
 import { RuntimeRestartWait } from './connection/runtime-restart-wait'
 import { sendLocalRuntimeRequest } from './connection/local-runtime-send'
@@ -264,6 +264,7 @@ export class RuntimeClient {
             ...(response.result.remoteUpdateSupport
               ? { remoteUpdateSupport: response.result.remoteUpdateSupport }
               : {}),
+            ...cliStatus.projectWorkspaceLineagePolicy(response.result),
             ...(response.result.capabilities ? { capabilities: response.result.capabilities } : {}),
             ...(response.result.degradations ? { degradations: response.result.degradations } : {})
           },
@@ -277,7 +278,7 @@ export class RuntimeClient {
     return getCliStatus(this.userDataPath)
   }
 
-  async getOfflineRuntimeAdmission(): Promise<OfflineRuntimeAdmission> {
+  async getOfflineRuntimeAdmission(): Promise<cliStatus.OfflineRuntimeAdmission> {
     if (this.remoteSelected) {
       const status = await this.getCliStatus()
       return {
@@ -286,7 +287,7 @@ export class RuntimeClient {
         pid: status.result.app.pid ?? null
       }
     }
-    return getOfflineRuntimeAdmission(this.userDataPath)
+    return cliStatus.getOfflineRuntimeAdmission(this.userDataPath)
   }
 
   async ensureOrchestrationContractCompatible(ms = 15_000): Promise<OrchestrationContractProbe> {
