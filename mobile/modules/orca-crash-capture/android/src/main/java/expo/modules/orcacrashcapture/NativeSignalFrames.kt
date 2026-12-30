@@ -1,6 +1,7 @@
 package expo.modules.orcacrashcapture
 
 import com.google.protobuf.CodedInputStream
+import com.google.protobuf.InvalidProtocolBufferException
 import java.io.InputStream
 
 // debuggerd/proto/tombstone.proto. Skip memory, registers, messages and absolute addresses.
@@ -23,8 +24,9 @@ private val libraries = setOf(
 private fun varint(field: Int) = field shl 3
 private fun delimited(field: Int) = (field shl 3) or 2
 
-private inline fun CodedInputStream.message(read: () -> Unit) {
-  val old = pushLimit(readRawVarint32())
+private inline fun CodedInputStream.message(allowPrefix: Boolean = false, read: () -> Unit) {
+  val size = readRawVarint32()
+  val old = pushLimit(if (allowPrefix) minOf(size, bytesUntilLimit) else size)
   read()
   skipRawBytes(bytesUntilLimit)
   popLimit(old)
@@ -41,7 +43,7 @@ internal fun nativeSignalFrames(stream: InputStream, maxFrames: Int): String {
       0 -> return ""
       varint(1) -> architecture = input.readEnum()
       varint(6) -> tid = input.readUInt32()
-      delimited(16) -> input.message {
+      delimited(16) -> input.message(allowPrefix = true) {
         val arch = architectures.getOrNull(architecture) ?: return ""
         input.threadEntry(tid, arch, maxFrames)?.let { return it }
       }
@@ -59,7 +61,7 @@ private fun CodedInputStream.threadEntry(tid: Int, arch: String, maxFrames: Int)
       varint(1) -> key = readUInt32()
       delimited(2) -> {
         if (tid <= 0 || key != tid) return null
-        message { return backtrace(arch, maxFrames) }
+        message(allowPrefix = true) { return backtrace(arch, maxFrames) }
       }
       else -> if (!skipField(tag)) return null
     }
@@ -69,15 +71,19 @@ private fun CodedInputStream.threadEntry(tid: Int, arch: String, maxFrames: Int)
 private fun CodedInputStream.backtrace(arch: String, maxFrames: Int): String {
   val frames = mutableListOf<String>()
   var index = 0
-  while (index < maxFrames) {
-    when (val tag = readTag()) {
-      0 -> break
-      delimited(4) -> message {
-        frame()?.let { frames.add("native: #$index $it ($arch)") }
-        index++
+  try {
+    while (index < maxFrames) {
+      when (val tag = readTag()) {
+        0 -> break
+        delimited(4) -> message {
+          frame()?.let { frames.add("native: #$index $it ($arch)") }
+          index++
+        }
+        else -> if (!skipField(tag)) break
       }
-      else -> if (!skipField(tag)) return ""
     }
+  } catch (_: InvalidProtocolBufferException) {
+    // The byte limit can cut through a frame or a later memory dump. Keep only complete frames.
   }
   return frames.joinToString("\n")
 }
@@ -98,6 +104,6 @@ private fun CodedInputStream.frame(): String? {
       else -> if (!skipField(tag)) return null
     }
   }
-  if (library == null || pc !in 0..0x1FFFFFFFL) return null
+  if (bytesUntilLimit != 0 || library == null || pc !in 0..0x1FFFFFFFL) return null
   return "$library 0x${pc.toString(16)}"
 }

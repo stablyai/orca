@@ -19,7 +19,17 @@ class NativeSignalFramesTest {
     assertEquals("native: #0 libhermesvm.so 0x1234 (arm64)", nativeSignalFrames(trace.inputStream(), 40))
   }
 
-  private fun thread(id: Int, path: String) = message {
+  @Test
+  fun `a trailing memory dump over the read limit preserves complete frames`() {
+    val trace = message {
+      writeUInt32(6, 42)
+      writeByteArray(16, thread(42, "libappmodules.so", ByteArray(300 * 1024)))
+    }
+
+    assertEquals("native: #0 libappmodules.so 0x1234 (arm)", nativeSignalFrames(trace.inputStream(), 40))
+  }
+
+  private fun thread(id: Int, path: String, memory: ByteArray = "private memory".toByteArray()) = message {
     writeUInt32(1, id)
     writeByteArray(2, message {
       writeUInt32(1, id)
@@ -27,7 +37,7 @@ class NativeSignalFramesTest {
       writeByteArray(4, frame(path))
       writeByteArray(4, frame("/data/private/customer.so"))
       writeByteArray(4, frame("/system/lib64/libc.so"))
-      writeByteArray(5, message { writeString(4, "private memory") })
+      writeByteArray(5, message { writeByteArray(4, memory) })
     })
   }
 
