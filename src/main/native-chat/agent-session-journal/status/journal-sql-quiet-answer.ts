@@ -18,6 +18,7 @@ import {
   hasOnlyPlainTextBlocks,
   isQuietAssistantRow
 } from '#shared/agent-session/requests/structured-agent-session-assistant-prose'
+import { questionAskedWithoutWaiting } from '#shared/agent-session/requests/structured-agent-session-turn-reply'
 import { withoutCodexAutomationCardBlocks } from '#shared/agent-session/view/messages/codex-automation-cards'
 import {
   extendTaskTeardown,
@@ -31,7 +32,7 @@ import {
   type JournalStatusPosition
 } from './journal-status-items'
 
-/** The older reply a quiet answer still shows, and the turns after it whose newest prose is the quiet marker. */
+/** What unread is judged by: the newest words before a quiet answer, and the quiet turns after them. */
 export type JournalQuietFallback = {
   reply: JournalStatusItem
   quietTurnItemIds: ReadonlySet<string>
@@ -49,7 +50,7 @@ function markerFollowsWork(tools: Iterable<JournalStatusItem>): boolean {
   return suffix?.kind === 'lookup'
 }
 
-export function resolveQuietSqlAssistant(input: {
+type QuietSqlInput = {
   selects: JournalSqlStatusContext['select']
   floor: number
   commands: Pick<ReadonlySet<string>, 'has'>
@@ -59,7 +60,100 @@ export function resolveQuietSqlAssistant(input: {
   blockingUser: JournalStatusItem | undefined
   latestRequest: StructuredAgentSessionLatestRequest | null
   latestTurnOrdinal: { itemId: string; ordinal: number } | undefined
-}): { assistant: string; quietAnswer: boolean; quietFallback?: JournalQuietFallback } {
+}
+
+const END_OF_JOURNAL: JournalStatusPosition = {
+  sequence: Number.MAX_SAFE_INTEGER,
+  sequenceIndex: Number.MAX_SAFE_INTEGER,
+  ordinal: Number.MAX_SAFE_INTEGER
+}
+
+/** Judges the words of a turn ending in the quiet `marker`, newest first. */
+class QuietTurn {
+  private newest = ''
+  private asked = ''
+  private boundaries: Iterator<JournalStatusItem> | undefined
+  private boundary: JournalStatusPosition | undefined
+  private nextBoundary: JournalStatusPosition | undefined
+  private wokenPastMarker = false
+
+  constructor(
+    private readonly input: QuietSqlInput,
+    readonly turnItemId: string,
+    readonly marker: JournalStatusItem
+  ) {}
+
+  /** Whether these words are the turn's answer; if not, they may still be its `preview`. */
+  answers({ item, position }: JournalStatusItem, prose: string): boolean {
+    this.newest ||= prose
+    if (questionAskedWithoutWaiting(item.body) !== undefined) {
+      this.asked ||= prose
+    }
+    if (!this.boundaries) {
+      // Execution turns run serially, even when local commands interleave with an active turn.
+      const [nextTurn] = this.input.selects({
+        kind: 'next-execution-turn',
+        after: this.marker.position
+      })
+      if (!this.workFollows(position, nextTurn?.position)) {
+        return true
+      }
+      this.readBoundaries(nextTurn?.position ?? END_OF_JOURNAL)
+    } else if (!this.boundary) {
+      return false
+    }
+    // Both iterators descend in order: advance past boundaries after this prose to find the nearest one.
+    while (this.boundary && compareJournalStatusPositions(this.boundary, position) > 0) {
+      this.nextBoundary = this.boundary
+      this.advanceBoundary()
+    }
+    return this.nextBoundary !== undefined && !this.workFollows(position, this.nextBoundary)
+  }
+
+  /** What the turn shows without an answer; empty to look at earlier turns. */
+  preview(): string {
+    const turn = readAgentJournalTurn(this.input.bodyOf(this.turnItemId) ?? undefined)
+    // A wakeup past the marker leaves the reply's step behind it, so its words stay shown.
+    return turn?.outcome !== 'success' || this.wokenPastMarker ? this.newest : this.asked
+  }
+
+  private workFollows(after: JournalStatusPosition, before?: JournalStatusPosition): boolean {
+    return markerFollowsWork(
+      this.input.selects({ kind: 'tools', after, before, turnItemId: this.turnItemId })
+    )
+  }
+
+  private readBoundaries(before: JournalStatusPosition): void {
+    const { selects, latestTurnOrdinal, floor } = this.input
+    this.boundaries = selects({
+      kind: 'reply-boundaries',
+      turnItemId: this.turnItemId,
+      before,
+      ...(latestTurnOrdinal?.itemId === this.turnItemId
+        ? { afterOrdinal: latestTurnOrdinal.ordinal }
+        : {}),
+      floor
+    })[Symbol.iterator]()
+    this.advanceBoundary()
+    while (
+      this.boundary &&
+      compareJournalStatusPositions(this.boundary, this.marker.position) > 0
+    ) {
+      this.wokenPastMarker = true
+      this.advanceBoundary()
+    }
+  }
+
+  private advanceBoundary(): void {
+    this.boundary = this.boundaries?.next().value?.position
+  }
+}
+
+export function resolveQuietSqlAssistant(input: QuietSqlInput): {
+  assistant: string
+  quietAnswer: boolean
+  quietFallback?: JournalQuietFallback
+} {
   const { selects, floor, commands, bodyOf, latestRequest, latestTurnOrdinal } = input
   let { assistant, assistantRow } = input
   const keepAssistant = Boolean(assistantRow)
@@ -118,111 +212,55 @@ export function resolveQuietSqlAssistant(input: {
   }
   // After a bot's quiet answer, its preview is its newest answer that said something.
   assistant = ''
-  let fallbackAssistant = ''
-  let reply: JournalStatusItem | undefined
-  const quietTurnItemIds = new Set<string>()
-  let nextTurn: JournalStatusItem | undefined
-  let nextTurnLoaded = false
-  let boundaries: Iterator<JournalStatusItem> | undefined
-  let boundary: JournalStatusPosition | undefined
-  let nextBoundary: JournalStatusPosition | undefined
-  for (const { item, position } of selects({
+  let quietFallback: JournalQuietFallback | undefined
+  const markers = new Map<string, JournalStatusItem>()
+  if (assistantRow?.item.turnScope?.kind === 'turn') {
+    markers.set(assistantRow.item.turnScope.turnItemId, assistantRow)
+  }
+  let quietTurn: QuietTurn | undefined
+  for (const row of selects({
     kind: 'assistant-prose',
     ...(keepAssistant ? {} : { turnItemId: latestTurnOrdinal?.itemId }),
     floor
   })) {
+    const { item } = row
     const prose = isStructuredAgentSessionCommandRow(item, commands)
       ? ''
       : latestStructuredAgentSessionAssistantMessage([item], bodyOf)
     if (!prose.trim()) {
       continue
     }
+    const turnItemId = item.turnScope?.kind === 'turn' ? item.turnScope.turnItemId : undefined
     if (isQuietAssistantRow(item, prose)) {
-      if (item.turnScope?.kind === 'turn') {
-        quietTurnItemIds.add(item.turnScope.turnItemId)
+      if (turnItemId !== undefined && !markers.has(turnItemId)) {
+        markers.set(turnItemId, row)
       }
       continue
     }
-    if (!fallbackAssistant) {
-      fallbackAssistant = prose
-      reply = { item, position }
-    }
-    const scope = assistantRow?.item.turnScope
-    if (
-      !assistantRow ||
-      scope?.kind !== 'turn' ||
-      item.turnScope?.kind !== 'turn' ||
-      item.turnScope.turnItemId !== scope.turnItemId
-    ) {
-      assistant = fallbackAssistant
-      break
-    }
-    // Execution turns run serially, even when local commands interleave with an active turn.
-    if (!nextTurnLoaded) {
-      nextTurn = selects({ kind: 'next-execution-turn', after: assistantRow.position })
-        [Symbol.iterator]()
-        .next().value
-      nextTurnLoaded = true
-    }
-    if (boundaries === undefined) {
-      const blocked = markerFollowsWork(
-        selects({
-          kind: 'tools',
-          after: position,
-          before: nextTurn?.position,
-          turnItemId: scope.turnItemId
-        })
-      )
-      if (!blocked) {
-        assistant = prose
-        quietAnswer = false
-        break
-      }
-      boundaries = selects({
-        kind: 'reply-boundaries',
-        turnItemId: scope.turnItemId,
-        before: assistantRow.position,
-        ...(latestTurnOrdinal?.itemId === scope.turnItemId
-          ? { afterOrdinal: latestTurnOrdinal.ordinal }
-          : {}),
-        floor
-      })[Symbol.iterator]()
-      boundary = boundaries.next().value?.position
-      if (!boundary) {
-        assistant = fallbackAssistant
+    quietFallback ??= { reply: row, quietTurnItemIds: new Set(markers.keys()) }
+    if (quietTurn && quietTurn.turnItemId !== turnItemId) {
+      assistant = quietTurn.preview()
+      quietTurn = undefined
+      if (assistant) {
         break
       }
     }
-    // Both iterators descend in order: advance past boundaries after this prose to find the nearest one.
-    while (boundary && compareJournalStatusPositions(boundary, position) > 0) {
-      nextBoundary = boundary
-      boundary = boundaries.next().value?.position
+    const marker = turnItemId === undefined ? undefined : markers.get(turnItemId)
+    if (turnItemId !== undefined && marker) {
+      quietTurn ??= new QuietTurn(input, turnItemId, marker)
     }
-    if (
-      nextBoundary &&
-      compareJournalStatusPositions(nextBoundary, position) > 0 &&
-      !markerFollowsWork(
-        selects({
-          kind: 'tools',
-          after: position,
-          before: nextBoundary,
-          turnItemId: scope.turnItemId
-        })
-      )
-    ) {
+    if (!quietTurn || quietTurn.answers(row, prose)) {
       assistant = prose
-      quietAnswer = false
-      break
-    }
-    if (!boundary) {
-      assistant = fallbackAssistant
+      // Only the newest marker's turn says whether this reply was quiet; a late marker also passes newer quiet turns.
+      quietAnswer = quietTurn?.marker !== assistantRow || markers.size > 1
       break
     }
   }
+  assistant ||= quietTurn?.preview() ?? ''
   return {
-    assistant: keepAssistant ? assistant || fallbackAssistant : '',
+    assistant: keepAssistant ? assistant : '',
     quietAnswer,
-    ...(keepAssistant && quietAnswer && reply ? { quietFallback: { reply, quietTurnItemIds } } : {})
+    ...(keepAssistant && quietAnswer && quietFallback ? { quietFallback } : {})
   }
 }
 
