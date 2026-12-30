@@ -72,6 +72,18 @@ let activeLaunchId: string | null = null
 let appOpenedUuid: string | null = null
 let appOpenedSkippedForLaunch = false
 
+export type MainTelemetryForwarder = (
+  name: events.EventName,
+  props: Readonly<Record<string, unknown>>
+) => Promise<boolean>
+
+let mainTelemetryForwarder: MainTelemetryForwarder | null = null
+
+/** Backend mode only: forwards main's own events to the backend, which checks consent on arrival. */
+export function setMainTelemetryForwarder(forwarder: MainTelemetryForwarder | null): void {
+  mainTelemetryForwarder = forwarder
+}
+
 export type InitTelemetryOptions = {
   sessionId?: string
   launchId?: string
@@ -173,16 +185,26 @@ export function initTelemetry(
     onTelemetryDisabled: syncFirstHookHeardListener
   })
   postHogStart.deferStart(WRITE_KEY, store, scheduleStart, () => void startPostHogClient())
-  if (isDesktopProfileTelemetryOwner()) {
-    sidebarChoices = createSidebarChoiceReporter(
-      store,
-      track,
-      () => isDesktopProfileTelemetryOwner() && isTelemetryEnabled(),
-      onTelemetryAvailable
-    )
-  }
+  startOwnedSidebarChoices(false)
   openPerformanceSummary.bindOpenPerformanceSummary(store, isTelemetryEnabled, track)
   telemetryAdmissionListeners.notify()
+}
+
+export function startOwnedSidebarChoices(resumeNow = true): void {
+  if (sidebarChoices || !storeRef || !commonProps || !isDesktopProfileTelemetryOwner()) {
+    return
+  }
+  sidebarChoices = createSidebarChoiceReporter(
+    storeRef,
+    track,
+    () => isDesktopProfileTelemetryOwner() && isTelemetryEnabled(),
+    (resume) => {
+      if (resumeNow) {
+        resume()
+      }
+      return onTelemetryAvailable(resume)
+    }
+  )
 }
 
 /** Load the SDK chunk, then claim the deferred start; captures stay held while it loads. */
@@ -279,7 +301,22 @@ export function isTelemetryEnabled(): boolean {
 
 export const onTelemetryAvailable = telemetryAdmissionListeners.subscribe
 
+/** Returns synchronous admission in normal mode, or the backend's real admission promise in backend mode. */
+export function trackAndConfirm<N extends events.EventName>(
+  name: N,
+  props: events.EventProps<N>
+): boolean | Promise<boolean> {
+  if (!storeRef && mainTelemetryForwarder) {
+    return mainTelemetryForwarder(name, props).catch(() => false)
+  }
+  return track(name, props)
+}
+
 export function track<N extends events.EventName>(name: N, props: events.EventProps<N>): boolean {
+  if (!storeRef && mainTelemetryForwarder) {
+    void mainTelemetryForwarder(name, props).catch(() => false)
+    return false
+  }
   const id = activeInstallId()
   if (!id || !storeRef) {
     return false
