@@ -300,6 +300,39 @@ it.each([
   }
 )
 
+it.each([
+  { refusal: 'unsent', data: { requestSent: false }, phase: 'disconnected', errors: 0, revived: 1 },
+  { refusal: 'possibly sent', data: undefined, phase: 'offline', errors: 1, revived: 0 }
+])(
+  'repeats a create refused by a manual disconnect only when $refusal, so no second shell starts',
+  async ({ data, phase, errors, revived }) => {
+    const { reviveRemoteRuntimePtyRecoveriesForEnvironment: revive } =
+      await import('./recovery/remote-runtime-pty-control-ready-revivers')
+    const { transport } = await createPane(host.id)
+    onTestFinished(() => transport.destroy?.())
+    const sent: unknown[] = []
+    let refused = true
+    bridge.runtimeCall.mockImplementation(async ({ method, params }) => {
+      if (method === 'terminal.create') {
+        sent.push(params.clientMutationId)
+      }
+      return refused || method !== 'terminal.create'
+        ? { ok: false, error: { code: 'runtime_manually_disconnected', message: 'off', data } }
+        : { ok: true, result: { terminal: { handle: 'terminal-1' } } }
+    })
+    const onError = vi.fn()
+    await transport.connect({ url: '', callbacks: { onError } })
+    expect(transport.getRecoveryState?.().phase).toBe(phase)
+    expect(onError).toHaveBeenCalledTimes(errors)
+    expect(sent).toHaveLength(1)
+
+    refused = false
+    expect(revive(host.id)).toBe(revived)
+    await vi.waitFor(() => expect(sent).toHaveLength(1 + revived))
+    expect(new Set(sent).size).toBe(1)
+  }
+)
+
 it('never adopts a host retired between hydration and the first connect', async () => {
   const { transport, publish, replaceParent } = await createPane(wsl, false)
   publish([host])

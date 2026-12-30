@@ -30,6 +30,7 @@ import {
   paneShowsWslHostStoppedCard
 } from '@/runtime/hosts/wsl/wsl-host-stopped-status'
 import { useWslStartCardInView } from '@/runtime/hosts/wsl/wsl-start-card-in-view'
+import { pairingEnvironmentId } from '#shared/remote-runtime/relay/relayed-wsl-host-id'
 import { withoutWslHostRefusalLines } from '../../../../../../../shared/remote-runtime/wsl-hosts/wsl-host-stopped-message'
 import { mapPaneTerminalErrors } from '../../../errors/terminal-error-accumulation'
 import type { TerminalPaneController } from '../../../controller/use-terminal-pane-controller'
@@ -128,9 +129,11 @@ export function TerminalPaneRecoveryPortals({
     null
   )
   const awaitingConnect = waitFor === 'connect'
+  // Only connecting the paired computer lifts a disconnect that also holds its relayed WSL hosts.
+  const pairedEnvironmentId = ownerEnvironmentId && pairingEnvironmentId(ownerEnvironmentId)
   // Main refuses all calls to a server the user disconnected, so a pane retry alone does nothing.
   const disconnectedByUser = useAppStoreKey('runtimeStatusByEnvironmentId', (statuses) =>
-    ownerEnvironmentId ? statuses.get(ownerEnvironmentId)?.snapshot?.retired === true : false
+    pairedEnvironmentId ? statuses.get(pairedEnvironmentId)?.snapshot?.retired === true : false
   )
   // Even while Connect is running or has failed, refused panes wait for Ready.
   const refusingUntilReady = waitFor !== null
@@ -237,7 +240,7 @@ export function TerminalPaneRecoveryPortals({
         const onReconnect = createPaneRecoveryReconnect(
           () => paneTransportsRef.current.get(pane.id),
           pairingRefusedEnvironmentId ??
-            (awaitingConnect || disconnectedByUser ? ownerEnvironmentId : null),
+            (awaitingConnect || disconnectedByUser ? pairedEnvironmentId : null),
           awaitingSignIn
         )
         // Why with or without a recovery: a stopped distro's pane is dead either way, and only Start revives it.
