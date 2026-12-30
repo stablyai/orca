@@ -82,15 +82,18 @@ export class AntigravityAccountService {
     }
     // Queued work may be waiting on a keychain dialog, which a keychain login lists without.
     const early = this.prompting > 0 ? await this.backend.readWithoutPrompt?.() : undefined
-    const list = async () => {
-      const quiet = await this.backend.readWithoutPrompt?.()
-      return quiet && 'fingerprint' in quiet
-        ? listKeychain(quiet.fingerprint, true, quiet.createdAt)
-        : this.state(await this.reconcile(undefined, quiet))
-    }
     return early && 'fingerprint' in early
       ? listKeychain(early.fingerprint, false, early.createdAt)
-      : this.serialize(list, false, 'nonblocking')
+      : this.serialize(
+          async () => {
+            const quiet = await this.backend.readWithoutPrompt?.()
+            return quiet && 'fingerprint' in quiet
+              ? listKeychain(quiet.fingerprint, true, quiet.createdAt)
+              : this.state(await this.reconcile(undefined, quiet))
+          },
+          false,
+          'nonblocking'
+        )
   }
 
   /** Reads only Orca's saved accounts, never agy's login, and waits on no other account work. */
@@ -402,7 +405,8 @@ export class AntigravityAccountService {
     mayPrompt = true,
     selection: 'blocking' | 'nonblocking' = 'blocking'
   ): Promise<T> => {
-    const [prompts, blocks] = [Number(mayPrompt), Number(selection === 'blocking')]
+    const prompts = Number(mayPrompt)
+    const blocks = Number(selection === 'blocking')
     this.pending += 1
     this.selectionBlockers += blocks
     this.prompting += prompts
