@@ -1,0 +1,105 @@
+# SCRATCH, never merged, nothing published: lab/trim/RULE.md
+name: scratch trim
+on:
+  push:
+    branches: [nwparker/scratch-real-upgrade]
+    paths: [lab/trim/trim.json]
+permissions: { contents: read, actions: read }
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    outputs: { machines: '${{ steps.m.outputs.machines }}' }
+    steps:
+      - uses: actions/checkout@v6
+        with: { path: lab, sparse-checkout: lab/trim, persist-credentials: false }
+      - id: m
+        run: |
+          echo "machines=$(jq -c .machines lab/lab/trim/trim.json)" >> "$GITHUB_OUTPUT"
+          echo "MAIN=$(jq -r .main lab/lab/trim/trim.json)" >> "$GITHUB_ENV"; echo "PR=$(jq -r .pr lab/lab/trim/trim.json)" >> "$GITHUB_ENV"
+      - uses: actions/checkout@v6
+        with: { path: app, ref: '${{ env.PR }}', fetch-depth: 1, persist-credentials: false }
+      - uses: pnpm/setup@v2
+        with: { install: false, package-json-file: app/package.json }
+      - uses: actions/setup-node@v6
+        with: { node-version: 24, package-manager-cache: false }
+      - uses: actions/download-artifact@v7
+        with:
+          { name: conpty, path: conpty, run-id: '52698087204', github-token: '${{ github.token }}' }
+      - name: Bundle both
+        run: |
+          set -euo pipefail
+          L=$PWD/lab/lab/trim; mkdir -p out rec; cd app
+          pnpm install --frozen-lockfile --ignore-scripts > ../install.log 2>&1 || { tail -40 ../install.log; exit 1; }
+          git fetch -q --depth 1 origin "$MAIN"; S=src/main/daemon/sessions
+          for v in main pr free; do
+            git checkout -q -f "$([ $v = main ] && echo "$MAIN" || echo "$PR")"; git rev-parse HEAD | sed "s/^/$v is /" | tee -a ../out/commits.txt
+            cp "$L/bench.ts" $S/lab-bench.ts
+            if [ $v != main ]; then cp "$L/timed-check.ts" $S/lab-timed-check.ts; sed -i "s#'./trimmed-pending-output'#'./lab-timed-check'#" $S/session-pending-output.ts; grep -q lab-timed-check $S/session-pending-output.ts; fi
+            if [ $v = free ]; then sed -i 's/CHECK_BUDGET_MS = 4$/CHECK_BUDGET_MS = 1e9/' $S/trimmed-pending-output.ts; grep -q 1e9 $S/trimmed-pending-output.ts; fi
+            node_modules/.bin/esbuild $S/lab-bench.ts --bundle --platform=node --format=esm --alias:#shared=./src/shared --log-level=warning --outfile=../out/$v.mjs \
+              --banner:js='import{createRequire}from"module";const require=createRequire(import.meta.url);'
+          done
+          node -p 'const p=require("./package.json").devDependencies,d=require("./package.json").dependencies;JSON.stringify({electron:p.electron??d.electron,bun:p.bun??d.bun})' | tee ../out/versions.json
+      - name: Record commands
+        run: |
+          set -euo pipefail
+          rec() { TERM=xterm-256color timeout 60 script -qefc "stty cols 160 rows 45; $2" /dev/null 2> /dev/null < /dev/null | head -c 2500000 > rec/$1.vt || true; ls -l rec/$1.vt; }
+          rec ls 'ls -laR --color=always /usr/lib /usr/share'
+          rec grep 'grep -rn --color=always include /usr/include'
+          rec find 'find /usr -type f'
+          rec bash 'for i in $(seq 40000); do printf "\033[1;34mstep %s\033[0m of the build, \033[33mwarning\033[0m: nothing\n" $i; done'
+          rec gitlog 'git -C app --no-pager log --color=always --stat -n 1'
+          rec bar 'for i in $(seq 60000); do printf "\r\033[K\033[32m[%s]\033[0m working" $i; [ $((i % 4)) = 0 ] && echo; done'
+          node lab/lab/trim/inputs.mjs conpty rec out/inputs.json
+          cp lab/lab/trim/*.mjs out/
+      - uses: actions/upload-artifact@v7
+        with: { name: trim-bundles, path: out, retention-days: 7 }
+  time:
+    needs: build
+    strategy:
+      {
+        fail-fast: false,
+        matrix:
+          {
+            os: [ubuntu-24.04, windows-2025],
+            machine: '${{ fromJSON(needs.build.outputs.machines) }}'
+          }
+      }
+    name: time ${{ matrix.os }} ${{ matrix.machine }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 150
+    steps:
+      - uses: actions/setup-node@v6
+        with: { node-version: 24, package-manager-cache: false }
+      - uses: actions/download-artifact@v7
+        with: { name: trim-bundles, path: b }
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update -qq; sudo apt-get install -y -qq libgtk-3-0t64 libnss3 libasound2t64 libgbm1 > /dev/null
+      - name: Run
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir tool; cd tool; npm init -y > /dev/null
+          npm install --no-audit --no-fund --silent electron@$(jq -r .electron ../b/versions.json) bun@$(jq -r .bun ../b/versions.json)
+          E=$(node -p 'require("electron")'); B=$(node -p 'require("fs").realpathSync("node_modules/bun/bin/bun.exe")')
+          ELECTRON_RUN_AS_NODE=1 "$E" -p process.versions.electron; "$B" --version; nproc
+          node ../b/run.mjs "$(node -p 'require("path").resolve("../b")')" "$E" "$B" ../rows.jsonl ${{ matrix.machine }}
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          {
+            name: 'rows-${{ matrix.os }}-${{ matrix.machine }}',
+            path: rows.jsonl,
+            retention-days: 14
+          }
+  judge:
+    needs: [build, time]
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
+    runs-on: ubuntu-slim
+    steps:
+      - uses: actions/download-artifact@v7
+        with: { path: r }
+      - run: |
+          N=$(jq 'keys|length' r/trim-bundles/inputs.json); M='${{ needs.build.outputs.machines }}'; F=0
+          for os in ubuntu-24.04 windows-2025; do echo "===== $os"; node r/trim-bundles/judge.mjs $N $(jq length <<< "$M") r/rows-$os-*/rows.jsonl || F=1; done; exit $F
