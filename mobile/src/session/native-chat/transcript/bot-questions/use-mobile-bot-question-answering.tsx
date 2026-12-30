@@ -10,6 +10,8 @@ import { MAX_SKILL_REFS } from '../../../../../../src/shared/rpc-contract/struct
 import type { MobileNativeChatSendIntent } from '../../composer/delivery/mobile-native-chat-send'
 import {
   flushNeedsYouAnswers,
+  forgetHeldAnswerFailure,
+  needsYouQuestionKey,
   useSendHeldBeforeLeaving
 } from '../../../../bots/items/needs-you-held-answers'
 import { Presence } from '../../../../components/motion/AutoHeight'
@@ -234,6 +236,7 @@ export function useMobileBotQuestionAnswering(
         return false
       }
       setError(null)
+      forgetHeldAnswerFailure(needsYouQuestionKey(answering.uid, answering.questionId))
       const destination = draftKey === null ? null : mobileNativeChatDraftDestination(draftKey)
       const last = attempt.current
       const again =
