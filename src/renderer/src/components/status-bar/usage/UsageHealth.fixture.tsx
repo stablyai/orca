@@ -210,7 +210,7 @@ function cardFixture(preset: Preset, display: UsagePercentageDisplay) {
     active?: boolean
     usage: 'none' | 'unchecked' | ProviderRateLimits
   }[] = [
-    { label: 'System default', usage: 'none' },
+    { label: 'Claude CLI login', usage: 'none' },
     { label: 'alpha@example.com', active: true, usage: claude },
     { label: 'bravo@example.com', usage: 'unchecked' },
     { label: 'charlie@example.com', usage: OTHER_ACCOUNT },

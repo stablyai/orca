@@ -11,7 +11,10 @@ import type { OrcadHostTransport } from '../../managed-server/install/orcad-host
 import { execCommand } from '../../ssh/remote-exec/remote-exec-command'
 import { wslHostAddRefusal } from './wsl-host-add-admission'
 import { wslHostFailureReason, wslHostHangOf } from './wsl-host-failure-reason'
-import { wslHostAddNotStartedRefusal } from './wsl-host-first-connect'
+import {
+  wslHostAddNotStartedRefusal,
+  type wslHostAddStoppedUnderRefusal
+} from './wsl-host-first-connect'
 import { noteWslHostSetupError } from './wsl-host-setup-failures'
 
 /** Keeps only the `publicKeyB64` value of an orcad key file on stdin; pipe into `head -n 1`. */
@@ -54,7 +57,8 @@ export function findServerSharingWslOrcad(
 export async function wslHostSshManagedRefusal(
   distro: string,
   userDataPath: string,
-  readPublicKey: (distro: string) => Promise<string | null>
+  readPublicKey: (distro: string) => Promise<string | null>,
+  stoppedUnder: typeof wslHostAddStoppedUnderRefusal = async () => null
 ): Promise<Extract<WslHostAddResult, { ok: false }> | null> {
   try {
     const sharing = findServerSharingWslOrcad(
@@ -68,7 +72,8 @@ export async function wslHostSshManagedRefusal(
   } catch (error) {
     void noteWslHostSetupError(distro, error, { adding: true })
     return (
-      wslHostAddNotStartedRefusal(error, distro) ?? {
+      wslHostAddNotStartedRefusal(error, distro) ??
+      (await stoppedUnder(error, distro)) ?? {
         ok: false,
         kind: 'failed',
         message: errorMessage(error),
