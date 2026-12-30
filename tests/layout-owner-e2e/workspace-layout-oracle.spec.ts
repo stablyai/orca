@@ -32,8 +32,8 @@ import {
 } from './terminals/host-split-and-sleep-journeys'
 import { runOracleScenario, type OracleRun } from './layout-checks/workspace-layout-oracle-session'
 import { RuntimeClient } from '../../src/cli/runtime/client'
-import type { RuntimeTerminalListResult } from '../../src/shared/terminal/runtime/runtime-terminal-contracts'
-import type { RuntimeMobileSessionTabsResult } from '../../src/shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeTerminalListResult } from '#shared/terminal/runtime/runtime-terminal-contracts'
+import type { RuntimeMobileSessionTabsResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 
 type Scenario = {
   id: string

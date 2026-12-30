@@ -16,7 +16,7 @@ export function automationRunStatusLabel(status: string, t: Translate): string {
   const runStatusLabels: Record<string, string> = {
     pending: t('automations.mobile.pending', 'Pending'),
     dispatching: t('automations.mobile.starting', 'Starting'),
-    dispatched: t('automations.mobile.dispatched', 'Dispatched'),
+    dispatched: t('automations.mobile.inProgress', 'In progress'),
     completed: t('automations.mobile.completed', 'Completed'),
     skipped_precheck: t('automations.mobile.skippedPrecheck', 'Skipped · precheck'),
     skipped_missed: t('automations.mobile.skipped', 'Skipped'),
