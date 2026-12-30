@@ -14,6 +14,7 @@ import {
   itemRecordOf,
   linkRecordOf,
   optionalInteger,
+  optionalText,
   statusOf,
   text
 } from './bot-items-rows'
@@ -113,6 +114,14 @@ export class BotItemsReads {
 
   /** Immutable Slack binding from the item's `made` event; null for legacy URL-only or non-Slack items. */
   itemSlackOrigin = (uid: string) => readItemSlackOrigin(this.db, uid)
+
+  /** The title the item had at an event: what the first rename after it replaced, else today's. */
+  titleWhen(uid: string, eventId: number): string | null {
+    const from = "json_extract(data, '$.fields.title.from')"
+    const sql = `SELECT COALESCE((SELECT ${from} FROM item_events WHERE item_uid = i.uid AND id > ?
+      AND kind = 'edited' AND ${from} IS NOT NULL ORDER BY id LIMIT 1), title) AS title FROM items i WHERE uid = ?`
+    return optionalText(this.db.prepare(sql).get(eventId, uid) ?? {}, 'title')
+  }
 
   /** Whom the item was added for, as its `made` event kept it; null when the add could not tell. */
   madeActsFor(uid: string): BotRequestAsker[] | null {

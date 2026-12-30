@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   CONNECTOR_ITEM_ASK_CARD_FEATURE,
+  CONNECTOR_ITEM_ASK_CARD_REFRESH_FEATURE,
   CONNECTOR_ITEM_ASK_CARDS_OFF_FEATURE
 } from '#shared/connector-cloud-features'
 import type {
@@ -584,6 +585,42 @@ describe('durable Slack item-ask drain and path sanitization', () => {
     await flush()
     expect(requests.map((r) => r.state)).toEqual(['open', 'terminal'])
     expect(JSON.stringify(requests)).not.toContain('Ada')
+    ;[drain, store].forEach((x) => x.dispose())
+  })
+
+  it('keeps the title an open card was asked with until a new question is asked', async () => {
+    const { store } = openDb()
+    let replying = true
+    const { drain, requests } = makeDrain(() => store, {
+      cloudFeatures: () =>
+        new Set([CONNECTOR_ITEM_ASK_CARD_FEATURE, CONNECTOR_ITEM_ASK_CARD_REFRESH_FEATURE]),
+      replyPending: () => replying
+    })
+    const rename = (title: string, at: number) =>
+      store.set(uid, { title }, { ...BOT, chatId: 'chat-other' }, at)
+    const uid = askOne(store, 'Sample page', 2000)
+    drain.nudge()
+    await flush()
+    // Renamed before the card went out, and once more while it is open.
+    rename('Renamed once', 2100)
+    replying = false
+    drain.onConversationSettled()
+    await flush()
+    rename('Renamed twice', 2200)
+    drain.refreshOpenCards()
+    await flush()
+    store.set(uid, { title: 'New page', status: 'needs_you', comment: 'Ready?' }, BOT, 2300)
+    store.ownerComment(uid, 'Blue', OWNER, [], 2400)
+    store.set(uid, { status: 'needs_you', comment: 'And now?' }, BOT, 2500)
+    drain.nudge()
+    await flush()
+    expect(
+      requests.flatMap((r) => (r.state === 'open' ? [[r.title, r.refresh === true]] : []))
+    ).toEqual([
+      ['Sample page', false],
+      ['Sample page', true],
+      ['New page', false]
+    ])
     ;[drain, store].forEach((x) => x.dispose())
   })
 
