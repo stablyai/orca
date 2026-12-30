@@ -7,8 +7,10 @@ import { getPreferredPairedRuntimeConnection } from '../../../../shared/remote-r
 import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../../../shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
 import { resolveEnvironment } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
 import { parseRelayedWslHostEnvironmentId } from '../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
+import { runtimeEnvironmentCallFailure } from './runtime-environment-call-failure'
 import { prepareFencedRuntimeRequest } from './runtime-environment-request-preparation'
 import {
+  holdStatusReadToIdleStop,
   requireWslHostWithoutStart,
   wakeIdleStoppedWslHost,
   type ManagedRuntimeCallPreparation
@@ -92,7 +94,7 @@ export async function callPairedRuntimeEnvironment(
       signals: [options?.signal]
     },
     () =>
-      callPairedRuntimeEnvironmentInner(
+      callPairedRuntimeEnvironmentInner({
         userDataPath,
         selector,
         method,
@@ -101,20 +103,31 @@ export async function callPairedRuntimeEnvironment(
         expectedEnvironmentPairingRevision,
         envelope,
         options
-      )
+      })
   )
 }
 
-async function callPairedRuntimeEnvironmentInner(
-  userDataPath: string,
-  selector: string,
-  method: string,
-  params: unknown,
-  timeoutMs?: number,
-  expectedEnvironmentPairingRevision?: number,
-  envelope?: Rpc.RuntimeOrchestrationEnvelope,
+type PairedRuntimeCall = {
+  userDataPath: string
+  selector: string
+  method: string
+  params: unknown
+  timeoutMs?: number
+  expectedEnvironmentPairingRevision?: number
+  envelope?: Rpc.RuntimeOrchestrationEnvelope
   options?: CallOptions
-): Promise<Rpc.RuntimeRpcResponse<unknown>> {
+}
+
+async function callPairedRuntimeEnvironmentInner({
+  userDataPath,
+  selector,
+  method,
+  params,
+  timeoutMs,
+  expectedEnvironmentPairingRevision,
+  envelope,
+  options
+}: PairedRuntimeCall): Promise<Rpc.RuntimeRpcResponse<unknown>> {
   // A paired machine's own WSL host goes on that machine's relay, refused before sending when the
   // machine can't relay; loaded only then, so every other call keeps this module's import graph.
   if (parseRelayedWslHostEnvironmentId(selector)) {
@@ -138,6 +151,17 @@ async function callPairedRuntimeEnvironmentInner(
     const environment = await resolveEnvironment(userDataPath, selector)
     if (options?.wake) {
       await wakeIdleStoppedWslHost(environment.id)
+    } else {
+      try {
+        await holdStatusReadToIdleStop(environment.id, options?.background === true)
+      } catch (error) {
+        // Its callers read a failed status from the response.
+        const refusal = runtimeEnvironmentCallFailure(environment, method, error)
+        if (refusal) {
+          return refusal
+        }
+        throw error
+      }
     }
     const failure = runtimeEnvironmentRevisionFailure(
       environment,

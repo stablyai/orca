@@ -4,19 +4,19 @@ import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-
 import { normalizeUsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { normalizeStatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
+import { isGroupedUsagePool } from '#shared/agent-usage/display/grouped-usage-pool'
 import {
   getProviderDisplayName,
   isSpendWithoutLimit
 } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import {
   formatHeadlineWindowLabel,
-  getTightestUsageResetAt,
-  getTightestUsageSection,
+  getAccountUsageWindow,
   getTopScopedSection,
   getUrgentScopedSection,
   usedSections
 } from '../usage/usage-headline-sections'
-import { formatResetsInCaption } from '../usage/usage-reset-caption'
+import { formatResetsInCaption, validResetAt } from '../usage/usage-reset-caption'
 import { useResetCountdownClock, useUsageAfterReset } from '../usage/useResetCountdownClock'
 import { getUsageRosterRowState } from '../usage/usage-roster-row-state'
 import { isClaudeUsageWaitingForClaude } from '../../../../../shared/agent-usage/status-copy/usage-error-copy'
@@ -30,7 +30,7 @@ import { UsageBar, UsageValue } from '../usage/usage-meter'
 import { formatSummaryPoolGroupLabel } from '../usage/usage-pool-label'
 import { InlineUsageBars } from '../usage/InlineProviderUsage'
 import { claudeInactiveUsageId } from '../../../../../shared/agent-accounts/claude/claude-system-default-usage'
-import { claudeAccountDistroKey } from '../../../../../shared/claude-account-identity'
+import { accountDistroKey as claudeAccountDistroKey } from '#shared/agent-accounts/runtime-selection'
 import type { ClaudeStatusSwitchTarget } from './status-bar-runtime-targets'
 
 /** Muted state for an account whose usage read is in flight. */
@@ -116,8 +116,8 @@ export function AccountUsageGauge({
   const showInlineBars =
     isSpendWithoutLimit(limits.extraUsage) ||
     (detailed && usageMode === 'verbose' && hasPrimaryInlineWindows)
-  const headline = showInlineBars ? null : getTightestUsageSection(limits, t)
-  const resetAt = headline ? getTightestUsageResetAt(limits, headline, t) : null
+  const headline = showInlineBars ? null : getAccountUsageWindow(limits, t)
+  const resetAt = validResetAt(headline?.resetsAt)
   const now = useResetCountdownClock([resetAt])
   if (showInlineBars) {
     return <InlineUsageBars limits={limits} isFetching={isFetching} />
@@ -149,27 +149,26 @@ export function AccountUsageGauge({
       </span>
     )
   }
-  const poolLabel = formatSummaryPoolGroupLabel(limits, headline.window)
-  const usageLabel = formatUsagePercentageLabel(headline.window.usedPercent, display, t)
+  const poolLabel = formatSummaryPoolGroupLabel(limits, headline)
+  const usageLabel = formatUsagePercentageLabel(headline.usedPercent, display, t)
   const resetCaption = formatResetsInCaption(resetAt, now, intlLocale, t)
   // Show Antigravity's other pool whenever either pool is near/at exhaustion so multi-account rows stay scannable.
   const secondary =
     limits.provider === 'antigravity'
-      ? getUsageHealthTone(headline.window.usedPercent) === 'urgent'
+      ? getUsageHealthTone(headline.usedPercent) === 'urgent'
         ? getTopScopedSection(limits, t)
         : getUrgentScopedSection(limits, t)
       : null
-  const secondaryPoolLabel = secondary
-    ? formatSummaryPoolGroupLabel(limits, secondary.window)
-    : null
-  const windowLabel = formatHeadlineWindowLabel(limits, headline.window, t)
+  const secondaryPoolLabel =
+    secondary && isGroupedUsagePool(secondary.window) ? secondary.label : null
+  const windowLabel = formatHeadlineWindowLabel(limits, headline, t)
   const primaryAria = [poolLabel, windowLabel, usageLabel].filter(Boolean).join(' ')
   const ariaLabel = [
     primaryAria,
+    resetCaption,
     secondary && secondaryPoolLabel
       ? `${secondaryPoolLabel} ${formatUsagePercentageLabel(secondary.window.usedPercent, display, t)}`
-      : null,
-    resetCaption
+      : null
   ]
     .filter((part): part is string => Boolean(part))
     .join(' · ')
@@ -195,18 +194,26 @@ export function AccountUsageGauge({
         ) : null}
         {/* Why health: account rows only render inside a provider's details card. */}
         <UsageBar
-          usedPercent={headline.window.usedPercent}
+          usedPercent={headline.usedPercent}
           display={display}
           tone="health"
           className="h-[5px] w-[30px] shrink-0"
           trackClassName={STRONG_USAGE_TRACK_CLASS}
         />
         <UsageValue
-          usedPercent={headline.window.usedPercent}
+          usedPercent={headline.usedPercent}
           display={display}
           className="w-9 shrink-0 text-right text-xs font-medium"
         />
       </div>
+      {resetCaption ? (
+        <span
+          data-usage-reset-caption
+          className="max-w-full truncate text-3xs tabular-nums text-muted-foreground"
+        >
+          {resetCaption}
+        </span>
+      ) : null}
       {secondary && secondaryPoolLabel ? (
         <span
           data-usage-secondary-pool
@@ -214,14 +221,6 @@ export function AccountUsageGauge({
           className="max-w-full truncate text-3xs tabular-nums text-muted-foreground"
         >
           {`${secondaryPoolLabel} ${formatBareUsagePercentage(secondary.window.usedPercent, display, t)}`}
-        </span>
-      ) : null}
-      {resetCaption ? (
-        <span
-          data-usage-reset-caption
-          className="max-w-full truncate text-3xs tabular-nums text-muted-foreground"
-        >
-          {resetCaption}
         </span>
       ) : null}
     </div>
