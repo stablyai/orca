@@ -41,7 +41,7 @@ it('keeps blank rows before the repeated ones, and links on their own row', asyn
     new ColdRestoreReplayWriter(old),
     live.getSnapshot(),
     null,
-    true
+    { repeatsOldRows: true, onlyIfRepeated: false }
   )
 
   const restored = open(joined.snapshotAnsi)
