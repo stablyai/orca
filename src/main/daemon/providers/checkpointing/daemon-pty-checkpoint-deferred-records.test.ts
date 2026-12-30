@@ -48,7 +48,10 @@ async function spawnCoolingDownSession(cols = 80): Promise<{
   const { id } = await adapter.spawn({ cols, rows: 24, sessionId: 'deferred', cwd: '/tmp' })
   const { checkpoints } = adapter['parts']
   const emitSettled = async (data: string, marker: string): Promise<void> => {
-    harness.subprocess.emitData(`${data}${marker}\r\n`)
+    for (let at = 0; at < data.length; at += 65_536) {
+      harness.subprocess.emitData(data.slice(at, at + 65_536))
+    }
+    harness.subprocess.emitData(`${marker}\r\n`)
     await vi.waitFor(async () => {
       expect((await adapter.getBufferSnapshot(id, { scrollbackRows: 24 }))?.data).toContain(marker)
     })
