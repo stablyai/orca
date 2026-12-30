@@ -1,4 +1,4 @@
-import { ChatMoveCut } from '#shared/agent-session/lifecycle/resume/agent-session-resume-marker'
+import { ChatMoveCut } from '#shared/native-chat/chat-move-reason'
 import { z } from 'zod'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import {
