@@ -29,12 +29,13 @@ export const UNQUOTED_FORWARD_SLASH_WSL_PATH_SOURCE =
 // A path component with spaces must have every word start with a capital or caseless letter and
 // end at a separator, so prose after an unquoted path stays readable. Do not add an `i` flag to
 // these patterns: under /i, \p{Lu} also matches lowercase letters.
-const PLAIN_PATH_ATOM_SOURCE = /(?:\\ |[^\s"'`<>)/\\])/.source
-const PLAIN_PATH_CHARS_SOURCE = `(?:${PLAIN_PATH_ATOM_SOURCE})*`
-const SPACED_PATH_WORD_SOURCE = /[\p{Lu}\p{Lo}][^\s\\/:,;!?"'`<>)=]*/.source
+const PLAIN_PATH_CHARS_SOURCE = /[^\s"'`<>)/\\]*(?:\\ [^\s"'`<>)/\\]*)*/.source
+// A backslash before a space escapes that space, so `~/My\ Notes` keeps its last word.
+const PATH_SEPARATOR_SOURCE = /(?:\/|\\(?! ))/.source
+const SPACED_PATH_WORD_SOURCE = /[\p{Lu}\p{Lo}][^\s\\/:,;!?"'`<>)=]*/u.source
 const SPACED_PATH_SEGMENT_SOURCE = `(?:${SPACED_PATH_WORD_SOURCE}(?: ${SPACED_PATH_WORD_SOURCE}){1,3})`
 const UNQUOTED_PATH_SEGMENT_SOURCE = `(?:${PLAIN_PATH_CHARS_SOURCE}|${SPACED_PATH_SEGMENT_SOURCE})`
-const UNQUOTED_PATH_BODY_SOURCE = `(?:${UNQUOTED_PATH_SEGMENT_SOURCE}[\\\\/])*${PLAIN_PATH_CHARS_SOURCE}`
+const UNQUOTED_PATH_BODY_SOURCE = `(?:${UNQUOTED_PATH_SEGMENT_SOURCE}${PATH_SEPARATOR_SOURCE})*${PLAIN_PATH_CHARS_SOURCE}`
 const UNQUOTED_PATH_AT_LEAST_ONE_SOURCE = `${/(?=(?:\\ |[^\s"'`<>)]))/.source}${UNQUOTED_PATH_BODY_SOURCE}`
 
 function unquotedPathPattern(source: string): RegExp {
@@ -52,6 +53,10 @@ const SERVER_PATH_PATTERNS = [
     /(?<![A-Za-z0-9._/-])\/\/[Ww][Ss][Ll](?:\$|\.[Ll][Oo][Cc][Aa][Ll][Hh][Oo][Ss][Tt])?[\\/]/.source
   ),
   new RegExp(`(?<![A-Za-z0-9._/-])~[\\\\/]${UNQUOTED_PATH_AT_LEAST_ONE_SOURCE}`, 'gu'),
+  // A profile name may start with any character; its extra words must still be capitalized or caseless.
+  unquotedPathPattern(
+    `${/(?:(?<![A-Za-z0-9])[A-Za-z]:|(?<![A-Za-z0-9./])(?=\/))([\\/])[Uu]sers\1[^\s\\/:,;!?"'`<>)]+/.source}(?: ${SPACED_PATH_WORD_SOURCE}){1,3}\\1`
+  ),
   // Windows first: `C:/...` would otherwise match the POSIX rule from its first slash.
   unquotedPathPattern(/(?<![A-Za-z0-9])[A-Za-z]:[\\/]/.source),
   unquotedPathPattern(/(?<![A-Za-z0-9./])\/[A-Za-z0-9._-]+\//.source),

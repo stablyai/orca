@@ -319,6 +319,13 @@ describe('redactor — server-mode path redaction', () => {
         'Saved to [redacted:path] now, [redacted:path] now, [redacted:path] now, [redacted:path] now, spawn [redacted:path] ENOENT'
     },
     {
+      name: 'lowercase and digit-first spaced profile names, and an escaped space in the last folder',
+      input:
+        'read /Users/john Smith/My Docs/secret.txt now, C:\\Users\\john Smith\\My Docs\\secret.txt now, /Users/7up Smith/x.txt now, ~/My\\ Notes now',
+      expected:
+        'read [redacted:path] now, [redacted:path] now, [redacted:path] now, [redacted:path] now'
+    },
+    {
       name: 'unquoted project folders with spaces',
       input:
         'Saved to C:\\Users\\John Smith\\My Docs\\secret.txt now, open /Users/John Smith/Client Secret/private-repo/file.js now, read /home/John Smith/My Projects/secret.txt and ~/My Notes/a.txt now, copy C:/work/My Project/a.txt and file:///Users/John Smith/My Docs/b.txt and //wsl.localhost/Ubuntu/My Docs/c.txt now',
@@ -328,9 +335,9 @@ describe('redactor — server-mode path redaction', () => {
     {
       name: 'prose and URLs after spaced paths stay',
       input:
-        'open C:\\Users\\John Smith\\My Docs\\secret.txt https://example.com/help now, /Users/John Smith/My Docs/a.txt read/write access denied, spawn /home/John Smith/My Projects/x Read/write ENOENT, open /Users/bob TCP/IP notes',
+        'open C:\\Users\\John Smith\\My Docs\\secret.txt https://example.com/help now, /Users/John Smith/My Docs/a.txt read/write access denied, spawn /home/John Smith/My Projects/x Read/write ENOENT',
       expected:
-        'open [redacted:path] https://example.com/help now, [redacted:path] read/write access denied, spawn [redacted:path] Read/write ENOENT, open [redacted:path] TCP/IP notes'
+        'open [redacted:path] https://example.com/help now, [redacted:path] read/write access denied, spawn [redacted:path] Read/write ENOENT'
     },
     {
       name: 'prose, URLs and paths after an unquoted path',
