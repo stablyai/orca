@@ -45,6 +45,7 @@ export default defineConfig({
         find: /^@tiptap\/(core|pm)(.*)$/,
         replacement: fileURLToPath(new URL('./node_modules/@tiptap/$1$2', import.meta.url))
       },
+      { find: '#shared', replacement: fileURLToPath(new URL('../src/shared', import.meta.url)) },
       // Phone/host contract tests import original sources at runtime; only their Node type check reads declarations.
       { find: '@orca/test-mobile', replacement: fileURLToPath(new URL('./src', import.meta.url)) },
       { find: '@orca/test-host', replacement: fileURLToPath(new URL('../src', import.meta.url)) }

@@ -380,6 +380,8 @@ An older desktop may not have the method or field, so decide what the screen sho
 | Our own native modules                                   | `modules/`                                                                                                                                                         |
 | The page's entry point                                   | `web-entry/`                                                                                                                                                       |
 
+Import `src/shared/` as `#shared/<path>` instead of a long `../../` path. The mapping is in `tsconfig.json`, which Metro and the page build read, and again in `vitest.config.ts`. Restart Metro after changing it.
+
 What the phone saves:
 
 - **Phone settings** use AsyncStorage: shared ones in `src/storage/`, a feature's own beside the feature (terminal ones are in `src/terminal/preferences/`), never in the route file. For an on/off or one-of-a-few choice, use [`createStoredPreference`](src/storage/create-stored-preference.ts), as in [`usage-percentage-display-preference.ts`](src/accounts/usage/usage-percentage-display-preference.ts); it shares one live value with every reader. For a value its own screen loads and saves, use [`createStoredSetting`](src/storage/create-stored-setting.ts).
