@@ -39,9 +39,12 @@ export function createOwnerText(secretValues: readonly string[]): (text: string)
   }
 }
 
-/** For what must stay as it is, such as a link or a code. A short secret is found in anything, so it
- *  counts only between signs, as in an address. */
-export const holdsSecret = (secretValues: readonly string[], text: string): boolean =>
+/** For a link, which must stay as it is. */
+export const holdsSecret = (secretValues: readonly string[], link: string): boolean =>
+  formsOf(secretValues).some((form) => link.includes(form))
+
+/** For a code of a few signs. A short secret is found in any of them, so it counts only as a part. */
+export const isSecretCode = (secretValues: readonly string[], text: string): boolean =>
   formsOf(secretValues).some((form) =>
     form.length >= SECRET_MIN_LENGTH
       ? text.includes(form)

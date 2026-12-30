@@ -173,7 +173,7 @@ export class ChatAppOutbox {
     text: string,
     { asksIn, buttons, again, ...options }: ChatAppSayOptions = {}
   ): Promise<ChatAppSaid> {
-    const open = this.open.get(account)
+    let open = this.open.get(account)
     let result: ChatAppSaid = { kind: 'later' }
     let thread: string | undefined
     const limits = open?.connection.limits.text
@@ -184,7 +184,9 @@ export class ChatAppOutbox {
       const send = () => sendInChat(this.sending, open!, externalId, next, { ...options, thread })
       let sent = await send()
       while (sent?.kind === 'later' && (await again?.(sent.afterMs))) {
-        sent = await send()
+        // Orca may have connected again meanwhile.
+        open = this.open.get(account)
+        sent = open ? await send() : null
       }
       // Null when it may not go any more, also as the connection is over: the rest is still missing.
       result = { ...(sent ? { ...sent, post } : { kind: 'later' as const }), before: index }

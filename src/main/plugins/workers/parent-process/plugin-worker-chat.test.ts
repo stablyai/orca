@@ -334,6 +334,24 @@ describe('orca.chat between Orca and a plugin', () => {
     expect(grown!.slice(4)).toEqual([['two', true]])
   })
 
+  // Else what is for one person goes to a group.
+  it('opens no direct chat in what the app called a group meanwhile', async () => {
+    let chat!: PluginChat
+    const opened = Promise.withResolvers<unknown>()
+    const { connect } = await start((input) => {
+      chat = input.chat
+      const openDirect = () => opened.promise
+      return { ...ME, send: () => undefined, close: () => undefined, openDirect }
+    })
+    const connection = await connect()
+    connection.start()
+    const asked = connection.openDirect({ person: 'maya' }, new AbortController().signal)
+    const bad = { ...message('m1'), chat: { id: 'two', kind: 'group', name: 7 } }
+    await expect(chat.received(bad)).rejects.toThrow()
+    opened.resolve({ kind: 'done', chat: 'two' })
+    expect(await asked).toMatchObject({ kind: 'never', why: 'refused' })
+  })
+
   // Else the answer to a message from before goes to whoever joined.
   it('says before each message that waited that its chat is a group by now', async () => {
     const said: unknown[] = []
@@ -791,9 +809,11 @@ describe('orca.chat between Orca and a plugin', () => {
       await expect(show({ code: fields.token })).rejects.toThrow('secret')
       const link = `https://chat.example.com/${fields.token}`
       await expect(show({ link })).rejects.toThrow('secret')
-      const pinned = 'https://chat.example.com/in?pin=xy7&next=1'
-      await expect(show({ link: pinned })).rejects.toThrow('secret')
-      show({ link: 'https://chat.example.com/xy78' })
+      for (const shown of [{ link: 'https://chat.example.com/botxy7/in' }, { qr: 'pin:xy78' }]) {
+        await expect(show(shown)).rejects.toThrow('secret')
+      }
+      await expect(show({ code: 'AB-xy7' })).rejects.toThrow('secret')
+      show({ code: 'AXY-xy78' })
       const title = `Password for ${fields.token}`
       const { values } = await ask({ fields: [{ key: 'password', title, secret: true }] })
       const { password } = values
@@ -809,7 +829,7 @@ describe('orca.chat between Orca and a plugin', () => {
     expect(asked).toEqual(['Password for [hidden]'])
     expect(shown).toEqual([
       { text: 'Trying [hidden]', link: 'https://chat.example.com/a' },
-      { link: 'https://chat.example.com/xy78' }
+      { code: 'AXY-xy78' }
     ])
 
     const wrong = await signIn(() => ({ login: { token: 7, secret: 'abc-secret' } }))

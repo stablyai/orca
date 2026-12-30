@@ -308,7 +308,12 @@ export function createPluginWorkerChatConnections(
           busy: (at, on) => call(live, 'busy', at.chat, [at, on]),
           download: (file, signal) => call(live, 'download', file.at.chat, [file], signal),
           history: (asked, signal) => call(live, 'history', asked.chat, [asked], signal),
-          openDirect: (asked, signal) => call(live, 'openDirect', null, [asked], signal),
+          openDirect: async (asked, signal) => {
+            const said = await call(live, 'openDirect', null, [asked], signal)
+            return said.kind === 'done' && live.groups.has(said.chat ?? '')
+              ? { kind: 'never', why: 'refused', text: 'Others can read in that chat.' }
+              : said
+          },
           find: (asked, signal) => call(live, 'find', null, [asked], signal),
           isMember: (asked, signal) => call(live, 'isMember', asked.chat, [asked], signal),
           gone: live.gone.signal,

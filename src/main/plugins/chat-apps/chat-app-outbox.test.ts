@@ -131,7 +131,7 @@ it('does not repeat a post that nobody knows about, goes on, and names it to the
 })
 
 /** The questions of a chat with one that is open. */
-function openQuestion(): ChatAppQuestions {
+function openQuestion() {
   const conversation = { source: 'plugin', externalId: `${ID}:dm:direct` }
   const prompt = { kind: 'unsupported', promptId: 'p1', text: 'Which one?', byReply: true }
   const seam = {
@@ -151,13 +151,13 @@ function openQuestion(): ChatAppQuestions {
     state,
     working: { handle: () => undefined }
   } as never
-  return new ChatAppQuestions(deps)
+  return { questions: new ChatAppQuestions(deps), outbox }
 }
 
 // Orca connects again after such a post, and then shows what is still to be answered.
 it('asks a question once when nobody knows whether it arrived, and names it to the owner', async () => {
   app = () => ({ kind: 'unknown' })
-  const questions = openQuestion()
+  const { questions } = openQuestion()
   questions.watch()
   await expect.poll(() => asked.length).toBe(1)
   await new Promise((resolve) => setImmediate(resolve))
@@ -172,9 +172,21 @@ it('asks a question once when nobody knows whether it arrived, and names it to t
 it('shows a question again that the app had no time for', async () => {
   app = () =>
     asked.length === 1 ? { kind: 'later', afterMs: 1_000 } : { kind: 'done', id: 'card' }
-  openQuestion().watch()
+  openQuestion().questions.watch()
   await expect.poll(() => asked.length, { timeout: 5_000 }).toBe(2)
   // The app may have it already, and knows it by its id.
+  expect(asked[1]!.id).toBe(asked[0]!.id)
+})
+
+it('shows such a question also when Orca connected again meanwhile', async () => {
+  app = () =>
+    asked.length === 1 ? { kind: 'later', afterMs: 1_000 } : { kind: 'done', id: 'card' }
+  const { questions, outbox } = openQuestion()
+  questions.watch()
+  await expect.poll(() => asked.length).toBe(1)
+  outbox.connected(ACCOUNT, outbox.connectionOf(ID)!)
+  questions.watch(true)
+  await expect.poll(() => asked.length, { timeout: 5_000 }).toBe(2)
   expect(asked[1]!.id).toBe(asked[0]!.id)
 })
 

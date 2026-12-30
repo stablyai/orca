@@ -1,3 +1,5 @@
+import { PLUGIN_CHAT_APPS_ENABLED } from '../plugins/contributions/plugin-chat-app-contribution'
+
 // Orca never reads inside an id. It only writes the separators differently, and `:`, which ends the
 // account in the id of a conversation.
 export const pluginIdPart = (id: string): string => id.replace(/[%/:]/g, encodeURIComponent)
@@ -58,9 +60,9 @@ export const pluginWorkspaceRef = (account: string): string => `plugin:${account
 export const isPluginRef = (text: string): boolean =>
   /^plugin:[^:/\s]+\/[^:/\s]+\/[^:/\s]*\/[^:/\s]+:/.test(text) ||
   // An id with spaces needs the rest as well.
-  /^plugin:[^:/\s]+\/[^:/\s]+\/[^:/]*\/[^:/]+:(?:workspace$|[^:/]+:(?:person|direct|group|thread|reply)(?:\/|$))/.test(
-    text
-  )
+  (PLUGIN_CHAT_APPS_ENABLED &&
+    /^plugin:[^:/\s]+\/[^:/\s]+\/[^:/]*\/[^:/]+:/.test(text) &&
+    (text.endsWith(':workspace') || parsePluginRef(text) !== null))
 
 export type PluginRef = {
   account: string
