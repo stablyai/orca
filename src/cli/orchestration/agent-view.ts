@@ -1,6 +1,6 @@
 import type { HandlerContext } from '../dispatch/dispatch'
 import { printResult } from '../output/command-result-output'
-import { formatOrchestrationErrorLine } from '../output/cli-error'
+import { formatOrchestrationErrorLine } from '../output/orchestration-error-line'
 import { renderCommand } from './recovery/orchestration-mutation-recovery'
 import { resolveOrchestrationCliExecutable } from './recovery/orchestration-recovery-command'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
@@ -67,6 +67,23 @@ export function printOrchestrationReceipt<TResult extends AgentViewFields>(
     printResult(response, ctx.json, text)
   } else {
     printOrchestrationFields(ctx.json, response.result, text)
+  }
+}
+
+/** --full prints the whole record; a failed outcome still reads ok:false and reports its stderr line. */
+export function printFullOrchestrationResult<TResult>(
+  response: RuntimeRpcSuccess<TResult>,
+  json: boolean,
+  text: (result: TResult) => string,
+  failure: OrchestrationFailure | undefined
+): void {
+  if (json && failure && failure.exitCode !== 0) {
+    console.log(JSON.stringify({ ...response, ok: false }, null, 2))
+  } else {
+    printResult(response, json, text)
+  }
+  if (failure) {
+    reportOrchestrationFailure(failure)
   }
 }
 
