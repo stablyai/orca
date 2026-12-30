@@ -3,7 +3,7 @@ import { latestAgentTurnTimestamp } from '@/store/slices/ui/ui-slice-agent-notif
 import type {
   AgentListPublication,
   AgentPaneActivityChange
-} from '../../../../../shared/agent-status/presentation/agent-list-status'
+} from '#shared/agent-status/presentation/agent-list-status'
 import { clearActivityThread } from '../thread-list/activity-clear-completed'
 import { publishAgentListNow, readPublishedAgentPaneThreads } from './agent-list-verdict-publisher'
 

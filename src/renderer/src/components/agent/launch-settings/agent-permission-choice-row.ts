@@ -1,5 +1,5 @@
-import type { AgentChatPermissionMode } from '../../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
-import type { AgentPermissionChoice } from '../../../../../shared/agent-launch/permissions/tui-agent-permission-choice'
+import type { AgentChatPermissionMode } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
+import type { AgentPermissionChoice } from '#shared/agent-launch/permissions/tui-agent-permission-choice'
 
 export type AgentPermissionChoiceRow = {
   chatOwnSupported?: boolean
