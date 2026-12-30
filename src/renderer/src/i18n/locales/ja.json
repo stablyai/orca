@@ -26972,6 +26972,8 @@
       "result": {
         "cookiesCount_one": "Cookie を {{count}} 件インポート",
         "cookiesCount_other": "Cookie を {{count}} 件インポート",
+        "historyCount_one": "ページを {{count}} 件インポート",
+        "historyCount_other": "ページを {{count}} 件インポート",
         "extensionsCount": "{{count}} 件をインストール",
         "extensionsAlready": "{{count}} 件はすでにインストール済み",
         "sitesAdded_one": "{{count, number}} サイト追加",

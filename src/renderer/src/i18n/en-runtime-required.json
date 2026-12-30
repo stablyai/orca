@@ -2257,6 +2257,8 @@
         "added_other": "{{count, number}} added",
         "cookiesCount_one": "{{count}} cookie imported",
         "cookiesCount_other": "{{count}} cookies imported",
+        "historyCount_one": "{{count}} page imported",
+        "historyCount_other": "{{count}} pages imported",
         "pagesAdded_one": "{{count, number}} page added",
         "pagesAdded_other": "{{count, number}} pages added",
         "sitesAdded_one": "{{count, number}} site added",

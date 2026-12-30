@@ -6,15 +6,20 @@ import type { BrowserPageCookieImportRoute } from '@/store/slices/browser/browse
 import type {
   BrowserCookiesImportCategoryResult,
   BrowserDataImportCategoryResults,
-  BrowserDataImportSelection
+  BrowserDataImportSelection,
+  BrowserHistoryImportCategoryResult
 } from '../../../../../shared/browser/import/browser-data-import-types'
 import type { BrowserCookieImportSummary } from '../../../../../shared/browser/workspaces/browser-workspace-types'
 import type { BrowserImportSourceOption } from '@/lib/browser/cookies/browser-data-import-model'
 
 export class ImportSourceExpiredError extends Error {}
 
+type ImportResults = Omit<BrowserDataImportCategoryResults, 'history'> & {
+  history?: BrowserHistoryImportCategoryResult & { includesUpdates?: boolean }
+}
+
 export type RunBrowserDataImportResult = {
-  results: BrowserDataImportCategoryResults
+  results: ImportResults
   historyMergedCount: number | null
 }
 
@@ -65,7 +70,7 @@ export async function runBrowserDataImport(args: {
   profileId: string
   option: BrowserImportSourceOption
   categoriesToRun: BrowserDataImportSelection
-  existingResults: BrowserDataImportCategoryResults | null
+  existingResults: ImportResults | null
   existingHistoryMergedCount: number | null
   pageRoute?: BrowserPageCookieImportRoute
   sshTargetId?: string
@@ -75,9 +80,7 @@ export async function runBrowserDataImport(args: {
   /** Registrable domains to import cookies for; undefined imports every site. */
   sites?: readonly string[]
 }): Promise<RunBrowserDataImportResult> {
-  const merged: BrowserDataImportCategoryResults = args.existingResults
-    ? { ...args.existingResults }
-    : {}
+  const merged: ImportResults = args.existingResults ? { ...args.existingResults } : {}
   let nextHistoryMerged = args.existingHistoryMergedCount
 
   if (args.cookiesOnlyRemote) {
@@ -159,11 +162,10 @@ export async function runBrowserDataImport(args: {
   }
   if (response.categories.history) {
     const { entries, ...historySummary } = response.categories.history
-    if (entries) {
-      nextHistoryMerged = appStoreActions.mergeBrowserHistoryEntries(entries)
-    }
-    // Drop the raw entries array after merging into Zustand so dialog state does not retain 1,000 rows.
-    merged.history = historySummary
+    const merge = entries && appStoreActions.mergeBrowserHistoryEntries(entries)
+    nextHistoryMerged = merge?.count ?? null
+    // Keep only the summary in the dialog after merging up to 1,000 history rows.
+    merged.history = { ...historySummary, includesUpdates: merge?.includesUpdates }
   }
   if (response.categories.extensions) {
     merged.extensions = response.categories.extensions

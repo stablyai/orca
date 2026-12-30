@@ -8,17 +8,15 @@ import { describeSkippedBrowserPasswords } from '@/lib/browser/browser-password-
 import { cn } from '@/lib/class-names'
 import { BROWSER_IMPORT_CATEGORY_ORDER } from '@/lib/browser/cookies/browser-data-import-model'
 import type {
-  BrowserDataImportCategoryResults,
   BrowserImportCategoryStatus,
   BrowserImportCategory
 } from '#shared/browser/import/browser-data-import-types'
 import { categoryDescription, categoryLabel } from './BrowserDataImportCategoryList'
 import type { ImportProgress } from './use-browser-data-import'
+import type { RunBrowserDataImportResult } from './browser-data-import-runner'
 import { ExportNote } from './BrowserDataImportFiles'
 
-type ResultProps = {
-  results: BrowserDataImportCategoryResults
-  historyMergedCount: number | null
+type ResultProps = RunBrowserDataImportResult & {
   progress?: ImportProgress
   onRetry?: (category: BrowserImportCategory) => void
   remoteHostLabel?: string | null
@@ -61,8 +59,15 @@ function resultCount(
         })
   }
   if (category === 'history' && results.history) {
+    const count = historyMergedCount ?? results.history.importedCount
+    if (results.history.includesUpdates) {
+      return t('browser.import.result.historyCount', '{{count}} pages imported', {
+        count,
+        defaultValue_one: '{{count}} page imported'
+      })
+    }
     return t('browser.import.result.pagesAdded', '{{count, number}} pages added', {
-      count: historyMergedCount ?? results.history.importedCount,
+      count,
       defaultValue_one: '{{count, number}} page added'
     })
   }

@@ -955,6 +955,8 @@
       "result": {
         "cookiesCount_one": "{{count}} çerez içe aktarıldı",
         "cookiesCount_other": "{{count}} çerez içe aktarıldı",
+        "historyCount_one": "{{count}} sayfa içe aktarıldı",
+        "historyCount_other": "{{count}} sayfa içe aktarıldı",
         "extensionsCount": "{{count}} uzantı yüklendi",
         "extensionsAlready": "{{count}} uzantı zaten yüklü",
         "sitesAdded_one": "{{count, number}} site eklendi",

@@ -1785,6 +1785,7 @@
     "browser.import.result.extensionsAlready",
     "browser.import.result.extensionsCount",
     "browser.import.result.extensionsFailed",
+    "browser.import.result.historyCount",
     "browser.import.result.historyFailed",
     "browser.import.result.notImported",
     "browser.import.result.pagesAdded",

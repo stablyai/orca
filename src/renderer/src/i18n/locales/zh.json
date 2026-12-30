@@ -26992,6 +26992,8 @@
       "result": {
         "cookiesCount_one": "已导入 {{count}} 个 Cookie",
         "cookiesCount_other": "已导入 {{count}} 个 Cookie",
+        "historyCount_one": "已导入 {{count}} 个页面",
+        "historyCount_other": "已导入 {{count}} 个页面",
         "extensionsCount": "已安装 {{count}} 个",
         "extensionsAlready": "已安装过 {{count}} 个",
         "sitesAdded_one": "已添加 {{count, number}} 个网站",

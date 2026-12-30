@@ -954,6 +954,8 @@
       "result": {
         "cookiesCount_one": "已匯入 {{count}} 個 Cookie",
         "cookiesCount_other": "已匯入 {{count}} 個 Cookie",
+        "historyCount_one": "已匯入 {{count}} 個頁面",
+        "historyCount_other": "已匯入 {{count}} 個頁面",
         "extensionsCount": "已安裝 {{count}} 個",
         "extensionsAlready": "先前已安裝 {{count}} 個",
         "sitesAdded_one": "已新增 {{count, number}} 個網站",

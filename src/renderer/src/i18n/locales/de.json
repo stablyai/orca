@@ -955,6 +955,8 @@
       "result": {
         "cookiesCount_one": "{{count}} Cookie importiert",
         "cookiesCount_other": "{{count}} Cookies importiert",
+        "historyCount_one": "{{count}} Seite importiert",
+        "historyCount_other": "{{count}} Seiten importiert",
         "extensionsCount": "{{count}} installiert",
         "extensionsAlready": "{{count}} bereits installiert",
         "sitesAdded_one": "{{count, number}} Website hinzugefügt",

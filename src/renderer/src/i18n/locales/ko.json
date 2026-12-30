@@ -26974,6 +26974,8 @@
       "result": {
         "cookiesCount_one": "쿠키 {{count}}개 가져옴",
         "cookiesCount_other": "쿠키 {{count}}개 가져옴",
+        "historyCount_one": "페이지 {{count}}개 가져옴",
+        "historyCount_other": "페이지 {{count}}개 가져옴",
         "extensionsCount": "{{count}}개 설치됨",
         "extensionsAlready": "{{count}}개는 이미 설치됨",
         "sitesAdded_one": "사이트 {{count, number}}개 추가됨",
