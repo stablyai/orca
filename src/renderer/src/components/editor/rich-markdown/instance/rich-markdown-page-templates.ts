@@ -55,9 +55,12 @@ export function insertStarterMarkdownIntoEditor(
   markdown: string,
   replaceTitleH1 = false
 ): boolean {
+  if (editor.isDestroyed || !editor.isEditable || !editor.markdown || !markdown.trim()) {
+    return false
+  }
   const { state, view } = editor
   const first = state.doc.firstChild
-  if (!editor.isEditable || editor.isDestroyed || !editor.markdown || !markdown.trim() || !first) {
+  if (view.composing || !first) {
     return false
   }
   const encoded = encodeLoadedMarkdownForRichEditor(markdown, codec, { htmlSuperscriptLinks: true })

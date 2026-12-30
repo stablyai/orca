@@ -11,7 +11,10 @@ import {
   handleRichMarkdownPageTitleEnter,
   isEmptyPageBodyForStarters
 } from '../schema/rich-markdown-placeholder'
-import { resolveRichMarkdownPageTemplateRoot } from './RichMarkdownPageStarters'
+import {
+  canApplyRichMarkdownPageStarter,
+  resolveRichMarkdownPageTemplateRoot
+} from './RichMarkdownPageStarters'
 import {
   buildWorkspaceTemplateDocumentSource,
   getStarterPreviewDocument,
@@ -296,11 +299,17 @@ describe('RichMarkdownPageTitle and starter templates', () => {
   })
 
   it('defers IME title promotion until ProseMirror flushes pending DOM mutations at compositionend', async () => {
-    const { editor } = createPageEditor(true)
+    const { editor, codec } = createPageEditor(true)
     try {
+      const todo = RICH_MARKDOWN_PAGE_STARTERS.find((item) => item.id === 'todo')!
       editor.view.dom.dispatchEvent(new Event('compositionstart'))
       editor.view.dispatch(editor.state.tr.insertText('にほん', 1, 1).setMeta('composition', 1))
+      expect(editor.view.composing).toBe(true)
       expect(editor.state.doc.firstChild?.type.name).toBe('paragraph')
+      expect(undoDepth(editor.state)).toBe(1)
+      expect(canApplyRichMarkdownPageStarter(editor)).toBe(false)
+      expect(insertStarterMarkdownIntoEditor(editor, codec, todo.markdown)).toBe(false)
+      expect(editor.state.doc.childCount).toBe(1)
       expect(undoDepth(editor.state)).toBe(1)
 
       const textNode = editor.view.dom.querySelector('p')?.firstChild
@@ -313,11 +322,17 @@ describe('RichMarkdownPageTitle and starter templates', () => {
       await Promise.resolve()
       await Promise.resolve()
 
+      expect(editor.view.composing).toBe(false)
       expect(editor.state.doc.firstChild?.type.name).toBe('heading')
       expect(editor.state.doc.firstChild?.attrs.level).toBe(1)
       expect(editor.getMarkdown()).toBe('# 日本語')
       expect(undoDepth(editor.state)).toBe(1)
+      expect(canApplyRichMarkdownPageStarter(editor)).toBe(true)
+      expect(insertStarterMarkdownIntoEditor(editor, codec, todo.markdown)).toBe(true)
+      expect(editor.getMarkdown()).toContain('# 日本語\n\n## Today')
 
+      expect(editor.commands.undo()).toBe(true)
+      expect(editor.getMarkdown()).toBe('# 日本語')
       expect(editor.commands.undo()).toBe(true)
       expect(editor.state.doc.firstChild?.type.name).toBe('paragraph')
       expect(editor.getMarkdown()).toBe('')

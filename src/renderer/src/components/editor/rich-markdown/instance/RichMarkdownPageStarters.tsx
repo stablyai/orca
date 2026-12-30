@@ -50,6 +50,8 @@ const isReady = (ed: Editor | null): ed is Editor =>
   Boolean(
     ed && !ed.isDestroyed && ed.isEditable && isEmptyPageBodyForStarters(ed.state.doc, ed.state)
   )
+const canApply = (ed: Editor | null): ed is Editor => isReady(ed) && !ed.view?.composing
+export { canApply as canApplyRichMarkdownPageStarter }
 const readCtx = (o: Owner, root: string | null) =>
   getEditorFileReadContext(useAppStore.getState(), o, root)
 
@@ -145,7 +147,7 @@ export function RichMarkdownPageStarters(props: Props): React.JSX.Element | null
   ]
   const insert = (md: string) => {
     clear()
-    if (isReady(editor)) {
+    if (canApply(editor)) {
       tpl.insertStarterMarkdownIntoEditor(editor, codec, md)
     }
   }
@@ -155,7 +157,7 @@ export function RichMarkdownPageStarters(props: Props): React.JSX.Element | null
     const hasOpen = () =>
       useAppStore.getState().openFiles.some((f) => f.id === fileId && f.worktreeId === worktreeId)
     const ok = () =>
-      r.mounted && r.key === key && r.owner.fileId === fileId && isReady(editor) && hasOpen()
+      r.mounted && r.key === key && r.owner.fileId === fileId && canApply(editor) && hasOpen()
     if (r.picking || !templates.length || !ok()) {
       return
     }
