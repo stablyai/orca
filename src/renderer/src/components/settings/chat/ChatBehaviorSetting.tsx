@@ -230,7 +230,6 @@ export function ChatBehaviorSetting({
       >
         <ClaudeBackgroundTimeLimitSetting
           settings={settings}
-          updateSettings={updateSettings}
           hostScope={hostScope}
           title={entries.claudeBackgroundTimeLimit.title}
           description={entries.claudeBackgroundTimeLimit.description}

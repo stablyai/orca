@@ -3,6 +3,7 @@ import { useId } from 'react'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import {
   CLAUDE_BACKGROUND_TIME_LIMIT_KEEP,
+  CLAUDE_BACKGROUND_TIME_LIMIT_MAX_MINUTES,
   CLAUDE_BACKGROUND_TIME_LIMIT_MINUTE_CHOICES
 } from '#shared/native-chat/settings/native-chat-claude-background-time-limit'
 import { translate } from '@/i18n/i18n'
@@ -17,6 +18,7 @@ import {
   useHostSetting,
   useSettingsHostLabel
 } from '../host-scope/use-host-setting'
+import { appStoreActions } from '@/store/actions'
 
 function formatBackgroundTimeLimitMinutes(
   minutes: number,
@@ -34,7 +36,6 @@ function formatBackgroundTimeLimitMinutes(
 
 type ClaudeBackgroundTimeLimitSettingProps = {
   settings: GlobalSettings
-  updateSettings: (updates: Partial<GlobalSettings>) => void
   /** The host that starts its Claude chats' agents. */
   hostScope: SettingsHostScope
   title: string
@@ -44,7 +45,6 @@ type ClaudeBackgroundTimeLimitSettingProps = {
 /** Background commands outlive the 30-minute default only when the user picks a longer limit. */
 export function ClaudeBackgroundTimeLimitSetting({
   settings,
-  updateSettings,
   hostScope,
   title,
   description
@@ -57,10 +57,15 @@ export function ClaudeBackgroundTimeLimitSetting({
     owner: hostScope.target,
     settingKey: 'nativeChatClaudeBackgroundTimeLimitMinutes',
     localSettings: settings,
-    updateLocalSettings: updateSettings,
+    // The throwing variant, so a failed local save shows the toast instead of only logging.
+    updateLocalSettings: appStoreActions.updateSettingsOrThrow,
     updateFailedMessage: getHostSettingUpdateFailedMessage(hostLabel, t)
   })
-  const minutes = setting.state === 'ready' ? setting.value : null
+  // A hand-edited value past the ceiling shows the limit Claude Code will actually get.
+  const minutes =
+    setting.state === 'ready'
+      ? Math.min(setting.value, CLAUDE_BACKGROUND_TIME_LIMIT_MAX_MINUTES)
+      : null
   // Keep a hand-edited value selectable rather than showing a blank trigger.
   const options =
     minutes === null || CLAUDE_BACKGROUND_TIME_LIMIT_MINUTE_CHOICES.includes(minutes)
