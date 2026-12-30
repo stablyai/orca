@@ -26099,7 +26099,7 @@
     },
     "orchestration": {
       "workerAutoClose": {
-        "changeUnconfirmed": "无法确认自动关闭设置的更改。请重试。",
+        "changeFailed": "无法更改自动关闭设置。请重试。",
         "badgeTooltip": "编排工作者",
         "keepOpen": "保持打开",
         "badge": "工作者",

@@ -13,6 +13,7 @@ import {
   type AgentStatusOrchestrationContext
 } from '../../../../shared/agent-status/contracts/agent-status-types'
 import { toast } from 'sonner'
+import { isRuntimeRequestUnsent } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { useAppStore } from '@/store/index'
 import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import {
@@ -31,8 +32,6 @@ import {
   publishWorkerAutoClose,
   readPublishedWorkerAutoClose,
   readWorkerAutoCloseReply,
-  publishExpectedWorkerAutoClose,
-  settleWorkerKeepOpen,
   subscribeWorkerAutoClose,
   type WorkerAutoCloseState
 } from '../../../../shared/orchestration/workers/worker-auto-close'
@@ -73,70 +72,63 @@ export function readWorkerAutoClose(
   subject: WorkerAutoCloseSubject,
   options: { background?: boolean } = {}
 ): Promise<WorkerAutoCloseState | null> {
-  return askSupportedWorkerAutoClose(target, subject, options).catch(() => null)
-}
-
-/** Rejects when the host can't be asked. */
-async function askSupportedWorkerAutoClose(
-  target: RuntimeClientTarget,
-  subject: WorkerAutoCloseSubject,
-  options: { background?: boolean }
-): Promise<WorkerAutoCloseState | null> {
-  return (await hostKeepsWorkersOpen(target)) ? askWorkerAutoClose(target, subject, options) : null
-}
-
-function askWorkerAutoClose(
-  target: RuntimeClientTarget,
-  subject: WorkerAutoCloseSubject,
-  options: { background?: boolean } = {}
-): Promise<WorkerAutoCloseState | null> {
-  return callRuntimeRpc<unknown>(
-    target,
-    'orchestration.workerAutoClose',
-    hostWorkerSubject(target, subject),
-    { ...RPC_OPTIONS, background: options.background }
-  ).then(readWorkerAutoCloseReply)
+  return hostKeepsWorkersOpen(target)
+    .then((supported) =>
+      supported
+        ? callRuntimeRpc<unknown>(
+            target,
+            'orchestration.workerAutoClose',
+            hostWorkerSubject(target, subject),
+            { ...RPC_OPTIONS, background: options.background }
+          )
+        : null
+    )
+    .then(readWorkerAutoCloseReply)
+    .catch(() => null)
 }
 
 function setWorkerKeptOpen(
   target: RuntimeClientTarget,
   subject: WorkerAutoCloseSubject,
   keep: boolean
-): Promise<boolean> {
-  return settleWorkerKeepOpen({
-    key: workerAutoCloseKey(target, subject),
-    keep,
-    write: () =>
-      callRuntimeRpc<unknown>(
-        target,
-        'orchestration.workerKeepOpen',
-        { ...hostWorkerSubject(target, subject), keep },
-        RPC_OPTIONS
-      ).then(readWorkerAutoCloseReply),
-    read: () => askWorkerAutoClose(target, subject)
-  })
-}
-
-function showKeepOpenUnconfirmed(): void {
-  toast.error(
-    translate(
-      'components.orchestration.workerAutoClose.changeUnconfirmed',
-      "Couldn't confirm the auto-close change. Try again."
-    )
+): Promise<WorkerAutoCloseState | null> {
+  const key = workerAutoCloseKey(target, subject)
+  return callRuntimeRpc<unknown>(
+    target,
+    'orchestration.workerKeepOpen',
+    { ...hostWorkerSubject(target, subject), keep },
+    RPC_OPTIONS
   )
+    .then(readWorkerAutoCloseReply)
+    .then((state) => {
+      publishWorkerAutoClose(key, state)
+      return state
+    })
 }
 
-/** Lets kept workers close again, with one message for all that didn't confirm it. */
+/** Lets kept workers close again, with one message for all that couldn't be asked. */
 export async function allowWorkersAutoClose(
   target: RuntimeClientTarget,
   subjects: readonly WorkerAutoCloseSubject[]
 ): Promise<void> {
-  const confirmed = await Promise.all(
+  const results = await Promise.allSettled(
     subjects.map((subject) => setWorkerKeptOpen(target, subject, false))
   )
-  if (confirmed.includes(false)) {
-    showKeepOpenUnconfirmed()
+  const unsent = results.find(
+    (result) => result.status === 'rejected' && isRuntimeRequestUnsent(result.reason)
+  )
+  if (unsent) {
+    showAutoCloseUnchanged()
   }
+}
+
+function showAutoCloseUnchanged(): void {
+  toast.error(
+    translate(
+      'components.orchestration.workerAutoClose.changeFailed',
+      "Couldn't change auto-close. Try again."
+    )
+  )
 }
 
 export function workerAutoCloseKey(
@@ -224,9 +216,8 @@ export function useWorkerAutoClose(
     }
     return pollWorkerAutoClose(
       // A worker pane left open is no use of an idle WSL host.
-      () => askSupportedWorkerAutoClose(target, subject, { background: true }),
-      (next, answered) =>
-        answered ? publishWorkerAutoClose(key, next) : publishExpectedWorkerAutoClose(key, next)
+      () => readWorkerAutoClose(target, subject, { background: true }),
+      (next) => publishWorkerAutoClose(key, next)
     )
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- key covers target and subject by value.
   }, [key, active, activity])
@@ -244,10 +235,14 @@ export function useWorkerAutoClose(
   }, [ticking])
 
   const keepOpen = useCallback(() => {
-    publishExpectedWorkerAutoClose(key, { kept: true })
-    void setWorkerKeptOpen(target, subject, true).then(
-      (confirmed) => confirmed || showKeepOpenUnconfirmed()
-    )
+    publishWorkerAutoClose(key, { kept: true })
+    void setWorkerKeptOpen(target, subject, true).catch((error: unknown) => {
+      // After a lost reply the host may have kept it open, so only an unsent request is a failure.
+      if (isRuntimeRequestUnsent(error)) {
+        showAutoCloseUnchanged()
+      }
+      return readWorkerAutoClose(target, subject).then((next) => publishWorkerAutoClose(key, next))
+    })
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- key covers target and subject by value.
   }, [key])
 

@@ -6,6 +6,7 @@ import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reader'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import { isRpcDeliveryUnknown } from '../../transport/rpc/rpc-delivery-ambiguity'
 import type { ConnectionState } from '../../transport/connection/connection-state'
 import { useRouteShown } from '../../navigation/route-shown'
 import { useOptionalHostProtocolGates } from '../../components/host-connection/host-protocol-gates-context'
@@ -16,8 +17,6 @@ import {
   readPublishedIsWorker,
   readPublishedWorkerAutoClose,
   readWorkerAutoCloseReply,
-  publishExpectedWorkerAutoClose,
-  settleWorkerKeepOpen,
   subscribeWorkerAutoClose,
   workerAutoClosePollIntervalMs,
   type WorkerAutoCloseState
@@ -45,7 +44,7 @@ const workerAutoCloseRead = bindDeferredRpcOperation(
   defineRpcOperation({
     name: 'orchestration.worker-auto-close',
     method: 'orchestration.workerAutoClose',
-    acceptance: 'require-result-or-throw',
+    acceptance: 'object-result-or-null',
     barrier: 'after-caller-barrier',
     read: rpcResultVariant('worker-auto-close', workerReplySchema)
   })
@@ -55,7 +54,7 @@ const workerKeepOpenSet = bindDeferredRpcOperation(
   defineRpcOperation({
     name: 'orchestration.worker-keep-open',
     method: 'orchestration.workerKeepOpen',
-    acceptance: 'require-result-or-throw',
+    acceptance: 'object-result-or-null',
     barrier: 'after-caller-barrier',
     read: rpcResultVariant('worker-keep-open', autoCloseReplySchema)
   })
@@ -63,42 +62,42 @@ const workerKeepOpenSet = bindDeferredRpcOperation(
 
 const REQUEST_OPTIONS = { timeoutMs: 5_000, budgetSpansConnect: true }
 
-async function askMobileWorkerAutoClose(
-  client: RpcClient,
-  subject: MobileWorkerSubject
-): Promise<{ state: WorkerAutoCloseState | null; worker?: boolean }> {
-  const reply = await workerAutoCloseRead.request(client, subject, REQUEST_OPTIONS)
-  return workerAutoCloseRead.interpret(reply)
-}
-
 export function readMobileWorkerAutoClose(
   client: RpcClient,
   subject: MobileWorkerSubject
 ): Promise<{ state: WorkerAutoCloseState | null; worker?: boolean }> {
-  return askMobileWorkerAutoClose(client, subject).catch(() => ({ state: null }))
+  return workerAutoCloseRead
+    .request(client, subject, REQUEST_OPTIONS)
+    .then((reply) => workerAutoCloseRead.interpret(reply) ?? { state: null })
+    .catch(() => ({ state: null }))
 }
 
 export function setMobileWorkerKeptOpen(
   client: RpcClient,
   subject: MobileWorkerSubject,
   keep: boolean
-): Promise<boolean> {
-  return settleWorkerKeepOpen({
-    key: JSON.stringify(subject),
-    keep,
-    write: () =>
-      workerKeepOpenSet
-        .request(client, { ...subject, keep }, REQUEST_OPTIONS)
-        .then((reply) => workerKeepOpenSet.interpret(reply)),
-    read: () => askMobileWorkerAutoClose(client, subject).then(({ state }) => state)
-  })
+): Promise<WorkerAutoCloseState | null> {
+  return workerKeepOpenSet
+    .request(client, { ...subject, keep }, REQUEST_OPTIONS)
+    .then((reply) => workerKeepOpenSet.interpret(reply) ?? null)
+    .then((state) => {
+      publishWorkerAutoClose(JSON.stringify(subject), state)
+      return state
+    })
 }
 
-function keepOpenUnconfirmedText(t: ReturnType<typeof useMobileTranslation>): string {
-  return t(
-    'session.workerAutoClose.changeUnconfirmed',
-    "Couldn't confirm the auto-close change. Try again."
-  )
+/** After a lost reply the host may have changed it, so only an unsent request is a failure. */
+function showIfUnsent(
+  error: unknown,
+  showToast: (message: string, durationMs?: number) => void,
+  t: ReturnType<typeof useMobileTranslation>
+): void {
+  if (!isRpcDeliveryUnknown(error)) {
+    showToast(
+      t('session.workerAutoClose.changeFailed', "Couldn't change auto-close. Try again."),
+      2400
+    )
+  }
 }
 
 // An older host lacks the methods, so it is never asked.
@@ -154,11 +153,11 @@ export function useMobileWorkerAutoClose(
     let worker: boolean | undefined
     return pollWorkerAutoClose(
       () =>
-        askMobileWorkerAutoClose(client, subject).then((reply) => {
+        readMobileWorkerAutoClose(client, subject).then((reply) => {
           worker = reply.worker
           return reply.state
         }),
-      (next, answered) => {
+      (next) => {
         const intervalMs = workerAutoClosePollIntervalMs(next)
         nextPollRef.current = {
           client,
@@ -166,11 +165,7 @@ export function useMobileWorkerAutoClose(
           at: Date.now() + intervalMs,
           intervalMs
         }
-        if (answered) {
-          publishWorkerAutoClose(key, next, worker)
-        } else {
-          publishExpectedWorkerAutoClose(key, next)
-        }
+        publishWorkerAutoClose(key, next, worker)
       },
       initialDelayMs
     )
@@ -188,10 +183,13 @@ export function useMobileWorkerAutoClose(
 
   const keepOpen = useCallback(() => {
     if (key && client && subject) {
-      publishExpectedWorkerAutoClose(key, readPublishedIsWorker(key) ? { kept: true } : null)
-      void setMobileWorkerKeptOpen(client, subject, true).then(
-        (confirmed) => confirmed || showToast(keepOpenUnconfirmedText(t), 2400)
-      )
+      publishWorkerAutoClose(key, readPublishedIsWorker(key) ? { kept: true } : null)
+      void setMobileWorkerKeptOpen(client, subject, true).catch((error: unknown) => {
+        showIfUnsent(error, showToast, t)
+        return readMobileWorkerAutoClose(client, subject).then(({ state: next }) =>
+          publishWorkerAutoClose(key, next)
+        )
+      })
     }
   }, [client, key, showToast, t])
 
@@ -251,8 +249,8 @@ export function useMobileWorkerKeepOpenActions(
     return []
   }
   const change = (keep: boolean) =>
-    void setMobileWorkerKeptOpen(client, read.subject, keep).then(
-      (confirmed) => confirmed || showToast(keepOpenUnconfirmedText(t), 2400)
+    void setMobileWorkerKeptOpen(client, read.subject, keep).catch((error: unknown) =>
+      showIfUnsent(error, showToast, t)
     )
   // The strip offers Keep open only once the countdown runs; this reaches a worker that still works.
   return [

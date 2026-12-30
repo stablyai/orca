@@ -70,25 +70,21 @@ export function workerAutoClosePollIntervalMs(state: WorkerAutoCloseState | null
   return state && !state.kept ? TEMPORARY_POLL_MS : SETTLED_POLL_MS
 }
 
-/** Reads now and again until the returned stop is called; a rejected read is a null state with no answer. */
+/** Reads now and again until the returned stop is called. */
 export function pollWorkerAutoClose(
   read: () => Promise<WorkerAutoCloseState | null>,
-  onState: (state: WorkerAutoCloseState | null, answered: boolean) => void,
+  onState: (state: WorkerAutoCloseState | null) => void,
   initialDelayMs = 0
 ): () => void {
   let stopped = false
   let timer: ReturnType<typeof setTimeout> | undefined
   const poll = (): void => {
-    const settle = (state: WorkerAutoCloseState | null, answered: boolean): void => {
+    void read().then((state) => {
       if (!stopped) {
-        onState(state, answered)
+        onState(state)
         timer = setTimeout(poll, workerAutoClosePollIntervalMs(state))
       }
-    }
-    void read().then(
-      (state) => settle(state, true),
-      () => settle(null, false)
-    )
+    })
   }
   if (initialDelayMs > 0) {
     timer = setTimeout(poll, initialDelayMs)
@@ -102,11 +98,7 @@ export function pollWorkerAutoClose(
 }
 
 // One state per worker for every surface showing it, so a reply from the tab menu reaches the strip.
-// `answered` is the host's own last state; `state` can run ahead of it while a change is on its way.
-const published = new Map<
-  string,
-  { state: WorkerAutoCloseState | null; worker?: boolean; answered: WorkerAutoCloseState | null }
->()
+const published = new Map<string, { state: WorkerAutoCloseState | null; worker?: boolean }>()
 const listeners = new Map<string, Set<() => void>>()
 
 /** Without `worker` (an older host, or a change of state only) the last answer stands. */
@@ -115,57 +107,10 @@ export function publishWorkerAutoClose(
   state: WorkerAutoCloseState | null,
   worker = published.get(key)?.worker
 ): void {
-  setPublished(key, { state, worker, answered: state })
-}
-
-/** Shows a state the host hasn't answered with: a change on its way, or null after a failed poll. */
-export function publishExpectedWorkerAutoClose(
-  key: string,
-  state: WorkerAutoCloseState | null
-): void {
-  const current = published.get(key)
-  setPublished(key, { state, worker: current?.worker, answered: current?.answered ?? null })
-}
-
-function setPublished(
-  key: string,
-  entry: {
-    state: WorkerAutoCloseState | null
-    worker?: boolean
-    answered: WorkerAutoCloseState | null
-  }
-): void {
   const subscribed = listeners.get(key)
   if (subscribed) {
-    published.set(key, entry)
+    published.set(key, { state, worker })
     subscribed.forEach((listener) => listener())
-  }
-}
-
-/** Publishes what the host keeps after a change; false when neither its reply nor a new read confirms it. */
-export async function settleWorkerKeepOpen(args: {
-  key: string
-  keep: boolean
-  write: () => Promise<WorkerAutoCloseState | null>
-  /** Rejects when the host can't be asked; null is its answer for a pane that won't close by itself. */
-  read: () => Promise<WorkerAutoCloseState | null>
-}): Promise<boolean> {
-  const { key, keep, write, read } = args
-  const answeredBefore = published.get(key)?.answered
-  try {
-    publishWorkerAutoClose(key, await write())
-    return true
-  } catch {
-    try {
-      const state = await read()
-      publishWorkerAutoClose(key, state)
-      return state === null || state.kept === keep
-    } catch {
-      // An overlapping change or poll may have had an answer meanwhile.
-      const answered = published.get(key)?.answered
-      publishExpectedWorkerAutoClose(key, answered ?? null)
-      return answered !== answeredBefore && answered?.kept === keep
-    }
   }
 }
 

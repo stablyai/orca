@@ -5230,7 +5230,7 @@
       "waitForWorkerTask": "Inténtalo de nuevo cuando termine esa tarea."
     },
     "workerAutoClose": {
-      "changeUnconfirmed": "No se pudo confirmar el cambio del cierre automático. Vuelve a intentarlo.",
+      "changeFailed": "No se pudo cambiar el cierre automático. Vuelve a intentarlo.",
       "badge": "Worker",
       "badgeTooltip": "Worker de orquestación",
       "keepOpen": "Dejar abierto",

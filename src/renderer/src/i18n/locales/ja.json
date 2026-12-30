@@ -26098,7 +26098,7 @@
     },
     "orchestration": {
       "workerAutoClose": {
-        "changeUnconfirmed": "自動で閉じる設定の変更を確認できませんでした。もう一度お試しください。",
+        "changeFailed": "自動で閉じる設定を変更できませんでした。もう一度お試しください。",
         "badgeTooltip": "オーケストレーションワーカー",
         "keepOpen": "開いたままにする",
         "badge": "ワーカー",

@@ -3861,7 +3861,7 @@
       "requestLimit": "Orca hit a request limit."
     },
     "workerAutoClose": {
-      "changeUnconfirmed": "Couldn't confirm the auto-close change. Try again.",
+      "changeFailed": "Couldn't change auto-close. Try again.",
       "badge": "Worker",
       "badgeTooltip": "Orchestration worker",
       "keepOpen": "Keep open",
