@@ -5,6 +5,7 @@ type PinnedHistory = {
   key: string
   revisions: string[]
   resolvedRefs?: string[]
+  readAheadLimit?: number
   touched: number
   bytes: number
 }
