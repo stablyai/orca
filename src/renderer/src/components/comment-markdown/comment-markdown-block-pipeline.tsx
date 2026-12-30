@@ -37,6 +37,7 @@ type MemoizedMarkdownProps = React.ComponentProps<typeof Markdown> & {
   fadeBase?: number
   block?: MarkdownBlock
   authoredCodeFenceSource?: string
+  settledCodeFence?: boolean
 }
 
 /** Equal props, except that a settled block's moving fade point doesn't count until it renders plain. */
@@ -78,6 +79,7 @@ export const MemoizedMarkdown = React.memo(function DeferredMarkdown({
   fadeBase = 0,
   block,
   authoredCodeFenceSource,
+  settledCodeFence,
   ...props
 }: MemoizedMarkdownProps) {
   const renderMath = useChatMathRendering(math)
@@ -123,8 +125,8 @@ export const MemoizedMarkdown = React.memo(function DeferredMarkdown({
     () =>
       authoredCodeFenceSource === undefined
         ? null
-        : createClosingFenceCheck(authoredCodeFenceSource, drawn),
-    [authoredCodeFenceSource, drawn]
+        : createClosingFenceCheck(authoredCodeFenceSource, drawn, settledCodeFence),
+    [authoredCodeFenceSource, drawn, settledCodeFence]
   )
   const markdown = <Markdown {...props} remarkPlugins={parsedPlugins} rehypePlugins={plugins} />
   return checkClosingFence === null ? (

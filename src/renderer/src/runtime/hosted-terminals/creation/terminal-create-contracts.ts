@@ -25,6 +25,7 @@ export type CreateWebRuntimeSessionTerminalArgs = {
   command?: string
   /** The Windows shell the terminal runs as, never typed into the host default shell. */
   shell?: string
+  requireSelectedShell?: boolean
   cwd?: string
   trustWorktreeId?: string
   env?: Record<string, string>
