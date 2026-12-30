@@ -8,6 +8,10 @@ import {
   WSL_MOVE_MISSING_WORKSPACE_REASON_VALUES,
   WSL_MOVE_PAUSE_REASON_VALUES
 } from '../../wsl-move/wsl-move-pause-reason'
+import {
+  WSL_MOVE_DROP_STEP_VALUES,
+  WSL_MOVE_HOST_DROP_VALUES
+} from '../../wsl-move/wsl-move-host-drop'
 import { WSL_MOVE_EXPORT_REASON_VALUES } from '../../wsl-move/wsl-move-export-reason'
 import {
   WSL_MOVE_CHANGED_PART_VALUES,
@@ -173,6 +177,9 @@ export const wslMoveSchema = lazyZodSchema(() =>
       missing_workspace_reason: z.enum(WSL_MOVE_MISSING_WORKSPACE_REASON_VALUES).optional(),
       // Only with a `host_unavailable` refusal, or the `host_failed` transition.
       host_failure: z.enum(WSL_HOST_FAILURE_REASON_VALUES).optional(),
+      // Both only with the `host_call_dropped` reset reason.
+      host_drop: z.enum(WSL_MOVE_HOST_DROP_VALUES).optional(),
+      drop_step: z.enum(WSL_MOVE_DROP_STEP_VALUES).optional(),
       unproven_chats_bucket: z.enum(WSL_MOVE_UNPROVEN_CHATS_BUCKETS).optional(),
       sleep_tries_bucket: z.enum(WSL_MOVE_SLEEP_TRIES_BUCKETS).optional(),
       late_sleep_ends_bucket: z.enum(WSL_MOVE_LATE_SLEEP_ENDS_BUCKETS).optional(),

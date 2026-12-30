@@ -11,8 +11,7 @@ const SECRET_MIN_LENGTH = 4
  * address they called, with the token in it, into their errors.
  */
 export function createOwnerText(secretValues: readonly string[]): (text: string) => string {
-  const secrets = secretValues.map((value) => value.trim().toWellFormed()).filter(Boolean)
-  const forms = [...new Set(secrets.flatMap(writtenForms))]
+  const forms = formsOf(secretValues)
   const short = forms.filter((form) => form.length < SECRET_MIN_LENGTH)
   const pattern = new RegExp(
     forms
@@ -38,6 +37,15 @@ export function createOwnerText(secretValues: readonly string[]): (text: string)
     // Last, so that a secret is found as it was written.
     return sliceAtCodeUnitLimit(toSafeDisplayLine(shown + kept.slice(end)), OWNER_TEXT_MAX_LENGTH)
   }
+}
+
+/** For what must stay as it is, such as a link or a code. A short secret is found in anything. */
+export const holdsSecret = (secretValues: readonly string[], text: string): boolean =>
+  formsOf(secretValues).some((form) => form.length >= SECRET_MIN_LENGTH && text.includes(form))
+
+function formsOf(secretValues: readonly string[]): string[] {
+  const secrets = secretValues.map((value) => value.trim().toWellFormed()).filter(Boolean)
+  return [...new Set(secrets.flatMap(writtenForms))]
 }
 
 /** As it is, and as each way of building an address writes it; they escape different characters. */
