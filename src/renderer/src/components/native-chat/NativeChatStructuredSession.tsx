@@ -1,3 +1,4 @@
+import { useNativeChatMovedPlace } from './move/use-native-chat-moved-place'
 import { QueuedMessagesBlockedReason } from './queue/NativeChatQueuedMessageRowTools'
 import { useContext } from 'react'
 import { useNativeChatStructuredSessionController } from './use-native-chat-structured-session-controller'
@@ -105,6 +106,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     activeAgent,
     hostOutage === null
   )
+  const movedPlace = useNativeChatMovedPlace(props)
   const agentLabel = structuredAgentLabel(activeAgent)
   const startingActivity = useNativeChatStartingActivity(
     hostExecution.startingMcpServers,
@@ -210,7 +212,8 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     harnessSwitch,
     onError: reportComposerError,
     reveal: submits,
-    sendBlockedReason: hostSendGate.sendBlockedReason ?? install.sendBlockedReason
+    sendBlockedReason:
+      movedPlace?.sendBlockedReason ?? hostSendGate.sendBlockedReason ?? install.sendBlockedReason
   })
   const continuation = useNativeChatInterruptedContinuation({
     ...controller,
@@ -226,7 +229,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
   const home = ownerWorktreeId ? { worktreeId: ownerWorktreeId, target: props.target } : null
   const bot = useNativeChatBotHome(session, controller, transport, home, hostExecution)
 
-  const { setup, notices } = useNativeChatStructuredPaneNotices({
+  const { setup, notices: paneNotices } = useNativeChatStructuredPaneNotices({
     props: activeProps,
     ownerWorktreeId,
     provisionalLaunch,
@@ -245,6 +248,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     hostNotice,
     kickoffSignIn: bot.signInOwed
   })
+  const notices = movedPlace?.notices ?? paneNotices
   const usageProviderProps = {
     recovery: controller,
     pane: activeProps,

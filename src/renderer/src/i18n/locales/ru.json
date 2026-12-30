@@ -26718,6 +26718,15 @@
       "movedProjectChat": {
         "text": "Этот проект перенесён на хост {{distro}}, поэтому новые чаты начинаются там.",
         "open": "Новый чат там"
+      },
+      "move": {
+        "continuesOn": "Продолжается на {{computer}}",
+        "connect": "Подключиться",
+        "tryAgain": "Повторить",
+        "keepHere": "Оставить здесь",
+        "notThere": "Чата нет на {{computer}}.",
+        "cannotReach": "Не удаётся связаться с {{computer}}. Возможно, чат уже там.",
+        "movingTo": "Перемещение на {{computer}}…"
       }
     },
     "tab": {

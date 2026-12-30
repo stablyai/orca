@@ -1,5 +1,6 @@
 import { isAgentSessionConversationName } from './agent-session-conversation-name'
 import { agentSessionForkNamingEqual, type AgentSessionForkNaming } from './agent-session-fork-name'
+import { AgentSessionMovedToSchema } from '../lifecycle/agent-session-moved-to'
 import type {
   AgentSessionConversationName,
   AgentSessionNamingError,
@@ -78,11 +79,16 @@ function readNamingNote(value: unknown): AgentSessionConversationName | null {
     return null
   }
   const agent = 'agent' in value ? value.agent : undefined
+  const movedTo =
+    'movedTo' in value ? AgentSessionMovedToSchema.safeParse(value.movedTo).data : undefined
+  const movedFrom = 'movedFrom' in value ? value.movedFrom : undefined
   return {
     sessionId: value.sessionId,
     conversationName: name,
     ...(namingError ? { namingError } : {}),
     ...(typeof agent === 'string' && agent && agent.length <= 64 ? { agent } : {}),
+    ...(movedTo ? { movedTo } : {}),
+    ...(typeof movedFrom === 'string' && movedFrom ? { movedFrom } : {}),
     // Provenance only from a frame that also says whether the chat is a fork.
     ...(forkedFrom !== undefined
       ? {
@@ -106,6 +112,8 @@ function sameNamingNote(
     a.namingError?.failedAt === b.namingError?.failedAt &&
     a.conversationNameSource === b.conversationNameSource &&
     a.agent === b.agent &&
+    a.movedTo?.state === b.movedTo?.state &&
+    a.movedTo?.sessionId === b.movedTo?.sessionId &&
     'forkedFrom' in a === 'forkedFrom' in b &&
     agentSessionForkNamingEqual(a.forkedFrom, b.forkedFrom)
   )
@@ -147,7 +155,8 @@ function forEachChangedNamingNote(
  *  changed entries so a single rename never clones the whole Map. Returns true when any entry changed. */
 export function applyAgentSessionConversationNames(
   names: Map<string, AgentSessionConversationName>,
-  event: AgentSessionStatusEvent
+  event: AgentSessionStatusEvent,
+  onMoved?: (note: AgentSessionConversationName) => void
 ): boolean {
   let changed = false
   forEachChangedNamingNote(
@@ -156,6 +165,9 @@ export function applyAgentSessionConversationNames(
     (note) => {
       names.set(note.sessionId, note)
       changed = true
+      if (note.movedTo || note.movedFrom) {
+        onMoved?.(note)
+      }
     }
   )
   return changed

@@ -98,6 +98,27 @@ async function targetAnswer(host: Host, identity: ChatMoveIdentity, action: 'dec
   })
 }
 
+/** A chat that comes back is a new one: copies left here by earlier moves follow it. */
+async function pointOldCopies(ctx: RpcContext, host: Host, arrived: ChatMoveIdentity) {
+  for (const copy of host.deps.store.copiesOfMovedChat(arrived.installationId, arrived.sessionId)) {
+    const { sessionId, installationId } = copy
+    await host.serialize(sessionId, () =>
+      host.deps.store.moveChat({
+        action: 'point',
+        identity: ChatMoveIdentity.strip().parse(copy),
+        target: {
+          sessionId,
+          installationId,
+          targetInstallationId: arrived.targetInstallationId,
+          targetSessionId: arrived.targetSessionId
+        },
+        label: ctx.runtime.parts.host.readMachineName()
+      })
+    )
+    host.publishConversationName(sessionId)
+  }
+}
+
 function streamMove(
   ctx: RpcContext,
   emit: (result: unknown) => void,
@@ -156,6 +177,7 @@ async function runStep(
     if (answer !== 'arrived') {
       return { identity, answer }
     }
+    await pointOldCopies(ctx, host, identity)
     const moved = host.deps.store.getRecord(identity.targetSessionId)?.movedFrom
     const outcome = moved
       ? (await host.continueAfterMove(identity.targetSessionId, moved.cut ?? null, 'there')).outcome
@@ -333,6 +355,7 @@ const operations = {
           if (state !== 'locked' && state !== 'moved') {
             throw new Error('chat_move_changed')
           }
+          host.publishConversationName(sessionId)
           return { state }
         })
       })
@@ -363,6 +386,7 @@ const operations = {
           if (state !== 'released' && state !== 'moved') {
             throw new Error('chat_move_changed')
           }
+          host.publishConversationName(sessionId)
           return { state }
         })
       })

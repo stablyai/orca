@@ -25799,6 +25799,15 @@
       "movedProjectChat": {
         "text": "Dieses Projekt wurde auf den {{distro}}-Host verschoben, daher starten neue Chats dort.",
         "open": "Neuer Chat dort"
+      },
+      "move": {
+        "continuesOn": "Wird auf {{computer}} fortgesetzt",
+        "connect": "Verbinden",
+        "tryAgain": "Erneut versuchen",
+        "keepHere": "Hier behalten",
+        "notThere": "Der Chat ist nicht auf {{computer}}.",
+        "cannotReach": "{{computer}} ist nicht erreichbar. Der Chat ist möglicherweise schon dort.",
+        "movingTo": "Wird nach {{computer}} verschoben…"
       }
     },
     "tab": {

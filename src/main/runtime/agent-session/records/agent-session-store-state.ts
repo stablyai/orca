@@ -189,7 +189,12 @@ export function setUnreadableRecord(
   const move = decoded && readSavedMove(sessionId, value)?.move
   if (conversation && move) {
     Object.assign(conversation, {
-      chatMove: Object.freeze({ state: move.state, label: move.label })
+      chatMove: Object.freeze({
+        state: move.state,
+        label: move.label,
+        installationId: move.targetInstallationId,
+        sessionId: move.targetSessionId
+      })
     })
   }
   state.unreadableRecords.set(sessionId, {

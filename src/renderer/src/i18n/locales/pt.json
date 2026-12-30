@@ -27115,6 +27115,15 @@
       "movedProjectChat": {
         "text": "Este projeto foi movido para o host {{distro}}, então novos chats começam lá.",
         "open": "Novo chat lá"
+      },
+      "move": {
+        "continuesOn": "Continua em {{computer}}",
+        "connect": "Conectar",
+        "tryAgain": "Tentar novamente",
+        "keepHere": "Manter aqui",
+        "notThere": "O chat não está em {{computer}}.",
+        "cannotReach": "Não foi possível acessar {{computer}}. O chat talvez já esteja lá.",
+        "movingTo": "Movendo para {{computer}}…"
       }
     },
     "tab": {

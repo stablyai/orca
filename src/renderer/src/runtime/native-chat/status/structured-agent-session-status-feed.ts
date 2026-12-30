@@ -16,6 +16,7 @@ import {
   revokeAgentSessionStatusLiveInPlace,
   type AgentSessionStatusSnapshot
 } from '../../../../../shared/agent-session/view/agent-session-status-snapshot-fold'
+import { noteMovedChat } from './moved-chats'
 import { AGENT_SESSION_STATUS_FEED_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/view/agent-session-attention-capabilities'
 import { agentSessionStatusSleptAt } from '../../../../../shared/agent-session/view/agent-session-status-slept-at'
 import { runtimeEnvironmentSupportsCapability } from '../../rpc/compatibility/runtime-capability-proof'
@@ -116,7 +117,7 @@ function createOwner(target: RuntimeClientTarget): OwnedStatusFeed {
     }
     associations.observe(event)
     // Mutate in place with a revision counter so a single rename never clones tens of thousands of entries.
-    if (applyAgentSessionConversationNames(names, event)) {
+    if (applyAgentSessionConversationNames(names, event, noteMovedChat)) {
       namingRevision += 1
     }
     for (const sessionId of applyAgentSessionStatusEvent(snapshot, event)) {
