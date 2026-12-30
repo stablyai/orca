@@ -86,7 +86,7 @@ export function VoiceVocabularySetting({
         title={t('components.settings.voice.vocabulary.title', 'Vocabulary')}
         description={t(
           'components.settings.voice.vocabulary.description',
-          'Names and code terms to spell your way. Add what the model mishears it as, if it keeps getting it wrong.'
+          'Add names and technical terms. Include common mishearings to improve spelling.'
         )}
       />
       <div className="flex flex-wrap items-center justify-between gap-3">

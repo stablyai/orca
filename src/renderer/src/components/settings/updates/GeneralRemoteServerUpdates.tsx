@@ -11,7 +11,10 @@ import {
   getUpdateCheckClickOptions,
   getUpdateCheckHint
 } from '@/app-shell/updates/update-check-click-options'
-import type { RemoteServerUpdateEntry } from '../../../../../shared/remote-runtime/host-updates/remote-server-update-coordinator'
+import {
+  isRemoteServerBatchUpdatable,
+  type RemoteServerUpdateEntry
+} from '../../../../../shared/remote-runtime/host-updates/remote-server-update-coordinator'
 import type { RemoteServerUpdateCheck } from '@/store/slices/runtime-host-updates/remote-server-updates'
 import type { UpdateCheckOptions } from '../../../../../shared/updater/update-status-types'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
@@ -22,8 +25,12 @@ import { ServerRestartButton } from './ServerRestartButton'
 import { getServerRestartQuestion } from './server-restart-copy'
 import { getRemoteServerUpdatesSearchEntry } from './updates-search'
 import { appStoreActions } from '@/store/actions'
+import { cn } from '@/lib/class-names'
+import { SETTINGS_GROUP_SCROLL_ROW_LIMIT } from '../section-layout/SettingsGroup'
 
-const isEligible = (entry: RemoteServerUpdateEntry): boolean =>
+// A row held for terminals is left out of Update all and offers its own Update anyway.
+const isEligible = isRemoteServerBatchUpdatable
+const isRowUpdatable = (entry: RemoteServerUpdateEntry): boolean =>
   entry.phase === 'available' || entry.phase === 'failed'
 
 type Snapshot =
@@ -129,11 +136,19 @@ export function GeneralRemoteServerUpdates({
     !busy &&
     (snapshot.phase === 'failed' || (snapshot.phase === 'ready' && !authorizedCheck))
   const targetsOf = (serverId: string | null): RemoteServerUpdateEntry[] =>
-    serverId === null ? eligible : eligible.filter((entry) => entry.environmentId === serverId)
+    serverId === null
+      ? eligible
+      : entries.filter((entry) => isRowUpdatable(entry) && entry.environmentId === serverId)
   const keyOf = (servers: RemoteServerUpdateEntry[]): string =>
-    servers.map((entry) => entry.environmentId).join('\n')
-  // The question is bound to the servers it named: if that set changes, an update starts, the
-  // list folds, or its check fails, it reverts unanswered and never re-arms by itself.
+    JSON.stringify(
+      servers.map(({ environmentId, runtimeId, targetVersion, updateAnyway }) => [
+        environmentId,
+        runtimeId,
+        targetVersion,
+        updateAnyway
+      ])
+    )
+  // A refresh changing the server, build or warning invalidates a pending confirmation.
   if (
     armed &&
     (armed.key !== keyOf(targetsOf(armed.serverId)) ||
@@ -197,14 +212,17 @@ export function GeneralRemoteServerUpdates({
     setArmed({ serverId, key: keyOf(targetsOf(serverId)) })
   }
   const confirm = (serverId: string | null): void => {
-    const ids = targetsOf(serverId).map((entry) => entry.environmentId)
+    const targets = targetsOf(serverId)
+    const ids = targets.map((entry) => entry.environmentId)
     if (busy || !authorizedCheck || ids.length === 0) {
       return
     }
+    // Consent to update past live terminals is per row, never from Update all.
+    const updateAnyway = serverId !== null && Boolean(targets[0].updateAnyway)
     setArmed(null)
     // The armed button disappears as soon as its servers become queued.
     focusServers()
-    void start(ids, authorizedCheck)
+    void start(ids, authorizedCheck, updateAnyway ? { updateAnyway: true } : undefined)
   }
   // Opening re-checks on the default track, as the dialog did, so targets and live-session
   // counts are never a stale snapshot from an earlier (possibly modifier) check.
@@ -239,6 +257,7 @@ export function GeneralRemoteServerUpdates({
       type="button"
       variant="outline"
       size="sm"
+      className="h-7"
       title={getUpdateCheckHint()}
       disabled={busy}
       onClick={(event) => {
@@ -265,7 +284,7 @@ export function GeneralRemoteServerUpdates({
               type="button"
               variant="ghost-muted"
               size="icon-sm"
-              className="@max-xs/about-row:hidden"
+              className="size-7 @max-xs/about-row:hidden"
               aria-label={checkLabel}
               disabled={busy}
               onClick={check}
@@ -385,8 +404,14 @@ export function GeneralRemoteServerUpdates({
           </div>
         }
       >
-        {/* Scrolls inside the card; reaches 3px past the rows so right-edge focus rings aren't clipped. */}
-        <div className="-me-[3px] max-h-60 divide-y divide-border overflow-x-hidden overflow-y-auto overscroll-contain pe-[3px] scrollbar-sleek scroll-py-2">
+        {/* Past five servers scrolls in the card; reaches 3px past the rows so right-edge focus rings aren't clipped. */}
+        <div
+          className={cn(
+            '-me-[3px] divide-y divide-border overflow-x-hidden overflow-y-auto overscroll-contain pe-[3px] scrollbar-sleek scroll-py-2',
+            entries.length > SETTINGS_GROUP_SCROLL_ROW_LIMIT &&
+              'max-h-[19rem] scrollbar-sleek-persistent'
+          )}
+        >
           {open
             ? entries.map((entry) => (
                 <RemoteServerAboutRow

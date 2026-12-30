@@ -16,9 +16,10 @@ import { normalizeSearchFileMatchCount } from '../../../../../../shared/file-sea
 import { getSearchMatchPreviewParts } from '../content-search/search-match-preview'
 import { FileExplorerRowContextMenu } from '../panel/file-explorer-row-context-menu'
 import { isFileExplorerSecondaryClick } from '../selection/file-explorer-selection'
-import type { TreeNode } from '../tree/file-explorer-types'
+import type { TreeNode } from '@/lib/files/explorer/file-explorer-types'
 import type { NameMatchRowActions } from './use-name-match-row-actions'
 import type { NameMatch } from './name-match-results'
+import { HighlightedName } from './HighlightedName'
 import { formatFileOptionAriaLabel } from './combined-search-announcement'
 import {
   formatScopeHeadingPath,
@@ -70,26 +71,6 @@ function CopyPathMenu({
   )
 }
 
-function HighlightedName({ match }: { match: NameMatch }): React.JSX.Element {
-  const parts: React.ReactNode[] = []
-  let cursor = 0
-  for (const [start, end] of match.ranges) {
-    if (start > cursor) {
-      parts.push(match.name.slice(cursor, start))
-    }
-    parts.push(
-      <mark key={start} className="rounded-[2px] bg-annotation-highlight/30 px-0 text-foreground">
-        {match.name.slice(start, end)}
-      </mark>
-    )
-    cursor = end
-  }
-  if (cursor < match.name.length) {
-    parts.push(match.name.slice(cursor))
-  }
-  return <>{parts}</>
-}
-
 export const CombinedSearchRowView = React.memo(function CombinedSearchRowView({
   row,
   index,
@@ -100,7 +81,7 @@ export const CombinedSearchRowView = React.memo(function CombinedSearchRowView({
   rowActions,
   toNode,
   workspaceId,
-  onMenuClosed
+  onFocusLost
 }: {
   row: CombinedSearchRow
   index: number
@@ -111,7 +92,7 @@ export const CombinedSearchRowView = React.memo(function CombinedSearchRowView({
   rowActions: NameMatchRowActions
   toNode: ToNode
   workspaceId: string | null
-  onMenuClosed: () => void
+  onFocusLost: () => void
 }): React.JSX.Element | null {
   const t = useTranslate()
   const copyPathLabel = t('auto.components.right.sidebar.SearchResultItems.3596b9668d', 'Copy Path')
@@ -169,6 +150,8 @@ export const CombinedSearchRowView = React.memo(function CombinedSearchRowView({
           title={row.match.relativePath}
           className={cn(optionClassName(active), 'h-6 gap-1.5')}
           draggable={node !== null}
+          // preventDefault here would also cancel the drag, so let focus go and hand it back.
+          onMouseDown={node ? (event) => event.button === 0 && onFocusLost() : keepFieldFocus}
           onDragStart={node ? (event) => rowActions.dragStart(event, node, workspaceId) : undefined}
           onDoubleClick={(event) => activateIfPrimary(event, true)}
         >
@@ -182,7 +165,7 @@ export const CombinedSearchRowView = React.memo(function CombinedSearchRowView({
               row.match.ignored ? 'pr-0.5 italic text-muted-foreground' : 'text-foreground'
             )}
           >
-            <HighlightedName match={row.match} />
+            <HighlightedName name={row.match.name} query={query} />
           </span>
           {row.match.dir ? (
             <span className="min-w-0 flex-1 basis-0 truncate text-2xs text-muted-foreground">
@@ -195,7 +178,7 @@ export const CombinedSearchRowView = React.memo(function CombinedSearchRowView({
         return content
       }
       return (
-        <ContextMenu onOpenChange={(open) => !open && onMenuClosed()}>
+        <ContextMenu onOpenChange={(open) => !open && onFocusLost()}>
           <ContextMenuTrigger asChild>{content}</ContextMenuTrigger>
           <FileExplorerRowContextMenu
             node={node}
@@ -203,7 +186,6 @@ export const CombinedSearchRowView = React.memo(function CombinedSearchRowView({
             deleteShortcutLabel={rowActions.deleteShortcutLabel}
             connectionId={rowActions.connectionId}
             runtimeDownloadContext={rowActions.runtimeDownloadContext}
-            canOpenInOrcaBrowser={rowActions.canOpenInOrcaBrowser(node.path)}
             canCollapseFolderSubtree={false}
             targetDir={dirname(node.path)}
             targetDepth={node.depth}

@@ -14,6 +14,7 @@ export type ClaudeUsageScanState = {
 export type ClaudeUsageSummary = {
   scope: ClaudeUsageScope
   range: ClaudeUsageRange
+  rangeStartDay?: string | null
   sessions: number
   turns: number
   zeroCacheReadTurns: number

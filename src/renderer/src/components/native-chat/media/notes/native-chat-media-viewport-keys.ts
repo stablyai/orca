@@ -1,10 +1,10 @@
-import { IMAGE_VIEWER_ZOOM_STEP } from '@/components/editor/viewer-viewport/image-viewer-zoom'
+import { IMAGE_VIEWER_ZOOM_STEP } from '@/lib/editor/view-state/image-viewer-zoom'
 import type {
   PanZoomCursor,
   PanZoomViewport
 } from '@/components/editor/viewer-viewport/use-pan-zoom-viewport'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
-import { keybindingMatchesInput } from '../../../../../../shared/keybindings/matching-input'
+import { keybindingMatchesInput } from '#shared/keybindings/matching-input'
 import type { NativeChatNoteMark } from './native-chat-media-notes'
 import type { NativeChatNotesEditor } from './use-native-chat-notes-editor'
 
@@ -72,8 +72,15 @@ export function handleNativeChatMediaViewportKey(
     onPlace: (mark: NativeChatNoteMark) => void
   }
 ): boolean {
-  // Keys on a mark (move it) or inside the panel are theirs.
-  if (event.target !== event.currentTarget || event.altKey || event.metaKey || event.ctrlKey) {
+  // A number passes on what it doesn't use itself: its arrows move it, Enter opens it.
+  const onNumber =
+    event.target instanceof HTMLElement && event.target.dataset.nativeChatNote !== undefined
+  if (
+    (event.target !== event.currentTarget && !onNumber) ||
+    event.altKey ||
+    event.metaKey ||
+    event.ctrlKey
+  ) {
     return false
   }
   const arrow = ARROWS[event.key]
@@ -101,46 +108,59 @@ export function handleNativeChatMediaViewportKey(
     panZoom.fit()
     return true
   }
-  if (event.key === 'Enter' && annotating) {
+  if (event.key === 'Enter' && annotating && !onNumber) {
     onPlace({ kind: 'pin', ...nativeChatVisibleMediaCenter(event.currentTarget) })
     return true
   }
   return false
 }
 
-/** Dialog-level Escape unwind: confirm prompt → open note editor → annotate mode → close viewer. */
+/** Whether Escape would finish now: nothing below closes first. */
+export function nativeChatEscapeFinishes(
+  { status, pending, editing, locked }: NativeChatNotesEditor,
+  listOpen: boolean
+): boolean {
+  const asking = status?.kind === 'error' && status.asking
+  // While notes are being added, Escape waits.
+  return !asking && !pending && !editing && !listOpen && !locked
+}
+
+/** Dialog-level Escape unwind: Discard's question → open note (its words are kept) →
+ *  notes list → annotate mode → close viewer. */
 export function handleNativeChatMediaEscape(
   event: KeyboardEvent,
   {
     editor,
     annotating,
-    showPanel,
+    hideList,
     focusMedia,
     finishAnnotating,
     close
   }: {
     editor: Pick<
       NativeChatNotesEditor,
-      'confirm' | 'setConfirm' | 'pending' | 'editing' | 'hasUnadded' | 'closeEditor'
+      'status' | 'setStatus' | 'pending' | 'editing' | 'keepDraft'
     >
     annotating: boolean
-    showPanel: () => void
+    /** Null while the notes list isn't open. */
+    hideList: (() => void) | null
     focusMedia: () => void
     finishAnnotating: () => void
     close: () => void
   }
 ): void {
   event.preventDefault()
-  if (editor.confirm) {
-    editor.setConfirm(null)
+  // Holding Escape to dismiss a note or the list must not also close the viewer.
+  if (event.repeat) {
+    return
+  }
+  if (editor.status?.kind === 'error' && editor.status.asking) {
+    editor.setStatus({ ...editor.status, asking: false })
   } else if (editor.pending || editor.editing) {
-    if (editor.hasUnadded) {
-      showPanel()
-      editor.setConfirm({ reason: 'cancel' })
-    } else {
-      editor.closeEditor()
-      focusMedia()
-    }
+    editor.keepDraft()
+    focusMedia()
+  } else if (hideList) {
+    hideList()
   } else if (annotating) {
     finishAnnotating()
   } else {
@@ -195,7 +215,9 @@ export function handleNativeChatMediaDialogKey(
   const platform = getShortcutPlatform()
   const matches = (binding: string): boolean => keybindingMatchesInput(binding, event, platform)
   if (matches('Mod+Z') || matches('Mod+Shift+Z')) {
-    if (event.shiftKey ? editor.redo() : editor.undo()) {
+    const applied = event.shiftKey ? editor.redo() : editor.undo()
+    // Chromium can otherwise undo typing in a blurred note when history can't move.
+    if (applied || annotating) {
       event.preventDefault()
     }
     return

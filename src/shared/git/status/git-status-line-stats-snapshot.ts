@@ -61,9 +61,18 @@ export function createGitStatusLineStatsSnapshot(
   storedAt: number
 ): CachedLineStats {
   const identity = createInputIdentity(input.head, input.entries)
-  // Preserve late totals on unchanged snapshots, unless a newer result invalidates them.
-  const unchanged = previous?.identity === identity ? previous : undefined
-  const totalIsCurrent = beginSeq >= (unchanged?.branchLineTotalWriteSeq ?? 0)
+  const sameRows = previous?.identity === identity ? previous : undefined
+  const totalIsCurrent = beginSeq >= (sameRows?.branchLineTotalWriteSeq ?? 0)
+  // A hidden panel skips the branch diff. Changed file counts invalidate an older total even at the same paths.
+  const unchanged =
+    sameRows?.branchLineTotalWriteSeq !== undefined &&
+    totalIsCurrent &&
+    input.entries.some(
+      ({ added, removed }, i) =>
+        added !== sameRows.stats[i].added || removed !== sameRows.stats[i].removed
+    )
+      ? undefined
+      : sameRows
   const incomingTotal = totalIsCurrent ? input.branchLineTotal : undefined
   const incomingUnavailable = totalIsCurrent ? input.branchLineTotalUnavailable : undefined
   const branchLineTotal =

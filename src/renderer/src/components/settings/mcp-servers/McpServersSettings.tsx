@@ -5,7 +5,7 @@ import React, { useCallback } from 'react'
 import { Loader2, RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { useSettingsHostLabel } from '../host-scope/use-host-setting'
 import type { McpServerSubPage } from './mcp-server-sub-page'
 import { McpServersPane } from './McpServersPane'
@@ -15,11 +15,13 @@ import { useMcpCapabilityStatus } from './use-mcp-capability-status'
 export function McpServersSettings({
   target,
   subPage,
-  onSubPage
+  onSubPage,
+  onOpenServer
 }: {
   target: RuntimeClientTarget
   subPage: McpServerSubPage | null
   onSubPage: (page: McpServerSubPage | null) => void
+  onOpenServer: (page: McpServerSubPage) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const hostName = useSettingsHostLabel(target)
@@ -101,7 +103,7 @@ export function McpServersSettings({
       target={target}
       hostName={hostName}
       onOpenServer={(id, title, intent) =>
-        onSubPage({ id, title, host, ...(intent?.enterKey ? { enterKey: true } : {}) })
+        onOpenServer({ id, title, host, ...(intent?.enterKey ? { enterKey: true } : {}) })
       }
     />
   )

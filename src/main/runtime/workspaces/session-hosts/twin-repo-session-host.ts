@@ -3,15 +3,15 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
   type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import { WORKSPACE_SESSION_FIELD_OWNERSHIP } from '../../../../shared/workspace-session/workspace-session-host-field-ownership'
+} from '#shared/execution-host/execution-host'
+import type { Repo } from '#shared/repository/repo-types'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
+import { WORKSPACE_SESSION_FIELD_OWNERSHIP } from '#shared/workspace-session/workspace-session-host-field-ownership'
 import {
   contestedPartitionHosts,
   pickPrimaryHostForClaims
-} from '../../../../shared/workspace-session/workspace-session-contested-primary-host'
-import { worktreeWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+} from '#shared/workspace-session/workspace-session-contested-primary-host'
+import { worktreeWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import {
   cachedWorktreeHostId,
@@ -92,11 +92,8 @@ export function resolveTwinRepoSessionHostId(
   }
   const listed = listedHostsForWorktree(cachedWorktrees, worktreeId)
   const saved = [
-    ...new Set<ExecutionHostId>([
-      LOCAL_EXECUTION_HOST_ID,
-      ...(store.getWorkspaceSessionHostIds?.() ?? [])
-    ])
-  ].filter((hostId) => partitionHoldsWorktree(store.getWorkspaceSession?.(hostId), worktreeId))
+    ...new Set<ExecutionHostId>([LOCAL_EXECUTION_HOST_ID, ...store.getWorkspaceSessionHostIds()])
+  ].filter((hostId) => partitionHoldsWorktree(store.getWorkspaceSession(hostId), worktreeId))
   if (saved.length > 0) {
     const savedPrimary = pickPrimaryHostForClaims(saved)
     if (listed.length === 0 || listed.includes(savedPrimary)) {

@@ -1,57 +1,23 @@
 import { useMobileTerminalFitActions } from '../viewport/use-mobile-terminal-fit-actions'
 import { useTerminalPrimarySelectionActions } from '../input/selection/use-terminal-primary-selection-actions'
 import { useTerminalPaneHeaderActions } from '../titles/use-terminal-pane-header-actions'
-import type { TerminalPaneContextController } from './use-terminal-pane-context-actions'
+import type { TerminalPaneGroups } from './terminal-pane-groups'
 
-export function useTerminalPaneMobileActions(controller: TerminalPaneContextController) {
-  const {
-    cwd,
-    expandedPaneIdRef,
-    isVisibleRef,
-    managerRef,
-    paneCwdRef,
-    paneTransportsRef,
-    refreshMobileOverlays,
-    setTerminalError,
-    settingsRef,
-    tabId,
-    toggleExpandPane,
-    worktreeId
-  } = controller
-  const { restorePaneTerminalFit, restoreAllTerminalFits } = useMobileTerminalFitActions({
-    isVisibleRef,
-    managerRef,
-    paneTransportsRef,
-    refreshMobileOverlays,
-    settingsRef
-  })
-  const {
-    terminalShouldHandleMiddleClick,
-    handlePrimarySelectionMiddleMouseDown,
-    handlePrimarySelectionAuxClick
-  } = useTerminalPrimarySelectionActions({
-    managerRef,
-    paneTransportsRef,
-    setTerminalError,
-    settingsRef,
-    tabId
-  })
+export function useTerminalPaneMobileActions(
+  groups: Pick<
+    TerminalPaneGroups,
+    'tabSurface' | 'paneHost' | 'expansion' | 'errors' | 'preferences' | 'expandActions'
+  >
+) {
+  const { restorePaneTerminalFit, restoreAllTerminalFits } = useMobileTerminalFitActions(groups)
+  const { handlePrimarySelectionMiddleMouseDown, handlePrimarySelectionAuxClick } =
+    useTerminalPrimarySelectionActions(groups)
   const { activatePaneTitleInteraction, splitTerminalPaneFromHeader, beginPaneDragFromHeader } =
-    useTerminalPaneHeaderActions({
-      managerRef,
-      paneTransportsRef,
-      paneCwdRef,
-      cwd,
-      worktreeId,
-      tabId,
-      expandedPaneIdRef,
-      toggleExpandPane
-    })
+    useTerminalPaneHeaderActions(groups)
 
   return {
     restorePaneTerminalFit,
     restoreAllTerminalFits,
-    terminalShouldHandleMiddleClick,
     handlePrimarySelectionMiddleMouseDown,
     handlePrimarySelectionAuxClick,
     activatePaneTitleInteraction,
@@ -59,6 +25,3 @@ export function useTerminalPaneMobileActions(controller: TerminalPaneContextCont
     beginPaneDragFromHeader
   }
 }
-
-export type TerminalPaneMobileController = TerminalPaneContextController &
-  ReturnType<typeof useTerminalPaneMobileActions>

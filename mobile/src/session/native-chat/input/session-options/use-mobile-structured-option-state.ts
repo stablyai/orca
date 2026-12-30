@@ -39,6 +39,7 @@ export function useMobileStructuredOptionState(args: {
   sessionId: string | null
   turnId: string | null
   unloadedTurnRevisions: number | undefined
+  onOptionError?: (message: string) => void
 }) {
   const {
     agent,
@@ -139,7 +140,8 @@ export function useMobileStructuredOptionState(args: {
     agent,
     client,
     sessionId,
-    onRevalidate: reread
+    onRevalidate: reread,
+    onSaveFailed: args.onOptionError
   })
   const contextKey = JSON.stringify([agent, sessionId, newLaunch, worktree, fence, connected])
   const contextRef = useRef({ key: contextKey, client })
@@ -158,7 +160,7 @@ export function useMobileStructuredOptionState(args: {
             conversationSupport: {
               sessionId: support.sessionId,
               fence: support.fence,
-              commands: support.result.conversationCommands ?? [],
+              commands: support.result.conversationCommands,
               compactInstructions: support.result.compactInstructions === true,
               forkSupport: support.result.forkSupport,
               contextUsage: support.result.contextUsage,

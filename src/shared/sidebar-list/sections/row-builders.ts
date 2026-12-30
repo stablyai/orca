@@ -1,3 +1,4 @@
+import { getRepoHostIdentity } from '../../repository/repo-host-identity'
 import type { Repo } from '../../repository/repo-types'
 import type { Worktree } from '../../worktree/types'
 import { getWorktreeHostIdentity } from '../../worktree/host-qualified-identity'
@@ -25,6 +26,26 @@ import type {
   Row
 } from '../row-types'
 
+const EMPTY_PENDING_BY_REPO = new Map<string, PendingCreationRef[]>()
+
+export function groupPendingCreationsByRepo(
+  pendingCreations: readonly PendingCreationRef[]
+): ReadonlyMap<string, PendingCreationRef[]> {
+  if (pendingCreations.length === 0) {
+    return EMPTY_PENDING_BY_REPO
+  }
+  const pendingByRepo = new Map<string, PendingCreationRef[]>()
+  for (const creation of pendingCreations) {
+    const list = pendingByRepo.get(creation.repoId)
+    if (list) {
+      list.push(creation)
+    } else {
+      pendingByRepo.set(creation.repoId, [creation])
+    }
+  }
+  return pendingByRepo
+}
+
 export function buildPendingCreationRow(
   creation: PendingCreationRef,
   repoMap: Map<string, Repo>
@@ -43,7 +64,7 @@ export function buildImportedWorktreesCardRow(
 ): ImportedWorktreesCardRow {
   const row: ImportedWorktreesCardRow = {
     type: 'imported-worktrees-card',
-    key: `imported-worktrees-card:repo-group:${candidate.repo.id}`,
+    key: `imported-worktrees-card:repo-group:${getRepoHostIdentity(candidate.repo)}`,
     repo: candidate.repo,
     hiddenWorktrees: candidate.hiddenWorktrees,
     placement: 'repo-group'
@@ -61,7 +82,7 @@ export function buildNewExternalWorktreesInboxRow(
 ): NewExternalWorktreesInboxRow {
   const row: NewExternalWorktreesInboxRow = {
     type: 'new-external-worktrees-inbox',
-    key: `new-external-worktrees-inbox:${candidate.repo.id}`,
+    key: `new-external-worktrees-inbox:${getRepoHostIdentity(candidate.repo)}`,
     repo: candidate.repo,
     inboxWorktrees: candidate.inboxWorktrees
   }
@@ -210,6 +231,10 @@ export function buildFolderWorkspaceRow(
     projectGroup: pair.projectGroup,
     depth: occurrence?.depth ?? 0,
     groupDepth
+  }
+  if (occurrence?.placement === 'pinned') {
+    row.pinnedRowKey = occurrence.key
+    row.key = `folder-workspace:${occurrence.key}`
   }
   if (options?.hostContextLabel) {
     row.hostContextLabel = options.hostContextLabel

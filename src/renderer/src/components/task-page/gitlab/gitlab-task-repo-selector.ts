@@ -11,3 +11,7 @@ export function gitLabTaskRepoSelector(repo: Repo): GitLabDialogRepoSelector {
     repoOwnerExecutionHostId: getRepoExecutionHostId(repo)
   }
 }
+
+export function gitLabRepoKey(id: string, host: string): string {
+  return JSON.stringify([host, id])
+}

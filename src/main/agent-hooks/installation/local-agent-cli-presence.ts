@@ -16,21 +16,21 @@ import {
 import { mapWithConcurrency } from '../../../shared/concurrency/map-with-concurrency'
 import { normalizePathEntry } from '../../../shared/shell/command-resolution/node-cli-command-resolution'
 import { isRunnableCommandAsync } from '../../../shared/shell/command-resolution/cli-fs-reads'
-import {
-  hydrateShellPath,
-  mergePathSegments
-} from '../../startup/shell-environment/hydrate-shell-path'
+import { hydrateShellPath, mergePathSegments } from '../../shell-environment/hydrate-shell-path'
 import { mergePersistedWindowsPathAsync } from '../../pty/environment/windows-environment-path'
-import { resolvePathEnvKey } from '../../pty/environment/windows-path-segment-merge'
+import {
+  createWindowsAppPathSnapshot,
+  readWindowsDiscoveryPath
+} from '../../pty/environment/windows-app-path'
 import {
   isUnderWindowsDriveMount,
-  readGuestWindowsDriveMounts
+  readGuestWindowsDriveMountsAsync
 } from '../../wsl/filesystem/wsl-guest-windows-drive-path'
 
 export type LocalCliPresenceState = 'found' | 'missing' | 'unknown'
 type LocalCliPresence =
   | { state: 'found'; executablePath: string }
-  | { state: Exclude<LocalCliPresenceState, 'found'> }
+  | { state: Exclude<LocalCliPresenceState, 'found'>; executablePath?: undefined }
 export type LocalCliPresenceByAgent<K extends string = AgentHookTarget> = Partial<
   Record<K, LocalCliPresence>
 >
@@ -57,7 +57,10 @@ type DetectOptions = {
   guestWindowsDriveMounts?: readonly string[]
 }
 
-type CommandOverrideSettings = Partial<Pick<GlobalSettings, 'agentCmdOverrides'>> | null | undefined
+export type CommandOverrideSettings =
+  | Partial<Pick<GlobalSettings, 'agentCmdOverrides'>>
+  | null
+  | undefined
 
 const DEFAULT_WINDOWS_EXTENSIONS = ['.COM', '.EXE', '.BAT', '.CMD']
 const CANDIDATE_PROBE_CONCURRENCY = 8
@@ -189,9 +192,9 @@ export async function hydrateAgentCliShellPath(
   }
 }
 
-async function resolveSearchPath(
-  options: DetectOptions,
-  platform: NodeJS.Platform
+export async function resolveSearchPath(
+  options: Pick<DetectOptions, 'pathEnv'> = {},
+  platform: NodeJS.Platform = process.platform
 ): Promise<string> {
   if (options.pathEnv !== undefined) {
     return options.pathEnv
@@ -200,7 +203,7 @@ async function resolveSearchPath(
     return process.env.PATH ?? ''
   }
   // Why: terminals launch with the registry PATH, so a CLI installed after Orca started runs in a pane but stays invisible to the inherited PATH (#17672).
-  const env = { ...process.env }
+  const env = createWindowsAppPathSnapshot(process.env)
   try {
     await mergePersistedWindowsPathAsync(env)
   } catch (error) {
@@ -209,7 +212,7 @@ async function resolveSearchPath(
       error
     )
   }
-  return env[resolvePathEnvKey(env, platform)] ?? ''
+  return readWindowsDiscoveryPath(env, platform) ?? ''
 }
 
 export async function detectLocalManagedAgentCliPresence<K extends string = AgentHookTarget>(
@@ -220,7 +223,7 @@ export async function detectLocalManagedAgentCliPresence<K extends string = Agen
   await maybeHydrateShellPath(options)
   const platform = options.platform ?? process.platform
   const delimiter = options.pathDelimiter ?? pathApiForPlatform(platform).delimiter
-  const guestMounts = options.guestWindowsDriveMounts ?? readGuestWindowsDriveMounts()
+  const guestMounts = options.guestWindowsDriveMounts ?? (await readGuestWindowsDriveMountsAsync())
   const dirs = pathEntries(await resolveSearchPath(options, platform), delimiter, platform).filter(
     (dir) => !isUnderWindowsDriveMount(dir, guestMounts)
   )

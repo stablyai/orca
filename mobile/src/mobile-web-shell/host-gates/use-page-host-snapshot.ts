@@ -1,3 +1,4 @@
+import { pairedPeerFingerprint } from '../../transport/encryption/paired-peer-fingerprint'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { loadHosts } from '../../host-catalog/host-store'
 import type { BridgeInitHost } from '../bridge/protocol/bridge-envelope'
@@ -10,6 +11,7 @@ import {
 } from '../../storage/mirrored-storage-keys'
 import {
   isHostWorkspaceStorageKey,
+  isPageStorageKey,
   isPageStorageKeyForRoute,
   pageStorageEntriesForInit,
   pageStorageKeysForRoute,
@@ -73,6 +75,7 @@ export function usePageHostSnapshot(
             ? {
                 host: {
                   id: found.id,
+                  pairedPeerFingerprint: pairedPeerFingerprint(found.publicKeyB64),
                   name: found.name,
                   ...(found.personalName !== undefined ? { personalName: found.personalName } : {}),
                   ...(found.lastKnownMachineName !== undefined
@@ -121,7 +124,7 @@ export function usePageHostSnapshot(
 
   const readWorkspaceKey = useCallback(
     async (key: string): Promise<string | null> => {
-      if (!hostArea || !isHostWorkspaceStorageKey(key, hostId)) {
+      if (!hostArea || !isPageStorageKey(key) || !isHostWorkspaceStorageKey(key, hostId)) {
         throw new Error('this page may not read that key')
       }
       // Update the map before async persistence so init sees shell-side writes immediately.
@@ -141,7 +144,7 @@ export function usePageHostSnapshot(
       if (dropped.length > 0) {
         console.warn('[web-shell] a stored value is too large for the page', { keys: dropped })
       }
-      // Tell the page which oversized values are missing so it cannot replace unseen contents (ruling 33.6).
+      // Tell the page which oversized values are missing so it cannot replace unseen contents.
       return { storage: entries, storageOversize: oversize }
     }, [hostId, routePathname]),
     refreshStorage,

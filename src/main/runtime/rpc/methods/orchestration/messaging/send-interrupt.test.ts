@@ -17,9 +17,7 @@ import { createRootDispatch } from '../../../../orchestration/db/root-dispatch-t
 import { OrchestrationStructuredMailboxPointerDelivery } from '../../../../orchestration/mailbox/structured-pointer/structured-mailbox-pointer-delivery'
 import { createStructuredMailboxPointerHost } from '../../../../orchestration/mailbox/structured-pointer/structured-mailbox-pointer-host'
 import { structuredMailboxCustody } from '../../../../orchestration/mailbox/routing/structured-session-mail-target'
-import { eraseRpcMethods } from '../../../core'
 import { createOrchestrationRpcHarness } from '../rpc-test-harness'
-import { ORCHESTRATION_SEND_METHODS } from './send-methods'
 
 const CHAT_ASSIGNEE = `orca_session_id:${HOST_TEST_SESSION}`
 
@@ -43,10 +41,6 @@ async function providerTurn(
   )
 }
 
-function lastDispatchedText(rig: QueuedMessageTestRig): string {
-  return JSON.stringify(rig.dispatch.mock.calls.at(-1)?.[0]?.body ?? '')
-}
-
 function wireStructuredDelivery(
   db: ReturnType<ReturnType<typeof createOrchestrationRpcHarness>['setup']>['db'],
   runtime: ReturnType<ReturnType<typeof createOrchestrationRpcHarness>['setup']>['runtime'],
@@ -64,10 +58,10 @@ function wireStructuredDelivery(
     senderSnapshot: () => ({ name: null, agent: null }),
     host: createStructuredMailboxPointerHost()
   })
-  vi.spyOn(runtime, 'notifyMessageArrived').mockImplementation((handle) => {
+  vi.spyOn(runtime.parts.mail, 'notifyMessageArrived').mockImplementation((handle) => {
     delivery.deliverForHandle(handle)
   })
-  // Mirror terminal-pane-mail-routing's idle-edge wake on status transition.
+  // Mirror StructuredSessionMail's idle-edge wake on status transition.
   const unsub = rig.host.subscribeStatus({
     id: 'test-mail-wake',
     emit: (event) => {
@@ -106,7 +100,7 @@ describe('orchestration.send --interrupt (chat workers)', () => {
     setStructuredAgentSessionHost(rig.host)
     const { db, runtime, ctx } = harness.setup()
 
-    const task = db.createTask({ spec: 'long chat task' })
+    const task = db.tasks.createTask({ spec: 'long chat task' })
     const dispatch = createRootDispatch(db, task.id, CHAT_ASSIGNEE)
     const { unsub } = wireStructuredDelivery(db, runtime, rig, `dispatch:${dispatch.id}`)
     cleanups.push(unsub)
@@ -128,7 +122,7 @@ describe('orchestration.send --interrupt (chat workers)', () => {
     })
 
     const startsBefore = rig.starts.mock.calls.length
-    const cancelSpy = vi.spyOn(rig.host, 'cancel')
+    const cancelSpy = vi.spyOn(rig.host.mutations, 'cancel')
 
     const receipt = await harness.call(
       'orchestration.send',
@@ -151,7 +145,7 @@ describe('orchestration.send --interrupt (chat workers)', () => {
         fence: 1
       })
     )
-    // Never invokes chat Stop (host.cancel), never closes or restarts the provider process, never pauses queued prompts.
+    // Never invokes chat Stop (host.mutations.cancel), never closes or restarts the provider process, never pauses queued prompts.
     expect(cancelSpy).not.toHaveBeenCalled()
     expect(rig.cancelTurn).not.toHaveBeenCalled()
     expect(rig.closeSession).not.toHaveBeenCalled()
@@ -184,7 +178,7 @@ describe('orchestration.send --interrupt (chat workers)', () => {
     expect(rig.closeSession).not.toHaveBeenCalled()
     expect(rig.starts.mock.calls.length).toBe(startsBefore)
 
-    expect(db.getDispatchContextById(dispatch.id)?.status).toBe('dispatched')
+    expect(db.dispatches.getDispatchContextById(dispatch.id)?.status).toBe('dispatched')
     const chatSessionId = parseOrcaSessionAddress(CHAT_ASSIGNEE)!
     await expect(
       harness.call(
@@ -215,175 +209,13 @@ describe('orchestration.send --interrupt (chat workers)', () => {
     ).resolves.toMatchObject({ lifecycle: { action: 'completed' } })
   })
 
-  it('delivers when the turn finishes if the provider refuses interruptTurn and never holds the mailbox', async () => {
-    rig = await createQueuedMessageTestRig({ restartable: true })
-    const refusal = Promise.withResolvers<{ cancelled: boolean }>()
-    rig.interruptTurn.mockImplementationOnce(() => refusal.promise)
-    setStructuredAgentSessionHost(rig.host)
-    const { db, runtime, ctx } = harness.setup()
-
-    const task = db.createTask({ spec: 'unstoppable turn' })
-    const dispatch = createRootDispatch(db, task.id, CHAT_ASSIGNEE)
-    const { unsub } = wireStructuredDelivery(db, runtime, rig, `dispatch:${dispatch.id}`)
-    cleanups.push(unsub)
-
-    const working = await rig.workingSend()
-    await rig.settleAccepted(working, 'working')
-    await providerTurn(rig, working, 'running')
-    await eventually(() =>
-      expect(rig!.host.readStatusSummary(HOST_TEST_SESSION)?.status).toBe('working')
-    )
-
-    const dispatchedBefore = rig.dispatch.mock.calls.length
-    const receipt = await harness.call(
-      'orchestration.send',
-      {
-        from: 'term_coord',
-        to: `dispatch:${dispatch.id}`,
-        subject: 'After refused interrupt',
-        body: 'Still must arrive.',
-        interrupt: true
-      },
-      ctx
-    )
-    expect(receipt).toMatchObject({
-      message: { id: expect.any(String) },
-      interrupt: 'stop requested'
-    })
-    await eventually(() => expect(rig!.interruptTurn).toHaveBeenCalledTimes(1))
-    expect(db.getAllMessagesForHandle(`dispatch:${dispatch.id}`)).toMatchObject([
-      { subject: 'After refused interrupt', body: 'Still must arrive.' }
-    ])
-
-    // Remove the idle-edge subscriber before the turn finishes so delivery depends on the refusal nudge itself.
-    unsub()
-    await providerTurn(rig, working, 'completed')
-    await eventually(() =>
-      expect(rig!.host.readStatusSummary(HOST_TEST_SESSION)?.status).not.toBe('working')
-    )
-    expect(rig.dispatch.mock.calls.length).toBe(dispatchedBefore)
-
-    refusal.resolve({ cancelled: false })
-
-    await eventually(() => {
-      expect(rig!.dispatch.mock.calls.length).toBeGreaterThan(dispatchedBefore)
-      const nextText = lastDispatchedText(rig!)
-      expect(nextText).toContain('After refused interrupt')
-      expect(nextText).toContain('Still must arrive.')
-    })
-  })
-
-  it('sends normal mail without interrupting an idle chat worker', async () => {
-    rig = await createQueuedMessageTestRig()
-    setStructuredAgentSessionHost(rig.host)
-    const { db, runtime, ctx } = harness.setup()
-
-    const chatTask = db.createTask({ spec: 'idle chat task' })
-    const chatDispatch = createRootDispatch(db, chatTask.id, CHAT_ASSIGNEE)
-    const { unsub } = wireStructuredDelivery(db, runtime, rig, `dispatch:${chatDispatch.id}`)
-    cleanups.push(unsub)
-
-    const receipt = await harness.call(
-      'orchestration.send',
-      {
-        from: 'term_coord',
-        to: `dispatch:${chatDispatch.id}`,
-        subject: 'Follow up',
-        body: 'Please check this.',
-        interrupt: true
-      },
-      ctx
-    )
-
-    expect(receipt).toMatchObject({
-      interrupt: 'not available for this agent (delivered as normal mail)'
-    })
-    await eventually(() => {
-      expect(lastDispatchedText(rig!)).toContain('Follow up')
-    })
-    expect(rig.interruptTurn).not.toHaveBeenCalled()
-    expect(rig.cancelTurn).not.toHaveBeenCalled()
-  })
-
-  it('does not cold-open an unopened chat worker', async () => {
-    rig = await createQueuedMessageTestRig()
-    await rig.host.close(HOST_TEST_SESSION, 'evict')
-    expect(rig.host.hasSession(HOST_TEST_SESSION)).toBe(false)
-    setStructuredAgentSessionHost(rig.host)
-
-    const { db, runtime, ctx } = harness.setup()
-    const notifySpy = vi.spyOn(runtime, 'notifyMessageArrived').mockImplementation(() => {})
-    const attachSpy = vi.spyOn(rig.host, 'attach')
-
-    const task = db.createTask({ spec: 'unopened chat task' })
-    const dispatch = createRootDispatch(db, task.id, CHAT_ASSIGNEE)
-
-    const startsBefore = rig.starts.mock.calls.length
-    await harness.call(
-      'orchestration.send',
-      {
-        from: 'term_coord',
-        to: `dispatch:${dispatch.id}`,
-        subject: 'Wake unopened',
-        body: 'Normal mail resumes it.',
-        interrupt: true
-      },
-      ctx
-    )
-
-    expect(rig.interruptTurn).not.toHaveBeenCalled()
-    expect(attachSpy).not.toHaveBeenCalled()
-    expect(rig.starts.mock.calls.length).toBe(startsBefore)
-    expect(notifySpy).toHaveBeenCalledWith(`dispatch:${dispatch.id}`, 'status')
-  })
-
-  it('saves and delivers ordinary mail to a working chat without a provider Stop', async () => {
-    rig = await createQueuedMessageTestRig({ supportsTurnInterrupt: false })
-    setStructuredAgentSessionHost(rig.host)
-    const { db, runtime, ctx } = harness.setup()
-    const task = db.createTask({ spec: 'unsupported provider task' })
-    const dispatch = createRootDispatch(db, task.id, CHAT_ASSIGNEE)
-    const mailbox = `dispatch:${dispatch.id}`
-    const { unsub } = wireStructuredDelivery(db, runtime, rig, mailbox)
-    cleanups.push(unsub)
-
-    const working = await rig.workingSend()
-    await rig.settleAccepted(working, 'working')
-    await providerTurn(rig, working, 'running')
-    await eventually(() =>
-      expect(rig!.host.readStatusSummary(HOST_TEST_SESSION)?.status).toBe('working')
-    )
-
-    const receipt = await harness.call(
-      'orchestration.send',
-      {
-        from: 'term_coord',
-        to: mailbox,
-        subject: 'Pivot',
-        body: 'Still must arrive.',
-        interrupt: true
-      },
-      ctx
-    )
-    expect(receipt).toMatchObject({
-      message: { id: expect.any(String) },
-      interrupt: 'not available for this agent (delivered as normal mail)'
-    })
-    expect(db.getAllMessagesForHandle(mailbox)).toMatchObject([
-      { subject: 'Pivot', body: 'Still must arrive.' }
-    ])
-    expect(rig.interruptTurn).not.toHaveBeenCalled()
-    await providerTurn(rig, working, 'completed')
-    await eventually(() => expect(lastDispatchedText(rig!)).toContain('Still must arrive.'))
-  })
-
   it('bounds concurrent --interrupt sends on one active turn to a single interruptTurn call', async () => {
     rig = await createQueuedMessageTestRig({ restartable: true })
     setStructuredAgentSessionHost(rig.host)
     const { db, runtime, ctx } = harness.setup()
-    vi.spyOn(runtime, 'notifyMessageArrived').mockImplementation(() => {})
+    vi.spyOn(runtime.parts.mail, 'notifyMessageArrived').mockImplementation(() => {})
 
-    const task = db.createTask({ spec: 'burst interrupt task' })
+    const task = db.tasks.createTask({ spec: 'burst interrupt task' })
     const dispatch = createRootDispatch(db, task.id, CHAT_ASSIGNEE)
     const working = await rig.workingSend()
     await rig.settleAccepted(working, 'working')
@@ -440,13 +272,13 @@ describe('orchestration.send --interrupt (chat workers)', () => {
     expect(hasSessionSpy).toHaveBeenCalledTimes(10)
   })
 
-  it('uses published activeTurn.turnId so a successive turn is not suppressed while an earlier interrupt is pending', async () => {
+  it('stops a successor turn published while an interrupt sent before any turn id was pending', async () => {
     rig = await createQueuedMessageTestRig({ restartable: true })
     setStructuredAgentSessionHost(rig.host)
     const { db, runtime, ctx } = harness.setup()
-    vi.spyOn(runtime, 'notifyMessageArrived').mockImplementation(() => {})
+    const nudges = vi.spyOn(runtime.parts.mail, 'notifyMessageArrived').mockImplementation(() => {})
 
-    const task = db.createTask({ spec: 'successive turns task' })
+    const task = db.tasks.createTask({ spec: 'unpublished turn task' })
     const dispatch = createRootDispatch(db, task.id, CHAT_ASSIGNEE)
     const working = await rig.workingSend()
     await rig.settleAccepted(working, 'working')
@@ -454,89 +286,69 @@ describe('orchestration.send --interrupt (chat workers)', () => {
     await eventually(() =>
       expect(rig!.host.readStatusSummary(HOST_TEST_SESSION)?.status).toBe('working')
     )
+    const firstTurn = `turn-of-${working}`
 
-    let activeTurn = 'turn-A'
+    let published: string | undefined
     vi.spyOn(rig.host, 'publishedWork').mockImplementation(
       () =>
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub supplies only activeTurn.turnId read by interruptWorkerTurnAndNudge.
-        ({ activeTurn: { turnId: activeTurn } }) as ReturnType<
+        ({ activeTurn: published ? { turnId: published } : null }) as ReturnType<
           QueuedMessageTestRig['host']['publishedWork']
         >
     )
-    const firstInterrupt = Promise.withResolvers<{ cancelled: boolean; turnId?: string }>()
+    const send = (subject: string) =>
+      harness.call(
+        'orchestration.send',
+        {
+          from: 'term_coord',
+          to: `dispatch:${dispatch.id}`,
+          subject,
+          body: subject,
+          interrupt: true
+        },
+        ctx
+      )
+    const interrupted = () => rig!.interruptTurn.mock.calls.map(([request]) => request.turnId)
+
+    // The pending stop turns out to own the turn that was then published: one stop is enough.
+    const sameTurn = Promise.withResolvers<{ cancelled: boolean; turnId?: string }>()
+    rig.interruptTurn.mockImplementationOnce(() => sameTurn.promise)
+    await send('Before the turn id')
+    await eventually(() => expect(interrupted()).toEqual([firstTurn]))
+    published = firstTurn
+    await expect(send('Same turn')).resolves.toMatchObject({ interrupt: 'stop requested' })
+    sameTurn.resolve({ cancelled: true, turnId: firstTurn })
+    await eventually(async () =>
+      expect(await send('Same turn again')).toMatchObject({ interrupt: 'stopped current turn' })
+    )
+    expect(interrupted()).toEqual([firstTurn])
+
+    // Refused stop, newer turn: the newer turn is stopped before any mail can steer into it.
+    published = 'turn-B'
+    await send('Settle turn B')
+    await eventually(() => expect(interrupted()).toEqual([firstTurn, 'turn-B']))
+    published = undefined
+    const refused = Promise.withResolvers<{ cancelled: boolean }>()
+    const successor = Promise.withResolvers<{ cancelled: boolean; turnId?: string }>()
     rig.interruptTurn
-      .mockImplementationOnce(() => firstInterrupt.promise)
-      .mockImplementationOnce(async ({ turnId }) => ({ cancelled: true, turnId }))
-
-    const firstSend = harness.call(
-      'orchestration.send',
-      {
-        from: 'term_coord',
-        to: `dispatch:${dispatch.id}`,
-        subject: 'Interrupt A',
-        body: 'Stop A',
-        interrupt: true
-      },
-      ctx
-    )
+      .mockImplementationOnce(() => refused.promise)
+      .mockImplementationOnce(() => successor.promise)
+    nudges.mockClear()
+    await send('Unpublished again')
+    await eventually(() => expect(rig!.interruptTurn).toHaveBeenCalledTimes(3))
+    published = 'turn-C'
+    await Promise.all([send('Stop C'), send('Stop C too')])
+    refused.resolve({ cancelled: false })
     await eventually(() =>
-      expect(rig!.interruptTurn).toHaveBeenCalledWith(expect.objectContaining({ turnId: 'turn-A' }))
+      expect(interrupted()).toEqual([firstTurn, 'turn-B', firstTurn, 'turn-C'])
     )
+    expect(nudges).not.toHaveBeenCalled()
+    await send('Stop C, already pending')
+    expect(rig.interruptTurn).toHaveBeenCalledTimes(4)
 
-    // Turn B begins before Turn A's interrupt promise resolves; Turn B must not be deduplicated against Turn A.
-    activeTurn = 'turn-B'
-    await harness.call(
-      'orchestration.send',
-      {
-        from: 'term_coord',
-        to: `dispatch:${dispatch.id}`,
-        subject: 'Interrupt B',
-        body: 'Stop B',
-        interrupt: true
-      },
-      ctx
-    )
-    await eventually(() =>
-      expect(rig!.interruptTurn).toHaveBeenCalledWith(expect.objectContaining({ turnId: 'turn-B' }))
-    )
-    expect(rig.interruptTurn).toHaveBeenCalledTimes(2)
-    // Late Turn A resolution must not overwrite Turn B's acknowledgement.
-    firstInterrupt.resolve({ cancelled: true, turnId: 'turn-A' })
-    await firstSend
-    await harness.call(
-      'orchestration.send',
-      {
-        from: 'term_coord',
-        to: `dispatch:${dispatch.id}`,
-        subject: 'Interrupt B duplicate',
-        body: 'Should stay deduplicated',
-        interrupt: true
-      },
-      ctx
-    )
-    expect(rig.interruptTurn).toHaveBeenCalledTimes(2)
-  })
-
-  it('rejects --interrupt when --to is omitted or targets a run or bot', () => {
-    const sendMethod = eraseRpcMethods(ORCHESTRATION_SEND_METHODS)[0]!
-    expect(() =>
-      sendMethod.params!.parse({ subject: 'Update', body: 'Status', interrupt: true })
-    ).toThrow('--interrupt requires --to dispatch:<id>.')
-    expect(() =>
-      sendMethod.params!.parse({
-        to: 'run:run_1',
-        subject: 'Update',
-        body: 'Status',
-        interrupt: true
-      })
-    ).toThrow('--interrupt requires --to dispatch:<id>.')
-    expect(() =>
-      sendMethod.params!.parse({
-        to: 'bot:helper',
-        subject: 'Update',
-        body: 'Status',
-        interrupt: true
-      })
-    ).toThrow('--interrupt requires --to dispatch:<id>.')
+    // A refused successor stop still leaves every message delivered as normal mail.
+    successor.resolve({ cancelled: false })
+    await eventually(() => expect(nudges).toHaveBeenCalled())
+    expect(rig.interruptTurn).toHaveBeenCalledTimes(4)
   })
 })

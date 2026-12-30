@@ -2,6 +2,7 @@
 // sender's island can show the work running in the chat it handed work to. Written in the mail's own
 // savepoint; bot handoffs from before this existed are backfilled once, in bounded pages.
 import type { OrchestrationDb } from '../db/orchestration-db'
+import { ORCA_SESSION_ADDRESS_PREFIX } from '#shared/agent-session/identity/orca-session-address-prefix'
 import { parseOrcaSessionAddress } from '../../../../shared/agent-session/identity/orca-session-address'
 import { currentRunCoordinatorOrcaSessionId } from '../db/runs/run-coordinator-orca-session'
 import { workerSeatGrabSql } from '../db/runs/run-coordinator-mail-routing'
@@ -10,7 +11,7 @@ import { exposeUtcTimestamp } from '../db/utc-timestamp'
 import { readAgentSessionRecordStore } from '../addressing/session-lineage/structured-session-lineage'
 import { workerDockSourceOfSession } from './worker-dock-source'
 
-/** A worker counts for a handoff when it was created no later than this long after the newest one. */
+/** How long after its newest handoff a relation keeps the sender's island watching. */
 export const WORKER_DOCK_RELATION_WINDOW_MS = 24 * 60 * 60_000
 /** A relation this old goes, unless a worker it counts still runs. */
 export const WORKER_DOCK_RELATION_RETENTION_MS = 30 * 24 * 60 * 60_000
@@ -18,21 +19,17 @@ const PRUNE_EVERY_MS = 60 * 60_000
 /** Earlier bot requests read per backfill page, newest first; each page commits on its own. */
 export const WORKER_DOCK_BACKFILL_PAGE = 500
 
-/** The newest a relation's worker may have been created to count: a day after its newest handoff,
- *  or when that handoff's work ended (`bot_request_outcomes.ended_at`), whichever is first. */
-export const workerDockRelationCountsUntilSql = (relation: string, endedAt: string) =>
-  `min(${relation}.last_at + ${WORKER_DOCK_RELATION_WINDOW_MS},
-       COALESCE(unixepoch(${endedAt}) * 1000, ${relation}.last_at + ${WORKER_DOCK_RELATION_WINDOW_MS}))`
+/** Whether a Dispatch was started for a handoff mail of the relation's sender. */
+export const workerDockHandedOverSql = (relation: string, dispatch: string) =>
+  `EXISTS (SELECT 1 FROM messages handoff WHERE handoff.id = ${dispatch}.handoff_message_id
+     AND handoff.from_handle = '${ORCA_SESSION_ADDRESS_PREFIX}' || ${relation}.source)`
 
-/** Running workers of a relation's target that the relation counts (rules 1 and 3; aging is JS's). */
+/** Running workers of a relation's target that the relation counts (before aging, which is JS's). */
 export const workerDockRelationWorkersSql = (relation: string) => `
-  SELECT f.dispatch_id, f.state, f.changed_at FROM worker_dock_facts f INDEXED BY worker_dock_source_state_time
-  JOIN worker_dispatches w ON w.dispatch_id = f.dispatch_id
+  SELECT f.dispatch_id FROM worker_dock_facts f INDEXED BY worker_dock_source_state_time
+  JOIN dispatch_contexts c ON c.id = f.dispatch_id
   WHERE f.source = ${relation}.target AND f.state IN ('starting', 'ready', 'stopping')
-    AND unixepoch(w.created_at) * 1000 <= ${workerDockRelationCountsUntilSql(
-      relation,
-      `(SELECT o.ended_at FROM bot_request_outcomes o WHERE o.message_id = ${relation}.message_id)`
-    )}`
+    AND ${workerDockHandedOverSql(relation, 'c')}`
 
 export type WorkerDockDelegationMail = {
   from: string
@@ -62,21 +59,21 @@ function root(sessionId: string | null | undefined): string | null {
 }
 
 /** The chat a stored recipient names: a session, a Dispatch's assignee, or a local Run's coordinator. */
-function storedRecipient(db: OrchestrationDb, to: string): string | null {
+export function storedRecipient(db: OrchestrationDb, to: string): string | null {
   const session = parseOrcaSessionAddress(to)
   if (session) {
     return session
   }
   if (to.startsWith('dispatch:')) {
     const id = to.slice('dispatch:'.length)
-    return db.getFederatedDispatch(id)
+    return db.federatedDispatches.getFederatedDispatch(id)
       ? null
-      : (db.getDispatchContextById(id)?.assignee_orca_session_id ?? null)
+      : (db.dispatches.getDispatchContextById(id)?.assignee_orca_session_id ?? null)
   }
   if (!to.startsWith('run:')) {
     return null
   }
-  const run = db.getRun(to.slice('run:'.length))
+  const run = db.runs.getRun(to.slice('run:'.length))
   if (!run || run.legacy || run.home_database !== 'this_database') {
     return null
   }
@@ -117,6 +114,24 @@ function upsert(
     .run(source, target, at, messageId)
   // An older repeat of a pair leaves the newer relation as it was: nothing for anyone to re-read.
   return Number(written.changes) > 0
+}
+
+/** Records that a chat starts a worker for a handoff, in the start's own transaction. The pair can be
+ *  missing: pruned since, or the handoff moved to a Home Chat that replaced the one it was sent to. */
+export function recordHandoffWorker(
+  db: OrchestrationDb,
+  handoffMessageId: string | null,
+  startedBy: string | null
+): void {
+  const handoff = handoffMessageId ? db.inbox.getMessageById(handoffMessageId) : undefined
+  const source = handoff && root(parseOrcaSessionAddress(handoff.from_handle))
+  const target = root(startedBy)
+  if (handoff && source && target && source !== target) {
+    const at = Date.parse(exposeUtcTimestamp(handoff.created_at) ?? '')
+    upsert(db, source, target, at || 0, handoff.id)
+    // However old the handoff is, its sender's island looks again.
+    db.workerDockSources?.invalidate(source)
+  }
 }
 
 const pruned = new WeakMap<OrchestrationDb, Map<string, number>>()

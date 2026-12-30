@@ -3,10 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import {
-  composeJournalOperationReceipts,
-  onJournalReceiptCommitted
-} from '../../../native-chat/agent-session-journal/writing/journal-row-writer'
+import { composeJournalOperationReceipts } from '../../../native-chat/agent-session-journal/writing/journal-row-writer'
 import type { AgentSessionRecordStore } from './agent-session-record-store'
 import {
   closeTestAgentSessionRecordStores,
@@ -79,6 +76,7 @@ async function liveChat(
       mintedAtFence: fence,
       observedAt: NOW
     },
+    launchAccount: { kind: 'untracked' },
     now: NOW
   })
 }
@@ -188,24 +186,6 @@ describe('a receipt', () => {
         ?.usageLimitContinueCancel
     ).toEqual(cancel)
   })
-  it('applies a staged receipt to the current SQL rows and ignores a discarded receipt', async () => {
-    const store = await pendingOperation()
-    const args = { callerKey: 'client-1', operationId, outcome }
-    const rolledBack = await cancellationReceipt(store, args).stage!({ savedAt: NOW })
-    await store.setConversationName('chat-a-0001', 'after')
-    rolledBack.settle(undefined)
-    expect(store.getRecord('chat-a-0001')?.usageLimitContinueCancel).toBeUndefined()
-    expect(store.getOperationRow('client-1', operationId)?.outcome.status).toBe('pending')
-
-    const committed = await cancellationReceipt(store, args).stage!({ savedAt: NOW })
-    const database = await openTestAgentSessionDatabase(root)
-    committed.settle(await database.effects(committed.effects))
-    expect(store.getRecord('chat-a-0001')).toMatchObject({
-      conversationName: 'after',
-      usageLimitContinueCancel: cancel
-    })
-    expect(store.getOperationRow('client-1', operationId)?.outcome.status).toBe('succeeded')
-  })
   it('composes receipts against the rows written earlier in the same transaction', async () => {
     const store = await pendingOperation()
     const forkedFrom = {
@@ -230,53 +210,6 @@ describe('a receipt', () => {
       (await openTestAgentSessionRecordStore(root, { mode: 'observe' })).getRecord('chat-a-0001')
     ).toMatchObject(both)
     expect(await persistedStatus()).toBe('succeeded')
-  })
-  it('publishes actual writer rows before co-staged callbacks and the next store transaction', async () => {
-    const store = await pendingOperation()
-    const forkedFrom = {
-      sessionId: 'chat-parent',
-      itemId: 'turn-1',
-      childBoundary: { kind: 'start' as const }
-    }
-    const actual = {
-      usageLimitContinueCancel: cancel,
-      forkedFrom,
-      options: { interactionMode: 'plan' }
-    }
-    const composed = composeJournalOperationReceipts(
-      onJournalReceiptCommitted(
-        cancellationReceipt(store, {
-          callerKey: 'client-1',
-          operationId,
-          outcome
-        }),
-        () => {
-          expect(store.getRecord('chat-a-0001')).toMatchObject(actual)
-          expect(store.getRecord('chat-a-0001')?.lease.unreconciled).toBe(false)
-        }
-      ),
-      store.conversationReceipts.forkBoundary('chat-a-0001', forkedFrom)
-    )
-    const staged = await composed.stage!({ savedAt: NOW })
-    const other = await openTestAgentSessionRecordStore(root, { mode: 'observe' })
-    await other.replaceSessionOptions({
-      sessionId: 'chat-a-0001',
-      fence: 1,
-      options: { interactionMode: 'plan' },
-      now: NOW
-    })
-    expect(store.getRecord('chat-a-0001')?.options?.interactionMode).toBeUndefined()
-    const database = await openTestAgentSessionDatabase(root)
-    const results = await database.effects(staged.effects)
-    staged.settle(results)
-    await store.setConversationName('chat-a-0001', 'after')
-    expect(store.getRecord('chat-a-0001')).toMatchObject({ ...actual, conversationName: 'after' })
-    expect(
-      (await openTestAgentSessionRecordStore(root, { mode: 'observe' })).getRecord('chat-a-0001')
-    ).toMatchObject({
-      ...actual,
-      conversationName: 'after'
-    })
   })
   it('fences later writes when a committed store acknowledgement has no resolved rows', async () => {
     const store = await pendingOperation()

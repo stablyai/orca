@@ -1,4 +1,5 @@
 import type { PredictiveEchoStyle } from '../../../../../src/shared/terminal/predictive-echo/contracts'
+import type { TerminalDocumentTerminal } from '../document-terminal-shape'
 import { unzoomedBoxPx } from '../terminal-text-unzoom'
 
 const ANSI_KEYS =
@@ -28,6 +29,30 @@ export function resolveOpaqueBg(bg: string | undefined): string {
   }
   const t = bg ? bg.trim() : ''
   return t && t.toLowerCase() !== 'transparent' ? t : '#000000'
+}
+
+export type OverlayThemeColors = {
+  fg: string
+  bg: string
+  cursorColor: string
+  cursorAccent: string
+}
+
+export function resolveOverlayThemeColors(term: TerminalDocumentTerminal): OverlayThemeColors {
+  const live = term._core?._themeService?.colors
+  const theme = term.options.theme
+  const fg = live?.foreground?.css || theme?.foreground || '#ffffff'
+  const bg = resolveOpaqueBg(live?.background?.css || theme?.background)
+  // A TUI that hides the cursor draws its own caret in inverse video.
+  if (term.modes?.showCursor === false) {
+    return { fg, bg, cursorColor: fg, cursorAccent: bg }
+  }
+  return {
+    fg,
+    bg,
+    cursorColor: live?.cursor?.css || theme?.cursor || fg,
+    cursorAccent: live?.cursorAccent?.css || theme?.cursorAccent || bg
+  }
 }
 
 // Chrome 74 / iOS 15.1 safe dimming without CSS `color-mix()` or element opacity bleed.

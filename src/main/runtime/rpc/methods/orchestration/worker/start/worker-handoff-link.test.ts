@@ -1,0 +1,289 @@
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { testOrcaSessionId } from '#shared/agent-session/identity/orca-session-address-test-fixture'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import { createOrchestrationRpcHarness } from '../../rpc-test-harness'
+import { botChat } from '../../federation/sending-bot-turn.test-fixture'
+import { setStructuredAgentSessionHost } from '../../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import type { StructuredAgentSessionHost } from '../../../../../../native-chat/agent-session-wire/host/structured-agent-session-host'
+import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
+import type { OrcaRuntimeService } from '../../../../../orca-runtime'
+import { readWorkerDock } from '../../../../../orchestration/dock/worker-dock-read'
+import { handoffOfWorkerStart } from './worker-handoff-link'
+
+const MAPLE = testOrcaSessionId('00000001')
+const CEDAR = testOrcaSessionId('00000002')
+const BIRCH = testOrcaSessionId('00000003')
+const CEDAR_CLEARED = testOrcaSessionId('00000004')
+
+const h = createOrchestrationRpcHarness()
+let db: OrchestrationDb
+let runtime: OrcaRuntimeService
+/** Each chat's running turn: the message that opened it, then those it took later. */
+let turns: Record<string, AgentJournalRenderItem[]>
+let cleared: boolean
+let handoffs = 0
+
+beforeEach(() => {
+  ;({ db, runtime } = h.setup(false))
+  turns = {}
+  cleared = false
+  const records = () =>
+    [MAPLE, CEDAR, BIRCH, CEDAR_CLEARED].map((id) => {
+      const { record } = botChat(id, id)
+      return id === CEDAR && cleared
+        ? {
+            ...record,
+            conversationCommand: {
+              command: 'clear',
+              phase: 'committed',
+              replacementSessionId: CEDAR_CLEARED
+            }
+          }
+        : record
+    })
+  const host = {
+    deps: {
+      store: {
+        getConversation: (id: string) => records().find((r) => r.sessionId === id) ?? null,
+        listConversations: records
+      }
+    },
+    journalReads: async (id: string) => {
+      const [opener = null, ...later] = turns[id] ?? []
+      return {
+        newestTurn: async () => ({ turnId: 'p1', state: 'running' }),
+        turnAttribution: async () => ({ opener, messages: opener ? [opener, ...later] : [] })
+      }
+    }
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the record store and the running turn are read.
+  setStructuredAgentSessionHost(host as unknown as StructuredAgentSessionHost)
+  vi.spyOn(runtime.parts.chatHost, 'ensureStructuredAgentSessionHost').mockResolvedValue(undefined)
+})
+afterEach(() => {
+  setStructuredAgentSessionHost(null)
+  vi.restoreAllMocks()
+  h.cleanup()
+})
+
+const handoffMail = (from: string, to: string) => ({
+  from: `orca_session_id:${from}`,
+  to: `orca_session_id:${to}`,
+  subject: 'Tidy the seed list',
+  type: 'handoff' as const
+})
+
+function handOver(from: string, to = CEDAR): string {
+  const id = `msg_handoff_${(handoffs += 1)}`
+  db.botRequests.admitBotRequest({
+    rootKey: id,
+    fromBotId: from,
+    toBotId: to,
+    purpose: 'handoff',
+    depth: 0,
+    record: '{}',
+    message: { ...handoffMail(from, to), id }
+  })
+  return id
+}
+
+/** Has a chat's running turn opened by one card of this mail, or by its owner's own message with none. */
+function turn(session: string, ...mail: string[]) {
+  turns[session] = [message('u1', mail)]
+}
+
+function message(itemId: string, mail: string[]): AgentJournalRenderItem {
+  const item = {
+    itemId,
+    revision: 1,
+    sequence: 1,
+    observedAt: 1,
+    body: {
+      kind: 'message',
+      role: 'user',
+      blocks: [{ type: 'text', text: 'go' }],
+      ...(mail.length > 0
+        ? {
+            from: {
+              kind: 'agent',
+              orchestration: {
+                message: 'mail-notice',
+                messages: mail.map((messageId) => ({ messageId }))
+              }
+            }
+          }
+        : {})
+    }
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a journal row with only the fields read here.
+  return item as AgentJournalRenderItem
+}
+
+/** A start as worker-start makes it: a follow-up or retry never reads the turn. */
+async function start(
+  options: {
+    session?: string
+    followUpOf?: string
+    retryOf?: string
+    item?: { messageId: string; chatId: string }
+    named?: boolean
+  } = {}
+) {
+  const { session = CEDAR, followUpOf, retryOf, item, named = item !== undefined } = options
+  const handoffMessageId =
+    followUpOf || retryOf
+      ? undefined
+      : await handoffOfWorkerStart(runtime, db, session, { item, named })
+  const earlier = retryOf ? db.dispatches.getDispatchContextById(retryOf) : undefined
+  return db.workerStarts.createStartingWorkerDispatch({
+    creator: { kind: 'session', orcaSessionId: CEDAR },
+    maxDepth: 5,
+    ...(earlier ? { taskId: earlier.task_id } : { taskSpec: 'Tidy' }),
+    taskRunId: earlier?.run_id ?? cedarRun().id,
+    startOptions: {},
+    handoffMessageId,
+    followUpOf,
+    retryOf
+  }).dispatch.id
+}
+
+const cedarRun = () =>
+  db.runs.createRun({
+    objective: 'Garden',
+    coordinatorHandle: null,
+    coordinatorPaneKey: null,
+    coordinatorOrcaSessionId: CEDAR
+  })
+
+const settle = (dispatch: string, state: 'succeeded' | 'failed') =>
+  db.db.prepare('UPDATE worker_dispatches SET state = ? WHERE dispatch_id = ?').run(state, dispatch)
+
+const pill = (chat: string) =>
+  readWorkerDock(db, {
+    party: `orca_session_id:${chat}`,
+    direction: 'around',
+    currentOnly: true
+  }).elsewhere?.map(({ source, running }) => [source, running]) ?? []
+
+it('counts the two workers started for the handoffs, not the seven of other jobs', async () => {
+  turn(CEDAR)
+  for (let i = 0; i < 4; i += 1) {
+    await start()
+  }
+  const first = handOver(MAPLE)
+  expect(pill(MAPLE)).toEqual([])
+  turn(CEDAR, first)
+  await start()
+  turn(CEDAR, handOver(MAPLE))
+  await start()
+  turn(CEDAR)
+  for (let i = 0; i < 3; i += 1) {
+    await start()
+  }
+  expect(pill(MAPLE)).toEqual([[CEDAR, 2]])
+})
+
+it('keeps two open handoffs apart, and counts for neither when one turn took both', async () => {
+  const maple = handOver(MAPLE)
+  const birch = handOver(BIRCH)
+  turn(CEDAR, maple)
+  await start()
+  turn(CEDAR, birch)
+  await start()
+  turn(CEDAR, maple, birch)
+  await start()
+  // An owner's message, or another handoff, that joined the running turn leaves it unclear too.
+  turns[CEDAR] = [message('u1', [maple]), message('u2', [])]
+  await start()
+  turns[CEDAR] = [message('u1', []), message('u2', [birch])]
+  await start()
+  expect(pill(MAPLE)).toEqual([[CEDAR, 1]])
+  expect(pill(BIRCH)).toEqual([[CEDAR, 1]])
+})
+
+it('leaves out a worker started for a named item or question the turn’s handoff does not cover', async () => {
+  turn(CEDAR, handOver(MAPLE))
+  await start({ named: true })
+  await start({ item: { messageId: 'msg_item_none', chatId: CEDAR } })
+  expect(pill(MAPLE)).toEqual([])
+  await start()
+  expect(pill(MAPLE)).toEqual([[CEDAR, 1]])
+})
+
+it('never links a copy of a handoff sent to a group', async () => {
+  const [copy] = db.messages.insertMessages(
+    [CEDAR, BIRCH].map((to) => ({ ...handoffMail(MAPLE, to), delegation: false }))
+  )
+  turn(CEDAR, copy!.id)
+  await start()
+  expect(pill(MAPLE)).toEqual([])
+})
+
+it('keeps what a retried or continued worker had, whatever handoff the turn took', async () => {
+  turn(CEDAR)
+  const older = await start()
+  turn(CEDAR, handOver(MAPLE))
+  const mapleWorker = await start()
+  settle(older, 'succeeded')
+  settle(mapleWorker, 'failed')
+  db.db
+    .prepare(
+      "UPDATE tasks SET status = 'failed' WHERE id = (SELECT task_id FROM dispatch_contexts WHERE id = ?)"
+    )
+    .run(mapleWorker)
+  turn(CEDAR, handOver(BIRCH))
+  await start({ retryOf: mapleWorker })
+  await start({ followUpOf: older })
+  expect(pill(MAPLE)).toEqual([[CEDAR, 1]])
+  expect(pill(BIRCH)).toEqual([])
+})
+
+it('counts a worker on an item handed to this chat, through its Run too, until the item moves', async () => {
+  const run = cedarRun()
+  const messageId = db.messages.insertMessage({
+    from: `orca_session_id:${MAPLE}`,
+    to: `run:${run.id}`,
+    subject: 'New item: Tidy the seed list',
+    type: 'handoff',
+    runId: run.id
+  }).id
+  turn(CEDAR)
+  await start({ item: { messageId, chatId: `run:${run.id}` } })
+  await start({ item: { messageId, chatId: BIRCH } })
+  expect(pill(MAPLE)).toEqual([[CEDAR, 1]])
+})
+
+it('counts once the handoff is worked on by a chat it was moved to, or after its pair was cleaned up', async () => {
+  const handoff = handOver(MAPLE)
+  db.db.prepare('DELETE FROM worker_dock_delegations').run()
+  // Cedar's Home Chat was replaced: the open handoff is sent to the new one under the same id.
+  turn(CEDAR, handoff)
+  await start()
+  expect(pill(MAPLE)).toEqual([[CEDAR, 1]])
+})
+
+it('still counts for the handoff after the receiving chat is cleared', async () => {
+  const handoff = handOver(MAPLE)
+  cleared = true
+  turn(CEDAR_CLEARED, handoff)
+  await start({ session: CEDAR_CLEARED })
+  turn(CEDAR_CLEARED)
+  await start({ session: CEDAR_CLEARED })
+  expect(pill(MAPLE)).toEqual([[CEDAR, 1]])
+})
+
+it('keeps a finished handoff’s own running worker and none started later', async () => {
+  const handoff = handOver(MAPLE)
+  turn(CEDAR, handoff)
+  const worker = await start()
+  db.db
+    .prepare(
+      "INSERT INTO bot_request_outcomes (message_id, outcome, ended_at) VALUES (?, 'answered', datetime('now', '-1 hour'))"
+    )
+    .run(handoff)
+  turn(CEDAR)
+  await start()
+  expect(pill(MAPLE)).toEqual([[CEDAR, 1]])
+  settle(worker, 'succeeded')
+  expect(pill(MAPLE)).toEqual([])
+})

@@ -1,21 +1,34 @@
-// The draft keeps each picked bot as the token the host reads; the plain-text field shows it as
-// `@Name` and edits it as one unit, as the desktop's pill does.
-import { useCallback, useMemo, useRef, useState } from 'react'
+// The draft keeps each picked bot as the token the host reads; the native plain-text field shows it
+// as `@Name` and edits it as one unit, as the desktop's pill does. The page's field draws the token
+// as a pill itself, so there the field edits the draft as it is.
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import {
+  type GroupMentionMembers,
+  removedGroupMentionSpaces
+} from '../../../../../../src/shared/bots/groups/bot-group-mention-spaces'
 import {
   botMentionLabel,
   botMentionsAt
-} from '../../../../../../src/shared/bots/bot-mention-context'
-import type { TextInputSelectionChangeEvent } from 'react-native'
+} from '../../../../../../src/shared/bots/turns/bot-mention-context'
+import {
+  queuedEditOffsetForKeptImages,
+  queuedEditTextForKeptImages
+} from '../../../../../../src/shared/native-chat/input/queued-messages/queued-message-edit'
 import {
   readMobileDictationAnchor,
-  type MobileDictationAnchor
+  type MobileDictationAnchor,
+  type MobileSelectionEvent
 } from '../../../../dictation/mobile-dictation-text-insertion'
+import { FIELD_SHOWS_TOKENS } from './mobile-native-chat-field-shows-tokens'
 
 type Span = { start: number; end: number; shownStart: number; shownEnd: number }
 
 export type BotMentionDisplay = { text: string; spans: readonly Span[] }
 
 export function botMentionDisplay(source: string): BotMentionDisplay {
+  if (FIELD_SHOWS_TOKENS) {
+    return { text: source, spans: [] }
+  }
   const spans: Span[] = []
   let text = ''
   let at = 0
@@ -67,42 +80,111 @@ export function shownOffset(display: BotMentionDisplay, offset: number): number 
 
 type Selection = { start: number; end: number }
 
+type DraftImages = readonly { id: string }[]
+const NO_IMAGES: DraftImages = []
+
 /** The field's side of `value`: what it shows, its caret, and its edits and selection in the
  *  draft's terms. */
-export function useBotMentionField(value: string) {
-  const display = useMemo(() => botMentionDisplay(value), [value])
-  const [cursor, setCursor] = useState(0)
+export function useBotMentionField(
+  value: string,
+  attached?: { draft: string | null | undefined; images: DraftImages },
+  room?: GroupMentionMembers
+) {
+  const images = attached?.images ?? NO_IMAGES
+  const draft = attached?.draft ?? null
+  const [removed, setRemoved] = useState<{
+    before: string
+    draft: string
+    field: BotMentionDisplay
+    restored?: boolean
+    edited?: string
+  } | null>(null)
+  const last = room && (removed?.draft === value || removed?.edited === value) ? removed : null
+  if (removed && !last) {
+    setRemoved(null)
+  }
+  const display = useMemo(
+    () => (last?.restored ? last.field : botMentionDisplay(value)),
+    [last, value]
+  )
+  // Null until the field reports a selection.
+  const [selected, setSelected] = useState<Selection | null>(null)
   // Drives the caret only right after an insert; a permanently controlled `selection` breaks
   // manual caret placement in React Native.
   const [pending, setPending] = useState<Selection | null>(null)
   // The field's last selection in the draft, which says where its next edit is.
   const selection = useRef<Selection>({ start: value.length, end: value.length })
-  const place = useCallback((at: number) => {
-    setCursor(at)
-    setPending({ start: at, end: at })
-    selection.current = { start: at, end: at }
+  const select = useCallback((next: Selection) => {
+    setSelected(next)
+    setPending(next)
+    selection.current = next
   }, [])
+  const place = useCallback((at: number) => select({ start: at, end: at }), [select])
+  // A removed image takes its `[Image #N]` out of the draft; the selection stays on its words.
+  const drawn = useRef({ value, images, draft })
+  useLayoutEffect(() => {
+    const before = drawn.current
+    drawn.current = { value, images, draft }
+    if (
+      !selected ||
+      draft !== before.draft ||
+      value === before.value ||
+      images.length >= before.images.length
+    ) {
+      return
+    }
+    const from = before.images.map(({ id }) => id)
+    const to = images.map(({ id }) => id)
+    if (queuedEditTextForKeptImages(before.value, from, to) === value) {
+      const moved = (at: number) => queuedEditOffsetForKeptImages(before.value, at, from, to)
+      select({ start: moved(selected.start), end: moved(selected.end) })
+    }
+  }, [value, images, draft, selected, select])
   return {
     display,
-    cursor,
+    cursor: selected?.end ?? 0,
     place,
-    edit: (shown: string) => draftAfterFieldEdit(value, display, shown, selection.current),
+    edit: (shown: string) => {
+      // Android can undo just the space correction. Keep the restored tab out of the sent draft.
+      if (last?.field.text === shown) {
+        if (!last.restored) {
+          setRemoved({ ...last, restored: true, edited: undefined })
+        }
+        return { draft: last.draft, caret: null }
+      }
+      const edit =
+        last?.restored && shown === last.before
+          ? { draft: shown, caret: null, field: undefined }
+          : draftAfterFieldEdit(value, display, shown, selection.current, room)
+      if (edit.field) {
+        setRemoved({ before: value, draft: edit.draft, field: edit.field })
+      } else if (last) {
+        // Android may undo a later insertion and this correction together.
+        setRemoved(
+          edit.draft && edit.draft !== last.before
+            ? { ...last, edited: edit.draft, restored: false }
+            : null
+        )
+      }
+      return edit
+    },
     pendingSelection: pending && {
       start: shownOffset(display, pending.start),
       end: shownOffset(display, pending.end)
     },
     onSelectionChange: (shown: Selection): void => {
       // Not widened over a token: the edit that follows is read against the text as shown.
-      selection.current = {
+      const next = {
         start: draftOffset(display, shown.start),
         end: draftOffset(display, shown.end)
       }
-      setCursor(selection.current.end)
+      selection.current = next
+      setSelected((held) => (held?.start === next.start && held.end === next.end ? held : next))
       setPending(null)
     },
-    resetCursor: () => setCursor(0),
+    resetCursor: () => setSelected(null),
     /** The field's selection as a place in the draft, for dictation. */
-    anchor: (event: TextInputSelectionChangeEvent): MobileDictationAnchor =>
+    anchor: (event: MobileSelectionEvent): MobileDictationAnchor =>
       draftAnchor(display, value, readMobileDictationAnchor(event, display.text))
   }
 }
@@ -142,16 +224,41 @@ export function draftAfterFieldEdit(
   source: string,
   display: BotMentionDisplay,
   shown: string,
-  selection: Selection
-): { draft: string; caret: number | null } {
-  if (display.spans.length === 0) {
+  selection: Selection,
+  room?: GroupMentionMembers
+): { draft: string; caret: number | null; field?: BotMentionDisplay } {
+  if (room && shown === display.text) {
+    return { draft: source, caret: null }
+  }
+  // Keep the real separator in the native field so Cut, Paste and Undo retain the recipient.
+  const checkTab = room && !FIELD_SHOWS_TOKENS && source.includes('\t') && source.includes('@')
+  if (display.spans.length === 0 && !checkTab) {
     return { draft: shown, caret: null }
   }
   const edit = draftAfterShownEdit(source, display, shown, {
     start: shownOffset(display, selection.start),
     end: shownOffset(display, selection.end)
   })
-  return botMentionDisplay(edit.draft).text === shown ? { ...edit, caret: null } : edit
+  const change = checkTab ? removedGroupMentionSpaces(source, edit.draft, edit.caret, room) : null
+  if (change) {
+    let draft = ''
+    let at = 0
+    const spans = change.spaces.map(({ from, to }) => {
+      draft += edit.draft.slice(at, from)
+      const start = draft.length
+      draft += ' '
+      at = to
+      return { start, end: start + 1, shownStart: from, shownEnd: to }
+    })
+    return {
+      draft: draft + edit.draft.slice(at),
+      caret: edit.caret + change.caretOffset,
+      field: edit.draft === shown ? { text: shown, spans } : undefined
+    }
+  }
+  return display.spans.length === 0 || botMentionDisplay(edit.draft).text === shown
+    ? { draft: edit.draft, caret: null }
+    : edit
 }
 
 /** Which part of `prev` became which part of `next`: what the selection says when the texts agree
@@ -202,7 +309,18 @@ export function draftAfterShownEdit(
   const prev = display.text
   let { from, to } = editedRange(prev, next, selection)
   const inserted = next.slice(from, next.length - (prev.length - to))
+  let restoreTab = false
   for (const span of display.spans) {
+    // Android can restore a name at one orphan tab while the other paragraphs still need spaces.
+    if (
+      span.shownEnd === to + 1 &&
+      prev[to] === '\t' &&
+      /\S/u.test(next.charAt(from + inserted.length - 1))
+    ) {
+      restoreTab = true
+      to = span.shownEnd
+      continue
+    }
     if (from === to) {
       if (span.shownStart < from && from < span.shownEnd) {
         from = to = span.shownEnd
@@ -213,5 +331,8 @@ export function draftAfterShownEdit(
     }
   }
   const head = source.slice(0, draftOffset(display, from)) + inserted
-  return { draft: head + source.slice(draftOffset(display, to)), caret: head.length }
+  return {
+    draft: head + (restoreTab ? '\t' : '') + source.slice(draftOffset(display, to)),
+    caret: head.length
+  }
 }

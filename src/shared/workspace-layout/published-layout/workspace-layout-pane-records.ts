@@ -13,6 +13,7 @@ export function extractPublishedPaneBinding(pane: PublishedPane): PublishedPaneB
     ptyGeneration,
     status,
     statusReason,
+    exitCode,
     resumeOutcome,
     launchStatus
   } = pane
@@ -22,6 +23,7 @@ export function extractPublishedPaneBinding(pane: PublishedPane): PublishedPaneB
     ptyGeneration === undefined &&
     status === undefined &&
     statusReason === undefined &&
+    exitCode === undefined &&
     resumeOutcome === undefined &&
     launchStatus === undefined
   ) {
@@ -34,6 +36,7 @@ export function extractPublishedPaneBinding(pane: PublishedPane): PublishedPaneB
     ...(ptyGeneration !== undefined ? { ptyGeneration } : {}),
     ...(status !== undefined ? { status } : {}),
     ...(statusReason !== undefined ? { statusReason } : {}),
+    ...(exitCode !== undefined ? { exitCode } : {}),
     ...(resumeOutcome !== undefined ? { resumeOutcome } : {}),
     ...(launchStatus !== undefined ? { launchStatus } : {})
   }
@@ -55,6 +58,7 @@ export function extractPublishedPaneTree(tab: PublishedTab): PublishedPaneTree |
         ptyGeneration: _ptyGeneration,
         status: _status,
         statusReason: _statusReason,
+        exitCode: _exitCode,
         resumeOutcome: _resumeOutcome,
         launchStatus: _launchStatus,
         ...pane

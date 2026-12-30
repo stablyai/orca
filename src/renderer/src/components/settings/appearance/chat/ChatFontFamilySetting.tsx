@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
-import { resolveNativeChatAppearanceSettings } from '../../../../../../shared/native-chat/settings/native-chat-appearance-settings'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { resolveNativeChatAppearanceSettings } from '#shared/native-chat/settings/native-chat-appearance-settings'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   NATIVE_CHAT_APPEARANCE_ROOT_CLASS,
@@ -27,7 +27,7 @@ export function ChatFontFamilySetting({
   forceVisible
 }: {
   settings: GlobalSettings
-  onChange: (fontFamily: string) => void
+  onChange: (fontFamily: string) => void | Promise<void>
   fontSuggestions?: string[]
   onRequestFontSuggestions?: () => void
   forceVisible?: boolean
@@ -46,7 +46,7 @@ export function ChatFontFamilySetting({
   })
   const defaultLabel = usesNativeChatSystemFont(settings)
     ? t('settings.appearance.chat.systemFont', 'System font')
-    : t('settings.appearance.chat.inheritFont', 'Same as IDE font')
+    : t('settings.appearance.chat.inheritFont', 'Same as interface font')
 
   return (
     <SearchableSetting id={entry.targetSectionId} {...entry} forceVisible={forceVisible}>

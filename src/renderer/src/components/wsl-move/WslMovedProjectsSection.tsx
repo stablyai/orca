@@ -6,7 +6,7 @@ const WslMovedProjectsSectionSurface = lazy(() => import('./WslMovedProjectsSect
 
 /**
  * Projects a WSL host now owns, listed read-only with the chats that stay on this computer, if any.
- * An entry with no chats can be hidden once its host lists it (`canHideWslMovedEntry`).
+ * An entry with no chats can be hidden while its distro's host is registered (`canHideWslMovedEntry`).
  */
 const WslMovedProjectsSection = React.memo(function WslMovedProjectsSection() {
   const hasMovedProjects = useAppStoreKey(

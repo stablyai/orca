@@ -113,7 +113,7 @@ export function secondaryWindowOwnsPartition(hostId: ExecutionHostId): boolean {
   return owned === null || owned.has(hostId)
 }
 
-/** True when a main-owned build skips saving `hostId` (unowned secondary partition or frozen pure-client paired host). */
+/** True when this window skips saving `hostId` (unowned secondary partition or frozen pure-client paired host). */
 export function isSkippedMainOwnedPartition(hostId: ExecutionHostId): boolean {
   return !secondaryWindowOwnsPartition(hostId) || isPureClientPartitionFrozenHost(hostId)
 }

@@ -1,35 +1,13 @@
 import type { TerminalLeafMoveRequest } from '../../../../../shared/workspace-layout/terminal-topology/terminal-leaf-move'
-import { SESSION_TABS_MOVE_PANE_TO_NEW_TAB_RUNTIME_CAPABILITY } from '../../../../../shared/remote-runtime/protocol/session-tabs-runtime-capabilities'
 import { toHostSessionTabId } from '../../../../../shared/workspace-layout/terminal-surface-id'
 import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import { isRecoverableRemoteRuntimeConnectionError } from '../../../../../shared/remote-runtime/remote-runtime-client-error-classification'
-import { runtimeEnvironmentIdUnlessTwin } from '../../../lib/workspace/ownership/resolve-owner'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 import { useAppStore } from '../../../store/index'
-import { runtimeEnvironmentSupportsCapability } from '../../rpc/compatibility/runtime-capability-proof'
 import { unwrapRuntimeRpcResult } from '../../rpc/calls/runtime-rpc-result'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
-import {
-  captureRuntimeEnvironmentCall,
-  isWebRuntimeSessionActive
-} from '../../web-session-tabs-sync/identity/web-runtime-session-environment'
+import { captureRuntimeEnvironmentCall } from '../../web-session-tabs-sync/identity/web-runtime-session-environment'
 import { refreshWebRuntimeSessionTabsSnapshot } from '../../web-session-tabs-sync/inventory/web-runtime-session-snapshot'
-
-/** The runtime that commits this worktree's pane moves itself; null keeps the move in this window. */
-export async function resolvePaneMoveHost(worktreeId: string): Promise<string | null> {
-  const environmentId = runtimeEnvironmentIdUnlessTwin(
-    useAppStore.getState(),
-    worktreeId,
-    'move a pane to a new tab on its host'
-  )
-  if (!environmentId || !isWebRuntimeSessionActive(environmentId)) {
-    return null
-  }
-  const supported = await runtimeEnvironmentSupportsCapability(
-    environmentId,
-    SESSION_TABS_MOVE_PANE_TO_NEW_TAB_RUNTIME_CAPABILITY
-  ).catch(() => false)
-  return supported ? environmentId : null
-}
 
 /** The host's answer to a move; `unknown` when the reply was lost, so the host may have committed. */
 export type HostPaneMoveOutcome = 'moved' | 'refused' | 'unknown'
@@ -55,10 +33,7 @@ export async function moveWebRuntimeLeafToNewTab(
       timeoutMs: 15_000
     })
   } catch (error) {
-    console.warn(
-      '[web-runtime-session] no answer to the pane move:',
-      error instanceof Error ? error.message : String(error)
-    )
+    console.warn('[web-runtime-session] no answer to the pane move:', errorMessage(error))
     return 'unknown'
   }
   // Why: the bridge answers a lost transport as an error envelope, not a throw; the host may have committed.

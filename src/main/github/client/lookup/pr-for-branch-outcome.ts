@@ -5,12 +5,12 @@ import {
 } from '../../repositories/github-repository-identity'
 import { runCoalescedProbe } from '../../../git/remotes/coalesced-probe'
 import type { PRRefreshOutcome } from '../../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
-import { acquire, release } from '../../execution/github-operation-slots'
+import { withOperationSlot } from '../../execution/github-operation-slots'
+import { inPRReadGroup } from './pull-request-sidebar-batch'
 
 import { hostedReviewLocalGitOptionArgs } from './../github-exec-scope'
 import type { GitHubPRBranchLookupOptions } from './pull-request-lookup-data'
 import { prRefreshUpstreamError } from './../gh-error-predicates'
-import { resolvePRForBranchOutcome } from './branch-lookup-resolution'
 import {
   readRecentOpenPROutcome,
   readTimedPROutcome,
@@ -194,10 +194,11 @@ export async function preparePRBranchRead(
                 const ended = startPRBranchRead(key, resource, start.sequence)
                 didRead = true
                 try {
-                  await acquire()
-                  let outcome: PRRefreshOutcome
-                  try {
-                    outcome = await resolvePRForBranchOutcome({
+                  const slot = options.userRefresh ? 'work' : inPRReadGroup() ? 'group' : 'refresh'
+                  const outcome = await withOperationSlot(slot, async () => {
+                    // PR lookup is per-repo on demand; its gh/REST/GraphQL stack stays out of eager main.
+                    const { resolvePRForBranchOutcome } = await import('./branch-lookup-resolution')
+                    return resolvePRForBranchOutcome({
                       repoPath,
                       branchName,
                       linkedPRNumber,
@@ -208,11 +209,7 @@ export async function preparePRBranchRead(
                       ghOptions,
                       executionScope
                     })
-                  } catch (err) {
-                    outcome = prRefreshUpstreamError(err)
-                  } finally {
-                    release()
-                  }
+                  }).catch((err: unknown): PRRefreshOutcome => prRefreshUpstreamError(err))
                   recordPRLastOutcome(ownerKey, {
                     start,
                     requestKey: key,

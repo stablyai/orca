@@ -1,5 +1,10 @@
 import { z } from 'zod'
-import { EpochMsSchema, GenerationSchema, OpaqueIdSchema, RelayHostIdSchema } from './wire-scalars.js'
+import {
+  EpochMsSchema,
+  GenerationSchema,
+  OpaqueIdSchema,
+  RelayHostIdSchema
+} from './wire-scalars.js'
 
 export const ASSIGNMENT_LIMITS = {
   activityLeaseMs: 90 * 1000,
@@ -39,7 +44,9 @@ export function mayNormallyReassign(
   record: z.infer<typeof AssignmentActivitySchema>,
   now: number
 ): boolean {
-  return !hasAssignmentActivity(record) && now >= record.lastActivityAt + ASSIGNMENT_LIMITS.dormantTtlMs
+  return (
+    !hasAssignmentActivity(record) && now >= record.lastActivityAt + ASSIGNMENT_LIMITS.dormantTtlMs
+  )
 }
 
 export const EvacuationCommitSchema = z
@@ -53,4 +60,7 @@ export const EvacuationCommitSchema = z
   })
   .strict()
   .refine((move) => move.sourceCellId !== move.targetCellId, 'target cell must differ')
-  .refine((move) => move.assignmentEpoch === move.previousEpoch + 1, 'epoch must increment exactly once')
+  .refine(
+    (move) => move.assignmentEpoch === move.previousEpoch + 1,
+    'epoch must increment exactly once'
+  )

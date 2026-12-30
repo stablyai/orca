@@ -1,4 +1,8 @@
-import { app, powerMonitor } from 'electron'
+import { join } from 'node:path'
+import { app } from 'electron'
+import { resolveObservabilityConsent } from '../../observability/index'
+import { getLogsDirectory } from '../../observability/logs-directory'
+import { openRelayHistory } from '../../observability/relay-history'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import type { OrcaRuntimeRpcServer } from '../../runtime/rpc/server/runtime-rpc'
 import { installRelayHost } from '../../runtime/mobile-cloud-relay/relay-host-install'
@@ -14,6 +18,9 @@ export function startMainProcessRelayService(runtimeRpc: OrcaRuntimeRpcServer): 
   if (isMainProcessCloudFenced()) {
     return
   }
+  if (resolveObservabilityConsent().localFileEnabled) {
+    void openRelayHistory(join(getLogsDirectory(), 'relay-history.json'))
+  }
   state.core.relayHost = installRelayHost({
     runtimeRpc,
     userDataPath: getProfileUserDataPath(),
@@ -22,5 +29,4 @@ export function startMainProcessRelayService(runtimeRpc: OrcaRuntimeRpcServer): 
     isFenced: isMainProcessCloudFenced,
     onStatus: publishDesktopRelayStatus
   })
-  powerMonitor.on('resume', () => state.core.relayHost?.ensureLive())
 }

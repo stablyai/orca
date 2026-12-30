@@ -1,4 +1,4 @@
-import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 
 export type GlabApiResponse = {
   body: string
@@ -30,10 +30,11 @@ export function parseGlabPaginationHeader(
   value: string | undefined,
   minimum: number
 ): number | undefined {
-  if (!value) {
+  const count = value?.trim()
+  if (!count || !/^\d+$/.test(count)) {
     return undefined
   }
-  const parsed = Number.parseInt(value, 10)
+  const parsed = Number(count)
   return Number.isSafeInteger(parsed) && parsed >= minimum ? parsed : undefined
 }
 

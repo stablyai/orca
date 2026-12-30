@@ -1,8 +1,8 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import { spawnNativeProcess } from '@orca/process-host/native-process-spawn'
 import { createPosixGroupTermination } from '@orca/process-host/posix-group-termination'
-import { classifyGitCommand } from '../../../shared/git/commands/git-command-classification'
-import { boundChildOutputAfterExit } from '../../../shared/process-streams/bounded-child-output-drain'
+import { classifyGitCommand } from '#shared/git/commands/git-command-classification'
+import { boundChildOutputAfterExit } from '#shared/process-streams/bounded-child-output-drain'
 import { recordSubprocessSpawn } from '../../diagnostics/main-thread-churn-probe'
 import type { ResolvedCommand } from './host-routing/wsl-command-resolution'
 import {
@@ -10,7 +10,7 @@ import {
   baseGitProcessEnv,
   type GitEnvRecipe
 } from './git-environment/git-process-env'
-import { gitSpawn, type GitSpawnOptions } from './git-spawn'
+import type { GitSpawnOptions } from './git-spawn'
 import {
   endAbandonedWorkerChild,
   killSpawnedCommandTree
@@ -115,8 +115,25 @@ export function spawnGitStreamChild(
     }
     return { child, ownedGroupChild: null, ownedWorkerGroupChild: null }
   }
-  const { gitEnvRecipe: _gitEnvRecipe, ...nativeOptions } = spawnOptions
-  const child = gitSpawn(args, { ...nativeOptions, env: resolveMainStreamEnv(spawnOptions) })
+  const {
+    gitEnvRecipe: _gitEnvRecipe,
+    wslDistro: _wslDistro,
+    admissionTier: _admissionTier,
+    hostGit: _hostGit,
+    ...nativeOptions
+  } = spawnOptions
+  const child = spawnNativeProcess(
+    command.binary,
+    command.args,
+    {
+      ...nativeOptions,
+      env: baseGitProcessEnv(resolveMainStreamEnv(spawnOptions)),
+      windowsHide: true,
+      cwd: command.cwd
+    },
+    undefined,
+    recordSubprocessSpawn
+  )
   if (boundOutputAfterExit) {
     boundChildOutputAfterExit(child)
   }

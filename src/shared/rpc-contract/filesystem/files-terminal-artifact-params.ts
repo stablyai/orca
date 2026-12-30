@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
-import { WorktreeSelector } from './files-target-params'
+import { ReadForSave, WorktreeSelector } from './files-target-params'
 import { FileChunkRange } from './files-params'
 
 export const TerminalArtifactFile = lazyZodSchema(() =>
@@ -14,6 +14,10 @@ export const TerminalArtifactFile = lazyZodSchema(() =>
       .transform((v) => (typeof v === 'string' ? v : ''))
       .pipe(z.string().min(1, 'Missing terminal artifact path'))
   })
+)
+
+export const TerminalArtifactFileRead = lazyZodSchema(() =>
+  TerminalArtifactFile.extend(ReadForSave.shape)
 )
 
 export const TerminalArtifactFileWrite = lazyZodSchema(() =>

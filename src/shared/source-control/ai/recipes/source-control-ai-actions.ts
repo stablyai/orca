@@ -8,8 +8,8 @@ import { isCustomAgentId, type CustomAgentId } from '../generation/commit-messag
 import { isTuiAgent } from '../../../agent-launch/catalog/tui-agent-config'
 import type { TuiAgent } from '../../../agent-launch/catalog/tui-agent'
 import type { AgentPermissionChoice } from '../../../agent-launch/permissions/tui-agent-permission-choice'
+import { isPlainRecord } from '../../../validation/plain-record'
 import {
-  isRecord,
   normalizeSourceControlActionLaunchPreferences,
   readActionModelSelection
 } from './source-control-action-model-selection'
@@ -136,7 +136,7 @@ export function normalizeSourceControlActionRecipe(
   value: unknown,
   launchAction = false
 ): SourceControlActionRecipe | undefined {
-  if (!isRecord(value)) {
+  if (!isPlainRecord(value)) {
     return undefined
   }
 
@@ -186,7 +186,7 @@ export function canonicalActionLaunchPreferences(
 export function normalizeSourceControlAiActionDefaults(
   value: unknown
 ): SourceControlAiActionDefaults | undefined {
-  if (!isRecord(value)) {
+  if (!isPlainRecord(value)) {
     return undefined
   }
 

@@ -1,5 +1,5 @@
 /**
- * The renderer's stores of a UNC Windows-drive conversion (D1c): a converted workspace's quick-open
+ * The renderer's stores of a UNC Windows-drive conversion: a converted workspace's quick-open
  * history, CSV and PDF view preferences and notebook interpreter choices gain a copy under its drive
  * path, as the WSL move's renderer rewrite does for a host (wsl-move-renderer-store-rewrites.ts).
  * Storage flushes lazily, so each startup re-applies a store unless this window's marker says it
@@ -33,9 +33,9 @@ const STORE_REWRITES: Record<StoreId, (keys: WslDriveUncRendererKeys) => Promise
   'file-view-preferences': async (keys) => {
     const [{ copyFileViewPreferences }, { PDF_SCALE_PREFERENCES_STORAGE_KEY }, csv] =
       await Promise.all([
-        import('../../../components/editor/view-mode/file-view-preference-storage'),
-        import('../../../components/editor/pdf/pdf-scale-preference-storage'),
-        import('../../../components/editor/csv/grid/columns/csv-column-width-preferences')
+        import('@/lib/editor/appearance/file-view-preference-storage'),
+        import('@/lib/editor/view-state/pdf-scale-preference-storage'),
+        import('@/lib/editor/csv/csv-column-width-preferences')
       ])
     copyFileViewPreferences(PDF_SCALE_PREFERENCES_STORAGE_KEY, (key) =>
       convertedFileViewPreferenceKey(key, keys)
@@ -45,8 +45,7 @@ const STORE_REWRITES: Record<StoreId, (keys: WslDriveUncRendererKeys) => Promise
     )
   },
   'notebook-environments': async (keys) => {
-    const { copyEnvironments } =
-      await import('../../../components/editor/notebook/kernel/ipynb-kernel-store')
+    const { copyEnvironments } = await import('@/lib/editor/notebook/ipynb-kernel-store')
     copyEnvironments((filePath, environment) =>
       convertedNotebookEnvironment(filePath, environment, keys)
     )

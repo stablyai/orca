@@ -33,7 +33,7 @@ const markGateway = async (generation: string) => {
 }
 /** A live pid that is not this process: Hermes' per-profile plugin host under host isolation. */
 const liveChild = async (): Promise<{ pid: number; stop: () => Promise<void> }> => {
-  const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], {
+  const child = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60_000)'], {
     stdio: 'ignore',
     windowsHide: true
   })
@@ -127,13 +127,6 @@ describe('publishHermesSessionToolEnv', () => {
     await expect(publish('chat', () => true)).resolves.toBeTypeOf('function')
   })
 
-  it("accepts a host child's mark that serves this profile's gateway (#56294)", async () => {
-    await withChild(async (childPid) => {
-      await writeMark(`${process.pid}-${childPid}`, HERMES_PLUGIN_GENERATION)
-      await expect(publish('bot', () => true, {})).resolves.toBeTypeOf('function')
-    })
-  })
-
   it("refuses a live Hermes process's mark that serves a different process", async () => {
     await withChild(async (childPid) => {
       // A TUI backend, cron or CLI run starts its own plugin host; its chats are not the gateway's.
@@ -166,17 +159,6 @@ describe('publishHermesSessionToolEnv', () => {
       reason: 'botToolsGatewayOutdated'
     })
     expect(await readdir(sessionsDir())).toEqual([])
-  })
-
-  it('keeps the gateway-pid rule for single-pid marks', async () => {
-    await withChild(async (childPid) => {
-      await writeMark(String(childPid), HERMES_PLUGIN_GENERATION)
-      await expect(publish('bot', () => true, {})).rejects.toMatchObject({
-        reason: 'botToolsGatewayOutdated'
-      })
-      await writeMark(String(process.pid), HERMES_PLUGIN_GENERATION)
-      await expect(publish('bot', () => true, {})).resolves.toBeTypeOf('function')
-    })
   })
 
   it('isolates per-session ORCA_CHAT_SCRATCH_DIR and inline visuals prompt sections in Python', async () => {

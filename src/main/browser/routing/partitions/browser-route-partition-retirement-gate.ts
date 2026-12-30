@@ -8,6 +8,19 @@ type PartitionRetirementSlot = {
 }
 
 const slots = new Map<string, PartitionRetirementSlot>()
+let startupCleanup: Promise<void> | undefined
+
+// Queued folders have no binding yet. No route may claim one while cold cleanup can delete it.
+export function startBrowserRoutePartitionCleanup(collect: () => Promise<unknown>): void {
+  startupCleanup ??= collect().then(
+    () => {},
+    (error: unknown) => console.warn('[browser-route-partition] orphan collection failed:', error)
+  )
+}
+
+export function whenBrowserRoutePartitionsReady(): Promise<void> | undefined {
+  return startupCleanup
+}
 
 export function hasRetiringBrowserRoutePartitions(): boolean {
   return slots.size > 0
@@ -23,6 +36,7 @@ export function isBrowserRoutePartitionRetiring(partition: string): boolean {
 
 /** Waits until every active or queued retirement for `partition` has settled. */
 export async function waitForBrowserRoutePartitionRetirement(partition: string): Promise<void> {
+  await startupCleanup
   for (;;) {
     const slot = slots.get(partition)
     if (!slot) {

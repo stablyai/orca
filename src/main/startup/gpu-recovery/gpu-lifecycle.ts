@@ -1,4 +1,5 @@
 import { app, type BrowserWindow } from 'electron'
+import { flushStartedBrowserSessionCookiesBeforeExit } from '../../browser/loaded-browser-singletons'
 import type { CrashReportBreadcrumbData } from '../../../shared/crash-reporting/crash-reporting'
 import { relaunchAppIfPossible } from '../quit/app-relaunch'
 import { destroySystemTray } from '../../tray/system-tray'
@@ -146,9 +147,7 @@ async function relaunchAndExitForGpuFallback(
   state.isQuitting = true
   relaunchAppIfPossible('gpu-fallback', data)
   try {
-    const { flushBrowserSessionCookiesBeforeExit } =
-      await import('../../browser/cookies/session-restore/browser-session-cookie-save-now')
-    await flushBrowserSessionCookiesBeforeExit(flushDeadlineMs)
+    await flushStartedBrowserSessionCookiesBeforeExit(flushDeadlineMs)
   } catch {
     // Best-effort final save must not prevent the GPU recovery exit.
   } finally {

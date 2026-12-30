@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { PortalContainerContext } from '../../ui/portal-container-context'
-import { base } from '../bot-connectors-host-fixture'
+import { base } from '../connectors/bot-connectors-host-fixture'
 import { GoogleHostChoiceDialog } from './GoogleHostChoiceDialog'
 
 // Connect Google, open. The dialog is fixed, so it portals into a transformed box: 480 shows its

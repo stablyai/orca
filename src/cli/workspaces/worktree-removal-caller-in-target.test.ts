@@ -3,7 +3,7 @@ import {
   RUNTIME_SOURCE_ID_ENV,
   RUNTIME_SOURCE_INCARNATION_ENV,
   RUNTIME_SOURCE_PROFILE_PATH_ENV
-} from '../../shared/remote-runtime/host-catalog/runtime-source-env'
+} from '#shared/remote-runtime/host-catalog/runtime-source-env'
 import { RuntimeClientError } from '../runtime/connection/types'
 import {
   findCallerInRemovalTarget,

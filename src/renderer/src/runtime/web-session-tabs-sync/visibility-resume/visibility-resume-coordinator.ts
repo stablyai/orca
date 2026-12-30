@@ -28,7 +28,7 @@ import type {
   VisibilityResumeBatch,
   VisibilityResumeMissing
 } from './visibility-resume-types'
-import { buildVisibilityResumeBatch } from './visibility-resume-batch'
+import { beginOrJoinVisibilityResumeBatch } from './visibility-resume-batch'
 
 export type VisibilityResumeCoordinatorOptions = {
   environments: readonly MirroredRuntimeEnvironment[]
@@ -304,7 +304,7 @@ export class VisibilityResumeCoordinator {
     visibilityGeneration: number,
     restartingSpecIndexes: readonly number[]
   ): void {
-    this.batch = buildVisibilityResumeBatch({
+    this.batch = beginOrJoinVisibilityResumeBatch(this.batch, {
       visibilityGeneration,
       restartingSpecIndexes,
       environmentIdBySubscriptionSpec: this.options.environmentIdBySubscriptionSpec,

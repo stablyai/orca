@@ -10,7 +10,7 @@ import { TaskPageGitHubRows } from './Rows'
 import { TaskPageGitHubGroupByMenu } from './GroupByMenu'
 import { useTaskPageGitHubPRLanes } from './use-task-page-github-pr-lanes'
 import { saveGitHubPRListView } from './github-pr-list-view-storage'
-import type { TaskPageGitHubRowsModel } from './task-page-github-rows-model'
+import type { TaskPageGitHubRowGroups } from './task-page-github-row-groups'
 
 // Synthetic data only: invented repo, people and titles.
 const VIEWER = 'sample-viewer'
@@ -102,22 +102,18 @@ const SAMPLE_PRS: GitHubWorkItem[] = [
   })
 ]
 
-const ROW_MODEL: Omit<TaskPageGitHubRowsModel, 'githubListRows' | 'toggleGitHubPRLane'> = {
-  repos: [],
-  allWorktrees: [],
-  selectedRepos: [],
-  openGitHubDetailPage: () => {},
-  githubWorkItemMutation: {
-    run: async () => 'confirmed',
-    isIntentPending: () => false,
-    softHiddenItemKeys: new Set()
+const ROW_GROUPS: Omit<TaskPageGitHubRowGroups, 'githubListing'> = {
+  repoCatalog: { repos: [], allWorktrees: [] },
+  repoScope: { selectedRepos: [] },
+  codeHostDetail: { openGitHubDetailPage: () => {} },
+  githubMutations: {
+    githubWorkItemMutation: {
+      run: async () => 'confirmed',
+      isIntentPending: () => false,
+      softHiddenItemKeys: new Set()
+    }
   },
-  showGitHubTaskSkeletons: false,
-  showPRManagementColumns: true,
-  githubTaskGridClass: GITHUB_PR_TASK_GRID_CLASS,
-  ensurePRChecksLoaded: () => {},
-  handleUseWorkItem: () => {},
-  handleOpenOrUseGitHubWorkItem: () => {}
+  workspaceActions: { handleUseWorkItem: () => {}, handleOpenOrUseGitHubWorkItem: () => {} }
 }
 
 // GitHub requested a team the viewer is on, not the viewer; the list read marks it.
@@ -152,10 +148,17 @@ function LaneListFrame({ items = SAMPLE_PRS }: { items?: GitHubWorkItem[] }): Re
           />
           <RailPageScroll containerGutter className="overflow-auto scrollbar-sleek">
             <TaskPageGitHubRows
-              model={{
-                ...ROW_MODEL,
-                githubListRows: lanes.githubListRows,
-                toggleGitHubPRLane: lanes.toggleGitHubPRLane
+              groups={{
+                ...ROW_GROUPS,
+                githubListing: {
+                  filteredWorkItems: items,
+                  githubListRows: lanes.githubListRows,
+                  toggleGitHubPRLane: lanes.toggleGitHubPRLane,
+                  showGitHubTaskSkeletons: false,
+                  showPRManagementColumns: true,
+                  githubTaskGridClass: GITHUB_PR_TASK_GRID_CLASS,
+                  ensurePRChecksLoaded: () => {}
+                }
               }}
             />
           </RailPageScroll>

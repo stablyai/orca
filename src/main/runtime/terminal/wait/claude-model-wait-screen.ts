@@ -1,4 +1,4 @@
-import type { RuntimeTerminalRowMetadata } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
+import type { RuntimeTerminalRowMetadata } from '#shared/terminal/runtime/runtime-terminal-contracts'
 
 /** Reading terminal Claude's screen for a reply that may still be streaming. Claude fires no hook
  *  and writes no transcript line until a block ends (probe 2026-11-21, 2.1.330), but draws the reply

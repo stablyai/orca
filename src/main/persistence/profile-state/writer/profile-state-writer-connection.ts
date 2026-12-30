@@ -23,8 +23,6 @@ import {
 } from './profile-state-writer-slow-warning'
 import { ProfileStateWriterThread } from './profile-state-writer-thread'
 
-export type { ProfileStateWriterConnectionOptions } from './profile-state-writer-request'
-
 /** Store coalesces snapshots; this connection admits one materialized command. */
 export class ProfileStateWriterConnection {
   readonly ready: Promise<void>
@@ -205,8 +203,13 @@ export class ProfileStateWriterConnection {
       now: this.options.clock,
       acknowledgedRevision: this.lastAcknowledgedRevision,
       onSlow: () => {
-        // Reads/exports share the worker and can delay later saves.
-        if (this.active?.id === id && command !== 'initialize' && command !== 'close') {
+        if (this.active?.id !== id || command === 'close') {
+          return
+        }
+        if (command === 'initialize') {
+          // The authority keeps the warning active across retryable starts.
+          this.options.onSlowInitialization?.()
+        } else {
           this.reportSaveDelay(true)
         }
       }

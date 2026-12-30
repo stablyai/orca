@@ -27,10 +27,16 @@ export function pluginVerifiedSourceLabel(
 }
 
 /** Source, Bundled and auto-update facts beside a plugin's name. */
-export function PluginChips({ entry }: { entry: PluginListEntry }): React.JSX.Element {
+export function PluginChips({
+  entry,
+  hideSource = false
+}: {
+  entry: PluginListEntry
+  hideSource?: boolean
+}): React.JSX.Element {
   const t = useTranslate()
   const installed = entry.installed
-  const source = pluginVerifiedSourceLabel(entry.verifiedSource, t)
+  const source = hideSource ? null : pluginVerifiedSourceLabel(entry.verifiedSource, t)
   return (
     <>
       {source ? (

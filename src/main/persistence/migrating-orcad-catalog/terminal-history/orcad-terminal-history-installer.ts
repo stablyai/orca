@@ -7,14 +7,14 @@ import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { access, mkdir, readFile, rm } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import type { OrcadMigrationManifest } from '../../../../shared/orcad-migration/orcad-migration-manifest'
+import type { OrcadMigrationManifest } from '#shared/orcad-migration/orcad-migration-manifest'
 import {
   MOVED_PANE_HISTORY_SESSION_TAG,
   parseOrcadMigrationTerminalHistoryText,
   type OrcadMigrationTerminalHistoryDocument
-} from '../../../../shared/orcad-migration/orcad-migration-terminal-history'
-import { PTY_SESSION_ID_SEPARATOR } from '../../../../shared/terminal/pty/lifecycle/pty-session-id-format'
-import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
+} from '#shared/orcad-migration/orcad-migration-terminal-history'
+import { PTY_SESSION_ID_SEPARATOR } from '#shared/terminal/pty/lifecycle/pty-session-id-format'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { getHistorySessionDirName } from '../../../daemon/history/storage/history-paths'
 import { isTerminalCheckpointFile } from '../../../daemon/history/restoration/terminal-history-checkpoint-reader'
 import { newTerminalHistoryMeta } from '../../../daemon/history/storage/terminal-history-metadata'

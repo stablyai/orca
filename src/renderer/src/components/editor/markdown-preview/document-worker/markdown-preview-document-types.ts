@@ -17,6 +17,7 @@ export type MarkdownPreviewBlock = {
   anchors: string[]
   sourceLine: number | null
   sourceColumn?: number
+  contentSignature?: string
   sourceEndLine: number | null
 }
 export type MarkdownPreviewDocument = {
@@ -26,7 +27,7 @@ export type MarkdownPreviewDocument = {
 export type MarkdownPreviewRenderedBlock = { index: number; tree: Root; oversized: boolean }
 export type MarkdownPreviewDocumentMatch = { block: number; occurrence: number }
 export type MarkdownPreviewWorkerRequest =
-  | { id: number; type: 'load'; content: string }
+  | { id: number; type: 'load'; content: string; useCssHighlights?: boolean }
   | { id: number; type: 'blocks'; indices: number[] }
   | { id: number; type: 'search'; query: string }
   | { id: number; type: 'cancel-search' }

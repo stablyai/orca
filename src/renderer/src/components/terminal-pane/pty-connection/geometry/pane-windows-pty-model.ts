@@ -10,7 +10,7 @@ import {
   resolveRemotePtyOwnerMachine,
   type PaneOwnerTransport,
   type PtyOwnerMachineState
-} from '../../pty-transport/host-ownership/pty-owner-machine-platform'
+} from '@/runtime/hosted-terminals/identity/pty-owner-machine-platform'
 import {
   runtimeStatusSubscriptionsFor,
   type RuntimeStatusStore

@@ -28,7 +28,7 @@ export type NdjsonRejectedRecord =
     }
   | { kind: 'invalid-json'; line: string; error: Error }
 
-export type IncrementalNdjsonFramer = {
+type IncrementalNdjsonFramer = {
   feed(chunk: string): void
   resume(): void
   reset(): void
@@ -36,7 +36,7 @@ export type IncrementalNdjsonFramer = {
   takeTail(): string
 }
 
-export type IncrementalNdjsonFramerOptions = {
+type IncrementalNdjsonFramerOptions = {
   maxLineBytes?: number
   shouldPause?: () => boolean
   /** Read before each new line, unparsed; true pauses ahead of it, as `shouldPause` does after. */
@@ -218,13 +218,36 @@ export function createIncrementalNdjsonFramer(
     }
   }
 
+  const resume = (): void => {
+    if (options.shouldPause?.() || (pendingInput === null && pausedCompleteInputBytes === 0)) {
+      return
+    }
+    const input = pendingInput
+    pendingInput = null
+    if (pausedCompleteInput.length > 0) {
+      const queued = pausedCompleteInput
+      pausedCompleteInput = []
+      pausedCompleteInputBytes = 0
+      process(queued.join(''))
+    }
+    if (input !== null) {
+      if (options.shouldPause?.()) {
+        // Keep the suffix behind records newly queued by a consumer that pauses again.
+        const queuedSuffix = pendingInput
+        pendingInput = null
+        const suffix = `${queuedSuffix ?? ''}${input}`
+        retainPendingSuffix(suffix, suffix)
+      } else {
+        process(input)
+      }
+    }
+  }
+
   return {
     feed(chunk): void {
-      if (pausedCompleteInputBytes > 0 && !options.shouldPause?.()) {
-        const queued = pausedCompleteInput
-        pausedCompleteInput = []
-        pausedCompleteInputBytes = 0
-        process(queued.join(''))
+      const hadQueuedRecords = pausedCompleteInputBytes > 0
+      if (hadQueuedRecords) {
+        resume()
       }
       const endedPausedSuffix = discardingPausedSuffix
       // The dropped tail follows the queued records; only new bytes can finish it.
@@ -244,36 +267,13 @@ export function createIncrementalNdjsonFramer(
         retainPausedInput(pendingInput + chunk)
         return
       }
-      if ((pausedCompleteInputBytes > 0 || endedPausedSuffix) && options.shouldPause?.()) {
+      if ((hadQueuedRecords || endedPausedSuffix) && options.shouldPause?.()) {
         retainPausedInput(chunk)
         return
       }
       process(chunk)
     },
-    resume(): void {
-      if (options.shouldPause?.() || (pendingInput === null && pausedCompleteInputBytes === 0)) {
-        return
-      }
-      const input = pendingInput
-      pendingInput = null
-      if (pausedCompleteInput.length > 0) {
-        const queued = pausedCompleteInput
-        pausedCompleteInput = []
-        pausedCompleteInputBytes = 0
-        process(queued.join(''))
-      }
-      if (input !== null) {
-        if (options.shouldPause?.()) {
-          // Keep the suffix behind records newly queued by a consumer that pauses again.
-          const queuedSuffix = pendingInput
-          pendingInput = null
-          const suffix = `${queuedSuffix ?? ''}${input}`
-          retainPendingSuffix(suffix, suffix)
-        } else {
-          process(input)
-        }
-      }
-    },
+    resume,
     takeTail(): string {
       const tail =
         discardingOversizedLine || discardingPausedSuffix
@@ -304,9 +304,9 @@ export function encodeNdjson(msg: unknown, maxLineBytes = NDJSON_MAX_LINE_BYTES)
   return `${line}\n`
 }
 
-export type NdjsonParser = Pick<IncrementalNdjsonFramer, 'feed' | 'reset'>
+type NdjsonParser = Pick<IncrementalNdjsonFramer, 'feed' | 'reset'>
 
-export type NdjsonParserOptions = Pick<IncrementalNdjsonFramerOptions, 'maxLineBytes'>
+type NdjsonParserOptions = Pick<IncrementalNdjsonFramerOptions, 'maxLineBytes'>
 
 export function createNdjsonParser(
   onMessage: (msg: unknown) => void,

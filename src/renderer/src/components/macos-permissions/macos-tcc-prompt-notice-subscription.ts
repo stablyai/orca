@@ -88,16 +88,17 @@ export function subscribeToMacosTccPromptNotice(
             acknowledged = true
             acknowledgeClaim(claimId)
           }
-          if (!showNotice({ promptCount: pending.promptCount }, acknowledge)) {
-            if (typeof claimId === 'number') {
-              const shouldRetry = displayRetryAvailable
-              displayRetryAvailable = false
-              void releaseClaim(claimId).then((released) => {
-                if (released && shouldRetry) {
-                  consume()
-                }
-              })
-            }
+          if (
+            !showNotice({ promptCount: pending.promptCount }, acknowledge) &&
+            typeof claimId === 'number'
+          ) {
+            const shouldRetry = displayRetryAvailable
+            displayRetryAvailable = false
+            void releaseClaim(claimId).then((released) => {
+              if (released && shouldRetry) {
+                consume()
+              }
+            })
           }
         }
       },

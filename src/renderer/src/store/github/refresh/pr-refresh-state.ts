@@ -4,7 +4,6 @@ import type {
   PRRefreshErrorType,
   PRRefreshOutcome
 } from '../../../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
-import '../cache/cache-policy'
 
 export type PRRefreshState = {
   status: 'queued' | 'in-flight' | 'paused' | 'skipped' | 'error'

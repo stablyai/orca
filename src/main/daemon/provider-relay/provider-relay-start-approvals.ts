@@ -1,15 +1,12 @@
 import type { ProviderRelayRecord } from '../protocol/daemon-provider-relay-protocol'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 type JsonObject = Record<string, unknown>
-
-export function isObject(value: unknown): value is JsonObject {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
 
 export function parseObject(line: string): JsonObject | null {
   try {
     const value: unknown = JSON.parse(line)
-    return isObject(value) ? value : null
+    return isPlainRecord(value) ? value : null
   } catch {
     return null
   }
@@ -40,7 +37,7 @@ export class ProviderRelayStartApprovals {
 
   /** A whole-item start approval names the item; one with an `approvalId` targets a running one. */
   hold(key: string, method: string, params: unknown): void {
-    if (!this.methods.has(method) || !isObject(params) || params.approvalId !== undefined) {
+    if (!this.methods.has(method) || !isPlainRecord(params) || params.approvalId !== undefined) {
       return
     }
     if (typeof params.itemId === 'string') {

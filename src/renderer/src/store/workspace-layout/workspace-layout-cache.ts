@@ -1,4 +1,4 @@
-// Read-only runtime layout copy (design 3.3); the owner switch derives store slices from it.
+// Read-only runtime layout copy; the owner switch derives store slices from it.
 
 import { ReverseIndexedMap } from '../../../../shared/collections/reverse-indexed-map'
 import { sameJson } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-report'

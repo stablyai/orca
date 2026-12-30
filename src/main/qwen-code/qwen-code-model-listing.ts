@@ -1,5 +1,5 @@
-import type { AgentSessionModelOption } from '../../shared/agent-session/options/model-catalog/agent-session-model-option'
-import { stripAnsiEscapeSequences } from '../../shared/terminal/protocol/escape/ansi-escape-sequences'
+import type { AgentSessionModelOption } from '#shared/agent-session/options/model-catalog/agent-session-model-option'
+import { stripAnsiEscapeSequences } from '#shared/terminal/protocol/escape/ansi-escape-sequences'
 
 // Lists models without opening a session; only the 1.0.0 line has it (0.29.x rejects the flag).
 export const QWEN_CODE_MODEL_LISTING_ARGS = ['--list-models'] as const

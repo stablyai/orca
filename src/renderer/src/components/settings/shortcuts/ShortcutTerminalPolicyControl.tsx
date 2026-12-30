@@ -1,5 +1,5 @@
 import React, { useId } from 'react'
-import type { TerminalShortcutPolicy } from '../../../../../shared/keybindings/types'
+import type { TerminalShortcutPolicy } from '#shared/keybindings/types'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../ui/select'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { SettingsRow } from '../form-controls/SettingsFormControls'
@@ -23,11 +23,11 @@ export function ShortcutTerminalPolicyControl({
       id="terminal-shortcut-policy"
       title={t(
         'auto.components.settings.ShortcutTerminalPolicyControl.7d81bebd89',
-        'Shortcuts in terminal'
+        'Terminal shortcuts'
       )}
       description={t(
         'auto.components.settings.ShortcutTerminalPolicyControl.0f55c6f15c',
-        'Choose whether Orca or the focused terminal wins when shortcuts overlap.'
+        'Choose who handles a shortcut when both Orca and the terminal use it.'
       )}
       keywords={keywords}
       className="max-w-none"
@@ -36,11 +36,11 @@ export function ShortcutTerminalPolicyControl({
         labelId={labelId}
         label={t(
           'auto.components.settings.ShortcutTerminalPolicyControl.7d81bebd89',
-          'Shortcuts in terminal'
+          'Terminal shortcuts'
         )}
         description={t(
           'auto.components.settings.ShortcutTerminalPolicyControl.c43c7ff5f9',
-          'Decide who first intercepts shortcuts'
+          'Shortcut priority'
         )}
         control={
           <Select

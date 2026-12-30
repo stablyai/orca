@@ -6,7 +6,7 @@ import {
 import type { AgentType } from '../../../../../shared/agent-status/contracts/agent-status-types'
 import type { TerminalLayoutSnapshot } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import { isTerminalTabWideFallbackSafe as isNativeChatTabWideFallbackSafe } from '../../../../../shared/agent-status/mobile-terminal-status-shaping'
-import { resolveNativeChatActiveLayoutLeafId } from '../../native-chat/pane/routing/native-chat-leaf-routing'
+import { resolveNativeChatActiveLayoutLeafId } from '@/lib/agent-session/tab-identity/native-chat-leaf-routing'
 
 export type TabBarAgentProjectionState = {
   agentStatusByPaneKey?: AgentStatusRows

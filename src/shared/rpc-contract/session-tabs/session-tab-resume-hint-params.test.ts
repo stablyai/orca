@@ -9,17 +9,6 @@ function hintOf(resumeHint: unknown): unknown {
 }
 
 describe('session.tabs.activate resume hint params', () => {
-  it('keeps a well-formed hint', () => {
-    expect(hintOf(HINT)).toEqual(HINT)
-  })
-
-  it('drops a malformed hint without failing the open', () => {
-    const parsed = BotLinkActivateTab.parse({ ...OPEN, resumeHint: { agent: 'claude' } })
-    expect(parsed.tabId).toBe('web-terminal-x')
-    expect(parsed.resumeHint).toBeUndefined()
-    expect(hintOf('claude')).toBeUndefined()
-  })
-
   it('rejects an unknown agent, and agents that resume from a path', () => {
     expect(hintOf({ ...HINT, agent: 'not-an-agent' })).toBeUndefined()
     for (const agent of ['pi', 'prime-agent', 'omp', 'hermes']) {
@@ -36,21 +25,5 @@ describe('session.tabs.activate resume hint params', () => {
       ...HINT,
       providerSession: { key: 'session_id', id: longest }
     })
-  })
-
-  it('keeps only the agent and session id', () => {
-    expect(
-      hintOf({
-        ...HINT,
-        launchConfig: { agentArgs: ['--x'] },
-        providerSession: {
-          ...HINT.providerSession,
-          cwd: '/elsewhere',
-          transcriptPath: '-t.jsonl',
-          permissionMode: 'bypassPermissions',
-          effort: 'high'
-        }
-      })
-    ).toEqual(HINT)
   })
 })

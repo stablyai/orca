@@ -94,8 +94,6 @@ export const ITEMS_PAGE = {
   ] as const
 } as const
 
-export type ItemsPointer = (typeof ITEMS_PAGE.pointer)[number][1]
-
 /** Worker badges: csv and docs finish; safari waits on the question, then resumes and finishes. */
 export function itemsWorkerBadge(
   t: number,

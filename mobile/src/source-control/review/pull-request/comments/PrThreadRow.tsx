@@ -31,6 +31,7 @@ import { LIST_ROW_PADDING } from '../../../../components/list/ListGroup'
 import type { ActionSheetAction } from '../../../../components/sheets/ActionSheetModal'
 import { PRCommentComposer } from './PRCommentComposer'
 import { PrCommentAvatar } from './PrCommentAvatar'
+import { PrHiddenCommentReason } from './PrHiddenCommentReason'
 import { PrTextLink } from '../PrTextLink'
 import { PrMarkdown } from '../PrMarkdown'
 import { commentRelativeTime } from './pr-comment-relative-time'
@@ -54,6 +55,8 @@ export type PrThreadActions = {
   isDeleteBusy: (commentId: number) => boolean
   // Where a reply to a comment waits until it is posted.
   draftKey: (replyTo: number) => string | null
+  // The person's own new comments and replies, oldest first.
+  postedIds: readonly number[]
   // Repo slug for the slug-addressed edit/delete RPCs; gates the affordances when absent.
   prRepo: PRCommentRepoSlug | null
 }
@@ -198,6 +201,7 @@ export function PrThreadRow({
             </Pressable>
           ) : null}
         </View>
+        <PrHiddenCommentReason comment={root} />
         {location ? (
           <PrCommentFileLink
             location={location}

@@ -1,4 +1,5 @@
 import { win32 as pathWin32 } from 'node:path'
+import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import {
   quoteStartupArg,
   tokenizeStartupCommand
@@ -7,7 +8,9 @@ import {
   POWERSHELL_TYPOGRAPHIC_SINGLE_QUOTES,
   quotePowerShellLiteral
 } from '../../../../shared/shell/launch/powershell-native-argument'
+import { POWERSHELL_AGENT_WRAPPER_NAMES } from '../../../../shared/shell/launch/agents/powershell-agent-wrappers'
 import { POWERSHELL_PROGRAM_CALL_OPERATOR } from '../../../../shared/agent-launch/startup/powershell-call-operator'
+import { escapeWindowsPowerShellPrompt } from '../../../../shared/agent-launch/startup/windows-powershell-prompt-quotes'
 import { stripSubmitTerminator } from '../../../../shared/shell/launch/startup-command-staging'
 import { CMD_EXE_COMMAND_LINE_MAX_CHARS, resolveWindowsShellLaunchArgs } from './shell-args'
 import type { WindowsShellWslContext } from './shell-args'
@@ -22,6 +25,8 @@ export type WindowsShellSpawnAttempt = {
   effectiveCwd: string
   validationCwd: string
   startupCommandDeliveredInShellArgs: boolean
+  /** Extra variables shellArgs reads; add them to this shell's spawn only. */
+  spawnEnv?: Record<string, string>
   /** Set when this shell needs a different startup line than the requested one; deliver it instead. */
   startupCommand?: string
 }
@@ -31,6 +36,8 @@ const POWERSHELL_PLAIN_WORD = new RegExp(
 )
 // Inside PowerShell double quotes only `"`, the backtick escape and `$` expansion are special.
 const POWERSHELL_PLAIN_DOUBLE_QUOTED = /^[^"`$\u201C\u201D\u201E]+$/
+// A pane also defines `omp` (getPowerShellOmpShellWrapper).
+const PANE_ESCAPING_WRAPPERS = [...POWERSHELL_AGENT_WRAPPER_NAMES, 'omp']
 const CMD_BARE_WORD = /^[^\s"%^&|<>()]+$/
 
 /** Re-quote a PowerShell startup line for cmd.exe when it is a plain argv line: bare words and
@@ -93,8 +100,24 @@ function toAttempt(
     shellArgs: resolved.shellArgs,
     effectiveCwd: resolved.effectiveCwd,
     validationCwd: resolved.validationCwd,
-    startupCommandDeliveredInShellArgs: resolved.startupCommandDeliveredInShellArgs === true
+    startupCommandDeliveredInShellArgs: resolved.startupCommandDeliveredInShellArgs === true,
+    ...(resolved.spawnEnv ? { spawnEnv: resolved.spawnEnv } : {})
   }
+}
+
+function startupCommandForShell(
+  shellPath: string,
+  command: string,
+  launchAgent: TuiAgent | undefined
+): string {
+  const shell = pathWin32.basename(shellPath).toLowerCase()
+  if (shell === 'cmd.exe') {
+    // The line was quoted for PowerShell; cmd.exe would pass its single quotes through literally.
+    return convertPowerShellStartupCommandToCmd(command) ?? command
+  }
+  return shell === 'powershell.exe'
+    ? escapeWindowsPowerShellPrompt(command, launchAgent, PANE_ESCAPING_WRAPPERS)
+    : command
 }
 
 /** Requested PowerShell → inbox PowerShell → cmd.exe, with absolute ConPTY-safe paths and per-shell argv.
@@ -105,6 +128,8 @@ export function buildWindowsPowerShellSpawnAttempts(args: {
   defaultCwd: string
   wslContext?: WindowsShellWslContext
   startupCommand?: string
+  /** Set when Orca built the line to launch this agent. */
+  launchAgent?: TuiAgent
   resolveOptions?: WindowsPowerShellResolveOptions
 }): WindowsShellSpawnAttempt[] {
   const basename = pathWin32.basename(args.shellPath).toLowerCase()
@@ -113,20 +138,19 @@ export function buildWindowsPowerShellSpawnAttempts(args: {
   }
   const chain = resolveWindowsPowerShellSpawnChain(args.shellPath, args.resolveOptions)
   return chain.map((candidate) => {
-    // The line was quoted for PowerShell; cmd.exe would pass its single quotes through literally.
-    const cmdStartupCommand =
-      args.startupCommand && pathWin32.basename(candidate).toLowerCase() === 'cmd.exe'
-        ? convertPowerShellStartupCommandToCmd(args.startupCommand)
-        : null
-    const attempt = toAttempt(
-      candidate,
-      args.cwd,
-      args.defaultCwd,
-      args.wslContext,
-      cmdStartupCommand ?? args.startupCommand
-    )
-    return cmdStartupCommand ? { ...attempt, startupCommand: cmdStartupCommand } : attempt
+    const startupCommand =
+      args.startupCommand &&
+      startupCommandForShell(candidate, args.startupCommand, args.launchAgent)
+    const attempt = toAttempt(candidate, args.cwd, args.defaultCwd, args.wslContext, startupCommand)
+    return startupCommand === args.startupCommand ? attempt : { ...attempt, startupCommand }
   })
+}
+
+export function windowsAttemptEnv(
+  env: Record<string, string>,
+  attempt: Pick<WindowsShellSpawnAttempt, 'spawnEnv'> | undefined
+): Record<string, string> {
+  return attempt?.spawnEnv ? { ...env, ...attempt.spawnEnv } : env
 }
 
 /** The startup line for the attempt that spawned; a fallback shell may need its own quoting. */

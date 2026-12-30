@@ -75,7 +75,13 @@ export class RelayAgentHookServer extends RelayAgentHookCanonicalStatus {
   private fixedToken: string | undefined
   private preferredPort: number
   private portFallbackApplied = false
-  private readonly presenceChecks = new RelayAgentPresence(this.state)
+  private readonly presenceChecks = new RelayAgentPresence(this.state, (event) => {
+    // Why read here: a newer hook can replace the row mid-check, and `event` restates that row.
+    const meta = this.lastEnvelopeMetaByPaneKey.get(event.paneKey)
+    if (meta) {
+      this.applyEvent(event, meta.source, meta.env, meta.version, { isReplay: event.isReplay })
+    }
+  })
   private retryScheduler: AgentHookResultRetryScheduler
   readonly claudeTerminalInterrupts = createRelayClaudeTerminalInterrupts(this.state, () =>
     this.relayInterruptHost()
@@ -251,14 +257,7 @@ export class RelayAgentHookServer extends RelayAgentHookCanonicalStatus {
   }
 
   checkAgentPresence(paneKey: string): Promise<void> {
-    const meta = this.lastEnvelopeMetaByPaneKey.get(paneKey)
-    return this.presenceChecks.check(
-      this.state.lastStatusByPaneKey.get(paneKey),
-      () => this.state.lastStatusByPaneKey.get(paneKey),
-      (event) =>
-        meta &&
-        this.applyEvent(event, meta.source, meta.env, meta.version, { isReplay: event.isReplay })
-    )
+    return this.presenceChecks.check(paneKey)
   }
 
   /** Drop a paneKey's cached entries on PTY exit so a terminated pane can't resurface as a ghost event on reconnect. */

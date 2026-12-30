@@ -1,5 +1,6 @@
 import { useContext, useLayoutEffect, useMemo, useState } from 'react'
-import { measureElement, type VirtualItem, type Virtualizer } from '@tanstack/react-virtual'
+import type { VirtualItem, Virtualizer } from '@tanstack/react-virtual'
+import { measureExactRowElementHeight } from './use-native-chat-row-measure'
 import {
   nativeChatPinnedRowIndexes,
   nativeChatTranscriptRange,
@@ -11,6 +12,7 @@ import {
   useNativeChatViewMemory,
   type NativeChatViewTab
 } from '../../pane/ownership/native-chat-view-memory'
+import type { NativeChatTranscriptWindow } from './native-chat-transcript-window-types'
 import {
   createMermaidRowSizeTracker,
   type MermaidRowSizeTracker
@@ -46,17 +48,6 @@ function rowSizeTracker(instance: VirtualizerHandle): RowSizeTracker {
     rowSizeTrackers.set(instance, tracker)
   }
   return tracker
-}
-
-export function mermaidDiagramCountChanged(
-  instance: VirtualizerHandle,
-  key: VirtualItem['key']
-): boolean {
-  return rowSizeTrackers.get(instance)?.mermaid.diagramCountChanged(key) === true
-}
-
-export function rowWidthChanged(instance: VirtualizerHandle, key: VirtualItem['key']): boolean {
-  return rowSizeTrackers.get(instance)?.reflowedKey === key
 }
 
 export function retainMeasuredRowSizes(
@@ -146,7 +137,7 @@ export function measureNativeChatRowElement(
   }
   // TanStack rounds heights. A lost fraction changes the transcript's height as a row mounts, which
   // can move the end and unmount that row again, every frame.
-  const size = box?.blockSize ?? measureElement(element, entry, instance)
+  const size = box?.blockSize ?? measureExactRowElementHeight(element, entry, instance)
   tracker.mermaid.noteMeasurement(key, element, instance.itemSizeCache.get(key) !== size)
   return size
 }
@@ -189,6 +180,18 @@ export function syncVirtualizerKeptRowSizesOnSwap(
     pendingSeededWidths.set(virtualizer, seeded)
   } else {
     pendingSeededWidths.delete(virtualizer)
+  }
+}
+
+export function committedNativeChatRowSizes(
+  virtualizer: VirtualizerHandle
+): ReturnType<NativeChatTranscriptWindow['committedRowSizes']> {
+  return {
+    height: virtualizer.scrollRect?.height ?? 0,
+    gap: virtualizer.options.gap,
+    sizes: new Map(
+      lastCommittedVirtualItems.get(virtualizer)?.map(({ index, size }) => [index, size])
+    )
   }
 }
 

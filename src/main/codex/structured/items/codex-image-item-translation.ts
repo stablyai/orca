@@ -1,10 +1,10 @@
-import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { NativeChatBlock } from '../../../../shared/native-chat/native-chat-types'
-import { buildImageDataUri } from '../../../../shared/file-preview/image-data-uri'
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { NativeChatBlock } from '#shared/native-chat/native-chat-types'
+import { buildImageDataUri } from '#shared/file-preview/image-data-uri'
 import {
   NATIVE_CHAT_GENERATED_IMAGE_PRESENTATION,
   NATIVE_CHAT_IMAGE_OPERATION_PRESENTATION
-} from '../../../../shared/native-chat/transcript/images/native-chat-generated-image'
+} from '#shared/native-chat/transcript/images/native-chat-generated-image'
 import { readString } from '../../app-server/codex-item-field-readers'
 import type { CodexThreadItem } from './codex-thread-item-identity'
 

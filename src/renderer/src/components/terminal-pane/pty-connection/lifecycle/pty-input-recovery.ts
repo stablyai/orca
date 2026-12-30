@@ -4,13 +4,40 @@ import { registerUndeliverableWriteHandler } from '@/lib/pane-manager/terminal-o
 import { requestTerminalPaneRecovery } from '../../render-health/recovery/terminal-pane-recovery'
 import { discardTerminalOutput } from '@/lib/pane-manager/terminal-output/pane-terminal-output-queue-registry'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { PaneSessionBase } from '../pane-session-field-groups'
 
 // Bound connect grace so wedged RPCs cannot suppress input recovery forever; late reattach does not authorize killing pre-existing sessions.
 const TRANSPORT_CONNECT_SETTLE_GRACE_MS = 60_000
 
-export function installPtyInputRecovery(session: ConnectPanePtySession): void {
+export type PtyInputRecovery = {
+  requestRecoveryForUndeliverableInput: (providerRejected?: boolean) => void
+  unregisterUndeliverableWriteHandler: () => void
+}
+
+type PtyInputRecoverySession = PaneSessionBase &
+  PtyInputRecovery &
+  Pick<
+    ConnectPanePtySession,
+    | 'transportConnectInFlightSince'
+    | 'terminalRecoveryGeneration'
+    | 'terminalRecoveryInstance'
+    | 'runtimeEnvironmentId'
+  >
+
+function isConnectSettling(since: number | null): boolean {
+  return since !== null && Date.now() - since < TRANSPORT_CONNECT_SETTLE_GRACE_MS
+}
+
+export function installPtyInputRecovery(session: PtyInputRecoverySession): void {
   // Live PTYs with detached bindings can reject input while showing cached frames; remount because dead-session checks cannot detect that state (#8104).
   session.transportConnectInFlightSince = null
+  session.terminalRecoveryInstance.setHostReconnectGuard(
+    () =>
+      isConnectSettling(session.transportConnectInFlightSince) ||
+      session.transport.ownsRecovery?.() === true ||
+      Boolean(session.transport.getConnectionId?.()) ||
+      Boolean(session.runtimeEnvironmentId)
+  )
   session.requestRecoveryForUndeliverableInput = (providerRejected = false): void => {
     if (
       !providerRejected &&
@@ -20,9 +47,7 @@ export function installPtyInputRecovery(session: ConnectPanePtySession): void {
       return
     }
     // Pending connect rejects are temporary; do not race remount against their live PTY, or against a successor after disposal.
-    const connectStillSettling =
-      session.transportConnectInFlightSince !== null &&
-      Date.now() - session.transportConnectInFlightSince < TRANSPORT_CONNECT_SETTLE_GRACE_MS
+    const connectStillSettling = isConnectSettling(session.transportConnectInFlightSince)
     // Why: a transport that is retrying its own binding owns recovery; a remount would race it.
     const transportOwnsRecovery = !providerRejected && session.transport.ownsRecovery?.() === true
     if (connectStillSettling || transportOwnsRecovery || session.disposed) {

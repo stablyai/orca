@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState, useEffect, useCallback } from 'react'
-import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
+import { ImagePreviewEscapeContext } from '@/components/ui/image-preview-escape-context'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { saveNativeChatAttachment } from '../files/native-chat-attachment-save'
 import { NativeChatAttachmentPreviewHeader } from '../files/NativeChatAttachmentPreviewHeader'
@@ -65,9 +65,6 @@ async function exportTextAttachment({
       }
       source.assertCurrent()
       onCopied()
-      toast.success(
-        t('components.native-chat.textAttachmentPreview.copiedContents', 'Copied contents')
-      )
     } else {
       await saveNativeChatAttachment(
         path.split(/[\\/]/).at(-1) || 'attachment.txt',
@@ -189,22 +186,28 @@ export function NativeChatTextAttachmentPreview({
         }}
         className="flex h-[88vh] max-h-[calc(100vh-2rem)] min-h-0 w-[calc(100vw-2rem)] max-w-6xl flex-col overflow-hidden sm:max-w-6xl"
       >
-        <NativeChatAttachmentPreviewHeader
-          filePath={text !== undefined ? 'pasted.txt' : path}
-          title={name}
-          copy={{
-            onCopy: () => void run('copy'),
-            disabled: busy || source.size === null || copyTooLarge,
-            copied,
-            tooLarge: copyTooLarge
-          }}
-          save={{
-            onSave: () => void run('save'),
-            disabled: busy || source.size === null,
-            saving: busy && busyAction === 'save'
-          }}
-          menu={menu}
-        />
+        <span role="status" className="sr-only">
+          {copied &&
+            t('components.native-chat.textAttachmentPreview.copiedContents', 'Copied contents')}
+        </span>
+        <ImagePreviewEscapeContext value={busy ? null : close}>
+          <NativeChatAttachmentPreviewHeader
+            filePath={text !== undefined ? 'pasted.txt' : path}
+            title={name}
+            copy={{
+              onCopy: () => void run('copy'),
+              disabled: busy || source.size === null || copyTooLarge,
+              copied,
+              tooLarge: copyTooLarge
+            }}
+            save={{
+              onSave: () => void run('save'),
+              disabled: busy || source.size === null,
+              saving: busy && busyAction === 'save'
+            }}
+            menu={menu}
+          />
+        </ImagePreviewEscapeContext>
         {error ? (
           <div
             role="alert"

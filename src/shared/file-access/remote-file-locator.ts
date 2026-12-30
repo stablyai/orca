@@ -31,7 +31,7 @@ export function remoteFileRequest<Op extends RemoteFileOperation>(
   operation: Op
 ): {
   method: (typeof WORKSPACE_FILE_METHODS)[Op] | (typeof GRANTED_FILE_METHODS)[Op]
-  params: Record<string, string>
+  params: Record<string, string | boolean>
 } {
   return locator.grantId === undefined
     ? {
@@ -40,6 +40,11 @@ export function remoteFileRequest<Op extends RemoteFileOperation>(
       }
     : {
         method: GRANTED_FILE_METHODS[operation],
-        params: { worktree, grantId: locator.grantId, absolutePath: locator.absolutePath }
+        params: {
+          worktree,
+          grantId: locator.grantId,
+          absolutePath: locator.absolutePath,
+          ...(operation === 'read' ? { forSave: false } : {})
+        }
       }
 }

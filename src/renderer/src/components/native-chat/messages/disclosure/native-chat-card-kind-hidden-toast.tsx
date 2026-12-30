@@ -7,11 +7,12 @@ const NATIVE_CHAT_CARD_KIND_HIDDEN_TOAST_ID = 'native-chat-card-kind-hidden'
 // Long enough to reach the link; Settings stays reachable after it goes.
 const NATIVE_CHAT_CARD_KIND_HIDDEN_TOAST_DURATION_MS = 10_000
 
-/** Turns a chat card kind off everywhere and says once where to turn it back on. */
+/** Turns a chat card kind, or bare `#123` links, off everywhere and says once where to turn it back on. */
 export function hideNativeChatCardKind(
   updates: Partial<GlobalSettings>,
   settingsSectionId: string,
-  title: string
+  title: string,
+  settingsGroup: 'turnActivity' | 'behavior' = 'turnActivity'
 ): Promise<void> {
   const { updateSettingsOrThrow, openSettingsPage, openSettingsTarget } = useAppStore.getState()
   return updateSettingsOrThrow(updates).then(
@@ -33,10 +34,15 @@ export function hideNativeChatCardKind(
               }}
               className="cursor-pointer font-medium text-popover-foreground underline underline-offset-2 hover:text-primary"
             >
-              {translate(
-                'components.native-chat.cardKindHidden.settingsLink',
-                'Settings > Chat UI > Turn activity'
-              )}
+              {settingsGroup === 'behavior'
+                ? translate(
+                    'components.native-chat.cardKindHidden.behaviorSettingsLink',
+                    'Settings > Chat UI > Behavior'
+                  )
+                : translate(
+                    'components.native-chat.cardKindHidden.settingsLink',
+                    'Settings > Chat UI > Turn activity'
+                  )}
             </button>
           </p>
         ),
@@ -45,10 +51,15 @@ export function hideNativeChatCardKind(
       }),
     () =>
       void toast.error(
-        translate(
-          'components.native-chat.cardKindHidden.failed',
-          "Couldn't save that. You can turn it off in Settings > Chat UI > Turn activity."
-        )
+        settingsGroup === 'behavior'
+          ? translate(
+              'components.native-chat.cardKindHidden.behaviorFailed',
+              "Couldn't save that. You can turn it off in Settings > Chat UI > Behavior."
+            )
+          : translate(
+              'components.native-chat.cardKindHidden.failed',
+              "Couldn't save that. You can turn it off in Settings > Chat UI > Turn activity."
+            )
       )
   )
 }

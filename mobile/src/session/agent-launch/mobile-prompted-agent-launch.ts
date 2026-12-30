@@ -16,8 +16,6 @@ export type MobilePromptedAgentLaunch =
   /** The agent may be running; do not launch again until the user has looked. */
   | { kind: 'unconfirmed'; message: string }
 
-export const AGENT_PROMPT_NOT_SENT_MESSAGE = "The agent started, but the prompt wasn't sent."
-
 // A chat's pane key is derived as a notification's is, so the session finds the tab the same way.
 export function launchedAgentOpens(result: AgentLaunchResult): LaunchedAgentOpens {
   const { outcome, worktreeId } = result

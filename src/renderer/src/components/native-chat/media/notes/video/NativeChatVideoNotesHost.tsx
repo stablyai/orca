@@ -1,6 +1,6 @@
 import { useEffect, useMemo } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
-import { readNativeChatComposerDraft } from '../../../drafts/native-chat-composer-draft-store'
+import { readNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 import { NativeChatMediaViewer } from '../NativeChatMediaViewer'
 import { nativeChatSentNotesNumberMax } from '../native-chat-media-notes'
 import { nativeChatNotesPrimaryDestination } from '../native-chat-notes-handoff'

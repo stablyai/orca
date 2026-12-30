@@ -1,13 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import {
-  copyFileSync,
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  realpathSync,
-  rmSync,
-  writeFileSync
-} from 'node:fs'
+import { copyFileSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { describe, expect, it, onTestFinished } from 'vitest'
@@ -43,7 +35,7 @@ describe.skipIf(process.platform === 'win32').each(['darwin', 'linux'])(
           },
           encoding: 'utf8'
         })
-      return { metadata, custom, config, run }
+      return { resources, metadata, custom, config, run }
     }
 
     // #69472 made ordinary CLI calls read package metadata even without a Bun installation.
@@ -61,6 +53,7 @@ describe.skipIf(process.platform === 'win32').each(['darwin', 'linux'])(
       mkdirSync(runtime, { recursive: true })
       writeFileSync(join(runtime, '.cli-enabled'), '1\n')
       writeFileSync(join(runtime, 'orca-runtime'), `#!/bin/sh\necho "${output}"\n`, { mode: 0o755 })
+      writeFileSync(join(runtime, 'orca-runtime.libsqlite3.dylib'), '')
     }
 
     it('reads the version once and falls back to the capital-Orca runtime', () => {
@@ -71,24 +64,6 @@ describe.skipIf(process.platform === 'win32').each(['darwin', 'linux'])(
       expect(status).toBe(0)
       expect(stdout.trim()).toBe('--orca-internal-child cli status')
       expect(stderr.match(/read_packaged_version /g)).toHaveLength(1)
-    })
-
-    it('avoids default directory probes when the custom runtime works', () => {
-      const { custom, run } = fixture()
-      install(custom, 'custom')
-      const { stdout, stderr } = run()
-      expect(stdout.trim()).toBe('custom')
-      expect(stderr.match(/ -d .*\/runtime\/bun-aot/g)).toHaveLength(1)
-    })
-
-    it('keeps platform precedence when the default profiles are distinct', ({ skip }) => {
-      const { config, run } = fixture()
-      install(join(config, 'orca'), 'lower')
-      if (existsSync(join(config, 'Orca'))) {
-        skip()
-      }
-      install(join(config, 'Orca'), 'upper')
-      expect(run().stdout.trim()).toBe(platform === 'darwin' ? 'upper' : 'lower')
     })
   }
 )

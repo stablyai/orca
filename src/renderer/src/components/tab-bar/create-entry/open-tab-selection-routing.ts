@@ -1,12 +1,12 @@
 // Route switch rows through palette activation and return focus handoff for after the menu closes.
 
-import { requestBrowserFocus } from '@/components/browser-pane/host-guest/input/browser-focus'
+import { requestBrowserFocus } from '@/lib/browser/navigation/browser-focus'
 import { translate } from '@/i18n/i18n'
 import {
   activateBrowserPagePaletteResult,
   type BrowserPagePaletteActivationFailure
 } from '@/lib/browser/palette/browser-page-palette-activation'
-import { focusTerminalTabSurface } from '@/components/terminal-pane/input/focus/focus-terminal-tab-surface'
+import { focusTerminalTabSurface } from '@/lib/pane-manager/pane-focus/focus-terminal-tab-surface'
 import { activateSimulatorTabPaletteResult } from '@/lib/simulator/tabs/simulator-tab-palette-activation'
 import { activateWorkspaceTabPaletteResult } from '@/lib/workspace/search/tabs/workspace-tab-palette-activation'
 import { useAppStore } from '@/store/index'

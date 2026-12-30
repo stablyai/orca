@@ -4,7 +4,7 @@ import type {
   Worktree
 } from '../worktree/workspace-list/workspace-list-types'
 import type { Translate } from '../i18n/mobile-i18n'
-import type { BotSidebarEntryActivity } from '../../../src/shared/bots/bot-sidebar-view'
+import type { BotSidebarEntryActivity } from '../../../src/shared/bots/sidebar/bot-sidebar-view'
 import type { WorktreeStatus } from '../../../src/shared/worktree/row-display/worktree-status-rollup'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -12,10 +12,13 @@ import {
 } from '../../../src/shared/execution-host/execution-host'
 import type { MobileLineageStores } from '../worktree/agent-lineage/mobile-workspace-lineage'
 import type { HostBotListing } from './host-bot-listing'
-import type { BotChatFold } from '../../../src/shared/bots/bot-chat-tree'
-import type { HostBotChatTrees } from './bot-chat-tree-reads'
-import { botStatusNeedsAttention } from '../../../src/shared/bots/bot-collapsed-preview'
-import { botPurposeSnippet, type BotSearchRange } from '../../../src/shared/bots/bot-sidebar-search'
+import type { BotChatFold } from '../../../src/shared/bots/chat-tree/bot-chat-tree'
+import type { HostBotChatTrees } from './chat-tree/bot-chat-tree-reads'
+import { botStatusNeedsAttention } from '../../../src/shared/bots/sidebar/bot-collapsed-preview'
+import {
+  botPurposeSnippet,
+  type BotSearchRange
+} from '../../../src/shared/bots/sidebar/bot-sidebar-search'
 import {
   type ComposedSearchQuery,
   includesComposedSearchText
@@ -25,6 +28,12 @@ export type HostBotSectionInputs = {
   /** Every live row on the host page, unfiltered, so a bot's lines show whatever the filters hide. */
   rows: readonly Worktree[]
   listings: readonly HostBotListing[]
+  /** First bot reads or relay discovery are still in flight (guards empty copy and premature "+"). */
+  loading?: boolean
+  /** Delayed visible loading indicator (~200 ms); defaults to `loading`. */
+  showLoading?: boolean
+  /** Relay discovery completed with no fresh snapshot for this connection. */
+  discoveryFailed?: boolean
   collapsedGroups: ReadonlySet<string>
   repoHostIdByRepoId: ReadonlyMap<string, ExecutionHostId>
   search: string

@@ -47,10 +47,11 @@ export type JsonlPrefixCheckpoints = {
 export async function consumeCompleteJsonlLines(args: {
   path: string
   start: number
-  /** Inclusive raw-file byte bound (for compressed snapshots whose cursor is fixed to stat size). */
+  /** Inclusive raw-file byte bound. An empty snapshot ends before the start offset. */
   end?: number
   onLine: (line: string) => void
   drain?: () => Promise<void>
+  onBytesRead?: (bytes: number) => void
   onLineBytes?: (line: Buffer) => void
   /** Covers [0, start); extended through each complete line and returned for the new end. */
   prefixHash?: PrefixHasher | null
@@ -61,7 +62,7 @@ export async function consumeCompleteJsonlLines(args: {
   signal?: AbortSignal
 }): Promise<JsonlReadResult> {
   throwIfAiVaultScanCancelled(args.signal)
-  if (args.shouldStop?.()) {
+  if ((args.end !== undefined && args.end < args.start) || args.shouldStop?.()) {
     return {
       consumedThrough: args.start,
       trailingPartialLine: null,
@@ -114,6 +115,7 @@ export async function consumeCompleteJsonlLines(args: {
       // Check per chunk so cancellation also interrupts giant records and releases the stream.
       throwIfAiVaultScanCancelled(args.signal)
       bytesRead += chunk.length
+      args.onBytesRead?.(chunk.length)
       const chunkEnd = chunkStart + chunk.length
       let lineStart = 0
       let hashedThrough = 0
@@ -127,18 +129,23 @@ export async function consumeCompleteJsonlLines(args: {
           remainderLength = 0
           discarding = false
         } else {
-          let line = chunk.subarray(lineStart, newlineIndex)
-          // Only the first line carries a prefix; reset here to avoid allocations for complete lines.
+          let bytes = chunk
+          let start = lineStart
+          let end = newlineIndex
           if (remainderLength > 0) {
-            line = Buffer.concat([...remainderParts, line], recordLength)
+            bytes = Buffer.concat([...remainderParts, chunk.subarray(start, end)], recordLength)
+            start = 0
+            end = bytes.length
             remainderParts = []
             remainderLength = 0
           }
-          const lineEnd = line.at(-1) === CARRIAGE_RETURN_BYTE ? line.length - 1 : line.length
+          if (end > start && bytes[end - 1] === CARRIAGE_RETURN_BYTE) {
+            end--
+          }
           if (args.onLineBytes) {
-            args.onLineBytes(line.subarray(0, lineEnd))
+            args.onLineBytes(bytes.subarray(start, end))
           } else {
-            args.onLine(line.toString('utf-8', 0, lineEnd))
+            args.onLine(bytes.toString('utf-8', start, end))
           }
         }
         consumedThrough = newlineOffset + 1

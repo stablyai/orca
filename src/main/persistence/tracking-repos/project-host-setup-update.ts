@@ -1,3 +1,7 @@
+import {
+  getProjectIdentityKey,
+  isRepoKeyedProjectId
+} from '../../../shared/project/host-setup/project-host-setup-projection'
 import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
 import type {
   ProjectHostSetup,
@@ -46,6 +50,20 @@ export class ProjectHostSetupPersistenceOperations {
       throw new Error('Repo-backed project host setups take their git username from git config.')
     }
     const repoUpdates: Parameters<RepoUpdatePersistenceOperations['updateRepo']>[1] = {}
+    const pin = updates.pinFolderProjectId
+    if (pin !== undefined) {
+      if (
+        !isRepoKeyedProjectId(pin) ||
+        setup.projectId !== pin ||
+        getProjectIdentityKey(repo) !== pin ||
+        repo.kind !== 'folder' ||
+        setup.setupState !== 'ready' ||
+        updates.path !== repo.path
+      ) {
+        throw new Error('The source folder changed. Select the project again.')
+      }
+      repoUpdates.linkedFolderProjectId = pin
+    }
     if (updates.displayName !== undefined) {
       repoUpdates.displayName = updates.displayName
     }
@@ -54,6 +72,9 @@ export class ProjectHostSetupPersistenceOperations {
     }
     if (updates.kind !== undefined) {
       repoUpdates.kind = updates.kind
+    }
+    if (updates.kind === 'folder') {
+      repoUpdates.keepFolderKind = true
     }
     if (updates.setupMethod === 'provisioned') {
       throw new Error('Repo-backed project host setups cannot be marked provisioned.')
@@ -79,6 +100,9 @@ export class ProjectHostSetupPersistenceOperations {
     setup: ProjectHostSetup,
     updates: ProjectHostSetupUpdateArgs['updates']
   ): ProjectHostSetup {
+    if (updates.pinFolderProjectId !== undefined) {
+      throw new Error('Only a registered folder can be linked to another host.')
+    }
     if (updates.displayName !== undefined) {
       setup.displayName = updates.displayName.trim() || setup.displayName
     }

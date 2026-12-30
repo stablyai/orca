@@ -24,6 +24,7 @@ import type { VerifyAndAddRuntimeEnvironmentResult } from '../../../shared/remot
 import type {
   BrowserClientHostPlacementPreparationRequest,
   BrowserPageCreationPlacement,
+  BrowserClientHostLostEvent,
   BrowserClientHostViewer,
   BrowserClientHostViewerChangedEvent
 } from '../../../shared/browser/client-hosting/browser-client-host-placement'
@@ -165,6 +166,7 @@ export type RuntimeApi = {
     onBrowserClientHostViewerChanged?: (
       callback: (event: BrowserClientHostViewerChangedEvent) => void
     ) => () => void
+    onBrowserClientHostLost?: (callback: (event: BrowserClientHostLostEvent) => void) => () => void
     // Resume/online events advance only pending shared-control reconnect timers.
     retryConnectionsNow?: () => Promise<void>
     call: (args: {
@@ -174,12 +176,17 @@ export type RuntimeApi = {
       timeoutMs?: number
       /** Reply budget once the host is reachable; timeoutMs still bounds connect and handshake. */
       responseTimeoutMs?: number
+      /** A chat picture: it waits in places of its own. */
+      chatImage?: boolean
       expectedEnvironmentPairingRevision?: number
       expectedEnvironmentRuntimeId?: string
       /** A poll: no use of an idle WSL host, and never wakes one Orca stopped idle. */
       background?: boolean
       /** The user asked for it: it may wake a WSL host Orca stopped idle. */
       wake?: boolean
+      /** An explicit act, not an inferred gesture: it may reconnect a host whose server is down. */
+      personAsked?: boolean
+      directSendQueuedAt?: number
       /** An orchestration write's retry key: the host keeps its receipt and replays it. */
       orchestrationRequestId?: string
     }) => Promise<RuntimeRpcResponse<unknown>>
@@ -195,6 +202,7 @@ export type RuntimeApi = {
         expectedEnvironmentRuntimeId?: string
         background?: boolean
         wake?: boolean
+        personAsked?: boolean
       },
       callbacks: {
         onResponse: (response: RuntimeRpcResponse<unknown>) => void
@@ -211,17 +219,11 @@ export type RuntimeApi = {
     wslHosts?: WslHostsPreloadApi
   }
   wsl: {
-    isAvailable: () => Promise<boolean>
-    listDistros: () => Promise<string[]>
     /** wsl.exe refused this distro; true when the registry confirms it gone and main forgot it. */
     confirmUnregisteredDistro: (distro: string) => Promise<boolean>
     /** The `\\wsl.localhost\<distro>` spelling of a path on a drive mapped to a distro share; else null. */
     resolveMappedDrivePath: (path: string) => Promise<string | null>
-  }
-  pwsh: {
-    isAvailable: () => Promise<boolean>
-  }
-  gitBash: {
-    isAvailable: () => Promise<boolean>
+    /** Only Linux paths verified against the distro's current Windows drive mounts. */
+    resolveDriveMountPaths: (distro: string, paths: string[]) => Promise<Record<string, string>>
   }
 }

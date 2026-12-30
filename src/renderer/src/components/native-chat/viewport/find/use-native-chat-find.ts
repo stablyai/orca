@@ -1,4 +1,4 @@
-import { NATIVE_CHAT_SUBAGENT_SHEET_ATTRIBUTE } from '../../subagents/native-chat-open-subagent'
+import { NATIVE_CHAT_SUBAGENT_SHEET_ATTRIBUTE } from '@/lib/agent-session/navigation/native-chat-open-subagent'
 import {
   useCallback,
   useContext,
@@ -18,9 +18,9 @@ import {
   NativeChatViewTabContext,
   useNativeChatViewState
 } from '../../pane/ownership/native-chat-view-memory'
-import type { NativeChatComposerHandle } from '../../composer/native-chat-composer-types'
+import type { NativeChatComposerHandle } from '@/store/native-chat/mounted-composers/native-chat-composer-handle'
 import type { NativeChatMessageListHandle } from '../../messages/actions/use-native-chat-reveal-latest'
-import { focusNativeChatPromptCard } from '../../prompts/use-native-chat-prompt-card-focus'
+import { focusNativeChatPromptCard } from '@/lib/text-input/focus/use-native-chat-prompt-card-focus'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 
 // Keep open state/query with the retained chat so reopen preserves its last search.
@@ -195,12 +195,12 @@ export function useNativeChatFind(
     (event: ReactKeyboardEvent) => {
       if (
         !isOpen ||
-        // Under a subagent sheet the bar is out of reach; Esc belongs to the sheet.
-        rootRef.current?.querySelector(`[${NATIVE_CHAT_SUBAGENT_SHEET_ATTRIBUTE}]`) ||
         event.key !== 'Escape' ||
         event.defaultPrevented ||
         event.nativeEvent.isComposing ||
         event.keyCode === 229 ||
+        // Under a subagent sheet the bar is out of reach; Esc belongs to the sheet.
+        rootRef.current?.querySelector(`[${NATIVE_CHAT_SUBAGENT_SHEET_ATTRIBUTE}]`) ||
         ownsEscape(event.target)
       ) {
         return

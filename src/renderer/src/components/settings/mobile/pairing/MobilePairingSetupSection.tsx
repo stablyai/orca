@@ -10,8 +10,8 @@ import { useTranslate } from '@/i18n/use-translate'
 import { NetworkInterfacePicker } from '../../../mobile/NetworkInterfacePicker'
 import { MobilePairingLocalPathSwitch } from '../../../mobile/MobilePairingLocalPathSwitch'
 import { useMobilePairingRelayLocalPath } from '../../../mobile/use-mobile-pairing-relay-local-path'
-import type { PairingNetworkInterface } from '../../../../../../shared/remote-runtime/pairing/pairing-address-auto-selection'
-import type { MobilePairingConnectionMode } from '../../../../../../shared/remote-runtime/pairing/mobile-pairing-connection-mode'
+import type { PairingNetworkInterface } from '#shared/remote-runtime/pairing/pairing-address-auto-selection'
+import type { MobilePairingConnectionMode } from '#shared/remote-runtime/pairing/mobile-pairing-connection-mode'
 
 type MobilePairingSetupSectionProps = {
   connectionMode: MobilePairingConnectionMode
@@ -113,7 +113,7 @@ export function MobilePairingSetupSection({
         {usingRelay
           ? t(
               'auto.components.settings.MobilePairingSetupSection.step2RelayDescription',
-              'Optional. Pick the Wi‑Fi or Tailscale address your phone should use when nearby — usually faster than Relay. Relay still works when you’re away.'
+              'Choose a faster nearby connection over Wi-Fi or Tailscale. Relay still works when you’re away.'
             )
           : t(
               'auto.components.settings.MobilePairingSetupSection.step2LocalDescription',

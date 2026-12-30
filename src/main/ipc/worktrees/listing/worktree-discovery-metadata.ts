@@ -1,7 +1,10 @@
 import type { Store } from '../../../persistence/loading-store/store'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
-import { getProjectHostSetupWorktreeMeta } from '../../../../shared/project/host-setup/project-host-setup-lookup'
+import {
+  getProjectHostSetupWorktreeMeta,
+  getWorkspaceOwnershipUpdates
+} from '../../../../shared/project/host-setup/project-host-setup-lookup'
 import {
   hostWorktreeTargetForRepo,
   readWorktreeMetaForRepo
@@ -15,19 +18,7 @@ export function getProjectHostSetupMetaUpdates(
   existing?: WorktreeMeta
 ): Partial<Pick<WorktreeMeta, 'projectId' | 'hostId' | 'projectHostSetupId'>> {
   const ownership = getProjectHostSetupWorktreeMeta(store.getProjectHostSetups(), repo)
-  const sameSetup =
-    existing?.projectHostSetupId === undefined ||
-    existing.projectHostSetupId === ownership.projectHostSetupId
-  return {
-    // Repair legacy project identity only when host setup still matches.
-    ...(sameSetup && existing?.projectId !== ownership.projectId
-      ? { projectId: ownership.projectId }
-      : {}),
-    ...(sameSetup && existing?.hostId === undefined ? { hostId: ownership.hostId } : {}),
-    ...(existing?.projectHostSetupId === undefined
-      ? { projectHostSetupId: ownership.projectHostSetupId }
-      : {})
-  }
+  return getWorkspaceOwnershipUpdates(ownership, existing)
 }
 
 // First-discovered worktrees need activity timestamps to avoid sinking to the bottom of Recent.
@@ -39,17 +30,10 @@ export function resolveWorktreeMetaWithDiscoveryBackfill(
   repoOwnerCount = store.getRepos().filter((candidate) => candidate.id === repo.id).length
 ): WorktreeMeta {
   const target = hostWorktreeTargetForRepo(worktreeId, repo)
-  const allMeta = allMetaOverride ?? store.getAllWorktreeMeta?.()
-  // Use locator-keyed metadata only when no snapshot is available.
-  const legacyMeta = allMeta === undefined ? store.getWorktreeMeta?.(worktreeId) : undefined
+  const allMeta = allMetaOverride ?? store.getAllWorktreeMeta()
   const existing =
     readWorktreeMetaForRepo(store, worktreeId, repo) ??
-    getRepoOwnedWorktreeMeta(
-      repo,
-      worktreeId,
-      allMeta ?? (legacyMeta ? { [worktreeId]: legacyMeta } : {}),
-      repoOwnerCount
-    )
+    getRepoOwnedWorktreeMeta(repo, worktreeId, allMeta, repoOwnerCount)
   const ownershipUpdates = getProjectHostSetupMetaUpdates(store, repo, existing)
   if (existing) {
     const updates = {

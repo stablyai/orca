@@ -1,4 +1,4 @@
-/** Removing a WSL host (E11): a proven stop drops it, else it stays pending; a repeat Remove of an unreachable server drops it anyway (#49180). */
+/** Removing a WSL host: a proven stop drops it, else it stays pending; a repeat Remove of an unreachable server drops it anyway (#49180). */
 import { errorMessage } from '../../../shared/errors/error-message'
 import { wslHostServerStopReason } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-failure-copy'
 import {
@@ -16,6 +16,7 @@ import type { WslHostConnector } from './wsl-host-connector-contract'
 import { noteWslHostUserAction } from './wsl-host-user-actions'
 import { forgetWslHostKeptForPeers, recordWslHostKeptForPeers } from './wsl-host-kept-for-peers'
 import { stopAsHostAccount } from './wsl-host-account-migration'
+import { WslDistroReplacedError } from '../orcad/wsl-orcad-replaced-distro'
 import { isWslHostKeyChangedRefusal } from '../../managed-server/lifecycle/orcad-managed-tunnel-identity'
 
 export type WslHostRemoval = { serverStop: WslHostServerStop; removed: boolean }
@@ -49,9 +50,13 @@ export async function removeWslHostServer(
       const name = current ?? record.distro
       const stop = () => connector.stopServer(name, record.environmentId)
       serverStop = await stopAsHostAccount(userDataPath, record, name, stop).catch(
-        (error: unknown): WslHostServerStop =>
+        (error: unknown): WslHostServerStop => {
+          // The distro the server ran in is gone, and its processes with it.
+          if (error instanceof WslDistroReplacedError) {
+            return { stopped: true }
+          }
           // The pinned account's server holds another key, so the paired one no longer runs: one Remove.
-          isWslHostKeyChangedRefusal(error)
+          return isWslHostKeyChangedRefusal(error)
             ? {
                 stopped: false,
                 verdict: 'unverifiable',
@@ -59,6 +64,7 @@ export async function removeWslHostServer(
                 forgotten: true
               }
             : { stopped: false, verdict: 'unverifiable', reason: errorMessage(error) }
+        }
       )
     }
     await connector.disconnect(record.distro)
@@ -92,7 +98,7 @@ function mayForgetOnRetry(serverStop: Extract<WslHostServerStop, { stopped: fals
   return serverStop.verdict !== 'live' && serverStop.reasonCode !== 'removalUnrecorded'
 }
 
-/** R39: undo of a move onto this host must not read a server kept for another Orca as stopped. */
+/** Undo of a move onto this host must not read a server kept for another Orca as stopped. */
 function noteServerKeptForPeers(
   userDataPath: string,
   environmentId: string,

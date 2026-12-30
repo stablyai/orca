@@ -1,5 +1,5 @@
 import { useEffect, type RefObject } from 'react'
-import { chatFontSizeActionForEvent } from './native-chat-font-size'
+import { chatFontSizeActionForEvent, nativeChatOwnsFontZoom } from './native-chat-font-size'
 import { writeNativeChatFontSize } from './native-chat-font-size-write'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
@@ -25,7 +25,11 @@ export function useNativeChatFontSize(
       ) {
         return
       }
-      const action = chatFontSizeActionForEvent(e, platform, useAppStore.getState().keybindings)
+      const { settings, keybindings } = useAppStore.getState()
+      if (!nativeChatOwnsFontZoom(settings?.nativeChatAppearance)) {
+        return
+      }
+      const action = chatFontSizeActionForEvent(e, platform, keybindings)
       if (!action) {
         return
       }

@@ -70,12 +70,3 @@ export function recordMobileClipboardImagePath(clientId: string | undefined, pat
   paths.set(path, now + MOBILE_CLIPBOARD_IMAGE_PROVENANCE_TTL_MS)
   entryCount++
 }
-
-export function hasMobileClipboardImagePath(clientId: string | undefined, path: string): boolean {
-  const owner = clientId?.trim()
-  if (!owner) {
-    return false
-  }
-  pruneExpired(Date.now())
-  return pathsByClient.get(owner)?.has(path) ?? false
-}

@@ -1,7 +1,7 @@
 import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import type { StructuredAgentSessionCloseCause } from '../../../native-chat/agent-session-wire/termination/structured-agent-session-host-lifetime'
-import type { OrcaRuntimeService } from '../../orca-runtime'
-import { runsForBot } from '../../../bots/bot-session-tabs'
+import type { RuntimeBotsPart } from '../runtime-bots-part'
+import { runsForBot } from '../../../bots/chats/bot-session-tabs'
 import {
   retireCapturedStructuredSessionSurface,
   structuredSessionSurfaceIsCurrent,
@@ -15,14 +15,18 @@ export async function closeCapturedStructuredSession(
   sessionId: string,
   cause: StructuredAgentSessionCloseCause,
   surface: StructuredSessionSurface | null,
-  runtime: StructuredSessionSurfaceRuntime & Partial<Pick<OrcaRuntimeService, 'bots'>>
+  runtime: StructuredSessionSurfaceRuntime & {
+    parts: { bots?: Pick<RuntimeBotsPart, 'records'> }
+  }
 ): Promise<boolean> {
   if (surface && !structuredSessionSurfaceIsCurrent(host, sessionId, surface, runtime)) {
     return false
   }
   // A bot's thread or run keeps working when its tab closes; it waits in the bot's Activity.
   const keepRunning =
-    cause === 'user-close' && runtime.bots !== undefined && runsForBot(runtime.bots, sessionId)
+    cause === 'user-close' &&
+    runtime.parts.bots !== undefined &&
+    runsForBot(runtime.parts.bots.records, sessionId)
   const result = await retireCapturedStructuredSessionSurface(
     host,
     sessionId,
@@ -37,7 +41,9 @@ export async function closeCapturedStructuredSession(
     return false
   }
   if (!keepRunning) {
-    await host.close(sessionId, cause)
+    await (cause === 'evict'
+      ? host.close(sessionId, cause, { evictedBy: 'tab-close' })
+      : host.close(sessionId, cause))
   }
   return result.committed
 }

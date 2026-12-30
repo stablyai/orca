@@ -29,7 +29,7 @@ function getWebglRendererForAtlasShrink(
     : undefined
 }
 
-/** Suppress WebGL draw/atlas-upload calls while canvas backing is collapsed; PTY parsing continues normally. */
+/** Suppress WebGL draw/atlas-upload calls while the canvas or its atlas is released; PTY parsing continues normally. */
 export function suppressWebglRendererWhileReleased(webglAddon: unknown): void {
   const renderer = getWebglRendererForAtlasShrink(webglAddon)
   if (
@@ -103,7 +103,7 @@ export function shrinkHiddenWebglAtlasTextures(webglAddon: unknown): void {
   }
 }
 
-/** Suppress WebGL draws and shrink uploaded glyph atlas textures while the canvas backing is collapsed. */
+/** Suppress WebGL draws and shrink uploaded glyph atlas textures without touching the canvas pixels. */
 export function releaseHiddenWebglResources(webglAddon: unknown): void {
   suppressWebglRendererWhileReleased(webglAddon)
   shrinkHiddenWebglAtlasTextures(webglAddon)
@@ -135,11 +135,14 @@ export function releaseXtermWebglContext(
 }
 
 export function createHiddenWebglReleaseHooks(webglAddon: unknown): {
+  onSyncHold: () => void
   onRelease: () => void
   onBeforeRestore: () => void
 } {
+  const release = (): void => releaseHiddenWebglResources(webglAddon)
   return {
-    onRelease: () => releaseHiddenWebglResources(webglAddon),
+    onSyncHold: release,
+    onRelease: release,
     onBeforeRestore: () => restoreWebglRendererAfterRelease(webglAddon)
   }
 }

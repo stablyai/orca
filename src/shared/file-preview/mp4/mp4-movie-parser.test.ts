@@ -37,6 +37,12 @@ function buildSyntheticMov(options: {
   useCo64?: boolean
   qtAudioV1?: boolean
   withBFrames?: boolean
+  /** Video stts delta per sample; defaults to 15000 (0.5 s). */
+  sampleDuration?: number
+  /** Per-sample ctts offsets of the B-frame track; defaults to [1000, 1000, 0, 0]. */
+  cttsOffsets?: number[]
+  /** B-frame elst media_time; defaults to the first sample's 1000 composition offset. */
+  elstMediaTime?: number
   rotated90?: boolean
 }): Uint8Array {
   const mdatPayload = new Uint8Array(1200)
@@ -93,17 +99,19 @@ function buildSyntheticMov(options: {
 
     const stblChildren = [
       stsdV,
-      fullBox('stts', 0, 0, u32s(1, 4, 15000)),
+      fullBox('stts', 0, 0, u32s(1, 4, options.sampleDuration ?? 15000)),
       fullBox('stsc', 0, 0, u32s(1, 1, 4, 1)),
       fullBox('stsz', 0, 0, u32s(100, 4)),
       chunkOffsetsV,
       fullBox('stss', 0, 0, u32s(2, 1, 3))
     ]
     if (options.withBFrames) {
-      stblChildren.push(fullBox('ctts', 0, 0, u32s(2, 2, 1000, 2, 0)))
+      const offsets = options.cttsOffsets ?? [1000, 1000, 0, 0]
+      const entries = offsets.flatMap((offset) => [1, offset])
+      stblChildren.push(fullBox('ctts', 0, 0, u32s(offsets.length, ...entries)))
     }
     const elstV = options.withBFrames
-      ? box('edts', fullBox('elst', 0, 0, u32s(1, 2000, 1000, 0x00010000)))
+      ? box('edts', fullBox('elst', 0, 0, u32s(1, 2000, options.elstMediaTime ?? 1000, 0x00010000)))
       : new Uint8Array(0)
     const trakV = box(
       'trak',
@@ -248,5 +256,29 @@ describe('mp4-movie-parser', () => {
     const mov = buildSyntheticMov({ moovAtEnd: false })
     const moov = await locateMoovBox(async (o, l) => mov.subarray(o, o + l), mov.byteLength, signal)
     expect(parseMp4Movie(moov!, 100)).toBeNull()
+  })
+
+  it('refuses to stream a video whose edit list shifts a frame before 0', async () => {
+    const parseMovie = async (mov: Uint8Array) => {
+      const moov = await locateMoovBox(
+        async (o, l) => mov.subarray(o, o + l),
+        mov.byteLength,
+        new AbortController().signal
+      )
+      return parseMp4Movie(moov!, mov.byteLength)
+    }
+    // Start trim: media_time skips past the first keyframe's composition offset.
+    const trimmed = buildSyntheticMov({ moovAtEnd: false, withBFrames: true, elstMediaTime: 2000 })
+    expect(await parseMovie(trimmed)).toBeNull()
+
+    // Open GOP: the keyframe lands at 0 but the leading B-frame decoded after it lands at -1000.
+    const openGop = buildSyntheticMov({
+      moovAtEnd: false,
+      withBFrames: true,
+      sampleDuration: 1000,
+      cttsOffsets: [2000, 0, 2000, 2000],
+      elstMediaTime: 2000
+    })
+    expect(await parseMovie(openGop)).toBeNull()
   })
 })

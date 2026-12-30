@@ -14,6 +14,8 @@ export type BrowserAgentActivityEvent = {
   controllerHostLabel?: string
   /** The chat whose agent sent the command; absent for older CLIs, remote hosts and terminal agents. */
   agentSessionId?: string
+  /** Host-scoped activity identifier for this active window; absent when inactive or from older hosts. */
+  activityId?: string
 }
 
 /** Where the agent is about to act, in the page's CSS px. */
@@ -24,6 +26,8 @@ export type BrowserAgentPointerPoint = {
   viewportHeight: number
   /** A press follows at this point. */
   press: boolean
+  /** Host-scoped activity identifier matching the active window that emitted this point. */
+  activityId?: string
 }
 
 export type BrowserAgentCursorEvent = BrowserAgentPointerPoint & {

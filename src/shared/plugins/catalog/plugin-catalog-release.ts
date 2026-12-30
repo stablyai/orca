@@ -25,12 +25,7 @@ import {
 import type { PluginManifest } from '../manifest/plugin-manifest'
 import { pluginFieldDoc, PLUGIN_MANIFEST_V2_SINCE } from '../manifest/plugin-schema-field-docs'
 
-export {
-  PLUGIN_CATALOG_TYPES,
-  pluginCatalogReleaseTypes,
-  pluginCatalogTypes,
-  type PluginCatalogType
-} from './plugin-catalog-types'
+export { pluginCatalogReleaseTypes, type PluginCatalogType } from './plugin-catalog-types'
 
 const NEXT = PLUGIN_MANIFEST_V2_SINCE
 

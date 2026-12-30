@@ -61,7 +61,9 @@ async function readRemotelessDefaultBranchViaExec(exec: GitExec): Promise<string
   if (candidates.length === 0) {
     return null
   }
-  const patterns = candidates.map((ref) => `${ref.slice(0, -1)}[${ref.slice(-1)}]`)
+  const patterns = candidates.map(
+    (ref) => `refs/head[s]/${ref.slice('refs/heads/'.length).replace(/([*?[\]\\])/g, '\\$1')}`
+  )
   const { stdout } = await exec(['for-each-ref', '--format=%(refname)', ...patterns])
   const present = new Set(Array.from(iterateProcessOutputLines(stdout), (line) => line.trim()))
   if (initDefaultRef && present.has(initDefaultRef)) {

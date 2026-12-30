@@ -5,22 +5,26 @@ import { nativeChatTextAttachmentParts } from '../../../../../../shared/native-c
 import { toRuntimeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { describeDropSkipReason } from '@/lib/files/drop/drop-skip-reason-copy'
 import { basename } from '@/lib/path'
 import { useAppStore } from '@/store'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
 import { NativeChatComposerHostOfflineContext } from '../../files/NativeChatFileCard'
-import * as Drafts from '../../drafts/native-chat-composer-draft-store'
+import { nativeChatAttachFailedNotice } from '../intake/native-chat-attachment-notices'
+import * as Drafts from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 import * as ComposerInput from '../../composer/editor/native-chat-composer-input'
-import { isNativeChatStagedUploadPath } from '../../drafts/native-chat-draft-attachment-staging'
-import * as Staged from '../../drafts/native-chat-staged-uploads'
+import { isNativeChatStagedUploadPath } from '@/store/native-chat/drafts/native-chat-draft-attachment-staging'
+import * as Staged from '@/store/native-chat/drafts/native-chat-staged-uploads'
 import type { NativeChatComposerNotice } from '../../composer/controls/native-chat-composer-notice'
-import type { NativeChatComposerImageAttachment } from '../chips/native-chat-image-attachment'
-import type { StructuredAgentSessionUploadFailureReason } from '../../session/structured/delivery/structured-agent-session-pending-sends'
+import type { NativeChatComposerImageAttachment } from '@/store/native-chat/attachments/native-chat-image-attachment'
+import type { StructuredAgentSessionUploadFailureReason } from '@/lib/agent-session/messaging/structured-agent-session-pending-sends'
 export { NativeChatComposerHostOfflineContext }
 type Failed = Extract<Staged.NativeChatStagedUploadState, { status: 'failed' }>
 export type IntakeRefusalInput =
-  | { kind: 'over-limit' | 'missing' | 'permission-denied'; name: string }
+  | { kind: 'over-limit' | 'missing' | 'permission-denied' | 'timed-out'; name: string }
+  | { kind: 'wsl-offline'; name: string; distro: string }
   | { kind: 'old-host'; environmentId: string }
+  | { kind: 'not-attached'; name: string; reason?: string }
 export type IntakeRefusal = IntakeRefusalInput & { id: number }
 const LIMIT = `${Math.max(1, Math.ceil(Att.AGENT_SESSION_ATTACHMENT_MAX_BYTES / (1024 * 1024)))} MB`
 const EMPTY_REFUSALS: readonly IntakeRefusal[] = []
@@ -100,7 +104,7 @@ const nowrap = (s: string, t?: string, bold?: boolean) => {
     </>
   )
 }
-export const nativeChatHostOfflineNoticeContent = (h: string) => nowrap(`${h} is offline.`, h)
+export const nativeChatHostOfflineNoticeContent = (text: string, host: string) => nowrap(text, host)
 export const scopedUploadState = (
   st: Staged.NativeChatStagedUploadState | undefined,
   m?: { scope?: string; envId?: string | null }
@@ -136,7 +140,11 @@ export function nativeChatUploadDeliveryNoticeView(
     }
   }
   const host = hostLabel(f.environmentId)
-  const text = `Not sent: can't reach ${host}.`
+  const text = t(
+    'components.native-chat.composer.uploadNotSent',
+    "Not sent: can't reach {{host}}.",
+    { host }
+  )
   return { text, content: nowrap(text, host) }
 }
 function intakeRefusalNotice(
@@ -158,9 +166,17 @@ function intakeRefusalNotice(
         ? t('components.native-chat.composer.uploadMissing', "{{name}} can't be found", {
             name: r.name
           })
-        : t('components.native-chat.composer.uploadUnreadable', "Can't read {{name}}", {
-            name: r.name
-          })
+        : r.kind === 'not-attached'
+          ? nativeChatAttachFailedNotice([r.name], describeDropSkipReason(r.reason ?? ''))
+          : r.kind === 'wsl-offline'
+            ? t(
+                'components.native-chat.composer.uploadWslOffline',
+                "Can't attach {{name}}: Orca no longer opens its project in {{distro}} from Windows. Copy the file to a Windows folder first.",
+                { name: r.name, distro: r.distro }
+              )
+            : t('components.native-chat.composer.uploadUnreadable', "Can't read {{name}}", {
+                name: r.name
+              })
   return {
     key: `upload-intake:${r.id}`,
     kind: 'error',
@@ -240,16 +256,26 @@ export function buildComposerUploadNotices({
     }
     const host = hostLabel(state.owner.environmentId)
     const name = basename(path)
-    const next = state.unreachable ? `Can't reach ${host}.` : state.reason
+    const reason = state.unreachable
+      ? t('components.native-chat.composer.uploadHostUnreachable', "Can't reach {{host}}.", {
+          host
+        })
+      : state.reason
+    const text = t(
+      'components.native-chat.composer.uploadIncomplete',
+      "{{name}} didn't finish uploading. {{reason}}",
+      { name, reason }
+    )
+    const at = text.lastIndexOf(reason)
     notices.push({
       key: `upload-retry:${path}`,
       kind: 'error',
-      text: `${name} didn't finish uploading. ${next}`,
+      text,
       content: (
         <>
-          <span className="whitespace-nowrap font-semibold">{name}</span>
-          {" didn't finish uploading. "}
-          <span className="text-muted-foreground">{nowrap(next, host)}</span>
+          {nowrap(text.slice(0, at), name, true)}
+          <span className="text-muted-foreground">{nowrap(reason, host)}</span>
+          {text.slice(at + reason.length)}
         </>
       ),
       action: {
@@ -358,6 +384,8 @@ export function useUploadNotices(
         items.push({ kind: 'old-host', environmentId: state.owner.environmentId })
       } else if (state.refusalKind === 'missing' || state.refusalKind === 'permission-denied') {
         items.push({ kind: state.refusalKind, name: basename(path) })
+      } else {
+        items.push({ kind: 'not-attached', name: basename(path), reason: state.refusalKind })
       }
     }
     addIntakeRefusals(scopeKey, items)

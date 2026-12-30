@@ -87,16 +87,26 @@ function parseBody(text: string): unknown {
 export type GoogleWrite = {
   method: 'POST' | 'PATCH' | 'PUT' | 'DELETE'
   url: string
+  /** Refuse a change if the resource no longer has the version that was read. */
+  ifMatch?: string
   json?: unknown
   raw?: { body: Uint8Array<ArrayBuffer> | string; contentType: string }
   /** A POST that only reads (free/busy), so a cut-off answer is safe to ask again. */
   lookup?: true
 }
 
+/** How large a file may be, and how long its body may take when longer than other requests. */
+export type GoogleDownloadLimits = { maxBytes?: number; timeoutMs?: number }
+
 export type GoogleApi = {
   /** The account's address, for output that says whose mail or calendar it is. */
   email: string
-  get: <T>(service: GoogleService, url: string, read: (body: unknown) => T | null) => Promise<T>
+  get: <T>(
+    service: GoogleService,
+    url: string,
+    read: (body: unknown) => T | null,
+    headers?: Record<string, string>
+  ) => Promise<T>
   /** Like get, but null when Google says the thing doesn't exist (404). */
   find: <T>(
     service: GoogleService,
@@ -114,22 +124,26 @@ export type GoogleApi = {
   bytes: (
     service: GoogleService,
     url: string,
-    options?: { maxBytes?: number; headers?: Record<string, string> }
+    /** `maxBodyBytes`: the answer's own limit, when it holds the file encoded. */
+    options?: GoogleDownloadLimits & { maxBodyBytes?: number; headers?: Record<string, string> }
   ) => Promise<Uint8Array>
 }
 
 type Request = {
   method: string
   url: string
+  ifMatch?: string
   body?: Uint8Array<ArrayBuffer> | string
   contentType?: string
   headers?: Record<string, string>
   lookup?: true
+  timeoutMs?: number
 }
 
 export async function googleApi(
   wantedAccount: string | undefined,
-  deps: GoogleTokenDeps = defaultGoogleTokenDeps
+  deps: GoogleTokenDeps = defaultGoogleTokenDeps,
+  beforeRequestSignal?: AbortSignal
 ): Promise<GoogleApi> {
   const email = await resolveGoogleAccount(wantedAccount)
   const projectId = (await readGoogleAccount(email))?.projectId
@@ -149,7 +163,10 @@ export async function googleApi(
   }
 
   async function call(request: Request, retried = false): Promise<Response> {
+    // Folder lookup can outlive the caller. Never interrupt a write already submitted to Google.
+    beforeRequestSignal?.throwIfAborted()
     const bearer = await token(retried)
+    beforeRequestSignal?.throwIfAborted()
     let response: Response
     try {
       response = await deps.http(request.url, {
@@ -157,17 +174,22 @@ export async function googleApi(
         headers: {
           ...request.headers,
           authorization: `Bearer ${bearer}`,
+          ...(request.ifMatch !== undefined ? { 'if-match': request.ifMatch } : {}),
           ...(request.contentType ? { 'content-type': request.contentType } : {})
         },
         ...(request.body !== undefined ? { body: request.body } : {}),
-        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
+        signal: AbortSignal.timeout(request.timeoutMs ?? REQUEST_TIMEOUT_MS)
       })
     } catch {
       throwGoogleUnreachable()
     }
     // A token can be refused before its saved expiry (revoked session, clock skew): renew once.
     // Retrying a write is safe too: Google acted on nothing it refused.
-    return response.status === 401 && !retried ? call(request, true) : response
+    if (response.status === 401 && !retried) {
+      void response.body?.cancel().catch(() => undefined)
+      return call(request, true)
+    }
+    return response
   }
 
   async function fail(service: GoogleService, response: Response): Promise<never> {
@@ -186,6 +208,7 @@ export async function googleApi(
   ): Promise<T | null> {
     const response = await call(request)
     if (absentIsNull && response.status === 404) {
+      void response.body?.cancel().catch(() => undefined)
       return null
     }
     if (!response.ok) {
@@ -202,8 +225,8 @@ export async function googleApi(
 
   return {
     email,
-    get: async (service, url, read) => {
-      const value = await json(service, { method: 'GET', url }, read, false)
+    get: async (service, url, read, headers) => {
+      const value = await json(service, { method: 'GET', url, headers }, read, false)
       if (value === null) {
         throw new GoogleToolError('Google found nothing there.')
       }
@@ -222,6 +245,7 @@ export async function googleApi(
           method: write.method,
           url: write.url,
           lookup: write.lookup,
+          ...(write.ifMatch !== undefined ? { ifMatch: write.ifMatch } : {}),
           ...(body !== undefined ? { body } : {}),
           ...(contentType ? { contentType } : {})
         },
@@ -233,8 +257,12 @@ export async function googleApi(
       }
       return value
     },
-    bytes: async (service, url, { maxBytes = TOOL_DOWNLOAD_MAX_BYTES, headers } = {}) => {
-      const response = await call({ method: 'GET', url, headers })
+    bytes: async (
+      service,
+      url,
+      { maxBytes = TOOL_DOWNLOAD_MAX_BYTES, maxBodyBytes = maxBytes, timeoutMs, headers } = {}
+    ) => {
+      const response = await call({ method: 'GET', url, headers, timeoutMs })
       if (!response.ok) {
         return fail(service, response)
       }
@@ -242,7 +270,7 @@ export async function googleApi(
         new GoogleToolError(
           `That file is larger than ${formatMegabytes(maxBytes)}, more than Orca hands an agent at once. Open it in Google instead.`
         )
-      if (Number(response.headers.get('content-length') ?? 0) > maxBytes) {
+      if (Number(response.headers.get('content-length') ?? 0) > maxBodyBytes) {
         await response.body?.cancel().catch(() => undefined)
         throw tooLarge()
       }
@@ -255,7 +283,7 @@ export async function googleApi(
           break
         }
         total += value.byteLength
-        if (total > maxBytes) {
+        if (total > maxBodyBytes) {
           await reader.cancel().catch(() => undefined)
           throw tooLarge()
         }

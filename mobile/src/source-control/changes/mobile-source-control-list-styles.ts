@@ -79,15 +79,6 @@ export const listStylesSheet = themedStyleSheet((colors) => ({
   fileRowTwoLine: {
     minHeight: 60
   },
-  // A translucent wash over the opaque row: bgPanel is all but the page's own colour in light mode.
-  fileRowPressed: {
-    position: 'absolute',
-    top: 0,
-    right: 0,
-    bottom: 0,
-    left: 0,
-    backgroundColor: colors.translucentFill
-  },
   fileRowUnavailable: {
     opacity: 0.72
   },

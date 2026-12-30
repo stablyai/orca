@@ -17,7 +17,7 @@ import { toRuntimePtyId } from '@/lib/agent-session/hibernation/agent-hibernatio
 import {
   classifyPaneLocalIdleState,
   isHostAttentionBusyForIdlePane
-} from '@/lib/provider-accounts/account-switch-prompt'
+} from '@/lib/provider-accounts/account-switch-smart-sessions'
 import { ownWorkspaceEntries } from '@/lib/workspace/ownership/own-workspace-entries'
 import { hasRegisteredRuntimeTerminalTab } from '@/runtime/hosted-terminals/mounted-surfaces/mounted-terminal-tab-registry'
 import type { AppState } from '@/store/types'
@@ -193,7 +193,8 @@ export function collectCodexBulkRestartGroup(
           !notice ||
           !awaitsCodexRestartAnswer(notice) ||
           resolveCodexBulkRuntimeLaneKey(ptyId, notice.laneKey) !== runtimeLaneKey ||
-          codexDestinationAccountKey(notice) !== destinationKey
+          codexDestinationAccountKey(notice) !== destinationKey ||
+          selectCodexBulkRestartPeerCount(state, ptyId) === 0
         ) {
           continue
         }

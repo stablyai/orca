@@ -11,9 +11,13 @@ import { pinFixtureLanguage, waitForFixtureLanguage } from '../skill-fixture-lan
 import { BrowserAction } from '../../feature-wall/setup/browser/FeatureWallBrowserAction'
 import { BundledSkillInstallStatus } from './BundledSkillInstallStatus'
 import { BundledSkillReplaceHint } from './BundledSkillReplaceHint'
-import { bundledSkillSetupAttentionMessage } from './bundled-skill-setup-result-copy'
+import { ConfirmationDialogProvider } from '../../dismiss/confirmation/confirmation-dialog'
+import { bundledSkillSetupAttentionMessage } from '@/lib/skills/presentation/bundled-skill-setup-result-copy'
 import { summarizeBundledSkillOutcomes } from '../../../../../shared/skills/bundled/bundled-skill-summary'
-import { skillBackupLocation, type SkillBackupHost } from '../freshness/skill-backup-location'
+import {
+  skillBackupLocation,
+  type SkillBackupHost
+} from '@/lib/skills/presentation/skill-backup-location'
 
 const HOME = '/home/dev'
 const REMOTE: SkillBackupHost = { kind: 'remote', name: 'build-box' }
@@ -149,9 +153,11 @@ export const featureWallReplace = defineFixture({
     }
   },
   render: () => (
-    <div className="flex h-24 items-end p-3">
-      <BrowserAction done />
-    </div>
+    <ConfirmationDialogProvider>
+      <div className="flex h-24 items-end p-3">
+        <BrowserAction done />
+      </div>
+    </ConfirmationDialogProvider>
   ),
   interact: openReplaceTooltip
 })

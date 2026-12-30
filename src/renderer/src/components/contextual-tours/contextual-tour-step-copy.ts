@@ -2,6 +2,8 @@ import { translate } from '@/i18n/i18n'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { getClientHostedBrowserTourViewer } from './client-hosted-browser-tour-viewer'
 import { WORKSPACE_LOCALIZED_STEP_COPY } from './contextual-tour-workspace-step-copy'
+import { APP_RAIL_TOUR_STEP_COPY } from '../app-rail/intro/app-rail-tour-step-copy'
+import { UNIFIED_SIDEBAR_TOUR_STEP_COPY } from './unified-sidebar-tour-step-copy'
 import type { ContextualTourStepId } from '../../../../shared/feature-education/contextual-tours/contextual-tours'
 
 export type LocalizedContextualTourStepCopy = {
@@ -234,7 +236,9 @@ const LOCALIZED_STEP_COPY: Partial<Record<string, StepCopyThunk>> = {
       'components.contextualTours.projectsCollapseAll.intro.action',
       'Got it'
     )
-  })
+  }),
+  ...APP_RAIL_TOUR_STEP_COPY,
+  ...UNIFIED_SIDEBAR_TOUR_STEP_COPY
 } satisfies Record<ContextualTourStepId, StepCopyThunk>
 
 export function getLocalizedContextualTourStepCopy(

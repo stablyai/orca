@@ -13,6 +13,7 @@ import {
   waitForActiveTerminalManager,
   waitForTerminalOutput
 } from '../terminal/layout/terminal-pane-operations'
+import { waitForPtyOutput } from '../terminal/lifecycle/terminal-pty-readiness'
 import { createSeededTestRepo } from '../workspaces/repository-fixtures/seeded-test-repo'
 import { cleanupTestRepository } from '../global-teardown'
 import { dismissSetupScriptPrompts } from '../workspaces/sidebar/sidebar-setup-prompt'
@@ -26,6 +27,7 @@ import {
   assertTerminalMarkersExactlyOnce,
   attachGitRepo,
   claimNewWindow,
+  closeMainAndLastPopoutThenVerifyRestore,
   closeWindowByKey,
   createTerminalTabAndEcho,
   waitForTabWindowPage
@@ -57,8 +59,8 @@ import {
 
 test('@golden multi-window journey: pop out project and workspace, type, create worktree, close preserving drafts, quit and restore', async (// oxlint-disable-next-line no-empty-pattern -- manages its own restart session and repos
 {}, testInfo) => {
-  // Multi-window golden spans two full Electron launches (pop-out, terminal echo, worktree create, draft transfer, quit+restore).
-  test.setTimeout(240_000)
+  // Multi-window golden spans Electron launches (pop-out, terminal echo, worktree create, draft transfer, quit+restore, and non-macOS last-window quit+restore).
+  test.setTimeout(300_000)
 
   const repoAPath = createSeededTestRepo({ publishPath: false })
   const repoBPath = createSeededTestRepo({ publishPath: false })
@@ -206,21 +208,7 @@ test('@golden multi-window journey: pop out project and workspace, type, create 
     expect(readFileSync(readmeOnDiskPath, 'utf8')).not.toContain(draftSentinel)
 
     // Close the workspace pop-out via BrowserWindow.close() so the close-release quiesce flushes drafts.
-    await currentApp.evaluate(async ({ BrowserWindow }, targetKey) => {
-      for (const win of BrowserWindow.getAllWindows()) {
-        if (win.isDestroyed()) {
-          continue
-        }
-        const key = await win.webContents
-          .executeJavaScript('window.api?.ownership?.windowKey ?? "main"')
-          .catch(() => null)
-        if (key === targetKey) {
-          win.close()
-          return
-        }
-      }
-      throw new Error(`Pop-out window "${targetKey}" not found to close`)
-    }, workspaceWindowKey)
+    await closeWindowByKey(currentApp, workspaceWindowKey)
 
     const ownershipAfterClose = await assertNothingShownTwice(
       currentApp,
@@ -301,6 +289,20 @@ test('@golden multi-window journey: pop out project and workspace, type, create 
       2,
       'after verifying restored tabs, panes, scrollback, and drafts'
     )
+
+    if (process.platform !== 'darwin') {
+      const prevApp = currentApp
+      currentApp = undefined
+      currentApp = await closeMainAndLastPopoutThenVerifyRestore({
+        app: prevApp,
+        mainPage: restoredMainPage,
+        popoutWindowKey: projectWindowKey,
+        repoId: repoA.repoId,
+        expectedOwnedWorktreeIds: [wtA1, createdWorktreeId],
+        relaunch: () => session.launch(),
+        closeApp: (app) => session.close(app)
+      })
+    }
   } finally {
     await session.dispose(currentApp)
     cleanupTestRepository(repoAPath)
@@ -310,7 +312,7 @@ test('@golden multi-window journey: pop out project and workspace, type, create 
 
 test('@golden multi-window tab-window journey: pop tab out of popped-out workspace, split, move workspace back, type through moves, close back to strip, quit and restore', async (// oxlint-disable-next-line no-empty-pattern -- manages its own restart session and repo
 {}, testInfo) => {
-  // Stage 2 golden spans two full Electron launches: nested tab pop-out, split inside tab window,
+  // This golden spans two full Electron launches: nested tab pop-out, split inside tab window,
   // workspace move-back, live PTY echo across each move, strip-order return on close, and relaunch restore.
   test.setTimeout(240_000)
 
@@ -330,7 +332,7 @@ test('@golden multi-window tab-window journey: pop tab out of popped-out workspa
     const wt2 = repo.worktreeIds.find((id) => id !== wt1)!
     expect(wt2).toBeTruthy()
 
-    // Pop out wt1 into a workspace window so step 1 pops a tab out of a popped-out workspace (N4).
+    // Pop out wt1 into a workspace window so step 1 pops a tab out of a popped-out workspace.
     const wsWindowKey = await claimNewWindow(mainPage, {
       kind: 'workspace',
       hostId: 'local',
@@ -361,7 +363,7 @@ test('@golden multi-window tab-window journey: pop tab out of popped-out workspa
       initialOrder!.indexOf(tabB.unifiedTabId)
     )
 
-    // 1. Pop tabB out of the popped-out workspace into a tab window while tabB streams output (N4).
+    // 1. Pop tabB out of the popped-out workspace into a tab window while tabB streams output.
     await startInFlightTerminalSequence({
       page: wsPage,
       worktreeId: wt1,
@@ -431,14 +433,14 @@ test('@golden multi-window tab-window journey: pop tab out of popped-out workspa
       label: 'tabA after pop-out'
     })
 
-    // 2. Split inside the tab window: new group joins the tab window's claim (S7).
+    // 2. Split inside the tab window: new group joins the tab window's claim.
     const splitTab = await splitTerminalInTabWindow(tabPage, wt1, tabB.unifiedTabId)
     const pidSplit = await readShellPidInTerminal(tabPage, splitTab.ptyId, 'MW_T3_PIDSPLIT_INIT')
     await execInTerminal(tabPage, splitTab.ptyId, splitMarkerEchoCommand('mw-t3-s1', '-ok'))
     await assertTerminalMarkersExactlyOnce(tabPage, ['mw-t3-s1-ok'], 'split tab inside tab window')
     await assertNothingShownTwice(currentApp, 3, 'after splitting inside tab window')
 
-    // 3. Move the workspace back to main while the tab window stays open and tabA streams output (N5).
+    // 3. Move the workspace back to main while the tab window stays open and tabA streams output.
     await startInFlightTerminalSequence({
       page: wsPage,
       worktreeId: wt1,
@@ -508,7 +510,7 @@ test('@golden multi-window tab-window journey: pop tab out of popped-out workspa
       label: 'tabA back in main'
     })
 
-    // 5. Close the split tab inside the tab window, then close the tab window so tabB returns to its old strip and place (S8).
+    // 5. Close the split tab inside the tab window, then close the tab window so tabB returns to its old strip and place.
     await closeSplitTabAndWaitRetired({
       tabPage,
       worktreeId: wt1,
@@ -593,7 +595,7 @@ test('@golden multi-window tab-window journey: pop tab out of popped-out workspa
       restoreSplitTab.ptyId,
       splitMarkerEchoCommand('mw-t3-rs', '-ok')
     )
-    await waitForTerminalOutput(restoreTabWin1Page, 'mw-t3-rs-ok', 20_000)
+    await waitForPtyOutput(restoreTabWin1Page, restoreSplitTab.ptyId, 'mw-t3-rs-ok', 20_000)
 
     const restoreTabWin2Key = await claimNewWindow(mainPage, {
       kind: 'tab',
@@ -616,7 +618,7 @@ test('@golden multi-window tab-window journey: pop tab out of popped-out workspa
     const restoredTabWin2Page = await waitForTabWindowPage(currentApp, restoreTabWin2Key, 45_000)
     await assertNothingShownTwice(currentApp, 3, 'after relaunching with two restored tab windows')
 
-    // Assert exact restored group/tab placement, scrollback integrity, and live typing after relaunch (J1, J2, J6).
+    // Assert exact restored group/tab placement, scrollback integrity, and live typing after relaunch.
     await assertRestoredTabWindowJourneyState({
       app: currentApp,
       restoredMainPage,
@@ -637,7 +639,7 @@ test('@golden multi-window tab-window journey: pop tab out of popped-out workspa
   }
 })
 
-test('@golden multi-window pane move: browser (D6 session), emulator pane, and terminal PID/scrollback across pop-out and move back', async (// oxlint-disable-next-line no-empty-pattern -- manages its own session, repo, and fixture server
+test('@golden multi-window pane move: browser session, emulator pane, and terminal PID/scrollback across pop-out and move back', async (// oxlint-disable-next-line no-empty-pattern -- manages its own session, repo, and fixture server
 {}, testInfo) => {
   // Multi-window pane move spans launching a workspace pop-out, live browser navigations, emulator overlay transfer, and move-back verification.
   test.setTimeout(240_000)
@@ -768,7 +770,7 @@ test('@golden multi-window pane move: browser (D6 session), emulator pane, and t
     await waitForWebContentsDestroyed(currentApp, mainGuestWcId1)
     await assertNothingShownTwice(currentApp, 2, 'after popping out wt1')
 
-    // 5. Verify browser pane in pop-out (D6): same URL, cookies & localStorage kept, fresh guest (reloaded).
+    // 5. Verify browser pane in pop-out: same URL, cookies & localStorage kept, fresh guest (reloaded).
     await activateBrowserTabInWorkspace(popoutPage, wt1, browserTabId)
     const popoutGuestWcId = await waitForBrowserGuestReady(
       popoutPage,
@@ -788,7 +790,7 @@ test('@golden multi-window pane move: browser (D6 session), emulator pane, and t
     )
     expect(popoutBrowserState.cookie).toContain('mw_cookie=alive_across_move')
     expect(popoutBrowserState.ls).toBe('alive_across_move')
-    // D6: moving across BrowserWindows creates a fresh <webview> guest, so ephemeral JS globals reset.
+    // Moving across BrowserWindows creates a fresh <webview> guest, so ephemeral JS globals reset.
     expect(popoutBrowserState.ephemeral).toBeNull()
 
     // Navigate inside pop-out to step 3 and write new cookie + localStorage before moving back.

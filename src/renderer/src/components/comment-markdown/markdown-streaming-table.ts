@@ -1,5 +1,5 @@
 import type { Root, TableCell, TableRow } from 'mdast'
-import { ownRetainedString } from '../../../../shared/text/own-retained-string'
+import { ownRetainedString } from '#shared/text/own-retained-string'
 import { hasLiteralMath, rereadMarkdownNode, shiftMarkdownPositions } from './markdown-block-tree'
 import type { MarkdownBlock, MarkdownBlockSplit } from './markdown-top-level-blocks'
 
@@ -58,7 +58,7 @@ export function appendToTable(
   }
   // A pipe starts every new row. HTML or references may affect other blocks.
   const suffix = source.slice(last.start + open.offset)
-  if (/\r|<|\[|\n(?!\||$)/.test(suffix)) {
+  if (/\r|<|\n(?!\||$)/.test(suffix) || (suffix.includes('[') && suffix.includes(']:'))) {
     return
   }
   const text = base > 0 ? ownRetainedString(source.slice(last.start)) : source.slice(last.start)

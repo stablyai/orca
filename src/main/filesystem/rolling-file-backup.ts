@@ -29,6 +29,11 @@ export function stageRollingFileBackup(
       // copyFile follows destination symlinks and could corrupt an unrelated file.
       throw new Error(`Refusing to overwrite symlinked backup: ${backupPath}`)
     }
+    if (backup.isDirectory()) {
+      throw Object.assign(new Error(`EISDIR: backup path is a directory: ${backupPath}`), {
+        code: 'EISDIR'
+      })
+    }
     existing = backup
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {

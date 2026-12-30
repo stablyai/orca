@@ -103,6 +103,7 @@ export class WebhookCallRuns {
         occurredAt: event.occurredAt,
         ...(event.subject === undefined ? {} : { subject: event.subject }),
         epoch: fields.epoch,
+        deliveryId: delivery.deliveryId,
         ...(fields.sample ? { sample: true as const } : {}),
         ...(!fields.sample && hook && !hook.called ? { first: true as const } : {})
       },
@@ -125,9 +126,7 @@ export class WebhookCallRuns {
   }
 
   stop(): void {
-    for (const cancel of this.timers.values()) {
-      cancel()
-    }
+    this.timers.forEach((cancel) => cancel())
     this.timers.clear()
   }
 

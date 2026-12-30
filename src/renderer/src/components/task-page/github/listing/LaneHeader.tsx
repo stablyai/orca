@@ -1,15 +1,18 @@
 import { ChevronDown } from 'lucide-react'
 import { cn } from '@/lib/class-names'
-import type { TaskPageGitHubRowsModel } from './task-page-github-rows-model'
+import type { TaskPageGitHubRowGroups } from './task-page-github-row-groups'
 import type { TaskPageGitHubListRow } from './use-task-page-github-pr-lanes'
 import { getGitHubPRLaneLabels } from '../../task-page-localized-options'
 
 export function TaskPageGitHubLaneHeader({
   row: { lane, count, collapsed },
-  model: { githubTaskGridClass, toggleGitHubPRLane }
+  listing: { githubTaskGridClass, toggleGitHubPRLane }
 }: {
   row: Extract<TaskPageGitHubListRow, { type: 'lane' }>
-  model: Pick<TaskPageGitHubRowsModel, 'githubTaskGridClass' | 'toggleGitHubPRLane'>
+  listing: Pick<
+    TaskPageGitHubRowGroups['githubListing'],
+    'githubTaskGridClass' | 'toggleGitHubPRLane'
+  >
 }): React.JSX.Element {
   return (
     <button

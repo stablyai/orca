@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto'
 import { access, readFile, realpath, stat } from 'node:fs/promises'
-import { delimiter, dirname, isAbsolute, join, normalize } from 'node:path'
-import { resolveWindowsPathExecutable } from '@orca/process-host/windows-path-executable'
+import { delimiter, dirname, join, normalize, win32 } from 'node:path'
+import { resolveWindowsPathExecutableDetailedAsync } from '@orca/process-host/windows-path-executable'
+import { windowsSystem32Binary } from '@orca/process-host/windows-system-binary'
 import { findEnclosingGitDir, hasRelocatingGitEnv } from '../../git/source-control/resolve-git-dir'
 import {
   gitHomeDirectories,
@@ -9,6 +10,7 @@ import {
 } from '../../git/source-control/input-stamps/stamped-git-config-parser'
 import { getDiscoveredSystemConfigFiles } from '../../git/source-control/input-stamps/discovered-system-git-config'
 import { DIFF_STAMP_RACY_WRITE_MARGIN_MS } from '../../git/source-control/input-stamps/worktree-diff-stamp'
+import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 
 const MAX_RACY_CONFIG_HASH_BYTES = 64 * 1024
 
@@ -24,12 +26,6 @@ export type LocalGitConfigRoots = {
   headPath: string
   configPaths: readonly string[]
   envSignature: string
-}
-
-function isMissingEntryError(error: unknown): boolean {
-  const code =
-    typeof error === 'object' && error !== null && 'code' in error ? error.code : undefined
-  return code === 'ENOENT' || code === 'ENOTDIR'
 }
 
 export function normalizeConfigPathKey(configPath: string): string {
@@ -62,23 +58,28 @@ function isGitConfigNoSystemEnabled(raw: string | undefined): boolean {
   return false
 }
 
-function windowsGitSystemConfigPaths(): string[] | null {
-  let gitExe: string
+async function windowsGitSystemConfigPaths(): Promise<string[] | null> {
+  let lookup: { resolved: string | null; timedOut: boolean }
   try {
-    gitExe = resolveWindowsPathExecutable('git')
+    lookup = await resolveWindowsPathExecutableDetailedAsync('git')
   } catch {
     return null
   }
-  if (!isAbsolute(gitExe)) {
+  // Stay conservative on timeout: never sign system gitconfig from a lower-priority PATH entry.
+  if (lookup.timedOut) {
     return null
   }
-  const binDir = dirname(gitExe)
-  const parentDir = dirname(binDir)
-  const grandParentDir = dirname(parentDir)
+  const gitExe = lookup.resolved ?? windowsSystem32Binary('git')
+  if (!win32.isAbsolute(gitExe)) {
+    return null
+  }
+  const binDir = win32.dirname(gitExe)
+  const parentDir = win32.dirname(binDir)
+  const grandParentDir = win32.dirname(parentDir)
   return [
-    join(parentDir, 'etc', 'gitconfig'),
-    join(parentDir, 'mingw64', 'etc', 'gitconfig'),
-    join(grandParentDir, 'etc', 'gitconfig')
+    win32.join(parentDir, 'etc', 'gitconfig'),
+    win32.join(parentDir, 'mingw64', 'etc', 'gitconfig'),
+    win32.join(grandParentDir, 'etc', 'gitconfig')
   ]
 }
 
@@ -225,7 +226,7 @@ export async function resolveGlobalAndSystemGitConfigRoots(
         systemPaths.push(process.env.GIT_CONFIG_SYSTEM)
       }
     } else if (process.platform === 'win32') {
-      const winSystem = windowsGitSystemConfigPaths()
+      const winSystem = await windowsGitSystemConfigPaths()
       if (!winSystem) {
         return null
       }
@@ -253,7 +254,7 @@ export async function readConfigFileSignatureEntry(configPath: string): Promise<
   try {
     fileStat = await stat(configPath)
   } catch (error) {
-    if (isMissingEntryError(error)) {
+    if (isDefinitiveAbsence(error)) {
       return { signature: `${pathKey}\0missing`, stats: null }
     }
     throw error
@@ -275,7 +276,7 @@ export async function readConfigFileSignatureEntry(configPath: string): Promise<
       contentHash = createHash('sha256').update(raw).digest('hex')
       contentText = raw.toString('utf8')
     } catch (error) {
-      if (isMissingEntryError(error)) {
+      if (isDefinitiveAbsence(error)) {
         return { signature: `${pathKey}\0missing`, stats: null }
       }
       throw error

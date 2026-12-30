@@ -4,6 +4,7 @@ import { Button } from '../ui/button'
 import { formatUsageCost } from './usage-overview-model'
 import { formatTokens } from './usage-formatters'
 import type {
+  UsageHeatmapDay,
   UsageOverviewDailyPoint,
   UsageOverviewModel,
   UsageProviderOverview
@@ -173,7 +174,7 @@ export function DailyIntensityGrid({
   days,
   bestDay
 }: {
-  days: UsageOverviewDailyPoint[]
+  days: UsageHeatmapDay[]
   bestDay: UsageOverviewDailyPoint | null
 }): React.JSX.Element {
   const t = useTranslate()
@@ -207,17 +208,28 @@ export function DailyIntensityGrid({
           'Recent token activity heatmap'
         )}
       >
-        {days.map((day) => (
-          <div
-            key={day.day}
-            className={`aspect-square min-h-3 rounded-[2px] border ${INTENSITY_CLASS[day.intensity]}`}
-            aria-label={t(
-              'auto.components.stats.usage.overview.sections.32330a6e66',
-              '{{value0}}: {{value1}} tokens',
-              { value0: day.day, value1: day.totalTokens.toLocaleString(intlLocale) }
-            )}
-          />
-        ))}
+        {days.map((day) => {
+          const unavailable = day.totalTokens === null
+          const label = unavailable
+            ? t(
+                'auto.components.stats.usage.overview.sections.usageUnavailableForDay',
+                'Usage data is unavailable for {{day}}.',
+                { day: day.day }
+              )
+            : t(
+                'auto.components.stats.usage.overview.sections.32330a6e66',
+                '{{value0}}: {{value1}} tokens',
+                { value0: day.day, value1: day.totalTokens.toLocaleString(intlLocale) }
+              )
+          return (
+            <div
+              key={day.day}
+              className={`aspect-square min-h-3 rounded-[2px] border ${unavailable ? 'border-dashed border-border' : INTENSITY_CLASS[day.intensity]}`}
+              title={unavailable ? label : undefined}
+              aria-label={label}
+            />
+          )
+        })}
       </div>
 
       <div className="mt-3 flex items-center justify-between gap-3 text-xs text-muted-foreground">

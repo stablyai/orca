@@ -1,13 +1,12 @@
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { expect, vi, type Mock } from 'vitest'
+import { vi, type Mock } from 'vitest'
 import { computeAgentSessionPayloadFingerprint } from '../../../../../shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
 import type { AgentJournalMessageItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import type {
   AgentSessionMutationEnvelope,
-  AgentSessionStatusEvent,
-  AgentSessionSubscribeEvent
+  AgentSessionStatusEvent
 } from '../../../../../shared/agent-session/agent-session-wire'
 import type { AgentChildWorkView } from '../../../../../shared/agent-status/child-work/agent-status-child-work-view'
 import type { AgentSessionRecordStore } from '../../../../runtime/agent-session/records/agent-session-record-store'
@@ -28,7 +27,6 @@ import {
   HOST_TEST_NOW,
   HOST_TEST_SESSION as SESSION,
   HOST_TEST_THREAD as THREAD,
-  hostTestAttachParams,
   hostTestMessage,
   hostTestOperationId,
   resetHostTestOperationIds
@@ -39,9 +37,9 @@ import { codexProviderHandle } from '../../../../../shared/agent-session/lifecyc
 
 export const REST_TEST_CALLER = { callerKey: 'client-1' }
 
-export const SWEEP_INTERVAL_MS = 5
+const SWEEP_INTERVAL_MS = 5
 
-export type RestTestAdapter = {
+type RestTestAdapter = {
   open: StructuredAgentSessionAdapter['open']
   acquire: Mock<StructuredAgentSessionAdapter['acquire']>
   closeSession: Mock<NonNullable<StructuredAgentSessionAdapter['closeSession']>>
@@ -110,31 +108,6 @@ export function restTestSend(
   }
 }
 
-export function readerSaw(events: readonly AgentSessionSubscribeEvent[]) {
-  const items = events.flatMap((event) =>
-    event.type === 'batch' ? event.batch.items : event.type === 'end' ? [] : event.page.items
-  )
-  const submissions = events.flatMap((event) =>
-    event.type === 'batch' ? event.batch.submissions : []
-  )
-  return {
-    texts: items.flatMap((item) =>
-      item.body.kind === 'message'
-        ? item.body.blocks.flatMap((block) => (block.type === 'text' ? [block.text] : []))
-        : []
-    ),
-    submissions
-  }
-}
-
-export function collectSubscriber(): {
-  events: AgentSessionSubscribeEvent[]
-  emit: (event: AgentSessionSubscribeEvent) => void
-} {
-  const events: AgentSessionSubscribeEvent[] = []
-  return { events, emit: (event) => events.push(event) }
-}
-
 export async function createRestTestRig(
   deps: Partial<StructuredAgentSessionHostDeps> = {}
 ): Promise<RestTestRig> {
@@ -156,6 +129,7 @@ export async function createRestTestRig(
     }),
     acquire: vi.fn(async ({ fence, spawnToken }) => ({
       acquisitionGeneration: `generation-${++generations}`,
+      launchAccount: { kind: 'untracked' as const },
       process: { hostId: 'local', pid: 4242, processStartTimeMs: 1_700_000_000_000, spawnToken },
       link: {
         linkId: `link-${fence}`,
@@ -178,6 +152,7 @@ export async function createRestTestRig(
   const hostFor = (overrides: Partial<StructuredAgentSessionHostDeps>) =>
     new StructuredAgentSessionHost({
       agents: claudeAndCodexAgents(),
+      checkpointFolder: (_location, folder) => folder,
       logger: createStructuredAgentSessionLogger(),
       store,
       adapter: starts.wrap({
@@ -223,25 +198,4 @@ export async function createRestTestRig(
   }
   rig.host.subscribeStatus({ id: 'status', emit: (event) => statusEvents.push(event) })
   return rig
-}
-
-export async function foundRestTestChat(rig: RestTestRig): Promise<void> {
-  const attached = await rig.host.attach(REST_TEST_CALLER, hostTestAttachParams(null))
-  if (!attached.ok) {
-    throw new Error(`attach refused: ${attached.refusal.code}`)
-  }
-  await rig.store.setSessionTabVisibility(SESSION, true)
-  const sent = await rig.host.send(REST_TEST_CALLER, restTestSend('hello', attached.fence))
-  if (!sent.ok) {
-    throw new Error(`send refused: ${sent.refusal.code}`)
-  }
-  await vi.waitFor(() => expect(rig.adapter.dispatch).toHaveBeenCalled())
-}
-
-export function sweepOnce(host: StructuredAgentSessionHost): Promise<void> {
-  return host.collaboratorsForTests().lifetime.idleSweep.tick()
-}
-
-export function sweepTicks(count = 6): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, SWEEP_INTERVAL_MS * count))
 }

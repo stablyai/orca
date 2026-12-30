@@ -1,15 +1,15 @@
-import { readdir } from 'node:fs/promises'
-import { join } from 'node:path'
-import { app, ipcMain } from 'electron'
 import type { Store } from '../../persistence/loading-store/store'
+import type * as PluginFrameGuests from '../../plugins/panels/guest-isolation/plugin-frame-guest-sessions'
 import type { PluginService } from '../../plugins/plugin-service'
-import { isQualifiedPluginKey } from '../../../shared/plugins/frames/plugin-tab-key'
-import { getActiveTeamCapabilities } from '../../orca-profiles/cloud-auth/active-team-capabilities'
-import type { IpcHandleListener } from '../lazy-ipc-handle-group'
+import type { IpcHandleListener, IpcHandleRegistrar } from '../lazy-ipc-group'
 import {
   PLUGIN_MARKETPLACE_IPC_CHANNELS,
   type PluginMarketplaceHandlerServicesSource
 } from './lazy-plugin-marketplaces-ipc'
+import {
+  hasActiveTeamPluginPolicy,
+  listIdlePluginsWhileDisabled
+} from '../../startup/plugin-startup/idle-plugin-inventory'
 
 const CORE_PLUGIN_IPC_CHANNELS = [
   'plugins:list',
@@ -75,26 +75,21 @@ function fastPathResultWhenPluginRuntimeUnloaded(
   }
 }
 
-async function hasInstalledUserPlugins(userDataPath: string): Promise<boolean> {
-  try {
-    const entries = await readdir(join(userDataPath, 'plugins'), { withFileTypes: true })
-    return entries.some((entry) => entry.isDirectory() && isQualifiedPluginKey(entry.name))
-  } catch {
-    return false
-  }
-}
-
-function hasActiveTeamPluginPolicy(): boolean {
-  const policy = getActiveTeamCapabilities()?.teamPolicy
-  return Boolean(
-    policy &&
-    (policy.requiredPlugins?.length ||
-      policy.requiredPluginRules?.length ||
-      policy.internalCatalogs?.length)
-  )
-}
+export type LoadPluginFrameHost = () => Promise<
+  Pick<
+    typeof PluginFrameGuests,
+    | 'bindPluginFrameGuests'
+    | 'revokeUnapprovedPluginFrames'
+    | 'preparePluginFrameGuest'
+    | 'clearPluginFrameStorage'
+  >
+>
 
 export type LazyPluginHandlersOptions = {
+  ipc: IpcHandleRegistrar
+  loadFrameHost: LoadPluginFrameHost
+  getUserDataPath: () => string
+  getAppVersion: () => string
   store: Store
   getPluginService: () => PluginService | null | undefined
   isPluginInitializationInFlight?: () => boolean
@@ -110,6 +105,10 @@ export type LazyPluginHandlersOptions = {
  */
 export function registerLazyPluginHandlers(options: LazyPluginHandlersOptions): void {
   const {
+    ipc,
+    loadFrameHost,
+    getUserDataPath,
+    getAppVersion,
     store,
     getPluginService,
     isPluginInitializationInFlight,
@@ -136,11 +135,17 @@ export function registerLazyPluginHandlers(options: LazyPluginHandlersOptions): 
           }
           const { registerPluginHandlers } = await import('./plugins')
           const handlers = new Map<string, IpcHandleListener>()
-          registerPluginHandlers(store, pluginService, marketplaceServices, {
-            handle: (channel, listener) => {
-              handlers.set(channel, listener)
-            }
-          })
+          registerPluginHandlers(
+            store,
+            pluginService,
+            marketplaceServices,
+            {
+              handle: (channel, listener) => {
+                handlers.set(channel, listener)
+              }
+            },
+            loadFrameHost
+          )
           loadedHandlers = handlers
           return handlers
         } catch (error) {
@@ -177,7 +182,7 @@ export function registerLazyPluginHandlers(options: LazyPluginHandlersOptions): 
   }
 
   for (const channel of channels) {
-    ipcMain.handle(channel, async (event, ...args) => {
+    ipc.handle(channel, async (event, ...args) => {
       if (loadedHandlers) {
         const fn = loadedHandlers.get(channel)
         if (!fn) {
@@ -187,20 +192,10 @@ export function registerLazyPluginHandlers(options: LazyPluginHandlersOptions): 
       }
       if (isPluginRuntimeIdle()) {
         if (channel === 'plugins:list') {
-          const settings = store.getSettings()
-          const devPaths = settings.devPluginPaths
-          if (
-            (!Array.isArray(devPaths) || devPaths.length === 0) &&
-            !(await hasInstalledUserPlugins(app.getPath('userData')))
-          ) {
-            return []
-          }
-          const { listInstalledPluginsWhileDisabled } =
-            await import('../../plugins/discovery/plugin-client-list')
-          return listInstalledPluginsWhileDisabled({
-            userDataPath: app.getPath('userData'),
-            appVersion: app.getVersion(),
-            settings
+          return listIdlePluginsWhileDisabled({
+            userDataPath: getUserDataPath(),
+            appVersion: getAppVersion(),
+            settings: store.getSettings()
           })
         }
         if (channel === 'plugins:getInstalledManifest') {
@@ -218,8 +213,8 @@ export function registerLazyPluginHandlers(options: LazyPluginHandlersOptions): 
           const { readInstalledPluginManifestWhileDisabled } =
             await import('../../plugins/discovery/plugin-client-list')
           return readInstalledPluginManifestWhileDisabled({
-            userDataPath: app.getPath('userData'),
-            appVersion: app.getVersion(),
+            userDataPath: getUserDataPath(),
+            appVersion: getAppVersion(),
             settings: store.getSettings(),
             pluginKey
           })

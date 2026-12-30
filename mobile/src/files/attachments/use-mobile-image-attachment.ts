@@ -1,5 +1,6 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { CLIPBOARD_IMAGE_TOO_LARGE_ERROR } from '../../../../src/shared/clipboard/clipboard-image'
+import { errorMessage } from '../../../../src/shared/errors/error-message'
 import { translate } from '../../i18n/mobile-i18n'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { ConnectionState } from '../../transport/connection/connection-state'
@@ -47,10 +48,6 @@ type MobileImageAttachment = {
 }
 
 type AttachmentAttempt = { cancelFrame: (() => void) | null }
-
-function getErrorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
-}
 
 function formatAttachedCountSummary(attachedCount: number): string {
   const names =
@@ -162,7 +159,7 @@ export function useMobileImageAttachment({
             : rootError instanceof ImageLibraryPermissionError
               ? translate('session.useImageAttachment.permissionDenied', 'Photo permission denied')
               : rootError instanceof MobileFileTooLargeError ||
-                  getErrorMessage(rootError) === CLIPBOARD_IMAGE_TOO_LARGE_ERROR
+                  errorMessage(rootError) === CLIPBOARD_IMAGE_TOO_LARGE_ERROR
                 ? translate('session.useImageAttachment.imageTooLarge', 'Image too large to attach')
                 : translate('session.useImageAttachment.attachFailed', 'Attach failed')
         showToast(

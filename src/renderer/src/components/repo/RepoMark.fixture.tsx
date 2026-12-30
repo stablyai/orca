@@ -1,4 +1,4 @@
-import type { Repo } from '../../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 import { defineFixture } from '../../component-fixtures/component-fixture'
 import { ProjectPeekPopover } from './project-peek/ProjectPeekPopover'
 import { RepoMark } from './RepoMark'
@@ -17,6 +17,7 @@ function repo(id: string, addedAt: number, extra: Partial<Repo> = {}): Repo {
 
 const sameOrcaEmoji = { type: 'emoji', emoji: '🐳' } as const
 const REPOS: Repo[] = [
+  repo('~', 0, { path: '/Users/dev' }),
   repo('orca', 1, { repoIcon: sameOrcaEmoji }),
   repo('orca-internal', 2, { repoIcon: sameOrcaEmoji }),
   repo('dotfiles', 3),
@@ -25,7 +26,7 @@ const REPOS: Repo[] = [
   repo('site', 6, { repoIcon: { type: 'emoji', emoji: '🚀' } })
 ]
 
-/** Shared emoji gets colored boxes; default folders get distinct auto colors; unique marks stay plain. */
+/** Emoji without a chosen color stay plain; default letters get distinct auto colors. */
 export const disambiguated = defineFixture({
   width: 320,
   store: { repos: REPOS },
@@ -47,9 +48,9 @@ export const clickEditor = defineFixture({
   store: { repos: REPOS },
   render: () => (
     <div className="p-3">
-      <ProjectPeekPopover repo={REPOS[1]}>
+      <ProjectPeekPopover repo={REPOS[2]}>
         <button type="button" data-testid="mark" className="inline-flex">
-          <RepoMark repo={REPOS[1]} />
+          <RepoMark repo={REPOS[2]} />
         </button>
       </ProjectPeekPopover>
     </div>

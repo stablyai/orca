@@ -1,13 +1,11 @@
-import React, { useCallback, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useMemo } from 'react'
 import { useAppStore } from '@/store'
 import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
 import { withSharedVisualImages } from '@/components/native-chat/media/visuals/native-chat-visual-share'
 import { getConnectionId } from '@/lib/workspace/ownership/connection-context'
-import { formatClipboardFilePath } from '@/lib/clipboard/clipboard-file-path'
-import { getOpenFileRevealOwner } from '@/lib/files/os-open/reveal-in-file-manager'
 import { canShowWorkspaceFileBrowserAction } from '@/lib/browser/documents/file-preview'
 import { openEditorHtmlPreview } from './panel/open-editor-html-preview'
-import { getEditorHeaderCopyState } from './panel/header/editor-header'
+import { useEditorCopyPathToast } from './panel/use-editor-copy-path-toast'
 import { getRuntimeTargetForFileOwner } from '@/lib/files/access/file-owner-runtime-target'
 import { exportActiveMarkdownToPdf } from './markdown/export/export-active-markdown'
 import type { EditorToggleValue } from './view-mode/EditorViewToggle'
@@ -17,8 +15,13 @@ import {
   EditorAutoFocusOwnerContext,
   EditorCommandOwnerContext
 } from './commands/editor-command-owner-context'
+import {
+  retirePendingEditorFocusRequest,
+  useInvalidateEditorFocusOnOwnershipLoss
+} from './commands/pending-editor-focus-request'
 import { canUseChangesModeForFile } from './view-mode/editor-panel-file-mode'
-import { fileHasGitBaseline } from './view-mode/changes-mode-git-baseline'
+import { repoFileHasGitBaseline } from './view-mode/changes-mode-git-baseline'
+import { useFolderGitMarkerPresent } from './view-mode/folder-git-marker'
 import { getEditorPanelRenderModel } from './panel/editor-panel-render-model'
 import { useEditorCmdSaveRequest } from './save/commands/useEditorCmdSaveRequest'
 import { useEditorPanelContentState } from './loading/useEditorPanelContentState'
@@ -32,6 +35,7 @@ import {
 } from './loading/editor-panel-git-entry-selector'
 import { createEditorPanelDraftSelector } from './loading/editor-panel-draft-selector'
 import {
+  copyCurrentEditorMarkdown,
   createCurrentEditorArtifactRequest,
   editorArtifactContentType
 } from './panel/editor-artifact-upload'
@@ -40,9 +44,10 @@ import { isMarkdownReviewNotesEnabled } from '@/lib/editor/markdown/review-notes
 import { useFileCustomEditors } from '@/store/plugins/file-editors/plugin-custom-editors'
 import { applyCustomEditorToggle } from './view-mode/custom-editor-toggle'
 import { editorPanelFileActions } from './panel/editor-panel-file-actions'
-import { runAfterEditorFramesFlush } from './save/flush/editor-pending-flush'
+import { runAfterEditorFramesFlush } from '@/store/slices/editor/buffers/editor-pending-flush'
 import { useEditorPanelReloadFromDisk } from './external-changes/reload-from-disk/useEditorPanelReloadFromDisk'
 import { appStoreActions } from '@/store/actions'
+import { useWorkspaceMemberReason } from '@/lib/bots/use-bot-member-limit'
 
 function EditorPanelInner({
   activeFileId: activeFileIdProp,
@@ -70,12 +75,14 @@ function EditorPanelInner({
       : activeFile.id
     : null
   const activeWorktreeId = activeFile?.worktreeId
+  const memberReason = useWorkspaceMemberReason(
+    activeWorktreeId && activeFile?.runtimeEnvironmentId !== null ? activeWorktreeId : null
+  )
   const canOpenWorkspaceFileBrowser = useAppStore((s) =>
     activeWorktreeId && activeFile
       ? canShowWorkspaceFileBrowserAction(s, activeWorktreeId, activeFile.filePath)
       : false
   )
-  const markFileDirty = appStoreActions.markFileDirty
   const pendingEditorReveal = useAppStoreKey('pendingEditorReveal')
   // Git refreshes for other worktrees must not wake every mounted editor pane.
   const gitStatusEntries = useAppStore((s) =>
@@ -94,51 +101,26 @@ function EditorPanelInner({
   const openMarkdownPreview = appStoreActions.openMarkdownPreview
   const isMarkdownFrontmatterVisible =
     useAppStoreEntry('markdownFrontmatterVisible', markdownDocumentStateFileId || null) ?? true
-  const setMarkdownFrontmatterVisible = appStoreActions.setMarkdownFrontmatterVisible
   const isMarkdownTableOfContentsVisible =
     useAppStoreEntry('markdownTableOfContentsVisible', markdownDocumentStateFileId || null) ?? false
-  const setMarkdownTableOfContentsVisible = appStoreActions.setMarkdownTableOfContentsVisible
-  const clearUntitled = appStoreActions.clearUntitled
   const editorDraftSelector = useMemo(
     () => createEditorPanelDraftSelector(activeFile),
     [activeFile]
   )
   const editorDrafts = useAppStore(editorDraftSelector)
   const diffDefaultView = useAppStoreKey('settings', (s) => s?.diffDefaultView)
-  const updateSettings = appStoreActions.updateSettings
   const customEditors = useFileCustomEditors(activeFileId, activeFile?.filePath)
   const markdownReviewNotesEnabled = useAppStoreKey('settings', (settings) =>
     isMarkdownReviewNotesEnabled(settings)
   )
-  const panelRef = useRef<HTMLDivElement>(null)
-  const [copiedPathToast, setCopiedPathToast] = useState<{ fileId: string; token: number } | null>(
-    null
-  )
-  const copiedPathToastResetTimerRef = useRef<number | null>(null)
-  // Clipboard IPC may settle after unmount; skip feedback rather than starting an orphan toast timer.
-  const pathCopyMountedRef = useRef(false)
-  const clearCopiedPathToastResetTimer = useCallback((): void => {
-    if (copiedPathToastResetTimerRef.current === null) {
-      return
-    }
-    window.clearTimeout(copiedPathToastResetTimerRef.current)
-    copiedPathToastResetTimerRef.current = null
-  }, [])
-  const setPanelRef = useCallback(
-    (node: HTMLDivElement | null) => {
-      panelRef.current = node
-      pathCopyMountedRef.current = node !== null
-      if (!node) {
-        clearCopiedPathToastResetTimer()
-      }
-    },
-    [clearCopiedPathToastResetTimer]
-  )
+  const { panelRef, setPanelRef, copiedPathVisible, handleCopyPath } =
+    useEditorCopyPathToast(activeFile)
   const sideBySide = diffDefaultView === 'side-by-side'
 
-  const activeFileHasGitBaseline = useAppStore(
-    (s) => !activeFile || fileHasGitBaseline(s, activeFile)
-  )
+  const folderGitMarkerPresent = useFolderGitMarkerPresent(activeFile, isVisible)
+  const activeFileHasGitBaseline =
+    useAppStore((s) => !activeFile || repoFileHasGitBaseline(s, activeFile)) &&
+    folderGitMarkerPresent !== false
   const requestedChangesMode =
     !!activeFile &&
     activeFile.mode === 'edit' &&
@@ -170,7 +152,7 @@ function EditorPanelInner({
     requestRenameForFile,
     closeRenameDialog,
     handleRenameConfirm
-  } = useUntitledFileRename({ openFiles, clearUntitled })
+  } = useUntitledFileRename({ openFiles, clearUntitled: appStoreActions.clearUntitled })
   // Unresolved owners must not fall back to this machine’s folder picker.
   const renameDialogFileOffClient = useAppStore(
     (s) =>
@@ -196,10 +178,10 @@ function EditorPanelInner({
   const handleDirtyStateHint = useCallback(
     (dirty: boolean) => {
       if (activeFile) {
-        markFileDirty(activeFile.id, dirty)
+        appStoreActions.markFileDirty(activeFile.id, dirty)
       }
     },
-    [activeFile, markFileDirty]
+    [activeFile]
   )
 
   const { handleSave, handleSaveForFile } = useEditorPanelSave({
@@ -215,42 +197,18 @@ function EditorPanelInner({
     enabled: isCmdSaveOwner
   })
 
-  const handleCopyPath = useCallback(async (): Promise<void> => {
-    if (!activeFile) {
-      return
-    }
-    const copyState = getEditorHeaderCopyState(activeFile)
-    if (!copyState.copyText) {
-      return
-    }
-    try {
-      const owner = getOpenFileRevealOwner(useAppStore.getState(), activeFile)
-      await window.api.ui.writeClipboardText(formatClipboardFilePath(copyState.copyText, owner))
-      if (!pathCopyMountedRef.current) {
-        return
-      }
-      clearCopiedPathToastResetTimer()
-      const nextToast = { fileId: activeFile.id, token: Date.now() }
-      setCopiedPathToast(nextToast)
-      copiedPathToastResetTimerRef.current = window.setTimeout(() => {
-        copiedPathToastResetTimerRef.current = null
-        setCopiedPathToast((current) => (current?.token === nextToast.token ? null : current))
-      }, 1500)
-    } catch {
-      if (!pathCopyMountedRef.current) {
-        return
-      }
-      clearCopiedPathToastResetTimer()
-      setCopiedPathToast(null)
-    }
-  }, [activeFile, clearCopiedPathToastResetTimer])
-
+  useInvalidateEditorFocusOnOwnershipLoss({
+    isOwner: isCmdSaveOwner,
+    fileId: activeFile?.id,
+    worktreeId: activeFile?.worktreeId,
+    viewStateId: activeViewStateId
+  })
   if (!activeFile) {
     return null
   }
   // Why: a copy its source can't save back, such as a file larger than its grant saves, shows as read-only.
   const viewedFile =
-    fileContents[activeFile.id]?.readOnly && !activeFile.readOnly
+    (fileContents[activeFile.id]?.readOnly || memberReason) && !activeFile.readOnly
       ? { ...activeFile, readOnly: true }
       : activeFile
   const model = getEditorPanelRenderModel({
@@ -286,6 +244,7 @@ function EditorPanelInner({
   }
   const applyEditorToggle = (next: EditorToggleValue): void => {
     const fileId = activeFile.id
+    retirePendingEditorFocusRequest(fileId)
     if (activeFile.mode === 'diff' && model.isMarkdown && next === 'rich') {
       handleOpenDiffTargetFile('rich')
       return
@@ -305,16 +264,28 @@ function EditorPanelInner({
     (renameDialogFile ? getConnectionId(renameDialogFile.worktreeId) : null)
   )
   const activeMarkdownDocumentStateFileId = markdownDocumentStateFileId ?? activeFile.id
+  const activeFileContent = fileContents[activeFile.id]
+  const loadedActiveFileContent =
+    activeFileContent && !activeFileContent.isBinary && !activeFileContent.loadError
+      ? activeFileContent.content
+      : null
   let activeDocumentContent: string | null = null
   if (activeFile.mode === 'markdown-preview') {
     activeDocumentContent =
-      editorDrafts[activeMarkdownDocumentStateFileId] ??
-      fileContents[activeFile.id]?.content ??
-      null
+      editorDrafts[activeMarkdownDocumentStateFileId] ?? loadedActiveFileContent
   } else if (activeFile.mode === 'edit') {
-    activeDocumentContent =
-      editorDrafts[activeFile.id] ?? fileContents[activeFile.id]?.content ?? null
+    activeDocumentContent = editorDrafts[activeFile.id] ?? loadedActiveFileContent
   }
+  const handleCopyMarkdown =
+    !model.isDiffSurface && model.isMarkdown && activeDocumentContent !== null
+      ? () => {
+          void copyCurrentEditorMarkdown(
+            activeFile,
+            activeMarkdownDocumentStateFileId,
+            activeDocumentContent
+          )
+        }
+      : undefined
   const canShowMarkdownFrontmatterToggle = Boolean(
     model.isMarkdown &&
     (activeFile.mode === 'markdown-preview' || model.mdViewMode !== 'source') &&
@@ -354,7 +325,7 @@ function EditorPanelInner({
             activeViewStateId={activeViewStateId}
             isVisible={isVisible}
             model={model}
-            copiedPathVisible={copiedPathToast?.fileId === activeFile.id}
+            copiedPathVisible={copiedPathVisible}
             showMarkdownTableOfContents={isMarkdownTableOfContentsVisible}
             canShowMarkdownFrontmatterToggle={canShowMarkdownFrontmatterToggle}
             markdownFrontmatterVisible={isMarkdownFrontmatterVisible}
@@ -368,21 +339,24 @@ function EditorPanelInner({
             renameError={renameError}
             disableRenameBrowse={disableRenameBrowse}
             onCopyPath={() => void handleCopyPath()}
+            onCopyMarkdown={handleCopyMarkdown}
             onOpenDiffTargetFile={handleOpenDiffTargetFile}
             onOpenPreview={handleOpenPreview}
             onOpenMarkdownPreview={handleOpenMarkdownPreview}
             onToggleSideBySide={() =>
-              void updateSettings({ diffDefaultView: sideBySide ? 'inline' : 'side-by-side' })
+              void appStoreActions.updateSettings({
+                diffDefaultView: sideBySide ? 'inline' : 'side-by-side'
+              })
             }
             onEditorToggleChange={handleEditorToggleChange}
             onToggleMarkdownTableOfContents={() =>
-              setMarkdownTableOfContentsVisible(
+              appStoreActions.setMarkdownTableOfContentsVisible(
                 activeMarkdownDocumentStateFileId,
                 !isMarkdownTableOfContentsVisible
               )
             }
             onToggleMarkdownFrontmatter={() =>
-              setMarkdownFrontmatterVisible(
+              appStoreActions.setMarkdownFrontmatterVisible(
                 activeMarkdownDocumentStateFileId,
                 !isMarkdownFrontmatterVisible
               )
@@ -399,7 +373,10 @@ function EditorPanelInner({
             onReloadContent={reloadContent}
             onReloadFromDisk={reloadFromDisk}
             onCloseMarkdownTableOfContents={() =>
-              setMarkdownTableOfContentsVisible(activeMarkdownDocumentStateFileId, false)
+              appStoreActions.setMarkdownTableOfContentsVisible(
+                activeMarkdownDocumentStateFileId,
+                false
+              )
             }
             onCloseRenameDialog={closeRenameDialog}
             onRenameConfirm={handleRenameConfirm}

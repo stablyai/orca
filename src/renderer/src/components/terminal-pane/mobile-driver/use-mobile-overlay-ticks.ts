@@ -150,7 +150,7 @@ export function useMobileOverlayTicks({ managerRef, paneTransportsRef }: MobileO
     }
   }, [managerRef, paneTransportsRef])
 
-  // Why: driver state lives in a Map for perf; this counter re-renders on driver flips so the lock banner toggles. See docs/mobile-presence-lock.md.
+  // Why: driver state lives in a Map for perf; this counter re-renders on driver flips so the lock banner toggles.
   const [, setDriverTick] = useState(0)
   useEffect(
     () =>

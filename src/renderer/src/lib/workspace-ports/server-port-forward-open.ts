@@ -39,11 +39,12 @@ export function portSystemBrowserOpener(
   if (target.kind === 'local') {
     return () => openSystemHttpLink(url)
   }
+  const hostId = toRuntimeExecutionHostId(target.environmentId)
   // A paired server's localhost reaches the system browser only through a forward of its port.
   return serverForwardsPorts(target.environmentId) &&
     isLoopbackBrowserUrl(url) &&
-    (worktreeId === null || workspaceRunsOnServer(target.environmentId, worktreeId))
-    ? () => openServerLoopbackInSystemBrowser(url, target.environmentId, worktreeId)
+    (worktreeId === null || workspaceRunsOnServer(target.environmentId, worktreeId, hostId))
+    ? () => openServerLoopbackInSystemBrowser(url, target.environmentId, worktreeId, hostId)
     : null
 }
 

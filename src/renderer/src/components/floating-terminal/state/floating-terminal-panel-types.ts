@@ -1,4 +1,4 @@
-import type { FloatingWorkspacePanelOwnedAction } from '@/components/floating-terminal/shortcuts/floating-workspace-shortcut-policy'
+import type { FloatingWorkspacePanelOwnedAction } from '@/lib/keyboard/floating-workspace-shortcut-policy'
 import type {
   KeybindingActionId,
   PhysicalModifierToken

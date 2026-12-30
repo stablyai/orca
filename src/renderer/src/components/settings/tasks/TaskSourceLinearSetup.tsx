@@ -50,7 +50,7 @@ export function TaskSourceLinearSetup({
           title={t('auto.components.settings.TaskSourceLinearSetup.connectTitle', 'Connect Linear')}
           description={t(
             'auto.components.settings.TaskSourceLinearSetup.connectDescription',
-            'Add a Personal API key so Orca can browse issues and open workspaces with ticket context.'
+            'Add a personal API key to browse issues and start workspaces with ticket details.'
           )}
           action={
             <Button
@@ -97,7 +97,7 @@ export function TaskSourceLinearSetup({
           )}
           description={t(
             'auto.components.settings.TaskSourceLinearSetup.skillDescription',
-            'Gives agents /orca-linear to read tickets, post updates, move states, and attach pull or merge requests.'
+            'Let agents use /orca-linear to read and update tickets and link pull or merge requests.'
           )}
           className={skillInstallBlocked ? 'opacity-60' : undefined}
         >

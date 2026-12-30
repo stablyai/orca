@@ -1,3 +1,4 @@
+import { isAgentFullAccessBlocked } from './agent-full-access-policy'
 import type {
   AgentChatPermissionChoice,
   AgentChatPermissionMode
@@ -49,14 +50,17 @@ export const NATIVE_CHAT_AGENTS = [
   'aug',
   'kilo',
   'mimo-code',
+  'minimax-code',
   'gemini',
   'droid',
   'qwen-code',
   'cline',
   'devin',
   'codebuddy',
+  'muse',
   'dsh',
-  'qoder-cn'
+  'qoder-cn',
+  'zcode'
 ] as const
 
 export type NativeChatAgent = (typeof NATIVE_CHAT_AGENTS)[number]
@@ -87,6 +91,7 @@ const AGENT_CHAT_PERMISSION_MODES_BY_AGENT: Record<
   aug: null,
   kilo: ACP_CHAT_PERMISSION_MODES,
   'mimo-code': ACP_CHAT_PERMISSION_MODES,
+  'minimax-code': ASK_WHEN_NEEDED_CHAT_PERMISSION_MODES,
   gemini: ACP_CHAT_PERMISSION_MODES,
   // Qwen's own modes: Auto Edit approves edits, and Auto has a model approve what is safe.
   'qwen-code': CLAUDE_CHAT_PERMISSION_MODES,
@@ -95,9 +100,25 @@ const AGENT_CHAT_PERMISSION_MODES_BY_AGENT: Record<
   devin: CLAUDE_CHAT_PERMISSION_MODES,
   // CodeBuddy's own modes, as Claude Code's: Accept Edits, and Auto has a model review each action.
   codebuddy: CLAUDE_CHAT_PERMISSION_MODES,
+  // Muse MSP supports Ask (onRequest, judge off), Auto (promptUnmatched, judge on), and Full access (allowAll).
+  muse: ASK_WHEN_NEEDED_CHAT_PERMISSION_MODES,
   dsh: ACP_CHAT_PERMISSION_MODES,
-  'qoder-cn': ACP_CHAT_PERMISSION_MODES
+  'qoder-cn': ACP_CHAT_PERMISSION_MODES,
+  // ZCode native modes: build (ask), edit (accept-edits), yolo (full-access); auto is reserved/unimplemented.
+  zcode: EDIT_ACCEPTING_CHAT_PERMISSION_MODES
 }
+
+// Built once so a caller comparing supports by identity sees one per agent, as with the full table.
+const WITHOUT_FULL_ACCESS: ReadonlyMap<
+  AgentChatPermissionModeSupport,
+  AgentChatPermissionModeSupport
+> = new Map(
+  Object.values(AGENT_CHAT_PERMISSION_MODES_BY_AGENT).flatMap((support) =>
+    support
+      ? [[support, { modes: support.modes.filter((mode) => mode !== 'full-access') }] as const]
+      : []
+  )
+)
 
 export function isNativeChatAgent(agent: string): agent is NativeChatAgent {
   return NATIVE_CHAT_AGENTS.some((entry) => entry === agent)
@@ -108,11 +129,38 @@ export function chatAsksNoApprovals(agent: string): boolean {
   return isNativeChatAgent(agent) && AGENT_CHAT_PERMISSION_MODES_BY_AGENT[agent] === null
 }
 
-/** The one table of which agents' chats offer which modes; null keeps following Agent Permissions. */
-export function agentChatPermissionModes(agent: string): AgentChatPermissionModeSupport | null {
+/** The modes a chat of `agent` can be saved in, whatever a team allows now. Use it only to record a
+ *  choice, so the choice outlives a team's rule; launch and display read `agentChatPermissionModes`. */
+export function savableChatPermissionModes(agent: string): AgentChatPermissionModeSupport | null {
   return isNativeChatAgent(agent) ? AGENT_CHAT_PERMISSION_MODES_BY_AGENT[agent] : null
 }
 
+/** The one table of which agents' chats offer which modes; null keeps following Agent Permissions.
+ *  A team that blocks full access takes it out of every agent's modes, so a saved one asks. */
+export function agentChatPermissionModes(agent: string): AgentChatPermissionModeSupport | null {
+  const support = savableChatPermissionModes(agent)
+  return support && isAgentFullAccessBlocked()
+    ? (WITHOUT_FULL_ACCESS.get(support) ?? support)
+    : support
+}
+
+/** Resolves built-in permission modes first, falling back to host-advertised modes for custom agents. */
+export function structuredAgentPermissionModes(
+  agent: string,
+  declaredModes?: readonly AgentChatPermissionMode[] | null
+): AgentChatPermissionModeSupport | null {
+  const builtIn = agentChatPermissionModes(agent)
+  if (builtIn) {
+    return builtIn
+  }
+  if (!declaredModes || declaredModes.length === 0) {
+    return null
+  }
+  const modes = isAgentFullAccessBlocked()
+    ? declaredModes.filter((mode) => mode !== 'full-access')
+    : declaredModes
+  return modes.length > 0 ? { modes } : null
+}
 /** The saved choice if this agent offers it; anything else asks, never grants more access. */
 export function savedChatPermissionMode(
   support: AgentChatPermissionModeSupport,

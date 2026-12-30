@@ -33,7 +33,6 @@ export function createIpcPtyTransport(opts: IpcPtyTransportOptions = {}): PtyTra
   let lifecycleGeneration = 0
   let pendingConnectGeneration: number | null = null
   let lastExitGeneration: number | null = null
-  let suppressAttentionEvents = false
   let storedCallbacks: Parameters<PtyTransport['connect']>[0]['callbacks'] = {}
   const preconnectInputBuffer =
     opts.bufferInputUntilConnect || opts.preconnectInput?.length
@@ -61,11 +60,7 @@ export function createIpcPtyTransport(opts: IpcPtyTransportOptions = {}): PtyTra
   const outputProcessor = createPtyOutputProcessor({
     onTitleChange: opts.onTitleChange,
     onBell: opts.onBell,
-    onAgentBecameIdle: (title, meta) => {
-      if (!suppressAttentionEvents) {
-        opts.onAgentBecameIdle?.(title, meta)
-      }
-    },
+    onAgentBecameIdle: opts.onAgentBecameIdle,
     onAgentBecameWorking: opts.onAgentBecameWorking,
     onAgentExited: opts.onAgentExited,
     onAgentStatus: opts.onAgentStatus
@@ -74,7 +69,6 @@ export function createIpcPtyTransport(opts: IpcPtyTransportOptions = {}): PtyTra
     outputProcessor,
     getPtyId: () => ptyId,
     getCallbacks: () => storedCallbacks,
-    getSuppressAttentionEvents: () => suppressAttentionEvents,
     markExited: () => {
       localMetadata.onExit(ptyId)
       advancePtyLifecycle()
@@ -183,16 +177,13 @@ export function createIpcPtyTransport(opts: IpcPtyTransportOptions = {}): PtyTra
       const attachGeneration = advancePtyLifecycle()
       try {
         attachIpcPty(options, {
+          getCellSize: opts.getCellSize,
           handlers,
-          outputProcessor,
           isDestroyed: () => destroyed || lifecycleGeneration !== attachGeneration,
           bind,
           noteEffectiveShell: localMetadata.noteEffectiveShell,
           isCurrent: (id) => lifecycleGeneration === attachGeneration && connected && ptyId === id,
-          setCallbacks,
-          setSuppressAttentionEvents: (value) => {
-            suppressAttentionEvents = value
-          }
+          setCallbacks
         })
       } catch (error) {
         preconnectInputBuffer?.clear()
@@ -258,7 +249,7 @@ export function createIpcPtyTransport(opts: IpcPtyTransportOptions = {}): PtyTra
       if (!connected || !ptyId) {
         return false
       }
-      window.api.pty.resize(ptyId, cols, rows)
+      window.api.pty.resize(ptyId, cols, rows, opts.getCellSize?.())
       if (meta?.claim) {
         window.api.pty.claimViewport(ptyId, cols, rows)
       }

@@ -1,5 +1,4 @@
 import { readdir } from 'node:fs/promises'
-import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
 import { forEachSessionFile } from '../../ai-vault/discovery/session-scanner-discovery'
 import {
   COMPRESSED_ROLLOUT_SUFFIX,
@@ -17,6 +16,8 @@ import { SESSION_FILE_ID_LAYOUTS, type SessionIdLookupAgent } from './session-fi
 
 export type HostSessionLookupOptions = {
   cwd?: string
+  /** Claude only: probe just the cwd's own buckets, as given and resolved, never every bucket. */
+  cwdBucketOnly?: boolean
   signal?: AbortSignal
   strictErrors?: boolean
   assertCurrent?: () => void
@@ -80,8 +81,7 @@ export async function findHostSessionFile(
           assertCurrent &&
           (async (path) => {
             assertCurrent()
-            const pending = readdir(path, { withFileTypes: true })
-            const entries = signal ? await waitForPromiseWithSignal(pending, signal) : await pending
+            const entries = await readdir(path, { withFileTypes: true })
             assertCurrent()
             return entries
           }),

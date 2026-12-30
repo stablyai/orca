@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import { AlertTriangle, RefreshCw } from 'lucide-react'
+import { AlertTriangle, ChevronDown, RefreshCw } from 'lucide-react'
 import type { AgentCatalogEntry } from '@/lib/agent-catalog/agent-catalog'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
@@ -10,8 +10,57 @@ import { AgentCatalogRowHost } from './AgentCatalogRowHost'
 import type { AgentCatalogRowHost as RowHost } from './agent-catalog-row-placement'
 import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
 import { SettingsBadge } from '../../form-controls/SettingsFormControls'
-import { SettingsGroup } from '../../section-layout/SettingsGroup'
+import { SettingsGroup, SettingsGroupScrollRows } from '../../section-layout/SettingsGroup'
+import { useSettingsTargetReveal } from '../../section-layout/settings-target-highlight'
 import { AGENTS_INSTALLED_SECTION_ID } from '../agents-search'
+
+function UndetectedAgentsDisclosure({
+  count,
+  open,
+  onToggle,
+  revealRef,
+  rowsRef
+}: {
+  count: number
+  open: boolean
+  onToggle: () => void
+  revealRef: React.Ref<HTMLDivElement>
+  rowsRef: React.RefObject<HTMLDivElement | null>
+}): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <div ref={revealRef}>
+      <SettingsGroup>
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={onToggle}
+          className="flex min-h-11 w-full items-center justify-between gap-3 py-2.5 text-left text-sm font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50"
+        >
+          <span className="flex flex-wrap items-center gap-2">
+            <span>{t('settings.agents.otherBuiltInClis', 'Other built-in CLIs not detected')}</span>
+            <SettingsBadge tone="muted">
+              {count} {t('auto.components.settings.AgentsPane.024bd95089', 'agents')}
+            </SettingsBadge>
+          </span>
+          <ChevronDown
+            className={cn(
+              'size-4 shrink-0 text-muted-foreground transition-transform',
+              open && 'rotate-180'
+            )}
+          />
+        </button>
+        <div hidden={!open} className="border-t border-border">
+          <SettingsGroupScrollRows
+            rowCount={count}
+            label={t('auto.components.settings.AgentsPane.e8da2af684', 'Available to install')}
+            rowsRef={rowsRef}
+          />
+        </div>
+      </SettingsGroup>
+    </div>
+  )
+}
 
 export function AgentDetectionCatalog({
   detectedAgents,
@@ -22,7 +71,10 @@ export function AgentDetectionCatalog({
   activeServerEnvironmentId,
   activeServerName,
   onRefresh,
-  getRowProps
+  getRowProps,
+  installedExtraCount = 0,
+  installedAction,
+  installedFooter
 }: {
   detectedAgents: AgentCatalogEntry[]
   undetectedAgents: AgentCatalogEntry[]
@@ -33,12 +85,18 @@ export function AgentDetectionCatalog({
   activeServerName: string | null
   onRefresh: () => void
   getRowProps: (agent: AgentCatalogEntry, isDetected: boolean) => AgentCatalogRowProps
+  installedExtraCount?: number
+  installedAction?: React.ReactNode
+  installedFooter?: React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
   const installedBody = useRef<HTMLDivElement>(null)
   const availableBody = useRef<HTMLDivElement>(null)
   const [hosts] = useState(() => new Map<TuiAgent, RowHost>())
   const [expandedByAgent, setExpandedByAgent] = useState<Partial<Record<TuiAgent, boolean>>>({})
+  const [undetectedOpen, setUndetectedOpen] = useState(false)
+  const undetectedRevealRef = useSettingsTargetReveal<HTMLDivElement>(() => setUndetectedOpen(true))
+
   const sections = [
     { agents: detectedAgents, installed: true },
     { agents: undetectedAgents, installed: false }
@@ -72,9 +130,13 @@ export function AgentDetectionCatalog({
       }
     }
   })
+
+  const totalInstalled = detectedAgents.length + installedExtraCount
+  const showInstalledCard = totalInstalled > 0 || Boolean(installedAction)
+
   return (
     <>
-      {detectedAgents.length === 0 && !detectionPending && !detectionFailed && (
+      {totalInstalled === 0 && !detectionPending && !detectionFailed && (
         <div className="flex items-center justify-between gap-3 rounded-md border border-dashed border-border/50 px-3 py-3 text-sm text-muted-foreground">
           <span>
             {t(
@@ -82,7 +144,10 @@ export function AgentDetectionCatalog({
               'No agents detected. If one is installed, the probe may have timed out.'
             )}
           </span>
-          <RefreshButton isRefreshing={isRefreshing} onRefresh={onRefresh} />
+          <div className="flex shrink-0 items-center gap-2">
+            <RefreshButton isRefreshing={isRefreshing} onRefresh={onRefresh} />
+            {installedAction}
+          </div>
         </div>
       )}
 
@@ -92,40 +157,31 @@ export function AgentDetectionCatalog({
         }
         id={AGENTS_INSTALLED_SECTION_ID}
         tabIndex={-1}
-        className="space-y-10 scroll-mt-8 outline-none"
+        className="space-y-4 scroll-mt-8 outline-none"
       >
-        {sections.map(({ agents, installed }) => (
+        {showInstalledCard ? (
           <SettingsGroup
-            key={installed ? 'installed' : 'available'}
-            bodyRef={installed ? installedBody : availableBody}
             className="has-[[data-settings-group-body]:empty]:hidden"
             title={
-              installed ? (
-                <span className="flex flex-wrap items-center gap-2">
-                  {t('auto.components.settings.AgentsPane.02e0143be5', 'Installed')}
-                  <SettingsBadge tone="accent">
-                    {agents.length}{' '}
-                    {t('auto.components.settings.AgentsPane.ed3e110e61', 'detected')}
-                  </SettingsBadge>
-                  {activeServerName ? (
-                    <SettingsBadge tone="muted">
-                      {t('auto.components.settings.AgentsPane.03e1a5081a', 'on {{value0}}', {
-                        value0: activeServerName
-                      })}
-                    </SettingsBadge>
-                  ) : null}
-                </span>
-              ) : (
-                <span className="flex flex-wrap items-center gap-2 text-muted-foreground">
-                  {t('auto.components.settings.AgentsPane.e8da2af684', 'Available to install')}
+              <span className="flex flex-wrap items-center gap-2">
+                {t('auto.components.settings.AgentsPane.02e0143be5', 'Installed')}
+                <SettingsBadge tone="accent">
+                  {totalInstalled}{' '}
+                  {installedExtraCount > 0
+                    ? t('settings.agents.readyCount', 'ready')
+                    : t('auto.components.settings.AgentsPane.ed3e110e61', 'detected')}
+                </SettingsBadge>
+                {activeServerName ? (
                   <SettingsBadge tone="muted">
-                    {agents.length} {t('auto.components.settings.AgentsPane.024bd95089', 'agents')}
+                    {t('auto.components.settings.AgentsPane.03e1a5081a', 'on {{value0}}', {
+                      value0: activeServerName
+                    })}
                   </SettingsBadge>
-                </span>
-              )
+                ) : null}
+              </span>
             }
             action={
-              installed ? (
+              <div className="flex items-center gap-2">
                 <Button
                   type="button"
                   variant="ghost"
@@ -150,10 +206,28 @@ export function AgentDetectionCatalog({
                     ? t('auto.components.settings.AgentsPane.c9b33eb5c0', 'Refreshing…')
                     : t('auto.components.settings.AgentsPane.0d9e293a02', 'Refresh')}
                 </Button>
-              ) : undefined
+                {installedAction}
+              </div>
             }
+          >
+            <SettingsGroupScrollRows
+              rowCount={detectedAgents.length}
+              label={t('auto.components.settings.AgentsPane.02e0143be5', 'Installed')}
+              rowsRef={installedBody}
+            />
+            {installedFooter}
+          </SettingsGroup>
+        ) : null}
+
+        {undetectedAgents.length > 0 ? (
+          <UndetectedAgentsDisclosure
+            count={undetectedAgents.length}
+            open={undetectedOpen}
+            onToggle={() => setUndetectedOpen((open) => !open)}
+            revealRef={undetectedRevealRef}
+            rowsRef={availableBody}
           />
-        ))}
+        ) : null}
         {/* A stable portal target preserves drafts and pending writes when a row changes cards. */}
         {rows.map(({ agent, row }) => (
           <AgentCatalogRowHost

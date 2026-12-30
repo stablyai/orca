@@ -3,19 +3,19 @@
 // read of that share's held messages; a refused one can be sent again.
 import nacl from 'tweetnacl'
 import { z } from 'zod'
-import { sealBotTeamShareHeldMessage } from '../../../../src/shared/bots/bot-team-share-seal'
+import { sealBotTeamShareHeldMessage } from '../../../../src/shared/bots/sharing/bot-team-share-seal'
 import {
   sendsHeldTo,
   sharedBotHoldsSends,
   sharedBotHeldChat,
   sharedBotHeldChatId,
   type SharedBotHeldChat
-} from '../../../../src/shared/bots/shared-bot-held-routing'
+} from '../../../../src/shared/bots/shared-with-me/shared-bot-held-routing'
 import {
   newSharedBotChatId,
   type SharedBotHeldState,
   type SharedBotHeldView
-} from '../../../../src/shared/bots/shared-bot-hosts'
+} from '../../../../src/shared/bots/shared-with-me/shared-bot-hosts'
 import type { RpcResponse } from '../../../../src/shared/remote-runtime/rpc/rpc-response-shape'
 import { MAX_HELD_MESSAGE_CHARS } from '../../../../src/shared/connector-share-contract'
 import type { SharedHostLink } from '../../../../src/shared/remote-runtime/relay/client/shared-host-relay-link'

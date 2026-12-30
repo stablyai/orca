@@ -51,10 +51,11 @@ export function coalesce<T>(
 }
 
 export function normalizeConcreteWorkspaceId(workspaceId: unknown): LinearConcreteWorkspaceId {
-  if (typeof workspaceId !== 'string' || !workspaceId.trim() || workspaceId === 'all') {
+  const id = typeof workspaceId === 'string' ? workspaceId.trim() : ''
+  if (!id || id === 'all') {
     throw new Error('Concrete Linear workspace ID is required')
   }
-  return workspaceId.trim()
+  return id
 }
 
 export function workspaceError(
@@ -231,7 +232,8 @@ export function mapIssueForWorkspace(
     state: {
       name: issue.state?.name ?? '',
       type: issue.state?.type ?? '',
-      color: issue.state?.color ?? ''
+      color: issue.state?.color ?? '',
+      ...(typeof issue.state?.position === 'number' ? { position: issue.state.position } : {})
     },
     team: {
       id: issue.team?.id ?? '',

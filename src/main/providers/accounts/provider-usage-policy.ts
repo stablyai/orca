@@ -65,7 +65,10 @@ export function resolveProviderUsagePolicy(
         ? 'enabled'
         : 'disabled'
     case 'copilot':
-      return isTuiAgentEnabled('copilot', disabled) || usageSurfaceShown ? 'enabled' : 'disabled'
+      // Unchecking the Copilot status item is the user's opt-out; a gh sign-in alone must not keep polling.
+      return statusBarItemShown && (isTuiAgentEnabled('copilot', disabled) || usageSurfaceShown)
+        ? 'enabled'
+        : 'disabled'
     case 'gemini':
       return settings.geminiCliOAuthEnabled === true &&
         isTuiAgentEnabled('gemini', disabled) &&
@@ -74,6 +77,10 @@ export function resolveProviderUsagePolicy(
         : 'disabled'
     case 'muse':
       return isTuiAgentEnabled('muse', disabled) && usageSurfaceShown ? 'enabled' : 'disabled'
+    case 'mistral-vibe':
+      return isTuiAgentEnabled('mistral-vibe', disabled) && usageSurfaceShown
+        ? 'enabled'
+        : 'disabled'
     case 'minimax':
     case 'deepseek':
       return usageSurfaceShown ? 'enabled' : 'disabled'

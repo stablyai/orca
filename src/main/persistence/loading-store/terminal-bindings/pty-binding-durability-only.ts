@@ -1,4 +1,4 @@
-import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
+import type { WorkspaceSessionPartitionId } from '#shared/workspace-session/teammate-homes-session-partition'
 import type { PtyBindingFastLaneVerdict } from './pty-binding-fast-lane'
 
 // No-op rollback still triggers writer-owned failure publication for a matching binding.

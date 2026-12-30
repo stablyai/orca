@@ -1,7 +1,6 @@
+import { readTranscriptLines } from '../../../native-chat/transcript-streaming/transcript-stream-lines'
 import { readStreamedSessionDocument } from '../../transcripts/session-document-stream'
-import { remoteSessionContentLines } from '../../transcripts/remote-session-content-lines'
 import { openTranscriptReadStream } from '../../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
-import { createInterface } from 'node:readline'
 import type { AiVaultSession } from '../../../../shared/ai-vault/contracts/ai-vault-types'
 import type {
   FileWithMtime,
@@ -46,58 +45,14 @@ export async function parseGeminiSessionFile(
   )
 }
 
-export async function parseGeminiSessionContent(
-  file: FileWithMtime,
-  content: string,
-  platform: NodeJS.Platform = process.platform,
-  options: ResumableParseFinalizeOptions = {},
-  signal?: AbortSignal
-): Promise<AiVaultSession | null> {
-  if (file.path.endsWith('.jsonl')) {
-    return parseGeminiJsonlSessionLines({
-      file,
-      lines: remoteSessionContentLines(content, signal),
-      platform,
-      options
-    })
-  }
-  return parseGeminiJsonSessionContent(file, content, platform, options)
-}
-
-function parseGeminiJsonSessionContent(
-  file: FileWithMtime,
-  content: string,
-  platform: NodeJS.Platform,
-  options: ResumableParseFinalizeOptions = {},
-  messages?: TranscriptMessageSink
-): AiVaultSession | null {
-  const record = asRecord(JSON.parse(content) as unknown)
-  if (!record) {
-    return null
-  }
-  const accumulator = createAccumulator({
-    agent: 'gemini',
-    file,
-    sessionId: extractString(record.sessionId) ?? sessionIdFromFileName(file.path),
-    messages
-  })
-  updateTimeline(accumulator, extractString(record.startTime))
-  updateTimeline(accumulator, extractString(record.lastUpdated))
-  for (const message of arrayValue(record.messages)) {
-    consumeGeminiMessage(accumulator, asRecord(message))
-  }
-  return finalizeSession(accumulator, platform, options)
-}
-
-export async function parseGeminiJsonlSessionFile(
+async function parseGeminiJsonlSessionFile(
   file: FileWithMtime,
   platform: NodeJS.Platform,
   messages?: TranscriptMessageSink
 ): Promise<AiVaultSession | null> {
-  const lines = createInterface({
-    input: openTranscriptReadStream(file.path, { encoding: 'utf-8' }, 'scan'),
-    crlfDelay: Infinity
-  })
+  const lines = readTranscriptLines(
+    openTranscriptReadStream(file.path, { encoding: 'utf-8' }, 'scan')
+  )
   return parseGeminiJsonlSessionLines({ file, lines, platform, messages })
 }
 
@@ -202,7 +157,7 @@ export function geminiSessionContext(
   return { cwd: /\*\*Workspace Directories:\*\*\s*\n\s*- (.+)/.exec(text)?.[1]?.trim() || null }
 }
 
-export function consumeGeminiMessage(
+function consumeGeminiMessage(
   accumulator: SessionAccumulator,
   record: Record<string, unknown> | null
 ): void {
@@ -232,7 +187,7 @@ export function consumeGeminiMessage(
   }
 }
 
-export async function parseGeminiSessionDocument(
+async function parseGeminiSessionDocument(
   file: FileWithMtime,
   bytes: AsyncIterable<Buffer>,
   platform: NodeJS.Platform,

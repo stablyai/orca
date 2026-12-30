@@ -1,13 +1,13 @@
 import { randomUUID } from 'node:crypto'
-import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import { canonicalWorktreeIdentity } from '../../../../shared/worktree/identity'
-import { composeWorktreeHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
-import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { canonicalWorktreeIdentity } from '#shared/worktree/identity'
+import { composeWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
 import type { StoreRuntimeState } from '../store-runtime-state'
 
 export type MetadataRuntime = Pick<StoreRuntimeState, 'state'> &
-  Partial<Pick<StoreRuntimeState, 'worktreeMetaWriteListeners'>>
+  Partial<Pick<StoreRuntimeState, 'listeners'>>
 
 export function notifyWorktreeMetaListeners(
   runtime: MetadataRuntime,
@@ -18,14 +18,7 @@ export function notifyWorktreeMetaListeners(
     next: WorktreeMeta
   }
 ): void {
-  for (const listener of runtime.worktreeMetaWriteListeners ?? []) {
-    try {
-      listener(event)
-    } catch (error) {
-      // The row is already written; an observer's failure must not report the write as failed.
-      console.error('[worktree-meta] write listener failed:', error)
-    }
-  }
+  runtime.listeners?.worktreeMetaWritten(event)
 }
 
 export function findMigratedIdentityMeta(

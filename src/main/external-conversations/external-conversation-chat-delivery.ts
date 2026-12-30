@@ -3,7 +3,7 @@ import type {
   ConnectorAsker,
   ConnectorTurnOrigin
 } from '../../shared/connectors/connector-cloud-contract'
-import type { NativeChatAgent } from '../../shared/agent-launch/permissions/agent-chat-permission-support'
+import type { BotAgent } from '#shared/bot-types'
 import type { StructuredAgentSessionTargetSelection } from '../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import type {
   ExternalConversationBot,
@@ -18,6 +18,7 @@ import {
 import {
   chatPaneKey,
   watchChatNews,
+  type ChatNews,
   type ConversationChatHost,
   type ConversationSwitchRecord
 } from './external-conversation-chat'
@@ -33,14 +34,15 @@ export type BotThreadSwitch = {
 export type LinkableChat = {
   worktreeId: string
   sessionId: string
-  agent: NativeChatAgent
+  agent: BotAgent
   bot?: ExternalConversationBot
   botSwitch?: BotThreadSwitch
   slackPlace?: SlackPlace
+  account?: string
 }
 
 export function chatLink(key: ConversationKey, chat: LinkableChat): ExternalConversationLink {
-  const { sessionId, agent, bot, slackPlace } = chat
+  const { sessionId, agent, bot, slackPlace, account } = chat
   const opaqueSlackPlace =
     slackPlace &&
     key.source === 'slack' &&
@@ -55,6 +57,7 @@ export function chatLink(key: ConversationKey, chat: LinkableChat): ExternalConv
     agent,
     ...(bot?.kind === 'bot' ? { agentSwitchFence: 0 } : {}),
     ...(bot ? { bot } : {}),
+    ...(account ? { account } : {}),
     ...(opaqueSlackPlace ? { slackPlace: opaqueSlackPlace } : {}),
     createdAt: Date.now()
   }
@@ -89,7 +92,8 @@ export class ChatDeliveries {
       chat: LinkableChat,
       text: string,
       asker?: ConnectorAsker
-    ) => void
+    ) => void,
+    private readonly onReplyAdmitted?: (sessionId: string) => (() => void) | undefined
   ) {}
 
   /** A watch gap leaves no proof these deliveries still belong to the current turn. */
@@ -102,20 +106,25 @@ export class ChatDeliveries {
   }
 
   /** Unwatched, a delivered turn keeps its thread until it ends; an end or close no watch hears still ends it. */
-  followUnwatched(chats: ConversationChatHost | undefined): void {
+  followUnwatched(
+    chats: ConversationChatHost,
+    onTurnEnded: (
+      news: Extract<ChatNews, { kind: 'turn-ended' }>,
+      origin: ConnectorTurnOrigin
+    ) => void
+  ): void {
     this.stopFollowing()
-    if (!chats) {
-      this.clear()
-      return
-    }
     this.releaseUnwatched = watchChatNews(
       chats,
       (news) => {
         if (news.kind !== 'prompt') {
-          this.origin(news.sessionId, null)
+          const origin = this.origin(news.sessionId, null)
+          if (news.kind === 'turn-ended') {
+            onTurnEnded(news, origin)
+          }
         }
       },
-      'external-conversations-unwatched',
+      undefined,
       // Unwatched, a held end isn't taken: the watch that comes back hears that turn's end.
       false
     )
@@ -234,7 +243,12 @@ export class ChatDeliveries {
       if (current()) {
         sent = this.admit(chat.sessionId, delivery.deliveryId)
       }
+      const undoReply =
+        delivery.answerAsyncQuestionId || delivery.notAnAnswer
+          ? undefined
+          : this.onReplyAdmitted?.(chat.sessionId)
       return () => {
+        undoReply?.()
         if (sent && current()) {
           this.unadmit(chat.sessionId, sent)
         }
