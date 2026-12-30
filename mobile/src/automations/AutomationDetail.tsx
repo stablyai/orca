@@ -24,7 +24,7 @@ import { SheetPrimaryButton } from '../components/sheets/SheetPrimaryButton'
 import { ConfirmModal } from '../components/sheets/ConfirmModal'
 import { useMobilePendingControl } from '../components/controls/use-mobile-pending-control'
 import { SettingsNote, SettingsSection } from '../settings/settings-screen-frame'
-import { automationScheduleText } from './automation-schedule-label'
+import { automationCadenceText, automationOtherTimeZone } from './automation-schedule-label'
 import { mobileTuiAgentLabel } from '../agents/mobile-tui-agents'
 import type { MobileAutomationRow } from './automation-reply-schema'
 import type { AutomationEditorSection } from './AutomationEditor'
@@ -156,7 +156,8 @@ export function AutomationDetail(props: {
       <SettingsSection title={t('automations.mobile.schedule', 'Schedule')}>
         <ListRow
           title={t('automations.mobile.repeats', 'Repeats')}
-          value={automationScheduleText(automation, t, intlLocale)}
+          subtitle={automationOtherTimeZone(automation)}
+          value={automationCadenceText(automation, t, intlLocale)}
           {...drill('when')}
         />
         <ListRow

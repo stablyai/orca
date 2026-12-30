@@ -314,11 +314,13 @@
       "systemMono": "Monoespaçada do sistema",
       "defaultFont": "Padrão",
       "resetFont": "Restaurar configurações de fonte",
-      "phoneSize": "Tamanho do celular",
+      "fontReset": "Configurações de fonte restauradas",
+      "phoneSize": "Nunca",
       "offline": "Offline",
       "fontAndSize": "Fonte e tamanho",
       "keyRow": "Fileira de teclas",
-      "leaveAppFooter": "O timer restaura o tamanho do desktop.",
+      "leaveAppFooter": "Quando os terminais voltam ao tamanho do computador. “Nunca” mantém o tamanho do celular.",
+      "leaveAppSaveFailed": "Sua escolha para {{name}} não foi salva. Tente novamente.",
       "noComputers": "Nenhum computador pareado ainda.",
       "pinchFooter": "Use o gesto de pinça em um terminal para alterar o tamanho.",
       "reorderKeys": "Reordenar teclas",
@@ -2001,6 +2003,7 @@
   },
   "common": {
     "details": "Detalhes",
+    "undo": "Desfazer",
     "hideDetails": "Ocultar detalhes",
     "back": "Voltar",
     "cancel": "Cancelar",
@@ -2453,7 +2456,9 @@
       "delete": "Excluir",
       "deleteKey": "Excluir {{label}}",
       "yourKeys": "Suas teclas",
-      "resetKeys": "Restaurar teclas"
+      "resetKeys": "Restaurar teclas",
+      "resetTitle": "Restaurar a fileira de teclas?",
+      "resetMessage": "A barra, as teclas e a ordem voltam ao padrão. Suas próprias teclas ficam."
     },
     "useCodexResetCreditAction": {
       "confirmTitle": "Usar uma redefinição de limite de taxa?",
@@ -2476,7 +2481,8 @@
       "modelExtracting": "{{size}} · extraindo…",
       "modelProgress": "{{size}} · {{progress}}%",
       "modelSize": "{{size}} MB",
-      "recommended": "Recomendado"
+      "recommended": "Recomendado",
+      "needsKey": "Requer uma chave da OpenAI. Adicione-a no Orca do seu computador."
     },
     "workspaceDetailPlaceholder": {
       "description": "Selecione um espaço de trabalho na barra lateral para abrir seu terminal aqui.",
@@ -5575,7 +5581,9 @@
       "spacingCompact": "Compacto",
       "spacingDefault": "Padrão",
       "spacingRelaxed": "Amplo",
-      "reset": "Restaurar configurações de texto"
+      "reset": "Restaurar configurações de texto",
+      "resetDone": "Configurações de texto restauradas",
+      "sample": "O teste falhava porque lia a resposta **cedo demais**. Agora ele espera.\n\n- Todos os 42 testes passam\n- Confira com `pnpm test resume`"
     },
     "nativeNotificationDeliverySettings": {
       "loadFailed": "Não foi possível carregar as configurações de entrega. Reabra esta tela para tentar novamente.",
@@ -5632,19 +5640,16 @@
       "pseudoLanguage": "Pseudoidioma (en-XA)"
     },
     "voiceSettingsScreen": {
-      "connectDesktop": "Conecte-se a um desktop para gerenciar as configurações de voz.",
       "deleteFailed": "Falha ao excluir",
       "autoMode": "Automático",
       "downloadFailed": "Falha no download",
       "holdMode": "Manter Pressionado",
       "loadFailed": "Falha ao carregar as configurações de voz",
-      "loadFailedMessage": "Falha ao carregar as configurações de voz.",
       "noneSelected": "Nenhum selecionado",
       "selectModelFailed": "Não foi possível selecionar o modelo",
       "title": "Voz",
       "toggleMode": "Alternar",
       "updateFailed": "Não foi possível atualizar",
-      "loading": "Carregando configurações de voz…",
       "toggleModeHint": "Toque para iniciar e toque novamente para parar",
       "holdModeHint": "Fale enquanto mantém pressionado",
       "autoModeHint": "Toque para iniciar e parar; mantenha o atalho pressionado no computador",
@@ -5668,7 +5673,9 @@
       "download": "Baixar para este celular",
       "downloadSize": "Cerca de {{size}} MB",
       "phoneChecking": "Verificando…",
-      "footer": "O modo Automático usa este celular quando possível."
+      "footer": "O modo Automático usa este celular quando possível.",
+      "saveFailed": "Sua escolha não foi salva. Tente novamente.",
+      "downloadFailed": "O idioma não foi baixado. Verifique sua conexão e tente novamente."
     },
     "bots": {
       "memoryAlreadySaved": "Essa informação já está na memória.",
@@ -6481,7 +6488,6 @@
       "linearCreatedDescription": "Issues criadas por você",
       "mergedState": "Mergeados",
       "myIssues": "Minhas issues",
-      "noGrouping": "Sem agrupamento",
       "openState": "Em aberto",
       "priority": "Prioridade",
       "repository": "Repositório",
@@ -6571,7 +6577,6 @@
       "workspace": "Espaço de trabalho"
     },
     "reviewerLinear": {
-      "issues": "Issues",
       "unassigned": "Não atribuído"
     },
     "screenChrome": {
@@ -6862,23 +6867,9 @@
     },
     "hostedReview": {
       "priorityUrgent": "Urgente",
-      "closePullRequestTitle": "Fechar Pull Request",
-      "closePrConfirm": "Fechar PR #{{number}}?",
-      "closePrLabel": "Fechar PR",
-      "reopenPullRequestTitle": "Reabrir Pull Request",
-      "reopenPrConfirm": "Reabrir PR #{{number}}?",
-      "reopenPrLabel": "Reabrir PR",
-      "closeMergeRequestTitle": "Fechar Merge Request",
-      "closeMrConfirm": "Fechar MR #{{number}}?",
-      "closeMrLabel": "Fechar MR",
-      "reopenMergeRequestTitle": "Reabrir Merge Request",
-      "reopenMrConfirm": "Reabrir MR #{{number}}?",
-      "reopenMrLabel": "Reabrir MR",
-      "closeIssueTitle": "Fechar Issue",
-      "closeIssueConfirm": "Fechar Issue #{{number}}?",
-      "reopenIssueTitle": "Reabrir Issue",
-      "reopenIssueConfirm": "Reabrir Issue #{{number}}?",
-      "detailsNotLoaded": "Os detalhes ainda não foram carregados."
+      "detailsNotLoaded": "Os detalhes ainda não foram carregados.",
+      "closeConfirm": "Fechar {{item}}?",
+      "reopenConfirm": "Reabrir {{item}}?"
     },
     "repositories": {
       "count_one": "{{count}} repositório",
@@ -6917,10 +6908,15 @@
       "githubProjects": "GitHub Projects"
     },
     "connectSource": {
-      "gitlabHint": "Instale o glab no seu computador e entre por lá."
+      "gitlabHint": "Instale o glab no seu computador e entre por lá.",
+      "githubHint": "Instale o gh no seu computador e entre por lá."
     },
     "tabs": {
       "forYou": "Para você"
+    },
+    "setUpGitHub": {
+      "title": "Configure o GitHub em {{computer}}",
+      "steps": "Instale lá a GitHub CLI e depois execute gh auth login."
     }
   },
   "terminal": {
@@ -7194,7 +7190,6 @@
       "hostUnavailable": "As automações estão indisponíveis neste host. Atualize o Orca nesse host e reconecte.",
       "hostUnreachable": "Não foi possível acessar este host. Reconecte e atualize para verificar o estado atual.",
       "actionFailed": "Não foi possível concluir esta ação no host. Atualize e tente novamente.",
-      "dispatched": "Enviada",
       "skippedPrecheck": "Ignorada · pré-verificação",
       "skippedHostUnavailable": "Ignorada · host indisponível",
       "skippedSignInNeeded": "Ignorada · login necessário",
@@ -8776,7 +8771,7 @@
         "done": "Concluir",
         "changeStatus": "Alterar status",
         "openChat": "Abrir {{chat}}",
-        "cancelShort": "Cancelar"
+        "cancelItem": "Cancelar item"
       },
       "stale": {
         "confirm_many": "Cancelar {{count}} itens parados?",

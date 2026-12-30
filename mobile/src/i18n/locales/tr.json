@@ -236,11 +236,13 @@
       "systemMono": "Sistemin eş aralıklı yazı tipi",
       "defaultFont": "Varsayılan",
       "resetFont": "Yazı tipi ayarlarını sıfırla",
-      "phoneSize": "Telefon boyutu",
+      "fontReset": "Yazı tipi ayarları sıfırlandı",
+      "phoneSize": "Hiçbir zaman",
       "offline": "Çevrimdışı",
       "fontAndSize": "Yazı tipi ve boyutu",
       "keyRow": "Tuş satırı",
-      "leaveAppFooter": "Süre dolunca masaüstü boyutuna döner.",
+      "leaveAppFooter": "Terminallerin bilgisayarınızın boyutuna ne zaman döneceği. “Hiçbir zaman” telefon boyutunu korur.",
+      "leaveAppSaveFailed": "{{name}} için seçiminiz kaydedilmedi. Yeniden deneyin.",
       "noComputers": "Henüz eşleştirilmiş bilgisayar yok.",
       "pinchFooter": "Boyutu değiştirmek için terminalde iki parmağınızla kıstırın.",
       "reorderKeys": "Tuşları yeniden sırala",
@@ -1873,6 +1875,7 @@
   },
   "common": {
     "details": "Ayrıntılar",
+    "undo": "Geri al",
     "hideDetails": "Ayrıntıları gizle",
     "back": "Geri",
     "cancel": "İptal",
@@ -2318,7 +2321,9 @@
       "delete": "Sil",
       "deleteKey": "{{label}} tuşunu sil",
       "yourKeys": "Tuşlarınız",
-      "resetKeys": "Tuşları sıfırla"
+      "resetKeys": "Tuşları sıfırla",
+      "resetTitle": "Tuş satırı sıfırlansın mı?",
+      "resetMessage": "Araç çubuğu, tuşlar ve sıraları varsayılana döner. Kendi tuşlarınız kalır."
     },
     "useCodexResetCreditAction": {
       "confirmTitle": "Hız sınırı sıfırlama hakkı kullanılsın mı?",
@@ -2341,7 +2346,8 @@
       "modelProgress": "{{size}} · %{{progress}}",
       "modelSize": "{{size}} MB",
       "recommended": "Önerilen",
-      "delete": "Sil"
+      "delete": "Sil",
+      "needsKey": "OpenAI anahtarı gerekli. Bilgisayarınızdaki Orca’ya ekleyin."
     },
     "workspaceDetailPlaceholder": {
       "description": "Terminalini burada açmak için kenar çubuğundan bir çalışma alanı seçin.",
@@ -5407,19 +5413,16 @@
       "pseudoLanguage": "Sözde dil (en-XA)"
     },
     "voiceSettingsScreen": {
-      "connectDesktop": "Ses ayarlarını yönetmek için bir masaüstüne bağlanın.",
       "deleteFailed": "Silinemedi",
       "autoMode": "Otomatik",
       "downloadFailed": "İndirme tamamlanamadı",
       "holdMode": "Basılı Tut",
       "loadFailed": "Ses ayarları yüklenemedi",
-      "loadFailedMessage": "Ses ayarları yüklenemedi.",
       "noneSelected": "Seçim yok",
       "selectModelFailed": "Model seçilemedi",
       "title": "Ses",
       "toggleMode": "Aç/kapat",
       "updateFailed": "Güncellenemedi",
-      "loading": "Ses ayarları yükleniyor…",
       "toggleModeHint": "Başlatmak için dokunun, durdurmak için yeniden dokunun",
       "holdModeHint": "Basılı tutarken konuşun",
       "autoModeHint": "Başlatmak ve durdurmak için dokunun; bilgisayardaki kısayolu basılı tutun",
@@ -5443,7 +5446,9 @@
       "download": "Bu telefona indir",
       "downloadSize": "Yaklaşık {{size}} MB",
       "phoneChecking": "Kontrol ediliyor…",
-      "footer": "Otomatik mod, mümkün olduğunda bu telefonu kullanır."
+      "footer": "Otomatik mod, mümkün olduğunda bu telefonu kullanır.",
+      "saveFailed": "Seçiminiz kaydedilmedi. Yeniden deneyin.",
+      "downloadFailed": "Dil indirilemedi. Bağlantınızı kontrol edip yeniden deneyin."
     },
     "nativeChatText": {
       "heading": "Metin",
@@ -5462,7 +5467,9 @@
       "spacingCompact": "Sıkı",
       "spacingDefault": "Varsayılan",
       "spacingRelaxed": "Geniş",
-      "reset": "Metin ayarlarını sıfırla"
+      "reset": "Metin ayarlarını sıfırla",
+      "resetDone": "Metin ayarları sıfırlandı",
+      "sample": "Test, yanıtı **çok erken** okuduğu için başarısızdı. Artık bekliyor.\n\n- 42 testin tümü geçiyor\n- `pnpm test resume` ile kontrol edin"
     },
     "bots": {
       "slackStatus": {
@@ -6261,7 +6268,6 @@
       "linearCreatedDescription": "Oluşturduğunuz sorunlar",
       "mergedState": "Merge edildi",
       "myIssues": "Sorunlarım",
-      "noGrouping": "Gruplama yok",
       "openState": "Açık",
       "priority": "Öncelik",
       "repository": "Repository",
@@ -6347,7 +6353,6 @@
       "workspace": "Çalışma Alanı"
     },
     "reviewerLinear": {
-      "issues": "Sorunlar",
       "unassigned": "Atanmamış"
     },
     "screenChrome": {
@@ -6625,23 +6630,9 @@
     },
     "hostedReview": {
       "priorityUrgent": "Acil",
-      "closePullRequestTitle": "Pull Request’i Kapat",
-      "closePrConfirm": "PR #{{number}} kapatılsın mı?",
-      "closePrLabel": "PR’yi Kapat",
-      "reopenPullRequestTitle": "Pull Request’i Yeniden Aç",
-      "reopenPrConfirm": "PR #{{number}} yeniden açılsın mı?",
-      "reopenPrLabel": "PR’yi Yeniden Aç",
-      "closeMergeRequestTitle": "Merge Request’i Kapat",
-      "closeMrConfirm": "MR #{{number}} kapatılsın mı?",
-      "closeMrLabel": "MR’yi Kapat",
-      "reopenMergeRequestTitle": "Merge Request’i Yeniden Aç",
-      "reopenMrConfirm": "MR #{{number}} yeniden açılsın mı?",
-      "reopenMrLabel": "MR’yi Yeniden Aç",
-      "closeIssueTitle": "Sorunu Kapat",
-      "closeIssueConfirm": "Sorun #{{number}} kapatılsın mı?",
-      "reopenIssueTitle": "Sorunu Yeniden Aç",
-      "reopenIssueConfirm": "Sorun #{{number}} yeniden açılsın mı?",
-      "detailsNotLoaded": "Ayrıntılar henüz yüklenmedi."
+      "detailsNotLoaded": "Ayrıntılar henüz yüklenmedi.",
+      "closeConfirm": "{{item}} kapatılsın mı?",
+      "reopenConfirm": "{{item}} yeniden açılsın mı?"
     },
     "repositories": {
       "count_one": "{{count}} depo",
@@ -6678,10 +6669,15 @@
       "githubProjects": "GitHub Projects"
     },
     "connectSource": {
-      "gitlabHint": "Bilgisayarınıza glab kurun ve orada oturum açın."
+      "gitlabHint": "Bilgisayarınıza glab kurun ve orada oturum açın.",
+      "githubHint": "Bilgisayarınıza gh kurun ve orada oturum açın."
     },
     "tabs": {
       "forYou": "Sizin için"
+    },
+    "setUpGitHub": {
+      "title": "{{computer}} üzerinde GitHub’ı kurun",
+      "steps": "GitHub CLI’yi oraya kurun, ardından gh auth login komutunu çalıştırın."
     }
   },
   "terminal": {
@@ -6953,7 +6949,6 @@
       "hostUnavailable": "Bu ana makinede otomasyonlar kullanılamıyor. Ana makinedeki Orca’yı güncelleyip yeniden bağlanın.",
       "hostUnreachable": "Bu ana makineye ulaşılamadı. Yeniden bağlanıp mevcut durumunu kontrol etmek için yenileyin.",
       "actionFailed": "Bu işlem ana makinede tamamlanamadı. Yenileyip tekrar deneyin.",
-      "dispatched": "Gönderildi",
       "skippedPrecheck": "Atlandı · ön kontrol",
       "skippedHostUnavailable": "Atlandı · ana makine kullanılamıyor",
       "skippedSignInNeeded": "Atlandı · oturum açılması gerekiyor",
@@ -9019,7 +9014,7 @@
         "done": "Tamam",
         "changeStatus": "Durumu değiştir",
         "openChat": "{{chat}} sohbetini aç",
-        "cancelShort": "İptal"
+        "cancelItem": "Öğeyi iptal et"
       },
       "stale": {
         "confirm_one": "Güncelliğini yitirmiş {{count}} öğe iptal edilsin mi?",

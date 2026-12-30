@@ -78,6 +78,7 @@ export function MobileBotItemsTab({
   askOpeners,
   client,
   showToast,
+  panelShown,
   listVisible = true
 }: {
   bot: PhoneBot
@@ -104,13 +105,15 @@ export function MobileBotItemsTab({
   askOpeners: PhoneAskOpeners
   client: RpcClient | null
   showToast: (toast: string | ToastContent) => void
+  /** False while another route covers the panel: what is held goes, as its toast can't be seen. */
+  panelShown: boolean
   /** False while covered by a detail page or hidden route: releases row thumbnails. */
   listVisible?: boolean
 }) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const { read } = items
-  useNeedsYouAnswersOwner(true, showToast)
+  useNeedsYouAnswersOwner(panelShown, showToast)
   const botName = bot.name
   const failed = items.error !== null
   const all = useMemo(() => mergeBotItemsByUid(read?.items ?? [], items.items), [read, items.items])
@@ -119,7 +122,8 @@ export function MobileBotItemsTab({
     () => groupBotItems(shown, staleDays, now, seenEventId),
     [shown, staleDays, now, seenEventId]
   )
-  const needsYou = useNeedsYouUnanswered(groups.needs_you, needsYouItemKey)
+  // With the answered ones whose line still shows.
+  const needsYou = useNeedsYouUnanswered(groups.needs_you, needsYouItemKey, undefined, true)
   const asking = asks.length + needsYou.length > 0
   const filtered = filter.needsYou
   const below = filtered ? null : after

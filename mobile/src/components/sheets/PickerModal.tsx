@@ -22,6 +22,8 @@ export type PickerOption<T extends string = string> = {
   subtitle?: string
   disabled?: boolean
   renderIcon?: (selected: boolean) => ReactNode
+  /** Draws the label in the face it stands for. */
+  fontFamily?: string
   /** Options sharing a section are grouped under its header, in the order they appear. */
   section?: string
 }
@@ -173,6 +175,11 @@ function PickerModalContent<T extends string = string>({
                 <ListRow
                   key={opt.value}
                   title={opt.label}
+                  titleContent={
+                    opt.fontFamily === undefined ? undefined : (
+                      <Text style={{ fontFamily: opt.fontFamily }}>{opt.label}</Text>
+                    )
+                  }
                   subtitle={opt.subtitle}
                   leading={opt.renderIcon?.(isSelected)}
                   selected={isSelected}
