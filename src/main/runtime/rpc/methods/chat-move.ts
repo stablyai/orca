@@ -1,4 +1,6 @@
-import { orchestrationDbClassLoading } from '../../orchestration/db/orchestration-db-class'
+import { ChatMoveCheckParams } from '#shared/rpc-contract/chat-move/chat-move-check'
+import { checkChatMove, sourceRefusal } from './chat-move-check'
+import { bindStructuredAgentSessionStream } from './structured-sessions/subscriptions/structured-agent-session-status-stream'
 import { randomUUID } from 'node:crypto'
 import { structuredAgentSessionCreateParams } from '#shared/agent-session/lifecycle/operations/structured-agent-session-create'
 import { callerTabPerson } from '../../../bots/team-share/teammate-rules'
@@ -23,11 +25,6 @@ import {
   ChatMoveStageParams
 } from '#shared/rpc-contract/chat-move/chat-move-params'
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
-import { isFloatingWorkspaceId } from '#shared/workspace/identity/floating-workspace-worktree'
-import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group-member-session'
-import { botOfSession } from '../../../bots/chats/bot-session-tabs'
-import { createChatOrcaSessionIdResolver } from '../../orchestration/addressing/session-lineage/canonical-orca-session-id'
-import { chatWorkerDispatches } from '../../orchestration/workers/turn-stops/chat-worker-error-escalation'
 import { loadOrCreateHostInstallationId } from '../../hosts/platform-probe/host-descriptor'
 import {
   discardChatFile,
@@ -35,7 +32,7 @@ import {
   readChatChunk,
   stageChatChunk
 } from '../../../native-chat/agent-session-journal/forks/chat-move-file'
-import { defineMethod, type RpcContext } from '../core'
+import { defineMethod, defineStreamingMethod, type RpcContext } from '../core'
 import { isPersonCaller } from './orchestration/access/worker-approval-access'
 
 async function forPerson<T>(ctx: RpcContext, run: () => Promise<T>) {
@@ -57,22 +54,7 @@ async function forPerson<T>(ctx: RpcContext, run: () => Promise<T>) {
 
 type Host = Awaited<ReturnType<typeof requireInstalledStructuredHost>>
 async function checkSource(ctx: RpcContext, host: Host, sessionId: string) {
-  const loading = orchestrationDbClassLoading()
-  if (loading) {
-    await loading
-  }
-  const { location } = host.deps.store.requireWritableRecord(sessionId)
-  const db = ctx.runtime.parts.orchestration.getOrchestrationDb()
-  const root = createChatOrcaSessionIdResolver()(sessionId)
-  if (
-    location.wslDistro ||
-    (location.workspaceKind !== 'git-worktree' && !isFloatingWorkspaceId(location.workspaceId)) ||
-    isBotGroupMemberSession(sessionId) ||
-    botOfSession(ctx.runtime.parts.bots.records, sessionId, host) ||
-    db.inbox.hasUnreadMessages(`orca_session_id:${root}`) ||
-    chatWorkerDispatches(sessionId, db).length ||
-    db.dispatches.listDispatchesCreatedByAny({ orcaSessionIds: [root], paneKeys: [] }, 0).length
-  ) {
+  if (await sourceRefusal(ctx, host, sessionId)) {
     throw new Error('chat_move_busy')
   }
 }
@@ -99,6 +81,32 @@ async function targetAnswer(host: Host, identity: ChatMoveIdentity, action: 'dec
 }
 
 export const CHAT_MOVE_METHODS = [
+  defineStreamingMethod({
+    name: 'chatMove.check',
+    permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
+    params: ChatMoveCheckParams,
+    handler: (params, ctx, emit) =>
+      forPerson(ctx, async () => {
+        const controller = new AbortController()
+        const stream = bindStructuredAgentSessionStream(ctx, `chatMove.check:${randomUUID()}`, () =>
+          controller.abort()
+        )
+        try {
+          if (stream.isClosed()) {
+            return
+          }
+          emit('checking')
+          const result = await checkChatMove(ctx, params, controller.signal)
+          if (!stream.isClosed() && isPersonCaller(ctx) && !ctx.plugin) {
+            emit(result)
+          }
+        } finally {
+          stream.close()
+        }
+      })
+  }),
   defineMethod({
     name: 'chatMove.lock',
     permission: 'workspace',

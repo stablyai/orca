@@ -26,6 +26,7 @@ type MoveFailure =
   | 'submodule'
   | 'changed'
   | 'size'
+  | 'disk'
   | 'git-too-old'
   | 'invalid'
 
@@ -45,14 +46,18 @@ export function requireMove(ok: unknown, reason: MoveFailure = 'invalid'): asser
 }
 
 /** Refuses an old Git first, so an empty `run` is the check both computers make before packing. */
-export async function withMoveGit<T>(cwd: string, run: (git: MoveGit) => Promise<T>): Promise<T> {
+export async function withMoveGit<T>(
+  cwd: string,
+  run: (git: MoveGit) => Promise<T>,
+  signal?: AbortSignal
+): Promise<T> {
   try {
     requireMove(!hasRelocatingGitEnv())
     const root = await mkdtemp(join(tmpdir(), 'orca-move-'))
     try {
       const hooks = join(root, 'hooks')
       await mkdir(hooks)
-      const git = new MoveGit(cwd, root, hooks)
+      const git = new MoveGit(cwd, root, hooks, signal)
       requireMove(!gitVersionOlderThan(await git.run(['--version']), OLDEST_GIT), 'git-too-old')
       await git.disableFilters()
       return await run(git)
@@ -64,14 +69,15 @@ export async function withMoveGit<T>(cwd: string, run: (git: MoveGit) => Promise
   }
 }
 
-type MoveGitOptions = { index?: string; cwd?: string }
+type MoveGitOptions = { index?: string; cwd?: string; uncancellable?: true }
 
 export class MoveGit {
   readonly config: string[]
   constructor(
     readonly cwd: string,
     readonly root: string,
-    hooks: string
+    hooks: string,
+    private readonly signal?: AbortSignal
   ) {
     const settings = [
       `core.hooksPath=${hooks}`,
@@ -108,6 +114,7 @@ export class MoveGit {
     return {
       cwd: options.cwd ?? this.cwd,
       optionalLocksDisabled: true,
+      signal: options.uncancellable ? undefined : this.signal,
       env: {
         ...offlineGitEnv(),
         ...CHECKPOINT_IDENTITY_ENV,

@@ -452,6 +452,7 @@ import {
   ScreencastUnsubscribe
 } from './browser/browser-screencast-params'
 import { BrowserOpenUrlParams, BrowserTabCreateParams } from './browser/browser-tab-create-params'
+import { ChatMoveCheckParams } from './chat-move/chat-move-check'
 import {
   ChatMoveCreateParams,
   ChatMoveDiscardParams,
@@ -1909,6 +1910,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'browser.wait': Wait,
   'browser.zoom': PageZoom,
   'chatMove.cancel': ChatMoveIdentity,
+  'chatMove.check': ChatMoveCheckParams,
   'chatMove.create': ChatMoveCreateParams,
   'chatMove.decision': ChatMoveIdentity,
   'chatMove.discard': ChatMoveDiscardParams,

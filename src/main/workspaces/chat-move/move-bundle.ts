@@ -1,5 +1,5 @@
-import { copyFile, stat, writeFile } from 'node:fs/promises'
-import { isAbsolute, join, resolve } from 'node:path'
+import { copyFile, stat, statfs, writeFile } from 'node:fs/promises'
+import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { isFullGitObjectId } from '../../git/refs/resolution/commit-object-ref'
 import { requireMove, withMoveGit, type MoveGit } from './move-git'
 import {
@@ -14,19 +14,40 @@ import { snapshot } from './move-snapshot'
 
 const limit = 50 * 1024 * 1024
 
-/** `output` is a new file of the caller's own; `state` is what the workspace must still be at the lock. */
-export function packMoveBundle(cwd: string, output: string, remote: string, id: string) {
-  return withMoveGit(cwd, async (git) => {
-    const ref = moveRef(id)
-    requireMove(isAbsolute(output) && remote.length > 0 && !/[*?[\\]/.test(remote))
-    await git.run(['check-ref-format', `refs/remotes/${remote}/HEAD`])
-    await expireMoveRefs(git, id)
-    const state = await snapshot(git)
-    const commit = await saveMoveState(git, id, state)
-    await git.run(['bundle', 'create', output, ref, '--not', `--remotes=${remote}`])
-    requireMove((await stat(output)).size <= limit, 'size')
-    return { bundle: { id, commit }, state }
-  })
+/** A null output is a trial. Only an actual move keeps the bundle and its safety ref. */
+export function packMoveBundle(
+  cwd: string,
+  output: string | null,
+  remote: string,
+  id: string,
+  signal?: AbortSignal
+) {
+  return withMoveGit(
+    cwd,
+    async (git) => {
+      const ref = moveRef(id)
+      const path = output ?? join(git.root, 'trial.bundle')
+      requireMove(isAbsolute(path) && remote.length > 0 && !/[*?[\\]/.test(remote))
+      await git.run(['check-ref-format', `refs/remotes/${remote}/HEAD`])
+      const disk = await statfs(dirname(path))
+      requireMove(disk.bavail * disk.bsize >= limit, 'disk')
+      if (output) {
+        await expireMoveRefs(git, id)
+      }
+      const state = await snapshot(git)
+      const commit = await saveMoveState(git, id, state)
+      try {
+        await git.run(['bundle', 'create', path, ref, '--not', `--remotes=${remote}`])
+        requireMove((await stat(path)).size <= limit, 'size')
+        return { bundle: { id, commit }, state }
+      } finally {
+        if (!output) {
+          await git.run(['update-ref', '--no-deref', '-d', ref, commit], { uncancellable: true })
+        }
+      }
+    },
+    signal
+  )
 }
 
 /** Checks the bundle in a scratch repository, then adds only the announced commit to the project. */
