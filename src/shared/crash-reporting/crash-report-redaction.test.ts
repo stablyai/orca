@@ -34,7 +34,14 @@ it('flags secret-shaped assignments without blocking ordinary issue titles', () 
     "password: 'hunter2'",
     'api_key: "s3cr3tK3y99"',
     'token=null password=hunter2',
-    'token = abc123'
+    'token = abc123',
+    'password="hunter2',
+    'password: "hunter2\nnext line',
+    String.raw`password="ab\"cd1234"`,
+    'password=ABCD-1234',
+    'password:hunter-22',
+    'token=eyJhbGci1.eyJzdWIi2.c2lnbmF0',
+    'config:password=hunter2'
   ]) {
     expect(containsSecretLike(input), input).toBe(true)
   }
@@ -57,7 +64,12 @@ it('flags secret-shaped assignments without blocking ordinary issue titles', () 
     'max_tokens=4096 token=4096',
     'token=abc12.',
     'token="SHA256." token=base64url token=ed25519',
-    'token=https://example.com/v2'
+    'token=https://example.com/v2',
+    'https://github.com/acme/app/issues?q=label:token:v2-rollout',
+    'Fix token:ORC-1234 parsing',
+    'design_token=blue500',
+    'password=req.body.p1',
+    'The `token=` parameter is lost in step2'
   ]) {
     expect(containsSecretLike(input), input).toBe(false)
   }
