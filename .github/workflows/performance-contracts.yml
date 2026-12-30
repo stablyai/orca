@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Compare the contributor guide commands on the same settings example
+run-name: Verify that RPC generation excludes unit tests and time a test edit
 on:
   workflow_dispatch:
 
@@ -9,7 +9,7 @@ permissions:
 jobs:
   compare:
     if: github.ref == 'refs/heads/nwparker/devex-ci-remeasure'
-    name: Contributor typechecks on ${{ matrix.os }} starting with ${{ matrix.order }}
+    name: Shared test edit on ${{ matrix.os }} starting with ${{ matrix.order }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -17,10 +17,14 @@ jobs:
       matrix:
         include:
           - os: ubuntu-24.04-arm
-            order: root
+            order: parent-first
           - os: ubuntu-24.04
-            order: web
-    timeout-minutes: 25
+            order: head-first
+          - os: macos-15
+            order: parent-first
+          - os: windows-2022
+            order: head-first
+    timeout-minutes: 30
     env:
       PAIR: ${{ matrix.order }}
       ORCA_BACKGROUND_LAUNCH: '1'
@@ -35,21 +39,237 @@ jobs:
         with:
           persist-credentials: false
 
-          ref: 3da1025caaa7244f111a75e40c29fb024ced47b9
+          ref: 871bccbd5bef0b933559b7820b56246a3b9410b3
           fetch-depth: 2
       - uses: ./.github/actions/install-node-dependencies
         with:
           cache-pnpm-store: 'false'
           native-runtime: node
           node-version: '24'
-      - name: Measure each command, then verify a real settings type error
+      - name: Compare plans, trace actual schema inputs and measure developer checks
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = 3da1025caaa7244f111a75e40c29fb024ced47b9
-          test "$(git rev-parse HEAD~1)" = 78c2a3d11bcf0bf18281510d0ae9b3ec3b98c011
+          test "$(git rev-parse HEAD)" = 871bccbd5bef0b933559b7820b56246a3b9410b3
+          test "$(git rev-parse HEAD~1)" = a7db3c3762e51d1caf3c63449979196734ef3771
           export RUNDIR="$RUNNER_TEMP/comparison"
           mkdir -p "$RUNDIR"
+          cat > "$RUNDIR/paired.sh" <<'PROBE'
+          set -eu
+          git show HEAD^:config/scripts/preflight/changed-checks/check-changed-selection.mjs >"$RUNDIR/before.mjs"
+          node "$RUNDIR/plans.mjs"
+          py=python3
+          if [[ "$RUNNER_OS" = Windows ]]; then py=python; fi
+          "$py" -u "$RUNDIR/imports.py"
+          "$py" -u "$RUNDIR/measure.py"
+          PROBE
+          cat > "$RUNDIR/plans.mjs" <<'PROBE'
+          import fs from 'node:fs'
+          import path from 'node:path'
+          import assert from 'node:assert/strict'
+          import {registerHooks}from 'node:module'
+          import {pathToFileURL}from 'node:url'
+          import {execFileSync}from 'node:child_process'
+          const d=import.meta.dirname
+          const root=process.cwd()
+          const file='config/scripts/preflight/changed-checks/check-changed-selection.mjs'
+          const generator='config/scripts/plugin-authoring/rpc-catalog/generate-rpc-params-catalog.mjs'
+          const url=pathToFileURL(path.resolve(file)).href
+          const rpc=pathToFileURL(path.resolve(generator)).href
+          const parent=fs.readFileSync(path.join(d,'before.mjs'),'utf8')
+          const head=fs.readFileSync(file,'utf8')
+          const split="if (process.argv[2] === '--render')"
+          assert(fs.readFileSync(generator,'utf8').includes(split))
+          registerHooks({load(u,c,next){
+           if(u===rpc+'?filter')return {shortCircuit:true,format:'module',source:fs.readFileSync(generator,'utf8').split(split)[0]+'\nexport {isProductionModule,indexableModules}'}
+           if(![url+'?parent',url+'?head'].includes(u))return next(u,c)
+           return {shortCircuit:true,format:'module',source:(u.endsWith('?parent')?parent:head)+'\nexport {isSelected}'}
+          }})
+          const old=await import(url+'?parent')
+          const now=await import(url+'?head')
+          const {isProductionModule,indexableModules}=await import(rpc+'?filter')
+          const name='rpc params catalog'
+          const opts={scriptsDir:path.resolve('config/scripts'),listDirectory:()=>[]}
+          const focus='src/shared/agent-session/lifecycle/agent-session-run-placement.test.ts'
+          const extra='src/main/runtime/rpc/callers/agent-command.test.ts'
+          const control='src/shared/rpc-contract/rpc-params-catalog.generated.ts'
+          const choose=(m,files)=>m.isSelected(m.VERIFY_CHECKS.find(v=>v.name===name),files,{})
+          let drops=0,plans=0
+          const tracked=execFileSync('git',['ls-files','-z'],{encoding:'utf8',maxBuffer:32*1024*1024}).split('\0').filter(Boolean)
+          const excluded=[]
+          for(const file of tracked){
+           const a=choose(old,[file]),b=choose(now,[file])
+           if(a===b)continue
+           assert(a&&!b&&/^src\/(?:main\/runtime\/rpc|shared)\/.+\.test\.ts$/.test(file),file)
+           assert(!isProductionModule(file),file)
+           excluded.push(file)
+          }
+          assert(excluded.length>450)
+          assert(excluded.includes(focus)&&excluded.includes(extra))
+          const indexed=indexableModules().map(p=>path.relative(root,p).replaceAll('\\','/'))
+          assert(indexed.length>0&&!indexed.some(f=>excluded.includes(f)))
+          function check(files,expected){
+           const run=m=>JSON.parse(JSON.stringify(m.planChangedChecks(files,opts)))
+           const a=run(old),b=run(now)
+           const has=p=>p.checks.some(v=>v.name===name)
+           if(expected!==undefined)assert.equal(has(b),expected,files.join(','))
+           if(has(a)&&!has(b)){
+            assert(expected===false)
+            a.checks=a.checks.filter(v=>v.name!==name)
+            drops++
+           }
+           for(const c of b.checks)if(c.name===name)delete c.productOnly
+           assert.deepEqual(b,a)
+           plans++
+          }
+          const picker=(a,n)=>a.filter((_,i)=>i%Math.max(1,Math.floor(a.length/n))===0).slice(0,n)
+          for(const test of [focus,extra,...picker(excluded,21)]){
+           check([test],false)
+           check([test,control],true)
+           check([test,generator],true)
+           check([test,'package.json'],true)
+           check([test,'src/shared/something.ts'],true)
+           check([test,'src/main/runtime/rpc/types.ts'],true)
+           check([test,'README.md'],false)
+          }
+          for(const f of [control, generator,'pnpm-lock.yaml',file,...['.tsx','.spec.ts','.test.mts','.test.tsx','.test.ts.bak','.test.ts.json','.test-fixture.ts','.ts'].map(s=>'src/shared/fake'+s)])check([f],true)
+          check([focus,extra],false)
+          check([focus,'src/main/unit.test.ts'],false)
+          check(['src/renderer/src/sample.test.ts'],false)
+          console.log('PASS',tracked.length,'tracked paths,',excluded.length,'excluded tests,',indexed.length,'direct schema modules,',plans,'plans including',drops,'omissions')
+          PROBE
+          cat > "$RUNDIR/audit.cjs" <<'PROBE'
+          const fs=require('node:fs')
+          const path=require('node:path')
+          const out=process.env.RESULT
+          process.on('exit',()=>{
+           const modules=Object.keys(require.cache).map(f=>path.relative(process.cwd(),f).replaceAll('\\','/')).filter(f=>f.startsWith('src/'))
+           fs.writeFileSync(out,JSON.stringify({count:modules.length,shared:modules.filter(f=>f.startsWith('src/shared/')).length,tests:modules.filter(f=>f.endsWith('.test.ts')).length}))
+          })
+          PROBE
+          cat > "$RUNDIR/node-audit.mjs" <<'PROBE'
+          import {registerHooks}from 'node:module'
+          import fs from 'node:fs'
+          import path from 'node:path'
+          import {pathToFileURL}from 'node:url'
+          const url=pathToFileURL(path.resolve('config/scripts/plugin-authoring/rpc-catalog/generate-rpc-params-catalog.mjs')).href
+          globalThis.sendInputs=meta=>{
+           const modules=Object.keys(meta.inputs).map(f=>f.replaceAll('\\','/')).filter(f=>f.startsWith('src/'))
+           fs.writeFileSync(process.env.RESULT,JSON.stringify({count:modules.length,shared:modules.filter(f=>f.startsWith('src/shared/')).length,tests:modules.filter(f=>f.endsWith('.test.ts')).length}))
+          }
+          registerHooks({load(u,c,next){
+           if(u!==url)return next(u,c)
+           const source=fs.readFileSync(new URL(u),'utf8').replace('await esbuild.build({','const built = await esbuild.build({ metafile:true,').replace('const loaded = createRequire','globalThis.sendInputs(built.metafile);const loaded = createRequire')
+           return {shortCircuit:true,format:'module',source}
+          }})
+          PROBE
+          cat > "$RUNDIR/imports.py" <<'PROBE'
+          from pathlib import Path
+          import os,sys,subprocess as sp,json,hashlib
+          d=Path(__file__).resolve().parent
+          entry='config/scripts/plugin-authoring/rpc-catalog/generate-rpc-params-catalog.mjs'
+          bun=sp.check_output(['node','--input-type=module','-e',"import{resolvePinnedBunExecutable}from './config/scripts/tool-invocation/pinned-bun-executable.mjs';console.log(resolvePinnedBunExecutable(process.cwd()))"],text=True).strip()
+          for name,args in [('Bun',[bun,'--no-env-file','--no-install','--conditions=orca-source','--preload',str(d/'audit.cjs')]),('Node',['node','--import',(d/'node-audit.mjs').as_uri()])]:
+           output=d/(name+'-inputs.json')
+           output.unlink(missing_ok=True)
+           p=sp.run([*args,entry,'--render'],stdout=sp.PIPE,timeout=120,env={**os.environ,'RESULT':str(output)})
+           assert not p.returncode and output.exists(),(name,p.returncode)
+           data=json.loads(p.stdout)
+           assert all(len(data[k])>5000 for k in ['params','callers'])
+           inputCounts=json.loads(output.read_text())
+           print('INPUTS',name,inputCounts,hashlib.sha256(p.stdout).hexdigest()[:13],flush=True)
+           assert inputCounts['tests']==0 and inputCounts['shared']>=500
+          PROBE
+          cat > "$RUNDIR/selector.mjs" <<'PROBE'
+          import fs from 'node:fs'
+          import path from 'node:path'
+          import {registerHooks}from 'node:module'
+          import {pathToFileURL}from 'node:url'
+          const file='config/scripts/preflight/changed-checks/check-changed-selection.mjs'
+          const key=pathToFileURL(path.resolve(file)).href
+          const parent=fs.readFileSync(path.join(import.meta.dirname,'before.mjs'),'utf8')
+          let seen=false
+          registerHooks({load(u,c,next){
+           if(u!==key)return next(u,c)
+           seen=true
+           return process.env.PROBE_KIND==='parent'?{format:'module',shortCircuit:true,source:parent}:next(u,c)
+          }})
+          process.on('exit',()=>{if(!seen)process.exitCode=8})
+          PROBE
+          cat > "$RUNDIR/measure.py" <<'PROBE'
+          from pathlib import Path
+          import subprocess as sp,json,hashlib,time,os,sys,re
+          d=Path(__file__).resolve().parent
+          entry=Path('config/scripts/plugin-authoring/rpc-catalog/generate-rpc-params-catalog.mjs')
+          files=[Path(f)for f in ['src/shared/rpc-contract/rpc-params-catalog.generated.ts','src/main/runtime/rpc/callers/declared-rpc-callers.generated.ts']]
+          base=[f.read_bytes()for f in files]
+          def check(success):
+           t=time.monotonic()
+           p=sp.run(['node',str(entry),'--check'],stdout=sp.PIPE,stderr=sp.STDOUT,timeout=90)
+           if success:
+            if p.returncode:print(p.stdout[-710:].decode(errors='replace'))
+            assert p.returncode==0
+            print('PASS full generation on a covered path',round(time.monotonic()-t,3),'seconds',flush=True)
+           else:
+            assert p.returncode!=0 and b'is out of date' in p.stdout
+            print('PASS stale catalog still fails',flush=True)
+          if os.name=='nt':
+           # Git for Windows may check out CRLF. The generator owns formatter-normalized files.
+           sp.run(['node',str(entry)],timeout=90,check=True)
+          try:
+           check(True)
+           files[0].write_bytes(files[0].read_bytes()+b'\n// stale\n')
+           check(False)
+          finally:
+           for f,b in zip(files,base):f.write_bytes(b)
+          assert not sp.check_output(['git','status','--porcelain'])
+          if sys.platform!='linux':raise SystemExit(0)
+          src=Path('src/shared/agent-session/lifecycle/agent-session-run-placement.test.ts')
+          orig=src.read_bytes()
+          order=['parent','head']if os.environ['PAIR']=='parent-first'else['head','parent']
+          reference=None
+          env=dict(os.environ)
+          for k in ['CI','GITHUB_ACTIONS','FORCE_COLOR','ORCA_UNIT_MODULE_CACHE_PATH','ORCA_UNIT_MODULE_CACHE_SHARED']:env.pop(k,None)
+          env.update({'NO_COLOR':'1','ORCA_BACKGROUND_LAUNCH':'1'})
+          def measure(case,step):
+           global reference
+           log=d/f'{case}-{step}.log'
+           cmd=['node','--import',(d/'selector.mjs').as_uri(),'config/scripts/preflight/changed-checks/check-changed.mjs','--base=HEAD','--maxWorkers=2','--force']
+           env['PROBE_KIND']=case
+           with log.open('wb')as out:
+            p=sp.run(['bash',d/'scope.sh',d/'meter.py',case,str(step),*cmd],env=env,stdout=out,stderr=sp.STDOUT,timeout=470)
+           text=log.read_text(errors='replace')
+           if p.returncode or '1 changed file(s)' not in text:
+            print('ERROR',case,step,text[-1760:],flush=True)
+            raise SystemExit(1)
+           stages=sorted(re.findall(r'^✓ (.+?) \([\d.]+s\)$',text,re.M))
+           assert ('rpc params catalog' in stages)==(case=='parent'),text[-1612:]
+           if case=='parent':stages.remove('rpc params catalog')
+           assert len(stages)>=16 and 'unit tests'in stages and 'typecheck (tsconfig.node)'in stages and 'check(s) passed'in text,stages
+           if reference is None:reference=stages
+           assert stages==reference,stages
+           r=json.loads((d/'metrics').read_text().splitlines()[-1])
+           print('METRIC',json.dumps({k:r[k]for k in ['kind','label','cpu','wall','peak','memorySeconds','writes','stable','scope']}),flush=True)
+          try:
+           for step in range(4):
+            src.write_bytes(orig.rstrip()+('\n\n// Shared test edit '+str(step)+'\n').encode())
+            assert sp.check_output(['git','diff','--name-only'],text=True).strip()==src.as_posix()
+            for case in order:measure(case,step)
+            order.reverse()
+          finally:src.write_bytes(orig)
+          print('PASS',len(reference),'other stages matched in all eight preflights',flush=True)
+          PROBE
+          cat > "$RUNDIR/scope.sh" <<'PROBE'
+          set -euo pipefail
+          if command -v systemd-run >/dev/null && [[ -S /run/user/$(id -u)/bus && -O /run/user/$(id -u) ]];then
+            export XDG_RUNTIME_DIR=/run/user/$(id -u)
+            if systemctl --user is-active default.target >/dev/null 2>&1;then
+              export METER_SCOPE=user
+              exec systemd-run --user --quiet --scope --collect --property=MemoryAccounting=yes -- python3 "$@"
+            fi
+          fi
+          exec python3 "$@"
+          PROBE
           cat > "$RUNDIR/meter.py" <<'PROBE'
           from pathlib import Path
           import time,os,resource,ctypes,subprocess as sp,sys,json
@@ -132,57 +352,10 @@ jobs:
           print(row,flush=True)
           with open(Path(os.environ['RUNDIR'])/'metrics','a')as f:f.write(json.dumps(row)+'\n')
           PROBE
-          cat > "$RUNDIR/scope.sh" <<'PROBE'
-          set -euo pipefail
-          if command -v systemd-run >/dev/null && [[ -S /run/user/$(id -u)/bus && -O /run/user/$(id -u) ]];then
-            export XDG_RUNTIME_DIR=/run/user/$(id -u)
-            if systemctl --user is-active default.target >/dev/null 2>&1;then
-              export METER_SCOPE=user
-              exec systemd-run --user --quiet --scope --collect --property=MemoryAccounting=yes -- python3 "$@"
-            fi
-          fi
-          exec python3 "$@"
-          PROBE
-          cat > "$RUNDIR/measure.py" <<'PROBE'
-          import os,pathlib,json,subprocess as sp,re
-          d=pathlib.Path(__file__).resolve().parent
-          guide=pathlib.Path('.github/CONTRIBUTING.md').read_text()
-          assert 'use '+chr(96)+'pnpm tc:web'+chr(96) in guide
-          assert 'pnpm tc' in sp.check_output(['git','show','HEAD^:.github/CONTRIBUTING.md'],text=True)
-          src=pathlib.Path(re.search(r'blob/main/(src/[^)]+AppearanceStatusBarSetting\.tsx)\)',guide)[1])
-          before=src.read_bytes()
-          cache=pathlib.Path('.cache/typecheck/bun')
-          if cache.exists():cache.rename(d/'preexisting')
-          assert os.environ['CI']=='true'
-          try:
-           for case in (['root','web'] if os.environ['PAIR']=='root'else ['web','root']):
-            cmd=['pnpm','tc' if case=='root'else'tc:web']
-            for step in ['first','repeat']:
-             src.write_bytes(before+('\n// Local example edit '+step+'\n').encode())
-             sp.run(['bash',d/'scope.sh',d/'meter.py',case,step,*cmd],check=True,timeout=300)
-             row=json.loads((d/'metrics').read_text().splitlines()[-1])
-             print('METRIC',json.dumps({key:row[key] for key in ['kind','label','wall','cpu','stable','peak','memorySeconds','writes','rss','samples','scope']}),flush=True)
-             used=sorted(f.name for f in cache.glob('*/*.bun-check.tsbuildinfo'))
-             assert len(used)==(5 if case=='root'else 1),used
-             assert any('tsconfig.tc.web.json'in f for f in used)
-            src.write_bytes(before+b'\nexport const localFixtureError: number = "bad"\n')
-            p=sp.run(cmd,stdout=sp.PIPE,stderr=sp.STDOUT,text=True,timeout=190)
-            assert p.returncode!=0 and any(src.name in l and 'error TS2322:' in l for l in p.stdout.splitlines()),p.stdout[-478:]
-            print('PASS',case,'flagged TS2322 for the example after checking',len(used),'projects',flush=True)
-            cache.rename(d/('cache-'+case))
-          finally:src.write_bytes(before)
-          assert len((d/'metrics').read_text().splitlines())==4
-          assert not sp.check_output(['git','diff','--name-only','HEAD','--',src])
-          PROBE
-          cat > "$RUNDIR/paired.sh" <<'PROBE'
-          set -eu
-          node config/scripts/workspace-package-build/build-workspace-packages.mjs
-          python3 -u "$RUNDIR/measure.py"
-          PROBE
 
           if [[ $RUNNER_OS = Linux ]];then
             cpus=$(python3 -c "import os;print(','.join(map(str,sorted(os.sched_getaffinity(0))[:2])))")
-            timeout 1280s taskset -c "$cpus" bash "$RUNDIR/paired.sh"
+            timeout 1580s taskset -c "$cpus" bash "$RUNDIR/paired.sh"
           else
             bash "$RUNDIR/paired.sh"
           fi
