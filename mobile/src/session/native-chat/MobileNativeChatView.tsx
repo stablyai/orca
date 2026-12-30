@@ -278,6 +278,7 @@ export function MobileNativeChatView({
     lineYields: chatHasPrompt,
     receipts,
     scopeKey: sendSurfaceId,
+    readerAway: tail.readerAway,
     showsTurnDiffs: drawsChangedFilesCard
   })
 
@@ -436,6 +437,8 @@ export function MobileNativeChatView({
                       {...{ tail, rowKeys, footer, emptyStateView, onScroll, layoutKey }}
                       {...{ header, hasHeader: hasMore === true, onNearTop: loadEarlierNearTop }}
                       onUnderfilled={underfill.fill}
+                      turnEnds={turns.turnEnds}
+                      onStepsLeft={turns.onStepsLeft}
                       {...{ roots: disclosures.roots, contentContainerStyle: styles.listContent }}
                       {...{ itemJump, pinchGesture, promptCardState }}
                     />

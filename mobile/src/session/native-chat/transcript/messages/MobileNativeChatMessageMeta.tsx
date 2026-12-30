@@ -9,7 +9,7 @@ import { mobileNativeChatDisplayCopyText } from './mobile-native-chat-display-co
 import { stylesSheet } from './mobile-native-chat-message-styles'
 import { MobileNativeChatTurnEffects } from './MobileNativeChatTurnEffects'
 import { useThemedStyles } from '../../../../theme/themed-styles'
-import { Presence } from '../../../../components/motion/AutoHeight'
+import { ArrivalFade } from '../../../../components/motion/ArrivalFade'
 
 /** A settled reply's copy and ⋯ (its time, fork and the rest); your own message and interim or live
  *  replies show nothing (long-press opens their menu), and screen readers get a "More actions" button. */
@@ -30,8 +30,8 @@ export function MobileNativeChatMessageMeta({
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const { openActions } = useContext(MobileNativeChatRowOverlaysContext)
-  // A reply mounted while still streaming eases its actions in when the turn settles, instead of
-  // pushing the reply up in one frame. History, interim replies and rooms mount settled: no wrapper.
+  // A reply mounted while still streaming fades its actions in when the turn settles; the list slides
+  // the rows for their height. History, interim replies and rooms mount settled: no wrapper.
   const [drawnLive] = useState(screenReaderOnly && message.state === 'running')
   const content = deriveNativeChatRowContent(message.blocks)
   if (message.role !== 'user' && !content.hasText && !content.hasImages) {
@@ -70,7 +70,7 @@ export function MobileNativeChatMessageMeta({
   return (
     <>
       {screenReaderOnly ? moreActions : null}
-      <Presence>{screenReaderOnly ? null : actions}</Presence>
+      {screenReaderOnly ? null : <ArrivalFade animate>{actions}</ArrivalFade>}
     </>
   )
 }
