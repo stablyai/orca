@@ -98,7 +98,7 @@ describe('resolveWorkspaceIssueReferenceProps', () => {
       type: 'issue' as const,
       number: 7,
       title: 'Current',
-      url: 'https://git.acme.dev/team/%73ub/app/-/issues/7'
+      url: 'https://git.acme.dev/team/sub/app/-/issues/7'
     }
     const { gitlabProject } = resolveWorkspaceIssueReferenceProps(
       { linkedIssue: null, linkedGitLabIssue: 7, linkedWorkItem },
