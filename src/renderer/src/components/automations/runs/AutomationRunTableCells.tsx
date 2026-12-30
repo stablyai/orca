@@ -168,7 +168,13 @@ function AutomationRunResultCell({
   return (
     <div className="min-w-0">
       {label}
-      <div className="mt-0.5 truncate text-xs text-muted-foreground" title={detail}>
+      <div
+        className={cn(
+          'mt-0.5 truncate text-xs',
+          precheckSkipDetail?.problem ? 'text-status-warning-text' : 'text-muted-foreground'
+        )}
+        title={detail}
+      >
         {detail}
       </div>
     </div>

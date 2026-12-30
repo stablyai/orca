@@ -25,6 +25,7 @@ import {
   type AutomationRunObservation,
   type AutomationRunScope
 } from './use-automation-runs'
+import { getAutomationPrecheckSkipDetail } from '../../../src/shared/automations/launch/automation-precheck'
 import { foldSearchText } from '../../../src/shared/locale-lowercase-index'
 import {
   includesComposedSearchText,
@@ -51,7 +52,8 @@ const AutomationRunRow = memo(function AutomationRunRow(props: {
         ? sayAutomationRunEnglish(automationRunEventSourceKey(run))
         : t('automations.mobile.scheduled', 'Scheduled')
   const summary = props.ownPage ? trigger : `${status} · ${trigger}`
-  const precheck = automationRunPrecheckSkipText(run, t)
+  const skipDetail = getAutomationPrecheckSkipDetail(run)
+  const precheck = skipDetail && automationRunPrecheckSkipText(skipDetail, t)
   const label = t('automations.mobile.runSummary', '{{title}}, {{status}}, {{date}}', {
     title: run.title,
     status,
@@ -64,7 +66,10 @@ const AutomationRunRow = memo(function AutomationRunRow(props: {
       subtitleLines={1}
       detail={
         precheck ? (
-          <Text style={runStyles.precheck} numberOfLines={1}>
+          <Text
+            style={[runStyles.precheck, skipDetail?.problem && runStyles.precheckProblem]}
+            numberOfLines={1}
+          >
             {precheck}
           </Text>
         ) : undefined
@@ -354,5 +359,6 @@ function AutomationRunsFilterSheet(props: {
 const styles = StyleSheet.create({ header: { marginBottom: spacing.xs } })
 
 const runStylesSheet = themedStyleSheet((colors) => ({
-  precheck: { ...type.rowSubtitle, color: colors.textSecondary }
+  precheck: { ...type.rowSubtitle, color: colors.textSecondary },
+  precheckProblem: { color: colors.statusAmberText }
 }))

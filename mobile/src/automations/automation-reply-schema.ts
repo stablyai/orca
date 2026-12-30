@@ -98,7 +98,9 @@ export const runSchema = z.looseObject({
       stdout: z.string(),
       stderr: z.string(),
       command: z.string(),
-      exitCode: z.number().nullish()
+      exitCode: z.number().nullish(),
+      timedOut: z.boolean().nullish(),
+      error: z.string().nullish()
     })
     .nullable(),
   usage: z.object({ unavailableMessage: z.string().nullish() }).nullable(),

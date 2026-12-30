@@ -37,7 +37,7 @@ export type AutomationRunsDashboardRun = AutomationRunWorkspaceRecord &
     estimatedCostUsd: number | null
     hasUnpricedModels?: true
     usageKnown: boolean
-    /** Only a skipped precheck that wrote to stderr has one; the full result stays with the host. */
+    /** What a skipped precheck's row adds, if anything; the full result stays with the host. */
     precheckSkipDetail: AutomationPrecheckSkipDetail | null
   }
 

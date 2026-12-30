@@ -48,22 +48,28 @@ export function formatAutomationPrecheckFailure(result: AutomationPrecheckResult
 }
 
 export type AutomationPrecheckSkipDetail = {
+  /** Null when the check exited on its own. A refused check also records `error`, so the words must fit both. */
+  problem: 'timedOut' | 'didNotFinish' | null
   exitCode: number | null
   stderrLine: string
 }
 
-/** A skipped precheck's exit code and last stderr line; null when stderr is empty so ordinary skips stay plain. */
+/** What a skipped precheck's row adds; null for an exit with no stderr so ordinary skips stay plain. */
 export function getAutomationPrecheckSkipDetail(run: {
   status: string
-  precheckResult?: { exitCode?: number | null; stderr: string } | null
+  precheckResult?: {
+    exitCode?: number | null
+    timedOut?: boolean | null
+    error?: string | null
+    stderr: string
+  } | null
 }): AutomationPrecheckSkipDetail | null {
   if (run.status !== 'skipped_precheck' || !run.precheckResult) {
     return null
   }
-  const lines = run.precheckResult.stderr.split(/\r\n|\r|\n/)
-  const stderrLine = lines.findLast((line) => line.trim() !== '')?.trim()
-  if (!stderrLine) {
-    return null
-  }
-  return { exitCode: run.precheckResult.exitCode ?? null, stderrLine }
+  const { exitCode = null, timedOut, error, stderr } = run.precheckResult
+  const problem = timedOut ? 'timedOut' : error ? 'didNotFinish' : null
+  const lines = stderr.split(/\r\n|\r|\n/)
+  const stderrLine = lines.findLast((line) => line.trim() !== '')?.trim() ?? ''
+  return problem || stderrLine ? { problem, exitCode, stderrLine } : null
 }

@@ -9871,7 +9871,9 @@
         "approval": "The agent is waiting for you to approve an action.",
         "signIn": "The agent is waiting for you to sign in.",
         "prompt": "The agent stopped at a prompt that needs your answer."
-      }
+      },
+      "precheckTimedOut": "Precheck timed out",
+      "precheckDidNotFinish": "Precheck didn't finish"
     },
     "botTarget": {
       "fieldLabel": "Bot or project",
