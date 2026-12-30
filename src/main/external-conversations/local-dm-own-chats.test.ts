@@ -618,6 +618,13 @@ describe('Local connectors: own DM chats, bot-chat migration, and worker reports
     h.finishLatestInboundTurn(ownerSession, 'Long task done')
     await vi.waitFor(() => expect(countSent('oc_dm_maya', 'Long task done')).toBe(1))
     await vi.waitFor(() => expect(stateStore.listPendingStatusCards(LARK_APP_ID)).toEqual([]))
+    // Idle, it leaves one line and no card.
+    const before = server.ops.length
+    await pushDm('ou_member_daniel', 'oc_dm_daniel', 'om_daniel_2', '!new')
+    await vi.waitFor(() => expect(countSent('oc_dm_daniel', 'New chat started.')).toBe(1))
+    expect(
+      server.ops.slice(before).filter((op) => targetOf(op) === 'oc_dm_daniel' && op.content)
+    ).toHaveLength(1)
 
     // 3) Restart between report turn end and delivery: send fails -> stop -> reopen state & journal -> delivers once.
     const sendSpy = vi
@@ -641,6 +648,13 @@ describe('Local connectors: own DM chats, bot-chat migration, and worker reports
 
   describe('`!new`', () => {
     const DM = 'telegram:77:501:dm'
+    const ownerSays = (text: string) => ({
+      userId: '501',
+      role: 'owner' as const,
+      place: { kind: 'direct_message' as const, id: '501' },
+      text,
+      context: []
+    })
     const setup = (bot = scoutBot()) => {
       const h = createRealSeamHarness(bot, () => {})
       cleanups.push(() => h.close())
@@ -670,13 +684,7 @@ describe('Local connectors: own DM chats, bot-chat migration, and worker reports
           agent: bot.agent,
           target: { kind: 'bot', botId: bot.id },
           prompt: text,
-          asker: {
-            userId: '501',
-            role: 'owner',
-            place: { kind: 'direct_message', id: '501' },
-            text,
-            context: []
-          },
+          asker: ownerSays(text),
           reply: { account: 'telegram:77' },
           ...(images ? { images } : {})
         })
@@ -709,7 +717,7 @@ describe('Local connectors: own DM chats, bot-chat migration, and worker reports
       await say('m2b', '!new')
       h.holds.clear()
       expect(linkOf().sessionId).toBe(next)
-      expect(h.steps).toHaveLength(1)
+      expect(h.steps.join()).not.toContain('admit')
       const key = { source: 'telegram' as const, externalId: DM }
       expect(
         (await h.seam.send(h.host, key, 'r1', { text: 'Continue', resume: true })).outcome
@@ -748,13 +756,7 @@ describe('Local connectors: own DM chats, bot-chat migration, and worker reports
         expect(await say(id, '!new')).toEqual({ outcome: 'accepted', answered: true })
       }
       // Typed as the answer to that question, it is stored nowhere and the question stays open.
-      const asker = {
-        userId: '501',
-        role: 'owner' as const,
-        place: { kind: 'direct_message' as const, id: '501' },
-        text: '!new',
-        context: []
-      }
+      const asker = ownerSays('!new')
       expect(
         await h.seam.answer(
           h.host,
@@ -790,9 +792,30 @@ describe('Local connectors: own DM chats, bot-chat migration, and worker reports
       const restarted = h.openSeam()
       cleanups.push(() => restarted.dispose('connectors_disabled'))
       await say('m3', '!new', { seam: restarted })
+      expect(await say('m3b', '!new', { seam: restarted })).toMatchObject({ answered: true })
       expect(linkOf().sessionId).toBe(saved)
       await say('m4', 'go on', { seam: restarted })
       expect(h.textsIn(saved).join()).toContain('go on')
+    })
+
+    it('tells the cloud of the chat it opened, under its account and Slack place', async () => {
+      const { h } = setup()
+      const host = { ...h.host, account: 'acct-1' }
+      const key = { source: 'slack' as const, externalId: 'opaque-dm' }
+      const heard: unknown[] = []
+      h.seam.watch(host, (event) => heard.push(event))
+      await h.seam.start(host, key, 'm1', {
+        agent: 'codex',
+        target: { kind: 'bot', botId: 'bot-scout' },
+        prompt: '!new',
+        asker: { ...ownerSays('!new'), messageRef: 'slack:T1:D1:1700000000.000100' },
+        reply: { account: 'acct-1' }
+      })
+      expect(findLink(h.store, key)?.link).toMatchObject({
+        account: 'acct-1',
+        slackPlace: { channelId: 'D1' }
+      })
+      expect(heard).toContainEqual(expect.objectContaining({ kind: 'linked' }))
     })
 
     it('leaves the Home Chat behind, and is an ordinary message anywhere else', async () => {
