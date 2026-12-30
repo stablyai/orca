@@ -3,6 +3,7 @@ import type { ProjectWindowScope } from '#shared/sidebar-list/project-window-sco
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 import type { Repo } from '#shared/repository/repo-types'
+import { isGitRepoKind } from '#shared/repository/repo-kind'
 import type { WorktreeGroupBy } from '#shared/sidebar-list/row-types'
 import type { SidebarProjectStatusFilter } from '#shared/sidebar-list/sidebar-feed-extras'
 import {
@@ -42,7 +43,10 @@ export function createProjectStatusFilter(
     return undefined
   }
   return (worktree) => {
-    const { key } = getProjectHeaderRevealTarget(worktree.repoId, repoMap, grouping)
+    const { key, repo } = getProjectHeaderRevealTarget(worktree.repoId, repoMap, grouping)
+    if (!repo || !isGitRepoKind(repo)) {
+      return true
+    }
     return !preferences.get(key)?.has(getWorkspaceStatus(worktree, statusesForWorktree(worktree)))
   }
 }
@@ -70,9 +74,10 @@ export function useProjectStatusFilter(
     }
     // Observe cache clears even if React batches the replacement catalog into the same render.
     const observe = createStatusCatalogObserver(useAppStore.getState())
-    return subscribeAppStoreKeys(['workspaceStatuses', 'hostWorkspaceStatuses'], () => {
-      observe(useAppStore.getState())
-    })
+    return subscribeAppStoreKeys(
+      ['persistedUIReady', 'workspaceStatuses', 'hostWorkspaceStatuses'],
+      () => observe(useAppStore.getState())
+    )
   }, [hasPreferences])
   const [reveal, setReveal] = useState<{
     target: Worktree

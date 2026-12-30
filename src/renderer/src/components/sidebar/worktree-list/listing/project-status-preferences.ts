@@ -106,7 +106,10 @@ export function setProjectStatusVisibility(
   })
 }
 
-type StatusCatalogs = Pick<AppState, 'workspaceStatuses' | 'hostWorkspaceStatuses'> & {
+type StatusCatalogs = Pick<
+  AppState,
+  'persistedUIReady' | 'workspaceStatuses' | 'hostWorkspaceStatuses'
+> & {
   runtimeEnvironments: readonly CatalogEnvironment[]
 }
 
@@ -122,7 +125,7 @@ function samePeer(before: CatalogEnvironment, after: CatalogEnvironment): boolea
 
 // Cache clears and peers without a catalog cannot confirm a deletion.
 export function createStatusCatalogObserver(initial: StatusCatalogs) {
-  let local = initial.workspaceStatuses
+  let local: StatusCatalogs['workspaceStatuses'] = []
   type Catalog = {
     peer: CatalogEnvironment
     statuses: StatusCatalogs['hostWorkspaceStatuses'][string]
@@ -130,6 +133,10 @@ export function createStatusCatalogObserver(initial: StatusCatalogs) {
   // Only the last peer protects columns. Keep earlier snapshots for comparison on return.
   const hosts = new Map<string, Catalog[]>()
   function observe(current: StatusCatalogs) {
+    // Startup defaults are not evidence that the saved catalog lost a column.
+    if (!current.persistedUIReady) {
+      return
+    }
     const removed = new Set(local.map((status) => status.id))
     local = current.workspaceStatuses
     for (const [host, statuses] of Object.entries(current.hostWorkspaceStatuses)) {

@@ -18,7 +18,7 @@ import {
 } from '#shared/execution-host/execution-host'
 import { useAllWorktrees } from '@/store/slices/worktrees/listing/use-worktree-catalog'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { selectWorkspaceStatusesForHost } from '@/store/workspaces/status/host-workspace-status-columns'
+import { selectProjectStatusDefinitions } from '@/store/workspaces/status/host-workspace-status-columns'
 import { translateWorkspaceBoardStatusLabel } from '../../workspace-status/presentation/workspace-board-status-label'
 import { getWorkspaceStatusVisualMeta } from '../../workspace-status/presentation/workspace-status'
 import { ProjectStatusContext } from '../listing/project-status-filter'
@@ -46,13 +46,10 @@ function useProjectStatuses(repo: Repo) {
     }
     const projectKey = context.projectKey(repo.id)
     const hidden = context.preferences.get(projectKey)
-    const state = { workspaceStatuses, hostWorkspaceStatuses, removedRuntimeEnvironmentIds }
-    if (!Object.keys(hostWorkspaceStatuses).length) {
-      return { projectKey, hidden, statuses: workspaceStatuses }
-    }
     // Include filtered rows so hiding a host's last card never removes the way to restore it.
     const hosts = new Set([getRepoExecutionHostId(repo)])
-    for (const row of worktrees) {
+    const candidates = Object.keys(hostWorkspaceStatuses).length ? worktrees : []
+    for (const row of candidates) {
       const host = row.runtimeOwnerEnvironmentId
         ? toRuntimeExecutionHostId(row.runtimeOwnerEnvironmentId)
         : row.hostId
@@ -64,15 +61,12 @@ function useProjectStatuses(repo: Repo) {
         hosts.add(host)
       }
     }
-    const columns = [...hosts]
-      .sort()
-      .flatMap((hostId) => selectWorkspaceStatusesForHost(state, { hostId }))
+    const columns = selectProjectStatusDefinitions(
+      { workspaceStatuses, hostWorkspaceStatuses, removedRuntimeEnvironmentIds },
+      hosts
+    )
     // One project-wide choice per id. Names can differ across paired hosts.
-    const byId = Map.groupBy(columns, (status) => status.id)
-    const statuses = Array.from(byId.values(), (definitions) => {
-      const names = new Set(definitions.map((status) => status.label))
-      return { ...definitions[0], label: [...names].sort().join(' / ') }
-    })
+    const statuses = Map.groupBy(columns, (status) => status.id)
     return { projectKey, hidden, statuses }
   }, [
     context,
@@ -104,17 +98,20 @@ export function ProjectStatusMenu({ repo }: { repo: Repo }) {
         <HiddenStatusCount projectKey={projectKey} />
       </DropdownMenuSubTrigger>
       <DropdownMenuSubContent scrollable>
-        {statuses.map((status) => {
-          const meta = getWorkspaceStatusVisualMeta(status, t)
+        {Array.from(statuses, ([id, definitions]) => {
+          const meta = getWorkspaceStatusVisualMeta(definitions[0], t)
+          const names = new Set(
+            definitions.map((status) => translateWorkspaceBoardStatusLabel(status, t))
+          )
           return (
             <DropdownMenuCheckboxItem
-              key={status.id}
-              checked={!hidden?.has(status.id)}
+              key={id}
+              checked={!hidden?.has(id)}
               onSelect={(event) => event.preventDefault()}
-              onCheckedChange={(checked) => save({ id: status.id, visible: checked === true })}
+              onCheckedChange={(checked) => save({ id, visible: checked === true })}
             >
               <meta.icon className={cn('size-3.5', meta.tone)} />
-              {translateWorkspaceBoardStatusLabel(status, t)}
+              {[...names].sort().join(' / ')}
             </DropdownMenuCheckboxItem>
           )
         })}

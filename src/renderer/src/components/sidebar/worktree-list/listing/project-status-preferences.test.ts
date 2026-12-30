@@ -57,8 +57,20 @@ function catalog(
   hostWorkspaceStatuses: Catalog['hostWorkspaceStatuses'] = {},
   runtimeEnvironments: Catalog['runtimeEnvironments'] = []
 ): Catalog {
-  return { workspaceStatuses, hostWorkspaceStatuses, runtimeEnvironments }
+  return { workspaceStatuses, hostWorkspaceStatuses, runtimeEnvironments, persistedUIReady: true }
 }
+
+it('keeps a remote filter when startup replaces default columns before the host replies', () => {
+  stubPreferences('{"repo:remote":["completed"],"repo:local":["qa"]}')
+  const done = { id: 'completed', label: 'Done' }
+  const observe = createStatusCatalogObserver({
+    ...catalog([todo, done]),
+    persistedUIReady: false
+  })
+  observe(catalog([todo, qa]))
+  observe(catalog([todo], { peer: [done] }, [peer]))
+  expect(readProjectStatusPreferences()).toEqual(new Map([['repo:remote', new Set(['completed'])]]))
+})
 
 it('preserves another window’s changes when toggling, deleting a status and resetting one project', () => {
   const storage = stubPreferences(null)
