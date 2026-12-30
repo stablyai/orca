@@ -18,6 +18,8 @@ import {
 import { resolveStructuredChatTabName } from '@/runtime/native-chat/naming/structured-chat-tab-name'
 import { getStructuredAgentSessionStatusFeed } from '@/runtime/native-chat/status/structured-agent-session-status-feed'
 import { useRunningTerminalCloseConfirmStore } from '@/store/slices/tabs/closing/running-terminal-close-confirm'
+import { useChatTabCloseDeleteConfirmStore } from '@/store/slices/tabs/closing/chat-tab-close-delete-confirm'
+import { deleteOrcaChatOnHost } from '@/lib/agent-session/chat-deletion/orca-chat-delete'
 import { isBotChatTab } from '@/lib/bots/workspaces/bot-workspace'
 
 export function createWorkspaceTabCloseCommands({
@@ -65,17 +67,45 @@ export function createWorkspaceTabCloseCommands({
     const whenEmptied = opts?.whenEmptied ?? null
     const pinConfirmed = opts?.pinConfirmed
     if (item.contentType === 'agent-session') {
-      const close = () => {
+      const performClose = (alsoDelete: boolean) => {
         const state = useAppStore.getState()
         // Checked when the close runs, not only when it was asked for: a hostless Home locks once this
         // app's records arrive, which can land while admission or a confirmation is still pending.
         const live = state.unifiedTabsByWorktree[worktreeId]?.find((tab) => tab.id === item.id)
-        if (isBotChatTab(live ?? item, state)) {
+        const chat = live ?? item
+        if (isBotChatTab(chat, state)) {
           return
         }
+        const hostId = alsoDelete ? structuredAgentSessionOwnerForTab(state, chat) : null
         if (state.closeUnifiedTab(item.id, { recordClose: 'user', pinConfirmed })) {
           whenEmptied?.()
         }
+        if (alsoDelete && hostId) {
+          void deleteOrcaChatOnHost({ hostId, sessionId: chat.entityId })
+        }
+      }
+      const close = () => {
+        const state = useAppStore.getState()
+        const live = state.unifiedTabsByWorktree[worktreeId]?.find((tab) => tab.id === item.id)
+        const chat = live ?? item
+        if (isBotChatTab(chat, state)) {
+          return
+        }
+        if (
+          !opts?.skipRunningProcessConfirm &&
+          state.settings?.promptDeleteChatOnClose === true &&
+          structuredAgentSessionOwnerForTab(state, chat) !== null
+        ) {
+          const { savedName } = resolveStructuredChatTabName(chat, state)
+          useChatTabCloseDeleteConfirmStore.getState().requestChatTabCloseDeleteConfirm({
+            tabId: chat.id,
+            tabLabel: savedName ?? chat.label,
+            onCloseOnly: () => performClose(false),
+            onCloseAndDelete: () => performClose(true)
+          })
+          return
+        }
+        performClose(false)
       }
       const state = useAppStore.getState()
       const live = state.unifiedTabsByWorktree[worktreeId]?.find((tab) => tab.id === item.id)

@@ -100,6 +100,24 @@ export const getGeneralConfirmationSearchEntries = createLocalizedCatalog(() => 
       ['settings.general.search.keywords.ask_before', 'ask before']
     ])
   },
+  closeChat: {
+    id: 'general-prompt-delete-chat-on-close',
+    title: translate('settings.general.confirmations.closeChat', 'Closing a chat tab'),
+    description: translate(
+      'settings.general.confirmations.closeChatHelp',
+      'Ask whether to also delete the chat from history when closing its tab.'
+    ),
+    keywords: searchKeywords([
+      ['settings.general.search.keywords.confirmations', 'confirmations'],
+      ['auto.components.settings.general.search.84c67d0108', 'delete'],
+      ['components.settings.terminal.clipboard.search.chat', 'chat'],
+      ['auto.components.settings.general.search.2a254b725e', 'tab'],
+      ['auto.components.settings.general.search.afa37a34e1', 'close'],
+      ['auto.components.settings.general.search.9f8558233a', 'confirm'],
+      ['auto.components.settings.general.search.0efc9d96ad', 'prompt'],
+      ['settings.general.search.keywords.ask_before', 'ask before']
+    ])
+  },
   artifact: {
     id: 'general-skip-delete-artifact-confirm',
     title: translate('settings.general.confirmations.artifact', 'Deleting an artifact'),
