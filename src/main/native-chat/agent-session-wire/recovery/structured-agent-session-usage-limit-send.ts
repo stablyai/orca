@@ -133,12 +133,17 @@ export async function sendUsageLimitContinue(args: {
       throw new RestartContinuationSupersededError()
     }
     // Delivery retires the spent child before dispatch. Recheck after the asynchronous admission gates.
-    const willStopCommands = () =>
-      supported &&
-      atQuota(cut) &&
-      holds.movesAccount(id, cut) &&
-      deps.hasRunningCommands?.(id) === true
-    const stopsCommands = willStopCommands()
+    const stopsBackgroundCommands = (current: HostUsageLimitCut) =>
+      (current.retryStoppedCommands === true &&
+        (!deps.hasLiveAgent?.(id) ||
+          (current.fence !== undefined &&
+            launchFence !== undefined &&
+            launchFence > current.fence))) ||
+      (supported &&
+        atQuota(current) &&
+        holds.movesAccount(id, current) &&
+        deps.hasRunningCommands?.(id) === true)
+    const stopsCommands = stopsBackgroundCommands(cut)
     const mutation = await usageLimitContinueMutation({
       stopsCommands,
       sessionId: id,
@@ -165,7 +170,7 @@ export async function sendUsageLimitContinue(args: {
                       (!holds.movesAccount(id, current) || !targetAccount.current()))
                   ? 'binding'
                   : check(current)
-        if (gate !== 'ready' || stopsCommands !== willStopCommands()) {
+        if (gate !== 'ready' || !current || stopsCommands !== stopsBackgroundCommands(current)) {
           supersededGate = gate === 'ready' ? 'queue_or_busy' : gate
           throw new RestartContinuationSupersededError()
         }

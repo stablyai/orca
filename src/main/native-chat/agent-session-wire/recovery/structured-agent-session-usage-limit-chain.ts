@@ -76,6 +76,7 @@ export type HostUsageLimitFailedContinue = {
  *  ran its turn, which names the account it hit. */
 export type HostUsageLimitCut = NativeChatUsageLimitCut & {
   chain: number
+  retryStoppedCommands?: true
   refused?: (AgentSessionUsageLimit & { id: string | null; turnEndedAt: number })[]
   fence?: number
   /** Immutable host-only launch account pinned to this root turn at first execution. */

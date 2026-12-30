@@ -28,13 +28,16 @@ export const nativeChatUsageLimitContinueMessage = (commandsStopped: boolean): s
   commandsStopped ? CONTINUE_AFTER_COMMANDS_STOPPED : NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE
 
 /** Orca's own continue or a Continue button's: once accepted, only its words tell them from others. */
-export const isNativeChatUsageLimitContinue = (body: AgentJournalItemBody): boolean =>
+export const isNativeChatUsageLimitContinue = (
+  body: AgentJournalItemBody,
+  onlyAfterCommandStop = false
+): boolean =>
   body.kind === 'message' &&
   body.role === 'user' &&
   body.blocks.length === 1 &&
   body.blocks[0].type === 'text' &&
-  (body.blocks[0].text === NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE ||
-    body.blocks[0].text === CONTINUE_AFTER_COMMANDS_STOPPED)
+  (body.blocks[0].text === CONTINUE_AFTER_COMMANDS_STOPPED ||
+    (!onlyAfterCommandStop && body.blocks[0].text === NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE))
 
 function automaticRetries(submissions: readonly AgentJournalSubmission[]) {
   const retries = new Map<string, string | null>()
