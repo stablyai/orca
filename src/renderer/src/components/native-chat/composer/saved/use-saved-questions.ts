@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { createStructuredAgentSessionOperationId } from '#shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import type { AgentJournalSubmission } from '#shared/agent-session/journal/agent-session-journal-types'
 import {
+  questionDeliveryLock,
   savedQuestions,
   subscribeQuestions,
   type QuestionChange,
@@ -22,12 +23,13 @@ const settled = new EventTarget()
 async function withPendingQuestion(
   owner: string,
   id: string,
+  operation: string,
   send: () => Promise<void>,
   onFailure: () => void
 ): Promise<void> {
   pending.set(owner, id)
   try {
-    await send()
+    await navigator.locks.request(questionDeliveryLock(operation), send)
   } catch {
     // The persisted operation id stays visible for reconciliation after a lost reply.
     onFailure()
@@ -145,6 +147,7 @@ export function useSavedQuestions(
     return withPendingQuestion(
       owner,
       item.id,
+      operation,
       async () => {
         if (!(await change({ kind: 'claim', item, operation, epoch, floor, forking }))) {
           return

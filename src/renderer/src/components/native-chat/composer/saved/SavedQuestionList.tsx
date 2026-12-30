@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { GitFork, ListEnd, ArrowDown, ArrowUp } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
@@ -23,6 +23,7 @@ import {
 import { refocusAfterQueueAction } from '../../queue/native-chat-queue-refocus'
 import { useNativeChatQueueRoom } from '../../queue/use-native-chat-queue-room'
 import { questionStorageError } from './save-composer-question'
+import { questionDeliveryLock } from '@/store/native-chat/drafts/saved-questions'
 import type { useSavedQuestions } from './use-saved-questions'
 import { useSavedQuestionEditor } from './use-saved-question-editor'
 
@@ -72,7 +73,6 @@ export function SavedQuestionList({
   const open = expanded ?? (cap > 1 && (cap > 3 || !queued))
   const count = rows.length
   const label = t('components.native-chat.savedQuestions.title', 'Saved drafts')
-  const unlock = t('components.native-chat.savedQuestions.unlock', 'I checked. Keep as draft')
   if (!count && !failed) {
     return null
   }
@@ -251,29 +251,51 @@ export function SavedQuestionList({
                 />
                 {stale ? <p className="px-2 pb-1">{reason}</p> : null}
                 {checking && item.operation ? (
-                  <div className="px-2 pb-1" role="status">
-                    {t(
-                      'components.native-chat.savedQuestions.check',
-                      'Check delivery before sending again.'
-                    )}{' '}
-                    <Button
-                      variant="ghost-inset"
-                      size="xs"
-                      onClick={() => {
-                        if (item.operation) {
-                          void change({ kind: 'release', item, operation: item.operation })
-                        }
-                      }}
-                    >
-                      {unlock}
-                    </Button>
-                  </div>
+                  <DraftRecovery
+                    key={item.operation}
+                    operation={item.operation}
+                    release={(operation) => void change({ kind: 'release', item, operation })}
+                  />
                 ) : null}
               </li>
             )
           })}
         </ul>
       ) : null}
+    </div>
+  )
+}
+
+function DraftRecovery({
+  operation,
+  release
+}: {
+  operation: string
+  release: (operation: string) => void
+}): React.JSX.Element | null {
+  const t = useTranslate()
+  const [idle, setIdle] = useState(false)
+  useEffect(() => {
+    const controller = new AbortController()
+    // Each attempt gets a unique operation. Once idle it cannot start again.
+    void navigator.locks
+      .request(questionDeliveryLock(operation), { mode: 'shared', signal: controller.signal }, () =>
+        setIdle(true)
+      )
+      .catch(() => {
+        // Unmounted or unable to establish that delivery stopped. Keep the claim.
+      })
+    return () => controller.abort()
+  }, [operation])
+  if (!idle) {
+    return null
+  }
+  return (
+    <div className="px-2 pb-1" role="status">
+      {t('components.native-chat.savedQuestions.check', 'Check delivery before sending again.')}{' '}
+      <Button variant="ghost-inset" size="xs" onClick={() => release(operation)}>
+        {t('components.native-chat.savedQuestions.unlock', 'I checked. Keep as draft')}
+      </Button>
     </div>
   )
 }

@@ -124,6 +124,12 @@ export function changeQuestions(rows: SavedQuestion[], change: QuestionChange): 
   return next
 }
 
+// Acquire this before publishing a claim. A moved tab can recover that exact
+// operation only after delivery settles or Chromium closes the sending window.
+export function questionDeliveryLock(operation: string): string {
+  return `orca:saved-question:${operation}`
+}
+
 export function savedQuestionOwner(environmentId: string | null, sessionId: string): string {
   return JSON.stringify([environmentId, sessionId])
 }
