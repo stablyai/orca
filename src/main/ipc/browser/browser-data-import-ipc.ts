@@ -59,7 +59,7 @@ function importStepError(
   return undefined
 }
 
-function registerImportSourceHandlers(ipc: IpcHandleRegistrar): void {
+function registerImportFolderHandlers(ipc: IpcHandleRegistrar): void {
   ipc.handle(
     'browser:session:chooseImportFolder',
     async (
@@ -140,6 +140,10 @@ function registerImportSourceHandlers(ipc: IpcHandleRegistrar): void {
         : folder.previewImportFolder(sender, id, mode === 'allow-pending' ? mode : 'review')
     }
   )
+}
+
+function registerImportSourceHandlers(ipc: IpcHandleRegistrar): void {
+  registerImportFolderHandlers(ipc)
   ipc.handle(
     'browser:session:previewImportBrowser',
     async (
