@@ -63,6 +63,7 @@ function BitwardenFields({
         <Input
           ref={primaryInputRef}
           id="secret-bw-id"
+          aria-required="true"
           value={primaryInput}
           autoFocus={!isCreate}
           disabled={saving}
@@ -78,6 +79,7 @@ function BitwardenFields({
         </Label>
         <Input
           id="secret-bw-session"
+          aria-required="true"
           type="password"
           autoComplete="off"
           value={sessionKey}

@@ -1,4 +1,5 @@
 import { dedupeInFlightRun } from '#shared/concurrency/in-flight-run-dedupe'
+import { PrioritySemaphore } from '#shared/concurrency/priority-semaphore'
 import type { ProjectSecretDeclaration } from '../../../shared/project/project-config-types'
 import type {
   HostProjectSecretBinding,
@@ -38,6 +39,8 @@ type CacheEntry = {
   expiresAt: number
 }
 
+type BitwardenQuery = { name: string; required: boolean; itemId: string; sealedRef: string }
+
 const DEFAULT_CACHE_TTL_MS = 5 * 60 * 1000
 
 function matchesAllowedPrefixes(
@@ -62,6 +65,8 @@ function copyResult(result: ProjectSecretReadinessResult): ProjectSecretReadines
  * Resolves built-in host vault, AWS Secrets Manager, 1Password, Bitwarden and host env bindings locally. */
 export class ProjectSecretResolver {
   private readonly cache = new Map<string, CacheEntry>()
+  // Overlap independent reads within the launch deadline, but bound CLI processes across launches.
+  private readonly bitwardenSlots = new PrioritySemaphore(2)
   // Concurrent cold resolves of one key share a run so the user sees one 1Password/SSO prompt.
   private readonly inFlight = new Map<string, Promise<ProjectSecretReadinessResult>>()
   private globalGeneration = 0
@@ -118,11 +123,13 @@ export class ProjectSecretResolver {
       bindingByName.get(d.name)?.value.kind === 'bitwarden'
     const bitwarden = activeDeclarations.filter(usesBitwarden)
     if (bitwarden.length > 0 && bitwarden.length < activeDeclarations.length) {
-      const others = await this.resolve({
-        ...args,
-        declarations: activeDeclarations.filter((d) => !usesBitwarden(d))
-      })
-      const current = await this.resolve({ ...args, declarations: bitwarden })
+      const [others, current] = await Promise.all([
+        this.resolve({
+          ...args,
+          declarations: activeDeclarations.filter((d) => !usesBitwarden(d))
+        }),
+        this.resolve({ ...args, declarations: bitwarden })
+      ])
       return {
         ready: others.ready && current.ready,
         entries: [...others.entries, ...current.entries],
@@ -165,6 +172,19 @@ export class ProjectSecretResolver {
     return copyResult(await dedupeInFlightRun(this.inFlight, runKey, run))
   }
 
+  private async readBitwarden({
+    itemId,
+    sealedRef
+  }: BitwardenQuery): ReturnType<typeof readBitwardenPassword> {
+    const release = await this.bitwardenSlots.acquire(0)
+    try {
+      const sessionKey = await this.deps.readHostVaultSecret(sealedRef).catch(() => null)
+      return await readBitwardenPassword(itemId, sessionKey)
+    } finally {
+      release()
+    }
+  }
+
   private async resolveUncached(
     bindingByName: ReadonlyMap<string, HostProjectSecretBinding>,
     activeDeclarations: readonly ProjectSecretDeclaration[]
@@ -173,6 +193,7 @@ export class ProjectSecretResolver {
     const resolvedEnv: Record<string, string> = {}
     const awsQueries: { name: string; query: AwsSecretQuery; required: boolean }[] = []
     const opQueries: { query: OnePasswordRefQuery; required: boolean }[] = []
+    const bwQueries: BitwardenQuery[] = []
 
     for (const decl of activeDeclarations) {
       const required = decl.required !== false
@@ -218,20 +239,12 @@ export class ProjectSecretResolver {
           })
         }
       } else if (value.kind === 'bitwarden') {
-        const sessionKey = await this.deps.readHostVaultSecret(value.sealedRef).catch(() => null)
-        const result = await readBitwardenPassword(value.itemId, sessionKey)
-        if ('error' in result) {
-          entries.push({
-            name: decl.name,
-            required,
-            status: 'resolution-failed',
-            providerKind: value.kind,
-            error: result.error
-          })
-        } else {
-          resolvedEnv[decl.name] = result.password
-          entries.push({ name: decl.name, required, status: 'resolved', providerKind: value.kind })
-        }
+        bwQueries.push({
+          name: decl.name,
+          required,
+          itemId: value.itemId,
+          sealedRef: value.sealedRef
+        })
       } else if (value.kind === 'host-env') {
         const readEnv = this.deps.readHostEnv ?? ((envName) => process.env[envName])
         const envValue = readEnv(value.envVarName)
@@ -289,6 +302,25 @@ export class ProjectSecretResolver {
             ...(value.account ? { account: value.account } : {})
           }
         })
+      }
+    }
+
+    if (bwQueries.length > 0) {
+      const results = await Promise.all(bwQueries.map((query) => this.readBitwarden(query)))
+      for (const [index, { name, required }] of bwQueries.entries()) {
+        const result = results[index]
+        if ('error' in result) {
+          entries.push({
+            name,
+            required,
+            status: 'resolution-failed',
+            providerKind: 'bitwarden',
+            error: result.error
+          })
+        } else {
+          resolvedEnv[name] = result.password
+          entries.push({ name, required, status: 'resolved', providerKind: 'bitwarden' })
+        }
       }
     }
 

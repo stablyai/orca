@@ -333,7 +333,10 @@ export function ProjectSecretBindingDialog({
             connectors={connectors}
             primaryInput={primaryInput}
             sessionKey={sessionKey}
-            onSessionKeyChange={setSessionKey}
+            onSessionKeyChange={(next) => {
+              setSessionKey(next)
+              setErrorText(null)
+            }}
             attempted={attempted}
             primaryInputRef={primaryInputRef}
             revealValue={revealValue}
