@@ -6,6 +6,7 @@ import type {
 import { isDispatchAssignee } from '../../../../orchestration/db/dispatch-context/dispatch-lookup'
 import { readMessageSenderDispatch } from '../../../../orchestration/db/messages/message-sender-dispatch'
 import { parseDispatchUtcMs } from '../../../../orchestration/db/messages/dispatch-read-mail'
+import { orcaSessionIdOfAddressSql } from '../../../../orchestration/db/orca-session-address-sql'
 import { isEquivalentPaneKey } from '../../../../orchestration/db/pane-key-match'
 import {
   hasRunBindingKey,
@@ -20,7 +21,7 @@ import { localOrchestrationCliCommand } from '../../../../orchestration/workers/
 
 type CoordinatorScope = {
   before?: string
-  binding?: { runId: string; handle: string }
+  binding?: { runId: string; handle: string; generations: number }
 }
 
 type TaskMail = CoordinatorScope & {
@@ -72,12 +73,17 @@ export function supersededReplyWarning(
              AND (?9 IS NULL OR EXISTS (
                SELECT 1 FROM run_coordinator_handles binding
                WHERE binding.run_id = ?9 AND binding.terminal_handle = ?10
-                 AND binding.first_bound_at <= original.created_at
+                 AND binding.first_bound_at < original.created_at
                  AND NOT EXISTS (
                    SELECT 1 FROM run_coordinator_handles successor
                    WHERE successor.run_id = binding.run_id
                      AND successor.first_bound_at > binding.first_bound_at
                      AND successor.first_bound_at <= newer.created_at
+                     -- If terminal handles account for every binding, session addresses are aliases.
+                     AND (${orcaSessionIdOfAddressSql('successor.terminal_handle')} IS NULL OR ?11 <> (
+                       SELECT COUNT(*) FROM run_coordinator_handles
+                       WHERE run_id = ?9 AND ${orcaSessionIdOfAddressSql('terminal_handle')} IS NULL
+                     ))
                  )
              ))
              AND ((?6 IS NOT NULL AND EXISTS (
@@ -109,7 +115,8 @@ export function supersededReplyWarning(
       task?.toWorker?.id ?? null,
       runMailbox ? (task?.toWorker?.assignee_handle ?? null) : null,
       task?.binding?.runId ?? null,
-      task?.binding?.handle ?? null
+      task?.binding?.handle ?? null,
+      task?.binding?.generations ?? null
     ) as { id: string; same_thread: number; rows_since: number } | undefined
   if (!newer) {
     return undefined
@@ -206,15 +213,19 @@ function coordinatorScope(
     return undefined
   }
   if (!hasRunBindingKey(runCoordinatorKey(run))) {
+    // Generation two here is the initial coordinator switching away, with no takeover.
+    if (creator && run.consumer_generation === 2) {
+      return {}
+    }
     // run-use overwrites updated_at. The remembered handle keeps its first binding time.
+    const generations = run.consumer_generation - 1
     if (hasLedRun(db, run.id, handle)) {
-      return { binding: { runId: run.id, handle } }
+      return { binding: { runId: run.id, handle, generations } }
     }
     const previous = paneKey && db.runs.getCurrentRunForPane(paneKey)?.coordinator_handle
-    if (previous && hasLedRun(db, run.id, previous)) {
-      return { binding: { runId: run.id, handle: previous } }
-    }
-    return creator && run.consumer_generation === 2 ? {} : undefined
+    return previous && hasLedRun(db, run.id, previous)
+      ? { binding: { runId: run.id, handle: previous, generations } }
+      : undefined
   }
 
   const current =
@@ -238,7 +249,7 @@ function coordinatorScope(
         return {}
       }
       if (handle !== run.coordinator_handle && hasLedRun(db, run.id, handle)) {
-        return { binding: { runId: run.id, handle } }
+        return { binding: { runId: run.id, handle, generations: run.consumer_generation } }
       }
     }
     return undefined
