@@ -1,4 +1,5 @@
 let revision = 0
+const changes = new Set<() => void>()
 
 /** Bumped by each profile change made in this process, so a check read before it knows it is stale. */
 export function endpointProfilesRevision(): number {
@@ -7,4 +8,26 @@ export function endpointProfilesRevision(): number {
 
 export function bumpEndpointProfilesRevision(): void {
   revision += 1
+  for (const changed of changes) {
+    changed()
+  }
+}
+
+/** Aborts on the first profile change after `since`, so every wait and write that honours a signal
+ *  stops there. `dispose` stops listening. */
+export function abortOnEndpointProfilesChange(since: number): {
+  signal: AbortSignal
+  dispose: () => void
+} {
+  const controller = new AbortController()
+  const changed = (): void => {
+    changes.delete(changed)
+    controller.abort(new Error('Endpoint profiles changed'))
+  }
+  if (revision === since) {
+    changes.add(changed)
+  } else {
+    changed()
+  }
+  return { signal: controller.signal, dispose: () => changes.delete(changed) }
 }

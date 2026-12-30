@@ -13,7 +13,10 @@ import { readCodexPaneAccount } from '../../codex/configuration/homes/codex-pane
 import { isStaleCodexPaneRecord } from '../../codex/configuration/homes/codex-stale-pane-accounts'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { terminalHoldsProfileClosedToAutomations } from '../../endpoint-profiles/endpoint-profile-launch-env'
-import { endpointProfilesRevision } from '../../endpoint-profiles/endpoint-profiles-revision'
+import {
+  abortOnEndpointProfilesChange,
+  endpointProfilesRevision
+} from '../../endpoint-profiles/endpoint-profiles-revision'
 import { deliverTerminalAgentLaunchPrompt } from '../../runtime/rpc/methods/agent-launch/agent-launch-terminal-prompt'
 import { AutomationDispatchRefusedError } from '../dispatch/automation-launch-runner'
 import type { AutomationRepoRunTarget } from '../ownership/run-target-resolution'
@@ -199,29 +202,28 @@ export async function sendToReusableSession(
   if (closedProfile) {
     return null
   }
-  // The ready wait can be long: a profile change meanwhile stops the paste and Enter, and the fresh
-  // launch then asks again.
-  const profilesChanged = () => endpointProfilesRevision() !== profilesChecked
-
-  const delivered = await deliverTerminalAgentLaunchPrompt({
-    signal: request.gate.signal,
-    runtime,
-    handle: session.handle,
-    agent: agentId,
-    freshLaunch: false,
-    refuseComposerDraft: true,
-    text,
-    // Windows cannot prove which agent is foreground; refuse only a proven shell.
-    unprovableHost: 'write-unless-shell',
-    assertBeforePromptWrite: () => {
-      if (profilesChanged()) {
-        throw new Error('Endpoint profiles changed before the automation prompt was written')
-      }
-    }
-  })
+  // The ready wait can be long: a profile change since the check aborts every remaining wait and
+  // write, up to Enter, and the fresh launch then asks again.
+  const profiles = abortOnEndpointProfilesChange(profilesChecked)
+  let delivered: boolean
+  try {
+    delivered = await deliverTerminalAgentLaunchPrompt({
+      signal: AbortSignal.any([request.gate.signal, profiles.signal]),
+      runtime,
+      handle: session.handle,
+      agent: agentId,
+      freshLaunch: false,
+      refuseComposerDraft: true,
+      text,
+      // Windows cannot prove which agent is foreground; refuse only a proven shell.
+      unprovableHost: 'write-unless-shell'
+    })
+  } finally {
+    profiles.dispose()
+  }
   if (!delivered) {
     request.gate.check()
-    if (profilesChanged()) {
+    if (profiles.signal.aborted) {
       return null
     }
     if (
