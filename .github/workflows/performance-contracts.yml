@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Compare lint findings and compiler loads on the same five-file change
+run-name: Measure peak memory across the quality gate and all concurrent children
 on:
   workflow_dispatch:
 
@@ -22,7 +22,7 @@ jobs:
             order: head-first
           - os: macos-15
             order: parent-first
-          - os: windows-2022
+          - os: macos-15
             order: head-first
     timeout-minutes: 20
     env:
@@ -46,7 +46,7 @@ jobs:
           cache-pnpm-store: 'false'
           native-runtime: node
           node-version: '24'
-      - name: Exercise every parser path, then time the entire five-file gate
+      - name: Verify diagnostics and sample all checks while they run
         shell: bash
         run: |
           set -euo pipefail
@@ -64,6 +64,27 @@ jobs:
           files=[folder/x for x in ['class-chain-growth.mjs','upward-import-growth.mjs','function-growth.mjs']]+[Path('config/scripts/static-analysis/type-assertion-budget/existing-type-assertions.mjs')]
           if not local:
            for f in files:(d/f.name).write_bytes(sp.check_output(['git','show','HEAD^:'+f.as_posix()],timeout=22))
+          def wait_tree(pid):
+           peak=largest=0
+           samples=[]
+           while True:
+            finished,status,usage=os.wait4(pid,os.WNOHANG)
+            if finished:break
+            stamp=time.monotonic()
+            table=sp.check_output(['ps','-ax','-o','pid=','-o','ppid=','-o','rss='],timeout=5)
+            rows=[tuple(map(int,row.split())) for row in table.splitlines()if len(row.split())==3 and all(k.isdigit()for k in row.split())]
+            tree={pid}
+            while True:
+             children={n for n,parent,rss in rows if parent in tree}
+             if children.issubset(tree):break
+             tree.update(children)
+            sizes=[rss/1024 for n,parent,rss in rows if n in tree]
+            if sizes:
+             peak=max(peak,sum(sizes));largest=max(largest,max(sizes));samples.append((stamp,sum(sizes)))
+            time.sleep(max(0.001,0.08-(time.monotonic()-stamp)))
+           assert len(samples)>=3,len(samples)
+           area=sum((t2-t)*(v+v2)/2 for (t,v),(t2,v2)in zip(samples,samples[1:]))
+           return status,usage,dict(combined=peak,largest=largest,samples=len(samples),memorySeconds=area)
           def run(case,verify=False):
            result=d/'import-observations.json'
            result.unlink(missing_ok=True)
@@ -74,8 +95,10 @@ jobs:
             p=sp.Popen(command,stdout=out,stderr=sp.STDOUT,env=env)
             metrics={}
             if sys.platform in ('linux','darwin'):
-             _,status,u=os.wait4(p.pid,0);p.returncode=os.waitstatus_to_exitcode(status)
-             metrics=dict(cpu=u.ru_utime+u.ru_stime,rss=u.ru_maxrss/(2**20 if sys.platform=='darwin'else 1024))
+             if verify: _,status,u=os.wait4(p.pid,0);summary={}
+             else: status,u,summary=wait_tree(p.pid)
+             p.returncode=os.waitstatus_to_exitcode(status)
+             metrics=dict(**summary,cpu=u.ru_utime+u.ru_stime,rss=u.ru_maxrss/(2**20 if sys.platform=='darwin'else 1024))
             else:p.wait(timeout=120)
             metrics['wall']=time.monotonic()-t
             out.seek(0);log=out.read()
@@ -87,7 +110,7 @@ jobs:
             metrics.update(gateCPU=loads['cpu'],gateRSS=loads['rss'])
             return log,metrics,loads['compiler']
           def compare():
-           n=2 if local or sys.platform!='linux'else 5
+           n=6 if sys.platform=='darwin' else 4
            order=['parent','head'] if os.environ.get('PAIR')!='head-first'else ['head','parent']
            reference=None
            for step in range(n):
