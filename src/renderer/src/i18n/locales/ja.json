@@ -22939,6 +22939,7 @@
       "loadEarlierFailed": "以前のメッセージを読み込めませんでした。",
       "loadEarlierRetry": "再試行",
       "loadingEarlierMessages": "以前のメッセージを読み込み中…",
+      "loadingLatestMessages": "最新のメッセージを読み込み中…",
       "prompt": {
         "collapse": "折りたたむ",
         "expand": "展開"

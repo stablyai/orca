@@ -23982,6 +23982,7 @@
       "loadEarlierFailed": "Impossible de charger les messages précédents.",
       "loadEarlierRetry": "Réessayer",
       "loadingEarlierMessages": "Chargement des messages précédents…",
+      "loadingLatestMessages": "Chargement des derniers messages…",
       "prompt": {
         "collapse": "Réduire",
         "expand": "Développer"
