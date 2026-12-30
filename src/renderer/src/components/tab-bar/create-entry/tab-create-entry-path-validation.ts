@@ -1,12 +1,14 @@
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { normalizeAbsolutePath } from '#shared/file-links/file-link-path-normalization'
+import { quickOpenPathText } from '#shared/quick-open/quick-open-query-target'
 import { isAbsolutePathLike } from '../../editor/view-mode/editor-panel-file-mode'
 
 export type TabEntryLocalPlatform = 'posix' | 'windows'
 
 export function isTabEntryAbsolutePathLike(query: string): boolean {
-  return isAbsolutePathLike(query.trim())
+  // Windows "Copy as path" puts quotes around the path; parseQuickOpenQueryTarget drops them too.
+  return isAbsolutePathLike(quickOpenPathText(query))
 }
 
 function assertTabEntryPathHasNoControlCharacters(trimmed: string, t: Translate = translate): void {

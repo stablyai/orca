@@ -6,7 +6,6 @@ import {
 import {
   parseQuickOpenQueryTarget,
   preferListedQuickOpenTarget,
-  quickOpenPathText,
   type QuickOpenQueryTarget
 } from '#shared/quick-open/quick-open-query-target'
 import type { RuntimeFileListState } from '../../file-actions/quick-open/quick-open-file-list'
@@ -214,8 +213,7 @@ export function getTabEntryOptions(
     return [emptyOption(t)]
   }
 
-  // Windows "Copy as path" puts quotes around the path; the target parser below drops them too.
-  if (isTabEntryAbsolutePathLike(quickOpenPathText(trimmed))) {
+  if (isTabEntryAbsolutePathLike(trimmed)) {
     if (!context.allowAbsolutePaths) {
       return [
         blockedOption('absolute-path-blocked', getTabEntryAbsolutePathRemoteBlockedMessage(t))
