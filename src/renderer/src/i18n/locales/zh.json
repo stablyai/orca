@@ -14291,7 +14291,8 @@
           "decisionFailed": "无法保存权限决定，请重试",
           "fullAccessWarning": "完全访问：作为普通程序运行，可以读取你的文件、使用你已保存的登录信息和 SSH 密钥、使用网络、运行其他程序，并控制 Orca（包括你的终端和智能体）",
           "uiWarning": "在 Orca 中运行发布者的代码来绘制其视图。Orca 会显示它能访问什么，并在启用前征求你的同意",
-          "mcpServersWarning": "把插件的 MCP 服务器交给你的智能体，这些服务器可以启动程序、替智能体执行操作"
+          "mcpServersWarning": "把插件的 MCP 服务器交给你的智能体，这些服务器可以启动程序、替智能体执行操作",
+          "chatAppWarning": "可以在你的聊天应用中以你的身份读取和发送消息，并以你的名义向你的机器人下达指令和批准"
         },
         "PluginConsentProvenance": {
           "official": "官方",
@@ -15628,7 +15629,8 @@
           "retry": "重试",
           "noAccessReach": "仅限其自身文件",
           "customEditor": "编辑器",
-          "mcpServer": "MCP 服务器"
+          "mcpServer": "MCP 服务器",
+          "chatApp": "聊天应用"
         },
         "PluginManagerRows": {
           "requiredByTeam": "团队要求",
@@ -27075,11 +27077,41 @@
       "unavailable": "此配置文件中没有可导入的数据。",
       "folder": {
         "copyAddress": "复制 {{address}}",
+        "reading": "正在检查配置文件…",
+        "pages_one": "最近浏览的 {{count, number}} 个页面",
+        "pages_other": "最近浏览的 {{count, number}} 个页面",
+        "notFound": "未找到配置文件。请选择配置文件所在的文件夹或其上一级文件夹。",
+        "tooMany": "此文件夹中的项目过多。请选择单个配置文件所在的文件夹。",
+        "unreadable": "Orca 无法读取此配置文件。请检查访问权限或尝试其他文件夹。",
+        "empty": "此配置文件中没有兼容的历史记录或扩展。",
+        "locked": "历史记录正在使用中。请退出其他浏览器后重试。",
         "expired": "请重新选择配置文件夹以继续。",
+        "extensionsOff": "要导入扩展，请先在浏览器设置中启用扩展。",
+        "historyLimit": "此配置文件的历史记录超出了 1 GB 的导入上限。",
+        "extensionLimit": "此配置文件中的扩展过多，无法一次性审核。",
+        "address": "请在浏览器中打开该地址，然后复制页面上显示的配置文件夹路径。",
+        "invalidPath": "粘贴完整路径，或浏览并选择文件夹。",
+        "where": "在哪里查找",
+        "firefox": "Firefox、Zen 和 LibreWolf",
+        "most": "大多数浏览器",
+        "open": "打开",
+        "andCopy": "并复制",
         "profileFolder": "配置文件夹",
-        "profilePath": "个人资料路径"
+        "profilePath": "个人资料路径",
+        "extensionCount_one": "{{count}} 个扩展程序",
+        "extensionCount_other": "{{count}} 个扩展程序",
+        "none": "在此计算机上未找到浏览器。请告诉 Orca 你的浏览器在哪里。",
+        "guide": "请选择存放浏览器数据的文件夹。",
+        "profileLabel": "配置文件夹",
+        "paste": "粘贴路径",
+        "use": "使用此文件夹",
+        "browse": "浏览…",
+        "hint": "也可以选择包含多个配置文件的文件夹。",
+        "profilesIn_other": "{{browser}} 中的 {{count}} 个配置文件",
+        "profilesIn_one": "{{browser}} 中的 {{count}} 个配置文件"
       },
       "files": {
+        "have": "已有导出的文件？",
         "expired": "请重新选择导出的文件以继续。"
       },
       "another": "其他浏览器",
