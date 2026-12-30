@@ -5,6 +5,7 @@ import { errorMessage } from '../../../src/shared/errors/error-message'
 import { AccountsSnapshotError, decodeAccountsSnapshot } from './accounts-snapshot'
 import type { AccountsSnapshot } from './accounts-snapshot'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
+import { askableRead } from '../query/askable-reads'
 import { holdsRestoredHostQueryData } from '../query/host-query-persistence'
 import { useHostQuery } from '../query/host-query'
 import { useHostEventStreamReady } from '../query/host-event-router'
@@ -66,6 +67,7 @@ export function useMobileAccountsSnapshot({
   // Dated by when its read was sent, so a failure from an earlier connection doesn't outlive it.
   const [failure, setFailure] = useState<{ message: string; at: number } | null>(null)
   const latestRefresh = useRef(0)
+  const reading = useRef(false)
   // Data this screen didn't read itself, such as a previous visit's in the same document, can't vouch for usage.
   const [mountedAt] = useState(Date.now)
 
@@ -93,6 +95,7 @@ export function useMobileAccountsSnapshot({
       return
     }
     const refreshId = ++latestRefresh.current
+    reading.current = true
     const sentAt = Date.now()
     const snapshotKey = accountsSnapshotKey(hostId)
     const updatesAtSend = queryClient.getQueryState(snapshotKey)?.dataUpdateCount
@@ -103,7 +106,7 @@ export function useMobileAccountsSnapshot({
       queryClient.getQueryState(snapshotKey)?.dataUpdateCount !== updatesAtSend &&
       !holdsRestoredHostQueryData(queryClient, hashKey(snapshotKey))
     try {
-      const res = await client.sendRequest('accounts.list')
+      const res = await askableRead(() => client.sendRequest('accounts.list'))
       if (superseded()) {
         return
       }
@@ -127,6 +130,10 @@ export function useMobileAccountsSnapshot({
         rejectInvalidSnapshot(sentAt)
       } else {
         setFailure({ message: errorMessage(e), at: sentAt })
+      }
+    } finally {
+      if (refreshId === latestRefresh.current) {
+        reading.current = false
       }
     }
   }, [acceptSnapshot, client, hostId, queryClient, rejectInvalidSnapshot])
@@ -183,6 +190,8 @@ export function useMobileAccountsSnapshot({
     error,
     refresh: refreshAll,
     refreshOrder,
+    /** A one-shot read is out. */
+    isReading: useCallback(() => reading.current, []),
     acceptSnapshot,
     /** Switching state and order writability from this connection's settings read; null until it answers. */
     orderState: orderState ?? null

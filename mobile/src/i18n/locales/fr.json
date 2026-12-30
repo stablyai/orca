@@ -2030,7 +2030,11 @@
     "loadError": {
       "title": "Chargement impossible",
       "generic": "Une erreur s’est produite. Réessayez.",
-      "unreachable": "Impossible de joindre l'ordinateur. Réessayez."
+      "unreachable": "Impossible de joindre votre ordinateur. Réessayez.",
+      "denied": "Votre ordinateur n’a pas donné à Orca l’autorisation nécessaire.",
+      "exists": "Un élément portant ce nom existe déjà.",
+      "missing": "Cet élément n’est plus sur votre ordinateur.",
+      "diskFull": "Le disque de votre ordinateur est plein."
     },
     "offline": {
       "waitingFor": "En attente de {{host}}",
@@ -2065,7 +2069,8 @@
     "loading": "Chargement…",
     "listSeparator": ", ",
     "listAnd": "{{head}} et {{last}}",
-    "listOr": "{{head}} ou {{last}}"
+    "listOr": "{{head}} ou {{last}}",
+    "slowWait": "Cela prend plus de temps que d’habitude"
   },
   "components": {
     "accountsSnapshot": {
@@ -2504,7 +2509,8 @@
       "modelExtracting": "{{size}} · extraction…",
       "modelProgress": "{{size}} · {{progress}} %",
       "modelSize": "{{size}} Mo",
-      "recommended": "Recommandé"
+      "recommended": "Recommandé",
+      "needsKey": "Nécessite une clé OpenAI. Ajoutez-la dans Orca sur votre ordinateur."
     },
     "workspaceDetailPlaceholder": {
       "description": "Choisissez un espace de travail dans la barre latérale pour ouvrir son terminal ici.",
@@ -5333,7 +5339,6 @@
     "contentState": {
       "connectingTo": "Connexion à {{host}}…",
       "connecting": "Connexion…",
-      "tabsStalled": "Le chargement des onglets prend plus de temps que prévu",
       "tabsAsOf": "Dernier état des onglets : {{time}}"
     },
     "presentation": {
@@ -5662,16 +5667,13 @@
       "pseudoLanguage": "Pseudo-langue (en-XA)"
     },
     "voiceSettingsScreen": {
-      "connectDesktop": "Connectez-vous à un ordinateur pour gérer les paramètres vocaux.",
       "deleteFailed": "Échec de la suppression",
       "autoMode": "Auto",
       "downloadFailed": "Échec du téléchargement",
       "holdMode": "Maintien",
       "loadFailed": "Impossible de charger les paramètres de voix",
-      "loadFailedMessage": "Impossible de charger les paramètres vocaux.",
       "noneSelected": "Aucun modèle sélectionné",
       "selectModelFailed": "Impossible de sélectionner le modèle",
-      "loading": "Chargement des paramètres de voix…",
       "toggleModeHint": "Touchez pour démarrer, touchez à nouveau pour arrêter",
       "holdModeHint": "Parlez en maintenant appuyé",
       "autoModeHint": "Touchez pour démarrer et arrêter ; maintenez le raccourci sur l'ordinateur",
@@ -5698,7 +5700,9 @@
       "download": "Télécharger pour ce téléphone",
       "downloadSize": "Environ {{size}} Mo",
       "phoneChecking": "Vérification…",
-      "footer": "L'option Automatique utilise ce téléphone quand c'est possible."
+      "footer": "L'option Automatique utilise ce téléphone quand c'est possible.",
+      "saveFailed": "Votre choix n’a pas été enregistré. Réessayez.",
+      "downloadFailed": "La langue n’a pas été téléchargée. Vérifiez votre connexion et réessayez."
     },
     "bots": {
       "memoryAlreadySaved": "Ce fait est déjà en mémoire.",
@@ -6617,7 +6621,6 @@
       "linearCreatedDescription": "Issues créées par vous",
       "mergedState": "Fusionnés",
       "myIssues": "Mes issues",
-      "noGrouping": "Aucun regroupement",
       "openState": "Ouvert",
       "priority": "Priorité",
       "repository": "Dépôt",
@@ -6707,7 +6710,6 @@
       "workspace": "Espace de travail"
     },
     "reviewerLinear": {
-      "issues": "Tickets",
       "unassigned": "Non assigné"
     },
     "screenChrome": {
@@ -6892,23 +6894,9 @@
     },
     "hostedReview": {
       "priorityUrgent": "Urgent",
-      "closePullRequestTitle": "Fermer la Pull Request",
-      "closePrConfirm": "Fermer la PR #{{number}} ?",
-      "closePrLabel": "Fermer la PR",
-      "reopenPullRequestTitle": "Rouvrir la Pull Request",
-      "reopenPrConfirm": "Rouvrir la PR #{{number}} ?",
-      "reopenPrLabel": "Rouvrir la PR",
-      "closeMergeRequestTitle": "Fermer la Merge Request",
-      "closeMrConfirm": "Fermer la MR #{{number}} ?",
-      "closeMrLabel": "Fermer la MR",
-      "reopenMergeRequestTitle": "Rouvrir la Merge Request",
-      "reopenMrConfirm": "Rouvrir la MR #{{number}} ?",
-      "reopenMrLabel": "Rouvrir la MR",
-      "closeIssueTitle": "Fermer l'issue",
-      "closeIssueConfirm": "Fermer l'issue #{{number}} ?",
-      "reopenIssueTitle": "Rouvrir l'issue",
-      "reopenIssueConfirm": "Rouvrir l'issue #{{number}} ?",
-      "detailsNotLoaded": "Les détails ne sont pas encore chargés."
+      "detailsNotLoaded": "Les détails ne sont pas encore chargés.",
+      "closeConfirm": "Fermer {{item}} ?",
+      "reopenConfirm": "Rouvrir {{item}} ?"
     },
     "repositories": {
       "count_one": "{{count}} dépôt",
@@ -6947,10 +6935,15 @@
       "githubProjects": "GitHub Projects"
     },
     "connectSource": {
-      "gitlabHint": "Installez glab sur votre ordinateur et connectez-vous-y."
+      "gitlabHint": "Installez glab sur votre ordinateur et connectez-vous-y.",
+      "githubHint": "Installez gh sur votre ordinateur et connectez-vous-y."
     },
     "tabs": {
       "forYou": "Pour vous"
+    },
+    "setUpGitHub": {
+      "title": "Configurer GitHub sur {{computer}}",
+      "steps": "Installez-y la GitHub CLI, puis exécutez gh auth login."
     }
   },
   "terminal": {
@@ -7225,7 +7218,6 @@
       "hostUnavailable": "Les automatisations sont indisponibles sur cet hôte. Mettez Orca à jour sur cet hôte et reconnectez-vous.",
       "hostUnreachable": "Impossible de joindre cet hôte. Reconnectez-vous, puis actualisez pour vérifier son état actuel.",
       "actionFailed": "Impossible de terminer cette action sur l’hôte. Actualisez et réessayez.",
-      "dispatched": "Transmise",
       "skippedPrecheck": "Ignorée · vérification préalable",
       "skippedHostUnavailable": "Ignorée · hôte indisponible",
       "skippedSignInNeeded": "Ignorée · connexion requise",

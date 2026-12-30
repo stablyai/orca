@@ -1923,7 +1923,11 @@
     "loadError": {
       "title": "Yüklenemedi",
       "generic": "Bir sorun oluştu. Tekrar deneyin.",
-      "unreachable": "Masaüstü uygulamasına ulaşılamadı. Yeniden deneyin."
+      "unreachable": "Bilgisayarınıza ulaşılamadı. Tekrar deneyin.",
+      "denied": "Bilgisayarınız Orca’ya bunun için izin vermedi.",
+      "exists": "Bu adda bir öğe zaten var.",
+      "missing": "Bu artık bilgisayarınızda değil.",
+      "diskFull": "Bilgisayarınızın diski dolu."
     },
     "offline": {
       "waitingFor": "{{host}} bekleniyor",
@@ -1937,7 +1941,8 @@
     "loading": "Yükleniyor…",
     "listSeparator": ", ",
     "listAnd": "{{head}} ve {{last}}",
-    "listOr": "{{head}} veya {{last}}"
+    "listOr": "{{head}} veya {{last}}",
+    "slowWait": "Her zamankinden uzun sürüyor"
   },
   "components": {
     "accountsSnapshot": {
@@ -2369,7 +2374,8 @@
       "modelProgress": "{{size}} · %{{progress}}",
       "modelSize": "{{size}} MB",
       "recommended": "Önerilen",
-      "delete": "Sil"
+      "delete": "Sil",
+      "needsKey": "OpenAI anahtarı gerekli. Bilgisayarınızdaki Orca’ya ekleyin."
     },
     "workspaceDetailPlaceholder": {
       "description": "Terminalini burada açmak için kenar çubuğundan bir çalışma alanı seçin.",
@@ -5175,7 +5181,6 @@
     "contentState": {
       "connectingTo": "{{host}} cihazına bağlanılıyor…",
       "connecting": "Bağlanılıyor…",
-      "tabsStalled": "Sekmelerin yüklenmesi beklenenden uzun sürüyor",
       "tabsAsOf": "{{time}} itibarıyla sekmeler"
     },
     "presentation": {
@@ -5435,19 +5440,16 @@
       "pseudoLanguage": "Sözde dil (en-XA)"
     },
     "voiceSettingsScreen": {
-      "connectDesktop": "Ses ayarlarını yönetmek için bir masaüstüne bağlanın.",
       "deleteFailed": "Silinemedi",
       "autoMode": "Otomatik",
       "downloadFailed": "İndirme tamamlanamadı",
       "holdMode": "Basılı Tut",
       "loadFailed": "Ses ayarları yüklenemedi",
-      "loadFailedMessage": "Ses ayarları yüklenemedi.",
       "noneSelected": "Seçim yok",
       "selectModelFailed": "Model seçilemedi",
       "title": "Ses",
       "toggleMode": "Aç/kapat",
       "updateFailed": "Güncellenemedi",
-      "loading": "Ses ayarları yükleniyor…",
       "toggleModeHint": "Başlatmak için dokunun, durdurmak için yeniden dokunun",
       "holdModeHint": "Basılı tutarken konuşun",
       "autoModeHint": "Başlatmak ve durdurmak için dokunun; bilgisayardaki kısayolu basılı tutun",
@@ -5471,7 +5473,9 @@
       "download": "Bu telefona indir",
       "downloadSize": "Yaklaşık {{size}} MB",
       "phoneChecking": "Kontrol ediliyor…",
-      "footer": "Otomatik mod, mümkün olduğunda bu telefonu kullanır."
+      "footer": "Otomatik mod, mümkün olduğunda bu telefonu kullanır.",
+      "saveFailed": "Seçiminiz kaydedilmedi. Yeniden deneyin.",
+      "downloadFailed": "Dil indirilemedi. Bağlantınızı kontrol edip yeniden deneyin."
     },
     "nativeChatText": {
       "heading": "Metin",
@@ -6291,7 +6295,6 @@
       "linearCreatedDescription": "Oluşturduğunuz sorunlar",
       "mergedState": "Merge edildi",
       "myIssues": "Sorunlarım",
-      "noGrouping": "Gruplama yok",
       "openState": "Açık",
       "priority": "Öncelik",
       "repository": "Repository",
@@ -6377,7 +6380,6 @@
       "workspace": "Çalışma Alanı"
     },
     "reviewerLinear": {
-      "issues": "Sorunlar",
       "unassigned": "Atanmamış"
     },
     "screenChrome": {
@@ -6655,23 +6657,9 @@
     },
     "hostedReview": {
       "priorityUrgent": "Acil",
-      "closePullRequestTitle": "Pull Request’i Kapat",
-      "closePrConfirm": "PR #{{number}} kapatılsın mı?",
-      "closePrLabel": "PR’yi Kapat",
-      "reopenPullRequestTitle": "Pull Request’i Yeniden Aç",
-      "reopenPrConfirm": "PR #{{number}} yeniden açılsın mı?",
-      "reopenPrLabel": "PR’yi Yeniden Aç",
-      "closeMergeRequestTitle": "Merge Request’i Kapat",
-      "closeMrConfirm": "MR #{{number}} kapatılsın mı?",
-      "closeMrLabel": "MR’yi Kapat",
-      "reopenMergeRequestTitle": "Merge Request’i Yeniden Aç",
-      "reopenMrConfirm": "MR #{{number}} yeniden açılsın mı?",
-      "reopenMrLabel": "MR’yi Yeniden Aç",
-      "closeIssueTitle": "Sorunu Kapat",
-      "closeIssueConfirm": "Sorun #{{number}} kapatılsın mı?",
-      "reopenIssueTitle": "Sorunu Yeniden Aç",
-      "reopenIssueConfirm": "Sorun #{{number}} yeniden açılsın mı?",
-      "detailsNotLoaded": "Ayrıntılar henüz yüklenmedi."
+      "detailsNotLoaded": "Ayrıntılar henüz yüklenmedi.",
+      "closeConfirm": "{{item}} kapatılsın mı?",
+      "reopenConfirm": "{{item}} yeniden açılsın mı?"
     },
     "repositories": {
       "count_one": "{{count}} depo",
@@ -6708,10 +6696,15 @@
       "githubProjects": "GitHub Projects"
     },
     "connectSource": {
-      "gitlabHint": "Bilgisayarınıza glab kurun ve orada oturum açın."
+      "gitlabHint": "Bilgisayarınıza glab kurun ve orada oturum açın.",
+      "githubHint": "Bilgisayarınıza gh kurun ve orada oturum açın."
     },
     "tabs": {
       "forYou": "Sizin için"
+    },
+    "setUpGitHub": {
+      "title": "{{computer}} üzerinde GitHub’ı kurun",
+      "steps": "GitHub CLI’yi oraya kurun, ardından gh auth login komutunu çalıştırın."
     }
   },
   "terminal": {
@@ -6983,7 +6976,6 @@
       "hostUnavailable": "Bu ana makinede otomasyonlar kullanılamıyor. Ana makinedeki Orca’yı güncelleyip yeniden bağlanın.",
       "hostUnreachable": "Bu ana makineye ulaşılamadı. Yeniden bağlanıp mevcut durumunu kontrol etmek için yenileyin.",
       "actionFailed": "Bu işlem ana makinede tamamlanamadı. Yenileyip tekrar deneyin.",
-      "dispatched": "Gönderildi",
       "skippedPrecheck": "Atlandı · ön kontrol",
       "skippedHostUnavailable": "Atlandı · ana makine kullanılamıyor",
       "skippedSignInNeeded": "Atlandı · oturum açılması gerekiyor",
