@@ -68,6 +68,7 @@ export async function deliverWorkerDispatchPreamble(args: {
   readinessTimeoutMs?: number
 }): Promise<{
   prompt?: RuntimeTerminalSend['prompt']
+  requireBriefFetch?: boolean
   structuredTurnStart?: WorkerTurnStartObservation
 }> {
   const { runtime, structuredSession, terminalHandle } = args
@@ -195,7 +196,10 @@ export async function deliverWorkerDispatchPreamble(args: {
         turn
       })
   )
-  return { prompt: sent.prompt }
+  return {
+    prompt: sent.prompt,
+    requireBriefFetch: usesBriefPointer && cliTarget.agent === 'muse'
+  }
 }
 
 /** The startup ceiling after which Orca fails a structured agent's start, as a person reads it. */

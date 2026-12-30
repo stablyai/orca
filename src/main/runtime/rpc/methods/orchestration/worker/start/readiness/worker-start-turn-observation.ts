@@ -40,6 +40,7 @@ export async function observeWorkerTurnStart(args: {
   terminalHandle: string
   prompt: RuntimeTerminalPromptDelivery | undefined
   timeoutMs?: number
+  requireBriefFetch?: boolean
 }): Promise<WorkerTurnStartObservation> {
   if (args.db && args.dispatchId) {
     const dispatch = args.db.dispatches.getDispatchContextById(args.dispatchId)
@@ -71,7 +72,9 @@ export async function observeWorkerTurnStart(args: {
     }
   }
   const verdict = classifyPromptDelivery(args.prompt)
-  if (verdict !== 'unobserved') {
+  // A Muse brief pointer can be written without the TUI submitting it.
+  const briefOnly = verdict === 'unsupported' && args.requireBriefFetch
+  if (verdict !== 'unobserved' && !briefOnly) {
     return { verdict, prompt: args.prompt }
   }
   const controller = new AbortController()
@@ -98,12 +101,28 @@ export async function observeWorkerTurnStart(args: {
   }
   let observed: RuntimeTerminalPromptDelivery
   try {
-    observed = await args.runtime.parts.input.observeTerminalAgentPrompt(
-      args.terminalHandle,
-      args.prompt,
-      args.timeoutMs ?? AGENT_PROMPT_EFFECT_TIMEOUT_MS,
-      controller.signal
-    )
+    const timeoutMs = args.timeoutMs ?? AGENT_PROMPT_EFFECT_TIMEOUT_MS
+    if (briefOnly) {
+      await new Promise<void>((resolve) => {
+        const timer = setTimeout(resolve, timeoutMs)
+        controller.signal.addEventListener(
+          'abort',
+          () => {
+            clearTimeout(timer)
+            resolve()
+          },
+          { once: true }
+        )
+      })
+      observed = args.prompt
+    } else {
+      observed = await args.runtime.parts.input.observeTerminalAgentPrompt(
+        args.terminalHandle,
+        args.prompt,
+        timeoutMs,
+        controller.signal
+      )
+    }
   } catch {
     if (fetchedBrief) {
       args.runtime.parts.input.forgetTerminalAgentPromptRequest(args.terminalHandle, args.prompt)
@@ -124,8 +143,8 @@ export async function observeWorkerTurnStart(args: {
       prompt: { ...observed, stages: ['input_accepted', 'turn_started'] }
     }
   }
-  if (observed.observation === 'incarnation_replaced') {
-    // The PTY under this handle changed mid-observation; the accepted write is unproven.
+  if (briefOnly || observed.observation === 'incarnation_replaced') {
+    // A missing brief receipt or a replaced PTY leaves the accepted write unproven.
     return { verdict: 'unobserved', prompt: observed }
   }
   return { verdict: classifyPromptDelivery(observed), prompt: observed }
