@@ -1,6 +1,6 @@
-import { readableWslDistroHoldText } from '../../shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
+import { readableWslDistroHoldText } from '#shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
 import { wslBridgeOfflineSentence } from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
-import { parseWslUncPath } from '../../shared/file-access/wsl-paths'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
 
 const FOLDER_UNAVAILABLE_PREFIX = 'folder_workspace_path_unavailable:'
 

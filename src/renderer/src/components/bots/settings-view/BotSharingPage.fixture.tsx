@@ -1,7 +1,7 @@
 // Settings › Sharing at page width: Teammates over Copy link, with nobody, two teammates, or both.
 import { installSharedBotHostCatalog } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
-import { botPackageName } from '../../../../../shared/bots/sharing/bot-share-status'
-import type { Bot } from '../../../../../shared/bot-types'
+import { botPackageName } from '#shared/bots/sharing/bot-share-status'
+import type { Bot } from '#shared/bot-types'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { stubBots } from '../../../component-fixtures/fixture-bots'
 import { ConfirmationDialogProvider } from '../../dismiss/confirmation/confirmation-dialog'
@@ -39,7 +39,7 @@ const withTeammates: Bot = {
       addedAt: 1,
       acceptedAt: 2
     },
-    { kind: 'invite', shareId: 'share-sam', email: 'sam@northwind.dev', addedAt: 3 }
+    { kind: 'invite', shareId: 'share-sam', email: 'sam@northwind.dev', addedAt: 3, emailedAt: 3 }
   ]
 }
 

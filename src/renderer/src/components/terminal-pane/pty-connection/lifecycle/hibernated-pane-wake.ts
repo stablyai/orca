@@ -1,11 +1,11 @@
 import * as wakes from '@/lib/agent-session/resume/sleeping-agent-wake-requests'
 import { useAppStore } from '@/store'
-import { parseLegacyNumericPaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
-import { isWorkspaceSleepRecord } from '../../../../../../shared/workspace/lifecycle/workspace-sleep'
-import { getProviderSessionClaimKey } from '../../../../../../shared/agent-session/lifecycle/resume/sleeping-record-legacy-pane-key'
-import type { SleepingAgentSessionRecord } from '../../../../../../shared/agent-session/lifecycle/agent-session-resume'
-import { agentTurnEndedUncleanly } from '../../../../../../shared/agent-status/lifecycle/agent-main-agent-verdict'
-import { isRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
+import { parseLegacyNumericPaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { isWorkspaceSleepRecord } from '#shared/workspace/lifecycle/workspace-sleep'
+import { getProviderSessionClaimKey } from '#shared/agent-session/lifecycle/resume/sleeping-record-legacy-pane-key'
+import type { SleepingAgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-resume'
+import { agentTurnEndedUncleanly } from '#shared/agent-status/lifecycle/agent-main-agent-verdict'
+import { isRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 import { runRequestedPaneWake } from '../spawn/deferred-spawn-release'
 import { pendingSpawnByPaneKey } from '../spawn/pending-pane-spawn'
 import {
@@ -18,6 +18,10 @@ import {
   type ExistingLivePtySession
 } from '../reattach/deferred-session-reattach-choice'
 import { startDeferredSessionReattach } from '../reattach/deferred-session-reattach-connect'
+import {
+  installPaneAgentCompletion,
+  type PaneAgentCompletionSession
+} from '../agent-identity/pane-agent-completion'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import type { DeferredSessionReattachConnectSession } from '../reattach/deferred-session-reattach-connect-session'
 import type { PaneStartGate, PaneSessionBase } from '../pane-session-field-groups'
@@ -73,12 +77,20 @@ export type HibernatedPaneWake = {
   pendingHibernatedWakeTarget: HibernatedWakeTarget | null
 }
 
-type HibernatedPaneWakeSession = DeferredSessionReattachConnectSession &
+type HibernatedPaneWakeSession = Pick<ConnectPanePtySession, 'wokenFromSleep'> &
+  DeferredSessionReattachConnectSession &
+  PaneAgentCompletionSession &
   ArmedPaneWakeSession &
   HiddenAgentResumeDeferral &
   ExistingLivePtySession
 
 export function installHibernatedPaneWake(session: HibernatedPaneWakeSession): void {
+  // The slept terminal's exit ended the pane's tracker for good; a rebuilt pane still has a live one.
+  const prepareWake = (): void => {
+    session.wokenFromSleep = true
+    session.agentCompletionCoordinator.dispose()
+    installPaneAgentCompletion(session)
+  }
   // Suppressed hidden hibernation exits still owe a wake; retain the exact PTY/record so a later session cannot be adopted.
   session.hibernatedWakeTarget = null
   session.wakeHibernatedAgentPane = null
@@ -124,6 +136,7 @@ export function installHibernatedPaneWake(session: HibernatedPaneWakeSession): v
       releaseHiddenAgentResumeHold(session)
       session.hiddenAgentResumeReleased = true
       if (!isRemoteAttachOrRecoveryActive(session)) {
+        prepareWake()
         if (isRemoteRuntimePtyId(layoutPtyId)) {
           attachExistingLivePanePty(session, layoutPtyId, true)
         } else {
@@ -162,6 +175,7 @@ export function installHibernatedPaneWake(session: HibernatedPaneWakeSession): v
     session.hibernatedWakeTarget = null
     session.pendingHibernatedWakeTarget = null
     session.hibernatedWakeInFlightClaimKey = claimKey
+    prepareWake()
     // Reveal must resume the recorded session or fresh shell behind the otherwise frozen frame.
     const wake: () => Promise<string | null> = target.wake ?? session.wakeHibernatedAgentPane
     void (explicit || requested ? runRequestedPaneWake(session, wake) : wake())

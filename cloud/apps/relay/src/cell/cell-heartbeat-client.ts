@@ -24,7 +24,7 @@ type HeartbeatClientOptions = {
   intervalMs?: number
 }
 
-export type CellHeartbeatClient = { stop: () => void; send: () => Promise<void> }
+type CellHeartbeatClient = { stop: () => void; send: () => Promise<void> }
 
 export function startCellHeartbeat(
   config: RelayConfig,

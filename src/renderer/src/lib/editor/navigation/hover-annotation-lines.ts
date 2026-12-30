@@ -7,6 +7,8 @@ const MAX_ANNOTATION_LINES = 80
 const STRIPPING_BUDGET = 5000 ** 2
 
 const ANNOTATION_LINE = /^\s*(?:@[\w.]+|#\[)/
+const CPP_ANNOTATION_LINE = /^\s*(?:\[\[|template\b)/
+const CPP_TEMPLATE_PREFIX = /^template\s*(?=<(?![<=]))/
 // Covers type arguments (`@Input<Order>()`, `@Input<() => void>()`) and chained calls (`@app.route("/").get`).
 const ANNOTATION_NAME = /^(?:[@.][\w.$]+(?:<[^()]*>|<.*?>(?=\())?|#(?=\[))\s*/
 const END_MARKER = '\0'
@@ -48,12 +50,18 @@ export function previousLineStart(sourceText: string, pos: number): number {
 /** The line that opens the annotations closed just above `end`; null when that line closes none. */
 function annotationStart(sourceText: string, end: number, walk: AnnotationWalk): number | null {
   const opener =
-    walk.family === 'csharp' ? /^\s*\[/ : walk.family === 'cpp' ? /^\s*\[\[/ : ANNOTATION_LINE
+    walk.family === 'csharp'
+      ? /^\s*\[/
+      : walk.family === 'cpp'
+        ? CPP_ANNOTATION_LINE
+        : ANNOTATION_LINE
   let start = previousLineStart(sourceText, end)
   let lineEnd = end - 1
   const lastLine = sourceText.slice(start, lineEnd)
   // Only a closing bracket can end an annotation opened further up.
-  const maxLines = /[)\]]/.test(lastLine) ? MAX_ANNOTATION_LINES : 1
+  const maxLines = (walk.family === 'cpp' ? /[\]>]/ : /[)\]]/).test(lastLine)
+    ? MAX_ANNOTATION_LINES
+    : 1
   for (let lines = 0; lines < maxLines; lines += 1) {
     const line = sourceText.slice(start, lineEnd)
     // A deeper line is nested in the annotation, like `@Index` in `@Table`.
@@ -87,6 +95,14 @@ function isOnlyAnnotations(text: string, family: LanguageFamilyId): boolean {
   }
   let rest = code.slice(0, -END_MARKER.length).trim()
   while (rest) {
+    if (family === 'cpp') {
+      const length = cppAnnotationLength(rest)
+      if (length === null) {
+        return false
+      }
+      rest = rest.slice(length).trimStart()
+      continue
+    }
     const name = ANNOTATION_NAME.exec(rest)?.[0] ?? ''
     rest = rest.slice(name.length)
     if (/^[([]/.test(rest)) {
@@ -125,6 +141,56 @@ function bracketGroupLength(code: string): number | null {
     open += '([{'.includes(bracket) ? 1 : -1
     if (open === 0) {
       return index + 1
+    }
+  }
+  return null
+}
+
+function cppAnnotationLength(code: string): number | null {
+  if (code.startsWith('[[')) {
+    return bracketGroupLength(code)
+  }
+  const template = CPP_TEMPLATE_PREFIX.exec(code)?.[0]
+  if (!template) {
+    return null
+  }
+  const angles = angleGroupLength(code.slice(template.length))
+  return angles === null ? null : template.length + angles
+}
+
+function angleGroupLength(code: string): number | null {
+  let angles = 1
+  let nested = 0
+  for (let i = 1; i < code.length; i += 1) {
+    const ch = code[i]
+    if (ch === '(' || ch === '[' || ch === '{') {
+      nested += 1
+    } else if (ch === ')' || ch === ']' || ch === '}') {
+      if (nested === 0) {
+        return null
+      }
+      nested -= 1
+    } else if (nested === 0) {
+      if (ch === ';') {
+        return null
+      }
+      if (code.startsWith('<=>', i)) {
+        i += 2
+      } else if (
+        code.startsWith('<<', i) ||
+        code.startsWith('<=', i) ||
+        code.startsWith('>=', i) ||
+        code.startsWith('->', i)
+      ) {
+        i += 1
+      } else if (ch === '<') {
+        angles += 1
+      } else if (ch === '>') {
+        angles -= 1
+        if (angles === 0) {
+          return i + 1
+        }
+      }
     }
   }
   return null

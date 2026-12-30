@@ -1,4 +1,5 @@
 // The model and options a bot's new conversation starts on.
+import { customAcpAgentPermissionModes } from '#shared/acp/custom-acp-agents'
 import type { Bot } from '../../../shared/bot-types'
 import {
   newChatPermissionMode,
@@ -52,9 +53,11 @@ export function botEffectivePermissionMode(
   settings: NewChatPermissionSettings | null,
   bot: Pick<Bot, 'permissionMode'> & { agent: string }
 ): AgentChatPermissionChoice | undefined {
+  const customConfig = settings?.customAcpAgents?.find((entry) => entry.id === bot.agent)
+  const declaredModes = customConfig ? customAcpAgentPermissionModes(customConfig) : undefined
   return (
     (bot.permissionMode
-      ? newChatPermissionMode(bot.agent, bot.permissionMode)
+      ? newChatPermissionMode(bot.agent, bot.permissionMode, declaredModes)
       : newChatPermissionModeForSettings(bot.agent, settings)) ?? undefined
   )
 }
@@ -83,7 +86,9 @@ export function botLaunchOptionsMatch(
   const expected = supportedStructuredSeedOptions(agent, expectedOptions)
   const fastOff = unpickedFastModeIsOff(agent)
   const norm = (opts: Record<string, string>, k: string) =>
-    k === 'fastMode' && opts[k] === 'false' && fastOff ? undefined : opts[k]
+    opts[k] === 'false' && (k === 'ultracode' || (k === 'fastMode' && fastOff))
+      ? undefined
+      : opts[k]
   return STRUCTURED_LAUNCH_SEED_OPTION_IDS.every((key) => norm(saved, key) === norm(expected, key))
 }
 
@@ -119,10 +124,12 @@ export function findReusableEmptyBotChat(
   tabbed: ReadonlySet<string>,
   store: ReusableChatStore,
   bot: Pick<Bot, 'agent' | 'launch' | 'permissionMode'>,
-  reusable: (chatId: string) => boolean,
-  { launchOptions, permissionMode, fellBackToAsk }: ReusableBotChatOptions
+  reusable: (chatId: string, newChatId?: string) => boolean,
+  { launchOptions, permissionMode, fellBackToAsk }: ReusableBotChatOptions,
+  newChatId?: string
 ): string | null {
-  const expected = launchOptions(bot)
+  // A retry keeps its reserved chat's model even if the bot defaults changed.
+  const expected = newChatId ? null : launchOptions(bot)
   const expectedPermissionMode = permissionMode(bot)
   return (
     chats.find((c) => {
@@ -133,8 +140,8 @@ export function findReusableEmptyBotChat(
         reusablePermissionMode(expectedPermissionMode, record.permissionMode, () =>
           fellBackToAsk(c.chatId)
         ) &&
-        botLaunchOptionsMatch(bot.agent, record.options, expected) &&
-        reusable(c.chatId)
+        (expected === null || botLaunchOptionsMatch(bot.agent, record.options, expected)) &&
+        reusable(c.chatId, newChatId)
       )
     })?.chatId ?? null
   )

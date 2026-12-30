@@ -9,9 +9,9 @@ import {
 } from '@/components/bots/workspaces/use-worktree-bot'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBots, useBotsEnabled } from '@/lib/bot-catalog'
-import type { Worktree } from '../../../../../../shared/worktree/types'
-import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces/folder-workspace-types'
-import { isTopLevelBotWorkspace } from '../../../../../../shared/bots/workspaces/bot-homes'
+import type { Worktree } from '#shared/worktree/types'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import { isTopLevelBotWorkspace } from '#shared/bots/workspaces/bot-homes'
 
 const NO_FOLDERS: readonly FolderWorkspace[] = []
 

@@ -1,18 +1,14 @@
 import type {
   BrowserPagePromptRequest,
-  BrowserPagePromptResult,
   BrowserStreamedPagePromptKind
-} from '../../../../../shared/browser/prompts/browser-page-prompt'
+} from '#shared/browser/prompts/browser-page-prompt'
 import {
   RemoteBrowserJavaScriptDialog,
   type RemoteBrowserDialogPage,
   type RemoteBrowserJavaScriptDialogAsk
 } from './remote-browser-javascript-dialog'
 import type { RemoteBrowserRpcCall } from './remote-browser-page-session'
-import type {
-  BrowserFileChooserAnswerResult,
-  BrowserFileChooserRequest
-} from '../../../../../shared/browser/runtime/runtime-browser-contracts'
+import type { BrowserFileChooserRequest } from '#shared/browser/runtime/runtime-browser-contracts'
 
 type StreamedPagePromptRequest = BrowserPagePromptRequest<BrowserStreamedPagePromptKind>
 
@@ -61,7 +57,7 @@ export class RemoteBrowserPagePrompts {
   /** This window's input opened the page's file picker: pick here, upload, then hand the files to the page. */
   chooseFiles(request: BrowserFileChooserRequest, page: RemoteBrowserDialogPage): void {
     const answer = (files: string[] | null) =>
-      this.deps.callRpc<{ result: BrowserFileChooserAnswerResult }>(
+      this.deps.callRpc(
         page.target,
         'browser.fileChooserAnswer',
         { requestId: request.requestId, files },
@@ -101,7 +97,7 @@ export class RemoteBrowserPagePrompts {
     request: StreamedPagePromptRequest,
     answer: unknown
   ): Promise<void> {
-    const { result } = await this.deps.callRpc<{ result: BrowserPagePromptResult }>(
+    const { result } = await this.deps.callRpc(
       target,
       'browser.pagePromptAnswer',
       { requestId: request.requestId, answer },

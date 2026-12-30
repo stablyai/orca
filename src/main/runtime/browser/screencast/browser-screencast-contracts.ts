@@ -18,14 +18,17 @@ export type BrowserScreencastParams = {
   quality?: number
   maxWidth?: number
   maxHeight?: number
+  maxStillFrameBytes?: number
   viewportWidth?: number
   viewportHeight?: number
   deviceScaleFactor?: number
   mobile?: boolean
+  fitMobileViewport?: boolean
   everyNthFrame?: number
   minFrameIntervalMs?: number
   // The viewer acks frames with browser.screencast.ack; `ready` echoes `frameAck: true`.
   frameAck?: 1
+  positionedWheel?: 1
   // Dedicated viewer sockets opt into binary Ack and UpdateViewport control frames; `ready` echoes `binaryControl: true`.
   binaryControl?: 1
   // The viewer draws the page's cursor and link bubble: `ready.pointer`, then `pointer` events.
@@ -89,7 +92,8 @@ export type ActiveBrowserScreencastLane = {
   opened: Promise<BrowserScreencastLane>
   subscriptionIds: Set<string>
   appliedBudget: BrowserScreencastFrameBudget
-  lastFrame: Uint8Array<ArrayBufferLike> | null
+  budgetUpdate?: Promise<void>
+  lastFrame: { bytes: Uint8Array<ArrayBufferLike>; stillImageBytes: number } | null
 }
 
 export type ActiveBrowserScreencastPage = {

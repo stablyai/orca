@@ -1,5 +1,5 @@
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import React, { useMemo } from 'react'
+import React, { useMemo, type RefObject } from 'react'
 import { CircleDot, ExternalLink, GitPullRequest, LoaderCircle, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -17,14 +17,17 @@ import { useProjectItemDetails } from './use-project-item-details'
 import { useProjectItemBodyEdit, useProjectItemTitleEdit } from './use-project-item-text-edit'
 import { ProjectItemDescription } from './ProjectItemDescription'
 import { ProjectItemTitle } from './ProjectItemTitle'
+import { useCountUnsavedEdit } from './use-count-unsaved-edit'
 
 export function SlugDialogBody({
   projectOrigin,
   sourceTarget,
+  unsavedEditsRef,
   onClose
 }: {
   projectOrigin: GitHubItemDialogProjectOrigin
   sourceTarget: RuntimeClientTarget
+  unsavedEditsRef: RefObject<number>
   onClose: () => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -59,6 +62,7 @@ export function SlugDialogBody({
 
   const body = details?.body ?? ''
   const bodyEdit = useProjectItemBodyEdit({ body, row, cacheKey, setDetails })
+  useCountUnsavedEdit(bodyEdit.editing && bodyEdit.draft !== body, unsavedEditsRef)
 
   const labels = row?.content.labels.map((l) => l.name) ?? []
   const assignees = row?.content.assignees.map((u) => u.login) ?? []
@@ -180,15 +184,13 @@ export function SlugDialogBody({
                 host={host}
                 comments={details.comments}
                 sourceTarget={sourceTarget}
+                unsavedEditsRef={unsavedEditsRef}
                 onChange={(update) =>
                   setDetails((d) => (d ? { ...d, comments: update(d.comments) } : d))
                 }
               />
               <NewCommentForm
-                owner={owner}
-                repo={repo}
-                host={host}
-                number={number}
+                projectOrigin={projectOrigin}
                 sourceTarget={sourceTarget}
                 onAdded={(c) => setDetails((d) => (d ? { ...d, comments: [...d.comments, c] } : d))}
               />

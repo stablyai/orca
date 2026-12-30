@@ -55,7 +55,7 @@ export class BackendAdoptedPtys {
     }
     const { parts } = this.runtime
     const { windowOwnership } = parts.window
-    const pty = this.runtime.ptyRecordOf(id)
+    const pty = this.runtime.parts.records.ptyRecordOf(id)
     const live =
       pty?.connected &&
       pty.connectionId === null &&

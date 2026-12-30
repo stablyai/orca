@@ -4,11 +4,11 @@ import type { AppState } from '@/store/types'
 import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { useAppStoreWithHostStatusesWhen } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
-import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces/folder-workspace-types'
-import type { Worktree } from '../../../../../../shared/worktree/types'
-import { getFolderWorkspaceWorktree } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
-import { isThreadHomeRequestOrGroup } from '../../../../../../shared/folder-workspaces/thread-home'
-import { worktreeWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import type { Worktree } from '#shared/worktree/types'
+import { getFolderWorkspaceWorktree } from '#shared/folder-workspaces/folder-workspace-worktree'
+import { isThreadHomeRequestOrGroup } from '#shared/folder-workspaces/thread-home'
+import { worktreeWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { getEligibleFolderParents, storeAcceptsFolderParentIn } from './worktree-parent-candidates'
 
 const NO_FOLDER_PARENTS: Worktree[] = []
@@ -22,7 +22,9 @@ function eligibleFolderParents(
   return folderWorkspaces?.length
     ? getEligibleFolderParents({
         child,
-        folderRows: folderWorkspaces.map((folder) => getFolderWorkspaceWorktree(folder)),
+        folderRows: folderWorkspaces
+          .filter(({ projectGroupId }) => !isThreadHomeRequestOrGroup(projectGroupId))
+          .map((folder) => getFolderWorkspaceWorktree(folder)),
         currentParentWorkspaceKey,
         storeAcceptsFolderParent: storeAcceptsFolderParentIn(runtimeStatusByEnvironmentId)
       })
@@ -37,10 +39,7 @@ export function getDropFolderParentsInState(
   statuses: RuntimeStatuses,
   child: Worktree
 ): Worktree[] {
-  // "No project" cards nest nothing, so a drop there would save a parent the list never shows.
-  const folders = selectFolderWorkspaces(state)?.filter(
-    ({ projectGroupId }) => !isThreadHomeRequestOrGroup(projectGroupId)
-  )
+  const folders = selectFolderWorkspaces(state)
   return eligibleFolderParents(child, folders, undefined, statuses)
 }
 

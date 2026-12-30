@@ -20,7 +20,7 @@ export function agentSessionTextAppendRequest(advertises: {
 /** A growing reply, or with `toolOutputAppend` a tool call's output head, sent as only its new text:
  *  that text is empty on the wire, and the reader restores it as the text it holds for the item
  *  (`from` long) followed by `text`. */
-export type AgentSessionTextAppendItem = AgentJournalRenderItem & {
+type AgentSessionTextAppendItem = AgentJournalRenderItem & {
   textAppend: { from: number; text: string }
 }
 

@@ -5,18 +5,20 @@ import {
   currentWindowKey,
   getWindowOwnershipSnapshot,
   isTabWindow,
+  isWorkspaceOwnedByThisWindow,
   subscribeWindowOwnershipSnapshot,
   workspaceRefForRenderer
 } from '@/lib/workspace/ownership/window-ownership-client'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   MAIN_WINDOW_KEY,
-  type WindowOwnershipSnapshot
-} from '../../../../../shared/window-ownership/window-claims'
-import type { PublishedWorkspaceLayout } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
+  type WindowOwnershipSnapshot,
+  type WindowWorkspaceRef
+} from '#shared/window-ownership/window-claims'
+import type { PublishedWorkspaceLayout } from '#shared/workspace-layout/published-layout/workspace-layout-published'
 import { pairedServerMirrors } from './paired-server-workspace'
 
 type HeldWorkspacesStore = {
@@ -26,6 +28,16 @@ type HeldWorkspacesStore = {
 
 // Local workspaces that arrived via an ownership transfer draw immediately on return instead of waiting for a click.
 const ownershipArrivedKeys = new Set<string>()
+
+/** A tab moved into an unopened workspace shows it awake at once: the next frame draws it. */
+export function drawWorkspaceFromNextFrame(ref: WindowWorkspaceRef): void {
+  if (
+    ref.hostId === LOCAL_EXECUTION_HOST_ID &&
+    isWorkspaceOwnedByThisWindow(ref.workspaceKey, ref.hostId)
+  ) {
+    ownershipArrivedKeys.add(ref.workspaceKey)
+  }
+}
 
 export function clearOwnershipArrivedWorkspaces(keys: Iterable<string>): void {
   for (const key of keys) {

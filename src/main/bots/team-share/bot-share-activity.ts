@@ -21,7 +21,7 @@ export async function readBotShareActivity(
   scope: BotShareCallerScope,
   base: BotActivityHost = runtimeBotActivityHost(runtime)
 ): Promise<BotActivityRead> {
-  const bot = runtime.bots.list().find((entry) => entry.id === scope.botId)
+  const bot = runtime.parts.bots.records.list().find((entry) => entry.id === scope.botId)
   if (!bot) {
     throw new Error('bot_not_found')
   }

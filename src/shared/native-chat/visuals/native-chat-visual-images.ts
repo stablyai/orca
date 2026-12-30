@@ -1,5 +1,7 @@
 // Local images a visual names by path: where the page names them, and the page with them filled in.
 
+import { NATIVE_CHAT_VISUAL_IMAGE_EXTENSION } from './native-chat-visual-image-extension'
+
 /** Apart from the 512 KiB page: per image, per page, and distinct images per page. */
 export const NATIVE_CHAT_VISUAL_IMAGE_MAX_BYTES = 8 * 1024 * 1024
 export const NATIVE_CHAT_VISUAL_IMAGES_MAX_BYTES = 16 * 1024 * 1024
@@ -8,7 +10,6 @@ export const NATIVE_CHAT_VISUAL_IMAGES_MAX_COUNT = 32
 const MAX_REFS = 256
 const SRC_MAX_LENGTH = 1024
 
-const IMAGE_PATH = /\.(?:png|jpe?g|gif|webp|avif|bmp|svg)$/i
 // Segments never start with `.` or space (blocking `..` and hidden dirs); no `?` or leading `#` so `#icon.svg` stays a fragment while `C#/plot.png` works.
 const RELATIVE_PATH = /^(?:\.\/)?[^\s./\\:#?][^/\\:?]*(?:\/[^\s./\\:?][^/\\:?]*)*$/
 // Attributes whose value is a URL the page draws; others (alt, title, data) may mention a file without showing it.
@@ -36,7 +37,7 @@ const ABSOLUTE_LOCAL_IMAGE = /^(?:file:\/\/|[A-Za-z]:[\\/]|\/(?!\/))/i
 /** A local image path a page may name: absolute, `file:`, Windows drive, or relative inside the chat's folder. */
 export function isLocalNativeChatVisualImagePath(path: string): boolean {
   const validShape = Boolean(path) && !path.includes('?') && !HAS_PARENT_SEGMENT.test(path)
-  if (!validShape || !IMAGE_PATH.test(path)) {
+  if (!validShape || !NATIVE_CHAT_VISUAL_IMAGE_EXTENSION.test(path)) {
     return false
   }
   return ABSOLUTE_LOCAL_IMAGE.test(path) || RELATIVE_PATH.test(path)
@@ -242,7 +243,9 @@ function escapeXml(text: string): string {
 }
 
 function displayName(src: string): string {
-  const bare = IMAGE_PATH.test(src) ? src : stripNativeChatVisualImageQuery(src) || src
+  const bare = NATIVE_CHAT_VISUAL_IMAGE_EXTENSION.test(src)
+    ? src
+    : stripNativeChatVisualImageQuery(src) || src
   // By code point, so an emoji is never split.
   const name = Array.from(bare.split(/[\\/]/).pop() ?? bare)
   return name.length > 40

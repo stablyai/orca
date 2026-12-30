@@ -6,6 +6,7 @@ import {
   SIDEBAR_SECTIONS_INTRO_BLOCKERS,
   sidebarSectionsIntroDue
 } from '@/components/sidebar/sections-intro/sidebar-sections-intro-due'
+import { useUnifiedIntroShowing } from '@/components/sidebar/unified-intro/launcher-intro'
 import { readBots, useBotsEnabled, useBotWorkIntros } from '@/lib/bot-catalog'
 import { botHostTarget } from '@/lib/bot-hosts'
 import { openBotWorkSettings } from '@/lib/bots/settings/bot-settings-open'
@@ -34,11 +35,21 @@ function saveIntro(hostId: ExecutionHostId, botWorkIntro: BotWorkIntro): void {
   )
 }
 
-/** The one-time card on how bots work, after every other notice; mounted once in the main window. */
-export function BotWorkIntroHost({ onboarded }: { onboarded: boolean }): React.JSX.Element | null {
+/** The one-time card on how bots work; mounted once in the main window. It opens after the notices
+ *  already there or due, and stays when a later one joins it. */
+export function BotWorkIntroHost({
+  onboarded,
+  noticeDue
+}: {
+  onboarded: boolean
+  /** Another card is about to open in the stack. */
+  noticeDue: boolean
+}): React.JSX.Element | null {
   const intros = useBotWorkIntros()
   const [closed, setClosed] = useState(false)
+  const [hadTurn, setHadTurn] = useState(false)
   const stackOccupied = useNotificationCardStackOccupied()
+  const unifiedIntro = useUnifiedIntroShowing()
   const blocked = useAppStoreFields(
     [...SIDEBAR_SECTIONS_INTRO_BLOCKERS, 'settings'],
     (state) =>
@@ -49,6 +60,7 @@ export function BotWorkIntroHost({ onboarded }: { onboarded: boolean }): React.J
   const botsEnabled = useBotsEnabled()
   // Kept from before the others take the card over, so it stays the computer that had it.
   const cardHost = useRef<ExecutionHostId>(undefined)
+  const openingSettings = useRef(false)
   // Said on one computer, it isn't said again on the person's others.
   useEffect(() => {
     if (cardHost.current === undefined) {
@@ -61,7 +73,18 @@ export function BotWorkIntroHost({ onboarded }: { onboarded: boolean }): React.J
     }
   }, [intros])
   const due = mergeBotWorkIntros(intros).card && botsEnabled && !isPairedWebClientWindow()
-  if (!due || closed || !onboarded || blocked || stackOccupied) {
+  // Once open, the card itself occupies the stack.
+  const open =
+    due &&
+    !closed &&
+    onboarded &&
+    !unifiedIntro &&
+    !blocked &&
+    (hadTurn || !(noticeDue || stackOccupied))
+  if (open && !hadTurn) {
+    setHadTurn(true)
+  }
+  if (!open) {
     return null
   }
   const close = (): void => {
@@ -70,15 +93,26 @@ export function BotWorkIntroHost({ onboarded }: { onboarded: boolean }): React.J
       saveIntro(hostId, [...BOT_WORK_TOPICS])
     }
   }
+  // Staying on a bot page that asked first keeps the card.
+  const openSettings = (): void => {
+    // A second click would ask the page's question twice.
+    if (openingSettings.current) {
+      return
+    }
+    openingSettings.current = true
+    void openBotWorkSettings(cardHost.current ?? LOCAL_EXECUTION_HOST_ID)
+      .then((left) => {
+        if (left) {
+          close()
+        }
+      })
+      .finally(() => {
+        openingSettings.current = false
+      })
+  }
   return (
     <Suspense fallback={null}>
-      <BotWorkIntroCard
-        onKeep={close}
-        onOpenSettings={() => {
-          close()
-          openBotWorkSettings(cardHost.current ?? LOCAL_EXECUTION_HOST_ID)
-        }}
-      />
+      <BotWorkIntroCard onDismiss={close} onOpenSettings={openSettings} />
     </Suspense>
   )
 }

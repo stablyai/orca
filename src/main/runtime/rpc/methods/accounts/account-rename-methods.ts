@@ -11,7 +11,7 @@ export const ACCOUNT_RENAME_METHODS = [
     callers: { phone: 'paired-desktop', teammate: 'refused' },
     params: RenameAccountParams,
     handler: async (params, { runtime }): Promise<RpcResultByMethod['accounts.renameClaude']> =>
-      runtime.renameManagedAccount('claude', params.accountId, params.displayName)
+      runtime.parts.host.accounts.renameAccount('claude', params.accountId, params.displayName)
   }),
   defineMethod({
     name: 'accounts.renameCodex',
@@ -20,6 +20,6 @@ export const ACCOUNT_RENAME_METHODS = [
     callers: { phone: 'paired-desktop', teammate: 'refused' },
     params: RenameAccountParams,
     handler: async (params, { runtime }): Promise<RpcResultByMethod['accounts.renameCodex']> =>
-      runtime.renameManagedAccount('codex', params.accountId, params.displayName)
+      runtime.parts.host.accounts.renameAccount('codex', params.accountId, params.displayName)
   })
 ]

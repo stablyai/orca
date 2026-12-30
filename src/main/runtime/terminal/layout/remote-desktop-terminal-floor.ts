@@ -1,5 +1,5 @@
-import { isTerminalPreviewClient } from '../../../../shared/terminal/replay/terminal-preview'
-import { clampTerminalViewport } from '../../../../shared/terminal/viewport/terminal-viewport'
+import { isTerminalPreviewClient } from '#shared/terminal/replay/terminal-preview'
+import { clampTerminalViewport } from '#shared/terminal/viewport/terminal-viewport'
 
 type Viewport = { cols: number; rows: number }
 type Viewer = Viewport & { clientId: string; activity: number }

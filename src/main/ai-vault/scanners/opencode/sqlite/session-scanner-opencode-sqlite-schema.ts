@@ -1,5 +1,5 @@
 import type SyncDatabase from '../../../../sqlite/sync-database'
-import { columnExists, tableExists } from '../../../../opencode-usage/schema-helpers'
+import { columnExists, tableExists } from '../../../../sqlite/sqlite-schema-probes'
 
 // Centralize schema probes so readers tolerate release differences without inconsistent partial guards.
 

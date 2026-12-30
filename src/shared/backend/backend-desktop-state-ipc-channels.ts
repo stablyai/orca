@@ -1,17 +1,11 @@
 /** Desktop profile-state IPC channels forwarded to the backend utility process. */
 
-import type { PureClientDesktopOverlayPatch } from '../workspace-session/pure-client-desktop-overlay'
-
-/** A retry or folded edit can leave a removal without the draft that identified its owner. */
-export type BackendDesktopOverlayPatch = PureClientDesktopOverlayPatch & {
-  readonly draftsRemovedHere?: readonly string[]
-}
-
 export const BACKEND_SESSION_IPC_INVOKE_CHANNELS = [
   'session:get',
   'session:set',
   'session:patch',
   'session:patch-entries',
+  'session:edit-browser-history',
   'session:flush',
   'session:list-host-ids',
   'session:list-pure-client-frozen',
@@ -69,7 +63,6 @@ export const BACKEND_DESKTOP_STATE_IPC_INVOKE_CHANNELS = [
 
 export const BACKEND_DESKTOP_STATE_HOST_SEND_CHANNELS = [
   'agentHooks:changed',
-  'session:pure-client-frozen-changed',
   'settings:changed',
   'settings:file-status-changed',
   'ui:stateChanged'

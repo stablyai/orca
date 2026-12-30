@@ -1,16 +1,6 @@
-import { backendWindowKeys } from './backend-window-host'
-import { serverSubscriptionControls } from '../ipc/runtime-environments/subscriptions/runtime-environment-binary-payload'
-import type { BackendDocumentDirect } from './backend-document-peers'
-import type { BackendDocumentSenderLifecycle } from './backend-document-sender-lifecycle'
-import { BackendDocumentDelivery, serverStreamEndpoint } from './backend-document-delivery'
-import type { Store } from '../persistence/loading-store/store'
-import type { OrcaRuntimeService } from '../runtime/orca-runtime'
-import {
-  openServerSubscription,
-  serverSubscriptionDependencies
-} from '../ipc/runtime-environments/subscriptions/runtime-environment-subscription-handlers'
-
+import { BACKEND_SAVED_SERVERS_ENABLED } from '#shared/backend/backend-ssh-ipc-channels'
 import { BACKEND_SYSTEM_UNLOCK_NOTIFY_CHANNEL } from '#shared/backend/backend-control-lane'
+import { setDesktopAppProcessCheck } from '../browser/network/tunnels/remote-browser-socks-client-owner'
 import { hasLiveFullWindowOrFallback } from '../host/full-window-broadcast-port'
 import { quitTeardownStartGate } from '../host/quit-teardown-start-gate'
 import { retryConnectionsNow } from '../ipc/runtime-environments/connectivity/runtime-environment-retry'
@@ -20,11 +10,12 @@ import { submitCredential } from '../ipc/ssh/ssh-passphrase'
 import { beginSshShutdown } from '../ipc/ssh/ssh-shutdown-drain'
 import { setNodeDistMirrorSettingReader } from '../node-runtime/node-dist-mirror-setting'
 import { stopOrcadAutomationScheduler } from '../orcad/host-runtime/orcad-automations'
-import { installDesktopServerLayouts } from '../startup/runtime-startup/desktop-server-layouts'
+import { installOrcadMigrationSettledServerDrafts } from '../persistence/migrating-orcad-catalog/retained-source/orcad-migration-source-retention'
 import {
   invalidateRuntimeEnvironmentTransport,
   startBackendSavedRuntimeEnvironments
 } from '../runtime/environments/saved-runtime-environments'
+import { retireRemoteRuntimeTransports } from '../runtime/environments/connections/runtime-environment-transport-retirement'
 import { setRemovedServerStorageRetirement } from '../runtime/environments/catalog/runtime-environment-removal-cleanup'
 import { registerSavedServerCalls } from '../ipc/runtime-environments/connectivity/runtime-environment-connectivity-handlers'
 import { resolveBackendSenderWindow } from './backend-core-ipc-host'
@@ -38,7 +29,7 @@ import { sendBackendHostPush } from './backend-window-broadcast'
 
 type BackendSshOptions = Pick<
   RegisterBackendIpcRowsOptions,
-  'runtime' | 'store' | 'registerCleanup' | 'userDataPath' | 'coreIpcHost' | 'hostSend' | 'callHost'
+  'runtime' | 'store' | 'coreIpcHost' | 'hostSend' | 'callHost'
 > & {
   onLaunchHoldsReady: () => void
   abortSignal: AbortSignal
@@ -69,16 +60,15 @@ async function initializeBackendSsh(options: BackendSshOptions): Promise<void> {
   abortSignal.throwIfAborted()
   const hasDocument = () => hasLiveFullWindowOrFallback(null)
   let stopResume: (() => void) | undefined
+  if (process.platform === 'win32') {
+    setDesktopAppProcessCheck(
+      async (pid) => (await callHost({ op: 'isOwnAppProcess', pid })) === true
+    )
+    abortSignal.addEventListener('abort', () => setDesktopAppProcessCheck(null), { once: true })
+  }
   setNodeDistMirrorSettingReader(() => store.getSettings().nodeDistMirrorUrl)
-  installDesktopServerLayouts(
-    runtime,
-    store,
-    options.userDataPath,
-    options.registerCleanup,
-    () => backendWindowKeys(runtime),
-    (environmentId, frozen) => {
-      void hostSend(null, 'session:pure-client-frozen-changed', [{ environmentId, frozen }])
-    }
+  installOrcadMigrationSettledServerDrafts(
+    runtime.parts.layout.remoteServerLayouts.partitions.overlay
   )
   setSshDesktopHost({
     hasDocument,
@@ -90,7 +80,9 @@ async function initializeBackendSsh(options: BackendSshOptions): Promise<void> {
       return true
     },
     loadRuntimeTransports: async () => ({
-      invalidateRuntimeEnvironmentTransport
+      invalidateRuntimeEnvironmentTransport: BACKEND_SAVED_SERVERS_ENABLED
+        ? invalidateRuntimeEnvironmentTransport
+        : retireRemoteRuntimeTransports
     }),
     reposChanged: () => runtime.parts.events.notifyReposChanged(),
     onHostResume(listener) {
@@ -130,6 +122,10 @@ async function initializeBackendSsh(options: BackendSshOptions): Promise<void> {
   })
   registerSshBrowseHandler(registrar, () => connectionManager)
   registrar.handle('runtimeEnvironments:retryConnectionsNow', retryConnectionsNow)
+  if (!BACKEND_SAVED_SERVERS_ENABLED) {
+    await started
+    return
+  }
   setRemovedServerStorageRetirement((environmentId, retiring) => {
     void retiring
       .catch(() => {})
@@ -144,7 +140,7 @@ async function initializeBackendSsh(options: BackendSshOptions): Promise<void> {
       ipc: registrar,
       isHostWindowDocument: (event) => resolveBackendSenderWindow(event.sender) !== null
     },
-    () => runtime.getConnectorCloud()?.knownAccount() ?? null
+    () => runtime.parts.bots.getConnectorCloud()?.knownAccount() ?? null
   )
   await Promise.all([
     started,
@@ -153,95 +149,8 @@ async function initializeBackendSsh(options: BackendSshOptions): Promise<void> {
       () => {
         void sendBackendHostPush(hostSend, null, RUNTIME_ENVIRONMENT_CATALOG_CHANGED_CHANNEL, [])
       },
-      started.then(() => abortSignal.throwIfAborted())
+      started.then(() => abortSignal.throwIfAborted()),
+      runtime.parts.bots.getConnectorCloud()
     )
   ])
-}
-
-function hasSubscriptionId(args: unknown): args is { subscriptionId: string } {
-  return (
-    !!args &&
-    typeof args === 'object' &&
-    'subscriptionId' in args &&
-    typeof args.subscriptionId === 'string' &&
-    args.subscriptionId.length > 0
-  )
-}
-
-export function withServerStreams(
-  direct: Required<BackendDocumentDirect>,
-  pages: BackendDocumentSenderLifecycle,
-  runtime: OrcaRuntimeService,
-  store: Store
-): Required<BackendDocumentDirect> {
-  const deps = serverSubscriptionDependencies(store, (id) =>
-    runtime.parts.layout.remoteServerLayouts.isPureClientOrFrozen(id)
-  )
-  const controls = serverSubscriptionControls(deps)
-  return {
-    ...direct,
-    onAdmit(binding, send) {
-      const delivery =
-        process.parentPort && binding.trust === 'full'
-          ? new BackendDocumentDelivery(send)
-          : undefined
-      if (pages.admit(binding, delivery)) {
-        direct.onAdmit(binding, delivery?.send ?? send)
-      }
-    },
-    onRetire(binding, reason) {
-      direct.onRetire(binding, reason)
-      pages.retire(binding)
-    },
-    onStream(binding, frame) {
-      if (frame.t === 'receipt') {
-        pages.delivery(binding)?.confirm(frame.p)
-      } else if (frame.t === 'server') {
-        const delivery = pages.delivery(binding)
-        const args = frame.p
-        if (!delivery || !hasSubscriptionId(args)) {
-          return
-        }
-        if (frame.c === 'runtimeEnvironments:unsubscribe') {
-          controls.unsubscribe(delivery.hostId, args.subscriptionId)
-        } else {
-          controls.sendBinaryToOwnedSubscription(delivery.hostId, args)
-        }
-      } else {
-        direct.onStream(binding, frame)
-      }
-    },
-    async invoke(binding, method, args, signal) {
-      if (!method.startsWith('runtimeEnvironments:')) {
-        return direct.invoke(binding, method, args, signal)
-      }
-      const delivery = pages.delivery(binding)
-      if (!delivery || signal.aborted || !hasSubscriptionId(args)) {
-        throw new Error('Server stream is unavailable.')
-      }
-      if (method === 'runtimeEnvironments:sendSubscriptionBinary') {
-        return controls.sendBinaryToOwnedSubscription(delivery.hostId, args)
-      }
-      if (
-        !('selector' in args) ||
-        typeof args.selector !== 'string' ||
-        !('method' in args) ||
-        typeof args.method !== 'string'
-      ) {
-        throw new Error('Invalid server subscription.')
-      }
-      const document = serverStreamEndpoint(delivery, args.subscriptionId)
-      return openServerSubscription(
-        deps,
-        document,
-        {
-          ...args,
-          subscriptionId: args.subscriptionId,
-          selector: args.selector,
-          method: args.method
-        },
-        () => binding.trust === 'full' && pages.delivery(binding) === delivery
-      )
-    }
-  }
 }

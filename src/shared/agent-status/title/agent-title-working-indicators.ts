@@ -23,6 +23,11 @@ export function clearWorkingIndicators(title: string): string {
   cleaned = cleaned.replace(GEMINI_SILENT_WORKING, '')
   cleaned = cleaned.replace(BRAILLE_SPINNER_RE, '')
   cleaned = cleaned.replace(QUARTER_CIRCLE_SPINNER_RE, '')
+  // Without its spinner the title can lead with the marker and would read as working again.
+  const clearedStrippedPiStateMarker = clearPiStateWorkingMarker(cleaned)
+  if (clearedStrippedPiStateMarker) {
+    return clearedStrippedPiStateMarker.trim()
+  }
   if (cleaned.startsWith('. ')) {
     cleaned = cleaned.slice(2)
   }

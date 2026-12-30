@@ -1,4 +1,4 @@
-export type MobileHistoryScreenView<Row> =
+type MobileHistoryScreenView<Row> =
   | { kind: 'error'; message: string }
   | { kind: 'waiting' }
   | { kind: 'loading' }

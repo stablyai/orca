@@ -29,6 +29,11 @@ export function useNativeChatComposerMarkdown(editor: Editor | null): React.JSX.
     <NativeChatCodeLanguagePicker
       request={request}
       onClose={() => setRequest(null)}
+      onEscape={() => {
+        if (editor && !isNativeChatComposerEditorDisposed(editor)) {
+          editor.commands.focus()
+        }
+      }}
       onPick={(language) => {
         if (editor && request && !isNativeChatComposerEditorDisposed(editor)) {
           setComposerCodeLanguage(editor, request, language)

@@ -112,6 +112,57 @@ export function BotChatRowEnd({
   )
 }
 
+export const CHAT_NOTE = 'px-2 pt-1 text-2xs text-muted-foreground [overflow-wrap:anywhere]'
+
+// Capture focus before the retry leaves, then find this bot's rows after React commits the read.
+function sidebarRetryRef(button: HTMLButtonElement | null): (() => void) | undefined {
+  if (!button) {
+    return
+  }
+  return () => {
+    if (!button.matches(':focus-visible')) {
+      return
+    }
+    const entry = button.closest('[data-bot-sidebar-entry]')
+    queueMicrotask(() => {
+      if (!entry?.isConnected || document.activeElement !== document.body) {
+        return
+      }
+      const rows = [...entry.querySelectorAll<HTMLElement>('[data-bot-sidebar-chat]')]
+      const target =
+        rows.at(-1) ??
+        entry
+          .querySelector('[data-worktree-title-inline-rename]')
+          ?.closest<HTMLElement>('[tabindex="0"]')
+      target?.focus()
+    })
+  }
+}
+
+/** Why this bot's chats couldn't be listed. */
+export function ChatsReadNote({
+  retry,
+  sidebar
+}: {
+  retry: () => void
+  sidebar?: boolean
+}): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <p className={cn(CHAT_NOTE, sidebar && 'pl-1')} role="status">
+      {t('bots.chats.readFailed', "Couldn't read this bot's chats.")}{' '}
+      <Button
+        ref={sidebar ? sidebarRetryRef : undefined}
+        variant="link"
+        size={sidebar ? 'inlineInherit' : 'inlineText'}
+        onClick={retry}
+      >
+        {t('bots.chats.searchRetry', 'Try again')}
+      </Button>
+    </p>
+  )
+}
+
 /** A list's paging, all in one spot on the left: "Show N more · Show fewer". */
 export function BotChatPaging({
   more,
