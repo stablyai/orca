@@ -19,6 +19,11 @@ import {
 import { AntigravityAccountService } from './native-account-service'
 import { credential, harness, refreshedWithoutIdToken } from './native-account-test-fixtures'
 
+const chatHost = vi.hoisted(() => vi.fn())
+vi.mock('../../native-chat/agent-session-wire/host/structured-agent-session-registry', () => ({
+  getStructuredAgentSessionHost: chatHost
+}))
+
 // Two saved accounts, `b` selected, and agy's keychain item rewritten since Orca last read it: a
 // read of the login that names it could raise a keychain dialog.
 async function drifted() {
@@ -132,7 +137,7 @@ privateTest(
     ]) {
       await writeFile(file(a), other)
       await expect(service.prepareProfile(a)).rejects.toThrow(/sign in/i)
-      expect(row().signedOutAt).toBeGreaterThanOrEqual(row().updatedAt)
+      expect(row().signedOutAt).toBeUndefined()
       expect(row().credentials).toBe(credential('a'))
       expect(await readFile(file(a), 'utf8')).toBe(other)
     }
@@ -183,6 +188,76 @@ privateTest('leaves first use pending until the computer login is readable', asy
   expect(row().credentials).toBe(repaired)
 })
 
+privateTest('removes only the stopped chat copies of a removed login', async () => {
+  const { a, b, dir, reopen } = await privateAccounts()
+  const service = reopen()
+  const { antigravitySessionSlotDir } = await import('../sessions/antigravity-session-store')
+  const { copyAgyLoginIntoAppDataDir } = await import('../login/agy-login-copy')
+  const records = ['stopped', 'running', 'other', 'held', 'computer'].map((sessionId) => ({
+    sessionId,
+    provider: 'antigravity',
+    launchedAccount: { accountId: `auth:oauth-business:${a}` },
+    lease: { claimStatus: sessionId === 'held' ? 'live' : 'released', handoffStage: null }
+  }))
+  const host = {
+    deps: {
+      store: {
+        listRecords: () => records,
+        getRecord: (id: string) => records.find((r) => r.sessionId === id)
+      }
+    },
+    reads: { agentRunning: (id: string) => id === 'running' },
+    serialize: (_id: string, run: () => Promise<void>) => run()
+  }
+  chatHost.mockReturnValue(host)
+  onTestFinished(() => {
+    chatHost.mockReset()
+  })
+  const login = (id: string) =>
+    join(antigravitySessionSlotDir(dir, id), ANTIGRAVITY_LEGACY_TOKEN_FILE)
+  for (const { sessionId } of records) {
+    const folder = antigravitySessionSlotDir(dir, sessionId)
+    await mkdir(folder, { recursive: true, mode: 0o700 })
+    const profile = await service.prepareProfile(sessionId === 'other' ? b : a)
+    await copyAgyLoginIntoAppDataDir(folder, dir, true, {}, profile)
+  }
+  const { AGY_NO_LOGIN_MARKER } = await import('../login/agy-stranded-login')
+  await writeFile(join(antigravitySessionSlotDir(dir, 'computer'), AGY_NO_LOGIN_MARKER), '')
+  await service.removeAccount(a)
+  await expect(readFile(login('stopped')).then(() => true)).rejects.toMatchObject({
+    code: 'ENOENT'
+  })
+  for (const id of ['running', 'held', 'other', 'computer']) {
+    expect(
+      (await readFile(login(id), 'utf8')) ===
+        (id === 'other' ? credential('b', 2) : credential('a'))
+    ).toBe(true)
+  }
+})
+
+privateTest('restores the original owner without clearing a usage sign-out', async () => {
+  const { a, h, reopen, file } = await privateAccounts()
+  const service = reopen()
+  await service.selectAccount(a)
+  await service.prepareProfile(a)
+  await writeFile(file(a), credential('other'))
+  await expect(service.prepareProfile(a)).rejects.toThrow(/sign in/i)
+  expect((await reopen().listAccounts()).activeAccountId).toBeNull()
+  await writeFile(file(a), credential('a'))
+  await reopen().prepareProfile(a)
+  expect((await service.listAccounts()).activeAccountId).toBe(a)
+
+  const vault = h.getVault()
+  const saved = vault.accounts.find((account) => account.id === a)!
+  saved.signedOutAt = saved.updatedAt
+  await h.store.write(vault)
+  await writeFile(file(a), credential('other'))
+  await expect(service.prepareProfile(a)).rejects.toThrow(/sign in/i)
+  await writeFile(file(a), credential('a'))
+  await service.prepareProfile(a)
+  expect((await service.listAccounts()).activeAccountId).toBeNull()
+})
+
 privateTest('removes only the exact row login files without following links', async () => {
   const { a, b, reopen, file, app } = await privateAccounts()
   const service = reopen()
@@ -190,11 +265,33 @@ privateTest('removes only the exact row login files without following links', as
   await service.prepareProfile(b)
   const otherSlot = join(app(a), ANTIGRAVITY_UNIFIED_TOKEN_FILE)
   await symlink(file(b), otherSlot)
+  const stage = join(app(a), '.orca-credential-switch')
+  await mkdir(join(stage, 'archive'), { recursive: true })
+  await writeFile(join(stage, 'held'), credential('a'))
+  await rename(join(stage, 'held'), join(stage, 'archive', 'conflict'))
+  await symlink(app(b), join(stage, 'link'))
+  const temp = `${file(a)}.interrupted.tmp`
+  await writeFile(temp, credential('a'))
   await service.removeAccount(a)
   await expect(readFile(file(a))).rejects.toMatchObject({ code: 'ENOENT' })
+  await expect(readFile(stage)).rejects.toMatchObject({ code: 'ENOENT' })
+  await expect(readFile(temp)).rejects.toMatchObject({ code: 'ENOENT' })
   await expect(readFile(otherSlot)).rejects.toMatchObject({ code: 'ENOENT' })
   expect(await readFile(file(b), 'utf8')).toBe(credential('b', 2))
 })
+
+privateTest(
+  'imports a newer renewable login over an access-only copy of the same account',
+  async () => {
+    const saved = refreshedWithoutIdToken(3, '')
+    const { a, h, reopen, row, file } = await privateAccounts(saved)
+    const repair = credential('a', 5)
+    h.setNative(repair)
+    await reopen().prepareProfile(a)
+    expect(row().credentials === repair).toBe(true)
+    expect((await readFile(file(a), 'utf8')) === repair).toBe(true)
+  }
+)
 
 privateTest('never trades a renewable login for a later access-only token', async () => {
   const { a, h, reopen, row, file } = await privateAccounts()
@@ -328,6 +425,36 @@ privateTest('shares model and trusted folders in the first terminal after Add', 
   await writeFile(join(shared, 'settings.json'), settings)
   expect(await readFile(join(app(a), 'settings.json'), 'utf8')).toBe(settings)
 })
+
+privateTest(
+  'skips a changed folder owner both when choosing a backup and when committing it',
+  async () => {
+    const { a, b, h, file, reopen } = await privateAccounts()
+    const { readAgySwitchBackups } = await import('./agy-quota-group')
+    const { parseAntigravityNativeCredential } =
+      await import('../credentials/native-credential-codec')
+    const { AntigravitySelectionSuperseded } =
+      await import('../credentials/native-account-selection-commit')
+    const service = reopen()
+    await service.selectAccount(a)
+    const backups = () =>
+      readAgySwitchBackups(
+        h.getVault(),
+        parseAntigravityNativeCredential,
+        new Set(),
+        0
+      )?.backups.map(({ account }) => account.id)
+    expect(backups()).toEqual([b])
+    await service.prepareProfile(b)
+    await writeFile(file(b), credential('other'))
+    await expect(service.prepareProfile(b)).rejects.toThrow(/sign in/i)
+    expect.soft(backups()).toEqual([])
+    await expect(
+      service.selectAccount(b, undefined, { source: a, prepare: async () => () => {} })
+    ).rejects.toBeInstanceOf(AntigravitySelectionSuperseded)
+    expect(h.getVault().selectedAccountId).toBe(a)
+  }
+)
 
 privateTest('finishes an automatic switch when a read queues during preparation', async () => {
   const { a, b, reopen } = await privateAccounts()
