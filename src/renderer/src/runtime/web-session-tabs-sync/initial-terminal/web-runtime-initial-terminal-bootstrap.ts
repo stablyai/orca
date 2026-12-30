@@ -67,7 +67,7 @@ export function clearWebRuntimeInitialTerminalBootstrapsForEnvironment(
   phaseByWorktreeByEnvironment.delete(environmentId)
 }
 
-export function clearAllWebRuntimeInitialTerminalBootstraps(): void {
+function clearAllWebRuntimeInitialTerminalBootstraps(): void {
   phaseByWorktreeByEnvironment.clear()
 }
 

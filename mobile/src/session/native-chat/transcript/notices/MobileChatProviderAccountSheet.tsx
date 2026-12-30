@@ -45,6 +45,7 @@ import { spacing, type } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useNow } from '../../../../hooks/use-now'
+import { failToast } from '../../../../components/feedback/fail-toast'
 
 const SYSTEM_DEFAULT_ID = ''
 
@@ -88,7 +89,7 @@ type ChatAccountHost = {
 
 /** A Claude or Codex chat's "Switch account": its agent's accounts on the paired host in a drawer,
  *  instead of the host's whole Accounts page. Other agents keep `openAccounts`. */
-export function useMobileChatProviderAccountSheet(
+function useMobileChatProviderAccountSheet(
   agent: string,
   host: ChatAccountHost,
   openAccounts: (() => void) | undefined,
@@ -216,7 +217,7 @@ function MobileChatProviderAccountSheet({
       (e: unknown) => {
         const title = t('accounts.screen.switchFailed', 'Could not switch account')
         const message = hostRpcErrorText(e, t)
-        onToast(message ? `${title}. ${message}` : title)
+        failToast(onToast, message ? `${title}. ${message}` : title)
       }
     )
   }

@@ -59,7 +59,7 @@ export type GitHubWorkItem = {
   namedBySearch?: boolean
 }
 
-export type GitHubAssignableUser = {
+type GitHubAssignableUser = {
   login: string
   name?: string | null
   avatarUrl?: string | null
@@ -162,6 +162,10 @@ export type DetailComment = {
   /** Signed addresses of its private pictures, by the address in the text. */
   bodyImageUrls?: Record<string, string>
   createdAt?: string
+  /** Written here and not yet confirmed by the computer. */
+  sending?: boolean
+  /** When this phone heard that its own comment was saved. */
+  savedAt?: number
   url?: string
   // Preserve provider tokens: GitHub sends +1/-1/etc.; GitLab may omit content.
   reactions?: Array<{

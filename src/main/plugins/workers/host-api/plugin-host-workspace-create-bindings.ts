@@ -1,7 +1,7 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
-import { PLUGIN_HOST_API } from '../../../../shared/plugins/workers/plugin-host-api'
-import { pluginWorkspaceId } from '../../../../shared/plugins/workers/plugin-host-api-workspace-methods'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { PLUGIN_HOST_API } from '#shared/plugins/workers/plugin-host-api'
+import { pluginWorkspaceId } from '#shared/plugins/workers/plugin-host-api-workspace-methods'
 import { WorktreeCreateSetupChoiceRefusedError } from '../../../runtime/workspaces/creation/worktree-create-setup-choice-refusal'
 import {
   bind,
@@ -132,7 +132,7 @@ export const PLUGIN_WORKSPACE_CREATE_HANDLERS = {
     const name =
       params.name?.trim() ||
       (
-        await import('../../../../shared/worktree/naming/worktree-name-suggestion')
+        await import('#shared/worktree/naming/worktree-name-suggestion')
       ).suggestCreatureNameForPaths(existing.map((w) => w.path))
     // Never `run`, an approved setup hash or a startup command: those approve or run repository
     // code the person has not. Absent, setup follows the project's settings and approvals.
@@ -271,7 +271,7 @@ async function withCreatedWorkspace(
   }
   const known = new Set(before.map((worktree) => worktree.id))
   const { suggestionPathBasename } =
-    await import('../../../../shared/worktree/naming/worktree-name-suggestion')
+    await import('#shared/worktree/naming/worktree-name-suggestion')
   const created = await projectWorktrees(call, project).then(
     (after) =>
       after.filter(

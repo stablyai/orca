@@ -1,4 +1,5 @@
-import { app, BrowserWindow, ipcMain } from 'electron'
+import { installServeSimControlOriginPolicy } from '../emulator/serve-sim-control-origin'
+import { app, BrowserWindow, ipcMain, session } from 'electron'
 import { normalizeComputerAwakeMode } from '../../shared/app-lifecycle/computer-awake-mode'
 import { FILESYSTEM_DOWNLOAD_CHANNELS } from '../../shared/backend/backend-filesystem-ipc-channels'
 import { hiddenKeybindingActionIds } from '../../shared/keybindings/hidden-actions'
@@ -28,14 +29,41 @@ import {
   KEYBINDINGS_IPC_CHANNELS,
   registerLazyKeybindingHandlers
 } from '../ipc/lazy-keybindings-handlers'
+import { registerFloatingWorkspacePickers } from '../ipc/app'
+import { createBackendDesktopCoreCalls } from '../ipc/runtime-client/backend-core-calls'
+import {
+  PET_IPC_CHANNELS,
+  EXPORT_IPC_CHANNELS,
+  FEEDBACK_IPC_CHANNELS,
+  registerLazyPetHandlers,
+  registerLazyExportHandlers,
+  registerLazyFeedbackHandlers
+} from '../ipc/register-core-handlers/lazy-rare-ipc-handlers'
+import {
+  GOOGLE_SETUP_IPC_CHANNELS,
+  TERMINAL_RENDER_DESYNC_EVIDENCE_IPC_CHANNELS,
+  registerLazyGoogleSetupHandlers,
+  registerLazyTerminalRenderDesyncEvidenceHandlers
+} from '../ipc/register-core-handlers/lazy-secondary-ipc-handlers'
+import {
+  CUSTOM_APP_ICON_CHANNELS,
+  SETTINGS_IMPORT_CHANNELS,
+  registerLazySettingsImportAndAppIconHandlers
+} from '../ipc/settings/lazy-settings-import-and-app-icon-ipc'
 import { registerNativeAppHandlers } from '../ipc/native-app-handlers'
 import { routeAppRestartRequest } from '../ipc/renderer-requests/app-restart-request'
 import { isFullTrustRendererSender } from '../ipc/renderer-requests/main-renderer-sender-trust'
 import {
+  COMPUTER_USE_PERMISSION_CHANNELS,
+  DIAGNOSTICS_CHANNELS,
+  registerLazyDiagnosticsHandlers,
+  registerLazyComputerUsePermissionHandlers,
   DEVELOPER_PERMISSION_CHANNELS,
   registerLazyDeveloperPermissionHandlers
 } from '../ipc/register-core-handlers/lazy-account-and-diagnostic-ipc-handlers'
 import {
+  OAUTH_LOOPBACK_IPC_CHANNELS,
+  registerLazyOauthLoopbackHandlers,
   CLI_IPC_CHANNELS,
   registerLazyCliHandlers
 } from '../ipc/register-core-handlers/lazy-setup-ipc-handlers'
@@ -65,7 +93,7 @@ export type RegisterBackendNativeIpcOptions = {
   profileUserDataPath?: string
   homePath?: string
   onQuit?: () => void
-  onBeforeRelaunch?: () => void | Promise<void>
+  onBeforeRelaunch?: (reason?: 'windows-administrator') => void | Promise<void>
   registerFirstSettingsSnapshot?: (listener: (settings: Readonly<GlobalSettings>) => void) => void
 }
 
@@ -74,10 +102,22 @@ const NATIVE_MEMORY_IPC_CHANNELS = [
   'memory:countHiddenBrowserPages'
 ] as const
 const DIRECT_NATIVE_CHANNELS = [
+  ...PET_IPC_CHANNELS,
+  ...EXPORT_IPC_CHANNELS,
+  ...FEEDBACK_IPC_CHANNELS,
+  ...GOOGLE_SETUP_IPC_CHANNELS,
+  ...TERMINAL_RENDER_DESYNC_EVIDENCE_IPC_CHANNELS,
+  ...DIAGNOSTICS_CHANNELS,
+  ...COMPUTER_USE_PERMISSION_CHANNELS,
+  ...OAUTH_LOOPBACK_IPC_CHANNELS,
+  'diagnostics:readFrameWindowState',
+  'app:pickFloatingMarkdownDocument',
+  'app:pickFloatingWorkspaceDirectory',
   'agentAwake:getStatus',
   'agentAwake:needsScreenOn',
   'app:relaunch',
   'app:restart',
+  ...(process.platform === 'win32' ? ['app:restartAsAdministrator'] : []),
   'orcaProfiles:list',
   'settings:listFonts',
   ...NATIVE_MEMORY_IPC_CHANNELS
@@ -128,6 +168,10 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
   const { nativeSettings, canonicalUserDataPath } = options
   let disposed = false
 
+  installServeSimControlOriginPolicy(
+    session.defaultSession,
+    app.isPackaged ? undefined : process.env.ELECTRON_RENDERER_URL
+  )
   registerLazyBrowserHubHandlers((hub, registrar) =>
     hub.registerBrowserHandlers(nativeSettings, registrar)
   )
@@ -234,6 +278,18 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
     }
   })
 
+  registerLazyOauthLoopbackHandlers()
+  registerLazyGoogleSetupHandlers()
+  registerLazyTerminalRenderDesyncEvidenceHandlers()
+  registerLazyFeedbackHandlers()
+  registerLazyExportHandlers()
+  registerLazyPetHandlers()
+  registerLazySettingsImportAndAppIconHandlers(nativeSettings)
+  registerFloatingWorkspacePickers(
+    createBackendDesktopCoreCalls(state.backend).trustFloatingDirectory
+  )
+  registerLazyDiagnosticsHandlers()
+  registerLazyComputerUsePermissionHandlers()
   registerLazyCliHandlers()
   registerLazyDeveloperPermissionHandlers()
   const registeredWslStubs = process.platform !== 'win32'
@@ -270,6 +326,16 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
     }
     await restartApp('renderer-request')
   })
+  if (process.platform === 'win32') {
+    ipcMain.handle('app:restartAsAdministrator', async (event) => {
+      if (!isFullTrustRendererSender(event.sender)) {
+        throw new Error('Unauthorized app:restartAsAdministrator sender')
+      }
+      const { prepareBackendAdministratorRestart } =
+        await import('./quit/windows-administrator-restart')
+      await restartApp('windows-administrator', await prepareBackendAdministratorRestart())
+    })
+  }
   ipcMain.handle('app:relaunch', async (event) => {
     if (!isFullTrustRendererSender(event.sender)) {
       throw new Error('Unauthorized app:relaunch sender')
@@ -307,6 +373,8 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
     }
     removeHandlers([
       ...DIRECT_NATIVE_CHANNELS,
+      ...SETTINGS_IMPORT_CHANNELS,
+      ...CUSTOM_APP_ICON_CHANNELS,
       ...FILESYSTEM_DOWNLOAD_CHANNELS,
       ...BROWSER_HUB_IPC_CHANNELS,
       'browser:session:clientRouteImportSources',

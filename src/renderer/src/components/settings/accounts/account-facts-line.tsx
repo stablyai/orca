@@ -41,7 +41,7 @@ export function AccountFactsLine({
     <AccountTextTooltip text={hover}>
       <span
         ref={measure}
-        className="flex h-4 min-w-0 max-w-full flex-wrap overflow-hidden text-xs text-muted-foreground @max-[460px]:col-span-full @max-[460px]:-mt-1 @max-[460px]:mb-1"
+        className="flex h-4 min-w-0 max-w-full flex-wrap overflow-hidden text-xs text-muted-foreground @max-[580px]:col-span-full @max-[580px]:justify-self-start @max-[580px]:-mt-1 @max-[580px]:mb-1"
       >
         {facts.length > 0 ? (
           <span className="flex min-w-0 max-w-full">

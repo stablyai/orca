@@ -12,7 +12,7 @@ import {
 import { findIdentifierOccurrencesInText, findDefinitionsInText } from './navigation-worker-client'
 import { MAX_PARSE_BYTES, type SymbolDefinitionSite } from './tree-sitter-runtime'
 
-export type SymbolReferenceTarget = {
+type SymbolReferenceTarget = {
   filePath: string
   relativePath: string
   line: number
@@ -21,7 +21,7 @@ export type SymbolReferenceTarget = {
   endColumn: number
 }
 
-export type ReferenceSearchHost = {
+type ReferenceSearchHost = {
   searchFiles: (options: SearchOptions, signal?: AbortSignal) => Promise<SearchResult>
   readFile: (filePath: string) => Promise<{ content: string; isBinary?: boolean } | null>
   findOccurrences?: (
@@ -36,7 +36,7 @@ export type ReferenceSearchHost = {
   ) => Promise<SymbolDefinitionSite[]>
 }
 
-export type ResolveReferencesRequest = {
+type ResolveReferencesRequest = {
   worktreePath: string
   filePath: string
   relativePath: string
@@ -48,7 +48,7 @@ export type ResolveReferencesRequest = {
 }
 
 const MAX_RIPGREP_REFERENCE_RESULTS = 300
-export const MAX_REFERENCE_FILES = 30
+const MAX_REFERENCE_FILES = 30
 const MAX_TOTAL_REFERENCES = 500
 const READ_CONCURRENCY = 6
 
