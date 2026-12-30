@@ -1,8 +1,8 @@
 import { githubRepoIdentityKey } from '#shared/github/repositories/repository-identity-key'
 import type { Repo } from '#shared/repository/repo-types'
-import { workspaceReviewCacheKeys } from '#shared/sidebar-list/feed-facts/workspace-review-facts'
 import { getGitHubItemUrlRepository } from '#shared/worktree/github-linked-item-url'
 import { isFullGitObjectId } from '../../../git/refs/resolution/commit-object-ref'
+import { canDiscoverPRFromCache } from '../../../github/pull-requests/refresh/host-pr-cache-read'
 import {
   createHostPRCache,
   readHostPRForBackfill,
@@ -114,7 +114,7 @@ async function discoverMergedPR(
   }
   // A concurrent linked or open review takes precedence over discovery.
   const cache = store.getGitHubCache().pr
-  if (workspaceReviewCacheKeys({ branch }, repo).some((key) => cache[key])) {
+  if (!canDiscoverPRFromCache({ branch }, repo, cache, Date.now())) {
     return
   }
   const key = recordHostPROutcome(store, repo, branch, outcome)

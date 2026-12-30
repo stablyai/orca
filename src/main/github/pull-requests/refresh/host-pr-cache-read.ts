@@ -1,4 +1,5 @@
 import type { PRInfo } from '#shared/github/pull-requests/pull-request-types'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
 import { buildGitHubRepoUrl } from '#shared/github/repositories/links'
 import type { PRSnapshotReply } from '#shared/github/pull-requests/refresh/pull-request-refresh-types'
 import { isRepoOnCatalogHost } from '#shared/execution-host/execution-host'
@@ -138,12 +139,25 @@ export type HostPRBackfillTargetOptions = {
   discoverBranches?: ReadonlyMap<string, string>
 }
 
+export function canDiscoverPRFromCache(
+  worktree: Pick<Worktree, 'branch'>,
+  repo: Repo,
+  prCache: PersistedState['githubCache']['pr'],
+  at: number
+): boolean {
+  return workspaceReviewCacheKeys(worktree, repo).every((key) => {
+    const entry = prCache[key]
+    return !entry || (entry.data === null && at - entry.fetchedAt >= HOST_PR_BACKFILL_TTL_MS)
+  })
+}
+
 export function eligibleHostPRBackfillTarget(
   worktree: HostPRBackfillWorktree,
   repo: Repo | undefined,
   worktreeIds: ReadonlySet<string> | null,
-  prCache?: PRCacheView<PRInfo>,
-  options?: HostPRBackfillTargetOptions
+  prCache: PersistedState['githubCache']['pr'],
+  options: HostPRBackfillTargetOptions | undefined,
+  at: number
 ): EligibleHostPRBackfillTarget | null {
   if (
     repo === undefined ||
@@ -164,13 +178,12 @@ export function eligibleHostPRBackfillTarget(
     options?.discoverBranches?.get(worktree.id) === worktree.branch &&
     worktree.branch.startsWith('refs/heads/') &&
     !worktree.suppressedGitHubPR &&
-    prCache &&
-    workspaceReviewCacheKeys(worktree, repo).every((key) => !prCache[key])
+    canDiscoverPRFromCache(worktree, repo, prCache, at)
   ) {
     return { linkedPR: null }
   }
   // Unlinked cached PRs must pin their saved repository URL so forks never match an unrelated PR number.
-  const cached = prCache ? readWorkspaceReviewPR(worktree, repo, prCache) : null
+  const cached = readWorkspaceReviewPR(worktree, repo, prCache)
   const refreshable =
     cached !== null &&
     (cached.state === 'open' ||

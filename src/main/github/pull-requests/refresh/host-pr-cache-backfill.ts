@@ -140,7 +140,8 @@ export function createHostPRCache(deps: {
         repo,
         worktreeIds,
         prCache,
-        targetOptions
+        targetOptions,
+        at
       )
       if (!repo || eligible === null) {
         continue

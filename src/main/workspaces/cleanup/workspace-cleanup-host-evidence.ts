@@ -23,6 +23,7 @@ import {
 } from '../../../shared/workspace-cleanup/workspace-cleanup-evaluation'
 import {
   HOST_PR_BACKFILL_MAX_PER_RUN,
+  canDiscoverPRFromCache,
   eligibleHostPRBackfillTarget,
   hostPRBackfillSortAt,
   isHostPRBackfillEntryFreshOrFinal,
@@ -36,7 +37,6 @@ import {
   readWorkspaceCleanupPRVerifiedAt
 } from './scan/workspace-cleanup-pr-backfill'
 import type { BotCleanupPreGitContext } from './workspace-cleanup-bot-evidence-collection'
-import { workspaceReviewCacheKeys } from '#shared/sidebar-list/feed-facts/workspace-review-facts'
 import { hasBotOrchestrationHold } from './scan/workspace-cleanup-bot-orchestration'
 import {
   isLocalBotOwnerCreated,
@@ -255,7 +255,7 @@ export async function findBotCleanupPRBackfillTargets(args: {
       policy.rules.merged.enabled &&
       policy.rules.botWorkspaces.enabled &&
       canDiscoverBotBranch(summary, meta, args.preGit) &&
-      workspaceReviewCacheKeys(summary, repo).every((key) => !prCache[key])
+      canDiscoverPRFromCache(summary, repo, prCache, args.now)
     if (
       !discover &&
       !isPotentialBotTarget &&
@@ -284,10 +284,14 @@ export async function findBotCleanupPRBackfillTargets(args: {
     if (discover) {
       discoverBranches.set(summary.worktreeId, summary.branch)
     }
-    const eligible = eligibleHostPRBackfillTarget(worktree, repo, null, prCache, {
-      includeClosedUnlinked: true,
-      discoverBranches
-    })
+    const eligible = eligibleHostPRBackfillTarget(
+      worktree,
+      repo,
+      null,
+      prCache,
+      { includeClosedUnlinked: true, discoverBranches },
+      args.now
+    )
     if (eligible === null) {
       continue
     }
