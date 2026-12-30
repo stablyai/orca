@@ -118,7 +118,9 @@ export function JiraIssueWorkspaceContent({
                 onKeyDown={(event) => {
                   if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
                     event.preventDefault()
-                    handleSaveLabels()
+                    if (!pendingFields.has('labels')) {
+                      handleSaveLabels()
+                    }
                   }
                 }}
                 placeholder={t('auto.components.JiraIssueWorkspace.0f3c07a901', 'backend, bug')}
