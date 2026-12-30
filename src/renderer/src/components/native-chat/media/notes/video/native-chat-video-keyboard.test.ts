@@ -338,6 +338,67 @@ describe('video arrow-key seeking and clamping', () => {
     expect(togglePlay).not.toHaveBeenCalled()
     expect(spaceOnButton.defaultPrevented).toBe(false)
   })
+
+  it('skips arrow seeking when focus is inside [data-native-chat-note-box] while keeping player seeking intact', () => {
+    const viewport = document.createElement('div')
+    viewport.tabIndex = 0
+    const noteBox = document.createElement('div')
+    noteBox.dataset.nativeChatNoteBox = ''
+    const discardButton = document.createElement('button')
+    discardButton.type = 'button'
+    discardButton.setAttribute('aria-label', 'Discard note 1')
+    const saveButton = document.createElement('button')
+    saveButton.type = 'button'
+    saveButton.setAttribute('aria-label', 'Save note')
+    noteBox.append(discardButton, saveButton)
+    document.body.append(viewport, noteBox)
+
+    const canMove = vi.fn(() => true)
+    const seekVideo = vi.fn(() => {
+      canMove()
+      return true
+    })
+    const togglePlay = vi.fn()
+    const options = {
+      editor: { undo: vi.fn(() => false), redo: vi.fn(() => false) },
+      annotating: true,
+      canAnnotate: true,
+      step: null,
+      startAnnotating: vi.fn(),
+      pauseForAnnotate: vi.fn(),
+      finishAnnotating: vi.fn(),
+      togglePanel: vi.fn(),
+      togglePlay,
+      seekVideo
+    }
+
+    // Repro: Tab to Discard (or Save) inside the open note box, press Right/Left, then Space
+    discardButton.focus()
+    for (const target of [discardButton, saveButton, noteBox]) {
+      for (const key of ['ArrowRight', 'ArrowLeft']) {
+        const event = makeDialogKeyEvent(key, target)
+        handleNativeChatMediaDialogKey(event, options)
+        expect(event.defaultPrevented).toBe(false)
+      }
+    }
+    expect(seekVideo).not.toHaveBeenCalled()
+    expect(canMove).not.toHaveBeenCalled()
+    expect(document.activeElement).toBe(discardButton)
+
+    // Space still activates the focused Discard button instead of resuming playback
+    const spaceOnDiscard = makeDialogKeyEvent(' ', discardButton)
+    handleNativeChatMediaDialogKey(spaceOnDiscard, options)
+    expect(togglePlay).not.toHaveBeenCalled()
+    expect(spaceOnDiscard.defaultPrevented).toBe(false)
+
+    // Outside [data-native-chat-note-box], arrow seeking still works on the video viewport
+    viewport.focus()
+    const seekRight = makeDialogKeyEvent('ArrowRight', viewport)
+    handleNativeChatMediaDialogKey(seekRight, options)
+    expect(seekVideo).toHaveBeenCalledWith('ArrowRight', false)
+    expect(canMove).toHaveBeenCalledTimes(1)
+    expect(seekRight.defaultPrevented).toBe(true)
+  })
 })
 
 describe('video note keyboard review loop', () => {

@@ -166,6 +166,10 @@ function isEditableMediaKeyboardTarget(target: EventTarget | null): boolean {
   return value === '' || value === 'true' || value === 'plaintext-only'
 }
 
+function isInsideNoteBoxTarget(target: EventTarget | null): boolean {
+  return target instanceof Element && target.closest('[data-native-chat-note-box]') !== null
+}
+
 /** Whether Enter in a note field saves and closes it (ignoring IME composition and modifiers). */
 export function shouldSubmitNativeChatNoteKeyDown(event: {
   key: string
@@ -324,7 +328,7 @@ export function handleNativeChatMediaDialogKey(
           event.preventDefault()
           go()
         }
-      } else if (seekVideo?.(event.key, event.shiftKey)) {
+      } else if (!isInsideNoteBoxTarget(event.target) && seekVideo?.(event.key, event.shiftKey)) {
         event.preventDefault()
       }
     }
