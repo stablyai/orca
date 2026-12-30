@@ -1,3 +1,4 @@
+import type { ClaudeUpdateTarget } from './continuation/journal-sql-claude-update'
 import type {
   CodexRepliesRead,
   readCodexReplies
@@ -136,6 +137,7 @@ export type JournalSqlPointRead = {
     | JournalSqlItemRead
     | JournalPublicationRead
     | JournalConsumerRead
+    | { kind: 'claude-update' }
     | JournalRequestFailureRead
 }
 
@@ -151,6 +153,7 @@ export type JournalSqlPointReadResult =
       outline: AgentSessionConversationOutline
       cache?: JournalOutlineCache
     }
+  | { kind: 'claude-update'; target: ClaudeUpdateTarget | null }
   | JournalRequestFailureResult
   | { kind: 'rewind-target'; target: JournalRewindTarget }
   | { kind: 'history-source-items'; items: AgentJournalRenderItem[] }

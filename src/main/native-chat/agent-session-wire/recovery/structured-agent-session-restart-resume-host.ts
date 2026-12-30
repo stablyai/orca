@@ -1,5 +1,7 @@
 // Listing reserves nothing; actions reserve offers and settle them as completed or failed.
 
+import { continueAfterClaudeUpdate } from './structured-agent-session-claude-update'
+import { isUsageLimitChatOpen } from './structured-agent-session-usage-limit-disposition'
 import { randomUUID } from 'node:crypto'
 import { createRestartResumeProgress } from './structured-agent-session-restart-resume-progress'
 import {
@@ -27,6 +29,7 @@ import { createRestartVerdictTracker } from './structured-agent-session-restart-
 import type { StructuredAgentSessionRestartResume } from './structured-agent-session-restart-resume-contract'
 import {
   continuationDeps,
+  RestartContinuationSupersededError,
   startStructuredAgentSessionContinuation,
   type StructuredAgentSessionContinuationHost,
   type StructuredAgentSessionContinuationOutcome
@@ -317,6 +320,24 @@ export function createStructuredAgentSessionRestartResume(
     onDismissed: dismissals.onDismissed,
     continueAfterRestart,
     onAgentStarted: withdrawal.onAgentStarted,
+    continueAfterClaudeUpdate: (id, update, retry) =>
+      continueAfterClaudeUpdate(
+        continuationHost,
+        id,
+        () =>
+          isUsageLimitChatOpen(deps.store, id) &&
+          deps.store.getRecord(id)?.provider === 'claude' &&
+          !surfaces.childWorkOpen(id),
+        update,
+        retry
+      ).catch((error) => {
+        if (!(error instanceof RestartContinuationSupersededError)) {
+          deps.logger.warn('Claude update continuation failed', {
+            sessionId: id,
+            scope: 'claude-update'
+          })
+        }
+      }),
     continueInterrupted: createInterruptedContinuation(continuationHost, readMarkers)
   }
 }

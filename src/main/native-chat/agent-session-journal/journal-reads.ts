@@ -1,3 +1,4 @@
+import type { ClaudeUpdateTarget } from './continuation/journal-sql-claude-update'
 import type { JournalRestartCut } from './history/journal-sql-restart-cut'
 import type { JournalPreviewKind } from './items/journal-preview-item-projection'
 import type {
@@ -209,6 +210,7 @@ export type AgentSessionJournalReads = {
   /** The newest presented root user prompt, excluding commands, as restart offers preview it. */
   latestPrompt(): Promise<string>
   restartProgress(cursor: AgentJournalCursor): Promise<JournalRestartProgress>
+  claudeUpdate(): Promise<ClaudeUpdateTarget | null>
   outgrownChild(input: JournalOutgrownChildRead): Promise<JournalOutgrownChild>
   executionOutputMatches(
     probe: JournalExecutionOutputProbe,

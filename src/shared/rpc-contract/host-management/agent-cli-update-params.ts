@@ -11,7 +11,16 @@ export const AgentCliUpdateCheckParams = lazyZodSchema(() =>
 )
 
 export const AgentCliUpdateRunParams = lazyZodSchema(() =>
-  z.strictObject({ agent: z.enum(AGENT_CLI_UPDATE_AGENTS) })
+  z
+    .strictObject({
+      agent: z.enum(AGENT_CLI_UPDATE_AGENTS),
+      sessionId: z.string().min(1).max(256).optional(),
+      retryMessageId: z.string().min(1).max(256).optional()
+    })
+    .refine(
+      ({ agent, sessionId, retryMessageId }) =>
+        (!sessionId || agent === 'claude') && (!retryMessageId || !!sessionId)
+    )
 )
 
 const requestId = lazyZodSchema(() => z.string().trim().min(1).max(128))

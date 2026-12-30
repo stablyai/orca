@@ -206,7 +206,7 @@ type PendingStructuredAgentSessionContinuation =
 export async function startStructuredAgentSessionContinuation(
   deps: StructuredAgentSessionContinuationDeps,
   sessionId: string,
-  marker: Pick<AgentSessionResumeMarker, 'activity'> & { accountMove?: true },
+  marker: Pick<AgentSessionResumeMarker, 'activity'> & { accountMove?: true; claudeUpdate?: true },
   continuationId: string
 ): Promise<StartedStructuredAgentSessionContinuation> {
   let started: PendingStructuredAgentSessionContinuation

@@ -22,6 +22,7 @@ export type StructuredAgentSessionRestartResumeSurfaces = {
     input: HostAccountOptions & {
       envelope: AgentSessionMutationEnvelope
       body: AgentJournalMessageItem
+      personsMessage?: true
       beforeRun?: () => void | Promise<void>
     }
   ) => Promise<AgentSessionMutationResult<AgentSessionSendResult>>
