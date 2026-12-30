@@ -1,4 +1,7 @@
-import type { GitHubWorkItem } from '../../../../../../shared/github/work-items/work-item-types'
+import {
+  getClosedIssueReason,
+  type GitHubWorkItem
+} from '../../../../../../shared/github/work-items/work-item-types'
 import type { GitHubIssueUpdate } from '../../../../../../shared/work-items/issue-mutation-types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { TaskSourceContext } from '../../../../../../shared/work-items/task-source-context'
@@ -27,6 +30,14 @@ import { cn } from '@/lib/class-names'
 import { CircleDot, ChevronDown, Copy, CheckCircle2, Ban, ChevronRight } from 'lucide-react'
 import type { TaskPageGitHubWorkItemMutationRunner } from '../mutations/task-page-github-work-item-mutation-types'
 import { TaskPageGitHubDuplicatePicker } from './DuplicatePicker'
+
+function changesCloseReason(item: GitHubWorkItem, action?: TaskPageGitHubCloseAction): boolean {
+  if (!action) {
+    return false
+  }
+  // The list does not know which issue a duplicate points to, so picking one may still change it.
+  return action.stateReason === 'duplicate' || action.stateReason !== getClosedIssueReason(item)
+}
 
 export function GHStatusCell({
   item,
@@ -80,8 +91,8 @@ export function GHStatusCell({
       if (
         statusUpdating ||
         stateMutationPending ||
-        newState === localState ||
-        item.type !== 'issue'
+        item.type !== 'issue' ||
+        (newState === localState && !changesCloseReason(item, closeAction))
       ) {
         return
       }
