@@ -254,9 +254,11 @@ function scoreQuickOpenFile(
   }
   let score = 0
   for (const { text: term, withoutSeparators } of terms) {
-    let termScore = fuzzyMatchIndexedFile(term, file)
+    const endBonus = pathEndBonus(term, file.lowerPath)
+    const searchStart = endBonus && !term.endsWith('/') ? file.lowerPath.length - term.length : 0
+    let termScore = fuzzyMatchIndexedFile(term, file, undefined, searchStart)
     if (termScore !== null) {
-      termScore -= filenameBonus(term, withoutSeparators, file) + pathEndBonus(term, file.lowerPath)
+      termScore -= filenameBonus(term, withoutSeparators, file) + endBonus
     } else if (withoutSeparators !== undefined) {
       let fallback = fuzzyMatchIndexedFile(term, file, withoutSeparators)
       // Only camel-case boundaries can make a later start succeed where the greedy scan failed.
