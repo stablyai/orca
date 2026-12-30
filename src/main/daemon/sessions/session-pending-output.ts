@@ -1,6 +1,7 @@
 import { jsonBytes, REPLY_MAX_BYTES } from '../emulation/reply-sized-snapshot'
 import type { PendingOutputRecord, TakePendingOutputResult } from '../protocol/daemon-rpc-contract'
 import type { TerminalSnapshot } from '../protocol/terminal-snapshot'
+import { trimKeptOutput } from './trimmed-pending-output'
 
 const PENDING_OUTPUT_MAX_BYTES = 2 * 1024 * 1024
 const SEGMENT_MAX_BYTES = PENDING_OUTPUT_MAX_BYTES / 2
@@ -118,11 +119,14 @@ export class SessionPendingOutputBuffer {
   private keptTail(): TakePendingOutputResult['overflowTail'] {
     const { older, newest } = this
     if (older?.base) {
-      return { base: older.base, records: [...older.records, ...newest.records] }
+      return trimKeptOutput({
+        base: older.base,
+        records: [...older.records, ...newest.records]
+      })
     }
     // A base alone holds only the visible screen, less than the daemon's own.
     return newest.base && newest.records.length > 0
-      ? { base: newest.base, records: newest.records }
+      ? trimKeptOutput({ base: newest.base, records: newest.records })
       : undefined
   }
 }

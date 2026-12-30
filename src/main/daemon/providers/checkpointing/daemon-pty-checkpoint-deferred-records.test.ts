@@ -70,13 +70,14 @@ async function spawnCoolingDownSession(cols = 80): Promise<{
   }
 }
 
-it('keeps the full history depth, each line once, when a burst overflowed the pending queue', async () => {
+it('keeps the full history depth, each line once and in its color, when a burst overflowed the pending queue', async () => {
   const session = await spawnCoolingDownSession()
 
   // Undrained output past the cap makes the daemon drop some, so the drain reports lost records.
   let burst = ''
   for (let line = 1; line <= 40_000; line += 1) {
-    burst += `${`burst-${line}-`.padEnd(78, 'x')}\r\n`
+    // Set once, long before the first line that is kept.
+    burst += `${line === 30_000 ? '\x1b[31m' : ''}${`burst-${line}-`.padEnd(78, 'x')}\r\n`
   }
   for (let at = 0; at < burst.length; at += 4_099) {
     harness.subprocess.emitData(burst.slice(at, at + 4_099))
@@ -91,6 +92,7 @@ it('keeps the full history depth, each line once, when a burst overflowed the pe
   )
   expect(lines.length).toBeGreaterThan(5_000)
   expect(lines).toEqual(lines.map((_, index) => 40_000 - lines.length + 1 + index))
+  expect(snapshot?.data).toContain(`\x1b[31mburst-${lines[0]}-`)
 })
 
 it('still saves the screen when the kept burst would not fit one reply with it', async () => {
