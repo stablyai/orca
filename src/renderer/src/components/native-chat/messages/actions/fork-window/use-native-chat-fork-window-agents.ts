@@ -26,6 +26,8 @@ export type NativeChatForkAgents = {
 
 type Found = {
   worktreeId: string
+  /** The destination runtime it was read from; a restart there answers again. */
+  runtime: string
   cli: readonly TuiAgent[]
   chat: readonly TuiAgent[]
 }
@@ -42,6 +44,9 @@ export function useNativeChatForkAgents(
   )
   const host = useHostAgentMenuSettings(hostFacts, desktopSettings, true, false)
   const disabled = (host.inherited ? desktopSettings : host.settings)?.disabledTuiAgents
+  const runtime = hostFacts
+    ? JSON.stringify([hostFacts.executionHostId, hostFacts.pairingRevision, hostFacts.runtimeId])
+    : ''
   const [found, setFound] = useState<Found | null>(null)
   useEffect(() => {
     if (!worktreeId) {
@@ -58,6 +63,7 @@ export function useNativeChatForkAgents(
         const chats = hostId ? chatProviderAgents(hostId, state.runtimeStatusByEnvironmentId) : []
         setFound({
           worktreeId,
+          runtime,
           cli: choices.detected ?? [],
           // A fork's chat is picked outright, so the agents' default surface doesn't hide one.
           chat: chats.filter(
@@ -70,13 +76,14 @@ export function useNativeChatForkAgents(
       (error: unknown) => {
         if (!abort.signal.aborted) {
           console.warn('Agent detection for a chat fork failed', error)
-          setFound({ worktreeId, cli: [], chat: [] })
+          setFound({ worktreeId, runtime, cli: [], chat: [] })
         }
       }
     )
     return () => abort.abort()
-  }, [worktreeId])
-  const current = found && found.worktreeId === worktreeId ? found : null
+  }, [worktreeId, runtime])
+  const current =
+    found && found.worktreeId === worktreeId && found.runtime === runtime ? found : null
   const others = getAgentCatalog()
     .map((agent) => agent.id)
     .filter(
