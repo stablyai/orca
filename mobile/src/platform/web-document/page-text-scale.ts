@@ -2,7 +2,7 @@ import { createListenerSet } from '../../../../src/shared/collections/listener-s
 import { pageTextZoom } from './frame-text-zoom'
 
 // Bars and menus hold up to here; iOS accessibility sizes go to 3.6.
-const MAX_PAGE_TEXT_SCALE = 1.6
+export const MAX_PAGE_TEXT_SCALE = 1.6
 
 let scale = 1
 const listeners = createListenerSet()
