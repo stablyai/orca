@@ -205,6 +205,7 @@ export function ManageSessionsSection(): React.JSX.Element {
             description: readIpcErrorDetail(err)
           }
         )
+        void refresh()
       } finally {
         mutationInFlight.current = false
         if (isMounted.current) {
