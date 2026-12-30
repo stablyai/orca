@@ -10238,7 +10238,9 @@
       "workspace": "工作区",
       "project": "项目",
       "agent": "智能体",
-      "computer": "电脑"
+      "computer": "电脑",
+      "none": "无",
+      "pullRequest": "PR"
     },
     "options": {
       "groupBy": "分组依据",
@@ -10262,7 +10264,11 @@
       "idle": "空闲",
       "results": "结果",
       "needYouCount_one": "{{count}} 个需要你",
-      "needYouCount_other": "{{count}} 个需要你"
+      "needYouCount_other": "{{count}} 个需要你",
+      "recent": "最近",
+      "noPullRequest": "无 PR",
+      "limited": "受限",
+      "stopped": "已停止"
     },
     "swipe": {
       "read": "已读",
@@ -10281,7 +10287,10 @@
       "computer": "电脑",
       "allComputers": "所有电脑",
       "show": "显示",
-      "workers": "工作者"
+      "workers": "工作者",
+      "projects": "项目",
+      "all": "全部",
+      "backToFilter": "返回筛选"
     }
   },
   "sidebar": {
@@ -10667,7 +10676,8 @@
     "emptyBody": "启动智能体后，其对话会显示在这里。",
     "segments": {
       "workspaces": "工作区"
-    }
+    },
+    "filteredTitle": "没有符合这些筛选条件的对话"
   },
   "homeWorkspaces": {
     "groupByComputer": "电脑",

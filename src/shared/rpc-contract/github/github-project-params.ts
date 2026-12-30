@@ -15,7 +15,7 @@ export const SlugAssignableUsers = lazyZodSchema(() =>
   })
 )
 
-export const ProjectOwnerType = lazyZodSchema(() => z.enum(['organization', 'user']))
+const ProjectOwnerType = lazyZodSchema(() => z.enum(['organization', 'user']))
 
 export const ProjectViewTable = lazyZodSchema(() =>
   z.object({

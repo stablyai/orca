@@ -19,7 +19,7 @@ import {
   type MobileStructuredAskSession
 } from './use-mobile-structured-async-question'
 
-export type MobileNativeChatPrompts = {
+type MobileNativeChatPrompts = {
   /** A terminal chat's approval; a structured chat's journal prompts are its own cards. */
   permission: ChatApproval | null
   ask: AskPrompt | null

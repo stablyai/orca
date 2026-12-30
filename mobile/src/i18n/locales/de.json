@@ -7551,7 +7551,9 @@
       "workspace": "Arbeitsbereich",
       "project": "Projekt",
       "agent": "Agent",
-      "computer": "Computer"
+      "computer": "Computer",
+      "none": "Keine",
+      "pullRequest": "Pull Request"
     },
     "options": {
       "groupBy": "Gruppieren nach",
@@ -7575,7 +7577,11 @@
       "idle": "Inaktiv",
       "results": "Ergebnisse",
       "needYouCount_one": "{{count}} braucht dich",
-      "needYouCount_other": "{{count}} brauchen dich"
+      "needYouCount_other": "{{count}} brauchen dich",
+      "recent": "Zuletzt aktiv",
+      "noPullRequest": "Kein Pull Request",
+      "limited": "Begrenzt",
+      "stopped": "Gestoppt"
     },
     "swipe": {
       "read": "Gelesen",
@@ -7594,7 +7600,10 @@
       "computer": "Computer",
       "allComputers": "Alle Computer",
       "show": "Anzeigen",
-      "workers": "Worker"
+      "workers": "Worker",
+      "projects": "Projekte",
+      "all": "Alle",
+      "backToFilter": "Zurück zum Filter"
     }
   },
   "bots": {
@@ -10743,7 +10752,8 @@
     "emptyBody": "Starte einen Agenten, dann erscheint sein Thread hier.",
     "segments": {
       "workspaces": "Arbeitsbereiche"
-    }
+    },
+    "filteredTitle": "Keine Threads für diese Filter"
   },
   "homeWorkspaces": {
     "groupByComputer": "Computer",

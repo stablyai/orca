@@ -45,7 +45,7 @@ export type MobileHarnessSwitchPickerData = {
   demandTargetCatalog: (demand?: ModelListDemand) => void
 }
 
-export function harnessSwitchTargetWorktree(worktreeId: string): string | undefined {
+function harnessSwitchTargetWorktree(worktreeId: string): string | undefined {
   if (
     !worktreeId ||
     isFloatingWorkspaceWorktreeId(worktreeId) ||
@@ -56,7 +56,7 @@ export function harnessSwitchTargetWorktree(worktreeId: string): string | undefi
   return worktreeId.startsWith('id:') ? worktreeId : `id:${worktreeId}`
 }
 
-export function buildTargetSwitchPatch(args: {
+function buildTargetSwitchPatch(args: {
   harnessSwitch: MobileStructuredHarnessSwitch
   host: HostModelChoices | null
   descriptorId: string

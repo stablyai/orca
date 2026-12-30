@@ -13,11 +13,11 @@ import { supportsTerminalAgentQuickCommand } from '../../../../src/shared/termin
 import { QuickCommandRow } from './QuickCommandRow'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 
-export const QUICK_COMMAND_SUPPORTED_AGENTS = MOBILE_AGENT_CATALOG.filter((entry) =>
+const QUICK_COMMAND_SUPPORTED_AGENTS = MOBILE_AGENT_CATALOG.filter((entry) =>
   supportsTerminalAgentQuickCommand(entry.id)
 )
 
-export const QUICK_COMMAND_SEARCH_QUERY_MAX_LENGTH = 2048
+const QUICK_COMMAND_SEARCH_QUERY_MAX_LENGTH = 2048
 
 type ListProps = {
   repoCommands: TerminalQuickCommand[]

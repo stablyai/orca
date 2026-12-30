@@ -5,7 +5,7 @@ import {
   type MobileDiffReviewSection
 } from './mobile-diff-review-queue'
 
-export type MobileDiffReviewTargetArea = MobileGitStagingArea | 'branch' | 'commit'
+type MobileDiffReviewTargetArea = MobileGitStagingArea | 'branch' | 'commit'
 
 export type MobileDiffReviewInitialTarget = {
   filePath: string
@@ -31,10 +31,7 @@ export function normalizeReviewAreaParam(value: string): MobileDiffReviewTargetA
     : null
 }
 
-export function reviewInitialTargetKey(
-  target: MobileDiffReviewInitialTarget,
-  oldPath?: string
-): string {
+function reviewInitialTargetKey(target: MobileDiffReviewInitialTarget, oldPath?: string): string {
   return createMobileDiffReviewFileKey(
     scopeForTargetArea(target.area),
     target.area,

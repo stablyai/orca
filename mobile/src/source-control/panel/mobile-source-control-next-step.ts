@@ -29,7 +29,7 @@ export type MobileNextStepIcon =
 
 export type MobileNextStepTone = 'primary' | 'secondary' | 'merge'
 
-export type MobileNextStepReason = { lead?: string; text: string }
+type MobileNextStepReason = { lead?: string; text: string }
 
 export type MobileNextStepBarView =
   | { kind: 'hidden' }
@@ -48,7 +48,7 @@ export type MobileNextStepBarView =
   | { kind: 'auto_merge_on'; loading: boolean; disabled: boolean; onCancel: () => void }
   | { kind: 'merged'; baseRef: string | null }
 
-export type MobileNextStepHandlers = {
+type MobileNextStepHandlers = {
   completeMerge: () => void
   resolveConflicts: (scope: 'local' | 'review') => void
   fixChecks: () => void
@@ -56,7 +56,7 @@ export type MobileNextStepHandlers = {
   setAutoMerge: (enabled: boolean) => void
 }
 
-export type BuildMobileNextStepBarArgs = {
+type BuildMobileNextStepBarArgs = {
   step: SourceControlNextStep
   primaryAction: MobileSourceControlPrimaryAction
   createPrAction: MobileCreatePrAction
