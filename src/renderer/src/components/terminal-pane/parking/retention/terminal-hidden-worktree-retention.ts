@@ -9,6 +9,7 @@ import {
   type ColdParkRetainCandidate,
   type TerminalColdParkPolicyOverrides
 } from '@/store/terminals/parking/terminal-hidden-view-parking'
+import type { AppState } from '@/store/types'
 import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
 import { createWorktreeTabBucketProjection } from '@/lib/workspace/tabs/worktree-tab-bucket-projection'
 
@@ -34,10 +35,15 @@ export function createTerminalWorktreeTopologyProjection(
 
 export function hasPendingRetentionSpawnWork(
   tab: Pick<TerminalTab, 'id' | 'ptyId' | 'pendingActivationSpawn'>,
-  pendingStartupByTabId: Readonly<Record<string, unknown>>
+  pendingStartupByTabId: Readonly<Record<string, unknown>>,
+  state: Pick<AppState, 'ptyIdsByTabId' | 'terminalLayoutsByTabId'>
 ): boolean {
   if (pendingStartupByTabId[tab.id] !== undefined) {
     return true
+  }
+  // With a live PTY a leftover flag is only sort metadata, but a terminal shown as chat keeps its reader position only while mounted.
+  if (state.ptyIdsByTabId[tab.id]?.length && !state.terminalLayoutsByTabId[tab.id]?.chatLeafId) {
+    return false
   }
   // Paired mirrors never spawn locally; their host PTY proves activation-suppression residue is finished.
   return Boolean(tab.pendingActivationSpawn && (!tab.ptyId || !isRemoteRuntimePtyId(tab.ptyId)))

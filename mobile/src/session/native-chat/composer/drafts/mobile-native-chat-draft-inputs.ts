@@ -11,12 +11,14 @@ import type {
   MobileNativeChatUnconfirmedPost
 } from './mobile-native-chat-saved-drafts'
 import { MobileNativeChatDraftDestination } from './mobile-native-chat-draft-destination'
-export { MobileNativeChatDraftDestination }
+import type { MobileDictationDraftWriter } from '../../../../dictation/mobile-dictation-away-insert'
 import type {
   MobileDictationAnchor,
   MobileDictationPreview
 } from '../../../../dictation/mobile-dictation-text-insertion'
 import { createListenerSet } from '../../../../../../src/shared/collections/listener-set'
+
+export { MobileNativeChatDraftDestination }
 
 export type MobileNativeChatDraftInputs = {
   images: readonly PendingNativeChatImage[]
@@ -212,6 +214,7 @@ export type MobileNativeChatTextDestination = {
   /** The question its draft answers, if any. */
   question?: string | null
   anchor: MobileDictationAnchor | null
+  writer?: MobileDictationDraftWriter
   insert: (text: string) => boolean | void
 }
 // The words heard so far, drawn in grey where the destination will put them.

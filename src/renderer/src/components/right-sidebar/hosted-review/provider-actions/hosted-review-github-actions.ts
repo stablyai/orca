@@ -7,11 +7,6 @@ import {
   getRepoExecutionHostId,
   parseExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
-import {
-  GITHUB_MARK_PR_READY_RUNTIME_CAPABILITY,
-  GITHUB_MARK_PR_READY_UPDATE_REQUIRED_MESSAGE
-} from '../../../../../../shared/source-control/runtime/source-control-runtime-capabilities'
-import { assertRuntimeEnvironmentCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 
@@ -23,6 +18,14 @@ function getGitHubActionTarget(repo: Repo): RuntimeClientTarget {
   return host?.kind === 'runtime'
     ? { kind: 'environment', environmentId: host.environmentId }
     : { kind: 'local' }
+}
+
+function getGitHubRepoSelector(repo: Repo) {
+  return {
+    repoPath: repo.path,
+    repoId: repo.id,
+    repoOwnerExecutionHostId: getRepoExecutionHostId(repo)
+  }
 }
 
 export async function mergeGitHubHostedReview(args: {
@@ -49,8 +52,7 @@ export async function mergeGitHubHostedReview(args: {
     )
   }
   return window.api.gh.mergePR({
-    repoPath: args.repo.path,
-    repoId: args.repo.id,
+    ...getGitHubRepoSelector(args.repo),
     prNumber: args.prNumber,
     method: args.method,
     prRepo: args.prRepo ?? null,
@@ -81,8 +83,7 @@ export async function setGitHubHostedReviewAutoMerge(args: {
     )
   }
   return window.api.gh.setPRAutoMerge({
-    repoPath: args.repo.path,
-    repoId: args.repo.id,
+    ...getGitHubRepoSelector(args.repo),
     prNumber: args.prNumber,
     enabled: args.enabled,
     method: args.method,
@@ -111,8 +112,7 @@ export async function updateGitHubHostedReviewState(args: {
     )
   }
   return window.api.gh.updatePRState({
-    repoPath: args.repo.path,
-    repoId: args.repo.id,
+    ...getGitHubRepoSelector(args.repo),
     prNumber: args.prNumber,
     prRepo: args.prRepo ?? null,
     updates: { state: args.nextState }
@@ -140,9 +140,7 @@ export async function updateGitHubHostedReviewTitle(args: {
     )
   }
   return window.api.gh.updatePRTitle({
-    repoPath: args.repo.path,
-    repoId: args.repo.id,
-    repoOwnerExecutionHostId: getRepoExecutionHostId(args.repo),
+    ...getGitHubRepoSelector(args.repo),
     prNumber: args.prNumber,
     title: args.title,
     prRepo: args.prRepo ?? null
@@ -156,11 +154,6 @@ export async function markGitHubHostedReviewReadyForReview(args: {
 }): Promise<Awaited<ReturnType<typeof window.api.gh.markPRReadyForReview>>> {
   const target = getGitHubActionTarget(args.repo)
   if (target.kind === 'environment') {
-    await assertRuntimeEnvironmentCapability(
-      target.environmentId,
-      GITHUB_MARK_PR_READY_RUNTIME_CAPABILITY,
-      GITHUB_MARK_PR_READY_UPDATE_REQUIRED_MESSAGE
-    )
     return callRuntimeRpc(
       target,
       'github.markPRReadyForReview',
@@ -173,8 +166,7 @@ export async function markGitHubHostedReviewReadyForReview(args: {
     )
   }
   return window.api.gh.markPRReadyForReview({
-    repoPath: args.repo.path,
-    repoId: args.repo.id,
+    ...getGitHubRepoSelector(args.repo),
     prNumber: args.prNumber,
     prRepo: args.prRepo ?? null
   })

@@ -86,6 +86,8 @@ export type HookTrustApproval = {
   skipReason?: HookTrustSkipReason
   /** True when inspection confirmed a non-empty shared script before skipping. */
   hasSharedScript?: boolean
+  /** `orca.yaml` is there but broken, so an approved run finds no shared script. */
+  unreadable?: true
 }
 
 export const SKIP: HookTrustApproval = { decision: 'skip' }

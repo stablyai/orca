@@ -38,6 +38,8 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/executio
 import { removeWorkspacesForCleanup } from './workspace-cleanup-removal-step'
 import { collectWorkspaceCleanupWorkspaces } from './workspace-cleanup-run-evidence'
 import { peekWorktreeMetaForHost } from '../../persistence/loading-store/worktree-metadata/worktree-identity-metadata'
+import { lastKnownWslMappedDrives } from '../../wsl/filesystem/wsl-mapped-drive-last-known-read'
+import { installRealWorkerThreadChildProcesses } from '../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
 import { deleteBranchAfterWorktreeRemoval } from '../../git/worktrees/removal/worktree-branch-removal'
 
 const DAY_MS = 24 * 60 * 60 * 1000
@@ -82,7 +84,8 @@ function createRealGitRepoAndWorktree(options?: {
   const root = makeTempDir('orca-bot-cleanup-')
   const remotePath = join(root, 'remote.git')
   const repoPath = join(root, 'repo')
-  const worktreePath = join(root, 'wt-bot')
+  // Git lists checkouts with forward slashes on Windows, and a worktree's id carries that path.
+  const worktreePath = join(root, 'wt-bot').replaceAll('\\', '/')
   const branch = options?.branch ?? 'bot/task-1'
   const env = testGitEnv()
   execFileSync('git', ['init', '--bare', remotePath], { encoding: 'utf8', env })
@@ -326,7 +329,16 @@ describe('bot worktree auto-cleanup policy defaults and opt-out preservation', (
   })
 })
 
+// Unanswered, a temp folder's drive other than C: may lead into a stopped WSL distro, and cleanup keeps it.
+lastKnownWslMappedDrives.set(tmpdir().charAt(0).toUpperCase(), {
+  share: null,
+  at: 0,
+  lookup: 'read'
+})
+
 describe('dedicated bot worktree qualification and human-only fast path', () => {
+  installRealWorkerThreadChildProcesses()
+
   it('qualifies clean no-change and closed-pushed bot workers while excluding human and handed-over worktrees', async () => {
     const cleanNoChange = createRealGitRepoAndWorktree({ branch: 'bot/clean' })
     const closedPushed = createRealGitRepoAndWorktree({

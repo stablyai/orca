@@ -122,7 +122,9 @@ function terminalEventWorkspace(event: RuntimeClientEvent): string | null | unde
   if (event.type === 'terminalSideEffects') {
     return event.batch.worktreeId ?? ptyWorkspaceOf(event.batch.ptyId)
   }
-  return event.type === 'worktreeTerminalSleepState' || event.type === 'terminalAgentAttention'
+  return event.type === 'worktreeTerminalSleepState' ||
+    event.type === 'terminalAgentAttention' ||
+    event.type === 'agentHeldForUnsentText'
     ? event.worktreeId
     : undefined
 }

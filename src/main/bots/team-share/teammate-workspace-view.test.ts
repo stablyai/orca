@@ -299,6 +299,9 @@ describe('a workspace teammate on a shared agent', () => {
         type: 'terminalSideEffects',
         batch: { ptyId: 'p3', seq: 1, facts: [{ kind: 'bell' }], worktreeId: WORKER }
       },
+      { type: 'agentHeldForUnsentText', noticeId: 'n1', agent: 'claude', worktreeId: HOME },
+      { type: 'agentHeldForUnsentText', noticeId: 'n2', agent: 'claude', worktreeId: OWNERS },
+      { type: 'agentHeldForUnsentText', noticeId: 'n3', agent: 'claude', worktreeId: WORKER },
       { type: 'activateWorktree', repoId: 'repo-agent', worktreeId: WORKER },
       { type: 'settingsChanged', keys: ['theme'] },
       { type: 'botsChanged', botIds: ['bot-other'] }
@@ -307,9 +310,28 @@ describe('a workspace teammate on a shared agent', () => {
     expect((await clientEvents(TEAMMATE, events)).map(summarize)).toEqual([
       'worktreesChanged:repo-agent',
       `pullRequestChanged:${WORKER}`,
-      `terminalSideEffects:${WORKER}`
+      `terminalSideEffects:${WORKER}`,
+      `agentHeldForUnsentText:${WORKER}`
     ])
-    expect(await clientEvents(OWNER, events)).toHaveLength(10)
+    expect(await clientEvents(OWNER, events)).toHaveLength(13)
+  })
+
+  it('says nothing of a terminal held in a worktree that has left the agent', async () => {
+    const held: RuntimeClientEvent = {
+      type: 'agentHeldForUnsentText',
+      noticeId: 'n1',
+      agent: 'claude',
+      worktreeId: WORKER
+    }
+    const leave = (): RuntimeClientEvent[] => {
+      lineage = {}
+      return [
+        { type: 'worktreesChanged', repoId: 'repo-agent' },
+        { ...held, noticeId: 'n2' }
+      ]
+    }
+    const received = await clientEvents(TEAMMATE, [held], leave)
+    expect(received.filter(({ type }) => type === held.type)).toEqual([held])
   })
 })
 

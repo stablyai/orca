@@ -37,10 +37,14 @@ export function selectKnownWorktreeById(
 /** File lists keep host-less git ownership; a folder twin resolves on the copy the user selected. */
 export function selectFileListWorktree(
   state: WorktreeLookupHostState & Parameters<typeof findKnownWorktreeById>[0],
-  worktreeId: string | null
+  worktreeId: string | null,
+  folderHostId?: ExecutionHostId
 ): NonNullable<ReturnType<typeof findKnownWorktreeById>> | null {
   return worktreeId
-    ? (findKnownWorktreeById(state, worktreeId, getSelectedFolderTwinHostId(state, worktreeId)) ??
-        null)
+    ? (findKnownWorktreeById(
+        state,
+        worktreeId,
+        getSelectedFolderTwinHostId(state, worktreeId, folderHostId)
+      ) ?? null)
     : null
 }

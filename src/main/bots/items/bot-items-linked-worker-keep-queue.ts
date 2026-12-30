@@ -15,36 +15,48 @@ import type { LinkedWorkerState } from './bot-items-linked-worker-states'
 
 export async function readLinkedWorkerPrintsOffThread(
   db: OrchestrationDb,
-  kept: readonly PrintedRows[]
+  kept: readonly PrintedRows[],
+  signal?: AbortSignal
 ): Promise<Map<string, LinkedWorkerPrintEntry>> {
-  if (kept.length === 0) {
+  if (kept.length === 0 || signal?.aborted) {
     return new Map()
   }
   return orchestrationReader()
-    .read(db, 'linkedWorkerPrints', {
-      kept: kept.map(({ dispatchId, resourceId }) => ({ dispatchId, resourceId }))
-    })
+    .read(
+      db,
+      'linkedWorkerPrints',
+      {
+        kept: kept.map(({ dispatchId, resourceId }) => ({ dispatchId, resourceId }))
+      },
+      signal
+    )
     .catch(() => new Map())
 }
 
 export async function readLinkedWorkerReportsAndReasonsOffThread(
   db: OrchestrationDb,
   reportDispatchIds: string[],
-  reasonDispatchIds: string[]
+  reasonDispatchIds: string[],
+  signal?: AbortSignal
 ): Promise<{
   reports: Map<string, LinkedWorkerState['report']>
   reasons: Map<string, string>
 }> {
-  if (reportDispatchIds.length === 0 && reasonDispatchIds.length === 0) {
+  if ((reportDispatchIds.length === 0 && reasonDispatchIds.length === 0) || signal?.aborted) {
     return {
       reports: new Map<string, LinkedWorkerState['report']>(),
       reasons: new Map<string, string>()
     }
   }
-  return orchestrationReader().read(db, 'linkedWorkerReportsAndReasons', {
-    reportDispatchIds,
-    reasonDispatchIds
-  })
+  return orchestrationReader().read(
+    db,
+    'linkedWorkerReportsAndReasons',
+    {
+      reportDispatchIds,
+      reasonDispatchIds
+    },
+    signal
+  )
 }
 
 export class LinkedWorkerKeepQueue {
