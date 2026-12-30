@@ -361,7 +361,9 @@ function reconcileCheckDetailsWithRows(
       !cached.loading &&
       (cached.details
         ? cached.details.status !== row.check.status ||
-          cached.details.conclusion !== row.check.conclusion
+          cached.details.conclusion !== row.check.conclusion ||
+          // A running GitHub job's steps advance while its status stays the same.
+          (row.check.status === 'in_progress' && !row.check.gitlabJobId)
         : Boolean(
             cached.errorAt &&
             (cached.errorAt.status !== row.check.status ||
