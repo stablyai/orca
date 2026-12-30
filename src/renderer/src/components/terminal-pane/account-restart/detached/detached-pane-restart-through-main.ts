@@ -21,11 +21,7 @@ import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
 const ADOPT_REPLACEMENT_TIMEOUT_MS = 60_000
 
 /** The mounted pane's rule (`mainStartsLocalPane`), read from the tab's facts without a session. */
-export function mainRestartsDetachedPane(
-  state: AppState,
-  tab: TerminalTab,
-  leafId: string
-): boolean {
+function mainRestartsDetachedPane(state: AppState, tab: TerminalTab, leafId: string): boolean {
   const owner = paneStartOwner(makePaneKey(tab.id, leafId))
   if (owner === 'window') {
     return false
