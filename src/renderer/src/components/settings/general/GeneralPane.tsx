@@ -219,7 +219,10 @@ function GeneralRootSettings({
   return (
     <>
       {aboutMatches ? (
-        <GeneralUpdateSettingsSection headerAction={<GeneralSupportStarAction />} />
+        <GeneralUpdateSettingsSection
+          headerAction={<GeneralSupportStarAction />}
+          hostScope={hostScope}
+        />
       ) : null}
       {showNavigation || showRuntime || showDefaultWorktreeHost ? (
         <SettingsGroup title={t('settings.general.workspaces.title', 'Workspaces')}>
