@@ -233,12 +233,26 @@ it('only previews cached LFS PDF bytes when their digest matches the stored poin
     modifiedContent: modified.toString('base64')
   })
   await writeFile(join(folder, oid), original)
-  expect(await getDiff(dir, 'report.pdf', false)).toMatchObject({
+  const full = await getDiff(dir, 'report.pdf', false)
+  expect(full).toMatchObject({
     kind: 'binary',
     mimeType: 'application/pdf',
     originalContent: original.toString('base64'),
     modifiedContent: modified.toString('base64')
   })
+
+  const fallback = { ...full, originalContent: '', originalIsBinary: false }
+  const maxContentBytes = Buffer.byteLength(JSON.stringify(fallback), 'utf8')
+  expect(Buffer.byteLength(JSON.stringify(full), 'utf8')).toBeGreaterThan(maxContentBytes)
+  const readFull = () => getDiff(dir, 'report.pdf', false)
+  const readLimited = () => getDiff(dir, 'report.pdf', false, false, { maxContentBytes })
+  // Local and paired callers can ask for the same file at once with different content limits.
+  const [fullFirst, limitedSecond] = await Promise.all([readFull(), readLimited()])
+  expect(fullFirst).toEqual(full)
+  expect(limitedSecond).toEqual(fallback)
+  const [limitedFirst, fullSecond] = await Promise.all([readLimited(), readFull()])
+  expect(limitedFirst).toEqual(fallback)
+  expect(fullSecond).toEqual(full)
 })
 
 it.each([
