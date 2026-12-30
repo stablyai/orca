@@ -1,12 +1,12 @@
 import { automaticDueAt } from './pr-refresh-automatic-due'
-import { REVIEW_REFRESH_COOLDOWN_MS } from '../../../../shared/source-control/hosted-review/review-refresh-policy'
+import { REVIEW_REFRESH_COOLDOWN_MS } from '#shared/source-control/hosted-review/review-refresh-policy'
 import type { HostedPRReadJob } from './hosted-pr-read-jobs'
 import type { PRWatchPlan } from './pr-refresh-watch-jobs'
 import type {
   GitHubPRRefreshAlias,
   GitHubPRRefreshCandidate,
   GitHubPRRefreshReason
-} from '../../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
+} from '#shared/github/pull-requests/refresh/pull-request-refresh-types'
 import {
   aliasFromCandidate,
   bypassesFreshnessDelay,

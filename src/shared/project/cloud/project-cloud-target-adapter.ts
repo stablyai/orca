@@ -1,7 +1,7 @@
 import type { Project, ProjectMember, ProjectSecretDeclaration } from '../project-types'
 import type { ProjectCloudMachineSize, ProjectCloudTarget } from './project-cloud-target-types'
 
-export type LegacyCloudEnvironmentInput = {
+type LegacyCloudEnvironmentInput = {
   id: string
   name: string
   repos: readonly {
@@ -16,7 +16,7 @@ export type LegacyCloudEnvironmentInput = {
   githubInstallationId?: string
 }
 
-export type LegacyCloudApiProjectInput = {
+type LegacyCloudApiProjectInput = {
   id: string
   name: string
   repoUrl: string

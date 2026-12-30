@@ -1,13 +1,13 @@
 /** Where the re-key of a project's saved state sends each path that names one of its folders. */
-import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
-import { wslUncDrivePathToWindows } from '../../../shared/file-access/wsl-paths'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
+import { wslUncDrivePathToWindows } from '#shared/file-access/wsl-paths'
 import {
   movedDistroFolder,
   movedFolderPath,
   movedFolderUrl,
   movedWorktreePath,
   type MovedFolders
-} from '../../../shared/wsl-move/moved-folder-path'
+} from '#shared/wsl-move/moved-folder-path'
 import type { OrcadMigrationPathRewriter } from '../../persistence/migrating-orcad-catalog/path-rewrite/orcad-migration-path-rewrite'
 import { escapeRegex } from '#shared/text/regex-escaping'
 

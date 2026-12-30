@@ -1,4 +1,4 @@
-import type { SearchMatch } from '../../../../../../shared/file-search/code-search-types'
+import type { SearchMatch } from '#shared/file-search/code-search-types'
 import { isLowSurrogate } from '#shared/text/surrogate-safe-text-slice'
 
 /** Lines whose text up to the match end fits a 220px sidebar keep their start. */

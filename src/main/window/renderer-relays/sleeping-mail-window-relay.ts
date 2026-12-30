@@ -1,4 +1,4 @@
-import type { SleepingAgentWakeRequest } from '../../../shared/workspace/lifecycle/workspace-sleep'
+import type { SleepingAgentWakeRequest } from '#shared/workspace/lifecycle/workspace-sleep'
 import type { AgentResume } from '../../runtime/agent-session/lifecycle/agent-resume-contract'
 import { addFanoutListener } from '../../runtime/events/event-listener-fanout'
 import { requestRendererReply } from './renderer-reply-request'
@@ -7,7 +7,7 @@ import type {
   RendererReplyEvent,
   RendererReplySource
 } from './renderer-reply-source'
-import { toRuntimeExecutionHostId } from '../../../shared/execution-host/execution-host'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 
 export function requestSleepingPaneWake(
   window: RendererRelayWindow,

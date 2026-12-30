@@ -1,5 +1,5 @@
-import type { AgentSessionFastModeSupport } from '../../../../shared/agent-session/agent-session-wire'
-import type { AgentSessionOptionsResult } from '../../../../shared/agent-session/options/protocol/agent-session-options-result'
+import type { AgentSessionFastModeSupport } from '#shared/agent-session/agent-session-wire'
+import type { AgentSessionOptionsResult } from '#shared/agent-session/options/protocol/agent-session-options-result'
 import { ULTRACODE_EFFORT } from '#shared/native-chat/input/session-options/native-chat-effort-levels'
 import type { ListedModel } from './claude-structured-model-catalog'
 
