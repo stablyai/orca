@@ -1,6 +1,7 @@
 import { Suspense, useEffect, type ReactElement } from 'react'
 import { WorkspaceDetailsReader } from '@/components/activity/thread-preview/activity-thread-hover-card'
 import { ActivityThreadHoverCardRoot } from '@/components/activity/thread-preview/activity-thread-hover-card-root'
+import { useOpenThroughExit } from '@/hooks/use-open-through-exit'
 import type { Repo } from '#shared/repository/repo-types'
 import type { Worktree } from '#shared/worktree/types'
 import { useWorktreeCardController } from '../../workspace-card/controller/use-worktree-card-controller'
@@ -39,21 +40,21 @@ export function WorkspaceRowHoverCard({
     control.handleHoverOpenChange
   )
   const open = control.hoverOpen || editing
+  const contentMounted = useOpenThroughExit(open)
   return (
     <ActivityThreadHoverCardRoot
       open={open}
       onOpenChange={onOpenChange}
-      closeDelay={120}
       onPointerInside={control.trackPointer}
       trigger={children}
     >
-      {open || control.detailsWanted ? (
+      {contentMounted || control.detailsWanted ? (
         <WorkspaceDetails
           worktree={worktree}
           repo={repo}
           title={title}
           titleFixed={titleFixed}
-          open={open}
+          contentMounted={contentMounted}
           control={control}
           onTitleEditingChange={onEditingChange}
         />
@@ -68,11 +69,11 @@ function WorkspaceDetails({
   repo,
   title,
   titleFixed,
-  open,
+  contentMounted,
   control,
   onTitleEditingChange
 }: Workspace & {
-  open: boolean
+  contentMounted: boolean
   control: WorktreeCardDetailsHoverControl
   onTitleEditingChange: (editing: boolean) => void
 }): React.JSX.Element {
@@ -97,11 +98,17 @@ function WorkspaceDetails({
     compactLine: false
   })
   const { reportReferenceHoverOpen } = card
+  const { detailsWanted } = control
   useEffect(() => {
     void loadWorktreeCardHoverContent().catch(() => {})
+  }, [])
+  useEffect(() => {
+    if (!detailsWanted) {
+      return
+    }
     reportReferenceHoverOpen(true)
     return () => reportReferenceHoverOpen(false)
-  }, [reportReferenceHoverOpen])
+  }, [detailsWanted, reportReferenceHoverOpen])
   const branch = branchDisplayName(worktree.branch) || undefined
   const content = identityHoverContent(card, {
     branchName: branch,
@@ -109,8 +116,8 @@ function WorkspaceDetails({
   })
   return (
     <>
-      <WorkspaceDetailsReader worktree={worktree} repo={repo ?? null} />
-      {open ? (
+      {detailsWanted ? <WorkspaceDetailsReader worktree={worktree} repo={repo ?? null} /> : null}
+      {contentMounted ? (
         <Suspense fallback={null}>
           <LazyWorktreeCardHoverContent
             {...content}

@@ -107,7 +107,7 @@ function observeRowMenuClose(menu: HTMLElement): void {
 const OPEN_ROW_CARD_TRIGGER =
   '[data-worktree-sidebar-container] [data-slot="hover-card-trigger"][data-state="open"]'
 
-/** Outlasts the card's 120 ms close delay, in which the pointer can still reach it by way of the editor. */
+/** Long enough to reach the card from its row by way of the editor. */
 const CARD_CROSSING_MS = 150
 
 function isRowCardOpen(): boolean {
