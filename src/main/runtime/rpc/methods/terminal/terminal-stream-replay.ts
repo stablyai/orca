@@ -71,6 +71,28 @@ export function getOutputAfterSnapshotSeq(
   }
 }
 
+/** Sends what waited for a snapshot and is not in it. */
+export function pushOutputAfterSnapshot(
+  stream: TerminalMultiplexStream,
+  chunks: readonly TerminalOutputChunk[],
+  snapshotSeq: number | undefined
+): void {
+  let endSeq: number | undefined
+  for (const chunk of chunks) {
+    const uncovered = getOutputAfterSnapshotSeq(chunk, snapshotSeq)
+    if (!uncovered) {
+      continue
+    }
+    const { seq, rawLength = uncovered.data.length } = uncovered.meta ?? {}
+    if (stream.readsCoveredOutput && endSeq !== undefined && endSeq + rawLength !== seq) {
+      // A pause left some out, and a frame that joins both sides would lie about its start.
+      stream.outputBatcher.flush()
+    }
+    endSeq = seq
+    stream.outputBatcher.push(uncovered.data, uncovered.meta)
+  }
+}
+
 /* oxlint-disable no-control-regex -- ESC, C1 and controls executed without leaving ESC */
 const STRING_START = /\x1b[\]PX^_]|[\x90\x98\x9d-\x9f]/
 const EXECUTES_AFTER_ESC = /\x1b[\x00-\x17\x19\x1c-\x1f\x7f]+/g

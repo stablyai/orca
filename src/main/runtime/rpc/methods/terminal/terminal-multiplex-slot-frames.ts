@@ -10,7 +10,7 @@ import {
 import { getTerminalInputSequenceLedger } from './terminal-input-sequence-ledger'
 import { handleMultiplexInputFrame } from './terminal-multiplex-input-frame'
 import {
-  getOutputAfterSnapshotSeq,
+  pushOutputAfterSnapshot,
   normalizeMultiplexSnapshotScrollbackRows
 } from './terminal-stream-replay'
 import {
@@ -329,16 +329,12 @@ export function installMultiplexSlotFrames(state: TerminalMultiplexConnection): 
             )
             state.flushAckPendingOutput(stream)
           }
-          for (const chunk of pendingOutput) {
-            // Untagged snapshots reset live high-water, so suppress covered bytes; tagged side-consumer snapshots still owe live every chunk.
-            const uncovered =
-              typeof requestId === 'number'
-                ? chunk
-                : getOutputAfterSnapshotSeq(chunk, sentSnapshotOutputSeq)
-            if (uncovered) {
-              stream.outputBatcher.push(uncovered.data, uncovered.meta)
-            }
-          }
+          // Untagged snapshots reset live high-water, so suppress covered bytes; tagged side-consumer snapshots still owe live every chunk.
+          pushOutputAfterSnapshot(
+            stream,
+            pendingOutput,
+            typeof requestId === 'number' ? undefined : sentSnapshotOutputSeq
+          )
         }
         stream.pendingOutputBytes = 0
         stream.pendingOutputOverflowed = false

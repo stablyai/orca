@@ -122,7 +122,10 @@ export async function initializeMultiplexStream(
       return
     }
     if (stream.outputPaused) {
-      settleOutput(stream, meta?.seq)
+      if (stream.pendingOutput.length === 0) {
+        // What waits for an image is older, and still goes out if the pause ends first.
+        settleOutput(stream, meta?.seq)
+      }
       notePausedOutputDropped(state, stream)
       return
     }
