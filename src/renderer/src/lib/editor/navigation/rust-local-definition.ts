@@ -195,8 +195,9 @@ function listNestedNames(tokens: Node): Node[] {
 /** After an operand, `|` is an "or" and not the start of a closure. */
 function isOperand(token: Node | null): boolean {
   return (
-    /^(?:identifier|primitive_type|self|token_tree|\?|\w+_literal)$/.test(token?.type ?? '') &&
-    token?.text !== 'move'
+    /^(?:identifier|primitive_type|self|await|token_tree|\?|\w+_literal)$/.test(
+      token?.type ?? ''
+    ) && token?.text !== 'move'
   )
 }
 

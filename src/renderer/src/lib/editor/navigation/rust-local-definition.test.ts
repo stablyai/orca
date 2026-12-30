@@ -41,7 +41,8 @@ it('opens the Rust parameter or local variable a name means, not a same-named on
     'fn run(^opts: u8) {\n    r#|opts\n}',
     'type ^opts = i32;\nfn run() {\n    check!(¦x: |opts¦ x > 0);\n}',
     'fn run(^opts: u8) {\n    check!(¦x: Vec<Vec<u8>>, y: Map<u8, opts>¦ |opts + x);\n}',
-    'fn run(opts: u8) {\n    check!(¦x: Map<u8, Vec<u8>>, ^opts: u8¦ |opts + x);\n}'
+    'fn run(opts: u8) {\n    check!(¦x: Map<u8, Vec<u8>>, ^opts: u8¦ |opts + x);\n}',
+    'async fn run(^opts: u8) {\n    check!(value.await ¦ opts ¦ |opts);\n}'
   ]
   const positionOf = (text: string, mark: string) => {
     const lines = text.slice(0, text.indexOf(mark)).split('\n')
