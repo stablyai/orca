@@ -1,6 +1,8 @@
 import { committedTransaction, indexedDbConnection } from '@/app-shell/storage/indexeddb-connection'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import {
+  BOT_SIDEBAR_KEY_LIMIT,
+  type BotFolderMirror,
   botFolderFoldKey,
   botFolderMirrorOf
 } from '../../../../../shared/bots/folders/bot-folder-mirror'
@@ -9,8 +11,14 @@ import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { appStoreActions } from '@/store/actions'
 import { useAppStore } from '@/store'
+import { useShallow } from '@/store/shallow'
 import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-client'
-import { readFolderLayout, type BotFolder, type FolderLayout } from './bot-sidebar-folders'
+import {
+  rootOrder,
+  readFolderLayout,
+  type BotFolder,
+  type FolderLayout
+} from './bot-sidebar-folders'
 import { isBotPin, readBotPins, saveBotPins } from '../sidebar/ordering/bot-pins'
 import {
   BOT_FOLDER_KEY as key,
@@ -47,12 +55,17 @@ function read(): Snapshot {
 }
 
 let requested: string | undefined
+// A fold is mirrored immediately, before its save completes. Keep the same order on that write.
+let manual: BotFolderMirror['manual']
 async function mirrorFolders(layout: FolderLayout): Promise<void> {
   const set = window.api?.ui?.set
   if (!set) {
     return
   }
   const botSidebarFolders = botFolderMirrorOf(layout)
+  if (manual) {
+    botSidebarFolders.manual = manual
+  }
   const signature = JSON.stringify(botSidebarFolders)
   if (signature === requested) {
     return
@@ -67,17 +80,57 @@ async function mirrorFolders(layout: FolderLayout): Promise<void> {
   }
 }
 
-export function useBotFolders(enabled: boolean): FolderLayout {
+export function useBotFolders(
+  enabled: boolean,
+  mirrorOrder: readonly string[] | null,
+  pins: readonly string[]
+): FolderLayout {
   const snapshot = useSyncExternalStore(
     enabled ? subscribeBotFolders : subscribeToNothing,
     enabled ? read : readEmpty,
     readEmpty
   )
+  const ids = useShallow((order: typeof mirrorOrder) => order)(mirrorOrder)
   useEffect(() => {
-    if (enabled && snapshot !== unavailable && !isWebClientLocation() && snapshot === read()) {
-      void mirrorFolders(snapshot.layout)
+    const currentPins = readBotPins()
+    if (
+      !enabled ||
+      snapshot === unavailable ||
+      isWebClientLocation() ||
+      isSecondaryAppWindow() ||
+      pins !== currentPins.keys ||
+      snapshot !== read()
+    ) {
+      return
     }
-  }, [enabled, snapshot])
+    const { layout } = snapshot
+    if (currentPins.unread || ids === null) {
+      // Pins are saved independently. Missing hosts must not delay an explicit unpin.
+      manual = currentPins.unread
+        ? undefined
+        : {
+            pins: pins.slice(0, BOT_SIDEBAR_KEY_LIMIT),
+            ...(pins.length > BOT_SIDEBAR_KEY_LIMIT && { truncated: true })
+          }
+      void mirrorFolders(layout)
+      return
+    }
+    const placed = new Set([...layout.loose, ...layout.folders.flatMap((folder) => folder.keys)])
+    const order = rootOrder(
+      layout,
+      ids.filter((id) => !placed.has(id))
+    )
+    // Groups and stale keys cannot appear in the roster. Keep them from using up its budget.
+    const visible = new Set([...ids, ...layout.folders.map((folder) => `folder:${folder.id}`)])
+    const entries = order.filter((key) => visible.has(key))
+    const pinned = pins.filter((key) => visible.has(key))
+    manual = {
+      order: entries.slice(0, BOT_SIDEBAR_KEY_LIMIT),
+      pins: pinned.slice(0, BOT_SIDEBAR_KEY_LIMIT),
+      ...(Math.max(entries.length, pinned.length) > BOT_SIDEBAR_KEY_LIMIT && { truncated: true })
+    }
+    void mirrorFolders(layout)
+  }, [enabled, snapshot, ids, pins])
   return snapshot.layout
 }
 

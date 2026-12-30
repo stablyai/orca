@@ -118,7 +118,8 @@ export function SidebarBotsSectionContent({
     botWorkspaceId,
     activeWorkspaceId,
     tabScoped,
-    foldersEnabled
+    foldersEnabled,
+    scoped.mirrorOrder
   )
   const { entries, arranged, grouped, rows, facts, layout } = list
   const canReorder = !search.showingResults

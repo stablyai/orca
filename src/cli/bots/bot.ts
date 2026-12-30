@@ -119,7 +119,8 @@ export const BOT_HANDLERS: Record<string, CommandHandler> = {
     const result = await client.call('bots.roster', {
       ...callerChat(),
       ...(callerTerminalHandle ? { callerTerminalHandle } : {}),
-      allComputers: true
+      allComputers: true,
+      ...(json ? { withSidebar: true } : {})
     })
     printResult(result, json, (value) => {
       const unreachable = (value.unreachable ?? []).map((server) =>

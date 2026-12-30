@@ -155,6 +155,7 @@ export const BotRoster = lazyZodSchema(() =>
     callerSessionId: OptionalString,
     callerTerminalHandle: OptionalString,
     allComputers: z.boolean().optional(),
+    withSidebar: z.boolean().optional(),
     withoutChats: z.boolean().optional()
   })
 )
