@@ -496,16 +496,15 @@ export const telegramChatActions: LocalChatActions = {
     }
     // The bot may have been disconnected or claimed anew while Telegram was asked.
     const { botId, client, ownerUserId } = target
-    if (
-      host.getClient(botId) !== client ||
-      host.getCredential(botId)?.ownerUserId !== ownerUserId
-    ) {
+    const connected = () =>
+      host.getClient(botId) === client && host.getCredential(botId)?.ownerUserId === ownerUserId
+    if (!connected()) {
       return fail(
         'not_connected',
         "This bot's Telegram connection changed. Nothing sent. Try again."
       )
     }
     const send = verb === 'attach' ? sendTelegramActionAttach : sendTelegramActionPost
-    return send(host.stateStore, target, dest, args, context)
+    return send(host.stateStore, { ...target, connected }, dest, args, context)
   }
 }

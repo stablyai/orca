@@ -20,7 +20,7 @@ import { sendTelegramFile } from './telegram-outbound-files'
 
 export async function sendTelegramActionAttach(
   stateStore: Parameters<typeof sendTelegramActionPost>[0],
-  entry: Parameters<typeof sendTelegramActionPost>[1],
+  entry: Parameters<typeof sendTelegramActionPost>[1] & { connected: () => boolean },
   dest: PostableTelegramRef,
   args: ConnectorActionArgs,
   context: LocalActionContext
@@ -51,9 +51,14 @@ export async function sendTelegramActionAttach(
         ? { ...posted, message: `${posted.message} ${item.name} was not sent.` }
         : posted
     }
-    const stopped = abortedLocalAction(context.signal, `The text was posted; ${item.name} was not.`)
+    const half = `The text was posted; ${item.name} was not.`
+    const stopped = abortedLocalAction(context.signal, half)
     if (stopped) {
       return stopped
+    }
+    if (!entry.connected()) {
+      const message = `This bot's Telegram connection changed. ${half}`
+      return { ok: false, refusal: 'not_connected', message }
     }
   }
   const sent = await sendTelegramFile(
