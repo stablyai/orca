@@ -30,7 +30,7 @@ name from a table row here. It also fails on a link to a file that is gone. It r
 start with `|`, and cannot tell whether a row's text is right or whether a link is in the right row.
 
 Locally, `react-compiler-compat` caches per-file results in the clone's Git directory under
-`orca-cache/react-compiler-ratchet-v1/`, shared by its worktrees. CI never uses it; set
+`orca-cache/react-compiler-ratchet-v1-shards/`, shared by its worktrees. CI never uses it; set
 `ORCA_REACT_COMPILER_RATCHET_CACHE=0` to turn it off. `lint:ast-grep-gates` does the same under
 `orca-cache/ast-grep-v1/`; `ORCA_AST_GREP_CACHE=0` turns that off.
 
