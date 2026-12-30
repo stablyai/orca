@@ -43,8 +43,8 @@ export function createMobileNativeChatLineGlide(onRowsResize: () => void) {
 
   return {
     running: (): Animation[] => (glide?.motion.playState === 'running' ? [glide.motion] : []),
-    /** Notes where the line is laid out; nothing may be moving meanwhile. */
-    read: (box: HTMLElement | null): void => {
+    /** Notes where the line is laid out; only the rows may be drawn `lowered` meanwhile. */
+    read: (box: HTMLElement | null, lowered: number): void => {
       const before = place
       const row = box?.lastElementChild
       let line = box?.nextElementSibling
@@ -57,9 +57,9 @@ export function createMobileNativeChatLineGlide(onRowsResize: () => void) {
         return
       }
       const { top } = line.getBoundingClientRect()
-      const under = top - row.getBoundingClientRect().top
+      const under = top + lowered - row.getBoundingClientRect().top
       const known = before?.line === line && before.row.parentElement === box ? before : null
-      const moved = known ? top - known.row.getBoundingClientRect().top - known.under : 0
+      const moved = known ? top + lowered - known.row.getBoundingClientRect().top - known.under : 0
       place = { line, row, under, moved }
     },
     /** After each layout: `eases` unless the line keeps still or another motion already moves it. */
