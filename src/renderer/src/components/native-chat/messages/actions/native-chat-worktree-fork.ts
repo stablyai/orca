@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
+import { copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
 import { useAppStore } from '@/store'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { findKnownWorktreeById } from '@/store/slices/worktrees/listing/detected-worktree-meta'
@@ -250,13 +251,39 @@ export async function runNativeChatWorktreeFork(input: {
     { worktreeId: createdWorktree.id },
     ...(draft ? [draft] : [])
   )
+  // The dialog closes either way, so a task that never went out stays copyable.
+  const taskAction =
+    subagent && (outcome === undefined || outcome.question === 'failed')
+      ? {
+          action: {
+            label: translate('components.native-chat.fork.worktree.copyTask', 'Copy task'),
+            onClick: () =>
+              void copyClipboardText({
+                text: subagent.task,
+                failureMessage: translate(
+                  'components.native-chat.fork.worktree.copyTaskFailed',
+                  'Couldn’t copy the task'
+                )
+              })
+          }
+        }
+      : undefined
   // A launch failure is already reported; a fork that never started says so here.
   if (outcome === undefined) {
     toast.error(
       translate(
         'components.native-chat.fork.worktree.forkNotStarted',
         'The worktree was created, but the chat could not be forked into it.'
-      )
+      ),
+      taskAction
+    )
+  } else if (taskAction) {
+    toast.message(
+      translate(
+        'components.native-chat.fork.worktree.taskNotSent',
+        'The subagent’s task wasn’t sent'
+      ),
+      taskAction
     )
   }
   // The worktree exists now, so the dialog is done: retrying would create a second one.

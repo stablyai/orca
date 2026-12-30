@@ -7,7 +7,10 @@ import type {
 import { claudeDestinationBucket } from '../claude/transcripts/claude-conversation-copy'
 import { materializeClaudeConversationTranscript } from '../claude/transcripts/claude-rewind-transcript'
 import { homedir } from 'node:os'
-import { getClaudeProfileRouter } from '../claude-accounts/profiles/routing/claude-profile-installed-router'
+import {
+  claudeProfileHistoryDirs,
+  getClaudeProfileRouter
+} from '../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { resolveSessionFilePath } from '../native-chat/session-file-resolver'
 import {
   parseWslUncPath,
@@ -66,14 +69,14 @@ export async function prepareTerminalChatForkForWorkspace(
   workspacePath: string
 ): Promise<AiVaultPrepareSessionResumeResult> {
   const router = getClaudeProfileRouter()
-  const homes = new Set([
-    ...(router ? [...router.accountHomes(), router.systemDefaultHome()] : []),
-    join(homedir(), '.claude')
+  // The same history roots desktop lookup reads, including custom and observed CLAUDE_CONFIG_DIRs.
+  const projectsDirs = new Set([
+    ...claudeProfileHistoryDirs('projects'),
+    ...(router ? [join(router.systemDefaultHome(), 'projects')] : []),
+    join(homedir(), '.claude', 'projects')
   ])
-  for (const home of homes) {
-    const filePath = await resolveSessionFilePath('claude', sessionId, {
-      claudeProjectsDir: join(home, 'projects')
-    })
+  for (const claudeProjectsDir of projectsDirs) {
+    const filePath = await resolveSessionFilePath('claude', sessionId, { claudeProjectsDir })
     if (!filePath) {
       continue
     }

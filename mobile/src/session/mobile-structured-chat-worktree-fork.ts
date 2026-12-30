@@ -28,6 +28,10 @@ import { forkMobileStructuredAgentSession } from './native-chat/agent-session/mo
 import { sessionTabCreateTerminal } from './tabs/mobile-session-tab-write-operations'
 import { nativeChatRepoListRead } from './agent-launch/mobile-runtime-repo-operations'
 import { randomV4Uuid } from '../platform/random-v4-uuid'
+import { repoSetupHooksRead } from '../new-workspace/creation/mobile-workspace-source-operations'
+import { readRepoHooksSetupCommand } from '../new-workspace/creation/setup-hook-trust'
+import { RpcRefusedError } from '../transport/rpc/rpc-refused-error'
+import { mobileChatForkRefusalMessage } from '../terminal/session/creation/mobile-chat-fork-create-feedback'
 
 /** A worktree you drive, or a background subagent that reports back to the chat it came from. */
 export type MobileWorktreeForkMode = 'worktree' | 'subagent'
@@ -133,6 +137,46 @@ export function askMobileWorktreeForkBase(
   })
 }
 
+/** A repo that asks every create needs run or skip before the host makes the worktree; others inherit. */
+async function resolveForkSetupDecision(
+  client: RpcClient,
+  repoId: string
+): Promise<'inherit' | 'run' | 'skip' | null> {
+  const hooks = await repoSetupHooksRead
+    .request(client, { repo: `id:${repoId}` })
+    .then((reply) => repoSetupHooksRead.interpret(reply))
+    .catch(() => null)
+  // An unread reply inherits; the host then refuses an asking repo before creating anything.
+  if (hooks?.setupRunPolicy !== 'ask' || !readRepoHooksSetupCommand(hooks)) {
+    return 'inherit'
+  }
+  return new Promise((resolve) => {
+    Alert.alert(
+      translate('chat.fork.worktree.setupTitle', 'Run setup?'),
+      translate(
+        'chat.fork.worktree.setupMessage',
+        'This project asks whether to run its setup script in each new worktree.'
+      ),
+      [
+        {
+          text: translate('chat.fork.worktree.setupRun', 'Run setup'),
+          onPress: () => resolve('run')
+        },
+        {
+          text: translate('chat.fork.worktree.setupSkip', 'Skip setup'),
+          onPress: () => resolve('skip')
+        },
+        {
+          text: translate('chat.fork.worktree.cancel', 'Cancel'),
+          style: 'cancel',
+          onPress: () => resolve(null)
+        }
+      ],
+      { cancelable: true, onDismiss: () => resolve(null) }
+    )
+  })
+}
+
 /** Creates a sibling worktree, opens the copied chat there and goes to it; the source is untouched. */
 export async function forkMobileStructuredChatIntoWorktree(input: {
   client: RpcClient | null
@@ -196,6 +240,10 @@ export async function forkMobileStructuredChatIntoWorktree(input: {
   if (subagent && !task) {
     return
   }
+  const setupDecision = await resolveForkSetupDecision(client, repoId)
+  if (!setupDecision) {
+    return
+  }
   const sourceName = source?.displayName?.trim() || branch || 'chat'
   const baseName = slugifyForWorkspaceName(`${sourceName}-fork`) || 'session-fork'
   const created = await createWorktreeWithNameRetry({
@@ -205,7 +253,7 @@ export async function forkMobileStructuredChatIntoWorktree(input: {
     // A taken name retries as name-2, name-3…; the title says the same number.
     buildParams: (name, attempt) => ({
       repo: `id:${repoId}`,
-      setupDecision: 'inherit',
+      setupDecision,
       name,
       displayName:
         attempt === 0
@@ -244,13 +292,13 @@ export async function forkMobileStructuredChatIntoWorktree(input: {
         },
         { timeoutMs: 120_000 }
       )
-      .then(
-        (response) => sessionTabCreateTerminal.interpret(response),
-        () => null
-      )
-      .catch(() => null)
+      .then((response) => sessionTabCreateTerminal.interpret(response))
+      // A host refusal is definitive and has its own guidance; anything else may still have opened.
+      .catch((error: unknown) => (error instanceof RpcRefusedError ? error : null))
     input.openWorktree(created.worktreeId, created.name, created.warning)
-    if (!opened) {
+    if (opened instanceof RpcRefusedError) {
+      report(mobileChatForkRefusalMessage(agentName, opened.code))
+    } else if (!opened) {
       report(mobileWorktreeForkCopy.unconfirmed(agentName))
     }
     return

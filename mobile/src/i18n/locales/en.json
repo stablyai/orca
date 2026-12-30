@@ -4773,7 +4773,11 @@
         "unread": "Couldn’t read this project from the host. Try the fork again.",
         "displayName": "Fork of {{name}}",
         "displayNameNumbered": "Fork {{number}} of {{name}}",
-        "terminalRemote": "A terminal chat in an SSH or WSL project can’t fork into a new worktree yet."
+        "terminalRemote": "A terminal chat in an SSH or WSL project can’t fork into a new worktree yet.",
+        "setupTitle": "Run setup?",
+        "setupMessage": "This project asks whether to run its setup script in each new worktree.",
+        "setupRun": "Run setup",
+        "setupSkip": "Skip setup"
       },
       "subagent": {
         "title": "Background subagent",
