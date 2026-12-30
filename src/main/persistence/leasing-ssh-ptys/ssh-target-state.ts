@@ -1,6 +1,7 @@
 import type { ProfileSaveDomains } from '../profile-save-domains'
 import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
+import { normalizeSshConfigAlias } from '#shared/remote-runtime/ssh/ssh-config-alias'
 import type { RemovedSshTargetTombstone, SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
 import type { ProtectedSecretPersistence } from '../../credentials/protected-secret-persistence'
 import { sshPtyOwnerLeaseSecretSlot } from '../../credentials/protected-secret-persistence'
@@ -131,24 +132,17 @@ export function addDeletedSshConfigAlias(
   }
 }
 
-export function removeDeletedSshConfigAlias(
+export function removeDeletedSshConfigAliases(
   operations: SshTargetStateOperations,
-  alias: string
+  aliases: ReadonlySet<string>
 ): void {
   const current = operations.state.deletedSshConfigAliases
-  if (!current || !current.includes(alias)) {
+  if (!current?.length || !aliases.size) {
     return
   }
-  operations.state.deletedSshConfigAliases = current.filter((entry) => entry !== alias)
-  operations.scheduleSave(['deletedSshConfigAliases'])
-}
-
-export function clearDeletedSshConfigAliases(operations: SshTargetStateOperations): void {
-  if (
-    operations.state.deletedSshConfigAliases &&
-    operations.state.deletedSshConfigAliases.length > 0
-  ) {
-    operations.state.deletedSshConfigAliases = []
+  const remaining = current.filter((entry) => !aliases.has(normalizeSshConfigAlias(entry)))
+  if (remaining.length !== current.length) {
+    operations.state.deletedSshConfigAliases = remaining
     operations.scheduleSave(['deletedSshConfigAliases'])
   }
 }
