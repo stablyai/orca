@@ -119,9 +119,13 @@ function registerImportSourceHandlers(ipc: IpcHandleRegistrar): void {
       ) {
         return { status: 'unavailable' }
       }
+      const choice = beginImportChoice(sender)
       try {
         const { fileKindAvailable, selectImportFile } =
           await import('../../browser/import/browser-import-file')
+        if (choice.signal.aborted || sender.isDestroyed()) {
+          return { status: 'canceled' }
+        }
         const allowed = (['passwords', 'cookies'] as const).filter(
           (kind) => kinds.includes(kind) && fileKindAvailable(kind, profileId)
         )
@@ -138,6 +142,7 @@ function registerImportSourceHandlers(ipc: IpcHandleRegistrar): void {
           ? await dialog.showOpenDialog(parent, options)
           : await dialog.showOpenDialog(options)
         if (
+          choice.signal.aborted ||
           result.canceled ||
           !result.filePaths[0] ||
           sender.isDestroyed() ||
@@ -145,9 +150,17 @@ function registerImportSourceHandlers(ipc: IpcHandleRegistrar): void {
         ) {
           return { status: 'canceled' }
         }
-        return await selectImportFile(sender, profileId, result.filePaths[0], allowed)
+        return await selectImportFile(
+          sender,
+          profileId,
+          result.filePaths[0],
+          allowed,
+          choice.signal
+        )
       } catch {
-        return { status: 'unreadable' }
+        return { status: choice.signal.aborted ? 'canceled' : 'unreadable' }
+      } finally {
+        choice.finish()
       }
     }
   )

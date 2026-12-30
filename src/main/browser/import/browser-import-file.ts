@@ -70,7 +70,8 @@ export async function selectImportFile(
   owner: Electron.WebContents,
   profileId: string,
   path: string,
-  kinds: BrowserImportFileKind[]
+  kinds: BrowserImportFileKind[],
+  signal: AbortSignal
 ): Promise<BrowserImportFileChoice> {
   const name = basename(path).replace(/[\p{Cc}\p{Bidi_Control}]/gu, '')
   const suffix = extname(name).toLowerCase()
@@ -83,12 +84,12 @@ export async function selectImportFile(
   }
   try {
     const { text, digest } = await readExport(path, kind)
+    if (signal.aborted || owner.isDestroyed()) {
+      return { status: 'canceled' }
+    }
     const count = previewCount(kind, text)
     if (!count) {
       return { status: 'invalid', name }
-    }
-    if (owner.isDestroyed()) {
-      return { status: 'canceled' }
     }
     const id = randomUUID()
     const grants = files.get(owner) ?? new Map<string, FileGrant>()
@@ -102,6 +103,9 @@ export async function selectImportFile(
     files.set(owner, grants)
     return { status: 'selected', file: { id, kind, name, count } }
   } catch (error) {
+    if (signal.aborted) {
+      return { status: 'canceled' }
+    }
     return { status: error instanceof NodeFileReadTooLargeError ? 'too-large' : 'unreadable', name }
   }
 }
