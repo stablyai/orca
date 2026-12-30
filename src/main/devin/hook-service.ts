@@ -1,7 +1,7 @@
 import type { ParseError } from 'jsonc-parser'
 import type { HooksConfig } from '../agent-hooks/installation/configuration/hook-config-schema'
 import {
-  hooksJsonEventsRunning,
+  readManagedHookEventsFromJson,
   statusFromPresentEvents
 } from '../agent-hooks/installation/configuration/managed-hooks-json-events'
 import {
@@ -61,7 +61,7 @@ export const devinHookService = createManagedHookConfigService<{
   status: ({ config }, command) => {
     const status = statusFromPresentEvents(
       DEVIN_EVENT_NAMES,
-      hooksJsonEventsRunning(config, DEVIN_EVENT_NAMES, command)
+      readManagedHookEventsFromJson(config, DEVIN_EVENT_NAMES, (found) => found === command)
     )
     const detail = mergeHookInstallDetail(status.detail, readConfigFromOrcaOverlapDetail(config))
     return { ...status, detail }

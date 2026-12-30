@@ -1,4 +1,5 @@
 import type { ParseError } from 'jsonc-parser'
+import { HooksNotAnObjectError } from '../agent-hooks/installation/configuration/jsonc-hooks-object'
 import { hooksJsonErrorStatus } from '../agent-hooks/installation/configuration/hooks-json-read'
 import { basename } from 'node:path'
 import type { SFTPWrapper } from 'ssh2'
@@ -159,16 +160,35 @@ export class ZCodeHookService {
     if (files.some((file) => file.source)) {
       writeManagedScript(scriptPath, getManagedScript())
     }
+    let refused: AgentHookInstallStatus | undefined
     for (const { path, source } of files) {
       if (!source) {
         continue
       }
       const nextConfig = applyZCodeManagedHooks(source.config, command, scriptFileName)
-      writeHooksJson(path, nextConfig, {
-        serialized: serializeZCodeConfig(source.text, nextConfig)
-      })
+      try {
+        writeHooksJson(path, nextConfig, {
+          serialized: serializeZCodeConfig(source.text, nextConfig)
+        })
+      } catch (error) {
+        if (!(error instanceof HooksNotAnObjectError)) {
+          throw error
+        }
+        console.warn(`[agent-hooks] ZCode hooks not added to ${path}: ${error.message}`)
+        refused ??= hooksJsonErrorStatus('zcode', path, error.message, true)
+      }
     }
-    return this.getStatus()
+    const status = this.getStatus()
+    if (!refused) {
+      return status
+    }
+    const { configPath } = refused
+    const others = files.map((file) => file.path).filter((path) => path !== configPath)
+    return {
+      ...refused,
+      managedHooksPresent: status.managedHooksPresent,
+      ...(others.length > 0 ? { additionalConfigPaths: others } : {})
+    }
   }
 
   // SSH hook installation uses the remote POSIX contract.

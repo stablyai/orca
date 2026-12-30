@@ -5,6 +5,7 @@ import {
   toHookConfigSource
 } from '../agent-hooks/installation/configuration/crash-nul-filled-hook-config-backup'
 import type { HooksConfig } from '../agent-hooks/installation/configuration/hook-config-schema'
+import { withHooksObjectAt } from '../agent-hooks/installation/configuration/jsonc-hooks-object'
 import { editJsoncPath } from '../../shared/json/jsonc-edit'
 import { withoutByteOrderMark } from '../../shared/text/byte-order-mark'
 import { isPlainRecord } from '../../shared/validation/plain-record'
@@ -45,7 +46,7 @@ export function serializeDevinHooksConfig(
     isPlainRecord(previous) && isPlainRecord(previous.hooks) ? previous.hooks : {}
   const nextHooks = nextConfig.hooks ?? {}
 
-  let text = originalText
+  let text = withHooksObjectAt(originalText, ['hooks'])
   // Leave unchanged events intact so their attached comments survive.
   for (const eventName of new Set([...Object.keys(previousHooks), ...Object.keys(nextHooks)])) {
     const nextValue = nextHooks[eventName]

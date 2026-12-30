@@ -33,3 +33,18 @@ it('removes a sole hook property that ends with a trailing comma without leaving
   expect(removed).toBe(`${BOM}{"hooks":{}}`)
   expect(parseDevinHooksConfigText(removed, 'Devin config.json')).toEqual({ hooks: {} })
 })
+
+it('replaces an empty hooks value but never one the user wrote', () => {
+  const next: HooksConfig = { hooks: { Stop: [{ hooks: [{ type: 'command', command: 'orca' }] }] } }
+
+  for (const empty of ['[]', 'null']) {
+    const text = serializeDevinHooksConfig(`{\n  // mine\n  "hooks": ${empty}\n}\n`, next)
+    expect(text).toContain('// mine')
+    expect(parseDevinHooksConfigText(text, 'test')).toEqual(next)
+  }
+  for (const mine of ['[{"command": "mine"}]', '[\n// {"command": "mine"}\n]', '"mine"']) {
+    expect(() => serializeDevinHooksConfig(`{"hooks": ${mine}}`, next)).toThrow(
+      '"hooks" must be an object'
+    )
+  }
+})

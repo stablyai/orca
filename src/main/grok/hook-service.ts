@@ -1,11 +1,12 @@
 import { lstatSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import type { SFTPWrapper } from 'ssh2'
-import type {
-  AgentHookInstallState,
-  AgentHookInstallStatus
-} from '../../shared/agent-hook-listener/configuration/agent-hook-types'
+import type { AgentHookInstallStatus } from '../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { resolveGrokHomeDir } from '../../shared/agent-hook-listener/providers/grok/grok-session-paths'
+import {
+  readManagedHookEventsFromJson,
+  statusFromPresentEvents
+} from '../agent-hooks/installation/configuration/managed-hooks-json-events'
 import {
   hooksJsonErrorStatus,
   readHooksJsonWithRaw
@@ -94,36 +95,10 @@ export class GrokHookService {
     }
 
     const command = getGrokManagedCommand(scriptPath)
-    const missing: string[] = []
-    let presentCount = 0
-    for (const event of GROK_EVENTS) {
-      const definitions = Array.isArray(config.hooks?.[event.eventName])
-        ? config.hooks![event.eventName]!
-        : []
-      const hasCommand = definitions.some((definition) =>
-        (definition.hooks ?? []).some((hook) => hook.command === command)
-      )
-      if (hasCommand) {
-        presentCount += 1
-      } else {
-        missing.push(event.eventName)
-      }
-    }
-
-    const managedHooksPresent = presentCount > 0
-    let state: AgentHookInstallState
-    let detail: string | null
-    if (missing.length === 0) {
-      state = 'installed'
-      detail = null
-    } else if (presentCount === 0) {
-      state = 'not_installed'
-      detail = null
-    } else {
-      state = 'partial'
-      detail = `Managed hook missing for events: ${missing.join(', ')}`
-    }
-    return { agent: 'grok', state, configPath, managedHooksPresent, detail }
+    const events = GROK_EVENTS.map((event) => event.eventName)
+    const present = readManagedHookEventsFromJson(config, events, (found) => found === command)
+    const { state, ...status } = statusFromPresentEvents(events, present)
+    return { agent: 'grok', state, configPath, ...status }
   }
 
   install(options?: { userInitiated?: boolean }): AgentHookInstallStatus {

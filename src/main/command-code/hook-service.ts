@@ -17,7 +17,7 @@ import {
 } from '../agent-hooks/installation/configuration/hooks-json-read'
 import { withoutManagedHooks } from '../agent-hooks/installation/configuration/hooks-json-write'
 import {
-  hooksJsonEventsRunning,
+  readManagedHookEventsFromJson,
   statusFromPresentEvents
 } from '../agent-hooks/installation/configuration/managed-hooks-json-events'
 import {
@@ -78,5 +78,8 @@ export const commandCodeHookService = createManagedHookConfigService<CommandCode
     return next && toText(next)
   },
   status: ({ config }, command) =>
-    statusFromPresentEvents(EVENT_NAMES, hooksJsonEventsRunning(config, EVENT_NAMES, command))
+    statusFromPresentEvents(
+      EVENT_NAMES,
+      readManagedHookEventsFromJson(config, EVENT_NAMES, (found) => found === command)
+    )
 })
