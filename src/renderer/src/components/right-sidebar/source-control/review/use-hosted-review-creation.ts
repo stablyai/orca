@@ -164,6 +164,7 @@ export function useSourceControlHostedReviewCreation({
           worktreePath,
           useTemplate: currentDefaults.useTemplate
         }
+        const startedInForeground = createdReviewIsForeground(activeWorktreeId)
         const result = stacked
           ? await createStackedHostedReview(activeRepo.path, createInput)
           : await createHostedReview(activeRepo.path, createInput)
@@ -180,6 +181,7 @@ export function useSourceControlHostedReviewCreation({
             context
           )
           if (
+            startedInForeground &&
             context.openChecks &&
             currentDefaults.openAfterCreate &&
             createdReviewIsForeground(context.worktreeId)
