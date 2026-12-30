@@ -39,6 +39,7 @@ export function createBridgeInitFrame(args: {
   pageRoutes: readonly string[]
   safeAreaInsets?: BridgeSafeAreaInsets
   keyboardInset?: number
+  keyboardMotionMs?: number
   /** The fold splitting the page, in its px; null or absent when none does. */
   pageGeometry?: BridgePageGeometry
   foldDivision?: BridgeFoldDivision | null
@@ -84,6 +85,7 @@ export function createBridgeInitFrame(args: {
     ...(args.keyboardInset === undefined || args.keyboardInset === 0
       ? {}
       : { keyboardInset: args.keyboardInset }),
+    ...(args.keyboardMotionMs === undefined ? {} : { keyboardMotionMs: args.keyboardMotionMs }),
     ...(args.pageGeometry === undefined || samePageGeometry(args.pageGeometry, EMPTY_PAGE_GEOMETRY)
       ? {}
       : {

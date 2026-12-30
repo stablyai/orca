@@ -21,7 +21,7 @@ import { cancelledShellNavigationTarget } from './routing/cancelled-navigation-t
 import { playPageHaptic } from './native-capabilities/page-haptics'
 import { useMobileWebShellBridge } from './page-document/use-mobile-web-shell-bridge'
 import type { MobileWebShellRuntime } from './session/mobile-web-shell-runtime'
-import { useKeyboardOcclusion } from '../platform/keyboard/keyboard-occlusion'
+import { keyboardMotionMs, useKeyboardOcclusion } from '../platform/keyboard/keyboard-occlusion'
 import { useNativeDeviceVerbs } from '../platform/use-native-device-verbs'
 import { useNativeHostFileVerbs } from '../platform/host-file-handoff/use-native-host-file-verbs'
 import { useSupportedVideoSave } from '../platform/file-sharing/native-file-share'
@@ -353,7 +353,10 @@ export function MobileWebShellScreen({
 
   usePublishedSafeAreaInsets(bridge.publishSafeAreaInsets, pageInsets)
   const publishKeyboardInset = bridge.publishKeyboardInset
-  useEffect(() => publishKeyboardInset(keyboardInset), [publishKeyboardInset, keyboardInset])
+  useEffect(
+    () => publishKeyboardInset(keyboardInset, keyboardMotionMs()),
+    [publishKeyboardInset, keyboardInset]
+  )
   usePublishedFoldDivision(bridge.publishFoldDivision, pageFold.division)
   usePublishedShellKeyRail(keyRail.keys, bridge, keyRail.inputOwner, keyRail.toolbar)
 

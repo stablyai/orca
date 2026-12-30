@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, type RefObject } from 'react'
+import { keyboardMotionMs } from '../../platform/keyboard/keyboard-occlusion'
 import type { BridgeHost } from '../host-bridge/bridge-host-contract'
 import { usePageAppPresence } from '../page-document/use-page-app-presence'
 import type { usePageFoldDivision } from '../page-geometry/page-fold-division'
@@ -26,7 +27,10 @@ export function usePublishAppPageState(
   )
   useEffect(() => hostRef.current?.publishColorScheme(colorScheme), [colorScheme, hostRef])
   useEffect(() => hostRef.current?.publishUiLocale(uiLocale), [hostRef, uiLocale])
-  useEffect(() => hostRef.current?.publishKeyboardInset(keyboardInset), [hostRef, keyboardInset])
+  useEffect(
+    () => hostRef.current?.publishKeyboardInset(keyboardInset, keyboardMotionMs()),
+    [hostRef, keyboardInset]
+  )
   useEffect(
     () => hostRef.current?.publishSafeAreaInsets(fold.safeAreaInsets),
     [fold.safeAreaInsets, hostRef]
