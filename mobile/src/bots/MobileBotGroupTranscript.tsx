@@ -134,16 +134,6 @@ function RoomRows({
   const readerAt = useRef(0)
   const scrollRef = useRef<ScrollViewInstance | null>(null)
   const rowsRef = useRef<HostInstance | null>(null)
-  const place = useBotGroupReadingPlace(scrollRef, rowsRef, tail.pageListProps.isFollowing)
-  const loadEarlier = () => void onLoadEarlier(place.current?.atRest)
-  const loadEarlierNearTop = () => {
-    if (data.hasEarlier && earlierPhase === 'idle' && place.current?.wantsEarlier()) {
-      loadEarlier()
-    }
-  }
-  // A page too short to scroll leaves the reader at the top, with no scroll to ask for the next.
-  const onRoomDrawn = useEffectEvent(loadEarlierNearTop)
-  useEffect(() => onRoomDrawn(), [data, earlierPhase])
   const { jump, cancel } = useMobileBotGroupQuestionJump(
     scrollRef,
     roomId,
@@ -155,6 +145,21 @@ function RoomRows({
     readerAt.current = Date.now()
     cancel()
   }
+  const place = useBotGroupReadingPlace(
+    scrollRef,
+    rowsRef,
+    tail.pageListProps.isFollowing,
+    noteReader
+  )
+  const loadEarlier = () => void onLoadEarlier(place.current?.atRest)
+  const loadEarlierNearTop = () => {
+    if (data.hasEarlier && earlierPhase === 'idle' && place.current?.wantsEarlier()) {
+      loadEarlier()
+    }
+  }
+  // A page too short to scroll leaves the reader at the top, with no scroll to ask for the next.
+  const onRoomDrawn = useEffectEvent(loadEarlierNearTop)
+  useEffect(() => onRoomDrawn(), [data, earlierPhase])
   const byReader = (scroll: () => void) => () => {
     cancel()
     scroll()

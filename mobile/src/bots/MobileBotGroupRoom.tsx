@@ -160,6 +160,7 @@ export function MobileBotGroupRoom({
     group: anyRoomGroup,
     threadId: threads.threadId,
     bots,
+    botsRead: transcript.botsRead,
     listed
   })
   const { recipientId, roomMentions, audience, photos, attachPhotos, imageSource } =

@@ -13,6 +13,9 @@ export function useEarlierBotGroupPosts(data: BotGroupTranscript | null) {
   const [earlierPhase, setEarlierPhase] = useState<OlderPagePhase>('idle')
   const page = useRef<ReturnType<typeof earlierBotGroupPage>>(null)
   const atRestRef = useRef<() => Promise<void>>(undefined)
+  const failedRef = useRef(false)
+  // A page the room refused, as when a member left, is refused again until the room changes.
+  const refusedFor = useRef<BotGroupTranscript | null>(null)
   /** Reads pages through `read` until the returned stop. */
   const startEarlier = useCallback(
     (read: ReadRoom, apply: (action: BotGroupTranscriptAction) => void) => {
@@ -25,7 +28,10 @@ export function useEarlierBotGroupPosts(data: BotGroupTranscript | null) {
           return answer
         },
         apply,
-        () => setEarlierPhase('failed'),
+        () => {
+          failedRef.current = true
+          setEarlierPhase('failed')
+        },
         () => !stopped
       )
       return () => {
@@ -38,14 +44,19 @@ export function useEarlierBotGroupPosts(data: BotGroupTranscript | null) {
   const loadEarlier = useCallback<LoadEarlier>(
     (atRest) => {
       const load = data?.hasEarlier ? page.current : null
-      if (!load) {
+      if (!load || refusedFor.current === data) {
         return undefined
       }
       atRestRef.current = atRest
+      failedRef.current = false
       setEarlierPhase('loading')
-      return load(data).finally(() =>
+      return load(data).then((joined) => {
+        if (!joined && !failedRef.current) {
+          refusedFor.current = data
+        }
         setEarlierPhase((phase) => (phase === 'loading' ? 'idle' : phase))
-      )
+        return joined
+      })
     },
     [data]
   )
