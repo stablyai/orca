@@ -6,7 +6,10 @@ import {
   type NativeChatUsageLimitCut
 } from '../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import { legacyBlockerWindow } from '../../../../shared/agent-session/failures/agent-session-usage-limit'
-import type { UsageLimitHoldCut } from './structured-agent-session-usage-limit-chain'
+import {
+  USAGE_LIMIT_CONTINUE_CHAIN_LIMIT,
+  type UsageLimitHoldCut
+} from './structured-agent-session-usage-limit-chain'
 import type {
   UsageLimitAccountScope,
   UsageLimitAccountVerdict
@@ -38,6 +41,8 @@ const UNKNOWN_RESET_ASK_MS = 10 * 60_000
 const SESSION_WINDOW_MS = 5 * 60 * 60 * 1000
 // A reading can still lag a little under 100% right after a limit; a plan upgrade drops far below.
 const RECOVERED_MAX_USED_PERCENT = 50
+// Codex's text drops the seconds, so its date is read as the end of that minute.
+const TEXT_RESET_ROUNDING_MS = 60_000
 
 /** Only the window that stopped the turn counts: account room says nothing about a model's limit. */
 export const stoppingWindowRecovered = (
@@ -61,6 +66,23 @@ export const stoppingWindowRecovered = (
       (reading[window]?.usedPercent ?? 100) <= RECOVERED_MAX_USED_PERCENT
   )
 }
+
+/** Codex names no window once its own numbers read low, so an earlier refusal in the chain names it. */
+const chainStoppingWindow = ({
+  window,
+  blockers,
+  chain = 0,
+  refused,
+  resetsAt
+}: UsageLimitHoldCut) =>
+  // The last automatic try waits for the date: a spent chain never continues by itself.
+  window || blockers?.length || chain >= USAGE_LIMIT_CONTINUE_CHAIN_LIMIT - 1
+    ? window
+    : refused?.find(
+        (earlier) =>
+          earlier.window &&
+          Math.abs(resetsAt - (earlier.resetsAt ?? Infinity)) <= TEXT_RESET_ROUNDING_MS
+      )?.window
 
 /** Some refusals only name a deadline. Room alone cannot identify their stopping window. */
 const deadlineOnlyStopRecovered = (
@@ -180,6 +202,7 @@ export function accountHoldVerdict({
       hold.unknownReset = false
     }
   }
+  const window = reading?.provider === 'codex' ? chainStoppingWindow(cut) : cut.window
   // A plan upgrade frees the same account's window while its reset stays the same.
   const sameAccountRoom =
     !movedCut &&
@@ -188,7 +211,7 @@ export function accountHoldVerdict({
     currentReading.updatedAt >
       Math.max(cut.turnEndedAt, hold.spentSeenAt ?? Number.NEGATIVE_INFINITY) &&
     (stoppingWindowRecovered(
-      cut,
+      { ...cut, window },
       currentReading,
       cut.chain === 0 && cut.turnEndedAt > unnamedAfter
     ) ||
@@ -232,7 +255,7 @@ export function accountHoldVerdict({
     awaitingRoom: awaitingRoom && room === undefined,
     releasedByRoom,
     ...(roomReleases && sameAccountRoom && !relaunched && !cut.resetFromSwitch && now < cut.resetsAt
-      ? { early: cut.window ? 'named' : 'unnamed' }
+      ? { early: window ? 'named' : 'unnamed' }
       : {})
   }
 }

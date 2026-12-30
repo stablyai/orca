@@ -144,6 +144,7 @@ async function sameAccountLimitedChat(opts: {
   usageLimit: AgentSessionUsageLimit
   settings?: AutomaticAccountSwitchSettings
   enabled?: () => boolean
+  accountId?: string
 }) {
   const provider = opts.provider ?? 'codex'
   let clock = NOW
@@ -188,6 +189,7 @@ async function sameAccountLimitedChat(opts: {
     now: () => clock,
     restartable: true,
     acquiredAccountHome: accountHome,
+    ...(opts.accountId ? { accountKey: () => opts.accountId! } : {}),
     hostDeps: { launchAccountHome: async () => accountHome() },
     usageLimitAutoContinue: {
       isEnabled: opts.enabled ?? (() => true),
@@ -431,6 +433,84 @@ it('skips early try for pre-cutoff, mixed model/credit, monthly-only, and Codex 
     settings: { automaticAccountSwitching: true, automaticAccountSwitchFloors: { claude: NOW - 1 } }
   })
   expect(await postPick.pass(NOW + 30_000, freshRoom('claude'))).toHaveLength(1)
+})
+
+it('retries a Codex refusal that lost its window early, but keeps the last try for the date', async () => {
+  const resetsAt = NOW + 2 * HOUR_MS
+  const { current, fence, pass } = await sameAccountLimitedChat({
+    accountId: 'account',
+    usageLimit: usageLimitFromBlockers([
+      { provider: 'codex', scope: 'window', minutes: 300, resetsAt }
+    ])!
+  })
+  const journal = (await current.host.conversation(SESSION)).journal
+  const room = (at: number, session = 0) =>
+    sameAccountReading(at, {
+      session: rateWindow(session, resetsAt, 300),
+      weekly: rateWindow(0, NOW + 24 * HOUR_MS, 10_080)
+    })
+  let at = NOW
+  for (let chain = 1; chain <= 4; chain++) {
+    expect(await pass(at + 30_000, room(at + 10_000, 100))).toEqual([])
+    const sent = await pass(at + 60_000, room(at + 40_000))
+    expect(sent, `try ${chain}`).toHaveLength(1)
+    const id = sent[0]!.clientMessageId
+    await eventually(async () => expect((await current.submission(id))?.handedOverAt).toBeDefined())
+    await current.settleAccepted(id, `try-${chain}`)
+    at += 70_000
+    await appendFailedTurn(
+      journal,
+      {
+        fence: fence(),
+        name: `refused-${chain}`,
+        at,
+        userItemId: agentJournalSubmissionKey(id)
+      },
+      agentSessionFailureFact('usageLimitReached', { usageLimit: { resetsAt: resetsAt + 60_000 } })
+    )
+    expect(await journal.reads.usageLimitCut()).toMatchObject({ chain })
+    // The reading that released this try is older than its refusal.
+    expect(await pass(at + 20_000, room(at - 30_000))).toEqual([])
+  }
+  expect(await pass(at + 60_000, room(at + 40_000))).toEqual([])
+  expect(await pass(resetsAt + 80_000, room(resetsAt + 65_000))).toHaveLength(1)
+})
+
+it('takes the window only from an earlier refusal with the same reset', () => {
+  const resetsAt = NOW + 2 * HOUR_MS
+  const verdict = (named: AgentSessionUsageLimit, weekly = 0) =>
+    accountHoldVerdict({
+      cut: {
+        turnItemId: 't2',
+        chain: 1,
+        turnEndedAt: NOW,
+        resetsAt,
+        refused: [{ ...named, id: null, turnEndedAt: NOW - 60_000 }]
+      },
+      movedCut: false,
+      awaitingRoom: false,
+      relaunched: false,
+      scope: {
+        scope: 's',
+        account: {
+          key: 'a',
+          read: () =>
+            sameAccountReading(NOW + 20_000, {
+              session: rateWindow(0, resetsAt, 300),
+              weekly: rateWindow(weekly, resetsAt, 10_080)
+            }),
+          refresh: () => false
+        }
+      },
+      hold: { cut: 't2' },
+      demand: { provider: 'codex', scope: 'all' },
+      now: NOW + 40_000,
+      roomAt: () => undefined
+    }).resetsAt
+  expect(verdict({ window: 'session', resetsAt: resetsAt - 60_000 })).toBe(NOW + 20_000)
+  expect(verdict({ window: 'session', resetsAt: resetsAt - 60_001 })).toBe(resetsAt)
+  expect(verdict({ window: 'weekly', resetsAt }, 99)).toBe(resetsAt)
+  expect(verdict({ resetsAt })).toBe(resetsAt)
 })
 
 it('treats an empty blockers list as a date-only stop rather than recovered', () => {
