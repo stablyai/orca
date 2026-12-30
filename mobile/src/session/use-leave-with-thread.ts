@@ -82,12 +82,12 @@ export function useLeaveWithThread(
         releaseLeavingTab(held, from?.tabId)
         return false
       }
-      actions.current.leaveSession()
-      // The app can refuse, when another screen covers this one.
+      // Not leaveSession: told of the thread, the app knows this Back, and refuses it only under another screen.
+      route.router.back()
       catchUpIfStillHere(held)
       return true
     },
-    [executionHost, forgetLastSessionTab, held, tell]
+    [executionHost, forgetLastSessionTab, held, route.router, tell]
   )
   return { change: changeHere, leave }
 }
