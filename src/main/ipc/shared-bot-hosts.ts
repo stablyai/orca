@@ -5,7 +5,10 @@ import type { IpcHandleRegistrar } from './lazy-ipc-group'
 import type { Store } from '../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { broadcastToAllWindows } from '../host/full-window-broadcast-port'
-import { isActiveTeamSessionUnreadable } from '../orca-profiles/cloud-auth/active-team-capabilities'
+import {
+  getActiveOrcaProfileAccount,
+  isActiveTeamSessionUnreadable
+} from '../orca-profiles/cloud-auth/active-team-capabilities'
 import { z } from 'zod'
 import { BotShareIdSchema } from '#shared/bots/sharing/bot-team-shares'
 import type { SharedBotHostsState } from '#shared/bots/shared-with-me/shared-bot-hosts'
@@ -24,6 +27,7 @@ import {
 import { setSharedHostsOwner } from '../bots/shared-with-me/runtime-environment-shared-hosts'
 import { removeOldSharedBotHomes } from '../bots/shared-with-me/shared-bot-home-cleanup'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { clearPairedTeammateViews } from '#shared/remote-runtime/pairing/paired-teammate-views'
 import { onTeamSharingSwitched, teamSharingOn } from '../bots/team-share/team-sharing-switch'
 
 const ShareArgs = lazyZodSchema(() => z.object({ shareId: BotShareIdSchema }))
@@ -66,7 +70,7 @@ export function registerSharedBotHostsHandlers(args: {
     userDataPath: args.userDataPath,
     cloud: getCloud,
     account: backendLifetime
-      ? () => getCloud()?.knownAccount() ?? null
+      ? () => (getCloud()?.isSigningOut() ? null : getActiveOrcaProfileAccount())
       : () => getCloud()?.signedInAccount() ?? null,
     onlyAccount: backendLifetime ? true : undefined,
     ownAgents: () => ({
@@ -138,6 +142,7 @@ export function registerSharedBotHostsHandlers(args: {
     })
     const unsubscribe = onTeamSharingSwitched((on) => {
       if (!on) {
+        clearPairedTeammateViews()
         close()
       }
     })
