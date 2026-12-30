@@ -208,9 +208,6 @@ export async function previewImportFolder(
   const waitingForSibling = mode === 'allow-pending' && selection.pending?.countsOnly
   delete selection.pending
   const cached = selection.prepared.get(id)
-  if (cached && countsOnly && cached.history) {
-    return cached.preview
-  }
   if (cached && !cached.preview.issue) {
     if (countsOnly || !needsHistory(cached)) {
       selection.prepared.delete(id)
@@ -248,7 +245,10 @@ async function prepareFolderProfile(
   currentPreview: () => boolean
 ): Promise<BrowserImportFolderPreview> {
   const cached = selection.prepared.get(id)
-  selection.prepared.delete(id)
+  const recount = mode === 'counts' && cached?.history !== undefined
+  if (!recount) {
+    selection.prepared.delete(id)
+  }
   selection.counts.delete(id)
   try {
     if (!(await isCurrentFolderProfile(candidate)) || !currentPreview()) {
@@ -274,13 +274,6 @@ async function prepareFolderProfile(
     if (!(await isCurrentFolderProfile(candidate)) || !currentPreview()) {
       return expired
     }
-    // Keep at most three snapshots. The list only needs counts for older rows.
-    if (selection.prepared.size >= 3) {
-      const oldest = selection.prepared.keys().next().value
-      if (oldest) {
-        selection.prepared.delete(oldest)
-      }
-    }
     const extensionCount = extensions.length
     const issue =
       historyIssue ?? extensionIssue ?? (!historyCount && !extensionCount ? 'empty' : undefined)
@@ -291,6 +284,16 @@ async function prepareFolderProfile(
     }
     if (!issue) {
       selection.counts.set(id, { historyCount, extensionCount })
+    }
+    // Refresh a warning in the list without replacing a reviewed snapshot with just a count.
+    if (recount && historyCount) {
+      return preview
+    }
+    if (!recount && selection.prepared.size >= 3) {
+      const oldest = selection.prepared.keys().next().value
+      if (oldest) {
+        selection.prepared.delete(oldest)
+      }
     }
     selection.prepared.set(id, { preview, name: candidate.name, history, extensions })
     return preview

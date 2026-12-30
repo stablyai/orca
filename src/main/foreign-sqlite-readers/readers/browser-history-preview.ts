@@ -56,7 +56,7 @@ function settledStamp(path: string): string | null {
   }
 }
 
-// Keep the three most recent folder snapshots in the worker until selected or idle teardown.
+// The three most recent profiles and one count already in flight when the user picks a row.
 const folderPreviews = new Map<
   string,
   { result: Extract<BrowserHistorySqliteReadResult, { status: 'ok' }>; startedAt: number }
@@ -76,7 +76,7 @@ function readFolderHistory(
   const result = readBrowserHistorySqlite(dbPath, format, fileIdentity)
   if (scope?.purpose === 'preview' && result.status === 'ok' && result.entries.length) {
     const oldest = folderPreviews.keys().next().value
-    if (folderPreviews.size >= 3 && oldest) {
+    if (folderPreviews.size >= 4 && oldest) {
       folderPreviews.delete(oldest)
     }
     folderPreviews.set(key, { result, startedAt })
