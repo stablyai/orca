@@ -219,7 +219,8 @@ export function MobileBotWhoCanAskPage(props: {
             workspace: adding.workspace,
             invited:
               adding.listed.some(
-                (member) => member.kind === undefined && !removed.includes(member)
+                (member) =>
+                  member.kind === undefined && !removed.some((gone) => gone.id === member.id)
               ) || botSharedApproves(bot, adding.kind)
           }}
           bot={bot}
