@@ -11004,7 +11004,7 @@
           "serverReplaced": "{{value0}}은(는) 이 컴퓨터와 페어링한 Orca 서버가 아닙니다. Orca가 다른 SSH 사용자로 연결하거나 서버가 다시 설치되었습니다. 여기서 ⋯ 메뉴를 열고 잊기…를 선택한 다음 SSH 호스트에 연결하여 현재 서버와 페어링하세요.",
           "6f303a89a3": "서버 전환",
           "4ae8a4a381": "서버 제거",
-          "removeForgottenWebDefault": "이 서버를 제거하면 새 프로젝트의 기본 서버에서도 제외됩니다.",
+          "removeForgottenWebDefault": "이 서버를 제거하면 새 프로젝트의 기본 호스트에서도 제외됩니다.",
           "removeDefaultServerRowMenuDescription": "이 서버는 새 프로젝트의 기본 호스트입니다. 제거하기 전에 서버의 ⋯ 메뉴에서 기본 호스트를 변경하세요. 호스트의 기존 세션은 그대로 유지됩니다.",
           "connectedNewProjectsRowMenuHint": "{{value0}}에 연결되었습니다. 기본적으로 이 서버에서 새 프로젝트를 만들려면 이 서버의 ⋯ 메뉴에서 “새 프로젝트를 여기에서 열기”를 선택하세요.",
           "removeDefaultServerRowMenuBlocked": "이 서버는 새 프로젝트의 기본 호스트입니다. 제거하기 전에 서버의 ⋯ 메뉴에서 기본 호스트를 변경하세요.",
@@ -27614,7 +27614,7 @@
       "toolbar": {
         "insert": "삽입",
         "codeBlock": "코드 블록",
-        "math": "수학"
+        "math": "수식"
       }
     },
     "fileLoad": {
@@ -27686,7 +27686,7 @@
     "panelHeader": {
       "copyAsMarkdownCopied": "Markdown 복사됨",
       "copyAsMarkdownFailed": "Markdown을 복사하지 못했습니다.",
-      "copyAsMarkdown": "Markdown로 복사"
+      "copyAsMarkdown": "Markdown으로 복사"
     }
   },
   "featureTips": {
