@@ -14,6 +14,8 @@ export function useMobileNativeChatStepsLeft(
       rows: readonly NativeChatMessage[]
       indexOf: ReadonlyMap<string, number>
       resolveRow?: ResolveRowDisclosure
+      /** False while the rows from before a scroll still show, which do not know the turn ended. */
+      drawsLive: boolean
     }>
     rowBox: () => ReturnType<MobileNativeChatScrollNode['querySelector']>
     resting: () => boolean
@@ -28,7 +30,7 @@ export function useMobileNativeChatStepsLeft(
   })
   return useCallback(
     (scroller) => {
-      if (!leave.current || !resting() || busy()) {
+      if (!leave.current || !latest.current.drawsLive || !resting() || busy()) {
         return
       }
       const { indexOf, rows, resolveRow } = latest.current

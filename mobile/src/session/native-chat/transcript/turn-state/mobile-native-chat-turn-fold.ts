@@ -119,22 +119,16 @@ export function mobileNativeChatTurnFold(
     }
   }
   // One command, one row: a task row goes while the step that started it shows as its own line.
-  let hasExpandedSettled = false
-  for (const turnKey of expandedTurnKeys) {
-    if (settledTurnKeys.has(turnKey)) {
-      hasExpandedSettled = true
-      break
-    }
-  }
-  if (hasExpandedSettled) {
-    const told = mobileNativeChatRowsToldBySteps(
-      rows,
-      turnKeys,
-      foldedRows,
-      (turnKey) => expandedTurnKeys.has(turnKey) && settledTurnKeys.has(turnKey)
+  const openTurnKeys = new Set(
+    [...expandedTurnKeys, ...keptOpenTurnKeys].filter((turnKey) => settledTurnKeys.has(turnKey))
+  )
+  if (openTurnKeys.size > 0) {
+    const told = mobileNativeChatRowsToldBySteps(rows, turnKeys, foldedRows, (turnKey) =>
+      openTurnKeys.has(turnKey)
     )
     for (const index of told) {
       foldedRows.add(index)
+      keptOpenRows.delete(index)
     }
   }
   return { foldedRows, foldableTurnKeys, keptOpenRows }

@@ -69,7 +69,7 @@ export function MobileNativeChatReasoningRow({
   const expanded = onToggle ? transcriptExpanded : localExpanded
   const leaveTail = useContext(MobileNativeChatLeaveTailContext)
   const toggle = () => {
-    leaveTail?.(!expanded, live)
+    leaveTail?.(!expanded, live && message.state !== 'completed')
     if (onToggle) {
       onToggle(nativeChatReasoningDisclosureKey(message.id))
     } else {
