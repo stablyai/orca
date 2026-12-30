@@ -97,6 +97,14 @@ export class ListedTabClose {
     if (!ptyId || typed === undefined) {
       return this.closeMatchedTerminal(ask, closesTab, closedIds)
     }
+    const addressedPtyId =
+      tabs.findPtyForMobileTerminalTab(worktreeId, tab)?.ptyId ??
+      tab.ptyId ??
+      tab.parentLayout?.ptyIdsByLeafId?.[tab.leafId] ??
+      null
+    if ((!closesTab || tab.id === tabId) && addressedPtyId !== ptyId) {
+      return refusals.refuseStaleTerminal(worktreeId)
+    }
     // A close the pin refuses must not hold the terminal meanwhile.
     if (closesTab && !options.force && this.closes.saved.isTabPinned(worktreeId, tab.parentTabId)) {
       throw new Error('terminal_tab_pinned')
@@ -106,12 +114,16 @@ export class ListedTabClose {
     if (!facts.claimClose(ptyId, claim) || !facts.commitClose(ptyId, claim)) {
       return refusals.refuseStaleTerminal(worktreeId)
     }
+    const stillListed = (): boolean =>
+      (tabs.mobileSessionTabsByWorktree.get(worktreeId)?.tabs ?? []).some(
+        (row) => row.type === 'terminal' && tabs.getMobileTerminalLeafPtyIds(row).includes(ptyId)
+      )
     let outcome: MobileSessionTabCloseOutcome | undefined
     try {
       outcome = await this.closeMatchedTerminal(ask, closesTab, closedIds)
       return outcome
     } finally {
-      if (!outcome?.retirementConfirmed) {
+      if (!outcome?.retirementConfirmed || stillListed()) {
         facts.releaseClose(ptyId, claim.id)
       }
       if (outcome && !outcome.retirementConfirmed && !outcome.refused) {
