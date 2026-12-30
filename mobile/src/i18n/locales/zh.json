@@ -330,12 +330,13 @@
     "stream": {
       "updateApp": "请更新 Orca 应用，以便在这里串流浏览器标签页",
       "hostCannotStream": "此主机无法在这里串流浏览器标签页",
-      "checking": "正在检查桌面是否支持浏览器串流",
       "pageUnavailable": "浏览器页面暂不可用",
       "timedOut": "浏览器串流超时",
       "stopped": "串流已停止",
       "dialogTitle": "浏览器对话框",
-      "failed": "浏览器串流失败。"
+      "failed": "浏览器串流失败。",
+      "noPictureFrom": "没有收到 {{host}} 的画面。它的显示器可能已关闭。",
+      "noPicture": "没有收到电脑的画面。它的显示器可能已关闭。"
     },
     "loadFailure": {
       "retry": "重试",
@@ -3345,6 +3346,7 @@
     },
     "feed": {
       "nothingNeedsYou": "目前没有需要你处理的事项",
+      "nothingWasWaiting": "截至 {{time}}，没有等待你处理的事项",
       "moreInSessions": "“对话”中还有 {{count}} 个",
       "ask": {
         "plan": "计划等待你审阅",
@@ -4297,7 +4299,9 @@
       "titleOthers_one": "要关闭其他 {{count}} 个标签页吗？",
       "titleOthers_other": "要关闭其他 {{count}} 个标签页吗？",
       "confirm_one": "关闭 {{count}} 个标签页",
-      "confirm_other": "关闭 {{count}} 个标签页"
+      "confirm_other": "关闭 {{count}} 个标签页",
+      "stops_one": "{{count}} 个智能体尚未完成，关闭后会停止",
+      "stops_other": "{{count}} 个智能体尚未完成，关闭后会停止"
     },
     "commandDock": {
       "liveInputHint": "输入的文本会直接发送到当前终端",
@@ -5255,6 +5259,9 @@
     },
     "terminalSelection": {
       "selectAll": "全选"
+    },
+    "terminalInput": {
+      "notSentReconnecting": "未发送，正在重新连接"
     }
   },
   "settings": {
@@ -6071,7 +6078,7 @@
       "stageAll": "全部暂存",
       "mergedCleanly": "已无冲突合并",
       "unstageAll": "全部取消暂存",
-      "onThisBranch": "此分支上 {{count}}",
+      "onThisBranchHeading": "此分支上",
       "versusBase": "对比 {{base}}"
     },
     "diff": {

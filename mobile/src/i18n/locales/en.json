@@ -1134,6 +1134,7 @@
     },
     "feed": {
       "nothingNeedsYou": "Nothing needs you",
+      "nothingWasWaiting": "As of {{time}}, nothing was waiting",
       "moreInSessions": "{{count}} more in Threads",
       "ask": {
         "plan": "Plan ready for your review",
@@ -2749,12 +2750,13 @@
     "stream": {
       "updateApp": "Update the Orca app to stream browser tabs here.",
       "hostCannotStream": "This host can't stream browser tabs here.",
-      "checking": "Checking desktop browser streaming support.",
       "pageUnavailable": "Browser page is not available yet.",
       "timedOut": "Browser stream timed out.",
       "stopped": "Stream stopped",
       "dialogTitle": "Browser dialog",
-      "failed": "Browser stream failed."
+      "failed": "Browser stream failed.",
+      "noPictureFrom": "No picture from {{host}}. Its display may be off.",
+      "noPicture": "No picture from your computer. Its display may be off."
     },
     "loadFailure": {
       "retry": "Retry",
@@ -3329,7 +3331,9 @@
       "titleOthers_one": "Close {{count}} other tab?",
       "titleOthers_other": "Close {{count}} other tabs?",
       "confirm_one": "Close {{count}} tab",
-      "confirm_other": "Close {{count}} tabs"
+      "confirm_other": "Close {{count}} tabs",
+      "stops_one": "{{count}} agent hasn't finished. Closing stops it.",
+      "stops_other": "{{count}} agents haven't finished. Closing stops them."
     },
     "diffReviewLoaders": {
       "committedChangesUnavailable": "Committed changes unavailable",
@@ -4087,6 +4091,9 @@
     },
     "terminal": {
       "inputLabel": "Terminal input"
+    },
+    "terminalInput": {
+      "notSentReconnecting": "Not sent, reconnecting"
     }
   },
   "chat": {
@@ -6108,7 +6115,7 @@
       "stageAll": "Stage all",
       "mergedCleanly": "Merged cleanly",
       "unstageAll": "Unstage all",
-      "onThisBranch": "On this branch {{count}}",
+      "onThisBranchHeading": "On this branch",
       "versusBase": "vs {{base}}"
     },
     "diff": {

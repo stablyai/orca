@@ -329,6 +329,7 @@ export function useMobileTasksConnectionPresentation(
     steadyBaseEntries,
     emptyLabel,
     error,
+    githubListPending,
     githubNeedsSetup,
     githubCanRetryPage: !githubListPending && model.githubCanRetryPage,
     githubCanShowPagination: !githubListPending && model.githubCanShowPagination,

@@ -409,12 +409,13 @@
     "stream": {
       "updateApp": "Mettez à jour l'app Orca pour diffuser ici les onglets du navigateur.",
       "hostCannotStream": "Cet hôte ne peut pas diffuser ici les onglets du navigateur.",
-      "checking": "Vérification de la prise en charge de la diffusion du navigateur de l'ordinateur.",
       "pageUnavailable": "La page du navigateur n'est pas encore disponible.",
       "timedOut": "Délai de diffusion du navigateur dépassé.",
       "stopped": "Diffusion arrêtée",
       "dialogTitle": "Boîte de dialogue du navigateur",
-      "failed": "Échec du flux du navigateur."
+      "failed": "Échec du flux du navigateur.",
+      "noPictureFrom": "Aucune image de {{host}}. Son écran est peut-être éteint.",
+      "noPicture": "Aucune image de votre ordinateur. Son écran est peut-être éteint."
     },
     "loadFailure": {
       "retry": "Réessayer",
@@ -3506,6 +3507,7 @@
     },
     "feed": {
       "nothingNeedsYou": "Rien ne nécessite votre attention",
+      "nothingWasWaiting": "Dernier état, {{time}} : rien en attente",
       "moreInSessions": "{{count}} de plus dans Discussions",
       "ask": {
         "plan": "Plan prêt pour votre relecture",
@@ -4494,7 +4496,10 @@
       "titleOthers_other": "Fermer {{count}} autres onglets ?",
       "confirm_many": "Fermer {{count}} onglets",
       "confirm_one": "Fermer {{count}} onglet",
-      "confirm_other": "Fermer {{count}} onglets"
+      "confirm_other": "Fermer {{count}} onglets",
+      "stops_many": "{{count}} agents n’ont pas terminé. Fermer les arrêtera.",
+      "stops_one": "{{count}} agent n’a pas terminé. Fermer l’arrêtera.",
+      "stops_other": "{{count}} agents n’ont pas terminé. Fermer les arrêtera."
     },
     "commandDock": {
       "liveInputHint": "Le texte saisi est envoyé directement au terminal actif.",
@@ -5460,6 +5465,9 @@
     },
     "terminalSelection": {
       "selectAll": "Tout sélectionner"
+    },
+    "terminalInput": {
+      "notSentReconnecting": "Non envoyé, reconnexion en cours"
     }
   },
   "settings": {
@@ -6303,7 +6311,7 @@
       "stageAll": "Tout indexer",
       "mergedCleanly": "Fusionnés sans conflit",
       "unstageAll": "Tout désindexer",
-      "onThisBranch": "Sur cette branche {{count}}",
+      "onThisBranchHeading": "Sur cette branche",
       "versusBase": "par rapport à {{base}}"
     },
     "diff": {

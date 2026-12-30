@@ -35,6 +35,7 @@ type McpConfirm = {
   title: string
   message: string
   confirmLabel: string
+  cancelLabel?: string
   destructive?: boolean
   onConfirm: () => void
 }
@@ -320,6 +321,7 @@ export function useMcpServerActions(args: {
 
   return {
     confirm,
+    ask: setConfirm,
     closeConfirm: () => setConfirm(null),
     /** What each switch shows: the last tap until the computer answers it. */
     agentOn: (server: PhoneMcpServer, agent: string) =>
