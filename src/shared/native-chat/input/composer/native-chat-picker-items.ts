@@ -103,7 +103,7 @@ export function buildNativeChatPickerItems(
   limit?: number,
   /** `$` matches skill names only, so a shell word like `$CODEX_HOME` never hits a description. */
   trigger: '/' | '$' = '/',
-  commandAvailable?: (name: string) => boolean
+  acceptsCommandText?: (text: string) => boolean
 ): NativeChatPickerItem[] {
   // Only shared sigils collide: /review and $review remain separate.
   const sharedSigil = skillSigil === '/'
@@ -113,8 +113,8 @@ export function buildNativeChatPickerItems(
   )
   const mergedSkills = mergeNativeChatSkills(skills, sessionSkills, unclassified, skillSigil)
   const skillNames = new Set(mergedSkills.map((skill) => skill.name))
-  const available = commandAvailable
-    ? commands.filter(({ name }) => commandAvailable(name))
+  const available = acceptsCommandText
+    ? commands.filter(({ name }) => acceptsCommandText(`/${name}`))
     : commands
   const orcaNames = new Set(available.filter((c) => c.orcaOwned).map((command) => command.name))
   const resolvedCommands = available.filter(

@@ -27,7 +27,7 @@ export function resolveTsconfigBaseUrl(
 }
 
 /** Resolves a `paths` target like tsc: `${configDir}` expands before the `*` capture is filled in, never inside it. */
-export function resolveTsconfigRuleTarget(
+export function expandTsconfigRuleTarget(
   ruleBase: string,
   ruleConfigDir: string,
   target: string,
@@ -37,9 +37,12 @@ export function resolveTsconfigRuleTarget(
   const fill = (path: string): string =>
     capture === undefined ? path : path.replace('*', () => capture)
   const expanded = expandConfigDirPrefix(target, ruleConfigDir)
-  return normalizePosixUnderRoot(
-    expanded === null ? joinBaseAndTarget(ruleBase, fill(target)) : fill(expanded)
-  )
+  if (expanded === null) {
+    return joinBaseAndTarget(ruleBase, fill(target))
+  }
+  // TypeScript normalizes the template before substituting a capture that may itself end in a slash.
+  const template = normalizePosixUnderRoot(expanded, { allowRoot: true })
+  return template === null ? null : fill(template || '.')
 }
 
 export function dirnameRel(relPath: string): string {

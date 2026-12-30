@@ -14,6 +14,7 @@ import { ConfirmModal } from '../components/sheets/ConfirmModal'
 import { getHostListActionSheetActions } from '../host-list-action-sheet-actions'
 import { triggerError, triggerMediumImpact } from '../platform/haptics/haptics'
 import { useMobileDictationClearance } from '../dictation/mobile-dictation-host-context'
+import { ACTIVITY_UNREAD_TOGGLE_HEIGHT } from '../activity/MobileActivityUnreadToggle'
 import { useAgentListRowActions } from '../agents/use-agent-list-row-actions'
 import { useOpenMobileAutomations } from '../automations/use-open-mobile-automations'
 import { spacing } from '../theme/mobile-theme'
@@ -44,13 +45,17 @@ import { useHomeActivityHost } from './tabs/use-home-activity-host'
 import { MobileHomeAgentsTab } from './tabs/MobileHomeAgentsTab'
 import { useHomeTabs } from './tabs/use-home-tabs'
 import { useHomeSessionsSegment } from './tabs/use-home-sessions-segment'
-import { MobileHomeAutomationsTab } from './tabs/MobileHomeAutomationsTab'
+import {
+  MobileHomeAutomationsTab,
+  type HomeAutomationTarget
+} from './tabs/MobileHomeAutomationsTab'
 import { MobileHomeBotsTab } from './tabs/MobileHomeBotsTab'
 import { HomeNewBotSheet } from './bots/HomeNewBotSheet'
 import { homeNewBotComputers, type HomeBotRow } from './bots/home-bot-rows'
 import { botGroupRouteHref } from '../bots/bot-group-room-host'
 import { holdsStoredBotHomeChat } from '../bots/chats/stored-bot-home-chat'
-import { HomeBottomNotices } from './HomeBottomNotices'
+import { BotOpeningToast } from './bots/BotOpeningToast'
+import { HomeSentTray } from './HomeSentTray'
 import { botLinkPublishGeneration, subscribeToPendingBotLink } from '../bots/links/pending-bot-link'
 import { useOpenBotHome } from '../bots/chats/use-open-bot-home'
 import { MobileHomeFab } from './tabs/MobileHomeFab'
@@ -61,6 +66,8 @@ import { MobileHomeUsageTab } from './tabs/MobileHomeUsageTab'
 
 // Floating button height (56), gap above the tab bar, hitSlop (6), and breathing room for trailing controls.
 const FAB_CLEARANCE = 56 + spacing.lg + 6 + spacing.md
+
+const SEARCH_BAR_TABS: ReadonlySet<HomeTabId> = new Set(['feed', 'agents', 'bots'])
 
 function useHomeFocus(cancelBot: () => void): boolean {
   useAppScreenFocus(
@@ -103,7 +110,7 @@ export function MobileHomeScreen() {
   const [actionTarget, setActionTarget] = useSheetHost(sortedHosts)
   const account = usePhoneComputersState()
   const [confirmRemove, setConfirmRemove] = useRemoveQuestion()
-  const [automationsHostId, setAutomationsHostId] = useState<string | null>(null)
+  const [automationTarget, setAutomationTarget] = useState<HomeAutomationTarget | null>(null)
   const [newBotOpen, setNewBotOpen] = useState(false)
   const openBotHome = useOpenBotHome({ standalone: true })
   const [tabBarHeight, setTabBarHeight] = useState(0)
@@ -128,12 +135,13 @@ export function MobileHomeScreen() {
   )
   const focused = useHomeFocus(cancelBot)
   const automationsHasFab =
-    automationsHostId != null && data.hostStates[automationsHostId] === 'connected'
+    automationTarget != null && data.hostStates[automationTarget.hostId] === 'connected'
   // What Home's bottom chrome covers: the tab bar, plus the open tab's bar or button above it.
   const barHeights: Partial<Record<HomeTabId, number>> = {
     feed: data.hostCatalog.length ? feedBarHeight : 0,
     agents: agentsBarHeight,
     bots: botsBarHeight,
+    activity: ACTIVITY_UNREAD_TOGGLE_HEIGHT + spacing.lg,
     automations: automationsHasFab ? FAB_CLEARANCE : 0
   }
   const bottomCovered = tabBarHeight + (barHeights[tab] ?? 0)
@@ -197,12 +205,6 @@ export function MobileHomeScreen() {
       }
     },
     [setActionTarget, setConfirmRemove]
-  )
-
-  const openAutomation = useCallback(
-    (hostId: string, automation: string, run?: string) =>
-      openMobileAutomations(hostId, { automation, run }),
-    [openMobileAutomations]
   )
 
   async function handleRemove(): Promise<void> {
@@ -333,7 +335,8 @@ export function MobileHomeScreen() {
                     onPairDesktop={pairDesktop}
                     onReconnect={reconnectHost}
                     onOpenFeed={() => selectTab('feed')}
-                    onNewBot={canCreateBot ? openNewBot : undefined}
+                    canCreateBot={canCreateBot}
+                    onNewBot={openNewBot}
                     onOpenBot={openBot}
                   />
                 ) : id === 'agents' ? (
@@ -371,6 +374,7 @@ export function MobileHomeScreen() {
                 ) : (
                   <MobileHomeAutomationsTab
                     active={id === tab}
+                    screenFocused={focused}
                     hosts={sortedHosts}
                     connectedHosts={data.connectedHosts}
                     hostCatalog={data.hostCatalog}
@@ -378,8 +382,8 @@ export function MobileHomeScreen() {
                     hostCatalogAuthoritative={data.hostCatalogAuthoritative}
                     hostStates={data.hostStates}
                     bottomInset={automationsBottomInset}
-                    onOpenAutomation={openAutomation}
-                    onHostChange={setAutomationsHostId}
+                    onOpenAutomation={openMobileAutomations}
+                    onHostChange={setAutomationTarget}
                   />
                 )}
               </HomeTabPane>
@@ -390,7 +394,11 @@ export function MobileHomeScreen() {
             accessibilityLabel={t('home.automationsTab.newAutomation', 'New automation')}
             bottom={spacing.lg}
             onPress={() =>
-              automationsHasFab && openMobileAutomations(automationsHostId, { create: true })
+              automationsHasFab &&
+              openMobileAutomations(automationTarget.hostId, {
+                create: true,
+                server: automationTarget.server
+              })
             }
           />
         </View>
@@ -485,11 +493,18 @@ export function MobileHomeScreen() {
           onCancel={() => setConfirmRemove(null)}
         />
       </SafeAreaView>
-      <HomeBottomNotices
-        message={agentActions.message}
-        onCancel={tab === 'bots' ? null : cancelOpening}
+      <HomeSentTray
         bottomInset={bottomCovered}
-      />
+        overSearchBar={SEARCH_BAR_TABS.has(tab) && (barHeights[tab] ?? 0) > 0}
+      >
+        {(toastInset) => (
+          <BotOpeningToast
+            message={agentActions.message}
+            onCancel={tab === 'bots' ? null : cancelOpening}
+            bottomInset={toastInset}
+          />
+        )}
+      </HomeSentTray>
     </GestureHandlerRootView>
   )
 }

@@ -30,7 +30,7 @@ import type { JournalWriterCommit } from '../../agent-session-journal/writing/jo
 import type { AgentSessionWireRefusal } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import type { AgentSessionRecordStore } from '../../../runtime/agent-session/records/agent-session-record-store'
 import type { SetAgentSessionUserName } from '../../../runtime/agent-session/records/agent-session-record-conversation-name'
-import type { AgentSessionRecoveryCapsule } from '../../../runtime/agent-session/records/agent-session-recovery-capsule'
+import type { AgentSessionRecoveryCapsule } from '../../../runtime/agent-session/records/recovery/agent-session-recovery-capsule'
 import type { AgentSessionSpawnTokenScan } from '../../../runtime/agent-session/ownership/agent-session-spawn-token-process-scan'
 import type { JournalSqlDatabase } from '../../agent-session-journal/database/journal-sql-database'
 import type { AgentSessionJournal } from '../../agent-session-journal/store/journal-store'
@@ -208,6 +208,8 @@ export type StructuredAgentSessionHostDeps = {
   resolveLaunchArgs?: (
     provider: AgentSessionRecord['provider']
   ) => Promise<string[] | undefined> | string[] | undefined
+  /** Whether the agent's current launch arguments set an effort. */
+  launchArgsSetEffort?: (provider: AgentSessionRecord['provider']) => Promise<boolean>
   /** The environment a chat of `provider` starts from now; its saved conversations are found there. */
   resolveLaunchEnv?: (provider: AgentSessionRecord['provider']) => Promise<Record<string, string>>
   openCodeProfileStatus?: (

@@ -15,8 +15,8 @@ import {
   refreshWorkspacePortScanAfterStop
 } from '@/lib/workspace-ports/workspace-port-actions'
 import {
-  getPortOpenBrowserTooltipLabel,
-  resolvePortOpenInOrcaBrowser
+  resolvePortOpenInOrcaBrowser,
+  usePortOpenBrowserTooltipLabel
 } from '@/lib/workspace-ports/workspace-port-browser-open'
 import type { WorkspacePortGroup } from '@/lib/workspace-ports/workspace-port-groups'
 import { useLocalhostLabelRouteForPort } from '@/lib/workspace-ports/workspace-port-localhost-label-selector'
@@ -102,6 +102,7 @@ export function PortRow({
     'auto.components.status.bar.ports.status.popover.rows.085f4f0334',
     'Open in Browser'
   )
+  const openBrowserTooltip = usePortOpenBrowserTooltipLabel(openBrowserLabel)
 
   const handleOpen = useCallback(
     (event: React.MouseEvent<HTMLButtonElement>) => {
@@ -235,7 +236,7 @@ export function PortRow({
             <PortAction
               hostLabel={hostLabel}
               label={openBrowserLabel}
-              tooltipLabel={getPortOpenBrowserTooltipLabel(openBrowserLabel)}
+              tooltipLabel={openBrowserTooltip}
               onClick={handleOpen}
             >
               <ExternalLink className="size-3" />

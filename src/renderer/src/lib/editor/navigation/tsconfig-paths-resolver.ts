@@ -1,9 +1,13 @@
 import { parse as parseJsonc, type ParseError } from 'jsonc-parser'
-import { buildEcmascriptCandidatesForBase, normalizePosixUnderRoot } from './import-candidate-paths'
+import {
+  buildEcmascriptCandidatesForBase,
+  buildEcmascriptIndexCandidates,
+  normalizePosixUnderRoot
+} from './import-candidate-paths'
 import {
   joinBaseAndTarget,
   resolveTsconfigBaseUrl,
-  resolveTsconfigRuleTarget
+  expandTsconfigRuleTarget
 } from './tsconfig-config-dir'
 import {
   parseTsconfigOwnershipScope,
@@ -232,20 +236,13 @@ export function mergeTsconfigConfigs(
   return { baseUrl, hasExplicitBaseUrl, rules: mergedRules }
 }
 
-function collectAliasBases(
+function collectAliasTargets(
   specifier: string,
   rules: readonly TsconfigPathRule[],
   baseUrl: string,
   firstMatchOnly = false
-): { matchedRule: boolean; bases: string[] } {
-  const bases: string[] = []
-  const seenBase = new Set<string>()
-  const addBase = (candidate: string | null): void => {
-    if (candidate && !seenBase.has(candidate)) {
-      seenBase.add(candidate)
-      bases.push(candidate)
-    }
-  }
+): { matchedRule: boolean; targets: Set<string> } {
+  const targets = new Set<string>()
   let matchedRule = false
   for (const rule of rules) {
     const ruleBase = rule.baseUrl ?? baseUrl
@@ -262,20 +259,31 @@ function collectAliasBases(
       ? specifier.slice(rule.prefix.length, specifier.length - rule.suffix.length)
       : undefined
     for (const target of rule.targets) {
-      addBase(resolveTsconfigRuleTarget(ruleBase, rule.configDir, target, capture))
+      const expanded = expandTsconfigRuleTarget(ruleBase, rule.configDir, target, capture)
+      if (expanded !== null) {
+        targets.add(expanded)
+      }
     }
     if (firstMatchOnly || rule.isExclusive) {
       break
     }
   }
-  return { matchedRule, bases }
+  return { matchedRule, targets }
 }
 
-function expandAliasBases(bases: readonly string[]): string[] {
+function expandAliasTargets(targets: Iterable<string>): string[] {
   const candidates: string[] = []
   const seen = new Set<string>()
-  for (const base of bases) {
-    for (const candidate of buildEcmascriptCandidatesForBase(base)) {
+  for (const target of targets) {
+    const base = normalizePosixUnderRoot(target, { allowRoot: true })
+    if (base === null) {
+      continue
+    }
+    const paths =
+      base === '' || /[\\/]$/.test(target)
+        ? buildEcmascriptIndexCandidates(base)
+        : buildEcmascriptCandidatesForBase(base)
+    for (const candidate of paths) {
       if (!seen.has(candidate)) {
         seen.add(candidate)
         candidates.push(candidate)
@@ -320,17 +328,16 @@ export function buildTsconfigAliasCandidates(
     return []
   }
   const source = owner ?? fallbackOwner ?? config
-  const match = collectAliasBases(
+  const match = collectAliasTargets(
     specifier,
     source.rules,
     source.baseUrl,
     Boolean(owner ?? fallbackOwner)
   )
   if (match.matchedRule) {
-    return expandAliasBases(match.bases)
+    return expandAliasTargets(match.targets)
   }
-  const base = source.hasExplicitBaseUrl
-    ? normalizePosixUnderRoot(joinBaseAndTarget(source.baseUrl, specifier))
-    : null
-  return base ? expandAliasBases([base]) : []
+  return source.hasExplicitBaseUrl
+    ? expandAliasTargets([joinBaseAndTarget(source.baseUrl, specifier)])
+    : []
 }

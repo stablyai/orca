@@ -5,13 +5,17 @@ import {
 } from '../../discovery/plugin-discovery'
 import type { PluginEventDeliveryContext } from '../../events/plugin-event-delivery'
 import type { PluginService } from '../../plugin-service'
+import { pluginHoldsConnection } from './plugin-chat-app-connection'
 
 /** A plugin whose worker runs for as long as the plugin is enabled: hooks must answer at once,
- *  and status bar items are kept current by a worker no event ever wakes. */
+ *  status bar items are kept current by a worker no event ever wakes, and a chat app connection
+ *  lives in the worker itself. */
 export function pluginNeedsResidentWorker(manifest: PluginManifest): boolean {
   return (
     manifest.main !== undefined &&
-    (manifest.contributes.hooks.length > 0 || manifest.contributes.statusBarItems.length > 0)
+    (manifest.contributes.hooks.length > 0 ||
+      manifest.contributes.statusBarItems.length > 0 ||
+      pluginHoldsConnection(manifest))
   )
 }
 

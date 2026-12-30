@@ -169,7 +169,7 @@ function decodeStoredOrcaCloudSessionWith<
         : undefined
     if (!secrets.isEncryptionAvailable(format)) {
       return {
-        status: 'decrypt-failed',
+        status: format ? 'unreadable' : 'decrypt-failed',
         persistence: 'none',
         error: translate(
           'orcaProfiles.session.errors.osEncryptionUnavailable',

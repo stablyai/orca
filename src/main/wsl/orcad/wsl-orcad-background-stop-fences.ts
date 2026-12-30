@@ -17,7 +17,7 @@ import { confirmWslDistroRunsPastDeath } from './wsl-orcad-background-death-chec
 import {
   WslDistroConfirmedStoppedError,
   WslDistroUnverifiableConnectError
-} from './wsl-orcad-connection-errors'
+} from './connection/wsl-orcad-connection-errors'
 import { guardTransportCommands } from './wsl-orcad-transport-guard'
 import { trackWslChannelAskedEnd } from '../execution/wsl-channel-asked-end'
 import {

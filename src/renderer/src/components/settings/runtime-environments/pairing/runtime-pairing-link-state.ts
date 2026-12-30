@@ -64,7 +64,7 @@ export const runtimePairingLinkCache: {
   runtimePairingUrl: string | null
   webClientUrl: string | null
   runtimePairingDeviceId: string | null
-  grantStatus: 'unknown' | 'unused' | 'used' | 'removed'
+  grantStatus: 'unknown' | 'unused' | 'used' | 'used-up' | 'removed'
   expiresAt: number | null
 } = {
   selectedAddress: '',
