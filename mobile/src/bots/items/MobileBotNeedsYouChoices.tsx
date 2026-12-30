@@ -134,6 +134,8 @@ export function NeedsYouAnswerRows({
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
+  // Marks the tap at once, while the card gives way to its line.
+  const [picked, setPicked] = useState<string | null>(null)
   const spoken = (action: string) =>
     t('bots.needs.actionFor', '{{action}}: {{title}}', { action, title })
   const other =
@@ -145,7 +147,10 @@ export function NeedsYouAnswerRows({
         return (
           <Pressable
             key={choice.key}
-            onPress={choice.onPress}
+            onPress={() => {
+              setPicked(choice.key)
+              choice.onPress()
+            }}
             disabled={disabled}
             accessibilityRole="button"
             accessibilityLabel={[
@@ -157,7 +162,9 @@ export function NeedsYouAnswerRows({
               .join(', ')}
             style={({ pressed }) => [styles.answer, pressed && styles.pressed]}
           >
-            <View style={styles.ring} />
+            <View style={[styles.ring, picked === choice.key && styles.ringPicked]}>
+              {picked === choice.key ? <View style={styles.dot} /> : null}
+            </View>
             <View style={styles.answerText}>
               <View style={styles.labelLine}>
                 <Text style={styles.label}>{shown}</Text>
@@ -311,8 +318,12 @@ const stylesSheet = themedStyleSheet((colors) => ({
     borderRadius: radii.pill,
     marginTop: (type.chatRow.lineHeight - MARK) / 2,
     borderWidth: 1.5,
-    borderColor: colors.choiceBorder
+    borderColor: colors.choiceBorder,
+    alignItems: 'center',
+    justifyContent: 'center'
   },
+  ringPicked: { borderColor: colors.textPrimary },
+  dot: { width: 9, height: 9, borderRadius: radii.pill, backgroundColor: colors.textPrimary },
   pencil: {
     width: MARK,
     height: type.chatRow.lineHeight,

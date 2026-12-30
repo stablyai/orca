@@ -210,7 +210,7 @@ export function FoldRow({
   return (
     <MotionView
       style={frameStyle}
-      pointerEvents={folding ? 'none' : 'auto'}
+      pointerEvents={folding ? 'none' : undefined}
       accessibilityElementsHidden={folding}
       importantForAccessibility={folding ? 'no-hide-descendants' : 'auto'}
       aria-hidden={folding}
