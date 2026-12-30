@@ -363,7 +363,7 @@ export function SkillInstallManagementDialog({
   }
 
   const changeEnvironment = (nextEnvironmentId: string): void => {
-    if (nextEnvironmentId === environmentId) {
+    if (mutating || nextEnvironmentId === environmentId) {
       return
     }
     resetSelection()
@@ -396,6 +396,7 @@ export function SkillInstallManagementDialog({
           selectedSkills.some((skill) => installingSkills.includes(skill))
         }
         loading={loadingInstalls}
+        machineSelectDisabled={mutating}
         notice={notice}
         progressLabel={installProgress.phaseLabel}
         result={result}
