@@ -1,7 +1,7 @@
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
 import {
   AGENT_JOURNAL_THREAD_SCOPE,
   type AgentJournalItemBody,
@@ -143,13 +143,13 @@ it('a refused send leaves the change for the next send', async () => {
 
 afterEach(() => vi.useRealTimers())
 
-it('tells the bot its own first message once, also when Orca restarts around the answer', async () => {
+/** A bot's chat on a real journal, which `restart` closes and opens again. */
+async function chatOnDisk() {
   const directory = await mkdtemp(join(tmpdir(), 'orca-own-post-'))
   const record = agentSessionRecordFixture(agentSessionLeaseFixture({ sessionId: 'dm' }))
   const { sessionId } = record
-  let journal!: AgentSessionJournal
-  const open = async () => {
-    journal = await AgentSessionJournal.open({
+  const open = async () =>
+    AgentSessionJournal.open({
       database: await openTestAgentSessionDatabase(directory),
       identity: {
         sessionId,
@@ -159,15 +159,16 @@ it('tells the bot its own first message once, also when Orca restarts around the
         providerHandle: null
       }
     })
-  }
+  let journal = await open()
   const close = async () => {
     await journal.close()
     await closeTestAgentSessionDatabase(directory)
   }
-  const restart = async () => {
+  onTestFinished(async () => {
+    setStructuredAgentSessionHost(null)
     await close()
-    await open()
-  }
+    await rm(directory, { recursive: true, force: true })
+  })
   const store = { getConversation: () => ({ ...record, currentFence: 1 }) }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: noting a post reads only these members.
   setStructuredAgentSessionHost({
@@ -176,31 +177,50 @@ it('tells the bot its own first message once, also when Orca restarts around the
   } as never)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the chat is given, so only the bots are read.
   installConnectorPostNotes({ getBots: () => [{ id: 'bot-1', name: 'Nora' }] } as never)
-  const note = () =>
-    notePostsInChat('telegram', { sessionId, bot: { kind: 'bot', botId: 'bot-1' } }, [
-      { id: 'post-1', botId: 'bot-1', text: 'Does Friday work?', at: 1, from: 'home' }
-    ])
-  const told = async (answer: string) => {
-    const body = words(answer)
-    const ride = structuredAgentSessionRideAlong({ sessionId, journal }, submission('user'), body)
-    await ride.claim(1, AGENT_JOURNAL_THREAD_SCOPE)
-    return text(ride.outgoing(body).blocks).split('Does Friday work?').length - 1
+  return {
+    restart: async () => {
+      await close()
+      journal = await open()
+    },
+    note: (...texts: string[]) =>
+      notePostsInChat(
+        'telegram',
+        { sessionId, bot: { kind: 'bot', botId: 'bot-1' } },
+        texts.map((said, at) => ({ id: said, botId: 'bot-1', text: said, at, from: 'home' }))
+      ),
+    /** The posts the agent is told of with the person's `answer`. */
+    told: async (answer: string) => {
+      const body = words(answer)
+      const ride = structuredAgentSessionRideAlong({ sessionId, journal }, submission('user'), body)
+      await ride.claim(1, AGENT_JOURNAL_THREAD_SCOPE)
+      return text(ride.outgoing(body).blocks).match(/Post \d+\?/g) ?? []
+    }
   }
-  try {
-    await open()
-    await note()
-    await restart()
-    // The app can hand the same post over again.
-    await note()
-    expect(await told('Yes')).toBe(1)
-    await restart()
-    await note()
-    expect(await told('Thanks')).toBe(0)
-  } finally {
-    setStructuredAgentSessionHost(null)
-    await close()
-    await rm(directory, { recursive: true, force: true })
-  }
+}
+
+it('tells the bot its own first message once, also when Orca restarts around the answer', async () => {
+  const bot = await chatOnDisk()
+  await bot.note('Post 1?')
+  await bot.restart()
+  // The same post can be handed over again, as when it is remembered for a topic too.
+  await bot.note('Post 1?')
+  expect(await bot.told('Yes')).toEqual(['Post 1?'])
+  await bot.restart()
+  await bot.note('Post 1?')
+  expect(await bot.told('Thanks')).toEqual([])
+})
+
+it('tells the bot the 5 newest of its own messages, and never the older ones later', async () => {
+  const bot = await chatOnDisk()
+  await bot.note(...Array.from({ length: 40 }, (_, index) => `Post ${index + 1}?`))
+  expect(await bot.told('Yes')).toEqual([
+    'Post 36?',
+    'Post 37?',
+    'Post 38?',
+    'Post 39?',
+    'Post 40?'
+  ])
+  expect(await bot.told('And thanks')).toEqual([])
 })
 
 it('names a quota-stopped workflow run until it is resumed or the chat succeeds', async () => {

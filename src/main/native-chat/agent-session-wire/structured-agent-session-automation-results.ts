@@ -27,7 +27,7 @@ type AutomationResultsJournal = Pick<AgentSessionJournal, 'appendItem'> & {
   reads: Pick<AgentSessionJournal['reads'], 'automationResultNotes'>
 }
 
-/** The newest posts one message takes; an older one waits, unread, for the next. */
+/** The newest posts one message tells the agent of; the older ones are read with them, untold. */
 const MAX_POSTS = 5
 
 /** Only a person's words-only, turn-opening message carries anything ahead of its words. */
@@ -72,7 +72,7 @@ export async function carriedAutomationResults(
   })
   const posts = owed.filter((note) => note.outcome === 'sentHere').sort((a, b) => a.at - b.at)
   const results = owed.filter((note) => note.outcome !== 'sentHere')
-  return [...(turnScope.kind === 'thread' ? results : []), ...posts.slice(-MAX_POSTS)]
+  return [...(turnScope.kind === 'thread' ? results : []), ...posts]
 }
 
 /** Revise each note as read with this send before the provider sees it: at most once to the agent. */
@@ -99,7 +99,7 @@ export async function markAutomationResultsRead(
 export function automationResultsRideAlong(notes: readonly AutomationResultNote[]): string[] {
   const time = (at: number) =>
     new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
-  const posts = notes.filter((note) => note.outcome === 'sentHere')
+  const posts = notes.filter((note) => note.outcome === 'sentHere').slice(-MAX_POSTS)
   const results = notes.filter((note) => note.outcome !== 'sentHere')
   return [
     ...(results.length > 0 ? [automationResultsPreamble(results, time)] : []),
