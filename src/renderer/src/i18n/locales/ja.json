@@ -26503,6 +26503,9 @@
     }
   },
   "browser": {
+    "prompts": {
+      "answerFailed": "回答が届きませんでした。もう一度試すか、キャンセルして最初からやり直してください。"
+    },
     "googleCookieClear": {
       "signInKeyword": "ログイン",
       "unavailable": "選択したホストでは、このプロファイルでこの操作を利用できません。",
@@ -26834,6 +26837,7 @@
       "clearNotes": "メモをクリア",
       "resetZoom": "ズームをリセット",
       "resetViewport": "ビューポートのサイズをリセット",
+      "viewportFailed": "ページのサイズを変更できませんでした。ページを再読み込みしてもう一度お試しください。",
       "stopFitWidth": "幅に合わせるのをやめる",
       "findOnPage": "ページ内を検索",
       "profile": "プロファイル",

@@ -30,6 +30,9 @@
     }
   },
   "browser": {
+    "prompts": {
+      "answerFailed": "Votre réponse n'a pas été transmise. Réessayez, ou annulez et recommencez."
+    },
     "googleCookieClear": {
       "signInKeyword": "connexion",
       "unavailable": "Indisponible pour ce profil sur l’hôte sélectionné.",
@@ -363,6 +366,7 @@
       "clearNotes": "Effacer les notes",
       "resetZoom": "Réinitialiser le zoom",
       "resetViewport": "Réinitialiser la taille de la zone d'affichage",
+      "viewportFailed": "Impossible de modifier la taille de la page. Rechargez la page pour réessayer.",
       "stopFitWidth": "Ne plus ajuster à la largeur",
       "findOnPage": "Rechercher dans la page",
       "profile": "Profil",

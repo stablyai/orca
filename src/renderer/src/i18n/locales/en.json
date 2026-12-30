@@ -495,6 +495,9 @@
     }
   },
   "browser": {
+    "prompts": {
+      "answerFailed": "Your answer didn't go through. Try again, or cancel and start over."
+    },
     "googleCookieClear": {
       "signInKeyword": "sign-in",
       "unavailable": "Unavailable for this profile on the selected host.",
@@ -826,6 +829,7 @@
       "clearNotes": "Clear notes",
       "resetZoom": "Reset zoom",
       "resetViewport": "Reset viewport size",
+      "viewportFailed": "Couldn't change the page size. Reload the page to try again.",
       "stopFitWidth": "Stop fitting to width",
       "findOnPage": "Find on page",
       "profile": "Profile",

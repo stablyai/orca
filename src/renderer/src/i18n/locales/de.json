@@ -481,6 +481,9 @@
     }
   },
   "browser": {
+    "prompts": {
+      "answerFailed": "Deine Antwort ist nicht angekommen. Versuche es erneut oder brich ab und beginne von vorn."
+    },
     "googleCookieClear": {
       "signInKeyword": "Anmeldung",
       "unavailable": "Für dieses Profil auf dem ausgewählten Host nicht verfügbar.",
@@ -812,6 +815,7 @@
       "clearNotes": "Notizen löschen",
       "resetZoom": "Zoom zurücksetzen",
       "resetViewport": "Größe des Anzeigebereichs zurücksetzen",
+      "viewportFailed": "Die Seitengröße konnte nicht geändert werden. Lade die Seite neu, um es erneut zu versuchen.",
       "stopFitWidth": "Nicht mehr an Breite anpassen",
       "findOnPage": "Auf Seite suchen",
       "profile": "Profil",

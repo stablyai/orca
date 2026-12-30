@@ -1605,6 +1605,9 @@
     }
   },
   "browser": {
+    "prompts": {
+      "answerFailed": "Sua resposta não foi enviada. Tente novamente ou cancele e comece de novo."
+    },
     "history": {
       "clear": "Limpar histórico",
       "clearAllTime": "Todo o período",
@@ -1938,6 +1941,7 @@
       "clearNotes": "Limpar notas",
       "resetZoom": "Redefinir zoom",
       "resetViewport": "Redefinir tamanho da viewport",
+      "viewportFailed": "Não foi possível alterar o tamanho da página. Recarregue a página para tentar novamente.",
       "stopFitWidth": "Parar de ajustar à largura",
       "findOnPage": "Localizar na página",
       "profile": "Perfil",
