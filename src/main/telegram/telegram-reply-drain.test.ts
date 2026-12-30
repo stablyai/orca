@@ -187,7 +187,8 @@ describe('Telegram reply drain', () => {
         runtime,
         from,
         { channel: ref, ref },
-        { postId, text, sessionId: 's-1' }
+        { postId, text, sessionId: 's-1' },
+        async () => null
       )
     const fault = (status: number, description: string, migrateToChatId?: number) =>
       h.fake.injectNextError(TOKEN, 'sendMessage', {
