@@ -7,10 +7,7 @@ import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { GITHUB_REACTION_ORDER } from '@/lib/source-control/review/comments/pr-comment-reactions'
-import type {
-  GitHubReaction,
-  GitHubReactionContent
-} from '../../../../shared/github/comments/comment-types'
+import type { GitHubReaction, GitHubReactionContent } from '#shared/github/comments/comment-types'
 import { GITHUB_REACTION_EMOJI } from '#shared/github/comments/reaction-emoji'
 
 function reactionLabel(content: GitHubReactionContent, t: Translate = translate): string {
