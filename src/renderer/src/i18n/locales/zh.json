@@ -22820,6 +22820,7 @@
       "loadEarlierFailed": "无法加载更早的消息",
       "loadEarlierRetry": "重试",
       "loadingEarlierMessages": "正在加载更早的消息…",
+      "loadingLatestMessages": "正在加载最新消息…",
       "prompt": {
         "collapse": "收起",
         "expand": "展开"

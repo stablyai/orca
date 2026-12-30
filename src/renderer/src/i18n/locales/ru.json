@@ -25238,6 +25238,7 @@
       "loadEarlierFailed": "Не удалось загрузить предыдущие сообщения.",
       "loadEarlierRetry": "Повторить",
       "loadingEarlierMessages": "Загрузка предыдущих сообщений…",
+      "loadingLatestMessages": "Загрузка последних сообщений…",
       "railLabel": "Ваши сообщения",
       "railImageMessage": "Вложенное изображение",
       "railEmptyMessage": "Сообщение",

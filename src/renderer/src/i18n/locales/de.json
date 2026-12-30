@@ -24390,6 +24390,7 @@
       "loadEarlierFailed": "Frühere Nachrichten konnten nicht geladen werden.",
       "loadEarlierRetry": "Erneut versuchen",
       "loadingEarlierMessages": "Frühere Nachrichten werden geladen…",
+      "loadingLatestMessages": "Neueste Nachrichten werden geladen…",
       "railLabel": "Eigene Nachrichten",
       "railImageMessage": "Bildanhang",
       "railEmptyMessage": "Nachricht",
