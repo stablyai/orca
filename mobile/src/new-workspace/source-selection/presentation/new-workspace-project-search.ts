@@ -6,7 +6,7 @@ import {
   scoreProjectHostQuery
 } from '../../../../../src/shared/project-host-query'
 import {
-  getSelectedNewWorkspaceProjectOption,
+  newWorkspaceProjectOptionIdLookup,
   isNewWorkspaceCheckoutOption,
   type NewWorkspaceProjectOption,
   type NewWorkspaceRunTargetOption
@@ -90,9 +90,10 @@ function hostReposByOption<TRepo extends SearchRepo>(
   options: readonly NewWorkspaceProjectOption<TRepo>[],
   repos: readonly TRepo[]
 ): Map<string, TRepo[]> {
+  const optionIdOf = newWorkspaceProjectOptionIdLookup(options)
   const byOption = new Map<string, Map<string, TRepo>>()
   for (const repo of repos) {
-    const optionId = getSelectedNewWorkspaceProjectOption(options, repo)?.id
+    const optionId = optionIdOf(repo)
     if (optionId === undefined) {
       continue
     }
