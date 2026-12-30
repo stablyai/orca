@@ -6,11 +6,17 @@ import { AgentSessionExecutionOptionsSchema } from '../../agent-session/options/
 
 const project = lazyZodSchema(() => z.string().min(1).max(4096))
 
+export const ChatMoveCommits = lazyZodSchema(() =>
+  z.array(z.string().regex(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/)).max(1000)
+)
+
 const choices = lazyZodSchema(() =>
   z.strictObject({
     agent: ChatMoveCreateParams.shape.agent,
-    /** What the project's remotes name, its first remote first; empty without a project. */
-    projects: z.array(project).max(100),
+    /** What the project's own remote names, then its parent; empty without a project. */
+    projects: z.array(project).max(2),
+    /** The newest commits of the chat's branch. */
+    commits: ChatMoveCommits,
     options: AgentSessionExecutionOptionsSchema.optional(),
     permissionMode: z.string().max(64).optional()
   })
@@ -23,8 +29,8 @@ export const ChatMoveCheckParams = lazyZodSchema(() =>
       to: z.uuid().nullable(),
       trial: z.boolean().optional()
     }),
-    /** `trial` is the project the other computer has: what it holds needs no packing. */
-    ChatMovePackParams.extend({ installationId: z.uuid(), trial: project.optional() }),
+    /** `trial` is what the other computer holds, which needs no packing. */
+    ChatMovePackParams.extend({ installationId: z.uuid(), trial: ChatMoveCommits.optional() }),
     choices.extend({ installationId: z.uuid() })
   ])
 )
@@ -47,6 +53,7 @@ export const ChatMoveCheckReply = lazyZodSchema(() =>
       side: z.literal('target'),
       installationId: z.uuid(),
       project: project.nullable(),
+      held: ChatMoveCommits,
       repoId: z.string().nullable(),
       folder: z.string().nullable(),
       options: ChatMoveCreateParams.shape.options,

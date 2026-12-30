@@ -6,7 +6,7 @@ import {
   ChatMoveReadParams,
   ChatMoveStageParams
 } from './chat-move-params'
-import { ChatMoveCheckReply } from './chat-move-check'
+import { ChatMoveCheckReply, ChatMoveCommits } from './chat-move-check'
 
 const size = lazyZodSchema(() => z.number().int().nonnegative())
 
@@ -32,6 +32,7 @@ export const ChatMoveTransferParams = lazyZodSchema(() =>
       ChatMovePackParams.extend({
         action: z.literal('pack'),
         project: z.string().nullable(),
+        held: ChatMoveCommits,
         chatOnly: z.boolean().optional()
       }),
       ChatMoveReadParams.extend({ action: z.literal('read') }),
