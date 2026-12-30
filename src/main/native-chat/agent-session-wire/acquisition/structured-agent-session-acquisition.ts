@@ -15,6 +15,7 @@ import type {
   AgentSessionMutationResult
 } from '../../../../shared/agent-session/agent-session-wire'
 import { refuse } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
+import { recordAgyAccountResult } from '../../../telemetry/agy-account-result'
 import { recordStructuredChatAgentStart } from '../../../telemetry/structured-chat-dispatch'
 import { takeProviderRelayRunPlacement } from '../../../provider-relay/app-provider-relays'
 import { takeProviderRelayFrontPin } from '../../../provider-relay/provider-relay-front-pins'
@@ -205,6 +206,19 @@ export async function acquireOwner(
       launchAccount: acquired.launchAccount,
       now: input.now()
     })
+    if (
+      record.provider === 'antigravity' &&
+      acquired.accountKey &&
+      acquired.launchAccount.kind === 'fresh'
+    ) {
+      const previous = record.launchedAccount?.accountId
+      const nativeId = record.providerHandleChain.at(-1)?.handle.nativeId
+      if (previous && nativeId && previous !== proved.launchedAccount?.accountId) {
+        recordAgyAccountResult(
+          proved.providerHandleChain.at(-1)?.handle.nativeId === nativeId ? 'resumed' : 'fallback'
+        )
+      }
+    }
     if (record.lease.claimStatus !== 'live') {
       recordStructuredChatAgentStart(
         {

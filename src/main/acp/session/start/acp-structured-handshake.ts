@@ -1,4 +1,3 @@
-import { recordAgyAccountResult as countAgy } from '../../../telemetry/agy-account-result'
 import { withStructuredHistoryInvocation } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-invocation'
 import { retryAcpRequest } from '../../protocol/acp-request-retry'
 import { observeAcpForkSupport } from '../../capabilities/acp-fork-support'
@@ -289,15 +288,6 @@ export async function initializeAcpStructuredSession(
   }
   assertStarting()
   child.resumed = started.kind !== 'new'
-  if (
-    spec.agent === 'antigravity' &&
-    resume &&
-    launch.preparedAccount &&
-    'key' in launch.preparedAccount &&
-    launch.preparedAccount.key
-  ) {
-    countAgy(child.resumed && started.sessionId === resume.sessionId ? 'resumed' : 'fallback')
-  }
   child.childStops = childStops
   child.lane = liveLane
   cursorSync.bindAcpResumeCursor(child, deps, resumeCursor)

@@ -24,7 +24,7 @@ export function bindAgyAccountResults(
         return
       }
       const telemetry = store.getSettings().telemetry
-      if (!telemetry || Number.parseInt(telemetry.installId.slice(0, 8), 16) % 100 !== 0) {
+      if (!telemetry) {
         return
       }
       const day = utcDayIndex()
