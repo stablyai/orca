@@ -2,6 +2,7 @@
 import type { WslHostAddResult } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import { projectWslHostChatNamingPush } from '../../../shared/settings/host-chat-naming-settings'
+import { track } from '../../telemetry/client'
 import type { Store } from '../../persistence/loading-store/store'
 import {
   cancelWslOrcadHostAccountPush,
@@ -68,7 +69,9 @@ export async function addWslHostThenSeedPermission(
 export function pushHostAccounts(
   getUserDataPath: () => string,
   environmentId: string,
-  distro: string
+  distro: string,
+  /** When the host became ready, for the delivery that starts; absent reports nothing. */
+  readyAt?: number
 ): void {
   const call = (method: string, params: unknown) =>
     callRuntimeEnvironment(getUserDataPath(), environmentId, method, params)
@@ -76,6 +79,18 @@ export function pushHostAccounts(
     environmentId,
     distro,
     call,
+    onSettled: (outcome) => {
+      if (readyAt === undefined) {
+        return
+      }
+      const ms = performance.now() - readyAt
+      const since_ready_bucket = ms < 1_000 ? 'lt_1s' : ms <= 5_000 ? '1s_5s' : 'gt_5s'
+      try {
+        track('wsl_account_delivery', { outcome, since_ready_bucket })
+      } catch {
+        // Usage data must never fail or repeat a delivery.
+      }
+    },
     hostSupports: (capability) =>
       wslOrcadHostSupports(environmentId, capability, () => call('status.get', undefined))
   })

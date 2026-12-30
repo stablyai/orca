@@ -4,10 +4,13 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi, type Mock } from 'vitest'
 import { installFakeAppEnvironment } from '../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
 import { noteLocalWslTerminalSpawn } from '../ipc/pty/spawn/spawn-wsl-distro-notes'
+import { pushHostAccounts } from '../ipc/wsl/wsl-host-desktop-settings-push'
 import { Store } from '../persistence/loading-store/store'
 import { closeTestStores, createSqliteTestStore } from '../persistence/persistence-test-harness'
 import { mainProcessState } from '../startup/main-process-state'
 import { installWslOrcadAccountShim } from '../startup/wsl-startup/wsl-orcad-account-env-wiring'
+import * as telemetry from '../telemetry/client'
+import type * as TransportRouting from '../runtime/environments/requests/runtime-environment-transport-routing'
 import type * as DistroCatalog from '../wsl/discovery/distro-catalog'
 import { rememberWslHome } from '../wsl/discovery/wsl-home-cache'
 import { resolveRunningWslDistros } from '../wsl/discovery/wsl-running-distro-cache'
@@ -16,12 +19,16 @@ import {
   getWslOrcadAccountEnvDependencies,
   installWslOrcadAccountEnvDependencies
 } from '../wsl/orcad/wsl-orcad-account-env'
+import { HOST_ACCOUNT_LAUNCH_ENV_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/orcad-runtime-capabilities'
+import { WslDistroStoppedError } from '../wsl/filesystem/wsl-unc-access-gate'
+import { registerWslOrcadHostEnvironment } from '../wsl/orcad/wsl-orcad-host-environments'
 import { pushWslOrcadHostAccountEnv } from '../wsl/orcad/wsl-orcad-host-account-push'
 import { LEGACY_HOME_ABSENT_EXIT } from './legacy-wsl-auth-drain/legacy-wsl-runtime-auth-drain-exit-codes'
 import { INSPECT_LEGACY_AUTH_SCRIPT } from './legacy-wsl-auth-drain/legacy-wsl-runtime-auth-drain-scripts'
 import { CodexRuntimeHomeService } from './runtime-home-service'
 
-const wsl = vi.hoisted((): { running: string[]; run: Mock; helper: Mock } => ({
+const wsl = vi.hoisted((): { running: string[]; run: Mock; helper: Mock; host: Mock } => ({
+  host: vi.fn(),
   running: [],
   run: vi.fn(),
   helper: vi.fn()
@@ -32,6 +39,13 @@ vi.mock('../wsl/discovery/distro-catalog', async (importOriginal) => ({
   listRunningWslDistrosAsync: (options: object) =>
     resolveRunningWslDistros(async () => wsl.running, options)
 }))
+vi.mock(
+  '../runtime/environments/requests/runtime-environment-transport-routing',
+  async (importOriginal) => ({
+    ...(await importOriginal<typeof TransportRouting>()),
+    callRuntimeEnvironment: (_path: string, _id: string, method: string) => wsl.host(method)
+  })
+)
 vi.mock('../wsl/execution/wsl-runner', () => ({ runWslProcess: wsl.run }))
 vi.mock('../wsl/execution/wsl-guest-node-helper', () => ({ runWslGuestNodeHelper: wsl.helper }))
 
@@ -46,6 +60,8 @@ beforeEach(() => {
   installFakeAppEnvironment({ getPath: () => folder })
 })
 afterEach(async () => {
+  vi.useRealTimers()
+  vi.restoreAllMocks()
   Object.defineProperty(process, 'platform', { value: platform })
   vi.unstubAllEnvs()
   mainProcessState.core.codexRuntimeHome = null
@@ -141,3 +157,55 @@ it.skipIf(platform === 'win32').each([
     expect(call.mock.calls[0]?.[1]).toMatchObject({ terminal: { CODEX_HOME: accountHome } })
   }
 )
+
+// Race: a retry, a set-aside delivery or a newer push must not add or misreport an outcome.
+it('reports how a ready host delivery ended once, with its real delay or its reason', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
+  vi.spyOn(console, 'warn').mockImplementation(() => {})
+  const track = vi.spyOn(telemetry, 'track').mockReturnValue(true)
+  const prepareClaudeLaunch = vi.fn(async () => ({
+    configDir: '',
+    envPatch: {},
+    provenance: 'made-up'
+  }))
+  installWslOrcadAccountEnvDependencies({
+    prepareClaudeLaunch,
+    claudeTerminalEnv: () => ({}),
+    prepareCodexHome: async () => null,
+    managedAccountSelected: () => false,
+    accountNotApplied: () => {}
+  })
+  const reply = (ok: boolean) => ({
+    id: 'made-up',
+    ...(ok
+      ? { ok, result: { capabilities: [HOST_ACCOUNT_LAUNCH_ENV_RUNTIME_CAPABILITY] } }
+      : { ok, error: { code: 'made-up', message: 'made-up' } }),
+    _meta: { runtimeId: 'made-up' }
+  })
+  let hostAnswers = false
+  for (const id of ['late', 'superseded', 'stopped']) {
+    registerWslOrcadHostEnvironment(id, id)
+  }
+  wsl.host.mockImplementation(async (method: string) =>
+    reply(method === 'status.get' || hostAnswers)
+  )
+  const deliver = (id: string, readyAt?: number) => pushHostAccounts(() => folder, id, id, readyAt)
+
+  deliver('late', performance.now())
+  await vi.advanceTimersByTimeAsync(4_000)
+  expect(track).not.toHaveBeenCalled()
+  hostAnswers = true
+  deliver('superseded', performance.now())
+  deliver('superseded')
+  await vi.advanceTimersByTimeAsync(200_000)
+  expect(track.mock.calls).toEqual([
+    ['wsl_account_delivery', { outcome: 'delivered', since_ready_bucket: '1s_5s' }]
+  ])
+
+  prepareClaudeLaunch.mockRejectedValue(new WslDistroStoppedError('stopped'))
+  deliver('stopped', performance.now())
+  await vi.advanceTimersByTimeAsync(200_000)
+  expect(track.mock.calls.slice(1)).toEqual([
+    ['wsl_account_delivery', { outcome: 'distro_stopped', since_ready_bucket: 'lt_1s' }]
+  ])
+})
