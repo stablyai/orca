@@ -158,7 +158,9 @@ const NOT_IN_CHAT_CODES = new Set([230002, 230027])
 const NOT_FOUND_CODES = new Set([230011, 230004])
 const UNKNOWN_REACTION_CODE = 231001
 const EDIT_LIMIT_CODES = new Set([230072, 230073])
-const GROUP_SETTINGS_CODE = 230018
+/** The group's settings refuse the message, such as a tag for everyone where only admins may use it. */
+export const isLarkGroupSettingsRefusal = (error: unknown): boolean =>
+  error instanceof LarkApiError && error.code === 230018
 const PIN_REFUSALS: ReadonlyMap<number | null, string> = new Map([
   [230046, 'Only the owner and admins of that Feishu / Lark group can pin messages.'],
   [
@@ -221,11 +223,11 @@ export function mapLarkActionError(
           : `Feishu / Lark refused this action because the app is missing an approved permission. Ask your owner to approve it in Feishu / Lark settings.${nothingDone}`
       return { ok: false, refusal: 'needs_approval', message: readHint }
     }
-    if (context.everyone && error.code === GROUP_SETTINGS_CODE) {
+    if (context.everyone && isLarkGroupSettingsRefusal(error)) {
       return {
         ok: false,
         refusal: 'refused',
-        message: `That group's settings don't allow this post: it may let only its owner and admins use <@all>. Post without <@all>, or ask them to allow it.${nothingDone}`
+        message: `That group's settings don't allow this post: it may let only its owner and admins notify everyone. Post without --everyone, or ask them to allow it.${nothingDone}`
       }
     }
     if (error.code === UNKNOWN_REACTION_CODE) {

@@ -14,7 +14,6 @@ const TAG =
   /(\\)?(?:<@((?:ou|on)_\w+|all)(?:\|([^<>]*))?>|<at\b(?:([^<>]*)>(?:([^<]*)<\/at\s*>)?)?)/gi
 const AT_ID = /(?:^|[\s/])(?:user_id|ids?|email)\s*=\s*["']?([^"'\s/]+)/i
 const OPEN_ID = /^ou_\w+$/
-export const LARK_EVERYONE_TAG = '<at id=all></at>'
 
 const NOT_OWN_WORDS = [
   ...MARKDOWN_CODE,
@@ -51,29 +50,24 @@ export async function larkNamesAt(
 }
 
 /**
- * Tags only people and bots in the place it goes to: an id from elsewhere stays words, as does a tag
- * in code, a quote or a link. Lark refuses a whole card over one id it can't find.
- * `<@all>` rings everyone only where `everyone` allows it; Lark's own `<at …all>` never does.
+ * Tags only people and bots in the place it goes to: an id from elsewhere and everyone (`all`) stay
+ * words, as does a tag in code, a quote or a link. Lark refuses a whole card over one id it can't find.
  */
 export async function larkMentionText(
   client: LarkChatClient,
   place: LarkMentionPlace,
-  written: string,
-  { everyone = false }: { everyone?: boolean } = {}
+  written: string
 ): Promise<LarkMentionText> {
   // Before tags are read: a file name decoded from a link can hold one.
   const text = unwrapLocalLinks(written)
   if (text.search(TAG) === -1) {
     return { markdown: text, message: text, plain: text, file: text }
   }
-  const [names, outsideCode, outsideAll, writtenOutside] = await Promise.all([
+  const [names, outsideCode, outsideAll] = await Promise.all([
     larkNamesAt(client, place),
     blankMarkdown(text, MARKDOWN_CODE),
-    blankMarkdown(text, NOT_OWN_WORDS),
-    everyone ? blankMarkdown(written, NOT_OWN_WORDS) : ''
+    blankMarkdown(text, NOT_OWN_WORDS)
   ])
-  // Unwrapping a local link must not turn its text or file name into a ring.
-  const ring = /<@all\b/i.test(writtenOutside)
   const own = outsideAll.replace(HTML_CODE_OR_LINK, (html) => ' '.repeat(html.length))
   const render = (form: keyof LarkMentionText): string =>
     text.replace(
@@ -84,9 +78,8 @@ export async function larkMentionText(
           return raw
         }
         const id: string | undefined = slackId ?? AT_ID.exec(attributes ?? '')?.[1]
-        const all = slackId?.toLowerCase() === 'all'
         const name =
-          (all ? 'all' : shownConnectorName(names.get(id ?? ''))) ??
+          shownConnectorName(names.get(id ?? '')) ??
           shownConnectorName(slackLabel ?? label) ??
           shownConnectorName(id)
         if (!id || !name) {
@@ -96,13 +89,10 @@ export async function larkMentionText(
           form === 'plain' ||
           form === 'file' ||
           escaped ||
-          !(all ? ring : names.has(id)) ||
+          !names.has(id) ||
           !own.startsWith(raw, at)
         ) {
           return `@${name}`
-        }
-        if (all) {
-          return form === 'markdown' ? LARK_EVERYONE_TAG : '<at user_id="all">all</at>'
         }
         return form === 'markdown' ? `<at id=${id}></at>` : `<at user_id="${id}">${name}</at>`
       }

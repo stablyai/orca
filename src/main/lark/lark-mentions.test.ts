@@ -26,14 +26,14 @@ describe('Feishu/Lark tags in what a bot writes', () => {
     members: { openId: string; name: string }[] = [],
     chatMembersError?: Refusal,
     messagesById?: Record<string, Record<string, unknown>[]>,
-    sendErrors?: Refusal[]
+    replyError?: Refusal
   ) =>
     createTopicHarness(tracker, {
       scout: {
         tenantIds: TENANT,
         chatMembersError,
         messagesById,
-        sendErrors,
+        replyError,
         chats: [
           { chatId: 'oc_dm', mode: 'p2p', members: [{ openId: 'ou_owner_ada', name: 'Ada' }] },
           {
@@ -112,44 +112,30 @@ describe('Feishu/Lark tags in what a bot writes', () => {
     expect(card.text).toBe(`@Nora @${OUTSIDER} @all @all @nora example.com use <\u200bat>`)
   })
 
-  it('rings a whole group only for <@all> in a new group post', async () => {
-    const h = await start(
-      [],
-      undefined,
-      {
-        om_own: [
-          {
-            message_id: 'om_own',
-            chat_id: 'oc_topic_grp',
-            msg_type: 'interactive',
-            sender: { id: APP_SCOUT, sender_type: 'app' }
-          }
-        ]
-      },
-      [{ httpStatus: 400, code: 230018, msg: 'These operations are NOT allowed.' }]
-    )
-    expect(await post(h, '<@all>')).toMatchObject({
-      ok: false,
-      message: expect.stringContaining('only its owner and admins use <@all>')
+  it('notifies a whole group only when asked to, never for what the text says', async () => {
+    const refusal = { httpStatus: 400, code: 230018, msg: 'These operations are NOT allowed.' }
+    const h = await start([], undefined, undefined, refusal)
+    const say = (place: string, text: string, everyone?: true) =>
+      larkChatActions.act(
+        { verb: 'post', ref: `lark:${APP_SCOUT}:${place}`, args: { text, everyone } },
+        context(h)
+      )
+    expect(await say('oc_topic_grp::om_root', 'Hi', true)).toMatchObject({
+      message: expect.stringMatching(/only its owner and admins.* Nothing sent\.$/)
     })
-    await post(h, '<@all> @all `<@all>` <at id=all></at>\n\n> <@all>')
-    expect(cards(h).at(-1)).toEqual({
-      text: '<at id=all></at> @all `<@all>` @all\n\n> @all',
-      summary: '@all @all <@all> @all @all'
-    })
-    const ref = `lark:${APP_SCOUT}:oc_topic_grp::om_own`
-    await larkChatActions.act({ verb: 'edit', ref, args: { text: '<@all>' } }, context(h))
-    expect(cards(h).at(-1)!.text).toBe('@all')
-    for (const dm of ['user:ou_owner_ada', 'oc_dm']) {
-      const to = `lark:${APP_SCOUT}:${dm}`
-      await larkChatActions.act({ verb: 'post', ref: to, args: { text: 'Hi <@all>' } }, context(h))
-      expect(cards(h).at(-1)!.text).toBe('Hi @all')
+    for (const [place, text] of [
+      ['user:ou_owner_ada', 'Hi'],
+      ['oc_dm', 'Hi'],
+      ['oc_topic_grp', 'x'.repeat(40_000)]
+    ] as const) {
+      expect(await say(place, text, true)).toMatchObject({ ok: false })
     }
-    await post(h, '[<@all>](file:///tmp/a.md) [b](file:///tmp/%3C@all%3E.md)')
-    expect(cards(h).at(-1)!.text).toBe('@all b')
-    const sent = h.server.ops.length
-    expect(await post(h, `${'x'.repeat(40_000)}\n\n<@all>`)).toMatchObject({ refusal: 'too_large' })
-    expect(h.server.ops).toHaveLength(sent)
+    expect(h.server.ops).toEqual([])
+
+    await say('oc_topic_grp', '<@all> [<@all>](file:///a.md) <@all|Alice>')
+    expect(cards(h).at(-1)!.text).toBe('@all @all @Alice')
+    await say('oc_topic_grp', '<@all>', true)
+    expect(cards(h).at(-1)).toEqual({ text: '<at id=all></at>\n\n@all', summary: '@All @all' })
   })
 
   const TAG = `<@${SAM}>`
