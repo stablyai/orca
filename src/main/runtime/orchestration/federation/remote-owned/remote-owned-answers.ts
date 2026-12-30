@@ -110,6 +110,8 @@ const BEFORE_AUTHENTICATED: ReadonlySet<RemoteRuntimePairingStage> = new Set([
 export function failedBeforeSending(error: unknown): boolean {
   return (
     error instanceof UnsentRequestError ||
+    // This Orca refused to send to a server that is too old.
+    (error instanceof OrchestrationError && error.code === 'runtime_compat_block') ||
     isIdleStopRefusal(error) ||
     (error instanceof RemoteRuntimeClientError &&
       error.pairingStage !== undefined &&

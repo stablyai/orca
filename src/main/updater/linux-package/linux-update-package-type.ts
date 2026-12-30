@@ -1,16 +1,26 @@
-import { existsSync, readFileSync } from 'node:fs'
-import { open } from 'node:fs/promises'
+import { readFileSync } from 'node:fs'
+import { access, open } from 'node:fs/promises'
 import path from 'node:path'
-import { getAppEnvironment, hasAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import { getAppEnvironment, hasAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import {
+  isPrereleaseAppVersion,
+  isValidAppVersion
+} from '#shared/app-lifecycle/identity/app-version'
 import { hasTrustedPackageManagerFor } from './linux-package-install-command'
+import { isLinuxRepoConfigured } from './linux-repo-detection'
 import type { LinuxRootPackageType } from '../../../shared/updater/update-status-types'
 
 export type LinuxPackageType = LinuxRootPackageType | 'non-root' | 'unusable'
 
+export type LinuxExternallyManagedOptions = {
+  version?: string
+  isRoutineRelease?: boolean
+}
+
 const MARKER_MAX_BYTES = 256
 let cachedPackageType: LinuxPackageType | undefined
 let pendingPackageTypeRead: Promise<LinuxPackageType> | undefined
-let cachedExternallyManaged: boolean | undefined
+let pendingRepackagedCheck: Promise<boolean> | undefined
 
 function warnMarkerUnusable(detail: string): void {
   console.warn(`[updater] linux package-type marker unusable: ${detail}`)
@@ -154,15 +164,43 @@ export function getLinuxRootPackageType(): LinuxRootPackageType | null {
 const DPKG_FILE_LIST = '/var/lib/dpkg/info/orca-ide.list'
 
 /** Repackagers can inherit deb/rpm markers; require the same manager discovery used for installation. */
-export function isExternallyManagedLinuxInstall(): boolean {
-  if (cachedExternallyManaged === undefined) {
-    const packageType = getLinuxRootPackageType()
-    cachedExternallyManaged =
-      packageType !== null &&
-      (!hasTrustedPackageManagerFor(packageType) ||
-        // Why: Arch ships dpkg, and a pacman package built from our .deb keeps the deb marker.
-        // `dpkg -i` there unpacks over pacman's files before its dependency check fails.
-        (packageType === 'deb' && !existsSync(DPKG_FILE_LIST)))
+export function isRepackagedLinuxInstall(): Promise<boolean> {
+  return (pendingRepackagedCheck ??= readLinuxPackageType().then(async (packageType) => {
+    if (packageType !== 'deb' && packageType !== 'rpm') {
+      return false
+    }
+    if (!(await hasTrustedPackageManagerFor(packageType))) {
+      return true
+    }
+    if (packageType === 'deb') {
+      // Why: Arch ships dpkg, and a pacman package built from our .deb keeps the deb marker.
+      // `dpkg -i` there unpacks over pacman's files before its dependency check fails.
+      const hasDpkgList = await access(DPKG_FILE_LIST)
+        .then(() => true)
+        .catch(() => false)
+      return !hasDpkgList
+    }
+    return false
+  }))
+}
+
+/** True when the OS package manager owns updates (repackaged builds, or routine stable offers with a configured repo). */
+export async function isExternallyManagedLinuxInstall(
+  options: LinuxExternallyManagedOptions = {}
+): Promise<boolean> {
+  const packageType = await readLinuxPackageType()
+  if (packageType !== 'deb' && packageType !== 'rpm') {
+    return false
   }
-  return cachedExternallyManaged
+  if (await isRepackagedLinuxInstall()) {
+    return true
+  }
+  const { version, isRoutineRelease = true } = options
+  if (
+    !isRoutineRelease ||
+    (version !== undefined && (!isValidAppVersion(version) || isPrereleaseAppVersion(version)))
+  ) {
+    return false
+  }
+  return isLinuxRepoConfigured(packageType)
 }

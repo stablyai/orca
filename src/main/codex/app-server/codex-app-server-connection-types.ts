@@ -24,6 +24,7 @@ export type CodexAppServerExit = {
 }
 
 export type CodexAppServerConnectionHandlers = {
+  sharedServer?: boolean
   onNotification?: (method: string, params: unknown) => void
   onServerRequest?: (request: CodexAppServerServerRequest) => void
   onUnhandledFrame?: (kind: string, payload: unknown) => void
@@ -66,6 +67,7 @@ export type CodexAppServerConnection = {
   resumeReading?: () => void
   /** Resolves true only after the child emitted `exit` or `close`; false is unproven. */
   close: () => Promise<boolean>
+  captureBeforeDelete?: () => Promise<void>
   /** Prevents new chats from joining an outdated shared server; no-op on dedicated connections.
    *  `stuckThreadId`: a thread whose file that server holds until it exits. */
   markOutdated?: (stuckThreadId?: string) => void

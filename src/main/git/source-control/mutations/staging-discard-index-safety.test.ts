@@ -243,6 +243,23 @@ describe('staging and discard preserve index authority', () => {
     )
   })
 
+  it('stages valid paths when another selected path cannot be staged', async () => {
+    await writeFile(path.join(repo, 'edited.txt'), 'old\n')
+    gitCommit(repo, 'initial')
+    // Git then also names edited.txt in a line-ending warning.
+    await git(['config', 'core.autocrlf', 'true'])
+    await writeFile(path.join(repo, 'edited.txt'), 'new\n')
+    const nested = path.join(repo, 'nested')
+    await mkdir(nested)
+    gitInit(nested)
+
+    await expect(bulkStageFiles(repo, ['edited.txt', 'nested'])).rejects.toThrow(
+      'does not have a commit checked out'
+    )
+
+    expect(await git(['diff', '--cached', '--name-only'])).toBe('edited.txt\n')
+  })
+
   it.skipIf(process.platform === 'win32').each(modes)(
     'stages files whose folder became a symlink on bulk=$bulk without touching the moved copies',
     async (mode) => {

@@ -32,7 +32,12 @@ export function formatTimeAgo(ts: number, t: Translate = translate): string {
     })
   }
   const hours = Math.floor(mins / 60)
-  return t('auto.components.status.bar.tooltip.hoursAgo', '{{hours}}h ago', { hours })
+  if (hours < 24) {
+    return t('auto.components.status.bar.tooltip.hoursAgo', '{{hours}}h ago', { hours })
+  }
+  return t('auto.components.editor.ReviewNotesSendMenu.daysAgo', '{{days}}d ago', {
+    days: Math.floor(hours / 24)
+  })
 }
 
 export function formatResetCreditExpiry(

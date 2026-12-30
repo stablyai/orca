@@ -85,6 +85,7 @@ export type WorktreeCreationRequest = {
   /** Hash of the setup content confirmed at submit; the host compares it with the created branch's. */
   approvedSetupHash?: string
   approvedSetupHashes?: string[]
+  setupNotChecked?: true | 'unreadable'
   /** Inspect and confirm scripts on the captured host after the composer closes. */
   hookPreparation?: {
     executionHostId?: ExecutionHostId

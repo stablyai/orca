@@ -128,14 +128,14 @@ type BunPluginApi = {
   }): void
 }
 
+declare const __ORCA_BUN_AOT__: boolean | undefined
+declare const Bun: { plugin?: BunPluginApi['plugin'] } | undefined
+
 function getBunPluginApi(): BunPluginApi | null {
-  const globalBun: unknown = 'Bun' in globalThis ? Reflect.get(globalThis, 'Bun') : undefined
-  if (typeof globalBun === 'object' && globalBun !== null && 'plugin' in globalBun) {
-    const pluginFn = globalBun.plugin
-    if (typeof pluginFn === 'function') {
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Verified globalThis.Bun.plugin is a function at runtime.
-      return globalBun as unknown as BunPluginApi
-    }
+  // oxlint-disable-next-line unicorn/no-typeof-undefined -- Bun is an optional runtime global; direct access avoids tainting globalThis for Bun AOT --trim.
+  if (typeof Bun !== 'undefined' && typeof Bun.plugin === 'function') {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Verified Bun.plugin is a function at runtime.
+    return Bun as BunPluginApi
   }
   return null
 }
@@ -145,7 +145,10 @@ export async function registerPluginWorkerSourceHooks(pluginRoot: string): Promi
   if (typeof nodeModule.setSourceMapsSupport === 'function') {
     nodeModule.setSourceMapsSupport(true)
   }
-  if (typeof nodeModule.registerHooks === 'function') {
+  if (
+    !(typeof __ORCA_BUN_AOT__ === 'boolean' && __ORCA_BUN_AOT__) &&
+    typeof nodeModule.registerHooks === 'function'
+  ) {
     // Bun transpiles TypeScript itself, so only Node hosts load sucrase.
     const { transformPluginSource } =
       await import('../../source-loading/plugin-source-sucrase-transform')

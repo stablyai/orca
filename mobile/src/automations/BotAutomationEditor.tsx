@@ -21,6 +21,8 @@ import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { spacing } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
+import { loadDurableDraftFields } from '../drafts/durable-draft-fields'
+import { durableDraftRowKey } from '../drafts/durable-draft-rows'
 import { useBackClaim } from '../navigation/use-back-claim'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { MobileBotAvatar } from '../bots/avatars/MobileBotAvatar'
@@ -38,10 +40,17 @@ import {
   botAutomationUpdates,
   type BotAutomationDraft
 } from './bot-automation-edit-draft'
+import {
+  forgetBotAutomationText,
+  keepBotAutomationText,
+  keptBotAutomationText,
+  runningBotAutomationSave,
+  startBotAutomationSave
+} from './bot-automation-kept-text'
 import { BotAutomationTargetRows } from './BotAutomationTargetRows'
 import { BotAutomationWhenRows } from './BotAutomationWhenRows'
 import type { PresentAutomationSheet } from './AutomationSheets'
-import type { AutomationLeaveSlot } from './AutomationEditorNavigation'
+import { useAutomationLeaveGuard, type AutomationLeaveSlot } from './AutomationEditorNavigation'
 
 type Trigger = { id: string; source: AutomationEventSource; event?: string }
 
@@ -62,6 +71,8 @@ function savedTriggers(automation: MobileAutomation): Trigger[] {
 
 export function BotAutomationEditor(props: {
   client: RpcClient | null
+  /** Its host's `hostBotsKey`. */
+  hostKey: string
   automationId: string
   expectedOwner?: AutomationOwnerPrecondition
   /** The agents it can run as, its own first once found; its own is null when it was deleted. */
@@ -98,21 +109,31 @@ export function BotAutomationEditor(props: {
     []
   )
   const { client, automationId, expectedOwner } = props
+  const textKey = durableDraftRowKey('botAutomation', '', `${props.hostKey}:${automationId}`)
 
   useEffect(() => {
     if (!client) {
       return
     }
     let active = true
-    void automationShowRead
-      .request(client, { id: automationId, ...(expectedOwner ? { expectedOwner } : {}) })
-      .then((reply) => {
+    void runningBotAutomationSave(textKey)
+      .then(() =>
+        Promise.all([
+          automationShowRead.request(client, {
+            id: automationId,
+            ...(expectedOwner ? { expectedOwner } : {})
+          }),
+          loadDurableDraftFields(textKey)
+        ])
+      )
+      .then(([reply]) => {
         if (active) {
           const { automation } = automationShowRead.interpret(reply)
           // A new connection re-reads it; the edits and the record they are measured from both stay,
           // so a save sends only what was edited here.
           setSaved((current) => current ?? automation)
-          setDraft((current) => current ?? botAutomationDraft(automation))
+          const typed = keptBotAutomationText(textKey, automation)
+          setDraft((current) => current ?? { ...botAutomationDraft(automation), ...typed })
           setError(null)
         }
       })
@@ -125,7 +146,7 @@ export function BotAutomationEditor(props: {
     return () => {
       active = false
     }
-  }, [client, automationId, expectedOwner, reload])
+  }, [client, automationId, expectedOwner, textKey, reload])
 
   const target = draft?.target ?? null
   const bot = target ? (props.bots.find((entry) => entry.id === target.botId) ?? null) : null
@@ -137,27 +158,14 @@ export function BotAutomationEditor(props: {
     onChanged?.(changed || busy)
   }, [changed, busy, onChanged])
   const askInChat = props.onAskInChat
+  const guard = useAutomationLeaveGuard(changed, props.leaveGuard, props.present, () =>
+    forgetBotAutomationText(textKey)
+  )
   const leave = (then: () => void) => {
     // Stays until a save answers, so its failure is seen.
-    if (busy || !open.current) {
-      return
+    if (!busy && open.current) {
+      guard(then)
     }
-    if (!changed) {
-      then()
-      return
-    }
-    props.present({
-      kind: 'confirm',
-      title: t('automations.mobile.discardChangesTitle', 'Discard changes?'),
-      message: t(
-        'automations.mobile.discardChangesMessage',
-        'Unsaved edits to this automation will be lost.'
-      ),
-      confirmLabel: t('automations.mobile.discard', 'Discard'),
-      cancelLabel: t('automations.mobile.keepEditing', 'Keep editing'),
-      destructive: true,
-      onConfirm: then
-    })
   }
   const back = () =>
     leave(() => {
@@ -173,19 +181,12 @@ export function BotAutomationEditor(props: {
         }
       : null
   )
-  useEffect(() => {
-    const slot = props.leaveGuard
-    if (!slot) {
-      return
-    }
-    slot.current = leave
-    return () => {
-      slot.current = null
-    }
-  })
 
   const change = (patch: Partial<BotAutomationDraft>) => {
     setDraft((current) => (current ? { ...current, ...patch } : current))
+    if (saved) {
+      keepBotAutomationText(textKey, saved, patch)
+    }
     setError(null)
   }
 
@@ -209,19 +210,22 @@ export function BotAutomationEditor(props: {
       )
       return
     }
+    const updates = botAutomationUpdates(saved, draft, Date.now())
     setBusy(true)
+    const saveEnded = startBotAutomationSave(textKey)
     try {
       const { automation } = automationUpdateWrite.interpret(
         await automationUpdateWrite.request(
           client,
           {
             id: saved.id,
-            updates: botAutomationUpdates(saved, draft, Date.now()),
+            updates,
             ...(expectedOwner ? { expectedOwner } : {})
           },
           { failWhenDisconnected: true }
         )
       )
+      forgetBotAutomationText(textKey, updates)
       if (open.current) {
         open.current = false
         props.onSaved(automation)
@@ -229,6 +233,7 @@ export function BotAutomationEditor(props: {
     } catch (failure) {
       setError(automationErrorMessage(failure, translate))
     } finally {
+      saveEnded()
       setBusy(false)
     }
   }

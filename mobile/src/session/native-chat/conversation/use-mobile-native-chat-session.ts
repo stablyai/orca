@@ -50,8 +50,6 @@ export type MobileNativeChatSession = MobileSessionItemPresentation & {
   /** This phone's /clear is out and its divider has not landed: the old rows are hidden. */
   clearing?: boolean
   hasMore: boolean
-  /** `olderPages === 'loading'`. */
-  loadingEarlier: boolean
   olderPages?: OlderPagePhase
   loadEarlier: (maxPages?: number) => void
   /** Latest provider turn boundary from the transcript feed; absent from older hosts. */
@@ -496,7 +494,6 @@ export function useMobileNativeChatSession(args: {
       held?.savedAt !== undefined,
     error,
     hasMore: canPage,
-    loadingEarlier: olderPages === 'loading',
     olderPages,
     loadEarlier,
     transcriptLifecycle: lifecycle?.identity === identity ? lifecycle.lifecycle : undefined,

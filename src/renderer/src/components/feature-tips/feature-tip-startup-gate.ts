@@ -4,14 +4,14 @@ import {
   type FeatureTip,
   type FeatureTipId,
   type FeatureTipSeenId
-} from '../../../../shared/feature-education/feature-tips'
-import { resolveAiVaultSearchSettings } from '../../../../shared/ai-vault/search/ai-vault-search-settings'
-import { isBotsEnabled } from '../../../../shared/bots-switch'
-import type { CliInstallStatus } from '../../../../shared/cli/cli-install-types'
-import type { FeatureInteractionState } from '../../../../shared/feature-education/interactions/feature-interactions'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
-import type { ChatUiLaunchTipVariant } from '../../../../shared/feature-education/chat-ui-launch-tip-audience'
-import type { OnboardingState } from '../../../../shared/onboarding/onboarding-state-types'
+} from '#shared/feature-education/feature-tips'
+import { resolveAiVaultSearchSettings } from '#shared/ai-vault/search/ai-vault-search-settings'
+import { isBotsEnabled } from '#shared/bots-switch'
+import type { CliInstallStatus } from '#shared/cli/cli-install-types'
+import type { FeatureInteractionState } from '#shared/feature-education/interactions/feature-interactions'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { ChatUiLaunchTipVariant } from '#shared/feature-education/chat-ui-launch-tip-audience'
+import type { OnboardingState } from '#shared/onboarding/onboarding-state-types'
 import { shouldShowOnboarding } from '../onboarding/should-show-onboarding'
 
 export type FeatureTipsAppOpenDecision =

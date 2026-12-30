@@ -57,7 +57,8 @@ export class StructuredChatHostPart implements StructuredChatHost {
     resolveWorkspacePath: (selector) => this.worktreePathOf(selector),
     getLaunchEnv: (...args) => this.structuredAgentLaunchEnv(...args),
     resolveLocation: (...args) => this.structuredSessionLocations.resolve(...args),
-    getAccountHomeResolver: (...args) => this.structuredAccountHomes.resolverFor(...args)
+    getAccountHomeResolver: (...args) => this.structuredAccountHomes.resolverFor(...args),
+    getAgentProviderSessionRows: () => this.deps.agents.getAgentProviderSessionRows()
   })
 
   private readonly structuredSessionCreates = new StructuredSessionCreates({

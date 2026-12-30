@@ -1,4 +1,5 @@
-import type { ChildProcess, ForkOptions, Serializable, SpawnOptions } from 'node:child_process'
+import type { ChildProcess, Serializable, SpawnOptions } from 'node:child_process'
+import { isDesktopCoreOwnerBackend } from '#shared/backend/desktop-core-owner-switch'
 import {
   decodeStructuredValue,
   encodeStructuredValue
@@ -34,21 +35,22 @@ import {
   PLUGIN_WORKER_PARENT_WATCHDOG_FD
 } from '../child-runtime/plugin-worker-parent-watchdog'
 
-export const pluginWorkerStdio = ['ignore', 'pipe', 'pipe', 'ipc'] satisfies SpawnOptions['stdio']
+const pluginWorkerStdio = ['ignore', 'pipe', 'pipe', 'ipc'] satisfies SpawnOptions['stdio']
 
-export function pluginWorkerForkOptions(
+export function pluginWorkerLaunchOptions(
   env: NodeJS.ProcessEnv,
-  electron = process.versions.electron !== undefined
-): ForkOptions {
-  if (process.platform !== 'win32' || !electron) {
+  electronFork = process.versions.electron !== undefined,
+  backend = process.type !== 'browser' && isDesktopCoreOwnerBackend()
+): Pick<SpawnOptions, 'env' | 'stdio' | 'detached'> {
+  const windows = process.platform === 'win32'
+  // Electron workers can leave libuv's job without detaching a hidden Windows console.
+  if (windows ? !electronFork : !backend) {
     return { env, stdio: pluginWorkerStdio }
   }
-  // Electron workers can leave libuv's job without detaching a hidden Windows console.
-  // Overlapped gives the watchdog an async pipe handle so normal worker exit does not cancel a blocking read.
   return {
-    detached: true,
-    stdio: [...pluginWorkerStdio, 'overlapped'],
-    env: { ...env, [PLUGIN_WORKER_PARENT_WATCHDOG_ENV]: '1' }
+    detached: windows,
+    stdio: [...pluginWorkerStdio, windows ? 'overlapped' : 'pipe'],
+    env: { ...env, [PLUGIN_WORKER_PARENT_WATCHDOG_ENV]: backend ? 'backend' : '1' }
   }
 }
 

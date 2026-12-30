@@ -1,7 +1,7 @@
 /** WSL hosts whose orcad said it stopped idle (#46567): held down until a user's wake. */
 import { clearRuntimeEnvironmentContactLoss } from '../../runtime/environments/status/runtime-environment-contact-loss'
-import type { WslOrcadConnectionStatus } from '../orcad/wsl-orcad-connection-status'
-import type { WslOrcadConnection } from '../orcad/wsl-orcad-connection-types'
+import type { WslOrcadConnectionStatus } from '../orcad/connection/wsl-orcad-connection-status'
+import type { WslOrcadConnection } from '../orcad/connection/wsl-orcad-connection-types'
 import { defaultWslOrcadEnvironmentId } from '../orcad/wsl-orcad-environment-id'
 
 // orcad arms its 15 s shutdown deadline before it sends the idle-stop close, so the old process
@@ -9,6 +9,8 @@ import { defaultWslOrcadEnvironmentId } from '../orcad/wsl-orcad-environment-id'
 const OLD_ORCAD_EXIT_WAIT_MS = 16_000
 
 type IdleStop = {
+  /** The host proved its terminal daemon ended; without that a program may still run there. */
+  terminalsGone: boolean
   /** Monotonic: the first close of this stop fixes it, so a late wake waits only the remainder. */
   exitDeadline: number
   /** Resolves once liveness saw the stopped orcad exit, so a wake cannot reach the dying one. */
@@ -21,9 +23,10 @@ const idleStopped = new Map<string, IdleStop>()
 const clearedListeners = new Set<(environmentId: string) => void>()
 
 /** The host's own close said idle stop; that close was an answer, so it is no lost contact. */
-export function noteWslHostIdleStop(environmentId: string): void {
+export function noteWslHostIdleStop(environmentId: string, terminalsGone = false): void {
   if (!idleStopped.has(environmentId)) {
     idleStopped.set(environmentId, {
+      terminalsGone,
       exitDeadline: performance.now() + OLD_ORCAD_EXIT_WAIT_MS,
       exited: Promise.withResolvers<void>(),
       waking: null
@@ -35,6 +38,10 @@ export function noteWslHostIdleStop(environmentId: string): void {
 /** True from the idle-stop close until a woken server is ready, waking included. */
 export function isWslHostIdleStopped(environmentId: string): boolean {
   return idleStopped.has(environmentId)
+}
+
+export function idleStopEndedTerminals(environmentId: string): boolean {
+  return idleStopped.get(environmentId)?.terminalsGone ?? false
 }
 
 /** Hears every end of a hold, so held control sockets reopen and replay their streams. */
