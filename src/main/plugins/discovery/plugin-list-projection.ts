@@ -48,6 +48,10 @@ type PluginHostSource = NonNullable<PluginHostListEntry['source']>
 type PluginHostVmRecipe = NonNullable<PluginHostListEntry['vmRecipes']>[number]
 type Adds<Field extends keyof PluginHostListEntry> = AddedReplyField<PluginHostListEntry, Field>
 type AddsNotice<Field extends keyof PluginBlockNotice> = AddedReplyField<PluginBlockNotice, Field>
+type AddsRouteConflict = AddedReplyField<
+  NonNullable<PluginHostListEntry['linkRoutes']>[number],
+  'conflict'
+>
 type AddsRecipeText = AddedReplyField<PluginHostVmRecipe, 'description'>
 type AddsReplaces = AddedReplyField<PluginHostListEntry['commands'][number], 'replaces'>
 
@@ -57,6 +61,7 @@ type AlwaysSent =
   | 'execution'
   | 'fonts'
   | 'hooks'
+  | 'linkRoutes'
   | 'mcpServers'
   | 'newFiles'
   | 'statusBarItems'
@@ -344,7 +349,7 @@ export async function buildPluginList(
           ...(service.contentPacks.linkRoutes
             .declared(plugin.pluginKey)
             .some((declared) => declared.hostname === route.hostname && declared.conflict)
-            ? { conflict: true as const }
+            ? ({ conflict: true as const } satisfies AddsRouteConflict)
             : {})
         })),
         restarts: worker.restarts,
