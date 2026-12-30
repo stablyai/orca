@@ -170,7 +170,6 @@ const CORE_STARTUP_CHUNKS = [
   'packed-backend-lazy-bots',
   'packed-backend-lazy-terminal-rpc',
   'packed-backend-plugin-startup',
-  'packed-backend-lazy-plugin-catalog',
   'packed-backend-lazy-agent-cli-update'
 ]
 
