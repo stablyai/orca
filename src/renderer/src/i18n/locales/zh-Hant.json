@@ -8252,13 +8252,6 @@
             "remaining": "剩餘 {{value0}}%",
             "bare": "{{value0}}%"
           },
-          "UsagePercentageDisplayChangeNotice": {
-            "title": "用量現在顯示已用百分比",
-            "body": "更喜歡剩餘額度？請在設定中變更。",
-            "dismiss": "關閉",
-            "openSettings": "開啟設定",
-            "gotIt": "知道了"
-          },
           "UsageRosterPanel": {
             "wslUsageNotShown": "尚未顯示 WSL 用量",
             "title": "用量",
@@ -8360,10 +8353,6 @@
             "resumedLabelCount_one": "已恢復 {{count}} 個代理程式",
             "checkLabelCount_one": "{{count}} 個代理程式待檢查",
             "labelCount_one": "{{count}} 個代理程式待恢復"
-          },
-          "StatusBarUsageChangeNotices": {
-            "compactTitle": "用量顯示現已精簡",
-            "compactBody": "每個服務供應商顯示一個主要指標。在用量選單中選擇「<detailed>詳細</detailed>」即可檢視更多限額。"
           },
           "usageUnitLabel": {
             "used": "已用",
@@ -9769,7 +9758,6 @@
         "SidebarNav": {
           "80611a8b10": "搜尋",
           "0c3395fd32": "搜尋工作樹和瀏覽器分頁",
-          "c86d83b5c3": "新功能",
           "1b5c41caee": "Orca Mobile",
           "f323383e9a": "自動化",
           "e7ad3c540d": "開啟 Jira 任務",
@@ -9812,7 +9800,6 @@
           "c4f8e1b72a": "X"
         },
         "SidebarToolbar": {
-          "87d0064026": "工作區看板已移到底部列",
           "a30e34eb5c": "關閉工作區看板",
           "49f62c5665": "工作區看板"
         },
@@ -28324,13 +28311,6 @@
       "configure": "設定"
     }
   },
-  "agentsSidebarIntro": {
-    "migrated": {
-      "title": "代理程式更容易找到了",
-      "description": "代理程式檢視現在是側邊欄的專用分頁。你的活動和篩選條件都會保留。",
-      "dismiss": "知道了"
-    }
-  },
   "rendererRecovery": {
     "restart": "重新啟動 Orca",
     "restartDetail": "如果重試後仍無法解決問題，請重新啟動 Orca。重新啟動會關閉所有 Orca 視窗。",
@@ -28739,10 +28719,7 @@
       "failedDescription": "請在「設定」中開啟。"
     },
     "attentionDeprecated": {
-      "badge": "實驗性",
-      "title": "終端機注意提示已棄用",
-      "body": "分頁與通知提醒仍可正常運作。",
-      "gotIt": "知道了"
+      "badge": "實驗性"
     },
     "inputAriaLabel": "終端機輸入",
     "close": {
@@ -35972,23 +35949,6 @@
       "titleWithModel": "要將 {{name}} 切換到 {{agent}} · {{model}} 嗎？",
       "action": "切換到 {{agent}}",
       "body": "主聊天、新聊天和自動化將使用 {{agent}}。群組也會切換。其他聊天和 Slack 討論串不會變更。"
-    },
-    "followUpsChangeNotice": {
-      "title": "新變化：bots 會更早讀取後續訊息",
-      "details": "詳情"
-    },
-    "followUpsChangeDialog": {
-      "title": "傳訊息給忙碌中的 bot",
-      "description": "bot 正在工作時，你傳的新訊息會如何處理？",
-      "steerTitle": "在下一步處理",
-      "steerTag": "新的預設方式",
-      "steerDescription": "bot 能更快收到更正，也可能在工作中途改變方向。",
-      "queueTitle": "等工作完成",
-      "queueTag": "原本的方式",
-      "queueDescription": "目前的工作不會中斷，新訊息會排隊等候。",
-      "footnote": "Slack 訊息不受影響。你可以隨時在「設定 › Bots」中變更此選項。",
-      "usePrevious": "恢復原本的方式",
-      "keepNew": "保留新預設方式"
     },
     "pins": {
       "saveFailed": "無法在這台裝置上儲存固定項目。",

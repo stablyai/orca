@@ -6984,20 +6984,9 @@
             "remaining": "{{value0}}% 남음",
             "bare": "{{value0}}%"
           },
-          "StatusBarUsageChangeNotices": {
-            "compactTitle": "사용량이 이제 간략하게 표시됩니다",
-            "compactBody": "공급자별로 주요 지표 하나를 표시합니다. 더 많은 한도를 보려면 사용량 메뉴에서 <detailed>상세</detailed>를 선택하세요."
-          },
           "usageUnitLabel": {
             "used": "사용",
             "remaining": "남음"
-          },
-          "UsagePercentageDisplayChangeNotice": {
-            "title": "사용량이 이제 사용된 %로 표시됩니다",
-            "body": "남은 양 표시를 원하시나요? 설정에서 변경할 수 있습니다.",
-            "dismiss": "닫기",
-            "openSettings": "설정 열기",
-            "gotIt": "확인"
           },
           "UsageRosterPanel": {
             "wslUsageNotShown": "WSL 사용량은 아직 표시되지 않습니다",
@@ -8472,7 +8461,6 @@
         "SidebarNav": {
           "80611a8b10": "검색",
           "0c3395fd32": "워크트리 및 브라우저 탭 검색",
-          "c86d83b5c3": "신규",
           "1b5c41caee": "Orca 모바일",
           "f323383e9a": "자동화",
           "e7ad3c540d": "Jira 작업 열기",
@@ -8515,7 +8503,6 @@
           "c4f8e1b72a": "X"
         },
         "SidebarToolbar": {
-          "87d0064026": "워크스페이스 보드가 하단 바로 옮겨졌습니다",
           "a30e34eb5c": "워크스페이스 보드 닫기",
           "49f62c5665": "워크스페이스 보드"
         },
@@ -27214,13 +27201,6 @@
       }
     }
   },
-  "agentsSidebarIntro": {
-    "migrated": {
-      "title": "에이전트를 더 쉽게 찾을 수 있습니다",
-      "description": "에이전트 보기가 이제 사이드바 전용 탭이 되었습니다. 활동과 필터는 그대로 유지됩니다.",
-      "dismiss": "확인"
-    }
-  },
   "notifications": {
     "agentStatus": {
       "needsInput": "입력 필요",
@@ -29183,10 +29163,7 @@
       "title": "Claude Code는 넓은 터미널에서 채팅 옆에 자체 diff 패널을 열 수 있습니다. 이 패널은 Orca가 아닌 Claude의 패널입니다."
     },
     "attentionDeprecated": {
-      "badge": "실험 기능",
-      "title": "터미널 주의 알림 지원 중단됨",
-      "body": "탭 및 알림 표시는 계속 작동합니다.",
-      "gotIt": "확인"
+      "badge": "실험 기능"
     },
     "inputAriaLabel": "터미널 입력",
     "close": {
@@ -36116,23 +36093,6 @@
       "titleWithModel": "{{name}}을(를) {{agent}} · {{model}}(으)로 전환할까요?",
       "action": "{{agent}}(으)로 전환",
       "body": "홈 채팅, 새 채팅, 자동화는 {{agent}}을(를) 사용합니다. 그룹도 함께 전환됩니다. 다른 채팅과 Slack 스레드는 변경되지 않습니다."
-    },
-    "followUpsChangeNotice": {
-      "title": "새 기능: 봇이 메시지를 더 빨리 읽습니다",
-      "details": "자세히"
-    },
-    "followUpsChangeDialog": {
-      "title": "작업 중인 봇에게 보내는 메시지",
-      "description": "봇이 작업 중일 때 보낸 메시지가 어떻게 처리되는지 알아보세요.",
-      "steerTitle": "다음 단계에서 처리",
-      "steerTag": "새 기본값",
-      "steerDescription": "수정 사항이 더 빨리 반영됩니다. 봇이 작업 도중 방향을 바꿀 수 있습니다.",
-      "queueTitle": "작업이 끝날 때까지 대기",
-      "queueTag": "이전 방식",
-      "queueDescription": "현재 작업은 중단되지 않으며 메시지는 순서대로 대기합니다.",
-      "footnote": "Slack 메시지에는 영향을 주지 않습니다. 설정 › 봇에서 언제든지 변경할 수 있습니다.",
-      "usePrevious": "이전 방식 사용",
-      "keepNew": "새 기본값 유지"
     },
     "folders": {
       "none": "폴더 없음",
