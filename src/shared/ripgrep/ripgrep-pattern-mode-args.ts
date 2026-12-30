@@ -16,13 +16,21 @@ export function ripgrepPatternArgs(
     return wholeWord ? wholeWordTextArgs(query) : { modeArgs: ['--fixed-strings'], pattern: query }
   }
   const portable = withPortableCodePoints(query)
-  const multiline = multilineRegex(portable)
+  const { multiline, hasAbsoluteStartAnchor } = scanMultilineRegex(portable)
   if (multiline !== null) {
     return { modeArgs: ['--engine', 'auto', '--multiline'], pattern: multiline }
   }
   const crlf = query.includes('$') && !CRLF_INCOMPATIBLE_REGEX.test(query)
   // Why: auto picks PCRE2 only when the default engine rejects the regex (look-around, backrefs).
-  return { modeArgs: ['--engine', 'auto', ...(crlf ? ['--crlf'] : [])], pattern: portable }
+  return {
+    modeArgs: [
+      '--engine',
+      'auto',
+      ...(hasAbsoluteStartAnchor ? ['--multiline'] : []),
+      ...(crlf ? ['--crlf'] : [])
+    ],
+    pattern: portable
+  }
 }
 
 /** What rg counts as part of a word, its Unicode `\w`. */
@@ -72,10 +80,13 @@ function matchAt(pattern: RegExp, text: string, index: number): string | undefin
   return pattern.exec(text)?.[0]
 }
 
-/** `query` rewritten for rg --multiline, or null when it names no line break to match. */
-function multilineRegex(query: string): string | null {
+function scanMultilineRegex(query: string): {
+  multiline: string | null
+  hasAbsoluteStartAnchor: boolean
+} {
   let pattern = ''
   let namesLineBreak = false
+  let hasAbsoluteStartAnchor = false
   let hasAnyCharacterClass = false
   let tooCostlyAcrossLines = false
   let classStart = -1
@@ -102,6 +113,7 @@ function multilineRegex(query: string): string | null {
       // An explicit \r\n already names the CR.
       pattern += previousToken === '\\r' ? '\\n' : '(?:\\r?\\n)'
     } else {
+      hasAbsoluteStartAnchor ||= token === '\\A'
       // \R already matches CRLF, and only PCRE2 has it.
       namesLineBreak ||=
         token === '\\R' ||
@@ -119,5 +131,8 @@ function multilineRegex(query: string): string | null {
     }
     previousToken = token
   }
-  return namesLineBreak || (hasAnyCharacterClass && !tooCostlyAcrossLines) ? pattern : null
+  return {
+    multiline: namesLineBreak || (hasAnyCharacterClass && !tooCostlyAcrossLines) ? pattern : null,
+    hasAbsoluteStartAnchor
+  }
 }
