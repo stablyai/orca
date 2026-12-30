@@ -147,3 +147,9 @@ const COPILOT_MODEL_SETTINGS = ['model', 'autoTier'] as const
 export function copilotSettingsMayPickModel(text: string): boolean {
   return jsonSettingsMayPickModel(text, COPILOT_MODEL_SETTINGS)
 }
+
+const CODEBUDDY_MODEL_SETTINGS = ['model', 'models'] as const
+
+export function codebuddySettingsMayPickModel(text: string): boolean {
+  return jsonSettingsMayPickModel(text, CODEBUDDY_MODEL_SETTINGS)
+}

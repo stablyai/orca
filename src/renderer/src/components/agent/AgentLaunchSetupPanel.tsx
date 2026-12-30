@@ -36,6 +36,7 @@ import {
   type AgentPickerEdit
 } from '../../../../shared/agent-launch/picker/agent-launch-picker-edits'
 import { agentPickerCatalogAuthoritative } from '../../../../shared/agent-launch/picker/agent-launch-picker-authority'
+import { isNativeChatModelCreditMultiplier } from '#shared/native-chat/input/session-options/native-chat-model-duplicate-names'
 import type {
   AgentPickerDraft,
   AgentPickerEntry,
@@ -165,12 +166,21 @@ export function AgentLaunchSetupPanel(props: AgentLaunchSetupPanelProps) {
   const renderModelRow = (model: (typeof modelRows.rows)[number]) => {
     const current =
       !browsing && (model.unlisted || (currentModel === model.id && !modelInArguments))
+    const rawDescription = model.description?.trim()
+    const description = isNativeChatModelCreditMultiplier(rawDescription)
+      ? rawDescription
+      : undefined
+    const duplicateDetail = modelRows.details.get(model.id)
     return (
       <AgentPickerModelRow
         key={model.id}
         value={model.id}
         label={model.label}
-        detail={piModelProviderDetail(entry, model) ?? modelRows.details.get(model.id)}
+        detail={
+          piModelProviderDetail(entry, model) ??
+          (duplicateDetail && duplicateDetail !== description ? duplicateDetail : undefined)
+        }
+        description={description}
         legacy={Boolean(modelQuery.trim() && model.legacy)}
         current={current}
         disabled={modelPicksDisabled}

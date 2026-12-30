@@ -75,12 +75,15 @@ export function mergeCatalogModels(
   return [...merged, ...discoveredById.values()]
 }
 
-/** Discovery controls membership; retain seed option menus. Unseeded models inherit default-seed global CLI flags so their picker stays available. */
+/** Discovery controls membership; retain seed option menus. Unseeded models inherit default-seed global CLI flags, or the catalog's unknown-model options when the seed is empty. */
 export function mergeDiscoveredAuthoritativeModels(
   seed: readonly CatalogModel[],
-  discovered: readonly CatalogModel[]
+  discovered: readonly CatalogModel[],
+  fallbackOptions: readonly CatalogOption[] = []
 ): CatalogModel[] {
-  const inheritedOptions = (seed.find((model) => model.isDefault) ?? seed[0])?.options ?? []
+  const inheritedOptions = (seed.find((model) => model.isDefault) ?? seed[0])?.options ?? [
+    ...fallbackOptions
+  ]
   return discovered.map((disc) => {
     const seedMatch = seed.find((model) => model.id === disc.id)
     const { isDefault: _seeded, ...merged } = seedMatch

@@ -19,6 +19,7 @@ import {
 import type { MatchRange } from '../../../../shared/palette-match/normalized-text'
 import type { AgentPickerEntry } from '../../../../shared/agent-launch/picker/agent-launch-picker'
 import { agentMenuRowTooOld } from '../../../../shared/agent-launch/picker/agent-launch-picker-rows'
+import { isNativeChatModelCreditMultiplier } from '#shared/native-chat/input/session-options/native-chat-model-duplicate-names'
 
 /** The choice the model list shows as a button beside its search. */
 export const AGENT_SETTINGS_CHOICE = 'agent-settings'
@@ -249,7 +250,7 @@ const matchRanges = (text: string, pattern: RegExp | null): MatchRange[] =>
       }))
     : []
 
-/** One agent's results that share a visible name (one model from two providers) show their source. */
+/** Distinguishes duplicate names and always shows a model's credit multiplier. */
 function duplicateResultDetails(
   results: readonly AgentPickerSetup[],
   t: Translate
@@ -260,20 +261,21 @@ function duplicateResultDetails(
   for (const setup of results) {
     counts.set(key(setup), (counts.get(key(setup)) ?? 0) + 1)
   }
-  return new Map(
-    results
-      .filter((setup) => (counts.get(key(setup)) ?? 0) > 1)
-      .map((setup) => {
-        const rawDescription = setup.model.description?.trim()
-        const description =
-          setup.entry.agent === 'claude'
-            ? translateClaudeBuiltinModelDescription(setup.model.id, rawDescription, t)
-            : setup.entry.agent === 'grok'
-              ? translateGrokBuiltinModelDescription(setup.model.id, rawDescription, t)
-              : rawDescription
-        return [setup, description || setup.model.id]
-      })
-  )
+  const details = new Map<AgentPickerSetup, string>()
+  for (const setup of results) {
+    const rawDescription = setup.model.description?.trim()
+    if ((counts.get(key(setup)) ?? 0) <= 1 && !isNativeChatModelCreditMultiplier(rawDescription)) {
+      continue
+    }
+    const description =
+      setup.entry.agent === 'claude'
+        ? translateClaudeBuiltinModelDescription(setup.model.id, rawDescription, t)
+        : setup.entry.agent === 'grok'
+          ? translateGrokBuiltinModelDescription(setup.model.id, rawDescription, t)
+          : rawDescription
+    details.set(setup, description || setup.model.id)
+  }
+  return details
 }
 
 /** The full-width rows under the card (ArrowUp from the first goes back to the search), or over

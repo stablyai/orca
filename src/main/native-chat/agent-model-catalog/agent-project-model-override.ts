@@ -8,6 +8,7 @@ import {
   readLocalFileBounded
 } from '../../filesystem/local-file-io/local-regular-file-read'
 import {
+  codebuddySettingsMayPickModel,
   copilotSettingsMayPickModel,
   cursorCliConfigMayPickModel,
   ompSettingsMayPickModel,
@@ -118,6 +119,13 @@ const PROJECT_MODEL_LAYERS: Readonly<Record<string, ProjectModelLayers>> = {
     files: files(
       ['.github/copilot/settings.json', '.github/copilot/settings.local.json'],
       copilotSettingsMayPickModel
+    )
+  },
+  // CodeBuddy reads project settings and custom models from .codebuddy.
+  codebuddy: {
+    files: files(
+      ['.codebuddy/settings.json', '.codebuddy/models.json'],
+      codebuddySettingsMayPickModel
     )
   }
 }

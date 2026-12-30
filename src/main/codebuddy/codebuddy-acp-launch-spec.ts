@@ -80,10 +80,23 @@ export const CODEBUDDY_LAUNCH_SPEC: AcpLaunchSpec = {
       'full-access': 'fullAccess'
     }
   },
-  // Only a session lists models, and CodeBuddy cannot delete a listing session.
+  // Only a session lists models, and CodeBuddy has no ACP session/delete. Its CLI's
+  // --no-session-persistence keeps the one-shot listing out of the user's history.
   modelDiscovery: {
-    kind: 'unavailable',
-    reason: 'CodeBuddy lists its models only inside a session it cannot delete'
+    kind: 'session',
+    listingNamesConfiguredModel: true,
+    inPrivateFolder: true,
+    listsOnDemand: true,
+    argsInSessionFolder: (_folder, args) => [...args, '--no-session-persistence']
+  },
+  // Account, custom/proxy model and preference files decide which models and multipliers the listing reports.
+  modelConfigFiles: ({ env, homePath }) => {
+    const configDir = env.CODEBUDDY_CONFIG_DIR?.trim() || join(homePath, '.codebuddy')
+    return [
+      join(configDir, 'settings.json'),
+      join(configDir, 'models.json'),
+      join(configDir, 'chat-model-preferences-v2.json')
+    ]
   },
   instructions: deliverCodeBuddyInstructions,
   instructionsInWorkspace: true,
