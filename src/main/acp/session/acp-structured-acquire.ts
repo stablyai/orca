@@ -228,6 +228,7 @@ export async function acquireAcpStructuredSession(input: {
       reopening,
       now,
       onChildNotification: () => session?.turns?.syncQueueBoundary(),
+      shown: events?.shown,
       onReplayOverflow: () =>
         logger.warn(`${agentName} chat did not catch up on turns made outside it`, {
           scope: 'acp-history-catch-up',

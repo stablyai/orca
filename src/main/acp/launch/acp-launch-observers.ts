@@ -38,5 +38,7 @@ export type AcpChildSessionObserverFactory = (input: {
   /** True when attaching to an existing provider session (including kept-agent restores). */
   reopening?: boolean
   isParentTurnOpen?: () => boolean
+  /** Whether somebody looks at the chat now. */
+  shown?: () => boolean
   onBackgroundCommandsStopped?: (stoppedAt: number) => void
 }) => AcpChildSessionObserver | null
