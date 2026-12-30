@@ -4,9 +4,9 @@ import type {
   Tab,
   TabGroup,
   TabGroupLayoutNode
-} from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+} from '#shared/workspace-layout/tab-groups/tab-types'
 import { ensureWorktreeGroup, updateGroup } from '../../slices/tabs/tab-group-state'
-import { collectTabGroupLayoutGroupIds } from '../../../../../shared/workspace-layout/tab-groups/tab-group-moves'
+import { collectTabGroupLayoutGroupIds } from '#shared/workspace-layout/tab-groups/tab-group-moves'
 
 /** One workspace as the window draws it. */
 export type DrawnWorkspace = {

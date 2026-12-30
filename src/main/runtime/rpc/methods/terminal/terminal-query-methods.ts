@@ -30,7 +30,42 @@ import {
   readWholeAgentInputLine
 } from '../../../terminal/output/terminal-snapshot-projection'
 import { isClientOnlyUnverifiableInspection } from '#shared/terminal/pty/lifecycle/terminal-process-inspection'
+import type { RuntimeTerminalRead } from '#shared/terminal/runtime/runtime-terminal-contracts'
+import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+
+function answerCloseAttempt(
+  runtime: OrcaRuntimeService,
+  terminal: string,
+  { id, typed }: { id: string; typed?: number | null }
+): RuntimeTerminalRead['closing'] {
+  const facts = runtime.parts.records.terminalRunFacts
+  const ptyId = runtime.parts.input.handlePtyId(terminal)
+  if (!ptyId) {
+    return undefined
+  }
+  if (typed === null) {
+    facts.releaseClose(ptyId, id)
+  }
+  return {
+    typed: facts.readTypedInputRevision(ptyId),
+    claimed: typeof typed === 'number' && facts.claimClose(ptyId, { id, typed })
+  }
+}
+
+async function readAgentInputLine(
+  { parts }: OrcaRuntimeService,
+  terminal: string
+): Promise<RuntimeTerminalRead['composer']> {
+  const ptyId = parts.input.handlePtyId(terminal)
+  if (!ptyId) {
+    return undefined
+  }
+  // Counted first, so a key typed during the read shows as a change next time.
+  const typed = parts.records.terminalRunFacts.readTypedInputRevision(ptyId)
+  const cursor = await readCurrentCursor(parts, ptyId)
+  return { line: readWholeAgentInputLine(cursor, parts.agents.getPaneTerminalAgent(ptyId)), typed }
+}
 
 export const TERMINAL_QUERY_METHODS = [
   defineMethod({
@@ -177,26 +212,16 @@ export const TERMINAL_QUERY_METHODS = [
         limit: params.limit,
         screen: params.screen
       })
-      const ptyId =
-        params.composer || params.closingAt === null
-          ? runtime.parts.input.handlePtyId(params.terminal)
-          : null
-      if (!ptyId) {
-        return { terminal }
+      // Before the line is read, so nothing typed during that read is taken for part of it.
+      const closing = params.closing && answerCloseAttempt(runtime, params.terminal, params.closing)
+      const composer = params.composer && (await readAgentInputLine(runtime, params.terminal))
+      return {
+        terminal: {
+          ...terminal,
+          ...(closing ? { closing } : {}),
+          ...(composer ? { composer } : {})
+        }
       }
-      const facts = runtime.parts.records.terminalRunFacts
-      if (params.closingAt === null) {
-        facts.releaseClose(ptyId)
-        return { terminal }
-      }
-      // Counted first, so a key typed during the read shows as a change next time.
-      const typed = facts.readTypedInputRevision(ptyId)
-      if (params.closingAt !== undefined) {
-        facts.claimClose(ptyId, params.closingAt)
-      }
-      const cursor = await readCurrentCursor(runtime.parts, ptyId)
-      const line = readWholeAgentInputLine(cursor, runtime.parts.agents.getPaneTerminalAgent(ptyId))
-      return { terminal: { ...terminal, composer: { line, typed } } }
     }
   }),
   defineMethod({

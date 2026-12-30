@@ -90,7 +90,7 @@ export const homeWorktreeCountsQuery = defineHostQuery<
       if (row.unread === true) {
         unreadWorktreeIds.push(row.worktreeId)
       }
-      if (!bot) {
+      if (!bot && !row.idleCompanion) {
         totalWorktrees++
         if (isWorktreeActive(row)) {
           activeCount++

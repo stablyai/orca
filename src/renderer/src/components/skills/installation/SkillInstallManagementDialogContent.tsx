@@ -10,9 +10,9 @@ import {
 import type {
   ManagedSkillInstall,
   SkillInstallResult
-} from '../../../../../shared/skills/installation/skill-install-contract'
-import type { SkillBundleInstallResult } from '../../../../../shared/skills/installation/skill-bundle-install-contract'
-import type { SkillCloudPackageDetails } from '../../../../../shared/skills/sharing/skill-cloud-contract'
+} from '#shared/skills/installation/skill-install-contract'
+import type { SkillBundleInstallResult } from '#shared/skills/installation/skill-bundle-install-contract'
+import type { SkillCloudPackageDetails } from '#shared/skills/sharing/skill-cloud-contract'
 import type { skillInstallManagementCopy } from './skill-install-management-copy'
 import { skillInstallResultLabel } from './skill-install-result-label'
 import { SkillInstallMachineSelect } from './SkillInstallMachineSelect'
@@ -34,6 +34,7 @@ type SkillInstallManagementDialogContentProps = {
   installs: ManagedSkillInstall[]
   installActive: boolean
   loading: boolean
+  machineSelectDisabled: boolean
   notice: string | null
   result: SkillInstallResult | null
   progressLabel: string | null
@@ -63,6 +64,7 @@ export function SkillInstallManagementDialogContent({
   installs,
   installActive,
   loading,
+  machineSelectDisabled,
   notice,
   progressLabel,
   result,
@@ -98,6 +100,8 @@ export function SkillInstallManagementDialogContent({
         onChange={onEnvironmentChange}
         localLabel={copy.localMachine}
         environments={runtimeEnvironments}
+        // Cancel and post-mutation reloads target the active machine, so keep it fixed while mutating.
+        disabled={machineSelectDisabled}
       />
       {loading && installs.length === 0 ? (
         <Loader2 className="mx-auto size-5 animate-spin" />

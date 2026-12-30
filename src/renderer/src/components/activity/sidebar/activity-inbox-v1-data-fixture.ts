@@ -1,17 +1,17 @@
 // Sample rows for activity-inbox-v1.fixture.tsx: agents waiting, blocked and finished, and two bots.
 import { fixtureCos } from '../../../component-fixtures/fixture-bot-panel'
 import type { AgentPaneThread } from '../threads/activity-thread-types'
-import type { BotItem } from '../../../../../shared/bots/items/bot-items'
+import type { BotItem } from '#shared/bots/items/bot-items'
 import type { HostAccessRequest } from '@/lib/bot-access-requests'
 import type { ActivityInboxEntry } from '../inbox/activity-inbox-entries'
 import { activityInboxKind } from '../inbox/activity-inbox'
-import type { Bot } from '../../../../../shared/bot-types'
-import { mascotAvatar } from '../../../../../shared/bot-avatar'
+import type { Bot } from '#shared/bot-types'
+import { mascotAvatar } from '#shared/bot-avatar'
 import type {
   AgentStatusEntry,
   AgentStatusState,
   AgentType
-} from '../../../../../shared/agent-status/contracts/agent-status-types'
+} from '#shared/agent-status/contracts/agent-status-types'
 
 export const now = Date.now()
 export const MIN = 60_000

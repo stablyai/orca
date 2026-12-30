@@ -1,4 +1,4 @@
-import type { LinearIssue } from '../../../../../shared/linear/issue-types'
+import type { LinearIssue } from '#shared/linear/issue-types'
 import type { LinearReadScope } from './linear-slice-scope'
 
 export type LinearIssueView<T> =

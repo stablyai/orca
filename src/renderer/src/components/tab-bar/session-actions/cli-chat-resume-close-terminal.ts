@@ -10,24 +10,30 @@ import { guardRunningTerminalClose } from '../../terminal/tab-lifecycle/running-
 import { closeTerminalSplitPane } from '../../right-sidebar/ai-vault/session-actions/ai-vault-unmounted-split-close'
 import { collectLayoutLeafIdsInOrder } from '#shared/workspace-layout/terminal-topology/terminal-pane-tree'
 import { closeTerminalTab } from '../../terminal/tab-lifecycle/terminal-tab-actions'
-import { toHostSessionPaneKey } from '../../../../../shared/workspace-layout/terminal-surface-id'
+import { toHostSessionPaneKey } from '#shared/workspace-layout/terminal-surface-id'
 import {
   captureTerminalSurfaceIdentity,
   isRetainedTerminalSurfaceIdentity
-} from '../../../../../shared/workspace-layout/terminal-surfaces/terminal-tab-close'
-import { TERMINAL_CLOSE_CLAIM_BUDGET_MS } from '#shared/agent-session/view/terminal-chat-move'
+} from '#shared/workspace-layout/terminal-surfaces/terminal-tab-close'
+import type { TerminalCloseClaim } from '#shared/terminal/runtime/runtime-terminal-contracts'
+import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
 import type { CliChatResumeSource } from './cli-chat-resume-source'
 
-const MAX_CLOSE_RECHECKS = 2
-
 export type CliChatResumeCloseHooks = {
-  recheck: () => Promise<boolean>
-  claimHolds?: () => boolean
+  /** The host answered for every pane; what follows waits on the user or on the exits. */
   prepared: () => void
+  /** Reads the terminal once more and holds it for this attempt; null when it stays open. Without
+   *  it, the close stands on what was typed when it began. */
+  claim?: (claimId: string) => Promise<{ typed: number | undefined } | null>
   closing: () => void
+  /** The host kept the terminal after all, so it runs on, or is claimed anew. */
+  reopened: () => void
+  /** The user agreed to close, but the terminal changed first, so it stays open; the run
+   *  decides whether it, or a newer continuation of the tab, answers. */
   refused: () => void
 }
 
+/** The panes the close takes, as the host names them. */
 export function cliChatResumeClosingPaneKeys(
   state: AppState,
   source: CliChatResumeSource
@@ -35,6 +41,7 @@ export function cliChatResumeClosingPaneKeys(
   return closingLeaves(state, source).map((leaf) => toHostSessionPaneKey(`${source.tabId}:${leaf}`))
 }
 
+/** Continuing from a split closes only its own pane. */
 export function isCliChatResumeSplit(state: AppState, source: CliChatResumeSource): boolean {
   const root = state.terminalLayoutsByTabId[source.tabId]?.root
   return !!root && collectLayoutLeafIdsInOrder(root).length > 1
@@ -103,15 +110,22 @@ export async function closeCliChatResumeTerminal(
       return terminal
     })
   )
+  const { handle, incarnationId } = terminals[0]
+  const claimId = createNonSecureContextUuid()
+  const askHost = async (typed?: number | null) => {
+    const params = { terminal: handle, limit: 1, closing: { id: claimId, typed } }
+    const until = typed === null ? {} : { signal }
+    return (await callRuntimeRpc(target, 'terminal.read', params, until)).terminal.closing
+  }
+  // How often anyone typed when the user chose this; an older host doesn't count.
+  const typedAtStart = hooks.claim ? undefined : (await askHost())?.typed
+  const claimOnHost = async (): Promise<{ typed: number | undefined } | null> =>
+    typedAtStart === undefined || (await askHost(typedAtStart))?.claimed
+      ? { typed: typedAtStart }
+      : null
   hooks.prepared()
   return await new Promise<boolean>((resolve, reject) => {
-    let started = false
-    let recheck: 'due' | 'running' | 'done' = 'due'
-    let [rechecks, recheckedAt] = [0, 0]
-    const claimExpired = () =>
-      hooks.claimHolds
-        ? !hooks.claimHolds()
-        : Date.now() - recheckedAt >= TERMINAL_CLOSE_CLAIM_BUDGET_MS
+    let [started, settling] = [false, false]
     const cancel = () => {
       if (started) {
         return
@@ -120,99 +134,149 @@ export async function closeCliChatResumeTerminal(
       resolve(false)
     }
     signal.addEventListener('abort', cancel, { once: true })
-    const beforeClose = (): boolean => {
+    const stillStands = (): boolean => {
       const current = useAppStore.getState()
       const currentPtyIds = closingPtyIds(current, source)
-      const changed = originals.some((orig) => {
-        const next =
-          orig &&
-          captureTerminalSurfaceIdentity(current, source.workspaceId, source.tabId, orig.leafId)
-        return !orig || !next || !isRetainedTerminalSurfaceIdentity(orig, next)
-      })
       if (
         started ||
         signal.aborted ||
         !isCurrent() ||
         currentPtyIds.length !== ptyIds.length ||
         currentPtyIds.some((id) => !ptyIds.includes(id)) ||
-        changed
+        originals.some((original) => {
+          if (!original) {
+            return true
+          }
+          const next = captureTerminalSurfaceIdentity(
+            current,
+            source.workspaceId,
+            source.tabId,
+            original.leafId
+          )
+          return !next || !isRetainedTerminalSurfaceIdentity(original, next)
+        })
       ) {
         if (!started) {
           hooks.refused()
         }
         return false
       }
-      if (recheck === 'running') {
-        return false
-      }
-      if (recheck === 'due' || claimExpired()) {
-        if (recheck === 'done' && rechecks >= MAX_CLOSE_RECHECKS) {
-          hooks.refused()
-          return false
-        }
-        recheck = 'running'
-        rechecks += 1
-        void hooks.recheck().then((holds) => {
-          if (holds && !signal.aborted) {
-            recheck = 'done'
-            recheckedAt = Date.now()
-            hooks.prepared()
-            close(true)
-          } else {
-            recheck = 'due'
-            cancel()
-          }
-        }, reject)
-        return false
-      }
-      started = true
-      signal.removeEventListener('abort', cancel)
+      return true
+    }
+    const finishAfterExit = (): void => {
+      // Skip the already-checked compatibility await so every handle's wait is sent before close.
+      // Any settled wait proceeds: the create's own writer check refuses a terminal still holding it.
       const exited = Promise.allSettled(
-        terminals.map((t) =>
+        terminals.map((terminal) =>
           callRuntimeRpc(
             target,
             'terminal.wait',
-            { terminal: t.handle, for: 'exit', timeoutMs: 30_000 },
+            {
+              terminal: terminal.handle,
+              for: 'exit',
+              // Outlasts the host's explicit-close stop, so a slow stop isn't read as running.
+              timeoutMs: 30_000
+            },
             { signal, timeoutMs: 31_000, skipCompatibilityCheck: true }
           )
         )
       )
-      hooks.closing()
       void exited.then(() => resolve(!signal.aborted))
-      return true
     }
-    const onCancel = (): void => (recheck === 'running' ? undefined : cancel())
-    const closePane = (): void => {
-      if (!beforeClose()) {
-        onCancel()
+    /** False when the host refused: the attempt lapsed, or someone typed since. */
+    const stopOnHost = async (closing: TerminalCloseClaim): Promise<boolean> => {
+      const { suppressPtyExit, consumeSuppressedPtyExit } = useAppStore.getState()
+      const expectedIncarnationId = incarnationId ?? undefined
+      let stopped = false
+      // The exit is this close's own, so the pane must not close itself on it.
+      ptyIds.forEach(suppressPtyExit)
+      try {
+        const params = { terminal: handle, expectedIncarnationId, closing }
+        stopped = !(await callRuntimeRpc(target, 'terminal.close', params)).close.refused
+        return stopped
+      } finally {
+        if (!stopped) {
+          ptyIds.forEach(consumeSuppressedPtyExit)
+        }
+      }
+    }
+    /** The host stops the terminal before its pane goes, so whatever it refuses is still on screen. */
+    const closeClaimed = async (): Promise<void> => {
+      const claim = await (hooks.claim ?? claimOnHost)(claimId)
+      if (!claim && !hooks.claim) {
+        hooks.refused()
+      }
+      if (!claim || !stillStands()) {
+        void askHost(null).catch(() => {})
+        cancel()
         return
       }
-      const { paneKey, workspaceId: worktreeId, tabId } = source
-      closeTerminalSplitPane({ paneKey, worktreeId, tabId, leafId })
+      hooks.prepared()
+      const { typed } = claim
+      started = true
+      signal.removeEventListener('abort', cancel)
+      hooks.closing()
+      if (typed === undefined || (await stopOnHost({ id: claimId, typed }))) {
+        finishAfterExit()
+        closeSurface()
+        return
+      }
+      started = false
+      hooks.reopened()
+      if (hooks.claim) {
+        return closeClaimed()
+      }
+      hooks.refused()
+      cancel()
     }
-    const close = (isAnswered: boolean): void => {
-      if (split && (consents || isAnswered)) {
-        closePane()
-      } else if (split) {
-        guardRunningTerminalClose({
-          terminalTabId: source.tabId,
-          leafId,
-          worktreeId: source.workspaceId,
-          onClose: closePane,
-          onCancel
-        })
+    // The pane goes only once the host agreed, so every confirmed close ends here first.
+    const beforeClose = (): boolean => {
+      if (!settling && stillStands()) {
+        settling = true
+        void closeClaimed().catch(reject)
+      }
+      return false
+    }
+    const onCancel = (): void => (settling ? undefined : cancel())
+    const { paneKey, workspaceId: worktreeId, tabId } = source
+    const closeSurface = (): void => {
+      if (split) {
+        closeTerminalSplitPane({ paneKey, worktreeId, tabId, leafId })
       } else {
-        closeTerminalTab(source.tabId, {
+        closeTerminalTab(tabId, {
           reason: 'user',
-          force: isAnswered,
-          skipRunningProcessConfirm: isAnswered,
-          ...(consents && bindings[leafId] ? { consentedPtyId: bindings[leafId] } : {}),
-          preserveWorktreeSelection: true,
-          onCancel,
-          beforeClose
+          force: true,
+          skipRunningProcessConfirm: true,
+          // The chat opens in this worktree, so emptying it must not leave it.
+          preserveWorktreeSelection: true
         })
       }
     }
-    close(false)
+    if (!split) {
+      closeTerminalTab(source.tabId, {
+        reason: 'user',
+        // Continuing is the user's consent to stop this pane's agent, so only other panes' work asks.
+        ...(consents && bindings[leafId] ? { consentedPtyId: bindings[leafId] } : {}),
+        preserveWorktreeSelection: true,
+        onCancel,
+        beforeClose
+      })
+      return
+    }
+    const closePane = (): void => {
+      beforeClose()
+      onCancel()
+    }
+    if (consents) {
+      closePane()
+    } else {
+      guardRunningTerminalClose({
+        terminalTabId: tabId,
+        leafId,
+        worktreeId,
+        onClose: closePane,
+        onCancel
+      })
+    }
   })
 }

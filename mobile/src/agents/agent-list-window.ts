@@ -1,10 +1,9 @@
 import type { AgentListGroupBy, AgentListSection } from './agent-list-model'
-import { rowNeedsYou, type AgentListRow } from './agent-list-rows'
+import { byStatusThenRecent, rowNeedsYou, type AgentListRow } from './agent-list-rows'
 
 // The Agents tab's load order: how much of each section reaches the list before the user asks for more.
 export const NEEDS_YOU_FIRST = 25
 export const SECTION_FIRST = 10
-export const GROUP_FIRST = 5
 export const GROUPS_OPEN_FIRST = 3
 export const GROUPS_PER_PAGE = 20
 /** One tap's worth: a "Show more", an opened section or group, a coordinator's workers, a search page. */
@@ -38,6 +37,8 @@ export type AgentListWindowSection = Readonly<{
   data: readonly AgentListWindowItem[]
   /** Top-level rows still behind "Show more"; 0 while closed. */
   remaining: number
+  /** Where the next page counts from, so that it ends with a full page of hidden rows. */
+  paged: number
   /** Where a header tap records its explicit choice; absent for headers with nothing to fold. */
   disclosureKey?: string
 }>
@@ -46,6 +47,10 @@ export type AgentListWindow = Readonly<{
   sections: readonly AgentListWindowSection[]
   groupsRemaining: number
 }>
+
+/** Whether the view is cut into the user's own groups rather than the list's fixed sections. */
+export const isGroupedAgentList = (groupBy: AgentListGroupBy): boolean =>
+  groupBy !== 'none' && groupBy !== 'status'
 
 export function agentSectionDisclosureKey(groupBy: AgentListGroupBy, sectionKey: string): string {
   return sectionKey === 'idle'
@@ -71,19 +76,42 @@ function firstSlice(
   grouped: boolean,
   openByDefault: ReadonlySet<string>
 ): { defaultOpen: boolean; first: number } {
-  if (grouped) {
+  // Pull request lanes are few and fixed, so all of them start open.
+  if (grouped && section.kind !== 'pull-request') {
     // A group the user opens shows a full page; a default-open group only a preview.
     const latched = openByDefault.has(section.key)
-    return { defaultOpen: latched, first: latched ? GROUP_FIRST : AGENT_LIST_PAGE }
+    return { defaultOpen: latched, first: latched ? SECTION_FIRST : AGENT_LIST_PAGE }
   }
-  // Failed, Working, Done and a last-seen computer start open with SECTION_FIRST rows.
+  // Failed, Working, Done, a pull request lane and a last-seen computer start open with SECTION_FIRST rows.
   const first =
     section.kind === 'needs-you'
       ? NEEDS_YOU_FIRST
-      : section.kind === 'search' || section.kind === 'idle'
+      : section.kind === 'recent' || section.kind === 'search' || section.kind === 'idle'
         ? AGENT_LIST_PAGE
         : SECTION_FIRST
   return { defaultOpen: section.kind !== 'idle', first }
+}
+
+/** What desktop marks on a row: any state but a read finish. */
+const isNews = ({ dotState, unread }: AgentListRow): boolean =>
+  unread === true || (dotState !== 'done' && dotState !== 'idle')
+
+/** The first `count` rows, and up to `extra` past them with news, as desktop keeps past its cut. Under a status
+ *  the heading already tells the state, so only unread rows are news; Recent's says nothing of it. */
+function cutRows(
+  { kind, rows }: AgentListSection,
+  count: number,
+  extra: number,
+  grouped: boolean
+): readonly AgentListRow[] {
+  if (kind === 'search' || count === 0 || count >= rows.length) {
+    return rows.slice(0, count)
+  }
+  const news = rows
+    .slice(count)
+    .filter(grouped || kind === 'recent' ? isNews : (row) => row.unread === true)
+  const kept = new Set(news.length > extra ? news.sort(byStatusThenRecent).slice(0, extra) : news)
+  return rows.filter((row, index) => index < count || kept.has(row))
 }
 
 function windowSection(
@@ -98,8 +126,11 @@ function windowSection(
   const open = !foldable || (state.disclosure(disclosureKey) ?? defaultOpen)
   const total = section.rows.length
   const count = open ? Math.min(total, ownCount(state.shown, section.key, first)) : 0
+  const rows = cutRows(section, count, first, grouped)
+  const kept = new Set(rows)
+  const pageEnd = section.rows.filter((row) => !kept.has(row))[AGENT_LIST_PAGE - 1]
   const data: AgentListWindowItem[] = []
-  for (const row of section.rows.slice(0, count)) {
+  for (const row of rows) {
     const workersOpen =
       row.workers.length > 0
         ? (state.disclosure(agentWorkersDisclosureKey(row.key)) ?? false)
@@ -124,17 +155,18 @@ function windowSection(
     total,
     needsYou: grouped ? section.rows.filter(rowNeedsYou).length : 0,
     data,
-    remaining: open ? total - count : 0,
+    remaining: open ? total - rows.length : 0,
+    paged: (pageEnd ? section.rows.indexOf(pageEnd) + 1 : total) - AGENT_LIST_PAGE,
     disclosureKey: foldable ? disclosureKey : undefined
   }
 }
 
-/** What the list is handed: each section's first slice, never a row under a cut, a closed header or a closed coordinator. */
+/** What the list is handed: each section's first slice and a few rows with news past it, never a row under a closed header or a closed coordinator. */
 export function buildAgentListWindow(
   sections: readonly AgentListSection[],
   state: AgentListWindowState
 ): AgentListWindow {
-  const grouped = state.groupBy !== 'status' && !state.searching
+  const grouped = isGroupedAgentList(state.groupBy) && !state.searching
   const listed = grouped ? sections.slice(0, state.groupsShown) : sections
   return {
     sections: listed.map((section) => windowSection(section, state, grouped)),

@@ -12,13 +12,10 @@ import {
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
-import type {
-  GoogleAccountView,
-  GoogleStatusView
-} from '../../../../../shared/google/google-connect-types'
-import type { GoogleServiceChoice } from '../../../../../shared/google/google-scopes'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { joinSentences } from '../../../../../shared/text/sentence-joining'
+import type { GoogleAccountView, GoogleStatusView } from '#shared/google/google-connect-types'
+import type { GoogleServiceChoice } from '#shared/google/google-scopes'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import { joinSentences } from '#shared/text/sentence-joining'
 import { STATUS_DOT_CLASSES } from '../connectors/bot-connector-row-parts'
 import {
   googleAccountChoices,
@@ -29,8 +26,8 @@ import {
 } from './google-account-readiness'
 import { GoogleAddServiceDialog } from './GoogleAddServiceDialog'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import { googleAccountApp } from '../../../../../shared/google/google-account-app'
-import { errorMessage } from '../../../../../shared/errors/error-message'
+import { googleAccountApp } from '#shared/google/google-account-app'
+import { errorMessage } from '#shared/errors/error-message'
 import { disconnectGoogle, refreshGoogle } from './google-connect-client'
 import {
   googleFixLabel,

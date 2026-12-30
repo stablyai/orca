@@ -1,8 +1,8 @@
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { callBotRpc } from '@/lib/bot-hosts'
 import { splitBotGroupAgentSwitch } from '#shared/bots/groups/bot-group-agent-switch-line'
-import type { AgentJournalRenderItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   NativeChatViewTabContext,
   readNativeChatViewMemory,

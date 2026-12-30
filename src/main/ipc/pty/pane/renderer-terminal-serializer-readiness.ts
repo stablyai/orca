@@ -3,45 +3,39 @@ type RendererTerminalSerializerWaiter = {
   finish: (ready: boolean) => void
 }
 
+type TerminalSerializerRecord = {
+  /** A window reported that its xterm can answer for the process that runs now. */
+  ready: boolean
+  /** The latest report's number, 0 before the first. */
+  generation: number
+}
+
 export class RendererTerminalSerializerReadiness {
-  private incarnationSequence = 0
   // Never restarts per terminal: a forgotten one must still count above what a waiter saw before.
   private generationSequence = 0
-  private readonly incarnationByPtyId = new Map<string, number>()
-  private readonly readyIncarnationByPtyId = new Map<string, number>()
-  private readonly generationByPtyId = new Map<string, number>()
+  private readonly recordByPtyId = new Map<string, TerminalSerializerRecord>()
   private readonly waitersByPtyId = new Map<string, Set<RendererTerminalSerializerWaiter>>()
 
   has(ptyId: string): boolean {
-    const incarnation = this.incarnationByPtyId.get(ptyId)
-    return incarnation !== undefined && this.readyIncarnationByPtyId.get(ptyId) === incarnation
+    return this.recordByPtyId.get(ptyId)?.ready === true
   }
 
   generation(ptyId: string): number {
-    return this.generationByPtyId.get(ptyId) ?? 0
+    return this.recordByPtyId.get(ptyId)?.generation ?? 0
   }
 
-  beginIncarnation(ptyId: string, inheritReady = false): number {
-    const wasReady = this.has(ptyId)
-    const incarnation = ++this.incarnationSequence
-    this.incarnationByPtyId.set(ptyId, incarnation)
-    if (inheritReady && wasReady) {
-      this.readyIncarnationByPtyId.set(ptyId, incarnation)
-    } else {
-      this.readyIncarnationByPtyId.delete(ptyId)
+  beginIncarnation(ptyId: string, inheritReady = false): void {
+    const record = this.recordByPtyId.get(ptyId)
+    if (!record) {
+      this.recordByPtyId.set(ptyId, { ready: false, generation: 0 })
+    } else if (!inheritReady) {
+      record.ready = false
     }
-    return incarnation
   }
 
   markReady(ptyId: string): void {
-    let incarnation = this.incarnationByPtyId.get(ptyId)
-    if (incarnation === undefined) {
-      incarnation = ++this.incarnationSequence
-      this.incarnationByPtyId.set(ptyId, incarnation)
-    }
-    this.readyIncarnationByPtyId.set(ptyId, incarnation)
     const generation = ++this.generationSequence
-    this.generationByPtyId.set(ptyId, generation)
+    this.recordByPtyId.set(ptyId, { ready: true, generation })
     const waiters = this.waitersByPtyId.get(ptyId)
     if (!waiters) {
       return
@@ -55,9 +49,7 @@ export class RendererTerminalSerializerReadiness {
 
   /** Waiters stay: the same terminal id can start again, and each waiter has its own end. */
   clear(ptyId: string): void {
-    this.incarnationByPtyId.delete(ptyId)
-    this.readyIncarnationByPtyId.delete(ptyId)
-    this.generationByPtyId.delete(ptyId)
+    this.recordByPtyId.delete(ptyId)
   }
 
   wait(

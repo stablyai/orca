@@ -9,7 +9,12 @@ import {
   readNativeChatDraftCache,
   writeNativeChatDraftCache
 } from '@/store/native-chat/drafts/native-chat-draft-views'
-import { cliChatResumeWords } from './cli-chat-resume-unsent'
+import {
+  cliChatResumeWords,
+  moveCliChatResumeDraft,
+  returnCliChatResumeDraft
+} from './cli-chat-resume-unsent'
+import { structuredAgentSessionDraftScopeKey } from '@/store/native-chat/drafts/native-chat-draft-scope'
 
 const PANE = 'tab-1:11111111-1111-4111-8111-111111111111'
 const source: Parameters<typeof cliChatResumeWords>[0] = {
@@ -57,6 +62,19 @@ it('leaves no second copy of words the terminal still shows', async () => {
   expect(readNativeChatDraftCache(PANE)).toBe('from the chat view\n\nhalf')
   words.stay('half')
   expect(readNativeChatDraftCache(PANE)).toBe('from the chat view')
+})
+
+// The host can refuse a close after the draft moved: the next try then saved the words twice.
+it('moves later typing once when the host kept the terminal in between', async () => {
+  const words = cliChatResumeWords(source)
+  await words.keep('half')
+  moveCliChatResumeDraft(source, 'chat')
+  returnCliChatResumeDraft(source, 'chat')
+  await words.keep('half and more')
+  moveCliChatResumeDraft(source, 'chat')
+  const chat = structuredAgentSessionDraftScopeKey('chat')
+  expect(readNativeChatDraftCache(chat)).toBe('half and more')
+  expect(readNativeChatDraftCache(PANE)).toBe('')
 })
 
 it('reports words that storage refused', async () => {

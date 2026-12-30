@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import type { RuntimeMobileSessionTabsSnapshot } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { windowOwns } from '../../session-tabs/person/person-workspace-target'
 import type { HeadlessTabClose, HeadlessTabCloseOptions } from './headless-tab-close'
@@ -87,16 +88,22 @@ export class ListedTabClose {
     if (echoRefusal) {
       return echoRefusal
     }
-    const { expectedTerminalHandle, expectedTypedInputRevision } = options
-    const claimedPtyId =
-      expectedTerminalHandle !== undefined && expectedTypedInputRevision !== undefined
-        ? (this.deps.records.resolveLiveLeafForHandle(expectedTerminalHandle)?.ptyId ?? null)
+    const { expectedTerminalHandle: handle, expectedTypedInputRevision: typed } = options
+    const { records } = this.deps
+    const ptyId =
+      handle !== undefined && typed !== undefined
+        ? records.resolveLiveLeafForHandle(handle)?.ptyId
         : null
-    if (
-      claimedPtyId &&
-      expectedTypedInputRevision !== undefined &&
-      !this.deps.records.terminalRunFacts.claimClose(claimedPtyId, expectedTypedInputRevision)
-    ) {
+    if (!ptyId || typed === undefined) {
+      return this.closeMatchedTerminal(ask, closesTab, closedIds)
+    }
+    // A close the pin refuses must not hold the terminal meanwhile.
+    if (closesTab && !options.force && this.closes.saved.isTabPinned(worktreeId, tab.parentTabId)) {
+      throw new Error('terminal_tab_pinned')
+    }
+    const facts = records.terminalRunFacts
+    const claim = { id: randomUUID(), typed }
+    if (!facts.claimClose(ptyId, claim) || !facts.commitClose(ptyId, claim)) {
       return refusals.refuseStaleTerminal(worktreeId)
     }
     let outcome: MobileSessionTabCloseOutcome | undefined
@@ -104,8 +111,12 @@ export class ListedTabClose {
       outcome = await this.closeMatchedTerminal(ask, closesTab, closedIds)
       return outcome
     } finally {
-      if (claimedPtyId && (!outcome || outcome.refused)) {
-        this.deps.records.terminalRunFacts.releaseClose(claimedPtyId)
+      if (!outcome?.retirementConfirmed) {
+        facts.releaseClose(ptyId, claim.id)
+      }
+      if (outcome && !outcome.retirementConfirmed && !outcome.refused) {
+        // The window was only told to close it and may decline, so this hold lapses.
+        facts.claimClose(ptyId, claim)
       }
     }
   }

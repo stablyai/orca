@@ -3,7 +3,8 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { isAgentSessionId } from '../../agent-session/identity/agent-session-id'
 
-export const CHAT_MOVE_LIMIT = 50 * 1024 * 1024
+/** A chat's rows and its files together. */
+export const CHAT_MOVE_LIMIT = 200 * 1024 * 1024
 export const CHAT_MOVE_CHUNK = 384 * 1024
 export const ChatMovePackParams = lazyZodSchema(() =>
   z.strictObject({ sessionId: z.string().refine(isAgentSessionId) })
@@ -16,7 +17,6 @@ export const ChatMoveFile = lazyZodSchema(() =>
   })
 )
 export type ChatMoveFile = z.infer<typeof ChatMoveFile>
-export const ChatMoveDiscardParams = lazyZodSchema(() => z.strictObject({ file: ChatMoveFile }))
 export const ChatMoveReadParams = lazyZodSchema(() =>
   z.strictObject({
     file: ChatMoveFile,

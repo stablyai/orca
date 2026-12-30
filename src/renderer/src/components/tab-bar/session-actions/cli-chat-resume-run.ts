@@ -9,15 +9,15 @@ import {
 import { useSyncExternalStore } from 'react'
 import { useAppStore } from '@/store/index'
 
-import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
+import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
 import { adoptAgentSessionLaunchVerdict } from '@/lib/agent-session/launch/routing/agent-session-launch-plan'
 import type { StructuredAgentSessionCreateGate } from '@/lib/agent-session/launch/structured-agent-session-launch-errors'
 import { beginStructuredAgentSessionProvisionalLaunch } from '@/lib/agent-session/structured-agent-session-provisional-tab'
 import { supportsStructuredAgentSessionCliSource } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-support'
 import { structuredAgentSessionTargetForHost } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
-import { waitForPromiseWithSignal } from '../../../../../shared/concurrency/abort-signal-reason'
-import { CLI_CONVERSATION_ADOPTING_AGENTS } from '../../../../../shared/agent-session/view/structured-agent-cli-conversation-adoption'
-import { toHostSessionPaneKey } from '../../../../../shared/workspace-layout/terminal-surface-id'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
+import { CLI_CONVERSATION_ADOPTING_AGENTS } from '#shared/agent-session/view/structured-agent-cli-conversation-adoption'
+import { toHostSessionPaneKey } from '#shared/workspace-layout/terminal-surface-id'
 import { cliChatResumeTabColor, nameChatAfterCliConversation } from './cli-chat-resume-identity'
 import {
   isCliChatResumePaneSettling,
@@ -34,11 +34,12 @@ import {
 import {
   cliChatResumeWords,
   moveCliChatResumeDraft,
-  readyCliChatResumeTerminal
+  readyCliChatResumeTerminal,
+  returnCliChatResumeDraft
 } from '../../terminal/tab-lifecycle/cli-chat-resume-unsent'
 import type { ConfirmationDialogContextValue } from '@/lib/confirmation/confirmation-dialog-context'
 import { adoptingAgentOnHost } from '@/lib/agent-session/resume/history/ai-vault-session-resume-in-chat-launch'
-import { createListenerSet } from '../../../../../shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 const pending = new Map<string, { controller: AbortController; source: CliChatResumeSource }>()
 const listeners = createListenerSet()
@@ -80,14 +81,12 @@ function createTerminalCloseGate(ready: () => Promise<ReadyTerminal>) {
       return current !== null
     },
     mayClose: () => current?.mayClose() !== false,
-    claimHolds: () => current?.claimHolds() !== false,
-    recheck: async () => {
-      while (current && !(await current.holds(true))) {
+    claim: async (claimId: string) => {
+      while (current && !(await current.holds(claimId))) {
         current = await ready()
       }
-      return current !== null
-    },
-    release: () => current?.release()
+      return current ? { typed: current.hostHolds ? current.typed : undefined } : null
+    }
   }
 }
 
@@ -115,6 +114,7 @@ export async function runCliChatResume(
   }
   const controller = new AbortController()
   let closing = false
+  let movedTo: string | undefined
   let closed = false
   // The chat that replaces a closing terminal opens first; closing it before the terminal goes cancels.
   let chatTabId: string | null = null
@@ -169,7 +169,6 @@ export async function runCliChatResume(
     return agreed
   }
   const words = cliChatResumeWords(source)
-  let releaseReady: (() => void) | undefined
   // The chat's create waits for the terminal's proven exit; false abandons it, a refusal fails it.
   let releaseCreate: ((go: StructuredAgentSessionCreateGate) => void) | undefined
   let dispatched = false
@@ -215,7 +214,6 @@ export async function runCliChatResume(
     const gate = createTerminalCloseGate(() =>
       readyCliChatResumeTerminal(source, target, askWithoutDeadline, words, controller.signal)
     )
-    releaseReady = gate.release
     if (!(await gate.prepare(close === 'close')) || !isCurrent()) {
       return
     }
@@ -297,15 +295,20 @@ export async function runCliChatResume(
         source,
         () => isCurrent() && gate.mayClose(),
         {
-          recheck: gate.recheck,
-          claimHolds: gate.claimHolds,
+          ...(close === 'close' ? { claim: gate.claim } : {}),
           prepared: () => clearTimeout(timer),
           closing: () => {
             closing = true
-            stopSource()
             // Before the terminal goes, since its pane's draft goes with it.
-            if (close === 'close' && chatSessionId()) {
-              moveCliChatResumeDraft(source, chatSessionId()!)
+            movedTo = close === 'close' ? chatSessionId() : undefined
+            if (movedTo) {
+              moveCliChatResumeDraft(source, movedTo)
+            }
+          },
+          reopened: () => {
+            closing = false
+            if (movedTo) {
+              returnCliChatResumeDraft(source, movedTo)
             }
           },
           refused: () => {
@@ -364,7 +367,6 @@ export async function runCliChatResume(
     clearTimeout(timer)
     stopSource()
     if (!closing) {
-      releaseReady?.()
       words.stay()
     }
     if (releaseCreate && !closed) {

@@ -3,7 +3,7 @@ import {
   terminalAutoRestoreFitSave
 } from '../host-operations/mobile-terminal-operations'
 
-export type TerminalAutoRestoreFitByHost = Record<string, number | null | undefined>
+type TerminalAutoRestoreFitByHost = Record<string, number | null | undefined>
 
 type TerminalAutoRestoreFitSender = Parameters<typeof terminalAutoRestoreFitRead.request>[0]
 

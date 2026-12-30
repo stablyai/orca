@@ -27,7 +27,10 @@ export function parseUnsentTerminalInput(draft: string): UnsentTerminalInput {
   }
 }
 
-export type TerminalInputRead = Pick<RuntimeTerminalRead, 'draft' | 'composer' | 'source'> & {
+export type TerminalInputRead = Pick<
+  RuntimeTerminalRead,
+  'draft' | 'composer' | 'closing' | 'source'
+> & {
   tail?: readonly string[]
 }
 
