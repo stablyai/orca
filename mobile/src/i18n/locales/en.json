@@ -156,7 +156,7 @@
       "openSettings": "Open Settings"
     },
     "pendingCredentialCleanupCard": {
-      "title": "Old pairing keys are still on this phone",
+      "title": "Old pairing keys may still be on this phone",
       "retryFailed": "Cleanup still couldn't be confirmed. Try again later.",
       "cleanupUnconfirmed_one": "Couldn't confirm cleanup for {{count}} credential on this device.",
       "cleanupUnconfirmed_other": "Couldn't confirm cleanup for {{count}} credentials on this device.",

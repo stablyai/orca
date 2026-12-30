@@ -99,8 +99,9 @@ export function PendingCredentialCleanupCard() {
         key="cleanup"
         title={t(
           'settings.pendingCredentialCleanupCard.title',
-          'Old pairing keys are still on this phone'
+          'Old pairing keys may still be on this phone'
         )}
+        wrapTitle
         subtitle={status}
         subtitleLines={3}
         leading={<KeyRound size={18} color={colors.statusAmber} />}

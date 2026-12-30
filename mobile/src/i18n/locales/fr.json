@@ -5620,7 +5620,7 @@
       "retryCleanup": "Réessayer de supprimer les identifiants d'appairage",
       "retryFailed": "La suppression n'a toujours pas pu être confirmée. Réessayez plus tard.",
       "statusCheckFailed": "Impossible de vérifier l'état de la suppression sur cet appareil. Réessayez par précaution.",
-      "title": "D’anciennes clés d’appairage sont encore sur ce téléphone"
+      "title": "D’anciennes clés d’appairage sont peut-être encore sur ce téléphone"
     },
     "uiLanguageSettingsSection": {
       "pseudoLanguage": "Pseudo-langue (en-XA)"

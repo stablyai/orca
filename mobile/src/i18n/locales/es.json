@@ -5620,7 +5620,7 @@
       "retryCleanup": "Reintentar la eliminación de credenciales de emparejamiento",
       "retryFailed": "Aún no se ha podido confirmar la eliminación. Vuelve a intentarlo más tarde.",
       "statusCheckFailed": "No se pudo comprobar el estado de la eliminación en este dispositivo. Vuelve a intentarlo para asegurarte.",
-      "title": "Aún hay claves de emparejamiento antiguas en este teléfono"
+      "title": "Puede que aún haya claves de emparejamiento antiguas en este teléfono"
     },
     "uiLanguageSettingsSection": {
       "pseudoLanguage": "Seudoidioma (en-XA)"

@@ -5487,7 +5487,7 @@
       "retryCleanup": "Löschen der Kopplungszugangsdaten erneut versuchen",
       "retryFailed": "Die Bereinigung konnte weiterhin nicht bestätigt werden. Später erneut versuchen.",
       "statusCheckFailed": "Der Bereinigungsstatus auf diesem Gerät konnte nicht geprüft werden. Zur Sicherheit erneut versuchen.",
-      "title": "Alte Kopplungsschlüssel sind noch auf diesem Smartphone"
+      "title": "Alte Kopplungsschlüssel sind möglicherweise noch auf diesem Smartphone"
     },
     "uiLanguageSettingsSection": {
       "pseudoLanguage": "Pseudosprache (en-XA)"

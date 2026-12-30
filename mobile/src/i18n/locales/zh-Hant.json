@@ -5411,7 +5411,7 @@
       "retryCleanup": "重試清除配對憑證",
       "retryFailed": "仍無法確認是否已清理完成，請稍後再試。",
       "statusCheckFailed": "無法檢查此裝置的清理狀態。為確保安全，請重試。",
-      "title": "舊的配對金鑰仍在此手機上"
+      "title": "舊的配對金鑰可能仍在此手機上"
     },
     "uiLanguageSettingsSection": {
       "pseudoLanguage": "偽語系（en-XA）"

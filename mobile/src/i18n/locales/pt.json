@@ -5620,7 +5620,7 @@
       "retryCleanup": "Tentar limpar as credenciais de pareamento novamente",
       "retryFailed": "Ainda não foi possível confirmar a limpeza. Tente novamente mais tarde.",
       "statusCheckFailed": "Não foi possível verificar o status da limpeza neste dispositivo. Tente novamente por segurança.",
-      "title": "Chaves de pareamento antigas ainda estão neste celular"
+      "title": "Chaves de pareamento antigas ainda podem estar neste celular"
     },
     "uiLanguageSettingsSection": {
       "pseudoLanguage": "Pseudoidioma (en-XA)"

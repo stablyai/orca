@@ -5396,7 +5396,7 @@
       "retryCleanup": "Eşleştirme kimlik bilgilerini temizlemeyi yeniden dene",
       "retryFailed": "Temizleme işlemi hâlâ doğrulanamadı. Daha sonra yeniden deneyin.",
       "statusCheckFailed": "Bu cihazdaki temizleme işleminin durumu kontrol edilemedi. Önlem olarak yeniden deneyin.",
-      "title": "Eski eşleştirme anahtarları hâlâ bu telefonda"
+      "title": "Eski eşleştirme anahtarları hâlâ bu telefonda olabilir"
     },
     "uiLanguageSettingsSection": {
       "pseudoLanguage": "Sözde dil (en-XA)"

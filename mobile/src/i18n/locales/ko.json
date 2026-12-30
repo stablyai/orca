@@ -5486,7 +5486,7 @@
       "retryCleanup": "페어링 자격 증명 삭제 다시 시도",
       "retryFailed": "정리 완료 여부를 아직 확인하지 못했습니다. 나중에 다시 시도하세요.",
       "statusCheckFailed": "이 기기의 정리 상태를 확인하지 못했습니다. 안전을 위해 다시 시도하세요.",
-      "title": "이전 페어링 키가 아직 이 휴대폰에 있습니다"
+      "title": "이전 페어링 키가 아직 이 휴대폰에 있을 수 있습니다"
     },
     "uiLanguageSettingsSection": {
       "pseudoLanguage": "가상 언어 (en-XA)"

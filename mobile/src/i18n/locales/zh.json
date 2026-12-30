@@ -5411,7 +5411,7 @@
       "retryCleanup": "重试清除配对凭据",
       "retryFailed": "仍无法确认清理结果。请稍后重试",
       "statusCheckFailed": "无法检查此设备上的清理状态。为确保安全，请重试",
-      "title": "旧的配对密钥仍在此手机上"
+      "title": "旧的配对密钥可能仍在此手机上"
     },
     "uiLanguageSettingsSection": {
       "pseudoLanguage": "伪本地化（en-XA）"
