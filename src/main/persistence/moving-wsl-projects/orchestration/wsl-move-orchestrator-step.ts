@@ -28,6 +28,7 @@ import {
   applyWslMovedDistroVerdict,
   applyWslMoveHostRemovalPending,
   applyWslMoveHostRemovalSettled,
+  wslMoveGivenUp,
   type WslMovedDistroVerdict
 } from './wsl-move-orchestrator-external-transitions'
 import type {
@@ -340,6 +341,11 @@ export async function runWslMoveOrchestratorStep(
   if (changedUnder(record)) {
     return
   }
+  // The preview settled what the cut-off try left; a new move could crash Orca at every start.
+  if (own && preview.outcome === 'ready' && record.oneMoreTryUsed === 'cut-off') {
+    commit(wslMoveGivenUp(record, now()))
+    return
+  }
   // The user came back during the preview: it changed nothing, so it is simply dropped.
   const back = own && preview.outcome === 'ready' ? userPresent(ports) : undefined
   if (back) {
@@ -389,7 +395,11 @@ export async function runWslMoveOrchestratorStep(
     const current = context.current()
     if (current?.state.kind === 'moving') {
       // The driver's own check comes after the re-take's automations went back on: kept on.
-      const back = withWslMoveOrchestratorState(current, asked.state, now())
+      const back = withWslMoveOrchestratorState(current, asked.state, now(), {
+        // Nothing slept, so a parked distro's try is not used.
+        appVersion: asked.appVersion,
+        oneMoreTryUsed: asked.oneMoreTryUsed
+      })
       const { retakeAutomations: _turnedOn, ...settled } = back
       commit(prepared ? settled : back, undefined, prepared)
     }
