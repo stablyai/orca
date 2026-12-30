@@ -1,5 +1,6 @@
 import type { EventProps } from '../../shared/telemetry/telemetry-event-classification'
 import {
+  isSlowWorkspaceOpenBand,
   openPerformanceCountSchema,
   type OpenPerformanceCountInput,
   type OpenPerformanceCountKey,
@@ -58,6 +59,9 @@ function countKeyFor(input: OpenPerformanceCountInput): OpenPerformanceCountKey 
   }
   if (input.kind === 'chat_failed_recovered') {
     return 'chat_failed_recovered'
+  }
+  if (input.kind === 'chat_fill') {
+    return `chat_fill_${input.outcome}`
   }
   if (input.kind === 'workspace') {
     return `${input.first ? 'workspace_first' : 'workspace_repeat'}_${input.band}`
@@ -124,8 +128,20 @@ export function recordOpenPerformanceCount(payload: unknown): boolean {
   const key = countKeyFor(data)
   usageDay = day
   counts[key] = (counts[key] ?? 0) + 1
-  if (data.kind === 'workspace' && data.workspaceCountBucket) {
-    workspaceCountBucket = data.workspaceCountBucket
+  if (data.kind === 'workspace') {
+    if (data.workspaceCountBucket) {
+      workspaceCountBucket = data.workspaceCountBucket
+    }
+    if (!data.first && isSlowWorkspaceOpenBand(data.band)) {
+      if (data.longTaskBand) {
+        const taskKey = `workspace_repeat_slow_long_task_${data.longTaskBand}` as const
+        counts[taskKey] = (counts[taskKey] ?? 0) + 1
+      }
+      if (data.recentFocus) {
+        counts.workspace_repeat_slow_recent_focus =
+          (counts.workspace_repeat_slow_recent_focus ?? 0) + 1
+      }
+    }
   }
   return true
 }
