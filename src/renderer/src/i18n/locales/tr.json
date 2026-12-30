@@ -1039,6 +1039,9 @@
       "passwordsUnsupportedBrowser": "{{browser}} tarayıcısından doğrudan parola içe aktarılamıyor.",
       "folder": {
         "expired": "Devam etmek için profil klasörünü yeniden seçin."
+      },
+      "files": {
+        "expired": "Devam etmek için dışa aktarılan dosyayı yeniden seçin."
       }
     },
     "passkey": {
@@ -20518,8 +20521,6 @@
           "d34a2021c8": "Başlık 2",
           "abb5100a3d": "Başlık 1",
           "b462641ed2": "Gövde metni",
-          "91a843fb43": "Diğer bloklar",
-          "2cd9e0bbb3": "Başlıklar",
           "b05e14620d": "Başlık 4",
           "6bbf827ef5": "Başlık 5",
           "d1bbf9a835": "Daraltılabilir bölüm"
@@ -21423,10 +21424,6 @@
             "3ccd29d771": "{{value0}} profiline geçildi",
             "569bce8eb1": "Oluştur",
             "bf648471c5": "Oluşturuluyor…",
-            "c5f0e4d3b2a1_one": "{{value1}} ({{value2}}) konumundan {{value0}} çerez içe aktarıldı.",
-            "c5f0e4d3b2a1_other": "{{value1}} ({{value2}}) konumundan {{value0}} çerez içe aktarıldı.",
-            "d6a1f5e4c3b2_one": "{{value1}} konumundan {{value0}} çerez içe aktarıldı.",
-            "d6a1f5e4c3b2_other": "{{value1}} konumundan {{value0}} çerez içe aktarıldı.",
             "zoom": "Yakınlaştırma",
             "zoomOut": "Uzaklaştır",
             "zoomIn": "Yakınlaştır",
@@ -28513,6 +28510,7 @@
       "sharedWindowsHistory": "Orca, seçili hesapla Codex'i güvenli şekilde yeniden başlatamıyor. “Yeniden Başlat” seçeneğini tekrar deneyin veya yeni bir Codex bölmesi açın.",
       "title": "Codex hesabı değiştirildi",
       "keepOld": "Koru",
+      "unavailable": "Yeniden başlatma burada kullanılamıyor. Yeni hesabı kullanmak için yeni bir terminal açıp Codex'i orada başlatın. Bu terminalde devam etmek için “{{keepOld}}” seçeneğini belirleyin.",
       "heldProgram": "{{workspace}} içindeki terminalinde {{program}} çalışıyor. Hiçbir şey durdurulmadı.",
       "heldShell": "{{workspace}} içindeki terminalinde başka bir program veya kabuk hâlâ çalışıyor. Hiçbir şey durdurulmadı.",
       "heldTitleMany": "{{count}} terminal yeniden başlatılmadı",
@@ -35946,7 +35944,8 @@
       },
       "published": {
         "add": "{{name}} yayımlandı. Bir ekibe ekleyin veya doğrudan ona yazın.",
-        "cantAdd": "Bulamıyor veya ekleyemiyor musunuz? Teams yöneticinizin {{name}} asistanını kişilerin kullanımına açması gerekir; bazı şirketlerde yalnızca ekip sahibi uygulama ekleyebilir."
+        "cantAdd": "Bulamıyor veya ekleyemiyor musunuz? Teams yöneticinizin {{name}} asistanını kişilerin kullanımına açması gerekir; bazı şirketlerde yalnızca ekip sahibi uygulama ekleyebilir.",
+        "wait": "{{name}} hemen yanıt vermeyebilir. Teams’in yeni bir uygulamayı herkes için çalışır hale getirmesi bir güne kadar sürebilir."
       },
       "openInTeams": "Teams’te aç",
       "unknown": "Orca, {{name}} asistanını Teams’te kontrol edemiyor.",

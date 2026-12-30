@@ -1,3 +1,4 @@
+import type { CodexResumeLaunch } from '../../../pty/host-env/codex-resume'
 import { readTerminalStartFailure } from '../../../../shared/terminal/pty/lifecycle/terminal-start-failure'
 import type { PtySpawnSizeSeed } from './spawn-size-seed'
 import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
@@ -72,6 +73,7 @@ export type PtySpawnCommitState = {
   stablePaneOwner: StablePaneOwner | null
   provisionalPtySize: PtySpawnSizeSeed | undefined
   isDaemonHostSpawn: boolean
+  codexResumeLaunch?: CodexResumeLaunch
   codexResumeUnavailable?: boolean
   selectedCodexHomePath: string | null
   codexLaunchAccount: CodexPaneAccountRecord | null

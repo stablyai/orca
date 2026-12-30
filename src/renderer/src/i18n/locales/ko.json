@@ -19321,8 +19321,6 @@
           "d34a2021c8": "제목 2",
           "abb5100a3d": "제목 1",
           "b462641ed2": "본문 텍스트",
-          "91a843fb43": "더 많은 블록",
-          "2cd9e0bbb3": "제목",
           "b05e14620d": "제목 4",
           "6bbf827ef5": "제목 5",
           "d1bbf9a835": "접을 수 있는 섹션"
@@ -20228,8 +20226,6 @@
             "3ccd29d771": "{{value0}} 프로필로 전환됨",
             "569bce8eb1": "생성",
             "bf648471c5": "만드는 중…",
-            "c5f0e4d3b2a1_other": "{{value1}} ({{value2}})에서 {{value0}}개의 쿠키를 가져왔습니다.",
-            "d6a1f5e4c3b2_other": "{{value1}}에서 {{value0}}개의 쿠키를 가져왔습니다.",
             "zoom": "확대/축소",
             "zoomOut": "축소",
             "zoomIn": "확대",
@@ -20239,9 +20235,7 @@
             "appearanceLight": "밝게",
             "appearanceDark": "어둡게",
             "fitWidth": "너비에 맞춤",
-            "zoomPercent": "확대/축소 {{value0}}%",
-            "c5f0e4d3b2a1_one": "{{value1}} ({{value2}})에서 {{value0}}개의 쿠키를 가져왔습니다.",
-            "d6a1f5e4c3b2_one": "{{value1}}에서 {{value0}}개의 쿠키를 가져왔습니다."
+            "zoomPercent": "확대/축소 {{value0}}%"
           },
           "GrabConfirmationSheet": {
             "314a0aaa5b": "AI에 첨부",
@@ -27062,6 +27056,9 @@
       "detectFailed": "설치된 브라우저를 찾지 못했습니다.",
       "folder": {
         "expired": "계속하려면 프로필 폴더를 다시 선택하세요."
+      },
+      "files": {
+        "expired": "계속하려면 내보낸 파일을 다시 선택하세요."
       }
     },
     "passkey": {
@@ -28959,6 +28956,7 @@
       "sharedWindowsHistory": "Orca가 선택한 계정으로 Codex를 안전하게 다시 시작할 수 없습니다. ‘다시 시작’을 다시 시도하거나 새 Codex 패널을 여세요.",
       "title": "Codex 계정 전환됨",
       "keepOld": "이전 유지",
+      "unavailable": "여기서는 다시 시작할 수 없습니다. 새 계정을 사용하려면 새 터미널을 열고 거기서 Codex를 시작하세요. 이 터미널에서 계속하려면 ‘{{keepOld}}’를 선택하세요.",
       "heldProgram": "{{workspace}}의 터미널에서 {{program}}이(가) 실행 중입니다. 아무것도 중지하지 않았습니다.",
       "heldShell": "{{workspace}}의 터미널에서 다른 프로그램이나 셸이 아직 실행 중입니다. 아무것도 중지하지 않았습니다.",
       "heldTitleMany": "터미널 {{count}}개를 다시 시작하지 않았습니다",
@@ -36201,7 +36199,8 @@
       },
       "published": {
         "add": "{{name}}이(가) 게시되었습니다. 팀에 추가하거나 직접 메시지를 보내세요.",
-        "cantAdd": "찾을 수 없거나 추가할 수 없나요? Teams 관리자가 {{name}}을(를) 사람들이 사용할 수 있게 해야 하며, 일부 회사에서는 팀 소유자만 앱을 추가할 수 있습니다."
+        "cantAdd": "찾을 수 없거나 추가할 수 없나요? Teams 관리자가 {{name}}을(를) 사람들이 사용할 수 있게 해야 하며, 일부 회사에서는 팀 소유자만 앱을 추가할 수 있습니다.",
+        "wait": "{{name}}이(가) 바로 답하지 않을 수 있습니다. Teams에서 새 앱이 모든 사람에게 작동하기까지 최대 하루가 걸릴 수 있습니다."
       },
       "openInTeams": "Teams에서 열기",
       "unknown": "Orca가 Teams에서 {{name}}을(를) 확인할 수 없습니다.",
