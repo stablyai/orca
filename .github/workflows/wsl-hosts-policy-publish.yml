@@ -1,11 +1,12 @@
 name: Publish WSL hosts policy
 
 # Maintainer-only publisher for the policies in config/wsl-hosts-policy, which running Windows apps download. Starting it is a dry run unless `action` says publish. Use GITHUB_TOKEN so release-policy accepts bot-authored prereleases; token-created releases do not trigger workflows until manual edits.
+# Never create these releases by hand, not even in an emergency: release-policy deletes them.
 on:
   workflow_dispatch:
     inputs:
       action:
-        description: 'dry-run checks the policy and changes nothing; publish puts it live for every app of the channel'
+        description: 'dry-run changes nothing; publish puts the policy live for every app of the channel. Use only this workflow: a release made by a person with these tags gets deleted'
         required: true
         type: choice
         default: dry-run
@@ -30,7 +31,7 @@ on:
           - next
           - both
       revision:
-        description: 'Whole number, higher than any published one, e.g. 2026123001; apps ignore the rest'
+        description: 'Today (UTC) as YYYYMMDD plus two digits, e.g. 2026123001; must be higher than the published one'
         required: true
         type: string
 

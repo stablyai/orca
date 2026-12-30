@@ -12,20 +12,32 @@ import { WSL_HOSTS_POLICY_TAGS } from '../versioning/release-tag-patterns.mjs'
 const POLICIES_DIR = join(import.meta.dirname, '../../..', 'wsl-hosts-policy')
 const POLICY_NAMES = ['bridge-online', 'bridge-online-now', 'block', 'undo']
 const ASSET = 'wsl-hosts-policy.json'
+const DAY_MS = 24 * 60 * 60 * 1000
 const PUBLIC_CHECK_ATTEMPTS = 24
 const PUBLIC_CHECK_WAIT_MS = 5_000
+
+/** YYYYMMDD and two digits. Apps never take a lower revision again, so a typo must not get out. */
+function parseRevision(input, now = Date.now()) {
+  const [, year, month, day] = /^([0-9]{4})([0-9]{2})([0-9]{2})[0-9]{2}$/.exec(input) ?? []
+  const date = `${year}-${month}-${day}`
+  const at = Date.parse(`${date}T00:00:00Z`)
+  if (Number.isNaN(at) || new Date(at).toISOString().slice(0, 10) !== date) {
+    throw new Error(
+      `revision must be a date and two digits, like 2026123001, got ${JSON.stringify(input)}`
+    )
+  }
+  if (at > now + DAY_MS) {
+    throw new Error(`revision ${input} is more than one day in the future`)
+  }
+  return Number(input)
+}
 
 /** The text apps will download, accepted by their own parser with every field kept. */
 export function buildWslHostsPolicy(name, revisionInput) {
   if (!POLICY_NAMES.includes(name)) {
     throw new Error(`unknown policy ${name}`)
   }
-  const revision = Number(revisionInput)
-  if (!/^[1-9][0-9]*$/.test(revisionInput) || !Number.isSafeInteger(revision)) {
-    throw new Error(
-      `revision must be a positive whole number, got ${JSON.stringify(revisionInput)}`
-    )
-  }
+  const revision = parseRevision(revisionInput)
   const { version, ...rest } = JSON.parse(readFileSync(join(POLICIES_DIR, `${name}.json`), 'utf8'))
   const policy = { version, revision, ...rest }
   const text = `${JSON.stringify(policy, null, 2)}\n`
@@ -129,6 +141,17 @@ export function publishWslHostsPolicy({
       ghOrThrow(gh, ['release', 'edit', tag, '--repo', repo, '--title', title])
       // Mid-upload the address is missing for a moment; apps then keep the policy they have.
       ghOrThrow(gh, ['release', 'upload', tag, file, '--repo', repo, '--clobber'])
+      // A run cancelled while it created the release leaves a draft, which apps can't download.
+      ghOrThrow(gh, [
+        'release',
+        'edit',
+        tag,
+        '--repo',
+        repo,
+        '--draft=false',
+        '--prerelease',
+        '--latest=false'
+      ])
     }
   }
   return releases
