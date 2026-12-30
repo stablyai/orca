@@ -8,6 +8,7 @@ import {
   isQuietConnectFailure,
   WslDistroNotRunningError,
   WslDistroStoppedInSetUpError,
+  WslDistroStoppedMeanwhileError,
   WslOrcadConnectionSupersededError,
   WslOrcadLaunchDeferredError,
   joinUnlessRefused,
@@ -114,7 +115,8 @@ export class WslOrcadConnectionManager {
       // The second try of a set-up the user clicked (see askAgainAfterSleep): no background request.
       const askedByUser = options.endOnStop && options.requireRunning
       const failure =
-        askedByUser && raw instanceof WslDistroNotRunningError
+        raw instanceof WslDistroStoppedMeanwhileError ||
+        (askedByUser && raw instanceof WslDistroNotRunningError)
           ? new WslDistroStoppedInSetUpError(name)
           : raw
       // Closing it can make any step throw: that is the user's (or quit's) end, not a failure.

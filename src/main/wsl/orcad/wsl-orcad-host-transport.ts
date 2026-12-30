@@ -41,10 +41,12 @@ import {
 } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-idle-exit'
 import type { WslOrcadHostTarget } from './wsl-orcad-host-target'
 import { pinnedWslHostLinuxUser } from './wsl-orcad-host-user'
+import { isBackgroundFenced } from './wsl-orcad-background-stop-fences'
 import {
   isNoBootRefusal,
+  WslDistroConfirmedStoppedError,
   WslDistroStoppedInSetUpError,
-  WslDistroUnverifiableConnectError
+  WslDistroStoppedMeanwhileError
 } from './connection/wsl-orcad-connection-errors'
 
 export type WslOrcadHostTransport = OrcadHostTransport & {
@@ -76,18 +78,34 @@ export type WslOrcadHostTransportOptions = {
   readDistroRegistryId?: (distro: string) => Promise<string | null>
   /** Overrides the host's pinned account; null runs as the distro's default user. */
   user?: string | null
+  /** For a Remove or a pairing repair: a stop isn't reported as one during a set-up. */
+  outsideSetUp?: boolean
   /** Once aborted, no wsl.exe starts and running ones end, so a late step can't boot a stopped distro. */
   signal?: AbortSignal
 }
 
 const WSL_STDIN_COMMAND_ARGV0 = 'orca-wsl-stdin-exec'
 
-async function assertRunsForSecondTry(distro: string): Promise<void> {
-  const state = await readWslDistroRunningState(distro, { startedAfter: performance.now() })
-  if (state !== 'running') {
-    throw state === 'stopped'
-      ? new WslDistroStoppedInSetUpError(distro)
-      : new WslDistroUnverifiableConnectError(distro)
+/**
+ * Whoever asked, a click or a background step: a second try starts nothing unless a list read since
+ * then names the distro. No fence replaces this: some pass while they are open or a user connect runs.
+ */
+async function assertRunsForSecondTry(
+  { target: { distro }, outsideSetUp }: WslOrcadHostTransportOptions,
+  secondTryOf: Error,
+  requestedAt: number
+): Promise<void> {
+  const state = await readWslDistroRunningState(distro, { startedAfter: requestedAt })
+  if (state === 'stopped') {
+    if (isBackgroundFenced(distro)) {
+      throw new WslDistroConfirmedStoppedError(distro)
+    }
+    throw outsideSetUp
+      ? new WslDistroStoppedMeanwhileError(distro)
+      : new WslDistroStoppedInSetUpError(distro)
+  }
+  if (state === 'unverifiable') {
+    throw secondTryOf
   }
 }
 
@@ -180,8 +198,15 @@ export function createWslOrcadHostTransport(
     if (execOptions?.signal?.aborted || options.signal?.aborted) {
       throw createSshOperationAbortError()
     }
+    const requestedAt = performance.now()
     if (spawnProofs.size > 0) {
-      await proveSpawn(performance.now())
+      await proveSpawn(requestedAt)
+    }
+    if (execOptions?.secondTryOf) {
+      await assertRunsForSecondTry(options, execOptions.secondTryOf, requestedAt)
+      if (execOptions.signal?.aborted || disposed) {
+        throw createSshOperationAbortError()
+      }
     }
     const child = spawnWsl(shellArgs)
     const channel = wrapWslCommandProcess(child)
@@ -218,16 +243,8 @@ export function createWslOrcadHostTransport(
       exec: (command, execOptions) => open(['sh', '-c', fenced(command)], execOptions),
       async execWithClosedStdin(command, execOptions) {
         const line = fenced(command)
-        if (execOptions?.ownProcess) {
-          // The fences may be gone with the transport, so a second try could boot a stopped distro.
-          if (disposed) {
-            throw createSshOperationAbortError()
-          }
+        if (execOptions?.secondTryOf) {
           loops?.giveUp()
-          // Gated transports prove it at the spawn. A user's click may be old by now (a sleep, a stop).
-          if (spawnProofs.size === 0) {
-            await assertRunsForSecondTry(target.distro)
-          }
         }
         const looped = await loops?.run(line, execOptions?.signal)
         if (looped) {

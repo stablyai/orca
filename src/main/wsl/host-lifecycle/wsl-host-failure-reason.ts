@@ -22,6 +22,7 @@ const BY_NAME = new Map<string, WslHostFailureReason>([
   ['WslDistroNotRunningError', 'distro_stopped'],
   ['WslDistroConfirmedStoppedError', 'distro_stopped'],
   ['WslDistroStoppedInSetUpError', 'distro_stopped'],
+  ['WslDistroStoppedMeanwhileError', 'distro_stopped'],
   ['WslDistroUnverifiableConnectError', 'wsl_not_ready'],
   ['WslDistroNotInstalledError', 'distro_missing'],
   ['WslDistroReplacedError', 'distro_replaced'],
