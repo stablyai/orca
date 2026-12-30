@@ -4,9 +4,6 @@ import { WEEKLY_WINDOW_MINUTES } from '#shared/agent-usage/display/usage-provide
 import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { formatWindowLabel } from '../../status-bar/usage/rate-limit-window-localized-label'
 
-export const ACCOUNT_USAGE_GRID_CLASS =
-  'inline-grid w-max max-w-full min-w-48 grid-cols-[minmax(min-content,auto)_minmax(1rem,1fr)_minmax(4rem,auto)] gap-x-1.5 gap-y-1 text-xs tabular-nums @max-[340px]/providers:w-full @max-[340px]/providers:min-w-0'
-
 const PROVIDERS_WITH_KNOWN_LIMITS = ['claude', 'codex', 'antigravity'] as const
 export type KnownLimitsProvider = (typeof PROVIDERS_WITH_KNOWN_LIMITS)[number]
 
@@ -14,6 +11,23 @@ export function knownLimitsProvider(
   provider: ProviderRateLimits['provider'] | undefined
 ): KnownLimitsProvider | null {
   return PROVIDERS_WITH_KNOWN_LIMITS.find((known) => known === provider) ?? null
+}
+
+const ACCOUNT_USAGE_GRID_CLASS =
+  'inline-grid w-max max-w-full min-w-48 grid-cols-[minmax(min-content,auto)_minmax(1rem,1fr)_minmax(4rem,auto)] gap-x-1.5 gap-y-1 text-xs tabular-nums @max-[340px]/providers:w-full @max-[340px]/providers:min-w-0'
+
+// Under 670px usage has a line of its own, so longer words widen it to the left, not into the bars.
+const WHOLE_BAR_CLASS =
+  '@min-[340px]/providers:@max-[670px]/providers:grid-cols-[minmax(min-content,auto)_minmax(4.5rem,1fr)_minmax(4rem,auto)]'
+const WHOLE_ANTIGRAVITY_BAR_CLASS =
+  '@min-[340px]/providers:@max-[670px]/providers:grid-cols-[minmax(min-content,auto)_minmax(3.5rem,1fr)_minmax(4rem,auto)]'
+
+/** The columns for a limit's name, bar and percentage; bars are as wide as with English words. */
+export function accountUsageGridClass(provider: KnownLimitsProvider | null): string {
+  return cn(
+    ACCOUNT_USAGE_GRID_CLASS,
+    provider && (provider === 'antigravity' ? WHOLE_ANTIGRAVITY_BAR_CLASS : WHOLE_BAR_CLASS)
+  )
 }
 
 /** A limit without a reading keeps its label and place, so rows line up and nothing reads as 0%. */
@@ -53,7 +67,7 @@ export function EmptyAccountUsage({
   return (
     <span
       title={reason}
-      className={cn(ACCOUNT_USAGE_GRID_CLASS, loading && 'motion-safe:animate-pulse')}
+      className={cn(accountUsageGridClass(provider), loading && 'motion-safe:animate-pulse')}
     >
       {labels.map((label) => (
         <EmptyAccountLimit key={label} label={label} reading={loading} />

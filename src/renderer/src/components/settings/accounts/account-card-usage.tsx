@@ -40,7 +40,7 @@ import {
   useUsageAfterReset
 } from '../../status-bar/usage/useResetCountdownClock'
 import {
-  ACCOUNT_USAGE_GRID_CLASS,
+  accountUsageGridClass,
   EmptyAccountLimit,
   EmptyAccountUsage,
   knownLimitsProvider
@@ -205,7 +205,12 @@ export function AccountUsageSummary({
   }
   const blocked = getBlockedUsageWindows(limits)
   const usage = (
-    <span className={cn(ACCOUNT_USAGE_GRID_CLASS, refreshing && 'motion-safe:animate-pulse')}>
+    <span
+      className={cn(
+        accountUsageGridClass(knownLimitsProvider(limits.provider)),
+        refreshing && 'motion-safe:animate-pulse'
+      )}
+    >
       {windows.map((section) =>
         section.window ? (
           <AccountLimit
