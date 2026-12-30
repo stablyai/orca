@@ -3,7 +3,7 @@
 // the drive or booting the distro), and the existing move onto that distro's host, which runs Git
 // on the distro's own path.
 import { useAppStore } from '@/store'
-import type { Repo } from '../../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 import { selectWslHostsTakeNewWork } from '../settings/general/project-runtime/use-wsl-runtime-retired'
 import { openWslMoveDialogFor } from './wsl-move-entry'
 import { findWslHostForDistro } from './wsl-move-scope-rows'
