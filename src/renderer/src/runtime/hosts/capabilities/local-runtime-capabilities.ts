@@ -1,6 +1,6 @@
-import type { RuntimeCapability } from '../../../../../shared/remote-runtime/protocol/protocol-version'
+import type { RuntimeCapability } from '#shared/remote-runtime/protocol/protocol-version'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import { createListenerSet } from '../../../../../shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 type LocalRuntimeCapabilityObservation =
   | { state: 'unlearned' | 'pending' | 'unavailable' }
