@@ -3,6 +3,7 @@ import { AGENT_HOOK_NOTICE_CHANNEL } from '../agent-hook-listener/configuration/
 export const BACKEND_WINDOW_RELAY_BROADCAST_CHANNELS = [
   'automations:changed',
   'bots:changed',
+  'browser:session:profilesChanged',
   'runtime:orchestrationSessionWorkersChanged',
   'runtime:peerMailReturned',
   'runtime:mcpServersChanged',

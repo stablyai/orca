@@ -1,3 +1,4 @@
+import type { ParsedDaemonPid } from '../../endpoint/identity/daemon-pid-file-parse'
 import type { DaemonEndpointIdentity } from '../../protocol/daemon-hello-protocol'
 import type { DaemonPtyRouterExitEvent } from '../../protocol/daemon-pty-router-events'
 import type { TakePendingOutputResult } from '../../protocol/daemon-rpc-contract'
@@ -41,6 +42,8 @@ export type DaemonPtyAdapterOptions = {
   socketPath: string
   tokenPath: string
   pidPath?: string
+  /** The record already read from `pidPath`; without it the constructor reads the file synchronously. */
+  pidRecord?: ParsedDaemonPid | null
   profileScope?: string
   protocolVersion?: number
   historyPath?: string

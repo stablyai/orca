@@ -1,7 +1,8 @@
 import { Pin, Users } from 'lucide-react-native'
 import { memo } from 'react'
 import { Pressable, Text, View } from 'react-native'
-import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { intlLocaleFor } from '../../i18n/ui-intl-locale'
+import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
 import { spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
@@ -46,12 +47,13 @@ function HomeBotListRowComponent(props: {
   onOpen: (row: HomeBotRow, paneKey?: string) => void
 }) {
   const t = useMobileTranslation()
+  const intlLocale = intlLocaleFor(useMobileUiLocale())
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const { row, state, ask } = props
   const { limitText, previewPaneKey } = useHomeBotRowLimit(row)
   // Asks it can't word stay off this list's lines: it says what it last did, not a count.
-  const said = ask?.text ?? limitText ?? homeBotPreview(row, t)
+  const said = ask?.text ?? limitText ?? homeBotPreview(row, t, intlLocale)
   // A shared agent runs on its owner's computer, so its line names none.
   const line =
     (props.nameComputer || row.offline) && row.kind !== 'shared'
