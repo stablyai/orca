@@ -113,11 +113,11 @@ export function PluginRowArt({
   )
 }
 
-/** The first shortcut a plugin binds, for keycap art: the catalog's summary, else its install. */
+/** The first shortcut a plugin binds, for keycap art: its local install, else the catalog summary. */
 export function pluginArtShortcut(entry: PluginListEntry): string | null {
   const fromCatalog = entry.listing?.release?.contributes?.find(
     (item) => item.kind === 'keybindings'
   )?.name
   const fromInstall = entry.installed?.commands.flatMap((command) => command.keybindings)[0]?.key
-  return fromCatalog ?? fromInstall ?? null
+  return fromInstall ?? fromCatalog ?? null
 }
