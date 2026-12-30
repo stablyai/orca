@@ -198,6 +198,7 @@ export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
   z.discriminatedUnion('op', [
     z.object({
       op: z.literal('send'),
+      documentId: z.string().optional(),
       senderId: z.number().int().nonnegative().nullable(),
       channel: z.enum(BACKEND_CORE_IPC_HOST_SEND_CHANNELS),
       args: z.array(z.unknown()).max(4)
@@ -222,7 +223,12 @@ export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
       action: BackendWindowHostActionSchema
     }),
     z.object({ op: z.literal('raiseWindow'), windowKey: z.string().min(1) }),
-    z.object({ op: z.literal('shownVisibleWindow') })
+    z.object({ op: z.literal('shownVisibleWindow') }),
+    z.object({
+      op: z.literal('resetMacFolderAccess'),
+      cwdClass: z.enum(['documents', 'desktop', 'downloads']),
+      canonicalPath: z.string().min(1)
+    })
   ])
 )
 export type BackendRuntimeCoreIpcHostParams = z.infer<typeof BackendRuntimeCoreIpcHostParamsSchema>

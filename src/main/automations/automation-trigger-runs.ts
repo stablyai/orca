@@ -5,6 +5,7 @@ import { runHasEvent, type AutomationRunEvent } from '../../shared/automation-ev
 import type { Store } from '../persistence/loading-store/store'
 import type { AutomationRunWriter } from './run-history/run-writer'
 import type { AutomationRunTargetResult } from './ownership/run-target-resolution'
+import { earlierRunWaitsInChat } from './dispatch/earlier-run-waits'
 import { missedBeyondGrace, recordMissedRun } from './dispatch/dispatch-refusal'
 import {
   automationRunFailure,
@@ -99,8 +100,11 @@ export async function runScheduledOccurrence(
     return
   }
 
-  // At most one scheduled run waits behind one still starting; later slots fold into one skip.
-  if (scheduledRunQueued(ctx.store, automation.id, scheduledFor)) {
+  // At most one scheduled run waits, to start or in its chat; later slots fold into one skip.
+  if (
+    scheduledRunQueued(ctx.store, automation.id, scheduledFor) ||
+    (await earlierRunWaitsInChat(ctx.store, automation, target))
+  ) {
     await recordQueuedSkip(ctx.runs, automation, scheduledFor)
     await ctx.runs.advanceNextRun(automation.id, now)
     return
