@@ -2,7 +2,8 @@
 import {
   hasAutomationSchedule,
   isConnectorTrigger,
-  isLocalChatTrigger
+  isLocalChatTrigger,
+  type LocalChatEventSource
 } from '#shared/automation-event-triggers'
 import { isGoogleTrigger } from '#shared/automation-google-triggers'
 import { isFleetTrigger } from '#shared/automation-fleet-triggers'
@@ -10,6 +11,12 @@ import type { Automation } from '#shared/automations/automation-definition'
 import type { Bot } from '#shared/bot-types'
 import { BOT_PACKAGE_SCHEDULES_MAX, botPackageResults } from '#shared/bots/sharing/bot-package'
 import type { BotShareable } from './bot-share-sources'
+
+// A copy's reader knows no Teams rules yet, nor this computer's own chat apps.
+const isLeftOutOfCopies = <Rule extends { source: string }>(
+  rule: Rule
+): rule is Extract<Rule, { source: LocalChatEventSource | 'teams' }> =>
+  isLocalChatTrigger(rule) || rule.source === 'teams'
 
 export function readAutomations(
   bot: Bot,
@@ -37,12 +44,12 @@ export function readAutomations(
       })
     }
     const on = automation.on ?? []
-    if (on.length > 0 && on.every(isLocalChatTrigger)) {
+    if (on.length > 0 && on.every(isLeftOutOfCopies)) {
       leftOut.push({ kind: 'automation', name: automation.name, why: 'event' })
     }
     for (const trigger of on) {
       // A fleet event names the owner's own hosts and pools, which a receiver doesn't have.
-      if (isLocalChatTrigger(trigger) || isFleetTrigger(trigger)) {
+      if (isLeftOutOfCopies(trigger) || isFleetTrigger(trigger)) {
         continue
       }
       if (!isConnectorTrigger(trigger) && !isGoogleTrigger(trigger)) {

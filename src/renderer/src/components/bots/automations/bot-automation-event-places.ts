@@ -46,6 +46,12 @@ function unnamedPlaces(source: Rule['source'], count: number): string {
         count,
         defaultValue_one: 'a Telegram group'
       })
+    case 'teams':
+      return translate(
+        'automations.botEvents.unnamed.teamsChannel',
+        '{{count}} Microsoft Teams channels',
+        { count, defaultValue_one: 'a Microsoft Teams channel' }
+      )
   }
 }
 
@@ -79,6 +85,9 @@ function unnamedWorkspaces(source: Rule['source'], count: number): string {
         count,
         defaultValue_one: 'a Telegram bot'
       })
+    // No rule listens in a whole company.
+    case 'teams':
+      return unnamedPlaces(source, count)
   }
 }
 
@@ -175,6 +184,13 @@ export function subjectPhrase(rule: Rule): string | null {
           channel: name
         })
       : translate('automations.botEvents.slackThreadUnnamed', 'in a thread in a Slack channel')
+  }
+  if (rule.source === 'teams') {
+    // A thread has no name of its own; its rule may name the channel it is in.
+    const channel = rule.in?.find((place) => rule.subject?.startsWith(`${place}:`))
+    return translate('automations.botEvents.slackThread', 'in a thread in {{channel}}', {
+      channel: name ?? (channel && nameOf(rule, channel)) ?? unnamedPlaces(rule.source, 1)
+    })
   }
   if (rule.source === 'telegram') {
     return translate('automations.botEvents.telegramTopic', 'in a topic in {{group}}', {

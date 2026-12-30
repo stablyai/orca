@@ -1599,6 +1599,9 @@
         "slackChannel_other": "{{count}} Slack channels",
         "slackWorkspace_one": "a Slack workspace",
         "slackWorkspace_other": "{{count}} Slack workspaces",
+        "teamsChannel": "{{count}} Microsoft Teams channels",
+        "teamsChannel_one": "a Microsoft Teams channel",
+        "teamsChannel_other": "{{count}} Microsoft Teams channels",
         "telegramBot_one": "a Telegram bot",
         "telegramBot_other": "{{count}} Telegram bots",
         "telegramGroup_one": "a Telegram group",
@@ -2498,6 +2501,7 @@
         "someMemberAccess": "Someone on Who can ask sent this when it ran.",
         "someoneWrote": "Someone wrote",
         "startError": "Error",
+        "teams": "Microsoft Teams",
         "telegram": "Telegram",
         "thenAt": "Runs once at {{time}}",
         "thenLine": "Then",
@@ -2562,6 +2566,10 @@
             "mentioned": "Mention",
             "message": "Message",
             "reaction": "Reaction"
+          },
+          "teams": {
+            "mentioned": "Mention",
+            "message": "Message"
           },
           "telegram": {
             "message": "Message"

@@ -68,12 +68,11 @@ export function useTaskPageLinearTeamList(
     target.kind === 'environment' ? target.environmentId : null,
     (entry) => hostListsLinearIssuesByTeam(target, entry)
   )
-  const tickedTeamIds = listsIssues
-    ? linearTeamIdsForHost(availableTeams, settledTeamSelection)
-    : undefined
+  const linearSearchTeamKey = linearTeamIdsForHost(availableTeams, settledTeamSelection)?.join()
+  const tickedTeamKey = listsIssues ? linearSearchTeamKey : undefined
   // The list view already filters by team, so only a truncated list needs a read of its own.
   const linearTeamKey =
-    hostListsByTeam && allTeamsListExtent === 'truncated' ? tickedTeamIds?.join() : undefined
+    hostListsByTeam && allTeamsListExtent === 'truncated' ? tickedTeamKey : undefined
   // Rows already loaded for the ticked teams stay up until, or unless, their own read lands.
   const linearTeamSeedIssues = useMemo(() => {
     const teamIds = new Set(linearTeamKey?.split(','))
@@ -89,7 +88,7 @@ export function useTaskPageLinearTeamList(
   }
   // A lower limit would cut a list that is already loaded in full.
   if (
-    tickedTeamIds &&
+    tickedTeamKey &&
     typeof allTeamsListExtent === 'number' &&
     linearIssueLimit !== allTeamsListExtent
   ) {
@@ -105,6 +104,8 @@ export function useTaskPageLinearTeamList(
     linearTeamSeedIssues,
     linearTeamPaging: {
       linearTeamKey,
+      // A search has no second page, so it names the ticked teams from the start.
+      linearSearchTeamKey,
       linearIssueLimit,
       setLinearIssueLimit,
       linearIssuePage,

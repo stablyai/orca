@@ -23,13 +23,13 @@ import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-metho
 import { recordAutomationSavedCard } from '../../../automation-saved-card'
 import { deleteAutomationRecordingCancelledWait } from '../../../../bots/automations/bot-wait-cancel'
 import { LOOK_AROUND_REFUSAL } from '../../../../bots/bot-look-around-policy'
-import { automationForClient } from '../../automation-rules-for-client'
+import { automationForClient, rulesFromClient } from '../../automation-rules-for-client'
 import {
   assertBotGroupRoomAutomationCaller,
   targetInCallerChat,
   withCallerHome
 } from './runs-in-caller-chat'
-import { resultPlaceAskers } from './result-place-askers'
+import { editedTarget, resultPlaceAskers } from './result-place-askers'
 import { isAgentCommand } from '../../callers/agent-command'
 import { refuseStartInStoppedDistro } from '../workspaces/agent-start-stopped-distro'
 import { rememberClientWrite } from '../client-writes/client-write-answers'
@@ -192,11 +192,12 @@ export const AUTOMATION_METHODS = [
         params.id,
         {
           ...params.updates,
+          on: rulesFromClient(current, params.updates, context),
           ...(await resultPlaceAskers(
             context,
             caller,
             // Anyone may pause it: that posts nothing.
-            params.updates.bot ?? (isPause(params.updates) ? undefined : current.bot)
+            isPause(params.updates) ? undefined : editedTarget(params.updates.bot, current.bot)
           ))
         },
         {
