@@ -282,7 +282,8 @@ const stylesSheet = themedStyleSheet((colors) => ({
     borderBottomColor: colors.borderSubtle
   },
   bar: {
-    height: NAV_BAR_HEIGHT,
+    minHeight: NAV_BAR_HEIGHT,
+    paddingVertical: spacing.xs,
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,

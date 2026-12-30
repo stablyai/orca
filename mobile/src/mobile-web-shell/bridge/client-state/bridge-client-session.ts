@@ -28,6 +28,8 @@ export type BridgeShellSession = {
   keyboardInset: number
   // Older shells omit this and paint dark native chrome, so absent means dark.
   colorScheme: BridgeColorScheme
+  /** 1 for every shell before the field, and on Android, whose WebView zooms text itself. */
+  fontScale: number
   /** The fold splitting the page on a partially folded device; null when none does, which is
    *  every device that does not fold and every shell before the field. */
   pageGeometry: BridgePageGeometry
@@ -67,6 +69,7 @@ export function readShellSession(
     foldDivision: message.foldDivision ?? null,
     terminalKeyRail: message.terminalKeyRail ?? [],
     colorScheme: message.colorScheme ?? 'dark',
+    fontScale: message.fontScale ?? 1,
     uiLocale: message.uiLocale ?? null,
     host: message.host ?? null,
     app: message.app ?? null,

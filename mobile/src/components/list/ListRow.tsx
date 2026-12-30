@@ -11,6 +11,7 @@ import { triggerMediumImpact, triggerSelection } from '../../platform/haptics/ha
 import { feedback, spacing, type, typography } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { useSystemTextScale } from '../../theme/use-system-text-scale'
 import { MiddleEllipsisText } from '../text/MiddleEllipsisText'
 
 // Imported only through ListGroup, so it shares ListGroup's page chunk.
@@ -123,7 +124,7 @@ export function ListRow({
   leading,
   leadingAlign = 'center',
   value,
-  valueLines = 1,
+  valueLines: askedValueLines = 1,
   valueColor,
   valueIcon,
   accessory,
@@ -150,6 +151,9 @@ export function ListRow({
 }: ListRowProps) {
   const colors = useMobileColors()
   const listRowStyles = useThemedStyles(listRowStylesSheet)
+  // Larger text wraps rather than cutting off what fits at the normal size.
+  const fewestLines = useSystemTextScale() > 1 ? 2 : 1
+  const valueLines = Math.max(askedValueLines, fewestLines)
   const inertState = { disabled: disabled || busy, ...(busy && { busy }) }
   const rowStyle = [
     listRowStyles.row,
@@ -169,7 +173,7 @@ export function ListRow({
       {titleEllipsis && !wrapTitle && titlePrefix === undefined ? (
         <MiddleEllipsisText style={titleStyle} text={title} email={titleEllipsis === 'email'} />
       ) : (
-        <Text style={titleStyle} numberOfLines={wrapTitle ? titleLines : 1}>
+        <Text style={titleStyle} numberOfLines={wrapTitle ? titleLines : fewestLines}>
           {titlePrefix !== undefined ? (
             <Text style={listRowStyles.titlePrefix}>{`${titlePrefix} `}</Text>
           ) : null}
@@ -227,6 +231,7 @@ export function ListRow({
             style={[
               listRowStyles.value,
               valueLines > 1 && listRowStyles.valueWrapped,
+              fewestLines > 1 && valueIcon === undefined && listRowStyles.valueNarrow,
               compactText && listRowStyles.valueCompact,
               valueColor !== undefined && { color: valueColor }
             ]}
@@ -378,6 +383,7 @@ const listRowStylesSheet = themedStyleSheet((colors) => ({
   subtitleMono: { fontFamily: typography.monoFamily },
   value: { ...type.rowValue, color: colors.textSecondary, flexShrink: 1, maxWidth: 180 },
   valueWrapped: { textAlign: 'right' },
+  valueNarrow: { maxWidth: '40%' },
   valueCompact: {
     fontSize: type.chatRow.fontSize,
     lineHeight: type.chatRow.lineHeight,

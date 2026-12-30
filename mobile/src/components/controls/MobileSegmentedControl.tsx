@@ -15,6 +15,7 @@ import { EASE_OUT } from '../motion/sheet-motion-values'
 import { resolveTabStripScrollOffset } from './tab-strip-scroll'
 import { concentricRadius, feedback, radii, spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { useCappedType } from '../../theme/use-capped-type'
 export type MobileSegment<Value extends string> = {
   value: Value
   label: string
@@ -51,6 +52,7 @@ type Props<Value extends string> = {
 /** A pick-one pill control; each segment reads as a radio button, or as a tab with `tabs`. */
 export function MobileSegmentedControl<Value extends string>(props: Props<Value>) {
   const styles = useThemedStyles(stylesSheet)
+  const label = useCappedType(type.buttonCompact, LABEL_MAX_TEXT_SCALE)
   const reduceMotion = useReduceMotion()
   const [trackWidth, setTrackWidth] = useState(0)
   const scrollRef = useRef<ScrollViewInstance>(null)
@@ -133,7 +135,7 @@ export function MobileSegmentedControl<Value extends string>(props: Props<Value>
           <View style={styles.segmentRow}>
             {segment.leading}
             <Text
-              style={[styles.segmentText, active && styles.segmentTextActive]}
+              style={[label, styles.segmentText, active && styles.segmentTextActive]}
               numberOfLines={1}
             >
               {segment.label}
@@ -141,7 +143,10 @@ export function MobileSegmentedControl<Value extends string>(props: Props<Value>
             {segment.trailing}
           </View>
         ) : (
-          <Text style={[styles.segmentText, active && styles.segmentTextActive]} numberOfLines={1}>
+          <Text
+            style={[label, styles.segmentText, active && styles.segmentTextActive]}
+            numberOfLines={1}
+          >
             {segment.label}
           </Text>
         )}
@@ -198,6 +203,8 @@ export function MobileSegmentedControl<Value extends string>(props: Props<Value>
 
 const TRACK_INSET = 3
 const THUMB_SLIDE_MS = 200
+/** Segments share the width, so a longer label could only be cut. */
+const LABEL_MAX_TEXT_SCALE = 1.2
 
 /** Where the selected segment sits in the scrolled content, once every segment has a width. */
 function segmentSpan(
@@ -253,7 +260,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   segmentActive: { backgroundColor: colors.bgRaised },
   // bgRaised is the sheet group's own color in dark; the switch's grey fill lifts off it in both themes.
   segmentActiveOnSheet: { backgroundColor: colors.translucentFill },
-  segmentText: { ...type.buttonCompact, color: colors.textSecondary },
+  segmentText: { color: colors.textSecondary },
   segmentTextActive: { color: colors.textPrimary },
   segmentPressed: { opacity: feedback.pressedOpacity }
 }))
