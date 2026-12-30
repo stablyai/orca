@@ -17,6 +17,7 @@ export async function resolveGitLabMrSubmit(
   linkedWorkItem: LinkedWorkItemSummary,
   repo: Repo,
   selection: SmartSourceSelection | null,
+  baseBranch: string | undefined,
   isSubmissionCancelled: () => boolean
 ): Promise<PendingSmartGitHubSubmitResolution> {
   const picked =
@@ -35,9 +36,9 @@ export async function resolveGitLabMrSubmit(
         mr: picked?.item ?? { number: linkedWorkItem.number }
       }))
   } catch (error) {
-    // An offline or deleted MR branch must not block Create; it keeps the composer's base. Say so, or
-    // that code passes for the MR's. The picker reports its own pending lookup.
-    if (!pending && !isSubmissionCancelled()) {
+    // An offline or deleted MR branch must not block Create; it keeps the composer's base. Say so only
+    // when that is the project default, which would pass for the MR's code. The picker reports its own lookup.
+    if (!pending && !baseBranch && !isSubmissionCancelled()) {
       toast.error(resolveMrBaseErrorMessage(error))
     }
     return { kind: 'none' }

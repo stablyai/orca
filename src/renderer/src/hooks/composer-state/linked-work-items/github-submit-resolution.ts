@@ -48,6 +48,7 @@ export function useGitHubSubmitResolution(
     setName
   } = groups.sourceContextState
   const {
+    baseBranch,
     setBaseBranch,
     setBaseBranchNamesWorkspace,
     setBranchNameOverride,
@@ -77,6 +78,7 @@ export function useGitHubSubmitResolution(
             linkedWorkItem,
             selectedRepo,
             reviewSelection,
+            baseBranch,
             isSubmissionCancelled
           )
         }
@@ -261,6 +263,7 @@ export function useGitHubSubmitResolution(
       setStartFromResetHint(null)
       return resolution
     }, [
+      baseBranch,
       folderSourceRepos,
       isProjectGroupTarget,
       isSubmissionCancelled,
