@@ -139,5 +139,13 @@ const stylesSheet = themedStyleSheet(() => ({
   subtitleLine: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   subtitle: { flexShrink: 1 },
   besideSwitch: { paddingRight: spacing.md + MOBILE_SWITCH_WIDTH + LIST_ROW_PADDING },
-  switch: { position: 'absolute', top: 0, bottom: 0, right: 0 }
+  // Full height with the gap beside it, so a near miss of the switch does not open the row.
+  switch: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    right: 0,
+    alignSelf: 'auto',
+    paddingLeft: spacing.md
+  }
 }))
