@@ -2073,9 +2073,9 @@
       "fileImported_many": "{{count}} cookies importados do arquivo.",
       "fileImported_other": "{{count}} cookies importados do arquivo.",
       "category": {
-        "passwords": "Senhas salvas",
+        "passwords": "Senhas",
         "cookies": "Cookies",
-        "history": "Histórico de navegação",
+        "history": "Histórico",
         "extensions": "Extensões"
       },
       "completeTitle": "Importação concluída",
@@ -2086,7 +2086,6 @@
       "fromLabel": "Origem",
       "noBrowsers": "Nenhum navegador compatível foi encontrado neste dispositivo.",
       "detectingBrowsers": "Procurando navegadores instalados…",
-      "chromiumOnly": "Somente navegadores baseados no Chromium",
       "fromFile": "Arquivo de cookies…",
       "cancel": "Cancelar",
       "importing": "Importando…",
@@ -2124,7 +2123,6 @@
       "actionShort": "Importar",
       "completeSubtitle": "Resumo de {{browser}}",
       "completeSubtitleGeneric": "Confira abaixo os resultados da importação",
-      "localProfilesOnly": "Somente perfis locais",
       "status": {
         "success": "Importado",
         "warning": "Importado com avisos",
@@ -2178,7 +2176,14 @@
         "manifestV2Unsupported": "Extensões Manifest V2 não são mais suportadas",
         "onlyChromeWebStore": "Apenas extensões da Chrome Web Store podem ser importadas",
         "turnedOff": "As extensões do navegador estão desativadas em Configurações.",
-        "alreadyDisabled": "Já instalada. Ative-a em Extensões."
+        "alreadyDisabled": "Já instalada. Ative-a em Extensões.",
+        "fromStore": "Da Chrome Web Store",
+        "approval": "Da Chrome Web Store, com sua aprovação",
+        "list": "Extensões a instalar",
+        "available_other": "{{count}} disponíveis",
+        "available_one": "{{count}} disponível",
+        "available_many": "{{count}} disponíveis",
+        "available_zero": "{{count}} disponíveis"
       },
       "historyNotFound": "Nenhum histórico de navegação encontrado em {{browser}}.",
       "historyPermissionDenied": "O macOS negou acesso ao histórico de {{browser}}. Conceda Acesso Total ao Disco ao Orca nos Ajustes do Sistema.",
@@ -2235,6 +2240,7 @@
       },
       "files": {
         "failed": "Não foi possível importar o arquivo. Confira o formato e tente novamente.",
+        "from": "De {{file}}",
         "invalid": "Não há senhas nem cookies em {{file}}.",
         "large": "Esta exportação é muito grande. Escolha um arquivo menor.",
         "unavailable": "Não é possível importar este arquivo neste computador.",
@@ -2249,6 +2255,8 @@
         "have": "Já exportou os dados?",
         "expired": "Escolha novamente o arquivo exportado para continuar."
       },
+      "historyShared": "Compartilhado por todos os seus perfis do navegador do Orca",
+      "cookieDescription": "Logins e preferências de sites",
       "another": "Outro navegador",
       "kinds": {
         "passwords": "senhas",

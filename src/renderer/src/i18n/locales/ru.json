@@ -1037,9 +1037,9 @@
       "fileImported_many": "Из файла импортировано {{count}} файлов cookie.",
       "fileImported_other": "Из файла импортировано {{count}} файла cookie.",
       "category": {
-        "passwords": "Сохранённые пароли",
+        "passwords": "Пароли",
         "cookies": "Файлы cookie",
-        "history": "История просмотров",
+        "history": "История",
         "extensions": "Расширения"
       },
       "completeTitle": "Импорт завершён",
@@ -1050,7 +1050,6 @@
       "fromLabel": "Источник",
       "noBrowsers": "На этом устройстве нет поддерживаемых браузеров.",
       "detectingBrowsers": "Поиск установленных браузеров…",
-      "chromiumOnly": "Только браузеры на базе Chromium",
       "fromFile": "Файл с cookie…",
       "cancel": "Отмена",
       "importing": "Импорт…",
@@ -1091,7 +1090,6 @@
       "actionShort": "Импортировать",
       "completeSubtitle": "Результаты импорта из {{browser}}",
       "completeSubtitleGeneric": "Просмотрите результаты импорта ниже",
-      "localProfilesOnly": "Только локальные профили",
       "status": {
         "success": "Импортировано",
         "warning": "Импортировано с предупреждениями",
@@ -1149,7 +1147,14 @@
         "manifestV2Unsupported": "Расширения Manifest V2 больше не поддерживаются",
         "onlyChromeWebStore": "Можно импортировать только расширения из Chrome Web Store",
         "turnedOff": "Расширения браузера отключены в Настройках.",
-        "alreadyDisabled": "Уже установлено. Включите в разделе «Расширения»."
+        "alreadyDisabled": "Уже установлено. Включите в разделе «Расширения».",
+        "fromStore": "Из Интернет-магазина Chrome",
+        "approval": "Из Интернет-магазина Chrome с вашего согласия",
+        "list": "Расширения для установки",
+        "available_other": "Доступно {{count}}",
+        "available_one": "Доступно {{count}}",
+        "available_few": "Доступно {{count}}",
+        "available_many": "Доступно {{count}}"
       },
       "historyNotFound": "В {{browser}} не найдена история просмотров.",
       "historyPermissionDenied": "macOS запретила доступ к истории {{browser}}. Предоставьте Orca полный доступ к диску в Системных настройках.",
@@ -1208,6 +1213,7 @@
       },
       "files": {
         "failed": "Не удалось импортировать файл. Проверьте формат и повторите попытку.",
+        "from": "Из файла {{file}}",
         "invalid": "В файле {{file}} нет паролей или файлов cookie.",
         "large": "Файл экспорта слишком большой. Выберите файл поменьше.",
         "unavailable": "На этом компьютере нельзя импортировать данные из этого файла.",
@@ -1222,6 +1228,8 @@
         "have": "Уже экспортировали данные?",
         "expired": "Выберите экспортированный файл ещё раз, чтобы продолжить."
       },
+      "historyShared": "Общая для всех ваших профилей браузера в Orca",
+      "cookieDescription": "Вход на сайты и настройки",
       "another": "Другой браузер",
       "kinds": {
         "passwords": "пароли",
