@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ChangelogData } from '../../../../../shared/updater/update-status-types'
-import type { RetainedUpdateTarget } from '../../../store/slices/ui/retained-update-target'
 import { usePrefersReducedMotion } from '@/hooks/theme/usePrefersReducedMotion'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey, useAppStoreKeyWhen } from '@/store/use-app-store-keys'
@@ -44,17 +43,14 @@ export function UpdateCard(): React.JSX.Element | null {
   const setCollapsed = appStoreActions.setUpdateCardCollapsed
   const reassuranceSeen = useAppStoreKey('updateReassuranceSeen')
   const markReassuranceSeen = appStoreActions.markUpdateReassuranceSeen
-  const hasStartedDownload = useRef(false)
+  const requestedDownload = useRef<string | null>(null)
   const dismissAnimationTimerRef = useRef<number | null>(null)
   const collapseAnimationTimerRef = useRef<number | null>(null)
   const [mediaFailed, setMediaFailed] = useState(false)
   const [mediaLoaded, setMediaLoaded] = useState(false)
-  const installTarget = useAppStoreKey('retainedUpdateTarget')
-  const [installFailure, setInstallFailure] = useState<{
-    target: RetainedUpdateTarget
-    message: string
-  } | null>(null)
-  const installError = installFailure?.target === installTarget ? installFailure.message : null
+  const installError = useAppStoreKey('updateInstallFailure')?.message ?? null
+  const pendingDownload = useAppStoreKey('updateInstallPending')?.downloadedVersion
+  const requestInstall = appStoreActions.requestUpdateInstall
   const [compatibilityRelaunching, setCompatibilityRelaunching] = useState(false)
   const [compatibilitySetupError, setCompatibilitySetupError] = useState<string | null>(null)
   const [autoDismissed, setAutoDismissed] = useState(false)
@@ -73,7 +69,6 @@ export function UpdateCard(): React.JSX.Element | null {
   const prevVersionRef = useRef<string | null>(null)
   if (status.state === 'available' && status.version !== prevVersionRef.current) {
     prevVersionRef.current = status.version
-    hasStartedDownload.current = false
     setMediaFailed(false)
     setMediaLoaded(false)
   }
@@ -97,45 +92,24 @@ export function UpdateCard(): React.JSX.Element | null {
     const timer = window.setTimeout(() => setAutoDismissed(true), 3000)
     return () => window.clearTimeout(timer)
   }, [shouldAutoDismissLatest])
-  const installRequestPending = useRef(false)
-  const requestInstall = useCallback((target: RetainedUpdateTarget | null): void => {
-    if (installRequestPending.current) {
-      return
-    }
-    installRequestPending.current = true
-    setInstallFailure(null)
-    void window.api.updater
-      .quitAndInstall()
-      .catch((error: unknown) => {
-        if (target) {
-          setInstallFailure({
-            target,
-            message: readIpcErrorDetail(error) ?? String(error)
-          })
-        }
-      })
-      .finally(() => {
-        installRequestPending.current = false
-      })
-  }, [])
   useEffect(() => {
-    // macOS may still finish this download later; that must not restart Orca unasked.
-    if (status.state === 'error' && status.messageCode === 'macStagingTimeout') {
-      hasStartedDownload.current = false
-    }
-    if (status.state !== 'downloaded' || !hasStartedDownload.current) {
+    if (status.state === 'downloading' && requestedDownload.current === status.version) {
       return
     }
-    hasStartedDownload.current = false
+    const requested = requestedDownload.current
+    requestedDownload.current = null
+    if (status.state !== 'downloaded' || requested !== status.version) {
+      return
+    }
     if (
       !status.installing &&
       !status.automaticDownload &&
       !status.requiredByTeam &&
       !isLocalAgentCliBusy(useAppStore.getState().agentCliUpdates)
     ) {
-      requestInstall(installTarget)
+      requestInstall(status.version)
     }
-  }, [status, installTarget, requestInstall])
+  }, [status, requestInstall])
 
   const prefersReducedMotion = usePrefersReducedMotion()
   const clearAnimationTimers = useCallback(() => {
@@ -171,11 +145,13 @@ export function UpdateCard(): React.JSX.Element | null {
   }
 
   const handleUpdate = (): void => {
-    hasStartedDownload.current = true
+    requestedDownload.current = cachedVersion
     if (!reassuranceSeen) {
       markReassuranceSeen()
     }
-    void window.api.updater.download()
+    void window.api.updater.download().catch(() => {
+      requestedDownload.current = null
+    })
   }
   const handleClose = (): void => {
     dismissUpdate()
@@ -202,12 +178,11 @@ export function UpdateCard(): React.JSX.Element | null {
         setCompatibilityRelaunching(false)
       })
   }
-  const handleInstallRetry = (): void => requestInstall(installTarget)
   const handleReadyRestart = (): void => {
     if (localCliBusy || isLocalAgentCliBusy(useAppStore.getState().agentCliUpdates)) {
       return
     }
-    requestInstall(installTarget)
+    requestInstall()
   }
   const errorCard = buildUpdateCardErrorModel(
     {
@@ -221,7 +196,7 @@ export function UpdateCard(): React.JSX.Element | null {
       onEnableHttp1Compatibility: handleEnableHttp1Compatibility,
       onRetryDownload: handleUpdate,
       onRecheck: () => void window.api.updater.check({ includePrerelease: false }),
-      onInstallRetry: handleInstallRetry,
+      onInstallRetry: () => requestInstall(),
       // Resolves once quit is requested; a cancelled quit leaves this recovery in place.
       onQuitToInstall: () => void window.api.app.quit().catch(console.error)
     },
@@ -283,7 +258,10 @@ export function UpdateCard(): React.JSX.Element | null {
       errorCard={errorCard}
       linuxPackageRecovery={linuxPackageRecovery}
       isLocalBuild={isLocalBuild}
-      hasStartedDownload={hasStartedDownload.current}
+      hasStartedDownload={
+        status.state === 'downloaded' &&
+        (requestedDownload.current === status.version || pendingDownload === status.version)
+      }
       localCliBusy={localCliBusy}
       prefersReducedMotion={prefersReducedMotion}
       mediaFailed={mediaFailed}
@@ -291,7 +269,7 @@ export function UpdateCard(): React.JSX.Element | null {
       onMediaError={() => setMediaFailed(true)}
       onMediaLoad={() => setMediaLoaded(true)}
       onUpdate={handleUpdate}
-      onInstallRetry={handleInstallRetry}
+      onInstallRetry={() => requestInstall()}
       onReadyRestart={handleReadyRestart}
       onDismiss={handleDismissWithAnimation}
       onCollapse={handleCollapseWithAnimation}

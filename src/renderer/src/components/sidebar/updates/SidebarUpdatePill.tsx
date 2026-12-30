@@ -1,3 +1,4 @@
+import { requestUpdateRestart } from '@/app-shell/updates/request-update-restart'
 import { useEffect, useState } from 'react'
 import { CircleAlert, CircleCheck, Clock3, Download, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -71,7 +72,7 @@ export function SidebarUpdatePill() {
     } else if (err?.retryAction === 'install' && !localCliBusy) {
       setOpen(false)
       appStoreActions.setUpdateStartedInSettings(false)
-      void window.api.updater.quitAndInstall()
+      void requestUpdateRestart()
     } else {
       openCard()
     }

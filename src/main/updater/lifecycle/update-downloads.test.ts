@@ -177,12 +177,21 @@ it('does not swap a missing pinned build for the default release', async () => {
 
 it('keeps retrying the offered download directly after a network error', async () => {
   await failDownload('net::ERR_CONNECTION_RESET')
+  // A window opened now has only this snapshot to name and retry the update.
+  expect(updater.getUpdateStatus()).toMatchObject({ failurePhase: 'download', version: '1.4.325' })
 
   updater.downloadUpdate()
   await flushAsync()
 
   expect(downloadUrls).toEqual([releaseUrl('1.4.325'), releaseUrl('1.4.325')])
   expect(updater.getUpdateStatus()).toMatchObject({ state: 'downloading', version: '1.4.325' })
+
+  jsUpdater.emit('error', new Error('net::ERR_CONNECTION_RESET'))
+  expect(updater.getUpdateStatus()).toMatchObject({ failurePhase: 'download', version: '1.4.325' })
+  feedState.tags = ['v1.4.326']
+  updater.checkForUpdatesFromMenu()
+  await flushAsync()
+  expect(updater.getUpdateStatus()).toMatchObject({ state: 'available', version: '1.4.326' })
 })
 
 it('handles repo-managed Linux offers, pinned retries after errors, and stale check races', async () => {

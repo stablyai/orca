@@ -16,6 +16,16 @@ type Gate = {
 // One per supported agent, kept for the process lifetime.
 const gates = new Map<AgentCliUpdateAgent, Gate>()
 
+let restart: { readonly isAdmitted: boolean } | undefined
+
+export function guardCliUpdatesDuringRestart(handoff: { readonly isAdmitted: boolean }): void {
+  restart = handoff
+}
+
+export function hasActiveAgentCliUpdate(): boolean {
+  return Array.from(gates.values()).some((gate) => gate.update !== null)
+}
+
 function gateFor(agent: AgentCliUpdateAgent): Gate {
   let gate = gates.get(agent)
   if (!gate) {
@@ -54,6 +64,9 @@ export async function updateThroughGate(
   agent: AgentCliUpdateAgent,
   update: () => Promise<AgentCliUpdateRunResult>
 ): Promise<AgentCliUpdateRunResult> {
+  if (restart?.isAdmitted) {
+    return { ok: false, output: 'Update deferred' }
+  }
   const gate = gateFor(agent)
   const family = openCode(agent) ? [gateFor('opencode'), gateFor('opencode2')] : [gate]
   const waits = family.flatMap((g) => (g.update ? [...g.checks, g.update] : [...g.checks]))

@@ -1,4 +1,7 @@
 import { BrowserWindow, type WebContents } from 'electron'
+import type { UpdateStatus } from '#shared/updater/update-status-types'
+import { deferWindowProgress } from './main-window/main-window-activity'
+import { statusesEqual } from '../updater/releases/updater-fallback'
 import type { UIZoomDirection } from '../../shared/app-lifecycle/windows/ui-zoom-level'
 import type { WorkspaceIdentity } from '../../shared/window-ownership/window-claims'
 import { isHiddenHelperContents } from '../browser/hidden-helper-window'
@@ -136,6 +139,8 @@ export function sendToOtherFullWindows(
   return sent
 }
 
+let download: Extract<UpdateStatus, { state: 'downloading' }> | undefined
+
 /** Broadcast to every live full window, also covering an unregistered window passed directly in tests. */
 export function sendToAllFullWindowsOrFallback(
   fallbackWindow: BroadcastableWindow | null | undefined,
@@ -144,7 +149,25 @@ export function sendToAllFullWindowsOrFallback(
 ): number {
   let sent = 0
   const sentIds = new Set<number>()
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: UpdateStatusPublisher owns this channel and sends its typed status first.
+  const update = channel === 'updater:status' ? (args[0] as UpdateStatus) : undefined
+  let tick = false
+  if (update) {
+    const previous = download
+    download = update.state === 'downloading' ? update : undefined
+    tick =
+      !!previous &&
+      !!download &&
+      previous.percent !== download.percent &&
+      statusesEqual(previous, { ...download, percent: previous.percent })
+  }
   for (const entry of fullAppWindows()) {
+    if (update && entry.kind !== 'main') {
+      const send = tick ? () => safeSend(entry.window.webContents, channel, args) : null
+      if (deferWindowProgress(entry.window, send)) {
+        continue
+      }
+    }
     if (safeSend(entry.window.webContents, channel, args)) {
       sent += 1
       sentIds.add(entry.webContentsId)

@@ -270,6 +270,14 @@ export type UISlicePersistence = {
   updateStatus: UpdateStatus
   retainedUpdateTarget: RetainedUpdateTarget | null
   setUpdateStatus: (status: UpdateStatus) => void
+  /** Why this window's last restart request for the staged update was rejected; main keeps no trace of it. */
+  updateInstallFailure: { message: string } | null
+  updateInstallPending: { downloadedVersion?: string } | null
+  requestUpdateInstall: (downloadedVersion?: string) => void
+  /** The failed version the status bar's open panel is downloading again; null once it settles or closes. */
+  updateRetryVersion: string | null
+  retryUpdateDownload: (version: string) => void
+  endUpdateRetry: () => void
   // Why: cache last-'available' changelog so the card keeps rich content while downloading; cleared on idle/checking to avoid staleness.
   updateChangelog: ChangelogData | null
   // Why: UpdateCard is lazy-loaded and may miss the transient checking status; hold manual-check intent until a terminal state consumes it.
