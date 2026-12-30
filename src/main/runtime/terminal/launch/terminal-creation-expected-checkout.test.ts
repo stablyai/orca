@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { TerminalCreation } from './terminal-creation'
 import { OwnedMobileTerminals } from './owned-mobile-terminals'
 import { TerminalWorkspaceTargets } from './terminal-workspace-targets'
+import { WorkspaceAgentSessionResume } from '../../session-lifecycle/projection/resume-agent-session-in-workspace'
 import { dispatchPtySpawn } from '../../../ipc/pty/spawn/spawn-dispatch'
 import { spawnWorktreeTarget } from '#shared/worktree/host-qualified-identity'
 import { ProjectTerminalSpawnAdmission } from '../stop/project-terminal-spawn-admission'
@@ -431,8 +432,10 @@ describe('deferred push-target materialization ordering (#89648)', () => {
     let instanceId = args.initialInstanceId
     const worktreeId = 'repo-1::/synthetic/wt-push-target'
     const publications: unknown[] = []
+    const tabPublications: unknown[] = []
     const spawns: unknown[] = []
     const createTerminalCalls: unknown[] = []
+    const metaWrites: unknown[] = []
     const repo = { id: 'repo-1', path: '/synthetic/repo', connectionId: null }
     const store = {
       getSettings: () => ({}),
@@ -440,6 +443,7 @@ describe('deferred push-target materialization ordering (#89648)', () => {
       getRepo: () => repo,
       peekWorktreeMetaForHost: (id: string, hostId: string) =>
         id === worktreeId && hostId === 'local' ? { instanceId } : undefined,
+      setWorktreeMeta: (...metaArgs: unknown[]) => metaWrites.push(metaArgs),
       getWorkspaceSession: () => ({}),
       parts: {
         ptyBindings: {
@@ -547,9 +551,7 @@ describe('deferred push-target materialization ordering (#89648)', () => {
           createTerminalCalls.push({ selector, opts })
           return creation.create(selector, opts)
         },
-        dedupeCreate: async () => {
-          throw new Error('unexpected dedupeCreate')
-        },
+        dedupeCreate: async (_client, selector, _id, _s, run) => run(selector, 'term-push-1'),
         getLivePty: () =>
           ({
             pty: {
@@ -569,7 +571,17 @@ describe('deferred push-target materialization ordering (#89648)', () => {
         getSnapshot: () => undefined,
         storeSnapshot: (_id, snapshot) => snapshot,
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test snapshot only contains terminal tabs.
-        publish: (snapshot) => snapshot as never,
+        publish: (snapshot) => {
+          tabPublications.push(snapshot)
+          return {
+            ...snapshot,
+            tabs: snapshot.tabs.map((tab) => ({
+              ...tab,
+              status: 'ready' as const,
+              terminal: 'term-push-1'
+            }))
+          } as never
+        },
         getWorkspaceSession: () => null
       },
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: activate=false never invokes activation.
@@ -577,7 +589,17 @@ describe('deferred push-target materialization ordering (#89648)', () => {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: activate=false never writes saved active tab.
       { setActiveTerminal: () => {} } as never
     )
-    return { worktreeId, creation, owned, publications, spawns, createTerminalCalls }
+    return {
+      worktreeId,
+      resolveLaunchScope,
+      creation,
+      owned,
+      publications,
+      tabPublications,
+      spawns,
+      createTerminalCalls,
+      metaWrites
+    }
   }
 
   beforeEach(() => {
@@ -625,6 +647,65 @@ describe('deferred push-target materialization ordering (#89648)', () => {
     await flushMicrotasks()
     expect(ordinary.publications).toHaveLength(1)
     expect(ordinary.spawns).toHaveLength(1)
+    expect(materializeWorktreePushTargetRemote).toHaveBeenCalledTimes(1)
+  })
+
+  it('skips push-target materialization on refused workspace resume and materializes once on match', async () => {
+    const makeResume = (h: ReturnType<typeof makeTargetBackedHarness>) =>
+      new WorkspaceAgentSessionResume({
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal claim covers resume flow.
+        claims: { claim: () => ({ bind: () => {}, settleFailure: () => {} }) } as never,
+        resolveLaunchScope: (selector, options) =>
+          h.resolveLaunchScope(selector, undefined, { wslUserAct: true, ...options }),
+        isLiveInAnotherPane: async () => false,
+        getSession: () => null,
+        isPaneOwnedRecord: () => true,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal resume command covers flow.
+        resolveResumeCommand: () =>
+          ({
+            command: 'claude --resume synthetic-session',
+            env: {},
+            startupCommandDelivery: 'provider',
+            launchConfig: undefined,
+            launchAgent: 'claude',
+            launchRuntime: undefined,
+            resumeProviderSession: { key: 'session_id', id: 'synthetic-session' }
+          }) as never,
+        claimSleepRecord: async () => true,
+        createTerminal: (id, launch) => {
+          h.createTerminalCalls.push({ id, launch })
+          return h.owned.create(id, false, undefined, launch)
+        }
+      })
+
+    const request = {
+      agent: 'claude' as const,
+      providerSession: { key: 'session_id', id: 'synthetic-session' },
+      captureHostId: 'local' as const,
+      mutationId: 'mut-resume',
+      expectedCheckout
+    }
+
+    const replaced = makeTargetBackedHarness({ initialInstanceId: 'inst-replaced' })
+    const refused = await makeResume(replaced).resume(replaced.worktreeId, request)
+    await flushMicrotasks()
+    expect(refused).toEqual({ ok: false, reason: 'checkout_identity_changed' })
+    expect(materializeWorktreePushTargetRemote).not.toHaveBeenCalled()
+    expect(replaced.metaWrites).toHaveLength(0)
+    expect(replaced.createTerminalCalls).toHaveLength(0)
+    expect(replaced.publications).toHaveLength(0)
+    expect(replaced.tabPublications).toHaveLength(0)
+    expect(replaced.spawns).toHaveLength(0)
+
+    materializeWorktreePushTargetRemote.mockClear()
+    const matched = makeTargetBackedHarness({ initialInstanceId: 'inst-original' })
+    const resumed = await makeResume(matched).resume(matched.worktreeId, request)
+    await flushMicrotasks()
+    expect(resumed).toMatchObject({ ok: true, ptyId: 'pty-push-1' })
+    expect(matched.createTerminalCalls).toHaveLength(1)
+    expect(matched.publications).toHaveLength(1)
+    expect(matched.tabPublications).toHaveLength(1)
+    expect(matched.spawns).toHaveLength(1)
     expect(materializeWorktreePushTargetRemote).toHaveBeenCalledTimes(1)
   })
 })
