@@ -45,7 +45,7 @@ it('refuses pairing administration through a saved environment before opening a 
       })
     })
 
-    for (const command of [['devices'], ['revoke', 'test-device-id']]) {
+    for (const command of [[], ['devices'], ['revoke', 'test-device-id']]) {
       await main(['pair', ...command, '--environment', 'paired-server', '--json'])
       expect(process.exitCode).toBe(1)
       expect(JSON.parse(output.mock.lastCall![0])).toMatchObject({

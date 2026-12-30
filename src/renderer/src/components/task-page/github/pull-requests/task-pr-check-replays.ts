@@ -30,16 +30,13 @@ function readCachedPRChecksObservedAt(
   const { checksCache } = useAppStore.getState()
   // A GitHub task source scopes the key by itself, so fetchPRChecks' repo-owner inputs do not apply.
   const key = (sha?: string) =>
-    sourceScopedRepoCacheKey(
+    sourceScopedRepoCacheKey({
       repoPath,
       repoId,
-      prChecksCacheSuffix(item.number, item.prRepo, sha),
-      undefined,
-      undefined,
-      undefined,
+      suffix: prChecksCacheSuffix(item.number, item.prRepo, sha),
       sourceContext,
-      true
-    )
+      hasRepoOwner: true
+    })
   const cached = checksCache[key(item.headSha)] ?? (item.headSha ? checksCache[key()] : undefined)
   return cached && (!item.headSha || cached.headSha === item.headSha) ? cached.fetchedAt : undefined
 }

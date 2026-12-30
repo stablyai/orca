@@ -208,10 +208,7 @@ async function searchAssignableUsers(
       throw error
     }
     console.warn(`[jira] ${label} failed:`, error)
-    if (strict) {
-      throw error
-    }
-    return []
+    throw error
   } finally {
     release()
   }

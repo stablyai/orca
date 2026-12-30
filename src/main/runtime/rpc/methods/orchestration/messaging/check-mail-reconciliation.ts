@@ -233,6 +233,8 @@ export class CheckMailReconciliation {
 
   async takeDirect<T>(args: {
     selected: MessageRow[]
+    /** All the caller's mail that `selected` was taken from. */
+    waiting: readonly MessageRow[]
     revalidate: () => void
     respond: (messages: MessageRow[]) => T
     record?: (response: T) => void
@@ -245,6 +247,9 @@ export class CheckMailReconciliation {
           messages.map((message) => message.id),
           this.taker
         )
+        if (messages.length > 0) {
+          this.db.inbox.markUnheldAsUndelivered(args.waiting.map((message) => message.id))
+        }
         const response = args.respond(messages)
         args.record?.(response)
         return response
