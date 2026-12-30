@@ -153,7 +153,7 @@ export const KEYBINDING_DEFINITION_CORE_4: readonly KeybindingDefinition[] = [
   },
   {
     id: 'terminal.insertAgentShellCommand',
-    title: 'Insert Agent ! Command',
+    title: 'Insert agent ! command',
     group: 'Terminal Panes',
     scope: 'terminal',
     searchKeywords: ['shortcut', 'terminal', 'agent', 'insert', 'shell', 'command', 'bang', '!'],

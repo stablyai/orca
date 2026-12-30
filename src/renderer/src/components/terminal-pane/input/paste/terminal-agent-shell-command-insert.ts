@@ -1,5 +1,5 @@
 import { toast } from 'sonner'
-import type { IBuffer, IMarker } from '@xterm/xterm'
+import type { IBuffer, IBufferCell, IMarker } from '@xterm/xterm'
 import { translate } from '@/i18n/i18n'
 import type { ManagedPane } from '@/lib/pane-manager/pane-manager-types'
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
@@ -11,17 +11,18 @@ import {
   findLatestAgentShellCommandResponse,
   isSameAgentShellReply,
   nextAgentShellCommand,
+  parseAgentShellCommandLine,
   type AgentShellCommandResponse,
   type AgentShellReplyAnchor,
   type TerminalTextLine
-} from '../../../../../../shared/terminal/input/agent-shell-command-selection'
+} from '#shared/terminal/input/agent-shell-command-selection'
 
 type Terminal = ManagedPane['terminal']
 
 type InsertState = {
   bufferType: IBuffer['type']
   boundary: TerminalTextLine | null
-  // Why: a marker follows its line through scrolling and trimming; alternate buffers have none, so the row is kept.
+  // Why: a marker follows its line through scrolling and trimming; alternate buffers have none, so only the text is compared.
   boundaryMarker: IMarker | undefined
   insertedCommands: Set<string>
 }
@@ -49,7 +50,10 @@ export async function insertAgentShellCommand({
   const { terminal } = pane
   const buffer = terminal.buffer.active
   // Why: the whole buffer, so a reply's user turn is found however long the reply is; it runs only on a press.
-  const lines = readBufferLogicalLines(buffer, firstLogicalLineRow(buffer), terminal.cols)
+  const lines = readBufferLogicalLines(buffer, firstLogicalLineRow(buffer), terminal.cols).map(
+    (line) =>
+      isProseAfterInlineCode(buffer, line) ? { ...line, text: line.text.replace('!', '') } : line
+  )
   const response = findLatestAgentShellCommandResponse(lines)
   const state = response ? resolveInsertState(terminal, buffer, response) : null
   const next = response && state ? nextAgentShellCommand(response, state.insertedCommands) : null
@@ -77,6 +81,12 @@ export async function insertAgentShellCommand({
     })
     if (!pasted) {
       sourceMarker?.dispose()
+      toast.error(
+        translate(
+          'components.terminalPane.agentShellCommandInsert.failed',
+          "Couldn't insert the agent ! command"
+        )
+      )
       return
     }
   } finally {
@@ -95,6 +105,25 @@ function firstLogicalLineRow(buffer: IBuffer): number {
     row++
   }
   return row
+}
+
+// Why: TUIs drop the backticks of "`! cmd` prints b", so only the color shows that the command ended before the line did.
+function isProseAfterInlineCode(buffer: IBuffer, { row, text }: TerminalTextLine): boolean {
+  if (parseAgentShellCommandLine(text) === null) {
+    return false
+  }
+  let endRow = row
+  while (buffer.getLine(endRow + 1)?.isWrapped) {
+    endRow++
+  }
+  const end = buffer.getLine(endRow)
+  let last: IBufferCell | undefined
+  for (let col = 0; end && col < end.length; col++) {
+    const cell = end.getCell(col)
+    last = cell?.getChars().trim() ? cell : last
+  }
+  const first = buffer.getLine(row)?.getCell(text.indexOf('!'))
+  return first?.isFgDefault() === false && last?.isFgDefault() === true
 }
 
 // Keeps the inserted history while the same reply is newest; a new reply starts over.

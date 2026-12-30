@@ -17,12 +17,17 @@ export type AgentShellReplyAnchor = {
   boundary: TerminalTextLine | 'gone' | null
 }
 
-// An optional assistant bullet, then `! cmd`, optionally wrapped in one pair of backticks.
-const SHELL_COMMAND_LINE_RE = /^\s*(?:[⏺•●]\s+)?(`?)(!\s+\S.*?)\1\s*$/u
+// Indented or bulleted, because a column-0 `!` is the user's own shell-mode turn; lists and backticks are optional.
+const SHELL_COMMAND_LINE_RE =
+  /^(?=[\s⏺•●])\s*(?:[⏺•●]\s+)?(?:(?:[-*]|\d+[.)])\s+)?(`?)(!\s+\S.*?)\1\s*$/u
 // Agent TUIs echo user turns at column 0 behind a prompt glyph; quotes inside a reply are indented.
 const USER_TURN_LINE_RE = /^[>›❯]\s+\S/u
+const ASSISTANT_BULLET_LINE_RE = /^[⏺•●]\s/u
+const TOOL_OUTPUT_LINE_RE = /^(\s*)[⎿└]/u
+const COMPOSER_RULE_LINE_RE = /^─{3,}/u
+const COMPOSER_INPUT_LINE_RE = /^[>›❯!](?:\s|$)/u
 
-// Normalized to `! cmd` because TUIs pad the prompt glyph with NBSPs, and echoes must compare equal.
+// Normalized to `! cmd` because TUIs pad the prompt glyph with NBSPs.
 export function parseAgentShellCommandLine(text: string): string | null {
   const match = SHELL_COMMAND_LINE_RE.exec(text)
   return match ? `! ${match[2].slice(1).trim()}` : null
@@ -32,31 +37,59 @@ export function parseAgentShellCommandLine(text: string): string | null {
 export function findLatestAgentShellCommandResponse(
   lines: readonly TerminalTextLine[]
 ): AgentShellCommandResponse | null {
-  let lastCommandIndex = -1
-  for (let index = lines.length - 1; index >= 0; index--) {
-    if (parseAgentShellCommandLine(lines[index].text) !== null) {
-      lastCommandIndex = index
-      break
+  let latest: AgentShellCommandResponse | null = null
+  let boundary: TerminalTextLine | null = null
+  let commands: AgentShellCommandLine[] = []
+  let inUserTurn = false
+  let toolOutputIndent = -1
+  for (const line of linesOutsideComposer(lines)) {
+    const { row, text } = line
+    if (USER_TURN_LINE_RE.test(text)) {
+      latest = commands.length > 0 ? { boundary, commands } : latest
+      boundary = line
+      commands = []
+      inUserTurn = true
+      toolOutputIndent = -1
+      continue
     }
-  }
-  if (lastCommandIndex === -1) {
-    return null
-  }
-  let boundaryIndex = -1
-  for (let index = lastCommandIndex - 1; index >= 0; index--) {
-    if (USER_TURN_LINE_RE.test(lines[index].text)) {
-      boundaryIndex = index
-      break
+    const toolOutput = TOOL_OUTPUT_LINE_RE.exec(text)
+    if (toolOutput) {
+      toolOutputIndent = toolOutput[1].length
+      continue
     }
-  }
-  const commands: AgentShellCommandLine[] = []
-  for (let index = boundaryIndex + 1; index < lines.length; index++) {
-    const command = parseAgentShellCommandLine(lines[index].text)
+    if (toolOutputIndent !== -1) {
+      if (text === '' || text.search(/\S/u) > toolOutputIndent) {
+        continue
+      }
+      toolOutputIndent = -1
+    }
+    // Why: a multi-line user turn is indented like a reply until the first assistant bullet.
+    if (inUserTurn && ASSISTANT_BULLET_LINE_RE.test(text)) {
+      commands = []
+      inUserTurn = false
+    }
+    const command = parseAgentShellCommandLine(text)
     if (command !== null) {
-      commands.push({ row: lines[index].row, command })
+      commands.push({ row, command })
     }
   }
-  return { boundary: boundaryIndex === -1 ? null : lines[boundaryIndex], commands }
+  return commands.length > 0 ? { boundary, commands } : latest
+}
+
+// Drops the ruled input box and the indented footer below it, whose hints also start with `! `.
+function linesOutsideComposer(lines: readonly TerminalTextLine[]): TerminalTextLine[] {
+  let region: 'transcript' | 'input' | 'footer' = 'transcript'
+  return lines.filter(({ text }, index) => {
+    const isRule = COMPOSER_RULE_LINE_RE.test(text)
+    if (isRule && COMPOSER_INPUT_LINE_RE.test(lines[index + 1]?.text ?? '')) {
+      region = 'input'
+    } else if (isRule && region === 'input') {
+      region = 'footer'
+    } else if (region === 'footer' && /^\S/u.test(text)) {
+      region = 'transcript'
+    }
+    return region === 'transcript'
+  })
 }
 
 // Whether the response found now is the one a walk remembered; callers scan the whole buffer.
@@ -73,15 +106,17 @@ export function isSameAgentShellReply(
     return (
       previous !== null &&
       previous !== 'gone' &&
-      previous.row === boundary.row &&
-      previous.text === boundary.text
+      previous.text === boundary.text &&
+      // Why: a full-screen TUI repaints the transcript on other rows as it scrolls.
+      (bufferType === 'alternate' || previous.row === boundary.row)
     )
   }
   // No user turn is left in the buffer, and a newer one would still be there, so the remembered reply continues.
-  return remembered.boundary === null || remembered.boundary === 'gone'
+  return (
+    bufferType === 'alternate' || remembered.boundary === null || remembered.boundary === 'gone'
+  )
 }
 
-// Skips what was already inserted: running a command echoes `! cmd` below the response.
 export function nextAgentShellCommand(
   response: AgentShellCommandResponse,
   insertedCommands: ReadonlySet<string>

@@ -26438,7 +26438,8 @@
         "clipboardUnpastable": "Couldn't paste the copied file. Try dragging it into the terminal."
       },
       "agentShellCommandInsert": {
-        "none": "No agent ! command to insert"
+        "none": "No agent ! command to insert",
+        "failed": "Couldn't insert the agent ! command"
       },
       "draftRestored": "Unsent draft restored in chat",
       "draftChanged": "The pane or draft changed. Reopen the menu to try again.",
