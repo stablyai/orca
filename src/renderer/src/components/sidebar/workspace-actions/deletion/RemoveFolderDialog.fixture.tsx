@@ -143,15 +143,7 @@ export const deletesContainer = dialogFixture(
   {
     setup: () => {},
     store: {
-      ephemeralVmRuntimesByWorkspaceId: {
-        'workspace-1': {
-          id: 'orca-ws-0123456789ab',
-          workspaceId: 'workspace-1',
-          status: 'running',
-          runtimeEnvironmentId: 'box',
-          canSuspend: false
-        }
-      }
+      containerEnvironmentIds: ['box']
     }
   }
 )

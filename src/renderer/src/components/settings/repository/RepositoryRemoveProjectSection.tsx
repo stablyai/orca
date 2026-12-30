@@ -172,8 +172,8 @@ export function RepositoryRemoveProjectSection({
       ),
     [setups, setupWorktrees, runtimeEnvironments]
   )
-  const deletesContainer = useAppStoreKey('ephemeralVmRuntimesByWorkspaceId', (runtimes) =>
-    setups.some((setup) => projectRemovalDeletesContainer(runtimes, setup.hostId))
+  const deletesContainer = useAppStoreKey('containerEnvironmentIds', (environmentIds) =>
+    setups.some((setup) => projectRemovalDeletesContainer(environmentIds, setup.hostId))
   )
   const groups = useMemo(() => groupSetupsByHost(setups, hostLabels), [setups, hostLabels])
   const hostCount = new Set(setups.map((setup) => setup.hostId)).size

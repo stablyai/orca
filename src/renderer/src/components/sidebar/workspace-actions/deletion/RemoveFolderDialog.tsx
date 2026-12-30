@@ -95,8 +95,8 @@ const RemoveFolderDialog = React.memo(function RemoveFolderDialog() {
       )
   )
 
-  const deletesContainer = useAppStoreKey('ephemeralVmRuntimesByWorkspaceId', (runtimes) =>
-    projectRemovalDeletesContainer(runtimes, hostId)
+  const deletesContainer = useAppStoreKey('containerEnvironmentIds', (environmentIds) =>
+    projectRemovalDeletesContainer(environmentIds, hostId)
   )
 
   const worktreesByRepo = useAppStore((s) => selectWorktreesByRepo(s))

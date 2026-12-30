@@ -248,9 +248,11 @@ export function useProjectGroupDialogs(args: {
       })
     )
   }, [deleteTargets, repos, runtimeEnvironments, worktreesByRepo])
-  const deleteDeletesContainer = useAppStoreKey('ephemeralVmRuntimesByWorkspaceId', (runtimes) =>
+  const deleteDeletesContainer = useAppStoreKey('containerEnvironmentIds', (environmentIds) =>
     Boolean(
-      deleteTargets?.projects.some(({ hostId }) => projectRemovalDeletesContainer(runtimes, hostId))
+      deleteTargets?.projects.some(({ hostId }) =>
+        projectRemovalDeletesContainer(environmentIds, hostId)
+      )
     )
   )
   const deleteUnsavedTargets = useMemo(
