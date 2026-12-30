@@ -1,5 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { buildLocaleLowercaseIndex, foldSearchText } from './locale-lowercase-index'
+import {
+  buildContextualLocaleLowercaseIndex,
+  buildLocaleLowercaseIndex,
+  foldSearchText
+} from './locale-lowercase-index'
 import { findTextMatchRanges } from './text-search/text-match-ranges'
 
 describe('search case folding', () => {
@@ -27,6 +31,9 @@ describe('search case folding', () => {
       })
       expect(foldSearchText(text)).toBe(foldSearchText(query))
       expect(buildLocaleLowercaseIndex(text).text).toBe(buildLocaleLowercaseIndex(query).text)
+      expect(buildContextualLocaleLowercaseIndex(text).text).toBe(
+        buildContextualLocaleLowercaseIndex(query).text
+      )
       vi.restoreAllMocks()
     }
   })
