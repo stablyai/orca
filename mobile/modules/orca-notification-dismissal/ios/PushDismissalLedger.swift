@@ -22,7 +22,10 @@ struct PushDismissalIdentity: Codable {
   struct Key: Hashable { let host: String; let id: String; let epoch: String }
   var key: Key { Key(host: hostFingerprint, id: notificationId, epoch: notificationEpoch) }
 
-  func matches(_ other: PushDismissalIdentity) -> Bool { key == other.key }
+  func matches(_ other: PushDismissalIdentity, redactedID: String?) -> Bool {
+    hostFingerprint == other.hostFingerprint && notificationEpoch == other.notificationEpoch &&
+      (notificationId == other.notificationId || notificationId == redactedID)
+  }
 }
 
 final class PushDismissalLedger {
@@ -69,10 +72,13 @@ final class PushDismissalLedger {
     }
   }
 
-  func contains(_ identity: PushDismissalIdentity, now: TimeInterval = Date().timeIntervalSince1970) -> Bool {
+  func contains(
+    _ identity: PushDismissalIdentity, redactedID: String? = nil,
+    now: TimeInterval = Date().timeIntervalSince1970
+  ) -> Bool {
     lock.lock(); defer { lock.unlock() }
     return read(now: now).contains {
-      $0.identity.matches(identity) && $0.identity.notificationSeq >= identity.notificationSeq
+      $0.identity.notificationSeq >= identity.notificationSeq && $0.identity.matches(identity, redactedID: redactedID)
     }
   }
 

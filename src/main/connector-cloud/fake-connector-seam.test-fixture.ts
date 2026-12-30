@@ -1,7 +1,7 @@
 // A stand-in for the connector seam and the machine around it, recording each call a client makes.
 import { vi } from 'vitest'
-import type { ConnectorBot } from '../../shared/connectors/connector-cloud-contract'
-import type { SlackPlace } from '../../shared/connectors/external-conversation-link'
+import type { ConnectorBot } from '#shared/connectors/connector-cloud-contract'
+import type { SlackPlace } from '#shared/connectors/external-conversation-link'
 import type {
   ConversationEvent,
   ConversationWatchListener

@@ -12,7 +12,7 @@ import {
   SettingsGroupScrollRows
 } from '../../section-layout/SettingsGroup'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
-import { searchKeywords } from '../../search/settings-search-keywords'
+import { getProjectEnvVarsSearchEntry } from './project-configuration-search-entries'
 import { PROJECT_ENV_NAME_RE, parseDotenvBlock } from './parse-dotenv-block'
 import { saveProjectEnvChanges, type EnvChange } from './project-env-writes'
 import { ProjectEnvVarAddRow } from './ProjectEnvVarAddRow'
@@ -118,8 +118,11 @@ export function ProjectEnvVarsSection({
       setFieldError(t('settings.project.env.invalidNameShort', 'Use A–Z, 0–9, and _'))
       return
     }
-    if (Object.hasOwn(envVars, key)) {
-      setFieldError(t('settings.project.env.duplicateName', '{{key}} already exists', { key }))
+    const existing = Object.keys(envVars).find((name) => name.toUpperCase() === key)
+    if (existing !== undefined) {
+      setFieldError(
+        t('settings.project.env.duplicateName', '{{key}} already exists', { key: existing })
+      )
       return
     }
     setFieldError(null)
@@ -191,28 +194,11 @@ export function ProjectEnvVarsSection({
     }
   }
 
-  const sectionTitle = t('settings.project.env.title', 'Environment variables')
-  const sectionDescription = t(
-    'settings.project.env.descriptionShort',
-    'Non-secret values for terminals, agents, and hooks.'
-  )
+  const searchEntry = getProjectEnvVarsSearchEntry(t)
+  const { title: sectionTitle, description: sectionDescription } = searchEntry
 
   return (
-    <SearchableSetting
-      title={sectionTitle}
-      description={sectionDescription}
-      keywords={searchKeywords(
-        [
-          ['auto.components.settings.repository.search.0a3a582794', 'env', { aliases: ['dotenv'] }],
-          ['auto.components.settings.runtime.environments.search.ebd5369acf', 'environment'],
-          ['settings.project.env.title', 'Environment variables'],
-          ['settings.project.search.variables', 'variables'],
-          ['auto.components.settings.agents.search.042c551bc5', 'config']
-        ],
-        t
-      )}
-      forceVisible={forceVisible}
-    >
+    <SearchableSetting {...searchEntry} forceVisible={forceVisible}>
       <SettingsGroup
         title={
           <span className="inline-flex items-center gap-2">

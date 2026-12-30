@@ -12,7 +12,6 @@ export function useOpenProjectRow(setError: RouteAndItemStateModel['setError']) 
   const [projectRowDetail, setProjectRowDetail] = useState<DetailPayload | null>(null)
   const [projectRowDetailLoading, setProjectRowDetailLoading] = useState(false)
   const [projectRowDetailError, setProjectRowDetailError] = useState('')
-  const [projectRowDetailRefreshSeq, setProjectRowDetailRefreshSeq] = useState(0)
   const [projectRepoNotInOrca, setProjectRepoNotInOrca] =
     useState<ProjectRepoNotInOrcaPrompt | null>(null)
   const openProjectRowId = useRef<string | null>(null)
@@ -80,8 +79,6 @@ export function useOpenProjectRow(setError: RouteAndItemStateModel['setError']) 
     setProjectRowDetailLoading,
     projectRowDetailError,
     setProjectRowDetailError,
-    projectRowDetailRefreshSeq,
-    setProjectRowDetailRefreshSeq,
     clearProjectRowDetail,
     projectDetailCommentGroups,
     projectRepoNotInOrca,

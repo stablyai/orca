@@ -299,7 +299,9 @@ export function AntigravityAgyAccountRows({
           reorder && {
             move: reorder,
             saving: busy || signIn?.signingIn,
-            label: (account) => getOptionalEmailAccountPrimaryLabel(account, savedAccountFallback)
+            label: (account) => getOptionalEmailAccountPrimaryLabel(account, savedAccountFallback),
+            paused: ({ id }) =>
+              id !== state?.activeAccountId && pause?.isPaused('antigravity', id) === true
           }
         }
         getSearchText={(account) => agyAccountSearchText(account, savedAccountFallback)}
@@ -357,7 +359,7 @@ export function AntigravityAgyAccountRows({
   }
   if (showSetup && alertBelow && signInAlert) {
     cards.push(
-      <p key="sign-in-alert" className="text-xs">
+      <p key="sign-in-alert" className="pb-3 text-xs">
         {signInAlert}
       </p>
     )

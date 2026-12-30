@@ -3,7 +3,7 @@ import { toast } from 'sonner'
 import { useAppStore } from '@/store'
 import { i18n, loadRendererUiLanguage } from '@/i18n/i18n'
 import { Toaster } from '@/components/ui/sonner'
-import type { UiLanguage } from '../../../../../shared/i18n/ui-language'
+import type { UiLanguage } from '#shared/i18n/ui-language'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { showChatOpenUnavailable } from './chat-open-failure-toast'
 

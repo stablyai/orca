@@ -147,10 +147,10 @@ export function emptyClaudeOAuthCredentialReadResult(): ClaudeOAuthCredentialRea
 export async function readClaudeCredentialsFromStrictKeychain(
   configDir: string | undefined,
   source: ClaudeOAuthCredentialSource,
-  batchAliases?: boolean
+  renewalDir?: string
 ): Promise<ClaudeOAuthCredentialReadResult> {
   try {
-    const contents = await readActiveClaudeKeychainCredentialsStrict(configDir, batchAliases)
+    const contents = await readActiveClaudeKeychainCredentialsStrict(configDir, renewalDir)
     return contents
       ? parseClaudeOAuthCredentialsJson(contents, source)
       : emptyClaudeOAuthCredentialReadResult()
@@ -171,7 +171,7 @@ async function readClaudeKeychainCredentials(
   const scoped = await readClaudeCredentialsFromStrictKeychain(
     options.keychainConfigDir,
     'scoped-keychain',
-    options.forRenewalCheck
+    options.forRenewalCheck ? options.credentialsFileConfigDir : undefined
   )
   if (scoped.token || !options.unsuffixedKeychainFallback) {
     return scoped

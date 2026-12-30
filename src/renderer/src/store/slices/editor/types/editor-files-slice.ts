@@ -20,7 +20,9 @@ import type {
   CommitCompareLike,
   EditorOpenTargetOptions,
   EditorTabSelection,
-  OpenFile
+  OpenFile,
+  PullRequestDiffContext,
+  PullRequestFileDiffEntry
 } from './open-file'
 import type { EditorBufferRecords } from '../buffers/editor-buffer-record'
 import type {
@@ -171,6 +173,8 @@ export type EditorFilesSlice = {
       keepEditorBuffer?: EditorBufferKeepRequest
       placementWorkspaceId?: string
       discardUnsavedDraft?: boolean
+      /** The file is gone from this path, so a remote host need not refuse the pin. */
+      pinConfirmed?: boolean
       /** Drops this window's record only: another window still shows the file. */
       recordOnly?: boolean
     }
@@ -230,6 +234,14 @@ export type EditorFilesSlice = {
     worktreePath: string,
     entry: GitBranchChangeEntry,
     compare: CommitCompareLike,
+    language: string,
+    options?: EditorOpenTargetOptions
+  ) => void
+  openPullRequestFileDiff: (
+    worktreeId: string,
+    worktreePath: string,
+    entry: PullRequestFileDiffEntry,
+    pullRequest: PullRequestDiffContext,
     language: string,
     options?: EditorOpenTargetOptions
   ) => void

@@ -29,9 +29,13 @@ export type MobileHostedReviewMutationResult = { ok: true } | { ok: false; error
 
 export async function readMobileHostedReviewGitStatus(
   client: UnvalidatedRpcRequestPort,
-  worktreeId: string
+  worktreeId: string,
+  wakeWslDistro = false
 ): Promise<MobileHostedReviewStatusReadResult> {
-  const reply = await gitStatusProjectionRead.request(client, { worktree: `id:${worktreeId}` })
+  const reply = await gitStatusProjectionRead.request(client, {
+    worktree: `id:${worktreeId}`,
+    ...(wakeWslDistro && { wakeWslDistro: true })
+  })
   try {
     return { ok: true, status: gitStatusProjectionRead.interpret(reply) }
   } catch (error) {

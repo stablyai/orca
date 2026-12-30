@@ -1,0 +1,88 @@
+# Files in src/ and mobile/ that the app never reaches: at most tests, fixtures and each other import them.
+# RATCHET: this list may only SHRINK. Each row says why the file is still here, as "1 <path> # <why>".
+# Prune after deleting or wiring one: pnpm check:unused-export-ratchet --prune
+1 mobile/src/ui/components/ActionSheet.tsx # new phone UI kit, no screen uses it yet
+1 mobile/src/ui/components/Avatar.tsx # new phone UI kit, no screen uses it yet
+1 mobile/src/ui/components/Badge.tsx # new phone UI kit, no screen uses it yet
+1 mobile/src/ui/components/Banner.tsx # new phone UI kit, no screen uses it yet
+1 mobile/src/ui/components/Bar.tsx # new phone UI kit, no screen uses it yet
+1 mobile/src/ui/components/Button.tsx # new phone UI kit, no screen uses it yet
+1 mobile/src/ui/components/Dialog.tsx # new phone UI kit, no screen uses it yet
+1 mobile/src/ui/components/EmptyState.tsx # new phone UI kit, no screen uses it yet
+1 mobile/src/ui/components/IconButton.tsx # new phone UI kit, no screen uses it yet
+1 mobile/src/ui/components/ListRow.tsx # new phone UI kit, no screen uses it yet
+1 mobile/src/ui/components/ListSection.tsx # new phone UI kit, no screen uses it yet
+1 mobile/src/ui/components/Menu.tsx # new phone UI kit, no screen uses it yet
+1 mobile/src/ui/components/MenuPopover.tsx # new phone UI kit, no screen uses it yet
+1 mobile/src/ui/components/ProgressBar.tsx # new phone UI kit, no screen uses it yet
+1 mobile/src/ui/components/SearchField.tsx # new phone UI kit, no screen uses it yet
+1 mobile/src/ui/components/SegmentedControl.tsx # new phone UI kit, no screen uses it yet
+1 mobile/src/ui/components/Sheet.tsx # new phone UI kit, no screen uses it yet
+1 mobile/src/ui/components/SheetBar.tsx # new phone UI kit, no screen uses it yet
+1 mobile/src/ui/components/Skeleton.tsx # new phone UI kit, no screen uses it yet
+1 mobile/src/ui/components/Spinner.tsx # new phone UI kit, no screen uses it yet
+1 mobile/src/ui/components/Switch.tsx # new phone UI kit, no screen uses it yet
+1 mobile/src/ui/components/TabBar.tsx # new phone UI kit, no screen uses it yet
+1 mobile/src/ui/components/Text.tsx # new phone UI kit, no screen uses it yet
+1 mobile/src/ui/components/TextAction.tsx # new phone UI kit, no screen uses it yet
+1 mobile/src/ui/components/TextField.tsx # new phone UI kit, no screen uses it yet
+1 mobile/src/ui/components/Toast.tsx # new phone UI kit, no screen uses it yet
+1 mobile/src/ui/components/field-input.ts # new phone UI kit, no screen uses it yet
+1 mobile/src/ui/components/sheet-motion.ts # new phone UI kit, no screen uses it yet
+1 mobile/src/ui/components/text-ancestor.ts # new phone UI kit, no screen uses it yet
+1 mobile/src/ui/components/use-sheet-drag.ts # new phone UI kit, no screen uses it yet
+1 mobile/src/ui/icons/Icon.tsx # new phone UI kit, no screen uses it yet
+1 mobile/src/ui/icons/icon-set.ts # new phone UI kit, no screen uses it yet
+1 mobile/src/ui/motion/press-motion.ts # new phone UI kit, no screen uses it yet
+1 mobile/src/ui/theme/typography-fonts.ts # new phone UI kit, no screen uses it yet
+1 mobile/src/ui/theme/typography.ts # new phone UI kit, no screen uses it yet
+1 src/main/bots/automations/bot-pr-watch-policy.ts # PR #56828 adds the first user
+1 src/main/browser/cdp/commands/cdp-bridge-state.ts # left over after #63993; PR #80334 still changes this group
+1 src/main/browser/cdp/commands/cdp-navigation-operations.ts # left over after #63993; PR #80334 still changes this group
+1 src/main/browser/cdp/commands/cdp-ref-resolution.ts # left over after #63993; PR #27269 still uses this group
+1 src/main/browser/cdp/commands/cdp-tab-state.ts # left over after #63993; PR #80334 still changes this group
+1 src/main/browser/cdp/debugger/cdp-debugger-events.ts # left over after #63993; PR #80334 still changes this group
+1 src/main/browser/cdp/debugger/cdp-debugger-lifecycle.ts # left over after #63993; PR #80334 still changes this group
+1 src/main/browser/cdp/snapshots/snapshot-ax-tree-walk.ts # left over after #63993; PR #27269 still uses this group
+1 src/main/browser/cdp/snapshots/snapshot-cursor-interactive-elements.ts # left over after #63993; PR #27269 still uses this group
+1 src/main/browser/cdp/snapshots/snapshot-engine.ts # left over after #63993; PR #27269 still uses this group
+1 src/main/browser/identity/wire-probes/browser-session-ua-cdp-collector.ts # only the user agent probes use it
+1 src/main/daemon/provider-relay/relay-delivery-window.ts # flow control for the provider relay, not wired yet
+1 src/main/native-chat/agent-session-journal/outcomes/journal-state-schema.ts # compile check: every reducer key has a stored form
+1 src/main/plugins/catalog/plugin-private-marketplace-ssh-shim.cjs # stand-in SSH server for a plugin test
+1 src/main/runtime/rpc/methods/client-state/client-ui-schemas.ts # compile check, read by ui-state-schema-parity-checks.ts
+1 src/main/runtime/rpc/methods/rpc-method-share.ts # only the share admission test uses it
+1 src/main/runtime/session-lifecycle/projection/manual-pane-move.ts # manual account switch; PRs #78052 and #84801 use it
+1 src/main/runtime/workspaces/task-folder/task-folder-materializer.ts # multi-repo projects (#58175), not wired yet
+1 src/main/skills/package-archive/skill-package-creation.ts # builds packages for the skill tests
+1 src/main/workspaces/chat-move/move-workspace.ts # chat move between hosts; PRs #94219 and #94296 use it
+1 src/renderer/src/components/browser-pane/import/BrowserDataImportFolder.tsx # browser import redesign; PR #94304 uses it
+1 src/renderer/src/components/browser-pane/import/BrowserDataImportReview.tsx # browser import redesign; PR #94304 uses it
+1 src/renderer/src/components/browser-pane/import/BrowserDataImportSourceSelect.tsx # browser import redesign; PR #94304 uses it
+1 src/renderer/src/components/browser-pane/import/BrowserDataImportSteps.tsx # browser import redesign; PR #94304 uses it
+1 src/renderer/src/components/browser-pane/import/use-browser-import-folder.ts # browser import redesign; PR #94304 uses it
+1 src/renderer/src/components/right-sidebar/checks-panel/presentation/check-order.ts # pull request sidebar Checks tab list, pending wiring in PR #69606
+1 src/renderer/src/components/right-sidebar/checks-panel/presentation/checks-pane-details.tsx # pull request sidebar Checks tab list, pending wiring in PR #69606
+1 src/renderer/src/components/right-sidebar/checks-panel/presentation/checks-pane-row.tsx # pull request sidebar Checks tab list, pending wiring in PR #69606
+1 src/renderer/src/components/right-sidebar/checks-panel/presentation/checks-pane.tsx # pull request sidebar Checks tab list, pending wiring in PR #69606
+1 src/renderer/src/components/right-sidebar/checks-panel/pull-request-sidebar-telemetry.ts # pull request sidebar telemetry, pending wiring in PRs #69606 and #89683
+1 src/renderer/src/components/right-sidebar/hosted-review/creation/pull-request-base-branch-picker.tsx # pull request sidebar create form, pending wiring in PRs #89683 and #69606
+1 src/renderer/src/components/right-sidebar/hosted-review/creation/pull-request-branch-name.tsx # pull request sidebar create form, pending wiring in PRs #89683 and #69606
+1 src/renderer/src/components/right-sidebar/hosted-review/creation/pull-request-create-button.tsx # pull request sidebar create form, pending wiring in PRs #89683 and #69606
+1 src/renderer/src/components/right-sidebar/hosted-review/creation/pull-request-create-form.tsx # pull request sidebar create form, pending wiring in PRs #89683 and #69606
+1 src/renderer/src/components/settings/chat/CustomAcpAgentsSetting.tsx # custom ACP agents (#90052), only a fixture shows it yet
+1 src/renderer/src/components/task-page/linear/item-drawer/LinearItemDrawer.tsx # left over after #1970; PR #78770 still changes the sheet
+1 src/renderer/src/components/task-page/linear/item-drawer/linear-item-drawer-sheet.tsx # left over after #1970; PR #78770 still changes the sheet
+1 src/renderer/src/runtime/source-control/reviews/hosted-review-properties-client.ts # Pull request permissions cache (#71698)
+1 src/renderer/src/store/native-chat/drafts/native-chat-draft-reset.ts # test reset
+1 src/shared/agent-hook-listener/configuration/agent-hook-consent-offer.ts # hook consent (#73481), not wired yet
+1 src/shared/agent-hook-listener/state/agent-hook-status-cache.ts # left over after the revert of #10179; tests in PRs #67298, #80957 and #89556 use it
+1 src/shared/agent-session/lifecycle/stopping/account-move-continuation.ts # manual account switch; PRs #78052 and #84801 use it
+1 src/shared/project/cloud/project-cloud-oidc-contract.ts # multi-repo projects (#58175), not wired yet
+1 src/shared/project/cloud/project-cloud-target-adapter.ts # multi-repo projects (#58175), not wired yet
+1 src/shared/project/config/project-config-resolution.ts # multi-repo projects (#58175), not wired yet
+1 src/shared/project/task-folder/task-folder-layout-plan.ts # multi-repo projects (#58175), not wired yet
+1 src/shared/workspace-layout/commands/workspace-layout-owner-transitions.ts # reference model for the layout tests
+1 src/shared/workspace-layout/commands/workspace-layout-transitions.ts # reference model for the layout tests
+1 src/shared/workspace-layout/old-client/old-client-pane-layout-translation.ts # pane layout from an older desktop; only its test calls it
+1 src/shared/workspace-layout/wire-samples/wire-sample-checks.ts # wire checks, also bundled for the release lane
