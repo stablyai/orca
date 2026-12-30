@@ -17434,7 +17434,8 @@
           "uncompared": "Orca не удалось сравнить эту версию с одобренной. Перед обновлением проверьте, к чему у неё есть доступ.",
           "newInVersion": "Новое в этой версии:",
           "titleMany": "Проверьте обновления: {{value0}}",
-          "history": "Посмотреть изменения на {{value0}}"
+          "history": "Посмотреть изменения на {{value0}}",
+          "chatApp": "Не запрашивает ничего нового. Orca спрашивает перед каждым обновлением плагина, который подключает чат-приложение."
         },
         "PluginNotOfficialWarning": {
           "unknownPublisher": "его издателю",
@@ -17679,7 +17680,8 @@
           "failed": "Не удалось обновить {{value0}}",
           "morePlugins": "и ещё плагинов: {{value0}}",
           "uncompared": "Orca не удалось сравнить её с одобренной версией.",
-          "held": "{{value0}} изменился после вашей проверки, поэтому ждёт проверки в Настройки → Плагины."
+          "held": "{{value0}} изменился после вашей проверки, поэтому ждёт проверки в Настройки → Плагины.",
+          "chatAppTitle": "{{value0}} {{value1}} ждёт вашего одобрения"
         },
         "PluginThemeUseNow": {
           "assignedLight": "{{value0}} установлена как светлая тема",
@@ -20210,20 +20212,20 @@
           "dismiss": "Закрыть",
           "manage": "Управление",
           "okay": "ОК",
-          "pairedLocalNetworkBody": "Устройство {{deviceName}} подключилось по локальной сети.",
+          "pairedLocalNetworkBody": "{{deviceName}}: подключение по локальной сети.",
           "pairedMobileTitle": "Телефон подключён",
-          "pairedRelayBody": "Устройство {{deviceName}} подключилось через Orca Relay.",
+          "pairedRelayBody": "{{deviceName}}: подключение через Orca Relay.",
           "pairedRuntimeTitle": "Удалённый клиент подключён",
-          "pairedTailnetBody": "Устройство {{deviceName}} подключилось через Tailnet.",
+          "pairedTailnetBody": "{{deviceName}}: подключение через Tailnet.",
           "revoke": "Отозвать",
           "revokeError": "Не удалось отозвать доступ. Откройте настройки, чтобы проверить подключённые устройства.",
           "revokedOfferBody": "Ссылка для подключения больше не действует.",
           "revokedTitle": "Доступ отозван",
           "revoking": "Отзыв доступа…",
-          "accountPhoneBody": "Устройство {{deviceName}} подключилось через ваш аккаунт Orca.",
+          "accountPhoneBody": "{{deviceName}}: подключение через ваш аккаунт Orca.",
           "cliManageBody": "Ссылка создана из командной строки на этом компьютере. Если вы не запускали <code>orca pair</code>, нажмите «Управление».",
-          "loopbackManageBody": "Устройство {{deviceName}} подключилось с этого компьютера. Если вы этого не ожидали, нажмите «Управление».",
-          "publicManageBody": "Устройство {{deviceName}} подключилось из внешней сети. Если вы этого не ожидали, нажмите «Управление»."
+          "loopbackManageBody": "{{deviceName}}: подключение с этого компьютера. Если вы этого не ожидали, нажмите «Управление».",
+          "publicManageBody": "{{deviceName}}: подключение из внешней сети. Если вы этого не ожидали, нажмите «Управление»."
         },
         "MobilePairingLocalPathSwitch": {
           "label": "Локальное подключение",
@@ -22976,10 +22978,8 @@
       },
       "agent": {
         "AgentCombobox": {
-          "19522e25ee": "Управление агентами",
           "986f946354": "Пустой терминал",
           "579c768bde": "По вашему запросу агенты не найдены.",
-          "48c6a5a9b4": "Поиск агентов…",
           "9c6b59fe58": "Использовать по умолчанию",
           "1b0d6965fa": "Текущий агент по умолчанию"
         },
@@ -23983,6 +23983,7 @@
         "close": "Закрыть",
         "listLabel": "Агенты",
         "untitled": "Агент без названия",
+        "dismiss": "Скрыть",
         "dismissAll": "Скрыть все",
         "retry": "Повторить",
         "stateStopped": "Остановлен",
@@ -24758,6 +24759,7 @@
         "send": "Отправить",
         "sendShortcutHint": "{{shortcut}}, чтобы отправить",
         "alternateSteerHint": "{{shortcut}}, чтобы направить",
+        "escapeAgainToStop": "Нажмите Esc ещё раз, чтобы остановить",
         "alternateInterruptHint": "{{shortcut}}, чтобы прервать и отправить",
         "previewQueue": "В очередь",
         "previewSteer": "Направить",
@@ -27327,7 +27329,6 @@
       "handOffToAnotherAgent": "Передать агенту",
       "untitledSession": "Текущая сессия",
       "agent": "Агент",
-      "selectAgent": "Выберите агента",
       "detectingAgents": "Поиск агентов на компьютере этого рабочего пространства…",
       "detectionFailed": "Не удалось найти агентов на компьютере этого рабочего пространства.",
       "noAgents": "На компьютере этого рабочего пространства не найдено включённых агентов.",
@@ -27474,6 +27475,15 @@
         "sendShortcutCopy": "Выберите {{shortcut}} или {{shiftShortcut}}, чтобы Enter добавлял новую строку.",
         "sendShortcutSearchNewLine": "новая строка",
         "sendShortcutSearchShortcut": "сочетание клавиш",
+        "escapeToStopTitle": "Остановка клавишей Esc",
+        "escapeToStopCopy": "Сколько раз нажать Esc в поле ввода, чтобы остановить агента. Кнопка остановки всегда срабатывает с одного нажатия.",
+        "escapeToStopOptionStop": "Одно нажатие",
+        "escapeToStopOptionConfirm": "Два нажатия",
+        "escapeToStopOptionIgnore": "Ничего не делать",
+        "escapeToStopSearchEscape": "escape",
+        "escapeToStopSearchStop": "остановить",
+        "escapeToStopSearchTwice": "нажать дважды",
+        "escapeToStopSearchNothing": "ничего",
         "followUpBehaviorCopy": "Удерживать сообщения и изображения до конца хода. Cmd/Ctrl+Enter меняет это поведение для одного сообщения. При пустом поле ввода отправляет первое сообщение из очереди немедленно.",
         "behaviorTitle": "Поведение",
         "resumeSearchUpdate": "обновление",
@@ -28277,10 +28287,6 @@
       "chat": "Чат",
       "terminal": "Терминал",
       "runChatUnavailable": "Чат запуска недоступен. Показано его рабочее пространство; сохранённый вывод остаётся в деталях запуска."
-    },
-    "agentCombobox": {
-      "clearSelection": "Сбросить выбор агента",
-      "startInTerminal": "Запустить {{value0}} в терминале"
     },
     "newWorkspace": {
       "agentOptional": "Агент [необязательно]",
@@ -36653,6 +36659,12 @@
       "sessionRefused": "«{{automation}}» не удалось запустить.",
       "askedYou": "{{bot}} задал вам вопрос",
       "accessAsked": "{{person}} просит доступ к {{bot}}",
+      "answerNotSent": "Ответ {{bot}} не дошёл до {{app}}",
+      "answerRefused": "{{app}} отклоняет его. Ответ есть в Orca.",
+      "answerLate": "{{app}} пока не принимает его. Orca продолжит попытки в течение дня.",
+      "answerTooOld": "{{app}} не принимает его уже сутки. Ответ есть в Orca.",
+      "answerMayMiss": "Часть ответа {{bot}} могла не дойти до {{app}}",
+      "answerUnsure": "{{app}} не подтверждает получение этой части:",
       "webhookNeedsLook": "Вебхук {{bot}} требует внимания",
       "webhookRefusals": "«{{automation}}» отклонила вызовы ({{refused}}) за последние 10 минут. Если вы их не ждёте, приостановите её.",
       "webhookHourlyCap": "«{{automation}}» достигла предела в {{limit}} запусков в час; остальные вызовы ждут. Чтобы остановить их, приостановите её.",
@@ -37048,8 +37060,18 @@
       "removeNote": "Данные для входа будут удалены, и там больше никто не сможет обратиться к {{name}}. Плагин останется установленным.",
       "removeConfirm": "Удалить",
       "removeFailed": "Не удалось удалить {{app}}.",
+      "unreachable": "Сейчас не удаётся подключиться к {{app}}. Orca продолжает попытки.",
       "through": "Через плагин {{plugin}}",
-      "removeAction": "Удалить {{app}}…"
+      "removeAction": "Удалить {{app}}…",
+      "notRunning": "Плагин {{plugin}} не запущен.",
+      "loginRejected": "{{service}} не принимает эти данные для входа.",
+      "otherAccount": "Эти данные для входа принадлежат другому аккаунту.",
+      "signedOut": "{{app}} завершает сеанс {{name}}. Подключитесь снова, чтобы продолжить.",
+      "blocked": "{{app}} не пускает {{name}}.",
+      "loginLost": "Сохранённых данных для входа больше нет. Подключитесь снова, чтобы продолжить.",
+      "credentialsUnreadable": "Не удалось прочитать сохранённые данные для входа в чат-приложения плагинов на {{host}}. Возможно, их сохранила другая копия Orca. Если настроить заново, все эти данные придётся ввести ещё раз для каждого агента на этом компьютере.",
+      "howToAsk": "Напишите в личные сообщения <code>{{handle}}</code> или упомяните бота в группе. Отвечайте на его сообщения, чтобы продолжить.",
+      "says": "{{app}} сообщает: {{text}}"
     },
     "lark": {
       "setup": {
@@ -37659,7 +37681,11 @@
     "bots": "Боты",
     "models": "Модели",
     "searchBotsAndModels": "Поиск ботов и моделей",
-    "countMore": "ещё {{count}}"
+    "countMore": "ещё {{count}}",
+    "showFewer": "Показать меньше",
+    "jumpTo": "Перейти к",
+    "runsOn": "Работает на",
+    "botOwnSettings": "Модель и рассуждения задаются в настройках каждого бота."
   },
   "checks": {
     "gitlabAllowedFailure": "Допускается сбой",
