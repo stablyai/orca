@@ -61,7 +61,14 @@ export function codexFileChangesInPatchOrder(
 /** Single updates already carry a patch; anything else under the size cap gets git-headed hunks. */
 export function codexFileChangePatch(changes: readonly CodexFileChange[]): string {
   const [only] = changes
-  if (changes.length === 1 && only && !isWholeFileType(readString(readRecord(only.kind), 'type'))) {
+  const onlyKind = readRecord(only?.kind)
+  // Why: a move names its destination only at the end, which a clipped large patch loses.
+  if (
+    changes.length === 1 &&
+    only &&
+    !isWholeFileType(readString(onlyKind, 'type')) &&
+    !readString(onlyKind, 'move_path')
+  ) {
     return only.diff
   }
   const plain = (): string => changes.map((change) => change.diff).join('\n')
