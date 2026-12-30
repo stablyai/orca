@@ -292,12 +292,14 @@ export class RuntimeProjectGroupController {
       if (store !== this.deps.getStore()) {
         throw new FolderWorkspaceCreateRefusedError('runtime_unavailable')
       }
-      return store.createFolderWorkspace({
+      const created = store.createFolderWorkspace({
         ...request,
         creatorProvenance: request.creatorProvenance ?? { kind: 'host' }
       })
+      // In the same turn as the write, so no deletion can come between them.
+      input.onWorkspaceCreated?.(folderWorkspaceKey(created.id))
+      return created
     })
-    input.onWorkspaceCreated?.(`folder:${workspace.id}`)
     this.deps.notifyReposChanged()
     try {
       return (

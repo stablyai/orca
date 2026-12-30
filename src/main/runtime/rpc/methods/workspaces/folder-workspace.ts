@@ -92,9 +92,10 @@ export const FOLDER_WORKSPACE_METHODS = [
       return rememberClientWrite('folderWorkspace.create', clientWriteId, context, () =>
         context.runtime.parts.workspaceCreation.dedupeFolderWorkspaceCreate(
           folderWorkspaceCreateDedupeOptions(params, context.pairedDeviceId),
-          () =>
+          (onWorkspaceCreated) =>
             context.runtime.createFolderWorkspace({
               ...createParams,
+              onWorkspaceCreated,
               signal: context.signal,
               creatorProvenance: resolveRpcWorkspaceCreatorProvenance(context),
               ...(viewerSupported !== undefined

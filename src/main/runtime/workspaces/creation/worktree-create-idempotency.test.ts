@@ -199,6 +199,21 @@ describe('WorktreeCreateIdempotencyLedger', () => {
     ledger.dispose()
   })
 
+  it('keeps a pending worktree create when an older worktree with the same path-based id is removed', async () => {
+    const ledger = new WorktreeCreateIdempotencyLedger(60_000, 16)
+    const gate = deferred<{ id: string }>()
+    const run = vi.fn(() => gate.promise)
+    const create = () => ledger.run(worktreeCreateDedupeOptions(baseParams), run, ({ id }) => id)
+
+    const first = create()
+    ledger.forgetWorktree('repo-1::/w/feature-x')
+    gate.resolve({ id: 'repo-1::/w/feature-x' })
+    await first
+    expect(await create()).toEqual({ id: 'repo-1::/w/feature-x' })
+    expect(run).toHaveBeenCalledTimes(1)
+    ledger.dispose()
+  })
+
   it('isolates mutation keys across paired devices and local callers', async () => {
     const ledger = new WorktreeCreateIdempotencyLedger(60_000, 16)
     const localResult = await ledger.run(

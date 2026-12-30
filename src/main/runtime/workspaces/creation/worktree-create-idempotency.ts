@@ -13,7 +13,8 @@ type LedgerEntry = {
   promise: Promise<unknown>
   settledAt: number | null
   timer: ReturnType<typeof setTimeout> | null
-  worktreeId?: string
+  /** `removed` while the create still runs: retries join until it settles, then the receipt goes. */
+  workspace: { id?: string; removed?: true }
 }
 
 type CodedError = Error & {
@@ -194,7 +195,7 @@ export class WorktreeCreateIdempotencyLedger {
 
   run<T>(
     options: WorktreeCreateDedupeOptions,
-    create: () => Promise<T>,
+    create: (onWorkspaceCreated: (worktreeId: string) => void) => Promise<T>,
     worktreeIdOf?: (result: T) => string
   ): Promise<T> {
     const {
@@ -205,7 +206,7 @@ export class WorktreeCreateIdempotencyLedger {
       resourceLabel = 'worktree'
     } = options
     if (!clientMutationId) {
-      return create()
+      return create(() => {})
     }
     const key = `${scope}\0${clientMutationId}`
     const fingerprint = hashPayload(payload)
@@ -241,13 +242,18 @@ export class WorktreeCreateIdempotencyLedger {
         )
       )
     }
+    const workspace: LedgerEntry['workspace'] = {}
     let promise: Promise<T>
     try {
-      promise = Promise.resolve(create())
+      promise = Promise.resolve(
+        create((worktreeId) => {
+          workspace.id = worktreeId
+        })
+      )
     } catch (error) {
       return Promise.reject(error)
     }
-    const entry: LedgerEntry = { fingerprint, promise, settledAt: null, timer: null }
+    const entry: LedgerEntry = { fingerprint, promise, settledAt: null, timer: null, workspace }
     this.entries.set(key, entry)
     const drop = (): void => {
       clearEntryTimer(entry)
@@ -259,7 +265,11 @@ export class WorktreeCreateIdempotencyLedger {
       if (this.entries.get(key) !== entry) {
         return
       }
-      entry.worktreeId = worktreeIdOf?.(result)
+      if (workspace.removed) {
+        drop()
+        return
+      }
+      workspace.id = worktreeIdOf?.(result)
       entry.settledAt = performance.now()
       // Move to the back so eviction removes oldest-settled entries first.
       this.entries.delete(key)
@@ -273,7 +283,12 @@ export class WorktreeCreateIdempotencyLedger {
   /** The workspace was removed, so a later retry of its create makes a new one. */
   forgetWorktree(worktreeId: string): void {
     for (const [key, entry] of this.entries) {
-      if (entry.worktreeId === worktreeId) {
+      if (entry.workspace.id !== worktreeId) {
+        continue
+      }
+      if (entry.settledAt === null) {
+        entry.workspace.removed = true
+      } else {
         clearEntryTimer(entry)
         this.entries.delete(key)
       }
