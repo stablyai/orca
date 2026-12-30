@@ -92,7 +92,8 @@ export function mapBufferLinesToHead(
 
 type LineRange = { line: number; endLine?: number }
 
-/** The committed lines (1-based) behind a buffer range; new lines map to the place they were added at. */
+/** The committed lines (1-based) behind a buffer range: a changed line stands for the one it replaced, a new
+ *  one for the place it was added at. */
 export function mapBufferRangeToHead(
   headText: string,
   bufferLines: string[],
@@ -100,15 +101,28 @@ export function mapBufferRangeToHead(
 ): LineRange {
   const head = splitBlameLines(headText)
   const mapping = mapBufferLinesToHead(head, bufferLines)
-  if (!mapping || head.lines.length === 0) {
+  const headCount = head.finalEditorGitLine ?? (head.gitLines?.at(-1) ?? head.lines.length - 1) + 1
+  if (!mapping || headCount === 0) {
     return range
   }
-  const isCommitted = (headLine: number): boolean => headLine !== UNCOMMITTED_LINE
-  const committed = mapping.slice(range.line - 1, range.endLine ?? range.line).filter(isCommitted)
-  const last = committed.at(-1)
-  if (last !== undefined) {
-    return { line: committed[0] + 1, endLine: last + 1 }
+  // The empty row after the last line break is numbered past the last line.
+  const isCommitted = (headLine: number): boolean =>
+    headLine !== UNCOMMITTED_LINE && headLine < headCount
+  const headLineOf = (row: number, whereAdded: 'above' | 'below'): number => {
+    if (isCommitted(mapping[row])) {
+      return mapping[row]
+    }
+    const rowAbove = mapping.subarray(0, row).findLastIndex(isCommitted)
+    const above = rowAbove === -1 ? -1 : mapping[rowAbove]
+    const below = mapping.subarray(row + 1).find(isCommitted) ?? headCount
+    const replaced = below - above - 1
+    if (replaced > 0) {
+      return above + Math.min(row - rowAbove, replaced)
+    }
+    return whereAdded === 'above' ? above : below
   }
-  const above = mapping.slice(0, range.line - 1).findLast(isCommitted) ?? UNCOMMITTED_LINE
-  return { line: Math.min(above + 2, head.lines.length) }
+  const line = Math.min(headLineOf(range.line - 1, 'below'), headCount - 1)
+  return range.endLine === undefined
+    ? { line: line + 1 }
+    : { line: line + 1, endLine: Math.max(line, headLineOf(range.endLine - 1, 'above')) + 1 }
 }
