@@ -5,7 +5,7 @@ import type { AgentProviderSessionMetadata } from '../../../../agent-session/lif
 import { agentProviderSessionsEqual } from '../../../../agent-session/lifecycle/resume/agent-provider-session-equality'
 import type { AgentHookSource } from '../../../transport/agent-hook-relay'
 
-export type ClaudeCompactCompletionOwner = {
+type ClaudeCompactCompletionOwner = {
   source?: AgentHookSource
   connectionId: string | null
   providerSession?: AgentProviderSessionMetadata
@@ -13,7 +13,7 @@ export type ClaudeCompactCompletionOwner = {
   payload: { agentType?: string }
 }
 
-export type ClaudeCompactCompletionIncoming = {
+type ClaudeCompactCompletionIncoming = {
   source?: AgentHookSource
   connectionId: string | null
   providerPromptId?: string

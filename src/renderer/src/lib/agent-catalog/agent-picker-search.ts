@@ -1,6 +1,6 @@
 import type { AgentCatalogEntry } from '@/lib/agent-catalog/agent-catalog'
-import { isClipboardTextByteLengthOverLimit } from '../../../../shared/clipboard/clipboard-text'
-import { isWhitespaceCode } from '../../../../shared/text/whitespace-code'
+import { isClipboardTextByteLengthOverLimit } from '#shared/clipboard/clipboard-text'
+import { isWhitespaceCode } from '#shared/text/whitespace-code'
 
 type RankedAgent = {
   agent: AgentCatalogEntry
@@ -16,32 +16,6 @@ function isAgentPickerQueryTooLarge(
   maxBytes = AGENT_PICKER_QUERY_MAX_BYTES
 ): boolean {
   return isClipboardTextByteLengthOverLimit(query, maxBytes)
-}
-
-export function getAgentPickerCommandValue({
-  blankValue,
-  blankMatchesQuery,
-  currentValue,
-  filteredAgents,
-  rawQuery
-}: {
-  blankValue: string
-  blankMatchesQuery: boolean
-  currentValue: AgentCatalogEntry['id'] | null
-  filteredAgents: readonly AgentCatalogEntry[]
-  rawQuery: string
-}): string {
-  const query = getAgentPickerSearchQuery(rawQuery)
-  if (query === null) {
-    return ''
-  }
-  if (!query) {
-    return currentValue ?? blankValue
-  }
-  if (blankMatchesQuery) {
-    return blankValue
-  }
-  return filteredAgents[0]?.id ?? ''
 }
 
 export function searchAgentPickerEntries(

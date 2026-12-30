@@ -1,3 +1,4 @@
+import type { JournalConnectorDeliveryCheck } from '../connector-replies/journal-connector-replies-read'
 import type { PRWatchRead, PRWatchReadValues } from '../../../github/pr-watch/pr-watch-storage'
 import type {
   RewindCheckpointRead,
@@ -69,6 +70,7 @@ export type JournalSqlDatabaseRead =
       account?: string
       excludeDeliveryIds?: readonly string[]
     }
+  | { kind: 'connector-delivery-taken'; delivery: JournalConnectorDeliveryCheck }
   | { kind: 'stored-output-prepare-oversized'; rowid: number }
   | { kind: 'usage-limit-chats'; sessionIds: readonly string[] }
   | { kind: 'running-root-chats'; sessionIds: readonly string[] }
@@ -112,6 +114,7 @@ export type JournalSqlDatabaseReadResult =
   | { kind: 'deleted-chats'; chats: DeletedChat[] }
   | { kind: 'connector-replies'; rows: JournalConnectorReplyRow[] }
   | { kind: 'connector-reply-unsent'; unsent: boolean }
+  | { kind: 'connector-delivery-taken'; taken: boolean }
   | JournalStoredOutputPreparedRow
   | { kind: 'usage-limit-chats'; sessionIds: string[] | null }
   | { kind: 'running-root-chats'; sessionIds: string[] | null }

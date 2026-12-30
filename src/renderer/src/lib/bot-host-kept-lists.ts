@@ -1,15 +1,15 @@
 // Each paired server's last full bot read, kept across restarts so a server that is away still lists its bots, dimmed.
 // Publishing only marks a server dirty; one trailing flush writes the servers whose kept record really changed.
 import * as z from 'zod'
-import type { Bot } from '../../../shared/bot-types'
-import type { BotGroup } from '../../../shared/bots/groups/bot-group'
-import type { BotListWaits } from '../../../shared/bots/automations/bot-list-waits'
-import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
-import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
+import type { Bot } from '#shared/bot-types'
+import type { BotGroup } from '#shared/bots/groups/bot-group'
+import type { BotListWaits } from '#shared/bots/automations/bot-list-waits'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
 import {
   sharedFolderWorkspaceId,
   shareIdOfSharedHostId
-} from '../../../shared/workspace/identity/shared-folder-workspace-id'
+} from '#shared/workspace/identity/shared-folder-workspace-id'
 import type { BotHostConnectorStatus } from './bot-catalog-snapshot'
 
 // One key per server, so a write carries one server and two windows never overwrite each other's servers.

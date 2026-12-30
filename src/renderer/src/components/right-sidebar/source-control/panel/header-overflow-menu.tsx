@@ -1,7 +1,7 @@
 import React from 'react'
 import { GitGraph, MessageSquare, MoreHorizontal, RefreshCw, Settings2, Unlink } from 'lucide-react'
-import type { Worktree } from '../../../../../../shared/worktree/types'
-import type { SourceControlViewMode } from '../../../../../../shared/ui-chrome/ui-chrome-types'
+import type { Worktree } from '#shared/worktree/types'
+import type { SourceControlViewMode } from '#shared/ui-chrome/ui-chrome-types'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import {

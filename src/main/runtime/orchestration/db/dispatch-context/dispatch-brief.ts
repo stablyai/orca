@@ -82,16 +82,31 @@ export class DispatchBriefStore extends OrchestrationStore {
     })
   }
 
-  /** Adds people to whom a running Dispatch acts for; no stamp is the owner's. Nobody ever leaves one. */
-  joinDispatchActsFor(dispatchId: string, people: readonly BotRequestAsker[]): void {
+  /** Adds people to whom a running Dispatch acts for; no stamp is the owner's. Nobody ever leaves one.
+   *  `finished`: also to one that is over, whose worker still takes their mail. */
+  joinDispatchActsFor(
+    dispatchId: string,
+    people: readonly BotRequestAsker[],
+    finished = false
+  ): void {
     this.orchestration.withoutWorkerStatusNotice(() => {
       const dispatch = this.orchestration.dispatches.getDispatchContextById(dispatchId)
-      if (dispatch?.status !== 'pending' && dispatch?.status !== 'dispatched') {
+      if (!dispatch || !(finished || ['pending', 'dispatched'].includes(dispatch.status))) {
         return
       }
-      const now = dispatch.acts_for ? stampedActsFor(dispatch.acts_for) : OWNER_ACTS_FOR
+      const now = this.workersActedFor(dispatchId)
       this.updateDispatch(dispatchId, 'acts_for', distinctAskers([...now, ...people]))
     })
+  }
+
+  /** Whom these Dispatches act for, together; no stamp is the owner's. */
+  workersActedFor(...dispatchIds: string[]): BotRequestAsker[] {
+    return distinctAskers(
+      dispatchIds.flatMap((id) => {
+        const stamp = this.orchestration.dispatches.getDispatchContextById(id)?.acts_for
+        return stamp ? stampedActsFor(stamp) : OWNER_ACTS_FOR
+      })
+    )
   }
 
   /** Whom the newest Dispatch of a chat started as a worker acts for (`acts_for`), by the chat's root;

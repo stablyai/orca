@@ -7,7 +7,7 @@ import { groupIdNow, groupIds, withGroupIdsNow } from '../local-connectors/moved
 import { writeAtomicStateFile } from './telegram-state-file'
 import {
   emptyTelegramBotState,
-  migrateBotThreads,
+  moveBotGroup,
   parsePersistedTelegramState,
   pruneSeenMessages,
   recordSentAnswerProgress,
@@ -238,17 +238,13 @@ export class TelegramStateStore {
         (t.rootMessageId === replyMessageId || t.messageIds.includes(replyMessageId))
     ) ?? null
 
-  async migrateChat(
-    telegramBotId: string,
-    oldChatId: number,
-    newChatId: number
-  ): Promise<{ oldConversationId: string; newConversationId: string }[] | null> {
+  async migrateChat(telegramBotId: string, oldChatId: number, newChatId: number): Promise<boolean> {
     await this.load()
-    const migrated = migrateBotThreads(this.ensureBot(telegramBotId), oldChatId, newChatId)
+    const hasMoved = moveBotGroup(this.ensureBot(telegramBotId), oldChatId, newChatId)
     this.schedulePersist()
     // Before Telegram hears that it was handled, as it does not say it again.
     await this.flush()
-    return migrated
+    return hasMoved
   }
 
   /** Today's id of a group, for an id that is written down somewhere. */

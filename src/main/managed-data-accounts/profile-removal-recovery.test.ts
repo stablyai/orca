@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { randomUUID } from 'node:crypto'
-import type * as fileSystem from 'node:fs'
+import * as fileSystem from 'node:fs'
 import {
   existsSync,
   mkdirSync,
@@ -24,6 +24,10 @@ import { ManagedDataAccountService } from './service'
 vi.mock('node:fs', async (importOriginal) => ({
   ...(await importOriginal<typeof fileSystem>())
 }))
+
+const cli = vi.hoisted(() => ({ find: vi.fn(), run: vi.fn() }))
+vi.mock('../command-path/command-path-resolver', () => ({ resolveCommandOnLocalPath: cli.find }))
+vi.mock('@orca/process-host', () => ({ runProcess: cli.run }))
 
 let root: string
 let storage: string
@@ -66,6 +70,43 @@ function interruptedRemoval(
 async function finishStartup(service: ManagedDataAccountService) {
   await service.select('devin', null)
 }
+
+it.each(['damaged', 'missing command', 'reused PID', 'live'])(
+  'blocks removal only for a confirmed service that survives stop (%s)',
+  async (state) => {
+    const { id, metadataPath, before, directory } = interruptedRemoval('opencode')
+    writeFileSync(metadataPath, JSON.stringify(before))
+    const dir = join(directory, 'state', 'opencode')
+    mkdirSync(dir, { recursive: true })
+    const url = 'http://localhost:4096'
+    const file = JSON.stringify({ pid: process.pid, url })
+    writeFileSync(join(dir, 'service.json'), state === 'damaged' ? '{' : file)
+    cli.find.mockResolvedValue(state === 'missing command' ? null : 'opencode')
+    cli.run.mockResolvedValue({ code: 0, stdout: state === 'reused PID' ? 'stopped' : url })
+    const removal = new ManagedDataAccountService(storage).remove('opencode', id)
+    await (state === 'live' ? expect(removal).rejects.toThrow('Close it') : removal)
+    expect(existsSync(directory)).toBe(state === 'live')
+  }
+)
+
+it.each(['EPERM', 'EBUSY'])(
+  'keeps the login and selection when quarantine fails with %s',
+  async (code) => {
+    const { id, metadataPath, before, credentialsPath, directory } = interruptedRemoval('opencode')
+    writeFileSync(metadataPath, JSON.stringify(before))
+    const service = new ManagedDataAccountService(storage)
+    const rename = fileSystem.renameSync
+    vi.spyOn(fileSystem, 'renameSync').mockImplementation((from, to) => {
+      if (from === directory) {
+        throw Object.assign(new Error('locked'), { code, syscall: 'rename' })
+      }
+      rename(from, to)
+    })
+    await expect(service.remove('opencode', id)).rejects.toThrow('Close it, then try again.')
+    expect(service.list('opencode')).toEqual(before)
+    expect(existsSync(credentialsPath)).toBe(true)
+  }
+)
 
 it('keeps a saved login while a terminal uses it', async () => {
   const { id, metadataPath, before, credentialsPath } = interruptedRemoval('opencode')
@@ -138,4 +179,22 @@ describe('interrupted managed account removal recovery', () => {
       expect(existsSync(fixture.rollbackPath)).toBe(true)
     }
   )
+})
+
+it('requires a readable list and completed removal even if a terminal recreates the folder', async () => {
+  const service = new ManagedDataAccountService(storage)
+  const { id, metadataPath, directory, before, rollbackPath } = interruptedRemoval('opencode')
+  expect(service.openCodeProfileStatus(id)).toBe('unknown')
+  rmSync(directory, { recursive: true })
+  writeFileSync(metadataPath, '{')
+  expect(service.openCodeProfileStatus(id)).toBe('unknown')
+  rmSync(metadataPath)
+  expect(service.openCodeProfileStatus(id)).toBe('unknown')
+  writeFileSync(metadataPath, JSON.stringify(before))
+  expect(service.openCodeProfileStatus(id.toUpperCase())).toBe('present')
+  writeFileSync(metadataPath, JSON.stringify({ accounts: [], activeAccountId: null }))
+  expect(service.openCodeProfileStatus(id)).toBe('unknown')
+  rmSync(rollbackPath)
+  mkdirSync(directory)
+  expect(service.openCodeProfileStatus(id)).toBe('removed')
 })

@@ -3,7 +3,7 @@ import type {
   RemovedBrowserHistory
 } from '#shared/workspace-session/browser-history-edit'
 import type { BrowserPageLoadingOwner } from '@/lib/browser/browser-page-loading-ownership'
-import type { ManagedBrowserProfileOwner } from '../../../../../shared/browser/profiles/browser-profile-scope'
+import type { ManagedBrowserProfileOwner } from '#shared/browser/profiles/browser-profile-scope'
 
 /** What a new tab opens on; a partition only when it must not be derived from the profile. */
 export type NewBrowserTabProfile = { sessionProfileId: string | null; sessionPartition?: string }
@@ -17,12 +17,13 @@ import type {
   BrowserPage,
   BrowserPageDocLocation,
   BrowserSessionProfile,
+  BrowserSessionProfileChange,
   BrowserViewportPresetId,
   BrowserWorkspace
-} from '../../../../../shared/browser/workspaces/browser-workspace-types'
-import type { WorkspaceSessionState } from '../../../../../shared/workspace-session/workspace-session-state-types'
-import type { WorkspaceDocHistoryEntry } from '../../../../../shared/workspace-session/workspace-doc-history'
-import type { BrowserPageAnnotation } from '../../../../../shared/browser/element-grab/browser-grab-types'
+} from '#shared/browser/workspaces/browser-workspace-types'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
+import type { WorkspaceDocHistoryEntry } from '#shared/workspace-session/workspace-doc-history'
+import type { BrowserPageAnnotation } from '#shared/browser/element-grab/browser-grab-types'
 import type {
   BrowserPageConversionLeg,
   BrowserPageConversionTarget
@@ -33,9 +34,9 @@ import type {
   PendingClientHostedBrowserClose
 } from '@/runtime/browser/closing/client-hosted-browser-close-intents'
 import type { WorkspaceSessionHydrationOptions } from '@/lib/workspace/persistence/workspace-session-hydration-keys'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { TabSplitDirection, TabSplitTarget } from '../tabs/tabs-slice-contract'
-import type { RuntimeBrowserPlacement } from '../../../../../shared/browser/client-hosting/runtime-browser-placement'
+import type { RuntimeBrowserPlacement } from '#shared/browser/client-hosting/runtime-browser-placement'
 
 export type CreateBrowserTabOptions = {
   isCurrentRequest?: (browserTabId: string) => boolean
@@ -285,7 +286,10 @@ export type BrowserSlice = {
     error: string | null
   } | null
   /** Loads one host's profiles; defaults to the host Browser settings is showing. */
-  fetchBrowserSessionProfiles: (hostId?: ExecutionHostId) => Promise<void | {
+  fetchBrowserSessionProfiles: (
+    hostId?: ExecutionHostId,
+    change?: BrowserSessionProfileChange
+  ) => Promise<void | {
     hostId: ExecutionHostId
     environmentId: string
     pairingRevision: number | undefined
@@ -350,7 +354,10 @@ export type BrowserSlice = {
     options?: { bump?: boolean }
   ) => void
   /** Merges bulk imported history rows by normalized URL, keeping the newest visit and highest count. */
-  mergeBrowserHistoryEntries: (entries: readonly BrowserHistoryEntry[]) => number
+  mergeBrowserHistoryEntries: (entries: readonly BrowserHistoryEntry[]) => {
+    count: number
+    includesUpdates: boolean
+  }
   /** Returns what it removed so an Undo can put it back with its visit count. */
   removeBrowserHistoryEntry: (normalizedUrl: string) => RemovedBrowserHistory
   /** Puts removed or cleared entries back, except ones a revisit has already re-created. */

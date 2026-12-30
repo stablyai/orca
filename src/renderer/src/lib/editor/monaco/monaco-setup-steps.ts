@@ -1,5 +1,5 @@
 import { recordRendererCrashBreadcrumb } from '../../../diagnostics/crash-reporting/crash-breadcrumb-recorder'
-import { errorMessage } from '../../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 export type MonacoSetupStep = readonly [name: string, setup: () => void]
 

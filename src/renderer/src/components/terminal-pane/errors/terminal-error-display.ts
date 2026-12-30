@@ -153,7 +153,7 @@ export function isRemoteTerminalClosedError(error: string): boolean {
   return error.includes(REMOTE_TERMINAL_CLOSED_MARKER)
 }
 
-export function isPaneOwnerUnverifiedError(error: string): boolean {
+function isPaneOwnerUnverifiedError(error: string): boolean {
   const lines = error.split('\n').filter((line) => line.length > 0)
   return lines.length > 0 && lines.every((line) => line.includes(PANE_OWNER_UNVERIFIED_MARKER))
 }
@@ -212,7 +212,10 @@ export function humanizeTerminalError(
   }
   // Hosts send a held start as its code (older) or English sentence (newer); either reads in the user's language.
   const unwrapped = localizeWslDistroMissingText(
-    localizeWslDistroHoldText(unwrapHostRefusalIpcLines(error, t), t),
+    localizeWslDistroHoldText(
+      unwrapHostRefusalIpcLines(error.replace(/(^|: )backend_unavailable: /gm, '$1'), t),
+      t
+    ),
     t,
     wslDistroMissing
   )

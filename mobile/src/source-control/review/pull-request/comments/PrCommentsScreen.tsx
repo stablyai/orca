@@ -34,6 +34,9 @@ import { PrThreadScreen } from './PrThreadScreen'
 import { PRCommentComposer } from './PRCommentComposer'
 import { PrCommentRows } from './PrCommentRows'
 import { useOwnPostsInView } from './use-own-posts-in-view'
+import { useResolveInList } from './use-resolve-in-list'
+import { PrSendingComments } from './PrSendingComments'
+import { postsOnTheirWay } from './use-pending-pr-posts'
 import { NotReady, ScreenFrame, type ScreenProps } from '../pr-tab-screen-frame'
 import { livePrDetails, readyPrData } from '../use-mobile-pr-tab'
 import { formatReviewNumber } from '../mobile-gitlab-mr-adapter'
@@ -48,12 +51,35 @@ export function PrCommentsScreen({ tab, onBack, bottomInset = 0, onOpenFile }: S
   const details = livePrDetails(data?.details ?? null)
   const now = useNow(60_000)
   const groups = useMemo(() => groupPRComments(details?.comments ?? []), [details])
-  const isFolded = useIsFoldedComment(groups)
-  const unresolved = groups.filter(isUnresolvedThread)
-  const [defaultFilter] = useState<CommentsFilter>(() =>
-    unresolved.length > 0 ? 'unresolved' : 'all'
+  const { commentActions } = tab
+  const provider = data?.provider ?? tab.provider ?? 'github'
+  const isPr = details?.item.type === 'pr'
+  const rowActions = usePrThreadActions(
+    isPr ? commentActions : undefined,
+    data?.pr.prRepo,
+    provider
   )
-  const [filter, setFilter] = useState<CommentsFilter>(defaultFilter)
+  const resolving = useResolveInList(rowActions, commentActions.ready)
+  const drawn = groups.map(resolving.drawn)
+  const isFolded = useIsFoldedComment(drawn)
+  const unresolved = groups.filter(isUnresolvedThread)
+  const commentsUnavailable =
+    details === null || (details.commentsLoaded === false && groups.length === 0)
+  const openingFilter: CommentsFilter | null = commentsUnavailable
+    ? null
+    : unresolved.length > 0
+      ? 'unresolved'
+      : 'all'
+  // The first comments to load settle the default; later updates leave the list being read alone.
+  const [settledFilter, setSettledFilter] = useState(openingFilter)
+  useLayoutEffect(() => {
+    if (settledFilter === null && openingFilter !== null) {
+      setSettledFilter(openingFilter)
+    }
+  }, [openingFilter, settledFilter])
+  const defaultFilter = settledFilter ?? openingFilter ?? 'all'
+  const [pickedFilter, setPickedFilter] = useState<CommentsFilter | null>(null)
+  const filter = pickedFilter ?? defaultFilter
   const [hideBots, setHideBots] = useState(false)
   const [filterMenuOpen, setFilterMenuOpen] = useState(false)
   const filterRef = useRef<HostInstance>(null)
@@ -87,26 +113,19 @@ export function PrCommentsScreen({ tab, onBack, bottomInset = 0, onOpenFile }: S
     !hideBots || !isBotPRComment(getPRCommentGroupRoot(group), tab.botAuthorOverrides)
   const shownCount = groups.filter(notBot).length
   const shownUnresolvedCount = unresolved.filter(notBot).length
-  const { commentActions } = tab
-  const { scrollRef, isOwn, rowRef } = useOwnPostsInView(commentActions.postedIds)
+  const { scrollRef, isOwn, pendingRowRef } = useOwnPostsInView(commentActions.postedIds)
   // A comment just posted shows whatever the filter, or it would look unsent.
   const justPosted = (group: PRCommentGroup) =>
     isOwn(getPRCommentGroupRoot(group).id) && !isFolded(group)
   const inFilter = (group: PRCommentGroup) =>
     notBot(group) && (filter === 'unresolved' ? isUnresolvedThread(group) : !isFolded(group))
-  const open = groups
+  const open = drawn
     .filter((group) => justPosted(group) || inFilter(group))
     // Unresolved threads lead; conversation comments follow in timeline order.
     .sort((a, b) => Number(isUnresolvedThread(b)) - Number(isUnresolvedThread(a)))
-  const resolved = filter === 'all' ? groups.filter(isFolded).filter(notBot) : []
-  const provider = data?.provider ?? tab.provider ?? 'github'
+  const resolved = filter === 'all' ? drawn.filter(isFolded).filter(notBot) : []
+  const sending = postsOnTheirWay(commentActions.pendingPosts, null, details?.comments)
   const isGitLab = provider === 'gitlab'
-  const isPr = details?.item.type === 'pr'
-  const rowActions = usePrThreadActions(
-    isPr ? commentActions : undefined,
-    data?.pr.prRepo,
-    provider
-  )
   const canComment = isPr && canAddRootComment(data?.pr.state ?? null)
   const { hostCapabilities } = useHostProtocolGates()
   const hasBotFindings = unresolved.some((group) =>
@@ -147,24 +166,26 @@ export function PrCommentsScreen({ tab, onBack, bottomInset = 0, onOpenFile }: S
     openThreadId === null
       ? null
       : (groups.find((group) => getPRCommentGroupId(group) === openThreadId) ?? null)
-  const row = (group: PRCommentGroup) => (
-    <PrThreadRow
-      group={group}
-      actions={rowActions}
-      botAuthorOverrides={tab.botAuthorOverrides}
-      now={now}
-      onOpenFile={onOpenFile}
-      onOpenThread={(focus) => {
-        setFocusReply(focus)
-        setOpenThreadId(getPRCommentGroupId(group))
-        threadPager.open('thread')
-      }}
-      askToFix={askToFix(group)}
-    />
-  )
+  const row = (group: PRCommentGroup) =>
+    resolving.frame(
+      group,
+      <PrThreadRow
+        group={group}
+        actions={resolving.actionsFor(group)}
+        botAuthorOverrides={tab.botAuthorOverrides}
+        now={now}
+        onOpenFile={onOpenFile}
+        onOpenThread={(focus) => {
+          setFocusReply(focus)
+          setOpenThreadId(getPRCommentGroupId(group))
+          threadPager.open('thread')
+        }}
+        askToFix={askToFix(group)}
+      />
+    )
   const pickFilter = (value: CommentsFilter) => {
     setPages(1)
-    setFilter(value)
+    setPickedFilter(value)
   }
   const refLabel = data ? formatReviewNumber(provider, data.pr.number) : ''
   const subtitle = data
@@ -226,6 +247,7 @@ export function PrCommentsScreen({ tab, onBack, bottomInset = 0, onOpenFile }: S
             {commentActions.error ? <Text style={styles.error}>{commentActions.error}</Text> : null}
             {canComment && data ? (
               <PRCommentComposer
+                key={commentActions.draftKey(null)}
                 placeholder={
                   isGitLab
                     ? t('pullRequest.screens.commentOnMr', 'Comment on !{{number}}…', {
@@ -253,7 +275,7 @@ export function PrCommentsScreen({ tab, onBack, bottomInset = 0, onOpenFile }: S
           loading
           title={t('components.prSidebar.loading', 'Loading pull request…')}
         />
-      ) : !details || (details.commentsLoaded === false && groups.length === 0) ? (
+      ) : commentsUnavailable ? (
         <MobileLoadErrorState
           error={t(
             'pullRequest.commentsSection.commentsLoadFailedRetry',
@@ -261,7 +283,7 @@ export function PrCommentsScreen({ tab, onBack, bottomInset = 0, onOpenFile }: S
           )}
           onRetry={() => tab.refetch({ includeDetails: true })}
         />
-      ) : open.length === 0 && resolved.length === 0 ? (
+      ) : open.length + resolved.length + sending.length === 0 ? (
         <MobileStateView
           icon={MessageCircle}
           title={
@@ -291,8 +313,8 @@ export function PrCommentsScreen({ tab, onBack, bottomInset = 0, onOpenFile }: S
             pages={pages}
             onMore={() => setPages((value) => value + 1)}
             keep={justPosted}
-            rowRef={(group) => rowRef(getPRCommentGroupRoot(group).id)}
           />
+          <PrSendingComments posts={sending} now={now} rowRef={pendingRowRef} />
           {resolved.length > 0 ? (
             <View>
               <SectionHeader
@@ -327,6 +349,8 @@ export function PrCommentsScreen({ tab, onBack, bottomInset = 0, onOpenFile }: S
           ) : null}
         </ScrollView>
       )}
+      {/* Zero tall at the list's foot, so the toast stays clear of the comment box and the keyboard. */}
+      <View>{resolving.toast}</View>
     </ScreenFrame>
   )
 

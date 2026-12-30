@@ -7,10 +7,7 @@ import { useEffect, useMemo } from 'react'
 import { useGitHubLinkPeekPrState } from '@/components/native-chat/links/previews/NativeChatGitHubLinkPeek'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { AppState } from '@/store/types'
-import type {
-  BotItemGitHubRow,
-  BotItemLinkRow
-} from '../../../../../../shared/bots/items/bot-item-link-rows'
+import type { BotItemGitHubRow, BotItemLinkRow } from '#shared/bots/items/bot-item-link-rows'
 import { appStoreActions } from '@/store/actions'
 
 type PrRead = {

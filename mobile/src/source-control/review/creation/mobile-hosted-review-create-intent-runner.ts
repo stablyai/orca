@@ -23,7 +23,7 @@ type RunInput = {
   onProgress?: (progress: MobileHostedReviewCreateIntentProgress) => void
 }
 
-export type MobileHostedReviewCreateIntentRunOutcome =
+type MobileHostedReviewCreateIntentRunOutcome =
   | {
       ok: true
       url: string
