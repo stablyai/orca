@@ -11,7 +11,7 @@ import { mobileQueuedEditValueKey } from './mobile-queued-message-edit-value'
 type Outcome = 'close' | 'rebase' | 'gone' | 'changed' | 'refused' | 'stay'
 type UpdateResult = StructuredAgentSessionMutationResult<AgentSessionQueuedMessageUpdateResult>
 
-/** Settles an edit from the host's reply, or from what the host last published without one. */
+/** Settles an edit from the host's reply, if any, together with what the host last published. */
 export function settleMobileQueuedEdit(
   edit: MobileQueuedEditDraft,
   attempt = edit.attempt,
@@ -31,7 +31,7 @@ export function settleMobileQueuedEdit(
         entry.queuedMessageId === edit.messageId && entry.payloadFingerprint === attempt.fingerprint
     )
   )
-  const gone = edit.pendingClose || (messages !== null && (!message || !available))
+  const closingOrGone = edit.pendingClose || (messages !== null && (!message || !available))
   let saved = Boolean(
     attempt &&
     ((message &&
@@ -45,22 +45,22 @@ export function settleMobileQueuedEdit(
   }
   if (reply?.kind === 'refused') {
     edit.attempt = undefined
-    return lost ?? (gone ? 'gone' : 'refused')
+    return lost ?? (closingOrGone ? 'gone' : 'refused')
   }
-  if (reply?.kind === 'accepted') {
+  if (reply?.kind === 'updated') {
     saved = reply.fingerprint === attempt?.fingerprint
   }
-  if (attempt && (reply?.kind === 'unknown' || (reply?.kind === 'accepted' && !saved))) {
+  if (attempt && (reply?.kind === 'unknown' || (reply?.kind === 'updated' && !saved))) {
     attempt.phase = 'unknown'
     edit.uncertain ||= attempt.fingerprint !== attempt.expected
   }
   if (attempt && saved) {
-    return settleSavedAttempt(edit, attempt, { lost, gone, sent })
+    return settleSavedAttempt(edit, attempt, { lost, closingOrGone, sent })
   }
   if (lost) {
     return lost
   }
-  if (gone) {
+  if (closingOrGone) {
     return 'gone'
   }
   const changedElsewhere =
@@ -70,7 +70,7 @@ export function settleMobileQueuedEdit(
   return changedElsewhere ? 'changed' : 'stay'
 }
 
-/** Counts only a loss of the lease this edit still holds, on the text it still has. */
+/** Ignores a loss reported for an earlier lease or an earlier text. */
 function lostLeaseOutcome(edit: MobileQueuedEditDraft): 'changed' | 'gone' | undefined {
   const loss = edit.leaseLoss
   if (loss?.lease !== edit.lease || loss.expected !== edit.fingerprint) {
@@ -80,7 +80,7 @@ function lostLeaseOutcome(edit: MobileQueuedEditDraft): 'changed' | 'gone' | und
 }
 
 type Reply =
-  | { kind: 'accepted'; fingerprint: string }
+  | { kind: 'updated'; fingerprint: string }
   | { kind: 'gone' | 'changed' | 'refused' | 'unknown' }
 
 function readReply(result: UpdateResult): Reply {
@@ -96,7 +96,7 @@ function readReply(result: UpdateResult): Reply {
       return { kind: result.value.status }
     case 'updated':
     case 'unchanged':
-      return { kind: 'accepted', fingerprint: result.value.fingerprint }
+      return { kind: 'updated', fingerprint: result.value.fingerprint }
     default:
       return { kind: 'refused' }
   }
@@ -105,27 +105,31 @@ function readReply(result: UpdateResult): Reply {
 function settleSavedAttempt(
   edit: MobileQueuedEditDraft,
   attempt: MobileQueuedEditAttempt,
-  { lost, gone, sent }: { lost: 'changed' | 'gone' | undefined; gone: boolean; sent: boolean }
+  {
+    lost,
+    closingOrGone,
+    sent
+  }: { lost: 'changed' | 'gone' | undefined; closingOrGone: boolean; sent: boolean }
 ): Outcome {
   // An earlier save with another text may still land, so a save back to the old text proves nothing.
   if (edit.uncertain && attempt.fingerprint === edit.fingerprint) {
     attempt.phase = 'unknown'
     return lost ?? (edit.pendingClose || sent ? 'gone' : 'stay')
   }
-  const typedSince =
+  const editedSince =
     mobileQueuedEditValueKey(edit.text, readMobileNativeChatDraftInputs(edit.scopeKey)) !==
     attempt.key
-  rebaseOnAttempt(edit, attempt)
-  if (!typedSince) {
+  adoptAttempt(edit, attempt)
+  if (!editedSince) {
     return 'close'
   }
-  if (gone || sent || lost === 'gone') {
+  if (closingOrGone || sent || lost === 'gone') {
     return 'gone'
   }
   return lost === 'changed' && attempt.fingerprint === attempt.expected ? 'changed' : 'rebase'
 }
 
-function rebaseOnAttempt(edit: MobileQueuedEditDraft, attempt: MobileQueuedEditAttempt): void {
+function adoptAttempt(edit: MobileQueuedEditDraft, attempt: MobileQueuedEditAttempt): void {
   const blocks = attempt.body.blocks.filter((block) => block.type === 'image-ref')
   edit.kept = attempt.inputs.images.flatMap((image, index) =>
     blocks[index] ? [{ image, block: blocks[index] }] : []
