@@ -13,6 +13,7 @@ import {
 } from './grok-auth'
 import {
   billingUsageResult,
+  grokAuthProvenance,
   grokUsageResult as result,
   parseGrokResetDescription as parseResetDescription,
   resolveGrokBillingConfig as resolveBillingConfig,
@@ -279,7 +280,11 @@ export async function fetchGrokRateLimits(
     return result(
       'error',
       'Grok sign-in expired — run grok on the computer running Orca; sign in if prompted. No chat message is needed.',
-      { failureKind: 'delegated-refresh-required', source: 'oauth' }
+      {
+        failureKind: 'delegated-refresh-required',
+        source: 'oauth',
+        authProvenance: grokAuthProvenance(session)
+      }
     )
   }
 
@@ -299,12 +304,12 @@ export async function fetchGrokRateLimits(
     // Do not synthesize 0% from the credits view before checking the default view when tier is omitted (#42145).
     const weekly = hasExplicitPercent || creditsTier !== undefined ? mapWeeklyCredits(config) : null
     if (weekly) {
-      return billingUsageResult({ weekly }, creditsTier, session)
+      return billingUsageResult({ weekly }, session)
     }
     // Credits responses may already carry monthly budgets; preserve their window and avoid a redundant request.
     const creditsMonthly = mapMonthlyUsage(config)
     if (creditsMonthly) {
-      return billingUsageResult({ monthly: creditsMonthly }, creditsTier, session)
+      return billingUsageResult({ monthly: creditsMonthly }, session)
     }
     // A percent-free credits view may still have monthly quota in the default view.
     const fallback = await fetchMonthlyUsageFallback(session, options.signal)
@@ -321,11 +326,7 @@ export async function fetchGrokRateLimits(
       fallback.window !== null || reportsPositiveSpend({ ...fallback.config, used: weekUsed })
     const zeroWeekly = skipZeroWeekly ? null : mapWeeklyCredits({ used: weekUsed, ...weeklyConfig })
     if (fallback.window || zeroWeekly) {
-      return billingUsageResult(
-        { monthly: fallback.window, weekly: zeroWeekly },
-        effectiveTier,
-        session
-      )
+      return billingUsageResult({ monthly: fallback.window, weekly: zeroWeekly }, session)
     }
     // Reported spend without a computable percent is unknown usage, not zero or quota-less.
     return reportsAnyUsageScalar(config) || reportsAnyUsageScalar(fallback.config)

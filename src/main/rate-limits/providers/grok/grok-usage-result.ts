@@ -85,12 +85,9 @@ export function parseGrokResetDescription(isoString: string | null | undefined):
 
 export function billingUsageResult(
   windows: { weekly?: RateLimitWindow | null; monthly?: RateLimitWindow | null },
-  subscriptionTier: string | undefined,
   session: GrokAuthSession
 ): ProviderRateLimits {
-  const tier = subscriptionTier?.trim()
-  const authLabel = session.email?.trim() || session.userId || 'Grok account'
-  const provenance = tier ? `${authLabel} (${tier})` : authLabel
+  const provenance = grokAuthProvenance(session)
   return {
     provider: 'grok',
     session: null,
@@ -104,6 +101,11 @@ export function billingUsageResult(
       authProvenance: provenance
     }
   }
+}
+
+/** Stable account identity shared by ok readings and delegated-refresh errors of the same login. */
+export function grokAuthProvenance(session: Pick<GrokAuthSession, 'email' | 'userId'>): string {
+  return session.email?.trim() || session.userId || 'Grok account'
 }
 
 export function grokHelpListsSubcommand(
@@ -177,8 +179,7 @@ export function parseGrokCliUsageStdout(
     resetDescription: parseGrokResetDescription(resetsAt)
   }
   const tier = plan?.trim()
-  const authLabel = session.email?.trim() || session.userId || 'Grok account'
-  const authProvenance = tier ? `${authLabel} (${tier})` : authLabel
+  const authProvenance = grokAuthProvenance(session)
   return {
     provider: 'grok',
     session: null,
