@@ -8,8 +8,12 @@ import {
 import type { RepoUpdate as RepoUpdateParams } from './repo-params'
 import {
   SETUP_AGENT_STARTUP_POLICIES,
-  type SetupAgentStartupPolicy
+  type HookSettingsChange
 } from '../../workspace-setup/orca-yaml-hook-types'
+import {
+  HOOK_COMMAND_SOURCE_POLICIES,
+  SETUP_RUN_POLICIES
+} from '../../workspace-setup/hooks/workspace-hook-settings-schema'
 import type { ExternalWorktreeImportBase } from '../../worktree/visibility/external-worktree-inbox'
 import { sanitizeAgentWorkspaceTrustDecision } from '../../agent-launch/permissions/agent-workspace-trust-decision'
 import { editorFormatterSchema } from '../../editor/formatting/editor-formatter'
@@ -26,11 +30,7 @@ import { sanitizeRepoIcon } from '../../repository/appearance/repo-icon'
 
 type RepoUpdateField = keyof z.infer<typeof RepoUpdateParams>['updates']
 
-type RepoUpdateValues = Repo &
-  ExternalWorktreeImportBase & {
-    /** Changes this one hook setting, keeping the rest of the saved row's. */
-    setupAgentStartupPolicy?: SetupAgentStartupPolicy
-  }
+type RepoUpdateValues = Repo & ExternalWorktreeImportBase & HookSettingsChange
 
 type ClearedByNull =
   | 'projectGroupOrder'
@@ -107,7 +107,11 @@ export const REPO_UPDATE_CHECKS = {
   repoIcon: dropUnless(sanitizeRepoIcon),
   upstream: dropUnless(sanitizeRepoUpstream),
   hookSettings: null,
+  setupRunPolicy: dropUnless(oneOf(SETUP_RUN_POLICIES)),
   setupAgentStartupPolicy: dropUnless(oneOf(SETUP_AGENT_STARTUP_POLICIES)),
+  commandSourcePolicy: dropUnless(oneOf(HOOK_COMMAND_SOURCE_POLICIES)),
+  setupScript: dropUnless(string),
+  archiveScript: dropUnless(string),
   // Throws, so the whole update is refused.
   editorFormatter: clearable((value) => editorFormatterSchema.parse(value)),
   worktreeBaseRef: (value) => (value === null ? undefined : clearable(string)(value)),

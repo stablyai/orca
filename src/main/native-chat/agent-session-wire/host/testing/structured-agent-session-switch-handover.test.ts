@@ -143,6 +143,30 @@ describe('send-bound in-chat switching at handover', () => {
     expect(await listDividers(current)).toHaveLength(1)
   })
 
+  it('hands over again only when the accepted switch prompt is removed', async () => {
+    const current = await createRig()
+    const first = await current.workingSend()
+    await appendAssistantReply(current, 'The project is Marigold.', 'turn-1')
+    await current.settleAccepted(first, 'first')
+    const switched = await current.workingSend({ targetSelection: { agent: 'codex' } })
+    await current.settleAccepted(switched, 'switched')
+    const fence = current.store.getConversation(SESSION)!.currentFence
+    const journal = current.host.collaboratorsForTests().sessions.get(SESSION)!.journal
+    const later = await current.workingSend({ fence })
+    await current.settleAccepted(later, 'later')
+    await journal.appendTombstone({ provider: 'orca', clientMessageId: later }, { fence })
+    const replacement = await current.workingSend({ fence })
+    expect(dispatchedText(current.dispatch.mock.calls.at(-1)!)).not.toContain('Marigold')
+    await current.settleAccepted(replacement, 'replacement')
+    for (const clientMessageId of [replacement, switched]) {
+      await journal.appendTombstone({ provider: 'orca', clientMessageId }, { fence })
+    }
+    await current.workingSend({ fence })
+    expect(dispatchedText(current.dispatch.mock.calls.at(-1)!)).toContain(
+      'The project is Marigold.'
+    )
+  })
+
   it('gives the new agent a message stopped before the switch once', async () => {
     const current = await createRig()
     const first = await current.workingSend()

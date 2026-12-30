@@ -15,9 +15,11 @@ export const AgentSessionFailureFactSchema = lazyZodSchema(() =>
     wslOffline: z.object({ distro: z.string(), place: z.string().optional() }).optional(),
     requestTimeout: z.looseObject({}).optional(),
     failedMcpServer: z.string().optional(),
+    startProblem: z.looseObject({}).optional(),
     agentUpdate: z.string().max(64).optional(),
     modelConfirmedGone: z.literal(true).optional(),
     agentSwitch: z.object({ toAgent: z.string(), cause: z.string() }).optional(),
-    predictionPermissionDenied: z.literal(true).optional()
+    predictionPermissionDenied: z.literal(true).optional(),
+    noSubscription: z.literal(true).optional()
   })
 )

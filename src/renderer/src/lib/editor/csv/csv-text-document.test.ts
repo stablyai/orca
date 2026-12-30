@@ -120,6 +120,25 @@ describe('CSV text mutations', () => {
       'Paris;Lyon;Nice'
     ])
   })
+  it.each<[string, CsvTableMutation]>([
+    [
+      'Item;Price, EUR;Stock\r\nTea;1,50;90\r\nCoffee;2,75;65',
+      { kind: 'delete-columns', columns: [2] }
+    ],
+    ['Item;Price, EUR\r\nTea;1,50\r\nSugar;8\r\nCoffee;2,75', { kind: 'delete-rows', rows: [2] }]
+  ])(
+    'keeps prices together when a deletion leaves one comma per record in %s',
+    (source, mutation) => {
+      const path = 'prices.csv'
+      const document = parseCsvTextDocument(source, detectCsvDelimiter(path, source), path)
+      const result = mutateCsvTextDocument(document, mutation)
+      expect(parseCsv(result, detectCsvDelimiter(path, result)).rows).toEqual([
+        ['Item', 'Price, EUR'],
+        ['Tea', '1,50'],
+        ['Coffee', '2,75']
+      ])
+    }
+  )
   it('quotes a remaining ambiguous column so reopening Auto does not split its values', () => {
     const document = parseCsvTextDocument('name;label,other\na;b,x', ',')
     const result = mutateCsvTextDocument(document, { kind: 'delete-columns', columns: [1] })

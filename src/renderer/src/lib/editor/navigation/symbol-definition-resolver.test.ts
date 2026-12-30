@@ -506,6 +506,7 @@ it('finds a declaration when the uses of its name alone fill the search cap', as
     pathsExist: async (paths) => paths.map(() => false)
   }
 
+  const search = (query: string) => searchWorkspaceSymbols({ worktreePath: '/repo', query }, host)
   const declarations: [string, string, number][] = [
     ['Save', 'z.cs', 3],
     ['Order', 'z.rb', 1],
@@ -518,10 +519,7 @@ it('finds a declaration when the uses of its name alone fill the search cap', as
     ['isDisposed', 'a.ts', 2]
   ]
   for (const [symbolName, relativePath, line] of declarations) {
-    const [symbol] = await searchWorkspaceSymbols(
-      { worktreePath: '/repo', query: symbolName },
-      host
-    )
+    const [symbol] = await search(symbolName)
     expect(symbol).toMatchObject({ name: symbolName, relativePath, line })
 
     const caller = `caller${relativePath.slice(1)}`
@@ -552,9 +550,34 @@ it('finds a declaration when the uses of its name alone fill the search cap', as
     ['MAX_LEN', 'z.rs', 2]
   ]
   for (const [query, relativePath, line] of belowCap) {
-    const [symbol] = await searchWorkspaceSymbols({ worktreePath: '/repo', query }, host)
+    const [symbol] = await search(query)
     expect(symbol).toMatchObject({ name: query, relativePath, line })
   }
+
+  const method = { name: 'loadOrder', relativePath: 'orders.ts', line: 2, column: 3 }
+  files['/repo/orders.ts'] = 'export const orders = {\n  loadOrder: async (id) => id\n}\n'
+  for (const extraCalls of [0, 9]) {
+    const page = `export const page = orders.loadOrder(0)\n${'orders.loadOrder(1)\n'.repeat(extraCalls)}`
+    for (let i = 0; i < 16; i++) {
+      files[`/repo/page${i}.ts`] = page
+    }
+    expect(await search('loadOrder')).toMatchObject([method])
+  }
+
+  for (let i = 0; i < 15; i++) {
+    files[`/repo/a${i}.js`] = 'cart.getTotal()\n'
+  }
+  files['/repo/z-cart.js'] = 'exports.getTotal = () => 42\n'
+  files['/repo/zz-options.js'] = 'register({\n  getTotal: () => null\n})\n'
+  expect(await search('getTotal')).toMatchObject([{ relativePath: 'z-cart.js' }])
+
+  // Stories with the same object function must not push out the declaration they use.
+  for (let i = 0; i < 16; i++) {
+    files[`/repo/a${i}.stories.ts`] = 'export const S = { renderChart: () => null }\n'.repeat(4)
+  }
+  const calls = 'renderChart()\n'.repeat(160)
+  files['/repo/render-chart.ts'] = `export function renderChart() {}\n${calls}`
+  expect((await search('renderChart'))[0]).toMatchObject({ relativePath: 'render-chart.ts' })
 
   // Why: Python module constants have no declaration keyword, so imports used to outrank them at the cap.
   const pythonHits = []
@@ -564,7 +587,7 @@ it('finds a declaration when the uses of its name alone fill the search cap', as
       files[`/repo/api/client${index}.py`] = importer
     }
     files['/repo/settings.py'] = 'API_URL = "https://api.example.com"\n'
-    pythonHits.push(await searchWorkspaceSymbols({ worktreePath: '/repo', query: 'API_URL' }, host))
+    pythonHits.push(await search('API_URL'))
   }
   const assignment = { name: 'API_URL', relativePath: 'settings.py', line: 1, column: 1 }
   expect(pythonHits).toMatchObject([[assignment], [assignment]])
@@ -573,8 +596,7 @@ it('finds a declaration when the uses of its name alone fill the search cap', as
     files[`/repo/routes/route${index}.py`] = 'router = APIRouter()\n'
   }
   files['/repo/routing.py'] = 'class Router:\n    pass\n'
-  const routerHits = await searchWorkspaceSymbols({ worktreePath: '/repo', query: 'router' }, host)
-  expect(routerHits).toContainEqual(
+  expect(await search('router')).toContainEqual(
     expect.objectContaining({ name: 'Router', relativePath: 'routing.py', line: 1 })
   )
 
@@ -582,8 +604,7 @@ it('finds a declaration when the uses of its name alone fill the search cap', as
     files[`/repo/pkg/m${index}.py`] = 'logger = getLogger(__name__)\n'
   }
   files['/repo/zlog.py'] = 'class Logger:\n    pass\n'
-  const loggerHits = await searchWorkspaceSymbols({ worktreePath: '/repo', query: 'Logger' }, host)
-  expect(loggerHits).toContainEqual(
+  expect(await search('Logger')).toContainEqual(
     expect.objectContaining({ name: 'Logger', relativePath: 'zlog.py' })
   )
 })

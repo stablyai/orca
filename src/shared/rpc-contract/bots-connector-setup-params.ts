@@ -21,6 +21,11 @@ import { CONNECTOR_LINK_SOURCES } from '../connectors/connector-links-contract'
 const Id = lazyZodSchema(() => z.string().min(1).max(256))
 const Query = lazyZodSchema(() => z.string().max(200))
 
+/** `accountId`: `pluginAccountId`, whose parts are 512 characters at most and may be escaped. */
+export const BotPluginDisconnect = lazyZodSchema(() =>
+  z.object({ botId: Id, accountId: z.string().min(1).max(4096) })
+)
+
 export const BotSlackGrant = lazyZodSchema(() =>
   z.object({
     refreshToken: z
