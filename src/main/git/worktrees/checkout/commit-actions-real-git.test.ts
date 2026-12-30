@@ -1,5 +1,14 @@
 import { execFile } from 'node:child_process'
-import { mkdir, mkdtemp, readFile, rename, writeFile } from 'node:fs/promises'
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  readlink,
+  rename,
+  symlink,
+  unlink,
+  writeFile
+} from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -223,47 +232,56 @@ describe('applyCommit protects ignored local files', () => {
     expect(await readOperationInProgress(repoPath)).toBeNull()
   })
 
-  it.each([
-    { operation: 'cherry-pick', change: 'edited', outcome: 'landed' },
-    { operation: 'revert', change: 'edited', outcome: 'landed' },
-    { operation: 'cherry-pick', change: 'edited', renames: 'false', outcome: 'refused' },
-    { operation: 'revert', change: 'edited', renames: 'false', outcome: 'refused' },
-    // Git's merge never follows the rename of an empty file.
-    { operation: 'cherry-pick', change: 'filled', outcome: 'refused' },
-    // Git writes the new symlink at the old name even though HEAD renamed the file.
-    { operation: 'cherry-pick', change: 'linked', outcome: 'refused' }
-  ] as const)(
-    '$operation of a commit that $change a file HEAD renamed is $outcome (merge.renames $renames)',
-    async ({ operation, change, outcome, ...config }) => {
-      await commitFile('.env', change === 'filled' ? '' : 'one\ntwo\nthree\n', 'add env')
-      const branch = await git(['branch', '--show-current'])
-      if (operation === 'cherry-pick') {
-        await git(['checkout', '-qb', 'side'])
-      }
-      let target: string
-      if (change === 'linked') {
-        const link = await git(['rev-parse', 'HEAD:.env'])
-        await git(['update-index', '--cacheinfo', `120000,${link},.env`])
-        await git(['commit', '-qm', 'link env'])
-        target = await git(['rev-parse', 'HEAD'])
-        await git(['reset', '-q', '--hard'])
-      } else {
-        target = await commitFile('.env', 'one\ntwo\nthree\nfour\n', 'change env')
-      }
-      await git(['checkout', '-q', branch])
-      await git(['mv', '.env', '.env.example'])
-      await commitFile('.gitignore', '.env\n', 'rename env')
-      await writeFile(join(repoPath, '.env'), 'SECRET=mine\n')
-      if ('renames' in config && config.renames) {
-        await git(['config', 'merge.renames', config.renames])
-      }
-
-      expect((await applyCommit(repoPath, operation, target)).outcome).toBe(outcome)
-      expect(await readFile(join(repoPath, '.env'), 'utf8')).toBe('SECRET=mine\n')
-      const landedText = operation === 'revert' ? 'one\ntwo\nthree\n' : 'one\ntwo\nthree\nfour\n'
-      if (outcome === 'landed') {
-        expect(await readFile(join(repoPath, '.env.example'), 'utf8')).toBe(landedText)
-      }
+  it('refuses when HEAD deleted one of two identical files and renamed the other', async () => {
+    const env = 'one\ntwo\nthree\nfour\nfive\nsix\n'
+    const files = ['packages/a/.env', 'packages/b/.env']
+    for (const file of files) {
+      await mkdir(join(repoPath, file, '..'), { recursive: true })
+      await commitFile(file, env, `add ${file}`)
     }
-  )
+    const branch = await git(['branch', '--show-current'])
+    await git(['checkout', '-qb', 'side'])
+    for (const file of files) {
+      await writeFile(join(repoPath, file), `${env}seven\n`)
+    }
+    await git(['commit', '-qam', 'edit both'])
+    const target = await git(['rev-parse', 'HEAD'])
+    await git(['checkout', '-q', branch])
+    await git(['rm', '-q', files[0]])
+    await mkdir(join(repoPath, 'pkgs', 'b'), { recursive: true })
+    await git(['mv', files[1], 'pkgs/b/.env'])
+    await writeFile(join(repoPath, 'pkgs', 'b', '.env'), env.replace('one', 'changed'))
+    await git(['add', 'pkgs'])
+    await commitFile('.gitignore', '/packages/*/.env\n', 'move packages')
+    await mkdir(join(repoPath, 'packages', 'a'), { recursive: true })
+    await writeFile(join(repoPath, files[0]), 'SECRET=mine\n')
+    expect(await git(['status', '--porcelain'])).toBe('')
+
+    expect((await applyCommit(repoPath, 'cherry-pick', target)).outcome).toBe('refused')
+    expect(await readFile(join(repoPath, files[0]), 'utf8')).toBe('SECRET=mine\n')
+  })
+
+  it('compares an ignored symlink by its link text', async (context) => {
+    await commitFile('AGENTS.md', 'guide\n', 'add guide')
+    const link = join(repoPath, 'CLAUDE.md')
+    try {
+      await symlink('AGENTS.md', link)
+    } catch {
+      return context.skip()
+    }
+    await git(['add', 'CLAUDE.md'])
+    await git(['commit', '-qm', 'link guide'])
+    await git(['rm', '-q', '--cached', 'CLAUDE.md'])
+    const target = await commitFile('.gitignore', 'CLAUDE.md\n', 'stop tracking link')
+
+    await unlink(link)
+    await symlink('LOCAL.md', link)
+    expect((await applyCommit(repoPath, 'revert', target)).outcome).toBe('refused')
+    expect(await readlink(link)).toBe('LOCAL.md')
+
+    await unlink(link)
+    await symlink('AGENTS.md', link)
+    expect((await applyCommit(repoPath, 'revert', target)).outcome).toBe('landed')
+    expect(await readlink(link)).toBe('AGENTS.md')
+  })
 })

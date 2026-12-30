@@ -1,5 +1,5 @@
 import type { Stats } from 'node:fs'
-import { lstat, readFile } from 'node:fs/promises'
+import { lstat, readFile, readlink } from 'node:fs/promises'
 import { forEachWithConcurrency } from '#shared/concurrency/map-with-concurrency'
 import { wslDistroForCommand } from '#shared/file-access/wsl-paths'
 import { join } from 'node:path'
@@ -27,7 +27,7 @@ import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { gitStreamStdout } from '../../command-runner/git-stream-stdout'
 import { runWithGitReadCacheInvalidation } from '../../source-control/git-read-cache-invalidation'
 import { bulkPathspecCommands } from '../../source-control/git-pathspec'
-import { compareHiddenFiles, type HiddenFile } from '../removal/hidden-file-conversions'
+import { blobHash, compareHiddenFiles, type HiddenFile } from '../removal/hidden-file-conversions'
 import { resolveGitDir } from '../../source-control/resolve-git-dir'
 import {
   ignoreAbsence,
@@ -177,53 +177,10 @@ async function finishEmptyCommitAction(
   }
 }
 
-// About 1.5 million paths; a larger listing rejects, so the guard is never skipped.
+// About 1.5 million paths; a larger listing refuses the action.
 const COMMIT_PATHS_MAX_BUFFER = 256 * 1024 * 1024
-// Git's lowest default merge.renameLimit since 2.25.
-const MERGE_RENAME_LIMIT = 1000
 // hash-object --stdin-paths cannot take a raw newline or leading quote.
 const UNHASHABLE_PATH = /^"|[\r\n]/
-
-/** Files HEAD renamed since `base`: Git's merge writes their edits to the new name. */
-async function readHeadRenameSources(
-  base: string,
-  execution: ReturnType<typeof gitOptionsForWorktree>
-): Promise<Set<string>> {
-  const readConfig = async (key: string, fallback: string): Promise<string> => {
-    const args = ['config', `--default=${fallback}`, '--get', key]
-    return (await gitExecFileAsync(args, execution)).stdout.trim()
-  }
-  const detection = await readConfig('merge.renames', await readConfig('diff.renames', 'true'))
-  if (!/^(?:true|yes|on|1|copy|copies)$/i.test(detection)) {
-    return new Set()
-  }
-  // Never detect more than the merge: stay within its limits, and skip empty files as it does.
-  const limits = [
-    await readConfig('merge.renameLimit', '0'),
-    await readConfig('diff.renameLimit', '0')
-  ].map(Number)
-  if (limits.some(Number.isNaN)) {
-    return new Set()
-  }
-  const { stdout } = await gitExecFileAsync(
-    [
-      'diff-tree',
-      '-r',
-      '-z',
-      '-M',
-      `-l${Math.min(MERGE_RENAME_LIMIT, ...limits.filter((limit) => limit > 0))}`,
-      '--no-rename-empty',
-      '--diff-filter=R',
-      '--name-status',
-      base,
-      'HEAD',
-      '--'
-    ],
-    { ...execution, maxBuffer: COMMIT_PATHS_MAX_BUFFER }
-  )
-  // Records are `R<score>`, old path, new path.
-  return new Set(stdout.split('\0').filter((_, index) => index % 3 === 1))
-}
 
 /** Unlike checkout, Git's sequencer has no --no-overwrite-ignore option. */
 async function mayOverwriteIgnoredFile(
@@ -241,6 +198,7 @@ async function mayOverwriteIgnoredFile(
       '--root',
       '--no-renames',
       '--no-abbrev',
+      '--ignore-submodules=none',
       '--diff-filter=AMT',
       ...(operation === 'revert' ? ['-R'] : []),
       commitId,
@@ -249,20 +207,19 @@ async function mayOverwriteIgnoredFile(
     { ...execution, maxBuffer: COMMIT_PATHS_MAX_BUFFER }
   )
   const fields = stdout.split('\0')
-  const incoming = new Map<string, { mode: string; oid: string; status: string }>()
+  const incoming = new Map<string, { mode: string; oid: string }>()
   // A parent folder or gitlink can reuse an existing directory; only a file there is in the way.
   const directories = new Set<string>()
   for (let i = 0; i + 1 < fields.length; i += 2) {
-    const [, mode, oid, status] =
-      /^:[0-7]{6} ([0-7]{6}) [0-9a-f]+ ([0-9a-f]+) ([AMT])$/.exec(fields[i]) ?? []
+    const [, mode, oid] = /^:[0-7]{6} ([0-7]{6}) [0-9a-f]+ ([0-9a-f]+) [AMT]$/.exec(fields[i]) ?? []
     const path = fields[i + 1]
-    if (!mode || !oid || !status || !path) {
+    if (!mode || !oid || !path) {
       return true
     }
     if (mode === '160000') {
       directories.add(path)
     } else {
-      incoming.set(path, { mode, oid, status })
+      incoming.set(path, { mode, oid })
     }
     for (const parent of parentGitPaths(path)) {
       directories.add(parent)
@@ -288,7 +245,6 @@ async function mayOverwriteIgnoredFile(
     execution
   )
   const magic = ignoreCase.trim() === 'true' ? 'top,literal,icase' : 'top,literal'
-  const collisions: string[] = []
   const sameNameFiles: HiddenFile[] = []
   for (const args of bulkPathspecCommands(
     ['ls-files', '--others', '--ignored', '--exclude-standard', '--full-name', '-z', '--'],
@@ -301,25 +257,24 @@ async function mayOverwriteIgnoredFile(
     for (const path of ignored.split('\0').filter(Boolean)) {
       const file = incoming.get(path)
       const stats = occupied.get(path)
-      if (!file?.mode.startsWith('100') || !stats?.isFile() || UNHASHABLE_PATH.test(path)) {
-        collisions.push(path)
-      } else {
+      if (!file || !stats) {
+        return true
+      }
+      if (stats.isSymbolicLink() && file.mode === '120000') {
+        const target = await readlink(toHostPath(path), { encoding: 'buffer' })
+        const hash = blobHash({ oid: file.oid, size: target.length })
+        if (hash.update(target).digest('hex') !== file.oid) {
+          return true
+        }
+      } else if (stats.isFile() && !UNHASHABLE_PATH.test(path)) {
         sameNameFiles.push({ path, mode: file.mode, oid: file.oid, size: stats.size })
+      } else {
+        return true
       }
     }
   }
   const changed = await compareHiddenFiles(sameNameFiles, { ...execution, cwd: hostWorktree })
-  collisions.push(...changed)
-  // Git still writes an added path, or a file whose type changes, at its own name.
-  if (collisions.some((path) => incoming.get(path)?.status !== 'M')) {
-    return true
-  }
-  if (!collisions.length) {
-    return false
-  }
-  const base = operation === 'revert' ? commitId : `${commitId}^`
-  const renamed = await readHeadRenameSources(base, execution).catch(() => new Set<string>())
-  return collisions.some((path) => !renamed.has(path))
+  return changed.length > 0
 }
 
 export async function applyCommit(
@@ -357,7 +312,8 @@ export async function applyCommit(
             : NO_COMMIT_CREATED
       }
     }
-    if (await mayOverwriteIgnoredFile(commitId, operation, execution)) {
+    // An unfinished check must refuse, never skip the guard.
+    if (await mayOverwriteIgnoredFile(commitId, operation, execution).catch(() => true)) {
       return { outcome: 'refused', message: NO_COMMIT_CREATED }
     }
     const readHead = async () =>
