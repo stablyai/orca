@@ -53,6 +53,7 @@ import { BackendCoreProfileShutdown } from './core-profile-shutdown'
 import type { BackendExposedCoreServices } from './core-runtime'
 import { activateBackendRuntime } from './core-runtime-activation'
 import { createBackendCoreIpcHost } from './backend-core-ipc-host'
+import { createDesktopCoreUpkeep } from './desktop-core-upkeep'
 import { BackendDocumentSenderLifecycle } from './backend-document-sender-lifecycle'
 import { installBackendAgentStatusPublisher } from './backend-core-ipc-registration'
 import { registerBackendIpcRows } from './backend-ipc-rows'
@@ -283,6 +284,8 @@ export async function startDesktopBackendRuntimeHost(args: {
   const updateBrowserRows = attachBackendBrowserRows(runtime, liveBrowserPages)
   registerCleanup(() => setBrowserHostClientProfileResolver(null))
   const store = activatedStore
+  const upkeep = createDesktopCoreUpkeep({ runtime, store, userDataPath: config.paths.userData })
+  registerCleanup(() => upkeep.dispose())
   // Reseed initial or replacement save-delay state so a restarted backend clears stale delay banners.
   void notifyHost({ op: 'profileSaveDelay', delayed: profileSaveDelayed })
   setNetworkProxySettingsSource(() => store.getSettings())
@@ -363,6 +366,7 @@ export async function startDesktopBackendRuntimeHost(args: {
       }
       if (method === BACKEND_MAIN_WINDOW_LOADED) {
         backendTelemetry?.onMainWindowLoaded()
+        upkeep.start()
         return null
       }
       params = documentLifecycle.authorize(params)
