@@ -1,5 +1,7 @@
 import { useMemo } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
+import { botPluginCalls } from '@/lib/bot-connector-host-calls'
+import { telegramPeopleFound } from '#shared/bots/access/bot-people-found'
 import { botMembersFrom, type Bot, type BotPluginAccount } from '#shared/bot-types'
 import { CONNECTOR_CLIENT_LIMITS } from '#shared/connectors/connector-cloud-contract'
 import type { BotWhoCanAskService } from '../access/BotWhoCanAskList'
@@ -19,8 +21,11 @@ export function usePluginWhoCanAsk(bot: Bot, account: BotPluginAccount): BotWhoC
         botMembersFrom(members, 'plugin').filter((member) => member.workspaceId === id),
       stamp: { source: 'plugin', workspaceId: id },
       max: CONNECTOR_CLIENT_LIMITS.maxBotWorkspaceMembers,
-      search: async () => ({ ok: true, value: { members: [], complete: true } }),
-      errorMessage: () => notYet,
+      search: async (query) => {
+        const met = await botPluginCalls(bot.hostId).people({ botId: bot.id, accountId: id, query })
+        return met.ok ? { ok: true, value: telegramPeopleFound(met.value) } : met
+      },
+      errorMessage: () => t('bots.errors.generic', 'Something went wrong. Try again.'),
       searchPlaceholder: t('bots.whoCanAsk.searchIn', 'Search people in {{workspace}}', {
         workspace: appName
       }),
@@ -42,5 +47,5 @@ export function usePluginWhoCanAsk(bot: Bot, account: BotPluginAccount): BotWhoC
       outsiders: null,
       notYet
     }
-  }, [appName, bot.name, id, name, t])
+  }, [appName, bot.hostId, bot.id, bot.name, id, name, t])
 }
