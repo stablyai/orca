@@ -169,6 +169,13 @@ export async function getWorkItemWithRepository(
   })
 }
 
+export type WorkItemByOwnerRepoOptions = {
+  preview?: boolean
+  speculative?: boolean
+  previewSignal?: AbortSignal
+  omitMergeSettings?: boolean
+}
+
 export async function getWorkItemByOwnerRepo(
   repoPath: string,
   ownerRepo: GitHubApiRepository,
@@ -176,7 +183,7 @@ export async function getWorkItemByOwnerRepo(
   type: 'issue' | 'pr',
   connectionId?: string | null,
   localGitOptions: LocalGitExecOptions = {},
-  options: { preview?: boolean; speculative?: boolean; omitMergeSettings?: boolean } = {}
+  options: WorkItemByOwnerRepoOptions = {}
 ): Promise<MainWorkItem | GitHubPreviewRefused | null> {
   const { item, refused } = await getWorkItemWithExactRepository(
     repoPath,
@@ -197,15 +204,15 @@ export async function getWorkItemWithExactRepository(
   type: 'issue' | 'pr',
   connectionId?: string | null,
   localGitOptions: LocalGitExecOptions = {},
-  options: PRWorkItemReadOptions & {
-    preview?: boolean
-    speculative?: boolean
-    issueDetails?: { fresh: boolean }
-  } = {}
+  options: PRWorkItemReadOptions &
+    WorkItemByOwnerRepoOptions & {
+      issueDetails?: { fresh: boolean }
+    } = {}
 ): Promise<WorkItemRepositoryLookup> {
   return withGitHubRepoExecution(repoPath, connectionId, localGitOptions, async () => {
     const speculative = options.preview && options.speculative
-    if (speculative && !hasSpareSlot()) {
+    const signal = options.preview ? options.previewSignal : undefined
+    if (signal?.aborted || (speculative && !hasSpareSlot())) {
       return { item: null, repository: null, refused: true }
     }
     const matchedRepository = await resolveGitHubWorkItemLinkRepository(
@@ -218,10 +225,10 @@ export async function getWorkItemWithExactRepository(
     if (!matchedRepository) {
       return { item: null, repository: null }
     }
-    if (speculative && !hasSpareSlot()) {
+    if (signal?.aborted || (speculative && !hasSpareSlot())) {
       return { item: null, repository: null, refused: true }
     }
-    await acquire()
+    await acquire(signal)
     try {
       if (options.preview) {
         return {
@@ -231,7 +238,8 @@ export async function getWorkItemWithExactRepository(
             number,
             type,
             connectionId,
-            localGitOptions
+            localGitOptions,
+            signal
           ),
           repository: matchedRepository
         }
