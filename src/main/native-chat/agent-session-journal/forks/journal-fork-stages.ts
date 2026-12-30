@@ -1,3 +1,4 @@
+import { commitChatArrival } from './journal-chat-move'
 import type { AgentJournalSubmission } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { MovedChatSource } from './chat-move-rows'
 import {
@@ -160,6 +161,7 @@ export class JournalForkStages {
           }
         : undefined
     if ('movedFrom' in stage.source) {
+      commitChatArrival(this.db, stage.target.sessionId, stage.source.movedFrom)
       this.db
         .prepare('DELETE FROM agent_session_store_meta WHERE key=?')
         .run(forgottenJournalChatKey(stage.target.sessionId))
