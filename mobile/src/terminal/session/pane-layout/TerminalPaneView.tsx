@@ -138,10 +138,10 @@ export function TerminalPaneView({
       : null
 
   // The text and the jump button ride the keyboard with the dock. The dock's own keys open at once, so they do too.
-  const keyboard = keyboardInset > useContext(MobileSessionDockOverlapContext) ? keyboardInset : 0
+  const keyboard = Math.max(0, keyboardInset - useContext(MobileSessionDockOverlapContext))
   const textFollow = useKeyboardFollow(keyboardLift, keyboard)
   const jumpFollow = useKeyboardFollow(splitLayout ? 0 : keyboardInset, keyboard)
-  const resize = useKeyboardResize(keyboard)
+  const resize = useKeyboardResize(keyboardInset, keyboard)
 
   return (
     <MotionView

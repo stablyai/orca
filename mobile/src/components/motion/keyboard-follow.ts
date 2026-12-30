@@ -9,9 +9,17 @@ export const KEYBOARD_CURVE: MotionCurve = [0.38, 0.7, 0.125, 1]
 /** Beside a moving `keyboard`, how long a change to `to` takes; one that comes on its own lands at once. */
 function useKeyboardMotionMs(to: number, keyboard: number): number {
   const [drawn, setDrawn] = useState({ to, keyboard, ms: 0 })
-  if (drawn.keyboard !== keyboard || drawn.to !== to) {
-    setDrawn({ to, keyboard, ms: drawn.keyboard === keyboard ? 0 : keyboardMotionMs() })
+  const moved = drawn.keyboard !== keyboard
+  if (moved || drawn.to !== to) {
+    setDrawn({ to, keyboard, ms: moved ? keyboardMotionMs() : drawn.ms })
   }
+  useEffect(() => {
+    if (drawn.ms === 0) {
+      return undefined
+    }
+    const landed = setTimeout(() => setDrawn((now) => ({ ...now, ms: 0 })), drawn.ms)
+    return () => clearTimeout(landed)
+  }, [drawn.keyboard, drawn.ms])
   return drawn.ms
 }
 
@@ -40,6 +48,6 @@ export function useRaisedByKeyboard(keyboardUp: boolean): boolean {
 }
 
 /** What gives the keyboard room by its own `top` and `height`; only for a box whose content keeps its size. */
-export function useKeyboardResize(keyboard: number) {
-  return cssTransition(['top', 'height'], useKeyboardMotionMs(keyboard, keyboard), KEYBOARD_CURVE)
+export function useKeyboardResize(covered: number, keyboard: number) {
+  return cssTransition(['top', 'height'], useKeyboardMotionMs(covered, keyboard), KEYBOARD_CURVE)
 }

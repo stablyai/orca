@@ -6,6 +6,7 @@ import {
   LIVE_KEYBOARD_INSET_CSS_VAR,
   LIVE_KEYBOARD_TRANSITION_CSS_VAR,
   startKeyboardRide,
+  subscribeInteractiveKeyboardDragSettled,
   takeDraggedKeyboardInset
 } from '../../mobile-web-shell/bridge/page-geometry/bridge-chat-dismiss-zone'
 import { keyboardMotionMs } from '../../platform/keyboard/keyboard-occlusion'
@@ -16,9 +17,11 @@ import { cubicBezierCss } from './sheet-motion-values'
 
 const EASING = cubicBezierCss(KEYBOARD_CURVE)
 
-// A finger dragging the keyboard sets its live height from the window's bottom.
-const paddingBottom = (pad: number, floor: number, below: number): string =>
-  `max(calc(var(${LIVE_KEYBOARD_INSET_CSS_VAR}, ${pad + below}px) - ${below}px), ${floor}px)`
+// A finger dragging the keyboard sets its live height from the window's bottom, for the column it lifted.
+const paddingBottom = (pad: number, floor: number, below: number, lifted = pad > floor): string =>
+  lifted
+    ? `max(calc(var(${LIVE_KEYBOARD_INSET_CSS_VAR}, ${pad + below}px) - ${below}px), ${floor}px)`
+    : `${pad}px`
 
 const translatedY = (element: Element): number =>
   new DOMMatrixReadOnly(getComputedStyle(element).transform).m42
@@ -54,6 +57,7 @@ function createKeyboardRide(
   let target = { pad, floor, below }
   /** The padding laid out now. */
   let laid = pad
+  let lifted = pad > floor
   let body = column
   let scroller = column
   let following = true
@@ -62,11 +66,16 @@ function createKeyboardRide(
   let release: (() => void) | null = null
 
   const announce = () => scroller.dispatchEvent(new Event(KEYBOARD_RIDE_LAID, { bubbles: true }))
+  const writePadding = () => {
+    // Until a finger is done taking the keyboard away, the column follows it down.
+    lifted = laid > target.floor || (lifted && isInteractiveKeyboardDragActive())
+    column.style.paddingBottom = paddingBottom(laid, target.floor, target.below, lifted)
+  }
   const lay = (next: number) => {
     const scrolledTo = scroller.scrollTop + next - laid
     const resized = next !== laid
     laid = next
-    column.style.paddingBottom = paddingBottom(next, target.floor, target.below)
+    writePadding()
     // A list that keeps its own place does so when told, below.
     if (following && resized && !isFollowing) {
       scroller.scrollTop = scrolledTo
@@ -158,7 +167,7 @@ function createKeyboardRide(
     slide(column, from, lift, duration).onfinish = () => flushSync(land)
     release ??= startKeyboardRide(land)
   }
-  return { to, settle }
+  return { to, settle, dragSettled: writePadding }
 }
 
 /** The style of a column whose first child is a transcript and last its box; its parent clips it. */
@@ -174,13 +183,14 @@ export function useKeyboardRide(
       ride.current.to({ pad, floor, below })
     }
   }, [columnRef, pad, floor, below, isFollowing])
-  useLayoutEffect(
-    () => () => {
+  useLayoutEffect(() => {
+    const offSettled = subscribeInteractiveKeyboardDragSettled(() => ride.current?.dragSettled())
+    return () => {
+      offSettled()
       ride.current?.settle()
       ride.current = null
-    },
-    []
-  )
+    }
+  }, [])
   // The ride writes the padding from here on, so React always names the first one.
   const [style] = useState(
     () =>
