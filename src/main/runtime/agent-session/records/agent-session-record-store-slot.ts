@@ -119,7 +119,20 @@ export function openAgentSessionRecordStoreOnce(
           // A startup opener holds background maintenance until its host's listening milestone.
           void Promise.resolve(location.maintenanceAfter).then(() => {
             if (!slot.retire) {
-              void opened.journalDatabase.startMaintenance()
+              void opened.journalDatabase
+                .startMaintenance()
+                .then(
+                  () => import('../../../native-chat/agent-session-journal/forks/chat-move-file')
+                )
+                .then(({ clearLeftTransfers }) =>
+                  slot.retire ? undefined : clearLeftTransfers(location.stateDirectory)
+                )
+                .catch((error: unknown) =>
+                  location.logger.warn('clearing files of an ended chat move failed', {
+                    scope: 'chat-move-leftovers',
+                    error
+                  })
+                )
             }
           })
         } else {
