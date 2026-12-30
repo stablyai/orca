@@ -41,9 +41,12 @@ export function buildProcessTableIndex<Row extends ProcessIdentityRow>(
     if (!byPid.has(row.pid)) {
       byPid.set(row.pid, row)
     }
-    const children = childrenByPpid.get(row.ppid) ?? []
-    children.push(row)
-    childrenByPpid.set(row.ppid, children)
+    const children = childrenByPpid.get(row.ppid)
+    if (children) {
+      children.push(row)
+    } else {
+      childrenByPpid.set(row.ppid, [row])
+    }
   }
   return { rows, byPid, childrenByPpid, stats }
 }

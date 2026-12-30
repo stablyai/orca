@@ -1,3 +1,15 @@
+import {
+  hasMaskedLineTerminator,
+  lineTerminatorMask,
+  readSignedCol,
+  readUnsignedCol,
+  ScanCursor,
+  scanNonWhitespace,
+  scanTailAfterStat,
+  skipWhitespace,
+  trimEndWhitespace
+} from './process-table-scan'
+
 export type ProcessTableRow = {
   pid: number
   ppid: number
@@ -41,8 +53,64 @@ export const SHELL_FOREGROUND_PS_ARGS = [
 /** The name inside ps's `(comm)`, printed when argv was unreadable (another user's process, an exiting one, or a
  * recovery the fork budget withheld): its identity is unknown, so it never proves which program holds a terminal. */
 export function unreadableArgvName(command: string): string | null {
-  return /^\((.*)\)$/.exec(command.trim())?.[1] ?? null
+  const start = skipWhitespace(command, 0, command.length)
+  const end = trimEndWhitespace(command, start, command.length)
+  if (
+    end - start < 2 ||
+    command.charCodeAt(start) !== 0x28 ||
+    command.charCodeAt(end - 1) !== 0x29
+  ) {
+    return null
+  }
+  const innerStart = start + 1
+  const innerEnd = end - 1
+  for (let i = innerStart; i < innerEnd; i++) {
+    const c = command.charCodeAt(i)
+    if (c === 0x0a || c === 0x0d || c === 0x2028 || c === 0x2029) {
+      return null
+    }
+  }
+  return command.slice(innerStart, innerEnd)
 }
+
+function tokenEqualsUpperAscii(s: string, start: number, end: number, expected: string): boolean {
+  if (end - start !== expected.length) {
+    return false
+  }
+  for (let i = 0; i < expected.length; i++) {
+    const c = s.charCodeAt(start + i)
+    if ((c >= 0x61 && c <= 0x7a ? c - 0x20 : c) !== expected.charCodeAt(i)) {
+      return false
+    }
+  }
+  return true
+}
+
+const STRICT_HEADERS = ['PID', 'PPID', 'PGID', 'TPGID', 'STAT', 'COMMAND'] as const
+
+function isStrictHeaderLine(s: string, start: number, end: number): boolean {
+  const first = s.charCodeAt(start)
+  if (first !== 0x50 && first !== 0x70) {
+    return false
+  }
+  let pos = start
+  for (let i = 0; i < STRICT_HEADERS.length; i++) {
+    const tokenEnd = scanNonWhitespace(s, pos, end)
+    if (!tokenEqualsUpperAscii(s, pos, tokenEnd, STRICT_HEADERS[i]!)) {
+      return false
+    }
+    if (i === STRICT_HEADERS.length - 1) {
+      return tokenEnd === end
+    }
+    pos = skipWhitespace(s, tokenEnd, end)
+    if (pos <= tokenEnd || pos >= end) {
+      return false
+    }
+  }
+  return false
+}
+
+const MAX_SAFE = Number.MAX_SAFE_INTEGER
 
 /** Match shell-tier columns exactly: the full parser’s optional tty/start pair eats argv like python 3 app.py and misreads zombies.
  * Drop invalid rows, but reject empty captures so missing data cannot prove the shell exited. */
@@ -50,39 +118,71 @@ export function parseShellForegroundRows(
   stdout: string,
   options?: { strict?: boolean }
 ): ProcessTableRow[] {
+  const strict = options?.strict === true
   const rows: ProcessTableRow[] = []
-  for (const rawLine of stdout.split(/\r?\n/)) {
-    // Strict keeps a blank-argv row: one process outside the foreground cannot void the capture, and readers
-    // treat a blank foreground member as unreadable.
-    const match = rawLine
-      .trim()
-      .match(
-        options?.strict
-          ? /^(\d+)\s+(\d+)\s+(-?\d+)\s+(-?\d+)\s+(\S+)(?:\s+(.+))?$/
-          : /^(\d+)\s+(\d+)\s+(-?\d+)\s+(-?\d+)\s+(\S+)\s+(.+)$/
-      )
-    const pid = match ? Number(match[1]) : 0
-    if (
-      options?.strict &&
-      rawLine.trim() &&
-      (!match ||
-        !Number.isSafeInteger(pid) ||
-        pid <= 0 ||
-        ![2, 3, 4].every((i) => Number.isSafeInteger(Number(match[i]))) ||
-        Number(match[2]) < 0 ||
-        Number(match[3]) < 0 ||
-        Number(match[4]) < -1)
-    ) {
-      throw new ProcessTableCaptureError('malformed_row')
+  const len = stdout.length
+  const termMask = lineTerminatorMask(stdout)
+  const cur = new ScanCursor()
+  let pos = 0
+
+  while (pos <= len) {
+    const nl = stdout.indexOf('\n', pos)
+    const lineEnd = nl === -1 ? len : nl
+    const start = skipWhitespace(stdout, pos, lineEnd)
+    const end = trimEndWhitespace(stdout, start, lineEnd)
+    pos = lineEnd + 1
+    if (start >= end) {
+      continue
     }
-    if (match && Number.isSafeInteger(pid) && pid > 0) {
+
+    cur.p = start
+    const pid = readUnsignedCol(stdout, end, cur)
+    const ppid = readUnsignedCol(stdout, end, cur)
+    const pgid = readSignedCol(stdout, end, cur)
+    const tpgid = readSignedCol(stdout, end, cur)
+    const statStart = cur.p
+    const statEnd = scanNonWhitespace(stdout, statStart, end)
+    const cmdStart = skipWhitespace(stdout, statEnd, end)
+
+    const matched =
+      !Number.isNaN(pid) &&
+      !Number.isNaN(ppid) &&
+      !Number.isNaN(pgid) &&
+      !Number.isNaN(tpgid) &&
+      statEnd > statStart &&
+      (strict
+        ? cmdStart === end ||
+          termMask === 0 ||
+          !hasMaskedLineTerminator(stdout, cmdStart, end, termMask)
+        : cmdStart < end &&
+          (termMask === 0 || !hasMaskedLineTerminator(stdout, cmdStart, end, termMask)))
+
+    if (strict) {
+      if (
+        !matched ||
+        !(pid >= 1 && pid <= MAX_SAFE) ||
+        !(ppid >= 0 && ppid <= MAX_SAFE) ||
+        !(pgid >= 0 && pgid <= MAX_SAFE) ||
+        !(tpgid >= -1 && tpgid <= MAX_SAFE)
+      ) {
+        throw new ProcessTableCaptureError('malformed_row')
+      }
       rows.push({
         pid,
-        ppid: Number(match[2]),
-        pgid: Number(match[3]),
-        tpgid: Number(match[4]),
-        stat: match[5],
-        command: match[6] ?? ''
+        ppid,
+        pgid,
+        tpgid,
+        stat: stdout.slice(statStart, statEnd),
+        command: cmdStart < end ? stdout.slice(cmdStart, end) : ''
+      })
+    } else if (matched && pid >= 1 && pid <= MAX_SAFE) {
+      rows.push({
+        pid,
+        ppid,
+        pgid,
+        tpgid,
+        stat: stdout.slice(statStart, statEnd),
+        command: stdout.slice(cmdStart, end)
       })
     }
   }
@@ -107,23 +207,50 @@ export type CheapProcessTableRow = {
 /** Lenient cheap rows only make fingerprints differ and trigger strict capture; empty still means unreadable, never no processes. */
 export function parseCheapProcessTableRows(stdout: string): CheapProcessTableRow[] {
   const rows: CheapProcessTableRow[] = []
-  for (const rawLine of stdout.split(/\r?\n/)) {
-    const match = rawLine.trim().match(/^(\d+)\s+(\d+)\s+(-?\d+)\s+(-?\d+)\s+(\S+)(?:\s+(.+?))?$/)
-    if (!match) {
+  const len = stdout.length
+  const termMask = lineTerminatorMask(stdout)
+  const cur = new ScanCursor()
+  let pos = 0
+
+  while (pos <= len) {
+    const nl = stdout.indexOf('\n', pos)
+    const lineEnd = nl === -1 ? len : nl
+    const start = skipWhitespace(stdout, pos, lineEnd)
+    const end = trimEndWhitespace(stdout, start, lineEnd)
+    pos = lineEnd + 1
+    if (start >= end) {
       continue
     }
-    const pid = Number(match[1])
-    if (!Number.isSafeInteger(pid) || pid <= 0) {
+
+    cur.p = start
+    const pid = readUnsignedCol(stdout, end, cur)
+    if (!(pid >= 1 && pid <= MAX_SAFE)) {
       continue
     }
-    rows.push({
-      pid,
-      ppid: Number(match[2]),
-      pgid: Number(match[3]),
-      tpgid: Number(match[4]),
-      stat: match[5],
-      ...(match[6] !== undefined ? { startTime: match[6] } : {})
-    })
+    const ppid = readUnsignedCol(stdout, end, cur)
+    const pgid = readSignedCol(stdout, end, cur)
+    const tpgid = readSignedCol(stdout, end, cur)
+    const statStart = cur.p
+    const statEnd = scanNonWhitespace(stdout, statStart, end)
+    if (Number.isNaN(ppid) || Number.isNaN(pgid) || Number.isNaN(tpgid) || statEnd <= statStart) {
+      continue
+    }
+    const restStart = skipWhitespace(stdout, statEnd, end)
+    if (restStart < end) {
+      if (termMask !== 0 && hasMaskedLineTerminator(stdout, restStart, end, termMask)) {
+        continue
+      }
+      rows.push({
+        pid,
+        ppid,
+        pgid,
+        tpgid,
+        stat: stdout.slice(statStart, statEnd),
+        startTime: stdout.slice(restStart, end)
+      })
+    } else {
+      rows.push({ pid, ppid, pgid, tpgid, stat: stdout.slice(statStart, statEnd) })
+    }
   }
   if (rows.length === 0) {
     throw new ProcessTableCaptureError('empty_capture')
@@ -142,55 +269,101 @@ export const PROCESS_TABLE_SNAPSHOT_MAX_STALENESS_MS = 500
 /** Parse legacy/evidence ps rows with CRLF tolerance; anchored greedy final command preserves internal spaces. */
 export function parseProcessTableRows(stdout: string): ProcessTableRow[] {
   const rows: ProcessTableRow[] = []
-  for (const line of stdout.split(/\r?\n/)) {
-    const trimmed = line.trim()
-    const macStartMatch = trimmed.match(
-      /^(\d+)\s+(\d+)\s+(-?\d+)\s+(-?\d+)\s+(\S+)\s+(\S+)\s+(\S+\s+\S+\s+\d{1,2}\s+\S+\s+\d{4})\s+(.+)$/
-    )
-    if (macStartMatch) {
+  const len = stdout.length
+  const termMask = lineTerminatorMask(stdout)
+  const cur = new ScanCursor()
+  let pos = 0
+
+  while (pos <= len) {
+    const nl = stdout.indexOf('\n', pos)
+    const lineEnd = nl === -1 ? len : nl
+    const rawEnd =
+      termMask !== 0 && lineEnd < len && lineEnd > pos && stdout.charCodeAt(lineEnd - 1) === 0x0d
+        ? lineEnd - 1
+        : lineEnd
+    let start = pos
+    while (start < rawEnd && stdout.charCodeAt(start) === 0x20) {
+      start++
+    }
+    if (start < rawEnd) {
+      const c = stdout.charCodeAt(start)
+      if (c < 0x20 || c >= 0xa0) {
+        start = skipWhitespace(stdout, start, rawEnd)
+      }
+    }
+    const end =
+      rawEnd > start && stdout.charCodeAt(rawEnd - 1) > 0x20 && stdout.charCodeAt(rawEnd - 1) < 0xa0
+        ? rawEnd
+        : trimEndWhitespace(stdout, start, rawEnd)
+    pos = lineEnd + 1
+    if (start >= end) {
+      continue
+    }
+
+    cur.p = start
+    const pid = readUnsignedCol(stdout, end, cur)
+    const ppid = readUnsignedCol(stdout, end, cur)
+    const afterPpid = cur.p
+    if (Number.isNaN(pid) || Number.isNaN(ppid) || afterPpid >= end) {
+      continue
+    }
+
+    // Greedy branch 1: with pgid & tpgid (macOS lstart + Linux evidence rows).
+    const pgid = readSignedCol(stdout, end, cur)
+    if (!Number.isNaN(pgid)) {
+      const tpgid = readSignedCol(stdout, end, cur)
+      if (!Number.isNaN(tpgid)) {
+        const statStart = cur.p
+        const statEnd = scanNonWhitespace(stdout, statStart, end)
+        if (statEnd > statStart) {
+          const kind = scanTailAfterStat(stdout, statEnd, end, termMask, true, cur)
+          if (kind === 2) {
+            rows.push({
+              pid,
+              ppid,
+              pgid,
+              tpgid,
+              stat: stdout.slice(statStart, statEnd),
+              tty: stdout.slice(cur.ttyStart, cur.ttyEnd),
+              startTime: stdout.slice(cur.startStart, cur.startEnd),
+              command: stdout.slice(cur.cmdStart, end)
+            })
+            continue
+          }
+          if (kind === 1) {
+            rows.push({
+              pid,
+              ppid,
+              pgid,
+              tpgid,
+              stat: stdout.slice(statStart, statEnd),
+              command: stdout.slice(cur.cmdStart, end)
+            })
+            continue
+          }
+        }
+      }
+    }
+
+    // Backtrack branch 2: legacy rows without pgid/tpgid (token 3 is stat).
+    const statEnd = scanNonWhitespace(stdout, afterPpid, end)
+    const kind = scanTailAfterStat(stdout, statEnd, end, termMask, false, cur)
+    if (kind === 2) {
       rows.push({
-        pid: Number(macStartMatch[1]),
-        ppid: Number(macStartMatch[2]),
-        pgid: Number(macStartMatch[3]),
-        tpgid: Number(macStartMatch[4]),
-        stat: macStartMatch[5],
-        tty: macStartMatch[6],
-        startTime: macStartMatch[7],
-        command: macStartMatch[8]
+        pid,
+        ppid,
+        stat: stdout.slice(afterPpid, statEnd),
+        tty: stdout.slice(cur.ttyStart, cur.ttyEnd),
+        startTime: stdout.slice(cur.startStart, cur.startEnd),
+        command: stdout.slice(cur.cmdStart, end)
       })
-      continue
-    }
-    const evidenceMatch = trimmed.match(
-      /^(\d+)\s+(\d+)\s+(?:(-?\d+)\s+(-?\d+)\s+)?(\S+)(?:\s+(\S+)\s+(\d+))?\s+(.+)$/
-    )
-    if (evidenceMatch) {
+    } else if (kind === 1) {
       rows.push({
-        pid: Number(evidenceMatch[1]),
-        ppid: Number(evidenceMatch[2]),
-        ...(evidenceMatch[3] !== undefined
-          ? { pgid: Number(evidenceMatch[3]), tpgid: Number(evidenceMatch[4]) }
-          : {}),
-        stat: evidenceMatch[5] ?? evidenceMatch[3],
-        ...(evidenceMatch[7] !== undefined
-          ? { tty: evidenceMatch[6], startTime: evidenceMatch[7] }
-          : {}),
-        command: evidenceMatch[8] ?? evidenceMatch[6] ?? evidenceMatch[4]
-      } as ProcessTableRow)
-      continue
-    }
-    const legacyMatch = trimmed.match(
-      /^((?:\d+)\s+(?:\d+)\s+)(?:(-?\d+)\s+(-?\d+)\s+)?(\S+)\s+(.+)$/
-    )
-    if (legacyMatch) {
-      rows.push({
-        pid: Number(legacyMatch[1].trim().split(/\s+/)[0]),
-        ppid: Number(legacyMatch[1].trim().split(/\s+/)[1]),
-        ...(legacyMatch[2] !== undefined
-          ? { pgid: Number(legacyMatch[2]), tpgid: Number(legacyMatch[3]) }
-          : {}),
-        stat: legacyMatch[4],
-        command: legacyMatch[5]
-      } as ProcessTableRow)
+        pid,
+        ppid,
+        stat: stdout.slice(afterPpid, statEnd),
+        command: stdout.slice(cur.cmdStart, end)
+      })
     }
   }
   return rows
@@ -209,54 +382,90 @@ export class ProcessTableCaptureError extends Error {
  * ppid/pgid=0 and tpgid=-1/0; reject pid<=0, negative ppid/pgid or tpgid<-1. Empty/header-only captures are unreadable. */
 export function parseStrictProcessTableRows(stdout: string): ProcessTableRow[] {
   const rows: ProcessTableRow[] = []
-  for (const rawLine of stdout.split(/\r?\n/)) {
-    const line = rawLine.trim()
-    if (!line) {
+  const len = stdout.length
+  const termMask = lineTerminatorMask(stdout)
+  const cur = new ScanCursor()
+  let pos = 0
+
+  while (pos <= len) {
+    const nl = stdout.indexOf('\n', pos)
+    const lineEnd = nl === -1 ? len : nl
+    const rawEnd =
+      termMask !== 0 && lineEnd < len && lineEnd > pos && stdout.charCodeAt(lineEnd - 1) === 0x0d
+        ? lineEnd - 1
+        : lineEnd
+    let start = pos
+    while (start < rawEnd && stdout.charCodeAt(start) === 0x20) {
+      start++
+    }
+    if (start < rawEnd) {
+      const c = stdout.charCodeAt(start)
+      if (c < 0x20 || c >= 0xa0) {
+        start = skipWhitespace(stdout, start, rawEnd)
+      }
+    }
+    const end =
+      rawEnd > start && stdout.charCodeAt(rawEnd - 1) > 0x20 && stdout.charCodeAt(rawEnd - 1) < 0xa0
+        ? rawEnd
+        : trimEndWhitespace(stdout, start, rawEnd)
+    pos = lineEnd + 1
+    if (start >= end) {
       continue
     }
-    if (/^PID\s+PPID\s+PGID\s+TPGID\s+STAT\s+COMMAND$/i.test(line)) {
+    const first = stdout.charCodeAt(start)
+    if ((first === 0x50 || first === 0x70) && isStrictHeaderLine(stdout, start, end)) {
       continue
     }
-    const macStartMatch = line.match(
-      /^(\d+)\s+(\d+)\s+(-?\d+)\s+(-?\d+)\s+(\S+)\s+(\S+)\s+(\S+\s+\S+\s+\d{1,2}\s+\S+\s+\d{4})\s+(.+)$/
-    )
-    const numericMatch = macStartMatch
-      ? null
-      : line.match(/^(\d+)\s+(\d+)\s+(-?\d+)\s+(-?\d+)\s+(\S+)(?:\s+(\S+)\s+(\d+))?\s+(.+)$/)
-    if (!numericMatch && !macStartMatch) {
+
+    cur.p = start
+    const pid = readUnsignedCol(stdout, end, cur)
+    const ppid = readUnsignedCol(stdout, end, cur)
+    const pgid = readSignedCol(stdout, end, cur)
+    const tpgid = readSignedCol(stdout, end, cur)
+    const statStart = cur.p
+    const statEnd = scanNonWhitespace(stdout, statStart, end)
+    const kind =
+      Number.isNaN(pid) ||
+      Number.isNaN(ppid) ||
+      Number.isNaN(pgid) ||
+      Number.isNaN(tpgid) ||
+      statEnd <= statStart
+        ? 0
+        : scanTailAfterStat(stdout, statEnd, end, termMask, true, cur)
+    if (kind === 0) {
       throw new ProcessTableCaptureError('malformed_row')
     }
-    const match = numericMatch ?? macStartMatch!
-    const pid = Number(match[1])
-    const ppid = Number(match[2])
-    const pgid = Number(match[3])
-    const tpgid = Number(match[4])
+
     if (
-      !Number.isSafeInteger(pid) ||
-      pid <= 0 ||
-      !Number.isSafeInteger(ppid) ||
-      ppid < 0 ||
-      !Number.isSafeInteger(pgid) ||
-      pgid < 0 ||
-      !Number.isSafeInteger(tpgid) ||
-      (tpgid < 0 && tpgid !== -1) ||
-      (match[8] ?? match[6]).length === 0
+      !(pid >= 1 && pid <= MAX_SAFE) ||
+      !(ppid >= 0 && ppid <= MAX_SAFE) ||
+      !(pgid >= 0 && pgid <= MAX_SAFE) ||
+      !(tpgid >= -1 && tpgid <= MAX_SAFE)
     ) {
       throw new ProcessTableCaptureError('invalid_numeric_field')
     }
-    rows.push({
-      pid,
-      ppid,
-      pgid,
-      tpgid,
-      stat: match[5],
-      ...(numericMatch && match[7] !== undefined
-        ? { tty: match[6], startTime: match[7] }
-        : macStartMatch
-          ? { tty: match[6], startTime: match[7] }
-          : {}),
-      command: numericMatch ? (match[8] ?? match[6]) : match[8]
-    })
+
+    if (kind === 2) {
+      rows.push({
+        pid,
+        ppid,
+        pgid,
+        tpgid,
+        stat: stdout.slice(statStart, statEnd),
+        tty: stdout.slice(cur.ttyStart, cur.ttyEnd),
+        startTime: stdout.slice(cur.startStart, cur.startEnd),
+        command: stdout.slice(cur.cmdStart, end)
+      })
+    } else {
+      rows.push({
+        pid,
+        ppid,
+        pgid,
+        tpgid,
+        stat: stdout.slice(statStart, statEnd),
+        command: stdout.slice(cur.cmdStart, end)
+      })
+    }
   }
   if (rows.length === 0) {
     throw new ProcessTableCaptureError('empty_capture')

@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises'
 import { monotonicNow } from '../../concurrency/deadline-settle-notifier'
 import { PS_TIMEOUT_MS, assertWholeCapture, captureProcessTable } from './process-table-ps-capture'
 import { captureDarwinProcessTable } from '../darwin/darwin-process-table-capture'
+import { scanNonWhitespace, skipWhitespace } from './process-table-scan'
 import {
   PS_ARGS,
   ProcessTableCaptureError,
@@ -99,11 +100,20 @@ export function parseLinuxProcStatStartTime(stat: string): string | null {
   if (closingParen === -1) {
     return null
   }
-  const tail = stat
-    .slice(closingParen + 1)
-    .trim()
-    .split(/\s+/)
-  return tail[19] || null
+  const len = stat.length
+  let pos = skipWhitespace(stat, closingParen + 1, len)
+  for (let field = 0; field < 19; field++) {
+    if (pos >= len) {
+      return null
+    }
+    const tokenEnd = scanNonWhitespace(stat, pos, len)
+    pos = skipWhitespace(stat, tokenEnd, len)
+  }
+  if (pos >= len) {
+    return null
+  }
+  const tokenEnd = scanNonWhitespace(stat, pos, len)
+  return tokenEnd > pos ? stat.slice(pos, tokenEnd) : null
 }
 
 /** Read Linux's stable PID start-time ticks without spawning another process. */

@@ -10,6 +10,10 @@ import {
   runPsInProcess
 } from '#shared/process-observation/darwin/libproc-process-table'
 import {
+  skipWhitespace,
+  trimEndWhitespace
+} from '#shared/process-observation/tables/process-table-scan'
+import {
   parseShellForegroundRows,
   type ProcessTableRow
 } from '#shared/process-observation/tables/process-table-snapshot'
@@ -70,8 +74,38 @@ export async function readTerminalPs(
 }
 
 export function normalizePtyTty(tty: string): string | null {
-  const value = tty.trim().replace(/^\/dev\//, '')
-  return /^[a-zA-Z0-9_/-]+$/.test(value) && !['-', 'console'].includes(value) ? value : null
+  const rawStart = skipWhitespace(tty, 0, tty.length)
+  const end = trimEndWhitespace(tty, rawStart, tty.length)
+  if (rawStart >= end) {
+    return null
+  }
+  const start =
+    end - rawStart >= 5 &&
+    tty.charCodeAt(rawStart) === 0x2f &&
+    tty.charCodeAt(rawStart + 1) === 0x64 &&
+    tty.charCodeAt(rawStart + 2) === 0x65 &&
+    tty.charCodeAt(rawStart + 3) === 0x76 &&
+    tty.charCodeAt(rawStart + 4) === 0x2f
+      ? rawStart + 5
+      : rawStart
+  if (start >= end) {
+    return null
+  }
+  for (let i = start; i < end; i++) {
+    const c = tty.charCodeAt(i)
+    if (!(
+      (c >= 0x61 && c <= 0x7a) ||
+      (c >= 0x41 && c <= 0x5a) ||
+      (c >= 0x30 && c <= 0x39) ||
+      c === 0x5f ||
+      c === 0x2f ||
+      c === 0x2d
+    )) {
+      return null
+    }
+  }
+  const value = start === 0 && end === tty.length ? tty : tty.slice(start, end)
+  return value !== '-' && value !== 'console' ? value : null
 }
 
 // Keyed by snapshot array identity, so every new capture regroups even when a TTY name is reused.
