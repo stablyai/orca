@@ -10,6 +10,8 @@ import { setSavedServerDesktopRetirement } from '../runtime/environments/saved-r
 import { onRuntimeEnvironmentStatusPublished } from '../runtime/environments/status/runtime-environment-status-owner'
 import { trackRuntimeEnvironmentVerifiedTransitions } from '../runtime/environments/status/runtime-environment-verified-transitions'
 
+export { executionHostPushCoverage } from '../notifications/execution-host-push-coverage'
+
 export function onEnvironmentVerified(listener: (environmentId: string) => void): () => void {
   return onRuntimeEnvironmentStatusPublished(trackRuntimeEnvironmentVerifiedTransitions(listener))
 }

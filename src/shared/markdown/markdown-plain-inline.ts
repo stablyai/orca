@@ -1,3 +1,4 @@
+import { maskQuotedGlobMarks } from './markdown-glob-stars'
 import {
   classifyDelimiter,
   execAt,
@@ -213,6 +214,7 @@ function inlineTokens(
       break
     }
   }
+  const markup = maskQuotedGlobMarks(source)
   const tokens: InlineToken[] = []
   let literalStart = 0
   let literalEnd = 0
@@ -341,7 +343,7 @@ function inlineTokens(
         continue
       }
     }
-    if (ch === '*' || ch === '_' || ch === '~') {
+    if ((ch === '*' || ch === '_' || ch === '~') && markup[index] === ch) {
       index = pushDelimiter(index, ch)
       continue
     }

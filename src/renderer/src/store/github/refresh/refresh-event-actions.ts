@@ -31,7 +31,7 @@ import {
 import {
   shouldClearBranchMismatchedLinkedOpenPR,
   shouldClearDivergedLinkedMergedPR
-} from '../../../../../shared/github/pull-requests/refresh/linked-pr-staleness'
+} from '#shared/github/pull-requests/refresh/linked-pr-staleness'
 
 export const createRefreshEventActions = (
   set: AppStoreSet,

@@ -1,9 +1,9 @@
 // A paired host's server switches, written one at a time per host and server. While writes are on
 // their way the last choice shows over any read; the shared read is changed only by a write the host
 // saved, so a failed one (the host offline, say) falls back to what the host last kept.
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import type { PairedServerListItem } from '../../../../../shared/rpc-contract/paired-server-asks-params'
-import { createListenerSet } from '../../../../../shared/collections/listener-set'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { PairedServerListItem } from '#shared/rpc-contract/paired-server-asks-params'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 type Access = PairedServerListItem['access']
 

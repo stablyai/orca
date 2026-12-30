@@ -1,10 +1,11 @@
-import type { ArtifactListItem } from '../../../../shared/artifacts/artifacts'
-import { isClipboardTextByteLengthOverLimit } from '../../../../shared/clipboard/clipboard-text'
+import type { ArtifactListItem } from '#shared/artifacts/artifacts'
+import { isClipboardTextByteLengthOverLimit } from '#shared/clipboard/clipboard-text'
+import { foldSearchText } from '#shared/locale-lowercase-index'
 import {
   type ComposedSearchQuery,
   includesComposedSearchText,
   toComposedSearchQuery
-} from '../../../../shared/quick-open/quick-open-path-search'
+} from '#shared/quick-open/quick-open-path-search'
 import { artifactName, artifactTypeLabel } from './artifact-display-labels'
 import type { Translate } from '../../i18n/use-translate'
 
@@ -12,15 +13,16 @@ import type { Translate } from '../../i18n/use-translate'
 export const ARTIFACT_LIST_SEARCH_QUERY_MAX_BYTES = 2 * 1024
 
 export function artifactSearchHaystack(item: ArtifactListItem, t?: Translate): string {
-  return [
-    artifactName(item),
-    item.artifact.originalFileName,
-    item.artifact.slug,
-    artifactTypeLabel(item, t)
-  ]
-    .filter((value): value is string => Boolean(value))
-    .join('\n')
-    .toLowerCase()
+  return foldSearchText(
+    [
+      artifactName(item),
+      item.artifact.originalFileName,
+      item.artifact.slug,
+      artifactTypeLabel(item, t)
+    ]
+      .filter((value): value is string => Boolean(value))
+      .join('\n')
+  )
 }
 
 /** Retain at most maxBytes+1 code units for the UTF-8 limit check; discard the rest before storing a multi-MB paste. */
@@ -41,7 +43,7 @@ export function activeArtifactListSearchQuery(
     return null
   }
   const trimmed = rawQuery.trim()
-  return trimmed.length === 0 ? null : toComposedSearchQuery(trimmed)
+  return trimmed.length === 0 ? null : toComposedSearchQuery(foldSearchText(trimmed))
 }
 
 export function filterArtifactsBySearchQuery(

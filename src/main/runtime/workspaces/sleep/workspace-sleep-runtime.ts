@@ -10,6 +10,7 @@ import {
   type VmOperation
 } from './recipe-vm-operations'
 import type { AgentResume } from '../../agent-session/lifecycle/agent-resume-contract'
+import type { ChatHostRuntime } from '../../session-tabs/chat/structured-chat-host-contract'
 import type { TerminalStops } from '../../terminal/stop/terminal-stops-contract'
 import type { EphemeralVmRuntimeRecord } from '../../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
 import { toRuntimeExecutionHostId } from '../../../../shared/execution-host/execution-host'
@@ -37,16 +38,16 @@ import {
   type LifecycleKeyLookups
 } from '../lifecycle/workspace-lifecycle-commands'
 
-export type WorkspaceSleepRuntime = ObservingRuntime & {
-  parts: {
-    catalog: LifecycleKeyLookups
-    workspaces: Pick<
-      RuntimeWorkspacesPart,
-      'notifyWorkspaceSleep' | 'workspaceLifecycle' | 'workspaceSleepPlatform'
-    >
+export type WorkspaceSleepRuntime = ObservingRuntime &
+  ChatHostRuntime & {
+    parts: {
+      catalog: LifecycleKeyLookups
+      workspaces: Pick<
+        RuntimeWorkspacesPart,
+        'notifyWorkspaceSleep' | 'workspaceLifecycle' | 'workspaceSleepPlatform'
+      >
+    }
   }
-  ensureStructuredAgentSessionHost: () => Promise<void>
-}
 
 type WorkspaceSleepParts = {
   restoredPanes: Pick<RestoredPanes, 'ensureRestoredPaneStarted'>
@@ -85,7 +86,11 @@ function needsWindowToast(outcome: WorkspaceSleepOutcome): boolean {
   )
 }
 
-export type LocalSleepRequest = WorkspaceSleepRequest & { workerRelease?: ChatWorkerRelease }
+export type LocalSleepRequest = WorkspaceSleepRequest & {
+  workerRelease?: ChatWorkerRelease
+  /** A WSL move's: also sleep a workspace the lookup misses. */
+  savedIfUnlisted?: boolean
+}
 
 export class WorkspaceSleepCoordinator {
   /** Reopening during sleep prevents subsequent VM suspension. */
@@ -104,7 +109,7 @@ export class WorkspaceSleepCoordinator {
     for (const { worktreeId } of request.targets) {
       this.sleepRequests.noteRequested(worktreeId)
     }
-    return sleepWorkspaces(this.deps(request.workerRelease), this.queue(), request, admit)
+    return sleepWorkspaces(this.deps(request), this.queue(), request, admit)
   }
 
   /** A project move's, outside the queue: a removed workspace may have nothing to look its queue up by. */
@@ -282,16 +287,20 @@ export class WorkspaceSleepCoordinator {
     })
   }
 
-  private deps(workerRelease?: ChatWorkerRelease): WorkspaceSleepDeps {
+  private deps({
+    workerRelease,
+    savedIfUnlisted
+  }: Pick<LocalSleepRequest, 'workerRelease' | 'savedIfUnlisted'> = {}): WorkspaceSleepDeps {
     const { runtime } = this
     const { stops, resume } = this.parts
     const platform = runtime.parts.workspaces.workspaceSleepPlatform
     return {
       notify: (notice) => runtime.parts.workspaces.notifyWorkspaceSleep(notice),
-      sleepOwnTerminals: (id) => stops.sleepTerminalsForWorktree(`id:${id}`, { workerRelease }),
+      sleepOwnTerminals: (id) =>
+        stops.sleepTerminalsForWorktree(`id:${id}`, { workerRelease, savedIfUnlisted }),
       callEnvironment: (environmentId) => environmentCall(platform, environmentId),
       stopOwnChats: async (worktreeId, markAsleep, admit, projectMove) => {
-        await runtime.ensureStructuredAgentSessionHost()
+        await runtime.parts.chatHost.ensureStructuredAgentSessionHost()
         const host = getStructuredAgentSessionHost()
         if (!host) {
           throw new Error('structured_agent_session_host_unavailable')

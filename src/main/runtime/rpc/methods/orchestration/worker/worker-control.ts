@@ -51,7 +51,7 @@ export const ORCHESTRATION_WORKER_CONTROL_METHODS = [
     callers: { phone: 'refused', teammate: 'refused' },
     params: WorkerDispatchParams,
     handler: async (params, { runtime }) => {
-      const db = runtime.getOrchestrationDb()
+      const db = runtime.parts.orchestration.getOrchestrationDb()
       const dispatch = db.dispatches.getDispatchContextById(params.dispatch)
       let worker = db.workerDispatches.getWorkerDispatch(params.dispatch)
       if (!dispatch) {
@@ -78,7 +78,7 @@ export const ORCHESTRATION_WORKER_CONTROL_METHODS = [
       } else if (
         worker.state === 'stopping' &&
         worker.runtime_epoch &&
-        worker.runtime_epoch !== runtime.getRuntimeId()
+        worker.runtime_epoch !== runtime.parts.host.getRuntimeId()
       ) {
         worker = db.workerStops.markWorkerStopUnknown(
           params.dispatch,
@@ -110,7 +110,7 @@ export const ORCHESTRATION_WORKER_CONTROL_METHODS = [
     callers: { phone: 'refused', teammate: 'refused' },
     params: WorkerReadParams,
     handler: async (params, { runtime }) => {
-      const db = runtime.getOrchestrationDb()
+      const db = runtime.parts.orchestration.getOrchestrationDb()
       const dispatch = db.dispatches.getDispatchContextById(params.dispatch)
       const worker = db.workerDispatches.getWorkerDispatch(params.dispatch)
       // A start that never ran in a terminal has only its failure, on any host.
@@ -156,7 +156,7 @@ export const ORCHESTRATION_WORKER_CONTROL_METHODS = [
     callers: { phone: 'refused', teammate: 'refused' },
     params: WorkerDispatchParams,
     handler: (params, { runtime, orchestrationCaller, orchestrationCompatibilityEvidence }) => {
-      const db = runtime.getOrchestrationDb()
+      const db = runtime.parts.orchestration.getOrchestrationDb()
       // Session identity wins; a terminal-only caller is identified by its launch evidence and pane.
       const caller = orchestrationCaller
         ? { handle: orchestrationCaller.address, paneKey: orchestrationCaller.paneKey }
@@ -164,8 +164,9 @@ export const ORCHESTRATION_WORKER_CONTROL_METHODS = [
           ? {
               handle: orchestrationCompatibilityEvidence.terminalHandle,
               paneKey:
-                runtime.getTerminalPaneKey(orchestrationCompatibilityEvidence.terminalHandle) ??
-                orchestrationCompatibilityEvidence.paneKey
+                runtime.parts.records.getTerminalPaneKey(
+                  orchestrationCompatibilityEvidence.terminalHandle
+                ) ?? orchestrationCompatibilityEvidence.paneKey
             }
           : null
       if (
@@ -184,7 +185,7 @@ export const ORCHESTRATION_WORKER_CONTROL_METHODS = [
       }
       const abandoned = db.workerAbandonment.abandonWorkerDispatch(
         params.dispatch,
-        runtime.getRuntimeId(),
+        runtime.parts.host.getRuntimeId(),
         // Why: only a session caller is verified; terminal env could name anyone.
         orchestrationCaller?.address
       )
@@ -254,7 +255,7 @@ async function readLocalWorkerOutput(
   dispatch: NonNullable<ReturnType<OrchestrationDb['dispatches']['getDispatchContextById']>>,
   worker: ReturnType<OrchestrationDb['workerDispatches']['getWorkerDispatch']>
 ): Promise<OrchestrationWorkerReadResult> {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const terminalHandle = worker?.agent_terminal_handle ?? dispatch.assignee_handle
   if (!terminalHandle) {
     throw new OrchestrationError(

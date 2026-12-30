@@ -4,15 +4,15 @@ import { teammateViewOwner } from '#shared/workspace/identity/teammate-view-owne
 type Binding = { view: string; environmentId: string }
 type View = { args: Binding; selector: string; pending?: Promise<void>; bound?: boolean }
 
-// One active view per document. A stream can retry before the window hears that the core is back.
+// A stream can retry before the window hears that the core is back.
 export function pairedTeammateView(bind: (args: Binding) => Promise<void>) {
-  let current: View | undefined
+  const views = new Map<string, View>()
   const waiting = new Map<string, symbol>()
 
   function ensureBound(view: View): Promise<void> {
     return (view.pending ??= bind(view.args).then(
       () => {
-        if (current !== view) {
+        if (views.get(view.selector) !== view) {
           throw new Error('Teammate view disconnected.')
         }
         view.bound = true
@@ -29,28 +29,34 @@ export function pairedTeammateView(bind: (args: Binding) => Promise<void>) {
       if (!isPersonWorkspaceKey(args.view)) {
         return bind(args)
       }
-      current = {
+      const view = {
         args: { view: args.view, environmentId: args.environmentId },
         selector: teammateViewOwner(args.view)
       }
-      return ensureBound(current)
+      views.set(view.selector, view)
+      return ensureBound(view)
     },
     disconnected(): void {
-      if (current) {
-        current = { args: current.args, selector: current.selector }
+      for (const [selector, view] of views) {
+        views.set(selector, { args: view.args, selector })
       }
     },
-    restore(active: string | null): void {
-      if (current && current.args.view === active) {
-        void ensureBound(current).catch(() => {})
+    release(view: string): void {
+      if (isPersonWorkspaceKey(view)) {
+        views.delete(teammateViewOwner(view))
+      }
+    },
+    restore(): void {
+      for (const view of views.values()) {
+        void ensureBound(view).catch(() => {})
       }
     },
     cancel(id: string): boolean {
       return waiting.delete(id)
     },
     pending(selector: string) {
-      const view = current
-      if (!view || view.selector !== selector || view.bound) {
+      const view = views.get(selector)
+      if (!view || view.bound) {
         return null
       }
       return async <T>(send: () => Promise<T>, subscriptionId?: string): Promise<T> => {
@@ -63,7 +69,10 @@ export function pairedTeammateView(bind: (args: Binding) => Promise<void>) {
         }
         try {
           await ensureBound(view)
-          if (current !== view || (subscriptionId && waiting.get(subscriptionId) !== token)) {
+          if (
+            views.get(view.selector) !== view ||
+            (subscriptionId && waiting.get(subscriptionId) !== token)
+          ) {
             throw new Error('Teammate view disconnected.')
           }
         } finally {

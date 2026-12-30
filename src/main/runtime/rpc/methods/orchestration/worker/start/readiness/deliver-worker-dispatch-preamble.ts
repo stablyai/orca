@@ -28,6 +28,7 @@ import type { AgentPromptExpectedBinding } from '../../../../../../terminal/inpu
 import { mayWorkerTakeBrief } from '../../../../../../orchestration/db/worker-dispatch/worker-awaiting-agent-stage'
 import { sendStructuredWorkerPreamble } from '../../../structured-workers/orchestration-structured-worker-session'
 import { chatAssigneeOf } from '../../../chat-assignee-admission'
+import { nameStartedCodexChatWorker } from '../../codex-worker-thread'
 import { OrchestrationError } from '../../../../../../orchestration/orchestration-error'
 import { sendChatTask, type ChatTaskDelivery } from '../../../chat-task-delivery'
 import { dispatchTaskSource } from '../../../../../../orchestration/coordinator/dispatch/dispatch-task-source'
@@ -81,7 +82,8 @@ export async function deliverWorkerDispatchPreamble(args: {
   const preamble = buildDispatchPreamble({
     configured: args.configured,
     // Only depth gates nesting; resolve structured callers' workspace so they can dispatch like PTY workers.
-    canDispatchSubWorkers: args.dispatchDepth < runtime.getNestedWorkerMaxDepth(),
+    canDispatchSubWorkers:
+      args.dispatchDepth < runtime.parts.orchestration.getNestedWorkerMaxDepth(),
     taskId: args.taskId,
     dispatchId: args.dispatchId,
     taskSpec: args.taskSpec,
@@ -124,6 +126,9 @@ export async function deliverWorkerDispatchPreamble(args: {
       from: workerTaskSource(args),
       ...(args.readinessTimeoutMs === undefined ? {} : { budgetMs: args.readinessTimeoutMs })
     })
+    if (structuredSession.identity.agent === 'codex') {
+      void nameStartedCodexChatWorker(args.db, args.dispatchId)
+    }
     return {
       structuredTurnStart:
         delivery === 'accepted'
@@ -164,7 +169,7 @@ export async function deliverWorkerDispatchPreamble(args: {
           args.dispatchId,
           cliTarget,
           args.devMode,
-          runtime
+          runtime.parts.host
         ),
         operationId: args.requestId
       }

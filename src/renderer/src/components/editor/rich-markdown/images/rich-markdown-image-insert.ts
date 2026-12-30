@@ -3,6 +3,11 @@ import { dirname, basename } from '@/lib/path'
 import { getConnectionId } from '@/lib/workspace/ownership/connection-context'
 import { useAppStore } from '@/store/index'
 import { importExternalPathsToRuntime } from '@/runtime/files/imports/runtime-file-import-client'
+import { importBrowserFileToRuntime } from '@/runtime/files/imports/browser-file-import'
+import {
+  readBrowserAttachmentFile,
+  releaseBrowserAttachmentFiles
+} from '@/lib/files/drop/browser-attachment-files'
 import {
   acquireEditorFileOperation,
   getEditorFileOperationContext
@@ -11,7 +16,7 @@ import { editorTabDocumentFolderAccess } from '@/lib/files/access/local-file-acc
 import { requireRuntimeTargetForFileOwner } from '@/lib/files/access/file-owner-runtime-target'
 import { captureDirectSshMutationExpectation } from '@/runtime/hosts/ssh/ssh-mutation-expectation'
 import { translate } from '@/i18n/i18n'
-import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { buildRichMarkdownImageInsertContent } from './rich-markdown-image-insert-content'
 import { showRichMarkdownImageInsertionCanceled } from './rich-markdown-image-insertion-feedback'
 import { richMarkdownClipboardInsertionOrderKey } from '../clipboard/rich-markdown-clipboard-insertion-order'
@@ -22,7 +27,7 @@ import {
 import type { Editor } from '@tiptap/react'
 import type { RichMarkdownImageInsertionRange } from './rich-markdown-image-insertion-target'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
-import type { LocalFileAccess } from '../../../../../../shared/file-access/local-file-access'
+import type { LocalFileAccess } from '#shared/file-access/local-file-access'
 import { stripIpcInvokeWrapper } from '@/runtime/errors/ipc-invoke-wrapper'
 
 export type RichMarkdownImageInsertArgs = {
@@ -38,7 +43,7 @@ export type RichMarkdownImageImportDestination = {
   context: RuntimeFileOperationArgs
   destinationDir: string
   access: LocalFileAccess | undefined
-  assertCurrent?: () => void
+  assertCurrent?: (provenRuntimeId?: string) => void
 }
 
 /** Resolves where image bytes for this note are saved; null after reporting a missing worktree path. */
@@ -117,6 +122,10 @@ export async function insertRichMarkdownImageFromPath({
   getInsertionRange
 }: RichMarkdownImageInsertArgs): Promise<void> {
   try {
+    if (!getInsertionRange()) {
+      showRichMarkdownImageInsertionCanceled()
+      return
+    }
     const destination = captureRichMarkdownImageImportDestination({
       filePath,
       worktreeId,
@@ -126,18 +135,9 @@ export async function insertRichMarkdownImageFromPath({
       return
     }
     destination.assertCurrent?.()
-    const { results } = await importExternalPathsToRuntime(
-      destination.context,
-      [sourcePath],
-      destination.destinationDir,
-      {
-        access: destination.access,
-        ...(destination.assertCurrent ? { assertCurrent: destination.assertCurrent } : {})
-      }
-    )
+    const destPath = await importImageBesideNote(sourcePath, destination)
     destination.assertCurrent?.()
-    const imported = results.find((result) => result.status === 'imported')
-    if (!imported) {
+    if (!destPath) {
       toast.error(
         translate('auto.components.editor.useLocalImagePick.175cb8b8ce', 'Failed to insert image.')
       )
@@ -150,7 +150,7 @@ export async function insertRichMarkdownImageFromPath({
       return
     }
 
-    const imageSrc = encodeMarkdownImageBasename(imported.destPath)
+    const imageSrc = encodeMarkdownImageBasename(destPath)
     const selection = editor.state.selection
     const cellSelection = range.cellSelection
     const selectionStillAtTarget = cellSelection
@@ -185,7 +185,24 @@ export async function insertRichMarkdownImageFromPath({
         translate('auto.components.editor.useLocalImagePick.175cb8b8ce', 'Failed to insert image.')
       )
     )
+  } finally {
+    releaseBrowserAttachmentFiles([sourcePath])
   }
+}
+
+async function importImageBesideNote(
+  sourcePath: string,
+  { context, destinationDir, access, assertCurrent }: RichMarkdownImageImportDestination
+): Promise<string | undefined> {
+  const browserFile = readBrowserAttachmentFile(sourcePath)
+  if (browserFile) {
+    return importBrowserFileToRuntime(context, browserFile, destinationDir, assertCurrent)
+  }
+  const { results } = await importExternalPathsToRuntime(context, [sourcePath], destinationDir, {
+    access,
+    ...(assertCurrent ? { assertCurrent } : {})
+  })
+  return results.find((result) => result.status === 'imported')?.destPath
 }
 
 export function encodeMarkdownImageBasename(destPath: string): string {

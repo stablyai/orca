@@ -2,7 +2,7 @@ import { useCallback, useSyncExternalStore } from 'react'
 import {
   applySleepingMailChange,
   type SleepingMailChange
-} from '../../../shared/workspace/lifecycle/sleeping-mail-change'
+} from '#shared/workspace/lifecycle/sleeping-mail-change'
 import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 const worktrees = new Set<string>()

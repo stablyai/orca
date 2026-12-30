@@ -202,6 +202,8 @@ export async function prepareCodexSessionDelete(
     }
     return
   }
+  // Interrupt or unsubscribe can remove a command's shell before stdin closes.
+  await session.connection.captureBeforeDelete?.()
   await stopCodexDedicatedSubtree({
     connection: session.connection,
     rootThreadIds: roots,

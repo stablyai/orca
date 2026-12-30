@@ -5,10 +5,10 @@
 import { posix } from 'node:path'
 import { setImmediate } from 'node:timers/promises'
 import { runProcess } from '@orca/process-host'
-import { buildPosixStdoutFence } from '../../../shared/shell/launch/posix-stdout-fence'
-import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
+import { buildPosixStdoutFence } from '#shared/shell/launch/posix-stdout-fence'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
 import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
-import { buildWslExecArgs } from '../../../shared/shell/wsl/wsl-login-shell-command'
+import { buildWslExecArgs } from '#shared/shell/wsl/wsl-login-shell-command'
 import {
   NATIVE_FILE_DROP_MAX_PATHS,
   validateNativeFileDropPaths
@@ -19,7 +19,7 @@ import {
   toWindowsWslDrivePath,
   toWindowsWslNameChars,
   wslUncPathToLinux
-} from '../../../shared/file-access/wsl-paths'
+} from '#shared/file-access/wsl-paths'
 import {
   decodeMountInfoField,
   parseWindowsDriveMountInfoWithNested,

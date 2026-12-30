@@ -41,7 +41,11 @@ export function mobileMarkdownWorkspaceFile(folder: string, path: string): strin
   return relativePathInsideRoot(root, target) || null
 }
 
-export function mobileMarkdownFileLink(params: MobileFilePreviewRouteParams, pathText: string) {
+export function mobileMarkdownFileLink(
+  params: MobileFilePreviewRouteParams,
+  pathText: string,
+  anchor?: string
+) {
   if (params.source === 'terminalArtifact' || !params.relativePath) {
     return null
   }
@@ -58,6 +62,7 @@ export function mobileMarkdownFileLink(params: MobileFilePreviewRouteParams, pat
     relativePath,
     ...(params.confined ? { confined: params.confined } : {}),
     ...(line !== null ? { line: String(line) } : {}),
+    ...(line === null && anchor ? { anchor } : {}),
     ...(column !== null ? { column: String(column) } : {})
   })
 }

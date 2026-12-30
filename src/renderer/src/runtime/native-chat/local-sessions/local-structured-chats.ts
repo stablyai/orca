@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
-import type { NativeChatDefaultSettings } from '../../../../../shared/agent-launch/choices/structured-native-chat-launch-route'
+import type { NativeChatDefaultSettings } from '#shared/agent-launch/choices/structured-native-chat-launch-route'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { restoreLocalStructuredSessionTabsOnce } from '../../local-structured-session-tabs-sync/inventory-refresh'
@@ -66,15 +67,18 @@ export function useLocalStructuredAgentSessionsHeld(): boolean {
   )
 }
 
-type StructuredChatSettings = NativeChatDefaultSettings | null
+type StructuredChatSettings =
+  | (NativeChatDefaultSettings & Partial<Pick<GlobalSettings, 'customAcpAgents'>>)
+  | null
 
-/** Either the default or an explicit exception can open new chats. */
+/** Either the default, an explicit exception, or a configured custom ACP agent can open new chats. */
 export function newAgentLaunchesMayOpenChats(
   settings: StructuredChatSettings | undefined
 ): boolean {
   return (
     settings?.agentDefaultSurface === 'chat' ||
-    Object.values(settings?.nativeChatProviders ?? {}).some((on) => on === true)
+    Object.values(settings?.nativeChatProviders ?? {}).some((on) => on === true) ||
+    (settings?.customAcpAgents?.length ?? 0) > 0
   )
 }
 

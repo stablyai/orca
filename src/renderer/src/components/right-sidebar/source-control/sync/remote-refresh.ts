@@ -3,10 +3,7 @@ import {
   isSyncPushStageError,
   resolveRemoteOperationErrorMessage
 } from '@/lib/source-control/remote/source-control-remote-error'
-import type {
-  GitConflictOperation,
-  GitUpstreamStatus
-} from '../../../../../../shared/git/status/git-status-types'
+import type { GitConflictOperation, GitUpstreamStatus } from '#shared/git/status/git-status-types'
 import type { SourceControlActionError } from './action-error'
 import type { RemoteOpKind } from '@/lib/source-control/actions/source-control-primary-action-types'
 

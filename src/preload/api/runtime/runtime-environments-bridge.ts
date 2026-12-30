@@ -141,7 +141,9 @@ export const runtimeEnvironmentsApi = {
   }): Promise<VerifyAndAddRuntimeEnvironmentResult> =>
     ipcRenderer.invoke('runtimeEnvironments:repairFromPairingCode', args),
   bindTeammateView: pairedView?.open ?? bindTeammateView,
-  ...(pairedView ? { restoreTeammateView: pairedView.restore } : {}),
+  ...(pairedView
+    ? { restoreTeammateViews: pairedView.restore, releaseTeammateView: pairedView.release }
+    : {}),
   resolve: (args: { selector: string }): Promise<PublicKnownRuntimeEnvironment> =>
     ipcRenderer.invoke('runtimeEnvironments:resolve', args),
   remove: (args: { selector: string }): Promise<RuntimeEnvironmentRemoval> =>
@@ -212,6 +214,7 @@ export const runtimeEnvironmentsApi = {
     params?: unknown
     timeoutMs?: number
     responseTimeoutMs?: number
+    chatImage?: boolean
     expectedEnvironmentPairingRevision?: number
     expectedEnvironmentRuntimeId?: string
     background?: boolean

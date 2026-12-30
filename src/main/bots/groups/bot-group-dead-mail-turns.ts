@@ -71,7 +71,7 @@ async function settle(
   // answered: while it holds the id, or a retry of the same mail here, admission may be under way.
   // Unread mail not marked delivered is still owed: a refused attempt parks it for the chat's next
   // edge, and the line follows the next attempt. Lines saved before they were keyed by mail name none.
-  const db = groups.runtime.getOrchestrationDb()
+  const db = groups.runtime.parts.orchestration.getOrchestrationDb()
   const mailIds = lineMailIds(messageId, turn.sessionId)
   if (
     db.structuredMailSends.holdsStructuredMailSendOperation(turn.sessionId, turn.operationId) ||

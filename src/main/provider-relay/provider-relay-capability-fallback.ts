@@ -34,15 +34,11 @@ export function traceProviderRelayCapabilityFallback(
   )
 }
 
-/** Records once per reason that a chat launched direct although its daemon may relay; null. */
+/** Records why a chat did not launch under its daemon; null. */
 export function traceProviderRelayLaunchFallback(reason: string, detail?: unknown): null {
-  if (traced.has(reason)) {
-    return null
-  }
-  traced.add(reason)
   const message =
     detail instanceof Error ? detail.message : detail === undefined ? '' : String(detail)
   startSpan('provider-relay.launch-fallback', { attributes: { reason, detail: message } }).end()
-  console.warn(`[provider-relay] chat launches direct: ${reason}${message ? ` (${message})` : ''}`)
+  console.warn(`[provider-relay] chat not relayed: ${reason}${message ? ` (${message})` : ''}`)
   return null
 }

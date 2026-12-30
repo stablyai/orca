@@ -1,6 +1,6 @@
 import React from 'react'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
-import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
+import { useLatchedOpen } from '@/hooks/use-latched-open'
 import { useTranslate } from '@/i18n/use-translate'
 import { getRepoHostIdentity } from '#shared/repository/repo-host-identity'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
