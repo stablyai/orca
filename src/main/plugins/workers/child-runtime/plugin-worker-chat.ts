@@ -18,6 +18,7 @@ import {
   chatStatusSchema,
   readChatConnected,
   readChatIncoming,
+  readChatPress,
   readChatSendResult,
   type ChatOptionalCall,
   type ChatStatus
@@ -111,6 +112,9 @@ export function createPluginWorkerChat(
         // A refusal the plugin does not look at must not end its process.
         done.catch(() => undefined)
         return done
+      },
+      async pressed(press: unknown): Promise<unknown> {
+        return hostCall(CHAT_HOST_METHODS.pressed, { connection, press: readChatPress(press) })
       },
       // Never rejects: plugins report a lost connection without waiting, also while it closes.
       async status(value: unknown): Promise<void> {

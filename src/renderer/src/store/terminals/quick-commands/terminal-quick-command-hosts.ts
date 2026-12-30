@@ -113,6 +113,7 @@ async function mutateRemoteCommands(
         { timeoutMs: 15_000 }
       )
       const commands = readCommands(result)
+      succeeded = true
       if (getRuntimeEnvironmentConnectionGeneration(environmentId) !== connectionGeneration) {
         return
       }
@@ -125,11 +126,7 @@ async function mutateRemoteCommands(
         ready: true,
         supported: true
       }))
-      succeeded = true
     } catch (error) {
-      if (getRuntimeEnvironmentConnectionGeneration(environmentId) !== connectionGeneration) {
-        return
-      }
       const message =
         error instanceof Error
           ? error.message
@@ -137,14 +134,16 @@ async function mutateRemoteCommands(
               'auto.store.slices.terminalQuickCommandHosts.saveFailed',
               'Failed to save quick command.'
             )
-      updateEntry(set, environmentId, (current) => ({
-        commands: current?.commands ?? [],
-        connectionGeneration,
-        error: message,
-        loading: false,
-        ready: current?.ready ?? false,
-        supported: current?.supported ?? null
-      }))
+      if (getRuntimeEnvironmentConnectionGeneration(environmentId) === connectionGeneration) {
+        updateEntry(set, environmentId, (current) => ({
+          commands: current?.commands ?? [],
+          connectionGeneration,
+          error: message,
+          loading: false,
+          ready: current?.ready ?? false,
+          supported: current?.supported ?? null
+        }))
+      }
       toast.error(
         translate(
           'auto.store.slices.terminal.quick.command.hosts.5b7d781d67',
