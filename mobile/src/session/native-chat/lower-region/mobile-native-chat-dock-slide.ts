@@ -17,7 +17,14 @@ const TUCK = 28
 const SHADOW = 24
 const SCROLLED_TO = 'data-scrolled-to'
 
-type Part = { top: number; left: number; width: number; height: number; copy: Node }
+type Part = {
+  top: number
+  left: number
+  width: number
+  height: number
+  opacity: string
+  copy: Node
+}
 type Dock = { body: HTMLElement; view: HTMLElement; content: HTMLElement }
 export type MobileNativeChatDockMark = {
   edge: number
@@ -57,6 +64,11 @@ function copyOf(part: HTMLElement): Node {
   return copy
 }
 
+function partAt(part: HTMLElement, copy: Node): Part {
+  const { top, left, width, height } = part.getBoundingClientRect()
+  return { top, left, width, height, opacity: getComputedStyle(part).opacity, copy }
+}
+
 const moves = (from: number, to: number): Keyframe[] =>
   [from, to].map((y) => ({ transform: `translateY(${y}px)` }))
 
@@ -68,12 +80,14 @@ export function createMobileNativeChatDockSlide(markRows: () => unknown) {
   let motions: Animation[] = []
   /** How far below its place the dock's edge started, and the motion that brings it there. */
   let rise: { from: number; motion: Animation } | null = null
+  let leaving: HTMLElement[] = []
   let undo: (() => void)[] = []
 
   const stop = (): void => {
     motions.forEach((motion) => motion.cancel())
     motions = []
     rise = null
+    leaving = []
     undo.forEach((step) => step())
     undo = []
   }
@@ -85,7 +99,12 @@ export function createMobileNativeChatDockSlide(markRows: () => unknown) {
   }
 
   /** Draws a part as it was, under the dock, going down `by` and no lower than `floor`. */
-  const drawLeaving = (layer: HTMLElement, { copy, ...was }: Part, floor: number, by: number) => {
+  const drawLeaving = (
+    layer: HTMLElement,
+    { copy, opacity, ...was }: Part,
+    floor: number,
+    by: number
+  ) => {
     if (!(copy instanceof HTMLElement)) {
       return
     }
@@ -108,6 +127,7 @@ export function createMobileNativeChatDockSlide(markRows: () => unknown) {
     })
     clip.append(copy)
     layer.append(clip)
+    leaving.push(copy)
     undo.push(() => clip.remove())
     copy.querySelectorAll(`[${SCROLLED_TO}]`).forEach((node) => {
       node.scrollTop = Number(node.getAttribute(SCROLLED_TO))
@@ -115,7 +135,7 @@ export function createMobileNativeChatDockSlide(markRows: () => unknown) {
     const slides = by > 0
     // Solid while it covers the rows it uncovers, so their words never mix.
     const fade = slides ? { ...FADE, delay: SLIDE.duration - FADE.duration } : FADE_OUT
-    play(copy, [{ opacity: 1 }, { opacity: 0 }], { ...fade, fill: 'forwards' })
+    play(copy, [{ opacity }, { opacity: 0 }], { ...fade, fill: 'both' })
     if (slides) {
       play(copy, moves(0, by), { ...SLIDE, fill: 'forwards' })
     }
@@ -152,12 +172,11 @@ export function createMobileNativeChatDockSlide(markRows: () => unknown) {
       const scroller = rows instanceof Node ? rows : null
       return {
         edge: dock.view.getBoundingClientRect().top + (rise?.from ?? 0) * (1 - risen),
-        parts: new Map(
-          partsOf(dock).map((part) => {
-            const { top, left, width, height } = part.getBoundingClientRect()
-            return [part, { top, left, width, height, copy: copyOf(part) }]
-          })
-        ),
+        // What is still on its way out goes on from where it is.
+        parts: new Map([
+          ...partsOf(dock).map((part) => [part, partAt(part, copyOf(part))] as const),
+          ...leaving.map((copy) => [copy, partAt(copy, copy)] as const)
+        ]),
         floats: new Map(
           Array.from(dock.body.children)
             .filter((part) => !part.contains(scroller))
