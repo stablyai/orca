@@ -72,8 +72,9 @@ type Hooks = {
 }
 const [noop, barrier, sp] = [() => {}, () => Promise.withResolvers<void>(), vi.spyOn]
 const [eq, seq] = [(a: unknown, b: unknown) => expect(a).toEqual(b), (...a: unknown[]) => void a]
-const [ls, cfg] = [lm.remoteRuntimeE2EEV2HostLatchStore, lm.configureRemoteRuntimeE2EEV2HostLatch]
+const { configureRemoteRuntimeE2EEV2HostLatch, remoteRuntimeE2EEV2HostLatchStore: ls } = lm
 const [mkHs, v2] = [framing.createRemoteRuntimeClientHandshake, 'status.ping over v2']
+const createRemoteRuntimeClientHandshake = mkHs
 const latch = (h: TestHost) => ls().latch(h.connection.hostPublicKeyB64)
 const fail = (p: unknown, re?: string | RegExp) => expect(p).rejects.toThrow(re)
 const [subCb, cleanups] = [{ onResponse: noop, onError: noop }, Array<() => Promise<void> | void>()]
@@ -94,7 +95,8 @@ async function startHost(kind: HostKind, keyPair = nacl.box.keyPair(), hooks?: H
   const authFramings: TestHost['authFramings'] = []
   const capabilities: unknown[] = []
   const requests: string[] = []
-  let [conn1Messages, connectionCount, rejectedCiphersHellos] = [0, 0, 0]
+  let rejectedCiphersHellos = 0
+  let [conn1Messages, connectionCount] = [0, 0]
   const hostCapabilities =
     kind === 'current'
       ? [E2EE_V2_TOKEN_CAPABILITIES_RUNTIME_CAPABILITY, E2EE_V2_AES256GCM_RUNTIME_CAPABILITY]
@@ -215,13 +217,14 @@ function ping(host: TestHost): Promise<unknown> {
 
 beforeEach(() => {
   userDataPath = mkdtempSync(join(tmpdir(), 'orca-e2ee-v2-latch-'))
-  cfg(userDataPath)
+  configureRemoteRuntimeE2EEV2HostLatch(userDataPath)
 })
 
 afterEach(async () => {
   await (vi.restoreAllMocks(), vi.useRealTimers(), Promise.all(cleanups.splice(0).map((f) => f())))
   await Promise.all(openHosts.splice(0).map((host) => host.close()))
-  seq(await ls().flush(true), cfg(null))
+  await ls().flush(true)
+  configureRemoteRuntimeE2EEV2HostLatch(null)
   rmSync(userDataPath, { recursive: true, force: true })
 })
 
@@ -234,7 +237,9 @@ describe('remote runtime client E2EE framing', () => {
 
     expect(host.authFramings).toEqual(['legacy', 'legacy'])
     expect(host.capabilities[0]).toContain('test.capability.v1')
-    expect(mkHs(host.connection.hostPublicKeyB64).framing).toBe('legacy')
+    expect(createRemoteRuntimeClientHandshake(host.connection.hostPublicKeyB64).framing).toBe(
+      'legacy'
+    )
   })
 
   it('retries the first dedicated subscription with XSalsa20 when a rolled-back v2 host rejects cached AES-GCM', async () => {
@@ -333,12 +338,11 @@ describe('remote runtime client E2EE framing', () => {
   })
   it('replaces superseded fallback dials and stops retries/status checks on expiry', async () => {
     for (const mode of ['own', 'sub'] as const) {
-      const [p0, r0, ev] = [barrier(), barrier(), Array<unknown>()]
+      const [p0, r0, ev, f] = [barrier(), barrier(), Array<unknown>(), () => void ev.push(1)]
       const h = await startHost('current', undefined, {
         onHello: (a) => a.connIndex === 1 && !a.hello.publicKeyB64 && (a.ws.close(4001), 1),
         beforeReply: (c, o) => (c === 2 && o === 0 ? (p0.resolve(), r0.promise) : 0)
       })
-      const f = () => void ev.push(1)
       const p = mode === 'own' ? own(h) : sub(h, { onResponse: noop, onError: f, onClose: f })
       const res = (await p0.promise, latch(h), r0.resolve(), await p)
       seq('close' in res && res.close(), eq([ev, h.authFramings], [[], ['v2']]))
@@ -364,7 +368,8 @@ describe('remote runtime client E2EE framing', () => {
     seq(await tOut(own(ownH, 50)), eq(ownH.stats()[1], 1))
   })
   it('persists latch, caches independently, bounds cap, retries errors, routers/backend', async () => {
-    const file = join(userDataPath, lm.REMOTE_RUNTIME_E2EE_V2_HOSTS_FILENAME)
+    const jp = (x: string) => join(userDataPath, x)
+    const file = jp(lm.REMOTE_RUNTIME_E2EE_V2_HOSTS_FILENAME)
     const [dir, wf, fsp] = [file.slice(0, -5), writeFileSync, fs.promises]
     const [oUl, oOp, bs] = [fsp.unlink, fsp.open, (n: number) => Array.from({ length: n }, barrier)]
     type S = lm.NodeE2EEV2HostLatchStore
@@ -416,20 +421,18 @@ describe('remote runtime client E2EE framing', () => {
     seq(await op(w, 'retry-u'), rej('unlink'), await op(w, 'retry-u', 1))
     eq([w.isLatched('retry-u'), has('retry-u'), cor.isLatched('a-0')], [false, true, true])
     await vi.waitFor(() => eq([has('b', lf), has('retry-u')], [false, false]))
-    const [cf, cDir] = [join(userDataPath, 'cap.json'), join(userDataPath, 'cap')]
-    const jC = (n: string) => join(cDir, n)
+    const [cf, cD, jC] = [jp('cap.json'), jp('cap'), (n: string) => join(jp('cap'), n)]
+    const tk = () => new Promise((r) => setImmediate(r))
     const onCl = (h: fs.promises.FileHandle, fn: () => unknown, cl = h.close.bind(h)) =>
       Object.assign(h, { close: () => cl().finally(fn) })
     const stag = async (d: string, stop: boolean, c = 0) => {
       const [r1, g1, r2, g2, gO, d2] = bs(6)
-      const [oR, rS, s] = [fsp.readdir, sp(fsp, 'readdir'), mk(`${d}.json`)]
-      const hold = (h: typeof r1, g: typeof r1) =>
-        rS.mockImplementationOnce((...a) =>
-          Reflect.apply(oR, fsp, a).then(async (r) => (h.resolve(), await g.promise, r))
-        )
+      const [oR, rS, s] = [fsp.readdir.bind(fsp), sp(fsp, 'readdir'), mk(`${d}.json`)]
+      const hold = (h: typeof r1, g: typeof r1, m = rS.mockImplementationOnce.bind(rS)) =>
+        m((...a) => oR(...a).then(async (r) => (h.resolve(), await g.promise, r)))
       seq(hold(r1, g1), hold(r2, g2), s.latch('h-0'), await r1.promise)
       ;[...Array(511)].forEach((_, i) => s.latch(`h-${i + 1}`))
-      await vi.waitFor(() => eq(fN(d), 512)).then(() => new Promise((r) => setImmediate(r)))
+      await vi.waitFor(() => eq(fN(d), 512)).then(tk)
       const oS = sp(fsp, 'open').mockImplementation(async (...a) => {
         const ok = () => ++c === 2 && (oS.mockRestore(), rS.mockRestore(), setImmediate(d2.resolve))
         return onCl((await gO.promise, await oOp(...a)), ok)
@@ -437,48 +440,63 @@ describe('remote runtime client E2EE framing', () => {
       seq(s.latch('h-512'), s.latch('h-513'), g1.resolve(), await r2.promise, gO.resolve())
       return (await d2.promise, await ((f) => (g2.resolve(), f))(s.flush(stop)), fs.readdirSync(d))
     }
-    const [n2, pre] = [(await stag(`${cDir}2`, true)).length, await stag(cDir, false)]
+    const [n2, pre] = [(await stag(`${cD}2`, true)).length, await stag(cD, false)]
     await Promise.all([op(mk(cf), 'h-514'), op(mk(cf), 'h-515')])
-    eq([pre.length, n2, fN(cDir), has('h-514', cf), has('h-515', cf)], [512, 512, 512, true, true])
-    const capS = (wf(jC(pre.find((n) => !fs.existsSync(jC(n)))!), ''), mk(cf))
-    eq([fN(cDir), capS.isLatched('h-514'), capS.isLatched('h-515')], [513, true, true])
-    const [dec] = [sp(Buffer, 'from'), await capS.hydrate(), await capS.flush()]
-    seq(eq(dec.mock.calls.filter((a) => Array.isArray(a[0])).length, 513), dec.mockRestore())
-    eq([fN(cDir), (rej('open'), await op(capS, 'h-516'), fN(cDir))], [512, 512])
-    await vi.waitFor(() => eq([has('h-516', cf), fN(cDir) <= 512], [true, true]))
-    seq(await op(mk(cf), 'h-stop', 2), eq([fN(cDir), has('h-stop', cf)], [512, true]))
+    eq([pre.length, n2, fN(cD), has('h-514', cf), has('h-515', cf)], [512, 512, 512, true, true])
+    const cS = (wf(jC(pre.find((n) => !fs.existsSync(jC(n)))!), ''), mk(cf))
+    eq([fN(cD), cS.isLatched('h-514'), cS.isLatched('h-515')], [513, true, true])
+    const [bf, sT] = [sp(Buffer, 'from'), sp(fsp, 'stat'), await cS.hydrate(), await cS.flush()]
+    eq([bf.mock.calls.filter((a) => Array.isArray(a[0])).length, cn(sT)], [513, 0])
+    eq([(bf.mockRestore(), fN(cD)), (rej('open'), await op(cS, 'h-516'), fN(cD))], [512, 512])
+    await vi.waitFor(() => eq([has('h-516', cf), fN(cD) <= 512], [true, true]))
+    seq(await op(mk(cf), 'h-stop', 2), eq([fN(cD), has('h-stop', cf)], [512, true]))
     const ul1 = (pat: string, run: (p: fs.PathLike) => Promise<void>, s = sp(fsp, 'unlink')) =>
       s.mockImplementation((p) => (String(p).startsWith(pat) ? (s.mockRestore(), run(p)) : oUl(p)))
+    const hUl = (pat: string, [h, g]: ReturnType<typeof bs>) =>
+      ul1(pat, (p) => (h.resolve(), g.promise.then(() => oUl(p))))
     for (const c of ['40me', '10mi', '41mm', '11mq']) {
-      const [t, h, ex, preR] = [+c[0], +c[1], c.slice(2), new Set(fs.readdirSync(cDir))]
+      const [t, h, ex, preR] = [+c[0], +c[1], c.slice(2), new Set(fs.readdirSync(cD))]
       const [kR, [uh, ug, ch, cg, bu]] = [`h-r-${t}-${h}`, bs(5)]
-      const r0 = (await op(mk(cf), kR), fs.readdirSync(cDir).find((n) => !preR.has(n))!)
+      const r0 = (await op(mk(cf), kR), fs.readdirSync(cD).find((n) => !preR.has(n))!)
       const [stem, m, p1, p2] = [r0.split('.')[0], t > 1 ? 4 : 2, mk(cf), mk(cf)]
       const rP = jC(`${stem}.${t > 1 ? 'zzzzzzzzz' : '00000000000001'}-ffffffff.v2`)
       seq(fs.renameSync(jC(r0), rP), fs.utimesSync(rP, m, m), cleanups.push(ug.resolve, cg.resolve))
-      ul1(rP, (p) => (uh.resolve(), ug.promise.then(() => oUl(p))))
-      seq(wf(jC(`${ex}.00000000000002-00000000.v2`), ''), await p1.hydrate(), await uh.promise)
+      seq(hUl(rP, [uh, ug]), wf(jC(`${ex}.00000000000002-00000000.v2`), ''), await p1.hydrate())
       const ut = (p: fs.PathLike) => () => (fs.utimesSync(p, t, t), h && (ch.resolve(), cg.promise))
       sp(fsp, 'open').mockImplementationOnce((p, ...a) => oOp(p, ...a).then((x) => onCl(x, ut(p))))
-      if ((p2.latch(kR), h)) {
+      if ((await uh.promise, p2.latch(kR), h)) {
         ul1((await ch.promise, jC(`${stem}.`)), (p) => oUl(p).finally(bu.resolve))
         seq(await p2.hydrate(), await bu.promise, cg.resolve())
       }
       seq(await p2.flush(), ug.resolve(), await p1.flush())
-      eq([p2.isLatched(kR), has(kR, cf), fN(cDir)], [true, true, 512])
+      eq([p2.isLatched(kR), has(kR, cf), fN(cD)], [true, true, 512])
     }
-    const [wf2, wD] = [join(userDataPath, 'warm.json'), join(userDataPath, 'warm')]
-    const [wA, wB, [wUh, wUg]] = [mk(wf2), mk(wf2), bs(2)]
-    const aF = (await wA.hydrate(), await wB.hydrate(), await op(wA, 'h-w'), fs.readdirSync(wD)[0])
-    const bF = (await op(wB, 'h-w'), fs.readdirSync(wD).find((n) => n !== aF)!)
+    const [wf2, wD, pf, pD] = ['warm.json', 'warm', 'p1.json', 'p1'].map(jp)
+    const [wA, wB, pA, pB, [wUh, wUg, cH, cG, uH, uG]] = [mk(wf2), mk(wf2), mk(pf), mk(pf), bs(6)]
+    const rdA = (await wA.hydrate(), await wB.hydrate(), sp(fsp, 'readdir'))
+    const stepA = (p: Promise<void>, i: number) => p.then(() => op(i % 2 ? wB : wA, `a${i}`))
+    await [...Array(10).keys()].reduce(stepA, Promise.resolve())
+    seq(eq([cn(rdA), has('a9', wf2)], [0, true]), rdA.mockRestore())
+    const aF = (await op(wA, 'h-w'), fs.readdirSync(wD).find((n) => n[0] === 'n')!)
+    const bF = (await op(wB, 'h-w'), fs.readdirSync(wD).find((n) => n[0] === 'n' && n !== aF)!)
+    const [wW, wL] = aF > bF ? [wA, wB] : [wB, wA]
     seq(fs.utimesSync(join(wD, aF), 2, 2), fs.utimesSync(join(wD, bF), 4, 4))
-    ul1(join(wD, `${aF.split('.')[0]}.`), (p) => (wUh.resolve(), wUg.promise.then(() => oUl(p))))
-    seq(cleanups.push(wUg.resolve), await wA.hydrate(), await wUh.promise)
-    seq(await wB.hydrate(), await wB.flush(), wUg.resolve(), await wA.flush())
+    seq(hUl(join(wD, `${aF.split('.')[0]}.`), [wUh, wUg]), cleanups.push(wUg.resolve))
+    seq(await wW.hydrate(), await wUh.promise, await wL.hydrate(), await wL.flush())
     sp(crypto, 'randomBytes').mockImplementationOnce(() => die(eC('EIO')))
-    seq(wA.latch('h-rb'), await wA.flush())
-    eq([has('h-w', wf2), fN(wD), has('h-rb', wf2)], [true, 1, false])
+    seq(wUg.resolve(), await wW.flush(), wA.latch('h-rb'), await wA.flush())
+    eq([has('h-w', wf2), fN(wD), has('h-rb', wf2)], [true, 11, false])
     await vi.waitFor(() => eq(has('h-rb', wf2), true))
+    seq(wf(join(wD, 'a.1ffffffff0bdc0-00000000.v2'), ''), await wA.hydrate(), await op(wA, 'h-m'))
+    const okS = (n: string) => n[1] === '.' || +`0x${n.split('.')[1].slice(0, 14)}` < 2 ** 52
+    seq(await op(mk(wf2), 'h-m2'), cleanups.push(cG.resolve, uG.resolve))
+    eq(['a0', 'h-m', 'h-m2'].every((k) => has(k, wf2)) && fs.readdirSync(wD).every(okS), true)
+    const [dn, hCl] = [sp(Date, 'now').mockReturnValue(17e11), () => (cH.resolve(), cG.promise)]
+    sp(fsp, 'open').mockImplementationOnce((...a) => oOp(...a).then((x) => onCl(x, hCl)))
+    seq(await pA.hydrate(), pA.latch('Y'), await cH.promise, await pB.hydrate())
+    seq(await op(pB, 'Z1'), await op(pB, 'Z2'), await op(pB, 'X'), cG.resolve(), await pA.flush())
+    seq(hUl(pD, [uH, uG]), pB.unlatch('X'), await uH.promise, await op(pA, 'X'), await pA.hydrate())
+    seq(await pA.flush(), uG.resolve(), await pB.flush(), dn.mockRestore(), eq(has('X', pf), true))
     let [fScan, ef, s] = [0, join(userDataPath, 'eio.json'), Array<string>()]
     const uS = (vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }), sp(fsp, 'unlink'))
     const rs = (uS.mockImplementation(async (p) => die((s.push(String(p)), eC('EIO')))), mk(ef))
@@ -511,7 +529,7 @@ describe('remote runtime client E2EE framing', () => {
     const s0 = { ...b, serializedRequest: '{}', requestId: 's1', fail: push, onAuthenticated: noop }
     new SubRouter({ ...s0, callbacks: { onResponse: noop } }).handleFrame(Buffer.from(f), false)
     await vi.waitFor(() => eq([u.length, errs], [0, ['boom', 'boom']]))
-    seq(wf(file, `{"version":1,"hosts":["${key}"]}`), cfg(null))
+    seq(wf(file, `{"version":1,"hosts":["${key}"]}`), configureRemoteRuntimeE2EEV2HostLatch(null))
     let [prev, cO] = [ae.hasAppEnvironment() ? ae.getAppEnvironment() : null, async () => {}]
     cleanups.push(() => cO().finally(() => void (prev && ae.setAppEnvironment(prev))))
     const gp = (n: string) => (n === 'userData' ? userDataPath : tmpdir())
@@ -524,10 +542,10 @@ describe('remote runtime client E2EE framing', () => {
     seq(await fail(act, 'stop'), eq([ls().isLatched(key), mkHs(key).framing], [true, 'v2']))
     const [k2, [oh, og]] = [b64Key(), bs(2)]
     const hO: typeof oOp = (...a) => (oh.resolve(), og.promise.then(() => oOp(...a)))
-    let drd = (cleanups.push(og.resolve), sp(fsp, 'open').mockImplementationOnce(hO), false)
+    let d0 = (cleanups.push(og.resolve), sp(fsp, 'open').mockImplementationOnce(hO), false)
     const runC = () => Promise.all(rc.toReversed().map((c) => c({ failed: false })))
-    const dr = (ls().latch(k2), await oh.promise, runC().then(() => (drd = true)))
-    await new Promise((r) => setImmediate(r))
-    eq([drd, has(k2), (og.resolve(), await dr, drd), has(k2)], [false, false, true, true])
+    const dr = (ls().latch(k2), await oh.promise, runC().then(() => (d0 = true)))
+    const res0 = [(await tk(), d0), has(k2), (og.resolve(), await dr, d0), has(k2)]
+    eq(res0, [false, false, true, true])
   })
 })
