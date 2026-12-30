@@ -151,7 +151,7 @@ export function registerShellHandlers(
       filePath: string,
       ownerHostId: unknown,
       location?: RuntimeFileOpenPosition,
-      options?: { directoryOnly?: boolean }
+      options?: { directoryOnly?: boolean; htmlHash?: unknown }
     ): Promise<boolean> =>
       (await openWithSystemDefault(core, filePath, ownerHostId, false, location, options)) !==
       'failed'

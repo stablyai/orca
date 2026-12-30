@@ -11,8 +11,8 @@ import {
   navigateEditorHistory
 } from '@/lib/editor/navigation/monaco-navigation-history-controller'
 import { useAppStore } from '@/store/index'
-import { keybindingMatchesAction } from '../../../../../shared/keybindings/matching'
-import type { KeybindingActionId } from '../../../../../shared/keybindings/types'
+import { keybindingMatchesAction } from '#shared/keybindings/matching'
+import type { KeybindingActionId } from '#shared/keybindings/types'
 
 function matchesEditorShortcut(actionId: KeybindingActionId, event: KeyboardEvent): boolean {
   return keybindingMatchesAction(

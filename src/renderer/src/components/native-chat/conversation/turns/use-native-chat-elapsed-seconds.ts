@@ -1,6 +1,6 @@
 import { useCallback, useState, useSyncExternalStore } from 'react'
 import { subscribeWholeSeconds } from '@/lib/window-activity/whole-second-clock'
-import { nativeChatElapsedSeconds } from '../../../../../../shared/native-chat/transcript/turns/native-chat-turn-status'
+import { nativeChatElapsedSeconds } from '#shared/native-chat/transcript/turns/native-chat-turn-status'
 
 const NOT_COUNTING = (): (() => void) => () => {}
 

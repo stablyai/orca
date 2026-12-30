@@ -1,4 +1,4 @@
-import { collectAgentTitleEvidence } from '../title/agent-title-evidence'
+import { collectAgentTitleEvidence, type AgentTitleEvidence } from '../title/agent-title-evidence'
 import {
   PANE_AGENT_EVIDENCE_SOURCES,
   type PaneAgentEvidenceSource
@@ -20,7 +20,7 @@ type PaneAgentCoverage = 'covered' | 'uncovered'
 
 /** Host proof uses an opaque PID+start-time incarnation, never just a process name. Missing/ambiguous start identity
  * means uncovered; raw platform tuples stay off the renderer/remote wire. */
-export type ForegroundProcessProof = {
+type ForegroundProcessProof = {
   agent: TerminalAgent
   /** Opaque host-derived PID+start-time token. Compared for equality only, never decoded. */
   processIncarnation: string
@@ -172,132 +172,86 @@ function processEvidenceFromProof(
   return { source: 'process', agent: proof.agent }
 }
 
+/** Evidence stronger than siblings and titles. Rows of a replaced run are included, so they can be reported. */
+function authorityEvidence(
+  input: CanonicalPaneAgentIdentityInput
+): PaneAgentEvidence<TerminalAgent>[] {
+  const evidence: PaneAgentEvidence<TerminalAgent>[] = []
+  const add = (
+    source: PaneAgentEvidenceSource,
+    agent: TerminalAgent | null | undefined,
+    run: PaneAgentRunKey | undefined
+  ): void => {
+    if (agent) {
+      evidence.push({ source, agent, run })
+    }
+  }
+  add(input.hookIsLive ? 'live-hook' : 'completed-hook', input.hookAgent, input.hookRun)
+  add('completed-hook', input.completedHookAgent, input.completedHookRun)
+  const processEvidence = processEvidenceFromProof(input)
+  if (processEvidence) {
+    evidence.push(processEvidence)
+  }
+  add('launch', input.launchAgent, input.launchRun)
+  add('sleeping-session', input.sleepingSessionAgent, input.sleepingRun)
+  return evidence
+}
+
+/** The caller's own answer, for a pane without authority evidence. */
+function uncoveredFallbackIdentity(
+  fallback: { agent: TerminalAgent | null; titleOnly?: boolean },
+  title: AgentTitleEvidence | null
+): CanonicalPaneAgentIdentity {
+  const titleConflicts =
+    title?.reason === 'conflicting-anchored-names' || title?.reason === 'conflicting-vendor-markers'
+  const titleNamesSeveral = title?.reason === 'free-text-only' && title.freeTextNames.length > 1
+  // A legacy title parser may have picked the first of several names; that must not pass as an answer.
+  if (fallback.titleOnly === true && (titleConflicts || titleNamesSeveral)) {
+    return {
+      agent: null,
+      source: null,
+      coverage: 'uncovered',
+      titleOnly: false,
+      ...(titleConflicts ? { ambiguousAt: 'title' as const } : {}),
+      supersededSources: []
+    }
+  }
+  const { agent } = fallback
+  const titleOnly = fallback.titleOnly ?? (agent !== null && agent === (title?.agent ?? null))
+  return {
+    agent,
+    source: agent !== null && titleOnly ? 'title' : null,
+    coverage: 'uncovered',
+    titleOnly,
+    supersededSources: []
+  }
+}
+
 export function resolveCanonicalPaneAgentIdentity(
   input: CanonicalPaneAgentIdentityInput
 ): CanonicalPaneAgentIdentity {
-  const processEvidence = processEvidenceFromProof(input)
-  // Coverage comes from authority-bearing sources that are still eligible for this run. A stale
-  // hook/launch row can remain in the input after a pane is replaced; it must not make a title-only
-  // answer look covered to a future action consumer.
-  const covered = Boolean(
-    (input.hookAgent && isPaneAgentRunEligible(input.hookRun, input.currentRun)) ||
-    (input.completedHookAgent &&
-      isPaneAgentRunEligible(input.completedHookRun, input.currentRun)) ||
-    processEvidence ||
-    (input.launchAgent && isPaneAgentRunEligible(input.launchRun, input.currentRun)) ||
-    (input.sleepingSessionAgent && isPaneAgentRunEligible(input.sleepingRun, input.currentRun))
-  )
-  // Keep stale evidence in the resolver so diagnostics still report which source was superseded,
-  // even when it no longer qualifies the pane as covered.
-  const hasAuthorityEvidence = Boolean(
-    input.hookAgent ||
-    input.completedHookAgent ||
-    processEvidence ||
-    input.launchAgent ||
-    input.sleepingSessionAgent
-  )
-  const titleEvidence = input.title ? collectAgentTitleEvidence(input.title) : null
-  const titleAgent = titleEvidence?.agent ?? null
-
-  if (!hasAuthorityEvidence) {
-    if (input.uncoveredFallback) {
-      const agent = input.uncoveredFallback.agent
-      // A legacy title parser may have picked the first token from an ambiguous or
-      // free-text-only title. Do not let that compatibility value bypass the canonical
-      // ambiguity fence when the caller marks it as title-only evidence.
-      const rejectTitleFallback =
-        input.uncoveredFallback.titleOnly === true &&
-        ((titleEvidence?.reason === 'free-text-only' &&
-          (titleEvidence.freeTextNames?.length ?? 0) > 1) ||
-          titleEvidence?.reason === 'conflicting-anchored-names' ||
-          titleEvidence?.reason === 'conflicting-vendor-markers')
-      if (rejectTitleFallback) {
-        return {
-          agent: null,
-          source: null,
-          coverage: 'uncovered',
-          titleOnly: false,
-          ...(titleEvidence?.reason === 'free-text-only' ? {} : { ambiguousAt: 'title' as const }),
-          supersededSources: []
-        }
-      }
-      const titleOnly =
-        input.uncoveredFallback.titleOnly ?? (agent !== null && agent === titleAgent)
-      return {
-        agent,
-        source: agent === null ? null : titleOnly ? 'title' : null,
-        coverage: 'uncovered',
-        titleOnly,
-        supersededSources: []
-      }
-    }
-    const siblingEvidence = [
-      ...(input.siblingAgent ? [{ source: 'sibling' as const, agent: input.siblingAgent }] : []),
-      ...(input.siblingAgents?.map((agent) => ({ source: 'sibling' as const, agent })) ?? []),
-      ...(titleAgent ? [{ source: 'title' as const, agent: titleAgent }] : [])
-    ]
-    const siblingResolved = resolveCanonicalPaneAgentEvidence<TerminalAgent>({
-      evidence: siblingEvidence,
-      allowSibling: input.allowSibling,
-      minimumSource: input.minimumSource
-    })
-    return {
-      agent: siblingResolved.agent,
-      source: siblingResolved.source,
-      coverage: 'uncovered',
-      titleOnly: siblingResolved.source === 'title',
-      ...(siblingResolved.ambiguousAt ? { ambiguousAt: siblingResolved.ambiguousAt } : {}),
-      supersededSources: siblingResolved.supersededSources
-    }
+  const authority = authorityEvidence(input)
+  const title = input.title ? collectAgentTitleEvidence(input.title) : null
+  if (authority.length === 0 && input.uncoveredFallback) {
+    return uncoveredFallbackIdentity(input.uncoveredFallback, title)
   }
 
+  const siblings = [
+    ...(input.siblingAgent ? [input.siblingAgent] : []),
+    ...(input.siblingAgents ?? [])
+  ]
   const resolved = resolveCanonicalPaneAgentEvidence<TerminalAgent>({
     evidence: [
-      ...(input.hookAgent
-        ? [
-            {
-              source: input.hookIsLive ? ('live-hook' as const) : ('completed-hook' as const),
-              agent: input.hookAgent,
-              ...(input.hookRun ? { run: input.hookRun } : {})
-            }
-          ]
-        : []),
-      ...(input.completedHookAgent
-        ? [
-            {
-              source: 'completed-hook' as const,
-              agent: input.completedHookAgent,
-              ...(input.completedHookRun ? { run: input.completedHookRun } : {})
-            }
-          ]
-        : []),
-      ...(processEvidence ? [processEvidence] : []),
-      ...(input.launchAgent
-        ? [
-            {
-              source: 'launch' as const,
-              agent: input.launchAgent,
-              ...(input.launchRun ? { run: input.launchRun } : {})
-            }
-          ]
-        : []),
-      ...(input.sleepingSessionAgent
-        ? [
-            {
-              source: 'sleeping-session' as const,
-              agent: input.sleepingSessionAgent,
-              ...(input.sleepingRun ? { run: input.sleepingRun } : {})
-            }
-          ]
-        : []),
-      ...(input.siblingAgent ? [{ source: 'sibling' as const, agent: input.siblingAgent }] : []),
-      ...(input.siblingAgents?.map((agent) => ({ source: 'sibling' as const, agent })) ?? []),
-      ...(titleAgent ? [{ source: 'title' as const, agent: titleAgent }] : [])
+      ...authority,
+      ...siblings.map((agent) => ({ source: 'sibling' as const, agent })),
+      ...(title?.agent ? [{ source: 'title' as const, agent: title.agent }] : [])
     ],
     currentRun: input.currentRun,
     minimumSource: input.minimumSource,
     allowSibling: input.allowSibling
   })
+  // Only this run's rows count, or a stale one makes a title-only answer look covered.
+  const covered = authority.some(({ run }) => isPaneAgentRunEligible(run, input.currentRun))
   return {
     agent: resolved.agent,
     source: resolved.source,

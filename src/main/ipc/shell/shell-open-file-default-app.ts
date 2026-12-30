@@ -1,9 +1,13 @@
+import { pathToFileURL } from 'node:url'
+import { escapeLiteralPercent } from '#shared/file-links/file-uri-path'
+import { isHtmlFilePath } from '#shared/file-links/html-file-url'
 import type { RuntimeFileOpenPosition } from '#shared/file-access/runtime-editor-file-open'
 import type { ShellOpenFileResult } from '#shared/shell/opening/shell-open-types'
 import {
   openInDefaultCodeEditor,
   openPathInDefaultApp
 } from '../../external-editors/default-app-location-open'
+import { openHtmlFragmentInSystemBrowser } from '../../system/open-html-fragment-in-system-browser'
 import { inspectLinkedFile } from './linked-file-inspection'
 import type { ShellCorePort } from './shell-core-port'
 import { openInFileManager } from './shell-file-manager-open'
@@ -21,7 +25,7 @@ export async function openWithSystemDefault(
   ownerHostId: unknown,
   textInEditor: boolean,
   location?: RuntimeFileOpenPosition,
-  options?: { directoryOnly?: boolean }
+  options?: { directoryOnly?: boolean; htmlHash?: unknown }
 ): Promise<ShellOpenFileResult> {
   // Why owned resolution: a WSL host's file opens in place, through its share or its Windows drive.
   const target = await resolveOwnedPathTarget(pathValue, ownerHostId, core)
@@ -47,6 +51,22 @@ export async function openWithSystemDefault(
     }
     if (action !== 'open') {
       return (await openInFileManager(core, pathValue, ownerHostId)).ok ? 'revealed' : 'failed'
+    }
+    const htmlHash = options?.htmlHash
+    if (htmlHash !== undefined) {
+      if (
+        typeof htmlHash !== 'string' ||
+        !htmlHash.startsWith('#') ||
+        target.isDirectory ||
+        !isHtmlFilePath(target.path) ||
+        /\p{Cc}/u.test(decodeURIComponent(escapeLiteralPercent(htmlHash)))
+      ) {
+        return 'failed'
+      }
+      // The inspected path stays a filesystem path until the OS browser handoff.
+      const url = pathToFileURL(target.path)
+      url.hash = htmlHash
+      return (await openHtmlFragmentInSystemBrowser(url)) ? 'opened' : 'failed'
     }
     const errorMessage = await openPathInDefaultApp(target.path, location)
     return errorMessage.length === 0 ? 'opened' : 'failed'

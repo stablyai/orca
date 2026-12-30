@@ -4,11 +4,8 @@ import { NO_PAIRED_DEVICE_IDS } from './paired-device-id-slot'
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { knownRuntimeHostIds } from '@/runtime/hosts/known-runtime-host-ids'
 import { createRuntimeEnvironmentStatusRetention } from './runtime-environment-status-retention'
-import type {
-  RuntimeStatusSlice,
-  RuntimeStatusStoreSetState,
-  RuntimeStatusStoreState
-} from './runtime-status-types'
+import type { AppStoreGet } from '../../types'
+import type { RuntimeStatusSlice, RuntimeStatusStoreSetState } from './runtime-status-types'
 import { stageHostStatuses } from './host-status-transaction-draft'
 
 import { lastVerifiedRuntimeStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
@@ -27,7 +24,8 @@ import {
 import { reconcileCatalogRows } from '../../../../../shared/collections/catalog-row-reconcile'
 import {
   createRuntimeStatusHydration,
-  createUnprobedRuntimeStatusProbe
+  createUnprobedRuntimeStatusProbe,
+  listRuntimeEnvironmentsForDisplay
 } from './runtime-status-hydration'
 import { refreshRuntimeEnvironmentStatus } from './runtime-status-refresh'
 import * as runtimeStatusConnectionGeneration from './runtime-status-connection-generation'
@@ -57,7 +55,7 @@ function haveSameIds(a: readonly { id: string }[], b: readonly { id: string }[])
 
 export const createRuntimeStatusSlice: (
   set: RuntimeStatusStoreSetState,
-  get: () => RuntimeStatusStoreState,
+  get: AppStoreGet,
   store?: unknown
 ) => RuntimeStatusSlice = (set, get) => ({
   runtimeEnvironments: [],
@@ -332,7 +330,7 @@ export const createRuntimeStatusSlice: (
     ),
 
   hydrateRuntimeEnvironmentStatuses: createRuntimeStatusHydration({
-    listEnvironments: () => window.api.runtimeEnvironments.list(),
+    listEnvironments: () => listRuntimeEnvironmentsForDisplay(get),
     getCurrentEnvironments: () => get().runtimeEnvironments,
     publishEnvironments: (environments) => get().setRuntimeEnvironments(environments),
     refreshEnvironmentStatus: (environmentId) =>

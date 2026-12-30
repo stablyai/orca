@@ -3,11 +3,8 @@ import {
   buildLocaleLowercaseIndex,
   type FindFoldMode,
   foldSearchText
-} from '../../../../../../shared/locale-lowercase-index'
-import {
-  ellipsizeCodeUnits,
-  sliceFromCodeUnitStart
-} from '../../../../../../shared/text/surrogate-safe-text-slice'
+} from '#shared/locale-lowercase-index'
+import { ellipsizeCodeUnits, sliceFromCodeUnitStart } from '#shared/text/surrogate-safe-text-slice'
 
 /** What the chat's Find bar searches for while it's open; '' when closed. Rows that keep text out of
  *  the DOM while folded read it to open on a match, so find can see and step to that text. */

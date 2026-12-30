@@ -131,6 +131,14 @@ const RATCHET_INPUTS = {
   'check-worktree-id-composer-ratchet.mjs': ['src/', 'mobile/src/']
 }
 
+// The catalog and coverage scanners both exclude .test and .spec source files.
+function localizationSources(...prefixes) {
+  return (files) =>
+    files.some(
+      (file) => matchesPrefix(file, prefixes) && !/\.(?:test|spec)\.[cm]?[jt]sx?$/.test(file)
+    )
+}
+
 // The lint-only verifiers from package.json `lint`, keyed to the inputs they read. A check also
 // runs when its own script changes.
 export const VERIFY_CHECKS = [
@@ -140,6 +148,7 @@ export const VERIFY_CHECKS = [
       'config/scripts/plugin-authoring/rpc-catalog/generate-rpc-params-catalog.mjs',
       '--check'
     ],
+    productOnly: true,
     inputs: ['src/main/runtime/rpc/', 'src/shared/']
   },
   {
@@ -167,9 +176,8 @@ export const VERIFY_CHECKS = [
     name: 'localization catalogs',
     runtime: 'bun',
     args: ['config/scripts/localization/catalog-validation/verify-localization-catalogs.mjs'],
+    matches: localizationSources('src/renderer/', 'src/shared/'),
     inputs: [
-      'src/renderer/',
-      'src/shared/',
       LOCALES,
       'config/scripts/verify-localization-catalog',
       'config/scripts/localization/catalog-validation/verify-localization-catalog',
@@ -183,10 +191,8 @@ export const VERIFY_CHECKS = [
       'config/scripts/localization/source-extraction/audit-localization-coverage.mjs',
       '--check'
     ],
+    matches: localizationSources('src/renderer/src/', 'src/shared/bots/', 'src/shared/composio/'),
     inputs: [
-      'src/renderer/src/',
-      'src/shared/bots/',
-      'src/shared/composio/',
       'config/localization-coverage-allowlist.json',
       LOCALES,
       'config/scripts/localization/source-extraction/audit-localization-coverage',
@@ -211,9 +217,8 @@ export const VERIFY_CHECKS = [
       '--allowlist',
       'config/startup-worktree-localization-allowlist.json'
     ],
+    matches: localizationSources('src/main/startup/', 'src/shared/worktree/'),
     inputs: [
-      'src/main/startup/',
-      'src/shared/worktree/',
       'config/scripts/localization/source-extraction/audit-localization-coverage',
       'config/scripts/localization/source-extraction/cached-localization-candidates',
       CLONE_RESULT_CACHE,
@@ -227,10 +232,9 @@ export const VERIFY_CHECKS = [
     name: 'mobile localization',
     runtime: 'bun',
     args: ['config/scripts/localization/catalog-validation/verify-mobile-localization.mjs'],
+    matches: localizationSources('mobile/app/', 'mobile/src/', 'mobile/web-entry/'),
     inputs: [
-      'mobile/app/',
-      'mobile/src/',
-      'mobile/web-entry/',
+      CLONE_RESULT_CACHE,
       'mobile/app.json',
       'mobile/locales/',
       'src/shared/i18n/ui-locale',
@@ -260,10 +264,8 @@ export const VERIFY_CHECKS = [
       '--allowlist',
       'config/mobile-localization-coverage-allowlist.json'
     ],
+    matches: localizationSources('mobile/app/', 'mobile/src/', 'mobile/web-entry/'),
     inputs: [
-      'mobile/app/',
-      'mobile/src/',
-      'mobile/web-entry/',
       'config/mobile-localization-coverage-allowlist.json',
       'config/scripts/audit-localization-coverage',
       'config/scripts/localization/source-extraction/audit-localization-coverage',
@@ -495,6 +497,7 @@ const PRODUCT_RATCHETS = new Set([
 ])
 const FILE_COUNT_RATCHETS = [
   'check-layout-writer-ratchets.mjs',
+  'check-recurring-timer-ratchet.mjs',
   'check-render-path-translate-ratchet.mjs'
 ]
 const CLONE_CACHED_RATCHETS = [
@@ -503,6 +506,7 @@ const CLONE_CACHED_RATCHETS = [
   'check-mobile-react-compiler-hazard-ratchet.mjs',
   'check-older-host-reply-ratchet.mjs',
   'check-react-compiler-compat-ratchet.mjs',
+  'check-render-write-ratchet.mjs',
   'check-unused-export-ratchet.mjs',
   'check-whole-hot-map-selector-ratchet.mjs',
   'check-zod-prefer-lazy-ratchet.mjs'
@@ -519,14 +523,15 @@ const RATCHET_SHARED_MODULES = {
     [
       'event-loop-source-facts.mjs',
       'event-loop-source-text.mjs',
-      'main-blocking-declarations.mjs'
+      'main-blocking-declarations.mjs',
+      'main-blocking-import-graph.mjs'
     ].map((module) => [
       `config/scripts/static-analysis/process-boundaries/${module}`,
       [...MAIN_BLOCKING_RATCHETS]
     ])
   ),
   ...Object.fromEntries(
-    ['main-blocking-import-graph.mjs', 'repo-source-resolver.mjs', 'source-import-scan.mjs'].map(
+    ['repo-import-graph.mjs', 'repo-source-resolver.mjs', 'source-import-scan.mjs'].map(
       (module) => [
         `config/scripts/static-analysis/process-boundaries/${module}`,
         [...MAIN_BLOCKING_RATCHETS, 'check-runtime-electron-ratchet.mjs']
