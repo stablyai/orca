@@ -6,6 +6,7 @@ import { z } from 'zod'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { isSafeOwnedDirectory } from '#shared/secure-storage/owned-private-directory'
 import { isProcessAlive } from '#shared/remote-runtime/serve-supervisor/serve-bundle-coordination'
+import { isElectronNamespaceDenied } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { removeTree } from '#shared/file-write/windows-transient-lock-removal'
 import { isDirectChild } from '../../../filesystem/owned-temp-staging-root'
 import { readRuntimeMetadataAsync } from '../../../runtime/rpc/server/runtime-metadata'
@@ -54,6 +55,10 @@ export async function launchOnElectronSidecarProfile(
   try {
     await launch(profile)
   } catch (error) {
+    // A different profile cannot give Electron permission to enter a Linux namespace.
+    if (error instanceof Error && isElectronNamespaceDenied(error.message)) {
+      throw error
+    }
     if (!profile.persistent || !(await readyForRetry())) {
       throw error
     }

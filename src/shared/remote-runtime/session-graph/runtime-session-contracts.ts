@@ -59,11 +59,31 @@ const BROWSER_UNAVAILABLE_MESSAGES: Record<RuntimeBrowserUnavailableReason, stri
   unknown: 'Browser automation is unavailable on this host, and the cause could not be determined.'
 }
 
+export function isElectronNamespaceDenied(detail?: string): boolean {
+  return (
+    !!detail &&
+    /Failed to move to new namespace:[^\r\n]*\b(?:Operation not permitted|Permission denied)\b/i.test(
+      detail
+    )
+  )
+}
+
+/** Only send fixed guidance to command callers. Sidecar stderr can contain local paths. */
+export function browserUnavailableHint(
+  reason: RuntimeBrowserUnavailableReason,
+  detail?: string
+): string | undefined {
+  if (reason === 'electron_start_failed' && isElectronNamespaceDenied(detail)) {
+    return 'The host blocked a Linux namespace required by the Electron browser sandbox. Set ORCA_BROWSER_EXECUTABLE to a working Chromium executable on the host, restart the Orca server and retry with orca browser tab create --headless.'
+  }
+  return undefined
+}
+
 export function browserUnavailableMessage(
   reason: RuntimeBrowserUnavailableReason,
   detail?: string
 ): string {
-  const base = BROWSER_UNAVAILABLE_MESSAGES[reason]
+  const base = browserUnavailableHint(reason, detail) ?? BROWSER_UNAVAILABLE_MESSAGES[reason]
   return detail ? `${base} (${detail})` : base
 }
 

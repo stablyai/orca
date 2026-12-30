@@ -11,7 +11,10 @@ import type {
 } from '../../../../shared/browser/identity/browser-user-agent-mode'
 import { BrowserError } from '../../../browser/browser-error'
 
-import { BROWSER_UNAVAILABLE_ERROR_CODE } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import {
+  BROWSER_UNAVAILABLE_ERROR_CODE,
+  browserUnavailableHint
+} from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { RuntimeMobileSessionBrowserTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type { RuntimeBrowserUnavailableReason } from '../../../../shared/remote-runtime/protocol/runtime-capability-degradation'
 import type { RuntimeBrowserCommandHost } from '../commands/browser-command-contracts'
@@ -289,12 +292,12 @@ export function createRuntimeBrowserCommands(
 }
 
 export function browserUnavailableError(): BrowserError {
+  const { reason, detail } = runtimeBrowserUnavailableCause()
+  const hint = browserUnavailableHint(reason, detail)
   return new BrowserError(
     BROWSER_UNAVAILABLE_ERROR_CODE,
-    'Browser automation is unavailable on this host.',
-    runtimeBrowserUnavailableCause().reason === 'unconfigured'
-      ? { reason: 'unconfigured' }
-      : undefined
+    hint ?? 'Browser automation is unavailable on this host.',
+    hint !== undefined || reason === 'unconfigured' ? { reason } : undefined
   )
 }
 
