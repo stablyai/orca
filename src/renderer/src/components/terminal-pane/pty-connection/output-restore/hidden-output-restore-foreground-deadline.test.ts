@@ -72,7 +72,7 @@ it('never writes output an image the host pushed later already shows over that i
   session.replayDataCallback('image at 100', { snapshotSeq: 100 })
   session.dataCallback('older', { seq: 105, rawLength: 5 })
   session.dataCallback('older newer', { seq: 305, rawLength: 11 })
-  session.replayDataCallback('image at 299', { snapshotSeq: 299 })
+  session.replayDataCallback('image at 299', { snapshotSeq: 299, pendingEscapeTailAnsi: '' })
   // The host restarted and counts from zero again: arrival order, not the number, makes this newer.
   session.dataCallback('restarted', { seq: 9, rawLength: 9 })
   await vi.advanceTimersByTimeAsync(100)
@@ -84,7 +84,7 @@ it('keeps an image the host pushed while an older repaint was on its way', async
   const { session, writes } = createRemotePane(getMainBufferSnapshot)
   session.markHiddenOutputRestoreNeeded()
   session.dataCallback('older', { seq: 105, rawLength: 5 })
-  session.replayDataCallback('image at 300', { snapshotSeq: 300 })
+  session.replayDataCallback('image at 300', { snapshotSeq: 300, pendingEscapeTailAnsi: '' })
   await vi.advanceTimersByTimeAsync(10)
   answer(0)
   await vi.advanceTimersByTimeAsync(100)

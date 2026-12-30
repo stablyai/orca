@@ -20,10 +20,14 @@ import {
   createPtyOutputSideEffectQueue,
   type PendingPtySideEffect
 } from './pty-output-side-effect-queue'
-import { ImageStatusRecord, mayStartStatusRecord } from './image-status-record'
+import { ImageStatusRecord, mayStartStatusRecord, STATUS_RECORD_START } from './image-status-record'
 import { createPtyOutputTitleObserver } from './pty-output-title-observer'
 import { advancePartialEscapeTail } from '../../../../../../shared/terminal/protocol/escape/terminal-partial-escape-tail'
 import type { IpcPtyTransportOptions, PtyTransport } from '../pty-transport-types'
+
+// A record holds no other control characters.
+// eslint-disable-next-line no-control-regex -- terminal control sequences
+const REST_OF_STATUS_RECORD = /^[^\x00-\x1f]*(?:\x07|\x1b\\|$)/
 
 type PtyOutputCallbacks = Parameters<PtyTransport['connect']>[0]['callbacks']
 
@@ -72,6 +76,7 @@ export function createPtyOutputProcessor({
   let imageSeq: number | undefined
   const imageStatusRecord = new ImageStatusRecord()
   let outputSeq: number | undefined
+  let ignoresOpenStatusRecord = false
   /** Where the output before the last images ended, and in what: an older host goes on there behind its image. */
   let outputBeforeImage: {
     seq: number
@@ -198,24 +203,30 @@ export function createPtyOutputProcessor({
   }
 
   /** Returns whether output that starts at `startSeq` continues the image rather than the output before it. */
-  function continueBehindImage(startSeq: number): boolean {
+  function continueBehindImage(data: string, startSeq: number): boolean {
     const before = outputBeforeImage
     outputBeforeImage = null
     const continuesImage = imageSeq === undefined || startSeq === imageSeq
-    // Past both, some output is missing; the reader goes on as if it were not.
-    const isAfterBoth = !continuesImage && startSeq > (before?.seq ?? Infinity)
-    if (
-      before &&
-      (isAfterBoth || (before.seq === startSeq && !(continuesImage && partialEscapeTail)))
-    ) {
-      ;({ processAgentStatusChunk, partialEscapeTail, titleScanTail } = before)
-      return false
+    if (continuesImage && (partialEscapeTail || before?.seq !== startSeq)) {
+      return true
     }
-    if (!continuesImage) {
-      partialEscapeTail = ''
-      titleScanTail = ''
+    const continuesOutput = before?.seq === startSeq
+    partialEscapeTail = continuesOutput ? before.partialEscapeTail : ''
+    titleScanTail = continuesOutput ? before.titleScanTail : ''
+    bellDetector.reset()
+    if (!mayStartStatusRecord(partialEscapeTail)) {
+      bellDetector.chunkContainsBell(partialEscapeTail)
     }
-    return continuesImage
+    const endsRecord =
+      startSeq > (before?.seq ?? Infinity) &&
+      before?.partialEscapeTail.startsWith(STATUS_RECORD_START) === true &&
+      REST_OF_STATUS_RECORD.test(data)
+    if (before && (continuesOutput || endsRecord)) {
+      // After missing output too: the end of a status record must not show.
+      processAgentStatusChunk = before.processAgentStatusChunk
+      ignoresOpenStatusRecord = !continuesOutput
+    }
+    return false
   }
 
   function processData(
@@ -227,7 +238,7 @@ export function createPtyOutputProcessor({
     const rawLength = meta?.rawLength ?? data.length
     const suppressAttentionEvents = options.suppressAttentionEvents === true
     const continuesImage =
-      followsImage && (meta?.seq === undefined || continueBehindImage(meta.seq - rawLength))
+      followsImage && (meta?.seq === undefined || continueBehindImage(data, meta.seq - rawLength))
     const escapeBefore = partialEscapeTail
     const continuesImageEscape = continuesImage && escapeBefore !== ''
     followsImage =
@@ -247,7 +258,7 @@ export function createPtyOutputProcessor({
       // An older host leaves out the escape that its image ends in, but the output has just shown it.
       const escape = outputBeforeImage.partialEscapeTail
       if (escape && !mayStartStatusRecord(escape)) {
-        options = { pendingEscapeTailAnsi: escape, ...options }
+        options = { ...options, pendingEscapeTailAnsi: options.pendingEscapeTailAnsi ?? escape }
       }
     }
     outputSeq = meta?.seq ?? (followsImage ? outputSeq : undefined)
@@ -269,6 +280,13 @@ export function createPtyOutputProcessor({
       imageStatusRecord.noteImage(options.pendingEscapeTailAnsi, options.snapshotSeq)
     }
     const processed = processAgentStatusChunk(data)
+    if (ignoresOpenStatusRecord && (processed.payloads.length > 0 || processed.cleanData)) {
+      // Its middle is missing. A record that begins after some text is another one.
+      if (processed.payloadCleanOffsets?.[0] === 0) {
+        processed.payloads.shift()
+      }
+      ignoresOpenStatusRecord = false
+    }
     if (meta?.seq !== undefined) {
       processed.payloads.unshift(...imageStatusRecord.readRest(data, meta.seq - rawLength))
     } else if (meta) {
@@ -279,7 +297,7 @@ export function createPtyOutputProcessor({
     const programStatus = scanProgramStatus(data)
     if (options.replayingBufferedData && callbacks.onReplayData) {
       const replayMeta = {
-        ...(options.pendingEscapeTailAnsi
+        ...(options.pendingEscapeTailAnsi !== undefined
           ? { pendingEscapeTailAnsi: options.pendingEscapeTailAnsi }
           : {}),
         ...(options.kittyKeyboardFlags !== undefined

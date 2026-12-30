@@ -108,19 +108,20 @@ export function bindHiddenOutputRestoreChunk(session: HiddenOutputRestoreChunkSe
     if (coveredLength <= 0) {
       return
     }
-    let omittedEscape = writeSignalsBehindImage(chunk, startSeq, snapshotSeq)
-    const sent = chunk.unstrippedData ?? (rawLength === chunk.data.length ? chunk.data : null)
+    const openEscape = writeSignalsBehindImage(chunk, startSeq, snapshotSeq)
     if (
-      sent !== null &&
       startSeq + coveredLength === snapshotSeq &&
       session.shownImageEscape.isPushed &&
       session.restoredSnapshot.takeOmittedEscapeTailAt(snapshotSeq)
     ) {
-      const cut = cutSentOutput(chunk, sent, rawLength - coveredLength)
-      omittedEscape = cut.escapeTail || (sent === chunk.data ? cut.statusTail : '') || omittedEscape
-    }
-    if (omittedEscape) {
-      session.writePtyOutputToXterm(omittedEscape, true)
+      const sent = chunk.unstrippedData ?? (rawLength === chunk.data.length ? chunk.data : null)
+      const cut = sent === null ? null : cutSentOutput(chunk, sent, rawLength - coveredLength)
+      // The app takes the rest of a status report out of the output, unless this block still has the start in it.
+      const statusTail = sent === chunk.data ? cut?.statusTail : ''
+      const escapeTail = cut?.escapeTail || (cut?.statusTail ? statusTail : openEscape)
+      if (escapeTail) {
+        session.writePtyOutputToXterm(escapeTail, true)
+      }
     }
     const text = chunk.unstrippedData?.slice(-rawLength) ?? chunk.data
     const mapsToSeq = rawLength === text.length

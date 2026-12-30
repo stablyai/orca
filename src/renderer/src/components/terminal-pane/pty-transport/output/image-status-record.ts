@@ -3,14 +3,14 @@ import {
   type ProcessedAgentStatusChunk
 } from '../../../../../../shared/agent-status/transport/agent-status-osc'
 
-const RECORD_START = '\x1b]9999;'
+export const STATUS_RECORD_START = '\x1b]9999;'
 // eslint-disable-next-line no-control-regex -- terminal control sequences
 const RECORD_END = /\x07|\x1b\\/
 const MAX_RECORD_CHARS = 64 * 1024
 
 /** Whether the app keeps `escape` back until more output shows if it is a status record. */
 export function mayStartStatusRecord(escape: string): boolean {
-  return escape.startsWith(RECORD_START) || RECORD_START.startsWith(escape)
+  return escape.startsWith(STATUS_RECORD_START) || STATUS_RECORD_START.startsWith(escape)
 }
 
 /** Reads the status record that an image ended in the middle of; its rest is in the output that continues the image. */

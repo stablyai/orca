@@ -169,7 +169,7 @@ export class ReattachLiveDataDeferral {
     const { session } = this
     const coveredThroughSeq =
       meta?.coveredThroughSeq ??
-      session.restoredSnapshot.takePushedImageEndInside(ptyId, data, meta)
+      session.restoredSnapshot.takePushedImageEndInside(ptyId, data, meta)?.seq
     const held = { data, ...meta, coveredThroughSeq }
     session.answerArrivedCoveredQueries(held, coveredThroughSeq)
     const { data: uncovered, delivered } = session.getLastCopyAfterSnapshot(held, undefined)

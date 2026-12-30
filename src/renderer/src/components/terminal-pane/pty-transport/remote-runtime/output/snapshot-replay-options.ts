@@ -8,7 +8,9 @@ export function snapshotReplayOptions(meta?: SnapshotMeta): ProcessPtyOutputOpti
   return {
     replayingBufferedData: true,
     suppressAttentionEvents: true,
-    ...(meta?.pendingEscapeTailAnsi ? { pendingEscapeTailAnsi: meta.pendingEscapeTailAnsi } : {}),
+    ...(meta?.pendingEscapeTailAnsi !== undefined
+      ? { pendingEscapeTailAnsi: meta.pendingEscapeTailAnsi }
+      : {}),
     // Owner-proven flags require their snapshot sequence boundary; unsequenced images supply no protocol evidence.
     ...(meta?.kittyKeyboardFlags !== undefined && meta.seq !== undefined
       ? { kittyKeyboardFlags: meta.kittyKeyboardFlags }

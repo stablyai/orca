@@ -101,6 +101,13 @@ function cutToOutputAfterNewerImage(
   }
   session.answerArrivedCoveredQueries(held, coveredThroughSeq)
   session.restoredSnapshot.advanceTo(coveredThroughSeq)
+  if (meta.seq !== undefined) {
+    session.restoredSnapshot.noteCoveredArrival(
+      session.transport.getPtyId(),
+      meta.seq - (meta.rawLength ?? data.length),
+      Math.min(meta.seq, coveredThroughSeq)
+    )
+  }
   // The rest continues the image exactly, so it is a whole delivery and not a cut one.
   return {
     data: newer,
@@ -224,8 +231,11 @@ export function bindLiveDataCallback(session: LiveDataCallbackSession): void {
     if (!foreground) {
       session.syncHiddenRendererPtyDelivery()
     }
-    const pushedImageEnd = session.restoredSnapshot.takePushedImageEndInside(ptyId, data, meta)
-    const uncovered = cutToOutputAfterNewerImage(session, data, meta, pushedImageEnd)
+    const { seq: pushedImageEnd, isEscapeKnown = true } =
+      session.restoredSnapshot.takePushedImageEndInside(ptyId, data, meta) ?? {}
+    const uncovered = isEscapeKnown
+      ? cutToOutputAfterNewerImage(session, data, meta, pushedImageEnd)
+      : null
     if (uncovered) {
       if (!uncovered.data) {
         return

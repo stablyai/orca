@@ -207,7 +207,9 @@ export function bindDeferredColdRestoreAndSnapshot(session: DeferredColdRestoreS
       generation: (session.replayPayloadGeneration += 1),
       streamGeneration,
       restoreRequest: session.hiddenRestore.snapshotRequest,
-      ...(meta.pendingEscapeTailAnsi ? { pendingEscapeTailAnsi: meta.pendingEscapeTailAnsi } : {}),
+      ...(meta.pendingEscapeTailAnsi !== undefined
+        ? { pendingEscapeTailAnsi: meta.pendingEscapeTailAnsi }
+        : {}),
       ...(meta.kittyKeyboardFlags !== undefined
         ? { kittyKeyboardFlags: meta.kittyKeyboardFlags }
         : {}),

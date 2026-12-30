@@ -161,11 +161,11 @@ it('shows no gap when more blocks arrive behind a pushed image than its queue ca
 })
 
 it.each([
-  ['goes on from an image the host pushed', true, 200, 0, [' live'], 1],
+  ['goes on from an image the host pushed', true, 200, 0, [' live'], 1, ''],
   ['cuts what an older host sends across its own image', true, 195, 0, [' live'], 1],
   ['cuts it too when the pane never asked for an image', false, 195, 0, [' live'], 0],
   ['repaints when it cannot tell where to cut', false, 195, 3, [], 1]
-])('%s', async (_name, asked, start, stripped, shown, repaints) => {
+])('%s', async (_name, asked, start, stripped, shown, repaints, pendingEscapeTailAnsi?: string) => {
   const { getMainBufferSnapshot, answer } = createSnapshotRequests()
   const { session, writes } = createRemotePane(getMainBufferSnapshot)
   if (asked) {
@@ -173,7 +173,7 @@ it.each([
     answer(0)
     await vi.advanceTimersByTimeAsync(100)
   }
-  session.replayDataCallback('image at 200', { snapshotSeq: 200 })
+  session.replayDataCallback('image at 200', { snapshotSeq: 200, pendingEscapeTailAnsi })
   await vi.advanceTimersByTimeAsync(100)
   writes.length = 0
   session.dataCallback(' live'.padStart(205 - start - stripped, '.'), {
@@ -293,7 +293,7 @@ it.each([
   }
 )
 
-it.each([['\x1b]8;;https://exa'], ['']])(
+it.each([['\x1b]8;;https://exa'], [undefined]])(
   'keeps the rest of a link hidden after a clipboard write behind an image (%j)',
   async (pendingEscapeTailAnsi) => {
     const { session } = createRemotePane(async () => null)
@@ -363,6 +363,18 @@ it('asks again when the answer to lost output holds no image', async () => {
   answer(1, { seq: 600_000 })
   await vi.advanceTimersByTimeAsync(100)
   expect(writes.at(-1)).toBe('frame')
+})
+
+it('repaints when an older host does not tell what its image ends in', async () => {
+  const { getMainBufferSnapshot } = createSnapshotRequests()
+  const { session, writes } = createRemotePane(getMainBufferSnapshot)
+  session.dataCallback('one', { seq: 3, rawLength: 3 })
+  session.replayDataCallback('one two', { snapshotSeq: 10 })
+  await vi.advanceTimersByTimeAsync(100)
+  session.dataCallback('1mred', { seq: 15, rawLength: 5 })
+  await vi.advanceTimersByTimeAsync(100)
+  expect(writes).toEqual(['one', 'one two'])
+  expect(getMainBufferSnapshot).toHaveBeenCalledTimes(1)
 })
 
 it.each([

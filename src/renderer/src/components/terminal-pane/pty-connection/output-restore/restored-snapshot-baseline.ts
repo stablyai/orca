@@ -26,6 +26,7 @@ export class RestoredSnapshotBaseline {
   private pushedImageFollowsSeq = 0
   // The unfinished escape that image ends in; older hosts push it without one.
   private pushedImageEscape: { seq: number; isRestored: boolean } | null = null
+  private pushedImageHidesEscape = false
   private lastArrival: { ptyId: string; seq: number } | null = null
   private wentBackSinceAsk = false
   private arrivedBeforeAsk = true
@@ -42,6 +43,7 @@ export class RestoredSnapshotBaseline {
     paintsContent: boolean
   ): void {
     this.baseline = null
+    this.pushedImageHidesEscape = false
     if (!paintsContent || (snapshot.seq ?? 0) < (this.pushedImage?.seq ?? 0)) {
       this.pushedImage = null
     }
@@ -74,6 +76,7 @@ export class RestoredSnapshotBaseline {
     this.baseline = null
     this.pushedImage = null
     this.pushedImageEscape = null
+    this.pushedImageHidesEscape = false
     this.pushedImageFollowsSeq = 0
   }
 
@@ -98,12 +101,19 @@ export class RestoredSnapshotBaseline {
     }
   }
 
-  /** An image that the host pushed shows everything up to `seq`, or nothing without one; output goes on from there. */
-  continueAtPushedImage(ptyId: string | null, seq: number | undefined, escapeTail: string): void {
+  /**
+   * An image that the host pushed shows everything up to `seq`, or nothing without one; output goes on from there.
+   * @param escapeTail the unfinished escape it ends in; undefined when an older host does not tell
+   */
+  continueAtPushedImage(
+    ptyId: string | null,
+    seq: number | undefined,
+    escapeTail: string | undefined
+  ): void {
     this.pushedImage = ptyId === null || seq === undefined ? null : { ptyId, seq }
     this.pushedImageEscape = this.pushedImage && {
       seq: this.pushedImage.seq,
-      isRestored: escapeTail !== ''
+      isRestored: escapeTail !== undefined
     }
     const { lastArrival } = this
     // Output past the image can only be from before a restart, or still waits for the image.
@@ -111,8 +121,21 @@ export class RestoredSnapshotBaseline {
       seq !== undefined && lastArrival?.ptyId === ptyId && lastArrival.seq <= seq
         ? lastArrival.seq
         : 0
+    this.pushedImageHidesEscape = escapeTail === undefined && seq !== undefined
     if (seq !== undefined && this.baseline?.ptyId === ptyId) {
+      if (seq < this.baseline.seq) {
+        // The pane no longer shows the newer snapshot, so what that one covers is written again.
+        this.baseline = null
+      }
       this.advanceTo(seq)
+    }
+  }
+
+  /** Output that starts at `startSeq` arrived, and the pushed image that ends at `imageSeq` shows its start. */
+  noteCoveredArrival(ptyId: string | null, startSeq: number, imageSeq: number): void {
+    const isAfterGap = this.lastArrival !== null && startSeq > this.lastArrival.seq
+    if (ptyId !== null && !(isAfterGap && this.pushedImageHidesEscape)) {
+      this.lastArrival = { ptyId, seq: imageSeq }
     }
   }
 
@@ -131,24 +154,34 @@ export class RestoredSnapshotBaseline {
     return this.pushedImageEscape !== null && startSeq <= this.pushedImageEscape.seq
   }
 
-  /** Older hosts can send a block across their own image: where that image ends inside the first output after it. */
+  /**
+   * Older hosts can send a block across their own image: where that image ends inside the first output after it,
+   * and whether the output shows what escape the image ends in.
+   */
   takePushedImageEndInside(
     ptyId: string | null,
     data: string,
     meta: PtyDataMeta | undefined
-  ): number | undefined {
+  ): { seq: number; isEscapeKnown: boolean } | undefined {
     const image = this.pushedImage
     if (image === null || typeof meta?.seq !== 'number' || meta.coveredThroughSeq !== undefined) {
       return undefined
     }
     this.pushedImage = null
     const startSeq = meta.seq - (meta.rawLength ?? data.length)
-    return image.ptyId === ptyId &&
-      this.pushedImageFollowsSeq <= startSeq &&
-      startSeq < image.seq &&
-      image.seq < meta.seq
-      ? image.seq
-      : undefined
+    if (
+      image.ptyId !== ptyId ||
+      this.pushedImageFollowsSeq > startSeq ||
+      startSeq >= image.seq ||
+      image.seq >= meta.seq
+    ) {
+      return undefined
+    }
+    this.pushedImageHidesEscape = false
+    const isEscapeKnown =
+      [0, startSeq].includes(this.pushedImageFollowsSeq) ||
+      this.pushedImageEscape?.isRestored === true
+    return { seq: image.seq, isEscapeKnown }
   }
 
   /** Same slicing as getChunkDataAfterSnapshot, for live chunks that arrive after the restore. */
@@ -160,6 +193,14 @@ export class RestoredSnapshotBaseline {
   ): RestoredSnapshotReconciliation {
     const { baseline } = this
     const arrivedThroughSeq = this.noteArrival(ptyId, meta)
+    if (this.pushedImageHidesEscape && typeof meta?.seq === 'number') {
+      this.pushedImageHidesEscape = false
+      const startSeq = meta.seq - (meta.rawLength ?? data.length)
+      if (arrivedThroughSeq !== null && startSeq > arrivedThroughSeq) {
+        // Output that skips some can start anywhere inside an escape: only a newer image shows it right.
+        return { action: 'force-fresh-restore' }
+      }
+    }
     if (baseline === null) {
       return { action: 'write', data, meta }
     }
