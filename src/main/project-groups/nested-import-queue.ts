@@ -11,10 +11,11 @@ const folderQueues = new Map<string, Promise<void>>()
 
 /** Imports of one folder follow each other, so that the next finds the group the first one created. */
 export async function runNestedImportInTurn<T>(
-  parentPath: string,
+  { parentPath, connectionId }: { parentPath: string; connectionId?: string },
   runImport: () => Promise<T>
 ): Promise<T> {
-  const folder = normalizeRuntimePathForComparison(resolve(parentPath))
+  const path = normalizeRuntimePathForComparison(resolve(parentPath))
+  const folder = connectionId ? `${connectionId}\0${path}` : path
   const { running } = await runKeyedSerializedOperation(folderQueues, folder, async () => {
     const running = runProjectAdd(runImport)
     await withTimeout<unknown>(running, NESTED_IMPORT_HOLD_MS, undefined)

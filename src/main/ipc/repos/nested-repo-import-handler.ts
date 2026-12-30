@@ -50,7 +50,7 @@ export function registerNestedRepoImportHandler(
       rawArgs,
       'invalid_project_group_import_nested_args'
     )
-    return runNestedImportInTurn<ProjectGroupImportResult>(requested.parentPath, async () => {
+    return runNestedImportInTurn<ProjectGroupImportResult>(requested, async () => {
       const admitted = await admitNestedImport(store, requested)
       const { args } = admitted
       const requestedPaths = args.projectPaths

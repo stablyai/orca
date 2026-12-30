@@ -219,16 +219,14 @@ export async function importNestedAsMultiRepoProject(args: {
       ) {
         continue
       }
-      if (entry.existingRepo) {
-        keepProjectRow(store, entry.existingRepo)
-      }
+      const saved = entry.existingRepo && keepProjectRow(store, entry.existingRepo)
       existingPaths.add(normalizedMember)
       nextMembers.push({
-        id: entry.existingRepo ? `member_${entry.existingRepo.id}` : `member_${randomUUID()}`,
+        id: saved ? `member_${saved.id}` : `member_${randomUUID()}`,
         displayName: entry.displayName,
         kind: 'git',
-        ...(entry.existingRepo
-          ? { repoId: entry.existingRepo.id, sourcePath: entry.repoPath }
+        ...(saved
+          ? { repoId: saved.id, sourcePath: entry.repoPath }
           : { sourcePath: entry.repoPath, sourceHostId: LOCAL_EXECUTION_HOST_ID }),
         ...(entry.gitRemoteIdentity ? { gitRemoteIdentity: entry.gitRemoteIdentity } : {})
       })

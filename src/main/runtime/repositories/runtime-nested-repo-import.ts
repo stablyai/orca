@@ -72,7 +72,7 @@ export class RuntimeNestedRepoImport {
     const folder = normalizeRuntimePathForComparison(resolve(args.parentPath))
     const key = stableInFlightKey([folder, args.mode, args.groupName, args.projectPaths])
     return this.sameImports.run(key, () =>
-      runNestedImportInTurn(args.parentPath, () => this.runImport(args))
+      runNestedImportInTurn({ parentPath: args.parentPath }, () => this.runImport(args))
     )
   }
 
