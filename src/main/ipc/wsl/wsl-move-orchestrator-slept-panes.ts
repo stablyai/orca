@@ -78,23 +78,25 @@ export function waitForWslMoveSleptPanesAnswerer(
 
 type SleptPanes = NonNullable<WslMoveRequest['sleptPanes']>
 
-const sleptPaneRequests = new Map<string, (answer: SleptPanes | WslMoveWindowCase) => void>()
+type SleptPanesAnswer = SleptPanes | Extract<WslMoveWindowCase, 'no_answer' | 'page_error'>
+
+const sleptPaneRequests = new Map<string, (answer: SleptPanesAnswer) => void>()
 
 /** The window's slept-pane bindings, which only it knows; a move without them misses their history. */
 export async function requestSleptPanes(initiator: WslMoveInitiator): Promise<SleptPanes> {
-  let failed: WslMoveWindowCase = 'no_answer'
   for (const timeoutMs of SLEPT_PANES_TIMEOUTS_MS[initiator]) {
     const answer = await askForSleptPanes(timeoutMs)
-    if (typeof answer !== 'string') {
+    if (answer === 'page_error') {
+      throw new WslMoveWindowUnavailableError(answer)
+    }
+    if (answer !== 'no_answer') {
       return answer
     }
-    failed = answer
   }
-  throw new WslMoveWindowUnavailableError(failed)
+  throw new WslMoveWindowUnavailableError('no_answer')
 }
 
-/** Why not, when the page did not answer in time or could not collect them. */
-async function askForSleptPanes(timeoutMs: number): Promise<SleptPanes | WslMoveWindowCase> {
+async function askForSleptPanes(timeoutMs: number): Promise<SleptPanesAnswer> {
   const window = mainWindow()
   if (!window || window.isDestroyed() || window.webContents.isDestroyed()) {
     throw new WslMoveWindowUnavailableError('no_window')
@@ -112,7 +114,7 @@ async function askForSleptPanes(timeoutMs: number): Promise<SleptPanes | WslMove
   const requestId = randomUUID()
   return new Promise((resolve) => {
     const timer = setTimeout(() => answer('no_answer'), timeoutMs)
-    function answer(result: SleptPanes | WslMoveWindowCase): void {
+    function answer(result: SleptPanesAnswer): void {
       clearTimeout(timer)
       sleptPaneRequests.delete(requestId)
       resolve(result)
