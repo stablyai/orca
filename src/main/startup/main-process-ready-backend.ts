@@ -145,10 +145,13 @@ export async function initializeBackendOwnedMainProcessReady(
   updateGpuAccelerationAboutPanel()
   const profile = ensureActiveOrcaProfile()
   state.activeOrcaProfile = profile
-  void startBackendTeamCapabilities(getProfileUserDataPath(), profile.profile)
   // The backend can serve paired layout writes before the primary window opens.
   const windowListReady = appWindowList.initialize(profile.profileDirectory)
-  await Promise.all([initializeBrowserClientHostId(profile.profileDirectory), windowListReady])
+  await Promise.all([
+    startBackendTeamCapabilities(getProfileUserDataPath(), profile.profile),
+    initializeBrowserClientHostId(profile.profileDirectory),
+    windowListReady
+  ])
   if (quitTeardownStartGate.hasStarted()) {
     return
   }

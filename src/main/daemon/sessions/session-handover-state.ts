@@ -31,6 +31,7 @@ export type OutputPlaneHandoverState = {
   pendingOutputRecords: PendingOutputRecord[]
   pendingOutputSeq: number
   pendingOutputOverflowed: boolean
+  pendingOutputClearSeq?: number
   historySeeded?: boolean
   historySeedShellPosition?: string
 }
@@ -74,6 +75,7 @@ export type OutputPlaneHandoverHydration = {
   pendingOutputRecords: PendingOutputRecord[]
   pendingOutputSeq: number
   pendingOutputOverflowed: boolean
+  pendingOutputClearSeq?: number
   historySeeded?: boolean
   historySeedShellPosition?: string
 }
@@ -122,6 +124,7 @@ export function hydrateOutputPlaneHandoverState(
     pendingOutputRecords: serialized.pendingOutputRecords,
     pendingOutputSeq: serialized.pendingOutputSeq,
     pendingOutputOverflowed: serialized.pendingOutputOverflowed,
+    pendingOutputClearSeq: serialized.pendingOutputClearSeq,
     historySeeded: serialized.historySeeded,
     historySeedShellPosition: serialized.historySeedShellPosition
   }
@@ -176,6 +179,7 @@ export function buildOutputPlaneHandoverState(params: {
   pendingOutputRecords: readonly PendingOutputRecord[]
   pendingOutputSeq: number
   pendingOutputOverflowed: boolean
+  pendingOutputClearSeq?: number
   historySeeded?: boolean
   historySeedShellPosition?: string
 }): OutputPlaneHandoverState | null {
@@ -189,6 +193,7 @@ export function buildOutputPlaneHandoverState(params: {
     pendingOutputRecords: params.pendingOutputRecords.slice(),
     pendingOutputSeq: params.pendingOutputSeq,
     pendingOutputOverflowed: params.pendingOutputOverflowed,
+    pendingOutputClearSeq: params.pendingOutputClearSeq,
     ...(params.historySeeded !== undefined ? { historySeeded: params.historySeeded } : {}),
     ...(params.historySeedShellPosition !== undefined
       ? { historySeedShellPosition: params.historySeedShellPosition }

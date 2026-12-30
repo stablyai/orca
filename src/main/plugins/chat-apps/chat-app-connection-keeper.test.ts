@@ -9,6 +9,7 @@ import {
   emptyOutbox,
   FakePlugin,
   noConversations,
+  noPresses,
   SCOUT
 } from './chat-app-accounts.test-fixture'
 
@@ -108,6 +109,11 @@ describe('ChatAppConnectionKeeper', () => {
     wakeUp()
     await world.passed(3 * 60 * 60_000)
     expect(minutes).toEqual([0, 1, 6, 21, 81, 141])
+    // An update may have repaired it.
+    world.plugin.update()
+    await world.passed(0)
+    expect(minutes).toEqual([0, 1, 6, 21, 81, 141, 180])
+    await world.passed(1_000)
     world.plugin.onConnect = () => undefined
     await keeper.retry(account)
     await world.passed(0)
@@ -305,9 +311,11 @@ describe('ChatAppConnectionKeeper', () => {
       store: new ChatAppAccountStore(join(world.folder, 'accounts.enc')),
       botExists: () => true,
       botBeingDeleted: () => false,
+      bot: () => undefined,
       listAccounts: async () => undefined,
       inbox: emptyInbox,
       outbox: emptyOutbox,
+      presses: noPresses,
       clearPluginData: () => undefined
     })
     const started = keeper.start()
@@ -474,7 +482,7 @@ describe('ChatAppConnectionKeeper', () => {
   it('does nothing while the switch is off', async () => {
     await world.connected()
     vi.resetModules()
-    vi.stubEnv('ORCA_CHAT_APP_PLUGINS', '')
+    vi.stubGlobal('ORCA_CHAT_APP_PLUGINS', 'off')
     const { installChatAppHost } = await import('./chat-app-host-install')
     const host = installChatAppHost({
       userDataPath: world.folder,

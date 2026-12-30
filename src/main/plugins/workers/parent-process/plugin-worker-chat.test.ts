@@ -72,6 +72,7 @@ vi.mock('../../../pty/process-retirement/windows-process-tree-kill', () => ({
 type PluginChat = {
   received: (message: unknown) => Promise<void>
   status: (report: unknown) => Promise<void>
+  pressed: (press: unknown) => Promise<unknown>
 }
 type PluginConnect = (input: { chat: PluginChat; signal: AbortSignal }) => unknown
 
@@ -113,6 +114,7 @@ async function start(connect: PluginConnect, token = 'xoxo-secret') {
   const events: string[] = []
   const listener: PluginChatListener = {
     received: async (incoming) => void events.push(incoming.id),
+    pressed: async ({ button }) => ({ note: `pressed ${button}` }),
     refused: ({ chat, why }) => void events.push(`refused ${why} in ${chat}`),
     status: (report) => void events.push(report.state),
     ended: (reason) => void events.push(`ended: ${reason}`)
@@ -150,6 +152,7 @@ describe('orca.chat between Orca and a plugin', () => {
       () => ({ kind: 'delivered', id: 'p1' }),
       () => undefined,
       () => Promise.reject(new Error('refused https://chat.example.com/xoxo-secret/send')),
+      () => new Promise(() => undefined),
       () => new Promise(() => undefined)
     ]
     const { connect, events, lines } = await start(() => ({
@@ -171,12 +174,68 @@ describe('orca.chat between Orca and a plugin', () => {
     expect(await connection.send(POST)).toEqual({ kind: 'unknown' })
     expect(lines.join('\n')).not.toContain('xoxo-secret')
 
+    // It must not cut off an answer that goes out meanwhile.
+    const small = connection.send({ ...POST, working: true })
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(await small).toEqual({ kind: 'unknown' })
+    expect(events).toEqual([])
     const hanging = connection.send(POST)
     await vi.advanceTimersByTimeAsync(30_000)
     expect(await hanging).toEqual({ kind: 'unknown' })
     // A stuck plugin would lose every other post the same way.
     expect(events).toEqual(['ended: a post got no answer'])
     expect(await connection.send(POST)).toEqual({ kind: 'later' })
+  })
+
+  it('ends a download with the time limit of its caller, and tells the plugin', async () => {
+    let given!: AbortSignal
+    const { connect, events, handle } = await start(() => ({
+      ...ME,
+      send: () => new Promise(() => undefined),
+      close: () => undefined,
+      download: (_file: unknown, signal: AbortSignal) => {
+        given = signal
+        return new Promise(() => undefined)
+      }
+    }))
+    const connection = await connect()
+    const over = new AbortController()
+    const file = { id: 'f1', at: { chat: 'room', message: 'm1' }, path: '/nowhere', maxBytes: 1 }
+    const said = connection.download(file, over.signal)
+    const sent = connection.send({ ...POST, files: [{ name: 'a.png', path: '/nowhere' }] })
+    // An update waits for posts, and all answers with it, but not for a file.
+    const release = await handle.chat!.holdPosts()
+    release()
+    await vi.advanceTimersByTimeAsync(5_000)
+    over.abort()
+    expect(await said).toEqual({ kind: 'unknown' })
+    expect(given.aborted).toBe(true)
+    // A file has more time than a post, and does not end the line under an answer.
+    await vi.advanceTimersByTimeAsync(115_000)
+    expect(await sent).toEqual({ kind: 'unknown' })
+    expect(events).toEqual([])
+  })
+
+  it('leaves out an earlier message it cannot read, and lets no update wait for the others', async () => {
+    const said = Promise.withResolvers<unknown>()
+    const { connect, handle } = await start(() => ({
+      ...ME,
+      send: () => undefined,
+      close: () => undefined,
+      history: () => said.promise
+    }))
+    const connection = await connect()
+    const from = { chat: 'room', before: 'm9' }
+    const told = connection.history(from, 20, new AbortController().signal)
+    const release = await handle.chat!.holdPosts()
+    release()
+    const chat = { id: 'room', kind: 'group' }
+    const message = { id: 'm1', chat, sender: { id: 'maya' }, addressed: 'nobody' }
+    said.resolve({
+      kind: 'done',
+      messages: [{ ...message, text: 7 }, { ...message, text: 'a'.repeat(3_000) }, null]
+    })
+    expect(await told).toMatchObject({ kind: 'done', messages: [{ text: 'a'.repeat(2_000) }] })
   })
 
   // Getting past a message that was not saved would lose it: the app is told only the last one.
@@ -215,6 +274,27 @@ describe('orca.chat between Orca and a plugin', () => {
     ])
     await expect(chat.received(message('b2', 'design'))).rejects.toThrow('closed')
     expect(events).toEqual(['a1', 'b1', 'a2', 'ended: a message could not be taken: disk full'])
+  })
+
+  it('keeps the order of messages that are not ready yet, and passes none after one that fails', async () => {
+    const [slow, broken] = [Promise.withResolvers<unknown>(), Promise.withResolvers<unknown>()]
+    let taken: Promise<unknown>[] = []
+    const world = await start(({ chat }) => {
+      taken = [slow.promise, message('m2'), broken.promise, message('m4')].map(chat.received)
+      return { ...ME, send: vi.fn(), close: async () => undefined }
+    })
+    ;(await world.connect()).start()
+    slow.resolve(message('m1'))
+    await expect.poll(() => world.events).toEqual(['m1', 'm2'])
+    broken.reject(new Error('who wrote it could not be read'))
+    const results = await Promise.allSettled(taken)
+    expect(results.map(({ status }) => status)).toEqual([
+      'fulfilled',
+      'fulfilled',
+      'rejected',
+      'rejected'
+    ])
+    expect(world.events).toEqual(['m1', 'm2', 'disconnected'])
   })
 
   it('holds messages until Orca knows the bot, and answers a status at once', async () => {
@@ -325,6 +405,8 @@ describe('orca.chat between Orca and a plugin', () => {
   it.each([
     ['hidden', 'token hidden failed', 'token [hidden] failed'],
     ['  ', 'connection refused', 'connection refused'],
+    // It must not look like more than one line, or read backwards.
+    ['hidden', 'No\u202e\nhidden Orca', 'No [hidden] Orca'],
     [
       'de',
       'denied',
@@ -446,6 +528,32 @@ describe('orca.chat between Orca and a plugin', () => {
   })
 
   // A message or a sign-out that lands on the wrong account speaks for somebody else.
+  it('answers a press only for an open connection, and lets no message hold it up', async () => {
+    let chat!: PluginChat
+    const { connect, listener } = await start((input) => {
+      ;({ chat } = input)
+      return { ...ME, send: () => ({ kind: 'done' }), close: () => undefined }
+    })
+    const connection = await connect()
+    const press = { id: 'k1', at: { chat: 'ops', message: 'p1' }, button: 'a-0', sender: ME.me }
+    const early = vi.fn()
+    void chat.pressed(press).then(early)
+    await settle()
+    expect(early).not.toHaveBeenCalled()
+    listener.received = () => new Promise(() => {})
+    void chat.received(message('q1'))
+    connection.start()
+    await settle()
+    expect(early).toHaveBeenCalledWith({ note: 'pressed a-0' })
+    await expect(chat.pressed({ ...press, sender: {} })).rejects.toThrow()
+    listener.pressed = async () => {
+      throw new Error('no')
+    }
+    await expect(chat.pressed(press)).rejects.toThrow('no')
+    void connection.close()
+    await expect(chat.pressed(press)).rejects.toThrow('closed')
+  })
+
   it('keeps the calls of orca.chat out of reach of orca.host.call', async () => {
     let orcaApi!: WorkerApi
     const { handle, hostCalls } = await startWorker((orca) => {
@@ -480,6 +588,37 @@ describe('orca.chat between Orca and a plugin', () => {
     expect(steps).toEqual(['refused', 'refused', 'closed', 'closed', 'deactivated'])
     expect(events).toEqual(['ended: the plugin was stopped', 'ended: the plugin was stopped'])
     expect(await first.send(POST)).toEqual({ kind: 'later' })
+  })
+
+  // A post cut off by an update may or may not be in the chat, and nobody can tell.
+  it('lets a post finish before an update, starts no other, and still takes messages', async () => {
+    const posted = Promise.withResolvers<unknown>()
+    const send = vi.fn(() => posted.promise)
+    let plugin: PluginChat | undefined
+    const { connect, handle, events } = await start(({ chat }) => {
+      plugin = chat
+      return { ...ME, send, close: () => undefined }
+    })
+    const connection = await connect()
+    connection.start()
+    const first = connection.send(POST)
+    await settle()
+    let settled = false
+    const holding = handle.chat!.holdPosts().finally(() => (settled = true))
+    expect(await connection.send({ ...POST, id: '8d20' })).toEqual({ kind: 'later', afterMs: 0 })
+    await plugin!.received(message('m1'))
+    expect({ settled, events, posts: send.mock.calls.length }).toEqual({
+      settled: false,
+      events: ['m1'],
+      posts: 1
+    })
+
+    posted.resolve({ kind: 'done', id: 'p1' })
+    const resume = await holding
+    expect(await first).toEqual({ kind: 'done', id: 'p1' })
+    // An update that could not be installed must not silence the old version.
+    resume()
+    expect(await connection.send({ ...POST, id: '8d20' })).toEqual({ kind: 'done', id: 'p1' })
   })
 
   it('gives a plugin that holds no connection neither orca.chat nor its calls', async () => {
