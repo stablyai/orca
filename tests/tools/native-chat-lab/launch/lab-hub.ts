@@ -29,7 +29,10 @@ export function createLabHub(socketPath: string, reportError: (message: string) 
 
   const agents = createServer((socket) => {
     const chats = new Set<string>()
-    createInterface({ input: socket }).on('line', (line) => {
+    const lines = createInterface({ input: socket })
+    // readline also emits socket errors if a short-lived Windows probe exits before 'ready'.
+    lines.on('error', () => socket.destroy())
+    lines.on('line', (line) => {
       // Only lab agents know this socket, and they write this type.
       const message: AgentToHub = JSON.parse(line)
       if (message.type === 'state') {

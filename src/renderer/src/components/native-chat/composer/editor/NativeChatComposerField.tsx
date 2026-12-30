@@ -124,6 +124,7 @@ export function NativeChatComposerField({
   onDictationToggle,
   onDictationHoldStart,
   onDictationHoldEnd,
+  saveQuestion,
   onSend,
   steerPreview = null,
   steerInterrupts,
@@ -443,6 +444,7 @@ export function NativeChatComposerField({
                   onDictationToggle={dictationToggle}
                   onDictationHoldStart={dictationHoldStart}
                   onDictationHoldEnd={dictationHoldEnd}
+                  saveQuestion={saveQuestion}
                   onSend={send}
                   steerPreview={steerPreview}
                   steerInterrupts={steerInterrupts}

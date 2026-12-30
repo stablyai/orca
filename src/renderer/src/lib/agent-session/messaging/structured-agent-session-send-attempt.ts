@@ -134,6 +134,9 @@ export async function attemptStructuredAgentSessionSend(args: {
   }
   // A shared agent's host takes no fence, and needs no read first while it is away.
   const shared = answersAsTeammateDevice(target)
+  if (shared && entry.requireIdleContext) {
+    return { kind: 'not-sent', parts: NOT_SENT }
+  }
   let fence: number | null
   let body = entry.body
   const sendOptionsAgent =
@@ -177,6 +180,7 @@ export async function attemptStructuredAgentSessionSend(args: {
     ...(entry.selection !== undefined ? { selection: entry.selection } : {}),
     ...(sendOptionsAgent ? { optionsAgent: sendOptionsAgent } : {}),
     ...(entry.targetSelection ? { targetSelection: entry.targetSelection } : {}),
+    ...(entry.requireIdleContext ? { requireIdleContext: entry.requireIdleContext } : {}),
     ...(entry.usageLimitContinuationOfTurnItemId
       ? { usageLimitContinuationOfTurnItemId: entry.usageLimitContinuationOfTurnItemId }
       : {})

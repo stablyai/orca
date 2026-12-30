@@ -1,3 +1,4 @@
+import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
 import { isBotGroupMemberSession } from '../../../../shared/bots/groups/bot-group'
 import { assertUpdateAllowsSend } from '../termination/structured-agent-session-update-admission'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
@@ -63,6 +64,7 @@ export type StructuredSendAdmissionParams = {
   userSend?: true
   personsMessage?: true
   continuation?: true
+  requireIdleContext?: AgentJournalCursor
   usageLimitContinuationOfTurnItemId?: string
   failedTurnContinuationOfTurnItemId?: string
   usageLimitContinuation?: { turnItemId: string; resetsAt: number; resetFromSwitch: true }
@@ -252,6 +254,13 @@ export async function admitStructuredAgentSessionSend(
             : {}),
         ...(params.expectedContinuationLaunch
           ? { expectedContinuationLaunch: params.expectedContinuationLaunch }
+          : {}),
+        ...(params.requireIdleContext
+          ? {
+              manualSequence: params.requireIdleContext.sequence,
+              expectedEpoch: params.requireIdleContext.epoch,
+              expectedAgent: params.optionsAgent
+            }
           : {}),
         ...(params.expectedEpoch !== undefined ? { expectedEpoch: params.expectedEpoch } : {})
       },

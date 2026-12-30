@@ -1,3 +1,4 @@
+import { SavedQuestionList } from './saved/SavedQuestionList'
 import { useRef } from 'react'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { setRendererUiLanguage } from '@/i18n/i18n'
@@ -193,6 +194,34 @@ function scene(
                   goal: showGoal ? goal : undefined,
                   mcp: showMcp ? mcpRow : undefined,
                   find: bare ? undefined : (rootRef) => <FindBar rootRef={rootRef} />,
+                  savedDrafts: showQueue ? (
+                    <SavedQuestionList
+                      rows={[
+                        {
+                          id: 'one',
+                          source: 1,
+                          epoch: 'sample',
+                          revision: 1,
+                          text: '> Rows without an owner\nWho checks the shared batch?'
+                        },
+                        {
+                          id: 'two',
+                          source: 2,
+                          epoch: 'sample',
+                          revision: 1,
+                          text: 'Can we retry after a stale reply?'
+                        }
+                      ]}
+                      queued={2}
+                      epoch="sample"
+                      failed={false}
+                      sending={null}
+                      forkBlocked={null}
+                      read={() => {}}
+                      change={async () => false}
+                      send={async () => {}}
+                    />
+                  ) : null,
                   queued: 2,
                   tasks: showTasks,
                   hosted: true,

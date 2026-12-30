@@ -37,8 +37,10 @@ export function NativeChatQueuedMessageList({
   hideSwitchBadge = false,
   retrySwitches,
   focusComposer,
-  editAttachTo
+  editAttachTo,
+  sharingRoom
 }: {
+  sharingRoom?: boolean
   controller: StructuredAgentSessionQueuedMessagesController
   /** Where a card's sender is opened from; null shows it unlinked. */
   chatWorktreeId: string | null
@@ -103,11 +105,12 @@ export function NativeChatQueuedMessageList({
       setExpanded(true)
     }
   }
-  const rowCap = useNativeChatQueueRoom(regionRef, unitRef, (cap) => {
+  const room = useNativeChatQueueRoom(regionRef, unitRef, (cap) => {
     if (!showAll && !editing) {
       focusBeforeCapping(cap)
     }
   })
+  const rowCap = sharingRoom ? Math.min(2, room) : room
   // Expansion lasts while the list is capped below full (a question or a short pane), not past it.
   if (rowCap >= NATIVE_CHAT_QUEUE_FULL_ROWS && showAll) {
     setShowAll(false)
@@ -272,7 +275,7 @@ export function NativeChatQueuedMessageList({
                 aria-label={t('components.native-chat.queuedMessages.listLabel', 'Queued messages')}
                 className={cn(
                   'scrollbar-sleek overflow-y-auto px-1.5 pb-1.5',
-                  editing ? 'max-h-72' : 'max-h-40'
+                  editing ? 'max-h-72' : sharingRoom ? 'max-h-24' : 'max-h-40'
                 )}
               >
                 <NativeChatQueuedMessageRows

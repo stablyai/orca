@@ -53,11 +53,13 @@ export type StructuredAgentSessionSendInput = {
   targetSelection?: StructuredAgentSessionTargetSelection
   /** The caller keeps the text if it comes back, instead of the chat's composer. */
   callerKeepsText?: true
+  requireIdleContext?: AgentJournalCursor
   usageLimitContinuationOfTurnItemId?: string
   /** Skills picked from the menu, by file; only to a host that takes them. */
   skills?: readonly AgentJournalSkillRef[]
   /** Made while the chat read Stopping: drawn after that turn until the host records it. */
   sentWhileStopping?: true
+  manualOperationId?: string
   onCreated?: (clientMessageId: string) => void
   /** Read when the message comes back to the chat's composer: the reply custody its send took the
    *  reply under, or null if it took none. Its reply strip returns only while nothing has decided
@@ -70,6 +72,8 @@ export type StructuredAgentSessionSendInput = {
 
 export type StructuredAgentSessionSendRequest = Pick<
   StructuredAgentSessionSendInput,
+  | 'requireIdleContext'
+  | 'manualOperationId'
   | 'callerKeepsText'
   | 'usageLimitContinuationOfTurnItemId'
   | 'skills'
@@ -125,7 +129,8 @@ export function takeStructuredAgentSessionSendSlot(
   }
   const attachments = input.attachments ?? []
   const entry: StructuredAgentSessionPendingSend = {
-    clientMessageId: createStructuredAgentSessionOperationId(createBrowserUuid),
+    clientMessageId:
+      input.manualOperationId ?? createStructuredAgentSessionOperationId(createBrowserUuid),
     sessionId: input.sessionId,
     body: structuredAgentSessionSendBody(input.text, attachments, input.skills),
     previewUris: attachments.map((attachment) => attachment.previewUri),
@@ -135,6 +140,7 @@ export function takeStructuredAgentSessionSendSlot(
     ...(input.selection !== undefined ? { selection: { ...input.selection } } : {}),
     ...(input.optionsAgent ? { optionsAgent: input.optionsAgent } : {}),
     ...(input.targetSelection ? { targetSelection: input.targetSelection } : {}),
+    ...(input.requireIdleContext ? { requireIdleContext: input.requireIdleContext } : {}),
     ...(input.usageLimitContinuationOfTurnItemId
       ? { usageLimitContinuationOfTurnItemId: input.usageLimitContinuationOfTurnItemId }
       : {}),

@@ -1,5 +1,6 @@
 import { agentSessionForkSourceFailureWords } from '../../../../../../shared/agent-session/failures/agent-session-fork-source-failure-words'
 import { sayAgentSessionFailureTranslated } from '@/lib/agent-session/failure-text/agent-session-failure-words-text'
+import type { StructuredAgentSessionAttachment } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
@@ -62,7 +63,13 @@ function executionHostIdFor(target: RuntimeClientTarget): ExecutionHostId {
 }
 
 /** A side chat (`/btw`) opens beside its source; its question, if any, is the fork's first message. */
-export type NativeChatSideChatRequest = { question?: string }
+export type NativeChatSideChatRequest = {
+  question?: string
+  savedDraft?: {
+    requestId: string
+    attachments?: readonly StructuredAgentSessionAttachment[]
+  }
+}
 
 /** Whether a side question reached the fork; `unconfirmed` may have. */
 export type NativeChatSideQuestionDelivery = 'sent' | 'failed' | 'unconfirmed'
@@ -79,21 +86,29 @@ export async function launchNativeChatFork(
   request: NativeChatForkRequest & { side?: NativeChatSideChatRequest }
 ): Promise<NativeChatForkOutcome> {
   const question = request.side?.question
+  const saved = request.side?.savedDraft
+  const asking = !!question || !!saved?.attachments?.length
   let launch: ReturnType<typeof startStructuredAgentLaunch>
   try {
     launch = startStructuredAgentLaunch(request.worktreeId, request.agent, {
-      requestId: createNonSecureContextUuid(),
+      requestId: saved?.requestId ?? createNonSecureContextUuid(),
       executionHostId: executionHostIdFor(request.target),
       forkFrom: request.forkFrom,
       forkRequiresInheritedOriginal: request.forkRequiresInheritedOriginal,
       // A side chat is selected once it sits beside its source.
       activate: request.side === undefined,
       surfaceAddress: request.surfaceAddress,
-      ...(question ? { prompt: question, promptKeptByCaller: true as const } : {})
+      ...(asking
+        ? {
+            prompt: question,
+            ...(saved?.attachments?.length ? { promptAttachments: saved.attachments } : {}),
+            promptKeptByCaller: true as const
+          }
+        : {})
     })
   } catch (error) {
     reportNativeChatForkFailure(request.agent, error, false)
-    return question ? { question: 'failed' } : {}
+    return asking ? { question: 'failed' } : {}
   }
   const failure = await launch.launchResult.then(
     () => null,
@@ -101,7 +116,7 @@ export async function launchNativeChatFork(
   )
   // A question sent after create can still be refused once the chat exists.
   const delivery = launch.promptDeliveryResult
-    ? await sideQuestionDelivery(launch.promptDeliveryResult)
+    ? await sideQuestionDelivery(launch.promptDeliveryResult, !!saved)
     : undefined
   const chat = forkChat(launch)
   if (delivery === 'unconfirmed') {
@@ -115,7 +130,7 @@ export async function launchNativeChatFork(
   }
   // The fork may have said so too, but it stays in the background.
   if (delivery === 'failed') {
-    reportSideQuestion(request.agent, delivery)
+    reportSideQuestion(request.agent, delivery, !!saved)
   }
   if (!failure && !request.side) {
     void noticeNativeChatForkSourceRuns(request.target, request.forkFrom.sessionId)
@@ -128,21 +143,26 @@ function forkChat(launch: ReturnType<typeof startStructuredAgentLaunch>) {
 }
 
 function sideQuestionDelivery(
-  result: Promise<StructuredPromptDeliveryResult>
+  result: Promise<StructuredPromptDeliveryResult>,
+  saved: boolean
 ): Promise<NativeChatSideQuestionDelivery> {
   return result.then(
     (outcome) =>
-      outcome.delivered || outcome.inComposer || outcome.recipientOwned
+      outcome.delivered || (!saved && (outcome.inComposer || outcome.recipientOwned))
         ? 'sent'
         : outcome.unconfirmed
           ? 'unconfirmed'
           : 'failed',
-    () => 'failed'
+    () => (saved ? 'unconfirmed' : 'failed')
   )
 }
 
 /** The source keeps the question either way; the fork it may be in waits in the background. */
-function reportSideQuestion(agent: TuiAgent, delivery: 'failed' | 'unconfirmed'): void {
+function reportSideQuestion(
+  agent: TuiAgent,
+  delivery: 'failed' | 'unconfirmed',
+  saved = false
+): void {
   const values = { agent: structuredAgentLabel(agent) }
   if (delivery === 'unconfirmed') {
     toast.error(
@@ -167,10 +187,15 @@ function reportSideQuestion(agent: TuiAgent, delivery: 'failed' | 'unconfirmed')
       values
     ),
     {
-      description: translate(
-        'components.native-chat.sideChat.questionNotSentDetail',
-        'Your question is still in this chat. Send /btw again to retry.'
-      )
+      description: saved
+        ? translate(
+            'components.native-chat.savedQuestions.forkFailed',
+            'Your draft is still in the original chat.'
+          )
+        : translate(
+            'components.native-chat.sideChat.questionNotSentDetail',
+            'Your question is still in this chat. Send /btw again to retry.'
+          )
     }
   )
 }

@@ -74,7 +74,7 @@ export function isNativeChatComposerDraftUnsaved(scopeKey: string): boolean {
 
 export function readNativeChatComposerDraft(
   scopeKey: string
-): NativeChatComposerDraft & Pick<StoredNativeChatComposerDraft, 'owner'> {
+): NativeChatComposerDraft & Pick<StoredNativeChatComposerDraft, 'owner' | 'savedAt'> {
   return records.get(currentDraftScope(scopeKey)) ?? EMPTY_DRAFT
 }
 

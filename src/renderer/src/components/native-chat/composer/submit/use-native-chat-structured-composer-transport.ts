@@ -170,6 +170,12 @@ export function useNativeChatStructuredComposerTransport(args: {
           : undefined,
       mcpPanel,
       fork: nativeChatForkCommand({ fork, sideChat }, controller.isWorking, props.agent),
+      questionEpoch:
+        transportEnabled && !starting && !controller.contextClear.clearing
+          ? (controller.epoch ?? undefined)
+          : undefined,
+      questionSequence: controller.journalSequence,
+      questionFloor: controller.contextClear.floor,
       capturePresentation: controller.capturePresentation,
       ...(sideChat ? { sideChat } : {}),
       send: (text, attachments, ...request) => {

@@ -30,30 +30,29 @@ export function queuedRowToolsMask(toolCount: number): string {
 }
 
 /** The variables a card's text reads to fade under its revealed tools, or to stop short of them when expanded. */
-export function queuedRowToolsStyle(toolCount: 1 | 2): React.CSSProperties & {
+export function queuedRowToolsStyle(toolCount: 1 | 2 | 3): React.CSSProperties & {
   '--queued-tools-mask': string
   '--queued-tools-width': string
 } {
   return {
     '--queued-tools-mask': queuedRowToolsMask(toolCount),
-    '--queued-tools-width':
-      toolCount === 1
-        ? 'max(24px, calc(var(--spacing) * 6))'
-        : 'calc(max(24px, calc(var(--spacing) * 6)) + max(24px, calc(var(--spacing) * 6)) + 1px)'
+    '--queued-tools-width': `calc(max(24px, var(--spacing) * 6) * ${toolCount} + ${toolCount - 1}px)`
   }
 }
 
-/** Edit and Delete, floated over the end of a queued card's text; shown while acting, so a pressed tool never vanishes. */
+/** Actions floated over the end of a queued card's text; shown while acting, so a pressed tool never vanishes. */
 export function QueuedMessageRowTools({
   busy,
   deleting,
   editDisabled,
   onEdit,
+  extraTool,
   onDelete
 }: {
   busy: boolean
   deleting: boolean
   editDisabled: boolean
+  extraTool?: React.ReactNode
   /** Absent when this card cannot be edited. */
   onEdit: (() => void) | undefined
   onDelete: () => void
@@ -77,6 +76,7 @@ export function QueuedMessageRowTools({
           <Pencil className="size-3.5" />
         </QueuedMessageRowTool>
       ) : null}
+      {extraTool}
       <QueuedMessageRowTool
         label={t('components.native-chat.queuedMessages.delete', 'Delete')}
         disabled={busy}
@@ -101,7 +101,7 @@ export function QueuedMessageRowTool({
   label: string
   disabled: boolean
   blockedReason?: string | null
-  onClick: (() => void) | undefined
+  onClick: React.MouseEventHandler<HTMLButtonElement> | undefined
   children: React.ReactNode
 }): React.JSX.Element {
   return (

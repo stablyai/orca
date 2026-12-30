@@ -88,42 +88,32 @@ export function NativeChatQueueHeader({
             </span>
           </span>
         ) : (
-          <button
-            ref={foldRef}
-            type="button"
-            className={cn(
-              'group/queue-header flex h-6 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md px-1.5 text-left outline-none hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring',
-              hasBatchAndPause && 'max-w-full min-w-36 @max-xs:basis-full'
-            )}
-            aria-expanded={expanded}
-            aria-controls={listId}
-            onClick={onToggle}
-          >
-            <span className="min-w-0 truncate">
-              <span className="font-medium text-foreground group-hover/queue-header:text-accent-foreground">
-                {state}
-              </span>
-              {detail ? ` · ${detail}` : null}
-              {pause && !expanded ? (
+          <NativeChatQueueFoldButton
+            foldRef={foldRef}
+            expanded={expanded}
+            listId={listId}
+            onToggle={onToggle}
+            state={state}
+            detail={detail}
+            countLabel={
+              pause && !expanded ? (
                 <>
                   <span className="@max-[22rem]:hidden">{` · ${hiddenCount}`}</span>
                   {/* Beside Resume in a narrow chat, only the number fits. */}
                   <span className="@min-[22rem]:hidden">{` · ${count}`}</span>
                 </>
-              ) : null}
-            </span>
-            {expanded ? (
-              <ChevronUp className="size-3 shrink-0" aria-hidden />
-            ) : (
-              <ChevronDown className="size-3 shrink-0" aria-hidden />
-            )}
-            {attentionCaption ? (
-              <span className="flex min-w-0 items-center gap-1 text-destructive">
-                <AlertCircle className="size-3.5 shrink-0" aria-hidden />
-                <span className="truncate">{attentionCaption}</span>
-              </span>
-            ) : null}
-          </button>
+              ) : null
+            }
+            suffix={
+              attentionCaption ? (
+                <span className="flex min-w-0 items-center gap-1 text-destructive">
+                  <AlertCircle className="size-3.5 shrink-0" aria-hidden />
+                  <span className="truncate">{attentionCaption}</span>
+                </span>
+              ) : null
+            }
+            wrap={hasBatchAndPause}
+          />
         )}
         {sendAll ? (
           <Button
@@ -179,5 +169,55 @@ export function NativeChatQueueHeader({
         </p>
       ) : null}
     </div>
+  )
+}
+
+export function NativeChatQueueFoldButton({
+  foldRef,
+  expanded,
+  listId,
+  onToggle,
+  state,
+  detail,
+  countLabel,
+  suffix,
+  wrap
+}: {
+  foldRef?: Ref<HTMLButtonElement>
+  expanded: boolean
+  listId: string
+  onToggle: () => void
+  state: string
+  detail?: string | null
+  countLabel?: React.ReactNode
+  suffix?: React.ReactNode
+  wrap?: boolean
+}): React.JSX.Element {
+  return (
+    <button
+      ref={foldRef}
+      type="button"
+      className={cn(
+        'group/queue-header flex h-6 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md px-1.5 text-left outline-none hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring',
+        wrap && 'max-w-full min-w-36 @max-xs:basis-full'
+      )}
+      aria-expanded={expanded}
+      aria-controls={listId}
+      onClick={onToggle}
+    >
+      <span className="min-w-0 truncate">
+        <span className="font-medium text-foreground group-hover/queue-header:text-accent-foreground">
+          {state}
+        </span>
+        {detail ? ` · ${detail}` : null}
+        {countLabel}
+      </span>
+      {expanded ? (
+        <ChevronUp className="size-3 shrink-0" aria-hidden />
+      ) : (
+        <ChevronDown className="size-3 shrink-0" aria-hidden />
+      )}
+      {suffix}
+    </button>
   )
 }

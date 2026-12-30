@@ -24794,6 +24794,29 @@
       "promptSuggestion": {
         "accept": "Accept suggestion"
       },
+      "savedQuestions": {
+        "fork": "Discuss separately",
+        "noFork": "This chat does not support forks.",
+        "forkFailed": "Your draft is still in the original chat.",
+        "busy": "The agent is busy. Send manually after the reply.",
+        "wait": "Wait for the current chat and agent to be ready.",
+        "deleteChat": "Deleting this chat also removes its saved drafts on this device. This cannot be undone.",
+        "cleanup": "Chat deleted, but saved drafts could not be removed from this device.",
+        "error": "Could not update saved drafts. Check the list and try again.",
+        "unsupported": "Remove temporary or remote files, mentions and skills before saving. Text, quotes and saved local images are supported.",
+        "title": "Saved drafts",
+        "unlock": "I checked. Keep as draft",
+        "manual": "Manual only",
+        "retry": "Retry",
+        "previous": "Previous context. Copy or delete this draft.",
+        "reorder": "Reorder drafts",
+        "up": "Move up",
+        "down": "Move down",
+        "check": "Check delivery before sending again.",
+        "add": "Save for later",
+        "hint": "Keep until you send it manually",
+        "image": "This image is unavailable or the agent cannot accept it. Check the original file and agent."
+      },
       "queuedMessages": {
         "steer": "Steer",
         "send": "Send",

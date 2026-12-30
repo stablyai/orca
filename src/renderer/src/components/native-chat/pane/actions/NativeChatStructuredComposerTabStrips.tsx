@@ -1,3 +1,7 @@
+import type { useStructuredAgentSession } from '../../session/structured/use-structured-agent-session'
+import { useTranslate } from '@/i18n/use-translate'
+import { SavedQuestionList } from '../../composer/saved/SavedQuestionList'
+import { useSavedQuestions } from '../../composer/saved/use-saved-questions'
 import { CollapsePresence } from '@/components/ui/collapse'
 import { NativeChatThreadGoalBanner } from '../../session/goals/NativeChatThreadGoalBanner'
 import type { StructuredAgentSessionThreadGoal } from '../../session/goals/use-structured-agent-session-thread-goal'
@@ -17,14 +21,51 @@ export function NativeChatStructuredComposerTrayStack(props: {
   hideTabStrips: boolean
   runtimeContext: NativeChatImageRuntimeContext
   controller: Pick<
-    Parameters<typeof NativeChatStructuredComposerTabStrips>[0],
-    'threadGoal' | 'sendsWait' | 'turnId' | 'workingStartedAt'
+    ReturnType<typeof useStructuredAgentSession>,
+    | 'threadGoal'
+    | 'sendsWait'
+    | 'turnId'
+    | 'workingStartedAt'
+    | 'submissions'
+    | 'isWorking'
+    | 'readCurrent'
   >
   pane: Pick<Parameters<typeof NativeChatStructuredComposerTabStrips>[0], 'isVisible' | 'target'>
   transport: NativeChatStructuredComposerTransport
   focusComposer: () => void
   queue: QueuedMessagesProps
 }): React.JSX.Element {
+  const t = useTranslate()
+  const { transport, controller } = props
+  const blocked =
+    transport.sendBlockedReason ??
+    (controller.isWorking || controller.sendsWait || transport.sendOut || props.hideTabStrips
+      ? t(
+          'components.native-chat.savedQuestions.busy',
+          'The agent is busy. Send manually after the reply.'
+        )
+      : !controller.readCurrent ||
+          !transport.questionEpoch ||
+          transport.harnessSwitch?.pickedTargetSelection
+        ? t(
+            'components.native-chat.savedQuestions.wait',
+            'Wait for the current chat and agent to be ready.'
+          )
+        : undefined)
+  const forkBlocked =
+    transport.sendBlockedReason ??
+    (!controller.readCurrent ||
+    !transport.questionEpoch ||
+    props.hideTabStrips ||
+    transport.harnessSwitch?.pickedTargetSelection
+      ? t(
+          'components.native-chat.savedQuestions.wait',
+          'Wait for the current chat and agent to be ready.'
+        )
+      : !transport.sideChat
+        ? t('components.native-chat.savedQuestions.noFork', 'This chat does not support forks.')
+        : transport.sideChat.notReadyReason)
+  const saved = useSavedQuestions(transport, controller.submissions, !!blocked, forkBlocked)
   return (
     <NativeChatComposerTrayStack>
       <NativeChatStructuredComposerTabStrips
@@ -39,7 +80,19 @@ export function NativeChatStructuredComposerTrayStack(props: {
         target={props.pane.target}
         focusComposer={props.focusComposer}
       />
-      <NativeChatQueuedMessageList {...props.queue} />
+      <NativeChatQueuedMessageList {...props.queue} sharingRoom={saved.rows.length > 0} />
+      {saved.rows.length || saved.failed ? (
+        <SavedQuestionList
+          {...saved}
+          editAttachTo={props.queue.editAttachTo}
+          focusComposer={props.focusComposer}
+          queueEditing={!!props.queue.controller.editor}
+          epoch={transport.questionEpoch}
+          floor={transport.questionFloor}
+          queued={props.queue.controller.cards.length}
+          blocked={blocked}
+        />
+      ) : null}
     </NativeChatComposerTrayStack>
   )
 }

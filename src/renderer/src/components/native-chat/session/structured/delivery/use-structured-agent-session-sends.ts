@@ -132,12 +132,21 @@ export function useStructuredAgentSessionSends(args: {
       if (!text.trim() && attachments.length === 0) {
         return false
       }
-      const wire = structuredAgentSessionSendWire({
-        requested: structuredAgentSessionQueueRequest(queue, request?.alternate),
-        queueSupported: queue.capability === 'supported',
-        targetSelection: request?.targetSelection,
-        currentAgent: activeAgent
-      })
+      if (request?.requireIdleContext && (isWorking || stopping)) {
+        return false
+      }
+      const wire = request?.requireIdleContext
+        ? {
+            requireIdleContext: request.requireIdleContext,
+            manualOperationId: request.manualOperationId,
+            optionsAgent: activeAgent
+          }
+        : structuredAgentSessionSendWire({
+            requested: structuredAgentSessionQueueRequest(queue, request?.alternate),
+            queueSupported: queue.capability === 'supported',
+            targetSelection: request?.targetSelection,
+            currentAgent: activeAgent
+          })
       const captured = sendSelection?.() ?? { options: sendOptions?.() }
       const sent = sendStructuredAgentSessionMessage({
         sessionId,
@@ -151,8 +160,8 @@ export function useStructuredAgentSessionSends(args: {
         ...(request?.usageLimitContinuationOfTurnItemId
           ? { usageLimitContinuationOfTurnItemId: request.usageLimitContinuationOfTurnItemId }
           : {}),
-        ...wire,
         ...captured,
+        ...wire,
         ...(takesSkills && request?.skills?.length ? { skills: request.skills } : {}),
         ...(stopping ? { sentWhileStopping: true as const } : {})
       })
