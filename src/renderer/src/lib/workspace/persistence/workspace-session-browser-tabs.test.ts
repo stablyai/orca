@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { getDefaultWorkspaceSession } from '../../../../../shared/orca-profiles/constants'
+import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
 import { fetchWorkspaceSessionWithRuntimeHostOwners } from './workspace-session-host-hydration'
-import type { BrowserPage } from '../../../../../shared/browser/workspaces/browser-workspace-types'
+import type { BrowserPage } from '#shared/browser/workspaces/browser-workspace-types'
 
 const savedPage: BrowserPage = {
   id: 'p1',

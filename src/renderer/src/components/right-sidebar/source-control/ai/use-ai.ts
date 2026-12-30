@@ -1,21 +1,21 @@
 import { useSourceControlScope } from '../panel/worktree-scope'
 import { repoMatchesHostIdentity } from '@/store/repos/repo-host-identity'
-import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   captureSourceControlActionSelection,
   resolveSourceControlActionRecipe,
   resolveSourceControlAiEnabled,
   resolveSourceControlAiPrCreationDefaults
-} from '../../../../../../shared/source-control/ai/source-control-ai-operation-policy'
-import type { SelectedSourceControlActionRecipe } from '../../../../../../shared/source-control/ai/recipes/source-control-action-selection'
+} from '#shared/source-control/ai/source-control-ai-operation-policy'
+import type { SelectedSourceControlActionRecipe } from '#shared/source-control/ai/recipes/source-control-action-selection'
 import { useSavedSourceControlActionStart } from './use-saved-source-control-action-start'
 import type { SourceControlAgentActionDialogProps } from './SourceControlAgentActionDialog'
 import { useCallback, useMemo, useState } from 'react'
 import { useAppStore } from '@/store'
 import { getRuntimeGitRepoDiscoveryHostKey } from '@/runtime/source-control/git/runtime-git-client-context'
-import { DEFAULT_SOURCE_CONTROL_AI_PR_CREATION_DEFAULTS } from '../../../../../../shared/source-control/ai/settings/source-control-ai-settings'
-import { resolveSourceControlAiForOperation } from '../../../../../../shared/source-control/ai/source-control-ai-operation-resolution'
-import type { SourceControlLaunchActionId } from '../../../../../../shared/source-control/ai/recipes/source-control-ai-actions'
+import { DEFAULT_SOURCE_CONTROL_AI_PR_CREATION_DEFAULTS } from '#shared/source-control/ai/settings/source-control-ai-settings'
+import { resolveSourceControlAiForOperation } from '#shared/source-control/ai/source-control-ai-operation-resolution'
+import type { SourceControlLaunchActionId } from '#shared/source-control/ai/recipes/source-control-ai-actions'
 import { useSourceControlAiRecipeSaves } from './use-recipe-saves'
 import type { SourceControlAiControllerParams } from './controller-types'
 import { openSourceControlAiSettingsTarget } from '../panel/source-control-ai-settings-navigation'

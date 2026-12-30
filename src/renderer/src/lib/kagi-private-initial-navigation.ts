@@ -1,4 +1,4 @@
-import { createKagiPrivateNavigationQueue } from '../../../shared/browser/navigation/kagi-private-navigation-queue'
+import { createKagiPrivateNavigationQueue } from '#shared/browser/navigation/kagi-private-navigation-queue'
 
 const pending = createKagiPrivateNavigationQueue()
 export const queueKagiPrivateInitialNavigation = pending.queue

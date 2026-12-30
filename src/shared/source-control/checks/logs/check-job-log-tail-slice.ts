@@ -11,10 +11,10 @@ import {
 } from '../../../terminal/protocol/escape/ansi-escape-sequences'
 import { PR_CHECK_LOG_TAIL_BYTES, sanitizeCheckJobLogExcerpt } from './check-job-log-excerpt'
 
-export const PR_CHECK_LOG_TAIL_LINES = 200
-export const PR_CHECK_LOG_TAIL_RECENT_LINES = 100
-export const PR_CHECK_LOG_TAIL_ERROR_CONTEXT_LINES = 2
-export const PR_CHECK_LOG_TAIL_MAX_EARLIER_LINES = 30
+const PR_CHECK_LOG_TAIL_LINES = 200
+const PR_CHECK_LOG_TAIL_RECENT_LINES = 100
+const PR_CHECK_LOG_TAIL_ERROR_CONTEXT_LINES = 2
+const PR_CHECK_LOG_TAIL_MAX_EARLIER_LINES = 30
 export const PR_CHECK_LOG_TAIL_EARLIER_SEPARATOR = '… earlier errors …'
 const FAILURE_LINES_MAX_BYTES = PR_CHECK_LOG_TAIL_BYTES / 4
 

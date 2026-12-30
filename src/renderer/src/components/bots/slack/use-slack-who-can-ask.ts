@@ -3,12 +3,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useBotHostLabel } from '../hosts/use-bot-host-label'
 import { slackTeamState, useBotSlack } from '@/lib/bot-slack-state'
 import { botSlackCalls } from '@/lib/bot-connector-host-calls'
-import {
-  BOT_MAX_MEMBERS,
-  slackMembersOf,
-  type Bot,
-  type BotMember
-} from '../../../../../shared/bot-types'
+import { BOT_MAX_MEMBERS, slackMembersOf, type Bot, type BotMember } from '#shared/bot-types'
 import type { BotWhoCanAskService } from '../access/BotWhoCanAskList'
 import { botSlackErrorMessage } from './bot-slack-copy'
 

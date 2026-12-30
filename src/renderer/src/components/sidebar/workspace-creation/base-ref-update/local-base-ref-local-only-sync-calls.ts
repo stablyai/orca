@@ -1,7 +1,7 @@
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { toRuntimeWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktree-selector'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { LocalBaseBranchSyncResult } from '../../../../../../shared/worktree/base-refs/local-base-branch-sync'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { LocalBaseBranchSyncResult } from '#shared/worktree/base-refs/local-base-branch-sync'
 import { sleep } from '#shared/timers/sleep'
 
 /** Where one Sync operation runs: the created workspace on its host, and its repo. */
