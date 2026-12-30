@@ -140,9 +140,12 @@ async function buildWorkspaceCleanupEnrichmentProjection(
     )
     for (const tab of tabs ?? []) {
       if (tab.isDirty) {
-        otherWindowDirtyEditorIdentities.add(
-          getWorkspaceCleanupHostIdentity(tab.hostId, tab.workspaceKey)
-        )
+        // One window can hold files of two hosts under one workspace id.
+        for (const hostId of [tab.hostId, tab.fileHostId ?? tab.hostId]) {
+          otherWindowDirtyEditorIdentities.add(
+            getWorkspaceCleanupHostIdentity(hostId, tab.workspaceKey)
+          )
+        }
       }
     }
   }

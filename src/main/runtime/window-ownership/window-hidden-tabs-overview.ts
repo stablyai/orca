@@ -206,8 +206,10 @@ export function listOtherWindowTabsOf(
     }
   }
   const workspaces = new Set<WorkspaceIdentity>(state.appliedGroups.keys())
-  for (const { hostId, workspaceKey } of alsoIn) {
-    const ws = workspaceIdentityOf(hostId, workspaceKey)
+  const named = new Set(
+    alsoIn.map(({ hostId, workspaceKey }) => workspaceIdentityOf(hostId, workspaceKey))
+  )
+  for (const ws of named) {
     if ((state.applied.get(ws) ?? MAIN_WINDOW_KEY) !== askingWindowKey) {
       workspaces.add(ws)
     }
@@ -226,17 +228,17 @@ export function listOtherWindowTabsOf(
     const workspaceKey = getWorktreeIdFromHostIdentity(ws)
     const readReported = ports.layout.reportedEditorFiles
     const getWindowId = ports.windows.getWindowId
-    const entries = ports.layout.readWorkspaceTabOverview?.(
-      ws,
-      readReported && getWindowId
+    const entries = ports.layout.readWorkspaceTabOverview?.(ws, {
+      isNamed: named.has(ws),
+      ...(readReported && getWindowId
         ? {
             reportedEditorFilesForGroup: (groupId) => {
               const windowId = getWindowId(claimedGroups.get(groupId) ?? wsOwner)
               return windowId !== null ? readReported(workspaceKey, windowId) : undefined
             }
           }
-        : undefined
-    )
+        : {})
+    })
     if (entries) {
       for (const entry of entries) {
         const ownerWindowKey = claimedGroups.get(entry.groupId) ?? wsOwner

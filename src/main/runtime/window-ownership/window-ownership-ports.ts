@@ -123,6 +123,8 @@ export type WindowOwnershipLayoutPort = {
   readWorkspaceTabOverview?(
     ws: WorkspaceIdentity,
     options?: {
+      /** The caller named this workspace, so it wants this host's tabs even when windows draw another's. */
+      readonly isNamed?: boolean
       readonly reportedEditorFilesForGroup?: (
         groupId: string
       ) => Readonly<Record<string, ReportedEditorFile>> | undefined

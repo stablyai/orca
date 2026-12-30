@@ -16,6 +16,17 @@ import {
 import { applyLayoutCommand } from '../../../shared/workspace-layout/workspace-layout-commands'
 import type { WorkspaceLayoutModel } from '../../../shared/workspace-layout/workspace-layout-model'
 import '../../../shared/workspace-layout/persistence/workspace-layout-save'
+import { loadWorkspaceLayoutWithoutReport } from '#shared/workspace-layout/persistence/workspace-layout-load'
+import {
+  addWorkspace,
+  emptySession
+} from '#shared/workspace-layout/persistence/workspace-layout-session.test-fixture'
+import type { PersistedOpenFile } from '#shared/workspace-session/workspace-session-state-types'
+import {
+  toRuntimeExecutionHostId,
+  type ExecutionHostId
+} from '#shared/execution-host/execution-host'
+import { splitWorkspaceLayoutPort } from './runtime-split-workspace-layout'
 import { WindowOwnershipService } from './window-ownership'
 import type { WindowOwnershipPorts } from './window-ownership-ports'
 
@@ -42,6 +53,7 @@ function harness(
     extraRows?: readonly ReturnType<typeof wt>[]
     isBotHomeTab?: WindowOwnershipPorts['catalog']['isBotHomeTab']
     isArchived?: () => boolean
+    readWorkspaceTabOverview?: WindowOwnershipPorts['layout']['readWorkspaceTabOverview']
   } = {}
 ) {
   const context = testContext()
@@ -137,6 +149,7 @@ function harness(
       publishOwnerChange: () => observe('publish'),
       readWorkspace: (ws) => model.workspaces[ws.slice(ws.indexOf('|') + 1)],
       hasLayoutPartition: () => true,
+      readWorkspaceTabOverview: options.readWorkspaceTabOverview,
       // Main's write, as the real stream does it: reads still see the old layout while the ownership
       // commit runs inside the write, a failed commit vetoes it, and an unchanged layout skips it.
       applyInCommit: async (_ws, command, commit, visibility) => {
@@ -326,6 +339,79 @@ describe('tab windows', () => {
     expect(tabsSeenFrom('another-window', [ref])).toEqual(
       [h.a, h.b, h.c].map((tabId) => ({ tabId, windowKey: MAIN_WINDOW_KEY }))
     )
+  })
+
+  // Why: windows draw one host's tabs for a shared id, so the other host's unsaved text must come from its own partition.
+  it('finds the unsaved files of the named host when two hosts share a workspace id', async () => {
+    const SERVER = toRuntimeExecutionHostId('server-1')
+    const partition = (
+      hostId: ExecutionHostId,
+      files: Pick<PersistedOpenFile, 'relativePath' | 'runtimeEnvironmentId'>[]
+    ) => {
+      const session = addWorkspace(
+        emptySession(),
+        WS,
+        [
+          {
+            id: `${hostId}-group`,
+            tabs: files.map((file) => ({ id: `/${file.relativePath}`, kind: 'editor' as const }))
+          }
+        ],
+        hostId
+      )
+      session.openFilesByWorktree = {
+        [WS]: files.map((file) => ({
+          ...file,
+          filePath: `/${file.relativePath}`,
+          worktreeId: WS,
+          language: 'plaintext',
+          dirtyDraftContent: 'unsaved'
+        }))
+      }
+      return loadWorkspaceLayoutWithoutReport(hostId, session, {
+        mintId: (seed) => `${hostId}:${seed}`,
+        mintLeafId: (seed) => `${hostId}:${seed}`
+      })
+    }
+    const partitions = new Map([
+      [
+        HOST,
+        partition(HOST, [
+          { relativePath: 'local.txt' },
+          {
+            relativePath: 'server-drawn.txt',
+            runtimeEnvironmentId: 'server-1'
+          }
+        ])
+      ],
+      [SERVER, partition(SERVER, [{ relativePath: 'server-kept.txt' }])]
+    ])
+    const { readWorkspaceTabOverview } = splitWorkspaceLayoutPort({
+      ownership: harness().service,
+      sessionHostOf: () => HOST,
+      readPartition: (hostId) => partitions.get(hostId) ?? null,
+      resolveWorkspace: () => WS_ID,
+      apply: async () => ({ ok: false, code: 'workspace_not_found' })
+    })
+    const h = harness({
+      readWorkspaceTabOverview,
+      extraRows: [wt(WS, REPO, { hostId: SERVER })]
+    })
+    const claimed = await h.service.claim(
+      { kind: 'workspace', hostId: SERVER, workspaceKey: WS },
+      'new-window',
+      { cause: 'user' }
+    )
+    expect(claimed.ok).toBe(true)
+
+    expect(
+      h.service.groups
+        .listOtherWindowTabs(MAIN_WINDOW_KEY, [{ hostId: SERVER, workspaceKey: WS }])
+        .map(({ hostId, secondaryText, isDirty }) => ({ hostId, secondaryText, isDirty }))
+    ).toEqual([
+      { hostId: SERVER, secondaryText: 'server-kept.txt', isDirty: true },
+      { hostId: SERVER, secondaryText: 'server-drawn.txt', isDirty: true }
+    ])
   })
 
   it('a workspace move leaves the PTYs of claimed groups in their tab window', async () => {
