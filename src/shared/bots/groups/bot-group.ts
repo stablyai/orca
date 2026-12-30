@@ -5,7 +5,9 @@ import { sliceTailAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
 import { remoteMemberKey } from './bot-group-mentions'
 import { remoteAnswerLines, remoteMemberAsked } from './bot-group-remote-context'
 import type { BotGroup, BotGroupMember, BotGroupMessage } from './bot-group-schema'
+import { isBotGroupMemberSession } from './bot-group-member-session'
 
+export { isBotGroupMemberSession } from './bot-group-member-session'
 export {
   botGroupOperationAdmitted,
   botGroupSendOperation,
@@ -126,11 +128,6 @@ export function botGroupRoomMembers(
   group: Pick<BotGroup, 'members' | 'threads'>
 ): BotGroupMember[][] {
   return [group.members, ...(group.threads ?? []).map((thread) => thread.members)]
-}
-
-/** A group member's own native session, as opposed to Home or any other chat. */
-export function isBotGroupMemberSession(sessionId: string | null | undefined): sessionId is string {
-  return sessionId?.startsWith('bot-group-member-') === true
 }
 
 /** A group thread room's id, as opposed to the group's original room id. */

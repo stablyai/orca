@@ -41,13 +41,17 @@ function runtime(cleanups = new Map<string, () => void>()): OrcaRuntimeService {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the tunnel methods read only these members; OrcaRuntimeService is a class, so a structural double cannot satisfy it without the cast.
   return {
     parts: {
+      events: {
+        subscriptions: {
+          register: (id: string, cleanup: () => void) => cleanups.set(id, cleanup)
+        }
+      },
       host: {
         getRuntimeId: () => 'runtime-a',
         getStartedAt: () => 1
       },
       browser: { hostLeases: new BrowserHostLeaseRegistry({ authorityRuntimeId: 'runtime-a' }) }
-    },
-    registerSubscriptionCleanup: (id: string, cleanup: () => void) => cleanups.set(id, cleanup)
+    }
   } as unknown as OrcaRuntimeService
 }
 

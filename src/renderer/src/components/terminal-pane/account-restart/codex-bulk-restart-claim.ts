@@ -1,3 +1,4 @@
+import { resolveRuntimeSelection } from '#shared/agent-accounts/runtime-selection'
 import {
   codexDestinationAccountKey,
   resolveCodexBulkRuntimeLaneKey
@@ -22,7 +23,15 @@ function readSettingsActiveCodexAccountIdForLane(
     )
   }
   if (selectionLaneKey.startsWith('wsl:')) {
-    return settings.activeCodexManagedAccountIdsByRuntime?.wsl?.[selectionLaneKey.slice(4)] ?? null
+    const selection = settings.activeCodexManagedAccountIdsByRuntime
+    if (!selection) {
+      return null
+    }
+    const result = resolveRuntimeSelection(selection, {
+      runtime: 'wsl',
+      wslDistro: selectionLaneKey.slice(4)
+    })
+    return result.kind === 'selected' ? result.accountId : null
   }
   return null
 }

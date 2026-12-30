@@ -50,9 +50,9 @@ function room() {
     rmSync(directory, { recursive: true, force: true })
   })
   const runtime = {
-    notifyBotGroupsChanged: () => {},
     parts: {
       bots: {
+        notifyBotGroupsChanged: () => {},
         records: {
           assertEnabled: () => {},
           enabled: () => true,
@@ -134,11 +134,25 @@ it('replays an ordinary reply below what came since and hands it off once on vet
   expect(store.listing()[0].latest?.text).toBe('@Bob finish')
 })
 
+it('hands off to a name in the link text but not to names in link targets', async () => {
+  const { groups, store, groupId, append } = room()
+  await resumeBotGroupReplies(groups, () => true)
+  append('original')
+  const reply = '[@Eve][@Bob] check [this build](@Bob).\n\n[@Bob]: https://example.org/release'
+  journal.mockResolvedValueOnce({ snapshot: snapshot('original', 'success', say(reply)) })
+  await noteBotGroupMemberReply(groups.runtime, SESSION, 'original')
+  await vi.waitFor(() => expect(groups.deliveries.size).toBe(0))
+  expect(store.messages(groupId).map((line) => line.id)).toEqual([
+    'original',
+    'handoff:original:bot-2'
+  ])
+})
+
 it('keeps the unread question alongside a mention in an oversized reply', async () => {
   const { groups, groupId, store, append } = room()
   store.put({ ...store.get(groupId), briefHistory: true })
   const post = append('original')
-  const text = `${'progress '.repeat(1_200)} @Bob check the release`
+  const text = `[build](@Bob) ${'progress '.repeat(1_200)} @Bob check the release`
   const speaker = { ...post.turns[0], reply: text, answer: 'Build 42 passed' }
   store.update({ ...post, turns: [speaker] })
 

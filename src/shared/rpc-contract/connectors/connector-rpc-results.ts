@@ -1,3 +1,4 @@
+import type { BotResultPlaces } from '../../bots/connectors/bot-result-places'
 import type {
   ConnectorDiscordDisconnectResponse,
   ConnectorDiscordGuildsResponse,
@@ -35,9 +36,11 @@ import type {
 import type {
   ConnectorBotTeamsCompany,
   ConnectorBotTeamsFileResponse,
+  ConnectorBotTeamsNameResponse,
   ConnectorBotTeamsPeopleResponse,
   ConnectorBotTeamsRemoveResponse,
-  ConnectorBotTeamsSetupResponse
+  ConnectorBotTeamsSetupResponse,
+  TeamsOffered
 } from '#shared/connector-bot-teams-contract'
 import type {
   ConnectorTelegramCheckPrivacyResult,
@@ -129,6 +132,7 @@ export type ConnectorRpcResults = {
   'bots.linear.unlink': BotSlackResult<undefined>
   'bots.links.list': BotSlackResult<ConnectorLinksResponse>
   'bots.links.unlink': BotSlackResult<undefined>
+  'bots.resultPlaces': BotResultPlaces
   'bots.slack.adoptApp': BotSlackResult<undefined>
   'bots.slack.forgetGrant': BotSlackResult<undefined>
   'bots.slack.handOff': BotSlackResult<ConnectorBotSlackHandOffResponse>
@@ -145,10 +149,15 @@ export type ConnectorRpcResults = {
   'bots.telegram.connectToken': BotSlackResult<ConnectorTelegramClaimResult>
   'bots.telegram.disconnect': BotSlackResult<undefined>
   'bots.telegram.exportDiagnostics': BotSlackResult<ConnectorTelegramDiagnosticsResult>
-  'bots.teams.offered': BotSlackResult<undefined>
+  'bots.teams.offered': BotSlackResult<TeamsOffered | undefined>
+  'bots.teams.redeem': BotSlackResult<ConnectorLinkedAccount>
+  'bots.teams.cancel': BotSlackResult<undefined>
+  'bots.teams.wait': ConnectorTripWait
   'bots.teams.state': BotSlackResult<{ companies: ConnectorBotTeamsCompany[] }>
   'bots.teams.setUp': BotSlackResult<Partial<ConnectorBotTeamsSetupResponse> & ConnectorTripStart>
   'bots.teams.disconnect': BotSlackResult<ConnectorBotTeamsRemoveResponse | undefined>
+  'bots.teams.name': BotSlackResult<ConnectorBotTeamsNameResponse>
+  'bots.teams.linkMe': BotSlackResult<ConnectorTripStart>
   'bots.teams.people': BotSlackResult<ConnectorBotTeamsPeopleResponse>
   'bots.teams.file': BotSlackResult<ConnectorBotTeamsFileResponse>
   'bots.telegram.people': BotSlackResult<ConnectorTelegramPeopleResult>

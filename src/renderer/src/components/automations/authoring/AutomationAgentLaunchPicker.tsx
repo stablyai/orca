@@ -32,6 +32,7 @@ import {
   editsSupplementalArguments
 } from './automation-launch-draft'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 
 function legacyArgumentsDraft(draft: AutomationDraft): AutomationDraft {
   return {
@@ -39,7 +40,9 @@ function legacyArgumentsDraft(draft: AutomationDraft): AutomationDraft {
     extraAgentArgs:
       draft.launchArgumentsInput?.kind === 'legacy'
         ? draft.launchArgumentsInput.value
-        : (automationLegacyArguments(draft.agentId, draft) ?? '')
+        : isTuiAgent(draft.agentId)
+          ? (automationLegacyArguments(draft.agentId, draft) ?? '')
+          : ''
   }
 }
 
@@ -98,7 +101,7 @@ export function AutomationAgentLaunchPicker({
     if (observation.model.state === 'loading') {
       return observation.model
     }
-    const visibleIds = new Set(visibleAgents.map((agent) => agent.id))
+    const visibleIds = new Set<string>(visibleAgents.map((agent) => agent.id))
     const observedRows = observation.model.rows.filter((row) => visibleIds.has(row.agent))
     const observedAgents = new Set(observedRows.map((row) => row.agent))
     const unreadyReason =
@@ -123,7 +126,7 @@ export function AutomationAgentLaunchPicker({
     workspace.worktreeId,
     model,
     modern,
-    catalogAgent ?? draft.agentId
+    catalogAgent ?? (isTuiAgent(draft.agentId) ? draft.agentId : undefined)
   )
   const { entries, draftForEntry } = useAutomationAgentPickerEntries(
     observed,

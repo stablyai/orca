@@ -1,4 +1,5 @@
 import { isQueuedAgentJournalSubmission } from '../../../shared/agent-session/requests/agent-session-queued-submission'
+import type { RuntimeBotsPart } from '../../runtime/agent-session/runtime-bots-part'
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import {
   isOrcaSessionId,
@@ -133,8 +134,11 @@ function readRuntimeStore(host: Pick<RuntimeHostPart, 'requireStore'>) {
 }
 
 function isDeletedBotOrphanChat(
-  runtime: Partial<Pick<OrcaRuntimeService, 'lookAround'>> & {
-    parts: { host: Pick<RuntimeHostPart, 'requireStore'> }
+  runtime: {
+    parts: {
+      bots: Partial<Pick<RuntimeBotsPart, 'lookAround'>>
+      host: Pick<RuntimeHostPart, 'requireStore'>
+    }
   },
   liveBotWorkspaceIds: ReadonlySet<string>,
   record: OrphanCandidateRecord,
@@ -164,7 +168,9 @@ function isDeletedBotOrphanChat(
   }
   return (
     isLocalBotHomeDirectory(record.launchDirectory, botsRoot) ||
-    Boolean(runtime.lookAround && isBotBackgroundRun(runtime.lookAround, record))
+    Boolean(
+      runtime.parts.bots.lookAround && isBotBackgroundRun(runtime.parts.bots.lookAround, record)
+    )
   )
 }
 
