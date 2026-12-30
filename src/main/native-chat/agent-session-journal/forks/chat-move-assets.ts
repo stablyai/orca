@@ -3,6 +3,7 @@ import { createReadStream } from 'node:fs'
 import { lstat, mkdir, open, readdir, readFile, rm, utimes } from 'node:fs/promises'
 import { dirname, join, relative, sep } from 'node:path'
 import { z } from 'zod'
+import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { CHAT_MOVE_LIMIT, type ChatMoveFile } from '#shared/rpc-contract/chat-move/chat-move-params'
 import {
@@ -172,7 +173,15 @@ export async function appendAssets(
   return { byteLength, sha256: await hashFile(path) }
 }
 
-export async function receiveAssets(
+const arriving = new Map<string, Promise<void>>()
+
+/** One arrival at a time in a store: comparing with what lies there and writing belong together. */
+export const receiveAssets = (state: string, ...rest: [string, string, ChatMoveFile]) =>
+  runKeyedSerializedOperation(arriving, agentSessionAttachmentStoreRoot(state), () =>
+    receive(state, ...rest)
+  )
+
+async function receive(
   state: string,
   id: string,
   path: string,
