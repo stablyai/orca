@@ -296,6 +296,7 @@ export function AccountsPane({
     codexRateLimits,
     codexRateLimitTarget,
     claudeAccountUsage,
+    serverClaudeReading: remoteRateLimits?.claude,
     codexAccountUsage,
     setRemoveCodexTarget,
     runCodexAccountAction,

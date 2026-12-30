@@ -449,6 +449,9 @@ describe('getClaudeCliLoginState', () => {
     expect(getClaudeCliLoginState(args)).toBe('unread')
     expect(getClaudeCliLoginState({ ...args, email: 'sam@example.test' })).toBe('present')
     expect(getClaudeCliLoginState({ ...args, systemDefaultNeedsSignIn: 'missing' })).toBe('missing')
+    // A host with usage turned off never reads, so waiting for one would never end.
+    const off = read({ status: 'unavailable', updatedAt: 0 })
+    expect(getClaudeCliLoginState({ ...args, hostReading: off })).toBe('present')
   })
 })
 

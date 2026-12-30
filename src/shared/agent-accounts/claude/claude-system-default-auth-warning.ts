@@ -49,6 +49,8 @@ export function getClaudeCliLoginState(
     email?: string
     /** The host can't tell by itself, as on macOS, where only a read opens the Keychain. */
     needsRead?: boolean
+    /** The host's reading while this login is in use. Turned-off usage names no login, but is an answer. */
+    hostReading?: Pick<ProviderRateLimits, 'status'> | null
   }
 ): 'present' | 'expired' | 'missing' | 'unread' {
   const warning = getClaudeSystemDefaultAuthWarning(args)
@@ -61,5 +63,6 @@ export function getClaudeCliLoginState(
   if (claudeCliLoginIsSignedOut(args)) {
     return 'missing'
   }
-  return args.needsRead && !args.reading ? 'unread' : 'present'
+  const answered = args.reading || args.hostReading?.status === 'unavailable'
+  return args.needsRead && !answered ? 'unread' : 'present'
 }

@@ -152,6 +152,7 @@ function ClaudeAccounts({
   const loginState = getClaudeCliLoginState({
     ...systemLogin,
     email: systemDefaultEmail,
+    hostReading: summary.systemActive ? model.serverClaudeReading : null,
     needsRead: ownerPlatform === 'darwin' && (isRemoteAccountScope || !usageOff)
   })
   const rowUnread = summary.loaded && !summary.systemActive && loginState === 'unread'

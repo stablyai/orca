@@ -136,7 +136,7 @@ export function AccountProvider({
       </span>
     ) : null
   const header = (
-    <span className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 @min-[596px]/providers:grid-cols-[minmax(0,1fr)_minmax(12rem,max-content)_1.75rem]">
+    <span className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 @min-[670px]/providers:grid-cols-[minmax(0,1fr)_minmax(12rem,max-content)_1.75rem]">
       <ProviderRowName
         title={title}
         matches={matchCount}
@@ -147,11 +147,11 @@ export function AccountProvider({
         onHintShownChange={setHintShown}
       />
       {usage && (
-        <span className="col-span-2 row-start-2 flex min-w-0 justify-end font-normal text-muted-foreground @max-[340px]/providers:justify-start @min-[596px]/providers:col-span-1 @min-[596px]/providers:col-start-2 @min-[596px]/providers:row-start-1">
+        <span className="col-span-2 row-start-2 flex min-w-0 justify-end font-normal text-muted-foreground @max-[340px]/providers:justify-start @min-[670px]/providers:col-span-1 @min-[670px]/providers:col-start-2 @min-[670px]/providers:row-start-1">
           <AccountUsageSummary limits={limits} />
         </span>
       )}
-      <span className="col-start-2 row-start-1 flex w-7 justify-end justify-self-end pr-1.5 @min-[596px]/providers:col-start-3">
+      <span className="col-start-2 row-start-1 flex w-7 justify-end justify-self-end pr-1.5 @min-[670px]/providers:col-start-3">
         {!searching && (
           <ChevronDown className="size-4 text-muted-foreground motion-safe:transition-transform motion-safe:duration-200 group-data-[state=open]:rotate-180" />
         )}
@@ -202,9 +202,9 @@ export function AccountProvider({
                 data-provider-actions
                 ref={measureProviderActions}
                 className={cn(
-                  'absolute right-8 top-3 flex h-8 items-center gap-1 [&>span:empty]:hidden @min-[596px]/providers:top-1/2 @min-[596px]/providers:-translate-y-1/2',
+                  'absolute right-8 top-3 flex h-8 items-center gap-1 [&>span:empty]:hidden @min-[670px]/providers:top-1/2 @min-[670px]/providers:-translate-y-1/2',
                   usage
-                    ? '@min-[596px]/providers:right-65'
+                    ? '@min-[670px]/providers:right-65'
                     : !open && signInAgain
                       ? // Past the arrow's column and gap, where usage and an open row's button end.
                         'right-10'
@@ -220,7 +220,7 @@ export function AccountProvider({
                     PROVIDER_ROW_REVEAL_CLASS,
                     'has-[[data-cancel-sign-in]]:pointer-events-auto! has-[[data-cancel-sign-in]]:opacity-100!',
                     open &&
-                      '@min-[596px]/providers:not-has-[[data-add-blocked]]:pointer-events-auto! @min-[596px]/providers:not-has-[[data-add-blocked]]:opacity-100!'
+                      '@min-[670px]/providers:not-has-[[data-add-blocked]]:pointer-events-auto! @min-[670px]/providers:not-has-[[data-add-blocked]]:opacity-100!'
                   )}
                 >
                   {headerAction ?? directory.add(id)}

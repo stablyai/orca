@@ -179,6 +179,8 @@ export type AccountsPaneSectionModel = {
   codexRateLimitTarget: RateLimitRuntimeTarget
   /** Readings by the account slot each one names, never by roster selection. */
   claudeAccountUsage: ObservedAccountUsage
+  /** What the shown server last said about Claude usage, also when it names no login. */
+  serverClaudeReading?: ProviderRateLimits | null
   codexAccountUsage: ObservedAccountUsage
   usageActions?: AccountsPaneUsageActions
   setRemoveCodexTarget: Dispatch<SetStateAction<RemoveAccountTarget | null>>
