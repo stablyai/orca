@@ -1,13 +1,10 @@
-import type {
-  NativeChatMessage,
-  NativeChatTextBlock
-} from '../../../../../../shared/native-chat/native-chat-types'
+import type { NativeChatMessage, NativeChatTextBlock } from '#shared/native-chat/native-chat-types'
 import {
   noteRevisedInPlace,
   revisedInPlace
-} from '../../../../../../shared/agent-session/view/revised-in-place-lists'
-import { AGENT_SESSION_RESTART_CONTINUATION_NOTE } from '../../../../../../shared/agent-session/lifecycle/stopping/agent-session-restart-continuation'
-import { AGENT_SESSION_TURN_NOTICE_PRESENTATION } from '../../../../../../shared/agent-session/journal/agent-session-turn-notice'
+} from '#shared/agent-session/view/revised-in-place-lists'
+import { AGENT_SESSION_RESTART_CONTINUATION_NOTE } from '#shared/agent-session/lifecycle/stopping/agent-session-restart-continuation'
+import { AGENT_SESSION_TURN_NOTICE_PRESENTATION } from '#shared/agent-session/journal/agent-session-turn-notice'
 
 type Rows = {
   messages: readonly NativeChatMessage[]

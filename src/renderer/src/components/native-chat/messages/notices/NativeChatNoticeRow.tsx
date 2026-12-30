@@ -37,7 +37,7 @@ import {
 import { useNativeChatOrcaStopView } from './native-chat-orca-stop-context'
 import { nativeChatTranscriptUsageLimitTurnItemId } from '../../usage/native-chat-usage-limit-dock-state'
 import { NativeChatInterruptedContinueButton } from '../../usage/NativeChatInterruptedContinue'
-import { AGENT_SESSION_RESTART_CONTINUATION_NOTE } from '../../../../../../shared/agent-session/lifecycle/stopping/agent-session-restart-continuation'
+import { AGENT_SESSION_RESTART_CONTINUATION_NOTE } from '#shared/agent-session/lifecycle/stopping/agent-session-restart-continuation'
 import {
   nativeChatOrcaStopWords,
   nativeChatUnnamedServerText

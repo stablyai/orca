@@ -10,7 +10,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import type { NativeChatNoticeTone } from '../../../../../../shared/native-chat/transcript/notices/native-chat-notice'
+import type { NativeChatNoticeTone } from '#shared/native-chat/transcript/notices/native-chat-notice'
 import type { NativeChatDetailsParts } from '../diagnostics/NativeChatProviderDetails'
 import { nativeChatNoticeWords, type NativeChatNoticeWords } from './native-chat-notice-words'
 
