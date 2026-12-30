@@ -5,7 +5,7 @@ import { Worker } from 'node:worker_threads'
 import { expect, it, vi } from 'vitest'
 import Database from '../../../sqlite/sync-database'
 import { journalDomainDatabasePath } from '../database/journal-host-database'
-import { JournalSqlOwner } from '../journal-sql-owner'
+import { JournalIndeterminateWriteError, JournalSqlOwner } from '../journal-sql-owner'
 import { journalSqlWorkerPath } from './journal-sql-worker-bundle.test-fixture'
 
 it('writes again once the database can be opened after a failed reopen', async () => {
@@ -139,6 +139,54 @@ it('retires a writer opened read-only after errcode 8 so the next write commits 
   } finally {
     await chmod(filename, 0o644).catch(() => {})
     await owner?.close().catch(() => {})
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+it('refuses only the open chat whose write went unanswered when the writer dies', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'orca-journal-unanswered-'))
+  const post = vi.spyOn(Worker.prototype, 'postMessage')
+  const owner = await JournalSqlOwner.start(join(root, 'chat.db'), root, journalSqlWorkerPath(), {
+    idleStopMs: 0
+  })
+  const write = (sessionId: string, ownerToken: string) =>
+    owner.write({
+      target: { sessionId, epoch: 'e1', ownerToken },
+      operation: { kind: 'queue-reopen', fence: 1, cause: 'restart' },
+      savedAt: 1
+    })
+  try {
+    await owner.opened()
+    for (const sessionId of ['s1', 's2']) {
+      await owner.maintain({
+        kind: 'import-finish',
+        header: {
+          sessionId,
+          workspaceId: 'w1',
+          epoch: 'e1',
+          head: {
+            lastSequence: 0,
+            highestFence: 0,
+            contextBoundary: 0,
+            lastActivityAt: 0,
+            derivedTurnItemId: null,
+            historyOrigin: null,
+            queueFailureBoundary: 0,
+            queuePauseMarks: { latestStop: null, resumedSequence: 0, reopenedSequence: 0 }
+          }
+        }
+      })
+    }
+    post.mockImplementationOnce(function (this: Worker) {
+      void this.terminate()
+    })
+    await expect(write('s1', 'first-open')).rejects.toBeInstanceOf(JournalIndeterminateWriteError)
+    expect((await write('s2', 'other-chat')).cursor.sequence).toBe(1)
+    await expect(write('s1', 'first-open')).rejects.toBeInstanceOf(JournalIndeterminateWriteError)
+    expect((await write('s1', 'opened-again')).cursor.sequence).toBe(1)
+  } finally {
+    post.mockRestore()
+    await owner.close().catch(() => {})
     await rm(root, { recursive: true, force: true })
   }
 })

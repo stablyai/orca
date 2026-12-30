@@ -39,6 +39,8 @@ export class JournalSqlOwner {
   private readonly pending = new Map<number, ownerWorker.PendingJournalSqlRequest>()
   private nextId = 0
   private failure: Error | undefined
+  /** Chat handles with an unanswered write; they stay refused until the chat is opened again. */
+  private readonly unansweredHandles = new Set<string>()
   private closing = false
   private recordInstallationRequired = false
   private recordInstallation: Promise<JournalSqlStoredRecords> | undefined
@@ -111,18 +113,24 @@ export class JournalSqlOwner {
   }
 
   /** Unanswered requests fail and are never replayed; the next one starts a writer once this one exits. */
-  private failWorker(error: Error): void {
+  private failWorker(error: Error, unanswered?: JournalSqlRequest['command']): void {
     const handle = this.activeWorker
+    const commands = [...this.pending.values()].map((entry) => entry.command)
+    const lost = ownerWorker.journalHandlesLeftUnanswered(
+      unanswered ? [unanswered, ...commands] : commands
+    )
     if (
       !handle ||
       !this.hasOpened ||
       this.closing ||
       this.failure ||
+      !lost ||
       ownerWorker.isPermanentJournalOpenFailure(error)
     ) {
       this.fault(error)
       return
     }
+    lost.forEach((ownerToken) => this.unansweredHandles.add(ownerToken))
     console.warn('[agent-session-journal] replacing the chat writer after a failure', error)
     this.activeWorker = undefined
     this.workerReadySettled = false
@@ -158,7 +166,12 @@ export class JournalSqlOwner {
     this.idle.schedule()
   }
 
-  write(command: JournalWriterCommand): Promise<JournalWriterCommit> {
+  async write(command: JournalWriterCommand): Promise<JournalWriterCommit> {
+    if (this.unansweredHandles.has(command.target.ownerToken)) {
+      throw new ownerWorker.JournalIndeterminateWriteError(
+        'an earlier write of this open chat was not answered'
+      )
+    }
     return this.sessionCommits.write(command)
   }
 
@@ -265,10 +278,8 @@ export class JournalSqlOwner {
       this.activeWorker = undefined
       this.workerReadySettled = false
     }
-    if (
-      wasStopping &&
-      (!exitedHandle || (!this.closing && this.pending.size === 0 && code === 0))
-    ) {
+    // A writer that was already replaced has nothing left to report.
+    if (!exitedHandle || (idleStopped && !this.closing)) {
       this.writeVolume?.flush()
       return
     }
@@ -392,7 +403,7 @@ export class JournalSqlOwner {
       writeVolume: this.writeVolume,
       onTiming: this.onTiming,
       onComplete: (command, settled) => this.holds.recordCompletion(command, settled),
-      onFail: (cause) => this.failWorker(cause),
+      onFail: (cause, unanswered) => this.failWorker(cause, unanswered),
       onIdle: () => this.idle.schedule()
     })
     if (
