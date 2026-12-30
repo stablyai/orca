@@ -26,7 +26,12 @@ function Header({ width }: { width: number }): React.JSX.Element {
             collapseSlot
           )
         : null}
-      {badgeSlot ? createPortal(<SidebarActivityBadge summary="Needs you: 1" />, badgeSlot) : null}
+      {badgeSlot
+        ? createPortal(
+            <SidebarActivityBadge summary="Needs you: 1" counts={{ attention: 1, working: 0 }} />,
+            badgeSlot
+          )
+        : null}
     </div>
   )
 }

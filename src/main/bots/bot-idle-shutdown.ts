@@ -2,9 +2,9 @@
 // agent running however long the chat sits.
 import type { Bot } from '../../shared/bot-types'
 import { botChatIdleStopMs } from '../../shared/bots/bot-chat-lifecycle'
-import { botOfHomeWorkspace } from '../../shared/bots/bot-homes'
+import { botOfHomeWorkspace } from '../../shared/bots/workspaces/bot-homes'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import type { OrcaRuntimeService } from '../runtime/orca-runtime'
+import type { RuntimeBotsPart } from '../runtime/agent-session/runtime-bots-part'
 import { createChatOrcaSessionIdResolver } from '../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
 
 export type BotIdleShutdown = {
@@ -18,11 +18,11 @@ const workspaceOfSession = (sessionId: string): string | undefined =>
   getStructuredAgentSessionHost()?.deps?.store.getConversation(sessionId)?.location.workspaceId
 
 export function createBotIdleShutdown(
-  runtime: Pick<OrcaRuntimeService, 'bots' | 'botItems'>,
+  runtime: { parts: { bots: Pick<RuntimeBotsPart, 'records' | 'botItems'> } },
   workspaceOf: (sessionId: string) => string | undefined = workspaceOfSession
 ): BotIdleShutdown {
   const botOf = (sessionId: string): Bot | null =>
-    botOfHomeWorkspace(runtime.bots.list(), workspaceOf(sessionId))
+    botOfHomeWorkspace(runtime.parts.bots.records.list(), workspaceOf(sessionId))
   return {
     idleMsFor: (sessionId) => {
       const bot = botOf(sessionId)
@@ -30,7 +30,7 @@ export function createBotIdleShutdown(
     },
     holdsOpenWork: async (sessionId) => {
       const bot = botOf(sessionId)
-      const items = bot ? await runtime.botItems?.existingStore?.() : null
+      const items = bot ? await runtime.parts.bots.botItems?.existingStore?.() : null
       if (!bot || !items) {
         return false
       }

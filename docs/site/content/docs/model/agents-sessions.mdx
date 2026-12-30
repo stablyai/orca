@@ -9,7 +9,7 @@ An **agent session** is one CLI agent running in one terminal in one worktree. O
 
 <ImagePlaceholder
   src="/docs/videos/agent-statuses.mp4"
-  caption="Inline agent status on every worktree card — yellow while working, green when done"
+  caption="Inline agent status on every worktree card — spinner while working, amber question mark when waiting on you, emerald dot when done"
 />
 
 ## State indicators
@@ -29,7 +29,7 @@ State is detected from the terminal's OSC title sequence and agent hooks, which 
 
 The Agent Dashboard is an experiment that is no longer offered to new users. If you already turned it on, Orca shows an **Agent Dashboard** entry in the left sidebar: a kanban of agents across worktrees. Its switch stays under **Settings → Experimental → Agent Dashboard** while it is on. If you turn it off, the switch is gone the next time you open Settings.
 
-You can assign a keyboard shortcut to **Toggle Agent Dashboard** under [Settings → Shortcuts](/docs/settings#shortcuts). It has no default binding, and works while a terminal, editor, or browser tab has focus.
+You can assign a keyboard shortcut to **Toggle Agent Dashboard** under [Settings → Keyboard shortcuts](/docs/settings#shortcuts). It has no default binding, and works while a terminal, editor, or browser tab has focus.
 
 ### Columns
 
@@ -65,9 +65,9 @@ Worktree cards still inline agent rows with the same glyphs when the experimenta
 
 ## Launch defaults
 
-Orca launches every supported agent with its full-autonomy permission flag pre-applied — Claude with `--dangerously-skip-permissions`, Codex with `--dangerously-bypass-approvals-and-sandbox`, Gemini with `--yolo`, and the equivalent for each other agent in the picker. The intent is that the worktree itself is the sandbox: agents can do their thing without per-tool approval prompts breaking the flow.
+By default, Orca launches supported CLIs with their permission-bypass flag — `--dangerously-skip-permissions` for Claude, `--dangerously-bypass-approvals-and-sandbox` for Codex, `--yolo` for Gemini, and the equivalent for each other agent in the picker — so routine tool calls do not stall background work. A worktree is an isolated git checkout, not a security sandbox: the agent still shares your user's file and network access.
 
-If you want different defaults for an agent, open **Settings → Agents**, expand the agent's row, and edit its **launch arguments** — Orca remembers the override and applies it on every subsequent launch. A **Reset** button next to the field puts the shipped flag back if you want to revert.
+To switch all uncustomized agent launches between **Manual**, **Auto** (where supported), and **Yolo**, open **Settings → Agents → Agent permissions**. To override a single agent instead, expand its row under **Settings → Agents** and edit its **Command** or **Arguments** — Orca keeps your override across future launches, and **Reset** restores the shipped default. See [Supported agents → Permissions default](/docs/agents/supported#permissions-default).
 
 ## Restart chip
 

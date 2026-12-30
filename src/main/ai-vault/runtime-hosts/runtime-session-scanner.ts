@@ -2,8 +2,8 @@ import { aiVaultScanIssueText } from '../../../shared/ai-vault/scanning/ai-vault
 import { AiVaultChatForkSourceSchema } from '../../../shared/ai-vault/contracts/ai-vault-chat-fork-contract'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { AiVaultAgentSchema } from '../../../shared/ai-vault/contracts/ai-vault-agent-schema'
 import {
-  AI_VAULT_AGENTS,
   AI_VAULT_SCOPE_PATHS_MAX_COUNT,
   boundedAiVaultScopeArgs,
   type AiVaultListArgs,
@@ -16,16 +16,19 @@ import {
   resolveEnvironment
 } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
 import { pairingEnvironmentId } from '../../../shared/remote-runtime/relay/relayed-wsl-host-id'
-import { callRuntimeEnvironment } from '../../ipc/runtime-environments/requests/runtime-environment-transport-routing'
-import type {
-  AiVaultPrepareSessionResumeRequest,
-  AiVaultPrepareSessionResumeResult
+import { callRuntimeEnvironment } from '../../runtime/environments/requests/runtime-environment-transport-routing'
+import {
+  AI_VAULT_COPY_COMMAND_TIMEOUT_MS,
+  runtimeAiVaultResumeParams,
+  type AiVaultPrepareSessionResumeRequest,
+  type AiVaultPrepareSessionResumeResult
 } from '../../../shared/ai-vault/resume/ai-vault-resume-preparation'
 import type {
   AiVaultSessionTitlesArgs,
   AiVaultSessionTitlesResult
 } from '../../../shared/ai-vault/contracts/ai-vault-session-title'
 import { parseAiVaultListResult } from '../listing/session-list-result-validation'
+import { throwIfAiVaultScanCancelled } from '../scan-lifecycle/ai-vault-scan-cancellation'
 import { parseAiVaultSessionTitlesResult } from '../session-titles/session-title-result-validation'
 import { isGatedOffWslHost } from '../../wsl/host-lifecycle/wsl-host-gate'
 import type {
@@ -37,6 +40,8 @@ import {
   runtimeAiVaultDeleteSessionParams
 } from '../../../shared/ai-vault/contracts/ai-vault-runtime-session-delete'
 import type { RuntimeAiVaultHostInfo, RuntimeAiVaultScanOptions } from './ai-vault-runtime-scan'
+import { yieldToEventLoop } from '#shared/concurrency/event-loop-yield'
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 
 // Zod strips undeclared keys; keep the repinned home so resume uses the correct account.
 const aiVaultPrepareSessionResumeResultSchema = lazyZodSchema(() =>
@@ -44,10 +49,11 @@ const aiVaultPrepareSessionResumeResultSchema = lazyZodSchema(() =>
     useRealCodexHome: z.boolean(),
     cliForkSource: AiVaultChatForkSourceSchema.optional(),
     substituteCodexHome: z.string().optional(),
+    installedAgentCommand: z.string().optional(),
     forkedSession: z
       .object({
         sessionId: z.string(),
-        agent: z.enum(AI_VAULT_AGENTS),
+        agent: AiVaultAgentSchema,
         filePath: z.string().optional()
       })
       .optional()
@@ -83,6 +89,7 @@ export async function scanRuntimeAiVaultSessions(
     'aiVault.listSessions',
     {
       includeAntigravityIdeSessions: args.includeAntigravityIdeSessions,
+      includeArchived: args.includeArchived,
       limit: args.limit,
       unlimited: args.unlimited,
       force: args.force,
@@ -105,7 +112,7 @@ export async function scanRuntimeAiVaultSessions(
   )
   if (response.ok === true) {
     try {
-      const parsed = parseAiVaultListResult(response.result)
+      const parsed = await parseAiVaultListResult(response.result, options.signal)
       if (parsed.unchanged) {
         if (parsed.fingerprint !== args.afterFingerprint) {
           throw new Error('Unchanged response did not match the requested fingerprint')
@@ -113,6 +120,9 @@ export async function scanRuntimeAiVaultSessions(
         return parsed
       }
       const result = withRuntimeExecutionHost(parsed, executionHostId, pairingRevision)
+      // The caller copies the list to the renderer in one block: give that its own turn.
+      await yieldToEventLoop()
+      throwIfAiVaultScanCancelled(options.signal)
       if (!args.scopePaths || args.scopePaths.length <= AI_VAULT_SCOPE_PATHS_MAX_COUNT) {
         return result
       }
@@ -132,6 +142,7 @@ export async function scanRuntimeAiVaultSessions(
         ]
       }
     } catch (error) {
+      throwIfAiVaultScanCancelled(options.signal)
       return runtimeScanIssueResult({
         executionHostId,
         environmentId,
@@ -179,20 +190,24 @@ export async function prepareRuntimeAiVaultSessionResume(
   environmentId: string,
   args: AiVaultPrepareSessionResumeRequest
 ): Promise<AiVaultPrepareSessionResumeResult> {
+  const copying = 'copyCommandOnly' in args
+  if (copying && args.hostPairingRevision === undefined) {
+    return { useRealCodexHome: false }
+  }
   const response = await callRuntimeEnvironment(
     userDataPath,
     environmentId,
     'aiVault.prepareSessionResume',
-    args,
+    runtimeAiVaultResumeParams(args),
+    copying ? AI_VAULT_COPY_COMMAND_TIMEOUT_MS : undefined,
+    copying ? args.hostPairingRevision : undefined,
     undefined,
-    undefined,
-    undefined,
-    // Only a person resumes a session: it may start a host Orca stopped idle.
-    { wake: true }
+    // A resume may start an idle host. A clipboard lookup must not.
+    copying ? { observeOnly: true } : { wake: true, personAsked: true }
   )
   if (response.ok !== true) {
     if (
-      response.error.code === 'method_not_found' &&
+      isMethodMissing(response.error, HOSTS_BEFORE.v1_4_149) &&
       response.error.message === 'Unknown method: aiVault.prepareSessionResume'
     ) {
       // Electron drops custom error fields; preserve this compatibility verdict in the message.
@@ -224,7 +239,7 @@ export async function deleteRuntimeAiVaultSession(
     args.expectedEnvironmentPairingRevision,
     undefined,
     // Only a person deletes a session, after confirming: it may start a host Orca stopped idle.
-    { wake: true }
+    { wake: true, personAsked: true }
   )
   return readRuntimeAiVaultDeleteSessionResponse(response, args.agent)
 }

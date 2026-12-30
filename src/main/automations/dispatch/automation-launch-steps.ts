@@ -1,13 +1,13 @@
 // How long each step before an automation run is dispatched may take. Each limit is one Orca already
 // keeps for that kind of wait; nothing here waits on a person (usage limits, permission questions and
 // setup scripts all come after the run is dispatched, or inside terminal delivery, which is untimed).
-import type { Automation } from '../../../shared/automations/automation-definition'
+import type { Automation } from '#shared/automations/automation-definition'
 import { resolveWorktreeAddTimeoutMs } from '../../git/worktrees/worktree-operation-options'
 import {
   automationRunFailure,
   type AutomationLaunchStepTimeoutCode,
   type AutomationRunFailure
-} from '../../../shared/automations/history/automation-run-failure-copy'
+} from '#shared/automations/history/automation-run-failure-copy'
 import { STRUCTURED_AGENT_SESSION_START_WAIT_MS } from '../../native-chat/agent-session-wire/delivery/structured-agent-session-send-settlement'
 
 /** After its own timeout the precheck's process tree is killed (SIGKILL 2 s later); this is the

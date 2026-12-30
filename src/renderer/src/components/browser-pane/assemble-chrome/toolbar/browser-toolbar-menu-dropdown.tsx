@@ -27,7 +27,7 @@ import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { formatOptionalShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
 import type { BrowserViewportPresetId } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
-import { useBrowserPageAgentViewport } from '../../host-guest/viewport/browser-page-agent-viewport'
+import { useBrowserPageAgentViewport } from '@/lib/browser/guest/browser-page-agent-viewport'
 import type {
   BrowserPageSiteDisplay,
   BrowserSiteColorScheme
@@ -269,7 +269,6 @@ export function BrowserToolbarMenuDropdown({
           onFetchDetectedBrowsers={cookieImport.onFetchDetectedBrowsers}
           pageRoute={cookieImport.pageRoute}
           readPageSite={cookieImport.readPageSite}
-          onImportCookieFile={cookieImport.onImportFromFile}
           returnFocusRef={overflow.triggerRef}
         />
       ) : null}

@@ -68,6 +68,7 @@ export default function ArtifactsPage(): React.JSX.Element {
     nextCursor,
     loadArtifacts,
     loadMoreArtifacts,
+    retryLoad,
     removeArtifact,
     setError
   } = useArtifactPagination(authStatus, refreshAuth)
@@ -129,15 +130,11 @@ export default function ArtifactsPage(): React.JSX.Element {
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [closePage, selectedSlug])
 
-  // A true total only (D1 R6): every page is loaded, nothing is loading and the last load did not fail.
+  // A true total only: every page is loaded, nothing is loading and the last load did not fail.
   const artifactCount =
     signedIn && hasLoadedCurrentPage && !loading && !error && !nextCursor ? artifacts.length : null
   const errorNotice = error ? (
-    <ArtifactsPageErrorBanner
-      error={error}
-      loading={loading}
-      onRetry={() => void loadArtifacts()}
-    />
+    <ArtifactsPageErrorBanner error={error} loading={loading} onRetry={() => void retryLoad()} />
   ) : null
 
   return (
@@ -196,6 +193,7 @@ export default function ArtifactsPage(): React.JSX.Element {
           deleteArtifacts={deleteArtifacts}
           clearSelectionRef={clearSelectionRef}
           hasMore={Boolean(nextCursor)}
+          loading={loading}
           loadingMore={loadingMore}
           loadMore={() => void loadMoreArtifacts()}
           notice={errorNotice}

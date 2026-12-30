@@ -1,6 +1,9 @@
 import type { UISlice } from '@/store/slices/ui/ui-slice-contract'
 import type { AppState } from '@/store/types'
-import { selectActivityInboxEnabled } from '@/lib/activity-center-enabled'
+import {
+  selectActivityInboxEnabled,
+  selectSidebarShowingAgents
+} from '@/lib/activity-center-enabled'
 import { selectWorkspaceListOpen } from './app-rail-layout'
 
 // Why one numeric selector: the rail re-reads it on every store write, and a primitive bit set replaces the separate
@@ -11,11 +14,10 @@ const LIST_SHOWS_ACTIVITY = 4
 const ACTIVITY_INBOX = 8
 
 export function selectRailListState(
-  state: Pick<UISlice, 'activeView' | 'sidebarBody'> &
-    Pick<AppState, 'settings'> &
-    Partial<Pick<UISlice, 'appRailIntroStage'>>
+  state: Pick<UISlice, 'activeView' | 'sidebarBody' | 'appRailIntroStage'> &
+    Pick<AppState, 'settings'>
 ): number {
-  const showsActivity = state.sidebarBody === 'agents'
+  const showsActivity = selectSidebarShowingAgents(state)
   // Activity is a rail item only with the experimental Activity Center and app rail on.
   const inbox = selectActivityInboxEnabled(state)
   let bits = (showsActivity ? LIST_SHOWS_ACTIVITY : 0) | (inbox ? ACTIVITY_INBOX : 0)

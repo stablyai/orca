@@ -2,7 +2,7 @@ import type { Translate } from '@/i18n/use-translate'
 import {
   BOT_CREATE_OFFER_COPY,
   type BotCreateOfferSay
-} from '../../../../shared/bots/bot-create-offer-view'
+} from '../../../../shared/bots/create/bot-create-offer-view'
 import type { BotCardCopyValues } from '../../../../shared/native-chat/bot-cards/bot-card-copy'
 
 const COPY = BOT_CREATE_OFFER_COPY

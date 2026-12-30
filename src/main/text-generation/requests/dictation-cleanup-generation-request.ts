@@ -1,16 +1,16 @@
 import {
   buildDictationCleanupPrompt,
   sanitizeDictationCleanupOutput
-} from '../../../shared/speech/dictation/dictation-cleanup'
-import type { DictationTerm } from '../../../shared/speech/dictation/dictation-dictionary'
-import { renderSourceControlActionCommandTemplate } from '../../../shared/source-control/ai/recipes/source-control-ai-actions'
-import type { ResolvedSourceControlAiGenerationParams } from '../../../shared/source-control/ai/source-control-ai-operation-resolution'
-import type { VoiceSettings } from '../../../shared/speech/speech-types'
+} from '#shared/speech/dictation/dictation-cleanup'
+import type { DictationTerm } from '#shared/speech/dictation/dictation-dictionary'
+import { renderSourceControlActionCommandTemplate } from '#shared/source-control/ai/recipes/source-control-ai-actions'
+import type { ResolvedSourceControlAiGenerationParams } from '#shared/source-control/ai/source-control-ai-operation-resolution'
+import type { VoiceSettings } from '#shared/speech/speech-types'
 import {
   textGenerationFailure,
   textGenerationFailureCodeFields,
   type TextGenerationFailureFields
-} from '../../../shared/text-generation/text-generation-failure-copy'
+} from '#shared/text-generation/text-generation-failure-copy'
 import { runGenerationRequest } from '../agent-generation-request'
 import { spawnSourceControlAgent } from '../execution/source-control-agent-launch'
 import type { CommitMessageGenerationTarget } from '../source-control-text-generation-types'
@@ -25,6 +25,8 @@ export async function generateDictationCleanup(input: {
   terms: readonly DictationTerm[]
   params: ResolvedSourceControlAiGenerationParams
   target: CommitMessageGenerationTarget
+  /** Read again right before the agent starts, so a rule that arrives meanwhile stops it. */
+  shouldExecute?: () => boolean
 }): Promise<GenerateDictationCleanupResult> {
   const basePrompt = buildDictationCleanupPrompt(input)
   const result = await runGenerationRequest({
@@ -35,7 +37,8 @@ export async function generateDictationCleanup(input: {
     ),
     target: input.target,
     operation: 'dictation-cleanup',
-    spawnAgent: spawnSourceControlAgent
+    spawnAgent: spawnSourceControlAgent,
+    shouldExecute: input.shouldExecute
   })
   if (!result.success) {
     return {

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { WorkerDockRowView } from './WorkerDockRow'
 import { workerDockClearable } from '../../../../../../../shared/orchestration/dock/worker-dock'
 import { workerDockIsAgentKind, workerDockIsSubagentKind } from './worker-dock-labels'
+import { workerDockOpenIdentities } from './worker-dock-summary'
 import { compareWorkerDockCardRows } from './worker-dock-card-order'
 import type { WorkerDockStopAllScope } from './WorkerDockHeadActions'
 
@@ -13,6 +14,10 @@ export type WorkerDockIdentity = {
   changedAt?: number | null
   ownerActionsAvailable?: boolean
   settlement?: string | null
+  /** Finished work. */
+  ended?: boolean
+  /** It ended before the user's latest send. */
+  seen?: boolean
 }
 
 type Rows = ReadonlyMap<string, WorkerDockRowView>
@@ -62,8 +67,12 @@ export function useWorkerDockGroupedOrder(identities: readonly WorkerDockIdentit
   }
   let workers = 0
   let subagents = 0
+  let workflows = 0
   for (const row of items) {
     const kind = kindOf(row, rows)
+    if (kind === 'workflow') {
+      workflows++
+    }
     if (workerDockIsSubagentKind(kind)) {
       subagents++
     } else if (workerDockIsAgentKind(kind)) {
@@ -77,7 +86,7 @@ export function useWorkerDockGroupedOrder(identities: readonly WorkerDockIdentit
     holding: held !== null,
     setHeld,
     isCommand,
-    counts: { workers, subagents, commands: items.length - workers - subagents }
+    counts: { workers, subagents, commands: items.length - workers - subagents, workflows }
   }
 }
 
@@ -101,12 +110,16 @@ export function workerDockTopRow(
 
 /** Stop all is the chat's own untargeted stop: it names no target, so it ends whatever subagents and
  *  commands the chat runs when it lands, listed or not, and never orchestration workers. With workers
- *  listed beside it, it says so ("Stop subagents and commands"); otherwise it is plain "Stop all". */
+ *  listed beside it, this chat's or a delegated chat's, it says so ("Stop subagents and commands");
+ *  otherwise it is plain "Stop all". */
 export function workerDockStopAllScope(
   items: readonly WorkerDockIdentity[],
-  rows: Rows
+  rows: Rows,
+  listsDelegated: boolean
 ): WorkerDockStopAllScope {
-  return items.some((row) => kindOf(row, rows) === 'worker') ? 'subagents-and-commands' : 'all'
+  return listsDelegated || items.some((row) => kindOf(row, rows) === 'worker')
+    ? 'subagents-and-commands'
+    : 'all'
 }
 
 /** A failed command is listed that Clear never removes: the bulk Clear then says it clears workers. */
@@ -129,7 +142,17 @@ export function useWorkerDockTop(
   rows: Rows,
   loadWindow: (anchor: string) => void
 ): { top: WorkerDockIdentity | undefined; topRow: WorkerDockRowView | undefined } {
-  const top = useMemo(() => workerDockTopRow(identities, rows), [identities, rows])
+  const top = useMemo(
+    () =>
+      workerDockTopRow(
+        // An old run's failure is its row's to show, never the pill's mark.
+        workerDockOpenIdentities(identities).map((row) =>
+          row.seen && row.state === 'failed' ? { ...row, state: 'idle' } : row
+        ),
+        rows
+      ),
+    [identities, rows]
+  )
   const topRow = top ? rows.get(top.id) : undefined
   const missingTop = top && !topRow ? top.id : null
   useEffect(() => {

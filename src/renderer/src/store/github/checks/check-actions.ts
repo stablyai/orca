@@ -1,7 +1,6 @@
 import { readAppRuntimeStatuses } from '@/store/slices/runtime-status/views/app-runtime-status-binding'
 import { capturePRCheckContract } from '@/lib/source-control/checks/pr-check-observation-contract'
-import type { StateCreator } from 'zustand'
-import type { AppState } from '../../types'
+import type { AppState, AppStoreGet, AppStoreSet } from '../../types'
 import type { GitHubSlice } from '../github-slice-contract'
 import type {
   PRCheckDetail,
@@ -33,8 +32,8 @@ import {
 } from '../work-items/work-item-routing'
 
 export const createCheckActions = (
-  set: Parameters<StateCreator<AppState>>[0],
-  get: Parameters<StateCreator<AppState>>[1]
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<GitHubSlice, 'fetchPRChecks' | 'fetchPRCheckDetails'> => ({
   fetchPRChecks: async (
     repoPath,
@@ -56,27 +55,27 @@ export const createCheckActions = (
       getGitHubSourceTarget(get(), repo, options?.sourceContext)
     )
     const requestSettings = getGitHubRepoSourceSettings(get(), repo, options?.sourceContext)
-    const cacheKey = sourceScopedRepoCacheKey(
+    const cacheKey = sourceScopedRepoCacheKey({
       repoPath,
       repoId,
-      prChecksCacheSuffix(prNumber, prRepo, headSha),
-      requestSettings,
-      repo?.connectionId,
-      repo?.executionHostId,
-      options?.sourceContext,
-      repo !== undefined
-    )
+      suffix: prChecksCacheSuffix(prNumber, prRepo, headSha),
+      settings: requestSettings,
+      connectionId: repo?.connectionId,
+      executionHostId: repo?.executionHostId,
+      sourceContext: options?.sourceContext,
+      hasRepoOwner: repo !== undefined
+    })
     const legacyCacheKey = headSha
-      ? sourceScopedRepoCacheKey(
+      ? sourceScopedRepoCacheKey({
           repoPath,
           repoId,
-          prChecksCacheSuffix(prNumber, prRepo),
-          requestSettings,
-          repo?.connectionId,
-          repo?.executionHostId,
-          options?.sourceContext,
-          repo !== undefined
-        )
+          suffix: prChecksCacheSuffix(prNumber, prRepo),
+          settings: requestSettings,
+          connectionId: repo?.connectionId,
+          executionHostId: repo?.executionHostId,
+          sourceContext: options?.sourceContext,
+          hasRepoOwner: repo !== undefined
+        })
       : cacheKey
     const inflightKey = cacheKey
     const cached = get().checksCache[cacheKey] ?? get().checksCache[legacyCacheKey]
@@ -85,19 +84,19 @@ export const createCheckActions = (
     const noCache = force || Boolean(options?.noCache)
     const syncLegacyChecks = (checks: PRCheckDetail[], observedHead: string | undefined) =>
       !checkContract.complete && checkContract.current()
-        ? syncPRChecksStatus(
-            get(),
+        ? syncPRChecksStatus({
+            state: get(),
             repoPath,
             repoId,
             branch,
             checks,
-            observedHead,
+            headSha: observedHead,
             prRepo,
-            requestSettings,
-            repo?.connectionId,
-            repo?.executionHostId,
-            repo !== undefined
-          )
+            settings: requestSettings,
+            connectionId: repo?.connectionId,
+            executionHostId: repo?.executionHostId,
+            hasRepoOwner: repo !== undefined
+          })
         : null
     if (
       !force &&
@@ -163,7 +162,7 @@ export const createCheckActions = (
       )
       reply =
         requestContext.target.kind === 'environment'
-          ? callRuntimeRpc<PRCheckDetail[]>(
+          ? callRuntimeRpc(
               { kind: 'environment', environmentId: requestContext.target.environmentId },
               'github.prChecks',
               {
@@ -257,7 +256,7 @@ export const createCheckActions = (
       const rawDetails =
         requestTarget.kind === 'environment'
           ? await withGitHubCheckDetailsTimeout((signal) =>
-              callRuntimeRpc<PRCheckRunDetails | null>(
+              callRuntimeRpc(
                 { kind: 'environment', environmentId: requestTarget.environmentId },
                 'github.prCheckDetails',
                 {

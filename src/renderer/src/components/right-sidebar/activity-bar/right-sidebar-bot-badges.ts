@@ -1,9 +1,9 @@
 import type { AppStateView } from '@/store/retained-views/app-state-view'
 import { readBotItemsNeedingOwner } from '@/lib/bot-catalog-snapshot'
-import { botNeedsYouCount } from '../../../../../shared/bots/bot-now'
+import { botNeedsYouCount } from '../../../../../shared/bots/needs-you/bot-now'
 import { useLayoutEffect, useMemo } from 'react'
 import type { Bot } from '../../../../../shared/bot-types'
-import { useBotNeedsYouCount, useBotNow, readBotNow } from '../../bots/use-bot-now'
+import { useBotNeedsYouCount, useBotNow, readBotNow } from '../../bots/needs-you/use-bot-now'
 import type { RightSidebarBotBadges } from './use-right-sidebar-activity-items'
 
 const connectorCount = (now: ReturnType<typeof readBotNow>) =>

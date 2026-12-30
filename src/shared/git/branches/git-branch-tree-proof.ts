@@ -1,6 +1,8 @@
 import type { GitCapabilityCache } from '../commands/git-capability-cache'
 import type { GitBranchCleanupExec } from './git-branch-cleanup'
 import { isUnsupportedMergeTreeWriteTreeError } from './git-merge-tree-capability'
+import { readOptionalGitStdout } from './git-optional-stdout'
+import { readTextMergeDriverArgs } from './git-text-merge-drivers'
 
 const RAW_DIFF_ENTRY = /^:(\d{6}) (\d{6}) ([0-9a-f]{40,64}) ([0-9a-f]{40,64}) ([A-Z])\d*$/
 const LS_TREE_ENTRY = /^\d{6} (\w+) ([0-9a-f]{40,64})\t(.*)$/s
@@ -143,18 +145,25 @@ export function printedMergedTreeId(error: unknown): boolean {
   return /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(firstLine)
 }
 
-export async function branchMergesWithoutTreeChanges(
+/** The branch tip's parents when merging the branch leaves the target as it is; null otherwise. */
+export async function readParentsOfNoOpMerge(
   runGit: GitBranchCleanupExec,
   targetOid: string,
   branchRef: string,
   capabilities: GitCapabilityCache
-): Promise<boolean> {
-  const args = ['merge-tree', '--write-tree', targetOid, branchRef]
+): Promise<string[] | null> {
   const readMergedTree = async (): Promise<string | null> => {
     try {
       return await capabilities.runWithFallback(
         'merge-tree-write-tree',
         async () => {
+          const args = [
+            ...(await readTextMergeDriverArgs(runGit)),
+            'merge-tree',
+            '--write-tree',
+            targetOid,
+            branchRef
+          ]
           // Why only once supported: an old Git still gets the folder, and Git < 2.35 can't prune a leftover.
           const discardWrittenObjects = capabilities.isKnownSupported('merge-tree-write-tree')
           try {
@@ -176,31 +185,33 @@ export async function branchMergesWithoutTreeChanges(
   }
   const mergedTree = await readMergedTree()
   if (!mergedTree) {
-    return false
+    return null
   }
-  const targetTree = await runGit(['rev-parse', '--verify', '--quiet', `${targetOid}^{tree}`]).then(
-    ({ stdout }) => stdout.trim(),
-    () => null
-  )
-  return Boolean(mergedTree && targetTree && mergedTree.split(/\r?\n/)[0] === targetTree)
+  const oids = await readOptionalGitStdout(runGit, [
+    'rev-parse',
+    `${targetOid}^{tree}`,
+    `${branchRef}^@`
+  ])
+  const [targetTree, ...branchParents] = oids?.split(/\s+/) ?? []
+  return mergedTree.split(/\r?\n/)[0] === targetTree ? branchParents : null
 }
 
-/** Merge-tree's no-op proof, skipped when the single merge base already shows a branch change missing. */
-export async function branchMergesIntoTargetWithoutTreeChanges(
+/** Skips that merge when the single merge base already shows a branch change missing. */
+export async function readParentsOfNoOpMergeIntoTarget(
   runGit: GitBranchCleanupExec,
   targetOid: string,
   branchRef: string,
   mergeBases: string[],
   branchChanges: BranchTreeChange[],
   capabilities: GitCapabilityCache
-): Promise<boolean> {
+): Promise<string[] | null> {
   if (
     mergeBases.length === 1 &&
-    // Why only once supported: an old Git answers false below without a process, so the tree read would only add one.
+    // Why only once supported: an old Git answers null below without a process, so the tree read would only add one.
     capabilities.isKnownSupported('merge-tree-write-tree') &&
     (await targetLacksBranchChange(runGit, targetOid, branchChanges))
   ) {
-    return false
+    return null
   }
-  return branchMergesWithoutTreeChanges(runGit, targetOid, branchRef, capabilities)
+  return readParentsOfNoOpMerge(runGit, targetOid, branchRef, capabilities)
 }

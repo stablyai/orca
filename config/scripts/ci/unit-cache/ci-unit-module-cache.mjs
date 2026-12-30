@@ -3,6 +3,7 @@ import {
   appendFileSync,
   existsSync,
   globSync,
+  readdirSync,
   readFileSync,
   realpathSync,
   rmSync,
@@ -13,7 +14,7 @@ import { join, resolve } from 'node:path'
 import { performance } from 'node:perf_hooks'
 import { pathToFileURL } from 'node:url'
 import { runProcessSync } from '@orca/process-host'
-import { collectNodeServerInputs } from '../../node-server/qualification/node-server-change-scope.mjs'
+import { build } from 'esbuild'
 import { workspacePackageManifests } from '../../workspace/source-exports/workspace-source-exports.mjs'
 import { writeAssignment } from '../sharding/ci-shard-assignment.mjs'
 import {
@@ -27,40 +28,77 @@ const IDENTITY_REPORT = 'ci-shards/unit-module-cache-identity.json'
 const CACHE_REPORT = 'ci-shards/unit-module-cache.json'
 const CACHE_FORMAT = '1.0.0-beta.10'
 
-function digestInputs(root, files) {
+function rootManifestInputs(bytes) {
+  // Keep numeric metadata verbatim even when it exceeds JavaScript's precision.
+  const manifest = JSON.parse(bytes.toString('utf8'), (_key, value, context) =>
+    typeof value === 'number' ? JSON.rawJSON(context.source) : value
+  )
+  // Commands don't affect module resolution. Imports of package.json still key on its full source.
+  delete manifest.scripts
+  return Buffer.from(JSON.stringify(manifest))
+}
+
+function digestInputs(root, files, { excludeRootScripts = false } = {}) {
   const hash = createHash('sha256')
   for (const file of [...new Set(files)].sort()) {
     if (!existsSync(join(root, file))) {
       hash.update(`${file}\0missing\0`)
       continue
     }
-    const bytes = readFileSync(join(root, file))
+    const source = readFileSync(join(root, file))
+    const bytes =
+      excludeRootScripts && file === 'package.json' ? rootManifestInputs(source) : source
     hash.update(`${file}\0${bytes.length}\0`).update(bytes)
   }
   return hash.digest('hex')
 }
 
-export async function moduleCachePolicyHash(root = ROOT) {
+const NON_SOURCE_DIRECTORIES = new Set(['node_modules', 'dist', 'out'])
+
+// globSync still lists and matches every path under an excluded tree; pruning costs a tenth of the CPU.
+export function listTransformManifests(root, directory = '') {
+  return readdirSync(join(root, directory), { withFileTypes: true }).flatMap((entry) => {
+    const path = `${directory}${entry.name}`
+    if (entry.isDirectory()) {
+      return entry.name.startsWith('.') ||
+        NON_SOURCE_DIRECTORIES.has(entry.name) ||
+        path === 'mobile/vendor'
+        ? []
+        : listTransformManifests(root, `${path}/`)
+    }
+    return entry.name === 'package.json' || /^tsconfig.*\.json$/.test(entry.name) ? [path] : []
+  })
+}
+
+export async function moduleCachePolicyHash(root = ROOT, options) {
   const runnerScripts = globSync('config/scripts/vitest*.{mjs,ts}', { cwd: root }).filter(
     (file) => !file.includes('.test.')
   )
-  const configInputs = await collectNodeServerInputs({
-    root,
+  // Follow Vitest's local config and launcher imports, leaving packages external just as Vite does.
+  const { metafile } = await build({
+    absWorkingDir: root,
     entryPoints: [
       'config/vitest.config.ts',
       'config/scripts/test-runtime/execution-policy/run-vitest.mjs',
       'config/scripts/ci/sharding/ci-unit-timing-reporter.mjs',
       ...runnerScripts
-    ]
+    ],
+    bundle: true,
+    platform: 'node',
+    packages: 'external',
+    format: 'esm',
+    outdir: '.vitest-config-inputs',
+    write: false,
+    metafile: true,
+    logLevel: 'silent'
   })
-  return digestInputs(root, [
-    ...configInputs,
+  const files = [
+    ...Object.keys(metafile.inputs),
     ...workspacePackageManifests(root),
     // tsconfig and package.json (type/imports) steer transforms but are not in Vitest's per-module key.
-    ...globSync(['config/patches/**', '**/tsconfig*.json', '**/package.json'], {
-      cwd: root,
-      exclude: ['**/node_modules/**', '**/.git/**', '**/dist/**', '**/out/**', 'mobile/vendor/**']
-    }).filter((file) => statSync(join(root, file)).isFile()),
+    ...[...globSync('config/patches/**', { cwd: root }), ...listTransformManifests(root)].filter(
+      (file) => statSync(join(root, file)).isFile()
+    ),
     'package.json',
     'pnpm-lock.yaml',
     'pnpm-workspace.yaml',
@@ -71,7 +109,8 @@ export async function moduleCachePolicyHash(root = ROOT) {
     'config/scripts/ci/unit-cache/ci-unit-module-cache.mjs',
     'config/scripts/ci/unit-cache/ci-unit-module-cache-contents.mjs',
     'config/scripts/ci/unit-cache/ci-unit-module-cache-trailer.mjs'
-  ])
+  ]
+  return digestInputs(root, files, options)
 }
 
 export function moduleCacheIdentity({

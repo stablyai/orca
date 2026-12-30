@@ -4,7 +4,6 @@ import { buildSearchableBrowserPages } from '@/lib/browser/palette/browser-palet
 import type { SearchableBrowserPage } from '@/lib/browser/palette/browser-palette-search'
 import { buildSearchableSimulatorTabs } from '@/lib/simulator/search/simulator-palette-search'
 import type { SearchableSimulatorTab } from '@/lib/simulator/search/simulator-palette-search-types'
-import '@/lib/workspace/search/tabs/workspace-tab-search-types'
 import { buildSearchableWorkspaceTabEntries } from '@/lib/workspace/search/tabs/workspace-tab-palette-entry-builder'
 import type { SearchableWorkspaceTab } from '@/lib/workspace/search/tabs/workspace-tab-search-types'
 import type { AppState } from '@/store/types'

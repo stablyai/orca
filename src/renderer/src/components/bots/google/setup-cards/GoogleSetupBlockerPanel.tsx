@@ -16,6 +16,7 @@ import {
   googleEnableApisUrl,
   withGoogleAccount
 } from '../../../../../../shared/google/google-console-setup'
+import { errorMessage } from '../../../../../../shared/errors/error-message'
 import {
   importGoogleApp,
   openInMyBrowser,
@@ -28,10 +29,6 @@ import type { useGoogleSignIn } from '../use-google-sign-in'
 import { googleSetupActionText, googleSetupBlockerText } from './google-setup-blocker-copy'
 import { answerGoogleSetup } from './google-setup-run-store'
 import { useNativeChatViewGuard } from '../../../native-chat/pane/ownership/native-chat-view-memory'
-
-function errorText(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
-}
 
 export function GoogleSetupBlockerPanel({
   bot,
@@ -51,10 +48,10 @@ export function GoogleSetupBlockerPanel({
   const client = host.status === 'ready' ? host.google.client : null
   const admin = useGoogleAdminCopy(client?.clientId ?? null)
   const accounts = host.status === 'ready' ? host.google.accounts : []
-  const answer = (values: string[]): Promise<void> => answerGoogleSetup(bot, 'step', values)
+  const answer = (values: string[]): Promise<void> => answerGoogleSetup(bot, 'step', values, run.id)
   const file = useGoogleClientFile(
     async (text) => {
-      await importGoogleApp(botTarget(bot), text)
+      await importGoogleApp(botTarget(bot), text, run)
       const client = run.steps.client?.status
       await answer(client === 'done' || client === 'skipped' ? ['resume'] : ['done', 'client'])
     },
@@ -94,7 +91,7 @@ export function GoogleSetupBlockerPanel({
       case 'let-me':
       case 'done': {
         const answered = googleSetupActionAnswer(action, run)
-        return answered ? answerGoogleSetup(bot, answered.card, answered.values) : undefined
+        return answered ? answerGoogleSetup(bot, answered.card, answered.values, run) : undefined
       }
       case 'import-key':
         return file.pick()
@@ -122,7 +119,7 @@ export function GoogleSetupBlockerPanel({
   const act = (action: GoogleSetupAction): void => {
     setBusy(true)
     void press(action)
-      .catch((error: unknown) => toast.error(errorText(error)))
+      .catch((error: unknown) => toast.error(errorMessage(error)))
       .finally(() => setBusy(false))
   }
   const [primary, quieter] = blocker.actions

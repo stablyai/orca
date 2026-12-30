@@ -4,7 +4,7 @@ import { Trans } from 'react-i18next'
 import { i18n } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import type { Bot } from '../../../../../shared/bot-types'
-import { BotAvatar } from '../BotAvatar'
+import { BotAvatar } from '../avatars/BotAvatar'
 import { SlackPersonPlaceholder } from './SlackPersonPlaceholder'
 
 // Slack's mention highlight: its own blue, so the @name reads as a Slack mention in either theme.
@@ -25,8 +25,8 @@ export function SlackTryItPreview({
   const now = t('bots.slack.setup.preview.now', 'now')
   return (
     <section aria-labelledby={headingId} className="space-y-2">
-      <h3 id={headingId} className="text-xs font-medium">
-        {t('bots.slack.setup.tryIt', 'Try it in any channel or DM')}
+      <h3 id={headingId} className="text-xs font-medium wrap-anywhere">
+        {t('bots.slack.setup.tryIt', 'Mention @{{name}} in any channel or DM', { name: bot.name })}
       </h3>
       {/* A sample, not a real conversation: screen readers get what to do instead. */}
       <p className="sr-only">

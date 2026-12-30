@@ -40,7 +40,7 @@ export function onDocumentGates(
   compat: MobileWebBundleCompatManifest,
   reenter: Reenter
 ): MobileWebShellStep {
-  const verdict = gateVerdict(gates)
+  const verdict = gateVerdict(gates, compat)
   if (verdict.kind === 'wall') {
     return step(session, { gates, state: { kind: 'wall', verdict: verdict.verdict } })
   }
@@ -60,7 +60,7 @@ export function onDocumentGates(
           { kind: 'read-manifest' }
         ])
   }
-  // A page that may have talked walls instead of reloading under the user (design 3.11).
+  // A page that may have talked walls instead of reloading under the user.
   if (session.verdicted) {
     return step(session, { gates, state: { kind: 'wall', verdict: wall } })
   }

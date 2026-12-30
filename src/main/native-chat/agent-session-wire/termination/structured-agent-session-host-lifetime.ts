@@ -42,7 +42,7 @@ export {
   holdClosedStructuredAgentSessionSends,
   holdRestartedStructuredAgentSessionSends
 } from '../delivery/structured-agent-session-queued-pause'
-import type { SqlAgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
+import type { SqlAgentSessionJournal } from '../../agent-session-journal/store/journal-sql-store'
 
 export type StructuredAgentSessionLifetimeContext = {
   deps: StructuredAgentSessionHostDeps
@@ -102,6 +102,8 @@ export async function stopStructuredAgentSessionAgentUnderSerialize(
         context.deps.adapter.holdsDispatch?.(sessionId) !== true)
     child.close = {
       cause,
+      ...('onEvicted' in ending && ending.onEvicted ? { onEvicted: ending.onEvicted } : {}),
+      ...('evictedBy' in ending && ending.evictedBy ? { evictedBy: ending.evictedBy } : {}),
       ...('quit' in ending && ending.quit ? { quit: true as const } : {}),
       ...(resting ? { resting: true as const } : {}),
       reason: ('reason' in ending ? ending.reason : undefined) ?? null,
@@ -272,6 +274,7 @@ export async function evictOwnedStructuredAgentSessions(
           if (!(await detachKeptAgentUnderSerialize(context, sessionId))) {
             await stopStructuredAgentSessionAgentUnderSerialize(context, sessionId, {
               cause: 'evict',
+              evictedBy: `host-${trigger}`,
               quit: trigger
             })
           }

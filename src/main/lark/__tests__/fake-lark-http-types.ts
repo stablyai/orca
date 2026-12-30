@@ -1,5 +1,5 @@
 // Shared types for FakeLarkServer HTTP routes and recorded traffic.
-import type { FakeLarkListMessagesRequest } from './fake-lark-messages'
+import type { FakeLarkChat, FakeLarkListMessagesRequest } from './fake-lark-messages'
 
 export type FakeLarkAppConfig = {
   appId: string
@@ -15,6 +15,11 @@ export type FakeLarkAppConfig = {
   recalledMessageIds?: string[]
   reactionError?: { httpStatus: number; code: number; msg: string }
   deleteReactionError?: { httpStatus: number; code: number; msg: string }
+  /** For the next replies: `lost` posts one and answers 502, `failed` answers 502 only; a promise
+   *  holds its answer back. */
+  replyFaults?: ('lost' | 'failed' | Promise<void>)[]
+  /** Only a reply under such a request id meets a fault. */
+  replyFaultsFor?: RegExp
   patchError?: { httpStatus: number; code: number; msg: string }
   sendErrors?: {
     msgType?: string
@@ -25,7 +30,8 @@ export type FakeLarkAppConfig = {
   }[]
   fileUploadErrors?: { httpStatus: number; code: number; msg: string }[]
   imageUploadErrors?: { httpStatus: number; code: number; msg: string }[]
-  chats?: { chatId: string; name: string; members: { openId: string; name: string }[] }[]
+  chats?: FakeLarkChat[]
+  tenantIds?: string[]
   chatMembersPageSize?: number
   chatMembersError?: { httpStatus: number; code: number; msg: string }
   threadMessages?: Record<string, Record<string, unknown>[]>

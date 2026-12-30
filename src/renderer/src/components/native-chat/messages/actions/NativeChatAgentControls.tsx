@@ -77,7 +77,10 @@ export function NativeChatAgentControls({
           {scrollToTopLabel}
         </TooltipContent>
       </Tooltip>
-      <NativeChatMessageTimestamp timestamp={timestamp} />
+      <NativeChatMessageTimestamp
+        timestamp={timestamp}
+        className="transition-opacity can-hover:opacity-0 group-hover:opacity-100 [.group:has(:focus-visible)_&]:opacity-100"
+      />
     </div>
   )
 }

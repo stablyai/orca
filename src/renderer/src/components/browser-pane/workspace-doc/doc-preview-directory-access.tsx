@@ -5,6 +5,7 @@ import type { DocPreviewFileFailure } from '../../../../../shared/document-previ
 import { Button } from '@/components/ui/button'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { joinDocPreviewNamedItems } from './doc-preview-named-list'
 
 function requestedDirectory(relativePath: string): string {
   const separator = relativePath.lastIndexOf('/')
@@ -42,7 +43,7 @@ export function useDocPreviewDirectoryAccess({
 } {
   // Dismiss must fence same-batch offers synchronously; a state update is visible one render too late.
   const requestsByDirectoryRef = useRef(new Map<string, DocPreviewFileFailure>())
-  const [, setRequestsVersion] = useState(0)
+  const [requests, setRequests] = useState<DocPreviewFileFailure[]>([])
   const [busy, setBusy] = useState(false)
   const dismissedDirectoriesRef = useRef(new Set<string>())
   const offer = useCallback((failure: DocPreviewFileFailure) => {
@@ -54,20 +55,20 @@ export function useDocPreviewDirectoryAccess({
       return
     }
     requestsByDirectoryRef.current.set(directory, failure)
-    setRequestsVersion((version) => version + 1)
+    setRequests([...requestsByDirectoryRef.current.values()])
   }, [])
   const reset = useCallback(() => {
     requestsByDirectoryRef.current = new Map()
     dismissedDirectoriesRef.current.clear()
     setBusy(false)
-    setRequestsVersion((version) => version + 1)
+    setRequests([])
   }, [])
   const dismiss = useCallback(() => {
     for (const directory of requestsByDirectoryRef.current.keys()) {
       dismissedDirectoriesRef.current.add(directory)
     }
     requestsByDirectoryRef.current = new Map()
-    setRequestsVersion((version) => version + 1)
+    setRequests([])
   }, [])
   const allow = useCallback(async () => {
     const pending = [...requestsByDirectoryRef.current.values()]
@@ -83,7 +84,7 @@ export function useDocPreviewDirectoryAccess({
         }
       }
       requestsByDirectoryRef.current = new Map()
-      setRequestsVersion((version) => version + 1)
+      setRequests([])
       reloadRef.current?.()
     } catch {
       reportAuthorizationFailure()
@@ -91,17 +92,8 @@ export function useDocPreviewDirectoryAccess({
       setBusy(false)
     }
   }, [busy, grantId, reloadRef])
-  return {
-    requests: [...requestsByDirectoryRef.current.values()],
-    busy,
-    offer,
-    reset,
-    dismiss,
-    allow
-  }
+  return { requests, busy, offer, reset, dismiss, allow }
 }
-
-const MAX_NAMED_FOLDERS = 3
 
 function requestedFolderSentence(labels: string[], t: Translate = translate): string {
   if (labels.length === 1) {
@@ -111,16 +103,16 @@ function requestedFolderSentence(labels: string[], t: Translate = translate): st
       { path: labels[0] }
     )
   }
-  const named = labels.slice(0, MAX_NAMED_FOLDERS)
-  const remainder = labels.length - named.length
-  const folders =
-    remainder > 0
-      ? t(
-          'auto.components.editor.HtmlDocPreview.directoryAccessRequestOverflow',
-          '{{folders}}, and {{count}} more',
-          { folders: named.join(', '), count: remainder }
-        )
-      : `${named.slice(0, -1).join(', ')} and ${named.at(-1)}`
+  const folders = joinDocPreviewNamedItems(
+    labels,
+    'auto.components.editor.HtmlDocPreview.directoryAccessRequestMultiple',
+    (named, count) =>
+      t(
+        'auto.components.editor.HtmlDocPreview.directoryAccessRequestOverflow',
+        '{{folders}}, and {{count}} more',
+        { folders: named, count }
+      )
+  )
   return t(
     'auto.components.editor.HtmlDocPreview.directoryAccessRequestMultiple',
     'This preview wants to read files in {{folders}}.',

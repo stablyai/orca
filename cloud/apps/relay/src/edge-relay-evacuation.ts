@@ -1,11 +1,17 @@
 // Evacuation sweep: a desktop connected to the relay edge only asks the director again when its
 // lease ends, so a host that left the edge cohort would stay there for hours. The sweep finds edge
 // rows whose host is no longer in the cohort and asks the edge to drain them; the desktop then
-// re-asks /v1/assign, and that ask exports its data and places it on a cell (app.ts). Each pass also
+// re-asks /v1/assign, and that ask exports its data and places it on a cell (assign-route.ts). Each pass also
 // retries fences that did not land after a host left (edge-relay-fence.ts).
 import type { RelayDatabase } from './database/database.js'
 import { EdgeAdminUnavailableError, type EdgeAdmin } from './edge-admin-client.js'
-import { inEdgeCohort, mayBeOnEdge, text, type EdgeRelayConfig, type Identity } from './edge-relay-cohort.js'
+import {
+  inEdgeCohort,
+  mayBeOnEdge,
+  text,
+  type EdgeRelayConfig,
+  type Identity
+} from './edge-relay-cohort.js'
 import { forEachBounded, retryPendingFences } from './edge-relay-fence.js'
 
 // A cohort change (director/edge.json, or a new revision) re-arms the sweep (controlChanged), so a
@@ -63,7 +69,9 @@ export class EdgeEvacuation {
   // EDGE_EVACUATION_CONTROL_DELAY_MS instead of waiting out the idle interval.
   controlChanged(): void {
     this.busy = true
-    if (this.stopped) { return }
+    if (this.stopped) {
+      return
+    }
     if (this.sweeping) {
       this.controlChangedWhileSweeping = true
       return
@@ -76,7 +84,9 @@ export class EdgeEvacuation {
   async sweep(): Promise<number> {
     const now = this.now()
     for (const [key, sentAt] of this.drainedAt) {
-      if (now - sentAt >= EDGE_EVACUATION_COOLDOWN_MS) { this.drainedAt.delete(key) }
+      if (now - sentAt >= EDGE_EVACUATION_COOLDOWN_MS) {
+        this.drainedAt.delete(key)
+      }
     }
     const leaving = await this.leavingHosts()
     this.busy = leaving.length >= EDGE_EVACUATION_BATCH || this.pass !== undefined
@@ -94,12 +104,18 @@ export class EdgeEvacuation {
           })
         )
       } catch (error) {
-        if (!(error instanceof EdgeAdminUnavailableError)) { throw error }
-        console.warn(JSON.stringify({ event: 'orca_relay_edge_drain_failed', reason: error.message }))
+        if (!(error instanceof EdgeAdminUnavailableError)) {
+          throw error
+        }
+        console.warn(
+          JSON.stringify({ event: 'orca_relay_edge_drain_failed', reason: error.message })
+        )
       }
     })
     // Pending fences keep the busy cadence, so their backoff (from 60 s) is honoured.
-    if (await retryPendingFences(this.database, this.admin, this.edgeCellId, this.now)) { this.busy = true }
+    if (await retryPendingFences(this.database, this.admin, this.edgeCellId, this.now)) {
+      this.busy = true
+    }
     return answered
   }
 
@@ -119,13 +135,17 @@ export class EdgeEvacuation {
         // asks for, which the stored preference can miss or lag. Judging it here too drained
         // hosts that the next ask put straight back (a drain every few minutes). A host that asks
         // for a region outside the scope leaves on that ask.
-        if (inEdgeCohort(this.config, identity.relayHostId, 'any', identity.userId)) { continue }
+        if (inEdgeCohort(this.config, identity.relayHostId, 'any', identity.userId)) {
+          continue
+        }
         if (!mayBeOnEdge(this.config, identity.relayHostId, identity.userId)) {
           // leaveCeilingPermille is set below a rollout this host was moved under: its asks skip
           // the leave read, so it would be re-placed without its devices. Raise the ceiling.
           console.error(JSON.stringify({ event: 'orca_relay_edge_row_above_ceiling' }))
         }
-        if (this.drainedAt.has(drainKey(identity))) { continue }
+        if (this.drainedAt.has(drainKey(identity))) {
+          continue
+        }
         leaving.push(identity)
         // Resume after the last host taken, so the rest of the page is read next tick.
         if (leaving.length === EDGE_EVACUATION_BATCH) {
@@ -133,7 +153,9 @@ export class EdgeEvacuation {
           break
         }
       }
-      if (filled || rows.length === EDGE_EVACUATION_PAGE) { break }
+      if (filled || rows.length === EDGE_EVACUATION_PAGE) {
+        break
+      }
       // A short page ends this half: wrap to the start of the keys, or end the pass.
       if (pass.wrapped) {
         this.pass = undefined
@@ -169,13 +191,17 @@ export class EdgeEvacuation {
   // Account ids are UUIDs, so a random hex prefix lands anywhere in the key space; ids of another
   // shape are still all swept, from a less spread origin.
   private newPass(): Pass {
-    const prefix = Math.floor(this.random() * 0x1_0000_0000).toString(16).padStart(8, '0')
+    const prefix = Math.floor(this.random() * 0x1_0000_0000)
+      .toString(16)
+      .padStart(8, '0')
     const origin = { userId: prefix, relayHostId: '' }
     return { origin, cursor: origin, wrapped: false }
   }
 
   private schedule(delayMs?: number): void {
-    if (this.stopped) { return }
+    if (this.stopped) {
+      return
+    }
     // Jittered (±25%), so directors do not sweep together.
     const interval = this.busy ? EDGE_EVACUATION_BUSY_INTERVAL_MS : EDGE_EVACUATION_INTERVAL_MS
     const delay = delayMs ?? interval * (0.75 + this.random() / 2)

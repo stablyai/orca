@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import { getDaemonPidPath } from '../../launch/daemon-spawner'
 import { parseDaemonPidFile, type ParsedDaemonPid } from './daemon-pid-file-parse'
 import { getPsProcessIdentityAsync, type ProcessIdentity } from './daemon-process-identity-query'
@@ -13,10 +14,12 @@ import { PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
 import {
   isStartupDiagnosticsEnabled,
   logStartupDiagnostic
-} from '../../../startup/diagnostics/startup-diagnostics'
+} from '../../../diagnostics/startup-diagnostics'
 
 // Windows OS creation precedes Node self-report; allow bootstrap delays from antivirus or disk pressure.
 const WIN32_START_TIME_TOLERANCE_MS = 10_000
+// macOS ps drops fractions of a second, so a healthy host's own report can trail it by about 2 s.
+const PS_START_TIME_TOLERANCE_MS = 3_000
 
 // Packaged macOS staged the Rust daemon under `Application Support`; its own argv names that path again,
 // which tells one spaced executable path apart from a wrapper followed by a relative argument.
@@ -174,16 +177,27 @@ async function matchRecordedLinuxIncarnation(
     : 'mismatch'
 }
 
+type ExpectedDaemonProcess = {
+  socketPath: string
+  tokenPath: string
+  recorded: RecordedDaemonStart
+  launchSocketPath?: string | null
+  launchTokenPath?: string | null
+  requiredLaunchNonce?: string
+  expectedLaunchNonce?: string
+  /** How far the report may trail `ps`. Only for callers that never signal the pid, or that require its nonce. */
+  psToleranceMs?: number
+}
+
 export async function inspectDaemonProcessIdentity(
   pid: number,
-  socketPath: string,
-  tokenPath: string,
-  recorded: RecordedDaemonStart,
-  launchSocketPath?: string | null,
-  launchTokenPath?: string | null,
-  requiredLaunchNonce?: string,
-  expectedLaunchNonce?: string
+  expected: ExpectedDaemonProcess
 ): Promise<DaemonProcessIdentity> {
+  const { recorded, requiredLaunchNonce } = expected
+  // A required nonce in argv already names the daemon, so stopping accepts what offering a restart does.
+  const psToleranceMs =
+    expected.psToleranceMs ??
+    (requiredLaunchNonce === undefined ? START_TIME_TOLERANCE_MS : PS_START_TIME_TOLERANCE_MS)
   const probeSignalZero = (): 'alive' | 'exited' | 'denied' => {
     try {
       process.kill(pid, 0)
@@ -202,12 +216,12 @@ export async function inspectDaemonProcessIdentity(
   const matches = (commandLine: string) =>
     commandLineMatchesDaemon(
       commandLine,
-      socketPath,
-      tokenPath,
-      launchSocketPath,
-      launchTokenPath,
+      expected.socketPath,
+      expected.tokenPath,
+      expected.launchSocketPath,
+      expected.launchTokenPath,
       requiredLaunchNonce,
-      expectedLaunchNonce
+      expected.expectedLaunchNonce
     )
   const verdict = async (
     cmdMatches: boolean,
@@ -244,14 +258,16 @@ export async function inspectDaemonProcessIdentity(
   }
 
   try {
-    const cmdline = readFileSync(`/proc/${pid}/cmdline`, 'utf8')
+    const cmdline = await readFile(`/proc/${pid}/cmdline`, 'utf8')
     return await verdict(matches(cmdline), getProcessStartedAtMs(pid), START_TIME_TOLERANCE_MS)
   } catch {
     const identity = await getPsProcessIdentityAsync(pid)
     if (!identity) {
       return probeSignalZero() === 'exited' ? 'mismatch' : 'unknown'
     }
-    return verdict(matches(identity.commandLine), identity.startedAtMs, START_TIME_TOLERANCE_MS)
+    const trailsPs = Number(recorded.startedAtMs) > Number(identity.startedAtMs)
+    const toleranceMs = trailsPs ? psToleranceMs : START_TIME_TOLERANCE_MS
+    return verdict(matches(identity.commandLine), identity.startedAtMs, toleranceMs)
   }
 }
 
@@ -302,7 +318,7 @@ export async function readVerifiedDaemonPid(
   let parsedPid: ParsedDaemonPid | null
   try {
     parsedPid = parseDaemonPidFile(
-      readFileSync(getDaemonPidPath(runtimeDir, protocolVersion), 'utf8')
+      await readFile(getDaemonPidPath(runtimeDir, protocolVersion), 'utf8')
     )
   } catch {
     return null
@@ -310,14 +326,14 @@ export async function readVerifiedDaemonPid(
 
   if (
     !parsedPid ||
-    (await inspectDaemonProcessIdentity(
-      parsedPid.pid,
+    (await inspectDaemonProcessIdentity(parsedPid.pid, {
       socketPath,
       tokenPath,
-      parsedPid,
-      parsedPid.launchSocketPath,
-      parsedPid.launchTokenPath
-    )) !== 'match'
+      recorded: parsedPid,
+      launchSocketPath: parsedPid.launchSocketPath,
+      launchTokenPath: parsedPid.launchTokenPath,
+      psToleranceMs: PS_START_TIME_TOLERANCE_MS
+    })) !== 'match'
   ) {
     return null
   }

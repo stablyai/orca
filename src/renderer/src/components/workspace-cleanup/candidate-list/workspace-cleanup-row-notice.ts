@@ -30,6 +30,14 @@ function getCannotDeleteText(
     )
   }
   if (candidate.blockers.includes('wsl-stopped')) {
+    const distro = candidate.git.stoppedWslDistro
+    if (distro) {
+      return t(
+        'components.workspace.cleanup.row.wslNotRunning',
+        "{{distro}} isn't running, so its Git state wasn't checked.",
+        { distro }
+      )
+    }
     return t(
       'components.workspace.cleanup.row.wslStopped',
       "Can't check its Git state while its WSL distro is unavailable."
@@ -47,6 +55,12 @@ function getCannotDeleteText(
       'components.workspace.cleanup.row.unreachable',
       "Can't reach {{host}}. Reconnect to delete, or remove it from Orca.",
       { host: getWorkspaceCleanupCandidateHostLabel(candidate, t) }
+    )
+  }
+  if (candidate.blockers.includes('locked-by-git')) {
+    return t(
+      'worktree.delete.lockedNoReason',
+      'Locked by Git. Run git worktree unlock <worktree-path>, then retry.'
     )
   }
   return t(

@@ -5,9 +5,12 @@ const switchChatProvider = vi.fn()
 const getRecord = vi.fn()
 
 vi.mock('../../../native-chat/agent-session-wire/host/structured-agent-session-registry', () => ({
-  getStructuredAgentSessionHost: () => ({ switchChatProvider, deps: { store: { getRecord } } })
+  getStructuredAgentSessionHost: () => ({
+    mutations: { switchChatProvider },
+    deps: { store: { getRecord } }
+  })
 }))
-vi.mock('./bots-chat-reach', () => ({
+vi.mock('./bots/chats/chat-reach', () => ({
   botChatTakingMail: async () => ({ sessionId: 'orca_session_id:chat-1' })
 }))
 
@@ -27,11 +30,15 @@ async function setAgent(
     record: { provider: 'antigravity', options: {} }
   })
   const runtime = {
-    bots: {
-      assertEnabled: () => undefined,
-      list: () => [{ id: 'bot-1', name: 'Reviewer' }]
-    },
-    ensureStructuredAgentSessionHost: async () => undefined
+    parts: {
+      bots: {
+        records: {
+          assertEnabled: () => undefined,
+          list: () => [{ id: 'bot-1', name: 'Reviewer' }]
+        }
+      },
+      chatHost: { ensureStructuredAgentSessionHost: async () => undefined }
+    }
   }
   await (SET_AGENT.handler as (p: unknown, c: unknown) => Promise<unknown>)(
     { bot: 'Reviewer', chatId: 'chat-1', agent },

@@ -11,9 +11,13 @@ import type {
   GitHubWorkItemDetails
 } from '../../../../../shared/github/work-items/work-item-types'
 import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
+import type { GitHubDescriptionSaved } from '../../../../../shared/work-items/issue-mutation-types'
 import { onGitHubWorkItemDetailsCacheMutation } from '@/lib/work-items/github/github-work-item-details-cache-events'
+import { createListenerSet } from '../../../../../shared/collections/listener-set'
+import { projectPRCheckOwner } from '#shared/github/checks/complete-pr-check-owner'
+import { summarizeProviderChecks } from '#shared/source-control/checks/provider-check-summary'
 
-// Bound cached details for instant reopen; refresh stale entries on open. See docs/gh-work-item-drawer-cache.md.
+// Bound cached details for instant reopen; refresh stale entries on open.
 export const WORK_ITEM_DETAILS_CACHE_MAX = 50
 export const WORK_ITEM_DETAILS_FRESH_MS = 30_000
 export const WORK_ITEM_DETAILS_UNAVAILABLE_MESSAGE = 'Unable to load details for this GitHub item.'
@@ -42,18 +46,8 @@ export function withWorkItemDetailsItem(
 }
 
 // Replace entry identity on every write so useSyncExternalStore snapshots stay stable between notifications.
-const workItemDetailsCacheListeners = new Set<() => void>()
-export function subscribeWorkItemDetailsCache(listener: () => void): () => void {
-  workItemDetailsCacheListeners.add(listener)
-  return () => {
-    workItemDetailsCacheListeners.delete(listener)
-  }
-}
-function notifyWorkItemDetailsCache(): void {
-  for (const listener of workItemDetailsCacheListeners) {
-    listener()
-  }
-}
+const workItemDetailsCacheListeners = createListenerSet()
+export const subscribeWorkItemDetailsCache = workItemDetailsCacheListeners.subscribe
 
 export function getWorkItemDetailsCacheKey(args: {
   repoPath: string
@@ -90,13 +84,13 @@ export function touchWorkItemDetailsCache(key: string, entry: WorkItemDetailsCac
     workItemDetailsCache.delete(oldest)
     optimisticWorkItemComments.delete(oldest)
   }
-  notifyWorkItemDetailsCache()
+  workItemDetailsCacheListeners.notify()
 }
 
 export function invalidateWorkItemDetailsCacheForKey(key: string): void {
   const existed = markWorkItemDetailsRereadOwed(key)
   if (existed) {
-    notifyWorkItemDetailsCache()
+    workItemDetailsCacheListeners.notify()
   }
 }
 
@@ -146,7 +140,7 @@ export function invalidateWorkItemDetailsCacheByMatch(args: {
     }
   }
   if (removed) {
-    notifyWorkItemDetailsCache()
+    workItemDetailsCacheListeners.notify()
   }
 }
 
@@ -180,15 +174,38 @@ export function patchCachedPRFileViewedState(
   return previousState
 }
 
-export function patchCachedPRChecks(cacheKey: string, checks: PRCheckDetail[]): void {
+export function patchCachedPRChecks(
+  cacheKey: string,
+  checks: PRCheckDetail[],
+  refreshedOwner?: GitHubWorkItem
+): void {
   const prev = workItemDetailsCache.get(cacheKey)
   if (!prev?.details) {
     return
   }
+  const { item } = prev.details
+  // Why: the owner's summary can cover more checks than the rows, but only describes its own head.
+  const ownerSummary =
+    refreshedOwner?.headSha === item.headSha ? refreshedOwner?.checksSummary : undefined
+  const headMoved = Boolean(
+    refreshedOwner?.headSha && item.headSha && refreshedOwner.headSha !== item.headSha
+  )
+  const checksSummary = ownerSummary ?? summarizeProviderChecks(checks)
+  const refreshedItem = {
+    ...item,
+    checksSummary,
+    checksStatus: checksSummary.state === 'none' ? ('neutral' as const) : checksSummary.state
+  }
   touchWorkItemDetailsCache(cacheKey, {
     ...prev,
-    details: { ...prev.details, checks },
+    details: {
+      ...prev.details,
+      checks,
+      item: refreshedOwner ? projectPRCheckOwner(refreshedOwner, refreshedItem) : refreshedItem
+    },
     fetchedAt: Date.now(),
+    // Why: checks read for a newer push would otherwise stay beside the old push's details.
+    rereadOwed: headMoved ? true : prev.rereadOwed,
     error: undefined,
     errorCode: undefined
   })
@@ -227,7 +244,7 @@ export function markUserActionWorkItemDetailsRead(
 export function patchCachedWorkItemBody(
   cacheKey: string,
   body: string,
-  representation?: { bodyImageUrls?: Record<string, string> }
+  representation?: GitHubDescriptionSaved
 ): void {
   const prev = workItemDetailsCache.get(cacheKey)
   if (!prev?.details) {
@@ -292,4 +309,25 @@ export function settleWorkItemComment(key: string, comment: PRComment): void {
         }
       : null
   })
+}
+
+/**
+ * After a read of all comments: one that it lists needs no copy here, and one that was sent well
+ * before it and is not listed was deleted on GitHub.
+ */
+export function forgetReadComments(
+  key: string,
+  read: readonly PRComment[],
+  readStartedAt: number
+): void {
+  const sent = optimisticWorkItemComments.get(key)
+  if (!sent) {
+    return
+  }
+  const listed = new Set(read.map(({ id }) => id))
+  const maybeNotListedYet = readStartedAt - 30_000
+  optimisticWorkItemComments.set(
+    key,
+    sent.filter(({ id, createdAt }) => !listed.has(id) && Date.parse(createdAt) > maybeNotListedYet)
+  )
 }

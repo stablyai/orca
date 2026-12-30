@@ -2,7 +2,6 @@ import { createInterface } from 'node:readline/promises'
 import {
   BOT_AGENTS,
   isBotAgent,
-  type Bot,
   type BotAgent,
   type BotFallbackEntry
 } from '../../shared/bot-types'
@@ -18,7 +17,7 @@ import { getOptionalStringFlag, getRequiredStringFlag } from '../arguments/flags
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { callerChat } from '../automations/automation-caller-chat'
-import { callBots, findBot, type BotsListResult } from './bot'
+import { callBots, findBot } from './bot'
 import {
   computeBotLaunchUpdate,
   formatLaunchSpecSuffix,
@@ -82,14 +81,7 @@ export const BOT_AGENT_HANDLERS: Record<string, CommandHandler> = {
     const effort = getOptionalStringFlag(flags, 'effort')
     await validateBotModelEffort(client, { agent, model, effort })
     const bot = getOptionalStringFlag(flags, 'bot')
-    const result = await callBots<{
-      bot: string
-      chatId: string
-      sessionId: string
-      agent: string
-      model?: string
-      effort?: string
-    }>(client, 'bots.chat.setAgent', {
+    const result = await callBots(client, 'bots.chat.setAgent', {
       ...callerChat(),
       ...(bot ? { bot } : {}),
       chatId,
@@ -122,7 +114,7 @@ export const BOT_AGENT_HANDLERS: Record<string, CommandHandler> = {
       }
       targetId = self.id
     }
-    const listResponse = await callBots<BotsListResult>(client, 'bots.list')
+    const listResponse = await callBots(client, 'bots.list')
     const key = selector?.toLowerCase()
     const target = targetId
       ? listResponse.result.bots.find((entry) => entry.id === targetId)
@@ -188,17 +180,13 @@ export const BOT_AGENT_HANDLERS: Record<string, CommandHandler> = {
         )
       }
       await validateBotModelEffort(client, { agent, model, effort })
-      const result = await callBots<{ offered: boolean; message: string }>(
-        client,
-        'bots.agent.setOffer',
-        {
-          callerSessionId,
-          ...(selector ? { bot: selector } : {}),
-          agent,
-          ...(model !== undefined ? { model } : {}),
-          ...(effort !== undefined ? { effort } : {})
-        }
-      )
+      const result = await callBots(client, 'bots.agent.setOffer', {
+        callerSessionId,
+        ...(selector ? { bot: selector } : {}),
+        agent,
+        ...(model !== undefined ? { model } : {}),
+        ...(effort !== undefined ? { effort } : {})
+      })
       printResult(result, json, (value) => value.message)
       return
     }
@@ -257,7 +245,7 @@ export const BOT_AGENT_HANDLERS: Record<string, CommandHandler> = {
         rl.close()
       }
     }
-    const updated = await callBots<{ bot: Bot }>(client, 'bots.update', {
+    const updated = await callBots(client, 'bots.update', {
       botId: bot.id,
       updates: {
         ...(agent ? { agent } : {}),

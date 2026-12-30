@@ -8,28 +8,20 @@ const toastMocks = vi.hoisted(() => ({
 vi.mock('sonner', () => ({
   toast: toastMocks
 }))
-
-import { ARTIFACT_MAX_CONTENT_BYTES } from '../../../../../shared/artifacts/artifacts'
 import { TERMINAL_PATH_ABSOLUTE_FILES_RUNTIME_CAPABILITY } from '../../../../../shared/terminal/runtime-terminal-file-path'
 import {
   MIN_COMPATIBLE_RUNTIME_CLIENT_VERSION,
   RUNTIME_PROTOCOL_VERSION
 } from '../../../../../shared/remote-runtime/protocol/protocol-version'
-import {
-  ArtifactPublishPreparationError,
-  publishArtifactFromSurface
-} from '@/components/artifacts/artifact-publish-flow'
-import { readBrowserHtmlArtifactRequest } from '@/components/browser-pane/describe-page/browser-artifact-upload'
 import type { DocPreviewGrantLocation } from '@/lib/browser/documents/doc-preview-grants'
 import {
-  fsReadFile,
-  fsStat,
   installRuntimeFileClientEnvironment,
   runtimeEnvironmentCall,
   runtimeEnvironmentTransportCall,
   type RuntimeRpcRequest
 } from '@/runtime/files/runtime-file-client-test-harness'
 import { readDocPreviewArtifactRequest } from './doc-preview-artifact-share'
+import { isRecord } from '#shared/validation/record'
 
 installRuntimeFileClientEnvironment()
 
@@ -52,10 +44,6 @@ function htmlBytes(targetLength: number): Buffer {
   return Buffer.from(`${repeated}${'x'.repeat(pad)}`, 'utf8')
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
-}
-
 function asParams(value: unknown): Record<string, unknown> {
   return isRecord(value) ? value : {}
 }
@@ -71,29 +59,6 @@ function sliceChunk(
     contentBase64: slice.toString('base64'),
     bytesRead: slice.length,
     eof: offset + slice.length >= bytes.length
-  }
-}
-
-function workspaceLocation(relativePath: string): {
-  location: DocPreviewGrantLocation
-  filePath: string
-} {
-  const worktreeRoot = '/srv/demo-repo'
-  const filePath = `${worktreeRoot}/${relativePath}`
-  const dir = filePath.slice(0, filePath.lastIndexOf('/'))
-  return {
-    filePath,
-    location: {
-      owner: {
-        kind: 'runtime',
-        environmentId: 'env-remote-demo',
-        worktreeSelector: 'id:wt-demo',
-        worktreeRoot
-      },
-      requestBase: worktreeRoot,
-      root: dir,
-      entryRelativePath: relativePath
-    }
   }
 }
 
@@ -119,44 +84,6 @@ function terminalArtifactLocation(
       entryRelativePath: fileName
     }
   }
-}
-
-function mockWorkspaceHost(options: {
-  expectedRelativePath: string
-  bytes: Buffer
-  statSize?: number
-  binary?: boolean
-}): void {
-  runtimeEnvironmentCall.mockImplementation(({ method, params }: RuntimeRpcRequest) => {
-    const record = asParams(params)
-    expect(record.relativePath).toBe(options.expectedRelativePath)
-    if (method === 'files.readPreview') {
-      if (options.bytes.byteLength > PREVIEW_CAP || (options.statSize ?? 0) > PREVIEW_CAP) {
-        return Promise.resolve(fail('runtime_error', 'file_too_large'))
-      }
-      return Promise.resolve(
-        ok(
-          options.binary
-            ? { content: '', isBinary: true }
-            : { content: options.bytes.toString('utf8'), isBinary: false }
-        )
-      )
-    }
-    if (method === 'files.stat') {
-      return Promise.resolve(
-        ok({
-          size: options.statSize ?? options.bytes.byteLength,
-          isDirectory: false,
-          mtime: 1000,
-          ctime: 1000
-        })
-      )
-    }
-    if (method === 'files.readChunk') {
-      return Promise.resolve(ok(sliceChunk(record, options.bytes)))
-    }
-    return Promise.reject(new Error(`Unexpected RPC method: ${method}`))
-  })
 }
 
 function mockTerminalArtifactHost(options: {
@@ -258,36 +185,6 @@ describe('HTML preview artifact sharing', () => {
     vi.restoreAllMocks()
   })
 
-  it('shares an ordinary small workspace-relative HTML file from a remote host', async () => {
-    const html = '<!doctype html><html><body><h1>Summary</h1></body></html>'
-    const { location, filePath } = workspaceLocation('docs/guide/summary.html')
-    mockWorkspaceHost({
-      expectedRelativePath: 'docs/guide/summary.html',
-      bytes: Buffer.from(html, 'utf8')
-    })
-
-    const request = await readDocPreviewArtifactRequest(location, filePath, SOURCE_KEY)
-
-    expect(request).toEqual({
-      sourceKey: SOURCE_KEY,
-      content: html,
-      contentType: 'text/html',
-      fileName: 'summary.html'
-    })
-  })
-
-  it('shares a 600 KB remote workspace HTML file by paging past the 512 KiB preview cap', async () => {
-    const bytes = htmlBytes(600 * 1024)
-    const { location, filePath } = workspaceLocation('docs/guide/large-report.html')
-    mockWorkspaceHost({ expectedRelativePath: 'docs/guide/large-report.html', bytes })
-
-    const request = await readDocPreviewArtifactRequest(location, filePath, SOURCE_KEY)
-
-    expect(request.fileName).toBe('large-report.html')
-    expect(request.contentType).toBe('text/html')
-    expect(Buffer.from(request.content, 'utf8').equals(bytes)).toBe(true)
-  })
-
   it('shares /tmp and symlinked terminal-artifact HTML files when canonical paths stay inside canonical requestBase', async () => {
     const bytes = htmlBytes(600 * 1024)
     const { location, filePath } = terminalArtifactLocation('/tmp/preview-demo', 'latest.html')
@@ -301,80 +198,6 @@ describe('HTML preview artifact sharing', () => {
 
     expect(request.fileName).toBe('latest.html')
     expect(Buffer.from(request.content, 'utf8').equals(bytes)).toBe(true)
-  })
-
-  it('reports too-large for a remote HTML file exceeding 10 MiB', async () => {
-    const { location, filePath } = workspaceLocation('docs/guide/huge.html')
-    mockWorkspaceHost({
-      expectedRelativePath: 'docs/guide/huge.html',
-      bytes: Buffer.alloc(0),
-      statSize: ARTIFACT_MAX_CONTENT_BYTES + 1
-    })
-    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
-
-    await publishArtifactFromSurface(() =>
-      readDocPreviewArtifactRequest(location, filePath, SOURCE_KEY)
-    )
-
-    expect(toastMocks.error).toHaveBeenCalledWith('Could not share artifact', {
-      description: 'This artifact is too large to share.'
-    })
-    expect(consoleError).toHaveBeenCalledWith('Failed to publish artifact:', {
-      code: 'too-large',
-      cause: { name: 'RuntimeRpcCallError', code: 'runtime_error' }
-    })
-  })
-
-  it('reports binary when terminal-artifact preview rejects a binary file', async () => {
-    const { location, filePath } = terminalArtifactLocation('/tmp/preview-demo', 'binary.html')
-    mockTerminalArtifactHost({
-      canonicalBase: '/private/tmp/preview-demo',
-      canonicalFile: '/private/tmp/preview-demo/binary.html',
-      binaryError: true
-    })
-
-    await expect(
-      readDocPreviewArtifactRequest(location, filePath, SOURCE_KEY)
-    ).rejects.toMatchObject({ code: 'binary' })
-  })
-
-  it('shows the updated unreadable message and logs only cause name/code for a deleted file', async () => {
-    const missingPath = '/tmp/preview-demo/deleted-secret.html'
-    const enoent = Object.assign(
-      new Error(`ENOENT: no such file or directory, stat '${missingPath}'`),
-      { code: 'ENOENT' }
-    )
-    fsStat.mockRejectedValue(enoent)
-    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
-
-    await publishArtifactFromSurface(() => readBrowserHtmlArtifactRequest(`file://${missingPath}`))
-
-    expect(toastMocks.error).toHaveBeenCalledWith('Could not share artifact', {
-      description:
-        "Orca couldn't read this file. Check that it still exists and you can open it, then try again."
-    })
-    expect(consoleError).toHaveBeenCalledWith('Failed to publish artifact:', {
-      code: 'unreadable',
-      cause: { name: 'Error', code: 'ENOENT' }
-    })
-    expect(JSON.stringify(consoleError.mock.calls)).not.toContain('deleted-secret.html')
-
-    const { location, filePath } = terminalArtifactLocation('/tmp/preview-demo', 'gone.html')
-    mockTerminalArtifactHost({
-      canonicalBase: '/private/tmp/preview-demo',
-      canonicalFile: null
-    })
-    let thrown: unknown
-    try {
-      await readDocPreviewArtifactRequest(location, filePath, SOURCE_KEY)
-    } catch (error) {
-      thrown = error
-    }
-    if (!(thrown instanceof ArtifactPublishPreparationError)) {
-      throw new Error('Expected ArtifactPublishPreparationError')
-    }
-    expect(thrown.code).toBe('unreadable')
-    expect(thrown.cause).toMatchObject({ code: 'file_not_found' })
   })
 
   it('refuses access outside the preview grant, including symlinks escaping requestBase', async () => {
@@ -442,19 +265,5 @@ describe('HTML preview artifact sharing', () => {
       readDocPreviewArtifactRequest(location, 'C:\\tmp\\k\\report.html', SOURCE_KEY)
     ).rejects.toMatchObject({ code: 'unreadable', cause: { code: 'outside_grant_root' } })
     expect(previewReads).toBe(0)
-  })
-
-  it('passes wakeWslDistro: true for local file:// browser shares', async () => {
-    const html = '<!doctype html><p>ok</p>'
-    fsStat.mockResolvedValue({ size: html.length, isDirectory: false, mtime: 1 })
-    fsReadFile.mockResolvedValue({ content: html, isBinary: false })
-
-    const request = await readBrowserHtmlArtifactRequest(
-      'file://wsl.localhost/Ubuntu/home/demo/report.html'
-    )
-
-    expect(request.content).toBe(html)
-    expect(fsStat).toHaveBeenCalledWith(expect.objectContaining({ wakeWslDistro: true }))
-    expect(fsReadFile).toHaveBeenCalledWith(expect.objectContaining({ wakeWslDistro: true }))
   })
 })

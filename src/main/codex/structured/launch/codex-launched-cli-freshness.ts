@@ -1,4 +1,4 @@
-import { BoundedMap } from '../../../../shared/collections/bounded-map'
+import { BoundedMap } from '#shared/collections/bounded-map'
 import { onAgentCliUpdateFinished } from '../../../agent-cli-update/agent-cli-update-events'
 import { onManagedRuntimeReleasesChanged } from '../../../node-runtime/managed-runtime-installation'
 import { resolveProviderChildEnv } from '../../../provider-process/provider-process-launch'

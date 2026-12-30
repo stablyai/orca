@@ -4,21 +4,25 @@ import {
   type WslSkillDiscoveryObservation
 } from './skill-discovery-wsl-observation'
 import { posix as pathPosix } from 'node:path'
-import type { SkillDiscoveryResult, SkillSourceKind } from '../../../shared/skills/discovery/skills'
-import { quotePosixShell as quoteShellString } from '../../../shared/shell/launch/shell-argument-quoting'
+import type { SkillDiscoveryResult, SkillSourceKind } from '#shared/skills/discovery/skills'
+import { quotePosixShell as quoteShellString } from '#shared/shell/launch/shell-argument-quoting'
 import { runWslProcess } from '../../wsl/execution/wsl-runner'
 import { buildSkillDiscoverySources, type SkillScanRoot } from './skill-discovery-sources'
 import { rootMayContainSourceKind } from './skill-discovery-source-filter'
-import { discoverClaudePluginSkillSourcesInWsl } from './claude-plugin-skill-sources-wsl'
+import {
+  applyWslClaudePluginManifestNames,
+  discoverClaudePluginSkillSourcesInWsl
+} from './claude-plugin-skill-sources-wsl'
+import { MAX_MARKDOWN_BYTES } from './skill-discovery-summary'
+import { WSL_FOLDER_HASHES_SCRIPT } from '../filesystem/skill-folder-digest'
 import type { SkillProviderRootOverrides } from '../providers/skill-provider-destinations'
 import {
   CLAUDE_SYNC_SCRATCH_DIRECTORY_NAMES,
   SKILL_STAGING_GLOB
 } from '../filesystem/skill-transaction-staging-names'
-import { skillFileMaxDepth } from '../../../shared/skills/discovery/skill-discovery-depth'
-import { bundledSkillNames } from '../../../shared/skills/bundled/bundled-skill-names'
+import { skillFileMaxDepth } from '#shared/skills/discovery/skill-discovery-depth'
+import { bundledSkillNames } from '#shared/skills/bundled/bundled-skill-names'
 
-const MAX_MARKDOWN_BYTES = 256 * 1024
 const WSL_SCAN_TIMEOUT_MS = 10_000
 const WSL_SCAN_MAX_OUTPUT_BYTES = 128 * 1024 * 1024
 
@@ -99,24 +103,41 @@ function buildSkillRecordEmitter(names: readonly string[] | undefined): string {
     'shift 2',
     "nl='",
     "'",
-    // A path with a newline can't be one line of the sent list, so it is always sent.
+    // Sent paths live in shell variables named by device and inode, so a lookup starts no process.
+    // Hard links share a name, so the path must match too; any miss only sends the text again.
     'sent_before() {',
-    '  [ -n "$sent_file" ] || return 1',
-    '  case $1 in *"$nl"*) return 1 ;; esac',
-    '  grep -Fxq -- "$1" "$sent_file"',
+    '  [ -n "$file_key" ] || return 1',
+    '  eval "[ \\"\\${sent_$file_key-}\\" = \\"\\$1\\" ]"',
     '}',
     'remember_sent() {',
+    '  [ -n "$file_key" ] || return 0',
+    '  eval "sent_$file_key=\\$1"',
     '  [ -n "$sent_file" ] || return 0',
+    // A path with a newline can't be one line of the sent list, so later batches send it again.
     '  case $1 in *"$nl"*) return 0 ;; esac',
-    `  printf '%s\\n' "$1" >> "$sent_file"`,
+    `  printf '%s %s\\n' "$file_key" "$1" >> "$sent_file"`,
     '}',
+    // Earlier batches ran in other shells; load what they sent.
+    'if [ -s "$sent_file" ]; then',
+    '  set -f',
+    '  IFS=$nl',
+    '  for sent_line in $(cat -- "$sent_file"); do',
+    '    eval "sent_${sent_line%% *}=\\${sent_line#* }"',
+    '  done',
+    '  unset IFS',
+    '  set +f',
+    'fi',
     ...nameFilterHelpers,
     'for skill_file do',
     '  directory_path=${skill_file%/*}',
     ...nameFilterBody,
     // No `--`: busybox realpath takes no options, and find paths always start with the absolute root.
     `  canonical_path=$(realpath "$skill_file" 2>/dev/null || printf '%s' "$skill_file")`,
-    `  updated_at=$(stat -c '%Y' -- "$skill_file" 2>/dev/null || true)`,
+    `  file_stats=$(stat -c '%Y %d_%i' -- "$skill_file" "$canonical_path" 2>/dev/null || true)`,
+    '  updated_at=${file_stats%% *}',
+    // The second line is the link target's; its absence leaves no key.
+    '  case $file_stats in *"$nl"*) file_key=${file_stats##* } ;; *) file_key=\'\' ;; esac',
+    "  case $file_key in *[!0-9_]*) file_key='' ;; esac",
     // Roots often link one library: send each file's text once, and empty text for repeats.
     '  if sent_before "$canonical_path"; then',
     "    encoded_markdown=''",
@@ -131,6 +152,26 @@ function buildSkillRecordEmitter(names: readonly string[] | undefined): string {
     'done',
     'exit 0'
   ].join('\n')
+}
+
+/** Emits one H record, the files of every claude.ai account's skills and their hashes, once two accounts exist. */
+function buildSyncedHashLines(roots: readonly SkillScanRoot[]): string[] {
+  const syncedPaths = roots
+    .filter((root) => root.providers.includes('claude'))
+    .map((root) => quoteShellString(pathPosix.join(root.path, 'synced')))
+  if (syncedPaths.length === 0) {
+    return []
+  }
+  return [
+    'set --',
+    `for account in ${syncedPaths.map((path) => `${path}/*/`).join(' ')}; do`,
+    '  [ ! -d "$account" ] || set -- "$@" "${account%/}"',
+    'done',
+    'if [ "$#" -gt 1 ]; then',
+    WSL_FOLDER_HASHES_SCRIPT,
+    'fi',
+    'exit 0'
+  ]
 }
 
 /** POSIX sh: minimal distros (e.g. Alpine) ship no Bash. */
@@ -166,6 +207,7 @@ export function buildWslSkillDiscoveryCommand(
     const maxDepth = skillFileMaxDepth(root.sourceKind)
     lines.push(`scan_root ${index} ${quoteShellString(root.path)} ${maxDepth}`)
   })
+  lines.push(...buildSyncedHashLines(roots))
   return lines.join('\n')
 }
 
@@ -219,21 +261,22 @@ export async function discoverSkillObservationInWsl(
       pluginRoots = []
     }
   }
-  const roots = [
-    ...buildSkillDiscoverySources({
-      homeDir: args.homeDir,
-      cwd,
-      repos: [],
-      includeCwd: true,
-      pathApi: pathPosix,
-      providerRootOverrides: args.providerRootOverrides
-    }),
-    ...pluginRoots
-  ].filter((root) => rootMayContainSourceKind(root, args.sourceKinds))
+  const roots = buildSkillDiscoverySources({
+    homeDir: args.homeDir,
+    cwd,
+    repos: [],
+    includeCwd: true,
+    pathApi: pathPosix,
+    providerRootOverrides: args.providerRootOverrides
+  }).filter((root) => rootMayContainSourceKind(root, args.sourceKinds))
   // Keep enumeration, metadata and path identity in the distro; UNC applies Windows casing/symlink rules.
-  const output = await executeWslSkillDiscovery(
-    args.distro,
-    buildWslSkillDiscoveryCommand(roots, args.names)
-  )
-  return readWslSkillDiscoveryObservation(output, roots)
+  // Manifest names affect projection only. Keep the 5s read within the 10s scan window.
+  const [output, namedPlugins] = await Promise.all([
+    executeWslSkillDiscovery(
+      args.distro,
+      buildWslSkillDiscoveryCommand([...roots, ...pluginRoots], args.names)
+    ),
+    applyWslClaudePluginManifestNames(args.distro, pluginRoots)
+  ])
+  return readWslSkillDiscoveryObservation(output, [...roots, ...namedPlugins])
 }

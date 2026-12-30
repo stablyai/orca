@@ -54,7 +54,8 @@ const ADDED_COLUMNS = [
   ['stop_covers_at', 'INTEGER'],
   ['directed_slack_ref', 'TEXT'],
   ['ack_message_id', 'TEXT'],
-  ['acknowledgements', 'INTEGER']
+  ['acknowledgements', 'INTEGER'],
+  ['binding_id', 'TEXT']
 ] as const
 
 /** Creates the table, and adds the columns a table an earlier build made lacks. */

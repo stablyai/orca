@@ -1,7 +1,8 @@
 import { useTranslate } from '@/i18n/use-translate'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import type { HostOwnedSwitchKey } from '../../../../../shared/settings/host-owned-settings'
 import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
-import type { SettingsHostScope } from '../host-scope/settings-host-scope'
+import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
 import { useHostSetting, useSettingsHostLabel } from '../host-scope/use-host-setting'
 import { appStoreActions } from '@/store/actions'
 
@@ -16,11 +17,7 @@ export function NativeChatHostSwitchSetting({
 }: {
   settings: GlobalSettings
   hostScope: SettingsHostScope
-  settingKey:
-    | 'nativeChatAutoContinueAfterUsageLimit'
-    | 'nativeChatIdleCompaction'
-    | 'nativeChatBackgroundCompaction'
-    | 'nativeChatClaudeArtifactTool'
+  settingKey: HostOwnedSwitchKey
   label: string
   description: string
   ariaLabel: string
@@ -28,8 +25,9 @@ export function NativeChatHostSwitchSetting({
   const t = useTranslate()
   const updateSettingsOrThrow = appStoreActions.updateSettingsOrThrow
   const hostLabel = useSettingsHostLabel(hostScope.target)
-  const { setting, update } = useHostSetting({
+  const { setting, readOnly, update } = useHostSetting({
     owner: hostScope.target,
+    available: hostScope.available,
     settingKey,
     localSettings: settings,
     // The throwing variant, so a failed local save shows the toast instead of only logging.
@@ -45,7 +43,7 @@ export function NativeChatHostSwitchSetting({
     <SettingsSwitchRow
       label={label}
       description={
-        setting.state === 'unsupported'
+        setting.state === 'unsupported' || readOnly
           ? t(
               'components.settings.nativeChat.usageLimitContinueUnsupported',
               'Update Orca on {{host}} to change this setting there.',
@@ -57,7 +55,7 @@ export function NativeChatHostSwitchSetting({
       // A paired web client learns its host's value after load; until then it has none to show.
       disabled={
         setting.state !== 'ready' ||
-        !hostScope.available ||
+        readOnly ||
         (hostScope.target.kind === 'local' && settings[settingKey] === undefined)
       }
       ariaLabel={ariaLabel}

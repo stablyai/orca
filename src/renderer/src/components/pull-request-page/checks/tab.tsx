@@ -79,7 +79,7 @@ export function ChecksTab({
   onFixRequestHandled?: () => void
   /** Mirrors the fix launch's in-flight state to the page's status bar. */
   onFixingChange?: (fixing: boolean) => void
-  onChecksUpdated: (checks: PRCheckDetail[]) => void
+  onChecksUpdated: (checks: PRCheckDetail[], refreshedOwner?: GitHubWorkItem) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const targetRepoId = repoId ?? item.repoId

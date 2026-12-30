@@ -9,6 +9,7 @@ import {
   withSshMutationExpectation,
   localAccess
 } from '../runtime-file-routing'
+import { isWslDeleteUnconfirmed } from '#shared/file-access/trash-delete-failure'
 import { callRuntimeFileMutation } from './runtime-file-mutation-rpc'
 import { isRuntimeFileWriteRefusal } from '../../rpc/calls/runtime-rpc-result'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
@@ -56,7 +57,15 @@ export async function writeRuntimeFile(
   access?: LocalFileAccess,
   diskPrecondition?: FileWriteDiskPrecondition,
   /** Runs at the last moment before the bytes are sent; throwing aborts the write. */
-  beforeSend?: () => void
+  beforeSend?: () => void,
+  options?: {
+    /**
+     * A staged save whose commit reply is lost reads the file back and counts as written when the
+     * host holds the sent text. Not for a restore whose reversal deletes the file: matching text
+     * is no proof that it wrote it.
+     */
+    recoverLostReply?: boolean
+  }
 ): Promise<FileWriteResult> {
   const remoteArgs = getRemoteFileArgs(context, filePath)
   if (!remoteArgs) {
@@ -74,20 +83,22 @@ export async function writeRuntimeFile(
       )
     )
   }
+  const remoteContext = { ...context, target: remoteArgs.target }
   const tooLarge = remoteWriteTooLargeError(content)
   if (tooLarge) {
-    const target = remoteArgs.target
     const location = withSshMutationExpectation(context, {
       worktree: remoteArgs.worktreeSelector,
       relativePath: remoteArgs.relativePath
     })
     return writeRemoteFileStaged(
-      target,
+      remoteContext,
+      filePath,
       location,
       content,
       diskPrecondition,
       () => tooLarge,
-      beforeSend
+      beforeSend,
+      options?.recoverLostReply
     )
   }
   const params = withSshMutationExpectation(context, {
@@ -107,7 +118,7 @@ export async function writeRuntimeFile(
     return FILE_WRITE_OK
   }
   return writeRemoteFileIfUnchanged(
-    { ...context, target: remoteArgs.target },
+    remoteContext,
     filePath,
     content,
     params,
@@ -247,6 +258,22 @@ export async function deleteRuntimePath(
   )
 }
 
+/** For an Undo the user asked for: to the Trash, or for good where WSL has none. */
+export async function discardRuntimePath(
+  context: RuntimeFileOperationArgs,
+  targetPath: string,
+  recursive?: boolean
+): Promise<void> {
+  try {
+    await deleteRuntimePath(context, targetPath, recursive)
+  } catch (error) {
+    if (!isWslDeleteUnconfirmed(error)) {
+      throw error
+    }
+    await deleteRuntimePath(context, targetPath, recursive, { permanent: true })
+  }
+}
+
 export async function deleteRuntimeRelativePath(
   context: RuntimeFileOperationArgs,
   relativePath: string,
@@ -265,7 +292,7 @@ export async function deleteRuntimeRelativePath(
     'files.delete',
     withSshMutationExpectation(context, {
       worktree: toRuntimeWorktreeSelector(context.worktreeId),
-      relativePath: normalizeRelativePath(relativePath),
+      relativePath: normalizeRelativePath(relativePath, context.worktreePath),
       recursive
     }),
     15_000

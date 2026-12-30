@@ -5,7 +5,6 @@ import { keybindingMatchesAction } from '../../../../../shared/keybindings/match
 import type { KeybindingActionId } from '../../../../../shared/keybindings/types'
 
 export {
-  installEditorHistoryNavigationShortcut,
   installMonacoDiffHistoryBindings,
   installMonacoEditorHistoryBindings,
   registerDiffNavigationContexts
@@ -37,7 +36,7 @@ export function installEditorSaveShortcut(target: HTMLElement, onSave: () => voi
   return () => target.removeEventListener('keydown', handleKeyDown, true)
 }
 
-export function installEditorFindShortcut(target: HTMLElement, onFind: () => void): () => void {
+function installEditorFindShortcut(target: HTMLElement, onFind: () => void): () => void {
   const handleKeyDown = (event: KeyboardEvent): void => {
     if (!editorShortcutMatches('editor.find', event)) {
       return

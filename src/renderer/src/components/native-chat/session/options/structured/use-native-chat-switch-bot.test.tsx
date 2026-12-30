@@ -10,7 +10,7 @@ const { useBotForChat, useBotForWorkspace } = vi.hoisted(() => ({
   useBotForChat: vi.fn(),
   useBotForWorkspace: vi.fn()
 }))
-vi.mock('@/components/bots/bot-workspace', () => ({ useBotForChat, useBotForWorkspace }))
+vi.mock('@/lib/bots/workspaces/bot-workspace', () => ({ useBotForChat, useBotForWorkspace }))
 
 const remote = { kind: 'environment' as const, environmentId: 'env-1' }
 

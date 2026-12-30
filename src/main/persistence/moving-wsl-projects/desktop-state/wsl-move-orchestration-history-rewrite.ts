@@ -1,11 +1,11 @@
 /**
- * The desktop's orchestration history for a committed WSL move (owner decision 4: rewrite
- * in place, the desktop keeps coordinating). A settled local worker dispatch in a moved project,
+ * The desktop's orchestration history for a committed WSL move (rewritten
+ * in place: the desktop keeps coordinating). A settled local worker dispatch in a moved project,
  * and its worker-terminal row, take the host's worktree id. Everything else in orchestration.db
  * stays as written; `SQLITE_TABLE_DISPOSITIONS` gives each table's reason.
  */
 import { existsSync } from 'node:fs'
-import { isStructuredWorkerHandle } from '../../../../shared/orchestration/workers/structured-worker-handle'
+import { isStructuredWorkerHandle } from '#shared/orchestration/workers/structured-worker-handle'
 import { hardenSqliteDatabaseFiles } from '../../../sqlite/harden-database-files'
 import Database from '../../../sqlite/sync-database'
 import type { SqliteRow } from '../../../sqlite/sqlite-statement'
@@ -55,7 +55,7 @@ function unlessListedIn(db: Database, table: string, dispatchIdColumn: string): 
 }
 
 /**
- * Rows to rewrite; a structured (chat) worker stays local with its chat (owner decision C). A live
+ * Rows to rewrite; a structured (chat) worker stays local with its chat. A live
  * row in scope throws, so the store gets no ledger entry and a later pass finds it settled.
  */
 function plan(

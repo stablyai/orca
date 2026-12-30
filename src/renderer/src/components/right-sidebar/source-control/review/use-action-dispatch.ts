@@ -6,7 +6,7 @@ import { handleSourceControlCommitShortcut } from '../commit/commit-shortcut'
 import type { SourceControlFileListing } from '../listing/use-file-listing'
 import type { SourceControlConflictAbort } from '../sync/use-conflict-abort'
 import type { SourceControlRebaseContinue } from '../sync/use-rebase-continue'
-import type { SourceControlRemoteActionRunner } from '../sync/use-remote-action-runner'
+import type { SourceControlCommitFlows } from '../commit/use-commit-flows'
 import type { SourceControlActionModel } from './use-action-model'
 import type { SourceControlHostedReviewCreation } from './use-hosted-review-creation'
 import type { CreatePrIntentRunOptions } from './use-create-pr-intent-run'
@@ -42,9 +42,9 @@ export function useSourceControlActionDispatch({
   isCreatingPr: boolean
   primaryAction: SourceControlActionModel['primaryAction']
   prGenerating: boolean
-  runCompoundCommitAction: SourceControlRemoteActionRunner['runCompoundCommitAction']
+  runCompoundCommitAction: SourceControlCommitFlows['runCompoundCommitAction']
   runCreatePrIntent: (options?: CreatePrIntentRunOptions) => Promise<void>
-  runRemoteAction: SourceControlRemoteActionRunner['runRemoteAction']
+  runRemoteAction: SourceControlCommitFlows['runRemoteAction']
 }) {
   const handleActionInvoke = useCallback(
     (kind: DropdownActionKind): void => {
@@ -164,5 +164,3 @@ export function useSourceControlActionDispatch({
     handleSourceControlKeyDown
   }
 }
-
-export type SourceControlActionDispatch = ReturnType<typeof useSourceControlActionDispatch>

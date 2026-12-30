@@ -1,6 +1,6 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
-import { getChromeExtensionOrigin } from '../../../../shared/browser/extensions/browser-extension-url'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { getChromeExtensionOrigin } from '#shared/browser/extensions/browser-extension-url'
 import { iconFromImageData } from '../actions/browser-extension-action-icon'
 import {
   getBrowserExtensionActionState,
@@ -8,10 +8,10 @@ import {
 } from '../actions/browser-extension-action-registry'
 import {
   iconFromPathSpec,
-  parseBrowserExtensionColor,
   type BrowserExtensionActionDetails,
   type BrowserExtensionColor
 } from '../actions/browser-extension-action-state'
+import { parseBrowserExtensionColor } from '../actions/browser-extension-color'
 import {
   BrowserExtensionApiError,
   defineBrowserExtensionMethod,

@@ -5,6 +5,7 @@ export const PROJECT_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['project', 'list'],
     summary: 'List durable projects known to Orca',
+    rootHelp: { section: 'Projects' },
     usage: 'orca project list [--json]',
     allowedFlags: [...GLOBAL_FLAGS],
     examples: ['orca project list', 'orca project list --json']
@@ -12,6 +13,7 @@ export const PROJECT_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['project', 'setups'],
     summary: 'List project host setups',
+    rootHelp: { section: 'Projects' },
     usage: 'orca project setups [--project <id>] [--host <host>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'project', 'host'],
     notes: [
@@ -31,6 +33,7 @@ export const PROJECT_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['project', 'setup-existing-folder'],
     summary: 'Make a project available on a host by importing an existing folder',
+    rootHelp: { section: 'Projects' },
     usage:
       'orca project setup-existing-folder --project <id> --host <host> --path <path> [--kind git|folder] [--display-name <name>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'project', 'host', 'path', 'kind', 'display-name'],
@@ -48,6 +51,7 @@ export const PROJECT_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['project', 'setup-clone'],
     summary: 'Make a project available on a host by cloning a repository',
+    rootHelp: { section: 'Projects' },
     usage:
       'orca project setup-clone --project <id> --host <host> --url <clone-url> --destination <path> [--folder-name <name>] [--display-name <name>] [--json]',
     allowedFlags: [
@@ -73,6 +77,7 @@ export const PROJECT_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['project', 'setup-create'],
     summary: 'Create independent project host setup metadata',
+    rootHelp: { section: 'Projects' },
     usage:
       'orca project setup-create --project <id> --host <host> [--setup-id <id>] [--path <path>] [--kind git|folder] [--display-name <name>] [--worktree-base-path <path>] [--git-username <name>] [--state ready|not-set-up|setting-up|error|unsupported] [--method imported-existing-folder|cloned|provisioned] [--json]',
     allowedFlags: [
@@ -100,6 +105,7 @@ export const PROJECT_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['project', 'setup-update'],
     summary: 'Update project host setup metadata',
+    rootHelp: { section: 'Projects' },
     usage:
       'orca project setup-update --setup <setup-id> [--host <host>] [--display-name <name>] [--path <path>] [--worktree-base-path <path>] [--git-username <name>] [--kind git|folder] [--state ready|not-set-up|setting-up|error|unsupported] [--method legacy-repo|imported-existing-folder|cloned|provisioned] [--json]',
     allowedFlags: [
@@ -128,6 +134,7 @@ export const PROJECT_COMMAND_SPECS: CommandSpec[] = [
     path: ['project', 'setup-delete'],
     destructive: true,
     summary: 'Remove a project host setup',
+    rootHelp: { section: 'Projects' },
     usage: 'orca project setup-delete --setup <setup-id> [--host <host>] [--force] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'setup', 'host', 'force'],
     notes: [

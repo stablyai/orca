@@ -64,6 +64,23 @@ export function finalizeResults(results: QuickOpenRankedResult[]): QuickOpenSear
     .map(({ path, score }): QuickOpenSearchResult => ({ path, score }))
 }
 
+// Depth only breaks exact score ties, so `tsconfig` lists ./tsconfig.json before apps/web/tsconfig.json.
 function compareRankedResult(a: QuickOpenRankedResult, b: QuickOpenRankedResult): number {
-  return a.score - b.score || compareFileNames(a.path, b.path) || a.inputIndex - b.inputIndex
+  return (
+    a.score - b.score ||
+    pathDepth(a.path) - pathDepth(b.path) ||
+    compareFileNames(a.path, b.path) ||
+    a.inputIndex - b.inputIndex
+  )
+}
+
+function pathDepth(path: string): number {
+  let depth = 0
+  for (let i = 0; i < path.length; i++) {
+    const code = path.charCodeAt(i)
+    if (code === 47 || code === 92) {
+      depth++
+    }
+  }
+  return depth
 }

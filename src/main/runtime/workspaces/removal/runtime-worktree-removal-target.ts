@@ -18,7 +18,6 @@ import {
   captureAcceptedCheckoutGuard,
   type AcceptedCheckoutGuard
 } from '../../../workspaces/removal/worktree-removal-gitdir-identity'
-import { readWorktreeMetaForHost } from '../../../persistence/host-qualified-worktree-meta'
 import { failedWorktreeRemovals } from '../../../workspaces/removal/worktree-removal-table'
 import { areWorktreePathsEqual } from '../../../git/worktrees/catalog/worktree-path-comparison'
 import type { RepoWorktreeRowDeps } from '../catalog/repo-worktree-row-resolution'
@@ -29,7 +28,11 @@ import {
   type WorktreeRemovalRepoOwner
 } from '../../../workspaces/removal/worktree-removal-repo-owner'
 import { readExplicitRemovalCandidates } from './explicit-worktree-removal-candidates'
-import { assertWorktreeRemovalOnline } from '../../../ipc/worktrees/removal/local-worktree-removal-admission'
+import { assertWorktreeRemovalOnline } from '../../../workspaces/removal/local-worktree-removal-admission'
+import {
+  WORKSPACE_SELECTOR_NOT_FOUND,
+  isWorkspaceSelectorNotFound
+} from '../catalog/workspace-selector-candidates'
 
 export type ResolveWorktreeRemovalTargetOptions = {
   skipCheckoutGuard?: boolean
@@ -66,7 +69,7 @@ async function resolveSelectedWorktree(
       ? parseExactWorktreeIdSelector(selector)
       : null
   if (selector.startsWith('id:') && !exact) {
-    throw new Error('selector_not_found')
+    throw new Error(WORKSPACE_SELECTOR_NOT_FOUND)
   }
   let owner = exact ? readOwner(exact.repoId, requiredHostId) : undefined
   if (requiredHostId && owner?.kind === 'ambiguous') {
@@ -103,7 +106,7 @@ async function resolveSelectedWorktree(
       ...(worktree.pushTarget ? { pushTarget: worktree.pushTarget } : {})
     }
   } catch (error) {
-    if (!(error instanceof Error) || error.message !== 'selector_not_found') {
+    if (!isWorkspaceSelectorNotFound(error)) {
       throw error
     }
     const meta = exact && store ? removalTargetMeta(store, exact.id, requiredHostId) : undefined
@@ -141,9 +144,12 @@ export async function captureCheckoutGuardForRemovalTarget(
   ) {
     return undefined
   }
-  // The guard reads the checkout's marker; an offline workspace's files are never read (E9).
+  // The guard reads the checkout's marker; an offline workspace's files are never read, which could start its distro.
   assertWorktreeRemovalOnline(repo, target.path)
-  return captureAcceptedCheckoutGuard(target.path, getLocalProjectWorktreeGitOptions(store, repo))
+  return captureAcceptedCheckoutGuard(target.path, {
+    ...getLocalProjectWorktreeGitOptions(store, repo),
+    recognizeAnnexLink: Boolean(target.registered)
+  })
 }
 
 export async function resolveRuntimeWorktreeRemovalTarget(
@@ -163,11 +169,7 @@ export async function resolveRuntimeWorktreeRemovalTarget(
 }
 
 function removalTargetMeta(store: RuntimeStore, id: string, hostId?: ExecutionHostId) {
-  return hostId && store.peekWorktreeMetaForHost
-    ? store.peekWorktreeMetaForHost(id, hostId)
-    : hostId && store.getWorktreeMetaForHost
-      ? readWorktreeMetaForHost(store, id, hostId)
-      : store.getWorktreeMeta(id)
+  return hostId ? store.peekWorktreeMetaForHost(id, hostId) : store.getWorktreeMeta(id)
 }
 
 export function assertRuntimeWorktreeRemovalRepoUnchanged(
@@ -175,7 +177,7 @@ export function assertRuntimeWorktreeRemovalRepoUnchanged(
   target: RuntimeWorktreeRemovalTarget
 ): void {
   const repo = target.owner?.kind === 'resolved' ? target.owner.repo : undefined
-  if (!repo || !store.getRepoForHost) {
+  if (!repo) {
     return
   }
   const current = store.getRepoForHost(repo.id, getRepoExecutionHostId(repo))

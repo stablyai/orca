@@ -98,14 +98,19 @@ export function boundedRangeInRoot(range: Range, root: Element): Range | null {
   if (!last || !root.contains(last.element)) {
     return null
   }
-  const bounded = range.cloneRange()
-  if (!root.contains(range.startContainer)) {
-    bounded.setStart(root, 0)
+  return clampRangeTo(range, root)
+}
+
+/** A clone of `range` with any endpoint outside `element` moved to that edge of its contents. */
+export function clampRangeTo(range: Range, element: Element): Range {
+  const clamped = range.cloneRange()
+  if (!element.contains(range.startContainer)) {
+    clamped.setStart(element, 0)
   }
-  if (!root.contains(range.endContainer)) {
-    bounded.setEnd(root, root.childNodes.length)
+  if (!element.contains(range.endContainer)) {
+    clamped.setEnd(element, element.childNodes.length)
   }
-  return bounded
+  return clamped
 }
 
 export function findFirstEdge(

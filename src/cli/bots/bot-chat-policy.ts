@@ -49,7 +49,7 @@ export const BOT_CHAT_POLICY_HANDLERS: Record<string, CommandHandler> = {
         'Pass --auto-close on-item-done|off, --idle-shutdown <minutes|off|default>, or both.'
       )
     }
-    const result = await callBots<{ change: string }>(client, 'bots.chatPolicy.set', {
+    const result = await callBots(client, 'bots.chatPolicy.set', {
       ...callerChat(),
       ...(botId ? { botId } : {}),
       ...(autoClose !== undefined ? { autoClose } : {}),

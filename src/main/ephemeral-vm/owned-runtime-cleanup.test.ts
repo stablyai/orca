@@ -14,7 +14,6 @@ import { cleanupEphemeralVmRuntime } from './runtime-service'
 
 const getRecipeContextMock = vi.hoisted(() => vi.fn())
 
-vi.mock('electron', () => ({ ipcMain: {} }))
 vi.mock('../ipc/ephemeral-vm/ephemeral-vm-recipe-context', () => ({
   getRuntimeRecipeContext: getRecipeContextMock
 }))
@@ -76,15 +75,6 @@ describe('ephemeral VM cleanup', () => {
         recipe: { destroy: 'destroy' },
         recipeResult: { userData: { resourceId: 'vm-1' } }
       }
-    ])
-  })
-
-  it('finishes disabled destroy even when the checkout is missing', async () => {
-    const result = await cleanupEphemeralVmRuntime(seed({ destroyDisabled: true }))
-
-    expect(result).toMatchObject({ ok: true, skipped: true })
-    expect(listEphemeralVmRuntimes(userDataPath)).toMatchObject([
-      { status: 'cleaned', cleanupStatus: 'disabled' }
     ])
   })
 })

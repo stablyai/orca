@@ -2,6 +2,7 @@
 // phone's bot allowlist.
 // The trip's own answers are BotSlackResult, as the host's other connector calls are.
 import * as z from 'zod'
+import { GoogleSetupStepStateSchema } from '../../../../src/shared/google/google-setup-run'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reader'
 
@@ -84,7 +85,16 @@ export const linearUnlink = operation('bots.linear.unlink', result(z.unknown().o
 export const googleBotSet = operation('google.bot.set', z.unknown())
 
 /** Starts Google's setup in the bot's chat, where its cards carry on. */
-export const googleSetupStart = operation('bots.googleSetup.start', z.unknown())
+export const googleSetupStart = operation(
+  'bots.googleSetup.start',
+  z.object({
+    run: z.object({
+      id: z.string().min(1),
+      state: z.enum(['running', 'done', 'failed', 'cancelled']),
+      steps: z.object({ client: GoogleSetupStepStateSchema.optional() })
+    })
+  })
+)
 
 /** Adds the team's Google app file to the host. */
 export const googleClientImport = operation('google.client.import', z.unknown())

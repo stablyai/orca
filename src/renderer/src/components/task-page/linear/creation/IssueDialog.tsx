@@ -1,22 +1,22 @@
+import type { TaskPageGroups } from '../../task-page-groups'
 import { useFieldError } from '@/components/ui/field-error'
 import { ImeInput } from '@/lib/text-input/ime/ime-text-field'
-import type { TaskPageComposerActionsModel } from '../../use-task-page-composer-actions'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { isScreenSubmitShortcut } from '@/lib/keyboard/screen-submit-shortcut'
 import { useTranslate } from '@/i18n/use-translate'
-import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover'
+import { Popover, PopoverClose, PopoverTrigger, PopoverContent } from '@/components/ui/popover'
 import { Button } from '@/components/ui/button'
 import { ChevronDown, Check, X, LoaderCircle } from 'lucide-react'
 import { TaskPageLinearIssueAttributes } from './IssueAttributes'
 export function TaskPageLinearIssueDialog({
-  model
+  groups
 }: {
-  model: TaskPageComposerActionsModel
+  groups: Pick<TaskPageGroups, 'taskPage' | 'linearTeams' | 'newLinearIssue' | 'linearIssueActions'>
 }): React.JSX.Element | null {
   const t = useTranslate()
+  const { submitShortcutLabel } = groups.taskPage
+  const { availableTeams } = groups.linearTeams
   const {
-    submitShortcutLabel,
-    availableTeams,
     newLinearIssueOpen,
     setNewLinearIssueOpen,
     newLinearIssueTitle,
@@ -26,10 +26,9 @@ export function TaskPageLinearIssueDialog({
     newLinearIssueTeamId,
     setNewLinearIssueTeamId,
     newLinearIssueSubmitting,
-    newLinearIssueTargetTeam,
-    newLinearIssueTeamMismatch,
-    handleCreateNewLinearIssue
-  } = model
+    newLinearIssueTargetTeam
+  } = groups.newLinearIssue
+  const { newLinearIssueTeamMismatch, handleCreateNewLinearIssue } = groups.linearIssueActions
   const team = useFieldError(
     newLinearIssueTeamMismatch &&
       t(
@@ -83,7 +82,7 @@ export function TaskPageLinearIssueDialog({
                     {t('auto.components.TaskPage.4f3cb99f41', 'Switch Team')}
                   </div>
                   {availableTeams.map((team) => (
-                    <button
+                    <PopoverClose
                       key={team.id}
                       type="button"
                       onClick={() => setNewLinearIssueTeamId(team.id)}
@@ -93,7 +92,7 @@ export function TaskPageLinearIssueDialog({
                         {team.key} — {team.name}
                       </span>
                       {newLinearIssueTeamId === team.id && <Check className="size-3" />}
-                    </button>
+                    </PopoverClose>
                   ))}
                 </PopoverContent>
               </Popover>
@@ -126,6 +125,8 @@ export function TaskPageLinearIssueDialog({
             onKeyDown={(e) => {
               if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
                 e.preventDefault()
+                // The dialog submits on Ctrl/Cmd+Enter, which this Enter can be.
+                e.stopPropagation()
                 void handleCreateNewLinearIssue()
               }
             }}
@@ -143,7 +144,7 @@ export function TaskPageLinearIssueDialog({
             className="w-full min-w-0 text-sm bg-transparent border-none outline-none focus:outline-none focus:ring-0 focus-visible:ring-0 p-0 placeholder:text-muted-foreground text-foreground resize-none max-h-60 overflow-y-auto scrollbar-sleek py-1"
           />
 
-          <TaskPageLinearIssueAttributes model={model} />
+          <TaskPageLinearIssueAttributes groups={groups} />
         </div>
 
         <div className="flex items-center justify-between border-t border-border/60 px-6 py-4 bg-muted/5">

@@ -1,10 +1,11 @@
 import {
+  defaultProviderAccountOrder,
   isCompleteProviderAccountOrder,
   normalizeProviderAccountOrder,
   ORDERED_ACCOUNT_PROVIDERS
-} from '../../../shared/agent-accounts/provider-account-order'
-import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
-import { ProviderAccountOrderUpdateSchema } from '../../../shared/settings/provider-account-order-schema'
+} from '#shared/agent-accounts/provider-account-order'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { ProviderAccountOrderUpdateSchema } from '#shared/settings/provider-account-order-schema'
 
 const ROSTER_KEYS = {
   claude: 'claudeManagedAccounts',
@@ -48,7 +49,7 @@ export function applyProviderAccountOrderUpdate(
       // Preserve the visible newest-first order on existing profiles until the user makes a move.
       const previous = order[provider]
         ? normalizeProviderAccountOrder(accounts, order[provider])
-        : accounts.toSorted((a, b) => b.updatedAt - a.updatedAt)
+        : defaultProviderAccountOrder(accounts)
       const next = normalizeProviderAccountOrder<{ id: string }>(
         nextAccounts,
         previous.map(({ id }) => id)

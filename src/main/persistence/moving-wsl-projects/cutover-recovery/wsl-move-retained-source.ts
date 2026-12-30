@@ -4,15 +4,15 @@
  * whether an older build changed it since. Only identity counts as a change, as for SSH: an older
  * build's tabs and edits inside a moved project stay in the retained rows.
  */
-import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
-import type { OrcadRetainedMarker } from '../../../../shared/remote-runtime/orcad-lifecycle/orcad-retained-marker'
-import type { Repo } from '../../../../shared/repository/repo-types'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import type { OrcadRetainedMarker } from '#shared/remote-runtime/orcad-lifecycle/orcad-retained-marker'
+import type { Repo } from '#shared/repository/repo-types'
 import {
   WSL_MOVE_CUTOVER_PHASES,
   wslMoveCutoverScope,
   type WslMoveCutover
-} from '../../../../shared/wsl-move/wsl-move-cutover'
-import type { WslMappedDrive } from '../../../../shared/wsl-move/wsl-mapped-drive-paths'
+} from '#shared/wsl-move/wsl-move-cutover'
+import type { WslMappedDrive } from '#shared/wsl-move/wsl-mapped-drive-paths'
 import { createUncToLinuxPathRewriter } from '../manifest-scope/wsl-move-path-rewriter'
 import type { WslMoveRetainedMark } from './wsl-move-retained-marks'
 import { isLocalWslMoveRow } from '../quiescence/wsl-move-scope-guard'

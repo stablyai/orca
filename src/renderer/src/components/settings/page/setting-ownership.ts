@@ -3,7 +3,6 @@ import type { Translate } from '@/i18n/use-translate'
 
 export type SettingOwnership =
   | 'client-default'
-  | 'host-override'
   | 'host-collection'
   | 'project-host-setup'
   | 'provider-host'
@@ -54,14 +53,6 @@ function buildSummaries(t: Translate = translate): Record<string, SettingOwnersh
         'Save global or project commands on the selected host. Local commands also work in remote workspaces.'
       )
     },
-    workspaceDirectory: {
-      ownership: 'host-override',
-      label: t('auto.components.settings.settingOwnership.hostOverride', 'Host override'),
-      description: t(
-        'auto.components.settings.settingOwnership.workspaceDirectory',
-        'The client default is inherited until a host needs its own worktree directory.'
-      )
-    },
     providerAccounts: {
       ownership: 'provider-host',
       label: t('auto.components.settings.settingOwnership.providerHost', 'Provider host'),
@@ -78,7 +69,6 @@ const SUMMARY_KEYS = [
   'repositorySourceControlAi',
   'agentLaunchDefaults',
   'terminalQuickCommands',
-  'workspaceDirectory',
   'providerAccounts'
 ] as const
 

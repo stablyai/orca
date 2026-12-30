@@ -1,15 +1,16 @@
-import { isGitUsageExitError } from '../../../../shared/git/commands/git-command-failure-text'
-import { GIT_RAW_CHANGE_HEADER } from '../../../../shared/git/diff/git-change-list'
+import { gitExecutableBitChange } from '#shared/git/status/git-executable-bit-change'
+import { isGitUsageExitError } from '#shared/git/commands/git-command-failure-text'
+import { GIT_RAW_CHANGE_HEADER } from '#shared/git/diff/git-change-list'
 import {
   parseUnmergedStageRecord,
   unmergedEntryFromStages,
   unmergedXyFromStages
-} from '../../../../shared/git/status/git-status-conflict-entries'
+} from '#shared/git/status/git-status-conflict-entries'
 import {
   parseStatusChar,
   parseSubmoduleStatus
-} from '../../../../shared/git/status/git-status-porcelain-parser'
-import type { GitStatusEntry } from '../../../../shared/git/status/git-status-types'
+} from '#shared/git/status/git-status-porcelain-parser'
+import type { GitExecutableBitChange, GitStatusEntry } from '#shared/git/status/git-status-types'
 import { gitReadOptionsForWorktree } from '../../command-runner/git-runtime-options'
 import { withLocalGitCapabilityCacheForExecution } from '../../command-runner/host-routing/git-capability-state'
 import { gitStreamStdout, type GitStreamOptions } from '../../command-runner/git-stream-stdout'
@@ -145,7 +146,14 @@ class UnmergedStageReader {
 
 class CachedDiffReader {
   private carry = ''
-  private header: { code: string; indexOid: string; gitlink: boolean } | null = null
+  private header:
+    | ({
+        code: string
+        indexMode: string
+        indexOid: string
+        gitlink: boolean
+      } & GitExecutableBitChange)
+    | null = null
   private readonly listedStaged: Set<string>
   readonly staged: GitStatusEntry[] = []
 
@@ -157,7 +165,7 @@ class CachedDiffReader {
       listed
         .filter((entry) => entry.area === 'staged')
         .flatMap((entry) =>
-          entry.oldPath === undefined ? [entry.path] : [entry.path, entry.oldPath]
+          entry.status === 'renamed' && entry.oldPath ? [entry.path, entry.oldPath] : [entry.path]
         )
     )
   }
@@ -178,11 +186,13 @@ class CachedDiffReader {
       this.header = {
         code: match.groups.code,
         indexOid: match.groups.newOid,
+        ...gitExecutableBitChange(match.groups.oldMode, match.groups.newMode),
+        indexMode: match.groups.newMode,
         gitlink: match.groups.oldMode === GITLINK_MODE || match.groups.newMode === GITLINK_MODE
       }
       return false
     }
-    const { code, indexOid, gitlink } = this.header
+    const { code, indexMode, gitlink, ...stagedFields } = this.header
     this.header = null
     if (this.listedStaged.has(field)) {
       return false
@@ -191,7 +201,8 @@ class CachedDiffReader {
       path: field,
       status: parseStatusChar(code),
       area: 'staged',
-      indexOid,
+      ...(indexMode !== '100644' ? { indexMode } : {}),
+      ...stagedFields,
       // Porcelain v2 gives a staged gitlink with a clean checkout `S...`.
       ...(gitlink ? { submodule: parseSubmoduleStatus('S...', code) } : {})
     })

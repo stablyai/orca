@@ -3,6 +3,7 @@ import { useShallow } from '@/store/shallow'
 import { useAppStore } from '@/store'
 import { useRepoLabels, useRepoAssignees } from '@/lib/work-items/github/useGitHubRepoMetadata'
 import { useImmediateMutation } from '@/hooks/useImmediateMutation'
+import { useQueuedPicks } from '@/hooks/useQueuedPicks'
 import {
   useRepoLabelsBySlug,
   useRepoAssigneesBySlug
@@ -66,7 +67,7 @@ function GHEditSectionItem({
   sourceContext,
   projectOrigin,
   localState,
-  localLabels,
+  localLabels: syncedLabels,
   onStateChange,
   onLabelsChange,
   onMutated,
@@ -97,6 +98,10 @@ function GHEditSectionItem({
     useShallow((s) => getGitHubRepoRoutingTarget(s, item.repoId ?? null, sourceContext))
   )
   const { isPending, run } = useImmediateMutation()
+  const { pick: pickLabel, shown: pickedLabels } = useQueuedPicks<string[]>()
+  const { pick: pickAssignee, shown: pickedAssignees } = useQueuedPicks<string[]>()
+  // A reread between two picks must not hide the ones still waiting.
+  const localLabels = pickedLabels ?? syncedLabels
   // The origin Project row shows this edit even where no task record projects it (untracked, another host's view).
   const patchProjectRowIfNeeded = useCallback(
     (patch: Parameters<typeof patchProjectRowContent>[2]) => {
@@ -182,7 +187,7 @@ function GHEditSectionItem({
   // The selection holds until a new reading changes the logins (or Refresh lands); unknown input keeps it.
   const staleEdit =
     assigneeEdit &&
-    !isPending('assignees') &&
+    !pickedAssignees &&
     (assigneeEdit.acceptedRefresh !== acceptedRefresh ||
       (assignees !== undefined && !sameLogins(assigneeEdit.input, assignees)))
   if (staleEdit) {
@@ -284,7 +289,7 @@ function GHEditSectionItem({
         sourceContext,
         projectOrigin,
         issueRepo,
-        run,
+        pick: pickLabel,
         onLabelsChange: (labels) => {
           if (mountedRef.current) {
             onLabelsChange(labels)
@@ -303,7 +308,7 @@ function GHEditSectionItem({
       projectOrigin,
       issueRepo,
       patchProjectRowIfNeeded,
-      run,
+      pickLabel,
       mountedRef,
       onLabelsChange,
       onMutated
@@ -322,7 +327,7 @@ function GHEditSectionItem({
         sourceContext,
         projectOrigin,
         issueRepo,
-        run,
+        pick: pickAssignee,
         setLocalAssignees,
         patchProjectRowIfNeeded,
         onMutated
@@ -337,7 +342,7 @@ function GHEditSectionItem({
       localAssignees,
       setLocalAssignees,
       patchProjectRowIfNeeded,
-      run,
+      pickAssignee,
       onMutated
     ]
   )
@@ -356,8 +361,8 @@ function GHEditSectionItem({
     repositoryLabelsUrl,
     attachedWorkspaceLabel,
     isStatePending: isPending('state'),
-    isAssigneesPending: isPending('assignees'),
-    isLabelsPending: isPending('labels'),
+    isAssigneesPending: pickedAssignees !== null,
+    isLabelsPending: pickedLabels !== null,
     statusPopoverOpen,
     assigneePopoverOpen,
     labelPopoverOpen,

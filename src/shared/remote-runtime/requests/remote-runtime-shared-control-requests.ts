@@ -1,12 +1,16 @@
 import { randomUUID } from 'node:crypto'
 import { abortSignalReason } from '../../concurrency/abort-signal-reason'
-import { serializeRemoteRuntimeRpcRequest } from '../remote-runtime-memory-limits'
+import {
+  REMOTE_RUNTIME_MAX_INBOUND_REQUEST_JSON_BYTES,
+  serializeRemoteRuntimeRpcRequest
+} from '../remote-runtime-memory-limits'
 import {
   prepareRemoteRuntimeRequest,
   releaseRemoteRuntimePreparedRequest,
   type RemoteRuntimePreparedRequest
 } from './remote-runtime-prepared-request-admission'
 import { remoteRuntimeTimeoutError } from './remote-runtime-request-frames'
+import { withRemoteRuntimeRequestUnsent } from '../remote-runtime-client-error'
 import type {
   RuntimeOrchestrationEnvelope,
   RuntimeRequestPreparation,
@@ -61,7 +65,11 @@ export function requestSharedControl<TResult>(args: {
             params,
             envelope,
             idlePassive: args.idlePassive,
-            binaryChannel: args.binaryChannel
+            binaryChannel: args.binaryChannel,
+            // Why: prepareRequest measures oversized candidates, then picks params that fit.
+            maxBytes: args.prepareRequest
+              ? undefined
+              : REMOTE_RUNTIME_MAX_INBOUND_REQUEST_JSON_BYTES
           }),
         args.params,
         args.envelope,
@@ -99,6 +107,7 @@ export function requestSharedControl<TResult>(args: {
     })
     args.signal?.addEventListener('abort', onAbort, { once: true })
     const removeAbortListener = (): void => args.signal?.removeEventListener('abort', onAbort)
+    let dispatched = false
     const pending = pendingRequests.get(requestId)
     if (pending) {
       const resolvePending = pending.resolve
@@ -109,7 +118,7 @@ export function requestSharedControl<TResult>(args: {
       }
       pending.reject = (error) => {
         removeAbortListener()
-        rejectPending(error)
+        rejectPending(dispatched ? error : withRemoteRuntimeRequestUnsent(error))
       }
     }
     if (args.signal?.aborted) {
@@ -161,6 +170,8 @@ export function requestSharedControl<TResult>(args: {
         if (commit?.() === false) {
           continue
         }
+        // Set first: a failed write may still have left.
+        dispatched = true
         if (send(requestId)) {
           args.onDispatched?.()
         }

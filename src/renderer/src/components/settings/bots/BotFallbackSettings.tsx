@@ -8,10 +8,13 @@ import {
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
-import { BotAgentLaunchPicker, type BotAgentSetup } from '@/components/bots/BotAgentLaunchPicker'
+import {
+  BotAgentLaunchPicker,
+  type BotAgentSetup
+} from '@/components/bots/chats/BotAgentLaunchPicker'
 import { SettingsInsetGroup } from '@/components/bots/settings-view/BotSettingsRows'
 import { useTranslate } from '@/i18n/use-translate'
-import type { NewTabAgentMenuModel } from '@/components/agent/launch-menu/new-tab-agent-menu-model'
+import type { NewTabAgentMenuModel } from '@/lib/agent-session/launch/new-tab/new-tab-agent-menu-model'
 import { normalizeBotFallbackAgents } from '../../../../../shared/bots/bot-fallback'
 import type { Bot, BotAgent, BotFallbackEntry } from '../../../../../shared/bot-types'
 import type { BotUpdateParams } from '../../../../../shared/rpc-contract/bots-params'

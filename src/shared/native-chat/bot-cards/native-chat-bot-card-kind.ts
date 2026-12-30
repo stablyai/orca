@@ -6,7 +6,8 @@ import {
   BOT_CREATE_OFFER_DESTINATION_FRAME_KIND,
   BotCreateOfferSchema,
   type BotCreateOfferRecord
-} from '../../bots/bot-proposal'
+} from '../../bots/create/bot-proposal'
+import { botSentFilesOf } from '../../bots/connectors/bot-sent-files'
 import {
   BOT_AGENT_SET_OFFER_FRAME_KIND,
   BotAgentSetOfferSchema,
@@ -23,7 +24,7 @@ import type {
 type CardField = keyof NativeChatBotCardFieldValues
 type MessageCardField = keyof NativeChatBotMessageCardFieldValues
 export type NativeChatBotCardBlock = NativeChatBotCardFields &
-  Pick<NativeChatTextBlock, 'providerFrame'>
+  Partial<Pick<NativeChatTextBlock, 'providerFrame' | 'text'>>
 
 function readCreateOffer(block: NativeChatBotCardBlock): BotCreateOfferRecord | undefined {
   const frame = block.providerFrame
@@ -79,13 +80,17 @@ const STATUS_LINE_CARDS = {
   botCreateOffer: (block: NativeChatBotCardBlock) => {
     const value = readCreateOffer(block)
     return value ? ({ kind: 'createOffer', value } as const) : null
+  },
+  sentFilesFrame: (block: NativeChatBotCardBlock) => {
+    const value = botSentFilesOf(block)
+    return value ? ({ kind: 'sentFiles', value } as const) : null
   }
 } satisfies {
   [F in CardField]: (block: NativeChatBotCardFields) => {
     kind: string
     value: NativeChatBotCardFieldValues[F]
   } | null
-}
+} & { sentFilesFrame: (block: NativeChatBotCardBlock) => object | null }
 
 /** Cards carried exclusively in `providerFrame` without a top-level journal field. */
 const FRAME_STATUS_CARDS = {

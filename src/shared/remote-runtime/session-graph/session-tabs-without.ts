@@ -39,6 +39,26 @@ export function withoutSessionTabs(
   }
 }
 
+/** Only the pages a desktop runs itself: no terminals, chats, groups, layout or selection. */
+export function browserPagesOnlySessionTabs(
+  payload: RuntimeMobileSessionTabsResult,
+  isOwnPage: (tab: Extract<RuntimeMobileSessionClientTab, { type: 'browser' }>) => boolean
+): RuntimeMobileSessionTabsResult {
+  return {
+    ...payload,
+    navigationIntent: undefined,
+    activeGroupId: null,
+    activeTabId: null,
+    activeTabType: null,
+    tabGroups: undefined,
+    tabGroupLayout: undefined,
+    retiredTerminalSurfaces: undefined,
+    closedTerminalSurfaces: undefined,
+    agentSessionsUnverifiable: true,
+    tabs: payload.tabs.filter((tab) => tab.type === 'browser' && isOwnPage(tab))
+  }
+}
+
 function selectProjectedActiveTab(
   activeTabId: string | null,
   tabs: readonly RuntimeMobileSessionClientTab[]

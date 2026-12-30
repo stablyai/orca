@@ -1,7 +1,7 @@
 import React, { createContext, useCallback, useContext, useMemo, useSyncExternalStore } from 'react'
 
-import type { DashboardAgentRow } from '@/components/dashboard/rows/dashboard-agent-row'
-import { buildAgentRowLineageTree } from '@/components/dashboard/rows/agent-row-lineage-model'
+import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
+import { buildAgentRowLineageTree } from '@/lib/agent-status/presentation/agent-row-lineage-model'
 import { useAppStore } from '@/store'
 import {
   useAppStoreFields,
@@ -24,7 +24,10 @@ import {
 import { selectAgentRowsUnread } from '../activity/worktree-card-agent-ack-inputs'
 import { useIsWorktreePickingSendTarget } from '../activity/use-worktree-agent-send-targets'
 import { useWorktreeAgentExpansionState } from '../activity/worktree-card-agents-expansion-state'
-import { selectWorktreeActivityStatus } from '../activity/use-worktree-activity-status'
+import {
+  selectWorktreeActivityStatus,
+  subscribeWorktreeActivity
+} from '../activity/use-worktree-activity-status'
 import { useHostScopedWorktreeActivityStatuses } from '../activity/use-worktree-activity-statuses'
 import type { WorktreeCardController } from '../controller/use-worktree-card-controller'
 import {
@@ -56,13 +59,12 @@ import {
 import type { EphemeralVmFailure } from '../../../../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-failure-copy'
 import { getWorktreeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { LineageChildRef } from '../../../../../../shared/sidebar-list/row-types'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 const NO_DESCENDANTS: readonly HostScopedWorktreeKey[] = []
 const NO_EXCEPTIONS: readonly SlotException[] = []
 const EMPTY_CHILD_REFS: readonly LineageChildRef[] = []
 const EMPTY_UNREAD: readonly boolean[] = []
-const noopUnsubscribe = (): void => {}
-const subscribeToNothing = (): (() => void) => noopUnsubscribe
 const getFalse = (): boolean => false
 const getInactiveStatus = (): WorktreeStatus => 'inactive'
 const getEmptyUnread = (): readonly boolean[] => EMPTY_UNREAD
@@ -136,6 +138,10 @@ function useSlotAgentSignals(agents: DashboardAgentRow[]): SlotAgentSignals {
   )
 }
 
+function tabActivityAt(entry: WorktreeCardController['tab']) {
+  return entry && entry.among > 1 ? (entry.tab.lastFocusedAt ?? entry.tab.createdAt) : null
+}
+
 /**
  * Computes the card's rolled-up status once, for the status lane, the title and the title's
  * right-hand slot: rows mount by the hundreds, so the three must not each subscribe.
@@ -157,10 +163,12 @@ export function WorktreeCardTitleStatusProvider({
     lineageDescendantIdentities
   } = card
   const v2 = card.newCardStyleV2
+  // Open in another window, the row is its title alone in every style: no status lane, no agent lines.
+  const moved = Boolean(card.windowMarkerOwnerKey)
   const agents = card.inlineAgentRows
   const signals = useSlotAgentSignals(agents)
-  const sleepingMail = useHasSleepingMail(worktree.id, v2)
-  const pendingBrowserPrompt = useWorktreeHasHeldBrowserPrompt(worktree.id, v2)
+  const sleepingMail = useHasSleepingMail(worktree.id, v2 && !card.tab?.besideAgents)
+  const pendingBrowserPrompt = useWorktreeHasHeldBrowserPrompt(worktree.id, v2 && !card.tab)
   const offline = card.isRuntimeDisconnected || card.isSshDisconnected
   // Why: only v2's title shows VM state; v1's status lane already subscribes to it.
   const vmRuntime = useAppStoreKeyWhen(
@@ -199,7 +207,12 @@ export function WorktreeCardTitleStatusProvider({
     canFoldBehindSummary
   )
   const foldedBehindSummary = canFoldBehindSummary && !compactRootListExpanded && !pickingSendTarget
-  const linesShown = showInlineAgentList && signals.rootCount > 0 && !foldedBehindSummary
+  const linesShown =
+    !moved &&
+    !card.compactLine &&
+    showInlineAgentList &&
+    signals.rootCount > 0 &&
+    !foldedBehindSummary
   const descendants = lineageDescendantIdentities ?? NO_DESCENDANTS
   const hiddenDescendants = lineageCollapsed ? descendants : NO_DESCENDANTS
   const lineage = useLineageSlotSummary(descendants, lineageCollapsed)
@@ -276,7 +289,10 @@ export function WorktreeCardTitleStatusProvider({
     ]
   )
   const exceptions = slot.kind === 'status' ? slot.exceptions : NO_EXCEPTIONS
-  const at = slot.kind === 'status' ? slot.at : null
+  // Cards that share a workspace would otherwise all give its one time.
+  const tabAt = slot.kind === 'status' ? tabActivityAt(card.tab) : null
+  // An offline slot has no time; a worker row falls back to it when its status is hidden.
+  const at = tabAt ?? (slot.kind === 'status' ? slot.at : card.compactLine ? lastActivityAt : null)
   // Why: v1 shows sleeping mail as its lane dot; v2 has no lane, so it bolds the title instead.
   const unread =
     (v2 && sleepingMail) ||
@@ -284,7 +300,7 @@ export function WorktreeCardTitleStatusProvider({
   // v2 rolls workspace-wide working/monitoring up to the title row's time slot. Direct children's
   // terminal status already rolls up on ChildToggle when it renders; agent rows of every collapsed
   // descendant (collapsedLineage) always roll up here, since the chip only sees direct children.
-  const trackOwnWorktreeStatus = v2 && showStatus
+  const trackOwnWorktreeStatus = (v2 || moved) && showStatus
   const rollUpLineageLiveWork = trackOwnWorktreeStatus && lineageCollapsed
   const rollUpChildLiveWork = rollUpLineageLiveWork && !card.showLineageChildChip
   const activityHostId = getWorktreeExecutionHostId(worktree, card.repo)
@@ -293,7 +309,7 @@ export function WorktreeCardTitleStatusProvider({
     [activityHostId, worktree.id]
   )
   const ownWorktreeStatus = useSyncExternalStore(
-    trackOwnWorktreeStatus ? subscribeAppStore : subscribeToNothing,
+    trackOwnWorktreeStatus ? subscribeWorktreeActivity : subscribeToNothing,
     trackOwnWorktreeStatus ? getOwnWorktreeStatusSnapshot : getInactiveStatus,
     getInactiveStatus
   )
@@ -303,10 +319,14 @@ export function WorktreeCardTitleStatusProvider({
   const lineageStatus = lineageLaneStatus(collapsedLineage)
   let childWorking = false
   let childMonitoring = false
+  let childAttention: TitleStatus['ownAttention'] = null
   for (const childStatus of collapsedChildStatuses.values()) {
-    if (childStatus === 'working') {
+    if (childStatus === 'permission') {
+      childAttention = 'needs'
+    } else if (childStatus === 'failed' && childAttention === null) {
+      childAttention = 'failed'
+    } else if (childStatus === 'working') {
       childWorking = true
-      break
     }
     if (childStatus === 'monitoring') {
       childMonitoring = true
@@ -337,7 +357,7 @@ export function WorktreeCardTitleStatusProvider({
       ? 'needs'
       : ownWorktreeStatus === 'failed' && !signals.allSignals.some((s) => s.kind === 'failed')
         ? 'failed'
-        : null
+        : childAttention
   const value = useMemo<TitleStatus>(
     () => ({
       v2,

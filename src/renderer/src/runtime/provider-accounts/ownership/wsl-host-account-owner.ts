@@ -7,7 +7,7 @@ type AccountOwnerEnvironments = readonly Pick<
 >[]
 
 /** Who owns a host's provider accounts. A WSL host's orcad has no account services, so this
- *  desktop owns its distro's accounts as it does for a WSL pane (WSL-via-orcad D10). */
+ *  desktop owns its distro's accounts as it does for a WSL pane. */
 export type AccountOwner = {
   target: RuntimeClientTarget
   /** Set when `target` is this desktop standing in for that WSL host's distro. */

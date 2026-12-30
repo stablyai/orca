@@ -1,19 +1,47 @@
 import {
   createTerminalInputEchoDelay,
-  noteTerminalInputAwaitingEcho
+  noteTerminalInputAwaitingEcho,
+  type TerminalInputEchoDelay
 } from '../output/terminal-input-echo-delay'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { PaneSessionBase } from '../pane-session-field-groups'
+import type { WritePtyOutputToXterm } from '../output/write-pty-output-to-xterm'
 import { useAppStore } from '@/store'
 import { requestTerminalWritePipelineProbe } from '@/lib/pane-manager/terminal-output/terminal-write-pipeline-health'
-import { subscribeToTerminalUserInput } from '../../input/terminal-user-input-signal'
+import { subscribeToTerminalInputData } from '../../input/terminal-user-input-signal'
+import { recordTerminalUntypedInput } from '../../input/terminal-typed-input'
+import {
+  isTerminalHoverOrWheelReportOnly,
+  isTerminalPointerReportOnly
+} from '../../../../../../shared/terminal/input/terminal-untyped-input'
 
-export function initializeTerminalInputActivityState(session: ConnectPanePtySession): void {
+export type TerminalInputActivity = {
+  lastTerminalInputAt: number
+  lastInteractiveRedrawInputAt: number
+  inputEchoDelay: TerminalInputEchoDelay
+  markTerminalInputSent: () => void
+  markInteractiveRedrawInput: () => void
+  recordTerminalInputForHibernation: () => void
+  recordRealUserTerminalInput: () => void
+  userInputActivity: { hasUserInputSignal: boolean; dispose: () => void }
+  recordTerminalInputForHibernationFallback: () => void
+  markAcceptedTerminalInputSent: () => void
+}
+
+export function initializeTerminalInputActivityState(
+  session: Pick<
+    ConnectPanePtySession,
+    'lastTerminalInputAt' | 'lastInteractiveRedrawInputAt' | 'inputEchoDelay'
+  >
+): void {
   session.lastTerminalInputAt = Number.NEGATIVE_INFINITY
   session.lastInteractiveRedrawInputAt = Number.NEGATIVE_INFINITY
   session.inputEchoDelay = createTerminalInputEchoDelay()
 }
 
-export function installTerminalInputActivity(session: ConnectPanePtySession): void {
+type TerminalInputActivitySession = PaneSessionBase & TerminalInputActivity & WritePtyOutputToXterm
+
+export function installTerminalInputActivity(session: TerminalInputActivitySession): void {
   session.markTerminalInputSent = (): void => {
     session.lastTerminalInputAt = performance.now()
     session.markInteractiveRedrawInput()
@@ -35,22 +63,44 @@ export function installTerminalInputActivity(session: ConnectPanePtySession): vo
   session.recordRealUserTerminalInput = (): void => {
     session.recordTerminalInputForHibernation()
   }
-  // Why: xterm fires onUserInput before onData, so publishing here made the key wait on every store subscriber before reaching the PTY.
-  session.userInputActivityDisposable = subscribeToTerminalUserInput(session.pane.terminal, () =>
-    queueMicrotask(() => {
-      if (!session.disposed) {
-        session.recordRealUserTerminalInput()
+  session.userInputActivity = subscribeToTerminalInputData(
+    session.pane.terminal,
+    (data, wasUserInput) => {
+      // Why: TUIs with any-motion mouse reporting (Codex) turn a passing pointer into user input that kept idle panes awake.
+      if (!wasUserInput || isTerminalHoverOrWheelReportOnly(data)) {
+        return
       }
-    })
+      // Why: publishing synchronously made the key wait on every store subscriber before reaching the PTY.
+      queueMicrotask(() => {
+        if (session.disposed) {
+          return
+        }
+        if (isTerminalPointerReportOnly(data)) {
+          recordTerminalUntypedInput(session.deps.tabId, session.pane.leafId, session.transport)
+          return
+        }
+        session.recordRealUserTerminalInput()
+      })
+    }
   )
   session.recordTerminalInputForHibernationFallback = (): void => {
-    if (session.userInputActivityDisposable === null) {
+    if (!session.userInputActivity.hasUserInputSignal) {
       session.recordTerminalInputForHibernation()
     }
   }
 }
 
-export function bindAcceptedTerminalInputActivity(session: ConnectPanePtySession): void {
+type AcceptedTerminalInputActivitySession = Pick<
+  ConnectPanePtySession,
+  | 'markAcceptedTerminalInputSent'
+  | 'markTerminalInputSent'
+  | 'agentCompletionCoordinator'
+  | 'recordTerminalInputForHibernationFallback'
+>
+
+export function bindAcceptedTerminalInputActivity(
+  session: AcceptedTerminalInputActivitySession
+): void {
   session.markAcceptedTerminalInputSent = (): void => {
     session.markTerminalInputSent()
     session.agentCompletionCoordinator.observeInputActivity()

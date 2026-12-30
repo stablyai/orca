@@ -1,5 +1,4 @@
 import type { AppState } from '../../../types'
-import { NOOP_AGENT_PROJECTION_COMMIT } from '../projection/agent-status-projection'
 import type { AcceptedAgentStatuses } from './accepted-agent-statuses'
 
 export type StagedAgentStatusDraft = {
@@ -12,7 +11,7 @@ export type StagedAgentStatusDraft = {
 export function createAgentStatusTransactionOwner() {
   return {
     initialize(state: AppState): AppState {
-      state.agentStatusByPaneKey.projection.prepare(state, [])()
+      state.agentStatusByPaneKey.projection.prepare(state, []).commit()
       return captureAgentStatusView(state)
     },
     stage(current: AppState, next: AppState): StagedAgentStatusDraft {
@@ -34,9 +33,9 @@ export function createAgentStatusTransactionOwner() {
       )
       return {
         statuses,
-        projectionChanged: preparedProjection !== NOOP_AGENT_PROJECTION_COMMIT,
+        projectionChanged: preparedProjection.changed,
         commit: () => {
-          preparedProjection()
+          preparedProjection.commit()
           preparedStatuses()
         }
       }

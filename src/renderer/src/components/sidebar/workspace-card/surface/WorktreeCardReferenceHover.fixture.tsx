@@ -9,8 +9,8 @@ import WorktreeCard from './WorktreeCard'
 import {
   getWorkspaceReferenceLinearWorkspaceId,
   getWorkspaceReferenceRequest
-} from '../review/workspace-reference-details'
-import { getWorkspaceAttachmentSourceContext } from '../review/workspace-attachment-source-result'
+} from '@/lib/workspace/references/workspace-reference-details'
+import { getWorkspaceAttachmentSourceContext } from '@/lib/workspace/references/workspace-attachment-source-result'
 import { getTaskSourceCacheScope } from '../../../../../../shared/work-items/task-source-context'
 
 // Minimal cards: hovering the PR or Linear icon opens that item's details.

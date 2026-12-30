@@ -39,7 +39,7 @@ export type BotUsageLimitFallbackDeps = {
     getRecord: (id: string) => AgentSessionRecord | null
   }
   supportsAgent: (record: AgentSessionRecord, agent: BotAgent) => boolean
-  switchChatProvider: StructuredAgentSessionHost['switchChatProvider']
+  switchChatProvider: StructuredAgentSessionHost['mutations']['switchChatProvider']
   send: UsageLimitContinueDeps['send']
   hostForNote: Pick<StructuredAgentSessionHost, 'deps' | 'conversation'>
   publish: (sessionId: string) => void
@@ -61,7 +61,9 @@ export type BotUsageLimitFallbackRunner = {
 /** Builds the sweep runner for automatic fallback across a bot's `fallbackAgents`. */
 export function createBotUsageLimitFallbackRunner(
   context: StructuredAgentSessionMutationContext,
-  host: Pick<StructuredAgentSessionHost, 'send' | 'deps' | 'conversation' | 'switchChatProvider'>,
+  host: Pick<StructuredAgentSessionHost, 'send' | 'deps' | 'conversation'> & {
+    mutations: Pick<StructuredAgentSessionHost['mutations'], 'switchChatProvider'>
+  },
   delivery: Pick<StructuredAgentSessionClientDelivery, 'publishStatus'>
 ): BotUsageLimitFallbackRunner {
   const coordinator = new BotUsageLimitFallbackCoordinator()
@@ -75,7 +77,7 @@ export function createBotUsageLimitFallbackRunner(
               store: context.deps.store,
               supportsAgent: (record, agent) =>
                 hostSupportsTargetAgent(context.deps, record, agent),
-              switchChatProvider: host.switchChatProvider,
+              switchChatProvider: host.mutations.switchChatProvider,
               send: (params) =>
                 host.send({ callerKey: 'trusted-local:usage-limit-continue' }, params),
               hostForNote: host,

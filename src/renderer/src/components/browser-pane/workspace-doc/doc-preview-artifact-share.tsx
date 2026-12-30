@@ -23,7 +23,6 @@ import {
   relativePathInsideRoot
 } from '../../../../../shared/file-access/cross-platform-path'
 import type { RuntimeFilePreviewResult } from '../../../../../shared/file-content/runtime-file-read'
-import type { RuntimeTerminalPathResolution } from '../../../../../shared/terminal/runtime-terminal-file-path'
 import {
   acquireTerminalArtifactGrant,
   pinTerminalArtifactGrantTarget,
@@ -70,10 +69,10 @@ async function readDocPreviewGrantFile(
     })
     const [grant, baseResolution] = await Promise.all([
       acquireTerminalArtifactGrant(context),
-      callRuntimeRpc<RuntimeTerminalPathResolution>(
+      callRuntimeRpc(
         target,
         'files.resolveTerminalPath',
-        { worktree: owner.worktreeSelector, pathText: location.requestBase },
+        { worktree: owner.worktreeSelector, pathText: location.requestBase, forSave: false },
         {
           timeoutMs: 15_000,
           expectedEnvironmentPairingRevision: context.expectedEnvironmentPairingRevision

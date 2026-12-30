@@ -1,3 +1,4 @@
+import type { GitLabProjectRef } from '../../../../src/shared/gitlab/gitlab-types'
 import { getLinearIssueWorkspaceName } from '../../../../src/shared/workspace/naming/workspace-name'
 import type { JiraIssue } from '../../../../src/shared/jira/jira-types'
 import {
@@ -31,6 +32,7 @@ export function buildGitHubLinkedWorkItem(item: {
 
 export function buildGitLabLinkedWorkItem(item: {
   type: 'issue' | 'mr'
+  projectRef?: GitLabProjectRef
   number: number
   title: string
   url: string

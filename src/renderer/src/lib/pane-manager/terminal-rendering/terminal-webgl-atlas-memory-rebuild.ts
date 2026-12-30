@@ -9,7 +9,7 @@ import {
   terminalWebglAtlasInteractionEndsAt,
   whenTerminalWebglAtlasRebuildUnparked
 } from './terminal-webgl-atlas-rebuild-interaction'
-import { paneIsCoveredByNativeChat } from '@/components/terminal-pane/chat/native-chat-covered-pane'
+import { paneIsCoveredByNativeChat } from '@/lib/pane-manager/pane-focus/native-chat-covered-pane'
 
 // A 4096² merged page means the shared atlas reached ~64 MiB; on Apple GPUs each context keeps its upload memory until the context is destroyed (GiBs across panes).
 const ATLAS_REBUILD_PAGE_SIZE = 4096

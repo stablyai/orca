@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { BotSchema, type Bot } from '../../shared/bot-types'
 import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
 import { getCompiledSchema } from '../schema-validation/zod-schema-compilation'
-import { resolveBotSessionLaunchOverride } from './bot-start-options'
+import { resolveBotSessionLaunchOverride } from './chats/bot-start-options'
 import {
   BotUsageLimitFallbackCoordinator,
   handleBotUsageLimitFallback

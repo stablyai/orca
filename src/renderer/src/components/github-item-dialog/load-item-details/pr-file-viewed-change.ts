@@ -4,6 +4,7 @@ import { toast } from 'sonner'
 import { setPRFileViewedForRepo } from '@/components/github/github-work-item-comment-mutations'
 import { resolvePullRequestRepo } from '@/components/github/github-work-item-identity'
 import { translate } from '@/i18n/i18n'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
 import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
 import type { GitHubItemDialogProjectOrigin } from './github-item-dialog-types'
@@ -130,12 +131,11 @@ export async function syncPRFileViewedState(args: {
     // Why: an RPC timeout or IPC throw must roll the optimistic patch back, else the shared cache keeps claiming the file is viewed.
     claim.rollback()
     toast.error(
-      err instanceof Error
-        ? err.message
-        : translate(
-            'auto.components.GitHubItemDialog.b7bf31b8de',
-            'Failed to sync viewed state with GitHub.'
-          )
+      readIpcErrorDetail(err) ??
+        translate(
+          'auto.components.GitHubItemDialog.b7bf31b8de',
+          'Failed to sync viewed state with GitHub.'
+        )
     )
     return false
   } finally {

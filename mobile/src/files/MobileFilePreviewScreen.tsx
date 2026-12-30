@@ -30,6 +30,7 @@ import {
   shouldKeepDirtyDraftOnPreviewLoadResult
 } from './preview/mobile-file-preview-editability'
 import { MOBILE_FILE_WRITE_RUNTIME_CAPABILITY } from '../../../src/shared/file-write/file-write-disk-precondition'
+import { MOBILE_STAGED_FILE_SAVE_RUNTIME_CAPABILITY } from '../../../src/shared/file-write/staged-file-save'
 import { useRouteCapability } from '../worktree/execution-hosts/use-route-capability'
 import { useMobileFilePreviewSave } from './preview/use-mobile-file-preview-save'
 import { MobileFilePreviewConflictBar } from './preview/MobileFilePreviewConflictBar'
@@ -120,6 +121,7 @@ function MobileFilePreviewDocument({ route, routeKey }: Props & { routeKey: stri
   })
 
   const routeWritesFiles = useRouteCapability(MOBILE_FILE_WRITE_RUNTIME_CAPABILITY)
+  const routeSupportsStagedSaves = useRouteCapability(MOBILE_STAGED_FILE_SAVE_RUNTIME_CAPABILITY)
   const [editRequested, setEditRequested] = useState(false)
   const isArtifact = previewSource?.source === 'terminalArtifact'
   const canEdit =
@@ -158,6 +160,7 @@ function MobileFilePreviewDocument({ route, routeKey }: Props & { routeKey: stri
     client,
     source: previewSource,
     canWrite: editing && draftLoaded,
+    supportsStagedSave: routeSupportsStagedSaves,
     onSourceRefreshed: setPreviewSource,
     onSaved
   })

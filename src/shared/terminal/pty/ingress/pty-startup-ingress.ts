@@ -16,8 +16,6 @@ import {
   type PtyStartupIngressOptions
 } from './pty-startup-ingress-contract'
 
-import './pty-startup-ingress-intent'
-
 // Why a default: every PTY has a startup window, because it bounds the long echo watch.
 const DEFAULT_STARTUP_WINDOW_MS = 5_000
 
@@ -33,7 +31,7 @@ export class PtyStartupIngress {
   private readonly operations: PtyStartupIngressOperation[] = []
   private processing = false
   private closed = false
-  /** Kitty authority closes with startup; a launcher-pinned PTY's appearance queries stay owned for life. */
+  /** Kitty authority closes with startup; appearance queries stay owned while the PTY is launcher-pinned. */
   private readonly scope: { kitty: boolean; appearance: boolean; oscAppearance: boolean }
   private readonly kittyModes = new TerminalKittyKeyboardModeTracker()
   private readonly torn = new PtyIngressTornHolds(
@@ -79,6 +77,10 @@ export class PtyStartupIngress {
 
   get acceptedRawSequence(): number {
     return this.rawHighWater
+  }
+
+  get hasHeldOutput(): boolean {
+    return this.askerWait.waiting || this.torn.query.span !== null || this.torn.echo.span !== null
   }
 
   accept(data: string): void {
@@ -132,6 +134,7 @@ export class PtyStartupIngress {
   }
 
   private applyOperation(operation: PtyStartupIngressOperation): void {
+    this.scope.appearance = this.colorQueries.ownsAppearance
     switch (operation.kind) {
       case 'data':
       case 'echo':

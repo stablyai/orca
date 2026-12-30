@@ -30,7 +30,7 @@ import { hostScopeKey } from '../../query/host-query-key'
 import { isHostNotConnectedError } from '../../query/host-query-errors'
 import { refetchHostQueryAfterInFlight } from '../../query/host-event-router'
 import { useHostCatalogPollIntervals } from './host-list-poll-interval'
-import { useHostCatalogDiscovery } from './use-host-catalog-discovery'
+import { useConfirmedChatRows, useHostCatalogDiscovery } from './use-host-catalog-discovery'
 import {
   isHostListQuery,
   HOST_LIST_TARGET,
@@ -55,6 +55,7 @@ function catalogErrorCode(error: unknown): string | null {
 
 export function useHostWorktreeCatalog(args: {
   client: RpcClient | null
+  lastConnectedAt: number | null
   connState: ConnectionState
   embedded: boolean
   hidden?: boolean
@@ -136,6 +137,10 @@ export function useHostWorktreeCatalog(args: {
   const discovery = useHostCatalogDiscovery(args, subscribed, relays, refreshing, catalog, servers)
   const { relayHostsSnapshot } = discovery
 
+  const localChatRows = useConfirmedChatRows(args, catalog, state.worktrees)
+  const serverRows = state.serverWorkspaces.worktrees
+  const serverChatRows = useConfirmedChatRows(args, servers, serverRows, relayHostsSnapshot)
+
   // Set by a read the new-workspace sheet asked for; other reads wait for the sheet to close.
   const applyDuringModalRef = useRef(false)
   // The first page drawn while the full catalog was out, until a confirmed catalog replaces it.
@@ -170,7 +175,7 @@ export function useHostWorktreeCatalog(args: {
     setOptimisticActiveWorktreeIdentity((pending) =>
       clearConfirmedActiveWorktreeIdentity(pending, confirmed)
     )
-    // Clear optimistic sleep overrides once the server confirms inactive (liveTerminalCount === 0).
+    // Clear optimistic sleep overrides once the server confirms inactive (no terminal or activity).
     setSleptIds((prev) => retainLiveSleptWorktreeIdentities(prev, confirmed, false))
     // Sync server pins only without the feed; feed-built lists keep no local pin cache.
     if (!ORCA_SIDEBAR_INPUTS_IS_MAIN) {
@@ -328,8 +333,9 @@ export function useHostWorktreeCatalog(args: {
     revalidating: catalog.isRefetching && !catalog.isFetchedAfterMount,
     // When the shown rows were read, possibly at an earlier launch.
     readAt: catalog.data ? catalog.dataUpdatedAt : null,
+    launcherWorktrees: catalog.data?.worktrees ?? state.worktrees,
+    localChatRows,
+    serverChatRows,
     ...discovery
   }
 }
-
-export type HostWorktreeCatalog = ReturnType<typeof useHostWorktreeCatalog>

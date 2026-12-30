@@ -62,8 +62,9 @@ export function renderAccountsLocationSection(
                 'Choose where to view and add Claude and Codex accounts.'
               )
         }
+        // Match sibling Windows/WSL settings columns (w-52) so equalWidth does not mid-wrap Windows, while still shrinking in narrow panels.
         control={
-          <div className="flex w-44 flex-col items-stretch gap-2">
+          <div className="flex w-52 max-w-full flex-col items-stretch gap-2">
             <SettingsSegmentedControl
               ariaLabel={t('auto.components.settings.AccountsPane.46cf7e7495', 'Account location')}
               value={accountRuntime.runtime}
@@ -93,7 +94,7 @@ export function renderAccountsLocationSection(
                 }
                 disabled={wslCapabilitiesLoading || !wslAvailable}
               >
-                <SelectTrigger size="sm" className="w-full min-w-44">
+                <SelectTrigger size="sm" className="w-full min-w-0">
                   <SelectValue
                     placeholder={
                       wslCapabilitiesLoading

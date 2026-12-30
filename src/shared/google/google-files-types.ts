@@ -35,7 +35,7 @@ export type DriveReadView = {
   nextOffset?: number
 }
 
-export type DriveDownload = { file: DriveFileSummary; name: string; data: string }
+export type DriveDownload = { file: DriveFileSummary; name: string }
 
 /** A file a write made or changed, with where it is now. */
 export type DriveWriteView = {

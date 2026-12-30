@@ -8,6 +8,8 @@ import { appStoreActions } from '@/store/actions'
 import { readSidebarWorkspaceOwner } from '../../sidebar-reveal-target-state'
 import { requestScrollToCurrentWorkspaceReveal } from '@/lib/workspace/navigation/scroll-to-current-workspace-status'
 import { selectSidebarBotsShown, selectSidebarCycleOrigin } from './sidebar-keyboard-cycle-state'
+import { staysInFoldedSection } from './reveal-ancestors'
+import { botsFolded } from '@/components/bots/sidebar/reveal-bot-sidebar-row'
 import { isActiveSidebarWorkspace } from '../../../../../../shared/sidebar-list/selection/active-workspace'
 
 // A runtime can select an SSH row. Resolve ownership on the host the row actually lists.
@@ -71,8 +73,16 @@ export function isPendingBotsReveal(request: PendingSidebarWorktreeReveal): bool
 }
 
 export function handPendingRevealToBots(request: PendingSidebarWorktreeReveal): void {
-  if (useAppStore.getState().pendingRevealWorktree === request && isPendingBotsReveal(request)) {
-    requestScrollToCurrentWorkspaceReveal({ highlight: request.highlight === true })
+  const state = useAppStore.getState()
+  if (state.pendingRevealWorktree === request && isPendingBotsReveal(request)) {
+    if (staysInFoldedSection(request, botsFolded(state))) {
+      appStoreActions.clearPendingRevealWorktreeId(request)
+      return
+    }
+    requestScrollToCurrentWorkspaceReveal({
+      highlight: request.highlight === true,
+      keepFolds: request.keepFolds
+    })
     appStoreActions.clearPendingRevealWorktreeId(request)
   }
 }

@@ -1,4 +1,3 @@
-import { terminalStreamJsonByteLength } from '../../../../src/shared/terminal/stream/terminal-stream-json-byte-length'
 import { utf8ByteLength } from '../bridge/protocol/bridge-caps'
 import { MOBILE_BRIDGE_MAX_FRAME_BYTES as BRIDGE_MAX_MESSAGE_BYTES } from '../../../../src/shared/mobile-bridge/mobile-bridge-frame-bytes'
 import { bridgeEventEnvelopeBytes } from '../bridge/protocol/bridge-event-envelope-bytes'
@@ -56,8 +55,8 @@ function readTerminalOutput(payload: unknown): HeldOutput | null {
   if (type !== 'data' || typeof streamId !== 'number' || typeof chunk !== 'string') {
     return null
   }
-  // The empty output already includes the chunk's two quotes.
-  const bytes = emptyOutputBytes(streamId) + terminalStreamJsonByteLength(chunk) - 2
+  // The empty output already includes the chunk's two quotes. Measure the escaped text: ESC takes six bytes in JSON.
+  const bytes = emptyOutputBytes(streamId) + utf8ByteLength(JSON.stringify(chunk)) - 2
   return { streamId, chunk, bytes }
 }
 

@@ -1,16 +1,14 @@
 import { forgetProviderRelayRunVerdict } from '../../../provider-relay/app-provider-relays'
 import { takeProviderRelayFrontRefused } from '../../../provider-relay/provider-relay-front-pins'
 import { observeNativeChatPromptSubmissions } from '../../../telemetry/native-chat-prompt-submissions'
+import { observeChatSwitch } from '../../../telemetry/native-chat-switch-outcome'
 import { readAgentJournalTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
-import type { JournalWriterCommit } from '../../agent-session-journal/journal-writer-changes'
+import type { JournalWriterCommit } from '../../agent-session-journal/writing/journal-writer-changes'
 import { StructuredAgentSessionConversations } from './structured-agent-session-conversations'
 import type { StructuredAgentSessionHostDeps } from './structured-agent-session-host-types'
 import type { StructuredAgentSessionClientDelivery } from '../publication/subscribers/structured-agent-session-client-delivery'
 import type { StructuredAgentSessionConversationDelivery } from '../delivery/structured-agent-session-host-delivery'
-import {
-  deferredStructuredAgentSessionLogger,
-  type StructuredAgentSessionLogger
-} from './structured-agent-session-logger'
+import { deferredStructuredAgentSessionLogger } from './structured-agent-session-logger'
 
 /** Resolve collaborators only when called: host fields are wired before constructor initialization. */
 export function createStructuredAgentSessionPublicationWiring(input: {
@@ -18,14 +16,17 @@ export function createStructuredAgentSessionPublicationWiring(input: {
   delivery: () => StructuredAgentSessionConversationDelivery
   opened: (id: string) => void
   workChanged?: (id: string) => void
-  logger: () => StructuredAgentSessionLogger
+  deps: () => StructuredAgentSessionHostDeps
   now: () => number
   observeRows: () => StructuredAgentSessionHostDeps['observeCommittedRows']
 }): StructuredAgentSessionConversations {
   return new StructuredAgentSessionConversations({
+    agents: () => input.deps().agents,
     observe: (id, journal, rows) => {
       input.client().requestFailures.observe(id, journal, rows)
+      input.client().turnCompletionFeed.replyEnds.noteCommit(id, rows)
       input.observeRows()?.(id, journal, rows)
+      input.deps().sidecarPromptSuggestions?.observeCommit(id, journal, rows)
       observeNativeChatPromptSubmissions(journal, rows)
       const delivery = input.delivery()
       if (delivery?.hasPendingOffAccount(id)) {
@@ -35,9 +36,11 @@ export function createStructuredAgentSessionPublicationWiring(input: {
           delivery.noteOffAccountCommit(id)
         }
       }
+      observeChatSwitch(id, journal, rows, () => input.deps().store.getRecord(id)?.provider)
     },
     forget: (id) => {
       input.client().requestFailures.forget(id)
+      input.deps().sidecarPromptSuggestions?.forget(id)
       // A closed chat's undecided run is asked again at its next open.
       forgetProviderRelayRunVerdict(id)
       takeProviderRelayFrontRefused(id)
@@ -54,7 +57,7 @@ export function createStructuredAgentSessionPublicationWiring(input: {
       }
     },
     deliverSettleEdge: (id, journal) => input.delivery().afterSettleEdge(id, journal),
-    logger: deferredStructuredAgentSessionLogger(input.logger),
+    logger: deferredStructuredAgentSessionLogger(() => input.deps().logger),
     onOpened: input.opened,
     workChanged: input.workChanged,
     now: input.now

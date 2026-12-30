@@ -1,4 +1,4 @@
-import { gitRepositoryPathKey } from '../../../shared/git/metadata/git-repository-path-key'
+import { gitRepositoryPathKey } from '#shared/git/metadata/git-repository-path-key'
 type Listener = () => void
 const listeners = new Map<string, Set<Listener>>()
 

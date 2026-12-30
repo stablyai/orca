@@ -12,12 +12,15 @@ export function createBellDetector(): BellDetector {
 
   return {
     chunkContainsBell(data: string, hints: { containsOscIntroducer?: boolean } = {}): boolean {
-      if (!inOsc && !pendingEscape && !data.includes('\x07')) {
-        // Without BEL or an OSC start, ordinary output cannot change bell state.
-        if (!(hints.containsOscIntroducer ?? data.includes('\x1b]'))) {
-          pendingEscape = data.endsWith('\x1b')
-          return false
-        }
+      // Without BEL or an OSC start, ordinary output cannot change bell state.
+      if (
+        !inOsc &&
+        !pendingEscape &&
+        !data.includes('\x07') &&
+        !(hints.containsOscIntroducer ?? data.includes('\x1b]'))
+      ) {
+        pendingEscape = data.endsWith('\x1b')
+        return false
       }
 
       let foundBell = false

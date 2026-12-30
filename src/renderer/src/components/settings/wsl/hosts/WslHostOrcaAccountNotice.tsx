@@ -235,7 +235,7 @@ export function WslHostLiveOrcaAccountNotice(p: {
   )
 }
 
-/** E9-safe signed-out warning for a managed WSL host: never queries unless the host is `ready`. */
+/** Signed-out warning for a managed WSL host: never queries unless the host is `ready`, so it can't boot a stopped distro. */
 export function WslHostOrcaAccountNotice({
   environmentId,
   ready
@@ -244,7 +244,7 @@ export function WslHostOrcaAccountNotice({
   ready: boolean
 }): React.JSX.Element | null {
   const hostId = toRuntimeExecutionHostId(environmentId)
-  // E9: stopped/idle/connecting WSL distros must never be probed for account status.
+  // Stopped/idle/connecting WSL distros must never be probed for account status.
   const account = useBotHostOrcaAccount(hostId, ready)
   return ready && isWslHostAccountSignedOut(account) ? (
     <WslHostLiveOrcaAccountNotice hostId={hostId} account={account} />

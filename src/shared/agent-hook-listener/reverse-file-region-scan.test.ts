@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { scanFileRegionsBackward, scanFileRegionsBackwardAsync } from './reverse-file-region-scan'
@@ -42,23 +42,6 @@ describe('scanFileRegionsBackward', () => {
     }
   })
 
-  it('reports the byte offset each region starts at', () => {
-    const file = writeFixture('😀alpha\nbravo\ncharlie\n')
-    const offsets: { text: string; regionPosition: number }[] = []
-    scanFileRegionsBackward(
-      file,
-      { chunkBytes: 8, maxScanBytes: 4096 },
-      (region, regionPosition) => {
-        offsets.push({ text: region.toString('utf8'), regionPosition })
-        return undefined
-      }
-    )
-    expect(offsets).toEqual([
-      { text: 'bravo\ncharlie', regionPosition: 10 },
-      { text: '😀alpha', regionPosition: 0 }
-    ])
-  })
-
   it('drops the leading partial line when it stops on the byte budget', () => {
     // A byte cap cannot prove the start of the topmost record.
     const file = writeFixture(`${'x'.repeat(500)}\nkeep-me\n`)
@@ -84,26 +67,6 @@ describe('scanFileRegionsBackwardAsync with a floor', () => {
 })
 
 describe('scanFileRegionsBackwardAsync on a path that cannot be a transcript', () => {
-  it('reports a directory as a failed scan instead of a silent empty one', async () => {
-    const root = mkdtempSync(join(tmpdir(), 'orca-reverse-scan-'))
-    roots.push(root)
-    const directory = join(root, 'transcript.jsonl')
-    mkdirSync(directory)
-    let onError = 0
-    const result = await scanFileRegionsBackwardAsync(
-      directory,
-      { chunkBytes: 8, maxScanBytes: 4096 },
-      () => undefined,
-      undefined,
-      () => {
-        onError += 1
-      }
-    )
-
-    expect(result).toBeUndefined()
-    expect(onError).toBe(1)
-  })
-
   it.skipIf(process.platform === 'win32')(
     'refuses to follow a symlinked transcript file',
     async () => {

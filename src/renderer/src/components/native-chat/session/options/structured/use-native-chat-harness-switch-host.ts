@@ -6,14 +6,13 @@ import {
   AGENT_SESSION_SWITCH_PROVIDER_CAPABILITY
 } from '../../../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import { BOTS_CHAT_SET_AGENT_RUNTIME_CAPABILITY } from '../../../../../../../shared/bot-runtime-capabilities'
+import type { NativeChatHarnessSwitchUnavailable } from './use-harness-switch-availability'
 import type { RuntimeClientTarget } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 
-export type NativeChatHarnessSwitchUnavailableReason = 'host-unsupported' | 'host-unreachable'
-
-export type NativeChatHarnessSwitchUnavailable = {
-  environmentId: string
-  reason: NativeChatHarnessSwitchUnavailableReason
-}
+export type {
+  NativeChatHarnessSwitchUnavailable,
+  NativeChatHarnessSwitchUnavailableReason
+} from './use-harness-switch-availability'
 
 /** Whether this chat's host lets its agent change, and how: by a staged pick or `bots.chat.setAgent`. */
 export function useNativeChatHarnessSwitchHost(

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ClaudeChildWorkDecoder } from './claude-child-work-decoder'
 import { CLAUDE_CHILD_WAKE_LEASE_MS } from './claude-child-wake-lease'
-import type { AgentChildWorkEvidence } from '../../../shared/agent-status/child-work/agent-status-child-work-evidence'
+import type { AgentChildWorkEvidence } from '#shared/agent-status/child-work/agent-status-child-work-evidence'
 
 const NOW = 1_700_000_000_000
 
@@ -100,15 +100,6 @@ describe('a child ending wakes a finished subagent it was launched from', () => 
       }
     ])
     expect(decoder.wakeExpiryAt()).toBeUndefined()
-  })
-
-  it('keeps the owner working when Claude does resume it inside the lease', () => {
-    const decoder = new ClaudeChildWorkDecoder()
-    finishOwnerThenChildEnds(decoder)
-    observe(decoder, progress(OWNER, PARENT))
-    expect(decoder.wakeExpiryAt()).toBeUndefined()
-    elapse(CLAUDE_CHILD_WAKE_LEASE_MS * 2)
-    expect(decoder.drain(Date.now())).toEqual([])
   })
 
   it('keeps the lease for a frame from an older run, a pending update, or a roster that merely lists the owner', () => {

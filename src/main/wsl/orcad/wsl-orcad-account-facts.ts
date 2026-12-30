@@ -2,6 +2,7 @@
 import { OrcadHostUnsupportedError } from '../../orcad/diagnostics/orcad-host-unavailable'
 import { execCommand } from '../../ssh/remote-exec/remote-exec-command'
 import { createWslOrcadHostTransport } from './wsl-orcad-host-transport'
+import { endWithWslSetUp } from './wsl-orcad-set-up-stop-fence'
 import { gateTransportOnBackgroundStops } from './wsl-orcad-background-stop-fences'
 import { pinnedWslHostLinuxUser } from './wsl-orcad-host-user'
 import { orcadPublicKeyCommand } from '../host-lifecycle/wsl-host-ssh-orcad-conflict'
@@ -126,8 +127,9 @@ export async function readWslDefaultUserBesidePin(
     return null
   }
   // Its own wsl.exe, unpinned: only the default user's shell can say who that is. Inside a no-boot
-  // connect it proves the distro runs first, as every background wsl.exe does (E9).
+  // connect or a clicked set-up it proves the distro runs first, as every other wsl.exe there does.
   const transport = createWslOrcadHostTransport({ target, user: null, commandLoops: false, signal })
+  endWithWslSetUp(target.distro, transport)
   try {
     const gated = gateTransportOnBackgroundStops(transport, target.distro)
     const name = (await execCommand(gated, 'id -un', { signal })).trim()

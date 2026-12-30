@@ -1,5 +1,5 @@
-import type { BotController } from './bot-controller'
-import { botOfSession } from './bot-session-tabs'
+import type { BotController } from './core/bot-controller'
+import { botOfSession } from './chats/bot-session-tabs'
 import { markBotChatReported } from './bot-chat-report-mark'
 
 type SessionLookup = Parameters<typeof botOfSession>[2]

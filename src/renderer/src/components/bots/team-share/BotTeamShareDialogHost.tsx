@@ -1,7 +1,7 @@
 // The Share dialog on the agent's one people list, the same list Settings › Sharing draws.
 import { useTranslate } from '@/i18n/use-translate'
 import type { Bot } from '../../../../../shared/bot-types'
-import { useBotHostLabel } from '../use-bot-host-label'
+import { useBotHostLabel } from '../hosts/use-bot-host-label'
 import { BotTeamShareDialog } from './BotTeamShareDialog'
 import { useBotTeamShareList } from './use-bot-team-share-list'
 import { useTeamShareClose } from './use-team-share-close'

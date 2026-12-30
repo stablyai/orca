@@ -140,9 +140,15 @@ export function GeneralRemoteServerUpdates({
       ? eligible
       : entries.filter((entry) => isRowUpdatable(entry) && entry.environmentId === serverId)
   const keyOf = (servers: RemoteServerUpdateEntry[]): string =>
-    servers.map((entry) => entry.environmentId).join('\n')
-  // The question is bound to the servers it named: if that set changes, an update starts, the
-  // list folds, or its check fails, it reverts unanswered and never re-arms by itself.
+    JSON.stringify(
+      servers.map(({ environmentId, runtimeId, targetVersion, updateAnyway }) => [
+        environmentId,
+        runtimeId,
+        targetVersion,
+        updateAnyway
+      ])
+    )
+  // A refresh changing the server, build or warning invalidates a pending confirmation.
   if (
     armed &&
     (armed.key !== keyOf(targetsOf(armed.serverId)) ||

@@ -1,4 +1,5 @@
 import { ipcMain } from 'electron'
+import { readOrcadUpdateConsent } from '../../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import { registerManagedServerActions } from '../../../runtime/hosts/management/managed-server-actions-registry'
 import {
@@ -6,7 +7,7 @@ import {
   reclaimManagedOrcadStaleLock,
   restartManagedOrcad,
   type ManagedOrcadActionOptions
-} from './managed-orcad-actions'
+} from '../../../runtime/environments/managed-orcad/managed-orcad-actions'
 import { requiredString } from './orcad-runtime-lifecycle-handlers'
 
 export function registerOrcadRuntimeMaintenanceHandlers(
@@ -23,22 +24,13 @@ export function registerOrcadRuntimeMaintenanceHandlers(
       args: {
         selector: string
         force?: boolean
-        pastLiveTerminals?: { incumbentVersion?: unknown; uncounted?: unknown }
+        pastLiveTerminals?: unknown
       }
     ) => {
-      const incumbentVersion = args?.pastLiveTerminals?.incumbentVersion
-      const pastLiveTerminals =
-        args?.pastLiveTerminals &&
-        (typeof incumbentVersion === 'string' || incumbentVersion === null)
-          ? {
-              incumbentVersion,
-              ...(args.pastLiveTerminals.uncounted === true ? { uncounted: true as const } : {})
-            }
-          : undefined
       return actions.update(
         requiredString(args?.selector, 'Server'),
         args?.force === true,
-        pastLiveTerminals
+        readOrcadUpdateConsent(args?.pastLiveTerminals)
       )
     }
   )

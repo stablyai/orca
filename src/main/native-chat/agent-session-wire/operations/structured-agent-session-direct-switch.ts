@@ -10,6 +10,7 @@ import type {
 import {
   filterSupportedSwitchOptions,
   queuedPickApprovalRefusal,
+  queuedPickPermissionMode,
   resolveCompatiblePermissionMode
 } from './structured-agent-session-provider-handoff'
 import {
@@ -189,16 +190,29 @@ export async function switchStructuredAgentSessionProvider(
       target.provider,
       Object.keys(rawOptions).length > 0 ? rawOptions : undefined
     )
+    // The store checks the mode again right before the write, from the same pick.
+    const pickedPermissionMode = target.keepPermissionMode
+      ? latest.permissionMode
+      : target.permissionMode
     const updated = await commitProviderSwitchOnRecord(ctx, sessionId, session, latest, {
       provider: target.provider,
       accountHome,
       options: filteredOptions,
-      permissionMode: resolveCompatiblePermissionMode(
+      permissionMode: queuedPickPermissionMode(
         target.provider,
-        target.keepPermissionMode ? latest.permissionMode : target.permissionMode,
-        latest.permissionMode
-      )
+        pickedPermissionMode,
+        latest,
+        ctx.deps.configuredPermissionMode
+      ),
+      pickedPermissionMode
     })
+    if (!updated) {
+      return {
+        ok: false,
+        code: 'busy',
+        message: 'The chat changed while switching agents. Try again.'
+      }
+    }
     const cleared = await dropStagedPickAfterDirectSwitch(ctx, sessionId)
     if (cleared) {
       ctx.publishWorkChanged(sessionId)

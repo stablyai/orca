@@ -6,7 +6,8 @@ import type {
   CalendarWriteView,
   GmailDraftView,
   GmailModifyView,
-  GmailSendView
+  GmailSendView,
+  GmailTrashDraftView
 } from '../../shared/google/google-write-types'
 import { inlineUntrusted, untrustedContent } from '../../shared/quoted-text-fence'
 import { accountFlag, eventLine, formatNow, formatWhen } from './google-read-format'
@@ -42,6 +43,11 @@ export function formatGmailDraft(view: GmailDraftView, serverFlag?: string): str
   return [
     `${what} ${view.ref} ${view.updated ? 'updated' : 'saved'} for ${view.account} in ${view.threadRef}, not sent.`,
     mailContent(view),
+    ...(view.answersSpam
+      ? [
+          `The mail it answers is in Spam, so Gmail shows this draft like a new mail. Not spam: ${cli} gmail label ${view.threadRef} --add Inbox${account}`
+        ]
+      : []),
     `Open: ${view.link}`,
     `Send: ${cli} gmail send ${view.ref}${account}   Revise: ${cli} gmail draft --draft ${view.ref}${account} …`
   ].join('\n')
@@ -51,6 +57,14 @@ export function formatGmailSend(view: GmailSendView): string {
   return [
     `Sent from ${view.account}: ${view.messageRef} in ${view.threadRef}.`,
     mailContent(view)
+  ].join('\n')
+}
+
+export function formatGmailTrashDraft(view: GmailTrashDraftView): string {
+  return [
+    `Moved ${view.ref} to Trash for ${view.account}. Gmail deletes it after 30 days.`,
+    mailContent(view),
+    'Bring it back: Move to Inbox in Gmail.'
   ].join('\n')
 }
 
@@ -67,7 +81,11 @@ export function formatGmailModify(
     ...(view.removed.length > 0 ? [`took off ${view.removed.join(', ')}`] : [])
   ]
   const created = view.created.length > 0 ? ` (new label: ${view.created.join(', ')})` : ''
-  return `Labels on ${count} for ${view.account}: ${changes.join('; ')}${created}.`
+  // Gmail's answer doesn't say which mail is in Trash.
+  const trash = view.added.some((name) => name.toLowerCase() === 'inbox')
+    ? ' Mail that is in Trash stays there; the person can move it back in Gmail.'
+    : ''
+  return `Labels on ${count} for ${view.account}: ${changes.join('; ')}${created}.${trash}`
 }
 
 const ANSWERED = { accepted: 'Accepted', declined: 'Declined', tentative: 'Answered maybe to' }
@@ -95,7 +113,7 @@ export function formatCalendarWrite(view: CalendarWriteView): string {
   ].join('\n')
 }
 
-export function formatCalendarSuggest(view: CalendarSuggestView): string {
+export function formatCalendarSuggest(view: CalendarSuggestView, serverFlag?: string): string {
   const who = view.people.length > 0 ? `you and ${view.people.join(', ')}` : 'you'
   const unknown = view.unknown.map(
     (entry) => `Unknown: ${entry.email} (${inlineUntrusted(entry.reason)}); they may be busy.`
@@ -118,6 +136,6 @@ export function formatCalendarSuggest(view: CalendarSuggestView): string {
       return `${index + 1}. ${formatWhen(Date.parse(slot.start), view.timeZone)}–${end}`
     }),
     ...unknown,
-    `Book one: ${resolveInvokedCliCommand()} calendar create --title … --start <time> --duration … --with …`
+    `Book one: ${resolveInvokedCliCommand()} calendar create --title … --start <time> --duration ${view.durationMinutes}m${view.people.length ? ' --with …' : ''}${accountFlag(view.account, serverFlag)}`
   ].join('\n')
 }

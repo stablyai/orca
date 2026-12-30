@@ -1,4 +1,4 @@
-import { getProviderForPty } from '../provider/registry'
+import { getProviderForPty } from '../../../providers/pty/registry'
 import type { PtyRuntimeControllerDeps } from './controller-deps'
 
 /** The host owning the PTY redraws its program; a host that cannot leaves queued input held.
@@ -10,8 +10,8 @@ export async function requestRepaintFromRuntimeController(
   const { runtime } = deps
   // Why: a phone or remote desktop owns this grid, and its layout repaints the program itself.
   if (
-    runtime?.getDriver(ptyId).kind === 'mobile' ||
-    runtime?.isRemoteDesktopResizeDriven?.(ptyId) === true
+    runtime?.parts.views.getDriver(ptyId).kind === 'mobile' ||
+    runtime?.parts.views.isRemoteDesktopResizeDriven(ptyId) === true
   ) {
     return false
   }

@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronsUpDown, Plus, Settings } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Command, CommandInput, CommandList } from '@/components/ui/command'
+import { Command, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { COMBOBOX_MENU_ROW } from '@/components/new-workspace/type-ahead/type-ahead-combobox-styles'
 import { openManageProjectsSettings } from '@/components/new-workspace/type-ahead/manage-settings-navigation'
@@ -24,10 +24,10 @@ import {
   getAutomationProjectSelectedSource
 } from './automation-project-groups'
 import { AutomationProjectOptionRow } from './AutomationProjectOptionRow'
-import { BotAvatar } from '@/components/bots/BotAvatar'
+import { BotAvatar } from '@/components/bots/avatars/BotAvatar'
 import { AutomationBotTargetOptions } from './AutomationBotTargetOptions'
 import { botTargetLabel } from './automation-bot-target-label'
-import type { BotRef } from '@/lib/bot-hosts'
+import { botRefKey, type BotRef } from '@/lib/bot-hosts'
 import { appStoreActions } from '@/store/actions'
 
 type BotTargetOption = Pick<Bot, 'id' | 'name' | 'avatar' | 'hostId'>
@@ -114,6 +114,9 @@ export default function AutomationProjectCombobox({
     return groups.filter((group) => searchRepos(group.sources, trimmed).length > 0)
   }, [groups, query])
   const filteredBots = useMemo(() => filterAutomationProjectBots(bots, query), [bots, query])
+  const showRecordedChoice =
+    recordedChoice !== null &&
+    filterAutomationProjectBots([{ name: recordedChoice.label }], query).length > 0
 
   const cancelFocusFrame = useCallback((): void => {
     if (focusFrameRef.current !== null) {
@@ -180,7 +183,7 @@ export default function AutomationProjectCombobox({
     (nextOpen: boolean) => {
       setOpen(nextOpen)
       if (nextOpen) {
-        setCommandValue(value)
+        setCommandValue(selectedBot ? botRefKey(selectedBot) : value)
         return
       }
       cancelFocusFrame()
@@ -188,7 +191,7 @@ export default function AutomationProjectCombobox({
       setHostMenuProjectKey(null)
       resetHostMenuHover()
     },
-    [cancelFocusFrame, resetHostMenuHover, value]
+    [cancelFocusFrame, resetHostMenuHover, selectedBot, value]
   )
 
   const handleSelect = useCallback(
@@ -296,24 +299,19 @@ export default function AutomationProjectCombobox({
               <AutomationBotTargetOptions
                 bots={filteredBots}
                 selectedBot={selectedBot}
-                highlightedValue={commandValue}
-                onHighlight={setCommandValue}
                 onSelect={handleSelectBot}
               />
-              {recordedChoice ? (
-                <button
-                  type="button"
-                  className={cn(
-                    COMBOBOX_MENU_ROW,
-                    'w-full text-left hover:bg-accent hover:text-accent-foreground'
-                  )}
-                  onMouseDown={(event) => event.preventDefault()}
-                  onClick={() => handleSelect(recordedChoice.id)}
+              {showRecordedChoice ? (
+                <CommandItem
+                  value={recordedChoice.id}
+                  density="menu"
+                  className="min-h-9"
+                  onSelect={() => handleSelect(recordedChoice.id)}
                 >
                   {recordedChoice.label}
-                </button>
+                </CommandItem>
               ) : null}
-              {filteredGroups.length === 0 && filteredBots.length === 0 && !recordedChoice ? (
+              {filteredGroups.length === 0 && filteredBots.length === 0 && !showRecordedChoice ? (
                 <div className="px-3 py-6 text-center text-xs text-muted-foreground">
                   {bots.length > 0
                     ? t(
@@ -364,7 +362,15 @@ export default function AutomationProjectCombobox({
             </div>
           </CommandList>
           {allowAddProject ? (
-            <div className="border-t border-border p-1">
+            <div
+              className="border-t border-border p-1"
+              onKeyDown={(event) => {
+                // cmdk's root turns Enter into a select of the highlighted row.
+                if (event.key === 'Enter') {
+                  event.stopPropagation()
+                }
+              }}
+            >
               <button
                 type="button"
                 disabled={isAdding}

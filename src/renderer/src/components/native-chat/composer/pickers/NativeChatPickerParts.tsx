@@ -63,7 +63,7 @@ export function PickerListbox({
     let seq = 0
     // autoUpdate also follows moves with no resize or scroll, like dragging the floating panel.
     const stopAutoUpdate = autoUpdate(anchor, floating, () => {
-      seq = seq + 1
+      seq += 1
       const currentSeq = seq
       const room = launch && anchor.getBoundingClientRect()
       void computePosition(anchor, floating, {

@@ -38,13 +38,15 @@ In-editor markdown search respects rendered text, not raw markdown — so search
 
 When you're reviewing markdown in Orca's rich editor, select rendered text to add an annotation without switching back to raw markdown. Orca keeps the note tied to the selected source range so it can show the comment while you continue editing the rendered document.
 
-**Add Review Note** is a remappable shortcut (`Cmd+Shift+A` / `Ctrl+Shift+A` by default under [Settings → Shortcuts](/docs/settings)).
+**Add Review Note** is a remappable shortcut (`Cmd+Shift+A` / `Ctrl+Shift+A` by default under [Settings → Keyboard shortcuts](/docs/settings)).
 
 ## Front matter
 
 YAML and TOML front matter is shown in the rich editor and rendered preview by default so docs and static-site posts expose their metadata without switching to raw markdown. Open the editor's **More actions** (`…`) menu and choose **Hide front matter** when you want the body-only view; the same menu toggles it back to **Show front matter**. The toggle is per-file, so hiding it on one document doesn't hide it on the rest.
 
 ## Tables
+
+Paste copied spreadsheet cells into the rich editor to create an editable table.
 
 In rich markdown tables:
 
@@ -65,4 +67,4 @@ For long documents, click the **Table of Contents** button (tree icon) in the ed
 
 ## Share as artifact
 
-From the editor header, **Share as artifact** publishes the open Markdown file as a public view link through your signed-in Orca account. Files up to **10 MiB** are supported. Requires **Settings → Artifacts → Allow publishing public artifact links** (on by default for new profiles). Republish updates the same link when Orca still has the mapping; manage or delete links from the sidebar **Artifacts** page. Agents and scripts can use `orca artifacts share|update|list|delete` — see [CLI reference → Artifacts](/docs/cli/reference#artifacts).
+From the editor header, **Share as artifact** publishes the open Markdown file as a public view link through your signed-in Orca account. Files up to **10 MiB** are supported. Requires **Settings → Sharing → Artifacts → Allow publishing public artifact links** (on by default for new profiles). Republish updates the same link when Orca still has the mapping; manage or delete links from the sidebar **Artifacts** page. Agents and scripts can use `orca artifacts share|update|list|delete` — see [CLI reference → Artifacts](/docs/cli/reference#artifacts).

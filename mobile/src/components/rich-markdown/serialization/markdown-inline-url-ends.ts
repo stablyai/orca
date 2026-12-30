@@ -6,7 +6,74 @@ import { flanking } from './markdown-emphasis-boundaries'
 import { getDelimStream, type InlineDelimiterStream } from './markdown-inline-delimiters'
 import * as scan from './markdown-inline-scanners'
 
+/** Whether the reader would take all of this text back as one link's label, with all of the address after it. */
+export function readsAsLinkLabel(label: string, address = 'x'): boolean {
+  const text = `[${label}](${address})`
+  let codeSpans: MarkdownCodeSpanScanner | undefined
+  const getCodeSpans = () => (codeSpans ??= createRawMarkdownCodeSpanScanner(text))
+  const link = scan.scanLink(text, 0, getCodeSpans, scan.createParenCloseLookup(text), null)[0]
+  return link?.[0] === label.length + 1 && link[1] === text.length - 1
+}
+
 const PART_PLAIN = 0
+
+export function hasPlainUrl(parts: string[], kinds: number[], before: number): boolean {
+  return parts.some(
+    (part, i) =>
+      i < before &&
+      kinds[i] === PART_PLAIN &&
+      (part.includes('://') ||
+        (kinds[i + 1] === PART_PLAIN && parts[i + 1]!.startsWith('/') && /:\/?$/.test(part)))
+  )
+}
+
+// An old path may contain Markdown escapes. Protect a newly adjacent closing parenthesis only when the reader would consume it.
+export function joinInlineLinks(
+  parts: string[],
+  kinds: number[],
+  paths: Map<number, number> | null
+): string {
+  const text = parts.join('')
+  if (!paths) {
+    return text
+  }
+  const close = scan.createParenCloseLookup(text)
+  let end = 0
+  let path = -1
+  let literal = text.length
+  for (let i = 0; i < parts.length; i++) {
+    const part = parts[i]!
+    const start = end
+    end += part.length
+    if (literal < end) {
+      const offset = literal - start
+      const tail = part.slice(offset)
+      const run = /^\S*/.exec(tail)![0]
+      if (
+        kinds[i] === PART_PLAIN &&
+        !part.includes('`') &&
+        !run.includes('(') &&
+        /^(?:$|\s(?!\s*"))/.test(text.slice(literal + run.length))
+      ) {
+        parts[i] =
+          `${part.slice(0, offset)}${run.replaceAll(')', '&#41;')}${tail.slice(run.length)}`
+      } else {
+        // Keep code, link and title syntax intact by separating the old target with an empty title.
+        parts[path] = `${parts[path]!.slice(0, -1)} "")`
+      }
+      literal = text.length
+    }
+    const size = paths.get(i)
+    if (size) {
+      const at = close(end - size - 2)
+      if (at !== null && at >= end && at < literal) {
+        path = i
+        literal = at
+      }
+    }
+  }
+  return path < 0 ? text : parts.join('')
+}
 
 function segEndFor(segEnds: number[], pos: number): number {
   let lo = 0,

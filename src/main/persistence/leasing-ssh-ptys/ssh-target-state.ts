@@ -1,9 +1,7 @@
 import type { ProfileSaveDomains } from '../profile-save-domains'
-import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
-import type {
-  RemovedSshTargetTombstone,
-  SshTarget
-} from '../../../shared/remote-runtime/ssh/ssh-types'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
+import type { RemovedSshTargetTombstone, SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
 import type { ProtectedSecretPersistence } from '../../credentials/protected-secret-persistence'
 import { sshPtyOwnerLeaseSecretSlot } from '../../credentials/protected-secret-persistence'
 import {
@@ -12,7 +10,7 @@ import {
   collectSshTargetRemovalEvidenceDependencies
 } from '../../ssh/targets/removed-ssh-target-tombstone-retention'
 import { normalizeSshTarget } from './ssh-normalization'
-import { isRuntimeOwnedSshTargetId } from '../../../shared/execution-host/execution-host'
+import { isRuntimeOwnedSshTargetId } from '#shared/execution-host/execution-host'
 import {
   migrateRetirementNamespaceHostIdentity,
   sshHostIdentity
@@ -37,6 +35,29 @@ export function getSshTargets(state: PersistedState): SshTarget[] {
 export function getSshTarget(state: PersistedState, id: string): SshTarget | undefined {
   const target = state.sshTargets?.find((entry) => entry.id === id)
   return target ? normalizeSshTarget(target) : undefined
+}
+
+/** A re-added project can reuse the exact worktree paths held by an interrupted deletion. */
+export function cancelPendingSshProjectCleanup(
+  state: PersistedState,
+  targetId: string,
+  repoId: string
+): boolean {
+  const target = state.sshTargets?.find((entry) => entry.id === targetId)
+  const pending = target?.pendingWorkspaceCleanup
+  if (!target || !pending || !Array.isArray(pending.worktreeIds)) {
+    return false
+  }
+  const worktreeIds = pending.worktreeIds.filter(
+    (id) => typeof id === 'string' && getRepoIdFromWorktreeId(id) !== repoId
+  )
+  if (worktreeIds.length === pending.worktreeIds.length) {
+    return false
+  }
+  target.pendingWorkspaceCleanup = worktreeIds.length ? { ...pending, worktreeIds } : undefined
+  state.sshTargets = [...(state.sshTargets ?? [])]
+  sshTargetsRevision += 1
+  return true
 }
 
 export function addSshTarget(operations: SshTargetStateOperations, target: SshTarget): void {

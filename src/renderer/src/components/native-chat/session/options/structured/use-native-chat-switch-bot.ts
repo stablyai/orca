@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { useBotForChat, useBotForWorkspace } from '@/components/bots/bot-workspace'
+import { useBotForChat, useBotForWorkspace } from '@/lib/bots/workspaces/bot-workspace'
 import type { BotRef } from '@/lib/bot-hosts'
 import type { RuntimeClientTarget } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 

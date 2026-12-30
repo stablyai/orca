@@ -1,5 +1,5 @@
 import { BOT_AGENTS, isBotAgent, type Bot, type BotAgent } from '../../shared/bot-types'
-import { botLaunchFromChoices, type BotLaunch } from '../../shared/bots/bot-launch'
+import { botLaunchFromChoices, type BotLaunch } from '../../shared/bots/chats/bot-launch'
 import type { AgentSessionModelCatalogResult } from '../../shared/agent-session/agent-session-wire'
 import {
   findCatalogModel,
@@ -10,7 +10,7 @@ import type { AgentSessionModelOption } from '../../shared/agent-session/options
 import { getOptionalStringFlag } from '../arguments/flags'
 import type { HandlerContext } from '../dispatch/dispatch'
 import { RuntimeClientError } from '../runtime/connection/types'
-import type { BotsListResult } from './bot'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 function modelOptionEfforts(row: AgentSessionModelOption): string[] {
   return [
@@ -195,7 +195,7 @@ export async function validateSendChatEffort(
   const selector = input.to.slice('bot:'.length).trim()
   const key = selector.toLowerCase()
   const bots = await client
-    .call<BotsListResult>('bots.list')
+    .call<RpcResultByMethod['bots.list']>('bots.list')
     .then((response) => response.result.bots)
     .catch(() => null)
   const matched = bots?.find((entry) => entry.id === selector || entry.name.toLowerCase() === key)

@@ -9,11 +9,11 @@ import { rpcClientForExecutionHost } from '../worktree/execution-hosts/execution
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import type { ConnectionState } from '../transport/connection/connection-state'
 import { mergeHostBotListing, shownHostBotListings, type HostBotListing } from './host-bot-listing'
-import { hostBotsKey } from './host-bots-read'
+import { hostBotsKey } from './core/host-bots-read'
 import type { ListingTarget } from './host-bot-listing-read'
 import { useQueries, useQueryClient } from '@tanstack/react-query'
 import * as botQueries from './host-bot-listing-query'
-import { useKeptServerBotListings } from './use-kept-server-bot-listings'
+import { useKeptServerBotListings } from './hosts/use-kept-server-bot-listings'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 
 const NO_LISTINGS: readonly HostBotListing[] = []
@@ -29,7 +29,7 @@ export function useHostBots(args: {
   serverHosts: readonly MobileRelayHost[]
   /** Current connection's confirmed relay hosts snapshot; null until discovery confirms. */
   confirmedServerHosts?: readonly MobileRelayHost[] | null
-  /** Incremented by pull-to-refresh so failed first-read targets retry even when worktree IDs are unchanged. */
+  /** Incremented by pull-to-refresh, which reads every host's listing again. */
   refreshGeneration?: number
   /** True while a kept-mounted sidebar is hidden: stops timers and reads while preserving listings. */
   paused?: boolean
@@ -112,7 +112,7 @@ export function useHostBots(args: {
     if (enabled && lastRefreshGeneration.current !== refreshGeneration) {
       lastRefreshGeneration.current = refreshGeneration
       if (pairedHostId) {
-        botQueries.retryListings(cache, pairedHostId)
+        botQueries.rereadListings(cache, pairedHostId)
       }
     }
   }, [cache, enabled, deadlines, refreshGeneration, pairedHostId, timers])

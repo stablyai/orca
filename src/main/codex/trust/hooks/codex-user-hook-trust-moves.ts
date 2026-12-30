@@ -2,8 +2,8 @@ import type {
   HookCommandConfig,
   HookDefinition
 } from '../../../agent-hooks/installation/configuration/hook-config-schema'
-import { createCodexHookTrustEntry } from '../../hooks/definitions/codex-hook-identity'
-import { moveHookTrustEntries, type CodexTrustEntry } from '../toml/config-toml-trust'
+import { createCodexUserHookEntry } from '../../hooks/definitions/codex-hook-identity'
+import { moveHookTrustEntries, type CodexHookPosition } from '../toml/config-toml-trust'
 import { computeCodexTrustKey as computeTrustKey } from '../identity/codex-trust-identity'
 
 type HooksByEvent = Record<string, HookDefinition[]>
@@ -11,14 +11,13 @@ type HooksByEvent = Record<string, HookDefinition[]>
 export type CodexUserHookTrustMove = {
   oldKey: string
   newKey: string
-  command: string
 }
 
 function entriesByHookObject(
   sourcePath: string,
   hooksByEvent: HooksByEvent
-): Map<HookCommandConfig, CodexTrustEntry> {
-  const result = new Map<HookCommandConfig, CodexTrustEntry>()
+): Map<HookCommandConfig, CodexHookPosition> {
+  const result = new Map<HookCommandConfig, CodexHookPosition>()
   for (const [eventName, definitions] of Object.entries(hooksByEvent)) {
     if (!Array.isArray(definitions)) {
       continue
@@ -28,7 +27,7 @@ function entriesByHookObject(
         return
       }
       definition.hooks.forEach((hook, handlerIndex) => {
-        const entry = createCodexHookTrustEntry(
+        const entry = createCodexUserHookEntry(
           sourcePath,
           eventName,
           groupIndex,
@@ -61,7 +60,7 @@ export function getMovedCodexUserHookTrust(
     const oldKey = computeTrustKey(oldEntry)
     const newKey = computeTrustKey(newEntry)
     if (oldKey !== newKey) {
-      moves.push({ oldKey, newKey, command: oldEntry.command })
+      moves.push({ oldKey, newKey })
     }
   }
   return moves

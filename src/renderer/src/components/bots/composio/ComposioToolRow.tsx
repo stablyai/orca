@@ -2,7 +2,7 @@
 // Underneath it is one of the bot's own tools, the session's MCP server.
 import React, { useState } from 'react'
 import { BotToolLogo } from '../apps/BotToolLogo'
-import { BotConnectorRowFrame, ConnectorStatus } from '@/components/bots/BotConnectorRow'
+import { BotConnectorRowFrame, ConnectorStatus } from '@/components/bots/connectors/BotConnectorRow'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import type { Bot } from '../../../../../shared/bot-types'
@@ -22,7 +22,7 @@ const NAME = (): string => translate('bots.composio.toolName', 'Composio apps')
 export function ComposioToolRow({ bot }: { bot: Bot }): React.JSX.Element | null {
   const t = useTranslate()
   const view = useComposioBot(bot)
-  const [browse] = useState(() => takeComposioBrowseRequest(bot.id))
+  const [browse] = useState(() => takeComposioBrowseRequest(bot))
   const [checking, setChecking] = useState(false)
   if (!view.status) {
     return null

@@ -6,11 +6,13 @@ import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { HOST_STACK_SCREENS, type HostStackAnimation } from './host-stack-screens'
 import { isOverlayPageRoute } from '../new-workspace/overlay-page-route'
 import { ITEM_ONLY_PARAM } from './host-stack-navigation'
-import { runStackMotion } from './host-stack-motion.web'
+import { endStackDrag, runStackMotion } from './host-stack-motion.web'
+import { useHostStackBackSwipe } from './use-host-stack-back-swipe.web'
 import { readReduceMotion } from '../platform/accessibility/use-reduced-motion.web'
 import { useShellOpenTarget } from './use-shell-open-target.web'
 import { useReportedPageLocation } from './use-reported-page-location.web'
-import { BackClaimScopeContext, RouteShownContext } from './route-shown'
+import { trailOf } from './restore/route-trail'
+import { BackClaimScopeContext, RouteBackActiveContext, RouteShownContext } from './route-shown'
 import {
   RouteScreenPaintProvider,
   reportAfterFirstPaint,
@@ -21,7 +23,6 @@ import {
 // Expo native-stack’s web view ignores animation and switches display; reuse StackRouter with a view that retains popped screens through their exit slide.
 export const HostStack = memo(function HostStack({ animation }: { animation: HostStackAnimation }) {
   const t = useMobileTranslation()
-  useReportedPageLocation()
   return (
     <Navigator>
       {HOST_STACK_SCREENS.map(({ name, title }) => (
@@ -34,7 +35,9 @@ export const HostStack = memo(function HostStack({ animation }: { animation: Hos
 
 // Mount the view on the stack the shell's open target leaves, so it starts with only the target drawn.
 function HostStackContent({ animation }: { animation: HostStackAnimation }) {
-  return useShellOpenTarget() ? null : <HostStackView animation={animation} />
+  const opening = useShellOpenTarget()
+  useReportedPageLocation(trailOf(Navigator.useContext().state.routes), opening)
+  return opening ? null : <HostStackView animation={animation} />
 }
 
 type NavigatorContext = ReturnType<typeof Navigator.useContext>
@@ -88,8 +91,10 @@ function HostStackView({ animation }: { animation: HostStackAnimation }) {
   const { routes } = state
   const [shown, setShown] = useState<Shown>({ routes, descriptors, transition: null })
   const nodes = useRef(new Map<string, HTMLElement>())
-  // A stack that starts with a route beneath the top (the host list under a shell-opened target) draws only the top until a screen paints, so the two don't compete.
+  // A stack that starts with routes beneath the top (the list under a shell-opened target, a rebuilt Back path) draws only the top until
+  // a screen paints, so they don't compete. Then the next one down, and each further one as Back nears it.
   const [released, setReleased] = useState(routes.length === 1)
+  const [lowest, setLowest] = useState(routes.length - 1)
   const release = useCallback(() => setReleased(true), [])
 
   // Derive during render so a pop’s first frame still contains its outgoing screen.
@@ -105,15 +110,28 @@ function HostStackView({ animation }: { animation: HostStackAnimation }) {
 
   const settle = useCallback(() => setShown((current) => ({ ...current, transition: null })), [])
   const { transition } = shown
+  const beneath = Math.max(0, routes.length - 2)
+  if (released && transition === null && beneath < lowest) {
+    setLowest(beneath)
+  }
   const topKey = routes.at(-1)?.key
-  const underKey = transition?.kind === 'push' ? transition.underKey : null
+  // The screen beneath a swipe the finger is moving, drawn as shown so its content (a chat) is there.
+  const [swipeUnderKey, setSwipeUnderKey] = useState<string | null>(null)
+  const swipeReleases = useHostStackBackSwipe({
+    nodes: nodes.current,
+    topKey,
+    underKey: routes.at(-2)?.key,
+    idle: transition === null && animation !== 'none',
+    onFollowUnder: setSwipeUnderKey
+  })
+  const underKey = transition?.kind === 'push' ? transition.underKey : swipeUnderKey
   // Keep one keyed sibling list so moving the leaving screen to the end preserves its mount.
   const slots = transition?.kind === 'pop' ? [...routes, transition.leaving] : routes
   // A Back before the gate releases still slides the leaving screen off, so the motion settles and taps come back.
   const leavingKey = transition?.kind === 'pop' ? transition.leaving.key : null
-  const drawn = released
-    ? slots
-    : slots.filter((route) => route.key === topKey || route.key === leavingKey)
+  const drawn = slots.filter(
+    (route, index) => index >= lowest || route.key === topKey || route.key === leavingKey
+  )
 
   // Start before paint so screens never flash at rest before sliding.
   useLayoutEffect(() => {
@@ -121,14 +139,20 @@ function HostStackView({ animation }: { animation: HostStackAnimation }) {
       return
     }
     const push = transition.kind === 'push'
+    const release = push ? undefined : swipeReleases.take(transition.leaving.key)
+    // Same task as the motion's first frame, so the screens never show at rest in between.
+    if (release !== undefined) {
+      endStackDrag(release.screens)
+    }
     return runStackMotion({
       kind: transition.kind,
       moving: nodes.current.get(push ? transition.enteringKey : transition.leaving.key) ?? null,
       under: nodes.current.get((push ? transition.underKey : topKey) ?? '') ?? null,
       reducedMotion: readReduceMotion(),
+      release: release?.drag,
       onSettled: settle
     })
-  }, [transition, topKey, settle])
+  }, [transition, topKey, settle, swipeReleases])
 
   return (
     // Render descriptors bare like NavigatorSlot; NavigationContent cannot run in this view-only rerender.
@@ -144,7 +168,9 @@ function HostStackView({ animation }: { animation: HostStackAnimation }) {
             visible={route.key === topKey || leaving || route.key === underKey}
             onPainted={released ? null : release}
           >
-            {descriptor?.render()}
+            <RouteBackActiveContext value={route.key === topKey}>
+              {descriptor?.render()}
+            </RouteBackActiveContext>
           </StackScreen>
         )
       })}

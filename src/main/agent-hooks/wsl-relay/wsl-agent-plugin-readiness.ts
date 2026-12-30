@@ -42,7 +42,7 @@ export async function awaitExplicitAgentPluginGuestReadiness(args: {
     return true
   }
   const distro = args.distro ?? null
-  // Ensuring the relay launches wsl.exe; a passive restore must not start a stopped distro (E9).
+  // Ensuring the relay launches wsl.exe; a passive restore must not start a stopped distro.
   if (await blockedWslDistroForExec(distro)) {
     return false
   }

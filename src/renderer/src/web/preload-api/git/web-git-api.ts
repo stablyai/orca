@@ -6,11 +6,11 @@ import { callAbortableRuntimeEnvironment } from '../../../runtime/rpc/calls/abor
 import { toRuntimeWorktreeSelector } from '../../../runtime/rpc/targets/runtime-worktree-selector'
 import { createWebGitRebaseApi } from './web-git-rebase-api'
 import { createWebGitGenerationUnavailableApi } from './web-git-generation-unavailable-api'
+import { fromRemoteGitDiffReply } from '../../../../../shared/git/diff/git-diff-symlink-reply'
 import { callRuntimeResult } from '../../runtime/client/web-runtime-calls'
 import { createWebGitAtRiskLocalFilesApi } from './web-git-at-risk-local-files-api'
 import { mutateGitPath, mutateGitPaths, resolveGitConflict } from './web-git-mutations'
 import { requireGitStageWorktreeScopeReceipt } from '../../../../../shared/git/paths/git-stage-worktree-scope'
-import type { DiscardStagedReceipt } from '../../../../../shared/source-control/listing/source-control-discard-all-sequence'
 import {
   requireActiveEnvironment,
   updateEnvironmentFromResponse
@@ -127,6 +127,7 @@ export function createGitApi(): NonNullable<Partial<PreloadApi>['git']> {
       worktreePath,
       filePath,
       staged,
+      stagedInSubmodule,
       compareAgainstHead,
       oldPath,
       encoding,
@@ -137,11 +138,12 @@ export function createGitApi(): NonNullable<Partial<PreloadApi>['git']> {
         worktree: toRuntimeWorktreeSelector(file.worktree.id),
         filePath: file.relativePath,
         staged,
+        ...(stagedInSubmodule ? { stagedInSubmodule: true } : {}),
         compareAgainstHead,
         ...(encoding ? { encoding } : {}),
         ...(oldPath ? { oldPath } : {}),
         ...(wakeWslDistro ? { wakeWslDistro: true } : {})
-      })
+      }).then(fromRemoteGitDiffReply)
     },
     branchCompare: async ({ worktreePath, baseRef, admissionTier }) => {
       const worktree = await resolveRuntimeWorktreeByPath(worktreePath)
@@ -255,7 +257,7 @@ export function createGitApi(): NonNullable<Partial<PreloadApi>['git']> {
     bulkDiscard: async ({ worktreePath, filePaths, stagedPaths }) => {
       if (stagedPaths) {
         const worktree = await resolveRuntimeWorktreeByPath(worktreePath)
-        return callRuntimeResult<DiscardStagedReceipt>('git.bulkDiscard', {
+        return callRuntimeResult('git.bulkDiscard', {
           worktree: toRuntimeWorktreeSelector(worktree.id),
           filePaths: [],
           stagedPaths

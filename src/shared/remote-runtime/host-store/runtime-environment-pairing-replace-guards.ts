@@ -1,6 +1,7 @@
 import {
   isEphemeralVmRuntimeEnvironment,
   type KnownRuntimeEnvironment,
+  type PersistedRuntimeEnvironment,
   type RuntimeEnvironmentSource
 } from '../host-catalog/runtime-environments'
 import { alreadyPairedGuardCode } from '../pairing/remote-server-pairing-failure-copy'
@@ -8,6 +9,33 @@ import {
   remoteServerPairingStoreError,
   RuntimeEnvironmentStoreError
 } from './runtime-environment-store-records'
+import {
+  overlayRuntimeEnvironmentSidecar,
+  readCurrentRuntimeEnvironmentSidecarEntry
+} from './runtime-environment-sidecar'
+
+// An SSH link can leave a revision floor above the persisted pairing even after unlink.
+export function currentPairing(userDataPath: string, persisted: PersistedRuntimeEnvironment) {
+  const entry = readCurrentRuntimeEnvironmentSidecarEntry(userDataPath, persisted)
+  return overlayRuntimeEnvironmentSidecar(persisted, entry)
+}
+
+export function assertExpectedPairingRevision(
+  environment: KnownRuntimeEnvironment,
+  expectedPairingRevision?: number,
+  expectedId?: string
+): void {
+  if (
+    expectedPairingRevision !== undefined &&
+    ((expectedId !== undefined && environment.id !== expectedId) ||
+      (environment.pairingRevision ?? environment.createdAt) !== expectedPairingRevision)
+  ) {
+    throw new RuntimeEnvironmentStoreError(
+      'invalid_argument',
+      'Environment pairing changed before the update could be saved.'
+    )
+  }
+}
 
 /** Refuses replacing or removing a pairing that SSH access or a managed deployment depends on. */
 export function assertNoIndependentSshAccess(environment: KnownRuntimeEnvironment): void {

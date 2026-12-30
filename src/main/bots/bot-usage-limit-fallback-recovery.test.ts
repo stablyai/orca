@@ -275,7 +275,7 @@ describe('createBotUsageLimitFallbackRunner', () => {
     }
     const note = h.deps.hostForNote as unknown as { deps: unknown; conversation: unknown }
     const host = {
-      switchChatProvider: h.switchChatProvider,
+      mutations: { switchChatProvider: h.switchChatProvider },
       send: h.send,
       deps: note.deps,
       conversation: note.conversation

@@ -32,6 +32,14 @@ async function askLinks(hostId: ExecutionHostId): Promise<ConnectorLinksView> {
 const links = createConnectorHostState<ConnectorLinksView>({
   loading: { status: 'loading' },
   ask: askLinks,
+  setupOf: (view) =>
+    view.status === 'off'
+      ? 'done'
+      : view.status !== 'ready'
+        ? 'unfinished'
+        : view.links.length > 0
+          ? 'done'
+          : 'none',
   shape: (view) =>
     view.status === 'ready'
       ? JSON.stringify(

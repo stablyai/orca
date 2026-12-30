@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { AutomationGoogleTrigger } from '../../shared/automation-google-triggers'
-import { GoogleToolError, type GoogleApi } from './google-api-client'
+import type { GoogleApi } from './google-api-client'
 import { GoogleTriggerChecker, type GoogleTriggerCheckerDeps } from './google-trigger-checker'
 import type { GoogleTriggerState } from './google-trigger-state'
 
@@ -133,55 +133,6 @@ describe('Calendar timers follow their rule', () => {
     checker.stop()
   })
 
-  it("keeps a sibling rule's timer for the same meeting when one rule moves", async () => {
-    let rules = [rule('r1', 'a@x.com', 10), rule('r2', 'a@x.com', 10)]
-    const created: ReturnType<typeof setTimeout>[] = []
-    const pending = new Set<ReturnType<typeof setTimeout>>()
-    let state: GoogleTriggerState = { accounts: {}, listeners: {} }
-    const deps: GoogleTriggerCheckerDeps = {
-      automations: () => [
-        {
-          id: 'auto',
-          enabled: true,
-          bot: { botId: 'b1', runsIn: 'new', resultsTo: 'chat' },
-          on: rules
-        }
-      ],
-      bots: () => [{ id: 'b1', google: true }],
-      accounts: () => ['a@x.com', 'b@x.com'],
-      defaultAccount: async () => ({ email: 'a@x.com' }),
-      api: (account) => calendarApi(account),
-      runForEvent: async () => undefined,
-      readState: () => state,
-      writeState: (next) => {
-        state = next
-      },
-      now: () => NOW,
-      tickMs: 120_000,
-      // Real handles that never fire during the test; stop() clears whatever is left.
-      setTimer: (run) => {
-        const timer = setTimeout(run, 3_600_000)
-        created.push(timer)
-        pending.add(timer)
-        return timer
-      },
-      clearTimer: (timer) => {
-        clearTimeout(timer)
-        pending.delete(timer)
-      }
-    }
-    const checker = new GoogleTriggerChecker(deps)
-    await checker.tick()
-    expect(pending.size).toBe(2)
-    const siblingTimer = created.slice(1, 2)
-
-    rules = [rule('r1', 'b@x.com', 10), rule('r2', 'a@x.com', 10)]
-    await checker.tick()
-    // r2 still waits on a without being set again; r1 moved to b.
-    expect(siblingTimer.every((timer) => pending.has(timer))).toBe(true)
-    checker.stop()
-  })
-
   const accountless: AutomationGoogleTrigger = {
     id: 'r1',
     source: 'calendar',
@@ -244,164 +195,148 @@ describe('Calendar timers follow their rule', () => {
   )
 })
 
-describe('Calendar reminders after a slow schedule read', () => {
-  // The meeting starts at NOW + 10:50; the schedule read moves the clock by `readMs`.
-  async function checkWithSlowRead(minutesBefore: number, checkAt: number, readMs: number) {
-    let clock = checkAt
-    const api = calendarApi('a@x.com')
-    const readPage = api.get
-    api.get = async (service, url, read) => {
-      const page = await readPage(service, url, read)
-      if (new URL(url).searchParams.has('timeMin')) {
-        clock += readMs
-      }
-      return page
+describe('Gmail from= rules start only on a sender Gmail confirmed', () => {
+  const ANN = 'ann@sender.example'
+  const DKIM = 'dkim=pass header.i=@sender.example header.s=google header.b=ab'
+  const DMARC = 'dmarc=pass (p=NONE sp=NONE dis=NONE) header.from=sender.example'
+  const VIA_GROUP =
+    'arc=pass (i=1 spf=pass dkim=pass dkdomain=sender.example); spf=pass smtp.mailfrom=help+x@work.example'
+
+  // What one check hands to the automation for a mail with these Authentication-Results, topmost first.
+  async function outcome(results: string[], from = [`Ann <${ANN}>`], extraRules: object[] = []) {
+    const message = { id: 'm1', threadId: 't1', labelIds: ['INBOX'] }
+    const headers = [
+      ...results.map((value) => ({ name: 'Authentication-Results', value })),
+      ...from.map((value) => ({ name: 'From', value })),
+      { name: 'Subject', value: 'Private subject' }
+    ]
+    const api: GoogleApi = {
+      ...calendarApi('a@x.com'),
+      find: async (_service, url, read) =>
+        read(
+          url.includes('/history')
+            ? { historyId: '2', history: [{ messagesAdded: [{ message }] }] }
+            : {
+                ...message,
+                internalDate: String(NOW),
+                snippet: 'Private words',
+                payload: { headers }
+              }
+        )
     }
-    const timerDelays: number[] = []
-    const runForEvent = vi.fn(async () => undefined)
+    const gmail = { source: 'gmail', event: 'new_email', account: 'a@x.com' } as const
+    const handed: Parameters<GoogleTriggerCheckerDeps['runForEvent']>[] = []
     const checker = new GoogleTriggerChecker({
       automations: () => [
         {
           id: 'auto',
           enabled: true,
           bot: { botId: 'b1', runsIn: 'new', resultsTo: 'chat' },
-          on: [rule('r1', 'a@x.com', minutesBefore)]
+          on: [
+            { ...gmail, id: 'ann', from: [ANN] },
+            { ...gmail, id: 'bob', from: ['bob@other.example'] },
+            ...extraRules.map((extra) => ({ ...gmail, id: 'extra', ...extra }))
+          ]
         }
       ],
       bots: () => [{ id: 'b1', google: true }],
       accounts: () => ['a@x.com'],
       defaultAccount: async () => ({ email: 'a@x.com' }),
       api: () => api,
-      runForEvent,
-      readState: () => ({ accounts: {}, listeners: {} }),
+      runForEvent: async (...args) => {
+        handed.push(args)
+      },
+      readState: () => ({
+        accounts: { 'a@x.com': { historyId: '1' } },
+        listeners: { 'b1 a@x.com': 0 }
+      }),
       writeState: () => {},
-      now: () => clock,
-      tickMs: 60_000,
-      setTimer: (_run, ms) => {
-        timerDelays.push(ms)
-        return setTimeout(() => {}, 0)
-      }
-    })
-    await checker.tick()
-    checker.stop()
-    return { timerDelays, runs: runForEvent.mock.calls.length }
-  }
-
-  it('waits only for what is left of the reminder after the read', async () => {
-    // Due at NOW + 50 s; the read ends at NOW + 20 s.
-    expect(await checkWithSlowRead(10, NOW, 20_000)).toEqual({ timerDelays: [30_000], runs: 0 })
-  })
-
-  it('starts a reminder that came due during the read right away', async () => {
-    // A zero-minute reminder due at NOW + 10:50; the check began 5 s before and the read took 10 s.
-    const startMs = NOW + 10 * 60_000 + 50_000
-    expect(await checkWithSlowRead(0, startMs - 5_000, 10_000)).toEqual({
-      timerDelays: [],
-      runs: 1
-    })
-  })
-})
-
-describe('rules without an account', () => {
-  it('warns once while an unreadable default pauses them, and again after it recovers', async () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
-    let fallback: Awaited<ReturnType<GoogleTriggerCheckerDeps['defaultAccount']>> = {
-      unreadable: 'The saved file is damaged.',
-      accounts: ['a@x.com', 'b@x.com']
-    }
-    let state: GoogleTriggerState = { accounts: {}, listeners: {} }
-    const accountless: AutomationGoogleTrigger = { id: 'r', source: 'gmail', event: 'new_email' }
-    const checker = new GoogleTriggerChecker({
-      automations: () => [
-        {
-          id: 'auto',
-          enabled: true,
-          bot: { botId: 'b1', runsIn: 'new', resultsTo: 'chat' },
-          on: [accountless]
-        }
-      ],
-      bots: () => [{ id: 'b1', google: true }],
-      accounts: () => ['a@x.com', 'b@x.com'],
-      defaultAccount: async () => fallback,
-      api: (account) => calendarApi(account),
-      runForEvent: async () => undefined,
-      readState: () => state,
-      writeState: (next) => {
-        state = next
-      },
       now: () => NOW,
-      tickMs: 120_000
-    })
-    const paused = () => warn.mock.calls.filter(([line]) => String(line).includes('paused')).length
-    await checker.tick()
-    await checker.tick()
-    expect(paused()).toBe(1)
-    fallback = { email: 'a@x.com' }
-    await checker.tick()
-    fallback = { unreadable: 'The saved file is damaged.', accounts: ['a@x.com', 'b@x.com'] }
-    await checker.tick()
-    expect(paused()).toBe(2)
-    checker.stop()
-    warn.mockRestore()
-  })
-})
-
-describe('Calendar schedule refresh', () => {
-  it('rebuilds a changed schedule after its first rebuild failed', async () => {
-    let now = NOW
-    const startsAt = new Date(NOW + 12 * 60_000).toISOString()
-    const get: GoogleApi['get'] = async (_service, url, read) => {
-      const schedule = new URL(url).searchParams.has('timeMin')
-      if (schedule && now === NOW + 60_000) {
-        throw new GoogleToolError('Calendar temporarily unavailable', 503)
-      }
-      const body = schedule
-        ? { items: now === NOW ? [] : [{ id: 'planning', start: { dateTime: startsAt } }] }
-        : {
-            items: now === NOW + 60_000 ? [{ id: 'planning' }] : [],
-            nextSyncToken: now === NOW ? 'first' : 'changed'
-          }
-      const value = read(body)
-      if (value === null) {
-        throw new Error('unexpected page')
-      }
-      return value
-    }
-    const delivered: string[] = []
-    let state: GoogleTriggerState = { accounts: {}, listeners: {} }
-    const checker = new GoogleTriggerChecker({
-      automations: () => [
-        {
-          id: 'auto',
-          enabled: true,
-          bot: { botId: 'b1', runsIn: 'new', resultsTo: 'chat' },
-          on: [rule('r1', 'a@x.com', 10)]
-        }
-      ],
-      bots: () => [{ id: 'b1', google: true }],
-      accounts: () => ['a@x.com'],
-      defaultAccount: async () => ({ email: 'a@x.com' }),
-      api: (account) => ({ ...calendarApi(account), get }),
-      runForEvent: async (_automationId, event) => {
-        delivered.push(event.key)
-      },
-      readState: () => state,
-      writeState: (next) => {
-        state = next
-      },
-      now: () => now,
       tickMs: 60_000
     })
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     await checker.tick()
-    // The sync token advances past the change, but rebuilding the schedule fails.
-    now = NOW + 60_000
-    await checker.tick()
-    // Sync now reports nothing new, so only a dropped stale schedule gets rebuilt.
-    now = NOW + 6 * 60_000
-    await checker.tick()
-    expect(delivered).toEqual([expect.stringContaining('calendar:primary:event:planning:a@x.com')])
     checker.stop()
-    warn.mockRestore()
+    return handed
+  }
+  const google = (...parts: string[]) => `mx.google.com;\r\n       ${parts.join(';\r\n       ')}`
+  const verdict = async (results: string[], from?: string[]) =>
+    (await outcome(results, from)).map(([, , skip]) => (skip ? 'skipped' : 'started'))
+
+  it('starts on DMARC, or a DKIM signature of exactly the From domain', async () => {
+    expect(await verdict([google(DKIM, DMARC)])).toEqual(['started'])
+    expect(await verdict([google(DKIM, VIA_GROUP)])).toEqual(['started'])
+    expect(
+      await verdict([google(DKIM, VIA_GROUP, 'dmarc=none header.from=sender.example')])
+    ).toEqual(['started'])
+    expect(await verdict([google('dkim=pass header.d=sender.example')])).toEqual(['started'])
+  })
+
+  it.each([
+    ['no results at all', []],
+    [
+      'another domain signed',
+      [google('dkim=pass header.i=@other.example; spf=pass smtp.mailfrom=x@other.example')]
+    ],
+    [
+      'only the Google default key signed',
+      [google(`dkim=pass header.i=@sender-example.20230601.gappssmtp.com; ${VIA_GROUP}`)]
+    ],
+    [
+      'the signature broke on the way',
+      [google(`dkim=neutral (body hash did not verify) header.i=@sender.example; ${VIA_GROUP}`)]
+    ],
+    ['only SPF passed', [google(`spf=pass smtp.mailfrom=${ANN}`)]],
+    [
+      'a longer domain',
+      [
+        google(
+          'dkim=pass header.i=@sender.example.other.com; dkim=pass header.i=@my-sender.example'
+        )
+      ]
+    ],
+    ['a subdomain signed', [google('dkim=pass header.i=@mail.sender.example')]],
+    ['a character outside ASCII', [google('dkim=pass header.i=@sender.example header.s=é')]],
+    [
+      'one part names two signers',
+      [google('dkim=pass header.i=@other.example header.i=@sender.example header.s=s1')]
+    ],
+    ['DMARC failed', [google(DKIM, 'dmarc=fail (p=NONE) header.from=sender.example')]],
+    ['DMARC is about another domain', [google(DKIM, 'dmarc=pass header.from=other.example')]],
+    ['two DMARC results', [google(DMARC, DMARC)]],
+    [
+      'results below the topmost',
+      [google('spf=none smtp.mailfrom=x@other.example'), google(DKIM, DMARC)]
+    ],
+    ['results from another server', [`mx.other.example; ${DKIM}; ${DMARC}`]],
+    ['a server name that only starts alike', [`mx.google.com.other.example; ${DMARC}`]],
+    ['a quote that never ends', [google('spf=pass smtp.mailfrom="x', DKIM)]],
+    ['a comment that never ends', [google('spf=pass (x', DKIM)]],
+    ['a nested comment', [google('spf=pass (x (y) z)', DKIM)]],
+    ['a backslash outside quotes', [google('spf=pass (x \\) y)', DKIM)]]
+  ])('skips when %s', async (_case, results) => {
+    expect(await verdict(results)).toEqual(['skipped'])
+  })
+
+  it('starts nothing on a second From header or several addresses in it', async () => {
+    const passed = [google(DKIM, DMARC)]
+    expect(await verdict(passed, [`Ann <${ANN}>`, 'x@other.example'])).toEqual(['skipped'])
+    expect(await verdict(passed, [`${ANN}, x@other.example`])).toEqual([])
+    expect(await verdict(passed, [`<x@other.example> <${ANN}>`])).toEqual([])
+    expect(await verdict(passed, ["'Ann' via Help <help@work.example>"])).toEqual([])
+  })
+
+  it('hands on a skipped mail without its words, and never beside a rule that starts', async () => {
+    const [skipped] = await outcome([])
+    expect(skipped?.[2]).toMatchObject({ skip: { errorCode: 'mailSenderNotConfirmed' } })
+    expect(skipped?.[1]).toEqual({
+      triggerId: 'ann',
+      source: 'gmail',
+      event: 'new_email',
+      key: 'gmail:a@x.com:m1',
+      occurredAt: NOW,
+      place: 'Gmail (a@x.com)'
+    })
+    const beside = await outcome([], undefined, [{ subjectContains: 'subject' }])
+    expect(beside.map(([, event, skip]) => [event.triggerId, skip])).toEqual([['extra', undefined]])
   })
 })

@@ -1,5 +1,6 @@
 import { memo, useCallback, useState, type ReactNode } from 'react'
 import { SafeAreaView } from 'react-native-safe-area-context'
+import { RouteShownContext, useRouteShown } from '../../navigation/route-shown'
 import { useBackClaim } from '../../navigation/use-back-claim'
 import { OptionPager, useOptionPager } from '../../components/bottom-drawer/BottomDrawer'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
@@ -36,20 +37,22 @@ export const MobileCommitsScreen = memo(function MobileCommitsScreen({
   // Only the pushed page covers the panel header; in today's Commits tab the panel already pads.
   // Each page pads under the status bar itself, so the commit's grouped grey reaches the top.
   const pushed = props.onBack !== undefined && !embedded
+  // Remount per tree so another worktree's commits never show while the new ones load.
+  const treeKey = `${props.hostId}\0${props.worktreeId}`
   const list = (open: OpenCommit) =>
     pushed ? (
       <SafeAreaView style={styles.fill} edges={['top']}>
-        <MobileGitHistoryList {...props} onOpenCommit={open} />
+        <MobileGitHistoryList key={treeKey} {...props} onOpenCommit={open} />
       </SafeAreaView>
     ) : (
-      <MobileGitHistoryList {...props} onOpenCommit={open} />
+      <MobileGitHistoryList key={treeKey} {...props} onOpenCommit={open} />
     )
   return onOpenCommit ? (
     list(onOpenCommit)
   ) : (
     // Remount per tree so another host's or worktree's open commit and pager slide never linger.
     <MobileCommitPageHost
-      key={`${props.hostId}\0${props.worktreeId}`}
+      key={treeKey}
       client={props.client}
       connState={props.connState}
       worktreeId={props.worktreeId}
@@ -86,11 +89,18 @@ export function MobileCommitPageHost({
   const { open, close } = pager
   const [commit, setCommit] = useState<MobileGitHistoryItem | null>(null)
   const commitOpen = pager.page === 'commit' && commit !== null
+  const shown = useRouteShown()
+  const [listCovered, setListCovered] = useState(false)
+  const closeCommit = useCallback(() => {
+    // The list is visible during the slide back, before the pager clears its page.
+    setListCovered(false)
+    close()
+  }, [close])
   // Back closes an open commit before it leaves the screen, like the workspace options pages.
   useBackClaim(
     commitOpen
       ? () => {
-          close()
+          closeCommit()
           return true
         }
       : null
@@ -99,6 +109,7 @@ export function MobileCommitPageHost({
     (next: MobileGitHistoryItem) => {
       noteUserOpen(commitFilesOpenKey(worktreeId, next.id))
       noteUserOpen(commitUrlOpenKey(worktreeId, next.id))
+      setListCovered(true)
       setCommit(next)
       open('commit')
     },
@@ -107,12 +118,13 @@ export function MobileCommitPageHost({
   const page =
     commitOpen && commit ? (
       <MobileCommitDetailPage
+        key={`${worktreeId}\0${commit.id}`}
         client={client}
         connState={connState}
         worktreeId={worktreeId}
         commit={commit}
         bottomInset={bottomInset}
-        onBack={close}
+        onBack={closeCommit}
         onOpenFile={
           openDiffForFile
             ? (filePath) => openDiffForFile({ kind: 'commit', filePath, commitOid: commit.id })
@@ -124,7 +136,9 @@ export function MobileCommitPageHost({
     <OptionPager
       fill
       pager={pager}
-      main={children(openCommit)}
+      main={
+        <RouteShownContext value={shown && !listCovered}>{children(openCommit)}</RouteShownContext>
+      }
       page={
         page && padTop ? (
           <SafeAreaView style={styles.groupedFill} edges={['top']}>

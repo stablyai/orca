@@ -85,7 +85,7 @@ export function createWslCommandLoopPool(options: WslCommandLoopPoolOptions): Ws
   // Sticky: a guest without mktemp/base64, or a wsl.exe that cannot keep a loop, stays direct.
   let unavailable = false
   // After a transient self-test failure, commands run direct until this time. Why no timer: a retry
-  // only starts inside run(), for a command that is about to start a wsl.exe anyway (E9).
+  // only starts inside run(), for a command that is about to start a wsl.exe anyway.
   let retryAt = 0
   let transientFailures = 0
   // Until a new loop passes its self-test (first use, after a failure, or once no live loop is

@@ -55,7 +55,9 @@ export function createNativeChatSteerChordPreviewHook({
     /** An open picker takes Enter, so the chord previews nothing then. */
     pickerOpen: boolean,
     /** The chord's own modifier: Meta where Cmd+Enter sends, Control where Ctrl+Enter does. */
-    chordKey: 'Meta' | 'Control'
+    chordKey: 'Meta' | 'Control',
+    /** The chord also holds Alt, where Cmd/Ctrl+Enter is the plain send. */
+    chordAlt = false
   ): NativeChatSteerChordPreviewResult {
     // 'down' while the modifier is pressed alone and the delay runs; 'held' once it has passed.
     const [chord, setChord] = useState<'up' | 'down' | 'held'>('up')
@@ -100,7 +102,7 @@ export function createNativeChatSteerChordPreviewHook({
       }
       const onKeyDown = (event: KeyboardEvent): void => {
         // Any other key means a chord is under way (Enter included): it runs, the preview goes, hold stays.
-        if (event.key !== chordKey) {
+        if (event.key !== chordKey && !(chordAlt && event.key === 'Alt')) {
           release()
           return
         }
@@ -109,10 +111,12 @@ export function createNativeChatSteerChordPreviewHook({
           release()
           return
         }
-        // During IME composition the IME owns Enter; Shift or Alt already down makes it another chord.
-        const otherModifier =
-          event.shiftKey || event.altKey || (mac ? event.ctrlKey : event.metaKey)
-        if (event.isComposing || otherModifier) {
+        const mod = event.key === chordKey || (mac ? event.metaKey : event.ctrlKey)
+        const alt = event.key === 'Alt' || event.altKey
+        // During IME composition the IME owns Enter; other modifiers down make it another chord.
+        const otherChord =
+          !mod || alt !== chordAlt || event.shiftKey || (mac ? event.ctrlKey : event.metaKey)
+        if (event.isComposing || otherChord) {
           release()
         } else if (!event.repeat) {
           spentRef.current = false
@@ -123,7 +127,8 @@ export function createNativeChatSteerChordPreviewHook({
         }
       }
       const onKeyUp = (event: KeyboardEvent): void => {
-        if (event.key === chordKey && isPromptEditor(event.target)) {
+        const chordEnds = event.key === chordKey || (chordAlt && event.key === 'Alt')
+        if (chordEnds && isPromptEditor(event.target)) {
           resetHold()
         }
       }
@@ -158,7 +163,7 @@ export function createNativeChatSteerChordPreviewHook({
         document.removeEventListener('visibilitychange', onHidden)
         resetHold()
       }
-    }, [root, chordKey, release])
+    }, [root, chordKey, chordAlt, release])
 
     useEffect(() => {
       if (chord !== 'down') {

@@ -5,7 +5,8 @@ import {
 } from '../scan-service/session-scanner-background'
 import {
   carryOverUnconfirmedWslSessions,
-  resetAiVaultWslSessionCarryover
+  resetAiVaultWslSessionCarryover,
+  startAiVaultWslSessionScan
 } from './ai-vault-wsl-session-carryover'
 import {
   isAiVaultScanCancelledError,
@@ -36,6 +37,7 @@ import {
   truncateAiVaultListResult,
   type AiVaultSessionDepth
 } from '../../../shared/ai-vault/scanning/ai-vault-session-depth'
+import { errorMessage } from '../../../shared/errors/error-message'
 
 // Desktop and runtime RPC share this cache to avoid duplicate scans when mobile and desktop open together.
 const AI_VAULT_CACHE_TTL_MS = 60_000
@@ -47,7 +49,7 @@ export class AiVaultLocalScanError extends Error {
     readonly scanId: string,
     readonly original: unknown
   ) {
-    super(original instanceof Error ? original.message : String(original))
+    super(errorMessage(original))
   }
 }
 
@@ -89,6 +91,7 @@ export async function listAiVaultSessions(
   // Capture before the coordinator's start microtask so intervening invalidation still rejects the result.
   const startGeneration = cacheGeneration
   const startForcedRefresh = forcedRefreshEpoch
+  const wslScan = startAiVaultWslSessionScan()
   let progress: LocalAiVaultScanProgressHandle | null = null
   return scanCoordinator.run({
     // Isolate invalidated scans without changing the key used by progress readers.
@@ -124,6 +127,7 @@ export async function listAiVaultSessions(
       const scanned = await scanAiVaultSessionsInBackground(
         {
           includeAntigravityIdeSessions: args?.includeAntigravityIdeSessions,
+          includeArchived: args?.includeArchived,
           limit: args?.limit,
           unlimited: args?.unlimited,
           scopePaths: args?.scopePaths ? scope.scanScopePaths : undefined,
@@ -138,7 +142,8 @@ export async function listAiVaultSessions(
       const result = carryOverUnconfirmedWslSessions(
         key,
         { ...attachAiVaultScopeCwdAliases(scanned, scope), scanId },
-        wslConfirmed
+        wslConfirmed,
+        wslScan
       )
       // Return pre-invalidation results to their caller, but never repopulate the cache with them.
       const preparingWslReader =

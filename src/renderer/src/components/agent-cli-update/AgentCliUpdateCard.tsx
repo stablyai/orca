@@ -1,8 +1,10 @@
-import { AgentCliAutoUpdateOptInCard } from './AgentCliAutoUpdateOptInCard'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePrefersReducedMotion } from '@/hooks/theme/usePrefersReducedMotion'
 import { agentCliManualUpdate } from '../../../../shared/agent-launch/installation/agent-cli-update'
-import { agentCliUpdateStartable } from '../../../../shared/agent-launch/installation/agent-cli-update-runs'
+import {
+  agentCliUpdateOfferedRow,
+  agentCliUpdateStartable
+} from '../../../../shared/agent-launch/installation/agent-cli-update-runs'
 import {
   runAgentCliUpdateRow,
   type AgentCliUpdateRow
@@ -35,13 +37,7 @@ const EXIT_MS = 150
 type RunSession = { targets: readonly RunTarget[]; shownKeys: readonly string[] }
 
 /** Bottom-right toast offering the user's own agent CLI updates, then following the run it starts. */
-export function AgentCliUpdateCard({
-  gate,
-  inviteOnly = false
-}: {
-  gate?: 'standard' | 'invite' | 'seen'
-  inviteOnly?: boolean
-}): React.JSX.Element | null {
+export function AgentCliUpdateCard(): React.JSX.Element | null {
   const groups = useAgentCliUpdateGroups()
   const prefersReducedMotion = usePrefersReducedMotion()
   const allRows = useMemo(() => groups.flatMap((group) => group.rows), [groups])
@@ -135,37 +131,7 @@ export function AgentCliUpdateCard({
     return () => window.clearTimeout(timer)
   }, [view, close, sessionShownKeys])
 
-  const [skipped, setSkipped] = useState<string | null>(null)
-  const [claiming, setClaiming] = useState<string | null>(null)
-  const local =
-    (gate === 'invite' || (gate === 'seen' && claiming)) &&
-    offerRows.find((row) => row.hostKey === '' && row.agent === 'claude' && row.update?.runnable)
-  const candidate = local ? agentCliUpdateOfferKey(local) : null
-  const finishInvite = useCallback(() => {
-    setSkipped(candidate)
-    setClaiming(null)
-    setMemory(readAgentCliUpdateCardMemory())
-    setClock(Date.now())
-  }, [candidate])
-  if (!visible && (candidate === null || claiming !== candidate)) {
-    return null
-  }
-  const showInvite =
-    view === 'offer' &&
-    candidate !== null &&
-    candidate !== skipped &&
-    (claiming === candidate || (gate === 'invite' && !memory.seen.includes(candidate)))
-  if (showInvite) {
-    return (
-      <AgentCliAutoUpdateOptInCard
-        key={candidate}
-        offerKey={candidate}
-        onClaim={setClaiming}
-        onFinish={finishInvite}
-      />
-    )
-  }
-  if (!visible || inviteOnly) {
+  if (!visible) {
     return null
   }
   const startable = offerRows.filter(agentCliUpdateStartable)
@@ -220,7 +186,7 @@ export function AgentCliUpdateCard({
                   agent: row.agent,
                   from: row.update.installedVersion,
                   to: row.update.latestVersion,
-                  status: row.run?.phase ?? 'idle',
+                  status: agentCliUpdateOfferedRow(row).run?.phase ?? 'idle',
                   manual: agentCliManualUpdate(row.update),
                   onOpenFailure: failure(row.hostKey, row.agent, () => runAgentCliUpdateRow(row))
                 }

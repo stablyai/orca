@@ -11,14 +11,18 @@ function rig(bot: Bot, openItems: number, homeOf = 'fw-1') {
   const asked: string[][] = []
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow test stub of the runtime the policy reads.
   const runtime = {
-    bots: { list: () => [bot] },
-    botItems: {
-      existingStore: async () => ({
-        openInChats: async (_botId: string, chatIds: string[]) => {
-          asked.push(chatIds)
-          return { total: openItems }
+    parts: {
+      bots: {
+        records: { list: () => [bot] },
+        botItems: {
+          existingStore: async () => ({
+            openInChats: async (_botId: string, chatIds: string[]) => {
+              asked.push(chatIds)
+              return { total: openItems }
+            }
+          })
         }
-      })
+      }
     }
   } as unknown as OrcaRuntimeService
   const shutdown = createBotIdleShutdown(runtime, () => folderWorkspaceKey(homeOf))

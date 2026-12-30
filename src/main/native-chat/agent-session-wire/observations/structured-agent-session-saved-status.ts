@@ -27,7 +27,7 @@ import {
 } from '../../../../shared/agent-status/contracts/agent-status-field-normalization'
 
 import { isAgentChatPermissionMode } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
-import { isBotGroupMemberSession } from '../../../../shared/bots/bot-group'
+import { isBotGroupMemberSession } from '../../../../shared/bots/groups/bot-group'
 import { quietBotResultText } from '../../../../shared/bot-quiet-result'
 import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
 
@@ -53,7 +53,11 @@ export function savedStructuredAgentSessionStatus(
     runtimePermission: null,
     ...(reply ? { lastAssistantMessage: reply } : {}),
     ...(outcome ? { turnOutcome: outcome } : {}),
+    ...(outcome === 'interruption' && turn?.interruptedTurnKey
+      ? { interruptedTurnKey: turn.interruptedTurnKey }
+      : {}),
     ...(at !== undefined ? { statusStartedAt: at } : {}),
+    ...(turn?.attentionTurnAt !== undefined ? { attentionTurnAt: turn.attentionTurnAt } : {}),
     ...(model ? { model } : {}),
     ...(isAgentSessionInteractionMode(interactionMode) ? { interactionMode } : {}),
     ...(record.stagedTargetSelection
@@ -71,7 +75,15 @@ export function savedStructuredAgentSessionStatus(
 }
 
 function savedTurnEdge(turn: AgentSessionLastTurn | undefined): string | null {
-  return turn ? JSON.stringify([turn.state, turn.outcome, turn.at]) : null
+  return turn
+    ? JSON.stringify([
+        turn.state,
+        turn.outcome,
+        turn.at,
+        turn.interruptedTurnKey,
+        turn.attentionTurnAt
+      ])
+    : null
 }
 
 /** Only turn edges write; streamed prose and synthetic startup rows never reach this observer.
@@ -100,7 +112,13 @@ export class StructuredAgentSessionSavedStatus {
         : {
             state,
             at,
+            ...(summary.attentionTurnAt !== undefined
+              ? { attentionTurnAt: summary.attentionTurnAt }
+              : {}),
             ...(outcome ? { outcome } : {}),
+            ...(outcome === 'interruption' && summary.interruptedTurnKey
+              ? { interruptedTurnKey: summary.interruptedTurnKey }
+              : {}),
             prompt: sliceAtCodeUnitLimit(summary.latestPrompt, AGENT_SESSION_TURN_PREVIEW_CHARS),
             ...(summary.lastAssistantMessage
               ? {

@@ -25,14 +25,14 @@ import { formatTimeAgo } from '../../worktree/agent-lineage/agent-row-display'
 import { homeListStylesSheet as listSheet } from '../home-list-styles'
 
 /** A scheduled automation, as the Automations page draws it: its name, one line of schedule and
- *  project, and the switch that pauses or resumes it. Tap opens the page. */
+ *  project, and the switch that pauses or resumes it. Tap opens its page. */
 export const MobileHomeAutomationRow = memo(function MobileHomeAutomationRow(props: {
   row: MobileAutomationRow
   project: string | undefined
   enabled: boolean
   disabled: boolean
   onToggle: (row: MobileAutomationRow, enabled: boolean) => void
-  onOpen: () => void
+  onOpen: (automationId: string) => void
 }) {
   const styles = useThemedStyles(stylesSheet)
   const list = useThemedStyles(listSheet)
@@ -50,7 +50,7 @@ export const MobileHomeAutomationRow = memo(function MobileHomeAutomationRow(pro
         accessibilityLabel={`${automation.name}, ${mobileTuiAgentLabel(automation.agentId)}, ${subtitle}`}
         onPressIn={() => setPressed(true)}
         onPressOut={() => setPressed(false)}
-        onPress={props.onOpen}
+        onPress={() => props.onOpen(automation.id)}
         style={list.text}
       >
         <Text style={list.title} numberOfLines={1}>
@@ -80,11 +80,11 @@ export const MobileHomeAutomationRow = memo(function MobileHomeAutomationRow(pro
   )
 })
 
-/** A recent run with its outcome and age; tap opens the page. */
+/** A recent run with its outcome and age; tap opens the run. */
 export const MobileHomeAutomationRunRow = memo(function MobileHomeAutomationRunRow(props: {
   run: MobileAutomationRun
   now: number
-  onOpen: () => void
+  onOpen: (automationId: string, runId: string) => void
 }) {
   const list = useThemedStyles(listSheet)
   const colors = useMobileColors()
@@ -101,7 +101,7 @@ export const MobileHomeAutomationRunRow = memo(function MobileHomeAutomationRunR
         status,
         date: automationDate(run.scheduledFor, t, intlLocale)
       })}
-      onPress={props.onOpen}
+      onPress={() => props.onOpen(run.automationId, run.id)}
       style={({ pressed }) => [list.row, pressed && list.rowPressed]}
     >
       <View style={list.status}>

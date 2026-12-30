@@ -17,9 +17,8 @@ import {
   aiVaultSessionRowResumeGating,
   type AiVaultSessionResumeActions,
   type AiVaultSessionResumeState
-} from '../session-actions/ai-vault-session-resume'
-import './ai-vault-session-worktree'
-import { isAiVaultSessionInCurrentWorktree } from './ai-vault-session-worktree-affordances'
+} from '@/lib/agent-session/resume/history/ai-vault-session-resume'
+import { isAiVaultSessionInCurrentWorktree } from '@/lib/agent-session/resume/history/ai-vault-session-worktree-affordances'
 import {
   canJumpToAiVaultSessionWorktree,
   type AiVaultSessionWorktreeInfo
@@ -27,7 +26,7 @@ import {
 import {
   canOpenAiVaultSessionLogInOrca,
   canUseLocalAiVaultSessionPathActions
-} from '../session-actions/ai-vault-session-path-actions'
+} from '@/lib/agent-session/history/ai-vault-session-path-actions'
 import { canContinueAiVaultSessionInNewSession } from '../../../../../../shared/ai-vault/resume/ai-vault-session-continuation'
 import { resolveAiVaultSessionRowChatActions } from '../session-actions/ai-vault-session-chat-action'
 import type { AiVaultResumeInChatEligibility } from '../session-actions/ai-vault-session-resume-in-chat'
@@ -139,8 +138,9 @@ export const AiVaultVirtualRow = memo(function AiVaultVirtualRow({
   const originalPaneTarget = row.type === 'session' ? getOriginalPaneTarget(row.session) : null
   const structuredSessionOpen = row.type === 'session' && isStructuredSessionOpen(row.session)
   const worktreeInfo = row.type === 'session' ? getWorktreeInfo(row.session) : null
-  // Do not offer Jump for a session already in the on-screen workspace.
-  const showJumpToWorktree = !isAiVaultSessionInCurrentWorktree(worktreeInfo)
+  // Do not offer Jump for a session already in the on-screen workspace, or one no single workspace owns.
+  const showJumpToWorktree =
+    !isAiVaultSessionInCurrentWorktree(worktreeInfo) && !worktreeInfo?.tiedWorktreeIds
   const worktreeJumpId =
     showJumpToWorktree && canJumpToAiVaultSessionWorktree(worktreeInfo)
       ? worktreeInfo?.worktreeId
@@ -209,10 +209,9 @@ export const AiVaultVirtualRow = memo(function AiVaultVirtualRow({
     <div
       ref={measureElement}
       data-index={index}
-      data-selected={selected ? 'true' : undefined}
       className={cn(
         'left-0 w-full',
-        row.type === 'session' && 'ai-vault-session-row',
+        row.type === 'session' && 'px-2 py-0.75',
         activeStickyHeader ? 'sticky top-0 z-10 bg-sidebar' : 'absolute top-0'
       )}
       style={activeStickyHeader ? undefined : { transform: `translateY(${start}px)` }}
@@ -226,6 +225,7 @@ export const AiVaultVirtualRow = memo(function AiVaultVirtualRow({
       ) : (
         <VaultSessionRow
           session={row.session}
+          selected={selected}
           searchHit={searchHit}
           sourceHostLabel={sourceHostLabel}
           liveState={getSessionLiveState(row.session)}

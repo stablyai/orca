@@ -3,8 +3,8 @@ import type { StructuredAgentSessionTargetSelection } from '../../../../../../..
 import {
   readNativeChatComposerDraft,
   setNativeChatComposerTargetSelection
-} from '../../../drafts/native-chat-composer-draft-store'
-import type { NativeChatComposerTargetSelection } from '../../../drafts/native-chat-composer-draft-storage'
+} from '@/store/native-chat/drafts/native-chat-composer-draft-store'
+import type { NativeChatComposerTargetSelection } from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
 import type { OptimisticHarnessSwitchState } from './native-chat-harness-switch-rpc'
 
 /** Drops a composer pick that no longer applies: picked from another agent, cleared by the host, or

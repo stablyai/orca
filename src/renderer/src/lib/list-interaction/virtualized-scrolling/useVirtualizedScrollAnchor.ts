@@ -46,6 +46,8 @@ type UseVirtualizedScrollAnchorOptions<
   rekeyedRowKeys?: ReadonlyMap<string, string>
   // Reuse a caller’s stable key/index map to avoid rebuilding it; it must agree with getRowKey over rows.
   rowIndexByKey?: ReadonlyMap<string, number>
+  // Constant per list. Disable when the virtualizer already starts at the saved offset (initialOffset).
+  restoreOffsetOnAttach?: boolean
   // Restore on structural signal changes or pending convergence; measurement churn belongs to the virtualizer.
   restoreSignal?: string
   rows: readonly TRow[]
@@ -72,6 +74,7 @@ export function useVirtualizedScrollAnchor<
   recordAnchorOnCleanup = true,
   recordAnchorOnScroll = true,
   rekeyedRowKeys,
+  restoreOffsetOnAttach = true,
   restoreSignal,
   rowIndexByKey: providedRowIndexByKey,
   rows,
@@ -161,6 +164,8 @@ export function useVirtualizedScrollAnchor<
   programmaticScrollMarksRef.current = programmaticScrollMarks
   const prevRestoreSignalRef = useRef<string | undefined>(undefined)
 
+  // Some lists render their scroller only once they have rows, after this hook first ran.
+  const hasRows = rows.length > 0
   useLayoutEffect(() => {
     const el = scrollElementRef.current
     if (!el) {
@@ -215,7 +220,7 @@ export function useVirtualizedScrollAnchor<
         recordVirtualScrollAnchorRef.current(scrollTop)
         scheduleRecordAnchor()
       },
-      targetOffset: scrollOffsetRef.current,
+      targetOffset: restoreOffsetOnAttach ? scrollOffsetRef.current : 0,
       scrollOffsetRef
     })
     const recordRequestedAnchor = (event: Event): void => {
@@ -251,8 +256,8 @@ export function useVirtualizedScrollAnchor<
       el.removeEventListener(VIRTUALIZED_SCROLL_ANCHOR_RECORD_EVENT, recordRequestedAnchor)
       el.removeEventListener('scroll', onScroll)
     }
-    // Only stable refs: row-dependent cleanup would overwrite the pre-delete anchor.
-  }, [anchorRef, scrollElementRef, scrollOffsetRef])
+    // Otherwise only stable values: cleanup on every row change would overwrite the pre-delete anchor.
+  }, [anchorRef, hasRows, restoreOffsetOnAttach, scrollElementRef, scrollOffsetRef])
 
   useLayoutEffect(() => {
     const anchor = anchorRef.current

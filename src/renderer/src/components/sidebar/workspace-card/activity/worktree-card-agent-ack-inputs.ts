@@ -1,4 +1,4 @@
-import type { DashboardAgentRow } from '@/components/dashboard/rows/dashboard-agent-row'
+import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
 import {
   agentAttentionTurnAt,
   isAgentSubjectUnread
@@ -9,7 +9,7 @@ import { recordChangeReaches } from '@/store/record-transitions/keyed-record-cha
 import {
   readAgentRowTurnRecords,
   type AgentRowUnreadState
-} from '@/components/dashboard/rows/dashboard-row-bucket'
+} from '@/store/slices/agent-status/projection/dashboard-row-bucket'
 
 /** A row's unread emphasis: a live row whose current turn its acknowledgement does not cover. */
 export function isAgentRowUnvisited(

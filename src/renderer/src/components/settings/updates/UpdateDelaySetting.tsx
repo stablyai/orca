@@ -73,6 +73,7 @@ export function UpdateDelaySetting({
     const shouldRecheck = canRecheckAfterDelayChange(updateStatus)
     void updateSettings({ updateDelayDays: next }).then(() => {
       if (shouldRecheck) {
+        appStoreActions.setUpdateStartedInSettings(true)
         void window.api.updater.check({ ignoreUpdateDelay: false })
       }
     })

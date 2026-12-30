@@ -8,17 +8,13 @@ import type { JiraIssueFilter } from '../../../src/shared/jira/jira-types'
 
 export type GitHubTaskKind = 'issues' | 'prs'
 
-export type GitHubMode = GitHubTaskKind | 'project'
-
-export type GitHubPreset = 'issues' | 'my-issues' | 'prs' | 'my-prs' | 'review'
+type GitHubPreset = 'issues' | 'my-issues' | 'prs' | 'my-prs' | 'review'
 
 export type GitLabView = 'project' | 'todos'
 
 export type GitLabFilter = 'opened' | 'merged' | 'closed' | 'all'
 
 export type LinearFilter = 'assigned' | 'created' | 'all' | 'completed'
-
-export type LinearViewMode = 'list' | 'board'
 
 export type LinearGroupBy = 'none' | 'status' | 'assignee' | 'priority' | 'team'
 
@@ -67,14 +63,7 @@ export type LinearWorkspace = {
   displayName?: string
 }
 
-export type LinearStatusResponse = {
-  connected?: boolean
-  workspaces?: LinearWorkspace[]
-  selectedWorkspaceId?: string | 'all' | null
-  activeWorkspaceId?: string | null
-}
-
-export type GitHubIssueType = {
+type GitHubIssueType = {
   id: string
   name: string
   color: string | null
@@ -114,7 +103,7 @@ export type GitHubProjectSort = {
   field: GitHubProjectField
 }
 
-export type GitHubProjectFieldValue =
+type GitHubProjectFieldValue =
   | { kind: 'single-select'; fieldId: string; optionId: string; name: string; color: string }
   | {
       kind: 'iteration'
@@ -129,13 +118,6 @@ export type GitHubProjectFieldValue =
   | { kind: 'date'; fieldId: string; date: string }
   | { kind: 'labels'; fieldId: string; labels: Array<{ name: string; color: string }> }
   | { kind: 'users'; fieldId: string; users: Array<{ login: string; name: string | null }> }
-
-export type GitHubProjectFieldMutationValue =
-  | { kind: 'text'; text: string }
-  | { kind: 'number'; number: number }
-  | { kind: 'date'; date: string }
-  | { kind: 'single-select'; optionId: string }
-  | { kind: 'iteration'; iterationId: string }
 
 export type GitHubProjectRow = {
   id: string

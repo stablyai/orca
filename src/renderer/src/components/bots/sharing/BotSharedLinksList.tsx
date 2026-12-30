@@ -14,8 +14,11 @@ import { useBots } from '@/lib/bot-catalog'
 import { cn } from '@/lib/class-names'
 import { SETTINGS_GROUP_SCROLL_ROW_LIMIT } from '@/components/settings/section-layout/SettingsGroup'
 import type { Bot } from '../../../../../shared/bot-types'
-import { botPackageName, type BotOwnedShare } from '../../../../../shared/bots/bot-share-status'
-import { BotAvatar } from '../BotAvatar'
+import {
+  botPackageName,
+  type BotOwnedShare
+} from '../../../../../shared/bots/sharing/bot-share-status'
+import { BotAvatar } from '../avatars/BotAvatar'
 import { botShareErrorMessage } from './bot-share-error-copy'
 import { listBotShares } from './bot-share-rpc'
 import { BotShareFlow } from './BotShareFlow'

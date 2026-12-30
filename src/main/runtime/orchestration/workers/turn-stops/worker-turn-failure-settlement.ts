@@ -5,9 +5,10 @@ import { clearedInto } from '../../addressing/session-lineage/structured-session
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { OrchestrationError } from '../../orchestration-error'
 import { runLifecycleWriteTransaction } from '../../db/lifecycle-write-transaction-runner'
+import { DISPATCH_CIRCUIT_BREAK_FAILURES } from '../../db/dispatch-context/dispatch-circuit-breaker'
 import {
   encodeTurnFailureResult,
-  PROVIDER_TURN_FAILURE_KIND
+  PROVIDER_TURN_FAILURE_KINDS
 } from '../../db/dispatch-context/dispatch-worker-result'
 import { escalateWorkerFailure } from '../reports/worker-failure-escalation'
 import { workerReportObservation } from '../reports/worker-report-observation'
@@ -32,31 +33,34 @@ import {
   type WorkerTurnStopReportDeps
 } from './worker-turn-stop-report'
 
-export type WorkerTurnFailure = { from: string; turnKey: string; requestError: WorkerRequestError }
+export type WorkerTurnFailure = {
+  from: string
+  turnKey: string
+  requestError: WorkerRequestError
+  startFailed?: boolean
+}
 export type TurnFailureSettlement = 'settled' | 'refused' | 'failed'
 const SUBJECT = 'Worker failed on an error'
 class NotSettled extends Error {}
 
 export function endsWorkerAttempt(error: Pick<WorkerRequestError, 'kind'>): boolean {
-  return error.kind === PROVIDER_TURN_FAILURE_KIND
+  return PROVIDER_TURN_FAILURE_KINDS.has(error.kind)
 }
 
 export function turnFailureReportId(dispatchId: string, turnKey: string): string {
   return stopReportId(dispatchId, `turn-failed:${turnKey}`)
 }
 
-export function chatWorkerRemoteAttachment(
-  sessionId: string,
-  db: OrchestrationDb
-): { target: WorkerTurnStopDispatch; worker: string } | null {
+export function chatWorkerRemoteAttachment(sessionId: string, db: OrchestrationDb) {
   const worker = resolveStructuredWorkerIdentityForSession(sessionId, db)
-  const attachment = worker?.paneKey && db.findActiveRemoteAttachmentForPane(worker.paneKey)
+  const attachment =
+    worker?.paneKey && db.remoteStops.findActiveRemoteAttachmentForPane(worker.paneKey)
   return worker && attachment
-    ? { target: { kind: 'remote', attachment }, worker: worker.handle }
+    ? { target: { kind: 'remote' as const, attachment }, worker: worker.handle }
     : null
 }
 
-/** Settles a failed provider turn inside the chat's journal order, only while that turn is still current. */
+/** Settle a failed turn or undelivered task only while its attempt is current in journal order. */
 export async function settleCurrentChatWorkerTurn(
   db: OrchestrationDb,
   request: StructuredAgentSessionRequestFailure,
@@ -73,10 +77,24 @@ export async function settleCurrentChatWorkerTurn(
     const record = deps.getDb() === db ? readStructuredAgentSessionRecord(sessionId) : null
     const current =
       deps.getDb() === db && !(record && clearedInto(record)) ? currentTarget() : undefined
+    const undeliveredId = request.undeliveredTaskDispatchId
+    if (!current || (undeliveredId && undeliveredId !== workerTurnStopDispatchId(current))) {
+      return
+    }
+    // A start call still waiting on this task message settles it itself; a plain dispatch has no row to show it stopped waiting.
+    const startOwnsFailure =
+      undeliveredId !== undefined &&
+      current.kind === 'local' &&
+      (db.workerDispatches.getWorkerDispatch(undeliveredId)?.state ?? 'starting') === 'starting'
     if (
-      current &&
-      (!endsWorkerAttempt(failure.requestError) ||
-        settleFailedWorkerTurn(db, current, failure, deps) === 'refused')
+      startOwnsFailure ||
+      (!undeliveredId && !endsWorkerAttempt(failure.requestError)) ||
+      settleFailedWorkerTurn(
+        db,
+        current,
+        { ...failure, startFailed: undeliveredId !== undefined },
+        deps
+      ) === 'refused'
     ) {
       reportRest(current)
     }
@@ -109,7 +127,7 @@ export async function settleRemoteChatWorkerTurnFailure(
       const w = chatWorkerRemoteAttachment(request.sessionId, db)
       return w?.worker === remote.worker &&
         workerTurnStopDispatchId(w.target) === dispatchId &&
-        (!quota || (!movedOn() && !db.hasPendingFederatedWorkerReport(dispatchId)))
+        (!quota || (!movedOn() && !db.relayReports.hasPendingFederatedWorkerReport(dispatchId)))
         ? w.target
         : undefined
     },
@@ -139,17 +157,27 @@ export function settleFailedWorkerTurn(
 ): TurnFailureSettlement {
   const dispatchId = workerTurnStopDispatchId(target)
   const id = turnFailureReportId(dispatchId, failure.turnKey)
+  const startFailures =
+    failure.startFailed && target.kind === 'local' ? target.dispatch.failure_count + 1 : 0
+  const settledAs = startFailures >= DISPATCH_CIRCUIT_BREAK_FAILURES ? 'circuit_broken' : 'failed'
   const stop: WorkerTurnStop = {
     from: failure.from,
     reason: 'errored',
     lastOutput: undefined,
     requestError: failure.requestError,
-    settled: 'failed'
+    settled: settledAs
   }
   try {
     const settled =
       target.kind === 'local'
-        ? settleLocalAttempt(db, target.dispatch.id, stop, id, deps)
+        ? settleLocalAttempt(
+            db,
+            target.dispatch.id,
+            stop,
+            id,
+            deps,
+            startFailures ? { status: settledAs, reason: failure.requestError.text } : undefined
+          )
         : relayRemoteAttempt(db, dispatchId, stop, id)
     return settled ? 'settled' : 'refused'
   } catch (error) {
@@ -166,32 +194,33 @@ function settleLocalAttempt(
   dispatchId: string,
   stop: WorkerTurnStop,
   id: string,
-  deps: Pick<WorkerTurnStopReportDeps, 'notify' | 'isChatMailbox' | 'coordinatorApprovals'>
+  deps: Pick<WorkerTurnStopReportDeps, 'notify' | 'isChatMailbox' | 'coordinatorApprovals'>,
+  startFailure: { status: 'failed' | 'circuit_broken'; reason: string } | undefined
 ): boolean {
-  if (db.getMessageById(id)) {
+  if (db.inbox.getMessageById(id)) {
     return true
   }
-  const dispatch = db.getDispatchContextById(dispatchId)
+  const dispatch = db.dispatches.getDispatchContextById(dispatchId)
   if (
     !dispatch ||
     (dispatch.status !== 'pending' && dispatch.status !== 'dispatched') ||
-    db.isWorkerStopRequested(dispatchId) ||
-    db.hasOpenHelperDispatch(dispatchId)
+    db.workerStops.isWorkerStopRequested(dispatchId) ||
+    db.dispatchLookup.hasOpenHelperDispatch(dispatchId)
   ) {
     return false
   }
   const woken: [string, string][] = []
   const failedAt = new Date().toISOString()
   runLifecycleWriteTransaction(db.db, 'worker_turn_failure', () => {
-    if (db.getMessageById(id)) {
+    if (db.inbox.getMessageById(id)) {
       return
     }
-    const owningRun = db.getRun(dispatch.run_id)
+    const owningRun = db.runs.getRun(dispatch.run_id)
     const mailbox = dispatchReportMailbox(db, dispatch)
     const hasRecipient = Boolean(
       owningRun && owningRun.legacy !== 1
         ? mailbox
-        : db.getActiveCoordinatorRun()?.coordinator_handle
+        : db.coordinatorRuns.getActiveCoordinatorRun()?.coordinator_handle
     )
     const message = escalateWorkerFailure(
       db,
@@ -225,10 +254,11 @@ function settleLocalAttempt(
     if (!message) {
       throw hasRecipient ? new Error('Failed to insert failure escalation') : new NotSettled()
     }
-    const settlement = db.settleWorkerReportInTransaction({
+    const settlement = db.workerReports.settleWorkerReportInTransaction({
       taskId: dispatch.task_id,
       dispatchId,
       outcome: 'failed',
+      startFailure,
       observation: workerReportObservation(message),
       result: encodeTurnFailureResult({
         outcome: 'failed',
@@ -266,13 +296,13 @@ function relayRemoteAttempt(
   if (hasRelayedWorkerReport(db, dispatchId, id)) {
     return true
   }
-  const attachment = db.getRemoteDispatchAttachment(dispatchId)
+  const attachment = db.remoteAttachments.getRemoteDispatchAttachment(dispatchId)
   if (
     !attachment ||
     !isWorkerStateIn(SETTLEABLE_WORKER_STATES, attachment.state) ||
-    db.isWorkerStopRequested(dispatchId) ||
-    db.hasOpenHelperDispatch(dispatchId) ||
-    db.hasPendingFederatedWorkerReport(dispatchId)
+    db.workerStops.isWorkerStopRequested(dispatchId) ||
+    db.dispatchLookup.hasOpenHelperDispatch(dispatchId) ||
+    db.relayReports.hasPendingFederatedWorkerReport(dispatchId)
   ) {
     return false
   }
@@ -283,7 +313,7 @@ function relayRemoteAttempt(
     dispatchId,
     taskReady: false
   })
-  db.enqueueFederationRelay({
+  db.relayQueue.enqueueFederationRelay({
     dispatchId: attachment.dispatch_id,
     direction: 'to_home',
     kind: 'worker_done',

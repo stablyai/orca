@@ -3,14 +3,10 @@ import { createNonSecureContextUuid } from '../../../../../../shared/identifiers
 import type { BrowserGuestToolsTransport } from '../browser-guest-tools-transport'
 import { flattenCapturedPage, type MarkupBaseImage } from '../capture/markup-base-image'
 import {
-  REMOTE_CLEAN_FRAME_DEADLINE_MS,
-  REMOTE_UNMARKED_FRAME_GRACE_MS,
   settleRemoteCleanCapture,
   type RemoteCleanCaptureRequest,
   type RemoteStreamedFrames
 } from './remote-grab-clean-capture'
-
-export { REMOTE_CLEAN_FRAME_DEADLINE_MS, REMOTE_UNMARKED_FRAME_GRACE_MS }
 
 type CleanCaptureRequest = { pageId: string; requestId: string }
 type PendingCleanCapture = { current: CleanCaptureRequest | null }

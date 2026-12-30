@@ -1,5 +1,6 @@
 import { ipcRenderer } from 'electron'
 import { subscribeToIpc } from '../subscribe-to-ipc'
+import type { EmulatorTabSplit } from '../../../shared/emulator/emulator-tab-contracts'
 import type { PreloadApi } from '../../api-types'
 
 export const emulatorApi = {
@@ -95,6 +96,7 @@ export const emulatorApi = {
       worktreeId: string
       info: { deviceUdid: string; streamUrl: string; wsUrl: string; axUrl?: string }
       openTab?: boolean
+      split?: EmulatorTabSplit
     }) => void
   ): (() => void) => {
     const listener = (
@@ -103,6 +105,7 @@ export const emulatorApi = {
         worktreeId: string
         info: { deviceUdid: string; streamUrl: string; wsUrl: string; axUrl?: string }
         openTab?: boolean
+        split?: EmulatorTabSplit
       }
     ) => callback(data)
     return subscribeToIpc('ui:emulatorAutoAttach', listener)

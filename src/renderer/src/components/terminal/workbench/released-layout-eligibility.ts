@@ -6,7 +6,7 @@ import { hasActiveDiffCommentDraft } from '../../diff-comments/active-diff-comme
 import {
   hasEditorFrameFlush,
   hasPendingEditorBufferChange
-} from '../../editor/save/flush/editor-pending-flush'
+} from '@/store/slices/editor/buffers/editor-pending-flush'
 import { isQuickCommandEditorOpen } from '../../tab-bar/quick-commands/quick-command-editor-presence'
 import { hasUnparkedEditorSlot } from './unparked-editor-slot-presence'
 

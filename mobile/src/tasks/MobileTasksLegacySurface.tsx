@@ -1,8 +1,9 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import {
   isTasksGitHubUpdateRefusal,
   TasksGitHubUpdateNotice
-} from './item-detail/mobile-tasks-error-text'
+} from './item-detail/tasks-github-update-notice'
+import { TaskItemFailures } from './item-detail/mobile-tasks-item-failures'
 import { describeLoadError } from '../components/feedback/load-error-description'
 import {
   MobileTasksOfflineBanner,
@@ -41,47 +42,50 @@ import { renderMobileTasksLinearStatusPicker } from './providers/linear/mobile-t
 import {
   renderMobileTasksCreateDrawer,
   renderMobileTasksCreateTargetPicker,
-  renderMobileTasksLinearConnectDrawer,
-  renderMobileTasksWorkspaceCreateTargetPicker
+  renderMobileTasksLinearConnectDrawer
 } from './workspace-creation/mobile-tasks-create-drawers'
-import {
-  renderMobileTasksWorkspaceCreateDrawer,
-  renderMobileTasksWorkspaceCreateRepoPicker,
-  renderMobileTasksWorkspaceAgentPicker
-} from './workspace-creation/mobile-tasks-workspace-create-drawer'
-import {
-  renderMobileTasksWorkspaceBaseBranchPicker,
-  renderMobileTasksWorkspaceSparsePicker
-} from './workspace-creation/mobile-tasks-workspace-option-pickers'
-import {
-  renderMobileTasksWorkspaceSparseDrawer,
-  renderMobileTasksSetupTrustDrawer,
-  renderMobileTasksOrcaYamlTrustDrawer
-} from './workspace-creation/mobile-tasks-workspace-trust-drawers'
+import type { WorkspaceCreation } from './workspace-creation/use-workspace-creation'
+import { WorkspaceCreationSheets } from './workspace-creation/workspace-creation-sheets'
+import type { ProjectBoard } from './project-board/use-project-board'
+import type { ProjectRowOwner } from './project-board/project-row-sheet-model'
 import { renderMobileTasksProjectDetailDrawer } from './project-board/mobile-tasks-project-detail-drawer'
 import { renderMobileTasksProjectMissingRepoDrawer } from './project-board/mobile-tasks-missing-repo-drawer'
 import { MobileTasksItemDetailPush } from './item-detail/mobile-tasks-item-detail-push'
+import { resolveGitHubPRMergeMethods } from '../../../src/shared/github/pull-requests/merge/pull-request-merge-methods'
+import { useSendTaskToBot } from '../bots/send-to-bot/use-send-task-to-bot'
 import { useMobileTasksAddProject } from './project-board/use-mobile-tasks-add-project'
 
-export function MobileTasksLegacySurface({ model }: { model: ConnectionPresentationModel }) {
+export function MobileTasksLegacySurface({
+  screen,
+  projectBoard,
+  projectRow,
+  workspaceCreation
+}: {
+  screen: ConnectionPresentationModel
+  projectBoard: ProjectBoard
+  projectRow: ProjectRowOwner
+  workspaceCreation: WorkspaceCreation
+}) {
+  // Kept while only this surface renders again, so the bars and list are not drawn anew.
+  const boardScreen = useMemo(() => ({ ...screen, ...projectBoard }), [screen, projectBoard])
+  const projectRowSheet = { ...boardScreen, ...projectRow }
   const colorScheme = useMobileColorScheme()
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const [bottomBarHeight, setBottomBarHeight] = useState(0)
-  const addProject = useMobileTasksAddProject(model)
+  const addProject = useMobileTasksAddProject(projectRowSheet, workspaceCreation.form.target)
+  const sendToBot = useSendTaskToBot(screen, projectRow)
   const {
     error,
     githubMode,
-    githubProjectTable,
     githubSourceErrors,
     githubSourceFallbacks,
+    listsGitHub,
     loading,
     mergeHostedReview,
     mergeMethodProjectRow,
     mergeMethodTaskItem,
-    mergeProjectGitHubPullRequest,
-    mutateProjectRowIssueOrPr,
     pendingHostedMerge,
     pendingHostedStateChange,
     pendingProjectGitHubMerge,
@@ -94,24 +98,33 @@ export function MobileTasksLegacySurface({ model }: { model: ConnectionPresentat
     setPendingHostedStateChange,
     setPendingProjectGitHubMerge,
     taskUiReady,
+    tasksView,
     toggleGitHubStatus,
     toggleGitLabStatus
-  } = model
+  } = screen
+  const { githubProjectTable } = projectBoard
+  const { mergeProjectGitHubPullRequest, mutateProjectRowIssueOrPr, setProjectRowItem } = projectRow
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
-      <MobileTasksItemDetailPush model={model}>
+      <MobileTasksItemDetailPush
+        model={screen}
+        workspaceCreation={workspaceCreation}
+        sendToBot={sendToBot}
+      >
         <View style={styles.container}>
-          {renderMobileTasksChrome(model)}
+          {renderMobileTasksChrome(boardScreen)}
 
-          {error && !mobileTasksListShowsError(model) && isTasksGitHubUpdateRefusal(error) ? (
-            <TasksGitHubUpdateNotice message={error} model={model} />
-          ) : error && !mobileTasksListShowsError(model) ? (
+          {error && !mobileTasksListShowsError(screen) && isTasksGitHubUpdateRefusal(error) ? (
+            <TasksGitHubUpdateNotice message={error} model={screen} />
+          ) : error && !mobileTasksListShowsError(screen) ? (
             <View style={styles.errorBanner}>
               <Text style={styles.errorText}>{describeLoadError(error, t).message}</Text>
             </View>
           ) : null}
 
-          {!error && provider === 'github' && githubMode === 'items'
+          <TaskItemFailures model={screen} />
+
+          {!error && tasksView !== 'board' && listsGitHub
             ? githubSourceFallbacks.map((fallback) => (
                 <View
                   key={`github-source-fallback:${fallback.repoId}`}
@@ -128,7 +141,7 @@ export function MobileTasksLegacySurface({ model }: { model: ConnectionPresentat
               ))
             : null}
 
-          {!error && provider === 'github' && githubMode === 'items'
+          {!error && tasksView !== 'board' && listsGitHub
             ? githubSourceErrors.map((sourceError) => {
                 const isRetrying = retryingGithubSourceRepoPaths.has(sourceError.repoPath)
                 const sourceErrorParts = t(
@@ -190,53 +203,52 @@ export function MobileTasksLegacySurface({ model }: { model: ConnectionPresentat
             </View>
           ) : null}
 
-          <MobileTasksOfflineBanner model={model} />
+          <MobileTasksOfflineBanner model={screen} />
 
-          {renderMobileTasksListSurface(model, colorScheme, bottomBarHeight)}
+          {renderMobileTasksListSurface(
+            boardScreen,
+            setProjectRowItem,
+            colorScheme,
+            bottomBarHeight
+          )}
 
-          {renderMobileTasksSearchControl(model, setBottomBarHeight)}
+          {renderMobileTasksSearchControl(boardScreen, setBottomBarHeight)}
         </View>
       </MobileTasksItemDetailPush>
 
       {/* iOS refuses stacked sibling native modals; layer Tasks sheets in one Modal by zIndex. */}
       <BottomDrawerModalHost>
-        {renderMobileTasksGitHubProjectPicker(model)}
+        {renderMobileTasksGitHubProjectPicker(boardScreen)}
 
-        {renderMobileTasksGitHubProjectViewPicker(model)}
+        {renderMobileTasksGitHubProjectViewPicker(boardScreen)}
 
-        {renderMobileTasksLinearStatusPicker(model)}
+        {renderMobileTasksLinearStatusPicker(screen)}
 
-        <MobileTasksFilterSheet model={model} />
+        <MobileTasksFilterSheet model={boardScreen} />
 
-        {renderMobileTasksCreateDrawer(model)}
+        {renderMobileTasksCreateDrawer(screen)}
 
-        {renderMobileTasksCreateTargetPicker(model)}
+        {renderMobileTasksCreateTargetPicker(screen)}
 
-        {renderMobileTasksLinearConnectDrawer(model)}
+        {renderMobileTasksLinearConnectDrawer(screen)}
 
-        {renderMobileTasksJiraConnectDrawer(model)}
+        {renderMobileTasksJiraConnectDrawer(screen)}
 
-        {renderMobileTasksWorkspaceCreateTargetPicker(model)}
+        <WorkspaceCreationSheets
+          screen={screen}
+          workspaceCreation={workspaceCreation}
+          colorScheme={colorScheme}
+        />
 
-        {renderMobileTasksWorkspaceCreateDrawer(model, colorScheme)}
+        {renderMobileTasksProjectMissingRepoDrawer(screen, projectRow, addProject)}
 
-        {renderMobileTasksWorkspaceCreateRepoPicker(model)}
+        {renderMobileTasksProjectDetailDrawer(
+          projectRowSheet,
+          workspaceCreation.creatingKey,
+          sendToBot
+        )}
 
-        {renderMobileTasksWorkspaceAgentPicker(model)}
-
-        {renderMobileTasksWorkspaceBaseBranchPicker(model)}
-
-        {renderMobileTasksWorkspaceSparsePicker(model)}
-
-        {renderMobileTasksWorkspaceSparseDrawer(model)}
-
-        {renderMobileTasksSetupTrustDrawer(model)}
-
-        {renderMobileTasksOrcaYamlTrustDrawer(model)}
-
-        {renderMobileTasksProjectMissingRepoDrawer(model, addProject)}
-
-        {renderMobileTasksProjectDetailDrawer(model)}
+        {sendToBot.drawer}
 
         <ActionSheetModal
           visible={taskUiReady && mergeMethodProjectRow != null}
@@ -251,7 +263,7 @@ export function MobileTasksLegacySurface({ model }: { model: ConnectionPresentat
                   label: getHostedReviewMergeMethodLabel(t, method),
                   icon: GitBranch,
                   onPress: () => {
-                    setPendingProjectGitHubMerge({ row: mergeMethodProjectRow, method })
+                    setPendingProjectGitHubMerge({ ...mergeMethodProjectRow, method })
                   }
                 }))
               : []
@@ -262,7 +274,7 @@ export function MobileTasksLegacySurface({ model }: { model: ConnectionPresentat
           visible={taskUiReady && mergeMethodTaskItem != null}
           title={t('tasks.legacySurface.mergeMethodTitle', 'Merge method')}
           message={
-            mergeMethodTaskItem?.provider === 'gitlab'
+            mergeMethodTaskItem?.item.provider === 'gitlab'
               ? t(
                   'tasks.legacySurface.mergeRequestMergeMessage',
                   'Choose how this merge request should be merged.'
@@ -274,18 +286,18 @@ export function MobileTasksLegacySurface({ model }: { model: ConnectionPresentat
           }
           actions={
             mergeMethodTaskItem
-              ? (mergeMethodTaskItem.provider === 'gitlab'
+              ? (mergeMethodTaskItem.item.provider === 'gitlab'
                   ? (['merge', 'squash', 'rebase'] as const)
-                  : (['squash', 'merge', 'rebase'] as const)
+                  : resolveGitHubPRMergeMethods(mergeMethodTaskItem.item.source.mergeMethodSettings)
+                      .methods
                 ).map((method) => ({
                   label:
-                    mergeMethodTaskItem.provider === 'gitlab' && method === 'merge'
+                    mergeMethodTaskItem.item.provider === 'gitlab' && method === 'merge'
                       ? t('tasks.legacySurface.mergeAction', 'Merge')
                       : getHostedReviewMergeMethodLabel(t, method),
                   icon: GitBranch,
                   onPress: () => {
-                    const item = mergeMethodTaskItem
-                    setPendingHostedMerge({ item, method })
+                    setPendingHostedMerge({ ...mergeMethodTaskItem, method })
                   }
                 }))
               : []
@@ -311,7 +323,11 @@ export function MobileTasksLegacySurface({ model }: { model: ConnectionPresentat
             if (!taskUiReady || !pendingHostedMerge) {
               return
             }
-            void mergeHostedReview(pendingHostedMerge.item, pendingHostedMerge.method)
+            void mergeHostedReview(
+              pendingHostedMerge.item,
+              pendingHostedMerge.method,
+              pendingHostedMerge.headSha
+            )
           }}
           onCancel={() => setPendingHostedMerge(null)}
         />
@@ -334,7 +350,8 @@ export function MobileTasksLegacySurface({ model }: { model: ConnectionPresentat
             }
             void mergeProjectGitHubPullRequest(
               pendingProjectGitHubMerge.row,
-              pendingProjectGitHubMerge.method
+              pendingProjectGitHubMerge.method,
+              pendingProjectGitHubMerge.headSha
             )
           }}
           onCancel={() => setPendingProjectGitHubMerge(null)}

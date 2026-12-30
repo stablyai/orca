@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import {
-  existsSync,
   lstatSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   statSync,
@@ -19,7 +19,6 @@ import { wrapWindowsHookCommand } from '../commands/windows-hook-command'
 import { writeHooksJson } from '../configuration/hooks-json-write'
 import type { HooksConfig } from '../configuration/hook-config-schema'
 import '../scripts/hook-post-command'
-import { wrapRuntimeHomeHookCommand } from '../commands/runtime-home-hook-command'
 
 // Windows file symlinks need elevation, and a junction can only link a directory.
 const itFileLinks = it.skipIf(process.platform === 'win32')
@@ -83,22 +82,45 @@ describe('writeHooksJson', () => {
     expect(readFileSync(backupTarget, 'utf-8')).toBe('pristine backup target\n')
   })
 
-  it('is a no-op (does not rotate .bak) when the serialized content is unchanged', () => {
-    const config = stopHookConfig('foo')
-    writeHooksJson(configPath, config)
-    // First write had no prior file, so no .bak should exist.
-    expect(existsSync(`${configPath}.bak`)).toBe(false)
+  it('rejects a directory .bak without modifying settings.json', () => {
+    const original = '{"hooks":{}}\n'
+    writeFileSync(configPath, original, 'utf-8')
+    mkdirSync(`${configPath}.bak`)
 
-    // Writing identical content must not create or rotate the .bak file.
-    writeHooksJson(configPath, config)
-    expect(existsSync(`${configPath}.bak`)).toBe(false)
+    let caught: unknown
+    try {
+      writeHooksJson(configPath, { hooks: { Stop: [] } })
+    } catch (error) {
+      caught = error
+    }
+    expect(caught).toMatchObject({ code: 'EISDIR' })
+    expect(readFileSync(configPath, 'utf-8')).toBe(original)
+  })
+  it('refuses a stale computedFrom write without overwriting or rotating .bak', () => {
+    const original = `${JSON.stringify(stopHookConfig('before'), null, 2)}\n`
+    const newer = `${JSON.stringify({ ...stopHookConfig('before'), sentinel_race: 'kept' }, null, 2)}\n`
+    writeFileSync(configPath, original)
+    writeFileSync(`${configPath}.bak`, '{"bak":true}\n')
 
-    // A second distinct write must still produce a .bak from the prior content,
-    // proving the no-op only triggers on byte-identical content.
-    const updated = stopHookConfig('bar')
-    writeHooksJson(configPath, updated)
-    const bak = JSON.parse(readFileSync(`${configPath}.bak`, 'utf-8'))
-    expect(bak).toEqual(config)
+    writeFileSync(configPath, newer)
+    expect(writeHooksJson(configPath, stopHookConfig('stale'), { computedFrom: original })).toBe(
+      false
+    )
+    expect(readFileSync(configPath, 'utf-8')).toBe(newer)
+    expect(readFileSync(`${configPath}.bak`, 'utf-8')).toBe('{"bak":true}\n')
+  })
+
+  it('refuses computedFrom null creation if another writer created the file, and leaves no temp file on success', () => {
+    const createdPath = join(tmpDir, 'created.json')
+    expect(writeHooksJson(createdPath, stopHookConfig('first'), { computedFrom: null })).toBe(true)
+    expect(readdirSync(tmpDir)).toEqual(['created.json'])
+    expect(JSON.parse(readFileSync(createdPath, 'utf-8'))).toEqual(stopHookConfig('first'))
+
+    const racedContent = '{"sentinel_race":"kept"}\n'
+    writeFileSync(createdPath, racedContent)
+    expect(writeHooksJson(createdPath, stopHookConfig('late'), { computedFrom: null })).toBe(false)
+    expect(readFileSync(createdPath, 'utf-8')).toBe(racedContent)
+    expect(readdirSync(tmpDir)).toEqual(['created.json'])
   })
 })
 
@@ -181,68 +203,4 @@ describe('wrapWindowsHookCommand', () => {
       expect(result.code).toBe(7)
     }
   )
-})
-
-describe('wrapRuntimeHomeHookCommand', () => {
-  const shell =
-    process.platform === 'win32'
-      ? join(process.env.ProgramFiles ?? 'C:\\Program Files', 'Git', 'bin', 'bash.exe')
-      : '/bin/sh'
-
-  // Grok rejects unresolved bare variables even in untaken branches.
-
-  it('executes the destination HOME script for the current runtime', () => {
-    const sourceHome = join(tmpDir, 'source profile')
-    const destinationHome = join(tmpDir, "destination $HOME ' & profile")
-    const sourceScriptDir = join(sourceHome, '.orca', 'agent-hooks')
-    const destinationScriptDir = join(destinationHome, '.orca', 'agent-hooks')
-    mkdirSync(sourceScriptDir, { recursive: true })
-    mkdirSync(destinationScriptDir, { recursive: true })
-    const windowsExitCode = process.platform === 'win32' ? 7 : 9
-    const posixExitCode = process.platform === 'win32' ? 9 : 7
-    writeFileSync(
-      join(destinationScriptDir, 'claude-hook.cmd'),
-      `@echo off\r\nexit /b ${windowsExitCode}\r\n`,
-      'utf-8'
-    )
-    writeFileSync(
-      join(destinationScriptDir, 'claude-hook.sh'),
-      `#!/bin/sh\nexit ${posixExitCode}\n`,
-      'utf-8'
-    )
-    writeFileSync(join(sourceScriptDir, 'claude-hook.cmd'), '@echo off\r\nexit /b 9\r\n', 'utf-8')
-    writeFileSync(join(sourceScriptDir, 'claude-hook.sh'), '#!/bin/sh\nexit 9\n', 'utf-8')
-    chmodSync(join(destinationScriptDir, 'claude-hook.sh'), 0o755)
-
-    const result = runProcessSync({
-      program: shell,
-      args: ['-c', wrapRuntimeHomeHookCommand('claude-hook')],
-      env: {
-        ...paneEnv,
-        HOME: destinationHome.replaceAll('\\', '/'),
-        USERPROFILE: destinationHome
-      },
-      timeoutMs: 5000
-    })
-
-    expect(result.timedOut).toBe(false)
-    expect(result.code, result.stderr.toString()).toBe(7)
-  })
-
-  it('emits neutral JSON when a lifecycle script is missing', () => {
-    const result = runProcessSync({
-      program: shell,
-      args: [
-        '-c',
-        wrapRuntimeHomeHookCommand('missing-orca-hook', { neutralJsonWhenMissing: true })
-      ],
-      env: { ...process.env, HOME: tmpDir.replaceAll('\\', '/') },
-      input: 'x'.repeat(1_000_000),
-      timeoutMs: 5000
-    })
-
-    expect(result.timedOut).toBe(false)
-    expect(result.code, result.stderr.toString()).toBe(0)
-    expect(JSON.parse(result.stdout.toString().trim())).toEqual({})
-  })
 })

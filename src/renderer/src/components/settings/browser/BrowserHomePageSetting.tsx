@@ -1,5 +1,4 @@
 import { Check } from 'lucide-react'
-import '../../../../../shared/orca-profiles/constants'
 import { ORCA_BROWSER_BLANK_URL } from '../../../../../shared/browser/browser-blank-page'
 import { normalizeBrowserNavigationUrl } from '../../../../../shared/browser/navigation/browser-url'
 import { Button } from '../../ui/button'
@@ -50,10 +49,10 @@ export function BrowserHomePageSetting({
           event.preventDefault()
           const trimmed = value.trim()
           const normalized = trimmed ? normalizeBrowserNavigationUrl(trimmed) : null
-          if (trimmed && (!normalized || normalized === ORCA_BROWSER_BLANK_URL)) {
+          if (trimmed && !normalized) {
             return
           }
-          onSave(normalized)
+          onSave(normalized === ORCA_BROWSER_BLANK_URL ? null : normalized)
           announce(
             t('auto.components.settings.BrowserHomePageSetting.c6cbd1c105', 'Home page saved.')
           )

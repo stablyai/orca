@@ -1,5 +1,6 @@
 // Use the prior terminal-host marker to admit automatic restores; the host owns persistence and clocks.
 import type { AutomaticWorkMode } from './spawn-admission-contract'
+import { isPlainRecord } from '../../../validation/plain-record'
 
 export type BootIdentity = {
   /** Wall-clock boot time, compared with a tolerance; null where it cannot identify a boot. */
@@ -46,12 +47,8 @@ export function decideStartupAutomaticWorkMode(
   return { kind: 'normal' }
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 function parseMode(value: unknown): AutomaticWorkMode | null {
-  if (!isRecord(value)) {
+  if (!isPlainRecord(value)) {
     return null
   }
   if (value.kind === 'normal') {
@@ -78,7 +75,7 @@ export function parseAutomaticWorkRunMarker(text: string): AutomaticWorkRunMarke
   } catch {
     return null
   }
-  if (!isRecord(parsed) || parsed.schemaVersion !== 1 || !isRecord(parsed.boot)) {
+  if (!isPlainRecord(parsed) || parsed.schemaVersion !== 1 || !isPlainRecord(parsed.boot)) {
     return null
   }
   const { bootTimeMs, bootId } = parsed.boot

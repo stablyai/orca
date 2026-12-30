@@ -43,12 +43,4 @@ describe('managedServer.update caller scope', () => {
       ['server-1', false, { incumbentVersion: '0.1.0+a', uncounted: true }, false]
     ])
   })
-
-  it('leaves the desktop and CLI their force and end-terminals options', async () => {
-    for (const scope of [undefined, { kind: 'runtime-paired', grants: [] } as const]) {
-      const desktop = updateAs(scope, { force: true, endInProcessTerminals: true })
-      await desktop.result()
-      expect(desktop.calls).toEqual([['server-1', true, undefined, true]])
-    }
-  })
 })

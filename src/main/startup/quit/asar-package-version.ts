@@ -1,5 +1,6 @@
 import type { FileHandle } from 'node:fs/promises'
 import { open } from '../../filesystem/asar-transparent-fs'
+import { isRecord } from '#shared/validation/record'
 
 // Pickle header: uint32 payload size, uint32 header pickle size, uint32 string pickle size, uint32 JSON length.
 const PICKLE_PREAMBLE_BYTES = 16
@@ -9,10 +10,6 @@ const MAX_HEADER_BYTES = 64 * 1024 * 1024
 const MAX_PACKAGE_JSON_BYTES = 1024 * 1024
 
 type AsarPackageEntry = { offset: number; size: number }
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
-}
 
 function packageJsonEntry(header: unknown): AsarPackageEntry | null {
   if (!isRecord(header) || !isRecord(header.files)) {

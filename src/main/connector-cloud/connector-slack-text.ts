@@ -1,7 +1,7 @@
 // What a bot's host sends toward Slack, with local paths reduced to file names (slack-local-paths.ts).
 // Files, ids and every other field stay as they are; other sources get the text untouched.
-import { botItemQuestionLine, botItemQuestionShape } from '../../shared/bots/bot-item-ask'
-import { botItemCommentImages } from '../../shared/bots/bot-items'
+import { botItemQuestionLine, botItemQuestionShape } from '../../shared/bots/items/bot-item-ask'
+import { botItemCommentImages } from '../../shared/bots/items/bot-items'
 import type { ConnectorActionArgs } from '../../shared/connector-action-contract'
 import {
   CONNECTOR_ITEM_ASK_LIMITS,
@@ -219,8 +219,7 @@ const distinct = (items: readonly string[]) => new Set(items).size === items.len
 const cleanField = (s: string, max: number) => redactLocalPaths(s).trim().slice(0, max).trim()
 
 /** Redacts local paths and trims an item-ask card title to the wire length limit. */
-export const sanitizeSlackItemAskTitle = (title: string): string =>
-  cleanField(title, L.maxTitleChars)
+const sanitizeSlackItemAskTitle = (title: string): string => cleanField(title, L.maxTitleChars)
 
 /** Redacts local paths in every item-ask transport field (title, prompts, labels, details, prose),
  *  omits structured supplemental context/images/hidden fields, and fails closed on collisions. */

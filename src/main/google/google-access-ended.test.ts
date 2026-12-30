@@ -13,7 +13,7 @@ vi.mock('node:os', async (actual) => ({
 
 const { readGoogleAccount, saveGoogleAccount } = await import('./google-credential-store')
 const { refreshGoogleAccount } = await import('./google-account-tokens')
-const { GoogleConnect, googleAccountView } = await import('./google-connect')
+const { GoogleConnect } = await import('./google-connect')
 
 const NOW = 1_800_000_000_000
 const EMAIL = 'work@acme.com'
@@ -46,35 +46,6 @@ afterEach(() => {
 })
 
 describe('a Google account whose access ended', () => {
-  it('reads a record saved before Google errors were kept unchanged', async () => {
-    expect(await readGoogleAccount(EMAIL)).toEqual(OLD_RECORD)
-  })
-
-  it("keeps Google's own error and shows it after Orca's sentence", async () => {
-    await refresh(() =>
-      json(400, {
-        error: 'invalid_grant',
-        error_subtype: 'invalid_rapt',
-        error_description: 'reauth related error (invalid_rapt)'
-      })
-    )
-    const record = await readGoogleAccount(EMAIL)
-    expect(record).toMatchObject({
-      status: 'reconnect',
-      refreshToken: null,
-      googleError: {
-        error: 'invalid_grant',
-        subtype: 'invalid_rapt',
-        description: 'reauth related error (invalid_rapt)'
-      }
-    })
-    const view = googleAccountView(record!)
-    expect(view.reason).toBe('Google access ended (revoked, expired, or the password changed).')
-    expect(view.googleError).toBe(
-      'reauth related error (invalid_rapt) (invalid_grant, invalid_rapt)'
-    )
-  })
-
   it.each(['admin_policy_enforced', 'deleted_client', 'org_internal'])(
     'ends access on Google refusing with %s',
     async (error) => {

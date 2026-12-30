@@ -56,6 +56,11 @@ export function GeneralConfirmationsSection({
       checked: !settings.skipDeleteArtifactConfirm,
       onChange: () =>
         updateSettings({ skipDeleteArtifactConfirm: !settings.skipDeleteArtifactConfirm })
+    },
+    {
+      ...entries.phone,
+      checked: !settings.skipRemovePhoneConfirm,
+      onChange: () => updateSettings({ skipRemovePhoneConfirm: !settings.skipRemovePhoneConfirm })
     }
   ].filter((row) => matchesSettingsSearch(query, row))
   if (rows.length === 0) {

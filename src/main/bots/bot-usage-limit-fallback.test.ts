@@ -98,7 +98,7 @@ describe('BotSchema and applyBotUpdates fallbackAgents', () => {
   })
 
   it('drops malformed fallbackAgents instead of failing BotSchema parse', () => {
-    const bot = makeBot({ fallbackAgents: ['not-an-agent'] })
+    const bot = makeBot({ fallbackAgents: ['not an agent!'] })
     expect(bot.fallbackAgents).toBeUndefined()
   })
 
@@ -116,7 +116,7 @@ describe('BotSchema and applyBotUpdates fallbackAgents', () => {
       'claude (claude-opus-5-5)'
     )
     expect(formatBotFallbackEntry('codex')).toBe('codex')
-    expect(() => parseBotFallbackSpec('unknown:m')).toThrow(/Invalid fallback agent/)
+    expect(() => parseBotFallbackSpec('9unknown:m')).toThrow(/Invalid fallback agent/)
   })
 })
 
@@ -164,6 +164,7 @@ describe('formatBotChats runtime metadata', () => {
           }
         ]
       },
+      undefined,
       10_000
     )
     expect(output).toContain('[claude · claude-sonnet-4-5 · work]')

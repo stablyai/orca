@@ -76,8 +76,12 @@ export const jiraApi = {
   }): Promise<{ ok: true; id: string } | { ok: false; error: string }> =>
     ipcRenderer.invoke('jira:addIssueComment', args),
 
-  issueComments: (args: { key: string; siteId?: string; mediaFormat?: JiraMediaFormat }) =>
-    ipcRenderer.invoke('jira:issueComments', args),
+  issueComments: (args: {
+    key: string
+    siteId?: string
+    strict?: boolean
+    mediaFormat?: JiraMediaFormat
+  }) => ipcRenderer.invoke('jira:issueComments', args),
 
   listProjects: (args?: { siteId?: string }) => ipcRenderer.invoke('jira:listProjects', args),
 

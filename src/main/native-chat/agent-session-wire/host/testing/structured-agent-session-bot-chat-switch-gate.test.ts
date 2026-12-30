@@ -125,7 +125,7 @@ describe('bot chat provider switch before general release', () => {
     expect(queuedNow.map((card) => card.targetAgent)).toEqual(['codex', 'codex'])
     const sendAll = () => {
       const batch = { revision, messageIds }
-      return current.host.queuedMessagesSendAll(QUEUED_RIG_CALLER, {
+      return current.host.queued.queuedMessagesSendAll(QUEUED_RIG_CALLER, {
         envelope: {
           ...current.envelope(
             { batch },
@@ -152,7 +152,10 @@ describe('bot chat provider switch before general release', () => {
     expect(await stageTarget(current, { agent: 'codex' })).toMatchObject({ ok: true })
 
     expect(
-      await current.host.switchChatProvider(SESSION, { provider: 'claude', model: 'opus' })
+      await current.host.mutations.switchChatProvider(SESSION, {
+        provider: 'claude',
+        model: 'opus'
+      })
     ).toMatchObject({ ok: true })
     expect(current.store.getRecord(SESSION)?.stagedTargetSelection).toBeUndefined()
 
@@ -161,7 +164,9 @@ describe('bot chat provider switch before general release', () => {
     expect(current.store.getRecord(SESSION)?.stagedTargetSelection).toMatchObject({
       agent: 'opencode'
     })
-    expect(await current.host.switchChatProvider(SESSION, { provider: 'codex' })).toMatchObject({
+    expect(
+      await current.host.mutations.switchChatProvider(SESSION, { provider: 'codex' })
+    ).toMatchObject({
       ok: true
     })
     expect(current.store.getRecord(SESSION)?.provider).toBe('codex')

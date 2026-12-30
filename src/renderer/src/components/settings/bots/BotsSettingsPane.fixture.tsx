@@ -5,7 +5,7 @@ import type { GlobalSettings } from '../../../../../shared/settings/global-setti
 import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { ConfirmationDialogProvider } from '../../dismiss/confirmation/confirmation-dialog'
-import { LOCAL_SETTINGS_HOST_SCOPE } from '../host-scope/settings-host-scope'
+import { LOCAL_SETTINGS_HOST_SCOPE } from '@/runtime/hosts/selection/settings-host-scope'
 import { SettingsSection } from '../section-layout/SettingsSection'
 import { BotsSettingsPane } from './BotsSettingsPane'
 
@@ -28,7 +28,7 @@ function Pane(): React.JSX.Element | null {
         <BotsSettingsPane
           settings={settings}
           updateSettings={updateSettings}
-          updateCleanupSettings={updateSettings}
+          updateSettingsOrThrow={updateSettings}
           cleanupHostScope={LOCAL_SETTINGS_HOST_SCOPE}
         />
       </SettingsSection>

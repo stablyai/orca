@@ -49,3 +49,60 @@ export function createBrowserPasswordElementTokens<
     }
   }
 }
+
+/** Deduplicated weak set of connected elements with bounded dead-ref pruning. */
+export type BrowserPasswordWeakElementSet<T extends Element> = {
+  add: (element: T) => void
+  delete: (element: T) => void
+  hasMatching: (predicate: (element: T) => boolean) => boolean
+}
+
+export function createBrowserPasswordWeakElementSet<
+  T extends Element
+>(): BrowserPasswordWeakElementSet<T> {
+  const refs = new Set<WeakRef<T>>()
+  const refByElement = new WeakMap<T, WeakRef<T>>()
+
+  const prune = (): void => {
+    for (const ref of refs) {
+      const element = ref.deref()
+      if (!element || !element.isConnected) {
+        refs.delete(ref)
+        if (element) {
+          refByElement.delete(element)
+        }
+      }
+    }
+  }
+
+  return {
+    add(element) {
+      if (!element.isConnected || refByElement.has(element)) {
+        return
+      }
+      if (refs.size >= PRUNE_THRESHOLD) {
+        prune()
+      }
+      const ref = new WeakRef(element)
+      refs.add(ref)
+      refByElement.set(element, ref)
+    },
+    delete(element) {
+      const ref = refByElement.get(element)
+      if (ref) {
+        refs.delete(ref)
+        refByElement.delete(element)
+      }
+    },
+    hasMatching(predicate) {
+      prune()
+      for (const ref of refs) {
+        const element = ref.deref()
+        if (element && predicate(element)) {
+          return true
+        }
+      }
+      return false
+    }
+  }
+}

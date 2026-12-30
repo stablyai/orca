@@ -10,10 +10,16 @@ import {
   resolveRecordOwner,
   resolveSourceCopy
 } from '@/lib/workspace/ownership/workspace-copy-owner'
-import { findIndexedWorktreeRows } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
+import {
+  findIndexedDetectedWorktrees,
+  findIndexedWorktreeRows
+} from '@/lib/workspace/ownership/worktree-runtime-owner-index'
 import { getRepoIdFromWorktreeId } from '../../../../../shared/worktree/id'
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
-import { selectWorktreesByRepo } from '../../workspaces/catalog/workspace-record-fields'
+import {
+  selectDetectedWorktreesByRepo,
+  selectWorktreesByRepo
+} from '../../workspaces/catalog/workspace-record-fields'
 
 const EMPTY_DIFF_COMMENTS = Object.freeze([]) as unknown as DiffComment[]
 export { EMPTY_DIFF_COMMENTS }
@@ -37,22 +43,49 @@ export const DIFF_COMMENT_OWNER_INPUTS = [
 export type DiffCommentSelectorState = Pick<AppState, 'worktreesByRepo'> &
   Partial<Pick<AppState, (typeof DIFF_COMMENT_OWNER_INPUTS)[number]>>
 
-/** The listed rows of one copy (each resolved by the shared record rule); duplicates share notes, the last winning as in the id index. */
+/** Whether a row belongs to one copy, resolved by the shared record rule. */
+function isRowOfCopy(
+  state: DiffCommentSelectorState,
+  authority: HostAuthority
+): (row: Worktree) => boolean {
+  const key = authorityKey(authority)
+  return (row) => {
+    const own = resolveRecordOwner(state, row)
+    return own.kind === 'resolved' && authorityKey(own.owner) === key
+  }
+}
+
+export function findListedCopyRows(
+  state: DiffCommentSelectorState,
+  worktreeId: string,
+  authority: HostAuthority
+): Worktree[] {
+  return findIndexedWorktreeRows(
+    selectWorktreesByRepo(state),
+    getRepoIdFromWorktreeId(worktreeId),
+    worktreeId
+  ).filter(isRowOfCopy(state, authority))
+}
+
+export function findDetectedCopyRows(
+  state: DiffCommentSelectorState,
+  worktreeId: string,
+  authority: HostAuthority
+): Worktree[] {
+  const repoId = getRepoIdFromWorktreeId(worktreeId)
+  return findIndexedDetectedWorktrees(selectDetectedWorktreesByRepo(state), worktreeId)
+    .filter((row) => row.repoId === repoId)
+    .filter(isRowOfCopy(state, authority))
+}
+
+/** The rows a copy's notes are read from: a checkout Orca hides is only a detected row. Duplicates share notes, the last winning as in the id index. */
 export function findCopyRows(
   state: DiffCommentSelectorState,
   worktreeId: string,
   authority: HostAuthority
 ): Worktree[] {
-  const key = authorityKey(authority)
-  const rows = findIndexedWorktreeRows(
-    selectWorktreesByRepo(state),
-    getRepoIdFromWorktreeId(worktreeId),
-    worktreeId
-  )
-  return rows.filter((row) => {
-    const own = resolveRecordOwner(state, row)
-    return own.kind === 'resolved' && authorityKey(own.owner) === key
-  })
+  const listed = findListedCopyRows(state, worktreeId, authority)
+  return listed.length > 0 ? listed : findDetectedCopyRows(state, worktreeId, authority)
 }
 
 /** Notes of the copy's rows; undefined while it is not listed. */

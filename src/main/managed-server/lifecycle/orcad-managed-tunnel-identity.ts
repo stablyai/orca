@@ -21,6 +21,7 @@ import { tunneledOrcadPairingCode } from './orcad-tunneled-pairing'
 import { OrcadManagedPairingRepairFailedError } from './orcad-managed-pairing-repair-failure'
 import { quotePosixShellUnlessPlain } from '../../../shared/shell/launch/shell-argument-quoting'
 import { RUNTIME_SERVER_REPLACED_STATUS_CODE } from '../../../shared/remote-runtime/host-status/runtime-host-status'
+import { errorMessage } from '../../../shared/errors/error-message'
 
 /** Unreachable proves no identity; unpaired is a refusal sealed by the pinned server key. */
 export type OrcadTunnelIdentity =
@@ -159,7 +160,7 @@ export function orcadIdentityRefusal(
 const FOREIGN_CLOSE_CODES = new Set([4001, 4003])
 
 export function classifyOrcadTunnelIdentityFailure(error: unknown): OrcadTunnelIdentity {
-  const detail = error instanceof Error ? error.message : String(error)
+  const detail = errorMessage(error)
   // Only sealed access-grant refusals prove the pinned server answered.
   if (
     error instanceof RemoteRuntimeClientError &&

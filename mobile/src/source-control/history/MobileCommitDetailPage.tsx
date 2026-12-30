@@ -51,7 +51,7 @@ type Props = {
   onOpenFile?: (filePath: string) => void
 }
 
-/** Keys the tap opening a commit notes for its files and web-link reads (E9). */
+/** Keys the tap opening a commit notes, so its files and web-link reads may start a stopped WSL distro. */
 export const commitFilesOpenKey = (worktreeId: string, sha: string) =>
   userOpenKey('git-commit-files', worktreeId, sha)
 export const commitUrlOpenKey = (worktreeId: string, sha: string) =>

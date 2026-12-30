@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
-import type { NewTabAgentMenuModel } from '../../agent/launch-menu/new-tab-agent-menu-model'
+import type { NewTabAgentMenuModel } from '@/lib/agent-session/launch/new-tab/new-tab-agent-menu-model'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { SourceControlTextActionId } from '../../../../../shared/source-control/ai/recipes/source-control-ai-actions'

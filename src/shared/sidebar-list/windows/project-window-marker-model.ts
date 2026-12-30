@@ -170,7 +170,7 @@ function isProjectGroupContainerHeader(row: HostSectionRow): row is GroupHeaderR
   return row.type === 'header' && row.projectGroup !== undefined && row.repo === undefined
 }
 
-/** Drop project-group headers left with no visible descendants after W23 filtering hides popped-out projects. */
+/** Drop project-group headers left with no visible descendants after project-window filtering hides popped-out projects. */
 export function pruneEmptyProjectGroupHeaders(
   rows: HostSectionRow[],
   collapsedGroups?: ReadonlySet<string>

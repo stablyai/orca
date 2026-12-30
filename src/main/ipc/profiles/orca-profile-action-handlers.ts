@@ -1,4 +1,3 @@
-import { ipcMain } from 'electron'
 import type { Store } from '../../persistence/loading-store/store'
 import type {
   CreateLocalOrcaProfileArgs,
@@ -16,6 +15,7 @@ import type {
   ConnectCurrentOrcaProfileResult,
   SelectOrcaProfileOrgArgs,
   SelectOrcaProfileOrgResult,
+  SignOutCurrentOrcaProfileArgs,
   SignOutCurrentOrcaProfileResult
 } from '../../../shared/orca-profiles/orca-profiles'
 import {
@@ -41,11 +41,12 @@ import {
 import { cancelOrcaCloudSignIn } from '../../orca-profiles/cloud-auth/profile-cloud-sign-in-progress'
 import { isSignInRequiredByManagedPolicy } from '../../orca-profiles/managed-policy/managed-policy-state'
 import { profileIdFromArgs } from './orca-profile-id-arg'
-import { scheduleProfileRelaunch } from './orca-profile-relaunch'
+import type { scheduleProfileRelaunch } from './orca-profile-relaunch'
 import { transferProjectArgsFromUnknown } from './orca-profile-project-transfer-args'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 
 export type RegisterOrcaProfileHandlersOptions = {
+  scheduleProfileRelaunch: typeof scheduleProfileRelaunch
   onBeforeRelaunch?: () => void | Promise<void>
   onRelaunchCommitted?: () => void
 }
@@ -92,6 +93,23 @@ function orgIdFromUnknown(args: unknown): string {
   return orgId
 }
 
+function signOutArgsFromUnknown(args: unknown): SignOutCurrentOrcaProfileArgs | undefined {
+  if (args === undefined) {
+    return undefined
+  }
+  // A malformed account must not widen into signing out whoever is linked.
+  if (
+    typeof args !== 'object' ||
+    args === null ||
+    !('expectedUserId' in args) ||
+    typeof args.expectedUserId !== 'string' ||
+    !args.expectedUserId
+  ) {
+    throw new Error('invalid_orca_profile_sign_out')
+  }
+  return { expectedUserId: args.expectedUserId }
+}
+
 function createCloudLinkedProfileArgsFromUnknown(args: unknown): CreateCloudLinkedOrcaProfileArgs {
   if (!args || typeof args !== 'object') {
     return {}
@@ -123,12 +141,16 @@ async function runBeforeProfileRelaunch(
 export function registerOrcaProfileActionHandlers(
   store: Store,
   orcaAccount: OrcaAccountService,
-  options: RegisterOrcaProfileHandlersOptions = {},
-  ipc: IpcHandleRegistrar = ipcMain
+  options: RegisterOrcaProfileHandlersOptions,
+  ipc: IpcHandleRegistrar
 ): void {
+  const { scheduleProfileRelaunch } = options
   function initializeProfile(id: string): Promise<void> {
     const settings = store.getSettings()
-    return initializeNewOrcaProfileState(id, settings.telemetry, getProfileUserDataPath(), settings)
+    return initializeNewOrcaProfileState(id, settings.telemetry, getProfileUserDataPath(), {
+      ...settings,
+      groupBy: store.getUI().groupBy
+    })
   }
 
   ipc.handle(
@@ -224,12 +246,6 @@ export function registerOrcaProfileActionHandlers(
       )
   )
 
-  ipc.handle('orcaProfiles:connectCurrent', (): Promise<ConnectCurrentOrcaProfileResult> =>
-    orcaAccount.connect()
-  )
-
-  ipc.handle('orcaProfiles:cancelSignIn', (): void => cancelOrcaCloudSignIn())
-
   ipc.handle(
     'orcaProfiles:createCloudLinked',
     async (
@@ -241,13 +257,26 @@ export function registerOrcaProfileActionHandlers(
         initializeProfile
       )
   )
+}
+
+export function registerOrcaAccountActions(
+  orcaAccount: OrcaAccountService,
+  ipc: IpcHandleRegistrar
+): void {
+  ipc.handle('orcaProfiles:connectCurrent', (): Promise<ConnectCurrentOrcaProfileResult> =>
+    orcaAccount.connect()
+  )
+
+  ipc.handle('orcaProfiles:cancelSignIn', (): void => cancelOrcaCloudSignIn())
 
   ipc.handle('orcaProfiles:refreshAuth', (): Promise<RefreshCurrentOrcaProfileAuthResult> =>
     orcaAccount.refreshAuth()
   )
 
-  ipc.handle('orcaProfiles:signOutCurrent', (): Promise<SignOutCurrentOrcaProfileResult> =>
-    orcaAccount.signOut()
+  ipc.handle(
+    'orcaProfiles:signOutCurrent',
+    async (_event, rawArgs?: unknown): Promise<SignOutCurrentOrcaProfileResult> =>
+      orcaAccount.signOut(signOutArgsFromUnknown(rawArgs))
   )
 
   ipc.handle(

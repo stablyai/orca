@@ -14,11 +14,12 @@ import type { useNativeChatTranscriptLifecycle } from '../../session/terminal/re
 import {
   hasMoreNativeChatHistory,
   NATIVE_CHAT_PAGE,
+  nativeChatHeldRowCount,
   nativeChatHistoryCursor,
   nativeChatLiveTailJoinsBase,
   nextNativeChatLimit,
   type NativeChatOlderPageResult
-} from './native-chat-pagination'
+} from '@/runtime/native-chat/session-read/native-chat-pagination'
 
 const USER_PAGING = { wakeWslDistro: true } as const
 
@@ -87,10 +88,12 @@ export function useNativeChatOlderHistory({
     if (!latestEnabled.current || !sessionId || read.phase !== 'ready') {
       return Promise.resolve('unchanged')
     }
-    const nextLimit = nextNativeChatLimit(limitRef.current)
+    // A reread starts from the end, so it must reach past every held row to add older ones.
+    const nextLimit = nextNativeChatLimit(
+      Math.max(limitRef.current, nativeChatHeldRowCount(read.messages, liveTailRef.current.list))
+    )
     const requestEpoch = transcriptEpochRef.current
     const lifecycleRevision = transcriptLifecycleControl.revision()
-    const loadedCount = read.messages.length
     const isCurrent = (): boolean =>
       latestEnabled.current &&
       latestSessionId.current === sessionId &&
@@ -109,13 +112,20 @@ export function useNativeChatOlderHistory({
             return 'failed'
           }
           limitRef.current = nextLimit
+          const held = heldRef.current.phase === 'ready' ? heldRef.current.messages : []
+          const oldest = held[0] ?? liveTailRef.current.list[0]
+          const more = hasMoreNativeChatHistory(result.messages.length, nextLimit)
+          // Hosts cap a read, so it can end short of the held rows; replacing them would drop the oldest.
+          if (oldest && result.messages.findIndex((row) => row.id === oldest.id) <= 0) {
+            setHasMore(more)
+            return more ? 'unchanged' : 'exhausted'
+          }
           // Replace the ordered base tail to prepend history; preserve separate live appends.
           heldRef.current = { phase: 'ready', messages: result.messages }
           setRead(heldRef.current)
           transcriptLifecycleControl.replaceFromPagination(result.lifecycle, lifecycleRevision)
-          const more = hasMoreNativeChatHistory(result.messages.length, nextLimit)
           setHasMore(more)
-          return result.messages.length > loadedCount ? 'applied' : more ? 'unchanged' : 'exhausted'
+          return result.messages.length > 0 ? 'applied' : more ? 'unchanged' : 'exhausted'
         })
 
     // Reads one page strictly before the oldest held row, so cost stays flat with depth.

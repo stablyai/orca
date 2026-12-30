@@ -30,6 +30,10 @@ it.each<[source: string, math: string[]]>([
   ['The storm caused $70 billion in damage, and the radio cost $300 at retail.', []],
   ['It costs $5 and $x = 2$', ['x = 2']],
   ['$HOME and $PATH', []],
+  // CJK text runs into the next variable or price without a space.
+  ['把$name改成$title，再检查“$user”和“$pass”。変数${name}を${title}に。$user와$pass를 확인', []],
+  ['每月100$到200$左右。', []],
+  ['共$n$个，速度$v$等于$距离/时间$。每月$5，公式$x+1$', ['n', 'v', '距离/时间', 'x+1']],
   ['$ x$ and $x $', []],
   ['Spend $5 on `code` and $10', []],
   ['$$x$ rest', []],
@@ -38,7 +42,12 @@ it.each<[source: string, math: string[]]>([
   [
     String.raw`max KKT $4.3 \times 10^{-8}$ mol/L, genuine ~$180/t upside`,
     [String.raw`4.3 \times 10^{-8}`]
-  ]
+  ],
+  [
+    'Ví dụ: đơn 100$, khách trả toàn bộ bằng thẻ, không dùng credit. Admin tạo credit memo hoàn 100$.',
+    []
+  ],
+  [String.raw`3$\pi$, 4$\pi$`, [String.raw`\pi`, String.raw`\pi`]]
 ])('%j', (source, math) => {
   expect(openAndSave(source)).toEqual({ math, saved: source })
 })

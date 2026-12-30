@@ -4,6 +4,8 @@ import { installProviderAccountCatalogWarmup } from '../../providers/accounts/pr
 import { createDesktopCodexSessionMigration } from '../../codex/history/backfill/desktop-codex-session-migration'
 import { KeybindingService } from '../../keybindings/keybinding-service'
 import { getUnavailableKeybindingActionIds } from '../../../shared/keybindings/keybinding-feature-gates'
+import { hiddenKeybindingActionIds } from '../../../shared/keybindings/hidden-actions'
+import { resolveHostAgentBaseEnvironment } from '../../runtime/agent-session/environment/structured-agent-shell-environment'
 import { createProviderAccountServices } from '../../providers/accounts/provider-account-services'
 import {
   hasOpenCodeGoApiKey,
@@ -43,6 +45,7 @@ export async function initializeMainProcessAccountServices(
     isQuitting
   )
   const services = createProviderAccountServices(store, {
+    resolveBaseEnvironment: () => resolveHostAgentBaseEnvironment(store.getSettings()),
     codexAccountLifecycle: { onHostSystemDefaultSelected: core.codexSessionMigration.requestRun },
     setClaudeStatusLineListener: (listener) =>
       agentHookServer.setClaudeStatusLineListener(listener),
@@ -67,7 +70,7 @@ export async function initializeMainProcessAccountServices(
   core.claudeAccounts = services.claudeAccounts
   core.orcaAccount = createDesktopOrcaAccountService(openExternal)
   const orcaAccount = core.orcaAccount
-  // A paired client may sign this host in too (D3); the desktop keeps its own window sign-in.
+  // A paired client may sign this host in too; the desktop keeps its own window sign-in.
   installOrcaServerSignIn(async () => {
     const { OrcaServerSignIn } = await import('../../orca-profiles/orca-server-sign-in')
     return new OrcaServerSignIn({ account: orcaAccount })
@@ -80,7 +83,7 @@ export async function initializeMainProcessAccountServices(
   // Defer shared-home migration; compatibility launches re-arm non-destructive scans for new rollouts (#4444, #8612, #12480).
   core.codexSessionMigration.scheduleInitialRun()
   installProviderAccountCatalogWarmup(store)
-  await store.migrateLegacyOpenCodeGoApiKey({
+  await store.parts.preferences.migrateLegacyOpenCodeGoApiKey({
     has: hasOpenCodeGoApiKey,
     read: readOpenCodeGoApiKey,
     save: saveOpenCodeGoApiKey
@@ -95,7 +98,8 @@ export async function initializeMainProcessAccountServices(
         : store.getSettings().nonMacSearchKeybindingSeed) === 'legacy',
     getFloatingWorkspaceShortcutsActive: () =>
       areFloatingWorkspaceShortcutsActive(store.getSettings()),
-    getUnavailableActionIds: () => getUnavailableKeybindingActionIds(store.getSettings())
+    getUnavailableActionIds: () => getUnavailableKeybindingActionIds(store.getSettings()),
+    getHiddenActionIds: () => hiddenKeybindingActionIds(store.getSettings())
   })
   // Map first, then the predicate committed with it, so guests never pair a stale map with it.
   whenBrowserHubLoaded(({ browserManager }) =>

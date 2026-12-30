@@ -15,6 +15,8 @@ export type PairingDeviceSummary = {
   scope: DeviceScope
   pairedAt: number
   lastSeenAt: number | null
+  /** A phone signed in to this host's Orca account: revoking it signs it out of Orca too. */
+  signedIn?: true
 }
 
 export type PairingListDevicesResult = { devices: PairingDeviceSummary[] }

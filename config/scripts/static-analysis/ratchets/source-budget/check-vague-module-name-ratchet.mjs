@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
+import { isVendoredSource } from '../../repository-layout/vendored-source.mjs'
 import { runEntryRatchet } from '../../ratchet-baseline/ratchet-baseline.mjs'
 
 // Names like `helpers`, `misc` or `terminal-utils` say nothing about their contents and become dumping
@@ -18,7 +19,7 @@ const VAGUE_CAMEL_SEGMENT =
   /(?:^|[A-Za-z0-9])(?:Helpers|Utils?|Misc)(?:[A-Z_.-]|$)|(?:^|[-_.])(?:helpers|utils?|misc)[A-Z]/
 
 export function vagueModuleEntry(file) {
-  if (!SOURCE_FILE.test(file)) {
+  if (!SOURCE_FILE.test(file) || isVendoredSource(file)) {
     return null
   }
   const segments = file.split('/')

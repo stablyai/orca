@@ -1,8 +1,10 @@
+import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
 import type { WorktreeLineage } from '../../../../../../shared/worktree/lineage-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import {
   getCyclicProjectedWorktreeLineageIds,
-  getLineageRenderInfo
+  getLineageRenderInfo,
+  type SidebarLineageParentIdentities
 } from '../../../../../../shared/sidebar-list/lineage/worktree-lineage-projection'
 
 type ParentEligibilityArgs = {
@@ -10,6 +12,7 @@ type ParentEligibilityArgs = {
   candidateParent: Worktree
   lineageById: Record<string, WorktreeLineage>
   worktreeMap: ReadonlyMap<string, Worktree>
+  parentIdentities?: SidebarLineageParentIdentities
   cyclicLineageIds?: ReadonlySet<string>
 }
 
@@ -18,6 +21,7 @@ export function canAssignWorktreeParent({
   candidateParent,
   lineageById,
   worktreeMap,
+  parentIdentities,
   cyclicLineageIds: precomputedCyclicLineageIds
 }: ParentEligibilityArgs): boolean {
   if (child.id === candidateParent.id) {
@@ -26,9 +30,19 @@ export function canAssignWorktreeParent({
 
   const cyclicLineageIds =
     precomputedCyclicLineageIds ?? getCyclicProjectedWorktreeLineageIds(lineageById, worktreeMap)
-  const childLineage = getLineageRenderInfo(child, lineageById, worktreeMap, cyclicLineageIds)
-  if (childLineage.state === 'valid' && childLineage.parent.id === candidateParent.id) {
-    return false
+  // A second drop can move back to the saved parent while the first is still pending.
+  if (parentIdentities) {
+    if (
+      parentIdentities.get(getWorktreeHostIdentity(child)) ===
+      getWorktreeHostIdentity(candidateParent)
+    ) {
+      return false
+    }
+  } else {
+    const childLineage = getLineageRenderInfo(child, lineageById, worktreeMap, cyclicLineageIds)
+    if (childLineage.state === 'valid' && childLineage.parent.id === candidateParent.id) {
+      return false
+    }
   }
 
   let current: Worktree | undefined = candidateParent

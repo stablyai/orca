@@ -1,8 +1,8 @@
 import {
   isBrowserSitePermissionDecision,
   type BrowserSitePermission
-} from '../../../../shared/browser/site-settings/browser-site-permission'
-import { isEligibleLocalCertificateHost } from '../../../../shared/browser/navigation/browser-url'
+} from '#shared/browser/site-settings/browser-site-permission'
+import { isEligibleLocalCertificateHost } from '#shared/browser/navigation/browser-url'
 import { browserManager } from '../../guest-lifecycle/manager/browser-manager'
 import {
   browserSitePermissionOrigin,

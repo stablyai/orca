@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState } from 'react'
 import { callBotRpc, type BotRef } from '@/lib/bot-hosts'
-import { setNativeChatComposerTargetSelection } from '../../../drafts/native-chat-composer-draft-store'
+import { setNativeChatComposerTargetSelection } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 
 type ApplyingSwitch = { scopeKey: string; agent: string }
 

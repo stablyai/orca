@@ -10,7 +10,6 @@ import { hasAwakeStructuredChat } from '@/store/slices/agent-status/structured-s
 import { AgentStateDot } from '@/components/agent/status/AgentStateDot'
 import { StateIndicatorTooltip } from '@/components/agent/status/StateIndicatorTooltip'
 import StatusIndicator from '@/components/sidebar/workspace-card/surface/StatusIndicator'
-import '@/components/sidebar/workspace-card/activity/worktree-card-empty-inputs'
 import { FilledBellIcon } from '@/components/sidebar/workspace-card/identity/worktree-card-glyphs'
 import {
   buildExplicitEntriesByTabId,

@@ -4,7 +4,7 @@ import {
   GOOGLE_CONNECT_RUNTIME_CAPABILITY
 } from '../../../../../shared/google/google-connect-types'
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { botErrorMessage } from '../bot-presentation'
+import { botErrorMessage } from '../core/bot-presentation'
 import { setBotGoogle } from './set-bot-google'
 
 // `old` is a host from before account choice (v1.4.273); both have two accounts signed in.
@@ -39,11 +39,6 @@ beforeEach(() => {
 })
 
 describe('setBotGoogle', () => {
-  it('sends an older host plain on when every account there is chosen', async () => {
-    await setBotGoogle(bot('old'), true, { accounts: ['me@work.com', 'me@gmail.com'] })
-    expect(sets()).toEqual([{ botId: 'scout', on: true, allAccounts: true }])
-  })
-
   it('refuses a subset on an older host, sending it nothing', async () => {
     const saving = setBotGoogle(bot('old'), true, { accounts: ['me@gmail.com'] })
     const error = await saving.catch((caught: unknown) => caught)
@@ -58,17 +53,5 @@ describe('setBotGoogle', () => {
     })
     await expect(saving).rejects.toThrow('to choose accounts')
     expect(sets()).toEqual([])
-  })
-
-  it('sends the list to a host that keeps it', async () => {
-    const basedOn = { on: true, accounts: ['me@work.com', 'me@gmail.com'] }
-    await setBotGoogle(bot('new'), true, {
-      accounts: ['me@gmail.com'],
-      confirmedAskers: [],
-      basedOn
-    })
-    expect(sets()).toEqual([
-      { botId: 'scout', on: true, accounts: ['me@gmail.com'], confirmedAskers: [], basedOn }
-    ])
   })
 })

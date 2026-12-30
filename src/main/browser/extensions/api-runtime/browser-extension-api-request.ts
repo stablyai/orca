@@ -1,10 +1,10 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
-import type { BrowserExtensionInvokeResult } from '../../../../shared/browser/extensions/browser-extension-channels'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import type { BrowserExtensionInvokeResult } from '#shared/browser/extensions/browser-extension-channels'
 import {
   getChromeExtensionOrigin,
   parseChromeExtensionUrl
-} from '../../../../shared/browser/extensions/browser-extension-url'
+} from '#shared/browser/extensions/browser-extension-url'
 import {
   BrowserExtensionApiError,
   ensureBrowserExtensionNamespacesRegistered,

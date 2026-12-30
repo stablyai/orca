@@ -4,16 +4,16 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useNativeChatHarnessSwitch } from './use-native-chat-harness-switch'
 import { AGENT_SESSION_SWITCH_PROVIDER_CAPABILITY } from '../../../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import { BOTS_CHAT_SET_AGENT_RUNTIME_CAPABILITY } from '../../../../../../../shared/bot-runtime-capabilities'
-import { clearDraftMemoryForTests } from '../../../drafts/native-chat-composer-draft-memory'
+import { clearDraftMemoryForTests } from '@/store/native-chat/drafts/native-chat-composer-draft-memory'
 import {
   createMemoryNativeChatComposerDraftStorage,
   setNativeChatComposerDraftStorageForTests
-} from '../../../drafts/native-chat-composer-draft-storage'
-import { resetNativeChatComposerDraftPersistenceForTests } from '../../../drafts/native-chat-composer-draft-persistence'
+} from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
+import { resetNativeChatComposerDraftPersistenceForTests } from '@/store/native-chat/drafts/native-chat-composer-draft-persistence'
 import {
   hydrateNativeChatComposerDrafts,
   resetNativeChatComposerDraftLoadForTests
-} from '../../../drafts/native-chat-composer-draft-load'
+} from '@/store/native-chat/drafts/native-chat-composer-draft-load'
 
 const { callSession, callBot, hostCapabilities } = vi.hoisted(() => ({
   hostCapabilities: new Map<string, string>(),

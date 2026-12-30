@@ -7,14 +7,15 @@ import { locateTerminalTab } from '@/store/terminals/ownership/terminal-tab-loca
 import { resolveTerminalHostOwnership } from '@/lib/workspace/ownership/terminal-worktree-route'
 import { parseRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { getRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
-import type { TerminalPaneBindingController } from '../ownership/use-terminal-pane-layout-bindings'
+import type { TerminalPaneGroups } from '../../controller/terminal-pane-groups'
 
 export function capturePendingTerminalPaneClose(
-  controller: Pick<TerminalPaneBindingController, 'managerRef' | 'paneTransportsRef' | 'tabId'>,
+  { tabSurface, paneHost }: Pick<TerminalPaneGroups, 'tabSurface' | 'paneHost'>,
   paneId: number,
   getState: () => AppState
 ): { ptyId: string; isCurrent: () => boolean } | undefined {
-  const { managerRef, paneTransportsRef, tabId } = controller
+  const { tabId } = tabSurface
+  const { managerRef, paneTransportsRef } = paneHost
   const manager = managerRef.current
   const transport = paneTransportsRef.current.get(paneId)
   const leafId = manager?.getLeafId(paneId)

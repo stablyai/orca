@@ -1,4 +1,4 @@
-// Compare the server’s authoritative workspace layout to the tree its paired desktop actually draws (H5b, H5c).
+// Compare the server’s authoritative workspace layout to the tree its paired desktop actually draws.
 import type { Page } from '@stablyai/playwright-test'
 import { pairedRuntimeConnectionFromOffer } from '../../../src/shared/remote-runtime/pairing/paired-runtime-connection'
 import { decodePairingOffer } from '../../../src/shared/remote-runtime/pairing/pairing'
@@ -10,7 +10,7 @@ import { readWorkspaceLayoutStreamFrame } from '../../../src/shared/workspace-la
 import { expect } from './orca-app'
 import type { HeadlessPairedRuntimeHost } from './headless-paired-runtime-host'
 import type { PairedElectronClient } from './paired-electron-client'
-import { leafIdsInOrder } from './workspace-layout-oracle-model'
+import { leafIdsInOrder } from '../../e2e/layout/workspace-oracle/workspace-layout-oracle-model'
 
 /** Groups in order, each tab in tab order with its pane ids in tree order. */
 export type Tree = { id: string; tabs: { id: string; kind: string; panes: string[] }[] }[]

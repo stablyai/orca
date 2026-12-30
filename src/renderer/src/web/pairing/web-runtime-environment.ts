@@ -2,6 +2,7 @@ import {
   pairedRuntimeConnectionFromOffer,
   type PairedRuntimeConnection
 } from '../../../../shared/remote-runtime/pairing/paired-runtime-connection'
+import { LAST_USED_PERSIST_INTERVAL_MS } from '../../../../shared/remote-runtime/host-store/runtime-environment-used-throttle'
 import type { PublicKnownRuntimeEnvironment } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import {
   RuntimeHostDescriptorSchema,
@@ -221,12 +222,22 @@ export function updateStoredEnvironmentRuntimeId(
   runtimeId: string | null,
   pairedDeviceId?: string
 ): StoredWebRuntimeEnvironment {
+  const now = Date.now()
+  if (
+    runtimeId === environment.runtimeId &&
+    (!pairedDeviceId || pairedDeviceId === environment.pairedDeviceId) &&
+    environment.lastUsedAt != null &&
+    now >= environment.lastUsedAt &&
+    now - environment.lastUsedAt < LAST_USED_PERSIST_INTERVAL_MS
+  ) {
+    return environment
+  }
   const next = {
     ...environment,
     runtimeId,
     ...(pairedDeviceId ? { pairedDeviceId } : {}),
-    updatedAt: Date.now(),
-    lastUsedAt: Date.now()
+    updatedAt: now,
+    lastUsedAt: now
   }
   saveStoredWebRuntimeEnvironment(next)
   return next

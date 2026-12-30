@@ -1,0 +1,86 @@
+/** Sorts a WSL host's setup or connect failure into a fixed reason by error type and code, never by text. */
+import type { WslHostFailureReason } from '#shared/remote-runtime/wsl-hosts/wsl-host-failure-reason'
+import { sshFailureChain } from '../../managed-server/install/orcad-remote-context'
+import { hostServerFailureCode } from '../../ssh/host-server/ssh-host-server-connect-events'
+import { isSshCommandExitError } from '../../ssh/remote-exec/remote-exec-command'
+import {
+  WslDistroNotRegisteredError,
+  WslDistroVersion1Error
+} from '../discovery/wsl-distro-unsupported'
+import { isWslHostFailureExitCode } from '../execution/wsl-process-failure'
+import { notedWslHostFailure } from './wsl-host-failure-note'
+
+const BY_NAME = new Map<string, WslHostFailureReason>([
+  ['WslDistroNotRunningError', 'distro_stopped'],
+  ['WslDistroConfirmedStoppedError', 'distro_stopped'],
+  ['WslDistroStoppedInSetUpError', 'distro_stopped'],
+  ['WslDistroUnverifiableConnectError', 'wsl_not_ready'],
+  ['WslDistroNotInstalledError', 'distro_missing'],
+  ['WslDistroReplacedError', 'distro_replaced'],
+  ['WslOrcadConnectionSupersededError', 'interrupted'],
+  ['WslOrcadNotInstalledError', 'not_connected'],
+  ['WslOrcadUnrecordedInstanceError', 'leftover_server'],
+  ['WslSetAsideRefusedError', 'leftover_server'],
+  ['WslOrcadIdentityUnverifiedError', 'pairing'],
+  ['WslHostAccountChangedError', 'pairing'],
+  ['WslHostPairedAccountMissingError', 'pairing'],
+  ['OrcadCrashLoopError', 'server_start']
+])
+
+const BY_SERVER_CODE = new Map<string, WslHostFailureReason>([
+  ['node_download_blocked', 'node_download'],
+  ['disk_full', 'disk'],
+  ['timeout', 'connect_timeout'],
+  ['ssh_exec_timeout', 'connect_timeout'],
+  ['contact_lost', 'contact_lost'],
+  ['tunnel_failed', 'contact_lost'],
+  ['install_lock_failed', 'install_locked'],
+  ['readiness_failed', 'server_start'],
+  ['launch_blocked', 'server_start'],
+  ['candidate_launch_failed', 'server_start'],
+  ['pairing_failed', 'pairing'],
+  ['permission_denied', 'permission_denied'],
+  ['cancelled', 'interrupted'],
+  ['remote_command_failed', 'command_failed'],
+  ['unsupported_host', 'distro_unsupported'],
+  ['libc_unidentified', 'distro_unsupported'],
+  ['artifacts_unavailable', 'server_files_missing'],
+  ['runtime_self_test', 'runtime_failed'],
+  ['runtime_missing_library', 'runtime_failed'],
+  ['runtime_noexec', 'runtime_failed'],
+  ['native_preflight', 'runtime_failed'],
+  ['candidate_preflight_failed', 'runtime_failed'],
+  ['candidate_preflight_unanswered', 'runtime_failed']
+])
+
+export function wslHostFailureReason(error: unknown): WslHostFailureReason {
+  const chain = sshFailureChain(error)
+  for (const node of chain) {
+    const known = notedWslHostFailure(node) ?? wslFailure(node)
+    if (known) {
+      return known
+    }
+  }
+  const code = hostServerFailureCode(error, chain)
+  const reason = code ? BY_SERVER_CODE.get(code) : undefined
+  if (reason) {
+    return reason
+  }
+  return chain.some((node) => node instanceof Error && node.name === 'WslOrcadLaunchDeferredError')
+    ? 'update_waiting'
+    : 'other'
+}
+
+function wslFailure(node: object): WslHostFailureReason | undefined {
+  if (node instanceof WslDistroVersion1Error) {
+    return 'distro_unsupported'
+  }
+  if (node instanceof WslDistroNotRegisteredError) {
+    return 'distro_missing'
+  }
+  // wsl.exe's own failure exit: nothing ran in the distro.
+  if (isSshCommandExitError(node) && isWslHostFailureExitCode(node.exitCode)) {
+    return 'distro_start'
+  }
+  return node instanceof Error ? BY_NAME.get(node.name) : undefined
+}

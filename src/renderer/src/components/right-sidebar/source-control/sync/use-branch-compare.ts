@@ -6,10 +6,8 @@ import {
   isWindowVisible
 } from '@/lib/window-activity/window-visibility-interval'
 import { sourceControlConnectionId, useSourceControlScope } from '../panel/worktree-scope'
-import {
-  getRuntimeGitBranchCompareNotingWslRefusal,
-  wslBranchCompareRefusals
-} from './wsl-status-refusals'
+import { wslBranchCompareRefusals } from './wsl-status-refusals'
+import { readSourceControlBranchCompare, type ReviewCompareBase } from './read-branch-compare'
 import { useWslRefusalRecovery } from './use-refresh-on-host-contact'
 import { useAppStore } from '@/store/index'
 import { createLoadingBranchCompareSummary } from '@/store/slices/editor/git/branch-compare-state'
@@ -48,6 +46,8 @@ export function useSourceControlBranchCompare({
   activeWorktreeId,
   worktreePath,
   compareBaseRef,
+  defaultBaseRefPending,
+  reviewCompareBase,
   isFolder,
   branchName,
   isBranchVisible,
@@ -58,6 +58,8 @@ export function useSourceControlBranchCompare({
   activeWorktreeId: string | null
   worktreePath: string | null
   compareBaseRef: string | null
+  defaultBaseRefPending: boolean
+  reviewCompareBase: ReviewCompareBase | null
   isFolder: boolean
   branchName: string
   isBranchVisible: boolean
@@ -93,7 +95,7 @@ export function useSourceControlBranchCompare({
           preserveExistingSummary: !!summary && summary.baseRef === compareBaseRef
         })
       try {
-        const result = await getRuntimeGitBranchCompareNotingWslRefusal(
+        const result = await readSourceControlBranchCompare(
           {
             // Compare on the repo owner, which may differ from the focused host.
             target: requireGitOwnerTarget(activeRepoTarget),
@@ -102,7 +104,8 @@ export function useSourceControlBranchCompare({
             connectionId: sourceControlConnectionId(scope, activeWorktreeId)
           },
           compareBaseRef,
-          kind === 'interval' ? 'background' : 'interactive'
+          reviewCompareBase,
+          kind
         )
         useAppStore.getState().setGitBranchCompareResult(activeWorktreeId, requestKey, result)
       } catch (error) {
@@ -121,7 +124,16 @@ export function useSourceControlBranchCompare({
         })
       }
     },
-    [scope, activeRepoTarget, activeWorktreeId, branchName, compareBaseRef, isFolder, worktreePath]
+    [
+      scope,
+      activeRepoTarget,
+      activeWorktreeId,
+      branchName,
+      compareBaseRef,
+      isFolder,
+      reviewCompareBase,
+      worktreePath
+    ]
   )
 
   const clearBranchComparePollTimer = useCallback((): void => {
@@ -290,9 +302,10 @@ export function useSourceControlBranchCompare({
   ])
 
   useEffect(() => {
-    // Wait for loaded upstream status before clearing a missing base to avoid flicker.
+    // Reopening the panel can leave upstream status ready while the default is still loading.
     if (
       !activeWorktreeId ||
+      defaultBaseRefPending ||
       !shouldClearBranchCompareForMissingBase({
         isFolder,
         compareBaseRef,
@@ -302,7 +315,7 @@ export function useSourceControlBranchCompare({
       return
     }
     useAppStore.getState().clearGitBranchCompare(activeWorktreeId)
-  }, [activeWorktreeId, compareBaseRef, isFolder, remoteStatus])
+  }, [activeWorktreeId, compareBaseRef, defaultBaseRefPending, isFolder, remoteStatus])
 
   return { refreshBranchCompare, refreshBranchCompareRef }
 }

@@ -61,7 +61,7 @@ describe('switchChatProvider keepPermissionMode', () => {
   it('keeps full-access across providers', async () => {
     const current = await createRig('full-access')
     await openChat(current)
-    const outcome = await current.host.switchChatProvider(SESSION, {
+    const outcome = await current.host.mutations.switchChatProvider(SESSION, {
       provider: 'codex',
       keepPermissionMode: true
     })
@@ -72,21 +72,27 @@ describe('switchChatProvider keepPermissionMode', () => {
   it('keeps full-access across providers even without keepPermissionMode', async () => {
     const current = await createRig('full-access')
     await openChat(current)
-    await current.host.switchChatProvider(SESSION, { provider: 'codex' })
+    await current.host.mutations.switchChatProvider(SESSION, { provider: 'codex' })
     expect(current.store.getRecord(SESSION)?.permissionMode).toBe('full-access')
   })
 
   it('never escalates a chat that is already at ask', async () => {
     const current = await createRig('ask')
     await openChat(current)
-    await current.host.switchChatProvider(SESSION, { provider: 'codex', keepPermissionMode: true })
+    await current.host.mutations.switchChatProvider(SESSION, {
+      provider: 'codex',
+      keepPermissionMode: true
+    })
     expect(current.store.getRecord(SESSION)?.permissionMode).toBe('ask')
   })
 
   it('keeps the mode the chat holds at commit when it was lowered while the switch was pending', async () => {
     const current = await createRig('full-access', (rigNow) => setMode(rigNow, 'ask'))
     await openChat(current)
-    await current.host.switchChatProvider(SESSION, { provider: 'codex', keepPermissionMode: true })
+    await current.host.mutations.switchChatProvider(SESSION, {
+      provider: 'codex',
+      keepPermissionMode: true
+    })
     expect(current.store.getRecord(SESSION)?.permissionMode).toBe('ask')
   })
 
@@ -94,7 +100,7 @@ describe('switchChatProvider keepPermissionMode', () => {
     const current = await createRig('full-access')
     await openChat(current)
     const before = current.store.getRecord(SESSION)
-    const outcome = await current.host.switchChatProvider(SESSION, {
+    const outcome = await current.host.mutations.switchChatProvider(SESSION, {
       provider: 'claude',
       keepPermissionMode: true
     })
@@ -106,7 +112,7 @@ describe('switchChatProvider keepPermissionMode', () => {
     // Pi asks no approvals, so a switch to it would drop the chat's Ask mode.
     const current = await createRig('ask', undefined, claudeCodexAndDeclared('pi'))
     await openChat(current)
-    const outcome = await current.host.switchChatProvider(SESSION, {
+    const outcome = await current.host.mutations.switchChatProvider(SESSION, {
       provider: 'pi',
       keepPermissionMode: true
     })
@@ -122,7 +128,7 @@ describe('switchChatProvider keepPermissionMode', () => {
     const current = await createRig('full-access')
     await openChat(current)
     await current.workingSend()
-    const outcome = await current.host.switchChatProvider(SESSION, {
+    const outcome = await current.host.mutations.switchChatProvider(SESSION, {
       provider: 'codex',
       keepPermissionMode: true
     })

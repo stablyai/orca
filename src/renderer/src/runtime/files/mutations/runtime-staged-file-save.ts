@@ -4,11 +4,18 @@
  * one-request save does. Pinned to one runtime connection, because the host ties a save to the
  * socket that began it.
  */
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import type { RpcMethodName } from '../../../../../shared/rpc-contract/rpc-params-catalog.generated'
 import {
+  FILE_WRITE_OK,
   parseFileWriteResult,
   type FileWriteDiskPrecondition,
   type FileWriteResult
 } from '../../../../../shared/file-write/file-write-disk-precondition'
+import {
+  isRecoverableRemoteRuntimeConnectionError,
+  toRemoteRuntimeClientErrorLike
+} from '#shared/remote-runtime/remote-runtime-client-error-classification'
 import {
   STAGED_FILE_SAVE_CHUNK_BYTES,
   STAGED_FILE_SAVE_METHODS,
@@ -21,39 +28,54 @@ import {
   callRuntimeFileMutationWithCapabilities,
   RuntimeConnectionChangedError
 } from './runtime-file-mutation-rpc'
+import {
+  diskHoldsWrittenContent,
+  type RemoteFileContext
+} from './runtime-file-write-disk-precondition'
 import { bytesToBase64 } from '../reads/runtime-paged-file-read'
 
 const CHUNK_TIMEOUT_MS = 30_000
 const COMMIT_TIMEOUT_MS = 60_000
 
-type StagedSaveTarget = { kind: 'environment'; environmentId: string }
-
 /** `params` is the one-request write's params: worktree, relative path and ownership fields. */
 export async function writeRemoteFileStaged(
-  target: StagedSaveTarget,
+  context: RemoteFileContext,
+  filePath: string,
   params: Record<string, unknown>,
   content: string,
   precondition: FileWriteDiskPrecondition | undefined,
   tooLargeForHost: () => Error,
-  beforeSend?: () => void
+  beforeSend?: () => void,
+  /** See `writeRuntimeFile`: a matching read-back is not proof for every writer. */
+  recoverLostReply = false
 ): Promise<FileWriteResult> {
+  const { target } = context
   const bytes = new TextEncoder().encode(content)
   const pairingRevision = captureRuntimeEnvironmentRequestRevision(target.environmentId)
-  const connectionGeneration = getRuntimeEnvironmentConnectionGeneration(target.environmentId)
-  const { saveId } = await callRuntimeFileMutationWithCapabilities<{ saveId: string }>(
+  let connectionGeneration = getRuntimeEnvironmentConnectionGeneration(target.environmentId)
+  const { saveId } = await callRuntimeFileMutationWithCapabilities<
+    RpcResultByMethod['files.saveBegin']
+  >(
     target,
     STAGED_FILE_SAVE_METHODS.begin,
     async (capabilities) => {
       // An older host keeps today's refusal: it can't take more than one request's worth.
       if (!capabilities.includes(STAGED_FILE_SAVE_RUNTIME_CAPABILITY)) {
-        throw tooLargeForHost()
+        return { missingCapability: tooLargeForHost() }
       }
       return { params: { ...params, totalBytes: bytes.length } }
     },
     15_000,
-    pairingRevision
+    pairingRevision,
+    () => {
+      connectionGeneration = getRuntimeEnvironmentConnectionGeneration(target.environmentId)
+    }
   )
-  const send = <TResult>(method: string, sendParams: unknown, timeoutMs = CHUNK_TIMEOUT_MS) =>
+  const send = <TResult>(
+    method: RpcMethodName,
+    sendParams: unknown,
+    timeoutMs = CHUNK_TIMEOUT_MS
+  ) =>
     callRuntimeRpc<TResult>(target, method, sendParams, {
       timeoutMs,
       expectedEnvironmentPairingRevision: pairingRevision,
@@ -66,6 +88,7 @@ export async function writeRemoteFileStaged(
         }
       }
     })
+  let commitSent = false
   try {
     for (let offset = 0; offset < bytes.length; offset += STAGED_FILE_SAVE_CHUNK_BYTES) {
       const chunk = bytes.subarray(offset, offset + STAGED_FILE_SAVE_CHUNK_BYTES)
@@ -77,6 +100,7 @@ export async function writeRemoteFileStaged(
     }
     // The target changes only at the commit, so that is "the last moment before sending".
     beforeSend?.()
+    commitSent = true
     return parseFileWriteResult(
       await send(
         STAGED_FILE_SAVE_METHODS.commit,
@@ -87,6 +111,17 @@ export async function writeRemoteFileStaged(
   } catch (error) {
     // Best effort: an idle save is dropped by the host anyway.
     void send(STAGED_FILE_SAVE_METHODS.abort, { saveId }).catch(() => {})
+    // Why: a reply lost to the transport may follow a commit that landed, as for a one-request save.
+    if (
+      recoverLostReply &&
+      commitSent &&
+      isRecoverableRemoteRuntimeConnectionError(toRemoteRuntimeClientErrorLike(error)) &&
+      (await diskHoldsWrittenContent(context, filePath, content, pairingRevision, {
+        refuseReplacementCharacter: true
+      }))
+    ) {
+      return FILE_WRITE_OK
+    }
     throw error
   }
 }

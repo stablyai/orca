@@ -1,5 +1,5 @@
-import { isTerminalLeafId, makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
-import { isValidTerminalTabId } from '../../../../shared/workspace-layout/terminal-surfaces/terminal-tab-id'
+import { isTerminalLeafId, makePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { isValidTerminalTabId } from '#shared/workspace-layout/terminal-surfaces/terminal-tab-id'
 import type {
   RuntimePtyWorktreeRecord,
   RuntimeLeafRecord
@@ -29,7 +29,7 @@ export type TerminalHandleRecord = Readonly<{
   leafId: string
   ptyId: string | null
   ptyGeneration: number
-  /** Issue-time stamp of the pane main bound a terminal handle for; read only by recoverTerminalPane. */
+  /** Issue-time stamp of the pane main bound a terminal handle for; read only by TerminalPaneRecovery. */
   issuedForPaneKey?: string
 }>
 
@@ -85,3 +85,6 @@ export function buildLeafTerminalHandleRecord(
     ...(issuedForPaneKey ? { issuedForPaneKey } : {})
   }
 }
+
+/** A handle whose terminal main knows, with that terminal's record. */
+export type LivePtyHandle = { record: TerminalHandleRecord; pty: RuntimePtyWorktreeRecord }

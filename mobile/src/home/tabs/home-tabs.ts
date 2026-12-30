@@ -9,5 +9,5 @@ export type HomeTabId = (typeof HOME_TABS)[number]
 /** Feed always leads the bar; the rest take the order the owner picked. */
 export type HomeBarItemId = 'feed' | HomeDestinationId
 
-/** M0's strong ease-out, as Reanimated's easing. */
+/** The app's strong ease-out, as Reanimated's easing. */
 export const HOME_EASE_OUT = Easing.bezier(...EASE_OUT)

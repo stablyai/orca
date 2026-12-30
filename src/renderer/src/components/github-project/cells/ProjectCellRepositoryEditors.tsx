@@ -150,7 +150,7 @@ export function ProjectLabelsCell({
       <PopoverContent className="w-64" wheelScroll>
         <div className="popover-scroll-content scrollbar-sleek p-1">
           <RepositoryEditorState owner={owner} repo={repo} loading={metadata.loading} />
-          {owner && repo && !metadata.loading && metadata.data.length === 0 ? (
+          {owner && repo && !metadata.loading && !metadata.error && metadata.data.length === 0 ? (
             <div className="px-2 py-1 text-xs text-muted-foreground">
               {t(
                 'auto.components.github.project.ProjectCell.4b5b871da8',

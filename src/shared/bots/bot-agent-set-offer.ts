@@ -6,7 +6,7 @@ import type {
   AgentJournalBoundedPayload,
   AgentJournalPlainStatusItem
 } from '../agent-session/journal/agent-session-journal-types'
-import { BOT_AGENTS } from '../bot-types'
+import { BotAgentSchema } from './core/bot-agents'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 
 export const BOT_AGENT_SET_OFFER_FRAME_KIND = 'bot-agent-set-offer:v1'
@@ -16,10 +16,10 @@ export const BotAgentSetOfferSchema = lazyZodSchema(() =>
     botId: z.string().min(1),
     botName: z.string().min(1),
     offerId: z.string().min(1),
-    agent: z.enum(BOT_AGENTS),
+    agent: BotAgentSchema,
     model: z.string().min(1).optional(),
     effort: z.string().min(1).optional(),
-    previousAgent: z.enum(BOT_AGENTS),
+    previousAgent: BotAgentSchema,
     previousModel: z.string().min(1).optional(),
     previousEffort: z.string().min(1).optional(),
     offeredAt: z.number()

@@ -12,8 +12,8 @@ import { AgentIcon } from '../agent/icons/AgentIcon'
 import { NativeChatCardFrame, NativeChatCardStatus } from './NativeChatCardFrame'
 import { NativeChatOfferActions, useNativeChatOffer } from './NativeChatOfferActions'
 import { NativeChatBotKickoffContext } from './native-chat-bot-kickoff-view'
-import { botErrorMessage } from '../bots/bot-presentation'
-import { BOT_OFFER_ALREADY_ANSWERED } from '../../../../shared/bots/bot-offer-answers'
+import { botErrorMessage } from '../bots/core/bot-presentation'
+import { BOT_OFFER_ALREADY_ANSWERED } from '../../../../shared/bots/requests/bot-offer-answers'
 
 /** Saves the new default and the card's answer in one `bots.update`, so the card never reads as
  *  applied while the agent is unchanged, and a second press loses the claim without saving. */
@@ -60,7 +60,7 @@ export function NativeChatBotAgentSetOfferCard({
   // The card can sit in another bot's chat (`bot agent set --bot B` from A's chat): the setting
   // goes to B, while Not now goes to the bot that owns this chat.
   const hostBotId = useContext(NativeChatBotKickoffContext)?.bot?.id ?? offer.botId
-  const cardOffer = useNativeChatOffer(offer.botId, messageId, hostBotId)
+  const cardOffer = useNativeChatOffer(offer.botId, messageId, undefined, hostBotId)
   const [busy, setBusy] = useState(false)
   if (!bot) {
     return <p className="text-sm text-chat-foreground-faint">{fallback}</p>

@@ -63,6 +63,12 @@ const PIECES: Record<NativeChatSessionOptionCopyId, (values?: { value0: string }
 export const sayNativeChatSessionOptionTranslated: NativeChatSessionOptionSay = (id, values) =>
   PIECES[id](values)
 
+/** The start page's wording: Claude runs Ultracode at xhigh, so its pill names both. */
+export const sayStartPageSessionOption: NativeChatSessionOptionSay = (id, values) =>
+  id === 'ultracode'
+    ? `${PIECES.xhighShort()} ${PIECES.ultracode()}`
+    : sayNativeChatSessionOptionTranslated(id, values)
+
 export function translatedSessionChoiceLabel(
   choice: SessionOptionSelectChoice,
   optionId: string

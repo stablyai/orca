@@ -10,7 +10,12 @@ export type MailTaker =
   /** A chat, by its /clear lineage root. */
   | { kind: 'session'; sessionId: string }
   /** A terminal agent, by its handle: one terminal can show in two panes. */
-  | { kind: 'terminal'; handle: string }
+  | {
+      kind: 'terminal'
+      handle: string
+      processIncarnation?: string
+      remintedDispatchId?: string
+    }
   /** A caller that is neither a chat nor a terminal agent. */
   | { kind: 'shell' }
   /** Read by answering it. */

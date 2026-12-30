@@ -5,6 +5,7 @@ import type {
 import { isWebTerminalSurfaceTabId } from '../../../../../shared/workspace-layout/terminal-surface-id'
 import { unwrapRuntimeRpcResult } from '../../rpc/calls/runtime-rpc-result'
 import { parseRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 import { isWebRuntimeSessionActive } from '../../web-session-tabs-sync/identity/web-runtime-session-environment'
 import { setWebRuntimeTabProps } from './web-runtime-tab-properties'
 
@@ -29,10 +30,7 @@ export function renameWebRuntimeTerminal(
       unwrapRuntimeRpcResult(response)
     })
     .catch((error) => {
-      console.warn(
-        '[web-runtime-session] failed to rename terminal:',
-        error instanceof Error ? error.message : String(error)
-      )
+      console.warn('[web-runtime-session] failed to rename terminal:', errorMessage(error))
     })
   return true
 }

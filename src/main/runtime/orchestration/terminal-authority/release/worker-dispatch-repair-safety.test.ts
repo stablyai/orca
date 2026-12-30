@@ -32,7 +32,7 @@ describe('historical worker repair safety', () => {
     directory = mkdtempSync(join(tmpdir(), 'orca-worker-repair-safety-'))
     databasePath = join(directory, 'orchestration.db')
     db = new OrchestrationDb(databasePath)
-    runId = db.createRun({
+    runId = db.runs.createRun({
       objective: 'repair safety',
       coordinatorHandle: null,
       coordinatorPaneKey: null
@@ -44,14 +44,14 @@ describe('historical worker repair safety', () => {
   })
 
   function historicalWorker(dispatchState: (typeof dispatchStates)[number], state: string) {
-    const task = db.createTask({ runId, spec: 'historical worker repair' })
-    const { dispatch } = db.createStartingWorkerDispatch({
+    const task = db.tasks.createTask({ runId, spec: 'historical worker repair' })
+    const { dispatch } = db.workerStarts.createStartingWorkerDispatch({
       creator: { kind: 'system' },
       maxDepth: Number.MAX_SAFE_INTEGER,
       taskId: task.id,
       startOptions: {}
     })
-    db.prepareStartingWorkerAuthority({
+    db.workerAuthority.prepareStartingWorkerAuthority({
       dispatchId: dispatch.id,
       handle: `term_${dispatch.id}`,
       paneKey: `tab_${dispatch.id}:leaf`,
@@ -69,10 +69,10 @@ describe('historical worker repair safety', () => {
       .run(state, 'retain this diagnostic', dispatch.id)
     return {
       id: dispatch.id,
-      task: db.getTask(task.id),
-      dispatch: db.getDispatchContextById(dispatch.id),
-      worker: db.getWorkerDispatch(dispatch.id),
-      resource: db.getWorkerTerminalResourceByOwner(dispatch.id),
+      task: db.tasks.getTask(task.id),
+      dispatch: db.dispatches.getDispatchContextById(dispatch.id),
+      worker: db.workerDispatches.getWorkerDispatch(dispatch.id),
+      resource: db.workerTerminals.getWorkerTerminalResourceByOwner(dispatch.id),
       shouldSettle:
         ['completed', 'failed', 'circuit_broken'].includes(dispatchState) &&
         ['starting', 'ready', 'start_unknown', 'stopping', 'stop_unknown'].includes(state)
@@ -86,15 +86,15 @@ describe('historical worker repair safety', () => {
     db.close()
     db = new OrchestrationDb(databasePath)
     for (const row of before) {
-      expect(db.getWorkerDispatch(row.id)).toEqual({
+      expect(db.workerDispatches.getWorkerDispatch(row.id)).toEqual({
         ...row.worker,
         ...(row.shouldSettle
           ? { state: 'abandoned', stage: 'assignment_settled', updated_at: expect.any(String) }
           : {})
       })
-      expect(db.getDispatchContextById(row.id)).toEqual(row.dispatch)
-      expect(db.getTask(row.task!.id)).toEqual(row.task)
-      expect(db.getWorkerTerminalResourceByOwner(row.id)).toEqual(row.resource)
+      expect(db.dispatches.getDispatchContextById(row.id)).toEqual(row.dispatch)
+      expect(db.tasks.getTask(row.task!.id)).toEqual(row.task)
+      expect(db.workerTerminals.getWorkerTerminalResourceByOwner(row.id)).toEqual(row.resource)
     }
     db.db.exec(`CREATE TRIGGER reject_repeated_worker_repair BEFORE UPDATE ON worker_dispatches
       BEGIN SELECT RAISE(ABORT, 'worker changed on second open'); END;`)
@@ -103,7 +103,7 @@ describe('historical worker repair safety', () => {
     const changesBefore = db.db.prepare('SELECT total_changes() AS changes').get()
     reconcileSettledWorkerDispatches(db.db)
     expect(db.db.prepare('SELECT total_changes() AS changes').get()).toEqual(changesBefore)
-    expect(db.listLegacyWorkerTerminalRecoveryRows()).toHaveLength(10)
+    expect(db.terminalRecovery.listLegacyWorkerTerminalRecoveryRows()).toHaveLength(10)
   })
 
   it('rolls back earlier repairs when a later historical worker cannot be settled', () => {
@@ -119,9 +119,9 @@ describe('historical worker repair safety', () => {
     expect(() => reconcileSettledWorkerDispatches(db.db)).toThrow('second historical repair failed')
     expect(db.db.prepare('SELECT dispatch_id FROM repair_events').all()).toEqual([])
     for (const row of before) {
-      expect(db.getWorkerDispatch(row.id)).toEqual(row.worker)
-      expect(db.getDispatchContextById(row.id)).toEqual(row.dispatch)
-      expect(db.getWorkerTerminalResourceByOwner(row.id)).toEqual(row.resource)
+      expect(db.workerDispatches.getWorkerDispatch(row.id)).toEqual(row.worker)
+      expect(db.dispatches.getDispatchContextById(row.id)).toEqual(row.dispatch)
+      expect(db.workerTerminals.getWorkerTerminalResourceByOwner(row.id)).toEqual(row.resource)
     }
     expect(db.db.isTransaction).toBe(false)
   })
@@ -145,7 +145,7 @@ describe('historical worker repair safety', () => {
   it('repairs stale bookkeeping reintroduced by an older writer after an earlier repair', () => {
     const worker = historicalWorker('completed', 'ready')
     reconcileSettledWorkerDispatches(db.db)
-    expect(db.getWorkerDispatch(worker.id)?.state).toBe('abandoned')
+    expect(db.workerDispatches.getWorkerDispatch(worker.id)?.state).toBe('abandoned')
 
     const olderWriter = new Database(databasePath)
     try {
@@ -157,7 +157,7 @@ describe('historical worker repair safety', () => {
     }
     db.close()
     db = new OrchestrationDb(databasePath)
-    expect(db.getWorkerDispatch(worker.id)?.state).toBe('abandoned')
-    expect(db.getWorkerTerminalResourceByOwner(worker.id)).toEqual(worker.resource)
+    expect(db.workerDispatches.getWorkerDispatch(worker.id)?.state).toBe('abandoned')
+    expect(db.workerTerminals.getWorkerTerminalResourceByOwner(worker.id)).toEqual(worker.resource)
   })
 })

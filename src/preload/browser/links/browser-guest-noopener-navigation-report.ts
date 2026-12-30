@@ -1,4 +1,4 @@
-import type { BrowserGuestNoOpenerNavigation } from '../../../shared/browser/guest-lifecycle/browser-guest-noopener-navigation'
+import type { BrowserGuestNoOpenerNavigation } from '#shared/browser/guest-lifecycle/browser-guest-noopener-navigation'
 
 const SAME = new Set(['_self', '_parent', '_top'])
 const tok = (v: string | null | undefined, t: string): boolean =>

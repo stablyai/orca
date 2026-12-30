@@ -15,6 +15,8 @@ import {
   assertRuntimeEnvironmentCapability,
   runtimeEnvironmentSupportsCapability
 } from '../../rpc/compatibility/runtime-capability-proof'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import { withSkillSourceOwners } from '#shared/skills/discovery/skill-source-owner'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 
@@ -28,15 +30,31 @@ export async function discoverSkillsForRuntimeTarget(
   if (runtimeTarget.kind === 'local') {
     return window.api.skills.discover(target)
   }
-  return callRuntimeRpc<SkillDiscoveryResult>(
+  return readSkillDiscovery(
     runtimeTarget,
-    'skills.discover',
     {
       ...(target?.refresh ? { refresh: true } : {}),
       ...(target?.names?.length ? { names: target.names } : {}),
       ...(target?.sourceKinds?.length ? { sourceKinds: target.sourceKinds } : {})
     },
-    { timeoutMs: SKILL_DISCOVERY_TIMEOUT_MS }
+    SKILL_DISCOVERY_TIMEOUT_MS
+  )
+}
+
+export async function readSkillDiscovery(
+  runtimeTarget: RuntimeClientTarget,
+  target: SkillDiscoveryTarget,
+  timeoutMs: number
+): Promise<SkillDiscoveryResult> {
+  return withSkillSourceOwners(
+    await callRuntimeRpc<Extract<RpcResultByMethod['skills.discover'], { sources: unknown }>>(
+      runtimeTarget,
+      'skills.discover',
+      target,
+      {
+        timeoutMs
+      }
+    )
   )
 }
 
@@ -90,7 +108,7 @@ export async function previewSkillDeletionOnRuntimeTarget(
   if (runtimeTarget.kind === 'local') {
     return window.api.skills.previewDelete(request)
   }
-  return callRuntimeRpc<SkillDeletePlan>(runtimeTarget, 'skills.previewDelete', request, {
+  return callRuntimeRpc(runtimeTarget, 'skills.previewDelete', request, {
     timeoutMs: SKILL_DELETE_PREVIEW_TIMEOUT_MS
   })
 }
@@ -103,7 +121,7 @@ export async function deleteSkillsOnRuntimeTarget(
   if (runtimeTarget.kind === 'local') {
     return window.api.skills.delete(request)
   }
-  return callRuntimeRpc<SkillDeleteResult>(runtimeTarget, 'skills.delete', request, {
+  return callRuntimeRpc(runtimeTarget, 'skills.delete', request, {
     timeoutMs: SKILL_DELETE_TIMEOUT_MS
   })
 }

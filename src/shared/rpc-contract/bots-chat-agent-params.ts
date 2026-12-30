@@ -1,5 +1,5 @@
 import * as z from 'zod'
-import { BOT_AGENTS } from '../bot-types'
+import { BotAgentSchema } from '../bots/core/bot-agents'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import { OptionalString, requiredString } from './rpc-param-primitives'
 
@@ -11,7 +11,7 @@ export const BotChatSetAgent = lazyZodSchema(() =>
     bot: OptionalString,
     callerSessionId: OptionalString,
     chatId: requiredString('Missing chat id'),
-    agent: z.enum(BOT_AGENTS),
+    agent: BotAgentSchema,
     model: OptionalString,
     effort: OptionalString,
     options: z.record(z.string().min(1).max(64), z.string().min(1).max(512)).optional()
@@ -24,7 +24,7 @@ export const BotAgentSetOffer = lazyZodSchema(() =>
     botId: OptionalString,
     bot: OptionalString,
     callerSessionId: requiredString("Run this from a bot's chat."),
-    agent: z.enum(BOT_AGENTS),
+    agent: BotAgentSchema,
     model: OptionalString,
     effort: OptionalString
   })

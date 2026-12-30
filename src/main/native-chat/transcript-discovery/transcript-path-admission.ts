@@ -1,7 +1,7 @@
 import { lstat, realpath } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, relative, resolve } from 'node:path'
 import {
-  isDescendantOrEqual,
+  isDescendantOrEqualAsync,
   isENOENT
 } from '../../filesystem/local-file-io/filesystem-path-containment'
 import { isWslUncPath } from '../../../shared/file-access/wsl-paths'
@@ -24,7 +24,7 @@ export async function admitTranscriptPath(root: string, candidate: string) {
   ])
   return canonicalRoot &&
     canonicalCandidate &&
-    isDescendantOrEqual(canonicalCandidate, canonicalRoot)
+    (await isDescendantOrEqualAsync(canonicalCandidate, canonicalRoot))
     ? { path: canonicalCandidate, relativePath: relative(canonicalRoot, canonicalCandidate) }
     : null
 }

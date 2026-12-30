@@ -1,5 +1,5 @@
 import type { editor } from 'monaco-editor'
-import { formatShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
+import { formatOptionalShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
 import { monaco } from '@/lib/editor/monaco/monaco-setup'
 import { useAppStore } from '@/store/index'
 import { editorShortcutMatches } from '../commands/editor-shortcuts'
@@ -39,14 +39,21 @@ export function setupContextualCopy({
   const copyHintNode = document.createElement('div')
   copyHintNode.className =
     'pointer-events-none rounded-md border border-border/90 bg-background px-2.5 py-1 text-xs font-medium text-foreground shadow-[0_6px_18px_rgba(15,23,42,0.18)] backdrop-blur whitespace-nowrap'
-  const updateCopyHintLabel = (): void => {
+  /** False when Copy Context has no shortcut: the shortcut is its only trigger, so there is nothing to advertise. */
+  const updateCopyHintLabel = (): boolean => {
+    const shortcut = formatOptionalShortcutLabel(
+      'editor.copyContext',
+      useAppStore.getState().keybindings
+    )
+    if (shortcut === null) {
+      return false
+    }
     copyHintNode.textContent = translate(
       'auto.components.editor.contextualCopy.copyContextHint',
       'Copy context {{shortcut}}',
-      {
-        shortcut: formatShortcutLabel('editor.copyContext', useAppStore.getState().keybindings)
-      }
+      { shortcut }
     )
+    return true
   }
   updateCopyHintLabel()
   copyHintNode.style.display = 'none'
@@ -94,11 +101,17 @@ export function setupContextualCopy({
   }
 
   const updateCopyHint = (): void => {
-    updateCopyHintLabel()
+    const hasShortcut = updateCopyHintLabel()
     const model = editorInstance.getModel()
     const selection = editorInstance.getSelection()
     // Selection bounds avoid extracting text that scales with file size.
-    if (!model || !selection || selection.isEmpty() || !canCopySelectionWithContext(selection)) {
+    if (
+      !hasShortcut ||
+      !model ||
+      !selection ||
+      selection.isEmpty() ||
+      !canCopySelectionWithContext(selection)
+    ) {
       copyHintNode.style.display = 'none'
       copyHintWidgetPosition = null
       editorInstance.layoutContentWidget(copyHintWidget)

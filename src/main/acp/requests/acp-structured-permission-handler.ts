@@ -1,3 +1,4 @@
+import { isAgentFullAccessBlocked } from '../../../shared/agent-launch/permissions/agent-full-access-policy'
 import { RequestPermissionResponseSchema } from '../generated/acp-protocol.generated'
 import type { AcpPermissionHandler } from '../protocol/acp-permission-requests'
 import { acpAnswersRequests } from '../launch/acp-launch-permission-modes'
@@ -41,7 +42,12 @@ export function acpStructuredPermissionHandler(
         child.spec.dialect.request?.('session/request_permission', request)
       ))
     // Do not auto-approve questions or permissions outside a confirmed full-access mode.
-    if (fullAccessConfirmed && acpAnswersRequests(child.spec) && !isDialectRequest()) {
+    if (
+      fullAccessConfirmed &&
+      !isAgentFullAccessBlocked() &&
+      acpAnswersRequests(child.spec) &&
+      !isDialectRequest()
+    ) {
       const allow = request.options.find((option) => option.kind === 'allow_once')
       if (allow) {
         return { outcome: { outcome: 'selected', optionId: allow.optionId } }

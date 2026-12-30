@@ -12,7 +12,12 @@ function contextFor(callerScope: unknown) {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: updateBot reads only these members on these inputs.
   const context = {
     callerScope,
-    runtime: { bots: { update }, listRepos: () => [] }
+    runtime: {
+      parts: {
+        bots: { records: { update, list: () => [], workChoices: () => undefined } },
+        catalog: { listRepos: () => [] }
+      }
+    }
   } as unknown as RpcContext
   return { context, update }
 }

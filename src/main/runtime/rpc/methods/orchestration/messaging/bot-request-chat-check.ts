@@ -6,24 +6,27 @@ import {
   botRequestRefusal,
   isBotRequestPurpose,
   type BotRequestPurpose
-} from '../../../../../bots/bot-request-policy'
+} from '../../../../../bots/requests/bot-request-policy'
+import { assertOwnGroupSeat } from './bot-group-request-chat'
 import { refuse, type ActingSender, type ReceivingBot } from './bot-recipient'
 
 /** Every rule but the duplicate send, checked against the bot as it is then: run now and again just
  *  before storing, and after every wait. */
 export function createBotRequestChatCheck(input: {
-  runtime: Pick<OrcaRuntimeService, 'bots'>
-  receiving: Pick<ReceivingBot, 'bot'>
-  acting: Pick<ActingSender, 'bot' | 'worker'>
+  runtime: OrcaRuntimeService
+  receiving: ReceivingBot
+  acting: Pick<ActingSender, 'bot' | 'worker' | 'sessionId'>
   type: string | undefined
   inGroup: boolean
 }): (landsInOtherChat: boolean) => { bot: Bot; purpose: BotRequestPurpose } {
   const { runtime, receiving, acting, type, inGroup } = input
   return (landsInOtherChat) => {
-    const bot = runtime.bots.list().find((entry) => entry.id === receiving.bot.id)
+    assertOwnGroupSeat(runtime, acting.worker ? null : acting.sessionId, receiving)
+    const records = runtime.parts.bots.records
+    const bot = records.list().find((entry) => entry.id === receiving.bot.id)
     const refusal = bot
       ? botRequestRefusal({
-          enabled: runtime.bots.enabled(),
+          enabled: records.enabled(),
           target: bot,
           senderBotId: acting.bot?.id ?? null,
           toOtherChat: landsInOtherChat,
@@ -31,7 +34,7 @@ export function createBotRequestChatCheck(input: {
           fromWorker: acting.worker !== undefined,
           inGroup
         })
-      : botNotFound(receiving.bot.name, runtime.bots.list())
+      : botNotFound(receiving.bot.name, records.list())
     if (refusal || !bot || !isBotRequestPurpose(type)) {
       return refuse(refusal ?? BOT_REQUEST_TYPE_REFUSAL)
     }
