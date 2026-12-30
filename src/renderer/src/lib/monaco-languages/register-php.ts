@@ -9,6 +9,8 @@ function withPhpHeredocs(language: MonarchLanguage): MonarchLanguage {
     tokenizer: {
       ...language.tokenizer,
       phpRoot: [
+        // A git conflict marker, `<<<<<<< HEAD`, is not a heredoc.
+        [/^<{7}(?=\s)/, 'delimiter.php'],
         [/<<<[ \t]*(["']?)([a-zA-Z_]\w*)\1$/, 'string.php', '@phpHeredoc.$2'],
         ...language.tokenizer.phpRoot
       ],
