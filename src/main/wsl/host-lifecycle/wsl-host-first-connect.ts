@@ -75,7 +75,7 @@ export async function connectForWslHostAdd(
     connection = options.noBoot
       ? await connector.connect(distro, options)
       : await askAgainAfterSleep((noBoot) =>
-          connector.connect(distro, { ...options, ...(noBoot ? { noBoot } : { endOnStop: true }) })
+          connector.connect(distro, { ...options, endOnStop: true, ...(noBoot ? { noBoot } : {}) })
         )
   } catch (error) {
     // Before the abandon, which lets the distro stop.

@@ -5,11 +5,16 @@ import type {
 } from '#shared/remote-runtime/wsl-hosts/wsl-host-failure-reason'
 import { sshFailureChain } from '../../managed-server/install/orcad-remote-context'
 import { hostServerFailureCode } from '../../ssh/host-server/ssh-host-server-connect-events'
-import { execHangOf, isSshCommandExitError } from '../../ssh/remote-exec/remote-exec-command'
+import {
+  EXEC_SLEPT_LATE_MS,
+  execHangOf,
+  isSshCommandExitError
+} from '../../ssh/remote-exec/remote-exec-command'
 import {
   WslDistroNotRegisteredError,
   WslDistroVersion1Error
 } from '../discovery/wsl-distro-unsupported'
+import { outsideWslUserAct } from '../discovery/wsl-user-act-scope'
 import { isWslHostFailureExitCode } from '../execution/wsl-process-failure'
 import { notedWslHostFailure } from './wsl-host-failure-note'
 
@@ -98,12 +103,13 @@ export async function askAgainAfterSleep<T>(connect: (noBoot: boolean) => Promis
     if (!sleptDuringWslHostSetUp(wslHostHangOf(error).hang)) {
       throw error
     }
-    return connect(true)
+    // A user act's scope would let its commands start the distro.
+    return outsideWslUserAct(() => connect(true))
   }
 }
 
 function hangTimer(lateMs: number): WslHostHang['timer'] {
-  if (lateMs < 5_000) {
+  if (lateMs < EXEC_SLEPT_LATE_MS) {
     return 'on_time'
   }
   if (lateMs < 60_000) {
