@@ -90,7 +90,7 @@ function maskProse(source: string, pattern: RegExp): string {
     const example = match.groups?.example
     visible +=
       source.slice(from, start) +
-      (example ? example.replace(/[@*~_]/g, ' ') : ' '.repeat(pattern.lastIndex - start))
+      (example ? example.replace(/[@*_]/g, ' ') : ' '.repeat(pattern.lastIndex - start))
     from = pattern.lastIndex
   }
   return visible + source.slice(from)

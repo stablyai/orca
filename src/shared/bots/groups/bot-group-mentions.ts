@@ -4,7 +4,7 @@ import { replaceImageReferences } from '../../native-chat/attachments/native-cha
 import { blankIndentedMentions, maskGroupMentionData } from './bot-group-mention-prose'
 import type { BotGroup, BotGroupRemoteMember } from './bot-group-schema'
 import { botGroupCompactCommand } from './bot-group-compact-command'
-import { createMentionEndMatcher, mentionStarts } from './bot-group-mention-starts'
+import { mentionEnds, mentionStarts } from './bot-group-mention-starts'
 import { addressBotReply } from './bot-group-reply-address'
 import { BotFailureError } from '../core/bot-failure-copy'
 
@@ -12,6 +12,8 @@ export { blankIndentedMentions }
 
 type Room = Pick<BotGroup, 'members' | 'replyMode'> & {
   remoteMembers?: readonly Pick<BotGroupRemoteMember, 'environmentId' | 'botId' | 'name'>[]
+  /** The room's host is older, so a draft shows who that host will reach. */
+  legacyMentionEnds?: boolean
 }
 type Named = Pick<Bot, 'id' | 'name'>
 
@@ -25,6 +27,8 @@ export type BotGroupMention = {
 }
 
 const EVERYONE = '@everyone'
+// How a host without `bots.group-mention-punctuation.v1` ends a name.
+const LEGACY_MENTION_END = /^(?:$|[\s,:;!?)]|\.(?:\s|$))/u
 // Full-width `，、：！？`, escaped: the orcad bundle must stay ASCII.
 const LEADING_GAP = /^[\s,:!?\uFF0C\u3001\uFF1A\uFF01\uFF1F]*$/u
 // CJK runs the next word, or full-width punctuation (`，、。：；！？）`), straight onto a name.
@@ -51,9 +55,9 @@ export function botGroupMentions(
   nameEnd?: RegExp
 ): BotGroupMention[] {
   const mentions: BotGroupMention[] = []
-  const matchesDefaultEnd = nameEnd ? null : createMentionEndMatcher(text)
-  const matchesEnd = (mentionStart: number, end: number, after: string): boolean =>
-    nameEnd ? nameEnd.test(after) : matchesDefaultEnd!(mentionStart, end)
+  const endsAt = nameEnd
+    ? (_start: number, end: number) => nameEnd.test(text.slice(end))
+    : mentionEnds(text)
   const foldedText = foldSearchText(text)
   const foldedNames = members.map((bot) => foldSearchText(bot.name))
   // Offsets move only when folding dropped a combining dot; the per-character index is slow.
@@ -87,7 +91,7 @@ export function botGroupMentions(
       longestSpelled = Math.max(longestSpelled, length)
       const after = rest.slice(1 + length)
       // A shorter separated name falls through but is shorter than `longestSpelled` too.
-      if (matchesEnd(start, start + 1 + length, after) && length >= strongLength) {
+      if (endsAt(start, start + 1 + length, false) && length >= strongLength) {
         strong = putCandidate(strong, bot.id, length > strongLength)
         strongLength = length
       } else if (length >= longestSpelled && GLUED_END.test(after)) {
@@ -99,7 +103,7 @@ export function botGroupMentions(
     const longest = gluedLength === longestSpelled ? gluedLength : strongLength
     const broadcast =
       /^@everyone/iu.test(rest) &&
-      (matchesEnd(start, start + EVERYONE.length, rest.slice(EVERYONE.length)) ||
+      (endsAt(start, start + EVERYONE.length, true) ||
         (EVERYONE.length - 1 >= longestSpelled && GLUED_END.test(rest.slice(EVERYONE.length))))
     // A member name spelled here (`Everyone Helper`) wins; one named exactly `Everyone` is ambiguous.
     const clash = broadcast && longest === EVERYONE.length - 1
@@ -134,7 +138,7 @@ export function remoteMemberKey(member: Pick<BotGroupRemoteMember, 'environmentI
   return `remote:${member.environmentId}:${member.botId}`
 }
 
-type RoomRoster = Pick<Room, 'members' | 'remoteMembers'>
+type RoomRoster = Pick<Room, 'members' | 'remoteMembers' | 'legacyMentionEnds'>
 
 /** The room's members as mentions name them: local bots by id, remote ones by their key. */
 function roomNamed(group: RoomRoster, bots: readonly Named[]): Named[] {
@@ -166,7 +170,7 @@ export function roomMentions(
     maskGroupMentionData(text, reply),
     roomNamed(group, bots),
     roomMemberIds(group),
-    nameEnd
+    nameEnd ?? (group.legacyMentionEnds ? LEGACY_MENTION_END : undefined)
   )
 }
 

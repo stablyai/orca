@@ -40,154 +40,85 @@ export function* mentionStarts(
   }
 }
 
-const WORD_CHAR = /[\p{L}\p{N}_]/u
-const SPACE = /\s/u
-// Closing punctuation, brackets, and en/em-dashes that can end a mention cleanly.
-const CLOSING_BOUNDARY = /[\s,:;!?)}\]\u2013\u2014]/u
-const GLUED_AFTER_EMPHASIS =
-  /[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}\p{sc=Hangul}\uFF0C\u3001\u3002\uFF1A\uFF1B\uFF01\uFF1F\uFF09]/u
+// A possessive, a dash or a bracket names one bot; only plain ends broadcast.
+const NAME_SUFFIX = /(?:['\u2019][sS])?[.\u2026]*/uy
+const DOTS = /[.\u2026]*/uy
+const EVERYONE_BOUNDARY = /^$|[\s,:;!?)]/u
+const NAME_BOUNDARY = /^$|[\s,:;!?)\u2013\u2014]/u
+const EMPHASIS_BOUNDARY = new RegExp(
+  String.raw`^$|[\s,:;!?)\u2013\u2014\uFF0C\u3001\u3002\uFF1A\uFF1B\uFF01\uFF1F\uFF09]|${CJK}`,
+  'u'
+)
+const CLOSING_MARKERS = /[*_]+/uy
+// Escaped markers, line breaks that start a new Markdown block, and emphasis runs.
+const EMPHASIS_TOKEN = /\\[\\*_]|\n(?=[ \t]*(?:\r?\n|#{1,6}[ \t]|[-+*][ \t]|\d+[.)][ \t]))|\*+|_+/gu
+const SPACED_WORD = new RegExp(String.raw`(?!${CJK})[\p{L}\p{N}]`, 'u')
+// `5*3`, `logs/**`, `arr[@x]`: a marker or bracket glued to code opens nothing.
+const GLUED_TO_CODE = new RegExp(String.raw`[/)\]]|${SPACED_WORD.source}`, 'u')
 
-/** Skip a `.` run or `…` if not glued to a word character (`.com`, `...js`); returns -1 if glued. */
-function skipTrailingDots(text: string, pos: number): number {
-  const ch = text[pos]
-  if (ch !== '.' && ch !== '\u2026') {
-    return pos
-  }
-  let end = pos + 1
-  if (ch === '.') {
-    while (end < text.length && text[end] === '.') {
-      end += 1
+type OpenEmphasis = { '*': number; _: number }
+
+/** The emphasis markers still open before an index. Asked in rising order, so a post stays linear. */
+function openEmphasisAt(text: string): (index: number) => OpenEmphasis {
+  const tokens = text.matchAll(EMPHASIS_TOKEN)
+  let token: RegExpExecArray | undefined = tokens.next().value
+  let open: OpenEmphasis = { '*': 0, _: 0 }
+  return (index) => {
+    for (; token && token.index < index; token = tokens.next().value) {
+      const [run] = token
+      if (run === '\n') {
+        open = { '*': 0, _: 0 }
+      } else if (!run.startsWith('\\')) {
+        const marker = run.startsWith('*') ? '*' : '_'
+        const before = text[token.index - 1] ?? ' '
+        const after = text[token.index + run.length] ?? ' '
+        const closed =
+          /\s/u.test(before) || SPACED_WORD.test(after) ? 0 : Math.min(open[marker], run.length)
+        const left = run.length - closed
+        const opens = left <= 3 && !/\s/u.test(after) && !GLUED_TO_CODE.test(before)
+        open[marker] += (opens ? left : 0) - closed
+      }
     }
+    return open
   }
-  return WORD_CHAR.test(text[end] ?? '') ? -1 : end
 }
 
-/** Update an open emphasis counter, consuming any matched prefix before opening leftover markers. */
-function updateEmphasisCount(
-  open: number,
-  len: number,
-  maxLen: number,
-  canClose: boolean,
-  canOpen: boolean
-): number {
-  let rem = len
-  let next = open
-  if (canClose && next > 0) {
-    const used = Math.min(next, rem)
-    next -= used
-    rem -= used
-  }
-  if (rem > 0 && canOpen && rem <= maxLen) {
-    next += rem
-  }
-  return next
+function skip(text: string, from: number, pattern: RegExp): number {
+  pattern.lastIndex = from
+  return from + (pattern.exec(text)?.[0].length ?? 0)
 }
 
-function emphasisIndex(ch: string): number {
-  return ch === '*' ? 0 : ch === '~' ? 1 : ch === '_' ? 2 : -1
-}
-
-/** Consume one or more matched Markdown emphasis closing runs; returns -1 if unmatched. */
-function consumeEmphasisClosers(text: string, pos: number, open: readonly number[]): number {
-  let cursor = pos
-  const rem = [...open]
-  while (cursor < text.length) {
-    const ch = text[cursor]
-    const idx = emphasisIndex(ch)
-    if (idx < 0) {
-      break
-    }
-    let runEnd = cursor + 1
-    while (runEnd < text.length && text[runEnd] === ch) {
-      runEnd += 1
-    }
-    const runLen = runEnd - cursor
-    if (runLen > (idx === 0 ? 3 : 2) || (ch === '~' && runLen !== 2) || rem[idx] < runLen) {
-      return -1
-    }
-    rem[idx] -= runLen
-    cursor = runEnd
-  }
-  return cursor > pos ? cursor : -1
-}
-
-/** Linear-time mention-end check for closing punctuation, brackets, possessives, ellipsis,
- *  en/em-dashes, and matched Markdown emphasis closers (never backtracks). */
-export function createMentionEndMatcher(
+/** Whether the name or `@everyone` from `start` to `end` ends there: at punctuation, or at the close
+ *  of the emphasis or the `[label]` around it. Asked in rising order of `start`. */
+export function mentionEnds(
   text: string
-): (mentionStart: number, end: number) => boolean {
-  let cursor = 0
-  const open = [0, 0, 0]
-
-  const advanceEmphasis = (limit: number): void => {
-    while (cursor < limit) {
-      const ch = text[cursor]
-      if (ch === '\n' || ch === '\r') {
-        cursor += ch === '\r' && text[cursor + 1] === '\n' ? 2 : 1
-        while (cursor < limit && (text[cursor] === ' ' || text[cursor] === '\t')) {
-          cursor += 1
+): (start: number, end: number, everyone: boolean) => boolean {
+  const openAt = openEmphasisAt(text)
+  return (start, end, everyone) => {
+    let at = skip(text, end, everyone ? DOTS : NAME_SUFFIX)
+    let boundary = everyone ? EVERYONE_BOUNDARY : NAME_BOUNDARY
+    const closers = skip(text, at, CLOSING_MARKERS)
+    if (closers > at) {
+      const open = { ...openAt(start) }
+      for (const [run] of text.slice(at, closers).matchAll(/\*+|_+/gu)) {
+        const marker = run.startsWith('*') ? '*' : '_'
+        open[marker] -= run.length
+        if (open[marker] < 0) {
+          return false
         }
-        if (cursor < limit && (text[cursor] === '\n' || text[cursor] === '\r')) {
-          open.fill(0)
-        }
-        continue
       }
-      const idx = emphasisIndex(ch)
-      if (idx < 0) {
-        cursor += 1
-        continue
-      }
-      const start = cursor
-      while (cursor < limit && text[cursor] === ch) {
-        cursor += 1
-      }
-      const len = cursor - start
-      if (ch === '~' && len !== 2) {
-        continue
-      }
-      const prev = text[start - 1] ?? ''
-      const next = text[cursor] ?? ''
-      const canOpen =
-        prev !== '/' &&
-        prev !== '\\' &&
-        Boolean(next) &&
-        !SPACE.test(next) &&
-        (ch !== '_' || !WORD_CHAR.test(prev))
-      const canClose = Boolean(prev) && !SPACE.test(prev) && (ch !== '_' || !WORD_CHAR.test(next))
-      open[idx] = updateEmphasisCount(open[idx], len, idx === 0 ? 3 : 2, canClose, canOpen)
+      at = skip(text, closers, DOTS)
+      boundary = EMPHASIS_BOUNDARY
     }
-  }
-
-  return (mentionStart, end) => {
-    let pos = end
-    if (
-      (text[pos] === "'" || text[pos] === '\u2019') &&
-      (text[pos + 1] === 's' || text[pos + 1] === 'S') &&
-      !WORD_CHAR.test(text[pos + 2] ?? '')
-    ) {
-      pos += 2
+    if (everyone || text[at] !== ']') {
+      return boundary.test(text[at] ?? '')
     }
-    pos = skipTrailingDots(text, pos)
-    if (pos < 0) {
-      return false
+    let bracket = start - 1
+    while (text[bracket] === '*' || text[bracket] === '_') {
+      bracket--
     }
-    if (pos === text.length || CLOSING_BOUNDARY.test(text[pos])) {
-      return true
-    }
-    if (emphasisIndex(text[pos]) < 0) {
-      return false
-    }
-    advanceEmphasis(mentionStart)
-    pos = consumeEmphasisClosers(text, pos, open)
-    if (pos < 0) {
-      return false
-    }
-    pos = skipTrailingDots(text, pos)
     return (
-      pos >= 0 &&
-      (pos === text.length ||
-        CLOSING_BOUNDARY.test(text[pos]) ||
-        GLUED_AFTER_EMPHASIS.test(text[pos]))
+      text[bracket] === '[' && text[at + 1] !== ':' && !GLUED_TO_CODE.test(text[bracket - 1] ?? '')
     )
   }
 }

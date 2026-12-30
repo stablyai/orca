@@ -299,7 +299,6 @@ describe('mentions followed by closing punctuation and matched emphasis', () => 
     '**@Alice** please check',
     '*@Alice* please check',
     '***@Alice*** please check',
-    '~~@Alice~~ please check',
     '__ask @Alice__ please check',
     '**ask @Alice**',
     '**ask @Alice.**',
@@ -307,9 +306,8 @@ describe('mentions followed by closing punctuation and matched emphasis', () => 
     '**please\nask @Alice** done',
     '_**@Alice**_ please check',
     '**_ask @Alice_** please check',
-    '~~**@Alice**~~ please check',
+    '**foo\\* ask @Alice**',
     '[@Alice] please check',
-    '{@Alice} please check',
     '[@Alice](https://example.com) please check',
     '[**@Alice**](https://example.com) please check',
     "@Alice's turn",
@@ -324,6 +322,22 @@ describe('mentions followed by closing punctuation and matched emphasis', () => 
       ids: ['bot-alice'],
       addressed: true
     })
+  })
+
+  it('shows the default bot when an older host would not read the mention', () => {
+    const older = { ...group, legacyMentionEnds: true }
+    expect(botGroupDraftAudience('**@Alice** check', older, bots)).toEqual({
+      ids: ['bot-bob'],
+      addressed: false
+    })
+    expect(botGroupDraftAudience('@Alice. check', older, bots)).toEqual({
+      ids: ['bot-alice'],
+      addressed: true
+    })
+  })
+
+  it.each(['**@everyone** heads up', 'Ping @everyone...'])('addresses the room in %j', (text) => {
+    expect(botGroupAudience(text, group, bots)).toEqual(['bot-alice', 'bot-bob'])
   })
 
   it('addresses both recipients in formatted mentions', () => {
@@ -352,7 +366,17 @@ describe('mentions followed by closing punctuation and matched emphasis', () => 
     "'**' ask @Alice**",
     '**open\n\n@Alice**',
     'Ask @Alice.com',
-    "Ask @Alice'sfoo"
+    "Ask @Alice'sfoo",
+    '~~@Alice~~ please check',
+    '~~**@Alice**~~ please check',
+    '~~@everyone~~ please check',
+    "I read @everyone's notes",
+    'foo[@everyone] = 1',
+    'arr[@Alice] = 1',
+    '[@Alice]: https://example.com',
+    '{@Alice}',
+    '5*3 and @Alice* note',
+    '**open\n# ask @Alice**'
   ])('ignores non-mention boundary in %j', (text) => {
     expect(botGroupAudience(text, group, bots)).toEqual(['bot-bob'])
     expect(botGroupDraftAudience(text, group, bots)).toEqual({
