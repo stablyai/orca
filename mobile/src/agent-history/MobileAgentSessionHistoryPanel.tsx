@@ -21,6 +21,7 @@ import {
   MobileNoMatchState,
   MobileStateView
 } from '../components/feedback/MobileStateView'
+import { RouteOfflineBanner } from '../components/host-connection/RouteOfflineBanner'
 import { MobileOfflineState } from '../components/host-connection/MobileOfflineState'
 import {
   AgentHistoryInterruptedNotice,
@@ -96,6 +97,7 @@ function MobileAgentSessionHistoryPanelContent({
     scopeFilterPaths,
     onSelectScope,
     onRefresh,
+    readAt,
     retry
   } = useMobileAgentHistoryState({
     hostId,
@@ -150,7 +152,8 @@ function MobileAgentSessionHistoryPanelContent({
     claimOwnership: claimResumeOwnership,
     isBusy: resume.isBusy,
     setBusySessionId: resume.setBusySessionId,
-    showMessage: setResumeMessage
+    showMessage: setResumeMessage,
+    showToast: resume.showResumeToast
   })
 
   // A failed scan explains the empty list, so it outranks every other notice.
@@ -189,6 +192,7 @@ function MobileAgentSessionHistoryPanelContent({
           }
         />
       </SafeAreaView>
+      <RouteOfflineBanner hasData={screenState.kind === 'ready'} asOf={readAt} />
 
       {screenState.kind === 'loading' ? (
         <MobileStateView

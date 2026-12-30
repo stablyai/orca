@@ -4,87 +4,87 @@ import { translate } from '../../../i18n/mobile-i18n'
 import type { ConnectionState } from '../../../transport/connection/connection-state'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import { interpretOrThrowRefusalMessage } from '../../../transport/rpc/rpc-refusal-message'
-import {
-  MOBILE_DIFF_REVIEW_GIT_MUTATIONS,
-  reviewGitBulkUnstage
-} from './mobile-diff-review-git-operations'
-import { getUnstageablePaths } from '../../changes/mobile-git-status'
+import { reviewGitDiscard } from './mobile-diff-review-git-operations'
 import { triggerError, triggerSelection } from '../../../platform/haptics/haptics'
+import type { StagingQueueHandle } from '../../changes/use-staging-queue'
 import type { MobileDiffReviewQueueItem } from '../diff-state/mobile-diff-review-queue'
-import type { GitMutationMethod } from '../diff-state/mobile-diff-review-screen-model'
+import { offlineRefusal } from '../../../query/offline-refusal'
 
 type GitActionsInput = {
   client: RpcClient | null
   connState: ConnectionState
   worktreeId: string
+  staging: StagingQueueHandle
+  branch: string | undefined
   setActionError: Dispatch<SetStateAction<string | null>>
   setBusyAction: Dispatch<SetStateAction<string | null>>
   loadReviewData: () => Promise<void>
 }
 
 export function useMobileDiffReviewGitActions(input: GitActionsInput) {
-  const { client, connState, worktreeId, setActionError, setBusyAction, loadReviewData } = input
+  const { client, connState, worktreeId, staging, branch } = input
+  const { setActionError, setBusyAction, loadReviewData } = input
+  const { move, settled, clearFailure } = staging
 
-  const runGitMutation = useCallback(
-    // Resolves whether the mutation landed, so callers can move on only after it did.
-    async (method: GitMutationMethod, item: MobileDiffReviewQueueItem): Promise<boolean> => {
+  const discardFile = useCallback(
+    async (item: MobileDiffReviewQueueItem): Promise<void> => {
+      setActionError(null)
+      clearFailure()
       if (!client || connState !== 'connected') {
         triggerError()
-        setActionError(translate('common.waitingForHost', 'Waiting for host…'))
-        return false
+        setActionError(offlineRefusal())
+        return
       }
-      setBusyAction(`${method}:${item.filePath}`)
-      setActionError(null)
+      setBusyAction(`git.discard:${item.filePath}`)
       triggerSelection()
+      const failureMessage = translate(
+        'session.useDiffReviewGitActions.actionFailed',
+        'Source control action failed'
+      )
       try {
-        const failureMessage = translate(
-          'session.useDiffReviewGitActions.actionFailed',
-          'Source control action failed'
-        )
-        const filePaths =
-          method === 'git.unstage' && item.area === 'staged'
-            ? getUnstageablePaths([
-                { path: item.filePath, oldPath: item.oldPath, status: item.status, area: item.area }
-              ])
-            : []
-        if (filePaths.length > 1) {
-          const response = await reviewGitBulkUnstage.request(
-            client,
-            { worktree: `id:${worktreeId}`, filePaths },
-            { responseTimeoutMs: GIT_WRITE_RPC_RESPONSE_TIMEOUT_MS }
-          )
-          interpretOrThrowRefusalMessage(
-            () => reviewGitBulkUnstage.interpret(response),
-            failureMessage
-          )
-        } else {
-          const mutation = MOBILE_DIFF_REVIEW_GIT_MUTATIONS[method]
-          const response = await mutation.request(
-            client,
-            { worktree: `id:${worktreeId}`, filePath: item.filePath },
-            { responseTimeoutMs: GIT_WRITE_RPC_RESPONSE_TIMEOUT_MS }
-          )
-          interpretOrThrowRefusalMessage(() => mutation.interpret(response), failureMessage)
+        if (!(await settled())) {
+          return
         }
+        const response = await reviewGitDiscard.request(
+          client,
+          { worktree: `id:${worktreeId}`, filePath: item.filePath },
+          { responseTimeoutMs: GIT_WRITE_RPC_RESPONSE_TIMEOUT_MS }
+        )
+        interpretOrThrowRefusalMessage(() => reviewGitDiscard.interpret(response), failureMessage)
         await loadReviewData()
-        return true
       } catch (err) {
         triggerError()
-        setActionError(
-          err instanceof Error
-            ? err.message
-            : translate(
-                'session.useDiffReviewGitActions.actionFailed',
-                'Source control action failed'
-              )
-        )
-        return false
+        setActionError(err instanceof Error ? err.message : failureMessage)
       } finally {
         setBusyAction(null)
       }
     },
-    [client, connState, loadReviewData, setActionError, setBusyAction, worktreeId]
+    [
+      clearFailure,
+      client,
+      connState,
+      loadReviewData,
+      setActionError,
+      setBusyAction,
+      settled,
+      worktreeId
+    ]
   )
 
-  return { runGitMutation }
+  const moveItem = useCallback(
+    (item: MobileDiffReviewQueueItem, to: 'staged' | 'unstaged') => {
+      if (item.area === 'branch' || item.area === 'commit') {
+        return
+      }
+      setActionError(null)
+      move(
+        [{ path: item.filePath, oldPath: item.oldPath, status: item.status, area: item.area }],
+        to,
+        branch
+      )
+    },
+    [branch, move, setActionError]
+  )
+
+  return { discardFile, moveItem }
 }

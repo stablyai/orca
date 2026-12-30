@@ -130,7 +130,7 @@ export function MobileSharedAgentChat() {
   }, [swapping])
   const back = () => router.back()
   if (page.kind !== 'agent') {
-    return <MobileSharedAgentUnavailable page={page} onBack={back} />
+    return <MobileSharedAgentUnavailable page={page} name={params.title} onBack={back} />
   }
   const { view, bot } = page
   const name = bot?.name ?? view.botName

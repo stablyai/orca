@@ -28,6 +28,7 @@ import {
   directoryState,
   folderPathOf,
   folderState,
+  oldestRead,
   pickFolderReads,
   shownFolders,
   useListingsVersion
@@ -52,6 +53,7 @@ import {
   MobileNoMatchState,
   MobileStateView
 } from '../../components/feedback/MobileStateView'
+import { RouteOfflineBanner } from '../../components/host-connection/RouteOfflineBanner'
 import { MobileOfflineState } from '../../components/host-connection/MobileOfflineState'
 import { BottomSearchBar } from '../../components/nav-bar/BottomSearchBar'
 import { NavBar, type NavBarScrollProps } from '../../components/nav-bar/NavBar'
@@ -104,6 +106,19 @@ export function MobileFileExplorerPanel(props: {
   const rootListed = rootRead !== undefined
   const folders = useMemo(() => (rootListed ? shownFolders(expanded) : []), [expanded, rootListed])
   const folderReads = useHostQueries(fileDirectoryQuery, host, target, folders, pickFolderReads)
+
+  const listedAt = useMemo(
+    () =>
+      connState === 'connected'
+        ? null
+        : oldestRead(
+            queryClient,
+            [ROOT, ...folders].map((folder) =>
+              hostQueryKey(hostId, fileDirectoryQuery.family, target, folder)
+            )
+          ),
+    [connState, folders, hostId, queryClient, target]
+  )
 
   const refreshDirectory = useCallback(
     (relativePath: string) =>
@@ -417,6 +432,7 @@ export function MobileFileExplorerPanel(props: {
           {headerBar}
         </SafeAreaView>
       )}
+      <RouteOfflineBanner hasData={rootListed} asOf={listedAt} />
       {body}
       {treeReady ? (
         <BottomSearchBar
