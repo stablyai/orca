@@ -13,8 +13,9 @@ import {
 } from '@/app-shell/updates/update-check-click-options'
 import {
   isRemoteServerBatchUpdatable,
+  isRemoteServerUpdatable,
   type RemoteServerUpdateEntry
-} from '../../../../../shared/remote-runtime/host-updates/remote-server-update-coordinator'
+} from '#shared/remote-runtime/host-updates/remote-server-update-entry'
 import type { RemoteServerUpdateCheck } from '@/store/slices/runtime-host-updates/remote-server-updates'
 import type { UpdateCheckOptions } from '../../../../../shared/updater/update-status-types'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
@@ -30,8 +31,6 @@ import { SETTINGS_GROUP_SCROLL_ROW_LIMIT } from '../section-layout/SettingsGroup
 
 // A row held for terminals is left out of Update all and offers its own Update anyway.
 const isEligible = isRemoteServerBatchUpdatable
-const isRowUpdatable = (entry: RemoteServerUpdateEntry): boolean =>
-  entry.phase === 'available' || entry.phase === 'failed'
 
 type Snapshot =
   | { phase: 'owed' | 'failed' }
@@ -138,7 +137,9 @@ export function GeneralRemoteServerUpdates({
   const targetsOf = (serverId: string | null): RemoteServerUpdateEntry[] =>
     serverId === null
       ? eligible
-      : entries.filter((entry) => isRowUpdatable(entry) && entry.environmentId === serverId)
+      : entries.filter(
+          (entry) => isRemoteServerUpdatable(entry) && entry.environmentId === serverId
+        )
   const keyOf = (servers: RemoteServerUpdateEntry[]): string =>
     JSON.stringify(
       servers.map(({ environmentId, runtimeId, targetVersion, updateAnyway }) => [
@@ -271,8 +272,8 @@ export function GeneralRemoteServerUpdates({
       {t('settings.about.action.check', 'Check')}
     </Button>
   )
-  // When only failed servers can act, the header names the same action as their rows.
-  const onlyFailed = eligible.length > 0 && eligible.every((entry) => entry.phase === 'failed')
+  // When only failed or waiting servers can act, the header names the same action as their rows.
+  const onlyFailed = eligible.length > 0 && eligible.every((entry) => entry.phase !== 'available')
   const allArmed = armed !== null && armed.serverId === null
   // Rows carry their own progress while updates run, so the header drops its control.
   const action = running ? null : eligible.length > 0 ? (

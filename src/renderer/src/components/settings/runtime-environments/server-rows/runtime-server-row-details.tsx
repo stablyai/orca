@@ -53,8 +53,7 @@ export function RuntimeServerRowDetails({
   const [errorOpen, setErrorOpen] = useState(false)
   const runtimeStatus = details?.runtimeStatus ?? null
   const hostModelSummary = getHostModelCapabilitySummary(runtimeStatus, t)
-  const updateError =
-    remoteUpdate?.phase === 'failed' && !remoteUpdate.waiting ? remoteUpdate.error : null
+  const updateError = remoteUpdate?.phase === 'failed' ? remoteUpdate.error : null
   const blocked = details?.compatibility?.kind === 'blocked'
   const rawError = [blocked ? null : problem, updateError].filter(Boolean).join('\n')
   const kind = unreachable ? endpointKind(endpoint) : null

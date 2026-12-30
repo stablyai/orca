@@ -50,6 +50,8 @@ export function getRemoteServerUpdatePhaseLabel(
       return t('auto.components.settings.RemoteServerUpdateStatus.updated', 'Updated')
     case 'failed':
       return t('auto.components.settings.RemoteServerUpdateStatus.failed', 'Update failed')
+    case 'waiting':
+      return t('updates.installBlock.waitingLabel', 'Update waiting')
   }
 }
 
@@ -58,9 +60,6 @@ export function getRemoteServerUpdateEntryLabel(
   entry: RemoteServerUpdateEntry,
   t: Translate = translate
 ): string {
-  if (entry.waiting) {
-    return t('updates.installBlock.waitingLabel', 'Update waiting')
-  }
   return isRemoteServerCurrentButOlderThanClient(entry)
     ? t('auto.components.settings.RemoteServerUpdateStatus.olderThanClient', 'Older than this app')
     : getRemoteServerUpdatePhaseLabel(entry.phase, t)
@@ -85,6 +84,8 @@ function phaseIcon(phase: RemoteServerUpdatePhase): React.JSX.Element {
       return <ServerOff />
     case 'failed':
       return <AlertCircle />
+    case 'waiting':
+      return <Clock3 />
     case 'available':
       return <Download />
   }
@@ -104,16 +105,10 @@ export function RemoteServerUpdateStatus({
       : ''
   return (
     <Badge
-      variant={entry.phase === 'failed' && !entry.waiting ? 'destructive' : 'outline'}
+      variant={entry.phase === 'failed' ? 'destructive' : 'outline'}
       className={compact ? 'px-1.5 text-[11px]' : undefined}
     >
-      {entry.waiting ? (
-        <Clock3 />
-      ) : isRemoteServerCurrentButOlderThanClient(entry) ? (
-        <Info />
-      ) : (
-        phaseIcon(entry.phase)
-      )}
+      {isRemoteServerCurrentButOlderThanClient(entry) ? <Info /> : phaseIcon(entry.phase)}
       {getRemoteServerUpdateEntryLabel(entry, t)}
       {progress}
     </Badge>

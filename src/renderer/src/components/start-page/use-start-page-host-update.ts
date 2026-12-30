@@ -91,7 +91,9 @@ export function useStartPageHostUpdate(args: StartPageHostUpdateArgs): StartPage
     (environments) => environments.find(({ id }) => id === environmentId)?.name
   )
   const refuses = useRuntimeHostStatusViewSelector(environmentId, refusesAsTooOld)
-  const entry = useRemoteServerUpdates().get(environmentId ?? '') ?? null
+  const known = useRemoteServerUpdates().get(environmentId ?? '') ?? null
+  // Nothing starts here until the update is in, so one that waits is shown as one to retry.
+  const entry = known?.phase === 'waiting' ? { ...known, phase: 'failed' as const } : known
   const checkingAll = useAppStoreKey('remoteServerUpdatesChecking')
   const updatingAny = useAppStoreKey('remoteServerUpdatesRunning')
   // The host drops off while it restarts, so what it needed no longer shows from its status.

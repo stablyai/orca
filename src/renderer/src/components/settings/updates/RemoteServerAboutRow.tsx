@@ -39,6 +39,7 @@ function statusDotClass(entry: RemoteServerUpdateEntry): string {
     // waits for its own restart and reads as still downloading.
     case 'updated':
     case 'failed':
+    case 'waiting':
     case 'checking':
     case 'checking-update':
     case 'downloading':
@@ -56,7 +57,7 @@ function StatusGlyph({ entry }: { entry: RemoteServerUpdateEntry }): React.JSX.E
   if (entry.phase === 'updated') {
     return <Check className="size-3.5 text-status-success" strokeWidth={2.5} />
   }
-  if (entry.waiting) {
+  if (entry.phase === 'waiting') {
     return <Clock3 className="size-3.5 text-muted-foreground" />
   }
   if (entry.phase === 'failed') {
@@ -104,7 +105,8 @@ export function RemoteServerAboutRow({
   const t = useTranslate()
   const intlLocale = useIntlLocale()
   const errorId = useId()
-  const failed = entry.phase === 'failed'
+  const waiting = entry.phase === 'waiting'
+  const failed = entry.phase === 'failed' || waiting
   const help = getRemoteServerEntryHelp(entry, t)
   const actionHelp = failed || (entry.phase === 'available' && entry.managedOverSsh) ? help : null
   const version = getRemoteServerVersionDescription(entry, t)
@@ -141,7 +143,7 @@ export function RemoteServerAboutRow({
         title={help ?? failedLine}
         className={cn(
           'truncate text-settings-detail',
-          entry.waiting ? 'text-muted-foreground' : 'text-destructive'
+          waiting ? 'text-muted-foreground' : 'text-destructive'
         )}
       >
         {failedLine}

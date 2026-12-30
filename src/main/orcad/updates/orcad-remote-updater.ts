@@ -1,5 +1,8 @@
-import { updaterFailureText } from '#shared/updater/updater-failure-copy'
-import { chatMoveInstallHeld } from '../../updater/lifecycle/chat-move-install-hold'
+import { UpdaterFailureError, waitsForChatMove } from '#shared/updater/updater-failure-copy'
+import {
+  chatMoveInstallHeld,
+  onChatMoveInstallFree
+} from '../../updater/lifecycle/chat-move-install-hold'
 // The standalone server's updater: one host-owned controller admits check, download and install
 // one at a time under one abort lifetime, and host shutdown joins whatever is in flight.
 import { rm } from 'node:fs/promises'
@@ -234,7 +237,7 @@ export async function createOrcadRemoteUpdaterController(
       })
       signal.throwIfAborted()
       if (chatMoveInstallHeld()) {
-        throw new Error(updaterFailureText('chatMoveInstallHeld'))
+        throw new UpdaterFailureError('chatMoveInstallHeld')
       }
       status = { state: 'downloaded', version: candidate.appVersion, installing: true }
       await writeIntent(
@@ -257,13 +260,20 @@ export async function createOrcadRemoteUpdaterController(
         state: 'error',
         failurePhase: 'install',
         version: candidate.appVersion,
-        ...orcadPolicyErrorStatus(errorMessage(error))
+        ...(error instanceof UpdaterFailureError
+          ? { ...error.data, retryable: true }
+          : orcadPolicyErrorStatus(errorMessage(error)))
       }
       throw error
     }
   }
 
   const stopEmergencyFloorWatcher = watchOrcadEmergencyFloor()
+  const stopHoldWatcher = onChatMoveInstallFree(() => {
+    if (status.state === 'error' && waitsForChatMove(status) && stagedCandidate) {
+      status = { state: 'downloaded', version: stagedCandidate.appVersion }
+    }
+  })
 
   return {
     getSnapshot,
@@ -314,6 +324,7 @@ export async function createOrcadRemoteUpdaterController(
     },
     close: async () => {
       stopEmergencyFloorWatcher()
+      stopHoldWatcher()
       lifetime.abort(new Error('This server is stopping.'))
       await Promise.all([operation?.settled, collector.settled()])
     }

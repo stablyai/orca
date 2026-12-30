@@ -5,7 +5,10 @@ import {
 } from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import type { SshTarget } from '../../../../../../shared/remote-runtime/ssh/ssh-types'
 import type { ManagedOrcadPreloadApi } from '../../../../../../preload/api/runtime/managed-orcad-api'
-import type { RemoteServerUpdateEntry } from '../../../../../../shared/remote-runtime/host-updates/remote-server-update-coordinator'
+import {
+  isRemoteServerUpdatable,
+  type RemoteServerUpdateEntry
+} from '#shared/remote-runtime/host-updates/remote-server-update-entry'
 import type { UpdateCheckOptions } from '../../../../../../shared/updater/update-status-types'
 import { getRuntimeServerProblemLine, getRuntimeServerRoute } from './runtime-server-row-meta'
 import { RuntimeServerRowInfo } from './runtime-server-row-info'
@@ -129,7 +132,7 @@ export function RuntimeServerRow({
   const repairable = row.repairRoute === 'access-link'
   // Revoked access-link tokens fail every Connect; only Re-pair can restore access.
   const canConnect = !(row.accessRevoked && repairable)
-  const updateActionable = remoteUpdate?.phase === 'available' || remoteUpdate?.phase === 'failed'
+  const updateActionable = remoteUpdate !== undefined && isRemoteServerUpdatable(remoteUpdate)
   const deployment = getOrcadSshDeployment(environment)
   // The backend refuses to remove a solo SSH-managed server; Stop and Forget decommission it.
   const canRemove = !deployment || hasManagedSshTwin

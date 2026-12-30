@@ -12,7 +12,7 @@ import { formatUiRelativeTime } from '@/i18n/relative-time-format'
 import type { RemoteServerUpdateEntry } from '../../../../../../shared/remote-runtime/host-updates/remote-server-update-coordinator'
 import type { RuntimeServerRowState } from './runtime-server-row-state'
 import {
-  getRemoteServerUpdateEntryLabel,
+  getRemoteServerUpdatePhaseLabel,
   isOldOrcadManualUpdate
 } from '../updates/RemoteServerUpdateStatus'
 
@@ -137,10 +137,10 @@ export function getRuntimeServerProblemLine(
   if (managedSummary) {
     return { text: managedSummary, destructive: false }
   }
-  if (remoteUpdate?.phase === 'failed') {
+  if (remoteUpdate?.phase === 'failed' || remoteUpdate?.phase === 'waiting') {
     return {
-      text: getRemoteServerUpdateEntryLabel(remoteUpdate, t),
-      destructive: !remoteUpdate.waiting
+      text: getRemoteServerUpdatePhaseLabel(remoteUpdate.phase, t),
+      destructive: remoteUpdate.phase === 'failed'
     }
   }
   if (row.probeFailed) {

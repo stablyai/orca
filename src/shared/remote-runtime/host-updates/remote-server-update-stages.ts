@@ -9,6 +9,7 @@ import type {
   RemoteServerUpdaterSnapshot
 } from '../host-catalog/remote-server-update'
 import type { RuntimeStatus } from '../session-graph/runtime-session-contracts'
+import { waitsForChatMove } from '../../updater/updater-failure-copy'
 import {
   DEFAULT_REMOTE_SERVER_UPDATE_TIMING,
   describeRemoteServerUpdateError,
@@ -58,10 +59,10 @@ export const assertMatchingRemoteRuntimeId = (
   }
 }
 
-const waitsForMove = (error: unknown): true | undefined =>
-  (error instanceof RemoteServerUpdaterStatusError &&
-    error.status.messageCode === 'chatMoveInstallHeld') ||
-  undefined
+const failedPhase = (error: unknown): 'failed' | 'waiting' =>
+  error instanceof RemoteServerUpdaterStatusError && waitsForChatMove(error.status)
+    ? 'waiting'
+    : 'failed'
 
 const failedEntry = (
   entry: RemoteServerUpdateEntry,
@@ -69,10 +70,9 @@ const failedEntry = (
   error: unknown
 ): RemoteServerUpdateEntry => ({
   ...entry,
-  phase: 'failed',
+  phase: failedPhase(error),
   progress: null,
-  error: describeRemoteServerUpdateError(transport, error),
-  waiting: waitsForMove(error)
+  error: describeRemoteServerUpdateError(transport, error)
 })
 
 /**
@@ -274,9 +274,8 @@ export async function installRemoteServerUpdate(
     )
     next = {
       ...next,
-      phase: failure ? 'failed' : 'updated',
+      phase: failure ? failedPhase(failure) : 'updated',
       error: failure ? describeRemoteServerUpdateError(transport, failure) : null,
-      waiting: waitsForMove(failure),
       currentVersion: replacement.appVersion?.trim() || next.currentVersion,
       runtimeId: normalizeRuntimeId(replacement.runtimeId) ?? next.runtimeId,
       liveTabCount: replacement.liveTabCount ?? next.liveTabCount,

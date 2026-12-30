@@ -9,10 +9,16 @@ import {
   runRemoteServerUpdate,
   type RemoteServerUpdateEntry
 } from '../../../../../shared/remote-runtime/host-updates/remote-server-update-coordinator'
+import { isRemoteServerUpdatable } from '#shared/remote-runtime/host-updates/remote-server-update-entry'
 import { createRemoteServerUpdateObserver } from '@/diagnostics/telemetry/remote-outcome-telemetry'
 import { errorMessage } from '../../../../../shared/errors/error-message'
 import { runRemoteServerUpdateBatch } from '@/runtime/hosts/updates/remote-server-update-batch'
-import { createTransport, ownsEntry, replaceOwnEntry } from './remote-server-update-store-transport'
+import {
+  createTransport,
+  followWaitingEntry,
+  ownsEntry,
+  replaceOwnEntry
+} from './remote-server-update-store-transport'
 import {
   runOwedRecheck,
   type RemoteServerUpdatesInFlight,
@@ -94,6 +100,7 @@ export function createRemoteServerUpdateRuns(
               !checkOptions &&
               entry.phase === 'available' &&
               (previousEntry?.phase === 'failed' ||
+                previousEntry?.phase === 'waiting' ||
                 (previousEntry?.phase === 'available' &&
                   previousEntry.managedOverSsh &&
                   entry.managedOverSsh &&
@@ -101,19 +108,16 @@ export function createRemoteServerUpdateRuns(
                   (!previousEntry.updateAnyway || previousEntry.updateAnyway.legacyChatHandoff))) &&
               previousEntry.targetVersion === entry.targetVersion &&
               previousEntry.runtimeId === entry.runtimeId
-            replaceOwnEntry(
-              get,
-              set,
-              own,
-              keepOutcome
-                ? {
-                    ...entry,
-                    phase: previousEntry.phase,
-                    error: previousEntry.error,
-                    updateAnyway: undefined
-                  }
-                : entry
-            )
+            const next = keepOutcome
+              ? {
+                  ...entry,
+                  phase: previousEntry.phase,
+                  error: previousEntry.error,
+                  updateAnyway: undefined
+                }
+              : entry
+            replaceOwnEntry(get, set, own, next)
+            void followWaitingEntry(get, set, next)
           })
         )
         set({
@@ -153,8 +157,7 @@ export function createRemoteServerUpdateRuns(
           !inFlight.runOwners.has(entry.environmentId) &&
           (selected.size === 0
             ? isRemoteServerBatchUpdatable(entry)
-            : (entry.phase === 'available' || entry.phase === 'failed') &&
-              selected.has(entry.environmentId)) &&
+            : isRemoteServerUpdatable(entry) && selected.has(entry.environmentId)) &&
           !isRuntimeHostPairingRefused(state.runtimeStatusByEnvironmentId.get(entry.environmentId))
       )
       if (entries.length === 0) {
@@ -217,6 +220,7 @@ export function createRemoteServerUpdateRuns(
               // Before the batch ends, so a failed server can be retried while others still update.
               release(entry.environmentId)
             }
+            void followWaitingEntry(get, set, shown)
           }
         )
       } finally {

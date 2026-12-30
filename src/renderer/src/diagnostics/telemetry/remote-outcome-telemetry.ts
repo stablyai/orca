@@ -89,6 +89,8 @@ export function createRemoteServerUpdateObserver(entry: Entry, base: Transport) 
     }
     if (s.phase === 'updated' || s.phase === 'current') {
       emit(s.phase === 'updated' ? 'ok' : 'current', 'none')
+    } else if (s.phase === 'waiting') {
+      emit('deferred', 'other')
     } else if (s.phase === 'failed') {
       emit('failed', errReason ?? classifyRemoteServerUpdateErrorReason(null, phase, mgd))
     }

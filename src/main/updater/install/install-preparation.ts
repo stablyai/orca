@@ -9,7 +9,7 @@ import {
   type PreQuitCleanupFailureMode,
   type UpdateInstallTrigger
 } from '../lifecycle/updater-state'
-import { chatMoveInstallHeld } from '../lifecycle/chat-move-install-hold'
+import { chatMoveInstallHeld, onChatMoveInstallFree } from '../lifecycle/chat-move-install-hold'
 import { wslMoveInstallHold } from '../lifecycle/updater-wsl-move-install-hold'
 import { recordUpdaterLifecycle } from '../updater-lifecycle-diagnostics'
 import { prepareRendererForUpdate } from '../../window/renderer-relays/native-unload-coordinator'
@@ -33,7 +33,18 @@ export class InstallPreparation {
       handoff: InstallHandoff
       requiredRestart: RequiredTeamRestart
     }
-  ) {}
+  ) {
+    onChatMoveInstallFree(() => {
+      const { current } = this.updater.status
+      if (
+        current.state === 'error' &&
+        current.installBlock?.reason === 'chat-moving' &&
+        current.version
+      ) {
+        this.updater.status.send({ state: 'downloaded', version: current.version })
+      }
+    })
+  }
 
   connect(options: {
     onBeforeQuit?: () => void | Promise<void>

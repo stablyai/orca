@@ -9,7 +9,13 @@ import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtim
 type Entries = Map<string, RemoteServerUpdateEntry>
 
 // What a server can no longer back once it refuses this pairing: an offer, a retry, "up to date".
-const WITHDRAWN: ReadonlySet<string> = new Set(['available', 'failed', 'current', 'updated'])
+const WITHDRAWN: ReadonlySet<string> = new Set([
+  'available',
+  'failed',
+  'waiting',
+  'current',
+  'updated'
+])
 
 /** One id per line: servers still showing such a state that now refuse this pairing. */
 export function refusedRemoteServerUpdateIds(entries: Entries, statuses: RuntimeStatuses): string {

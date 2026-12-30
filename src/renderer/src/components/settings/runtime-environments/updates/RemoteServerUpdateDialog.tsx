@@ -16,8 +16,9 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useRemoteServerUpdates } from '@/runtime/hosts/updates/use-remote-server-updates'
 import {
   isRemoteServerBatchUpdatable,
+  isRemoteServerUpdatable,
   type RemoteServerUpdateEntry
-} from '../../../../../../shared/remote-runtime/host-updates/remote-server-update-coordinator'
+} from '#shared/remote-runtime/host-updates/remote-server-update-entry'
 import { isRemoteServerCurrentButOlderThanClient } from '../../../../../../shared/remote-runtime/host-updates/remote-server-version-skew'
 import type { RemoteServerUpdateCheck } from '@/store/slices/runtime-host-updates/remote-server-updates'
 import type { UpdateCheckOptions } from '../../../../../../shared/updater/update-status-types'
@@ -107,7 +108,7 @@ function ServerUpdateRow({
   onUpdate: () => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const canUpdate = entry.phase === 'available' || entry.phase === 'failed'
+  const canUpdate = isRemoteServerUpdatable(entry)
   const help = entryHelp(entry, t)
   return (
     <div className="space-y-2 px-3 py-3">
@@ -121,7 +122,7 @@ function ServerUpdateRow({
         </div>
         {canUpdate ? (
           <Button type="button" variant="outline" size="xs" onClick={onUpdate} disabled={disabled}>
-            {entry.phase === 'failed'
+            {entry.phase !== 'available'
               ? t('auto.components.settings.RemoteServerUpdateDialog.retry', 'Retry')
               : entry.updateAnyway
                 ? t('auto.components.settings.managedServers.row.updateAnyway', 'Update anyway')
@@ -144,7 +145,7 @@ function ServerUpdateRow({
       ) : help ? (
         <p
           className={
-            entry.phase === 'failed' && !entry.waiting
+            entry.phase === 'failed'
               ? 'text-xs break-words text-destructive'
               : 'text-xs break-words text-muted-foreground'
           }
@@ -165,7 +166,7 @@ export function getRemoteServerBatchState(entries: readonly RemoteServerUpdateEn
   showUpdateAll: boolean
   showRestartWarning: boolean
 } {
-  const offered = entries.filter((entry) => entry.phase === 'available' || entry.phase === 'failed')
+  const offered = entries.filter(isRemoteServerUpdatable)
   const eligible = offered.filter(isRemoteServerBatchUpdatable)
   const liveTabCount = offered.reduce((total, entry) => total + entry.liveTabCount, 0)
   const liveLeafCount = offered.reduce((total, entry) => total + entry.liveLeafCount, 0)

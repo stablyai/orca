@@ -8,10 +8,17 @@ import type {
   RemoteServerUpdateEntry,
   RemoteServerUpdateTransport
 } from '../../../../../shared/remote-runtime/host-updates/remote-server-update-coordinator'
-import { RuntimeRpcCallError, unwrapRuntimeRpcResult } from '@/runtime/rpc/calls/runtime-rpc-result'
+import {
+  RuntimeRpcCallError,
+  runtimeRpcErrorData,
+  unwrapRuntimeRpcResult
+} from '@/runtime/rpc/calls/runtime-rpc-result'
+import { RemoteServerUpdaterStatusError } from '#shared/remote-runtime/host-updates/remote-server-updater-polling'
 import { isRuntimeEnvironmentPairingChangedError } from '@/runtime/rpc/environment-revisions/runtime-environment-pairing-refresh'
+import { waitsForChatMove } from '#shared/updater/updater-failure-copy'
 import { remoteServerUpdateErrorMessage } from '@/runtime/hosts/updates/remote-server-update-errors'
 import { getManagedOrcadApi } from '@/runtime/hosts/installation/managed-orcad-api-availability'
+import { errorMessage } from '#shared/errors/error-message'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import {
   orcadUpdateAnywayConfirmation,
@@ -70,6 +77,16 @@ export function createTransport(
       ) {
         throw new Error('remote_update_runtime_changed')
       }
+      // Older servers send only the message.
+      const data = runtimeRpcErrorData(error)
+      if ('messageCode' in data && typeof data.messageCode === 'string') {
+        const { messageCode } = data
+        throw new RemoteServerUpdaterStatusError({
+          state: 'error',
+          message: errorMessage(error),
+          messageCode
+        })
+      }
       throw error
     }
   }
@@ -124,6 +141,33 @@ export function createTransport(
           }
         }
       : {})
+  }
+}
+
+/** How often a waiting row asks whether the move there is over. */
+const WAITING_RECHECK_MS = 5000
+
+/** Keeps a waiting row true: offers the update again once no chat moves, or shows what else failed. */
+export async function followWaitingEntry(
+  get: () => AppState,
+  set: (updates: Pick<AppState, 'remoteServerUpdates'>) => void,
+  own: RemoteServerUpdateEntry
+): Promise<void> {
+  const owned = ownsEntry(get, own)
+  const transport = createTransport(undefined, owned)
+  while (own.phase === 'waiting' && owned()) {
+    await transport.wait(WAITING_RECHECK_MS)
+    const answer = await transport.getUpdaterStatus(own.environmentId).catch(() => null)
+    if (!answer || (answer.status.state === 'error' && waitsForChatMove(answer.status))) {
+      continue
+    }
+    const failure =
+      answer.status.state === 'error' ? new RemoteServerUpdaterStatusError(answer.status) : null
+    replaceOwnEntry(get, set, own, {
+      ...own,
+      phase: failure ? 'failed' : 'available',
+      error: failure && remoteServerUpdateErrorMessage(failure)
+    })
   }
 }
 
