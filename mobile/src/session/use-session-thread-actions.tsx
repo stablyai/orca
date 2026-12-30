@@ -66,21 +66,21 @@ export function useSessionThreadActions(
     return { rows: [], sheets }
   }
   const changing = pendingThreads?.[threadRowKey(hostId, undefined, thread.id)]
+  // As the list names it; a thread with no name of its own goes by its tab.
+  const title =
+    agent.conversationName?.trim() ||
+    thread.title?.trim() ||
+    getMobileSessionTabTitle(
+      tab,
+      t,
+      tab.type === 'terminal' ? resolveMobileTerminalTabAgentId(tab) : null
+    )
   const subject = {
     address: { hostId, id: thread.id },
     // Its snooze is only undone here, never counted down.
     thread: rowThread(thread, undefined, 0, changing === 'deleted' ? undefined : changing),
     waiting: agent.state === 'waiting' || agent.state === 'blocked',
-    // As the list names it; a thread with no name of its own goes by its tab.
-    title: markdownPreviewLine(
-      agent.conversationName?.trim() ||
-        thread.title?.trim() ||
-        getMobileSessionTabTitle(
-          tab,
-          t,
-          tab.type === 'terminal' ? resolveMobileTerminalTabAgentId(tab) : null
-        )
-    )
+    title: markdownPreviewLine(title) || title
   }
   return { rows: threadMenuActions(subject, handlers, t), sheets }
 }
