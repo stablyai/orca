@@ -63,7 +63,6 @@ export function mobileNativeChatWaitingOnTasks(
     line.thinking ||
     line.stopping ||
     line.retry ||
-    line.silentAgent ||
     line.activityText?.trim()
   ) {
     return null

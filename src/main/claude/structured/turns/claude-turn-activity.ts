@@ -75,9 +75,7 @@ export function createClaudeTurnActivityPublisher(
       if (activity) {
         activeTurnId = turnId
         compacting = activity.retry === undefined
-        if (activity.retry?.retryAt !== undefined) {
-          silence.waitUntil(activity.retry.retryAt)
-        }
+        silence.waitUntil(activity.retry?.retryAt ?? null)
         sink.setActivity?.({
           turnId,
           text: activity.text,
@@ -86,6 +84,7 @@ export function createClaudeTurnActivityPublisher(
       } else if (activity === null && activeTurnId === turnId) {
         activeTurnId = null
         compacting = false
+        silence.waitUntil(null)
         sink.setActivity?.(null)
       }
     },
@@ -93,6 +92,7 @@ export function createClaudeTurnActivityPublisher(
       readActivity = createClaudeProviderActivityReader()
       activeTurnId = null
       compacting = false
+      silence.waitUntil(null)
     },
     dispose: silence.stop
   }

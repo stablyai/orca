@@ -92,7 +92,9 @@ it('waits out a retry the provider scheduled and a compaction', () => {
     error: 'rate_limit',
     retry_delay_ms: 20 * MINUTE
   })
-  vi.advanceTimersByTime(29 * MINUTE)
+  vi.advanceTimersByTime(MINUTE)
+  retry.send({ type: 'rate_limit_event', rate_limit_info: { status: 'allowed' } })
+  vi.advanceTimersByTime(28 * MINUTE)
   expect(retry.silent()).toBe(false)
   vi.advanceTimersByTime(MINUTE)
   expect(retry.silent()).toBe(true)

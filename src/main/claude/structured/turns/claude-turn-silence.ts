@@ -11,18 +11,19 @@ export function createClaudeTurnSilence(deps: {
 }): {
   /** Any frame, also one no row shows: hidden thinking still counts its tokens. */
   frame: () => void
-  /** A provider retry says it waits until then. */
-  waitUntil: (at: number) => void
+  /** A provider retry says it waits until then, whatever else arrives; null once it is over. */
+  waitUntil: (at: number | null) => void
   stop: () => void
 } {
   let quietSince = 0
+  let heldUntil = 0
   let silentTurn: string | null = null
   let timer: ReturnType<typeof setTimeout> | null = null
   // One timer re-armed on expiry, since a stream brings many frames a second.
   const arm = (ms: number): void => {
     timer = setTimeout(() => {
       timer = null
-      const left = quietSince + AGENT_SESSION_TURN_SILENCE_MS - Date.now()
+      const left = Math.max(quietSince, heldUntil) + AGENT_SESSION_TURN_SILENCE_MS - Date.now()
       if (left > 0) {
         return arm(left)
       }
@@ -46,7 +47,7 @@ export function createClaudeTurnSilence(deps: {
       }
     },
     waitUntil: (at) => {
-      quietSince = Math.max(quietSince, at)
+      heldUntil = at ?? 0
     },
     stop: () => {
       if (timer) {

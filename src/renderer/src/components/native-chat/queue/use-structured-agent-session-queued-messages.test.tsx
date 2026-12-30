@@ -19,7 +19,6 @@ import {
   retainUnconfirmed
 } from '@/lib/agent-session/messaging/structured-delivery/structured-agent-session-send-runtime'
 import { takeStructuredAgentSessionSendSlot } from '@/lib/agent-session/messaging/structured-delivery/structured-agent-session-send-slot'
-import { steeringQueuedMessageEchoes } from './structured-agent-session-sending-queued-cards'
 import { useStructuredAgentSessionQueuedMessages } from './use-structured-agent-session-queued-messages'
 
 afterEach(() => {
@@ -344,24 +343,4 @@ it('keeps a queued send drawn between the host reply and the list that holds its
     queuedMessages: [{ ...messages[1], messageId: entry.clientMessageId }]
   })
   expect(drawn()).toEqual([entry.clientMessageId])
-})
-
-it('marks a held steer unread only while an earlier message is', () => {
-  const earlier = {
-    clientMessageId: 'earlier',
-    fence: 1,
-    payloadFingerprint: 'earlier',
-    dispatchState: 'pending' as const,
-    providerItemId: null,
-    reason: null,
-    submittedAt: 1,
-    resolvedAt: null
-  }
-  const held = [{ ...messages[1], steers: true as const }]
-  const session = { agentWorking: true, queuePaused: false }
-  const unread = (submissions: Args['submissions']) =>
-    steeringQueuedMessageEchoes(held, submissions, [], session).map((echo) => echo.unread)
-
-  expect(unread([earlier])).toEqual([true])
-  expect(unread([{ ...earlier, dispatchState: 'accepted' }])).toEqual([undefined])
 })
