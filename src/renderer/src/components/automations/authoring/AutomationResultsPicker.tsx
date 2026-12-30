@@ -408,7 +408,7 @@ export function AutomationResultsPicker({
         { key: 'places', rows: first },
         {
           key: 'joined',
-          heading: joined.length > 0 ? t('automations.results.channels', 'Channels') : undefined,
+          heading: t('automations.results.channels', 'Channels'),
           rows: joined,
           note: others.length > 0 ? null : note
         },

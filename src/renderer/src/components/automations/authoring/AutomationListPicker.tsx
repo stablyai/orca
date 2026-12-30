@@ -28,6 +28,7 @@ export type PickerRow = {
 }
 export type PickerSection = {
   key: string
+  /** Shown over rows only. */
   heading?: string
   rows: readonly PickerRow[]
   note?: string | null
@@ -186,7 +187,7 @@ export function AutomationListPicker({
               <React.Fragment key={key}>
                 {at > 0 ? <CommandSeparator alwaysRender className="mx-0 mb-1.5" /> : null}
                 <CommandGroup variant="search">
-                  {heading ? <ListHeading>{heading}</ListHeading> : null}
+                  {heading && rows.length > 0 ? <ListHeading>{heading}</ListHeading> : null}
                   <VirtualizedList
                     rows={rows}
                     getRowKey={rowKey}
