@@ -1024,7 +1024,8 @@
         "installCanceled": "Installation wurde abgebrochen",
         "manifestV2Unsupported": "Manifest-V2-Erweiterungen werden nicht mehr unterstützt",
         "onlyChromeWebStore": "Nur Erweiterungen aus dem Chrome Web Store können importiert werden",
-        "turnedOff": "Browser-Erweiterungen sind in den Einstellungen deaktiviert."
+        "turnedOff": "Browser-Erweiterungen sind in den Einstellungen deaktiviert.",
+        "alreadyDisabled": "Bereits installiert. Aktiviere sie unter „Erweiterungen“."
       },
       "historyNotFound": "Kein Browserverlauf in {{browser}} gefunden.",
       "historyPermissionDenied": "macOS hat den Zugriff auf den Verlauf von {{browser}} verweigert. Erteile Orca in den Systemeinstellungen den Festplattenvollzugriff.",
