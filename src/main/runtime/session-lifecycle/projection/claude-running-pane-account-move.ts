@@ -1,3 +1,4 @@
+import { isShellProcess } from '#shared/agent-status/process/shell-process-detection'
 import type { AgentPaneRestarts, RunningAgentPanes } from './running-agent-panes'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
@@ -26,6 +27,9 @@ import type {
   ClaudeRateLimitAccountsState
 } from '../../../../shared/agent-accounts/managed-account-types'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
+
+type QueuedClaudeRestart = ClaudePaneRestart & { justRestarted?: true }
+type ClaudeSwitchPolicy = NonNullable<ClaudeHostSelectionChange['runningSessions']>
 
 export type ClaudeRunningPaneMovesHost = {
   getSettings(): ReturnType<RuntimeStore['getSettings']> | undefined
@@ -71,18 +75,19 @@ export class ClaudeRunningPaneMoves {
     }
     this.selectionEpoch += 1
     const move = answered?.change ?? change
+    // The switching client's choice wins: this host's own setting is one no paired desktop edits.
+    const policy: ClaudeSwitchPolicy =
+      move.runningSessions ?? this.host.getSettings()?.claudeAccountSwitchRunningSessions ?? 'ask'
     // A selection that moves nothing on the host (the same account again, a WSL lane) leaves the Ask open.
     if (answered || claudeHostAccountSwitch(change).movesHost) {
       this.askedMove = undefined
       this.hostSwitches += 1
-      const policy =
-        move.runningSessions ?? this.host.getSettings()?.claudeAccountSwitchRunningSessions ?? 'ask'
       this.latestHostSwitchKeeps = policy === 'keep'
     }
     const hostSwitch = this.hostSwitches
     // The switch is already saved: a failed plan must not fail its reply.
     const planned = this.plans
-      .then(() => this.planMove(move, hostSwitch, heldPtyIds, answered?.ptyIds))
+      .then(() => this.planMove(move, policy, hostSwitch, heldPtyIds, answered?.ptyIds))
       .catch((error: unknown) => {
         console.warn('[runtime] could not plan moving running Claude terminals', error)
         return undefined
@@ -103,6 +108,7 @@ export class ClaudeRunningPaneMoves {
 
   private async planMove(
     change: ClaudeHostSelectionChange,
+    policy: ClaudeSwitchPolicy,
     hostSwitch: number,
     heldPtyIds: ReadonlySet<string>,
     onlyPtyIds?: ReadonlySet<string>
@@ -115,8 +121,6 @@ export class ClaudeRunningPaneMoves {
   > {
     const settings = this.host.getSettings()
     const { fromAccountId, movesHost } = claudeHostAccountSwitch(change)
-    // The switching client's choice wins: this host's own setting is one no paired desktop edits.
-    const policy = change.runningSessions ?? settings?.claudeAccountSwitchRunningSessions ?? 'ask'
     if (!movesHost || policy === 'keep') {
       return undefined
     }
@@ -244,9 +248,7 @@ export class ClaudeRunningPaneMoves {
     }
   }
 
-  private async restartPanes(
-    panes: readonly (ClaudePaneRestart & { justRestarted?: true })[]
-  ): Promise<void> {
+  private async restartPanes(panes: readonly QueuedClaudeRestart[]): Promise<void> {
     for (const pane of panes) {
       const { pty, paneKey } = pane
       let requeued = false
@@ -266,8 +268,8 @@ export class ClaudeRunningPaneMoves {
   }
 
   /** Whether, right now, the pane still runs `session` in Claude, outside Agent Teams, on an
-   *  account other than the selected one: earlier restarts take seconds. A pane this pass just
-   *  restarted may still be typing its own resume command, so its foreground isn't required. */
+   *  account other than the selected one: earlier restarts take seconds. A pane just restarted
+   *  may still be typing its own resume command, so a shell in front also passes. */
   private async stillMoves(
     ptyId: string,
     session: AgentProviderSessionMetadata,
@@ -293,17 +295,17 @@ export class ClaudeRunningPaneMoves {
     if (isClaudePaneOnAccount(folder, claudeLaunchAccountId(host, host.activeAccountId), host)) {
       return false
     }
-    return (
-      justRestarted ||
-      (await this.panes.readForeground(ptyId, 'claude', this.panes.restartRead)) === true
-    )
+    const running = await this.panes.readForeground(ptyId, 'claude', this.panes.restartRead)
+    if (running === true) {
+      return true
+    }
+    const name = running === false && justRestarted ? await this.panes.foregroundName(ptyId) : null
+    return !!name && isShellProcess(name.replace(/^-/, ''))
   }
 
   /** A switch landing during the restart leaves unknown which account its spawn read: restart again
    *  then, and past the limit hand the pane, still reserved, to a fresh pass. True when handed on. */
-  private async restartOnSelectedAccount(
-    pane: ClaudePaneRestart & { justRestarted?: true }
-  ): Promise<boolean> {
+  private async restartOnSelectedAccount(pane: QueuedClaudeRestart): Promise<boolean> {
     const { session, keepsUnsentText } = pane
     let ptyId = pane.pty.ptyId
     for (let attempt = 0; attempt < 3; attempt += 1) {
@@ -317,7 +319,7 @@ export class ClaudeRunningPaneMoves {
           const moves = await this.stillMoves(
             restarting,
             session,
-            attempt > 0 || pane.justRestarted === true
+            attempt > 0 || !!pane.justRestarted
           )
           // The switch already said this restarts, so only text surely typed since holds it.
           heldForUnsentText =
@@ -325,6 +327,9 @@ export class ClaudeRunningPaneMoves {
           return moves && !heldForUnsentText
         },
         () => {
+          if (this.latestHostSwitchKeeps) {
+            return false
+          }
           heldForUnsentText = keepsUnsentText && this.restarts.composerHoldsUnsentText(restarting)
           return !heldForUnsentText
         }
