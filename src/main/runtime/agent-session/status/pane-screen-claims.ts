@@ -13,12 +13,25 @@ export class PaneScreenClaims {
   ) {}
 
   shellPrompt(ptyId: string): Promise<boolean> {
-    const { host, screens, ptyHost } = this.deps
+    return this.shellReads(
+      ptyId,
+      () => this.deps.screens.headlessTerminals.get(ptyId)?.ownership.claimIdlePrompt() === true
+    )
+  }
+
+  /** Shells switch bracketed paste on for their prompt and off while a command runs. */
+  async shellPaste(ptyId: string): Promise<boolean> {
+    const model = this.deps.screens.headlessTerminals.get(ptyId)
+    await model?.writeChain
+    return this.shellReads(ptyId, () => model?.emulator.takesBracketedPaste === true)
+  }
+
+  private shellReads(ptyId: string, atPrompt: () => boolean): Promise<boolean> {
+    const { host, ptyHost } = this.deps
     const readPane = host.inputs.getAgentStatusSnapshotForPane
     return claimIdleShellPrompt({
       hasPaneAgent: () => this.mayHoldAgent(ptyId, readPane),
-      claimPromptMarker: () =>
-        screens.headlessTerminals.get(ptyId)?.ownership.claimIdlePrompt() === true,
+      claimPromptMarker: atPrompt,
       confirmShellForeground: async () =>
         (await ptyHost.ptyController?.confirmShellForeground?.(ptyId)) === true
     })

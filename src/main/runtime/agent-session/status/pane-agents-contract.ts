@@ -85,6 +85,8 @@ export type PaneAgents = {
     pty: RuntimePtyWorktreeRecord
   ): AgentStatusIpcPayload | undefined
   claimIdleShellPromptForPty(ptyId: string): Promise<boolean>
+  /** A bare shell is reading a line here, with bracketed paste on. */
+  shellTakesPaste(ptyId: string): Promise<boolean>
   getTerminalAgentStatus(
     handle: string,
     options?: RuntimeTerminalAgentStatusOptions
