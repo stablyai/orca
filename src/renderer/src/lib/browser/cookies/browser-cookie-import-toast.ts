@@ -138,7 +138,7 @@ function formatCookieImportWarning(warning: CookieImportWarning): string {
 }
 
 // Match store execution results directly; client means this desktop, remote means the paired runtime.
-export type BrowserCookieImportExecution = {
+type BrowserCookieImportExecution = {
   executionHostId: string
   executionHostLabel: string
   executionMachine: 'client' | 'remote'

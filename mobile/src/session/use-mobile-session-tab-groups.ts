@@ -190,6 +190,7 @@ export function useMobileSessionTabGroups(
     tabState,
     terminalState,
     documents,
+    creation,
     panes,
     streams,
     selection,
