@@ -312,8 +312,12 @@ function findLocalBinding(
   const user = findNameNodeAtCursor(tree, symbolName, lineNumber, column)
   // `<label>` is an HTML tag, whatever `label` means here.
   const isHtmlTag = /^jsx_\w+_element$/.test(user?.parent?.type ?? '') && /^[a-z]/.test(symbolName)
-  // The `ts` in the type `ts.Node` is a namespace, never a parameter.
-  const isTypeQualifier = user?.parent?.type === 'nested_type_identifier'
+  // The `ts` in the types `ts.Node` and `ts.server.Project` is a namespace, never a parameter.
+  let qualified = user?.parent
+  while (qualified?.type === 'nested_identifier') {
+    qualified = qualified.parent
+  }
+  const isTypeQualifier = qualified?.type === 'nested_type_identifier'
   if (!user || !isPlainName(user) || isHtmlTag || isTypeQualifier) {
     return null
   }
@@ -327,7 +331,10 @@ function findLocalBinding(
     const scope = bindsPythonName(statement, symbolName) ? findScope(statement) : null
     return scope !== null && isInScope(scope, user) && isInScope(bindings[0].scope, scope)
   })
-  return isImported ? null : bindings[0].node
+  // In `function opts(opts) {}` the parameter hides the expression's own name.
+  const binding =
+    bindings.find(({ node }) => node.parent?.type !== 'function_expression') ?? bindings[0]
+  return isImported ? null : binding.node
 }
 
 /** Methods and fields that the plain name at the cursor cannot mean: `load()` never calls `this.load`. */
