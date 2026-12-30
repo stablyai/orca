@@ -16,7 +16,8 @@ import { useThemedStyles } from '../theme/themed-styles'
 
 type ColumnProps = SessionDockPanelContentProps & { availableWidth: number }
 type Props = Omit<ColumnProps, 'activePanel'> & { activePanel: ActivePanel }
-type DockPlace = 'away' | 'overlaid' | 'beside'
+/** Off the edge and over it are on top of the session; beside it, the panel takes its own room. */
+type DockPlace = 'away' | 'offEdge' | 'over' | 'beside'
 
 // Panels load with the first dock open so phone sessions, which never dock, skip Source Control and Files code.
 const SessionDockPanelContent = lazy(() =>
@@ -37,13 +38,18 @@ export function SessionDockColumn({ activePanel, itemsOpen, ...column }: Props) 
   if (open && (shown.activePanel !== activePanel || shown.itemsOpen !== itemsOpen)) {
     setShown({ activePanel, itemsOpen })
   }
-  if (open ? place === 'away' : place === 'beside') {
-    setPlace('overlaid')
+  if (open && place === 'away') {
+    setPlace('offEdge')
+  } else if (!open && place === 'beside') {
+    setPlace('over')
   }
-  // Mounts off the edge and starts in a commit later, so the slide has somewhere to run from.
-  const [entered, setEntered] = useState(open)
+  // Slides a commit after it is placed, so the motion has somewhere to run from.
   useEffect(() => {
-    setEntered(open)
+    if (open) {
+      setPlace((current) => (current === 'beside' ? current : 'over'))
+    } else {
+      setPlace((current) => (current === 'away' ? current : 'offEdge'))
+    }
     const landed = setTimeout(() => setPlace(open ? 'beside' : 'away'), CONTENT_RESIZE_MS)
     return () => clearTimeout(landed)
   }, [open])
@@ -55,8 +61,8 @@ export function SessionDockColumn({ activePanel, itemsOpen, ...column }: Props) 
       {...column}
       activePanel={shown.activePanel}
       itemsOpen={shown.itemsOpen}
-      overlaid={place === 'overlaid'}
-      entered={entered}
+      overlaid={place !== 'beside'}
+      entered={place !== 'offEdge'}
     />
   )
 }
