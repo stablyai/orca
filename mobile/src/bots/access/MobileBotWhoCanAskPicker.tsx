@@ -12,6 +12,7 @@ import {
   memberTickChanges,
   memberTickRoom,
   memberTickRows,
+  openMemberTicks,
   type BotMemberChanges,
   type BotMemberTicks
 } from '../../../../src/shared/bots/access/bot-member-ticks'
@@ -87,12 +88,18 @@ export function MobileBotWhoCanAskPicker(props: {
   const t = useMobileTranslation()
   const { connector } = props
   const [query, setQuery] = useState('')
-  const [ticks, setTicks] = useState<BotMemberTicks>(props.initialTicks)
+  const [pressed, setPressed] = useState<BotMemberTicks>(props.initialTicks)
   const needle = memberSearchText(query).toLowerCase()
   const idle = needle === '' ? connector.idleHint : undefined
   const { search, seen, retry } = useMemberSearch(connector, query, idle !== undefined)
   const { listed } = connector
   const [opened] = useState(listed)
+  const ticks = openMemberTicks(pressed, listed)
+  useEffect(() => {
+    if (ticks !== pressed) {
+      setPressed(ticks)
+    }
+  }, [ticks, pressed])
   const changes = memberTickChanges(listed, ticks)
   // Against everyone seen so far, so a name told apart once stays so until it is saved.
   const everyone = [...seen.values(), ...listed, ...changes.added]
@@ -131,7 +138,7 @@ export function MobileBotWhoCanAskPicker(props: {
         selected={on}
         accessibilityRole="checkbox"
         disabled={full && !on}
-        onPress={() => setTicks((now) => new Map(now).set(member.id, { member, on: !on }))}
+        onPress={() => setPressed((now) => new Map(now).set(member.id, { member, on: !on }))}
       />
     )
   }

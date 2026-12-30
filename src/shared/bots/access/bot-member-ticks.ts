@@ -6,6 +6,17 @@ import type { BotPersonFound } from './bot-people-found'
 /** The boxes the owner pressed, by person; every other box shows what is saved. */
 export type BotMemberTicks = ReadonlyMap<string, { member: BotMember; on: boolean }>
 
+/** `ticks` without those that say what is saved already: kept, one would undo a later change made
+ *  elsewhere. The same map when there are none. */
+export function openMemberTicks(
+  ticks: BotMemberTicks,
+  listed: readonly BotMember[]
+): BotMemberTicks {
+  const saved = new Set(listed.map((member) => member.id))
+  const open = [...ticks].filter(([id, { on }]) => on !== saved.has(id))
+  return open.length === ticks.size ? ticks : new Map(open)
+}
+
 export type BotMemberChanges = { added: BotMember[]; removed: BotMember[] }
 
 /** What a save sends: worked out by id against the people listed now, so another's change is kept. */

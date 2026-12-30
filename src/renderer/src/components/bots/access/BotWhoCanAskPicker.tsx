@@ -21,6 +21,7 @@ import {
   memberTickChanges,
   memberTickRoom,
   memberTickRows,
+  openMemberTicks,
   type BotMemberChanges,
   type BotMemberTicks
 } from '#shared/bots/access/bot-member-ticks'
@@ -162,11 +163,17 @@ export function BotWhoCanAskPicker({
 }): React.JSX.Element {
   const t = useTranslate()
   const [query, setQuery] = useState('')
-  const [ticks, setTicks] = useState<BotMemberTicks>(new Map())
+  const [pressed, setPressed] = useState<BotMemberTicks>(new Map())
   const { search, seen, retry } = useMemberSearch(service, query)
   const needle = memberSearchText(query).toLowerCase()
   const listed = service.listed(bot.members)
   const [opened] = useState(listed)
+  const ticks = openMemberTicks(pressed, listed)
+  useEffect(() => {
+    if (ticks !== pressed) {
+      setPressed(ticks)
+    }
+  }, [ticks, pressed])
   const changes = memberTickChanges(listed, ticks)
   // Against everyone seen so far, so a name told apart once stays so until it is saved.
   const everyone = [...seen.values(), ...listed, ...changes.added]
@@ -205,7 +212,7 @@ export function BotWhoCanAskPicker({
         value={member.id}
         aria-checked={on}
         disabled={full && !on}
-        onSelect={() => setTicks((now) => new Map(now).set(member.id, { member, on: !on }))}
+        onSelect={() => setPressed((now) => new Map(now).set(member.id, { member, on: !on }))}
       >
         <Checkbox checked={on} tabIndex={-1} aria-hidden className="pointer-events-none" />
         <span className="size-6 shrink-0">
@@ -293,19 +300,20 @@ export function BotWhoCanAskPicker({
             <FoundNotes found={search.found} findColleaguesUrl={service.findColleaguesUrl} />
           ) : null}
         </div>
-        {changes.added.length + changes.removed.length > 0 ? (
-          <div className="flex shrink-0 justify-end border-t border-border p-2">
-            <Button
-              size="sm"
-              onClick={() =>
-                onSave({ ...changes, added: tellNamesakesApart(changes.added, everyone) })
-              }
-            >
-              {t('common.save', 'Save')}
-            </Button>
-          </div>
-        ) : null}
       </Command>
+      {/* Outside the list, which takes Enter for its highlighted row. */}
+      {changes.added.length + changes.removed.length > 0 ? (
+        <div className="flex shrink-0 justify-end border-t border-border p-2">
+          <Button
+            size="sm"
+            onClick={() =>
+              onSave({ ...changes, added: tellNamesakesApart(changes.added, everyone) })
+            }
+          >
+            {t('common.save', 'Save')}
+          </Button>
+        </div>
+      ) : null}
     </div>
   )
 }

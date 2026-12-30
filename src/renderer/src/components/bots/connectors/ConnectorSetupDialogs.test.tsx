@@ -211,6 +211,25 @@ it('adds and takes out in one save, and keeps what somebody else changed meanwhi
   expect(members).toEqual([...crowd, ben, omar])
 })
 
+it('forgets a tick taken back, or saved elsewhere, so a later save keeps what others changed', async () => {
+  const { onSave, now } = await openTicks()
+  press('Omar')
+  press('Omar')
+  now([leo, priya, omar])
+  press('Leo')
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+  expect(onSave).toHaveBeenLastCalledWith({ added: [], removed: [leo] })
+  press('Leo')
+  now([leo, priya])
+  press('Omar')
+  now([leo, priya, omar])
+  // Ticked here and added elsewhere, then taken out there: this save must not add Omar again.
+  now([leo, priya])
+  press('Leo')
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+  expect(onSave).toHaveBeenLastCalledWith({ added: [], removed: [leo] })
+})
+
 it('takes no more ticks at the limit until one is unticked', async () => {
   await openTicks({ max: 2 })
   press('Omar')
