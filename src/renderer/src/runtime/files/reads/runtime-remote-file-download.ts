@@ -51,6 +51,18 @@ export async function downloadRemoteRuntimeFile(
   remoteArgs: RemoteFileDownloadArgs,
   suggestedName: string
 ): Promise<RuntimeFileDownloadResult> {
+  // Before the save dialog: a file that can't be read says so first, and the click can still wake a sleeping host.
+  await callRuntimeRpc(
+    remoteArgs.target,
+    'files.readChunk',
+    {
+      worktree: remoteArgs.worktreeSelector,
+      relativePath: remoteArgs.relativePath,
+      offset: 0,
+      length: 1
+    },
+    { timeoutMs: 60_000 }
+  )
   // Why: every chunk must come from the pairing that was current when the download started.
   const expectedEnvironmentPairingRevision = captureRuntimeEnvironmentRequestRevision(
     remoteArgs.target.environmentId
