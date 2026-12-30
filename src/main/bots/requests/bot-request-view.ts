@@ -248,6 +248,7 @@ export function botRequestView(
 // True wherever the asker is: a terminal and some chats have no card at all.
 const FOLDED_ANSWER =
   'In an Orca chat, the answer shows as a folded line at most, until someone opens it.'
+const ANSWER_NEXT = `${FOLDED_ANSWER} Keep your reply short and concise.`
 
 /** The sender's receipt line once the request is sent. */
 export function botRequestSentNext(record: BotRequestRecord, questionLinked = false): string {
@@ -293,12 +294,12 @@ export function botAnswerView(
       : `${inRoom} ${ONLY_WHATS_NEW}`
     : record.purpose === 'question'
       ? owners
-        ? FOLDED_ANSWER
+        ? ANSWER_NEXT
         : 'Finish the job with this answer.'
       : posted
         ? `${record.toBotName} already posted its answer where it was asked, so don't post it again; stay silent with ${BOT_QUIET_MARKER}.`
         : owners
-          ? FOLDED_ANSWER
+          ? ANSWER_NEXT
           : record.answersRequest
             ? "Check which request this result belongs to. If it answers an outstanding question from another chat, use orca orchestration reply --id <original-question-id> --body '<answer>'. A final chat message alone does not answer agent mail."
             : // A paired computer drops an answer whose names pass its line limit.
