@@ -1,27 +1,25 @@
 import { shallow } from '@/store/shallow'
 import type { AppState } from '@/store/types'
 import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
-import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
-import '@/lib/workspace/ownership/connection-context'
+import { useAppStoreWithHostStatusesWhen } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import {
   getConnectionIdForWorktreeCopy,
   getConnectionIdFromState
 } from '@/lib/workspace/ownership/connection-owner-resolution'
 import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
-import '@/store/slices/ssh/runtime-environment-ssh'
 import {
   selectRuntimeAwareSshConnectionGeneration,
   selectRuntimeAwareSshStatus
 } from '@/store/slices/ssh/runtime-environment-ssh-selectors'
 import { isConnectingSshStatus } from '@/ssh/ssh-connection-recoverability'
-import type { SshConnectionStatus } from '../../../../../shared/remote-runtime/ssh/ssh-types'
+import type { SshConnectionStatus } from '#shared/remote-runtime/ssh/ssh-types'
 import {
   isRuntimeOwnedSshTargetId,
   parseExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import { getOrcadSshDeployment } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
-import { isConnectedRuntimeHostState } from '../../../../../shared/remote-runtime/host-status/runtime-host-connection-state'
+} from '#shared/execution-host/execution-host'
+import { getOrcadSshDeployment } from '#shared/remote-runtime/host-catalog/runtime-environments'
+import { isConnectedRuntimeHostState } from '#shared/remote-runtime/host-status/runtime-host-connection-state'
 import { runtimeHostConnectionStateForEntry } from '@/runtime/hosts/connections/runtime-host-connection-state'
 
 /**
@@ -195,11 +193,13 @@ export function useWorktreeHostConnection(
     executionHostId
   }: { browserRouteTargetId?: string | null; executionHostId?: ExecutionHostId | null } = {}
 ): WorktreeHostConnection {
-  return useAppStoreWithHostStatuses(
+  return useAppStoreWithHostStatusesWhen(
+    browserRouteTargetId !== null,
     (state, statuses) =>
       browserRouteTargetId === undefined
         ? selectWorktreeHostConnectionPhase(state, statuses, worktreeId, executionHostId)
         : resolveBrowserRouteHostConnection(state, statuses, worktreeId, browserRouteTargetId),
+    LOCAL_HOST_CONNECTION,
     shallow
   )
 }

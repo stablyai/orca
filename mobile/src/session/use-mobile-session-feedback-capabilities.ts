@@ -1,38 +1,41 @@
+import type { MobileSessionGroups } from './mobile-session-groups'
 import { useState, useRef, useCallback, useEffect } from 'react'
 import { AccessibilityInfo } from 'react-native'
 import { MOTION_ROLES } from '../components/motion/motion-roles'
 import { toastContent, type ToastContent } from '../components/feedback/toast-content'
 import { translate } from '../i18n/mobile-i18n'
 import { reconcileMobileSessionCreateWarningState } from './tabs/mobile-session-create-warning-state'
-import type { MobileSessionTerminalRuntimeModel } from '../terminal/session/use-mobile-session-terminal-runtime'
 import { NO_MOBILE_BROWSER_HOST_SUPPORT } from '../browser/mobile-browser-host-support'
 import type { StructuredAgentSessionHostSupport } from './native-chat/agent-session/mobile-structured-agent-session-host-support'
 
 // As long as an action toast stays elsewhere on the phone.
 const TOAST_WITH_ACTION_MS = 5_000
 
-export function useMobileSessionFeedbackCapabilities(scope: MobileSessionTerminalRuntimeModel) {
-  const {
-    client,
-    connState,
-    initialCreateWarning,
-    sessionTabs,
-    sessionTabsRef,
-    activeSessionTabId,
-    activeSessionTabIdRef,
-    markdownDocs,
-    markdownDocsRef,
-    createWarningState,
-    setCreateWarningState,
-    setToast,
-    toastHideTimerRef,
-    clientRef,
-    connStateRef,
-    activeSessionTabTypeRef,
-    delayedActionTimersRef,
-    activeSessionTab,
-    onLiveInputSendFailureRef
-  } = scope
+export function useMobileSessionFeedbackCapabilities(
+  scope: Pick<
+    MobileSessionGroups,
+    | 'route'
+    | 'connection'
+    | 'tabState'
+    | 'documents'
+    | 'creation'
+    | 'toastState'
+    | 'connectionRefs'
+    | 'selection'
+    | 'liveInput'
+    | 'deferredActions'
+  >
+) {
+  const { client, connState } = scope.connection
+  const { initialCreateWarning } = scope.route
+  const { sessionTabs, sessionTabsRef, activeSessionTabId, activeSessionTabIdRef } = scope.tabState
+  const { markdownDocs, markdownDocsRef } = scope.documents
+  const { createWarningState, setCreateWarningState } = scope.creation
+  const { setToast, toastHideTimerRef } = scope.toastState
+  const { clientRef, connStateRef } = scope.connectionRefs
+  const { activeSessionTabTypeRef, activeSessionTab } = scope.selection
+  const { delayedActionTimersRef } = scope.deferredActions
+  const { onLiveInputSendFailureRef } = scope.liveInput
   const [browserScreencastSupported, setBrowserScreencastSupported] = useState<boolean | null>(null)
   const [browserHostSupport, setBrowserHostSupport] = useState(NO_MOBILE_BROWSER_HOST_SUPPORT)
   // Hide history entry when the host cannot serve it rather than opening a dead end.
@@ -141,27 +144,28 @@ export function useMobileSessionFeedbackCapabilities(scope: MobileSessionTermina
     }
   }, [onLiveInputSendFailureRef, showToast])
   return {
-    browserScreencastSupported,
-    setBrowserScreencastSupported,
-    browserHostSupport,
-    setBrowserHostSupport,
-    agentSessionHistorySupported,
-    setAgentSessionHistorySupported,
-    quickCommandsSupported,
-    setQuickCommandsSupported,
-    quickCommandAgentPromptMaxLength,
-    setQuickCommandAgentPromptMaxLength,
-    agentSessionHostSupport,
-    setAgentSessionHostSupport,
-    browserScreencastSupportedRef,
-    reconciledCreateWarningState,
-    createWarning,
-    clearDelayedActionTimers,
-    scheduleDelayedAction,
-    clearToastHideTimer,
-    showToast
+    hostFeatures: {
+      browserScreencastSupported,
+      setBrowserScreencastSupported,
+      browserHostSupport,
+      setBrowserHostSupport,
+      agentSessionHistorySupported,
+      setAgentSessionHistorySupported,
+      quickCommandsSupported,
+      setQuickCommandsSupported,
+      quickCommandAgentPromptMaxLength,
+      setQuickCommandAgentPromptMaxLength,
+      agentSessionHostSupport,
+      setAgentSessionHostSupport,
+      browserScreencastSupportedRef
+    },
+    feedback: {
+      reconciledCreateWarningState,
+      createWarning,
+      clearDelayedActionTimers,
+      scheduleDelayedAction,
+      clearToastHideTimer,
+      showToast
+    }
   }
 }
-
-export type MobileSessionFeedbackCapabilitiesModel = MobileSessionTerminalRuntimeModel &
-  ReturnType<typeof useMobileSessionFeedbackCapabilities>

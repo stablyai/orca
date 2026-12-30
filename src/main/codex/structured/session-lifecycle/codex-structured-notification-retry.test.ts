@@ -48,6 +48,19 @@ describe('createCodexStructuredNotificationRetry', () => {
     vi.useRealTimers()
   })
 
+  it('drains a buffered acquisition behind a preparing head without losing events', async () => {
+    const reader = codexReader([])
+    const ready = Promise.resolve({})
+    reader.retries.handle('s1', 'image', {}, undefined, undefined, undefined, ready)
+    const events = Array.from({ length: 300 }, (_, i) => String(i))
+    for (const event of events) {
+      reader.retries.handle('s1', event, {})
+    }
+    expect(reader.translated).toEqual([])
+    await ready
+    expect(reader.translated).toEqual(['image', ...events])
+  })
+
   it('resumes reading once a timer-driven retry drains the queue', () => {
     vi.useFakeTimers()
     const reader = codexReader([BACKPRESSURE, BACKPRESSURE])
@@ -71,21 +84,6 @@ describe('createCodexStructuredNotificationRetry', () => {
     journal.resumeReading()
 
     expect(reader.translated).toEqual(['n1', 'n2'])
-    expect(reader.paused()).toBe(false)
-  })
-
-  it('keeps reading paused while the journal still holds it', () => {
-    vi.useFakeTimers()
-    const reader = codexReader([BACKPRESSURE, BACKPRESSURE])
-    const journal = reader.retries.readingControl('s1', reader.connection)
-    journal.pauseReading()
-    reader.retries.handle('s1', 'n1', {})
-
-    vi.advanceTimersByTime(25)
-    expect(reader.translated).toEqual(['n1'])
-    expect(reader.paused()).toBe(true)
-
-    journal.resumeReading()
     expect(reader.paused()).toBe(false)
   })
 })

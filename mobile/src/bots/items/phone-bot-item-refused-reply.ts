@@ -1,9 +1,9 @@
-import type { BotItemPendingComment } from '../../../../src/shared/bots/bot-item-pending-comments'
-import { botItemRefusedReplyText } from '../../../../src/shared/bots/bot-item-refused-reply'
+import type { BotItemPendingComment } from '../../../../src/shared/bots/items/bot-item-pending-comments'
+import { botItemRefusedReplyText } from '../../../../src/shared/bots/items/bot-item-refused-reply'
 import {
   putBackBotItemReplyTarget,
   sessionBotItemReplyTargets
-} from '../../../../src/shared/bots/bot-item-reply-target'
+} from '../../../../src/shared/bots/items/bot-item-reply-target'
 import { botItemCommentDrafts, returnBotItemCommentDraft } from './bot-item-comment-drafts'
 import { readPhoneBotItemHeldAnswers } from './use-phone-bot-item-question-steps'
 

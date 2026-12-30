@@ -1,7 +1,7 @@
 import type { AppState } from '../../types'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { getFolderWorkspaceHostId } from '../../../../../shared/folder-workspaces/folder-workspace-host-id'
-import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { getFolderWorkspaceHostId } from '#shared/folder-workspaces/folder-workspace-host-id'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { isHostCatalogIdentityCurrent } from '../../host-catalog/host-catalog-fence'
 import { worktreeCatalogConfirmsAbsence } from '../../slices/worktrees/listing/worktree-catalog-absence'
 import { selectFolderWorkspaces } from './workspace-record-fields'
@@ -19,7 +19,20 @@ export function workspaceCatalogConfirmsAbsence(
   if (scope?.type !== 'folder') {
     return worktreeCatalogConfirmsAbsence(state, scope?.worktreeId ?? workspaceId, hostId)
   }
+  return folderWorkspaceCatalogConfirmsAbsence(state, scope.folderWorkspaceId, hostId)
+}
 
+export function folderWorkspaceCatalogConfirmsAbsence(
+  state: Pick<
+    AppState,
+    | 'folderWorkspaces'
+    | 'folderWorkspaceCatalogByHost'
+    | 'projectGroups'
+    | 'removedRuntimeEnvironmentIds'
+  >,
+  folderWorkspaceId: string,
+  hostId: ExecutionHostId
+): boolean {
   const target = ipcOrRuntimeTargetForHostId(hostId)
   const catalog = target && state.folderWorkspaceCatalogByHost[getRuntimeTargetHostId(target)]
   return Boolean(
@@ -27,7 +40,7 @@ export function workspaceCatalogConfirmsAbsence(
     isHostCatalogIdentityCurrent(state, catalog) &&
     !selectFolderWorkspaces(state).some(
       (folder) =>
-        folder.id === scope.folderWorkspaceId &&
+        folder.id === folderWorkspaceId &&
         getFolderWorkspaceHostId(folder, state.projectGroups) === hostId
     )
   )

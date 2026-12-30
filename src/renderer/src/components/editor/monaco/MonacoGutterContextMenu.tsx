@@ -9,17 +9,21 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { useAppStore } from '@/store/index'
 import { getRuntimeGitRemoteFileUrl } from '@/runtime/source-control/git/runtime-git-working-tree-client'
+import { mapBufferRangeToHead } from '../blame/blame-line-mapping'
 import { formatPathLineReference } from '../contextual-copy/line-copy-path'
+import { beginAsyncClipboardCopy } from '@/lib/clipboard/copy-clipboard-text'
 import { formatClipboardFilePath } from '@/lib/clipboard/clipboard-file-path'
 import { getOpenFileRevealOwner } from '@/lib/files/os-open/reveal-in-file-manager'
 import { useTranslate } from '@/i18n/use-translate'
 import { getRemoteUrlLineRange } from '../contextual-copy/selection-copy'
+import { readCommittedText } from './committed-file-text'
 import { resolveRemoteFileUrlTarget } from './remote-file-url-target'
 
 type MonacoGutterContextMenuProps = {
   open: boolean
   onOpenChange: (open: boolean) => void
   onRestoreFocus: () => void
+  getLines: () => string[] | undefined
   point: { x: number; y: number }
   line: number
   selection: IRange | null
@@ -33,6 +37,7 @@ export function MonacoGutterContextMenu({
   open,
   onOpenChange,
   onRestoreFocus,
+  getLines,
   point,
   line,
   selection,
@@ -94,11 +99,16 @@ export function MonacoGutterContextMenu({
             if (!resolved) {
               return
             }
+            const isCurrent = beginAsyncClipboardCopy()
+            const range = getRemoteUrlLineRange(line, selection)
+            const lines = getLines()
+            // The link shows committed code, where local edits have not moved the lines yet.
+            const headText = await readCommittedText(resolved.git, resolved.relativePath)
             const url = await getRuntimeGitRemoteFileUrl(resolved.git, {
               relativePath: resolved.relativePath,
-              ...getRemoteUrlLineRange(line, selection)
+              ...(lines && headText !== null ? mapBufferRangeToHead(headText, lines, range) : range)
             })
-            if (url) {
+            if (url && isCurrent()) {
               window.api.ui.writeClipboardText(url)
             }
           }}

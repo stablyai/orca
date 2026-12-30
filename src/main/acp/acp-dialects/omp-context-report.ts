@@ -12,9 +12,9 @@ const ROW = /^ {2}(\S.*?) +\[[\u2588\u2591]+\] +\d+% +(\d+) tokens$/u
 // Savings estimates after the bars, not part of the window: `Snapcompact: …` or `Snapcompact (…):`.
 const TRAILER = /^Snapcompact\b/u
 // Rows for space not in use, under the names Claude's report gives them.
-const UNUSED_ROWS: Readonly<Record<string, string>> = {
-  'Auto-compact buf': 'Autocompact buffer',
-  Free: 'Free space'
+const UNUSED_ROWS: Readonly<Record<string, { id: string; name: string }>> = {
+  'Auto-compact buf': { id: 'autocompact_buffer', name: 'Autocompact buffer' },
+  Free: { id: 'free_space', name: 'Free space' }
 }
 
 /** Reads `/context` (context-report.ts): a header, then one bar per category. */
@@ -52,7 +52,7 @@ export function readOmpContextReport(text: string): AcpContextReport | null {
       categories.length < MAX_CONTEXT_CATEGORIES &&
       label.length <= MAX_CONTEXT_CATEGORY_NAME_CHARS
     ) {
-      categories.push({ name: unused ?? label, tokens })
+      categories.push(unused ? { ...unused, tokens } : { name: label, tokens })
     }
   }
   return usedTokens > 0

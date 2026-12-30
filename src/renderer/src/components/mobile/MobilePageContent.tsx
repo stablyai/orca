@@ -42,7 +42,7 @@ type MobilePageContentProps = {
   relayMintFailure: MobileRelayMintFailure | null
   onUseLan: () => void
   onRetryRelay: () => void
-  onCopyRelayDiagnostics: () => void
+  onCopyRelayDiagnostics: () => Promise<boolean>
   platform: Platform
   refreshingNetworkInterfaces: boolean
   revokeDevice: (id: string) => void

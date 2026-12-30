@@ -6,6 +6,7 @@ import {
   hasRemoteViewerForAnyBrowserPage,
   subscribeBrowserRemoteViewerSnapshot
 } from './browser-remote-viewer-store'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 function getServerSnapshot(): number {
   return 0
@@ -14,8 +15,6 @@ function getServerSnapshot(): number {
 function getBooleanServerSnapshot(): boolean {
   return false
 }
-
-const noopSubscribe = (): (() => void) => () => {}
 
 export function useBrowserRemoteViewerForAny(
   browserPageIds: readonly (string | null | undefined)[]
@@ -26,7 +25,7 @@ export function useBrowserRemoteViewerForAny(
     value: boolean
   } | null>(null)
   return useSyncExternalStore(
-    browserPageIds.length > 0 ? subscribeBrowserRemoteViewerSnapshot : noopSubscribe,
+    browserPageIds.length > 0 ? subscribeBrowserRemoteViewerSnapshot : subscribeToNothing,
     () => {
       if (browserPageIds.length === 0) {
         return false

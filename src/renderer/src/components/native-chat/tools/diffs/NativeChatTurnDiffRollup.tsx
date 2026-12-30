@@ -1,5 +1,6 @@
 import { ChevronRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { NATIVE_CHAT_TURN_DIFF_SETTING_SECTION_ID } from '../../../settings/chat/native-chat-turn-diff-setting-target'
 import { DiffLineCounts } from '../../../right-sidebar/source-control/listing/diff-line-counts'
@@ -15,6 +16,7 @@ import {
   NATIVE_CHAT_HIDEABLE_CARD_CLASS
 } from '../../messages/disclosure/NativeChatCardHideButton'
 import { useNativeChatDisclosure } from '../../messages/disclosure/native-chat-disclosure-store'
+import { nativeChatTimelineChevronStateClass } from '../../messages/events/native-chat-timeline-row'
 import { nativeChatEditFileBaseName } from '../../../../../../shared/native-chat/tools/native-chat-edit-model'
 import { NATIVE_CHAT_TURN_DIFF_SHOWN_FILES } from '../../viewport/virtualization/native-chat-row-height-estimate'
 import {
@@ -60,7 +62,7 @@ function TurnDiffFileRow({
   const shownPath = getRelativePathInsideRoot(file.path, worktreePath) ?? file.path
   return (
     <div>
-      <div className="flex min-w-0 items-center gap-0.5">
+      <div className="group/timeline-row flex min-w-0 items-center gap-0.5">
         <NativeChatFileCard
           variant="row"
           path={file.path}
@@ -71,7 +73,7 @@ function TurnDiffFileRow({
               {file.deleted ? (
                 <span>{t('components.native-chat.turnDiff.deleted', 'Deleted')}</span>
               ) : null}
-              <DiffLineCounts added={file.added} removed={file.removed} />
+              <DiffLineCounts added={file.added} removed={file.removed} size="sm" />
             </>
           }
           action={openAction}
@@ -90,7 +92,11 @@ function TurnDiffFileRow({
           onPointerEnter={() => warmNativeChatDiffCard(file.path)}
           onFocus={() => warmNativeChatDiffCard(file.path)}
         >
-          <ChevronRight aria-hidden className={open ? 'size-3.5 rotate-90' : 'size-3.5'} />
+          <ChevronRight
+            aria-hidden
+            // Always shown: hidden, its slot reads as lopsided padding beside the counts.
+            className={cn('size-3.5', nativeChatTimelineChevronStateClass(open, false))}
+          />
         </Button>
       </div>
       <NativeChatExpandable open={open}>
@@ -128,10 +134,10 @@ export function NativeChatTurnDiffRollup({
   const single = diff.files.length === 1 && !diff.truncated
   return (
     <div
-      className={`${NATIVE_CHAT_HIDEABLE_CARD_CLASS} rounded-lg border border-chat-code-border text-xs text-chat-foreground-faint ${single ? 'p-1' : 'p-2'}`}
+      className={`${NATIVE_CHAT_HIDEABLE_CARD_CLASS} rounded-lg border border-chat-code-border text-xs text-chat-foreground-faint ${single ? 'px-1 py-1.5' : 'px-2 py-3'}`}
     >
       {single ? null : (
-        <div className="flex min-w-0 items-center gap-1.5 px-1.5 pb-1">
+        <div className="flex min-w-0 items-center gap-1.5 px-1.5 pb-2">
           <span className="flex min-w-0 items-baseline gap-1.5 overflow-x-clip">
             <span className="min-w-0 truncate">
               {t('components.native-chat.turnDiff.changedFiles', '{{count}} changed files', {
@@ -139,7 +145,7 @@ export function NativeChatTurnDiffRollup({
                 defaultValue_one: '{{count}} changed file'
               })}
             </span>
-            <DiffLineCounts added={diff.added} removed={diff.removed} />
+            <DiffLineCounts added={diff.added} removed={diff.removed} size="sm" />
             {diff.truncated ? (
               <span>{t('components.native-chat.turnDiff.partial', 'Partial diff')}</span>
             ) : null}
@@ -147,7 +153,7 @@ export function NativeChatTurnDiffRollup({
           {hideButton}
         </div>
       )}
-      <div className="space-y-0.5">
+      <div className="space-y-1.5">
         {files.map((file) => (
           <TurnDiffFileRow
             key={file.path}

@@ -29,7 +29,8 @@ const SendResponseSchema = lazyZodSchema(() =>
       .array(
         z.object({
           registrationId: z.string().min(1).max(512),
-          status: z.enum(['queued', 'dead', 'rate_limited', 'error'])
+          status: z.enum(['queued', 'dead', 'rate_limited', 'error']),
+          receiptId: z.string().uuid().optional()
         })
       )
       .max(64)
@@ -39,9 +40,7 @@ const SendResponseSchema = lazyZodSchema(() =>
 export type PushSendResult = z.infer<typeof SendResponseSchema>['results'][number]
 
 export type PushSendNotification = {
-  kind?: 'alert' | 'dismiss' | 'badge'
-  /** This host's unread count; the gateway sums every host's into the phone's icon badge. */
-  badge?: number
+  kind?: 'alert' | 'dismiss'
   expiresAt?: number
   sound?: boolean
   notificationId?: string
@@ -126,8 +125,17 @@ export class PushGatewayClient {
   async send(input: {
     registrationIds: readonly string[]
     notification: PushSendNotification
+    receipts?: 'request' | readonly (string | undefined)[]
   }): Promise<PushGatewayResult<{ results: readonly PushSendResult[] }>> {
+    // Older gateways reject unknown JSON fields but safely ignore this optional header.
+    const receipts =
+      input.receipts === 'request'
+        ? 'request'
+        : input.receipts?.some(Boolean)
+          ? input.receipts.map((id) => id ?? '-').join(',')
+          : undefined
     const response = await this.authorized('/v1/send', {
+      receipts,
       method: 'POST',
       body: {
         v: 1,
@@ -141,7 +149,7 @@ export class PushGatewayClient {
 
   private async authorized(
     path: string,
-    init: { method: string; body?: unknown }
+    init: { method: string; body?: unknown; receipts?: string }
   ): Promise<PushGatewayResponse> {
     const first = await this.sendAuthorized(path, init, null)
     if (!first.ok || first.response.status !== 401) {
@@ -160,7 +168,7 @@ export class PushGatewayClient {
 
   private async sendAuthorized(
     path: string,
-    init: { method: string; body?: unknown },
+    init: { method: string; body?: unknown; receipts?: string },
     staleToken: string | null
   ): Promise<AuthorizedResponse> {
     const outcome = await this.session.ensure(staleToken)
@@ -172,6 +180,7 @@ export class PushGatewayClient {
         method: init.method,
         headers: {
           authorization: `Bearer ${outcome.session.token}`,
+          ...(init.receipts && { 'x-orca-push-receipts': init.receipts }),
           ...(init.body === undefined ? {} : { 'content-type': 'application/json' })
         },
         redirect: 'error',

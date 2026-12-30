@@ -12,7 +12,7 @@ import { providerTimelineSink } from '../../native-chat/agent-session-timeline/p
 import { providerSpawnedProcessIdentity } from '../../provider-process/provider-spawned-process-identity'
 import { restartKeptAccount, spawnAcpStructuredConnection } from './start/acp-structured-spawn'
 import * as childState from './children/acp-structured-child'
-import { acpNotificationEnvelopeSchema, type AcpSessionEvent } from '../protocol/acp-session-events'
+import type { AcpSessionEvent } from '../protocol/acp-session-events'
 import { keptAcpStartTime } from '../process/acp-kept-agent'
 import { carryOnKeptAcpAgent } from './start/acp-kept-turn'
 import { acpAgentName } from './acp-structured-agent-definitions'
@@ -119,6 +119,7 @@ export async function acquireAcpStructuredSession(input: {
       const update = event.kind === 'known' ? event.notification : event.raw
       relayed?.turns.observeSessionUpdate(update)
       let steeringChanged = false
+      let live = false
       if (slot.lane) {
         if (slot.reattaching) {
           slot.history?.keep('session/update', update)
@@ -130,23 +131,29 @@ export async function acquireAcpStructuredSession(input: {
           slot.reattaching
         )
         if (event.kind === 'known') {
-          const isReplay =
-            acpNotificationEnvelopeSchema.safeParse(event.notification).data?._meta?.isReplay ===
-            true
-          slot.observeChildUpdate(event.notification.update, isReplay)
+          const isReplay = slot.observeUpdate(event.notification)
           const providerSessionId = slot.lane.translator.providerSessionId
           if (!session?.ended && event.notification.sessionId === providerSessionId) {
+            live = childState.isAcpReadySession(session) && !slot.reattaching && !isReplay
             titleTracker.observeUpdate({
               sessionId,
               providerSessionId,
               update: event.notification.update,
-              live: childState.isAcpReadySession(session) && !slot.reattaching && !isReplay,
+              live,
               resumed: session?.resumed === true,
               requestedRename: session?.turns?.requestedRename(options.readCommands()) ?? null,
               providerTitle: deps.providerTitle,
               onTitleChanged: deps.onTitleChanged
             })
           }
+        } else {
+          const isReplay =
+            '_meta' in event.raw &&
+            typeof event.raw._meta === 'object' &&
+            event.raw._meta !== null &&
+            'isReplay' in event.raw._meta &&
+            event.raw._meta.isReplay === true
+          slot.observeChildUpdate(event.raw.update, isReplay)
         }
         if (
           event.kind === 'known' &&
@@ -160,7 +167,8 @@ export async function acquireAcpStructuredSession(input: {
           session,
           event.notification.update,
           deps.onEvent,
-          steeringChanged
+          steeringChanged,
+          live
         )
       }
     })
@@ -194,6 +202,10 @@ export async function acquireAcpStructuredSession(input: {
       providerSessionId,
       dialect: spec.dialect,
       probeLocalPid: acpLocalPidProbe(spec.dialect, acquire.launch?.location),
+      workingContextWindow: spec.dialect.workingContextWindow?.(
+        spawnedLaunch,
+        options.currentModel
+      ),
       now,
       childStops: () => session?.childStops ?? NO_ACP_CHILD_STOPS,
       ...acpLaneChildWorkDelivery(deps, sessionId, events),
@@ -207,10 +219,13 @@ export async function acquireAcpStructuredSession(input: {
         )
     })
     slot.open({
+      setActivity: acquire.launch?.location.wslDistro ? undefined : sink.setActivity,
+      pid: connection.pid,
       launch: spawnedLaunch,
       lane,
       providerSessionId,
       attaching,
+      reopening,
       now,
       onChildNotification: () => session?.turns?.syncQueueBoundary(),
       onReplayOverflow: () =>
@@ -262,6 +277,7 @@ export async function acquireAcpStructuredSession(input: {
           acquire: run,
           signal,
           allowAutoFallback: openOptions?.allowAutoFallback,
+          onStartingMcpServers: openOptions?.onStartingMcpServers,
           deps,
           generation,
           launch: observedLaunch,

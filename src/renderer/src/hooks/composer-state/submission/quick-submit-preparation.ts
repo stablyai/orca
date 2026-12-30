@@ -1,57 +1,53 @@
-import type { QuickSubmitPreparationInput } from './quick-submit-input-contract'
-
+import type { ComposerGroups } from '../composer-groups'
 import { useCallback } from 'react'
+import type { ComposerCreateHandoff } from '@/lib/workspace/creation/composer-create-handoff'
 import { settleComposerSubmit } from '@/lib/workspace/creation/composer-submit-cancellation'
 import { getWorkspaceSourceProvider } from '../../../../../shared/new-workspace/workspace-source'
 import { canUseIssueCommandForLinkedItemProvider } from '@/lib/workspace/creation/new-workspace'
-import { getSetupConfig } from '../../../../../shared/workspace-setup/hooks/orca-hook-setup-config'
-import {
-  deriveWorkspaceSetupState,
-  readWorkspaceSetupInspection,
-  getComposerSetupInspectionCommit
-} from '@/lib/workspace/creation/setup/workspace-setup-preparation'
 import type { SetupDecision } from '../../../../../shared/worktree/create-types'
 import type { WorktreeCreationRequest } from '@/lib/workspace/creation/pending-worktree-creation'
 import { resolveComposerBranchNameOverrideForCreate } from '../../../../../shared/new-workspace/composer-branch-selection'
 import { resolveFolderSetupSupported } from '@/lib/workspace/creation/setup/folder-setup-support'
 import { translate } from '@/i18n/i18n'
 import { resolveWorktreeCreateBaseBranch } from '@/runtime/source-control/worktree-creation/worktree-create-base'
+import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { resolveParentBranchBase } from '../workspace-start-point/parent-branch-start-point'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { PendingSmartGitHubSubmitResolution } from '../linked-work-items/source-selection-decisions'
 
-export function useQuickSubmitPreparation(input: QuickSubmitPreparationInput) {
+export function useQuickSubmitPreparation(
+  groups: Pick<
+    ComposerGroups,
+    | 'composerTargetStore'
+    | 'runtimeTargetSelection'
+    | 'sourceContextState'
+    | 'workspaceIdentityState'
+    | 'asyncComposerState'
+    | 'setupScript'
+    | 'quickSubmitSourcePreparation'
+  >
+) {
+  const { enableIssueAutomation, isSubmissionCancelled, preparingWorkspace, settings } =
+    groups.composerTargetStore
+  const { selectedRepo, selectedRepoExecutionHostId, selectedRepoIsGit } =
+    groups.runtimeTargetSelection
+  const { name, note } = groups.sourceContextState
   const {
-    branchAutoNameRef,
     branchIntent,
+    branchListNamesBranch,
     branchNameOverridePreservesNameEdits,
-    checkedHooksContextKey,
-    commitHookCheckIfCurrent,
-    enableIssueAutomation,
-    isSubmissionCancelled,
-    loadHookCheckForRepo,
-    name,
-    note,
-    prepareQuickSubmitSource,
-    repoId,
-    resolvedSetupDecision,
-    selectedRepo,
-    selectedRepoExecutionHostId,
-    selectedRepoHookContextKey,
-    selectedRepoIsGit,
-    revealSetupChoice,
-    settings,
-    setupConfig,
-    setupSupport,
-    setupDecision,
-    setupPolicy,
-    smartNameMode
-  } = input
+    parentBranchPrefill
+  } = groups.workspaceIdentityState
+  const { branchAutoNameRef, stopForSetupChoice } = groups.asyncComposerState
+  const { needsChoice, needsRecheck, recheck, resolvedSetupDecision } = groups.setupScript
+  const { prepareQuickSubmitSource } = groups.quickSubmitSourcePreparation
 
   const prepareQuickSubmit = useCallback(
     async (
       smartGitHubResolution: PendingSmartGitHubSubmitResolution,
       requestedAgent: TuiAgent | null,
-      workspaceNameSeed: string
+      workspaceNameSeed: string,
+      handoff?: Pick<ComposerCreateHandoff, 'isHandedOff'>
     ) => {
       const source = prepareQuickSubmitSource(
         smartGitHubResolution,
@@ -73,11 +69,6 @@ export function useQuickSubmitPreparation(input: QuickSubmitPreparationInput) {
         submitBranchNameOverride
       } = source
 
-      let submitSetupConfig = setupConfig
-
-      let submitResolvedSetupDecision = resolvedSetupDecision
-
-      // Create re-asks the host so a pending or stale answer can't drop an ask-policy prompt.
       const supportSettlement = await settleComposerSubmit(
         resolveFolderSetupSupported(selectedRepo).catch(() => {
           throw new Error(
@@ -92,41 +83,24 @@ export function useQuickSubmitPreparation(input: QuickSubmitPreparationInput) {
       if (supportSettlement.status === 'cancelled') {
         return null
       }
-      const submitSetupSupported = supportSettlement.value
-      if (!submitSetupSupported) {
-        submitSetupConfig = null
-      }
+      const setupSupported = supportSettlement.value
+      let setup = { resolvedSetupDecision, needsChoice: needsChoice && setupSupported }
 
-      if (
-        submitSetupSupported &&
-        (setupSupport !== 'supported' || setupPolicy === 'ask') &&
-        selectedRepoHookContextKey &&
-        (setupSupport !== 'supported' || checkedHooksContextKey !== selectedRepoHookContextKey)
-      ) {
-        const outcome = await readWorkspaceSetupInspection(
-          () => loadHookCheckForRepo(repoId),
-          isSubmissionCancelled
-        )
-        const commit = getComposerSetupInspectionCommit(outcome, 'submit')
-        if (!commit || !commitHookCheckIfCurrent(selectedRepoHookContextKey, commit.hooks)) {
+      if (setupSupported && needsRecheck) {
+        const rechecked = await recheck(isSubmissionCancelled)
+        if (!rechecked) {
           return null
         }
-        const submitSetup = deriveWorkspaceSetupState(
-          selectedRepo,
-          getSetupConfig(selectedRepo, commit.hooks),
-          setupDecision
-        )
-        submitSetupConfig = submitSetup.setupConfig
-        submitResolvedSetupDecision = submitSetup.resolvedSetupDecision
+        setup = rechecked
       }
 
-      if (submitSetupConfig && setupPolicy === 'ask' && !setupDecision) {
-        revealSetupChoice()
+      if (setup.needsChoice) {
+        stopForSetupChoice(handoff?.isHandedOff())
         return null
       }
 
       // Hosts that predate folder setup ignore the decision for folders.
-      const effectiveSetupDecision: SetupDecision = submitResolvedSetupDecision ?? 'inherit'
+      const effectiveSetupDecision: SetupDecision = setup.resolvedSetupDecision ?? 'inherit'
       const submitLinkedWorkItemProvider = submitLinkedWorkItem
         ? getWorkspaceSourceProvider(submitLinkedWorkItem)
         : null
@@ -139,7 +113,7 @@ export function useQuickSubmitPreparation(input: QuickSubmitPreparationInput) {
           submitLinkedIssueNumber !== null &&
           canUseIssueCommandForLinkedItemProvider(submitLinkedWorkItemProvider) &&
           selectedRepoExecutionHostId &&
-          selectedRepoHookContextKey
+          preparingWorkspace
             ? {
                 provider: submitLinkedWorkItemProvider,
                 issueNumber: submitLinkedIssueNumber,
@@ -170,13 +144,34 @@ export function useQuickSubmitPreparation(input: QuickSubmitPreparationInput) {
         preserveWorkspaceNameEdits:
           smartGitHubResolution.kind === 'pr-start-point' || branchNameOverridePreservesNameEdits,
         createBranchFromWorkspaceName:
-          smartGitHubResolution.kind === 'none' && smartNameMode === 'branches'
+          smartGitHubResolution.kind === 'none' && branchListNamesBranch
       })
 
+      const settleSubmitBaseBranch = async (): Promise<string | undefined> => {
+        if (!selectedRepoIsGit) {
+          return undefined
+        }
+        if (
+          parentBranchPrefill === 'undecided' &&
+          smartGitHubResolution.kind !== 'pr-start-point' &&
+          smartSubmitBaseBranch &&
+          selectedRepo
+        ) {
+          const decided = await resolveParentBranchBase(
+            smartSubmitBaseBranch,
+            {
+              hostId: getRepoExecutionHostId(selectedRepo),
+              repoId: selectedRepo.id,
+              pinnedBase: selectedRepo.worktreeBaseRef
+            },
+            { wakeWslDistro: true }
+          )
+          return decided.branch
+        }
+        return resolveWorktreeCreateBaseBranch({ explicitBaseBranch: smartSubmitBaseBranch })
+      }
       const baseBranchSettlement = await settleComposerSubmit(
-        selectedRepoIsGit
-          ? resolveWorktreeCreateBaseBranch({ explicitBaseBranch: smartSubmitBaseBranch })
-          : Promise.resolve(undefined),
+        settleSubmitBaseBranch(),
         isSubmissionCancelled
       )
 
@@ -224,27 +219,23 @@ export function useQuickSubmitPreparation(input: QuickSubmitPreparationInput) {
     [
       branchNameOverridePreservesNameEdits,
       branchIntent,
-      checkedHooksContextKey,
-      commitHookCheckIfCurrent,
       enableIssueAutomation,
       isSubmissionCancelled,
-      loadHookCheckForRepo,
       name,
+      needsChoice,
+      needsRecheck,
       note,
+      parentBranchPrefill,
       prepareQuickSubmitSource,
-      repoId,
+      preparingWorkspace,
+      recheck,
       resolvedSetupDecision,
       selectedRepo,
       selectedRepoExecutionHostId,
-      selectedRepoHookContextKey,
       selectedRepoIsGit,
-      revealSetupChoice,
+      stopForSetupChoice,
       settings,
-      setupConfig,
-      setupSupport,
-      setupDecision,
-      setupPolicy,
-      smartNameMode,
+      branchListNamesBranch,
       branchAutoNameRef
     ]
   )

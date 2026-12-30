@@ -5,7 +5,7 @@ import {
   clearDefinitionResolutionCache,
   type DefinitionSearchHost
 } from './symbol-definition-resolver'
-import { resolveSymbolHoverPreview } from './symbol-hover-resolver'
+import { extractDeclarationSnippet, resolveSymbolHoverPreview } from './symbol-hover-resolver'
 import { clearTsconfigPathsCache } from './tsconfig-paths-resolver'
 
 beforeEach(() => {
@@ -151,4 +151,45 @@ it('checks only the Python parent for declarations on hover', async () => {
     'utils'
   )
   expect(result).toEqual({ label: undefined, batches: [4], reads: ['app/__init__.py'] })
+})
+
+it('does not fall back to a bare named import after a namespace barrel misses', async () => {
+  const result = await hover(
+    {
+      '/repo/src/store.ts': "export * from './sub'\n",
+      '/repo/src/sub.ts': 'export function other() {}\n',
+      '/repo/src/other.ts': "export { open } from './other-impl'\n",
+      '/repo/src/other-impl.ts': 'export function open() {}\n',
+      '/repo/src/app.ts':
+        "import * as store from './store'\nimport { open } from './other'\nstore.open()\n"
+    },
+    'src/app.ts',
+    3,
+    'open'
+  )
+  expect(result).toEqual({
+    label: undefined,
+    batches: [14, 14],
+    reads: ['src/store.ts', 'src/sub.ts']
+  })
+})
+
+// #79709 materialized the entire prefix on every uncached hover.
+it.each([
+  ['const y = 2', null],
+  ['/** **例** */', '**例**']
+])('bounds source slices for a deep declaration after %s', (previous, docComment) => {
+  const source = `${'const x = 1\n'.repeat(4998)}${previous}\nfunction run() {\n${'x\n'.repeat(5)}`
+  let slices = 0
+  const measured = Object.assign(Object(source), {
+    slice(start: number, end: number) {
+      slices++
+      return source.slice(start, end)
+    }
+  })
+  expect(extractDeclarationSnippet(measured, 5000)).toEqual({
+    signature: 'function run()',
+    docComment
+  })
+  expect(slices).toBeLessThanOrEqual(24)
 })

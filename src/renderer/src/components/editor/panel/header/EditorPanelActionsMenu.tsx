@@ -87,7 +87,7 @@ export function EditorPanelActionsMenu({
         align="end"
         sideOffset={4}
         onCloseAutoFocus={(event) => {
-          if (!event.defaultPrevented && restoreEditorFocus.current && editor) {
+          if (restoreEditorFocus.current && editor) {
             event.preventDefault()
             editor.focus()
           }

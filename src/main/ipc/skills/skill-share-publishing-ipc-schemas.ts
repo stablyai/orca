@@ -1,6 +1,6 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
-import { SkillDiscoveryTargetSchema } from '../../../shared/skills/discovery/skills'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { SkillDiscoveryTargetSchema } from '#shared/skills/discovery/skills'
 
 export const skillSharePrepareIpcSchema = lazyZodSchema(() =>
   z

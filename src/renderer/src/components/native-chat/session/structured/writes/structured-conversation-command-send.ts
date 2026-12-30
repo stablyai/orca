@@ -3,8 +3,8 @@ import type {
   AgentSessionConversationCommandResult
 } from '../../../../../../../shared/agent-session/conversation-context/agent-session-conversation-command'
 import type { AgentSessionFailureFact } from '../../../../../../../shared/agent-session/failures/agent-session-failure'
-import { sayAgentSessionFailureTranslated } from '../../../messages/notices/agent-session-failure-words-text'
-import { agentSessionWriteNoticeText } from '../../../messages/notices/agent-session-write-notice-text'
+import { sayAgentSessionFailureTranslated } from '@/lib/agent-session/failure-text/agent-session-failure-words-text'
+import { agentSessionWriteNoticeText } from '@/lib/agent-session/failure-text/agent-session-write-notice-text'
 import { hostCopyMessageText } from '@/lib/host-copy/host-copy-text'
 import { agentSessionVisibleFailureFacts } from '../../../../../../../shared/agent-session/failures/agent-session-visible-failures'
 import { pendingPromptsAllUnanswerableHere } from '../../../../../../../shared/agent-session/requests/prompts/agent-session-approval-subject'
@@ -16,7 +16,7 @@ import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
 } from '../../../../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { StructuredAgentSessionPendingSend } from '../delivery/structured-agent-session-pending-sends'
+import type { StructuredAgentSessionPendingSend } from '@/lib/agent-session/messaging/structured-agent-session-pending-sends'
 import type {
   StructuredAgentSessionCommandOutcome,
   StructuredAgentSessionCommandRefusalCause

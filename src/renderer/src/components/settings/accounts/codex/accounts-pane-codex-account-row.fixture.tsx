@@ -176,6 +176,30 @@ const pausedFixtureUsage = indexAccountUsageObservations(codexReading('primary',
   { accountId: 'personal', rateLimits: codexReading('personal', 18) }
 ])
 
+export const automaticSwitchingSystemDefault = defineFixture({
+  width: 720,
+  render: () => (
+    <div className="bg-background p-6">
+      <SettingsGroup title="Codex">
+        <div data-settings-row="" className="space-y-2 py-3">
+          {[false, true].map((systemCodexActive) => (
+            <div key={String(systemCodexActive)}>
+              {renderCodexSystemDefaultButton(
+                {
+                  ...model(false),
+                  systemCodexActive,
+                  pausedAccounts: { isPaused: () => false, toggle: () => {} }
+                },
+                translate
+              )}
+            </div>
+          ))}
+        </div>
+      </SettingsGroup>
+    </div>
+  )
+})
+
 export const pausedAccount = defineFixture({
   width: 720,
   render: () => {

@@ -1,6 +1,6 @@
-import { MAX_ORCAD_MIGRATION_MANIFEST_BYTES } from '../../../../shared/orcad-migration/orcad-migration-manifest-validation'
-import type { OrcadMigrationCatalogPayload } from '../../../../shared/orcad-migration/orcad-migration-manifest'
-import { formatFileSize } from '../../../../shared/text/format-bytes'
+import { MAX_ORCAD_MIGRATION_MANIFEST_BYTES } from '#shared/orcad-migration/orcad-migration-manifest-validation'
+import type { OrcadMigrationCatalogPayload } from '#shared/orcad-migration/orcad-migration-manifest'
+import { formatFileSize } from '#shared/text/format-bytes'
 
 export const ORCAD_MIGRATION_MANIFEST_TOO_LARGE = 'orcad_migration_manifest_too_large'
 

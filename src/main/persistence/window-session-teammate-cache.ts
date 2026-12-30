@@ -1,21 +1,21 @@
 // WeakMap-backed teammate presence checks per immutable session record, plus changed-key fast-paths
 // for `session:patch-entries` so steady-state switches stay O(1) instead of scanning every workspace.
-import { isPersonWorkspaceKey } from '../../shared/workspace/identity/person-workspace-key'
+import { isPersonWorkspaceKey } from '#shared/workspace/identity/person-workspace-key'
 import {
   isTeammateViewHostId,
   isTeammateViewOwner,
   isTeammateViewPtyId
-} from '../../shared/workspace/identity/teammate-view-owner-name'
-import { normalizeWorkspaceSessionKeyToWorkspaceId } from '../../shared/workspace/identity/workspace-scope'
+} from '#shared/workspace/identity/teammate-view-owner-name'
+import { normalizeWorkspaceSessionKeyToWorkspaceId } from '#shared/workspace/identity/workspace-scope'
 import type {
   WorkspaceSessionEntriesPatch,
   WorkspaceSessionFieldEntryChanges
-} from '../../shared/workspace-session/workspace-session-entries-patch'
-import type { SessionEntryOwnerIndex } from '../../shared/workspace-session/workspace-session-entry-workspace'
-import type { WorkspaceSessionFieldOwnership } from '../../shared/workspace-session/workspace-session-host-field-ownership'
-import { isWorkspaceSessionRecord } from '../../shared/workspace-session/workspace-session-host-records'
-import { parseOwnedEditorFileId } from '../../shared/workspace-session/workspace-session-pane-ownership'
-import type { WorkspaceSessionState } from '../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/workspace-session/workspace-session-entries-patch'
+import type { SessionEntryOwnerIndex } from '#shared/workspace-session/workspace-session-entry-workspace'
+import type { WorkspaceSessionFieldOwnership } from '#shared/workspace-session/workspace-session-host-field-ownership'
+import { isWorkspaceSessionRecord } from '#shared/workspace-session/workspace-session-host-records'
+import { parseOwnedEditorFileId } from '#shared/workspace-session/workspace-session-pane-ownership'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 
 type EntryMatcher = (key: string, entry: unknown) => boolean
 
@@ -43,7 +43,8 @@ export function entryChangesForField(
   entries: WorkspaceSessionEntriesPatch | undefined,
   field: string
 ): WorkspaceSessionFieldEntryChanges | undefined {
-  const map = entries && isWorkspaceSessionRecord(entries.entries) ? entries.entries : undefined
+  const map: Record<string, unknown> | undefined =
+    entries && isWorkspaceSessionRecord(entries.entries) ? entries.entries : undefined
   const changes = map && Object.hasOwn(map, field) ? map[field] : undefined
   return isFieldEntryChanges(changes) ? changes : undefined
 }

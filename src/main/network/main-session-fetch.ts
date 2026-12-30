@@ -1,4 +1,4 @@
-import { getMainHttpClient, type MainHttpFetchInit } from './http-client'
+import { getMainHttpClient, type MainHttpClient, type MainHttpFetchInit } from './http-client'
 
 /**
  * A fetch for main-process calls that must reach the network the way the app does: on the desktop
@@ -18,4 +18,18 @@ export function mainSessionFetch(
     credentials: 'omit',
     cache: 'no-store'
   })
+}
+
+let backendCloudFetch: MainHttpClient['fetch'] | undefined
+
+export function setBackendCloudFetch(fetcher: MainHttpClient['fetch']): void {
+  backendCloudFetch = fetcher
+}
+
+/** Only the Electron desktop core installs a transport for Cloud and signed package transfers. */
+export const cloudSessionFetch: typeof mainSessionFetch = (input, init) => {
+  if (!backendCloudFetch || input instanceof Request) {
+    return mainSessionFetch(input, init)
+  }
+  return backendCloudFetch(String(input), init)
 }

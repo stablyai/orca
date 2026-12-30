@@ -5,6 +5,7 @@ export type RendererTerminalSplitRequest = {
   tabId: string
   paneRuntimeId: number
   direction: 'horizontal' | 'vertical'
+  equalize?: boolean
   command?: string
   env?: Record<string, string>
   worktreeId?: string

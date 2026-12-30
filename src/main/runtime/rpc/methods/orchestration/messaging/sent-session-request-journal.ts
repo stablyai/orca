@@ -70,7 +70,8 @@ export function sentSessionRequestRouting(
   caller: OrchestrationEntryCaller | undefined,
   params: { type?: MessageRow['type']; subject: string; interrupt?: boolean }
 ) {
-  const plan = (id: string) => planWorkerFollowUp(runtime.getOrchestrationDb(), id, params)
+  const plan = (id: string) =>
+    planWorkerFollowUp(runtime.parts.orchestration.getOrchestrationDb(), id, params)
   let preliminary: { id: string; result: ReturnType<typeof plan> } | undefined
   const capture = captureSentSessionRequest(runtime, to, caller, params, (id) => {
     const result = plan(id)
@@ -131,9 +132,9 @@ function mayReachAnotherLocalChat(
   sessionId: string,
   planFollowUp: (dispatchId: string) => ReturnType<typeof planWorkerFollowUp>
 ): boolean {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const dispatchId = address.startsWith('dispatch:') ? address.slice('dispatch:'.length) : null
-  if (dispatchId && db.getFederatedDispatch(dispatchId)) {
+  if (dispatchId && db.federatedDispatches.getFederatedDispatch(dispatchId)) {
     return false
   }
   if (localRecipientSession(runtime, address, sessionId)) {
@@ -151,7 +152,7 @@ function mayReachAnotherLocalChat(
 }
 
 function localRecipientSession(runtime: OrcaRuntimeService, mailbox: string, sender: string) {
-  const target = structuredMailboxCustody(mailbox, runtime.getOrchestrationDb())
+  const target = structuredMailboxCustody(mailbox, runtime.parts.orchestration.getOrchestrationDb())
   return typeof target === 'object' &&
     target.sessionId !== sender &&
     isOrcaSessionId(target.sessionId)
@@ -174,7 +175,7 @@ export function prepareSentSessionRequest(
     const recipient =
       target &&
       agentMessageShownName(
-        runtime.orchestrationSenderNames.sender(formatOrcaSessionAddress(target))
+        runtime.parts.mail.orchestrationSenderNames.sender(formatOrcaSessionAddress(target))
       )
     return recipient
       ? {

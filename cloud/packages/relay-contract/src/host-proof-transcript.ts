@@ -5,7 +5,7 @@ export const HOST_CHALLENGE_PLAINTEXT_DOMAIN = 'orca-relay-host-challenge/v1'
 export const HOST_CHALLENGE_BOX_ALGORITHM = 'Curve25519-XSalsa20-Poly1305'
 export const HOST_PROOF_ALGORITHM = 'HMAC-SHA-256'
 
-export interface HostProofTranscriptInput {
+export type HostProofTranscriptInput = {
   relayOrigin: string
   relayEphemeralPublicKey: Uint8Array
   challengeNonce: Uint8Array
@@ -54,7 +54,9 @@ function text(value: string): Uint8Array {
 }
 
 function requireByteLength(value: Uint8Array, expected: number, name: string): void {
-  if (value.byteLength !== expected) throw new Error(`${name} must be ${expected} bytes`)
+  if (value.byteLength !== expected) {
+    throw new Error(`${name} must be ${expected} bytes`)
+  }
 }
 
 export function buildHostProofTranscript(input: HostProofTranscriptInput): Uint8Array {
@@ -88,7 +90,9 @@ export function buildHostChallengePlaintext(
   transcript: Uint8Array,
   challengeSecret: Uint8Array
 ): Uint8Array {
-  if (challengeSecret.byteLength !== 32) throw new Error('challengeSecret must be 32 bytes')
+  if (challengeSecret.byteLength !== 32) {
+    throw new Error('challengeSecret must be 32 bytes')
+  }
   // Why: the encrypted random secret makes the public transcript insufficient to forge the ack.
   return concat([
     text(`${HOST_CHALLENGE_PLAINTEXT_DOMAIN}\0`),

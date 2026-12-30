@@ -125,11 +125,11 @@ export function scheduleBlobUrlRevocation(entries: [string, string, number][]): 
 // Bound transient memory even for large originals. Cache only digests while a viewer holds the URL.
 async function matchesOriginal(
   url: string,
-  hold: ImageHold,
+  hold: ImageHold | undefined,
   blob: Blob,
   superseded: () => boolean
 ): Promise<boolean> {
-  const cached = hold.fingerprint
+  const cached = hold?.fingerprint
   const original = cached ? null : await (await fetch(url)).blob()
   if ((original && original.size !== blob.size) || (cached?.type ?? original?.type) !== blob.type) {
     return false
@@ -162,7 +162,7 @@ async function matchesOriginal(
       hashes.push(left)
     }
   }
-  if (hashes.length) {
+  if (hold && hashes.length) {
     hold.fingerprint = { type: blob.type, hashes }
   }
   return true
@@ -171,17 +171,16 @@ async function matchesOriginal(
 export async function findMatchingLocalImageUrl(
   key: string,
   blob: Blob,
-  superseded: () => boolean
+  superseded: () => boolean,
+  cached?: InvalidatedImage & { url: string }
 ): Promise<string | undefined> {
-  const urls = candidates.get(key)
-  if (!urls) {
-    return undefined
-  }
+  const urls = [...(cached ? [cached.url] : []), ...(candidates.get(key) ?? [])]
   for (const url of urls) {
     const hold = heldUrls.get(url)
-    // A tile alone can't attest to a successful full decode.
-    const original = hold?.invalidated ?? pendingBlobUrlRevocations.get(url)
-    if (!hold?.viewers || original?.key !== key || original.bytes !== blob.size) {
+    const isCached = url === cached?.url
+    const original = isCached ? cached : (hold?.invalidated ?? pendingBlobUrlRevocations.get(url))
+    // A tile alone can't attest to a retired URL's successful full decode.
+    if ((!isCached && !hold?.viewers) || original?.key !== key || original.bytes !== blob.size) {
       continue
     }
     if (superseded()) {

@@ -1,6 +1,11 @@
-import { LARK_CONNECT_ERRORS, type LarkRegion } from '../../shared/connector-bot-lark-contract'
+import {
+  LARK_CONNECT_ERRORS,
+  larkEndpoints,
+  type LarkRegion
+} from '../../shared/connector-bot-lark-contract'
 import { LOCAL_CONNECTOR_CREDENTIALS_UNREADABLE } from '../../shared/connectors/local-connector-host-contract'
 import { startSpan } from '../observability/tracer'
+import { LarkEndpointOverrideError, resolveLarkEndpoints } from './lark-endpoint-overrides'
 import type { LarkAccessProbeResult, LarkBotInfo } from './lark-rest-client'
 import {
   isLarkAuthError,
@@ -34,13 +39,17 @@ export function reportLarkConnectError(region: LarkRegion, error: unknown, appSe
       ? LARK_CONNECT_ERRORS.network
       : error instanceof Error && error.message === LOCAL_CONNECTOR_CREDENTIALS_UNREADABLE
         ? LOCAL_CONNECTOR_CREDENTIALS_UNREADABLE
-        : 'connect_failed'
+        : error instanceof LarkEndpointOverrideError
+          ? LARK_CONNECT_ERRORS.invalidEndpointSetting
+          : 'connect_failed'
   const detail =
     api && api.code !== null && code === LARK_CONNECT_ERRORS.apiRefused
       ? message
         ? `${message} (${api.code})`
         : String(api.code)
-      : undefined
+      : error instanceof LarkEndpointOverrideError
+        ? error.message
+        : undefined
   const entry = {
     region,
     step: api?.path ?? 'connect',
@@ -53,6 +62,23 @@ export function reportLarkConnectError(region: LarkRegion, error: unknown, appSe
   }).fail(message || code)
   console.warn('[lark] connectManual failed', entry)
   return { ok: false as const, error: code, ...(detail ? { detail } : {}) }
+}
+
+/** The refusal when this host's endpoint env overrides are malformed; null when they resolve. */
+export function larkEndpointSettingFailure(region: LarkRegion, domainOverride?: string) {
+  try {
+    resolveLarkEndpoints(larkEndpoints(region).openApiBaseUrl, domainOverride)
+    return null
+  } catch (error) {
+    if (!(error instanceof LarkEndpointOverrideError)) {
+      throw error
+    }
+    return {
+      ok: false as const,
+      error: LARK_CONNECT_ERRORS.invalidEndpointSetting,
+      detail: error.message
+    }
+  }
 }
 
 export function classifyProbeError(

@@ -14,7 +14,7 @@ import type { CodexConfigSyncStatus } from '../../../../../shared/agent-accounts
 import type { FeatureInteractionId } from '../../../../../shared/feature-education/interactions/feature-interaction-catalog'
 import type { ProviderAccountRuntimeView } from '../../provider-accounts/provider-account-visibility'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { SettingsHostScope } from '../host-scope/settings-host-scope'
+import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
 import type { LocalAccountRuntime } from '../../../lib/provider-accounts/account-runtime-label'
 import type { AutomaticAccountSwitchProvider } from '../../../../../shared/settings/host-owned-settings'
 import type { AccountsPaneOrder } from './accounts-pane-order'
@@ -24,6 +24,12 @@ export type AccountsPanePaused = {
   toggle: (provider: AutomaticAccountSwitchProvider, id: string) => void
 }
 
+/** Which providers take part in automatic switching. */
+export type AccountsPaneSwitchingProviders = {
+  isOff: (provider: AutomaticAccountSwitchProvider) => boolean
+  save: (provider: AutomaticAccountSwitchProvider, on: boolean) => void
+}
+
 export type AccountsPaneCodexResetAction = {
   canRedeem: boolean
   creditCount: number
@@ -31,7 +37,6 @@ export type AccountsPaneCodexResetAction = {
   /** Account id that owns the active or failed reset so progress never appears on another card. */
   redeemingAccountId?: string | null
   failed: boolean
-  tooltip?: string
   onReset: (accountId: string) => void
 }
 
@@ -40,7 +45,6 @@ export type AccountsPaneUsageActions = {
   refreshingCodex: boolean
   refreshClaude: () => void
   refreshCodex: () => void
-  claudeReset?: AccountsPaneCodexResetAction | null
   codexReset?: AccountsPaneCodexResetAction | null
 }
 
@@ -117,6 +121,7 @@ export type AccountsPaneSectionModel = {
   settings: GlobalSettings
   accountOrder?: AccountsPaneOrder
   pausedAccounts?: AccountsPanePaused
+  switchingProviders?: AccountsPaneSwitchingProviders
   /** Host whose accounts the pane lists and mutates. */
   accountOwner: RuntimeClientTarget
   updateSettings: (updates: Partial<GlobalSettings>) => Promise<void> | void
@@ -174,6 +179,8 @@ export type AccountsPaneSectionModel = {
   codexRateLimitTarget: RateLimitRuntimeTarget
   /** Readings by the account slot each one names, never by roster selection. */
   claudeAccountUsage: ObservedAccountUsage
+  /** What the shown server last said about Claude usage, also when it names no login. */
+  serverClaudeReading?: ProviderRateLimits | null
   codexAccountUsage: ObservedAccountUsage
   usageActions?: AccountsPaneUsageActions
   setRemoveCodexTarget: Dispatch<SetStateAction<RemoveAccountTarget | null>>

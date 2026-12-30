@@ -18,39 +18,39 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
-import { isFreshNonDoneAgentStatus } from '../../../shared/agent-status/contracts/agent-status-freshness'
-import { withApprovalTitle } from '../../../shared/orchestration/workers/dispatched-worker-attention'
+} from '#shared/execution-host/execution-host'
+import { isFreshNonDoneAgentStatus } from '#shared/agent-status/contracts/agent-status-freshness'
+import { withApprovalTitle } from '#shared/orchestration/workers/dispatched-worker-attention'
 import {
   notificationWorkspaceExecutionHostForOwner,
   type NotificationWorkspaceOwner
-} from '../../../shared/notifications/notification-source'
+} from '#shared/notifications/notification-source'
 import {
   createBotOwnerMatcher,
   isHome,
   isTopLevelBotWorkspace,
   type BotHomeOwner
-} from '../../../shared/bots/bot-homes'
+} from '#shared/bots/workspaces/bot-homes'
 import {
   agreedBotWorkspacePlace,
   isCrossStoreParentBotOwned,
   type BotSpawnedAgentNews,
   type BotWorkspacePlace
-} from '../../../shared/bots/bot-spawned-agent-mute'
-import { getFolderWorkspaceHostIdentity } from '../../../shared/folder-workspaces/folder-workspace-worktree'
+} from '#shared/bots/work/bot-spawned-agent-mute'
+import { getFolderWorkspaceHostIdentity } from '#shared/folder-workspaces/folder-workspace-worktree'
 import {
   composeWorktreeHostIdentity,
   getWorktreeHostIdentity
-} from '../../../shared/worktree/host-qualified-identity'
-import { isCrossStoreWorkspaceLineage } from '../../../shared/worktree/lineage/cross-store-lineage-records'
-import { lineageStoreKeyOfRow } from '../../../shared/worktree/lineage/cross-store-lineage-resolution'
-import { parsePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
+} from '#shared/worktree/host-qualified-identity'
+import { isCrossStoreWorkspaceLineage } from '#shared/worktree/lineage/cross-store-lineage-records'
+import { lineageStoreKeyOfRow } from '#shared/worktree/lineage/cross-store-lineage-resolution'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import {
   folderWorkspaceKey,
   worktreeWorkspaceKey
-} from '../../../shared/workspace/identity/workspace-scope'
-import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
-import type { Worktree } from '../../../shared/worktree/types'
+} from '#shared/workspace/identity/workspace-scope'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import type { Worktree } from '#shared/worktree/types'
 
 export type ReadBotWorkspacePlaceOptions = {
   executionHostId?: ExecutionHostId | null
@@ -151,7 +151,7 @@ export function executionHostIdForNotificationOwner(
 }
 
 function runtimePaneTitleForPaneKey(
-  state: Partial<Pick<AppState, 'runtimePaneTitlesByTabId'>>,
+  state: { runtimePaneTitlesByTabId?: Record<string, Record<string, string>> },
   paneKey: string | undefined
 ): string | undefined {
   const parsed = paneKey ? parsePaneKey(paneKey) : null

@@ -6,7 +6,7 @@ import {
   syncContentOnMount,
   syncContentUpdate
 } from '@/components/editor/model-lifetime/buffer-text/monaco-content-sync'
-import { getModelText } from '@/components/editor/model-lifetime/buffer-text/monaco-model-file-text'
+import { getModelText } from '@/lib/editor/monaco/monaco-model-file-text'
 import { isMonacoFindWidgetOpen } from '@/components/editor/monaco/monaco-find-widget'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { monacoTypographyOptions } from '@/lib/editor/appearance/editor-typography'
@@ -53,6 +53,7 @@ type AutomationEditorPromptEditorProps = Pick<
   React.AriaAttributes,
   'aria-invalid' | 'aria-describedby'
 > & {
+  promptRef?: React.Ref<{ focus: () => void }>
   value: string
   placeholder: string
   ariaLabel: string
@@ -61,6 +62,7 @@ type AutomationEditorPromptEditorProps = Pick<
 }
 
 export function AutomationEditorPromptEditor({
+  promptRef,
   value,
   placeholder,
   ariaLabel,
@@ -70,6 +72,7 @@ export function AutomationEditorPromptEditor({
 }: AutomationEditorPromptEditorProps): React.JSX.Element {
   const typography = useEditorTypography()
   const editorRef = useRef<editor.IStandaloneCodeEditor | null>(null)
+  React.useImperativeHandle(promptRef, () => ({ focus: () => editorRef.current?.focus() }), [])
   const contentRef = useRef(value)
   const lastSyncedContentRef = useRef(value)
   const isApplyingProgrammaticContentRef = useRef(false)

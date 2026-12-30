@@ -1,3 +1,4 @@
+import { escapeRegex } from '../../text/regex-escaping'
 import type { DictationTerm } from './dictation-dictionary'
 import { createNearMissMatcher, type NearMissMatcher } from './dictation-near-miss'
 
@@ -16,6 +17,16 @@ const KOREAN_PARTICLES = new Set(
     ' '
   )
 )
+// Particles that only follow a syllable with, or only one without, a final consonant: "두바이" is not "두바" + "이".
+const PARTICLES_AFTER_CONSONANT = new Set(
+  '은 이 을 과 이랑 이나 이라도 이란 이야 이라고 이라는'.split(' ')
+)
+const PARTICLES_AFTER_VOWEL = new Set('는 가 를 와 랑 나 라도 란 야 라고 라는'.split(' '))
+// Words that read as a shorter noun and a fitting particle ("코로" + "나").
+const WORDS_ENDING_LIKE_PARTICLES =
+  '코로나 바나나 하바나 사우나 아레나 마리나 베로나 아테나 카타나 그라파나 솔라나 오키나와 나고야 히말라야 오메가 아보카도 콜로라도 엘도라도 테헤란 아폴로'.split(
+    ' '
+  )
 const KOREAN_PARTICLE_ENDS = new Set(
   [...KOREAN_PARTICLES].map((particle) => particle.charCodeAt(particle.length - 1))
 )
@@ -31,13 +42,36 @@ type Spelling = { term: string; lead: string; trail: string }
 // keyEnds: the last letter of each key, as a char code.
 type Dictionary = { byKey: Map<string, Spelling>; longestKey: number; keyEnds: Set<number> }
 
-// One Korean particle, or two written together ("에서는").
-function isKoreanParticles(text: string): boolean {
-  if (KOREAN_PARTICLES.has(text)) {
+// Whether `particle` can be written onto `stem`; anything can follow a stem that ends in no Hangul syllable.
+function particleFits(stem: string, particle: string): boolean {
+  const syllable = stem.charCodeAt(stem.length - 1) - 0xac00
+  if (syllable < 0 || syllable >= 11_172) {
+    return true
+  }
+  const endsInVowel = syllable % 28 === 0
+  return !(endsInVowel ? PARTICLES_AFTER_CONSONANT : PARTICLES_AFTER_VOWEL).has(particle)
+}
+
+function startsWithLongerWord(key: string, stemLength: number): boolean {
+  return WORDS_ENDING_LIKE_PARTICLES.some(
+    (word) => word.length > stemLength && key.startsWith(word)
+  )
+}
+
+// One Korean particle that fits the stem, or two written together ("에서는").
+function isKoreanParticles(stem: string, text: string): boolean {
+  if (KOREAN_PARTICLES.has(text) && particleFits(stem, text)) {
     return true
   }
   for (let n = 1; n < text.length && n <= MAX_PARTICLE_LENGTH; n++) {
-    if (KOREAN_PARTICLES.has(text.slice(0, n)) && KOREAN_PARTICLES.has(text.slice(n))) {
+    const first = text.slice(0, n)
+    const second = text.slice(n)
+    if (
+      KOREAN_PARTICLES.has(first) &&
+      KOREAN_PARTICLES.has(second) &&
+      particleFits(stem, first) &&
+      particleFits(first, second)
+    ) {
       return true
     }
   }
@@ -64,10 +98,10 @@ function termBeforeParticles(
   ) {
     if (
       dictionary.keyEnds.has(key.charCodeAt(key.length - cut - 1)) &&
-      isKoreanParticles(key.slice(-cut))
+      isKoreanParticles(key.slice(0, -cut), key.slice(-cut))
     ) {
       const found = dictionary.byKey.get(prefix + key.slice(0, -cut))
-      if (found) {
+      if (found && !startsWithLongerWord(key, key.length - cut)) {
         return { spelling: found, particles: key.slice(-cut) }
       }
     }
@@ -90,7 +124,7 @@ export function createDictationDictionary(
   languages?: readonly string[]
 ): ((text: string) => string) | null {
   const byKey = new Map<string, Spelling>()
-  const unspacedAliases: [heardAs: string, term: string][] = []
+  const unspacedAliases = new Map<string, string>()
   const add = (key: string, term: string): void => {
     if (key && !byKey.has(key)) {
       byKey.set(key, spelling(term))
@@ -99,7 +133,9 @@ export function createDictationDictionary(
   // A "heard as" is what the user asked for, so it beats another term spelled the same.
   for (const { term, heardAs } of terms ?? []) {
     if (heardAs && UNSPACED_SCRIPT_RE.test(heardAs)) {
-      unspacedAliases.push([heardAs, term])
+      if (!unspacedAliases.has(heardAs)) {
+        unspacedAliases.set(heardAs, term)
+      }
     } else if (heardAs) {
       add(wordKey(heardAs), term)
     }
@@ -115,9 +151,17 @@ export function createDictationDictionary(
       typedTerms.push([wordKey(term), spelling(term)])
     }
   }
-  if (byKey.size === 0 && unspacedAliases.length === 0) {
+  if (byKey.size === 0 && unspacedAliases.size === 0) {
     return null
   }
+  // Longest first: a short alias can be the start of a longer one ("ギット" in "ギットハブ").
+  const unspacedAliasRe = new RegExp(
+    [...unspacedAliases.keys()]
+      .sort((a, b) => b.length - a.length)
+      .map(escapeRegex)
+      .join('|'),
+    'g'
+  )
   const nearMiss = createNearMissMatcher(typedTerms, languages)
   const keys = [...byKey.keys()]
   const dictionary: Dictionary = {
@@ -126,8 +170,8 @@ export function createDictationDictionary(
     keyEnds: new Set(keys.map((key) => key.charCodeAt(key.length - 1)))
   }
   return (text) => {
-    for (const [alias, term] of unspacedAliases) {
-      text = text.split(alias).join(term)
+    if (unspacedAliases.size > 0) {
+      text = text.replace(unspacedAliasRe, (alias) => unspacedAliases.get(alias) ?? alias)
     }
     return byKey.size > 0 ? replaceWordRuns(text, dictionary, nearMiss) : text
   }

@@ -1,3 +1,4 @@
+import { readEnvironmentVariable } from '../../../shared/shell/launch/environment-overlay'
 import type { ClaudeManagedAccount } from '../../../shared/agent-accounts/managed-account-types'
 import {
   CLAUDE_INJECTED_CONFIG_DIR_ENV,
@@ -5,6 +6,11 @@ import {
   CLAUDE_USER_CONFIG_DIR_ENV
 } from '../../../shared/agent-accounts/claude/claude-profile-routing'
 import type { ClaudeRuntimeAuthPreparation } from './runtime-auth-types'
+
+// Even an empty override selects a different credential store.
+export function hasClaudeSecureStorageOverride(env: NodeJS.ProcessEnv | null) {
+  return readEnvironmentVariable(env ?? {}, 'CLAUDE_SECURESTORAGE_CONFIG_DIR') !== undefined
+}
 
 export const CLAUDE_AUTH_ENV_VARS = [
   'ANTHROPIC_API_KEY',

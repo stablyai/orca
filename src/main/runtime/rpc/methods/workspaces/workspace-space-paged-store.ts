@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto'
-import { sliceWorkspaceSpaceAnalysisPage } from '../../../../../shared/workspace-disk-space/workspace-space-analysis-page'
+import { sliceWorkspaceSpaceAnalysisPage } from '#shared/workspace-disk-space/workspace-space-analysis-page'
 import type {
   WorkspaceSpaceAnalysis,
   WorkspaceSpaceAnalysisPage
-} from '../../../../../shared/workspace-disk-space/workspace-space-types'
+} from '#shared/workspace-disk-space/workspace-space-types'
 
 export type PagedWorkspaceSpaceRepresentation = 'live' | 'cached'
 

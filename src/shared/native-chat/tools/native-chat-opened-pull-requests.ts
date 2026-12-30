@@ -12,8 +12,12 @@ export type NativeChatOpenedPullRequest =
 
 type Provider = NativeChatOpenedPullRequest['provider']
 
+// gh accepts a repository before either subcommand, as well as after the verb.
+const GH_REPO = String.raw`(?:(?:-R[ \t]*|--repo(?:[ \t]+|=))[^\s;&|()<>]+[ \t]+)?`
+const GH_PR = String.raw`\bgh[ \t]+${GH_REPO}pr[ \t]+${GH_REPO}`
+
 const CREATE_COMMANDS: readonly { provider: Provider; command: RegExp }[] = [
-  { provider: 'github', command: /\bgh\s+pr\s+create\b/u },
+  { provider: 'github', command: new RegExp(String.raw`${GH_PR}create\b`, 'u') },
   { provider: 'gitlab', command: /\bglab\s+mr\s+create\b/u }
 ]
 
@@ -30,11 +34,18 @@ const CREATE_RUNS = CREATE_COMMANDS.map(({ provider, command }) => ({
 // Quoted strings, comments and escaped characters (`\;`) are text a command carries, not commands
 // it runs. Escapes count too: `printf x \; gh pr create` runs only printf.
 const QUOTED_OR_COMMENT = /'[^']*'|"(?:\\[\s\S]|[^"\\])*"|(?<=^|[\s;&|(])#[^\n]*|\\\n|\\[\s\S]/gmu
-const COMMAND_SEPARATOR = /&&|\|\||[;|\n]/u
 // Commands that print other change requests' URLs, so output beside them proves nothing.
-const LISTS_CHANGE_REQUESTS =
-  /\b(?:gh\s+(?:pr\s+(?:list|status)|search\s+prs|api)|glab\s+(?:mr\s+list|api))\b/u
+const LISTS_CHANGE_REQUESTS = new RegExp(
+  String.raw`${GH_PR}(?:list|status)\b|\b(?:gh\s+(?:search\s+prs|api)|glab\s+(?:mr\s+list|api))\b`,
+  'u'
+)
 const URL_LINE = /^[ \t]*(https?:\/\/\S+)[ \t]*$/gmu
+export function pullRequestCreateProviders(code: string) {
+  return new Set(
+    CREATE_RUNS.filter(({ run }) => code.match(run) !== null).map(({ provider }) => provider)
+  )
+}
+
 function createCount(code: string): number {
   return CREATE_RUNS.reduce((count, { run }) => count + [...code.matchAll(run)].length, 0)
 }
@@ -79,22 +90,32 @@ function shellSegmentRanges(script: string): { start: number; end: number }[] {
       }
       continue
     }
+    // Comments run to the line end so apostrophes or separators inside them cannot skew splitting.
+    if (char === '#' && (index === 0 || /[\s;&|(]/u.test(script[index - 1]!))) {
+      const lineEnd = script.indexOf('\n', index + 1)
+      if (lineEnd === -1) {
+        break
+      }
+      index = lineEnd - 1
+      continue
+    }
     if (char === "'" || char === '"') {
       quote = char
     }
     if (char === '\\') {
-      index++
+      // A `#` right after an escape is still inside its word.
+      index += script[index + 2] === '#' ? 2 : 1
       continue
     }
     const pair = script.slice(index, index + 2)
-    // `>|` is one redirection token, a clobbering write, not `>` before a pipe.
-    if (pair === '>|') {
+    // Keep redirects such as `2>&1` and `&>>log` with the command they belong to.
+    if (pair === '>|' || pair === '>&' || pair === '<&' || pair === '&>') {
       index++
       continue
     }
-    if (pair === '&&' || pair === '||' || char === ';' || char === '|' || char === '\n') {
+    if (char === '&' || char === ';' || char === '|' || char === '\n') {
       segments.push({ start, end: index })
-      if (pair === '&&' || pair === '||') {
+      if (pair === '&&' || pair === '||' || pair === '|&') {
         index++
       }
       start = index + 1
@@ -144,6 +165,15 @@ function parseChangeRequestUrl(url: string): NativeChatOpenedPullRequest | null 
     : null
 }
 
+export function* changeRequestsInOutput(text: string): Generator<NativeChatOpenedPullRequest> {
+  for (const [, url = ''] of text.matchAll(URL_LINE)) {
+    const parsed = parseChangeRequestUrl(url)
+    if (parsed) {
+      yield parsed
+    }
+  }
+}
+
 /**
  * The pull requests a shell command opened: URLs on lines of their own in the output of a command
  * that runs a host's create command. One the command also names, as `gh pr view 12` does, existed
@@ -162,33 +192,31 @@ export function pullRequestsOpenedBy(
   if (creates === 0) {
     return []
   }
-  const otherCommands = code
-    .split(COMMAND_SEPARATOR)
-    .filter((part) => createCount(part) === 0)
-    .join('\n')
-  if (LISTS_CHANGE_REQUESTS.test(otherCommands)) {
-    return []
-  }
   const { code: bodyless, bodies } = shellHeredocs(script)
-  const otherScript = shellSegmentRanges(bodyless)
-    .flatMap(({ start, end }) => {
-      const segment = bodyless.slice(start, end)
-      if (createCount(shellCode(segment)) > 0) {
-        return []
+  const otherCommands: string[] = []
+  for (const { start, end } of shellSegmentRanges(bodyless)) {
+    const segment = bodyless.slice(start, end)
+    const command = shellCode(segment)
+    if (createCount(command) > 0) {
+      continue
+    }
+    if (LISTS_CHANGE_REQUESTS.test(command)) {
+      return []
+    }
+    otherCommands.push(segment)
+    // A body goes with the command that declared it: what `cat <<EOF` prints, unlike a create's.
+    for (const body of bodies) {
+      if (body.operatorAt >= start && body.operatorAt < end) {
+        otherCommands.push(body.text)
       }
-      // A body goes with the command that declared it: what `cat <<EOF` prints, unlike a create's.
-      const ownBodies = bodies.filter(({ operatorAt }) => operatorAt >= start && operatorAt < end)
-      return [segment, ...ownBodies.map(({ text }) => text)]
-    })
-    .join('\n')
-  const creators = new Set(
-    CREATE_RUNS.filter(({ run }) => code.match(run) !== null).map(({ provider }) => provider)
-  )
+    }
+  }
+  const otherScript = otherCommands.join('\n')
+  const creators = pullRequestCreateProviders(code)
   const opened = new Map<string, NativeChatOpenedPullRequest>()
-  for (const [, url = ''] of output.matchAll(URL_LINE)) {
-    const parsed = parseChangeRequestUrl(url)
+  for (const parsed of changeRequestsInOutput(output)) {
     // Only the host whose create command ran can have printed a new change request.
-    if (parsed === null || !creators.has(parsed.provider)) {
+    if (!creators.has(parsed.provider)) {
       continue
     }
     const named = new RegExp(`(?:^|(?<=[\\s#/=("']))${parsed.number}(?=$|[\\s);&|/"'])`, 'u')
@@ -202,8 +230,10 @@ export function pullRequestsOpenedBy(
 }
 
 // Commands after which a pull request's title, counts or state may have changed.
-const CHANGES_PULL_REQUEST =
-  /\b(?:git\s+push|gh\s+pr\s+(?:merge|edit|close|reopen|ready)|glab\s+mr\s+(?:merge|update|close|reopen))\b/u
+const CHANGES_PULL_REQUEST = new RegExp(
+  String.raw`${GH_PR}(?:merge|edit|close|reopen|ready)\b|\b(?:git\s+push|glab\s+mr\s+(?:merge|update|close|reopen))\b`,
+  'u'
+)
 
 /** Also `git push` behind git's global options, as in `git -C <dir> push`. */
 function changesPullRequest(code: string): boolean {
@@ -254,7 +284,7 @@ function messageEvidence(
     if (creates || changesPullRequest(shellCode(script))) {
       changeKey = `${message.id}:${pairIndex}`
     }
-    if (!creates) {
+    if (!creates || result.incompletePrEvidence) {
       continue
     }
     let output = result.output
@@ -342,6 +372,11 @@ export function nativeChatRowRunsPullRequestCreate(message: NativeChatMessage): 
   })
 }
 
-function isPullRequestCreateScript(script: string): boolean {
-  return CREATE_COMMANDS.some(({ command }) => command.test(script))
+export function isPullRequestCreateScript(script: string): boolean {
+  // A quoted repository expression is one word, and a continuation can split the command.
+  const code =
+    script.includes('\\\n') || (script.includes('create') && /-R|--repo/u.test(script))
+      ? shellCode(script)
+      : script
+  return CREATE_COMMANDS.some(({ command }) => command.test(code))
 }

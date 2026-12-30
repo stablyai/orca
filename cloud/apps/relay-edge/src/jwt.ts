@@ -29,14 +29,19 @@ function keysFor(env: Env): JWTVerifyGetKey {
   if (!keys) {
     const url = env.RELAY_JWKS_URL
     keys = url
-      ? withPersistedFallback(url, createStaleIfErrorJWKSet(new URL(url), { fetch: persistingFetch(url) }))
+      ? withPersistedFallback(
+          url,
+          createStaleIfErrorJWKSet(new URL(url), { fetch: persistingFetch(url) })
+        )
       : createLocalJWKSet(JSON.parse(env.RELAY_JWKS ?? '{"keys":[]}') as JSONWebKeySet)
     keySets.set(source, keys)
   }
   return keys
 }
 
-export type RelayJwtResult = { ok: true; claims: EdgeClaims } | { ok: false; reason: 'invalid' | 'keys_unavailable' }
+export type RelayJwtResult =
+  | { ok: true; claims: EdgeClaims }
+  | { ok: false; reason: 'invalid' | 'keys_unavailable' }
 
 export async function verifyRelayJwt(env: Env, token: string): Promise<RelayJwtResult> {
   try {
@@ -57,7 +62,10 @@ export async function verifyRelayJwt(env: Env, token: string): Promise<RelayJwtR
       }
     }
   } catch (error) {
-    return { ok: false, reason: error instanceof KeysUnavailableError ? 'keys_unavailable' : 'invalid' }
+    return {
+      ok: false,
+      reason: error instanceof KeysUnavailableError ? 'keys_unavailable' : 'invalid'
+    }
   }
 }
 

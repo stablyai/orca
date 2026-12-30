@@ -1,26 +1,27 @@
-import { normalizePRCheckHeadSha } from '../../../../shared/github/checks/pr-check-head'
-import { getPRAutoRefreshCadence } from '../../../../shared/source-control/hosted-review/review-refresh-policy'
+import { normalizePRCheckHeadSha } from '#shared/github/checks/pr-check-head'
+import { getPRAutoRefreshCadence } from '#shared/source-control/hosted-review/review-refresh-policy'
 import {
   withGitHubRepoExecution,
   type LocalGitExecOptions
 } from '../../repositories/github-repository-identity'
 import { runCoalescedProbe, type CoalescedProbes } from '../../../git/remotes/coalesced-probe'
-import type { PRCheckDetail } from '../../../../shared/github/checks/check-types'
-import { summarizePRCheckRollup } from '../../../../shared/source-control/checks/pr-check-status'
-import { GITHUB_WORK_ITEMS_SSH_REMOTE_REQUIRED_MESSAGE } from '../../../../shared/github/work-items/work-item-ssh-error'
+import type { PRCheckDetail } from '#shared/github/checks/check-types'
+import { summarizePRCheckRollup } from '#shared/source-control/checks/pr-check-status'
+import { GITHUB_WORK_ITEMS_SSH_REMOTE_REQUIRED_MESSAGE } from '#shared/github/work-items/work-item-ssh-error'
 import { ghExecFileAsync } from '../../../git/command-runner/hosted-cli/gh-exec-file'
 import { acquire, release } from '../../execution/github-operation-slots'
 
 import { extractExecError } from '../../../git/command-runner/process-capture/exec-error'
 import { resolveGitHubRepoExecution } from '../../repositories/github-api-repository'
-import type { GitHubRepositoryIdentity as GitHubApiRepository } from '../../../../shared/github/repositories/repository-identity'
-import { mapCheckStatus, mapCheckConclusion } from '../../api/github-read-response'
+import type { GitHubRepositoryIdentity as GitHubApiRepository } from '#shared/github/repositories/repository-identity'
+import { mapCheckConclusion } from '../../api/github-read-response'
+import { mapCheckStatus } from '#shared/github/checks/check-run-state-mapping'
 import { noteRepositoryRateLimitSpend } from '../../api/rate-limit'
 import { assertRateLimitBudget } from './../lookup/pr-lookup-rate-limit'
 import { prCheckRollupRows, readGraphQLPRCheckPages } from './pr-check-rollup'
 import { mapGraphQLPRCheckPages } from './pr-checks-response-mapping'
 import { parseActionsRunId } from './check-detail-field-mapping'
-import { checkRunTimes } from '../../../../shared/source-control/checks/pr-check-time'
+import { checkRunTimes } from '#shared/source-control/checks/pr-check-time'
 import {
   latestPRChecks,
   prChecksProbeKey,
@@ -53,7 +54,7 @@ async function readPRChecks(
   }
   const fallbackToPRChecks = async (): Promise<PRCheckDetail[]> => {
     await assertRateLimitBudget('graphql', ownerRepo, ghOptions)
-    await acquire()
+    await acquire(undefined, options?.noCache ? 'work' : 'refresh')
     try {
       const readFallback = (fields: string) => {
         const fallbackArgs = ['pr', 'checks', String(prNumber), '--json', fields]
@@ -108,7 +109,7 @@ async function readPRChecks(
       console.warn('getPRChecks skipped GraphQL rollup, falling back to gh pr checks:', err)
     }
     if (canUseGraphQLRollup) {
-      await acquire()
+      await acquire(undefined, options?.noCache ? 'work' : 'refresh')
       try {
         // No gh disk cache: its key ignores the PR head, so it served the previous head's checks after a push, and it never evicts.
         // Orca's own head-keyed checks cache and read coalescing bound the request volume.

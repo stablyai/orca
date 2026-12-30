@@ -1,5 +1,7 @@
 import { lstat, readdir, realpath } from 'node:fs/promises'
-import { join } from 'node:path'
+import { join, relative } from 'node:path'
+import { isMuseSessionRelativePath } from '#shared/agent-hook-listener/providers/muse/muse-session-log'
+import type { AiVaultAgent } from '#shared/ai-vault/contracts/ai-vault-types'
 import type {
   AiVaultDeleteSessionResult,
   AiVaultSessionDeleteRemoval,
@@ -10,10 +12,11 @@ import {
   normalizeRuntimePathForComparison
 } from '../../../shared/file-access/cross-platform-path'
 import { hasAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import { errorMessage } from '../../../shared/errors/error-message'
 import {
   isAntigravityConversationOwnedOrUnknown,
   withAntigravitySlotTurn
-} from '../../antigravity/antigravity-session-slot-lookup'
+} from '../../antigravity/sessions/antigravity-session-slot-lookup'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import * as agyPaths from '../scanners/antigravity/session-scanner-antigravity-paths'
 import {
@@ -22,6 +25,7 @@ import {
 } from './session-delete-target'
 import { tryDeleteWslUncPaths, WslDeleteValidationError } from '../../wsl/filesystem/wsl-unc-delete'
 import { isENOENT } from '../../filesystem/local-file-io/filesystem-path-containment'
+import { hasErrorCode } from '../../../shared/errors/errno-code'
 
 /** Desktop moves to Trash; a plain-Node host has none, so it removes permanently after the user confirmed. */
 export type AiVaultSessionPathRemover = (removal: AiVaultSessionDeleteRemoval) => Promise<void>
@@ -65,7 +69,7 @@ async function executeAiVaultSessionDelete(
       }
       for (const dir of [slotDir, join(slotDir, 'brain')]) {
         const st = await lstat(dir).catch((e: unknown) =>
-          isENOENT(e) ? null : isENOTDIR(e) ? 'not-dir' : Promise.reject(e)
+          isENOENT(e) ? null : hasErrorCode(e, 'ENOTDIR') ? 'not-dir' : Promise.reject(e)
         )
         if (st === 'not-dir' || (st && (st.isSymbolicLink() || !st.isDirectory()))) {
           const reason =
@@ -97,7 +101,7 @@ async function executeAiVaultSessionDelete(
     const realRootsCache = new Map<string, Promise<string>>()
     const ready: AiVaultSessionDeleteRemoval[] = []
     for (const removal of removals) {
-      const inspection = await inspectLocalRemoval(removal, realRootsCache)
+      const inspection = await inspectLocalRemoval(removal, realRootsCache, agent)
       if (inspection === 'missing') {
         continue
       }
@@ -132,7 +136,7 @@ async function executeAiVaultSessionDelete(
     return {
       outcome: 'failed',
       agent,
-      error: error instanceof Error ? error.message : String(error)
+      error: errorMessage(error)
     }
   }
 }
@@ -141,7 +145,9 @@ async function executeAiVaultSessionDelete(
 async function inspectLocalWitnesses(
   witnesses: readonly AiVaultSessionDeleteWitness[],
   realRootsCache: Map<string, Promise<string>>
-): Promise<'ready' | 'unexpected-target-kind' | 'path-outside-known-roots'> {
+): Promise<
+  'ready' | 'unexpected-target-kind' | 'path-outside-known-roots' | 'no-session-directory'
+> {
   let foundValid = false
   for (const witness of witnesses) {
     const { path, roots } = witness
@@ -188,8 +194,15 @@ async function inspectLocalWitnesses(
 // Missing companions or externally removed transcripts are successful, idempotent removals.
 async function inspectLocalRemoval(
   removal: AiVaultSessionDeleteRemoval,
-  realRootsCache: Map<string, Promise<string>>
-): Promise<'missing' | 'ready' | 'unexpected-target-kind' | 'path-outside-known-roots'> {
+  realRootsCache: Map<string, Promise<string>>,
+  agent?: AiVaultAgent
+): Promise<
+  | 'missing'
+  | 'ready'
+  | 'unexpected-target-kind'
+  | 'path-outside-known-roots'
+  | 'no-session-directory'
+> {
   let stats
   try {
     stats = await lstat(removal.path)
@@ -197,7 +210,7 @@ async function inspectLocalRemoval(
     if (isENOENT(error)) {
       return 'missing'
     }
-    if (isENOTDIR(error)) {
+    if (hasErrorCode(error, 'ENOTDIR')) {
       return 'unexpected-target-kind'
     }
     throw error
@@ -218,7 +231,7 @@ async function inspectLocalRemoval(
     throw error
   }
   // Resolve parents and roots to catch symlink escapes while allowing symlinked session roots.
-  if (realResolvedPath !== removal.path) {
+  if (realResolvedPath !== removal.path || agent === 'muse') {
     const realRoots = await Promise.all(
       removal.roots.map((root) => {
         let pending = realRootsCache.get(root)
@@ -239,11 +252,19 @@ async function inspectLocalRemoval(
     if (!withinAllowedRoot) {
       return 'path-outside-known-roots'
     }
+    // Verify the physical directory still sits at YYYY/MM/DD/<sessionId> so a symlinked shard cannot redirect removal.
+    if (
+      agent === 'muse' &&
+      removal.kind === 'directory' &&
+      !realRoots.some(
+        (root) =>
+          isPathInsideOrEqual(root, realResolvedPath) &&
+          isMuseSessionRelativePath(join(relative(root, realResolvedPath), 'session.jsonl'))
+      )
+    ) {
+      return 'no-session-directory'
+    }
   }
 
   return 'ready'
-}
-
-function isENOTDIR(error: unknown): boolean {
-  return typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOTDIR'
 }

@@ -1,5 +1,4 @@
 import { withProviderDiagnostic } from '../../../../shared/agent-session/failures/agent-session-failure'
-import '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { AgentSessionAcquisitionRefusal } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import type { StructuredAgentSessionAdapter } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import type { StructuredAgentSessionProviderOpenInput } from '../../../native-chat/agent-session-wire/startup/structured-agent-session-provider-open-contract'
@@ -29,7 +28,10 @@ export async function openAcpStart(
       )
     }
     return await child
-      .open(input.signal, { allowAutoFallback: input.allowAutoFallback })
+      .open(input.signal, {
+        allowAutoFallback: input.allowAutoFallback,
+        onStartingMcpServers: input.onStartingMcpServers
+      })
       .catch((error: unknown) => {
         const failure = acpStartupFailure(child, error)
         if (!failure) {

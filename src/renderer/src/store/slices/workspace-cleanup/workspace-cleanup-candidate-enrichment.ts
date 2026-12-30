@@ -2,14 +2,14 @@ import type { AppState } from '../../types'
 import type {
   WorkspaceCleanupBlocker,
   WorkspaceCleanupCandidate
-} from '../../../../../shared/workspace-cleanup/workspace-cleanup'
+} from '#shared/workspace-cleanup/workspace-cleanup'
 import {
   getWorkspaceCleanupCandidateHostId,
   getWorkspaceCleanupCandidateIdentity
-} from '../../../../../shared/workspace-cleanup/workspace-cleanup-host-identity'
-import { mapWithConcurrency } from '../../../../../shared/concurrency/map-with-concurrency'
+} from '#shared/workspace-cleanup/workspace-cleanup-host-identity'
+import { mapWithConcurrency } from '#shared/concurrency/map-with-concurrency'
 import { getWorktreeVisitTimestamp } from '@/lib/workspace/activation/worktree-visit-recency'
-import { withCleanupVisitEvidence } from '../../../../../shared/workspace-cleanup/workspace-last-active'
+import { withCleanupVisitEvidence } from '#shared/workspace-cleanup/workspace-last-active'
 import {
   probeTerminalLiveness,
   shouldPreserveCleanupInspection
@@ -134,6 +134,7 @@ function getWorkspaceCleanupCandidateInputSignature(candidate: WorkspaceCleanupC
     reasons: candidate.reasons,
     git: candidate.git,
     lastActivityAt: candidate.lastActivityAt,
+    activityUnreadable: candidate.activityUnreadable,
     createdAt: candidate.createdAt,
     path: candidate.path,
     branch: candidate.branch
@@ -207,9 +208,8 @@ async function enrichWorkspaceCleanupCandidate(
   )
   const cleanEditorTabCount = openFiles.length - dirtyEditorBuffers.length
   const browserTabCount = localContext.browserTabs.length
-  const finishedAgentCount =
-    projection.agentEvidence.get(getWorkspaceCleanupCandidateIdentity(candidate))
-      ?.finishedAgentCount ?? null
+  const evidence = projection.agentEvidence.get(getWorkspaceCleanupCandidateIdentity(candidate))
+  const finishedAgentCount = evidence?.finishedAgentCount ?? null
   const blockers: WorkspaceCleanupBlocker[] = candidate.blockers.filter(
     (blocker) => !LOCAL_ENRICHMENT_BLOCKERS.has(blocker)
   )
@@ -221,16 +221,15 @@ async function enrichWorkspaceCleanupCandidate(
   if (dirtyEditorBuffers.length > 0) {
     blockers.push('dirty-editor-buffer')
   }
-  if (
-    projection.agentEvidence.get(getWorkspaceCleanupCandidateIdentity(candidate))?.status === 'live'
-  ) {
+  if (evidence?.status === 'live') {
     blockers.push('live-agent')
   }
 
   const terminalProbe = await probeTerminalLiveness(state, tabs, localContext.hostId)
   if (terminalProbe === 'running') {
     blockers.push('running-terminal')
-  } else if (terminalProbe === 'unknown') {
+  }
+  if (terminalProbe === 'unknown' || evidence?.unresolvedDispatch) {
     blockers.push('terminal-liveness-unknown')
   }
 

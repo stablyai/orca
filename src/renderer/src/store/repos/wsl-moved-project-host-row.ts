@@ -2,22 +2,19 @@
  * Whether a host row stands for a moved project. Kept apart from wsl-moved-projects.ts so that file
  * stays under the length limit; the rules are exact: the distro's own host, same id or same folder.
  */
-import type { WslMovedProject } from '../../../../shared/wsl-move/wsl-moved-project'
+import type { WslMovedProject } from '#shared/wsl-move/wsl-moved-project'
 import {
   isWslHostRuntimeEnvironment,
   type PublicKnownRuntimeEnvironment
-} from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
-import {
-  getRepoExecutionHostId,
-  parseExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import { isFolderRepo } from '../../../../shared/repository/repo-kind'
-import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
-import type { ProjectGroup } from '../../../../shared/project/groups/project-group-types'
+} from '#shared/remote-runtime/host-catalog/runtime-environments'
+import { getRepoExecutionHostId, parseExecutionHostId } from '#shared/execution-host/execution-host'
+import { wslUncPathToLinux } from '#shared/file-access/wsl-paths'
+import type { Repo } from '#shared/repository/repo-types'
+import { isFolderRepo } from '#shared/repository/repo-kind'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import type { ProjectGroup } from '#shared/project/groups/project-group-types'
 import { selectFolderWorkspaces } from '../workspaces/catalog/workspace-record-fields'
-import { getFolderWorkspaceHostId } from '../../../../shared/folder-workspaces/folder-workspace-host-id'
+import { getFolderWorkspaceHostId } from '#shared/folder-workspaces/folder-workspace-host-id'
 
 export type WslMovedHostRowCatalog = {
   repos: readonly Repo[]
@@ -34,7 +31,7 @@ export function wslMovedProjectHasHostRow(
   catalog: WslMovedHostRowCatalog,
   project: WslMovedProject
 ): boolean {
-  const folder = wslMovedProjectLinuxPath(project)
+  const folder = wslMovedPathInDistro(project.path, project.distro)
   const sameFolder = (path: string): boolean =>
     folder !== null && normalizePosixPath(path) === folder
   const onDistroHost = (hostId: string): boolean =>
@@ -78,7 +75,14 @@ export function wslMovedProjectHostRegistered(
   environments: readonly PublicKnownRuntimeEnvironment[],
   project: WslMovedProject
 ): boolean {
-  return environments.some((environment) => isWslHostOfDistro(environment, project.distro))
+  return wslMovedProjectHostEnvironment(environments, project) !== null
+}
+
+export function wslMovedProjectHostEnvironment(
+  environments: readonly PublicKnownRuntimeEnvironment[],
+  project: Pick<WslMovedProject, 'distro'>
+): PublicKnownRuntimeEnvironment | null {
+  return environments.find((candidate) => isWslHostOfDistro(candidate, project.distro)) ?? null
 }
 
 function isWslHostOfDistro(environment: PublicKnownRuntimeEnvironment, distro: string): boolean {
@@ -88,12 +92,10 @@ function isWslHostOfDistro(environment: PublicKnownRuntimeEnvironment, distro: s
   )
 }
 
-/** The moved project's folder inside its distro; null when its old path names no folder there. */
-function wslMovedProjectLinuxPath(project: WslMovedProject): string | null {
-  const unc = parseWslUncPath(project.path)
-  return unc && unc.distro.toLowerCase() === project.distro.toLowerCase()
-    ? normalizePosixPath(unc.linuxPath)
-    : null
+/** An old Windows path of the moved project inside its distro; null when it names nothing there. */
+export function wslMovedPathInDistro(path: string, distro: string): string | null {
+  const linuxPath = wslUncPathToLinux(path, distro)
+  return linuxPath === null ? null : normalizePosixPath(linuxPath)
 }
 
 // Linux paths are case-sensitive, so only repeated and trailing slashes are folded.

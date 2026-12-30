@@ -19,6 +19,8 @@ import {
   type BrowserAgentViewportEvent
 } from '../../../shared/browser/automation/browser-agent-activity-contract'
 import {
+  BROWSER_HOST_PIXEL_RATIO_CHANNEL,
+  BROWSER_SCREENCAST_FIT_SCALE_CHANNEL,
   BROWSER_SCREENCAST_VIEWPORT_CHANNEL,
   BROWSER_SCREENCAST_VIEWPORT_READY_CHANNEL,
   type BrowserScreencastHostViewportEvent
@@ -34,7 +36,10 @@ import type {
   BrowserCaptureSelectionScreenshotArgs,
   GrabIntent
 } from '../../../shared/browser/element-grab/browser-grab-types'
-import type { BrowserDataImportRequest } from '../../../shared/browser/import/browser-data-import-types'
+import type {
+  BrowserDataImportRequest,
+  BrowserImportFileKind
+} from '../../../shared/browser/import/browser-data-import-types'
 import type {
   BrowserClientHostCookieImportArgs,
   BrowserProfileCookieImportArgs
@@ -45,6 +50,7 @@ import type {
 } from '../../../shared/browser/site-settings/browser-site-permission'
 import type {
   BrowserContextMenuRequestedEvent,
+  BrowserOpenLinkInOrcaTabEvent,
   BrowserTargetUrlChangedEvent
 } from '../../../shared/browser/guest-lifecycle/browser-guest-events'
 
@@ -107,6 +113,12 @@ export const browserPageInteractionAndSessionsApi = {
     ) => callback(data)
     return subscribeToIpc(BROWSER_SCREENCAST_VIEWPORT_CHANNEL, listener)
   },
+  reportHostDevicePixelRatio: (ratio: number): void => {
+    ipcRenderer.send(BROWSER_HOST_PIXEL_RATIO_CHANNEL, ratio)
+  },
+  reportScreencastFitScale: (guestId: number, scale: number): void => {
+    ipcRenderer.send(BROWSER_SCREENCAST_FIT_SCALE_CHANNEL, { guestId, scale })
+  },
   screencastViewportReady: (token: string): void => {
     ipcRenderer.send(BROWSER_SCREENCAST_VIEWPORT_READY_CHANNEL, { token })
   },
@@ -144,13 +156,9 @@ export const browserPageInteractionAndSessionsApi = {
     ) => callback(data)
     return subscribeToIpc('browser:pane-focus', listener)
   },
-  onOpenLinkInOrcaTab: (
-    callback: (event: { browserPageId: string; url: string; activate?: boolean }) => void
-  ): (() => void) => {
-    const listener = (
-      _event: Electron.IpcRendererEvent,
-      data: { browserPageId: string; url: string; activate?: boolean }
-    ) => callback(data)
+  onOpenLinkInOrcaTab: (callback: (event: BrowserOpenLinkInOrcaTabEvent) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, data: BrowserOpenLinkInOrcaTabEvent) =>
+      callback(data)
     return subscribeToIpc('browser:open-link-in-orca-tab', listener)
   },
   cancelDownload: (args: { downloadId: string }): Promise<boolean> =>
@@ -251,11 +259,26 @@ export const browserPageInteractionAndSessionsApi = {
     ipcRenderer.invoke('browser:session:importCookiesForClientHost', args),
   sessionResolvePartition: (args: { profileId: string | null }): Promise<string | null> =>
     ipcRenderer.invoke('browser:session:resolvePartition', args),
-  sessionDetectBrowsers: () => ipcRenderer.invoke('browser:session:detectBrowsers'),
+  sessionDetectBrowsers: (family?: 'firefox') =>
+    ipcRenderer.invoke('browser:session:detectBrowsers', family),
   sessionDetectBrowsersForClientHost: (args: { environmentId: string }) =>
     ipcRenderer.invoke('browser:session:detectBrowsersForClientHost', args),
   sessionImportDataFromBrowser: (args: BrowserDataImportRequest) =>
     ipcRenderer.invoke('browser:session:importDataFromBrowser', args),
+  sessionImportSources: {
+    chooseFolder: (profileId: string, path?: string) =>
+      ipcRenderer.invoke('browser:session:chooseImportFolder', profileId, path),
+    previewFolderCounts: (id: string) =>
+      ipcRenderer.invoke('browser:session:previewImportFolder', id, 'counts'),
+    previewFolder: (id: string, mode?: 'allow-pending') =>
+      ipcRenderer.invoke('browser:session:previewImportFolder', id, mode),
+    previewBrowser: (family: string, directory: string, mode?: 'extensionNames') =>
+      ipcRenderer.invoke('browser:session:previewImportBrowser', family, directory, mode),
+    chooseFile: (profileId: string, kinds: BrowserImportFileKind[]) =>
+      ipcRenderer.invoke('browser:session:chooseImportFile', profileId, kinds),
+    release: (id: string) => ipcRenderer.invoke('browser:session:releaseImportSource', id),
+    stop: (runId: string) => ipcRenderer.invoke('browser:session:stopImport', runId)
+  },
   sessionClientRouteImportSources: (args: { environmentId: string } | { sshTargetId: string }) =>
     ipcRenderer.invoke('browser:session:clientRouteImportSources', args),
   sessionGoogleCookieClearTarget: (args: { profileId: string; environmentId: string | null }) =>

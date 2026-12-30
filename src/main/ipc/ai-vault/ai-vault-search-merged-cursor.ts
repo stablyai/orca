@@ -1,11 +1,11 @@
 import {
   AiVaultSearchHitSchema,
   AiVaultSearchTruncationSchema
-} from '../../../shared/ai-vault/search/ai-vault-search-contract'
-import { SESSION_SEARCH_LIMIT_MAX } from '../../../shared/ai-vault/search/ai-vault-search-limit'
-import type { AiVaultSearchHit } from '../../../shared/ai-vault/search/ai-vault-search-types'
+} from '#shared/ai-vault/search/ai-vault-search-contract'
+import { SESSION_SEARCH_LIMIT_MAX } from '#shared/ai-vault/search/ai-vault-search-limit'
+import type { AiVaultSearchHit } from '#shared/ai-vault/search/ai-vault-search-types'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 
 /** Legacy entries refetch c and skip e; carried entries replay p, then read c without an offset. */
 export type MergedSearchCursorEntry = {

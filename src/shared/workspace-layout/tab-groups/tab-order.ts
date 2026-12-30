@@ -139,7 +139,7 @@ export function canReplacePreviewContentType(
 
 export type TabOrderMove = { tabId: string; index: number }
 
-/** Anchor against the window’s drawn order (null means first), so main-only tabs cannot shift the move (L193). */
+/** Anchor against the window’s drawn order (null means first), so main-only tabs cannot shift the move. */
 export function tabOrderAnchor(order: readonly string[], index: number): string | null | undefined {
   return index <= 0 ? null : order[index - 1]
 }

@@ -2,6 +2,7 @@ import type { KeybindingOverrides } from '../../../shared/keybindings/types'
 import type { LowCommitOomVerdict } from '../../crash-reporting/recovery/low-commit-oom-recovery-gate'
 import type {
   RecoveryExhaustionCause,
+  RecoveryPromptSubject,
   RecoveryReloadMilestone,
   RecoveryReloadTrigger
 } from '../renderer-recovery/renderer-recovery-reload-watchdog'
@@ -17,6 +18,16 @@ export type MainWindowOpenOptions = Pick<
   CreateMainWindowOptions,
   'revealOnDidFinishLoad' | 'revealInBackground'
 > & { loadObserver?: MainWindowLoadObserver }
+
+export type RendererRecoveryExhaustion = RecoveryPromptSubject & {
+  webContentsId: number
+  cause?: RecoveryExhaustionCause
+  /** Set with cause 'low-commit': the Windows commit reading that stopped the auto-reload. */
+  lowCommit?: LowCommitOomVerdict
+  /** Watch manual retries too so a second stall can raise the prompt again. */
+  retry?: () => void
+  dismiss: () => void
+}
 
 export type CreateMainWindowOptions = {
   /** Returns true when a manual app.quit() (Cmd+Q) is in progress, so the renderer skips the running-process confirm dialog. */
@@ -35,19 +46,12 @@ export type CreateMainWindowOptions = {
     details: Electron.RenderProcessGoneDetails,
     webContentsId: number
   ) => boolean
+  /** A pending app restart owns recovery until it quits or releases the hold. */
+  isRendererRecoveryHeld?: () => boolean
   /** Lets an owner that vetoed recovery via shouldRecoverRenderer hand it back later. */
   subscribeRendererRecoveryResume?: (resume: () => void) => () => void
   /** Surface breaker exhaustion or a recovery load that produced no document. */
-  onRendererRecoveryExhausted?: (info: {
-    details: Electron.RenderProcessGoneDetails
-    webContentsId: number
-    recentRecoveryCount: number
-    cause?: RecoveryExhaustionCause
-    /** Set with cause 'low-commit': the Windows commit reading that stopped the auto-reload. */
-    lowCommit?: LowCommitOomVerdict
-    /** Watch manual retries too so a second stall can raise the prompt again. */
-    retry?: () => void
-  }) => void
+  onRendererRecoveryExhausted?: (info: RendererRecoveryExhaustion) => void
   /** Defer renderer load until IPC handlers are registered, or eager renderer calls race into missing channels. */
   deferLoad?: boolean
   /** Reveal after load instead of first paint when startup must show the shell before slower renderer work. */
@@ -59,8 +63,11 @@ export type CreateMainWindowOptions = {
   /** Published with the `getKeybindings` map; absent = floating chords stay with the page. */
   getFloatingWorkspaceShortcutsActive?: () => boolean
   onBeforeReload?: (options: { ignoreCache: boolean; webContentsId: number }) => void
-  /** Spare live PTYs from orphan sweeping until recovery restore (#5787); distinguish manual retries from automatic-recovery breadcrumbs. */
-  onBeforeRecoveryReload?: (webContentsId: number, trigger: RecoveryReloadTrigger) => void
+  /** Spare live PTYs from orphan sweeping until recovery restore (#5787); only issued automatic loads report a new attempt. */
+  onBeforeRecoveryReload?: (
+    webContentsId: number,
+    trigger: RecoveryReloadTrigger | 'pending-retry'
+  ) => void
   /** Pair load outcomes with reload-intent breadcrumbs so stalled and landed attempts are distinguishable. */
   onRecoveryReloadOutcome?: (outcome: {
     status: 'loaded' | 'timeout' | 'failed'

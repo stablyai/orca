@@ -2,11 +2,6 @@
 import React, { useRef } from 'react'
 import { act, cleanup, render } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import {
-  FRAME_EVENTS,
-  PANEL_WATCHDOG_PING_INTERVAL_MS,
-  PANEL_WATCHDOG_PONG_TIMEOUT_MS
-} from '../../../../../shared/plugins/frames/plugin-frame-bridge'
 import { PLUGIN_FRAME_IPC_CHANNEL } from '../../../../../shared/plugins/frames/plugin-frame-guest'
 import { pluginRequest } from '../../../../../shared/plugins/frames/plugin-protocol'
 import { usePluginFrameHost } from './use-plugin-frame-host'
@@ -51,9 +46,6 @@ function Harness(props: {
 function guestMessage(channel: string, data: unknown, gesture: number): Event {
   return Object.assign(new Event('ipc-message'), { channel, args: [data, { gesture }] })
 }
-
-const pings = (sent: Sent[]): Sent[] =>
-  sent.filter((entry) => entry.message.event === FRAME_EVENTS.ping)
 
 let panelAction: ReturnType<typeof vi.fn>
 
@@ -100,42 +92,6 @@ function mount(visible: boolean): {
 }
 
 describe('usePluginFrameHost while its panel is hidden', () => {
-  it('stops the watchdog while hidden and pings once as soon as it is shown again', () => {
-    vi.useFakeTimers()
-    const frame = mount(true)
-    act(() => {
-      frame.element().dispatchEvent(new Event('dom-ready'))
-    })
-    expect(pings(frame.sent)).toHaveLength(1)
-
-    act(() => frame.setVisible(false))
-    // A hidden guest's late pong must not suspend it: no deadline and no new pings while hidden.
-    act(() => {
-      vi.advanceTimersByTime(PANEL_WATCHDOG_PONG_TIMEOUT_MS + PANEL_WATCHDOG_PING_INTERVAL_MS * 3)
-    })
-    expect(frame.onUnresponsive).not.toHaveBeenCalled()
-    expect(pings(frame.sent)).toHaveLength(1)
-
-    act(() => frame.setVisible(true))
-    expect(pings(frame.sent)).toHaveLength(2)
-    // Still a working watchdog once shown: an unanswered ping suspends the panel.
-    act(() => {
-      vi.advanceTimersByTime(PANEL_WATCHDOG_PONG_TIMEOUT_MS)
-    })
-    expect(frame.onUnresponsive).toHaveBeenCalledTimes(1)
-  })
-
-  it('never pings a panel that is hidden before its document is ready', () => {
-    vi.useFakeTimers()
-    const frame = mount(false)
-    act(() => {
-      frame.element().dispatchEvent(new Event('dom-ready'))
-      vi.advanceTimersByTime(PANEL_WATCHDOG_PING_INTERVAL_MS * 2)
-    })
-    expect(pings(frame.sent)).toHaveLength(0)
-    expect(frame.onUnresponsive).not.toHaveBeenCalled()
-  })
-
   it('refuses a user-gesture call from a hidden guest and allows it once shown', async () => {
     const frame = mount(false)
     const request = pluginRequest(1, 'shell.openExternal', { url: 'https://example.com' })

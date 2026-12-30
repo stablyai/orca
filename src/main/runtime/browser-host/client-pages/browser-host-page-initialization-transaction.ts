@@ -1,6 +1,6 @@
-import { BROWSER_CLIENT_PAGE_LAZY_INITIALIZATION_CAPABILITY } from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
-import { redactKagiSessionToken } from '../../../../shared/browser/navigation/browser-url'
-import type { RuntimeBrowserClientPlacement } from '../../../../shared/browser/client-hosting/runtime-browser-placement'
+import { BROWSER_CLIENT_PAGE_LAZY_INITIALIZATION_CAPABILITY } from '#shared/browser/client-hosting/browser-client-host-protocol'
+import { redactKagiSessionToken } from '#shared/browser/navigation/browser-url'
+import type { RuntimeBrowserClientPlacement } from '#shared/browser/client-hosting/runtime-browser-placement'
 import type { BrowserHostPagePlacementRegistry } from '../reconciliation/browser-host-page-placement'
 import type { BrowserClientPageExecutionHostGrant } from './browser-host-client-page-creation'
 import type {

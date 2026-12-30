@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import { getSchema } from '@tiptap/core'
 import { EditorState, TextSelection } from '@tiptap/pm/state'
 import { describe, expect, it } from 'vitest'
@@ -11,10 +12,18 @@ const schema = getSchema(
   promptDoc.mobileBotPromptExtensions(promptDoc.createBotPillViews().nodeView)
 )
 const docOf = (text: string) => schema.nodeFromJSON(promptDocument(text))
-const pills = (doc: ReturnType<typeof docOf>) => {
+const pills = (doc: ReturnType<typeof docOf>, type = BOT_MENTION_NODE) => {
   let count = 0
-  doc.descendants((node) => void (node.type.name === BOT_MENTION_NODE && count++))
+  doc.descendants((node) => void (node.type.name === type && count++))
   return count
+}
+const images = (doc: ReturnType<typeof docOf>) => {
+  const numbers: unknown[] = []
+  doc.descendants(
+    (node) =>
+      void (node.type.name === promptDoc.IMAGE_REFERENCE_NODE && numbers.push(node.attrs.number))
+  )
+  return numbers
 }
 
 const TOKENS = [
@@ -84,5 +93,50 @@ describe('mobile bot prompt document', () => {
     expect(promptDoc.promptText(state.apply(promptDoc.draftSyncTransaction(state, '')!).doc)).toBe(
       ''
     )
+  })
+
+  it('shows only the [Image #N] of attached photos as pills, and reads them back as the draft', () => {
+    const draft = `${TOKENS[0]}[Image #1] see [Image #2]\n[Image #3] [Image #0] [Image #01]`
+    const doc = schema.nodeFromJSON(promptDoc.mobilePromptDocument(draft, 2))
+    expect([images(doc), pills(doc)]).toEqual([[1, 2], 1])
+    expect(promptDoc.promptText(doc)).toBe(draft)
+    expect(promptDoc.promptSliceText(doc.slice(0, doc.content.size))).toBe(draft)
+    const pasted = promptDoc.promptSlice(schema, draft, 2)
+    expect(promptDoc.promptSliceText(pasted)).toBe(draft)
+    expect(images(schema.nodeFromJSON(promptDoc.mobilePromptDocument(draft)))).toEqual([])
+    const markerEnd = draft.indexOf(' see')
+    expect(promptDoc.promptTextOffset(doc, promptDoc.promptTextPosition(doc, markerEnd - 3))).toBe(
+      TOKENS[0].length
+    )
+  })
+
+  it('keeps [Image #N] inside inline code and fences as plain text', () => {
+    const draft = 'a `[Image #1]` b [Image #1]\n```\n[Image #2]\n```\n[Image #2]'
+    const doc = schema.nodeFromJSON(promptDoc.mobilePromptDocument(draft, 2))
+    expect([images(doc), promptDoc.promptText(doc)]).toEqual([[1, 2], draft])
+    const state = EditorState.create({ schema, doc })
+    expect(promptDoc.draftSyncTransaction(state, draft, 2)).toBeNull()
+    const unfenced = draft.replaceAll('```', 'x')
+    const synced = state.apply(promptDoc.draftSyncTransaction(state, unfenced, 2)!)
+    expect(images(synced.doc)).toEqual([1, 2, 2])
+  })
+
+  it('resyncs when pasting a prefix that widens an existing bot mention token boundary', () => {
+    const initial = '[Bot: Scout](bot:b1)'
+    const state = EditorState.create({
+      schema,
+      doc: schema.nodeFromJSON(promptDoc.mobilePromptDocument(initial, 0))
+    })
+    const pasted = state.apply(state.tr.insertText('[Bot: Test\\', 1))
+    expect(pasted.doc.child(0).childCount).toBe(2)
+    const nextText = promptDoc.promptText(pasted.doc)
+    expect(nextText).toBe('[Bot: Test\\[Bot: Scout](bot:b1)')
+    const sync = promptDoc.draftSyncTransaction(pasted, nextText, 0)
+    expect(sync).not.toBeNull()
+    const synced = pasted.apply(sync!)
+    expect([promptDoc.promptText(synced.doc), pills(synced.doc)]).toEqual([nextText, 1])
+    expect(synced.doc.child(0).childCount).toBe(1)
+    expect(synced.doc.child(0).firstChild?.attrs.name).toBe('Test[Bot: Scout')
+    expect(promptDoc.draftSyncTransaction(synced, nextText, 0)).toBeNull()
   })
 })

@@ -111,7 +111,7 @@ export function recordCreatedWorktreeLineage(
     childInstanceId &&
     parentInstanceId &&
     target &&
-    store?.setWorktreeLineage
+    store
   ) {
     lineage =
       store.setWorktreeLineage(target, {
@@ -150,7 +150,7 @@ export function recordCreatedWorktreeLineage(
       details: {
         childHasInstanceId: Boolean(childInstanceId),
         parentHasInstanceId: Boolean(parentInstanceId),
-        storeSupportsLineage: Boolean(store?.setWorktreeLineage)
+        storeSupportsLineage: Boolean(store)
       }
     })
   }
@@ -175,7 +175,7 @@ export function recordCreatedWorktreeLineage(
   }
   if (resolution.parent.type === 'folder') {
     // Created already: a same-id twin owning the bucket leaves the folder link unsaved, with a warning.
-    workspaceLineage = (target && store?.setFolderParentLineage?.(target, row)) ?? null
+    workspaceLineage = (target && store?.setFolderParentLineage(target, row)) ?? null
     if (!workspaceLineage) {
       warnings.push({
         code: 'LINEAGE_PARENT_CONTEXT_CONFLICT',
@@ -186,7 +186,7 @@ export function recordCreatedWorktreeLineage(
   } else if (lineage) {
     // setWorktreeLineage already wrote this row as the link's workspace projection.
     workspaceLineage = row
-  } else if (store?.setWorkspaceLineage) {
+  } else if (store) {
     workspaceLineage = store.setWorkspaceLineage(row)
   }
   return { lineage, workspaceLineage, warnings }
@@ -200,7 +200,7 @@ function recordCrossStoreLineage(
   const target = store ? worktreeRowTarget(store, worktree) : undefined
   const crossStoreLineage =
     worktree.instanceId && target
-      ? (store?.setCrossStoreWorkspaceLineage?.(
+      ? (store?.setCrossStoreWorkspaceLineage(
           {
             childWorkspaceKey: worktreeWorkspaceKey(worktree.id),
             childInstanceId: worktree.instanceId,

@@ -2,14 +2,13 @@
 import { Text } from 'react-native'
 import {
   splitBotSearchText,
+  startsUnspacedBotSearchWord,
   type BotSearchRange
-} from '../../../src/shared/bots/bot-sidebar-search'
+} from '../../../src/shared/bots/sidebar/bot-sidebar-search'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 
 const WORD_CHAR = /[\p{L}\p{N}]/u
-// Scripts written without spaces, where any character can start a word.
-const UNSPACED =
-  /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Thai}]/u
+const HANGUL = /\p{Script=Hangul}/u
 
 /** A search's matches that start a word, drawn bold within the line, keyed by where each starts;
  *  a match inside a word stays plain, as half a word in bold reads as a typo. */
@@ -17,12 +16,15 @@ export function BoldMatches({ text, ranges }: { text: string; ranges: readonly B
   const styles = useThemedStyles(stylesSheet)
   const parts = splitBotSearchText(
     text,
-    ranges.filter(
-      (range) =>
-        range.start === 0 ||
-        !WORD_CHAR.test(text.charAt(range.start - 1)) ||
-        UNSPACED.test(text.charAt(range.start))
-    )
+    ranges.filter(({ start }) => {
+      const previous = text.charAt(start - 1)
+      return (
+        !WORD_CHAR.test(previous) ||
+        startsUnspacedBotSearchWord(previous) ||
+        startsUnspacedBotSearchWord(text.slice(start, start + 2)) ||
+        HANGUL.test(text.charAt(start))
+      )
+    })
   )
   const starts = parts.map((_, at) =>
     parts.slice(0, at).reduce((length, part) => length + part.text.length, 0)

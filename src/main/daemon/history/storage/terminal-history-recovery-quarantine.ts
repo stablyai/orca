@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { existsSync, lstatSync, readdirSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, lstatSync, readdirSync, renameSync, writeFileSync } from 'node:fs'
 import { access, unlink } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import {
@@ -53,14 +53,6 @@ export function unmarkTerminalHistorySessionRecoveryFrozen(sessionDir: string): 
   }
 }
 
-/** Protect frozen or quarantined session trees from mutations outside their recovery handshake. */
-export function isTerminalHistorySessionDirRecoveryProtected(sessionDir: string): boolean {
-  return (
-    recoveryFrozenSessionDirs.has(resolve(sessionDir)) ||
-    existsSync(join(sessionDir, RECOVERY_PROTECTION_MARKER))
-  )
-}
-
 export async function isTerminalHistorySessionDirRecoveryProtectedAsync(
   sessionDir: string
 ): Promise<boolean> {
@@ -88,14 +80,6 @@ export async function hasTerminalHistoryRecoveryProtectionAsync(
     () => true,
     () => false
   )
-}
-
-export function clearTerminalHistoryRecoveryProtection(dir: string): void {
-  try {
-    unlinkSync(join(dir, RECOVERY_PROTECTION_MARKER))
-  } catch {
-    // Leave undeletable markers in place so recovery remains blocked.
-  }
 }
 
 export async function clearTerminalHistoryRecoveryProtectionAsync(dir: string): Promise<void> {

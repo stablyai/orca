@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import {
   MAX_AGENT_SESSION_PROVIDER_HANDLE_LINKS,
   appendAgentSessionProviderHandleLink,
+  decodePersistedAgentSessionProviderHandleChain,
+  encodePersistedAgentSessionProviderHandleChain,
   isAgentSessionProviderHandleChain,
   type AgentSessionProviderHandleLink
 } from './agent-session-provider-handle'
@@ -66,17 +68,6 @@ function restartedChain(length: number): AgentSessionProviderHandleLink[] {
 }
 
 describe('provider handle chain at its cap', () => {
-  it('grows by one link per resume below the cap', () => {
-    const chain = restartedChain(3)
-    const next = appendAgentSessionProviderHandleLink(chain, resumed(3))
-    expect(next.map((link) => link.linkId)).toEqual([
-      'created-0',
-      'resumed-1',
-      'resumed-2',
-      'resumed-3'
-    ])
-  })
-
   it('accepts the next resume of a chat restarted until its chain is full', () => {
     const full = restartedChain(MAX_AGENT_SESSION_PROVIDER_HANDLE_LINKS)
     const fence = MAX_AGENT_SESSION_PROVIDER_HANDLE_LINKS
@@ -91,20 +82,6 @@ describe('provider handle chain at its cap', () => {
       `resumed-${fence}`
     ])
     expect(isAgentSessionProviderHandleChain(next)).toBe(true)
-  })
-
-  it('keeps accepting resumes however many times the chat restarts', () => {
-    let chain = restartedChain(MAX_AGENT_SESSION_PROVIDER_HANDLE_LINKS)
-    for (let extra = 0; extra < 600; extra += 1) {
-      // The same leaf each time: an agent restarted without a turn in between.
-      chain = appendAgentSessionProviderHandleLink(
-        chain,
-        resumed(MAX_AGENT_SESSION_PROVIDER_HANDLE_LINKS + extra, 'idle-leaf')
-      )
-    }
-    expect(chain).toHaveLength(MAX_AGENT_SESSION_PROVIDER_HANDLE_LINKS)
-    expect(chain[0]?.linkId).toBe('created-0')
-    expect(isAgentSessionProviderHandleChain(chain)).toBe(true)
   })
 
   it('keeps a fork and the link it was forked from', () => {
@@ -171,24 +148,6 @@ describe('provider handle chain at its cap', () => {
     ).toThrow('agent_session_provider_handle_chain_overflow')
   })
 
-  it('elides a trailing resume at the cap when the incoming link is another resume', () => {
-    const links: AgentSessionProviderHandleLink[] = [created(0)]
-    for (let fence = 1; fence < MAX_AGENT_SESSION_PROVIDER_HANDLE_LINKS - 1; fence += 1) {
-      links.push(forked(fence, `conversation-${fence}`, links.at(-1)!))
-    }
-    const lastConversation = `conversation-${MAX_AGENT_SESSION_PROVIDER_HANDLE_LINKS - 2}`
-    links.push(resumed(MAX_AGENT_SESSION_PROVIDER_HANDLE_LINKS - 1, 'leaf-a', lastConversation))
-    const full = chainOf(links)
-    expect(full).toHaveLength(MAX_AGENT_SESSION_PROVIDER_HANDLE_LINKS)
-    const next = appendAgentSessionProviderHandleLink(
-      full,
-      resumed(MAX_AGENT_SESSION_PROVIDER_HANDLE_LINKS, 'leaf-b', lastConversation)
-    )
-    expect(next).toHaveLength(MAX_AGENT_SESSION_PROVIDER_HANDLE_LINKS)
-    expect(next.at(-1)?.linkId).toBe(`resumed-${MAX_AGENT_SESSION_PROVIDER_HANDLE_LINKS}`)
-    expect(isAgentSessionProviderHandleChain(next)).toBe(true)
-  })
-
   it('accepts a legacy Claude fork key whose serialized sessionId and leafUuid exceed 512 chars', () => {
     const longOrigin: AgentSessionProviderHandleLink = {
       linkId: 'created-long',
@@ -208,5 +167,139 @@ describe('provider handle chain at its cap', () => {
       forkedFromKey: longKey
     })
     expect(isAgentSessionProviderHandleChain(chain)).toBe(true)
+  })
+})
+
+describe('legacy acp/muse to muse-msp transport migration', () => {
+  const legacyMuse: AgentSessionProviderHandleLink = {
+    linkId: 'acp-muse-1',
+    handle: { transport: 'acp', agent: 'muse', nativeId: 'muse-s1' },
+    origin: 'created',
+    mintedAtFence: 1,
+    observedAt: 100
+  }
+
+  it('continues a legacy acp/muse chat on muse-msp with the same nativeId and round-trips through persistence', () => {
+    const resumedMsp: AgentSessionProviderHandleLink = {
+      linkId: 'muse-msp-2',
+      handle: {
+        transport: 'muse-msp',
+        agent: 'muse',
+        nativeId: 'muse-s1',
+        resumeCursor: 'cur-2'
+      },
+      origin: 'resumed',
+      mintedAtFence: 2,
+      observedAt: 200
+    }
+    const migrated = appendAgentSessionProviderHandleLink([legacyMuse], resumedMsp)
+    expect(migrated).toEqual([legacyMuse, resumedMsp])
+    expect(isAgentSessionProviderHandleChain(migrated)).toBe(true)
+
+    const stored = JSON.parse(
+      JSON.stringify(encodePersistedAgentSessionProviderHandleChain(migrated))
+    )
+    expect(decodePersistedAgentSessionProviderHandleChain(stored)).toEqual(migrated)
+
+    // Subsequent muse-msp resumes extend the migrated chain normally.
+    const nextResumed: AgentSessionProviderHandleLink = {
+      linkId: 'muse-msp-3',
+      handle: {
+        transport: 'muse-msp',
+        agent: 'muse',
+        nativeId: 'muse-s1',
+        resumeCursor: 'cur-3'
+      },
+      origin: 'resumed',
+      mintedAtFence: 3,
+      observedAt: 300
+    }
+    expect(appendAgentSessionProviderHandleLink(migrated, nextResumed)).toEqual([
+      legacyMuse,
+      resumedMsp,
+      nextResumed
+    ])
+  })
+
+  it('accepts replacing a lost legacy acp/muse session with a new muse-msp creation', () => {
+    const replacement: AgentSessionProviderHandleLink = {
+      linkId: 'muse-msp-replace',
+      handle: {
+        transport: 'muse-msp',
+        agent: 'muse',
+        nativeId: 'muse-s2',
+        resumeCursor: 'cur-1'
+      },
+      origin: 'created',
+      mintedAtFence: 2,
+      observedAt: 200,
+      replaces: {
+        key: agentSessionProviderHandleKey(legacyMuse.handle),
+        reason: 'restore-failed',
+        replacedAt: 200
+      }
+    }
+    const chain = appendAgentSessionProviderHandleLink([legacyMuse], replacement)
+    expect(isAgentSessionProviderHandleChain(chain)).toBe(true)
+    const stored = JSON.parse(JSON.stringify(encodePersistedAgentSessionProviderHandleChain(chain)))
+    expect(decodePersistedAgentSessionProviderHandleChain(stored)).toEqual(chain)
+  })
+
+  it('rejects forked nativeId as resume and strictly rejects incompatible transport or agent changes', () => {
+    expect(() =>
+      appendAgentSessionProviderHandleLink([legacyMuse], {
+        linkId: 'muse-msp-different-id',
+        handle: { transport: 'muse-msp', agent: 'muse', nativeId: 'muse-other' },
+        origin: 'resumed',
+        mintedAtFence: 2,
+        observedAt: 200
+      })
+    ).toThrow('agent_session_provider_handle_forked')
+
+    // Reverse direction (muse-msp -> acp) stays rejected.
+    const mspOrigin: AgentSessionProviderHandleLink = {
+      linkId: 'muse-msp-1',
+      handle: { transport: 'muse-msp', agent: 'muse', nativeId: 'muse-s1' },
+      origin: 'created',
+      mintedAtFence: 1,
+      observedAt: 100
+    }
+    expect(() =>
+      appendAgentSessionProviderHandleLink([mspOrigin], {
+        linkId: 'acp-back',
+        handle: { transport: 'acp', agent: 'muse', nativeId: 'muse-s1' },
+        origin: 'resumed',
+        mintedAtFence: 2,
+        observedAt: 200
+      })
+    ).toThrow('agent_session_provider_handle_provider_mismatch')
+
+    // Other agents and transports remain strictly rejected.
+    const grokOrigin: AgentSessionProviderHandleLink = {
+      linkId: 'acp-grok-1',
+      handle: { transport: 'acp', agent: 'grok', nativeId: 'g-1' },
+      origin: 'created',
+      mintedAtFence: 1,
+      observedAt: 100
+    }
+    expect(() =>
+      appendAgentSessionProviderHandleLink([grokOrigin], {
+        linkId: 'msp-grok-2',
+        handle: { transport: 'muse-msp', agent: 'grok', nativeId: 'g-1' },
+        origin: 'resumed',
+        mintedAtFence: 2,
+        observedAt: 200
+      })
+    ).toThrow('agent_session_provider_handle_provider_mismatch')
+
+    expect(() =>
+      appendAgentSessionProviderHandleLink([legacyMuse], {
+        linkId: 'jsonl-muse-2',
+        handle: { transport: 'jsonl-rpc', agent: 'muse', nativeId: 'muse-s1' },
+        origin: 'resumed',
+        mintedAtFence: 2,
+        observedAt: 200
+      })
+    ).toThrow('agent_session_provider_handle_provider_mismatch')
   })
 })

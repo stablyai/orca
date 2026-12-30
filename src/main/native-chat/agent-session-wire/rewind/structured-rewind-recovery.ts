@@ -1,4 +1,4 @@
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import { persistRewindRecord, settleUnranRewind } from './structured-rewind-record'
 
 import { structuredAgentSessionConversationFence } from '../host/structured-agent-session-provider-child'
@@ -6,13 +6,13 @@ import type {
   StructuredAgentSessionHostDeps,
   StructuredAgentSessionHostSession
 } from '../host/structured-agent-session-host-types'
-import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
-import { parseAgentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
+import { parseAgentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import { isDeepStrictEqual } from 'node:util'
 import { legacyRewindTurns, rewindJournalCut } from './structured-rewind-cut'
-import type { AgentSessionRewindRecord } from '../../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
+import type { AgentSessionRewindRecord } from '#shared/agent-session/lifecycle/rewind/agent-session-rewind'
 import type { AgentSessionRecordStore } from '../../../runtime/agent-session/records/agent-session-record-store'
-import type { AgentSessionJournal } from '../../agent-session-journal/journal-store'
+import type { AgentSessionJournal } from '../../agent-session-journal/store/journal-store'
 import type { StructuredAgentSessionAdapter } from '../providers/structured-agent-session-adapter'
 import type { StructuredAgentSessionLogger } from '../host/structured-agent-session-logger'
 import {
@@ -82,6 +82,7 @@ export async function readStructuredRewindRecovery(
   const { cut } = await rewindJournalCut(record, journal, rewind)
   if (
     target?.provider === 'claude' ||
+    target?.provider === 'zcode' ||
     rewind.phase !== 'prepared' ||
     !cut ||
     !('beforeTurnId' in cut)
@@ -122,7 +123,11 @@ export async function applyStructuredRewindRecovery(
     throw new Error('agent_session_rewind:stale-evidence')
   }
   const target = parseAgentJournalItemKey(rewind.providerItemId ?? rewind.itemId)
-  if (target?.provider === 'claude' && !rewind.providerFork && !rewind.portable) {
+  if (
+    (target?.provider === 'claude' || target?.provider === 'zcode') &&
+    !rewind.providerFork &&
+    !rewind.portable
+  ) {
     await settleUnranRewind(deps, sessionId, fence, rewind, 'unsupported')
     return
   }

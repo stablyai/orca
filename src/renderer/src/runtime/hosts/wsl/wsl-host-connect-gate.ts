@@ -1,9 +1,9 @@
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import {
   isWslHostRuntimeEnvironment,
   type PublicKnownRuntimeEnvironment
-} from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
-import { isWslHostsSettingOn } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
+} from '#shared/remote-runtime/host-catalog/runtime-environments'
+import { isWslHostsSettingOn } from '#shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
 
 // Store-free on purpose: store slices read these gates, so importing the store here would cycle.
 
@@ -28,7 +28,7 @@ export function selectWslHostsServing(state: WslHostsGateState): boolean {
 
 /**
  * Whether saved hosts connect. Today a saved host keeps serving with the setting off; once the
- * bridge is offline (decision 4) off means off: no host connects, and bridge projects stay offline
+ * bridge is offline, off means off: no host connects, and bridge projects stay offline
  * with Move or Remove.
  */
 export function selectWslHostsConnect(

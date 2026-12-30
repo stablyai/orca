@@ -1,193 +1,108 @@
-import { readFile } from 'node:fs/promises'
-import {
-  classifyDaemonAuditFailure,
-  type DaemonAuditObservation
-} from '../../observability/daemon-audit-classifier'
-import type {
-  DaemonAuditTrigger,
-  DaemonEvidenceSource
-} from '../../../../shared/terminal/daemon/daemon-audit-eligibility'
-import {
-  exactDaemonIncarnationForPidRecord,
-  sameEndpointIdentity
-} from '../../endpoint/identity/daemon-endpoint-incarnation'
-import type { DaemonEndpointIdentity } from '../../protocol/daemon-hello-protocol'
-
-import type { ExactDaemonIncarnation } from '../../endpoint/identity/daemon-incarnation-evidence-types'
-import { notifyDaemonAuditListeners } from '../../observability/daemon-listener-registry'
-import { DaemonPtyEventSubscriptions } from './daemon-pty-event-subscriptions'
-import {
-  parseDaemonPidFile,
-  type ParsedDaemonPid
-} from '../../endpoint/identity/daemon-pid-file-parse'
+import type { DaemonPtyCheckpointScheduler } from '../checkpointing/daemon-pty-checkpoint-scheduler'
+import type { DaemonPtyDaemonRespawn } from './daemon-pty-daemon-respawn'
+import type { DaemonPtyIdentityAudit } from './daemon-pty-identity-audit'
+import type { DaemonPtyProducers } from './daemon-pty-producers'
 import { supportsColorQueryReplyColors } from '../../protocol/daemon-protocol-version'
+import type { DaemonClient } from '../../transport/client/daemon-client'
+import { getPtyOwnerDeviceThemes } from '../../../../shared/terminal/pty/ingress/pty-owner-color-query-colors'
 import type { TerminalOscColorQueryReplyColors } from '../../../../shared/terminal/protocol/queries/terminal-osc-color-reply'
 
-export abstract class DaemonPtyConnectionLifecycle extends DaemonPtyEventSubscriptions {
+type ConnectionLifecycleParts = {
+  client: Pick<
+    DaemonClient,
+    | 'protocolVersion'
+    | 'ensureConnected'
+    | 'ensureConnectedWithin'
+    | 'getLastAuthenticatedConnectionGeneration'
+    | 'notify'
+    | 'onEvent'
+  >
+  producers: Pick<DaemonPtyProducers, 'flushOwedResumes' | 'resyncBackgrounded'>
+  respawn: Pick<DaemonPtyDaemonRespawn, 'releasePendingRespawnAdoptionLease'>
+  audit: Pick<DaemonPtyIdentityAudit, 'recordAuthenticatedIdentity'>
+  scheduler: Pick<DaemonPtyCheckpointScheduler, 'scheduleCheckpointTimer'>
+  onEvent: (event: unknown) => void
+}
+
+/** Connects to the daemon, and restores on each new connection what only the old one knew. */
+export class DaemonPtyConnectionLifecycle {
   private colorQueryReplyColors: TerminalOscColorQueryReplyColors | null = null
+  private colorConnectionGeneration = 0
+  private removeEventListener: (() => void) | null = null
+  private routesEvents = true
+
+  constructor(private readonly parts: ConnectionLifecycleParts) {}
 
   setColorQueryReplyColors(colors: TerminalOscColorQueryReplyColors): void {
     this.colorQueryReplyColors = colors
     this.syncColorQueryReplyColors()
   }
 
-  protected async ensureConnected(deadlineMs?: number): Promise<void> {
+  /** One device's changed theme, or every device's: each new connection must also drop those that left meanwhile. */
+  syncDeviceThemes(deviceId?: string): void {
+    if (!supportsColorQueryReplyColors(this.parts.client.protocolVersion)) {
+      return
+    }
+    const themes = getPtyOwnerDeviceThemes()
+    this.parts.client.notify(
+      'setColorQueryReplyColors',
+      deviceId === undefined
+        ? { deviceThemes: Object.fromEntries(themes), replaceDeviceThemes: true }
+        : { deviceThemes: { [deviceId]: themes.get(deviceId) ?? null } }
+    )
+  }
+
+  async ensureConnected(deadlineMs?: number): Promise<void> {
     try {
       // Bound destructive teardown's handshake by its deadline so a wedged connection fails promptly.
       await (deadlineMs !== undefined
-        ? this.client.ensureConnectedWithin(Math.max(1, deadlineMs - Date.now()))
-        : this.client.ensureConnected())
+        ? this.parts.client.ensureConnectedWithin(Math.max(1, deadlineMs - Date.now()))
+        : this.parts.client.ensureConnected())
     } finally {
       // Release the temporary respawn pair once permanent reconnect succeeds or fails.
-      this.releasePendingRespawnAdoptionLease()
+      this.parts.respawn.releasePendingRespawnAdoptionLease()
     }
-    this.recordAuthenticatedIdentity()
+    this.parts.audit.recordAuthenticatedIdentity()
     // Sample before installing routing so a fresh connection resyncs daemon-local background state.
     const isFreshConnection = this.removeEventListener === null
     this.setupEventRouting()
-    this.scheduleCheckpointTimer()
-    this.flushOwedProducerResumes()
+    this.parts.scheduler.scheduleCheckpointTimer()
+    this.parts.producers.flushOwedResumes()
     if (isFreshConnection) {
-      this.resyncBackgroundedSessions()
+      this.parts.producers.resyncBackgrounded()
+    }
+    const generation = this.parts.client.getLastAuthenticatedConnectionGeneration()
+    if (generation !== this.colorConnectionGeneration) {
+      this.colorConnectionGeneration = generation
       // Replacement daemons lack colors; pushes sent while disconnected were dropped.
       this.syncColorQueryReplyColors()
+      this.syncDeviceThemes()
     }
   }
 
   private syncColorQueryReplyColors(): void {
-    if (this.colorQueryReplyColors && supportsColorQueryReplyColors(this.protocolVersion)) {
-      this.client.notify('setColorQueryReplyColors', { colors: this.colorQueryReplyColors })
-    }
-  }
-
-  protected recordAuthenticatedIdentity(): void {
-    const current = this.client.getDaemonIdentity()
-    if (!current) {
-      return
-    }
-    const previous = this.lastAuthenticatedIdentity
-    if (previous && sameEndpointIdentity(previous, current)) {
-      return
-    }
-    if (previous) {
-      // Recheck capabilities for each incarnation: the replacement may support them.
-      this.getSizeUnsupported = false
-      this.focusLossReportRejected = false
-    }
-    this.lastAuthenticatedIdentity = { ...current }
-    this.exactDaemonIncarnation = exactDaemonIncarnationForPidRecord(current, this.pidRecord)
-    if (!previous) {
-      return
-    }
-    const event = { previous: { ...previous }, current: { ...current } }
-    notifyDaemonAuditListeners(this.identityChangeListeners, event)
-  }
-
-  protected async resolveExactDaemonIncarnation(
-    exactIncarnation: ExactDaemonIncarnation | null
-  ): Promise<ExactDaemonIncarnation | null> {
-    if (!exactIncarnation) {
-      return null
-    }
-    const needsLinuxFields =
-      process.platform === 'linux' &&
-      (!exactIncarnation.linuxStartTicks || !exactIncarnation.bootId)
-    const needsLaunchPaths = !exactIncarnation.launchSocketPath && !exactIncarnation.launchTokenPath
-    if (!needsLinuxFields && !needsLaunchPaths) {
-      return exactIncarnation
-    }
-    const cachedIncarnation = exactDaemonIncarnationForPidRecord(
-      exactIncarnation.identity,
-      this.pidRecord
-    )
-    const cachedHasLinux =
-      process.platform !== 'linux' ||
-      Boolean(cachedIncarnation.linuxStartTicks && cachedIncarnation.bootId)
     if (
-      cachedHasLinux &&
-      (cachedIncarnation.launchSocketPath || cachedIncarnation.launchTokenPath)
+      this.colorQueryReplyColors &&
+      supportsColorQueryReplyColors(this.parts.client.protocolVersion)
     ) {
-      return cachedIncarnation
-    }
-    const pidRecord = await this.readMatchingPidRecord(exactIncarnation.identity)
-    if (pidRecord) {
-      this.pidRecord = pidRecord
-      return exactDaemonIncarnationForPidRecord(exactIncarnation.identity, pidRecord)
-    }
-    return cachedHasLinux ? cachedIncarnation : exactIncarnation
-  }
-
-  protected cacheExactDaemonIncarnation(exactIncarnation: ExactDaemonIncarnation | null): void {
-    if (
-      exactIncarnation &&
-      this.lastAuthenticatedIdentity &&
-      sameEndpointIdentity(exactIncarnation.identity, this.lastAuthenticatedIdentity)
-    ) {
-      this.exactDaemonIncarnation = exactIncarnation
+      this.parts.client.notify('setColorQueryReplyColors', { colors: this.colorQueryReplyColors })
     }
   }
 
-  protected async readMatchingPidRecord(
-    identity: DaemonEndpointIdentity
-  ): Promise<ParsedDaemonPid | null> {
-    if (!this.pidPath) {
-      return null
-    }
-    try {
-      const parsed = parseDaemonPidFile(await readFile(this.pidPath, 'utf8'))
-      return parsed?.pid === identity.pid &&
-        parsed.startedAtMs === identity.startedAtMs &&
-        parsed.launchNonce === identity.launchNonce
-        ? parsed
-        : null
-    } catch {
-      return null
-    }
-  }
-
-  protected observeAuditFailure(
-    trigger: Exclude<DaemonAuditTrigger, 'inventory_answered'>,
-    exactIncarnation = this.exactDaemonIncarnation,
-    additionalEvidenceSources: readonly DaemonEvidenceSource[] = [],
-    endpointGoneProof?: 'windows_named_pipe_missing'
-  ): void {
-    void this.resolveExactDaemonIncarnation(exactIncarnation)
-      .then((resolvedIncarnation) => {
-        this.cacheExactDaemonIncarnation(resolvedIncarnation)
-        return classifyDaemonAuditFailure(this.auditContext, trigger, resolvedIncarnation, {
-          additionalEvidenceSources,
-          endpointGoneProof
-        })
-      })
-      .then((observation) => this.publishAuditObservation(observation))
-      .catch(() => {})
-  }
-
-  protected publishAuditObservation(observation: DaemonAuditObservation): void {
-    this.lastAuditObservation = observation
-    this.trackAuditEligibility(observation)
-    notifyDaemonAuditListeners(this.auditObservationListeners, observation)
-  }
-
-  protected resyncBackgroundedSessions(): void {
-    for (const id of this.backgroundedSessionIds) {
-      this.client.notify('setSessionBackground', { sessionId: id, background: true })
-    }
-  }
-
-  getLatestObservedDaemonIdentity = (): DaemonEndpointIdentity | null =>
-    this.client.getDaemonIdentity() ??
-    this.client.getLastHelloDaemonIdentity() ??
-    this.getLastAuthenticatedDaemonIdentity()
-
-  protected flushOwedProducerResumes(): void {
-    if (this.producerResumesOwedOnReconnect.size === 0) {
+  private setupEventRouting(): void {
+    if (this.removeEventListener || !this.routesEvents) {
       return
     }
-    for (const id of this.producerResumesOwedOnReconnect) {
-      // Unknown-session resumes are harmless; a paused survivor otherwise waits for its failsafe.
-      this.client.notify('resumePty', { sessionId: id })
-    }
-    this.producerResumesOwedOnReconnect.clear()
+    this.removeEventListener = this.parts.client.onEvent(this.parts.onEvent)
+  }
+
+  stopEventRouting(): void {
+    this.removeEventListener?.()
+    this.removeEventListener = null
+  }
+
+  /** Later connections, such as a retained relay's, no longer carry this adapter's terminals. */
+  neverRouteEventsAgain(): void {
+    this.routesEvents = false
   }
 }

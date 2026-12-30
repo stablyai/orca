@@ -16,14 +16,14 @@ import {
   isAgentForegroundWrapperProcess,
   recognizeAgentProcess,
   type RecognizedAgentProcess
-} from '../../../shared/agent-status/process/agent-process-recognition'
-import { shouldInspectOuterWrapperForegroundProcess } from '../../../shared/agent-status/process/foreground-wrapper-agent'
-import { isShellProcess } from '../../../shared/agent-status/process/shell-process-detection'
+} from '#shared/agent-status/process/agent-process-recognition'
+import { shouldInspectOuterWrapperForegroundProcess } from '#shared/agent-status/process/foreground-wrapper-agent'
+import { isShellProcess } from '#shared/agent-status/process/shell-process-detection'
 import {
   resolveFallbackForegroundProcess,
   shouldInspectForegroundFallback
 } from './foreground-fallback-process'
-import { parsePtySessionId } from '../../../shared/terminal/pty/lifecycle/pty-session-id-format'
+import { parsePtySessionId } from '#shared/terminal/pty/lifecycle/pty-session-id-format'
 import {
   ptyProcessNameIsSpawnFile,
   createPtyForegroundResolver,
@@ -278,6 +278,7 @@ export function createPtyForegroundProcessTracker(args: {
           fallbackProcess,
           contextPaths,
           decision,
+          onCommandLines: context?.onCommandLines,
           anchor,
           anchorAt: anchor?.refreshedAt
         })

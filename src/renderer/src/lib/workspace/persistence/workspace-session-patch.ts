@@ -13,7 +13,7 @@ import {
   buildPersistedBrowserPagesByWorkspace,
   buildPersistedBrowserTabsByWorktree
 } from './workspace-session-browser-tabs'
-import { withoutStagedBrowserTabs } from './workspace-session-staged-browser-tabs'
+import { withoutUnsavedBrowserTabs } from './workspace-session-staged-browser-tabs'
 import { savedWorkspaceKey } from './workspace-session-view-routing'
 import {
   buildPersistedUnifiedTabSessionData,
@@ -58,7 +58,7 @@ export function buildWorkspaceSessionPatch(
   changedFields: Iterable<SessionRelevantField>,
   unifiedTabSessionCache?: UnifiedTabSessionCache
 ): WorkspaceSessionPatch {
-  const snapshot = withoutStagedBrowserTabs(fullSnapshot)
+  const snapshot = withoutUnsavedBrowserTabs(fullSnapshot)
   const changed = new Set(changedFields)
   const patch: WorkspaceSessionPatch = {}
 

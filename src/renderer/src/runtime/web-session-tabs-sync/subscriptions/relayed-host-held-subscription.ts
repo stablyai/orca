@@ -1,6 +1,6 @@
 // A relayed WSL host its machine stopped idle refuses a passive session.tabs.subscribe. Retried on
 // backoff, the stream logged "subscription failed" every 30 s for as long as the host slept. Held
-// instead: no call while it sleeps (nothing automatic wakes it, E9), and one subscribe once it is
+// instead: no call while it sleeps (nothing automatic wakes it), and one subscribe once it is
 // listed awake. A subscribe a person's act opens carries their wake (subscribeRuntimeEnvironment),
 // so it is never held: opening a workspace on a sleeping host still wakes it.
 // Resumes on the next list that names it awake: a wake relists until its machine relays to it, and

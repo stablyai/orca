@@ -1,4 +1,4 @@
-import { isEligibleLocalCertificateHost } from '../../../../../../shared/browser/navigation/browser-url'
+import { isEligibleLocalCertificateHost } from '#shared/browser/navigation/browser-url'
 
 export type UnfocusedBrowserAddressParts = {
   host: string

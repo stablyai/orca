@@ -4,12 +4,12 @@ import { useRef, useState } from 'react'
 import { Text } from 'react-native'
 import { parseBotShareId } from '../../../../src/shared/skills/sharing/skill-share-link'
 import { TextField } from '../../components/composer-input/TextField'
-import { MobileBotFormHeader } from '../MobileBotFormHeader'
+import { MobileBotFormHeader } from '../core/MobileBotFormHeader'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useClipboardReader } from '../../platform/clipboard/clipboard'
 import { spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
-import { MobileBotTextButton } from '../MobileBotTextButton'
+import { MobileBotTextButton } from '../core/MobileBotTextButton'
 
 export function MobileBotSharePasteLink(props: {
   /** The chosen computer answers; until it does, Continue waits. */

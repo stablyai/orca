@@ -1,5 +1,5 @@
 import { useContext, useState } from 'react'
-import { ConfirmationDialogContext } from '@/components/dismiss/confirmation/confirmation-dialog-context'
+import { ConfirmationDialogContext } from '@/lib/confirmation/confirmation-dialog-context'
 import { DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
 import { ContextMenuSeparator } from '@/components/ui/context-menu'
 import { useAppStore } from '@/store/index'
@@ -16,12 +16,14 @@ export function NativeChatCliForkMenuItems({
   nativeChat,
   leadingSeparator,
   menuKind = 'context',
+  iconClassName,
   onComplete
 }: {
   tab: { id: string; worktreeId: string }
   nativeChat: NativeChatTabSession
   leadingSeparator: boolean
   menuKind?: 'context' | 'dropdown'
+  iconClassName?: string
   onComplete?: () => void
 }): React.JSX.Element | null {
   const confirm = useContext(ConfirmationDialogContext)
@@ -41,9 +43,10 @@ export function NativeChatCliForkMenuItems({
     <>
       {leadingSeparator ? <Separator /> : null}
       <AiVaultSessionSurfaceSwitchMenuItems
-        action="switch"
+        action="copy"
         menuKind={menuKind}
         tooltipSide="right"
+        iconClassName={iconClassName}
         cliPending={pending}
         onResumeInNewCli={(event) => {
           event.preventDefault()

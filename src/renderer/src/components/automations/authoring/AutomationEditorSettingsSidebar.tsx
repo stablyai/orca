@@ -26,6 +26,7 @@ import { AutomationBotAgentField } from './AutomationBotAgentField'
 import { AutomationBotEventsField } from './AutomationBotEventsField'
 import { openBotHomeTab, useBotThreadReplies } from '@/lib/bot-catalog'
 import { isSameBot, type BotRef } from '@/lib/bot-hosts'
+import { hostAnswersThreads } from '#shared/automation-event-triggers'
 import { botEventsHaveThreads } from '../../../../../shared/automations/bot-automation-target-edit'
 
 const SETTINGS_SIDEBAR_CLASS =
@@ -45,6 +46,7 @@ type AutomationEditorSettingsSidebarProps = {
   repoMap: Map<string, Repo>
   worktrees: Worktree[]
   settings: GlobalSettings | null
+  workspaceInvalid: boolean
   attempted: boolean
   draft: AutomationDraft
   visibleAgents: AgentCatalogEntry[]
@@ -74,6 +76,7 @@ export function AutomationEditorSettingsSidebar({
   repoMap,
   worktrees,
   settings,
+  workspaceInvalid,
   attempted,
   draft,
   visibleAgents,
@@ -211,6 +214,7 @@ export function AutomationEditorSettingsSidebar({
           />
         ) : null}
         <AutomationBotTargetFields
+          attempted={attempted}
           target={botTarget}
           bot={targetBot}
           agentField={
@@ -222,7 +226,7 @@ export function AutomationEditorSettingsSidebar({
               />
             ) : null
           }
-          threadReplies={threadReplies}
+          threadReplies={threadReplies || hostAnswersThreads(saved?.on)}
           hasEventThread={botEventsHaveThreads(draft.eventsOnly === true, saved?.on ?? [])}
           onChange={(bot) => onDraftChange((current) => ({ ...current, bot }))}
         />
@@ -267,6 +271,7 @@ export function AutomationEditorSettingsSidebar({
         {targetPicker}
         <div className="mb-4">
           <AutomationWorkspaceField
+            invalid={workspaceInvalid}
             draft={draft}
             worktrees={worktrees}
             repoMap={repoMap}

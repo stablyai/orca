@@ -97,6 +97,17 @@ export function getRecipeRepo(store: Store, repoId: string): RecipeRepoResult {
   return { ok: true, repo }
 }
 
+// Snapshots keep the original commands but omit timeouts and the environment allowlist.
+function currentRecipeOptions({
+  timeoutSeconds,
+  passEnv
+}: OrcaVmRecipe): Pick<OrcaVmRecipe, 'timeoutSeconds' | 'passEnv'> {
+  return {
+    ...(timeoutSeconds ? { timeoutSeconds } : {}),
+    ...(passEnv ? { passEnv } : {})
+  }
+}
+
 export async function getRuntimeRecipeContext(
   store: Store,
   userDataPath: string,
@@ -121,8 +132,11 @@ export async function getRuntimeRecipeContext(
         (entry) => entry.id === fallback.id && entry.create === fallback.create
       )
       if (sameRecipe) {
-        const passEnv = sameRecipe.passEnv ? { passEnv: sameRecipe.passEnv } : {}
-        return { runtime, repoPath: runtime.repoPath, recipe: { ...fallback, ...passEnv } }
+        return {
+          runtime,
+          repoPath: runtime.repoPath,
+          recipe: { ...fallback, ...currentRecipeOptions(sameRecipe) }
+        }
       }
     }
     throw new EphemeralVmFailureError(
@@ -132,18 +146,9 @@ export async function getRuntimeRecipeContext(
   const repoRecipe = ((await loadHooksAsync(repo.repo.path))?.environmentRecipes ?? []).find(
     (entry) => entry.id === runtime.recipeId
   )
-  // Legacy runtimes lack snapshots; never substitute a newer same-ID plugin recipe for their repo-owned recipe.
-  // Snapshots never persist timeoutSeconds, so take the repo's current limits (lifecycle commands stay
-  // snapshotted). Only when the repo recipe has the same create command, so a different recipe that
-  // later took this id (e.g. a repo recipe shadowing a plugin one) cannot impose its limits.
-  // passEnv follows the same rule, so suspend/resume/destroy see the environment create saw.
+  // A repo recipe shadowing a plugin with the same id must not impose its settings on the saved commands.
   const sameCreate = repoRecipe !== undefined && repoRecipe.create === runtime.recipe?.create
-  const fromRepo = {
-    ...(sameCreate && repoRecipe.timeoutSeconds
-      ? { timeoutSeconds: repoRecipe.timeoutSeconds }
-      : {}),
-    ...(sameCreate && repoRecipe.passEnv ? { passEnv: repoRecipe.passEnv } : {})
-  }
+  const fromRepo = sameCreate ? currentRecipeOptions(repoRecipe) : {}
   const recipe = runtime.recipe ? { ...runtime.recipe, ...fromRepo } : repoRecipe
   if (!recipe) {
     throw new EphemeralVmFailureError(
@@ -153,17 +158,24 @@ export async function getRuntimeRecipeContext(
   return { runtime, repoPath: repo.repo.path, recipe }
 }
 
-export async function resolveRecipeForRepo(
+export type ResolvedRepoRecipe = {
+  recipe: OrcaVmRecipe
+  source: 'repo' | 'plugin'
+  repoHooks: OrcaHooks | null
+}
+
+export async function resolveRecipeWithSourceForRepo(
   repoPath: string,
   recipeId: string,
   pluginRecipes: readonly OrcaVmRecipe[] = []
-): Promise<OrcaVmRecipe | null> {
-  return (
-    combineEphemeralVmRecipes(
-      (await loadHooksAsync(repoPath))?.environmentRecipes ?? [],
-      pluginRecipes
-    ).find((recipe) => recipe.id === recipeId) ?? null
-  )
+): Promise<ResolvedRepoRecipe | null> {
+  const repoHooks = await loadHooksAsync(repoPath)
+  const repoRecipe = (repoHooks?.environmentRecipes ?? []).find((recipe) => recipe.id === recipeId)
+  if (repoRecipe) {
+    return { recipe: repoRecipe, source: 'repo', repoHooks }
+  }
+  const pluginRecipe = pluginRecipes.find((recipe) => recipe.id === recipeId)
+  return pluginRecipe ? { recipe: pluginRecipe, source: 'plugin', repoHooks } : null
 }
 
 /** Project-owned recipes are authoritative for their repository and shadow

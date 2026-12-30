@@ -20,7 +20,7 @@ import {
   startWslMove,
   useWslMoveDialogStore
 } from './wsl-move-dialog-store'
-import { wslMoveBlockerProjects, wslMoveProjectRows } from './wsl-move-scope-rows'
+import { wslMoveBlockerProjects, wslMoveProjectRows, wslMoveRowIsHere } from './wsl-move-scope-rows'
 import type { WslMoveCatalog } from './wsl-move-scope-rows'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import { closeWslMoveDialog, reloadAfterWslMove } from './wsl-move-dialog-close'
@@ -101,6 +101,9 @@ export function WslMoveDialogModal(): React.JSX.Element | null {
           distro={distro}
           rows={rows}
           selected={selected}
+          tooMuchForOneMove={
+            dialog.distroPreview.outcome === 'ready' && Boolean(dialog.distroPreview.later?.length)
+          }
           counts={
             // Main counts what the move itself would carry; nothing is shown until it answers.
             preview?.outcome === 'ready' && preview.counts
@@ -108,7 +111,10 @@ export function WslMoveDialogModal(): React.JSX.Element | null {
               : null
           }
           preview={preview}
-          notMoving={wslMoveNotMovingLines(dialog.distroPreview, nameOf, distro, t)}
+          notMoving={wslMoveNotMovingLines(dialog.distroPreview, nameOf, distro, t).filter(
+            // Removed from here since the check: nothing is left to name.
+            ({ leftOut }) => !leftOut || wslMoveRowIsHere(catalog, leftOut)
+          )}
           notMovingRefused={(dialog.distroPreview.refused?.length ?? 0) > 0}
           onRepair={(repoId) => repairWslMoveWorktrees(distro, repoId)}
           blockers={

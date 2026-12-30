@@ -1,4 +1,4 @@
-import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import type { RelayedProviderChild } from './relayed-provider-child'
 
 const REPLAY_SETTLE_WAIT_MS = 3_000
@@ -11,6 +11,8 @@ const waitSpent = new WeakSet<RelayedProviderChild>()
  *  bound: a stalled stdin write or reader leaves the replay unacked rather than holding a send. */
 export async function settleRelayedReplay(child: RelayedProviderChild): Promise<void> {
   if (waitSpent.has(child)) {
+    // A timed-out ack on a quiet relay has no new output to trigger another attempt.
+    child.scheduleReplayAck()
     return
   }
   // The replay reaches the reader in slices: ack each part handed on until all of it is acked.

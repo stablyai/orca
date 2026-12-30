@@ -12,7 +12,7 @@ type PromiseSettlementWaiter<T> = {
   timer?: ReturnType<typeof setTimeout>
 }
 
-export type PromiseSettlementWaitOptions<T> = {
+type PromiseSettlementWaitOptions<T> = {
   signal?: AbortSignal
   /** Defer delivery a microtask so an abort queued after this wait() still wins.
    *  Later callers settle in the first caller's reaction turn, not their own. */

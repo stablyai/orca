@@ -82,6 +82,7 @@ export type JiraApi = {
   issueComments: (args: {
     key: string
     siteId?: string
+    strict?: boolean
     mediaFormat?: JiraMediaFormat
   }) => Promise<JiraComment[]>
   listProjects: (args?: { siteId?: JiraSiteSelection }) => Promise<JiraProject[]>

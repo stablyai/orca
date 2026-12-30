@@ -8,10 +8,13 @@ import type { RemoteServerUpdateEntry } from '../../../../../../shared/remote-ru
 import type { UpdateCheckOptions } from '../../../../../../shared/updater/update-status-types'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { duplicatePairedServerNames } from '@/lib/workspace/ownership/duplicate-paired-servers'
+import {
+  duplicatePairedServerNames,
+  hasManagedSshTwin
+} from '@/lib/workspace/ownership/duplicate-paired-servers'
 import { LoadingSpinner } from '../../../ui/LoadingSpinner'
 import { Button } from '../../../ui/button'
-import { migrationPhaseLabel } from '../managed-servers/managed-server-copy'
+import { migrationPhaseLabel } from '@/runtime/hosts/updates/managed-server-copy'
 import type { RuntimeHostDetails } from '../catalog/runtime-environment-host-details'
 import { RuntimeServerRow } from './runtime-server-row'
 import { ServerListRow } from '../../host-rows/ServerListRow'
@@ -39,7 +42,7 @@ type RuntimeServerListProps = {
   activeRuntimeEnvironmentId: string | null | undefined
   remoteServerUpdates: Map<string, RemoteServerUpdateEntry>
   remoteServerUpdatesRunning: boolean
-  connectingId: string | null
+  connectingIds: ReadonlySet<string>
   switchingValue: string | null
   disconnectingId: string | null
   removingId: string | null
@@ -65,7 +68,7 @@ export function RuntimeServerList({
   activeRuntimeEnvironmentId,
   remoteServerUpdates,
   remoteServerUpdatesRunning,
-  connectingId,
+  connectingIds,
   switchingValue,
   disconnectingId,
   removingId,
@@ -108,15 +111,16 @@ export function RuntimeServerList({
         const rowProps = {
           environment,
           duplicateOfNames: duplicatePairedServerNames(environments, environment.id),
+          hasManagedSshTwin: hasManagedSshTwin(environments, environment.id),
           details: detailsByEnvironmentId[environment.id],
           isActive: activeRuntimeEnvironmentId === environment.id,
           remoteUpdate: remoteServerUpdates.get(environment.id),
           remoteServerUpdatesRunning,
-          connecting: connectingId === environment.id,
+          connecting: connectingIds.has(environment.id),
           switching: switchingValue === environment.id,
           disconnecting: disconnectingId === environment.id,
           removing: removingId === environment.id,
-          isBusy,
+          isBusy: isBusy || connectingIds.has(environment.id),
           sshAccessApi: api ?? null,
           sshTargets: targets,
           onConnect,

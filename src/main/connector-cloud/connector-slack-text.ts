@@ -1,7 +1,7 @@
 // What a bot's host sends toward Slack, with local paths reduced to file names (slack-local-paths.ts).
 // Files, ids and every other field stay as they are; other sources get the text untouched.
-import { botItemQuestionLine, botItemQuestionShape } from '../../shared/bots/bot-item-ask'
-import { botItemCommentImages } from '../../shared/bots/bot-items'
+import { botItemQuestionLine, botItemQuestionShape } from '../../shared/bots/items/bot-item-ask'
+import { botItemCommentImages } from '../../shared/bots/items/bot-items'
 import type { ConnectorActionArgs } from '../../shared/connector-action-contract'
 import {
   CONNECTOR_ITEM_ASK_LIMITS,
@@ -173,7 +173,7 @@ export function slackBotPostBody<T extends { text: string; channelId?: string; r
   return slack ? { ...body, text: redactLocalPaths(body.text) } : body
 }
 
-// Verbs only Slack has; any other verb is Slack's only when its place is a Slack place by its form.
+// Verbs the cloud takes for Slack only; any other verb is Slack's only when its place is a Slack place by its form.
 const SLACK_ONLY_VERBS: ReadonlySet<string> = new Set(['canvas', 'list', 'pin', 'scheduled'])
 
 /** Whether an action's words go to Slack, from what the host knows: the woken conversation for a
@@ -218,13 +218,16 @@ const L = CONNECTOR_ITEM_ASK_LIMITS
 const distinct = (items: readonly string[]) => new Set(items).size === items.length
 const cleanField = (s: string, max: number) => redactLocalPaths(s).trim().slice(0, max).trim()
 
+/** Redacts local paths and trims an item-ask card title to the wire length limit. */
+const sanitizeSlackItemAskTitle = (title: string): string => cleanField(title, L.maxTitleChars)
+
 /** Redacts local paths in every item-ask transport field (title, prompts, labels, details, prose),
  *  omits structured supplemental context/images/hidden fields, and fails closed on collisions. */
 export function sanitizeSlackItemAskPayload(input: {
   title: string
   questionData: Record<string, unknown>
 }): SlackItemAskSanitizeResult {
-  const title = cleanField(input.title, L.maxTitleChars)
+  const title = sanitizeSlackItemAskTitle(input.title)
   if (!title) {
     return { ok: false, reason: 'empty_title' }
   }

@@ -18,6 +18,8 @@ export type PluginHookLocations = {
 }
 
 const AGENT_DIR_MAX_LENGTH = 32_768
+const WINDOWS_ABS_RE = /^(?:[a-z]:[\\/]|[\\/]{2}[^\\/]+[\\/][^\\/])/i
+export type PluginHookReaderContext = { platform: NodeJS.Platform; invalid: boolean }
 const PI_HOMES: readonly { agent: PluginHookAgent; dir: string; envVar: string }[] = [
   { agent: 'pi', dir: '.pi', envVar: 'PI_CODING_AGENT_DIR' },
   { agent: 'omp', dir: '.omp', envVar: 'PI_CODING_AGENT_DIR' },
@@ -32,19 +34,51 @@ const SHELL_STARTUP_ENV_KEYS = [
 
 type ShellStartupEnv = Partial<Record<(typeof SHELL_STARTUP_ENV_KEYS)[number], string[]>>
 
-function usableAgentDir(value: string | undefined, home: string): string | null {
+export function usableAgentDir(
+  value: string | undefined,
+  home: string,
+  platform?: NodeJS.Platform
+): string | null {
+  if (platform !== undefined) {
+    if (
+      !value ||
+      value !== value.trim() ||
+      value.length > AGENT_DIR_MAX_LENGTH ||
+      value.includes('\0')
+    ) {
+      return null
+    }
+    const win = platform === 'win32'
+    const hasParent = (win ? value.split(/[\\/]/) : value.split('/')).includes('..')
+    return !hasParent && (win ? WINDOWS_ABS_RE.test(value) : value.startsWith('/')) ? value : null
+  }
   const trimmed = value?.trim()
   if (!trimmed || trimmed.length > AGENT_DIR_MAX_LENGTH || trimmed.includes('\0')) {
     return null
   }
   const expanded = expandLeadingHomePath(trimmed, home)
-  if (expanded.length > AGENT_DIR_MAX_LENGTH || !isAbsolute(expanded)) {
-    return null
-  }
-  return resolve(expanded)
+  return expanded.length <= AGENT_DIR_MAX_LENGTH && isAbsolute(expanded) ? resolve(expanded) : null
 }
 
-function usableOmpConfigDir(value: string | undefined, home: string): string | null {
+function usableOmpConfigDir(
+  value: string | undefined,
+  home: string,
+  platform?: NodeJS.Platform
+): string | null {
+  if (platform !== undefined) {
+    if (
+      !value ||
+      value !== value.trim() ||
+      value.length > AGENT_DIR_MAX_LENGTH ||
+      value.includes('\0') ||
+      /^[\\/]/.test(value) ||
+      /^[a-z]:/i.test(value) ||
+      value.split(/[\\/]/).includes('..')
+    ) {
+      return null
+    }
+    return join(home, value, 'agent')
+  }
   const trimmed = value?.trim()
   if (
     !trimmed ||
@@ -82,77 +116,125 @@ async function dedupeByCanonicalPath<T>(
   })
 }
 
-async function resolveOpenCodeConfigDirs(
+function forEachLaunchEnv(
+  env: Readonly<Record<string, string | undefined>>,
+  name: string,
+  platform: NodeJS.Platform | undefined,
+  visit: (value: string | undefined) => void
+): void {
+  if (platform !== 'win32') {
+    visit(env[name])
+    return
+  }
+  for (const key of Object.keys(env)) {
+    if (key.toUpperCase() === name) {
+      visit(env[key])
+    }
+  }
+}
+
+function collectOpenCodeConfigDirs(
   home: string,
   env: NodeJS.ProcessEnv,
   shellEnv: ShellStartupEnv,
-  locations: PluginHookLocations
-): Promise<string[]> {
+  locations: PluginHookLocations,
+  reader?: PluginHookReaderContext
+): string[] {
   if (locations.openCodeConfigDir !== undefined) {
     return [locations.openCodeConfigDir]
   }
   const candidates = [resolveOpenCodeConfigDirectory(env, home)]
   const addXdg = (value: string | undefined): void => {
-    const xdg = usableAgentDir(value, home)
+    const xdg = usableAgentDir(value, home, reader?.platform)
     if (xdg) {
       candidates.push(resolveOpenCodeConfigDirectory({ ...env, XDG_CONFIG_HOME: xdg }, home))
+    } else if (reader && value) {
+      reader.invalid = true
     }
   }
   if (locations.launchSettings) {
     for (const agent of ['opencode', 'opencode2'] as const) {
-      addXdg(resolveTuiAgentLaunchEnv(agent, locations.launchSettings).XDG_CONFIG_HOME)
+      const launchEnv = resolveTuiAgentLaunchEnv(agent, locations.launchSettings, reader?.platform)
+      forEachLaunchEnv(launchEnv, 'XDG_CONFIG_HOME', reader?.platform, addXdg)
     }
   }
   for (const value of shellEnv.XDG_CONFIG_HOME ?? []) {
     addXdg(value)
   }
-  return dedupeByCanonicalPath(candidates, (dir) => join(dir, 'plugins'))
+  return candidates
 }
 
 // Default agent homes claim their extensions dir first; relocated overrides deduplicate by
 // canonical path so symlinks and shared PI_CODING_AGENT_DIR targets are never unlinked twice.
-async function resolvePiAgentExtensionDirs(
+function collectPiAgentExtensionDirs(
   home: string,
   env: NodeJS.ProcessEnv,
   shellEnv: ShellStartupEnv,
-  launchSettings: AgentLaunchProfileSettings | undefined
-): Promise<{ agent: PluginHookAgent; extensionDirs: string[] }[]> {
+  launchSettings: AgentLaunchProfileSettings | undefined,
+  reader?: PluginHookReaderContext
+): { agent: PluginHookAgent; dir: string }[] {
   const candidates: { agent: PluginHookAgent; dir: string }[] = PI_HOMES.map(({ agent, dir }) => ({
     agent,
     dir: join(home, dir, 'agent', 'extensions')
   }))
-  const add = (agent: PluginHookAgent, agentDir: string | null): void => {
+  const add = (
+    agent: PluginHookAgent,
+    value: string | undefined,
+    validate = usableAgentDir
+  ): void => {
+    const agentDir = validate(value, home, reader?.platform)
     if (agentDir) {
       candidates.push({ agent, dir: join(agentDir, 'extensions') })
+    } else if (reader && value) {
+      reader.invalid = true
     }
   }
   if (launchSettings) {
     for (const { agent, envVar } of PI_HOMES) {
-      const launchEnv = resolveTuiAgentLaunchEnv(agent, launchSettings)
-      add(agent, usableAgentDir(launchEnv[envVar], home))
+      const launchEnv = resolveTuiAgentLaunchEnv(agent, launchSettings, reader?.platform)
+      forEachLaunchEnv(launchEnv, envVar, reader?.platform, (value) => add(agent, value))
       if (agent === 'omp') {
-        add('omp', usableOmpConfigDir(launchEnv.PI_CONFIG_DIR, home))
+        forEachLaunchEnv(launchEnv, 'PI_CONFIG_DIR', reader?.platform, (value) =>
+          add('omp', value, usableOmpConfigDir)
+        )
       }
     }
   }
-  add('pi', usableAgentDir(env.PI_CODING_AGENT_DIR, home))
-  add('omp', usableOmpConfigDir(env.PI_CONFIG_DIR, home))
-  add('prime-agent', usableAgentDir(env.PRIME_AGENT_CODING_AGENT_DIR, home))
+  add('pi', env.PI_CODING_AGENT_DIR)
+  add('omp', env.PI_CONFIG_DIR, usableOmpConfigDir)
+  add('prime-agent', env.PRIME_AGENT_CODING_AGENT_DIR)
   for (const value of shellEnv.PI_CODING_AGENT_DIR ?? []) {
-    add('pi', usableAgentDir(value, home))
+    add('pi', value)
   }
   for (const value of shellEnv.PI_CONFIG_DIR ?? []) {
-    add('omp', usableOmpConfigDir(value, home))
+    add('omp', value, usableOmpConfigDir)
   }
   for (const value of shellEnv.PRIME_AGENT_CODING_AGENT_DIR ?? []) {
-    add('prime-agent', usableAgentDir(value, home))
+    add('prime-agent', value)
   }
+  return candidates
+}
 
-  const unique = await dedupeByCanonicalPath(candidates, (entry) => entry.dir)
+function groupPiAgentExtensionDirs(
+  entries: readonly { agent: PluginHookAgent; dir: string }[]
+): { agent: PluginHookAgent; extensionDirs: string[] }[] {
   return PI_HOMES.map(({ agent }) => ({
     agent,
-    extensionDirs: unique.filter((entry) => entry.agent === agent).map((entry) => entry.dir)
+    extensionDirs: entries.filter((entry) => entry.agent === agent).map((entry) => entry.dir)
   }))
+}
+
+export function resolvePluginHookDirectoriesFromEnv(
+  home: string,
+  env: NodeJS.ProcessEnv,
+  locations: PluginHookLocations = {},
+  reader?: PluginHookReaderContext
+) {
+  const pi = collectPiAgentExtensionDirs(home, env, {}, locations.launchSettings, reader)
+  return {
+    openCodeConfigDirs: collectOpenCodeConfigDirs(home, env, {}, locations, reader),
+    piExtensionDirs: pi.map((entry) => entry.dir)
+  }
 }
 
 export async function resolvePluginHookDirectories(
@@ -169,9 +251,14 @@ export async function resolvePluginHookDirectories(
     env.SHELL,
     env.XDG_CONFIG_HOME
   )
-  const [openCodeConfigDirs, piAgentDirs] = await Promise.all([
-    resolveOpenCodeConfigDirs(home, env, shellEnv, locations),
-    resolvePiAgentExtensionDirs(home, env, shellEnv, locations.launchSettings)
+  const [openCodeConfigDirs, uniquePiDirs] = await Promise.all([
+    dedupeByCanonicalPath(collectOpenCodeConfigDirs(home, env, shellEnv, locations), (dir) =>
+      join(dir, 'plugins')
+    ),
+    dedupeByCanonicalPath(
+      collectPiAgentExtensionDirs(home, env, shellEnv, locations.launchSettings),
+      (entry) => entry.dir
+    )
   ])
-  return { openCodeConfigDirs, piAgentDirs }
+  return { openCodeConfigDirs, piAgentDirs: groupPiAgentExtensionDirs(uniquePiDirs) }
 }

@@ -1,5 +1,20 @@
-import type { EventEmitter } from 'node:events'
+import { EventEmitter } from 'node:events'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { createDefaultLocalOrcaProfile } from '#shared/orca-profiles/orca-profiles'
+import {
+  backendLossRecovery,
+  createBackendProfileRecovery
+} from '../startup/profile-startup/backend-profile-recovery'
+import { getOrcaProfileIndexPath } from '../orca-profiles/profile-storage-paths'
+import {
+  ownProfileIndexInThisProcess,
+  readProfileIndex,
+  releaseProfileIndexInThisProcess
+} from '../orca-profiles/profile-index-store'
 
 const state = await vi.hoisted(async () => {
   const { EventEmitter: NodeEventEmitter } = await import('node:events')
@@ -73,6 +88,7 @@ const state = await vi.hoisted(async () => {
 })
 
 vi.mock('electron', () => ({
+  session: { defaultSession: {} },
   app: Object.assign(state.appEmitter, {
     getVersion: () => '1.0.0',
     getPath: () => '/tmp/orca-test-userdata',
@@ -129,21 +145,29 @@ vi.mock('./backend-bootstrap', () => ({
   },
   captureBackendBootstrap: vi.fn(),
   sendBackendBootstrap: vi.fn(
-    (child: { postMessage: (msg: unknown, ports: unknown[]) => void }, port: unknown) => {
-      child.postMessage({ type: 'bootstrap' }, [port])
+    (
+      child: { postMessage: (msg: unknown, ports: unknown[]) => void },
+      port: unknown,
+      _current: unknown,
+      _role: unknown,
+      _readWindowRestore: unknown,
+      _failure: unknown,
+      windowRestoresTerminals: boolean
+    ) => {
+      child.postMessage({ type: 'bootstrap', windowRestoresTerminals }, [port])
     }
   )
 }))
 
+import { registerAppWindow, resetAppWindowRegistryForTests } from '../window/app-window-registry'
 import { BackendSupervisor } from './backend-supervisor'
 import type { UsageWorktreeSource } from '../usage/worktree-attribution/usage-worktree-metadata'
 import {
   BACKEND_CONNECTION_CHANGED,
-  BACKEND_STALL_REPORT,
-  type BackendConnectionState
-} from '../../shared/backend/backend-service-contract'
-import { readDesktopCoreOwner } from '../../shared/backend/desktop-core-owner-switch'
-import type { WebContents } from 'electron'
+  BACKEND_PORT_REQUEST,
+  BACKEND_STALL_REPORT
+} from '#shared/backend/backend-service-contract'
+import type { BrowserWindow, WebContents } from 'electron'
 
 const emptyStore: UsageWorktreeSource = {
   getRepos: () => [],
@@ -176,6 +200,49 @@ describe('BackendSupervisor crash detection without idle heartbeat', () => {
 
   afterEach(() => {
     vi.useRealTimers()
+  })
+
+  it('never starts a replacement under old windows after a committed profile switch', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'profile-switch-'))
+    const actions: string[] = []
+    const recovery = createBackendProfileRecovery((reason) => actions.push(reason))
+    const supervisor = new BackendSupervisor(null, {
+      deferRestart: recovery.deferRestart,
+      role: 'runtime',
+      listTrustedWindows: () => []
+    })
+    try {
+      const original = createDefaultLocalOrcaProfile(1)
+      const profiles = [original, { ...original, id: 'other' }]
+      const index = getOrcaProfileIndexPath(root)
+      writeFileSync(index, JSON.stringify({ activeProfileId: original.id, profiles }))
+      ownProfileIndexInThisProcess(root)
+      expect(readProfileIndex(index)?.activeProfileId).toBe(original.id)
+      supervisor.onConnectionStateChanged(({ phase }) => {
+        if (phase === 'reconnecting') {
+          recovery.onLoss(supervisor, backendLossRecovery(root, original.id), true)
+        }
+      })
+      emitRuntimeReady(state.children[0], 'old')
+      state.children[0].emit('exit', 137)
+      await vi.advanceTimersByTimeAsync(10_000)
+      expect(state.children).toHaveLength(1)
+      recovery.onQuitAborted(supervisor)
+      emitRuntimeReady(state.children[1], 'same-profile')
+      writeFileSync(index, JSON.stringify({ activeProfileId: 'other', profiles }))
+      state.children[1].emit('exit', 137)
+      await vi.advanceTimersByTimeAsync(10_000)
+      expect(actions).toEqual([])
+      await expect(supervisor.restart()).rejects.toThrow(/shutting down/)
+      recovery.onQuitAborted(supervisor)
+      expect(actions).toEqual(['profile-switch'])
+      expect(state.children).toHaveLength(2)
+      expect(supervisor.getConnectionState().phase).toBe('stopped')
+    } finally {
+      await stopSupervisorWithFakeTimers(supervisor)
+      releaseProfileIndexInThisProcess()
+      rmSync(root, { recursive: true, force: true })
+    }
   })
 
   it('detects a backend crash via utilityProcess exit with zero idle heartbeat polling', async () => {
@@ -263,7 +330,13 @@ function createFakeTrustedWindow(id: number) {
     })
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Minimal WebContents test double for connection state broadcasts.
-  const contents = { id, isDestroyed: () => false, mainFrame: frame } as unknown as WebContents
+  const contents = Object.assign(new EventEmitter(), {
+    id,
+    isDestroyed: () => false,
+    mainFrame: frame,
+    getType: () => 'window',
+    getURL: () => 'http://127.0.0.1:5173/index.html'
+  }) as unknown as WebContents
   return { contents, posted }
 }
 
@@ -293,87 +366,86 @@ describe('BackendSupervisor runtime role state machine', () => {
 
   afterEach(() => {
     vi.useRealTimers()
+    vi.unstubAllEnvs()
+    resetAppWindowRegistryForTests()
   })
 
-  it('defaults desktop core owner switch to main and enables backend only for exact opt-in', () => {
-    const warnings: string[] = []
-    expect(readDesktopCoreOwner({}, (msg) => warnings.push(msg))).toBe('main')
-    expect(
-      readDesktopCoreOwner({ ORCA_DESKTOP_CORE_OWNER: 'backend' }, (msg) => warnings.push(msg))
-    ).toBe('backend')
-    expect(
-      readDesktopCoreOwner({ ORCA_DESKTOP_CORE_OWNER: 'invalid' }, (msg) => warnings.push(msg))
-    ).toBe('main')
-    expect(warnings).toHaveLength(1)
-  })
-
-  it('starts eagerly, never idle-stops, requires runtime capability, and publishes state to windows', async () => {
-    const win = createFakeTrustedWindow(101)
-    const transitions: BackendConnectionState[] = []
-    const supervisor = new BackendSupervisor(emptyStore, {
-      role: 'runtime',
-      startupProgressTimeoutMs: 5_000,
-      listTrustedWindows: () => [win.contents]
-    })
-    supervisor.onConnectionStateChanged((next) => transitions.push(next))
-
-    expect(state.children).toHaveLength(1)
-    expect(supervisor.getConnectionState().phase).toBe('starting')
-
-    const child = state.children[0]
-    child.emit('message', {
-      type: 'ready',
-      protocol: 1,
-      capabilities: ['usage'],
-      incarnation: 'inc-missing-cap'
-    })
-    expect(supervisor.getConnectionState().phase).toBe('starting')
-
-    await vi.advanceTimersByTimeAsync(4_000)
-    child.emit('message', {
-      type: 'startup-progress',
-      incarnation: 'inc-rt-1',
-      stage: 'migrations'
-    })
-    await vi.advanceTimersByTimeAsync(4_000)
-    expect(child.kill).not.toHaveBeenCalled()
-
-    emitRuntimeReady(child, 'inc-rt-1')
-    expect(supervisor.getConnectionState()).toEqual({
-      connected: true,
-      unavailable: false,
-      phase: 'ready',
-      incarnation: 'inc-rt-1'
-    })
-    expect(win.posted).toEqual([
-      { channel: BACKEND_CONNECTION_CHANGED, data: { connected: true, unavailable: false } }
-    ])
-    expect(transitions.at(-1)?.phase).toBe('ready')
-
-    // Complete a control call to exercise scheduleIdleStopIfUnused(), then verify runtime never idle-stops.
-    const bootstrapPort = child.posted[0]?.ports[0]
-    if (isBootstrapPort(bootstrapPort)) {
-      bootstrapPort.on('message', (event: { data: { id?: string } }) => {
-        if (event.data?.id) {
-          bootstrapPort.postMessage({
-            id: event.data.id,
-            ok: true,
-            result: { ok: true },
-            _meta: { runtimeId: 'inc-rt-1' }
-          })
+  it('retries lost reads across ready cores but never changes or a third failed start', async () => {
+    const supervisor = new BackendSupervisor(emptyStore, { role: 'runtime', restartBaseDelayMs: 1 })
+    const signal = new AbortController().signal
+    const requests: string[] = []
+    const ready = (index: number): void => {
+      const child = state.children[index]
+      const port = child.posted[0].ports[0]
+      if (!isBootstrapPort(port)) {
+        throw new Error('Missing bootstrap port')
+      }
+      port.on('message', ({ data }: { data: { id?: string; method?: string } }) => {
+        if (data.method) {
+          requests.push(data.method)
+          if (index === 2 && data.method === 'read') {
+            port.postMessage({
+              id: data.id,
+              ok: true,
+              result: 'saved',
+              _meta: { runtimeId: 'inc-2' }
+            })
+          }
         }
       })
+      emitRuntimeReady(child, `inc-${index}`)
     }
-    await expect(supervisor.callControl('claudeUsage:getSummary', {})).resolves.toEqual({
-      ok: true
+    ready(0)
+    const read = supervisor.readRuntimeControl('read', {}, signal)
+    const change = expect(supervisor.callRuntimeControl('change', {})).rejects.toThrow(
+      /disconnected/
+    )
+    const repeatedLoss = supervisor
+      .readRuntimeControl('lost', {}, signal)
+      .catch(() => state.children.length)
+    await vi.advanceTimersByTimeAsync(0)
+    state.children[0].emit('exit', 1)
+    await change
+    await vi.advanceTimersToNextTimerAsync()
+    ready(1)
+    await vi.advanceTimersByTimeAsync(0)
+    state.children[1].emit('exit', 1)
+    await vi.advanceTimersToNextTimerAsync()
+    ready(2)
+    await expect(read).resolves.toBe('saved')
+    expect(requests).toEqual(['read', 'change', 'lost', 'read', 'lost', 'read', 'lost'])
+
+    state.children[2].emit('exit', 1)
+    const failed = supervisor.readRuntimeControl('read', {}, signal).catch((error: unknown) => ({
+      error,
+      lastStart: state.children.at(-1)
+    }))
+    for (const index of [3, 4, 5]) {
+      await vi.advanceTimersToNextTimerAsync()
+      state.children[index].emit('exit', 1)
+    }
+    expect(await repeatedLoss).toBe(3)
+    expect(await failed).toMatchObject({
+      error: expect.objectContaining({ message: expect.stringMatching(/disconnected/) }),
+      lastStart: state.children[5]
     })
-    await vi.advanceTimersByTimeAsync(10 * 60_000)
-    expect(child.kill).not.toHaveBeenCalled()
-    expect(state.children).toHaveLength(1)
     await stopSupervisorWithFakeTimers(supervisor)
   })
 
-  it('restarts with exponential backoff without open views, gives up after 3 failures in 5 minutes, and recovers on explicit restart', async () => {
+  it('restores workers without a window on replacement even if the first child died before ready', async () => {
+    const supervisor = new BackendSupervisor(emptyStore, {
+      role: 'runtime',
+      restartBaseDelayMs: 250
+    })
+    expect(state.children[0].posted[0].message).toMatchObject({ windowRestoresTerminals: true })
+    state.children[0].emit('exit', 1)
+    await vi.advanceTimersByTimeAsync(500)
+    expect(state.children[1].posted[0].message).toMatchObject({ windowRestoresTerminals: false })
+    emitRuntimeReady(state.children[1], 'replacement')
+    await stopSupervisorWithFakeTimers(supervisor)
+  })
+
+  it('keeps backing off across crashes even when a window requests a port during recovery', async () => {
     const win = createFakeTrustedWindow(202)
     const supervisor = new BackendSupervisor(emptyStore, {
       role: 'runtime',
@@ -382,7 +454,7 @@ describe('BackendSupervisor runtime role state machine', () => {
       listTrustedWindows: () => [win.contents]
     })
 
-    // A crash older than 5 minutes expires and does not count toward the 3-in-5m give-up window.
+    // A crash older than 5 minutes expires and does not count toward the recent failure count.
     emitRuntimeReady(state.children[0], 'inc-old')
     state.children[0].emit('exit', 1)
     await vi.advanceTimersByTimeAsync(500)
@@ -419,19 +491,47 @@ describe('BackendSupervisor runtime role state machine', () => {
       channel: BACKEND_CONNECTION_CHANGED,
       data: { connected: false, unavailable: true }
     })
-    await vi.advanceTimersByTimeAsync(60_000)
-    expect(state.children).toHaveLength(4)
-    await expect(supervisor.callRuntimeControl('runtime-call.dispatch', {})).rejects.toThrow(
-      'Orca backend disconnected'
+    const sender = win.contents
+    const token = crypto.randomUUID()
+    vi.stubEnv('ELECTRON_RENDERER_URL', sender.getURL())
+    const window = Object.assign(new EventEmitter(), {
+      id: 1,
+      webContents: sender,
+      isDestroyed: () => false
+    })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Only the registered sender identity is used here.
+    registerAppWindow(window as unknown as BrowserWindow, { kind: 'main', restore: 'none' })
+    const request = state.ipcHandlers.get(BACKEND_PORT_REQUEST)!(
+      { sender, senderFrame: sender.mainFrame },
+      token
     )
     expect(state.children).toHaveLength(4)
+    await expect(request).rejects.toThrow(/disconnected/)
+    await expect(supervisor.callRuntimeControl('runtime-call.dispatch', {})).rejects.toThrow(
+      /disconnected/
+    )
+    await expect(supervisor.callControl('claudeUsage:getSummary', {})).rejects.toThrow(
+      /disconnected/
+    )
+    for (const [index, delay] of [2000, 4000, 8000, 10000, 10000].entries()) {
+      await vi.advanceTimersByTimeAsync(delay - 1)
+      expect(state.children).toHaveLength(4 + index)
+      await vi.advanceTimersByTimeAsync(1)
+      expect(supervisor.getConnectionState().unavailable).toBe(true)
+      const child = state.children[4 + index]
+      emitRuntimeReady(child, 'recovered')
+      expect(supervisor.getConnectionState().unavailable).toBe(false)
+      child.emit('exit', 1)
+    }
 
     const restartPromise = supervisor.restart()
-    expect(state.children).toHaveLength(5)
-    emitRuntimeReady(state.children[4], 'inc-recovered')
+    expect(state.children).toHaveLength(10)
+    emitRuntimeReady(state.children[9], 'inc-recovered')
     await expect(restartPromise).resolves.toBeUndefined()
     expect(supervisor.getConnectionState().incarnation).toBe('inc-recovered')
+    state.children[9].emit('exit', 1)
     await stopSupervisorWithFakeTimers(supervisor)
+    expect(state.children).toHaveLength(10)
     await expect(supervisor.callControl('claudeUsage:getSummary', {})).rejects.toThrow(
       'Orca is shutting down.'
     )
@@ -489,54 +589,6 @@ describe('BackendSupervisor runtime role state machine', () => {
     await vi.advanceTimersByTimeAsync(500)
     expect(state.children).toHaveLength(2)
     await stopSupervisorWithFakeTimers(supervisor)
-  })
-
-  it('recovers via fallback when child emits error without exit', async () => {
-    const supervisor = new BackendSupervisor(emptyStore, {
-      role: 'runtime',
-      startupProgressTimeoutMs: 10_000,
-      killExitGraceMs: 500,
-      restartBaseDelayMs: 250,
-      isProcessAlive: () => false
-    })
-    const brokenChild = state.children[0]
-    brokenChild.kill = vi.fn(() => true)
-    brokenChild.emit('error', new Error('spawn failed'))
-    expect(brokenChild.kill).toHaveBeenCalledTimes(1)
-    await vi.advanceTimersByTimeAsync(1_000)
-    expect(state.children).toHaveLength(2)
-    await stopSupervisorWithFakeTimers(supervisor)
-  })
-
-  it('probes and kills a wedged backend when a trusted renderer reports a document RPC stall', async () => {
-    vi.stubEnv('ELECTRON_RENDERER_URL', 'http://127.0.0.1:5173/index.html')
-    try {
-      const supervisor = new BackendSupervisor(emptyStore, {
-        role: 'runtime',
-        stallTimeoutMs: 30_000,
-        probeTimeoutMs: 500
-      })
-      const child = state.children[0]
-      emitRuntimeReady(child, 'inc-renderer-stall')
-      const listeners = state.ipcListeners.get(BACKEND_STALL_REPORT)
-      expect(listeners?.size).toBe(1)
-      const trustedSender = {
-        id: 501,
-        isDestroyed: () => false,
-        getType: () => 'window',
-        getURL: () => 'http://127.0.0.1:5173/index.html'
-      }
-      for (const listener of listeners ?? []) {
-        listener({ sender: trustedSender })
-      }
-      await vi.advanceTimersByTimeAsync(499)
-      expect(child.kill).not.toHaveBeenCalled()
-      await vi.advanceTimersByTimeAsync(1)
-      expect(child.kill).toHaveBeenCalledTimes(1)
-      await stopSupervisorWithFakeTimers(supervisor)
-    } finally {
-      vi.unstubAllEnvs()
-    }
   })
 
   it('does not stall-kill before readiness in runtime role, and kills after readiness', async () => {

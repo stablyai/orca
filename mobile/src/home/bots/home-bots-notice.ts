@@ -1,4 +1,4 @@
-import { hostBotsKey } from '../../bots/host-bots-read'
+import { hostBotsKey } from '../../bots/core/host-bots-read'
 import type { Translate } from '../../i18n/mobile-i18n'
 import type { HomeBots, HomeBotsUnavailable } from './home-bot-rows'
 
@@ -79,19 +79,64 @@ export function homeBotsNotice(
     (only === 'update' || only === 'off') &&
     reasons.every((entry) => entry.reason === only)
   ) {
-    return emptyNotice(only, reasons, t)
+    return only === 'update'
+      ? { kind: 'update', entries: distinct(reasons) }
+      : offNotice(reasons, t)
   }
   const failures = reasons.filter(({ reason }) => reason === 'failed' || reason === 'discovery')
   if (empty && failures.length === reasons.length) {
     return { kind: 'failed', failures }
   }
-  const lines = reasons
-    .filter(
-      (entry): entry is QuietReason => entry.reason === 'off' || entry.reason === 'unreachable'
-    )
+  const quiet = reasons.filter(
+    (entry): entry is QuietReason => entry.reason === 'off' || entry.reason === 'unreachable'
+  )
+  // Several out of reach say so once: Feed lists which.
+  const away = distinct(quiet.filter((entry) => entry.reason === 'unreachable'))
+  const lines = quiet
+    .filter((entry) => away.length < 2 || entry.reason !== 'unreachable')
     .map((entry) => ({ key: `${entry.reason}:${entry.key}`, text: endLine(entry, t) }))
+  if (away.length > 1) {
+    lines.push({
+      key: 'unreachable',
+      text: t(
+        'home.bots.cantReachMany',
+        'Can’t reach {{count}} computers. Their bots show when they’re back.',
+        { count: away.length }
+      )
+    })
+  }
   const updates = distinct(reasons.filter((entry) => entry.reason === 'update'))
+  const off = quiet.filter((entry) => entry.reason === 'off')
+  if (
+    empty &&
+    off.length > 0 &&
+    away.length > 0 &&
+    quiet.length === reasons.length &&
+    reachableComputersOff(bots.computers)
+  ) {
+    const notice = offNotice(off, t)
+    const awayLines = lines.filter(({ key }) => key.startsWith('unreachable'))
+    return {
+      ...notice,
+      message: [notice.message, ...awayLines.map(({ text }) => text)].join('\n\n')
+    }
+  }
   return { kind: 'lines', lines, failures, updates }
+}
+
+// Kept answers can say both on and off. A mixed notice needs a live computer with bots off.
+function reachableComputersOff(computers: HomeBots['computers']): boolean {
+  let liveOff = false
+  for (const { mode, answer } of computers) {
+    if (mode === 'offline' || answer.kind !== 'bots') {
+      continue
+    }
+    if (answer.enabled) {
+      return false
+    }
+    liveOff ||= mode === 'live'
+  }
+  return liveOff
 }
 
 // Two computers that share a name are still two; one computer listed twice is one.
@@ -114,16 +159,12 @@ function endLine(entry: QuietReason, t: Translate): string {
   }
 }
 
-function emptyNotice(
-  reason: 'update' | 'off',
+function offNotice(
   entries: readonly HomeBotsUnavailable[],
   t: Translate
-): HomeBotsNotice {
+): Extract<HomeBotsNotice, { kind: 'empty' }> {
   // Two computers that share a name are still two.
   const one = new Set(entries.map((entry) => entry.key)).size === 1 ? entries[0] : undefined
-  if (reason === 'update') {
-    return { kind: 'update', entries: distinct(entries) }
-  }
   if (!one) {
     return {
       kind: 'empty',

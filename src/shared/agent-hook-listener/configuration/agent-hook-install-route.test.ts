@@ -1,3 +1,4 @@
+import { isAgentStatusHooksEnabledForAgent } from './agent-status-hooks-setting'
 import { expect, expectTypeOf, it } from 'vitest'
 import {
   agentHookSettingsForOtherHost,
@@ -15,18 +16,6 @@ const answers: AgentHookConsentGlobalSettings[] = [
   { agentHookPrompt: 'never' },
   { agentHookPrompt: 'all', agentHookConsent: { claude: 'declined' } }
 ]
-
-it.each([
-  ['no birth record', undefined],
-  ['a marker from an install-by-default build', { version: 1, state: 'new' } as const],
-  ['an earlier candidate stamp', { version: 1, state: 'candidate' } as const]
-])('installs by default for a profile with %s, whatever answers it holds', (_name, admission) => {
-  for (const answer of answers) {
-    expect(
-      isAgentHookInstallAllowed({ ...answer, agentHookAdmission: admission }, 'claude', true)
-    ).toBe(true)
-  }
-})
 
 it('ignores every answer and birth record while consent is off', () => {
   for (const answer of answers) {
@@ -98,4 +87,31 @@ it("never applies this computer's new-profile record to a WSL guest, SSH host or
   expectTypeOf(forGuest.agentHookAdmission).toEqualTypeOf<typeof born | undefined>()
   expect(isAgentHookInstallAllowed(forGuest, 'claude', true)).toBe(true)
   expect(isAgentHookInstallAllowed({ agentHookAdmission: born }, 'claude', true)).toBe(false)
+})
+
+it('never widens a damaged selection and resolves teams through Claude', () => {
+  const record = { version: 3, phase: 'settled' }
+  const settings = parseAgentHookRoute({
+    agentHookAdmission: {
+      ...record,
+      selectedHookIds: ['claude-agent-teams', 'claude', 'pi', 'unknown', false]
+    }
+  })
+  expect(settings.agentHookAdmission).toEqual({ ...record, selectedHookIds: ['claude', 'pi'] })
+  expect(isAgentStatusHooksEnabledForAgent(settings, 'claude-agent-teams')).toBe(true)
+  expect(
+    isAgentStatusHooksEnabledForAgent(
+      { ...settings, disabledTuiAgents: ['claude'] },
+      'claude-agent-teams'
+    )
+  ).toBe(false)
+  expect(isAgentStatusHooksEnabledForAgent(settings, 'pi')).toBe(true)
+  expect(isAgentStatusHooksEnabledForAgent(settings, 'codex')).toBe(false)
+  for (const selectedHookIds of [null, 'codex', [], ['invented']]) {
+    const parsed = parseAgentHookRoute({ agentHookAdmission: { ...record, selectedHookIds } })
+    expect(isAgentStatusHooksEnabledForAgent(parsed, 'codex')).toBe(false)
+  }
+  expect(
+    isAgentStatusHooksEnabledForAgent(parseAgentHookRoute({ agentHookAdmission: record }), 'codex')
+  ).toBe(true)
 })

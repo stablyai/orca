@@ -10,15 +10,18 @@ import {
   automationLaunchWorkspace
 } from './automation-launch-surface'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
+import { currentFocusTarget, returnFocusFromBody } from '@/components/languages/focus-return'
 import { useManageProjectsSettingsAction } from '@/components/new-workspace/type-ahead/manage-settings-navigation'
 import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
 import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import { listedAgentIds } from '../../../../../shared/agent-launch/picker/agent-launch-picker-listing'
 import type {
   AutomationLaunchPreferences,
   AutomationLaunchSetupPatch
 } from '../../../../../shared/automations/launch/automation-launch-types'
 import type {
+  Automation,
   AutomationBotTarget,
   AutomationSchedulePreset,
   AutomationWorkspaceMode
@@ -30,10 +33,10 @@ import type { GlobalSettings } from '../../../../../shared/settings/global-setti
 import type { OrcaHooks } from '../../../../../shared/workspace-setup/orca-yaml-hook-types'
 import type { ProjectHostSetup } from '../../../../../shared/project/project-types'
 import type { Repo } from '../../../../../shared/repository/repo-types'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { SetupDecision } from '../../../../../shared/worktree/create-types'
 import type { Worktree } from '../../../../../shared/worktree/types'
 import { closeUnfocusedMonacoFindOrPreventDialogDismiss } from '@/components/editor/monaco/monaco-find-widget'
+import { botTargetError } from './automation-validation'
 import { AutomationOwnerConflictNotice } from '../hosts/AutomationOwnerConflictNotice'
 import type { AutomationActionNotice } from '../hosts/automation-row-action-dispatch'
 import type { AutomationHostRecoveryAction } from '../hosts/automation-host-status-descriptors'
@@ -52,7 +55,7 @@ export const AUTOMATION_EDITOR_PICKER_TRIGGER_CLASS =
 export type AutomationDraft = {
   name: string
   prompt: string
-  agentId: TuiAgent
+  agentId: Automation['agentId']
   surface?: 'chat' | 'terminal'
   /** Saved as-is; empty means none. */
   extraAgentArgs: string
@@ -69,7 +72,7 @@ export type AutomationDraft = {
   workspaceId: string
   baseBranch: string
   setupDecision?: Extract<SetupDecision, 'run' | 'skip'>
-  reuseSession: boolean
+  reuseSession?: boolean
   precheckCommand: string
   precheckTimeoutSeconds: string
   preset: AutomationSchedulePreset
@@ -97,6 +100,8 @@ type AutomationEditorDialogProps = {
   launchAuthority?: AutomationAuthorityRef
   open: boolean
   isEditing: boolean
+  targetEdited?: boolean
+  recordedTargetSelected?: boolean
   isSaving: boolean
   canSave: boolean
   repos: readonly Repo[]
@@ -130,6 +135,8 @@ export function AutomationEditorDialog({
   launchAuthority,
   open,
   isEditing,
+  targetEdited = false,
+  recordedTargetSelected = false,
   isSaving,
   canSave,
   repos,
@@ -162,10 +169,19 @@ export function AutomationEditorDialog({
     trigger: HTMLElement | null
     afterDiscard?: () => void
   } | null>(null)
+  const openerRef = React.useRef<HTMLElement>(null)
   const lastEditorFocus = React.useRef<HTMLElement>(null)
   const templateButtonRef = React.useRef<HTMLButtonElement>(null)
+  const nameRef = React.useRef<HTMLTextAreaElement>(null)
+  const promptRef = React.useRef<{ focus: () => void }>(null)
   const dialogContentRef = React.useRef<HTMLDivElement>(null)
   const isCreateMode = !isEditing
+  const missingWorkspace =
+    (isCreateMode || targetEdited) &&
+    !draft.bot &&
+    draft.workspaceMode === 'existing' &&
+    (!draft.workspaceId ||
+      (!recordedTargetSelected && !worktrees.some((worktree) => worktree.id === draft.workspaceId)))
   const selectedDestination = isCreateMode ? createDestination : editDestination
   const hostKey =
     selectedDestination?.resolution.status === 'ready'
@@ -227,7 +243,7 @@ export function AutomationEditorDialog({
       listedAgentIds({
         detected: catalog.map((agent) => agent.id),
         disabled: settings?.disabledTuiAgents,
-        kept: draft.agentId
+        kept: isTuiAgent(draft.agentId) ? draft.agentId : undefined
       })
     )
     return catalog.filter((agent) => enabledIds.has(agent.id))
@@ -250,7 +266,12 @@ export function AutomationEditorDialog({
         onInteractOutside={guardOutsideDismiss}
         onOpenAutoFocus={(event) => {
           event.preventDefault()
+          openerRef.current = currentFocusTarget()
+          // A named automation keeps its name safe from stray keys, as New bot does with a template's.
+          const first = draft.name ? dialogContentRef : nameRef
+          first.current?.focus()
         }}
+        onCloseAutoFocus={() => returnFocusFromBody(openerRef.current)}
         onEscapeKeyDown={(event) => {
           // Radix listens on document; scope editor lookup through the dialog ref rather than currentTarget.
           const dialog =
@@ -291,12 +312,15 @@ export function AutomationEditorDialog({
           className="flex min-h-0 flex-1 flex-col scrollbar-sleek @max-[35rem]:overflow-y-auto @min-[35rem]:flex-row"
         >
           <AutomationEditorPromptSection
+            nameRef={nameRef}
+            promptRef={promptRef}
             invalid={attempted && !draft.prompt.trim()}
             draft={draft}
             onDraftChange={handleDraftChange}
             onDismiss={() => requestOpenChange(false)}
           />
           <AutomationEditorSettingsSidebar
+            workspaceInvalid={attempted && missingWorkspace}
             attempted={attempted}
             launchWorkspace={launchWorkspace}
             launchAuthority={launchAuthority}
@@ -335,14 +359,30 @@ export function AutomationEditorDialog({
         <AutomationEditorDialogFooter
           isEditing={isEditing}
           isSaving={isSaving}
-          canSave={canSave && (surface !== 'chat' || chatSupported === true)}
+          // The form keeps its text while it fades out, so a double click must not save it twice.
+          canSave={open && canSave && (surface !== 'chat' || chatSupported === true)}
           hasProjects={repos.length > 0 || draft.bot !== null}
           onOpenChange={requestOpenChange}
           onSave={() => {
             setAttempted(true)
-            if (draft.prompt.trim()) {
-              onSave()
+            if (
+              !draft.prompt.trim() ||
+              (draft.bot && botTargetError(draft.bot)) ||
+              missingWorkspace
+            ) {
+              requestAnimationFrame(() => {
+                const field =
+                  dialogContentRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')
+                field?.scrollIntoView({ block: 'center' })
+                if (!draft.prompt.trim()) {
+                  promptRef.current?.focus()
+                } else {
+                  field?.focus({ preventScroll: true })
+                }
+              })
+              return
             }
+            onSave()
           }}
         />
         {decision && (

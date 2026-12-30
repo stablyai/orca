@@ -1,4 +1,4 @@
-/** E1: open a temporary bridge for incumbent census before activation. Unproven state is unverifiable, never zero; WSL has no standing deploy tunnel. */
+/** Open a temporary bridge for incumbent census before activation. Unproven state is unverifiable, never zero; WSL has no standing deploy tunnel. */
 import { pairedRuntimeConnectionFromOffer } from '../../../shared/remote-runtime/pairing/paired-runtime-connection'
 import { parsePairingCode } from '../../../shared/remote-runtime/pairing/pairing'
 import type { PairingOffer } from '../../../shared/remote-runtime/pairing/mobile-relay-pairing-offer'
@@ -54,6 +54,8 @@ type IncumbentArgs = {
   paired?: PairingOffer | null
   /** The staged candidate, whose runtime can read owner records if the incumbent's broke (#52171). */
   candidateVersion?: string
+  assessChatRestart?: boolean
+  keepRunningTurns?: boolean
 }
 
 const UNREADABLE: WslOrcadIncumbent = {
@@ -158,7 +160,11 @@ export async function readWslOrcadIncumbent(
     return await stoppedIncumbent(args, record.active, error, dependencies)
   }
   const counts = updateTerminalCounts((options) =>
-    countIncumbentTerminals(args, readiness, activatedAt, dependencies, options)
+    countIncumbentTerminals(args, readiness, activatedAt, dependencies, {
+      ...options,
+      assessChatRestart: args.assessChatRestart && options.closeAdmissionForMs !== 0,
+      keepRunningTurns: args.keepRunningTurns
+    })
   )
   return {
     census: await counts.countFirst(),

@@ -7,8 +7,8 @@ import {
   aiVaultTitleTermStartsWords,
   closerAiVaultTitleFit,
   type AiVaultTitleFit
-} from '../../../shared/ai-vault/search/ai-vault-search-title-match'
-import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
+} from '#shared/ai-vault/search/ai-vault-search-title-match'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import {
   SESSION_SEARCH_QUERY_MAX_LENGTH,
   type SessionSearchRequest
@@ -46,6 +46,10 @@ function titlePrefilter(term: string): { sql: string; value: string } {
     return { sql: `title LIKE ? ESCAPE '\\'`, value: `%${term.replace(/[\\%_]/g, '\\$&')}%` }
   }
   const glob = chars.map((char) => {
+    // Terms spell a final ς as σ; the stored title may hold either.
+    if (char === 'σ') {
+      return '[σςΣ]'
+    }
     const upper = char.toUpperCase()
     if (upper === char) {
       return '*?['.includes(char) ? `[${char}]` : char

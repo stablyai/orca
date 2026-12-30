@@ -22,26 +22,27 @@ import {
 } from '@/lib/workspace/activation/worktree-activation'
 import { workspaceNavigationRequested } from '@/lib/workspace/activation/worktree-activation-outcome'
 import type { WorkspacePortGroup } from './workspace-port-groups'
-import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
+import { requestWorkspacePortKill } from './workspace-port-scan-client'
 import { startWorkspacePortScan } from './workspace-port-scan-requests'
 import {
   publishWorkspacePortScanForHost,
   type WorkspacePortScanPublisher
 } from './workspace-port-scan-refresh'
 import { browserUrlForPort } from './workspace-port-urls'
-import { BROWSER_SCREENCAST_RUNTIME_CAPABILITY } from '../../../../shared/browser/runtime/browser-runtime-capabilities'
+import { BROWSER_SCREENCAST_RUNTIME_CAPABILITY } from '#shared/browser/runtime/browser-runtime-capabilities'
 import { canOpenWorkspaceBrowserTabOnRuntime } from '@/lib/browser/workspace/workspace-browser-route-eligibility'
 import { openWorkspaceBrowserTab } from '@/lib/browser/workspace/workspace-browser-tab-open'
 import { useAppStore } from '@/store/index'
 import { openWorkspacePortInStreamedBrowser } from './workspace-port-remote-browser-open'
-import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import type {
   WorkspacePort,
   WorkspacePortKillResult,
   WorkspacePortScanResult
-} from '../../../../shared/workspace/ports/workspace-ports'
-import type { LocalhostWorktreeLabelRoute } from '../../../../shared/workspace/ports/localhost-worktree-labels'
+} from '#shared/workspace/ports/workspace-ports'
+import type { LocalhostWorktreeLabelRoute } from '#shared/workspace/ports/localhost-worktree-labels'
+import { errorMessage } from '#shared/errors/error-message'
+import { sleep } from '#shared/timers/sleep'
 
 const WORKSPACE_PORT_STOP_SETTLE_MS = 500
 function workspacePortTargetUnavailableReason(): string {
@@ -55,10 +56,6 @@ export function canStopWorkspacePort(
   port: WorkspacePort
 ): port is WorkspacePort & { kind: 'workspace'; pid: number } {
   return port.kind === 'workspace' && Boolean(port.pid) && port.processName !== 'Electron'
-}
-
-function delay(ms: number): Promise<void> {
-  return new Promise((resolve) => window.setTimeout(resolve, ms))
 }
 
 export function goToWorkspacePortOwner(group: WorkspacePortGroup): boolean {
@@ -125,7 +122,7 @@ export async function openWorkspacePortInBrowser(args: {
       await openInSystemBrowser()
       return { ok: true }
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error)
+      const message = errorMessage(error)
       return { ok: false, reason: message || 'Failed to open system browser.' }
     }
   }
@@ -217,7 +214,7 @@ async function openResolvedPort(
       })
       return { ok: true }
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error)
+      const message = errorMessage(error)
       return { ok: false, reason: message || 'Failed to open remote browser.' }
     }
   }
@@ -231,7 +228,7 @@ async function openResolvedPort(
     }
     return { ok: true }
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error)
+    const message = errorMessage(error)
     return { ok: false, reason: message || 'Failed to open browser.' }
   }
 }
@@ -259,7 +256,7 @@ export async function refreshWorkspacePortScanAfterStop(
       if (!first.isCurrent()) {
         return { ok: true }
       }
-      const message = error instanceof Error ? error.message : String(error)
+      const message = errorMessage(error)
       return {
         ok: false,
         reason:
@@ -273,7 +270,7 @@ export async function refreshWorkspacePortScanAfterStop(
     publishWorkspacePortScanForHost({ ...args, request: first, scan: firstScan })
 
     // SIGTERM can leave listeners briefly visible; rescan after settling. Ignore refresh failure because the first scan already updated UI and stop succeeded.
-    await delay(WORKSPACE_PORT_STOP_SETTLE_MS)
+    await sleep(WORKSPACE_PORT_STOP_SETTLE_MS)
     if (!first.isCurrent()) {
       return { ok: true }
     }
@@ -299,20 +296,5 @@ export async function killWorkspacePortForTarget(
   if (!target) {
     return { ok: false, reason: workspacePortTargetUnavailableReason() }
   }
-  if (target.kind === 'local') {
-    return window.api.workspacePorts.kill(args)
-  }
-  try {
-    return await callRuntimeRpc<WorkspacePortKillResult>(target, 'workspacePorts.kill', args, {
-      timeoutMs: 15_000
-    })
-  } catch (error) {
-    if (error instanceof RuntimeRpcCallError && error.code === 'method_not_found') {
-      return {
-        ok: false,
-        reason: 'The connected runtime does not support workspace port management yet.'
-      }
-    }
-    throw error
-  }
+  return requestWorkspacePortKill(target, args)
 }

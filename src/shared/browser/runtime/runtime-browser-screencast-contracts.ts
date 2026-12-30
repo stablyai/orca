@@ -83,6 +83,8 @@ export type BrowserScreencastErrorResult = { type: 'error'; message: string }
 export type BrowserScreencastClipboardWriteResult = { type: 'clipboardWrite'; text: string }
 
 export const BROWSER_SCREENCAST_VIEWPORT_CHANNEL = 'browser:screencastViewportApplied'
+export const BROWSER_HOST_PIXEL_RATIO_CHANNEL = 'browser:hostPixelRatio'
+export const BROWSER_SCREENCAST_FIT_SCALE_CHANNEL = 'browser:screencastFitScale'
 export const BROWSER_SCREENCAST_VIEWPORT_READY_CHANNEL = 'browser:screencastViewportReady'
 
 /** Main asks the hosting pane to size its webview box to an active screencast viewport (null restores desktop sizing). */

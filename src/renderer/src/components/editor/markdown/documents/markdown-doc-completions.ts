@@ -1,6 +1,7 @@
 import type { MarkdownDocument } from '../../../../../../shared/file-listing/file-document'
 import { isClipboardTextByteLengthOverLimit } from '../../../../../../shared/clipboard/clipboard-text'
 import { composeQuickOpenText } from '../../../../../../shared/quick-open/quick-open-path-search'
+import { markMarkdownDocumentListUsed } from './markdown-document-list-use'
 
 export type MarkdownDocCompletionContext = {
   partial: string
@@ -133,6 +134,7 @@ export function getMarkdownDocCompletionMatches(
   documents: readonly MarkdownDocument[],
   partial: string
 ): readonly MarkdownDocCompletionMatch[] {
+  markMarkdownDocumentListUsed(documents)
   if (isMarkdownDocCompletionQueryTooLarge(partial)) {
     return []
   }

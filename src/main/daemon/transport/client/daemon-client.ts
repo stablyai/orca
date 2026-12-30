@@ -4,15 +4,12 @@ import { randomUUID } from 'node:crypto'
 import { encodeNdjson } from '../../../../shared/json-stream/main-process-ndjson-framer'
 import { PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
 import { NOTIFY_PREFIX } from '../../protocol/daemon-rpc-contract'
-import { DaemonConnectionLostError, DaemonProtocolError } from '../../protocol/daemon-errors'
+import { DaemonRequestNotWrittenError, DaemonProtocolError } from '../../protocol/daemon-errors'
 import type { DaemonEndpointIdentity } from '../../protocol/daemon-hello-protocol'
-import {
-  writeRefused,
-  type WriteSettlement
-} from '../../../../shared/terminal/pty/lifecycle/pty-write-settlement'
+import * as writeSettlement from '../../../../shared/terminal/pty/lifecycle/pty-write-settlement'
 import * as sock from './daemon-client-socket-connect'
 import { DaemonClientListeners } from './daemon-client-listener-registry'
-import { sameDaemonIdentity, sendDaemonHello } from './daemon-client-hello-handshake'
+import * as helloHandshake from './daemon-client-hello-handshake'
 import { DaemonPendingRequests } from './daemon-client-pending-requests'
 import * as ndjson from './daemon-client-ndjson-readers'
 import { writeNotifyWithSettlement } from './daemon-client-notify-settlement'
@@ -23,19 +20,12 @@ const CONNECTION_ATTEMPT_WAIT_MS = CONNECT_TIMEOUT_MS * 4
 const REQUEST_TIMEOUT_MS = 30000
 const NOTIFY_SETTLEMENT_TIMEOUT_MS = 5000
 
-export type DaemonClientOptions = {
-  socketPath: string
-  tokenPath: string
-  protocolVersion?: number
-  assertControlIdentity?: (identity: DaemonEndpointIdentity | null) => void
-}
-
 export class DaemonClient {
   readonly socketPath: string
   readonly tokenPath: string
   readonly protocolVersion: number
   readonly clientId = randomUUID()
-  private readonly checkControlIdentity: DaemonClientOptions['assertControlIdentity']
+  private readonly checkControlIdentity: helloHandshake.DaemonClientOptions['assertControlIdentity']
 
   private controlSocket: Socket | null = null
   private streamSocket: Socket | null = null
@@ -50,7 +40,7 @@ export class DaemonClient {
   private lastHelloDaemonIdentity: DaemonEndpointIdentity | null = null
   private authenticatedStartKey: Buffer | null = null
   private daemonResizeModel: string | null | undefined
-  private visibleProjectionSnapshots = false
+  private controlCapabilities: helloHandshake.DaemonControlCapabilities | null = null
   private observedAuthenticatedDisconnect = false
 
   private pendingRequests = new DaemonPendingRequests()
@@ -63,7 +53,7 @@ export class DaemonClient {
   private requestCounter = 0
   private cleanupSocketListeners: (() => void) | null = null
 
-  constructor(opts: DaemonClientOptions) {
+  constructor(opts: helloHandshake.DaemonClientOptions) {
     this.socketPath = opts.socketPath
     this.tokenPath = opts.tokenPath
     this.protocolVersion = opts.protocolVersion ?? PROTOCOL_VERSION
@@ -83,6 +73,10 @@ export class DaemonClient {
     return this.lastHelloDaemonIdentity ? { ...this.lastHelloDaemonIdentity } : null
   }
 
+  getLastAuthenticatedConnectionGeneration(): number {
+    return this.connectionGeneration
+  }
+
   getAuthenticatedConnectionGeneration(): number | null {
     return this.daemonIdentity ? this.connectionGeneration : null
   }
@@ -97,7 +91,9 @@ export class DaemonClient {
    * an older daemon, undefined that no daemon has answered yet.
    */
   getDaemonResizeModel = (): string | null | undefined => this.daemonResizeModel
-  supportsVisibleProjectionSnapshot = (): boolean => this.visibleProjectionSnapshots
+  supportsVisibleProjectionSnapshot = (): boolean =>
+    this.controlCapabilities?.visibleProjectionSnapshots === true
+  supportsInputFocusClaim = (): boolean => this.controlCapabilities?.inputFocusClaim === true
   hasObservedAuthenticatedDisconnect = (): boolean => this.observedAuthenticatedDisconnect
 
   async ensureConnected(): Promise<void> {
@@ -141,7 +137,7 @@ export class DaemonClient {
     const remainingMs = (): number =>
       sharedBudget ? Math.max(1, deadlineMs - Date.now()) : timeoutMs
     const sendHello = (socket: Socket, role: 'control' | 'stream') =>
-      sendDaemonHello({ ...hello, socket, role, timeoutMs: remainingMs() })
+      helloHandshake.sendDaemonHello({ ...hello, socket, role, timeoutMs: remainingMs() })
     const pendingListenerCleanups: (() => void)[] = []
     const cleanupPendingListeners = () => pendingListenerCleanups.splice(0).forEach((fn) => fn())
 
@@ -170,7 +166,7 @@ export class DaemonClient {
       this.streamSocket = pendingStreamSocket
       const streamHello = await controlBootstrap.race(sendHello(pendingStreamSocket, 'stream'))
       this.assertConnectionAttemptCurrent(attemptGeneration, this.streamSocket)
-      if (!sameDaemonIdentity(controlHello.identity, streamHello.identity)) {
+      if (!helloHandshake.sameDaemonIdentity(controlHello.identity, streamHello.identity)) {
         this.checkControlIdentity?.(streamHello.identity)
         throw new DaemonProtocolError('Daemon identity changed during connection')
       }
@@ -200,7 +196,7 @@ export class DaemonClient {
       this.daemonIdentity = identity
       this.lastHelloDaemonIdentity = identity ? { ...identity } : this.lastHelloDaemonIdentity
       this.daemonResizeModel = controlHello.resizeModel
-      this.visibleProjectionSnapshots = controlHello.visibleProjectionSnapshots
+      this.controlCapabilities = controlHello.capabilities
       this.disconnectArmed = true
       const gen = ++this.connectionGeneration
       pendingListenerCleanups.push(
@@ -232,7 +228,7 @@ export class DaemonClient {
   ): Promise<T> {
     if (!this.connected || !this.controlSocket) {
       // No socket is a transport failure, distinct from a daemon refusing the request.
-      throw new DaemonConnectionLostError('Not connected')
+      throw new DaemonRequestNotWrittenError()
     }
     const generation = this.connectionGeneration
 
@@ -250,7 +246,8 @@ export class DaemonClient {
         this.request<{ canceled: boolean }>(
           'cancelCreateOrAttach',
           { sessionId, requestId },
-          NOTIFY_SETTLEMENT_TIMEOUT_MS
+          // Outlasts the caller's two waits, so a late answer still counts.
+          NOTIFY_SETTLEMENT_TIMEOUT_MS * 3
         )
     })
   }
@@ -276,9 +273,9 @@ export class DaemonClient {
     type: string,
     payload: unknown,
     timeoutMs = NOTIFY_SETTLEMENT_TIMEOUT_MS
-  ): Promise<WriteSettlement> {
+  ): Promise<writeSettlement.WriteSettlement> {
     if (!this.connected || !this.controlSocket) {
-      return writeRefused('endpoint_disconnected')
+      return writeSettlement.writeRefused('endpoint_disconnected')
     }
 
     const id = `${NOTIFY_PREFIX}${++this.requestCounter}`
@@ -326,7 +323,7 @@ export class DaemonClient {
     this.connected = false
     this.daemonIdentity = null
     this.authenticatedStartKey = token.clearStartKey(this.authenticatedStartKey)
-    this.visibleProjectionSnapshots = false
+    this.controlCapabilities = null
     if (explicit !== undefined) {
       this.connectionAttemptGeneration++
       this.cleanupSocketListeners?.()

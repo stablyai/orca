@@ -9,7 +9,7 @@ import type {
 } from '../../../../../../shared/browser/element-grab/browser-grab-types'
 import { formatBrowserAnnotationsAsMarkdown } from '../../../../../../shared/browser/annotations/browser-annotation-output'
 import { EMPTY_BROWSER_ANNOTATIONS } from '../../describe-page/browser-annotation-geometry'
-import { holdNotesForSend, isNoteInFlight } from '@/components/notes/delivery/notes-send-in-flight'
+import { holdNotesForSend, isNoteInFlight } from '@/store/slices/diff-comments/notes-send-in-flight'
 import { useNotesInFlightVersion } from '@/components/notes/delivery/use-notes-in-flight-version'
 import { recomputeOn } from '@/lib/recompute-on'
 import { appStoreActions } from '@/store/actions'
@@ -32,7 +32,7 @@ export function browserAnnotationsStillSendable(
   return (
     pageActive &&
     sendable.length > 0 &&
-    sendable.every((annotation) => current.has(annotation) && !isNoteInFlight(annotation))
+    sendable.every((annotation) => current.has(annotation) && !isNoteInFlight(annotation.payload))
   )
 }
 
@@ -93,7 +93,7 @@ export function useBrowserPageAnnotationSend({
   const sendableAnnotations = useMemo(
     () =>
       recomputeOn([inFlightVersion], () =>
-        browserAnnotations.filter((annotation) => !isNoteInFlight(annotation))
+        browserAnnotations.filter((annotation) => !isNoteInFlight(annotation.payload))
       ),
     [browserAnnotations, inFlightVersion]
   )
@@ -150,7 +150,11 @@ export function useBrowserPageAnnotationSend({
 
   const handleBrowserAnnotationsHandedOff = useCallback(
     (delivered: Promise<unknown>): void =>
-      holdNotesForSend(sendableAnnotations, delivered, handleBrowserAnnotationsSentToAgent),
+      holdNotesForSend(
+        sendableAnnotations.map((annotation) => annotation.payload),
+        delivered,
+        handleBrowserAnnotationsSentToAgent
+      ),
     [handleBrowserAnnotationsSentToAgent, sendableAnnotations]
   )
 

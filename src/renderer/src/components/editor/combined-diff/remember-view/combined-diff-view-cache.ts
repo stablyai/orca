@@ -7,9 +7,9 @@ import {
   type CombinedDiffViewSuccessionTag
 } from './combined-diff-view-succession'
 
-export type { CombinedDiffViewSuccession, CombinedDiffViewSuccessionTag }
+export type { CombinedDiffViewSuccession }
 
-export type CachedCombinedDiffViewState = {
+type CachedCombinedDiffViewState = {
   entrySignature: string
   gitStatusSignature: string
   sections: DiffSection[]
@@ -42,6 +42,13 @@ const MAX_INACTIVE_COMBINED_DIFF_BODY_CHARACTERS = 6_000_000
 const bodyCharactersBySections = new WeakMap<DiffSection[], number>()
 const memoryByViewKey = new Map<string, CombinedDiffViewMemory>()
 const mountedLeases = new Set<CombinedDiffViewLease>()
+
+/** Sections holding text no session save carries, closed tabs' included. */
+export function unsavedCombinedDiffSections(): { worktreeId: string; section: DiffSection }[] {
+  return [...memoryByViewKey.values()].flatMap(({ worktreeId, view }) =>
+    (view?.sections ?? []).filter(hasUnsavedEdit).map((section) => ({ worktreeId, section }))
+  )
+}
 
 function isMountedViewKey(viewKey: string): boolean {
   for (const lease of mountedLeases) {
@@ -98,7 +105,8 @@ export function readCombinedDiffViewMemory(
 export function claimCombinedDiffView(
   viewKey: string,
   worktreeId: string,
-  succession?: CombinedDiffViewSuccession
+  succession?: CombinedDiffViewSuccession,
+  mayHaveChanged: (section: DiffSection) => boolean = () => true
 ): CombinedDiffViewLease {
   if (memoryByViewKey.get(viewKey)?.worktreeId !== worktreeId) {
     memoryByViewKey.delete(viewKey)
@@ -120,7 +128,23 @@ export function claimCombinedDiffView(
       'claim'
     )
     if (source) {
-      writeViewMemory(viewKey, { ...source, succession: tag })
+      // A closed tab hears of no file changes, but a committed file must keep its review.
+      const { view } = source
+      const stale = new Set(view?.sections.filter(mayHaveChanged))
+      const inherited = view && {
+        ...view,
+        sections: view.sections.map<DiffSection>((section) =>
+          stale.has(section)
+            ? {
+                ...section,
+                ...(hasUnsavedEdit(section) ? { baselineStale: true } : {}),
+                ...(section.diffResult ? { unreadSinceReopen: true } : {})
+              }
+            : section
+        ),
+        loadedIndices: view.loadedIndices.filter((index) => !stale.has(view.sections[index]))
+      }
+      writeViewMemory(viewKey, { ...source, view: inherited, succession: tag })
     }
   }
   return lease

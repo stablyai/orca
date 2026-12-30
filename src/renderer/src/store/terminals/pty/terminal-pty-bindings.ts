@@ -7,7 +7,7 @@ import {
   isRemoteRuntimePtyId,
   parseRemoteRuntimePtyId,
   toRemoteRuntimePtyId
-} from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
+} from '#shared/remote-runtime/remote-runtime-pty-id'
 import { isTerminalTabPresent } from '../retirement/terminal-tab-retirement'
 import {
   consumePendingActivationSpawn,
@@ -16,11 +16,12 @@ import {
 import { omitUnverifiedPtyLossTabIds } from './terminal-unverified-pty-loss'
 import { clearWorktreeSleepIntent } from '@/lib/workspace/sleep/worktree-sleep-intent'
 import { omitDisownedPtyIds } from './terminal-disowned-pty-sources'
-import type { TerminalSlice, TerminalStoreGet, TerminalStoreSet } from '../terminal-state'
+import type { TerminalSlice } from '../terminal-state'
+import type { AppStoreGet, AppStoreSet } from '../../types'
 
 export function createTerminalPtyBindingActions(
-  set: TerminalStoreSet,
-  get: TerminalStoreGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<TerminalSlice, 'updateTabPtyId'> {
   return {
     updateTabPtyId: (tabId, ptyId, replacedPtyId) => {

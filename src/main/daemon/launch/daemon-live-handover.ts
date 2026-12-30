@@ -12,8 +12,7 @@ import {
   confirmHandoverIncumbentExited,
   describeHandoverDeclineReason,
   liveHandoverDeclineReason,
-  logKeepingRunningDaemon,
-  type LiveHandoverAttemptResult
+  logKeepingRunningDaemon
 } from './daemon-live-handover-gate'
 import * as adoption from './daemon-endpoint-adoption'
 import {
@@ -27,20 +26,13 @@ import {
   tryRecoverAmbiguousSameProtocolHandover
 } from './daemon-live-handover-rebind'
 import type { DaemonEndpointIdentity } from '../protocol/daemon-hello-protocol'
-import type { DaemonProcessHandle } from './daemon-spawner'
+import type { DaemonProcessHandle, SameProtocolHandoverAttemptFn } from './daemon-spawner-types'
+import { errorMessage } from '../../../shared/errors/error-message'
 
-export { liveHandoverDeclineReason, type LiveHandoverAttemptResult }
 export { tryCrossProtocolDaemonHandover } from './daemon-cross-protocol-handover'
 
 const INCUMBENT_EXIT_DRAIN_WAIT_MS = 2_500
 const timeouts = { connectTimeoutMs: 5_000, rpcTimeoutMs: 15_000 }
-
-export type SameProtocolHandoverAttemptFn = (options?: {
-  incumbentIdentity?: DaemonEndpointIdentity
-  incumbentPid?: number
-  incumbentClient?: DaemonClient
-  onIncumbentRetiring?: () => void
-}) => Promise<LiveHandoverAttemptResult>
 
 export function createSameProtocolHandoverAttempt(
   params: Omit<
@@ -308,7 +300,7 @@ export async function trySameProtocolDaemonHandover(params: {
       incumbent.disconnect()
       return null
     }
-    logKeepingRunningDaemon(error instanceof Error ? error.message : String(error))
+    logKeepingRunningDaemon(errorMessage(error))
     trackHandover('fallback_node', classifyHandoverFailureDetail(error, stage))
     return null
   }

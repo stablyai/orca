@@ -73,6 +73,9 @@ export class ProjectHostSetupPersistenceOperations {
     if (updates.kind !== undefined) {
       repoUpdates.kind = updates.kind
     }
+    if (updates.kind === 'folder') {
+      repoUpdates.keepFolderKind = true
+    }
     if (updates.setupMethod === 'provisioned') {
       throw new Error('Repo-backed project host setups cannot be marked provisioned.')
     }

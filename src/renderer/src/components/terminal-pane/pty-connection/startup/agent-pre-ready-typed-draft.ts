@@ -1,9 +1,9 @@
 // Pre-bind keys would prefix the launch command; draft until agent readiness and discard if the user starts driving the live screen.
 
 import { useAppStore } from '@/store/index'
-import { TUI_AGENT_CONFIG } from '../../../../../../shared/agent-launch/catalog/tui-agent-config'
-import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
-import { resolveDraftPasteReadyTimeoutMs } from '../../../../../../shared/agent-launch/startup/readiness/draft-paste-ready-timeout'
+import { TUI_AGENT_CONFIG } from '#shared/agent-launch/catalog/tui-agent-config'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import { resolveDraftPasteReadyTimeoutMs } from '#shared/agent-launch/startup/readiness/draft-paste-ready-timeout'
 import { waitForAgentDraftInputReady } from '@/lib/agent-session/messaging/paste/agent-draft-readiness'
 import { sendAgentDraftPasteContent } from '@/lib/agent-session/messaging/paste/agent-draft-paste-content'
 import { createPasteReadinessTimeoutNotice } from '@/lib/agent-session/launch/prompt/launch-agent-paste-timeout-notice'
@@ -13,13 +13,31 @@ import {
   writeTerminalPastePtyInputBatch
 } from '../../input/paste/terminal-pty-paste-writer'
 import { findColdRestoreResumeSource } from './cold-restore-resume-startup'
-import { paneHasStartupWork } from '../pane-transport-options'
+import { paneHasStartupWork, type PaneHasStartupWorkSession } from '../pane-transport-options'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { PaneStartupDraft } from '../pane-session-field-groups'
 import { appendTypedDraftText } from '../../input/draft/typed-draft-text'
 
 type DraftPhase = 'capturing' | 'delivering' | 'closed'
 
-export function installAgentPreReadyTypedDraft(session: ConnectPanePtySession): void {
+export type AgentPreReadyTypedDraft = {
+  captureAgentPreReadyInput: (data: string, wasUserInput: boolean) => boolean
+  onAgentPreReadyDraftPtyBound: (ptyId: string, freshSpawn: boolean) => void
+  discardAgentPreReadyDraft: () => void
+}
+
+type AgentPreReadyTypedDraftSession = PaneHasStartupWorkSession &
+  AgentPreReadyTypedDraft &
+  PaneStartupDraft &
+  Pick<
+    ConnectPanePtySession,
+    | 'transportOptions'
+    | 'resolveExpectedLaunchTuiAgent'
+    | 'requestRecoveryForUndeliverableInput'
+    | 'startupDraftPasteAttempted'
+  >
+
+export function installAgentPreReadyTypedDraft(session: AgentPreReadyTypedDraftSession): void {
   let phase: DraftPhase = 'capturing'
   let draft = ''
   let liveInputSinceBind = false

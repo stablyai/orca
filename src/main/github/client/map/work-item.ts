@@ -1,10 +1,12 @@
 import type { GitHubRepositoryIdentity as OwnerRepo } from '../../../../shared/github/repositories/repository-identity'
 import { isDefaultGitHubHost } from '../../../../shared/github/repositories/repository-identity-key'
+import { extractGitHubLabelData } from '../../../../shared/github/work-items/label-colors'
 import {
   authorFieldsFromUnknown,
   createdAtFromUnknown,
   extractHeadOwnerLogin,
   usersFromUnknown,
+  hasTeamReviewRequest,
   latestReviewsFromUnknown,
   numberFromUnknown,
   issueStateReasonFieldFromUnknown,
@@ -43,15 +45,7 @@ export function mapIssueWorkItem(
       'state_reason' in item ? item.state_reason : item.stateReason
     ),
     url: String(item.html_url ?? item.url ?? ''),
-    labels: Array.isArray(item.labels)
-      ? item.labels
-          .map((label) =>
-            typeof label === 'object' && label !== null && 'name' in label
-              ? String((label as { name?: unknown }).name ?? '')
-              : ''
-          )
-          .filter(Boolean)
-      : [],
+    ...extractGitHubLabelData(item.labels),
     updatedAt: String(item.updated_at ?? item.updatedAt ?? ''),
     ...createdAtFromUnknown(item),
     ...authorFieldsFromUnknown(item),
@@ -71,7 +65,7 @@ export function mapPullRequestWorkItem(
   // Unknown head ownership must not be presented as proven same-repository.
   const isCrossRepository =
     headOwnerLogin !== null && baseOwnerRepo !== null
-      ? headOwnerLogin !== baseOwnerRepo.owner
+      ? headOwnerLogin.toLowerCase() !== baseOwnerRepo.owner.toLowerCase()
       : null
   const state = String(item.state ?? '').toLowerCase()
   const additions = numberFromUnknown(item.additions)
@@ -104,15 +98,7 @@ export function mapPullRequestWorkItem(
             ? 'draft'
             : 'open',
     url: String(item.html_url ?? item.url ?? ''),
-    labels: Array.isArray(item.labels)
-      ? item.labels
-          .map((label) =>
-            typeof label === 'object' && label !== null && 'name' in label
-              ? String((label as { name?: unknown }).name ?? '')
-              : ''
-          )
-          .filter(Boolean)
-      : [],
+    ...extractGitHubLabelData(item.labels),
     updatedAt: String(item.updated_at ?? item.updatedAt ?? ''),
     ...createdAtFromUnknown(item),
     ...authorFieldsFromUnknown(item),
@@ -141,7 +127,10 @@ export function mapPullRequestWorkItem(
       ? { reviewDecision: normalizeReviewDecision(item.reviewDecision) }
       : {}),
     ...(item.reviewRequests !== undefined || item.requested_reviewers !== undefined
-      ? { reviewRequests: usersFromUnknown(item.reviewRequests ?? item.requested_reviewers) }
+      ? {
+          reviewRequests: usersFromUnknown(item.reviewRequests ?? item.requested_reviewers),
+          hasTeamReviewRequests: hasTeamReviewRequest(item)
+        }
       : {}),
     ...(item.latestReviews !== undefined
       ? { latestReviews: latestReviewsFromUnknown(item.latestReviews) }

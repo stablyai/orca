@@ -1,4 +1,4 @@
-// Window files a server's frames would redraw under the server's own id, dropping their drafts (L310):
+// Window files a server's frames would redraw under the server's own id, dropping their drafts:
 // restored with no owner, or opened on the host's SSH route before it moved to this server.
 
 import type { AppState } from '@/store/types'
@@ -9,8 +9,8 @@ import {
   findRuntimeWorkspaceFileRoute,
   type RuntimeWorkspaceFileRoute
 } from '@/lib/files/access/runtime-workspace-file-route'
-import { getManagedOrcadSshTargetId } from '../../../../../shared/execution-host/managed-orcad-execution-host'
-import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { getManagedOrcadSshTargetId } from '#shared/execution-host/managed-orcad-execution-host'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
 
 /** `route` is null until the server's workspace route is known. */
 export type RestoredEditorReown = { file: OpenFile; route: RuntimeWorkspaceFileRoute | null }

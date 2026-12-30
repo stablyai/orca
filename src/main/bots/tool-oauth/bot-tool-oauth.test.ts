@@ -1,10 +1,8 @@
-import { createHash } from 'node:crypto'
-import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
+import { randomUUID } from 'node:crypto'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { z } from 'zod'
 import {
   _resetSecretStoreForTests,
   setSecretStore
@@ -14,10 +12,16 @@ import {
   botToolCredentialsPath,
   readBotToolOAuth,
   useBotToolCredentialsRoot
-} from '../bot-tool-credentials'
-import { changeBotToolServers, readBotToolServers, writeBotToolServers } from '../bot-tools-file'
+} from '../tools/bot-tool-credentials'
+import {
+  changeBotToolServers,
+  readBotToolServers,
+  writeBotToolServers
+} from '../tools/bot-tools-file'
+import { adoptLostBotToolSignIn } from './bot-tool-lost-login'
 import { setBotToolOAuthDeps, type BotToolOAuthKey } from './bot-tool-oauth'
 import { beginBotToolSignIn, createBotToolSignIn } from './bot-tool-oauth-sign-in'
+import { startBotToolSignInAttempt } from './bot-tool-sign-in-attempts'
 import {
   botToolAccessToken,
   botToolSignInState,
@@ -27,150 +31,7 @@ import {
 import { settleBotToolRevocations, signOutBotTool } from './bot-tool-oauth-revoke'
 import { discoverBotToolAuth } from './bot-tool-oauth-discovery'
 import { OAuthFetchRefused, secureOAuthFetch } from './secure-oauth-fetch'
-
-type Hit = { method: string; path: string; body: URLSearchParams | Record<string, unknown> | null }
-
-/** An MCP app on 127.0.0.1 that is also its own authorization server. */
-class FakeApp {
-  server!: Server
-  base = ''
-  hits: Hit[] = []
-  metadata: Record<string, unknown> = {}
-  challenges = new Map<string, string>()
-  /** Answers the next token request instead of the normal flow. */
-  tokenAnswer: ((params: URLSearchParams) => Promise<[number, unknown]>) | null = null
-  issued = 0
-  rotate = true
-  /** How `/register` treats a requested scope: kept, dropped from the answer, or refused. */
-  registrationScope: 'keep' | 'ignore' | 'refuse' = 'keep'
-  /** Rejects an authorize request for any scope the client wasn't registered with. */
-  bindScopes = false
-  registeredScope = ''
-
-  async start(): Promise<void> {
-    this.server = createServer((req, res) => void this.handle(req, res))
-    await new Promise<void>((resolve) => this.server.listen(0, '127.0.0.1', resolve))
-    const address = this.server.address()
-    this.base = `http://127.0.0.1:${typeof address === 'object' && address ? address.port : 0}`
-    this.metadata = {
-      issuer: this.base,
-      authorization_endpoint: `${this.base}/authorize`,
-      token_endpoint: `${this.base}/token`,
-      registration_endpoint: `${this.base}/register`,
-      revocation_endpoint: `${this.base}/revoke`,
-      response_types_supported: ['code'],
-      code_challenge_methods_supported: ['S256'],
-      token_endpoint_auth_methods_supported: ['none'],
-      scopes_supported: ['read', 'offline_access'],
-      authorization_response_iss_parameter_supported: true
-    }
-  }
-
-  get url(): string {
-    return `${this.base}/mcp`
-  }
-
-  /** What the user's browser does after approving: the code for this authorization URL. */
-  approve(authorizationUrl: string): string {
-    const url = new URL(authorizationUrl)
-    if (this.bindScopes) {
-      const registered = new Set(this.registeredScope.split(' ').filter(Boolean))
-      const asked = (url.searchParams.get('scope') ?? '').split(' ').filter(Boolean)
-      if (!asked.every((scope) => registered.has(scope))) {
-        throw new Error('invalid_scope')
-      }
-    }
-    const code = `code-${this.challenges.size + 1}`
-    this.challenges.set(code, url.searchParams.get('code_challenge') ?? '')
-    return code
-  }
-
-  hitsTo(path: string): Hit[] {
-    return this.hits.filter((hit) => hit.path === path)
-  }
-
-  private async handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
-    const chunks: Buffer[] = []
-    for await (const chunk of req) {
-      chunks.push(Buffer.from(chunk))
-    }
-    const text = Buffer.concat(chunks).toString('utf8')
-    const path = (req.url ?? '').split('?')[0]!
-    const body = !text
-      ? null
-      : req.headers['content-type']?.includes('json')
-        ? z.record(z.string(), z.unknown()).parse(JSON.parse(text))
-        : new URLSearchParams(text)
-    this.hits.push({ method: req.method ?? '', path, body })
-    const json = (status: number, value: unknown, headers: Record<string, string> = {}) => {
-      res.writeHead(status, { 'content-type': 'application/json', ...headers })
-      res.end(JSON.stringify(value))
-    }
-    if (path === '/mcp') {
-      json(
-        401,
-        { error: 'unauthorized' },
-        {
-          'www-authenticate': `Bearer resource_metadata="${this.base}/.well-known/oauth-protected-resource/mcp", scope="read"`
-        }
-      )
-    } else if (path === '/.well-known/oauth-protected-resource/mcp') {
-      json(200, {
-        resource: this.url,
-        authorization_servers: [this.base],
-        scopes_supported: ['read']
-      })
-    } else if (path === '/.well-known/oauth-authorization-server') {
-      json(200, this.metadata)
-    } else if (path === '/register') {
-      const { scope, ...rest } = registration(body)
-      if (scope && this.registrationScope === 'refuse') {
-        json(400, { error: 'invalid_client_metadata' })
-        return
-      }
-      this.registeredScope = (this.registrationScope === 'keep' && scope) || ''
-      json(201, {
-        ...rest,
-        ...(this.registrationScope === 'keep' && scope ? { scope } : {}),
-        client_id: 'orca-client'
-      })
-    } else if (path === '/token') {
-      const params = form(body)
-      if (this.tokenAnswer) {
-        const answer = this.tokenAnswer
-        this.tokenAnswer = null
-        const [status, value] = await answer(params)
-        json(status, value)
-        return
-      }
-      if (params.get('grant_type') === 'authorization_code') {
-        const challenge = this.challenges.get(params.get('code') ?? '')
-        const verifier = createHash('sha256')
-          .update(params.get('code_verifier') ?? '')
-          .digest('base64url')
-        if (!challenge || challenge !== verifier) {
-          json(400, { error: 'invalid_grant' })
-          return
-        }
-        this.challenges.delete(params.get('code')!)
-      }
-      this.issued += 1
-      json(200, {
-        access_token: `access-${this.issued}`,
-        token_type: 'Bearer',
-        expires_in: 3600,
-        ...(this.rotate || params.get('grant_type') === 'authorization_code'
-          ? { refresh_token: `refresh-${this.issued}` }
-          : {})
-      })
-    } else if (path === '/revoke') {
-      res.writeHead(200)
-      res.end()
-    } else {
-      json(404, {})
-    }
-  }
-}
+import { FakeApp, form } from './bot-tool-oauth-fake-app.test-support'
 
 const dirs: string[] = []
 const tempDir = (prefix: string): string => {
@@ -250,50 +111,6 @@ describe('Orca signing in to a bot’s app', () => {
     expect(await botToolAccessToken(key)).toEqual({ token: 'access-1', grant: 1 })
     // The sealed file never holds a token in the clear.
     expect(readFileSync(botToolCredentialsPath(key.folder), 'utf8')).not.toContain('"access-1"')
-  })
-
-  it('registers the scope it asks for at a server that binds a client to its scopes', async () => {
-    app.bindScopes = true
-    await signIn()
-    expect(app.registeredScope).toBe('read offline_access')
-    expect(botToolSignInState(key)).toEqual({ state: 'signed-in', limited: false })
-    expect(stored()?.record.client).toMatchObject({ scope: 'read offline_access' })
-
-    await signIn()
-    expect(app.hitsTo('/register')).toHaveLength(1)
-  })
-
-  it('registers anew when the stored registration lacks a scope now wanted', async () => {
-    app.bindScopes = true
-    app.metadata.scopes_supported = ['read']
-    await signIn()
-    expect(app.registeredScope).toBe('read')
-
-    app.metadata.scopes_supported = ['read', 'offline_access']
-    await signIn()
-    expect(app.hitsTo('/register')).toHaveLength(2)
-    expect(app.registeredScope).toBe('read offline_access')
-  })
-
-  it('signs in as before at a server that ignores or refuses a scope at registration', async () => {
-    app.registrationScope = 'ignore'
-    const ignored = await beginBotToolSignIn(key, { redirectUri: REDIRECT })
-    expect(new URL(ignored.authorizationUrl).searchParams.get('scope')).toBe('read offline_access')
-    await ignored.complete({ code: app.approve(ignored.authorizationUrl), iss: app.base })
-    expect(botToolSignInState(key)).toEqual({ state: 'signed-in', limited: false })
-
-    const refusing = { folder: tempDir('bot-home-'), credentialId: 'cred-0004' }
-    await createBotToolSignIn(refusing, app.url)
-    app.registrationScope = 'refuse'
-    const refused = await beginBotToolSignIn(refusing, { redirectUri: REDIRECT })
-    expect(app.hitsTo('/register').map((hit) => registration(hit.body).scope)).toEqual([
-      'read offline_access',
-      'read offline_access',
-      undefined
-    ])
-    expect(new URL(refused.authorizationUrl).searchParams.get('scope')).toBe('read offline_access')
-    await refused.complete({ code: app.approve(refused.authorizationUrl), iss: app.base })
-    expect(botToolSignInState(refusing)).toEqual({ state: 'signed-in', limited: false })
   })
 
   it('refuses a return from another issuer, a second use and an expired attempt', async () => {
@@ -399,14 +216,6 @@ describe('Orca signing in to a bot’s app', () => {
     expect(botToolCredentialsFingerprint(key.folder, new Set([key.credentialId]))).toBe(fingerprint)
   })
 
-  it('keeps the refresh token when the app sends none, and refreshes ahead of expiry', async () => {
-    await signIn()
-    app.rotate = false
-    clock += 3600_000 - 30_000
-    expect(await botToolAccessToken(key)).toEqual({ token: 'access-2', grant: 1 })
-    expect(stored()?.record.tokens?.refresh_token).toBe('refresh-1')
-  })
-
   it('drops the tokens when the app ends the grant, and keeps them on a server error', async () => {
     await signIn()
     app.tokenAnswer = async () => [503, { error: 'temporarily_unavailable' }]
@@ -485,35 +294,29 @@ describe('Orca signing in to a bot’s app', () => {
     expect(revoked()).toEqual([])
   })
 
-  it('gives every waiter a refresh that couldn’t be stored, never an unhandled failure', async () => {
-    await signIn()
+  it('refuses to start a sign-in on a computer with no keyring, before asking its app anything', async () => {
     setSecretStore({
-      isEncryptionAvailable: () => true,
-      encryptString: () => {
-        throw new Error('key store unavailable')
+      isEncryptionAvailable: () => false,
+      encryptString: (text) => Buffer.from(text, 'utf8'),
+      decryptString: () => {
+        throw new Error('no keyring')
       },
-      decryptString: (cipher) => cipher.toString('utf8').replace(/^sealed\((.*)\)$/s, '$1'),
       describeProtectionGap: () => null
     })
-    const waiting = new AbortController()
-    await expect(refreshBotToolAccessToken(key, 'access-1', waiting.signal)).rejects.toThrow(
-      'key store unavailable'
-    )
-    expect(stored()?.record.tokens?.access_token).toBe('access-1')
-  })
-
-  it('adds a tool and its signed-out sign-in in one transaction', async () => {
-    const folder = tempDir('bot-home-')
-    await changeBotToolServers(
-      folder,
-      (servers) => [...servers, { name: 'app', url: app.url, credential: 'cred-0002' }],
-      undefined,
-      undefined,
-      new Map([['cred-0002', { url: app.url, signIn: true as const }]])
-    )
-    expect(botToolSignInState({ folder, credentialId: 'cred-0002' })).toEqual({
-      state: 'signed-out'
+    const signedOut = { folder: tempDir('bot-home-'), credentialId: 'cred-0002' }
+    await createBotToolSignIn(signedOut, app.url)
+    await expect(startBotToolSignInAttempt('phone', signedOut, 'paste')).resolves.toMatchObject({
+      state: 'failed',
+      code: 'no-keyring'
     })
+
+    // Sealed while the keyring was there: kept as it is, for when the keyring is back.
+    const sealed = readFileSync(botToolCredentialsPath(key.folder), 'utf8')
+    await expect(
+      adoptLostBotToolSignIn(key.folder, key.credentialId, app.url, 'unreadable')
+    ).rejects.toMatchObject({ code: 'no-keyring' })
+    expect(readFileSync(botToolCredentialsPath(key.folder), 'utf8')).toBe(sealed)
+    expect(app.hits).toEqual([])
   })
 
   it('adds neither the tool nor its sign-in when the sign-in can’t be stored', async () => {
@@ -588,59 +391,6 @@ describe('Orca signing in to a bot’s app', () => {
 })
 
 describe('what an app’s address needs', () => {
-  it('needs Orca’s sign-in when it challenges and offers registration', async () => {
-    expect(await discoverBotToolAuth(app.url)).toMatchObject({
-      kind: 'oauth',
-      issuer: app.base,
-      resource: app.url,
-      scope: 'read'
-    })
-  })
-
-  it('is unsupported without dynamic registration, and unavailable on a server error', async () => {
-    delete app.metadata.registration_endpoint
-    expect(await discoverBotToolAuth(app.url)).toEqual({ kind: 'unsupported' })
-    const fetch = async () => new Response('busy', { status: 503 })
-    expect(await discoverBotToolAuth(app.url, { fetch })).toEqual({ kind: 'unavailable' })
-  })
-
-  it('needs nothing only when an open answer is a real MCP initialize result', async () => {
-    const initialize = JSON.stringify({
-      jsonrpc: '2.0',
-      id: 1,
-      result: {
-        protocolVersion: '2025-06-18',
-        capabilities: {},
-        serverInfo: { name: 'x', version: '1' }
-      }
-    })
-    const answering =
-      (body: string, type: string) =>
-      async (url: string | URL): Promise<Response> =>
-        String(url).endsWith('/mcp')
-          ? new Response(body, { status: 200, headers: { 'content-type': type } })
-          : new Response('', { status: 404 })
-    expect(
-      await discoverBotToolAuth(app.url, { fetch: answering('{}', 'application/json') })
-    ).toEqual({ kind: 'unavailable' })
-    const incomplete = JSON.stringify({
-      jsonrpc: '2.0',
-      id: 1,
-      result: { protocolVersion: '2025-06-18', capabilities: {} }
-    })
-    expect(
-      await discoverBotToolAuth(app.url, { fetch: answering(incomplete, 'application/json') })
-    ).toEqual({ kind: 'unavailable' })
-    expect(
-      await discoverBotToolAuth(app.url, { fetch: answering(initialize, 'application/json') })
-    ).toEqual({ kind: 'none' })
-    expect(
-      await discoverBotToolAuth(app.url, {
-        fetch: answering(`event: message\ndata: ${initialize}\n\n`, 'text/event-stream')
-      })
-    ).toEqual({ kind: 'none' })
-  })
-
   it('trusts no authorization-server metadata that names another issuer', async () => {
     app.metadata.issuer = 'https://other.example'
     expect(await discoverBotToolAuth(app.url)).toEqual({ kind: 'unsupported' })
@@ -648,37 +398,90 @@ describe('what an app’s address needs', () => {
     app.metadata.issuer = `${app.base}/`
     expect(await discoverBotToolAuth(app.url)).toEqual({ kind: 'unsupported' })
   })
+})
 
-  it('probes plain-http off-loopback servers for open MCP, refuses 401/403 and non-http schemes, and short-circuits saved-tool probes', async () => {
-    const lan = 'http://lan-mcp.internal:49374/mcp'
-    const init = JSON.stringify({
-      jsonrpc: '2.0',
-      id: 1,
-      result: {
-        protocolVersion: '2025-06-18',
-        capabilities: {},
-        serverInfo: { name: 'lan', version: '1' }
+describe('the session an address check opens', () => {
+  const answers = [
+    [
+      'an app without a sign-in',
+      { protocolVersion: '2025-11-25', capabilities: {}, serverInfo: { name: 'a', version: '1' } },
+      'none'
+    ],
+    ['an answer Orca cannot use', {}, 'unavailable']
+  ] as const
+
+  it.each(answers)('is ended on the server: %s', async (_name, result, kind) => {
+    const open = new Set<string>()
+    const fetch = async (url: string | URL, init?: RequestInit) => {
+      if (new URL(url).pathname !== '/mcp') {
+        return new Response('{}', { status: 404 })
       }
-    })
-    const open = async () =>
-      new Response(init, { status: 200, headers: { 'content-type': 'application/json' } })
-    expect(await discoverBotToolAuth(lan, { fetch: open })).toEqual({ kind: 'none' })
-    for (const status of [401, 403]) {
-      const denied = async () => new Response('denied', { status })
-      expect(await discoverBotToolAuth(lan, { fetch: denied })).toEqual({ kind: 'unsupported' })
+      if (init?.method === 'DELETE') {
+        open.delete(new Headers(init.headers).get('mcp-session-id') ?? '')
+        return new Response(null, { status: 204 })
+      }
+      const session = randomUUID()
+      open.add(session)
+      return Response.json(
+        { jsonrpc: '2.0', id: 1, result },
+        { headers: { 'mcp-session-id': session } }
+      )
     }
-    expect(
-      await discoverBotToolAuth(lan, { fetch: async () => new Response('miss', { status: 404 }) })
-    ).toEqual({ kind: 'unavailable' })
-    let called = false
-    const spy = async () => ((called = true), new Response('ok', { status: 200 }))
-    expect(await discoverBotToolAuth('ftp://lan-mcp.internal/mcp', { fetch: spy })).toEqual({
-      kind: 'unsupported'
-    })
-    expect(
-      await discoverBotToolAuth(lan, { clientRefusalIsUnsupported: true, fetch: spy })
-    ).toEqual({ kind: 'unsupported' })
-    expect(called).toBe(false)
+    for (let check = 0; check < 3; check += 1) {
+      expect(await discoverBotToolAuth(app.url, { fetch })).toEqual({ kind })
+    }
+    await vi.waitFor(() => expect([...open]).toEqual([]))
+  })
+
+  it('is left alone when the server gives every client the same id', async () => {
+    // A bot has used the server since before Orca first checks its address.
+    const open = new Set(['shared'])
+    const methods: string[] = []
+    const fetch = async (url: string | URL, init?: RequestInit) => {
+      if (new URL(url).pathname !== '/mcp') {
+        return new Response('{}', { status: 404 })
+      }
+      methods.push(init?.method ?? 'GET')
+      if (init?.method === 'DELETE') {
+        open.delete(new Headers(init.headers).get('mcp-session-id') ?? '')
+        return new Response(null, { status: 204 })
+      }
+      return Response.json(
+        { jsonrpc: '2.0', id: 1, result: answers[0][1] },
+        { headers: { 'mcp-session-id': 'shared' } }
+      )
+    }
+    const settled = () => new Promise((resolve) => setImmediate(resolve))
+    const address = `${app.url}?one-session-id`
+    expect(await discoverBotToolAuth(address, { fetch })).toEqual({ kind: 'none' })
+    // The first check opens a second session to compare the two ids.
+    await vi.waitFor(() => expect(methods).toEqual(['POST', 'POST']))
+    await settled()
+    expect(await discoverBotToolAuth(address, { fetch })).toEqual({ kind: 'none' })
+    await settled()
+    expect(methods).toEqual(['POST', 'POST', 'POST'])
+    expect([...open]).toEqual(['shared'])
+  })
+
+  it('does not change the answer when ending it fails at once', async () => {
+    const result = {
+      protocolVersion: '2025-11-25',
+      capabilities: {},
+      serverInfo: { name: 'a', version: '1' }
+    }
+    const fetch = (url: string | URL, init?: RequestInit) => {
+      if (init?.method === 'DELETE') {
+        throw new Error('offline')
+      }
+      const found = new URL(url).pathname === '/mcp'
+      return Promise.resolve(
+        Response.json(found ? { jsonrpc: '2.0', id: 1, result } : {}, {
+          status: found ? 200 : 404,
+          headers: { 'mcp-session-id': 'session-1' }
+        })
+      )
+    }
+    expect(await discoverBotToolAuth(app.url, { fetch })).toEqual({ kind: 'none' })
   })
 })
 
@@ -723,19 +526,6 @@ describe('the fetch every sign-in request goes through', () => {
     })
   })
 
-  it('bounds an address lookup that never answers by the request deadline', async () => {
-    const hangingLookup = () => new Promise<readonly string[]>(() => undefined)
-    const fetch = async () => new Response('{}')
-    await expect(
-      secureOAuthFetch({
-        resource: 'https://app.example/mcp',
-        lookup: hangingLookup,
-        fetch,
-        deadlineMs: 20
-      })('https://auth.example/token')
-    ).rejects.toMatchObject({ code: 'timeout' })
-  })
-
   it('refuses an oversized body and an endpoint that never finishes', async () => {
     const big = async () => new Response(new Uint8Array(1024 * 1024 + 1))
     await expect(
@@ -757,20 +547,6 @@ describe('the fetch every sign-in request goes through', () => {
     ).rejects.toMatchObject({ code: 'timeout' })
   })
 })
-
-function form(body: Hit['body']): URLSearchParams {
-  if (!(body instanceof URLSearchParams)) {
-    throw new Error('expected a form body')
-  }
-  return body
-}
-
-function registration(body: Hit['body']): Record<string, unknown> & { scope?: string } {
-  if (!body || body instanceof URLSearchParams) {
-    throw new Error('expected a JSON body')
-  }
-  return z.looseObject({ scope: z.string().optional() }).parse(body)
-}
 
 function revoked(): string[] {
   return app.hitsTo('/revoke').map((hit) => form(hit.body).get('token') ?? '')

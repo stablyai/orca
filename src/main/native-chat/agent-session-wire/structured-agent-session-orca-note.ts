@@ -13,7 +13,8 @@ import { usageLimitModelFamily } from '../../../shared/agent-session/failures/ag
 import { automaticSwitchCutIdentity } from '../../providers/accounts/automatic-account-switch'
 import type {
   AutomaticAccountSwitchCut,
-  AutomaticAccountSwitchResult
+  AutomaticAccountSwitchResult,
+  AutomaticAccountSwitchSkip
 } from '../../providers/accounts/automatic-switch-adapter'
 import {
   automaticAccountSwitchOnwardMovedText,
@@ -62,6 +63,15 @@ function reasonText(
         "All saved {{agent}} accounts are out of this model's usage. This chat will continue once one resets.",
         { agent: label }
       )
+}
+
+function shouldExplainSkip({ cut, reason, onwardFrom }: AutomaticAccountSwitchSkip): boolean {
+  return !(
+    cut.cut.switchOnly ||
+    cut.onward?.cause === 'prediction-denied' ||
+    cut.onward?.cause === 'model-unavailable' ||
+    (cut.onward && !onwardFrom && reason === 'no-other-account')
+  )
 }
 
 /** Writes one Orca switch notice per cut identity, revising in place only when text changes. */
@@ -152,15 +162,9 @@ export function createAutomaticSwitchNoteWriter(
             }
           }
         }
-        for (const { cut, reason, onwardFrom, hop, profiles } of result.skippedReasons ?? []) {
-          if (
-            canWriteReason(cut) &&
-            !(
-              cut.cut.switchOnly ||
-              cut.onward?.cause === 'prediction-denied' ||
-              (cut.onward && !onwardFrom && reason === 'no-other-account')
-            )
-          ) {
+        for (const skip of result.skippedReasons ?? []) {
+          const { cut, reason, onwardFrom, hop, profiles } = skip
+          if (canWriteReason(cut) && shouldExplainSkip(skip)) {
             const text = onwardFrom
               ? automaticAccountSwitchOnwardStoppedText(onwardFrom, label)
               : reasonText(reason, label, profiles, cut)
@@ -184,15 +188,9 @@ export function createAutomaticSwitchNoteWriter(
       }
       // A cut still waiting has no reason yet, so the sweep must not back off from it.
       let ok = !result.deferred?.length
-      for (const { cut, reason, onwardFrom, hop, profiles } of result.reasons) {
-        if (
-          canWriteReason(cut) &&
-          !(
-            cut.cut.switchOnly ||
-            cut.onward?.cause === 'prediction-denied' ||
-            (cut.onward && !onwardFrom && reason === 'no-other-account')
-          )
-        ) {
+      for (const skip of result.reasons) {
+        const { cut, reason, onwardFrom, hop, profiles } = skip
+        if (canWriteReason(cut) && shouldExplainSkip(skip)) {
           const text = onwardFrom
             ? automaticAccountSwitchOnwardStoppedText(onwardFrom, label)
             : reasonText(reason, label, profiles, cut)

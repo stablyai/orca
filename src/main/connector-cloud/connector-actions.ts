@@ -1,21 +1,26 @@
-import type {
-  ConnectorActionArgs,
-  ConnectorActionVerb
-} from '../../shared/connector-action-contract'
-import {
-  CONNECTOR_ACTIONS_PATH,
-  ConnectorActionResponse
-} from '../../shared/connector-action-contract'
+import type { ConnectorActionArgs, ConnectorActionVerb } from '#shared/connector-action-contract'
+import { CONNECTOR_ACTIONS_PATH, ConnectorActionResponse } from '#shared/connector-action-contract'
 import type {
   ConnectorConversation,
   ConnectorTurnFor
-} from '../../shared/connectors/connector-cloud-contract'
+} from '#shared/connectors/connector-cloud-contract'
+import type { ConnectorSource } from '#shared/connectors/external-conversation-link'
 import type { ConnectorResult } from './connector-cloud-request'
 import type { ConnectorTransport } from './connector-machine'
 import { postWithRetries } from './connector-replies'
 
+/** A person by their id in the app and workspace they asked in. */
+export type ConnectorTurnPerson = {
+  /** `orca`: `userId` is their Orca account. */
+  source: ConnectorSource | 'orca'
+  workspaceId: string
+  userId: string
+}
+
 export type ConnectorActionRequest = {
   botId: string
+  /** Sent only to a cloud advertising `actions.source`, scoping resolution strictly to this app. */
+  source?: ConnectorSource
   verb: ConnectorActionVerb
   ref?: string
   args: ConnectorActionArgs
@@ -25,6 +30,8 @@ export type ConnectorActionRequest = {
   turnId?: number
   // Whom the run's turn acts for, so the cloud knows whom its Slack posts count as (bot-turn-for.ts).
   turnFor?: ConnectorTurnFor
+  // The one person a someone_else turn is for; an older cloud ignores it.
+  turnPerson?: ConnectorTurnPerson
 }
 
 // Verbs with no key to find an earlier try by: sent again after a lost answer, a set could undo a

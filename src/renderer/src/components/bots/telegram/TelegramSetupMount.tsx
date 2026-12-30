@@ -3,7 +3,7 @@ import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBots } from '@/lib/bot-catalog'
 import { isSameBot } from '@/lib/bot-hosts'
-import { ConnectorSetupLoadingDialog } from '../ConnectorSetupLoadingDialog'
+import { ConnectorSetupLoadingDialog } from '../connectors/ConnectorSetupLoadingDialog'
 import { telegramSetup, useTelegramSetupRequest } from './telegram-setup-request'
 
 export { openTelegramClaim, openTelegramSetup } from './telegram-setup-request'

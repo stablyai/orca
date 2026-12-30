@@ -4,9 +4,9 @@
 //   `orca mcp connect`, which bridges its stdio to the relay on Windows;
 // - a command server with saved env runs in the guest, under a wrapper that reads the env from
 //   `orca mcp env` over a pipe and execs the command, so no value sits on argv or in history.
-import type { BotToolServer } from '../../../shared/bot-tools'
-import { mcpEnvWrapperCommand } from '../../../shared/mcp-servers/mcp-env-pairs'
-import { getAppEnvironment, hasAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import type { BotToolServer } from '#shared/bot-tools'
+import { mcpEnvWrapperCommand } from '#shared/mcp-servers/mcp-env-pairs'
+import { getAppEnvironment, hasAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { join } from 'node:path'
 import { getManagedWslCliDir, getWslCliCommandName } from '../../cli/wsl/wsl-managed-cli'
 import type { McpLaunchEntry } from '../mcp-host-list-launch'

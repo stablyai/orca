@@ -1,14 +1,14 @@
 // The queue behind bot-item-mark-host-sync: each bot's edits and prune asks, as `bots.items.owner.mark` calls, a
 // failed call put back, and which prune asks were already sent from which list read.
 import { createHostRetryBackoff } from '@/lib/send-retry-scheduling'
-import type { Bot } from '../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import {
   BOT_ITEM_ACTIVITY_MARKS_MAX,
   BOT_ITEM_ACTIVITY_MARKS_PER_CALL,
   botItemActivityMarkKey,
   sameBotItemActivityMark,
   type BotItemActivityMark
-} from '../../../shared/bots/bot-item-activity-marks'
+} from '#shared/bots/items/bot-item-activity-marks'
 
 /** One bot's queued changes, by item uid. */
 export type BotItemMarkQueue = {

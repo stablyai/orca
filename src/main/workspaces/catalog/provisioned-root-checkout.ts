@@ -12,11 +12,11 @@ import type { AutomationWorkspaceProvenance, GitWorktreeInfo } from '../../../sh
 import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
 import { getProjectHostSetupWorktreeMeta } from '../../../shared/project/host-setup/project-host-setup-lookup'
 import { isTuiAgent } from '../../../shared/agent-launch/catalog/tui-agent-config'
-import { getWorktreeCreationLayout } from '../../ipc/worktrees/paths/worktree-logic'
+import { getWorktreeCreationLayout } from '../paths/worktree-logic'
 import {
   resolveWorktreeCreateDisplayNameMeta,
   resolveWorktreeCreateDisplayNameRequest
-} from '../../ipc/worktrees/creation/worktree-display-name'
+} from '../creation/worktree-display-name'
 import { pushTargetWithLocalBranch } from '../../git/remotes/worktree-push-target-ownership'
 
 export type ProvisionedRootRequest = Pick<

@@ -1,3 +1,4 @@
+import type { SimulatorDevice } from '#shared/emulator/emulator-device-contracts'
 import { execFile } from 'node:child_process'
 import type { ExecFileException } from 'node:child_process'
 import { platform } from 'node:os'
@@ -5,15 +6,7 @@ import { EmulatorError } from './emulator-errors'
 import { emulatorFailureText } from '../../shared/emulator/emulator-failure-copy'
 import { execServeSimCommand, type ServeSimExecutable } from './serve-sim-execution'
 
-export type SimulatorDevice = {
-  name: string
-  udid: string
-  state: string
-  runtime: string
-  isAvailable?: boolean
-  lastUsedAt?: string
-  availabilityError?: string
-}
+export type { SimulatorDevice }
 
 type SimctlDevice = {
   name?: string
@@ -30,6 +23,12 @@ type SimctlDeviceList = {
 }
 
 const UDID_RE = /^[0-9A-F]{8}-([0-9A-F]{4}-){3}[0-9A-F]{12}$/i
+
+/** simctl prints UDIDs in uppercase; device names pass through unchanged. */
+export function normalizeSimulatorUdid(value: string): string {
+  return UDID_RE.test(value) ? value.toUpperCase() : value
+}
+
 function parseSimctlDevices(stdout: string): SimulatorDevice[] {
   const data = JSON.parse(stdout || '{}') as SimctlDeviceList
   const devices: SimulatorDevice[] = []
@@ -52,7 +51,10 @@ function parseSimctlDevices(stdout: string): SimulatorDevice[] {
   return devices
 }
 
-function mapSimctlError(error: ExecFileException, stderr?: string | Buffer): EmulatorError {
+export function mapSimctlError(
+  error: Pick<ExecFileException, 'message' | 'code'>,
+  stderr?: string | Buffer
+): EmulatorError {
   const raw = `${error.message}\n${stderr?.toString() ?? ''}`
   const lower = raw.toLowerCase()
   if (
@@ -93,22 +95,50 @@ export async function listSimulatorDevices(): Promise<SimulatorDevice[]> {
   })
 }
 
+function simulatorMatchRank(device: SimulatorDevice): number {
+  const available = device.isAvailable !== false ? 4 : 0
+  const state = device.state === 'Booted' ? 2 : device.state === 'Booting' ? 1 : 0
+  return available + state
+}
+
+/** Pick the best simulator match, preferring available and booted devices over stale runtimes. */
+export function selectSimulatorDevice(
+  devices: readonly SimulatorDevice[],
+  deviceOrName: string
+): SimulatorDevice | undefined {
+  const byUdid = devices.find((device) => device.udid === deviceOrName)
+  if (byUdid) {
+    return byUdid
+  }
+  const needle = deviceOrName.toLowerCase()
+  // An exact name wins so `iPhone 17` cannot resolve to an earlier `iPhone 17e`.
+  const exact = devices.filter((device) => device.name.toLowerCase() === needle)
+  const candidates =
+    exact.length > 0
+      ? exact
+      : devices.filter((device) => device.name.toLowerCase().includes(needle))
+  let best: SimulatorDevice | undefined
+  let bestRank = -1
+  for (const candidate of candidates) {
+    const rank = simulatorMatchRank(candidate)
+    if (rank > bestRank) {
+      best = candidate
+      bestRank = rank
+    }
+  }
+  return best
+}
+
 export async function resolveSimulatorUdid(
   deviceOrName: string,
   serveSimExecutable: ServeSimExecutable
 ): Promise<string> {
   if (UDID_RE.test(deviceOrName)) {
-    return deviceOrName
+    return normalizeSimulatorUdid(deviceOrName)
   }
   try {
     const devices = await listSimulatorDevices()
-    const needle = deviceOrName.toLowerCase()
-    // An exact name wins so `iPhone 17` cannot resolve to an earlier `iPhone 17e`.
-    const match =
-      devices.find((device) => device.name.toLowerCase() === needle) ??
-      devices.find(
-        (device) => device.name.toLowerCase().includes(needle) || device.udid === deviceOrName
-      )
+    const match = selectSimulatorDevice(devices, deviceOrName)
     if (match) {
       return match.udid
     }

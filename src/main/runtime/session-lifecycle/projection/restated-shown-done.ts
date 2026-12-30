@@ -1,9 +1,9 @@
-import { agentStatusAuthorityObservedAt } from '../../../../shared/agent-status/contracts/agent-status-freshness'
+import { agentStatusAuthorityObservedAt } from '#shared/agent-status/contracts/agent-status-freshness'
 import {
   pickHostTurnEnd,
   type HostTurnEndFacts
-} from '../../../../shared/agent-status/contracts/agent-status-types'
-import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
+} from '#shared/agent-status/contracts/agent-status-types'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import type { RuntimeAgentRowSnapshot } from '../../workspaces/process-listing/runtime-hook-agent-row-selection'
 import type { HookLiveAgentRow } from '../../workspaces/process-listing/hook-live-agent-row'
 
@@ -16,6 +16,7 @@ export function restatedShownDone(
       stateStartedAt: number
       turnCompletedAt?: number
       sessionBoundary?: true
+      hasEarlierTurns?: true
     })
   | null {
   const payload = segment && 'payload' in segment ? segment.payload : segment
@@ -35,6 +36,7 @@ export function restatedShownDone(
     stateStartedAt: segment.stateStartedAt,
     ...pickHostTurnEnd(segment),
     ...(payload.turnCompletedAt !== undefined ? { turnCompletedAt: payload.turnCompletedAt } : {}),
-    ...(payload.sessionBoundary === true ? { sessionBoundary: true } : {})
+    ...(payload.sessionBoundary === true ? { sessionBoundary: true } : {}),
+    ...(payload.hasEarlierTurns ? { hasEarlierTurns: true } : {})
   }
 }

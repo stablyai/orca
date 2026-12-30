@@ -119,7 +119,9 @@ export function migrateWorktreeIdentity(
   /** Two spellings of one checkout: fold the destination's session rows in rather than overwrite. */
   mergeDestination = false,
   /** Restrict session partition migration to this host so same-id host twins stay isolated. */
-  hostId?: ExecutionHostId
+  hostId?: ExecutionHostId,
+  /** Applied to each session before the merge, so rows of one file or folder compare equal. */
+  prepareSession: (session: WorkspaceSessionState) => WorkspaceSessionState = (session) => session
 ): boolean {
   if (oldWorktreeId === newWorktreeId) {
     return false
@@ -208,7 +210,8 @@ export function migrateWorktreeIdentity(
   }
 
   // Publish replacements: rollback of an in-flight session write keeps the previous objects.
-  const migrateSession = (session: WorkspaceSessionState): WorkspaceSessionState | null => {
+  const migrateSession = (saved: WorkspaceSessionState): WorkspaceSessionState | null => {
+    const session = prepareSession(saved)
     const preserveFocus = Boolean(
       hostId &&
       session.activeWorkspaceExecutionHostId &&
@@ -220,7 +223,9 @@ export function migrateWorktreeIdentity(
     return (
       migrateWorkspaceSessionWorktreeIdentity(folded ?? session, oldWorktreeId, newWorktreeId, {
         preserveFocus
-      }) ?? folded
+      }) ??
+      folded ??
+      (session === saved ? null : session)
     )
   }
   const ownedPartitionHosts = hostId

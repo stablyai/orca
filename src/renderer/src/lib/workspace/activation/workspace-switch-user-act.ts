@@ -1,6 +1,8 @@
+import { isAutomaticWorkspaceOpen } from './automatic-workspace-open'
+
 /**
  * The user's own switches to a workspace (opening it, picking one of its tabs) in this window. Only
- * these may wake or start a stopped WSL distro (E9); launch restore, a reload, remounts and Orca's own
+ * these may wake or start a stopped WSL distro; launch restore, a reload, remounts and Orca's own
  * `setActiveWorktree` never note one. Keys are store worktree ids (`folder:<id>` for folders).
  */
 const MAX_TRACKED_WORKSPACES = 256
@@ -37,19 +39,14 @@ export function noteUserWorkspaceSwitch(workspaceKey: string | null | undefined)
   }
 }
 
-/** Wall-clock time of the user's last switch to the workspace, if any. */
-export function lastUserWorkspaceSwitchAt(workspaceKey: string): number | undefined {
-  return switchesByWorkspace.get(workspaceKey)?.at
-}
-
 /** How recent a switch must be for the mounts it causes to count as that switch (`withinMs`). */
-export const WORKSPACE_SWITCH_MOUNT_WINDOW_MS = 10_000
+const WORKSPACE_SWITCH_MOUNT_WINDOW_MS = 10_000
 
 /**
  * True once per noted switch for each consumer; a remount or re-render with no new switch is false.
  * `withinMs` also requires the switch to be that recent (the mounts a switch itself causes).
  */
-export function takeWorkspaceSwitchWake(
+function takeWorkspaceSwitchWake(
   workspaceKey: string,
   consumer: string,
   options: { withinMs?: number } = {}
@@ -76,4 +73,22 @@ export function takeRecentWorkspaceSwitchWake(workspaceKey: string, consumer: st
   return takeWorkspaceSwitchWake(workspaceKey, consumer, {
     withinMs: WORKSPACE_SWITCH_MOUNT_WINDOW_MS
   })
+}
+
+const filePickKey = (fileId: string): string => `file:${fileId}`
+
+/** Notes that the user opened this file or picked its tab here; a restored tab never gets one. */
+export function noteUserFilePick(fileId: string): void {
+  // The open focuses the tab it shows, but the user picked neither.
+  if (!isAutomaticWorkspaceOpen()) {
+    noteUserWorkspaceSwitch(filePickKey(fileId))
+  }
+}
+
+/** True once per pick of the file, or of its workspace: only that load may start a stopped distro. */
+export function takeRecentFilePickWake(fileId: string, workspaceKey: string | undefined): boolean {
+  const picked = takeRecentWorkspaceSwitchWake(filePickKey(fileId), 'editor')
+  const switched =
+    workspaceKey !== undefined && takeRecentWorkspaceSwitchWake(workspaceKey, `editor:${fileId}`)
+  return picked || switched
 }

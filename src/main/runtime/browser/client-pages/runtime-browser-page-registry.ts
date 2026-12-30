@@ -1,5 +1,7 @@
-import { redactBrowserMetadata } from '../../../../shared/browser/browser-metadata-redaction'
-import { redactExtensionClientPageMetadata } from '../../../../shared/browser/client-hosting/browser-client-page-metadata-protocol'
+import type { RuntimeKey } from '../../construction/runtime-key'
+import { RuntimeBrowserPageLists } from './runtime-browser-page-lists'
+import { redactBrowserMetadata } from '#shared/browser/browser-metadata-redaction'
+import { redactExtensionClientPageMetadata } from '#shared/browser/client-hosting/browser-client-page-metadata-protocol'
 import {
   tabListOfPty,
   toWireWorkspaceId,
@@ -8,7 +10,7 @@ import {
 import {
   sameRuntimeBrowserPlacement,
   type RuntimeBrowserClientPlacement
-} from '../../../../shared/browser/client-hosting/runtime-browser-placement'
+} from '#shared/browser/client-hosting/runtime-browser-placement'
 import type { TeammateTabListKey } from '../../../bots/team-share/teammate-rules'
 import type {
   RuntimeBrowserClientPage,
@@ -29,6 +31,7 @@ export type { RuntimeBrowserClientPage } from './runtime-browser-client-page'
 
 export class RuntimeBrowserPageRegistry {
   private readonly pages = new Map<string, RuntimeBrowserClientPage>()
+  private readonly lists = new RuntimeBrowserPageLists(this.pages)
   private globalActivePageId: string | null = null
   // A person's pick per workspace, waiting for the agent's page to go idle.
   private readonly heldPersonPicks = new Map<string, string>()
@@ -99,6 +102,7 @@ export class RuntimeBrowserPageRegistry {
       metadataRevision: input.metadataRevision ?? 0
     })
     this.pages.set(page.browserPageId, page)
+    this.lists.add(page)
     if (held) {
       this.heldPersonPicks.set(page.workspaceId, page.browserPageId)
     } else if (active && picker !== undefined) {
@@ -181,13 +185,14 @@ export class RuntimeBrowserPageRegistry {
   }
 
   private personPickWaitsIn(workspaceId: string, pickedPageId: string): boolean {
-    const routed = [...this.pages.values()].find(
-      (page) => page.workspaceId === workspaceId && page.active
-    )
+    const routed = this.lists.read(workspaceId).find((page) => page.active)
     return personPickWaits(routed?.browserPageId ?? null, pickedPageId, this.agentUse.isUsing)
   }
 
   private applyHeldPersonPicks(workspaceId?: string): void {
+    if (workspaceId !== undefined && !this.heldPersonPicks.has(workspaceId)) {
+      return
+    }
     for (const [heldWorkspaceId, browserPageId] of this.heldPersonPicks) {
       if (
         (workspaceId === undefined || heldWorkspaceId === workspaceId) &&
@@ -210,6 +215,7 @@ export class RuntimeBrowserPageRegistry {
       return false
     }
     this.pages.delete(browserPageId)
+    this.lists.remove(current)
     this.agentUse.forget(browserPageId)
     if (this.heldPersonPicks.get(current.workspaceId) === browserPageId) {
       this.heldPersonPicks.delete(current.workspaceId)
@@ -271,11 +277,10 @@ export class RuntimeBrowserPageRegistry {
    *  (persistence, retirement, a desktop's reconnect inventory), never to list or act for a caller. */
   everyPage(workspaceId?: string): readonly RuntimeBrowserClientPage[] {
     this.applyHeldPersonPicks(workspaceId)
-    const pages = [...this.pages.values()]
     if (workspaceId !== undefined) {
-      return pages.filter((page) => page.workspaceId === workspaceId)
+      return this.lists.read(workspaceId)
     }
-    return pages.map((page) => {
+    return [...this.pages.values()].map((page) => {
       const active = page.browserPageId === this.globalActivePageId
       return page.active === active
         ? page
@@ -324,10 +329,9 @@ export class RuntimeBrowserPageRegistry {
   }
 }
 
-/** Key by runtime object identity only; host types need no common member and this module reads no runtime state. */
-const registries = new WeakMap<WeakKey, RuntimeBrowserPageRegistry>()
+const registries = new WeakMap<RuntimeKey, RuntimeBrowserPageRegistry>()
 
-export function getRuntimeBrowserPageRegistry(runtime: WeakKey): RuntimeBrowserPageRegistry {
+export function getRuntimeBrowserPageRegistry(runtime: RuntimeKey): RuntimeBrowserPageRegistry {
   let registry = registries.get(runtime)
   if (!registry) {
     registry = new RuntimeBrowserPageRegistry()

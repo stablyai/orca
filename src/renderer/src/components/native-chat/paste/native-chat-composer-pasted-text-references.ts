@@ -1,18 +1,18 @@
-import { currentDraftScope } from '../drafts/native-chat-launch-draft-source'
+import { currentDraftScope } from '@/store/native-chat/drafts/native-chat-launch-draft-source'
 import { translate } from '@/i18n/i18n'
 import { formatNativeChatFileReference } from '../../../../../shared/native-chat/input/composer/agent-image-paste'
 import {
   readNativeChatComposerDraft,
   updateNativeChatComposerDraft
-} from '../drafts/native-chat-composer-draft-store'
-import { notifyScope } from '../drafts/native-chat-composer-draft-memory'
+} from '@/store/native-chat/drafts/native-chat-composer-draft-store'
+import { notifyScope } from '@/store/native-chat/drafts/native-chat-composer-draft-memory'
 import {
   NATIVE_CHAT_PASTED_TEXT_TOKEN,
   nativeChatPastedTextOperations as operations,
   nativeChatPastedTextId,
   nativeChatPastedTextToken,
   nativeChatPasteNotSavedNotice
-} from './native-chat-pasted-text-reference'
+} from '@/store/native-chat/drafts/native-chat-pasted-text-reference'
 
 export function nativeChatPastedTextState(scope: string, token: string): string | null {
   const id = nativeChatPastedTextId(token)

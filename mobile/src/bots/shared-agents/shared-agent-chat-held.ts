@@ -2,11 +2,11 @@
 // ones only its held messages name, each chat's latest held word, and a chat's held messages as sent
 // rows until its host's own rows replace them.
 import { agentJournalSubmissionKey } from '../../../../src/shared/agent-session/journal/agent-session-journal-item-key'
-import type { BotChatTreeChat } from '../../../../src/shared/bots/bot-chat-tree'
+import type { BotChatTreeChat } from '../../../../src/shared/bots/chat-tree/bot-chat-tree'
 import {
   isSharedBotNewChatId,
   type SharedBotHeldView
-} from '../../../../src/shared/bots/shared-bot-hosts'
+} from '../../../../src/shared/bots/shared-with-me/shared-bot-hosts'
 import type { MobileNativeChatInputLockReason } from '../../session/native-chat/MobileNativeChatView'
 import type { MobileNativeChatPendingItem } from '../../session/native-chat/transcript/projection/mobile-native-chat-render-data'
 

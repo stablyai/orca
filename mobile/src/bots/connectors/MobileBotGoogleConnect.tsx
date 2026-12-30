@@ -9,6 +9,7 @@ import {
   botOtherAskers,
   googleWhoCanAskWarning
 } from '../../../../src/shared/google/google-who-can-ask-warning'
+import { googleSetupAwaitsKey } from '../../../../src/shared/google/google-setup-run'
 import { googleBotConnectState } from '../../../../src/shared/google/google-bot-connect-state'
 import { MobileStateView } from '../../components/feedback/MobileStateView'
 import { ListRow } from '../../components/list/ListGroup'
@@ -23,7 +24,7 @@ import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { RpcRefusedError } from '../../transport/rpc/rpc-refused-error'
 import { hostCopyDataCode } from '../../../../src/shared/host-copy/host-copy-error'
 import { hostCopyCodeText } from '../../session/native-chat/host-copy-text'
-import type { PhoneBot } from '../host-bots-operations'
+import type { PhoneBot } from '../core/host-bots-operations'
 import {
   googleBotSet,
   googleClientImport,
@@ -100,18 +101,18 @@ export function MobileBotGoogleConnect(props: {
     }
     setBusy(true)
     void (async () => {
-      googleSetupStart.interpret(
+      const { run } = googleSetupStart.interpret(
         await googleSetupStart.request(
           client,
           { botId: bot.id, from: 'add-connector' },
           { failWhenDisconnected: true }
         )
       )
-      if (signIn) {
+      if (signIn && googleSetupAwaitsKey(run)) {
         googleSetupAnswer.interpret(
           await googleSetupAnswer.request(
             client,
-            { botId: bot.id, card: 'path', values: ['import'] },
+            { botId: bot.id, card: 'path', values: ['import'], runId: run.id },
             { failWhenDisconnected: true }
           )
         )

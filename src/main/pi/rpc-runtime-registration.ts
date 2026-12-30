@@ -28,14 +28,12 @@ function createPiRpcAdapter(context: StructuredAgentAdapterContext): StructuredA
         piRpcLaunchPart({
           logger: deps.logger,
           dataDirectory: deps.stateDirectory,
-          managedExtensionsEnabled: deps.piManagedExtensionsEnabled
+          extensionPolicy: deps.piExtensionPolicy
         })
       ),
     ...(deps.openPiConnection ? { openConnection: deps.openPiConnection } : {}),
     ...(deps.readProcessStartTime ? { readProcessStartTime: deps.readProcessStartTime } : {}),
-    ...(deps.piManagedExtensionsEnabled
-      ? { managedExtensionsEnabled: deps.piManagedExtensionsEnabled }
-      : {}),
+    managedExtensionsEnabled: () => deps.piExtensionPolicy?.().managed === true,
     ...(deps.nativeChatBackgroundCompaction
       ? {
           backgroundCompaction: deps.nativeChatBackgroundCompaction,
@@ -59,6 +57,10 @@ function createPiRpcAdapter(context: StructuredAgentAdapterContext): StructuredA
       refreshEnvironmentAfterMiss: context.environment.refreshAfterMissingProgram,
       ...(deps.resolveAgentCommandSettings
         ? { resolveCommandSettings: deps.resolveAgentCommandSettings }
+        : {}),
+      ...(deps.resolveSessionOwnSkills ? { resolveOwnSkills: deps.resolveSessionOwnSkills } : {}),
+      ...(deps.prepareSessionLinkedSkills
+        ? { resolveLinkedSkills: deps.prepareSessionLinkedSkills }
         : {})
     }),
     onLifecycle: context.deliverLifecycle,

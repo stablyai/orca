@@ -1,10 +1,10 @@
-import type { JournalSubmissionLinkFacts } from '../journal-input-facts-storage'
-import type { JournalInputIndexStorage } from '../journal-index-storage'
-import { memoryJournalInputIndexStorage } from '../journal-memory-input-index-storage'
-import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import type { JournalSubmissionLinkFacts } from './journal-input-facts-storage'
+import type { JournalInputIndexStorage } from './journal-index-storage'
+import { memoryJournalInputIndexStorage } from '../in-memory/journal-memory-input-index-storage'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import { journalInputSourceFamily, journalInputSourceSequence } from './journal-input-source'
 import type { JournalReducerState } from '../projection/journal-reducer'
-import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalSubmission } from '#shared/agent-session/journal/agent-session-journal-types'
 
 /** Reverse links derive from submission rows and share the reducer lifetime. */
 export class JournalSubmissionLinks {

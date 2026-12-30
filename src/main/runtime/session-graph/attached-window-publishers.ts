@@ -170,7 +170,7 @@ export class AttachedWindowPublishers {
     pending.add(worktreeId)
   }
 
-  consumePendingMobileResync(
+  private consumePendingMobileResync(
     windowId: number,
     incomingWorktrees: ReadonlySet<string> | null,
     isStillStored: (worktreeId: string) => boolean,
@@ -186,6 +186,27 @@ export class AttachedWindowPublishers {
         into.add(worktreeId)
       }
     }
+  }
+
+  consumeWindowMobileResync(
+    windowId: number,
+    mobileSessionTabs: RuntimeSyncWindowGraph['mobileSessionTabs'],
+    stored: { has(worktreeId: string): boolean },
+    into: Set<string>
+  ): void {
+    if (windowId === HEADLESS_RUNTIME_WINDOW_ID) {
+      return
+    }
+    const incomingWorktrees =
+      mobileSessionTabs !== undefined
+        ? new Set(mobileSessionTabs.map((snapshot) => snapshot.worktree))
+        : null
+    this.consumePendingMobileResync(
+      windowId,
+      incomingWorktrees,
+      (worktreeId) => stored.has(worktreeId),
+      into
+    )
   }
 
   isCurrentPublisher(windowId: number, rendererGeneration: string): boolean {

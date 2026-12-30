@@ -8,15 +8,17 @@ import type { AppState } from '@/store/types'
 import {
   parseRoutableExecutionHostId,
   type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   isRuntimeHostContactRevoked,
   lastVerifiedRuntimeStatus,
   type RuntimeEnvironmentStatus
-} from '../../../shared/remote-runtime/host-status/runtime-host-status'
-import { normalizeMachineName } from '../../../shared/remote-runtime/host-metadata/machine-name'
-import type { RuntimeStatus } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { relayedWslHostOf } from '../../../shared/remote-runtime/relay/relayed-wsl-hosts'
+} from '#shared/remote-runtime/host-status/runtime-host-status'
+import type { Bot } from '#shared/bot-types'
+import { BOTS_SHARE_CONNECTION_SET_CAPABILITY } from '#shared/bot-runtime-capabilities'
+import { normalizeMachineName } from '#shared/remote-runtime/host-metadata/machine-name'
+import type { RuntimeStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import { relayedWslHostOf } from '#shared/remote-runtime/relay/relayed-wsl-hosts'
 import {
   botHostHasCapability,
   pairedBotHostStatus,
@@ -102,6 +104,12 @@ export function useBotHostHas(hostId: ExecutionHostId, capability: string): bool
       lastVerifiedRuntimeStatus(entry)?.capabilities?.includes(capability) === true
   )
   return parseRoutableExecutionHostId(hostId)?.kind === 'local' || has
+}
+
+/** Whether this window may take the bot off one place: its owner may, a teammate on a host with the call. */
+export function useMaySetBotConnection(bot: Pick<Bot, 'hostId' | 'shareViewer'>): boolean {
+  const has = useBotHostHas(bot.hostId, BOTS_SHARE_CONNECTION_SET_CAPABILITY)
+  return !bot.shareViewer || has
 }
 
 const selectPinRule = (entry: RuntimeEnvironmentStatus | undefined): BotPinRule =>

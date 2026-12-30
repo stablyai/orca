@@ -1,17 +1,15 @@
-import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
-import { parseAppSshPtyId } from '../../../shared/remote-runtime/ssh/ssh-pty-id'
-import { getPtyExecutionHost } from '../../../shared/terminal/pty/lifecycle/terminal-execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { parseAppSshPtyId } from '#shared/remote-runtime/ssh/ssh-pty-id'
+import { getPtyExecutionHost } from '#shared/terminal/pty/lifecycle/terminal-execution-host'
 import {
   executionHostOfPartition,
   type WorkspaceSessionPartitionId
-} from '../../../shared/workspace-session/teammate-homes-session-partition'
+} from '#shared/workspace-session/teammate-homes-session-partition'
 import { hasLiveOrUnprovenDaemonInDir } from '../../daemon/endpoint/publication/daemon-live-endpoint-scan'
 import { getDaemonRuntimeDirPath } from '../../daemon/launch/daemon-launch-paths'
 import { relayRuntimeDirFor } from '../../daemon/provider-relay/lazy-relay-daemon-host'
 import { hasPendingElevatedTerminalRestart } from '../../windows/windows-terminal-restart-request'
 import type { Store } from '../../persistence/loading-store/store'
-
-export { hasLiveOrUnprovenDaemonInDir }
 
 function isLazyRelayPlatform(): boolean {
   return process.platform === 'darwin' || process.platform === 'linux'

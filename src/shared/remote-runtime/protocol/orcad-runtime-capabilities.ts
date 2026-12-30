@@ -9,6 +9,10 @@ export const ORCAD_MIGRATION_CATALOG_RUNTIME_CAPABILITY = 'orcad.migration-catal
 export const ORCAD_MIGRATION_CATALOG_ABORT_BY_REFERENCE_RUNTIME_CAPABILITY =
   'orcad.migration-catalog-abort-by-reference.v1' as const
 
+// Advertised by WSL hosts that take a workspace's tabs after its move. A desktop keeps them until then.
+export const ORCAD_MIGRATION_STAYED_TABS_RUNTIME_CAPABILITY =
+  'orcad.migration-stayed-tabs.v1' as const
+
 // Gate each non-SSH source kind: older destinations strip source.kind and could misread WSL as SSH.
 // Advertise local-wsl only once the destination parses that discriminator.
 export const ORCAD_MIGRATION_LOCAL_WSL_SOURCE_RUNTIME_CAPABILITY =
@@ -27,6 +31,9 @@ export const HOST_CHAT_AUTO_NAME_SETTING_RUNTIME_CAPABILITY =
 // settings.update accepts antigravityChatNaming, so a WSL host's Antigravity naming follows the desktop switch.
 export const HOST_ANTIGRAVITY_CHAT_NAMING_SETTING_RUNTIME_CAPABILITY =
   'settings.antigravity-chat-naming.v1' as const
+
+// settings.update accepts chatNaming (conversationName recipe/model/custom command), so remote & WSL hosts configure chat naming (#72122).
+export const HOST_CHAT_NAMING_RECIPE_SETTING_RUNTIME_CAPABILITY = 'settings.chat-naming.v1' as const
 
 // Older orcads reject --reclaim-stale-lock; without this capability offer manual instructions.
 export const ORCAD_STALE_LOCK_RECLAIM_RUNTIME_CAPABILITY = 'orcad.stale-lock-reclaim.v1' as const
@@ -68,6 +75,7 @@ export const ORCAD_RUNTIME_CAPABILITIES = [
   HOST_ACCOUNT_LAUNCH_ENV_RUNTIME_CAPABILITY,
   HOST_CHAT_AUTO_NAME_SETTING_RUNTIME_CAPABILITY,
   HOST_ANTIGRAVITY_CHAT_NAMING_SETTING_RUNTIME_CAPABILITY,
+  HOST_CHAT_NAMING_RECIPE_SETTING_RUNTIME_CAPABILITY,
   ORCAD_PEER_DESKTOPS_RUNTIME_CAPABILITY,
   ORCAD_IDLE_PASSIVE_CLIENTS_RUNTIME_CAPABILITY,
   ORCAD_IDLE_PASSIVE_CONTROL_RUNTIME_CAPABILITY

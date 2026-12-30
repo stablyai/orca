@@ -1,5 +1,8 @@
 // Single-poller-per-token getUpdates long-polling manager with persisted offset and conflict/auth halts.
 import type { TelegramPollState } from '../../shared/connector-bot-telegram-contract'
+import { errorMessage } from '../../shared/errors/error-message'
+import { abortableDelay } from './telegram-abortable-delay'
+import { ALBUM_POLL_MS, foldTelegramAlbums, type TelegramAlbumWaits } from './telegram-albums'
 import {
   redactTelegramTokenFromText,
   TelegramApiError,
@@ -161,6 +164,9 @@ export class TelegramPollerManager {
     let attempt = 0
     let consecutiveFailures = 0
     let hasConnected = false
+    let albumWaits: TelegramAlbumWaits = new Map()
+    // Telegram repeats these while an open album holds the offset below them.
+    const handled = new Set<number>()
     try {
       while (!entry.controller.signal.aborted) {
         try {
@@ -183,8 +189,16 @@ export class TelegramPollerManager {
           if (entry.state !== 'connected') {
             this.transition(entry, 'connected', 'poll_ok')
           }
+          this.stateStore.followIdRestart(
+            entry.target.telegramBotId,
+            updates.map((u) => u.update_id)
+          )
           let retry = false
-          for (const update of updates) {
+          const fresh = updates.filter((u) => !handled.has(u.update_id))
+          const { ready, open, waits } = foldTelegramAlbums(fresh, albumWaits)
+          albumWaits = waits
+          let acknowledged = 0
+          for (const update of ready) {
             if (entry.controller.signal.aborted) {
               break
             }
@@ -194,9 +208,7 @@ export class TelegramPollerManager {
               if (entry.controller.signal.aborted) {
                 break
               }
-              entry.lastError = redactTelegramTokenFromText(
-                handlerError instanceof Error ? handlerError.message : String(handlerError)
-              )
+              entry.lastError = redactTelegramTokenFromText(errorMessage(handlerError))
               const count = entry.failed?.id === update.update_id ? entry.failed.count + 1 : 1
               entry.failed = { id: update.update_id, count }
               // Retried a few times, then skipped so one bad update cannot stall the bot.
@@ -209,10 +221,27 @@ export class TelegramPollerManager {
             if (entry.controller.signal.aborted) {
               break
             }
-            await this.stateStore.setOffset(entry.target.telegramBotId, update.update_id + 1)
+            const ids = open.get(update.update_id) ?? [update.update_id]
+            ids.forEach((id) => handled.add(id))
+            open.delete(update.update_id)
+            // A folded album can have a higher ID than a waiting follow-up. Confirm only the handled prefix.
+            const before = acknowledged
+            while (acknowledged < updates.length && handled.has(updates[acknowledged]!.update_id)) {
+              acknowledged += 1
+            }
+            if (acknowledged > before) {
+              await this.stateStore.setOffset(
+                entry.target.telegramBotId,
+                updates[acknowledged - 1]!.update_id + 1
+              )
+            }
           }
-          if (retry) {
-            await abortableDelay(this.baseBackoffMs, entry.controller.signal)
+          if (open.size === 0 && !retry) {
+            handled.clear()
+          }
+          if (retry || open.size > 0) {
+            const pauseMs = retry ? this.baseBackoffMs : ALBUM_POLL_MS
+            await abortableDelay(pauseMs, entry.controller.signal)
           }
         } catch (error) {
           if (entry.controller.signal.aborted) {
@@ -243,9 +272,7 @@ export class TelegramPollerManager {
             }
             entry.lastError = error.description
           } else {
-            entry.lastError = redactTelegramTokenFromText(
-              error instanceof Error ? error.message : String(error)
-            )
+            entry.lastError = redactTelegramTokenFromText(errorMessage(error))
           }
           attempt += 1
           consecutiveFailures += 1
@@ -303,21 +330,4 @@ export class TelegramPollerManager {
       entry.apiErrors.splice(0, entry.apiErrors.length - MAX_DIAGNOSTIC_HISTORY)
     }
   }
-}
-
-function abortableDelay(ms: number, signal: AbortSignal): Promise<void> {
-  if (signal.aborted) {
-    return Promise.resolve()
-  }
-  return new Promise<void>((resolve) => {
-    const timer = setTimeout(() => {
-      signal.removeEventListener('abort', onAbort)
-      resolve()
-    }, ms)
-    const onAbort = () => {
-      clearTimeout(timer)
-      resolve()
-    }
-    signal.addEventListener('abort', onAbort, { once: true })
-  })
 }

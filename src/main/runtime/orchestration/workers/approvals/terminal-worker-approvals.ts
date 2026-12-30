@@ -4,7 +4,7 @@ import type { AgentPaneChange } from '../../../../agent-hooks/observations/agent
 import type {
   ClaudePermissionHold,
   ClaudePermissionHolds
-} from '../../../../agent-hooks/server/claude-permission-hook-hold'
+} from '../../../../agent-hooks/server/claude/claude-permission-hook-hold'
 import type { AgentHookEventPayload } from '../../../../../shared/agent-hook-listener/listener-event'
 import type {
   WorkerApprovalAnswerDecision,

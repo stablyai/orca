@@ -1,11 +1,11 @@
 import { z } from 'zod'
-import { isPluginDeclarativeImagePath } from '../../../../shared/plugins/declarative/plugin-declarative-content-props'
+import { isPluginDeclarativeImagePath } from '#shared/plugins/declarative/plugin-declarative-content-props'
 import {
   PLUGIN_IMAGE_MIME,
   readPluginImageHeader
-} from '../../../../shared/plugins/images/plugin-image-format'
+} from '#shared/plugins/images/plugin-image-format'
 import { readContainedPluginArtifactBytes } from '../../artifacts/plugin-contained-artifact'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 
 /** One `Image` (or Markdown image) file; larger images belong in the plugin's own HTML panels. */
 export const PLUGIN_PANEL_IMAGE_MAX_BYTES = 8 * 1024 * 1024

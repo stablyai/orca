@@ -1,12 +1,20 @@
+import {
+  dshTodoInput,
+  isDshTaskItem
+} from '#shared/agent-session/journal/agent-session-journal-task-list'
 // Send bounded tool/diff heads with shortened markers; agentSession.item retrieves full stored content.
 // Shorten other oversized content visibly while retaining row identity and full-content access.
 
+import { normalizeToolInput } from '#shared/native-chat/tools/native-chat-tool-summary'
+import { isPlainRecord } from '#shared/validation/plain-record'
 import type {
   AgentJournalBoundedPayload,
   AgentJournalItemBody,
-  AgentJournalRenderItem
-} from '../../../../../shared/agent-session/journal/agent-session-journal-types'
+  AgentJournalRenderItem,
+  AgentJournalToolCallItem
+} from '#shared/agent-session/journal/agent-session-journal-types'
 import {
+  boundPayload,
   boundToolInput,
   JOURNAL_RUNNING_PREVIEW_LIMITS,
   utf8Head
@@ -49,6 +57,20 @@ function wireBody(body: AgentJournalItemBody): AgentJournalItemBody {
   return body
 }
 
+// Older phones only show a saved image without a read path when it is filed as output.
+export function savedImagesForShortenedInput(
+  body: AgentJournalToolCallItem,
+  input: unknown
+): Pick<AgentJournalToolCallItem, 'readImagePaths' | 'outputImagePaths'> | undefined {
+  if (input === body.input || !body.readImagePaths?.length || body.outputImagePaths?.length) {
+    return undefined
+  }
+  const args = normalizeToolInput(input)
+  return isPlainRecord(args) && args.target_file === ''
+    ? { readImagePaths: undefined, outputImagePaths: body.readImagePaths }
+    : undefined
+}
+
 /** Shorten visibly to fit; null means the page must use an oversized-item marker. */
 export function shortenedAgentJournalItem(
   item: AgentJournalRenderItem,
@@ -58,13 +80,85 @@ export function shortenedAgentJournalItem(
   if (bytes <= maxBytes) {
     return item
   }
+  if (item.body.kind === 'tool-call' && item.body.editPatch) {
+    // Shorten the rest around it: a clipped row would show as the file's own text.
+    const { editPatch, ...rest } = item.body
+    const bare = { ...item, body: rest }
+    const fitted = shortenedAgentJournalItem(bare, maxBytes - (bytes - jsonBytes(bare)))
+    return fitted?.body.kind === 'tool-call'
+      ? { ...fitted, body: { ...fitted.body, editPatch } }
+      : null
+  }
   const budget = maxBytes - (jsonBytes({ ...item, body: null, shortened: true }) - jsonBytes(null))
-  let body = shortenJsonStringsToFit(item.body, budget)
-  if (body === null && item.body.kind === 'tool-call') {
+  let source = item.body
+  let invalidTask = false
+  // The first wire limit precedes the smaller phone limit.
+  if (
+    source.kind === 'tool-call' &&
+    !source.taskInputShortened &&
+    isDshTaskItem(item.itemId, source.name)
+  ) {
+    const input = dshTodoInput(source.input)
+    if (input) {
+      source = { ...source, input, taskInputShortened: true }
+    } else {
+      invalidTask = true
+    }
+  }
+  let body = shortenJsonStringsToFit(source, budget)
+  if (
+    invalidTask &&
+    source.kind === 'tool-call' &&
+    body?.kind === 'tool-call' &&
+    dshTodoInput(body.input)
+  ) {
+    const input = boundPayload(JSON.stringify(source.input), JOURNAL_RUNNING_PREVIEW_LIMITS)
+    body = shortenJsonStringsToFit({ ...source, input }, budget)
+  }
+  // Fitting can shorten only the output, keeping every task label intact.
+  if (
+    source !== item.body &&
+    source.kind === 'tool-call' &&
+    body?.kind === 'tool-call' &&
+    body.input === source.input
+  ) {
+    const { taskInputShortened: _marker, ...whole } = body
+    body = whole
+  }
+  if (body === null && source.kind === 'tool-call') {
     body = shortenJsonStringsToFit(
-      { ...item.body, input: boundToolInput(item.body.input, JOURNAL_RUNNING_PREVIEW_LIMITS) },
+      { ...source, input: boundToolInput(source.input, JOURNAL_RUNNING_PREVIEW_LIMITS) },
       budget
     )
+  }
+  // A shortened target would link to a different file.
+  if (
+    body?.kind === 'tool-call' &&
+    item.body.kind === 'tool-call' &&
+    isPlainRecord(body.input) &&
+    isPlainRecord(item.body.input)
+  ) {
+    let input: Record<string, unknown> | undefined
+    for (const key of [
+      'file_path',
+      'filePath',
+      'path',
+      'notebook_path',
+      'target_file',
+      'target_directory'
+    ]) {
+      if (typeof body.input[key] === 'string' && body.input[key] !== item.body.input[key]) {
+        input ??= { ...body.input }
+        // Empty paths keep nullish lookup from promoting a different field into a live image read.
+        input[key] = key === 'target_directory' ? undefined : ''
+        if (key !== 'target_directory' && typeof input.target_file === 'string') {
+          input.target_file = ''
+        }
+      }
+    }
+    if (input) {
+      body = { ...body, input, ...savedImagesForShortenedInput(body, input) }
+    }
   }
   return body === null ? null : { ...item, body, shortened: true }
 }
@@ -83,7 +177,10 @@ export function rememberAgentJournalItemWireForm(
 }
 
 /** Keep JSON only for the caller persisting the wire form. */
-export function agentJournalItemForWireWithJson(item: AgentJournalRenderItem): {
+export function agentJournalItemForWireWithJson(
+  item: AgentJournalRenderItem,
+  storedBytes?: number
+): {
   form: HistoryItemForm
   json?: string
 } {
@@ -93,6 +190,9 @@ export function agentJournalItemForWireWithJson(item: AgentJournalRenderItem): {
   }
   const body = wireBody(item.body)
   const sent = body === item.body ? item : { ...item, body, shortened: true as const }
+  if (sent === item && storedBytes !== undefined && storedBytes <= CLIENT_ITEM_MAX_BYTES) {
+    return { form: rememberAgentJournalItemWireForm(item, storedBytes) }
+  }
   let json = JSON.stringify(sent)
   let bytes = Buffer.byteLength(json, 'utf8')
   const fitted = shortenedAgentJournalItem(sent, CLIENT_ITEM_MAX_BYTES, bytes) ?? sent

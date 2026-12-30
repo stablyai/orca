@@ -1,13 +1,15 @@
-import { useMemo, useState } from 'react'
+import { useContext, useMemo, useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import {
   NATIVE_CHAT_USER_MESSAGE_MAX_UNFOLDED_LINES,
   nativeChatUserMessageFolds
 } from '../../../../../../src/shared/native-chat/transcript/folding/native-chat-user-message-fold'
 import { chatStylesSheet } from '../../../../components/markdown/mobile-markdown-chat-ramp'
-import { spacing, typography, pressedStyle } from '../../../../theme/mobile-theme'
+import { spacing, pressedStyle } from '../../../../theme/mobile-theme'
+import { chatMetaType } from '../messages/mobile-native-chat-message-styles'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useNativeChatProseText } from '../../preferences/native-chat-text-settings'
+import { MobileNativeChatLeaveTailContext } from '../viewport/mobile-native-chat-leave-tail-context'
 import type { useMobileNativeChatFullMessage } from './MobileNativeChatFullContent'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 
@@ -32,6 +34,7 @@ export function MobileNativeChatUserMessageFold({
   const markdownStyles = useThemedStyles(chatStylesSheet)
   const styles = useThemedStyles(stylesThemedSheet)
   const t = useMobileTranslation()
+  const leaveTail = useContext(MobileNativeChatLeaveTailContext)
   const longText = useMemo(() => nativeChatUserMessageFolds(text), [text])
   const [height, setHeight] = useState<number | null>(null)
   const { textScale, lineSpacing } = useNativeChatProseText(fontScale, true)
@@ -55,6 +58,7 @@ export function MobileNativeChatUserMessageFold({
         <Pressable
           style={({ pressed }) => [styles.toggle, pressed && pressedStyle]}
           onPress={() => {
+            leaveTail?.(!open)
             onToggle()
             if (!open && recovery && recovery.load !== 'loading') {
               recovery.onPress()
@@ -64,7 +68,7 @@ export function MobileNativeChatUserMessageFold({
           accessibilityRole="button"
           accessibilityState={{ expanded: open }}
         >
-          <Text style={styles.toggleText}>
+          <Text style={[styles.toggleText, chatMetaType(fontScale)]}>
             {open
               ? t('chat.nativeChatUserMessageFold.showLess', 'Show less')
               : recovery?.load === 'failed'
@@ -85,7 +89,6 @@ const stylesThemedSheet = themedStyleSheet((colors) => ({
   },
   toggleText: {
     color: colors.chatForegroundStrong,
-    fontSize: typography.metaSize,
     fontWeight: '600'
   }
 }))

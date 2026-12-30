@@ -1,13 +1,13 @@
 // Which side began a linked chat's latest turn: its conversation, or someone in Orca.
-import { isNativeChatAgent } from '../../shared/agent-launch/permissions/agent-chat-permission-support'
+import { isNativeChatAgent } from '#shared/agent-launch/permissions/agent-chat-permission-support'
 import type {
   ExternalConversationLink,
   ExternalConversationTurnSource
-} from '../../shared/connectors/external-conversation-link'
+} from '#shared/connectors/external-conversation-link'
 import type { AgentPaneWorkspace } from '../agent-hooks/observations/agent-transition-detector'
 import type { AdmittedMessage } from '../native-chat/agent-session-wire/host/structured-agent-session-host-types'
 import type { ConversationChat } from './external-conversation-chat'
-import { conversationOwnsTurn } from './external-conversation-chat-turns'
+import { conversationOwnsTurn } from './external-conversation-turn-state'
 import { opensConversationReport } from './external-conversation-turn-opener'
 import { readLinks, type ExternalConversationLinkStore } from './external-conversation-links'
 import { writeLinkFact } from './external-conversation-link-writes'
@@ -15,8 +15,8 @@ import type { ConversationKey } from './external-conversation-types'
 
 type LastTurnDeps = {
   store: ExternalConversationLinkStore
-  onLinked?: () => void
-  chatHost?: () => ConversationChat | null
+  onLinked: () => void
+  chatHost: () => ConversationChat | null
 }
 
 /** The row names the thread only when the thread began the latest turn, as Slack hears it. */
@@ -27,7 +27,7 @@ export function recordLastTurn(
   workspace: AgentPaneWorkspace
 ): void {
   if (writeLinkFact(deps.store, key, { lastTurn }, workspace)) {
-    deps.onLinked?.()
+    deps.onLinked()
   }
 }
 
@@ -72,7 +72,7 @@ function syncAdmittedBotSwitch(
   if (body.origin !== 'connector' || link.bot?.kind !== 'bot' || !pending) {
     return
   }
-  const chat = deps.chatHost?.()
+  const chat = deps.chatHost()
   const record = chat?.deps.store.getRecord?.(sessionId)
   const fence = record?.providerSwitchedAtFence
   if (
@@ -106,7 +106,7 @@ function syncAdmittedBotSwitch(
           workspace
         )
       ) {
-        deps.onLinked?.()
+        deps.onLinked()
       }
     })
     .catch(() => undefined)

@@ -1,15 +1,16 @@
 import type {
   LinearCurrentIssueContextHints,
   LinearIssueRequest
-} from '../../../../shared/linear/agent-access'
+} from '#shared/linear/agent-access'
 import type {
   LinearIssueChildNode,
   LinearIssueContextResult
-} from '../../../../shared/linear/agent-result-types'
-import { extractLinearInlineMedia } from '../../../../shared/linear/inline-media'
-import { parseLinearIssueInput, type ParsedLinearIssueInput } from '../../../../shared/linear/links'
-import { isLinearUuid } from '../../../../shared/linear/uuid'
+} from '#shared/linear/agent-result-types'
+import { extractLinearInlineMedia } from '#shared/linear/inline-media'
+import { parseLinearIssueInput, type ParsedLinearIssueInput } from '#shared/linear/links'
+import { isLinearUuid } from '#shared/linear/uuid'
 import { resolveIssue, type ResolvedIssue } from './issue-context-resolution'
+import { assertResolvedIssueMatchesOrganization } from './workspace-selector-resolution'
 import type { CurrentIssueLink } from './worktree-current-issue'
 import { linearError } from './linear-access-errors'
 import { readOptionalIncludes } from './issue-context-sections'
@@ -49,14 +50,16 @@ export async function readLinearIssueContext(
     throw linearError('linear_issue_required', 'Pass an issue id or use --current.')
   }
 
+  const organizationUrlKey = parsed?.organizationUrlKey ?? currentLink?.organizationUrlKey
   const resolved = await resolveIssue(
     identifier,
     {
       workspaceId: request.workspaceId ?? currentLink?.workspaceId ?? undefined,
-      organizationUrlKey: parsed?.organizationUrlKey ?? currentLink?.organizationUrlKey
+      organizationUrlKey
     },
     signal
   )
+  assertResolvedIssueMatchesOrganization({ organizationUrlKey }, resolved.issue, resolved.workspace)
   return buildIssueContextResult(resolved, request, currentLink)
 }
 

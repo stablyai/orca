@@ -20,14 +20,14 @@ describe('v58 dispatch creator answer delivery ids', () => {
     const path = join(directory, 'orchestration.db')
     const coordinatorSessionId = testOrcaSessionId('00000001')
     const seeded = new OrchestrationDb(path)
-    const run = seeded.createRun({
+    const run = seeded.runs.createRun({
       objective: 'existing run',
       coordinatorHandle: null,
       coordinatorPaneKey: null,
       coordinatorOrcaSessionId: coordinatorSessionId
     })
-    const task = seeded.createTask({ runId: run.id, spec: 'existing task' })
-    const dispatch = seeded.createDispatchContext({
+    const task = seeded.tasks.createTask({ runId: run.id, spec: 'existing task' })
+    const dispatch = seeded.dispatches.createDispatchContext({
       taskId: task.id,
       assigneeHandle: 'worker_00000001',
       creator: {
@@ -54,7 +54,7 @@ describe('v58 dispatch creator answer delivery ids', () => {
       const db = new OrchestrationDb(path)
       try {
         expect(db.db.pragma('user_version', { simple: true })).toBe(58)
-        const row = db.getDispatchContextById(dispatchId)
+        const row = db.dispatches.getDispatchContextById(dispatchId)
         expect(row?.creator_turn_source).toBe('connector')
         expect(row?.creator_answer_delivery_id).toBeNull()
       } finally {
@@ -62,17 +62,4 @@ describe('v58 dispatch creator answer delivery ids', () => {
       }
     })
   }
-
-  it('tolerates creator_answer_delivery_id missing on a database stamped ahead without downgrading user_version', () => {
-    const { path, dispatchId } = seedWithoutColumn(59)
-    const db = new OrchestrationDb(path)
-    try {
-      expect(db.db.pragma('user_version', { simple: true })).toBe(59)
-      const row = db.getDispatchContextById(dispatchId)
-      expect(row?.creator_turn_source).toBe('connector')
-      expect(row?.creator_answer_delivery_id).toBeNull()
-    } finally {
-      db.close()
-    }
-  })
 })

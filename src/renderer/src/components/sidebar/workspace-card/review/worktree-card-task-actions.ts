@@ -1,6 +1,6 @@
 import type { MouseEvent } from 'react'
-import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
+import { copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
 
 /** Row-menu actions for the card's own issue or task; each one dismisses the hovercard. */
 export type WorktreeCardTaskActionHandlers = {
@@ -12,19 +12,21 @@ export type WorktreeCardTaskActionHandlers = {
 }
 
 async function copyWorkItemLink(url: string): Promise<void> {
-  try {
-    // Electron clipboard IPC survives nested overlays that can lose browser activation.
-    await window.api.ui.writeClipboardText(url)
-    toast.success(
-      translate('auto.components.sidebar.WorktreeCardMeta.copyLinkSuccess', '{{value0}} copied', {
+  // Electron clipboard IPC survives nested overlays that can lose browser activation.
+  await copyClipboardText({
+    text: url,
+    failureMessage: translate(
+      'auto.components.sidebar.WorktreeCardMeta.copyLinkFailure',
+      'Failed to copy link'
+    ),
+    successMessage: translate(
+      'auto.components.sidebar.WorktreeCardMeta.copyLinkSuccess',
+      '{{value0}} copied',
+      {
         value0: translate('auto.components.sidebar.WorktreeCardMeta.issueLinkLabel', 'Issue link')
-      })
+      }
     )
-  } catch {
-    toast.error(
-      translate('auto.components.sidebar.WorktreeCardMeta.copyLinkFailure', 'Failed to copy link')
-    )
-  }
+  })
 }
 
 function dismissing<T>(

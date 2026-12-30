@@ -1,6 +1,9 @@
+import { BOT_WORK_TOPICS } from '../bots/settings/bot-work-intro'
 import type { ExecutionHostId } from '../execution-host/execution-host'
 import { parseWorkspaceKey } from '../workspace/identity/workspace-scope'
-import { isNonEmptyString, isPlainObject, parseExactHostId } from './window-claim-codec'
+import { isPlainRecord } from '../validation/plain-record'
+import { isNonEmptyString, parseExactHostId } from './window-claim-codec'
+import { isPositiveSafeInteger } from '../validation/positive-safe-integer'
 
 export const BOT_OPEN_SETTINGS_PLACES = [
   'agent',
@@ -15,7 +18,8 @@ export const BOT_OPEN_SETTINGS_PLACES = [
   'who-can-ask',
   'tools',
   'skills',
-  'sharing'
+  'sharing',
+  ...BOT_WORK_TOPICS
 ] as const
 
 export type BotOpenSettingsPlace = (typeof BOT_OPEN_SETTINGS_PLACES)[number]
@@ -34,8 +38,17 @@ export type BotOpenTarget =
       readonly draft?: string
       readonly itemId?: string
     }
+  /** No room: the one the owning window last showed. */
+  | { readonly kind: 'groupRoom'; readonly roomId?: string }
+  | { readonly kind: 'needsYou' }
   | { readonly kind: 'newChat' }
-  | { readonly kind: 'item'; readonly uid: string }
+  | { readonly kind: 'home' }
+  | {
+      readonly kind: 'item'
+      readonly uid: string
+      readonly followChat?: true
+      readonly forwardedClickAt?: number
+    }
   | { readonly kind: 'itemNumber'; readonly number: number }
   | { readonly kind: 'settings'; readonly place?: BotOpenSettingsPlace }
   | { readonly kind: 'connectors'; readonly entryKey?: string }
@@ -53,14 +66,13 @@ export type BotOpenFileTarget = {
   readonly destination?: 'editor' | 'orca-browser'
 }
 
-export type BotOpenTargetKind = BotOpenTarget['kind']
-
 /** Cross-window request to open a surface of a bot in the window owning its home. */
 export type BotOpenRequest = {
   readonly hostId: ExecutionHostId
   readonly homeWorkspaceKey: string
   readonly botId: string
   readonly target: BotOpenTarget
+  readonly reviewId?: string
 }
 
 const MAX_FILE_PATH_LENGTH = 4096
@@ -73,10 +85,6 @@ function isOpenableAbsolutePath(value: unknown): value is string {
     !/\p{Cc}/u.test(value) &&
     /^(?:\/(?!\/*$)|[a-zA-Z]:[\\/](?![\\/]*$)|\\\\[^\\/]+[\\/][^\\/]+)/.test(value)
   )
-}
-
-function isPositiveSafeInteger(value: unknown): value is number {
-  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0
 }
 
 function parseBotOpenFileTarget(raw: Record<string, unknown>): BotOpenFileTarget | null {
@@ -101,7 +109,7 @@ function parseBotOpenFileTarget(raw: Record<string, unknown>): BotOpenFileTarget
 }
 
 export function parseBotOpenTarget(raw: unknown): BotOpenTarget | null {
-  if (!isPlainObject(raw)) {
+  if (!isPlainRecord(raw)) {
     return null
   }
   switch (raw.kind) {
@@ -122,10 +130,31 @@ export function parseBotOpenTarget(raw: unknown): BotOpenTarget | null {
         ...(raw.itemId !== undefined ? { itemId: raw.itemId } : {})
       }
     }
+    case 'groupRoom':
+      if (raw.roomId === undefined) {
+        return { kind: 'groupRoom' }
+      }
+      return isNonEmptyString(raw.roomId) ? { kind: 'groupRoom', roomId: raw.roomId } : null
+    case 'needsYou':
+      return { kind: 'needsYou' }
     case 'newChat':
       return { kind: 'newChat' }
+    case 'home':
+      return { kind: 'home' }
     case 'item':
-      return isNonEmptyString(raw.uid) ? { kind: 'item', uid: raw.uid } : null
+      if (
+        !isNonEmptyString(raw.uid) ||
+        (raw.followChat !== undefined && raw.followChat !== true) ||
+        (raw.forwardedClickAt !== undefined && !isPositiveSafeInteger(raw.forwardedClickAt))
+      ) {
+        return null
+      }
+      return {
+        kind: 'item',
+        uid: raw.uid,
+        ...(raw.followChat ? { followChat: raw.followChat } : {}),
+        ...(raw.forwardedClickAt !== undefined ? { forwardedClickAt: raw.forwardedClickAt } : {})
+      }
     case 'itemNumber':
       return typeof raw.number === 'number' && Number.isSafeInteger(raw.number) && raw.number > 0
         ? { kind: 'itemNumber', number: raw.number }
@@ -172,7 +201,7 @@ export function parseBotOpenTarget(raw: unknown): BotOpenTarget | null {
 }
 
 export function parseBotOpenRequest(raw: unknown): BotOpenRequest | null {
-  if (!isPlainObject(raw)) {
+  if (!isPlainRecord(raw)) {
     return null
   }
   const hostId = parseExactHostId(raw.hostId)
@@ -185,7 +214,17 @@ export function parseBotOpenRequest(raw: unknown): BotOpenRequest | null {
     return null
   }
   const target = parseBotOpenTarget(raw.target)
+  const reviewId = raw.reviewId
+  if (reviewId !== undefined && (!isNonEmptyString(reviewId) || reviewId.length > 64)) {
+    return null
+  }
   return target
-    ? { hostId, homeWorkspaceKey: raw.homeWorkspaceKey, botId: raw.botId, target }
+    ? {
+        hostId,
+        homeWorkspaceKey: raw.homeWorkspaceKey,
+        botId: raw.botId,
+        target,
+        ...(reviewId ? { reviewId } : {})
+      }
     : null
 }

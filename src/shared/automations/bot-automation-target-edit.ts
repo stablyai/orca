@@ -11,7 +11,7 @@ import {
   isConnectorSource,
   type AutomationEventSource
 } from '../automation-event-triggers'
-import { sameBotAgentSetup } from '../bots/bot-agent-setup'
+import { sameBotAgentSetup } from '../bots/settings/bot-agent-setup'
 import { botResultsPlace } from '../automation-bot-target'
 
 type PostedResultsTo = Extract<AutomationBotResultsTo, object>

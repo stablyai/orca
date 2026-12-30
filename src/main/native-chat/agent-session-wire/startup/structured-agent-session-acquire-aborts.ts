@@ -1,4 +1,4 @@
-import type { SubmissionRejectionFact } from '../../../../shared/agent-session/failures/agent-session-failure'
+import type { SubmissionRejectionFact } from '#shared/agent-session/failures/agent-session-failure'
 
 export class BoundProviderChildExitedError extends Error {
   constructor(readonly failure?: SubmissionRejectionFact) {
@@ -29,6 +29,10 @@ export class StructuredAgentSessionAcquireAborts {
   >()
   /** Starts admitted after quit must begin aborted. */
   private quitReason: Error | null = null
+
+  get quitting(): boolean {
+    return this.quitReason !== null
+  }
 
   /** End each handle when its own wait settles. */
   begin(
