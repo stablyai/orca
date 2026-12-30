@@ -279,6 +279,12 @@ export function MobileNativeChatNoticeRow({
           {nativeChatAccountSwitchNoticeText(look, t)}
         </MobileNativeChatQuietNotice>
       )
+    case 'agent-notice':
+      return (
+        <MobileNativeChatQuietNotice {...quiet}>
+          {[look.notice.title, look.notice.description].filter(Boolean).join('\n')}
+        </MobileNativeChatQuietNotice>
+      )
     case 'permission-next-message':
       return <MobileNativeChatPermissionNextMessageRow notice={look} fontScale={fontScale} />
     case 'bot-offline-skills':

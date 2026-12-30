@@ -31,6 +31,7 @@ import {
   type AgentSessionHarnessSwitchRow
 } from '../../../agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import type { NativeChatBlock, NativeChatTextBlock } from '../../native-chat-types'
+import { AGENT_NOTICE_PRESENTATION, readAgentNoticeBlock, type AgentNotice } from './agent-notice'
 import type { AgentSessionCompactionTokens } from '../../../agent-session/conversation-context/agent-session-compaction'
 import {
   readWholeAgentSessionFailureFact,
@@ -113,6 +114,8 @@ export type NativeChatNoticeLook =
       agent: 'Codex'
       tone: NativeChatNoticeTone
     }
+  /** The agent's own notice to the person. */
+  | { kind: 'agent-notice'; notice: AgentNotice }
   /** A boxed line with its icon when it has a tone; plain text when it has none. */
   | { kind: 'line'; tone: NativeChatNoticeTone | null }
 
@@ -146,6 +149,9 @@ export function nativeChatNoticeLook(
   const failure = readWholeAgentSessionFailureFact(block.failure)
   if (failure?.kind === 'compactionFailed' || failure?.kind === 'compactionUnconfirmed') {
     return { kind: 'compaction', failure }
+  }
+  if (presentation === AGENT_NOTICE_PRESENTATION) {
+    return { kind: 'agent-notice', notice: readAgentNoticeBlock(block) }
   }
   if (presentation === 'context-cleared') {
     return { kind: 'divider', label: 'contextCleared' }

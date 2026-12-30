@@ -8,12 +8,14 @@ import type { SessionUpdate } from '../generated/acp-protocol.generated'
 import { AcpItemOwnership } from './acp-item-ownership'
 import { AcpToolTimeline } from './acp-tool-timeline'
 import { AcpTurnMessages } from './acp-turn-messages'
+import { AcpMessageImages } from './acp-message-images'
 import { AcpTurnStepBoundaries } from './acp-turn-step-boundaries'
 
 export class AcpTimelineOwnership {
   private readonly items = new AcpItemOwnership()
   readonly tools: AcpToolTimeline
   readonly messages: AcpTurnMessages
+  readonly images: AcpMessageImages
   readonly stepBoundaries: AcpTurnStepBoundaries
   private readonly dialect: AcpDialect
   private readonly asyncBackground = new BoundedMap<string, true>({ maxEntries: 512 })
@@ -25,6 +27,7 @@ export class AcpTimelineOwnership {
     this.dialect = dialect
     this.tools = new AcpToolTimeline(this.items)
     this.messages = new AcpTurnMessages(this.items, dialect.structuredPlanTasks === true)
+    this.images = new AcpMessageImages(this.messages)
     this.stepBoundaries = new AcpTurnStepBoundaries(dialect)
   }
 
