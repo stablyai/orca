@@ -324,6 +324,7 @@ export const MOBILE_WEB_SESSION_SCENARIOS = [
     mockOptions: { forkedChats: true, botItems: true },
     allowedUnknownMethods: [
       'agentSession.commands',
+      'agentSession.history',
       'agentSession.modelCatalog',
       'agentSession.options',
       'bots.access.list',
