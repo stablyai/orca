@@ -54,11 +54,11 @@ export {
 export { orcadSnapshotFailureReason } from './host-state/orcad-state-snapshot-space'
 export { createLocalOrcadHostTransport } from './install/orcad-local-host-transport'
 export { readRemoteOrcadBuildHash } from './install/orcad-remote-build-hash'
-export { gcOldOrcadVersions } from './install/orcad-remote-gc'
+export { gcOldOrcadVersions } from './install/cleanup/orcad-remote-gc'
 export { orcadRemoteBaseDir } from './install/orcad-remote-windows-node'
 export { acquireProfileStateMaintenance } from '../persistence/profile-state/access/profile-state-access'
 export { ORCAD_INSTALL_MODEL, remoteInstallVersionDirRegex } from './install/remote-install-model'
-export { gcRemoteNodeRuntimeStore } from './install/remote-node-runtime-store-gc'
+export { gcRemoteNodeRuntimeStore } from './install/cleanup/remote-node-runtime-store-gc'
 export {
   computeRemoteInstallDir,
   isRemoteInstallComplete
