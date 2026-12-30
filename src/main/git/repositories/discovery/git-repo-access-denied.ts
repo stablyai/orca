@@ -1,5 +1,5 @@
 import { constants } from 'node:fs'
-import { access } from 'node:fs/promises'
+import { access, stat } from 'node:fs/promises'
 import { hasErrorCode } from '#shared/errors/errno-code'
 import { HostCopyError } from '#shared/host-copy/host-copy-error'
 
@@ -10,8 +10,14 @@ export async function gitRepoAccessDenied(path: string): Promise<HostCopyError |
     await access(path, constants.X_OK)
     return null
   } catch (error) {
-    return hasErrorCode(error, 'EACCES') || hasErrorCode(error, 'EPERM')
-      ? new HostCopyError('folderInaccessible', { path })
-      : null
+    if (!hasErrorCode(error, 'EACCES') && !hasErrorCode(error, 'EPERM')) {
+      return null
+    }
+    // A plain file without the execute bit is refused too; that is no missing permission.
+    const isFolder = await stat(path).then(
+      (stats) => stats.isDirectory(),
+      () => true
+    )
+    return isFolder ? new HostCopyError('folderInaccessible', { path }) : null
   }
 }
