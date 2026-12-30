@@ -1,5 +1,13 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native'
+import {
+  ActivityIndicator,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+  type StyleProp,
+  type TextStyle
+} from 'react-native'
 import { CircleAlert, SearchX, type LucideIcon } from 'lucide-react-native'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { feedback, radii, spacing, type, typography, pressedStyle } from '../../theme/mobile-theme'
@@ -8,12 +16,15 @@ import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { describeLoadError } from './load-error-description'
 import { useMotionState } from '../motion/page-motion'
 import { MotionView } from '../motion/css-transition'
+import { Presence } from '../motion/AutoHeight'
 import { EASE_OUT } from '../motion/sheet-motion-values'
 import { MOTION_ROLES } from '../motion/motion-roles'
+import { useSlowWait } from './use-slow-wait'
 
 const { contentSwap } = MOTION_ROLES
 // (44 - 32) / 2: the button's real touch target reaches 44 pt.
 const ACTION_TARGET_PADDING = 6
+const STATE_GAP = 6
 
 export type MobileStateAction = { label: string; onPress: () => void; disabled?: boolean }
 
@@ -30,6 +41,8 @@ type MobileStateViewProps = {
   /** A second action beside the first, such as Back next to an update link. */
   secondaryAction?: MobileStateAction | null
   loading?: boolean
+  /** Asks again for a read that hostReadClient doesn't send, once the wait is long; null for a wait on a person or a long job. */
+  onRetry?: (() => void) | null
   /** Keeps the content centred above a floating bottom bar. */
   bottomInset?: number
   /** Full-width content under the message, such as a list of choices. */
@@ -46,6 +59,7 @@ export function MobileStateView({
   action,
   secondaryAction,
   loading = false,
+  onRetry,
   bottomInset = 0,
   children
 }: MobileStateViewProps) {
@@ -80,6 +94,7 @@ export function MobileStateView({
       )}
       <Text style={loading ? styles.message : styles.title}>{title}</Text>
       {message ? <Text style={styles.message}>{message}</Text> : null}
+      {loading && onRetry !== null ? <SlowWait onRetry={onRetry} /> : null}
       {details ? <MobileStateDetails details={details} /> : null}
       {action && secondaryAction ? (
         <View style={styles.actions}>
@@ -91,6 +106,29 @@ export function MobileStateView({
       ) : null}
       {children ? <View style={styles.children}>{children}</View> : null}
     </MotionView>
+  )
+}
+
+/** Under a spinner that has outlasted an ordinary answer: says so, with Retry when asking again can help. */
+function SlowWait({ onRetry }: { onRetry?: () => void }) {
+  const styles = useThemedStyles(stylesSheet)
+  const t = useMobileTranslation()
+  const { slow, retry } = useSlowWait(onRetry)
+  return (
+    <View style={styles.slowWait}>
+      <Presence>
+        {slow ? (
+          <View style={styles.slowWaitContent}>
+            <Text style={styles.message} accessibilityLiveRegion="polite">
+              {t('common.slowWait', 'Taking longer than usual')}
+            </Text>
+            {retry ? (
+              <MobileStateButton label={t('common.retry', 'Retry')} onPress={retry} />
+            ) : null}
+          </View>
+        ) : null}
+      </Presence>
+    </View>
   )
 }
 
@@ -144,7 +182,13 @@ export function MobileStateButton({
   )
 }
 
-export function MobileStateDetails({ details }: { details: string }) {
+export function MobileStateDetails({
+  details,
+  style
+}: {
+  details: string
+  style?: StyleProp<TextStyle>
+}) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const [open, setOpen] = useState(false)
@@ -162,10 +206,34 @@ export function MobileStateDetails({ details }: { details: string }) {
         </Text>
       </Pressable>
       {open ? (
-        <Text style={styles.details} selectable>
+        <Text style={[styles.details, style]} selectable>
           {details}
         </Text>
       ) : null}
+    </>
+  )
+}
+
+/** A failure over content that stays: its plain reason, raw text behind Details. */
+export function MobileErrorLine({
+  error,
+  style,
+  anyLength = false
+}: {
+  error: unknown
+  style: StyleProp<TextStyle>
+  /** Orca's own words may be the error here, and those are never too long to show. */
+  anyLength?: boolean
+}) {
+  const styles = useThemedStyles(stylesSheet)
+  const t = useMobileTranslation()
+  const { message, details } = describeLoadError(error, t, anyLength ? Infinity : undefined)
+  return (
+    <>
+      <Text style={style} selectable>
+        {message}
+      </Text>
+      {details ? <MobileStateDetails details={details} style={styles.detailsInLine} /> : null}
     </>
   )
 }
@@ -248,8 +316,11 @@ const stylesSheet = themedStyleSheet((colors) => ({
     alignItems: 'center',
     justifyContent: 'center',
     padding: spacing.xl,
-    gap: 6
+    gap: STATE_GAP
   },
+  // Empty until it is needed, so it takes back the gap its place would add.
+  slowWait: { alignSelf: 'stretch', marginTop: -STATE_GAP },
+  slowWaitContent: { alignItems: 'center', paddingTop: STATE_GAP, gap: STATE_GAP },
   title: {
     ...type.emptyTitle,
     marginTop: spacing.xs,
@@ -276,6 +347,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     fontFamily: typography.monoFamily,
     textAlign: 'center'
   },
+  detailsInLine: { maxWidth: undefined, textAlign: 'left' },
   action: {
     marginTop: spacing.sm,
     minHeight: 32,

@@ -4,7 +4,7 @@ import {
   TasksGitHubUpdateNotice
 } from './item-detail/tasks-github-update-notice'
 import { TaskItemFailures } from './item-detail/mobile-tasks-item-failures'
-import { describeLoadError } from '../components/feedback/load-error-description'
+import { MobileErrorLine } from '../components/feedback/MobileStateView'
 import { RouteOfflineBanner } from '../components/host-connection/RouteOfflineBanner'
 import { mobileTasksListShowsError } from './task-list/mobile-tasks-list-state'
 import type { ConnectionPresentationModel } from './screen-state/use-mobile-tasks-connection-presentation'
@@ -116,7 +116,7 @@ export function MobileTasksLegacySurface({
             <TasksGitHubUpdateNotice message={error} model={screen} />
           ) : error && !mobileTasksListShowsError(screen) ? (
             <View style={styles.errorBanner}>
-              <Text style={styles.errorText}>{describeLoadError(error, t).message}</Text>
+              <MobileErrorLine error={error} style={styles.errorText} />
             </View>
           ) : null}
 

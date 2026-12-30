@@ -29,6 +29,7 @@ import {
   linearIssueCommentsRead,
   linearIssueRead
 } from './mobile-task-item-detail-operations'
+import { askableRead } from '../../query/askable-reads'
 
 type ItemDetailLoadingInput = Pick<
   ListAndDetailEffectsModel,
@@ -341,7 +342,7 @@ export function useMobileTasksItemDetailLoading<Model extends ItemDetailLoadingI
       }
     }
 
-    void loadDetails()
+    void askableRead(loadDetails)
       .catch((err) => {
         if (!stale) {
           setDetailError(

@@ -1,5 +1,6 @@
 import { hashKey, type QueryClient } from '@tanstack/react-query'
 import type { PersistedTrustedOrcaHooks } from '../../../../src/shared/workspace-setup/orca-yaml-hook-types'
+import { askableRead } from '../../query/askable-reads'
 import { defineHostQuery, readHostQueryLive } from '../../query/host-query'
 import { hostQueryKey, type HostQueryParams } from '../../query/host-query-key'
 import { holdsRestoredHostQueryData } from '../../query/host-query-persistence'
@@ -226,7 +227,7 @@ export function readTaskList(
 ): Promise<TaskListSnapshot> {
   return readHostQueryLive(queryClient, query, host, TASKS_TARGET, taskCacheParams(params), {
     replace: true,
-    read
+    read: (signal) => askableRead(() => read(signal))
   })
 }
 

@@ -440,7 +440,7 @@ export const MOBILE_WEB_SESSION_SCENARIOS = [
       })
       await ctx.settle()
       await press('Delete')
-      const unreachable = visible(page.getByText("Couldn't reach the desktop. Try again."))
+      const unreachable = visible(page.getByText("Couldn't reach your computer. Try again."))
       await unreachable.waitFor()
       await press('OK')
       await unreachable.waitFor({ state: 'detached' })

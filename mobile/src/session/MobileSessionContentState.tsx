@@ -1,4 +1,3 @@
-import { useEffect, useState } from 'react'
 import { CircleAlert, SquareTerminal } from 'lucide-react-native'
 import { MobileStateView } from '../components/feedback/MobileStateView'
 import { MobileOfflineState } from '../components/host-connection/MobileOfflineState'
@@ -11,10 +10,7 @@ import { useRouteHandoff } from '../navigation/route-handoff'
 import { useDesktopLinkPairingCopy } from '../components/host-connection/desktop-link-pairing-copy'
 import { useOptionalHostProtocolGates } from '../components/host-connection/host-protocol-gates-context'
 
-// Tab hydration retries on its own; past this a person needs to know it stalled and how to nudge it.
-const TABS_STALL_MS = 12_000
-
-/** The session body before it has a tab to show: connecting, offline, loading, stalled or empty. */
+/** The session body before it has a tab to show: connecting, offline, loading or empty. */
 export function MobileSessionContentState({
   connState,
   hostName,
@@ -41,16 +37,6 @@ export function MobileSessionContentState({
   // A phone paired with a desktop link is shown no chats, so an empty workspace may still hold some.
   const chatsHidden = useOptionalHostProtocolGates()?.agentSessionsHidden === true
   const chatsHiddenCopy = useDesktopLinkPairingCopy()
-  const [stalled, setStalled] = useState(false)
-  const [attempt, setAttempt] = useState(0)
-  useEffect(() => {
-    setStalled(false)
-    if (!loading) {
-      return
-    }
-    const timer = setTimeout(() => setStalled(true), TABS_STALL_MS)
-    return () => clearTimeout(timer)
-  }, [loading, attempt])
 
   if (connState === 'disconnected' || connState === 'reconnecting') {
     return lastTabs ? (
@@ -71,26 +57,23 @@ export function MobileSessionContentState({
       />
     )
   }
-  if (loading && stalled) {
+  if (loading) {
     return (
       <MobileStateView
-        icon={CircleAlert}
-        title={t('session.contentState.tabsStalled', 'Tabs are taking longer than expected')}
-        action={{
-          label: t('common.retry', 'Retry'),
-          onPress: () => {
-            setAttempt(attempt + 1)
-            onRetryTabs()
-          }
-        }}
+        loading
+        onRetry={onRetryTabs}
+        title={t('session.presentation.loadingTabs', 'Loading tabs')}
       />
     )
   }
-  if (loading) {
-    return <MobileStateView loading title={t('session.presentation.loadingTabs', 'Loading tabs')} />
-  }
   if (creating) {
-    return <MobileStateView loading title={t('session.activeContent.creatingTab', 'Creating...')} />
+    return (
+      <MobileStateView
+        loading
+        onRetry={null}
+        title={t('session.activeContent.creatingTab', 'Creating...')}
+      />
+    )
   }
   const createFailure = createError ? describeLoadError(createError, t) : null
   const newTab = {

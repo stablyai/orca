@@ -151,7 +151,11 @@ export function MobileBrowserLoadFailure({
         bottomInset={0}
       />
       {failure.connecting ? (
-        <MobileStateView loading title={t('browser.loadFailure.connecting', 'Connecting…')} />
+        <MobileStateView
+          loading
+          onRetry={retryDisabled ? null : onRetry}
+          title={t('browser.loadFailure.connecting', 'Connecting…')}
+        />
       ) : (
         <MobileStateView
           icon={failure.certificate ? ShieldAlert : CircleAlert}

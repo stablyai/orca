@@ -31,7 +31,7 @@ import { NavBarButton } from '../../components/nav-bar/NavBarButton'
 import { PullDownMenu } from '../../components/nav-bar/PullDownMenu'
 import { SheetPrimaryButton } from '../../components/sheets/SheetPrimaryButton'
 import { TransientToast } from '../../components/feedback/TransientToast'
-import { describeLoadError } from '../../components/feedback/load-error-description'
+import { MobileErrorLine } from '../../components/feedback/MobileStateView'
 import { useKeyboardOcclusion } from '../../platform/keyboard/keyboard-occlusion'
 import { stylesSheet as legacyStylesSheet } from '../mobile-tasks-legacy-styles'
 import { OptionPager, useOptionPager } from '../../components/bottom-drawer/BottomDrawer'
@@ -261,7 +261,6 @@ function DetailNavBar({
 function PageError(props: { model: ConnectionPresentationModel; item: ActionableTaskItem }) {
   const { model, item } = props
   const legacyStyles = useThemedStyles(legacyStylesSheet)
-  const t = useMobileTranslation()
   const key = taskItemResultKey(item)
   const failure = model.itemFailures.find((candidate) => candidate.key === key)
   const error = failure ? failure.text : model.error
@@ -269,7 +268,7 @@ function PageError(props: { model: ConnectionPresentationModel; item: Actionable
     <TasksGitHubUpdateNotice message={error} model={model} />
   ) : failure || error ? (
     <View style={legacyStyles.errorBanner}>
-      <Text style={legacyStyles.errorText}>{describeLoadError(error, t).message}</Text>
+      <MobileErrorLine error={error} style={legacyStyles.errorText} />
     </View>
   ) : null
 }

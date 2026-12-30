@@ -38,6 +38,10 @@ export function MobileAccountsLoadState({
     )
   }
   return (
-    <MobileStateView loading title={t('accounts.screen.loadingAccounts', 'Loading accounts…')} />
+    <MobileStateView
+      loading
+      onRetry={onRetry}
+      title={t('accounts.screen.loadingAccounts', 'Loading accounts…')}
+    />
   )
 }

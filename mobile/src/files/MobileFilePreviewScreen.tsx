@@ -44,6 +44,7 @@ import { dropDocumentEditDraft } from '../drafts/document-edit-draft-rows'
 import { useThemedStyles } from '../theme/themed-styles'
 
 import { MobileChatAttachmentRoute } from './attachments/MobileChatAttachmentRoute'
+import { askableRead } from '../query/askable-reads'
 
 type Props = {
   route: MobileFilePreviewRouteState
@@ -199,16 +200,18 @@ function MobileFilePreviewDocument({ route, routeKey }: Props & { routeKey: stri
     }
     setSaveError('')
     try {
-      const result = await loadMobileFilePreview(client, loadSource, undefined, {
-        isCurrent,
-        onTerminalArtifactSourceRefreshed: (source) => {
-          if (isCurrent()) {
-            previewSourceRef.current = source
-            setPreviewSource(source)
-          }
-        },
-        refreshGrant: true
-      })
+      const result = await askableRead(() =>
+        loadMobileFilePreview(client, loadSource, undefined, {
+          isCurrent,
+          onTerminalArtifactSourceRefreshed: (source) => {
+            if (isCurrent()) {
+              previewSourceRef.current = source
+              setPreviewSource(source)
+            }
+          },
+          refreshGrant: true
+        })
+      )
       if (!isCurrent()) {
         return
       }

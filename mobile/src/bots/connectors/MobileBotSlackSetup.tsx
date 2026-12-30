@@ -186,6 +186,7 @@ export function MobileBotSlackSetup(props: {
         return (
           <MobileStateView
             loading
+            onRetry={null}
             title={
               step.kind === 'adding'
                 ? t('bots.slack.orca.adding', 'Adding {{name}} to Slack…', { name: props.botName })

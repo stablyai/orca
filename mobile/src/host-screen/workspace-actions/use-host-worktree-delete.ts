@@ -44,7 +44,7 @@ function sameConnectionCheck(client: RpcClient): () => boolean {
 
 function unreachableError(): Error {
   return new Error(
-    translate('common.loadError.unreachable', "Couldn't reach the desktop. Try again.")
+    translate('common.loadError.unreachable', "Couldn't reach your computer. Try again.")
   )
 }
 
