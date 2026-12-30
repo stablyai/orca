@@ -566,11 +566,13 @@ describe('flushPureClientDesktopOverlays', () => {
     expect(await Promise.all(saves)).toEqual([false, false])
     fail = false
     state = { ...state, editorDrafts: { [filePath]: 'typed more' } }
-    expect(await flushPureClientDesktopOverlays()).toBe(true)
-    expect(Object.values(patches.at(-1)?.draftsSet ?? {})).toMatchObject([
-      { dirtyDraftContent: 'typed more' }
-    ])
+    const retry = flushPureClientDesktopOverlays()
+    state = { ...state, editorDrafts: { [filePath]: 'latest' } }
     const next = createPureClientFreezeController(ENV_ID, getState)
+    expect(await Promise.all([retry, flushPureClientDesktopOverlays()])).toEqual([true, true])
+    expect(Object.values(patches.at(-1)?.draftsSet ?? {})).toMatchObject([
+      { dirtyDraftContent: 'latest' }
+    ])
     state = makeBaseState()
     next.settle(true, false)
     next.close(true)
