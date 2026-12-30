@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import { WorkspaceHookSettingsSchema } from '../../../shared/workspace-setup/hooks/workspace-hook-settings-schema'
+import { SETUP_AGENT_STARTUP_POLICIES } from '#shared/workspace-setup/orca-yaml-hook-types'
 import { normalizeExecutionHostId } from '../../../shared/execution-host/execution-host'
 
 export const ProjectGroupCreateArgs = lazyZodSchema(() =>
@@ -18,6 +19,7 @@ export const ProjectGroupUpdateArgs = lazyZodSchema(() =>
     groupId: z.string().min(1),
     updates: z.object({
       hookSettings: WorkspaceHookSettingsSchema.optional(),
+      setupAgentStartupPolicy: z.enum(SETUP_AGENT_STARTUP_POLICIES).optional(),
       name: z.string().optional(),
       isCollapsed: z.boolean().optional(),
       tabOrder: z.number().finite().optional(),
