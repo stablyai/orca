@@ -94,6 +94,7 @@ export async function runWithSecret(
       onFlowing?.()
     }
   }
+  let terminating = false
   const drains = pipes.map(([from, to]) => {
     const redactor = createSecretOutputRedactor(name, value)
     let finished = !from
@@ -142,6 +143,7 @@ export async function runWithSecret(
     if (exited) {
       process.exit(128 + constants.signals.SIGTERM)
     }
+    terminating = true
     child.kill('SIGTERM')
   }
   process.on('SIGINT', onSigint)
@@ -161,7 +163,7 @@ export async function runWithSecret(
         const arm = (): void => {
           onFlowing = undefined
           graceTimer = setTimeout(() => {
-            if (paused.size === 0) {
+            if (paused.size === 0 || terminating) {
               resolve()
             } else {
               onFlowing = arm
@@ -174,6 +176,10 @@ export async function runWithSecret(
     clearTimeout(graceTimer)
     onFlowing = undefined
     drains.forEach(({ finish }) => finish())
+    if (terminating) {
+      // A write still pending on a stuck reader would keep Orca alive.
+      process.exit(code)
+    }
     return code
   } finally {
     process.off('SIGINT', onSigint)
