@@ -18,6 +18,10 @@ import {
   createCodexAccountActionRunner,
   createRetryTarget
 } from './accounts-pane-account-actions'
+import {
+  buildCodexStatusSwitchGroups,
+  getCodexStatusSelection
+} from '../../status-bar/accounts/status-bar-codex-accounts'
 import { cancelAccountAddition, trackAccountAddition } from './sign-in/account-add-cancel-target'
 
 const mocks = vi.hoisted(() => ({
@@ -351,5 +355,112 @@ describe('stale sign-in retry toasts', () => {
       container.remove()
       unmountPane()
     }
+  })
+
+  it('keeps saved and fallback WSL distro spelling in status bar groups when no accounts remain', () => {
+    const hostTarget = { runtime: 'host' as const, wslDistro: null }
+    const savedOnly = buildCodexStatusSwitchGroups(
+      {
+        accounts: [],
+        activeAccountId: null,
+        activeAccountIdsByRuntime: { host: null, wsl: { Ubuntu: null } }
+      },
+      hostTarget
+    ).find((group) => group.key === 'wsl:ubuntu')
+    expect(savedOnly?.label).toBe('WSL Ubuntu')
+    expect(savedOnly?.runtimeTarget).toEqual({ runtime: 'wsl', wslDistro: 'Ubuntu' })
+
+    const fallbackOnly = buildCodexStatusSwitchGroups(
+      { accounts: [], activeAccountId: null, activeAccountIdsByRuntime: { host: null, wsl: {} } },
+      hostTarget,
+      { includeFallbackWsl: true, fallbackWslDistro: 'Ubuntu' }
+    ).find((group) => group.key === 'wsl:ubuntu')
+    expect(fallbackOnly?.label).toBe('WSL Ubuntu')
+    expect(fallbackOnly?.runtimeTarget).toEqual({ runtime: 'wsl', wslDistro: 'Ubuntu' })
+
+    const unnamedTarget = buildCodexStatusSwitchGroups(
+      {
+        accounts: [],
+        activeAccountId: null,
+        activeAccountIdsByRuntime: { host: null, wsl: { Ubuntu: null } }
+      },
+      { runtime: 'wsl', wslDistro: null }
+    ).find((group) => group.key === 'wsl:ubuntu')
+    expect(unnamedTarget?.label).toBe('WSL Ubuntu')
+    expect(unnamedTarget?.runtimeTarget).toEqual({ runtime: 'wsl', wslDistro: 'Ubuntu' })
+
+    const defaultKey = buildCodexStatusSwitchGroups(
+      {
+        accounts: [],
+        activeAccountId: null,
+        activeAccountIdsByRuntime: { host: null, wsl: { __default__: null } }
+      },
+      hostTarget
+    ).find((group) => group.key === 'wsl:__default__')
+    expect(defaultKey?.label).toBe('WSL default')
+    expect(defaultKey?.runtimeTarget).toEqual({ runtime: 'wsl', wslDistro: null })
+  })
+
+  it('prompts for restart when clearing a WSL distro conflict to System default', async () => {
+    const accounts: CodexRateLimitAccountsState['accounts'] = [
+      {
+        id: 'a',
+        email: 'a@example.invalid',
+        managedHomeRuntime: 'wsl',
+        wslDistro: 'Ubuntu',
+        createdAt: 1,
+        updatedAt: 1,
+        lastAuthenticatedAt: 1
+      },
+      {
+        id: 'b',
+        email: 'b@example.invalid',
+        managedHomeRuntime: 'wsl',
+        wslDistro: 'ubuntu',
+        createdAt: 1,
+        updatedAt: 1,
+        lastAuthenticatedAt: 1
+      }
+    ]
+    const before: CodexRateLimitAccountsState = {
+      accounts,
+      activeAccountId: null,
+      activeAccountIdsByRuntime: { host: null, wsl: { Ubuntu: 'a', ubuntu: 'b' } }
+    }
+    const after: CodexRateLimitAccountsState = {
+      accounts,
+      activeAccountId: null,
+      activeAccountIdsByRuntime: { host: null, wsl: { Ubuntu: null, ubuntu: null } }
+    }
+    const runner = createCodexAccountActionRunner({
+      settings: getDefaultSettings('/tmp'),
+      accountOwner: { kind: 'local' },
+      accountRuntime: { runtime: 'wsl', wslDistro: 'UBUNTU', label: 'WSL UBUNTU' },
+      isRemoteAccountScope: false,
+      fetchSettings: vi.fn(() => Promise.resolve()),
+      recordFeatureInteraction: vi.fn(),
+      isCurrentAccountOwner: () => true,
+      codexAccounts: before,
+      setCodexAccounts: vi.fn(),
+      setCodexAccountsLoaded: vi.fn(),
+      setCodexAction: vi.fn()
+    })
+
+    await runner('select:system', () => Promise.resolve(after), {
+      runtime: 'wsl',
+      wslDistro: 'UBUNTU'
+    })
+
+    expect(mocks.markRestart).toHaveBeenCalledTimes(1)
+    expect(mocks.markRestart).toHaveBeenCalledWith(
+      expect.objectContaining({
+        nextAccountId: null,
+        clearsEveryWslDistro: true,
+        target: { runtime: 'wsl', wslDistro: 'UBUNTU' }
+      })
+    )
+    expect(mocks.markRestart.mock.calls[0]?.[0]).not.toHaveProperty('previousAccountId')
+    expect(getCodexStatusSelection(before, { runtime: 'wsl', wslDistro: 'UBUNTU' })).toBeUndefined()
+    expect(getCodexStatusSelection(after, { runtime: 'wsl', wslDistro: 'UBUNTU' })).toBeNull()
   })
 })
