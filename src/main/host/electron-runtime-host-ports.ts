@@ -1,6 +1,6 @@
 import { nativeTheme } from 'electron'
 import { translateMain } from '../i18n/main-i18n'
-import type { RuntimeDesktopHostPorts } from '../backend/runtime-desktop-host-ports'
+import type { RuntimeDesktopHostPorts } from './runtime-desktop-host-ports'
 
 export type ElectronRuntimeDesktopHostOptions = Pick<
   Required<RuntimeDesktopHostPorts>,

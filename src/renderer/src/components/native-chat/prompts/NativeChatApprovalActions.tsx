@@ -1,7 +1,7 @@
 import { ChevronDown } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
-import type { ChatApproval } from '../../../../../shared/native-chat/input/native-chat-interactive-prompt'
+import type { ChatApproval } from '#shared/native-chat/input/native-chat-interactive-prompt'
 import { NativeChatApprovalReplyFooter } from './NativeChatApprovalReplyFooter'
 import type { NativeChatApprovalDeclineWords } from './use-native-chat-approval-decline-words'
 
@@ -14,7 +14,6 @@ export function NativeChatApprovalActions({
   url,
   declineWords,
   quiet,
-  joined,
   stacked,
   wrapOptions,
   renderOption,
@@ -25,7 +24,6 @@ export function NativeChatApprovalActions({
   url: string | null
   declineWords: NativeChatApprovalDeclineWords | undefined
   quiet: boolean
-  joined: boolean
   stacked: boolean
   wrapOptions: boolean
   renderOption: (
@@ -43,7 +41,7 @@ export function NativeChatApprovalActions({
       type="button"
       aria-expanded={details.open}
       onClick={() => details.setOpen(!details.open)}
-      className="inline-flex h-6 items-center gap-0.5 rounded-md px-1.5 text-xs font-medium text-chat-foreground-faint transition-colors hover:bg-chat-foreground/5 hover:text-chat-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      className="inline-flex h-8 items-center gap-0.5 rounded-md px-1.5 text-xs font-medium text-chat-foreground-faint transition-colors hover:bg-chat-foreground/5 hover:text-chat-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
       {t('components.native-chat.notices.details', 'Details')}
       <ChevronDown className={cn('size-3.5', details.open && 'rotate-180')} aria-hidden />
@@ -56,25 +54,19 @@ export function NativeChatApprovalActions({
       .filter(({ opt }) => !typed || opt.send === declineWords.optionId)
       .toReversed()
     return (
-      <>
-        {detailsToggle ? (
-          <div className={cn('flex shrink-0', quiet && 'pl-5')}>{detailsToggle}</div>
-        ) : null}
-        <NativeChatApprovalReplyFooter
-          words={declineWords}
-          quiet={quiet}
-          joined={joined}
-          wrapOptions={wrapOptions}
-        >
-          {footerOptions.map(({ opt, i }) => {
-            const declines = opt.send === declineWords.optionId
-            return renderOption(opt, i, {
-              primary: typed ? declines : i === 0 && !approval.neutralOptions,
-              ghost: !typed && declines
-            })
-          })}
-        </NativeChatApprovalReplyFooter>
-      </>
+      <NativeChatApprovalReplyFooter
+        words={declineWords}
+        wrapOptions={wrapOptions}
+        leading={detailsToggle}
+      >
+        {footerOptions.map(({ opt, i }) => {
+          const declines = opt.send === declineWords.optionId
+          return renderOption(opt, i, {
+            primary: typed ? declines : i === 0 && !approval.neutralOptions,
+            ghost: false
+          })
+        })}
+      </NativeChatApprovalReplyFooter>
     )
   }
   return (
@@ -83,8 +75,8 @@ export function NativeChatApprovalActions({
       data-native-chat-dock-pinned={stacked ? undefined : ''}
       className={cn(
         'flex shrink-0 flex-wrap',
-        quiet ? 'gap-1.5 pl-5' : 'gap-2',
-        wrapOptions && '[&>button]:h-auto [&>button]:min-h-6 [&>button]:py-1'
+        quiet ? 'gap-1.5' : 'gap-2',
+        wrapOptions && '[&>button]:h-auto [&>button]:min-h-8 [&>button]:py-1'
       )}
     >
       {approval.options.map((opt, i) =>
@@ -96,7 +88,7 @@ export function NativeChatApprovalActions({
           onClick={onOpenTerminal}
           className={cn(
             'rounded-md bg-primary text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-            quiet ? 'h-6 px-2.5 text-xs font-medium' : 'px-4 py-1.5 text-sm font-semibold'
+            quiet ? 'h-8 px-3 text-xs font-medium' : 'px-4 py-1.5 text-sm font-semibold'
           )}
         >
           {t('components.native-chat.question.openTerminal', 'Answer in terminal')}

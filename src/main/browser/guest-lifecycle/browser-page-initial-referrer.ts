@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { redactKagiSessionToken } from '../../../shared/browser/navigation/browser-url'
+import { redactKagiSessionToken } from '#shared/browser/navigation/browser-url'
 
 const MAX_PENDING_REFERRERS = 128
 const PENDING_REFERRER_TTL_MS = 5 * 60_000

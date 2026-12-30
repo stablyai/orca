@@ -2,10 +2,10 @@
 // share row, the only copy of their name: the record store's reads put "<name>’s Home" on the record
 // (their email until a name arrives), and nothing ever writes it. A name the owner gave the Home wins.
 // Everything else that shows a Home reads the store; a census test keeps it that way.
-import type { Bot } from '../../../../shared/bot-types'
-import type { AgentSessionConversationView } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
+import type { Bot } from '#shared/bot-types'
+import type { AgentSessionConversationView } from '#shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import { AgentSessionClearedFromIndex } from './agent-session-cleared-from-index'
-import { botHomeName, botHomes, legacyTeammateHomeNames } from '../../../../shared/bots/bot-home-of'
+import { botHomeName, botHomes, legacyTeammateHomeNames } from '#shared/bots/chats/bot-home-of'
 
 type NamedRecord = { sessionId: string; conversationName?: string; conversationNameSource?: 'user' }
 
@@ -58,11 +58,6 @@ export function withTeammateHomeName<R extends NamedRecord>(
   const next = { ...record, conversationName: home.name, conversationNameSource: 'user' as const }
   derived.set(record, { name: home.name, record: next })
   return next
-}
-
-/** A teammate's Home title, for a Home row with no chat yet (the chats tree's placeholder). */
-export function teammateHomeTitle(bot: Pick<Bot, 'shares'>, accountId: string): string {
-  return botHomeName(bot, { accountId })
 }
 
 /** Each teammate Home's title by the session its share points at: what a share change is compared

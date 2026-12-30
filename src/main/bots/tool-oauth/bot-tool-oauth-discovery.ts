@@ -1,6 +1,7 @@
 // What an app's MCP address needs before a bot can use it: nothing, Orca's own sign-in, a sign-in
 // Orca can't make yet, or no answer worth deciding on. MCP authorization (2025-06-18) over RFC 9728
 // protected-resource metadata and RFC 8414 / OIDC authorization-server metadata.
+import { BoundedMap } from '#shared/collections/bounded-map'
 import type {
   AuthorizationServerMetadata,
   OAuthProtectedResourceMetadata
@@ -8,7 +9,12 @@ import type {
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import { getMainHttpClient } from '../../network/http-client'
-import { isSecureOAuthEndpoint, secureOAuthFetch, type OAuthFetch } from './secure-oauth-fetch'
+import {
+  OAuthFetchRefused,
+  isSecureOAuthEndpoint,
+  secureOAuthFetch,
+  type OAuthFetch
+} from './secure-oauth-fetch'
 import type { AddressLookup } from './oauth-endpoint-address'
 
 /** Where an app signs Orca in, as discovery found it. */
@@ -28,7 +34,11 @@ export type BotToolAuthNeed =
   /** It needs a sign-in Orca can't make yet: no client ID metadata document, no registration. */
   | { kind: 'unsupported' }
   /** No answer to decide on: unreachable, a server error, or not an MCP server. Try again later. */
-  | { kind: 'unavailable' }
+  | {
+      kind: 'unavailable'
+      /** The sign-in server refused for its private address while the app is public. */
+      privateOrigin?: string
+    }
 
 export type BotToolDiscoveryOptions = {
   signal?: AbortSignal
@@ -39,6 +49,9 @@ export type BotToolDiscoveryOptions = {
 }
 
 const PROBE_DEADLINE_MS = 15_000
+const END_SESSION_DEADLINE_MS = 5_000
+/** Whether the app at an address gives every client the same session id. */
+const sharesSessionId = new BoundedMap<string, boolean>({ maxEntries: 256 })
 /** Busy or failing: says nothing about whether the app wants a sign-in. */
 const transient = (status: number): boolean => status >= 500 || status === 408 || status === 429
 
@@ -48,6 +61,70 @@ async function latestProtocolVersion(): Promise<string> {
 }
 
 class Unavailable extends Error {}
+
+type SessionRequest = { send: OAuthFetch; url: string; signal: AbortSignal }
+
+function initialize({ send, url, signal }: SessionRequest, protocolVersion: string) {
+  return send(url, {
+    method: 'POST',
+    redirect: 'manual',
+    credentials: 'omit',
+    signal,
+    headers: {
+      'content-type': 'application/json',
+      accept: 'application/json, text/event-stream',
+      'mcp-protocol-version': protocolVersion
+    },
+    body: JSON.stringify({
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'initialize',
+      params: {
+        protocolVersion,
+        capabilities: {},
+        clientInfo: { name: 'Orca', version: '1' }
+      }
+    })
+  })
+}
+
+async function endSession({ send, url, signal }: SessionRequest, sessionId: string) {
+  const ended = await send(url, {
+    method: 'DELETE',
+    redirect: 'manual',
+    credentials: 'omit',
+    signal,
+    // No protocol version: an older app may refuse the one Orca asked for.
+    headers: { 'mcp-session-id': sessionId }
+  })
+  await ended.body?.cancel()
+}
+
+/**
+ * The check needs only the answer to its `initialize`; without a DELETE the app keeps the session.
+ * Some apps give every client one id, where a DELETE would end an agent's live session, so the
+ * first session at an address is compared with a second one.
+ */
+async function endCheckSession(
+  request: SessionRequest,
+  sessionId: string,
+  protocolVersion: string
+): Promise<void> {
+  const opened = [sessionId]
+  if (!sharesSessionId.has(request.url)) {
+    const second = await initialize(request, protocolVersion)
+    await second.body?.cancel()
+    const secondId = second.headers.get('mcp-session-id')
+    if (!secondId) {
+      return
+    }
+    sharesSessionId.set(request.url, secondId === sessionId)
+    opened.push(secondId)
+  }
+  if (!sharesSessionId.get(request.url)) {
+    await Promise.allSettled(opened.map((id) => endSession(request, id)))
+  }
+}
 
 /** An unauthenticated MCP `initialize`: its status, and the challenge a 401 carries. */
 async function probe(url: string, options: BotToolDiscoveryOptions) {
@@ -60,27 +137,7 @@ async function probe(url: string, options: BotToolDiscoveryOptions) {
   const protocolVersion = await latestProtocolVersion()
   let response: Response
   try {
-    response = await send(url, {
-      method: 'POST',
-      redirect: 'manual',
-      credentials: 'omit',
-      signal,
-      headers: {
-        'content-type': 'application/json',
-        accept: 'application/json, text/event-stream',
-        'mcp-protocol-version': protocolVersion
-      },
-      body: JSON.stringify({
-        jsonrpc: '2.0',
-        id: 1,
-        method: 'initialize',
-        params: {
-          protocolVersion,
-          capabilities: {},
-          clientInfo: { name: 'Orca', version: '1' }
-        }
-      })
-    })
+    response = await initialize({ send, url, signal }, protocolVersion)
   } catch {
     throw new Unavailable()
   }
@@ -93,6 +150,12 @@ async function probe(url: string, options: BotToolDiscoveryOptions) {
   const ok = response.status >= 200 && response.status < 300
   const mcp = ok ? await answersInitialize(response).catch(() => false) : false
   await response.body?.cancel().catch(() => undefined)
+  const sessionId = response.headers.get('mcp-session-id')
+  if (ok && sessionId) {
+    // Nothing waits on it, and no failure in it may change the answer.
+    const request = { send, url, signal: AbortSignal.timeout(END_SESSION_DEADLINE_MS) }
+    void endCheckSession(request, sessionId, protocolVersion).catch(() => undefined)
+  }
   return { status: response.status, mcp, challenge }
 }
 
@@ -253,7 +316,10 @@ export async function discoverBotToolAuth(
       return { kind: 'unsupported' }
     }
     return { kind: 'oauth', ...server }
-  } catch {
+  } catch (error) {
+    if (error instanceof OAuthFetchRefused && error.code === 'private-endpoint') {
+      return { kind: 'unavailable', privateOrigin: error.origin }
+    }
     // Unreachable, timed out, or a document that isn't metadata: nothing to decide on yet.
     return { kind: 'unavailable' }
   }
@@ -303,10 +369,10 @@ export async function findAuthServer(
       },
       watched
     )
-  } catch {
+  } catch (error) {
     // Only a clear answer (a 404 or another refusal below 500) means "no metadata".
     if (status === null || transient(status)) {
-      throw new Unavailable()
+      throw error
     }
     resourceMetadata = undefined
   }
@@ -329,12 +395,7 @@ export async function findAuthServer(
   if (!isSecureOAuthEndpoint(new URL(issuer))) {
     return 'unsupported'
   }
-  let metadata: AuthorizationServerMetadata | undefined
-  try {
-    metadata = await issuerMetadata(issuer, fetchFn)
-  } catch {
-    throw new Unavailable()
-  }
+  const metadata = await issuerMetadata(issuer, fetchFn)
   if (!metadata) {
     return 'unsupported'
   }

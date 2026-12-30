@@ -1,20 +1,12 @@
 import type { RuntimeStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import type {
-  RuntimeWorktreeRecord,
-  RuntimeWorktreeRemoveResult,
-  RuntimeWorktreeSetResult
-} from '../../shared/worktree/catalog/runtime-worktree-contracts'
-import type { FolderWorkspace } from '../../shared/folder-workspaces/folder-workspace-types'
+import type { RuntimeWorktreeRemoveResult } from '../../shared/worktree/catalog/runtime-worktree-contracts'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import {
   FOLDER_WORKSPACE_UNIQUE_ID_MUTATION_RUNTIME_CAPABILITY,
   PROJECT_GROUP_FOLDER_ARCHIVE_RUNTIME_CAPABILITY,
   WORKTREE_REMOVE_REPLY_BEFORE_CALLER_STOP_RUNTIME_CAPABILITY
 } from '../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
-import {
-  worktreeRemovalReplyTimeoutMs,
-  type ArchiveHookOverride,
-  type ArchiveHookSkipped
-} from '../../shared/worktree/removal/archive-hook-removal-gate'
+import { worktreeRemovalReplyTimeoutMs } from '../../shared/worktree/removal/archive-hook-removal-gate'
 import {
   folderIdOfSelector,
   folderWorkspaceKey
@@ -24,6 +16,7 @@ import { printHookWarning } from './worktree-removal-warnings'
 import { printResult } from '../output/command-result-output'
 import { getOptionalStringFlag, getOptionalStringFlagAllowingEmpty } from '../arguments/flags'
 import { RuntimeClientError } from '../runtime/connection/types'
+import { followUpServerFlag } from '../hosts/remote-server-selection'
 import type { RuntimeClient } from '../runtime/client'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { getWorktreeReadFlags } from './worktree-unread-flag'
@@ -48,8 +41,8 @@ function refuseFolderFlags(flags: Flags, refusals: readonly [string, string][]):
 async function showFolderWorkspace(
   client: RuntimeClient,
   folderId: string
-): Promise<RuntimeRpcSuccess<{ worktree: RuntimeWorktreeRecord }>> {
-  return client.call<{ worktree: RuntimeWorktreeRecord }>('worktree.show', {
+): Promise<RuntimeRpcSuccess<RpcResultByMethod['worktree.show']>> {
+  return client.call('worktree.show', {
     worktree: folderWorkspaceKey(folderId),
     matchFolderWorkspaces: true
   })
@@ -57,7 +50,7 @@ async function showFolderWorkspace(
 
 /** Older Orcas edit the first folder that shares an id and delete every one, so they are refused before any change. */
 async function assertUniqueIdMutationSupported(client: RuntimeClient): Promise<RuntimeStatus> {
-  const status = await client.call<RuntimeStatus>('status.get')
+  const status = await client.call('status.get')
   if (
     !status.result.capabilities?.includes(FOLDER_WORKSPACE_UNIQUE_ID_MUTATION_RUNTIME_CAPABILITY)
   ) {
@@ -69,10 +62,10 @@ async function assertUniqueIdMutationSupported(client: RuntimeClient): Promise<R
   return status.result
 }
 
-function folderGone(folderId: string): RuntimeClientError {
+function folderGone(folderId: string, serverFlag?: string): RuntimeClientError {
   return new RuntimeClientError(
     'selector_not_found',
-    `Folder workspace ${folderWorkspaceKey(folderId)} no longer exists. Run orca worktree ps --json to list workspaces.`
+    `Folder workspace ${folderWorkspaceKey(folderId)} no longer exists. Run orca worktree ps --json${serverFlag ? ` ${serverFlag}` : ''} to list workspaces.`
   )
 }
 
@@ -95,17 +88,19 @@ async function setFolderWorkspace(
   client: RuntimeClient,
   flags: Flags,
   folderId: string
-): Promise<RuntimeRpcSuccess<RuntimeWorktreeSetResult>> {
+): Promise<RuntimeRpcSuccess<RpcResultByMethod['worktree.show']>> {
   const key = folderWorkspaceKey(folderId)
+  const serverFlag = followUpServerFlag(flags)
+  const suffix = serverFlag ? ` ${serverFlag}` : ''
   refuseFolderFlags(flags, [
     [
       'parent-worktree',
-      `does not apply: a folder workspace cannot have a parent. To nest a worktree under it, run orca worktree set --worktree <child> --parent-worktree ${key}.`
+      `does not apply: a folder workspace cannot have a parent. To nest a worktree under it, run orca worktree set --worktree <child> --parent-worktree ${key}${suffix}.`
     ],
     ['no-parent', 'does not apply: a folder workspace never has a parent.'],
     ...LINK_FLAGS.map((flag): [string, string] => [
       flag,
-      `does not apply to a folder workspace. Link it with orca reference add <url> --worktree ${key}.`
+      `does not apply to a folder workspace. Link it with orca reference add <url> --worktree ${key}${suffix}.`
     ])
   ])
   const displayName = getOptionalStringFlagAllowingEmpty(flags, 'display-name')
@@ -120,21 +115,18 @@ async function setFolderWorkspace(
   const workspaceStatus = getOptionalStringFlag(flags, 'workspace-status')
   const { isUnread } = getWorktreeReadFlags(flags)
   await assertUniqueIdMutationSupported(client)
-  const updated = await client.call<{ folderWorkspace: FolderWorkspace | null }>(
-    'folderWorkspace.update',
-    {
-      folderWorkspaceId: folderId,
-      requireUniqueId: true,
-      updates: {
-        ...(displayName !== undefined ? { name: displayName } : {}),
-        ...(comment !== undefined ? { comment } : {}),
-        ...(workspaceStatus !== undefined ? { workspaceStatus } : {}),
-        ...(isUnread !== undefined ? { isUnread } : {})
-      }
+  const updated = await client.call('folderWorkspace.update', {
+    folderWorkspaceId: folderId,
+    requireUniqueId: true,
+    updates: {
+      ...(displayName !== undefined ? { name: displayName } : {}),
+      ...(comment !== undefined ? { comment } : {}),
+      ...(workspaceStatus !== undefined ? { workspaceStatus } : {}),
+      ...(isUnread !== undefined ? { isUnread } : {})
     }
-  )
+  })
   if (!updated.result.folderWorkspace) {
-    throw folderGone(folderId)
+    throw folderGone(folderId, serverFlag)
   }
   return showFolderWorkspace(client, folderId)
 }
@@ -175,13 +167,11 @@ async function removeFolderWorkspace(
     )
   }
   const status = await assertUniqueIdMutationSupported(client)
-  if (runHooks) {
-    if (!status.capabilities?.includes(PROJECT_GROUP_FOLDER_ARCHIVE_RUNTIME_CAPABILITY)) {
-      throw new RuntimeClientError(
-        'incompatible_runtime',
-        'Update Orca on the computer that owns this folder workspace to run its Archive script. Nothing was changed.'
-      )
-    }
+  if (runHooks && !status.capabilities?.includes(PROJECT_GROUP_FOLDER_ARCHIVE_RUNTIME_CAPABILITY)) {
+    throw new RuntimeClientError(
+      'incompatible_runtime',
+      'Update Orca on the computer that owns this folder workspace to run its Archive script. Nothing was changed.'
+    )
   }
   const key = folderWorkspaceKey(folderId)
   const caller = await findCallerInRemovalTarget(client, { id: key })
@@ -191,12 +181,7 @@ async function removeFolderWorkspace(
   ) {
     throw callerStopUnsupportedError(caller, key)
   }
-  const removal = await client.call<{
-    deleted: boolean
-    stopsCaller?: true
-    archiveHookOverride?: ArchiveHookOverride
-    archiveHookSkipped?: ArchiveHookSkipped
-  }>(
+  const removal = await client.call(
     'folderWorkspace.delete',
     {
       folderWorkspaceId: folderId,
@@ -209,7 +194,7 @@ async function removeFolderWorkspace(
   )
   const { stopsCaller } = removal.result
   if (!removal.result.deleted && !stopsCaller) {
-    throw folderGone(folderId)
+    throw folderGone(folderId, followUpServerFlag(flags))
   }
   return {
     ...removal,
@@ -226,9 +211,9 @@ async function removeFolderWorkspace(
   }
 }
 
-export function refuseFolderWorkspaceActivation(folderId: string): never {
+export function refuseFolderWorkspaceActivation(folderId: string, serverFlag?: string): never {
   throw new RuntimeClientError(
     'invalid_argument',
-    `Activating a folder workspace from the CLI is not supported yet. Open it from the Orca sidebar, or inspect it with orca worktree show --worktree ${folderWorkspaceKey(folderId)} --json.`
+    `Activating a folder workspace from the CLI is not supported yet. Open it from the Orca sidebar, or inspect it with orca worktree show --worktree ${folderWorkspaceKey(folderId)} --json${serverFlag ? ` ${serverFlag}` : ''}.`
   )
 }

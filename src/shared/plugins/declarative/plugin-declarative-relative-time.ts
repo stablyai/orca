@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+import { relativeWordFitsCalendar } from '../../time-format/relative-word-calendar-fit'
 
 /** How a `RelativeTime` (or a relative Table cell) reads: `long` "5 minutes ago", `short`
  *  "5m ago", `duration` "5m" (time since `at`, for "running for" columns). */
@@ -19,9 +20,7 @@ export const pluginRelativeTimeCellSchema = lazyZodSchema(() =>
     })
     .strict()
 )
-export type PluginRelativeTimeCell = z.infer<typeof pluginRelativeTimeCellSchema>
-
-export type PluginRelativeTimeUnit = 'second' | 'minute' | 'hour' | 'day'
+type PluginRelativeTimeUnit = 'second' | 'minute' | 'hour' | 'day'
 const UNIT_MS: [PluginRelativeTimeUnit, number][] = [
   ['day', 86_400_000],
   ['hour', 3_600_000],
@@ -30,7 +29,7 @@ const UNIT_MS: [PluginRelativeTimeUnit, number][] = [
 ]
 
 /** The largest whole unit for `diffMs` (negative is the past), as Intl.RelativeTimeFormat takes. */
-export function pluginRelativeTimeParts(diffMs: number): {
+function pluginRelativeTimeParts(diffMs: number): {
   value: number
   unit: PluginRelativeTimeUnit
 } {
@@ -59,7 +58,8 @@ export function formatPluginRelativeTime(
     )
   }
   return new Intl.RelativeTimeFormat(locale, {
-    numeric: format === 'long' ? 'auto' : 'always',
+    numeric:
+      format === 'long' && relativeWordFitsCalendar(at, now, value, unit) ? 'auto' : 'always',
     style: format === 'long' ? 'long' : 'narrow'
   }).format(value, unit)
 }

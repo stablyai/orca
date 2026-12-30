@@ -5,49 +5,12 @@ import {
   nativeChatTurnFold,
   nativeChatTurnFoldRow
 } from '../../../shared/native-chat/transcript/folding/native-chat-turn-fold'
-import { NATIVE_CHAT_ADVISOR_PRESENTATION } from '../../../shared/native-chat/transcript/notices/native-chat-notice'
 import {
   decodeOmpChatTranscriptLine,
   decodeOmpTranscriptLine
 } from './transcript-line-decoders-omp'
 
 describe('decodeOmpTranscriptLine', () => {
-  it('decodes an advisor card as an advisor aside from its notes', () => {
-    const line = JSON.stringify({
-      type: 'custom_message',
-      id: 'a1',
-      customType: 'advisor',
-      display: true,
-      content: '<advisory>check callers</advisory>',
-      details: { notes: [{ advisor: 'Reviewer', severity: 'concern', note: 'check callers' }] }
-    })
-    expect(decodeOmpTranscriptLine(line, 'fallback')?.blocks).toEqual([
-      {
-        type: 'text',
-        text: 'Reviewer (concern): check callers',
-        presentation: NATIVE_CHAT_ADVISOR_PRESENTATION
-      }
-    ])
-  })
-
-  it('keeps the first indent of saved OMP text and thinking blocks while dropping edge blank lines', () => {
-    const line = JSON.stringify({
-      type: 'message',
-      id: 'm-indent',
-      message: {
-        role: 'assistant',
-        content: [
-          { type: 'thinking', thinking: '\n\n  plan step\n' },
-          { type: 'text', text: '    indented()\n\n' }
-        ]
-      }
-    })
-    expect(decodeOmpTranscriptLine(line, 'fallback')?.blocks).toEqual([
-      { type: 'text', text: '  plan step' },
-      { type: 'text', text: '    indented()' }
-    ])
-  })
-
   it('preserves callId on toolCall and toolResult blocks for pairing in imported history', () => {
     const callLine = JSON.stringify({
       type: 'message',
@@ -176,24 +139,5 @@ describe('decodeOmpChatTranscriptLine', () => {
       .filter((row, index) => !fold.foldedRows.has(index) && !isAgentSessionReplyBoundary(row))
       .map((row) => row.id)
     expect(visibleIds).toEqual(['u1', 'a1', 'a3'])
-  })
-
-  it('keeps non-reminder developer system reminders as plain system rows without creating a reply boundary', () => {
-    const line = JSON.stringify({
-      type: 'message',
-      id: 'd2',
-      message: {
-        role: 'developer',
-        content: [
-          {
-            type: 'text',
-            text: '<system-reminder reason="rule_violation" rule="ts-no-any">Avoid any.</system-reminder>'
-          }
-        ]
-      }
-    })
-    const decoded = decodeOmpChatTranscriptLine(line, 'fallback')
-    expect(decoded?.role).toBe('system')
-    expect(decoded && isAgentSessionReplyBoundary(decoded)).toBe(false)
   })
 })

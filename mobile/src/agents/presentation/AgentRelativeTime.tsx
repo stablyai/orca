@@ -1,16 +1,13 @@
-import { useCallback } from 'react'
 import { Pressable, Text, type PressableProps, type StyleProp, type TextStyle } from 'react-native'
-import { useSharedNowSnapshot } from '../../hooks/use-now'
+import { useTimeAgo } from '../../hooks/use-time-ago'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { formatTimeAgo } from '../../worktree/agent-lineage/agent-row-display'
 import { useAgentSpinnerActive } from './agent-spinner-visibility'
 
 /** An agent's age as words; its reader redraws when the words change, not on every 30 s tick. */
 export function useAgentAge(at: number): string {
   const t = useMobileTranslation()
-  const select = useCallback((now: number) => (at > 0 ? formatTimeAgo(at, now, t) : ''), [at, t])
   const active = useAgentSpinnerActive()
-  return useSharedNowSnapshot(30_000, select, active && at > 0)
+  return useTimeAgo(at > 0 ? at : null, t, 30_000, active) ?? ''
 }
 
 /** An agent row's age: the only part of a row the 30 s clock redraws. */

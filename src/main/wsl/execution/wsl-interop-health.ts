@@ -86,7 +86,7 @@ export class WslInteropHealthMonitor {
     const runningKeys = new Set(running.map((name) => name.toLowerCase()))
     for (const [key, health] of this.distros) {
       if (runningKeys.has(key) && this.deps.now() - health.lastCheckAt >= STOP_CHECK_FLOOR_MS) {
-        // The stop's list can still name a distro that is stopping too; check() takes a settled read (E9).
+        // The stop's list can still name a distro that is stopping too; check() takes a settled read.
         void this.check(health.name)
       }
     }

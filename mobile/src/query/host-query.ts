@@ -30,8 +30,11 @@ export type HostQuery<TInput extends HostQueryParams, TData> = {
   // Calls the domain's loader. `previous` is the cached data a revalidation may build on; live reads pass none.
   // Absent for a family only its screen can read (its inputs live in the screen); that screen passes `read`.
   fetch?: HostQueryFetch<TInput, TData>
+  // Fills in what an answer could not read from the one cached as it lands, on live reads too.
+  keepCached?: (data: TData, cached: TData | undefined) => TData
   staleTime?: StaleTimeFunction<TData, Error, TData, HostQueryKey>
   gcTime?: number
+  structuralSharing?: false
   // Reads a stale answer on foreground: one with no change signal, or one an event marked while hidden.
   refetchOnWindowFocus?: boolean
   retry?: false | ((failureCount: number, error: unknown) => boolean)
@@ -80,25 +83,29 @@ function buildHostQueryOptions<TInput extends HostQueryParams, TData, TSelected 
   client: RpcClient,
   hostId: string,
   target: HostQueryTarget,
-  input: TInput
+  input: TInput,
+  live = false
 ): UseQueryOptions<TData, Error, TSelected, HostQueryKey> & {
   queryKey: HostQueryKey
   initialData?: undefined
 } {
-  const { family, fetch, streamBacked, signal, persist, ...freshness } = query
+  const { family, fetch, keepCached, streamBacked, signal, persist, ...freshness } = query
   const queryKey = hostQueryKey(hostId, family, target, input)
   return {
     ...freshness,
     queryKey,
     // No abort signal: the host has no cancel, and a screen that unmounts still wants the answer cached.
     queryFn: fetch
-      ? ({ client: queryClient, queryKey: activeKey }) =>
-          fetch(hostReadClient(client), target, input, queryClient.getQueryData<TData>(queryKey), {
-            live: false,
+      ? ({ client: queryClient, queryKey: activeKey }) => {
+          const cached = () => queryClient.getQueryData<TData>(queryKey)
+          const answer = fetch(hostReadClient(client), target, input, live ? undefined : cached(), {
+            live,
             queryKey: activeKey,
-            previousFromStore: holdsRestoredHostQueryData(queryClient, hashKey(queryKey)),
+            previousFromStore: !live && holdsRestoredHostQueryData(queryClient, hashKey(queryKey)),
             hostId
           })
+          return keepCached ? answer.then((data) => keepCached(data, cached())) : answer
+        }
       : skipToken,
     meta: { streamBacked, signal, persist }
   }
@@ -130,23 +137,14 @@ export async function readHostQueryLive<TInput extends HostQueryParams, TData>(
     const queryKey = hostQueryKey(hostId, query.family, target, input)
     await queryClient.cancelQueries({ queryKey, exact: true }, { silent: true })
   }
-  const { fetch } = query
   const { read } = options
-  const live =
-    fetch &&
-    (() =>
-      fetch(hostReadClient(client), target, input, undefined, {
-        live: true,
-        previousFromStore: false,
-        hostId
-      }))
-  if (!read && !live) {
+  if (!read && !query.fetch) {
     throw new Error(`${query.family} is read by its screen`)
   }
   const data = await queryClient.query({
-    ...hostQueryOptions(query, client, hostId, target, input),
+    ...buildHostQueryOptions(query, client, hostId, target, input, true),
     // Only a call-site reader takes the signal: taking it lets TanStack cancel the read once no screen observes it.
-    queryFn: read ? ({ signal }) => read(signal) : live,
+    ...(read ? { queryFn: ({ signal }: { signal: AbortSignal }) => read(signal) } : {}),
     staleTime: 0
   })
   await new Promise<void>((resolve) => notifyManager.schedule(resolve))
@@ -225,6 +223,7 @@ export function hostObserverOptions<TInput extends HostQueryParams, TData, TSele
       queryFn: skipToken,
       // A family that keeps its answer longer keeps it while no client reads it, too.
       ...(query.gcTime === undefined ? {} : { gcTime: query.gcTime }),
+      ...(query.structuralSharing === false && { structuralSharing: false }),
       meta: { streamBacked: query.streamBacked, signal: query.signal, persist: query.persist }
     }
   }

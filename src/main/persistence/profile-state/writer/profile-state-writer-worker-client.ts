@@ -3,8 +3,6 @@ import type { AutomationRunsPatchInput } from '../automation-runs/profile-state-
 import { serializeAutomationRunsPatch } from '../automation-runs/profile-state-automation-runs-patch-codec'
 import type { ProfileStateDomainPatch } from '../documents/profile-state-domain-patches'
 import { ProfileStateWriterConnection } from './profile-state-writer-connection'
-import './profile-state-writer-worker-path'
-import './profile-state-writer-errors'
 
 export class ProfileStateWriteWorkerClient extends ProfileStateWriterConnection {
   assertWritable(): void {

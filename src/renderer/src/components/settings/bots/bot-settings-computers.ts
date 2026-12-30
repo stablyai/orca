@@ -3,6 +3,7 @@
 // once, since Slack, Linear and GitHub belong to an account rather than a computer.
 import { useSyncExternalStore } from 'react'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
+import { useLocalHostRename } from '@/runtime/hosts/display/saved-host-name'
 import { translateLocalExecutionHostLabel } from '@/runtime/hosts/display/execution-host-label'
 import { useTranslate } from '@/i18n/use-translate'
 import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
@@ -53,7 +54,7 @@ export type BotSettingsAccount = {
   hostName: string | null
   /** Every computer here on this account, this one first. */
   computers: string[]
-  /** Those computers' ids, whose bots all share the account's Slack, Linear and GitHub. */
+  /** Those computers' ids, `hostId` first, whose bots all share the account's Slack, Linear and GitHub. */
   hostIds: ExecutionHostId[]
   /** This computer's own account. */
   own: boolean
@@ -77,6 +78,7 @@ export function useBotSettingsComputers(): BotSettingsComputer[] {
         .join('\n')
     )
   ).split('\n')
+  const localRename = useLocalHostRename()
   const servers = [...listed, ...tooOld].flatMap((hostId, index): BotSettingsComputer[] =>
     !isBotSettingsServer(hostId)
       ? []
@@ -103,7 +105,7 @@ export function useBotSettingsComputers(): BotSettingsComputer[] {
   return [
     {
       hostId: LOCAL_EXECUTION_HOST_ID,
-      name: translateLocalExecutionHostLabel(getLocalExecutionHostLabel(), t),
+      name: localRename ?? translateLocalExecutionHostLabel(getLocalExecutionHostLabel(), t),
       local: true,
       state: 'live'
     },

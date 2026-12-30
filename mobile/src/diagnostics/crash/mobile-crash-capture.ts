@@ -4,7 +4,12 @@ import { Platform } from 'react-native'
 import { OrcaCrashCapture } from '../../../modules/orca-crash-capture/src'
 import { randomV4Uuid } from '../../platform/random-v4-uuid'
 import { postMobileFeedback, type MobileFeedbackPostResult } from '../mobile-feedback-post'
-import { crashErrorName, crashMessageLine, crashRouteLabel } from './crash-message-line'
+import {
+  crashErrorName,
+  crashMessageLine,
+  crashRouteLabel,
+  iosTerminationReasonLine
+} from './crash-message-line'
 import { normalizeCrashStack } from './crash-stack-frames'
 import {
   formatMobileCrashReportText,
@@ -12,7 +17,8 @@ import {
   type MobileCrashReportInput,
   type MobileCrashReport
 } from './mobile-crash-report'
-import { createMobileCrashStore, isRecord, MAX_MOBILE_CRASH_REPORTS } from './mobile-crash-store'
+import { createMobileCrashStore, MAX_MOBILE_CRASH_REPORTS } from './mobile-crash-store'
+import { isRecord } from '../../../../src/shared/validation/record'
 
 function environment(): MobileCrashEnvironment {
   const platform = Platform.OS === 'ios' ? 'ios' : 'android'
@@ -214,6 +220,17 @@ function isSavedJsFatal(entry: Record<string, unknown>, build: string | undefine
   )
 }
 
+function nativeCrashMessage(entry: Record<string, unknown>): string | undefined {
+  if (Platform.OS === 'ios') {
+    return iosTerminationReasonLine(entry.message, text(entry.name))
+  }
+  // Android's ANR description names the app component and can resemble a network location.
+  if (entry.kind === 'anr') {
+    return text(entry.message)?.split(/\r?\n/, 1)[0]
+  }
+  return crashMessageLine(entry.message, text(entry.name))
+}
+
 /**
  * Saves what native code recorded about crashes outside JS; at launch, and on iOS whenever the app
  * comes forward. An entry is acknowledged only once its report is saved, so a failed save or a full
@@ -243,11 +260,7 @@ export function importNativeCrashes(): void {
           ...(build ? { crashedBuild: build } : {}),
           details: {
             error_name: text(entry.name) ?? 'unknown',
-            error_message:
-              entry.kind === 'anr'
-                ? // Android's own wording, around the app's component name: nothing in it is a network location.
-                  text(entry.message)?.split(/\r?\n/, 1)[0]
-                : crashMessageLine(entry.message, text(entry.name)),
+            error_message: nativeCrashMessage(entry),
             native_stack: text(entry.stack),
             thread: text(entry.thread)
           }

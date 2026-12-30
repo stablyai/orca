@@ -165,9 +165,6 @@ settings:
 overrides:
   ws@>=8 <8.23.2: ^8.23.2
 
-patchedDependencies:
-  picomatch@4.0.7: 7c143f96c9f5a7cdcd18331c90fbedd016aef8b782982a2a6a015fa4087bf28c
-
 importers:
 
   .:
@@ -232,7 +229,7 @@ importers:
     dependencies:
       '@hono/node-server':
         specifier: ^2.1.11
-        version: 2.1.11(hono@4.13.24)
+        version: 2.1.11(hono@4.13.26)
       '@orca-cloud/cloud-database':
         specifier: workspace:*
         version: link:../../packages/cloud-database
@@ -243,8 +240,8 @@ importers:
         specifier: ^11.4.0
         version: 11.4.0(supports-color@10.2.2)
       hono:
-        specifier: ^4.13.24
-        version: 4.13.24
+        specifier: ^4.13.26
+        version: 4.13.26
       tweetnacl:
         specifier: ^1.0.3
         version: 1.0.3
@@ -271,11 +268,33 @@ importers:
         specifier: ^5.1.2
         version: 5.1.2(@types/node@24.19.5)(vite@8.3.8(@types/node@24.19.5)(esbuild@0.28.2)(tsx@4.23.16))
 
+  apps/push-edge:
+    dependencies:
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@cloudflare/workers-types':
+        specifier: ^5.20261210.1
+        version: 5.20261210.1
+      '@types/node':
+        specifier: ^24.19.5
+        version: 24.19.5
+      typescript:
+        specifier: ^7.0.2
+        version: 7.0.2
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@types/node@24.19.5)(vite@8.3.8(@types/node@24.19.5)(esbuild@0.28.2)(tsx@4.23.16))
+      wrangler:
+        specifier: ^4.173.1
+        version: 4.173.1(@types/node@24.19.5)(vitest@5.1.2(@types/node@24.19.5)(vite@8.3.8(@types/node@24.19.5)(esbuild@0.28.2)(tsx@4.23.16)))
+
   apps/relay:
     dependencies:
       '@hono/node-server':
         specifier: ^2.1.11
-        version: 2.1.11(hono@4.13.24)
+        version: 2.1.11(hono@4.13.26)
       '@orca-cloud/postgres-schema':
         specifier: workspace:*
         version: link:../../packages/postgres-schema
@@ -283,8 +302,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/relay-contract
       hono:
-        specifier: ^4.13.24
-        version: 4.13.24
+        specifier: ^4.13.26
+        version: 4.13.26
       jose:
         specifier: ^6.3.1
         version: 6.3.1
@@ -367,10 +386,10 @@ importers:
     dependencies:
       '@hono/node-server':
         specifier: ^2.1.11
-        version: 2.1.11(hono@4.13.24)
+        version: 2.1.11(hono@4.13.26)
       hono:
-        specifier: ^4.13.24
-        version: 4.13.24
+        specifier: ^4.13.26
+        version: 4.13.26
       zod:
         specifier: ^4.6.7
         version: 4.6.7
@@ -1536,8 +1555,8 @@ packages:
     resolution: {integrity: sha512-T2UbfbBEF32wiepXIsMlTW9+dDYC6wMh/t/vYA4tuOMKqWz/n3vr1NFSxQiyP+zk2mXsoMA/i/7qV6LKut1t1A==}
     engines: {node: '>= 0.4'}
 
-  hono@4.13.24:
-    resolution: {integrity: sha512-p981GJXImXdtToFBi2P9SiopUeDDqGiFYj/J29F0bNw9QiiTS/pyU5MwA2VhJCOdg0BD9rCamVrxVSv23PxPeg==}
+  hono@4.13.26:
+    resolution: {integrity: sha512-VHFrQfA69ha3J0bpxZ0P0GgoKVv6vMH6kmhYC5jmWfRrDt3z5GspR7UrCSyDAc63reI9VvsfdWvPUXjzNU3xYQ==}
     engines: {node: '>=16.9.0'}
 
   https-proxy-agent@7.0.6:
@@ -2129,9 +2148,9 @@ snapshots:
   '@esbuild/win32-x64@0.28.2':
     optional: true
 
-  '@hono/node-server@2.1.11(hono@4.13.24)':
+  '@hono/node-server@2.1.11(hono@4.13.26)':
     dependencies:
-      hono: 4.13.24
+      hono: 4.13.26
 
   '@img/colour@1.1.0': {}
 
@@ -2656,9 +2675,9 @@ snapshots:
 
   extend@3.0.2: {}
 
-  fdir@6.5.0(picomatch@4.0.7(patch_hash=7c143f96c9f5a7cdcd18331c90fbedd016aef8b782982a2a6a015fa4087bf28c)):
+  fdir@6.5.0(picomatch@4.0.7):
     optionalDependencies:
-      picomatch: 4.0.7(patch_hash=7c143f96c9f5a7cdcd18331c90fbedd016aef8b782982a2a6a015fa4087bf28c)
+      picomatch: 4.0.7
 
   fetch-blob@3.2.0:
     dependencies:
@@ -2748,7 +2767,7 @@ snapshots:
     dependencies:
       function-bind: 1.1.2
 
-  hono@4.13.24: {}
+  hono@4.13.26: {}
 
   https-proxy-agent@7.0.6(supports-color@10.2.2):
     dependencies:
@@ -2918,7 +2937,7 @@ snapshots:
 
   picocolors@1.1.1: {}
 
-  picomatch@4.0.7(patch_hash=7c143f96c9f5a7cdcd18331c90fbedd016aef8b782982a2a6a015fa4087bf28c): {}
+  picomatch@4.0.7: {}
 
   postcss@8.5.32:
     dependencies:
@@ -3009,8 +3028,8 @@ snapshots:
 
   tinyglobby@0.2.17:
     dependencies:
-      fdir: 6.5.0(picomatch@4.0.7(patch_hash=7c143f96c9f5a7cdcd18331c90fbedd016aef8b782982a2a6a015fa4087bf28c))
-      picomatch: 4.0.7(patch_hash=7c143f96c9f5a7cdcd18331c90fbedd016aef8b782982a2a6a015fa4087bf28c)
+      fdir: 6.5.0(picomatch@4.0.7)
+      picomatch: 4.0.7
 
   tr46@0.0.3: {}
 
@@ -3072,7 +3091,7 @@ snapshots:
   vite@8.3.8(@types/node@24.19.5)(esbuild@0.28.2)(tsx@4.23.16):
     dependencies:
       lightningcss: 1.33.0
-      picomatch: 4.0.7(patch_hash=7c143f96c9f5a7cdcd18331c90fbedd016aef8b782982a2a6a015fa4087bf28c)
+      picomatch: 4.0.7
       postcss: 8.5.32
       rolldown: 1.2.19
       tinyglobby: 0.2.17
@@ -3091,7 +3110,7 @@ snapshots:
       expect-type: 1.4.0
       magic-string: 1.4.5
       obug: 3.0.0
-      picomatch: 4.0.7(patch_hash=7c143f96c9f5a7cdcd18331c90fbedd016aef8b782982a2a6a015fa4087bf28c)
+      picomatch: 4.0.7
       std-env: 4.3.0
       tinybench: 6.2.5
       tinyexec: 1.3.1

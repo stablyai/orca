@@ -15,6 +15,7 @@ export const WorkspaceCleanupScanParams = lazyZodSchema(() =>
     skipGitWorktreeIds: WorktreeIdList(20_000),
     includeAllWorkspaces: z.boolean().optional(),
     refreshActivity: z.boolean().optional(),
+    catalogPassId: z.string().min(1).max(128).optional(),
     scanId: z.string().min(1).max(128).optional()
   })
 )

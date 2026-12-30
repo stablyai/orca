@@ -8,7 +8,7 @@ import {
   CLAUDE_HOOK_SETTINGS,
   getManagedLifecycleHook,
   getRemoteManagedEventCommand,
-  type NativeHookFormOptions
+  type ManagedHookFormOptions
 } from './hook-settings'
 import { CLAUDE_PRE_TOOL_USE_ANSWER_WAIT_SECONDS } from './claude-hook-decision-script'
 
@@ -23,40 +23,30 @@ export function getManagedEventHook(
   scriptPath: string,
   settings = CLAUDE_HOOK_SETTINGS,
   nativeHookPath: string | null = null,
-  options: NativeHookFormOptions = {}
+  options: ManagedHookFormOptions = {}
 ): HookCommandConfig {
   if (process.platform === 'win32') {
     return getManagedLifecycleHook(scriptPath, settings, nativeHookPath, options)
   }
-  const hook = getPosixManagedEventHook(eventName, scriptPath)
+  const hook = getPosixManagedEventHook(eventName, scriptPath, options.posixOnly)
   return eventName === 'PermissionRequest'
     ? { ...hook, timeout: CLAUDE_PERMISSION_HOOK_TIMEOUT_SECONDS }
     : hook
 }
 
-const previousPosixCommandsByBaseName = new Map<string, string[]>()
+const previousPosixCommandByBaseName = new Map<string, string>()
 
-function getPreviousPosixManagedCommands(
-  scriptBaseName: string,
-  includeOldDrain: boolean
-): string[] {
-  const key = `${scriptBaseName}:${includeOldDrain}`
-  const cached = previousPosixCommandsByBaseName.get(key)
+function getPreviousPosixManagedCommand(scriptBaseName: string): string {
+  const cached = previousPosixCommandByBaseName.get(scriptBaseName)
   if (cached !== undefined) {
     return cached
   }
-  const variants = [
-    { neutralJsonWhenMissing: true, includeWindowsPaneGuard: false },
-    ...(includeOldDrain
-      ? [
-          { neutralJsonWhenMissing: true, posixExecDrain: false },
-          { neutralJsonWhenMissing: true, posixExecDrain: false, includeWindowsPaneGuard: false }
-        ]
-      : [])
-  ]
-  const commands = variants.map((opts) => wrapRuntimeHomeHookCommand(scriptBaseName, opts))
-  previousPosixCommandsByBaseName.set(key, commands)
-  return commands
+  const command = wrapRuntimeHomeHookCommand(scriptBaseName, {
+    neutralJsonWhenMissing: true,
+    posixExecDrain: false
+  })
+  previousPosixCommandByBaseName.set(scriptBaseName, command)
+  return command
 }
 
 /** Forms an installed entry may take: the .cmd launcher, then the exe forms Orca has written. */
@@ -66,33 +56,41 @@ export function getInstalledManagedEventHookForms(
   settings: typeof CLAUDE_HOOK_SETTINGS,
   exePath: string | null
 ): HookCommandConfig[] {
-  const form = (path: string | null, options: NativeHookFormOptions = {}): HookCommandConfig =>
+  const form = (path: string | null, options: ManagedHookFormOptions = {}): HookCommandConfig =>
     getManagedEventHook(eventName, scriptPath, settings, path, options)
   if (process.platform !== 'win32' || !settings.usesWindowsCompatLauncher) {
     const current = form(null)
-    if (process.platform !== 'win32' && eventName === 'PostCompact') {
-      return [current]
-    }
-    const oldDrain = usesPosixExecHookDrain(settings.scriptBaseName)
-    if (process.platform === 'win32' && !oldDrain) {
+    if (
+      !usesPosixExecHookDrain(settings.scriptBaseName) ||
+      (process.platform !== 'win32' && eventName === 'PostCompact')
+    ) {
       return [current]
     }
     return [
       current,
-      ...getPreviousPosixManagedCommands(settings.scriptBaseName, oldDrain).map((command) => ({
-        ...current,
-        command
-      }))
+      form(null, { posixOnly: true }),
+      { ...current, command: getPreviousPosixManagedCommand(settings.scriptBaseName) }
     ]
   }
   // An installed exec form proves its CLI accepted it, whatever the probe now reports.
-  return exePath ? [form(null), form(exePath, { execForm: true }), form(exePath)] : [form(null)]
+  return exePath
+    ? [
+        form(null),
+        form(exePath, { execForm: true }),
+        form(exePath, { execForm: true, guarded: true }),
+        form(exePath)
+      ]
+    : [form(null)]
 }
 
 /** The POSIX managed entry, local or remote; PreToolUse outlasts the script's wait for Orca. */
-export function getPosixManagedEventHook(eventName: string, scriptPath: string): HookCommandConfig {
+export function getPosixManagedEventHook(
+  eventName: string,
+  scriptPath: string,
+  posixOnly = false
+): HookCommandConfig {
   return buildManagedCommandHook(
-    getRemoteManagedEventCommand(eventName, scriptPath),
+    getRemoteManagedEventCommand(eventName, scriptPath, posixOnly),
     eventName === 'PreToolUse' ? CLAUDE_PRE_TOOL_USE_HOOK_TIMEOUT_SECONDS : undefined
   )
 }

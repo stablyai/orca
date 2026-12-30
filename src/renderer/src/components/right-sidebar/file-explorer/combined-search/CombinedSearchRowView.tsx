@@ -16,7 +16,7 @@ import { normalizeSearchFileMatchCount } from '../../../../../../shared/file-sea
 import { getSearchMatchPreviewParts } from '../content-search/search-match-preview'
 import { FileExplorerRowContextMenu } from '../panel/file-explorer-row-context-menu'
 import { isFileExplorerSecondaryClick } from '../selection/file-explorer-selection'
-import type { TreeNode } from '../tree/file-explorer-types'
+import type { TreeNode } from '@/lib/files/explorer/file-explorer-types'
 import type { NameMatchRowActions } from './use-name-match-row-actions'
 import type { NameMatch } from './name-match-results'
 import { HighlightedName } from './HighlightedName'
@@ -81,7 +81,7 @@ export const CombinedSearchRowView = React.memo(function CombinedSearchRowView({
   rowActions,
   toNode,
   workspaceId,
-  onMenuClosed
+  onFocusLost
 }: {
   row: CombinedSearchRow
   index: number
@@ -92,7 +92,7 @@ export const CombinedSearchRowView = React.memo(function CombinedSearchRowView({
   rowActions: NameMatchRowActions
   toNode: ToNode
   workspaceId: string | null
-  onMenuClosed: () => void
+  onFocusLost: () => void
 }): React.JSX.Element | null {
   const t = useTranslate()
   const copyPathLabel = t('auto.components.right.sidebar.SearchResultItems.3596b9668d', 'Copy Path')
@@ -150,6 +150,8 @@ export const CombinedSearchRowView = React.memo(function CombinedSearchRowView({
           title={row.match.relativePath}
           className={cn(optionClassName(active), 'h-6 gap-1.5')}
           draggable={node !== null}
+          // preventDefault here would also cancel the drag, so let focus go and hand it back.
+          onMouseDown={node ? (event) => event.button === 0 && onFocusLost() : keepFieldFocus}
           onDragStart={node ? (event) => rowActions.dragStart(event, node, workspaceId) : undefined}
           onDoubleClick={(event) => activateIfPrimary(event, true)}
         >
@@ -176,7 +178,7 @@ export const CombinedSearchRowView = React.memo(function CombinedSearchRowView({
         return content
       }
       return (
-        <ContextMenu onOpenChange={(open) => !open && onMenuClosed()}>
+        <ContextMenu onOpenChange={(open) => !open && onFocusLost()}>
           <ContextMenuTrigger asChild>{content}</ContextMenuTrigger>
           <FileExplorerRowContextMenu
             node={node}
@@ -184,7 +186,6 @@ export const CombinedSearchRowView = React.memo(function CombinedSearchRowView({
             deleteShortcutLabel={rowActions.deleteShortcutLabel}
             connectionId={rowActions.connectionId}
             runtimeDownloadContext={rowActions.runtimeDownloadContext}
-            canOpenInOrcaBrowser={rowActions.canOpenInOrcaBrowser(node.path)}
             canCollapseFolderSubtree={false}
             targetDir={dirname(node.path)}
             targetDepth={node.depth}

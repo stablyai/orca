@@ -1,8 +1,9 @@
 import { access, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { app, ipcMain } from 'electron'
-import { BROWSER_EXTENSION_WEB_STORE_CHANNEL } from '../../../shared/browser/extensions/browser-extension-webstore'
+import { BROWSER_EXTENSION_WEB_STORE_CHANNEL } from '#shared/browser/extensions/browser-extension-webstore'
 import type { SavedBrowserTabsSource } from './tabs-and-windows/browser-extension-discarded-tabs'
+import { isFileMissing } from '#shared/errors/errno-code'
 
 const BROWSER_EXTENSIONS_DIR_NAME = 'browser-extensions'
 const RETIRED_PROFILES_FILE = 'retired-profile-storage.json'
@@ -10,12 +11,14 @@ const RETIRED_PROFILES_FILE = 'retired-profile-storage.json'
 // Why a live flag: the Settings switch turns extensions on and off without a restart, so
 // every entry point asks at call time.
 let supportEnabled = false
+let supportGeneration = 0
 let deferredStartupPending = false
 let deferredStartupPromise: Promise<void> | null = null
 
 export function setBrowserExtensionSupportEnabled(enabled: boolean): void {
   supportEnabled = enabled
   if (!enabled) {
+    supportGeneration += 1
     deferredStartupPending = false
   }
 }
@@ -28,6 +31,10 @@ export function isBrowserExtensionSupportEnabled(): boolean {
   return supportEnabled
 }
 
+export function getBrowserExtensionSupportGeneration(): number | null {
+  return supportEnabled ? supportGeneration : null
+}
+
 // Held here while startup skips loading the extension graph, so a later Settings
 // enable still hands installBrowserExtensionSupport the saved workspace session.
 let pendingSavedBrowserTabs: SavedBrowserTabsSource | null = null
@@ -38,15 +45,11 @@ export function takePendingSavedBrowserTabs(): SavedBrowserTabsSource | null {
   return pending
 }
 
-function isEnoentError(error: unknown): boolean {
-  return typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT'
-}
-
 export async function hasPersistedBrowserExtensionFiles(): Promise<boolean> {
   try {
     return (await readdir(join(app.getPath('userData'), BROWSER_EXTENSIONS_DIR_NAME))).length > 0
   } catch (error) {
-    return !isEnoentError(error)
+    return !isFileMissing(error)
   }
 }
 
@@ -55,7 +58,7 @@ async function hasRetiredExtensionProfileStorage(): Promise<boolean> {
     await access(join(app.getPath('userData'), BROWSER_EXTENSIONS_DIR_NAME, RETIRED_PROFILES_FILE))
     return true
   } catch (error) {
-    return !isEnoentError(error)
+    return !isFileMissing(error)
   }
 }
 
@@ -86,13 +89,18 @@ export function ensureBrowserExtensionSupportInitialized(): Promise<void> {
 /** Avoid loading the browser-extension startup graph when extensions are disabled or unused. */
 export async function initializeBrowserExtensionSupportIfEnabled(options: {
   enabled: boolean
+  attachToOpenPages?: boolean
   savedBrowserTabs?: SavedBrowserTabsSource
 }): Promise<void> {
   if (options.enabled) {
     if (await hasPersistedBrowserExtensionFiles()) {
       deferredStartupPending = false
-      const { initializeBrowserExtensionSupport } = await import('./browser-extension-startup')
-      initializeBrowserExtensionSupport(options)
+      const startup = await import('./browser-extension-startup')
+      if (options.attachToOpenPages) {
+        startup.ensureBrowserExtensionSupportLoaded(options)
+      } else {
+        startup.initializeBrowserExtensionSupport(options)
+      }
       return
     }
     pendingSavedBrowserTabs = options.savedBrowserTabs ?? null

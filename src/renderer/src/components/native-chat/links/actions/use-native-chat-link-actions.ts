@@ -9,7 +9,13 @@ import { useAppStore } from '../../../../store/index'
 import type { AppState } from '@/store/types'
 import type { NativeChatFileLinkContext } from './native-chat-file-link-context'
 import { resolveNativeChatHttpLinkRouting } from './native-chat-link-target-actions'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
+import { translate } from '@/i18n/i18n'
 import { handleNativeChatWebLink } from './native-chat-web-link-actions'
+import {
+  isTerminalLinkActionActivation,
+  isTerminalLinkDirectActivation
+} from '@/components/terminal-pane/links/gestures/terminal-link-activation'
 import { nativeChatPlainLinkClickBehavior } from './native-chat-link-click-behavior'
 import {
   useNativeChatExplicitFileOpener,
@@ -93,6 +99,45 @@ export function useNativeChatLinkClick(
       const route = routeNativeChatHref(href)
       if (route.kind === 'file') {
         openFileLink?.(event, href)
+        return
+      }
+      if (context.wslMove) {
+        // The chat itself runs here, so its web links keep the anchor's own open.
+        return
+      }
+      if (route.kind === 'web' && /^mailto:/i.test(route.url)) {
+        const openMailto = window.api.shell.openMailto
+        if (!openMailto || isWebClientLocation()) {
+          return
+        }
+        const behavior = nativeChatPlainLinkClickBehavior(useAppStore.getState().settings)
+        const direct = isTerminalLinkDirectActivation(event)
+        if (!direct && !(isTerminalLinkActionActivation(event) && behavior !== 'none')) {
+          return
+        }
+        event.preventDefault()
+        const run = (): void => void openMailto(route.url).catch(() => undefined)
+        if (direct || behavior === 'open') {
+          run()
+          return
+        }
+        const anchor = event.currentTarget
+        request({
+          anchorX: event.detail === 0 ? anchor.getBoundingClientRect().left : event.clientX,
+          anchorY: event.detail === 0 ? anchor.getBoundingClientRect().bottom : event.clientY,
+          destination: route.url,
+          kind: 'url',
+          restoreFocus: () =>
+            (anchor.isConnected ? anchor : rootRef.current)?.focus({ preventScroll: true }),
+          primary: {
+            external: true,
+            label: translate(
+              'auto.components.terminal.pane.TerminalLinkActionPopover.openLink',
+              'Open link'
+            ),
+            run
+          }
+        })
         return
       }
       if (route.kind !== 'web' || !/^https?:/i.test(route.url)) {

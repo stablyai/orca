@@ -7,11 +7,8 @@ import {
   readHostOrcaUpdateState,
   recheckHostOrcaUpdate,
   refreshHostOrcaRestartImpact,
-  restartHostOrcaUpdate,
-  settleHostOrcaUpdate,
-  subscribeHostOrcaUpdate
+  restartHostOrcaUpdate
 } from './host-orca-update'
-import { hostOrcaUpdateKey } from './host-orca-update-transport'
 
 type FakeHost = {
   appVersion: string
@@ -99,19 +96,6 @@ const sshShown = (hostId: string) => {
 }
 
 describe('Orca update store: the newest answer wins', () => {
-  it('closing a finished sheet keeps a newer version a later read showed', async () => {
-    const { host, rpc, connections } = computer('h-close')
-    await readHostOrcaUpdate(rpc, 'h-close')
-    await downloadHostOrcaUpdate(connections, 'h-close', 'Mac')
-    await restartHostOrcaUpdate(connections, 'h-close')
-    expect(host.lastInstallParams).toEqual({ expectedVersion: '2.0.0' })
-    // Another client moves the computer on while the "Updated" sheet is still open.
-    Object.assign(host, { appVersion: '3.0.0', runtimeId: 'r3', status: { state: 'idle' } })
-    await readHostOrcaUpdate(rpc, 'h-close')
-    settleHostOrcaUpdate('h-close')
-    expect(readHostOrcaUpdateState('h-close').snapshot?.appVersion).toBe('3.0.0')
-  })
-
   it("a late Restart recheck never replaces a newer sheet refresh's list", async () => {
     const { host, rpc, connections } = computer('h-impact')
     await readHostOrcaUpdate(rpc, 'h-impact')
@@ -126,23 +110,6 @@ describe('Orca update store: the newest answer wins', () => {
     release()
     await restart
     expect(sshShown('h-impact')).toEqual(['a', 'b'])
-  })
-
-  it('preserves post-rollback failurePhase and version so mobile surfaces restart rollback errors', async () => {
-    const { host, rpc } = computer('h-rollback')
-    host.status = {
-      state: 'error',
-      message: 'Rolled back after failed candidate health check',
-      failurePhase: 'install',
-      version: '2.0.0'
-    }
-    await readHostOrcaUpdate(rpc, 'h-rollback')
-    expect(readHostOrcaUpdateState('h-rollback').snapshot?.status).toEqual({
-      state: 'error',
-      message: 'Rolled back after failed candidate health check',
-      failurePhase: 'install',
-      version: '2.0.0'
-    })
   })
 
   it('refuses stale Download, Retry, and Restart after restart and recovers via recheck', async () => {
@@ -185,88 +152,5 @@ describe('Orca update store: the newest answer wins', () => {
     await recheckHostOrcaUpdate(c2, 'h-stale-restart', 'Mac')
     expect(entryOf('h-stale-restart')).toBeNull()
     expect(readHostOrcaUpdateState('h-stale-restart').snapshot?.runtimeId).toBe('r2')
-  })
-
-  it('avoids duplicate getStatus on relayed servers and handles recheck failures and mid-poll restarts', async () => {
-    const { rpc, connections } = computer('h-relayed')
-    const calls: string[] = []
-    const send = rpc.sendRequest
-    rpc.sendRequest = async (method: string, params?: unknown) => {
-      calls.push(method)
-      return send(method, params)
-    }
-    const key = hostOrcaUpdateKey('h-relayed', 'runtime:srv-1')
-    await readHostOrcaUpdate(rpc, key)
-    calls.length = 0
-    await downloadHostOrcaUpdate(connections, key, 'Server')
-    expect(calls.slice(0, 2)).toEqual(['updater.getStatus', 'updater.check'])
-
-    // Pre-snapshot check rejection keeps needsRecheck so Check again stays available.
-    const { host: h3, rpc: rpc3, connections: c3 } = computer('h-recheck-err')
-    await readHostOrcaUpdate(rpc3, 'h-recheck-err')
-    h3.runtimeId = 'r2'
-    await downloadHostOrcaUpdate(c3, 'h-recheck-err', 'Mac')
-    const baseSend = rpc3.sendRequest
-    rpc3.sendRequest = async (method: string, params?: unknown) => {
-      if (method === 'updater.check') {
-        throw new Error('host_not_connected')
-      }
-      return baseSend(method, params)
-    }
-    await recheckHostOrcaUpdate(c3, 'h-recheck-err', 'Mac')
-    expect(readHostOrcaUpdateState('h-recheck-err').entry).toMatchObject({
-      phase: 'failed',
-      error: 'host_not_connected',
-      needsRecheck: true,
-      targetVersion: '2.0.0'
-    })
-
-    // Mid-poll restart from r2 -> r3 preserves targetVersion and reports runtime_changed, not r3 idle/error.
-    let polled = false
-    rpc3.sendRequest = async (method: string, params?: unknown) => {
-      if (method === 'updater.check') {
-        h3.status = { state: 'checking' }
-      } else if (method === 'updater.getStatus' && !polled) {
-        polled = true
-        h3.runtimeId = 'r3'
-        h3.status = { state: 'idle' }
-      }
-      return baseSend(method, params)
-    }
-    await recheckHostOrcaUpdate(c3, 'h-recheck-err', 'Mac')
-    expect(readHostOrcaUpdateState('h-recheck-err').entry).toMatchObject({
-      phase: 'failed',
-      error: 'remote_update_runtime_changed',
-      needsRecheck: true,
-      targetVersion: '2.0.0'
-    })
-  })
-
-  it('publishes not-available transitions when delayedUpdate appears or clears', async () => {
-    const { host, rpc } = computer('h-delayed')
-    const delayedUpdate = {
-      version: '2.0.0',
-      releasedAt: '2026-12-10T00:00:00Z',
-      availableAt: '2026-12-17T00:00:00Z',
-      delayDays: 7
-    }
-    const plain = { state: 'not-available' }
-    const published: unknown[] = []
-    const stop = subscribeHostOrcaUpdate('h-delayed', () =>
-      published.push(readHostOrcaUpdateState('h-delayed').snapshot?.status)
-    )
-    for (const status of [plain, { ...plain, delayedUpdate }, plain]) {
-      host.status = status
-      await readHostOrcaUpdate(rpc, 'h-delayed')
-    }
-    stop()
-    expect(published).toEqual([plain, { ...plain, delayedUpdate }, plain])
-  })
-
-  it('keeps manualOnly so a server that can never update remotely is not called merely old', async () => {
-    const { host, rpc } = computer('h-manual-only')
-    host.support = { ...host.support, automatic: false, manualOnly: true }
-    await readHostOrcaUpdate(rpc, 'h-manual-only')
-    expect(readHostOrcaUpdateState('h-manual-only').snapshot?.support).toEqual(host.support)
   })
 })

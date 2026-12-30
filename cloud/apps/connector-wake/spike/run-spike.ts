@@ -13,7 +13,17 @@
 import { randomBytes } from 'node:crypto'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { exportJWK, generateKeyPair, importJWK, type JWK } from 'jose'
-import { adminWake, killAllDev, mintWake, newHost, sleep, startDev, waitFor, type Host, type SigningKey } from '../test/harness'
+import {
+  adminWake,
+  killAllDev,
+  mintWake,
+  newHost,
+  sleep,
+  startDev,
+  waitFor,
+  type Host,
+  type SigningKey
+} from '../test/harness'
 import { dialWake, type WakeSocket } from '../test/wake-client'
 
 const SPIKE_ISSUER = 'https://spike.invalid'
@@ -21,7 +31,9 @@ type SpikeKeys = { privateJwk: JWK; publicJwk: JWK; adminKey: string }
 const KEYS_PATH = new URL('./.keys.json', import.meta.url)
 
 async function loadKeys(): Promise<SpikeKeys> {
-  if (existsSync(KEYS_PATH)) { return JSON.parse(readFileSync(KEYS_PATH, 'utf8')) as SpikeKeys }
+  if (existsSync(KEYS_PATH)) {
+    return JSON.parse(readFileSync(KEYS_PATH, 'utf8')) as SpikeKeys
+  }
   const { publicKey, privateKey } = await generateKeyPair('ES256', { extractable: true })
   const keys: SpikeKeys = {
     privateJwk: { ...(await exportJWK(privateKey)), kid: 'spike', alg: 'ES256' },
@@ -35,29 +47,45 @@ async function loadKeys(): Promise<SpikeKeys> {
 // A positive integer option; the fallback only when the option is absent.
 function arg(name: string, fallback: number): number {
   const i = process.argv.indexOf(`--${name}`)
-  if (i === -1) { return fallback }
+  if (i === -1) {
+    return fallback
+  }
   const value = Number(process.argv[i + 1])
-  if (!Number.isSafeInteger(value) || value <= 0) { throw new Error(`--${name} needs a positive integer`) }
+  if (!Number.isSafeInteger(value) || value <= 0) {
+    throw new Error(`--${name} needs a positive integer`)
+  }
   return value
 }
 
 function pct(values: number[], p: number): number {
-  if (values.length === 0) { return Number.NaN }
+  if (values.length === 0) {
+    return Number.NaN
+  }
   const sorted = [...values].sort((a, b) => a - b)
   return sorted[Math.min(sorted.length - 1, Math.floor(p * sorted.length))]
 }
 
 type Ctx = { origin: string; key: SigningKey; admin: { key: string; issuer: string } }
-const emit = (event: Record<string, unknown>) => console.log(JSON.stringify({ t: new Date().toISOString(), ...event }))
+const emit = (event: Record<string, unknown>) =>
+  console.log(JSON.stringify({ t: new Date().toISOString(), ...event }))
 
 async function connectAll(ctx: Ctx, hosts: Host[], keepaliveMs?: number): Promise<WakeSocket[]> {
   const sockets: WakeSocket[] = []
   // Ramped, so the spike measures sockets and not a connect storm.
   for (const h of hosts) {
-    sockets.push(dialWake(ctx.origin, await mintWake(ctx.key, h, { kid: 'spike', expiresIn: '10m' }), { keepaliveMs }))
-    if (sockets.length % 50 === 0) { await sleep(250) }
+    sockets.push(
+      dialWake(ctx.origin, await mintWake(ctx.key, h, { kid: 'spike', expiresIn: '10m' }), {
+        keepaliveMs
+      })
+    )
+    if (sockets.length % 50 === 0) {
+      await sleep(250)
+    }
   }
-  await waitFor(() => sockets.every((s) => s.state.open || s.state.closed || s.state.refused), 30_000)
+  await waitFor(
+    () => sockets.every((s) => s.state.open || s.state.closed || s.state.refused),
+    30_000
+  )
   return sockets
 }
 
@@ -80,8 +108,17 @@ async function latency(ctx: Ctx, hostCount: number, rounds: number): Promise<voi
     ms.push(sockets[target].state.wakes.at(-1)! - sentAt)
     await sleep(200)
   }
-  emit({ check: 'W1', rounds, received: ms.length, p50: pct(ms, 0.5), p95: pct(ms, 0.95), open: sockets.filter((s) => s.state.open).length })
-  for (const s of sockets) { s.close() }
+  emit({
+    check: 'W1',
+    rounds,
+    received: ms.length,
+    p50: pct(ms, 0.5),
+    p95: pct(ms, 0.95),
+    open: sockets.filter((s) => s.state.open).length
+  })
+  for (const s of sockets) {
+    s.close()
+  }
 }
 
 // W4/W5: N idle sockets at the desktop keepalive cadence, one batched wake a minute. Deploy the
@@ -89,25 +126,49 @@ async function latency(ctx: Ctx, hostCount: number, rounds: number): Promise<voi
 async function load(ctx: Ctx, hostCount: number, minutes: number): Promise<void> {
   const hosts = Array.from({ length: hostCount }, () => newHost())
   const sockets = await connectAll(ctx, hosts)
-  emit({ check: 'W4', phase: 'connected', open: sockets.filter((s) => s.state.open).length, refused: sockets.filter((s) => s.state.refused).length })
+  emit({
+    check: 'W4',
+    phase: 'connected',
+    open: sockets.filter((s) => s.state.open).length,
+    refused: sockets.filter((s) => s.state.refused).length
+  })
   const end = Date.now() + minutes * 60_000
   while (Date.now() < end) {
     await sleep(60_000)
     let delivered = 0
     for (let i = 0; i < hosts.length; i += 500) {
-      const res = await adminWake(ctx.origin, hosts.slice(i, i + 500).map((h) => h.hostId), ctx.admin)
+      const res = await adminWake(
+        ctx.origin,
+        hosts.slice(i, i + 500).map((h) => h.hostId),
+        ctx.admin
+      )
       delivered += (res.json as { delivered?: number } | null)?.delivered ?? 0
     }
     const drops: Record<string, number> = {}
-    for (const s of sockets) { if (s.state.closed) { drops[s.state.closed.code] = (drops[s.state.closed.code] ?? 0) + 1 } }
-    emit({ check: 'W4', open: sockets.filter((s) => s.state.open).length, idleHostDrops: Object.values(drops).reduce((a, b) => a + b, 0), drops, delivered, acks: sockets.reduce((a, s) => a + s.state.acks, 0) })
+    for (const s of sockets) {
+      if (s.state.closed) {
+        drops[s.state.closed.code] = (drops[s.state.closed.code] ?? 0) + 1
+      }
+    }
+    emit({
+      check: 'W4',
+      open: sockets.filter((s) => s.state.open).length,
+      idleHostDrops: Object.values(drops).reduce((a, b) => a + b, 0),
+      drops,
+      delivered,
+      acks: sockets.reduce((a, s) => a + s.state.acks, 0)
+    })
   }
-  for (const s of sockets) { s.close() }
+  for (const s of sockets) {
+    s.close()
+  }
 }
 
 async function objectPlace(ctx: Ctx, h: Host): Promise<Record<string, unknown>> {
   const response = await fetch(`${ctx.origin}/__spike/object/${encodeURIComponent(h.hostId)}`)
-  return response.ok ? ((await response.json()) as Record<string, unknown>) : { status: response.status }
+  return response.ok
+    ? ((await response.json()) as Record<string, unknown>)
+    : { status: response.status }
 }
 
 // W7: (a) a wake to a host that never connected creates an object near the publisher (here);
@@ -117,7 +178,10 @@ async function place(ctx: Ctx): Promise<void> {
   const woke = await adminWake(ctx.origin, [never.hostId], ctx.admin)
   emit({ check: 'W7a', wake: woke.json, object: await objectPlace(ctx, never) })
   const raced = newHost()
-  const [wake, socket] = await Promise.all([adminWake(ctx.origin, [raced.hostId], ctx.admin), connectAll(ctx, [raced])])
+  const [wake, socket] = await Promise.all([
+    adminWake(ctx.origin, [raced.hostId], ctx.admin),
+    connectAll(ctx, [raced])
+  ])
   emit({ check: 'W7b', wake: wake.json, object: await objectPlace(ctx, raced) })
   socket[0].close()
   // Objects with no socket and no requests are evicted after ~70-140 s of idleness.
@@ -128,12 +192,21 @@ async function place(ctx: Ctx): Promise<void> {
 async function main(): Promise<void> {
   const keys = await loadKeys()
   const cmd = process.argv[2] ?? 'local'
-  if (cmd === 'jwks') { return void process.stdout.write(JSON.stringify({ keys: [keys.publicJwk] })) }
-  if (cmd === 'admin-key') { return void process.stdout.write(keys.adminKey) }
+  if (cmd === 'jwks') {
+    return void process.stdout.write(JSON.stringify({ keys: [keys.publicJwk] }))
+  }
+  if (cmd === 'admin-key') {
+    return void process.stdout.write(keys.adminKey)
+  }
   const key = (await importJWK(keys.privateJwk, 'ES256')) as SigningKey
   const admin = { key: keys.adminKey, issuer: SPIKE_ISSUER }
   if (cmd === 'local') {
-    const dev = await startDev({ WAKE_JWKS: `'${JSON.stringify({ keys: [keys.publicJwk] })}'`, WAKE_ADMIN_KEY: keys.adminKey, WAKE_ADMIN_ISSUER: SPIKE_ISSUER, SPIKE_DEBUG: '1' })
+    const dev = await startDev({
+      WAKE_JWKS: `'${JSON.stringify({ keys: [keys.publicJwk] })}'`,
+      WAKE_ADMIN_KEY: keys.adminKey,
+      WAKE_ADMIN_ISSUER: SPIKE_ISSUER,
+      SPIKE_DEBUG: '1'
+    })
     try {
       const ctx = { origin: dev.origin, key, admin }
       await latency(ctx, 5, 10)
@@ -147,19 +220,30 @@ async function main(): Promise<void> {
     return
   }
   const origin = process.env.SPIKE_URL?.replace(/\/$/, '')
-  if (!origin) { throw new Error('SPIKE_URL is required') }
+  if (!origin) {
+    throw new Error('SPIKE_URL is required')
+  }
   const ctx = { origin, key, admin }
-  if (cmd === 'latency') { return latency(ctx, arg('hosts', 20), arg('rounds', 50)) }
-  if (cmd === 'load') { return load(ctx, arg('hosts', 1000), arg('minutes', 20)) }
-  if (cmd === 'place') { return place(ctx) }
+  if (cmd === 'latency') {
+    return latency(ctx, arg('hosts', 20), arg('rounds', 50))
+  }
+  if (cmd === 'load') {
+    return load(ctx, arg('hosts', 1000), arg('minutes', 20))
+  }
+  if (cmd === 'place') {
+    return place(ctx)
+  }
   throw new Error(`unknown command ${cmd}`)
 }
 
-const overall = setTimeout(() => {
-  console.error('overall timeout (3 h)')
-  killAllDev()
-  process.exit(1)
-}, 3 * 60 * 60 * 1000)
+const overall = setTimeout(
+  () => {
+    console.error('overall timeout (3 h)')
+    killAllDev()
+    process.exit(1)
+  },
+  3 * 60 * 60 * 1000
+)
 await main()
 clearTimeout(overall)
 process.exit(process.exitCode ?? 0)

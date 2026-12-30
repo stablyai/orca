@@ -18,7 +18,7 @@
     "@hono/node-server": "^2.1.11",
     "@orca-cloud/postgres-schema": "workspace:*",
     "@orca-cloud/relay-contract": "workspace:*",
-    "hono": "^4.13.24",
+    "hono": "^4.13.26",
     "jose": "^6.3.1",
     "pg": "^8.23.1",
     "tweetnacl": "^1.0.3",

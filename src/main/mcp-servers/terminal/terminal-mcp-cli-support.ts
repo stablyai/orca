@@ -3,14 +3,11 @@
 // old for the route starts as it would without Orca rather than failing on an option it doesn't know.
 import { realpath, stat } from 'node:fs/promises'
 import { runProcess } from '@orca/process-host'
-import { BoundedMap } from '../../../shared/collections/bounded-map'
-import {
-  compareAppVersions,
-  parseCliVersion
-} from '../../../shared/app-lifecycle/identity/app-version'
-import { resolveCommandOnLocalPath } from '../../ipc/command-path/command-path-resolver'
+import { BoundedMap } from '#shared/collections/bounded-map'
+import { compareAppVersions, parseCliVersion } from '#shared/app-lifecycle/identity/app-version'
+import { resolveCommandOnLocalPath } from '../../command-path/command-path-resolver'
 import { runWslProcess } from '../../wsl/execution/wsl-runner'
-import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
 import { wslGuestDrivePath } from './terminal-mcp-launch-files'
 import { resolveWslDistroName } from './terminal-mcp-wsl-servers'
 

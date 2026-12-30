@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { isSupersededClipboardWriteError } from '@/lib/clipboard/clipboard-write-failure'
 
 export type ClipboardTextCopyStatus = 'idle' | 'copied' | 'failed'
 
@@ -62,6 +63,10 @@ export function useClipboardTextCopyFeedback(
     try {
       copied = await writeText(text)
     } catch (error) {
+      // A newer copy replaced this pending write: stay quiet instead of showing a failure.
+      if (isSupersededClipboardWriteError(error)) {
+        return false
+      }
       onCopyError?.(error)
     }
     if (current === writes.current.latest) {

@@ -2,8 +2,9 @@ import type {
   AiVaultListResult,
   AiVaultScanIssue,
   AiVaultSession
-} from '../../shared/ai-vault/contracts/ai-vault-types'
-import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
+} from '#shared/ai-vault/contracts/ai-vault-types'
+import { withClaudeJournalScan } from './scanners/orca-journal/session-scanner-orca-journal-sources'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { withSpan } from '../observability/tracer'
 import { sortSessionsByRecency } from './parsing/session-scanner-accumulator'
 import { dedupeScannedSessions } from './parsing/session-root-dedup'
@@ -39,7 +40,7 @@ import {
   createAiVaultScanCancelledError,
   throwIfAiVaultScanCancelled
 } from './scan-lifecycle/ai-vault-scan-cancellation'
-import { DEFAULT_AI_VAULT_SCAN_LIMIT } from '../../shared/ai-vault/scanning/ai-vault-session-depth'
+import { DEFAULT_AI_VAULT_SCAN_LIMIT } from '#shared/ai-vault/scanning/ai-vault-session-depth'
 import { withDevinSessionsDbScan } from './scanners/devin/session-scanner-devin-db'
 import { withOpenCodeSqliteScanScope } from './scanners/opencode/sqlite/session-scanner-opencode-sqlite-scan-scope'
 
@@ -74,6 +75,13 @@ export async function scanAiVaultSessionsPaged(
 }
 
 async function scanAiVaultSessionStores(
+  options: AiVaultScanOptions,
+  paged: boolean
+): Promise<AiVaultPagedScan> {
+  return withClaudeJournalScan(options, () => scanSessionStores(options, paged))
+}
+
+async function scanSessionStores(
   options: AiVaultScanOptions,
   paged: boolean
 ): Promise<AiVaultPagedScan> {
@@ -142,7 +150,8 @@ async function scanAiVaultSessionStores(
             options,
             limitPerAgent,
             issues,
-            unlimitedIndex
+            unlimitedIndex,
+            excludeArchivedClaude: options.includeArchived !== true
           }).catch(disposeIndexOnFailure)
           if (options.signal?.aborted) {
             disposeIndexOnFailure(createAiVaultScanCancelledError())

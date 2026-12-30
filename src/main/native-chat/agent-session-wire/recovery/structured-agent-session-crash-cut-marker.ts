@@ -4,7 +4,7 @@
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionResumeMarker } from '../../../../shared/agent-session/lifecycle/resume/agent-session-resume-marker'
 import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { JournalRestartCut } from '../../agent-session-journal/journal-sql-restart-cut'
+import type { JournalRestartCut } from '../../agent-session-journal/history/journal-sql-restart-cut'
 import {
   AGENT_SESSION_RESTART_ACTIVITY_MAX_LABEL_LENGTH,
   AGENT_SESSION_RESTART_ACTIVITY_MAX_PROMPTS,
@@ -169,5 +169,5 @@ export function crashCutResumeMarker(input: {
 function markerTrigger(
   cause: AgentSessionOrcaStopCause | undefined
 ): AgentSessionResumeMarker['trigger'] {
-  return cause === undefined || cause === 'crash' || cause === 'reboot' ? 'crash' : cause
+  return cause === 'quit' || cause === 'update' ? cause : 'crash'
 }

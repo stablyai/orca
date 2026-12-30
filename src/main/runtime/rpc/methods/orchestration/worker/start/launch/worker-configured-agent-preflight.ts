@@ -1,19 +1,19 @@
-import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import { isTuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent-config'
 import { OrchestrationError } from '../../../../../../orchestration/orchestration-error'
+import type { AgentWorkersPart } from '../../../../../../orchestration/workers/agent-workers-part'
 import { prepareFederationAttachmentWorkerStart } from './worker-start-validation'
 
 type WorkerAgentTarget = { repo?: string; worktree?: string }
 
 export async function resolveWorkerConfiguredAgentParams<T extends { agent?: string }>(
-  runtime: OrcaRuntimeService,
+  workers: Pick<AgentWorkersPart, 'resolveOrchestrationAgentLauncherForTarget'>,
   params: T,
   resolveTarget: () => Promise<WorkerAgentTarget>
 ): Promise<T> {
   if (!params.agent || isTuiAgent(params.agent)) {
     return params
   }
-  const agent = await runtime.resolveOrchestrationAgentLauncherForTarget(
+  const agent = await workers.resolveOrchestrationAgentLauncherForTarget(
     params.agent,
     await resolveTarget()
   )
@@ -29,8 +29,11 @@ export async function resolveWorkerConfiguredAgentParams<T extends { agent?: str
 export async function prepareFederationConfiguredWorkerStart(
   args: Parameters<typeof prepareFederationAttachmentWorkerStart>[0]
 ) {
-  const params = await resolveWorkerConfiguredAgentParams(args.runtime, args.params, async () =>
-    args.createsWorktree ? { repo: args.params.repo } : { worktree: args.params.worktree }
+  const params = await resolveWorkerConfiguredAgentParams(
+    args.runtime.parts.workers,
+    args.params,
+    async () =>
+      args.createsWorktree ? { repo: args.params.repo } : { worktree: args.params.worktree }
   )
   return prepareFederationAttachmentWorkerStart({ ...args, params })
 }

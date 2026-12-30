@@ -5,14 +5,13 @@ import {
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import '../../../../shared/folder-workspaces/folder-workspace-execution-host'
 import { getFolderWorkspaceHostId } from '../../../../shared/folder-workspaces/folder-workspace-host-id'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { getRepoIdFromWorktreeId, splitWorktreeId } from '../../../../shared/worktree/id'
 import { workspaceSessionPartitionHostId } from '../../../../shared/workspace-session/workspace-session-partition-owner'
 import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { workspaceSessionListsTerminalTab } from '../../../../shared/workspace-session/workspace-session-terminal-tab-close'
+import { isRecordedWslMovedFolder } from '../../../persistence/moving-wsl-projects/desktop-state/wsl-moved-chat-record-lookup'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { PartitionRuntimeOwnedPtyCandidateCache } from '../../session-lifecycle/projection/runtime-owned-pty-candidate-cache'
 import { resolveTwinRepoSessionHostId, type CachedWorktreeHost } from './twin-repo-session-host'
@@ -25,7 +24,7 @@ import {
 
 /** Match window save routing without repo lookup; mixed-host folders may route here but still refuse terminal starts. */
 function layoutOwnerFolderHostId(workspace: FolderWorkspace, store: RuntimeStore): ExecutionHostId {
-  return getFolderWorkspaceHostId(workspace, store.getProjectGroups?.() ?? [])
+  return getFolderWorkspaceHostId(workspace, store.getProjectGroups())
 }
 
 type RuntimeWorkspaceSessionDependencies = {
@@ -58,9 +57,10 @@ export class RuntimeWorkspaceSessionController {
     }
     const scope = parseWorkspaceKey(worktreeId)
     if (scope?.type === 'folder') {
-      const workspace = store.getFolderWorkspace?.(scope.folderWorkspaceId)
+      const workspace = store.getFolderWorkspace(scope.folderWorkspaceId)
       if (!workspace) {
-        return null
+        // A moved folder's saved chats outlive its row, as a moved repo's do.
+        return isRecordedWslMovedFolder(scope.folderWorkspaceId) ? LOCAL_EXECUTION_HOST_ID : null
       }
 
       return layoutOwnerFolderHostId(workspace, store)
@@ -71,7 +71,7 @@ export class RuntimeWorkspaceSessionController {
     if (twinHostId) {
       return twinHostId
     }
-    const repo = store?.getRepo?.(repoId)
+    const repo = store.getRepo(repoId)
     return repo
       ? workspaceSessionPartitionHostId(getRepoExecutionHostId(repo))
       : LOCAL_EXECUTION_HOST_ID
@@ -81,36 +81,22 @@ export class RuntimeWorkspaceSessionController {
   private getTwinRepoHostId(
     store: RuntimeStore,
     repoId: string,
-    worktreeId: string,
-    repos?: readonly Repo[]
+    worktreeId: string
   ): ExecutionHostId | null {
     if (!splitWorktreeId(worktreeId)) {
       return null
     }
-    if (store.getRepoRegistrations) {
-      const registrations = store.getRepoRegistrations(repoId)
-      if (registrations.length < 2) {
-        return null
-      }
-      return resolveTwinRepoSessionHostId(
-        store,
-        registrations,
-        repoId,
-        worktreeId,
-        this.deps.getCachedWorktrees?.() ?? null
-      )
+    const registrations = store.getRepoRegistrations(repoId)
+    if (registrations.length < 2) {
+      return null
     }
-    // Only registered repos can have twins; avoid hydrating the inventory on every routing lookup.
-    const inventory = repos ?? (store.getRepo?.(repoId) ? store.getRepos?.() : undefined)
-    return inventory
-      ? resolveTwinRepoSessionHostId(
-          store,
-          inventory,
-          repoId,
-          worktreeId,
-          this.deps.getCachedWorktrees?.() ?? null
-        )
-      : null
+    return resolveTwinRepoSessionHostId(
+      store,
+      registrations,
+      repoId,
+      worktreeId,
+      this.deps.getCachedWorktrees?.() ?? null
+    )
   }
 
   private resolveHostId(
@@ -146,12 +132,11 @@ export class RuntimeWorkspaceSessionController {
     if (parseExecutionHostId(preferredHostId)?.kind !== 'runtime') {
       return preferredHostId
     }
-    const persistedHostIds = store?.getWorkspaceSessionHostIds?.()
-    if (!store.getWorkspaceSession || !persistedHostIds) {
-      return preferredHostId
-    }
-    return this.resolveHostId(worktreeId, preferredHostId, persistedHostIds, (hostId) =>
-      store.getWorkspaceSession!(hostId)
+    return this.resolveHostId(
+      worktreeId,
+      preferredHostId,
+      store.getWorkspaceSessionHostIds(),
+      (hostId) => store.getWorkspaceSession(hostId)
     )
   }
 
@@ -170,21 +155,19 @@ export class RuntimeWorkspaceSessionController {
       return []
     }
     const store = this.deps.getStore()
-    if (!store?.getWorkspaceSession) {
+    if (!store) {
       return [routedHostId]
     }
-    const holders = [
-      ...new Set([routedHostId, ...(store.getWorkspaceSessionHostIds?.() ?? [])])
-    ].filter((hostId) => {
-      const session = store.getWorkspaceSession!(hostId)
-      return session ? workspaceSessionListsTerminalTab(session, worktreeId, tabId) : false
-    })
+    const holders = [...new Set([routedHostId, ...store.getWorkspaceSessionHostIds()])].filter(
+      (hostId) =>
+        workspaceSessionListsTerminalTab(store.getWorkspaceSession(hostId), worktreeId, tabId)
+    )
     return holders.length > 0 ? holders : [routedHostId]
   }
 
   get(worktreeId: string): WorkspaceSessionState | null {
     const hostId = this.tryGetHostId(worktreeId)
-    return hostId ? (this.deps.getStore()?.getWorkspaceSession?.(hostId) ?? null) : null
+    return hostId ? (this.deps.getStore()?.getWorkspaceSession(hostId) ?? null) : null
   }
 
   /** The session only when the worktree's own host partition owns it, not a rotated-owner fallback. */
@@ -192,17 +175,19 @@ export class RuntimeWorkspaceSessionController {
     const store = this.deps.getStore()
     const hostId = store ? this.getPreferredHostId(worktreeId, store) : null
     return hostId && hostId === this.tryGetHostId(worktreeId)
-      ? (store?.getWorkspaceSession?.(hostId) ?? null)
+      ? (store?.getWorkspaceSession(hostId) ?? null)
       : null
   }
 
   setForWorktree(worktreeId: string, session: WorkspaceSessionState): void {
-    this.deps.getStore()?.setWorkspaceSession?.(session, this.getHostId(worktreeId))
+    this.deps
+      .getStore()
+      ?.parts.sessionSnapshots.setWorkspaceSession(session, this.getHostId(worktreeId))
   }
 
   getKnownWorktreeIds(): Set<string> {
     const store = this.deps.getStore()
-    const repos = store?.getRepos?.() ?? []
+    const repos = store?.getRepos() ?? []
     const repoIds = new Set(repos.map((repo) => repo.id))
     const hostIds = new Set<ExecutionHostId>(['local'])
     for (const repo of repos) {
@@ -210,7 +195,7 @@ export class RuntimeWorkspaceSessionController {
     }
     const worktreeIds = new Set<string>()
     for (const hostId of hostIds) {
-      const session = store?.getWorkspaceSession?.(hostId)
+      const session = store?.getWorkspaceSession(hostId)
       for (const worktreeId of Object.keys(session?.tabsByWorktree ?? {})) {
         if (repoIds.has(getRepoIdFromWorktreeId(worktreeId))) {
           worktreeIds.add(worktreeId)
@@ -225,7 +210,7 @@ export class RuntimeWorkspaceSessionController {
     if (!store) {
       return new Map()
     }
-    const repos = store?.getRepos?.() ?? []
+    const repos = store.getRepos()
     const repoHostIdByRepoId = new Map<string, ExecutionHostId>()
     const twinRepoIds = new Set<string>()
     for (const repo of repos) {
@@ -235,7 +220,7 @@ export class RuntimeWorkspaceSessionController {
       repoHostIdByRepoId.set(repo.id, getRepoExecutionHostId(repo))
     }
     const folderHostIdByWorkspaceId = new Map(
-      (store?.getFolderWorkspaces?.() ?? []).map((workspace) => {
+      store.getFolderWorkspaces().map((workspace) => {
         return [workspace.id, layoutOwnerFolderHostId(workspace, store)] as const
       })
     )
@@ -243,18 +228,14 @@ export class RuntimeWorkspaceSessionController {
     for (const repo of repos) {
       hostIds.add(getRepoExecutionHostId(repo))
     }
-    for (const hostId of store?.getAllWorkspaceSessionPartitionIds?.() ?? []) {
+    for (const hostId of store.getAllWorkspaceSessionPartitionIds()) {
       hostIds.add(hostId)
     }
 
     const targets = new Map<string, WorkspaceSessionState>()
     const sessionsByHostId = new Map<WorkspaceSessionPartitionId, WorkspaceSessionState>()
     for (const hostId of hostIds) {
-      const session = store?.getWorkspaceSession?.(hostId)
-      if (!session) {
-        continue
-      }
-      sessionsByHostId.set(hostId, session)
+      sessionsByHostId.set(hostId, store.getWorkspaceSession(hostId))
     }
     const executionSessionHostIds = [...sessionsByHostId.keys()].filter(isExecutionHostPartition)
     const expiredLeaseTabIdsByWorktree = !includeAllPersistedWorktrees
@@ -276,7 +257,7 @@ export class RuntimeWorkspaceSessionController {
           scope?.type === 'folder'
             ? (folderHostIdByWorkspaceId.get(scope.folderWorkspaceId) ?? null)
             : ((twinRepoIds.has(repoId)
-                ? this.getTwinRepoHostId(store, repoId, rawWorktreeId, repos)
+                ? this.getTwinRepoHostId(store, repoId, rawWorktreeId)
                 : null) ??
               repoHostIdByRepoId.get(repoId) ??
               LOCAL_EXECUTION_HOST_ID)
@@ -287,7 +268,7 @@ export class RuntimeWorkspaceSessionController {
             catalogOwnerHostId ?? LOCAL_EXECUTION_HOST_ID,
             executionSessionHostIds,
             (candidateHostId) =>
-              sessionsByHostId.get(candidateHostId) ?? store.getWorkspaceSession!(candidateHostId)
+              sessionsByHostId.get(candidateHostId) ?? store.getWorkspaceSession(candidateHostId)
           )
         if (ownerHostId === hostId) {
           targets.set(worktreeId, session)

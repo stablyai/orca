@@ -68,7 +68,8 @@ export const AntigravityUnheldTerminalsParams = lazyZodSchema(() =>
 
 export const AntigravityChatSignInStartParams = lazyZodSchema(() =>
   z.strictObject({
-    intent: z.enum(['signIn', 'changeAccount']).optional()
+    intent: z.enum(['signIn', 'changeAccount']).optional(),
+    signInAgain: z.literal(true).optional()
   })
 )
 

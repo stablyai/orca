@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState, type Ref } from 'react'
 import { ActivityIndicator, Pressable, Text, View, type HostInstance } from 'react-native'
 import { CircleAlert, Laptop, Mic, RotateCcw, Smartphone, Square, X } from 'lucide-react-native'
-import type { MobileDictationMeter } from '../hooks/mobile-dictation-meter'
-import type { MobileDictationEngineShown } from '../hooks/mobile-dictation-session-state'
+import type { MobileDictationMeter } from './recording/mobile-dictation-meter'
+import type { MobileDictationEngineShown } from './recording/mobile-dictation-session-state'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import {
   COMPOSER_CONTROL_HIT_SLOP,
@@ -71,12 +71,15 @@ export function MobileDictationMicIcon({
   active,
   processing,
   micSize,
-  micStroke
+  micStroke,
+  prominent = false
 }: {
   active: boolean
   processing: boolean
   micSize: number
   micStroke: number
+  /** At full strength, beside a filled Start. */
+  prominent?: boolean
 }): React.JSX.Element {
   const colors = useMobileColors()
   return processing ? (
@@ -90,7 +93,12 @@ export function MobileDictationMicIcon({
       fill={colors.statusRed}
     />
   ) : (
-    <Mic pointerEvents="none" size={micSize} color={colors.textSecondary} strokeWidth={micStroke} />
+    <Mic
+      pointerEvents="none"
+      size={micSize}
+      color={prominent ? colors.textPrimary : colors.textSecondary}
+      strokeWidth={micStroke}
+    />
   )
 }
 

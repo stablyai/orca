@@ -2,8 +2,8 @@ import {
   getWindowParkVisible,
   subscribeWindowParkVisibility
 } from '@/lib/window-activity/window-park-visibility'
-import { TERMINAL_WORKTREE_HOT_RETAIN_LIMIT } from '@/components/terminal-pane/parking/retention/terminal-hidden-view-parking'
-import { lastVerifiedRuntimeStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
+import { TERMINAL_WORKTREE_HOT_RETAIN_LIMIT } from '@/store/terminals/parking/terminal-hidden-view-parking'
+import { lastVerifiedRuntimeStatus } from '#shared/remote-runtime/host-status/runtime-host-status'
 import type { AppState } from '../../../store/types'
 import {
   runtimeHostStatusEntry,

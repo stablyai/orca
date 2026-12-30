@@ -1,4 +1,4 @@
-import { NOT_FAILED_REFUSAL } from '../../shared/connectors/connector-cloud-contract'
+import { NOT_FAILED_REFUSAL } from '#shared/connectors/connector-cloud-contract'
 import type { ConversationChat, ConversationChatHost } from './external-conversation-chat'
 import { refused, type Delivery } from './external-conversation-types'
 import { turnOpenerOf } from './external-conversation-ended-turn'

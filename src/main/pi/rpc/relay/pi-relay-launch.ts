@@ -28,10 +28,9 @@ import {
   PI_RPC_SUBAGENTS_CHANNEL
 } from '../rpc-child-work-roster'
 import { PI_RELAY_WORK_MARKERS } from './pi-relay-markers'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 const PROBE_RE = /^[0-9]+-[A-Za-z0-9-]+$/
-const isObj = (v: unknown): v is Record<string, unknown> =>
-  typeof v === 'object' && v !== null && !Array.isArray(v)
 const KEEP_LINES = [
   PI_RPC_SUBAGENTS_CHANNEL.statusKey,
   PI_RPC_BACKGROUND_COMMANDS_CHANNEL.statusKey,
@@ -113,7 +112,7 @@ export function isOwnPiReply(line: string, prefix: string | null): boolean {
   }
   try {
     const p: unknown = JSON.parse(line)
-    const id = isObj(p) && p.type === 'response' && typeof p.id === 'string' ? p.id : ''
+    const id = isPlainRecord(p) && p.type === 'response' && typeof p.id === 'string' ? p.id : ''
     return id.startsWith(`orca-${prefix}-`) || id.startsWith(`orca-optional-${prefix}-`)
   } catch {
     return false
@@ -131,7 +130,7 @@ export function feedKeptPiLines(
     for (const line of child.kept.at(seq)) {
       try {
         const p: unknown = JSON.parse(line)
-        if (isObj(p) && p.type === 'extension_ui_request' && p.method === 'setStatus') {
+        if (isPlainRecord(p) && p.type === 'extension_ui_request' && p.method === 'setStatus') {
           receive({ ...p, type: 'extension_ui_request' })
         }
       } catch {

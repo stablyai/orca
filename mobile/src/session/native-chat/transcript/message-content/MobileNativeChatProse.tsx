@@ -13,6 +13,7 @@ import {
   type NativeChatMessage
 } from '../../../../../../src/shared/native-chat/native-chat-types'
 import { isAgentSessionHostStatusPresentation } from '../../../../../../src/shared/agent-session/view/agent-session-host-status-rows'
+import { withoutPendingCodexAutomationCard } from '../../../../../../src/shared/agent-session/view/messages/codex-automation-cards'
 import { withoutPendingNativeChatVisualDirectiveTail } from '../../../../../../src/shared/native-chat/visuals/native-chat-visual-directive'
 import { stripNativeChatAttachmentTokens } from '../../../../../../src/shared/native-chat/attachments/native-chat-text-attachment-references'
 import { MobileNativeChatMarkdownRowKeyContext } from '../viewport/mobile-native-chat-disclosure-store'
@@ -105,13 +106,14 @@ export function Prose({
   )
   if (isTextBlock(block)) {
     if (isAgentSessionHostStatusPresentation(block.presentation)) {
+      const reading = chatReadingSize()
       return (
         <Text
           selectable={INLINE_TEXT_SELECTION}
           style={[
             styles.hostNotice,
-            scaledType(chatReadingSize().body, fontScale),
-            block.tone === 'warning' && { color: colors.statusAmber }
+            scaledType(reading.body, fontScale, reading.leading - reading.body),
+            block.tone === 'warning' && { color: colors.statusAmberText }
           ]}
         >
           {nativeChatHostStatusCopy(t)[block.presentation]}
@@ -132,16 +134,18 @@ export function Prose({
         />
       ) : null
     }
+    const shownText = growing || revealing ? withoutPendingCodexAutomationCard(text) : text
     return (
       <MobileNativeChatMarkdownRowKeyContext.Provider value={rowKey}>
         <MobileNativeChatMarkdown
           content={
             renderVisual && (growing || revealing)
-              ? withoutPendingNativeChatVisualDirectiveTail(text)
-              : text
+              ? withoutPendingNativeChatVisualDirectiveTail(shownText)
+              : shownText
           }
           growing={growing || revealing}
           streaming={growing || revealing}
+          fadeWords
           renderVisual={renderVisual}
           tone="reply"
           // Where text selection is inline, long-press opens the message's menu instead, so it can't select.

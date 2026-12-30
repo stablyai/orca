@@ -6,10 +6,12 @@ import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import { useClipboardWriter } from '../../../platform/clipboard/clipboard'
 import { triggerError, triggerSelection } from '../../../platform/haptics/haptics'
 import { formatDiffComments } from '../../../../../src/shared/file-review/diff-comments-format'
+import { TERMINAL_AGENT_STATUS_NO_RETRY_RUNTIME_CAPABILITY } from '../../../../../src/shared/terminal/runtime-policy/terminal-runtime-capabilities'
 import { clearSentMobileDiffComments } from '../review-notes/mobile-diff-comment-edit'
 import {
+  reviewTerminalAwaitsAnswer,
   reviewTerminalListRead,
-  reviewTerminalSendRun
+  sendReviewTerminalText
 } from '../terminal-delivery/mobile-review-terminal-operations'
 import type { MobileReviewTerminalTab } from '../terminal-delivery/review-terminal-reply-schema'
 import { launchAgentWithPrompt } from '../agent-launch/pr-ai-triage-launch'
@@ -116,17 +118,25 @@ export function useMobileDiffReviewSendActions(input: SendActionsInput) {
         }
         triggerSelection()
         setActionError(translate('session.useDiffReviewSendActions.sending', 'Sending…'))
+        // Before the heal too: its keys would steer the question's menu, and Enter would answer it.
+        if (
+          hostCapabilities.includes(TERMINAL_AGENT_STATUS_NO_RETRY_RUNTIME_CAPABILITY) &&
+          (await reviewTerminalAwaitsAnswer(client, terminal))
+        ) {
+          throw new Error(
+            translate(
+              'session.writeNotice.promptPending',
+              'The agent is waiting for an answer to a question or approval.'
+            )
+          )
+        }
         // Heal by terminal handle so native-chat image leftovers cannot join review notes.
         if (!(await healMobileNativeChatStaleInput({ client, terminal, deviceToken: null }))) {
           throw new Error(sendFailed)
         }
-        const response = await reviewTerminalSendRun.request(client, {
-          terminal,
-          text: formatDiffComments(comments),
-          enter: true
-        })
-        const accepted = interpretOrThrowRefusalMessage(
-          () => reviewTerminalSendRun.interpret(response),
+        const accepted = await sendReviewTerminalText(
+          client,
+          { terminal, text: formatDiffComments(comments) },
           sendFailed
         )
         if (!accepted) {
@@ -150,7 +160,16 @@ export function useMobileDiffReviewSendActions(input: SendActionsInput) {
       }
       setActionError(translate('session.useDiffReviewSendActions.notesSent', 'Review notes sent'))
     },
-    [claimNotes, client, connState, closeSheet, markNotesSent, releaseNotes, setActionError]
+    [
+      claimNotes,
+      client,
+      connState,
+      closeSheet,
+      hostCapabilities,
+      markNotesSent,
+      releaseNotes,
+      setActionError
+    ]
   )
 
   const createTerminalAndSend = useCallback(
@@ -221,7 +240,7 @@ export function useMobileDiffReviewSendActions(input: SendActionsInput) {
         () => reviewTerminalListRead.interpret(response),
         translate(
           'session.useDiffReviewSendActions.loadSessionsFailed',
-          'Unable to load agent sessions'
+          'Unable to load agent threads'
         )
       )
       updateSendSheet({ kind: 'ready', terminals })
@@ -233,7 +252,7 @@ export function useMobileDiffReviewSendActions(input: SendActionsInput) {
             ? err.message
             : translate(
                 'session.useDiffReviewSendActions.loadSessionsFailed',
-                'Unable to load agent sessions'
+                'Unable to load agent threads'
               ),
         terminals: []
       })
@@ -251,7 +270,7 @@ export function useMobileDiffReviewSendActions(input: SendActionsInput) {
       () => reviewTerminalListRead.interpret(response),
       translate(
         'session.useDiffReviewSendActions.loadSessionsFailed',
-        'Unable to load agent sessions'
+        'Unable to load agent threads'
       )
     )
   }, [client, connState, worktreeId])
@@ -269,7 +288,7 @@ export function useMobileDiffReviewSendActions(input: SendActionsInput) {
             ? err.message
             : translate(
                 'session.useDiffReviewSendActions.loadSessionsFailed',
-                'Unable to load agent sessions'
+                'Unable to load agent threads'
               )
         )
         return

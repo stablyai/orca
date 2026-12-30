@@ -3,7 +3,7 @@
 import { randomUUID } from 'node:crypto'
 import { readdir, rm } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import type { Bot } from '../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import {
   BOT_PACKAGE_PURPOSE_MAX,
   BOT_PACKAGE_SCHEMA_VERSION,
@@ -11,14 +11,15 @@ import {
   BotPackageV1Schema,
   type BotPackageV1,
   type BotShareCandidateSummary
-} from '../../../shared/bots/bot-package'
-import { botPackageName } from '../../../shared/bots/bot-share-status'
+} from '#shared/bots/sharing/bot-package'
+import { BOT_SHARE_ERRORS } from '#shared/bots/sharing/bot-share-errors'
+import { botPackageName } from '#shared/bots/sharing/bot-share-status'
 import {
   pickedSkillNames,
   type BotShareOutsidePick
-} from '../../../shared/bots/bot-share-skill-picks'
+} from '#shared/bots/sharing/bot-share-skill-picks'
 import { writeBotPackageArchive } from './bot-package-archive'
-import { scanBotText } from '../../../shared/bots/bot-text-scan'
+import { scanBotText } from '#shared/bots/sharing/bot-text-scan'
 import {
   buildBotPackageContent,
   withoutHiddenCharacters,
@@ -34,7 +35,7 @@ import { BOT_DISPLAY_NAME_MAX, isLandingText, landingLine } from './bot-package-
 import { availableParts, picked, sharedAutomationIds } from './bot-share-available'
 import { claimNewest } from './bot-share-skill-reads'
 import { deriveConnectors, type BotShareable } from './bot-share-sources'
-import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import { InvalidArgumentError } from '../../runtime/rpc/core'
 
 /** The owner's picks: absent lists share everything but memory, which is off unless named. */
@@ -62,6 +63,7 @@ export function botPackageFor(
     selection.eventSuggestions,
     (entry) => entry.automationId
   )
+  const tools = picked(shareable.tools, selection.tools, (entry) => entry.name)
   return BotPackageV1Schema.parse({
     schemaVersion: BOT_PACKAGE_SCHEMA_VERSION,
     name: bot.name,
@@ -73,8 +75,10 @@ export function botPackageFor(
       pickedSkillNames(selection.skills, shareable.skills, selection.outsideSkills),
       (entry) => entry.name
     ).map(({ name }) => ({ name })),
-    tools: picked(shareable.tools, selection.tools, (entry) => entry.name),
-    connectors: deriveConnectors(bot, { schedules, eventSuggestions }).map((kind) => ({ kind })),
+    tools,
+    connectors: deriveConnectors(bot, { schedules, eventSuggestions, tools }).map((kind) => ({
+      kind
+    })),
     schedules: schedules.map(strip),
     eventSuggestions: eventSuggestions.map(strip),
     memory: picked(shareable.memory, selection.memory ?? [], (entry) => entry.topic).map(
@@ -299,6 +303,9 @@ export class BotShareCandidates {
       }
     } catch (error) {
       await rm(directory, { recursive: true, force: true })
+      if (error instanceof Error && /^bot-package-(part-size|size-limit)$/.test(error.message)) {
+        throw new Error(BOT_SHARE_ERRORS.tooLarge, { cause: error })
+      }
       throw error
     }
   }

@@ -1,7 +1,7 @@
 import { projectPRCheckOwner } from '../../../../../shared/github/checks/complete-pr-check-owner'
 import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { useGitHubItemTargetContext } from './github-work-item-target-context'
+import { useGitHubItemTargetContext } from './use-github-item-target-identity'
 import { matchesGitHubWorkItemTarget } from '../../../../../shared/github/work-items/work-item-target'
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { useGitHubTaskItems } from '@/lib/work-items/github/useGitHubTaskItems'

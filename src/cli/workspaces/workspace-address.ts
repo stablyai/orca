@@ -258,7 +258,7 @@ type ShowRecordFacts = {
   hostId?: string | null
   identity?: { key: string }
   parentWorktreeId?: string | null
-  workspaceLineage?: { parentWorkspaceKey: string } | null
+  workspaceLineage?: { parentWorkspaceKey?: string } | null
   crossStoreLineage?: { parent: CrossStoreParentRef } | null
 }
 
@@ -301,7 +301,7 @@ export async function annotateListing(
   rows: readonly AddressableRow[]
 ): Promise<WorkspaceAnnotation[]> {
   const context = await readAddressContext(client, rows, async () => {
-    const response = await localClient().call<{ installationId?: string }>('worktree.lineageList')
+    const response = await localClient().call('worktree.lineageList')
     return response.result.installationId
   })
   return annotateWorkspaces(rows, context).map(annotationFields)

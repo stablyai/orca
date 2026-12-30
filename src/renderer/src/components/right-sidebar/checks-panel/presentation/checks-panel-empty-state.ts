@@ -26,7 +26,7 @@ import { hasUpstreamPatchIdCollision } from '../../../../../../shared/git/remote
 import type { OrcaRebaseMarker } from '../../source-control/panel/worktree-operation-store'
 import { orcaRebaseMarkerMatchesCollisionHead } from '../../source-control/sync/orca-rebase-marker'
 
-/** Decide copy/actions/composer together so uncertainty never reads as no review; see docs/design/pr-panel-refresh-guidance.md. */
+/** Decide copy/actions/composer together so uncertainty never reads as no review. */
 export function getChecksPanelReviewState(
   input: ChecksPanelReviewStateInput,
   t: Translate = translate

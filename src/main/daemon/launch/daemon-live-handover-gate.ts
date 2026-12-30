@@ -4,7 +4,8 @@ import type { DaemonClient } from '../transport/client/daemon-client'
 import { relative } from 'node:path'
 import { RUST_PTY_HANDOVER_PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
 import { readFile } from 'node:fs/promises'
-import type { RustNativeDaemonLaunchDetail } from '../../../shared/telemetry/schemas/telemetry-daemon-runtime-event-schemas'
+import type { RustNativeDaemonLaunchDetail } from '#shared/telemetry/schemas/telemetry-daemon-runtime-event-schemas'
+import { errorMessage } from '#shared/errors/error-message'
 import { orcadCandidateUncommitted } from '../../orcad/host-lifecycle/orcad-supervisor-channel'
 import { resolveDetachedRustPtyHostEndpoint } from '../../pty/rust-pty-host/rust-pty-host-endpoint'
 import { DaemonConnectionLostError, DaemonRequestTimeoutError } from '../protocol/daemon-errors'
@@ -14,18 +15,12 @@ import {
   isTerminalHostScopeUnit,
   readProcessCgroup
 } from '../process-scopes/terminal-host-scope'
-import type { DaemonProcessHandle } from './daemon-spawner'
 
 export {
   confirmHandoverIncumbentExited,
   isDaemonProcessConfirmedExited,
   waitForDaemonEndpointAndProcessDead
 } from './daemon-endpoint-exit-wait'
-
-export type LiveHandoverAttemptResult =
-  | { status: 'handed-over'; handle: DaemonProcessHandle }
-  | { status: 'incumbent-exited' }
-  | { status: 'declined' }
 
 async function readPidFromRecord(pidPath: string): Promise<number | null> {
   try {
@@ -126,7 +121,7 @@ export function describeHandoverDeclineReason(reason: string | undefined): strin
 
 function safeLowerErrorMessage(error: unknown): string {
   try {
-    return (error instanceof Error ? error.message : String(error)).toLowerCase()
+    return errorMessage(error).toLowerCase()
   } catch {
     return ''
   }

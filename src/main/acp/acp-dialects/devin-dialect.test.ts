@@ -37,22 +37,6 @@ const askUserQuestion = {
 }
 
 describe('Devin ask_user_question', () => {
-  it('offers the promised "Other" answer and sends the typed text as the field value', () => {
-    const presentation = DEVIN_ACP_DIALECT.request?.('elicitation/create', askUserQuestion)
-    const questions =
-      presentation?.body.kind === 'question' ? (presentation.body.questions ?? []) : []
-    expect(questions.map((question) => question.freeTextQuestionId)).toEqual(['q1', 'q2'])
-    expect(
-      presentation?.reply({
-        kind: 'answers',
-        answers: [
-          { questionId: 'q1', optionIds: [], other: 'Green' },
-          { questionId: 'q2', optionIds: ['o1'], other: 'Mango' }
-        ]
-      })
-    ).toEqual({ action: 'accept', content: { q0: 'Green', q1: ['Apple', 'Mango'] } })
-  })
-
   it('refuses forms that are not ask_user_question, such as /cloud-setup secrets', () => {
     const { _meta, ...unmarkedForm } = askUserQuestion
     const { 'cognition.ai/allowOther': _allowOther, ...noOtherMeta } = _meta

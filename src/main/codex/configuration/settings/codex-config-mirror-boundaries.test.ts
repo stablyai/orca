@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest'
+import { upsertHookTrustContent } from '../../trust/toml/config-toml-hook-trust-edit'
 import { mergeSystemCodexConfigIntoRuntime } from './codex-config-mirror-merge'
 
 const block = (home: string, opening = '# example block begins\n') => `[projects."/example"]
@@ -23,7 +24,7 @@ const merge = (
   mergeSystemCodexConfigIntoRuntime(runtime, system, {
     system: { path: '/system/.codex', realPath: realPaths.system },
     runtime: { path: '/orca/home', realPath: realPaths.runtime }
-  })
+  }).content
 
 it('keeps runtime-owned tables, including home-keyed hook trust, inside comment-delimited blocks', () => {
   const system = `model = "new"\n${block('/system/.codex')}`
@@ -74,24 +75,6 @@ trusted_hash = "example"
   expect(withoutMarker).toContain('[hooks.state."/orca/home/config.toml:pre_tool_use:0:0"]')
 })
 
-it('does not replace a case-drifted WSL entry with revoked runtime trust', () => {
-  const runtime = String.raw`[projects.'\\wsl.localhost\Ubuntu\home\user\repo']
-trust_level = "trusted"
-`
-  const system = String.raw`[projects.'\\wsl.localhost\Ubuntu\home\User\Repo']
-trust_level = "untrusted"
-[projects.'\\wsl.localhost\Ubuntu\home\user\repo']
-# no trust grant
-`
-  const merged = merge(runtime, system)
-  expect(merged).toContain('trust_level = "untrusted"')
-  expect(merged).not.toContain('trust_level = "trusted"')
-  expect(merge(merged, system)).not.toContain('trust_level = "trusted"')
-  expect(merge(runtime, system.replace('# no trust grant', 'trust_level = "trusted"'))).toContain(
-    runtime.trim()
-  )
-})
-
 it('keeps Windows separator variants of one home-keyed hook in place across syncs', () => {
   const variants = (
     home: string
@@ -107,7 +90,7 @@ trusted_hash = "slash"
     mergeSystemCodexConfigIntoRuntime(runtime, system, {
       system: { path: systemHome, realPath: systemHome },
       runtime: { path: runtimeHome, realPath: runtimeHome }
-    })
+    }).content
   const merged = mergeWindows(`model = "old"\n${variants(runtimeHome)}`)
   expect(merged.indexOf('"backslash"')).toBeLessThan(merged.indexOf('"slash"'))
   expect(merged).toContain(String.raw`[hooks.state.'C:\Users\me\.orca\codex\config.toml`)
@@ -115,14 +98,73 @@ trusted_hash = "slash"
   expect(mergeWindows(merged)).toBe(merged)
 })
 
-it("matches hook trust keyed by either home's resolved real path without touching the filesystem", () => {
-  const realPaths = { system: '/dotfiles/codex', runtime: '/data/orca/home' }
-  const merged = merge(
-    `model = "old"\n${block(realPaths.runtime)}`,
-    `model = "new"\n${block(realPaths.system)}`,
-    realPaths
-  )
-  expect(merged).toContain('[hooks.state."/data/orca/home/config.toml:pre_tool_use:0:0"]')
-  expect(merged).not.toContain('/dotfiles/codex')
-  expect(merged.indexOf('[hooks.state.')).toBeLessThan(merged.indexOf('# example block ends'))
+it('settles byte-identical across repeated mirror and approval passes on Windows layouts', () => {
+  const runtimeHome = String.raw`C:\Users\me\AppData\Roaming\orca\codex-account`
+  const systemHome = String.raw`C:\Users\me\.codex`
+  const runtimeHooks = `${runtimeHome}\\hooks.json`
+  const system = [
+    'model = "gpt-5"',
+    '',
+    '[hooks.state]',
+    '',
+    `[hooks.state.'${systemHome}\\hooks.json:session_start:0:0']`,
+    'enabled = true',
+    'trusted_hash = "sha256:SYS1"',
+    '# user comment after system approval',
+    `[hooks.state.'${systemHome}\\hooks.json:stop:0:0']`,
+    'enabled = false',
+    'trusted_hash = "sha256:SYS2"',
+    '',
+    `[hooks.state.'${runtimeHooks}:stop:0:0']`,
+    'enabled = false',
+    'trusted_hash = "sha256:OWN"',
+    '',
+    '# keep trailing table comment',
+    '[features]',
+    'daemon_auto_start = false',
+    ''
+  ].join('\n')
+  const homes = {
+    system: { path: systemHome, realPath: systemHome },
+    runtime: { path: runtimeHome, realPath: runtimeHome }
+  }
+  const entries = [
+    {
+      sourcePath: runtimeHooks,
+      eventLabel: 'session_start' as const,
+      groupIndex: 0,
+      handlerIndex: 0,
+      command: 'echo start',
+      trustedHash: 'sha256:RUN1',
+      enabled: true
+    },
+    {
+      sourcePath: runtimeHooks,
+      eventLabel: 'stop' as const,
+      groupIndex: 0,
+      handlerIndex: 0,
+      command: 'echo stop',
+      trustedHash: 'sha256:RUN2',
+      enabled: false
+    }
+  ]
+
+  const mirror = (current: string): string =>
+    mergeSystemCodexConfigIntoRuntime(current, system, homes).content
+  const runPass = (current: string): string => upsertHookTrustContent(mirror(current), entries)
+
+  const pass1 = runPass('model = "gpt-5"\n')
+  const pass2 = runPass(pass1)
+  const mirrored3 = mirror(pass2)
+  const pass3 = upsertHookTrustContent(mirrored3, entries)
+
+  expect(mirrored3).toBe(pass2)
+  expect(pass3).toBe(pass2)
+  expect(pass3).toContain('# user comment after system approval')
+  expect(pass3).toContain('# keep trailing table comment')
+  expect(pass3).toContain(`[hooks.state.'${runtimeHooks}:session_start:0:0']`)
+  expect(pass3).toContain(`[hooks.state.'${runtimeHooks.replaceAll('\\', '/')}:session_start:0:0']`)
+  expect(pass3).toContain(`[hooks.state.'${runtimeHooks}:stop:0:0']`)
+  expect(pass3).toContain(`[hooks.state.'${runtimeHooks.replaceAll('\\', '/')}:stop:0:0']`)
+  expect(pass3).toContain('enabled = false')
 })

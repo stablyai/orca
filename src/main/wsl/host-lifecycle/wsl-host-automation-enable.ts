@@ -1,16 +1,16 @@
 /** A WSL move's last host step: the moved automations go back on, through the host's own API. */
 import { z } from 'zod'
+import { encodePairingOffer, parsePairingCode } from '#shared/remote-runtime/pairing/pairing'
+import { getPreferredPairingOffer } from '#shared/remote-runtime/host-catalog/runtime-environments'
+import { resolveEnvironment } from '#shared/remote-runtime/host-store/runtime-environment-store'
 import {
-  encodePairingOffer,
-  parsePairingCode
-} from '../../../shared/remote-runtime/pairing/pairing'
-import { getPreferredPairingOffer } from '../../../shared/remote-runtime/host-catalog/runtime-environments'
-import { resolveEnvironment } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
-import { sendSupportedMigrationRequest } from '../../managed-server/migration/catalog/orcad-migration-request'
+  migrationRequestsToAnsweringServer,
+  type ServerMigrationRequest
+} from '../../managed-server/migration/catalog/orcad-migration-request'
 import { getWslHostService } from './wsl-host-service-instance'
 import { untilWslMoveTurnAborted } from '../../persistence/moving-wsl-projects/cutover-recovery/wsl-move-host-automations-lock'
 import type { WslMoveMovedAutomation } from '../../persistence/moving-wsl-projects/desktop-state/wsl-move-host-automations-rewrite'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 
 // The host's automation service message for an id it does not hold.
 export const AUTOMATION_NOT_FOUND = 'Automation not found'
@@ -24,7 +24,7 @@ export const ShownAutomationSchema = lazyZodSchema(() =>
 export type WslHostAutomationApi = (
   method: 'automation.show' | 'automation.update',
   params: unknown
-) => ReturnType<typeof sendSupportedMigrationRequest>
+) => ReturnType<ServerMigrationRequest>
 
 /** The host's automation API, never booting its distro; throws when the host is not reachable. */
 export async function openWslHostAutomationApi(
@@ -45,12 +45,8 @@ export async function openWslHostAutomationApi(
   if (!pairing) {
     throw new Error('orcad_migration_pairing_code_invalid')
   }
-  const options = {
-    ...(environment.runtimeId ? { expectedRuntimeId: environment.runtimeId } : {}),
-    ...(signal ? { signal } : {})
-  }
-  return (method, params) =>
-    bounded(sendSupportedMigrationRequest(pairing, method, params, options))
+  const request = migrationRequestsToAnsweringServer(pairing, signal ? { signal } : {})
+  return (method, params) => bounded(request(method, params))
 }
 
 export async function enableWslHostAutomations(
@@ -80,7 +76,11 @@ export async function enableWslHostAutomations(
       onSettled?.(moved.id)
       continue
     }
-    const updated = await request('automation.update', { id: moved.id, updates: { enabled: true } })
+    // A run that came due during the move is the host's now; an older host skips it.
+    const updated = await request('automation.update', {
+      id: moved.id,
+      updates: { enabled: true, keepDueRun: true }
+    })
     if (!updated.ok) {
       throw new Error(`wsl_move_automation_enable_failed:${updated.error.message}`)
     }

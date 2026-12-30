@@ -23,14 +23,21 @@ const worldIdFor = (sess: Electron.Session, extId: string): number => {
   const id = map.get(extId) ?? nextWorldId++
   return (isolatedWorlds.set(sess, map.set(extId, id)), id)
 }
-function installIsolatedApi(extId: string, base: string, key: string): void {
+function installIsolatedApi(
+  extId: string,
+  base: string,
+  key: string,
+  msgPrefix: string,
+  msgSuffix: string
+): void {
   const ch: unknown = Reflect.get(globalThis, 'chrome')
   const rt: unknown = ch && typeof ch === 'object' ? Reflect.get(ch, 'runtime') : null
   if (rt && typeof rt === 'object' && Reflect.get(rt, 'id') === extId) {
     return
   }
+  const Err = Error
   const fail = (api: string) => () => {
-    throw Object.assign(new Error(api), { [key]: api })
+    throw Object.assign(new Err(`${msgPrefix}${api}${msgSuffix}`), { [key]: api })
   }
   const ev = (api: string) => ({
     addListener: fail(api),
@@ -85,7 +92,7 @@ export async function executeActiveTabScript(
     throw deny(caller, grant)
   }
   const frames = t.resolveFrames(extId, contents, inj.target, origin)
-  if (iso && (inj.target.frameIds || inj.target.documentIds) && frames.some((f) => f.parent)) {
+  if (iso && frames.some((f) => f.parent)) {
     throw new BrowserExtensionApiError(
       'Isolated-world activeTab scripting into subframes is not supported.'
     )
@@ -99,13 +106,10 @@ export async function executeActiveTabScript(
       throw deny(caller, grant)
     }
     if (!t.isFrameAllowed(frame, origin)) {
-      if (inj.target.allFrames) {
+      if (inj.target.allFrames && frame.parent) {
         continue
       }
       throw deny(caller, grant)
-    }
-    if (iso && frame.parent) {
-      continue
     }
     const [frameId, documentId] = [chromeFrameId(frame), getBrowserExtensionDocumentId(frame)]
     if (requestedDocs && !requestedDocs.has(documentId)) {
@@ -115,7 +119,7 @@ export async function executeActiveTabScript(
     }
     const worldId = iso ? worldIdFor(caller.session, extId) : 0
     const bootCode = t.guardIife(
-      `(${installIsolatedApi.toString()})(${JSON.stringify(extId)},${JSON.stringify(`chrome-extension://${extId}/`)},${JSON.stringify(t.UNSUPPORTED_KEY)})`,
+      `(${installIsolatedApi.toString()})(${JSON.stringify(extId)},${JSON.stringify(`chrome-extension://${extId}/`)},${JSON.stringify(t.UNSUPPORTED_KEY)},${JSON.stringify(t.UNSUPPORTED_API_MSG_PREFIX)},${JSON.stringify(t.UNSUPPORTED_API_MSG_SUFFIX)})`,
       origin
     )
     let value: unknown = null
@@ -127,29 +131,35 @@ export async function executeActiveTabScript(
       ))
     if (!aborted) {
       try {
-        const mainCode = script.url ? `${script.code}\n//# sourceURL=${script.url}` : script.code
         value = await race(
           iso
             ? runIso(contents, worldId, script.code, gesture, script.url || undefined)
-            : frame.executeJavaScript(mainCode, gesture)
+            : frame.executeJavaScript(
+                script.url ? `${script.code}\n//# sourceURL=${script.url}` : script.code,
+                gesture
+              )
         )
         if (value === t.ORIGIN_MISMATCH_SENTINEL) {
           aborted = true
         } else if (iso && typeof value === 'string' && value.startsWith(t.UNSUPPORTED_PREFIX)) {
           throw new BrowserExtensionApiError(
-            `activeTab isolated-world scripts cannot use ${value.slice(t.UNSUPPORTED_PREFIX.length)} in Electron; declare host_permissions or use world: "MAIN".`
+            t.unsupportedApiMessage(value.slice(t.UNSUPPORTED_PREFIX.length))
           )
         }
       } catch (err) {
         if (err instanceof BrowserExtensionApiError) {
           throw err
         }
+        const unsupportedMsg = iso ? t.unsupportedApiErrorMessage(err) : null
+        if (unsupportedMsg) {
+          throw new BrowserExtensionApiError(unsupportedMsg)
+        }
         aborted = frame.isDestroyed() || contents.isDestroyed() || !t.grantMatches(caller, grant)
         value = null
       }
     }
     if (aborted) {
-      if (inj.target.allFrames && t.grantMatches(caller, grant)) {
+      if (inj.target.allFrames && frame.parent && t.grantMatches(caller, grant)) {
         continue
       }
       throw deny(caller, grant)
@@ -168,18 +178,20 @@ export async function applyActiveTabCss(
   }
   const grant = t.requireActiveTabGrant(caller, inj.target.tabId)
   const { contents, tabId, origin } = grant
-  const frames = t.resolveFrames(caller.extension.id, contents, inj.target, origin)
-  if (frames.length === 0) {
-    return
-  }
-  const explicit = Boolean(inj.target.frameIds || inj.target.documentIds)
-  if (!frames.some((f) => !f.parent) || (explicit && frames.some((f) => f.parent))) {
-    throw new BrowserExtensionApiError('activeTab CSS injection into subframes is not supported.')
-  }
   const payloads =
     inj.css !== undefined
       ? [inj.css]
       : (await t.readExtensionFiles(caller.extension, inj.files ?? [])).map((f) => f.code)
+  if (!t.grantMatches(caller, grant)) {
+    throw deny(caller, grant)
+  }
+  const frames = t.resolveFrames(caller.extension.id, contents, inj.target, origin)
+  if (frames.length === 0) {
+    return
+  }
+  if (frames.some((f) => f.parent)) {
+    throw new BrowserExtensionApiError('activeTab CSS injection into subframes is not supported.')
+  }
   const cssOrigin: 'author' | 'user' = inj.origin === 'USER' ? 'user' : 'author'
   for (const css of payloads) {
     if (!t.grantMatches(caller, grant)) {

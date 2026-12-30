@@ -11,13 +11,13 @@ import type { RuntimeFileCommandHost } from './file-command-host'
 import { resolveRuntimeAuthorizedPath } from './chat-scratch-file-root'
 import { constants, copyFile, mkdir, rm } from 'node:fs/promises'
 import { dirname } from 'node:path'
-import type { FileBytesWritePrecondition } from '../../../shared/file-write/file-bytes-write'
+import type { FileBytesWritePrecondition } from '#shared/file-write/file-bytes-write'
 import { replaceLocalFileBytesIfUnchanged } from '../../filesystem/local-file-io/local-disk-bytes-replace'
 import { assertWindowsUsableNewPath } from '../../filesystem/windows-entry-name'
 import type {
   FileWriteDiskPrecondition,
   FileWriteResult
-} from '../../../shared/file-write/file-write-disk-precondition'
+} from '#shared/file-write/file-write-disk-precondition'
 
 type RuntimeFileMutationHost = Pick<
   RuntimeFileCommandHost,
@@ -110,7 +110,8 @@ export class RuntimeFileMutations {
     append: boolean,
     expectedSshConnectionGeneration?: number,
     expectedSshTargetId?: string,
-    expectedExecutionHostId?: string
+    expectedExecutionHostId?: string,
+    createMode?: number
   ): Promise<{ ok: true }> {
     const target = await resolveFileExplorerPath(this.host, worktreeSelector, relativePath)
     assertRuntimeFileMutationExpectation(
@@ -119,11 +120,8 @@ export class RuntimeFileMutations {
       expectedSshTargetId,
       expectedSshConnectionGeneration
     )
-    await requireRuntimeFileProvider(target, this.host).writeFileBase64Chunk(
-      target.path,
-      contentBase64,
-      append
-    )
+    const provider = requireRuntimeFileProvider(target, this.host)
+    await provider.writeFileBase64Chunk(target.path, contentBase64, append, createMode)
     return { ok: true }
   }
 

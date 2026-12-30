@@ -1,11 +1,32 @@
 import { readFileSync } from 'node:fs'
-import { writeFile } from 'node:fs/promises'
+import { constants, copyFile, lstat, readFile, writeFile } from 'node:fs/promises'
 import { release } from 'node:os'
 import { join } from 'node:path'
+import { previewSpeechCache } from './speech-model-files'
 import type { SttGpuPolicy } from './stt-worker-cpu-fallback'
 import { getSpeechEngineModulesDir } from './stt-worker-paths'
 
 const GPU_FAILURE_MARKER_FILE = 'speech-gpu-failed.json'
+
+const restoring = new Map<string, Promise<void>>()
+
+export function restoreSttGpuFailureMarker(from: string, to: string): Promise<void> {
+  const existing = restoring.get(to)
+  if (existing) {
+    return existing
+  }
+  const copy = previewSpeechCache(() => copyMarker(from, to)).finally(() => restoring.delete(to))
+  restoring.set(to, copy)
+  return copy
+}
+
+async function copyMarker(from: string, to: string): Promise<void> {
+  const source = join(from, GPU_FAILURE_MARKER_FILE)
+  const entry = await lstat(source)
+  if (entry.isFile() && entry.size <= 4096) {
+    await copyFile(source, join(to, GPU_FAILURE_MARKER_FILE), constants.COPYFILE_EXCL)
+  }
+}
 
 let cachedGpuFailureKey: string | null = null
 
@@ -25,8 +46,36 @@ function gpuFailureKey(): string {
       // An unreadable version keys the marker as 'unknown'; the next good read retries the GPU.
     }
   }
-  cachedGpuFailureKey = `${version}|${process.platform}|${process.arch}|${release()}`
+  cachedGpuFailureKey = failureKeyForVersion(version)
   return cachedGpuFailureKey
+}
+
+function failureKeyForVersion(version: string): string {
+  return `${version}|${process.platform}|${process.arch}|${release()}`
+}
+
+export async function speechGpuProbeAllowed(
+  modelsDir: string,
+  modulesDir: string
+): Promise<boolean> {
+  if (restoring.has(modelsDir)) {
+    return false
+  }
+  let failedKey: unknown
+  try {
+    failedKey = JSON.parse(await readFile(join(modelsDir, GPU_FAILURE_MARKER_FILE), 'utf8')).key
+  } catch {
+    return true
+  }
+  if (!cachedGpuFailureKey) {
+    try {
+      const metadata = await readFile(join(modulesDir, 'transcribe-cpp', 'package.json'), 'utf8')
+      cachedGpuFailureKey = failureKeyForVersion(JSON.parse(metadata).version)
+    } catch {
+      return false
+    }
+  }
+  return failedKey !== cachedGpuFailureKey
 }
 
 function readMarkerKey(file: string): string | null {
@@ -44,7 +93,8 @@ export function createSttGpuPolicy(modelsDir: string, gpuEnabled: () => boolean)
   let failedKey: string | null | undefined
   return {
     allowGpu: () => {
-      if (!gpuEnabled()) {
+      // A worker can start on CPU before a slow migration reveals a previous GPU failure.
+      if (!gpuEnabled() || restoring.has(modelsDir)) {
         return false
       }
       if (failedKey === undefined) {

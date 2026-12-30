@@ -1,17 +1,17 @@
 /**
- * E9: a WSL host's automations run inside its distro, so a stopped distro misses them. While a host
+ * A WSL host's automations run inside its distro, so a stopped distro misses them. While a host
  * is connected (and after this desktop changes its automations) the desktop learns its enabled
  * schedules and keeps them across restarts; when the soonest run comes due with the host off, this
  * boots the distro once and orcad's startup catch-up fires the run. A due run is the user's own
  * standing request, so it is the one non-interactive wake. Nothing here boots a distro to check.
  * A run due while this desktop last saw the host ready already ran there, so it never wakes it.
  */
-import type { Automation } from '../../../shared/automations/automation-definition'
+import type { Automation } from '#shared/automations/automation-definition'
 import {
   latestAutomationOccurrenceAtOrBefore,
   nextAutomationOccurrenceAfter
-} from '../../../shared/automations/scheduling/automation-schedule-occurrences'
-import { MAX_SCHEDULE_SPREAD_MS } from '../../../shared/automations/scheduling/automation-schedule-spread'
+} from '#shared/automations/scheduling/automation-schedule-occurrences'
+import { MAX_SCHEDULE_SPREAD_MS } from '#shared/automations/scheduling/automation-schedule-spread'
 
 export type WslHostAutomationSchedule = {
   rrule: string

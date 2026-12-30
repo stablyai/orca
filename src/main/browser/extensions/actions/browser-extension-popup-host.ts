@@ -1,9 +1,9 @@
 import { BrowserWindow, screen } from 'electron'
-import type { BrowserExtensionAnchorRect } from '../../../../shared/browser/extensions/browser-extension-toolbar-types'
+import type { BrowserExtensionAnchorRect } from '#shared/browser/extensions/browser-extension-toolbar-types'
 import {
   getChromeExtensionOrigin,
   isSameExtensionNavigation
-} from '../../../../shared/browser/extensions/browser-extension-url'
+} from '#shared/browser/extensions/browser-extension-url'
 import { allowPageUnload } from '../../guest-lifecycle/navigation/browser-guest-unload-policy'
 import { recordBrowserSessionInput } from '../../guest-lifecycle/input/browser-guest-input-gesture'
 import { markNativeBrowserPopupWindow } from '../../guest-lifecycle/popups/presentation/native-browser-popup-windows'

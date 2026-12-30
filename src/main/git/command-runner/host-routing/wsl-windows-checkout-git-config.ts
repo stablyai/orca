@@ -2,7 +2,7 @@ import { win32 } from 'node:path'
 import {
   findGitSubcommandIndex,
   isWslDirectGitReadCommand
-} from '../../../../shared/git/commands/git-command-classification'
+} from '#shared/git/commands/git-command-classification'
 
 /** autocrlf normalizes CRLF; minimal stat avoids drvfs rehashes from Windows index metadata (Git >=2.25). */
 export const WINDOWS_CHECKOUT_GIT_CONFIG_ARGS: readonly string[] = [
@@ -156,14 +156,6 @@ export function windowsCheckoutGitConfigArgs(
   return state.sample?.value === 'windows' && isFresh(state.sample, now)
     ? WINDOWS_CHECKOUT_GIT_CONFIG_ARGS
     : UNPROVEN_CHECKOUT_WRITE_GIT_CONFIG_ARGS
-}
-
-export function usesWindowsCheckoutGitConfig(
-  args: readonly string[],
-  state: Readonly<CheckoutState> | undefined,
-  now: number
-): boolean {
-  return windowsCheckoutGitConfigArgs(args, state, now) === WINDOWS_CHECKOUT_GIT_CONFIG_ARGS
 }
 
 export function withWslWindowsCheckoutGitConfig(

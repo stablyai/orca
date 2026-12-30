@@ -10,6 +10,7 @@ import {
   runSystemDefaultSelect,
   systemDefaultCandidates
 } from '../scope/system-default-lanes'
+import { systemDefaultLabel } from '../system-default-label'
 import type { AccountsPaneSectionModel } from '../accounts-pane-types'
 
 export function renderCodexSystemDefaultButton(
@@ -38,7 +39,7 @@ export function renderCodexSystemDefaultButton(
     codexAccounts,
     isRemoteAccountScope
   )
-  const title = t('auto.components.settings.AccountsPane.f2a265f8c7', 'System default')
+  const title = systemDefaultLabel(t)
   const reading =
     systemCodexNeedsSignIn || systemCodexIdentity?.authKind === 'api-key'
       ? null
@@ -47,15 +48,21 @@ export function renderCodexSystemDefaultButton(
           runtime: accountRuntime.runtime,
           wslDistro: accountRuntime.wslDistro ?? null
         })
+  // `pausedAccounts` is set only while automatic switching is on; WSL accounts never switch automatically.
+  const automaticSwitchingOn = accountRuntime.runtime === 'host' && !!model.pausedAccounts
   return (
     <AccountCard
       title={title}
       label={joinAccountDetails(['Codex', title, systemCodexIdentity?.email, accountRuntime.label])}
       selecting={codexAction === 'select:system'}
-      info={reading && <AccountUsageDetails limits={reading} />}
+      info={
+        systemCodexNeedsSignIn || systemCodexIdentity?.authKind === 'api-key' ? null : (
+          <AccountUsageDetails limits={reading} />
+        )
+      }
       usage={
         !systemCodexNeedsSignIn && systemCodexIdentity?.authKind !== 'api-key' ? (
-          <AccountUsageSummary limits={reading} />
+          <AccountUsageSummary limits={reading} provider="codex" />
         ) : undefined
       }
       active={systemCodexActive && model.codexAccountsLoaded !== false}
@@ -64,24 +71,38 @@ export function renderCodexSystemDefaultButton(
         t('auto.components.settings.AccountsPane.93c47b333a', 'Needs sign-in')
       }
       detail={
-        systemCodexNeedsSignIn
-          ? systemCodexMissingSignIn
-            ? t(
-                'auto.components.settings.AccountsPane.codexSystemDefaultNeedsSignIn',
-                'No Codex sign-in was found for {{value0}}.',
-                { value0: accountRuntimeSentenceLabel }
-              )
-            : t(
-                'auto.components.settings.AccountsPane.fd62f37c24',
-                'The Codex login on {{value0}} is out of date.',
-                { value0: accountRuntimeSentenceLabel }
-              )
-          : getCodexSystemDefaultSubtitle(
+        systemCodexNeedsSignIn ? (
+          systemCodexMissingSignIn ? (
+            t(
+              'auto.components.settings.AccountsPane.codexSystemDefaultNeedsSignIn',
+              'No Codex sign-in was found for {{value0}}.',
+              { value0: accountRuntimeSentenceLabel }
+            )
+          ) : (
+            t(
+              'auto.components.settings.AccountsPane.fd62f37c24',
+              'The Codex login on {{value0}} is out of date.',
+              { value0: accountRuntimeSentenceLabel }
+            )
+          )
+        ) : (
+          <>
+            {getCodexSystemDefaultSubtitle(
               systemCodexIdentity,
               accountRuntimeSentenceLabel,
               t,
               clearsHiddenWslLanes(systemDefaultLanes)
-            )
+            )}
+            {automaticSwitchingOn && (
+              <div>
+                {t(
+                  'accounts.automaticSwitch.codexSystemDefaultNote',
+                  'Automatic switching only moves to accounts saved in Orca.'
+                )}
+              </div>
+            )}
+          </>
+        )
       }
       onSelect={() =>
         void runSystemDefaultSelect(

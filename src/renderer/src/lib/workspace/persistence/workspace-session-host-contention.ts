@@ -1,22 +1,26 @@
-import type { WorkspaceSessionState } from '../../../../../shared/workspace-session/workspace-session-state-types'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import {
+  LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import { normalizeWorkspaceSessionKeyToWorkspaceId as normalizeWorkspaceSessionKeyToWorktreeId } from '../../../../../shared/workspace/identity/workspace-scope'
-import { WORKSPACE_SESSION_FIELD_OWNERSHIP } from '../../../../../shared/workspace-session/workspace-session-host-field-ownership'
+} from '#shared/execution-host/execution-host'
+import { normalizeWorkspaceSessionKeyToWorkspaceId as normalizeWorkspaceSessionKeyToWorktreeId } from '#shared/workspace/identity/workspace-scope'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
+import { WORKSPACE_SESSION_FIELD_OWNERSHIP } from '#shared/workspace-session/workspace-session-host-field-ownership'
 import {
   contestedPartitionHosts,
   pickPrimaryHostForClaims
-} from '../../../../../shared/workspace-session/workspace-session-contested-primary-host'
+} from '#shared/workspace-session/workspace-session-contested-primary-host'
 import {
   isWorkspaceSessionRecord,
   type WorkspaceSessionRecord
-} from '../../../../../shared/workspace-session/workspace-session-host-records'
+} from '#shared/workspace-session/workspace-session-host-records'
+import { isPureClientPartitionFrozenHost } from '../../../runtime/web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
 import type { WorkspaceRuntimeOwnerProjection } from '../ownership/workspace-runtime-host-ownership'
 import {
   mergeWorkspaceSessionsFromHosts,
+  nonLocalHostSessionEntries,
   type HostSessionSlices
 } from './workspace-session-host-split'
 
@@ -153,7 +157,11 @@ export function extractContestedHostSessionEntries(slices: HostSessionSlices): {
   const primaryHostBySessionKey: Record<string, ExecutionHostId> = {}
   const contestedSessionKeys = new Set<string>()
   for (const [key, owners] of hostIdsByKey) {
-    primaryHostBySessionKey[key] = pickPrimaryHostForClaims(owners)
+    // The floating workspace is this computer's own, even when only a server's slice names it.
+    primaryHostBySessionKey[key] =
+      key === FLOATING_TERMINAL_WORKTREE_ID
+        ? LOCAL_EXECUTION_HOST_ID
+        : pickPrimaryHostForClaims(owners)
     if (owners.length > 1) {
       contestedSessionKeys.add(key)
     }
@@ -185,6 +193,40 @@ export function extractContestedHostSessionEntries(slices: HostSessionSlices): {
   return { slices: next, shadow, primaryHostBySessionKey, contestedSessionKeys }
 }
 
+/** Beside local floating tabs a server's floating texts are parked; recovery takes them over from there,
+ *  or a server that is no longer frozen would get a discarded one back.
+ *  Frozen only: main drops the recovered text there, while a saved partition would bring it back. */
+function moveFrozenFloatingDrafts(
+  session: WorkspaceSessionState,
+  shadow: HostSessionSlices
+): { session: WorkspaceSessionState; shadow: HostSessionSlices } {
+  const key = FLOATING_TERMINAL_WORKTREE_ID
+  const files = [...(session.openFilesByWorktree?.[key] ?? [])]
+  const left = { ...shadow }
+  for (const [hostId, slice] of nonLocalHostSessionEntries(shadow)) {
+    const { [key]: parked = [], ...others } = slice.openFilesByWorktree ?? {}
+    const drafts = parked.filter((file) => file.workspaceMissing)
+    if (drafts.length === 0 || !isPureClientPartitionFrozenHost(hostId)) {
+      continue
+    }
+    files.push(...drafts)
+    const kept = parked.filter((file) => !file.workspaceMissing)
+    left[hostId] = {
+      ...slice,
+      openFilesByWorktree: kept.length > 0 ? { ...others, [key]: kept } : others
+    }
+  }
+  return files.length === (session.openFilesByWorktree?.[key]?.length ?? 0)
+    ? { session, shadow }
+    : {
+        session: {
+          ...session,
+          openFilesByWorktree: { ...session.openFilesByWorktree, [key]: files }
+        },
+        shadow: left
+      }
+}
+
 export function mergeWorkspaceSessionsWithHostShadow(slices: HostSessionSlices): {
   session: WorkspaceSessionState
   slices: HostSessionSlices
@@ -194,9 +236,11 @@ export function mergeWorkspaceSessionsWithHostShadow(slices: HostSessionSlices):
 } {
   const extracted = extractContestedHostSessionEntries(slices)
   return {
-    session: mergeWorkspaceSessionsFromHosts(extracted.slices),
+    ...moveFrozenFloatingDrafts(
+      mergeWorkspaceSessionsFromHosts(extracted.slices),
+      extracted.shadow
+    ),
     slices: extracted.slices,
-    shadow: extracted.shadow,
     primaryHostBySessionKey: extracted.primaryHostBySessionKey,
     contestedSessionKeys: extracted.contestedSessionKeys
   }

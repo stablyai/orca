@@ -6,7 +6,7 @@ import type { EditorSaveTrigger } from '../queue/editor-save-disk-precondition'
 import { hasEditorBytesDraft } from '../bytes/editor-bytes-documents'
 import { editorBufferIdOfView } from '@/store/slices/editor/buffers/editor-buffer-views'
 import { adoptEditorSaveText } from './editor-save-text-transform'
-import type { PluginHostListEntry } from '../../../../../../shared/plugins/plugin-list-entry'
+import type { PluginHostListEntry } from '#shared/plugins/plugin-list-entry'
 
 const SAVE_HOOK = 'editor.save.before'
 // Why errored too: an approved guard whose worker crashed may deny on error; main decides.
@@ -83,7 +83,8 @@ export function editorSavePluginHook(
   trigger: EditorSaveTrigger,
   text: string
 ): Promise<string> | null {
-  return (trigger === 'user' || trigger === 'overwrite' || trigger === 'convert') &&
+  return trigger !== 'autosave' &&
+    trigger !== 'restart' &&
     // Bytes documents (images, binaries edited by plugin editors) are not text to transform.
     !hasEditorBytesDraft(file.id) &&
     editorSaveHookWanted()

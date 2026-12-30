@@ -17,6 +17,9 @@ export type MobileSourceControlSettings = {
   prAutoRefresh: PRAutoRefreshCadence
   /** The host's Source Control AI switch; older hosts don't send it and read as on. */
   sourceControlAiEnabled: boolean
+  /** Older hosts don't send these and read as off. */
+  prDraftByDefault: boolean
+  prUsesTemplate: boolean
 }
 
 const SOURCE_CONTROL_SETTING = {
@@ -27,7 +30,7 @@ const SOURCE_CONTROL_SETTING = {
   sourceControlAi: 'sourceControlAi'
 } as const
 
-export const SOURCE_CONTROL_SETTINGS_KEYS: readonly string[] = Object.values(SOURCE_CONTROL_SETTING)
+export const SOURCE_CONTROL_SETTINGS_KEYS = Object.values(SOURCE_CONTROL_SETTING)
 
 // Older hosts omit these settings; absence reads as desktop's defaults.
 const sourceControlSettingsReader: RpcCompatibleReader<
@@ -37,6 +40,8 @@ const sourceControlSettingsReader: RpcCompatibleReader<
 > = (raw) => {
   const settings = raw == null ? undefined : settingsMember(raw)
   const field = (key: string) => (settings == null ? undefined : settingsField(settings, key))
+  const sourceControlAi = field(SOURCE_CONTROL_SETTING.sourceControlAi)
+  const prCreationDefaults = settingsField(sourceControlAi, 'prCreationDefaults')
   return {
     compatible: true,
     variant: 'source-control-settings',
@@ -45,8 +50,9 @@ const sourceControlSettingsReader: RpcCompatibleReader<
       compareAgainstUpstream: field(SOURCE_CONTROL_SETTING.compareAgainstUpstream) === true,
       diffShowWhitespace: field(SOURCE_CONTROL_SETTING.diffShowWhitespace) === true,
       prAutoRefresh: normalizePRAutoRefreshCadence(field(SOURCE_CONTROL_SETTING.prAutoRefresh)),
-      sourceControlAiEnabled:
-        settingsField(field(SOURCE_CONTROL_SETTING.sourceControlAi), 'enabled') !== false
+      sourceControlAiEnabled: settingsField(sourceControlAi, 'enabled') !== false,
+      prDraftByDefault: settingsField(prCreationDefaults, 'draft') === true,
+      prUsesTemplate: settingsField(prCreationDefaults, 'useTemplate') === true
     },
     salvage: { droppedPaths: [], droppedCount: 0 }
   }

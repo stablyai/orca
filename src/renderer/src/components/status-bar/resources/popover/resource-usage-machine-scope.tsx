@@ -1,5 +1,5 @@
 import React from 'react'
-import { Laptop, Sparkles, Terminal } from 'lucide-react'
+import { BrushCleaning, Laptop, Terminal } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { HOST_MARK, noWrapHost } from './resource-usage-host-notice-row'
@@ -38,7 +38,7 @@ function LocalOnlyNotice({
   onShowLocal: () => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const Icon = tab === 'ptys' ? Terminal : Sparkles
+  const Icon = tab === 'ptys' ? Terminal : BrushCleaning
   return (
     <div className="flex h-full flex-col items-center justify-center gap-2.5 p-6 text-center text-xs text-muted-foreground">
       <Icon className="size-4" aria-hidden />

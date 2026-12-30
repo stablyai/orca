@@ -19,8 +19,9 @@ export type CsvGridInteraction = {
   change: (value: string) => void
   commit: () => boolean
   cancel: () => void
-  save: () => void
-  keyDown: (event: KeyboardEvent<HTMLDivElement>) => void
+  /** Whether the edited cell was taken over, so its input closes. */
+  save: () => boolean
+  keyDown: (event: KeyboardEvent<HTMLDivElement>, scrollToTop: () => void) => void
   copy: (event: ClipboardEvent<HTMLDivElement>) => void
   paste: (event: ClipboardEvent<HTMLDivElement>) => void
 }

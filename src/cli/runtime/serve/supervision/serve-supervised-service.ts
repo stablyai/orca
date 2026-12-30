@@ -23,6 +23,7 @@ import {
   resetSupervisedServeStop
 } from './serve-supervised-stop'
 import type { ServeBundlePark } from '../../../../shared/remote-runtime/serve-supervisor/serve-bundle-park'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import { createSupervisedParkWatch } from './serve-supervised-park-watch'
 import type { AppImageBuildState } from '../updates/serve-appimage-update'
 import type { SupervisedOrcadUpdate } from '../updates/serve-orcad-update-controller'
@@ -280,7 +281,7 @@ export async function superviseServeService(options: SupervisedServeOptions): Pr
         // Desktop update parks do not count against the crash brake.
         continue
       }
-      if (orcad === 'stop') {
+      if (orcad === 'stop' || orcad === 'failed') {
         return 0
       }
       if (orcad !== 'none') {
@@ -308,8 +309,7 @@ export async function superviseServeService(options: SupervisedServeOptions): Pr
             ? `exited with code ${code}: the terminal daemon did not start, and terminals outside it would not survive a restart (orcad's log above has the cause)`
             : `exited with code ${code}`
       } else {
-        const error: unknown = attempt.settled.reason
-        failure = (error instanceof Error ? error.message : String(error))
+        failure = errorMessage(attempt.settled.reason)
           .replace(/^Orca serve /, '')
           .replace(/\.$/, '')
       }

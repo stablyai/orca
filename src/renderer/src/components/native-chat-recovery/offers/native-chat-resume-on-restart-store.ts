@@ -11,39 +11,19 @@ import { readRestartHostLaunchTaken } from './native-chat-restart-host-offer'
 import { useLocalStructuredChatsInUse } from '../../../runtime/native-chat/local-sessions/local-structured-chats'
 
 export const localNativeChatRestartStore = createNativeChatRestartStore({ kind: 'local' })
-export const {
-  getNativeChatRestartOffer,
-  getNativeChatRestartResuming,
-  getNativeChatRestartRun,
-  markFinishedNativeChatRestartRunShown,
-  releaseFinishedNativeChatRestartRun,
-  refreshNativeChatRestartOffer,
-  reopenNativeChatRestartOffer,
-  continueNativeChatRestartOffer,
-  dismissNativeChatRestartOffer
-} = localNativeChatRestartStore
 
 export function useNativeChatRestartOffer(enabled: boolean, store = localNativeChatRestartStore) {
   // Launch reads the resume preference once, so it waits until settings have loaded.
   const settingsLoaded = useAppStoreKey('settings', (settings) => settings !== null)
   useEffect(() => {
-    if (enabled && settingsLoaded && store.target.kind === 'local') {
-      if (launch == null) {
-        launch = loadNativeChatLaunchOffer(store).finally(markNativeChatLaunchResumeDecided)
-      }
+    if (enabled && settingsLoaded && store.target.kind === 'local' && launch == null) {
+      launch = loadNativeChatLaunchOffer(store).finally(markNativeChatLaunchResumeDecided)
     }
   }, [enabled, settingsLoaded, store])
   return useSyncExternalStore(
     store.subscribe,
     store.getNativeChatRestartOffer,
     store.getNativeChatRestartOffer
-  )
-}
-export function useNativeChatRestartResuming(store = localNativeChatRestartStore) {
-  return useSyncExternalStore(
-    store.subscribe,
-    store.getNativeChatRestartResuming,
-    store.getNativeChatRestartResuming
   )
 }
 export function useNativeChatRestartRun(store = localNativeChatRestartStore) {
@@ -80,7 +60,7 @@ export function useLocalRestartOffersEnabled(): boolean {
   return useSyncExternalStore(subscribeOffered, readOffered, readOffered) || chats
 }
 
-export async function loadNativeChatLaunchOffer(
+async function loadNativeChatLaunchOffer(
   store: Pick<
     NativeChatRestartStore,
     'readNativeChatRestartOffer' | 'continueNativeChatRestartOffer' | 'target'
@@ -124,11 +104,4 @@ export async function loadNativeChatLaunchOffer(
   if (autoResume && !hostContinues) {
     await store.continueNativeChatRestartOffer(launchResumeSessionIds(offered), 'launch')
   }
-}
-
-export function _resetNativeChatRestartOffer(): void {
-  launch = undefined
-  terminalWorkersOffered = false
-  offeredListeners.clear()
-  localNativeChatRestartStore._resetNativeChatRestartOffer()
 }

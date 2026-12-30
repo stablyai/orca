@@ -1,18 +1,18 @@
-// Layout-owner build: the startup a window tab's `terminal.create` hands main, and its pane-side fences.
-import { toAgentLaunchPreferences } from '../../../../../../shared/agent-launch/choices/agent-launch-preferences'
+// The startup a window tab's `terminal.create` hands main, and its pane-side fences.
+import { toAgentLaunchPreferences } from '#shared/agent-launch/choices/agent-launch-preferences'
 import { agentDeliversDraftViaNativePrefill } from '@/lib/agent-session/messaging/paste/agent-native-draft-prefill'
 import {
   agentStartupDeliveryKey,
   markAgentStartupDeliveryConsumed,
   releaseAgentStartupDeliveryConsumed
 } from '@/lib/agent-session/launch/startup/agent-startup-delivery-guards'
-import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type { AppState } from '../../../types'
 import { commandSessionOptions } from '@/lib/agent-session/launch/startup/command-session-options'
 
 type TabStartup = AppState['pendingStartupByTabId'][string]
 
-/** Starts only the window runs: a saved resume until main publishes its outcome (L251), and a window-typed startup. */
+/** Starts only the window runs: a saved resume until main publishes its outcome, and a window-typed startup. */
 export function startupNeedsWindowSpawn(
   startup:
     | Pick<TabStartup, 'resumeSource' | 'resumeOrigin' | 'showSessionRestoredBanner' | 'delivery'>

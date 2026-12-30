@@ -1,15 +1,14 @@
+import { isPaneAwaitingWebglAddon } from './pane-webgl-pending'
 import type { ManagedPaneInternal } from '../pane-manager-types'
 import {
   resumeTerminalCursorBlink,
   suspendTerminalCursorBlink
 } from '../pane-focus/pane-cursor-blink-suspension'
-import '../pane-layout/pane-tree-ops'
 import { safeFit } from '../terminal-fit/pane-fit'
 import {
   attachWebgl,
   clearTerminalWebglAttachBackoff,
   disposeWebgl,
-  isPaneAwaitingWebglAddon,
   isPaneWebglContextLost,
   markComplexScriptOutput,
   clearWebglTextureAtlas,

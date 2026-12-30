@@ -134,9 +134,9 @@ function isGeneratedOrLockFile(filePath: string): boolean {
     normalized.endsWith('yarn.lock') ||
     normalized.endsWith('bun.lockb') ||
     normalized.endsWith('.lock') ||
-    normalized.includes('/dist/') ||
+    /(?:^|\/)(?:dist|coverage)\//.test(normalized) ||
+    // Nested only: a root build/ is often authored source.
     normalized.includes('/build/') ||
-    normalized.includes('/coverage/') ||
     normalized.endsWith('.generated.ts') ||
     normalized.endsWith('.generated.tsx')
   )

@@ -111,7 +111,7 @@ export function showSpeechErrorToast(error: string): void {
       'auto.components.dictation.DictationController.de136f1199',
       'Speech error: {{value0}}',
       {
-        value0: error
+        value0: hostDictationErrorMessage(error) ?? error
       }
     )
   )

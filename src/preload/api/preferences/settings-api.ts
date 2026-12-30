@@ -4,6 +4,7 @@ import type {
   WarpThemeImportSource
 } from '../../../shared/terminal-themes/terminal-custom-themes'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import type { SettingsFileStatus } from '../../../shared/settings/settings-file/settings-file-types'
 import type { PerfNoticeId } from '../../../shared/perf-notices/perf-notice-settings'
 import type { AgentHookInstallStatus } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import type {
@@ -30,11 +31,16 @@ export type SettingsApi = {
   onAgentHookNotice?: (callback: (notice: AgentHookNotice) => void) => () => void
   /** A hook write settled, from any window, the CLI or startup; read the rows again. */
   onAgentHooksChanged?: (callback: () => void) => () => void
+  /** Web only. Compare a confirmed server with the persisted choice before removal. */
+  getWebDefaultRemovalState?: (environmentId: string) => 'default' | 'cleared' | 'changed'
   setActiveRuntimeEnvironmentPreference: (args: {
     environmentId: string | null
   }) => Promise<GlobalSettings>
   updatePRBotAuthorOverride: (args: { author: string; isBot: boolean }) => Promise<GlobalSettings>
   listFonts: () => Promise<string[]>
+  /** Desktop only: rereads settings.json. `create` makes the file when there is none. */
+  getFileStatus?: (args?: { create?: boolean }) => Promise<SettingsFileStatus | null>
+  onFileStatusChanged?: (callback: (status: SettingsFileStatus) => void) => () => void
   previewGhosttyImport: (
     source?: TerminalConfigImportSource
   ) => Promise<TerminalConfigImportPreview>

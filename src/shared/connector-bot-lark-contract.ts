@@ -17,7 +17,9 @@ export const LARK_CONNECT_ERRORS = {
   platformPolicy: 'platform_policy',
   botFeatureDisabled: 'bot_feature_disabled',
   network: 'network_error',
-  apiRefused: 'api_refused'
+  apiRefused: 'api_refused',
+  /** The host's own endpoint env override is malformed; `detail` names it without its value. */
+  invalidEndpointSetting: 'invalid_endpoint_setting'
 } as const
 
 /** The SDK's own App ID check: its WebSocket client silently never starts for any other shape. */
@@ -71,6 +73,12 @@ export const LARK_BASE_TENANT_SCOPES = [
 
 export const LARK_SETUP_TENANT_SCOPES = [...LARK_BASE_TENANT_SCOPES, LARK_GROUP_MSG_SCOPE] as const
 
+/** Optional, and never asked for in setup: a company admin may have to approve them. */
+export const LARK_FIND_COLLEAGUES_SCOPES = [
+  'directory:employee:search',
+  'directory:employee.base.name.name:read'
+] as const
+
 export const LARK_TENANT_EVENTS = [
   'im.message.receive_v1',
   'im.chat.member.bot.added_v1',
@@ -111,6 +119,7 @@ export type ConnectorLarkAppStatus = {
   groupMsgStatus?: LarkGroupMsgStatus
   appEnabled?: boolean
   canSendReplies?: boolean
+  overQuota?: boolean
   wsState: 'connecting' | 'connected' | 'reconnecting' | 'disconnected' | 'failed'
   wsFailureReason?: LarkWsFailureReason
   wsFailureDetail?: string
@@ -153,11 +162,16 @@ export type ConnectorLarkCheckApprovalResult = {
 
 /** `app`: another app's bot in one of the chats, not a person. */
 export type ConnectorLarkPerson = { openId: string; name: string; app?: true }
-export type ConnectorLarkGroup = { chatId: string; name: string }
+/** `nameShared`: another of the bot's groups has the same name, so the name alone doesn't say which. */
+export type ConnectorLarkGroup = { chatId: string; name: string; nameShared?: true }
 export type ConnectorLarkPeopleResult = {
   people: ConnectorLarkPerson[]
   groups?: ConnectorLarkGroup[]
   complete?: boolean
+  /** Whether a typed name searches the company; absent when Feishu/Lark didn't say, or an older host. */
+  findsColleagues?: boolean
+  /** The company search didn't answer: only people the bot knows are here. */
+  searchFailed?: true
 }
 /** Whether the app may hear other apps in groups; absent when Feishu/Lark didn't say. */
 export type ConnectorLarkHearsAppsResult = { hearsApps?: boolean }

@@ -1,6 +1,7 @@
 import type { DaemonCreateOrAttachResult } from '../../protocol/daemon-create-or-attach-result'
 import type { TerminalColdRestore } from '../../../../shared/terminal/runtime/runtime-terminal-create-contract'
 import { PROCESS_BOUNDARY_GROUND } from '../../../../shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
+import { buildDefaultTabStopSequence } from '../../../../shared/terminal/replay/terminal-tab-stop-restore'
 import type { ColdRestoreInfo } from './terminal-history-cold-restore-info'
 
 export type ColdRestorePayload = TerminalColdRestore & { cols: number; rows: number }
@@ -17,7 +18,7 @@ export function coldRestorePayloadFromInfo(
   }
   return {
     // Main seeds its mirror from this payload, so it needs grounding too.
-    scrollback: `${scrollback}${PROCESS_BOUNDARY_GROUND}`,
+    scrollback: `${scrollback}${PROCESS_BOUNDARY_GROUND}${buildDefaultTabStopSequence(restoreInfo.cols)}`,
     cwd: restoreInfo.cwd,
     cols: restoreInfo.cols,
     rows: restoreInfo.rows,

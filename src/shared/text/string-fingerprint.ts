@@ -20,7 +20,7 @@ export function fingerprintString(value: string): string {
   return `${value.length}:${h1.toString(16).padStart(8, '0')}${h2.toString(16).padStart(8, '0')}`
 }
 
-export type StringListFingerprinter = {
+type StringListFingerprinter = {
   push: (item: string) => void
   digest: () => string
 }

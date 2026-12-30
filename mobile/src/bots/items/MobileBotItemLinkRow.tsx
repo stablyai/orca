@@ -18,17 +18,18 @@ import {
   botItemWorkerRow,
   type BotItemGitHubRow,
   type BotItemLinkRow
-} from '../../../../src/shared/bots/bot-item-link-rows'
+} from '../../../../src/shared/bots/items/bot-item-link-rows'
 import { itemAutomationRowLabel } from '../../../../src/shared/automations/automation-wait-label'
-import type { BotChatTreeWorker } from '../../../../src/shared/bots/bot-chat-tree'
+import type { BotChatTreeWorker } from '../../../../src/shared/bots/chat-tree/bot-chat-tree'
+import { workerActivityBadgeLabel } from '../../../../src/shared/orchestration/workers/worker-activity-badge'
 import { ListRow } from '../../components/list/ListGroup'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { openExternalLink } from '../../platform/external-links/external-link'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { prStateColor } from '../../worktree/row-presentation/WorktreeMetaGlyphs'
-import { MobileConnectorLogo } from '../MobileConnectorSourceIcon'
-import { botWorkerStateWord, MobileBotWorkerRow } from '../MobileBotWorkerRow'
+import { MobileConnectorLogo } from '../connectors/MobileConnectorSourceIcon'
+import { botWorkerStateWord, MobileBotWorkerRow } from '../chat-tree/MobileBotWorkerRow'
 
 const ICON = 15
 
@@ -149,7 +150,10 @@ export function botItemLinkSearchWords(row: BotItemLinkRow, t: Translate): strin
     case 'worker': {
       const fallbackTitle =
         (row.link.title ?? row.link.ref) ? null : t('bots.chats.untitledWorker', 'Worker')
-      const stateWord = botWorkerStateWord(botItemWorkerRow(row.link).state, t)
+      const worker = botItemWorkerRow(row.link)
+      const stateWord = worker.idle
+        ? workerActivityBadgeLabel('idle', t)
+        : botWorkerStateWord(worker.state, t)
       return [fallbackTitle, stateWord].filter(Boolean).join('\n')
     }
     case 'web':

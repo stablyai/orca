@@ -1,24 +1,26 @@
 /**
- * D1c's worktree links: WSL Git wrote a linked worktree's links as `/mnt/<x>/…`, which Git for
- * Windows (Orca's Git once converted) can't follow. The run plans each pair, only for a live drive
- * folder whose `.git` points back at its record: the worktree's `.git` becomes relative, which both
- * Gits follow, and the record names the drive path, as Git for Windows writes it. The startup
- * applies them after the profile commit, a pair at a time, never over a link the user changed since.
- * Only drive-letter files are ever read or written here, never a distro share (E9).
+ * The conversion's worktree links: WSL Git wrote a linked worktree's links as `/mnt/<x>/…`, which
+ * Git for Windows (Orca's Git once converted) can't follow. The run plans each pair, only for a
+ * live drive folder whose `.git` points back at its record: the worktree's `.git` becomes relative,
+ * which both Gits follow, and the record names the drive path, as Git for Windows writes it. The
+ * startup applies them after the profile commit, a pair at a time, never over a link the user
+ * changed since. Only drive-letter files are ever read or written here, never a distro share.
  */
 import { readFile, stat } from 'node:fs/promises'
 import { join, win32 } from 'node:path'
-import { toWindowsWslDrivePath } from '../../../shared/file-access/wsl-paths'
+import { toWindowsWslDrivePath } from '#shared/file-access/wsl-paths'
 import type {
   WslDriveUncWorktreeLink,
   WslDriveUncWorktreeLinkSide
-} from '../../../shared/wsl-move/wsl-drive-unc-conversion-types'
-import type { WslWorktreeRepairBlockedRecord } from '../../../shared/wsl-move/wsl-worktree-repair-types'
+} from '#shared/wsl-move/wsl-drive-unc-conversion-types'
+import type { WslWorktreeRepairBlockedRecord } from '#shared/wsl-move/wsl-worktree-repair-types'
 import { durableWriteTempPath, writeFileDurable } from '../../filesystem/durable-file-write'
 import {
   checkWslAuthoredWorktreeRecords,
   type WslDriveProjectRepairDeps
 } from './wsl-drive-project-worktree-repair'
+import { linuxPathIsWindowsDriveFolder } from './wsl-drive-unc-mounts'
+import type { WindowsDriveMount } from './wsl-guest-drive-mountinfo'
 
 // Git for Windows writes drive links with forward slashes.
 const gitPath = (path: string): string => path.replace(/\\/g, '/')
@@ -27,11 +29,17 @@ const isDriveLetterPath = (path: string): boolean => /^[A-Za-z]:[\\/]/.test(path
 
 /** `blocked`: WSL-written worktrees Git for Windows can't take over, each with why. */
 export async function planWslDriveUncWorktreeLinks(
-  deps: Pick<WslDriveProjectRepairDeps, 'runWindowsGit' | 'readWorktreeRecords' | 'checkFolder'> & {
+  deps: Pick<
+    WslDriveProjectRepairDeps,
+    'runWindowsGit' | 'readWorktreeRecords' | 'checkFolder' | 'drivePathOf' | 'askDistroFolder'
+  > & {
     driveRootExists?: WorktreeLinkIo['driveRootExists']
   },
-  repoPath: string
+  repoPath: string,
+  /** The distro's mounts, when read: only on the drive's own mount does missing mean gone. */
+  mounts?: readonly WindowsDriveMount[]
 ): Promise<{ links: WslDriveUncWorktreeLink[]; blocked: WslWorktreeRepairBlockedRecord[] }> {
+  const { drivePathOf = toWindowsWslDrivePath } = deps
   const commonDir = win32.resolve(
     repoPath,
     (await deps.runWindowsGit(['rev-parse', '--git-common-dir'], repoPath)).trim()
@@ -44,7 +52,9 @@ export async function planWslDriveUncWorktreeLinks(
   const { reachable } = checked
   const blocked = await withoutInertRecords(
     checked.blocked,
-    deps.driveRootExists ?? nodeWorktreeLinkIo.driveRootExists
+    drivePathOf,
+    deps.driveRootExists ?? nodeWorktreeLinkIo.driveRootExists,
+    mounts
   )
   const links: WslDriveUncWorktreeLink[] = []
   for (const { entry, link, drivePath, backlink } of reachable) {
@@ -55,13 +65,14 @@ export async function planWslDriveUncWorktreeLinks(
     links.push({
       record: { file: join(entry, 'gitdir'), from: link, to: `${gitPath(drivePath)}/.git` },
       // A relative or drive `.git` link already resolves for Git for Windows.
-      worktree: toWindowsWslDrivePath(backlink)
-        ? {
-            file: win32.join(drivePath, '.git'),
-            from: backlink,
-            to: gitPath(win32.relative(drivePath, entry))
-          }
-        : null
+      worktree:
+        (drivePathOf(backlink) ?? toWindowsWslDrivePath(backlink))
+          ? {
+              file: win32.join(drivePath, '.git'),
+              from: backlink,
+              to: gitPath(win32.relative(drivePath, entry))
+            }
+          : null
     })
   }
   return { links, blocked }
@@ -73,15 +84,20 @@ export async function planWslDriveUncWorktreeLinks(
  */
 async function withoutInertRecords(
   blocked: WslWorktreeRepairBlockedRecord[],
-  driveRootExists: WorktreeLinkIo['driveRootExists']
+  drivePathOf: (linuxPath: string) => string | null,
+  driveRootExists: WorktreeLinkIo['driveRootExists'],
+  mounts: readonly WindowsDriveMount[] | undefined
 ): Promise<WslWorktreeRepairBlockedRecord[]> {
   const kept: WslWorktreeRepairBlockedRecord[] = []
   for (const record of blocked) {
-    const drivePath = record.reason === 'missing' ? toWindowsWslDrivePath(record.path) : null
+    const drivePath = record.reason === 'missing' ? drivePathOf(record.path) : null
     if (!drivePath) {
       kept.push(record)
     } else if (!(await driveRootExists(drivePath))) {
       kept.push({ ...record, reason: 'unreadable' })
+    } else if (mounts && !linuxPathIsWindowsDriveFolder(record.path, drivePath, mounts)) {
+      // Windows can't see it: in the distro this path is another mount, where it may be live.
+      kept.push({ ...record, reason: 'out-of-reach' })
     }
   }
   return kept
@@ -116,7 +132,7 @@ async function sideState(
   side: WslDriveUncWorktreeLinkSide,
   gitFile: boolean
 ): Promise<SideState> {
-  // Only drive-letter files, never a distro share (E9).
+  // Only drive-letter files, never a distro share.
   if (!isDriveLetterPath(side.file)) {
     return 'gone'
   }
@@ -134,16 +150,19 @@ async function sideState(
   return link === side.to ? 'to' : link === side.from ? 'from' : 'changed'
 }
 
-/** One pair: both sides rewritten, or neither. True once the pair needs nothing more. */
-async function applyPair(io: WorktreeLinkIo, link: WslDriveUncWorktreeLink): Promise<boolean> {
+/** `settled`: nothing to write; it already reads as planned, or the user changed or deleted it. */
+type PairOutcome = 'written' | 'settled' | 'pending'
+
+/** One pair: both sides rewritten, or neither. */
+async function applyPair(io: WorktreeLinkIo, link: WslDriveUncWorktreeLink): Promise<PairOutcome> {
   const record = await sideState(io, link.record, false)
   const worktree = link.worktree ? await sideState(io, link.worktree, true) : 'to'
   if (record === 'pending' || worktree === 'pending') {
-    return false
+    return 'pending'
   }
   if ([record, worktree].some((state) => state === 'changed' || state === 'gone')) {
     console.warn('[wsl-drive-unc] Left a worktree link pair the user changed:', link.record.file)
-    return true
+    return 'settled'
   }
   // The `.git` first: a crash between the writes leaves a relative link both Gits follow.
   if (link.worktree && worktree === 'from') {
@@ -152,24 +171,28 @@ async function applyPair(io: WorktreeLinkIo, link: WslDriveUncWorktreeLink): Pro
   if (record === 'from') {
     await io.write(link.record.file, `${link.record.to}\n`)
   }
-  return true
+  return record === 'from' || worktree === 'from' ? 'written' : 'settled'
 }
 
-/** Idempotent. Returns the pairs still pending, which a later startup tries again. */
+/** Idempotent. `pending`: pairs a later startup tries again; `written`: how many it rewrote. */
 export async function applyWslDriveUncWorktreeLinks(
   links: readonly WslDriveUncWorktreeLink[],
   io: WorktreeLinkIo = nodeWorktreeLinkIo
-): Promise<WslDriveUncWorktreeLink[]> {
+): Promise<{ written: number; pending: WslDriveUncWorktreeLink[] }> {
   const pending: WslDriveUncWorktreeLink[] = []
+  let written = 0
   for (const link of links) {
     try {
-      if (!(await applyPair(io, link))) {
+      const outcome = await applyPair(io, link)
+      if (outcome === 'pending') {
         pending.push(link)
+      } else if (outcome === 'written') {
+        written += 1
       }
     } catch (error) {
       console.warn('[wsl-drive-unc] Could not rewrite a worktree link:', link.record.file, error)
       pending.push(link)
     }
   }
-  return pending
+  return { written, pending }
 }

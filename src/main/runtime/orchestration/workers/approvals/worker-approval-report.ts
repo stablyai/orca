@@ -1,13 +1,13 @@
 /** Approvals as Orca's own stop reports stored them. Only a row whose id is the report's stable id
  *  for that approval counts: a worker's `send` can carry any payload, but cannot choose a message id. */
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import {
   WorkerApprovalPayloadSchema,
   closedApproval,
   type WorkerApprovalOutcome,
   type WorkerApprovalPayload
-} from '../../../../../shared/orchestration/approvals/worker-approval-payload'
+} from '#shared/orchestration/approvals/worker-approval-payload'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { DispatchContextRow } from '../../db/orchestration-records'
 import {
@@ -75,7 +75,9 @@ export function recentOpenApprovalReports(
     )
   return rows.flatMap((row) => {
     const approval = readApprovalReport(row)
-    const dispatch = approval ? db.getDispatchContextById(approval.worker.dispatchId) : undefined
+    const dispatch = approval
+      ? db.dispatches.getDispatchContextById(approval.worker.dispatchId)
+      : undefined
     return approval && dispatch ? [{ approval, dispatch, from: row.from_handle }] : []
   })
 }
@@ -89,7 +91,7 @@ export function closeReportedApproval(
   outcome: WorkerApprovalOutcome,
   deps: Pick<WorkerTurnStopReportDeps, 'notify'>
 ): boolean {
-  const row = db.getMessageById(approvalReportId(dispatch.id, approvalId, 'open'))
+  const row = db.inbox.getMessageById(approvalReportId(dispatch.id, approvalId, 'open'))
   const open = row ? readApprovalReport(row) : null
   if (!row || !open) {
     return true
@@ -100,7 +102,7 @@ export function closeReportedApproval(
     { from: row.from_handle, approval: closedApproval(open, outcome) },
     deps
   )
-  return db.getMessageById(approvalReportId(dispatch.id, approvalId, 'closed')) !== undefined
+  return db.inbox.getMessageById(approvalReportId(dispatch.id, approvalId, 'closed')) !== undefined
 }
 
 function parseJson(text: string | null): unknown {

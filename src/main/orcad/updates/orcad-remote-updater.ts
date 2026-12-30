@@ -14,6 +14,8 @@ import { normalizeTagToVersion } from '../../../shared/updater/release-channel'
 import type { UpdateStatus } from '../../../shared/updater/update-status-types'
 import { configureRemoteServerUpdater } from '../../runtime/hosts/management/remote-server-updater'
 import { getRemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
+import { runOrcadBackgroundChecks } from './orcad-background-release-checks'
+import { answerOrcadReleaseCheck, type OrcadReleaseCheckAnswer } from './orcad-release-check'
 import {
   resolveOrcadReleaseTarget,
   stagedOrcadReleaseStands,
@@ -29,10 +31,10 @@ import {
   type OrcadRemoteUpdaterSetupOptions
 } from './orcad-remote-updater-eligibility'
 import {
-  gcStandaloneOrcadSlots,
   stageAndPreflightOrcadRelease,
   type StagedOrcadCandidate
 } from './orcad-remote-updater-staging'
+import { gcStandaloneOrcadSlots } from './orcad-standalone-slot-gc'
 import { createOwnedSlotCollector, probeOrcadSlotComplete } from './orcad-staged-slots'
 import { closeOrcadTerminalAdmissionForRestart } from './orcad-terminal-restart-safety'
 import {
@@ -40,11 +42,8 @@ import {
   assertOrcadPinnedVersionAllowed,
   orcadPolicyErrorStatus,
   orcadRemoteUpdateSupport,
-  resolveOrcadPolicyCheckStatus,
   watchOrcadEmergencyFloor
 } from './orcad-update-team-policy'
-
-export type { OrcadRemoteUpdaterController } from './orcad-remote-updater-eligibility'
 
 const ADVERTISES_CAPABILITY = true
 const INSTALL_SHUTDOWN_DELAY_MS = 150
@@ -72,6 +71,14 @@ export async function createOrcadRemoteUpdaterController(
     options.isSlotComplete ??
     ((remoteDir: string) => probeOrcadSlotComplete(remoteDir, host, signal))
   let status: UpdateStatus = await readInitialOrcadUpdateStatus(userDataPath)
+  // A manual install that reached the requested version leaves no failure to report.
+  if (
+    status.state === 'error' &&
+    status.version &&
+    compareAppVersions(getAppVersion(), status.version) >= 0
+  ) {
+    status = { state: 'idle' }
+  }
   let checkedRelease: OrcadReleaseTarget | null = null
   /** With the release it was downloaded and verified from. */
   let stagedCandidate: (StagedOrcadCandidate & { release: OrcadReleaseTarget }) | null = null
@@ -119,53 +126,53 @@ export async function createOrcadRemoteUpdaterController(
     }
   }
 
-  const runCheck = async (targetTag: string): Promise<void> => {
-    try {
-      await rm(orcadUpdateNoticePath(userDataPath), { force: true }).catch(() => undefined)
-      await assertStoreWritable()
-      const policyStatus = await resolveOrcadPolicyCheckStatus(
-        getAppVersion(),
-        targetTag,
-        options.fetch,
-        signal
-      )
-      if (policyStatus) {
-        checkedRelease = null
-        status = policyStatus
-        return
-      }
-      const resolved = await resolveRelease({ arch, targetTag, signal })
-      signal.throwIfAborted()
-      if (
-        !resolved.available ||
-        compareAppVersions(resolved.release.version, getAppVersion()) <= 0
-      ) {
-        checkedRelease = null
-        status = { state: 'not-available', userInitiated: true }
-        return
-      }
-      // A copy: the resolver's object is not ours to trust later.
-      checkedRelease = { ...resolved.release }
-      const stands = await stagedOrcadReleaseStands(stagedCandidate, checkedRelease, isSlotComplete)
-      // A stop during the slot probe publishes no answer.
-      signal.throwIfAborted()
-      if (stagedCandidate && !stands) {
-        stagedCandidate = null
-        status = { state: 'available', version: checkedRelease.version, changelog: null }
-        collector.schedule()
-      } else {
-        status = stagedCandidate
-          ? { state: 'downloaded', version: stagedCandidate.appVersion }
-          : { state: 'available', version: checkedRelease.version, changelog: null }
-      }
-    } catch (error) {
-      status = {
-        state: 'error',
-        ...orcadPolicyErrorStatus(errorMessage(error)),
-        userInitiated: true
-      }
+  const answerCheck = (targetTag: string | undefined): Promise<OrcadReleaseCheckAnswer> =>
+    answerOrcadReleaseCheck({
+      arch,
+      targetTag,
+      currentVersion: getAppVersion(),
+      signal,
+      fetch: options.fetch,
+      resolveRelease,
+      assertStoreWritable,
+      stagedStands: (release) => stagedOrcadReleaseStands(stagedCandidate, release, isSlotComplete)
+    })
+  const showCheckAnswer = (answer: OrcadReleaseCheckAnswer): void => {
+    checkedRelease = answer.release
+    if (stagedCandidate && answer.status.state === 'available') {
+      stagedCandidate = null
+      collector.schedule()
     }
+    status = answer.status
   }
+
+  const runCheck = async (targetTag: string | undefined): Promise<void> => {
+    await rm(orcadUpdateNoticePath(userDataPath), { force: true }).catch(() => undefined)
+    showCheckAnswer(await answerCheck(targetTag))
+  }
+
+  /** Never claims the updater: anything a client did meanwhile wins, and a failure changes nothing. */
+  const checkInBackground = async (options: { keepFailure: boolean }): Promise<boolean> => {
+    const before = status
+    if (
+      operation ||
+      stagedCandidate ||
+      before.state === 'checking' ||
+      (options.keepFailure && before.state === 'error')
+    ) {
+      return true
+    }
+    const answer = await answerCheck(undefined)
+    if (operation || status !== before || signal.aborted) {
+      return true
+    }
+    if (answer.status.state === 'error') {
+      return false
+    }
+    showCheckAnswer(answer)
+    return true
+  }
+  let backgroundChecks: Promise<void> | null = null
 
   const runDownload = async (release: OrcadReleaseTarget): Promise<void> => {
     try {
@@ -195,8 +202,7 @@ export async function createOrcadRemoteUpdaterController(
         state: 'error',
         failurePhase: 'download',
         version: release.version,
-        message: errorMessage(error),
-        retryable: true
+        ...orcadPolicyErrorStatus(errorMessage(error))
       }
     } finally {
       collector.resumeAfterStaging()
@@ -257,12 +263,18 @@ export async function createOrcadRemoteUpdaterController(
   return {
     getSnapshot,
     check: (runtimeId, checkOptions) => {
-      const targetTag = requireOrcadUpdatePin(checkOptions?.targetTag)
+      // A phone names no version: it asks for the newest one.
+      const targetTag = checkOptions?.targetTag?.trim() || undefined
       assertIdle()
-      assertOrcadPinnedVersionAllowed(getAppVersion(), targetTag)
+      if (targetTag) {
+        assertOrcadPinnedVersionAllowed(getAppVersion(), targetTag)
+      }
       status = { state: 'checking', userInitiated: true }
       own('checking', runCheck(targetTag))
-      return { ...getSnapshot(runtimeId), pinnedVersion: normalizeTagToVersion(targetTag) }
+      return {
+        ...getSnapshot(runtimeId),
+        ...(targetTag ? { pinnedVersion: normalizeTagToVersion(targetTag) } : {})
+      }
     },
     download: (runtimeId) => {
       assertIdle()
@@ -301,10 +313,13 @@ export async function createOrcadRemoteUpdaterController(
       timer.unref?.()
       return { accepted: true, fromVersion, targetVersion: candidate.appVersion, runtimeId }
     },
+    startBackgroundChecks: (isEnabled) => {
+      backgroundChecks ??= runOrcadBackgroundChecks({ check: checkInBackground, isEnabled, signal })
+    },
     close: async () => {
       stopEmergencyFloorWatcher()
       lifetime.abort(new Error('This server is stopping.'))
-      await Promise.all([operation?.settled, collector.settled()])
+      await Promise.all([operation?.settled, collector.settled(), backgroundChecks])
     }
   }
 }

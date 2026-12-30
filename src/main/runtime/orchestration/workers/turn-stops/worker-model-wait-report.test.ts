@@ -11,6 +11,8 @@ import '../../db/attempt-outcome-projection'
 import { createRootDispatch } from '../../db/root-dispatch-test-fixture'
 import { ChatWorkerModelWait, type ChatModelWaitJournal } from './chat-worker-model-wait'
 import { modelWaitLastSeenLine } from './worker-model-wait-report'
+// Loaded up front: the code under test imports it lazily, and a cold load outlasts the wait.
+import '../../../../agent-hooks/server/agent-hook-server'
 
 const SESSION = testOrcaSessionId('5d2b8c41-7e6a-4f13-9b0d-2c4e6a8f1b37')
 const MINUTE = 60_000
@@ -57,13 +59,13 @@ describe('the model-wait notice', () => {
 
   it('keeps a chat worker’s retry words, redacted, folded and then capped, in both notices', async () => {
     const db = new OrchestrationDb(':memory:')
-    const run = db.createRun({
+    const run = db.runs.createRun({
       objective: 'ship',
       coordinatorHandle: 'term_coordinator',
       coordinatorPaneKey: 'tab_coordinator:11111111-1111-4111-8111-111111111111'
     })
     const handle = formatOrcaSessionAddress(SESSION)
-    const taskId = db.createTask({ spec: 'work', runId: run.id }).id
+    const taskId = db.tasks.createTask({ spec: 'work', runId: run.id }).id
     const dispatchId = createRootDispatch(db, taskId, handle).id
     // Credentials and repeated whitespace early; one sentinel just inside the 300-character line
     // the notice keeps, one just past it, and a long tail after that.
@@ -110,11 +112,11 @@ describe('the model-wait notice', () => {
     feed.onItems?.([{ itemId: 'retry-1', body, revision: 1, sequence: 1, observedAt: Date.now() }])
     await vi.advanceTimersByTimeAsync(0)
 
-    const mail = () => db.getUnreadRunMailbox(run.id, 100, ['escalation', 'status'])
+    const mail = () => db.runDeliveries.getUnreadRunMailbox(run.id, 100, ['escalation', 'status'])
     // The retry is recorded passively on the dispatch without inserting mail or waking the coordinator.
     expect(mail()).toHaveLength(0)
     expect(wakes).toEqual([])
-    const dispatchRow = db.getDispatchContextById(dispatchId)
+    const dispatchRow = db.dispatches.getDispatchContextById(dispatchId)
     expect(dispatchRow?.progress_note).toBe(`Retrying the model API: ${expected}`)
     expect(dispatchRow?.progress_updated_at).toEqual(expect.any(String))
     expectOnlySanitized([dispatchRow?.progress_note ?? ''], inside, past)

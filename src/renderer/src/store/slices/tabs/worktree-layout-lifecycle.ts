@@ -6,7 +6,6 @@ import { editorPlacementsInContentOwners } from '@/lib/workspace/persistence/wor
 import { isEditorTabContentType } from '../editor/tabs/editor-tab-content-type'
 import { buildActiveSurfacePatch } from './tabs-surface'
 import type { AppState } from '../../types'
-import './rename-worktree-layout'
 import { omitRecordKeys } from '../worktrees/teardown/record-key-omission'
 import { advanceFrameOutsideIndexesIfWarm } from '../../workspace-layout/frames/frame-records-shown-outside'
 import { recordDraft, tabBucketDraft } from '../../record-transitions/keyed-record-transitions'
@@ -190,7 +189,7 @@ export function removeWorktreeLayout(
       return [
         id,
         kinds.filter(
-          (kind) =>
+          ({ kind }) =>
             kind !== 'editor' || !worktreeIds.has(snapshots[editorIndex++]?.worktreeId ?? '')
         )
       ]

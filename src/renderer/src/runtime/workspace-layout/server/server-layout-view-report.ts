@@ -1,7 +1,7 @@
 // Report each frame-drawn workspace’s shown group to server main so CLI/phone opens land in view; group IDs stay server-native. Fire-and-forget.
 
-import { errorMessage } from '../../../../../shared/errors/error-message'
-import { hasRuntimeRpcErrorCode } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
+import { errorMessage } from '#shared/errors/error-message'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { changedActiveGroups } from '../../sync-runtime-graph/active-group-publication'
 import {
@@ -10,7 +10,8 @@ import {
   type SelectionState
 } from '../../sync-runtime-graph/window-workspace-views'
 import { serverTabIdOf } from './server-layout-frame-ids'
-import type { ReportedWorkspaceView } from '../../../../../shared/workspace-layout/workspace-layout-reported-view'
+import { splitLayoutReport } from './server-layout-view-report-batches'
+import type { ReportedWorkspaceView } from '#shared/workspace-layout/workspace-layout-reported-view'
 
 export type ServerViewReport = {
   /** Sends the frame-drawn workspaces whose group changed since the last send, if any did.
@@ -129,7 +130,7 @@ export function createServerViewReport(
     }
     everReported = true
     const currentLiveViewIds = refresh && viewId && liveViewIds ? liveViewIds() : undefined
-    callRuntimeRpc({ kind: 'environment', environmentId }, 'layout.reportView', {
+    for (const params of splitLayoutReport({
       activeGroupByWorkspace,
       ...(Object.keys(viewByWorkspace).length > 0 ? { viewByWorkspace } : {}),
       ...(refresh ? { refresh: true } : {}),
@@ -137,20 +138,24 @@ export function createServerViewReport(
       ...(currentLiveViewIds && currentLiveViewIds.length > 0
         ? { liveViewIds: currentLiveViewIds }
         : {})
-    }).catch((error: unknown) => {
-      if (unsupported) {
-        return
-      }
-      if (hasRuntimeRpcErrorCode(error, 'method_not_found')) {
-        unsupported = true
-        console.warn(
-          '[layout-owner] this server takes no view reports; files open in its saved view'
-        )
-        return
-      }
-      // Not resent: the next change or stream reports again, and the server keeps its saved view.
-      console.warn('[layout-owner] a server did not take the view report:', errorMessage(error))
-    })
+    })) {
+      callRuntimeRpc({ kind: 'environment', environmentId }, 'layout.reportView', params).catch(
+        (error: unknown) => {
+          if (unsupported) {
+            return
+          }
+          if (isMethodMissing(error, HOSTS_BEFORE.v1_4_236)) {
+            unsupported = true
+            console.warn(
+              '[layout-owner] this server takes no view reports; files open in its saved view'
+            )
+            return
+          }
+          // Not resent: the next change or stream reports again, and the server keeps its saved view.
+          console.warn('[layout-owner] a server did not take the view report:', errorMessage(error))
+        }
+      )
+    }
   }
   return {
     update: (state, drawn, fromFrames = false) => {

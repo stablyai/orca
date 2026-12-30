@@ -24,6 +24,8 @@ import type {
 } from '../../shared/terminal/runtime/runtime-terminal-contracts'
 import type { RuntimeTerminalCreate } from '../../shared/terminal/runtime/runtime-terminal-create-contract'
 import type { RuntimeTerminalSend } from '../../shared/terminal/runtime/runtime-terminal-send-contract'
+import { quoteCliCommandArgument } from '../arguments/shell-command-quote'
+import { resolveInvokedCliCommand } from '../orchestration/recovery/runtime-compatibility'
 
 export function formatTerminalList(
   result: WithAnnotatedHostScope<RuntimeTerminalListResult>
@@ -131,13 +133,23 @@ function formatAgentWait(agentWait: RuntimeTerminalShow['agentWait']): string {
   return `${describeTerminalWaitBlockedReason(agentWait.reason)} (via ${agentWait.source})`
 }
 
-export function formatTerminalRead(result: { terminal: RuntimeTerminalRead }): string {
+/** How the caller reached this page, so the continuation repeats the same read. */
+export type TerminalReadInvocation = {
+  terminal?: string
+  limit?: number
+  serverFlag?: string
+}
+
+export function formatTerminalRead(
+  result: { terminal: RuntimeTerminalRead },
+  invocation: TerminalReadInvocation = {}
+): string {
   const terminal = result.terminal
   const oldestCursor =
     typeof terminal.oldestCursor === 'string' ? [`oldest cursor: ${terminal.oldestCursor}`] : []
   const latestCursor =
     typeof terminal.latestCursor === 'string' ? [`latest cursor: ${terminal.latestCursor}`] : []
-  const limitedWarning = formatTerminalReadLimitedWarning(terminal)
+  const limitedWarning = formatTerminalReadLimitedWarning(terminal, invocation)
   const header = [
     `handle: ${terminal.handle}`,
     `status: ${terminal.status}`,
@@ -157,7 +169,24 @@ export function formatTerminalRead(result: { terminal: RuntimeTerminalRead }): s
   return [...header, '', ...terminal.tail].join('\n')
 }
 
-function formatTerminalReadLimitedWarning(terminal: RuntimeTerminalRead): string | null {
+/** The read this page answered, so its cursor is paged on the same terminal and host. */
+function formatTerminalReadCommand(invocation: TerminalReadInvocation, limit?: number): string {
+  return [
+    resolveInvokedCliCommand(),
+    'terminal',
+    'read',
+    ...(invocation.terminal === undefined
+      ? []
+      : [`--terminal ${quoteCliCommandArgument(invocation.terminal)}`]),
+    ...(limit === undefined ? [] : [`--limit ${limit}`]),
+    ...(invocation.serverFlag === undefined ? [] : [invocation.serverFlag])
+  ].join(' ')
+}
+
+function formatTerminalReadLimitedWarning(
+  terminal: RuntimeTerminalRead,
+  invocation: TerminalReadInvocation
+): string | null {
   if (!terminal.limited) {
     return null
   }
@@ -166,7 +195,8 @@ function formatTerminalReadLimitedWarning(terminal: RuntimeTerminalRead): string
     typeof terminal.latestCursor === 'string' &&
     terminal.nextCursor !== terminal.latestCursor
   ) {
-    return `warning: output limited; continue with --cursor ${terminal.nextCursor}`
+    const command = formatTerminalReadCommand(invocation, invocation.limit)
+    return `warning: output limited; continue with ${command} --cursor ${quoteCliCommandArgument(terminal.nextCursor)}`
   }
   if (
     typeof terminal.oldestCursor === 'string' &&
@@ -174,7 +204,9 @@ function formatTerminalReadLimitedWarning(terminal: RuntimeTerminalRead): string
     terminal.oldestCursor !== terminal.latestCursor
   ) {
     // A tail preview's next cursor is already latest, so oldestCursor is the retained history entry point.
-    return `warning: output limited; page retained output with --cursor ${terminal.oldestCursor} --limit <count>`
+    const command = formatTerminalReadCommand(invocation, invocation.limit)
+    const limit = invocation.limit === undefined ? ' --limit <count>' : ''
+    return `warning: output limited; page retained output with ${command} --cursor ${quoteCliCommandArgument(terminal.oldestCursor)}${limit}`
   }
   return 'warning: output limited'
 }

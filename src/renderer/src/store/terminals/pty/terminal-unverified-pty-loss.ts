@@ -1,8 +1,9 @@
-import type { TerminalSlice, TerminalStoreSet } from '../terminal-state'
+import type { TerminalSlice } from '../terminal-state'
+import type { AppStoreSet } from '../../types'
 
 /** Session-scoped protection for tabs whose host disappeared before an exit was proven. */
 export function createTerminalUnverifiedPtyLossActions(
-  set: TerminalStoreSet
+  set: AppStoreSet
 ): Pick<TerminalSlice, 'markUnverifiedPtyLoss'> {
   return {
     markUnverifiedPtyLoss: (tabId) => {

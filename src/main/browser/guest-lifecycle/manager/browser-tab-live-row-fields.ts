@@ -1,8 +1,8 @@
 // A browser tab's session-row fields read from the guests main holds for its pages.
 
-import { redactBrowserMetadata } from '../../../../shared/browser/browser-metadata-redaction'
-import { getBrowserDisplayTitle } from '../../../../shared/browser/browser-display-title'
-import type { RuntimeMobileSessionBrowserTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+import { redactBrowserMetadata } from '#shared/browser/browser-metadata-redaction'
+import { getBrowserDisplayTitle } from '#shared/browser/browser-display-title'
+import type { RuntimeMobileSessionBrowserTab } from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import { isChromiumInternalErrorUrl } from './navigation/browser-main-frame-navigation'
 import type { BrowserManager } from './browser-manager'
 
@@ -27,7 +27,7 @@ export type BrowserTabLiveRowReads = Pick<
   BrowserManager,
   | 'getPageIdsOfTab'
   | 'getBrowserPageLoadError'
-  | 'getBrowserPageRemoteTabFaviconUrl'
+  | 'rowState'
   | 'getBrowserPageCertificateFailure'
   | 'getBrowserPageAudioRowFields'
   | 'isBrowserTabAudioMuted'
@@ -42,15 +42,23 @@ export function readBrowserTabLiveRowFields(
   reads: BrowserTabLiveRowReads,
   liveGuest: LiveGuestOf,
   browserTabId: string,
-  shownPageId: string | null
+  shownPageId: string | null,
+  tabAudio?: Pick<Row, 'audible' | 'audioMuted'>
 ): BrowserTabLiveRowFields {
+  const page = shownPageId ? readShownPage(reads, liveGuest(shownPageId), shownPageId) : null
+  const certificateFailure = shownPageId
+    ? reads.getBrowserPageCertificateFailure(shownPageId)
+    : null
+  if (tabAudio) {
+    return { ...page, certificateFailure, ...tabAudio }
+  }
   const pages = [
     ...new Set([...(shownPageId ? [shownPageId] : []), ...reads.getPageIdsOfTab(browserTabId)])
   ]
   const audible = pages.some((pageId) => reads.getBrowserPageAudioRowFields(pageId).audible)
   return {
-    ...(shownPageId ? readShownPage(reads, liveGuest(shownPageId), shownPageId) : null),
-    certificateFailure: shownPageId ? reads.getBrowserPageCertificateFailure(shownPageId) : null,
+    ...page,
+    certificateFailure,
     ...(audible ? { audible: true as const } : {}),
     // The tab's mute, kept while its pages are freed, as the window's tab strip keeps it.
     ...(reads.isBrowserTabAudioMuted(browserTabId) ? { audioMuted: true as const } : {})
@@ -82,6 +90,6 @@ function readShownPage(
     loading: guest.isLoadingMainFrame(),
     canGoBack: guest.navigationHistory.canGoBack(),
     canGoForward: guest.navigationHistory.canGoForward(),
-    faviconUrl: reads.getBrowserPageRemoteTabFaviconUrl(browserPageId)
+    faviconUrl: reads.rowState.getBrowserPageRemoteTabFaviconUrl(browserPageId)
   })
 }

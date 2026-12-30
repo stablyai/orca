@@ -3,12 +3,15 @@ import { writeCredentialFileAtomic } from '../../credentials/integration-credent
 import { isDeepStrictEqual } from 'node:util'
 import { basename, dirname, join } from 'node:path'
 import { lstatIfPresent } from '../../filesystem/merged-directory-link'
-import { openPinnedSubdirectory, readBoundedUserFile } from '../antigravity-orca-home-config-sync'
-import { parseAntigravityNativeCredential as parse } from '../native-credential-codec'
-import * as slots from '../native-credential-slot'
-import * as files from '../native-file-credentials'
-import { publishPosixCredentialFile } from '../native-file-credential-publish'
-import * as stage from '../native-file-credential-stage'
+import {
+  openPinnedSubdirectory,
+  readBoundedUserFile
+} from '../orca-home/antigravity-orca-home-config-sync'
+import { parseAntigravityNativeCredential as parse } from '../credentials/native-credential-codec'
+import * as slots from '../credentials/native-credential-slot'
+import * as files from '../credentials/native-file-credentials'
+import { publishPosixCredentialFile } from '../credentials/native-file-credential-publish'
+import * as stage from '../credentials/native-file-credential-stage'
 import { antigravityProfileAppDataDir, profileDirectoryIdentity } from './antigravity-profile-paths'
 
 function conflict(): never {

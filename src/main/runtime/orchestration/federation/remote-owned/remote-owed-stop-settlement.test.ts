@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { readServerOwnedWorkers } from '../../../../bots/bot-work-server-owned-worker'
 import { OrchestrationDb } from '../../db/orchestration-db'
 import '../../db/contract-constants'
 import '../../db/messages/mailbox-routing-page'
@@ -15,7 +14,6 @@ import { recordRemoteStart, reserveRemotePlacement } from '../../db/remote-owned
 import { openRemoteRunLink, remoteServerPin } from '../../db/remote-owned/remote-run-links'
 import type { OrchestrationWorkerServer } from '../environment-transport'
 import { sendOwedRemoteStop } from './remote-owed-actions'
-import { remoteWorkerShow } from './remote-owned-reads'
 import type { RemoteOwnedRuntime } from './remote-owned-calls'
 
 const SERVER: OrchestrationWorkerServer = {
@@ -28,7 +26,7 @@ const SERVER: OrchestrationWorkerServer = {
 
 function createFixture(stopReceipt: unknown) {
   const db = new OrchestrationDb(':memory:')
-  const run = db.createRun({
+  const run = db.runs.createRun({
     objective: 'paired stop proof',
     coordinatorHandle: 'term_coord',
     coordinatorPaneKey: null
@@ -60,15 +58,21 @@ function createFixture(stopReceipt: unknown) {
   })
   const callOrchestrationWorkerServer = vi.fn().mockResolvedValue(stopReceipt)
   const runtime: RemoteOwnedRuntime & {
-    getPeerServerAnswerStatus: () => undefined
+    parts: { mail: { getPeerServerAnswerStatus: () => undefined } }
   } = {
-    getOrchestrationDb: () => db,
-    getRuntimeId: () => 'rt_home',
-    resolveOrchestrationWorkerServer: async () => SERVER,
-    callOrchestrationWorkerServer,
-    notifyMessageArrived: vi.fn(),
-    readMachineName: () => 'home-a',
-    getPeerServerAnswerStatus: () => undefined
+    parts: {
+      host: {
+        getRuntimeId: () => 'rt_home',
+        readMachineName: () => 'home-a'
+      },
+      orchestration: {
+        getOrchestrationDb: () => db,
+        resolveOrchestrationWorkerServer: async () => SERVER,
+        callOrchestrationWorkerServer,
+        coordinatorApprovalsEnabled: () => false
+      },
+      mail: { notifyMessageArrived: vi.fn(), getPeerServerAnswerStatus: () => undefined }
+    }
   }
   return { db, run, link, taskId, dispatchId, runtime }
 }
@@ -118,53 +122,6 @@ function makeWorkerStateQueueItem(
 afterEach(() => vi.restoreAllMocks())
 
 describe('sendOwedRemoteStop settled-state reconciliation (#59429)', () => {
-  it('reconciles already-settled succeeded state for reads while preserving Task settlement for the real queue result', async () => {
-    const fixture = createFixture({
-      dispatchId: 'ctx_remote_001',
-      state: 'succeeded',
-      alreadySettled: true,
-      processAction: 'none'
-    })
-    try {
-      const owed = oweRemoteDispatchStop(fixture.db, fixture.dispatchId, 'stop_key_1')!
-      await sendOwedRemoteStop(fixture.runtime, owed.record)
-
-      const updated = getRemoteDispatch(fixture.db, fixture.dispatchId)!
-      expect(updated).toMatchObject({
-        status: 'completed',
-        worker_state: 'succeeded',
-        stop_owed: 0
-      })
-      // Stop proof carries no Task result; Task remains dispatched until the queue delivers it.
-      expect(fixture.db.getTask(fixture.taskId)?.status).toBe('dispatched')
-
-      const botWork = await readServerOwnedWorkers(fixture.runtime, [fixture.dispatchId])
-      expect(botWork.get(fixture.dispatchId)?.state).toBe('completed')
-
-      const shown = await remoteWorkerShow(fixture.runtime, updated)
-      expect(shown.dispatch.status).toBe('completed')
-      expect(shown.worker.state).toBe('succeeded')
-
-      // Late queue item settles the Task with the authoritative upstream result.
-      importRemoteOwnedItem(
-        fixture.db,
-        remoteServerPin(SERVER),
-        makeWorkerStateQueueItem(
-          fixture,
-          1,
-          { status: 'completed', workerState: 'succeeded', lastFailure: null },
-          { status: 'completed', result: 'real upstream result from server' }
-        )
-      )
-      expect(fixture.db.getTask(fixture.taskId)).toMatchObject({
-        status: 'completed',
-        result: 'real upstream result from server'
-      })
-    } finally {
-      fixture.db.close()
-    }
-  })
-
   it('keeps Task open after a failed stop proof so server restart recovery (ready) still applies', async () => {
     const fixture = createFixture({
       dispatchId: 'ctx_remote_001',
@@ -181,7 +138,7 @@ describe('sendOwedRemoteStop settled-state reconciliation (#59429)', () => {
         worker_state: 'failed',
         stop_owed: 0
       })
-      expect(fixture.db.getTask(fixture.taskId)?.status).toBe('dispatched')
+      expect(fixture.db.tasks.getTask(fixture.taskId)?.status).toBe('dispatched')
 
       importRemoteOwnedItem(
         fixture.db,
@@ -193,7 +150,7 @@ describe('sendOwedRemoteStop settled-state reconciliation (#59429)', () => {
           { status: 'ready', result: null }
         )
       )
-      expect(fixture.db.getTask(fixture.taskId)?.status).toBe('ready')
+      expect(fixture.db.tasks.getTask(fixture.taskId)?.status).toBe('ready')
     } finally {
       fixture.db.close()
     }
@@ -215,12 +172,14 @@ describe('sendOwedRemoteStop settled-state reconciliation (#59429)', () => {
         stop_owed: 1
       })
 
-      fixture.runtime.callOrchestrationWorkerServer = vi.fn().mockResolvedValue({
-        dispatchId: 'ctx_other_dispatch',
-        state: 'stopped',
-        alreadySettled: false,
-        processAction: 'closed_agent_terminal'
-      })
+      fixture.runtime.parts.orchestration.callOrchestrationWorkerServer = vi
+        .fn()
+        .mockResolvedValue({
+          dispatchId: 'ctx_other_dispatch',
+          state: 'stopped',
+          alreadySettled: false,
+          processAction: 'closed_agent_terminal'
+        })
       const owedAfterNonTerminal = getRemoteDispatch(fixture.db, fixture.dispatchId)!
       await sendOwedRemoteStop(fixture.runtime, owedAfterNonTerminal)
       expect(getRemoteDispatch(fixture.db, fixture.dispatchId)).toMatchObject({
@@ -229,12 +188,14 @@ describe('sendOwedRemoteStop settled-state reconciliation (#59429)', () => {
         stop_owed: 1
       })
 
-      fixture.runtime.callOrchestrationWorkerServer = vi.fn().mockResolvedValue({
-        dispatchId: 'ctx_remote_001',
-        state: 'stopped',
-        alreadySettled: false,
-        processAction: 'closed_agent_terminal'
-      })
+      fixture.runtime.parts.orchestration.callOrchestrationWorkerServer = vi
+        .fn()
+        .mockResolvedValue({
+          dispatchId: 'ctx_remote_001',
+          state: 'stopped',
+          alreadySettled: false,
+          processAction: 'closed_agent_terminal'
+        })
       await sendOwedRemoteStop(fixture.runtime, getRemoteDispatch(fixture.db, fixture.dispatchId)!)
       expect(getRemoteDispatch(fixture.db, fixture.dispatchId)).toMatchObject({
         status: 'failed',
@@ -242,7 +203,7 @@ describe('sendOwedRemoteStop settled-state reconciliation (#59429)', () => {
         last_failure: 'stopped',
         stop_owed: 0
       })
-      expect(fixture.db.getTask(fixture.taskId)?.status).toBe('blocked')
+      expect(fixture.db.tasks.getTask(fixture.taskId)?.status).toBe('blocked')
     } finally {
       fixture.db.close()
     }

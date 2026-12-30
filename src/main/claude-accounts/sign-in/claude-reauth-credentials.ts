@@ -1,29 +1,30 @@
+import { withSignInReason } from '../../telemetry/sign-in-failure'
 import { randomUUID } from 'node:crypto'
 import { chmod, readFile, rm, writeFile } from 'node:fs/promises'
 import { join, posix } from 'node:path'
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
-import { renameFileWithWindowsRetryAsync } from '../../../shared/file-write/windows-retry-file-operations'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import { renameFileWithWindowsRetryAsync } from '#shared/file-write/windows-retry-file-operations'
 import {
   WINDOWS_RM_MAX_RETRIES,
   WINDOWS_RM_RETRY_DELAY_MS
-} from '../../../shared/file-write/windows-transient-lock-removal'
-import { parseJsonWithoutByteOrderMark } from '../../../shared/text/byte-order-mark'
-import { resolveLoginShellEnvironment } from '../../startup/shell-environment/login-shell-environment'
+} from '#shared/file-write/windows-transient-lock-removal'
+import { parseJsonWithoutByteOrderMark } from '#shared/text/byte-order-mark'
+import { resolveLoginShellEnvironment } from '../../shell-environment/login-shell-environment'
 import { runWslClaudeStagingScript } from '../profiles/wsl/claude-profile-wsl-router'
 import type { ClaudeAccountFolder } from '../runtime-auth-service'
 import {
-  deleteActiveClaudeKeychainCredentials,
   readClaudeKeychainCredentialsAllSpellings,
-  snapshotClaudeKeychainCredentials,
-  writeActiveClaudeKeychainCredentials
+  snapshotClaudeKeychainCredentials
 } from '../runtime-auth/keychain'
+import {
+  deleteActiveClaudeKeychainCredentials,
+  writeActiveClaudeKeychainCredentials
+} from '../runtime-auth/keychain-mutations'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 const CREDENTIALS_FILE = '.credentials.json'
 const MISSING_CREDENTIALS_ERROR =
   'Claude login completed, but Orca could not find the new credentials.'
-
-export const isPlainRecord = (v: unknown): v is Record<string, unknown> =>
-  typeof v === 'object' && v !== null && !Array.isArray(v)
 
 /** Preserve sibling keys (e.g. `mcpOAuth`) on same-account re-auth; replace wholesale on mismatch. */
 function mergeCredentials(
@@ -94,7 +95,7 @@ export async function writeSecretFileAtomically(filePath: string, contents: Buff
     await renameFileWithWindowsRetryAsync(tmpPath, filePath)
   } catch (error) {
     await rm(tmpPath, { force: true }).catch(() => {})
-    throw error
+    throw withSignInReason(error, 'storage')
   }
 }
 
@@ -161,7 +162,11 @@ async function transferDarwinCredentials(
   try {
     if (stagingKc) {
       const mergedKc = mergeCredentials([prevFileRaw, prevKc], stagingKc, preserveExisting, aliases)
-      await writeActiveClaudeKeychainCredentials(realDir, mergedKc, () => touched.add(realDir))
+      await writeActiveClaudeKeychainCredentials(realDir, mergedKc, () =>
+        touched.add(realDir)
+      ).catch((error) => {
+        throw withSignInReason(error, 'storage')
+      })
     }
     const mergedFile = stagingFileRaw
       ? mergeCredentials([prevKc, prevFileRaw], stagingFileRaw, preserveExisting, aliases)

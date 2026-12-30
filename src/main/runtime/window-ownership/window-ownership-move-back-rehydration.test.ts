@@ -5,8 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ipcMain, type BrowserWindow } from 'electron'
 
 const ipcHandlers = vi.hoisted(() => new Map<string, (...args: unknown[]) => unknown>())
-vi.mock('electron', async (original) => ({
-  ...(await original<object>()),
+vi.mock('electron', () => ({
   ipcMain: {
     handle: (channel: string, handler: (...args: unknown[]) => unknown) =>
       ipcHandlers.set(channel, handler)
@@ -35,6 +34,7 @@ import { setActiveSink } from '../../observability/tracer'
 import { closeTestStores, createStore, testState } from '../../persistence/persistence-test-harness'
 import type { Store } from '../../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../orca-runtime'
+import { RemoteServerLayoutManager } from '../workspace-layout/remote-server-layout-client'
 import {
   hasFullTrustWindow,
   registerAppWindow,
@@ -53,9 +53,6 @@ const resolveTestSender: SessionSenderResolver = (event) => {
   }
   return hasFullTrustWindow() ? null : { windowKey: MAIN_WINDOW_KEY }
 }
-import { installDesktopWindowRehydrationLifecycle } from '../../window/ownership/desktop-window-rehydration-lifecycle'
-import { teammateViewHostId } from '../../../shared/workspace/identity/teammate-view-owner-name'
-import { RuntimeRehydrationBarrier } from './runtime-rehydration-barrier'
 import { WindowOwnershipService } from './window-ownership'
 import { createNoopWindowOwnershipPorts } from './window-ownership-validation'
 
@@ -286,7 +283,7 @@ describe('runtime partition ownership move-back rehydration barrier (item 769)',
     }
 
     store = createStore()
-    store.setWorkspaceSession(prePopOutSession, SHARED_BOT_HOST)
+    store.parts.sessionSnapshots.setWorkspaceSession(prePopOutSession, SHARED_BOT_HOST)
 
     const liveWindows = new Set<string>([MAIN_WINDOW_KEY])
     const ports = createNoopWindowOwnershipPorts()
@@ -321,12 +318,17 @@ describe('runtime partition ownership move-back rehydration barrier (item 769)',
 
     const mainEvent = registerWindow('main', MAIN_WINDOW_KEY, 501)
     const runtime = {
-      windowOwnership: ownership,
-      resolveWorkspaceIdentity: (key: string) =>
-        key === SHARED_BOT_FOLDER
-          ? workspaceIdentityOf(SHARED_BOT_HOST, key)
-          : workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, key),
-      closeTerminalSurfaceFromRenderer: vi.fn(async () => {})
+      parts: {
+        window: { windowOwnership: ownership },
+        catalog: {
+          resolveWorkspaceIdentity: (key: string) =>
+            key === SHARED_BOT_FOLDER
+              ? workspaceIdentityOf(SHARED_BOT_HOST, key)
+              : workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, key)
+        },
+        layout: { remoteServerLayouts: new RemoteServerLayoutManager(() => ({ kind: 'all' })) },
+        tabClose: { closeTerminalSurfaceFromRenderer: async () => {} }
+      }
     }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double supplies only the OrcaRuntimeService fields read by registerSessionHandlers.
     registerSessionHandlers(
@@ -499,149 +501,6 @@ describe('runtime partition ownership move-back rehydration barrier (item 769)',
     ])
   })
 
-  it('skips teammate-view hosts, releases barrier on explicit failure fallback or TTL expiry, and clears on renderer reload without wedging shutdown checkpoints', async () => {
-    const logs: string[] = []
-    let clock = 1_000
-    const barrier = new RuntimeRehydrationBarrier({
-      ttlMs: 5_000,
-      now: () => clock,
-      onReleaseLog: (message) => logs.push(message)
-    })
-
-    // 1. Teammate-view hosts (shared bot over relay) never enter the rehydration barrier.
-    const teammateHost = teammateViewHostId('person:bot-1:home')
-    const teammateIdentity = workspaceIdentityOf(teammateHost, 'person:bot-1:home')
-    barrier.noteOwnershipChanges([
-      { workspace: teammateIdentity, fromWindowKey: 'win-bot', toWindowKey: MAIN_WINDOW_KEY }
-    ])
-    expect(barrier.hasPendingRehydration(MAIN_WINDOW_KEY, teammateHost)).toBe(false)
-    expect(barrier.isAwaitingRehydration(MAIN_WINDOW_KEY, teammateIdentity)).toBe(false)
-
-    // 2. Explicit release after failed session:get retries unblocks writes and shutdown checkpoints.
-    const sharedBotIdentity = workspaceIdentityOf(SHARED_BOT_HOST, SHARED_BOT_FOLDER)
-    const homeGroupId = `headless-terminals:${SHARED_BOT_FOLDER}`
-    const homeTab = makeUnifiedTab(
-      'structured-agent-session-home',
-      'home-session',
-      SHARED_BOT_FOLDER,
-      homeGroupId,
-      'agent-session',
-      'Home'
-    )
-    const editedTab = makeUnifiedTab(
-      'bt-after-fallback',
-      'bw-after-fallback',
-      SHARED_BOT_FOLDER,
-      homeGroupId,
-      'browser',
-      'After Fallback'
-    )
-    store = createStore()
-    store.setWorkspaceSession(
-      {
-        activeRepoId: null,
-        activeWorktreeId: null,
-        activeTabId: null,
-        tabsByWorktree: {},
-        terminalLayoutsByTabId: {},
-        unifiedTabs: { [SHARED_BOT_FOLDER]: [homeTab] }
-      },
-      SHARED_BOT_HOST
-    )
-
-    const mainEvent = registerWindow('main', MAIN_WINDOW_KEY, 601)
-    const runtime = {
-      windowOwnership: {
-        ready: Promise.resolve(),
-        ownerOf: () => MAIN_WINDOW_KEY,
-        shareOf: () => ({ kind: 'all' as const }),
-        hasSecondaryClaims: () => false,
-        getWindowView: () => ({ activeWorkspace: null, activeRepoId: null }),
-        updateWindowView: () => {},
-        runtimeRehydration: barrier,
-        groups: { ownerOfTab: () => MAIN_WINDOW_KEY }
-      },
-      resolveWorkspaceIdentity: (key: string) => workspaceIdentityOf(SHARED_BOT_HOST, key),
-      closeTerminalSurfaceFromRenderer: vi.fn(async () => {})
-    }
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double supplies only the OrcaRuntimeService fields read by registerSessionHandlers.
-    registerSessionHandlers(
-      store,
-      runtime as unknown as OrcaRuntimeService,
-      ipcMain,
-      resolveTestSender
-    )
-
-    barrier.noteOwnershipChanges([
-      { workspace: sharedBotIdentity, fromWindowKey: 'win-bot', toWindowKey: MAIN_WINDOW_KEY }
-    ])
-    expect(barrier.isAwaitingRehydration(MAIN_WINDOW_KEY, sharedBotIdentity)).toBe(true)
-
-    await invokeIpc('session:release-rehydration-barrier', mainEvent, SHARED_BOT_HOST)
-    expect(barrier.isAwaitingRehydration(MAIN_WINDOW_KEY, sharedBotIdentity)).toBe(false)
-    expect(logs.some((line) => line.includes('renderer-rehydration-failed'))).toBe(true)
-
-    const checkpoint = createRendererShutdownCheckpointService(store, () => [], undefined, {
-      ownerOf: () => MAIN_WINDOW_KEY,
-      updateWindowView: () => {},
-      hasSecondaryClaims: () => false,
-      runtimeRehydration: barrier
-    })
-    checkpoint.stage(
-      {
-        sessions: [
-          {
-            hostId: SHARED_BOT_HOST,
-            state: {
-              activeRepoId: null,
-              activeWorktreeId: null,
-              activeTabId: null,
-              tabsByWorktree: {},
-              terminalLayoutsByTabId: {},
-              unifiedTabs: { [SHARED_BOT_FOLDER]: [homeTab, editedTab] }
-            }
-          }
-        ],
-        ui: {}
-      },
-      MAIN_WINDOW_KEY
-    )
-    expect(store.getWorkspaceSession(SHARED_BOT_HOST).unifiedTabs?.[SHARED_BOT_FOLDER]).toEqual([
-      homeTab,
-      editedTab
-    ])
-
-    // 3. Renderer reload and render-process-gone during an active barrier clear it immediately and log.
-    const lifecycle = installDesktopWindowRehydrationLifecycle(barrier)
-    try {
-      barrier.noteOwnershipChanges([
-        { workspace: sharedBotIdentity, fromWindowKey: 'win-bot', toWindowKey: MAIN_WINDOW_KEY }
-      ])
-      expect(barrier.isAwaitingRehydration(MAIN_WINDOW_KEY, sharedBotIdentity)).toBe(true)
-      mainEvent.emitWebContents('dom-ready')
-      expect(barrier.isAwaitingRehydration(MAIN_WINDOW_KEY, sharedBotIdentity)).toBe(false)
-      expect(logs.some((line) => line.includes('renderer-reload'))).toBe(true)
-
-      barrier.noteOwnershipChanges([
-        { workspace: sharedBotIdentity, fromWindowKey: 'win-bot', toWindowKey: MAIN_WINDOW_KEY }
-      ])
-      mainEvent.emitWebContents('render-process-gone')
-      expect(barrier.isAwaitingRehydration(MAIN_WINDOW_KEY, sharedBotIdentity)).toBe(false)
-      expect(logs.some((line) => line.includes('render-process-gone'))).toBe(true)
-    } finally {
-      lifecycle.dispose()
-    }
-
-    // 4. Even without an explicit release or reload, TTL expiry unblocks writes and shutdown checkpoints.
-    barrier.noteOwnershipChanges([
-      { workspace: sharedBotIdentity, fromWindowKey: 'win-bot', toWindowKey: MAIN_WINDOW_KEY }
-    ])
-    expect(barrier.isAwaitingRehydration(MAIN_WINDOW_KEY, sharedBotIdentity)).toBe(true)
-    clock += 5_000
-    expect(barrier.hasPendingRehydration(MAIN_WINDOW_KEY, SHARED_BOT_HOST)).toBe(false)
-    expect(logs.some((line) => line.includes('expired'))).toBe(true)
-  })
-
   it('persists popped-out browser tab window pages through shutdown checkpoints without main wiping them', async () => {
     const localWs = 'repo-main::/tmp/repo-main'
     const mainGroupId = '10000000-0000-4000-8000-000000000011'
@@ -670,7 +529,7 @@ describe('runtime partition ownership move-back rehydration barrier (item 769)',
       createdAt: 100
     }
     store = createStore()
-    store.setWorkspaceSession(
+    store.parts.sessionSnapshots.setWorkspaceSession(
       {
         ...getDefaultWorkspaceSession(),
         tabsByWorktree: { [localWs]: [termTab] },

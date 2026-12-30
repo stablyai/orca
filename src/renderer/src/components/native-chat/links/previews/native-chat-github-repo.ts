@@ -1,3 +1,4 @@
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import { useEffect, useMemo, useState } from 'react'
 import { useAppStore } from '@/store/index'
 import { findKnownWorktreeById } from '@/store/slices/worktrees/listing/detected-worktree-meta'
@@ -25,7 +26,6 @@ import {
   isUnresolvedOwnerHostId,
   type ExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
-import type { GitHubRepositoryIdentity } from '../../../../../../shared/github/repositories/repository-identity'
 import {
   githubHostFromIdentityKey,
   githubRepoIdentityKey,
@@ -71,7 +71,7 @@ function resolveReferenceSource(repo: Repo, originKey: string): Promise<string |
     return Promise.resolve(null)
   }
   const { target, at } = hostRouteForAuthority(authority)
-  const request = callRuntimeRpc<GitHubRepositoryIdentity | null>(
+  const request = callRuntimeRpc(
     target,
     'github.repoIssueSource',
     { repo: `id:${repo.id}`, repoHostId: at, preference: repo.issueSourcePreference ?? 'auto' },
@@ -81,8 +81,8 @@ function resolveReferenceSource(repo: Repo, originKey: string): Promise<string |
     .catch((error: unknown) => {
       // Older mobile peers may deny an unknown method at their allowlist.
       if (
-        error instanceof RuntimeRpcCallError &&
-        (error.code === 'method_not_found' || error.code === 'forbidden')
+        isMethodMissing(error, HOSTS_BEFORE.v1_4_288) ||
+        (error instanceof RuntimeRpcCallError && error.code === 'forbidden')
       ) {
         return repoUpstreamIdentityKey(repo, originKey) ?? originKey
       }

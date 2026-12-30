@@ -86,6 +86,13 @@ export function buildUpdateCardErrorModel(
   }
   // Raw checks below match the host's English; display text translates known codes.
   const message = updaterMessageText(status)
+  // Covers more than a full ban, so show the host's reason and offer no way around it.
+  if (status.messageCode === 'teamUpdatePolicy') {
+    return {
+      title: t('settings.about.status.installBlocked', 'Install blocked'),
+      summary: message
+    }
+  }
   if (status.installBlock && status.retryAction === 'install' && status.retryable !== false) {
     return {
       variant: 'waiting',

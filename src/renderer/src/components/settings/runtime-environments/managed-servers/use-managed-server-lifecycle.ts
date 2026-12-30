@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import {
   orcadUpdateAnywayConfirmation,
+  orcadUpdateConsent,
+  readOrcadUpdateConsent,
   ORCAD_RECOVERY_CHANGED_STATE_CODE,
   type OrcadManagedPastLiveTerminals,
   type OrcadManagedRuntimeStatus
@@ -9,7 +11,7 @@ import {
 import type { PublicKnownRuntimeEnvironment } from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import type { ManagedOrcadPreloadApi } from '../../../../../../preload/api/runtime/managed-orcad-api'
 import { useMountedRef } from '@/hooks/useMountedRef'
-import { managedServerOutcomeLabel } from './managed-server-copy'
+import { managedServerOutcomeLabel } from '@/runtime/hosts/updates/managed-server-copy'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 
@@ -34,7 +36,7 @@ export type ManagedServerLifecycle = {
   confirmingStop: boolean
   confirmingForget: boolean
   confirmingRestore: boolean
-  /** An Update deferred only by running or uncounted terminals, which Update anyway restarts past. */
+  /** The warning and the incumbent version the operator is confirming. */
   confirmingForceUpdate: HeldUpdate | null
   setConfirmingForceUpdate: (value: HeldUpdate | null) => void
   setConfirmingStop: (value: boolean) => void
@@ -145,10 +147,7 @@ export function useManagedServerLifecycle({
               pastLiveTerminals
                 ? {
                     ...selector,
-                    pastLiveTerminals: {
-                      incumbentVersion: pastLiveTerminals.incumbentVersion,
-                      ...(pastLiveTerminals.uncounted ? { uncounted: true as const } : {})
-                    }
+                    pastLiveTerminals: readOrcadUpdateConsent(pastLiveTerminals)
                   }
                 : selector
             )
@@ -169,12 +168,10 @@ export function useManagedServerLifecycle({
       if (mountedRef.current) {
         if (forceable) {
           setConfirmingForceUpdate({
-            incumbentVersion,
-            ...(forceable === 'uncounted'
-              ? { uncounted: true as const }
-              : 'liveTerminals' in result && result.liveTerminals !== undefined
-                ? { liveTerminals: result.liveTerminals }
-                : {})
+            ...orcadUpdateConsent(incumbentVersion, forceable),
+            ...(forceable === 'counted' && 'liveTerminals' in result
+              ? { liveTerminals: result.liveTerminals }
+              : {})
           })
         } else if (action === 'update' || action === 'forceUpdate') {
           setConfirmingForceUpdate(null)

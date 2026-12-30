@@ -1,5 +1,5 @@
 import * as z from 'zod'
-import { BotMemoryHistoryRowSchema } from '../../../../src/shared/bots/bot-memory-history'
+import { BotMemoryHistoryRowSchema } from '../../../../src/shared/bots/soul-memory/bot-memory-history'
 import { BOT_MEMORY_NO_FACT } from '../../../../src/shared/bot-memory-quick-add'
 import type { RpcResponse } from '../../transport/rpc/rpc-wire-types'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'

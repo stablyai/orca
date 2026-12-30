@@ -1,16 +1,16 @@
 import type {
   OrcadMigrationClientStatePayload,
   OrcadMigrationUiRoutingState
-} from '../../../../../shared/orcad-migration/orcad-migration-client-state'
+} from '#shared/orcad-migration/orcad-migration-client-state'
 import type {
   OrcadMigrationCatalogPayload,
   OrcadMigrationManifestSource
-} from '../../../../../shared/orcad-migration/orcad-migration-manifest'
+} from '#shared/orcad-migration/orcad-migration-manifest'
 import type {
   PersistedMobileClientTabSelection,
   PersistedState
-} from '../../../../../shared/orca-profiles/persisted-state-types'
-import type { WorkspaceSessionState } from '../../../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/orca-profiles/persisted-state-types'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import { sessionPartitions } from '../sessions/orcad-source-workspace-session-fragments'
 import { collectCloseIntents } from './orcad-source-client-browser-intents'
 import {
@@ -20,7 +20,7 @@ import {
   orcadMigrationOwnsRepoId,
   unqualifyOrcadMigrationOwnerKey
 } from '../catalog/orcad-source-scope'
-import { paneBelongsToTabs } from '../../../../../shared/workspace-session/workspace-session-pane-ownership'
+import { paneBelongsToTabs } from '#shared/workspace-session/workspace-session-pane-ownership'
 
 export type OrcadMigrationSourceClientStateInspection = {
   payload: OrcadMigrationClientStatePayload | undefined

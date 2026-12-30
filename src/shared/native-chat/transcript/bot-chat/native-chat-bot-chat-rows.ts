@@ -8,8 +8,8 @@ import {
   isAgentOwnItemStatusNote,
   type BotItemNoteEntry,
   type BotItemNoteView
-} from '../../../bots/bot-item-note'
-import { botAct } from '../../../bots/bot-item-note-acts'
+} from '../../../bots/items/bot-item-note'
+import { botAct } from '../../../bots/items/bot-item-note-acts'
 import {
   nativeChatBotCardOf,
   nativeChatBotMessageCardOf,
@@ -26,6 +26,7 @@ export const NATIVE_CHAT_BOT_CARD_ROW_KIND: Record<NativeChatBotCardKind, 'updat
   importDone: 'update',
   botRequest: 'update',
   sentSessionRequest: 'update',
+  sentFiles: 'kept',
   connectorOffer: 'kept',
   importPlan: 'kept',
   googleSetup: 'kept',

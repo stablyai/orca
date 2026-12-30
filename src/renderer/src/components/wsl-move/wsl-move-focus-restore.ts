@@ -5,12 +5,13 @@
  * a workspace the user put to sleep since. Main sends the focus only when it was in the move's scope.
  */
 import { useAppStore } from '@/store'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import {
   getActiveSidebarWorkspaceId,
   parseWorkspaceKey
-} from '../../../../shared/workspace/identity/workspace-scope'
-import type { WslMoveProgressEvent } from '../../../../shared/wsl-move/wsl-move-driver-types'
+} from '#shared/workspace/identity/workspace-scope'
+import type { WslMoveProgressEvent } from '#shared/wsl-move/wsl-move-driver-types'
+import { runAsAutomaticWorkspaceOpen } from '@/lib/workspace/activation/automatic-workspace-open'
 import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
 import { findWorktreeById } from '@/store/github/refresh/worktree-refresh'
 import { findFolderWorkspaceOwner } from '@/lib/workspace/ownership/folder-workspace-runtime-owner'
@@ -45,8 +46,10 @@ export function restoreWslMoveFocus(progress: WslMoveProgressEvent): void {
   if (!row) {
     return
   }
-  activateAndRevealWorkspace(workspaceId, {
-    revealInSidebar: false,
-    executionHostId: LOCAL_EXECUTION_HOST_ID
-  })
+  runAsAutomaticWorkspaceOpen(() =>
+    activateAndRevealWorkspace(workspaceId, {
+      revealInSidebar: false,
+      executionHostId: LOCAL_EXECUTION_HOST_ID
+    })
+  )
 }

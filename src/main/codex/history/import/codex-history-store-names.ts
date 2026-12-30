@@ -1,7 +1,7 @@
 import type { Dirent } from 'node:fs'
 import { readdir, stat } from 'node:fs/promises'
 import { join } from 'node:path'
-import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { rolloutTwinPath } from '../rollouts/codex-rollout-compressed-twin'
 import { removeStagedCopy } from '../rollouts/codex-rollout-staged-copy'
 

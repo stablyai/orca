@@ -1,6 +1,6 @@
 import { resolve } from 'node:path'
-import { compareAppVersions } from '../../../../shared/app-lifecycle/identity/app-version'
-import { BoundedMap } from '../../../../shared/collections/bounded-map'
+import { compareAppVersions } from '#shared/app-lifecycle/identity/app-version'
+import { BoundedMap } from '#shared/collections/bounded-map'
 import {
   codexFreshnessScopeKey,
   parseCodexInitializeVersion,

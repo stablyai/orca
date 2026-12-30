@@ -11,7 +11,7 @@ import {
   SelectValue
 } from '@/components/ui/select'
 import { useTranslate } from '@/i18n/use-translate'
-import type { WorkspaceCleanupCandidate } from '../../../../../shared/workspace-cleanup/workspace-cleanup'
+import type { WorkspaceCleanupCandidate } from '#shared/workspace-cleanup/workspace-cleanup'
 import type { WorkspaceCleanupFailure } from '@/store/slices/workspace-cleanup/workspace-cleanup-removal'
 import {
   buildWorkspaceCleanupPickRows,
@@ -123,7 +123,7 @@ export function WorkspaceCleanupPickStep({
     clean: t('components.workspace.cleanup.row.noChanges', 'No changes'),
     changed: t('components.workspace.cleanup.browse.presetChanged', 'Has changes')
   }
-  // Every row that can't be deleted now: unlisted ones and a stopped distro's listed, locked rows.
+  // Every row that can't be deleted now: unlisted ones and listed, locked rows.
   const lockedCount = candidates.length - rows.filter((row) => !row.locked).length
   const sortLabels = {
     oldest: t('components.workspace.cleanup.browse.sortOldest', 'Oldest first'),

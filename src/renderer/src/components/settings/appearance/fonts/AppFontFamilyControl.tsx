@@ -1,12 +1,12 @@
 import type React from 'react'
-import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
-import { DEFAULT_APP_FONT_FAMILY } from '../../../../../../shared/app-lifecycle/appearance/app-font-family'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { DEFAULT_APP_FONT_FAMILY } from '#shared/app-lifecycle/appearance/app-font-family'
 import { FontAutocomplete } from './FontAutocomplete'
 
 type AppFontFamilyControlProps = {
   value: string
   suggestions: string[]
-  updateSettings: (updates: Partial<GlobalSettings>) => void
+  updateSettings: (updates: Partial<GlobalSettings>) => void | Promise<void>
   onRequestSuggestions?: () => void
 }
 

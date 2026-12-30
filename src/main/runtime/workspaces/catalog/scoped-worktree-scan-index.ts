@@ -1,7 +1,7 @@
-import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import { composeWorktreeId, worktreeIdentityKey } from '../../../../shared/worktree/id'
-import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
+import type { Repo } from '#shared/repository/repo-types'
+import { composeWorktreeId, worktreeIdentityKey } from '#shared/worktree/id'
+import type { GitWorktreeInfo } from '#shared/worktree/types'
 import type { RepoWorktreeRowsScan } from './repo-worktree-row-resolution'
 
 export type ScanRowIndex = {

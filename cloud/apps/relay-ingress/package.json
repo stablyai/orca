@@ -1,7 +1,7 @@
 {
   "name": "@orca-cloud/relay-ingress",
-  "private": true,
   "version": "0.0.0",
+  "private": true,
   "type": "module",
   "main": "dist/index.js",
   "scripts": {

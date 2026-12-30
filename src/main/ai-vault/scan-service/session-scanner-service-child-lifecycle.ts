@@ -1,20 +1,22 @@
 import type { ChildProcess } from 'node:child_process'
 import type { AiVaultSearchStatus } from '../../../shared/ai-vault/search/ai-vault-search-types'
-import { recordScannerBunAotPreReadyFault } from '../../runtime/bun-aot-circuit-breaker'
-import { clearBunAotStartupChild } from '../../runtime/bun-aot-runtime-health'
+import { recordScannerBunAotPreReadyFault } from '../../bun-runtime/bun-aot-circuit-breaker'
+import { clearBunAotStartupChild } from '../../bun-runtime/bun-aot-runtime-health'
 import {
   AI_VAULT_SERVICE_READY_TIMEOUT_MS,
   attachAiVaultServiceChild,
   createAiVaultServicePendingCall,
-  createAiVaultServiceReadyWaiter,
   requeueOrRejectAiVaultServiceStart,
   stopAiVaultServiceChild,
-  WINDOWS_AI_VAULT_SERVICE_READY_TIMEOUT_MS,
   type AiVaultServiceClientOptions,
   type AiVaultServiceInvalidations,
-  type AiVaultServicePendingCall,
-  type AiVaultServiceReadyWaiter
+  type AiVaultServicePendingCall
 } from './session-scanner-service-client-state'
+import {
+  createAiVaultServiceReadyWaiter,
+  WINDOWS_AI_VAULT_SERVICE_READY_TIMEOUT_MS,
+  type AiVaultServiceReadyWaiter
+} from './session-scanner-service-ready-waiter'
 import type { AiVaultServiceOutOfMemoryRecovery } from './session-scanner-service-oom-recovery'
 import type { AiVaultServiceRestartPolicy } from './session-scanner-service-restart-policy'
 import type {

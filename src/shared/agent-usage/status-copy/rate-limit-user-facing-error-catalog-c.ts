@@ -97,6 +97,12 @@ export const KNOWN_RATE_LIMIT_ERRORS_C: RateLimitKnownError[] = [
     fallback: 'Muse usage is unavailable. Muse did not report a subscription allowance.'
   },
   {
+    test: 'Muse has not reported usage in this window yet. Usage appears after you next use Muse.',
+    key: 'auto.lib.rateLimits.errors.museUsageNotReported',
+    fallback:
+      'Muse has not reported usage in this window yet. Usage appears after you next use Muse.'
+  },
+  {
     test: /^OpenCode Go usage request failed \((\d+)\)$/,
     key: 'auto.lib.rateLimits.errors.opencodeGoFailedStatus',
     fallback: 'OpenCode Go usage request failed ({{status}})',
@@ -236,6 +242,12 @@ export const KNOWN_RATE_LIMIT_ERRORS_C: RateLimitKnownError[] = [
     key: 'auto.lib.rateLimits.errors.antigravitySignedOut',
     fallback:
       'Antigravity usage is not available. Sign in with `agy` to report this account’s quota.'
+  },
+  {
+    test: 'Antigravity usage is not available. Orca could not confirm which account it belongs to. Refresh usage to try again.',
+    key: 'auto.lib.rateLimits.errors.antigravityAccountUnconfirmed',
+    fallback:
+      'Antigravity usage is not available. Orca could not confirm which account it belongs to. Refresh usage to try again.'
   },
   {
     test: 'Antigravity usage refresh was cancelled.',

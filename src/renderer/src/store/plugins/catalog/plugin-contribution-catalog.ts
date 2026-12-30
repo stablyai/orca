@@ -6,7 +6,7 @@ import type {
   PluginHostListEntry,
   PluginHostPanel
 } from '../../../../../shared/plugins/plugin-list-entry'
-import { disambiguatedPluginNames } from '../../../components/plugins/presentation/plugin-name-disambiguation'
+import { disambiguatedPluginNames } from '@/lib/plugins/plugin-name-disambiguation'
 import type { Translate } from '../../../i18n/use-translate'
 
 /** A panel contribution from an enabled plugin, flattened for sidebar use. */
@@ -152,6 +152,32 @@ export function ensurePluginPanelsLoaded(): void {
       void usePluginPanelsStore.getState().fetchPlugins()
     })
   }
+}
+
+/** The plugin list once its load settles; reads a failed one again, and rejects when that fails too. */
+export async function loadedPluginList(): Promise<readonly PluginHostListEntry[]> {
+  ensurePluginPanelsLoaded()
+  const { fetchStatus, fetchPlugins } = usePluginPanelsStore.getState()
+  if (fetchStatus === 'error') {
+    void fetchPlugins()
+  }
+  const settled = await new Promise<PluginPanelsState>((resolve) => {
+    const current = usePluginPanelsStore.getState()
+    if (current.fetchStatus !== 'loading') {
+      resolve(current)
+      return
+    }
+    const unsubscribe = usePluginPanelsStore.subscribe((state) => {
+      if (state.fetchStatus !== 'loading') {
+        unsubscribe()
+        resolve(state)
+      }
+    })
+  })
+  if (settled.fetchStatus !== 'ready') {
+    throw new Error('Orca could not read the installed plugins.')
+  }
+  return settled.plugins
 }
 
 /** Enabled and consented, whether or not a worker runs: its contributions are offered. */

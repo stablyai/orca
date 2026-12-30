@@ -1,7 +1,11 @@
+import { codexAcquireCatalogListing } from '../catalog/codex-structured-catalog-entry'
+import { listCodexModelPages } from '../catalog/codex-structured-model-catalog'
+import { checkDispatchAuthority } from './codex-structured-dispatch-authority'
+import { codexRunningOrOpeningTurn } from './codex-structured-turn-open-wait'
 import { pickedSkillsInText } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { NativeChatBlock } from '../../../../shared/native-chat/native-chat-types'
-import type { CodexTurnHost } from './codex-structured-turn-contract'
+import type { CodexTurnHost, CodexTurnInput } from './codex-structured-turn-contract'
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
 import {
@@ -18,7 +22,6 @@ import { captureCodexMessageCompilerInputs } from '../catalog/codex-structured-s
 import {
   CODEX_MESSAGE_CONTROL_KEYS,
   compileCodexMessageOptions,
-  codexMessageInputOptions,
   type StructuredMessageSteeringInputs
 } from '../../../../shared/agent-session/options/codex-message-compiler'
 
@@ -31,30 +34,6 @@ export async function resolvedCodexMessageOptions(
     return undefined
   }
   return compileCodexMessageOptions(captureCodexMessageCompilerInputs(session), choices)
-}
-
-/** Intent belongs to this exact acquisition; catalog/readback differences are not send barriers. */
-export function readCodexAppliedInputOptions(
-  session: CodexSession | undefined,
-  input: {
-    fence: number
-    acquisitionGeneration: string | null
-    next: AgentSessionExecutionOptions | undefined
-  }
-): { active: AgentSessionExecutionOptions; next: AgentSessionExecutionOptions } | null {
-  if (
-    !session ||
-    session.ended ||
-    session.connection.closed ||
-    session.fence !== input.fence ||
-    session.acquisitionGeneration !== input.acquisitionGeneration ||
-    !session.appliedTurnInputOptions
-  ) {
-    return null
-  }
-  const active = session.appliedTurnInputOptions
-  const requested = input.next ?? Object.fromEntries(session.options)
-  return { active, next: codexMessageInputOptions(requested, active, session.appliedTurnOptions) }
 }
 
 /** An exact child-bound observation, with candidate-independent compiler inputs. */
@@ -85,7 +64,8 @@ export function readCodexMessageSteeringInputs(
       defaults,
       active: { ...session.appliedTurnOptions },
       activeInput: { ...session.appliedTurnInputOptions }
-    }
+    },
+    ...(session.writingAnswer ? { writingAnswer: true as const } : {})
   }
 }
 
@@ -208,4 +188,40 @@ export function turnInputFor(
     }
   }
   return input
+}
+
+export async function prepareCodexKickoffTurn(host: CodexTurnHost, input: CodexTurnInput) {
+  try {
+    const runningTurnId = await codexRunningOrOpeningTurn(host, input.signal)
+    const options = input.executionOptions ?? input.turnOptions
+    if (
+      runningTurnId !== null ||
+      input.body.origin !== 'bot-created' ||
+      !(options ? options.effort : host.options.get('effort')) ||
+      codexAcquireCatalogListing(host.catalogAccess)?.models.length
+    ) {
+      return { runningTurnId }
+    }
+    checkDispatchAuthority(host, input.clientMessageId, input.signal, input.isCurrent)
+    const deadline = Date.now() + 3_000
+    const listing = listCodexModelPages(async (params) => {
+      const timeoutMs = deadline - Date.now()
+      if (timeoutMs <= 0 || input.signal?.aborted) {
+        return undefined
+      }
+      // An unavailable later page must not erase the rows already returned.
+      return withTimeout(
+        host.connection.request('model/list', params, { timeoutMs }),
+        timeoutMs,
+        undefined
+      )
+    })
+    const { models: kickoffModels } = await waitForPromiseWithSignal(listing, input.signal)
+    checkDispatchAuthority(host, input.clientMessageId, input.signal, input.isCurrent)
+    return { runningTurnId: await codexRunningOrOpeningTurn(host, input.signal), kickoffModels }
+  } catch (error) {
+    host.dispatchEchoes.disarm(input.clientMessageId)
+    checkDispatchAuthority(host, input.clientMessageId, input.signal, input.isCurrent)
+    throw error
+  }
 }

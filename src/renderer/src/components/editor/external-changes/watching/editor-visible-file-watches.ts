@@ -12,14 +12,14 @@ import { useAppStore } from '@/store'
 import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import { openFileIndex } from '@/store/slices/editor/tabs/workspace-editor-files'
 import type { AppState } from '@/store/types'
-import {
-  forgetLocalWatchRoot,
-  noteLocalWatchRootHeld,
-  setLocalWatchRequestFailed
-} from '../reload-from-disk/editor-watch-pause-store'
-import type { EditorExternalWatchTarget } from './editor-external-watch-targets'
+import type { EditorExternalWatchTarget } from '@/lib/editor/external-changes/watching/editor-external-watch-targets'
 import { readFileForEchoVerification } from './editor-external-watch-disk-verification'
-import type { VisibleFileWatchTarget } from './editor-visible-file-watch-targets'
+import { watchHostFile } from '@/lib/editor/external-changes/watching/editor-host-file-watch'
+import {
+  forgetUnavailableFileWatch,
+  markFileWatchUnavailable
+} from './editor-visible-file-watch-pause'
+import type { VisibleFileWatchTarget } from '@/lib/editor/external-changes/watching/editor-visible-file-watch-targets'
 
 export const VISIBLE_FILE_WATCH_DELAY_MS = 250
 
@@ -34,6 +34,8 @@ type HeldFileWatch = {
   snapshotOnly?: boolean
   resyncOnShow?: boolean
   awaitingBaseline?: Snapshot
+  /** Set for a file on a paired host, which this computer's file watch cannot see. */
+  stopHostWatch?: () => void
 }
 
 let nextWatchOwner = 0
@@ -95,6 +97,12 @@ export class VisibleFileWatches {
     }
   }
 
+  reacquire(): void {
+    const r = [...this.held].filter(([, h]) => !h.snapshotOnly && !h.stopHostWatch)
+    r.forEach(([k, h]) => this.release(k, h, false))
+    r.map(([k]) => [k, this.desired.get(k)] as const).forEach(([k, t]) => t && this.acquire(k, t))
+  }
+
   dispose(): void {
     this.clearTimer()
     this.stopAwaitingBaselines?.()
@@ -154,15 +162,25 @@ export class VisibleFileWatches {
   private acquire(key: string, target: VisibleFileWatchTarget): void {
     const held: HeldFileWatch = { id: `${this.owner}:${++this.nextId}`, target, unavailable: false }
     this.held.set(key, held)
+    const { holder, documentPath } = target
+    if (holder) {
+      held.stopHostWatch = watchHostFile(holder, documentPath, (snapshot, changed) => {
+        if (changed) {
+          this.reconciled.delete(key)
+        }
+        this.settle(key, held, snapshot, changed ? 'event' : 'answer')
+      })
+      return
+    }
     void window.api.fs
-      .watchFile({ id: held.id, filePath: target.documentPath, access: target.access })
+      .watchFile({ id: held.id, filePath: documentPath, access: target.access })
       .then(
         (result) => {
           if (this.held.get(key) !== held) {
             return
           }
           if (result.status === 'unavailable') {
-            this.markUnavailable(held)
+            markFileWatchUnavailable(held)
           } else if (result.status === 'unsupported') {
             held.snapshotOnly = true
             held.resyncOnShow = !this.desired.has(key)
@@ -173,35 +191,21 @@ export class VisibleFileWatches {
         },
         () => {
           if (this.held.get(key) === held) {
-            this.markUnavailable(held)
+            markFileWatchUnavailable(held)
           }
         }
       )
   }
 
-  private release(key: string, held: HeldFileWatch): void {
+  private release(key: string, held: HeldFileWatch, notifyUnwatch = true): void {
     this.held.delete(key)
     this.clearAwait(held)
-    if (!held.snapshotOnly) {
+    if (held.stopHostWatch) {
+      held.stopHostWatch()
+    } else if (notifyUnwatch && !held.snapshotOnly) {
       void window.api.fs.unwatchFile(held.id).catch(() => undefined)
     }
-    if (held.unavailable) {
-      const path = held.target.documentPath
-      const pathKey = normalizeRuntimePathForComparison(path)
-      const stillFailed = [...this.held.values()].some(
-        (h) => h.unavailable && normalizeRuntimePathForComparison(h.target.documentPath) === pathKey
-      )
-      if (!stillFailed) {
-        forgetLocalWatchRoot(path)
-      }
-    }
-  }
-
-  private markUnavailable(held: HeldFileWatch): void {
-    held.unavailable = true
-    // Why a held root: the deepest held root decides the file's paused state, so the header's reload control shows.
-    noteLocalWatchRootHeld(held.target.documentPath)
-    setLocalWatchRequestFailed(held.target.documentPath, true)
+    forgetUnavailableFileWatch(held, this.held.values())
   }
 
   private clearAwait(held: HeldFileWatch): void {
@@ -322,7 +326,7 @@ export class VisibleFileWatches {
         continue
       }
       if (payload.kind === 'unavailable') {
-        this.markUnavailable(held)
+        markFileWatchUnavailable(held)
       } else if (payload.snapshot) {
         this.settle(key, held, payload.snapshot, 'event')
       } else {

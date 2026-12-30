@@ -13,19 +13,39 @@ export type TelegramAlbumWaits = Map<string, number>
 const albumKey = (msg: TelegramMessage | undefined): string | null =>
   msg?.media_group_id ? `${msg.chat.id}:${msg.media_group_id}` : null
 
-function foldAlbum(album: TelegramMessage[]): TelegramMessage {
+/** The album as one update, under its last item's update ID. */
+function foldAlbum(items: TelegramUpdate[]): TelegramUpdate {
+  const album = items.flatMap((u) => u.message ?? [])
   const captions = album.flatMap((m) => m.caption?.trim() || [])
   const reply = album.find((m) => m.reply_to_message)?.reply_to_message
   return {
-    ...album[0]!,
-    ...(captions.length > 0 ? { caption: captions.join('\n') } : {}),
-    ...(reply ? { reply_to_message: reply } : {}),
-    album
+    ...items.at(-1)!,
+    message: {
+      ...album[0]!,
+      ...(captions.length > 0 ? { caption: captions.join('\n') } : {}),
+      ...(reply ? { reply_to_message: reply } : {}),
+      album
+    },
+    albumUpdates: items
   }
 }
 
+/** The update without the album items already answered; null when that leaves none. */
+export function withoutAnsweredItems(
+  update: TelegramUpdate,
+  isAnswered: (updateId: number) => boolean
+): TelegramUpdate | null {
+  const items = update.albumUpdates ?? []
+  // An album is answered under its last item's update ID, so that ID covers every item before it.
+  const answered = items.findLastIndex((u) => isAnswered(u.update_id)) + 1
+  if (answered === 0) {
+    return update
+  }
+  return answered < items.length ? foldAlbum(items.slice(answered)) : null
+}
+
 /**
- * Puts each album at its last item's place, under that item's update ID. Albums still arriving, and
+ * Puts each album at its first item's place, under its last item's update ID. Albums still arriving, and
  * later messages in their chat, are left out. `open` lists the update IDs of each album or left-out
  * message: the saved offset must not pass them until that update is handled.
  */
@@ -47,7 +67,7 @@ export function foldTelegramAlbums(
   for (const update of updates) {
     const key = albumKey(update.message)
     const album = key ? items.get(key)! : [update]
-    if (album.at(-1) !== update) {
+    if (album[0] !== update) {
       continue
     }
     const chatId = update.message?.chat.id
@@ -58,14 +78,12 @@ export function foldTelegramAlbums(
     const held = chatId !== undefined && waitingChats.has(chatId)
     if (key || held) {
       open.set(
-        update.update_id,
+        album.at(-1)!.update_id,
         album.map((u) => u.update_id)
       )
     }
     if (!held) {
-      ready.push(
-        key ? { ...update, message: foldAlbum(album.flatMap((u) => u.message ?? [])) } : update
-      )
+      ready.push(key ? foldAlbum(album) : update)
     }
   }
   return { ready, open, waits }

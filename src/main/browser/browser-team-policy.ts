@@ -125,6 +125,10 @@ export function isTeamBrowserAgentCookieAccessBlocked(): boolean {
   return isTeamFeatureBlocked(ORCA_CLOUD_TEAM_POLICY_FLAGS.browserAgentCookieAccess)
 }
 
+export function isTeamBrowserExtensionsBlocked(): boolean {
+  return isTeamFeatureBlocked(ORCA_CLOUD_TEAM_POLICY_FLAGS.browserExtensions)
+}
+
 export function assertTeamAllowsBrowserUse(): void {
   if (isTeamBrowserUseBlocked()) {
     throw new BrowserError('browser_use_disabled', 'Browser Use is turned off by your team.')

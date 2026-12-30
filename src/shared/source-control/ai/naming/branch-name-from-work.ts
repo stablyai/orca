@@ -1,3 +1,4 @@
+import { foldLatinAccents } from '../../../text/latin-accent-folding'
 import { MARINE_CREATURES } from '../../../worktree/naming/marine-creatures'
 
 // Bound generated leaves after generation; leave prompts general so user naming instructions own style.
@@ -32,7 +33,7 @@ export function sanitizeBranchSlug(raw: string, configuredPrefix?: string | null
 }
 
 function toKebabSlug(text: string): string {
-  return text
+  return foldLatinAccents(text)
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')

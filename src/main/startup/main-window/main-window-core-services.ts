@@ -70,7 +70,7 @@ async function installMainWindowCoreServices(
   ) {
     throw new Error('Main window services must be initialized before attaching')
   }
-  await registerCoreHandlers(
+  await registerCoreHandlers({
     store,
     runtime,
     stats,
@@ -78,15 +78,15 @@ async function installMainWindowCoreServices(
     claudeAccounts,
     rateLimits,
     automations,
-    {
+    commitMessageAgentEnv: {
       prepareForCodexLaunch: prepareCodexRuntimeHomeForLaunch,
       prepareForClaudeLaunch: (target) => claudeRuntimeAuth.prepareForClaudeLaunch(target),
       resolveBaseEnvironment: () => resolveHostAgentBaseEnvironment(store.getSettings())
     },
-    state.agentAwakeService ?? undefined,
-    state.crashReports ?? undefined,
+    agentAwakeService: state.agentAwakeService ?? undefined,
+    crashReports: state.crashReports ?? undefined,
     keybindings,
-    {
+    lifecycleOptions: {
       deferHostInitialization: true,
       hostInitialization: deps.hostInitialization,
       getAdditionalAiVaultCodexHomePaths: () =>
@@ -116,12 +116,14 @@ async function installMainWindowCoreServices(
           await import('../../providers/accounts/agent-auth-restart-preservation')
         await Promise.all([
           preserveAgentAuthBeforeRestart({ codexRuntimeHome, store }),
-          state.core.runtime?.bots.slackIcons.shownRecords.finalSave()
+          state.core.runtime?.parts.bots.records.slackIcons.shownRecords.finalSave()
         ])
       },
       onQuit: quitFromUserCommand,
       orcaAccount,
       rendererCheckpoint: state.core.rendererCheckpoint ?? undefined,
+      getPairedDevices: () => state.core.runtimeRpc?.getDeviceRegistry() ?? null,
+      pairedDevicesSettled: () => state.core.runtimeRpc?.pairedDevicesSettled() ?? false,
       getPluginService: () => state.core.pluginService,
       isPluginInitializationInFlight: () => Boolean(state.core.pendingPluginInitialization),
       ensurePluginsInitialized: state.core.ensurePluginsInitialized ?? undefined,
@@ -129,31 +131,32 @@ async function installMainWindowCoreServices(
         state.core.onPluginsInitialized = listener
       }
     },
-    state.core.pluginService ?? undefined,
-    state.core.ensurePluginMarketplaceServices || state.core.ensurePluginsInitialized
-      ? {
-          load: async () => {
-            if (
-              !state.core.ensurePluginMarketplaceServices &&
-              state.core.ensurePluginsInitialized
-            ) {
-              await state.core.ensurePluginsInitialized()
-            }
-            const ensure = state.core.ensurePluginMarketplaceServices
-            if (!ensure) {
-              throw new Error('Plugin marketplace services are not available')
-            }
-            return ensure()
-          },
-          getAutoUpdateState: () =>
-            state.core.pluginAutoUpdater?.getState() ?? { updated: {}, needsReview: {} },
-          takeUpdateReviewNotices: () =>
-            state.core.pluginUpdateReviewNotices?.take() ?? Promise.resolve([]),
-          getInstallCounts: () =>
-            state.core.pluginInstallStatsService?.getInstallCounts() ?? Promise.resolve({})
-        }
-      : undefined
-  )
+    pluginService: state.core.pluginService ?? undefined,
+    marketplaceServices:
+      state.core.ensurePluginMarketplaceServices || state.core.ensurePluginsInitialized
+        ? {
+            load: async () => {
+              if (
+                !state.core.ensurePluginMarketplaceServices &&
+                state.core.ensurePluginsInitialized
+              ) {
+                await state.core.ensurePluginsInitialized()
+              }
+              const ensure = state.core.ensurePluginMarketplaceServices
+              if (!ensure) {
+                throw new Error('Plugin marketplace services are not available')
+              }
+              return ensure()
+            },
+            getAutoUpdateState: () =>
+              state.core.pluginAutoUpdater?.getState() ?? { updated: {}, needsReview: {} },
+            takeUpdateReviewNotices: () =>
+              state.core.pluginUpdateReviewNotices?.take() ?? Promise.resolve([]),
+            getInstallCounts: () =>
+              state.core.pluginInstallStatsService?.getInstallCounts() ?? Promise.resolve({})
+          }
+        : undefined
+  })
   if (window.isDestroyed() || mainWindow() !== window || state.isQuitting) {
     throw new Error('Main window closed while preparing services')
   }

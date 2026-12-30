@@ -8,7 +8,10 @@ import {
 } from './terminal-line-ring'
 import {
   applyTerminalLineControls,
+  breakZshUnfinishedLines,
   consumeTerminalTailCompleteSegments,
+  isDefaultTailCursor,
+  retainPartialLineBlanks,
   splitRetainedTerminalTailSegments,
   trimTerminalLineRight
 } from './terminal-tail-line-controls'
@@ -65,6 +68,25 @@ export function appendNormalizedToTailBuffer(
     boundedPreviousPartialLine.length > 0
       ? `${boundedPreviousPartialLine}${normalizedChunk}`
       : normalizedChunk
+  const cursorIsAtEnd =
+    !previousRedrawCursor ||
+    (previousRedrawCursor.rowFromEnd === 0 &&
+      previousRedrawCursor.column === boundedPreviousPartialLine.length)
+  // Only the new chunk is searched: the partial line holds no `\r`, and can be thousands of blanks.
+  if (cursorIsAtEnd && normalizedChunk.includes('\r \r')) {
+    const brokenChunk = breakZshUnfinishedLines(combinedChunk)
+    if (brokenChunk !== combinedChunk) {
+      const keepsPartial = brokenChunk.startsWith(boundedPreviousPartialLine)
+      return appendNormalizedToTailBuffer(
+        targetLines,
+        keepsPartial ? boundedPreviousPartialLine : '',
+        keepsPartial ? brokenChunk.slice(boundedPreviousPartialLine.length) : brokenChunk,
+        keepsPartial ? previousRedrawCursor : null,
+        normalizedHasVerticalControl,
+        owner
+      )
+    }
+  }
   const hasVerticalControl =
     normalizedHasVerticalControl ?? containsTerminalVerticalLineControl(combinedChunk)
   if (previousRedrawCursor || hasVerticalControl) {
@@ -92,7 +114,7 @@ export function appendNormalizedToTailBuffer(
     )
   }
   const partialResult = applyTerminalLineControls(segments.partialSegment)
-  const nextPartialLine = trimTerminalLineRight(partialResult.text)
+  const nextPartialLine = retainPartialLineBlanks(partialResult.text)
   const boundedNextPartial = sliceTailAtCodeUnitLimit(nextPartialLine, MAX_TAIL_PARTIAL_CHARS)
   const retainedPartialLine = ownRetainedString(boundedNextPartial)
   const newCompleteLines = segments.completeLineCount
@@ -104,7 +126,7 @@ export function appendNormalizedToTailBuffer(
   // character cap, and re-checking it would evict on a tail that has not changed size.
   const charCapPartialChars =
     newCompleteLines > 0 || retainedPartialLine.length > previousPartialLine.length
-      ? retainedPartialLine.length
+      ? trimTerminalLineRight(retainedPartialLine).length
       : null
 
   let nextLines = targetLines
@@ -147,7 +169,7 @@ export function appendNormalizedToTailBuffer(
     builtTruncated
 
   const redrawCursor =
-    !partialResult.hadControl || partialResult.cursorColumn === nextPartialLine.length
+    !partialResult.hadControl || isDefaultTailCursor(nextPartialLine, partialResult.cursorColumn)
       ? null
       : {
           rowFromEnd: 0,
@@ -234,7 +256,7 @@ function appendNormalizedToMultilineTailBuffer(
         windowed.lines,
         MAX_TAIL_LINES,
         MAX_TAIL_CHARS,
-        windowed.partialLine.length
+        trimTerminalLineRight(windowed.partialLine).length
       )
   return {
     lines: nextLines,

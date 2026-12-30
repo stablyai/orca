@@ -1,5 +1,5 @@
-// The desktop inbox's order (activity-inbox-order.ts): unread above read, newest first within each. A row keeps
-// the group it was first listed in for the visit, so marking it read never moves it out from under a thumb.
+// The desktop inbox's order under Unreads (activity-inbox-order.ts): unread above read, newest first within each. A
+// row keeps the group it was first listed in for the visit, so marking it read never moves it out from under a thumb.
 import { useMemo, useState } from 'react'
 import { activityEntryUnread, type ActivityEntry } from './activity-entries'
 

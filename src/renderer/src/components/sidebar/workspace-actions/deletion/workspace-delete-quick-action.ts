@@ -19,10 +19,23 @@ function setDeleteModifierPressed(next: boolean): void {
   notifyListeners()
 }
 
+const OTHER_MODIFIER_KEYS = new Set(['Shift', 'Control', 'Meta'])
+
+export function deleteModifierPressedAfterKeyDown(
+  event: Pick<KeyboardEvent, 'key' | 'altKey'>,
+  pressed: boolean
+): boolean {
+  if (event.key === 'Alt') {
+    return true
+  }
+  // Why: Option+key edits text (word jumps, dead keys), so it hides delete until Option is pressed again.
+  return pressed && !(event.altKey && !OTHER_MODIFIER_KEYS.has(event.key))
+}
+
 function onKeyDown(event: KeyboardEvent): void {
   // Replayed browser shortcuts have no matching keyup in this window.
-  if (event.isTrusted && (event.altKey || event.key === 'Alt')) {
-    setDeleteModifierPressed(true)
+  if (event.isTrusted) {
+    setDeleteModifierPressed(deleteModifierPressedAfterKeyDown(event, deleteModifierPressed))
   }
 }
 

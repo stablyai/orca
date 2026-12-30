@@ -1,23 +1,69 @@
 import { isWindowsAbsolutePathLike } from '../file-access/cross-platform-path'
-import { parseLineColumn } from '../file-links/file-link-location'
-import { isQuickOpenQueryTooLarge } from './quick-open-path-search'
+import { LINE_HASH_FRAGMENT_SOURCE, parseLineColumn } from '../file-links/file-link-location'
+import {
+  getPreparedQuickOpenFiles,
+  isQuickOpenQueryTooLarge,
+  rankQuickOpenFiles
+} from './quick-open-path-search'
 
 export type QuickOpenQueryTarget = { pathQuery: string; line?: number; column?: number }
+
+// `path(3,5)` (tsc, C#), `path#L12` (GitHub) or `path:12-20` / `path:12:5-18:10`; a range opens at its first line.
+const TOOL_LOCATION = new RegExp(
+  String.raw`^(.*?\S)(?:\((\d+),(\d+)\)|#${LINE_HASH_FRAGMENT_SOURCE}|:(\d+)(?::(\d+))?-\d+(?::\d+)?):?$`
+)
 
 export function parseQuickOpenQueryTarget(query: string): QuickOpenQueryTarget {
   if (isQuickOpenQueryTooLarge(query)) {
     return { pathQuery: query }
   }
   const trimmed = query.trim()
-  const match = /^(.*?):([0-9]+)(?::([0-9]+))?$/.exec(trimmed)
-  if (!match || !match[1] || /^[A-Za-z]$/.test(match[1]) || match[1].endsWith(':')) {
+  // Why `TOOL_LOCATION` first: `:12:5-18:10` also ends in `:10`, which the plain `:line` rule would split as a path + line 10.
+  // Why `:?`: compilers print `path:line[:col]:` before their message, and that colon gets copied too.
+  const match = TOOL_LOCATION.exec(trimmed) ?? /^(.*?):([0-9]+)(?::([0-9]+))?:?$/.exec(trimmed)
+  // `C:12` may name a drive, but `a#L12` and `a(3,5)` can only name a file.
+  const isDrive = /^[A-Za-z]:/.test(trimmed) && match?.[1].length === 1
+  if (!match || !match[1] || isDrive || match[1].endsWith(':')) {
     return { pathQuery: trimmed }
   }
-  const { line, column } = parseLineColumn(match[2], match[3])
+  const [lineDigits, columnDigits] = match.slice(2).filter((digits) => digits !== undefined)
+  const { line, column } = parseLineColumn(lineDigits, columnDigits)
   if (line === null) {
     return { pathQuery: trimmed }
   }
   return { pathQuery: match[1], line, ...(column === null ? {} : { column }) }
+}
+
+/** A query naming a listed file searches for that file, not a location in a shorter name. */
+export function preferListedQuickOpenTarget(
+  query: string,
+  parsed: QuickOpenQueryTarget,
+  files: readonly string[]
+): QuickOpenQueryTarget {
+  const trimmed = query.trim()
+  if (parsed.pathQuery === trimmed) {
+    return parsed
+  }
+  const listed =
+    files.includes(trimmed) ||
+    (TOOL_LOCATION.test(trimmed) &&
+      hasFileMatchingLocation(trimmed, trimmed.slice(parsed.pathQuery.length), files))
+  return listed ? { pathQuery: trimmed } : parsed
+}
+
+/** Real names such as `notes#L12.md` hold location suffixes too. */
+function hasFileMatchingLocation(
+  query: string,
+  location: string,
+  files: readonly string[]
+): boolean {
+  const mark = /[#,:]/.exec(location)?.[0]
+  if (!mark) {
+    return false
+  }
+  // Few paths hold the mark, so ranking only those spares large listings a second full pass.
+  const candidates = getPreparedQuickOpenFiles(files).filter(({ path }) => path.includes(mark))
+  return rankQuickOpenFiles(query, candidates, 1).length > 0
 }
 
 export function isQuickOpenAbsolutePath(query: string): boolean {

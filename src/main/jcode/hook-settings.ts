@@ -1,7 +1,7 @@
 // Honor JCODE_HOME so hooks land in the config jcode actually reads.
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { wrapWindowsGuardedBatchHookCommand } from '../agent-hooks/installation/commands/windows-guarded-cmd-hook-command'
+import { orcaUserDir } from '../credentials/orca-user-directory'
 
 const JCODE_SCRIPT_BASE = 'jcode-hook'
 
@@ -14,8 +14,6 @@ export const JCODE_HOOK_EVENTS = [
   'turn_end',
   'session_end'
 ] as const
-export type JcodeHookEvent = (typeof JCODE_HOOK_EVENTS)[number]
-
 export function getJcodeConfigPath(env: NodeJS.ProcessEnv = process.env): string {
   const explicit = env.JCODE_HOME?.trim()
   return explicit ? join(explicit, 'config.toml') : join(homedir(), '.jcode', 'config.toml')
@@ -38,30 +36,16 @@ export function getJcodeManagedScriptPath(): string {
 }
 
 export function getSharedJcodeScriptPath(scriptFileName: string): string {
-  return join(homedir(), '.orca', 'agent-hooks', scriptFileName)
+  return join(orcaUserDir(), 'agent-hooks', scriptFileName)
 }
 
-function quotePosixJcodePath(scriptPath: string): string {
+// jcode tokenizes commands before direct execution; quote paths to preserve Windows separators and spaces.
+export function getJcodeManagedCommand(scriptPath: string): string {
   return scriptPath.includes("'")
     ? `"${scriptPath.replaceAll('\\', '\\\\').replaceAll('"', '\\"')}"`
     : `'${scriptPath}'`
 }
 
-// jcode tokenizes commands into argv directly; Windows uses the single-quoted cmd/encoded guard.
-export function getJcodeManagedCommand(scriptPath: string): string {
-  if (process.platform === 'win32') {
-    return wrapWindowsGuardedBatchHookCommand(scriptPath, { quoting: 'argv' })
-  }
-  return quotePosixJcodePath(scriptPath)
-}
-
 export function getJcodeRemoteManagedCommand(scriptPath: string): string {
-  return quotePosixJcodePath(scriptPath)
-}
-
-// Normalize Windows separators before matching the managed script.
-export function isJcodeManagedCommand(command: string | null | undefined): boolean {
-  return (
-    typeof command === 'string' && command.replaceAll('\\', '/').includes('agent-hooks/jcode-hook')
-  )
+  return getJcodeManagedCommand(scriptPath)
 }
