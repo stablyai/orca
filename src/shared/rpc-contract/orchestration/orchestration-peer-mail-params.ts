@@ -108,7 +108,7 @@ export const PeerMailItem = lazyZodSchema(() =>
 export const PEER_WORKER_REPORT_PAGE_SIZE = 32
 
 /** A relay cursor proves delivery only. The home checks these reports against its own mailbox. */
-export const PeerWorkerReports = lazyZodSchema(() =>
+const PeerWorkerReports = lazyZodSchema(() =>
   z
     .array(
       z.object({

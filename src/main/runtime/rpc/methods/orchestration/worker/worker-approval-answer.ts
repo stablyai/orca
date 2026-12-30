@@ -1,6 +1,6 @@
 import type { RuntimeOrchestrationPart } from '../../../../orchestration/runtime-orchestration-part'
 import { defineOrchestrationMethod } from '../access/orchestration-method-access'
-import { ApprovalAnswerParams } from '../../../../../../shared/rpc-contract/orchestration/orchestration-approval-answer-params'
+import { ApprovalAnswerParams } from '#shared/rpc-contract/orchestration/orchestration-approval-answer-params'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { structuredMailboxCustody } from '../../../../orchestration/mailbox/routing/structured-session-mail-target'
 import {
@@ -13,7 +13,7 @@ import {
   closedApproval,
   type WorkerApprovalAnswerDecision,
   type WorkerApprovalDecision
-} from '../../../../../../shared/orchestration/approvals/worker-approval-payload'
+} from '#shared/orchestration/approvals/worker-approval-payload'
 import { closeReportedApproval } from '../../../../orchestration/workers/approvals/worker-approval-report'
 import {
   reportWorkerApprovalClosed,
@@ -45,7 +45,7 @@ import { workerApprovalAccess, type WorkerApprovalAccess } from '../access/worke
 import {
   formatOrcaSessionAddress,
   parseOrcaSessionAddress
-} from '../../../../../../shared/agent-session/identity/orca-session-address'
+} from '#shared/agent-session/identity/orca-session-address'
 import { replaceWrappedDispatchCapabilities } from '../../../../orchestration/terminal-authority/views/worker-terminal-redaction'
 
 export type WorkerApprovalAnswerReceipt = {

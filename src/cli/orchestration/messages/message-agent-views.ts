@@ -165,7 +165,7 @@ function actionLineFor(message: OrchestrationMessageSummary, view: MessageView, 
   return `Reply: ${orchestrationCliName()} orchestration reply --id ${message.id}${from} --body '...'`
 }
 
-export type CheckAgentResult = OrchestrationCheckOutput & { replayed?: boolean; next?: string }
+type CheckAgentResult = OrchestrationCheckOutput & { replayed?: boolean; next?: string }
 
 type CheckFields = {
   messages: MessageView[]

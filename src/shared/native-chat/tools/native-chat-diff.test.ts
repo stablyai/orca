@@ -96,13 +96,13 @@ describe('diffFromText', () => {
       )
     ).toEqual([
       ['meta', '@@ -1,2 +1,2 @@'],
-      ['context', ' a'],
+      ['context', 'a'],
       ['del', 'b'],
       ['meta', NO_NEWLINE],
       ['add', 'c'],
       ['meta', NO_NEWLINE],
       ['meta', '@@ -9 +9 @@'],
-      ['context', ' x'],
+      ['context', 'x'],
       ['meta', NO_NEWLINE]
     ])
   })

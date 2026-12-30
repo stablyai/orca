@@ -7,18 +7,18 @@ import '../../db/messages/mailbox-routing-page'
 import '../../db/dispatch-row-writer'
 import type { MessageType } from '../../db/orchestration-records'
 import type { StructuredSendAnswer } from '../../../../native-chat/agent-session-journal/submissions/journal-mail-observation'
-import type { AgentJournalMessageItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   orchestrationMailNotice,
   type AgentMessageSource
-} from '../../../../../shared/agent-session/journal/agent-session-message-source'
-import type { ChatMailPlace } from '../../../../../shared/connectors/external-conversation-link'
-import { testOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
+} from '#shared/agent-session/journal/agent-session-message-source'
+import type { ChatMailPlace } from '#shared/connectors/external-conversation-link'
+import { testOrcaSessionId } from '#shared/agent-session/identity/orca-session-address-test-fixture'
 import type {
   StructuredMailboxPointerHost,
   StructuredMailReportItem
 } from './structured-mailbox-pointer-host-contract'
-import { BOT_ITEM_MAIL_SENDER } from '../../../../../shared/bots/items/bot-item-mail-sender'
+import { BOT_ITEM_MAIL_SENDER } from '#shared/bots/items/bot-item-mail-sender'
 import { OrchestrationStructuredMailboxPointerDelivery } from './structured-mailbox-pointer-delivery'
 
 const SESSION = testOrcaSessionId('00000000-0000-4000-8000-000000000001')

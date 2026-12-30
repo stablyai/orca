@@ -2,6 +2,7 @@ import React, { useContext, useMemo } from 'react'
 import type { Components } from 'react-markdown'
 import type { MarkdownDocument } from '../../../../../../shared/file-listing/file-document'
 import CodeBlockCopyButton from './CodeBlockCopyButton'
+import { MarkdownPreviewDetails } from './MarkdownPreviewDetails'
 import {
   MarkdownPreviewImage,
   MarkdownPreviewImageContext,
@@ -79,6 +80,7 @@ function annotatedHeading(
 // Why: review-note state reaches blocks through context; new component types would remount the
 // whole document and reset its scroll position.
 const annotatedBlockComponents = {
+  details: MarkdownPreviewDetails,
   pre: function MarkdownPreviewPre({ node, children, ...props }) {
     const { wrapAnnotatedBlock } = useMarkdownPreviewAnnotations()
     const { imageContext, onModifierClick } = useContext(MarkdownPreviewImageContext)

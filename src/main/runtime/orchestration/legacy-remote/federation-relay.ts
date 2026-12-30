@@ -1,5 +1,5 @@
 import { federationRelayWireItem } from './federation-relay-wire'
-import { ORCHESTRATION_FEDERATION_CONTROL_MAIL_PROTOCOL_VERSION } from '../../../../shared/orchestration/orchestration-runtime-capabilities'
+import { ORCHESTRATION_FEDERATION_CONTROL_MAIL_PROTOCOL_VERSION } from '#shared/orchestration/orchestration-runtime-capabilities'
 import { deliverQuestionAnswer } from '../mailbox/questions/question-answer-delivery'
 import { importFederatedControlMessage } from './federation-control-message'
 import { OrchestrationError } from '../orchestration-error'
@@ -14,7 +14,7 @@ import {
   FederationAckParams,
   FederationImportParams,
   FederationPullParams
-} from '../../../../shared/rpc-contract/orchestration/orchestration-federation-relay-params'
+} from '#shared/rpc-contract/orchestration/orchestration-federation-relay-params'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 export const ORCHESTRATION_FEDERATION_RELAY_METHODS = [

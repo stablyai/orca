@@ -1,7 +1,7 @@
 import type React from 'react'
 import { useMemo } from 'react'
 import { Monitor } from 'lucide-react'
-import type { OrcaUninstallHostEntry } from '../../../../../../shared/uninstall/orca-uninstall-types'
+import type { OrcaUninstallHostEntry } from '#shared/uninstall/orca-uninstall-types'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { Badge } from '../../../ui/badge'

@@ -2,18 +2,18 @@ import { appendFileSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { parsePairingCode } from '../../../../../shared/remote-runtime/pairing/pairing'
+import { parsePairingCode } from '#shared/remote-runtime/pairing/pairing'
 import {
   pairedRuntimeConnectionFromOffer,
   pairedRuntimeConnectionIdentity
-} from '../../../../../shared/remote-runtime/pairing/paired-runtime-connection'
-import { sendRemoteRuntimeRequestOnSocket } from '../../../../../shared/remote-runtime/requests/remote-runtime-request-socket'
-import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../../../../shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
-import { ORCHESTRATION_CONTRACT_VERSION } from '../../../../../shared/orchestration/orchestration-runtime-capabilities'
+} from '#shared/remote-runtime/pairing/paired-runtime-connection'
+import { sendRemoteRuntimeRequestOnSocket } from '#shared/remote-runtime/requests/remote-runtime-request-socket'
+import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '#shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
+import { ORCHESTRATION_CONTRACT_VERSION } from '#shared/orchestration/orchestration-runtime-capabilities'
 import type {
   OrchestrationWorkerApprovalEntry,
   OrchestrationWorkerApprovalsFrame
-} from '../../../../../shared/orchestration/orchestration-crew'
+} from '#shared/orchestration/orchestration-crew'
 import { OrcaRuntimeService } from '../../../orca-runtime'
 import type { TerminalRecords } from '../../../terminal/records/terminal-records-contract'
 import { OrcaRuntimeRpcServer } from '../../../rpc/server/runtime-rpc'
@@ -27,7 +27,7 @@ import { recordRemoteStart, reserveRemotePlacement } from '../../db/remote-owned
 import {
   createOrcaSessionId,
   formatOrcaSessionAddress
-} from '../../../../../shared/agent-session/identity/orca-session-address'
+} from '#shared/agent-session/identity/orca-session-address'
 import type { ClaudePermissionVerdict } from '../../../../agent-hooks/server/claude/claude-permission-hook-hold'
 import { subscribeOrchestrationWorkerApprovals } from '../../crew/runtime-crew-read-model'
 import {

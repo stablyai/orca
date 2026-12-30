@@ -1,12 +1,12 @@
 import { replaceRecordEntries } from '@/store/record-transitions/keyed-record-transitions'
 import { clearPendingFrameDrawnFollow } from '@/runtime/web-session-tabs-sync/frame-drawn/frame-drawn-follow-intent'
 import { getTerminalTabOwnerWorktreeId } from '../ownership/terminal-tab-owner-index'
-import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
-import { terminalLayoutEqual } from '../../../../../shared/workspace-layout/terminal-topology/terminal-layout-equality'
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { terminalLayoutEqual } from '#shared/workspace-layout/terminal-topology/terminal-layout-equality'
 import {
   normalizeTerminalLayoutPtyOwnership,
   resolveTerminalLayoutPtyOwnershipTransfers
-} from '../../../../../shared/workspace-layout/terminal-topology/terminal-layout-pty-ownership'
+} from '#shared/workspace-layout/terminal-topology/terminal-layout-pty-ownership'
 import type { TerminalSlice } from '../terminal-state'
 import {
   resolvePrimaryLayoutPtyId,

@@ -10,7 +10,7 @@ import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reade
 // The host answers as BotSlackResult; a request it can't read is dropped, not the whole list.
 const hostRefusal = z.looseObject({ ok: z.literal(false), error: z.string() })
 
-export const botAccessRequestsRead = bindDeferredRpcOperation(
+const botAccessRequestsRead = bindDeferredRpcOperation(
   defineRpcOperation({
     name: 'bots.access.list-or-skip',
     method: 'bots.access.list',

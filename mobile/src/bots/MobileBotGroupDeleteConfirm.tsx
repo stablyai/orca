@@ -5,7 +5,7 @@ import { ConfirmModal } from '../components/sheets/ConfirmModal'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { groupDelete } from './bot-group-operations'
-import { botFailureMessage } from './core/bot-failure-message'
+import { botErrorText } from './core/bot-failure-message'
 import { closeMobileNativeChatTabDraft } from '../session/native-chat/composer/drafts/mobile-native-chat-draft-store'
 import { clearClosedBotGroupThreads } from './use-closed-bot-group-threads'
 import { mobileBotGroupDraftKey } from './use-mobile-bot-group-draft'
@@ -70,7 +70,7 @@ export function MobileBotGroupDeleteConfirm({
             void clearClosedBotGroupThreads(draftHostId, group.id, executionHost)
             onDeleted()
           })
-          .catch((error: unknown) => onError(botFailureMessage(error) ?? String(error)))
+          .catch((error: unknown) => onError(botErrorText(error)))
       }}
     />
   )

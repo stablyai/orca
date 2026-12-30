@@ -15,7 +15,7 @@ export type RegisteredTerminalTab = {
   getTabWideAgentHintLeafId: () => string | null
 }
 
-export type RegisteredTerminalTabKey = string
+type RegisteredTerminalTabKey = string
 
 const registeredTabs = new Map<RegisteredTerminalTabKey, RegisteredTerminalTab>()
 const tabRegisteredAt = new Map<RegisteredTerminalTabKey, number>()
@@ -37,10 +37,7 @@ export function subscribeMountedTerminalTabChanges(
   }
 }
 
-export function registeredTerminalTabKey(
-  worktreeId: string,
-  tabId: string
-): RegisteredTerminalTabKey {
+function registeredTerminalTabKey(worktreeId: string, tabId: string): RegisteredTerminalTabKey {
   return `${worktreeId}\0${tabId}`
 }
 

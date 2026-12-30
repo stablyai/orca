@@ -1,7 +1,13 @@
+import { isDocumentPushChannel } from './backend-document-ipc'
 import type { BackendPort } from './backend-port-rpc-core'
 import type { BackendDocumentBinding } from './backend-service-constants'
 
-export type BackendStreamFrame = { t: 'pty' | 'tp'; c: string; p?: unknown }
+export type BackendStreamFrame = {
+  t: 'pty' | 'tp' | 'push' | 'runtime' | 'receipt' | 'server'
+  c: string
+  p?: unknown
+  bytes?: number
+}
 type Direction = 'toBackend' | 'toRenderer'
 
 const channels = {
@@ -30,6 +36,7 @@ const channels = {
   ]),
   toRenderer: new Set([
     'pty:data',
+    'pty:inputSettled',
     'pty:replay',
     'pty:modelRestoreNeeded',
     'pty:hiddenOutputActivity',
@@ -47,6 +54,8 @@ const channels = {
   ])
 }
 const directMethods = new Set([
+  'runtimeEnvironments:subscribe',
+  'runtimeEnvironments:sendSubscriptionBinary',
   'pty:writeAccepted',
   'pty:evaluateDraftHook',
   'pty:reportRendererDeliveryState',
@@ -78,17 +87,50 @@ function validFrame(value: object, direction: Direction): value is BackendStream
     !('c' in value) ||
     typeof value.c !== 'string' ||
     value.c.length > 64 ||
-    !channels[direction].has(value.c) ||
-    value.t !== (value.c.startsWith('pty:') ? 'pty' : 'tp')
+    ('bytes' in value &&
+      (direction !== 'toRenderer' ||
+        typeof value.bytes !== 'number' ||
+        !Number.isSafeInteger(value.bytes) ||
+        value.bytes <= 0))
   ) {
     return false
   }
   for (const key in value) {
-    if (key !== 't' && key !== 'c' && key !== 'p') {
+    if (key !== 't' && key !== 'c' && key !== 'p' && key !== 'bytes') {
       return false
     }
   }
-  return true
+  switch (value.t) {
+    case 'server':
+      return (
+        'p' in value &&
+        (direction === 'toRenderer'
+          ? value.c === 'runtimeEnvironments:subscriptionEvent'
+          : value.c === 'runtimeEnvironments:subscriptionBinary' ||
+            value.c === 'runtimeEnvironments:unsubscribe')
+      )
+    case 'receipt':
+      return (
+        direction === 'toBackend' &&
+        value.c === 'runtime:received' &&
+        'p' in value &&
+        typeof value.p === 'number' &&
+        Number.isSafeInteger(value.p)
+      )
+    case 'runtime':
+      return direction === 'toRenderer' && value.c.startsWith('desktop-') && 'p' in value
+    case 'push':
+      return (
+        direction === 'toRenderer' &&
+        isDocumentPushChannel(value.c) &&
+        'p' in value &&
+        Array.isArray(value.p)
+      )
+    default:
+      return (
+        channels[direction].has(value.c) && value.t === (value.c.startsWith('pty:') ? 'pty' : 'tp')
+      )
+  }
 }
 
 /** One listener preserves port order. Tagged traffic never enters the RPC parser or credit pool. */

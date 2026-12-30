@@ -3,7 +3,7 @@ import { TERMINAL_HOST_CAP_HINT } from './terminal-spawn-error-copy'
 export const TERMINAL_HOST_CAP_CODE = 'terminal_host_cap'
 
 /** The host refused a new terminal at its cap. Counts are absent from hosts that predate them. */
-export type TerminalHostCapRefusal = {
+type TerminalHostCapRefusal = {
   code: typeof TERMINAL_HOST_CAP_CODE
   inUse?: number
   limit?: number

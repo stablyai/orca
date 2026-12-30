@@ -1,5 +1,5 @@
 import type { Translate } from '@/i18n/use-translate'
-import type { BranchAutoRenameFailureReason } from '../../../../../../shared/worktree/branch-auto-rename-failure-reason'
+import type { BranchAutoRenameFailureReason } from '#shared/worktree/branch-auto-rename-failure-reason'
 
 /** One short plain line for the card; the raw error stays out of it. */
 export function autoNameFailureReasonText(

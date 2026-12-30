@@ -36,7 +36,7 @@ type MobileHostedReviewCreateIntentFailure = {
   commitMessage?: string
 }
 
-export type MobileHostedReviewCreateIntentOutcome =
+type MobileHostedReviewCreateIntentOutcome =
   | {
       ok: true
       prefill: MobilePrPrefill
@@ -163,6 +163,28 @@ async function ensureLocalChangesCommitted(
         status: currentStatus
       }
     }
+    // The paired desktop may switch branches while the AI generates a message.
+    const generatedStatus = await readMobileHostedReviewGitStatus(client, worktreeId)
+    if (!generatedStatus.ok) {
+      return {
+        ok: false,
+        error: generatedStatus.error,
+        committed: false,
+        status: currentStatus
+      }
+    }
+    currentStatus = generatedStatus.status
+    if (!mobileHostedReviewBranchStillMatches(input.branch, currentStatus)) {
+      return {
+        ok: false,
+        error: translate(
+          'sourceControl.hostedReviewCreateIntent.branchChanged',
+          'Branch changed while preparing the pull request.'
+        ),
+        committed: false,
+        status: currentStatus
+      }
+    }
     if (input.readCommitMessage?.().trim()) {
       return {
         ok: false,
@@ -227,9 +249,9 @@ export async function prepareMobileHostedReviewCreateIntent(
   worktreeId: string,
   input: PrepareInput
 ): Promise<MobileHostedReviewCreateIntentOutcome> {
-  const initialStatus = await readMobileHostedReviewGitStatus(client, worktreeId)
+  const initialStatus = await readMobileHostedReviewGitStatus(client, worktreeId, true)
   let currentStatus = initialStatus.ok ? initialStatus.status : input.status
-  if (!mobileHostedReviewBranchStillMatches(input.branch, currentStatus)) {
+  if (!initialStatus.ok || !mobileHostedReviewBranchStillMatches(input.branch, currentStatus)) {
     return {
       ok: false,
       error: initialStatus.ok
