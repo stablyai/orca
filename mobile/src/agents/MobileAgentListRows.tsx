@@ -369,7 +369,7 @@ export const MobileAgentListRow = memo(function MobileAgentListRow(props: {
                   ? spokenPullRequest(row.entry.pullRequest, t)
                   : null,
                 (mark ? spokenThreadMark(mark, until, t) : spokenState) || null,
-                preview === spokenTitle ? null : preview || null,
+                preview && !spokenTitle.endsWith(preview) ? preview : null,
                 place,
                 age,
                 workersAction ? workersLabel : null

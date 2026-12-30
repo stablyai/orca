@@ -211,7 +211,7 @@ export function useAgentListRowActions(
       <ActionSheetModal
         visible={held !== null}
         title={heldTitle}
-        titleLines={3}
+        titleLines={held?.asThread ? 3 : undefined}
         message={target?.entry.workspaceName}
         actions={target ? actions(target) : []}
         onClose={() => setHeld(null)}

@@ -116,7 +116,7 @@ export function ThreadRowContent(props: {
               </Text>
             ) : null}
             {host ? (
-              <Text style={[styles.meta, styles.host]} numberOfLines={1}>
+              <Text style={[styles.meta, under !== null && styles.host]} numberOfLines={1}>
                 {under ? ` · ${host}` : host}
               </Text>
             ) : null}
@@ -185,7 +185,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   where: { flex: 1, minWidth: 0, flexDirection: 'row' },
   meta: { ...type.meta, flexShrink: 1, minWidth: 0, color: colors.textMuted },
   // A long workspace or request gives way first.
-  host: { flexShrink: 0, maxWidth: '60%' },
+  host: { flexShrink: 0, maxWidth: '80%' },
   title: {
     ...type.rowTitle,
     flex: 1,
