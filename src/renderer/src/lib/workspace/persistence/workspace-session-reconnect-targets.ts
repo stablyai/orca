@@ -1,7 +1,7 @@
-import type { WorkspaceSessionState } from '../../../../../shared/workspace-session/workspace-session-state-types'
-import type { SshConnectionState } from '../../../../../shared/remote-runtime/ssh/ssh-types'
-import { parseAppSshPtyId } from '../../../../../shared/remote-runtime/ssh/ssh-pty-id'
-import { isOwnedSshTargetId } from '../../../../../shared/execution-host/execution-host'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
+import type { SshConnectionState } from '#shared/remote-runtime/ssh/ssh-types'
+import { parseAppSshPtyId } from '#shared/remote-runtime/ssh/ssh-pty-id'
+import { isOwnedSshTargetId } from '#shared/execution-host/execution-host'
 import type { WorkspaceSessionSnapshot } from './workspace-session'
 
 function isManagedOrcadConnectionState(state: SshConnectionState | undefined): boolean {
