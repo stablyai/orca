@@ -175,7 +175,7 @@ export function createBrowserApi(): NonNullable<Partial<PreloadApi>['browser']> 
     sessionClearCookiesForClientHost: () => Promise.resolve(null),
     sessionClearCookiesForSshHost: () => Promise.resolve(false),
     sitePermissionsList: () => Promise.resolve([]),
-    sitePermissionsSet: () => Promise.resolve([]),
+    sitePermissionsSet: () => Promise.reject(new Error('Not available in the web client')),
     notifyActiveTabChanged: () => Promise.resolve(false),
     extensionsList: () => Promise.resolve({ active: false, extensions: [] }),
     extensionsSetEnabled: () => Promise.resolve(desktopOnlyExtensionsResult()),
