@@ -1,8 +1,9 @@
 // An app page reaches every paired computer; each hook below asks for one by id, as the app's own provider does.
-import { useMemo, type ReactNode } from 'react'
+import { useEffect, useMemo, type ReactNode } from 'react'
 import type { PageComputers } from '../../mobile-web-shell/bridge/app-page/page-computers'
 import type { BridgeRpcClient } from '../../mobile-web-shell/bridge/client-state/bridge-rpc-client-contract'
 import { BRIDGE_PAGE_CLIENT_ID } from '../../mobile-web-shell/bridge/client-state/bridge-page-client-identity'
+import { followPageVisibility } from '../../mobile-web-shell/bridge/page-lifecycle/page-foreground-clock'
 import type { ConnectionState } from './connection-state'
 import type { HostClientAcquisition } from './host-client-acquisition-registry'
 import { PageClientContext } from './page-client-context.web'
@@ -98,7 +99,9 @@ export function createAppPageConnections(computers: PageComputers): RpcClientCon
     releaseAndCloseIfUnused: release,
     // The app closes a connection once nothing on the phone holds it.
     closeIfUnused: () => {},
-    hasPendingAcquisition: () => false,
+    // Its bridge has not answered yet, which is not the same as unreachable.
+    hasPendingAcquisition: (hostId) =>
+      (holders.get(hostId)?.size ?? 0) > 0 && clientOf(hostId) === null,
     forceReconnect: async (hostId) => {
       await computers.act({ action: 'reconnect', hostId })
     },
@@ -107,6 +110,7 @@ export function createAppPageConnections(computers: PageComputers): RpcClientCon
     disconnectHostClient: (hostId) => act({ action: 'disconnect', hostId }),
     getState: (hostId) => knownState(hostId) ?? 'connecting',
     getKnownState: knownState,
+    isUserDisconnected: disconnected,
     getExistingClient: clientOf,
     getClientId: () => BRIDGE_PAGE_CLIENT_ID,
     getReconnectAttempt: (hostId) => clientOf(hostId)?.getReconnectAttempt() ?? 0,
@@ -167,6 +171,7 @@ export function AppPageRpcClientProvider({
   children: ReactNode
 }) {
   const value = useMemo(() => createAppPageConnections(computers), [computers])
+  useEffect(() => followPageVisibility(document), [])
   return (
     <PageClientContext.Provider value={client}>
       <RpcClientContext.Provider value={value}>{children}</RpcClientContext.Provider>

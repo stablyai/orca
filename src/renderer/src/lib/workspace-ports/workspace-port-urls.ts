@@ -29,6 +29,12 @@ export function addressForPort(port: WorkspacePort): string {
   return `${hostForLocalAction(port.connectHost)}:${port.port}`
 }
 
+/** The displayed address plus the default port 80 or 443 that URL.host leaves out. */
+export function copyAddressForPort(port: WorkspacePort): string {
+  const address = addressForPort(port)
+  return /:\d+$/.test(address) ? address : `${address}:${port.port}`
+}
+
 export function browserUrlForPort(port: WorkspacePort): string {
   if (port.kind === 'workspace' && port.advertisedUrl) {
     return port.advertisedUrl
@@ -172,7 +178,8 @@ export function forwardedTargetForRemoteUrl(
 }
 
 export function addressForPortForwardEntry(entry: PortForwardEntry): string {
-  return new URL(browserUrlForPortForwardEntry(entry)).host
+  const { hostname } = new URL(browserUrlForPortForwardEntry(entry))
+  return `${hostname}:${entry.localPort}`
 }
 
 export function advertisedBrowserUrlForForwardedRow(entry: PortForwardEntry): string | null {

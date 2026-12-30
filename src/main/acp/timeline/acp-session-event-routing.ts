@@ -17,7 +17,7 @@ const STREAMING_UPDATES = new Set<SessionUpdate['sessionUpdate']>([
 function emitOptionsReported(
   session: Pick<
     AcpStructuredSession,
-    'sessionId' | 'fence' | 'acquisitionGeneration' | 'options' | 'permissionModes'
+    'sessionId' | 'fence' | 'acquisitionGeneration' | 'options' | 'permissionModes' | 'spec'
   >,
   onEvent: AcpStructuredSessionAdapterDeps['onEvent'],
   steering: 'inject' | 'queue' | undefined = session.options.dialect.steerCommand
@@ -33,7 +33,10 @@ function emitOptionsReported(
     sessionId: session.sessionId,
     fence: session.fence,
     acquisitionGeneration: session.acquisitionGeneration,
-    reportedOptions: session.options.observedCurrent(session.permissionModes),
+    reportedOptions: {
+      ...session.options.observedCurrent(session.permissionModes),
+      ...(session.spec.agent === 'omp' ? { fallbackModel: session.options.answering?.model } : {})
+    },
     ...(steering ? { steering } : {}),
     catalogListing: session.options.modelListing.update()
   })
@@ -69,7 +72,32 @@ export function reportAcpReadySessionUpdate(
       session.turns.acceptsRequests
         ? send.commandSelection(update.configOptions)
         : undefined
+    if (live && session.spec.agent === 'omp' && update.sessionUpdate === 'config_option_update') {
+      observeOmpAnswer(session, !!change)
+    }
     emitOptionsReported(session, onEvent, undefined, change)
+  }
+}
+
+// ACP reports a model change without a cause. Only compare an ordinary live prompt with its applied selection.
+function observeOmpAnswer(session: AcpStructuredSession, commanded: boolean): void {
+  const { options, turns } = session
+  const source = turns.activePrompt?.answeringFor
+  const selection = options.settledSelection
+  const model = selection?.model
+  if (
+    source &&
+    turns.acceptsRequests &&
+    model &&
+    model !== 'default' &&
+    model !== source.original
+  ) {
+    options.answering = { ...source, model }
+  } else if (
+    commanded ||
+    (options.answering && options.currentModel() !== options.answering.model)
+  ) {
+    options.answering = undefined
   }
 }
 
@@ -83,9 +111,23 @@ export function reportAcpSteeringConfirmed(
 
 /** Publishes updated per-model effort menus after a live model switch on model-specific ACP agents. */
 export function reportAcpModelOptionSwitch(
-  session: Parameters<typeof emitOptionsReported>[0],
+  session: AcpStructuredSession,
   onEvent: AcpStructuredSessionAdapterDeps['onEvent']
 ): void {
+  const prompt = session.turns.activePrompt
+  if (prompt?.answeringFor) {
+    prompt.answeringFor = undefined
+  }
+  if (session.options.answering) {
+    session.options.answering = undefined
+    onEvent?.({
+      type: 'options-reported',
+      sessionId: session.sessionId,
+      fence: session.fence,
+      acquisitionGeneration: session.acquisitionGeneration,
+      reportedOptions: { fallbackModel: undefined }
+    })
+  }
   if (session.options.dialect.effortChangesModel || session.options.dialect.probesModelEfforts) {
     emitOptionsReported(session, onEvent)
   }

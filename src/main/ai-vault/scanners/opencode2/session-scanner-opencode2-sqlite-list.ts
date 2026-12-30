@@ -6,7 +6,7 @@ import {
 import type { SessionFileCandidate } from '../../session-scanner-types'
 import { errorMessage } from '../../../../shared/errors/error-message'
 import SyncDatabase from '../../../sqlite/sync-database'
-import { columnExists, tableExists } from '../../../opencode-usage/schema-helpers'
+import { columnExists, tableExists } from '../../../sqlite/sqlite-schema-probes'
 import { scopedSessionRows } from '../session-scanner-sqlite-scope-rows'
 
 // V2 uses session_v2/session_message tables; guard evolving schemas in shared and channel databases.

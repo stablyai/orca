@@ -1,9 +1,10 @@
-import type { QueryClient, QueryKey } from '@tanstack/react-query'
+import { replaceEqualDeep, type QueryClient, type QueryKey } from '@tanstack/react-query'
 import { hostReadIntent } from '../../../query/host-read-intent'
 import type { PRCheckDetail } from '../../../../../src/shared/github/checks/check-types'
 import {
   acceptPRCheckObservation,
-  completePRCheckOwnerScope
+  completePRCheckOwnerScope,
+  projectPRCheckOwner
 } from '../../../../../src/shared/github/checks/complete-pr-check-owner'
 import type {
   GitHubAssignableUser,
@@ -160,6 +161,25 @@ const pullRequestChangedSignal: HostQuerySignal = {
 
 export const prBranchReviewQuery = defineHostQuery({
   family: 'pr.forBranch',
+  // Default structural sharing copies the PR without its complete-check receipt.
+  structuralSharing: false,
+  keepCached: (next: PrBranchReview, cached: PrBranchReview | undefined) => {
+    if (next.kind !== 'found' || cached?.kind !== 'found') {
+      return replaceEqualDeep(cached, next)
+    }
+    const shared = replaceEqualDeep(cached, next)
+    if (
+      shared.pr === cached.pr &&
+      completePRCheckOwnerScope(cached.pr) === completePRCheckOwnerScope(next.pr)
+    ) {
+      return shared
+    }
+    const pr = projectPRCheckOwner(next.pr, {
+      ...shared.pr,
+      ...(next.pr.checksSummary && { checksSummary: next.pr.checksSummary })
+    })
+    return { ...shared, pr }
+  },
   staleTime: 30_000,
   refetchOnWindowFocus: true,
   signal: pullRequestChangedSignal,
