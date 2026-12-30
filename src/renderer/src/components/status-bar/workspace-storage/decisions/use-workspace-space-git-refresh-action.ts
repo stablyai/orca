@@ -144,6 +144,7 @@ export function useWorkspaceSpaceGitRefreshAction(bindings: WorkspaceSpaceManage
         {
           includeLineStats: false,
           includeUpstreamStatus: worktree.isMainWorktree,
+          origin: 'workspace-storage',
           admissionTier: 'background',
           signal: ownerTarget.kind === 'local' ? signal : undefined
         }
