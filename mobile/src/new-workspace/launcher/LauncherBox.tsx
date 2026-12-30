@@ -12,12 +12,12 @@ import { MobileAgentIcon } from '../../components/icons/MobileAgentIcon'
 import { ComposerSendButton } from '../../components/composer-input/ComposerSendButton'
 import type { ActionSheetAction } from '../../components/sheets/ActionSheetModal'
 import { PullDownMenu } from '../../components/nav-bar/PullDownMenu'
-import { runAfterInteractions } from '../../platform/after-interactions'
 import { useKeyboardOcclusion } from '../../platform/keyboard/keyboard-occlusion'
 import { useKeyboardPersistingTaps } from '../../platform/keyboard/keyboard-persisting-taps'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import type { SmartNameSelectionKind } from '../source-selection/mobile-composer-source-types'
 import { launcherStylesSheet } from './launcher-styles'
 import { useLauncherFrame } from './launcher-frame'
 import type { LauncherDictation } from './launcher-dictation'
@@ -26,7 +26,7 @@ import { LauncherMentionedBots } from './LauncherMentionedBots'
 import { LauncherSetupAsk } from './LauncherSetupAsk'
 import { LauncherTags } from './LauncherTags'
 import { LauncherTextField } from './LauncherTextField'
-import { LauncherWhereRow } from './LauncherWhereRow'
+import { LauncherMachineLabel, LauncherWhereRow } from './LauncherWhereRow'
 import { MIN_ROOMY_HEIGHT, useLauncherTextLines, WHERE_ROW_HEIGHT } from './use-launcher-text-lines'
 import type { LauncherBot } from './use-launcher-bots'
 
@@ -34,6 +34,14 @@ import type { LauncherBot } from './use-launcher-bots'
 const FOCUS_DELAY_MS = 120
 
 export type LauncherMenu = 'project' | 'place' | 'attach'
+
+export type LauncherTag = {
+  key: string
+  kind: 'file' | 'image' | 'upload' | 'note' | SmartNameSelectionKind
+  label: string
+  onPress?: () => void
+  onRemove?: () => void
+}
 
 export type LauncherBoxModel = {
   text: string
@@ -72,7 +80,7 @@ export type LauncherBoxModel = {
     }[]
   } | null
   details: { changed: boolean; onPress: () => void } | null
-  tags: readonly { key: string; label: string; onPress?: () => void; onRemove?: () => void }[]
+  tags: readonly LauncherTag[]
   setupAsk: {
     command: string
     decision: 'run' | 'skip' | null
@@ -120,6 +128,8 @@ export function LauncherBox({
   model,
   anchors,
   active,
+  waitingForProjects,
+  loadingProjects,
   typing,
   below
 }: {
@@ -127,6 +137,8 @@ export function LauncherBox({
   anchors: LauncherMenuAnchors
   /** False while a sheet covers it. */
   active: boolean
+  waitingForProjects: boolean
+  loadingProjects: boolean
   typing: RefObject<boolean>
   /** What went wrong or has to happen first; the text gives way to it. */
   below: ReactNode
@@ -148,17 +160,11 @@ export function LauncherBox({
     if (!active || !typing.current) {
       return
     }
-    let timer: ReturnType<typeof setTimeout> | undefined
-    const task = runAfterInteractions(() => {
-      timer = setTimeout(() => {
-        typing.current = false
-        inputRef.current?.focus()
-      }, FOCUS_DELAY_MS)
-    })
-    return () => {
-      task.cancel()
-      clearTimeout(timer)
-    }
+    const timer = setTimeout(() => {
+      typing.current = false
+      inputRef.current?.focus()
+    }, FOCUS_DELAY_MS)
+    return () => clearTimeout(timer)
   }, [active, typing])
   const leaving = (open: () => void) => () => {
     typing.current = inputRef.current?.isFocused() ?? false
@@ -170,7 +176,11 @@ export function LauncherBox({
   return (
     <View ref={keepsKeyboard}>
       <View onLayout={(event) => setAboveText(event.nativeEvent.layout.height)}>
-        {machine || project || place || details ? (
+        {waitingForProjects ? (
+          <View style={{ minHeight: WHERE_ROW_HEIGHT }}>
+            <LauncherMachineLabel disabled={locked} />
+          </View>
+        ) : machine || project || place || details ? (
           <LauncherWhereRow model={model} anchors={anchors} leaving={leaving} />
         ) : null}
         {setupAsk ? <LauncherSetupAsk ask={setupAsk} locked={locked} /> : null}
@@ -189,10 +199,17 @@ export function LauncherBox({
           placeholder={model.placeholder}
           takesText={model.takesText}
           lines={lines}
+          waitingForProjects={waitingForProjects}
           locked={locked}
           dictation={model.dictation}
           controls={
-            model.mentioned ? (
+            waitingForProjects ? (
+              loadingProjects ? (
+                <Text style={styles.agentText} numberOfLines={1}>
+                  {t('components.newWorktreeFormSheet.loadingProjects', 'Loading projects…')}
+                </Text>
+              ) : null
+            ) : model.mentioned ? (
               <>
                 {/* Still who Start sends it to, until a bot is picked. */}
                 {agent.icon ? (
@@ -212,7 +229,11 @@ export function LauncherBox({
               <>
                 {model.attach ? (
                   <Pressable
-                    style={({ pressed }) => [styles.addButton, pressed && styles.pressed]}
+                    style={({ pressed }) => [
+                      styles.addButton,
+                      pressed && styles.pressed,
+                      model.attach?.busy && styles.disabled
+                    ]}
                     accessibilityRole="button"
                     accessibilityLabel={t(
                       'newWorkspace.launcher.add',
@@ -253,7 +274,7 @@ export function LauncherBox({
           send={
             <ComposerSendButton
               onPress={submit.onPress}
-              canSend={submit.enabled}
+              canSend={!waitingForProjects && submit.enabled}
               sending={submit.busy}
               label={submit.label}
               onCard

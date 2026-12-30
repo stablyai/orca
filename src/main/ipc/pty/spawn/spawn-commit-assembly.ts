@@ -111,6 +111,7 @@ export type PtySpawnCommitInput = {
     rendererLaunchAuthority: ReturnType<typeof admitRendererAgentLaunchAuthority>
     /** The agent a fresh spawn's launch command starts; null for reattaches, adoptions and shells. */
     launchedAgent: TuiAgent | null
+    launchHasMoreSteps?: boolean
     /** Neither a reattach nor an adoption of a live pane's process. */
     freshSpawn: boolean
   }
@@ -207,6 +208,7 @@ export async function commitPtySpawn(input: PtySpawnCommitInput): Promise<PtySpa
               ? { agentLaunchAuthority: registration.rendererLaunchAuthority }
               : {}),
             ...(registration.launchedAgent ? { launchedAgent: registration.launchedAgent } : {}),
+            ...(registration.launchHasMoreSteps ? { launchHasMoreSteps: true } : {}),
             ...(providerReattachLaunchIdentity ? { providerReattachLaunchIdentity } : {}),
             ...(registration.freshSpawn ? { freshSpawn: true as const } : {}),
             ...reattachLaunchBinding(result)
