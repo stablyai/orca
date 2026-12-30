@@ -291,8 +291,7 @@
     },
     "offline": {
       "waitingFor": "Waiting for {{host}}",
-      "waiting": "Waiting for host",
-      "message": "Check that the host is awake and Orca is running.",
+      "waiting": "Waiting for your computer",
       "reconnect": "Reconnect"
     },
     "noMatch": {
@@ -568,7 +567,6 @@
       "antigravityChanged": "The native account changed. Select a saved account again before launching agy.",
       "antigravitySwitched": "Switched to {{account}}. New chats use it now. Chats running a turn switch at their next message.",
       "antigravitySwitchFailed": "Antigravity account update failed.",
-      "pairingInvalidMessage": "Re-pair this phone with your desktop to see its accounts.",
       "otherAgents": "Other agents",
       "fableWindow": "Fable",
       "mcpWindow": "MCP",
@@ -3153,7 +3151,6 @@
       "showSidebar": "Show sidebar",
       "backToChat": "Back to chat",
       "terminalTitle": "Terminal",
-      "reconnectToDesktop": "Reconnect to desktop",
       "moreActions": "More session actions",
       "terminalLayout": "Terminal layout",
       "quickCommands": "Quick commands",
@@ -6348,7 +6345,6 @@
       "startWorkspace": "Start workspace",
       "moreActions": "More actions",
       "addCommentFailed": "Failed to add comment",
-      "addLinearCommentFailed": "Failed to add Linear comment",
       "copyLinkFailed": "Failed to copy link",
       "copyTextFailed": "Failed to copy text",
       "githubMergeConflicts": "GitHub reports merge conflicts. Open in GitHub to continue.",
