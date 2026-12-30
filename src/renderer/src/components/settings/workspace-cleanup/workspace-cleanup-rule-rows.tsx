@@ -7,7 +7,7 @@ import {
   WORKSPACE_CLEANUP_POLICY_MIN_DAYS,
   type WorkspaceCleanupInactiveAction,
   type WorkspaceCleanupRules
-} from '../../../../../shared/workspace-cleanup/workspace-cleanup-policy'
+} from '#shared/workspace-cleanup/workspace-cleanup-policy'
 import { Collapse } from '@/components/ui/collapse'
 import { Switch } from '../../ui/switch'
 import {

@@ -103,7 +103,12 @@ export function installChatAppHost(options: {
         drained: (account) => working.clean(account)
       })
       posts = outbox
-      actions = new ChatAppActions({ state, outbox, bot: deps.bot })
+      actions = new ChatAppActions({
+        state,
+        outbox,
+        bot: deps.bot,
+        comesBack: (account) => running?.staysOn(account) ?? false
+      })
       const working = new ChatAppWorkingPosts({ ...deps, state, outbox })
       const questions = new ChatAppQuestions({ ...deps, state, outbox, working })
       const presses = new ChatAppPresses({ ...deps, state, outbox, questions, working })

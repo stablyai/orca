@@ -510,6 +510,31 @@ describe('ChatAppConnectionKeeper', () => {
     expect(world.plugin.tries.length - tries, `seed ${seed} opened after the end`).toBe(0)
   }
 
+  // Else one that is turned off keeps the bot from posting by name in every other app.
+  it('knows which accounts come back without their owner', async () => {
+    const { keeper } = await world.connected()
+    const { id } = keeper.accounts()[0]!
+    const { plugin } = world
+    expect(keeper.staysOn(id)).toBe(true)
+    plugin.crash()
+    await expect.poll(() => keeper.accounts()[0]?.state).toBe('plugin-stopped')
+    expect(keeper.staysOn(id)).toBe(true)
+    plugin.isErrored = true
+    expect(keeper.staysOn(id)).toBe(false)
+    plugin.isErrored = false
+    plugin.isOff = true
+    expect(keeper.staysOn(id)).toBe(false)
+    plugin.isOff = false
+    plugin.hasApp = false
+    expect(keeper.staysOn(id)).toBe(false)
+    plugin.hasApp = true
+    plugin.startAgain()
+    await expect.poll(() => keeper.accounts()[0]?.state).toBe('connected')
+    plugin.last.input.listener.status({ state: 'signed-out' })
+    await expect.poll(() => keeper.accounts()[0]?.state).toBe('signed-out')
+    expect(keeper.staysOn(id)).toBe(false)
+  })
+
   it('does nothing while the switch is off', async () => {
     await world.connected()
     vi.resetModules()
