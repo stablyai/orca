@@ -67,7 +67,7 @@ function setupClient(goneSavedIn = WT) {
     sessions: Object.values(store.getState().sleepingAgentSessionsByPaneKey).map((r) => r.tabId),
     markers: Object.keys(store.getState().unverifiedPtyLossTabIds)
   })
-  return { apply, held, store }
+  return { apply, held }
 }
 
 type ClosedSurface = NonNullable<RuntimeMobileSessionTabsResult['closedTerminalSurfaces']>[number]
@@ -132,14 +132,8 @@ describe.each([
   })
 
   it('retires the saved session when another workspace holds the same tab id', () => {
-    const { apply, held, store } = setupClient()
-    const tabsByWorktree = store.getState().tabsByWorktree
-    store.setState({
-      tabsByWorktree: {
-        ...tabsByWorktree,
-        'repo::/other-worktree': tabsByWorktree[WT]?.filter((tab) => tab.id === GONE)
-      }
-    })
+    const { apply, held } = setupClient()
+    apply(makeSnapshot([surface('gone')], { worktree: 'repo::/other-worktree' }))
     apply(
       makeSnapshot([surface('kept')], {
         snapshotVersion: 2,
