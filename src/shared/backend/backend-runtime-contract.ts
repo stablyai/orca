@@ -283,6 +283,11 @@ export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
     z.object({ op: z.literal('clearSshBrowserStorage'), targetId: z.string().min(1) }),
     z.object({ op: z.literal('profileSaveDelay'), delayed: z.boolean() }),
     z.object({
+      op: z.literal('profileSaveFailure'),
+      message: z.string(),
+      outcome: z.enum(['known-failure', 'indeterminate'])
+    }),
+    z.object({
       op: z.literal('window'),
       action: BackendWindowHostActionSchema
     }),

@@ -53,6 +53,7 @@ export type BackendCoreHost = {
   getAutomationTelemetryTick?(): (() => unknown) | undefined
   startSkillTransactionRecovery?(): Promise<unknown>
   onPersistenceSaveDelayChanged?(delayed: boolean): void
+  onPersistenceFailure?(error: Error): void
   runQuitHandlers(): void
   onProgress?(stage: string): void
   exposeRuntime?(

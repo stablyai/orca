@@ -77,6 +77,7 @@ import { startSkillTransactionRecovery } from '../skills/transaction-state/lazy-
 import { adoptOrcaRootTraceAtEntry } from '../agent-hooks/installation/orca-root-trace'
 import { prepareBackendFirstRunEducation } from '../startup/profile-startup/onboarding-settlement'
 import { installBackendTelemetry, type BackendTelemetryHost } from './backend-telemetry-host'
+import { profileStateWriterFailureOutcome } from '../persistence/profile-state/writer/profile-state-writer-errors'
 
 export type DesktopBackendRuntimeHost = {
   terminal: ReturnType<typeof createBackendTerminalIpcHost>['direct']
@@ -261,6 +262,14 @@ export async function startDesktopBackendRuntimeHost(args: {
       onPersistenceSaveDelayChanged: (delayed) => {
         profileSaveDelayed = delayed
         void notifyHost({ op: 'profileSaveDelay', delayed })
+      },
+      onPersistenceFailure: (error) => {
+        console.error('[persistence] Saving has stopped. Restart Orca before continuing.', error)
+        void notifyHost({
+          op: 'profileSaveFailure',
+          message: error.message,
+          outcome: profileStateWriterFailureOutcome(error)
+        })
       },
       runQuitHandlers,
       onProgress: progress,

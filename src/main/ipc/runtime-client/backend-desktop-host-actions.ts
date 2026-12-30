@@ -283,6 +283,16 @@ export async function handleDesktopHostAction(
     receiveNotificationEvent(parsed.event)
     return null
   }
+  if (parsed.op === 'profileSaveFailure') {
+    const { ProfileStateWriterError } =
+      await import('../../persistence/profile-state/writer/profile-state-writer-errors')
+    const { reportProfileStateWriteFailure } =
+      await import('../../startup/profile-startup/profile-state-write-failure')
+    reportProfileStateWriteFailure(
+      new ProfileStateWriterError('profile-state-write-failed', parsed.message, parsed.outcome)
+    )
+    return null
+  }
   if (parsed.op === 'teamRules') {
     applyBackendTeamRules(parsed)
     return null
