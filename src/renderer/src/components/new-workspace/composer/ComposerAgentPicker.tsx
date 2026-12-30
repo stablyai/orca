@@ -134,7 +134,7 @@ export function ComposerAgentPicker({
     Parameters<ComponentProps<typeof AgentLaunchPicker>['onPick']>,
     void
   >((agent, picked, entry) => {
-    const draft = chip && picked && entry ? withShownTerminalEffort(entry, picked) : picked
+    const draft = picked && entry ? withShownTerminalEffort(entry, picked) : picked
     onQuickAgentChange(agent, draft?.surface, draft, entry)
   })
   const create = useLatestHandler(onCreate)
