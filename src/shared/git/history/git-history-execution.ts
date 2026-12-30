@@ -205,8 +205,8 @@ export async function loadGitHistoryFromExecutor(
 
   let parsed = pinned && gitHistoryTokens.takeAhead(historyToken!, skip, limit)
   if (!parsed) {
-    try {
-      const { stdout } = await git(
+    const readLog = (count: number) =>
+      git(
         [
           'log',
           '--no-show-signature',
@@ -220,12 +220,22 @@ export async function loadGitHistoryFromExecutor(
             ? ['--shortstat', ...GIT_COMMITTED_DIFF_OPTIONS]
             : []),
           ...(skip > 0 ? [`--skip=${skip}`] : []),
-          `-n${(pinned ? GIT_HISTORY_READ_AHEAD : limit) + 1}`,
+          `-n${count + 1}`,
           ...(refs === 'head' && !pinned ? historyRevisions : ['--stdin'])
         ],
         cwd,
         refs === 'head' && !pinned ? undefined : `${historyRevisions.join('\n')}\n`
       )
+    try {
+      const { stdout } = pinned
+        ? await readLog(GIT_HISTORY_READ_AHEAD).catch((error: unknown) => {
+            // Very long commit messages can fit one page but not the read-ahead.
+            if (/\bmaxBuffer\b/i.test(String(error))) {
+              return readLog(limit)
+            }
+            throw error
+          })
+        : await readLog(limit)
       parsed = parseGitHistoryLog(stdout)
     } catch (error) {
       if (
