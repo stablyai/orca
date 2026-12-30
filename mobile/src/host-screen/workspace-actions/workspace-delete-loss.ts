@@ -1,4 +1,5 @@
-import type { UseQueryResult } from '@tanstack/react-query'
+import { useEffect, useState } from 'react'
+import { focusManager, type UseQueryResult } from '@tanstack/react-query'
 import * as z from 'zod'
 import type { WorktreeAtRiskLocalFiles } from '../../../../src/shared/worktree/removal/at-risk-local-files'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
@@ -51,6 +52,7 @@ function isOlderHostRefusal(code: string): boolean {
 const atRiskLocalFilesQuery = defineHostQuery({
   family: 'git.atRiskLocalFiles',
   staleTime: 15_000,
+  refetchOnWindowFocus: true,
   fetch: async (client: RpcClient, target): Promise<AtRiskLocalFiles | null> => {
     const outcome = await atRiskLocalFilesRead.request(client, {
       worktree: `id:${target.worktree ?? ''}`
@@ -67,11 +69,34 @@ const atRiskLocalFilesQuery = defineHostQuery({
 // Delete waits this long for the check; past it, the confirm says what is still unknown.
 const CHECK_LIMIT_MS = 2000
 
-/** Still out since the confirm opened: an answer kept from before may miss the newest changes. */
+/** When the person last began looking: the confirm opened, the app came back or the computer reconnected. */
+function useLookingSince(client: RpcClient | null): number {
+  const [since, setSince] = useState(Date.now)
+  useEffect(() => {
+    const renewIf = (back: boolean) => {
+      if (back) {
+        setSince(Date.now())
+      }
+    }
+    const stopFocus = focusManager.subscribe(renewIf)
+    const stopState = client?.onStateChange((state) => renewIf(state === 'connected'))
+    return () => {
+      stopFocus()
+      stopState?.()
+    }
+  }, [client])
+  return since
+}
+
+/** Being asked again with only an answer from before `since`, which may miss the newest changes. */
 function isUnanswered(
-  query: Pick<UseQueryResult, 'isPending' | 'isFetching' | 'isFetchedAfterMount'>
+  query: Pick<UseQueryResult, 'isPending' | 'isFetching' | 'dataUpdatedAt' | 'errorUpdatedAt'>,
+  since: number
 ): boolean {
-  return query.isPending || (query.isFetching && !query.isFetchedAfterMount)
+  return (
+    query.isPending ||
+    (query.isFetching && Math.max(query.dataUpdatedAt, query.errorUpdatedAt) < since)
+  )
 }
 
 export type WorkspaceDeleteLoss =
@@ -115,7 +140,10 @@ export function useWorkspaceDeleteLoss(args: {
     {}
   )
   const ignored = useHostQuery(atRiskLocalFilesQuery, host, target, {})
-  const pending = rowClient !== null && (isUnanswered(status) || isUnanswered(ignored))
+  const since = useLookingSince(host.client)
+  const statusOut = isUnanswered(status, since)
+  const ignoredOut = isUnanswered(ignored, since)
+  const pending = rowClient !== null && (statusOut || ignoredOut)
   const overdue = useShownAfter(pending, CHECK_LIMIT_MS)
   if (!enabled) {
     return { kind: 'none' }
@@ -132,14 +160,14 @@ export function useWorkspaceDeleteLoss(args: {
   const changeCount = status.data.status.entries.length
   // null is a host that predates the scan; undefined is a scan that failed or is still out, which is never "no files".
   const ignoredFiles =
-    ignored.isError || ignored.data === undefined || isUnanswered(ignored)
+    ignored.isError || ignored.data === undefined || ignoredOut
       ? { count: 0, samplePaths: [], complete: false }
       : ignored.data
   const hasKnownWarning =
     changeCount > 0 ||
     (ignoredFiles !== null && (ignoredFiles.count > 0 || ignoredFiles.archiveHookOnlyInCheckout))
   // A refresh that failed or is still out leaves the last payload, and an old clean count proves nothing.
-  if ((status.isError || isUnanswered(status)) && !hasKnownWarning) {
+  if ((status.isError || statusOut) && !hasKnownWarning) {
     return { kind: 'unchecked' }
   }
   return { kind: 'known', changeCount, ignoredFiles }

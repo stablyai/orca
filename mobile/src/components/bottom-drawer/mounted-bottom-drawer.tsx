@@ -23,7 +23,8 @@ import {
 } from './bottom-drawer-drag-motion'
 import { bottomDrawerStylesSheet } from './bottom-drawer-styles'
 import { useSheetContentPullDown } from './sheet-content-pull-down'
-import { HoldTapsContext, SECOND_TAP_MS, useTapHold } from './second-tap-guard'
+import { SECOND_TAP_MS } from '../motion/sheet-motion-values'
+import { HoldTapsContext, useTapHold } from './tap-hold'
 import {
   useBottomDrawerModalHost,
   useBottomDrawerModalHostBackClaim

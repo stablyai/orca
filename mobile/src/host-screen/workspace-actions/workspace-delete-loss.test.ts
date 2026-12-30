@@ -1,5 +1,5 @@
-// Data loss: a clean answer kept from an earlier look must not turn Delete on while the computer is
-// still being asked again, since an agent may have written files since.
+// Data loss: a clean answer from an earlier look, or from before the phone lost the computer, must not
+// leave Delete on while the computer is asked again, since an agent may have written files since.
 import { QueryClientProvider } from '@tanstack/react-query'
 import { createElement } from 'react'
 import { act, create } from 'react-test-renderer'
@@ -20,14 +20,14 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-it('waits for a new answer when the workspace was clean the last time it was asked about', async () => {
+function openedConfirms() {
   vi.useFakeTimers()
   const fake = createFakeRpcClient()
   const queries = createOrcaQueryClient()
   const row = mountFixture<Worktree>({ worktreeId: 'repo-1::/w/feature', branch: 'feature' })
-  let loss: WorkspaceDeleteLoss | undefined
+  const seen: { loss?: WorkspaceDeleteLoss } = {}
   const Question = () => {
-    loss = useWorkspaceDeleteLoss({ hostId: 'h', rowClient: fake, routeHost: undefined, row })
+    seen.loss = useWorkspaceDeleteLoss({ hostId: 'h', rowClient: fake, routeHost: undefined, row })
     return null
   }
   const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms))
@@ -55,18 +55,40 @@ it('waits for a new answer when the workspace was clean the last time it was ask
     await pass(0)
   }
 
+  return { fake, queries, seen, pass, open, answer }
+}
+
+it('waits for a new answer when the workspace was clean the last time it was asked about', async () => {
+  const { queries, seen, pass, open, answer } = openedConfirms()
   const first = await open()
   await answer([])
-  expect(loss).toMatchObject({ kind: 'known', changeCount: 0 })
+  expect(seen.loss).toMatchObject({ kind: 'known', changeCount: 0 })
   act(() => first.unmount())
   await pass(20_000)
 
   const second = await open()
-  expect(loss).toEqual({ kind: 'checking' })
+  expect(seen.loss).toEqual({ kind: 'checking' })
   await pass(2000)
-  expect(loss).toEqual({ kind: 'unchecked' })
+  expect(seen.loss).toEqual({ kind: 'unchecked' })
   await answer(['src/billing.ts'])
-  expect(loss).toMatchObject({ kind: 'known', changeCount: 1 })
+  expect(seen.loss).toMatchObject({ kind: 'known', changeCount: 1 })
   act(() => second.unmount())
+  queries.clear()
+})
+
+it('waits for a new answer when the computer comes back under an open confirm', async () => {
+  const { fake, queries, seen, pass, open, answer } = openedConfirms()
+  const confirm = await open()
+  await answer([])
+  expect(seen.loss).toMatchObject({ kind: 'known', changeCount: 0 })
+
+  act(() => fake.pushState('reconnecting'))
+  await pass(60_000)
+  act(() => fake.pushState('connected'))
+  await pass(0)
+  expect(seen.loss).toEqual({ kind: 'checking' })
+  await answer(['src/billing.ts'])
+  expect(seen.loss).toMatchObject({ kind: 'known', changeCount: 1 })
+  act(() => confirm.unmount())
   queries.clear()
 })

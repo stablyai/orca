@@ -284,7 +284,10 @@ function HistoryMultilineConfirm({
         <SheetPrimaryButton
           label={t('session.terminalHistory.multilineConfirmAction', 'Send anyway')}
           disabled={!canSend}
-          onPress={onConfirm}
+          onPress={() => {
+            holdTaps()
+            onConfirm()
+          }}
         />
         <SheetSecondaryButton label={t('common.cancel', 'Cancel')} onPress={cancel} />
       </RisenSheetRows>
