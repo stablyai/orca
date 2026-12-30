@@ -42,15 +42,23 @@ export function readBrowserTabLiveRowFields(
   reads: BrowserTabLiveRowReads,
   liveGuest: LiveGuestOf,
   browserTabId: string,
-  shownPageId: string | null
+  shownPageId: string | null,
+  tabAudio?: Pick<Row, 'audible' | 'audioMuted'>
 ): BrowserTabLiveRowFields {
+  const page = shownPageId ? readShownPage(reads, liveGuest(shownPageId), shownPageId) : null
+  const certificateFailure = shownPageId
+    ? reads.getBrowserPageCertificateFailure(shownPageId)
+    : null
+  if (tabAudio) {
+    return { ...page, certificateFailure, ...tabAudio }
+  }
   const pages = [
     ...new Set([...(shownPageId ? [shownPageId] : []), ...reads.getPageIdsOfTab(browserTabId)])
   ]
   const audible = pages.some((pageId) => reads.getBrowserPageAudioRowFields(pageId).audible)
   return {
-    ...(shownPageId ? readShownPage(reads, liveGuest(shownPageId), shownPageId) : null),
-    certificateFailure: shownPageId ? reads.getBrowserPageCertificateFailure(shownPageId) : null,
+    ...page,
+    certificateFailure,
     ...(audible ? { audible: true as const } : {}),
     // The tab's mute, kept while its pages are freed, as the window's tab strip keeps it.
     ...(reads.isBrowserTabAudioMuted(browserTabId) ? { audioMuted: true as const } : {})

@@ -128,7 +128,7 @@ export const BotItemActivityCard = forwardRef<HTMLDivElement, CardProps>(
               <div
                 className={cn(
                   'flex min-w-0 flex-wrap items-start gap-x-2 gap-y-0.5 text-xs text-muted-foreground',
-                  children && !grows && 'mb-1'
+                  children && !grows && 'mb-2.5'
                 )}
               >
                 <div
@@ -173,7 +173,7 @@ export const BotItemActivityCard = forwardRef<HTMLDivElement, CardProps>(
                   )}
                 >
                   <div className="min-h-0 min-w-0 overflow-clip [overflow-clip-margin:6px]">
-                    <div className="pt-1">{children}</div>
+                    <div className="pt-2.5">{children}</div>
                   </div>
                 </div>
               ) : (

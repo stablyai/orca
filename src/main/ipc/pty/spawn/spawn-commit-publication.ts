@@ -29,6 +29,7 @@ import {
 } from '../pane/serializer-state'
 import { seedTerminalRestoreRecordsFromSpawnResult } from '../pane/agent-session-owners'
 import { seedResumeLaunchIdentityFromSpawn } from '../pane/resume-launch-identity'
+import { track } from '../../../telemetry/client'
 import { recordAgentStartTelemetry } from '../pane/spawn-telemetry'
 import type { PtySpawnOutcome } from './spawn-outcome'
 import type { PtySpawnCommitInput, PtySpawnCommitState } from './spawn-commit-assembly'
@@ -55,14 +56,15 @@ export function publishCommittedPtySpawn(input: PtySpawnCommitInput): PtySpawnOu
   })
   const settings = deps.getSettings?.()
   const account = publishCodexLaunch(input)
-  publishSpawnAccount(
+  const restore = publishSpawnAccount(
     state,
     input.paneKey,
     input.resumeArgvDropped,
     account,
     input.registration.rendererLaunchAuthority?.launchToken ??
       result.launchNote?.launchToken ??
-      input.codexLaunchEnv?.ORCA_AGENT_LAUNCH_TOKEN
+      input.codexLaunchEnv?.ORCA_AGENT_LAUNCH_TOKEN,
+    settings?.automaticAccountSwitching
   )
   recordTerminalMcpPaneForSpawn({
     ptyId: result.id,
@@ -164,6 +166,11 @@ export function publishCommittedPtySpawn(input: PtySpawnCommitInput): PtySpawnOu
     resumeArgvDropped: input.resumeArgvDropped,
     result
   })
+  if (restore) {
+    try {
+      track('codex_account_restore', { outcome: restore })
+    } catch {}
+  }
   const boundTarget = spawnWorktreeTarget(
     input.registration.worktreeId ?? undefined,
     args.connectionId

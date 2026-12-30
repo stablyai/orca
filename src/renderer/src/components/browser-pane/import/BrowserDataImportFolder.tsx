@@ -16,7 +16,7 @@ import {
 } from './BrowserImportLayout'
 import { folderSource, type ImportFolder } from './use-browser-import-folder'
 
-function folderMessage(
+export function folderMessage(
   issue: ImportFolder['error'] | BrowserImportFolderPreview['issue'],
   t: ReturnType<typeof useTranslate>
 ): string | null {
