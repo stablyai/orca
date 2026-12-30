@@ -27,12 +27,6 @@ const RECOVERY: Record<string, readonly string[]> = {
   ]
 }
 
-const PROJECT_REMOVED_RECOVERY: AutomationOwnerConflictRecovery = {
-  nextSteps: [
-    'Point it at another project with `orca automations edit --id <id> --repo <project>`, or delete it with `orca automations remove --id <id>`.'
-  ]
-}
-
 /** `message` tells a removed project from a removed SSH host, which share one code. */
 export function automationOwnerConflictRecovery(
   code: string | null | undefined,
@@ -41,7 +35,5 @@ export function automationOwnerConflictRecovery(
   if (!isAutomationOwnerConflictCode(code)) {
     return undefined
   }
-  return message.includes(MISSING_AUTOMATION_PROJECT_ERROR)
-    ? PROJECT_REMOVED_RECOVERY
-    : { nextSteps: RECOVERY[code] }
+  return { nextSteps: message.includes(MISSING_AUTOMATION_PROJECT_ERROR) ? [] : RECOVERY[code] }
 }
