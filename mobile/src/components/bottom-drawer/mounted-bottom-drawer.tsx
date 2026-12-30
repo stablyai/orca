@@ -29,6 +29,7 @@ import {
   useBottomDrawerModalHost,
   useBottomDrawerModalHostBackClaim
 } from './bottom-drawer-modal-host-scope'
+import { PagerScrollContext, type PagerScroll } from '../nav-bar/sheet-page-scroll'
 import { useResponsiveLayout } from '../../layout/responsive-layout'
 import { useWindowSafeAreaInsets } from '../../layout/side-safe-area'
 import { RouteModal } from '../../navigation/route-modal'
@@ -107,12 +108,26 @@ export function MountedBottomDrawer({
   const keyboardOffset = useSharedValue(0)
   const scrollOffsetY = useSharedValue(0)
   const scrollRef = useRef<ScrollViewInstance>(null)
+  const [overflows, setOverflows] = useState(false)
+  const pagerScroll = useMemo<PagerScroll>(
+    () => ({
+      offset: scrollOffsetY,
+      scrollTo: (y) => {
+        scrollRef.current?.scrollTo({ y, animated: false })
+        // Any other place comes back as a scroll event, held to what the content allows.
+        if (y === 0) {
+          scrollOffsetY.value = 0
+        }
+      },
+      setOverflows
+    }),
+    [scrollOffsetY]
+  )
   useEffect(() => {
     if (scrollResetKey !== null) {
-      scrollRef.current?.scrollTo({ y: 0, animated: false })
-      scrollOffsetY.value = 0
+      pagerScroll.scrollTo(0)
     }
-  }, [scrollOffsetY, scrollResetKey])
+  }, [pagerScroll, scrollResetKey])
   // Use React layout inset for fill height shrink plus lift; translation alone can cross status-bar gap.
   const [keyboardInset, setKeyboardInset] = useState(0)
   const [footerHeight, setFooterHeight] = useState(0)
@@ -131,6 +146,7 @@ export function MountedBottomDrawer({
     progress,
     fade,
     sheetHeight,
+    lift: keyboardOffset,
     screenHeight: stageHeight
   })
   const fillHeight = fillAvailable
@@ -292,9 +308,10 @@ export function MountedBottomDrawer({
     </GestureDetector>
   )
 
+  const contentInset = !edgeToEdge && styles.contentInset
   const content = !contentScrollable ? (
     <View
-      style={[styles.staticContent, fillAvailable && styles.staticContentFill]}
+      style={[contentInset, styles.staticContent, fillAvailable && styles.staticContentFill]}
       pointerEvents={contentTouches}
     >
       {children}
@@ -305,6 +322,8 @@ export function MountedBottomDrawer({
         <GestureDetector gesture={scrollGesture}>
           <Animated.ScrollView
             ref={scrollRef}
+            style={overflows && styles.overflows}
+            contentContainerStyle={contentInset}
             bounces={false}
             keyboardShouldPersistTaps="handled"
             onScroll={scrollHandler}
@@ -319,6 +338,8 @@ export function MountedBottomDrawer({
   ) : (
     <ScrollView
       ref={scrollRef}
+      style={overflows && styles.overflows}
+      contentContainerStyle={contentInset}
       bounces={false}
       keyboardShouldPersistTaps="handled"
       showsVerticalScrollIndicator={false}
@@ -342,7 +363,9 @@ export function MountedBottomDrawer({
   const body = (
     <>
       {handle}
-      {fillAvailable ? content : <AutoHeight maxHeight={contentCap}>{content}</AutoHeight>}
+      <PagerScrollContext.Provider value={contentScrollable ? pagerScroll : null}>
+        {fillAvailable ? content : <AutoHeight maxHeight={contentCap}>{content}</AutoHeight>}
+      </PagerScrollContext.Provider>
     </>
   )
 
@@ -401,7 +424,6 @@ export function MountedBottomDrawer({
                 style={[
                   styles.drawer,
                   fillAvailable ? styles.drawerFill : null,
-                  edgeToEdge && styles.drawerEdgeToEdge,
                   {
                     width: '100%',
                     maxWidth: isWideLayout ? modalMaxWidth : undefined,

@@ -90,6 +90,7 @@ export function MobileTerminalHistorySheet({
     >
       {/* A closed drawer renders nothing, so each opening reads what other screens saved since. */}
       <HistoryContent
+        key={pendingMultiline ? 'confirm' : 'list'}
         t={t}
         canSend={canSend}
         pendingMultiline={pendingMultiline?.text ?? null}
