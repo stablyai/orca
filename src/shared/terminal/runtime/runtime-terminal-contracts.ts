@@ -236,6 +236,8 @@ export type RuntimeTerminalRead = {
   source?: 'stream' | 'screen' | 'screen-unavailable'
   /** Text the user typed in the composer, excluded from `tail`. A dim prompt suggestion is omitted. */
   draft?: string
+  /** Screen reads: the composer holds unsent text `draft` lacks or cuts short. Older hosts omit it. */
+  draftIncomplete?: true
 }
 
 export type RuntimeTerminalRename = {

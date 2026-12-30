@@ -1,3 +1,5 @@
+import { useContext } from 'react'
+import { ConfirmationDialogContext } from '@/lib/confirmation/confirmation-dialog-context'
 import { shallow } from '@/store/shallow'
 import { MessagesSquare } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -21,6 +23,7 @@ export function TerminalPaneResumeInChatButton({
   paneKey: string
 }): React.JSX.Element {
   const t = useTranslate()
+  const confirm = useContext(ConfirmationDialogContext)
   const source = useAppStoreWithHostStatuses(
     (state, statuses) =>
       resolveCliChatResumeSource(state, statuses, {
@@ -58,7 +61,7 @@ export function TerminalPaneResumeInChatButton({
             onClick={(event) => {
               event.stopPropagation()
               if (source) {
-                void runCliChatResume(source, true)
+                void runCliChatResume(source, confirm, true)
               }
             }}
           >

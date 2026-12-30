@@ -1,13 +1,11 @@
 import { useAppStore } from '@/store/index'
 import { dispatchWorkspaceTabCommand } from '@/lib/workspace/tabs/workspace-tab-commands'
 import { getStructuredAgentSessionTabsByPaneKey } from '@/runtime/native-chat/tab-inventory/structured-agent-session-tabs'
-import { closeMountedTerminalLeaf } from '@/components/terminal-pane/layout/close/mounted-terminal-leaf-close-registry'
 import { guardRunningTerminalClose } from '@/components/terminal/tab-lifecycle/running-terminal-close-guard'
 import { collectTabPtyIds } from '@/components/terminal/tab-lifecycle/terminal-close-ptys'
-import { createTerminalPtyOwnershipIndex } from '@/store/terminals/retirement/terminal-pty-ownership-index'
 import { closeTerminalTab } from '@/components/terminal/tab-lifecycle/terminal-tab-actions'
 import {
-  closeUnmountedTerminalSplitPane,
+  closeTerminalSplitPane,
   collectTerminalTabLeafIds
 } from '@/components/right-sidebar/ai-vault/session-actions/ai-vault-unmounted-split-close'
 import type { TerminalLayoutSnapshot } from '#shared/workspace-layout/terminal-tab-types'
@@ -90,12 +88,7 @@ function closeSplitPane(worktreeId: string, tabId: string, leafId: string, rowKe
         })
         return
       }
-      if (!closeMountedTerminalLeaf(tabId, leafId)) {
-        closeUnmountedTerminalSplitPane(
-          { paneKey, worktreeId, tabId, leafId },
-          createTerminalPtyOwnershipIndex(state)
-        )
-      }
+      closeTerminalSplitPane({ paneKey, worktreeId, tabId, leafId })
       if (rowKey !== paneKey) {
         dismissAgent(rowKey)
       }

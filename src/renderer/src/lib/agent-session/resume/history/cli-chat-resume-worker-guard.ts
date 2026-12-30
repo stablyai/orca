@@ -3,14 +3,12 @@ import type { AppState } from '@/store/types'
 import { hasUnsettledOrchestrationDispatch } from '../../../../../../shared/agent-status/contracts/agent-status-types'
 import type { AgentSessionRefusalReference } from '../../../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
-import { makePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
 import { toHostSessionPaneKey } from '../../../../../../shared/workspace-layout/terminal-surface-id'
 
-type GuardedPane = { tabId: string; paneKey: string; executionHostId: string }
-
-function paneHasUnsettledWorkerDispatch(
+/** Whether continuing is already known to be refused: the pane's agent owes a worker task. */
+export function workerDispatchHidesChatResume(
   state: AppState,
-  { paneKey, executionHostId }: Pick<GuardedPane, 'paneKey' | 'executionHostId'>
+  { paneKey, executionHostId }: { paneKey: string; executionHostId: string }
 ): boolean {
   const isLocal = executionHostId === LOCAL_EXECUTION_HOST_ID
   const remoteHostContexts = isLocal
@@ -32,44 +30,6 @@ function paneHasUnsettledWorkerDispatch(
     return false
   }
   return hasUnsettledOrchestrationDispatch(rowOrchestration)
-}
-
-/** Closing the tab stops every bound pane, so another pane's open worker task blocks a close. */
-export function siblingPaneHasUnsettledWorkerDispatch(
-  state: AppState,
-  { tabId, paneKey, executionHostId }: GuardedPane
-): boolean {
-  const bindings = state.terminalLayoutsByTabId?.[tabId]?.ptyIdsByLeafId
-  if (!bindings) {
-    return false
-  }
-  for (const leafId in bindings) {
-    if (!Object.hasOwn(bindings, leafId) || !bindings[leafId]) {
-      continue
-    }
-    const candidate = makePaneKey(tabId, leafId)
-    if (
-      candidate !== paneKey &&
-      paneHasUnsettledWorkerDispatch(state, { paneKey: candidate, executionHostId })
-    ) {
-      return true
-    }
-  }
-  return false
-}
-
-/** Whether continuing is already known to be refused. An agent that quit leaves its tab open, so a
- *  sibling worker rules the action out only while this pane's agent is known to run. */
-export function workerDispatchHidesChatResume(state: AppState, pane: GuardedPane): boolean {
-  if (paneHasUnsettledWorkerDispatch(state, pane)) {
-    return true
-  }
-  const row = state.agentStatusByPaneKey?.get(pane.paneKey)
-  const agentRuns =
-    !!row &&
-    row.restoredUnconfirmed !== true &&
-    state.paneForegroundAgentByPaneKey?.[pane.paneKey]?.shellForeground !== true
-  return agentRuns && siblingPaneHasUnsettledWorkerDispatch(state, pane)
 }
 
 export function isWorkerTaskOpenRefusal(
