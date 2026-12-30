@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { GoogleToolError } from './google-api-client'
+import { GoogleToolError } from '../google-api-client'
 import { parseEventTime } from './google-event-time'
 import { windowBound } from './google-time-zone'
 

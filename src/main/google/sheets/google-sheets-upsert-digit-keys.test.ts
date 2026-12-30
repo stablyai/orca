@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import { z } from 'zod'
-import type { GoogleApi } from './google-api-client'
+import type { GoogleApi } from '../google-api-client'
 import { upsertSheet, type Cell } from './google-sheets'
 
 const Rows = z.array(z.array(z.union([z.string(), z.number(), z.boolean(), z.null()])))

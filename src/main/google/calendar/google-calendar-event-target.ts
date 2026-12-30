@@ -1,6 +1,6 @@
 // The event a calendar change acts on: one occurrence of a repeating event by default, its whole
 // series with --series, and its length so a moved start keeps it.
-import { GoogleToolError, type GoogleApi } from './google-api-client'
+import { GoogleToolError, type GoogleApi } from '../google-api-client'
 import {
   findCalendarEvent,
   findLiveCalendarEvent,
