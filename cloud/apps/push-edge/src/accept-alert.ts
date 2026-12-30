@@ -8,7 +8,7 @@ import type { ShardChange, ShardState } from './shard-state'
 // Far above any real burst, and a small part of what a shard can hold.
 export const MAX_QUEUED_PER_HOST = 3000
 
-export type AcceptInput = {
+type AcceptInput = {
   ids: SavedIds
   host: string
   registrationId: string
