@@ -306,7 +306,18 @@ async function performRuntimeLocalWorktreeCreate<T>(
       },
       timing: args.timing
     })
-    const staleBaseWarning = [git.staleBase?.message, materialized.staleBaseWarning]
+    const drift = base.behindUpstream
+    let localBaseWarning: string | undefined
+    if (!candidate.checkoutExistingBranch && drift && drift.oid === git.created.head) {
+      const count = (n: number) => `${n} commit${n === 1 ? '' : 's'}`
+      const ahead = drift.ahead ? ` and ${count(drift.ahead)} ahead of` : ''
+      localBaseWarning = `Local base "${base.baseBranch}" was ${count(drift.behind)} behind${ahead} the last fetched "${drift.ref}". To start from the remote branch, fetch first and pass its ref with --base-branch.`
+    }
+    const staleBaseWarning = [
+      git.staleBase?.message,
+      localBaseWarning,
+      materialized.staleBaseWarning
+    ]
       .filter(Boolean)
       .join(' ')
     return {
