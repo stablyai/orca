@@ -352,7 +352,7 @@ export function BotHoverLatestLine({
   }
   const age =
     line.kind === 'activity' && line.at !== null
-      ? formatUiRelativeTime(line.at - now, intlLocale)
+      ? formatUiRelativeTime(Math.min(0, line.at - now), intlLocale)
       : null
   const text = lineText(t, line, now)
   return (
