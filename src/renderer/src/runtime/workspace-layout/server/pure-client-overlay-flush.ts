@@ -9,17 +9,16 @@ import {
   setPureClientPartitionFrozen
 } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
 import { createPureClientDesktopOverlaySync } from './pure-client-desktop-overlay-sync'
+import { trackDraftChanges } from './ended-editor-drafts'
 
 export type PureClientOverlayUnloadEntry = {
   readonly environmentId: string
   readonly patch: PureClientDesktopOverlayPatch
 }
+type UnloadPatch = { patch: PureClientDesktopOverlayPatch; rollback: () => void }
 type PureClientOverlayHandlers = {
-  readonly flush: () => Promise<boolean>
-  readonly takeUnloadPatch?: () => {
-    patch: PureClientDesktopOverlayPatch
-    rollback: () => void
-  } | null
+  flush: () => Promise<boolean>
+  takeUnloadPatch?: () => UnloadPatch | null
 }
 const handlersByEnvironmentId = new Map<string, PureClientOverlayHandlers>()
 const patchObserversByEnv = new Map<string, Set<(patch: PureClientDesktopOverlayPatch) => void>>()
@@ -29,29 +28,21 @@ let sendAtOnceUntil = 0
 
 /** Register per-environment flush and synchronous unload-patch handlers. */
 export function registerPureClientOverlayHandlers(
-  environmentId: string,
+  id: string,
   handlers: PureClientOverlayHandlers
 ): () => void {
-  handlersByEnvironmentId.set(environmentId, handlers)
-  return () => {
-    if (handlersByEnvironmentId.get(environmentId) === handlers) {
-      handlersByEnvironmentId.delete(environmentId)
-    }
-  }
+  handlersByEnvironmentId.set(id, handlers)
+  return () =>
+    void (handlersByEnvironmentId.get(id) === handlers && handlersByEnvironmentId.delete(id))
 }
 
 export function registerFrozenOverlayPatchObserver(
-  environmentId: string,
-  observer: (patch: PureClientDesktopOverlayPatch) => void
+  id: string,
+  obs: (patch: PureClientDesktopOverlayPatch) => void
 ): () => void {
-  const observers = patchObserversByEnv.get(environmentId) ?? new Set()
-  patchObserversByEnv.set(environmentId, observers).get(environmentId)!.add(observer)
-  return () => {
-    observers.delete(observer)
-    if (observers.size === 0) {
-      patchObserversByEnv.delete(environmentId)
-    }
-  }
+  const set = patchObserversByEnv.get(id) ?? new Set()
+  patchObserversByEnv.set(id, set).get(id)!.add(obs)
+  return () => void (set.delete(obs) && set.size === 0 && patchObserversByEnv.delete(id))
 }
 
 /** Sends one paired server's unsent overlay changes now. */
@@ -71,17 +62,16 @@ export function collectPureClientOverlayUnloadPatches(): {
   readonly entries: PureClientOverlayUnloadEntry[]
   readonly rollback: () => void
 } {
-  const entries: PureClientOverlayUnloadEntry[] = []
-  const rollbacks: (() => void)[] = []
+  const [entries, rollbacks]: [PureClientOverlayUnloadEntry[], (() => void)[]] = [[], []]
   const rollback = (): void => rollbacks.forEach((rb) => rb())
   try {
-    for (const [environmentId, handlers] of handlersByEnvironmentId) {
-      const taken = handlers.takeUnloadPatch?.()
+    handlersByEnvironmentId.forEach((h, environmentId) => {
+      const taken = h.takeUnloadPatch?.()
       if (taken) {
         entries.push({ environmentId, patch: taken.patch })
         rollbacks.push(taken.rollback)
       }
-    }
+    })
   } catch (error) {
     rollback()
     throw error
@@ -108,161 +98,171 @@ export function installFrozenPureClientOverlayOwner(store: {
   subscribe: (listener: (state: AppState) => void) => () => void
   getState: () => AppState
 }): () => void {
-  const entries = new Map<
-    string,
-    { sync: ReturnType<typeof createPureClientDesktopOverlaySync>; unregister: () => void }
-  >()
-  const pendingEnvs = new Set<string>()
-  const coldSnapshots: AppState[] = []
-  let prevState: AppState | null = null
+  type Entry = {
+    sync: ReturnType<typeof createPureClientDesktopOverlaySync>
+    unregister: () => void
+  }
+  type PendingChanges = { ended: Set<string>; started: Set<string> }
+  const entries = new Map<string, Entry>()
+  const pending = new Map<string, PendingChanges | null>()
+  let [coldBaseline, prevState]: [AppState | null, AppState | null] = [null, null]
   let prevFileById = new Map<string, OpenFile>()
-  const addFrozen = (out: Set<string>, envId: string | null | undefined): void => {
-    if (envId && entries.has(envId)) {
-      out.add(envId)
-    }
-  }
-  const noteCold = (state: AppState): void => {
-    if (
-      (state.startupSessionHydrated || state.workspaceSessionReady) &&
-      (coldSnapshots.length === 0 || watchedChanged(coldSnapshots.at(-1)!, state))
-    ) {
-      coldSnapshots.push(state)
-    }
-  }
-  const indexOpenFiles = (state: AppState, affected?: Set<string>): void => {
+  const indexOpenFiles = (state: AppState, add?: (id: string | null | undefined) => void): void => {
     const nextFiles = new Map<string, OpenFile>()
     for (const file of state.openFiles) {
       nextFiles.set(file.id, file)
       const prev = prevFileById.get(file.id)
       prevFileById.delete(file.id)
-      if (affected && prev !== file) {
-        addFrozen(affected, file.runtimeEnvironmentId)
-        addFrozen(affected, prev?.runtimeEnvironmentId)
+      if (add && prev !== file) {
+        add(file.runtimeEnvironmentId)
+        add(prev?.runtimeEnvironmentId)
       }
     }
-    if (affected) {
-      prevFileById.forEach((prev) => addFrozen(affected, prev.runtimeEnvironmentId))
+    if (add) {
+      prevFileById.forEach((prev) => add(prev.runtimeEnvironmentId))
     }
     prevFileById = nextFiles
   }
+  const collectAffected = (state: AppState, active: ReadonlyMap<string, unknown>): Set<string> => {
+    const affected = new Set<string>()
+    const add = (id: string | null | undefined): void =>
+      void (id && active.has(id) && affected.add(id))
+    if (state.openFiles !== prevState!.openFiles) {
+      indexOpenFiles(state, add)
+    }
+    const [prevDrafts, nextDrafts] = [prevState!.editorDrafts, state.editorDrafts]
+    if (nextDrafts !== prevDrafts) {
+      for (const id in nextDrafts) {
+        if (prevDrafts[id] !== nextDrafts[id]) {
+          add(prevFileById.get(id)?.runtimeEnvironmentId)
+        }
+      }
+      for (const id in prevDrafts) {
+        if (!(id in nextDrafts)) {
+          add(prevFileById.get(id)?.runtimeEnvironmentId)
+        }
+      }
+    }
+    if (nonDraftChanged(prevState!, state)) {
+      active.forEach((_, id) => affected.add(id))
+    }
+    prevState = state
+    return affected
+  }
+  const noteCold = (state: AppState): void => {
+    if (pending.size === 0 || !(state.startupSessionHydrated || state.workspaceSessionReady)) {
+      return
+    }
+    if (!coldBaseline) {
+      coldBaseline = prevState = state
+      return indexOpenFiles(state)
+    }
+    if (!prevState || !watchedChanged(prevState, state)) {
+      return
+    }
+    const prev = prevState
+    for (const envId of collectAffected(state, pending)) {
+      const info = pending.get(envId) ?? { ended: new Set(), started: new Set() }
+      pending.set(envId, info)
+      trackDraftChanges(prev.openFiles, prev.editorDrafts, state, envId, info.ended, info.started)
+    }
+  }
+  const get = store.getState
   const ensureEntry = (
     envId: string,
     state: AppState,
     forceInitial: boolean,
-    snapshots?: readonly AppState[]
+    cold?: { baseline: AppState | null; changes: PendingChanges | null }
   ): void => {
     if (entries.has(envId)) {
       return
     }
     if (!shouldPersistWorkspaceSession(state)) {
-      pendingEnvs.add(envId)
+      pending.set(envId, pending.get(envId) ?? null)
       return noteCold(state)
     }
-    pendingEnvs.delete(envId)
+    pending.delete(envId)
     const coldStart = isColdStartFrozenPureClientEnv(envId)
-    const [baseline, ...rest] = snapshots ?? []
     const sync = createPureClientDesktopOverlaySync(envId, {
-      ...(coldStart ? { initialState: baseline ?? state } : {}),
-      readState: store.getState,
+      ...(coldStart ? { initialState: cold?.baseline ?? state } : {}),
+      ...(cold?.changes ? { initialDraftChanges: cold.changes } : {}),
+      readState: get,
       sendPatch: (id, patch) => {
         patchObserversByEnv.get(id)?.forEach((obs) => obs(patch))
         return window.api?.session?.savePureClientDesktopOverlay?.(id, patch)
       }
     })
-    const unregister = registerPureClientOverlayHandlers(envId, {
-      flush: () => sync.flush(store.getState()),
-      takeUnloadPatch: () => sync.takeUnloadPatch(store.getState())
+    entries.set(envId, {
+      sync,
+      unregister: registerPureClientOverlayHandlers(envId, {
+        flush: () => sync.flush(get()),
+        takeUnloadPatch: () => sync.takeUnloadPatch(get())
+      })
     })
-    entries.set(envId, { sync, unregister })
-    if (entries.size === 1) {
+    if (entries.size === 1 && prevState !== state) {
       prevState = state
       indexOpenFiles(state)
     }
-    const replays = !coldStart
-      ? [state]
-      : baseline
-        ? [...rest, ...(watchedChanged(rest.at(-1) ?? baseline, state) ? [state] : [])]
-        : []
-    replays.forEach((s) => sync.sync(s, !coldStart && forceInitial))
+    if (!coldStart || cold?.changes) {
+      sync.sync(state, !coldStart && forceInitial)
+    }
   }
   const removeEntry = (envId: string): void => {
-    pendingEnvs.delete(envId)
+    pending.delete(envId)
+    coldBaseline = pending.size === 0 ? null : coldBaseline
     const entry = entries.get(envId)
-    if (!entry) {
-      return
+    if (entry) {
+      entries.delete(envId)
+      entry.unregister()
+      entry.sync.dispose()
     }
-    entries.delete(envId)
-    entry.unregister()
-    entry.sync.dispose()
-    if (entries.size === 0) {
+    if (entries.size === 0 && pending.size === 0) {
       prevState = null
       prevFileById.clear()
     }
   }
-
   const unsubIpc =
-    typeof window !== 'undefined'
-      ? window.api?.session?.onPureClientFrozenChanged?.(({ environmentId, frozen }) =>
-          setPureClientPartitionFrozen(environmentId, frozen)
+    typeof window === 'undefined'
+      ? undefined
+      : window.api?.session?.onPureClientFrozenChanged?.((e) =>
+          setPureClientPartitionFrozen(e.environmentId, e.frozen)
         )
-      : undefined
-  listFrozenPureClientEnvs().forEach((envId) => ensureEntry(envId, store.getState(), false))
-  const unsubFrozen = onPureClientPartitionFrozenChanged((envId, frozen) =>
-    frozen ? ensureEntry(envId, store.getState(), true) : removeEntry(envId)
+  listFrozenPureClientEnvs().forEach((id) => ensureEntry(id, get(), false))
+  const unsubFrozen = onPureClientPartitionFrozenChanged((id, frozen) =>
+    frozen ? ensureEntry(id, get(), true) : removeEntry(id)
   )
   const unsubStore = store.subscribe((state) => {
-    if (entries.size === 0 && pendingEnvs.size === 0) {
+    if (entries.size === 0 && pending.size === 0) {
       return
     }
     if (!shouldPersistWorkspaceSession(state)) {
-      if (pendingEnvs.size > 0) {
-        noteCold(state)
-      }
-      return
+      return noteCold(state)
     }
-    if (pendingEnvs.size > 0) {
-      const [snapshots, admitted] = [coldSnapshots.splice(0), pendingEnvs.size]
-      ;[...pendingEnvs].forEach((envId) => ensureEntry(envId, state, false, snapshots))
-      if (admitted === entries.size) {
-        prevState = state
-        return indexOpenFiles(state)
-      }
-    }
-    if (!prevState || !watchedChanged(prevState, state)) {
-      return
-    }
-    const affected = new Set<string>()
-    if (state.openFiles !== prevState.openFiles) {
-      indexOpenFiles(state, affected)
-    }
-    if (state.editorDrafts !== prevState.editorDrafts) {
-      for (const id in state.editorDrafts) {
-        if (prevState.editorDrafts[id] !== state.editorDrafts[id]) {
-          addFrozen(affected, prevFileById.get(id)?.runtimeEnvironmentId)
-        }
-      }
-      for (const id in prevState.editorDrafts) {
-        if (!(id in state.editorDrafts)) {
-          addFrozen(affected, prevFileById.get(id)?.runtimeEnvironmentId)
-        }
+    if (pending.size > 0) {
+      noteCold(state)
+      const [baseline, batch] = [coldBaseline, [...pending]]
+      coldBaseline = null
+      pending.clear()
+      batch.forEach(([id, changes]) => ensureEntry(id, state, false, { baseline, changes }))
+      if (batch.length === entries.size) {
+        return
       }
     }
-    if (nonDraftChanged(prevState, state)) {
-      entries.forEach((_, id) => affected.add(id))
-    }
-    prevState = state
-    if (affected.size > 0) {
+    const affected =
+      prevState && watchedChanged(prevState, state) ? collectAffected(state, entries) : null
+    if (affected && affected.size > 0) {
       const atOnce = sendsPureClientOverlaysAtOnce()
-      affected.forEach((envId) => entries.get(envId)?.sync.sync(state, atOnce))
+      affected.forEach((id) => entries.get(id)?.sync.sync(state, atOnce))
     }
   })
-
   return () => {
     unsubIpc?.()
     unsubFrozen()
     unsubStore()
-    pendingEnvs.clear()
-    coldSnapshots.length = 0
-    ;[...entries.keys()].forEach(removeEntry)
+    entries.forEach(
+      ({ sync }, id) => sync.hasUnconfirmedChanges() && setPureClientPartitionFrozen(id, true)
+    )
+    pending.forEach((info, id) => info && setPureClientPartitionFrozen(id, true))
+    ;[...pending.keys(), ...entries.keys()].forEach(removeEntry)
   }
 }

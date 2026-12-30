@@ -32,6 +32,7 @@ export type ShutdownCheckpointPersistDeps = {
 
 export type ShutdownCheckpointPersist = {
   run: () => void
+  rollbackOverlays: () => void
   abandonAttempt: () => void
 }
 
@@ -114,12 +115,16 @@ export function createShutdownCheckpointPersist(
     fullStagingFailedOnPriorAttempt = false
     pendingOverlayRollback = overlayUnload.entries.length > 0 ? overlayUnload.rollback : null
   }
+  const rollbackOverlays = (): void => {
+    pendingOverlayRollback?.()
+    pendingOverlayRollback = null
+  }
   return {
     run,
+    rollbackOverlays,
     abandonAttempt: () => {
       fullStagingFailedOnPriorAttempt = false
-      pendingOverlayRollback?.()
-      pendingOverlayRollback = null
+      rollbackOverlays()
     }
   }
 }

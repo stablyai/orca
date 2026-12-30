@@ -164,7 +164,7 @@ export function useAppSessionPersistence(): void {
     const reportNativeUnloadFailure = (): void => showShutdownCheckpointFailureToast('reload')
     const abortShutdownCheckpoint = (): void => {
       shutdownCheckpoint.abortAfterCheckpointFailure()
-      shutdownCheckpointPersist.abandonAttempt()
+      shutdownCheckpointPersist.rollbackOverlays()
     }
     window.addEventListener(ORCA_NATIVE_UNLOAD_FAILED_EVENT, reportNativeUnloadFailure)
     window.addEventListener('beforeunload', persistBeforeUnload)

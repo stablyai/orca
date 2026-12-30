@@ -699,34 +699,25 @@ describe('pure-client runtime:* freeze, cache exclusion, and display-only last-s
 
   it('keeps frozen on setHandoverSettled(false), fences unload checkpoint, flushes overlay and tab selection, and hands back text on re-pair', async () => {
     const dir = makeTempDir()
-    let storedRuntimeSession = getDefaultWorkspaceSession()
-    const stagedHosts: (string | undefined)[] = []
-    const freezeEvents: boolean[] = []
+    let stored = getDefaultWorkspaceSession()
+    const [stagedHosts, freezeEvents]: [(string | undefined)[], boolean[]] = [[], []]
     const manager = new RemoteServerLayoutManager(() => ({ kind: 'all' }))
     manager.partitions.initialize(dir, {
-      readStoredSession: () => storedRuntimeSession,
-      onFreezeChanged: (_envId, frozen) => freezeEvents.push(frozen),
-      onHandBackToStore: (_hostId, session) => {
-        storedRuntimeSession = session
-      }
+      readStoredSession: () => stored,
+      onFreezeChanged: (_id, f) => freezeEvents.push(f),
+      onHandBackToStore: (_h, s) => void (stored = s)
     })
     await manager.partitions.ready()
-    manager.partitions.setHandoverSettled(ENV_ID, true, {
-      [WS_REMOTE]: makePublishedWorkspace(WS_REMOTE)
-    })
+    const ws = { [WS_REMOTE]: makePublishedWorkspace(WS_REMOTE) }
+    manager.partitions.setHandoverSettled(ENV_ID, true, ws)
     manager.partitions.setHandoverSettled(ENV_ID, false)
-    expect(manager.isRuntimePartitionFrozen(HOST_ID)).toBe(true)
-    expect(freezeEvents).toEqual([true])
+    expect([manager.isRuntimePartitionFrozen(HOST_ID), freezeEvents]).toEqual([true, [true]])
+    const stageSession = (_s: WorkspaceSessionState, h?: string) => stagedHosts.push(h)
     const fakeStore = {
-      getWorkspaceSession: () => storedRuntimeSession,
+      getWorkspaceSession: () => stored,
       flushPendingOrThrowAsync: async () => {},
       updateUI: () => {},
-      parts: {
-        sessionSnapshots: {
-          stageWorkspaceSessionBeforeUnload: (_s: WorkspaceSessionState, hostId?: string) =>
-            stagedHosts.push(hostId)
-        }
-      }
+      parts: { sessionSnapshots: { stageWorkspaceSessionBeforeUnload: stageSession } }
     }
     const checkpoints = createRendererShutdownCheckpointService(
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow test store stub for checkpoint service.
@@ -736,71 +727,57 @@ describe('pure-client runtime:* freeze, cache exclusion, and display-only last-s
       undefined,
       createShutdownCheckpointPureClientPartitions(manager)
     )
-    const draftPath = '/srv/ws-1/README.md'
-    const draftKey = pureClientDraftTabKey(WS_REMOTE, draftPath)
-    const draftEntry = {
-      filePath: draftPath,
+    const stage = async (
+      sessions: { state: WorkspaceSessionState; hostId?: typeof HOST_ID }[],
+      patch: Record<string, unknown>,
+      file: string,
+      needle: string
+    ) => {
+      const r = checkpoints.stage({
+        sessions,
+        ui: {},
+        pureClientOverlays: [{ environmentId: ENV_ID, patch }]
+      })
+      expect([r.staged, await r.durable]).toEqual([{ ok: true }, { ok: true }])
+      expect(readFileSync(join(dir, file), 'utf8')).toContain(needle)
+    }
+    const p = '/srv/ws-1/README.md'
+    const draft = {
+      filePath: p,
       relativePath: 'README.md',
       worktreeId: WS_REMOTE,
       language: 'markdown',
       runtimeEnvironmentId: ENV_ID,
       dirtyDraftContent: 'post-refusal-edit'
     }
-    const stageRes = checkpoints.stage({
-      sessions: [
-        { state: makeSessionWithTerminal(WS_REMOTE, 'tab-shadow', LEAF_1), hostId: HOST_ID }
-      ],
-      ui: {},
-      pureClientOverlays: [
-        { environmentId: ENV_ID, patch: { draftsSet: { [draftKey]: draftEntry } } }
-      ]
-    })
-    expect(stageRes.staged).toEqual({ ok: true })
-    await expect(stageRes.durable).resolves.toEqual({ ok: true })
-    expect(stagedHosts).not.toContain(HOST_ID)
-    expect(readFileSync(join(dir, REMOTE_SERVER_DESKTOP_OVERLAY_FILE_NAME), 'utf8')).toContain(
+    const sess = [
+      { state: makeSessionWithTerminal(WS_REMOTE, 'tab-shadow', LEAF_1), hostId: HOST_ID }
+    ]
+    const k = pureClientDraftTabKey(WS_REMOTE, p)
+    await stage(
+      sess,
+      { draftsSet: { [k]: draft } },
+      REMOTE_SERVER_DESKTOP_OVERLAY_FILE_NAME,
       'post-refusal-edit'
     )
-    const tabSelectionSet = {
+    expect(stagedHosts).not.toContain(HOST_ID)
+    const sel = {
       [WS_REMOTE]: {
         activeGroupId: 'g1',
         groups: { g1: { activeTabId: 'tab-2', recentTabIds: ['tab-2'] } }
       }
     }
-    const tabStage = checkpoints.stage({
-      sessions: [],
-      ui: {},
-      pureClientOverlays: [{ environmentId: ENV_ID, patch: { tabSelectionSet } }]
-    })
-    expect(tabStage.staged).toEqual({ ok: true })
-    await expect(tabStage.durable).resolves.toEqual({ ok: true })
-    expect(readFileSync(join(dir, REMOTE_SERVER_TAB_SELECTION_FILE_NAME), 'utf8')).toContain(
-      'tab-2'
-    )
-
+    await stage([], { tabSelectionSet: sel }, REMOTE_SERVER_TAB_SELECTION_FILE_NAME, 'tab-2')
     manager.partitions.onConnectionRetired(ENV_ID)
-    expect(storedRuntimeSession.openFilesByWorktree?.[WS_REMOTE]?.[0]?.dirtyDraftContent).toBe(
+    expect(stored.openFilesByWorktree?.[WS_REMOTE]?.[0]?.dirtyDraftContent).toBe(
       'post-refusal-edit'
     )
-    registerSessionReadAndFlushHandlers(
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow stub for overlay handler.
-      { flushPendingOrThrowAsync: async () => {} } as unknown as Store,
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow stub for overlay handler.
-      {
-        parts: { layout: { remoteServerLayouts: manager }, window: { windowOwnership: undefined } }
-      } as unknown as OrcaRuntimeService,
-      () => {},
-      ipcMain
-    )
-    expect(
-      await ipcHandlers.get('session:save-pure-client-desktop-overlay')!(
-        { sender: { id: 1 } },
-        ENV_ID,
-        {
-          draftsSet: {}
-        }
-      )
-    ).toBe(false)
+    const rt = { parts: { layout: { remoteServerLayouts: manager }, window: {} } }
+    const st = { flushPendingOrThrowAsync: async () => {} }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow stubs for overlay handler.
+    registerSessionReadAndFlushHandlers(st as never, rt as never, () => {}, ipcMain)
+    const save = ipcHandlers.get('session:save-pure-client-desktop-overlay')!
+    expect(await save({ sender: { id: 1 } }, ENV_ID, { draftsSet: {} })).toBe(false)
     manager.dispose()
   })
 })

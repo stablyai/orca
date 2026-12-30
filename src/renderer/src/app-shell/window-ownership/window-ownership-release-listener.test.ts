@@ -218,15 +218,14 @@ describe('window ownership release listener draft flush budget', () => {
     const store = createTestStore()
     store.setState({ workspaceSessionReady: true, hydrationSucceeded: true })
     let flushPendingSessionWrite: () => Promise<void> = async () => {}
+    const api = {
+      get: () => Promise.reject(new Error('unused')),
+      patch: async () => {},
+      patchEntries: async () => ({ status: 'skipped' as const })
+    }
     const stopSub = subscribeWorkspaceSessionHostWrites({
       store,
-      api: {
-        get: async () => {
-          throw new Error('unused')
-        },
-        patch: async () => {},
-        patchEntries: async () => ({ status: 'skipped' as const })
-      },
+      api,
       acknowledged: new AcknowledgedWorkspaceSessionEntries(),
       onReady: (c) => (flushPendingSessionWrite = c.flushNowOrThrow)
     })
@@ -235,10 +234,8 @@ describe('window ownership release listener draft flush budget', () => {
     })
     try {
       store.setState({ activeWorktreeId: 'repo::/w1' })
-      onReleaseHandler?.({
-        transferId: 'tx-skipped',
-        workspaces: [workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, 'repo::/w1')]
-      })
+      const workspaces = [workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, 'repo::/w1')]
+      onReleaseHandler?.({ transferId: 'tx-skipped', workspaces })
       await vi.advanceTimersByTimeAsync(0)
       expect(replies).toEqual([{ transferId: 'tx-skipped', heldInput: {}, flushIncomplete: true }])
     } finally {

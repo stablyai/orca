@@ -177,7 +177,7 @@ it('rejects when a pending text cannot be written yet', async () => {
   await expect(saveOpenDraftsNow()).rejects.toThrow()
 })
 
-it('rejects on keyed session skip or overlay refusal false and retries cleanly', async () => {
+it('rejects on keyed skip, overlay refusal false, and skipped SSH drafts in setSnapshots', async () => {
   openUnsaved('first')
   await saveOpenDraftsNow()
   useAppStore.setState({ activeWorktreeId: 'app::/home/dev/app' })
@@ -193,44 +193,32 @@ it('rejects on keyed session skip or overlay refusal false and retries cleanly',
   refusesOverlayReturnFalse = false
   await saveOpenDraftsNow()
   expect(onDisk).toContain('refused-draft')
-})
 
-it('flushes frozen overlays in setSnapshots and ignores skipped non-draft SSH snapshots', async () => {
   openUnsaved('frozen-before-lock', ENV)
   refusesOverlayReturnFalse = true
   const flushes: unknown[] = []
   const api = {
-    set: async (_s: unknown, hostId?: string) => ({
-      status: hostId === 'ssh:box' ? ('skipped' as const) : ('applied' as const)
+    set: async (_s: unknown, h?: string) => ({
+      status: h === 'ssh:box' ? ('skipped' as const) : ('applied' as const)
     }),
     flush: async (opts?: { unsavedTexts?: boolean }) => void flushes.push(opts)
   }
   const empty = getDefaultWorkspaceSession()
-  expect(await setSnapshots(api, [{ state: empty }, { state: empty, hostId: 'ssh:box' }])).toBe(
-    false
-  )
-  expect(flushes).toEqual([])
+  const snaps = [{ state: empty }, { state: empty, hostId: 'ssh:box' as const }]
+  expect([await setSnapshots(api, snaps), flushes]).toEqual([false, []])
   refusesOverlayReturnFalse = false
-  expect(await setSnapshots(api, [{ state: empty }, { state: empty, hostId: 'ssh:box' }])).toBe(
-    true
-  )
+  expect([await setSnapshots(api, snaps), flushes]).toEqual([true, [{ unsavedTexts: true }]])
   expect(received).toContain('frozen-before-lock')
-  expect(flushes).toEqual([{ unsavedTexts: true }])
-  const sshDraft = {
-    ...empty,
-    openFilesByWorktree: {
-      ws: [
-        {
-          filePath: '/a.txt',
-          relativePath: 'a.txt',
-          worktreeId: 'ws',
-          language: 'plaintext',
-          dirtyDraftContent: 'ssh'
-        }
-      ]
-    }
+  const f = {
+    filePath: '/a.txt',
+    relativePath: 'a.txt',
+    worktreeId: 'ws',
+    language: 'plaintext',
+    dirtyDraftContent: 'ssh'
   }
-  expect(await setSnapshots(api, [{ state: empty }, { state: sshDraft, hostId: 'ssh:box' }])).toBe(
-    false
-  )
+  const s = [
+    { state: empty },
+    { state: { ...empty, openFilesByWorktree: { ws: [f] } }, hostId: 'ssh:box' as const }
+  ]
+  expect(await setSnapshots(api, s)).toBe(false)
 })

@@ -47,17 +47,14 @@ export type RendererShutdownCapture = {
   /** `view`: on main-owned layouts, the window's view record of the partition (its saves carry no layout fields). */
   sessions: { state: WorkspaceSessionState; hostId?: ExecutionHostId; view?: unknown }[]
   ui: Partial<PersistedUIState>
-  pureClientOverlays?: readonly {
-    environmentId: string
-    patch: PureClientDesktopOverlayPatch
-  }[]
+  pureClientOverlays?: readonly { environmentId: string; patch: PureClientDesktopOverlayPatch }[]
 }
 
 export type ShutdownCheckpointPureClientPartitions = {
   isRuntimePartitionFrozen: (hostId: string | null | undefined) => boolean
   stageDesktopOverlayPatch: (
-    environmentId: string,
-    windowKey: string,
+    id: string,
+    win: string,
     patch: PureClientDesktopOverlayPatch
   ) => boolean
   ready: () => Promise<void>
