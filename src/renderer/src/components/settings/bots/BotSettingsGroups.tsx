@@ -1,6 +1,11 @@
 // Settings › Bots below the switches: each Orca account's Slack, Linear and GitHub once, then each
 // computer's own group (its Enable switch, connectors, Google and Composio key).
 import React, { useSyncExternalStore } from 'react'
+import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
+import {
+  isEphemeralVmRuntimeEnvironment,
+  isListedRemoteServer
+} from '#shared/remote-runtime/host-catalog/runtime-environments'
 import { ChevronRight, Laptop, Server, UserRound } from 'lucide-react'
 import {
   ACCOUNT_CONNECTORS,
@@ -272,7 +277,13 @@ function useServerAccountLine(computer: BotSettingsComputer): string | null {
     : t('settings.bots.group.signInChanged', 'Orca sign-in changed')
 }
 
-function ServerGroup({ computer }: { computer: BotSettingsComputer }): React.JSX.Element {
+function ServerGroup({
+  computer,
+  canReviewUpdate
+}: {
+  computer: BotSettingsComputer
+  canReviewUpdate: boolean
+}): React.JSX.Element {
   const t = useTranslate()
   const relayed = useSyncExternalStore(
     subscribeRelayedWslHosts,
@@ -283,7 +294,7 @@ function ServerGroup({ computer }: { computer: BotSettingsComputer }): React.JSX
   if (detail === null) {
     return <LiveServerGroup computer={computer} />
   }
-  if (!relayed && computer.state === 'update-needed' && computer.canReviewUpdate) {
+  if (!relayed && computer.state === 'update-needed' && canReviewUpdate) {
     return (
       <div className="space-y-1 text-settings-detail">
         <BotHostGroup icon={Server} title={computer.name} detail={null} />
@@ -364,9 +375,14 @@ function ComposioKeySection({ computer }: { computer: BotSettingsComputer }): Re
   )
 }
 
+type LocalServers = {
+  environmentIds: string[]
+  updateHosts: ReadonlySet<ExecutionHostId>
+}
+
 /** The servers this computer is paired to and the hosts of agents shared with it, each with its
  *  switch for messages to bots here. */
-function LocalPairedServers(catalog: NonNullable<BotSettingsComputer['localServers']>) {
+function LocalPairedServers(catalog: LocalServers): React.JSX.Element | null {
   const sharedIds = useSharedBotHosts().map((host) => host.environmentId)
   const { servers, setAccess } = usePairedServerAgentAccess([
     ...catalog.environmentIds,
@@ -393,12 +409,18 @@ function LocalPairedServers(catalog: NonNullable<BotSettingsComputer['localServe
 }
 
 /** This computer's group: its connectors, Google and Composio key; its switch is at the top. */
-function LocalGroup({ computer }: { computer: BotSettingsComputer }): React.JSX.Element {
+function LocalGroup({
+  computer,
+  servers
+}: {
+  computer: BotSettingsComputer
+  servers: LocalServers
+}): React.JSX.Element {
   const email = useAppStoreKey('orcaProfileAuthStatus', (s) => s?.cloud?.email ?? null)
   return (
     <BotHostGroup icon={Laptop} title={computer.name} detail={email}>
       <ComputerBots computer={computer} />
-      {computer.localServers && <LocalPairedServers {...computer.localServers} />}
+      <LocalPairedServers {...servers} />
       <ComputerConnectors computer={computer} />
       <GoogleAccountSettings target={botHostTarget(computer.hostId)} />
       <ComposioKeySection computer={computer} />
@@ -406,10 +428,36 @@ function LocalGroup({ computer }: { computer: BotSettingsComputer }): React.JSX.
   )
 }
 
-export function BotComputerGroup({
-  computer
+export function BotComputerGroups({
+  computers
 }: {
-  computer: BotSettingsComputer
+  computers: readonly BotSettingsComputer[]
 }): React.JSX.Element {
-  return computer.local ? <LocalGroup computer={computer} /> : <ServerGroup computer={computer} />
+  const environments = useAppStoreKey('runtimeEnvironments')
+  const localServers = React.useMemo(() => {
+    const desktop = !isPairedWebClientWindow()
+    const updateHosts = new Set<ExecutionHostId>()
+    const environmentIds = environments.map((env) => {
+      if (desktop && isListedRemoteServer(env) && !isEphemeralVmRuntimeEnvironment(env)) {
+        updateHosts.add(toRuntimeExecutionHostId(env.id))
+      }
+      return env.id
+    })
+    return { environmentIds, updateHosts }
+  }, [environments])
+  return (
+    <>
+      {computers.map((computer) =>
+        computer.local ? (
+          <LocalGroup key={computer.hostId} computer={computer} servers={localServers} />
+        ) : (
+          <ServerGroup
+            key={computer.hostId}
+            computer={computer}
+            canReviewUpdate={localServers.updateHosts.has(computer.hostId)}
+          />
+        )
+      )}
+    </>
+  )
 }
