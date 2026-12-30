@@ -81,12 +81,13 @@ function putBack(
 ): void {
   const current = readDurableDraftFields(key)
   const hasText = sent.prompt.trim() || sent.attachments || (what === 'all' && sent.note.trim())
-  const unused = !current.project && !hasDraftContent(current) && !isLauncherSourceInUse(key)
-  if (source && unused) {
-    restoreLauncherSource(key, source)
+  const unused = !current.project && !hasDraftContent(current)
+  const restorable = isLauncherSourceInUse(key) ? null : source
+  if (restorable && unused) {
+    restoreLauncherSource(key, restorable)
   }
   // A branch or issue means nothing in another project.
-  if ((hasText || source) && sent.project && unused) {
+  if ((hasText || restorable) && sent.project && unused) {
     updateDurableDraftField(key, 'project', sent.project, hostId)
     restoredProjects.forEach((listener) => listener(key))
   }
