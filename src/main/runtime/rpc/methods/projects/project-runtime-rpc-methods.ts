@@ -114,7 +114,8 @@ export const PROJECT_RUNTIME_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
     params: ProjectHostSetupFindExistingCheckouts,
-    handler: (params, { runtime }) => runtime.findExistingProjectCheckouts(params)
+    handler: (params, { runtime }) =>
+      runtime.parts.projects.repositories.nestedImport.findExistingCheckouts(params)
   }),
   defineMethod({
     name: 'projectHostSetup.clone',
