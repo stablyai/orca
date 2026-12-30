@@ -37,9 +37,9 @@ function emitOptionsReported(
       ...session.options.observedCurrent(session.permissionModes),
       ...(session.spec.agent === 'omp' ? { fallbackModel: session.options.answering?.model } : {})
     },
-    reportedModel: session.options.reportedModel(),
     ...(steering ? { steering } : {}),
-    catalogListing: session.options.modelListing.update()
+    catalogListing: session.options.modelListing.update(),
+    reportedModel: session.options.reportedModel()
   })
 }
 
@@ -110,7 +110,7 @@ export function reportAcpSteeringConfirmed(
   emitOptionsReported(session, onEvent, 'inject')
 }
 
-/** A model switch changes what the agent reports running, and some agents' effort menus. */
+/** Publishes updated per-model effort menus after a live model switch on model-specific ACP agents. */
 export function reportAcpModelOptionSwitch(
   session: AcpStructuredSession,
   onEvent: AcpStructuredSessionAdapterDeps['onEvent']
@@ -129,7 +129,19 @@ export function reportAcpModelOptionSwitch(
       reportedOptions: { fallbackModel: undefined }
     })
   }
-  emitOptionsReported(session, onEvent)
+  if (session.options.dialect.effortChangesModel || session.options.dialect.probesModelEfforts) {
+    emitOptionsReported(session, onEvent)
+  } else {
+    // The other agents' menus stand, but their last model report may not.
+    onEvent?.({
+      type: 'options-reported',
+      sessionId: session.sessionId,
+      fence: session.fence,
+      acquisitionGeneration: session.acquisitionGeneration,
+      reportedOptions: {},
+      reportedModel: session.options.reportedModel()
+    })
+  }
 }
 
 /** Updates that change the session's options, each of which reports them to the chat. */
