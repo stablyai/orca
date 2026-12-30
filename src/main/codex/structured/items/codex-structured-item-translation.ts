@@ -17,7 +17,7 @@ import { CODEX_ASYNC_QUESTION_TOOL } from '#shared/native-chat/input/questions/c
 import { journalPayload } from '../../../native-chat/agent-session-journal/item-lifecycle/journal-payload-bounds'
 import { unhandledProviderFrameJournalItem } from '../../../native-chat/agent-session-wire/providers/unhandled-provider-frame'
 import { codexDelegatedPromptBody } from './codex-delegated-prompt'
-import { codexImageItemBody } from './codex-image-item-translation'
+import { CODEX_UNAVAILABLE_IMAGE, codexImageItemBody } from './codex-image-item-translation'
 import { commandActionFacts } from './codex-command-action-class'
 import {
   codexCollabAgentToolCallBody,
@@ -52,8 +52,12 @@ export function codexMessageBlocks(item: CodexThreadItem): NativeChatBlock[] {
       continue
     }
     const record = part as Record<string, unknown>
-    if (record.type === 'image' && typeof record.url === 'string') {
-      blocks.push({ type: 'image-ref', url: record.url })
+    if (record.type === 'image') {
+      blocks.push(
+        typeof record.url === 'string' && record.url.trim()
+          ? { type: 'image-ref', url: record.url }
+          : { ...CODEX_UNAVAILABLE_IMAGE }
+      )
     } else if (record.type === 'localImage' && typeof record.path === 'string') {
       blocks.push({ type: 'image-ref', path: record.path })
     }

@@ -192,3 +192,18 @@ it('imports a chat whose message holds more image bytes than one record may, up 
     { blocks: [{ text: 'ice answer' }] }
   ])
 })
+
+it('imports a prompt whose image has only a Codex file id', async () => {
+  const chat = await writeCodexHistoryFixture(root, CHILD, ['look'])
+  const serialized = (await readFile(chat.filePath, 'utf8')).replace(
+    '{"type":"text","text":"look"}',
+    '{"type":"image","file_id":"file-synthetic-example"}'
+  )
+  await writeFile(chat.filePath, serialized)
+  const result = await prepareLegacyTranscriptImport(request(chat.filePath))
+  expect(result.ok && result.items.map((item) => item.body)).toMatchObject([
+    { role: 'user', blocks: [{ type: 'image-ref', alt: 'Image unavailable' }] },
+    { role: 'assistant', blocks: [{ text: 'look answer' }] }
+  ])
+  expect(JSON.stringify(result)).not.toContain('file-synthetic-example')
+})

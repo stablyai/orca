@@ -136,6 +136,20 @@ describe('Codex legacy prompts with attached images', () => {
   )
 })
 
+it('keeps a completed prompt whose image has only a Codex file id', () => {
+  const item = {
+    type: 'UserMessage',
+    id: 'u1',
+    content: [{ type: 'image', file_id: 'file-synthetic-example' }]
+  }
+  const line = JSON.stringify({ type: 'event_msg', payload: { type: 'item_completed', item } })
+  expect(decodeCodexTranscriptLine(line, 'fallback')).toMatchObject({
+    id: 'u1',
+    role: 'user',
+    blocks: [{ type: 'image-ref', alt: 'Image unavailable' }]
+  })
+})
+
 it('reads a direct Codex command exit from the result header, never from stdout', () => {
   const header = (code: number) =>
     `Chunk ID: a3126f\nWall time: 0.0000 seconds\nProcess exited with code ${code}\nOriginal token count: 3\nOutput:\n`

@@ -48,6 +48,54 @@ it('commits a split history page in order only if both halves still match discov
   ])
 })
 
+const FILE_IMAGE = { type: 'image', fileId: 'file-synthetic-example' }
+const UNAVAILABLE_IMAGE = { type: 'image-ref', alt: 'Image unavailable' }
+
+function imageTurn(content: Record<string, unknown>[]) {
+  const items = [
+    { type: 'userMessage', id: 'u-0', content },
+    { type: 'agentMessage', id: 'a-0', text: 'answer 0' }
+  ]
+  return { ...turn(0), items }
+}
+
+async function userBlocks(c: Chat) {
+  return (await readTestJournalItems(c.journal)).flatMap(({ body }) =>
+    body.kind === 'message' && body.role === 'user' ? [body.blocks] : []
+  )
+}
+
+it.each([
+  { name: 'alone', content: [FILE_IMAGE], blocks: [UNAVAILABLE_IMAGE] },
+  {
+    name: 'after text',
+    content: [{ type: 'text', text: 'look' }, FILE_IMAGE],
+    blocks: [{ type: 'text', text: 'look' }, UNAVAILABLE_IMAGE]
+  },
+  {
+    name: 'beside images Orca can load',
+    content: [
+      { ...FILE_IMAGE, url: 'https://example.com/a.png' },
+      { type: 'localImage', path: '/tmp/b.png' },
+      { ...FILE_IMAGE, url: null },
+      { ...FILE_IMAGE, url: '' }
+    ],
+    blocks: [
+      { type: 'image-ref', url: 'https://example.com/a.png' },
+      { type: 'image-ref', path: '/tmp/b.png' },
+      UNAVAILABLE_IMAGE,
+      UNAVAILABLE_IMAGE
+    ]
+  }
+])('keeps a user image known only by its Codex file id: $name', async ({ content, blocks }) => {
+  const c = await chat({ now: 1_700_000_000_000 })
+  await c.open([imageTurn(content)])
+  await c.reopen()
+  await c.open([imageTurn(content)])
+  expect(await userBlocks(c)).toEqual([blocks])
+  expect(JSON.stringify(await readTestJournalItems(c.journal))).not.toContain(FILE_IMAGE.fileId)
+})
+
 const COMMAND = {
   type: 'commandExecution',
   id: 'cmd-1',
