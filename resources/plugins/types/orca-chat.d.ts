@@ -145,22 +145,14 @@ declare module 'orca/chat' {
     remove?(at: MessageAt, signal: AbortSignal): Promise<Result>
   }
 
-  // Orca does not call the parts below yet.
-
-  // A sign that the bot is on it.
+  // A sign that the bot is on it, on the question. Renew one that fades until `on` is false.
 
   export interface Connection {
     busy?(at: MessageAt, on: boolean, signal: AbortSignal): Promise<Result> // at: the question
   }
 
-  // Files in and out.
+  // Files in. `download` writes one to `path`; `at` is the message that brought it.
 
-  export interface Limits {
-    files?: { maxBytes: number; perPost?: number; withText?: number }
-  }
-  export interface Outgoing {
-    files?: { name: string; path: string }[]
-  }
   export interface Incoming {
     files?: IncomingFile[]
   }
@@ -170,15 +162,25 @@ declare module 'orca/chat' {
   export interface IncomingFile {
     id: string
     name: string
-    transcript?: string
-  } // of a voice message
+  }
 
   export interface Connection {
     download?(
       file: { id: string; at: MessageAt; path: string; maxBytes: number },
       signal: AbortSignal
-    ): Promise<Result>
+    ): Promise<Result> // never, too-long: it has more than maxBytes
   }
+
+  // Files out. Each comes in a post of its own, with an empty text.
+
+  export interface Limits {
+    files?: { maxBytes: number }
+  }
+  export interface Outgoing {
+    files?: { name: string; path: string }[]
+  }
+
+  // Orca does not call the parts below yet.
 
   // Buttons and forms.
 

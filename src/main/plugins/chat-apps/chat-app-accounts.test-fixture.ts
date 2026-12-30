@@ -148,6 +148,12 @@ export class FakePlugin {
         this.changes.push(['remove', message])
         return this.onChange()
       },
+      download: async () => ({ kind: 'unknown' }),
+      busy: async ({ message }, on) => {
+        this.changes.push(['busy', message, String(on)])
+        return this.onChange()
+      },
+      gone: new AbortController().signal,
       close: async () => {
         await this.onClose()
         entry.closed = true
