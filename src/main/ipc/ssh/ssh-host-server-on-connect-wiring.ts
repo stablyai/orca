@@ -1,9 +1,9 @@
-import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import {
   getManagedOrcadFenceEnvironmentId,
   managedOrcadServerName
-} from '../../../shared/remote-runtime/ssh/managed-orcad-ssh-owner'
-import { listEnvironments } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
+} from '#shared/remote-runtime/ssh/managed-orcad-ssh-owner'
+import { listEnvironments } from '#shared/remote-runtime/host-store/runtime-environment-store'
 import { findOrcadMigrationSourceCutoverForTarget } from '../../persistence/migrating-orcad-catalog/cutover-journals/orcad-migration-cutover-journal'
 import { abandonOrcadConversion } from '../../managed-server/migration/cutover/orcad-conversion-abandon'
 import { retainOrcadMigrationSource } from '../../persistence/migrating-orcad-catalog/retained-source/orcad-migration-source-retention'

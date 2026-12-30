@@ -47,11 +47,11 @@ function commit(git: MoveGit, tree: string, parent: string | null, message: unkn
 }
 
 /** The staged tree on top of HEAD, the files on top of that. */
-export async function saveMoveState(git: MoveGit, id: string, state: MoveState) {
+export async function saveMoveState(git: MoveGit, id: string, state: MoveState, cwd?: string) {
   const { head, branch, intent } = state
   const staged = await commit(git, state.index, head, { branch, intent })
   const oid = await commit(git, state.files, staged, 'Workspace snapshot')
-  await git.run(['update-ref', '--no-deref', moveRef(id), oid])
+  await git.run(['update-ref', '--no-deref', moveRef(id), oid], { cwd })
   return oid
 }
 
