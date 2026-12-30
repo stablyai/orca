@@ -22,6 +22,18 @@ import {
   type RetainedTailRedrawCursor
 } from './terminal-tail-redraw-buffer'
 
+type TailBufferAppendResult = {
+  lines: TerminalLineRing
+  partialLine: string
+  redrawCursor: RetainedTailRedrawCursor | null
+  truncated: boolean
+  newCompleteLines: number
+  newlyCompletedLines: string[]
+}
+
+// Retained partials hold no line controls; compact only past twice the budget so plain appends stay O(chunk).
+const PLAIN_PARTIAL_COMPACT_CHARS = 2 * MAX_TAIL_CHARS
+
 /**
  * Append a normalized chunk into `previousLines`, mutating the ring in place unless it is the
  * shared readonly empty ring (in which case a fresh mutable ring is returned).
@@ -37,14 +49,7 @@ export function appendNormalizedToTailBuffer(
   previousRedrawCursor: RetainedTailRedrawCursor | null = null,
   normalizedHasVerticalControl?: boolean,
   owner?: TerminalLineRingOwner
-): {
-  lines: TerminalLineRing
-  partialLine: string
-  redrawCursor: RetainedTailRedrawCursor | null
-  truncated: boolean
-  newCompleteLines: number
-  newlyCompletedLines: string[]
-} {
+): TailBufferAppendResult {
   const targetLines =
     owner !== undefined ? previousLines.ensureWritableForOwner(owner) : previousLines
   if (normalizedChunk.length === 0) {
@@ -56,6 +61,22 @@ export function appendNormalizedToTailBuffer(
       newCompleteLines: 0,
       newlyCompletedLines: []
     }
+  }
+
+  if (
+    previousRedrawCursor === null &&
+    !(normalizedHasVerticalControl ?? containsTerminalVerticalLineControl(normalizedChunk)) &&
+    !normalizedChunk.includes('\n') &&
+    !normalizedChunk.includes('\r') &&
+    !normalizedChunk.includes('\u001b') &&
+    !normalizedChunk.includes('\b')
+  ) {
+    return appendPlainPartialToTailBuffer(
+      targetLines,
+      previousPartialLine,
+      normalizedChunk,
+      previousPartialLine.length > MAX_TAIL_CHARS
+    )
   }
 
   const boundedPreviousPartialLine = sliceTailAtCodeUnitLimit(previousPartialLine, MAX_TAIL_CHARS)
@@ -111,9 +132,9 @@ export function appendNormalizedToTailBuffer(
     )
   }
   const partialResult = applyTerminalLineControls(segments.partialSegment)
-  const nextPartialLine = retainPartialLineBlanks(partialResult.text)
-  // Why: plain lines up to MAX_TAIL_CHARS keep their start across chunks; only TUI redraw partials cap at 4k.
+  // Why: plain lines up to MAX_TAIL_CHARS keep their blanks and start across chunks; only TUI redraw partials cap at 4k.
   const partialCharLimit = partialResult.hadControl ? MAX_TAIL_PARTIAL_CHARS : MAX_TAIL_CHARS
+  const nextPartialLine = retainPartialLineBlanks(partialResult.text, partialCharLimit)
   const boundedNextPartial = sliceTailAtCodeUnitLimit(nextPartialLine, partialCharLimit)
   const retainedPartialLine = ownRetainedString(boundedNextPartial)
   const newCompleteLines = segments.completeLineCount
@@ -182,6 +203,41 @@ export function appendNormalizedToTailBuffer(
     truncated,
     newCompleteLines,
     newlyCompletedLines
+  }
+}
+
+function appendPlainPartialToTailBuffer(
+  targetLines: TerminalLineRing,
+  previousPartialLine: string,
+  normalizedChunk: string,
+  previousPartialWasCapped: boolean
+): TailBufferAppendResult {
+  // Own each small piece so the ConsString never pins a large parent chunk; join is O(1) until compaction.
+  const piece = ownRetainedString(normalizedChunk)
+  let retainedPartialLine =
+    previousPartialLine.length === 0 ? piece : `${previousPartialLine}${piece}`
+  const overBudget = retainedPartialLine.length > MAX_TAIL_CHARS
+  if (retainedPartialLine.length > PLAIN_PARTIAL_COMPACT_CHARS) {
+    const trimmed = trimTerminalLineRight(retainedPartialLine)
+    retainedPartialLine = ownRetainedString(sliceTailAtCodeUnitLimit(trimmed, MAX_TAIL_CHARS))
+  }
+  // Never charCodeAt a growing ConsString: V8 flattens the whole rope on character reads.
+  const builtTruncated =
+    targetLines.length > 0
+      ? targetLines.append(
+          [],
+          MAX_TAIL_LINES,
+          MAX_TAIL_CHARS,
+          Math.min(retainedPartialLine.length, MAX_TAIL_CHARS)
+        )
+      : false
+  return {
+    lines: targetLines,
+    partialLine: retainedPartialLine,
+    redrawCursor: null,
+    truncated: previousPartialWasCapped || overBudget || builtTruncated,
+    newCompleteLines: 0,
+    newlyCompletedLines: []
   }
 }
 

@@ -121,6 +121,63 @@ it('keeps single-line carriage-return redraw partials capped at 4,000 characters
   })
 })
 
+it('keeps a trailing space on a 6k plain partial that continues across chunks', async () => {
+  const { runtime, handle } = await terminalThatPrinted('')
+  runtime.parts.ingestion.onPtyData('pty-1', `${'x'.repeat(6_000)} `, 2)
+  runtime.parts.ingestion.onPtyData('pty-1', 'y\n', 3)
+
+  const line = `${'x'.repeat(6_000)} y`
+  expect(await runtime.parts.queries.readTerminal(handle)).toMatchObject({
+    tail: [line],
+    truncated: false,
+    limited: false
+  })
+  expect(await runtime.parts.queries.readTerminal(handle, { cursor: 0 })).toMatchObject({
+    tail: [line],
+    truncated: false,
+    limited: false
+  })
+})
+
+it('keeps a CRLF split after a long plain partial as one line break', async () => {
+  const { runtime, handle } = await terminalThatPrinted('')
+  runtime.parts.ingestion.onPtyData('pty-1', `${'x'.repeat(6_000)}\r`, 2)
+  runtime.parts.ingestion.onPtyData('pty-1', '\nnext\r\n', 3)
+
+  expect(await runtime.parts.queries.readTerminal(handle)).toMatchObject({
+    tail: ['x'.repeat(6_000), 'next'],
+    truncated: false
+  })
+  expect(await runtime.parts.queries.readTerminal(handle, { cursor: 0 })).toMatchObject({
+    tail: ['x'.repeat(6_000), 'next'],
+    truncated: false
+  })
+})
+
+it('joins a surrogate pair split across chunks just under the 256 KiB budget', async () => {
+  const { runtime, handle } = await terminalThatPrinted('')
+  runtime.parts.ingestion.onPtyData('pty-1', 'a'.repeat(262_140), 2)
+  runtime.parts.ingestion.onPtyData('pty-1', '\ud83d', 3)
+  runtime.parts.ingestion.onPtyData('pty-1', '\ude00\n', 4)
+
+  const read = await runtime.parts.queries.readTerminal(handle, { cursor: 0 })
+  expect(read).toMatchObject({ truncated: false })
+  expect(read.tail).toHaveLength(1)
+  expect(read.tail[0]).toHaveLength(262_142)
+  expect(read.tail[0]!.endsWith('😀')).toBe(true)
+})
+
+it('caps a carriage-return redraw after a long plain partial at 4,000 characters', async () => {
+  const { runtime, handle } = await terminalThatPrinted('')
+  runtime.parts.ingestion.onPtyData('pty-1', 'x'.repeat(10_000), 2)
+  runtime.parts.ingestion.onPtyData('pty-1', `\r${'b'.repeat(30_000)}`, 3)
+
+  expect(await runtime.parts.queries.readTerminal(handle)).toMatchObject({
+    tail: ['b'.repeat(4_000)],
+    truncated: true
+  })
+})
+
 it('says when an ended terminal no longer has the lines a cursor asks for', async () => {
   const lines = Array.from({ length: 300 }, (_, index) => `line ${index}\r\n`)
   const { runtime, handle } = await terminalThatPrinted(lines.join(''))

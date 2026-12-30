@@ -21,8 +21,8 @@ export function trimTerminalLineRight(line: string): string {
 }
 
 // A later chunk can continue the line, so keep its trailing blanks unless they would crowd out its text.
-export function retainPartialLineBlanks(line: string): string {
-  return line.length > MAX_TAIL_PARTIAL_CHARS ? trimTerminalLineRight(line) : line
+export function retainPartialLineBlanks(line: string, limit = MAX_TAIL_PARTIAL_CHARS): string {
+  return line.length > limit ? trimTerminalLineRight(line) : line
 }
 
 // After trailing blanks the cursor is kept, so a later carriage return overwrites instead of clearing.
