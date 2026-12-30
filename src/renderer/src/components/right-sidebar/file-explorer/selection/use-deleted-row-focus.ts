@@ -11,7 +11,7 @@ const OVERLAY = '[role="dialog"], [role="alertdialog"], [role="menu"]'
 // A click inside an embedded page never reaches this document.
 const CLICKED_PAGE = 'webview:hover, iframe:hover'
 
-type KeptListFocus = { stop: () => void; stopSoon: () => void }
+type KeptListFocus = { isActive: () => boolean; stop: () => void; stopSoon: () => void }
 
 /** The tab shown in place of a deleted file takes focus; gives it back until the user acts. */
 function keepListFocus(getList: () => HTMLElement | null, focusRow: () => void): KeptListFocus {
@@ -75,7 +75,7 @@ function keepListFocus(getList: () => HTMLElement | null, focusRow: () => void):
       stopTimer = window.setTimeout(stop, LATE_PANE_FOCUS_MS)
     }
   }
-  return { stop, stopSoon }
+  return { isActive: () => !stopped, stop, stopSoon }
 }
 
 /** Wraps a delete so the row that takes the place of the deleted ones gets the keyboard. */
@@ -132,7 +132,9 @@ export function useDeletedRowFocus({
     }
     deletingRef.current = null
     const active = document.activeElement
-    if (active === document.body || active === containerRef.current) {
+    // After a press, for example on the scrollbar, the shell has focus because of the user.
+    const heldInShell = active === containerRef.current && keptFocusRef.current?.isActive()
+    if (active === document.body || heldInShell) {
       focusRow(deleting.index)
     }
   }, [activeWorktreeId, containerRef, focusRow, rowProjection])
