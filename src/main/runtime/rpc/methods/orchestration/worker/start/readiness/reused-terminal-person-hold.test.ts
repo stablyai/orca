@@ -15,6 +15,7 @@ import type { AgentStatusIpcPayload } from '../../../../../../../../shared/agent
 import type { TuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent'
 import { deliverAndSettleWorkerStartReadiness } from './worker-start-readiness-settlement'
 import { createWorkerLaunchReceipt } from '../launch/worker-launch-preferences'
+import { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import { settleRestartCutStart } from '../../../../../../orchestration/workers/turn-stops/awaiting-worker-start-report'
 import { observeUnconfirmedWorkerStart } from '../../../../../../orchestration/workers/turn-stops/unconfirmed-worker-start'
 import { handOverWhenReady } from './placed-worker-readiness'
@@ -35,6 +36,8 @@ const CLAUDE_REST_TITLE = '\x1b]0;\u2733 Claude Code\x07'
 const CLAUDE_REST = '\x1b[H\x1b[2J\x1b[20;1H\u276f '
 const CLAUDE_QUESTION =
   '\x1b[H\x1b[2J  Which color do you prefer?\r\n  \u276f 1. Red\r\n    2. Blue\r\n  Enter to select \u00b7 Esc to cancel'
+const CLAUDE_REWIND_MENU =
+  '\x1b[H\x1b[2J  \u276f 1. Restore code and conversation\r\n    2. Never mind\r\n  enter to confirm \u00b7 esc to go back'
 const SETUP = {
   requested: 'not_applicable',
   effective: 'not_applicable',
@@ -114,7 +117,7 @@ async function followUp(
       maxDepth: 3,
       taskId: task.id,
       startOptions: external ? { terminal: TERMINAL_HANDLE } : {},
-      runtimeEpoch: runtime.getRuntimeId()
+      runtimeEpoch: runtime.parts.host.getRuntimeId()
     })
     const stage = {
       dispatchId: dispatch.id,
@@ -234,14 +237,10 @@ async function followUp(
       db.workerDispatches.failWorkerStart(dispatch.id, 'agent_readiness', 'its agent exited'),
     /** Orca restarts here: the next runtime settles the start and tells its coordinator. */
     restart: () => {
-      const next = { getRuntimeId: () => 'next-runtime' }
-      settleRestartCutStart(db, dispatch.id, next, { notifyMessageArrived: () => {} })
-      observeUnconfirmedWorkerStart(
-        db,
-        dispatch.id,
-        { surface: 'terminal' },
-        { getDb: () => db, isWaitingForMail: () => false, notify: () => {} }
-      )
+      const { id } = dispatch
+      settleRestartCutStart(db, id, new OrcaRuntimeService(), { notifyMessageArrived() {} })
+      const host = { getDb: () => db, isWaitingForMail: () => false, notify: () => {} }
+      observeUnconfirmedWorkerStart(db, id, { surface: 'terminal' }, host)
     },
     mail: () => db.db.prepare('SELECT subject, body FROM messages ORDER BY sequence').all()
   }
@@ -317,13 +316,13 @@ it('never types into or takes a process that replaced the one it was waiting on'
     incarnationId: 'replacement-incarnation',
     agentLaunchAuthority: { launchToken: 'replacement', launchAgent: 'omp' }
   })
-  worker.runtime.registerPreAllocatedHandleForPty(ptyId, TERMINAL_HANDLE)
+  worker.runtime.parts.records.registerPreAllocatedHandleForPty(ptyId, TERMINAL_HANDLE)
   await worker.runtime.parts.graph.syncWindowGraph(1, {
     tabs: [{ tabId, worktreeId: WORKTREE_ID, title: 'omp', activeLeafId: leafId, layout: null }],
     leaves: [{ tabId, worktreeId: WORKTREE_ID, leafId, paneRuntimeId: 1, ptyId }],
     mountedLeaves: [{ tabId, leafId, paneRuntimeId: 1 }]
   })
-  expect(worker.runtime.getTerminalPtyIdForHandle(TERMINAL_HANDLE)).toBe(ptyId)
+  expect(worker.runtime.parts.records.getTerminalPtyIdForHandle(TERMINAL_HANDLE)).toBe(ptyId)
   worker.runtime.parts.ingestion.onPtyData(ptyId, WORKING, 1)
   await vi.advanceTimersByTimeAsync(PAST_DEADLINE_MS)
   expect(worker.write).not.toHaveBeenCalled()
@@ -369,6 +368,26 @@ it('never types into a question that only an aged hook row still reports', async
   await vi.advanceTimersByTimeAsync(10_000)
   expect(worker.handOver).toHaveBeenCalledTimes(1)
   expect(worker.write).toHaveBeenCalled()
+})
+
+/** Codex 0.180 in a 100x30 terminal, with a side chat beside the conversation. */
+const codexWithSideChat = (keyboardIn: 'conversation' | 'side chat') => {
+  const composer = (column: number, focused: boolean) =>
+    `\x1b[28;${column + 2}HGPT-6.1-Sol medium · ~/scratch\x1b[26;${column}H${focused ? '\x1b[1m›\x1b[22m ' : '›'}`
+  const main = composer(1, keyboardIn === 'conversation')
+  const side = composer(65, keyboardIn === 'side chat')
+  const rule = Array.from({ length: 30 }, (_, row) => `\x1b[${row + 1};64H│`).join('')
+  return `\x1b[?1049h\x1b[H\x1b[2J${rule}\x1b[1;66HSide chat ×                   +  ›${keyboardIn === 'side chat' ? main + side : side + main}`
+}
+
+it("never types a brief into Codex's side chat, and hands it over once the conversation has the keyboard", async () => {
+  const worker = await followUp(codexWithSideChat('side chat'), true, 'codex', 'done')
+  await vi.advanceTimersByTimeAsync(40 * 60_000)
+  expect(worker.state()).toBe('starting')
+  expect(worker.write).not.toHaveBeenCalled()
+  await worker.paint(codexWithSideChat('conversation'))
+  await vi.advanceTimersByTimeAsync(10_000)
+  expect(briefsTyped(worker)).toBe(1)
 })
 
 it('waits out a draft left longer than the mail hold, then types the brief once', async () => {
@@ -479,6 +498,31 @@ it('types the brief once after Esc closes a Claude question, which moves no hook
   await vi.advanceTimersByTimeAsync(DEADLINE_MS)
   expect(briefsTyped(worker)).toBe(1)
 })
+
+it.each(['all', 'part'])(
+  'never types the brief into a menu open in a resting Claude, holding %s of its screen',
+  async (held) => {
+    const worker = await followUp(CLAUDE_REST_TITLE + CLAUDE_REWIND_MENU, true, 'claude', 'done')
+    let hostScreen = CLAUDE_REWIND_MENU
+    if (held === 'part') {
+      vi.spyOn(worker.runtime.parts.screens, 'prefersProviderSnapshot').mockReturnValue(true)
+      Object.assign(worker.runtime.parts.ptyHost.ptyController ?? {}, {
+        serializeProviderBuffer: async () => ({
+          data: hostScreen,
+          cols: 100,
+          rows: 30,
+          seq: worker.runtime.parts.output.getPtyOutputSequence(PTY_ID)
+        })
+      })
+    }
+    await vi.advanceTimersByTimeAsync(35 * 60_000)
+    expect(worker.write).not.toHaveBeenCalled()
+    hostScreen = CLAUDE_REST
+    await worker.paint(CLAUDE_REST)
+    await vi.advanceTimersByTimeAsync(DEADLINE_MS)
+    expect(briefsTyped(worker)).toBe(1)
+  }
+)
 
 it.each(['can', 'cannot'])(
   'never types under a Claude question it %s read when the rest title came after its hook',

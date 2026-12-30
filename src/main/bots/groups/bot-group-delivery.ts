@@ -160,8 +160,8 @@ export async function deliverTurn(
         const replay = message.automationRun
         const saved =
           replay &&
-          groups.runtime
-            .listAutomationRuns(replay.automation.id)
+          groups.runtime.parts.commands.automations
+            .listRuns(replay.automation.id)
             .find((entry) => entry.id === replay.runId)
         if (saved?.status !== 'dispatching' && saved?.status !== 'dispatched') {
           throw new AutomationLaunchWithdrawnError()
@@ -181,8 +181,9 @@ export async function deliverTurn(
           message,
           original,
           botName: turn.botName,
-          roomName: botGroupRoomTitle(group, message.threadId),
-          peerNames: groups.runtime.bots
+          roomName: group.name,
+          threadTitle: message.threadId ? botGroupRoomTitle(group, message.threadId) : undefined,
+          peerNames: groups.runtime.parts.bots.records
             .list()
             .filter(
               (bot) =>

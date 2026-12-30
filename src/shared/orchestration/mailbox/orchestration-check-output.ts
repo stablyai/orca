@@ -60,7 +60,17 @@ export type OrchestrationCheckOutput = {
   timedOut?: boolean
   cancelled?: boolean
   connectionLost?: boolean
+  /** Why a wait ended after its `--ack` was already applied. Only older hosts send 'waiter_exists'. */
+  waitInterrupted?: 'consumer_fenced' | 'outcome_unknown' | 'waiter_exists'
   legacyCompatibility?: LegacyCompatibilityResult
+}
+
+const WAIT_INTERRUPTED_TEXT = {
+  consumer_fenced:
+    'Wait ended because this caller no longer controls the mailbox; it returned no new messages.',
+  outcome_unknown: 'The result of the wait after this acknowledgement is not available.',
+  waiter_exists:
+    'Wait ended because another check was already waiting on this mailbox; no messages were consumed.'
 }
 
 export type OrchestrationCheckResult = OrchestrationCheckOutput & {
@@ -69,8 +79,6 @@ export type OrchestrationCheckResult = OrchestrationCheckOutput & {
   dispatchId?: string | null
   /** A legacy page that was acknowledged before. */
   duplicate?: boolean
-  /** Why a wait ended after its `--ack` was already applied. Only older hosts send 'waiter_exists'. */
-  waitInterrupted?: 'consumer_fenced' | 'outcome_unknown' | 'waiter_exists'
   next?: string
 }
 
@@ -131,7 +139,10 @@ export function formatOrchestrationCheckText(
     }
     // oxlint-disable-next-line typescript/restrict-template-expressions -- a list of message IDs reads fine joined by commas.
     const empty = prepared.acknowledged ? `Acknowledged ${prepared.acknowledged}.` : 'No messages.'
-    return `${legacyHeader}${empty}${deliveryNotice}`
+    const interrupted = prepared.waitInterrupted
+      ? `\n${WAIT_INTERRUPTED_TEXT[prepared.waitInterrupted]}`
+      : ''
+    return `${legacyHeader}${empty}${interrupted}${deliveryNotice}`
   }
   // Current hosts acknowledge the batch on read, so plain text must carry every body and payload.
   const rendered = formatLegacyAwareCheckMessages(

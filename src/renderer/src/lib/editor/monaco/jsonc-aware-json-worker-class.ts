@@ -3,7 +3,7 @@ import { decodeURIComponentOrOriginal } from '../../../../../shared/text/lenient
 
 // VS Code's JSONC files whose tools accept comments; bare settings.json/keybindings.json stay strict because Claude Code and Orca parse them as plain JSON.
 const JSONC_MODEL_PATH =
-  /(?:\.jsonc|(?:^|[/\\])(?:[jt]sconfig(?:[.-][^/\\]*)?\.json|\.vscode[/\\][^/\\]+\.json|\.?devcontainer\.json|\.eslintrc(?:\.json)?|\.babelrc(?:\.json)?|babel\.config\.json|\.jshintrc|typedoc\.json))$/i
+  /(?:\.(?:jsonc|code-workspace)|(?:^|[/\\])(?:[jt]sconfig(?:[.-][^/\\]*)?\.json|\.vscode[/\\][^/\\]+\.json|\.?devcontainer\.json|\.eslintrc(?:\.json)?|\.babelrc(?:\.json)?|babel\.config\.json|\.jshintrc|typedoc\.json))$/i
 const DIFF_MODEL_URI = /^(?:diff|diff-section):/i
 
 // Editor and diff tab ids lead with the worktree id, whose root may itself end in `.jsonc`; other keys (absolute file paths) count whole.

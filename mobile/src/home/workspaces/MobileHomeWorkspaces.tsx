@@ -29,7 +29,7 @@ const homeGroupByChoices = (t: Translate) => [
   { id: COMPUTER_GROUP, label: t('homeWorkspaces.groupByComputer', 'Computer') }
 ]
 
-/** The Sessions tab's Workspaces: every computer's workspaces in the desktop list's shape, with its options. */
+/** The Workspaces tab's list: every computer's workspaces in the desktop list's shape, with its options. */
 export function MobileHomeWorkspaces(props: {
   data: MobileHomeData
   active: boolean
@@ -273,7 +273,7 @@ export function MobileHomeWorkspaces(props: {
             props.onNewWorkspace
               ? {
                   icon: Plus,
-                  accessibilityLabel: t('home.bottomBar.newWorkspace', 'New workspace'),
+                  accessibilityLabel: t('home.bottomBar.new', 'New'),
                   onPress: props.onNewWorkspace
                 }
               : undefined

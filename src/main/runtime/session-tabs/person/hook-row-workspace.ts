@@ -2,6 +2,7 @@ import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-te
 import type { Bot } from '#shared/bots/core/bot-record-schemas'
 import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { structuredAgentSessionIdOfTab } from '#shared/agent-session/view/structured-agent-session-tab'
+import { movedPtyWorkspace } from '#shared/terminal/pty/lifecycle/moved-pty-workspace'
 import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { isTeammatePty } from '../../terminal/records/pty-audience'
 
@@ -15,7 +16,10 @@ export function hookRowWorkspace(
   listBots: () => readonly Bot[]
 ): string | undefined | null {
   if (pty) {
-    return isTeammatePty(pty.ptyId, pty) ? pty.worktreeId : row.worktreeId
+    // The process still names the workspace it started in after its tab moved to another.
+    return isTeammatePty(pty.ptyId, pty) || movedPtyWorkspace(pty.ptyId)
+      ? pty.worktreeId
+      : row.worktreeId
   }
   if (structuredAgentSessionIdOfTab(parsePaneKey(row.paneKey)?.tabId ?? '') !== null) {
     return row.worktreeId

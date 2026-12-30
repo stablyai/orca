@@ -1,3 +1,4 @@
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import type { NativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { cn } from '@/lib/class-names'
@@ -43,6 +44,7 @@ import { withoutRemovedProject } from './start-page-resume'
 import { START_PAGE_FRAME_ID, StartPageFrame } from './StartPageFrame'
 import type { StartPageTaskBoxProps } from '@/lib/workspace/creation/start-page-composer-props'
 import { StartPageTaskBox } from './StartPageTaskBox'
+import { registerDictationInputOwner } from '../dictation/dictation-insertion-target'
 import { LandingSetupIssues } from '../onboarding/landing/LandingSetupIssues'
 import { useGroupIdBehindStartPage } from '@/lib/workspace/creation/use-start-page-group'
 
@@ -137,7 +139,12 @@ function StartPageContent({
     const state = useAppStore.getState()
     return selectStartPageShown(state) && shownStartPage(state.startPages)?.id === id
   }, [id])
-  const [modalData] = useState(() => withoutRemovedProject(page.data, useAppStore.getState().repos))
+  const [modalData] = useState(() => {
+    const state = useAppStore.getState()
+    return state.repoCatalogByHost[LOCAL_EXECUTION_HOST_ID]
+      ? withoutRemovedProject(page.data, state.repos)
+      : page.data
+  })
   return (
     <>
       {shown ? (
@@ -186,7 +193,8 @@ function StartPageContent({
                 >
                   {/* The form hangs from here, so a longer task only grows it downward. */}
                   <div className="shrink basis-[30%]" />
-                  <div className="w-full max-w-[calc(var(--chat-content-max-width)*0.92)] shrink-0">
+                  {/* Moves alone, on every showing: the pane's surface behind it never flashes. */}
+                  <div className="w-full max-w-[calc(var(--chat-content-max-width)*0.92)] shrink-0 animate-in duration-200 ease-out fade-in-0 slide-in-from-bottom-2 motion-reduce:animate-none">
                     {form}
                     {shown && showsSetupIssues ? (
                       <div className="@container mt-6 flex justify-center empty:hidden">
@@ -224,6 +232,17 @@ function StartPageFieldFocus({
     () => (shown && root.current ? routeStartPageMenuPaste(root.current) : undefined),
     [root, shown]
   )
+  useEffect(() => {
+    const page = root.current
+    return shown && page
+      ? registerDictationInputOwner(page, {
+          focusInput: () => focusStartPageField(page),
+          // A press on nothing leaves focus on the body or a wrapper around the page.
+          ownsOutsideFocus: (active) =>
+            active?.contains(page) === true && !hasVisibleOverlay({ ignoreDismissed: true })
+        })
+      : undefined
+  }, [root, shown])
   useTypeOnAfterOverlay(root, shown)
   return null
 }

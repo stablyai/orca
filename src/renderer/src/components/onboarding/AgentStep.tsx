@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { SquareTerminal } from 'lucide-react'
 import { getAgentCatalog, type AgentCatalogEntry } from '@/lib/agent-catalog/agent-catalog'
-import { Collapse } from '@/components/ui/collapse'
+import { Collapse, CollapsePresence } from '@/components/ui/collapse'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
@@ -131,14 +131,6 @@ export function AgentStep({
     chatMode && anyChatDetected && selectedAgent !== null && availableDetected.has(selectedAgent)
       ? agentCatalog.find((a) => a.id === selectedAgent && !opensAsChat(a.id))
       : undefined
-  const [lastSelectedEntry, setLastSelectedEntry] = useState(selectedEntry)
-  if (selectedEntry && lastSelectedEntry !== selectedEntry) {
-    setLastSelectedEntry(selectedEntry)
-  }
-  const [lastTerminalOnly, setLastTerminalOnly] = useState(selectedTerminalOnly)
-  if (selectedTerminalOnly && lastTerminalOnly !== selectedTerminalOnly) {
-    setLastTerminalOnly(selectedTerminalOnly)
-  }
   const featuredLabel = hasDetected
     ? t('auto.components.onboarding.AgentStep.d7b3ef168b', 'Detected on your system')
     : chatMode
@@ -163,9 +155,6 @@ export function AgentStep({
     />
   )
 
-  const renderedEntry = selectedEntry ?? lastSelectedEntry
-  const renderedTerminalOnly = selectedTerminalOnly ?? lastTerminalOnly
-
   return (
     <div className="scrollbar-sleek flex min-h-0 flex-1 flex-col overflow-y-auto">
       {/* Onboarding chose the surface one page earlier; repeating it read-only only adds noise. */}
@@ -181,10 +170,8 @@ export function AgentStep({
         chatAgentLabels={agentCatalog
           .filter((agent) => chatAgents.includes(agent.id))
           .map((agent) => agent.label)}
-        showTerminalOnly={Boolean(selectedTerminalOnly)}
-        renderedTerminalOnly={renderedTerminalOnly}
-        showSelectedEntry={Boolean(selectedEntry)}
-        renderedEntry={renderedEntry}
+        terminalOnly={selectedTerminalOnly || null}
+        notOnPath={selectedEntry || null}
         onUseTerminal={useTerminal}
       />
       <section
@@ -291,20 +278,16 @@ function AgentStepNotices({
   noChatAgents,
   hasDetected,
   chatAgentLabels,
-  showTerminalOnly,
-  renderedTerminalOnly,
-  showSelectedEntry,
-  renderedEntry,
+  terminalOnly,
+  notOnPath,
   onUseTerminal
 }: {
   showNoneDetected: boolean
   noChatAgents: boolean
   hasDetected: boolean
   chatAgentLabels: string[]
-  showTerminalOnly: boolean
-  renderedTerminalOnly: AgentCatalogEntry | null | undefined
-  showSelectedEntry: boolean
-  renderedEntry: AgentCatalogEntry | null | undefined
+  terminalOnly: AgentCatalogEntry | null
+  notOnPath: AgentCatalogEntry | null
   onUseTerminal: () => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -329,23 +312,20 @@ function AgentStepNotices({
           />
         </div>
       </Collapse>
-      <Collapse open={showTerminalOnly} className="shrink-0">
-        {renderedTerminalOnly ? (
+      <CollapsePresence value={terminalOnly} className="shrink-0">
+        {(agent) => (
           <div className="pb-5">
-            <TerminalFitNotice
-              agentLabel={renderedTerminalOnly.label}
-              onUseTerminal={onUseTerminal}
-            />
+            <TerminalFitNotice agentLabel={agent.label} onUseTerminal={onUseTerminal} />
           </div>
-        ) : null}
-      </Collapse>
-      <Collapse open={showSelectedEntry} className="shrink-0">
-        {renderedEntry ? (
+        )}
+      </CollapsePresence>
+      <CollapsePresence value={notOnPath} className="shrink-0">
+        {(agent) => (
           <div className="pb-5">
-            <AgentNotOnPathNotice agent={renderedEntry} />
+            <AgentNotOnPathNotice agent={agent} />
           </div>
-        ) : null}
-      </Collapse>
+        )}
+      </CollapsePresence>
     </>
   )
 }

@@ -122,7 +122,7 @@ export async function addFilesToEmulator(
       if (target.kind === 'environment' && !sourceHostId) {
         copy = await stageFileOnServer(device.worktreeId, target.environmentId, source)
       }
-      const result = await callRuntimeRpc<EmulatorAddedFile>(
+      const result = await callRuntimeRpc(
         target,
         'emulator.addFile',
         { path: copy?.path ?? source, device: device.deviceId, worktree: device.worktreeId },

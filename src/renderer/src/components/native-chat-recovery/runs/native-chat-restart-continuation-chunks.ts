@@ -6,7 +6,6 @@ import { hasRuntimeRpcErrorCode } from '../../../../../shared/remote-runtime/rpc
 import {
   failedFrom,
   type HostOfferRead,
-  type HostOfferPayload,
   type NativeChatRestartOffer
 } from '../offers/native-chat-restart-host-offer'
 import {
@@ -52,12 +51,7 @@ export async function continueRestartChunks(
     const chunk = requested.slice(offset, offset + size)
     result.attempted.push(...chunk)
     try {
-      const answer = await callStructuredAgentSession<
-        HostOfferPayload & {
-          continued?: RestartContinuationOutcome[]
-          skipped?: string[]
-        }
-      >(
+      const answer = await callStructuredAgentSession(
         target,
         owner.followHostLaunch
           ? 'agentSession.restartLaunchSettled'

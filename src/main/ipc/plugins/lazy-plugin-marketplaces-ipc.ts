@@ -1,5 +1,4 @@
-import { ipcMain } from 'electron'
-import { registerLazyIpcHandleGroup, type IpcHandleRegistrar } from '../lazy-ipc-handle-group'
+import { registerLazyIpcGroup, type IpcHandleRegistrar } from '../lazy-ipc-group'
 import type { PluginService } from '../../plugins/plugin-service'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import type { PluginApproveConsent, PluginMarketplaceHandlerServices } from './plugin-marketplaces'
@@ -41,32 +40,23 @@ export function registerLazyPluginMarketplaceHandlers(
   services: PluginMarketplaceHandlerServicesSource,
   getSettings: () => GlobalSettings,
   approveConsent: PluginApproveConsent,
-  registrar: IpcHandleRegistrar = ipcMain
+  registrar: IpcHandleRegistrar
 ): void {
-  if (registrar === ipcMain) {
-    for (const channel of PLUGIN_MARKETPLACE_IPC_CHANNELS) {
-      ipcMain.removeHandler(channel)
-    }
-  }
   // Startup reads the existing update state without needing the catalog or installer.
   registrar.handle('plugins:getAutoUpdateState', () => services.getAutoUpdateState())
   registrar.handle('plugins:takeUpdateReviewNotices', () => services.takeUpdateReviewNotices())
   registrar.handle('plugins:getInstallCounts', () => services.getInstallCounts().catch(() => ({})))
-  registerLazyIpcHandleGroup(
-    CATALOG_CHANNELS,
-    async (ipc) => {
-      const [{ registerPluginMarketplaceHandlers }, resolvedServices] = await Promise.all([
-        import('./plugin-marketplaces'),
-        services.load()
-      ])
-      registerPluginMarketplaceHandlers(
-        pluginService,
-        resolvedServices,
-        getSettings,
-        approveConsent,
-        ipc
-      )
-    },
-    registrar
-  )
+  registerLazyIpcGroup(registrar, CATALOG_CHANNELS, async (ipc) => {
+    const [{ registerPluginMarketplaceHandlers }, resolvedServices] = await Promise.all([
+      import('./plugin-marketplaces'),
+      services.load()
+    ])
+    registerPluginMarketplaceHandlers(
+      pluginService,
+      resolvedServices,
+      getSettings,
+      approveConsent,
+      ipc
+    )
+  })
 }

@@ -17,6 +17,7 @@ import {
   NodeFileReadTooLargeError,
   readNodeFileWithinLimit
 } from '#shared/file-content/node-bounded-file-reader'
+import { detectImageFileSignature } from '#shared/file-content/image-file-signature'
 import { agentInlineImageMimeType } from '#shared/native-chat/input/composer/agent-inline-image-types'
 import type { AgentSessionDispatchOutcome } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import type { MspTurnInputPart } from './msp-protocol'
@@ -74,8 +75,8 @@ export async function buildMspTurnInputParts(
           { reason: 'tooMany', limit: AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT }
         )
       }
-      const mediaType = agentInlineImageMimeType(block.path)
-      if (!mediaType) {
+      const extensionMediaType = agentInlineImageMimeType(block.path)
+      if (!extensionMediaType) {
         throw museAttachmentError(`Unsupported image type for Muse: ${block.path}`, {
           reason: 'unsupportedType'
         })
@@ -109,6 +110,7 @@ export async function buildMspTurnInputParts(
           limit: AGENT_SESSION_MESSAGE_IMAGE_MAX_TOTAL_BYTES
         })
       }
+      const mediaType = detectImageFileSignature(bytes)?.mimeType ?? extensionMediaType
       parts.push({
         type: 'image',
         mediaType,

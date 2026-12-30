@@ -4,12 +4,17 @@ import {
 } from '../../../shared/secure-storage/integration-credential-errors'
 import type { LinearIssue } from '../../../shared/linear/issue-types'
 import type { LinearWorkspaceSelection } from '../../../shared/linear/workspace-types'
+import {
+  isSmartWorkspaceLinearIssueIntentMatch,
+  parseBoundedSmartWorkspaceLinearIssueUrlIntent
+} from '#shared/new-workspace/smart-workspace-linear-intent'
 import { acquire, release } from '../requests/linear-request-concurrency'
 import { clearToken } from '../accounts/linear-token-store'
 import { getClients, isAuthError } from '../accounts/linear-account-client'
 import { getRequiredEntry } from './context/issue-context-resolution'
 import { readLinearIssueDetail } from './linear-issue-detail'
 import { getDescriptionImageUrls } from './linear-description-images'
+import { buildLinearListIssueFilter } from './issue-list-filter'
 import {
   ATTACHMENT_BY_UUID_QUERY,
   COMMENT_BY_UUID_QUERY,
@@ -187,13 +192,19 @@ export async function getIssueCommentThreadRoot(
 export async function searchIssues(
   query: string,
   limit = 20,
-  workspaceId?: LinearWorkspaceSelection | null
+  workspaceId?: LinearWorkspaceSelection | null,
+  scope?: { filter?: 'open' | 'completed'; teamIds?: string[] }
 ): Promise<LinearIssue[]> {
+  const filter = buildLinearListIssueFilter({
+    filter: scope?.filter ?? 'all',
+    teamIds: scope?.teamIds
+  })
   const entries = await getClients(workspaceId)
   if (entries.length === 0) {
     return []
   }
 
+  const link = parseBoundedSmartWorkspaceLinearIssueUrlIntent(query)
   const results = await Promise.allSettled(
     entries.map(async (entry) => {
       await acquire()
@@ -201,9 +212,17 @@ export async function searchIssues(
         const result = await entry.client.client.rawRequest<
           LinearIssueConnectionResponse,
           LinearRawVariables
-        >(SEARCH_ISSUES_QUERY, { term: query, first: limit })
+        >(SEARCH_ISSUES_QUERY, {
+          term: link?.identifier ?? query,
+          first: limit,
+          ...(filter ? { filter } : {})
+        })
         const nodes = result.data?.searchIssues?.nodes ?? []
-        return nodes.map((issue) => mapRawIssueForWorkspace(entry, issue))
+        const issues = nodes.map((issue) => mapRawIssueForWorkspace(entry, issue))
+        // Another workspace can have the same identifier.
+        return link
+          ? issues.filter((issue) => isSmartWorkspaceLinearIssueIntentMatch(link, issue))
+          : issues
       } catch (error) {
         if (isAuthError(error)) {
           await clearToken(entry.workspace.id)

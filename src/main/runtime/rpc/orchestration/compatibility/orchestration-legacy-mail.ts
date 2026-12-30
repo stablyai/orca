@@ -32,7 +32,7 @@ export async function handleLegacyCheck(args: {
   if (!principal) {
     return undefined
   }
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   if (params.compatibilityQuestionAck) {
     const answer = parseLegacyQuestionAck(params.compatibilityQuestionAck)
     const acknowledged = db.legacyQuestionAnswers.acknowledgeLegacyQuestionAnswer({
@@ -147,7 +147,7 @@ export async function handleLegacyReply(args: {
   params: LegacyReplyParams
 }): Promise<unknown> {
   const { runtime, authority, request, params } = args
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const original = db.inbox.getMessageById(params.id)
   if (!original || original.delivery_contract !== 'legacy_direct') {
     return undefined

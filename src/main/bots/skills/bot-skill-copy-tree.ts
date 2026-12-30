@@ -160,16 +160,29 @@ function exceedsFileLimits(
   )
 }
 
-async function hashFileBounded(
-  contentHash: Hash,
-  filePath: string,
-  relPath: string,
-  entryStat: BigIntStats,
-  buffer: Buffer,
-  maxFileBytes: number,
-  remainingTotalBytes: number,
+type BoundedFileHash = {
+  contentHash: Hash
+  filePath: string
+  relPath: string
+  entryStat: BigIntStats
+  buffer: Buffer
+  maxFileBytes: number
+  remainingTotalBytes: number
   signal?: AbortSignal
-): Promise<{ status: 'ok'; stat: BigIntStats; bytesRead: number } | TreeWalkFailure> {
+}
+
+async function hashFileBounded({
+  contentHash,
+  filePath,
+  relPath,
+  entryStat,
+  buffer,
+  maxFileBytes,
+  remainingTotalBytes,
+  signal
+}: BoundedFileHash): Promise<
+  { status: 'ok'; stat: BigIntStats; bytesRead: number } | TreeWalkFailure
+> {
   let handle: Awaited<ReturnType<typeof open>>
   try {
     handle = await open(filePath, 'r')
@@ -270,16 +283,16 @@ async function walkSkillTree(
           return 'limit'
         }
         if (contentHash && buffer) {
-          const hashed = await hashFileBounded(
+          const hashed = await hashFileBounded({
             contentHash,
-            fullPath,
+            filePath: fullPath,
             relPath,
             entryStat,
             buffer,
-            limits.maximumSingleFileBytes,
-            limits.maximumTotalBytes - counters.totalBytes,
-            options.signal
-          )
+            maxFileBytes: limits.maximumSingleFileBytes,
+            remainingTotalBytes: limits.maximumTotalBytes - counters.totalBytes,
+            signal: options.signal
+          })
           if (hashed.status !== 'ok') {
             return hashed.status
           }

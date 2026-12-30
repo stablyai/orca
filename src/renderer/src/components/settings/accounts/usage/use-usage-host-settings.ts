@@ -20,7 +20,7 @@ export type UsageHostSettingsModel = {
   update: (updates: UsageHostSettings) => Promise<void>
 }
 
-function pickUsageHostSettings(settings: Partial<GlobalSettings>): UsageHostSettings {
+function pickUsageHostSettings(settings: UsageHostSettings): UsageHostSettings {
   return {
     minimaxEndpoint: settings.minimaxEndpoint,
     minimaxGroupId: settings.minimaxGroupId,
@@ -48,7 +48,7 @@ export function useUsageHostSettings(
       return
     }
     let current = true
-    void callRuntimeRpc<{ settings: Partial<GlobalSettings> }>(
+    void callRuntimeRpc(
       { kind: 'environment', environmentId: ownerEnvironmentId },
       'settings.get',
       undefined,
@@ -81,7 +81,7 @@ export function useUsageHostSettings(
     settings: remote?.environmentId === ownerEnvironmentId ? remote.settings : null,
     update: async (updates) => {
       try {
-        const result = await callRuntimeRpc<{ settings: Partial<GlobalSettings> }>(
+        const result = await callRuntimeRpc(
           { kind: 'environment', environmentId: ownerEnvironmentId },
           'settings.update',
           updates,

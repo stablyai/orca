@@ -26,7 +26,7 @@ import {
   type RemotePathFlavor
 } from '../../ssh/remote-host/ssh-remote-platform'
 import { isSshSessionLimitError } from '../../ssh/connection/ssh-session-limit-error'
-import { relayGcClaimPath } from './remote-install-gc-claim'
+import { relayGcClaimPath } from './cleanup/remote-install-gc-claim'
 
 const INSTALL_COMPLETE_NAME = '.install-complete'
 const DEFAULT_REMOTE_HOST = getRemoteHostPlatform('linux-x64')
