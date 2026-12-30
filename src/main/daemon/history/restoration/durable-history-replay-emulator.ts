@@ -1,4 +1,5 @@
 import { HeadlessEmulator } from '../../emulation/headless-emulator'
+import { readHeadlessExtraSuspendState } from '../../emulation/headless-emulator-suspend-state'
 import { serializedRowBytes } from '../../emulation/reply-sized-snapshot'
 import { collectNormalBufferOscLinkRanges } from '../../emulation/headless-osc-link-ranges'
 import { NORMAL_BUFFER_SEAM } from './normal-buffer-seam'
@@ -16,15 +17,6 @@ export type NormalBufferHead = {
   continuesWrappedLine: boolean
   ansi: string
   oscLinks: TerminalOscLinkRange[]
-}
-
-function readNormalScrollRegion(terminal: object): { top: number; bottom: number } {
-  const { rows, _core: core } = terminal as {
-    rows: number
-    _core?: { buffers?: { normal?: { scrollTop?: number; scrollBottom?: number } } }
-  }
-  const { scrollTop: top = 0, scrollBottom: bottom = rows - 1 } = core?.buffers?.normal ?? {}
-  return { top, bottom }
 }
 
 export class DurableHistoryReplayEmulator extends HeadlessEmulator {
@@ -58,10 +50,11 @@ export class DurableHistoryReplayEmulator extends HeadlessEmulator {
     const { baseY, cursorX, cursorY } = this.terminal.buffer.normal
     const shownOnScreen = this.countShownNormalBufferRows() - baseY
     const start = shownOnScreen > 0 ? `\x1b[${shownOnScreen};1H\r\n` : '\x1b[H'
-    const { top, bottom } = readNormalScrollRegion(this.terminal)
-    if (!modes.originMode && top === 0 && bottom === rows - 1) {
+    const programRegion = readHeadlessExtraSuspendState(this.terminal).normalScrollRegion
+    if (!modes.originMode && !programRegion) {
       return `${start}${note}\r\n`
     }
+    const { top, bottom } = programRegion ?? { top: 0, bottom: rows - 1 }
     const noteRow = Math.min(Math.max(0, shownOnScreen), rows - 1)
     const offScreen = `\x1b[${rows};1H${'\n'.repeat(noteRow + 1)}`
     const region = `\x1b[${top + 1};${bottom + 1}r${modes.originMode ? '\x1b[?6h' : ''}`
