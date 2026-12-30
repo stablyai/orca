@@ -134,6 +134,7 @@ function LiveDrawer({ client, shown, binding }: LiveSetup) {
   return renderMobileTasksJiraConnectDrawer({
     ...actions,
     jiraConnectSupported: true,
+    setShowFilterSheet: () => {},
     showJiraConnect: shown.open,
     setShowJiraConnect: () => {
       shown.open = false

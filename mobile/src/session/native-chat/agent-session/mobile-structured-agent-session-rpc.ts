@@ -105,7 +105,7 @@ const TRACKED_AGENT_SESSION_READS = new Set([
   'agentSession.accountUsage'
 ])
 
-type AgentSessionCallOptions = { failWhenDisconnected?: boolean }
+type AgentSessionCallOptions = { failWhenDisconnected?: boolean; signal?: AbortSignal }
 
 export async function callAgentSession<Method extends TypedReplyMethod>(
   client: RpcClient,
@@ -130,7 +130,8 @@ export async function callAgentSession(
   const pending = client.sendRequest(method, params, {
     timeoutMs,
     budgetSpansConnect: true,
-    ...(options?.failWhenDisconnected ? { failWhenDisconnected: true } : {})
+    ...(options?.failWhenDisconnected ? { failWhenDisconnected: true } : {}),
+    ...(options?.signal ? { signal: options.signal } : {})
   })
   const response = await (TRACKED_AGENT_SESSION_READS.has(method)
     ? trackHostRequest(client, pending)

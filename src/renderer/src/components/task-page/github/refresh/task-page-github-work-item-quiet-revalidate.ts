@@ -52,7 +52,7 @@ export function getTaskPageQuietRevalidateBackoffAttempt(attempts: Iterable<numb
   return eligible.length === 0 ? 0 : Math.max(...eligible)
 }
 
-export function settleQuietSearchRevalidate(args: {
+function settleQuietSearchRevalidate(args: {
   queryKey: string
   networkItems: readonly GitHubWorkItem[]
   fetchStartedAtGeneration: number

@@ -1,15 +1,18 @@
 import type { ReactNode } from 'react'
 import { Text, View } from 'react-native'
 import { MobileSlider } from '../components/controls/MobileSlider'
+import { MobileMarkdown } from '../components/markdown/MobileMarkdown'
 import type { Translate } from '../i18n/mobile-i18n'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import {
   defaultNativeChatTextSettings,
   NATIVE_CHAT_TEXT_SIZE_MAX,
   NATIVE_CHAT_TEXT_SIZE_MIN,
+  nativeChatFontScale,
+  useNativeChatProseText,
   type NativeChatLineSpacing
 } from '../session/native-chat/preferences/native-chat-text-settings'
-import { spacing } from '../theme/mobile-theme'
+import { radii, spacing } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 
 export function nativeChatLineSpacingSegments(
@@ -46,6 +49,24 @@ export function StackedRow({
         {value !== undefined ? <Text style={styles.stackedValue}>{value}</Text> : null}
       </View>
       {children}
+    </View>
+  )
+}
+
+/** A real reply at the size, font and spacing being chosen; its height is fixed so the slider stays under the finger. */
+export function NativeChatTextPreview({ size }: { size: number }) {
+  const styles = useThemedStyles(stylesSheet)
+  const t = useMobileTranslation()
+  const prose = useNativeChatProseText(nativeChatFontScale(size))
+  return (
+    <View style={styles.preview} pointerEvents="none" testID="chat-text-preview">
+      <MobileMarkdown
+        content={t(
+          'settings.nativeChatText.sample',
+          'The test failed because it read the reply **too early**. It waits now.\n\n- All 42 tests pass\n- Check it with `pnpm test resume`'
+        )}
+        {...prose}
+      />
     </View>
   )
 }
@@ -89,6 +110,13 @@ export function NativeChatTextSizeSlider({
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({
+  preview: {
+    height: 184,
+    overflow: 'hidden',
+    borderRadius: radii.surface,
+    backgroundColor: colors.sheetGroup,
+    padding: spacing.lg
+  },
   stacked: {
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.sm,
