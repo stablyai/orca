@@ -1,6 +1,6 @@
-import type { SessionMemory } from '../../../../../../shared/diagnostics/process-stats-types'
-import { parsePaneKey as parseStablePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
-import { getWorktreePathBasenameFromId } from '../../../../../../shared/worktree/id'
+import type { SessionMemory } from '#shared/diagnostics/process-stats-types'
+import { parsePaneKey as parseStablePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { getWorktreePathBasenameFromId } from '#shared/worktree/id'
 import { translate } from '@/i18n/i18n'
 type RuntimePaneTitlesByTabId = Record<string, Record<number, string>>
 
@@ -22,7 +22,7 @@ export function daemonSessionLiveTitleTabId(
   const tab = index.tabsByIdByWorktree.get(resolvedWorktreeId)?.get(tabId)?.tab
   return tab && !tab.customTitle?.trim() ? tabId : undefined
 }
-import type { PtyListedSession as DaemonSession } from '../../../../../../shared/terminal/pty/lifecycle/pty-listed-session'
+import type { PtyListedSession as DaemonSession } from '#shared/terminal/pty/lifecycle/pty-listed-session'
 import type { ResourceSessionBindingIndex } from './resource-session-bindings'
 
 export function deriveWorktreeNameFromWorktreeId(worktreeId: string): string {

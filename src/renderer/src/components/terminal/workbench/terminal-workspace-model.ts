@@ -1,5 +1,5 @@
-import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
-import type { KeybindingContext } from '../../../../../shared/keybindings/types'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
+import type { KeybindingContext } from '#shared/keybindings/types'
 import { useAppStore } from '../../../store/index'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { isEditorTabContentType } from '@/store/slices/editor/tabs/editor-tab-content-type'
