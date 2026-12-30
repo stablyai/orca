@@ -190,7 +190,9 @@ function platformVariants(modules) {
       continue
     }
     const base = [plain, plain.replace(/x$/, ''), `${plain}x`].find((name) => modules.has(name))
-    variants.set(base, [...(variants.get(base) ?? []), file])
+    if (base) {
+      variants.set(base, [...(variants.get(base) ?? []), file])
+    }
   }
   return variants
 }
