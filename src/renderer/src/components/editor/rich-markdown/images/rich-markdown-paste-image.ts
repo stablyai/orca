@@ -5,10 +5,14 @@ import { useAppStore } from '@/store/index'
 import { requireRuntimeTargetForFileOwner } from '@/lib/files/access/file-owner-runtime-target'
 import { insertRichMarkdownImageFromPath } from './rich-markdown-image-insert'
 import { captureRichMarkdownImageInsertionTarget } from './rich-markdown-image-insertion-target'
-import { showRichMarkdownImageInsertionCanceled } from './rich-markdown-image-insertion-feedback'
 import { translate } from '@/i18n/i18n'
 import { clipboardEventHasRealText } from '@/lib/clipboard/clipboard-real-text'
 import { stripIpcInvokeWrapper } from '@/runtime/errors/ipc-invoke-wrapper'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
+import { convertImageBlobToPng } from '@/lib/clipboard/images/image-blob-png'
+import { holdBrowserAttachmentFiles } from '@/lib/files/drop/browser-attachment-files'
+import { agentSessionPastedImageName } from '#shared/agent-session/agent-session-attachments'
+import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
 
 export type RichMarkdownImagePasteArgs = {
   editor: Editor | null
@@ -23,9 +27,11 @@ export function clipboardHasImage(event: ClipboardEvent): boolean {
   if (!data) {
     return false
   }
-  return Array.from(data.items).some(
-    (item) => item.kind === 'file' && item.type.startsWith('image/')
-  )
+  return Array.from(data.items).some(isImageItem)
+}
+
+function isImageItem(item: DataTransferItem): boolean {
+  return item.kind === 'file' && item.type.startsWith('image/')
 }
 
 export function handleRichMarkdownImagePaste({
@@ -46,13 +52,17 @@ export function handleRichMarkdownImagePaste({
     return true
   }
 
-  void saveClipboardImageForMarkdownPaste(worktreeId, runtimeEnvironmentId)
+  // The event's items are gone after this turn, so the picture is taken from it now.
+  const image = Array.from(event.clipboardData?.items ?? [])
+    .find(isImageItem)
+    ?.getAsFile()
+  const saved =
+    image && isWebClientLocation()
+      ? holdPastedImage(image)
+      : saveClipboardImageForMarkdownPaste(worktreeId, runtimeEnvironmentId)
+  void saved
     .then((sourcePath) => {
       if (!sourcePath) {
-        return
-      }
-      if (!target.getRange()) {
-        showRichMarkdownImageInsertionCanceled()
         return
       }
       return insertRichMarkdownImageFromPath({
@@ -78,6 +88,13 @@ export function handleRichMarkdownImagePaste({
     .finally(target.dispose)
 
   return true
+}
+
+/** A browser tab has no temp folder; the note's own import uploads the held picture. */
+async function holdPastedImage(image: File): Promise<string> {
+  const png = await convertImageBlobToPng(image, { downscaleToFit: true })
+  const name = agentSessionPastedImageName(Date.now(), createNonSecureContextUuid())
+  return holdBrowserAttachmentFiles([new File([png], name, { type: 'image/png' })])[0]
 }
 
 async function saveClipboardImageForMarkdownPaste(

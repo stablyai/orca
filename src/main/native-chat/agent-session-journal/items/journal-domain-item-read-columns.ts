@@ -1,6 +1,9 @@
 import { isRootAgentJournalItem } from '#shared/agent-session/journal/agent-session-journal-producer'
 import { isStructuredAgentSessionCommandEntry } from '#shared/agent-session/requests/structured-agent-session-command-entry'
-import { readWholeAgentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import {
+  failureRefusesLogin,
+  readWholeAgentSessionFailureFact
+} from '#shared/agent-session/failures/agent-session-failure'
 import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import { isAgentSessionContextClear } from '#shared/agent-session/conversation-context/agent-session-context-clear'
 import { currentAgentSessionThreadGoalSourceBySequence } from '#shared/agent-session/thread-goals/agent-session-thread-goal'
@@ -76,8 +79,7 @@ export function journalDomainItemReadColumns(
         !isStructuredAgentSessionCommandEntry(body)
     ),
     Number(
-      body.kind === 'status' &&
-        readWholeAgentSessionFailureFact(body.failure)?.kind === 'notSignedIn'
+      body.kind === 'status' && failureRefusesLogin(readWholeAgentSessionFailureFact(body.failure))
     )
   ]
 }

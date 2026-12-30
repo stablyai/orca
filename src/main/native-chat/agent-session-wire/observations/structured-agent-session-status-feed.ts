@@ -1,3 +1,4 @@
+import type { ChildWorkFilter } from './structured-agent-session-open-child-work'
 import { StructuredAgentSessionAcceptedSends } from './structured-agent-session-accepted-sends'
 import type { AgentSessionStatusSummary } from '../../../../shared/agent-session/agent-session-wire'
 import { createSavedStructuredStatusGroup } from './structured-agent-session-saved-status'
@@ -316,7 +317,7 @@ export class StructuredAgentSessionStatusFeed {
   }
   readChildWork = (sessionId: string): AgentChildWorkView[] | undefined =>
     this.readChildSafe(sessionId, () => this.ownership.readChildWork(sessionId), undefined)
-  childWorkOpen = (sessionId: string, filter?: 'non-agent'): boolean =>
+  childWorkOpen = (sessionId: string, filter?: ChildWorkFilter): boolean =>
     this.ownership.childWorkOpen(sessionId, filter)
   captureChildWorkStops = (sessionId: string, handleIds: readonly string[]) =>
     this.ownership.captureChildWorkStops(sessionId, handleIds)
