@@ -29,6 +29,7 @@ export const emptyOutbox = {
   disconnected: () => undefined,
   repliesFilled: () => undefined
 }
+export const noPresses = { pressed: async () => ({}), forget: () => undefined }
 /** For an Orca in which nobody writes. */
 export const noConversations = {
   bot: () => undefined,
@@ -108,6 +109,9 @@ export class FakePlugin {
     this.listeners.forEach((listener) => listener({ contentPacksChanged: false }))
   }
 
+  mentions = false
+  onHistory: PluginChatConnection['history'] = async () => ({ kind: 'unknown' })
+
   private newProcess(): PluginWorkerChatHandle {
     return {
       apps: ['my-app'],
@@ -131,7 +135,7 @@ export class FakePlugin {
       me,
       server: 'chat.example.com',
       can,
-      limits: { text: { max: 4000, countIn: 'characters' } },
+      limits: { text: { max: 4000, countIn: 'characters', mentions: this.mentions } },
       start: () => {
         this.started += 1
         entry.started = me.id
@@ -149,6 +153,7 @@ export class FakePlugin {
         return this.onChange()
       },
       download: async () => ({ kind: 'unknown' }),
+      history: async (...asked) => this.onHistory(...asked),
       busy: async ({ message }, on) => {
         this.changes.push(['busy', message, String(on)])
         return this.onChange()
@@ -232,6 +237,7 @@ class ChatAppTestWorld {
       listAccounts: async () => undefined,
       inbox: emptyInbox,
       outbox: emptyOutbox,
+      presses: noPresses,
       clearPluginData: (pluginKey, account) => {
         if (this.clearFails) {
           throw new Error('disk is full')

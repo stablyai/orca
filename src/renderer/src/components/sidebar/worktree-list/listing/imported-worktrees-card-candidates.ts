@@ -88,7 +88,7 @@ export function buildImportedWorktreesCardCandidates(args: {
       continue
     }
     const hiddenWorktrees = getHiddenImportedWorktrees(
-      detectedWorktreesForNotice(args.detectedWorktreesByRepo[repo.id], repo, args.allRepos)
+      detectedWorktreesForNotice(args.detectedWorktreesByRepo, repo, args.allRepos)
     )
     if (hiddenWorktrees.length > 0) {
       candidates.set(repoKey, { repo, hiddenWorktrees })

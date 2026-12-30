@@ -171,9 +171,7 @@ declare module 'orca/chat' {
     ): Promise<Result> // never, too-long: it has more than maxBytes
   }
 
-  // Orca does not call the parts below yet.
-
-  // Files out.
+  // Files out. Each comes in a post of its own, with an empty text.
 
   export interface Limits {
     files?: { maxBytes: number }
@@ -182,11 +180,50 @@ declare module 'orca/chat' {
     files?: { name: string; path: string }[]
   }
 
-  // Buttons and forms.
+  // Tables, headings and tags.
+
+  export interface TextLimits {
+    rich?: ('tables' | 'headings')[] // what the app can show besides the simple text
+    // Without it the names in a text ring nobody, and no `tags` come.
+    mentions?: true
+  }
+  // Where a text names a person. Counted like a JavaScript string (UTF-16), as Telegram does it:
+  // text.slice(offset, offset + length) is '@Maya Lind'. In a post, put in the tag of your app
+  // before you change anything else, the last one first. All other text is plain words.
+  export interface Tag {
+    offset: number
+    length: number
+    person: string // the id
+  }
+  export interface Outgoing {
+    tags?: Tag[] // in order; only people whom Orca knows from this chat
+  }
+  export interface Incoming {
+    tags?: Tag[] // only what the app itself calls a tag, never one read out of the text
+  }
+
+  // Earlier messages. Orca asks when the bot is named in a group, and goes on without after 2 seconds.
+
+  export interface Connection {
+    history?(
+      // before: a message id. Orca leaves out what is not of exactly this chat and thread; without a
+      // thread, what is in one.
+      from: { chat: string; thread?: string; before?: string },
+      limit: number,
+      signal: AbortSignal
+    ): Promise<Result<{ messages: Incoming[] }>> // the last ones, oldest first, also those of the bot
+  }
+
+  // Buttons: for a choice, to allow or deny something, and to stop the work. With more of them than
+  // `max` a choice is answered by typing, and an approval in Orca.
+  // This part may change: no app that wants its answer within seconds has used it yet.
 
   export interface Limits {
-    buttons?: { max: number; forms?: number }
-  } // forms: most questions
+    buttons?: ButtonLimits
+  }
+  export interface ButtonLimits {
+    max: number
+  }
   export interface Outgoing {
     buttons?: Button[]
   }
@@ -195,23 +232,40 @@ declare module 'orca/chat' {
   } // left out: they stay; empty: they go
   export interface Button {
     id: string // at most 40 plain characters; give it back unchanged
-    label: string
+    label: string // a long one also stands in the text of the post
     style?: 'good' | 'bad' // for example Allow and Deny
-    form?: true // pressing it brings a form
   }
 
   export interface Chat {
-    pressed?(press: Press): Promise<{
-      note?: string // only for this person
-      post?: Change // the new look of the post
-      form?: Question[] // show it now
-    }>
+    // Answers within 2 seconds. Apply all of it at once: some apps allow it only now. If it rejects,
+    // tell the person to try again, and never show it as a yes.
+    pressed?(press: Press): Promise<PressAnswer>
   }
   export interface Press {
     id: string // of this press, so that a repeated one counts once
     at: MessageAt // the post with the button
     button: string
     sender: Person
+  }
+  export interface PressAnswer {
+    note?: string // only for this person
+    post?: Partial<Change> // the new look of the post; without a text it keeps its own
+  }
+
+  // Orca does not call the parts below yet.
+
+  // Forms: several questions at once.
+
+  export interface ButtonLimits {
+    forms?: number // most questions
+  }
+  export interface Button {
+    form?: true // pressing it brings a form
+  }
+  export interface PressAnswer {
+    form?: Question[] // show it now
+  }
+  export interface Press {
     answers?: { question: string; picked?: string[]; typed?: string }[] // when a form is sent
   }
 
@@ -221,13 +275,6 @@ declare module 'orca/chat' {
     options?: { id: string; label: string; detail?: string }[]
     several?: true // more than one may be picked
     typed?: true // own words are allowed
-  }
-
-  // Tables, headings and tags.
-
-  export interface TextLimits {
-    rich?: ('tables' | 'headings')[] // what the app can show besides the simple text
-    mentions?: true // [@Maya](person:u123) in the text tags Maya
   }
 
   // A note for one person in a group.
@@ -257,16 +304,6 @@ declare module 'orca/chat' {
 
   export interface Incoming {
     forwarded?: Quote[]
-  }
-
-  // Earlier messages.
-
-  export interface Connection {
-    history?(
-      from: { chat: string; thread?: string; before?: string }, // before: a message id
-      limit: number,
-      signal: AbortSignal
-    ): Promise<Result<{ messages: Incoming[] }>> // oldest first
   }
 
   // A person edits or deletes a message.

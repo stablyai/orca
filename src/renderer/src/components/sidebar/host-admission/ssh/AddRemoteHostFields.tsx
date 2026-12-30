@@ -11,6 +11,7 @@ import {
   translateHostAccessLinkError,
   translateRemotePairingEndpointKind
 } from '@/lib/remote-pairing/remote-pairing-copy'
+import { cleanPastedPairingCode } from '#shared/remote-runtime/pairing/pasted-pairing-code'
 import type { ParseHostAccessLinkResult } from '../../../../../../shared/remote-runtime/pairing/remote-pairing-address'
 import {
   applySshHostInput,
@@ -259,7 +260,7 @@ export function RemoteServerFields({
           aria-describedby={pairingCodeDescriptionId}
           value={pairingCode}
           disabled={disabled}
-          onChange={(event) => onPairingCodeChange(event.target.value)}
+          onChange={(event) => onPairingCodeChange(cleanPastedPairingCode(event.target.value))}
           placeholder={t(
             'auto.components.sidebar.AddRemoteHostDialog.pairingCodePlaceholder',
             'orca://pair?code=...'
