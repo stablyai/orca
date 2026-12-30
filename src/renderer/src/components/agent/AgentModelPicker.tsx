@@ -217,7 +217,8 @@ export function AgentModelPicker({
   const highlight = usePickerHighlight(
     rows.flatMap((row) => (row.disabled ? [] : [row.key])),
     rows.find((row) => row.current)?.key,
-    query.trim()
+    query.trim(),
+    (key) => rows.some((row) => row.key === key && row.toggles && !row.setup)
   )
   const [cardSide, setCardSide] = useState<'left' | 'right'>('right')
   const shown = agentModelCardRow(rows, highlight, beside)

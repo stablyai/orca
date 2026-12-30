@@ -74,7 +74,10 @@ export function useAgentModelRail({
     const scrollTop = list.current?.scrollTop ?? 0
     const box = root.current?.getBoundingClientRect()
     const room = box ? (side === 'left' ? box.left : window.innerWidth - box.right) : 0
-    const next = room >= RAIL_ROOM_PX && (held.current || scrollTop > (out ? IN_PX : OUT_PX))
+    const next =
+      jumps.length > 1 &&
+      room >= RAIL_ROOM_PX &&
+      (held.current || scrollTop > (out ? IN_PX : OUT_PX))
     const inView = starts.current.findLastIndex((start) => scrollTop >= start - 6)
     setOut(next)
     if (next) {
@@ -89,7 +92,15 @@ export function useAgentModelRail({
     }
   })
 
-  useEffect(measure, [jumps, side, measure])
+  useEffect(() => {
+    // A search takes the rail away without the pointer leaving it.
+    if (jumps.length < 2) {
+      clearTimeout(leaving.current)
+      held.current = false
+      jumpedTo.current = undefined
+    }
+    measure()
+  }, [jumps, side, measure])
   useEffect(() => {
     const scroller = list.current
     const picker = root.current

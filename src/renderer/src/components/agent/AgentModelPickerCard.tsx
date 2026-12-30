@@ -25,7 +25,7 @@ export function agentModelCardRow(
   const lit = rows.find((row) => row.key === highlight.lit)
   // A row that only shows more rows sets nothing, so the card stays on the one before it.
   return lit?.toggles && !lit.setup
-    ? (rows.find((row) => row.key === highlight.before && (!row.toggles || row.setup)) ?? picked)
+    ? (rows.find((row) => row.key === highlight.before) ?? picked)
     : lit
 }
 

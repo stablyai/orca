@@ -14,7 +14,9 @@ export const movesHighlight = (event: Pick<KeyboardEvent, 'key' | 'ctrlKey'>): b
 export function usePickerHighlight(
   keys: readonly string[],
   start: string | undefined,
-  query: string
+  query: string,
+  /** Rows `before` leaves out, as they set nothing. */
+  passes: (key: string) => boolean
 ) {
   const [moved, setMoved] = useState<string>()
   const [before, setBefore] = useState<string>()
@@ -35,14 +37,14 @@ export function usePickerHighlight(
   const lit = moved !== undefined && keys.includes(moved) ? moved : fallback
   const shown = lit && keys.includes(lit) ? lit : undefined
   const move = (next: string | undefined): void => {
-    if (next !== shown) {
+    if (shown !== undefined && next !== shown && !passes(shown)) {
       setBefore(shown)
     }
     setMoved(next)
   }
   return {
     lit: shown,
-    /** The row lit before this one. */
+    /** The last other row lit that sets something. */
     before,
     move,
     command: {
