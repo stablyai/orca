@@ -8,6 +8,7 @@ keywords:
   - orchestration skill
   - Orca Computer Use skill
   - orca-linear skill
+  - orca-jira skill
   - orca-emulator skill
   - orca-emulator-android skill
   - orca-plugin-authoring skill
@@ -27,6 +28,7 @@ Use `npx skills add` with the public Orca repo and the skill name. Default agent
 | [`orchestration`](#orchestration)                   | `npx skills add https://github.com/stablyai/orca --skill orchestration --global`          | Multi-agent Runs, tasks, supervised workers, messages, gates. |
 | [`orca-computer-use`](#orca-computer-use)           | `npx skills add https://github.com/stablyai/orca --skill orca-computer-use --global`      | Desktop apps via accessibility trees and safe UI actions.     |
 | [`orca-linear`](#orca-linear)                       | `npx skills add https://github.com/stablyai/orca --skill orca-linear --global`            | Linear ticket read/write through `orca linear`.               |
+| [`orca-jira`](#orca-jira)                           | `npx skills add https://github.com/stablyai/orca --skill orca-jira --global`              | Jira issue search and updates through `orca jira`.            |
 | [`orca-emulator`](#orca-emulator)                   | `npx skills add https://github.com/stablyai/orca --skill orca-emulator --global`          | iOS Simulator control.                                        |
 | [`orca-emulator-android`](#orca-emulator-android)   | `npx skills add https://github.com/stablyai/orca --skill orca-emulator-android --global`  | Android emulator/device via adb.                              |
 | [`orca-per-workspace-env`](#orca-per-workspace-env) | `npx skills add https://github.com/stablyai/orca --skill orca-per-workspace-env --global` | Per-workspace environment recipes (`orca.yaml`).              |
@@ -136,6 +138,14 @@ npx skills add https://github.com/stablyai/orca --skill orca-linear --global
 ```
 
 Agents should load `orca skills get orca-linear` before mutating tickets. Covers `issue --full`, `save-issue`, `list-issues`, relations, completion attach+comment flow, and untrusted-ticket rules. Existing `linear-tickets` installs still resolve. See [CLI reference → Linear](/docs/cli/reference#linear).
+
+## orca-jira
+
+```bash
+npx skills add https://github.com/stablyai/orca --skill orca-jira --global
+```
+
+Use `orca skills get orca-jira` to load the guide for your installed CLI. It covers searching for issues with JQL, reading linked issues and updating their status. To work from the sidebar, see the [Jira items drawer](/docs/review/jira).
 
 ## orca-emulator
 
