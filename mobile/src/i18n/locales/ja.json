@@ -2441,6 +2441,10 @@
       "tryAgain": "再試行",
       "home": "ホーム"
     },
+    "rowBoundary": {
+      "item": "この項目を表示できません",
+      "message": "このメッセージを表示できません"
+    },
     "pullDownMenu": {
       "close": "メニューを閉じる"
     },

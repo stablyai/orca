@@ -2371,6 +2371,10 @@
       "tryAgain": "再試一次",
       "home": "首頁"
     },
+    "rowBoundary": {
+      "item": "無法顯示此項目",
+      "message": "無法顯示這則訊息"
+    },
     "pullDownMenu": {
       "close": "關閉選單"
     },

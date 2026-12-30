@@ -2375,6 +2375,10 @@
       "tryAgain": "Tekrar dene",
       "home": "Ana sayfa"
     },
+    "rowBoundary": {
+      "item": "Bu öğe gösterilemiyor",
+      "message": "Bu mesaj gösterilemiyor"
+    },
     "svgPreview": {
       "drawFailed": "Bu SVG çizilemiyor",
       "label": "{{title}} çizimi",

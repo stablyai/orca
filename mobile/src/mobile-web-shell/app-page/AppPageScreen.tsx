@@ -6,12 +6,15 @@ import {
   type OrcaMobileWebShellViewHandle
 } from '../../../modules/orca-mobile-web-shell/src/index'
 import { parseMobileWebShellLoadState } from '../../../modules/orca-mobile-web-shell/src/load-state'
+import { NATIVE_APP_LOG_ID } from '../../diagnostics/native-render-log'
 import { useMobileUiLocale } from '../../i18n/use-mobile-translation'
 import { useKeyboardOcclusion } from '../../platform/keyboard/keyboard-occlusion'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
 import { useRpcClientContext } from '../../transport/connection/client-context'
 import { tagComputerFrame } from '../bridge/app-page/computer-frames'
+import { recordShellLifecycleLine } from '../diagnostics/shell-lifecycle-line-recorder'
+import { pageFaultLine } from '../diagnostics/shell-lifecycle-log'
 import { createBridgeHost } from '../host-bridge/bridge-host'
 import { playPageHaptic } from '../native-capabilities/page-haptics'
 import { usePageFoldDivision } from '../page-geometry/page-fold-division'
@@ -192,7 +195,10 @@ export function AppPageScreen({
       },
       onExternalLink: openUrl,
       onHaptic: playPageHaptic,
-      onPageFault: (error) => recovery.onFault(error.message),
+      onPageFault: (error, { contained }) =>
+        contained
+          ? recordShellLifecycleLine(NATIVE_APP_LOG_ID, pageFaultLine(error, contained))
+          : recovery.onFault(error.message),
       onPageReady: () => {},
       onPagePainted: () => {
         recovery.onPainted()

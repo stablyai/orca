@@ -2017,6 +2017,10 @@
       "tryAgain": "Try again",
       "home": "Home"
     },
+    "rowBoundary": {
+      "item": "Can’t show this item",
+      "message": "Can’t show this message"
+    },
     "pullDownMenu": {
       "close": "Close menu"
     },

@@ -2447,6 +2447,10 @@
       "tryAgain": "Erneut versuchen",
       "home": "Startseite"
     },
+    "rowBoundary": {
+      "item": "Dieser Eintrag kann nicht angezeigt werden",
+      "message": "Diese Nachricht kann nicht angezeigt werden"
+    },
     "pullDownMenu": {
       "close": "Menü schließen"
     },

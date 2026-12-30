@@ -76,6 +76,7 @@ import {
 } from '../src/mobile-web-shell/bridge/page-lifecycle/page-ios-too-old'
 import { preloadBootRoutes } from '../src/navigation/boot-route-preload'
 import { publishExternalLinkOpener } from '../src/platform/external-links/external-link.web'
+import { publishContainedFaultReporter } from '../src/diagnostics/contained-fault'
 import { publishHapticsNotifier } from '../src/platform/haptics/haptics.web'
 import { hostOs } from '../src/platform/host-os.web'
 import { startBlurringOnKeyboardClose } from '../src/platform/keyboard/keyboard-close-blur.web'
@@ -286,6 +287,9 @@ bootstrapShellPage({
       bridgeExternalLinkMaxChars((grant) => session.grants.native.includes(grant))
     )
     publishHapticsNotifier((kind) => client.notifyHaptics(kind))
+    publishContainedFaultReporter((error, componentStack) => {
+      client.notifyPageFault(error, componentStack, true)
+    })
     const canReturnConnectorLinks = session.grants.native.includes(BRIDGE_CONNECTOR_RETURN_GRANT)
     publishConnectorReturnReach(canReturnConnectorLinks)
     if (canReturnConnectorLinks) {

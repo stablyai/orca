@@ -2371,6 +2371,10 @@
       "tryAgain": "重试",
       "home": "首页"
     },
+    "rowBoundary": {
+      "item": "无法显示此项目",
+      "message": "无法显示这条消息"
+    },
     "pullDownMenu": {
       "close": "关闭菜单"
     },
