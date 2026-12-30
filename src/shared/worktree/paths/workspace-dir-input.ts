@@ -5,7 +5,7 @@ import { withoutPastedWindowsPathWrapping } from '../../file-access/typed-wsl-ho
 export function normalizeWorkspaceDirInput(value: string, isWindowsHost: boolean): string {
   const start = value.trimStart()
   // Explorer's "Copy as path" adds quotes; kept, they make a folder name inside each repo.
-  if (isWindowsHost && /^"[^"]*"\s*$/.test(start)) {
+  if (isWindowsHost && /^"[^"]*[^"\s]"\s*$/.test(start)) {
     return withoutPastedWindowsPathWrapping(value)
   }
   // Trailing characters and plain relative names stay byte-exact: they can be part of a real folder name.
