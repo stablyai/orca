@@ -28748,7 +28748,6 @@
       "adcTitle": "gcloud 자격 증명",
       "environment": "환경 변수",
       "googleLogin": "Google 로그인",
-      "expired": "만료됨",
       "expiredUnused": "{{date}}에 만료됨 · 저장되지 않음",
       "expiredOn": "{{date}}에 만료됨",
       "signInAgain": "다시 로그인",
@@ -28994,7 +28993,10 @@
     "automaticSwitch": {
       "saveFailed": "계정 자동 전환 설정을 저장하지 못했습니다",
       "title": "계정 자동 전환",
-      "codexSystemDefaultNote": "자동 전환은 Orca에 저장된 계정으로만 이루어집니다."
+      "codexSystemDefaultNote": "자동 전환은 Orca에 저장된 계정으로만 이루어집니다.",
+      "offForOne": "{{value0}}에서 꺼짐",
+      "offForTwo": "{{value0}} 및 {{value1}}에서 꺼짐",
+      "offForMany": "공급자 {{value0}}개에서 꺼짐"
     },
     "pause": {
       "badge": "일시 중지됨",
