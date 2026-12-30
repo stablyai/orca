@@ -281,6 +281,34 @@ describe.skipIf(process.platform === 'win32')(
       expect(existsSync(join(sharedKeyRoot, 'etc/apt/sources.list.d/orca-ide.sources'))).toBe(false)
       expect(existsSync(sharedKey)).toBe(true)
 
+      // Custom mirror reusing our keyring path with an admin key must preserve ADMIN-KEY and skip registration.
+      const customMirrorRoot = createRepoTestRoot('deb')
+      mkdirSync(join(customMirrorRoot, 'etc/apt/sources.list.d'), { recursive: true })
+      mkdirSync(join(customMirrorRoot, 'usr/share/keyrings'), { recursive: true })
+      const customMirrorKey = join(customMirrorRoot, 'usr/share/keyrings/orca-ide.gpg')
+      writeFileSync(customMirrorKey, 'ADMIN-KEY')
+      writeFileSync(
+        join(customMirrorRoot, 'etc/apt/sources.list.d/custom.list'),
+        `deb [signed-by=${customMirrorKey}] https://mirror.example/apt stable main\n`
+      )
+      execRelocated(scriptSource, 'after-install.sh', customMirrorRoot, ['configure'])
+      expect(readFileSync(customMirrorKey, 'utf8')).toBe('ADMIN-KEY')
+      expect(existsSync(join(customMirrorRoot, 'etc/apt/sources.list.d/orca-ide.sources'))).toBe(
+        false
+      )
+
+      // Existing unmanaged keyring with differing bytes (even without a source file) must be preserved.
+      const unmanagedKeyRoot = createRepoTestRoot('deb')
+      mkdirSync(join(unmanagedKeyRoot, 'etc/apt/sources.list.d'), { recursive: true })
+      mkdirSync(join(unmanagedKeyRoot, 'usr/share/keyrings'), { recursive: true })
+      const unmanagedKey = join(unmanagedKeyRoot, 'usr/share/keyrings/orca-ide.gpg')
+      writeFileSync(unmanagedKey, 'ADMIN-KEY')
+      execRelocated(scriptSource, 'after-install.sh', unmanagedKeyRoot, ['configure'])
+      expect(readFileSync(unmanagedKey, 'utf8')).toBe('ADMIN-KEY')
+      expect(existsSync(join(unmanagedKeyRoot, 'etc/apt/sources.list.d/orca-ide.sources'))).toBe(
+        false
+      )
+
       const symRoot = createRepoTestRoot('deb')
       mkdirSync(join(symRoot, 'etc/apt/sources.list.d'), { recursive: true })
       mkdirSync(join(symRoot, 'usr/share/keyrings'), { recursive: true })
@@ -363,6 +391,21 @@ describe.skipIf(process.platform === 'win32')(
       expect(existsSync(zyppRepo)).toBe(false)
       expect(existsSync(unmanagedYumRepo)).toBe(true)
       expect(existsSync(join(dualRoot, 'etc/pki/rpm-gpg/RPM-GPG-KEY-orca-ide'))).toBe(false)
+
+      // Commented custom yum repo + ADMIN-KEY must prevent zypper install from creating zypp repo or overwriting key.
+      const crossDirRpmRoot = createRepoTestRoot('rpm', { withZypper: true })
+      mkdirSync(join(crossDirRpmRoot, 'etc/yum.repos.d'), { recursive: true })
+      mkdirSync(join(crossDirRpmRoot, 'etc/zypp/repos.d'), { recursive: true })
+      mkdirSync(join(crossDirRpmRoot, 'etc/pki/rpm-gpg'), { recursive: true })
+      const crossDirKey = join(crossDirRpmRoot, 'etc/pki/rpm-gpg/RPM-GPG-KEY-orca-ide')
+      writeFileSync(crossDirKey, 'ADMIN-KEY')
+      writeFileSync(
+        join(crossDirRpmRoot, 'etc/yum.repos.d/custom.repo'),
+        `[orca-custom]\n# baseurl=https://downloads.orca.dev/rpm/stable\ngpgkey=file://${crossDirKey}\n`
+      )
+      execRelocated(scriptSource, 'after-install.sh', crossDirRpmRoot, ['1'])
+      expect(existsSync(join(crossDirRpmRoot, 'etc/zypp/repos.d/orca-ide.repo'))).toBe(false)
+      expect(readFileSync(crossDirKey, 'utf8')).toBe('ADMIN-KEY')
 
       // Symlinked /etc/zypp ancestor must be refused during erase even if repos.d beneath it is real.
       const symAncestorRoot = createRepoTestRoot('rpm', { withZypper: true })

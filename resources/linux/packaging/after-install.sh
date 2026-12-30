@@ -153,11 +153,13 @@ safe_install_file() {
 has_existing_apt_source() {
   local source_parts="$1"
   local sources_list="$2"
+  local keyring="$3"
   local src_file
   for src_file in "${source_parts}"*.list "${source_parts}"*.sources "$sources_list"; do
     [ -f "$src_file" ] || continue
-    # Match active and commented declarations so upgrades never override an admin's disabled custom source.
-    if grep -Eiq '(^|[[:space:]:=#])https?://downloads\.orca\.dev/apt(/|[[:space:]]|$)' "$src_file" 2>/dev/null; then
+    # Match active and commented declarations or shared keyring references so installs never override an admin's setup.
+    if grep -Eiq '(^|[[:space:]:=#])https?://downloads\.orca\.dev/apt(/|[[:space:]]|$)' "$src_file" 2>/dev/null ||
+      grep -Fq "$keyring" "$src_file" 2>/dev/null; then
       return 0
     fi
   done
@@ -165,16 +167,29 @@ has_existing_apt_source() {
 }
 
 has_existing_rpm_repo() {
-  local repo_dir="$1"
+  local keyring="$1"
   local repo_file
-  for repo_file in "$repo_dir"/*.repo; do
+  for repo_file in /etc/yum.repos.d/*.repo /etc/zypp/repos.d/*.repo; do
     [ -f "$repo_file" ] || continue
-    # Match active and commented declarations so upgrades never override an admin's disabled custom repo.
-    if grep -Eiq '(^|[[:space:]=,#;])https?://downloads\.orca\.dev/rpm(/|[[:space:]]|$)' "$repo_file" 2>/dev/null; then
+    # Match active and commented declarations or shared keyring references across both RPM repo dirs.
+    if grep -Eiq '(^|[[:space:]=,#;])https?://downloads\.orca\.dev/rpm(/|[[:space:]]|$)' "$repo_file" 2>/dev/null ||
+      grep -Fq "$keyring" "$repo_file" 2>/dev/null; then
       return 0
     fi
   done
   return 1
+}
+
+has_conflicting_existing_key() {
+  local key_src="$1"
+  local key_dest="$2"
+  if [ ! -e "$key_dest" ] && [ ! -L "$key_dest" ]; then
+    return 1
+  fi
+  if [ ! -f "$key_dest" ] || [ -L "$key_dest" ]; then
+    return 0
+  fi
+  ! cmp -s "$key_src" "$key_dest" 2>/dev/null
 }
 
 register_deb_repo() {
@@ -202,23 +217,28 @@ register_deb_repo() {
   local sources_file="${apt_source_parts}orca-ide.sources"
   local legacy_list="${apt_source_parts}orca-ide.list"
 
+  local keyring="/usr/share/keyrings/orca-ide.gpg"
+
   is_trusted_dir "$source_dir" || return 0
 
   if [ -e "$sources_file" ] || [ -L "$sources_file" ]; then
     # Refresh the keyring on upgrades only when the repo file is Orca-managed.
     if is_managed_repo_file "$sources_file"; then
-      safe_install_file "$key_src" "/usr/share/keyrings/orca-ide.gpg" || true
+      safe_install_file "$key_src" "$keyring" || true
     fi
     return 0
   fi
   if [ -e "$legacy_list" ] || [ -L "$legacy_list" ]; then
     return 0
   fi
-  if has_existing_apt_source "$apt_source_parts" "$apt_sources_list"; then
+  if has_existing_apt_source "$apt_source_parts" "$apt_sources_list" "$keyring"; then
+    return 0
+  fi
+  if has_conflicting_existing_key "$key_src" "$keyring"; then
     return 0
   fi
 
-  safe_install_file "$key_src" "/usr/share/keyrings/orca-ide.gpg" || return 0
+  safe_install_file "$key_src" "$keyring" || return 0
 
   local deb_arch=""
   if command -v dpkg >/dev/null 2>&1; then
@@ -273,19 +293,32 @@ register_rpm_repo() {
   is_trusted_dir "$repo_dir" || return 0
 
   local repo_file="$repo_dir/orca-ide.repo"
+  local keyring="/etc/pki/rpm-gpg/RPM-GPG-KEY-orca-ide"
   if [ -e "$repo_file" ] || [ -L "$repo_file" ]; then
     # Refresh the keyring on upgrades only when the repo file is Orca-managed.
     if is_managed_repo_file "$repo_file"; then
-      safe_install_file "$key_src" "/etc/pki/rpm-gpg/RPM-GPG-KEY-orca-ide" || true
+      safe_install_file "$key_src" "$keyring" || true
     fi
     return 0
   fi
 
-  if has_existing_rpm_repo "$repo_dir"; then
+  local other_repo_dir="/etc/yum.repos.d"
+  if [ "$rpm_mgr" = "yum" ]; then
+    other_repo_dir="/etc/zypp/repos.d"
+  fi
+  if is_trusted_dir "$other_repo_dir" && is_managed_repo_file "$other_repo_dir/orca-ide.repo"; then
+    safe_install_file "$key_src" "$keyring" || true
     return 0
   fi
 
-  safe_install_file "$key_src" "/etc/pki/rpm-gpg/RPM-GPG-KEY-orca-ide" || return 0
+  if has_existing_rpm_repo "$keyring"; then
+    return 0
+  fi
+  if has_conflicting_existing_key "$key_src" "$keyring"; then
+    return 0
+  fi
+
+  safe_install_file "$key_src" "$keyring" || return 0
 
   if [ "$rpm_mgr" = "zypp" ]; then
     {

@@ -129,6 +129,8 @@ Components: contrib
     expect(
       hasActiveAptListOrcaRepo('deb https://downloads.orca.dev/apt/ stable contrib main\n')
     ).toBe(true)
+    expect(hasActiveAptListOrcaRepo('deb HTTPS://DOWNLOADS.ORCA.DEV/apt stable main\n')).toBe(true)
+    expect(hasActiveAptListOrcaRepo('deb https://downloads.orca.dev/APT stable main\n')).toBe(false)
     expect(hasActiveAptListOrcaRepo('deb https://downloads.orca.dev/apt testing main\n')).toBe(
       false
     )
@@ -165,6 +167,20 @@ gpgcheck=1
 baseurl=https://downloads.orca.dev/rpm/stable/
 `)
     ).toBe(true)
+
+    expect(
+      hasActiveRpmOrcaRepo(`
+[orca-ide]
+baseurl=HTTPS://DOWNLOADS.ORCA.DEV/rpm/stable
+`)
+    ).toBe(true)
+
+    expect(
+      hasActiveRpmOrcaRepo(`
+[orca-ide]
+baseurl=https://downloads.orca.dev/rpm/STABLE
+`)
+    ).toBe(false)
 
     expect(
       hasActiveRpmOrcaRepo(`

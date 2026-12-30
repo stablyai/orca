@@ -7,8 +7,20 @@ const MAX_REPO_FILE_BYTES = 64 * 1024
 const MAX_DIR_ENTRIES = 128
 const OPEN_FLAGS =
   fsConstants.O_RDONLY | (fsConstants.O_NONBLOCK ?? 0) | (fsConstants.O_NOFOLLOW ?? 0)
-const APT_REPO_URI_RE = /^https:\/\/downloads\.orca\.dev\/apt\/?$/i
-const RPM_REPO_URI_RE = /^https:\/\/downloads\.orca\.dev\/rpm\/stable\/?$/i
+const REPO_URI_PARTS_RE = /^([a-z][a-z0-9+.-]*):\/\/([^/?#]+)(\/[^?#]*)?$/i
+
+function matchesOrcaRepoUri(uri: string, expectedPath: '/apt' | '/rpm/stable'): boolean {
+  const match = REPO_URI_PARTS_RE.exec(uri)
+  if (!match) {
+    return false
+  }
+  const [, scheme, host, pathname = ''] = match
+  return (
+    scheme.toLowerCase() === 'https' &&
+    host.toLowerCase() === 'downloads.orca.dev' &&
+    (pathname === expectedPath || pathname === `${expectedPath}/`)
+  )
+}
 
 export type LinuxRepoDetectionPaths = {
   aptSourcesDir?: string
@@ -102,7 +114,7 @@ export function hasActiveDeb822OrcaRepo(raw: string): boolean {
     return (
       active &&
       types.includes('deb') &&
-      uris.some((uri) => APT_REPO_URI_RE.test(uri)) &&
+      uris.some((uri) => matchesOrcaRepoUri(uri, '/apt')) &&
       suites.includes('stable') &&
       components.includes('main')
     )
@@ -148,7 +160,7 @@ export function hasActiveAptListOrcaRepo(raw: string): boolean {
     }
     const [, uri, suite, rest] = match
     const components = rest.trim().split(/\s+/)
-    if (APT_REPO_URI_RE.test(uri) && suite === 'stable' && components.includes('main')) {
+    if (matchesOrcaRepoUri(uri, '/apt') && suite === 'stable' && components.includes('main')) {
       return true
     }
   }
@@ -167,7 +179,7 @@ export function hasActiveRpmOrcaRepo(raw: string): boolean {
       return false
     }
     const active = enabled === undefined || /^(?:1|true|yes|on)$/i.test(enabled.trim())
-    const matched = active && baseurls.some((uri) => RPM_REPO_URI_RE.test(uri))
+    const matched = active && baseurls.some((uri) => matchesOrcaRepoUri(uri, '/rpm/stable'))
     inSection = false
     enabled = undefined
     baseurls.length = 0
