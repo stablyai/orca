@@ -40,7 +40,7 @@ export class AcpToolBackgroundHandoff {
   private readonly settled = new BoundedMap<string, SettledBackgroundedCall>({ maxEntries: 128 })
   private readonly aliases = new AcpBackgroundTaskAliases()
   private readonly agentKills = new PendingAgentTaskKills()
-  private awaitingScheduleWake = false
+  private awaitingReport = false
 
   /** Close a running call as launched and record its matching background task. */
   handoff(
@@ -152,7 +152,7 @@ export class AcpToolBackgroundHandoff {
     scheduleHoldUntil?: number
   ) {
     let command = false
-    let schedule = this.awaitingScheduleWake && scheduleHoldUntil === undefined
+    let schedule = this.awaitingReport && scheduleHoldUntil === undefined
     for (const entry of this.active.values()) {
       if (entry.state === 'unverifiable' && now >= entry.holdUntil) {
         continue
@@ -218,7 +218,7 @@ export class AcpToolBackgroundHandoff {
 
   endTurn(): void {
     this.agentKills.reset()
-    this.awaitingScheduleWake = false
+    this.awaitingReport = false
   }
 
   /** A backgrounded call's later updates report its task instead of the closed call. */
@@ -284,12 +284,17 @@ export class AcpToolBackgroundHandoff {
         ...(runningPid === undefined ? {} : { pid: runningPid })
       }
     }
-    const settled = settledBackgroundTaskUpdate(normalized, at, readOutput, (exitCode, output) =>
-      this.agentKills.take(dialect.agentTaskKill?.isTermination(normalized, exitCode, output))
-    )
-    // agy reports a schedule's last tick before it starts the turn that delivers the notification.
-    if (held?.state === 'running' && held.name === 'schedule' && settled.state === 'done') {
-      this.awaitingScheduleWake = true
+    let terminated = false
+    const settled = settledBackgroundTaskUpdate(normalized, at, readOutput, (exitCode, output) => {
+      terminated = dialect.agentTaskKill?.isTermination(normalized, exitCode, output) === true
+      return this.agentKills.take(terminated)
+    })
+    // agy finishes the task before it starts the turn that reports the result.
+    if (
+      held?.state === 'running' &&
+      (held.command ? !terminated : held.name === 'schedule' && settled.state === 'done')
+    ) {
+      this.awaitingReport = true
     }
     // An unverifiable task already left live child work; only in-turn running tasks still own a live row.
     this.settleTask(normalized.toolCallId, settled, held?.state === 'running' && held.liveInTurn)

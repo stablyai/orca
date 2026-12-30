@@ -35,6 +35,16 @@ function createHarness(dialect: AcpDialect = ANTIGRAVITY_ACP_DIALECT) {
   return { translator, childWork, evidence, apply, update, blocks }
 }
 
+function expectCommandReport(h: ReturnType<typeof createHarness>, at: number) {
+  expect(h.translator.usageLimitWork(at)).toBeDefined()
+  h.update(
+    { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Test result' } },
+    at + 100
+  )
+  h.apply(h.translator.endAgentTurn(at + 200), at + 200)
+  expect(h.translator.usageLimitWork(at + 201)).toBeUndefined()
+}
+
 describe('Antigravity in-turn background command handoff', () => {
   it('surfaces a backgrounded execute call mid-turn and settles both card and live dock on completion', () => {
     const h = createHarness()
@@ -216,9 +226,11 @@ describe('Antigravity in-turn background command handoff', () => {
     h.translator.openPrompt('msg-2', 70_000)
     h.update(daemon('call_cancelled'), 70_100)
     h.update(started, 70_200)
+    h.apply(h.translator.promptResult('msg-2', { stopReason: 'end_turn' }, 70_300), 70_300)
     expect(h.blocks(h.update(terminated('call_cancelled'), 131_000))).toEqual([
       expect.objectContaining({ taskId: 'call_cancelled', state: 'blocked', error: REPORT })
     ])
+    expect(h.translator.usageLimitWork(131_001)).toBeUndefined()
   })
 
   it('settles in-turn tasks on cancel or prompt error and removes daemon tasks from live dock at end_turn', () => {
@@ -341,7 +353,7 @@ describe('Antigravity in-turn background command handoff', () => {
     ])
     expect(daemon.translator.backgroundTasks.runningIds).toEqual([])
     expect(daemon.childWork.restated(later + 200)).toEqual([])
-    expect(daemon.translator.usageLimitWork(later + 200)).toBeUndefined()
+    expectCommandReport(daemon, later + 200)
   })
 })
 
@@ -409,10 +421,14 @@ it.each(['same', 'earlier'])(
     h.apply(h.translator.promptResult('reset', { stopReason: 'end_turn' }, 21_000), 21_000)
     expect(h.translator.usageLimitWork(4_000_000)?.command).toBe(true)
     h.update(
-      { sessionUpdate: 'tool_call_update', toolCallId: 'cmd', status: 'completed' },
+      {
+        sessionUpdate: 'tool_call_update',
+        toolCallId: 'cmd',
+        status: when === 'same' ? 'failed' : 'completed'
+      },
       4_000_100
     )
-    expect(h.translator.usageLimitWork(4_000_200)).toBeUndefined()
+    expectCommandReport(h, 4_000_200)
   }
 )
 
