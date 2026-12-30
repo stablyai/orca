@@ -59,7 +59,7 @@ function NoticeAction({
   ...action
 }: NonNullable<NativeChatComposerNotice['action']>): React.JSX.Element {
   return status ? (
-    <span className="flex shrink-0 items-center gap-1.5">
+    <span className="flex max-w-full flex-wrap items-center gap-1.5">
       {status}
       <NativeChatActionButton {...action} />
     </span>
@@ -100,10 +100,10 @@ function NoticeRow({ notice }: { notice: NativeChatComposerNotice }): React.JSX.
         ? Smartphone
         : notice.kind === 'hidden-characters'
           ? EyeOff
-          : notice.kind === 'move'
-            ? MonitorUp
-            : isError
-              ? AlertCircle
+          : isError
+            ? AlertCircle
+            : notice.kind === 'move'
+              ? MonitorUp
               : Paperclip
   const dismissLabel = t('components.native-chat.notices.dismiss', 'Dismiss')
   return (

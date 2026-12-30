@@ -54,6 +54,7 @@ async function copyChat(target: RuntimeClientTarget, sessionId: string, targetSe
 }
 
 const openingCopies = new Set<string>()
+const onScreen = new Set<string>()
 
 async function openCopy(
   target: RuntimeClientTarget,
@@ -68,7 +69,12 @@ async function openCopy(
   setCopying(true)
   try {
     const id = await copyChat(target, sessionId, targetSessionId)
-    if (!id || (await followMovedChat({ sessionId }, id, target)) !== 'opened') {
+    // Someone who went on to another chat finds the copy in the list, and the draft still here.
+    if (id && !onScreen.has(sessionId)) {
+      return
+    }
+    const opened = id && (await followMovedChat({ sessionId }, id, target)) === 'opened'
+    if (!opened && (!id || onScreen.has(sessionId))) {
       showChatOpenUnavailable()
     }
   } catch {
@@ -82,23 +88,16 @@ async function openCopy(
 /** For a chat that went to another computer: takes the person there, or says why it can't. The chat
  *  that arrived takes over the unsent draft whenever it is shown, however it was opened. */
 export function useNativeChatMovedPlace(
-  {
-    sessionId,
-    tabId,
-    target,
-    isVisible
-  }: Pick<NativeChatStructuredViewProps, 'sessionId' | 'tabId' | 'target' | 'isVisible'>,
+  { sessionId, tabId, target, isVisible }: Omit<NativeChatStructuredViewProps, 'mode'>,
   worktreeId: string | null
-): {
-  notices: NativeChatComposerNotice[]
-  sendBlockedReason: string
-} | null {
+): { notices: NativeChatComposerNotice[]; sendBlockedReason: string } | null {
   const t = useTranslate()
   const { feed, subscribe } = useSessionFeed(sessionId, target)
-  const read = () => feed.getNamingSnapshot().get(sessionId)?.movedTo
-  const movedTo = useSyncExternalStore(subscribe, read, read)
-  const readFrom = () => feed.getNamingSnapshot().get(sessionId)?.movedFrom
-  const movedFrom = useSyncExternalStore(subscribe, readFrom, readFrom)
+  const read = () => {
+    const note = feed.getNamingSnapshot().get(sessionId)
+    return note?.movedTo || note?.movedFrom ? note : undefined
+  }
+  const { movedTo, movedFrom } = useSyncExternalStore(subscribe, read, read) ?? {}
   useEffect(() => {
     if (isVisible && movedFrom && worktreeId) {
       const executionHostId = executionHostIdForStructuredTarget(target)
@@ -133,6 +132,12 @@ export function useNativeChatMovedPlace(
   )
   const run = useSyncExternalStore(subscribeChatMoveRuns, () => readChatMoveRun(sessionId))
   const [copying, setCopying] = useState(false)
+  useEffect(() => {
+    if (isVisible) {
+      onScreen.add(sessionId)
+    }
+    return () => void onScreen.delete(sessionId)
+  }, [isVisible, sessionId])
   const reachable = environmentId === '' || connected
 
   const ask = useCallback(
@@ -153,24 +158,21 @@ export function useNativeChatMovedPlace(
 
   const state = movedTo?.state
   const shown = isVisible && state !== undefined
-  useEffect(() => {
-    if (!shown) {
-      return
-    }
-    // Opening it again asks again.
-    clearChatMoveRun(sessionId)
-    return () => clearChatMoveRun(sessionId)
-  }, [sessionId, shown])
+  // Opening it again asks again.
+  useEffect(() => (shown ? clearChatMoveRun(sessionId) : undefined), [sessionId, shown])
   useEffect(() => {
     if (!copying && shown && state === 'locked' && !run && reachable) {
       void ask('resolve')
     }
   }, [ask, copying, reachable, run, shown, state])
 
-  const continuesAs =
-    !copying && state === 'moved' && shown && reachable ? movedTo?.sessionId : undefined
   const [attempt, setAttempt] = useState(0)
   const [failure, setFailure] = useState<'deleted' | 'failed'>()
+  // What was found stays said while the copy is made.
+  const continuesAs =
+    (failure || !copying) && state === 'moved' && shown && reachable
+      ? movedTo?.sessionId
+      : undefined
   useEffect(() => {
     if (!continuesAs) {
       return
@@ -178,11 +180,7 @@ export function useNativeChatMovedPlace(
     let current = true
     void followMovedChat({ sessionId, tabId }, continuesAs, there)
       .catch(() => 'failed' as const)
-      .then((result) => {
-        if (current && result !== 'opened') {
-          setFailure(result)
-        }
-      })
+      .then((result) => current && setFailure(result === 'opened' ? undefined : result))
     return () => {
       current = false
       setFailure(undefined)
@@ -194,15 +192,11 @@ export function useNativeChatMovedPlace(
   if (!movedTo && !moving) {
     return null
   }
-  const computer = pairedAs || movedTo?.label || run?.params.targetLabel
-  const say = (text: string, action?: NativeChatComposerNotice['action'], unsure = false) => ({
-    sendBlockedReason: text,
-    notices: [
-      unsure
-        ? { key: 'chat-move', text, action, kind: 'host' as const, tone: 'muted' as const }
-        : { key: 'chat-move', text, action, kind: 'move' as const }
-    ]
-  })
+  const name = { computer: pairedAs || movedTo?.label || run?.params.targetLabel }
+  const say = (text: string, action?: NativeChatComposerNotice['action'], unsure = false) => {
+    const kind = unsure ? ({ kind: 'host', tone: 'muted' } as const) : ({ kind: 'move' } as const)
+    return { sendBlockedReason: text, notices: [{ key: 'chat-move', text, action, ...kind }] }
+  }
   const again = (onClick: () => void) => ({
     label: t('components.native-chat.move.tryAgain', 'Try again'),
     onClick
@@ -213,34 +207,24 @@ export function useNativeChatMovedPlace(
     onClick: () => movedTo && void openCopy(target, sessionId, movedTo.sessionId, setCopying)
   }
   if (state === 'moved') {
-    if (environmentId === null) {
-      return say(
-        t(
-          'components.native-chat.move.unpaired',
-          'This chat is on {{computer}}, which is no longer paired.',
-          { computer }
-        ),
-        copyAction
-      )
+    const ended = environmentId === null || failure === 'deleted'
+    const text =
+      environmentId === null
+        ? t(
+            'components.native-chat.move.unpaired',
+            'This chat is on {{computer}}, which is no longer paired.',
+            name
+          )
+        : ended
+          ? t('components.native-chat.move.deleted', 'This chat was deleted on {{computer}}.', name)
+          : t('components.native-chat.move.continuesOn', 'Continues on {{computer}}', name)
+    const connect = {
+      label: t('components.native-chat.move.connect', 'Connect'),
+      onClick: () => void connectRuntimeHostAndReloadProjects(environmentId || '')
     }
-    if (failure === 'deleted') {
-      return say(
-        t('components.native-chat.move.deleted', 'This chat was deleted on {{computer}}.', {
-          computer
-        }),
-        copyAction
-      )
-    }
-    const line = say(
-      t('components.native-chat.move.continuesOn', 'Continues on {{computer}}', { computer }),
-      environmentId && !failure
-        ? {
-            label: t('components.native-chat.move.connect', 'Connect'),
-            onClick: () => void connectRuntimeHostAndReloadProjects(environmentId)
-          }
-        : again(() => setAttempt((count) => count + 1))
-    )
-    return outage || failure ? line : { ...line, notices: [] }
+    const retry = again(() => setAttempt((count) => count + 1))
+    const line = say(text, ended ? copyAction : failure ? retry : connect)
+    return ended || outage || failure ? line : { ...line, notices: [] }
   }
   const keeping = asking === 'keep'
   if (keeping || run?.result?.reason === 'absent') {
@@ -252,7 +236,7 @@ export function useNativeChatMovedPlace(
       />
     )
     return say(
-      t('components.native-chat.move.notThere', 'The chat isn’t on {{computer}}.', { computer }),
+      t('components.native-chat.move.notThere', 'The chat isn’t on {{computer}}.', name),
       { ...again(() => void ask('retry')), disabled: keeping, status: keep },
       true
     )
@@ -263,7 +247,7 @@ export function useNativeChatMovedPlace(
       t(
         'components.native-chat.move.cannotReach',
         'Can’t reach {{computer}}. The chat may already be there.',
-        { computer }
+        name
       ),
       {
         ...again(() => void ask('resolve')),
@@ -273,5 +257,5 @@ export function useNativeChatMovedPlace(
       true
     )
   }
-  return say(t('components.native-chat.move.movingTo', 'Moving to {{computer}}…', { computer }))
+  return say(t('components.native-chat.move.movingTo', 'Moving to {{computer}}…', name))
 }

@@ -44,13 +44,10 @@ export type ChatMoveIdentity = z.infer<typeof ChatMoveIdentity>
 export const ChatMoveLockParams = lazyZodSchema(() =>
   ChatMoveIdentity.extend({
     label: z.string().trim().min(1).max(512),
-    cut: ChatMoveCut.optional(),
     proof: ChatMoveFile.shape.sha256
   })
 )
-export const ChatMoveFinishParams = lazyZodSchema(() =>
-  ChatMoveIdentity.extend({ answer: z.enum(['arrived', 'cancelled']) })
-)
+export type ChatMoveLockParams = z.infer<typeof ChatMoveLockParams>
 export const ChatMoveCreateParams = lazyZodSchema(() =>
   ChatMoveIdentity.extend({
     file: ChatMoveFile,
@@ -62,4 +59,5 @@ export const ChatMoveCreateParams = lazyZodSchema(() =>
     name: z.string().max(512).optional()
   })
 )
+export type ChatMoveCreateParams = z.infer<typeof ChatMoveCreateParams>
 export type ChatMoveAnswer = 'arrived' | 'cancelled' | 'absent'

@@ -1,35 +1,43 @@
 import type { AgentSessionConversationName } from '#shared/agent-session/agent-session-wire'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { lastVerifiedRuntimeStatus } from '#shared/remote-runtime/host-status/runtime-host-status'
 import type { AppState } from '@/store/types'
 
-type Chats = ReadonlySet<string>
+type MovedChat = { chat: string; host: ExecutionHostId; workspace: string }
+
 /** The computer each moved chat went on to, by session id, from every host that said so. */
 const computers = new Map<string, string>()
-// Around the map that is updated in place, so a change is one entry's work.
-let snapshot: { computers: ReadonlyMap<string, string> } = { computers }
-let noted = new Set<string>()
-const listeners = new Set<(sessionIds: Chats) => void>()
+const installations = new Set<string>()
+// The map changes in place, so memoized readers need a new function after each change.
+const readComputers = () => ({
+  installations: [...installations],
+  computerOf: (sessionId: string) => computers.get(sessionId)
+})
+let snapshot = readComputers()
+const listeners = new Set<(moved: readonly MovedChat[]) => void>()
 
-export function noteMovedChat({ sessionId, movedTo }: AgentSessionConversationName): void {
-  if (movedTo?.state === 'moved' && computers.get(sessionId) !== movedTo.installationId) {
-    computers.set(sessionId, movedTo.installationId)
-    noted.add(sessionId)
+/** The names that changed in one frame, which can bring hundreds. */
+export function publishMovedChats(
+  host: ExecutionHostId,
+  names: readonly AgentSessionConversationName[]
+): void {
+  const moved: MovedChat[] = []
+  for (const { sessionId: chat, movedTo: to } of names) {
+    if (to?.state === 'moved' && computers.get(chat) !== to.installationId) {
+      computers.set(chat, to.installationId)
+      installations.add(to.installationId)
+      moved.push({ chat, host, workspace: to.workspaceId })
+    }
   }
-}
-
-/** Once per frame, which can bring hundreds of chats. */
-export function publishMovedChats(): void {
-  if (noted.size > 0) {
-    const sessionIds = noted
-    noted = new Set()
-    snapshot = { computers }
-    listeners.forEach((listener) => listener(sessionIds))
+  if (moved.length > 0) {
+    snapshot = readComputers()
+    listeners.forEach((listener) => listener(moved))
   }
 }
 
 export const readMovedChats = () => snapshot
 
-export function subscribeMovedChats(listener: (sessionIds: Chats) => void): () => void {
+export function subscribeMovedChats(listener: (moved: readonly MovedChat[]) => void): () => void {
   listeners.add(listener)
   return () => listeners.delete(listener)
 }

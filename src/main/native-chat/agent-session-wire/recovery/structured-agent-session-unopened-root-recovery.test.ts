@@ -182,6 +182,7 @@ it('preserves a pending send, interrupted turn, waiting card and CI delivery unt
     chatMove: {
       state: 'locked',
       label: 'studio-server',
+      workspaceId: 'repo::/work',
       installationId: 'studio',
       sessionId: 'arrived'
     }

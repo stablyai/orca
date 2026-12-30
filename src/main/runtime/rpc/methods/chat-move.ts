@@ -1,6 +1,6 @@
 import { isFloatingWorkspaceId } from '#shared/workspace/identity/floating-workspace-worktree'
 import { isDeepStrictEqual } from 'node:util'
-import { stopSource, stopped } from './chat-move-stop'
+import { goOn, stopSource, stopped, type Held } from './chat-move-stop'
 import {
   ChatMoveStartParams,
   ChatMoveStep,
@@ -19,14 +19,12 @@ import { randomUUID } from 'node:crypto'
 import { requireInstalledStructuredHost } from './structured-sessions/creation/structured-agent-session-gate'
 import { copyMovedChat, installChat } from './chat-move-install'
 import {
-  ChatMoveCreateParams,
-  ChatMoveIdentity,
-  ChatMoveLockParams,
-  ChatMoveFinishParams
+  type ChatMoveCreateParams,
+  ChatMoveIdentity
 } from '#shared/rpc-contract/chat-move/chat-move-params'
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { loadOrCreateHostInstallationId } from '../../hosts/platform-probe/host-descriptor'
-import { defineMethod, defineStreamingMethod, type RpcContext } from '../core'
+import { defineStreamingMethod, type RpcContext } from '../core'
 import { isPersonCaller } from './orchestration/access/worker-approval-access'
 
 async function forPerson<T>(ctx: RpcContext, run: () => Promise<T>) {
@@ -36,23 +34,11 @@ async function forPerson<T>(ctx: RpcContext, run: () => Promise<T>) {
   try {
     return await run()
   } catch (error) {
-    if (
-      error instanceof Error &&
-      ['chat_move_too_large', 'chat_move_busy', 'chat_move_changed'].includes(error.message)
-    ) {
-      throw new Error(error.message)
-    }
-    throw new Error('chat_move_failed')
+    throw new Error('chat_move_failed', { cause: error })
   }
 }
 
 type Host = Awaited<ReturnType<typeof requireInstalledStructuredHost>>
-async function checkSource(ctx: RpcContext, host: Host, sessionId: string) {
-  if (await sourceRefusal(ctx, host, sessionId)) {
-    throw new Error('chat_move_busy')
-  }
-  return () => hasUnreadMoveMail(ctx, sessionId)
-}
 
 const localInstallation = () =>
   loadOrCreateHostInstallationId(getAppEnvironment().getPath('userData'))
@@ -86,17 +72,93 @@ async function pointOldCopies(ctx: RpcContext, host: Host, arrived: ChatMoveIden
       host.deps.store.moveChat({
         action: 'point',
         identity: ChatMoveIdentity.strip().parse(copy),
-        target: {
-          sessionId,
-          installationId,
-          targetInstallationId: arrived.targetInstallationId,
-          targetSessionId: arrived.targetSessionId
-        },
+        target: { ...arrived, sessionId, installationId },
         label: ctx.runtime.parts.host.readMachineName()
       })
     )
     host.publishConversationName(sessionId)
   }
+}
+
+/** Saves the lock once the chat is at rest, and says what came in between when it can't. */
+function lock(
+  ctx: RpcContext,
+  host: Host,
+  step: Extract<ChatMoveStep, { action: 'lock' }>,
+  held: Held,
+  signal: AbortSignal
+): Promise<ChatMoveStepReply> {
+  const identity = ChatMoveIdentity.strip().parse(step)
+  const { sessionId } = identity
+  const { proof, label } = step
+  const { cut } = held
+  const refused = () =>
+    ({ reason: hasUnreadMoveMail(ctx, sessionId) ? 'mail' : 'changed' }) as const
+  const save = async (): Promise<ChatMoveStepReply> => {
+    const reason = await sourceRefusal(ctx, host, sessionId)
+    if (reason) {
+      return { reason }
+    }
+    if (signal.aborted || held.ending) {
+      return { reason: 'cancelled' }
+    }
+    const { store } = host.deps
+    const state = await store.moveChat({ action: 'lock', identity, proof, label, cut })
+    if (state !== 'locked') {
+      return refused()
+    }
+    // Mail can land while the journal worker saves the lock.
+    if (hasUnreadMoveMail(ctx, sessionId)) {
+      if ((await store.moveChat({ action: 'release', identity })) !== 'released') {
+        throw new Error('chat_move_failed')
+      }
+      return { reason: 'mail' }
+    }
+    host.publishConversationName(sessionId)
+    return { state, cut }
+  }
+  return host.serialize(sessionId, () =>
+    host.withClosedMoveJournal(sessionId, save).catch((error: unknown) => {
+      if (error instanceof Error && error.message === 'chat_move_busy') {
+        return refused()
+      }
+      throw error
+    })
+  )
+}
+
+function finish(host: Host, identity: ChatMoveIdentity, answer: 'arrived' | 'cancelled') {
+  const { sessionId } = identity
+  const { store } = host.deps
+  return host.serialize(sessionId, async () => {
+    const save = () =>
+      store.moveChat({ action: answer === 'cancelled' ? 'release' : 'finish', identity })
+    const state =
+      answer === 'cancelled' &&
+      host.hasSession(sessionId) &&
+      store.chatMove(sessionId)?.state === 'locked'
+        ? await host.withClosedMoveJournal(sessionId, save)
+        : await save()
+    if (state !== 'released' && state !== 'moved') {
+      throw new Error('chat_move_changed')
+    }
+    host.publishConversationName(sessionId)
+    return state
+  })
+}
+
+async function create(ctx: RpcContext, host: Host, params: ChatMoveCreateParams) {
+  const identity = ChatMoveIdentity.strip().parse(params)
+  const answer = await targetAnswer(host, identity, 'decision')
+  if (answer !== 'absent') {
+    return answer
+  }
+  await installChat(ctx, host, params)
+  const final = await targetAnswer(host, identity, 'decision')
+  if (final === 'absent') {
+    throw new Error('chat_move_failed')
+  }
+  return final
 }
 
 function streamMove(
@@ -150,49 +212,40 @@ async function runStep(
   const identity = ChatMoveIdentity.strip().parse(step)
   if (step.action === 'create' || step.action === 'decision' || step.action === 'cancel') {
     const host = await moveHost(ctx, identity, 'target')
-    let answer
-    if (step.action === 'create') {
-      const { action: _, ...params } = step
-      answer = (await operations.create.handler(params, ctx)).answer
-    } else {
-      answer = await targetAnswer(host, identity, step.action)
-    }
-    if (answer !== 'arrived') {
+    const answer =
+      step.action === 'create'
+        ? await create(ctx, host, step)
+        : await targetAnswer(host, identity, step.action)
+    const moved =
+      answer === 'arrived' && host.deps.store.getRecord(identity.targetSessionId)?.movedFrom
+    if (!moved) {
       return { identity, answer }
     }
     await pointOldCopies(ctx, host, identity)
-    const moved = host.deps.store.getRecord(identity.targetSessionId)?.movedFrom
-    const outcome = moved
-      ? (await host.continueAfterMove(identity.targetSessionId, moved.cut ?? null, 'there')).outcome
-      : undefined
+    const outcome = goOn(host, identity.targetSessionId, 'there', moved.cut)
     return { identity, answer, outcome }
   }
   const host = await moveHost(ctx, identity, 'source')
   if (step.action === 'finish') {
     const saved = host.deps.store.chatMove(sessionId)
-    const { state } = await operations.finish.handler({ ...identity, answer: step.answer }, ctx)
-    if (state === 'released' && saved) {
-      if (step.retry) {
-        const next = await stopSource(
-          ctx,
-          host,
-          { ...identity, action: 'stop', targetSessionId: step.retry, confirm: false },
-          new AbortController().signal,
-          saved.cut
-        )
-        if ('reason' in next) {
-          const outcome =
-            !stopped.has(sessionId) && next.reason !== 'agent' && next.reason !== 'commands'
-              ? (await host.continueAfterMove(sessionId, saved.cut ?? null, 'here')).outcome
-              : undefined
-          return { state, retryFailure: next.reason, outcome }
-        }
-        return { state, cut: saved.cut }
-      }
-      const { outcome } = await host.continueAfterMove(sessionId, saved.cut ?? null, 'here')
-      return { state, outcome }
+    const state = await finish(host, identity, step.answer)
+    if (state !== 'released' || !saved) {
+      return { state }
     }
-    return { state }
+    const { cut } = saved
+    if (!step.retry) {
+      return { state, outcome: goOn(host, sessionId, 'here', cut) }
+    }
+    const stop = { ...identity, targetSessionId: step.retry, confirm: false }
+    const { signal } = new AbortController()
+    const next = await stopSource(ctx, host, { ...stop, action: 'stop' }, signal, cut)
+    if (!('reason' in next)) {
+      return { state, cut }
+    }
+    const { reason } = next
+    const waits = stopped.has(sessionId) || reason === 'agent' || reason === 'commands'
+    const outcome = waits ? undefined : goOn(host, sessionId, 'here', cut)
+    return { state, retryFailure: reason, outcome }
   }
   if (step.action === 'stop') {
     return stopSource(ctx, host, step, signal)
@@ -244,31 +297,13 @@ async function runStep(
     if (again.stopped) {
       held.cut = undefined
     }
-    if (held.ending) {
-      return { reason: 'cancelled' }
-    }
-    signal.throwIfAborted()
-    const { state } = await operations.lock.handler(
-      { ...identity, cut: held.cut, proof: step.proof, label: step.label },
-      ctx
-    )
-    return { state, cut: held.cut }
+    return lock(ctx, host, step, held, signal)
   }
-  return (held.locking = commit().catch((error: unknown) => {
-    if (
-      error instanceof Error &&
-      error.message === 'chat_move_changed' &&
-      !host.deps.store.chatMove(sessionId)
-    ) {
-      held.locking = undefined
-      return { state: 'stale' } as const
-    }
-    throw error
-  }))
+  return (held.locking = commit())
 }
 
-const operations = {
-  start: defineStreamingMethod({
+export const CHAT_MOVE_METHODS = [
+  defineStreamingMethod({
     name: 'chatMove.start',
     permission: 'workspace',
     share: 'not-shared',
@@ -277,7 +312,7 @@ const operations = {
     handler: (params, ctx, emit) =>
       streamMove(ctx, emit, (signal) => startMove(ctx, params, signal, runStep))
   }),
-  step: defineStreamingMethod({
+  defineStreamingMethod({
     name: 'chatMove.step',
     permission: 'workspace',
     share: 'not-shared',
@@ -285,7 +320,7 @@ const operations = {
     params: ChatMoveStep,
     handler: (params, ctx, emit) => streamMove(ctx, emit, (signal) => runStep(ctx, params, signal))
   }),
-  check: defineStreamingMethod({
+  defineStreamingMethod({
     name: 'chatMove.check',
     permission: 'workspace',
     share: 'not-shared',
@@ -294,7 +329,7 @@ const operations = {
     handler: (params, ctx, emit) =>
       streamMove(ctx, emit, (signal) => checkChatMove(ctx, params, signal))
   }),
-  transfer: defineStreamingMethod({
+  defineStreamingMethod({
     name: 'chatMove.transfer',
     permission: 'workspace',
     share: 'not-shared',
@@ -302,123 +337,5 @@ const operations = {
     params: ChatMoveTransferParams,
     handler: (params, ctx, emit) =>
       streamMove(ctx, emit, (signal) => transferStep(ctx, params, signal))
-  }),
-  lock: defineMethod({
-    name: 'chatMove.lock',
-    permission: 'workspace',
-    share: 'not-shared',
-    callers: { phone: 'refused', teammate: 'refused' },
-    params: ChatMoveLockParams,
-    handler: (params, ctx) =>
-      forPerson(ctx, async () => {
-        const { proof, label, cut, ...identity } = params
-        const host = await moveHost(ctx, identity, 'source')
-        const { sessionId } = identity
-        return host.serialize(sessionId, async () => {
-          const lock = () =>
-            host.deps.store.moveChat({ action: 'lock', identity, proof, label, cut })
-          const state = host.deps.store.chatMove(sessionId)
-            ? await lock()
-            : await host.withClosedMoveJournal(sessionId, async () => {
-                const hasUnreadMail = await checkSource(ctx, host, sessionId)
-                if (ctx.signal?.aborted || stopped.get(sessionId)?.ending) {
-                  throw new Error('chat_move_changed')
-                }
-                const saved = await lock()
-                // Mail can land while the journal worker saves the lock.
-                if (saved === 'locked' && hasUnreadMail()) {
-                  const released = await host.deps.store.moveChat({ action: 'release', identity })
-                  if (released !== 'released') {
-                    throw new Error('chat_move_changed')
-                  }
-                  throw new Error('chat_move_busy')
-                }
-                return saved
-              })
-          if (state !== 'locked' && state !== 'moved') {
-            throw new Error('chat_move_changed')
-          }
-          host.publishConversationName(sessionId)
-          return { state }
-        })
-      })
-  }),
-  finish: defineMethod({
-    name: 'chatMove.finish',
-    permission: 'workspace',
-    share: 'not-shared',
-    callers: { phone: 'refused', teammate: 'refused' },
-    params: ChatMoveFinishParams,
-    handler: (params, ctx) =>
-      forPerson(ctx, async () => {
-        const { answer, ...identity } = params
-        const host = await moveHost(ctx, identity, 'source')
-        return host.serialize(identity.sessionId, async () => {
-          const { sessionId } = identity
-          const finish = () =>
-            host.deps.store.moveChat({
-              action: answer === 'cancelled' ? 'release' : 'finish',
-              identity
-            })
-          const state =
-            answer === 'cancelled' &&
-            host.hasSession(sessionId) &&
-            host.deps.store.chatMove(sessionId)?.state === 'locked'
-              ? await host.withClosedMoveJournal(sessionId, finish)
-              : await finish()
-          if (state !== 'released' && state !== 'moved') {
-            throw new Error('chat_move_changed')
-          }
-          host.publishConversationName(sessionId)
-          return { state }
-        })
-      })
-  }),
-  decision: defineMethod({
-    name: 'chatMove.decision',
-    permission: 'workspace',
-    share: 'not-shared',
-    callers: { phone: 'refused', teammate: 'refused' },
-    params: ChatMoveIdentity,
-    handler: (params, ctx) =>
-      forPerson(ctx, async () => {
-        const host = await moveHost(ctx, params, 'target')
-        return { ...params, answer: await targetAnswer(host, params, 'decision') }
-      })
-  }),
-  cancel: defineMethod({
-    name: 'chatMove.cancel',
-    permission: 'workspace',
-    share: 'not-shared',
-    callers: { phone: 'refused', teammate: 'refused' },
-    params: ChatMoveIdentity,
-    handler: (params, ctx) =>
-      forPerson(ctx, async () => {
-        const host = await moveHost(ctx, params, 'target')
-        return { ...params, answer: await targetAnswer(host, params, 'cancel') }
-      })
-  }),
-  create: defineMethod({
-    name: 'chatMove.create',
-    permission: 'workspace',
-    share: 'not-shared',
-    callers: { phone: 'refused', teammate: 'refused' },
-    params: ChatMoveCreateParams,
-    handler: (params, ctx) =>
-      forPerson(ctx, async () => {
-        const identity = ChatMoveIdentity.strip().parse(params)
-        const host = await moveHost(ctx, identity, 'target')
-        const answer = await targetAnswer(host, identity, 'decision')
-        if (answer !== 'absent') {
-          return { ...identity, answer }
-        }
-        await installChat(ctx, host, params)
-        const final = await targetAnswer(host, identity, 'decision')
-        if (final === 'absent') {
-          throw new Error('chat_move_failed')
-        }
-        return { ...identity, answer: final }
-      })
   })
-}
-export const CHAT_MOVE_METHODS = Object.values(operations)
+]
