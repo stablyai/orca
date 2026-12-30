@@ -1,5 +1,6 @@
 // What `orca bot reply` prints for each thing it did.
 import type { ConnectorReplyAnswer } from '#shared/rpc-contract/connectors/connector-rpc-results'
+import { BOT_QUIET_MARKER } from '#shared/bot-quiet-result'
 import type { ActionResult } from '../slack/slack-action-format'
 
 // Each says what was true and what to do instead; a Home chat or automation run is the common case.
@@ -54,7 +55,7 @@ export function formatOffered(offered: NonNullable<BotReplyResult['offered']>): 
   ].join('\n')
 }
 
-export function formatReply(reply: ConnectorReplyAnswer): string {
+export function formatReply(reply: ConnectorReplyAnswer, withNotes: boolean): string {
   const place = reply.place ?? 'the thread'
   return [
     reply.status === 'posted'
@@ -62,6 +63,12 @@ export function formatReply(reply: ConnectorReplyAnswer): string {
       : reply.local
         ? `Queued for ${place}.`
         : `Sent; Orca Cloud will post it to ${place}.`,
+    // The final message posts there as well, except after line notes on a pull request.
+    ...(withNotes
+      ? []
+      : [
+          `If that was your whole answer, make your final message only ${BOT_QUIET_MARKER}, so it isn't posted twice.`
+        ]),
     ...(reply.notices ?? [])
   ].join('\n')
 }

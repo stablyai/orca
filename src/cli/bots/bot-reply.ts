@@ -299,7 +299,7 @@ export const BOT_REPLY_HANDLERS: Record<string, CommandHandler> = {
     printResult({ ...envelope, result }, json, (value) =>
       [
         ...(value.reacted ? [`Reacted ${value.reacted}.`] : []),
-        ...(value.reply ? [formatReply(value.reply)] : []),
+        ...(value.reply ? [formatReply(value.reply, notes !== undefined)] : []),
         ...(value.attached ? [formatAttached(value.attached)] : []),
         ...(value.offered ? [formatOffered(value.offered)] : []),
         ...(value.card ? [formatCard(value.card)] : [])
