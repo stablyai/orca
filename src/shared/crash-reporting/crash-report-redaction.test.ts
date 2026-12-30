@@ -1,9 +1,6 @@
 import { expect, it } from 'vitest'
-import {
-  containsSecretLike,
-  redactSecretLike,
-  sanitizeCrashReportString
-} from './crash-report-redaction'
+import { containsSecretLike } from './contains-secret-like'
+import { redactSecretLike, sanitizeCrashReportString } from './crash-report-redaction'
 
 it('redacts env-style secret assignments whose key word has a prefix', () => {
   expect(
@@ -31,13 +28,17 @@ it.each([
     'token:\n  "secret": "my private words", "keep": 1',
     'token:\n  "secret": [redacted], "keep": 1'
   ],
+  ['token:\n  DB_PASS: "my private words"', 'token=[redacted]'],
+  ['token:\n  AUTHORIZATION: Basic abc123==', 'token=[redacted]'],
+  ['token:\n  DATABASE_URL=\n  "my private words"', 'token:\n  DATABASE_URL=\n  [redacted]'],
+  ['token:\n  CLIENT_SECRET="first\nsecond"', 'token:\n  CLIENT_SECRET=[redacted]'],
   ['token:\n  "my private words"', 'token=[redacted]'],
   ['password:\n  QUJDREVG==', 'password=[redacted]'],
   ['token:\n  "secret=my private words"', 'token=[redacted]'],
-  ['GITHUB_TOKEN=   \nError: ECONNREFUSED', 'GITHUB_TOKEN=   \nError: ECONNREFUSED'],
+  ['GITHUB_TOKEN=   \nTypeError: ECONNREFUSED', 'GITHUB_TOKEN=   \nTypeError: ECONNREFUSED'],
   [
-    'Error: missing token:\n  at checkAuth (/app/auth.ts:12)',
-    'Error: missing token:\n  at checkAuth ([redacted-path])'
+    'Error: missing token:\n  at new CheckAuth (/app/auth.ts:12)',
+    'Error: missing token:\n  at new CheckAuth ([redacted-path])'
   ]
 ])('protects a credential across a line break in crash details %#', (input, expected) => {
   expect(sanitizeCrashReportString(input)).toBe(expected)

@@ -89,9 +89,20 @@ describe('redactor — labeled key-value', () => {
     ['token:\n  db_passwd: "my secret words"', 'token:\n  db_passwd: "[redacted:labeled-kv]"'],
     ['GITHUB_TOKEN=   \nError: ECONNREFUSED', 'GITHUB_TOKEN=   \nError: ECONNREFUSED'],
     [
-      'Error: missing token:\n  at checkAuth (/app/auth.ts:12)',
-      'Error: missing token:\n  at checkAuth (/app/auth.ts:12)'
+      'Error: missing token:\n  at async checkAuth (/app/auth.ts:12)',
+      'Error: missing token:\n  at async checkAuth (/app/auth.ts:12)'
     ],
+    [
+      'token:\nAPI_KEY="my private words" status=401',
+      'token:\nAPI_KEY=[redacted:env-value] status=401'
+    ],
+    [
+      'token:\nDB_PASSWORD="first" status=401 DATABASE_URL="internal secret words"',
+      'token:\nDB_PASSWORD=[redacted:env-value]'
+    ],
+    ['token:\n  DATABASE_URL=\n  "my private words"', '[redacted:labeled-kv]'],
+    ['token:\n  CLIENT_SECRET="first\nsecond"', 'token:\nCLIENT_SECRET=[redacted:env-value]'],
+    ['token:\n  TOKEN=Bearer opaque, more=yes', 'token:\nTOKEN=[redacted:env-value] more=yes'],
     ['token:\npassword: hunter2', 'token:\n[redacted:labeled-kv]'],
     ['token:\npassword:\n  "my private words"', 'token:\n[redacted:labeled-kv]'],
     [

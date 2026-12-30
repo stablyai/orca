@@ -1,16 +1,26 @@
+const LINE_END = /[\r\n\u2028\u2029]/
+export const HORIZONTAL_SPACE = String.raw`[^\S\r\n\u2028\u2029]*`
+const START_OF_LINE = String.raw`(?<=${LINE_END.source}${HORIZONTAL_SPACE})`
+const END_OF_LINE = String.raw`(?=${HORIZONTAL_SPACE}(?:${LINE_END.source}|$))`
 // Only skip recognizable diagnostics. A quoted or bare value may legitimately wrap after its label.
-export const NEXT_LINE = String.raw`[^\S\r\n\u2028\u2029]*[\r\n\u2028\u2029]\s*`
-export const NEXT_DIAGNOSTIC = String.raw`${NEXT_LINE}(?:Error:[ \t]+|at[ \t]+\S+[ \t]+\()`
+export const NEXT_LINE = String.raw`${HORIZONTAL_SPACE}${LINE_END.source}\s*`
+export const NEXT_DIAGNOSTIC = String.raw`${NEXT_LINE}(?:(?:[A-Z]\w*)?Error:[ \t]+|at[ \t]+(?:(?:async|new)[ \t]+)?\S+[ \t]+\()`
 const CREDENTIAL_ASSIGNMENT = new RegExp(
   String.raw`(?<![\w-])(?:\\?["'])?([\w-]+)(?:\\?["'])?\s*[:=](?!${NEXT_DIAGNOSTIC})\s*`,
   'g'
 )
 // An assignment that opens its line. `=` cannot start its value, so base64 padding is not one.
 // Quotes must close around the name: `"secret=a b"` is the outer label's value.
-const LINE_ASSIGNMENT =
-  /(?<=[\r\n\u2028\u2029][^\S\r\n\u2028\u2029]*)(\\?["']|)([\w-]+)\1[^\S\r\n\u2028\u2029]*[:=][^\S\r\n\u2028\u2029]*(?=[^\s=]|[\r\n\u2028\u2029]\s*[^\s=])/y
-const LINE_START_MARKER =
-  /(?<=[\r\n\u2028\u2029][^\S\r\n\u2028\u2029]*)(["']?)\[redacted:[\w-]+\]\1[^\S\r\n\u2028\u2029]*(?=[\r\n\u2028\u2029]|(?![\s\S]))/y
+export const FOLLOWING_LABEL = String.raw`(?<quote>\\?["']|)([\w-]+)\k<quote>${HORIZONTAL_SPACE}[:=](?=\s*[^\s=,;&])`
+const LINE_ASSIGNMENT = new RegExp(String.raw`${START_OF_LINE}${FOLLOWING_LABEL}\s*`, 'y')
+const LINE_START_MARKER = new RegExp(
+  String.raw`${START_OF_LINE}(["']?)\[redacted:[\w-]+\]\1${END_OF_LINE}`,
+  'y'
+)
+// Only a quote closing at the end of a line may span newlines.
+const ENV_QUOTED_VALUE = String.raw`"[^"\\]*(?:\\[\s\S][^"\\]*)*"|'[^'\\]*(?:\\[\s\S][^'\\]*)*'`
+export const QUOTED_LINE_VALUE = String.raw`(?:${ENV_QUOTED_VALUE})${END_OF_LINE}`
+const QUOTED_LINE = new RegExp(QUOTED_LINE_VALUE, 'y')
 const CREDENTIAL_NAME =
   /(?:apikey|token|secret|password|bearer|authorization|privkey|privatekey|secretkey)$/i
 const BARE_CREDENTIAL_NAME = /^(?:api[-_]?key|token|secret|password|bearer|authorization)$/i
@@ -19,7 +29,6 @@ const SHORT_PASSWORD_NAME = /_(?:PASS|PWD|PASSWD|passwd)$/
 const SHORT_PASSWORD_LABEL = /_(?:PASS|PWD|passwd)/
 const ENV_LABEL = /^[A-Z_][A-Z0-9_]*\s*=/
 const AUTH_SCHEME = /(?:Basic|Bearer|Token)[^\S\r\n\u2028\u2029]+/iy
-const LINE_END = /[\r\n\u2028\u2029]/
 
 export const isCredentialName = (name: string): boolean =>
   CREDENTIAL_NAME.test(name.replace(/[-_]/g, ''))
@@ -41,6 +50,10 @@ function credentialValueSpan(
     return { end, quoteSize: 0, closed: false }
   }
   const quoteSize = escaped ? 2 : 1
+  QUOTED_LINE.lastIndex = start
+  if (!escaped && QUOTED_LINE.test(input)) {
+    return { end: QUOTED_LINE.lastIndex, quoteSize, closed: true }
+  }
   let end = start + quoteSize
   while (end < input.length && !LINE_END.test(input[end]!)) {
     let slashes = 0
@@ -58,22 +71,25 @@ function credentialValueSpan(
   return { end, quoteSize, closed: false }
 }
 
-/** Whether an empty credential is followed by a line that is redacted as an assignment of its own.
- *  Any other text on that line may be the credential's value. */
-function startsRedactedAssignment(input: string, start: number): boolean {
-  LINE_ASSIGNMENT.lastIndex = start
-  const next = LINE_ASSIGNMENT.exec(input)
-  return (
-    next !== null &&
-    (isCredentialName(next[2]!) ||
-      isShortPasswordName(next[2]!) ||
-      (ENV_LABEL.test(next[0]) && !LINE_END.test(input[LINE_ASSIGNMENT.lastIndex]!)))
-  )
-}
-
-function startsLineMarker(input: string, start: number): boolean {
-  LINE_START_MARKER.lastIndex = start
-  return LINE_START_MARKER.test(input)
+// Leave an independent assignment for its own rule. Otherwise cover its value along with the label.
+function wrappedValueStart(input: string, start: number): number | undefined {
+  let at = start
+  for (;;) {
+    LINE_ASSIGNMENT.lastIndex = at
+    const next = LINE_ASSIGNMENT.exec(input)
+    if (!next) {
+      return at
+    }
+    if (
+      at === start &&
+      (isCredentialName(next[2]!) ||
+        isShortPasswordName(next[2]!) ||
+        (ENV_LABEL.test(next[0]) && !LINE_END.test(next[0])))
+    ) {
+      return undefined
+    }
+    at = LINE_ASSIGNMENT.lastIndex
+  }
 }
 
 /** Run after every other rule: a value taken here could otherwise hide the start of a longer secret from them. */
@@ -101,19 +117,25 @@ export function redactCredentialAssignments(
     match = CREDENTIAL_ASSIGNMENT.exec(input)
   ) {
     const start = CREDENTIAL_ASSIGNMENT.lastIndex
-    if (!isCredential(match[1]!, start) || startsLineMarker(input, start)) {
+    if (!isCredential(match[1]!, start)) {
       continue
     }
-    if (startsRedactedAssignment(input, start)) {
+    LINE_START_MARKER.lastIndex = start
+    if (LINE_START_MARKER.test(input)) {
+      continue
+    }
+    const valueStart = wrappedValueStart(input, start)
+    if (valueStart === undefined) {
       nextLabelAt = start
       continue
     }
-    const span = credentialValueSpan(input, start)
-    const quote = input.slice(start, start + span.quoteSize)
-    // A marker followed by more fields cannot stand alone on the next pass.
+    const span = credentialValueSpan(input, valueStart)
+    const quote = input.slice(valueStart, valueStart + span.quoteSize)
+    // Keep .env markers and adjacent fields stable on the next pass.
     const preserveLabel =
       !BARE_CREDENTIAL_NAME.test(match[1]!) ||
-      (match.index === nextLabelAt && span.end < input.length && !LINE_END.test(input[span.end]!))
+      (match.index === nextLabelAt &&
+        (ENV_LABEL.test(match[0]) || (span.end < input.length && !LINE_END.test(input[span.end]!))))
     parts.push(
       input.slice(copiedThrough, match.index),
       preserveLabel ? input.slice(match.index, start) + quote : '',

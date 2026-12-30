@@ -1,4 +1,6 @@
 import {
+  HORIZONTAL_SPACE,
+  QUOTED_LINE_VALUE,
   isShortPasswordName,
   redactCredentialAssignments,
   redactShortPasswordAssignments
@@ -63,12 +65,11 @@ const PROVIDER_PATTERNS: ProviderPattern[] = [
 // After user: a raw delimiter still belongs to the password; before it, it ends the authority.
 const URL_USERINFO = /(https?:\/\/)(?:[^\s/?#"<>]+|[^\s/@:?#"<>]*:[^\s/@]+)@/gi
 
+// Preserve plain log fields after a marker. Another environment assignment still masks the line.
+const MARKED_FIELD = String.raw`(?<quote>["']?)\[redacted:labeled-kv\]\k<quote>(?=(?:[ \t]+[a-z][\w-]*=[\w.-]+)+[ \t]*$)`
 // Match whole multiline .env values, including Bearer tails, but skip empty values.
-// A quoted value spans lines only if its closing quote ends a line; otherwise stop at the line end.
-// Unrolled so plain text costs no regex stack per character.
-const ENV_QUOTED_VALUE = String.raw`"[^"\\]*(?:\\[\s\S][^"\\]*)*"|'[^'\\]*(?:\\[\s\S][^'\\]*)*'`
 const ENV_LINE = new RegExp(
-  String.raw`^[^\S\r\n\u2028\u2029]*([A-Z_][A-Z0-9_]*)[^\S\r\n\u2028\u2029]*=[^\S\r\n\u2028\u2029]*(?:(?:${ENV_QUOTED_VALUE})[^\S\r\n\u2028\u2029]*(?=[\r\n\u2028\u2029]|(?![\s\S]))|\S.*)`,
+  String.raw`^${HORIZONTAL_SPACE}([A-Z_][A-Z0-9_]*)${HORIZONTAL_SPACE}=${HORIZONTAL_SPACE}(?:${MARKED_FIELD}|${QUOTED_LINE_VALUE}${HORIZONTAL_SPACE}|\S.*)`,
   'my'
 )
 // Match the engine’s non-ASCII horizontal whitespace semantics (NBSP, BOM…) without crossing lines.
