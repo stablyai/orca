@@ -1993,6 +1993,30 @@
       "wordsOnly": "Texte uniquement. Fermez cette barre pour envoyer des fichiers dans le chat.",
       "noLongerOpen": "Plus besoin de répondre. Fermez cette barre pour revenir au chat.",
       "openInItems": "Ouvrir dans Éléments"
+    },
+    "install": {
+      "title": "Installez {{agent}} pour commencer à discuter",
+      "continueTitle": "Installez {{agent}} pour continuer",
+      "install": "Installer {{agent}}",
+      "installShort": "Installer",
+      "tryAgain": "Réessayer",
+      "failedTitle": "Impossible d’installer {{agent}}",
+      "installing": "Installation de {{agent}}",
+      "checkCommand": "Vérifiez sa Commande dans Paramètres › Agents",
+      "orCheckCommand": "Ou vérifiez sa Commande dans Paramètres › Agents",
+      "website": "Ouvre le site web de {{agent}}.",
+      "pairedTerminal": "S’installe dans un terminal sur l’ordinateur qui exécute cette conversation.",
+      "terminalShort": "S’installe dans un terminal",
+      "downloading": "Téléchargement de {{agent}}",
+      "unpacking": "Décompression de {{agent}}",
+      "checking": "Vérification du téléchargement",
+      "downloaded": "{{done}} Mo",
+      "progressOf": "{{done}} sur {{total}} Mo",
+      "failed": "L'installation a échoué. Réessayez.",
+      "unavailable": "{{agent}} n'est pas disponible sur cet hôte.",
+      "download": "Téléchargement unique de {{size}} Mo, partagé par les conversations {{agent}} sur l’ordinateur qui exécute cette conversation.",
+      "downloadNoSize": "Téléchargement unique, partagé par les conversations {{agent}} sur l’ordinateur qui exécute cette conversation.",
+      "downloadShort": "Téléchargement de {{size}} Mo"
     }
   },
   "common": {

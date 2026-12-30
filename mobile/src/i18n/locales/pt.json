@@ -1993,6 +1993,30 @@
       "earlierMessages": "Mensagens anteriores",
       "notCarriedOver": "Não transferidas",
       "carriedOver": "Transferidas"
+    },
+    "install": {
+      "title": "Instale o {{agent}} para começar a conversar",
+      "continueTitle": "Instale o {{agent}} para continuar",
+      "install": "Instalar {{agent}}",
+      "installShort": "Instalar",
+      "tryAgain": "Tentar novamente",
+      "failedTitle": "Não foi possível instalar o {{agent}}",
+      "installing": "Instalando {{agent}}",
+      "checkCommand": "Verifique seu Comando em Configurações › Agentes",
+      "orCheckCommand": "Ou verifique seu Comando em Configurações › Agentes",
+      "website": "Abre o site do {{agent}}.",
+      "pairedTerminal": "É instalado em um terminal no computador que executa este chat.",
+      "terminalShort": "É instalado em um terminal",
+      "downloading": "Baixando {{agent}}",
+      "unpacking": "Descompactando {{agent}}",
+      "checking": "Verificando o download",
+      "downloaded": "{{done}} MB",
+      "progressOf": "{{done}} de {{total}} MB",
+      "failed": "A instalação falhou. Tente novamente.",
+      "unavailable": "O {{agent}} não está disponível neste host.",
+      "download": "Download único de {{size}} MB. Ele é compartilhado pelos chats do {{agent}} no computador que executa este chat.",
+      "downloadNoSize": "Download único. Ele é compartilhado pelos chats do {{agent}} no computador que executa este chat.",
+      "downloadShort": "Download de {{size}} MB"
     }
   },
   "common": {

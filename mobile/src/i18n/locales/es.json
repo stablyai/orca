@@ -1993,6 +1993,30 @@
       "wordsOnly": "Solo se admite texto. Cierra esta barra para enviar archivos al chat.",
       "noLongerOpen": "Ya no hace falta responder. Cierra esta barra para volver al chat.",
       "openInItems": "Abrir en Elementos"
+    },
+    "install": {
+      "title": "Instala {{agent}} para empezar a chatear",
+      "continueTitle": "Instala {{agent}} para continuar",
+      "install": "Instalar {{agent}}",
+      "installShort": "Instalar",
+      "tryAgain": "Reintentar",
+      "failedTitle": "No se pudo instalar {{agent}}",
+      "installing": "Instalando {{agent}}",
+      "checkCommand": "Revisa su Comando en Ajustes › Agentes",
+      "orCheckCommand": "O revisa su Comando en Ajustes › Agentes",
+      "website": "Abre el sitio web de {{agent}}.",
+      "pairedTerminal": "Se instala en un terminal del equipo que ejecuta este chat.",
+      "terminalShort": "Se instala en un terminal",
+      "downloading": "Descargando {{agent}}",
+      "unpacking": "Descomprimiendo {{agent}}",
+      "checking": "Comprobando la descarga",
+      "downloaded": "{{done}} MB",
+      "progressOf": "{{done}} de {{total}} MB",
+      "failed": "La instalación falló. Inténtalo de nuevo.",
+      "unavailable": "{{agent}} no está disponible en este host.",
+      "download": "Descarga única de {{size}} MB. La comparten los chats de {{agent}} en el equipo que ejecuta este chat.",
+      "downloadNoSize": "Descarga única. La comparten los chats de {{agent}} en el equipo que ejecuta este chat.",
+      "downloadShort": "Descarga de {{size}} MB"
     }
   },
   "common": {

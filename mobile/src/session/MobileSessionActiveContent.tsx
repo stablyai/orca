@@ -13,6 +13,7 @@ import { MobileBrowserTabBody } from '../browser/MobileBrowserTabBody'
 import { TerminalPaneView } from '../terminal/session/pane-layout/TerminalPaneView'
 import { MountedTerminalPanes } from '../terminal/session/pane-layout/mounted-terminal-lru'
 import { MobileNativeChatOverlay } from './native-chat/MobileNativeChatOverlayVisibility'
+import { useMobileSessionAgentInstall } from './native-chat/install/use-mobile-session-agent-install'
 import { useMobileSessionNativeChatHostOutage } from './native-chat/status/mobile-native-chat-host-outage'
 import { MobileAgentMessageProvider } from './native-chat/transcript/agent-messages/MobileAgentMessageProvider'
 import { MobileNativeChatForkProvider } from './MobileNativeChatForkProvider'
@@ -154,6 +155,7 @@ export function MobileSessionActiveContent(props: {
   const { presentedConnState, showOfflineState } = controller.presentation
   const { forceReconnectHost } = controller.connection
   // Review notes are for working-tree diffs only.
+  const agentInstall = useMobileSessionAgentInstall(controller)
   const fileTabTakesNotes =
     activeFileTab?.diffSource === 'staged' || activeFileTab?.diffSource === 'unstaged'
   const toast = <TransientToast message={toastContent} bottomInset={0} lift={keyboardLift} />
@@ -364,6 +366,7 @@ export function MobileSessionActiveContent(props: {
                     onOpenUrlInOrca={openUrlInOrca}
                     linkOpenMode={controller.terminalPreferences.linkOpenMode}
                     hostOutage={nativeChatHostOutage}
+                    agentInstall={agentInstall}
                     onRunInTerminal={nativeChatTerminalRunner(controller)}
                     onOpenAccounts={chatAccounts.openAccounts}
                     accountSignIn={chatAccounts.accountSignIn}

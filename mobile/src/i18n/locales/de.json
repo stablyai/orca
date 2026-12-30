@@ -1937,6 +1937,30 @@
       "wordsOnly": "Nur Text möglich. Zum Senden von Dateien im Chat diese Leiste schließen.",
       "noLongerOpen": "Keine Antwort mehr nötig. Leiste schließen, um zum Chat zurückzukehren.",
       "openInItems": "Unter „Einträge“ öffnen"
+    },
+    "install": {
+      "title": "{{agent}} installieren, um einen Chat zu starten",
+      "continueTitle": "{{agent}} installieren, um fortzufahren",
+      "install": "{{agent}} installieren",
+      "installShort": "Installieren",
+      "tryAgain": "Erneut versuchen",
+      "failedTitle": "{{agent}} konnte nicht installiert werden",
+      "installing": "{{agent}} wird installiert",
+      "checkCommand": "Den Befehl unter Einstellungen › Agenten prüfen",
+      "orCheckCommand": "Oder den Befehl unter Einstellungen › Agenten prüfen",
+      "website": "Öffnet die Website von {{agent}}.",
+      "pairedTerminal": "Wird in einem Terminal auf dem Computer installiert, auf dem dieser Chat läuft.",
+      "terminalShort": "Wird in einem Terminal installiert",
+      "downloading": "{{agent}} wird heruntergeladen",
+      "unpacking": "{{agent}} wird entpackt",
+      "checking": "Download wird überprüft",
+      "downloaded": "{{done}} MB",
+      "progressOf": "{{done}} von {{total}} MB",
+      "failed": "Installation fehlgeschlagen. Erneut versuchen.",
+      "unavailable": "{{agent}} ist auf diesem Host nicht verfügbar.",
+      "download": "Einmaliger Download von {{size}} MB. Alle Chats mit {{agent}} auf dem Computer, auf dem dieser Chat läuft, verwenden ihn gemeinsam.",
+      "downloadNoSize": "Einmaliger Download. Alle Chats mit {{agent}} auf dem Computer, auf dem dieser Chat läuft, verwenden ihn gemeinsam.",
+      "downloadShort": "Download von {{size}} MB"
     }
   },
   "common": {

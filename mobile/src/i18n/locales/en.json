@@ -5513,6 +5513,30 @@
       "remembered_one": "{{count}} thing remembered",
       "remembered_other": "{{count}} things remembered",
       "title": "What changed"
+    },
+    "install": {
+      "title": "Install {{agent}} to start chatting",
+      "continueTitle": "Install {{agent}} to continue",
+      "install": "Install {{agent}}",
+      "installShort": "Install",
+      "tryAgain": "Try again",
+      "failedTitle": "Couldn't install {{agent}}",
+      "installing": "Installing {{agent}}",
+      "checkCommand": "Check its Command in Settings › Agents",
+      "orCheckCommand": "Or check its Command in Settings › Agents",
+      "website": "Opens {{agent}}'s website.",
+      "pairedTerminal": "Installs in a terminal on the computer running this chat.",
+      "terminalShort": "Installs in a terminal",
+      "downloading": "Downloading {{agent}}",
+      "unpacking": "Unpacking {{agent}}",
+      "checking": "Checking the download",
+      "downloaded": "{{done}} MB",
+      "progressOf": "{{done}} of {{total}} MB",
+      "failed": "Installation failed. Try again.",
+      "unavailable": "{{agent}} is not available on this host.",
+      "download": "One-time {{size}} MB download. It's shared by {{agent}} chats on the computer running this chat.",
+      "downloadNoSize": "One-time download. It's shared by {{agent}} chats on the computer running this chat.",
+      "downloadShort": "{{size}} MB download"
     }
   },
   "sourceControl": {

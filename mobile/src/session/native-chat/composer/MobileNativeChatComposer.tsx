@@ -93,6 +93,7 @@ export function MobileNativeChatComposer({
   onMicPressIn,
   onMicPressOut,
   disabled = false,
+  fieldLocked = false,
   readOnly = false,
   offline = false,
   sendDisabled = false,
@@ -182,7 +183,7 @@ export function MobileNativeChatComposer({
     focusField: () => fieldRef.current?.focus()
   })
   const suggestions = readOnly ? [] : menu.rows
-  const editable = !readOnly && !editSession?.locked
+  const editable = !readOnly && !fieldLocked && !editSession?.locked
   const dictation = useMobileNativeChatComposerDictation({
     draftScopeKey,
     value,

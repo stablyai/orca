@@ -1861,6 +1861,30 @@
       "wordsOnly": "这里只能用文字回答。关闭此栏后即可向聊天发送文件",
       "noLongerOpen": "此问题已无需回答。关闭此栏即可返回聊天",
       "openInItems": "在“事项”中打开"
+    },
+    "install": {
+      "title": "安装 {{agent}} 以开始聊天",
+      "continueTitle": "安装 {{agent}} 以继续",
+      "install": "安装 {{agent}}",
+      "installShort": "安装",
+      "tryAgain": "重试",
+      "failedTitle": "无法安装 {{agent}}",
+      "installing": "正在安装 {{agent}}",
+      "checkCommand": "检查设置 › 智能体中的命令",
+      "orCheckCommand": "或检查设置 › 智能体中的命令",
+      "website": "打开 {{agent}} 的网站。",
+      "pairedTerminal": "在运行此聊天的电脑的终端中安装。",
+      "terminalShort": "在终端中安装",
+      "downloading": "正在下载 {{agent}}",
+      "unpacking": "正在解压 {{agent}}",
+      "checking": "正在检查下载内容",
+      "downloaded": "{{done}} MB",
+      "progressOf": "{{done}} / {{total}} MB",
+      "failed": "安装失败，请重试",
+      "unavailable": "{{agent}} 在此主机上不可用",
+      "download": "一次性下载 {{size}} MB，由运行此聊天的电脑上的 {{agent}} 聊天共用",
+      "downloadNoSize": "一次性下载，由运行此聊天的电脑上的 {{agent}} 聊天共用",
+      "downloadShort": "下载 {{size}} MB"
     }
   },
   "common": {

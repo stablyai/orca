@@ -191,6 +191,7 @@ export function useMobileSessionTerminalCreateActions(scope: MobileSessionTermin
       if (forkMessage) {
         reportFork(forkMessage)
       }
+      options?.onTerminalTab?.(created.id)
       // Unsubscribe the old terminal to arm restoration of its desktop dimensions.
       const prev = activeHandleRef.current
       if (prev) {

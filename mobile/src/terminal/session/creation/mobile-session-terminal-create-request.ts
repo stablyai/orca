@@ -7,6 +7,8 @@ import { sessionTabCreateTerminal } from '../../../session/tabs/mobile-session-t
 export type MobileSessionTerminalCreateOptions = NewTabAgentLaunchOptions & {
   errorToast?: string
   sourceChatFork?: { sessionId: string; agent: string }
+  /** The host made the terminal's tab. */
+  onTerminalTab?: (tabId: string) => void
   /** One of desktop's Windows shell entries; only sent to hosts that take a shell pick. */
   shell?: string
 }

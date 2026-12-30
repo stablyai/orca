@@ -1931,6 +1931,30 @@
       "wordsOnly": "回答はテキストのみです。チャットにファイルを送るには、このバーを閉じてください。",
       "noLongerOpen": "回答はもう必要ありません。このバーを閉じてチャットに戻ってください。",
       "openInItems": "「アイテム」で開く"
+    },
+    "install": {
+      "title": "チャットを始めるには {{agent}} をインストールしてください",
+      "continueTitle": "続けるには {{agent}} をインストールしてください",
+      "install": "{{agent}} をインストール",
+      "installShort": "インストール",
+      "tryAgain": "再試行",
+      "failedTitle": "{{agent}} をインストールできませんでした",
+      "installing": "{{agent}} をインストール中",
+      "checkCommand": "設定 › Agent の「コマンド」を確認してください",
+      "orCheckCommand": "または、設定 › Agent の「コマンド」を確認してください",
+      "website": "{{agent}} のウェブサイトを開きます。",
+      "pairedTerminal": "このチャットを実行しているコンピューターのターミナルでインストールします。",
+      "terminalShort": "ターミナルでインストールします",
+      "downloading": "{{agent}} をダウンロード中",
+      "unpacking": "{{agent}} を展開中",
+      "checking": "ダウンロードを確認中",
+      "downloaded": "{{done}} MB",
+      "progressOf": "{{total}} MB 中 {{done}} MB",
+      "failed": "インストールに失敗しました。もう一度お試しください。",
+      "unavailable": "{{agent}} はこのホストでは利用できません。",
+      "download": "{{size}} MB の一度きりのダウンロードです。このチャットを実行するコンピューター上の {{agent}} チャットで共有されます。",
+      "downloadNoSize": "一度きりのダウンロードです。このチャットを実行するコンピューター上の {{agent}} チャットで共有されます。",
+      "downloadShort": "{{size}} MB をダウンロード"
     }
   },
   "common": {

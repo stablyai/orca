@@ -23,6 +23,10 @@ import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { MobileNativeChatInputLockStatus } from './composer/field/MobileNativeChatInputLockStatus'
 import { stylesSheet } from './mobile-native-chat-view-styles'
 import { MobileNativeChatComposerMenuHost } from './composer/menus/MobileNativeChatComposerMenuHost'
+import {
+  MobileNativeChatInstallHero,
+  MobileNativeChatInstallStrip
+} from './install/MobileNativeChatInstall'
 import { MobileNativeChatEmptyStateView } from './transcript/viewport/MobileNativeChatEmptyStateView'
 import { mobileNativeChatListFooter } from './transcript/viewport/mobile-native-chat-list-footer'
 import { mobileNativeChatListHeader } from './transcript/viewport/mobile-native-chat-list-header'
@@ -120,6 +124,7 @@ export function MobileNativeChatView({
   onMicPressOut,
   inputLockReason,
   hostOutage = null,
+  agentInstall = null,
   sendErrorMessage,
   onClearSendError,
   onDismissSendError,
@@ -350,7 +355,11 @@ export function MobileNativeChatView({
     t,
     turnIndicator?.afterStop
   )
-  const emptyStateView = emptyState ? <MobileNativeChatEmptyStateView copy={emptyState} /> : null
+  const emptyStateView = !emptyState ? null : agentInstall && status === 'ready' ? (
+    <MobileNativeChatInstallHero install={agentInstall} />
+  ) : (
+    <MobileNativeChatEmptyStateView copy={emptyState} />
+  )
 
   // The queue sits above a shown prompt card in a closed box, rather than tucking into the composer.
   const lowerContent = (
@@ -381,6 +390,9 @@ export function MobileNativeChatView({
         hidden={promptOwnsInput || offlineQueue.composerHidden}
         readOnly={member}
       >
+        {agentInstall && !emptyState ? (
+          <MobileNativeChatInstallStrip install={agentInstall} />
+        ) : null}
         {questionAnswer.strip}
         <MobileNativeChatDraftComposer
           draftScopeKey={composerScopeKey}
@@ -394,6 +406,7 @@ export function MobileNativeChatView({
           {...{ isAttaching, onMicPress, micActive, micStarting, micProcessing }}
           {...{ dictationMode, onMicPressIn, onMicPressOut }}
           {...offlineQueue.composerLock}
+          {...(agentInstall ? { disabled: true, fieldLocked: true } : {})}
           sendDisabled={!structuredActivityUi && hasPrompt}
           placeholder={questionAnswer.placeholder ?? composerPlaceholder}
           promptSuggestion={hasPrompt || offlineQueue.sends.length ? null : promptSuggestion}
