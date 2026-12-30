@@ -54,9 +54,9 @@ export const createPaneForegroundAgentSlice: StateCreator<
       const current = s.paneForegroundAgentByPaneKey[paneKey]
       const agentJustLeft =
         (current?.agent != null && !current.shellForeground) || current?.agentReturnPending === true
-      // A shell row without its code yet can arrive between the agent and the 133;D that says why it left.
-      const agentReturnPending =
-        entry.agent == null && entry.shellForeground && entry.exitCode == null && agentJustLeft
+      // A shell row without its code yet, or an inconclusive one (a command started before the read settled), can
+      // arrive between the agent and the 133;D that says why it left.
+      const agentReturnPending = entry.agent == null && entry.exitCode == null && agentJustLeft
       // Armed only when the stopped job was the agent; only `fg` (an agent in the foreground again) ends it,
       // and the pane's PTY exit clears the whole entry.
       const suspendedAgent =

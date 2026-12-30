@@ -1,3 +1,5 @@
+import { isSuspendedAgentExitCode } from '#shared/native-chat/agent-presence/native-chat-agent-presence'
+
 /** The 133;D code the next shell-foreground publish carries. A later shell command's code is not the agent's: only a
  *  command the agent ran in, known by its launch, its typed name or a foreground read, may report one. */
 export function createPaneAgentExitCode(): {
@@ -21,7 +23,10 @@ export function createPaneAgentExitCode(): {
       launchPending = true
     },
     commandFinished: (exitCode) => {
-      finished = ranAgent ? exitCode : null
+      // A Ctrl+Z's 148 waits for the read that settles it: a later shell command's code does not replace it.
+      if (!isSuspendedAgentExitCode(finished)) {
+        finished = ranAgent ? exitCode : null
+      }
     },
     forPublish: (entry) => {
       ranAgent ||= entry.agent != null
