@@ -76,24 +76,17 @@ export async function getSubmoduleStatus(
     const localNetStatus = new Map<string, 'modified' | 'deleted'>()
     for (const entry of workingResult.entries) {
       const index = rangeIndex.get(entry.path)
-      if (
-        index !== undefined &&
-        rangeEntries[index].status === 'modified' &&
-        entry.status === 'modified' &&
+      const rangeStatus = index === undefined ? undefined : rangeEntries[index].status
+      if (entry.area === 'untracked') {
+        // `git rm --cached` stages a deletion but keeps the file.
+        localNetStatus.delete(entry.path)
+      } else if (
+        (rangeStatus === 'modified' || (rangeStatus === 'added' && entry.status === 'deleted')) &&
+        (entry.status === 'modified' || entry.status === 'deleted') &&
         entry.conflictStatus !== 'unresolved' &&
         !entry.submodule
       ) {
-        localNetStatus.set(entry.path, 'modified')
-      }
-      if (
-        index !== undefined &&
-        (rangeEntries[index].status === 'added' || rangeEntries[index].status === 'modified') &&
-        entry.area === 'unstaged' &&
-        entry.status === 'deleted' &&
-        entry.conflictStatus !== 'unresolved' &&
-        !entry.submodule
-      ) {
-        localNetStatus.set(entry.path, 'deleted')
+        localNetStatus.set(entry.path, entry.status)
       }
       if (entry.area === 'staged' || index === undefined) {
         entries.push(entry)
