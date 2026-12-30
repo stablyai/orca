@@ -6,6 +6,10 @@ import { isTeamBrowserExtensionsBlocked } from '../browser/browser-team-policy'
 import { onTeamFeatureBlockChanged } from '../orca-profiles/cloud-auth/active-team-capabilities'
 import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../shared/orca-profiles/orca-cloud-team-policy'
 import { loadBrowserHub } from '../browser/hub/browser-hub-loader'
+import { writeGpuPreferenceMarker } from './gpu-preference/gpu-preference-marker'
+import { normalizeGpuPreference } from '#shared/settings/gpu-preference'
+import type { WindowsGpuPreferenceTrigger } from './gpu-preference/windows-gpu-preference-plan'
+import { queueGpuPreferenceRegistrySync } from './gpu-preference/profile-gpu-preference-sync'
 
 function syncBrowserExtensionSupport(nativeSettings: NativeSettingsProjection): void {
   // Extension sessions attach to the hub's browser profiles.
@@ -21,7 +25,18 @@ function syncBrowserExtensionSupport(nativeSettings: NativeSettingsProjection): 
     )
 }
 
-/** Main's native effects of settings changes: the pre-ready HTTP/1 marker, extensions and menu-bar icon. */
+/** Startup GPU choice: the pre-ready marker for Chromium and, on Windows, the per-app graphics registry value. */
+function applyGpuPreferenceSetting(
+  value: unknown,
+  trigger: WindowsGpuPreferenceTrigger,
+  options: { canonicalUserDataPath: string; profileId: string }
+): void {
+  const preference = normalizeGpuPreference(value)
+  writeGpuPreferenceMarker(options.canonicalUserDataPath, preference, options.profileId)
+  queueGpuPreferenceRegistrySync(preference, trigger, options.canonicalUserDataPath)
+}
+
+/** Main's native effects of settings changes: the pre-ready HTTP/1 and GPU markers, extensions and menu-bar icon. */
 export function followNativeSettingChanges(
   nativeSettings: NativeSettingsProjection,
   options: {
@@ -33,6 +48,8 @@ export function followNativeSettingChanges(
   onTeamFeatureBlockChanged(ORCA_CLOUD_TEAM_POLICY_FLAGS.browserExtensions, () =>
     syncBrowserExtensionSupport(nativeSettings)
   )
+  // Refresh at startup too: the marker may be missing and an update can move the exe path.
+  applyGpuPreferenceSetting(nativeSettings.getSettings().gpuPreference, 'startup', options)
   nativeSettings.onSettingsChanged((updates, settings) => {
     if ('electronHttp1CompatibilityMode' in updates) {
       writeHttp1CompatibilityMarker(
@@ -40,6 +57,9 @@ export function followNativeSettingChanges(
         settings.electronHttp1CompatibilityMode === true,
         options.profileId
       )
+    }
+    if ('gpuPreference' in updates) {
+      applyGpuPreferenceSetting(settings.gpuPreference, 'change', options)
     }
     if ('browserExtensionsEnabled' in updates) {
       syncBrowserExtensionSupport(nativeSettings)

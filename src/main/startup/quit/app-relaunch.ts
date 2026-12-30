@@ -12,6 +12,7 @@ import type { Store } from '../../persistence/loading-store/store'
 import { withinProfilePersistenceDeadline } from '../../orca-profiles/storage/profile-persistence-deadline'
 import { quitProcess } from './process-quit-request'
 import { stopSpeechBeforeExit } from './speech-quit-shutdown'
+import { drainGpuPreferenceRegistrySync } from '../gpu-preference/windows-gpu-preference-sync-queue'
 
 let beforeRelaunchHook: (() => void | Promise<void>) | undefined
 
@@ -126,6 +127,8 @@ export async function announceRuntimeRelaunch(): Promise<void> {
 export async function runBeforeRelaunchCleanup(
   onBeforeRelaunch?: () => void | Promise<void>
 ): Promise<void> {
+  // The next process must find its GPU choice already in the registry.
+  await drainGpuPreferenceRegistrySync()
   try {
     await onBeforeRelaunch?.()
   } catch (error) {

@@ -1,11 +1,14 @@
 import { hostname } from 'node:os'
 import { app, ipcMain } from 'electron'
 import type { AppIdentity } from '../../shared/app-lifecycle/identity/app-identity'
+import type { GpuPreferenceStatus } from '#shared/settings/gpu-preference'
 import type { NativeSettingsProjection } from '../core-desktop/native-settings-projection'
 import { reportUnreadDockBadgeCount } from '../dock/unread-dock-badge-coordinator'
 import { setMainUiLanguage } from '../i18n/main-i18n'
 import { getSystemLanguageDetection } from '../i18n/system-language'
 import { rebuildAppMenu } from '../menu/register-app-menu'
+// Static: the launch choice lives in this module's state, recorded during preflight.
+import { getLaunchedGpuPreference } from '../startup/gpu-preference/gpu-preference-marker'
 import { getDevInstanceIdentity } from '../startup/profile-startup/dev-instance-identity'
 import { isProfileStateSaveDelayed } from '../startup/profile-startup/profile-state-save-delay'
 import { setBeforeRelaunchHook } from '../startup/quit/app-relaunch'
@@ -35,6 +38,7 @@ const NATIVE_APP_IPC_CHANNELS = [
   'app:isProfileStateSaveDelayed',
   'app:getSystemLanguageDetection',
   'app:getWindowsAdministratorStatus',
+  'app:getGpuPreferenceStatus',
   'app:getMacosUpgradeSupport',
   'app:getLocalHostname',
   'app:getIdentity',
@@ -48,6 +52,20 @@ const NATIVE_APP_IPC_CHANNELS = [
   'app:setUnreadDockBadgeCount',
   'app:getMacCapturedDigitRowChords'
 ] as const
+
+async function readGpuPreferenceStatus(): Promise<GpuPreferenceStatus> {
+  const { activeGpuDisplayName } = await import('../crash-reporting/capture/gpu-crash-diagnostics')
+  let activeGpuName: string | null = null
+  try {
+    // Windows basic info often lacks the device name; complete info adds it.
+    activeGpuName =
+      activeGpuDisplayName(await app.getGPUInfo('basic')) ??
+      activeGpuDisplayName(await app.getGPUInfo('complete'))
+  } catch {
+    // The GPU process may be gone; the launch choice is still known.
+  }
+  return { launchedWith: getLaunchedGpuPreference(), activeGpuName }
+}
 
 /** Registers Store-free app, keyboard, and host-probe IPC channels shared by main and backend modes. */
 export function registerNativeAppHandlers(
@@ -81,6 +99,7 @@ export function registerNativeAppHandlers(
   ipcMain.handle('app:getWindowsAdministratorStatus', async () =>
     (await import('../windows/windows-administrator-status')).getWindowsAdministratorStatus()
   )
+  ipcMain.handle('app:getGpuPreferenceStatus', readGpuPreferenceStatus)
   ipcMain.handle('app:getMacosUpgradeSupport', async (_event, minimumMacosVersion: unknown) =>
     (await import('../macos-update-requirement/macos-upgrade-support')).getMacosUpgradeSupport(
       minimumMacosVersion

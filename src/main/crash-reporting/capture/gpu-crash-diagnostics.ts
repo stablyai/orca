@@ -79,6 +79,20 @@ function activeGpuDevice(info: Record<string, unknown>): {
   }
 }
 
+/** Human name of the GPU Chromium is rendering on, from app.getGPUInfo(); null when unknown. */
+export function activeGpuDisplayName(gpuInfo: unknown): string | null {
+  const info = asPlainRecord(gpuInfo)
+  if (!info) {
+    return null
+  }
+  const { device } = activeGpuDevice(info)
+  return (
+    nonEmptyString(device?.deviceString) ??
+    nonEmptyString(asPlainRecord(info.auxAttributes)?.glRenderer) ??
+    null
+  )
+}
+
 function addFeatureStatuses(details: CrashReportBreadcrumbData, featureStatus: unknown): void {
   const status = asPlainRecord(featureStatus)
   if (!status) {

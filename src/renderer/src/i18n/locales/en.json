@@ -3972,6 +3972,25 @@
       "newChatsStartIn": "New chats start in",
       "newChatsStartInDescription": "Last workspace opens where you were. New workspace always starts with its own copy.",
       "lastWorkspace": "Last workspace"
+    },
+    "gpuPreference": {
+      "title": "Graphics processor (GPU)",
+      "description": "Choose which GPU Orca runs on when this computer has more than one.",
+      "help": "Has no effect on computers with a single GPU. Changes apply after Orca restarts.",
+      "currentlyUsing": "Currently using: {{name}}",
+      "restartDescription": "Orca chooses its graphics processor at startup.",
+      "optionAuto": "Automatic (system default)",
+      "optionLowPower": "Power saving (integrated GPU)",
+      "optionHighPerformance": "High performance (discrete GPU)",
+      "keywords": {
+        "gpu": "gpu",
+        "graphics": "graphics",
+        "videoCard": "video card",
+        "integrated": "integrated",
+        "discrete": "discrete",
+        "battery": "battery",
+        "performance": "performance"
+      }
     }
   },
   "menu": {

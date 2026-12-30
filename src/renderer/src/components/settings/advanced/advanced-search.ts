@@ -3,6 +3,13 @@ import { getAdvancedNetworkSearchEntries } from './network/advanced-network-sear
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import { translate } from '@/i18n/i18n'
 import { searchKeywords } from '../search/settings-search-keywords'
+import { isMacUserAgent, isWindowsUserAgent } from '@/app-shell/platform/user-agent-platform'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
+
+/** The choice is applied by the local desktop at startup, and only Windows/macOS honour it. */
+export function isGpuPreferenceSettingAvailable(): boolean {
+  return !isWebClientLocation() && (isWindowsUserAgent() || isMacUserAgent())
+}
 
 export const getAdvancedSearchEntry = createLocalizedCatalog(
   () =>
@@ -32,6 +39,26 @@ export const getAdvancedSearchEntry = createLocalizedCatalog(
           ['auto.components.settings.advanced.search.6576fce4d2', 'troubleshooting'],
           ['auto.components.settings.advanced.search.e61ed8ab33', 'updates'],
           ['auto.components.settings.advanced.search.a7002e1ac4', 'updater']
+        ])
+      },
+      gpuPreference: {
+        title: translate('settings.gpuPreference.title', 'Graphics processor (GPU)'),
+        description: translate(
+          'settings.gpuPreference.description',
+          'Choose which GPU Orca runs on when this computer has more than one.'
+        ),
+        keywords: searchKeywords([
+          [
+            'settings.gpuPreference.keywords.gpu',
+            'gpu',
+            { aliases: ['nvidia', 'amd', 'intel', 'radeon', 'geforce'] }
+          ],
+          ['settings.gpuPreference.keywords.graphics', 'graphics'],
+          ['settings.gpuPreference.keywords.videoCard', 'video card'],
+          ['settings.gpuPreference.keywords.integrated', 'integrated'],
+          ['settings.gpuPreference.keywords.discrete', 'discrete'],
+          ['settings.gpuPreference.keywords.battery', 'battery'],
+          ['settings.gpuPreference.keywords.performance', 'performance']
         ])
       },
       uninstall: {
@@ -71,6 +98,7 @@ export function getAdvancedPaneSearchEntries(
   return [
     ...getAdvancedNetworkSearchEntries(),
     getAdvancedSearchEntry().http1Compatibility,
+    ...(isGpuPreferenceSettingAvailable() ? [getAdvancedSearchEntry().gpuPreference] : []),
     getAdvancedSearchEntry().uninstall,
     ...(options.includeDeleteAccount ? [getAdvancedSearchEntry().deleteAccount] : [])
   ]

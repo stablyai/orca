@@ -17,10 +17,14 @@ export function profileStateJsonExportPaths(dataFile: string): readonly string[]
   if (!existsSync(directory)) {
     return []
   }
-  return parseExportPaths(dataFile, readdirSync(directory))
+  return parseProfileStateJsonExportPaths(dataFile, readdirSync(directory))
 }
 
-function parseExportPaths(dataFile: string, entries: string[]): readonly string[] {
+/** The same, from the names in the data file's directory. */
+export function parseProfileStateJsonExportPaths(
+  dataFile: string,
+  entries: string[]
+): readonly string[] {
   const directory = dirname(dataFile)
   const prefix = `${basename(dataFile)}.sqlite-export.`
   const found: { path: string; revision: number }[] = []

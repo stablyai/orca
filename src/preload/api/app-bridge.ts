@@ -1,6 +1,7 @@
 import { ipcRenderer } from 'electron'
 import { subscribeToIpc } from './subscribe-to-ipc'
 import type { AppIdentity } from '../../shared/app-lifecycle/identity/app-identity'
+import type { GpuPreferenceStatus } from '#shared/settings/gpu-preference'
 import type { MacosUpgradeSupport } from '../../shared/updater/requirements/macos-upgrade-support'
 import type { FloatingTerminalCwdRequest } from '../../shared/ui-chrome/ui-chrome-types'
 import type { MacCapturedDigitRowChord } from '../../shared/keybindings/macos-symbolic-hotkeys'
@@ -42,6 +43,8 @@ export const appApi = {
   getIdentity: (): Promise<AppIdentity> => ipcRenderer.invoke('app:getIdentity'),
   getWindowsAdministratorStatus: (): Promise<boolean | null> =>
     ipcRenderer.invoke('app:getWindowsAdministratorStatus'),
+  getGpuPreferenceStatus: (): Promise<GpuPreferenceStatus> =>
+    ipcRenderer.invoke('app:getGpuPreferenceStatus'),
   getMacosUpgradeSupport: (minimumMacosVersion: string): Promise<MacosUpgradeSupport> =>
     ipcRenderer.invoke('app:getMacosUpgradeSupport', minimumMacosVersion),
   restartAsAdministrator: (): Promise<void> =>

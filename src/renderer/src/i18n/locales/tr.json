@@ -3958,6 +3958,25 @@
       "newChatsStartIn": "Yeni sohbetler şurada başlasın",
       "newChatsStartInDescription": "Son çalışma alanı kaldığınız yerde açılır. Yeni çalışma alanı her zaman kendi kopyasıyla başlar.",
       "lastWorkspace": "Son çalışma alanı"
+    },
+    "gpuPreference": {
+      "title": "Grafik işlemcisi (GPU)",
+      "description": "Bu bilgisayarda birden fazla GPU olduğunda Orca'nın hangi GPU'da çalışacağını seçin.",
+      "help": "Tek GPU'lu bilgisayarlarda etkisi yoktur. Değişiklikler Orca yeniden başlatıldıktan sonra uygulanır.",
+      "currentlyUsing": "Şu anda kullanılan: {{name}}",
+      "restartDescription": "Orca grafik işlemcisini başlangıçta seçer.",
+      "optionAuto": "Otomatik (sistem varsayılanı)",
+      "optionLowPower": "Güç tasarrufu (tümleşik GPU)",
+      "optionHighPerformance": "Yüksek performans (harici GPU)",
+      "keywords": {
+        "gpu": "gpu",
+        "graphics": "grafik",
+        "videoCard": "ekran kartı",
+        "integrated": "tümleşik",
+        "discrete": "harici",
+        "battery": "pil",
+        "performance": "performans"
+      }
     }
   },
   "menu": {

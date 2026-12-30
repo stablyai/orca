@@ -153,6 +153,7 @@ export function buildDefaultSettings(args: {
     nodeDistMirrorUrl: '',
     electronHttp1CompatibilityMode: false,
     ...DEFAULT_LINK_OPENING_SETTINGS,
+    gpuPreference: 'auto',
     browserExtensionsEnabled: true,
     agentDefaultSurface: 'terminal',
     ...getDefaultNativeChatSettings(),

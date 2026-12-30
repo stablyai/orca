@@ -1,4 +1,7 @@
 import type { Store } from '../../persistence/loading-store/store'
+import { getCanonicalUserDataPath } from '../../persistence/loading-store/user-data-path'
+import { queueRelaunchProfileGpuPreference } from '../../startup/gpu-preference/profile-gpu-preference-sync'
+import { drainGpuPreferenceRegistrySync } from '../../startup/gpu-preference/windows-gpu-preference-sync-queue'
 import type {
   CreateLocalOrcaProfileArgs,
   CreateLocalOrcaProfileResult,
@@ -124,11 +127,17 @@ function createCloudLinkedProfileArgsFromUnknown(args: unknown): CreateCloudLink
 }
 
 async function runBeforeProfileRelaunch(
-  options: RegisterOrcaProfileHandlersOptions
+  options: RegisterOrcaProfileHandlersOptions,
+  destinationProfileId?: string
 ): Promise<void> {
   try {
     // The active profile or its writer already changed before this hook.
     options.onRelaunchCommitted?.()
+    // The relaunched profile must not race the registry write that picks its GPU.
+    if (destinationProfileId !== undefined) {
+      queueRelaunchProfileGpuPreference(destinationProfileId, getCanonicalUserDataPath())
+    }
+    await drainGpuPreferenceRegistrySync()
     await options.onBeforeRelaunch?.()
   } catch (error) {
     console.warn(
@@ -181,7 +190,7 @@ export function registerOrcaProfileActionHandlers(
       // Flush the source profile before switching the startup index; keep its writer alive through relaunch cleanup.
       await flushActiveProfileBeforeRelaunch(store)
       setActiveOrcaProfile(profileId)
-      await runBeforeProfileRelaunch(options)
+      await runBeforeProfileRelaunch(options, profileId)
 
       return {
         status: scheduleProfileRelaunch('profile-switch', event.sender, 'profile-switched')
@@ -212,10 +221,15 @@ export function registerOrcaProfileActionHandlers(
           }
         )
         if (result.status === 'transferred') {
-          await runBeforeProfileRelaunch(options)
+          await runBeforeProfileRelaunch(options, args.targetProfileId)
           let appExit: OrcaProfileAppExit
           try {
             setActiveOrcaProfile(args.targetProfileId)
+          } catch (error) {
+            // The source profile stays active and opens again, so it gets its own GPU back.
+            queueRelaunchProfileGpuPreference(args.sourceProfileId, getCanonicalUserDataPath())
+            await drainGpuPreferenceRegistrySync()
+            throw error
           } finally {
             // The source has already changed and its writer cannot resume.
             appExit = scheduleProfileRelaunch('profile-transfer', event.sender, 'project-moved')

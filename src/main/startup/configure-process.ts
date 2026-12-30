@@ -26,6 +26,10 @@ import {
   readPersistedHttp1CompatibilityMode
 } from './network-compatibility/http1-compatibility-profile-state'
 import { declineBackgroundClientCertificates } from './network-compatibility/background-client-certificate-guard'
+import {
+  gpuPreferenceChromiumSwitch,
+  readGpuPreferenceForLaunch
+} from './gpu-preference/gpu-preference-marker'
 
 const DEV_PARENT_SHUTDOWN_GRACE_MS = 3000
 const HTTP1_COMPATIBILITY_ENV_VAR = 'ORCA_DISABLE_HTTP2'
@@ -351,6 +355,14 @@ export function enableMainProcessGpuFeatures(): void {
 
   // Each terminal consumes WebGL context capacity; raise the default 16 limit while keeping leaks bounded.
   app.commandLine.appendSwitch('max-active-webgl-contexts', '128')
+
+  const gpuSwitch = gpuPreferenceChromiumSwitch(
+    readGpuPreferenceForLaunch(app.getPath('userData')),
+    process.platform
+  )
+  if (gpuSwitch) {
+    app.commandLine.appendSwitch(gpuSwitch)
+  }
 
   const waylandSession = isCurrentLinuxWaylandSession()
   // Only i915 has been verified to share the GPU zygote without the #5319 workaround.

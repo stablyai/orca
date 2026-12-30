@@ -319,9 +319,10 @@
 2 src/main/persistence/profile-state/profile-state-sqlite-authority.ts
 5 src/main/persistence/profile-state/recovery/profile-state-database-quarantine.ts
 9 src/main/persistence/profile-state/recovery/profile-state-database-recovery.ts
-6 src/main/persistence/profile-state/recovery/profile-state-recovery-command.ts
+5 src/main/persistence/profile-state/recovery/profile-state-recovery-command.ts
 8 src/main/persistence/profile-state/recovery/profile-state-recovery-copy.ts
 1 src/main/persistence/profile-state/recovery/profile-state-recovery-required.ts
+1 src/main/persistence/profile-state/recovery/profile-state-recovery-startup-markers.ts # moved out of profile-state-recovery-command.ts, which runs once per profile recovery
 2 src/main/persistence/profile-state/recovery/profile-state-section-repair.ts
 5 src/main/persistence/profile-state/startup/profile-state-authority-bootstrap.ts
 4 src/main/persistence/profile-state/startup/profile-state-migration.ts
@@ -414,6 +415,7 @@
 3 src/main/startup/cli-launch/cli-launch-redirect.ts
 2 src/main/startup/configure-process.ts
 1 src/main/startup/desktop-core-owner-store.ts # one-shot pre-Store startup read of desktop-core-owner.json
+3 src/main/startup/gpu-preference/gpu-preference-marker.ts # one small marker file: read once before app ready, when Chromium needs the GPU switch; otherwise only when the setting changes or a profile is recovered
 4 src/main/startup/gpu-recovery/gpu-fallback-marker.ts
 2 src/main/startup/linux-display/abandoned-xauth-files.ts # one-shot procfs reads when a headless serve names its Xvfb auth file
 2 src/main/startup/linux-display/single-i915-gpu.ts # one-shot sysfs probe before Wayland GPU startup

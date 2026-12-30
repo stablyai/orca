@@ -1,6 +1,7 @@
 import type { IpcMainInvokeEvent } from 'electron'
 import { announceRuntimeRelaunch, relaunchAppIfPossible } from '../../startup/quit/app-relaunch'
 import { quitProcess } from '../../startup/quit/process-quit-request'
+import { drainGpuPreferenceRegistrySync } from '../../startup/gpu-preference/windows-gpu-preference-sync-queue'
 import { fullAppWindows } from '../../window/app-window-registry'
 import { prepareWindowForRestart } from '../../window/renderer-relays/native-unload-coordinator'
 
@@ -13,6 +14,8 @@ export function restartToFinishMove(
     // Quit, not exit: the window and the store flush the slept panes on the way out.
     setTimeout(async () => {
       try {
+        // The relaunch must not race the registry write that picks its GPU.
+        await drainGpuPreferenceRegistrySync()
         if (relaunchAppIfPossible(reason)) {
           await announceRuntimeRelaunch()
         }

@@ -12,6 +12,7 @@ import {
 import { wslMoveInstallHold } from '../lifecycle/updater-wsl-move-install-hold'
 import { recordUpdaterLifecycle } from '../updater-lifecycle-diagnostics'
 import { prepareRendererForUpdate } from '../../window/renderer-relays/native-unload-coordinator'
+import { drainGpuPreferenceRegistrySync } from '../../startup/gpu-preference/windows-gpu-preference-sync-queue'
 import type { InstallHandoff } from './install-handoff'
 import type { RequiredTeamRestart } from './required-team-restart'
 
@@ -127,6 +128,8 @@ export class InstallPreparation {
   }
 
   async runBeforeQuitCleanup(): Promise<void> {
+    // The installer relaunches Orca; that launch must find the chosen GPU already in the registry.
+    await drainGpuPreferenceRegistrySync()
     if (!this.beforeQuit) {
       return
     }
