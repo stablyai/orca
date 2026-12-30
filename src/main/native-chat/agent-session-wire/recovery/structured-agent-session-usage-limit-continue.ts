@@ -95,12 +95,14 @@ export class StructuredAgentSessionUsageLimitContinue {
       attempts: this.attempts,
       activeCut: this.activeCut,
       tick: this.tick,
-      available: (id, cut) => {
+      available: (id, cut, provider) => {
         if (this.disposed) {
           return false
         }
         // Commands alone go with switching on; subagents alone go while their account is spent.
-        const held = deps.agentBusy?.(id, this.switchingOn() ? 'non-command' : undefined)
+        const switching =
+          deps.host.usageLimitAutoContinue?.isAutomaticAccountSwitchingOn?.(provider)
+        const held = deps.agentBusy?.(id, switching ? 'non-command' : undefined)
         return (
           !held ||
           (wholeAccountStillSpent(cut, deps.now()) && !deps.agentBusy?.(id, 'non-agent-or-owed'))
