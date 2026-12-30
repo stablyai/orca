@@ -1,0 +1,57 @@
+# SCRATCH, never merged, nothing published: real ConPTY output for the trimming check
+name: scratch conpty
+on:
+  push:
+    branches: [nwparker/scratch-real-upgrade]
+    paths: [lab/up/conpty.json]
+permissions: { contents: read, actions: read }
+env: { ORCA_TELEMETRY_DISABLED: '1', DO_NOT_TRACK: '1' }
+jobs:
+  conpty:
+    runs-on: windows-2025
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+        with: { sparse-checkout: lab/up, persist-credentials: false }
+      - uses: actions/setup-node@v6
+        with: { node-version: 24, package-manager-cache: false }
+      - uses: actions/download-artifact@v7
+        with:
+          {
+            name: 'apps-windows-2025',
+            path: apps,
+            run-id: '52666882720',
+            github-token: '${{ github.token }}'
+          }
+      - name: Unpack
+        shell: bash
+        env:
+          MAIN: c5c172e05bcd970c56dd5c9294e4990e1112a4b5
+          FIX: 14f24ce171aad9c37739b2a407556f2e15b6bf5a
+        run: |
+          set -euo pipefail
+          [ "$(tr -d '\r' < apps/commits.txt)" = "main is $MAIN"$'\n'"fix is $FIX" ] || { echo 'packages of other commits'; cat apps/commits.txt; exit 1; }
+          if [ "$RUNNER_OS" = Windows ]; then L=/c/lb; echo 'LAB=C:\lb' >> "$GITHUB_ENV"; echo 'OUT=C:\lb\out' >> "$GITHUB_ENV"; else L=/tmp/lb; echo "LAB=$L" >> "$GITHUB_ENV"; echo "OUT=$L/out" >> "$GITHUB_ENV"; fi
+          mkdir -p $L/out $L/p $L/tool; cp apps/commits.txt $L/out/; cat apps/commits.txt
+          for v in main main2 fix fix2; do
+            D=$L/dl/1.4.327-lab.$v; mkdir -p $D
+            if [ "$RUNNER_OS" = macOS ]; then ditto -x -k apps/$v.zip $D; rm apps/$v.zip; else mkdir -p $D/app; zstd -dc apps/$v.tar.zst | tar -xf - -C $D/app; rm apps/$v.tar.zst; fi
+          done
+          cp lab/up/* $L/tool/; cd $L/tool; npm init -y > /dev/null; npm pkg set type=module; npm install --no-audit --no-fund --silent playwright@1.66.1
+          if [ "$RUNNER_OS" = Windows ]; then echo '127.0.0.1 raw.githubusercontent.com' >> /c/Windows/System32/drivers/etc/hosts; else echo '127.0.0.1 raw.githubusercontent.com' | sudo tee -a /etc/hosts > /dev/null; fi
+      - name: Agents and a repository
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p /c/lb/agents /c/lb/agent-project /c/lb/agent-home/.claude /c/lb/agent-home/.codex
+          cd /c/lb/agents; npm init -y > /dev/null; npm install --no-audit --no-fund --silent @anthropic-ai/claude-code@2.1.358 @openai/codex@0.180.0
+          cp /c/lb/tool/agent-claude.json /c/lb/agent-home/.claude.json; cp /c/lb/tool/agent-codex.toml /c/lb/agent-home/.codex/config.toml
+          echo '{"skipDangerousModePermissionPrompt":true}' > /c/lb/agent-home/.claude/settings.json
+          git clone -q --bare --filter=blob:none --depth 1500 https://github.com/git/git /c/lb/repo
+      - name: Run
+        shell: bash
+        env: { RUN_MS: '420000' }
+        run: cd "$LAB/tool" && node conpty.mjs < /dev/null
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: conpty, path: 'C:\lb\out', retention-days: 5 }

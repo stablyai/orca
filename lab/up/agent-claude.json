@@ -1,0 +1,21 @@
+{
+  "hasCompletedOnboarding": true,
+  "theme": "dark",
+  "customApiKeyResponses": {
+    "approved": ["fake-lab-key-0123456"],
+    "rejected": []
+  },
+  "bypassPermissionsModeAccepted": true,
+  "projects": {
+    "C:/lb/agent-project": {
+      "hasTrustDialogAccepted": true,
+      "hasCompletedProjectOnboarding": true,
+      "allowedTools": []
+    },
+    "C:\\lb\\agent-project": {
+      "hasTrustDialogAccepted": true,
+      "hasCompletedProjectOnboarding": true,
+      "allowedTools": []
+    }
+  }
+}

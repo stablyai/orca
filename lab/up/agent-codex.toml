@@ -1,0 +1,14 @@
+model="gpt-lab"
+model_provider="lab"
+approval_policy="never"
+sandbox_mode="danger-full-access"
+check_for_update_on_startup=false
+[model_providers.lab]
+name="lab"
+base_url="http://127.0.0.1:8099/v1"
+wire_api="responses"
+env_key="LAB_KEY"
+[projects.'C:\lb\agent-project']
+trust_level="trusted"
+[projects.'c:\lb\agent-project']
+trust_level="trusted"
