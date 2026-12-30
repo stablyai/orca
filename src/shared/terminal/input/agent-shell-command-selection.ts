@@ -42,10 +42,16 @@ export function findLatestAgentShellCommandResponse(
   let commands: AgentShellCommandLine[] = []
   let inUserTurn = false
   let toolOutputIndent = -1
-  for (const line of linesOutsideComposer(lines)) {
+  const transcript = linesOutsideComposer(lines)
+  // Why: agents that draw bullets or a ruled input box mark every reply, so an unmarked turn is still the user's text.
+  const marksReplies =
+    transcript.length < lines.length ||
+    transcript.some((line) => ASSISTANT_BULLET_LINE_RE.test(line.text))
+  const hasReplyCommands = (): boolean => commands.length > 0 && !(inUserTurn && marksReplies)
+  for (const line of transcript) {
     const { row, text } = line
     if (USER_TURN_LINE_RE.test(text)) {
-      latest = commands.length > 0 ? { boundary, commands } : latest
+      latest = hasReplyCommands() ? { boundary, commands } : latest
       boundary = line
       commands = []
       inUserTurn = true
@@ -73,7 +79,7 @@ export function findLatestAgentShellCommandResponse(
       commands.push({ row, command })
     }
   }
-  return commands.length > 0 ? { boundary, commands } : latest
+  return hasReplyCommands() ? { boundary, commands } : latest
 }
 
 // Drops the ruled input box and the indented footer below it, whose hints also start with `! `.

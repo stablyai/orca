@@ -28,8 +28,10 @@ type InsertState = {
 }
 
 const SOURCE_FLASH_MS = 1200
+const SOURCE_FLASH_FOREGROUND = '#ffffff'
 const insertStateByTerminal = new WeakMap<Terminal, InsertState>()
 const insertingTerminals = new WeakSet<Terminal>()
+const clearSourceFlashByTerminal = new WeakMap<Terminal, () => void>()
 
 /** Pastes the agent's next suggested `! cmd` into the pane's prompt without pressing Enter. */
 export async function insertAgentShellCommand({
@@ -52,17 +54,24 @@ export async function insertAgentShellCommand({
   // Why: the whole buffer, so a reply's user turn is found however long the reply is; it runs only on a press.
   const lines = readBufferLogicalLines(buffer, firstLogicalLineRow(buffer), terminal.cols).map(
     (line) =>
-      isProseAfterInlineCode(buffer, line) ? { ...line, text: line.text.replace('!', '') } : line
+      isProseAfterInlineCode(buffer, line, terminal.cols)
+        ? { ...line, text: line.text.replace('!', '') }
+        : line
   )
   const response = findLatestAgentShellCommandResponse(lines)
   const state = response ? resolveInsertState(terminal, buffer, response) : null
   const next = response && state ? nextAgentShellCommand(response, state.insertedCommands) : null
   if (!next || !state) {
     toast.info(
-      translate(
-        'components.terminalPane.agentShellCommandInsert.none',
-        'No agent ! command to insert'
-      )
+      response
+        ? translate(
+            'components.terminalPane.agentShellCommandInsert.allInserted',
+            'All ! commands from this reply were already inserted'
+          )
+        : translate(
+            'components.terminalPane.agentShellCommandInsert.none',
+            'No agent ! command to insert'
+          )
     )
     terminal.focus()
     return
@@ -87,6 +96,7 @@ export async function insertAgentShellCommand({
           "Couldn't insert the agent ! command"
         )
       )
+      terminal.focus()
       return
     }
   } finally {
@@ -108,7 +118,11 @@ function firstLogicalLineRow(buffer: IBuffer): number {
 }
 
 // Why: TUIs drop the backticks of "`! cmd` prints b", so only the color shows that the command ended before the line did.
-function isProseAfterInlineCode(buffer: IBuffer, { row, text }: TerminalTextLine): boolean {
+function isProseAfterInlineCode(
+  buffer: IBuffer,
+  { row, text }: TerminalTextLine,
+  cols: number
+): boolean {
   if (parseAgentShellCommandLine(text) === null) {
     return false
   }
@@ -118,7 +132,8 @@ function isProseAfterInlineCode(buffer: IBuffer, { row, text }: TerminalTextLine
   }
   const end = buffer.getLine(endRow)
   let last: IBufferCell | undefined
-  for (let col = 0; end && col < end.length; col++) {
+  // Why: alternate-buffer lines keep stale cells past the visible columns after a shrink.
+  for (let col = 0; end && col < Math.min(end.length, cols); col++) {
     const cell = end.getCell(col)
     last = cell?.getChars().trim() ? cell : last
   }
@@ -171,15 +186,20 @@ function markRow(terminal: Terminal, buffer: IBuffer, row: number): IMarker | un
 
 // Shows which line was inserted, so repeated presses visibly walk the response.
 function flashSourceLine(terminal: Terminal, marker: IMarker, height: number): void {
+  clearSourceFlashByTerminal.get(terminal)?.()
   const decoration = terminal.registerDecoration({
     marker,
     width: terminal.cols,
     height: Math.max(1, height),
     backgroundColor: TERMINAL_SEARCH_DECORATIONS.matchBackground,
+    // Why: a light theme's dark text is unreadable on the highlight.
+    foregroundColor: SOURCE_FLASH_FOREGROUND,
     layer: 'bottom'
   })
-  window.setTimeout(() => {
+  const clear = (): void => {
     decoration?.dispose()
     marker.dispose()
-  }, SOURCE_FLASH_MS)
+  }
+  clearSourceFlashByTerminal.set(terminal, clear)
+  window.setTimeout(clear, SOURCE_FLASH_MS)
 }

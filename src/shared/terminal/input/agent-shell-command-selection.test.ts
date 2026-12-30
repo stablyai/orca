@@ -50,6 +50,21 @@ it('offers only the reply’s commands, not the input box, its footer, user text
   expect(offeredCommands(claudeScreen(['❯ hi', '⏺ Hello.'], '!  echo a! echo b', footer))).toEqual(
     []
   )
+  // Sent, but not answered yet: the previous reply stays the target.
+  const unanswered = ['❯ explain this', '', '  ! echo user']
+  expect(offeredCommands(claudeScreen(unanswered))).toEqual([])
+  expect(offeredCommands(claudeScreen([...REPLY, ...unanswered]))).toEqual([
+    '! echo a',
+    '! echo b',
+    '! echo c'
+  ])
+  // An agent that marks neither replies nor its input box.
+  expect(
+    offeredCommands([
+      { row: 0, text: '> q' },
+      { row: 1, text: '  ! ls' }
+    ])
+  ).toEqual(['! ls'])
   const pushOutput = [
     '⏺ Bash(git push)',
     '  ⎿  To x',

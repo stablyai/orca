@@ -26439,6 +26439,7 @@
       },
       "agentShellCommandInsert": {
         "none": "No agent ! command to insert",
+        "allInserted": "All ! commands from this reply were already inserted",
         "failed": "Couldn't insert the agent ! command"
       },
       "draftRestored": "Unsent draft restored in chat",
