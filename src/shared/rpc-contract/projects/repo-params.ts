@@ -1,5 +1,7 @@
-import { WorkspaceHookSettingsSchema } from '../../workspace-setup/hooks/workspace-hook-settings-schema'
-import { SETUP_AGENT_STARTUP_POLICIES } from '../../workspace-setup/orca-yaml-hook-types'
+import {
+  hookSettingsChangeFields,
+  WorkspaceHookSettingsSchema
+} from '../../workspace-setup/hooks/workspace-hook-settings-schema'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 
@@ -146,7 +148,7 @@ export const ProjectGroupUpdate = lazyZodSchema(() =>
     groupId: requiredString('Missing group id'),
     updates: z.object({
       hookSettings: WorkspaceHookSettingsSchema.optional(),
-      setupAgentStartupPolicy: z.enum(SETUP_AGENT_STARTUP_POLICIES).optional(),
+      ...hookSettingsChangeFields(),
       name: OptionalString,
       isCollapsed: z.boolean().optional(),
       tabOrder: OptionalFiniteNumber,

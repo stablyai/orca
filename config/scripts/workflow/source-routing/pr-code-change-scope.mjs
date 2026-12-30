@@ -173,7 +173,7 @@ const CROSS_VERSION_WIRE_PREFIXES = [
   'src/main/claude/model-catalog/claude-model-catalog-probe.ts',
   'src/main/runtime/agent-session/records/agent-session-journal-chat-reads',
   'src/main/runtime/agent-session/records/agent-session-record-',
-  'src/main/runtime/agent-session/records/agent-session-recovery-capsule',
+  'src/main/runtime/agent-session/records/recovery/agent-session-recovery-capsule',
   'src/main/runtime/rpc/dispatcher',
   // Run on every request the suites dispatch, whatever its method.
   'src/main/runtime/rpc/core.ts',
