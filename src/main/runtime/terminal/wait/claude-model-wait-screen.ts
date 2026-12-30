@@ -171,7 +171,11 @@ const SHORTCUTS_HELP_RE = /^\s+! for (?:shell|bash) mode\b/
 const CUT_COUNT_RE =
   /\u00B7(?:\s*\d+(?:\s+(?:s|sh|she|shel|shell|m|mo|mon|moni|monit|monito|monitor))?)?$/u
 
-/** Rows below Claude's composer; null when no composer is on screen. A turn-end line above keeps its old count. */
+// A shell prompt's end, as a shell left under the footer of a Claude that exited paints it.
+const SHELL_PROMPT_END_RE = /[$#%]\s*$/
+
+/** Rows below Claude's composer; null when no composer is on screen or a shell sits under its footer.
+ *  A turn-end line above keeps its old count. */
 function claudeFooterRows(
   screenLines: readonly string[],
   tailRows?: readonly RuntimeTerminalRowMetadata[]
@@ -182,7 +186,11 @@ function claudeFooterRows(
   if (promptIndex === -1 || composerEnd < promptIndex) {
     return null
   }
-  return lines.slice(composerEnd + 1).filter((line) => line.trim() !== '')
+  const footer = lines.slice(composerEnd + 1).filter((line) => line.trim() !== '')
+  // Claude indents its footer; a row that is not indented, or ends like a prompt, is a shell under the footer it left.
+  return footer.every((line) => /^\s/.test(line)) && !SHELL_PROMPT_END_RE.test(footer.at(-1) ?? '')
+    ? footer
+    : null
 }
 
 /** Claude's footer still counts background shells or monitors. */
@@ -191,12 +199,7 @@ export function claudeBackgroundShellsOnScreen(
   tailRows?: readonly RuntimeTerminalRowMetadata[]
 ): boolean {
   const footer = claudeFooterRows(screenLines, tailRows)
-  // Claude indents its footer; a row that is not indented is a shell prompt under the footer Claude left behind.
-  return (
-    footer !== null &&
-    footer.every((line) => /^\s/.test(line)) &&
-    BACKGROUND_SHELLS_RE.test(footer.join(' '))
-  )
+  return footer !== null && BACKGROUND_SHELLS_RE.test(footer.join(' '))
 }
 
 /** Claude's footer cannot show its count: the `?` shortcut list replaces it, or the pane cuts it short. */
@@ -207,7 +210,6 @@ export function claudeFooterHidesShellCount(
   const footer = claudeFooterRows(screenLines, tailRows)
   return (
     footer !== null &&
-    footer.every((line) => /^\s/.test(line)) &&
     (footer.some((line) => SHORTCUTS_HELP_RE.test(line)) ||
       CUT_COUNT_RE.test(footer.at(-1)?.trimEnd() ?? ''))
   )

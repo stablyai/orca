@@ -5,6 +5,7 @@ import type {
 import { detectTerminalWaitBlockedReason } from './terminal-wait-detection'
 import { TERMINAL_INTERACTIVE_WAIT_PROBE_TIMEOUT_MS } from './terminal-interactive-probe-budget'
 import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
+import { AGENT_STATUS_STALE_AFTER_MS } from '#shared/agent-status/contracts/agent-status-freshness'
 import { showsAgentDialog } from './claude-open-dialog-hold'
 import {
   claudeBackgroundShellsOnScreen,
@@ -73,8 +74,8 @@ export class RestoredAgentDialogs {
       return 'gone'
     }
     // Not latched: a reattach can replay an old title.
+    // The listing time stays: an idle title next brings back the hold it dated.
     if (this.liveTitleSupersedesHold(ptyId)) {
-      this.shellsListedAt.delete(ptyId)
       return 'gone'
     }
     const now = Date.now()
@@ -184,12 +185,16 @@ export class RestoredAgentDialogs {
     }
   }
 
-  /** What a publication shows for the hold: spent, listed, or not yet listed. */
-  private shellsReading(ptyId: string): 'gone' | 'listed' | 'unlisted' {
+  /** What a publication shows for the hold: spent, listed, listed too long ago to stand, or not yet listed. */
+  private shellsReading(ptyId: string): 'gone' | 'listed' | 'expired' | 'unlisted' {
     if (this.shellsRuledOut.has(ptyId)) {
       return 'gone'
     }
-    return this.shellsListedAt.has(ptyId) ? 'listed' : 'unlisted'
+    const listedAt = this.shellsListedAt.get(ptyId)
+    if (listedAt === undefined) {
+      return 'unlisted'
+    }
+    return Date.now() - listedAt <= AGENT_STATUS_STALE_AFTER_MS ? 'listed' : 'expired'
   }
 
   /** A busy title seen live is newer than any restored row; an idle one is Claude's normal title while shells run. */

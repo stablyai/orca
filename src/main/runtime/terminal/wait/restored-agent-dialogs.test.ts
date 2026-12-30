@@ -260,3 +260,44 @@ it('still ends a hold on a narrow footer whose last row is not a cut count', () 
   })
   expect(dialogs.readBackgroundShells('pty-1')).toBe('gone')
 })
+
+it('does not trust a footer a killed Claude left above an indented shell prompt', () => {
+  const screen = { lines: [...composer, footerWithShells, '  user@host repo $ '] }
+  expect(dialogsShowing(screen).readBackgroundShells('pty-1')).toBe('gone')
+})
+
+it('keeps the listing time while a busy title seen live outranks the hold', () => {
+  const pty: NonNullable<ReturnType<RestoredAgentDialogsHost['getPty']>> = {
+    lastAgentStatus: 'idle',
+    lastAgentStatusObservedLive: true
+  }
+  const screen: Screen = { lines: [...composer, footerWithShells] }
+  const dialogs = dialogsShowing(screen, () => pty)
+  expect(dialogs.readBackgroundShells('pty-1')).toEqual({ listedAt: now })
+  pty.lastAgentStatus = 'working'
+  expect(dialogs.readBackgroundShells('pty-1')).toBe('gone')
+  // Idle again with the screen covered: the hold still dates from its listing.
+  pty.lastAgentStatus = 'idle'
+  screen.lines = [...composer, ...shortcutsHelp]
+  expect(dialogs.readBackgroundShells('pty-1')).toEqual({ listedAt: now })
+})
+
+it('tells the publisher when a landed screen lists a hold whose listing had expired', async () => {
+  const screen: Screen = { lines: [...composer, footerWithShells] }
+  const changed = vi.fn()
+  const dialogs = dialogsShowing(
+    screen,
+    undefined,
+    async () => {
+      screen.lines = [...composer, footerWithShells]
+    },
+    changed
+  )
+  expect(dialogs.readBackgroundShells('pty-1')).toEqual({ listedAt: now })
+  // No screen for 31 minutes: the listing is too old to stand.
+  screen.lines = null
+  vi.setSystemTime(now + 31 * 60_000)
+  expect(dialogs.readBackgroundShells('pty-1')).toEqual({ listedAt: now })
+  await vi.advanceTimersByTimeAsync(0)
+  expect(changed).toHaveBeenCalledExactlyOnceWith('pty-1')
+})

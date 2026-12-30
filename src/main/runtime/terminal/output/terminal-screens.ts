@@ -168,8 +168,13 @@ export class TerminalScreens {
       const landing = late
         .then((landed) => this.adoptProviderFrame(ptyId, generation, landed))
         .catch(() => null)
-        .finally(() => this.lateProviderFrames.delete(ptyId))
       this.lateProviderFrames.set(ptyId, landing)
+      // A replaced process's later capture owns the entry by then.
+      void landing.finally(() => {
+        if (this.lateProviderFrames.get(ptyId) === landing) {
+          this.lateProviderFrames.delete(ptyId)
+        }
+      })
       return null
     }
     return this.adoptProviderFrame(ptyId, generation, snapshot)
