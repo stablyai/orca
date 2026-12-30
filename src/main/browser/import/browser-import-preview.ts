@@ -19,12 +19,12 @@ import {
 import { readBrowserHistory } from './browser-history-import'
 
 async function extensionChoices(path: string | null) {
-  if (!isBrowserExtensionSupportEnabled() || isTeamBrowserExtensionsBlocked()) {
+  if (!path || !isBrowserExtensionSupportEnabled() || isTeamBrowserExtensionsBlocked()) {
     return []
   }
-  const settings = path && (await readExtensionSettingsMap(path))
-  if (!settings || !path) {
-    return []
+  const settings = await readExtensionSettingsMap(path)
+  if (!settings) {
+    return undefined
   }
   const items = await classifyChromiumProfileExtensions(settings, path)
   return items.filter((item) => item.kind === 'installable').map(({ id, name }) => ({ id, name }))
