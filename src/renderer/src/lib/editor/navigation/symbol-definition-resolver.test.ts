@@ -721,3 +721,117 @@ func m(store box, n store.New) {}
   expect((await hoverNewOnLine('api/caller.go', 19))?.locationLabel).toBe('api/caller.go:12')
   expect((await hoverNewOnLine('api/odd.go', 6))?.locationLabel).toBe('api/odd.go:4')
 })
+
+it('opens the parameter or local variable that a plain name means, not a same-named definition elsewhere', async () => {
+  const other = 'export const opts = 1\nexport class load {}\nopts\n'
+  // `|` marks the click and `^` the expected target; without `^` the other file is right.
+  const cases: [string, string][] = [
+    ['a.ts', 'function run(^opts: Options) {\n  return |opts.x\n}'],
+    ['a.ts', "import { opts } from './other'\nconst run = (^opts) => |opts"],
+    ['a.ts', 'function run({ a: { ^opts } }) {\n  return { |opts }\n}'],
+    ['a.ts', 'try {} catch (^opts) {\n  log(|opts)\n}'],
+    ['a.ts', 'for (const ^opts of all) {\n  log(|opts)\n}'],
+    ['a.ts', 'function run(opts) {\n  return all.map((^opts) => |opts)\n}'],
+    ['a.ts', 'function a() {\n  const opts = 1\n}\nfunction b(^opts) {\n  return |opts\n}'],
+    ['a.ts', "import { opts } from './other'\nfunction run(first = |opts) {}"],
+    ['a.ts', "import { opts } from './other'\nfunction run(opts) {}\n|opts"],
+    ['a.ts', "import { load } from './other'\nrun(function load() {})\n|load()"],
+    ['a.py', 'def run(^opts):\n    opts = opts or 1\n    return |opts'],
+    ['a.py', 'def run():\n    with open(p) as ^opts:\n        return |opts'],
+    ['a.py', 'def run(p):\n    match p:\n        case [_] as ^opts:\n            return |opts'],
+    ['a.py', 'def run():\n    return [|opts for ^opts in all]'],
+    [
+      'a.py',
+      'from .other import load\ndef run():\n    try:\n        go()\n    except |load:\n        pass'
+    ],
+    [
+      'a.py',
+      'def run():\n    try:\n        from .other import load\n    except ImportError:\n        load = None\n    return |load'
+    ],
+    ['a.ts', "import * as opts from './other'\nfunction run(opts: |opts.Node) {}"],
+    ['a.ts', "import * as opts from './other'\nfunction run(opts: |opts.sub.Node) {}"],
+    ['a.ts', 'const run = function opts(^opts) {\n  return |opts\n}'],
+    ['a.ts', 'const run = function* opts(^opts) {\n  yield |opts\n}'],
+    ['a.ts', 'const run = function ^|opts(opts) {}'],
+    ['a.ts', 'function ^|opts(opts) {}'],
+    [
+      'a.ts',
+      'function run(opts) {\n  return () => {\n    if (x) { var ^opts = 1 }\n    |opts\n  }\n}'
+    ],
+    ['a.py', 'class A:\n    def ^|opts(self, opts):\n        pass'],
+    ['a.py', 'def run(opts):\n    from .other import |opts as alias'],
+    [
+      'a.py',
+      'class A:\n    def ^opts(self): pass\ndef run(opts):\n    match x:\n        case A.|opts: pass'
+    ],
+    ['a.py', 'def run(^opts):\n    match x:\n        case |opts.VALUE: pass'],
+    ['a.py', '^opts = 1\nclass A:\n    opts = 2\n    x = [|opts for _ in y]'],
+    ['a.py', 'def run(^opts):\n    return [opts for opts in |opts.all]'],
+    ['a.py', '^opts = 1\ndef run(opts=|opts):\n    pass'],
+    ['a.py', '^opts = 1\ndef run():\n    global opts\n    opts = 2\n    return |opts'],
+    [
+      'a.py',
+      '^opts = 1\ndef outer(opts):\n    def inner():\n        global opts\n        return |opts'
+    ],
+    [
+      'a.py',
+      'def outer():\n    def ^opts(): pass\n    class C:\n        nonlocal opts\n        opts = None\n        x = |opts'
+    ],
+    ['a.ts', 'const ^opts = 1\nfunction run(first = |opts) {\n  var opts = 2\n}'],
+    [
+      'a.py',
+      'def outer(^opts):\n    class C:\n        global opts\n        def f(self):\n            return |opts'
+    ]
+  ]
+  const positionOf = (text: string, index: number) => {
+    const lines = text.slice(0, index).split('\n')
+    return { line: lines.length, column: lines.at(-1)!.length + 1 }
+  }
+  const actual: string[] = []
+  const expected: string[] = []
+  for (const [file, marked] of cases) {
+    const extension = file.slice(1)
+    const otherText = extension === '.py' ? 'opts = 1\nclass load: pass\n' : other
+    const click = positionOf(marked.replace('^', ''), marked.replace('^', '').indexOf('|'))
+    const target = positionOf(marked.replace('|', ''), marked.replace('|', '').indexOf('^'))
+    const sourceText = marked.replace(/[|^]/g, '')
+    const lineText = sourceText.split('\n')[click.line - 1]
+    const symbolName = /^\w+/.exec(lineText.slice(click.column - 1))![0]
+    clearDefinitionResolutionCache()
+    const targets = await resolveSymbolDefinitions(
+      {
+        worktreePath: '/repo',
+        filePath: `/repo/${file}`,
+        relativePath: file,
+        languageId: extension === '.py' ? 'python' : 'typescript',
+        sourceText,
+        lineText,
+        lineNumber: click.line,
+        column: click.column,
+        symbolName
+      },
+      {
+        searchFiles: async () => ({
+          files: [
+            {
+              filePath: `/repo/other${extension}`,
+              relativePath: `other${extension}`,
+              matches: [{ line: 1, column: 1, matchLength: 4, lineContent: otherText }]
+            }
+          ],
+          totalMatches: 1,
+          truncated: false
+        }),
+        readFile: async () => ({ content: otherText }),
+        pathsExist: async (paths) => paths.map((path) => path === `/repo/other${extension}`)
+      }
+    )
+    actual.push(
+      `${marked}\n=> ${targets.map((t) => (t.relativePath === file ? `${t.line}:${t.column}` : t.relativePath)).join()}`
+    )
+    expected.push(
+      `${marked}\n=> ${marked.includes('^') ? `${target.line}:${target.column}` : `other${extension}`}`
+    )
+  }
+  expect(actual).toEqual(expected)
+})
