@@ -32,6 +32,7 @@ import {
   terminateBackendChild,
   type BackendChildMessage
 } from './backend-desktop-capabilities'
+import { createBackendHeavyWorkers } from '../host/electron-utility-worker-hosts'
 import { sendBackendBootstrap } from './backend-bootstrap'
 import { withInheritedWorkerCompileCacheEnv } from '../worker-threads/worker-compile-cache-env'
 import {
@@ -125,7 +126,14 @@ export function spawnBackendChild(args: {
   const control = new BackendPortRpc(
     backendMessagePort(port1),
     'desktop',
-    createBackendDesktopCapabilities(args.store, undefined, args.options?.onRuntimeControl),
+    createBackendDesktopCapabilities(
+      args.store,
+      undefined,
+      args.options?.onRuntimeControl,
+      args.role === 'runtime'
+        ? { handle: (params) => heavyWorkers?.handle(params) ?? null }
+        : undefined
+    ),
     undefined,
     undefined,
     {
@@ -150,6 +158,7 @@ export function spawnBackendChild(args: {
     throw error
   }
   const { child, bridge, healthProbe } = processHandle
+  const heavyWorkers = args.role === 'runtime' ? createBackendHeavyWorkers(child) : undefined
   let isReady = false,
     settled = false,
     disposed = false,
@@ -215,6 +224,7 @@ export function spawnBackendChild(args: {
       return
     }
     exitHandled = true
+    heavyWorkers?.dispose()
     clearAll()
     const expected = disposed || args.isIdleRetired(child) || !args.isDesiredRunning()
     recordUnexpectedAotStartupFailure('exit_before_ready', bridge ? bridge.rawExitCode : code)
