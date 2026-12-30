@@ -5,6 +5,7 @@ import type {
 } from './structured-agent-session-usage-limit-chain'
 import {
   attemptIdentity,
+  usageLimitReplyTurns,
   isEligibleSwitchChain,
   switchFreeIdentity,
   USAGE_LIMIT_CONTINUE_CHAIN_LIMIT
@@ -168,7 +169,7 @@ export function usageLimitCutDisposition(facts: {
   const { cut, attempt } = facts
   if (
     !cut ||
-    cut.turnItemId !== facts.turnItemId ||
+    (cut.turnItemId !== facts.turnItemId && cut.replyTurnItemId !== facts.turnItemId) ||
     !facts.continuable ||
     cut.chain >= USAGE_LIMIT_CONTINUE_CHAIN_LIMIT ||
     cancelsCut(facts.cancel, cut) ||
@@ -274,7 +275,7 @@ export function readUsageLimitCutDispositionForController(
       cancel: record?.usageLimitContinueCancel,
       attempt: cut && attempt?.identity === switchFreeIdentity(cut) ? attempt : undefined
     })
-    return { disposition, turnItemId }
+    return { disposition, turnItemId: cut ? usageLimitReplyTurns(cut).turnId : turnItemId }
   })
 }
 

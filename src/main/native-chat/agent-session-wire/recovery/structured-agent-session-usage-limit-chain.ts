@@ -81,6 +81,8 @@ export type NoSubscriptionStop = { limitedAccountId?: string }
  *  ran its turn, which names the account it hit. */
 export type HostUsageLimitCut = NativeChatUsageLimitCut & {
   chain: number
+  /** A timed retry uses the last quota for admission but still owes the original request. */
+  replyTurnItemId?: string
   retryStoppedCommands?: true
   refused?: (AgentSessionUsageLimit & { id: string | null; turnEndedAt: number })[]
   fence?: number
@@ -91,6 +93,13 @@ export type HostUsageLimitCut = NativeChatUsageLimitCut & {
   /** Set when a host-tagged continue for this cut failed on a switched-to account. */
   signedOut?: HostUsageLimitFailedContinue
 }
+
+export const usageLimitReplyTurns = (
+  cut: Pick<HostUsageLimitCut, 'turnItemId' | 'signedOut' | 'replyTurnItemId'>
+) => ({
+  turnId: cut.replyTurnItemId ?? cut.turnItemId,
+  failedTurnId: cut.replyTurnItemId ? cut.turnItemId : cut.signedOut?.turnItemId
+})
 
 export function hostContinueRejectionCause(
   input: AgentJournalSubmission

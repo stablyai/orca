@@ -5,6 +5,7 @@ import { connectorClaimFor } from './structured-agent-session-connector-claims'
 import {
   usageLimitContinueMessageId,
   usageLimitContinueTag,
+  usageLimitReplyTurns,
   type HostUsageLimitCut,
   type SwitchReset
 } from './structured-agent-session-usage-limit-chain'
@@ -12,16 +13,16 @@ import {
 /** An automatic continue of a usage-limit cut; it claims the connector requests the cut owes. */
 export async function usageLimitContinueMutation(input: {
   sessionId: string
-  cut: Pick<HostUsageLimitCut, 'turnItemId' | 'resetsAt' | 'signedOut'> & SwitchReset
+  cut: Pick<HostUsageLimitCut, 'turnItemId' | 'resetsAt' | 'signedOut' | 'replyTurnItemId'> &
+    SwitchReset
   at: number
   expectedRuntimeFence: number
   stopsCommands?: boolean
 }) {
   const { sessionId, cut } = input
   const claim = await connectorClaimFor(sessionId, {
-    turnId: cut.turnItemId,
     kind: 'usage_limit',
-    failedTurnId: cut.signedOut?.turnItemId
+    ...usageLimitReplyTurns(cut)
   })
   return structuredAgentSessionMessageSendMutation({
     sessionId,
