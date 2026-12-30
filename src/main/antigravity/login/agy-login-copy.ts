@@ -62,14 +62,17 @@ async function sweepTemps(folder: string): Promise<void> {
 export async function removeAgyLoginFromAppDataDir(
   folder: string,
   userHome: string
-): Promise<void> {
-  await publishStrandedAgyLogin([folder], userHome)
+): Promise<boolean> {
+  if ((await publishStrandedAgyLogin([folder], userHome)) === 'unpublished') {
+    return false
+  }
   const names = new Set([...ANTIGRAVITY_LOGIN_FILES, ...(await readdir(folder).catch(() => []))])
   await Promise.all(
     [...names]
       .filter(isAgyLoginArtifactFileName)
       .map((name) => rm(join(folder, name), { recursive: true, force: true, maxRetries: 3 }))
   )
+  return true
 }
 
 /** Leaves `folder` reading `slot` as agy's own home does: its flag set only for the unified slot,
@@ -130,7 +133,9 @@ export async function copyAgyLoginIntoAppDataDir(
   try {
     await sweepTemps(folder)
     // Before the copy below replaces or removes it.
-    await publishStrandedAgyLogin([folder], userHome, undefined, env)
+    if ((await publishStrandedAgyLogin([folder], userHome, undefined, env)) === 'unpublished') {
+      return 'pending'
+    }
     const keyringBypassed = google ? await antigravityUsesFileStoreAsync(env) : false
     const resolved = google
       ? await resolveAgyCopySlot({ userHome, keyringBypassed, env })

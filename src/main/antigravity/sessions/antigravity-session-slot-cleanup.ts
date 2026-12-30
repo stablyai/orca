@@ -14,7 +14,11 @@ import {
   resolveAntigravitySessionSlot,
   withAntigravitySlotTurn
 } from './antigravity-session-store'
-import { isAgyLoginArtifactFileName } from '../credentials/native-credential-slot'
+import { AGY_NO_LOGIN_MARKER } from '../login/agy-stranded-login'
+import {
+  ANTIGRAVITY_LEGACY_TOKEN_FILE,
+  isAgyLoginArtifactFileName
+} from '../credentials/native-credential-slot'
 import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 
 const MCP_TOKENS_FILE = 'mcp_oauth_tokens.json'
@@ -58,10 +62,9 @@ export function stripAntigravitySessionSlotDir(
       return false
     }
     // Secrets go first so a locked or unreadable bin/ still leaves no credentials behind.
-    const hasLoginToken = names.some(isAgyLoginArtifactFileName)
-    if (hasLoginToken) {
-      await removeAgyLoginFromAppDataDir(slotDir, userHome)
-    }
+    const strippedLogin =
+      names.some(isAgyLoginArtifactFileName) &&
+      (await removeAgyLoginFromAppDataDir(slotDir, userHome))
     // Only strip mcp_oauth_tokens.json when linked to canonical; preserve standalone slot-local copies.
     const mcpPath = join(slotDir, MCP_TOKENS_FILE)
     const mcpStat = names.includes(MCP_TOKENS_FILE) ? await lstatSafe(mcpPath) : null
@@ -95,7 +98,7 @@ export function stripAntigravitySessionSlotDir(
     for (const path of rebuildable) {
       await fs.rm(path, { recursive: true, force: true, maxRetries: 3 })
     }
-    return hasLoginToken || stripMcp || rebuildable.length > 0
+    return strippedLogin || stripMcp || rebuildable.length > 0
   })
 }
 
@@ -117,21 +120,30 @@ export async function stripAntigravitySessionSlot(
 export function deleteAntigravitySessionSlotDir(
   slotDir: string,
   userHome = homedir()
-): Promise<void> {
+): Promise<boolean> {
   return withAntigravitySlotTurn(slotDir, async () => {
     const rootStat = await lstatSafe(slotDir)
     if (!rootStat) {
-      return
+      return false
     }
     if (rootStat.isSymbolicLink() || !rootStat.isDirectory()) {
       await fs.rm(slotDir, { force: true, maxRetries: 3 })
-      return
+      return true
     }
-    await removeAgyLoginFromAppDataDir(slotDir, userHome).catch(() => undefined)
+    if (!(await removeAgyLoginFromAppDataDir(slotDir, userHome))) {
+      // Delete the chat now. The unowned-slot sweep retries the login and its marker.
+      for (const name of await fs.readdir(slotDir)) {
+        if (name !== ANTIGRAVITY_LEGACY_TOKEN_FILE && name !== AGY_NO_LOGIN_MARKER) {
+          await fs.rm(join(slotDir, name), { recursive: true, force: true, maxRetries: 3 })
+        }
+      }
+      return false
+    }
     await fs
       .rm(join(slotDir, MCP_TOKENS_FILE), { force: true, maxRetries: 3 })
       .catch(() => undefined)
     await fs.rm(slotDir, { recursive: true, force: true, maxRetries: 3 })
+    return true
   })
 }
 
