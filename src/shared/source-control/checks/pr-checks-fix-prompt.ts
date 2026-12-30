@@ -75,7 +75,7 @@ function findPromptLogTailStart(logTail: string, lineLimit: number): number {
 function getLogTailForCheck(details: PRCheckRunDetails | undefined): string | undefined {
   const logTails =
     details?.jobs
-      .filter((job) => job.logState !== 'error' && job.logTail)
+      .filter((job) => job.logState !== 'error')
       .toReversed()
       .sort(compareJobLogPriority)
       .map((job) => job.logTail)
