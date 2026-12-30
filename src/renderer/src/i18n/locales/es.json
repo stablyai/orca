@@ -7106,20 +7106,9 @@
             "remaining": "{{value0}}% restante",
             "bare": "{{value0}}%"
           },
-          "StatusBarUsageChangeNotices": {
-            "compactTitle": "La visualización del uso ahora es compacta",
-            "compactBody": "Una métrica principal por proveedor. Elige «<detailed>Detailed</detailed>» en el menú «Usage» para ver más límites."
-          },
           "usageUnitLabel": {
             "used": "Usado",
             "remaining": "Restante"
-          },
-          "UsagePercentageDisplayChangeNotice": {
-            "title": "El uso ahora muestra el porcentaje utilizado",
-            "body": "¿Prefieres ver el uso restante? Cámbialo en Ajustes.",
-            "dismiss": "Descartar",
-            "openSettings": "Abrir ajustes",
-            "gotIt": "Entendido"
           },
           "UsageRosterPanel": {
             "wslUsageNotShown": "El uso de WSL aún no se muestra",
@@ -8678,7 +8667,6 @@
         "SidebarNav": {
           "80611a8b10": "Buscar",
           "0c3395fd32": "Buscar worktrees y pestañas del navegador",
-          "c86d83b5c3": "Nuevo",
           "1b5c41caee": "Orca Mobile",
           "f323383e9a": "Automatizaciones",
           "e7ad3c540d": "Abrir tareas de Jira",
@@ -8722,7 +8710,6 @@
           "c4f8e1b72a": "X"
         },
         "SidebarToolbar": {
-          "87d0064026": "El tablero de espacios de trabajo se movió a la barra inferior",
           "a30e34eb5c": "Cerrar tablero de espacios de trabajo",
           "49f62c5665": "Tablero de espacios de trabajo"
         },
@@ -27764,13 +27751,6 @@
       }
     }
   },
-  "agentsSidebarIntro": {
-    "migrated": {
-      "title": "Los agentes son más fáciles de encontrar",
-      "description": "Tu vista de Agentes ahora es una pestaña dedicada de la barra lateral. Tu actividad y filtros se conservan.",
-      "dismiss": "Entendido"
-    }
-  },
   "notifications": {
     "agentStatus": {
       "needsInput": "necesita información",
@@ -29366,10 +29346,7 @@
       "failedDescription": "Actívala en Ajustes."
     },
     "attentionDeprecated": {
-      "badge": "Experimental",
-      "title": "Atención de terminal obsoleta",
-      "body": "Las alertas de pestañas y notificaciones siguen funcionando.",
-      "gotIt": "Entendido"
+      "badge": "Experimental"
     },
     "inputAriaLabel": "Entrada de terminal",
     "close": {
@@ -36856,23 +36833,6 @@
       "titleWithModel": "¿Cambiar {{name}} a {{agent}} · {{model}}?",
       "action": "Cambiar a {{agent}}",
       "body": "Home Chat, los chats nuevos y las automatizaciones usarán {{agent}}. Los grupos también cambian. Los demás chats y los hilos de Slack no cambiarán."
-    },
-    "followUpsChangeNotice": {
-      "title": "Nuevo: los bots te leen antes",
-      "details": "Detalles"
-    },
-    "followUpsChangeDialog": {
-      "title": "Mensajes a un bot ocupado",
-      "description": "¿Qué ocurre cuando envías un mensaje mientras el bot trabaja?",
-      "steerTitle": "Leer en el siguiente paso",
-      "steerTag": "Nueva opción predeterminada",
-      "steerDescription": "Las correcciones llegan antes. El bot puede cambiar de rumbo durante la tarea.",
-      "queueTitle": "Esperar a que termine",
-      "queueTag": "Anterior",
-      "queueDescription": "La tarea actual continúa sin interrupciones y tu mensaje espera su turno.",
-      "footnote": "No afecta a los mensajes de Slack. Puedes cambiarlo en cualquier momento en Ajustes › Bots.",
-      "usePrevious": "Usar la opción anterior",
-      "keepNew": "Mantener la nueva opción"
     },
     "pins": {
       "saveFailed": "No se pudieron guardar los elementos fijados en este dispositivo.",
