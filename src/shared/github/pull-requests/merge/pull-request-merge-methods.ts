@@ -9,7 +9,7 @@ export const GITHUB_PR_MERGE_METHOD_I18N_KEYS = {
   rebase: 'pullRequest.prActionsState.methodRebase'
 } as const
 
-export type GitHubPRMergeMethodPresentation = {
+type GitHubPRMergeMethodPresentation = {
   defaultMethod: GitHubPRMergeMethod
   methods: GitHubPRMergeMethod[]
 }

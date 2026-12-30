@@ -33,7 +33,7 @@ export function createAccumulator(): SearchAccumulator {
 
 export const DEFAULT_SEARCH_MAX_RESULTS = 2000
 export const SEARCH_TIMEOUT_MS = 15_000
-export const SEARCH_JSON_STRUCTURE_LIMITS = {
+const SEARCH_JSON_STRUCTURE_LIMITS = {
   structuralTokens: 32 * 1024,
   nestingDepth: 16
 } as const

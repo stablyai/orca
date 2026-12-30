@@ -10,7 +10,10 @@ import { useCallback, useRef, useState } from 'react'
 import { useAppStore } from '@/store'
 import { redactKagiSessionToken } from '#shared/browser/navigation/browser-url'
 import { browserNavigationLeavesFaviconOrigin } from '#shared/browser/browser-favicon-url'
-import { normalizeBrowserHistoryUrl } from '#shared/workspace-session/workspace-session-browser-history'
+import {
+  fileRemoteBrowserHistory,
+  readFiledRemoteBrowserHistoryUrl
+} from '@/lib/browser/navigation/remote-browser-history'
 import { resolveBrowserAddressBarSubmission } from '../navigate/browser-address-bar-navigation'
 import { routeWorkspaceDocAddressSubmission } from '../navigate/workspace-doc-address-submission'
 import type { BrowserTabInfo } from '#shared/browser/runtime/runtime-browser-contracts'
@@ -26,7 +29,6 @@ import type {
   RemoteBrowserPaneNotice,
   RemoteBrowserRuntimeTarget
 } from './remote-browser-page-input-model'
-import { appStoreActions } from '@/store/actions'
 
 export function useRemoteBrowserPageNavigation({
   browserTab,
@@ -72,48 +74,33 @@ export function useRemoteBrowserPageNavigation({
   navigateToUrl: (url: string) => void
   submitAddressBar: () => boolean
 } {
-  const addBrowserHistoryEntry = appStoreActions.addBrowserHistoryEntry
-  const lastFiledHistoryRef = useRef<{ url: string; title: string } | null>(null)
   const navigationSequence = useRef(0)
   // Pointer and wheel events clear pane notices even when the rejected URL is still in the bar.
   const [addressSubmission, setAddressSubmission] = useState<RemoteAddressSubmission>(null)
 
-  const fileRemoteHistory = useCallback(
-    (
-      safeUrl: string,
-      title: string,
-      page: BrowserPageState | undefined,
-      options: { bump: boolean }
-    ): void => {
-      lastFiledHistoryRef.current = { url: normalizeBrowserHistoryUrl(safeUrl), title }
-      addBrowserHistoryEntry(
-        safeUrl,
-        title,
-        // The host's icon belongs to this document only once the page already shows its URL.
-        page?.url === safeUrl ? page.faviconUrl : undefined,
-        options
-      )
-    },
-    [addBrowserHistoryEntry]
-  )
-
   const readFiledRemoteHistoryUrl = useCallback(
-    (): string | undefined => lastFiledHistoryRef.current?.url,
-    []
+    (): string | undefined => readFiledRemoteBrowserHistoryUrl(browserTab.id),
+    [browserTab.id]
   )
 
   // A goto or reload of the URL already filed changes neither URL nor title, so the command counts it here.
   const countRemoteRevisit = useCallback(
     (tab: Pick<BrowserTabInfo, 'url' | 'title'>): void => {
       const safeUrl = redactKagiSessionToken(tab.url || 'about:blank')
-      fileRemoteHistory(
+      const page = readRemoteBrowserPage(
+        useAppStore.getState(),
+        browserTab.workspaceId,
+        browserTab.id
+      )
+      fileRemoteBrowserHistory(
+        browserTab.id,
         safeUrl,
         getBrowserDisplayTitle(tab.title, safeUrl),
-        readRemoteBrowserPage(useAppStore.getState(), browserTab.workspaceId, browserTab.id),
-        { bump: true }
+        page?.url === safeUrl ? page.faviconUrl : undefined,
+        true
       )
     },
-    [browserTab.id, browserTab.workspaceId, fileRemoteHistory]
+    [browserTab.id, browserTab.workspaceId]
   )
 
   const applyRemoteTabMetadata = useCallback(
@@ -140,15 +127,15 @@ export function useRemoteBrowserPageNavigation({
           : {}),
         ...(tab.loadError !== undefined ? { loadError: tab.loadError } : {})
       })
-      // File remote navigations in client suggestion history only when URL/title changes; post-input tab reads must not rewrite the store.
-      const filed = lastFiledHistoryRef.current
-      const url = normalizeBrowserHistoryUrl(safeUrl)
-      const urlChanged = filed?.url !== url
-      if (urlChanged || filed.title !== title) {
-        fileRemoteHistory(safeUrl, title, page, { bump: urlChanged })
-      }
+      fileRemoteBrowserHistory(
+        browserTab.id,
+        safeUrl,
+        title,
+        // The host's icon belongs to this document only once the page already shows its URL.
+        page?.url === safeUrl ? page.faviconUrl : undefined
+      )
     },
-    [browserTab.id, browserTab.workspaceId, fileRemoteHistory, onSetUrl, onUpdatePageState]
+    [browserTab.id, browserTab.workspaceId, onSetUrl, onUpdatePageState]
   )
 
   const applyRemoteTabInfo = useCallback(
