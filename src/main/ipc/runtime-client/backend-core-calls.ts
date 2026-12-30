@@ -5,13 +5,17 @@ import {
 import {
   ApproveUncHostResultSchema,
   AuthorizeLocalPathResultSchema,
+  BrowserStartupStateResultSchema,
   GetSshTargetResultSchema,
+  ListLocalSshTargetIdsResultSchema,
   PermitShellNetworkPathsResultSchema,
   StoreLocalChatAttachmentResultSchema,
   type ApproveUncHostResult,
   type AuthorizeLocalPathResult,
   type BackendDesktopCoreCall,
+  type BrowserStartupStateResult,
   type GetSshTargetResult,
+  type ListLocalSshTargetIdsResult,
   type MainOwnedUiUpdates,
   type PermitShellNetworkPathsResult,
   type StoreLocalChatAttachmentResult
@@ -24,9 +28,14 @@ export type BackendDesktopCoreClient = {
   storeLocalChatAttachment(name: string, bytes: Uint8Array): Promise<StoreLocalChatAttachmentResult>
   saveNativeUiState(updates: MainOwnedUiUpdates): Promise<void>
   prepareRestart(): Promise<void>
+  settleCloudSessions(): Promise<void>
   permitShellNetworkPaths(paths: readonly string[]): Promise<PermitShellNetworkPathsResult>
   getSshTarget(connectionId: string): Promise<GetSshTargetResult>
   approveUncHost(host: string, persist: boolean): Promise<ApproveUncHostResult>
+  listLocalSshTargetIds(): Promise<ListLocalSshTargetIdsResult>
+  getBrowserStartupState(): Promise<BrowserStartupStateResult>
+  canStopAllSessions(): Promise<boolean>
+  confirmNoDaemonSessionsRemain(): Promise<boolean>
 }
 
 /** Main-side client for main-only `desktop:core` calls; a lost or invalid backend reply fails closed. */
@@ -69,6 +78,12 @@ export function createBackendDesktopCoreCalls(
       }
     },
 
+    async settleCloudSessions() {
+      if ((await invoke({ call: 'settleCloudSessions' })) !== true) {
+        throw new Error('Backend did not confirm session saves.')
+      }
+    },
+
     async prepareRestart() {
       if ((await invoke({ call: 'prepareRestart' })) !== true) {
         throw new Error('Backend did not confirm restart state preservation.')
@@ -100,6 +115,32 @@ export function createBackendDesktopCoreCalls(
         throw new Error('Backend returned an invalid network share approval reply.')
       }
       return parsed.data
+    },
+
+    async listLocalSshTargetIds() {
+      const raw = await invoke({ call: 'listLocalSshTargetIds' })
+      const parsed = ListLocalSshTargetIdsResultSchema.safeParse(raw)
+      if (!parsed.success) {
+        throw new Error('Backend returned an invalid SSH target id list.')
+      }
+      return parsed.data
+    },
+
+    async getBrowserStartupState() {
+      const raw = await invoke({ call: 'getBrowserStartupState' })
+      const parsed = BrowserStartupStateResultSchema.safeParse(raw)
+      if (!parsed.success) {
+        throw new Error('Backend returned an invalid browser startup state.')
+      }
+      return parsed.data
+    },
+
+    async canStopAllSessions() {
+      return (await invoke({ call: 'canStopAllSessions' })) === true
+    },
+
+    async confirmNoDaemonSessionsRemain() {
+      return (await invoke({ call: 'confirmNoDaemonSessionsRemain' })) === true
     }
   }
 }

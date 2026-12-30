@@ -21,6 +21,11 @@ import { CONNECTOR_LINK_SOURCES } from '../connectors/connector-links-contract'
 const Id = lazyZodSchema(() => z.string().min(1).max(256))
 const Query = lazyZodSchema(() => z.string().max(200))
 
+/** `accountId`: `pluginAccountId`, whose parts are 512 characters at most and may be escaped. */
+export const BotPluginDisconnect = lazyZodSchema(() =>
+  z.object({ botId: Id, accountId: z.string().min(1).max(4096) })
+)
+
 export const BotSlackGrant = lazyZodSchema(() =>
   z.object({
     refreshToken: z
@@ -91,6 +96,14 @@ export const BotConnectionSet = lazyZodSchema(() =>
     .refine(({ source, on }) => !on || source === 'github', 'Only a GitHub org can be put back.')
 )
 export type BotConnectionChange = Omit<z.infer<typeof BotConnectionSet>, 'botId'>
+/** `query`: channels its cloud apps find by these words; `saved`: the ref of the place chosen before. */
+export const BotResultPlacesAsk = lazyZodSchema(() =>
+  z.object({
+    botId: Id,
+    query: z.string().trim().min(1).max(80).optional(),
+    saved: z.string().trim().max(512).optional()
+  })
+)
 export const BotTeamsBot = lazyZodSchema(() => z.object({ botId: Id }))
 export const BotTeamsCompany = lazyZodSchema(() => z.object({ botId: Id, companyId: TeamsId }))
 export const BotTeamsPeople = lazyZodSchema(() => BotTeamsCompany.extend({ query: Query }))

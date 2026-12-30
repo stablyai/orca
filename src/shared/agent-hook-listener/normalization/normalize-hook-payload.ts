@@ -77,7 +77,14 @@ export function normalizeHookPayload(
     ) => boolean | 'preserve-poster'
   } = {}
 ): AgentHookEventPayload | null {
-  const envelope = parseHookEnvelope(state, source, body, expectedEnv, options.isReplay)
+  const envelope = parseHookEnvelope(
+    state,
+    source,
+    body,
+    expectedEnv,
+    options.isReplay,
+    options.agentTypeOverride
+  )
   if (!envelope) {
     return null
   }

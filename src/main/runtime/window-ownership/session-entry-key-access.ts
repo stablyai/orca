@@ -5,11 +5,14 @@ import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-
 import { isPlainRecord } from '#shared/validation/plain-record'
 import { createBrowserWorkspaceOwnershipPredicate } from './browser-workspace-ownership-predicate'
 import { buildCanDropHelpers } from './runtime-rehydration-write-gate'
-import { createMarkdownFileOwnershipClassifier } from './window-view-close-intent-frontmatter-fence'
-import { RUNTIME_LAYOUT_WORKSPACE_FIELD_SET } from './window-view-global-field-fence'
-import { collectOwnedTabAndLeafIds, type WorkspaceOwnerLookup } from './window-view-record-fence'
-import { WORKSPACE_KEYED_FIELD_SET } from './window-view-save-fence'
-import type { WorkspaceShareLookup } from './window-view-split-fence'
+import { createMarkdownFileOwnershipClassifier } from './window-view/window-view-close-intent-frontmatter-fence'
+import { RUNTIME_LAYOUT_WORKSPACE_FIELD_SET } from './window-view/window-view-global-field-fence'
+import {
+  collectOwnedTabAndLeafIds,
+  type WorkspaceOwnerLookup
+} from './window-view/window-view-record-fence'
+import { WORKSPACE_KEYED_FIELD_SET } from './window-view/window-view-save-fence'
+import type { WorkspaceShareLookup } from './window-view/window-view-split-fence'
 
 /** What a window may do with the keys of one session record field. */
 export type SessionEntryKeyAccess = {
