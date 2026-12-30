@@ -1,4 +1,4 @@
-import { useId, useMemo, useState } from 'react'
+import { useId, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import type { VoiceSettings } from '../../../../../shared/speech/speech-types'
@@ -18,6 +18,7 @@ import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { useStatusAnnouncement } from '@/hooks/use-status-announcement'
 import { useTranslate } from '@/i18n/use-translate'
 import { useSaveBeforeWindowClose } from '@/app-shell/shutdown/use-save-before-window-close'
+import { useSaveOnClose } from '@/app-shell/shutdown/use-save-on-close'
 import { Input } from '../../ui/input'
 import { SettingsRow, SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
@@ -65,6 +66,11 @@ export function VoiceCleanupSettings({
     selection: string | null
   } | null>(null)
   const [correctionDraft, setCorrectionDraft] = useState<string | null>(null)
+  const correctionDraftRef = useRef<string | null>(null)
+  const updateCorrectionDraft = (next: string | null): void => {
+    correctionDraftRef.current = next
+    setCorrectionDraft(next)
+  }
   const customLabel = t(
     'auto.components.settings.SourceControlAiActionRecipeDefaults.0740d30915',
     'Custom command'
@@ -137,12 +143,14 @@ export function VoiceCleanupSettings({
   }
 
   const saveCorrectionWord = async (): Promise<void> => {
-    if (correctionDraft !== null) {
-      setCorrectionDraft(null)
-      await onUpdateVoiceSettings({ dictationCorrectionWord: correctionDraft.trim() })
+    const draft = correctionDraftRef.current
+    if (draft !== null) {
+      updateCorrectionDraft(null)
+      await onUpdateVoiceSettings({ dictationCorrectionWord: draft.trim() })
     }
   }
   useSaveBeforeWindowClose(correctionDraft, saveCorrectionWord)
+  useSaveOnClose(() => void saveCorrectionWord())
 
   const missingCommand = showCustomCommand && !config.customAgentCommand.trim()
   const showError = attemptedEnable && !agentId
@@ -256,7 +264,7 @@ export function VoiceCleanupSettings({
                   className="h-8 w-40"
                   value={correctionDraft ?? dictationCorrectionWord(voiceSettings)}
                   placeholder={t('components.settings.voice.cleanup.correctionWordOff', 'None')}
-                  onChange={(event) => setCorrectionDraft(event.target.value)}
+                  onChange={(event) => updateCorrectionDraft(event.target.value)}
                   onBlur={() => void saveCorrectionWord()}
                   onKeyDown={(event) => {
                     if (event.key === 'Enter') {

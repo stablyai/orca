@@ -22,6 +22,7 @@ import {
 } from '@/lib/files/os-open/open-in-app-catalog'
 import { useTranslate } from '@/i18n/use-translate'
 import { useSaveBeforeWindowClose } from '@/app-shell/shutdown/use-save-before-window-close'
+import { useSaveOnClose } from '@/app-shell/shutdown/use-save-on-close'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 
 type OpenInMenuSettingProps = {
@@ -135,17 +136,34 @@ export function OpenInMenuEditor({
   const newAppLabel = useRef<string | null>(null)
   const isAtLimit = draft.length >= OPEN_IN_APPLICATIONS_MAX
 
-  const commit = async (nextDraft: OpenInApplication[]): Promise<void> => {
-    await updateSettings({
-      openInApplications: committableOpenInApplications(nextDraft, applications ?? [])
-    })
+  const lastCommitted = useRef<{
+    source: OpenInApplication[] | undefined
+    apps: OpenInApplication[]
+    json: string
+  } | null>(null)
+
+  const getCommittedBaseline = (): { apps: OpenInApplication[]; json: string } => {
+    if (lastCommitted.current && lastCommitted.current.source === applications) {
+      return lastCommitted.current
+    }
+    const saved = applications ?? []
+    return { apps: saved, json: JSON.stringify(saved) }
   }
-  useSaveBeforeWindowClose(draft, async () => {
-    const next = committableOpenInApplications(draft, applications ?? [])
-    if (JSON.stringify(next) !== JSON.stringify(applications ?? [])) {
+
+  const commit = async (nextDraft: OpenInApplication[]): Promise<void> => {
+    const next = committableOpenInApplications(nextDraft, getCommittedBaseline().apps)
+    lastCommitted.current = { source: applications, apps: next, json: JSON.stringify(next) }
+    await updateSettings({ openInApplications: next })
+  }
+  const savePending = async (): Promise<void> => {
+    const baseline = getCommittedBaseline()
+    const next = committableOpenInApplications(draft, baseline.apps)
+    if (JSON.stringify(next) !== baseline.json) {
       await commit(draft)
     }
-  })
+  }
+  useSaveBeforeWindowClose(draft, savePending)
+  useSaveOnClose(() => void savePending())
 
   const updateDraft = (nextDraft: OpenInApplication[]): void => {
     setDraftState((current) => ({

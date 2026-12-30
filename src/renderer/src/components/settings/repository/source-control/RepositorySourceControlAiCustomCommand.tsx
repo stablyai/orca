@@ -1,5 +1,5 @@
 import type React from 'react'
-import { useId, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import type { SourceControlAiSettings } from '../../../../../../shared/source-control/ai/settings/source-control-ai-settings-types'
 import { Input } from '../../../ui/input'
 import { Label } from '../../../ui/label'
@@ -10,6 +10,7 @@ import {
 } from './repository-source-control-ai-labels'
 import { useTranslate } from '@/i18n/use-translate'
 import { useSaveBeforeWindowClose } from '@/app-shell/shutdown/use-save-before-window-close'
+import { useSaveOnClose } from '@/app-shell/shutdown/use-save-on-close'
 
 type RepositorySourceControlAiCustomCommandProps = {
   /** Deep-link anchor, so a failing repo command can open Settings on this row. */
@@ -36,7 +37,19 @@ export function RepositorySourceControlAiCustomCommand({
   const selectId = useId()
   // Retain empty Repository command intent so selecting that mode cannot snap back before typing.
   const [forceRepoMode, setForceRepoMode] = useState(false)
-  useSaveBeforeWindowClose(value, async () => onCommit(value || undefined))
+  const dirtySectionRef = useRef<string | null>(null)
+  const commitValue = (nextValue: string | undefined): void | Promise<void> => {
+    dirtySectionRef.current = null
+    return onCommit(nextValue)
+  }
+  const commitPending = async (): Promise<void> => {
+    if (dirtySectionRef.current !== sectionId) {
+      return
+    }
+    await commitValue(value || undefined)
+  }
+  useSaveBeforeWindowClose(value, commitPending)
+  useSaveOnClose(() => void commitPending())
   const hasRepoCommand = isRepoCommand(value)
   const mode =
     hasRepoCommand || forceRepoMode ? CUSTOM_COMMAND_MODE_REPO : CUSTOM_COMMAND_MODE_INHERIT
@@ -71,16 +84,17 @@ export function RepositorySourceControlAiCustomCommand({
               if (isRepoCommand(nextValue)) {
                 setForceRepoMode(false)
                 onChange(nextValue)
-                onCommit(nextValue)
+                void commitValue(nextValue)
                 return
               }
+              dirtySectionRef.current = null
               setForceRepoMode(true)
               onChange(nextValue === '' ? undefined : nextValue)
               return
             }
             setForceRepoMode(false)
             onChange(undefined)
-            onCommit(undefined)
+            void commitValue(undefined)
           }}
         >
           <SelectTrigger
@@ -111,6 +125,7 @@ export function RepositorySourceControlAiCustomCommand({
         onChange={(event) => {
           const nextValue = event.target.value
           // Keep repo mode while typing an empty field; blur commits the clear to inheritance.
+          dirtySectionRef.current = sectionId
           setForceRepoMode(!isRepoCommand(nextValue))
           onChange(nextValue === '' ? undefined : nextValue)
         }}
@@ -119,7 +134,7 @@ export function RepositorySourceControlAiCustomCommand({
           if (!isRepoCommand(nextValue)) {
             setForceRepoMode(false)
           }
-          onCommit(nextValue === '' ? undefined : nextValue)
+          void commitValue(nextValue === '' ? undefined : nextValue)
         }}
         placeholder={
           source.customAgentCommand ||
