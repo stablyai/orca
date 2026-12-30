@@ -29054,6 +29054,9 @@
     },
     "switchSessions": {
       "notChecked": "実行中の {{agent}} セッションを確認できませんでした。まだ実行中のセッションは、再起動するまで以前のアカウントのままになります。"
+    },
+    "usage": {
+      "otherAccount": "別のアカウント"
     }
   },
   "osDocumentOpen": {
