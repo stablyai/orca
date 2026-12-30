@@ -150,7 +150,13 @@ export class UpdateInstaller {
                 return sourceVersion.length > 0 &&
                   targetVersion.length > 0 &&
                   sourceVersion !== targetVersion
-                  ? { sourceVersion, targetVersion }
+                  ? {
+                      sourceVersion,
+                      targetVersion,
+                      ...(app.commandLine.getSwitchValue('user-data-dir')
+                        ? { userDataDir: app.getPath('userData') }
+                        : {})
+                    }
                   : undefined
               })()
             : undefined
