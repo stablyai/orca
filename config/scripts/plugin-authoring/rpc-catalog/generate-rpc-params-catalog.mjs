@@ -1,17 +1,23 @@
 // Derives each method's params schema and declared callers from the host registry; hand-maintained lists drift from it.
 import { execFileSync } from 'node:child_process'
+import { createHash, hash } from 'node:crypto'
 import {
   existsSync,
   globSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  realpathSync,
   rmSync,
+  statSync,
   writeFileSync
 } from 'node:fs'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 import process from 'node:process'
+import { analysisSignature } from '../../static-analysis/clone-result-cache/analysis-signature.mjs'
+import { openCloneResultCache } from '../../static-analysis/clone-result-cache/clone-result-cache.mjs'
+import { threadArguments } from '../../tool-invocation/few-files-threads.mjs'
 import { resolvePinnedBunExecutable } from '../../tool-invocation/pinned-bun-executable.mjs'
 import { resolveOxcCliInvocation } from '../../tool-invocation/oxc-cli-invocation.mjs'
 import { sourceImportPath } from '../../workspace/source-imports/source-import-path.mjs'
@@ -19,7 +25,11 @@ import { sourceImportPath } from '../../workspace/source-imports/source-import-p
 // The catalog includes every method, even those behind a dark switch.
 const SIDEBAR_INPUTS = 'main'
 const BUN_FLAGS = ['--no-env-file', '--no-install']
+const CACHE_NAME = 'rpc-params-catalog-v1'
+const CACHE_DISABLE_VAR = 'ORCA_RPC_PARAMS_CATALOG_CACHE'
+const CACHE_MAX_ENTRIES = 64
 const REPO_ROOT = path.resolve(import.meta.dirname, '../../..', '..')
+const REAL_REPO_ROOT = realpathSync(REPO_ROOT)
 const SHARED_DIR = path.join(REPO_ROOT, 'src', 'shared')
 const CONTRACT_DIR = path.join(SHARED_DIR, 'rpc-contract')
 const RPC_DIR = path.join(REPO_ROOT, 'src', 'main', 'runtime', 'rpc')
@@ -91,15 +101,44 @@ const EMPTY_CALLERS_OUTPUT = {
   }
 }
 
+function toTrackedRepoPath(file) {
+  try {
+    const resolved = realpathSync(file)
+    if (
+      !resolved.startsWith(`${REAL_REPO_ROOT}${path.sep}`) ||
+      resolved.includes(`${path.sep}node_modules${path.sep}`)
+    ) {
+      return null
+    }
+    return posix(path.relative(REAL_REPO_ROOT, resolved))
+  } catch {
+    return null
+  }
+}
+
 // A single loader preserves schema object identity. Bun loads only modules registration executes.
 async function loadRegistryAndSchemas(modules) {
+  const loadedRepoFiles = new Set(modules.map(toTrackedRepoPath).filter(Boolean))
   if (typeof Bun !== 'undefined') {
     Bun.plugin(EMPTY_CALLERS_OUTPUT)
+    Bun.plugin({
+      name: 'track-rpc-catalog-deps',
+      setup(build) {
+        build.onLoad({ filter: /.*/ }, (args) => {
+          const tracked = toTrackedRepoPath(args.path)
+          if (tracked) {
+            loadedRepoFiles.add(tracked)
+          }
+          return undefined
+        })
+      }
+    })
     globalThis.ORCA_SIDEBAR_INPUTS = SIDEBAR_INPUTS
     const load = createRequire(import.meta.url)
     const { loadAllRpcMethods } = load(REGISTRY_ENTRY)
     const schemas = Object.fromEntries(modules.map((file) => [repoPath(file), load(file)]))
-    return readRegistry(loadAllRpcMethods, schemas)
+    const result = await readRegistry(loadAllRpcMethods, schemas)
+    return { ...result, depPaths: [...loadedRepoFiles].sort() }
   }
 
   const esbuild = await import('esbuild')
@@ -119,9 +158,10 @@ async function loadRegistryAndSchemas(modules) {
       ].join('\n')
     )
     const outfile = path.join(buildDir, 'bundle.cjs')
-    await esbuild.build({
+    const built = await esbuild.build({
       entryPoints: [entry],
       bundle: true,
+      metafile: true,
       platform: 'node',
       format: 'cjs',
       outfile,
@@ -130,8 +170,15 @@ async function loadRegistryAndSchemas(modules) {
       define: { ORCA_SIDEBAR_INPUTS: JSON.stringify(SIDEBAR_INPUTS) },
       plugins: [EMPTY_CALLERS_OUTPUT]
     })
+    for (const input of Object.keys(built.metafile?.inputs ?? {})) {
+      const tracked = toTrackedRepoPath(path.resolve(REPO_ROOT, input))
+      if (tracked) {
+        loadedRepoFiles.add(tracked)
+      }
+    }
     const loaded = createRequire(import.meta.url)(outfile)
-    return await readRegistry(loaded.loadAllRpcMethods, loaded.SCHEMA_MODULES)
+    const result = await readRegistry(loaded.loadAllRpcMethods, loaded.SCHEMA_MODULES)
+    return { ...result, depPaths: [...loadedRepoFiles].sort() }
   } finally {
     rmSync(buildDir, { recursive: true, force: true })
   }
@@ -319,7 +366,12 @@ ${methods
 }
 
 // Emit formatter-exact bytes or drift check fails every run.
-function formatCatalogs({ params, callers }) {
+function formatCatalogs({ params, callers }, cache) {
+  const rawKey = cache ? hash('sha256', `fmt\0${params}\0${callers}`, 'base64url') : null
+  const cached = rawKey ? cache.get(rawKey) : undefined
+  if (cached) {
+    return cached
+  }
   const buildDir = scratchDir('rpc-params-catalog-fmt-')
   try {
     const paramsFile = path.join(buildDir, path.basename(OUTPUT_PATH))
@@ -328,13 +380,70 @@ function formatCatalogs({ params, callers }) {
     writeFileSync(callersFile, callers)
     const { command, prefixArgs } = resolveOxcCliInvocation('oxfmt', 'oxfmt', REPO_ROOT)
     const flags = typeof Bun === 'undefined' ? [] : BUN_FLAGS
-    execFileSync(command, [...flags, ...prefixArgs, '--write', paramsFile, callersFile], {
-      stdio: 'ignore',
-      windowsHide: true
-    })
-    return { params: readFileSync(paramsFile, 'utf8'), callers: readFileSync(callersFile, 'utf8') }
+    execFileSync(
+      command,
+      [...flags, ...prefixArgs, ...threadArguments(2), '--write', paramsFile, callersFile],
+      {
+        stdio: 'ignore',
+        windowsHide: true
+      }
+    )
+    const formatted = {
+      params: readFileSync(paramsFile, 'utf8'),
+      callers: readFileSync(callersFile, 'utf8')
+    }
+    if (rawKey) {
+      cache.set(rawKey, formatted)
+    }
+    return formatted
   } finally {
     rmSync(buildDir, { recursive: true, force: true })
+  }
+}
+
+function readOptionalHash(file) {
+  try {
+    return hash('sha256', readFileSync(file))
+  } catch {
+    return null
+  }
+}
+
+function cacheSignature() {
+  const lockfile = path.join(REPO_ROOT, 'node_modules/.pnpm/lock.yaml')
+  const installState =
+    readOptionalHash(lockfile) ?? readOptionalHash(path.join(REPO_ROOT, 'package.json'))
+  return hash(
+    'sha256',
+    JSON.stringify([
+      analysisSignature(import.meta.filename, ['oxfmt']),
+      readOptionalHash(path.join(REPO_ROOT, '.oxfmtrc.json')),
+      readOptionalHash(path.join(REPO_ROOT, 'tsconfig.json')),
+      readOptionalHash(path.join(REPO_ROOT, 'config', '.bun-version')),
+      installState
+    ])
+  )
+}
+
+function digestFiles(depPaths, maxMtimeMs = null) {
+  const hasher = createHash('sha256')
+  try {
+    for (const rel of depPaths) {
+      const fullPath = path.join(REPO_ROOT, rel)
+      if (maxMtimeMs !== null) {
+        const info = statSync(fullPath)
+        if (Math.max(info.ctimeMs, info.mtimeMs) >= maxMtimeMs) {
+          return null
+        }
+      }
+      hasher.update(rel)
+      hasher.update('\0')
+      hasher.update(readFileSync(fullPath))
+      hasher.update('\0')
+    }
+    return hasher.digest('base64url')
+  } catch {
+    return null
   }
 }
 
@@ -357,9 +466,13 @@ function writeOrCheck(outputPath, generated, check) {
   console.log(`wrote ${repoPath(outputPath)}`)
 }
 
-async function renderCatalogs() {
-  const registry = await loadRegistryAndSchemas(indexableModules())
-  return { params: renderParamsCatalog(registry), callers: renderDeclaredCallers(registry) }
+async function renderCatalogs(modules = indexableModules()) {
+  const registry = await loadRegistryAndSchemas(modules)
+  return {
+    params: renderParamsCatalog(registry),
+    callers: renderDeclaredCallers(registry),
+    depPaths: registry.depPaths
+  }
 }
 
 function renderWithBun(bun) {
@@ -377,12 +490,53 @@ function renderWithBun(bun) {
   return JSON.parse(text)
 }
 
+async function resolveFormattedCatalogs() {
+  const cacheEnabled = !process.env.CI && process.env[CACHE_DISABLE_VAR] !== '0'
+  const cache = cacheEnabled
+    ? openCloneResultCache(REPO_ROOT, {
+        name: CACHE_NAME,
+        disableVariable: CACHE_DISABLE_VAR,
+        signature: cacheSignature,
+        maxEntries: CACHE_MAX_ENTRIES
+      })
+    : null
+  let modulesKey = null
+  if (cache) {
+    const modules = indexableModules()
+    const rpcFiles = globSync('**/*.ts', { cwd: RPC_DIR }).filter(isProductionModule).sort()
+    modulesKey = hash('sha256', JSON.stringify([modules.map(repoPath), rpcFiles]), 'base64url')
+    const depPaths = cache.get(`deps\0${modulesKey}`)
+    if (depPaths) {
+      const depDigest = digestFiles(depPaths)
+      if (depDigest) {
+        const cached = cache.get(`catalog\0${modulesKey}\0${depDigest}`)
+        if (cached) {
+          cache.save()
+          return cached
+        }
+      }
+    }
+  }
+  const startedAt = Date.now()
+  const bun = typeof Bun === 'undefined' && resolvePinnedBunExecutable(REPO_ROOT)
+  const rendered = bun ? renderWithBun(bun) : await renderCatalogs()
+  const formatted = formatCatalogs(rendered, cache)
+  if (cache && modulesKey && Array.isArray(rendered.depPaths) && rendered.depPaths.length > 0) {
+    const depDigest = digestFiles(rendered.depPaths, startedAt)
+    if (depDigest) {
+      cache.set(`deps\0${modulesKey}`, rendered.depPaths)
+      cache.set(`catalog\0${modulesKey}\0${depDigest}`, formatted)
+    }
+    cache.save()
+  }
+  return formatted
+}
+
 if (process.argv[2] === '--render') {
   process.stdout.write(JSON.stringify(await renderCatalogs()))
 } else {
   const check = process.argv.includes('--check')
-  const bun = typeof Bun === 'undefined' && resolvePinnedBunExecutable(REPO_ROOT)
-  const { params, callers } = formatCatalogs(bun ? renderWithBun(bun) : await renderCatalogs())
+  const { params, callers } = await resolveFormattedCatalogs()
   writeOrCheck(OUTPUT_PATH, params, check)
   writeOrCheck(CALLERS_OUTPUT_PATH, callers, check)
 }
