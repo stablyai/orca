@@ -1,7 +1,7 @@
 import { getProviderChecksOutcome } from '#shared/source-control/checks/provider-check-summary'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import { checksLabel } from './workspace-review-check-label'
+import { checksLabel, pendingActionLabel } from './workspace-review-check-label'
 import type { WorktreeCardPrDisplay } from '@/lib/workspace/references/worktree-card-pr-display'
 
 // Last-known review data; the marker lets offscreen rows drop it so reveal re-anchors its shared clock.
@@ -36,6 +36,15 @@ export function getReviewStatusLabel(
     return t('workspace.reviewStatus.checksFailed', '{{review}} checks: Failed', values)
   }
   if (outcome === 'pending') {
+    const action = pendingActionLabel(outcome, review.checksSummary, t)
+    if (action) {
+      const checks = t(
+        'auto.components.sidebar.WorktreeCardMetadataStatusBadges.checksStatus',
+        'Checks: {{status}}',
+        { status: action }
+      )
+      return `${values.review} · ${checks}`
+    }
     return t('workspace.reviewStatus.checksPending', '{{review}} checks: Pending', values)
   }
   if (outcome === 'success') {
