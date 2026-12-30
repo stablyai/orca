@@ -16844,7 +16844,8 @@
           "uncompared": "Orca konnte diese Version nicht mit der genehmigten vergleichen. Prüfe vor dem Update, worauf sie zugreifen kann.",
           "newInVersion": "Neu in dieser Version:",
           "titleMany": "{{value0}} Updates prüfen",
-          "history": "Änderungen auf {{value0}} ansehen"
+          "history": "Änderungen auf {{value0}} ansehen",
+          "chatApp": "Verlangt nichts Neues. Orca fragt vor jedem Update eines Plugins, das eine Chat-App verbindet."
         },
         "PluginNotOfficialWarning": {
           "unknownPublisher": "seinem Herausgeber",
@@ -17087,7 +17088,8 @@
           "failed": "Das Update für {{value0}} konnte nicht durchgeführt werden",
           "morePlugins": "und {{value0}} weitere Plugins",
           "uncompared": "Orca konnte es nicht mit der genehmigten Version vergleichen.",
-          "held": "{{value0}} hat sich nach deiner Prüfung geändert und wartet daher in Einstellungen → Plugins auf deine Prüfung."
+          "held": "{{value0}} hat sich nach deiner Prüfung geändert und wartet daher in Einstellungen → Plugins auf deine Prüfung.",
+          "chatAppTitle": "{{value0}} {{value1}} braucht deine Zustimmung"
         },
         "PluginThemeUseNow": {
           "assignedLight": "{{value0}} als helles Design festgelegt",
@@ -35766,7 +35768,16 @@
       "removeConfirm": "Entfernen",
       "removeFailed": "{{app}} konnte nicht entfernt werden.",
       "through": "Über das Plugin {{plugin}}",
-      "removeAction": "{{app}} entfernen…"
+      "removeAction": "{{app}} entfernen…",
+      "notRunning": "Das Plugin {{plugin}} läuft nicht.",
+      "loginRejected": "{{service}} hat diese Anmeldung nicht akzeptiert.",
+      "otherAccount": "Diese Anmeldung gehört zu einem anderen Konto.",
+      "signedOut": "{{app}} hat {{name}} abgemeldet. Verbinde es erneut, um fortzufahren.",
+      "blocked": "{{app}} lässt {{name}} nicht zu.",
+      "loginLost": "Die gespeicherte Anmeldung fehlt. Verbinde es erneut, um fortzufahren.",
+      "credentialsUnreadable": "Die gespeicherten Anmeldungen der Chat-Apps von Plugins auf {{host}} konnten nicht gelesen werden. Möglicherweise wurden sie von einer anderen Orca-Kopie gespeichert. Wenn du es erneut einrichtest, müssen sie alle neu eingegeben werden, für jeden Agenten auf diesem Computer.",
+      "howToAsk": "Sende eine Direktnachricht an <code>{{handle}}</code> oder erwähne den Bot in einer Gruppe. Antworte auf seine Nachrichten, um fortzufahren.",
+      "says": "{{app}} meldet: {{text}}"
     },
     "lark": {
       "setup": {
