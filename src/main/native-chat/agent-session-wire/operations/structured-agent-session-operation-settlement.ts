@@ -170,7 +170,8 @@ export async function resolveHandover(
             }
     )
     if (outcome.state !== 'unknown') {
-      ctx.settled?.(clientMessageId)
+      const { cliTooOld } = (outcome.state === 'rejected' && outcome.rejection) || {}
+      ctx.settled?.(clientMessageId, cliTooOld?.model)
     }
   } catch (error) {
     // Persist uncertainty if settlement fails; next-open recovery handles any remaining pending row.
