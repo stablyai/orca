@@ -5,7 +5,7 @@ import {
   isInsideMarkdownFenceRange,
   skipMarkdownLineBreak,
   type MarkdownFenceRanges
-} from '../../../../../../shared/markdown/markdown-fence-scanner'
+} from '#shared/markdown/markdown-fence-scanner'
 import { hasTagInNestedFence, maskMarkdownCodeTags } from '#shared/markdown/markdown-code-mask'
 import { BLANK_LINE, INDENTED_CODE } from '#shared/markdown/markdown-code-span-scanner'
 import { createMarkdownIndentedCodeCursor } from '#shared/markdown/markdown-indented-code-cursor'

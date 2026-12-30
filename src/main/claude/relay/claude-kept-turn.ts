@@ -1,19 +1,19 @@
-import { readAgentJournalTurn } from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
-import { isRootAgentJournalItem } from '../../../shared/agent-session/journal/agent-session-journal-producer'
+import { readAgentJournalTurn } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
+import { isRootAgentJournalItem } from '#shared/agent-session/journal/agent-session-journal-producer'
 import {
   agentJournalItemKey,
   parseAgentJournalItemKey
-} from '../../../shared/agent-session/journal/agent-session-journal-item-key'
+} from '#shared/agent-session/journal/agent-session-journal-item-key'
 import type {
   AgentJournalItemBody,
   AgentJournalRenderItem
-} from '../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
 import type { ClaudeToolUse } from '../structured/journal/claude-structured-item-translation'
-import type { NativeChatBackgroundTaskBlock } from '../../../shared/native-chat/native-chat-types'
+import type { NativeChatBackgroundTaskBlock } from '#shared/native-chat/native-chat-types'
 import type { ClaudeBackgroundTaskRow } from '../background-tasks/claude-background-task-row-lifecycle'
-import { isSettledBackgroundTaskState } from '../../../shared/native-chat/input/task-lists/native-chat-background-task-row'
+import { isSettledBackgroundTaskState } from '#shared/native-chat/input/task-lists/native-chat-background-task-row'
 import type { ClaudeOpenTurn } from '../structured/turns/claude-open-turn'
-import type { AgentJournalItemIdentity } from '../../../shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentJournalItemIdentity } from '#shared/agent-session/journal/agent-session-journal-identity'
 import {
   claudeTurnLifecycleIdentity,
   type ClaudeCurrentTurn

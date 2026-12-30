@@ -132,13 +132,14 @@ const isReplyInThreadRejection = (error: unknown): boolean =>
   error.httpStatus !== 401 &&
   !isLarkCardContentRefusal(error)
 
-/** Prefers reply_in_thread; turns threads off for the chat only once a plain reply to the same root succeeds. */
+/** Prefers reply_in_thread; turns threads off for the chat only once a plain reply to the same root succeeds.
+ *  An `isFinal` refusal is not tried again. */
 export async function replyPreferringThread<T>(
   reply: (inThread: boolean) => Promise<T>,
   replyInThreadDisabled: Set<string> | undefined,
   appId: string,
   chatId: string,
-  handlesTextRefusal = false
+  isFinal: (error: unknown) => boolean = () => false
 ): Promise<T> {
   const key = chatKey(appId, chatId)
   if (replyInThreadDisabled?.has(key)) {
@@ -147,7 +148,7 @@ export async function replyPreferringThread<T>(
   try {
     return await reply(true)
   } catch (error) {
-    if (!isReplyInThreadRejection(error) || (handlesTextRefusal && isLarkTextRefusal(error))) {
+    if (!isReplyInThreadRejection(error) || isFinal(error)) {
       throw error
     }
     // The 4xx may come from the root message itself (recalled, deleted), which fails a plain reply too.
@@ -207,7 +208,7 @@ export async function deliverLarkMessage(
       options.replyInThreadDisabled,
       target.appId,
       target.chatId,
-      options.handlesTextRefusal
+      options.handlesTextRefusal ? isLarkTextRefusal : undefined
     )
   try {
     return await replyTo(replyToMessageId)

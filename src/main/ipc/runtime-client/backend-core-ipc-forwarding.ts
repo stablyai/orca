@@ -11,6 +11,8 @@ import {
   BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD,
   isBackendRuntimeControlInvokeChannel
 } from '../../../shared/backend/backend-control-lane'
+import { BACKEND_ACCOUNTS_IPC_INVOKE_CHANNELS } from '#shared/backend/backend-accounts-ipc-channels'
+import { BACKEND_LIMITS_IPC_INVOKE_CHANNELS } from '#shared/backend/backend-limits-ipc-channels'
 import { BACKEND_FILESYSTEM_UNINTERRUPTED_WRITE_CHANNELS } from '../../../shared/backend/backend-filesystem-ipc-channels'
 import {
   BACKEND_CORE_IPC_INVOKE_CHANNELS,
@@ -29,6 +31,7 @@ import {
   windowOfSender
 } from '../../window/app-window-registry'
 import { abortWhenRendererGone } from '../renderer-requests/renderer-lifetime-abort'
+import { isFullTrustRendererSender } from '../renderer-requests/main-renderer-sender-trust'
 import { isTrustedBrowserRenderer } from '../browser/browser-renderer-trust'
 import { tagAgentStatusSnapshotForSender } from './backend-agent-status-routing'
 import type { BackendRuntimeControlClient } from './backend-runtime-forwarding'
@@ -50,6 +53,10 @@ export type BackendCoreIpcForwarder = {
 const UNINTERRUPTED_WRITE_CHANNELS = new Set<string>(
   BACKEND_FILESYSTEM_UNINTERRUPTED_WRITE_CHANNELS
 )
+const FULL_TRUST_ACCOUNT_IPC_CHANNELS = new Set<string>([
+  ...BACKEND_ACCOUNTS_IPC_INVOKE_CHANNELS,
+  ...BACKEND_LIMITS_IPC_INVOKE_CHANNELS
+])
 
 function resolveCoreSenderWindow(sender: WebContents, channel: BackendCoreIpcInvokeChannel) {
   if (channel.startsWith('worktrees:')) {
@@ -93,6 +100,9 @@ export function createBackendCoreIpcForwarder(
   ): Promise<unknown> => {
     if (!isCurrentRenderer(event)) {
       throw new Error(`Core IPC call (${channel}) must originate from the current main frame`)
+    }
+    if (FULL_TRUST_ACCOUNT_IPC_CHANNELS.has(channel) && !isFullTrustRendererSender(event.sender)) {
+      throw new Error(`Core IPC call (${channel}) requires a full Orca window`)
     }
     if (channel === 'telemetry:countOpen' && !isTrustedBrowserRenderer(event.sender)) {
       return

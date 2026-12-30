@@ -12,7 +12,7 @@ import { mobileNativeChatOutlivesTurn } from './mobile-native-chat-turn-summary'
 
 const NO_EXPANDED_TURNS: ReadonlySet<string> = new Set()
 
-export type MobileNativeChatFoldBase = {
+type MobileNativeChatFoldBase = {
   foldRows: readonly NativeChatTurnFoldRow[]
   wouldFoldRows: ReadonlySet<number>
   wouldFoldTurnKeys: ReadonlySet<string>

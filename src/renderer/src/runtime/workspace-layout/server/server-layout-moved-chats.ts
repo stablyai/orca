@@ -1,6 +1,6 @@
 import type { AppState } from '@/store/types'
 import { wslMovedLocalChatIds } from './wsl-moved-host-chat-copies'
-import type { WorkspaceLayoutRecordsFrame } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
+import type { WorkspaceLayoutRecordsFrame } from '#shared/workspace-layout/published-layout/workspace-layout-stream-frames'
 import type { ServerLayoutFrameTranslator } from './server-layout-frame-ids'
 
 /** The moved projects' chats this computer keeps: the server's frames must not draw their copies. */

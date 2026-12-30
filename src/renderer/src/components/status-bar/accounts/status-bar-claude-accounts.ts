@@ -9,6 +9,7 @@ import {
 } from '#shared/agent-accounts/runtime-selection'
 import { claudeAccountIdentityKey } from '../../../../../shared/claude-account-identity'
 import type { ClaudeRateLimitAccountsState } from '../../../../../shared/agent-accounts/managed-account-types'
+import { cliLoginLabel } from '#shared/agent-accounts/cli-login-label'
 import { translate } from '@/i18n/i18n'
 import {
   getClaudeAccountOrganizationLabel,
@@ -138,7 +139,7 @@ export function buildClaudeStatusSwitchGroups(
       targets: [
         {
           id: null,
-          label: translate('auto.components.status.bar.StatusBar.c676918adc', 'System default'),
+          label: cliLoginLabel('claude', translate),
           active: activeId === null,
           runtimeTarget: target
         },

@@ -3,11 +3,8 @@ import type { Translate } from '@/i18n/use-translate'
 import {
   pluginUpdateAccessGrowth,
   pluginUpdateGrowsAccess
-} from '../../../../../shared/plugins/approval/plugin-update-access-growth'
-import {
-  pluginManifestSchema,
-  type PluginManifest
-} from '../../../../../shared/plugins/manifest/plugin-manifest'
+} from '#shared/plugins/approval/plugin-update-access-growth'
+import { pluginManifestSchema, type PluginManifest } from '#shared/plugins/manifest/plugin-manifest'
 import { updateChanges } from './PluginUpdateCandidate'
 import { editorGrowth } from './plugin-update-editor-growth'
 

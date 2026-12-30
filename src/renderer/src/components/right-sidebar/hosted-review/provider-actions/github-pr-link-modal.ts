@@ -1,4 +1,4 @@
-import type { Worktree } from '../../../../../../shared/worktree/types'
+import type { Worktree } from '#shared/worktree/types'
 import { appStoreActions } from '@/store/actions'
 import type { AppState } from '@/store/types'
 

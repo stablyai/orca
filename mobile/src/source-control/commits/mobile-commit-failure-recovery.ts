@@ -1,6 +1,6 @@
 import type { MobileGitStatusEntry } from '../git/git-status-reply-schema'
 
-export type MobileCommitFailureStagedEntry = Pick<MobileGitStatusEntry, 'path' | 'status'> & {
+type MobileCommitFailureStagedEntry = Pick<MobileGitStatusEntry, 'path' | 'status'> & {
   area: 'staged'
 }
 

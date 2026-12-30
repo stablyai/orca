@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createAgentCompletionCoordinator } from './agent-completion-coordinator'
-import type { TerminalProcessInspection } from '../../../../../shared/terminal/pty/lifecycle/terminal-process-inspection'
+import type { TerminalProcessInspection } from '#shared/terminal/pty/lifecycle/terminal-process-inspection'
 
 // Guards #46045: foreground reads follow events, not an idle timer. Before it, every pane read every 15 s forever
 // (one read per 15 s grid tick); a pane receiving input that prints nothing must never read more often than that.

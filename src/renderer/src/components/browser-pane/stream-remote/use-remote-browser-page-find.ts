@@ -3,9 +3,9 @@ import { useCallback, useEffect, useState, type KeyboardEvent, type RefObject } 
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { useRuntimeEnvironmentCapability } from '@/runtime/rpc/compatibility/use-runtime-environment-capability'
 import { useLatestHandler } from '@/lib/use-latest-handler'
-import { BROWSER_FIND_IN_PAGE_RUNTIME_CAPABILITY } from '../../../../../shared/browser/runtime/browser-runtime-capabilities'
-import type { BrowserPage } from '../../../../../shared/browser/workspaces/browser-workspace-types'
-import type { BrowserFindInPageResult } from '../../../../../shared/browser/runtime/runtime-browser-contracts'
+import { BROWSER_FIND_IN_PAGE_RUNTIME_CAPABILITY } from '#shared/browser/runtime/browser-runtime-capabilities'
+import type { BrowserPage } from '#shared/browser/workspaces/browser-workspace-types'
+import type { BrowserFindInPageResult } from '#shared/browser/runtime/runtime-browser-contracts'
 import type {
   BrowserFindResultEvent,
   BrowserFindTarget

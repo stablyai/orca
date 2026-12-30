@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
-import type { AgentJournalRenderItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
-import { agentSessionUnresolvedFailureRows } from '../../../../../shared/agent-session/failures/agent-session-visible-failures'
-import { rowsBesideStreamedText } from '../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import { agentSessionUnresolvedFailureRows } from '#shared/agent-session/failures/agent-session-visible-failures'
+import { rowsBesideStreamedText } from '#shared/agent-session/view/structured-agent-session-streamed-text-rows'
 
 /** Ids of the failure rows no later turn resolved. */
 export function useNativeChatUnresolvedFailureRows(

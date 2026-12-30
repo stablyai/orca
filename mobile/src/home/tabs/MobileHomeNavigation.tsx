@@ -9,6 +9,8 @@ import { SideRail, useSideRailStrip } from '../../layout/side-rail'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useRouteHandoff } from '../../navigation/route-handoff'
 import { useOpenMobileTasks } from '../../tasks/use-open-mobile-tasks'
+import { noteHomeTouched } from '../../whats-new/use-launch-announcement'
+import { WhatsNewSheet } from '../../whats-new/WhatsNewSheet'
 import { lastVisitedHostId } from '../../worktree/navigation/last-visited-worktree-by-host'
 import { HOME_BAR_SLOTS, useHomeTabOrder, type HomeDestinationId } from './home-tab-order'
 import type { HomeBarItemId, HomeTabId } from './home-tabs'
@@ -31,8 +33,9 @@ export function MobileHomeNavigation(props: {
   const router = useRouteHandoff()
   const order = useHomeTabOrder()
   const [moreOpen, setMoreOpen] = useState(false)
+  const [whatsNewOpen, setWhatsNewOpen] = useState(false)
   const afterMore = useRef<{
-    id: 'tasks' | 'settings' | 'artifacts'
+    id: 'tasks' | 'settings' | 'artifacts' | 'whatsNew'
     hostIds: string
     offer: ArtifactOffer
   } | null>(null)
@@ -40,7 +43,8 @@ export function MobileHomeNavigation(props: {
   const tasksPicker = useConnectedHostPicker(connectedHosts)
   const artifactsInBar = order.indexOf('artifacts') < HOME_BAR_SLOTS
   const navigationRequest = useRef(0)
-  const artifacts = useArtifactHosts(connectedHosts, moreOpen)
+  // Asked before More opens, so the sheet opens at its full height; in the bar, the row needs no answer.
+  const artifacts = useArtifactHosts(connectedHosts, props.focused && (moreOpen || !artifactsInBar))
   const currentOffer = useRef(artifacts.offer)
   useLayoutEffect(() => {
     currentOffer.current = artifacts.offer
@@ -88,10 +92,14 @@ export function MobileHomeNavigation(props: {
     [props.focused, props.active, hostIds]
   )
 
-  const open = (id: HomeBarItemId | 'settings') => {
+  const open = (id: HomeBarItemId | 'settings' | 'whatsNew') => {
+    // In a side strip the bar sits outside Home's own touches.
+    noteHomeTouched()
     const request = ++navigationRequest.current
     if (id === 'settings') {
       router.push('/settings')
+    } else if (id === 'whatsNew') {
+      setWhatsNewOpen(true)
     } else if (id === 'tasks') {
       if (connectedHosts.length === 0) {
         Alert.alert(t('home.more.tasksNeedsComputer', 'Connect a computer to see its tasks'))
@@ -106,23 +114,19 @@ export function MobileHomeNavigation(props: {
         })
       }
     } else if (id === 'artifacts') {
-      if (artifactsInBar) {
-        void artifacts.refresh().then((offer) => {
-          if (request === navigationRequest.current) {
-            showArtifacts(offer)
-          }
-        })
-      } else {
-        showArtifacts(artifacts.offer)
-      }
+      void artifacts.refresh().then((offer) => {
+        if (request === navigationRequest.current) {
+          showArtifacts(offer)
+        }
+      })
     } else {
       onSelect(id)
     }
   }
 
   const openFromMore = useCallback(
-    (id: HomeBarItemId | 'settings') => {
-      if (id === 'settings' || id === 'tasks' || id === 'artifacts') {
+    (id: HomeBarItemId | 'settings' | 'whatsNew') => {
+      if (id === 'settings' || id === 'whatsNew' || id === 'tasks' || id === 'artifacts') {
         // A picker, alert or screen follows, and iOS can't present it over the sheet.
         afterMore.current = { id, hostIds, offer: currentOffer.current }
       } else {
@@ -133,6 +137,7 @@ export function MobileHomeNavigation(props: {
     [onSelect, hostIds]
   )
   const closeMore = useCallback(() => setMoreOpen(false), [])
+  const closeWhatsNew = useCallback(() => setWhatsNewOpen(false), [])
 
   const onRail = (useSideRailStrip()?.height ?? 0) >= HOME_RAIL_MIN_HEIGHT
   const [previewed, setPreviewed] = useState<readonly HomeDestinationId[] | null>(null)
@@ -145,7 +150,9 @@ export function MobileHomeNavigation(props: {
       moreOpen={moreOpen}
       onSelect={open}
       onMore={() => {
+        noteHomeTouched()
         navigationRequest.current++
+        void artifacts.refresh()
         setMoreOpen(true)
       }}
       rail={onRail}
@@ -164,7 +171,7 @@ export function MobileHomeNavigation(props: {
         active={props.active}
         bottomInset={props.bottomInset}
         badges={badges}
-        showArtifacts={artifactsInBar || artifacts.offer.hosts.length > 0}
+        showArtifacts={artifactsInBar || artifacts.listed}
         onRailPreview={onRail ? setPreviewed : null}
         onOpen={openFromMore}
         onClose={closeMore}
@@ -172,7 +179,8 @@ export function MobileHomeNavigation(props: {
           const next = afterMore.current
           afterMore.current = null
           setPreviewed(null)
-          if (next && next.id !== 'settings' && next.hostIds !== hostIds) {
+          const usesComputers = next?.id === 'tasks' || next?.id === 'artifacts'
+          if (usesComputers && next.hostIds !== hostIds) {
             Alert.alert(t('home.more.hostsChanged', 'Connected computers changed. Try again.'))
           } else if (next?.id === 'artifacts' && next.offer.hosts.length > 0) {
             showArtifacts(next.offer)
@@ -181,6 +189,7 @@ export function MobileHomeNavigation(props: {
           }
         }}
       />
+      <WhatsNewSheet visible={whatsNewOpen} onClose={closeWhatsNew} onOpenTab={onSelect} />
       {library ? (
         <MobileArtifacts
           host={connectedHosts.find((host) => host.id === library.id)}
