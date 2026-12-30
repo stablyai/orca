@@ -109,14 +109,14 @@ export class PluginWorkerController {
             .catch((error: unknown) => {
               throw new PluginWorkerRefusedError(errorMessage(error))
             }),
-        checkReady: (ready) => assertOnlyDeclaredCommands(plugin, ready)
+        checkReady: (ready) => assertRegisteredAsDeclared(plugin, ready)
       })
       if (!this.options.isCurrentApproved(spec)) {
         await this.manager.deactivate(plugin.pluginKey)
         throw new Error(`plugin ${plugin.pluginKey} changed or was disabled during activation`)
       }
       try {
-        assertOnlyDeclaredCommands(plugin, handle)
+        assertRegisteredAsDeclared(plugin, handle)
       } catch (error) {
         await this.manager.deactivate(plugin.pluginKey)
         throw error
@@ -195,7 +195,7 @@ export class PluginWorkerController {
   }
 }
 
-function assertOnlyDeclaredCommands(
+function assertRegisteredAsDeclared(
   plugin: ValidDiscoveredPlugin,
   handle: PluginWorkerHandle
 ): void {
@@ -209,5 +209,17 @@ function assertOnlyDeclaredCommands(
     throw new PluginWorkerRefusedError(
       `plugin ${plugin.pluginKey} registered undeclared command ${undeclaredCommand}`
     )
+  }
+  if (handle.chat) {
+    const registered = new Set(handle.chat.apps)
+    const declared = new Set(plugin.manifest.contributes.chatApps?.map((app) => app.id))
+    const wrong = [...registered.symmetricDifference(declared)][0]
+    if (wrong !== undefined) {
+      throw new PluginWorkerRefusedError(
+        declared.has(wrong)
+          ? `plugin ${plugin.pluginKey} did not register its chat app ${wrong} in activate`
+          : `plugin ${plugin.pluginKey} registered undeclared chat app ${wrong}`
+      )
+    }
   }
 }
