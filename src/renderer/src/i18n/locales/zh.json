@@ -29237,6 +29237,8 @@
       "count": "{{count}} 个正在运行的终端"
     },
     "restartedInputNotSent": "终端在你输入时重新启动，部分输入可能未送达，请先查看新的 shell，再重新输入",
+    "typedTextMayBeLost": "部分输入的文本可能未送达终端。",
+    "orcaReconnecting": "正在重新连接…",
     "typingBeforeStartNotSent": "终端启动期间输入的部分按键未发送",
     "stalledDaemonBanner": {
       "body": "此电脑上的后台工作已停滞，输入和新终端可能无法工作，重启终端服务会结束其正在运行的终端和命令",

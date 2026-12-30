@@ -28811,6 +28811,8 @@
       "count": "{{count}} running terminals"
     },
     "restartedInputNotSent": "The terminal restarted while you were typing, so some input may not have reached it. Check the new shell before typing it again.",
+    "typedTextMayBeLost": "Some typed text may not have reached the terminal.",
+    "orcaReconnecting": "Reconnecting…",
     "typingBeforeStartNotSent": "Some keys typed while the terminal was starting were not sent.",
     "attentionDeprecated": {
       "badge": "Experimental"

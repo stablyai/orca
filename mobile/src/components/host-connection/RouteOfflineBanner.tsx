@@ -17,6 +17,7 @@ export function RouteOfflineBanner({
   hasData = true,
   asOf = null,
   live = false,
+  resizesOnce,
   host
 }: {
   hasData?: boolean
@@ -24,6 +25,7 @@ export function RouteOfflineBanner({
   asOf?: number | null
   /** The computer kept it current until the drop. */
   live?: boolean
+  resizesOnce?: boolean
   /** The view's own host: a relayed server can be out while the paired desktop it rides stays connected. */
   host?: { name: string; client: RpcClient | null; online: boolean }
 }) {
@@ -52,5 +54,11 @@ export function RouteOfflineBanner({
     asOf,
     live
   })
-  return <HostOfflineBanner hostName={host?.name || routeHostName} state={state} />
+  return (
+    <HostOfflineBanner
+      hostName={host?.name || routeHostName}
+      state={state}
+      resizesOnce={resizesOnce}
+    />
+  )
 }

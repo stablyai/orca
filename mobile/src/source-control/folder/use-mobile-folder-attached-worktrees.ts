@@ -55,6 +55,7 @@ type MobileFolderAttachedWorktrees = {
   /** The servers the desktop relays to, for rows it can't open. */
   serverHosts: readonly MobileRelayHost[]
   connState: ConnectionState
+  readAt: number
   /** The first catalog read's failure, while nothing is shown. */
   loadError: Error | null
   refetch: () => void
@@ -178,6 +179,10 @@ export function useMobileFolderAttachedWorktrees(
     desktopCapabilities,
     serverHosts: serverHosts ?? NO_SERVER_HOSTS,
     connState: state,
+    // Rows can come from both lists, so the older read speaks for them.
+    readAt: serverRows?.length
+      ? Math.min(catalog.dataUpdatedAt, servers.dataUpdatedAt)
+      : catalog.dataUpdatedAt,
     loadError: ownRows ? null : catalog.error,
     refetch: () => {
       void refetchCatalog()

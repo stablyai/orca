@@ -1,5 +1,5 @@
 import { StyleSheet } from 'react-native'
-import { spacing, radii, typography } from '../src/theme/mobile-theme'
+import { spacing, radii } from '../src/theme/mobile-theme'
 import { themedStyleSheet } from '../src/theme/themed-styles'
 
 /** Text and glyphs over the camera, which stays dark in both themes. */
@@ -93,10 +93,5 @@ export const pairScanStylesSheet = themedStyleSheet((colors) => ({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center'
-  },
-  connectingText: {
-    color: colors.textSecondary,
-    fontSize: typography.bodySize,
-    marginTop: spacing.lg
   }
 }))

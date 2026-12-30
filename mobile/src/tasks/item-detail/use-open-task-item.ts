@@ -28,13 +28,13 @@ const DETAIL_META = { streamBacked: true }
 export function useTaskDetail(
   hostId: string | undefined,
   item: ActionableTaskItem | null
-): DetailPayload | null {
-  const { data } = useQuery<DetailPayload>({
+): { detail: DetailPayload | null; readAt: number } {
+  const { data, dataUpdatedAt } = useQuery<DetailPayload>({
     queryKey: taskDetailKey(hostId, item),
     queryFn: skipToken,
     meta: DETAIL_META
   })
-  return data ?? null
+  return { detail: data ?? null, readAt: dataUpdatedAt }
 }
 
 /** The one task open on the page: which item, its details and its comment draft. */
@@ -60,8 +60,15 @@ export function useOpenTaskItem(hostId: string | undefined, client: RpcClient | 
   const setItemDetail = useCallback(
     (
       item: ActionableTaskItem,
-      update: (kept: DetailPayload | undefined) => DetailPayload | undefined
-    ) => queryClient.setQueryData<DetailPayload>(taskDetailKey(hostId, item), update),
+      update: (kept: DetailPayload | undefined) => DetailPayload | undefined,
+      /** Left out by a change made here, such as a sent comment, which reads nothing else again. */
+      readAt?: number
+    ) => {
+      const key = taskDetailKey(hostId, item)
+      queryClient.setQueryData<DetailPayload>(key, update, {
+        updatedAt: readAt ?? queryClient.getQueryState(key)?.dataUpdatedAt
+      })
+    },
     [hostId, queryClient]
   )
   // Items whose new state is on its way to the computer: a read landing meanwhile still has the old one.
@@ -164,7 +171,7 @@ export function useOpenTaskItem(hostId: string | undefined, client: RpcClient | 
     }
   }, [])
   const [itemCommentDraft, setItemCommentDraft] = useTaskCommentDraft(actionItem)
-  const detailPayload = useTaskDetail(hostId, actionItem)
+  const { detail: detailPayload } = useTaskDetail(hostId, actionItem)
   return {
     actionItem,
     detailRequestItem,
