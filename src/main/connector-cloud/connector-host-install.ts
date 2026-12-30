@@ -25,6 +25,7 @@ import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { Store } from '../persistence/loading-store/store'
 import { withGitHubMembersTagged } from '../../shared/bot-types'
 import { runtimeConversationHost } from '../external-conversations/external-conversation-runtime-host'
+import { installRuntimeLocalItemCards } from '../bots/items/bot-item-local-cards-runtime'
 import { imessageConnectorOn } from '../imessage/imessage-switch'
 import { installLocalThreadMute } from '../local-connectors/admission'
 import { installTelegramHost } from '../telegram/telegram-host-install'
@@ -114,8 +115,10 @@ export function installConnectorHost({
         return folder ? [folder] : []
       }),
     botExists: (botId) => store.getBots().some((entry) => entry.id === botId),
-    newerAgentBotIds: () =>
-      new Set(splitBotsByOlderBuildSupport(store.getBots()).newer.map((bot) => bot.id)),
+    newerAgentBotIds: () => {
+      const { newer, overLimits } = splitBotsByOlderBuildSupport(store.getBots())
+      return new Set([...newer, ...overLimits].map((bot) => bot.id))
+    },
     bot: (botId) => store.getBots().find((entry) => entry.id === botId),
     notifyOwner: (bot, automation, notice) =>
       notifyBotCouldNotFinish(runtimeBotOwnerNotice(runtime), bot, automation, notice),
@@ -246,6 +249,7 @@ export function installConnectorHost({
     installLocalThreadMute('telegram', null)
     installLocalThreadMute('lark', null)
   })
+  stops.push(installRuntimeLocalItemCards(runtime))
   const messageTriggers: LocalMessageTriggers = {
     automations: () => store.listAutomations(),
     run: (automationId, event, gate) =>
