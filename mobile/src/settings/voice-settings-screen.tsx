@@ -95,7 +95,6 @@ export default function VoiceSettingsScreen({
   onBack: () => void
 }): React.JSX.Element {
   const t = useMobileTranslation()
-  const colors = useMobileColors()
   const [setup, setSetup] = useState<MobileSpeechSetup | null>(null)
   const [loading, setLoading] = useState(true)
   // A read clears only its own failure, so a background re-read cannot hide why a change failed.
@@ -307,12 +306,10 @@ export default function VoiceSettingsScreen({
     t,
     error ?? (modelDrawerOpen ? null : (modelFailure?.error ?? null)) ?? loadError
   )
-  const waited = useShownAfter(setup === null, MOTION_ROLES.contentSwap.spinnerDelayMs)
 
   const modes = dictationModes(t, offersAuto)
   const mode = setup ? (offersAuto ? dictationShortcutMode(setup) : setup.dictationMode) : undefined
   const editable = setup !== null && operations !== null
-  const dictationTitle = t('settings.voiceSettingsScreen.dictation', 'Dictation')
 
   return (
     <SettingsScreen
@@ -387,42 +384,12 @@ export default function VoiceSettingsScreen({
         />
       ) : (
         <>
-          <SettingsSection first>
-            <ListRow
-              key="enabled"
-              title={dictationTitle}
-              subtitle={
-                hostName
-                  ? t('settings.voiceSettingsScreen.runsOn', 'Runs on {{name}}', {
-                      name: hostName
-                    })
-                  : undefined
-              }
-              accessory={
-                setup ? (
-                  <MobileSwitch
-                    testID="voice-enabled"
-                    accessibilityLabel={dictationTitle}
-                    value={enabled}
-                    disabled={operations === null}
-                    onValueChange={(enabled) => void configure({ enabled })}
-                  />
-                ) : waited ? (
-                  <ActivityIndicator size="small" color={colors.textSecondary} />
-                ) : undefined
-              }
-            />
-          </SettingsSection>
-          <Presence>
-            {setup && !enabled ? (
-              <SettingsNote>
-                {t(
-                  'settings.voiceSettingsScreen.dictationOffFooter',
-                  'Talk instead of typing in chats and terminals.'
-                )}
-              </SettingsNote>
-            ) : null}
-          </Presence>
+          <DictationSwitchSection
+            enabled={setup ? enabled : undefined}
+            hostName={hostName}
+            disabled={operations === null}
+            onChange={(enabled) => void configure({ enabled })}
+          />
           <Presence>
             {setup === null || enabled ? (
               <SettingsSection>
@@ -450,6 +417,62 @@ export default function VoiceSettingsScreen({
       )}
       <VoiceTranscribeOnSection />
     </SettingsScreen>
+  )
+}
+
+function DictationSwitchSection({
+  enabled,
+  hostName,
+  disabled,
+  onChange
+}: {
+  /** Undefined until the computer has said. */
+  enabled: boolean | undefined
+  hostName?: string
+  disabled: boolean
+  onChange: (enabled: boolean) => void
+}) {
+  const t = useMobileTranslation()
+  const colors = useMobileColors()
+  const waited = useShownAfter(enabled === undefined, MOTION_ROLES.contentSwap.spinnerDelayMs)
+  const title = t('settings.voiceSettingsScreen.dictation', 'Dictation')
+  return (
+    <>
+      <SettingsSection first>
+        <ListRow
+          key="enabled"
+          title={title}
+          subtitle={
+            hostName
+              ? t('settings.voiceSettingsScreen.runsOn', 'Runs on {{name}}', { name: hostName })
+              : undefined
+          }
+          accessory={
+            enabled !== undefined ? (
+              <MobileSwitch
+                testID="voice-enabled"
+                accessibilityLabel={title}
+                value={enabled}
+                disabled={disabled}
+                onValueChange={onChange}
+              />
+            ) : waited ? (
+              <ActivityIndicator size="small" color={colors.textSecondary} />
+            ) : undefined
+          }
+        />
+      </SettingsSection>
+      <Presence>
+        {enabled === false ? (
+          <SettingsNote>
+            {t(
+              'settings.voiceSettingsScreen.dictationOffFooter',
+              'Talk instead of typing in chats and terminals.'
+            )}
+          </SettingsNote>
+        ) : null}
+      </Presence>
+    </>
   )
 }
 
