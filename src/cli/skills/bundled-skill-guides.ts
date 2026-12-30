@@ -1551,7 +1551,7 @@ const ORCA_CLI_SLACK_CARDS_REFERENCE_MARKDOWN = [
 const ORCA_CLI_SLACK_REFERENCE_MARKDOWN = [
   "# Bots: Slack",
   "",
-  "Everything `ORCA slack` does is you, the bot. Where you were woken, your final message posts to the thread automatically and anything before it goes through `ORCA bot reply`. Everywhere else in Slack uses `ORCA slack`.",
+  "Posts and reactions you make with `ORCA slack` are from you, the bot. Where you were woken, your final message posts to the thread automatically and anything before it goes through `ORCA bot reply`. Everywhere else in Slack uses `ORCA slack`.",
   "",
   "## Commands",
   "",
