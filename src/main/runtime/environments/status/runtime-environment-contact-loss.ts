@@ -2,9 +2,9 @@ import {
   runtimeHostStatusBlockedReason,
   UNREACHED_RUNTIME_HOST_CODES,
   type RuntimeHostStatusResponse
-} from '../../../../shared/remote-runtime/host-status/runtime-host-status'
+} from '#shared/remote-runtime/host-status/runtime-host-status'
 import { systemPowerGeneration } from '../../../power/system-power-lifecycle'
-import type { RemoteRuntimeSharedConnectionDiagnostics } from '../../../../shared/remote-runtime/control/remote-runtime-shared-control-types'
+import type { RemoteRuntimeSharedConnectionDiagnostics } from '#shared/remote-runtime/control/remote-runtime-shared-control-types'
 
 /**
  * How long a paired server must go unanswered, with no answer in between, before Orca treats its

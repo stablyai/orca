@@ -9,7 +9,7 @@ import { agentNoUpdateLabel, type AgentRowState } from './agent-row-decay-state'
 import { formatAgentToolPreview } from './agent-row-tool-preview'
 import { agentVerdictStatusLine } from './agent-verdict-status-line'
 
-export type CompactAgentStatusEntry = Parameters<typeof agentVerdictStatusLine>[0] &
+type CompactAgentStatusEntry = Parameters<typeof agentVerdictStatusLine>[0] &
   Parameters<typeof formatAgentToolPreview>[0] &
   Pick<AgentStatusEntry, 'updatedAt'> &
   Partial<Pick<AgentStatusEntry, 'evidenceObservedAt' | 'mainAgent' | 'workingMode'>>

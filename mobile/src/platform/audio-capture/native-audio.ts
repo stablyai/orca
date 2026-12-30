@@ -82,7 +82,7 @@ type Capture = {
   interruption: BridgeAudioInterruption | null
 }
 
-export type NativeAudioCapture = {
+type NativeAudioCapture = {
   readonly serve: (verb: BridgeNativeVerb, params: unknown) => Promise<unknown>
   readonly dispose: () => void
 }

@@ -3,9 +3,9 @@
 import type {
   AgentJournalMessageItem,
   AgentJournalSubmission
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { USER_MESSAGE_SOURCE } from '../../../../shared/agent-session/journal/agent-session-message-source'
-import type { AgentChildWorkView } from '../../../../shared/agent-status/child-work/agent-status-child-work-view'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import { USER_MESSAGE_SOURCE } from '#shared/agent-session/journal/agent-session-message-source'
+import type { AgentChildWorkView } from '#shared/agent-status/child-work/agent-status-child-work-view'
 import { isAgentChildWorkKind } from '#shared/agent-status/child-work/agent-status-child-work-liveness'
 import type { AgentSessionJournal } from '../../agent-session-journal/store/journal-store'
 import type { JournalWorkAnswer } from '../../agent-session-journal/current-work/journal-work-read'
@@ -16,11 +16,11 @@ import {
   type StructuredAgentSessionChildWorkReads
 } from '../termination/structured-agent-session-idle-sweep'
 import type { StructuredAgentSessionLogger } from '../host/structured-agent-session-logger'
-import type { AgentChatPermissionChoice } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
+import type { AgentChatPermissionChoice } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
 import {
   agentSessionAccountHomesEqual,
   type AgentSessionAccountHome
-} from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+} from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import {
   hostUsageLimitContinueTag,
   usageLimitContinueTag

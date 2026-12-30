@@ -59,7 +59,7 @@ function matchReportedModel(
 }
 
 /** Fresh facts to report, plus known ones that only describe a model the chip switches to. */
-export type NativeChatStatusReport = {
+type NativeChatStatusReport = {
   values: Record<string, SessionOptionValue>
   forNewModel?: Record<string, SessionOptionValue>
 }

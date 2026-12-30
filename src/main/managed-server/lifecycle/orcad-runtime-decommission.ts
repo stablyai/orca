@@ -3,15 +3,15 @@ import type {
   OrcadManagedCancelStopResult,
   OrcadManagedForgetResult,
   OrcadManagedStopResult
-} from '../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
-import type { OrcadDaemonRetirementVerdict } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-stop-request'
-import { removeManagedOrcadEnvironment } from '../../../shared/remote-runtime/host-store/runtime-environment-managed-orcad-store'
-import { listEnvironments } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
-import { findManagedSshTwin } from '../../../shared/remote-runtime/host-catalog/runtime-environment-host-key-match'
+} from '#shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
+import type { OrcadDaemonRetirementVerdict } from '#shared/remote-runtime/orcad-lifecycle/orcad-stop-request'
+import { removeManagedOrcadEnvironment } from '#shared/remote-runtime/host-store/runtime-environment-managed-orcad-store'
+import { listEnvironments } from '#shared/remote-runtime/host-store/runtime-environment-store'
+import { findManagedSshTwin } from '#shared/remote-runtime/host-catalog/runtime-environment-host-key-match'
 import type {
   KnownRuntimeEnvironment,
   OrcadSshDeploymentLink
-} from '../../../shared/remote-runtime/host-catalog/runtime-environments'
+} from '#shared/remote-runtime/host-catalog/runtime-environments'
 import { recoverInterruptedOrcadActivation } from '../activation/orcad-activation-recovery'
 import { withStaleOrcadActivationRecoveryLock } from '../activation/orcad-activation-lock'
 import { readOrcadActivationTransaction } from '../activation/orcad-activation-transaction-store'

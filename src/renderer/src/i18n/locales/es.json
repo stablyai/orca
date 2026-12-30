@@ -1793,7 +1793,8 @@
         "title": "Confirmaciones",
         "running": "Cerrar un chat o terminal en ejecución",
         "chat": "Eliminar un chat",
-        "phone": "Quitar un teléfono"
+        "phone": "Quitar un teléfono",
+        "thread": "Eliminar un hilo"
       },
       "pages": {
         "folder": "Carpeta del espacio de trabajo",
@@ -1841,7 +1842,8 @@
           "orcaUpdates": "Actualizaciones de Orca",
           "aboutTitle": "Acerca de",
           "nest": "anidar",
-          "nonOrca": "fuera de Orca"
+          "nonOrca": "fuera de Orca",
+          "thread": "hilo"
         }
       },
       "cli": {
@@ -26536,6 +26538,7 @@
     },
     "orchestration": {
       "workerAutoClose": {
+        "changeFailed": "No se pudo cambiar el cierre automático. Inténtalo de nuevo.",
         "badgeTooltip": "Worker de orquestación",
         "keepOpen": "Mantener abierto",
         "badge": "Worker",
@@ -26948,6 +26951,9 @@
     }
   },
   "browser": {
+    "prompts": {
+      "answerFailed": "Tu respuesta no llegó. Inténtalo de nuevo o cancela y vuelve a empezar."
+    },
     "googleCookieClear": {
       "signInKeyword": "inicio de sesión",
       "unavailable": "No disponible para este perfil en el host seleccionado.",
@@ -38139,8 +38145,8 @@
     "finishedUnread": "Agente terminado · No leído",
     "delete": "Eliminar hilo",
     "deleteTitle": "¿Eliminar el hilo «{{title}}»?",
-    "deleteClosed": "Se quitará el hilo de la barra lateral. Se conservarán las sesiones guardadas y los archivos del espacio de trabajo.",
-    "deleteOpen": "Se cerrará el panel, se detendrá cualquier agente en ejecución y se quitará el hilo de la barra lateral. Se conservarán las sesiones guardadas y los archivos del espacio de trabajo.",
+    "deleteClosed": "Lo quita de la barra lateral. Se conservan las sesiones guardadas y los archivos.",
+    "deleteOpen": "Cierra el panel y detiene cualquier agente en ejecución. Se conservan las sesiones guardadas y los archivos.",
     "changed": "El hilo ha cambiado. Inténtalo de nuevo.",
     "stopUnconfirmed": "No se pudo confirmar que el agente se haya detenido. Vuelve a intentar eliminar el hilo.",
     "closeError": "No se pudo cerrar el hilo.",
@@ -38149,8 +38155,9 @@
     "deleteCountMenu": "Eliminar {{count}} hilos",
     "deleteCount": "Eliminar {{count}} hilos",
     "deleteCountTitle": "¿Eliminar {{count}} hilos?",
-    "deleteWorkspace": "Se cerrarán todas las pestañas, se detendrán las tareas en curso y se descartarán los mensajes sin enviar. Se conservarán las sesiones guardadas.",
-    "filesKept": "Los archivos creados aquí se conservan.",
+    "deleteWorkspace": "Cierra las pestañas y detiene las tareas en curso. Se conservan las sesiones guardadas.",
+    "deleteWorkspaceUnknownDrafts": "Cierra las pestañas, detiene las tareas en curso y descarta los mensajes sin enviar. Se conservan las sesiones guardadas.",
+    "filesKept": "Los archivos se conservan.",
     "showFiles": "Mostrar archivos",
     "filesStayOnHost": "Los archivos en {{hosts}} se conservan.",
     "doneError": "No se pudo guardar el estado del hilo.",

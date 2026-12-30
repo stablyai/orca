@@ -1,4 +1,4 @@
-import type { AgentJournalTypedBy } from '../../../../shared/agent-session/journal/agent-journal-typed-by'
+import type { AgentJournalTypedBy } from '#shared/agent-session/journal/agent-journal-typed-by'
 import type { RuntimeHostPart } from '../../construction/runtime-host-part'
 import type { ConnectorCloud } from '../../../connector-cloud/connector-cloud'
 import type { DeviceSelfRpcContext, RpcContext } from '../core'

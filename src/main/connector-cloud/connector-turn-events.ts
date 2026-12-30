@@ -7,7 +7,7 @@ import {
   CONNECTOR_REPLIES_OUTBOX_FEATURE,
   type ConnectorConversation,
   type ConnectorEvent
-} from '../../shared/connectors/connector-cloud-contract'
+} from '#shared/connectors/connector-cloud-contract'
 import type {
   ConversationEvent,
   ConversationSnapshot
