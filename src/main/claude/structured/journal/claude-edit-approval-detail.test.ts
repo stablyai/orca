@@ -6,11 +6,10 @@ const EDIT = { file_path: '/w/a.ts', old_string: 'b\n@@ -9 +9 @@', new_string: '
 
 // People allow an edit on this card alone, so what it cannot show whole must not be previewed.
 describe('an edit approval', () => {
-  it('previews the change and says when it replaces every match', () => {
-    const detail = claudeEditApprovalDetail('Edit', { ...EDIT, replace_all: true })
+  it('previews one edit of one file', () => {
+    const detail = claudeEditApprovalDetail('Edit', EDIT)
     expect(readNativeChatApprovalChange(detail ?? '')).toMatchObject({
       path: '/w/a.ts',
-      everyMatch: true,
       added: 1,
       removed: 1,
       lines: [
@@ -20,11 +19,18 @@ describe('an edit approval', () => {
     })
   })
 
-  it('leaves an input with an unknown field to the full detail', () => {
-    expect(claudeEditApprovalDetail('Edit', { ...EDIT, mode: 'all files' })).toBeNull()
+  it.each([
+    ['an unknown field', 'Edit', { ...EDIT, mode: 'all files' }],
+    ['every match', 'Edit', { ...EDIT, replace_all: true }],
+    ['a whole file', 'Write', { file_path: '/w/a.ts', content: 'c' }]
+  ])('leaves %s to the full detail', (_name, tool, input) => {
+    expect(claudeEditApprovalDetail(tool, input)).toBeNull()
   })
 
   it.each([
+    ['a deleted patch file', 'delete /w/a.patch\n\n@@ -1 +1 @@\n-x\n+y'],
+    ['a moved file', 'update a -> b\n\n@@ -1 +1 @@\n-x\n+y'],
+    ['a new or replaced file', 'a.ts\n\n@@ -0,0 +1 @@\n+y'],
     ['two files', 'update a\nupdate b\n\na\n@@ -1 +1 @@\n-x\n+y\n\nb\n@@ -1 +1 @@\n-x\n+y'],
     ['text between the lines', 'update a\n\n@@ -1 +1 @@\n-x\nalso runs a script\n+y']
   ])('does not preview %s', (_name, detail) => {

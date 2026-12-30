@@ -22859,7 +22859,6 @@
         "reason": "原因",
         "reasonSentAsMessage": "原因（已作为消息发送）",
         "needsAccess": "需要访问的路径",
-        "everyMatch": "替换文件中的所有匹配项",
         "needsNewerOrca": "此请求需要更新版本的 Orca",
         "denyAndSend": "拒绝并发送",
         "sendAndKeepPlanning": "发送并继续规划",

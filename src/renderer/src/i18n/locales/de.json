@@ -24444,7 +24444,6 @@
         "reason": "Grund",
         "reasonSentAsMessage": "Grund, als Nachricht gesendet",
         "needsAccess": "Benötigt Zugriff auf",
-        "everyMatch": "Ersetzt jeden Treffer in der Datei",
         "needsNewerOrca": "Diese Anfrage erfordert eine neuere Version von Orca.",
         "denyAndSend": "Ablehnen und senden",
         "sendAndKeepPlanning": "Senden und weiterplanen",

@@ -10,8 +10,6 @@ export type NativeChatApprovalChangeLine = {
 export type NativeChatApprovalChange = {
   /** Null when the approval's title already names the file. */
   path: string | null
-  /** The edit replaces every match in the file, not one. */
-  everyMatch: boolean
   /** The first changed lines. */
   lines: NativeChatApprovalChangeLine[]
   added: number
@@ -21,12 +19,16 @@ export type NativeChatApprovalChange = {
 }
 
 const HUNK = /^@@ -\d+(?:,\d+)? \+\d+(?:,\d+)? @@/
-const LABEL = /^(?:(?:update|edit|write) )?(.+?)( \(every match\))?$/
+/** No old lines, or none left: a new, replaced or emptied file reads the same. */
+const WHOLE_FILE = /^@@ (?:-0,0 |-\S+ \+0,0 @@)/
+const EDIT_LABEL = /^(?:update|edit) (.+)$/
+/** Agents that name no kind write the path alone; these words mean it is no plain edit. */
+const OTHER_LABEL = /^(?:add|create|write|delete|remove|move|rename) | -> /
 const CUT = /^\[Orca: output truncated/
 const PREVIEW_LINES = 12
 
-/** The people deciding read this, so anything but one plainly written change gives null and the
- *  card shows the detail itself. */
+/** The people deciding read this, so anything but one plain edit of one existing file gives null and
+ *  the card shows the detail itself. */
 export function readNativeChatApprovalChange(detail: string): NativeChatApprovalChange | null {
   const all = detail.split('\n')
   const first = all.findIndex((line) => HUNK.test(line))
@@ -34,20 +36,21 @@ export function readNativeChatApprovalChange(detail: string): NativeChatApproval
     return null
   }
   const labels = all.slice(0, first).filter((line) => line !== '')
-  const label = labels.length === 1 ? LABEL.exec(labels[0]!) : null
-  if (labels.length > 1 || (labels.length === 1 && !label)) {
+  const [label] = labels
+  const edited = label === undefined ? undefined : EDIT_LABEL.exec(label)?.[1]
+  if (labels.length > 1 || (label !== undefined && OTHER_LABEL.test(edited ?? label))) {
     return null
   }
   const change: NativeChatApprovalChange = {
-    path: label?.[1] ?? null,
-    everyMatch: label?.[2] !== undefined,
+    path: edited ?? label ?? null,
     lines: [],
     added: 0,
     removed: 0,
     cut: false
   }
   let startsRegion = false
-  for (const [index, line] of all.slice(first).entries()) {
+  for (let row = first; row < all.length; row += 1) {
+    const line = all[row]!
     if (CUT.test(line)) {
       change.cut = true
       break
@@ -56,9 +59,11 @@ export function readNativeChatApprovalChange(detail: string): NativeChatApproval
       const kind = line.startsWith('+') ? 'add' : 'del'
       change[kind === 'add' ? 'added' : 'removed'] += 1
       if (change.lines.length < PREVIEW_LINES) {
-        change.lines.push({ kind, text: line.slice(1), startsRegion, row: first + index })
+        change.lines.push({ kind, text: line.slice(1), startsRegion, row })
       }
       startsRegion = false
+    } else if (WHOLE_FILE.test(line) && edited === undefined) {
+      return null
     } else if (HUNK.test(line) || line.startsWith(' ') || line.startsWith('\\') || line === '') {
       startsRegion = change.lines.length > 0
     } else {

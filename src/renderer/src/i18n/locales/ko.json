@@ -22980,7 +22980,6 @@
         "reason": "이유",
         "reasonSentAsMessage": "사유 (메시지로 전송)",
         "needsAccess": "접근이 필요한 경로",
-        "everyMatch": "파일에서 일치하는 항목을 모두 바꿉니다",
         "needsNewerOrca": "이 요청에는 최신 버전의 Orca가 필요합니다.",
         "denyAndSend": "거부하고 보내기",
         "sendAndKeepPlanning": "보내고 계속 계획하기",

@@ -50,7 +50,6 @@ function Cards(): React.JSX.Element {
   return (
     <div className="native-chat-appearance space-y-3 bg-chat-pane p-3">
       <Card title="Allow Edit?" detail={`edit ${PATH}\n\n${DIFF}`} />
-      <Card title="Allow Edit?" detail={`edit ${PATH} (every match)\n\n${DIFF}`} />
       <Card title={PATH} detail={DIFF} />
     </div>
   )

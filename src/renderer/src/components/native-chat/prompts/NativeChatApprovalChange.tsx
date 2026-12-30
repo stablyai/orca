@@ -1,6 +1,5 @@
 // @protected-copy: drawn inside the approval card's SecuritySurface.
 import { FileCode } from 'lucide-react'
-import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { nativeChatEditFileBaseName } from '#shared/native-chat/tools/native-chat-edit-model'
 import type { NativeChatApprovalChange as Change } from '#shared/native-chat/input/native-chat-approval-change'
@@ -8,7 +7,6 @@ import { DiffLineCounts } from '../../right-sidebar/source-control/listing/diff-
 
 /** The first changed lines an approval asks for; the card's Details shows all of it. */
 export function NativeChatApprovalChange({ change }: { change: Change }): React.JSX.Element {
-  const t = useTranslate()
   const { path } = change
   const name = path === null ? null : nativeChatEditFileBaseName(path)
   return (
@@ -24,11 +22,6 @@ export function NativeChatApprovalChange({ change }: { change: Change }): React.
             </span>
           )}
         </div>
-      ) : null}
-      {change.everyMatch ? (
-        <p className="text-xs text-chat-foreground">
-          {t('components.native-chat.approval.everyMatch', 'Replaces every match in the file')}
-        </p>
       ) : null}
       <div
         data-native-chat-code-content

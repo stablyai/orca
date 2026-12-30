@@ -24457,7 +24457,6 @@
         "reason": "Reason",
         "reasonSentAsMessage": "Reason, sent as a message",
         "needsAccess": "Needs access to",
-        "everyMatch": "Replaces every match in the file",
         "needsNewerOrca": "This request needs a newer version of Orca.",
         "denyAndSend": "Deny and send",
         "sendAndKeepPlanning": "Send and keep planning",
