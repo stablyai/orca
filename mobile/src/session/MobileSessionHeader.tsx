@@ -20,6 +20,7 @@ import { MobileSessionTabsButton } from './tabs/MobileSessionTabsButton'
 import { isForkedChatTab } from './tabs/mobile-session-tab-rows'
 import { useMobileWorkerLabelPlace } from './tabs/mobile-worker-auto-close'
 import { useMobileSessionTabSwipe } from './tabs/use-mobile-session-tab-swipe'
+import { usePrimedNeighbourChats } from './tabs/use-primed-neighbour-chats'
 import {
   useMobileSessionTabSummaries,
   usePublishTabSummaries,
@@ -189,6 +190,7 @@ export function MobileSessionHeader({
     activeSessionTabId,
     controller.tabSwitching.switchSessionTab
   )
+  usePrimedNeighbourChats(hostId, worktreeId, [swipe.previous?.tab, swipe.next?.tab])
   // On the web a drag's release also clicks the bar control it ended over; that click is the drag's.
   const press = (action: () => void) => () => {
     if (!swipe.tapIsDragEnd()) {
@@ -289,6 +291,7 @@ export function MobileSessionHeader({
       )}
       <MobileSessionTabsButton
         tabs={tabs}
+        loaded={tabs.length > 0 || controller.presentation.showEmptyState}
         activeTabId={activeSessionTabId}
         active={sidebar.docked && sidebar.open}
         onPress={press(sidebar.toggle)}

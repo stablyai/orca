@@ -115,6 +115,7 @@ function mountSession(hostId: string, sessionTabs: MobileSessionTab[]) {
     useMobileSessionStoredChatTab(
       mountFixture<Parameters<typeof useMobileSessionStoredChatTab>[0]>({
         route: { hostId, worktreeId: 'wt' },
+        connection: { client: null, connState: 'disconnected' },
         tabState: {
           sessionTabs,
           activeSessionTabId,

@@ -18,6 +18,7 @@ import { useLocalSearchParams } from 'expo-router'
 import { firstParam } from '../navigation/route-param-reader'
 import { useOptionalHostProtocolGates } from '../components/host-connection/host-protocol-gates-context'
 import { PageRouteUnavailableScreen } from '../mobile-web-shell/presentation/PageRouteUnavailableScreen'
+import { MobileSessionOpening } from './MobileSessionOpening'
 import { MobileSessionSurface } from './MobileSessionSurface'
 import { useMobileSessionController } from './use-mobile-session-controller'
 import { Alert, StyleSheet, View } from 'react-native'
@@ -26,22 +27,24 @@ import { ScreenCoveredContext, useRouteShown } from '../navigation/route-shown'
 import { botLinkUnreachableLine } from '../bots/links/bot-link-copy'
 import { translate } from '../i18n/mobile-i18n'
 import { getUiIntlLocale } from '../i18n/ui-intl-locale'
-import { MobileStateView } from '../components/feedback/MobileStateView'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { stylesSheet } from './mobile-session-styles'
-import { useThemedStyles } from '../theme/themed-styles'
 import { BRIDGE_OPEN_INTENT_ROUTE_PARAM } from '../mobile-web-shell/bridge/page-lifecycle/bridge-route-update'
 import { useSessionRouteRequest } from './use-session-route-request'
 import { SessionShellRequestScope } from './session-shell-request'
+import { SessionOpeningPaneContext } from './use-session-opens-on-chat'
 import { BotHomeEntry, type BotHomeRead } from './bot-home-entry'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { sessionWorktreeRecordRead } from '../worktree/catalog/session-worktree-record-operations'
 
 // Keep the screen importable by the page; native route modules mount the shell.
 export function MobileSessionRouteScreen() {
+  const { paneKey } = useLocalSearchParams<{ paneKey?: string | string[] }>()
+  const [openingPane] = useState(firstParam(paneKey))
   return (
     <SessionShellRequestScope>
-      <SessionArrival />
+      <SessionOpeningPaneContext value={openingPane}>
+        <SessionArrival />
+      </SessionOpeningPaneContext>
     </SessionShellRequestScope>
   )
 }
@@ -190,7 +193,7 @@ function SessionArrival() {
         />
       </>
     ) : (
-      <OpeningSession />
+      <MobileSessionOpening />
     )
   }
   return (
@@ -214,34 +217,17 @@ function RetryBotHomeRead({ attempt, recheck }: { attempt: number; recheck: () =
   return null
 }
 
-function OpeningSession({ itemOnly = false }: { itemOnly?: boolean }) {
-  const styles = useThemedStyles(stylesSheet)
-  const t = useMobileTranslation()
-  return (
-    <View style={styles.container}>
-      <MobileStateView
-        loading
-        title={
-          itemOnly
-            ? t('session.routeScreen.openingItem', 'Opening item')
-            : t('session.routeScreen.openingWorkspace', 'Opening workspace')
-        }
-      />
-    </View>
-  )
-}
-
 function MobileSessionRouteContent() {
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const controller = useMobileSessionController()
+  const openingItem = t('session.routeScreen.openingItem', 'Opening item')
   // Readiness stays true on refocus so returning from Settings preserves mounted panes.
   if (
     !controller.preferenceFocus.terminalPreferencesReady ||
     !controller.lifecycle.accessoryPreferencesReady ||
     !controller.nativeChat.nativeChatController.sessionViewReady
   ) {
-    return <OpeningSession itemOnly={controller.route.itemOnly} />
+    return <MobileSessionOpening title={controller.route.itemOnly ? openingItem : undefined} />
   }
   return (
     <>
@@ -250,8 +236,8 @@ function MobileSessionRouteContent() {
       </ScreenCoveredContext>
       {/* Opened only for an item, the bot's chat stays under a loading screen until the item covers it. */}
       {controller.bot.coverBot ? (
-        <View style={[styles.container, StyleSheet.absoluteFill]}>
-          <MobileStateView loading title={t('session.routeScreen.openingItem', 'Opening item')} />
+        <View style={StyleSheet.absoluteFill}>
+          <MobileSessionOpening title={openingItem} />
         </View>
       ) : null}
     </>
