@@ -369,7 +369,7 @@ function ViewerBody({
             }
           }}
           className={cn(
-            'relative size-full touch-none overflow-hidden outline-none',
+            'relative size-full touch-none overflow-hidden select-none outline-none',
             !annotating && cursor && !imageCursor && MEDIA_VIEWER_CURSOR_CLASS[cursor]
           )}
         >
