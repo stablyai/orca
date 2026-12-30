@@ -434,6 +434,7 @@ describe('deferred push-target materialization ordering (#89648)', () => {
       worktreeId: string
       terminalHandle: string
       title: string
+      cwd: string
     }[]
   }) {
     let instanceId = args.initialInstanceId
@@ -753,7 +754,8 @@ describe('deferred push-target materialization ordering (#89648)', () => {
           id: 'pty-existing-1',
           worktreeId: matched.worktreeId,
           terminalHandle: retryHandle,
-          title: 'Existing'
+          title: 'Existing',
+          cwd: '/synthetic/wt-push-target'
         }
       ]
     })

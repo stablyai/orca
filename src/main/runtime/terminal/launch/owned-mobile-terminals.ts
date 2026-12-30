@@ -64,9 +64,8 @@ export class OwnedMobileTerminals {
     const workspace = await this.host.resolveLaunchScope(`id:${home}`, undefined, {
       wslUserAct: opts.wslUserAct === true,
       reopensPane: opts.reopensPane,
-      ...(opts.expectedCheckout
-        ? { expectedCheckout: opts.expectedCheckout, materializePushTarget: false }
-        : {})
+      materializePushTarget: false,
+      ...(opts.expectedCheckout ? { expectedCheckout: opts.expectedCheckout } : {})
     })
     if (
       opts.expectedCheckout &&

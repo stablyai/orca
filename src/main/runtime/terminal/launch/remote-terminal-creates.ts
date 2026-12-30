@@ -13,7 +13,7 @@ import { PTY_CONTROLLER_LIST_TIMEOUT_MS } from '../lifecycle/pty-controller-inve
 export type RemoteTerminalCreatesHost = {
   resolveLaunchScope(
     selector: string,
-    options: { wslUserAct?: boolean }
+    options: { wslUserAct?: boolean; materializePushTarget?: boolean }
   ): Promise<TerminalWorkspaceLaunchScope>
   getPtyController(): Pick<RuntimePtyController, 'listProcesses'> | null
   adoptTerminalHandle(ptyId: string, handle: string): void
@@ -52,7 +52,11 @@ export class RemoteTerminalCreates {
       }
       return await run(worktreeSelector, undefined)
     }
-    const workspace = await this.host.resolveLaunchScope(worktreeSelector, options)
+    // Idempotency/reconcile lookup only: push-target materialization runs during creation after identity checks.
+    const workspace = await this.host.resolveLaunchScope(worktreeSelector, {
+      ...options,
+      materializePushTarget: false
+    })
     const canonicalWorktreeSelector = `id:${workspace.id}`
     const preAllocatedHandle = deriveRemoteRuntimeTerminalCreateHandle(
       clientIdentity,
