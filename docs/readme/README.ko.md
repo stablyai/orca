@@ -41,7 +41,7 @@ Slack, Linear, GitHub에서 봇에게 버그 수정을 맡기면, 돌아왔을 �
 
 </td>
 <td width="50%">
-  <a href="https://orca.dev/bots"><picture><source srcset="../assets/readme-features/bots.webp" type="image/webp"><img src="../assets/readme-features/bots.poster.jpg" alt="워커 둘과 함께 주문·결제 과정의 버그를 수정하고 PR 링크를 남긴 뒤, ‘확인 필요’ 섹션에서 질문에 대한 답을 기다리는 Orca 봇" width="100%" /></picture></a>
+  <a href="https://orca.dev/bots"><picture><source srcset="../assets/readme-features/bots.webp" type="image/webp"><img src="../assets/readme-features/bots.poster.jpg" alt="두 워커로 결제 버그를 고치고 PR을 연결한 뒤 질문에 대한 여러분의 답을 기다리는 Orca의 봇" width="100%" /></picture></a>
 </td>
 </tr>
 <tr>
@@ -216,7 +216,7 @@ Orca에서 할 수 있는 일은 에이전트도 모두 할 수 있습니다. �
 
 **그 밖에 기본으로 제공되는 기능:**
 
-- **[봇 일정 및 트리거](https://orca.dev/docs/bots#put-it-on-a-schedule)**: 평일마다 9시에, 또는 PR이 열리거나 체크가 실패하거나 웹훅이 호출될 때 봇을 실행하세요.
+- **[봇 일정 및 트리거](https://orca.dev/docs/bots#put-it-on-a-schedule)**: 평일마다 9시에, 또는 PR이 열리거나 체크가 실패하거나 webhook이 호출될 때 봇을 실행하세요.
 - **[Markdown으로 된 봇 메모리](https://orca.dev/docs/bots/security#what-you-can-review)**: 봇의 소울과 메모리는 직접 읽고 편집할 수 있는 일반 Markdown 파일(`SOUL.md`, `MEMORY.md`)입니다.
 - **[파일을 에이전트로 드래그](https://orca.dev/docs/editing/file-explorer)**: 파일 탐색기의 파일이나 데스크톱의 이미지를 에이전트 프롬프트로 바로 끌어다 놓으세요.
 - **[어디로든 이동](https://orca.dev/docs/model/quick-open)**: 단축키 하나로 모든 저장소와 호스트의 워크스페이스와 탭으로 이동하세요.
@@ -226,7 +226,7 @@ Orca에서 할 수 있는 일은 에이전트도 모두 할 수 있습니다. �
 - **[사용량 및 계정](https://orca.dev/docs/agents/usage-tracking)**: 에이전트 사용 한도를 얼마나 썼고 언제 초기화되는지 확인하고, 로그아웃하지 않고 계정을 전환하세요.
 - **[자동화](https://orca.dev/docs/cli/automations)**: 어떤 저장소에서든 프롬프트를 예약 실행하세요. 매일 밤 의존성 업데이트, 매주 이슈 분류, 불안정한 테스트 점검에 쓸 수 있습니다.
 - **[컴퓨터 사용](https://orca.dev/docs/cli/computer-use)**: CLI나 API가 없을 때 에이전트가 데스크톱 앱과 외부 브라우저 화면을 보고 조작할 수 있습니다.
-- **그리고 훨씬 더 많은 기능**: Orca는 매일 릴리스되므로 이 목록은 늘 한발 늦습니다. 최신 기능 목록은 [체인지로그](https://github.com/stablyai/orca/releases)에서 확인하세요.
+- **그리고 훨씬 더 많은 기능**: 새로운 기능이 매일 출시되므로 이 목록은 늘 한 발 늦습니다. 진짜 기능은 [체인지로그](https://github.com/stablyai/orca/releases)에서 확인하세요.
 
 ---
 
