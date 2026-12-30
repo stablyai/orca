@@ -104,7 +104,7 @@ export const findEarlierLink: typeof index.findLinkForPane = (store, paneKey) =>
   for (const { workspace, link } of index.allLinks(store)) {
     const sessionId = link.earlierChats?.find((id) => chatPaneKey(id) === paneKey)
     if (sessionId) {
-      return { workspace, link: { ...link, sessionId, paneKey } }
+      return { workspace, link: { ...link, sessionId, paneKey, adoptedTurn: undefined } }
     }
   }
   return null

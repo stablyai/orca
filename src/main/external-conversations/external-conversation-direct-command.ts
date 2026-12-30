@@ -13,7 +13,7 @@ export const STARTED_OVER_NOTE =
 /** The command a message is: its words alone, from a person, outside a thread or topic. */
 export function directCommandOf(
   { source, externalId }: ConversationKey,
-  message: ConnectorMessage
+  message: Partial<ConnectorMessage>
 ) {
   const { asker, reply, images, notAnAnswer } = message
   const main =
@@ -27,18 +27,19 @@ export function directCommandOf(
   return ordinary || asker?.place.kind !== 'direct_message' ? null : directCommandWord(asker.text)
 }
 
-/** Whether the chat runs a turn, or waits for an answer to a question of its own. */
+/** Whether the chat runs a turn, or waits for an answer to a question of its own, or may (no read). */
 export async function chatIsHeld(
   chats: ConversationChatHost | undefined,
   sessionId: string,
   signal: AbortSignal
 ): Promise<boolean> {
   const chat = await chats?.ensure()
-  return (
-    Boolean(chat?.deps.store.getConversation(sessionId)) &&
-    ((await chatHasWork(chat!, sessionId)) ||
-      Boolean(await readAwaitedQuestion(chat!, sessionId, signal)))
-  )
+  if (!chat?.deps.store.getConversation(sessionId)) {
+    return false
+  }
+  let unread = false
+  const asked = await readAwaitedQuestion(chat, sessionId, signal, () => (unread = true))
+  return unread || Boolean(asked) || (await chatHasWork(chat, sessionId))
 }
 
 /** Answers a held chat's `!new` in Orca's own words, through the outbox every chat app posts from. */
