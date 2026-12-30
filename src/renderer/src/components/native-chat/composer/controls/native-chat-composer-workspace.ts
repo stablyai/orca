@@ -128,22 +128,9 @@ export function createNativeChatComposerWorkspaceSelector(
       const host = pendingOwner
         ? pendingOwner.hostId
         : (explicitHost ?? getKnownExecutionHostIdForWorktree(state, worktreeId))
-      const ownPath = worktreeId
-        ? resolveNativeChatTabDirectory(state, tabId, worktreeId, host)
-        : null
-      // A moved chat's agent still works in the checkout it started in.
-      const movedCheckout =
-        ownPath && worktreeId
-          ? findNativeChatMovedCheckout(state, tabId, worktreeId, host ?? null)
-          : null
-      const path = movedCheckout?.path ?? ownPath
-      const row =
-        movedCheckout ??
-        (path && worktreeId
-          ? isFloatingWorkspaceId(worktreeId)
-            ? floatingWorkspaceToWorktree(path)
-            : findKnownWorktreeById(catalog, worktreeId, host ?? undefined)
-          : undefined)
+      const { path, row } = worktreeId
+        ? resolveComposerCheckout(state, catalog, tabId, worktreeId, host)
+        : {}
       const repo = row
         ? findIndexedRepoOwnerForHost(state.repos, row.repoId, host ?? 'local')
         : undefined
@@ -151,7 +138,7 @@ export function createNativeChatComposerWorkspaceSelector(
         host: host && !isUnresolvedOwnerHostId(host) ? host : undefined,
         row,
         repo,
-        path: path ?? undefined
+        path
       }
       const kind = row
         ? (repo && isFolderRepo(repo)) ||
@@ -184,7 +171,7 @@ export function createNativeChatComposerWorkspaceSelector(
         repoId: repo?.id,
         checkout,
         kind,
-        path: path ?? undefined,
+        path,
         branch: row?.branch,
         head: row?.head
       }
@@ -194,6 +181,30 @@ export function createNativeChatComposerWorkspaceSelector(
       presentation = { ...presentation, hostId: context.host, machine }
     }
     return presentation
+  }
+}
+
+function resolveComposerCheckout(
+  state: AppState,
+  catalog: Parameters<typeof findKnownWorktreeById>[0],
+  tabId: string,
+  worktreeId: string,
+  host: ExecutionHostId | null | undefined
+): Pick<ComposerWorkspaceContext, 'path' | 'row'> {
+  // A moved chat's agent still works in the checkout it started in.
+  const moved = findNativeChatMovedCheckout(state, tabId, worktreeId, host ?? null)
+  if (moved) {
+    return { path: moved.path, row: moved }
+  }
+  const path = resolveNativeChatTabDirectory(state, tabId, worktreeId, host)
+  if (!path) {
+    return {}
+  }
+  return {
+    path,
+    row: isFloatingWorkspaceId(worktreeId)
+      ? floatingWorkspaceToWorktree(path)
+      : findKnownWorktreeById(catalog, worktreeId, host ?? undefined)
   }
 }
 
