@@ -320,6 +320,10 @@ export async function runWslMoveOrchestratorStep(
       .catch((): WslMoveHostReadiness => 'unverifiable')
     if (readiness !== 'ready' || changedUnder(record)) {
       if (isHostSetupError(readiness) && !changedUnder(record)) {
+        // Uncounted, but on growing waits: the set-up itself may be what ends the distro.
+        if (own && readiness.maybeStopped) {
+          return { unverified: true }
+        }
         // Nothing else would wake a move whose host could not be set up.
         const { refused, waits } = hostSetupWait(record, readiness, (refusal) =>
           apply(record, refusal)

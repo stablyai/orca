@@ -54,6 +54,8 @@ it('tries again by itself after the host could not be set up, only while the dis
   expect(ports.start).toHaveBeenCalledTimes(1)
 })
 
+const wslFailed = () => Object.assign(new Error('WSL failed'), { exitCode: -1, stdout: '' })
+
 it.each([
   { runsPastFailure: 'stopped', failures: undefined },
   { runsPastFailure: 'unverifiable', failures: undefined },
@@ -64,17 +66,37 @@ it.each([
     const { ports } = stage2
     stage2.running = ['Ubuntu']
     stage2.runsPastFailure = runsPastFailure
-    stage2.connect.mockRejectedValueOnce(
-      Object.assign(new Error('WSL failed'), { exitCode: -1, stdout: '' })
-    )
+    stage2.connect.mockRejectedValueOnce(wslFailed()).mockRejectedValueOnce(wslFailed())
     await stage2.orchestrator().trigger('Ubuntu', 'project-restored')
     expect(stage2.orchestrator().list()[0]?.failing?.tries).toBe(failures)
 
     await ports.advance(FIVE_MINUTES)
     expect(stage2.connect).toHaveBeenCalledTimes(2)
+    // The set-up itself may be what ends the distro: the waits grow.
+    await ports.advance(FIVE_MINUTES)
+    expect(stage2.connect).toHaveBeenCalledTimes(2)
+    await ports.advance(5 * FIVE_MINUTES)
     expect(ports.start).toHaveBeenCalledTimes(1)
   }
 )
+
+it('goes on by itself with an earlier move whose host set-up a stop cut off', async () => {
+  const { ports } = stage2
+  let unsettled = true
+  vi.mocked(ports.unsettledMove).mockImplementation(() => (unsettled ? 'in-doubt' : null))
+  vi.mocked(ports.settleMove).mockImplementation(async () => {
+    unsettled = false
+    return null
+  })
+  stage2.restartWith(stage2.saved({ kind: 'pending' }, null))
+  stage2.running = ['Ubuntu']
+  stage2.runsPastFailure = 'unverifiable'
+  stage2.connect.mockRejectedValueOnce(wslFailed())
+  await stage2.orchestrator().trigger('Ubuntu', 'connect')
+  expect(ports.settleMove).not.toHaveBeenCalled()
+  await ports.advance(FIVE_MINUTES)
+  expect(ports.settleMove).toHaveBeenCalledTimes(1)
+})
 
 it('moves at once when the user sets the failed host up by hand', async () => {
   stage2.running = ['Ubuntu']

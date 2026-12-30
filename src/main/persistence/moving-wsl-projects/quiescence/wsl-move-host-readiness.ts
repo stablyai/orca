@@ -86,11 +86,10 @@ export async function prepareWslMoveHost(
       reason === 'distro_start'
         ? await runsPastFailure(distro, performance.now()).catch(() => 'unverifiable' as const)
         : 'running'
-    return state === 'running'
-      ? setupReadiness(reason, setupError, step)
-      : state === 'stopped'
-        ? 'not-running'
-        : 'unverifiable'
+    const readiness = setupReadiness(reason, setupError, step)
+    return state === 'running' || typeof readiness === 'string'
+      ? readiness
+      : { ...readiness, maybeStopped: true }
   }
   try {
     if (await deps.hasHost(distro)) {
