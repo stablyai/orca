@@ -260,22 +260,18 @@ describe('direct E2EE v2 handshake error routing', () => {
     framing.dispose()
   })
   it('refuses legacy auth completion when host latches v2 in flight', async () => {
-    const [socket, mock, noop] = [new WebSocket('ws://x'), sockets.at(-1)!, () => {}]
-    let [allow, authed, errs] = [true, false, Array<Error>()]
-    const ev1 = { onReadyAccepted: noop, onText: noop, onBinary: noop }
-    const failAuth = () => {
-      throw new Error('unexpected auth rejection')
-    }
-    const ev2 = { onAuthenticated: () => (authed = true), onAuthRejected: failAuth }
-    const base = { framing: 'legacy' as const, mayUseLegacy: () => allow, socket, emitLog: noop }
+    const [socket, mock, N] = [new WebSocket('ws://x'), sockets.at(-1)!, () => {}]
+    let [allow, got] = [true, Array<string>()]
+    const ev = { onReadyAccepted: N, onText: N, onBinary: N, onAuthenticated: () => got.push('a') }
+    const ev2 = { ...ev, onAuthRejected: () => got.push('r') }
+    const base = { framing: 'legacy' as const, mayUseLegacy: () => allow, socket, emitLog: N }
     const opts = { ...base, serverPublicKeyB64: desktopPublicKeyB64, deviceToken: 'device-token' }
-    const events = { ...ev1, ...ev2, onProtocolError: (e: Error) => errs.push(e) }
+    const events = { ...ev2, onProtocolError: (e: Error) => got.push(e.message) }
     const f = createDirectSocketFraming({ ...opts, events })
     const raw = (f.start(), String(JSON.parse(String(mock.sent[0])).publicKeyB64))
     const key = deriveSharedKey(desktopKeys.secretKey, Buffer.from(raw, 'base64'))
     await (f.handleInbound('{"type":"e2ee_ready"}'), flush())
     await ((allow = false), f.handleInbound(encrypt('{"type":"e2ee_authenticated"}', key)), flush())
-    expect([authed, f.dispose()]).toEqual([false, undefined])
-    expect(errs[0]?.message).toContain('latched to E2EE v2')
+    expect([f.dispose(), got]).toEqual([undefined, [expect.stringMatching(/latched to E2EE v2/)]])
   })
 })
