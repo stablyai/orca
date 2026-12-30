@@ -3,11 +3,8 @@
 import { useCallback, useSyncExternalStore } from 'react'
 import { BOTS_CHANGED_EVENT } from '@/lib/bots-changed-window-event'
 import { installWindowVisibilityTimeoutPoller } from '@/lib/window-activity/window-visibility-timeout-poller'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type {
-  WebhookCallRow,
-  WebhookSummary
-} from '../../../../../shared/rpc-contract/webhooks-params'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { WebhookCallRow, WebhookSummary } from '#shared/rpc-contract/webhooks-params'
 import {
   callWebhookHost,
   webhookErrorCode,

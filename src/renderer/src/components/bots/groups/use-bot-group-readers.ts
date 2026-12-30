@@ -1,12 +1,8 @@
 import { useMemo } from 'react'
 import { shallow } from '@/store/shallow'
-import type { Bot } from '../../../../../shared/bot-types'
-import type {
-  BotGroup,
-  BotGroupMessage,
-  BotGroupTurn
-} from '../../../../../shared/bots/groups/bot-group'
-import { isBotGroupPersonPost } from '../../../../../shared/bots/groups/bot-group-turn-takeovers'
+import type { Bot } from '#shared/bot-types'
+import type { BotGroup, BotGroupMessage, BotGroupTurn } from '#shared/bots/groups/bot-group'
+import { isBotGroupPersonPost } from '#shared/bots/groups/bot-group-turn-takeovers'
 
 export type BotGroupReader = Pick<BotGroupTurn, 'sessionId' | 'agent'> & {
   operationIds: string[]

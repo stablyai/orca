@@ -35,7 +35,7 @@ import { useHostUpdateNoticeTarget } from '../../../host-update-notice/HostUpdat
 
 type McpAction = Exclude<AgentSessionMcpOperation, { action: 'status' }>
 
-export type MobileNativeChatMcpPanelProps = AgentSessionMcpPanelState & {
+type MobileNativeChatMcpPanelProps = AgentSessionMcpPanelState & {
   run: (operation: McpAction) => void
   retry: () => void
   dismissSignIn: () => void

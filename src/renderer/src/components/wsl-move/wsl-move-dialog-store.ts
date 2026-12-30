@@ -13,11 +13,11 @@ import type {
   WslMoveResult,
   WslMoveRowRef,
   WslMoveUnfinished
-} from '../../../../shared/wsl-move/wsl-move-driver-types'
+} from '#shared/wsl-move/wsl-move-driver-types'
 import type { LazyChunkRecoveryReloadOutcome } from '@/app-shell/startup/lazy-chunk-recovery-reload'
 import { useAppStore } from '@/store/index'
 import { collectWslMoveSleptPaneBindings } from './wsl-move-slept-pane-bindings'
-import { wslMoveStartFieldsOf } from '../../../../shared/wsl-move/wsl-move-request'
+import { wslMoveStartFieldsOf } from '#shared/wsl-move/wsl-move-request'
 
 /** Projects listed with a checkbox; from main's whole-distro preview, or the catalog fallback. */
 export type WslMoveCandidates = { repoIds: string[]; folderWorkspaceIds: string[] }

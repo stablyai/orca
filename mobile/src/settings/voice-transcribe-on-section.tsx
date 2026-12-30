@@ -62,7 +62,7 @@ function downloadSizeText(t: Translate, locale: string, intlLocale: string): str
 const PHONE_SPEECH_RECHECK_MS = 3_000
 
 // A shell built before on-device speech has nothing to choose between.
-export function voiceTranscribeOnShown(): boolean {
+function voiceTranscribeOnShown(): boolean {
   return hasPhoneSpeech()
 }
 

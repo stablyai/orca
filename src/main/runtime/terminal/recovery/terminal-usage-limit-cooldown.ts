@@ -2,12 +2,12 @@ import { isTerminalAccountSpent, type TerminalUsageLimitDeps } from './terminal-
 import type {
   AccountCooldowns,
   AutomaticAccountSwitchSettings
-} from '../../../../shared/settings/host-owned-settings'
-import * as codec from '../../../../shared/agent-accounts/account-cooldown-codec'
+} from '#shared/settings/host-owned-settings'
+import * as codec from '#shared/agent-accounts/account-cooldown-codec'
 import {
   applyManagedCooldownUpdates,
   DEFAULT_ACCOUNT_COOLDOWN_MS
-} from '../../../../shared/settings/account-fallback-cooldowns'
+} from '#shared/settings/account-fallback-cooldowns'
 import { cutMarks } from '../../../providers/accounts/automatic-switch-adapter'
 import type {
   AutomaticSwitchAdapter,

@@ -15,9 +15,9 @@ import {
   backendBootstrapRequirements,
   type BackendBootstrap,
   type BackendSupervisorRole
-} from '../../shared/backend/backend-service-contract'
-import { hasAppEnvironment } from '../../shared/app-lifecycle/app-environment'
-import { isDesktopCoreOwnerBackend } from '../../shared/backend/desktop-core-owner-switch'
+} from '#shared/backend/backend-service-contract'
+import { hasAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import { isDesktopCoreOwnerBackend } from '#shared/backend/desktop-core-owner-switch'
 import { getCanonicalUserDataPath } from '../persistence/loading-store/user-data-path'
 import { initializeDesktopCoreOwnerForStartup } from '../startup/desktop-core-owner-store'
 import { orcaRootTraceAtEntry } from '../agent-hooks/installation/orca-root-trace'

@@ -27,10 +27,7 @@ import { closeWslMoveDialog, reloadAfterWslMove } from './wsl-move-dialog-close'
 import { WslMovePreviewBody, wslMoveNotMovingLines } from './WslMovePreviewBody'
 import { WslMoveProgressBody } from './WslMoveProgressBody'
 import { WslMoveResultBody, wslMoveResultTitle } from './WslMoveResultBody'
-import type {
-  WslMoveBlocker,
-  WslMoveRowRef
-} from '../../../../shared/wsl-move/wsl-move-driver-types'
+import type { WslMoveBlocker, WslMoveRowRef } from '#shared/wsl-move/wsl-move-driver-types'
 import type { WslMoveBlockerView } from './WslMoveBlockerList'
 import { repairWslMoveWorktrees } from './wsl-move-worktree-repair-action'
 

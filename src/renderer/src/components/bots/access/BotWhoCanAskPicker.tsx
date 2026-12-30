@@ -10,13 +10,13 @@ import {
 } from '@/components/ui/command'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import type { Bot, BotMember } from '../../../../../shared/bot-types'
+import type { Bot, BotMember } from '#shared/bot-types'
 import {
   foundAsMember,
   tellNamesakesApart,
   type BotPersonFound,
   type BotPeopleFound
-} from '../../../../../shared/bots/access/bot-people-found'
+} from '#shared/bots/access/bot-people-found'
 import {
   memberTickChanges,
   memberTickRoom,
@@ -25,7 +25,7 @@ import {
   type BotMemberChanges,
   type BotMemberTicks
 } from '#shared/bots/access/bot-member-ticks'
-import { memberSearchText } from '../../../../../shared/bots/access/bot-member-search-text'
+import { memberSearchText } from '#shared/bots/access/bot-member-search-text'
 import { BotMemberAvatar } from '../connectors/bot-connector-people'
 import { LarkFindColleaguesNote } from '../lark/LarkFindColleaguesNote'
 import type { BotWhoCanAskService } from './BotWhoCanAskList'

@@ -68,7 +68,7 @@ const WEB_ROW_CONTAIN_STYLE: ViewStyle | undefined =
     : undefined
 
 // React's mounted content props are the sole reuse baseline.
-export const MobileNativeChatRowContent = memo(function MobileNativeChatRowContent({
+const MobileNativeChatRowContent = memo(function MobileNativeChatRowContent({
   source,
   scope: _scope,
   turnDiff,
