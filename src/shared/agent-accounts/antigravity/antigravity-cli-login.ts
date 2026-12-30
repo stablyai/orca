@@ -1,11 +1,5 @@
 import type { ProviderRateLimits } from '../../agent-usage/rate-limits/rate-limit-types'
 
-/** The first agy that keeps a saved account's login apart from the computer's own. Older Mac builds
- *  can still read the Keychain even when agy is asked to use files. */
-export function savedAgyMinimum(platform: string | null | undefined): string {
-  return platform === 'darwin' ? '1.6.5' : '1.5.16'
-}
-
 /** Stands for the computer's own login where rows need an id; the host is sent null. */
 export const ANTIGRAVITY_CLI_LOGIN_ID = 'antigravity-system-default'
 
