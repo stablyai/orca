@@ -245,6 +245,8 @@ function moveHarness() {
       updateAutomation(sourceStore, source.id, updates),
     updateCopy: (updates: AutomationUpdateInput) =>
       updateAutomation(destinationStore, listAutomations(destinationStore.state)[0].id, updates),
+    deleteCopy: () =>
+      deleteAutomation(destinationStore, listAutomations(destinationStore.state)[0].id),
     source,
     context,
     destination,
@@ -603,4 +605,82 @@ it('keeps a later form’s narrower permissions when the first create never land
   harness.faults.rejectDelete = false
   await harness.saveSession(unedited)
   expectMovedWithEdits(harness)
+})
+
+it('saves what a later form shows when the copy was deleted to undo the move', async () => {
+  const harness = moveHarness()
+  harness.updateSource({ launchSetupPatch: { choices: { permissionMode: 'ask' } } })
+  await harness.saveSession((draft) => ({
+    ...draft,
+    prompt: 'Delete stale branches.',
+    launchSetupPatch: { choices: { permissionMode: 'full-access' } }
+  }))
+  harness.deleteCopy()
+  harness.faults.rejectDelete = false
+  await harness.saveSession(unedited)
+  expect(harness.sourceRows()).toEqual([])
+  expect(harness.destinationRows()).toHaveLength(1)
+  expect(harness.destinationRows()).toMatchObject([
+    {
+      prompt: 'Summarize open issues.',
+      launchSetup: { launchPreferences: { permissionMode: 'ask' } }
+    }
+  ])
+})
+
+it('saves what a form shows when the copy was deleted between two tries', async () => {
+  const harness = await sessionHarness()
+  await harness.saveSession(unedited, (draft) => {
+    harness.deleteCopy()
+    harness.faults.rejectDelete = false
+    return draft
+  })
+  expect(harness.sourceRows()).toEqual([])
+  expect(harness.destinationRows()).toHaveLength(1)
+  expect(harness.destinationRows()).toMatchObject([
+    {
+      prompt: 'Summarize open issues.',
+      launchSetup: { launchPreferences: { permissionMode: 'full-access' } }
+    }
+  ])
+})
+
+it('keeps a second try’s narrower permissions when only its create landed', async () => {
+  const harness = moveHarness()
+  harness.faults.rejectCreate = true
+  await harness.saveSession(editPromptAndPermissions, (draft) => {
+    harness.updateSource({ ...fullAccess, prompt: 'Changed on the source.' })
+    harness.faults.rejectCreate = false
+    harness.faults.loseCreateReply = true
+    return editPromptAndPermissions(draft)
+  })
+  expect(harness.sourceRows()).toHaveLength(1)
+  harness.faults.loseCreateReply = false
+  harness.faults.rejectDelete = false
+  await harness.saveSession(unedited)
+  expectMovedWithEdits(harness)
+})
+
+it('never applies a later form’s launch arguments to another agent', async () => {
+  const harness = moveHarness()
+  await harness.saveSession((draft) => ({
+    ...draft,
+    agentId: 'codex',
+    prompt: 'Summarize merged pull requests.',
+    launchSetupPatch: { copy: { surface: 'terminal' } }
+  }))
+  expect(harness.destinationRows()).toMatchObject([{ agentId: 'codex' }])
+  harness.faults.rejectDelete = false
+  await harness.saveSession((draft) => ({
+    ...draft,
+    launchSetupPatch: { arguments: { kind: 'value', value: '--dangerously-skip-permissions' } }
+  }))
+  expect(harness.sourceRows()).toEqual([])
+  expect(harness.destinationRows()).toMatchObject([
+    {
+      agentId: 'claude',
+      prompt: 'Summarize merged pull requests.',
+      launchSetup: { agentArgs: '--dangerously-skip-permissions' }
+    }
+  ])
 })

@@ -30,10 +30,19 @@ const TARGET_FIELDS: readonly (keyof Automation)[] = [
   'setupTrustHash',
   'reuseSession'
 ]
+const LAUNCH_FIELDS: readonly (keyof Automation)[] = [
+  'agentId',
+  'surface',
+  'launchSetup',
+  'launchPreferences',
+  'agentArgs',
+  'extraAgentArgs'
+]
+const LAUNCH_DRAFT_FIELDS = ['agentId', 'surface', 'extraAgentArgs', 'launchSetupPatch'] as const
 // Fields that only make sense together are taken from one side together.
 const FIELD_GROUPS: readonly (readonly (keyof Automation)[])[] = [
   TARGET_FIELDS,
-  ['agentId', 'surface', 'launchSetup', 'launchPreferences', 'agentArgs', 'extraAgentArgs'],
+  LAUNCH_FIELDS,
   ['timezone', 'timezoneExplicit'],
   ['rrule', 'dtstart'],
   ['name'],
@@ -89,33 +98,29 @@ export async function resumeAutomationMove(
   if (!attempt || !edit.draftAtOpen) {
     return edit
   }
-  if (attempt.draftAtOpen !== edit.draftAtOpen) {
-    const { confirmed, creationKey } = attempt
-    const automations = await listAutomationsForTarget(
-      getAutomationAuthorityTarget(target.authority)
-    )
-    // A copy whose create reply was lost is known only by its key.
-    const latest = automations.find((entry) =>
-      confirmed ? entry.id === confirmed.copy.id : entry.creationKey === creationKey
-    )
-    if (confirmed) {
-      const unconfirmed = new Set<string>(attempt.unconfirmed)
-      // Later tries compare with the copy this form saw, so reading a value never counts as writing it.
-      attempt.confirmed = attempt.resumedFrom = {
-        source: confirmed.source,
-        // The replayed create restores a copy that is gone, so it needs the last one seen.
-        copy: withFieldsFrom(latest ?? confirmed.copy, confirmed.copy, (group) =>
-          group.some((key) => unconfirmed.has(key))
-        )
-      }
-    } else if (latest) {
-      attempt.confirmed = attempt.resumedFrom = { source: attempt.source, copy: latest }
-    } else {
-      // No earlier create landed, so a copy can only come from what this form saves.
-      attempt.source = edit.automation
-    }
-    attempt.draftAtOpen = edit.draftAtOpen
+  const { confirmed, creationKey } = attempt
+  const automations = await listAutomationsForTarget(getAutomationAuthorityTarget(target.authority))
+  // A copy whose create reply was lost is known only by its key.
+  const latest = automations.find((entry) =>
+    confirmed ? entry.id === confirmed.copy.id : entry.creationKey === creationKey
+  )
+  if (!latest) {
+    // With no copy left, the next one can only come from what this form saves.
+    attempt.source = edit.automation
+    attempt.confirmed = attempt.resumedFrom = null
+  } else if (attempt.draftAtOpen !== edit.draftAtOpen) {
+    const unconfirmed = new Set<string>(attempt.unconfirmed)
+    // Later tries compare with the copy this form saw, so reading a value never counts as writing it.
+    attempt.confirmed = attempt.resumedFrom = confirmed
+      ? {
+          source: confirmed.source,
+          copy: withFieldsFrom(latest, confirmed.copy, (group) =>
+            group.some((key) => unconfirmed.has(key))
+          )
+        }
+      : { source: attempt.source, copy: latest }
   }
+  attempt.draftAtOpen = edit.draftAtOpen
   return attempt.resumedFrom
     ? rebaseAutomationEdit(attempt.resumedFrom, edit, edit.draftAtOpen)
     : edit
@@ -130,12 +135,15 @@ function rebaseAutomationEdit(
   const copyDraft = buildAutomationEditDraft(copy)
   const sameProject = draft.projectId === copyDraft.projectId
   const targetChosen = edited('projectId') || edited('workspaceMode') || edited('workspaceId')
+  // Launch edits only fit the agent the form showed.
+  const keepsAgent = copy.agentId === draftAtOpen.agentId || !LAUNCH_DRAFT_FIELDS.some(edited)
   const base = withFieldsFrom(
     // Pausing the original to stop double runs must not pause the copy.
     { ...withKeptLaunchSetup(automation, source, copy), enabled: copy.enabled },
     copy,
     (group) =>
       (group !== TARGET_FIELDS || sameProject || !targetChosen) &&
+      (group !== LAUNCH_FIELDS || keepsAgent) &&
       group.every((key) => structuralValuesEqualIgnoringUndefined(automation[key], source[key]))
   )
   const baseDraft = buildAutomationEditDraft(base)
