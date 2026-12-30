@@ -22,10 +22,11 @@ export const NATIVE_CHAT_SUBMIT = SUBMIT
  * Claude Code reads an unframed tab as a Tab key press and drops it.
  * Agent TUIs treat CR in the same PTY write as pasted body, leaving text unsent. Write NATIVE_CHAT_SUBMIT separately after a short delay,
  * matching orca-runtime writeTerminalAction Enter handling. */
-export function buildNativeChatPasteBytes(text: string): string {
+export function buildNativeChatPasteBytes(text: string, options?: { forceFrame?: boolean }): string {
   // Sanitize unframed text too so pasted scrollback cannot inject terminal escapes.
   const sanitized = sanitizeBracketedPasteText(text)
   if (
+    options?.forceFrame ||
     isMultilineDraft(text) ||
     text.includes('\t') ||
     getTerminalInputByteLength(sanitized) > UNFRAMED_AGENT_INPUT_MAX_BYTES
@@ -33,6 +34,14 @@ export function buildNativeChatPasteBytes(text: string): string {
     return wrapTerminalBracketedPasteText(text)
   }
   return sanitized
+}
+
+/** Codex can absorb a following Enter into an unframed short text burst; frame its ordinary text. */
+export function buildNativeChatPasteBytesForAgent(
+  text: string,
+  agent: string | null | undefined
+): string {
+  return buildNativeChatPasteBytes(text, { forceFrame: agent === 'codex' })
 }
 
 /** Image attachments must look like a real terminal image paste to Claude/Codex

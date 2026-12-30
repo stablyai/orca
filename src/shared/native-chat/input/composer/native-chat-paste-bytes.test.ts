@@ -1,10 +1,20 @@
 import { describe, expect, it } from 'vitest'
-import { buildNativeChatPasteBytes } from './native-chat-paste-bytes'
+import {
+  buildNativeChatPasteBytes,
+  buildNativeChatPasteBytesForAgent
+} from './native-chat-paste-bytes'
 
 const BEGIN = '\x1b[200~'
 const END = '\x1b[201~'
 
 describe('buildNativeChatPasteBytes', () => {
+  it('frames a short Codex chat body so its following Enter is not absorbed as text', () => {
+    expect(buildNativeChatPasteBytesForAgent('List the files', 'codex')).toBe(
+      `${BEGIN}List the files${END}`
+    )
+    expect(buildNativeChatPasteBytesForAgent('List the files', 'claude')).toBe('List the files')
+  })
+
   it('frames a single row so Claude Code does not consume column separators as Tab keys', () => {
     expect(buildNativeChatPasteBytes('milk\t2\t$4.95')).toBe(`${BEGIN}milk\t2\t$4.95${END}`)
   })

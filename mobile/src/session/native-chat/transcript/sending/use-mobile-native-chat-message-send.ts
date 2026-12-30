@@ -26,7 +26,7 @@ import {
 import type { MobileNativeChatSendOrigin } from './mobile-native-chat-pending-echo'
 import * as sendCopy from '../../composer/delivery/use-mobile-native-chat-unconfirmed-sends'
 import type { MobileNativeChatLaunchDraftSeed } from '../../composer/drafts/use-mobile-native-chat-launch-draft-seed'
-import { buildNativeChatPasteBytes } from '../../../../../../src/shared/native-chat/input/composer/native-chat-paste-bytes'
+import { buildNativeChatPasteBytesForAgent } from '../../../../../../src/shared/native-chat/input/composer/native-chat-paste-bytes'
 
 export type MobileNativeChatMessageSend = {
   send: (text: string, images?: string[]) => Promise<boolean>
@@ -187,7 +187,7 @@ export function useMobileNativeChatMessageSend(args: {
         : await sendMobileNativeChatMessageWithOutcome({
             client,
             terminal: handle,
-            text: buildNativeChatPasteBytes(text),
+            text: buildNativeChatPasteBytesForAgent(text, agent),
             ...(images?.length && !text ? { submitsPrompt: true as const } : {}),
             ...(resolvedLaunchDraft ? { resolvedLaunchDraft } : {}),
             deadline,
