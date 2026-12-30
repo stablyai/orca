@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useQueryClient, type QueryClient } from '@tanstack/react-query'
 import {
   homeWorktreeCountsKey,
@@ -71,6 +71,7 @@ export function useAgentHistoryWorkspaceContext(
     rows: Worktree[] | null
     loaded: boolean
   }>({ scopeKey, rows: null, loaded: false })
+  const [reloadCount, setReloadCount] = useState(0)
   if (seeded.scopeKey !== scopeKey) {
     setSeeded({
       scopeKey,
@@ -89,6 +90,10 @@ export function useAgentHistoryWorkspaceContext(
     () => fetchedRows ?? (cachedWorktrees ? [...cachedWorktrees] : []),
     [cachedWorktrees, fetchedRows]
   )
+  const reloadWorkspaceContext = useCallback(() => {
+    setFetched((cur) => ({ ...cur, loaded: false }))
+    setReloadCount((count) => count + 1)
+  }, [])
 
   useEffect(() => {
     if (!client || connState !== 'connected') {
@@ -96,7 +101,7 @@ export function useAgentHistoryWorkspaceContext(
     }
     let cancelled = false
     const reconnected = seededConnectedAt !== client.getLastConnectedAt()
-    const skipWorktreeRead = hasCachedWorktrees && !reconnected
+    const skipWorktreeRead = hasCachedWorktrees && !reconnected && reloadCount === 0
     void (async () => {
       try {
         const [worktreeReply, setupsReply] = await Promise.all([
@@ -123,7 +128,7 @@ export function useAgentHistoryWorkspaceContext(
           }
         }
       } catch {
-        // Best-effort context: failed worktree list leaves scoped tabs scanning full history.
+        // Best-effort context: a failed worktree list leaves scoped tabs on their load error until Retry.
       } finally {
         // Wait for project setups on the cached path too so Project scope never scans before setups arrive.
         if (!cancelled) {
@@ -134,11 +139,12 @@ export function useAgentHistoryWorkspaceContext(
     return () => {
       cancelled = true
     }
-  }, [client, connState, scopeKey, hasCachedWorktrees, seededConnectedAt])
+  }, [client, connState, scopeKey, hasCachedWorktrees, seededConnectedAt, reloadCount])
 
   return {
     worktrees,
     worktreesLoaded: fetched.scopeKey === scopeKey && fetched.loaded,
-    projectSetups
+    projectSetups,
+    reloadWorkspaceContext
   }
 }

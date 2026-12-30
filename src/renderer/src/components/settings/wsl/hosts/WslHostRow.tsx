@@ -59,7 +59,7 @@ import {
 } from '@/runtime/hosts/wsl/wsl-host-set-aside'
 import { WslHostOrcaAccountNotice } from './WslHostOrcaAccountNotice'
 
-export function getWslHostRowStatus(
+function getWslHostRowStatus(
   status: WslHostStatus | undefined,
   unavailable: boolean,
   t: Translate = translate

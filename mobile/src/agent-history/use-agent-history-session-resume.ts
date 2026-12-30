@@ -16,6 +16,7 @@ import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import type { ConnectionState } from '../transport/connection/connection-state'
 import type { Worktree } from '../worktree/workspace-list/workspace-list-types'
+import { getLiveWorktreeDisplayName } from '../worktree/row-presentation/worktree-display-name'
 import type { MobileResumeOperationOwnership } from './use-mobile-resume-operation-ownership'
 
 /** History's Resume: the session's own chat when one holds it, else a terminal the host prepared. */
@@ -78,10 +79,10 @@ export function useAgentHistorySessionResume({
             client,
             session,
             hostId,
+            workspaceName: (id) => getLiveWorktreeDisplayName(worktrees, id),
             assertCurrentOwner,
-            opened: (href) => {
-              router.replace(href)
-            },
+            // Pushed, so Back returns to the list and its search.
+            opened: (href) => router.push(href),
             failed: (reason, workspaceKind) => {
               triggerError()
               const message = mobileStructuredSessionOpenMessage(
@@ -123,13 +124,15 @@ export function useAgentHistorySessionResume({
         if (!isStillShown()) {
           return
         }
-        setResumeMessage(t('agentHistory.panel.sessionQueued', 'Agent thread queued.'))
         if (isTopRoute()) {
           openResumedTerminal({
             worktreeId: resumed.worktreeId,
+            workspaceName: getLiveWorktreeDisplayName(worktrees, resumed.worktreeId),
             resumed: resumed.terminal,
             fromSession: origin === 'session' && resumed.worktreeId === worktreeId
           })
+        } else {
+          setResumeMessage(t('agentHistory.panel.sessionQueued', 'Agent thread queued.'))
         }
       } catch (err) {
         triggerError()

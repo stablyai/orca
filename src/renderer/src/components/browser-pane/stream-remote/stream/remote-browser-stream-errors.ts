@@ -50,7 +50,7 @@ function readErrorCode(error: unknown): string | null {
   return typeof code === 'string' ? code : null
 }
 
-export function isRemoteBrowserPageMissingCode(code: unknown): boolean {
+function isRemoteBrowserPageMissingCode(code: unknown): boolean {
   return typeof code === 'string' && REMOTE_BROWSER_PAGE_MISSING_CODES.has(code)
 }
 
@@ -92,7 +92,7 @@ export function isPermanentRemoteBrowserStreamFailure(error: unknown): boolean {
   )
 }
 
-export type RemoteBrowserStreamFailure = {
+type RemoteBrowserStreamFailure = {
   message: RemoteBrowserStreamMessage
   /** False once the failure is proven unrecoverable on this connection. */
   shouldRetry: boolean

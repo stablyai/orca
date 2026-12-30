@@ -19,7 +19,7 @@ type SideChat = { sessionId: string; executionHostId: ExecutionHostId }
 type SelectionState = Pick<AppState, 'activeGroupIdByWorktree' | 'groupsByWorktree'>
 
 /** One `/btw` request's claim on the screen, from Send until its side chat is placed. */
-export type NativeChatSideChatPlacement = {
+type NativeChatSideChatPlacement = {
   /** The side chat to place once its tab is drawn; undefined when there is nothing to place. */
   settle: (chat: SideChat | undefined) => void
 }

@@ -76,12 +76,8 @@ function MobileAgentSessionHistoryPanelContent({
     client,
     connState
   )
-  const { worktrees, worktreesLoaded, projectSetups } = useAgentHistoryWorkspaceContext(
-    client,
-    connState,
-    hostId,
-    worktreeId
-  )
+  const { worktrees, worktreesLoaded, projectSetups, reloadWorkspaceContext } =
+    useAgentHistoryWorkspaceContext(client, connState, hostId, worktreeId)
   const [query, setQuery] = useState('')
   const [selectedAgents, setSelectedAgents] = useState<readonly AiVault.AiVaultAgent[] | null>(null)
   const [sessionKind, setSessionKind] = useState<AiVault.AiVaultSessionKind>('all')
@@ -103,7 +99,14 @@ function MobileAgentSessionHistoryPanelContent({
     onRefresh,
     readAt,
     retry
-  } = useMobileAgentHistoryState({ hostId, worktreeId, worktrees, worktreesLoaded, projectSetups })
+  } = useMobileAgentHistoryState({
+    hostId,
+    worktreeId,
+    worktrees,
+    worktreesLoaded,
+    projectSetups,
+    reloadWorkspaceContext
+  })
 
   const sessions = screenState.kind === 'ready' ? screenState.sessions : EMPTY_SESSIONS
   // The filter sheet keeps the last loaded sessions' agents while a newly picked scope loads.
