@@ -48,7 +48,7 @@ export async function outdateRowsMissingCheckout(args: {
   if (observation.outcome.worktrees.some((row) => runtimePathsEqual(row.path, checkout.path))) {
     return worktreeId
   }
-  if (!observation.adminFingerprint || !(await repoLinksCheckout(repo, checkout.path))) {
+  if (!(await repoLinksCheckout(repo, checkout.path))) {
     return null
   }
   const probed = await createLocalAdminFingerprintVerifier(repo, observation).probe({ fresh: true })
