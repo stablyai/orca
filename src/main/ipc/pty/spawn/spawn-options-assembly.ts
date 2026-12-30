@@ -1,5 +1,6 @@
 import { applyAgyTerminalLogin } from '../../../antigravity/credentials/native-credential-slot'
 import { suppressDeniedDaemonExtensions } from '../../../agent-hooks/installation/agent-hook-host-settings'
+import { applyOpenCodeAccountFoldersPluginEnv } from '../../../opencode/accounts/opencode-account-folders-plugin'
 import type { PtyCellSize } from '../../../../shared/terminal/pty/pty-cell-size'
 import { withClaudeAgentViewPlugin } from '../../../../shared/agent-hook-listener/providers/claude/view/claude-agent-view-launch'
 import { resolveStartupShell } from '../../../../shared/agent-launch/startup/tui-agent-startup-shell'
@@ -133,6 +134,14 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
   })
   const settings = input.getSettings?.()
   const env = { ...openCodeLaunch.env }
+  if (isLocalHostShell && !input.preAdoptedStablePane && openCodeLaunch.command !== undefined) {
+    applyOpenCodeAccountFoldersPluginEnv(env, input.envToDelete, {
+      launchAgent,
+      command: openCodeLaunch.command,
+      isDaemonHostSpawn: input.isDaemonHostSpawn,
+      settings
+    })
+  }
   if (input.isDaemonHostSpawn && isLocalHostShell && input.expectedWslDistro === null) {
     suppressDeniedDaemonExtensions(env, input.envToDelete, settings)
   }

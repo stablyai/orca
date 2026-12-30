@@ -8,10 +8,26 @@ import { installManagedAgentHooks } from '../../agent-hooks/installation/managed
 import { reconcileStartupManagedAgentHooks } from '../../agent-hooks/installation/managed-agent-hook-startup'
 import { openCodeHookService, openCode2HookService } from '../../opencode/status-hooks/hook-service'
 import type { AgentHookWriteTarget } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join, resolve, sep } from 'node:path'
+import { delimiter, dirname, join, resolve, sep } from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { changeBotToolEntries } from '../../bots/tools/bot-tools-file'
+import { withTerminalMcpServers } from '../../mcp-servers/terminal/terminal-mcp-launch'
+import {
+  MANAGED_DATA_ACCOUNT_RESUME_ENV,
+  SYSTEM_DATA_ACCOUNT_RESUME_ID
+} from '../../../shared/agent-launch/environment/managed-data-account-resume'
 import { setAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
@@ -24,7 +40,7 @@ import { buildPtyHostEnv } from './assembly'
 import type { BuildPtyHostEnvOptions } from './types'
 
 const ISOLATED_ENV_KEYS =
-  'HOME USERPROFILE HOMEDRIVE HOMEPATH SHELL PATH XDG_CONFIG_HOME XDG_DATA_HOME CODEX_HOME CLAUDE_CONFIG_DIR OPENCODE_CONFIG_DIR OPENCODE_DB OPENCODE_AUTH_CONTENT ORCA_OPENCODE_AGENT ORCA_OPENCODE_CONFIG_DIR ORCA_OPENCODE_SOURCE_CONFIG_DIR ORCA_OPENCODE_PLUGIN_API MIMOCODE_HOME MIMOCODE_CONFIG_DIR ORCA_MIMOCODE_HOME ORCA_MIMOCODE_SOURCE_HOME ORCA_MIMOCODE_CONFIG_DIR ORCA_MIMOCODE_SOURCE_CONFIG_DIR PI_CODING_AGENT_DIR ORCA_PI_SOURCE_AGENT_DIR ORCA_PI_CODING_AGENT_DIR ORCA_OMP_SOURCE_AGENT_DIR ORCA_OMP_CODING_AGENT_DIR ORCA_OMP_STATUS_EXTENSION PRIME_AGENT_CODING_AGENT_DIR ORCA_PRIME_AGENT_SOURCE_AGENT_DIR ORCA_PRIME_AGENT_STATUS_EXTENSION PI_CONFIG_DIR'.split(
+  'HOME USERPROFILE HOMEDRIVE HOMEPATH SHELL PATH XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME CODEX_HOME CLAUDE_CONFIG_DIR OPENCODE_CONFIG_DIR OPENCODE_CONFIG_CONTENT OPENCODE_DB OPENCODE_AUTH_CONTENT ORCA_OPENCODE_AGENT ORCA_OPENCODE_CONFIG_DIR ORCA_OPENCODE_SOURCE_CONFIG_DIR ORCA_OPENCODE_PLUGIN_API ORCA_DATA_ACCOUNT_PROVIDER ORCA_DATA_ACCOUNT_DATA_HOME ORCA_DATA_ACCOUNT_STATE_HOME ORCA_DATA_ACCOUNT_CONFIG_HOME ORCA_DATA_ACCOUNT_ORIGINAL_ENV MIMOCODE_HOME MIMOCODE_CONFIG_DIR ORCA_MIMOCODE_HOME ORCA_MIMOCODE_SOURCE_HOME ORCA_MIMOCODE_CONFIG_DIR ORCA_MIMOCODE_SOURCE_CONFIG_DIR PI_CODING_AGENT_DIR ORCA_PI_SOURCE_AGENT_DIR ORCA_PI_CODING_AGENT_DIR ORCA_OMP_SOURCE_AGENT_DIR ORCA_OMP_CODING_AGENT_DIR ORCA_OMP_STATUS_EXTENSION PRIME_AGENT_CODING_AGENT_DIR ORCA_PRIME_AGENT_SOURCE_AGENT_DIR ORCA_PRIME_AGENT_STATUS_EXTENSION PI_CONFIG_DIR'.split(
     ' '
   )
 
@@ -330,4 +346,347 @@ describe('local plugin selection', () => {
       verify()
     }
   )
+
+  function seedManagedOpenCodeAccount(): { dataHome: string; stateHome: string } {
+    const id = '11111111-1111-4111-8111-111111111111'
+    const accountRoot = join(userData, 'managed-data-accounts', 'opencode')
+    const dataHome = join(accountRoot, id, 'data')
+    const stateHome = join(accountRoot, id, 'state')
+    mkdirSync(dataHome, { recursive: true })
+    mkdirSync(stateHome, { recursive: true })
+    writeFixture(
+      join(accountRoot, 'accounts.json'),
+      JSON.stringify({
+        accounts: [{ id, label: 'Work', integrations: ['openai'], createdAt: 1 }],
+        activeAccountId: id
+      })
+    )
+    return { dataHome, stateHome }
+  }
+
+  async function assembleOpenCode(options: {
+    settings: GlobalSettings
+    launchAgent: 'opencode' | 'opencode2'
+    launchCommand: string
+    isDaemonHostSpawn: boolean
+    env?: Record<string, string>
+    isWsl?: boolean
+    connectionId?: string
+  }) {
+    const repo = { id: 'api', displayName: 'API', path: tempHome, badgeColor: '', addedAt: 1 }
+    const { projects, setups } = projectHostSetupProjectionFromRepos([repo])
+    const store = partialRuntimeStore({
+      getRepo: () => repo,
+      getRepos: () => [repo],
+      getProjects: () => [...projects],
+      getProjectHostSetups: () => [...setups]
+    })
+    const initialEnv = options.isDaemonHostSpawn
+      ? launch(
+          options.settings,
+          {
+            isWsl: options.isWsl,
+            launchAgent: options.launchAgent,
+            launchCommand: options.launchCommand
+          },
+          options.env
+        )
+      : { HOME: tempHome, ...options.env }
+    const { spawnOptions } = await assemblePtySpawnLaunchOptions({
+      args: {
+        cols: 80,
+        rows: 24,
+        launchAgent: options.launchAgent,
+        connectionId: options.connectionId,
+        worktreeId: composeWorktreeId(repo.id, repo.path)
+      },
+      env: initialEnv,
+      envToDelete: [],
+      launchCommand: options.launchCommand,
+      cwd: tempHome,
+      isDaemonHostSpawn: options.isDaemonHostSpawn,
+      preAdoptedStablePane: false,
+      isNewSession: true,
+      codexRuntime: options.isWsl ? 'wsl' : 'host',
+      expectedWslDistro: null,
+      requestedAgentTeamsPath: undefined,
+      selectedCodexHomePath: null,
+      shellOverride: undefined,
+      paneKey: null,
+      sessionId: undefined,
+      spawnIntent: undefined,
+      getSettings: () => options.settings,
+      store,
+      claudeAuth: null
+    })
+    return spawnOptions.env ?? {}
+  }
+
+  it('restores host XDG folders for managed OpenCode 2 accounts when status hooks are off or waiting', async () => {
+    const account = seedManagedOpenCodeAccount()
+    const hostStateHome = join(root, 'xdg-state')
+    vi.stubEnv('XDG_STATE_HOME', hostStateHome)
+    const inline = JSON.stringify({ keep: true, plugin: ['file:///user/plugin'] })
+
+    const offEnv = await assembleOpenCode({
+      settings: selected(),
+      launchAgent: 'opencode2',
+      launchCommand: 'opencode2 --standalone',
+      isDaemonHostSpawn: true,
+      env: { OPENCODE_CONFIG_CONTENT: inline }
+    })
+    expect(offEnv.XDG_DATA_HOME).toBe(account.dataHome)
+    expect(offEnv.XDG_STATE_HOME).toBe(account.stateHome)
+
+    const parsed = JSON.parse(offEnv.OPENCODE_CONFIG_CONTENT)
+    expect(parsed.keep).toBe(true)
+    expect(parsed.plugin).toHaveLength(2)
+    expect(parsed.plugin[0]).toBe('file:///user/plugin')
+    const pluginDir = assertInsideRoot(fileURLToPath(parsed.plugin[1]))
+    const pkgPath = join(pluginDir, 'package.json')
+    const pkg = JSON.parse(readFileSync(pkgPath, 'utf8'))
+    const entryRel =
+      typeof pkg.exports?.['.'] === 'string'
+        ? pkg.exports['.']
+        : typeof pkg.main === 'string'
+          ? pkg.main
+          : 'index.js'
+    const entryPath = join(pluginDir, entryRel)
+    const beforePkg = statSync(pkgPath)
+    const beforeEntry = statSync(entryPath)
+
+    // Waiting for the first hook choice and in-process spawns both attach without rewriting unchanged files.
+    const waitingEnv = await assembleOpenCode({
+      settings: waitingSettings(),
+      launchAgent: 'opencode2',
+      launchCommand: 'opencode2 --standalone',
+      isDaemonHostSpawn: false,
+      env: { OPENCODE_CONFIG_CONTENT: inline }
+    })
+    expect(waitingEnv.OPENCODE_CONFIG_CONTENT).toBe(offEnv.OPENCODE_CONFIG_CONTENT)
+    expect(statSync(pkgPath).mtimeMs).toBe(beforePkg.mtimeMs)
+    expect(statSync(entryPath).mtimeMs).toBe(beforeEntry.mtimeMs)
+
+    // Unparseable JSONC inline config stays untouched.
+    const jsonc = '/* comment */ {"keep":true}'
+    const jsoncEnv = await assembleOpenCode({
+      settings: selected(),
+      launchAgent: 'opencode2',
+      launchCommand: 'opencode2 --standalone',
+      isDaemonHostSpawn: true,
+      env: { OPENCODE_CONFIG_CONTENT: jsonc }
+    })
+    expect(jsoncEnv.OPENCODE_CONFIG_CONTENT).toBe(jsonc)
+
+    // Load the generated folder the way OpenCode 2 does: package.json export -> default { id, setup }.
+    const mod = await import(`${pathToFileURL(entryPath).href}?t=${Date.now()}`)
+    expect(typeof mod.default?.id).toBe('string')
+    expect(typeof mod.default?.setup).toBe('function')
+
+    let hookHandler: ((event: { env: Record<string, string> }) => void) | undefined
+    let disposed = false
+    const shell = {
+      hook: async (name: string, fn: (event: { env: Record<string, string> }) => void) => {
+        expect(name).toBe('create.before')
+        hookHandler = fn
+        return {
+          dispose: async () => {
+            disposed = true
+          }
+        }
+      }
+    }
+
+    vi.stubEnv('XDG_DATA_HOME', offEnv.XDG_DATA_HOME)
+    vi.stubEnv('XDG_STATE_HOME', offEnv.XDG_STATE_HOME)
+    vi.stubEnv('ORCA_DATA_ACCOUNT_DATA_HOME', offEnv.ORCA_DATA_ACCOUNT_DATA_HOME)
+    vi.stubEnv('ORCA_DATA_ACCOUNT_STATE_HOME', offEnv.ORCA_DATA_ACCOUNT_STATE_HOME)
+    vi.stubEnv('ORCA_DATA_ACCOUNT_ORIGINAL_ENV', offEnv.ORCA_DATA_ACCOUNT_ORIGINAL_ENV)
+
+    const dispose = await mod.default.setup({ shell })
+    expect(hookHandler).toBeTypeOf('function')
+
+    const childWithHostVars: Record<string, string> = {
+      XDG_DATA_HOME: account.dataHome,
+      XDG_STATE_HOME: account.stateHome,
+      ORCA_DATA_ACCOUNT_DATA_HOME: account.dataHome,
+      ORCA_DATA_ACCOUNT_STATE_HOME: account.stateHome,
+      ORCA_DATA_ACCOUNT_ORIGINAL_ENV: offEnv.ORCA_DATA_ACCOUNT_ORIGINAL_ENV
+    }
+    hookHandler!({ env: childWithHostVars })
+    expect(childWithHostVars.XDG_DATA_HOME).toBe(xdgDataHome)
+    expect(childWithHostVars.XDG_STATE_HOME).toBe(hostStateHome)
+
+    const childUnset: Record<string, string> = {
+      XDG_DATA_HOME: account.dataHome,
+      XDG_STATE_HOME: account.stateHome,
+      ORCA_DATA_ACCOUNT_DATA_HOME: account.dataHome,
+      ORCA_DATA_ACCOUNT_STATE_HOME: account.stateHome,
+      ORCA_DATA_ACCOUNT_ORIGINAL_ENV: JSON.stringify({
+        XDG_DATA_HOME: null,
+        XDG_STATE_HOME: null
+      })
+    }
+    hookHandler!({ env: childUnset })
+    expect(childUnset.XDG_DATA_HOME).toBeUndefined()
+    expect(childUnset.XDG_STATE_HOME).toBeUndefined()
+
+    const childUserOverride: Record<string, string> = {
+      XDG_DATA_HOME: account.dataHome,
+      XDG_STATE_HOME: '/custom/user/state',
+      ORCA_DATA_ACCOUNT_DATA_HOME: account.dataHome,
+      ORCA_DATA_ACCOUNT_STATE_HOME: account.stateHome,
+      ORCA_DATA_ACCOUNT_ORIGINAL_ENV: offEnv.ORCA_DATA_ACCOUNT_ORIGINAL_ENV
+    }
+    hookHandler!({ env: childUserOverride })
+    expect(childUserOverride.XDG_DATA_HOME).toBe(xdgDataHome)
+    expect(childUserOverride.XDG_STATE_HOME).toBe('/custom/user/state')
+
+    await dispose()
+    expect(disposed).toBe(true)
+  })
+
+  it('works with terminal MCP servers in either order and with opencode v2 vs v1 binaries', async () => {
+    seedManagedOpenCodeAccount()
+    const hostFolder = join(root, 'mcp-host-list')
+    await changeBotToolEntries(hostFolder, () => [
+      {
+        server: { name: 'plain', url: 'https://plain.example.test/mcp' },
+        extras: { id: 'id-plain-001' }
+      }
+    ])
+    const baseInline = JSON.stringify({ keep: true, plugin: ['file:///user/plugin'] })
+
+    // Order 1: account-folders plugin first, MCP second.
+    const pluginFirstEnv = await assembleOpenCode({
+      settings: selected(),
+      launchAgent: 'opencode2',
+      launchCommand: 'opencode2 --standalone',
+      isDaemonHostSpawn: true,
+      env: { OPENCODE_CONFIG_CONTENT: baseInline }
+    })
+    await withTerminalMcpServers(
+      {
+        launchAgent: 'opencode2',
+        command: 'opencode2 --standalone',
+        env: pluginFirstEnv,
+        envToDelete: [],
+        shell: 'posix',
+        cwd: tempHome,
+        worktreeId: 'repo-1::/r',
+        connectionId: undefined,
+        isFreshLaunch: true,
+        codexHome: null
+      },
+      { hostFolder }
+    )
+    const afterMcp = JSON.parse(pluginFirstEnv.OPENCODE_CONFIG_CONTENT)
+    expect(afterMcp.keep).toBe(true)
+    expect(afterMcp.plugin).toHaveLength(2)
+    expect(afterMcp.plugin[0]).toBe('file:///user/plugin')
+    expect(afterMcp.mcp.servers.plain.url).toBe('https://plain.example.test/mcp')
+
+    // Order 2: MCP first, account-folders plugin second.
+    const mcpFirstEnv: Record<string, string> = { OPENCODE_CONFIG_CONTENT: baseInline }
+    await withTerminalMcpServers(
+      {
+        launchAgent: 'opencode2',
+        command: 'opencode2 --standalone',
+        env: mcpFirstEnv,
+        envToDelete: [],
+        shell: 'posix',
+        cwd: tempHome,
+        worktreeId: 'repo-1::/r',
+        connectionId: undefined,
+        isFreshLaunch: true,
+        codexHome: null
+      },
+      { hostFolder }
+    )
+    const afterAssemble = await assembleOpenCode({
+      settings: selected(),
+      launchAgent: 'opencode2',
+      launchCommand: 'opencode2 --standalone',
+      isDaemonHostSpawn: false,
+      env: mcpFirstEnv
+    })
+    const merged = JSON.parse(afterAssemble.OPENCODE_CONFIG_CONTENT)
+    expect(merged.keep).toBe(true)
+    expect(merged.plugin).toHaveLength(2)
+    expect(merged.plugin[0]).toBe('file:///user/plugin')
+    expect(merged.mcp.servers.plain.url).toBe('https://plain.example.test/mcp')
+
+    if (process.platform === 'win32') {
+      return
+    }
+    // Both daemon and in-process `opencode` rows attach for v2 binaries and skip v1 binaries.
+    for (const [version, expectPlugin] of [
+      ['opencode v2.7.0', true],
+      ['1.19.6', false]
+    ] as const) {
+      const binDir = join(root, expectPlugin ? 'bin-v2' : 'bin-v1')
+      const fakeOpenCode = writeFixture(join(binDir, 'opencode'), `#!/bin/sh\necho "${version}"\n`)
+      chmodSync(fakeOpenCode, 0o755)
+      const pathEnv = `${binDir}${delimiter}/usr/bin:/bin`
+      for (const isDaemonHostSpawn of [true, false]) {
+        const resultEnv = await assembleOpenCode({
+          settings: selected(),
+          launchAgent: 'opencode',
+          launchCommand: 'opencode',
+          isDaemonHostSpawn,
+          env: { PATH: pathEnv, OPENCODE_CONFIG_CONTENT: baseInline }
+        })
+        const config = JSON.parse(resultEnv.OPENCODE_CONFIG_CONTENT ?? '{}')
+        expect(config.plugin).toHaveLength(expectPlugin ? 2 : 1)
+      }
+    }
+  })
+
+  it('leaves OPENCODE_CONFIG_CONTENT unchanged for hooks on, system account, WSL, and SSH', async () => {
+    seedManagedOpenCodeAccount()
+    const inline = '{"keep":true}'
+
+    const hooksOn = await assembleOpenCode({
+      settings: selected('opencode2'),
+      launchAgent: 'opencode2',
+      launchCommand: 'opencode2 --standalone',
+      isDaemonHostSpawn: true,
+      env: { OPENCODE_CONFIG_CONTENT: inline }
+    })
+    expect(hooksOn.OPENCODE_CONFIG_CONTENT).toBe(inline)
+
+    for (const isDaemonHostSpawn of [true, false]) {
+      const systemAcct = await assembleOpenCode({
+        settings: selected(),
+        launchAgent: 'opencode2',
+        launchCommand: 'opencode2 --standalone',
+        isDaemonHostSpawn,
+        env: {
+          [MANAGED_DATA_ACCOUNT_RESUME_ENV]: SYSTEM_DATA_ACCOUNT_RESUME_ID,
+          OPENCODE_CONFIG_CONTENT: inline
+        }
+      })
+      expect(systemAcct.OPENCODE_CONFIG_CONTENT).toBe(inline)
+    }
+
+    const wslEnv = await assembleOpenCode({
+      settings: selected(),
+      launchAgent: 'opencode2',
+      launchCommand: 'opencode2 --standalone',
+      isDaemonHostSpawn: true,
+      isWsl: true,
+      env: { OPENCODE_CONFIG_CONTENT: inline }
+    })
+    expect(wslEnv.OPENCODE_CONFIG_CONTENT).toBe(inline)
+
+    const sshEnv = await assembleOpenCode({
+      settings: selected(),
+      launchAgent: 'opencode2',
+      launchCommand: 'opencode2 --standalone',
+      isDaemonHostSpawn: false,
+      connectionId: 'ssh-remote',
+      env: { OPENCODE_CONFIG_CONTENT: inline }
+    })
+    expect(sshEnv.OPENCODE_CONFIG_CONTENT).toBe(inline)
+  })
 })

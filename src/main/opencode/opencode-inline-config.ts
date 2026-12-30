@@ -17,6 +17,26 @@ export function readOpenCodeInlineConfig(
   return { ...config }
 }
 
+export function readOpenCodeInlineConfigEnv(
+  env: Readonly<Record<string, string | undefined>>,
+  envToDelete?: readonly string[],
+  skipProcessEnv = false
+): string | undefined {
+  const skip = skipProcessEnv || envToDelete?.includes('OPENCODE_CONFIG_CONTENT')
+  return env.OPENCODE_CONFIG_CONTENT ?? (skip ? undefined : process.env.OPENCODE_CONFIG_CONTENT)
+}
+
+export function withOpenCodePlugin(content: string | undefined, plugin: string): string | null {
+  const config = readOpenCodeInlineConfig(content)
+  const listed = config?.plugin
+  if (!config || (listed !== undefined && !Array.isArray(listed))) {
+    return null
+  }
+  return listed?.includes(plugin)
+    ? content?.trim() || JSON.stringify(config)
+    : JSON.stringify({ ...config, plugin: [...(listed ?? []), plugin] })
+}
+
 /** Appends `file` to the inline `instructions`, after any the user listed; null when that cannot be
  *  done without losing their configuration. */
 export function withOpenCodeInstructionsFile(

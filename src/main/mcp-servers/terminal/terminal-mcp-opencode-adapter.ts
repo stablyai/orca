@@ -7,7 +7,10 @@ import {
 import { tokenizeStartupCommand } from '#shared/agent-launch/startup/tui-agent-startup-shell'
 import { findOptionOccurrence } from '#shared/cli/command-option-occurrence'
 import { MCP_TOKEN_ENV } from '#shared/agent-session/lifecycle/launch/agent-session-caller-env'
-import { readOpenCodeInlineConfig } from '../../opencode/opencode-inline-config'
+import {
+  readOpenCodeInlineConfig,
+  readOpenCodeInlineConfigEnv
+} from '../../opencode/opencode-inline-config'
 import { withOpenCodeStandaloneServer } from '../../opencode/opencode-private-server'
 import {
   platformOf,
@@ -23,11 +26,7 @@ export const opencode: TerminalMcpAdapter = {
   executables: ['opencode', 'opencode2'],
   wsl: true,
   async deliver(launch, executable) {
-    const given =
-      launch.env.OPENCODE_CONFIG_CONTENT ??
-      (launch.wsl || launch.envToDelete?.includes('OPENCODE_CONFIG_CONTENT')
-        ? undefined
-        : process.env.OPENCODE_CONFIG_CONTENT)
+    const given = readOpenCodeInlineConfigEnv(launch.env, launch.envToDelete, Boolean(launch.wsl))
     const config = readOpenCodeInlineConfig(given)
     if (!config || (config.mcp !== undefined && !isPlainRecord(config.mcp))) {
       // JSONC or anything else a rewrite would lose: the user's inline config stays as it is.
