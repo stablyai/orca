@@ -209,7 +209,7 @@ type SimulatorTextInput = {
 }
 
 // The guest has one pasteboard, so a second paste must not restage it before the first Cmd+V lands.
-const pendingInputByDevice = new Map<string, Promise<void>>()
+export const pendingInputByDevice = new Map<string, Promise<void>>()
 
 export function typeSimulatorText(input: SimulatorTextInput): Promise<void> {
   return runKeyedSerializedOperation(pendingInputByDevice, input.udid, () =>

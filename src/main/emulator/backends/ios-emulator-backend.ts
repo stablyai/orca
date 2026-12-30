@@ -36,6 +36,7 @@ import {
   listServeSimHelperProcessesForDevice
 } from '../serve-sim-helper-processes'
 import type { EmulatorBridgeOptions } from '../emulator-bridge-types'
+import { typeOnScreen } from '../ios-on-screen-keyboard'
 import { sendEmulatorGestureSequence, type EmulatorGesturePoint } from '../emulator-gesture-sender'
 import { parseServeSimDetachedSession } from '../serve-sim-detached-session'
 import type { AxOrientation } from '../serve-sim-ax-normalization'
@@ -172,6 +173,26 @@ export class IosEmulatorBackend implements EmulatorBackend {
       // stdin, because any process on the host can read another's arguments.
       typeKeys: () => this.execServeSim(['type', '--stdin', '-d', udid], { input: text }),
       pasteKeyCode: () => this.hardwareKeyboardSync.pasteKeyCode(udid)
+    })
+  }
+
+  async typeOnScreen(
+    deviceId: string,
+    text: string,
+    { sensitive, axUrl }: { sensitive: boolean; axUrl?: string }
+  ): Promise<void> {
+    const udid = await this.resolveDeviceId(deviceId)
+    await assertSimulatorInputNotShadowedByDeviceHub(udid)
+    const wsUrl = this.helperWsUrl(udid)
+    if (!wsUrl || !axUrl) {
+      throw new EmulatorError('emulator_no_active', 'No active emulator stream for text input')
+    }
+    await typeOnScreen({
+      udid,
+      text,
+      sensitive,
+      readTree: () => requestServeSimAccessibilityTree(axUrl),
+      send: (points) => sendEmulatorGestureSequence(wsUrl, points)
     })
   }
 

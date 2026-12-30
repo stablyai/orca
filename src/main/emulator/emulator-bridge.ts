@@ -167,6 +167,21 @@ export class EmulatorBridge {
     await backend.type(device, text, paste, sensitive)
   }
 
+  async typeOnScreen(text: string, opts?: EmulatorTargetOpts, sensitive = false): Promise<void> {
+    const { backend, device } = await this.resolveTarget(opts)
+    if (sensitive) {
+      await assertExactRunningDevice(backend, opts?.device ?? opts?.emulator)
+    }
+    if (!backend.typeOnScreen) {
+      throw new EmulatorError(
+        'emulator_unsupported',
+        'Nothing was typed: --on-screen works on iOS simulators only.'
+      )
+    }
+    const axUrl = this.sessionRegistry.resolveIosAxUrl(device, opts?.worktreeId)
+    await backend.typeOnScreen(device, text, { sensitive, axUrl })
+  }
+
   async key(key: EmulatorKeyName, opts?: EmulatorTargetOpts): Promise<void> {
     const { backend, device } = await this.resolveTarget(opts)
     await backend.key(device, key)
