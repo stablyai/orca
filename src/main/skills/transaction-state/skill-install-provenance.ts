@@ -127,10 +127,11 @@ async function discoveredSkillIds(receipt: SkillInstallReceiptV1): Promise<strin
   const ids = await Promise.all(
     directories.map(async (directory) => {
       const skillFilePath = join(directory, 'SKILL.md')
-      // Resolving a path on a WSL share would start its stopped distro.
-      const canonicalPath = isWslBackedPath(directory)
-        ? skillFilePath
-        : await realpath(skillFilePath).catch(() => skillFilePath)
+      // The stopped-distro check covers only the canonical path; resolving a copy could start a distro.
+      const canonicalPath =
+        directory !== receipt.canonicalPath && isWslBackedPath(directory)
+          ? skillFilePath
+          : await realpath(skillFilePath).catch(() => skillFilePath)
       return stablePathId(canonicalPath)
     })
   )
