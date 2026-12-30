@@ -202,7 +202,12 @@ export async function whomCallerWorksFor(
   if (sessionId && bot) {
     const read = () => runningTurnOf(runtime, sessionId)
     const turn = await read().catch(read)
-    return relayedUnlessAlone(turn, whomByAccess(runtime, judgedBy, openerOf(turn)))
+    const opener = openerOf(turn)
+    // Asked for several people, it keeps to the first of them who may only ask.
+    const limited = opener
+      .map((asker) => whomByAccess(runtime, judgedBy, [asker]))
+      .find(({ kind }) => kind === 'person')
+    return relayedUnlessAlone(turn, limited ?? whomByAccess(runtime, judgedBy, opener))
   }
   if (sessionId && (await ownerOpened(runtime, sessionId).catch(() => false))) {
     return { kind: 'owner' }

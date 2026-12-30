@@ -12,6 +12,7 @@ import { createOrchestrationRpcHarness } from '../rpc-test-harness'
 import {
   askedBy,
   caller,
+  DOCS_CHAT,
   journals,
   message,
   RANGER_THREAD,
@@ -262,7 +263,9 @@ describe('an automation a turn changes', () => {
       (await whomReadIsFor(mail.runtime, 'ranger', RANGER_THREAD, RANGER_THREAD)).person
     for (const [opens, target, id] of [
       [fromDana, digest, 'U_DANA'],
-      [sol, theirs, 'U_SOL']
+      [sol, theirs, 'U_SOL'],
+      // A teammate who joins gives it their home, not their permission.
+      [fromDana, theirs, 'U_DANA']
     ] as const) {
       joined(opens, eli)
       const shared = await madeAs(target)
@@ -270,10 +273,30 @@ describe('an automation a turn changes', () => {
       turn(runOf(shared))
       expect(await named()).toBeUndefined()
       turn(opens)
-      const alone = await madeAs(target)
-      turn(runOf(alone))
+      turn(runOf(await madeAs(target)))
       expect(await named()).toMatchObject({ kind: 'person' })
     }
+  })
+
+  it('keeps to the limits of people who may only ask when a request is for several', async () => {
+    mail.db.botConversationActsFor.recordBotConversationActsFor(DOCS_CHAT, { actsFor: [OWNER] })
+    turn({ ...fromDana, carriedAskers: [askedBy('U_ELI', 'Eli').asker] })
+    const { message: request } = await mail.sent(RANGER_THREAD, {
+      to: 'bot:Docs',
+      type: 'question'
+    })
+    const orchestration = { message: 'mail-notice', messages: [{ messageId: request.id }] }
+    journals[DOCS_CHAT] = [
+      message('d', { from: { sessionId: RANGER_THREAD, orchestration } }),
+      message('dt', { kind: 'turn', turnId: 'd', state: 'running', userItemId: 'd' })
+    ]
+    const docs = { ...digest, botId: 'docs' }
+    const made = await withWhomItIsFor({ runtime: mail.runtime }, DOCS_CHAT, docs)
+    expect(made.isFor).toMatchObject({ userId: 'U_DANA', relayed: true })
+    const change = (bot: AutomationBotTarget) =>
+      editedFor({ runtime: mail.runtime }, DOCS_CHAT, { bot, prompt: 'Old' }, { prompt: 'New' })
+    await expect(change(docs)).rejects.toThrow('Only the owner')
+    expect(await change(made)).toEqual({})
   })
 
   it('checks a result place for whoever a run was made for, beside whom it posts as', async () => {
