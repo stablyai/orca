@@ -707,3 +707,61 @@ privateTest(
     })
   }
 )
+
+vi.mock('../../runtime/rpc/methods/accounts/antigravity-chat-backend', () => ({
+  hostAgyInput: async () => ({ command: 'agy', env: {} }),
+  withAntigravityChatBackend: async (_runtime: unknown, _target: unknown, state: unknown) => state
+}))
+vi.mock('../../runtime/rpc/methods/accounts/agy-login-change', () => ({ forgetAgyLogin: () => {} }))
+vi.mock('../antigravity-cli-version', async (original) => ({
+  ...(await original<object>()),
+  checkAgyTerminalVersion: async () => '1.6.5'
+}))
+
+privateTest.each([
+  ['saved', 'allow'],
+  ['saved', 'deny'],
+  ['computer', 'timeout']
+])('a newer %s choice survives a late %s', async (choice, answer) => {
+  const { selectAntigravityAccount } =
+    await import('../../runtime/rpc/methods/accounts/antigravity-account-select')
+  const host = await import('./native-account-host')
+  const { a, b, h, reopen } = await privateAccounts()
+  h.backend.readWithoutPrompt = async () => ({
+    fingerprint: 'changed',
+    stableFrom: 0,
+    settled: true
+  })
+  const question = Promise.withResolvers<void>()
+  const release = Promise.withResolvers<void>()
+  const service = reopen(async () => {
+    question.resolve()
+    await release.promise
+    if (answer !== 'allow') {
+      throw new AntigravityKeychainAccessError(
+        answer === 'deny' ? 'antigravityKeychainDenied' : 'antigravityKeychainUnanswered'
+      )
+    }
+    return h.backend.read()
+  })
+  await service.selectAccount(b)
+  const getter = vi.spyOn(host, 'getAntigravityAccountService').mockResolvedValue(service)
+  onTestFinished(() => {
+    getter.mockRestore()
+  })
+  const runtime = {
+    parts: {
+      host: { requireStore: () => undefined, accounts: { usageRateLimits: () => undefined } },
+      usageLimits: { onAntigravityAccountSwitched: async () => ({}) }
+    }
+  } as unknown as Parameters<typeof selectAntigravityAccount>[1]
+  const pick = (accountId: string | null) =>
+    selectAntigravityAccount({ target: { runtime: 'host' }, accountId }, runtime)
+  const pending = pick(a)
+  await question.promise
+  const latest = choice === 'computer' ? null : b
+  expect((await pick(latest)).selectedAccountId).toBe(latest)
+  release.resolve()
+  expect((await pending).selectedAccountId).toBe(latest)
+  expect(h.getVault().selectedAccountId).toBe(latest)
+})
