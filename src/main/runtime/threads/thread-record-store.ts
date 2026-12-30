@@ -39,7 +39,22 @@ export class ThreadRecordStore {
   }
 
   put(record: ThreadRecord): void {
-    this.host.store?.updateUI?.({ threadRecords: putThreadRecord(this.records(), record) })
+    const now = Date.now()
+    const isSnoozed = (old: ThreadRecord) =>
+      'until' in (this.snoozeState(old, undefined, now) ?? {})
+    this.host.store?.updateUI?.({
+      threadRecords: putThreadRecord(this.records(), record, isSnoozed)
+    })
+  }
+
+  /** The person marked or snoozed it, so it may not go missing with its agent. */
+  isChosen(record: ThreadRecord): boolean {
+    const { choice } = record
+    return (
+      choice?.state === 'done' ||
+      choice?.returnedAt !== undefined ||
+      this.savedSnooze(record) !== undefined
+    )
   }
 
   /**

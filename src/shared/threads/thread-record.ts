@@ -118,13 +118,19 @@ export function lastLook(
     : undefined
 }
 
-/** Saves a record under its final key, in place of the ones its pane had before. */
-export function putThreadRecord(records: ThreadRecords, record: ThreadRecord): ThreadRecords {
-  const kept = Object.entries(records).filter(([, old]) => !sameThread(old, record))
-  kept.sort(([, a], [, b]) => stamp(b) - stamp(a))
+/** Saves a record under its final key, in place of the ones its pane had before. A snoozed one is never dropped. */
+export function putThreadRecord(
+  records: ThreadRecords,
+  record: ThreadRecord,
+  isSnoozed: (record: ThreadRecord) => boolean
+): ThreadRecords {
+  const others = Object.entries(records)
+    .filter(([key, old]) => key !== threadKey(record) && !sameThread(old, record))
+    .sort(([, a], [, b]) => stamp(b) - stamp(a))
   return Object.fromEntries([
     [threadKey(record), record],
-    ...kept.filter(([key]) => key !== threadKey(record)).slice(0, MAX_RECORDS - 1)
+    ...others.slice(0, MAX_RECORDS - 1),
+    ...others.slice(MAX_RECORDS - 1).filter(([, old]) => isSnoozed(old))
   ])
 }
 

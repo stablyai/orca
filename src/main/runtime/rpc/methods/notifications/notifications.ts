@@ -151,9 +151,13 @@ export const NOTIFICATION_METHODS = [
         throw new InvalidArgumentError('Only a person can snooze thread notifications.')
       }
       const { host, threads } = context.runtime.parts
-      return setThreadNotificationSnooze(host.requireStore(), params, {
+      const result = setThreadNotificationSnooze(host.requireStore(), params, {
         standing: threads.standingRequests(params.paneKey)
       })
+      if (result.applied && params.snooze) {
+        threads.keepLook(params.paneKey)
+      }
+      return result
     }
   }),
   defineMethod({

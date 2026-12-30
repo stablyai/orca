@@ -53,6 +53,7 @@ beforeEach(() => {
     locate: () => located ?? { thread, row, running, hasTab: true },
     close: () => close(),
     markRead: () => {},
+    keepLook: () => {},
     workerQuestions: () => []
   })
 })

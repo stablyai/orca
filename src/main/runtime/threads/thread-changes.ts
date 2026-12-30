@@ -65,6 +65,7 @@ export class ThreadChanges {
         options: { current: () => boolean; onlyIfIdle: boolean }
       ) => Promise<ThreadClose>
       markRead: (pane: string) => void
+      keepLook: (pane: string) => void
       workerQuestions: (pane: string) => ThreadNotificationIdentity['workerPrompts']
     }
   ) {}
@@ -106,14 +107,17 @@ export class ThreadChanges {
       return this.undo(request.expect)
     }
     const { thread, row, running, hasTab } = locate(request.id) ?? refuse('thread_missing')
+    if (running && request.action === 'done') {
+      refuse('thread_running')
+    }
     const turn = threadTurn(row)
     const before = this.saved(thread, row)
+    if (row && request.action !== 'delete') {
+      this.deps.keepLook(thread.pane)
+    }
     let closed = false
     switch (request.action) {
       case 'done':
-        if (running) {
-          refuse('thread_running')
-        }
         if (before.choice?.state === 'done' && !before.settled) {
           break
         }
