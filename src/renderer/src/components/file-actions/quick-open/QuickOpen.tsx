@@ -174,7 +174,7 @@ function QuickOpenContent({ visible }: { visible: boolean }): React.JSX.Element 
           target,
           deferredQuery,
           interaction.assertCurrent,
-          closeForOpenedFile
+          { onOpened: closeForOpenedFile }
         )
       } catch (error) {
         if (interaction.isCurrent()) {
