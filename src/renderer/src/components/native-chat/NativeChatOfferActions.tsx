@@ -1,4 +1,5 @@
 // Each card keeps its own answer. Answers go as card answers where the host takes them.
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import { useContext, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -30,7 +31,6 @@ import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
 const REFUSED_BEFORE_SEND = new Set([
   'invalid_argument',
   'forbidden',
-  'method_not_found',
   BOTS_DISABLED_CODE,
   'runtime_environment_changed'
 ])
@@ -49,7 +49,10 @@ function mayHaveReachedHost(error: unknown): boolean {
   if (error instanceof RuntimeConnectionChangedBeforeSendError || failedBeforeSend.has(error)) {
     return false
   }
-  if (error instanceof RuntimeRpcCallError && REFUSED_BEFORE_SEND.has(error.code)) {
+  if (
+    isMethodMissing(error, HOSTS_BEFORE.v1_4_280) ||
+    (error instanceof RuntimeRpcCallError && REFUSED_BEFORE_SEND.has(error.code))
+  ) {
     return false
   }
   return !('code' in error && typeof error.code === 'string' && NEVER_DISPATCHED.has(error.code))

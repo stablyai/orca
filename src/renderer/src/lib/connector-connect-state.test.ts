@@ -567,7 +567,11 @@ it('opens only Microsoft’s own page for Teams, and no foreign link ends the si
   expect(await redeemTeamsLink(foreign)).toBeNull()
   expect(result.current).toEqual({ status: 'idle' })
 
-  const local = { bot: { id: 'bot', hostId: 'local' }, destination: 'regular' } as const
+  const local = {
+    bot: { id: 'bot', hostId: 'local' },
+    destination: 'regular',
+    owner: 'setup'
+  } as const
   await act(() => startTeamsSetup('local', 'bot', local))
   expect(openUrl).not.toHaveBeenCalled()
   expect(result.current.status).toBe('failed')
@@ -587,6 +591,12 @@ it('opens only Microsoft’s own page for Teams, and no foreign link ends the si
   answer = { ok: true, value: teamsLink }
   await act(() => redeemTeamsLink('o'.repeat(43)))
   expect(result.current).toEqual({ status: 'linked', link: teamsLink })
+
+  // "It's me" says it is connected only after a sign-in of its own, and closing it ends no other.
+  const itsMe = renderHook(() => useConnectorConnect('local', 'teams', 'its-me'))
+  expect(itsMe.result.current).toEqual({ status: 'idle' })
+  act(() => cancelConnectorConnect('local', 'teams', 'its-me'))
+  expect(result.current.status).toBe('linked')
 })
 
 it('leaves another window’s paired sign-in alone when an idle window closes', async () => {
@@ -600,4 +610,31 @@ it('leaves another window’s paired sign-in alone when an idle window closes', 
 
   expect(JSON.stringify(localStorage)).toBe(stored)
   expect(rpc).not.toHaveBeenCalled()
+})
+
+it('ends a sign-in cancelled before the computer had begun it, and opens no page for it', async () => {
+  const started = Promise.withResolvers<object>()
+  const ended: unknown[] = []
+  const asked: string[] = []
+  rpc.mockImplementation(async (_target, method, params) => {
+    asked.push(method)
+    if (method === 'bots.connect.cancel') {
+      ended.push(params.tripId)
+    }
+    return method === 'bots.connect.start' ? started.promise : {}
+  })
+  const start = startConnectorConnect('local', 'slack', {
+    destination: 'regular',
+    owner: 'a',
+    slackLink: { slackPerson: { teamId: 'T1' }, expectedAccountId: 'maya' }
+  })
+  cancelConnectorConnect('local', 'slack', 'a')
+  // Nothing to end there yet.
+  expect(asked).toEqual(['bots.connect.start', 'bots.connect.cancel'])
+  started.resolve({ ok: true, value: { tripId: 'late', authorizeUrl: url } })
+  await start
+  expect(asked).toEqual(['bots.connect.start', 'bots.connect.cancel', 'bots.connect.cancel'])
+  // By its own id, so another window's newer sign-in goes on.
+  expect(ended).toEqual([undefined, 'late'])
+  expect(openUrl).not.toHaveBeenCalled()
 })

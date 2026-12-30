@@ -1,4 +1,5 @@
-import { useContext, useEffect } from 'react'
+import type { PaneLinkTooltip } from '@/lib/pane-manager/terminal-links/pane-link-tooltip'
+import { useContext, useEffect, useLayoutEffect } from 'react'
 import { createPortal } from 'react-dom'
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card'
 import {
@@ -17,10 +18,12 @@ import type {
 
 export default function TerminalUrlCard({
   preview,
+  linkTooltip,
   worktreeId
 }: {
   /** Only a target until the hover has lasted long enough to open the card. */
   preview: TerminalUrlTarget | TerminalUrlPreview
+  linkTooltip: PaneLinkTooltip
   worktreeId: string
 }): React.ReactNode {
   // GitHub parsing drops credentials, so check the original destination before routing.
@@ -37,7 +40,11 @@ export default function TerminalUrlCard({
         runtimeEnvironmentId: preview.runtimeEnvironmentId
       }}
     >
-      {'contentRef' in preview ? <Card preview={preview} /> : <Prefetch href={preview.href} />}
+      {'contentRef' in preview ? (
+        <Card preview={preview} linkTooltip={linkTooltip} />
+      ) : (
+        <Prefetch href={preview.href} />
+      )}
     </NativeChatLinkPeekProvider>
   )
 }
@@ -48,9 +55,17 @@ function Prefetch({ href }: { href: string }): null {
   return null
 }
 
-function Card({ preview }: { preview: TerminalUrlPreview }): React.ReactNode {
+function Card({
+  preview,
+  linkTooltip
+}: {
+  preview: TerminalUrlPreview
+  linkTooltip: PaneLinkTooltip
+}): React.ReactNode {
   const { left, top, height, href, contentRef } = preview
   const body = useUrlPeekBody(href, { githubRouting: 'known' })
+  const hasBody = Boolean(body)
+  useLayoutEffect(() => (hasBody ? linkTooltip.cover() : undefined), [hasBody, linkTooltip])
   if (!body) {
     return null
   }

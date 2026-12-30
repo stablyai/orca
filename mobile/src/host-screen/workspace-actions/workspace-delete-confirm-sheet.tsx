@@ -1,11 +1,14 @@
 import { Pressable, Text, View } from 'react-native'
 import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
-import { folderIdOfSelector } from '../../../../src/shared/workspace/identity/workspace-scope'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
 import { hostScreenStylesSheet } from '../host-screen-styles'
-import { useWorkspaceDeleteLoss, type WorkspaceDeleteLoss } from './workspace-delete-loss'
+import {
+  isFolderWorkspaceRemoval,
+  useWorkspaceDeleteLoss,
+  type WorkspaceDeleteLoss
+} from './workspace-delete-loss'
 import { useThemedStyles } from '../../theme/themed-styles'
 import { shortBranchName } from '../../worktree/row-presentation/worktree-display-name'
 
@@ -81,7 +84,7 @@ export function WorkspaceDeleteConfirmSheet(props: {
   const t = useMobileTranslation()
   const loss = useWorkspaceDeleteLoss(props)
   const name = row.displayName || row.repo
-  const isFolder = folderIdOfSelector(row.worktreeId) !== undefined
+  const isFolder = isFolderWorkspaceRemoval(row)
   const line = lossLine(loss, t)
   const detail = lossDetail(loss, t)
   return (

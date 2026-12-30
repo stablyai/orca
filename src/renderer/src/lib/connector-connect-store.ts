@@ -16,7 +16,8 @@ import type { ConnectorLinkedAccount } from '#shared/connectors/connector-connec
 /** `linked` carries what the trip linked; the account's state is refreshed before it shows. */
 export type ConnectorConnectView =
   | { status: 'idle' }
-  | { status: 'waiting' }
+  /** `allowUrl`: Microsoft's page where an admin allows Orca, for a person it stops. */
+  | { status: 'waiting'; allowUrl?: string }
   | { status: 'linked'; link: ConnectorLinkedAccount }
   | { status: 'failed'; error: string }
 
@@ -28,6 +29,8 @@ type Trip = {
   latest: number
   owner: string | null
   resume: string | null
+  /** Teams: the start's place among the questions about Teams. */
+  question?: number
   /** Where a client-returned trip begun here comes back. */
   paired?: PairedConnectorReturn
   redemption?: {
@@ -113,12 +116,14 @@ export function subscribeToConnectorTrips(listener: () => void): () => void {
 
 export function useConnectorConnect(
   hostId: ExecutionHostId,
-  source: ConnectorConnectSource
+  source: ConnectorConnectSource,
+  /** Reads only a trip this surface started (see `owner` in Trip): another's is idle here. */
+  owner?: string
 ): ConnectorConnectView {
-  return useSyncExternalStore(
-    subscribeToConnectorTrips,
-    () => readConnectorTrip(hostId, source)?.view ?? IDLE
-  )
+  return useSyncExternalStore(subscribeToConnectorTrips, () => {
+    const trip = readConnectorTrip(hostId, source)
+    return trip && (owner === undefined || trip.owner === owner) ? trip.view : IDLE
+  })
 }
 
 let watching = false

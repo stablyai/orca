@@ -17,7 +17,8 @@ import { admitInNewChat, sessionAddress } from './bot-request-conversation'
 import { ownerChatCard } from './bot-request-owner-card'
 import { botRequestPayload } from '../../../../../bots/requests/bot-request-view'
 import type { BotRequestRecord } from '../../../../../bots/requests/bot-request-view'
-import { requestAskersOf } from '../../../../../bots/access/bot-request-askers-of'
+import { turnsWorkIsFor } from '../../../../../bots/turns/bot-turn-for'
+import { requestAskedBy, requestAskersOf } from '../../../../../bots/access/bot-request-askers-of'
 import type { BotRequestAdmission } from '../../../../orchestration/db/bot-requests/bot-request-store'
 import {
   BOT_REQUEST_TYPE_REFUSAL,
@@ -130,10 +131,10 @@ async function admitBotRequestMail(
   /** Checked now and again just before storing, after every wait, against the bot as it is then. */
   const check = (landsInOtherChat: boolean) => {
     assertOwnGroupSeat(runtime, acting.worker ? null : acting.sessionId, receiving)
-    const bot = runtime.bots.list().find((entry) => entry.id === receiving.bot.id)
+    const bot = runtime.parts.bots.records.list().find((entry) => entry.id === receiving.bot.id)
     const refusal = bot
       ? botRequestRefusal({
-          enabled: runtime.bots.enabled(),
+          enabled: runtime.parts.bots.records.enabled(),
           target: bot,
           senderBotId: acting.bot?.id ?? null,
           toOtherChat: landsInOtherChat,
@@ -141,7 +142,7 @@ async function admitBotRequestMail(
           fromWorker: acting.worker !== undefined,
           inGroup
         })
-      : botNotFound(receiving.bot.name, runtime.bots.list())
+      : botNotFound(receiving.bot.name, runtime.parts.bots.records.list())
     if (refusal || !bot || !isBotRequestPurpose(params.type)) {
       return refuse(refusal ?? BOT_REQUEST_TYPE_REFUSAL)
     }
@@ -163,7 +164,9 @@ async function admitBotRequestMail(
     check(landsInOtherChat)
   }
   // Kept by uid: an item's number reads as a different item on a paired computer.
-  const item = params.item ? await resolveItem(runtime.botItems.store(), params.item) : null
+  const item = params.item
+    ? await resolveItem(runtime.parts.bots.botItems.store(), params.item)
+    : null
   const record: BotRequestRecord = {
     ...(groupScope
       ? {
@@ -184,7 +187,8 @@ async function admitBotRequestMail(
     purpose,
     depth: chain.depth,
     askers: requestAskersOf(acting.turn),
-    askedBy: acting.turn.askedBy,
+    askedBy: requestAskedBy(acting.turn),
+    isFor: turnsWorkIsFor(acting.turn),
     request: groupScope?.originalHumanInstruction ?? acting.turn.request,
     conversation: acting.conversation,
     ...(acting.triggeredBy ? { triggeredBy: acting.triggeredBy } : {}),
@@ -199,7 +203,9 @@ async function admitBotRequestMail(
     rootKey: chain.rootKey ?? `send:${randomUUID()}`,
     // A send is keyed by the chat it lands in: only this same send to that chat again is a duplicate;
     // a new request to a bot the chain reached is delivered.
-    ...(sendTurn ? { sendKey: botRequestSendKey(sendTurn, target, landsIn, purpose, params) } : {}),
+    ...(sendTurn
+      ? { sendKey: botRequestSendKey(sendTurn, target, landsIn, purpose, params, item?.uid) }
+      : {}),
     toBotId: target.id,
     purpose
   }

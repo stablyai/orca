@@ -10,6 +10,9 @@ import { yieldToEventLoop } from '../../../../../../shared/concurrency/event-loo
 
 /** Ping/pong deadlines mark unresponsive panels; busy-loop containment requires a separate Chromium renderer, gated by Electron tests. */
 
+/** A deadline timer firing this much later than asked means the host was throttled or asleep, so the guest never got its full window. */
+const LATE_DEADLINE_GRACE_MS = 1_000
+
 export type PanelWatchdogOptions = {
   /** A guest's promise settles once main has relayed the ping, so a stalled main leaves it pending. */
   sendPing: (pingId: number) => Promise<void> | void
@@ -49,6 +52,12 @@ export function createPanelWatchdog(options: PanelWatchdogOptions): PanelWatchdo
     }
   }
 
+  const armDeadline = (pingId: number): void => {
+    clearDeadline()
+    const armedAt = Date.now()
+    deadlineTimer = setTimeout(() => void onDeadline(pingId, armedAt), pongTimeoutMs)
+  }
+
   const ping = async (): Promise<void> => {
     if (!active || awaitedPingId !== null) {
       // A ping is already outstanding; its deadline will fire first.
@@ -62,12 +71,20 @@ export function createPanelWatchdog(options: PanelWatchdogOptions): PanelWatchdo
     awaitedPingId = pingId
     await relayPing(pingId)
     if (awaitedPingId === pingId) {
-      deadlineTimer = setTimeout(() => void suspendUnlessAnswered(pingId), pongTimeoutMs)
+      armDeadline(pingId)
     }
   }
 
-  const suspendUnlessAnswered = async (pingId: number): Promise<void> => {
+  const onDeadline = async (pingId: number, armedAt: number): Promise<void> => {
     deadlineTimer = null
+    // Why re-arm: a throttled or asleep host fires timers late, so the guest never got a full window to answer.
+    if (Date.now() - armedAt > pongTimeoutMs + LATE_DEADLINE_GRACE_MS) {
+      await relayPing(pingId)
+      if (active && awaitedPingId === pingId) {
+        armDeadline(pingId)
+      }
+      return
+    }
     // Why resend: main relays in order, so a pong held up by a stall there or here lands before this settles.
     await relayPing(pingId)
     await yieldToEventLoop()

@@ -65,7 +65,7 @@ export function bulkPathspecCommands(
   filePaths: readonly string[],
   worktreePath: string,
   options: GitRuntimeOptions,
-  pathSource: 'host' | 'git' | ((filePath: string) => string) = 'host'
+  pathSource: 'host' | 'git' | ((filePath: string) => string | [string, string]) = 'host'
 ): string[][] {
   // Budget belongs to the host that spawns; the overhead measured above belongs to the transport.
   const budget = process.platform === 'win32' ? MAX_COMMAND_LINE_CHARS : POSIX_COMMAND_LINE_BUDGET
@@ -80,14 +80,19 @@ export function bulkPathspecCommands(
         : pathSource === 'git'
           ? `:(literal)${filePath}`
           : literalPathspec(filePath, worktreePath, options)
+    // A path and its exclusion must always reach the same Git invocation.
+    const group = typeof pathspec === 'string' ? [pathspec] : pathspec
     const cost =
-      finishedCommandLineLength([...leadingArgs, pathspec], worktreePath, options) - baseLength
-    if (pathspecs.length > 0 && (pathspecs.length >= BULK_CHUNK_SIZE || length + cost > budget)) {
+      finishedCommandLineLength([...leadingArgs, ...group], worktreePath, options) - baseLength
+    if (
+      pathspecs.length > 0 &&
+      (pathspecs.length + group.length > BULK_CHUNK_SIZE || length + cost > budget)
+    ) {
       commands.push([...leadingArgs, ...pathspecs])
       pathspecs = []
       length = baseLength
     }
-    pathspecs.push(pathspec)
+    pathspecs.push(...group)
     length += cost
   }
   if (pathspecs.length > 0) {

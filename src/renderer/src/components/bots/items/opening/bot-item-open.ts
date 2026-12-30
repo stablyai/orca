@@ -9,6 +9,7 @@ import { withBotThreadOpenNavigation } from '@/lib/agent-session/open/bot-thread
 import { readHostBots } from '@/lib/bot-catalog-snapshot'
 import { readBotGroups } from '@/lib/bot-group-catalog-snapshot'
 import { routeBotOpen, runFromOwnerRouting } from '@/lib/workspace/ownership/route-bot-open'
+import { isSharedBotHost } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { useAppStore } from '@/store'
 import type { Bot } from '../../../../../../shared/bot-types'
@@ -95,7 +96,9 @@ export async function openBotItemNumber(
     'bots.items.owner.show',
     {
       item: String(number),
-      newest: true
+      newest: true,
+      // A teammate's call must name the shared bot; an owner's item may be another bot's.
+      ...(isSharedBotHost(home.bot.hostId) ? { botId: home.bot.id } : {})
     }
   ).catch((error: unknown) =>
     error instanceof RuntimeRpcCallError && error.code === 'not_found' ? null : undefined

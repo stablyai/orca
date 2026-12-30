@@ -167,7 +167,8 @@ describe('the shared agents file a newer Orca wrote', () => {
     applySharedBotMine(
       { store, held: { applyMine: () => {}, settle: (held) => [...held] }, closeLink: () => {} },
       [listed],
-      0
+      0,
+      'bea'
     )
     store.put(newSharedBotHostEntry(listed))
     await store.flushed()

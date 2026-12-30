@@ -248,6 +248,7 @@ export async function sendRequest<TResult>(
           orchestrationRequestId: orchestration?.orchestrationRequestId,
           compatibilityInvocationId: orchestration?.compatibilityInvocationId,
           orchestrationCompatibilityEvidence: orchestration?.orchestrationCompatibilityEvidence,
+          memberCheckChat: orchestration?.memberCheckChat,
           expectedRuntimeSource
         })}\n`
         if (Buffer.byteLength(serialized, 'utf8') > MAX_LOCAL_RUNTIME_RPC_MESSAGE_BYTES) {

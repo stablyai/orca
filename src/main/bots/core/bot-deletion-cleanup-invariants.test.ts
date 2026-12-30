@@ -217,9 +217,9 @@ describe('bot deletion & group cleanup invariants', () => {
       createdAt: 1
     })
     const runtime = {
-      bots: controller,
       deleteFolderWorkspace,
       parts: {
+        bots: { records: controller },
         host: {
           requireStore: () => ctrlStore
         }

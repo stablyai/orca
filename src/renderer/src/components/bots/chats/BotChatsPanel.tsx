@@ -1,6 +1,7 @@
 // A bot page's Chats tab: search (with a person filter on a shared bot) on top, then every chat as one folded row, its workers behind a chevron.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { MessageSquare, Search, X } from 'lucide-react'
+import { Collapse } from '@/components/ui/collapse'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
@@ -32,7 +33,11 @@ import {
 } from '../core/use-bot-usage-limit-stops'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { BotChatTreeWorkerRow } from '../chat-tree/BotChatTreeWorkerRow'
-import { BotChatPaging } from '../chat-tree/BotChatRowControls'
+import {
+  BotChatPaging,
+  CHAT_NOTE as NOTE,
+  ChatsReadNote
+} from '@/components/bots/chat-tree/BotChatRowControls'
 import { useBotOwnChatTree } from '../chat-tree/use-bot-chat-tree'
 import { useBotForWorkspace } from '@/lib/bots/workspaces/bot-workspace'
 import { BotPanelHeader } from '../panel/BotPanelHeader'
@@ -42,16 +47,15 @@ import { useBotPictureSetting } from '../../settings/bots/use-bot-picture-settin
 import { BotChatsSkeleton } from './BotChatsSkeleton'
 import { BotChatsPersonFilter } from './BotChatsPersonFilter'
 import { botPersonPickName, useBotPeoplePick } from '../access/BotPersonPickItems'
+import { useBotPersonFilter } from '../items/list/use-bot-items-filter'
 import {
   botChatPickParam,
   botPersonPick,
-  sameBotPersonPick,
-  type BotChatPersonPick
+  sameBotPersonPick
 } from '../../../../../shared/bots/chats/bot-chat-people'
 
 const useBotChatSearch = createBotChatSearchHook({ useCallback, useEffect, useMemo, useState })
 
-const NOTE = 'px-2 pt-1 text-2xs text-muted-foreground [overflow-wrap:anywhere]'
 const HEADING = 'px-2 pt-2.5 pb-1 text-xs font-medium text-muted-foreground'
 
 /** Activity's header, for a bot whose server is down: it says why the tab's actions are off. */
@@ -61,19 +65,6 @@ function OfflineHeader({ bot }: { bot: Bot }): React.JSX.Element {
   const picture = useBotPictureSetting(bot, (updates) => updateBotReporting(bot, updates))
   return (
     <BotPanelHeader bot={bot} now={{ needsYou, working: now.working }} picture={picture} offline />
-  )
-}
-
-/** Why this bot's chats couldn't be listed. */
-function ChatsReadNote({ retry }: { retry: () => void }): React.JSX.Element {
-  const t = useTranslate()
-  return (
-    <p className={NOTE} role="status">
-      {t('bots.chats.readFailed', "Couldn't read this bot's chats.")}{' '}
-      <Button variant="link" size="inlineText" onClick={retry}>
-        {t('bots.chats.searchRetry', 'Try again')}
-      </Button>
-    </p>
   )
 }
 
@@ -100,7 +91,7 @@ export function BotChatsTab({
   const connecting = useBotHostDown(bot.hostId) === 'connecting'
   // The people the filter offers as this viewer sees them, the viewer first; null when unshared.
   const entries = useBotPeoplePick(bot)
-  const [picked, setPick] = useState<BotChatPersonPick | null>(null)
+  const [picked, setPick] = useBotPersonFilter(`chats:${botRefKey(bot)}`)
   // The viewer's own chats until another pick; a person no longer shared with falls back to it.
   const pick = botPersonPick(entries, picked)
   const own = entries?.[0] !== undefined && sameBotPersonPick(pick, entries[0].pick)
@@ -203,11 +194,11 @@ export function BotChatsTab({
         className="@container flex min-h-0 min-w-0 flex-1 flex-col pt-2.5 outline-none"
       >
         {/* Outside the fieldset, so its settings open offline too and say what's unavailable. */}
-        {offline ? (
+        <Collapse open={offline} className="shrink-0">
           <div className="px-2 pb-2">
             <OfflineHeader bot={bot} />
           </div>
-        ) : null}
+        </Collapse>
         <div className="shrink-0 px-2.5 pb-2">
           <div ref={searchField} className="relative min-w-0">
             <span className="pointer-events-none absolute top-1/2 left-2.5 flex size-3.5 -translate-y-1/2 text-muted-foreground">

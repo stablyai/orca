@@ -115,22 +115,17 @@ async function prepareEphemeralVmRecipeRequest(
         undefined,
         'vm'
       )
-      if (!isCancelled()) {
-        if (approval.decision === 'run') {
-          activeRecipe = {
-            ...activeRecipe,
-            ...(approval.approvedContentHash
-              ? { approvedRecipeHash: approval.approvedContentHash }
-              : {})
-          }
-          useAppStore.getState().updatePendingWorktreeCreation(creationId, {
-            request: { ...request, ephemeralVmRecipe: activeRecipe }
-          })
-          preparedTarget = await runProvision(activeRecipe.approvedRecipeHash)
-        } else {
-          useAppStore.getState().removePendingWorktreeCreation(creationId)
-          return null
+      if (!isCancelled() && approval.decision === 'run') {
+        activeRecipe = {
+          ...activeRecipe,
+          ...(approval.approvedContentHash
+            ? { approvedRecipeHash: approval.approvedContentHash }
+            : {})
         }
+        useAppStore.getState().updatePendingWorktreeCreation(creationId, {
+          request: { ...request, ephemeralVmRecipe: activeRecipe }
+        })
+        preparedTarget = await runProvision(activeRecipe.approvedRecipeHash)
       }
     }
   } finally {

@@ -100,6 +100,7 @@ export function WorktreeLinkedItemsField({
   const remove = (key: string): void => {
     const next = items.filter((item) => getWorkspaceAttachmentKey(item) !== key)
     onItemsChange(next)
+    inputRef.current?.focus({ preventScroll: true })
   }
   const groups = [
     {

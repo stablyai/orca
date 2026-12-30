@@ -71,9 +71,9 @@ export function renderMobileTasksLinearStatusPicker(model: ConnectionPresentatio
                 if (!linearStatusPickerItem) {
                   return
                 }
-                void setLinearStatus(linearStatusPickerItem, state, {
-                  closeDetail: false
-                }).then(() => setLinearStatusPickerItem(null))
+                void setLinearStatus(linearStatusPickerItem, state).then(() =>
+                  setLinearStatusPickerItem(null)
+                )
               }}
             />
           ))

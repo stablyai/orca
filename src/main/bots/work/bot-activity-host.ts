@@ -39,7 +39,10 @@ export type BotActivityHost = {
   bots: () => readonly Bot[]
   externalConversations: (folderWorkspaceId: string) => readonly ExternalConversationLink[]
   /** The workspace's chat tabs. */
-  chatTabs: (workspaceId: string) => Promise<readonly { sessionId: string; title: string }[]>
+  chatTabs: (
+    workspaceId: string,
+    groupId?: string
+  ) => Promise<readonly { sessionId: string; title: string }[]>
   statusRows: () => readonly AgentStatusIpcPayload[]
   /** Each pane's Dispatch, which hook status rows never carry. */
   orchestrationByPaneKey?: () =>
@@ -252,13 +255,14 @@ export async function readBotActivity(
 
 export function runtimeBotActivityHost(runtime: OrcaRuntimeService): BotActivityHost {
   return {
-    bots: () => runtime.bots.list(),
+    bots: () => runtime.parts.bots.records.list(),
     externalConversations: (folderWorkspaceId) =>
       runtime.listFolderWorkspaces().find((folder) => folder.id === folderWorkspaceId)
         ?.externalConversations ?? [],
-    chatTabs: async (workspaceId) => runtime.parts.chats.listChatSessionTabs(workspaceId),
+    chatTabs: async (workspaceId, groupId) =>
+      runtime.parts.chats.listChatSessionTabs(workspaceId, groupId),
     statusRows: () => runtime.parts.host.getAgentStatusSnapshotFn?.() ?? [],
-    orchestrationByPaneKey: () => runtime.agentOrchestrationByPaneKey(),
+    orchestrationByPaneKey: () => runtime.parts.bots.agentOrchestrationByPaneKey(),
     pairedHandedAgents: (bot) => readPairedHandedAgents(runtime, bot),
     agentNamer: () => {
       const name = runtime.parts.mail.orchestrationSenderNames.agentRowNamer()
@@ -284,19 +288,20 @@ export function runtimeBotActivityHost(runtime: OrcaRuntimeService): BotActivity
     // Before the record store opens, the index would keep a base with no chats.
     automationChats: (inputs) =>
       recordedAutomationChatNames(
-        readAgentSessionRecordStore() ? runtime.botChatTreeIndex : null,
+        readAgentSessionRecordStore() ? runtime.parts.bots.botChatTreeIndex : null,
         inputs
       ),
     upNext: (bot) => {
       const now = Date.now()
-      const state = runtime.lookAround.get(bot.id)
+      const state = runtime.parts.bots.lookAround.get(bot.id)
       const selected = selectedSavedAccount(bot.agent)
       const nextAt = lookAroundNextAt(bot, state, now, selected)
       const dueNow = !bot.paused && lookAroundDueAt(bot, state, now, false, selected) !== null
-      return lookAroundUpNext(runtime.lookAround, bot, now, nextAt, dueNow)
+      return lookAroundUpNext(runtime.parts.bots.lookAround, bot, now, nextAt, dueNow)
     },
-    automations: () => runtime.listAutomationsForScope().automations,
-    automationRuns: (automationIds) => runtime.listAutomationRunsByAutomation(automationIds),
+    automations: () => runtime.parts.commands.automations.listForScope().automations,
+    automationRuns: (automationIds) =>
+      runtime.parts.commands.automations.listRunsByAutomation(automationIds),
     recordedWorkers: async (creators) => {
       const created = await orchestrationReader().read(
         runtime.parts.orchestration.getOrchestrationDb(),

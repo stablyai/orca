@@ -36,6 +36,7 @@ import {
   readHasSyncedBot,
   readBotHostIds,
   readBotRoster,
+  readPausedBots,
   readHostBots,
   stampBotHost,
   subscribeToBotChanges
@@ -103,6 +104,8 @@ export function useBots(
   const read = enabled ? active : readNoBots
   return useSyncExternalStore(enabled ? subscribe : subscribeToNothing, read, read)
 }
+
+export const usePausedBots = (): readonly Bot[] => useCatalogRead(readPausedBots)
 
 const readHasAnyBot = (): boolean => readBots().length > 0
 const readFalse = (): boolean => false
@@ -342,7 +345,8 @@ export async function updateBot(target: BotRef, updates: BotUpdateParams['update
     // The list isn't read again while its computer is away, so the refused answer would stay shown.
     const refused = {
       ...(updates.codeWork !== undefined && { codeWork: before?.codeWork }),
-      ...(updates.questions !== undefined && { questions: before?.questions })
+      ...(updates.questions !== undefined && { questions: before?.questions }),
+      ...(updates.paused !== undefined && before && { paused: before.paused })
     }
     publish(
       readHostBots(hostId).map((entry) =>

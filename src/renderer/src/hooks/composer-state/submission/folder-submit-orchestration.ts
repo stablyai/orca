@@ -1,3 +1,4 @@
+import { pickApprovedSetupHashes } from '#shared/worktree/creation/approved-setup-hashes'
 import { resolveQuickCreateLinkedWorkItemPrompt } from '@/lib/work-items/linked-work-item-context'
 import { projectGroupHookOwner } from '../../../../../shared/workspace-setup/hooks/workspace-hook-owner'
 import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
@@ -76,7 +77,7 @@ export function useFolderSubmitOrchestration(
     groups.runtimeTargetSelection
   const { agentPrompt, linkedWorkItem, name, note, taskSourceContext } = groups.sourceContextState
   const { disabledTuiAgents, groupSetup } = groups
-  const { revealSetupChoice, lastAutoNameRef, setCreateError, setCreating } =
+  const { stopForSetupChoice, lastAutoNameRef, setCreateError, setCreating } =
     groups.asyncComposerState
   const { resolvePendingSmartGitHubSubmit } = groups.githubSubmitResolution
   const { folderCreateDisabled } = groups.composerNavigationActions
@@ -143,7 +144,7 @@ export function useFolderSubmitOrchestration(
             groupSetup.decision
           )
           if (setup.requiresExplicitSetupChoice && !groupSetup.decision) {
-            revealSetupChoice()
+            stopForSetupChoice()
             return
           }
           const { confirmWorkspaceSetupDecision } = await loadWorkspaceSetupTrust()
@@ -161,7 +162,10 @@ export function useFolderSubmitOrchestration(
           if (confirmed === 'cancelled') {
             return
           }
-          setupApproval = confirmed
+          setupApproval = {
+            setupDecision: confirmed.setupDecision,
+            ...pickApprovedSetupHashes(confirmed)
+          }
         }
         const { submitFolderWorkspaceCreate } = await loadFolderWorkspaceComposerSubmit()
         if (isSubmissionCancelled()) {
@@ -236,7 +240,7 @@ export function useFolderSubmitOrchestration(
     [
       agentPrompt,
       groupSetup,
-      revealSetupChoice,
+      stopForSetupChoice,
       createFolderWorkspace,
       disabledTuiAgents,
       folderCreateDisabled,

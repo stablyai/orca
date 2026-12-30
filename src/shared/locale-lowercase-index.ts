@@ -31,6 +31,9 @@ export function buildSearchFoldIndex(text: string, trackOffsets = true): LocaleL
 export type FindFoldMode = boolean | 'turkish-i'
 
 export function findFoldedText(text: string, mode: FindFoldMode): string {
+  if (mode === 'turkish-i') {
+    return foldSearchText(text, mode)
+  }
   return buildLocaleLowercaseIndex(text, false, mode).text
 }
 

@@ -134,6 +134,7 @@ function getWorkspaceCleanupCandidateInputSignature(candidate: WorkspaceCleanupC
     reasons: candidate.reasons,
     git: candidate.git,
     lastActivityAt: candidate.lastActivityAt,
+    activityUnreadable: candidate.activityUnreadable,
     createdAt: candidate.createdAt,
     path: candidate.path,
     branch: candidate.branch

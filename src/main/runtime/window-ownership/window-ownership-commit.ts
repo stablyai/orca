@@ -1,7 +1,7 @@
 import {
   settleHeldPtyInput,
   type MainHeldPtyInputSegment
-} from '../../ipc/pty/delivery/pty-window-holder-bridge'
+} from '../terminal/pty/pty-window-holder-bridge'
 import type { WindowClaimMutationResult } from '../../../shared/window-ownership/window-claim-mutations'
 import {
   MAIN_WINDOW_KEY,
@@ -172,7 +172,7 @@ export function commitOwnershipTransferSync(params: {
     !params.forceHolderSync
   ) {
     deliverHeldInputToCurrentOwners(state, ports, params.heldInputByPty, deliveredHeldPtys)
-    state.rememberAppliedClaims(plan.claimByWorkspace, plan.diff)
+    state.rememberAppliedClaims(plan, plan.diff)
     return { ok: true, appliedChanges: [] }
   }
 
@@ -273,7 +273,7 @@ export function commitOwnershipTransferSync(params: {
     state.holderByPty.set(ptyId, to)
     movedPtys.push({ ptyId, fromWindowKey: from })
   }
-  state.rememberAppliedClaims(plan.claimByWorkspace, plan.diff)
+  state.rememberAppliedClaims(plan, plan.diff)
   // Deliver any remaining heldInput for PTYs whose ownership settled on their current owner.
   deliverHeldInputToCurrentOwners(state, ports, params.heldInputByPty, deliveredHeldPtys)
 

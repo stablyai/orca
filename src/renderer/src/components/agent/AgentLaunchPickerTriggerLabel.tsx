@@ -1,4 +1,4 @@
-import type { ReactElement, ReactNode, Ref } from 'react'
+import type { ComponentProps, ReactElement, ReactNode, Ref } from 'react'
 import { ChevronDown, MessageSquare, SquareTerminal, Terminal } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -68,7 +68,7 @@ function OpensInTerminal({ children }: { children: ReactElement }) {
 
 export function AgentLaunchPickerTrigger({
   triggerRef,
-  inline,
+  chip,
   triggerName,
   disabled,
   open,
@@ -79,13 +79,14 @@ export function AgentLaunchPickerTrigger({
   muted,
   surface,
   terminalBadge = false,
+  effortOf,
   isDefault = false,
   onSetDefault,
   onTriggerEnter,
   onTypeahead
 }: {
   triggerRef: Ref<HTMLButtonElement>
-  inline?: boolean | 'chip'
+  chip: boolean
   triggerName: string
   disabled?: boolean
   open: boolean
@@ -101,7 +102,8 @@ export function AgentLaunchPickerTrigger({
   onSetDefault?: () => void
   onTriggerEnter?: () => void
   onTypeahead: (key: string) => void
-}) {
+} & Pick<ComponentProps<typeof NativeChatModelPillLabel>, 'effortOf'>) {
+  const t = useTranslate()
   return (
     <AgentDefaultContextMenu isDefault={isDefault} onSetDefault={onSetDefault}>
       <DropdownMenuTrigger asChild>
@@ -110,12 +112,10 @@ export function AgentLaunchPickerTrigger({
           type="button"
           data-agent-launch-picker-trigger="true"
           // Why: the name carries the shown choice, as screen readers and voice control read it.
-          aria-label={inline === true ? undefined : triggerName}
-          variant={inline === 'chip' ? 'ghost' : 'outline'}
-          size={inline ? 'xs' : 'default'}
-          className={
-            inline === 'chip' ? 'max-w-72' : inline ? 'min-w-0 max-w-full' : 'w-full min-w-0'
-          }
+          aria-label={triggerName}
+          variant={chip ? 'ghost' : 'outline'}
+          size={chip ? 'xs' : 'default'}
+          className={chip ? (terminalBadge ? 'max-w-80' : 'max-w-72') : 'w-full min-w-0'}
           disabled={disabled || !settled}
           onKeyDown={(event) => {
             if (open) {
@@ -133,18 +133,18 @@ export function AgentLaunchPickerTrigger({
             }
           }}
         >
-          {inline === 'chip' ? (
+          {chip ? (
             <NativeChatModelPillLabel
               icon={icon}
               modelLabel={label}
               optionsLabel={detail}
+              effortOf={effortOf}
               badge={
                 terminalBadge ? (
-                  <OpensInTerminal>
-                    <Badge variant="chip" className="ml-0.5">
-                      <Terminal />
-                    </Badge>
-                  </OpensInTerminal>
+                  <Badge variant="chip" className="ml-0.5">
+                    <Terminal />
+                    {agentSurfaceName('terminal', t)}
+                  </Badge>
                 ) : undefined
               }
               compactIcon={
@@ -152,7 +152,9 @@ export function AgentLaunchPickerTrigger({
                   <>
                     {icon}
                     <OpensInTerminal>
-                      <Terminal className="size-3.5 text-chat-foreground" />
+                      <Badge variant="chip">
+                        <Terminal />
+                      </Badge>
                     </OpensInTerminal>
                   </>
                 ) : (
@@ -169,9 +171,7 @@ export function AgentLaunchPickerTrigger({
                 muted={muted}
                 surface={surface}
               />
-              <ChevronDown
-                className={inline ? 'size-3 opacity-60' : 'size-3.5 text-muted-foreground'}
-              />
+              <ChevronDown className="size-3.5 text-muted-foreground" />
             </>
           )}
         </Button>
