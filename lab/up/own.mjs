@@ -21,13 +21,15 @@ import {
   gen
 } from './steps.mjs'
 const { say, sleep, j, need, until, alive } = L,
-  { OLD, PREV, NEW, OUT } = process.env
+  { OLD, PREV, OUT } = process.env
 const OUTPUTS = [
   ['s', 'slow', 'S'],
   ['p', 'paced', 'P'],
   ['h', 'heavy', 'H']
 ]
 export async function ownService(round, kind) {
+  // handold: the same takeover between two published versions, to compare with.
+  const NEW = kind === 'handold' ? PREV : process.env.NEW
   const id = `${round}-${kind}`,
     r = {
       id,
@@ -92,7 +94,7 @@ export async function ownService(round, kind) {
     C.replies = 1
     await say1(o, C, 'second message')
   }
-  const old = { idle326: OLD, idle327: PREV, hand326: OLD, hand327: PREV }[kind]
+  const old = { idle326: OLD, idle327: PREV, hand326: OLD, hand327: PREV, handold: OLD }[kind]
   const hand = kind.startsWith('hand')
   try {
     if (hand) {
@@ -274,7 +276,16 @@ export async function ownService(round, kind) {
       need(!(await o.quit()).forced, 'the app did not quit')
       await sleep(20000)
       n.services = o.daemons()
-      n.leftover = o.leftover()
+      // After a takeover the host that owns the moved shells is still the old service's child, not the new one's.
+      const all = L.procs()
+      const host = all.find((p) => p.pid === all.find((q) => q.pid === T.a.pid)?.ppid)
+      const moved = new Set(/orca-terminal-host/.test(host?.cmd ?? '') ? [host.pid] : [])
+      for (let size = -1; size !== moved.size;) {
+        size = moved.size
+        all.filter((p) => moved.has(p.ppid)).forEach((p) => moved.add(p.pid))
+      }
+      n.host = host && { pid: host.pid, ppid: host.ppid, cmd: host.cmd?.slice(0, 200) }
+      n.leftover = o.leftover().filter((p) => !moved.has(p.pid))
       need(n.services.length === 1 && n.services[0].pid === n.service1.pid, j(n.services))
       need(!n.leftover.length, j(n.leftover))
     })

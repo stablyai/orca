@@ -1,28 +1,58 @@
 {
-  "note": "third trial of the own service sessions, not counted",
+  "note": "the build's own Node service, counted",
   "jobs": [
     {
       "os": "ubuntu-24.04",
-      "rounds": "6900",
-      "kinds": "idle327",
+      "rounds": "6901 6902 6903 6904 6905",
+      "kinds": "fresh",
       "control": ""
     },
     {
       "os": "ubuntu-24.04",
-      "rounds": "6900",
+      "rounds": "6906",
+      "kinds": "idle326 idle327",
+      "control": ""
+    },
+    {
+      "os": "ubuntu-24.04",
+      "rounds": "6907 6908",
+      "kinds": "hand326 hand327 handold",
+      "control": ""
+    },
+    {
+      "os": "ubuntu-24.04",
+      "rounds": "6909",
       "kinds": "hand327",
       "control": ""
     },
     {
       "os": "windows-2025",
-      "rounds": "6900",
-      "kinds": "idle327",
+      "rounds": "6911 6912 6913 6914 6915",
+      "kinds": "fresh",
       "control": ""
     },
     {
       "os": "windows-2025",
-      "rounds": "6900",
+      "rounds": "6916",
+      "kinds": "idle326 idle327",
+      "control": ""
+    },
+    {
+      "os": "windows-2025",
+      "rounds": "6917 6918",
+      "kinds": "hand326 hand327 handold",
+      "control": ""
+    },
+    {
+      "os": "windows-2025",
+      "rounds": "6919",
       "kinds": "hand327",
+      "control": ""
+    },
+    {
+      "os": "macos-15",
+      "rounds": "6921 6922 6923",
+      "kinds": "fresh",
       "control": ""
     }
   ]

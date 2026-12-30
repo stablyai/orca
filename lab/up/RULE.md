@@ -244,3 +244,14 @@ shell ("Live handover completed") where the script expected it to stay. The coun
   old service is kept instead, that is reported with its reason and isn't blocking by itself. Counted: 2 hand326 and 3 hand327 on Linux and on Windows.
 
 Round 6900 tries idle327 and hand327, not counted.
+
+Third trial (52644938597), not counted. idle327 passed every step on both, the old service replaced after about 5 minutes. hand327: this build took over all five live
+terminals on both, no line missing or repeated; two things to settle before counting:
+
+- Leftovers: the script reported orca-terminal-host with the live shells. It holds the moved terminals and is meant to stay. The one host that is the parent of the
+  session's shell, and what runs under it, is now not a leftover; a second host or anything else still is.
+- Windows: the fast terminal had 2,038 kept lines after the takeover, where it has about 5,040 elsewhere (Linux 5,054). Fewer than 4,900 kept lines of the fast terminal, or
+  a first kept line later than the app's opening, is counted for every session. In hand sessions fewer than 4,900 is BLOCKING as lost contents, unless
+  handold does it too: handold (added) is hand from 1.4.326 to 1.4.327, 2 on each system, only to compare with. Its repeats don't count, 1.4.327 lacks the fix.
+
+Counted: Linux fresh 6901 to 6905, idle326 and idle327 6906, hand326, hand327 and handold 6907 and 6908, hand327 6909. Windows the same plus 10. Mac fresh 6921 to 6923.
