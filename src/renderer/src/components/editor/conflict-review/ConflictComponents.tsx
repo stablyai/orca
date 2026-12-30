@@ -15,12 +15,9 @@ import { Collapse, CollapsePresence, HorizontalCollapse } from '@/components/ui/
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/class-names'
 import { EditableMonacoContext } from '../monaco/editable-monaco-context'
-import type { ConflictReviewEntry } from '../../../../../shared/editor/views/editor-tab-view-types'
+import type { ConflictReviewEntry } from '#shared/editor/views/editor-tab-view-types'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
-import type {
-  GitConflictKind,
-  GitStatusEntry
-} from '../../../../../shared/git/status/git-status-types'
+import type { GitConflictKind, GitStatusEntry } from '#shared/git/status/git-status-types'
 import { ConflictReviewFileTree } from './ConflictReviewFileTree'
 import { translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'

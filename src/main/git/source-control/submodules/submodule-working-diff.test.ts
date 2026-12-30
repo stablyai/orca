@@ -193,6 +193,12 @@ it('does not show a deletion for a rename staged only in the child under a stage
   ).toMatchObject({ originalContent: '', modifiedContent: '' })
 })
 
+it("compares with the child's own HEAD, not a moved parent gitlink, when asked", async () => {
+  expect(
+    await getDiff(parent, 'vendor/range.txt', false, true, { stagedInSubmodule: true })
+  ).toMatchObject({ originalContent: 'range B\n', modifiedContent: 'range B\n' })
+})
+
 it('reads the child index separately from a staged parent gitlink for the same path', async () => {
   await git(parent, ['add', 'vendor'])
   await writeFile(join(child, 'range.txt'), 'staged in child\n')

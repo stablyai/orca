@@ -6,8 +6,9 @@ import {
 } from '../browser-team-policy'
 import {
   countProfilePasswordsInWorker,
-  listCookieImportSourceSitesInWorker
+  countCookieImportSourceSitesInWorker
 } from '../cookies/sources/source-sites/browser-cookie-source-sites-client'
+import { selectBrowserProfile } from '../cookies/sources/browser-cookie-detection'
 import { isSafeBrowserProfileDirectory } from '../cookies/sources/browser-cookie-source-profiles'
 import { detectInstalledBrowserByFamily } from '../cookies/sources/installed-browser-detection'
 import { isBrowserExtensionSupportEnabled } from '../extensions/browser-extension-support'
@@ -16,7 +17,7 @@ import {
   findSourceProfileDirectory,
   readExtensionSettingsMap
 } from './browser-extensions-discovery'
-import { readBrowserHistory } from './browser-history-import'
+import { countBrowserHistory } from './browser-history-import'
 
 async function extensionChoices(path: string | null) {
   if (!path || !isBrowserExtensionSupportEnabled() || isTeamBrowserExtensionsBlocked()) {
@@ -46,27 +47,25 @@ export async function previewImportBrowser(
   if (!browser || browser.privacyDenied || !available) {
     return {}
   }
-  const selected = { ...browser, selectedProfile: directory }
+  const selected =
+    browser.selectedProfile === directory
+      ? browser
+      : await selectBrowserProfile(browser, directory, { requireCookies: false })
+  if (!selected) {
+    return {}
+  }
   const path = await findSourceProfileDirectory(selected)
-  const [history, extensions, passwordCount, sites] = await Promise.all([
+  const [historyCount, extensions, passwordCount, siteCount] = await Promise.all([
     available.history
-      ? readBrowserHistory(selected, { rendererId, purpose: 'preview' }).catch(() => null)
-      : null,
+      ? countBrowserHistory(selected, rendererId).catch(() => undefined)
+      : undefined,
     available.extensions ? extensionChoices(path).catch(() => undefined) : undefined,
     available.passwords && path && !isTeamBrowserPasswordImportBlocked()
       ? countProfilePasswordsInWorker(path).catch(() => undefined)
       : undefined,
     available.cookies && !isTeamBrowserCookieImportBlocked()
-      ? listCookieImportSourceSitesInWorker({
-          browserFamily: family,
-          browserProfile: directory
-        }).catch(() => undefined)
+      ? countCookieImportSourceSitesInWorker(selected).catch(() => undefined)
       : undefined
   ])
-  return {
-    historyCount: history?.ok ? history.entries.length : undefined,
-    extensions,
-    passwordCount,
-    siteCount: sites?.ok ? sites.sites.length : undefined
-  }
+  return { historyCount, extensions, passwordCount, siteCount }
 }
