@@ -3,8 +3,8 @@ import { recomputeOn } from '@/lib/recompute-on'
 import type {
   ClientHostedBrowserRow,
   ClientHostedBrowserRowsEvent
-} from '../../../../../shared/browser/client-hosting/client-hosted-browser-rows'
-import { createListenerSet } from '../../../../../shared/collections/listener-set'
+} from '#shared/browser/client-hosting/client-hosted-browser-rows'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 /** Host UI placeholders for pages rendered on paired clients own no page. Keep derived module state outside persisted tab/browser stores or restart/runtime projection would resurrect them as host-local tabs. */
 

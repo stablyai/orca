@@ -1,11 +1,11 @@
 import type {
   BundledSkillPlan,
   BundledSkillPlanEntry
-} from '../../../../../shared/skills/bundled/bundled-skill-plan'
+} from '#shared/skills/bundled/bundled-skill-plan'
 import {
   holdsCurrentBundledSkillCopy,
   isBundledSkillAutoUpdateOp
-} from '../../../../../shared/skills/bundled/bundled-skill-summary'
+} from '#shared/skills/bundled/bundled-skill-summary'
 import { notifyInstalledAgentSkillsChanged } from '@/hooks/skills/discovery/installed-agent-skill-discovery'
 import {
   bundledSkillTargetKey,

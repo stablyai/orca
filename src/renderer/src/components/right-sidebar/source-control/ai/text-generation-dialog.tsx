@@ -11,11 +11,11 @@ import {
 import {
   resolveSourceControlAiForOperation,
   type ResolvedSourceControlAiGenerationParams
-} from '../../../../../../shared/source-control/ai/source-control-ai-operation-resolution'
-import type { SourceControlTextActionId } from '../../../../../../shared/source-control/ai/recipes/source-control-ai-actions'
+} from '#shared/source-control/ai/source-control-ai-operation-resolution'
+import type { SourceControlTextActionId } from '#shared/source-control/ai/recipes/source-control-ai-actions'
 import type { SourceControlRenderSettings } from '../listing/use-worktree-context'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
-import type { SourceControlAiWriteTarget } from '../../../../../../shared/source-control/ai/settings/source-control-ai-recipe-save'
+import type { Repo } from '#shared/repository/repo-types'
+import type { SourceControlAiWriteTarget } from '#shared/source-control/ai/settings/source-control-ai-recipe-save'
 import { sourceControlTextGenerationDefaultsMatchTarget } from './text-generation-defaults'
 import {
   SourceControlTextGenerationDialogForm,

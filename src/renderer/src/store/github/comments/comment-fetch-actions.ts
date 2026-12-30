@@ -1,6 +1,6 @@
 import type { AppStoreGet, AppStoreSet } from '../../types'
 import type { GitHubSlice } from '../github-slice-contract'
-import type { PRComment } from '../../../../../shared/github/comments/comment-types'
+import type { PRComment } from '#shared/github/comments/comment-types'
 import { callRuntimeRpc } from '../../../runtime/rpc/calls/runtime-rpc-call'
 import { prCommentsCacheSuffix, sourceScopedRepoCacheKey } from '../cache/cache-identity'
 import { isFresh, withBoundedCacheEntry } from '../cache/cache-policy'
@@ -12,7 +12,7 @@ import {
   type PRCommentReactionChange
 } from '../requests/request-coordination'
 import { mergePRCommentIntoList } from './pr-comment-cache'
-import { keepKnownReviewThreads } from '../../../../../shared/github/comments/keep-known-review-threads'
+import { keepKnownReviewThreads } from '#shared/github/comments/keep-known-review-threads'
 import { setReactionOnSubject } from '@/lib/source-control/review/comments/pr-comment-reactions'
 import { findRepoForGitHubOwner } from '../repositories/repository-routing'
 import { hostedReviewOwnerIpcArgs } from '../../slices/hosted-review/hosted-review-cache-state'
@@ -22,7 +22,7 @@ import {
   getGitHubWorkItemRequestContext
 } from '../work-items/work-item-routing'
 
-import { isWslDistroNotRunningRefusal } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
+import { isWslDistroNotRunningRefusal } from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 export const createCommentFetchActions = (
   set: AppStoreSet,
   get: AppStoreGet

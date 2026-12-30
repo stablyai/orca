@@ -1,0 +1,33 @@
+{
+  "manifestVersion": 2,
+  "publisher": "example",
+  "execution": "trusted-worker",
+  "id": "slack-try",
+  "name": "Slack (plugin)",
+  "version": "0.1.0",
+  "engines": { "orca": ">=1.4.325" },
+  "main": "main.ts",
+  "contributes": {
+    "chatApps": [
+      {
+        "id": "slack",
+        "name": "Slack (plugin)",
+        "chatApi": "trial-2",
+        "fields": [
+          {
+            "key": "bot",
+            "title": "Bot token",
+            "description": "Your app › OAuth & Permissions, begins with xoxb-",
+            "secret": true
+          },
+          {
+            "key": "app",
+            "title": "App token",
+            "description": "Your app › Basic Information, begins with xapp-",
+            "secret": true
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,4 +1,4 @@
-import { isRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
+import { isRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
 import { useEffect } from 'react'
 import type { PtyTransport } from '../pty-transport-types'

@@ -130,9 +130,11 @@ export function usageLimitCutContinuable(
   const record = host.store.getRecord(id)
   return (
     cut.chain < USAGE_LIMIT_CONTINUE_CHAIN_LIMIT &&
-    (selected || host.usageLimitAutoContinue?.isEnabled() === true) &&
+    (selected || host.usageLimitAutoContinue?.isEnabled(record?.provider) === true) &&
     host.ephemeralSession?.(id) !== true &&
     record !== null &&
+    // Imported turns have no local owner. Only a new limit here can restart a moved chat.
+    !(cut.fence === 0 && 'movedFrom' in record) &&
     !cutPredatesProviderSwitch(record, cut) &&
     record.location.executionHostId === host.store.hostId &&
     !usageLimitAsleep(host.usageLimitAutoContinue, record) &&
@@ -270,7 +272,7 @@ export function readUsageLimitCutDispositionForController(
       turnItemId,
       continuable:
         cut !== null &&
-        deps.host.usageLimitAutoContinue?.isEnabled() === true &&
+        deps.host.usageLimitAutoContinue?.isEnabled(record?.provider) === true &&
         deps.host.ephemeralSession?.(id) !== true &&
         holds.schedulable(id, cut, deps.now()) &&
         record?.location.executionHostId === deps.host.store.hostId &&

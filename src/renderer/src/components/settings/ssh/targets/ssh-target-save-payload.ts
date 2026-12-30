@@ -1,7 +1,7 @@
 import type {
   SshTargetCreateInput,
   SshTargetUpdateInput
-} from '../../../../../../shared/remote-runtime/ssh/ssh-types'
+} from '#shared/remote-runtime/ssh/ssh-types'
 import {
   parseSshHostInput,
   getDefaultSshTargetLabel,

@@ -66,7 +66,7 @@ const SENT_AT_KEYDOWN: PreparedPress = { tap: async () => false, hold: () => {} 
  * opening the full keys above it.
  * `sheet`: the scrolling row inside ⋯ on the phone, without its own ⋯.
  */
-export type TerminalAccessoryKeysVariant = 'row' | 'phoneBar' | 'sheet'
+type TerminalAccessoryKeysVariant = 'row' | 'phoneBar' | 'sheet'
 
 export type MobileSessionAccessoryKeysController = Pick<
   MobileSessionGroups,

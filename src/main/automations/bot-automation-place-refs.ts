@@ -4,14 +4,11 @@ import {
   isCloudEventTrigger,
   type AutomationCloudEventTrigger,
   type AutomationEventTrigger
-} from '../../shared/automation-event-triggers'
-import { withTriggerNames } from '../../shared/automation-trigger-filters'
-import { assertWorkflowRepoRef, needsWorkflows } from '../../shared/automation-github-triggers'
-import type { AutomationBotResultsTo } from '../../shared/automation-bot-target'
-import type {
-  Automation,
-  AutomationUpdateInput
-} from '../../shared/automations/automation-definition'
+} from '#shared/automation-event-triggers'
+import { withTriggerNames } from '#shared/automation-trigger-filters'
+import { assertWorkflowRepoRef, needsWorkflows } from '#shared/automation-github-triggers'
+import type { AutomationBotResultsTo } from '#shared/automation-bot-target'
+import type { Automation, AutomationUpdateInput } from '#shared/automations/automation-definition'
 import {
   isRefOf,
   LEGACY_PLACE_WORDS,
@@ -19,7 +16,7 @@ import {
   legacyPlaceOf,
   legacyResultPlaceOf,
   legacySubjectOf
-} from '../../shared/connector-place-names'
+} from '#shared/connector-place-names'
 import {
   ConnectorRefNotFoundError,
   type ConnectorRefResolver,

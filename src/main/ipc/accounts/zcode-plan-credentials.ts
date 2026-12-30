@@ -1,5 +1,4 @@
-import { ipcMain } from 'electron'
-import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
+import type { IpcHandleRegistrar } from '../lazy-ipc-group'
 import {
   clearZcodePlanApiKeyCredential,
   getZcodePlanCredentialsStatus,
@@ -9,7 +8,7 @@ import type { RateLimitService } from '../../rate-limits/service/rate-limit-serv
 
 export function registerZcodePlanCredentialsHandlers(
   rateLimits: RateLimitService | null,
-  ipc: IpcHandleRegistrar = ipcMain
+  ipc: IpcHandleRegistrar
 ): void {
   ipc.handle('zcodePlanCredentials:getStatus', () => getZcodePlanCredentialsStatus())
   ipc.handle('zcodePlanCredentials:saveApiKey', (_event, key: unknown) =>

@@ -1,4 +1,4 @@
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { runtimeEnvironmentPairingId } from '../../hosts/teammate-views/teammate-view-environment'
 import { runtimeEnvironmentPairingChangedError } from './runtime-environment-pairing-refresh'
 import {

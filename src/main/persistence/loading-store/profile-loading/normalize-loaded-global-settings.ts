@@ -1,3 +1,4 @@
+import { normalizeSwitchingByProvider } from '#shared/settings/automatic-account-switching'
 import { normalizeAgentDefaultSurface } from '../../../../shared/native-chat/settings/native-chat-providers'
 import { normalizeUsageLimitAutoContinueDefaultOn } from '../../../../shared/native-chat/settings/native-chat-usage-limit-auto-continue'
 import { normalizeNativeChatAppearanceSettings } from '../../../../shared/native-chat/settings/native-chat-appearance-settings'
@@ -231,6 +232,9 @@ export function normalizeLoadedGlobalSettings(
       seedDefaults: true
     }),
     allowedUncHosts: normalizeAllowedUncHosts(parsed.settings?.allowedUncHosts),
+    automaticAccountSwitchingByProvider: normalizeSwitchingByProvider(
+      parsed.settings?.automaticAccountSwitchingByProvider
+    ),
     pausedAccounts: normalizePausedAccounts(parsed.settings?.pausedAccounts, {
       claude: parsed.settings?.claudeManagedAccounts,
       codex: parsed.settings?.codexManagedAccounts

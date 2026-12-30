@@ -2,7 +2,7 @@ import {
   createNormalizedPathInsideOrEqualMatcher,
   isPosixAbsolutePath,
   normalizeRuntimePathForComparison
-} from '../../../../../../shared/file-access/cross-platform-path'
+} from '#shared/file-access/cross-platform-path'
 import type { TreeNode } from '@/lib/files/explorer/file-explorer-types'
 
 // Tree rows share the listing's spelling; POSIX siblings can differ only in Unicode form.

@@ -3,7 +3,7 @@ import type { WorkerDockGlyph as Glyph } from './worker-dock-card-order'
 import type {
   WorkflowRunAgentState,
   WorkflowRunPhaseState
-} from '../../../../../../../shared/agent-status/presentation/workflow-run-view'
+} from '#shared/agent-status/presentation/workflow-run-view'
 
 export const WORKFLOW_GLYPH: Record<WorkflowRunPhaseState | WorkflowRunAgentState, Glyph> = {
   failed: 'failed',

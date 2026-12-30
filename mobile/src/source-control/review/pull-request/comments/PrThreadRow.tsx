@@ -40,7 +40,7 @@ import { prCommentPreview, type PrCommentPreview } from './pr-comment-preview'
 
 export { prCommentAuthorName, prCommentLocation }
 
-export type PRCommentRepoSlug = { owner: string; repo: string; host?: string }
+type PRCommentRepoSlug = { owner: string; repo: string; host?: string }
 
 // Stable hook callbacks, so a row re-renders only when its own thread changes.
 export type PrThreadActions = {
@@ -66,7 +66,7 @@ export type PrAskToFix = { label: string; onPress: () => void; busy: boolean; di
 export const PR_COMMENT_AVATAR = 32
 export const PR_COMMENT_INDENT = PR_COMMENT_AVATAR + spacing.md
 /** Where a comment's text starts on the page, and where the hairline under it starts. */
-export const PR_COMMENT_TEXT_INSET = LIST_ROW_PADDING + PR_COMMENT_INDENT
+const PR_COMMENT_TEXT_INSET = LIST_ROW_PADDING + PR_COMMENT_INDENT
 /** A touch target's real size; small controls reach it with negative margins, as pages ignore hitSlop. */
 export const PR_TOUCH_TARGET = 44
 const MORE_ICON = 18
@@ -347,7 +347,7 @@ export function PrCommentFileLink({
   )
 }
 
-export function severityColor(severity: PrCommentSeverity, colors: MobilePalette): string {
+function severityColor(severity: PrCommentSeverity, colors: MobilePalette): string {
   return severity === 'critical'
     ? colors.statusRed
     : severity === 'major'
