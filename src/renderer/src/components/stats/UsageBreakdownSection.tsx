@@ -66,8 +66,8 @@ export function UsageBreakdownSection({
           {topValue ?? t('auto.components.stats.UsageBreakdownSection.7765a4c3e1', 'n/a')}
         </p>
       </div>
-      <div className="space-y-3">
-        {rows.slice(0, 5).map((row) => (
+      <div className="scrollbar-sleek scrollbar-sleek-persistent max-h-96 space-y-3 overflow-y-auto">
+        {rows.map((row) => (
           <div key={row.key} className="space-y-1">
             <div className="flex items-center justify-between gap-3 text-sm">
               <span className="min-w-0 break-words text-foreground">{row.label}</span>
