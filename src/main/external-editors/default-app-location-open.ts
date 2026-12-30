@@ -4,9 +4,9 @@ import { posix } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { readMacosBundleId } from '../macos-permissions/macos-tcc-reset'
 import { openPathWithSystemDefault } from '../system-default-open-path'
-import { formatFileLinkLocation } from '../../shared/file-links/file-link-location'
-import { isPositiveSafeInteger } from '../../shared/validation/positive-safe-integer'
-import type { RuntimeFileOpenPosition } from '../../shared/file-access/runtime-editor-file-open'
+import { formatFileLinkLocation } from '#shared/file-links/file-link-location'
+import { isPositiveSafeInteger } from '#shared/validation/positive-safe-integer'
+import type { RuntimeFileOpenPosition } from '#shared/file-access/runtime-editor-file-open'
 
 // Bundles whose app accepts `--goto path:line:column` on its command line.
 const GOTO_CAPABLE_MAC_APPS = new Set([

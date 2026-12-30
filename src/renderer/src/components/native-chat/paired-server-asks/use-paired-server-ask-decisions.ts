@@ -2,9 +2,9 @@ import { toast } from 'sonner'
 import { botHostTarget } from '@/lib/bot-hosts'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { useNativeChatViewState } from '../pane/ownership/native-chat-view-memory'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import type { PairedServerAskCard } from '../../../../../shared/rpc-contract/paired-server-asks-params'
-import { errorMessage } from '../../../../../shared/errors/error-message'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { PairedServerAskCard } from '#shared/rpc-contract/paired-server-asks-params'
+import { errorMessage } from '#shared/errors/error-message'
 import { pairedServerAskEntryKey } from './sender-chat-paired-server-asks'
 
 /** A server's prompt answers once, allow or not_now; an older host's card once, always or deny. */

@@ -1,5 +1,5 @@
 import type { JiraSlice } from './jira-slice-contract'
-import type { JiraIssue } from '../../../../../shared/jira/jira-types'
+import type { JiraIssue } from '#shared/jira/jira-types'
 import { getJiraReadIdentity } from './jira-read-coordination'
 import type { AppStoreSet } from '../../types'
 

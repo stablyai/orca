@@ -58,7 +58,7 @@ import {
 import {
   canonicalPluginPanelIcon,
   type PluginPanelIconName
-} from '../../../../shared/plugins/contributions/plugin-panel-contribution'
+} from '#shared/plugins/contributions/plugin-panel-contribution'
 
 // Why a closed map: names are Orca's (one vocabulary for manifests and components), and
 // lucide's full `icons` table would defeat tree-shaking.

@@ -1,6 +1,6 @@
 export type MarkdownFenceRanges = readonly (readonly [number, number])[]
 
-export type MarkdownFenceTracker = {
+type MarkdownFenceTracker = {
   readonly insideFence: boolean
   // Returns true when the line was consumed as a fence delimiter.
   consume: (line: string) => boolean
