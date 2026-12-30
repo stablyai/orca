@@ -1,0 +1,48 @@
+diff --git a/src/main/persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-failures.ts b/src/main/persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-failures.ts
+index 5a8fe7686b5..fc13c111533 100644
+--- a/src/main/persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-failures.ts
++++ b/src/main/persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-failures.ts
+@@ -11,12 +11,12 @@ import { WSL_MOVE_TERMINALS_STARTED_DETAIL } from '#shared/wsl-move/wsl-move-dri
+ import { withWslMoveOrchestratorState } from './wsl-move-orchestrator-record-state'
+ 
+ /** Delay after failed attempt n; the attempt after the last delay parks if it fails. */
+-export const WSL_MOVE_ORCHESTRATOR_BACKOFF_MS = [30 * 60_000, 6 * 60 * 60_000] as const
++export const WSL_MOVE_ORCHESTRATOR_BACKOFF_MS = [45_000, 90_000] as const
+ /** A first pause that failed and was undone is often a passing clash with something just opened. */
+-export const WSL_MOVE_ORCHESTRATOR_FIRST_UNDONE_RETRY_MS = 2 * 60_000
++export const WSL_MOVE_ORCHESTRATOR_FIRST_UNDONE_RETRY_MS = 45_000
+ export const WSL_MOVE_ORCHESTRATOR_MAX_ATTEMPTS = WSL_MOVE_ORCHESTRATOR_BACKOFF_MS.length + 1
+ /** Delay once the attempts are spent, when something merely changed meanwhile. */
+-export const WSL_MOVE_ORCHESTRATOR_DAILY_RETRY_MS = 24 * 60 * 60_000
++export const WSL_MOVE_ORCHESTRATOR_DAILY_RETRY_MS = 4 * 60_000
+ /** Delay after the nth failure in a row that paused nothing; the last repeats, never parks. */
+ export const WSL_MOVE_ORCHESTRATOR_UNPAUSED_RETRY_MS = [
+   5 * 60_000,
+diff --git a/src/main/persistence/moving-wsl-projects/wsl-move-driver.ts b/src/main/persistence/moving-wsl-projects/wsl-move-driver.ts
+index e94a1c00e78..5e070dbee5f 100644
+--- a/src/main/persistence/moving-wsl-projects/wsl-move-driver.ts
++++ b/src/main/persistence/moving-wsl-projects/wsl-move-driver.ts
+@@ -10,6 +10,7 @@
+  * Sleep runs before the export because the journal binds the manifest at `prepared` and never
+  * rebinds it: a manifest taken before Sleep would carry scrollback Sleep then rewrites.
+  */
++import { existsSync, rmSync, writeFileSync } from 'node:fs'
+ import { wslMoveErrorCode } from '#shared/wsl-move/wsl-move-error-code'
+ import type { WslMoveRequest, WslMoveResult } from '#shared/wsl-move/wsl-move-driver-types'
+ import {
+@@ -255,6 +256,15 @@ async function moveQuiesced(
+       throw new WslMoveStop('wsl_move_cancelled')
+     }
+   }
++  // QA ONLY: holds the pause while the file exists, at most two minutes.
++  const qaHold = process.env.ORCA_QA_MOVE_PAUSE_FILE
++  if (qaHold && existsSync(qaHold)) {
++    writeFileSync(`${qaHold}.paused`, String(Date.now()))
++    for (let i = 0; i < 480 && existsSync(qaHold); i++) {
++      await new Promise((resolve) => setTimeout(resolve, 250))
++    }
++    rmSync(`${qaHold}.paused`, { force: true })
++  }
+   // Until the fence, a paused tab could be opened, print more and be paused again.
+   await slept.rereadChanged()
+   if (slept.problems.length > 0) {
