@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import { z } from 'zod'
-import { GoogleToolError, type GoogleApi } from './google-api-client'
+import { GoogleToolError, type GoogleApi } from '../google-api-client'
 import { replaceInDoc } from './google-docs'
 
 const ReplaceBatchSchema = z.object({
