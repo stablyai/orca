@@ -38,8 +38,8 @@ export function closedThreads(
 ): ClosedThread[] {
   return records
     .flatMap((record): ClosedThread[] => {
-      const { choice, closed, workspace, chat, provider, agent } = record
-      const summary = closed && summaryOf(workspace)
+      const { choice, last, workspace, chat, provider, agent } = record
+      const summary = last && summaryOf(workspace)
       if (!summary || !listsThreads(summary) || !canReopen(record) || isOpen(record)) {
         return []
       }
@@ -48,7 +48,7 @@ export function closedThreads(
         state,
         returnedAt = 0,
         ...back
-      } = returnFields(snooze, choice, Math.max(closed.at, closed.turn ?? 0), now)
+      } = returnFields(snooze, choice, Math.max(last.at, last.turn ?? 0), now)
       const doneAt = state ? undefined : closedThreadDoneAt(record, now, returnedAt)
       return [
         {
@@ -62,7 +62,7 @@ export function closedThreads(
           agent,
           ...(chat ? { chatSessionId: chat } : { providerSessionId: provider }),
           title: titleOf(record),
-          at: closed.at,
+          at: last.at,
           ...(summary.linkedPR
             ? { pullRequest: { number: summary.linkedPR.number, state: summary.linkedPR.state } }
             : {})

@@ -4,7 +4,7 @@ import { chatPaneKeySessionId } from '#shared/agent-session/view/chat-pane-addre
 import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import {
   choiceHolds,
-  closedLook,
+  lastLook,
   findThreadRecord,
   threadKey,
   threadTurn,
@@ -105,7 +105,7 @@ export function openThreadState(
     ? store.snoozeState(thread, newsYetToStand ? undefined : facts, now)
     : undefined
   const turn = threadTurn(status)
-  const { at, title } = closedLook(record, status) ?? {}
+  const { at, title } = lastLook(record, status) ?? {}
   const past = at === undefined ? {} : { at, title }
   // Done ends a snooze and its Woke mark, so either still there came later.
   if (
