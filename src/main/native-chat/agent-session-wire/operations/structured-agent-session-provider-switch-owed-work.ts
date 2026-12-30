@@ -65,12 +65,12 @@ async function readHeldModels(
     if (!record || run?.kind !== 'relayed' || run.rootExited || run.outcomeLost) {
       return []
     }
-    const { refusedModels = [] } = await journal.reads.outgrownChild({
+    const { refusedModels: saved = [] } = await journal.reads.outgrownChild({
       fence: run.fence + 1,
-      launchFence: run.launchFence ?? run.fence
+      launchFence: run.launchFence ?? run.fence,
+      readSavedRefusals: true
     })
-    const gone = refusedModels.length === 0 || (await providerRelayRunLiveness(record)) === 'gone'
-    return gone ? [] : refusedModels
+    return saved.length && (await providerRelayRunLiveness(record)) === 'gone' ? [] : saved
   }
   const launchFence = agentSessionRunLaunchFence(record, child.fence)
   const starting = child.phase === 'starting'
@@ -81,8 +81,8 @@ async function readHeldModels(
     structuredAgentSessionChildOwesWakeUp(undefined, context.readChildWork(sessionId)) ||
     (launchFence < child.fence && !child.refusedModels)
   ) {
-    const facts = await journal.reads.outgrownChild({ fence: child.fence, launchFence })
-    noteRefusedModels(child, facts.refusedModels)
+    const read = { fence: child.fence, launchFence, readSavedRefusals: !child.refusedModels }
+    noteRefusedModels(child, (await journal.reads.outgrownChild(read)).refusedModels)
   }
   const refused = child.refusedModels ?? []
   const work = retainedStructuredAgentSessionWork(context, sessionId)
