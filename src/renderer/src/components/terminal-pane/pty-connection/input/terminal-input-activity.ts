@@ -76,7 +76,9 @@ export function installTerminalInputActivity(session: TerminalInputActivitySessi
       }
       // Enter alone sends the prompt; after a backslash it only starts a new line.
       const sendsPrompt = data === '\r' && !escapesEnter
-      escapesEnter = data.endsWith('\\')
+      if (!isTerminalPointerReportOnly(data)) {
+        escapesEnter = data.replace('\x1b[201~', '').endsWith('\\')
+      }
       // Why: publishing synchronously made the key wait on every store subscriber before reaching the PTY.
       queueMicrotask(() => {
         if (session.disposed) {
@@ -87,7 +89,8 @@ export function installTerminalInputActivity(session: TerminalInputActivitySessi
           return
         }
         session.recordRealUserTerminalInput()
-        if (sendsPrompt) {
+        // A dropped connection refuses the key, so the draft is still there.
+        if (sendsPrompt && session.transport.isConnected()) {
           markLastTerminalInputUntyped(
             session.deps.tabId,
             session.pane.leafId,
