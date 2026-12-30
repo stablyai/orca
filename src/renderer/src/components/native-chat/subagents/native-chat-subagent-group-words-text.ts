@@ -6,9 +6,9 @@ import {
   NATIVE_CHAT_SUBAGENT_GROUP_COPY as COPY,
   type NativeChatSubagentGroupCopyId,
   type NativeChatSubagentGroupSay
-} from '../../../../../shared/native-chat/transcript/subagents/native-chat-subagent-group-header'
-import type { CopyValues } from '../../../../../shared/i18n/counted-copy-english'
-import type { NativeChatSubagentState } from '../../../../../shared/native-chat/native-chat-types'
+} from '#shared/native-chat/transcript/subagents/native-chat-subagent-group-header'
+import type { CopyValues } from '#shared/i18n/counted-copy-english'
+import type { NativeChatSubagentState } from '#shared/native-chat/native-chat-types'
 
 function pieces(
   t: Translate

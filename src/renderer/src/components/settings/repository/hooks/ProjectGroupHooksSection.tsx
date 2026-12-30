@@ -2,24 +2,24 @@ import { useEffect, useRef, useState } from 'react'
 import { Layers } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
-import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
-import type { GroupHookCheckResult } from '../../../../../../shared/project/groups/project-group-hooks'
+import type { ProjectGroup } from '#shared/project/groups/project-group-types'
+import type { GroupHookCheckResult } from '#shared/project/groups/project-group-hooks'
 import type {
   HookSettingsChange,
   RepoHookSettings
 } from '#shared/workspace-setup/orca-yaml-hook-types'
 import { projectGroupMatchesOwnerHost } from '@/store/project-groups/project-group-owner-routing'
-import { projectGroupHookOwner } from '../../../../../../shared/workspace-setup/hooks/workspace-hook-owner'
+import { projectGroupHookOwner } from '#shared/workspace-setup/hooks/workspace-hook-owner'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   PROJECT_GROUP_FOLDER_SETUP_RUNTIME_CAPABILITY,
   PROJECT_GROUP_FOLDER_ARCHIVE_RUNTIME_CAPABILITY
-} from '../../../../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
-import { getFolderSourceRepos } from '../../../../../../shared/folder-workspaces/folder-workspace-source-repos'
-import { projectGroupSetupExample } from '../../../../../../shared/project/groups/project-group-setup-example'
+} from '#shared/remote-runtime/protocol/worktree-runtime-capabilities'
+import { getFolderSourceRepos } from '#shared/folder-workspaces/folder-workspace-source-repos'
+import { projectGroupSetupExample } from '#shared/project/groups/project-group-setup-example'
 import { useFolderSetupSupport } from '@/lib/workspace/creation/setup/folder-setup-support'
 import { checkRuntimeGroupHooks } from '@/runtime/repo-hooks/runtime-hooks-client'
 import { applyMultiRepoProjectUpgradeResult } from '@/lib/workspace/project-group-upgrade'

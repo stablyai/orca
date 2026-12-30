@@ -1,8 +1,8 @@
 import { useEffect, useRef } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { isGitRepoKind } from '../../../../../shared/repository/repo-kind'
-import type { Repo } from '../../../../../shared/repository/repo-types'
-import { getRepoHostIdentity } from '../../../../../shared/repository/repo-host-identity'
+import { isGitRepoKind } from '#shared/repository/repo-kind'
+import type { Repo } from '#shared/repository/repo-types'
+import { getRepoHostIdentity } from '#shared/repository/repo-host-identity'
 import { MAX_SETUP_PROMPT_INSPECTION_CACHE_ENTRIES } from './setup-script-prompt-inspection-cache'
 import type { SetupScriptPromptState } from './setup-script-prompt-render-state'
 
