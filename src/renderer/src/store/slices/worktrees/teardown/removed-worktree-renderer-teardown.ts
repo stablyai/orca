@@ -1,7 +1,8 @@
 import { collectPtyIdsForTab } from '../../../terminals/retirement/terminal-tab-retirement'
 import { retireRemovedWorktreeTerminalNotices } from '../../../terminals/retirement/terminal-notice-removal'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
-import type { WorktreeCatalogVersion } from '#shared/worktree/catalog/catalog-version'
+import type { RemoveWorktreeResult } from '#shared/worktree/create-types'
+import { needsVmForCommitRecovery } from '#shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-workspace-owner'
 import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import { appliedWorktreeCatalogVersionPatch } from '../listing/worktree-catalog-version-state'
 import {
@@ -38,19 +39,22 @@ export async function tearDownRemovedWorktreeRendererState(args: {
   checkoutReplaced: () => boolean
   canFinish: () => boolean
   paired?: PairedWorkspaceVmCleanup
-  /** The catalog the host's removal produced, when the host stamps it. */
-  catalogVersion?: WorktreeCatalogVersion
+  removalResult: RemoveWorktreeResult | undefined
   confirmedDiscards?: ConfirmedUnsavedDiscards
 }): Promise<void> {
   const { set, get, worktreeId, hostId, requiredExecutionHostId, beforeRemoval } = args
-  const cleanupVm = (scope = requiredExecutionHostId) =>
-    cleanupEphemeralVmRuntimesForDeleted({
+  const cleanupVm = (scope = requiredExecutionHostId) => {
+    if (needsVmForCommitRecovery(args.removalResult)) {
+      return Promise.resolve({ destroyedSshTargetIds: [] })
+    }
+    return cleanupEphemeralVmRuntimesForDeleted({
       deletedWorkspace: { workspaceId: worktreeId, desktopWorktrees: get().allWorktrees },
       paired: args.paired,
       ...(scope
         ? { hostScopedWorkspaces: [{ workspaceId: worktreeId, executionHostId: scope }] }
         : { workspaceIds: [worktreeId] })
     })
+  }
   const current = () => args.paired?.pairingRevision() !== null && !args.checkoutReplaced()
   const canClearWorkspace = () => current() && !args.preserveTwin()
   const finishDetached = async () => {
@@ -65,8 +69,8 @@ export async function tearDownRemovedWorktreeRendererState(args: {
     return finishDetached()
   }
   // Record removal version before await so earlier listings cannot restore its row.
-  if (hostId && args.catalogVersion) {
-    const catalogVersion = args.catalogVersion
+  const catalogVersion = args.removalResult?.catalogVersion
+  if (hostId && catalogVersion) {
     set((s) =>
       appliedWorktreeCatalogVersionPatch(
         s,

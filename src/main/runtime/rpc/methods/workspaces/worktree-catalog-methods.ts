@@ -1,6 +1,10 @@
 import { getExplicitWorktreeIdSelector } from '../../../workspaces/catalog/runtime-worktree-selection'
 import { splitWorktreeId } from '#shared/worktree/id'
-import { getLocalWorktreeCatalogVersion } from '../../../../workspaces/catalog/local-worktree-scan-generation'
+import { vmCommitsOnRemotes } from '../../../../ephemeral-vm/vm-commit-reachability'
+import {
+  getLocalWorktreeCatalogVersion,
+  getWorktreeScanMutationRevision
+} from '../../../../workspaces/catalog/local-worktree-scan-generation'
 import { defineMethod, type RpcContext } from '../../core'
 import type { CallerStopRemovalOutcome } from '../../../workspaces/removal/reply-before-caller-stop'
 import { BoundedMap } from '#shared/collections/bounded-map'
@@ -187,8 +191,11 @@ export const WORKTREE_CATALOG_METHODS = [
     params: WorktreeListParams,
     handler: async (params, context) => {
       const pendingAtScan = snapshotPendingWorktreeRemovals()
-      return projectWorktreeListRemovals(
-        await context.runtime.parts.catalog.listManagedWorktrees(
+      const cleanupRepoId = params.vmCleanupFor && splitWorktreeId(params.vmCleanupFor)?.repoId
+      const before = cleanupRepoId && getWorktreeScanMutationRevision()
+      const catalog = context.runtime.parts.catalog
+      const result = projectWorktreeListRemovals(
+        await catalog.listManagedWorktrees(
           params.repo,
           params.limit,
           supportsWorktreeVisibilitySourceDefaults(context)
@@ -196,6 +203,21 @@ export const WORKTREE_CATALOG_METHODS = [
         context,
         pendingAtScan
       )
+      if (
+        cleanupRepoId &&
+        !params.repo &&
+        params.limit === undefined &&
+        context.callerScope?.kind !== 'bot-share' &&
+        !result.truncated &&
+        result.worktrees.length === 1 &&
+        result.worktrees[0].isMainWorktree &&
+        result.worktrees[0].repoId === cleanupRepoId &&
+        (await vmCommitsOnRemotes(catalog.listRepos(), cleanupRepoId)) &&
+        before === getWorktreeScanMutationRevision()
+      ) {
+        return { ...result, vmCommitsOnRemotes: true as const }
+      }
+      return result
     }
   }),
   defineMethod({

@@ -7,7 +7,8 @@ import {
 } from '#shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store'
 import {
   findEphemeralVmWorkspaceOwner,
-  isProvisionedRootRuntime
+  isProvisionedRootRuntime,
+  needsVmForCommitRecovery
 } from '#shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-workspace-owner'
 import type { EphemeralVmRuntimeRecord } from '#shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
 import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
@@ -204,6 +205,9 @@ export async function removeRecipeWorkspace(
         )
       }
       checkoutResult = { ...removed, removed: true }
+      if (needsVmForCommitRecovery(checkoutResult)) {
+        return { ...checkoutResult, removed: true, host: { runtimeId: runtime.id, state: 'kept' } }
+      }
     }
     // Other workspaces on the same environment keep it alive; no answer is not proof it's empty.
     const remaining = await listRemainingVmWorkspaceIds(

@@ -302,7 +302,7 @@ export function createCompleteWorktreeRemoval(
       checkoutReplaced,
       canFinish,
       paired: original?.vmCleanup,
-      catalogVersion: removalResult?.catalogVersion,
+      removalResult,
       confirmedDiscards: options?.confirmedDiscards
     })
     if (!samePairing() && get().deleteStateByWorktreeId[deleteStateKey] === deleteMark) {

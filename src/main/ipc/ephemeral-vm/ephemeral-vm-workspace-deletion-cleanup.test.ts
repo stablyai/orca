@@ -20,6 +20,8 @@ import {
 import { encodePairingOffer } from '#shared/remote-runtime/pairing/pairing'
 import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { removeTempDirs } from '#shared/testing/remove-temp-dirs.test-support'
+import { vmCommitsOnRemotes } from '../../ephemeral-vm/vm-commit-reachability'
+import { git } from '../../git/worktrees/catalog/core-worktree-repo.test-fixture'
 import { Store } from '../../persistence/loading-store/store'
 import {
   closeTestStores,
@@ -95,12 +97,13 @@ function seedVm(
   })
 }
 
-function vmLists(ids: string[], truncated = false): void {
+function vmLists(ids: string[], { truncated = false, commitsOnRemotes = true } = {}): void {
   environment.list.mockResolvedValueOnce({
     id: '1',
     ok: true,
     result: {
       truncated,
+      ...(commitsOnRemotes && { vmCommitsOnRemotes: true }),
       worktrees: [{ id: 'repo::/workspace', isMainWorktree: true }, ...ids.map((id) => ({ id }))]
     },
     _meta: { runtimeId: 'env' }
@@ -122,6 +125,32 @@ it('destroys a VM only when its last workspace is deleted, whichever created it'
   expect(await cleanup({ workspaceId: A })).toEqual({ destroyed: false, owner: B })
   vmLists([])
   expect(await cleanup({ workspaceId: B })).toMatchObject({ destroyed: true })
+})
+
+it('keeps the VM until a branch left by an earlier deletion is on a remote', async () => {
+  seedVm()
+  const repo = makeRepo({ id: 'repo', path: root })
+  const checkout = join(root, 'topic')
+  git(root, ['init', '-q'])
+  git(root, ['commit', '--allow-empty', '-m', 'base'])
+  git(root, ['update-ref', 'refs/remotes/origin/main', 'HEAD'])
+  git(root, ['worktree', 'add', '-q', '-b', 'topic', checkout])
+  git(checkout, ['commit', '--allow-empty', '-m', 'local only'])
+  git(root, ['worktree', 'remove', checkout])
+  vmLists([B])
+  expect(await cleanup({ workspaceId: A })).toEqual({ destroyed: false, owner: B })
+
+  const deleteLast = async () => {
+    vmLists([], { commitsOnRemotes: await vmCommitsOnRemotes([repo], repo.id) })
+    return cleanup({ workspaceId: B })
+  }
+  expect(await deleteLast()).toMatchObject({ destroyed: false })
+  // A tag can be the sole holder of a detached commit after worktree removal.
+  git(root, ['tag', 'saved', 'topic'])
+  git(root, ['update-ref', 'refs/heads/topic', 'HEAD'])
+  expect(await deleteLast()).toMatchObject({ destroyed: false })
+  git(root, ['update-ref', 'refs/remotes/origin/topic', 'refs/tags/saved'])
+  expect(await deleteLast()).toMatchObject({ destroyed: true })
 })
 
 it('asks the managed server of a VM recorded only by its SSH target', async () => {
@@ -150,7 +179,10 @@ it('asks the managed server of a VM recorded only by its SSH target', async () =
   environment.list.mockImplementationOnce(async (_root, selector) => ({
     id: '1',
     ok: true,
-    result: { worktrees: [] },
+    result: {
+      worktrees: [{ id: 'repo::/workspace', isMainWorktree: true }],
+      vmCommitsOnRemotes: true
+    },
     _meta: { runtimeId: (await resolveEnvironment(environment.userDataPath, selector)).id }
   }))
   expect(await cleanup({ workspaceId: A })).toMatchObject({ destroyed: true })
@@ -171,7 +203,11 @@ it.each([
     list: () => environment.list.mockRejectedValueOnce(new Error('unreachable')),
     pairingRevision: 1
   },
-  { cause: 'lists them incompletely', list: () => vmLists([], true), pairingRevision: 1 },
+  {
+    cause: 'lists them incompletely',
+    list: () => vmLists([], { truncated: true }),
+    pairingRevision: 1
+  },
   { cause: 'was paired again', list: () => vmLists([]), pairingRevision: null }
 ])('keeps a VM that $cause when no other workspace is known', async ({ list, pairingRevision }) => {
   seedVm()

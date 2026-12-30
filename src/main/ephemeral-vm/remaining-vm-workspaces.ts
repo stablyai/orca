@@ -19,6 +19,7 @@ const Worktrees = lazyZodSchema(() =>
   z
     .object({
       truncated: z.boolean().optional(),
+      vmCommitsOnRemotes: z.literal(true).optional(),
       worktrees: z.array(
         z
           .object({
@@ -38,7 +39,7 @@ export async function listRemainingVmWorkspaceIds(
   environmentId: string,
   deletedWorkspaceId: string
 ): Promise<string[] | undefined> {
-  const listed = await call(environmentId, 'worktree.list', {})
+  const listed = await call(environmentId, 'worktree.list', { vmCleanupFor: deletedWorkspaceId })
   const parsed = listed.ok ? Worktrees.safeParse(listed.result).data : undefined
   if (!parsed) {
     return undefined
@@ -51,7 +52,10 @@ export async function listRemainingVmWorkspaceIds(
         worktree.id !== deletedWorkspaceId
     )
     .map((worktree) => worktree.id)
-  return remaining.length === 0 && parsed.truncated === true ? undefined : remaining
+  if (!remaining.length && (parsed.truncated || !parsed.vmCommitsOnRemotes)) {
+    return undefined
+  }
+  return remaining
 }
 
 /** The VM to keep and its next owner if known, or undefined once its own list proves it empty. */
