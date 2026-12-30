@@ -1,6 +1,8 @@
+import type { WorkerFollowUpReceipt } from '#shared/orchestration/workers/orchestration-worker-start-result'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
+import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
-import type { OrchestrationPartyIdentity } from '../../../../../../shared/orchestration/mailbox/orchestration-party-identity'
+import type { OrchestrationPartyIdentity } from '#shared/orchestration/mailbox/orchestration-party-identity'
 import {
   assertDispatchMailboxDeliverable,
   resolveRunBoundDispatchRecipient,
@@ -16,7 +18,7 @@ import {
 import { passHeldWorkerMail } from './settled-worker-follow-through'
 
 export type ResolvedDispatchSendTarget =
-  | { kind: 'started'; receipt: Record<string, unknown> }
+  | { kind: 'started'; receipt: WorkerFollowUpReceipt }
   | { kind: 'deliver'; dispatchId: string }
 
 /** Resolves a local `dispatch:<id>` send: starts a follow-up for a finished worker, or returns the
@@ -27,7 +29,7 @@ export function resolveLocalDispatchSendTarget(args: {
   db: OrchestrationDb
   addressedDispatchId: string
   from: string
-  params: { subject: string; body?: string; forQuestion?: string }
+  params: { subject: string; body?: string; payload?: string; forQuestion?: string }
   forItem: string | undefined
   /** The worker was working on `forItem` when checked: still working, it takes this as plain mail. */
   alreadyOnItem: boolean
@@ -64,13 +66,17 @@ export function resolveDeliverableLocalDispatch(
   dispatchId: string,
   sender: OrchestrationPartyIdentity,
   explicitRunId?: string
-): { to: string; runId?: string; warnings: SendRecipientWarning[] } {
+): { to: string; runId: string; warnings: SendRecipientWarning[] } {
+  const dispatch = db.dispatches.getDispatchContextById(dispatchId)
+  if (!dispatch) {
+    throw new OrchestrationError('dispatch_not_found', `Dispatch ${dispatchId} was not found.`)
+  }
   assertDispatchMailboxDeliverable(runtime, db, dispatchId)
   const runBound = resolveRunBoundDispatchRecipient(runtime, db, dispatchId, explicitRunId)
   const warnings = pendingAskWarnings(db, dispatchId, sender)
   return runBound
     ? { to: runBound.to, runId: runBound.runId, warnings: [runBound.warning, ...warnings] }
-    : { to: `dispatch:${dispatchId}`, warnings }
+    : { to: `dispatch:${dispatchId}`, runId: dispatch.run_id, warnings }
 }
 
 /** `send` never answers a question, so its success receipt must not read as an answer. */
@@ -79,11 +85,11 @@ function pendingAskWarnings(
   dispatchId: string,
   sender: OrchestrationPartyIdentity
 ): SendRecipientWarning[] {
-  const questionIds = db.listPendingQuestionIdsForDispatch(dispatchId)
+  const questionIds = db.questions.listPendingQuestionIdsForDispatch(dispatchId)
   // A helper reporting to its creator cannot answer the creator's question.
   if (
     questionIds.length === 0 ||
-    db.getActiveDispatchForIdentity(sender.address, sender.paneKey ?? undefined)
+    db.dispatchLookup.getActiveDispatchForIdentity(sender.address, sender.paneKey ?? undefined)
       ?.creator_dispatch_id === dispatchId
   ) {
     return []

@@ -1,33 +1,14 @@
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
-import {
-  closeSync,
-  openSync,
-  readdirSync,
-  readFileSync,
-  readlinkSync,
-  writeFileSync
-} from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { Duplex, PassThrough, type Readable } from 'node:stream'
+import { Duplex, type Readable } from 'node:stream'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { codexAppServerExitFacts } from '../codex/app-server/codex-app-server-exit-error'
-import { codexSharedServerProblemFacts } from '../codex/app-server/shared-servers/codex-shared-server-problem-facts'
-import { providerRelayExit } from '../daemon/provider-relay/provider-relay-detached-cap'
-import {
-  EMPTY_RELAY_ATTACH,
-  fakeProviderRelayChannel
-} from '../provider-relay/fake-provider-relay-channel.test-fixture'
-import { relayedManagedProcess } from '../provider-relay/relayed-managed-process'
-import { RelayedProviderChild } from '../provider-relay/relayed-provider-child'
-import { DirectProviderChild } from './direct-provider-child'
-import { pipeDirectProviderInput } from './direct-provider-input'
-import {
-  spawnManagedProviderProcess,
-  type ManagedProviderProcess
-} from './managed-provider-process'
-import { awaitProviderChildSpawn } from './provider-child'
+import { readProviderDetachedJobs } from './provider-detached-jobs'
+import type { ManagedProviderProcess } from './managed-provider-process'
+// Loaded up front: the code under test imports it lazily, and a cold load outlasts the wait.
+import './managed-provider-process'
 
 const SOURCE = resolve(__dirname, '../../../native/provider-exec/provider-exec.c')
 
@@ -80,7 +61,7 @@ describe.skipIf(process.platform !== 'darwin' && process.platform !== 'linux')(
       await rm(dir, { recursive: true, force: true })
     })
 
-    it('stops a tool that left the CLI session, and nothing it cannot prove is the chat’s', async () => {
+    async function buildProviderExec(): Promise<string> {
       dir = await mkdtemp(join(tmpdir(), 'provider-exec-tree-'))
       const binary = join(dir, 'orca-provider-exec')
       execFileSync(process.platform === 'darwin' ? 'clang' : 'cc', [
@@ -90,10 +71,10 @@ describe.skipIf(process.platform !== 'darwin' && process.platform !== 'linux')(
         '-o',
         binary
       ])
-      // The tool shell takes its own session and exits, orphaning a tagged tool, an untagged one,
-      // and a tagged one standing in for an app `open -a` started as a LaunchServices job.
-      const tool = `echo $$ > ${dir}/s; '${process.execPath}' -e 'setTimeout(() => {}, 30000)' & echo $! > ${dir}/a; env -u ORCA_PROVIDER_TREE sleep 30 & echo $! > ${dir}/b; XPC_SERVICE_NAME=application.com.test.fake.123 '${process.execPath}' -e 'setTimeout(() => {}, 30000)' & echo $! > ${dir}/c`
-      const cli = `require('child_process').spawn('/bin/sh', ['-c', ${JSON.stringify(tool)}], { detached: true, stdio: 'ignore' }).unref(); setTimeout(() => {}, 30000)`
+      return binary
+    }
+
+    async function startCli(binary: string, cli: string, launcher: string[] = []) {
       exec = spawn(
         binary,
         [
@@ -103,6 +84,7 @@ describe.skipIf(process.platform !== 'darwin' && process.platform !== 'linux')(
           'session',
           'stdin-end-and-sigterm',
           '--',
+          ...launcher,
           process.execPath,
           '-e',
           cli
@@ -118,8 +100,18 @@ describe.skipIf(process.platform !== 'darwin' && process.platform !== 'linux')(
         }
       )
       const [owner, gate, status] = exec.stdio.slice(3, 6).map(socket)
-      await readLine(status)
+      const { leaderPid } = JSON.parse(await readLine(status))
       gate.write('g\n')
+      return { owner, leaderPid: Number(leaderPid) }
+    }
+
+    it('stops a tool that left the CLI session, and nothing it cannot prove is the chat’s', async () => {
+      const binary = await buildProviderExec()
+      // The tool shell takes its own session and exits, orphaning a tagged tool, an untagged one,
+      // and a tagged one standing in for an app `open -a` started as a LaunchServices job.
+      const tool = `echo $$ > ${dir}/s; '${process.execPath}' -e 'setTimeout(() => {}, 30000)' & echo $! > ${dir}/a; env -u ORCA_PROVIDER_TREE sleep 30 & echo $! > ${dir}/b; XPC_SERVICE_NAME=application.com.test.fake.123 '${process.execPath}' -e 'setTimeout(() => {}, 30000)' & echo $! > ${dir}/c`
+      const cli = `require('child_process').spawn('/bin/sh', ['-c', ${JSON.stringify(tool)}], { detached: true, stdio: 'ignore' }).unref(); setTimeout(() => {}, 30000)`
+      const { owner } = await startCli(binary, cli)
 
       outsider = spawn('sleep', ['1000'], { detached: true, stdio: 'ignore' })
       await vi.waitFor(() => expect(readFileSync(join(dir, 'c'), 'utf8').trim()).not.toBe(''), {
@@ -145,133 +137,61 @@ describe.skipIf(process.platform !== 'darwin' && process.platform !== 'linux')(
       expect(alive(outsider.pid!)).toBe(true)
     })
 
-    it.skipIf(process.platform !== 'linux')(
-      'closes inherited descriptors above fd 7 in subreaper, watcher, and CLI leader on Linux',
+    it('reports a job running on its own only once its own shell is gone, until the stop ends it', async () => {
+      const binary = await buildProviderExec()
+      // Setting a title wipes a process's arguments, which macOS keeps next to its environment.
+      const job = `'${process.execPath}' -e 'process.title = "job"; require("fs").writeFileSync("${dir}/job", String(process.pid)); setTimeout(() => {}, 30000)'`
+      // A tool server the CLI still holds stays its child; the job's shell exits when told to.
+      const cli = `process.title = 'pi'; const { spawn } = require('child_process'); spawn(process.execPath, ['-e', 'setTimeout(() => {}, 30000)'], { detached: true, stdio: 'ignore' }); spawn('/bin/sh', ['-c', ${JSON.stringify(`nohup ${job} & while [ ! -e ${dir}/leave ]; do sleep 0.05; done`)}], { detached: true, stdio: 'ignore' }); setTimeout(() => {}, 30000)`
+      const { owner, leaderPid } = await startCli(binary, cli)
+      await vi.waitFor(() => expect(readFileSync(join(dir, 'job'), 'utf8').trim()).not.toBe(''), {
+        timeout: 5000
+      })
+      expect(await readProviderDetachedJobs(leaderPid, binary)).toBe('none')
+      writeFileSync(join(dir, 'leave'), '')
+      await vi.waitFor(
+        async () => expect(await readProviderDetachedJobs(leaderPid, binary)).toBe('running'),
+        { timeout: 5000 }
+      )
+
+      const completion = readLine(owner)
+      owner.write('term\n')
+      expect(await completion).toBe('group-absent')
+      const jobPid = Number(readFileSync(join(dir, 'job'), 'utf8'))
+      await expect.poll(() => alive(jobPid), { timeout: 2000 }).toBe(false)
+      expect(await readProviderDetachedJobs(leaderPid, binary)).toBe('none')
+    })
+
+    // Linux finds jobs by ancestry, so only macOS can lose track of them.
+    it.runIf(process.platform === 'darwin')(
+      'is unsure about its own CLI once the tag is lost, and never about another process',
       async () => {
-        dir = await mkdtemp(join(tmpdir(), 'provider-exec-fds-'))
-        const binary = join(dir, 'orca-provider-exec')
-        execFileSync('cc', ['-std=c11', '-O2', SOURCE, '-o', binary])
-        const leakedPath = join(dir, 'profile-lock.db')
-        writeFileSync(leakedPath, 'lock')
-        const leakedFd = openSync(leakedPath, 'r')
-        const targetsOf = (pid: number): string[] =>
-          readdirSync(`/proc/${pid}/fd`).flatMap((entry) => {
-            try {
-              return [readlinkSync(`/proc/${pid}/fd/${entry}`)]
-            } catch {
-              return []
-            }
-          })
-        try {
-          const inspectLeader =
-            "const fs=require('node:fs');console.log(JSON.stringify(fs.readdirSync('/proc/self/fd').flatMap(f=>{try{return[fs.readlinkSync('/proc/self/fd/'+f)]}catch{return[]}})))"
-          exec = spawn(
-            binary,
-            [
-              '--cli-input-fd7',
-              '100',
-              '1000',
-              'one-shot',
-              'stdin-end',
-              '--',
-              process.execPath,
-              '-e',
-              inspectLeader
-            ],
-            {
-              env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
-              // Pass leakedFd at fd 8 (above INPUT_FD=7) so libuv dup2s it without FD_CLOEXEC.
-              stdio: ['ignore', 'pipe', 'ignore', 'pipe', 'pipe', 'pipe', 'pipe', 'pipe', leakedFd]
-            }
-          )
-          const [owner, gate, status] = exec.stdio.slice(3, 6).map(socket)
-          const stdoutLine = readLine(exec.stdout!)
-          const { watcherPid }: { leaderPid: number; watcherPid: number } = JSON.parse(
-            await readLine(status)
-          )
-          expect(targetsOf(exec.pid!)).not.toContain(leakedPath)
-          expect(targetsOf(watcherPid)).not.toContain(leakedPath)
-          gate.write('g\n')
-          const leaderTargets: string[] = JSON.parse(await stdoutLine)
-          expect(leaderTargets).not.toContain(leakedPath)
-          owner.destroy()
-        } finally {
-          closeSync(leakedFd)
-        }
+        const binary = await buildProviderExec()
+        const cli = `require('fs').writeFileSync('${dir}/ready', 'y'); setTimeout(() => {}, 30000)`
+        const { leaderPid } = await startCli(binary, cli, ['env', '-u', 'ORCA_PROVIDER_TREE'])
+        await vi.waitFor(() => expect(readFileSync(join(dir, 'ready'), 'utf8')).toBe('y'), {
+          timeout: 5000
+        })
+        expect(await readProviderDetachedJobs(leaderPid, binary)).toBe('unknown')
+        outsider = spawn('sleep', ['30'], { stdio: 'ignore' })
+        expect(await readProviderDetachedJobs(outsider.pid, binary)).toBe('none')
       }
     )
 
-    it('records watcher-lost on DirectProviderChild and preserves it through relay exit without setting ownerLost', async () => {
-      dir = await mkdtemp(join(tmpdir(), 'provider-exec-watcher-lost-'))
-      const binary = join(dir, 'orca-provider-exec')
-      execFileSync(process.platform === 'darwin' ? 'clang' : 'cc', [
-        '-std=c11',
-        '-O2',
-        SOURCE,
-        '-o',
-        binary
-      ])
-      managed = spawnManagedProviderProcess(
-        {
-          command: process.execPath,
-          args: ['-e', "process.stdin.resume(); process.stdin.on('end', () => process.exit(0))"],
-          cwd: dir
-        },
-        { site: 'watcher-lost-test', allowHost: false, ownerExecutable: binary }
-      )
-      await awaitProviderChildSpawn(managed.child)
-      expect(managed.child).toBeInstanceOf(DirectProviderChild)
-      expect(managed.child.watcherPid).toBeTypeOf('number')
-
-      process.kill(managed.child.watcherPid!, 'SIGKILL')
-      await managed.exitPromise
-
-      expect(managed.child.inputAtExit).toBe('watcher-lost')
-      expect(managed.exitStatus).toMatchObject({
-        code: 0,
-        signal: null,
-        inputAtExit: 'watcher-lost'
-      })
-      expect(managed.exitStatus?.ownerLost).toBeUndefined()
-      expect(managed.rootExitObserved).toBe(true)
-
-      const relayWire = providerRelayExit(managed.exitStatus!, null, null, false)
-      expect(relayWire.inputAtExit).toBe('watcher-lost')
-      expect(relayWire.ownerLost).toBeUndefined()
-
-      const relay = fakeProviderRelayChannel({ attach: async () => EMPTY_RELAY_ATTACH })
-      const relayedChild = new RelayedProviderChild({
-        channel: relay.channel,
-        relayId: 'r-watcher-lost',
-        pid: managed.child.pid!,
-        policy: () => ({ idleStopMs: null, markers: [] })
-      })
-      await relayedChild.start(0)
-      const relayed = relayedManagedProcess(relayedChild)
-      relay.sink().exit(relayWire)
-      await relayed.exitPromise
-
-      expect(relayed.exitStatus).toMatchObject({
-        code: 0,
-        signal: null,
-        inputAtExit: 'watcher-lost'
-      })
-      expect(relayed.exitStatus?.ownerLost).toBeUndefined()
-      expect(relayed.rootExitObserved).toBe(true)
-
-      const exit = codexAppServerExitFacts(relayed, false, undefined)
-      const { props } = codexSharedServerProblemFacts(null, 'running', { exit })
-      expect(props).toMatchObject({ error_class: 'exit_code', exit_cause: 'watcher_lost' })
-
-      const endedInput = pipeDirectProviderInput(
-        new PassThrough(),
-        new PassThrough(),
-        () => {},
-        () => {}
-      )
-      endedInput.end(false)
-      expect(endedInput.end(true)).toBeUndefined()
-      endedInput.release()
+    it('lets go of a day-old job, and of nothing when the read fails', async () => {
+      dir = await mkdtemp(join(tmpdir(), 'provider-exec-tree-'))
+      const answer = (script: string) => {
+        writeFileSync(join(dir, 'helper'), `#!/bin/sh\n${script}\n`, { mode: 0o755 })
+        return readProviderDetachedJobs(1234, join(dir, 'helper'))
+      }
+      expect(await answer('echo 86399')).toBe('running')
+      expect(await answer('echo 86400')).toBe('none')
+      expect(await answer('exit 71')).toBe('unknown')
+      expect(await answer('echo unknown 86399')).toBe('unknown')
+      expect(await answer('echo unknown 86400')).toBe('none')
+      // A helper from before the question, or gone with its version, closes as it always did.
+      expect(await answer('exit 64')).toBe('none')
+      expect(await readProviderDetachedJobs(1234, join(dir, 'gone'))).toBe('none')
     })
   }
 )

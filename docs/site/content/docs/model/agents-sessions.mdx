@@ -29,14 +29,14 @@ State is detected from the terminal's OSC title sequence and agent hooks, which 
 
 The Agent Dashboard is an experiment that is no longer offered to new users. If you already turned it on, Orca shows an **Agent Dashboard** entry in the left sidebar: a kanban of agents across worktrees. Its switch stays under **Settings → Experimental → Agent Dashboard** while it is on. If you turn it off, the switch is gone the next time you open Settings.
 
-You can assign a keyboard shortcut to **Toggle Agent Dashboard** under [Settings → Shortcuts](/docs/settings#shortcuts). It has no default binding, and works while a terminal, editor, or browser tab has focus.
+You can assign a keyboard shortcut to **Toggle agent dashboard** under [Settings → Keyboard shortcuts](/docs/settings#shortcuts). It has no default binding, and works while a terminal, editor, or browser tab has focus.
 
 ### Columns
 
 - **Needs You** — waiting on a permission or question
 - **Working** — actively running
 - **Done** — finished sessions you may still want to review
-- **Idle** — quiet agents that have not reported completion for about 30 minutes. **Hidden by default** on the board; enable **Show idle agents** from the dashboard **board settings** control (gear) on the in-window or pop-out surface — not from global Experimental settings. In-window and pop-out stay in sync.
+- **Idle** — quiet agents that have not reported completion for about 30 minutes. **Hidden by default** on the board; enable **Show idle agents** from the dashboard **Board settings** control (gear) on the in-window or pop-out surface — not from global Experimental settings. In-window and pop-out stay in sync.
 
 Dashboard cards show a host badge for SSH workspaces and paired [Remote Orca Servers](/docs/remote-servers). Hover or focus the badge to see the saved host name, such as **SSH host · devbox** or **Remote Orca host · build-host**. Local workspaces do not show a host badge.
 
@@ -67,7 +67,7 @@ Worktree cards still inline agent rows with the same glyphs when the experimenta
 
 By default, Orca launches supported CLIs with their permission-bypass flag — `--dangerously-skip-permissions` for Claude, `--dangerously-bypass-approvals-and-sandbox` for Codex, `--yolo` for Gemini, and the equivalent for each other agent in the picker — so routine tool calls do not stall background work. A worktree is an isolated git checkout, not a security sandbox: the agent still shares your user's file and network access.
 
-To switch all uncustomized agent launches between **Manual**, **Auto** (where supported), and **Yolo**, open **Settings → Agents → Agent Permissions**. To override a single agent instead, expand its row under **Settings → Agents** and edit its **Command** or **Arguments** — Orca keeps your override across future launches, and **Reset** restores the shipped default. See [Supported agents → Permissions default](/docs/agents/supported#permissions-default).
+To switch all uncustomized agent launches between **Ask for approval**, **Approve for me** (where supported), and **Full access**, open **Settings → Agents → Permissions**. To override a single agent instead, expand its row under **Settings → Agents** and edit its **Command** or **Arguments** — Orca keeps your override across future launches, and **Reset** restores the shipped default. See [Supported agents → Permissions default](/docs/agents/supported#permissions-default).
 
 ## Restart chip
 

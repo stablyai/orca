@@ -11,23 +11,20 @@ import { normalizeWorkspaceLineageByChildKey } from '../../applying-settings/ui-
 import { dropInferredParentsOverFolderParents } from '../workspace-lineage/folder-parent-lineage-persistence'
 import { normalizeCrossStoreLineageByChildKey } from '../../../../shared/worktree/lineage/cross-store-lineage-records'
 import { partitionPersistedBots } from '../../../../shared/bot-types'
-import { splitBotsByOlderBuildSupport } from '../../../../shared/bots/bot-older-build-support'
 import {
   moveRecordSharesToStore,
   sharesLiveInStore,
   withoutRecordShareFields
-} from '../../../../shared/bots/bot-share-store'
-import {
-  markImmutableBotSnapshot,
-  orderBotsBySavedOrder
-} from '../../../../shared/bots/bot-lookup-index'
+} from '../../../../shared/bots/sharing/bot-share-store'
+import { orderBotsBySavedOrder } from '../../../../shared/bots/core/bot-lookup-index'
+import { splitLoadedBots } from './split-loaded-bots'
 import { withBotAutomationAgents } from '../../../bots/automations/bot-automation-agent-sync'
 import {
   normalizeSshRemotePtyLease,
   normalizeSshTarget
 } from '../../leasing-ssh-ptys/ssh-normalization'
 import { migrateExistingHostsRemoteCliControl } from '../../leasing-ssh-ptys/ssh-remote-cli-control-migration'
-import { migrateBitbucketSshProjectIds } from './bitbucket-ssh-project-id-migration'
+import { migrateLegacyRemoteProjectIds } from './bitbucket-ssh-project-id-migration'
 import { migrateExistingReposAgentWorkspaceTrust } from '../../tracking-repos/agent-workspace-trust-existing-repos-migration'
 import {
   normalizeLegacyPaneKeyAliasEntries,
@@ -67,7 +64,8 @@ export function normalizeLoadedProfileState(
   const previousUnreadable = Array.isArray(parsed.botsUnreadable) ? parsed.botsUnreadable : []
   const savedBots = [
     ...(Array.isArray(parsed.bots) ? parsed.bots : []),
-    ...(Array.isArray(parsed.botsNewerAgents) ? parsed.botsNewerAgents : [])
+    ...(Array.isArray(parsed.botsNewerAgents) ? parsed.botsNewerAgents : []),
+    ...(Array.isArray(parsed.botsOverLimits) ? parsed.botsOverLimits : [])
   ]
   const partitioned = partitionPersistedBots(savedBots, previousUnreadable)
   const { bots: validBots, shareRecords } = partitioned
@@ -79,7 +77,10 @@ export function normalizeLoadedProfileState(
     markNeedsSave()
   }
   const normalizedBots =
-    parsed.bots === undefined && parsed.botsNewerAgents === undefined && !previousUnreadable.length
+    parsed.bots === undefined &&
+    parsed.botsNewerAgents === undefined &&
+    parsed.botsOverLimits === undefined &&
+    !previousUnreadable.length
       ? undefined
       : validBots
   // Shares an earlier preview kept on records move to the share store; the move is saved with the
@@ -94,21 +95,7 @@ export function normalizeLoadedProfileState(
       ? orderBotsBySavedOrder(normalizedBots, parsedBotOrder)
       : normalizedBots
   )?.map((bot) => (sharesLiveInStore(botShares, bot.id) ? withoutRecordShareFields(bot) : bot))
-  const { readable: bots, newer: botsNewerAgents } = allBots
-    ? splitBotsByOlderBuildSupport(allBots)
-    : { readable: undefined, newer: [] }
-  if (bots) {
-    markImmutableBotSnapshot(bots)
-  }
-  const hasStaleNewerBotState =
-    botsNewerAgents.length === 0 &&
-    (parsed.botsNewerAgents !== undefined || parsed.botOrder !== undefined)
-  if (
-    hasStaleNewerBotState ||
-    (botsNewerAgents.length > 0 && parsed.bots?.length !== bots?.length)
-  ) {
-    markNeedsSave()
-  }
+  const savedBotLists = splitLoadedBots(parsed, allBots, parsedBotOrder, markNeedsSave)
   if (allBots !== undefined && parsed.botsPermissionDefaultMigrated !== true) {
     // Old bots were created with Ask; later explicit Ask overrides must survive reloads.
     for (const bot of allBots) {
@@ -153,6 +140,7 @@ export function normalizeLoadedProfileState(
 
   const {
     botsNewerAgents: _parsedBotsNewerAgents,
+    botsOverLimits: _parsedBotsOverLimits,
     botsUnreadable: _parsedBotsUnreadable,
     botOrder: _parsedBotOrder,
     botShares: _parsedBotShares,
@@ -233,20 +221,7 @@ export function normalizeLoadedProfileState(
     automationRuns: normalizeLoadedAutomationRuns(parsed, markNeedsSave),
     ...(botShares !== undefined ? { botShares } : {}),
     ...(unreadable.length > 0 ? { botsUnreadable: unreadable } : {}),
-    ...(bots === undefined
-      ? {}
-      : {
-          bots,
-          botsPermissionDefaultMigrated: true as const,
-          ...(botsNewerAgents.length > 0
-            ? {
-                botsNewerAgents: markImmutableBotSnapshot(botsNewerAgents),
-                botOrder: markImmutableBotSnapshot(
-                  parsedBotOrder ?? (allBots ?? []).map((bot) => bot.id)
-                )
-              }
-            : {})
-        }),
+    ...savedBotLists,
     orcadMigrationImportReceipts: normalizeOrcadMigrationImportReceipts(
       parsed.orcadMigrationImportReceipts
     ),
@@ -262,7 +237,7 @@ export function normalizeLoadedProfileState(
   if (recordWslDriveLegacyGitProjects(state, parsed.settings)) {
     markNeedsSave()
   }
-  if (migrateBitbucketSshProjectIds(state)) {
+  if (migrateLegacyRemoteProjectIds(state)) {
     markNeedsSave()
   }
   return state

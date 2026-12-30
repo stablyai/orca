@@ -41,6 +41,8 @@ export function buildShortcutDefinitionCatalog(
     floatingWorkspaceShortcutsActive: boolean
     /** Fail-open like the setting: only a profile stamped as new drops the board row. */
     workspaceBoardAvailable?: boolean
+    /** Their rows stay listed, but a switched-off action's chord is no conflict to show. */
+    unavailableActionIds?: readonly KeybindingActionId[]
   },
   t: Translate = translate
 ): ShortcutDefinitionCatalog {
@@ -74,11 +76,12 @@ export function buildShortcutDefinitionCatalog(
     options.platform,
     options.keybindings,
     {
-      ignoredActionIds: ignoredConflictActionIds,
+      ignoredActionIds: [...ignoredConflictActionIds, ...(options.unavailableActionIds ?? [])],
       // Plugin defaults can conflict with the static registry before any user customization.
       relevantActionIds: pluginDefinitions.map((definition) => definition.id),
       // Warn when main intercepts a custom chord before the renderer receives it.
-      includeMainProcessInterception: true
+      includeMainProcessInterception: true,
+      includeWorkspaceCapture: true
     }
   )
   for (const conflict of conflicts) {

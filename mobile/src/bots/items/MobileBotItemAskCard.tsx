@@ -8,14 +8,14 @@ import { ChevronUp } from 'lucide-react-native'
 import {
   botItemQuestionLine,
   type BotItemQuestionShape
-} from '../../../../src/shared/bots/bot-item-ask'
-import { botItemAnswersText } from '../../../../src/shared/bots/bot-item-answer-lines'
-import { botItemWaitingAsk } from '../../../../src/shared/bots/bot-item-question-answers'
+} from '../../../../src/shared/bots/items/bot-item-ask'
+import { botItemAnswersText } from '../../../../src/shared/bots/items/bot-item-answer-lines'
+import { botItemWaitingAsk } from '../../../../src/shared/bots/items/bot-item-question-answers'
 import {
   BOT_ITEM_LIMITS,
   type BotItem,
   type BotItemEvent
-} from '../../../../src/shared/bots/bot-items'
+} from '../../../../src/shared/bots/items/bot-items'
 import type { AskAnswerSelection } from '../../../../src/shared/native-chat/input/questions/native-chat-ask-answer'
 import type { AskPrompt } from '../../../../src/shared/native-chat/input/questions/native-chat-ask-types'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
@@ -32,6 +32,8 @@ import { useMobilePromptTypingDeferral } from '../../session/native-chat/input/p
 import { MobileDictationHostContext } from '../../dictation/mobile-dictation-host-context'
 import { BotItemCommentMicContext } from './bot-item-comment-mic'
 import {
+  botItemAnswerEditors,
+  captureBotItemAnswer,
   readBotItemAskCardDraft,
   retireBotItemAskCardDraft,
   saveBotItemAskCardDraft
@@ -193,6 +195,7 @@ export function useMobileBotItemAskSlot({
   fold: () => void
 } {
   const t = useMobileTranslation()
+  const [editor] = useState(() => Symbol())
   const [folded, setFolded] = useState<string | null>(null)
   // As chat's card, it waits while dictation runs or lands in the comment box (never when dictating in this card).
   const mic = useContext(BotItemCommentMicContext)
@@ -230,9 +233,9 @@ export function useMobileBotItemAskSlot({
     // Each read: a card kept for a replaced, answered or closed ask goes; the open ask's stays
     // across Back, offline, Not now, a failed Send and history still loading.
     if (hostItem && hostEvents) {
-      retireBotItemAskCardDraft(itemKey, hostItem, hostEvents)
+      retireBotItemAskCardDraft(itemKey, hostItem, hostEvents, ask)
     }
-  }, [itemKey, hostItem, hostEvents])
+  }, [itemKey, hostItem, hostEvents, ask])
   const fold = (): void => setFolded(key)
   if (!ask) {
     return { card: null, askOpen, askShown, strip: null, fold }
@@ -260,8 +263,9 @@ export function useMobileBotItemAskSlot({
         prompt={askPrompt(ask)}
         questionKeys={ask.open.map(String)}
         drafts={{
+          editors: botItemAnswerEditors(itemKey, ask.askId),
           saved: readBotItemAskCardDraft(itemKey, ask.askId),
-          onChange: (questions) => saveBotItemAskCardDraft(itemKey, ask.askId, questions)
+          onChange: (questions) => saveBotItemAskCardDraft(itemKey, ask.askId, questions, editor)
         }}
         answerPending={!online}
         onAnswer={async (selections) => {
@@ -287,7 +291,14 @@ export function useMobileBotItemAskSlot({
         }
         dictation={
           mic?.onMicPress && askScopePrefix
-            ? { mic, scopePrefix: askScopePrefix, activeQuestionKey, disabled: !online }
+            ? {
+                mic,
+                scopePrefix: askScopePrefix,
+                activeQuestionKey,
+                disabled: !online,
+                captureAway: (question, anchor) =>
+                  captureBotItemAnswer(itemKey, ask.askId, question, anchor, editor)
+              }
             : null
         }
       />

@@ -1,11 +1,11 @@
 import { resolveReviewRepository } from '@/lib/source-control/review/review-owner'
-import { getCheckRunTabIdentity } from '@/components/editor/check-details/actions/check-run-details-tab'
+import { getCheckRunTabIdentity } from '@/store/slices/editor/checks/check-run-details-tab'
 import {
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
   toRuntimeExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
-import { checkRunDetailsOwnerScope } from '../../../../../../shared/source-control/checks/check-run-details-owner-scope'
+} from '#shared/execution-host/execution-host'
+import { checkRunDetailsOwnerScope } from '#shared/source-control/checks/check-run-details-owner-scope'
 import {
   getOpenFileExecutionHostId,
   hasOpenFileExecutionHostEvidence
@@ -31,10 +31,10 @@ import {
   selectDetectedWorktreesByRepo,
   selectWorktreesByRepo
 } from '../../../workspaces/catalog/workspace-record-fields'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 import type { AppState } from '../../../types'
 import type { OpenFile } from '../types/open-file'
-import type { OpenCheckRunDetailsState } from '../../../../../../shared/editor/views/editor-tab-view-types'
+import type { OpenCheckRunDetailsState } from '#shared/editor/views/editor-tab-view-types'
 
 export type CheckRunDetailsOwnership = Pick<
   OpenFile,

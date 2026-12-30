@@ -1,8 +1,5 @@
-import type { LinearIssue } from '../../../../../shared/linear/issue-types'
-import type {
-  LinearCollectionResult,
-  LinearWorkspace
-} from '../../../../../shared/linear/workspace-types'
+import type { LinearIssue } from '#shared/linear/issue-types'
+import type { LinearCollectionResult, LinearWorkspace } from '#shared/linear/workspace-types'
 import type { LinearReadScope } from './linear-slice-scope'
 import {
   reads,

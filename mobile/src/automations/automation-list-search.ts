@@ -7,27 +7,27 @@ import {
   parseBotSearchQuery,
   type BotSearchRange,
   type IndexedText
-} from '../../../src/shared/bots/bot-sidebar-search'
+} from '../../../src/shared/bots/sidebar/bot-sidebar-search'
 
 // As much of a prompt as desktop's list searches.
 const PROMPT_SEARCHED = 2048
 // A huge paste would cost every row on every keystroke.
 const QUERY_MAX = 256
 
-export type AutomationSearchFields = {
+type AutomationSearchFields = {
   name: string
   subtitle: string
   agent: string
   prompt: string
 }
 
-export type AutomationSearchIndex<R> = {
+type AutomationSearchIndex<R> = {
   row: R
   fields: AutomationSearchFields
   text: IndexedText
 }[]
 
-export type AutomationSearchMatch<R> = {
+type AutomationSearchMatch<R> = {
   row: R
   fields: AutomationSearchFields
   nameRanges: BotSearchRange[]

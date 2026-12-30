@@ -1,4 +1,5 @@
 import { Check, Pencil, Trash2, X } from 'lucide-react'
+import { useSaveBeforeWindowClose } from '@/app-shell/shutdown/use-save-before-window-close'
 import { useTranslate } from '@/i18n/use-translate'
 import { isScreenSubmitShortcut } from '@/lib/keyboard/screen-submit-shortcut'
 import { Button } from '../../../ui/button'
@@ -10,21 +11,19 @@ import { ProjectKeyValueRow } from './ProjectKeyValueRow'
 type ProjectEnvVarRowProps = {
   envKey: string
   value: string
-  isEditing: boolean
   isSaving: boolean
   anySaving: boolean
-  editingValue: string
+  editingValue: string | undefined
   onEditingValueChange: (next: string) => void
-  onStartEdit: () => void
+  onStartEdit: (key: string, value: string) => void
   onCancelEdit: () => void
-  onSaveEdit: () => void
-  onRemove: () => void
+  onSaveEdit: (key: string, value: string) => Promise<void>
+  onRemove: (key: string) => Promise<void>
 }
 
 export function ProjectEnvVarRow({
   envKey,
   value,
-  isEditing,
   isSaving,
   anySaving,
   editingValue,
@@ -35,6 +34,14 @@ export function ProjectEnvVarRow({
   onRemove
 }: ProjectEnvVarRowProps): React.JSX.Element {
   const t = useTranslate()
+  const isEditing = editingValue !== undefined
+  const startEdit = (): void => onStartEdit(envKey, value)
+  const saveEdit = async (): Promise<void> => {
+    if (isEditing) {
+      await onSaveEdit(envKey, editingValue)
+    }
+  }
+  useSaveBeforeWindowClose(editingValue, saveEdit)
   const isMultilineEdit = isEditing && /[\r\n]/.test(value)
   const editorProps = {
     value: editingValue,
@@ -44,14 +51,14 @@ export function ProjectEnvVarRow({
     onChange: (e: { target: { value: string } }) => onEditingValueChange(e.target.value),
     onBlur: () => {
       if (!isSaving) {
-        onSaveEdit()
+        void saveEdit()
       }
     },
     onKeyDown: (e: React.KeyboardEvent) => {
       if (isMultilineEdit ? isScreenSubmitShortcut(e) : e.key === 'Enter') {
         e.preventDefault()
         if (!isSaving) {
-          onSaveEdit()
+          void saveEdit()
         }
       } else if (e.key === 'Escape') {
         e.preventDefault()
@@ -80,7 +87,7 @@ export function ProjectEnvVarRow({
           <button
             type="button"
             disabled={anySaving}
-            onClick={onStartEdit}
+            onClick={startEdit}
             title={value || undefined}
             className={`block w-full truncate text-left text-xs text-muted-foreground hover:text-foreground disabled:pointer-events-none disabled:opacity-60 ${
               value ? 'font-mono' : ''
@@ -100,7 +107,7 @@ export function ProjectEnvVarRow({
               disabled={isSaving}
               aria-label={t('common.save', 'Save')}
               onMouseDown={(e) => e.preventDefault()}
-              onClick={onSaveEdit}
+              onClick={() => void saveEdit()}
             >
               <Check className="size-3.5" />
             </Button>
@@ -126,7 +133,7 @@ export function ProjectEnvVarRow({
                   variant="ghost-muted"
                   disabled={anySaving}
                   aria-label={t('settings.project.env.editValue', 'Edit value')}
-                  onClick={onStartEdit}
+                  onClick={startEdit}
                 >
                   <Pencil className="size-3.5" />
                 </Button>
@@ -143,7 +150,7 @@ export function ProjectEnvVarRow({
                   variant="ghost-muted-destructive"
                   disabled={anySaving}
                   aria-label={t('settings.project.env.remove', 'Remove environment variable')}
-                  onClick={onRemove}
+                  onClick={() => void onRemove(envKey)}
                 >
                   <Trash2 className="size-3.5" />
                 </Button>

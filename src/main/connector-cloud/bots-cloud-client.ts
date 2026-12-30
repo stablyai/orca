@@ -16,33 +16,36 @@ import {
   type BotSlackResult,
   type ConnectorBotAvatarRequest,
   type ConnectorBotSlackPostAsRequest
-} from '../../shared/connector-bot-slack-contract'
+} from '#shared/connector-bot-slack-contract'
 import {
   BOT_LINEAR_OFF,
   ConnectorLinearMembersResponse,
   ConnectorLinearState
-} from '../../shared/connector-bot-linear-contract'
+} from '#shared/connector-bot-linear-contract'
 import {
   BOT_GITHUB_OFF,
   ConnectorGitHubState,
   ConnectorGitHubUsersResponse
-} from '../../shared/connector-bot-github-contract'
+} from '#shared/connector-bot-github-contract'
 import { discordCloudAnswer, discordCloudClient } from './connector-discord-cloud-client'
+import { connectStartFields, type ConnectStartOptions } from './connector-connect-start'
+import { teamsAnswer, teamsCloudClient } from './connector-teams-cloud-client'
 import {
   ConnectorAccessRequest,
   ConnectorAccessRequestList,
   type BotAccessDecision
-} from '../../shared/connector-bot-access-contract'
+} from '#shared/connector-bot-access-contract'
 import {
   CONNECTOR_PATHS,
   type ConnectorConnectSource
-} from '../../shared/connectors/connector-cloud-contract'
+} from '#shared/connectors/connector-cloud-contract'
 import {
   ConnectorConnectRedeemRequestSchema,
   ConnectorConnectRedeemSchema,
   ConnectorConnectStartRequestSchema,
   ConnectorConnectStartSchema
 } from '../../../cloud/packages/connector-contract/src/connect-messages'
+import type { SlackPerson } from '#shared/rpc-contract/bots-connector-setup-params'
 import { botsCloudAnswer as answer, offAnswer } from './bots-cloud-answer'
 import { connectorLinksClient } from './connector-links-cloud-client'
 import type { ConnectorCallOptions } from './connector-transport'
@@ -69,7 +72,8 @@ const SOURCE_ANSWERS: Record<
   linear: linearAnswer,
   github: gitHubAnswer,
   slack: offAnswer(BOT_SLACK_SIGN_IN_OFF),
-  discord: discordCloudAnswer
+  discord: discordCloudAnswer,
+  teams: teamsAnswer
 }
 
 function sourceAnswer(
@@ -224,26 +228,24 @@ export function botsCloudClient(cloud: Pick<ConnectorCloud, 'call'>) {
     /** Starts the one-trip sign-in; it returns to `loopback` or, without one, to orca://<source>/link. */
     startConnect: async (
       source: ConnectorConnectSource,
-      options: {
-        loopback: { port: number; nonce: string } | null
-        switchAccount: boolean
+      options: ConnectStartOptions & {
         loginKey?: string
         addAccess?: { workspace?: string }
+        slackPerson?: SlackPerson
       }
     ) =>
       sourceAnswer(source)(
         await cloud.call(
           `${CONNECTOR_PATHS[source]}/connect`,
           // The contract's own check: a loopback whole or not at all, switchAccount only when set.
-          ConnectorConnectStartRequestSchema.parse({
-            v: 1,
-            ...(options.loopback
-              ? { loopbackPort: options.loopback.port, loopbackNonce: options.loopback.nonce }
-              : {}),
-            ...(options.switchAccount ? { switchAccount: true } : {}),
-            ...(options.loginKey ? { loginKey: options.loginKey } : {}),
-            ...(options.addAccess ? { addAccess: options.addAccess } : {})
-          }),
+          {
+            ...ConnectorConnectStartRequestSchema.parse({
+              ...connectStartFields(options),
+              ...(options.loginKey ? { loginKey: options.loginKey } : {}),
+              ...(options.addAccess ? { addAccess: options.addAccess } : {})
+            }),
+            ...options.slackPerson
+          },
           ConnectorConnectStartSchema
         )
       ),
@@ -317,7 +319,8 @@ export function botsCloudClient(cloud: Pick<ConnectorCloud, 'call'>) {
           { method: 'PUT' }
         )
       ),
-    ...discordCloudClient(cloud)
+    ...discordCloudClient(cloud),
+    ...teamsCloudClient(cloud)
   }
 }
 

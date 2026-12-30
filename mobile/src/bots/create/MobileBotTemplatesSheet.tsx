@@ -24,29 +24,29 @@ import { useBackClaim } from '../../navigation/use-back-claim'
 import { spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
-import { templateProposal, type BotProposal } from '../../../../src/shared/bots/bot-proposal'
+import { templateProposal, type BotProposal } from '../../../../src/shared/bots/create/bot-proposal'
 import {
   BOT_TEMPLATE_CATEGORIES,
   botTemplate,
   type BotTemplate,
   type BotTemplateCategory
-} from '../../../../src/shared/bots/bot-templates'
+} from '../../../../src/shared/bots/create/bot-templates'
 import {
   botTemplateGroups,
   botTemplateMatches
-} from '../../../../src/shared/bots/bot-template-view'
+} from '../../../../src/shared/bots/create/bot-template-view'
 import {
   botTemplateBotName,
   botTemplateText,
   botTemplateWord
-} from '../../../../src/shared/bots/bot-template-text'
+} from '../../../../src/shared/bots/create/bot-template-text'
 import { MobileBotAvatar } from '../avatars/MobileBotAvatar'
 import { MobileBotTemplateDetail } from './MobileBotTemplateDetail'
 import { useBotTemplateCategoryLabel } from './mobile-bot-template-labels'
 
 const AVATAR_SIZE = 32
 
-export type BotTemplatePick = { proposal: BotProposal } | { blank: true }
+type BotTemplatePick = { proposal: BotProposal } | { blank: true }
 
 export function MobileBotTemplatesSheet(props: {
   visible: boolean
@@ -190,6 +190,7 @@ export function MobileBotTemplatesSheet(props: {
           ) : null
         }
         fill
+        inset
       />
     </BottomDrawer>
   )

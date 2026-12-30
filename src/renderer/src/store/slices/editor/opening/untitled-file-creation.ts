@@ -1,15 +1,16 @@
+import { workspaceMemberReason } from '@/lib/workspace/ownership/bot-member-limit'
 import { loadChunkWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { extractIpcErrorMessage } from '@/runtime/errors/ipc-error'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../../shared/workspace/identity/floating-workspace-id'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
 import {
   assertEditorFileOperationCurrent,
   captureEditorFileOperationProvenance
 } from '@/lib/editor/file-operations/editor-file-operation-provenance'
 import { getEditorFileOperationContext } from '@/lib/editor/file-operations/editor-file-operation-owner'
 import type { UntitledMarkdownFileInfo } from '@/lib/editor/file-operations/create-untitled-markdown'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import type { EditorFileOperationProvenance } from '@/lib/editor/file-operations/editor-file-operation-provenance'
 import { resolveCreationTarget } from '../../tabs/tab-group-state'
 import type { EditorSlice } from '../types/editor-slice'
@@ -34,16 +35,22 @@ export async function createUntitledFileInActiveWorkspace(
   get: AppStoreGet,
   groupId: string | undefined,
   create: (context: UntitledFileCreationContext) => Promise<UntitledMarkdownFileInfo | null>,
-  failureMessage: string
+  failureMessage: string,
+  isCurrentRequest?: () => boolean
 ): Promise<boolean> {
   const state = get()
   const target = resolveCreationTarget(state, groupId)
   const worktreeId = target.worktreeId
   if (worktreeId === FLOATING_TERMINAL_WORKTREE_ID) {
-    return createUntitledFloatingFile(get, target.groupId, create, failureMessage)
+    return createUntitledFloatingFile(get, target.groupId, create, failureMessage, isCurrentRequest)
   }
   const worktree = worktreeId ? state.getKnownWorktreeById(worktreeId) : undefined
   if (!worktreeId || !worktree) {
+    return false
+  }
+  const memberReason = workspaceMemberReason(state, worktreeId)
+  if (memberReason) {
+    toast.error(memberReason)
     return false
   }
   try {
@@ -70,15 +77,38 @@ export async function createUntitledFileInActiveWorkspace(
       assertOperationCurrent: () =>
         assertEditorFileOperationCurrent(get(), worktreeId, operationProvenance)
     })
-    if (!fileInfo) {
-      return false
-    }
-    get().openFile(fileInfo, { preview: false, targetGroupId: groupId, focusEditor: true })
-    return true
+    return await openCreatedFile(get, fileInfo, groupId, isCurrentRequest)
   } catch (err) {
-    toast.error(extractIpcErrorMessage(err, failureMessage))
+    if (isCurrentRequest?.() !== false) {
+      toast.error(extractIpcErrorMessage(err, failureMessage))
+    }
     return false
   }
+}
+
+async function openCreatedFile(
+  get: AppStoreGet,
+  file: UntitledMarkdownFileInfo | null,
+  groupId: string | undefined,
+  isCurrentRequest?: () => boolean
+): Promise<boolean> {
+  // A stat followed by delete can erase a concurrent writer's changes (#23772).
+  if (!file || isCurrentRequest?.() === false) {
+    return false
+  }
+  const opened = await get().openFile(
+    file,
+    {
+      preview: false,
+      targetGroupId: groupId,
+      focusEditor: true,
+      suppressActiveRuntimeFallback: file.worktreeId === FLOATING_TERMINAL_WORKTREE_ID,
+      requireShownForResult: true,
+      newlyCreated: true
+    },
+    isCurrentRequest
+  )
+  return Boolean(opened)
 }
 
 /** Floating files live in this app's own scratch directory, never on the focused runtime. */
@@ -86,11 +116,12 @@ async function createUntitledFloatingFile(
   get: AppStoreGet,
   groupId: string | undefined,
   create: (context: UntitledFileCreationContext) => Promise<UntitledMarkdownFileInfo | null>,
-  failureMessage: string
+  failureMessage: string,
+  isCurrentRequest?: () => boolean
 ): Promise<boolean> {
   try {
     const directory = await window.api.app.getFloatingMarkdownDirectory()
-    if (!directory) {
+    if (!directory || isCurrentRequest?.() === false) {
       return false
     }
     const fileInfo = await create({
@@ -99,18 +130,11 @@ async function createUntitledFloatingFile(
       connectionId: undefined,
       target: { kind: 'local' }
     })
-    if (!fileInfo) {
-      return false
-    }
-    get().openFile(fileInfo, {
-      preview: false,
-      targetGroupId: groupId,
-      focusEditor: true,
-      suppressActiveRuntimeFallback: true
-    })
-    return true
+    return await openCreatedFile(get, fileInfo, groupId, isCurrentRequest)
   } catch (err) {
-    toast.error(extractIpcErrorMessage(err, failureMessage))
+    if (isCurrentRequest?.() !== false) {
+      toast.error(extractIpcErrorMessage(err, failureMessage))
+    }
     return false
   }
 }

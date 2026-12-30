@@ -1,13 +1,13 @@
-import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
-import { workspaceIdentityOf } from '../../../shared/window-ownership/window-claims'
-import type { WorkspaceShare } from '../../../shared/window-ownership/window-group-claims'
-import { normalizeWorkspaceSessionKeyToWorkspaceId } from '../../../shared/workspace/identity/workspace-scope'
-import { getExecutionHostIdFromWorktreeHostIdentity } from '../../../shared/worktree/host-qualified-identity'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { workspaceIdentityOf } from '#shared/window-ownership/window-claims'
+import type { WorkspaceShare } from '#shared/window-ownership/window-group-claims'
+import { normalizeWorkspaceSessionKeyToWorkspaceId } from '#shared/workspace/identity/workspace-scope'
+import { getExecutionHostIdFromWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 import type {
   WorkspaceSessionPatch,
   WorkspaceSessionState
-} from '../../../shared/workspace-session/workspace-session-state-types'
-import type { WorkspaceShareLookup } from './window-view-split-fence'
+} from '#shared/workspace-session/workspace-session-state-types'
+import type { WorkspaceShareLookup } from './window-view/window-view-split-fence'
 
 export type SplitWorkspaceShareContext = {
   readonly senderWindowKey: string

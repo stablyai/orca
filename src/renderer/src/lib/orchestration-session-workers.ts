@@ -1,15 +1,14 @@
 // One read per chat, shared by every surface that draws its workers; polled only while one is visible and a worker runs.
 
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
-import type { RuntimeClientTarget } from '../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   ORCHESTRATION_SESSION_WORKERS_METHOD,
   sessionWorkerIsRunning,
-  type OrchestrationSessionWorker,
-  type OrchestrationSessionWorkersResult
-} from '../../../shared/orchestration-session-workers'
+  type OrchestrationSessionWorker
+} from '#shared/orchestration-session-workers'
 
 const POLL_MS = 3_000
 const NO_WORKERS: readonly OrchestrationSessionWorker[] = []
@@ -20,6 +19,7 @@ type Feed = {
   workers: readonly OrchestrationSessionWorker[]
   listeners: Set<() => void>
   visibleViewers: number
+  streamGeneration: number
   reading: boolean
   rereadQueued: boolean
   /** An older host without the method answers nothing, so the feed stops asking. */
@@ -45,6 +45,7 @@ function feedFor(target: RuntimeClientTarget, sessionId: string): Feed {
       workers: NO_WORKERS,
       listeners: new Set(),
       visibleViewers: 0,
+      streamGeneration: 0,
       reading: false,
       rereadQueued: false,
       unsupported: false,
@@ -103,7 +104,7 @@ export function sameWorker(a: OrchestrationSessionWorker, b: OrchestrationSessio
   )
 }
 
-function schedule(feed: Feed): void {
+function schedule(feed: Feed, retry = false): void {
   if (feed.timer) {
     clearTimeout(feed.timer)
     feed.timer = null
@@ -112,7 +113,7 @@ function schedule(feed: Feed): void {
     feed.unsupported ||
     feed.listeners.size === 0 ||
     feed.visibleViewers === 0 ||
-    !feed.workers.some(sessionWorkerIsRunning)
+    (!retry && !feed.workers.some(sessionWorkerIsRunning))
   ) {
     return
   }
@@ -122,7 +123,7 @@ function schedule(feed: Feed): void {
   }, POLL_MS)
 }
 
-async function readFeed(feed: Feed): Promise<void> {
+async function readFeed(feed: Feed, afterGap = false): Promise<void> {
   if (feed.unsupported) {
     return
   }
@@ -131,14 +132,19 @@ async function readFeed(feed: Feed): Promise<void> {
     return
   }
   feed.reading = true
+  const stream = feed.streamGeneration
+  let retry = false
   try {
-    const result = await callRuntimeRpc<OrchestrationSessionWorkersResult>(
+    const result = await callRuntimeRpc(
       feed.target,
       ORCHESTRATION_SESSION_WORKERS_METHOD,
       { session: feed.sessionId },
       // A 3 s poll: no use of an idle WSL host (#46567).
       { suppressFeatureInteraction: true, background: true }
     )
+    if (feed.streamGeneration !== stream) {
+      return
+    }
     feed.workerNotices = result.workerNotices === true
     const workers = result.workers.length === 0 ? NO_WORKERS : result.workers
     if (!workersEqual(feed.workers, workers)) {
@@ -148,26 +154,24 @@ async function readFeed(feed: Feed): Promise<void> {
       }
     }
   } catch (error) {
-    if (isMethodNotFound(error)) {
+    if (feed.streamGeneration === stream && isMethodMissing(error, HOSTS_BEFORE.v1_4_265)) {
       feed.unsupported = true
+    } else {
+      // With no running worker there is no poll to repair a missed update.
+      retry = afterGap
     }
   } finally {
     feed.reading = false
-    // Disposed while reading: a removed chat polls no more.
     const disposed = feeds.get(feedKey(feed.target, feed.sessionId)) !== feed
-    if (disposed) {
-      feed.rereadQueued = false
-    } else if (feed.rereadQueued) {
-      feed.rereadQueued = false
-      void readFeed(feed)
-    } else {
-      schedule(feed)
+    const reconnected = feed.streamGeneration !== stream
+    const reread = reconnected ? feed.visibleViewers > 0 : feed.rereadQueued
+    feed.rereadQueued = false
+    if (!disposed && reread) {
+      void readFeed(feed, reconnected)
+    } else if (!disposed) {
+      schedule(feed, retry)
     }
   }
-}
-
-function isMethodNotFound(error: unknown): boolean {
-  return error instanceof RuntimeRpcCallError && error.code === 'method_not_found'
 }
 
 /** Disposes a removed chat's feed: stops its poll and deletes it from the registry. */
@@ -185,10 +189,6 @@ export function disposeOrchestrationSessionWorkers(
     clearTimeout(feed.timer)
     feed.timer = null
   }
-}
-
-export function orchestrationSessionWorkersFeedCountForTests(): number {
-  return feeds.size
 }
 
 /** A new transcript row may be the command that started a worker; only an older host, which
@@ -212,6 +212,21 @@ export function noteOrchestrationSessionWorkersChanged(
   const feed = feeds.get(`${environmentId ?? 'local'}:${sessionId}`)
   if (feed && feed.listeners.size > 0) {
     void readFeed(feed)
+  }
+}
+
+/** A paired host's event stream opened: worker notices from before it are lost, so shown chats re-read. */
+export function rereadOrchestrationSessionWorkersOnStreamReady(environmentId: string): void {
+  for (const feed of feeds.values()) {
+    if (feed.target.kind !== 'environment' || feed.target.environmentId !== environmentId) {
+      continue
+    }
+    // A new stream can reach a newer server, even while an older refusal is still in flight.
+    feed.streamGeneration += 1
+    feed.unsupported = false
+    if (feed.visibleViewers > 0 && !feed.reading) {
+      void readFeed(feed, true)
+    }
   }
 }
 
@@ -272,7 +287,9 @@ export function useOrchestrationSessionsWorkers(
     return () => {
       for (const feed of sessionFeeds) {
         feed.visibleViewers -= 1
-        schedule(feed)
+        if (feed.visibleViewers === 0) {
+          schedule(feed)
+        }
       }
     }
   }, [sessionFeeds, visible])

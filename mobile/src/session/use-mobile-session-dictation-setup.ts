@@ -10,7 +10,7 @@ import {
   modelPolling,
   type MobileSpeechSetup
 } from '../dictation/mobile-dictation-setup'
-import type { MobileSessionFeedbackCapabilitiesModel } from './use-mobile-session-feedback-capabilities'
+import type { MobileScreenDictationScope } from './mobile-screen-dictation-scope'
 import type { DictationTerm } from '../../../src/shared/speech/dictation/dictation-dictionary'
 import {
   DEFAULT_STOP_AFTER_SILENCE_SECONDS,
@@ -21,7 +21,7 @@ import {
 // The computer's dictation settings as this session reads them: mic shown, mode, filler switch, and whether setup is needed first.
 export function useMobileSessionDictationSetup(
   scope: Pick<
-    MobileSessionFeedbackCapabilitiesModel,
+    MobileScreenDictationScope,
     | 'client'
     | 'connState'
     | 'worktreeId'
@@ -36,6 +36,11 @@ export function useMobileSessionDictationSetup(
   const { setDictationEnabled, showDictationSetup } = scope
   // The phone's own recognizer needs no computer setup, and chat inserts its words on the phone.
   const phoneDictation = usePhoneDictationReady()
+  const [hostMicHidden, setHostMicHidden] = useState(false)
+  useEffect(() => {
+    setDictationEnabled(phoneDictation.phoneKeepsMic || !hostMicHidden)
+  }, [hostMicHidden, phoneDictation.phoneKeepsMic, setDictationEnabled])
+
   // The host's filler switch and this worktree's terms, kept from its last setup read; fillers on until one says otherwise.
   const [removeFillerWords, setRemoveFillerWords] = useState(true)
   const [dictationTerms, setDictationTerms] = useState<DictationTerm[] | undefined>(undefined)
@@ -74,7 +79,7 @@ export function useMobileSessionDictationSetup(
             : terms
         )
         setSilenceSeconds(stopAfterSilenceSeconds(setup))
-        setDictationEnabled(!dictationMicHidden(setup))
+        setHostMicHidden(dictationMicHidden(setup))
         dictationNeedsSetupRef.current = dictationNeedsSetup(setup)
         // Refresh the mic gate until the selected import or download finishes.
         const polling = preparingModel(setup)
@@ -87,7 +92,7 @@ export function useMobileSessionDictationSetup(
       }
     }
     return undefined
-  }, [client, connState, setDictationEnabled, setDictationMode, worktreeId])
+  }, [client, connState, setDictationMode, worktreeId])
 
   // The drawer's last answer can be stale. Let the host judge taps until the next read.
   const closeDictationSetup = useCallback(() => {

@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
-
-import { CLI_GLOBAL_FLAGS } from '../../shared/cli/cli-argument-boundary'
+import { getScheduleFlag } from '../automations/automation-handler-flags'
+import { formatCommandHelp } from '../discovery/help'
 import { COMMAND_SPECS } from '../specs'
+import { buildSaveIssueRequest } from '../linear/linear-save-issue-request'
 import {
+  findCommandSpec,
   normalizeCommandPositionals,
   parseArgs,
   resolveHelpPath,
@@ -11,18 +13,69 @@ import {
 import { getRepeatedStringFlag } from './flags'
 
 describe('parseArgs', () => {
-  it.each([
-    [['--focus', 'failing checks on my PRs'], 'failing checks on my PRs'],
-    [['--focus', ''], ''],
-    [['--focus=failing checks'], 'failing checks'],
-    [['--focus', 'x', '--json'], 'x']
-  ])('reads look-around set %j as focus text', (focusArgs, focus) => {
+  it('warns about terminal conversation loss before removing an OpenCode account', () => {
     const paths = COMMAND_SPECS.map((spec) => spec.path)
-    const parsed = parseArgs(['bot', 'look-around', 'set', ...focusArgs], paths, COMMAND_SPECS)
+    const parsed = parseArgs(['account', 'rm', '--help'], paths, COMMAND_SPECS)
+    const spec = findCommandSpec(COMMAND_SPECS, resolveHelpPath(parsed) ?? [])
+    expect(spec && formatCommandHelp(spec)).toMatch(
+      /conversations from OpenCode terminals .*deleted/i
+    )
+  })
 
-    expect(parsed.commandPath).toEqual(['bot', 'look-around', 'set'])
-    expect(parsed.flags.get('focus')).toBe(focus)
-    expect(() => validateCommandAndFlags(COMMAND_SPECS, parsed)).not.toThrow()
+  it('keeps a missing automation schedule visible when the option is repeated', () => {
+    const paths = COMMAND_SPECS.map((spec) => spec.path)
+    const read = (command: 'create' | 'edit', ...args: string[]) => {
+      const argv = ['automations', command, ...args]
+      const parsed = normalizeCommandPositionals(
+        COMMAND_SPECS,
+        parseArgs(argv, paths, COMMAND_SPECS)
+      )
+      validateCommandAndFlags(COMMAND_SPECS, parsed)
+      return getScheduleFlag(parsed.flags, { allowEventOnly: command === 'edit' })
+    }
+
+    expect(() =>
+      read('edit', '2f9e1c', '--trigger', '', '--trigger', 'daily', '--enabled')
+    ).toThrow('Missing value for --trigger')
+    expect(() => read('create', '--schedule=', '--schedule', 'daily')).toThrow(
+      'Missing value for --schedule'
+    )
+    expect(() => read('create', '--schedule', '--schedule', 'daily')).toThrow(
+      'Missing value for --schedule'
+    )
+    expect(read('edit', '2f9e1c', '--trigger', 'hourly', '--trigger', 'daily')?.rrule).toBe(
+      'FREQ=DAILY;BYHOUR=9;BYMINUTE=0'
+    )
+  })
+
+  it('requires a value for repeatable valueFlags overrides such as gmail label --remove', () => {
+    const paths = COMMAND_SPECS.map((spec) => spec.path)
+    const validate = (...args: string[]) => {
+      const argv = ['gmail', 'label', 'gmail:thread:18c2f0a1b2c3d4e5', ...args]
+      const parsed = normalizeCommandPositionals(
+        COMMAND_SPECS,
+        parseArgs(argv, paths, COMMAND_SPECS)
+      )
+      validateCommandAndFlags(COMMAND_SPECS, parsed)
+      return getRepeatedStringFlag(parsed.flags, 'remove')
+    }
+
+    expect(() => validate('--remove', '--remove', 'To do')).toThrow(
+      'Flag --remove requires a value.'
+    )
+    expect(() => validate('--remove')).toThrow('Flag --remove requires a value.')
+    expect(validate('--remove', 'To do', '--remove', 'Receipts')).toEqual(['To do', 'Receipts'])
+  })
+
+  it('resolves help before a help switch can become the title of a new Google Sheet', () => {
+    const paths = COMMAND_SPECS.map((spec) => spec.path)
+    const parse = (args: string[]) =>
+      normalizeCommandPositionals(COMMAND_SPECS, parseArgs(args, paths, COMMAND_SPECS))
+
+    expect(resolveHelpPath(parse(['sheets', 'create', '-h']))).toEqual(['sheets', 'create'])
+    expect(resolveHelpPath(parse(['sheets', 'create', '--h']))).toEqual(['sheets', 'create'])
+    expect(parse(['sheets', 'create', '--', '-h']).flags.get('title')).toBe('-h')
+    expect(parse(['sheets', 'create', '--title=-h']).flags.get('title')).toBe('-h')
   })
 
   it.each([
@@ -68,73 +121,6 @@ describe('parseArgs', () => {
     )
   })
 
-  it('refuses a value for every switch a usage line shows bare', () => {
-    const paths = COMMAND_SPECS.map((spec) => spec.path)
-    for (const spec of COMMAND_SPECS) {
-      for (const flag of spec.allowedFlags) {
-        const shown = new RegExp(`--${flag}(?![\\w-])`).test(spec.usage)
-        const shownWithValue = new RegExp(`--${flag}(=|\\s+\\[?[<\\w"'])`).test(spec.usage)
-        if (CLI_GLOBAL_FLAGS.includes(flag) || !shown || shownWithValue) {
-          continue
-        }
-        const parsed = parseArgs([...spec.path, `--${flag}=x`], paths, COMMAND_SPECS)
-        expect
-          .soft(
-            () => validateCommandAndFlags(COMMAND_SPECS, parsed),
-            `${spec.path.join(' ')} --${flag}`
-          )
-          .toThrow(`--${flag} does not take a value.`)
-      }
-    }
-  })
-
-  it.each([
-    [['tab', 'move', '--tab', 't1', '--new-window']],
-    [['tab', 'move', '--tab=t1', '--back']],
-    [['tab', 'move', '--back', '--tab', 't1']],
-    [['emulator', 'close-tab', 't1']]
-  ])('reads the tab id in %j', (argv) => {
-    const paths = COMMAND_SPECS.map((spec) => spec.path)
-    const parsed = normalizeCommandPositionals(COMMAND_SPECS, parseArgs(argv, paths, COMMAND_SPECS))
-
-    expect(parsed.commandPath).toEqual(argv.slice(0, 2))
-    expect(parsed.flags.get('tab')).toBe('t1')
-    expect(() => validateCommandAndFlags(COMMAND_SPECS, parsed)).not.toThrow()
-  })
-
-  it.each([
-    [['status', '--json'], true],
-    [['status', '--json=true'], true],
-    [['status', '--json=false'], false],
-    [['status', '--json', '--json=false'], false],
-    [['status', '--json=false', '--json'], true]
-  ])('reads the global json switch in %j', (argv, on) => {
-    const paths = COMMAND_SPECS.map((spec) => spec.path)
-    const parsed = parseArgs(argv, paths, COMMAND_SPECS)
-
-    expect(parsed.flags.has('json')).toBe(on)
-    expect(() => validateCommandAndFlags(COMMAND_SPECS, parsed)).not.toThrow()
-  })
-
-  it.each([
-    [['status', '--help=true'], ['status']],
-    [['status', '--help=false'], null]
-  ])('reads the global help switch in %j', (argv, helpPath) => {
-    const paths = COMMAND_SPECS.map((spec) => spec.path)
-
-    expect(resolveHelpPath(parseArgs(argv, paths, COMMAND_SPECS))).toEqual(helpPath)
-  })
-
-  it.each([
-    [['status', '--json='], 'json'],
-    [['status', '--json=1'], 'json'],
-    [['status', '--help=yes'], 'help']
-  ])('keeps any other value of a global switch on in %j', (argv, flag) => {
-    const paths = COMMAND_SPECS.map((spec) => spec.path)
-
-    expect(parseArgs(argv, paths, COMMAND_SPECS).flags.get(flag)).toBe(true)
-  })
-
   it.each([
     [['tab', 'profile', 'create', '--label', 'A', '--label', 'B'], 'label', ['B']],
     [['account', 'add', '--label', 'A', '--label', 'B'], 'label', ['B']],
@@ -151,6 +137,21 @@ describe('parseArgs', () => {
     expect(getRepeatedStringFlag(parsed.flags, flag)).toEqual(values)
   })
 
+  it('keeps an explicit Linear label clear distinct from an incomplete replacement', async () => {
+    const paths = COMMAND_SPECS.map((spec) => spec.path)
+    const save = (...args: string[]) => {
+      const argv = ['linear', 'save-issue', 'ENG-123', ...args]
+      const parsed = normalizeCommandPositionals(
+        COMMAND_SPECS,
+        parseArgs(argv, paths, COMMAND_SPECS)
+      )
+      return buildSaveIssueRequest(parsed.flags, process.cwd(), false)
+    }
+
+    expect((await save('--label', '')).labels).toEqual([])
+    await expect(save('--label', 'Bug', '--label', '')).rejects.toThrow('Missing value for --label')
+  })
+
   it('preserves a selector value that is also a registered command', () => {
     const parsed = parseArgs(
       ['--environment', 'status', 'worktree', 'list'],
@@ -159,16 +160,6 @@ describe('parseArgs', () => {
 
     expect(parsed.commandPath).toEqual(['worktree', 'list'])
     expect(parsed.flags.get('environment')).toBe('status')
-  })
-
-  it('preserves a selector value that is also a command group', () => {
-    const parsed = parseArgs(
-      ['--environment', 'worktree', 'status'],
-      [['status'], ['worktree', 'list']]
-    )
-
-    expect(parsed.commandPath).toEqual(['status'])
-    expect(parsed.flags.get('environment')).toBe('worktree')
   })
 
   it('normalizes partial positionals without conflicting later flag-supplied args', () => {

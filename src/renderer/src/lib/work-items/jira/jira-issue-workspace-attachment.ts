@@ -1,12 +1,13 @@
-import type { JiraIssue, JiraSite } from '../../../../../shared/jira/jira-types'
+import type { JiraIssue, JiraSite } from '#shared/jira/jira-types'
+import { isWorktreeRetiredByRemoval } from '#shared/worktree/removal/removal-visibility'
 import {
   getMatchingJiraSites,
   parseJiraIssueUrl,
   JIRA_ISSUE_KEY_PATTERN
-} from '../../../../../shared/jira/jira-issue-url'
-import { getWorkspaceAttachments } from '../../../../../shared/workspace-attachments/workspace-attachments'
-import type { WorkspaceAttachment, Worktree } from '../../../../../shared/worktree/types'
-import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
+} from '#shared/jira/jira-issue-url'
+import { getWorkspaceAttachments } from '#shared/workspace-attachments/workspace-attachments'
+import type { WorkspaceAttachment, Worktree } from '#shared/worktree/types'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
 
 export type JiraIssueWorkspaceAttachmentIndex = ReadonlyMap<string, readonly Worktree[]>
 export type LinkedJiraIssueRef = { key: string; siteId: string; sourceContext?: TaskSourceContext }
@@ -21,9 +22,9 @@ function jiraKey(item: WorkspaceAttachment): string | null {
     : (parseJiraIssueUrl(value)?.issueKey ?? null)
 }
 
-// Why host only: the login is matched by siteId below and the label is display-only; legacy links are local.
+// Why host only: the login is matched by siteId below and the label is display-only; a link without a source is matched by its site URL.
 function sameSource(item: WorkspaceAttachment, source?: TaskSourceContext | null): boolean {
-  return !source || (item.taskSourceContext?.hostId ?? 'local') === source.hostId
+  return !source || !item.taskSourceContext || item.taskSourceContext.hostId === source.hostId
 }
 
 function itemSite(item: WorkspaceAttachment) {
@@ -67,7 +68,7 @@ export function buildJiraIssueWorkspaceAttachmentIndex(
 ): JiraIssueWorkspaceAttachmentIndex {
   const index = new Map<string, Worktree[]>()
   for (const workspace of workspaces) {
-    if (workspace.isArchived) {
+    if (workspace.isArchived || isWorktreeRetiredByRemoval(workspace)) {
       continue
     }
     const keys = new Set(getWorkspaceAttachments(workspace).map(jiraKey))
@@ -106,7 +107,7 @@ export function collectLinkedJiraIssueRefs(
 ): LinkedJiraIssueRef[] {
   const refs = new Map<string, LinkedJiraIssueRef>()
   for (const workspace of workspaces) {
-    if (workspace.isArchived) {
+    if (workspace.isArchived || isWorktreeRetiredByRemoval(workspace)) {
       continue
     }
     for (const item of getWorkspaceAttachments(workspace)) {

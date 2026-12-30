@@ -12,16 +12,16 @@ import {
   type ProspectiveWorkspace
 } from '@/lib/agent-session/launch/routing/agent-launch-route-input'
 import type { AgentCatalogEntry } from '@/lib/agent-catalog/agent-catalog'
-import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { AUTOMATION_LAUNCH_SETUP_RUNTIME_CAPABILITY } from '../../../../../shared/automations/automation-runtime-capabilities'
-import { automationLegacyArguments } from '../../../../../shared/automations/launch/automation-legacy-arguments'
-import type { AutomationAuthorityRef } from '../../../../../shared/automations/ownership/automation-owner-ref'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
+import { AUTOMATION_LAUNCH_SETUP_RUNTIME_CAPABILITY } from '#shared/automations/automation-runtime-capabilities'
+import { automationLegacyArguments } from '#shared/automations/launch/automation-legacy-arguments'
+import type { AutomationAuthorityRef } from '#shared/automations/ownership/automation-owner-ref'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { draftExtraAgentArgsNeedFreshSession } from './automation-draft-model'
 import { agentDetectionTargetForHost } from '@/lib/agent-session/launch/inventory/useAgentDetectionTarget'
-import type { AgentPickerEntry } from '../../../../../shared/agent-launch/picker/agent-launch-picker'
-import type { NewTabAgentMenuModel } from '@/components/agent/launch-menu/new-tab-agent-menu-model'
+import type { AgentPickerEntry } from '#shared/agent-launch/picker/agent-launch-picker'
+import type { NewTabAgentMenuModel } from '@/lib/agent-session/launch/new-tab/new-tab-agent-menu-model'
 import { useAutomationAgentPickerEntries } from './use-automation-agent-picker-entries'
 import { AutomationExtraAgentArgsField } from './AutomationExtraAgentArgsField'
 import { AutomationSurfaceField } from './AutomationSurfaceField'
@@ -31,7 +31,8 @@ import {
   editAutomationLegacyDraft,
   editsSupplementalArguments
 } from './automation-launch-draft'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 
 function legacyArgumentsDraft(draft: AutomationDraft): AutomationDraft {
   return {
@@ -39,7 +40,9 @@ function legacyArgumentsDraft(draft: AutomationDraft): AutomationDraft {
     extraAgentArgs:
       draft.launchArgumentsInput?.kind === 'legacy'
         ? draft.launchArgumentsInput.value
-        : (automationLegacyArguments(draft.agentId, draft) ?? '')
+        : isTuiAgent(draft.agentId)
+          ? (automationLegacyArguments(draft.agentId, draft) ?? '')
+          : ''
   }
 }
 
@@ -98,7 +101,7 @@ export function AutomationAgentLaunchPicker({
     if (observation.model.state === 'loading') {
       return observation.model
     }
-    const visibleIds = new Set(visibleAgents.map((agent) => agent.id))
+    const visibleIds = new Set<string>(visibleAgents.map((agent) => agent.id))
     const observedRows = observation.model.rows.filter((row) => visibleIds.has(row.agent))
     const observedAgents = new Set(observedRows.map((row) => row.agent))
     const unreadyReason =
@@ -123,7 +126,7 @@ export function AutomationAgentLaunchPicker({
     workspace.worktreeId,
     model,
     modern,
-    catalogAgent ?? draft.agentId
+    catalogAgent ?? (isTuiAgent(draft.agentId) ? draft.agentId : undefined)
   )
   const { entries, draftForEntry } = useAutomationAgentPickerEntries(
     observed,

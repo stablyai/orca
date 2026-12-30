@@ -1,25 +1,25 @@
 import { workspaceEditorFiles } from '@/store/slices/editor/tabs/workspace-editor-files'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import type { OtherWindowTabOverview } from '../../../../../shared/window-ownership/window-ownership-contracts'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { OtherWindowTabOverview } from '#shared/window-ownership/window-ownership-contracts'
 import { workspaceRefForRenderer } from '@/lib/workspace/ownership/window-ownership-client'
 import type {
   CtrlTabOrderMode,
   Tab,
   TabContentType,
   TabGroup
-} from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+} from '#shared/workspace-layout/tab-groups/tab-types'
 import {
   disambiguatePlainShellTabTitles,
   resolveUnifiedTabLabel,
   type PlainShellDisambiguatedLabel
-} from '../../../../../shared/workspace-layout/tab-groups/tab-title-resolution'
-import { resolveTerminalDisplayLabel } from '../../../../../shared/workspace-layout/tab-groups/terminal-display-label'
+} from '#shared/workspace-layout/tab-groups/tab-title-resolution'
+import { resolveTerminalDisplayLabel } from '#shared/workspace-layout/tab-groups/terminal-display-label'
 import { readLiveTabLabel } from '@/store/keyed-subscriptions/live-tab-title-store'
 import { readStructuredChatTabName } from '@/runtime/native-chat/naming/structured-chat-tab-name'
 import type { AppState } from '../../../store/types'
 import { sanitizeRecentTabIds } from '../../../store/slices/tabs/tab-selection-history'
 import type { VisibleTabRef } from '../../../lib/workspace/tabs/order/group-tab-order'
-import { displayedTabNavOrder } from '@/components/bots/bot-home-tab-order'
+import { displayedTabNavOrder } from '@/lib/workspace/tabs/order/bot-home-tab-order'
 import {
   getActiveEntityIdForTabType,
   type TypeCyclableTab

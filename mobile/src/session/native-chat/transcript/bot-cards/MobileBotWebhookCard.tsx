@@ -7,14 +7,14 @@ import {
   webhookCardShows,
   webhookStatusFact,
   type WebhookStatusFact
-} from '../../../../../../src/shared/bots/webhook-card-view'
+} from '../../../../../../src/shared/bots/connectors/webhook-card-view'
 import type { WebhookAdapterId } from '../../../../../../src/shared/connector-webhook-contract'
 import type { NativeChatBotCardValues } from '../../../../../../src/shared/native-chat/bot-cards/native-chat-bot-card-kind'
 import { webhookCardFallbackText } from '../../../../../../src/shared/webhook-card-fallback'
 import {
   BOT_CATALOG_CHANGE_KINDS,
   BOT_CHANGE_KINDS
-} from '../../../../../../src/shared/bots/bot-change-scope'
+} from '../../../../../../src/shared/bots/core/bot-change-scope'
 import { startHostBotRefresh } from '../../../../bots/core/host-bot-refresh'
 import { useHostBotById } from '../../../../bots/core/host-bot-store'
 import type { Translate } from '../../../../i18n/mobile-i18n'
@@ -123,10 +123,10 @@ export function MobileBotWebhookCard({
     let live = true
     let hookLive = false
     let asked = 0
-    const readHook = (): void => {
+    const readHook = () => {
       // Only the newest answer counts.
       const ticket = ++asked
-      void webhookCardRead
+      return webhookCardRead
         .request(client, { hookId: directive.hookId })
         .then((response) => {
           const hook = webhookCardRead.interpret(response)
@@ -145,8 +145,8 @@ export function MobileBotWebhookCard({
             })
           }
         })
-        // What was read before stays.
         .catch(
+          // What was read before stays.
           () =>
             live &&
             ticket === asked &&
@@ -254,7 +254,7 @@ export function MobileBotWebhookCard({
   )
 }
 
-export type MobileWebhookCopy = 'idle' | 'busy' | 'copied' | 'failed'
+type MobileWebhookCopy = 'idle' | 'busy' | 'copied' | 'failed'
 
 /** A webhook to point a service at: a card until the service first calls, then a line. */
 export function MobileWebhookReadyCard({

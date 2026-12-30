@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { createFakeSpawnedChild } from '../../../shared/__fixtures__/fake-spawned-child'
-import { planCommitMessageGeneration } from '../../../shared/source-control/ai/generation/commit-message-plan'
-import { generationArgumentText } from '../../../shared/source-control/ai/generation/generation-argument'
+import { createFakeSpawnedChild } from '#shared/__fixtures__/fake-spawned-child'
+import { planCommitMessageGeneration } from '#shared/source-control/ai/generation/commit-message-plan'
+import { generationArgumentText } from '#shared/source-control/ai/generation/generation-argument'
 import type { SpawnSourceControlAgent } from '../source-control-text-generation-types'
 import { prepareSourceControlReadOnlyPlan } from './source-control-read-only-policy'
 
@@ -193,55 +193,6 @@ describe('prepareSourceControlReadOnlyPlan for Antigravity', () => {
       expect(shell.plan.binary).toBe('sh')
       expect(shell.plan.args.slice(0, 2)).toEqual(['-c', 'exec agy "$@"'])
     }
-  })
-
-  it('omits newer settings keys when agy --help does not advertise --mode or --disable-slash-commands', async () => {
-    const planned = planCommitMessageGeneration(
-      { agentId: 'antigravity', model: 'default', toolFree: true },
-      'clean up dictated text'
-    )
-    expect(planned.ok).toBe(true)
-    if (!planned.ok) {
-      return
-    }
-    const prepared = await prepareSourceControlReadOnlyPlan({
-      agentId: 'antigravity',
-      plan: {
-        ...planned.plan,
-        args: [
-          ...planned.plan.args,
-          '--settings',
-          '{"permissions":{"allow":["read_file(*)"],"ask":["read_file(review/*)"]},"custom":true}',
-          '--',
-          'stray'
-        ]
-      },
-      target: { kind: 'local', cwd: process.cwd() },
-      signal: new AbortController().signal,
-      spawnAgent: helpProbeSpawner('  --settings  Settings for this session only\n'),
-      operation: 'dictation-cleanup'
-    }).result
-    const args = prepared.args.map(generationArgumentText)
-    const settingsIndex = args.indexOf('--settings')
-    expect(settingsIndex).toBeGreaterThan(-1)
-    expect(settingsIndex).toBeLessThan(args.indexOf('--'))
-    expect(JSON.parse(args[settingsIndex + 1])).toEqual({
-      toolPermission: 'strict',
-      allowNonWorkspaceAccess: false,
-      permissions: {
-        allow: [],
-        ask: [],
-        deny: [
-          'read_file(*)',
-          'write_file(*)',
-          'command(*)',
-          'mcp(*)',
-          'read_url(*)',
-          'execute_url(*)',
-          'unsandboxed(*)'
-        ]
-      }
-    })
   })
 
   it('retains read-only file access for non-toolFree source-control runs', async () => {

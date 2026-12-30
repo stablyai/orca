@@ -1,7 +1,7 @@
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
-import type { AgentType } from '../../../../../shared/agent-status/contracts/agent-status-types'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   useNativeChatHostPermissionGate,
   type NativeChatHostPermissionGate
@@ -51,7 +51,12 @@ export function useNativeChatHostSendGate(
   outage: NativeChatHostOutage | null
 ): NativeChatHostPermissionGate {
   const t = useTranslate()
-  const permission = useNativeChatHostPermissionGate(target, agent, structuredAgentLabel(agent))
+  const permission = useNativeChatHostPermissionGate(
+    target,
+    agent,
+    structuredAgentLabel(agent),
+    outage !== null && outage.kind !== 'reconnecting'
+  )
   const outageReason = nativeChatHostOutageSendBlockedReason(outage, t)
   if (permission.sendBlockedReason !== null || outageReason === null) {
     return permission

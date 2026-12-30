@@ -41,7 +41,7 @@ function sameOccurrence(a: MobileNativeChatViewedImage, b: MobileNativeChatViewe
   return a.slot?.row !== undefined && a.slot.row === b.slot?.row && a.slot.source === b.slot.source
 }
 
-export type MobileNativeChatImagePlace = {
+type MobileNativeChatImagePlace = {
   /** The image as its thumbnail has it now: a host image open while still being read gains its bytes here. */
   current: MobileNativeChatViewedImage
   previous: MobileNativeChatViewedImage | null

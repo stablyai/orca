@@ -7,7 +7,7 @@ import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { RpcResponse } from '../../transport/rpc/rpc-wire-types'
 import { folderWorkspaceRemove, worktreeRemove } from '../host-screen-operations'
 
-export type WorktreeRemoveHooks = {
+type WorktreeRemoveHooks = {
   runHooks: boolean
   allowFailedArchiveHook?: true
 }
@@ -70,10 +70,12 @@ type WorktreeRemoveOutcome =
 export async function requestWorktreeRemove(
   client: RpcClient,
   item: Pick<Worktree, 'worktreeId' | 'recipeEnvironment'>,
-  hooks: WorktreeRemoveHooks
+  hooks: WorktreeRemoveHooks,
+  beforeSend: () => void
 ): Promise<WorktreeRemoveOutcome> {
   const request = buildWorktreeRemoveRequest(item, hooks)
-  const options = { timeoutMs: request.timeoutMs }
+  // A delete left waiting for a connection would run on a reconnect the user no longer expects.
+  const options = { timeoutMs: request.timeoutMs, failWhenDisconnected: true, beforeSend }
   if (request.kind === 'folder') {
     const reply = await folderWorkspaceRemove.request(client, request.params, options)
     return folderWorkspaceRemove.interpret(reply).accepted ? { accepted: true } : refused(reply)

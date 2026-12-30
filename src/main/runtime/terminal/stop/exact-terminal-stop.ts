@@ -6,10 +6,10 @@ import type { RuntimePtyController } from '../lifecycle/runtime-pty-controller-c
 import type { WorktreeTerminalInventory } from './worktree-terminal-inventory'
 import type { TerminalIntentionalStops } from './terminal-intentional-stops'
 import type { ReadyGraphWorkspaces } from './worktree-terminal-stop'
-import { setsEqual } from '../identity/runtime-worktree-binding-index'
 import type { ResolvedWorktree } from '../../workspaces/catalog/runtime-worktree-path-identity'
 import { setTimeout as delay } from 'node:timers/promises'
 import { PTY_CONTROLLER_LIST_TIMEOUT_MS } from '../lifecycle/pty-controller-inventory-budget'
+import { setsEqual } from '#shared/collections/sets-equal'
 
 // Overlapping inventories can invalidate post-stop checks; retry within a fresh list budget before calling confirmed exits unverifiable.
 const POST_STOP_LIVENESS_RETRY_MS = PTY_CONTROLLER_LIST_TIMEOUT_MS
@@ -20,6 +20,8 @@ export type ExactTerminalStopHost = {
   getPtyController(): RuntimePtyController | null
   /** Throws when the agent in the terminal must not be put to sleep. */
   assertAgentSleepAdmitted(ptyId: string): void
+  /** Puts the pane to sleep when its process ends only after the stop was given up. */
+  commitLateSleep(worktreeId: string, ptyId: string): void
 }
 /** Stops one named terminal of a worktree and checks that nothing else was running or is left. */
 export class ExactTerminalStop {
@@ -37,7 +39,13 @@ export class ExactTerminalStop {
   async stop(
     worktreeSelector: string,
     expectedPtyIds: readonly string[],
-    opts: { keepHistory?: boolean; targetOnly?: boolean } = {}
+    opts: {
+      keepHistory?: boolean
+      targetOnly?: boolean
+      /** Asked after the last wait before the stop; false leaves the terminal running. */
+      confirmStop?: () => boolean
+      onLateSleep?: () => void
+    } = {}
   ): Promise<{
     stopped: number
     stoppedPtyIds: string[]
@@ -83,6 +91,17 @@ export class ExactTerminalStop {
         this.host.assertAgentSleepAdmitted(ptyId)
       }
     }
+    if (opts.confirmStop?.() === false) {
+      const live = [...livePtyIds].sort()
+      return {
+        stopped: 0,
+        stoppedPtyIds: [],
+        livePtyIds: live,
+        postStopVerified: false,
+        postStopFailure: 'terminal_exact_stop_declined',
+        remainingLivePtyIds: live
+      }
+    }
     const stoppedPtyIds: string[] = []
     for (const ptyId of [...expected].sort()) {
       // Why: exact-stop is the sleep transaction boundary; its exit must leave the sleeping surface for wake.
@@ -90,7 +109,11 @@ export class ExactTerminalStop {
         ? this.intentionalPtyStops.mark(
             ptyId,
             'reversible',
-            this.host.getPtys().get(ptyId)?.incarnationId ?? null
+            this.host.getPtys().get(ptyId)?.incarnationId ?? null,
+            () => {
+              this.host.commitLateSleep(worktree.id, ptyId)
+              opts.onLateSleep?.()
+            }
           )
         : null
       let stopped = false

@@ -1,6 +1,7 @@
 import { MobileBotAvatar } from '../../../../bots/avatars/MobileBotAvatar'
 import { MobileNativeChatWaitingOnYouContext } from '../turn-state/mobile-native-chat-waiting-on-you'
 import { MobileNativeChatBotIdentityContext } from '../../mobile-native-chat-bot-identity'
+import { MobileNativeChatLeaveTailContext } from '../viewport/mobile-native-chat-leave-tail-context'
 import { useContext, useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { Activity, ChevronRight } from 'lucide-react-native'
@@ -28,7 +29,6 @@ import {
   chatMetaType,
   chatRowType,
   scaledTranscriptGlyphSize,
-  scaledType,
   TRANSCRIPT_GLYPH_SLOT,
   TRANSCRIPT_TEXT_INDENT,
   turnLineHit,
@@ -81,6 +81,7 @@ export function MobileNativeChatTurnStatus({
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const bot = useContext(MobileNativeChatBotIdentityContext)
+  const leaveTail = useContext(MobileNativeChatLeaveTailContext)
   const waitingOnYou = useContext(MobileNativeChatWaitingOnYouContext) && workedSeconds == null
   const waitingLabel = waitingOnYou ? t('chat.turnStatus.waitingForYou', 'Waiting for you') : null
   const settled = workedSeconds != null || Boolean(pendingLabel ?? waitingLabel)
@@ -111,14 +112,6 @@ export function MobileNativeChatTurnStatus({
       {durationWords}
     </Text>
   ) : null
-  const nameScale =
-    fontScale !== 1
-      ? scaledType(
-          type.chatAuthor.fontSize,
-          fontScale,
-          type.chatAuthor.lineHeight - type.chatAuthor.fontSize
-        )
-      : null
   const labelScale = bot?.showName ? chatMetaType(fontScale) : chatRowType(fontScale)
   // A live turn's words shimmer like its live line's; a settled one's rest.
   const shimmer = useWorkingShimmer(live && !settled, colors.textMuted, colors.textPrimary)
@@ -155,7 +148,10 @@ export function MobileNativeChatTurnStatus({
     return (
       <Pressable
         style={({ pressed }) => [styles.row, styles.hit, pressed && styles.pressed]}
-        onPress={onToggleExpanded}
+        onPress={() => {
+          leaveTail?.(!expanded)
+          onToggleExpanded()
+        }}
         accessibilityRole="button"
         accessibilityState={{ expanded }}
         accessibilityLabel={[
@@ -170,7 +166,7 @@ export function MobileNativeChatTurnStatus({
       >
         {identity}
         {bot?.showName ? (
-          <Text style={[styles.name, nameScale]} numberOfLines={1}>
+          <Text style={[styles.name, chatRowType(fontScale)]} numberOfLines={1}>
             {bot.name}
           </Text>
         ) : null}
@@ -201,7 +197,7 @@ export function MobileNativeChatTurnStatus({
       {identity}
       {bot?.showName ? spinner : null}
       {bot?.showName ? (
-        <Text style={[styles.name, nameScale]} numberOfLines={1}>
+        <Text style={[styles.name, chatRowType(fontScale)]} numberOfLines={1}>
           {bot.name}
         </Text>
       ) : null}
@@ -244,7 +240,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   // A room names who spoke, as a chat's header names its agent.
   name: {
-    ...type.chatAuthor,
+    fontWeight: '600',
     color: colors.textPrimary,
     flexShrink: 1
   },

@@ -26,13 +26,14 @@ import type { ProviderLoadActionsModel } from '../task-list/use-mobile-tasks-pro
 import {
   NO_TASK_INPUT as NO_INPUT,
   TASKS_TARGET,
+  taskCacheParams,
   taskHydrationStorage,
   taskJiraStatusStorage,
   taskListStorage,
   taskStreamStorage
 } from './task-query-storage'
 
-export type LinearStatusWorkspaceFields = {
+type LinearStatusWorkspaceFields = {
   selectedWorkspaceId?: string | null
   activeWorkspaceId?: string | null
   workspaces?: readonly { id: string }[]
@@ -90,7 +91,7 @@ export const taskHydrationQuery = defineHostQuery<typeof NO_INPUT, TaskHydration
 })
 
 // Jira is advisory: its own read, so it never holds up the other providers.
-export const taskJiraStatusQuery = defineHostQuery<typeof NO_INPUT, MobileJiraConnection>({
+const taskJiraStatusQuery = defineHostQuery<typeof NO_INPUT, MobileJiraConnection>({
   ...taskJiraStatusStorage,
   fetch: (client) =>
     jiraConnectionStatusProbe
@@ -223,7 +224,7 @@ export function readTaskList(
   read: (signal: AbortSignal) => Promise<TaskListSnapshot>,
   query = taskListQuery
 ): Promise<TaskListSnapshot> {
-  return readHostQueryLive(queryClient, query, host, TASKS_TARGET, params, {
+  return readHostQueryLive(queryClient, query, host, TASKS_TARGET, taskCacheParams(params), {
     replace: true,
     read
   })

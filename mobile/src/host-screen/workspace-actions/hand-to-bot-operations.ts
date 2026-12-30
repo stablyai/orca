@@ -5,7 +5,7 @@ import { formatAgentTypeLabel } from '../../../../src/shared/agent-status/presen
 import {
   handOverWorkspace,
   type HandOverOutcome
-} from '../../../../src/shared/bots/hand-over-workspace'
+} from '../../../../src/shared/bots/work/hand-over-workspace'
 import type { RpcSendParams } from '../../../../src/shared/rpc-contract/rpc-send-params'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
 import { folderWorkspaceKey } from '../../../../src/shared/workspace/identity/workspace-scope'
@@ -88,7 +88,7 @@ export function handToBotOwner<B extends Pick<ListedBot, 'folderWorkspaceId'>>(
 }
 
 /** The workspace's agents, as its card names them; they keep running and work for the bot. */
-export function handToBotAgents(row: Worktree): string[] {
+function handToBotAgents(row: Worktree): string[] {
   return (row.agents ?? []).map((agent) => formatAgentTypeLabel(agent.agentType))
 }
 

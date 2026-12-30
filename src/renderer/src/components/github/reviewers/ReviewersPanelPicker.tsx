@@ -4,7 +4,7 @@ import { GitHubUserAvatar } from '@/components/github/github-user-avatar'
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { cn } from '@/lib/class-names'
-import type { GitHubAssignableUser } from '../../../../../shared/github/pull-requests/pull-request-types'
+import type { GitHubAssignableUser } from '#shared/github/pull-requests/pull-request-types'
 import { ReviewerPickerList, ReviewerPickerRowContent } from './ReviewerPickerList'
 import { handleReviewerPickerKeyDown } from './reviewer-picker-keyboard'
 import type { ReviewersPanelCopy, ReviewersPanelSurface } from './reviewers-panel-surface'
@@ -82,11 +82,15 @@ export function ReviewersPanelPicker({
               : {})}
             className="h-8 min-w-0 cursor-text rounded-md border-border/50 bg-background text-xs"
             onKeyDown={(event) =>
-              handleReviewerPickerKeyDown(event, rows, {
-                onSelect: (reviewer) => void toggleReviewer(reviewer),
-                onSubmitInput: panel.requestTypedReviewers,
-                onClose: () => panel.onOpenChange(false)
-              })
+              handleReviewerPickerKeyDown(
+                event,
+                { ...rows, loading: panel.metadataLoading },
+                {
+                  onSelect: (reviewer) => void toggleReviewer(reviewer),
+                  onSubmitInput: panel.requestTypedReviewers,
+                  onClose: () => panel.onOpenChange(false)
+                }
+              )
             }
           />
           {reviewerField.hint}
@@ -100,10 +104,11 @@ export function ReviewersPanelPicker({
           hasReviewerMetadata={panel.hasReviewerMetadata}
           selectedReviewerLogins={panel.selectedReviewerLogins}
           emptyNoteClassName="wrap-anywhere"
-          renderRow={(reviewer, { suggested, selected, active, index }) => (
+          renderRow={(reviewer, { suggested, selected, active, index, highlightProps }) => (
             <button
               id={surface.comboboxSemantics ? rowId(index) : undefined}
               type="button"
+              {...highlightProps}
               disabled={surface.disableRowsWhileSubmitting && disabled}
               aria-label={
                 selected
@@ -116,7 +121,6 @@ export function ReviewersPanelPicker({
                 active && 'bg-accent text-accent-foreground',
                 selected && 'font-medium'
               )}
-              onMouseEnter={() => rows.setActiveReviewerIndex(index)}
               onMouseDown={(event) => {
                 event.preventDefault()
               }}

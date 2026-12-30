@@ -1,4 +1,4 @@
-import type { CodexHistoryDiskUsage } from '../../../../shared/workspace-cleanup/codex-history-disk-usage'
+import type { CodexHistoryDiskUsage } from '#shared/workspace-cleanup/codex-history-disk-usage'
 
 export type CodexHistoryDiskUsageReader = {
   /**

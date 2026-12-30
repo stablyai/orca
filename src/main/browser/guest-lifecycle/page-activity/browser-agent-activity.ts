@@ -2,7 +2,6 @@ import { BrowserWindow, ipcMain, type WebContents } from 'electron'
 import { isResourceWindowVisible } from '../../../window/visibility/resource-view-admission'
 import {
   createPageActivity,
-  isFiniteNumber,
   resolveAgentPointerViewport,
   type PageActivity
 } from './agent-page-viewport'
@@ -14,13 +13,14 @@ import {
   type BrowserAgentActivityEvent,
   type BrowserAgentCursorEvent,
   type BrowserAgentPointerPoint
-} from '../../../../shared/browser/automation/browser-agent-activity-contract'
+} from '#shared/browser/automation/browser-agent-activity-contract'
 import {
   getActiveRpcAgentSessionId,
   getActiveRpcCaller
 } from '../../../runtime/rpc/callers/active-call'
 import { remoteCliBrowserScopeController } from '../../../runtime/desktop-browser-bridge/remote-cli-browser-scope'
 import { AGENT_PAGE_ACTIVITY_IDLE_MS } from '../../agent-browser/session-routing/person-pick-hold'
+import { isFiniteNumber } from '#shared/validation/finite-number'
 
 const CURSOR_ARRIVAL_TIMEOUT_MS = 1500
 

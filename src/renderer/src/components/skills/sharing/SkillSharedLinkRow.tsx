@@ -14,7 +14,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { copyLinkText } from '@/lib/clipboard/copy-link-text'
-import type { SkillCloudOwnedShare } from '../../../../../shared/skills/sharing/skill-cloud-contract'
+import type { SkillCloudOwnedShare } from '#shared/skills/sharing/skill-cloud-contract'
 import { skillCountLabel } from '../presentation/skill-display-labels'
 import { isSkillBundleVersion } from './skill-share-version-summary'
 import { uiDateTimeFormat } from '@/i18n/ui-intl-formatters'
@@ -124,6 +124,12 @@ export function SkillSharedLinkRow({
             )}
             <ChevronRight className="size-3.5 shrink-0 text-muted-foreground transition-transform group-data-[state=open]/link:rotate-90" />
           </CollapsibleTrigger>
+          <CopyTextButton
+            size="icon-sm"
+            text={share.url}
+            writeText={copyLinkText}
+            label={t('auto.components.settings.shareSkills.copyLink', 'Copy link')}
+          />
           {confirming ? (
             <Button
               type="button"
@@ -145,12 +151,6 @@ export function SkillSharedLinkRow({
             </Button>
           ) : (
             <>
-              <CopyTextButton
-                size="icon-sm"
-                text={share.url}
-                writeText={copyLinkText}
-                label={t('auto.components.settings.shareSkills.copyLink', 'Copy link')}
-              />
               <Tooltip>
                 <TooltipTrigger asChild>
                   <Button

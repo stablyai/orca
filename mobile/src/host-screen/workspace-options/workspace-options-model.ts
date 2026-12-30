@@ -4,6 +4,7 @@ import {
   parseExecutionHostId,
   type ExecutionHostId
 } from '../../../../src/shared/execution-host/execution-host'
+import { BOTS_GROUP_KEY } from '../../../../src/shared/sidebar-list/sections/group-keys'
 import * as hostVisibility from '../../../../src/shared/workspace-view/workspace-host-visibility'
 import type { WorkspaceViewChoice } from '../../../../src/shared/workspace-view/workspace-view-options'
 import type { ProjectOrderBy } from '../../../../src/shared/ui-chrome/ui-chrome-types'
@@ -20,10 +21,10 @@ import type { HostScreenController } from '../use-host-screen-controller'
 import type { HostViewSettings } from '../view-settings/use-host-view-settings'
 import { groupByChoices } from './workspace-option-controls-copy'
 
-export type WorkspaceOptionHost = { id: string; label: string }
+type WorkspaceOptionHost = { id: string; label: string }
 
 /** What the Computers page lists and writes; a desktop's hosts, or Home's paired computers. */
-export type WorkspaceOptionHostFilter = {
+type WorkspaceOptionHostFilter = {
   hosts: readonly WorkspaceOptionHost[]
   /** Null shows every host. */
   visible: readonly string[] | null
@@ -41,7 +42,6 @@ export type WorkspaceOptionsModel = {
   settings: Pick<
     HostViewSettings,
     | 'clearFilters'
-    | 'setAgentActivityDisplayMode'
     | 'setCardLayout'
     | 'setProjectOrderBy'
     | 'toggleCardProperty'
@@ -61,6 +61,7 @@ export type WorkspaceOptionsModel = {
   showClearProjectFilter: boolean
   /** Whether rows from other devices may be listed, so their switch shows. */
   mayHaveServerHosts: boolean
+  supportsCardDisplayOptions?: boolean
   /** Folder workspaces are listed, so the branch property also names their path. */
   hasFolderWorkspaces: boolean
   /** "Saving…" while a desktop hasn't taken a change; null when nothing is pending. */
@@ -121,6 +122,14 @@ export function useHostWorkspaceOptionsModel(
   const t = useMobileTranslation()
   const { settings, state } = controller
   const hosts = useDesktopOptionHosts(controller)
+  // Bots come first. Only their flat worker rows use the desktop card layout.
+  const first = controller.sectionsResult.sections[0]
+  const supportsCardDisplayOptions = useMemo(
+    () =>
+      first?.key === BOTS_GROUP_KEY &&
+      first.data.some(({ view }) => view.botWorkspace && !view.botChatLine && !view.botFacts),
+    [first]
+  )
   const visible = state.view.filters.visibleHostIds
   const executionHosts = asExecutionHosts(hosts)
   const checkedIds = new Set<string>(
@@ -155,6 +164,7 @@ export function useHostWorkspaceOptionsModel(
       hasRemote: executionHosts.some((host) => parseExecutionHostId(host.id)?.kind !== 'local')
     },
     uniqueRepos: controller.sectionsResult.uniqueRepos,
+    supportsCardDisplayOptions,
     projectOrderBy: controller.projectOrderBy,
     activeFilterCount: controller.activeFilterCount,
     showClearProjectFilter: controller.showClearProjectFilter,

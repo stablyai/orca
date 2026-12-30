@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import type { Bot } from '../../../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import { TONE } from '../access/bot-access-confirm'
 import { BotAvatar } from '../avatars/BotAvatar'
 import { teamSharePersonName, type TeamSharePerson } from './bot-team-share-people'
@@ -141,7 +141,7 @@ export function BotTeamShareDialog({
         <div
           key={shown}
           className={cn(
-            'grid min-h-0',
+            'grid min-h-0 grid-cols-[minmax(0,1fr)] wrap-anywhere',
             shown === 'form' && 'grid-rows-[auto_auto_minmax(0,1fr)_auto]',
             // Only a step change fades; the box's own open animation covers the first form.
             pinnedTop !== null && 'animate-in fade-in-0 duration-200'

@@ -5,7 +5,7 @@ import type {
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
-import type { RuntimeClientTarget } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { isRuntimeCompatBlockError } from '@/runtime/rpc/compatibility/runtime-protocol-compat'
 import {
   parseRuntimeNativeChatReadSessionResult,
@@ -13,6 +13,7 @@ import {
   runtimeNativeChatReadError
 } from './native-chat-runtime-contract'
 import { translate } from '@/i18n/i18n'
+import { subscribeBackendReady } from '@/runtime/hosts/wsl/wsl-distro-running-signal'
 
 /** Match local IPC so session consumers can read local or runtime-owned transcripts. */
 export type NativeChatSessionTransport = Pick<NativeChatApi, 'readSession' | 'subscribe'> & {
@@ -29,11 +30,8 @@ function runtimeTooOldMessage(): string {
 
 export const RUNTIME_NATIVE_CHAT_RECONNECT_MS = 2_000
 
-/** Label only method/version blocks as update requirements; transient failures need generic copy (KTD-4). */
+/** Label only version blocks as update requirements; transient failures need generic copy (KTD-4). */
 export function toRuntimeNativeChatErrorMessage(err: unknown): string {
-  if (err instanceof RuntimeRpcCallError && err.code === 'method_not_found') {
-    return runtimeTooOldMessage()
-  }
   if (isRuntimeCompatBlockError(err)) {
     return runtimeTooOldMessage()
   }
@@ -48,7 +46,51 @@ const localNativeChatTransport: NativeChatSessionTransport = {
 }
 
 const desktopNativeChatTransport: NativeChatSessionTransport = {
-  ...localNativeChatTransport,
+  readSession: localNativeChatTransport.readSession,
+  subscribe: (args, onFrame) => {
+    let cancelled = false
+    let generation = 0
+    let stopCurrent: (() => void) | null = null
+
+    const open = (reopen: boolean): void => {
+      const active = ++generation
+      stopCurrent?.()
+      stopCurrent = null
+      const nextArgs = reopen
+        ? { ...args, subscriptionId: `${args.subscriptionId}:r${active - 1}`, wakeWslDistro: false }
+        : args
+      const stop = window.api.nativeChat.subscribe(nextArgs, (frame) => {
+        if (!cancelled && active === generation) {
+          onFrame(frame)
+        }
+      })
+      if (cancelled || active !== generation) {
+        stop()
+        return
+      }
+      stopCurrent = stop
+    }
+
+    open(false)
+    const reopen = (): void => {
+      if (!cancelled) {
+        open(true)
+      }
+    }
+    const stopReady = subscribeBackendReady(reopen)
+    const stopPort = window.api.fs?.onPortReplaced?.(reopen)
+
+    return () => {
+      if (cancelled) {
+        return
+      }
+      cancelled = true
+      stopReady()
+      stopPort?.()
+      stopCurrent?.()
+      stopCurrent = null
+    }
+  },
   pagesByCursor: true
 }
 

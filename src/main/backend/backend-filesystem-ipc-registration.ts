@@ -1,12 +1,15 @@
 import {
   BACKEND_FILESYSTEM_IPC_INVOKE_CHANNELS,
   FILE_WATCH_CHANNELS,
+  FILESYSTEM_DROP_CHANNELS,
   FILESYSTEM_WATCHER_CHANNELS
-} from '../../shared/backend/backend-filesystem-ipc-channels'
+} from '#shared/backend/backend-filesystem-ipc-channels'
+import type { BackendRuntimeCoreIpcHostParams } from '#shared/backend/backend-runtime-contract'
 import { createFilesystemHandlerContext } from '../ipc/filesystem/filesystem-handler-context'
+import { registerFilesystemWriteHandlersOn } from '../ipc/filesystem/mutations/filesystem-write-ipc-registration'
 import { registerFilesystemReadAndSearchHandlersOn } from '../ipc/filesystem/reads/filesystem-read-ipc-registration'
 import { registerFilesystemGitHandlersOn } from '../ipc/filesystem/source-control/filesystem-git-ipc-registration'
-import { disposeWatcherProcessAndWait } from '../ipc/filesystem/watcher-process/parcel-watcher-process'
+import { disposeWatcherProcessAndWait } from '../filesystem/watcher-process/parcel-watcher-process'
 import { desktopWorktreeWatcherRemoval } from '../ipc/filesystem/watchers/filesystem-watcher'
 import {
   clearFilesystemChannels,
@@ -16,21 +19,29 @@ import {
 import { closeAllWatchers } from '../ipc/filesystem/watchers/filesystem-watcher-shutdown'
 import { createSenderScopedRequestCancellations } from '../ipc/renderer-requests/sender-scoped-request-cancellation'
 import type { Store } from '../persistence/loading-store/store'
-import type { OrcaRuntimeService } from '../runtime/orca-runtime'
+import type { RuntimeAccountController } from '../runtime/agent-session/environment/runtime-account-controller'
+import type { ChatHostRuntime } from '../runtime/session-tabs/chat/structured-chat-host-contract'
+import type { RuntimeWorkspacesPart } from '../runtime/workspaces/runtime-workspaces-part'
 import { setWorktreeWatcherRemoval } from '../workspaces/removal/worktree-watcher-removal'
-import { registerLazyBackendIpcGroup } from './backend-core-ipc-host'
+import { registerLazyBackendIpcGroup, resolveBackendSenderWindow } from './backend-core-ipc-host'
 
 export type RegisterBackendFilesystemIpcOptions = {
   registrar: FilesystemIpcRegistrar
   store: Store
-  runtime?: Pick<OrcaRuntimeService, 'getCommitMessageAgentEnvironmentResolvers'>
+  runtime?: ChatHostRuntime & {
+    parts: {
+      host: { accounts: Pick<RuntimeAccountController, 'getCommitMessageAgentEnvironment'> }
+      workspaces: Pick<RuntimeWorkspacesPart, 'beforeEditorSave'>
+    }
+  }
+  callHost?: (params: BackendRuntimeCoreIpcHostParams) => Promise<unknown>
 }
 
-/** Registers backend-owned root/file watches, read/search/log-tail, and Git handlers plus shutdown cleanup. */
+/** Registers backend-owned root/file watches, read/search/log-tail, write/upload/drop, and Git handlers plus shutdown cleanup. */
 export function registerBackendFilesystemIpcHandlers(
   options: RegisterBackendFilesystemIpcOptions
 ): () => Promise<void> {
-  const { registrar, store, runtime } = options
+  const { registrar, store, runtime, callHost } = options
   let disposed = false
   let localLogTailLoaded = false
   let shutdown: Promise<void> | undefined
@@ -48,12 +59,26 @@ export function registerBackendFilesystemIpcHandlers(
     }
   })
 
-  const context = createFilesystemHandlerContext(
-    store,
-    runtime?.getCommitMessageAgentEnvironmentResolvers?.(),
-    createSenderScopedRequestCancellations(),
-    createSenderScopedRequestCancellations()
-  )
+  const context = {
+    ...createFilesystemHandlerContext(
+      store,
+      runtime?.parts.host.accounts.getCommitMessageAgentEnvironment(),
+      createSenderScopedRequestCancellations(),
+      createSenderScopedRequestCancellations()
+    ),
+    ...(runtime
+      ? {
+          beforeEditorSave: (path: string) => runtime.parts.workspaces.beforeEditorSave(path)
+        }
+      : {}),
+    ...(callHost
+      ? {
+          trashItem: async (targetPath: string) => {
+            await callHost({ op: 'trash', path: targetPath })
+          }
+        }
+      : {})
+  }
   registerFilesystemReadAndSearchHandlersOn(
     context,
     registrar,
@@ -68,6 +93,45 @@ export function registerBackendFilesystemIpcHandlers(
       }),
     { onLocalLogTailLoaded: () => (localLogTailLoaded = true) }
   )
+  registerFilesystemWriteHandlersOn(context, registrar, (channels, load) =>
+    registerLazyBackendIpcGroup(registrar, channels, async (ipc) => {
+      await load(ipc)
+      if (disposed) {
+        throw new Error('Backend filesystem IPC handlers disposed while loading write handlers')
+      }
+    })
+  )
+  clearFilesystemChannels(registrar, FILESYSTEM_DROP_CHANNELS)
+  registerLazyBackendIpcGroup(registrar, FILESYSTEM_DROP_CHANNELS, async (ipc) => {
+    const { registerDroppedPathPreparationOn } =
+      await import('../window/file-drop/dropped-path-preparation-registration')
+    registerDroppedPathPreparationOn({
+      ipc,
+      getActive: () => ({
+        store,
+        load: async () => {
+          if (!runtime) {
+            return null
+          }
+          const [
+            { ensureStructuredAgentSessionHostUnlessRefused },
+            { getAgentSessionAttachmentStore }
+          ] = await Promise.all([
+            import('../runtime/agent-session/installation/structured-agent-session-host-refusal'),
+            import('../native-chat/agent-session-attachments/agent-session-attachment-store-registry')
+          ])
+          await ensureStructuredAgentSessionHostUnlessRefused(() =>
+            runtime.parts.chatHost.ensureStructuredAgentSessionHost()
+          )
+          return getAgentSessionAttachmentStore()
+        }
+      }),
+      isFullTrustSender: (sender) => resolveBackendSenderWindow(sender) !== null
+    })
+    if (disposed) {
+      throw new Error('Backend filesystem IPC handlers disposed while loading drop handlers')
+    }
+  })
   registerFilesystemGitHandlersOn(context, registrar, (channels, load) =>
     registerLazyBackendIpcGroup(registrar, channels, async (ipc) => {
       await load(ipc)

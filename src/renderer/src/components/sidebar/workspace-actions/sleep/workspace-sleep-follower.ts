@@ -4,6 +4,7 @@ import {
   captureWorkspaceSelection,
   restoreWorkspaceSelection
 } from '@/lib/workspace/ownership/active-workspace-host'
+import { runAsAutomaticWorkspaceOpen } from '@/lib/workspace/activation/automatic-workspace-open'
 import type { WorkspaceSelection } from '@/lib/workspace/ownership/active-workspace-host'
 import { isTabWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import {
@@ -14,15 +15,16 @@ import {
   markWorktreeSleepIntent,
   withWorktreeSleepTeardown
 } from '@/lib/workspace/sleep/worktree-sleep-intent'
+import { notePanesPausedInView } from '@/lib/workspace/sleep/move-paused-view'
 import { noteWorkspaceSleepStarted } from '@/lib/workspace/sleep/workspace-sleep-cause'
 import { preserveSidebarWorktreePosition } from './sleep-worktree-sidebar-position'
 import { markWorktreeTabsForActivationSpawn } from '@/store/slices/tabs/worktree-terminal-tab-respawn'
-import { tabHasLivePty } from '../../../../../../shared/workspace-layout/terminal-surfaces/tab-has-live-pty'
+import { tabHasLivePty } from '#shared/workspace-layout/terminal-surfaces/tab-has-live-pty'
 import { toastWorkspaceSleepOutcome } from './sleep-worktree-flow'
-import { collectLeafIds } from '../../../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
-import { makePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
+import { collectLeafIds } from '#shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import type { HostTerminalStop } from '@/store/terminals/terminal-actions'
-import type { WorkspaceSleepNotice } from '../../../../../../shared/workspace/lifecycle/workspace-sleep'
+import type { WorkspaceSleepNotice } from '#shared/workspace/lifecycle/workspace-sleep'
 
 type FollowedSleep = {
   settle: (stop: HostTerminalStop) => void
@@ -117,13 +119,16 @@ export function followWorkspaceSleep(
     const paneKeysInView = staysShown
       ? markRunningTabsSleepingInView(worktreeId)
       : new Map<string, string[]>()
+    if (notice.projectMovePauseId !== undefined) {
+      notePanesPausedInView(worktreeId, paneKeysInView)
+    }
     if (wasActive) {
       const restoreSidebarPosition = preserveSidebarWorktreePosition(worktreeId)
       state.setActiveWorktree(null)
       restoreSidebarPosition()
     }
     if (!options.keepBrowserTabs && !staysShown) {
-      state.shutdownWorktreeBrowsers(worktreeId)
+      state.shutdownWorktreeBrowsers(worktreeId, { keepPairedDesktopTabs: true })
     }
     let settle!: (stop: HostTerminalStop) => void
     const hostStop = new Promise<HostTerminalStop>((resolve) => (settle = resolve))
@@ -184,8 +189,9 @@ export function followWorkspaceSleep(
     if (!notice.slept || reopened || staysShown) {
       clearWorktreeSleepIntent(worktreeId)
     }
-    if (!notice.slept && entry?.selectionBeforeSleep && state.activeWorktreeId === null) {
-      restoreWorkspaceSelection(state, entry.selectionBeforeSleep)
+    const selection = entry?.selectionBeforeSleep
+    if (!notice.slept && selection && state.activeWorktreeId === null) {
+      runAsAutomaticWorkspaceOpen(() => restoreWorkspaceSelection(state, selection))
     }
     if (error && options.reportTeardownFailure) {
       throw error

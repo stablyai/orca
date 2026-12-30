@@ -1,20 +1,23 @@
 // Baseline: emulate mobile-android-v0.0.52 capabilities and request shapes against current serve, not a released app.
 // Record terminal/file operations, pin handling and selection across restart against main’s shapes.
-import { expect, test } from './helpers/orca-app'
+import { expect, test } from './electron-app/orca-app'
 import {
   cliClient,
   orcadNodeExecutable,
   startHeadlessOracleHost,
   type HeadlessHostKind
-} from './helpers/headless-layout-oracle-hosts'
-import { pairMobileClient, type PairedMobileClient } from './helpers/paired-mobile-client'
+} from './server-hosts/headless-layout-oracle-hosts'
+import {
+  pairMobileClient,
+  type PairedMobileClient
+} from '../e2e/remote/mobile-mirror/paired-mobile-client'
 import {
   expectLayoutCompatBaseline,
   IdLabels,
   readSessionTabs,
   readUntil,
   sessionTabsBaseline
-} from './helpers/layout-compat-baseline'
+} from './layout-checks/layout-compat-baseline'
 import type { RuntimeCapability } from '../../src/shared/remote-runtime/protocol/protocol-version'
 import type { RuntimeMobileSessionTabsResult } from '../../src/shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { RuntimeTerminalListResult } from '../../src/shared/terminal/runtime/runtime-terminal-contracts'

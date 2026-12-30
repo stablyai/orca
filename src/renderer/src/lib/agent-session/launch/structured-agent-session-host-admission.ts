@@ -1,21 +1,21 @@
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import {
   isAgentSessionCreateAdmissionRefusal,
   isDefinitiveAgentSessionCreateRefusal
-} from '../../../../../shared/agent-session/failures/agent-session-definitive-refusal'
-import type { AgentSessionRefusalReference } from '../../../../../shared/agent-session/failures/agent-session-wire-refusals'
-import { readAgentSessionErrorRefusal } from '../../../../../shared/agent-session/failures/agent-session-write-failure'
-import { STRUCTURED_AGENT_SESSION_RESUME_WRITER_ADMISSION_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
-import { parseStructuredLaunchSeedOptions } from '../../../../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
-import { hasRuntimeRpcErrorCode } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+} from '#shared/agent-session/failures/agent-session-definitive-refusal'
+import type { AgentSessionRefusalReference } from '#shared/agent-session/failures/agent-session-wire-refusals'
+import { readAgentSessionErrorRefusal } from '#shared/agent-session/failures/agent-session-write-failure'
+import { STRUCTURED_AGENT_SESSION_RESUME_WRITER_ADMISSION_RUNTIME_CAPABILITY } from '#shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
+import { parseStructuredLaunchSeedOptions } from '#shared/native-chat/input/session-options/native-chat-session-option-defaults'
+import { hasRuntimeRpcErrorCode } from '#shared/remote-runtime/rpc/runtime-rpc-error-code'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   throwIfSignalAborted,
   waitForPromiseWithSignal
-} from '../../../../../shared/concurrency/abort-signal-reason'
-import { errorMessage } from '../../../../../shared/errors/error-message'
+} from '#shared/concurrency/abort-signal-reason'
+import { errorMessage } from '#shared/errors/error-message'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
 import { structuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-support'
+import { sleep } from '#shared/timers/sleep'
 
 /** The host answers a worktree selector it cannot resolve yet with this rather than a verdict. */
 const SELECTOR_NOT_RESOLVABLE_CODE = 'selector_not_found'
@@ -26,10 +26,6 @@ const SELECTOR_NOT_RESOLVABLE_CODE = 'selector_not_found'
  * delays cover it with margin and bound the wait when the selector is genuinely absent.
  */
 const CREATE_SUPPORT_RETRY_DELAYS_MS: readonly number[] = [50, 150, 300]
-
-function delay(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms))
-}
 
 function runtimeErrorCode(error: unknown): string {
   if (error && typeof error === 'object' && 'code' in error && typeof error.code === 'string') {
@@ -59,7 +55,7 @@ export type StructuredLaunchAdmission =
  *  caller closes before create. */
 export type StructuredLaunchResumeAdmission = {
   providerSessionId: string
-  closingPaneKeys?: readonly string[]
+  closingPaneKeys?: string[]
 }
 
 export type ResumeWritersAnswer = 'checked' | 'legacy' | 'unknown'
@@ -77,7 +73,7 @@ export type HostCreateSupport =
 export async function askHostCreateSupport(
   target: RuntimeClientTarget,
   worktree: string,
-  agent: TuiAgent,
+  agent: string,
   resumeFrom?: StructuredLaunchResumeAdmission,
   options?: { signal?: AbortSignal }
 ): Promise<HostCreateSupport> {
@@ -100,11 +96,7 @@ export async function askHostCreateSupport(
   const rpcOptions = signal ? { signal, abortableLocal: true } : undefined
   for (let attempt = 0; ; attempt += 1) {
     try {
-      const support = await callStructuredAgentSession<{
-        supported: boolean
-        reason?: string
-        seedOptions?: unknown
-      }>(
+      const support = await callStructuredAgentSession(
         target,
         'agentSession.createSupport',
         { worktree, agent, ...(asksWriters ? { resumeFrom } : {}) },
@@ -129,7 +121,7 @@ export async function askHostCreateSupport(
         if (retryDelayMs === undefined) {
           return { kind: 'workspace-unresolved' }
         }
-        await waitForPromiseWithSignal(delay(retryDelayMs), signal)
+        await waitForPromiseWithSignal(sleep(retryDelayMs), signal)
         continue
       }
       const refusal = readAgentSessionErrorRefusal(error)
@@ -154,7 +146,7 @@ export const LOCAL_ADMISSION_WAIT_MS = 3_000
 export async function admitStructuredLaunchOnHost(
   target: RuntimeClientTarget,
   worktree: string,
-  agent: TuiAgent,
+  agent: string,
   resumeFrom?: StructuredLaunchResumeAdmission
 ): Promise<StructuredLaunchAdmission> {
   const asked = askHostCreateSupport(target, worktree, agent, resumeFrom).then(

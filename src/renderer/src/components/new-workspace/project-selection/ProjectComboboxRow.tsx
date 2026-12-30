@@ -1,5 +1,6 @@
 import React from 'react'
-import { FolderOpen } from 'lucide-react'
+import { Check, FolderOpen, MessageCircle } from 'lucide-react'
+import { useTranslate } from '@/i18n/use-translate'
 import { FilePathCursorTooltip } from '@/components/file-actions/file-path-cursor-tooltip'
 import { RepoBadgeMark } from '@/components/repo/RepoBadgeLabel'
 import { RepoMark } from '@/components/repo/RepoMark'
@@ -18,7 +19,8 @@ export function ProjectOptionMark({
   if (option.kind === 'project-group') {
     return <FolderOpen className="size-3.5 shrink-0 text-muted-foreground" />
   }
-  return option.repo ? <RepoMark repo={option.repo} /> : <RepoBadgeMark color={option.badgeColor} />
+  const markRepo = option.iconRepo ?? option.repo
+  return markRepo ? <RepoMark repo={markRepo} /> : <RepoBadgeMark color={option.badgeColor} />
 }
 
 export function MatchedText({
@@ -97,6 +99,7 @@ export function ProjectOptionRow({
   detailHits,
   armed,
   current,
+  trailing,
   ambiguous,
   optionId,
   onArm,
@@ -107,6 +110,7 @@ export function ProjectOptionRow({
   detailHits: readonly number[]
   armed: boolean
   current: boolean
+  trailing?: React.ReactNode
   ambiguous: boolean
   optionId: string | undefined
   onArm: () => void
@@ -146,7 +150,7 @@ export function ProjectOptionRow({
             detail={option.detail}
             hits={detailHits}
             className={cn(
-              'text-[11px] leading-[15px]',
+              'text-xs leading-4',
               ambiguous ? 'text-foreground/80' : 'text-muted-foreground'
             )}
           />
@@ -158,6 +162,7 @@ export function ProjectOptionRow({
           className={cn('flex-1', current && 'font-medium')}
         />
       )}
+      {trailing}
     </div>
   )
 
@@ -165,5 +170,43 @@ export function ProjectOptionRow({
     <FilePathCursorTooltip path={displayDetail}>{row}</FilePathCursorTooltip>
   ) : (
     row
+  )
+}
+
+export function ChatOption({
+  current,
+  shortcut,
+  armed,
+  listId,
+  onArm,
+  onChoose
+}: {
+  current: boolean
+  shortcut: React.ReactNode
+  armed: boolean
+  listId: string
+  onArm: () => void
+  onChoose: () => void
+}) {
+  const t = useTranslate()
+  return (
+    <div
+      role="option"
+      id={armed ? `${listId}-armed` : undefined}
+      aria-selected={armed}
+      data-armed={armed || undefined}
+      data-current={current || undefined}
+      onMouseDown={(event) => event.preventDefault()}
+      onMouseMove={onArm}
+      onClick={onChoose}
+      className={cn(COMBOBOX_MENU_ROW, 'min-h-8 py-2', armed && 'bg-accent text-accent-foreground')}
+    >
+      <span className="flex h-4 w-4 shrink-0 items-center justify-center">
+        <MessageCircle className="size-3.5" />
+      </span>
+      <span className="flex-1">{t('agentPicker.surfaceChat', 'Chat')}</span>
+      {shortcut}
+      {current ? <Check className="size-3.5" /> : null}
+    </div>
   )
 }

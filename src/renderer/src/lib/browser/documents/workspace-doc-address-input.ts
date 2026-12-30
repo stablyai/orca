@@ -4,7 +4,8 @@ import type { BrowserPageDocLocation } from '../../../../../shared/browser/works
 import { getRelativePathInsideRoot, joinPath } from '@/lib/path'
 import { getWorkspaceFilePreviewPlan } from '@/lib/browser/documents/file-preview'
 import type { AppState } from '@/store/types'
-import { htmlFilePathFromUrl } from '../../../../../shared/file-links/html-file-url'
+import { parseLocalFileUrl } from '../../../../../shared/file-links/html-file-url'
+import { withoutPastedWindowsPathWrapping } from '#shared/file-access/typed-wsl-host-path'
 import { authorityKey } from '../../../../../shared/execution-host/host-authority'
 import { resolveOwner } from '../../workspace/ownership/resolve-owner'
 import { translate } from '@/i18n/i18n'
@@ -23,6 +24,19 @@ export type WorkspaceDocAddressTarget =
 /** Only what the doc preview renders. Bare relative input ("docs/x.html") is indistinguishable
  *  from a hostname, so it stays a URL; the explicit ./ prefix is the reader saying "path". */
 const PREVIEWABLE_PATH_PATTERN = /\.html?$/i
+
+/** An anchor names a place inside the same document; a `#` inside an HTML filename stays part of the path. */
+function stripDocFragment(raw: string): string {
+  if (PREVIEWABLE_PATH_PATTERN.test(raw)) {
+    return raw
+  }
+  const hashIndex = raw.lastIndexOf('#')
+  if (hashIndex <= 0) {
+    return raw
+  }
+  const path = raw.slice(0, hashIndex)
+  return PREVIEWABLE_PATH_PATTERN.test(path) ? path : raw
+}
 
 function ownedWorktreeRoots(
   state: AppState,
@@ -73,6 +87,17 @@ function planToTarget(
   return { status: 'not-a-workspace-doc' }
 }
 
+/** For an address the user typed; a path that names a real file goes to resolveWorkspaceDocAddressTarget as is. */
+export function resolveTypedWorkspaceDocAddress(
+  state: AppState,
+  currentWorktreeId: string,
+  typed: string
+): WorkspaceDocAddressTarget {
+  // Explorer's "Copy as path" puts a Windows path in quotes.
+  const address = withoutPastedWindowsPathWrapping(typed.trim())
+  return resolveWorkspaceDocAddressTarget(state, currentWorktreeId, stripDocFragment(address))
+}
+
 /** Resolve previewable documents before URL handling turns paths into local file:// that client guests refuse or remote hosts misresolve. Absolute paths try current then known roots; ./ paths use current only. Bare relative text is hostname-ambiguous and stays a URL. */
 export function resolveWorkspaceDocAddressTarget(
   state: AppState,
@@ -80,7 +105,7 @@ export function resolveWorkspaceDocAddressTarget(
   rawInput: string
 ): WorkspaceDocAddressTarget {
   const raw = rawInput.trim()
-  const input = htmlFilePathFromUrl(raw) ?? raw
+  const input = parseLocalFileUrl(raw)?.filePath ?? raw
   if (!PREVIEWABLE_PATH_PATTERN.test(input)) {
     return { status: 'not-a-workspace-doc' }
   }

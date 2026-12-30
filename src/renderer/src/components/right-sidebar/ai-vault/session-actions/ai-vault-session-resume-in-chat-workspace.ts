@@ -2,7 +2,7 @@ import {
   readRuntimeHostStatusEntry,
   readRuntimeStatuses
 } from '@/store/slices/runtime-status/views/runtime-status-owner'
-import { runtimeHostContactForEntry } from '../../../../../../shared/remote-runtime/host-status/runtime-host-contact'
+import { runtimeHostContactForEntry } from '#shared/remote-runtime/host-status/runtime-host-contact'
 import {
   hostCapabilitiesFrom,
   worktreeLaunchWorkspace,
@@ -15,23 +15,23 @@ import {
 } from '@/lib/agent-session/launch/routing/agent-session-launch-plan'
 import { resolveStructuredAgentSessionOwner } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { useAppStore } from '@/store/index'
-import type { AiVaultSession } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
 import {
   normalizeExecutionHostId,
   parseExecutionHostId,
   type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { HOST_ANSWER_WAIT_MS } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab-host-agents'
 import {
   adoptsCliConversations,
   CLI_CONVERSATION_ADOPTING_AGENTS,
   hostSupportsCliConversationResume
-} from '../../../../../../shared/agent-session/view/structured-agent-cli-conversation-adoption'
+} from '#shared/agent-session/view/structured-agent-cli-conversation-adoption'
 import {
   STRUCTURED_AGENT_SESSION_RESUME_LINKED_CWD_RUNTIME_CAPABILITY,
   STRUCTURED_AGENT_SESSION_RESUME_SUBFOLDER_CWD_RUNTIME_CAPABILITY
-} from '../../../../../../shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
-import { resolveAiVaultTargetWorkspacePath } from './ai-vault-session-launch-target'
+} from '#shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
+import { resolveAiVaultTargetWorkspacePath } from '@/lib/agent-session/resume/history/ai-vault-session-launch-target'
 import {
   resolveAiVaultSessionResumeInChatEligibility,
   aiVaultSessionResumeInChatWorkspaceMatters,
@@ -42,7 +42,7 @@ import {
   resolveAiVaultHistorySessionResumeState,
   type AiVaultSessionResumeState,
   type AiVaultSessionResumeTargetState
-} from './ai-vault-session-resume'
+} from '@/lib/agent-session/resume/history/ai-vault-session-resume'
 
 export function resolveAiVaultSessionResumeInChatForWorkspace(args: {
   session: AiVaultSession

@@ -3,20 +3,24 @@ import type { HostSessionRouting, SessionApi } from './workspace-session-host-pe
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import type {
   WorkspaceSessionSetOptions,
   WorkspaceSessionSetResult
-} from '../../../../../shared/workspace-session/workspace-session-set'
+} from '#shared/workspace-session/workspace-session-set'
 import type {
   WorkspaceSessionPatch,
   WorkspaceSessionState
-} from '../../../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/workspace-session/workspace-session-state-types'
 import { nonLocalHostSessionEntries, type HostSessionSlices } from './workspace-session-host-split'
 import type { SessionRelevantField } from './workspace-session'
 
 /** A write main accepted but could not fully apply (a fenced partition): resend these fields later. */
-export type SessionWriteOutcome = { pendingFields?: readonly SessionRelevantField[] }
+export type SessionWriteOutcome = {
+  pendingFields?: readonly SessionRelevantField[]
+  /** Main stored none of a partition's whole fields, which is how unsaved texts are sent. */
+  isSkipped?: boolean
+}
 
 export function planAcknowledgedHostPatch(
   api: SessionApi,

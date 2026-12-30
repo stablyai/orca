@@ -1,4 +1,4 @@
-import { parsePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 
 type AgentPaneAuthorityAlias = {
   ownerPaneKey: string
@@ -27,6 +27,10 @@ export type AgentPaneAuthorityTransfer = {
   ownerPaneKey: string
   ptyId: string | null
 }
+
+let moves = 0
+/** Rises with every move; one can change no tab or layout. */
+export const agentPaneAuthorityMoves = (): number => moves
 
 export function resolveAgentPaneAuthorityKey(paneKey: string): string {
   return aliasesByPhysicalPaneKey.get(paneKey)?.ownerPaneKey ?? paneKey
@@ -73,6 +77,7 @@ export function transferAgentPaneAuthorityAlias(args: {
     })
   }
   evictOldestAgentPaneAuthorityAliases()
+  moves += 1
   return {
     physicalPaneKey,
     previousOwnerPaneKey,

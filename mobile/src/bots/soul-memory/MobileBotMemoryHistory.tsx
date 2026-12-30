@@ -11,14 +11,14 @@ import {
   Sparkles,
   type LucideIcon
 } from 'lucide-react-native'
-import type { BotMemoryHistoryView } from '../../../../src/shared/bots/bot-memory-history'
+import type { BotMemoryHistoryView } from '../../../../src/shared/bots/soul-memory/bot-memory-history'
 import {
   botMemoryHistoryAuthor,
   botMemoryHistoryKind,
   botMemoryHistoryLine,
   botMemoryHistorySummary,
   type BotMemoryHistoryKind
-} from '../../../../src/shared/bots/bot-memory-history-copy'
+} from '../../../../src/shared/bots/soul-memory/bot-memory-history-copy'
 import {
   LIST_LEADING_INSET,
   LIST_ROW_PADDING,
@@ -32,6 +32,7 @@ import { SettingsNote } from '../../settings/settings-screen-frame'
 import { radii, spacing, typography } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { readAcrossReconnect } from '../../transport/rpc/read-across-reconnect'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { MobileBotTextButton } from '../core/MobileBotTextButton'
 import { botMemoryHistory, botMemoryUndo } from './bot-memory-operations'
@@ -152,22 +153,20 @@ export function MobileBotMemoryHistory(props: {
     if (!client) {
       return
     }
-    let live = true
-    botMemoryHistory
-      .request(client, { botId })
+    const reading = new AbortController()
+    const { signal } = reading
+    readAcrossReconnect(client, () => botMemoryHistory.request(client, { botId }), signal)
       .then((reply) => botMemoryHistory.interpret(reply).rows)
       .then(
         (rows) => {
-          if (live) {
+          if (!signal.aborted) {
             setLoaded({ rows, now: new Date() })
             setFailed(false)
           }
         },
-        () => live && setFailed(true)
+        () => signal.aborted || setFailed(true)
       )
-    return () => {
-      live = false
-    }
+    return () => reading.abort()
   }, [client, botId, version, undone])
 
   const undo = (id: string) =>

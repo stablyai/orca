@@ -1,16 +1,17 @@
 import { app } from 'electron'
-import type { CrashReportBreadcrumbData } from '../../../shared/crash-reporting/crash-reporting'
+import type { CrashReportBreadcrumbData } from '#shared/crash-reporting/crash-reporting'
 import { recordDurableCrashBreadcrumb } from '../../crash-reporting/breadcrumbs/durable-crash-breadcrumb'
-import { runWithLaunchPath } from '../shell-environment/hydrate-shell-path'
-import { getWindowsAdministratorRelaunchOptions } from '../../windows/windows-administrator-restart'
+import { runWithLaunchPath } from '../../shell-environment/hydrate-shell-path'
+import { getWindowsAdministratorRelaunchOptions } from './windows-administrator-restart'
 import { relaunchWithoutNoNewPrivs } from './relaunch-without-no-new-privs'
-import { BACKGROUND_OPEN_ARG } from '../../../shared/app-lifecycle/launch/background-open-argv'
-import { WILL_QUIT_TEARDOWN_DEADLINE_MS } from '../../../shared/app-lifecycle/shutdown/quit-teardown-deadline'
+import { BACKGROUND_OPEN_ARG } from '#shared/app-lifecycle/launch/background-open-argv'
+import { WILL_QUIT_TEARDOWN_DEADLINE_MS } from '#shared/app-lifecycle/shutdown/quit-teardown-deadline'
 import { writeRuntimeRestartMarker } from '../../runtime/rpc/server/runtime-restart-marker-file'
 import { getCanonicalUserDataPath } from '../../persistence/loading-store/user-data-path'
 import type { Store } from '../../persistence/loading-store/store'
 import { withinProfilePersistenceDeadline } from '../../orca-profiles/storage/profile-persistence-deadline'
 import { quitProcess } from './process-quit-request'
+import { stopSpeechBeforeExit } from './speech-quit-shutdown'
 
 let beforeRelaunchHook: (() => void | Promise<void>) | undefined
 
@@ -38,9 +39,11 @@ export type AppRelaunchReason =
   | 'installed-bundle-replaced'
   | 'profile-switch'
   | 'profile-transfer'
+  | 'renderer-launch-failed'
   | 'renderer-request'
   | 'windows-administrator'
   | 'wsl-drive-conversion'
+  | 'distro-worktree-move'
 
 export function relaunchApp(
   reason: AppRelaunchReason,
@@ -66,15 +69,17 @@ export function relaunchApp(
   }
 }
 
-/** For restarts that quit either way: a failure is already recorded, so the caller quits without relaunching. */
+/** For restarts that quit either way; false when no relaunch is registered, which is already recorded. */
 export function relaunchAppIfPossible(
   reason: AppRelaunchReason,
   data?: CrashReportBreadcrumbData
-): void {
+): boolean {
   try {
     relaunchApp(reason, data)
+    return true
   } catch {
     // relaunchApp recorded app_relaunch_failed.
+    return false
   }
 }
 
@@ -85,6 +90,8 @@ export function scheduleAppRelaunchExit(
 ): void {
   setTimeout(async () => {
     await runBeforeRelaunchCleanup(beforeExit)
+    // app.exit skips will-quit, which stops it on a normal quit; before the save, so the save stays last.
+    await stopSpeechBeforeExit()
     // The relay can accept settings writes between the preflight save and the committed fence.
     await runBeforeRelaunchCleanup(() =>
       withinProfilePersistenceDeadline(

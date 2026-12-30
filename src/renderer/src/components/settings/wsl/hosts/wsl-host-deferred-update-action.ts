@@ -4,18 +4,18 @@ import {
   orcadUpdateConsent,
   ORCAD_UPDATE_LEGACY_CHATS_CODE,
   ORCAD_UPDATE_TERMINALS_RUNNING_CODE
-} from '../../../../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
+} from '#shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
 import {
   ORCAD_HOST_NEWER_DEFERRAL_CODE,
   type WslHostDeferredUpdate,
   type WslHostPastLiveTerminals
-} from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
+} from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import {
   forceUpdateMessage,
   managedServerOutcomeLabel
-} from '../../runtime-environments/managed-servers/managed-server-copy'
+} from '@/runtime/hosts/updates/managed-server-copy'
 
 /** Only counted terminals can proceed directly. A legacy chat handoff needs confirmation. */
 export type WslHostDeferredUpdateAction =

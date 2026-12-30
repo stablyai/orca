@@ -3,11 +3,12 @@ import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useNativeChatPaneLifetimeEffect } from '../pane/ownership/native-chat-pane-lifetime'
-import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { runtimeHostContactFromSnapshot } from '../../../../../shared/remote-runtime/host-status/runtime-host-contact'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
+import { runtimeHostContactFromSnapshot } from '#shared/remote-runtime/host-status/runtime-host-contact'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
 import { runtimeHostConnectionStateForEntry } from '@/runtime/hosts/connections/runtime-host-connection-state'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { useRemovedRelayedWslHost } from '@/runtime/hosts/connections/use-offline-runtime-host'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 
 import { NativeChatHostOutageContext } from './native-chat-host-outage-owner'
 import {
@@ -16,15 +17,8 @@ import {
   retainNativeChatHostOutage,
   subscribeNativeChatHostOutage,
   type NativeChatHostOutage
-} from './native-chat-host-outage-latch'
-export {
-  nativeChatHostOutageKind,
-  NATIVE_CHAT_HOST_RECONNECTING_GRACE_MS
-} from './native-chat-host-outage-latch'
-export type {
-  NativeChatHostOutage,
-  NativeChatHostOutageKind
-} from './native-chat-host-outage-latch'
+} from '@/runtime/native-chat/status/native-chat-host-outage-latch'
+export type { NativeChatHostOutage } from '@/runtime/native-chat/status/native-chat-host-outage-latch'
 
 /** Use host connection state; the chat stream cannot establish host availability. */
 export function useNativeChatHostOutage(
@@ -45,6 +39,7 @@ export function useNativeChatHostOutage(
     const wsl = environmentId === null ? undefined : wslHostStatuses[environmentId]
     return wsl?.state === 'distro-stopped' ? wsl.distro : null
   })
+  const removed = useRemovedRelayedWslHost(environmentId)
   const hostLabel = useAppStore((s) =>
     environmentId === null
       ? null
@@ -66,7 +61,7 @@ export function useNativeChatHostOutage(
   const read = useCallback(() => readNativeChatHostOutage(environmentId), [environmentId])
   const earned = useSyncExternalStore(subscribe, read, read)
   const earnedHere = earned?.environmentId === environmentId ? earned.kind : null
-  const shown = kind === 'offline' ? 'offline' : kind === null ? null : earnedHere
+  const shown = removed || kind === 'offline' ? 'offline' : kind === null ? null : earnedHere
   return useMemo(() => {
     if (environmentId === null) {
       return null
@@ -77,6 +72,11 @@ export function useNativeChatHostOutage(
     }
     return shown === null || hostLabel === null
       ? null
-      : { kind: shown, environmentId, hostLabel, canReconnect: shown === 'offline' && !refused }
-  }, [environmentId, hostLabel, refused, shown, stoppedDistro])
+      : {
+          kind: shown,
+          environmentId,
+          hostLabel,
+          canReconnect: shown === 'offline' && !refused && !removed
+        }
+  }, [environmentId, hostLabel, refused, removed, shown, stoppedDistro])
 }

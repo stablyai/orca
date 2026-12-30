@@ -1,13 +1,13 @@
-import React, { useState } from 'react'
+import React, { useContext, useState } from 'react'
 import { UserRound, Users, X } from 'lucide-react'
 import { ConnectorAvatar } from '@/components/ConnectorAvatar'
 import { BotFaceIcon } from '@/components/icons/BotFaceIcon'
 import { useTranslate } from '@/i18n/use-translate'
-import { useBotConnectorPaged } from './bot-connector-page'
+import { ConnectorMemberReason, useBotConnectorPaged } from '@/lib/bots/settings/bot-connector-page'
 import { LOGO_TILES } from '../apps/brand-logo-tiles'
-import type { BotMember } from '../../../../../shared/bot-types'
-import { botMemberAvatarUrl } from '../../../../../shared/bots/bot-member-avatar-url'
-import { visibleWithOverflow } from '../../../../../shared/list-overflow'
+import type { BotMember } from '#shared/bot-types'
+import { botMemberAvatarUrl } from '#shared/bots/avatars/bot-member-avatar-url'
+import { visibleWithOverflow } from '#shared/list-overflow'
 
 // Chips past these show as "+N": four people after You when open, three avatars when closed.
 const CHIP_LIMIT = 4
@@ -154,7 +154,8 @@ export function BotPeopleChips({
   /** You, or the owner's name there when this device is on another account. */
   owner: string
   members: readonly BotMember[]
-  onRemove: (member: BotMember) => void
+  /** Absent for a teammate, who can't change the list. */
+  onRemove?: (member: BotMember) => void
   /** The Add control, last in the row. */
   add?: React.ReactNode
   /** "· Owner" after the owner's name. */
@@ -162,7 +163,8 @@ export function BotPeopleChips({
   roleMeta?: (memberId: string) => { color?: number; deleted?: boolean } | null
 }): React.JSX.Element {
   const t = useTranslate()
-  const [showAll, setShowAll] = useState(false)
+  // A Member's page has its buttons off, so it lists everybody.
+  const [showAll, setShowAll] = useState(useContext(ConnectorMemberReason) !== null)
   const { visible: shown, hiddenCount: hidden } = visibleWithOverflow(
     members,
     showAll ? members.length : CHIP_LIMIT
@@ -188,7 +190,7 @@ export function BotPeopleChips({
         ) : null}
       </li>
       {shown.map((member) => (
-        <li key={member.id} className={REMOVABLE_CHIP_CLASSES}>
+        <li key={member.id} className={onRemove ? REMOVABLE_CHIP_CLASSES : CHIP_CLASSES}>
           <span className="size-5.5 shrink-0">
             <BotMemberAvatar
               member={member}
@@ -197,7 +199,7 @@ export function BotPeopleChips({
             />
           </span>
           <span
-            title={member.kind === 'group' ? memberName(member) : undefined}
+            title={member.source === 'lark' ? memberName(member) : undefined}
             className={
               member.kind === 'role' && roleMeta?.(member.id)?.deleted
                 ? 'truncate text-muted-foreground line-through'
@@ -206,16 +208,18 @@ export function BotPeopleChips({
           >
             {memberName(member)}
           </span>
-          <button
-            type="button"
-            aria-label={t('bots.whoCanAsk.removePerson', 'Remove {{name}}', {
-              name: memberName(member)
-            })}
-            onClick={() => onRemove(member)}
-            className="flex size-5 shrink-0 items-center justify-center rounded-full text-muted-foreground opacity-55 transition-opacity outline-none group-hover/chip:opacity-100 hover:bg-accent hover:text-foreground hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-[3px] focus-visible:ring-ring/50"
-          >
-            <X className="size-3" />
-          </button>
+          {onRemove ? (
+            <button
+              type="button"
+              aria-label={t('bots.whoCanAsk.removePerson', 'Remove {{name}}', {
+                name: memberName(member)
+              })}
+              onClick={() => onRemove(member)}
+              className="flex size-5 shrink-0 items-center justify-center rounded-full text-muted-foreground opacity-55 transition-opacity outline-none group-hover/chip:opacity-100 hover:bg-accent hover:text-foreground hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-[3px] focus-visible:ring-ring/50"
+            >
+              <X className="size-3" />
+            </button>
+          ) : null}
         </li>
       ))}
       {hidden > 0 ? (

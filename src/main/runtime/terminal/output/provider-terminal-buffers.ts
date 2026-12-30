@@ -4,8 +4,8 @@ import type {
   PtyProviderBufferSnapshotOptions
 } from '../../../providers/pty/provider-contract'
 import { DAEMON_SESSION_SCROLLBACK_ROWS } from '../../../daemon/sessions/daemon-session-scrollback-window'
-import { TerminalKittyKeyboardModeTracker } from '../../../../shared/terminal/protocol/input-modes/terminal-kitty-keyboard-mode-tracker'
-import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
+import { TerminalKittyKeyboardModeTracker } from '#shared/terminal/protocol/input-modes/terminal-kitty-keyboard-mode-tracker'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import type { RuntimePtyController } from '../lifecycle/runtime-pty-controller-contract'
 import type {
   ProviderBufferAcquisition,
@@ -22,6 +22,7 @@ export type ProviderTerminalBuffersHost = {
   isCurrentGeneration(ptyId: string, generation: number): boolean
   adoptModeTracker(ptyId: string, tracker: TerminalKittyKeyboardModeTracker): void
   translateSequence(ptyId: string, providerSequence: number): number
+  getOutputSequence(ptyId: string): number
   preferTrackedLastTitle<T extends { lastTitle?: string }>(ptyId: string, snapshot: T): T
 }
 
@@ -53,6 +54,28 @@ export class ProviderTerminalBuffers {
     opts: PtyProviderBufferSnapshotOptions = {},
     wait: { timeoutMs?: number; retireOnTimeout?: boolean } = {}
   ): Promise<ProviderTerminalBufferWait> {
+    const askedAt = performance.now()
+    const alreadyOutput = this.host.getOutputSequence(ptyId)
+    const generation = this.host.getLifecycleGeneration(ptyId)
+    const { joined, ...read } = await this.readShared(ptyId, opts, wait)
+    if (!joined || opts.visibleProjection || !read.snapshot || read.snapshot.seq >= alreadyOutput) {
+      return read
+    }
+    // The joined capture began before output this reader may already show; the next one has it.
+    const timeoutMs = wait.timeoutMs ?? AUTHORITATIVE_TERMINAL_SNAPSHOT_TIMEOUT_MS
+    const { snapshot, late } = await this.readShared(ptyId, opts, {
+      // Its wait is shorter than a full one, so running out does not make the capture hopeless for others.
+      timeoutMs: Math.max(0, timeoutMs - (performance.now() - askedAt))
+    })
+    // The older picture has the history, which the host's own copy lacks.
+    return snapshot || !this.host.isCurrentGeneration(ptyId, generation) ? { snapshot, late } : read
+  }
+
+  private async readShared(
+    ptyId: string,
+    opts: PtyProviderBufferSnapshotOptions,
+    wait: { timeoutMs?: number; retireOnTimeout?: boolean }
+  ): Promise<ProviderTerminalBufferWait & { joined: boolean }> {
     const generation = this.host.getLifecycleGeneration(ptyId)
     const scrollbackRows = opts.visibleProjection
       ? 0
@@ -74,10 +97,10 @@ export class ProviderTerminalBuffers {
     ) {
       acquisition = ansi
     }
-    if (
-      acquisition?.generation !== generation ||
-      (!acquisition.timedOut && acquisition.scrollbackRows < scrollbackRows)
-    ) {
+    const joined =
+      acquisition?.generation === generation &&
+      (acquisition.timedOut || acquisition.scrollbackRows >= scrollbackRows)
+    if (!acquisition || !joined) {
       const captureOptions =
         opts.visibleProjection && kind === 'ansi' ? { scrollbackRows: 0 } : opts
       const promise = this.capture(ptyId, captureOptions, generation)
@@ -98,7 +121,7 @@ export class ProviderTerminalBuffers {
       })
     }
     if (acquisition.timedOut) {
-      return { snapshot: null, late: acquisition.promise }
+      return { snapshot: null, late: acquisition.promise, joined }
     }
     // Every reader shares this bound: a provider that never answers must not hold its caller.
     const result = await withTimeout<
@@ -112,9 +135,9 @@ export class ProviderTerminalBuffers {
       if (wait.retireOnTimeout) {
         acquisition.timedOut = true
       }
-      return { snapshot: null, late: acquisition.promise }
+      return { snapshot: null, late: acquisition.promise, joined }
     }
-    return { snapshot: result.value, late: null }
+    return { snapshot: result.value, late: null, joined }
   }
 
   /** The provider's history for an agent restart; busy while a capture is still running. */

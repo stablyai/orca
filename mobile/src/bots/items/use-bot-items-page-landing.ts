@@ -13,7 +13,7 @@ export type BotPanelOpen =
   | { item: string; only?: true; fromChat?: true }
   | { access: string; only?: true }
   /** Settings, on one of its pages. `only`: opened from a chat, so Back on that page returns there. */
-  | { settings: BotSettingsTarget; only?: true }
+  | { settings: BotSettingsTarget; only?: true; fromChat?: true }
   | { automation: string }
 
 type LandingPage = 'access' | 'settings' | `item:${string}` | `automation:${string}`

@@ -9,14 +9,14 @@ import {
   BOTS_CHAT_MENTIONS_RUNTIME_CAPABILITY,
   BOTS_MOBILE_RUNTIME_CAPABILITY
 } from '../../../../../../src/shared/bot-runtime-capabilities'
-import type { BotChatRow } from '../../../../../../src/shared/bots/bot-chat-row'
-import { botHostKey } from '../../../../../../src/shared/bots/bot-host-key'
-import { botMentionOffersChat } from '../../../../../../src/shared/bots/bot-mention-context'
+import type { BotChatRow } from '../../../../../../src/shared/bots/chats/bot-chat-row'
+import { botHostKey } from '../../../../../../src/shared/bots/hosts/bot-host-key'
+import { botMentionOffersChat } from '../../../../../../src/shared/bots/turns/bot-mention-context'
 import {
   createScopedBotLookup,
   orderActiveHostMentionBots
-} from '../../../../../../src/shared/bots/bot-mention-targets'
-import { botTemplateText } from '../../../../../../src/shared/bots/bot-template-text'
+} from '../../../../../../src/shared/bots/chats/bot-mention-targets'
+import { botTemplateText } from '../../../../../../src/shared/bots/create/bot-template-text'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { useListedHostBots } from '../../../../bots/core/host-bot-store'
 import { botChatsRead } from '../../../../bots/core/host-bots-operations'
@@ -39,9 +39,9 @@ import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import { useMobileBotCardHost } from '../../transcript/bot-cards/mobile-bot-card-host'
 import { MobileNativeChatBotIdentityContext } from '../../mobile-native-chat-bot-identity'
 
-export const mentionBotKey = botHostKey
+const mentionBotKey = botHostKey
 
-export type MentionBotTarget = {
+type MentionBotTarget = {
   client: RpcClient | null
   hostKey: string
   pairedHostId: string
@@ -67,7 +67,7 @@ export type MentionBot = {
   hostOffline?: boolean
 }
 
-export type MentionBotChats =
+type MentionBotChats =
   | { status: 'loading' }
   | { status: 'error' }
   | { status: 'ready'; chats: readonly BotChatRow[] }
@@ -182,7 +182,7 @@ export function useMobileNativeChatMentionBots(
       const o = hostQueryOptions(botPurposesQuery, client, pairedHostId, k, pOpt)
       if (!queryClient.isFetching({ queryKey: o.queryKey, exact: true })) {
         await queryClient
-          .prefetchQuery({ ...o, queryFn: () => readHostBotPurposesRaw(client) })
+          .prefetchQuery({ ...o, queryFn: () => readHostBotPurposesRaw(client, executionHost) })
           .catch(() => {})
       }
     }

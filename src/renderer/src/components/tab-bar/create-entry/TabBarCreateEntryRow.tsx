@@ -1,5 +1,6 @@
+import { isMemberRefusalSentence } from '@/runtime/rpc/calls/bot-member-refusal'
 import { tabAgentLaunchOptionDisabled } from './tab-agent-launch-options'
-import { terminalPendingLabel } from '../../agent/launch-menu/new-tab-agent-menu-model'
+import { terminalPendingLabel } from '@/lib/agent-session/launch/new-tab/new-tab-agent-menu-model'
 import React, { useEffect, useRef, useState } from 'react'
 import {
   FilePlus,
@@ -18,7 +19,8 @@ import { PluginContributionIcon } from '../../plugins/PluginContributionIcon'
 import { cn } from '@/lib/class-names'
 import {
   FilePathCursorTooltip,
-  FilenameFirstPath
+  FilenameFirstPath,
+  splitTrailingSegment
 } from '@/components/file-actions/file-path-cursor-tooltip'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
@@ -44,9 +46,9 @@ export function EntryStatusRow({
   message: string
 }): React.JSX.Element {
   return (
-    <div className="flex min-h-6 items-center gap-1.5 rounded-[7px] px-1 text-[11px] leading-5 text-muted-foreground">
+    <div className="flex min-h-9 items-center gap-2 rounded-[7px] px-2 py-1.5 text-xs leading-4 text-muted-foreground">
       {loading ? <Loader2 className="size-3.5 shrink-0 animate-spin" aria-hidden="true" /> : null}
-      <span className="truncate">{message}</span>
+      <span className={isMemberRefusalSentence(message) ? undefined : 'truncate'}>{message}</span>
     </div>
   )
 }
@@ -133,7 +135,7 @@ export function EntryActionRow({
       disabled={launchDisabled}
       className={cn(
         // Why min-w-0: a long agent setup must truncate so the row's › stays inside the menu.
-        'flex h-6 w-full min-w-0 items-center gap-1.5 rounded-[7px] px-1 text-left text-[11px] leading-5 font-normal outline-none disabled:cursor-not-allowed',
+        'flex h-9 w-full min-w-0 items-center gap-2 rounded-[7px] px-2 text-left text-[13px] leading-4 font-normal outline-none disabled:cursor-not-allowed',
         // The launch-row trigger already dims a disabled setup row.
         !(setupEntry && rowDisabled) && 'disabled:opacity-50',
         setupEntry
@@ -308,10 +310,18 @@ function getActionPresentation(
     }
   }
   if (option.kind === 'tab') {
+    const { matchedText, matchedTexts, title } = option.option
+    const documentPath = option.option.source === 'browser' ? option.option.documentPath : undefined
+    // A page title is the tab's name, and the menu is too narrow to fit a path beside it.
+    const showPath =
+      documentPath && (matchedText || title === splitTrailingSegment(documentPath).filename)
     return {
-      detail: option.option.matchedTexts?.length
-        ? option.option.matchedTexts.join(' · ')
-        : (option.option.matchedText ?? option.option.title),
+      detail: showPath
+        ? documentPath
+        : matchedTexts?.length
+          ? matchedTexts.join(' · ')
+          : (matchedText ?? title),
+      prioritizeFilename: Boolean(showPath),
       icon: getOpenTabIcon(option.option),
       label: t('auto.components.tab.bar.TabBarCreateEntry.8f0a1c4d92', 'Switch to tab'),
       showDetail: true

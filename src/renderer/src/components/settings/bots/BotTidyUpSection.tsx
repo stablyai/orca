@@ -1,4 +1,4 @@
-import { botCodedText } from '../../../../../shared/bots/bot-failure-copy'
+import { botCodedText } from '../../../../../shared/bots/core/bot-failure-copy'
 import { useState } from 'react'
 import { BotTidyUpReview, tidyUpRunMeta } from '@/components/bots/soul-memory/BotTidyUpReview'
 import { useBotTidyUp } from '@/components/bots/soul-memory/use-bot-tidy-up'
@@ -24,7 +24,7 @@ import {
   tidyUpTimeChoices,
   type BotTidyUp,
   type TidyUpEvery
-} from '../../../../../shared/bots/bot-tidy-up'
+} from '../../../../../shared/bots/soul-memory/bot-tidy-up'
 import type { BotUpdateParams } from '../../../../../shared/rpc-contract/bots-params'
 import { Switch } from '@/components/ui/switch'
 import { SettingsRow, SettingsSubsectionHeader } from '../form-controls/SettingsFormControls'

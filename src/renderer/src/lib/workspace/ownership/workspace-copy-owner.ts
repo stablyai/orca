@@ -8,21 +8,21 @@ import {
   toRuntimeExecutionHostId,
   toSshExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   authorityKey,
   hostAuthorityFromOperationRoute,
   type HostAuthority,
   type HostAuthorityEndpoint
-} from '../../../../../shared/execution-host/host-authority'
-import type { ExecutionHostOwnerMatch } from '../../../../../shared/execution-host/worktree-execution-host-resolution'
-import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
-import { getRepoIdFromWorktreeId } from '../../../../../shared/worktree/id'
+} from '#shared/execution-host/host-authority'
+import type { ExecutionHostOwnerMatch } from '#shared/execution-host/worktree-execution-host-resolution'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import {
   selectDetectedWorktreesByRepo,
   selectWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
-import { selectFolderWorkspaceCopies } from '@/store/folder-workspaces/folder-workspace-record-index'
+import { selectFolderWorkspaceCopies } from '@/store/workspaces/catalog/folder-workspace-record-index'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { focusFreeRouteStateOf } from '../../editor/file-operations/editor-file-operation-provenance'
 import { namedHostForOwnerRef, resolveOwner, resolveOwnerOfRoute } from './resolve-owner'

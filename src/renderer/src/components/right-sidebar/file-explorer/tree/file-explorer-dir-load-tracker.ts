@@ -1,4 +1,4 @@
-import { normalizeRuntimePathForComparison } from '../../../../../../shared/file-access/cross-platform-path'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
 
 export type FileExplorerDirLoadToken = {
   dirPath: string

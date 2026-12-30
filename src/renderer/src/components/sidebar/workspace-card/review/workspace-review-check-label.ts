@@ -1,6 +1,6 @@
 import 'react'
 
-import type { CheckPresentationOutcome } from '../../../../../../shared/source-control/checks/provider-check-summary'
+import type { CheckPresentationOutcome } from '#shared/source-control/checks/provider-check-summary'
 
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'

@@ -21,7 +21,7 @@ import {
   type MobileBranchCompareCache
 } from './mobile-diff-review-loaders'
 
-export type MobileDiffReviewSnapshotInput = {
+type MobileDiffReviewSnapshotInput = {
   // The shared `git.status` read Changes also shows.
   status: Promise<GitStatusRead>
   // Compare against the same base the Changes list just showed.
@@ -46,7 +46,9 @@ export function startMobileDiffReviewSnapshot(
           ? {
               compareAgainstUpstream: true,
               review: input.review,
-              upstreamName: read.status.upstreamStatus?.upstreamName
+              upstreamName: read.status.upstreamStatus?.hasUpstream
+                ? read.status.upstreamStatus.upstreamName
+                : undefined
             }
           : null
       )
@@ -152,14 +154,4 @@ export function withMobileDiffReviewBranch(
       Date.now()
     )
   }
-}
-
-export async function loadMobileDiffReviewSnapshot(
-  client: RpcClient,
-  worktreeId: string,
-  input: MobileDiffReviewSnapshotInput
-): Promise<ReviewScreenState> {
-  const { snapshot, branch } = startMobileDiffReviewSnapshot(client, worktreeId, input)
-  const [state, loaded] = await Promise.all([snapshot, branch])
-  return withMobileDiffReviewBranch(state, loaded, worktreeId)
 }

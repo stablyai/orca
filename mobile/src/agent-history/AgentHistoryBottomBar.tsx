@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { StyleSheet, View } from 'react-native'
 import { BottomDrawer } from '../components/bottom-drawer/BottomDrawer'
 import { ListGroup, ListRow, SectionHeader } from '../components/list/ListGroup'
-import { SlidersHorizontal } from 'lucide-react-native'
+import { ListFilter } from 'lucide-react-native'
 import { BottomSearchBar } from '../components/nav-bar/BottomSearchBar'
 import { SheetHeader } from '../components/nav-bar/SheetHeader'
 import { MobileAgentIcon } from '../components/icons/MobileAgentIcon'
@@ -13,6 +13,7 @@ import {
   aiVaultAgentLabel,
   type AiVaultAgent,
   type AiVaultScope,
+  type AiVaultSessionKind,
   type AiVaultSession,
   type AiVaultSort
 } from '../../../src/shared/ai-vault/contracts/ai-vault-types'
@@ -21,25 +22,49 @@ import {
 export const AGENT_HISTORY_DEFAULT_SORT: AiVaultSort = 'updated'
 const AGENT_HISTORY_DEFAULT_SCOPE: AiVaultScope = 'workspace'
 
-export function agentHistoryShowsEveryAgent(agents: readonly AiVaultAgent[]): boolean {
-  return AI_VAULT_AGENTS.every((agent) => agents.includes(agent))
+export function agentHistoryShowsEveryAgent(
+  agents: readonly AiVaultAgent[],
+  availableAgents: readonly AiVaultAgent[] = AI_VAULT_AGENTS
+): boolean {
+  return availableAgents.every((agent) => agents.includes(agent))
 }
 
 type FilterProps = {
   sessions: readonly AiVaultSession[]
   scope: AiVaultScope
   agents: readonly AiVaultAgent[]
+  sessionKind: AiVaultSessionKind
+  onSessionKindChange: (kind: AiVaultSessionKind) => void
   sort: AiVaultSort
   onScopeChange: (scope: AiVaultScope) => void
   onAgentsChange: (agents: readonly AiVaultAgent[]) => void
   onSortChange: (sort: AiVaultSort) => void
 }
 
+function allSessionAgents(sessions: readonly AiVaultSession[]): AiVaultAgent[] {
+  const seen = new Set<AiVaultAgent>(AI_VAULT_AGENTS)
+  const all: AiVaultAgent[] = [...AI_VAULT_AGENTS]
+  for (const session of sessions) {
+    if (!seen.has(session.agent)) {
+      seen.add(session.agent)
+      all.push(session.agent)
+    }
+  }
+  return all
+}
+
 /** How many settings differ from the defaults; the bottom bar's filter button shows it. */
-function agentHistoryFilterCount({ scope, agents, sort }: FilterProps): number {
+function agentHistoryFilterCount({
+  sessions,
+  scope,
+  agents,
+  sort,
+  sessionKind
+}: FilterProps): number {
   return (
+    (sessionKind === 'all' ? 0 : 1) +
     (scope === AGENT_HISTORY_DEFAULT_SCOPE ? 0 : 1) +
-    (agentHistoryShowsEveryAgent(agents) ? 0 : 1) +
+    (agentHistoryShowsEveryAgent(agents, allSessionAgents(sessions)) ? 0 : 1) +
     (sort === AGENT_HISTORY_DEFAULT_SORT ? 0 : 1)
   )
 }
@@ -68,7 +93,7 @@ export function AgentHistoryBottomBar({
         placeholder={t('agentHistory.panel.placeholder', 'Search')}
         bottomInset={bottomInset}
         leading={{
-          icon: SlidersHorizontal,
+          icon: ListFilter,
           accessibilityLabel:
             count === 0
               ? t('agentHistory.filterSheet.title', 'Filter & sort')
@@ -97,15 +122,21 @@ function AgentHistoryFilterSheet({
 }: FilterProps & { visible: boolean; onClose: () => void }) {
   const { sessions, scope, agents, sort, onScopeChange, onAgentsChange, onSortChange } = filters
   const t = useMobileTranslation()
+  const allAgents = useMemo(() => allSessionAgents(sessions), [sessions])
   // Only agents with history here: desktop's full list is two dozen rows, most of them empty.
   const listedAgents = useMemo(() => {
     const present = new Set<AiVaultAgent>(sessions.map((session) => session.agent))
-    return AI_VAULT_AGENTS.filter((agent) => present.has(agent) || !agents.includes(agent))
-  }, [sessions, agents])
+    return allAgents.filter((agent) => present.has(agent) || !agents.includes(agent))
+  }, [allAgents, sessions, agents])
   const scopeOptions: { value: AiVaultScope; label: string }[] = [
     { value: 'workspace', label: t('agentHistory.panel.workspace', 'Workspace') },
     { value: 'project', label: t('agentHistory.panel.project', 'Project') },
     { value: 'all', label: t('agentHistory.panel.all', 'All') }
+  ]
+  const sessionKinds: { value: AiVaultSessionKind; label: string }[] = [
+    { value: 'all', label: t('agentHistory.filterSheet.allSessions', 'All threads') },
+    { value: 'main', label: t('agentHistory.filterSheet.mainSessions', 'Main threads only') },
+    { value: 'subagents', label: t('agentHistory.filterSheet.subagents', 'Sub-agents only') }
   ]
   const sortOptions: { value: AiVaultSort; label: string }[] = [
     { value: 'updated', label: t('agentHistory.viewControls.lastUpdated', 'Last updated') },
@@ -119,8 +150,9 @@ function AgentHistoryFilterSheet({
           leading={{
             label: t('agentHistory.filterSheet.reset', 'Reset'),
             onPress: () => {
+              filters.onSessionKindChange('all')
               onScopeChange(AGENT_HISTORY_DEFAULT_SCOPE)
-              onAgentsChange(AI_VAULT_AGENTS)
+              onAgentsChange(allAgents)
               onSortChange(AGENT_HISTORY_DEFAULT_SORT)
             },
             disabled: agentHistoryFilterCount(filters) === 0
@@ -128,7 +160,7 @@ function AgentHistoryFilterSheet({
           trailing={{ label: t('agentHistory.filterSheet.done', 'Done'), onPress: onClose }}
         />
       </View>
-      <SectionHeader title={t('agentHistory.filterSheet.scope', 'Sessions from')} first />
+      <SectionHeader title={t('agentHistory.filterSheet.scope', 'Threads from')} first />
       <ListGroup>
         {scopeOptions.map((option) => (
           <ListRow
@@ -136,6 +168,17 @@ function AgentHistoryFilterSheet({
             title={option.label}
             selected={option.value === scope}
             onPress={() => onScopeChange(option.value)}
+          />
+        ))}
+      </ListGroup>
+      <SectionHeader title={t('agentHistory.filterSheet.sessionType', 'Thread type')} />
+      <ListGroup>
+        {sessionKinds.map((option) => (
+          <ListRow
+            key={option.value}
+            title={option.label}
+            selected={option.value === filters.sessionKind}
+            onPress={() => filters.onSessionKindChange(option.value)}
           />
         ))}
       </ListGroup>
@@ -154,9 +197,9 @@ function AgentHistoryFilterSheet({
       <ListGroup>
         <ListRow
           title={t('agentHistory.viewControls.allAgents', 'All agents')}
-          selected={agentHistoryShowsEveryAgent(agents)}
+          selected={agentHistoryShowsEveryAgent(agents, allAgents)}
           accessibilityRole="checkbox"
-          onPress={() => onAgentsChange(AI_VAULT_AGENTS)}
+          onPress={() => onAgentsChange(allAgents)}
         />
         {listedAgents.map((agent) => (
           <ListRow

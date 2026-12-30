@@ -1,43 +1,85 @@
-import { ChevronDown, ChevronRight, Eye, EyeOff, Pin, PinOff } from 'lucide-react-native'
+import { ChevronDown, ChevronRight, Eye, EyeOff, Pin, PinOff, Trash2 } from 'lucide-react-native'
 import { memo } from 'react'
-import { Pressable, Text, View } from 'react-native'
-import type { PRState } from '../../../../src/shared/github/pull-requests/pull-request-types'
+import { Pressable, Text, View, type AccessibilityActionEvent } from 'react-native'
 import type { WorktreeStatus } from '../../../../src/shared/worktree/row-display/worktree-status-rollup'
 import { AgentAgedPressable, AgentRelativeTime } from '../../agents/presentation/AgentRelativeTime'
 import { AgentSpinner } from '../../agents/presentation/AgentSpinner'
 import { FailedLabel } from '../../components/feedback/FailedLabel'
 import { MobileAgentIcon } from '../../components/icons/MobileAgentIcon'
 import { LIST_LEADING_SLOT } from '../../components/list/ListRow'
-import { SwipeRowActions } from '../../components/list/SwipeRowActions'
+import { SwipeRowActions, type SwipeRowAction } from '../../components/list/SwipeRowActions'
+import { isFolderWorkspaceRemoval } from '../../host-screen/workspace-actions/workspace-delete-loss'
+import type { Translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { triggerMediumImpact } from '../../platform/haptics/haptics'
-import { prStateBadge } from '../../source-control/review/pull-request/checks/pr-checks-presentation'
-import { PrStateIcon } from '../../source-control/review/status/PrStateIcon'
-import { spacing, type } from '../../theme/mobile-theme'
+import { spokenPullRequest } from '../../source-control/review/pull-request/checks/pr-checks-presentation'
+import { spacing, type, type MobilePalette } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { agentListTitle } from '../../agents/agent-list-row-text'
 import { formatAgentTypeLabel } from '../../../../src/shared/agent-status/presentation/agent-type-label'
+import { emptyChatAgents } from '../../worktree/row-presentation/worktree-host-row-identity'
 import { areStructurallyEqual } from '../../worktree/catalog/structural-equality'
 import { WorktreeUnsavedName } from '../../worktree/row-presentation/WorktreeUnsavedName'
-import { prStateColor } from '../../worktree/row-presentation/WorktreeMetaGlyphs'
+import { RowPullRequest } from '../../worktree/row-presentation/RowPullRequest'
 import { isWorktreeActive } from '../../worktree/workspace-list/workspace-row-filtering'
 import type {
   WorkspaceListItem,
   Worktree,
   WorktreeRowView
 } from '../../worktree/workspace-list/workspace-list-types'
-import { workspaceActivityAt } from './simple-workspace-fold'
+import { workspaceActivityAt } from '../../worktree/workspace-list/workspace-activity'
 import { LINEAGE_STEP, LineageRail } from './LineageRail'
 
 const MAX_FACES = 3
 // Deeper lineage steps stop growing.
 const MAX_LINEAGE_STEPS = 2
 
-export type SimpleRowSwipe = {
+type SimpleRowSwipe = {
   onToggleRead: (item: Worktree) => void
   onTogglePin: (item: Worktree) => void
   pinned: boolean
+}
+
+/** Home's swipe. Git can't remove a primary checkout, as in the row's menu. */
+function deleteSwipe(
+  item: Worktree,
+  onPress: () => void,
+  colors: MobilePalette,
+  t: Translate
+): SwipeRowAction | null {
+  if (item.isMainWorktree === true) {
+    return null
+  }
+  const isFolder = isFolderWorkspaceRemoval(item)
+  return {
+    label: isFolder ? t('common.remove', 'Remove') : t('common.delete', 'Delete'),
+    accessibilityLabel: isFolder
+      ? t('hostScreen.deleteConfirm.removeTitle', 'Remove workspace')
+      : t('common.delete', 'Delete'),
+    icon: Trash2,
+    background: colors.statusRed,
+    foreground: colors.onStatusRed,
+    onPress
+  }
+}
+
+/** A Home row's hold and swipe, for a screen reader. */
+function homeRowActions(
+  name: string,
+  openMenu: (() => void) | undefined,
+  swipe: SwipeRowAction | null,
+  t: Translate
+) {
+  const menu = t('agents.list.actions', 'Actions for {{title}}', { title: name })
+  return {
+    accessibilityActions: [
+      { name: 'longpress', label: menu },
+      ...(swipe ? [{ name: 'delete', label: swipe.accessibilityLabel }] : [])
+    ],
+    onAccessibilityAction: ({ nativeEvent }: AccessibilityActionEvent) =>
+      nativeEvent.actionName === 'delete' ? swipe?.onPress() : openMenu?.()
+  }
 }
 
 /** One workspace: its state, its name and PR, one thing on the right, then where and when. */
@@ -56,8 +98,12 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
   lastChild?: boolean
   isReadOnly?: boolean
   unsavedName?: string
-  onPress: (item: Worktree) => void
-  onLongPress?: (item: Worktree) => void
+  /** The paired computer the row came from, handed back with each act: a kept row object can't be looked up. */
+  computerId?: string
+  onPress: (item: Worktree, computerId?: string) => void
+  onLongPress?: (item: Worktree, computerId?: string) => void
+  /** Home's swipe; it only asks. A computer's page swipes to `swipe` instead. */
+  onDelete?: (item: Worktree, computerId?: string) => void
   onToggleLineage?: (item: WorkspaceListItem) => void
   swipe?: SimpleRowSwipe
   /** A computer's page sits on the base surface; Home's lists on the grouped page. */
@@ -76,13 +122,10 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
   // Newest first: the right side shows each kind of agent once, the second line names the latest chat.
   const agents = [...(item.agents ?? [])].sort((a, b) => b.updatedAt - a.updatedAt)
   const agentKinds = [
-    ...new Map(
-      agents.flatMap((agent) =>
-        agent.agentType
-          ? [[agent.agentType, { paneKey: agent.paneKey, agentType: agent.agentType }]]
-          : []
-      )
-    ).values()
+    ...new Set([
+      ...agents.flatMap((agent) => (agent.agentType ? [agent.agentType] : [])),
+      ...(emptyChatAgents(item) ?? [])
+    ])
   ]
   const latest = agents[0]
   const latestTitle = latest ? agentListTitle(latest) : null
@@ -100,6 +143,20 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
   const project = props.hideProject ? null : item.repo
   const where = [project, props.computer, host].filter(Boolean).join(' · ')
   const health = view.hostContextHealthLabel
+  const place = (
+    <>
+      {session ? (
+        <Text style={[styles.where, styles.session]} numberOfLines={1}>
+          {session}
+        </Text>
+      ) : null}
+      {where ? (
+        <Text style={[styles.where, styles.whereRest]} numberOfLines={1}>
+          {session ? ` · ${where}` : where}
+        </Text>
+      ) : null}
+    </>
+  )
   const depth = Math.min(Math.max(0, view.lineageDepth ?? 0), MAX_LINEAGE_STEPS)
   const childCount = view.lineageChildCount ?? 0
   const childLabel =
@@ -118,27 +175,26 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
   const spokenBase = [
     name,
     item.unread ? t('agents.list.unread', 'Unread') : null,
-    item.linkedPR
-      ? t('homeWorkspaces.simple.pullRequest', 'Pull request {{state}}', {
-          state: isPRState(prState) ? prStateBadge(prState, t).label : prState
-        })
-      : null,
+    item.linkedPR ? spokenPullRequest(item.linkedPR, t) : null,
     failed ? t('agents.sections.failed', 'Failed') : null,
     where,
     health
   ]
     .filter(Boolean)
     .join(', ')
-  const { onToggleLineage, onLongPress } = props
+  const { onToggleLineage, onLongPress, onDelete, computerId } = props
   const longPress = onLongPress
     ? () => {
         triggerMediumImpact()
-        onLongPress(item)
+        onLongPress(item, computerId)
       }
     : undefined
+  const deleteAction = onDelete
+    ? deleteSwipe(item, () => onDelete(item, computerId), colors, t)
+    : null
   return (
     <SwipeRowActions
-      enabled={!props.isReadOnly && swipe !== undefined}
+      enabled={!props.isReadOnly && (swipe !== undefined || deleteAction !== null)}
       // Both on the trailing side: a swipe right from the left edge is the system's Back.
       trailing={
         swipe
@@ -168,7 +224,7 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
                 onPress: () => swipe.onTogglePin(item)
               }
             ]
-          : undefined
+          : (deleteAction ?? undefined)
       }
     >
       {(guardPress, guardDragRelease) => (
@@ -191,8 +247,9 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
               when ? (spokenBase ? `${spokenBase}, ${when}` : when) : spokenBase
             }
             disabled={props.isReadOnly}
-            onPress={guardPress(() => props.onPress(item))}
+            onPress={guardPress(() => props.onPress(item, computerId))}
             onLongPress={longPress}
+            {...(onDelete && homeRowActions(name, longPress, deleteAction, t))}
             delayLongPress={400}
             style={({ pressed }) => [
               styles.row,
@@ -202,7 +259,12 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
             ]}
           >
             <View style={styles.lane}>
-              <AgentSpinner status={status} workingMode={item.workingMode} sleeping={sleeping} />
+              <AgentSpinner
+                status={status}
+                workingMode={item.workingMode}
+                sleeping={sleeping}
+                largeQuestion
+              />
             </View>
             <View style={styles.text}>
               <View style={styles.titleLine}>
@@ -217,21 +279,16 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
                   {name}
                 </Text>
                 {item.linkedPR ? (
-                  <View style={styles.pr}>
-                    <PrStateIcon state={prState} size={14} color={prStateColor(prState, colors)} />
-                    <Text style={[styles.prNumber, { color: prStateColor(prState, colors) }]}>
-                      {item.linkedPR.number}
-                    </Text>
-                  </View>
+                  <RowPullRequest number={item.linkedPR.number} state={prState} />
                 ) : null}
                 <View style={styles.spacer} />
                 {failed ? (
                   <FailedLabel />
                 ) : agentKinds.length > 0 ? (
                   <View style={styles.faces}>
-                    {agentKinds.slice(0, MAX_FACES).map((agent, index) => (
+                    {agentKinds.slice(0, MAX_FACES).map((agentType, index) => (
                       <View
-                        key={agent.paneKey}
+                        key={agentType}
                         style={[
                           styles.face,
                           props.onBase && styles.cellOnBase,
@@ -240,7 +297,7 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
                         ]}
                       >
                         <View style={styles.toned}>
-                          <MobileAgentIcon agentId={agent.agentType} size={14} />
+                          <MobileAgentIcon agentId={agentType} size={14} />
                         </View>
                       </View>
                     ))}
@@ -252,21 +309,24 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
               </View>
               {session || where || health || at !== null ? (
                 <View style={styles.whereLine}>
-                  {session ? (
-                    <Text style={[styles.where, styles.session]} numberOfLines={1}>
-                      {session}
-                    </Text>
-                  ) : null}
-                  {where ? (
-                    <Text style={[styles.where, styles.whereRest]} numberOfLines={1}>
-                      {session ? ` · ${where}` : where}
-                    </Text>
-                  ) : null}
                   {health ? (
-                    <Text style={[styles.where, styles.health]}>
-                      {session || where ? ` · ${health}` : health}
-                    </Text>
-                  ) : null}
+                    <View style={styles.trouble}>
+                      {place}
+                      <Text
+                        style={[
+                          styles.where,
+                          styles.health,
+                          session || where ? styles.healthAfterName : undefined
+                        ]}
+                        numberOfLines={1}
+                      >
+                        {/* On the web a one-line text drops a plain leading space. */}
+                        {session || where ? `\u00a0· ${health}` : health}
+                      </Text>
+                    </View>
+                  ) : (
+                    place
+                  )}
                   {/* Under the agent marks, so the right edge scans for recency. */}
                   {at !== null ? <AgentRelativeTime at={at} style={styles.when} /> : null}
                 </View>
@@ -357,15 +417,16 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   faceStacked: { marginLeft: -3 },
   more: { ...type.meta, marginLeft: 4, color: colors.textMuted },
-  pr: { flexDirection: 'row', alignItems: 'center', gap: 1, flexShrink: 0 },
-  prNumber: { ...type.meta, fontWeight: '500' },
   where: { ...type.rowSubtitle, color: colors.textMuted },
   whereLine: { flexDirection: 'row', alignItems: 'baseline', minWidth: 0 },
   // The chat's name gives way early so the time after it always shows.
   session: { flexShrink: 1, maxWidth: '70%' },
   whereRest: { flexShrink: 1, minWidth: 0 },
-  // A host's trouble word stays readable while its name truncates.
-  health: { flexShrink: 0, color: colors.statusAmber },
+  // Takes what the time leaves, so a long trouble word can't push the time out.
+  trouble: { flex: 1, flexDirection: 'row', alignItems: 'baseline', minWidth: 0 },
+  // The names before a host's trouble word truncate first, then the word itself.
+  health: { flexShrink: 0, maxWidth: '100%', color: colors.statusAmber },
+  healthAfterName: { maxWidth: '80%' },
   when: {
     ...type.meta,
     marginLeft: 'auto',
@@ -387,9 +448,6 @@ const stylesSheet = themedStyleSheet((colors) => ({
   childrenText: { ...type.rowSubtitle, flexShrink: 1, color: colors.textMuted },
   childrenNeedYou: { color: colors.agentQuestionText }
 }))
-
-const isPRState = (state: string): state is PRState =>
-  state === 'open' || state === 'merged' || state === 'draft' || state === 'closed'
 
 // Green is news: a workspace whose agents finished since you last opened it. Once read (its flag
 // cleared on arrival, or by Read), a live workspace settles to the idle dot.

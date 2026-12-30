@@ -1,5 +1,5 @@
 /** The state of one Claude terminal worker's waiting permission prompt, and what the holds need. */
-import type { ClaudePermissionHookChannel } from '../../../../agent-hooks/server/claude-permission-hook-hold'
+import type { ClaudePermissionHookChannel } from '../../../../agent-hooks/server/claude/claude-permission-hook-hold'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { DispatchContextRow } from '../../db/orchestration-records'
 import { claudeTookHookAnswer, type ClaudeToolRecord } from './claude-tool-result-close'
@@ -14,7 +14,7 @@ import {
   type WorkerApprovalAnswerDecision,
   type WorkerApprovalOutcome,
   type WorkerApprovalPayload
-} from '../../../../../shared/orchestration/approvals/worker-approval-payload'
+} from '#shared/orchestration/approvals/worker-approval-payload'
 import { redactWorkerApprovalPayload } from './worker-approval'
 import { replaceWrappedDispatchCapabilities } from '../../terminal-authority/views/worker-terminal-redaction'
 

@@ -1,7 +1,7 @@
 // The durable half of "are a connector conversation's workers still running": every read it needs, for many
 // chats in one pass, with no runtime state, so the orchestration reader thread can run it.
-import { ORCHESTRATION_SESSION_WORKERS_LIMIT } from '../../../../../shared/orchestration-session-workers'
-import { resolveFleetWorkerOutcome } from '../../../../../shared/orchestration/fleet/orchestration-fleet-outcome-resolution'
+import { ORCHESTRATION_SESSION_WORKERS_LIMIT } from '#shared/orchestration-session-workers'
+import { resolveFleetWorkerOutcome } from '#shared/orchestration/fleet/orchestration-fleet-outcome-resolution'
 import type { OrchestrationDbConnection } from '../orchestration-db'
 import {
   projectWorkerAttentionInput,
@@ -12,7 +12,7 @@ import { listWorkerTerminalResources } from '../worker-terminal/worker-terminal-
 import { listFederatedDispatchesByIds } from '../../legacy-remote-home/federated-dispatch-store'
 import type { FederatedDispatchRow } from '../orchestration-records'
 import { readSessionPartyRows, type SessionPartyRows } from '../worker-terminal/session-party-rows'
-import { parseOrcaSessionAddress } from '../../../../../shared/agent-session/identity/orca-session-address'
+import { parseOrcaSessionAddress } from '#shared/agent-session/identity/orca-session-address'
 
 export type ConnectorWorkerRow = ReturnType<typeof listWorkerTerminalResources>[number]
 
@@ -74,7 +74,7 @@ export function readConnectorWorkerCandidates(
   // The listing binds one variable per id; a first watch of every recent chat can name thousands.
   for (let offset = 0; offset < ids.length; offset += LISTING_CHUNK) {
     rows.push(
-      ...listWorkerTerminalResources.call(connection, {
+      ...listWorkerTerminalResources(connection, {
         dispatchIds: ids.slice(offset, offset + LISTING_CHUNK)
       })
     )
@@ -93,7 +93,7 @@ export function readConnectorWorkerCandidates(
   })
   return {
     candidates,
-    federated: listFederatedDispatchesByIds.call(
+    federated: listFederatedDispatchesByIds(
       connection,
       candidates.map((candidate) => candidate.row.dispatchId)
     ),
@@ -106,7 +106,7 @@ function readChatParties(
   connection: OrchestrationDbConnection,
   candidates: readonly ConnectorWorkerCandidate[]
 ): SessionPartyRows[] {
-  return readSessionPartyRows.call(
+  return readSessionPartyRows(
     connection,
     candidates.flatMap(({ row }) => {
       const chat = row.agentTerminalHandle ? parseOrcaSessionAddress(row.agentTerminalHandle) : null

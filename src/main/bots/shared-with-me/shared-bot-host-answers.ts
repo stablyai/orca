@@ -1,10 +1,18 @@
 // What a shared agent's host answers the window, as the window reads it: the host's own answer named
 // for the host it asked, or why the host gave none.
-import { SHARED_BOT_HOST_ERRORS } from '../../../shared/bots/shared-bot-hosts'
-import type { RuntimeRpcResponse } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
-import type { RpcResponse } from '../../../shared/remote-runtime/rpc/rpc-response-shape'
-import { translateMain } from '../../i18n/main-i18n'
+import { SHARED_BOT_HOST_ERRORS } from '#shared/bots/shared-with-me/shared-bot-hosts'
+import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { RpcResponse } from '#shared/remote-runtime/rpc/rpc-response-shape'
+import type { translateMain as TranslateMain } from '../../i18n/main-i18n'
 import type { SharedBotHostEntry } from './shared-bot-host-store'
+
+// The window's, set by it: only a window reads these answers, and a server loads no catalogs.
+let translator: typeof TranslateMain | null = null
+export function setSharedBotAnswerTranslator(translate: typeof TranslateMain): void {
+  translator = translate
+}
+const translateMain: typeof TranslateMain = (key, english, values) =>
+  translator?.(key, english, values) ?? english
 
 export const sharedBotFailure = (
   id: string,

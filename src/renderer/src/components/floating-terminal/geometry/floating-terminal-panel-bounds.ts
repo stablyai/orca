@@ -1,3 +1,5 @@
+import { isFiniteNumber } from '#shared/validation/finite-number'
+
 export const DEFAULT_PANEL_WIDTH = 920
 export const DEFAULT_PANEL_HEIGHT = 560
 export const MIN_PANEL_WIDTH = 420
@@ -43,10 +45,6 @@ function getViewport(): { width: number; height: number } {
   }
 }
 
-function isFiniteCoordinate(value: unknown): value is number {
-  return typeof value === 'number' && Number.isFinite(value)
-}
-
 function isAnchorX(value: unknown): value is FloatingTerminalPanelAnchorX {
   return value === 'left' || value === 'right'
 }
@@ -82,18 +80,24 @@ export function getDefaultFloatingTerminalCommittedBounds(): FloatingTerminalAnc
   }
 }
 
+// A hidden or not-yet-sized window reports a ~0 viewport; keep the full minimum there so mounted terminals don't fit to 0x0.
+function fitMinimum(min: number, available: number): number {
+  return hasUsableFloatingTerminalPanelViewport() ? Math.min(min, Math.max(0, available)) : min
+}
+
 export function getDefaultFloatingTerminalBounds(): FloatingTerminalPanelBounds {
   const viewport = getViewport()
   // Leave the renderer titlebar and native window controls unobstructed.
   const safeTop = TITLEBAR_SAFE_TOP
   const width = Math.min(DEFAULT_PANEL_WIDTH, Math.max(MIN_PANEL_WIDTH, viewport.width - 48))
   const height = Math.min(DEFAULT_PANEL_HEIGHT, Math.max(MIN_PANEL_HEIGHT, viewport.height - 96))
-  return {
+  const bounds = {
     left: Math.max(16, viewport.width - width - DEFAULT_RIGHT_GAP),
     top: Math.max(safeTop, viewport.height - height - DEFAULT_BOTTOM_GAP),
     width,
     height
   }
+  return hasUsableFloatingTerminalPanelViewport() ? clampFloatingTerminalBounds(bounds) : bounds
 }
 
 export function clampFloatingTerminalBounds(
@@ -101,17 +105,12 @@ export function clampFloatingTerminalBounds(
 ): FloatingTerminalPanelBounds {
   const viewport = getViewport()
   const safeTop = TITLEBAR_SAFE_TOP
-  const width = Math.max(
-    MIN_PANEL_WIDTH,
-    Math.min(bounds.width, Math.max(MIN_PANEL_WIDTH, viewport.width - PANEL_EDGE_MARGIN * 2))
-  )
-  const height = Math.max(
-    MIN_PANEL_HEIGHT,
-    Math.min(
-      bounds.height,
-      Math.max(MIN_PANEL_HEIGHT, viewport.height - safeTop - PANEL_EDGE_MARGIN)
-    )
-  )
+  const availableWidth = viewport.width - PANEL_EDGE_MARGIN * 2
+  const availableHeight = viewport.height - safeTop - PANEL_EDGE_MARGIN
+  const minWidth = fitMinimum(MIN_PANEL_WIDTH, availableWidth)
+  const minHeight = fitMinimum(MIN_PANEL_HEIGHT, availableHeight)
+  const width = Math.max(minWidth, Math.min(bounds.width, Math.max(minWidth, availableWidth)))
+  const height = Math.max(minHeight, Math.min(bounds.height, Math.max(minHeight, availableHeight)))
   const maxLeft = Math.max(PANEL_EDGE_MARGIN, viewport.width - width - PANEL_EDGE_MARGIN)
   const maxTop = Math.max(safeTop, viewport.height - height - PANEL_EDGE_MARGIN)
   return {
@@ -125,11 +124,13 @@ export function clampFloatingTerminalBounds(
 export function getMaximizedFloatingTerminalBounds(): FloatingTerminalPanelBounds {
   const viewport = getViewport()
   const top = TITLEBAR_SAFE_TOP
+  const availableWidth = viewport.width - MAXIMIZED_MARGIN * 2
+  const availableHeight = viewport.height - top - MAXIMIZED_BOTTOM_GAP
   return {
     left: MAXIMIZED_MARGIN,
     top,
-    width: Math.max(MIN_PANEL_WIDTH, viewport.width - MAXIMIZED_MARGIN * 2),
-    height: Math.max(MIN_PANEL_HEIGHT, viewport.height - top - MAXIMIZED_BOTTOM_GAP)
+    width: Math.max(fitMinimum(MIN_PANEL_WIDTH, availableWidth), availableWidth),
+    height: Math.max(fitMinimum(MIN_PANEL_HEIGHT, availableHeight), availableHeight)
   }
 }
 
@@ -215,12 +216,12 @@ export function parseFloatingTerminalPanelBounds(
       return null
     }
     const record = parsed as Record<string, unknown>
-    if (isFiniteCoordinate(record.width) && isFiniteCoordinate(record.height)) {
+    if (isFiniteNumber(record.width) && isFiniteNumber(record.height)) {
       if (
         isAnchorX(record.anchorX) &&
         isAnchorY(record.anchorY) &&
-        isFiniteCoordinate(record.offsetX) &&
-        isFiniteCoordinate(record.offsetY)
+        isFiniteNumber(record.offsetX) &&
+        isFiniteNumber(record.offsetY)
       ) {
         return {
           anchorX: record.anchorX,
@@ -231,7 +232,7 @@ export function parseFloatingTerminalPanelBounds(
           height: record.height
         }
       }
-      if (isFiniteCoordinate(record.left) && isFiniteCoordinate(record.top)) {
+      if (isFiniteNumber(record.left) && isFiniteNumber(record.top)) {
         return {
           left: record.left,
           top: record.top,

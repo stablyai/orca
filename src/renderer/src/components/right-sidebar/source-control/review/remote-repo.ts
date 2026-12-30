@@ -1,7 +1,7 @@
-import type { HostedReviewProvider } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
-import { normalizeForgeWebHost } from '../../../../../../shared/git/remotes/git-remote-host-alias'
-import { isAzureDevOpsOrganizationName } from '../../../../../../shared/git/remotes/azure-devops-organization-name'
-import { decodeURIComponentOrOriginal } from '../../../../../../shared/text/lenient-uri-decoding'
+import type { HostedReviewProvider } from '#shared/source-control/hosted-review/hosted-review-contracts'
+import { normalizeForgeWebHost } from '#shared/git/remotes/git-remote-host-alias'
+import { isAzureDevOpsOrganizationName } from '#shared/git/remotes/azure-devops-organization-name'
+import { decodeURIComponentOrOriginal } from '#shared/text/lenient-uri-decoding'
 
 export type ManualReviewProvider = Exclude<HostedReviewProvider, 'unsupported'>
 
@@ -88,7 +88,8 @@ function parseAzureDevOpsSshRemote(host: string, rawPath: string): RemoteRepoRef
 }
 
 function parseAzureDevOpsRemote(trimmed: string): RemoteRepoRef | null {
-  const scpLike = trimmed.match(/^(?:[^@/:]+@)?([^:\s/]+):([^\s]+?)(?:\.git)?$/)
+  // Project and repository names can contain spaces.
+  const scpLike = trimmed.match(/^(?:[^@/:]+@)?([^:\s/]+):([\S ]+?)(?:\.git)?$/)
   if (scpLike) {
     const ssh = parseAzureDevOpsSshRemote(scpLike[1], scpLike[2])
     if (ssh) {
@@ -138,7 +139,10 @@ export function parseRemoteRepo(
   remoteUrl: string,
   providerHint?: HostedReviewProvider | null
 ): RemoteRepoRef | null {
-  const trimmed = remoteUrl.trim().replace(/^git\+/, '')
+  const trimmed = remoteUrl
+    .trim()
+    .replace(/^git\+/, '')
+    .replace(/^ssh\+git:/i, 'ssh:')
   if (!trimmed || /^[A-Za-z]:[\\/]/.test(trimmed) || trimmed.startsWith('/')) {
     return null
   }

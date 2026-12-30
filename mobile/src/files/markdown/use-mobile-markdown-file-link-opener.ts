@@ -29,7 +29,7 @@ export function useMobileMarkdownFileLinkOpener({
   linkParams: MobileFilePreviewRouteParams | null
   pushPreviewRoute: (href: MobileFilePreviewHref) => void
   onOpenFailed: (message: string) => void
-}): (pathText: string) => void {
+}): (pathText: string, anchor?: string) => void {
   const scopeKey = linkScopeKey(linkParams)
   const mountedRef = useRef(true)
   const requestSeqRef = useRef(0)
@@ -67,7 +67,7 @@ export function useMobileMarkdownFileLinkOpener({
     )
   )
 
-  return useCallback((pathText: string) => {
+  return useCallback((pathText: string, anchor?: string) => {
     const current = latestRef.current
     const params = current.linkParams
     const capturedScope = committedScopeRef.current.scopeKey
@@ -76,7 +76,7 @@ export function useMobileMarkdownFileLinkOpener({
       current.onOpenFailed(translate('files.filePreviewScreen.openFailed', 'Unable to open file'))
       return
     }
-    const directHref = mobileMarkdownFileLink(params, pathText)
+    const directHref = mobileMarkdownFileLink(params, pathText, anchor)
     if (directHref) {
       requestSeqRef.current += 1
       current.pushPreviewRoute(directHref)
@@ -107,11 +107,29 @@ export function useMobileMarkdownFileLinkOpener({
       committedScopeRef.current.scopeKey === capturedScope &&
       committedScopeRef.current.client === capturedClient
 
-    void resolveMobileMarkdownHostFileLink(
-      capturedClient,
-      params,
-      splitFilePathLineSuffix(pathText)
-    ).then(
+    const target = splitFilePathLineSuffix(pathText)
+    const resolve = (rootRelative: boolean) =>
+      resolveMobileMarkdownHostFileLink(capturedClient, params, { ...target, rootRelative, anchor })
+    // GitHub reads `/docs/a.md` in a workspace document from the repository root, and so does desktop.
+    // Without such a file the path stays one on the host's disk, so real absolute paths still open.
+    const fromRepositoryRoot =
+      params.source !== 'terminalArtifact' && params.relativePath && /^\/(?![\\/])/.test(pathText)
+    const resolved = fromRepositoryRoot
+      ? resolve(true).then(async (fromRoot) => {
+          if (
+            fromRoot.ok ||
+            fromRoot.kind === 'directory' ||
+            fromRoot.kind === 'timeout' ||
+            !isStillCurrent()
+          ) {
+            return fromRoot
+          }
+          const fromDisk = await resolve(false)
+          // A failed root lookup says more than a miss on the disk path.
+          return fromDisk.ok || fromRoot.kind !== 'error' ? fromDisk : fromRoot
+        })
+      : resolve(false)
+    void resolved.then(
       (result) => {
         if (!isStillCurrent()) {
           return
@@ -150,7 +168,7 @@ export function useMobileSessionMarkdownFileLinkOpener({
   documentPath: string | null | undefined
   pushPreviewRoute: (href: MobileFilePreviewHref) => void
   onOpenFailed: (message: string) => void
-}): (pathText: string) => void {
+}): (pathText: string, anchor?: string) => void {
   const linkParams = useMemo<MobileFilePreviewRouteParams | null>(() => {
     if (!documentPath) {
       return null

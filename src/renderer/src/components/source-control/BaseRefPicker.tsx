@@ -1,29 +1,24 @@
-import { useAppStateViewActive, useAppStateValue } from '@/store/retained-views/app-state-view'
-import { useEffect, useRef, useState } from 'react'
+import { useAppStateValue } from '@/store/retained-views/app-state-view'
+import { useEffect, useRef } from 'react'
 import { Button } from '../ui/button'
 import { Input } from '../ui/input'
 import { findRepoForHost } from '@/store/repos/repo-host-identity'
-import {
-  searchRuntimeRepoBaseRefs,
-  watchRuntimeRepoBaseRefDefault
-} from '@/runtime/source-control/references/runtime-repo-client'
-import { isRuntimeRepoRefSearchQueryWithinLimit } from '@/runtime/source-control/references/runtime-repo-search-bounds'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   branchRefLabel,
   branchRefLabels,
   probedDefaultBranchRef
-} from '../../../../shared/git/refs/branch-ref-label'
-import {
-  getRepoExecutionHostId,
-  type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
+} from '#shared/git/refs/branch-ref-label'
+import { getRepoExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
+import { useBaseRefSearch } from './use-base-ref-search'
+import { useWatchedBaseRefDefault } from './use-watched-base-ref-default'
 
 type BaseRefPickerProps = {
   repoId: string
   hostId?: ExecutionHostId
   currentBaseRef?: string
   currentBaseRefFromReview?: boolean
+  currentBaseRefFromWorktree?: boolean
   onSelect: (ref: string) => void
   onUsePrimary?: () => void
 }
@@ -33,12 +28,12 @@ export function BaseRefPicker({
   hostId,
   currentBaseRef,
   currentBaseRefFromReview = false,
+  currentBaseRefFromWorktree = false,
   onSelect,
   onUsePrimary
 }: BaseRefPickerProps): React.JSX.Element {
   const t = useTranslate()
   // Resolve refs on the explicit host or the repo row’s owner.
-  const viewActive = useAppStateViewActive()
   const ownerHostId = useAppStateValue((state) => {
     if (hostId) {
       return hostId
@@ -46,13 +41,8 @@ export function BaseRefPicker({
     const repo = findRepoForHost(state.repos, repoId, { settings: state.settings })
     return repo ? getRepoExecutionHostId(repo) : null
   })
-  // Leave unknown defaults null; origin/main may not exist.
-  const [defaultBaseRef, setDefaultBaseRef] = useState<string | null>(null)
-  // Suppress multi-remote hints until a reliable count arrives; zero also represents failure.
-  const [remoteCount, setRemoteCount] = useState<number>(0)
-  const [baseRefQuery, setBaseRefQuery] = useState('')
-  const [baseRefResults, setBaseRefResults] = useState<string[]>([])
-  const [isSearchingBaseRefs, setIsSearchingBaseRefs] = useState(false)
+  const { defaultBaseRef, remoteCount } = useWatchedBaseRefDefault(ownerHostId, repoId)
+  const search = useBaseRefSearch(ownerHostId, repoId)
   const baseRefResultsListRef = useRef<HTMLDivElement>(null)
 
   // Radix scroll-lock cancels list wheel events; scroll manually as CommandList does.
@@ -70,80 +60,10 @@ export function BaseRefPicker({
     }
     el.addEventListener('wheel', onWheel, { passive: false })
     return () => el.removeEventListener('wheel', onWheel)
-  }, [baseRefResults.length])
+  }, [search.results.length])
 
-  useEffect(() => {
-    setBaseRefQuery('')
-    setBaseRefResults([])
-    // Drop the previous repo’s default before loading so its Following label cannot describe the new repo.
-    setDefaultBaseRef(null)
-    setRemoteCount(0)
-  }, [ownerHostId, repoId])
-
-  useEffect(() => {
-    if (!viewActive || !ownerHostId) {
-      return
-    }
-    return watchRuntimeRepoBaseRefDefault(ownerHostId, repoId, {
-      onResult: (result) => {
-        setDefaultBaseRef(result.defaultBaseRef)
-        setRemoteCount(result.remoteCount)
-      },
-      onError: (err) => {
-        console.error('[BaseRefPicker] getBaseRefDefault failed', err)
-        setDefaultBaseRef(null)
-        setRemoteCount(0)
-      }
-    })
-  }, [ownerHostId, repoId, viewActive])
-
-  useEffect(() => {
-    if (!viewActive) {
-      return
-    }
-    if (!isRuntimeRepoRefSearchQueryWithinLimit(baseRefQuery)) {
-      setBaseRefResults([])
-      setIsSearchingBaseRefs(false)
-      return
-    }
-    const trimmedQuery = baseRefQuery.trim()
-    if (trimmedQuery.length < 2 || !ownerHostId) {
-      setBaseRefResults([])
-      setIsSearchingBaseRefs(false)
-      return
-    }
-
-    let stale = false
-    setIsSearchingBaseRefs(true)
-
-    const timer = window.setTimeout(() => {
-      void searchRuntimeRepoBaseRefs(ownerHostId, repoId, trimmedQuery, 20)
-        .then((results) => {
-          if (!stale) {
-            setBaseRefResults(results)
-          }
-        })
-        .catch((err) => {
-          console.error('[BaseRefPicker] searchBaseRefs failed', err)
-          if (!stale) {
-            setBaseRefResults([])
-          }
-        })
-        .finally(() => {
-          if (!stale) {
-            setIsSearchingBaseRefs(false)
-          }
-        })
-    }, 200)
-
-    return () => {
-      stale = true
-      window.clearTimeout(timer)
-    }
-  }, [baseRefQuery, ownerHostId, repoId, viewActive])
-
-  const effectiveBaseRef = currentBaseRef ?? probedDefaultBranchRef(defaultBaseRef, baseRefResults)
-  const labels = branchRefLabels(baseRefResults)
+  const effectiveBaseRef = currentBaseRef ?? probedDefaultBranchRef(defaultBaseRef, search.results)
+  const labels = branchRefLabels(search.results)
   const searchPlaceholder = t(
     'auto.components.settings.BaseRefPicker.7db7fb87e5',
     'Search branches by name...'
@@ -164,7 +84,9 @@ export function BaseRefPicker({
                   "Following this branch's PR or MR"
                 )
               : currentBaseRef
-                ? t('auto.components.settings.BaseRefPicker.2f3cda96f5', 'Pinned for this repo')
+                ? currentBaseRefFromWorktree
+                  ? t('browser.newTab.thisWorkspace', 'This workspace')
+                  : t('auto.components.settings.BaseRefPicker.2f3cda96f5', 'Pinned for this repo')
                 : defaultBaseRef
                   ? t(
                       'auto.components.settings.BaseRefPicker.086ce7f369',
@@ -199,34 +121,40 @@ export function BaseRefPicker({
       </div>
 
       <Input
-        value={baseRefQuery}
-        onChange={(e) => setBaseRefQuery(e.target.value)}
+        value={search.query}
+        onChange={(e) => search.setQuery(e.target.value)}
         aria-label={searchPlaceholder}
         placeholder={searchPlaceholder}
         className="max-w-md"
       />
 
-      {isSearchingBaseRefs ? (
+      {search.searching ? (
         <p className="text-xs text-muted-foreground">
           {t('auto.components.settings.BaseRefPicker.a4a9372eb2', 'Searching branches...')}
         </p>
       ) : null}
 
-      {!isSearchingBaseRefs && baseRefQuery.trim().length >= 2 ? (
-        baseRefResults.length > 0 ? (
+      {!search.searching && search.asked ? (
+        search.failed ? (
+          <p role="alert" className="text-xs text-destructive">
+            {t(
+              'auto.components.right.sidebar.CreatePullRequest.branchDiscoveryFailed',
+              'Branch discovery failed.'
+            )}
+          </p>
+        ) : search.results.length > 0 ? (
           <div
             ref={baseRefResultsListRef}
             className="max-h-[min(12rem,40vh)] overflow-y-auto overflow-x-hidden rounded-md border border-border/50 scrollbar-sleek"
           >
             <div className="p-1">
-              {baseRefResults.map((ref) => (
+              {search.results.map((ref) => (
                 <button
                   key={ref}
                   aria-current={effectiveBaseRef === ref ? 'true' : undefined}
                   onClick={() => {
                     // Return to rest after selection so search results cannot imply the new pin is still pending.
-                    setBaseRefQuery('')
-                    setBaseRefResults([])
+                    search.clear()
                     onSelect(ref)
                   }}
                   className={`flex w-full items-center justify-between rounded-sm px-3 py-2 text-left text-sm transition-colors hover:bg-muted/60 ${
@@ -235,7 +163,9 @@ export function BaseRefPicker({
                       : 'text-foreground'
                   }`}
                 >
-                  <span className="truncate">{labels.get(ref)}</span>
+                  <span className="truncate" title={labels.get(ref)}>
+                    {labels.get(ref)}
+                  </span>
                   {effectiveBaseRef === ref ? (
                     <span className="text-[10px] uppercase tracking-[0.18em]">
                       {t('auto.components.settings.BaseRefPicker.d166ff883d', 'Current')}

@@ -70,7 +70,8 @@ export class MobileEndpointSupervisor {
           ? this.recoverRelay(true, true)
           : this.recoverRelay(),
       () =>
-        this.logRelay('retry paused until a screen opens this host, app resume, or network change')
+        this.logRelay('retry paused until a screen opens this host, app resume, or network change'),
+      () => this.relayRotationPending
     )
     this.relayReconnect.reportRecoveryTo(logical)
     const shared = {
@@ -272,6 +273,7 @@ export class MobileEndpointSupervisor {
     this.operationOwner = 'relay'
     this.replaceQueuedBehindRecovery = this.recoveryQueuedBehindOperation = false
     const startEpoch = this.dialAbort.epoch()
+    const isCancelled = () => this.dialAbort.epoch() !== startEpoch
     let retryAfterOperation = false
     let withdrewWithoutDial = false
     try {
@@ -280,7 +282,8 @@ export class MobileEndpointSupervisor {
         forceReplacement,
         ownsRecovery,
         endsWithSession,
-        extraAbort: () => this.dialAbort.epoch() !== startEpoch || Boolean(extraAbort?.()),
+        isCancelled,
+        extraAbort: extraAbort ? () => isCancelled() || extraAbort() : isCancelled,
         logical: this.logical,
         relayReconnect: this.relayReconnect,
         sessionEstablisher: this.sessionEstablisher,

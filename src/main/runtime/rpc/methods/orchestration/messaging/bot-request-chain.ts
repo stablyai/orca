@@ -1,7 +1,7 @@
 // Where a new bot request sits in its chain, kept on its record for tracing: a turn a request woke
 // continues that request's chain.
 import { createHash } from 'node:crypto'
-import type { Bot } from '../../../../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import type { BotActingTurn } from '../../../../../bots/access/bot-request-asker'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import { createChatOrcaSessionIdResolver } from '../../../../orchestration/addressing/session-lineage/canonical-orca-session-id'
@@ -23,7 +23,7 @@ export function botRequestChain(
 ): BotRequestChain {
   const turnKey = sessionId && turn.rootItemId ? `${sessionId}:${turn.rootItemId}` : null
   const parents = turn.requestIds.flatMap((id) => {
-    const row = db.getBotRequest(id)
+    const row = db.botRequests.getBotRequest(id)
     return row ? [row] : []
   })
   if (parents.length === 0) {
@@ -36,18 +36,27 @@ export function botRequestChain(
   }
 }
 
-/** One send: from this turn, to the chat it lands in, of this kind, with this text. Naming the bot
- *  reaches its Home Chat, so naming that chat's id is the same send, even once a first send has started
- *  it. Chats are keyed by their /clear root, so each spelling of one chat is the same send. */
+/** One send: from this turn, to the chat it lands in, of this kind, with this text, payload and item.
+ *  Naming the bot reaches its Home Chat, so naming that chat's id is the same send, even once a first
+ *  send has started it. Chats are keyed by their /clear root, so each spelling of one chat is the same
+ *  send. */
 export function botRequestSendKey(
   turnKey: string,
   bot: Pick<Bot, 'id' | 'chatSessionId'>,
   chat: string | null,
   purpose: string,
-  text: { subject: string; body?: string | null }
+  text: { subject: string; body?: string | null; payload?: string },
+  itemUid?: string
 ): string {
   const digest = createHash('sha256')
-    .update(JSON.stringify([text.subject, text.body ?? '']))
+    .update(
+      JSON.stringify([
+        text.subject,
+        text.body ?? '',
+        ...(text.payload === undefined ? [] : [text.payload]),
+        ...(itemUid === undefined ? [] : [{ itemUid }])
+      ])
+    )
     .digest('hex')
   const root = createChatOrcaSessionIdResolver()
   const landsIn = chat === null ? null : root(chat)

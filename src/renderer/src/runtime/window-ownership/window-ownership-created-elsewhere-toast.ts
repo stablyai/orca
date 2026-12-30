@@ -12,22 +12,23 @@ import {
   workspaceRefForRenderer
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store/index'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   MAIN_WINDOW_KEY,
   workspaceIdentityOf,
   type WindowWorkspaceRef,
   type WorkspaceIdentity
-} from '../../../../shared/window-ownership/window-claims'
+} from '#shared/window-ownership/window-claims'
 import type {
   OwnershipAgentLaunchFailureCode,
   OwnershipAgentLaunchPayload,
   OwnershipAgentLaunchResult
-} from '../../../../shared/window-ownership/window-ownership-contracts'
+} from '#shared/window-ownership/window-ownership-contracts'
 import {
   getExecutionHostIdFromWorktreeHostIdentity,
   getWorktreeIdFromHostIdentity
-} from '../../../../shared/worktree/host-qualified-identity'
+} from '#shared/worktree/host-qualified-identity'
+import { getWorktreePathBasenameFromId } from '#shared/worktree/id'
 
 const LAUNCH_FAILURE_OVERRIDE_TTL_MS = 5_000
 const launchFailureToastTimestamps = new Map<WorkspaceIdentity, number>()
@@ -69,9 +70,7 @@ function describeCreatedWorkspaceName(workspaceIdentity: string): string {
   if (known) {
     return known.displayName || known.branch.replace(/^refs\/heads\//, '') || worktreeId
   }
-  const suffix = worktreeId.includes('::') ? worktreeId.split('::').pop() : worktreeId
-  const lastSegment = suffix?.split(/[\\/]/).findLast(Boolean)
-  return lastSegment || worktreeId
+  return getWorktreePathBasenameFromId(worktreeId) ?? worktreeId
 }
 
 function openWorkspaceInOwnerWindow(ref: WindowWorkspaceRef, context: string): void {

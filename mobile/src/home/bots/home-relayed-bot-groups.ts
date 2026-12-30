@@ -1,4 +1,4 @@
-import type { BotGroup } from '../../../../src/shared/bots/bot-group-schema'
+import type { BotGroup } from '../../../../src/shared/bots/groups/bot-group-schema'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
@@ -14,7 +14,7 @@ import {
   type HomeComputerEntry
 } from './home-computer-record'
 
-export type HomeRelayedGroupTarget = {
+type HomeRelayedGroupTarget = {
   key: string
   pairedHostId: string
   executionHost: ExecutionHostId

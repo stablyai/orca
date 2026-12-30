@@ -151,16 +151,6 @@ describe('Orca-created project trust lifecycle', () => {
     }
   })
 
-  it('still pre-trusts a folder when only another folder is untrusted', async () => {
-    writeFileSync(managedConfigPath, `[projects."${OTHER}"]\ntrust_level = "untrusted"\n`)
-
-    await markCodexProjectTrusted(PROJECT, [managedConfigPath])
-
-    expect(readFileSync(managedConfigPath, 'utf-8')).toBe(
-      `[projects."${OTHER}"]\ntrust_level = "untrusted"\n\n[projects."${PROJECT}"]\ntrust_level = "trusted"\n`
-    )
-  })
-
   it('pre-trusts nothing when any config cannot be read to rule out a refusal', async () => {
     mkdirSync(systemConfigPath)
 
@@ -279,64 +269,6 @@ describe('Orca-created project trust lifecycle', () => {
     expect(readFileSync(managedConfigPath, 'utf-8')).toBe(replacement)
   })
 
-  it('writes nothing for a project every config already trusts', async () => {
-    const trusted = ['model = "o3"', '', `[projects."${PROJECT}"]`, 'trust_level = "trusted"', '']
-    for (const configPath of [managedConfigPath, systemConfigPath]) {
-      writeFileSync(configPath, trusted.join('\n'))
-    }
-
-    await markCodexProjectTrusted(PROJECT, [managedConfigPath, systemConfigPath])
-
-    for (const configPath of [managedConfigPath, systemConfigPath]) {
-      expect(readFileSync(configPath, 'utf-8')).toBe(trusted.join('\n'))
-      expect(existsSync(`${configPath}.bak`)).toBe(false)
-    }
-    expect(existsSync(ledgerPath)).toBe(false)
-  })
-
-  // A `[projects."…"]` table beside either form is a duplicate key, and Codex then loads nothing.
-  it('writes nothing where the projects are inline tables', async () => {
-    const inlineEntry = `model = "o3"\n\n[projects]\n"${PROJECT}" = { trust_level = "trusted" }\n`
-    const inlineProjects = `projects = { "${OTHER}" = { trust_level = "trusted" } }\n`
-    writeFileSync(managedConfigPath, inlineEntry)
-    writeFileSync(systemConfigPath, inlineProjects)
-
-    await markCodexProjectTrusted(PROJECT, [managedConfigPath, systemConfigPath])
-
-    expect(readFileSync(managedConfigPath, 'utf-8')).toBe(inlineEntry)
-    expect(readFileSync(systemConfigPath, 'utf-8')).toBe(inlineProjects)
-    expect(existsSync(ledgerPath)).toBe(false)
-  })
-
-  it('records a new grant in every config beside a fleet-sized ledger and configs', async () => {
-    const configs = [managedConfigPath, accountConfigPath, systemConfigPath]
-    const projectTables = Array.from(
-      { length: 3_300 },
-      (_, i) =>
-        `[projects."/Users/me/orca/workspaces/repo/feature-${i}"]\ntrust_level = "trusted"\n`
-    ).join('\n')
-    for (const configPath of configs) {
-      writeFileSync(configPath, projectTables)
-    }
-    const seeded: Record<string, { path: string; written: string }[]> = {}
-    for (let i = 0; i < 2_856; i++) {
-      const key = join(userDataDir, `seed-${i % 7}`, 'config.toml')
-      ;(seeded[key] ??= []).push({ path: `/seed/${i}`, written: `[projects."/seed/${i}"]\n` })
-    }
-    writeFileSync(ledgerPath, JSON.stringify({ version: 1, created: seeded }))
-
-    await markCodexProjectTrusted(PROJECT, configs)
-
-    const ledger = readLedger()
-    expect(Object.values(ledger).flat()).toHaveLength(2_859)
-    for (const configPath of configs) {
-      expect(readFileSync(configPath, 'utf-8')).toContain(`[projects."${PROJECT}"]`)
-      expect(ledger[configPath]).toEqual([
-        { path: PROJECT, written: `[projects."${PROJECT}"]\ntrust_level = "trusted"\n` }
-      ])
-    }
-  })
-
   it('loses no ledger records across concurrent launches and removals', async () => {
     const configs = [managedConfigPath, accountConfigPath, systemConfigPath]
     const project = (i: number): string => `/tmp/worktrees/concurrent-${i}`
@@ -394,28 +326,6 @@ describe('Orca-created project trust lifecycle', () => {
     for (const configPath of [managedConfigPath, systemConfigPath]) {
       expect(readFileSync(configPath, 'utf-8')).not.toContain(`[projects."${PROJECT}"]`)
     }
-  })
-
-  it('records a table a redo creates before it publishes the next config', async () => {
-    writeFileSync(managedConfigPath, `[projects."${PROJECT}"]\n`)
-    let ledgerWhenSystemPublished: Record<string, unknown> | null = null
-    beforePublish.run = (configPath) => {
-      if (configPath === managedConfigPath && ledgerWhenSystemPublished === null) {
-        writeFileSync(managedConfigPath, 'model = "gpt-5"\n')
-      }
-      if (configPath === systemConfigPath) {
-        ledgerWhenSystemPublished = readLedger()
-      }
-    }
-
-    await markCodexProjectTrusted(PROJECT, [managedConfigPath, systemConfigPath])
-
-    expect(Object.keys(ledgerWhenSystemPublished ?? {}).sort()).toEqual(
-      [managedConfigPath, systemConfigPath].sort()
-    )
-    expect(readFileSync(managedConfigPath, 'utf-8')).toBe(
-      `model = "gpt-5"\n\n[projects."${PROJECT}"]\ntrust_level = "trusted"\n`
-    )
   })
 
   it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(

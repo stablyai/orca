@@ -1,7 +1,12 @@
 // Prefer precise chat file paths over recall: missed link is tolerable, false prose/version tap is broken navigation.
 
 import { parseFileLinkLocation } from '../../../../../src/shared/file-links/file-link-location'
-import { parseNativeChatLineFragment } from '../../../../../src/shared/native-chat/file-access/native-chat-href-routing'
+import type { FileLinkExists } from '../../../../../src/shared/native-chat/file-access/native-chat-file-link-tree'
+import {
+  decodeNativeChatLiteralFileHref,
+  isMarkdownFileLinkPath,
+  parseNativeChatLineFragment
+} from '../../../../../src/shared/native-chat/file-access/native-chat-href-routing'
 import {
   detectTerminalFileUriLinks,
   parseTerminalFileUriDestination
@@ -15,7 +20,7 @@ import {
   isValidFileUriLeadingBoundary
 } from './markdown-file-path-boundaries'
 
-export type FilePathSegment =
+type FilePathSegment =
   | { type: 'text'; value: string }
   | { type: 'file'; value: string; path: string }
 
@@ -128,12 +133,21 @@ export function splitFilePathLineSuffix(pathText: string): {
   line: number | null
   column: number | null
 } {
+  const literal = decodeNativeChatLiteralFileHref(pathText)
+  if (literal) {
+    return { path: literal, line: null, column: null }
+  }
   if (/^file:\//i.test(pathText)) {
     const fileUri = parseTerminalFileUriDestination(pathText)
     if (fileUri) {
       const hashIndex = pathText.indexOf('#')
       const fragment =
-        hashIndex === -1 ? null : parseNativeChatLineFragment(pathText.slice(hashIndex + 1))
+        hashIndex === -1
+          ? null
+          : parseNativeChatLineFragment(
+              pathText.slice(hashIndex + 1),
+              isMarkdownFileLinkPath(fileUri.pathText)
+            )
       if (fragment) {
         return { path: fileUri.pathText, line: fragment.line, column: fragment.column }
       }
@@ -308,6 +322,19 @@ export function resolveFilePathCodeSpan(code: string): string | null {
     return null
   }
   return normalizeFilePath(trimmed)
+}
+
+/** Whether a detected `path`, drawn as `displayText`, links: `exists` confirms it, or nothing checks. */
+export function detectedFilePathLinks(
+  displayText: string,
+  path: string,
+  exists: FileLinkExists | undefined
+): boolean {
+  if (!exists) {
+    return true
+  }
+  const { path: pathText, ...location } = splitFilePathLineSuffix(path)
+  return exists({ pathText, ...location, startIndex: 0, endIndex: displayText.length, displayText })
 }
 
 export function isFilePathCodeSpan(code: string): boolean {

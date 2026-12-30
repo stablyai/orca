@@ -1,12 +1,15 @@
-import { redactKagiSessionToken } from '../../../../shared/browser/navigation/browser-url'
+import { redactKagiSessionToken } from '#shared/browser/navigation/browser-url'
 import {
   CLIENT_HOSTED_BROWSER_PAGE_MAX_AGE_MS,
   CLIENT_HOSTED_BROWSER_PAGE_REFRESH_MS,
   CLIENT_HOSTED_BROWSER_PAGE_RECORD_VERSION,
   type PersistedClientHostedBrowserPage
-} from '../../../../shared/workspace-session/client-hosted-browser-page-record'
-import type { RuntimeBrowserClientPlacement } from '../../../../shared/browser/client-hosting/runtime-browser-placement'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/workspace-session/client-hosted-browser-page-record'
+import {
+  RESTORED_BROWSER_CLIENT_HOST_ID,
+  type RuntimeBrowserClientPlacement
+} from '#shared/browser/client-hosting/runtime-browser-placement'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import type {
   RuntimeBrowserClientPage,
   RuntimeBrowserPageRegistry
@@ -17,7 +20,7 @@ import type {
 export const RESTORED_CLIENT_HOSTED_BROWSER_PLACEMENT: RuntimeBrowserClientPlacement =
   Object.freeze({
     kind: 'client',
-    browserHostClientId: 'restored-client-host',
+    browserHostClientId: RESTORED_BROWSER_CLIENT_HOST_ID,
     browserHostGeneration: 0,
     pageHostGeneration: 0
   })

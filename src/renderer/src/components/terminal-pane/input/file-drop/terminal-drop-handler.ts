@@ -4,7 +4,7 @@ import { getConnectionId } from '@/lib/workspace/ownership/connection-context'
 import {
   parseExecutionHostId,
   toRuntimeExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { recordTerminalUserInputForLeaf } from '../terminal-input-activity'
 import { recordRecentTerminalImage } from '../recent-terminal-images'
 import {
@@ -124,9 +124,13 @@ export async function handleInternalTerminalFileDrop({
   const targetShell = localWslDrop
     ? 'posix'
     : resolveTerminalDropTargetShell({
-        activeRuntimeEnvironmentId: runtimeEnvironmentId,
+        runtimeEnvironmentId,
         worktreePath,
-        connectionId
+        connectionId,
+        worktreeId,
+        tabId,
+        leafId: pane.leafId,
+        transport
       })
 
   const writeResult = await writeTerminalDropPathsToCapturedTarget({

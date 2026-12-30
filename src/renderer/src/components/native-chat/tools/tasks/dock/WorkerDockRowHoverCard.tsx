@@ -5,7 +5,7 @@ import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/h
 import type {
   WorkflowRunAgent,
   WorkflowRunView
-} from '../../../../../../../shared/agent-status/presentation/workflow-run-view'
+} from '#shared/agent-status/presentation/workflow-run-view'
 import { WorkerDockGlyph } from './WorkerDockGlyph'
 import { failedCountText, WORKFLOW_GLYPH, workflowPhaseTitle } from './worker-dock-workflow-words'
 
@@ -63,7 +63,8 @@ function WorkerDockRowDetailsCard({ details }: { details: WorkerDockRowDetails }
         <p className="text-muted-foreground tabular-nums">
           {/* The card's one red: what went wrong reads as plain text under it. */}
           <span className={cn(failed && 'text-destructive')}>{state}</span>
-          {time ? <> · {time}</> : null}
+          {/* `time` can render nothing (a row with no known time), so the dot shows only beside text. */}
+          <span className="not-empty:before:content-['_·_']">{time}</span>
         </p>
         {facts ? <p className="text-muted-foreground tabular-nums">{facts}</p> : null}
       </div>

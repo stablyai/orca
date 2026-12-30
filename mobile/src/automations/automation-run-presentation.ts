@@ -5,6 +5,11 @@ import {
 } from '../../../src/shared/automations/history/automation-run-failure-copy'
 import type { Translate } from '../i18n/mobile-i18n'
 import { blockedAgentText } from './automation-blocked-agent-text'
+import {
+  offlineWslDriveProjectText,
+  offlineWslDriveWorkspaceText,
+  offlineWslProjectText
+} from './automation-offline-wsl-project-text'
 import type { MobileAutomationRun } from './automation-reply-schema'
 
 export function automationRunStatusLabel(status: string, t: Translate): string {
@@ -14,7 +19,7 @@ export function automationRunStatusLabel(status: string, t: Translate): string {
     dispatched: t('automations.mobile.dispatched', 'Dispatched'),
     completed: t('automations.mobile.completed', 'Completed'),
     skipped_precheck: t('automations.mobile.skippedPrecheck', 'Skipped · precheck'),
-    skipped_missed: t('automations.mobile.skippedMissedSchedule', 'Skipped · missed schedule'),
+    skipped_missed: t('automations.mobile.skipped', 'Skipped'),
     skipped_unavailable: t(
       'automations.mobile.skippedHostUnavailable',
       'Skipped · host unavailable'
@@ -218,18 +223,12 @@ const COPY: Record<
       ? t('automations.runFailures.wslDistroStopped', EN.wslDistroStopped, { distro })
       : null
   },
-  wslBridgeOffline: (params, t) => {
-    const distro = params?.distro
-    return typeof distro === 'string'
-      ? t('automations.runFailures.wslBridgeOffline', EN.wslBridgeOffline, { distro })
-      : null
-  },
-  wslBridgeOfflineDrive: (params, t) => {
-    const distro = params?.distro
-    return typeof distro === 'string'
-      ? t('automations.runFailures.wslBridgeOfflineDrive', EN.wslBridgeOfflineDrive, { distro })
-      : null
-  },
+  wslBridgeOffline: (params, t) =>
+    withParam(params, 'distro', (distro) => offlineWslProjectText(distro, t)),
+  wslBridgeOfflineDrive: (params, t) =>
+    withParam(params, 'distro', (distro) => offlineWslDriveProjectText(distro, t)),
+  wslBridgeOfflineDriveWorkspace: (params, t) =>
+    withParam(params, 'distro', (distro) => offlineWslDriveWorkspaceText(distro, t)),
   botsOff: (_params, t) => t('automations.runFailures.botsOff', EN.botsOff),
   botsOffByTeam: (_params, t) => t('automations.runFailures.botsOffByTeam', EN.botsOffByTeam),
   botMissing: (_params, t) => t('automations.runFailures.botMissing', EN.botMissing),
@@ -244,6 +243,10 @@ const COPY: Record<
   },
   earlierRunQueued: (_params, t) =>
     t('automations.runFailures.earlierRunQueued', EN.earlierRunQueued),
+  mailSenderNotConfirmed: (_params, t) =>
+    t('automations.runFailures.mailSenderNotConfirmed', EN.mailSenderNotConfirmed),
+  chatMoveInProgress: (_params, t) =>
+    t('automations.runFailures.chatMoveInProgress', EN.chatMoveInProgress),
   sessionBusy: (_params, t) => t('automations.runFailures.sessionBusy', EN.sessionBusy),
   precheckDidNotExit: (params, t) =>
     withSeconds(params, (seconds) =>
@@ -275,7 +278,7 @@ function withSeconds(
 /** A named param from the run; without it the caller shows the stored English `error`. */
 function withParam(
   params: MobileAutomationRun['errorParams'],
-  name: 'agent' | 'missingCommandLine',
+  name: 'agent' | 'missingCommandLine' | 'distro',
   copy: (value: string) => string
 ): string | null {
   const value = params?.[name]

@@ -1,16 +1,16 @@
-import type { AgentStatus } from '../../../../shared/agent-status/title/agent-title-core'
+import type { AgentStatus } from '#shared/agent-status/title/agent-title-core'
 import {
   AGENT_STATUS_STALE_AFTER_MS,
   isFreshNonDoneAgentStatus
-} from '../../../../shared/agent-status/contracts/agent-status-freshness'
-import type { AgentStatusState } from '../../../../shared/agent-status/contracts/agent-status-types'
-import type { RuntimeTerminalWaitBlockedReason } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
-import { getSyntheticAgentTerminalTitle } from '../../../../shared/agent-status/title/synthetic-agent-title'
-import { resolveTerminalTitlePolicyAgentType } from '../../../../shared/agent-status/title/terminal-title-agent-type'
-import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
-import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
-import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
-import { getTuiAgentRestSignal } from '../../../../shared/agent-status/title/tui-agent-rest-signal'
+} from '#shared/agent-status/contracts/agent-status-freshness'
+import type { AgentStatusState } from '#shared/agent-status/contracts/agent-status-types'
+import type { RuntimeTerminalWaitBlockedReason } from '#shared/terminal/runtime/runtime-terminal-contracts'
+import { getSyntheticAgentTerminalTitle } from '#shared/agent-status/title/synthetic-agent-title'
+import { resolveTerminalTitlePolicyAgentType } from '#shared/agent-status/title/terminal-title-agent-type'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import type { TerminalAgent } from '#shared/agent-status/identity/terminal-agent'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import { getTuiAgentRestSignal } from '#shared/agent-status/title/tui-agent-rest-signal'
 import { detectExplicitIdleStatusFromTitle } from './terminal-wait-detection'
 import { isOmpIdleStateTitle } from './omp-terminal-readiness'
 import {
@@ -280,8 +280,13 @@ function rankTuiIdleEvidence(input: TuiIdleEvaluationInput): TuiIdleVerdict {
   ) {
     return WORKING
   }
+  // CodeBuddy sets its `✳ <topic>` title before its input box mounts; a launch waits for quiet paint (#86421).
+  const readyMayPrecedeInput = input.agent === 'codebuddy' && input.launchReadiness
   // Both settle at tier 1; prefer memoized title lookup over a multi-KB body scan.
-  if (hasExplicitIdleTitle(input.record) || input.readPositiveBodyEvidence()) {
+  if (
+    !readyMayPrecedeInput &&
+    (hasExplicitIdleTitle(input.record) || input.readPositiveBodyEvidence())
+  ) {
     return READY_STRONG
   }
   // Why beside the title lane, not after the veto: both are tier 1, and a first-party `done`

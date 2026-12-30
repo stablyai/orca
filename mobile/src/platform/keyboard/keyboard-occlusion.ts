@@ -3,7 +3,7 @@ import { Dimensions, Keyboard, type KeyboardMetrics } from 'react-native'
 import { subscribeKeyboardInset } from '../../layout/reserved-regions'
 import { hostOs } from '../host-os'
 
-export type SoftKeyboardState = { readonly height: number; readonly visible: boolean }
+type SoftKeyboardState = { readonly height: number; readonly visible: boolean }
 
 const CLOSED: SoftKeyboardState = { height: 0, visible: false }
 
@@ -46,7 +46,7 @@ type KeyboardSubscriber = {
 }
 const subscribers = new Set<KeyboardSubscriber>()
 let observing = false
-// Undefined while hidden, or until the first event.
+// Undefined until the first keyboard event.
 let reportedHeight: number | undefined
 let interactiveDragActive = false
 let flushInteractiveDrag: (() => void) | null = null
@@ -91,7 +91,8 @@ function observeSoftKeyboard(): void {
   })
   Keyboard.addListener(hideEvent, (event) => {
     hiding = true
-    reportedHeight = undefined
+    // A sheet mounting between iOS willHide and didHide would otherwise seed from stale metrics.
+    reportedHeight = 0
     pending = null
     for (const subscriber of subscribers) {
       subscriber.onHide(event.duration)
@@ -140,7 +141,7 @@ export function subscribeSoftKeyboard(
   }
 }
 
-// Seed late subscribers from metrics; iOS can still report open between willHide and didHide.
+// Seed late subscribers from metrics until we have observed a frame or a hide.
 export function currentSoftKeyboardHeight(): number {
   const metrics = Keyboard.metrics()
   // The metrics frame goes stale when a resize moves the window; the reported height does not.

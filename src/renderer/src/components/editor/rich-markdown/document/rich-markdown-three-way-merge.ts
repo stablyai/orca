@@ -205,7 +205,7 @@ function mergeStringEdits(
 function trimmedCharEdits(
   base: string,
   target: string,
-  timeoutMs: number
+  timeLeft: () => number
 ): BaseEdit<string>[] | null {
   if (base === target) {
     return []
@@ -216,14 +216,14 @@ function trimmedCharEdits(
   if (midBase.length === 0 || midTarget.length === 0) {
     return [{ start: prefix, end: base.length - suffix, replacement: midTarget }]
   }
-  const changes = diffChars(midBase, midTarget, { timeout: timeoutMs })
+  const changes = diffChars(midBase, midTarget, { timeout: timeLeft() })
   return changes ? changesToStringEdits(changes, prefix) : null
 }
 
 function trimmedWordEdits(
   base: string,
   target: string,
-  timeoutMs: number
+  timeLeft: () => number
 ): BaseEdit<string>[] | null {
   if (base === target) {
     return []
@@ -244,15 +244,60 @@ function trimmedWordEdits(
   if (midBase.length === 0 || midTarget.length === 0) {
     return [{ start: prefix, end: base.length - suffix, replacement: midTarget }]
   }
-  const changes = diffWordsWithSpace(midBase, midTarget, { timeout: timeoutMs })
+  const changes = diffWordsWithSpace(midBase, midTarget, { timeout: timeLeft() })
   return changes ? changesToStringEdits(changes, prefix) : null
+}
+
+/** The same edits, with each insertion behind the text it could also stand in front of. */
+function placeInsertionsLast(base: string, edits: BaseEdit<string>[]): BaseEdit<string>[] {
+  return edits.map((edit, index) => {
+    const { start, end, replacement } = edit
+    if (start !== end || !replacement) {
+      return edit
+    }
+    const limit = (edits[index + 1]?.start ?? base.length) - start
+    let shift = 0
+    while (shift < limit && base[start + shift] === replacement[shift % replacement.length]) {
+      shift += 1
+    }
+    const turn = shift % replacement.length
+    return {
+      start: start + shift,
+      end: start + shift,
+      replacement: replacement.slice(turn) + replacement.slice(0, turn)
+    }
+  })
+}
+
+/** Whether theirs inserts text at the end of a line or table row where ours inserts text, too. */
+function insertionsMeetAtLineEnd(
+  base: string,
+  oursFirst: BaseEdit<string>[],
+  oursLast: BaseEdit<string>[],
+  theirs: BaseEdit<string>[]
+): boolean {
+  let index = 0
+  return theirs.some(({ start, end }) => {
+    while (index < oursLast.length && oursLast[index].start < start) {
+      index += 1
+    }
+    const ours = oursFirst.at(index)
+    return (
+      start > 0 &&
+      start === end &&
+      ours !== undefined &&
+      ours.start === ours.end &&
+      ours.start <= start &&
+      /^[ \t|]*(?:\n|$)/.test(base.slice(start))
+    )
+  })
 }
 
 function mergeChars3Way(
   base: string,
   ours: string,
   theirs: string,
-  timeoutMs: number
+  timeLeft: () => number
 ): string | null {
   if (ours === base) {
     return theirs
@@ -260,8 +305,8 @@ function mergeChars3Way(
   if (theirs === base || ours === theirs) {
     return ours
   }
-  const oursEdits = trimmedCharEdits(base, ours, timeoutMs)
-  const theirsEdits = trimmedCharEdits(base, theirs, timeoutMs)
+  const oursEdits = trimmedCharEdits(base, ours, timeLeft)
+  const theirsEdits = trimmedCharEdits(base, theirs, timeLeft)
   if (!oursEdits || !theirsEdits) {
     return null
   }
@@ -272,7 +317,9 @@ function mergeWords3WayDirect(
   base: string,
   ours: string,
   theirs: string,
-  timeoutMs: number
+  timeLeft: () => number,
+  theirsFirst: boolean,
+  onMeetAtLineEnd?: () => void
 ): string | null {
   if (ours === base) {
     return theirs
@@ -280,21 +327,33 @@ function mergeWords3WayDirect(
   if (theirs === base || ours === theirs) {
     return ours
   }
-  const oursEdits = trimmedWordEdits(base, ours, timeoutMs)
-  const theirsEdits = trimmedWordEdits(base, theirs, timeoutMs)
+  const oursEdits = trimmedWordEdits(base, ours, timeLeft)
+  const theirsEdits = trimmedWordEdits(base, theirs, timeLeft)
   if (!oursEdits || !theirsEdits) {
     return null
   }
+  const oursLast = placeInsertionsLast(base, oursEdits)
+  if (theirsFirst) {
+    return mergeStringEdits(base, oursLast, theirsEdits, (b, o, t) =>
+      b === '' ? t + o : mergeChars3Way(b, o, t, timeLeft)
+    )
+  }
+  if (insertionsMeetAtLineEnd(base, oursEdits, oursLast, theirsEdits)) {
+    onMeetAtLineEnd?.()
+  }
   return mergeStringEdits(base, oursEdits, theirsEdits, (b, o, t) =>
-    mergeChars3Way(b, o, t, timeoutMs)
+    mergeChars3Way(b, o, t, timeLeft)
   )
 }
 
+/** `theirsFirst` puts text that ours inserts behind text that theirs inserts at the same place. */
 export function mergeWords3Way(
   base: string,
   ours: string,
   theirs: string,
-  timeoutMs: number
+  timeLeft: () => number,
+  theirsFirst = false,
+  onMeetAtLineEnd?: () => void
 ): string | null {
   if (ours === base) {
     return theirs
@@ -303,7 +362,7 @@ export function mergeWords3Way(
     return ours
   }
   if (Math.max(base.length, ours.length) > LARGE_HUNK_WINDOW_THRESHOLD) {
-    const theirsEdits = trimmedWordEdits(base, theirs, timeoutMs)
+    const theirsEdits = trimmedWordEdits(base, theirs, timeLeft)
     if (!theirsEdits) {
       return null
     }
@@ -312,11 +371,11 @@ export function mergeWords3Way(
       ours,
       theirsEdits,
       applyStringEdits,
-      (b, o, t) => mergeWords3WayDirect(b, o, t, timeoutMs)
+      (b, o, t) => mergeWords3WayDirect(b, o, t, timeLeft, theirsFirst, onMeetAtLineEnd)
     )
     if (anchored !== null) {
       return anchored
     }
   }
-  return mergeWords3WayDirect(base, ours, theirs, timeoutMs)
+  return mergeWords3WayDirect(base, ours, theirs, timeLeft, theirsFirst, onMeetAtLineEnd)
 }

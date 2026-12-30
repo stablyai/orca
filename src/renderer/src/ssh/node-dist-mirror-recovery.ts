@@ -2,8 +2,8 @@
 import {
   normalizeNodeDistMirrorUrl,
   type NodeDistMirrorRefusal
-} from '../../../shared/node-runtime/node-dist-mirror'
-import type { SshManagedServerStatus } from '../../../shared/remote-runtime/ssh/ssh-types'
+} from '#shared/node-runtime/node-dist-mirror'
+import type { SshManagedServerStatus } from '#shared/remote-runtime/ssh/ssh-types'
 import { translate } from '@/i18n/i18n'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { useAppStore } from '@/store/index'
@@ -58,7 +58,7 @@ export function readNodeDistMirrorDialogTarget(data: Record<string, unknown>): s
 }
 
 // The jump reveals the collapsed proxy fields even when only the environment supplied a mirror.
-function openNodeDistMirrorSettings(): void {
+export function openNodeDistMirrorSettings(): void {
   const { openSettingsPage, openSettingsTarget } = useAppStore.getState()
   openSettingsPage()
   openSettingsTarget({

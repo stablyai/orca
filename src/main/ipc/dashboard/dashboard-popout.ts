@@ -3,7 +3,7 @@ import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import type { Store } from '../../persistence/loading-store/store'
 import { createStoreNativeSettingsProjection } from '../../core-desktop/native-settings-projection'
 import type { KeybindingService } from '../../keybindings/keybinding-service'
-import type { DashboardSnapshot } from '../../../shared/agent-status/presentation/dashboard-snapshot'
+import type { DashboardSnapshot } from '#shared/agent-status/presentation/dashboard-snapshot'
 import {
   createOrFocusDashboardPopout,
   closeDashboardPopout,
@@ -134,8 +134,10 @@ export function registerDashboardPopoutHandlers(
       return
     }
     const workspaceIdentity =
-      state.core.runtime?.resolveWorkspaceIdentity(args.worktreeId, args.executionHostId) ??
-      workspaceIdentityFor(args.worktreeId, args.executionHostId)
+      state.core.runtime?.parts.catalog.resolveWorkspaceIdentity(
+        args.worktreeId,
+        args.executionHostId
+      ) ?? workspaceIdentityFor(args.worktreeId, args.executionHostId)
     void selectWorkspace(workspaceIdentity, {
       focus: true,
       deliver: (targetWindow) => {

@@ -1,3 +1,4 @@
+import type { StartPageDraftLink } from '@/store/slices/ui/start-page-state'
 import type { LaunchAgentStartupPromptPlan } from '@/lib/agent-session/launch/prompt/launch-agent-startup-prompt-plan'
 import type { agentPickerLaunchInputs } from '../../../../../shared/agent-launch/picker/agent-launch-picker'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
@@ -18,6 +19,7 @@ import type {
 } from '../../../../../shared/worktree/create-types'
 import type { WorktreeStartupLaunch } from '../../../../../shared/worktree/creation/launch-types'
 
+import type { ActiveWorkspaceSelection } from '@/store/slices/worktrees/create/worktree-create-payload'
 import type { AgentStartupPlan } from '../../../../../shared/agent-launch/startup/tui-agent-startup'
 import type { AgentStartedTelemetry } from '@/lib/workspace/creation/worktree-startup-payload'
 import type {
@@ -29,13 +31,16 @@ import type { AgentLaunchSurface } from '@/lib/agent-session/launch/routing/agen
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import type { EnvironmentDoctorCheck } from '../../../../../shared/workspace-setup/environment-doctor/environment-doctor-types'
-import type { NativeChatComposerDraftImage } from '@/components/native-chat/drafts/native-chat-composer-draft-storage'
+import type { NativeChatComposerDraftImage } from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
 import type { AgentJournalSkillRef } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 
 /** Creation phases include renderer preflight, base fetch and worktree add; remote/runtime can skip git phases, while VM recipes provision before runtime creation. */
 export type WorktreeCreationPhase = 'preparing' | 'provisioning-vm' | 'fetching' | 'creating'
 
 export type WorktreeCreationProgressMode = 'stepped' | 'indeterminate'
+
+/** What every host answers a create whose project asks and that carries no choice; it has no code. */
+export const SETUP_DECISION_REQUIRED = 'Setup decision required for this repository'
 
 /** Session-only creation intent, including script checks and compatibility planning retained for Retry. */
 export type WorktreeCreationRequest = {
@@ -63,6 +68,7 @@ export type WorktreeCreationRequest = {
     recipeId: string
     projectId: string
     checkoutMode?: 'orca-worktree' | 'provisioned-root'
+    approvedRecipeHash?: string
   }
   // Capture local/runtime progress routing at submit so focus changes cannot alter Retry behavior.
   worktreeCreateProgressMode?: WorktreeCreationProgressMode
@@ -77,9 +83,12 @@ export type WorktreeCreationRequest = {
   /** Hash of the setup content confirmed at submit; the host compares it with the created branch's. */
   approvedSetupHash?: string
   approvedSetupHashes?: string[]
+  setupNotChecked?: true | 'unreadable'
   /** Inspect and confirm scripts on the captured host after the composer closes. */
   hookPreparation?: {
     executionHostId?: ExecutionHostId
+    /** A retry keeps the setup answer it already has. */
+    keepsSetupAnswer?: boolean
     confirmVmRecipe?: boolean
     issueCommand?: {
       provider: FolderWorkspaceLinkedTask['provider'] | null
@@ -87,6 +96,10 @@ export type WorktreeCreationRequest = {
       artifactUrl: string | null
     }
   }
+  /** What the issue command is made from; a retry reads and checks it again. */
+  issueCommandSource?: NonNullable<WorktreeCreationRequest['hookPreparation']>['issueCommand']
+  /** The command text allowed with Run once: a retry does not ask about this same text again. */
+  issueCommandAllowedOnce?: string
   sparseCheckout?: CreateSparseCheckoutRequest
   telemetrySource?: WorkspaceCreateTelemetrySource
   linkedIssue?: number
@@ -129,6 +142,8 @@ export type WorktreeCreationRequest = {
   selectedGitMemberIds?: string[]
   /** Parent picked in the composer's Advanced drawer. Sidebar nesting only, no git effect. */
   parentWorktreeId?: string
+  /** Captured at submit so a workspace activated since, or before Retry, cannot change the folder parent. */
+  submittedActiveWorkspace?: ActiveWorkspaceSelection
   workspaceStatus?: WorkspaceStatus
   linkedGitLabMR?: number
   linkedGitLabIssue?: number
@@ -145,6 +160,8 @@ export type WorktreeCreationRequest = {
   // Seed the first terminal only when backend did not launch it; null for blank shells.
   startupPlan: AgentStartupPlan | null
   quickPrompt: string
+  /** Images sent with quickPrompt; only a chat launch carries them. */
+  promptImages?: readonly NativeChatComposerDraftImage[]
   /** Launch context delivered only as an unsent TUI-input draft (argv prefill or
    *  startup paste); completion seeds the chat-composer copy from it. */
   launchDraftPrompt?: string
@@ -155,6 +172,8 @@ export type WorktreeCreationRequest = {
   suppressTerminalFocusOnCompletion?: boolean
   /** "None" in the composer: when setup runs, open only its tab instead of an extra shell. */
   setupOnly?: boolean
+  /** Unified sidebar only: the draft this came from, kept until the workspace exists. */
+  startPageDraft?: StartPageDraftLink
 }
 
 export type PendingVmEnvironmentCheck = {
@@ -312,8 +331,7 @@ export function findPendingLinkedWorkItemCreationId(
     return null
   }
   const hostId = request.workspaceRunContext?.hostId ?? null
-  const match = Object.values(pendingCreations).find((entry) => {
-    const pending = entry.request
+  const match = Object.values(pendingCreations).find(({ request: pending }) => {
     return (
       pending.repoId === request.repoId &&
       pending.linkedIssue === request.linkedIssue &&
@@ -333,6 +351,25 @@ export function getVisibleCheckoutProgress(
     : null
 }
 
+export function hasPendingCreationName({
+  request
+}: Pick<PendingWorktreeCreation, 'request'>): boolean {
+  return Boolean(request.displayName) || !request.nameWasGenerated
+}
+
+/** A generated name says nothing about the work, so creation surfaces never show it. */
+export function pendingCreationTitle(
+  { status, request }: Pick<PendingWorktreeCreation, 'status' | 'request'>,
+  t: Translate
+): string {
+  if (hasPendingCreationName({ request })) {
+    return request.displayName || request.name
+  }
+  return status === 'creating'
+    ? t('auto.lib.pendingWorktreeCreation.creatingNewWorkspace', 'Creating new workspace')
+    : t('startPage.newWorkspace', 'New workspace')
+}
+
 /** Share in-progress copy between panel/sidebar; callers handle errors. */
 export function getCreationProgressLabel(
   entry: Pick<
@@ -350,12 +387,11 @@ export function getCreationProgressLabel(
     )
   }
   if (entry.phase === 'provisioning-vm') {
-    if (entry.environmentCheck?.status === 'failed') {
-      return t('auto.lib.pendingWorktreeCreation.vmChecksFailed', 'Environment checks failed')
-    }
-    return entry.environmentCheck
-      ? t('auto.lib.pendingWorktreeCreation.checkingVmEnvironment', 'Checking VM environment…')
-      : t('auto.lib.pendingWorktreeCreation.provisioningVm', 'Provisioning VM…')
+    return entry.environmentCheck?.status === 'failed'
+      ? t('auto.lib.pendingWorktreeCreation.vmChecksFailed', 'Environment checks failed')
+      : entry.environmentCheck
+        ? t('auto.lib.pendingWorktreeCreation.checkingVmEnvironment', 'Checking VM environment…')
+        : t('auto.lib.pendingWorktreeCreation.provisioningVm', 'Provisioning VM…')
   }
   if (entry.indeterminate) {
     return t('auto.lib.pendingWorktreeCreation.settingUpWorkspace', 'Setting up your workspace…')
@@ -366,4 +402,13 @@ export function getCreationProgressLabel(
   return entry.phase === 'creating'
     ? t('auto.lib.pendingWorktreeCreation.creatingWorktree', 'Creating worktree…')
     : t('auto.lib.pendingWorktreeCreation.fetchingBaseBranch', 'Fetching base branch…')
+}
+
+/** The host refused for a missing Run/Skip. */
+export function needsSetupDecision(entry: PendingWorktreeCreation): boolean {
+  return (
+    entry.status === 'error' &&
+    entry.error === SETUP_DECISION_REQUIRED &&
+    !entry.request.ephemeralVmRecipe
+  )
 }

@@ -1,6 +1,6 @@
 // Connection-migration and CLI timeout retries reuse clientMutationId to avoid duplicate workspaces.
 import { createHash } from 'node:crypto'
-import { RETRY_NOT_REPLAYABLE_CODE } from '../../../../shared/orchestration/orchestration-retry-request-id'
+import { RETRY_NOT_REPLAYABLE_CODE } from '#shared/orchestration/orchestration-retry-request-id'
 
 // Exceed the 10-minute client create timeout with a 10-minute retry margin even after an early lost reply.
 export const WORKTREE_CREATE_RESULT_TTL_MS = 20 * 60_000
@@ -13,6 +13,7 @@ type LedgerEntry = {
   promise: Promise<unknown>
   settledAt: number | null
   timer: ReturnType<typeof setTimeout> | null
+  worktreeId?: string
 }
 
 type CodedError = Error & {
@@ -89,6 +90,7 @@ function worktreeCreateFingerprintPayload(
     clientMutationId: _mutationId,
     clientMutationReplayOnly: _replayOnly,
     creationId: _creationId,
+    manualOrder: _manualOrder,
     cliProvenanceRequest: _cliProvenance,
     callerTerminalHandle: _callerTerminalHandle,
     callerAgentSessionId: _callerAgentSessionId,
@@ -172,7 +174,11 @@ export class WorktreeCreateIdempotencyLedger {
     return this.entries.size
   }
 
-  run<T>(options: WorktreeCreateDedupeOptions, create: () => Promise<T>): Promise<T> {
+  run<T>(
+    options: WorktreeCreateDedupeOptions,
+    create: () => Promise<T>,
+    worktreeIdOf?: (result: T) => string
+  ): Promise<T> {
     const { scope, clientMutationId, payload, replayOnly = false } = options
     if (!clientMutationId) {
       return create()
@@ -225,10 +231,11 @@ export class WorktreeCreateIdempotencyLedger {
         this.entries.delete(key)
       }
     }
-    void promise.then(() => {
+    void promise.then((result) => {
       if (this.entries.get(key) !== entry) {
         return
       }
+      entry.worktreeId = worktreeIdOf?.(result)
       entry.settledAt = performance.now()
       // Move to the back so eviction removes oldest-settled entries first.
       this.entries.delete(key)
@@ -237,6 +244,16 @@ export class WorktreeCreateIdempotencyLedger {
       entry.timer.unref?.()
     }, drop)
     return promise
+  }
+
+  /** The workspace was removed, so a later retry of its create makes a new one. */
+  forgetWorktree(worktreeId: string): void {
+    for (const [key, entry] of this.entries) {
+      if (entry.worktreeId === worktreeId) {
+        clearEntryTimer(entry)
+        this.entries.delete(key)
+      }
+    }
   }
 
   dispose(): void {

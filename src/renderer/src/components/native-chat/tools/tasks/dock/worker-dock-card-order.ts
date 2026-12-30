@@ -1,4 +1,4 @@
-import type { WorkerDockEntry } from '../../../../../../../shared/orchestration/dock/worker-dock'
+import type { WorkerDockEntry } from '#shared/orchestration/dock/worker-dock'
 
 /** The glyph a worker card row draws: one per state, and none of them a "Status unavailable" label. */
 export type WorkerDockGlyph = 'ask' | 'failed' | 'running' | 'queued' | 'done'

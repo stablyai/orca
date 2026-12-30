@@ -6,7 +6,7 @@ import {
   finalizingStructuredAgentSessionInput,
   structuredAgentSessionHandingOver
 } from '../delivery/structured-agent-session-handing-over'
-import { isQueuedAgentJournalSubmission } from '../../../../shared/agent-session/requests/agent-session-queued-submission'
+import { isQueuedAgentJournalSubmission } from '#shared/agent-session/requests/agent-session-queued-submission'
 import {
   snapshotBeforeStructuredAgentSessionStop,
   StructuredAgentSessionEvictionError
@@ -20,7 +20,7 @@ import type {
 } from '../host/structured-agent-session-host-types'
 import type { StructuredAgentSessionChildExit } from './structured-agent-session-child-exit-record'
 import type { StructuredAgentSessionStopCause } from './structured-agent-session-stop-cause'
-import type { AgentSessionResumeTrigger } from '../../../../shared/agent-session/lifecycle/resume/agent-session-resume-marker'
+import type { AgentSessionResumeTrigger } from '#shared/agent-session/lifecycle/resume/agent-session-resume-marker'
 import {
   recordStructuredAgentSessionShutdownCut,
   runningRootTurnItemId
@@ -102,6 +102,7 @@ export async function stopStructuredAgentSessionAgentUnderSerialize(
         context.deps.adapter.holdsDispatch?.(sessionId) !== true)
     child.close = {
       cause,
+      ...('onEvicted' in ending && ending.onEvicted ? { onEvicted: ending.onEvicted } : {}),
       ...('evictedBy' in ending && ending.evictedBy ? { evictedBy: ending.evictedBy } : {}),
       ...('quit' in ending && ending.quit ? { quit: true as const } : {}),
       ...(resting ? { resting: true as const } : {}),

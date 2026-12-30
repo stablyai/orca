@@ -1,23 +1,24 @@
-import type { GhAccountBinding } from '../../../../shared/github/accounts/account-binding'
+import type { GhAccountBinding } from '#shared/github/accounts/account-binding'
 import { githubBodyMediaHeaders } from '../../attachments/body-image-urls'
 import { ghExecFileAsync } from '../../../git/command-runner/hosted-cli/gh-exec-file'
 import { acquire, release } from '../../execution/github-operation-slots'
 import { classifyGhError } from '../../api/gh-error-classification'
+import { classifyGitHubUnavailable } from '#shared/github/api/api-availability'
 import { extractExecError } from '../../../git/command-runner/process-capture/exec-error'
 import type { LocalGitExecOptions } from '../../repositories/github-repository-identity'
 import { resolveGitHubRepoExecution } from '../../repositories/github-api-repository'
 import { invalidateReviewLookupsAfterPRMutation } from '../../pull-requests/refresh/pr-mutation-review-invalidation'
-import type { GitHubRepositoryIdentity as GitHubApiRepository } from '../../../../shared/github/repositories/repository-identity'
+import type { GitHubRepositoryIdentity as GitHubApiRepository } from '#shared/github/repositories/repository-identity'
 import {
   prReviewNeedsBody,
   type GitHubPRReviewEvent
-} from '../../../../shared/github/pull-requests/pr-review-submission'
+} from '#shared/github/pull-requests/pr-review-submission'
 import {
   classifiedFailure,
   codeHostFailure,
   type CodeHostFailure
-} from '../../../../shared/source-control/code-host-failure-copy'
-import { errorMessage } from '../../../../shared/errors/error-message'
+} from '#shared/source-control/code-host-failure-copy'
+import { errorMessage } from '#shared/errors/error-message'
 
 export type SubmitPRReviewInput = {
   prNumber: number
@@ -59,7 +60,10 @@ function reviewFailure(text: string): CodeHostFailure {
   if (s.includes('pending review')) {
     return codeHostFailure('github.reviewPendingElsewhere')
   }
-  if (!s.includes('rate limit') && (s.includes('http 403') || s.includes('not accessible'))) {
+  if (
+    classifyGitHubUnavailable(text) !== 'rate_limited' &&
+    (s.includes('http 403') || s.includes('not accessible'))
+  ) {
     return codeHostFailure('github.pullRequestPermissionDenied')
   }
   if (s.includes('http 404')) {

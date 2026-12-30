@@ -1,4 +1,4 @@
-import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import type { AgentModelCatalogStore } from './agent-model-catalog-store'
 
 const ACCOUNT_SETTINGS = {
@@ -68,7 +68,9 @@ type AgentLaunchSettings = Partial<
   >
 >
 
-function launchKeys(settings: AgentLaunchSettings): Map<string, string> {
+function launchKeys(
+  settings: AgentLaunchSettings & { agentDefaultArgs?: Partial<Record<string, string>> }
+): Map<string, string> {
   const commands = new Map<string, string | undefined>(
     Object.entries(settings.agentCmdOverrides ?? {})
   )

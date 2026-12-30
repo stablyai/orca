@@ -1,4 +1,4 @@
-import { botItemPanel } from '../../../../src/shared/bots/bot-item-number-panel'
+import { botItemPanel } from '../../../../src/shared/bots/items/bot-item-number-panel'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { getUiIntlLocale } from '../../i18n/ui-intl-locale'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
@@ -10,7 +10,7 @@ import { seedPhoneBotItemView } from './use-phone-bot-item-view'
 /** Where an item link opens: the item's uid on the panel botItemPanel picks (`opensFirst`: another
  *  bot's page), or the line that says why it can't. `seed`, called as it opens, hands the item page
  *  what was just read. */
-export type BotItemNumberTarget<H, B> =
+type BotItemNumberTarget<H, B> =
   | { kind: 'open'; uid: string; panel: H | B; opensFirst: B | null; seed: () => void }
   | { kind: 'failed'; line: string }
 

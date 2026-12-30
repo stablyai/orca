@@ -1,8 +1,8 @@
-import { app, ipcMain } from 'electron'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import type { Store } from '../../persistence/loading-store/store'
-import type { EphemeralVmRecipeDoctorResult } from '../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipes'
+import type { EphemeralVmRecipeDoctorResult } from '#shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipes'
 // Import the Node-only doctor directly so browser consumers of the barrel do not bundle fs/path.
-import { doctorEphemeralVmRecipe } from '../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-doctor'
+import { doctorEphemeralVmRecipe } from '#shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-doctor'
 import { reconcileInterruptedEphemeralVmProvisionsOnStartup } from '../../ephemeral-vm/runtime-provisioning-persistence'
 import {
   getRecipeRepo,
@@ -13,7 +13,7 @@ import {
 import { registerEphemeralVmRuntimeHandlers } from './ephemeral-vm-runtime-handlers'
 import type { PluginService } from '../../plugins/plugin-service'
 import { getApprovedPluginVmRecipes } from '../../plugins/contributions/plugin-approved-vm-recipes'
-import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
+import type { IpcHandleRegistrar } from '../lazy-ipc-group'
 import {
   cancelEphemeralVmProvision,
   handleEphemeralVmProvision,
@@ -21,32 +21,19 @@ import {
   type EphemeralVmProvisionIpcResult
 } from './ephemeral-vm-provision-handler'
 
-export type { EphemeralVmProvisionIpcResult } from './ephemeral-vm-provision-handler'
-
 export function registerEphemeralVmHandlers(
   store: Store,
+  ipc: IpcHandleRegistrar,
   pluginService?:
     | PluginService
     | (() => PluginService | undefined | Promise<PluginService | undefined>),
-  ipc: IpcHandleRegistrar = ipcMain,
   options?: { skipStartupReconcile?: boolean }
 ): void {
   const resolvePluginService = async (): Promise<PluginService | undefined> =>
     typeof pluginService === 'function' ? await pluginService() : pluginService
-  if (ipc === ipcMain) {
-    for (const ch of [
-      'listRecipes',
-      'listRecipeCatalog',
-      'doctor',
-      'provision',
-      'cancelProvision'
-    ]) {
-      ipcMain.removeHandler(`ephemeralVm:${ch}`)
-    }
-  }
   registerEphemeralVmRuntimeHandlers(store, ipc)
   if (!options?.skipStartupReconcile) {
-    reconcileInterruptedEphemeralVmProvisionsOnStartup(app.getPath('userData'))
+    reconcileInterruptedEphemeralVmProvisionsOnStartup(getAppEnvironment().getPath('userData'))
   }
 
   ipc.handle('ephemeralVm:listRecipes', async (_event, args: { repoId: string }) => {

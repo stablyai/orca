@@ -1,17 +1,17 @@
-import { redactBrowserMetadata } from '../../../../../shared/browser/browser-metadata-redaction'
+import { redactBrowserMetadata } from '#shared/browser/browser-metadata-redaction'
 import {
   browserInitializationPresentation,
   browserInitializationReceiptCurrent,
   type BrowserInitializationPresentation
 } from './browser-initialization-presentation'
-import { hasBrowserPageInitializationAction } from '../../../components/browser-pane/navigate/browser-page-deferred-navigation'
-import type { RuntimeMobileSessionTabsResult } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import type { RuntimeMobileSessionBrowserTab } from '../../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+import { hasBrowserPageInitializationAction } from '@/lib/browser/navigation/browser-page-deferred-navigation'
+import type { RuntimeMobileSessionTabsResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeMobileSessionBrowserTab } from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type {
   BrowserPage,
   BrowserWorkspace
-} from '../../../../../shared/browser/workspaces/browser-workspace-types'
-import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+} from '#shared/browser/workspaces/browser-workspace-types'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import type {
   WebSessionTabsSyncState,
   MirroredBrowserTab,

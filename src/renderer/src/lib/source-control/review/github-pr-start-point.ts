@@ -1,7 +1,7 @@
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { GitHubPrStartPoint } from '../../../../../shared/worktree/types'
-import type { ReviewStartPointFailure } from '../../../../../shared/worktree/hosted-review/review-start-point-failure-copy'
+import { REVIEW_START_POINT_REPLY_TIMEOUT_MS } from '#shared/worktree/creation/worktree-create-timeout'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { GitHubPrStartPoint } from '#shared/worktree/types'
 import { reviewStartPointErrorText } from '@/lib/source-control/remote/code-host-error-copy'
 
 export type GitHubPrStartPointInput = {
@@ -36,11 +36,11 @@ export async function resolveGitHubPrStartPointForRepo({
   const result =
     target.kind === 'local'
       ? await window.api.worktrees.resolvePrBase({ repoId, ...prFields })
-      : await callRuntimeRpc<GitHubPrStartPoint | ReviewStartPointFailure>(
+      : await callRuntimeRpc(
           target,
           'worktree.resolvePrBase',
           { repo: repoId, ...prFields },
-          { timeoutMs: 30_000 }
+          { timeoutMs: 30_000, responseTimeoutMs: REVIEW_START_POINT_REPLY_TIMEOUT_MS }
         )
   if ('error' in result) {
     throw new Error(reviewStartPointErrorText(result))

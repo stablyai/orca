@@ -1,4 +1,4 @@
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import {
   GITHUB_CACHE_STORAGE_KEY,
   KEYBINDINGS_STORAGE_KEY,
@@ -46,10 +46,6 @@ function freezeCohort(key: string, existing: boolean): boolean {
 // Derived but not yet stored: later reads in this page reuse it and retry, so a first-run write that lands
 // once storage frees up cannot make a fresh browser look existing.
 let unsavedCohorts: WebCohorts | null = null
-
-export function resetUnsavedWebCohortsForTests(): void {
-  unsavedCohorts = null
-}
 
 function readWebCohorts(rawStoredSettings: string | null): WebCohorts {
   const storage = window.localStorage

@@ -6,8 +6,8 @@ import slackLogo from '@/assets/connector-brands/slack.svg'
 import { DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { BOT_AGENTS } from '../../../../shared/bot-types'
-import { finalSentenceStop } from '../../../../shared/text/sentence-joining'
+import { BOT_AGENTS } from '#shared/bot-types'
+import { finalSentenceStop } from '#shared/text/sentence-joining'
 import { FeatureTipRotatingSlot } from './FeatureTipRotatingSlot'
 
 // Product names, never translated.

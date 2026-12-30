@@ -3,10 +3,10 @@ import { automationHookId } from '../../../../../../src/shared/automation-event-
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
 import { nativeChatBotChatRowKind } from '../../../../../../src/shared/native-chat/transcript/bot-chat/native-chat-bot-chat-rows'
 import { nativeChatNoticeBlock } from '../../../../../../src/shared/native-chat/transcript/notices/native-chat-notice'
-import { isAgentOwnItemStatusNote } from '../../../../../../src/shared/bots/bot-item-note'
-import { mailNoticeMessageIds } from '../../../../../../src/shared/bots/bot-request-card-view'
+import { isAgentOwnItemStatusNote } from '../../../../../../src/shared/bots/items/bot-item-note'
+import { mailNoticeMessageIds } from '../../../../../../src/shared/bots/requests/bot-request-card-view'
 import { isNativeChatOrcaCard } from '../../../../../../src/shared/native-chat/native-chat-orca-card'
-import { isBotItemMail } from '../../../../../../src/shared/bots/bot-item-note-runs'
+import { isBotItemMail } from '../../../../../../src/shared/bots/items/bot-item-note-runs'
 import { agentMessagePrimarySender } from '../../../../../../src/shared/agent-session/view/messages/agent-message-presentation'
 import { agentSenderIdentities } from '../../../../../../src/shared/orchestration/mailbox/agent-sender-resolution'
 import {
@@ -25,7 +25,7 @@ export type MobileBotUpdateGroup = {
 const SOURCE_ROWS = 3
 
 /** Who sent an update: an automation's runs share one source, as do one agent's messages. */
-export function mobileBotUpdateSource(row: NativeChatMessage): string {
+function mobileBotUpdateSource(row: NativeChatMessage): string {
   const notice = row.role === 'system' ? nativeChatNoticeBlock(row.blocks) : undefined
   const automation = notice?.automationResult?.automationId ?? row.automationRun?.automation.id
   if (automation) {

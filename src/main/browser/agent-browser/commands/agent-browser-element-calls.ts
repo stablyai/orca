@@ -6,7 +6,7 @@ import type { WebContents } from 'electron'
 import type { CapturedElement } from '../../cdp/commands/cdp-element-capture'
 import { readRecord, readString } from '../../cdp/input/guest-frame-input-sessions'
 import type { AgentBrowserCommandExecutor } from '../command-queue/agent-browser-command-executor'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 export type CapturedTarget = { wc: WebContents; captured: CapturedElement }
 
@@ -93,7 +93,7 @@ export class AgentBrowserElementCalls {
     // A guest focus move discards the window's macOS IME composition (Chromium 150), as a press does.
     const release =
       movesFocus && isEmbeddedGuest(wc)
-        ? await this.executor.browserManager.guardUserFocusForAgentInput(wc.id)
+        ? await this.executor.browserManager.control.guardUserFocusForAgentInput(wc.id)
         : null
     let response: unknown
     try {

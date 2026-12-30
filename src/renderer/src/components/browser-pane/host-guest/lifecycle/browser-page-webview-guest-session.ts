@@ -1,15 +1,15 @@
-import { reportBrowserGuestVisibility } from '../browser-guest-activity'
+import { reportBrowserGuestVisibility } from '@/lib/browser/guest/browser-guest-activity'
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react'
 import {
   readBrowserGuestId,
   refreshBrowserGuestMetadata
-} from '../metadata/browser-guest-metadata-cache'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
-import { redactKagiSessionToken } from '../../../../../../shared/browser/navigation/browser-url'
+} from '@/lib/browser/guest/browser-guest-metadata-cache'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { redactKagiSessionToken } from '#shared/browser/navigation/browser-url'
 import type {
   BrowserLoadError,
   BrowserViewportPresetId
-} from '../../../../../../shared/browser/workspaces/browser-workspace-types'
+} from '#shared/browser/workspaces/browser-workspace-types'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store/index'
 import { findWorkspace } from '@/store/slices/browser/pages/browser-page-records'
@@ -17,13 +17,13 @@ import {
   BROWSER_GUEST_RECOVERY_ERROR_CODE,
   createBrowserPageGuestRecovery,
   type BrowserPageGuestRecovery
-} from '../recovery/browser-page-guest-recovery'
+} from '@/lib/browser/guest/browser-page-guest-recovery'
 import {
   isBrowserGuestDiscardPending,
   registeredWebContentsIds,
   webviewRegistry
-} from '../webview-registry'
-import { replacePersistentWebview } from '../browser-webview-disposal'
+} from '@/lib/browser/guest/webview-registry'
+import { replacePersistentWebview } from '@/lib/browser/guest/browser-webview-disposal'
 import {
   browserPageExists,
   describeBrowserPageAttachFailure
@@ -38,7 +38,7 @@ import {
   isBrowserPageAttachWaiting,
   markBrowserPageExplicitAttachRetry,
   observeBrowserPageAttachRecovery
-} from './browser-page-deferred-attach'
+} from '@/lib/browser/guest/browser-page-deferred-attach'
 
 export type BrowserPageWebviewGuestSessionArgs = {
   webview: Electron.WebviewTag

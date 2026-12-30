@@ -14,7 +14,7 @@ import { readShellApprovalDetail } from '../../../../../../src/shared/agent-sess
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { spacing, typography } from '../../../../theme/mobile-theme'
+import { pressedStyle, spacing, typography } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { MobileAgentMessageOpenContext } from '../agent-messages/mobile-agent-message-context'
@@ -26,6 +26,7 @@ import {
   MobileNativeChatEventRow
 } from './MobileNativeChatEventRow'
 import {
+  chatMetaType,
   MONO_SIZE,
   scaledType,
   stylesSheet as rowStylesSheet
@@ -147,7 +148,7 @@ function WorkerApprovalReceipt({
   const command = detail
     ? (readShellApprovalDetail(detail, tool, undefined)?.command ?? detail)
     : null
-  const text = scaledType(typography.metaSize, fontScale)
+  const text = chatMetaType(fontScale)
   const details =
     command || record.reason || openWorker ? (
       <>
@@ -168,8 +169,12 @@ function WorkerApprovalReceipt({
           </Text>
         ) : null}
         {openWorker ? (
-          <Pressable accessibilityRole="link" onPress={openWorker} style={runStyles.linkRow}>
-            <Text style={[runStyles.link, scaledType(typography.metaSize, fontScale, 4)]}>
+          <Pressable
+            accessibilityRole="link"
+            onPress={openWorker}
+            style={({ pressed }) => [runStyles.linkRow, pressed && pressedStyle]}
+          >
+            <Text style={[runStyles.link, text]}>
               {t('chat.workerApproval.openWorker', 'Open worker')}
             </Text>
           </Pressable>

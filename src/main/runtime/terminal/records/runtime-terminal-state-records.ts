@@ -1,30 +1,31 @@
 import type { KittyPlaceholderImages } from '../output/kitty-placeholder-images'
 import { tabListOfPty } from '../../session-tabs/person/person-workspace-target'
-import { worktreeIdsEqual } from '../../../../shared/worktree/id'
-import type { AgentStatus } from '../../../../shared/agent-status/title/agent-title-core'
-import type { AgentStatusState } from '../../../../shared/agent-status/contracts/agent-status-types'
+import { worktreeIdsEqual } from '#shared/worktree/id'
+import type { AgentStatus } from '#shared/agent-status/title/agent-title-core'
+import type { AgentStatusState } from '#shared/agent-status/contracts/agent-status-types'
 import type {
   TerminalLaunchResult,
   SleepingAgentLaunchConfig
-} from '../../../../shared/agent-session/lifecycle/agent-session-resume'
-import type { PtyIncarnationId } from '../../../../shared/terminal/pty/lifecycle/pty-incarnation'
-import type { RuntimeSyncedLeaf } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import type { RuntimeTerminalProjection } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
-import type { TerminalOscLinkRange } from '../../../../shared/terminal/links/terminal-osc-link-ranges'
-import type { TerminalSideEffectFact } from '../../../../shared/terminal/output/terminal-side-effect-facts'
-import type { TerminalTitleTracker } from '../../../../shared/terminal/output/terminal-output-side-effects'
-import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
-import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
+} from '#shared/agent-session/lifecycle/agent-session-resume'
+import type { PtyIncarnationId } from '#shared/terminal/pty/lifecycle/pty-incarnation'
+import type { RuntimeSyncedLeaf } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeTerminalProjection } from '#shared/terminal/runtime/runtime-terminal-contracts'
+import type { TerminalOscLinkRange } from '#shared/terminal/links/terminal-osc-link-ranges'
+import type { TerminalSideEffectFact } from '#shared/terminal/output/terminal-side-effect-facts'
+import type { TerminalTitleTracker } from '#shared/terminal/output/terminal-output-side-effects'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import type { TerminalAgent } from '#shared/agent-status/identity/terminal-agent'
 import type { HeadlessEmulator } from '../../../daemon/emulation/headless-emulator'
 import type { PtyProviderBufferSnapshot } from '../../../providers/pty/provider-contract'
 import type { RetainedTailRedrawCursor } from '../output/tail/terminal-tail-redraw-buffer'
+import type { EndedTerminalOutput } from '../output/tail/ended-terminal-output'
 import type { TerminalLineRing } from '../output/tail/terminal-line-ring'
 import type { TerminalTailWaitState } from '../wait/terminal-wait-tail-state'
 import type { TerminalCommandPaint } from '../input/terminal-command-paint'
 import type { PtyShellOwnershipMirror } from '../query/pty-shell-ownership-mirror'
 import type { LaunchEvidence } from '../launch/launch-evidence'
-import type { TerminalExitCause } from '../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
-import type { AgentSessionOwnerBinding } from '../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
+import type { TerminalExitCause } from '#shared/terminal/pty/lifecycle/terminal-exit-cause'
+import type { AgentSessionOwnerBinding } from '#shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import {
   teammateTabListKey,
   type TeammateTabListKey
@@ -32,8 +33,8 @@ import {
 import {
   parsePersonWorkspaceKey,
   physicalWorkspaceOf
-} from '../../../../shared/workspace/identity/person-workspace-key'
-import type { HostTerminalUsage } from '../../../../shared/terminal/runtime-policy/terminal-limit-policy'
+} from '#shared/workspace/identity/person-workspace-key'
+import type { HostTerminalUsage } from '#shared/terminal/runtime-policy/terminal-limit-policy'
 
 type RuntimeTerminalTailState = {
   tailBuffer: TerminalLineRing
@@ -151,6 +152,8 @@ export type RuntimePtyWorktreeRecord = RuntimeTerminalTailState & {
   spawnPaneKey?: string | null
   /** The line count its released transcript reached, where a slept agent's cursors continue from. */
   releasedLinesTotal?: number
+  /** What its process printed last before it ended on its own. */
+  endedOutput?: EndedTerminalOutput | null
   /** The stopped process whose handle (and line cursors) this one took over, counted once. */
   linesContinuedFrom?: string
   launchConfig: SleepingAgentLaunchConfig | null
@@ -161,6 +164,8 @@ export type RuntimePtyWorktreeRecord = RuntimeTerminalTailState & {
   launchEvidence?: LaunchEvidence
   /** Identify flagged unmanaged --command panes before foreground reads; null for adopted/restored panes. */
   launchCommandAgent: TuiAgent | null
+  /** The command it was started with goes on after its first program (`claude; make`). */
+  launchHasMoreSteps?: boolean
   agentSessionOwners: AgentSessionOwnerBinding[]
   foregroundAgent: TerminalAgent | null
   readonly connected: boolean
@@ -184,8 +189,8 @@ export type RuntimePtyWorktreeRecord = RuntimeTerminalTailState & {
     /** When OSC 7501 first reported blocked on sign-in: input would go to the login menu. */
     programSignInRequiredSince?: number
   } | null
-  /** The agent whose ready screen, not a report, set lastAgentStatus idle: a shell it exits to can leave that standing. */
-  screenIdleAgent?: 'command-code' | null
+  /** The agent whose ready screen (Kimi: ended hook turn), not a live report, set lastAgentStatus idle: a shell it exits to can leave that standing. */
+  screenIdleAgent?: 'command-code' | 'kimi' | null
   /** Fresh foreground reads since the last new mail that did not name `screenIdleAgent`. */
   screenIdleRefusals?: number
   /** The last fresh foreground read did not name `screenIdleAgent`. */
@@ -247,6 +252,8 @@ export type RuntimePtyTitleTrackerEntry = {
   programActivity: AgentStatus | null
   /** The last observed title, so a program's activity change can re-classify it. */
   lastTitle: { raw: string; normalized: string } | null
+  /** The program's mode 2031 subscription; `ending` once a finish mark arrived that the shell has not confirmed. */
+  mode2031: 'subscribed' | 'ending' | null
 }
 
 export type RuntimeHeadlessTerminal = {

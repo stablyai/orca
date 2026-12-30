@@ -163,7 +163,8 @@ function parentOf(
       ?.find((candidate) => (candidate.hostId ?? null) === (row.hostId ?? null))
     return sameEnvironment(`id:${row.parentWorktreeId}`, parentRow)
   }
-  if (row.parentFolderKey) {
+  // A worktree key here is history: its parent may be deleted and the path reused.
+  if (row.parentFolderKey && folderIdOf(row.parentFolderKey) !== undefined) {
     // A listed copy carries the duplicate-folder-id check, so a shared id gets no address.
     return sameEnvironment(row.parentFolderKey, listing.rowsById.get(row.parentFolderKey)?.[0])
   }
@@ -258,7 +259,7 @@ type ShowRecordFacts = {
   hostId?: string | null
   identity?: { key: string }
   parentWorktreeId?: string | null
-  workspaceLineage?: { parentWorkspaceKey: string } | null
+  workspaceLineage?: { parentWorkspaceKey?: string } | null
   crossStoreLineage?: { parent: CrossStoreParentRef } | null
 }
 
@@ -301,7 +302,7 @@ export async function annotateListing(
   rows: readonly AddressableRow[]
 ): Promise<WorkspaceAnnotation[]> {
   const context = await readAddressContext(client, rows, async () => {
-    const response = await localClient().call<{ installationId?: string }>('worktree.lineageList')
+    const response = await localClient().call('worktree.lineageList')
     return response.result.installationId
   })
   return annotateWorkspaces(rows, context).map(annotationFields)

@@ -5,7 +5,7 @@ import {
   commitBotToolOAuth,
   type BotToolOAuthEntry,
   type BotToolOAuthRecord
-} from '../bot-tool-credentials'
+} from '../tools/bot-tool-credentials'
 import {
   REVOKE_DEADLINE_MS,
   extra,

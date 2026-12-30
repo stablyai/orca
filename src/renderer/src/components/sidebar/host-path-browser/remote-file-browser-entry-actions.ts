@@ -1,13 +1,13 @@
 import { translate } from '@/i18n/i18n'
 import { shouldHandleTextControlPaste as isRemoteFileBrowserPathResolveTextTooLarge } from '@/lib/text-input/paste/text-control-paste'
-import { isClipboardTextByteLengthOverLimit } from '../../../../../shared/clipboard/clipboard-text'
-import type { FilesystemPathFlavor } from '../../../../../shared/file-access/filesystem-path-flavor'
-import { driveRootOf, isDrivePath } from '../../../../../shared/file-access/host-browse-paths'
+import { isClipboardTextByteLengthOverLimit } from '#shared/clipboard/clipboard-text'
+import type { FilesystemPathFlavor } from '#shared/file-access/filesystem-path-flavor'
+import { driveRootOf, isDrivePath, joinHostBrowsePath } from '#shared/file-access/host-browse-paths'
 import {
   includesComposedSearchText,
   matchComposedSearchText,
   toComposedSearchQuery
-} from '../../../../../shared/quick-open/quick-open-path-search'
+} from '#shared/quick-open/quick-open-path-search'
 
 export type DirEntry = {
   name: string
@@ -166,6 +166,30 @@ export function parsePathInput(
   return { mode: 'path', base, driveRoot, committedSegments, trailingFilter }
 }
 
+/** The folder a typed path names, for its host to resolve; null for no usable path or an unknown current folder. */
+export function typedBrowsePath(
+  raw: string,
+  currentPath: string | null,
+  pathFlavor: FilesystemPathFlavor
+): string | null {
+  if (isRemoteFileBrowserPathResolveTextTooLarge(raw)) {
+    return null
+  }
+  const parsed = parsePathInput(raw, pathFlavor)
+  if (parsed.mode !== 'path' || parsed.invalid || (parsed.base === 'cwd' && !currentPath)) {
+    return null
+  }
+  const bases = { root: '/', home: '~', cwd: currentPath ?? '/', drive: parsed.driveRoot ?? '/' }
+  let path = bases[parsed.base]
+  for (const segment of [...parsed.committedSegments, parsed.trailingFilter]) {
+    if (segment) {
+      path = joinHostBrowsePath(path, segment, pathFlavor)
+    }
+  }
+  // A paired server trims the path, so a bare trailing space would open another folder.
+  return /\s$/.test(path) ? `${path}/` : path
+}
+
 export type SegmentOutcome =
   | { type: 'stay' }
   | { type: 'descend'; name: string }
@@ -213,7 +237,11 @@ export function resolveSegmentStep(
   }
   // When literal matching fails, align path resolution with the case-insensitive filter.
   const query = toComposedSearchQuery(segment)
-  const ciExact = baseEntries.find((e) => entryNameMatches(e.name, query, equalsOrNull))
+  // Why: Linux can hold both Unicode spellings of a name; prefer the typed one, but never let a file hide a folder.
+  const ciExact =
+    baseEntries.find((e) => e.isDirectory && e.name.toLowerCase() === query.lower) ??
+    baseEntries.find((e) => e.isDirectory && entryNameMatches(e.name, query, equalsOrNull)) ??
+    baseEntries.find((e) => entryNameMatches(e.name, query, equalsOrNull))
   if (ciExact) {
     if (ciExact.isDirectory) {
       return { type: 'descend', name: ciExact.name }

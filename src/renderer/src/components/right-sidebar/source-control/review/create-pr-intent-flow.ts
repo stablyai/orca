@@ -2,18 +2,17 @@ import type { SourceControlStoreActions } from '../listing/use-store-actions'
 import type { SourceControlWorktreeContext } from '../listing/use-worktree-context'
 import type { SourceControlWorktreeOperationState } from '../panel/use-worktree-operation-state'
 import type { SourceControlCreatePrIntentTarget } from './use-create-pr-intent-target'
-import type { SourceControlCreateReviewComposer } from './use-create-review-composer'
 import type { SourceControlHostedReviewCreated } from './use-hosted-review-created'
 import type { SourceControlHostedReviewState } from './use-hosted-review-state'
 import type { WorktreeGitCopy } from '@/lib/workspace/ownership/worktree-git-copy'
 import type {
   HostedReviewCreationEligibility,
   HostedReviewProvider
-} from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
-import { normalizeHostedReviewHeadRef } from '../../../../../../shared/source-control/hosted-review/hosted-review-refs'
-import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
-import { summarizeCommitFailure } from '../../../../../../shared/source-control/recovery/source-control-commit-failure'
-import { getStageAllPaths } from '../../../../../../shared/source-control/listing/source-control-discard-all-sequence'
+} from '#shared/source-control/hosted-review/hosted-review-contracts'
+import { normalizeHostedReviewHeadRef } from '#shared/source-control/hosted-review/hosted-review-refs'
+import type { GitStatusEntry } from '#shared/git/status/git-status-types'
+import { summarizeCommitFailure } from '#shared/source-control/recovery/source-control-commit-failure'
+import { getStageAllPaths } from '#shared/source-control/listing/source-control-discard-all-sequence'
 
 export type CreatePrIntentRunToken = {
   repoId: string
@@ -186,15 +185,14 @@ export function getCreatePrIntentCommitFailureNoticeMessage(
   return copy.withSummary(summary)
 }
 
-export type CreatePrIntentReviewOptions = Pick<
-  SourceControlCreateReviewComposer,
-  'prBase' | 'prBody'
-> & {
+export type CreatePrIntentReviewOptions = {
   activeRepo: SourceControlWorktreeContext['activeRepo']
   createHostedReview: SourceControlStoreActions['createHostedReview']
   operationStore: SourceControlWorktreeOperationState['operationStore']
   getCreatePrIntentOperationTarget: SourceControlCreatePrIntentTarget['getCreatePrIntentOperationTarget']
   handlePullRequestCreated: SourceControlHostedReviewCreated['handlePullRequestCreated']
   hostedReviewCreateCopy: SourceControlHostedReviewState['hostedReviewCreateCopy']
+  prBase: string
+  prBody: string
   prImageUploadPendingRef?: React.RefObject<boolean>
 }

@@ -2,7 +2,7 @@ import { Fragment, isValidElement, type ReactNode } from 'react'
 import { ActivityIndicator, Pressable, Text, View } from 'react-native'
 import { ChevronLeft, X } from 'lucide-react-native'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { feedback, radii, spacing, type } from '../../theme/mobile-theme'
+import { feedback, pressedStyle, radii, spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { NAV_BAR_BUTTON_SIZE, NavBarButton, NavBarButtonOnSheetContext } from './NavBarButton'
@@ -18,6 +18,8 @@ type SheetHeaderProps = {
   /** A small mark before the title, e.g. a group's faces, as NavBar's. */
   titleLeading?: ReactNode
   titleAboveActions?: boolean
+  /** With titleAboveActions: what the sheet is about, between the title and the actions. */
+  belowTitle?: ReactNode
   subtitle?: string
   /** What a screen reader hears for the subtitle, e.g. a time in full. */
   subtitleAccessibilityLabel?: string
@@ -59,7 +61,8 @@ export function SheetHeader({
   trailing,
   onClose,
   trailingButtons,
-  titleAboveActions
+  titleAboveActions,
+  belowTitle
 }: SheetHeaderProps) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
@@ -96,6 +99,7 @@ export function SheetHeader({
             ) : null}
           </View>
         ) : null}
+        {titleAboveActions ? belowTitle : null}
         <View style={styles.header}>
           <View style={side}>
             {leading ? (
@@ -116,7 +120,7 @@ export function SheetHeader({
             // Without onTitlePress it is disabled and takes no touches, as a View. With it, screen readers hear
             // one header (title and subtitle) that a double tap activates.
             <Pressable
-              style={center}
+              style={({ pressed }) => [center, pressed && pressedStyle]}
               onPress={onTitlePress}
               disabled={!onTitlePress}
               accessible={!!onTitlePress}

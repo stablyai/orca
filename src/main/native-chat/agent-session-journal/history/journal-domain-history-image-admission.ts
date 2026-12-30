@@ -1,6 +1,6 @@
 import type Database from '../../../sqlite/sync-database'
-import type { AgentJournalSnapshot } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import type { AgentJournalSnapshot } from '#shared/agent-session/journal/agent-session-journal-types'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import {
   historyContentBytes,
   submissionBytesByItemId,

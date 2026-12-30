@@ -1,13 +1,13 @@
 import { useMemo } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import type { WorkerDockElsewhereEntry } from '../../../../../../../shared/orchestration/dock/worker-dock'
+import type { WorkerDockElsewhereEntry } from '#shared/orchestration/dock/worker-dock'
 import { WorkerDockGlyph } from './WorkerDockGlyph'
 import { WorkerDockRowLine } from './WorkerDockRowLine'
 import { workerDockWorkerCount } from './worker-dock-labels'
-import { ActivityRowButton } from '@/components/bots/ActivityRowButton'
-import { useBotForChat } from '@/components/bots/bot-workspace'
-import { useNativeChatVisualOwner } from '../../../media/visuals/native-chat-visual-owner'
+import { ActivityRowButton } from '@/components/bots/work/ActivityRowButton'
+import { useBotForChat } from '@/lib/bots/workspaces/bot-workspace'
+import { useNativeChatVisualOwner } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
 import { cn } from '@/lib/class-names'
 
 /** Whether a row can open its chat: only one whose workspace is known. */

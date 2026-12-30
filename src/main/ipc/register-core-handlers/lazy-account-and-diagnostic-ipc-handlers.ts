@@ -1,3 +1,12 @@
+import {
+  COPILOT_ACCOUNT_CHANNELS,
+  CURSOR_ACCOUNT_CHANNELS,
+  DEEPSEEK_CREDENTIALS_CHANNELS,
+  GROK_ACCOUNT_CHANNELS,
+  MINIMAX_CREDENTIALS_CHANNELS,
+  OPENCODE_GO_CREDENTIALS_CHANNELS,
+  ZCODE_PLAN_CREDENTIALS_CHANNELS
+} from '#shared/backend/backend-accounts-ipc-channels'
 import { registerLazyIpcHandleGroup } from '../lazy-ipc-handle-group'
 import type { RateLimitService } from '../../rate-limits/service/rate-limit-service'
 
@@ -10,50 +19,26 @@ const DIAGNOSTICS_CHANNELS = [
   'diagnostics:deleteBundle'
 ] as const
 
-const DEVELOPER_PERMISSION_CHANNELS = [
+export const DEVELOPER_PERMISSION_CHANNELS = [
   'developerPermissions:getStatus',
   'developerPermissions:request',
   'developerPermissions:openSettings',
   'developerPermissions:testLocalNetworkConnection'
 ] as const
 
+export function registerLazyDeveloperPermissionHandlers(): void {
+  registerLazyIpcHandleGroup(DEVELOPER_PERMISSION_CHANNELS, async (ipc) => {
+    const { registerDeveloperPermissionHandlers } =
+      await import('../developer-permissions/developer-permissions')
+    registerDeveloperPermissionHandlers(ipc)
+  })
+}
+
 const COMPUTER_USE_PERMISSION_CHANNELS = [
   'computerUsePermissions:openSetup',
   'computerUsePermissions:getStatus',
   'computerUsePermissions:reset'
 ] as const
-
-const OPENCODE_GO_CREDENTIALS_CHANNELS = [
-  'opencodeGoCredentials:getStatus',
-  'opencodeGoCredentials:saveApiKey',
-  'opencodeGoCredentials:clearApiKey'
-] as const
-
-const MINIMAX_CREDENTIALS_CHANNELS = [
-  'minimaxCredentials:getStatus',
-  'minimaxCredentials:saveCookie',
-  'minimaxCredentials:clearCookie',
-  'minimaxCredentials:saveApiKey',
-  'minimaxCredentials:clearApiKey'
-] as const
-
-const ZCODE_PLAN_CREDENTIALS_CHANNELS = [
-  'zcodePlanCredentials:getStatus',
-  'zcodePlanCredentials:saveApiKey',
-  'zcodePlanCredentials:clearApiKey'
-] as const
-
-const DEEPSEEK_CREDENTIALS_CHANNELS = [
-  'deepseekCredentials:getStatus',
-  'deepseekCredentials:saveApiKey',
-  'deepseekCredentials:clearApiKey'
-] as const
-
-const GROK_ACCOUNT_CHANNELS = ['grokAccounts:getStatus'] as const
-
-const CURSOR_ACCOUNT_CHANNELS = ['cursorAccounts:getStatus'] as const
-
-const COPILOT_ACCOUNT_CHANNELS = ['copilotAccounts:getStatus'] as const
 
 export function registerLazyAccountAndDiagnosticIpcHandlers(rateLimits: RateLimitService): void {
   registerLazyIpcHandleGroup(DIAGNOSTICS_CHANNELS, async (ipc) => {
@@ -66,11 +51,7 @@ export function registerLazyAccountAndDiagnosticIpcHandlers(rateLimits: RateLimi
     registerFrameWindowStateHandler(ipc)
   })
 
-  registerLazyIpcHandleGroup(DEVELOPER_PERMISSION_CHANNELS, async (ipc) => {
-    const { registerDeveloperPermissionHandlers } =
-      await import('../developer-permissions/developer-permissions')
-    registerDeveloperPermissionHandlers(ipc)
-  })
+  registerLazyDeveloperPermissionHandlers()
 
   registerLazyIpcHandleGroup(COMPUTER_USE_PERMISSION_CHANNELS, async (ipc) => {
     const { registerComputerUsePermissionHandlers } = await import('../computer-use-permissions')

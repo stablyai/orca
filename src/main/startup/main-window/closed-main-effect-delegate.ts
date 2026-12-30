@@ -54,10 +54,6 @@ export function clearClosedMainEffectDelegateState(): void {
   seededDelegatePanes.clear()
 }
 
-export function resetClosedMainEffectDelegateForTests(): void {
-  clearClosedMainEffectDelegateState()
-}
-
 export function clearClosedMainWorkingBaselineForPane(paneKey: string): void {
   activeMainWorkingByPaneKey.delete(paneKey)
   seededDelegatePanes.delete(paneKey)

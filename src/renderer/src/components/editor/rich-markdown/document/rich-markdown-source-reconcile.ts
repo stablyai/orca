@@ -1,9 +1,11 @@
 import { diffArrays, type ChangeObject } from 'diff'
+import { createMarkdownFenceTracker } from '#shared/markdown/markdown-fence-scanner'
+import { detectDominantEol, restoreEol, toLf } from '#shared/editor/saving/editor-line-endings'
+import { matchListIndents, nestsListsLikeEdit } from './rich-markdown-list-indent-style'
 import {
-  detectDominantEol,
-  restoreEol,
-  toLf
-} from '../../../../../../shared/editor/saving/editor-line-endings'
+  matchInsertedListMarkers,
+  onlyDropsTrailingListItemSpaces
+} from './rich-markdown-list-marker-style'
 import { createTablePaddingMatcher } from './rich-markdown-table-source-style'
 import { mergeEdits, mergeWords3Way, type BaseEdit } from './rich-markdown-three-way-merge'
 
@@ -20,8 +22,12 @@ export type ReconcileSerializedMarkdownParams = {
   baseCanonical: string
   /** Canonical serialization after the user's edit (getMarkdown, always LF). */
   edited: string
-  /** Reparse through the live pipeline; null is a failed proof requiring canonical fallback. */
-  roundTrip: (markdown: string) => string | null
+  /** Reparse through the live pipeline; a null result is a failed proof requiring canonical fallback. Null when the caller proves the result. */
+  roundTrip: ((markdown: string) => string | null) | null
+  /** Milliseconds left for the next diff; without any left, the edit is kept as it is. */
+  timeLeft?: () => number
+  /** Longer noncanonical text (UTF-16 length) keeps the canonical edit. */
+  maxLength?: number
 }
 
 export function restoreMarkdownSourceEol(markdown: string, source: string): string {
@@ -33,7 +39,9 @@ export function reconcileSerializedMarkdown({
   originalSource,
   baseCanonical,
   edited,
-  roundTrip
+  roundTrip,
+  timeLeft = () => RECONCILE_DIFF_TIMEOUT_MS,
+  maxLength = RECONCILE_SIZE_CAP_CODE_UNITS
 }: ReconcileSerializedMarkdownParams): string {
   if (edited === baseCanonical) {
     return originalSource
@@ -47,18 +55,21 @@ export function reconcileSerializedMarkdown({
 
   // Canonical source needs no reparse; restrict trailing newlines to avoid adding &nbsp; paragraphs or dropping real empty blocks.
   const originalTrailingNewlines = originalSourceLf.match(/\n+$/)?.[0] ?? ''
+  const matchTightLists = createTightListMatcher(originalSourceLf)
+  const tightBase = matchTightLists(baseLf)
+  const isTightened = tightBase !== baseLf
   if (
     originalTrailingNewlines.length <= 1 &&
     !editedLf.endsWith('\n') &&
-    stripTrailingNewlines(originalSourceLf) === stripTrailingNewlines(baseLf)
+    stripTrailingNewlines(originalSourceLf) ===
+      stripTrailingNewlines(isTightened ? matchTightLists(baseLf, true) : baseLf)
   ) {
-    return restoreEol(editedLf + originalTrailingNewlines, eol)
+    // No reparse proves this path, so only blank lines between unedited lines may go.
+    const unprovedEdit = isTightened ? matchTightLists(editedLf, true) : editedLf
+    return restoreEol(unprovedEdit + originalTrailingNewlines, eol)
   }
 
-  if (
-    Math.max(originalSource.length, baseCanonical.length, edited.length) >
-    RECONCILE_SIZE_CAP_CODE_UNITS
-  ) {
+  if (Math.max(originalSource.length, baseCanonical.length, edited.length) > maxLength) {
     return restoreEol(editedLf, eol)
   }
 
@@ -68,19 +79,136 @@ export function reconcileSerializedMarkdown({
   const mergeOurs = preserveSingleTrailingNewline ? originalSourceLf.slice(0, -1) : originalSourceLf
 
   const matchTablePadding = createTablePaddingMatcher(mergeOurs)
-  const mergedLf = mergeLines3Way(matchTablePadding(baseLf), mergeOurs, matchTablePadding(editedLf))
+  const merge = (
+    base: string,
+    edit: string,
+    editFirst = false,
+    onMeetAtLineEnd?: () => void
+  ): string | null =>
+    mergeLines3Way(
+      matchTablePadding(base),
+      mergeOurs,
+      matchTablePadding(edit),
+      timeLeft,
+      editFirst,
+      onMeetAtLineEnd
+    )
+  const tightEdit = isTightened ? matchTightLists(editedLf) : editedLf
+  let meetAtLineEnd = false
+  const mergedLf = merge(tightBase, tightEdit, false, () => {
+    meetAtLineEnd = true
+  })
   if (mergedLf === null) {
     return restoreEol(editedLf, eol)
   }
-  const reconciledLf = preserveSingleTrailingNewline ? `${mergedLf}\n` : mergedLf
-
-  // Reject placements whose reparsed document differs from the canonical edit.
-  const reparsed = roundTrip(reconciledLf)
-  if (reparsed === null || toLf(reparsed) !== toLf(editedLf)) {
-    return restoreEol(editedLf, eol)
+  let reopenedEdit: string | null | undefined
+  const tried = new Set<string>()
+  const provedSource = (sourceLf: string): string | null => {
+    if (tried.has(sourceLf)) {
+      return null
+    }
+    tried.add(sourceLf)
+    const reconciledLf = preserveSingleTrailingNewline ? `${sourceLf}\n` : sourceLf
+    if (!roundTrip) {
+      return reconciledLf
+    }
+    // Reject placements that open unlike the canonical edit, which may itself reopen changed.
+    const reparsed = roundTrip(reconciledLf)
+    if (reparsed === null) {
+      return null
+    }
+    const reparsedLf = toLf(reparsed)
+    // Prefer matching the live list boundaries before comparing with the potentially joined canonical reparse.
+    if (reparsedLf !== editedLf && !onlyDropsTrailingListItemSpaces(editedLf, reparsedLf)) {
+      reopenedEdit ??= roundTrip(editedLf)
+      if (reparsed !== reopenedEdit) {
+        return null
+      }
+    }
+    return reconciledLf
   }
+  // An edited item's own marker can still fail the proof where its list's passes.
+  const provedMerge = (merged: string | null): string | null =>
+    merged === null
+      ? null
+      : (provedSource(matchInsertedListMarkers(merged, mergeOurs)) ??
+        provedSource(matchInsertedListMarkers(merged, mergeOurs, false)) ??
+        provedSource(merged))
+  // Matched indents are a guess, so they need a proof of their own.
+  const provedIndentedMerge = (matchPadding: boolean): string | null => {
+    const indented = roundTrip && matchListIndents(mergeOurs, [tightBase, tightEdit], matchPadding)
+    const merged = indented && merge(indented[0], indented[1])
+    return merged && nestsListsLikeEdit(merged, tightEdit) ? provedMerge(merged) : null
+  }
+  // Typed right where the source goes on unseen: a blank line, spaces, a cell too many.
+  const provedEditFirstMerge = (): string | null => provedMerge(merge(tightBase, tightEdit, true))
+  // Each failed proof reopens the file, so the likelier order goes first.
+  const triesEditFirst = roundTrip !== null && meetAtLineEnd
+  const provedLf =
+    provedIndentedMerge(false) ??
+    (triesEditFirst ? provedEditFirstMerge() : null) ??
+    provedMerge(mergedLf) ??
+    (triesEditFirst ? null : provedEditFirstMerge()) ??
+    // Without the blank line, some edits would turn the list below into text.
+    (isTightened ? provedMerge(merge(baseLf, editedLf)) : null) ??
+    // Last: an item that moves keeps its own padding, which can differ from its new level's.
+    provedIndentedMerge(true)
+  return restoreEol(provedLf ?? editedLf, eol)
+}
 
-  return restoreEol(reconciledLf, eol)
+/** The writer adds a blank line before some nested numbered lists; leave it out, except in code, where the source has none. */
+function createTightListMatcher(
+  source: string
+): (markdown: string, betweenSourceLinesOnly?: boolean) => string {
+  const tightNumbers = new Set<string>()
+  const tightLines = new Set<string>()
+  for (const match of source.matchAll(/(?<=\S[ \t]*\n)[ \t]+(\d+)[.)][ \t]/g)) {
+    tightNumbers.add(match[1])
+    const lines = linesAround(source, match.index, match.index)
+    // Changing the kind of list around a quote can turn the steps below it into text, so that needs the reparse.
+    if (!lines.startsWith('>')) {
+      tightLines.add(lines)
+    }
+  }
+  if (tightNumbers.size === 0) {
+    return (markdown) => markdown
+  }
+  return (markdown, betweenSourceLinesOnly = false) => {
+    const fences = createMarkdownFenceTracker()
+    let fenceIndent = ''
+    return markdown.replace(
+      /^([ \t]*)(?:\n(?=[ \t]+(\d+)\. )|(?=```|~~~).*)/gm,
+      (text, indent: string, number: string | undefined, offset: number) => {
+        if (number === undefined) {
+          // The serializer closes a fence at its opening's indentation.
+          if (!fences.insideFence || indent === fenceIndent) {
+            fences.consumeRange(text, indent.length, text.length)
+            fenceIndent = indent
+          }
+          return text
+        }
+        return !fences.insideFence &&
+          tightNumbers.has(number) &&
+          (!betweenSourceLinesOnly ||
+            tightLines.has(linesAround(markdown, offset, offset + text.length)))
+          ? ''
+          : text
+      }
+    )
+  }
+}
+
+/** The line that ends at `end` and the line that starts at `start`, alike when a step is only renumbered or indented. */
+function linesAround(text: string, end: number, start: number): string {
+  const lineEnd = text.indexOf('\n', start)
+  const lines =
+    text.slice(end < 2 ? 0 : text.lastIndexOf('\n', end - 2) + 1, end) +
+    text.slice(start, lineEnd === -1 ? undefined : lineEnd)
+  return lines.replace(
+    /^( *)(\d+(\. ))?(.*\n)\1( *)/,
+    (_, _indent, number = '', mark = '', step: string, gap: string) =>
+      `${mark}${step}${gap.length - number.length} `
+  )
 }
 
 function stripTrailingNewlines(lfText: string): string {
@@ -116,11 +244,16 @@ function normalizeLineForAlignment(line: string): string {
     .replace(/\[([^\]]+)\](?:\([^)]*\)|\[[^\]]*\])/g, '$1')
     .replace(/[*_~`]/g, '')
     .replace(/\s+/g, ' ')
+    .replace(/^\| ?| ?\|$/g, '')
     .trim()
   return stripped.length > 0 ? stripped : trimmed
 }
 
-function trimmedLineEdits(baseLines: string[], theirsLines: string[]): BaseEdit<string[]>[] | null {
+function trimmedLineEdits(
+  baseLines: string[],
+  theirsLines: string[],
+  timeout: number
+): BaseEdit<string[]>[] | null {
   const minLen = Math.min(baseLines.length, theirsLines.length)
   let prefix = 0
   while (prefix < minLen && baseLines[prefix] === theirsLines[prefix]) {
@@ -142,7 +275,7 @@ function trimmedLineEdits(baseLines: string[], theirsLines: string[]): BaseEdit<
   if (midBase.length === 0 || midTheirs.length === 0) {
     return [{ start: prefix, end: baseLines.length - suffix, replacement: midTheirs }]
   }
-  const changes = diffArrays(midBase, midTheirs, { timeout: RECONCILE_DIFF_TIMEOUT_MS })
+  const changes = diffArrays(midBase, midTheirs, { timeout })
   return changes ? arrayChangesToLineEdits(midBase, midTheirs, changes, prefix) : null
 }
 
@@ -217,12 +350,19 @@ function applyLineEdits(
   return out.join('')
 }
 
-function mergeLines3Way(base: string, ours: string, theirs: string): string | null {
+function mergeLines3Way(
+  base: string,
+  ours: string,
+  theirs: string,
+  timeLeft: () => number,
+  theirsFirst: boolean,
+  onMeetAtLineEnd?: () => void
+): string | null {
   const baseLines = splitLinesKeepNewline(base)
   const oursLines = splitLinesKeepNewline(ours)
   const theirsLines = splitLinesKeepNewline(theirs)
 
-  const theirsEdits = trimmedLineEdits(baseLines, theirsLines)
+  const theirsEdits = trimmedLineEdits(baseLines, theirsLines, timeLeft())
   if (!theirsEdits) {
     return null
   }
@@ -232,7 +372,7 @@ function mergeLines3Way(base: string, ours: string, theirs: string): string | nu
 
   const baseNorm = baseLines.map(normalizeLineForAlignment)
   const oursNorm = oursLines.map(normalizeLineForAlignment)
-  const oursChanges = diffArrays(baseNorm, oursNorm, { timeout: RECONCILE_DIFF_TIMEOUT_MS })
+  const oursChanges = diffArrays(baseNorm, oursNorm, { timeout: timeLeft() })
   if (!oursChanges) {
     return null
   }
@@ -253,6 +393,10 @@ function mergeLines3Way(base: string, ours: string, theirs: string): string | nu
     applyCluster: applyLineEdits,
     toText: (lines) => lines.join(''),
     seqToText: (lines) => lines.join(''),
-    resolveConflict: (b, o, t) => mergeWords3Way(b, o, t, RECONCILE_DIFF_TIMEOUT_MS)
+    // A deleted line takes its source-only indent along instead of leaving it on the next line.
+    resolveConflict: (b, o, t) =>
+      t === '' && normalizeLineForAlignment(b) === normalizeLineForAlignment(o)
+        ? ''
+        : mergeWords3Way(b, o, t, timeLeft, theirsFirst, onMeetAtLineEnd)
   })
 }

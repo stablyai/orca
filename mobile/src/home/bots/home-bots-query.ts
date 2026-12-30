@@ -1,5 +1,5 @@
-import type { BotChangeKind } from '../../../../src/shared/bots/bot-change-scope'
-import type { BotGroup } from '../../../../src/shared/bots/bot-group-schema'
+import type { BotChangeKind } from '../../../../src/shared/bots/core/bot-change-scope'
+import type { BotGroup } from '../../../../src/shared/bots/groups/bot-group-schema'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
 import {
   readBotComputerAnswers,
@@ -17,7 +17,7 @@ import { hostConnectionEpoch } from '../../query/host-status-query'
 // One botsChanged burst reads once.
 const HOME_BOTS_REFRESH_FLOOR_MS = 3000
 // A stalled relayed server must not pin its group-list slot open indefinitely.
-export const HOME_RELAYED_BOT_GROUPS_TIMEOUT_MS = 8_000
+const HOME_RELAYED_BOT_GROUPS_TIMEOUT_MS = 8_000
 // A row's dot and line come from Home's worktree read, so a pane's turn needs no list read.
 const LINE_ONLY_KINDS: ReadonlySet<BotChangeKind> = new Set([
   'status',
@@ -83,6 +83,10 @@ export const homeBotsQuery = defineHostQuery<typeof NO_HOST_LIST_INPUT, HomeComp
     // A read that spans a reconnect mixes two connections' counts; it reads again on the newest one.
     if (hostConnectionEpoch(client) !== epoch) {
       throw new ReadCrossedReconnectError()
+    }
+    // Refused while the connection is down: not an answer. The last good read stands until the next connect.
+    if (client.getState() !== 'connected') {
+      throw new Error('Not connected: bots.home')
     }
     const groupsByKey = Object.fromEntries(rooms.filter((read) => read !== null))
     const accessRequests = Object.fromEntries(

@@ -1,5 +1,5 @@
-import type { GitHubWorkItem } from '../../../../../../shared/github/work-items/work-item-types'
-import type { TaskSourceContext } from '../../../../../../shared/work-items/task-source-context'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
 import {
   adoptQuietSearchFieldsForItem,
   MAX_LAG_TRAILS
@@ -12,9 +12,9 @@ import {
   hasPendingTaskPageGitHubOpsForItem,
   notifyTaskPageGitHubMutationRegistry,
   resolveItemSourceScope
-} from '../mutations/task-page-github-work-item-mutation-registry'
-import { getOrCreateQuietRevalidateState } from './task-page-github-work-item-quiet-state'
-import { taskPageGitHubItemKey } from '../mutations/task-page-github-work-item-mutation-keys'
+} from '@/store/github/task-records/task-page-github-work-item-mutation-registry'
+import { getOrCreateQuietRevalidateState } from '@/store/github/task-records/task-page-github-work-item-quiet-state'
+import { taskPageGitHubItemKey } from '@/store/github/task-records/task-page-github-work-item-mutation-keys'
 import type { TaskPageGitHubPatchWorkItem } from '../mutations/task-page-github-work-item-mutation-types'
 
 export type TaskPageQuietRevalidateScope = { queryKey: string; generation: number }

@@ -1,17 +1,17 @@
 import { useEffect, useRef } from 'react'
 import { useAppStore } from '@/store/index'
 import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
-import { isPluginPanelTabKey } from '../../../../../shared/plugins/frames/plugin-tab-key'
-import { physicalWorkspaceOf } from '../../../../../shared/workspace/identity/person-workspace-key'
-import type { ActiveRightSidebarTab } from '../../../../../shared/ui-chrome/ui-chrome-types'
+import { isPluginPanelTabKey } from '#shared/plugins/frames/plugin-tab-key'
+import { physicalWorkspaceOf } from '#shared/workspace/identity/person-workspace-key'
+import type { ActiveRightSidebarTab } from '#shared/ui-chrome/ui-chrome-types'
 import { normalizeRightSidebarRoute } from '@/store/slices/right-sidebar/right-sidebar-route'
 import { resolveRightSidebarEffectiveTab } from './right-sidebar-effective-tab'
 import { useInstalledPluginRouteReconciliation } from '../plugin-panels/use-installed-plugin-route-reconciliation'
 import type { RightSidebarActivityItems } from './use-right-sidebar-activity-items'
-import { openBotConnectorPage } from '@/components/bots/connectors/bot-connector-page'
+import { openBotConnectorPage } from '@/lib/bots/settings/bot-connector-page'
 import { endSharedBotPendingOpen } from '@/lib/shared-bot-pending-open'
 import { appStoreActions } from '@/store/actions'
-import { selectWorktreeCreationSurfaceShown } from '@/lib/workspace/creation/worktree-creation-surface'
+import { selectPendingCreationShown } from '@/lib/workspace/creation/worktree-creation-surface'
 
 // The last route request the panel saw, kept across unmounts: Settings unmounts it, and a request
 // made while closed or in Settings (open a bot's Connectors) is still new when the panel mounts.
@@ -97,7 +97,7 @@ export function useRightSidebarTabRouting(
 
   // Watch the displayed panel, including fallbacks for hidden stored tabs.
   // Creation shows a placeholder under a plain strip; publishing its fallback tab would start that tab's watchers.
-  const creatingWorktree = useAppStore(selectWorktreeCreationSurfaceShown)
+  const creatingWorktree = useAppStore(selectPendingCreationShown)
   useEffect(() => {
     if (!creatingWorktree) {
       setRightSidebarEffectiveTab(effectiveTab)

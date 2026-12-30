@@ -10,12 +10,13 @@ import {
 import {
   toolExecutionMetadata,
   toolWebSearchResults
-} from '../../../../shared/native-chat/tools/native-chat-tool-identity'
-import type { AgentJournalItemBody } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { NativeChatBlock } from '../../../../shared/native-chat/native-chat-types'
-import { CODEX_ASYNC_QUESTION_TOOL } from '../../../../shared/native-chat/input/questions/codex-async-question-input'
+} from '#shared/native-chat/tools/native-chat-tool-identity'
+import type { AgentJournalItemBody } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { NativeChatBlock } from '#shared/native-chat/native-chat-types'
+import { CODEX_ASYNC_QUESTION_TOOL } from '#shared/native-chat/input/questions/codex-async-question-input'
 import { journalPayload } from '../../../native-chat/agent-session-journal/item-lifecycle/journal-payload-bounds'
 import { unhandledProviderFrameJournalItem } from '../../../native-chat/agent-session-wire/providers/unhandled-provider-frame'
+import { codexDelegatedPromptBody } from './codex-delegated-prompt'
 import { codexImageItemBody } from './codex-image-item-translation'
 import { commandActionFacts } from './codex-command-action-class'
 import {
@@ -23,7 +24,7 @@ import {
   type CodexHelperName
 } from './codex-collab-agent-item-translation'
 import { codexItemRunState } from './codex-item-run-state'
-import { codexFileChangePatch } from './codex-file-change-patch'
+import { codexFileChangePatch, codexFileChangesInPatchOrder } from './codex-file-change-patch'
 import { readRecord, readString, readTextContent } from '../../app-server/codex-item-field-readers'
 import type { CodexThreadItem } from './codex-thread-item-identity'
 import { journalReasoningBody } from '../../../native-chat/agent-session-journal/item-lifecycle/journal-reasoning-row'
@@ -78,6 +79,11 @@ export type CodexJournalItem = {
   handled: boolean
 }
 
+function toolOutput(item: CodexThreadItem, text: string) {
+  const capped = readCodexCappedOutputMeta(item, text)
+  return capped ? { ...capped, truncated: true } : journalPayload(text)
+}
+
 function commandItem(item: CodexThreadItem): CodexJournalItem {
   const output = codexCommandOutput(item)
   const parsed = commandActionFacts(item)
@@ -90,7 +96,7 @@ function commandItem(item: CodexThreadItem): CodexJournalItem {
       input: { command: item.command ?? null, cwd: item.cwd ?? null, ...parsed?.fields },
       state: codexItemRunState(item),
       ...toolExecutionMetadata(item),
-      ...(output === null ? {} : { output: journalPayload(output) })
+      ...(output === null ? {} : { output: toolOutput(item, output) })
     },
     handled: true
   }
@@ -111,7 +117,7 @@ function fileChangeToolCall(item: CodexThreadItem, output?: string): CodexJourna
 }
 
 function fileChangeItem(item: CodexThreadItem): CodexJournalItem {
-  const changes = Array.isArray(item.changes)
+  const recorded = Array.isArray(item.changes)
     ? item.changes.flatMap((change) => {
         const record = typeof change === 'object' && change !== null ? readRecord(change) : {}
         const path = readString(record, 'path')
@@ -119,6 +125,7 @@ function fileChangeItem(item: CodexThreadItem): CodexJournalItem {
         return path && diff ? [{ path, diff, kind: record.kind }] : []
       })
     : []
+  const changes = codexFileChangesInPatchOrder(recorded)
   if (changes.length === 0 || codexItemRunState(item) !== 'completed') {
     return fileChangeToolCall(item)
   }
@@ -148,7 +155,7 @@ function mcpToolCallItem(item: CodexThreadItem): CodexJournalItem {
       ...(server && tool ? { mcpIdentity: { server, tool } } : {}),
       input: toolCallArguments(item.arguments),
       state: failure === null ? codexItemRunState(item) : 'failed',
-      ...(text === null ? {} : { output: journalPayload(text) })
+      ...(text === null ? {} : { output: toolOutput(item, text) })
     },
     handled: true
   }
@@ -156,13 +163,6 @@ function mcpToolCallItem(item: CodexThreadItem): CodexJournalItem {
 
 function dynamicToolCallItem(item: CodexThreadItem): CodexJournalItem {
   const text = codexDynamicToolOutput(item)
-  const capped = text === null ? null : readCodexCappedOutputMeta(item, text)
-  const output =
-    text === null
-      ? undefined
-      : capped
-        ? { head: text, byteLength: capped.byteLength, digest: capped.digest, truncated: true }
-        : journalPayload(text)
   return {
     body: {
       kind: 'tool-call',
@@ -171,7 +171,7 @@ function dynamicToolCallItem(item: CodexThreadItem): CodexJournalItem {
       input: toolCallArguments(item.arguments),
       state: codexItemRunState(item),
       ...toolExecutionMetadata(item),
-      ...(output === undefined ? {} : { output })
+      ...(text === null ? {} : { output: toolOutput(item, text) })
     },
     handled: true
   }
@@ -228,6 +228,10 @@ export function codexJournalItem(
           : { kind: 'message', role: item.type === 'userMessage' ? 'user' : 'assistant', blocks },
       handled: true
     }
+  }
+  const delegatedPrompt = codexDelegatedPromptBody(item)
+  if (delegatedPrompt) {
+    return { body: delegatedPrompt, handled: true }
   }
   if (item.type === 'commandExecution') {
     return commandItem(item)

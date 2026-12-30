@@ -1,7 +1,9 @@
 import { ChevronDown, ChevronRight } from 'lucide-react-native'
 import { Pressable, Text, View } from 'react-native'
 import { isRestartContinuationMessage } from '../../../src/shared/agent-session/lifecycle/stopping/agent-session-restart-continuation'
+import { chatPaneKey } from '../../../src/shared/agent-session/view/chat-pane-address'
 import { getAgentRowPrimaryText } from '../../../src/shared/agent-status/presentation/agent-row-primary-text'
+import { BOT_HOME_NAME } from '../../../src/shared/bots/chats/bot-home-of'
 import { MobileBotAvatar } from '../bots/avatars/MobileBotAvatar'
 import { mobileBotAvatarSource } from '../bots/host-bot-row-facts'
 import { hostBotsKey } from '../bots/core/host-bots-read'
@@ -11,8 +13,11 @@ import { MobileForkMarkedName } from '../session/fork/MobileForkMarkedName'
 import { spacing, type } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
+import { RowPullRequest } from '../worktree/row-presentation/RowPullRequest'
 import type { AgentListSection } from './agent-list-model'
-import { rowNeedsYou, type AgentListRow } from './agent-list-rows'
+import { agentRowShownAt, rowNeedsYou, type AgentListRow } from './agent-list-rows'
+import { useSnoozeTime } from './threads/use-snooze-time'
+import { agentRowSlotWord, type AgentRowSlot } from './agent-row-slot'
 import { useAgentAge } from './presentation/AgentRelativeTime'
 import { markdownPreviewLine } from '../components/markdown/parsing/markdown-preview-line'
 
@@ -26,6 +31,8 @@ export function MobileAgentSimpleRowContent(props: {
   /** The row's computer when the list names computers; a bot with no request shows it. */
   computer: string | null
   feedLead?: FeedRowLead
+  /** A Threads row's right-hand slot; without one the row shows its age and no pull request, as Feed's do. */
+  slot?: AgentRowSlot
 }) {
   const t = useMobileTranslation()
   const colors = useMobileColors()
@@ -44,8 +51,11 @@ export function MobileAgentSimpleRowContent(props: {
           onToggle: props.onToggleWorkers
         }
   const { agent } = row.entry
-  const age = useAgentAge(row.timeAt)
-  // The age sits under the mark, so the right edge scans for recency.
+  // The age or word sits under the mark, so the right edge scans for recency.
+  const slot =
+    props.slot === 'working' || row.timeAt <= 0 ? null : (
+      <SimpleRowSlot row={row} slot={props.slot} />
+    )
   const lines = simpleSessionLines(row, props.footer, props.computer, props.feedLead)
   const where = lines.detail || lines.place
   const mark = row.entry.bot ? (
@@ -68,14 +78,31 @@ export function MobileAgentSimpleRowContent(props: {
       : needYouCount === 1
         ? t('agents.sections.needYouCount_one', '{{count}} needs you', { count: 1 })
         : t('agents.sections.needYouCount_other', '{{count}} need you', { count: needYouCount })
-  const title = (
+  const pullRequest = props.slot && row.depth === 0 ? row.entry.pullRequest : undefined
+  const name = (
     <Text
       // Unread and needs-you rows stand a little heavier than settled ones.
-      style={[styles.title, (row.unread === true || rowNeedsYou(row)) && styles.titleUnread]}
+      style={[
+        styles.title,
+        pullRequest ? styles.titleBeforePr : styles.titleAlone,
+        row.place !== 'open'
+          ? styles.titleAside
+          : (row.unread === true || rowNeedsYou(row) || props.slot === 'woke') && styles.titleUnread
+      ]}
       numberOfLines={1}
     >
       {row.forked && lines.chatTitle ? <MobileForkMarkedName name={row.title} /> : lines.title}
     </Text>
+  )
+  const title = pullRequest ? (
+    <View style={styles.named}>
+      {name}
+      <View style={row.place === 'done' && styles.donePr}>
+        <RowPullRequest {...pullRequest} />
+      </View>
+    </View>
+  ) : (
+    name
   )
   // Nothing to say under the name: it sits in the middle, the mark and age stacked beside it.
   if (!where && !workers) {
@@ -84,7 +111,7 @@ export function MobileAgentSimpleRowContent(props: {
         {title}
         <View style={styles.side}>
           {mark}
-          {age ? <Text style={styles.age}>{age}</Text> : null}
+          {slot}
         </View>
       </View>
     )
@@ -95,7 +122,7 @@ export function MobileAgentSimpleRowContent(props: {
         {title}
         {mark}
       </View>
-      {where || age ? (
+      {where || slot ? (
         <View style={styles.whereLine}>
           {lines.detail ? (
             <Text style={[styles.where, styles.whereCapped]} numberOfLines={1}>
@@ -107,7 +134,7 @@ export function MobileAgentSimpleRowContent(props: {
               {lines.detail ? ` · ${lines.place}` : lines.place}
             </Text>
           ) : null}
-          {age ? <Text style={styles.age}>{age}</Text> : null}
+          {slot}
         </View>
       ) : null}
       {workers ? (
@@ -141,6 +168,21 @@ export function MobileAgentSimpleRowContent(props: {
   )
 }
 
+/** One word, when a snooze ends, or how long ago; Feed's rows always say how long ago. */
+function SimpleRowSlot({ row, slot }: { row: AgentListRow; slot?: AgentRowSlot }) {
+  const t = useMobileTranslation()
+  const colors = useMobileColors()
+  const styles = useThemedStyles(stylesSheet)
+  const word = slot ? agentRowSlotWord(slot, t, colors) : null
+  const until = useSnoozeTime(slot === 'until' ? row.thread?.until : undefined)
+  const age = useAgentAge(word || until ? 0 : slot ? agentRowShownAt(row) : row.timeAt)
+  return word ? (
+    <Text style={[styles.age, styles.word, { color: word.color }]}>{word.text}</Text>
+  ) : (
+    <Text style={[styles.age, until ? styles.until : null]}>{until || age}</Text>
+  )
+}
+
 const WORKERS_HIT_SLOP = { top: 6, bottom: 8, left: 0, right: 24 } as const
 
 const stylesSheet = themedStyleSheet((colors) => ({
@@ -157,12 +199,23 @@ const stylesSheet = themedStyleSheet((colors) => ({
   titleLine: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 21 },
   title: {
     ...type.rowTitle,
-    flex: 1,
     minWidth: 0,
     fontWeight: '400',
     color: colors.textPrimary
   },
   titleUnread: { fontWeight: '500' },
+  titleAside: { color: colors.textSecondary },
+  // The number follows the name, which gives way to it.
+  named: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingRight: spacing.md
+  },
+  titleAlone: { flex: 1 },
+  titleBeforePr: { flexShrink: 1 },
   lone: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   side: { alignItems: 'flex-end', gap: 1 },
   whereLine: { flexDirection: 'row', alignItems: 'baseline', minWidth: 0 },
@@ -176,6 +229,9 @@ const stylesSheet = themedStyleSheet((colors) => ({
     flexShrink: 0,
     color: colors.textMuted
   },
+  word: { fontWeight: '500' },
+  until: { color: colors.textSecondary },
+  donePr: { flexShrink: 0, opacity: 0.7 },
   workers: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -191,7 +247,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
 /** 'chat' when another shown row has the same workspace, whose name then tells neither apart. */
 export type FeedRowLead = 'workspace' | 'chat'
 
-export type SimpleSessionLines = {
+type SimpleSessionLines = {
   title: string
   /** The title is the chat's own (a bot's, a worker's, or a row grouped under its workspace). */
   chatTitle: boolean
@@ -203,9 +259,9 @@ export type SimpleSessionLines = {
 
 /** A Simple session row leads with the workspace, the name its owner gave the work, and puts the chat
  *  (its name, else the first message) under it; Feed (`feedLead`) puts its project there instead. A
- *  bot leads with its name over its last request; a worker, and a row whose section already names its
- *  workspace, keep the chat's title. With neither detail nor place the row is one line, its name
- *  centred. */
+ *  bot's Home leads with the bot's name, its other chats with their title, over the last request; a
+ *  worker, and a row whose section already names its workspace, keep the chat's title. With neither
+ *  detail nor place the row is one line, its name centred. */
 export function simpleSessionLines(
   row: AgentListRow,
   footer: AgentListSection['footer'],
@@ -216,12 +272,18 @@ export function simpleSessionLines(
   // Beside a chat's name or message the computer only crowds it; the list's filter picks one.
   const placeBy = (detail: string | null) => (feedLead || !detail ? at : null)
   if (row.entry.bot) {
-    const { agent } = row.entry
+    const { agent, bot } = row.entry
     const detail =
       botLatestRequestLine(agent) || agent.lastAssistantMessage?.trim().split('\n')[0] || null
+    // Every bot's Home is named alike, so only the bot's name tells them apart. A side chat can be named Home too.
+    const namesBot =
+      footer === 'workspace' &&
+      row.title === BOT_HOME_NAME &&
+      bot.chatSessionId !== null &&
+      agent.paneKey === chatPaneKey(bot.chatSessionId)
     return {
-      title: row.title,
-      chatTitle: true,
+      title: namesBot ? bot.name : row.title,
+      chatTitle: !namesBot,
       detail: detail && markdownPreviewLine(detail),
       place: placeBy(detail)
     }
@@ -236,7 +298,7 @@ export function simpleSessionLines(
     const detail = (feedLead ? row.entry.repo : chat) || null
     return {
       title: workspace,
-      chatTitle: false,
+      chatTitle: feedLead === 'chat',
       detail: detail && markdownPreviewLine(detail),
       place: placeBy(detail)
     }

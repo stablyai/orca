@@ -12,6 +12,7 @@ import { Ellipsis } from 'lucide-react-native'
 import { isCommandToolName } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-activity'
 import { MobilePendingButton } from '../../../../components/controls/MobilePendingButton'
 import { useMobilePendingControl } from '../../../../components/controls/use-mobile-pending-control'
+import { MobileEdgeFadeScrollView } from '../../../../components/list/MobileEdgeFadeScrollView'
 import { PullDownMenu } from '../../../../components/nav-bar/PullDownMenu'
 import type { ActionSheetAction } from '../../../../components/sheets/ActionSheetModal'
 import { feedback, pressedStyle, radii, spacing, type } from '../../../../theme/mobile-theme'
@@ -224,7 +225,7 @@ function MobileNativeChatPermissionImpl({
       onPress={() => respond(option, opensUrl)}
     >
       <Text
-        numberOfLines={split ? 2 : undefined}
+        numberOfLines={split ? 3 : undefined}
         style={[
           askStyles.rowTitle,
           styles.optionTitle,
@@ -243,10 +244,9 @@ function MobileNativeChatPermissionImpl({
       style={[askStyles.card, styles.card]}
       onLayout={twoButton ? undefined : answersFloor.onCardLayout}
     >
-      <ScrollView
-        style={styles.scroll}
+      <MobileEdgeFadeScrollView
+        fadeColor={colors.answerCardSurface}
         contentContainerStyle={styles.scrollContent}
-        nestedScrollEnabled
       >
         <MobileNativeChatPromptCardTitle
           flush
@@ -262,7 +262,7 @@ function MobileNativeChatPermissionImpl({
           onOpenWorker={onOpenWorker}
           note={note}
         />
-      </ScrollView>
+      </MobileEdgeFadeScrollView>
       {twoButton ? (
         <View testID="native-chat-approval-actions" style={styles.answers}>
           {decline.hint}
@@ -361,8 +361,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     borderWidth: 1,
     borderColor: colors.answerCardBorder
   },
-  scroll: { paddingHorizontal: CARD_PADDING, paddingTop: CARD_PADDING },
-  scrollContent: { gap: spacing.sm },
+  scrollContent: { gap: spacing.sm, paddingHorizontal: CARD_PADDING, paddingTop: CARD_PADDING },
   moreButton: {
     width: MIN_TOUCH_TARGET,
     height: MIN_TOUCH_TARGET,

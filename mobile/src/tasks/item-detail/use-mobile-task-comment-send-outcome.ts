@@ -2,12 +2,9 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { translate } from '../../i18n/mobile-i18n'
 import { taskItemIdentity } from './github-task-identity'
 import type { ActionableTaskItem } from '../mobile-tasks-project-workspace-types'
-import type { DetailPayload } from '../mobile-tasks-provider-detail-types'
+import type { DetailComment, DetailPayload } from '../mobile-tasks-provider-detail-types'
 import { isRpcDeliveryUnknown } from '../../transport/rpc/rpc-delivery-ambiguity'
 import { isLogicalClientCutoverError } from '../../transport/connection/logical-client-cutover-error'
-
-// Which draft a send came from: the item's comment box, or a reply box keyed by comment id.
-export type CommentDraftSlot = 'comment' | `reply:${string}`
 
 type CommentSend = { item: string; priorIds: ReadonlySet<string>; startedAt: number }
 
@@ -16,7 +13,6 @@ const SEND_CLOCK_SKEW_MS = 5 * 60_000
 
 type CommentSendOutcome = {
   item: string
-  slot: CommentDraftSlot
   notice: string
   // Only an unconfirmed send can still turn out posted; a later thread read settles it.
   unconfirmed: { send: CommentSend; postedBody: string; clearDraft: () => void } | null
@@ -26,7 +22,26 @@ function itemIdentity(item: ActionableTaskItem | null): string | null {
   return item && taskItemIdentity(item)
 }
 
-function sameCommentText(a: string, b: string): boolean {
+// Hosted review details mix regular conversation posts with inline notes and review summaries.
+function isConversationComment(
+  comment: DetailComment,
+  type: 'pr' | 'mr' | 'issue' | undefined
+): boolean {
+  if (type === 'mr') {
+    // GitLab also gives ordinary notes thread IDs. Only resolvable discussions have a resolution state.
+    return !comment.path && comment.isResolved === undefined
+  }
+  if (type === 'pr') {
+    return (
+      !comment.threadId &&
+      !comment.path &&
+      !/#(?:discussion_r|pullrequestreview-)/.test(comment.url ?? '')
+    )
+  }
+  return true
+}
+
+export function sameCommentText(a: string, b: string): boolean {
   return a.replace(/\r\n/g, '\n').trim() === b.replace(/\r\n/g, '\n').trim()
 }
 
@@ -43,6 +58,10 @@ export function useMobileTaskCommentSendOutcome(model: {
   const { actionItem, detailPayload, requestDetailRefresh } = model
   const [outcome, setOutcome] = useState<CommentSendOutcome | null>(null)
   const openItem = itemIdentity(actionItem)
+  const conversationType =
+    outcome !== null && (actionItem?.provider === 'github' || actionItem?.provider === 'gitlab')
+      ? actionItem.source.type
+      : undefined
 
   // Read only by a send, which starts after the commit that showed the thread.
   const threadRef = useRef(detailPayload)
@@ -64,6 +83,7 @@ export function useMobileTaskCommentSendOutcome(model: {
       (comment) =>
         comment.viewerDidAuthor === true &&
         !unconfirmed.send.priorIds.has(String(comment.id)) &&
+        isConversationComment(comment, conversationType) &&
         Date.parse(comment.createdAt ?? '') >= unconfirmed.send.startedAt - SEND_CLOCK_SKEW_MS &&
         sameCommentText(comment.body, unconfirmed.postedBody)
     )
@@ -71,7 +91,7 @@ export function useMobileTaskCommentSendOutcome(model: {
       unconfirmed.clearDraft()
       setOutcome(null)
     }
-  }, [detailPayload, openItem, outcome])
+  }, [conversationType, detailPayload, openItem, outcome])
 
   const beginCommentSend = useCallback((item: ActionableTaskItem): CommentSend => {
     setOutcome(null)
@@ -84,17 +104,19 @@ export function useMobileTaskCommentSendOutcome(model: {
 
   // The reconnect reload may come from gh's read cache; ask for a fresh thread so a posted comment shows.
   const holdUnconfirmedCommentSend = useCallback(
-    (send: CommentSend, slot: CommentDraftSlot, postedBody: string, clearDraft: () => void) => {
+    (send: CommentSend, postedBody: string, clearDraft: () => void) => {
       setOutcome({
         item: send.item,
-        slot,
         notice: translate(
           'tasks.commentSend.unconfirmed',
           'Not confirmed. Check the thread before sending again.'
         ),
         unconfirmed: { send, postedBody, clearDraft }
       })
-      requestDetailRefresh()
+      // Not while another item is open: it would reload. With none open, the next one opened is read fresh.
+      if (openItemRef.current === null || openItemRef.current === send.item) {
+        requestDetailRefresh()
+      }
     },
     [requestDetailRefresh]
   )
@@ -110,10 +132,9 @@ export function useMobileTaskCommentSendOutcome(model: {
   )
 
   const noteCommentNotSent = useCallback(
-    (send: CommentSend, slot: CommentDraftSlot) =>
+    (send: CommentSend) =>
       setOutcome({
         item: send.item,
-        slot,
         notice: translate('tasks.commentSend.failed', 'Not sent. Try sending it again.'),
         unconfirmed: null
       }),
@@ -121,8 +142,7 @@ export function useMobileTaskCommentSendOutcome(model: {
   )
 
   return {
-    commentSendNotice:
-      outcome && outcome.item === openItem ? { slot: outcome.slot, text: outcome.notice } : null,
+    commentSendNotice: outcome && outcome.item === openItem ? outcome.notice : null,
     beginCommentSend,
     holdUnconfirmedCommentSend,
     refreshIfReopened,

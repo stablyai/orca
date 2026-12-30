@@ -4,24 +4,22 @@ import type {
   RuntimeMobileSessionTabsResult,
   RuntimeMobileSessionTabsSnapshot,
   RuntimeSyncedTab
-} from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+} from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   diffJsonValues,
   MAX_LAYOUT_CACHE_ORACLE_WORKSPACES
-} from '../../../../shared/workspace-layout/layout-cache-oracle-diff'
+} from '#shared/workspace-layout/layout-cache-oracle-diff'
 import {
   failMainLayoutCacheOracle,
   isMainLayoutCacheOracleEnabled
-} from '../../terminal/surface/layout-cache-oracle-gate'
-import { chatPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
+} from '../../../persistence/terminal-topology/layout-cache-oracle-gate'
+import { chatPaneKey } from '#shared/agent-session/view/structured-agent-session-projection'
 import {
   hasValidMobileTerminalTabIdentity,
   mobileTerminalTabPaneKey
 } from '../../session-lifecycle/projection/mobile-terminal-tab-pane-key'
-import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
-import { endedByUser } from '../../../agent-hooks/server/pane-agent-identity'
-import { windowStatusReplicaPool } from '../../session-graph/window-status-replica-pool'
-import type { OrcaRuntimeWithRuntimeId } from '../../construction/runtime-identity-state'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
+import { endedByUser } from '../../../agent-hooks/server/panes/pane-agent-identity'
 import type {
   RuntimeLeafRecord,
   RuntimePtyWorktreeRecord
@@ -83,11 +81,11 @@ export type SessionTabsFrameFreshnessDeps = {
 }
 
 export type SessionTabsFreshnessHost = {
-  readonly runtime: OrcaRuntimeWithRuntimeId
   readonly tabs: ReadonlyMap<string, RuntimeSyncedTab>
   readonly leaves: ReadonlyMap<string, RuntimeLeafRecord>
   readonly ptysById: ReadonlyMap<string, RuntimePtyWorktreeRecord>
   readonly readPtyAvailability: (ptyId: string) => boolean | null
+  readonly readRendererStatusState: (paneKey: string) => 'absent' | 'empty' | 'active'
   readonly mobileSessionTabsByWorktree: {
     hasOwedVersion: (worktreeId: string) => boolean
     deliverySource: (worktreeId: string) => unknown
@@ -120,7 +118,7 @@ export function createSessionTabsFreshnessDeps(
     ptysById: host.ptysById,
     getLeafKey: (tabId, leafId) => host.getLeafKey(tabId, leafId),
     getPtyAvailability: (ptyId) => host.readPtyAvailability(ptyId),
-    getRendererStatusState: (paneKey) => windowStatusReplicaPool(host.runtime).paneState(paneKey),
+    getRendererStatusState: (paneKey) => host.readRendererStatusState(paneKey),
     getProviderSessionRows: (paneKey) => host.getAgentProviderSessionRowsForPaneFn?.(paneKey),
     getStatusRows: (paneKey, terminalHandle) =>
       host.publicPaneStatusFn?.(paneKey, terminalHandle) ?? [],

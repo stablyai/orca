@@ -1,22 +1,23 @@
-import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
-import { isQuietBotResult } from '../../../../../../shared/bot-quiet-result'
-import { deriveNativeChatRowContent } from '../../../../../../shared/native-chat/transcript/row-content/native-chat-row-content'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
+import { isQuietBotResult } from '#shared/bot-quiet-result'
+import { deriveNativeChatRowContent } from '#shared/native-chat/transcript/row-content/native-chat-row-content'
+import { nativeChatReplyMayEndQuiet } from '#shared/native-chat/transcript/turns/native-chat-quiet-turns'
 import type { Translate } from '@/i18n/use-translate'
 import {
   noteRevisedInPlace,
   positionsRevisedFrom
-} from '../../../../../../shared/agent-session/view/revised-in-place-lists'
+} from '#shared/agent-session/view/revised-in-place-lists'
 import {
   noteStreamedTextStage,
   stageBesideStreamedText
-} from '../../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
+} from '#shared/agent-session/view/structured-agent-session-streamed-text-rows'
 import {
   buildNativeChatTranscript,
   type NativeChatMessageSlot,
   type NativeChatTranscriptSlot
 } from './native-chat-transcript-slots'
 import { nativeChatMessageSlotHeight } from './native-chat-message-slot-height'
-import { nativeChatWorkRunMember } from '../../../../../../shared/native-chat/transcript/folding/native-chat-work-run'
+import { nativeChatWorkRunMember } from '#shared/native-chat/transcript/folding/native-chat-work-run'
 import { NATIVE_CHAT_ACTIVITY_ROW_GAP_PX } from './native-chat-activity-row-joins'
 import { NATIVE_CHAT_TURN_BAR_JOIN_PULL_PX } from './native-chat-turn-bar-joins'
 import {
@@ -51,6 +52,9 @@ function slotIndexById(slots: readonly NativeChatTranscriptSlot[]): Map<string, 
       index.set(slot.message.id, { at, inRun: slot.workRun !== undefined })
       for (const [member, row] of (slot.workRun ?? []).entries()) {
         index.set(row.id, { at, inRun: true, member })
+      }
+      for (const id of slot.imageViewIds ?? []) {
+        index.set(id, { at: -1, inRun: false })
       }
     }
     slotIndexes.set(slots, index)
@@ -96,6 +100,9 @@ function drawnFacts(message: NativeChatMessage): string {
     content.hasImages,
     // A bot's answer that is only the quiet marker takes no slot.
     isQuietBotResult(content.markdown),
+    // Nor does a reply still held back.
+    nativeChatReplyMayEndQuiet(message, true),
+    nativeChatReplyMayEndQuiet(message, false),
     content.tools.length,
     content.subagentGroups.length,
     content.backgroundTasks.length
@@ -235,7 +242,9 @@ export function createNativeChatStreamedTranscript(): (
     rows: readonly NativeChatMessage[]
     built: Built
   } | null = null
+  // The last list drawn, whose folds keep their keys; not one built and then passed over.
   let grouped: readonly NativeChatTranscriptSlot[] = []
+  let lastDrawn: readonly NativeChatTranscriptSlot[] | undefined
   // The last window's rows and slots: a window revising those rows in place patches only there.
   let last: { rows: readonly NativeChatMessage[]; slots: NativeChatTranscriptSlot[] } | null = null
   function build(
@@ -243,12 +252,18 @@ export function createNativeChatStreamedTranscript(): (
     messages: readonly NativeChatMessage[],
     t?: Translate
   ): Built {
-    const built = buildNativeChatTranscript({ ...input, messages }, t)
+    const built = buildNativeChatTranscript({ ...input, messages, lastDrawn }, t)
     if (input.botChat && !input.unfoldBotUpdates) {
       retainBotUpdateKeys(built.slots, grouped)
-      grouped = built.slots
     }
     return built
+  }
+  function drew(built: Built, slots: NativeChatTranscriptSlot[]): Built {
+    if (base?.input.botChat && !base.input.unfoldBotUpdates) {
+      grouped = built.slots
+    }
+    lastDrawn = slots
+    return slots === built.slots ? built : { ...built, slots }
   }
   return (input, saved, rows, t) => {
     if (!base || base.input !== input || base.saved !== saved) {
@@ -271,10 +286,10 @@ export function createNativeChatStreamedTranscript(): (
         : withStreamedRows(base.built.slots, base.rows, rows, input.typography)
     if (slots) {
       last = { rows, slots }
-      return { ...base.built, slots }
+      return drew(base.built, slots)
     }
     base = { input, saved, rows, built: build(input, rows, t) }
     last = { rows, slots: base.built.slots }
-    return base.built
+    return drew(base.built, base.built.slots)
   }
 }

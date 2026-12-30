@@ -1,5 +1,5 @@
 import type { Dispatch, SetStateAction } from 'react'
-import type { DirCache } from '../tree/file-explorer-types'
+import type { DirCache } from '@/lib/files/explorer/file-explorer-types'
 import type { FileExplorerDirLoadTracker } from '../tree/file-explorer-dir-load-tracker'
 import { fileExplorerListingToDirCache } from '../tree/file-explorer-dir-pages'
 import {
@@ -7,7 +7,7 @@ import {
   clearFailedOpenedDirectoryLink,
   type FileExplorerDirectoryListing
 } from '../tree/file-explorer-directory-listing'
-import { forEachWithConcurrency } from '../../../../../../shared/concurrency/map-with-concurrency'
+import { forEachWithConcurrency } from '#shared/concurrency/map-with-concurrency'
 import { describeFileExplorerReadError } from '../panel/file-explorer-read-error'
 import {
   clearFileExplorerDirsLoading,

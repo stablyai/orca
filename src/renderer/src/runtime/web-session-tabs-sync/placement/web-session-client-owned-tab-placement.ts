@@ -1,8 +1,5 @@
 import { structuredLaunchSlotIds } from '@/lib/agent-session/launch/structured-agent-session-launch-persistence'
-import type {
-  TabGroup,
-  TabGroupLayoutNode
-} from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { TabGroup, TabGroupLayoutNode } from '#shared/workspace-layout/tab-groups/tab-types'
 import {
   pickNextActiveTab,
   pushRecentTabId,
@@ -80,6 +77,23 @@ export function pruneClientTabGroupLayout(
   return first ?? second
 }
 
+/** The same group after its tabs took new ids, keeping order, active tab and history. */
+export function rekeyTabGroup(
+  group: TabGroup,
+  rekeyedTabIds: ReadonlyMap<string, string>
+): TabGroup {
+  if (rekeyedTabIds.size === 0) {
+    return group
+  }
+  const rekeyTabId = (tabId: string): string => rekeyedTabIds.get(tabId) ?? tabId
+  return {
+    ...group,
+    tabOrder: [...new Set(group.tabOrder.map(rekeyTabId))],
+    activeTabId: group.activeTabId ? rekeyTabId(group.activeTabId) : group.activeTabId,
+    recentTabIds: (group.recentTabIds ?? []).map(rekeyTabId)
+  }
+}
+
 type WorkingGroup = {
   group: TabGroup
   tabOrder: string[]
@@ -90,30 +104,10 @@ export function reconcileClientOwnedTabPlacement(
   input: ClientOwnedPlacementInput
 ): ClientOwnedPlacementResult {
   const layoutGroupIds = collectClientLayoutGroupIds(input.currentLayout)
-  const rekeyTabId = (tabId: string): string => input.rekeyedTabIds.get(tabId) ?? tabId
-  const dedupeOrder = (tabIds: readonly string[]): string[] => {
-    const seen = new Set<string>()
-    const next: string[] = []
-    for (const tabId of tabIds) {
-      if (!seen.has(tabId)) {
-        seen.add(tabId)
-        next.push(tabId)
-      }
-    }
-    return next
-  }
   const working = new Map<string, WorkingGroup>()
   const groupOrder: string[] = []
   for (const group of input.currentGroups) {
-    const rekeyed =
-      input.rekeyedTabIds.size === 0
-        ? group
-        : {
-            ...group,
-            tabOrder: dedupeOrder(group.tabOrder.map(rekeyTabId)),
-            activeTabId: group.activeTabId ? rekeyTabId(group.activeTabId) : group.activeTabId,
-            recentTabIds: (group.recentTabIds ?? []).map(rekeyTabId)
-          }
+    const rekeyed = rekeyTabGroup(group, input.rekeyedTabIds)
     const slots = structuredLaunchSlotIds(input.worktreeId, group.id)
     working.set(group.id, {
       group: rekeyed,

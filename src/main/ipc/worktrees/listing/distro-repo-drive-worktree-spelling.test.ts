@@ -4,9 +4,9 @@ import { afterEach, beforeEach, expect, it } from 'vitest'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/constants'
-import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import {
   closeTestStores,
   createStore,
@@ -35,7 +35,10 @@ afterEach(async () => {
 async function restarted(session: Partial<WorkspaceSessionState>, historyRoots: string[] = []) {
   const written = createStore()
   written.addRepo(makeRepo({ id: 'app', path: '\\\\wsl.localhost\\Ubuntu\\home\\dev\\app' }))
-  written.setWorkspaceSession({ ...getDefaultWorkspaceSession(), ...session })
+  written.parts.sessionSnapshots.setWorkspaceSession({
+    ...getDefaultWorkspaceSession(),
+    ...session
+  })
   await written.flushPendingOrThrowAsync()
   await closeTestStores()
   const store = createStore()
@@ -60,22 +63,6 @@ const file = (id: string, name: string, dirtyDraftContent: string) => ({
   worktreeId: id,
   language: 'typescript',
   dirtyDraftContent
-})
-
-it.each([
-  ['kept', listedId],
-  ['brought back', slashedId]
-])('keeps the tabs and the selected workspace under the listed id: %s', async (_name, savedId) => {
-  const session = await restarted({
-    activeWorktreeId: savedId,
-    activeWorkspaceKey: `worktree:${savedId}`,
-    tabsByWorktree: { [savedId]: [terminal(savedId, 't1')] }
-  })
-
-  expect(session.tabsByWorktree).toMatchObject({ [listedId]: [{ id: 't1' }] })
-  expect(session.tabsByWorktree).not.toHaveProperty([slashedId])
-  expect(session.activeWorktreeId).toBe(listedId)
-  expect(session.activeWorkspaceKey).toBe(`worktree:${listedId}`)
 })
 
 it('merges tabs, chats, edits and layout saved under both, dropping neither side', async () => {

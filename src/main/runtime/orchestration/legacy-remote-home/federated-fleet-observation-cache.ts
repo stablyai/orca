@@ -1,6 +1,7 @@
 // Execution-host verdicts for federated workers, read for bot and chat views that re-read on every
 // notice: each Dispatch's last answer is kept, so a read waits on its host only the first time, and
 // each paired server is asked one batch at a time however many views read at once.
+import type { FederatedFleetObservation } from '#shared/rpc-contract/orchestration/orchestration-rpc-results'
 import type { OrchestrationDb } from '../db/orchestration-db'
 import type { FederatedDispatchRow } from '../db/orchestration-records'
 import {
@@ -8,8 +9,7 @@ import {
   FLEET_HOST_TIMEOUT_MS,
   readFederatedFleetSnapshots,
   type FederatedFleetRuntime,
-  type FederatedFleetHostError,
-  type FederatedFleetObservation
+  type FederatedFleetHostError
 } from './federated-fleet-snapshot'
 
 /** How long an answer stands before the next read refreshes it in the background. */
@@ -305,7 +305,9 @@ export async function readCachedFederatedFleetSnapshots(args: {
   const { runtime, db } = args
   const rows =
     args.federatedRows ??
-    (args.dispatchIds.length > 0 ? db.listFederatedDispatchesByIds([...args.dispatchIds]) : [])
+    (args.dispatchIds.length > 0
+      ? db.federatedDispatches.listFederatedDispatchesByIds([...args.dispatchIds])
+      : [])
   if (rows.length === 0) {
     return null
   }

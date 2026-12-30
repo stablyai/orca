@@ -1,12 +1,13 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
-import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import type { RpcMethodShare } from '../../../../shared/bots/bot-share-rpc-methods'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
+import type { RpcMethodShare } from '#shared/bots/sharing/bot-share-rpc-methods'
+import { RELAYED_HOSTS_UNREADABLE } from '../../mobile-desktop-relay/relayed-access-refusal'
 import { denyRpcMethodForCaller, type RpcCallerScope } from '../callers/rpc-caller-scope'
 import type { RpcMethodPermission } from '../callers/rpc-method-permission'
 import type { RpcRequest } from '../core'
 import type { DeviceEntry } from './pairing/device-entry'
-import { PAIRED_DESKTOP_ONLY_HOST_SETTING_KEYS } from '../../../../shared/settings/host-owned-settings'
+import { PAIRED_DESKTOP_ONLY_HOST_SETTING_KEYS } from '#shared/settings/host-owned-settings'
 
 export type RuntimeClientRelayAdmission =
   | { kind: 'run-here' }
@@ -93,7 +94,18 @@ export async function admitRuntimeClientRelay(
     return forbidden('Change this setting from the Orca desktop app.')
   }
   // Last, after every cheap check: only this computer's own WSL hosts, never another server.
-  if (!(await input.isOwnWslHost(target.environmentId).catch(() => false))) {
+  let own: boolean
+  try {
+    own = await input.isOwnWslHost(target.environmentId)
+  } catch {
+    // Unread, not disowned: still refused, but the client may ask again.
+    return {
+      kind: 'refused',
+      code: 'remote_runtime_unavailable',
+      message: RELAYED_HOSTS_UNREADABLE
+    }
+  }
+  if (!own) {
     return forbidden('Only this computer’s own WSL hosts are relayed to paired clients')
   }
   return { kind: 'relay', environmentId: target.environmentId }

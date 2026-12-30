@@ -1,8 +1,8 @@
-import { deriveAccountQuotaDemand } from '../../../../shared/agent-accounts/next-account-in-order'
+import { deriveAccountQuotaDemand } from '#shared/agent-accounts/next-account-in-order'
 import type { PaneRestartWorker } from '../lifecycle/pane-restart-worker'
-import { awaitWithinDeadline } from '../../../../shared/concurrency/promise-timeout-fallback'
-import { cutCooldownResetAt } from '../../../../shared/settings/host-owned-settings'
-import { UNNAMED_LOGIN } from '../../../antigravity/agy-login-key'
+import { awaitWithinDeadline } from '#shared/concurrency/promise-timeout-fallback'
+import { cutCooldownResetAt } from '#shared/settings/host-owned-settings'
+import { UNNAMED_LOGIN } from '../../../antigravity/login/agy-login-key'
 import { automaticSwitchCutIdentity } from '../../../providers/accounts/automatic-account-switch'
 import { trackTerminalSwitchContinued } from '../../../telemetry/automatic-account-switch-telemetry'
 import { canActOnTerminalLimit, noteFreshOffHostLimit } from './terminal-usage-limit-cooldown'
@@ -19,17 +19,14 @@ import {
   type TerminalLimitSwitchOutcome,
   type TerminalUsageLimitDeps
 } from './terminal-usage-limit-detect'
-import {
-  maybeRememberTerminalOnward,
-  moveLimitedTerminalPane,
-  runTerminalSwitch,
-  type ActiveTerminalOnward,
-  type PendingTerminalOnward
-} from './terminal-usage-limit-onward'
+import { moveLimitedTerminalPane, runTerminalSwitch } from './terminal-usage-limit-onward'
+import type { ActiveTerminalOnward, PendingTerminalOnward } from './terminal-outcome-tracking'
 
 export type InFlightTerminalSwitch = {
   account: string | null
   group?: string
+  startedAt: number
+  excluded?: Set<string | null>
   spentHost: boolean
   promise: Promise<AutomaticAccountSwitchResult | undefined>
 }
@@ -98,17 +95,32 @@ async function joinOrRunTerminalSwitch(
     const inFlight = shared?.get(provider)
     if (inFlight) {
       const joined = await awaitWithinDeadline(inFlight.promise, deadline, deps.now)
-      if (
-        !joined.ok ||
-        (inFlight.account === host &&
-          joined.value !== undefined &&
-          (!('reasons' in joined.value) ||
-            (scopeOf(inFlight.group) === scopeOf(limit.group) &&
-              (spentHost || !inFlight.spentHost))))
-      ) {
-        return joined.ok ? { ...joined, switchedFrom: inFlight.account } : joined
+      if (!joined.ok) {
+        return joined
       }
-      continue
+      const { value } = joined
+      if (!value || inFlight.account !== host) {
+        continue
+      }
+      if ('reasons' in value) {
+        if (
+          scopeOf(inFlight.group) !== scopeOf(limit.group) ||
+          (!spentHost && inFlight.spentHost)
+        ) {
+          continue
+        }
+        const { excluded } = inFlight
+        const standing = adapter.standing
+        if (excluded?.size && standing) {
+          const mine = limit.refused?.length && standing(limit.refused, inFlight.startedAt)
+          if (!mine || !excluded.isSubsetOf(mine)) {
+            // Waiting for another message's exclusions doesn't consume our retry.
+            attempt--
+            continue
+          }
+        }
+      }
+      return { ...joined, switchedFrom: inFlight.account }
     }
     let active = isCurrent()
     if (!active) {
@@ -128,7 +140,11 @@ async function joinOrRunTerminalSwitch(
             ...legacy,
             adapter: onward
               ? adapter
-              : { ...adapter, switch: (req) => adapter.switch(req).then(stripOnward) },
+              : {
+                  ...adapter,
+                  switch: (req: Parameters<typeof adapter.switch>[0]) =>
+                    adapter.switch(req).then(stripOnward)
+                },
             onward: {
               originalId: args.originalId,
               originalCut: args.originalCut,
@@ -138,13 +154,15 @@ async function joinOrRunTerminalSwitch(
             onwardAccount: host!
           }
         : { ...legacy, onward: undefined, onwardAccount: undefined }
+    const excluded = limit.refused?.length ? adapter.standing?.(limit.refused, now) : undefined
     const promise = runTerminalSwitch({
       ...args,
       ...switchInput,
       hostLaunchHome: deps.hostLaunchHome,
       isCurrent: () => active && isCurrent()
     })
-    shared?.set(provider, { account: host, group: limit.group, spentHost, promise })
+    const { group } = limit
+    shared?.set(provider, { startedAt: now, account: host, group, spentHost, promise, excluded })
     const release = () => {
       if (shared?.get(provider)?.promise === promise) {
         shared.delete(provider)
@@ -175,7 +193,6 @@ export async function continueLimitedTerminal(
     deps: TerminalUsageLimitDeps
     now: number
     deadline: number
-    stateStartedAt: () => number
     canContinue: () => boolean
   }
 ): Promise<TerminalLimitSwitchOutcome> {
@@ -183,18 +200,13 @@ export async function continueLimitedTerminal(
     adapter,
     terminal,
     agy,
-    pane,
     paneKey,
-    row,
     account,
     limit,
     turnEndedAt,
     onward,
-    onwardAccount,
     now,
-    deadline,
     isCurrent,
-    canContinue,
     deps
   } = args
   const prediction = limit.cause === 'prediction-denied'
@@ -212,6 +224,10 @@ export async function continueLimitedTerminal(
       noteFreshOffHostLimit(adapter, account, limit, turnEndedAt, resetAt, deps.now()))
   recordOffHost()
   const originalCut = onward?.originalCut ?? terminalCut(turnEndedAt, limit)
+  if (!agy && !onward) {
+    const { refused = [], ...failure } = limit
+    originalCut.refused = [{ ...failure, id: account, turnEndedAt }, ...refused]
+  }
   const originalId = onward?.originalId ?? `terminal:${paneKey}`
   const root = automaticSwitchCutIdentity(originalId, originalCut)
   let requireRoot = !!onward
@@ -225,24 +241,13 @@ export async function continueLimitedTerminal(
     return accepted
   }
   const switched = await joinOrRunTerminalSwitch({
-    inFlightMap: args.inFlightMap,
-    paneKey,
-    pane,
-    row,
-    adapter,
-    limit,
-    turnEndedAt,
+    ...args,
     resetAt,
-    account,
     onward: onward ?? undefined,
-    onwardAccount,
     originalId,
     originalCut,
     recordOffHost,
-    ackFollow,
-    deps,
-    isCurrent,
-    deadline
+    ackFollow
   })
   if (!switched.ok || !isCurrent() || args.worker?.dispatchId !== args.dispatchId) {
     return UNMOVED
@@ -260,31 +265,24 @@ export async function continueLimitedTerminal(
   if (agy && !ackFollow()) {
     return UNMOVED
   }
+  const moved = switched.value && !('reasons' in switched.value) ? switched.value : undefined
+  const hop = moved?.hop ?? 0
   const outcome = await moveLimitedTerminalPane({
-    adapter,
-    pane,
-    account,
-    limit,
+    ...args,
     mover: deps.paneMover(),
-    worker: args.worker,
-    deps,
-    deadline,
-    isCurrent,
-    canContinue
-  })
-  maybeRememberTerminalOnward(
-    args.pendingOnwardByPane,
-    paneKey,
-    adapter.provider,
-    terminal,
-    pane.pty,
-    account,
     originalCut,
-    outcome,
-    deps.readHookRow(paneKey)?.stateStartedAt,
-    args.stateStartedAt(),
+    hop,
     originalId
-  )
-  trackTerminalSwitchContinued(adapter.provider, switched.value, outcome, deps.now() - turnEndedAt)
-  return outcome
+  })
+  if (moved || outcome.outcome === 'moved') {
+    trackTerminalSwitchContinued(
+      adapter.provider,
+      hop,
+      outcome.outcome === 'moved' && outcome.continued,
+      outcome.reason,
+      deps.now() - turnEndedAt
+    )
+  }
+  const { reason: _telemetry, ...result } = outcome
+  return result
 }

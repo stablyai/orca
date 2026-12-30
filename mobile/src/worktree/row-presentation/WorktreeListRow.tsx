@@ -31,7 +31,7 @@ import { isWorktreeActive } from '../workspace-list/workspace-row-filtering'
 import { getWorktreeMetaGlyphPresence } from './worktree-meta-glyph-presence'
 import { MobileBotHomeRow } from '../../bots/MobileBotHomeRow'
 import { MobileBotWorkerLine } from '../../bots/chat-tree/MobileBotChatRows'
-import { groupBotLineAgents } from '../../../../src/shared/bots/bot-sidebar-workspaces'
+import { groupBotLineAgents } from '../../../../src/shared/bots/sidebar/bot-sidebar-workspaces'
 import { chatPaneKey } from '../../../../src/shared/agent-session/view/chat-pane-address'
 import { BotLineAgentLogos } from './BotLineAgentLogos'
 import { BotLineAgentMore } from './BotLineAgentMore'
@@ -375,6 +375,8 @@ function WorktreeListRowComponent({
                   pressed && styles.lineageTogglePressed
                 ]}
                 hitSlop={LINEAGE_TOGGLE_HIT_SLOP}
+                accessibilityRole="button"
+                aria-expanded={!view.lineageCollapsed}
                 onPress={(event) => {
                   event.stopPropagation()
                   guardDragRelease(() => onToggleLineage({ row: item, view }))()

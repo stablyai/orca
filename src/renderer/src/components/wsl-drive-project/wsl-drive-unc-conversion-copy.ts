@@ -1,12 +1,12 @@
 /** Plain-language copy for why a UNC Windows-drive project can't be converted right now. */
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import { wslUncDrivePathToWindows } from '../../../../shared/file-access/wsl-paths'
-import type { WslWorktreeRepairBlockedRecord } from '../../../../shared/wsl-move/wsl-worktree-repair-types'
+import { wslUncDrivePathToWindows } from '#shared/file-access/wsl-paths'
+import type { WslWorktreeRepairBlockedRecord } from '#shared/wsl-move/wsl-worktree-repair-types'
 import type {
   WslDriveUncConversionBlocker,
   WslDriveUncConversionResult
-} from '../../../../shared/wsl-move/wsl-drive-unc-conversion-types'
+} from '#shared/wsl-move/wsl-drive-unc-conversion-types'
 import { wslDriveProjectBlockerMessage } from './wsl-drive-project-copy'
 
 export type WslDriveUncConversionProblem = Exclude<
@@ -39,6 +39,7 @@ export function wslDriveUncConversionRetryable(result: WslDriveUncConversionProb
       (blocker) =>
         blocker.kind === 'drive-mounts-unreadable' ||
         blocker.kind === 'windows-git-missing' ||
+        blocker.kind === 'worktree-links-unreadable' ||
         // Stale or unreadable worktree records are fixed from Windows, then retried.
         (blocker.kind === 'wsl-authored-worktrees' &&
           !!blocker.records?.length &&
@@ -203,6 +204,7 @@ function blockerMessage(
         'Orca is already converting a project. It finishes when Orca restarts.'
       )
     case 'windows-git-missing':
+    case 'worktree-links-unreadable':
       return wslDriveProjectBlockerMessage(blocker)
     case 'wsl-authored-worktrees':
       // No Repair here: worktree repair only takes a repo opened at its drive path, not a UNC one.

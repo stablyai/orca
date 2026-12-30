@@ -1,17 +1,17 @@
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import type { AgentSessionProviderHandleLink } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionProviderHandleLink } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type {
   AgentSessionAccountHome,
   AgentSessionLaunchedAccount,
   AgentSessionLaunchedAccountRoute
-} from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+} from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import {
   acquiredAgentSessionAccount,
   withAcquiredAgentSessionAccount,
   type ClaudeAccountRecipe
-} from '../../../../shared/agent-session/lifecycle/accounts/agent-session-acquired-account'
-import { agentSessionRunPlacement } from '../../../../shared/agent-session/lifecycle/agent-session-run-placement'
-import { isUnnamedAgyLogin } from '../../../antigravity/agy-login-key'
+} from '#shared/agent-session/lifecycle/accounts/agent-session-acquired-account'
+import { agentSessionRunPlacement } from '#shared/agent-session/lifecycle/agent-session-run-placement'
+import { isUnnamedAgyLogin } from '../../../antigravity/login/agy-login-key'
 import { proveAgentSessionOwner } from './agent-session-lease-transitions'
 
 /** Discriminated execution-account proof constructed below acquire from the winning connection. */

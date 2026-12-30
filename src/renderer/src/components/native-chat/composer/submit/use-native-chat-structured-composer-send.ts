@@ -4,20 +4,22 @@ import {
   nativeChatReplyCustody,
   restoreNativeChatReplyTarget,
   settleNativeChatReplySend
-} from '../reply/native-chat-reply-target'
+} from '@/store/native-chat/replies/native-chat-reply-target'
 import { addressNativeChatReply } from './native-chat-structured-composer-reply'
 import type { NativeChatPickerState } from '../pickers/use-native-chat-picker-state'
 import {
   hasNativeChatStagedFiles,
   hasRestoredNativeChatDraftPaths,
-  captureNativeChatStagedInput
-} from '../../drafts/native-chat-draft-attachment-staging'
+  captureNativeChatStagedInput,
+  forgetRemovedNativeChatStagedFiles
+} from '@/store/native-chat/drafts/native-chat-draft-attachment-staging'
 import { mayHoldAgentReferences } from '../../../../../../shared/orchestration/mailbox/orchestration-agent-reference'
 import {
   promptHasInteractionModeSkill,
   promptSkillRefs
 } from '../editor/native-chat-prompt-document'
-import { useCallback, useRef } from 'react'
+import { useCallback, useLayoutEffect, useRef, type RefObject } from 'react'
+import type { ImeDeferredSubmission } from '../editor/use-deferred-ime-clear'
 import { completeNativeChatStructuredUserAction } from './native-chat-structured-user-action'
 import { parseAgentSessionInteractionCommand } from '../../../../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
 import {
@@ -32,19 +34,20 @@ import {
 } from './native-chat-structured-composer-dispatch'
 import type { NativeChatComposerSendIntent } from './native-chat-composer-send-intent'
 import type { NativeChatStructuredComposerTransport } from './native-chat-structured-composer-transport'
-import type { NativeChatComposerImageAttachment } from '../../attachments/chips/native-chat-image-attachment'
+import type { NativeChatComposerImageAttachment } from '@/store/native-chat/attachments/native-chat-image-attachment'
 import { nativeChatAttachImagesAgainReason } from '../../attachments/chips/native-chat-image-reattach'
 import { translate } from '@/i18n/i18n'
 import {
   captureNativeChatComposerSubmission,
   subscribeToNativeChatComposerDraftAppend
-} from '../../drafts/native-chat-composer-draft-memory'
+} from '@/store/native-chat/drafts/native-chat-composer-draft-memory'
 import {
   finishNativeChatComposerSubmission,
   readNativeChatComposerDraft,
   updateNativeChatComposerDraft
-} from '../../drafts/native-chat-composer-draft-store'
-import { nativeChatComposerDraftLeftAfterSend } from '../../drafts/native-chat-composer-draft-comparison'
+} from '@/store/native-chat/drafts/native-chat-composer-draft-store'
+import { currentDraftScope } from '@/store/native-chat/drafts/native-chat-launch-draft-source'
+import { nativeChatComposerDraftLeftAfterSend } from '@/store/native-chat/drafts/native-chat-composer-draft-comparison'
 import {
   admitNativeChatPastedText,
   projectNativeChatPastedText
@@ -56,6 +59,7 @@ export type UseNativeChatStructuredComposerSendArgs = {
   imageAttachments: readonly NativeChatComposerImageAttachment[]
   structuredTransport?: NativeChatStructuredComposerTransport
   isComposing: () => boolean
+  composingSubmissionRef?: RefObject<ImeDeferredSubmission | null>
   /** The picker's reading of the text: a command, the chat's or the agent's, never carries a reply. */
   classifySend: NativeChatPickerState['classifySend']
   clearSkillOrigin: () => void
@@ -76,12 +80,17 @@ export function useNativeChatStructuredComposerSend({
   imageAttachments,
   structuredTransport,
   isComposing,
+  composingSubmissionRef,
   classifySend,
   clearSkillOrigin,
   setDraft,
   setCaret
 }: UseNativeChatStructuredComposerSendArgs): NativeChatStructuredComposerSend {
   const pendingModeScopeRef = useRef<string | null>(null)
+  const shownScopeRef = useRef(draftScopeKey)
+  useLayoutEffect(() => {
+    shownScopeRef.current = draftScopeKey
+  }, [draftScopeKey])
   return useCallback<NativeChatStructuredComposerSend>(
     async (text, attachments = imageAttachments, intent): Promise<boolean> => {
       // Picked commands must also wait for pending attachments to acquire paths.
@@ -179,7 +188,7 @@ export function useNativeChatStructuredComposerSend({
       )
       const stagedInput =
         !hostCommand &&
-        !structuredTransport.attachmentStagingScope &&
+        (!structuredTransport.attachmentStagingScope || structuredTransport.sessionPending) &&
         (hasNativeChatStagedFiles(draftScopeKey) ||
           (structuredTransport.runtimeEnvironmentId !== null &&
             hasRestoredNativeChatDraftPaths(draftScopeKey)))
@@ -223,8 +232,12 @@ export function useNativeChatStructuredComposerSend({
           return
         }
         updateNativeChatComposerDraft(draftScopeKey, { images: left.images }, 'immediate')
-        // A live composition owns the field, which keeps only what it composed once cleared.
-        const composing = isComposing()
+        // A live composition owns the field, which drops the sent text once it settles.
+        // Only for the shown draft: a send that finishes after a switch must not touch that record.
+        const composing = shownScopeRef.current === draftScopeKey && isComposing()
+        if (composing && composingSubmissionRef) {
+          composingSubmissionRef.current = { scopeKey: draftScopeKey, text: submitted.text }
+        }
         setDraft(composing ? '' : left.text)
         setCaret(composing ? 0 : left.text.length)
         clearSkillOrigin()
@@ -243,6 +256,10 @@ export function useNativeChatStructuredComposerSend({
           restoreNativeChatReplyTarget(draftScopeKey, reply, replyTakenAt)
         }
       }
+      const returnDraft = () => {
+        finishNativeChatComposerSubmission(draftScopeKey, submission, recoversDraft())
+        returnReply()
+      }
       const targetSelection = structuredTransport.harnessSwitch?.targetSelection
       if (interactionPrefix) {
         pendingModeScopeRef.current = draftScopeKey
@@ -254,6 +271,7 @@ export function useNativeChatStructuredComposerSend({
         promptSkillRefs(submission.draft?.document),
         {
           ...intent,
+          ...(structuredTransport.sessionPending ? { onLaunchAbandoned: returnDraft } : {}),
           ...(interactionPrefix ? { interactionModeCommand: interactionPrefix.token } : {}),
           ...(targetSelection ? { targetSelection } : {}),
           ...(stagedInput && {
@@ -264,15 +282,14 @@ export function useNativeChatStructuredComposerSend({
           // Read if the message comes back: only a reply this send took, still undecided since, returns.
           ...(reply ? { replyCustody: () => replyTakenAt ?? null } : {})
         },
-        consume
+        structuredTransport.keepDraftUntilAccepted ? undefined : consume
       )
         .then(({ accepted, error, refusedWhile, revealsTranscript }) => {
           if (!hostCommand || isCurrent()) {
             structuredTransport.onError(error, refusedWhile ? { refusedWhile } : undefined)
           }
           if (!accepted) {
-            finishNativeChatComposerSubmission(draftScopeKey, submission, recoversDraft())
-            returnReply()
+            returnDraft()
             return false
           }
           transferred = true
@@ -282,11 +299,11 @@ export function useNativeChatStructuredComposerSend({
             revealsTranscript && (!hostCommand || isCurrent()) ? revealAdmitted : undefined
           )
           consume()
+          forgetRemovedNativeChatStagedFiles(currentDraftScope(draftScopeKey))
           return true
         })
         .catch((error) => {
-          finishNativeChatComposerSubmission(draftScopeKey, submission, recoversDraft())
-          returnReply()
+          returnDraft()
           if (hostCommand && !isCurrent()) {
             return false
           }
@@ -311,6 +328,7 @@ export function useNativeChatStructuredComposerSend({
       draftScopeKey,
       imageAttachments,
       isComposing,
+      composingSubmissionRef,
       setCaret,
       setDraft,
       structuredTransport

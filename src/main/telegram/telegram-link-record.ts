@@ -6,11 +6,11 @@ import {
   type Bot,
   type BotMember,
   type BotTelegramLink
-} from '../../shared/bot-types'
+} from '#shared/bot-types'
 import {
   BOT_TELEGRAM_LINK_LIMIT,
   type ConnectorTelegramBotStatus
-} from '../../shared/connector-bot-telegram-contract'
+} from '#shared/connector-bot-telegram-contract'
 import type { TelegramBotCredential } from './telegram-credential-store'
 import type { TelegramHostService } from './telegram-host-service'
 import type { TelegramPollerDiagnosticsSnapshot } from './telegram-poller'
@@ -134,24 +134,38 @@ export function telegramUnlinkEdit(saved: Bot, telegramBotId: string): Partial<B
   }
 }
 
-/** The credential first, then the record. A record write that fails or has no room takes back a
- *  credential this pairing added, so neither is ever left without the other; then a replaced link's
+const commitTurns = new Map<string, Promise<unknown>>()
+
+/** One at a time for a Telegram bot, so none takes another's unsaved credential for the earlier one. */
+export function commitTelegramLink(
+  ...args: Parameters<typeof commitInTurn>
+): ReturnType<typeof commitInTurn> {
+  const { telegramBotId } = args[2]
+  const run = () => commitInTurn(...args)
+  const turn = (commitTurns.get(telegramBotId) ?? Promise.resolve()).then(run, run)
+  commitTurns.set(telegramBotId, turn)
+  return turn
+}
+
+/** The credential first, then the record. A record write that fails or has no room puts back
+ *  the credential there was, or none, so neither is ever left without the other; then a replaced link's
  *  own credential goes. Null when the record had no room. */
-export async function commitTelegramLink(
+async function commitInTurn(
   host: Pick<TelegramHostService, 'attachBot' | 'detachBot' | 'getCredential'>,
   updateBot: UpdateBotFn,
   cred: TelegramBotCredential,
   replace: string | undefined
 ): Promise<{ status: ConnectorTelegramBotStatus; hadLink: boolean } | null> {
-  const added = !host.getCredential(cred.telegramBotId)
+  const previous = host.getCredential(cred.telegramBotId)
   const status = await host.attachBot(cred)
   let saved = false
   let hadLink = false
   try {
     ;({ saved, hadLink } = await saveTelegramLink(updateBot, cred, replace))
   } finally {
-    if (!saved && added) {
-      await host.detachBot(cred.telegramBotId).catch(() => undefined)
+    if (!saved) {
+      const undone = previous ? host.attachBot(previous) : host.detachBot(cred.telegramBotId)
+      await undone.catch(() => undefined)
     }
   }
   if (!saved) {
@@ -178,7 +192,6 @@ export function toTelegramBotStatus(
     canReadAllGroupMessages: c.canReadAllGroupMessages,
     canJoinGroups: c.canJoinGroups,
     hasTopicsEnabled: c.hasTopicsEnabled,
-    pollState: d?.pollState ?? 'disconnected',
-    lastError: d?.lastError
+    pollState: d?.pollState ?? 'disconnected'
   }
 }

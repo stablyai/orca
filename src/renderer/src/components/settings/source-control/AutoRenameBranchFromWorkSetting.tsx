@@ -1,16 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ChevronDown } from 'lucide-react'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import type {
   SourceControlAiSettingsPatch,
   SourceControlAiSettings
-} from '../../../../../shared/source-control/ai/settings/source-control-ai-settings-types'
-import { buildBranchNamePrompt } from '../../../../../shared/source-control/ai/naming/branch-name-from-work'
-import { normalizeSourceControlAiSettings } from '../../../../../shared/source-control/ai/settings/source-control-ai-settings'
+} from '#shared/source-control/ai/settings/source-control-ai-settings-types'
+import { buildBranchNamePrompt } from '#shared/source-control/ai/naming/branch-name-from-work'
+import { normalizeSourceControlAiSettings } from '#shared/source-control/ai/settings/source-control-ai-settings'
 import {
   resolveSourceControlActionCommandTemplate,
   setSourceControlActionDefault
-} from '../../../../../shared/source-control/ai/recipes/source-control-ai-actions'
+} from '#shared/source-control/ai/recipes/source-control-ai-actions'
 import { cn } from '@/lib/class-names'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Button } from '../../ui/button'
@@ -78,17 +78,21 @@ export function AutoRenameBranchFromWorkSetting({
     config.actions,
     'branchName'
   )
-  const [branchNameTemplateDraft, setBranchNameTemplateDraft] = useState(
-    persistedBranchNameTemplate
-  )
+  // Null while untouched, so the field shows whatever is saved.
+  const [editedBranchNameTemplate, setEditedBranchNameTemplate] = useState<string | null>(null)
   const [isSavingPrompt, setIsSavingPrompt] = useState(false)
+  // During a save, the old value typed back is still an edit.
+  if (!isSavingPrompt && editedBranchNameTemplate === persistedBranchNameTemplate) {
+    setEditedBranchNameTemplate(null)
+  }
+  const branchNameTemplateDraft = editedBranchNameTemplate ?? persistedBranchNameTemplate
   const branchNamePromptDirty = branchNameTemplateDraft !== persistedBranchNameTemplate
 
   // Settings owns discard confirmation; keep the draft here for row-specific save/discard controls.
   const [seenDiscardSignal, setSeenDiscardSignal] = useState(branchPromptDiscardSignal)
   if (seenDiscardSignal !== branchPromptDiscardSignal) {
     setSeenDiscardSignal(branchPromptDiscardSignal)
-    setBranchNameTemplateDraft(persistedBranchNameTemplate)
+    setEditedBranchNameTemplate(null)
   }
 
   useEffect(() => {
@@ -122,7 +126,7 @@ export function AutoRenameBranchFromWorkSetting({
   }
 
   const onDiscardPrompt = (): void => {
-    setBranchNameTemplateDraft(persistedBranchNameTemplate)
+    setEditedBranchNameTemplate(null)
   }
 
   return (
@@ -221,7 +225,7 @@ export function AutoRenameBranchFromWorkSetting({
                 id="git-auto-rename-branch-name-template"
                 rows={4}
                 value={branchNameTemplateDraft}
-                onChange={(event) => setBranchNameTemplateDraft(event.target.value)}
+                onChange={(event) => setEditedBranchNameTemplate(event.target.value)}
                 placeholder={t(
                   'auto.components.settings.AutoRenameBranchFromWorkSetting.c71770c455',
                   '{basePrompt}'
@@ -235,7 +239,7 @@ export function AutoRenameBranchFromWorkSetting({
                     branchNameTemplateDraft.endsWith('\n') || branchNameTemplateDraft.length === 0
                       ? ''
                       : ' '
-                  setBranchNameTemplateDraft(`${branchNameTemplateDraft}${separator}{${variable}}`)
+                  setEditedBranchNameTemplate(`${branchNameTemplateDraft}${separator}{${variable}}`)
                 }}
               />
               <div className="flex items-center justify-between gap-3">

@@ -1,8 +1,14 @@
 import type { AgentWorkingMode } from '../../../../src/shared/agent-status/contracts/agent-status-types'
 import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
-import type { RuntimeWorktreeAgentRow } from '../../../../src/shared/worktree/catalog/runtime-worktree-contracts'
+import type { MobileRelayHost } from '../../../../src/shared/remote-runtime/relay/mobile-relay-hosts-contract'
+import type {
+  RuntimeWorktreeAgentRow,
+  RuntimeWorktreePsSummary
+} from '../../../../src/shared/worktree/catalog/runtime-worktree-contracts'
 import type { WorkspaceLineage } from '../../../../src/shared/worktree/lineage-types'
 import { translate, type Translate } from '../../i18n/mobile-i18n'
+import { withoutEmptyChatRows } from '../row-presentation/worktree-host-row-identity'
+import type { MobileLineageStores } from '../agent-lineage/mobile-workspace-lineage'
 import type { Worktree } from '../workspace-list/workspace-list-types'
 import type { WorktreeCatalogSnapshot } from './worktree-catalog-snapshot-client'
 
@@ -16,10 +22,12 @@ export type HomeWorktreeSummary = {
   hasHostSidebarActivity?: boolean
   unread?: boolean
   isArchived?: boolean
+  idleCompanion?: true
   isActive?: boolean
   lastOutputAt?: number
   sidebarStatus?: string
   workingMode?: AgentWorkingMode
+  linkedPR?: RuntimeWorktreePsSummary['linkedPR']
   agents?: RuntimeWorktreeAgentRow[]
 }
 
@@ -30,13 +38,21 @@ export type HomeAgentEntry = Readonly<{
   repo: string
   branch: string
   agent: RuntimeWorktreeAgentRow
+  /** The workspace's pull request; absent on a bot's chat, and when the host names none. */
+  pullRequest?: Readonly<{ number: number; state: string }>
   /** Set when the agent is a bot's chat in its home: the row names and pictures the bot. */
   bot?: HomeAgentBot
   /** Set when the agent runs on a host the desktop relays to (its WSL host or a paired server), not on the desktop. */
   executionHost?: Readonly<{ id: ExecutionHostId; label: string }>
 }>
 
-export type HomeAgentBot = Readonly<{ id: string; name: string; avatar: string | null }>
+export type HomeAgentBot = Readonly<{
+  id: string
+  name: string
+  avatar: string | null
+  /** Its Home Chat; null until the bot has one. */
+  chatSessionId: string | null
+}>
 
 export type HostWorktreeInfo = {
   hostId: string
@@ -46,8 +62,16 @@ export type HostWorktreeInfo = {
   agents?: readonly HomeAgentEntry[]
   /** This connection's rows and folder records from its latest list read, for its bots' workers. */
   rows?: readonly Worktree[]
+  deletesSeen?: number
   botHomeWorktreeIds?: readonly string[]
-  wslWorkspaces?: readonly { hostId: ExecutionHostId; rows: readonly Worktree[] }[]
+  lineageStores?: MobileLineageStores
+  wslWorkspaces?: readonly {
+    hostId: MobileRelayHost['hostId']
+    deletesSeen?: number
+    rows: readonly Worktree[]
+  }[]
+  /** The hosts listed here through it whose threads it passes changes on to. */
+  threadHosts?: readonly NonNullable<HomeAgentEntry['executionHost']>[]
   workspaceLineage?: Readonly<Record<string, WorkspaceLineage>>
   /** This connection's unread rows, by worktree id. */
   unreadWorktreeIds?: readonly string[]
@@ -60,12 +84,20 @@ export type HostWorktreeInfo = {
   staleCounts?: boolean
   // Epoch ms of the last proven counts.
   countsProvenAt?: number
+  catalogRuntimeId?: string
 }
 
 type AgentWorkspace = Pick<
   HomeWorktreeSummary,
-  'worktreeId' | 'displayName' | 'repo' | 'branch' | 'agents'
+  'worktreeId' | 'displayName' | 'repo' | 'branch' | 'linkedPR' | 'agents'
 >
+
+// Only what a row draws: check results change far more often and would redraw it.
+function rowPullRequest({ linkedPR }: AgentWorkspace): HomeAgentEntry['pullRequest'] {
+  return typeof linkedPR?.number === 'number' && typeof linkedPR.state === 'string'
+    ? { number: linkedPR.number, state: linkedPR.state }
+    : undefined
+}
 
 export function appendHomeAgentEntries(
   entries: HomeAgentEntry[],
@@ -76,6 +108,7 @@ export function appendHomeAgentEntries(
   if (!Array.isArray(agents)) {
     return
   }
+  const pullRequest = bot ? undefined : rowPullRequest(worktree)
   for (let i = 0; i < agents.length; i++) {
     if (!(i in agents)) {
       continue
@@ -87,6 +120,7 @@ export function appendHomeAgentEntries(
       repo: worktree.repo,
       branch: worktree.branch,
       agent,
+      ...(pullRequest ? { pullRequest } : {}),
       ...(bot ? { bot } : {})
     })
   }
@@ -109,6 +143,7 @@ export type HomeWorktreeRead = {
     | {
         totalWorktrees: number
         activeCount: number
+        deletesSeen?: number
         agents: readonly HomeAgentEntry[]
         unreadWorktreeIds?: readonly string[]
         botHomeWorktreeIds?: readonly string[]
@@ -150,7 +185,8 @@ export function homeWorktreeInfo(
     ...(live && data.unreadWorktreeIds ? { unreadWorktreeIds: data.unreadWorktreeIds } : {}),
     ...(live && data.catalog
       ? {
-          rows: data.catalog.worktrees,
+          rows: failed ? withoutEmptyChatRows(data.catalog.worktrees) : data.catalog.worktrees,
+          deletesSeen: data.deletesSeen,
           botHomeWorktreeIds: data.botHomeWorktreeIds
         }
       : {}),
@@ -158,6 +194,7 @@ export function homeWorktreeInfo(
       ? { workspaceLineage: data.folderRecords.records }
       : {}),
     ...(failed ? { catalogUnavailable: true, staleCounts: true } : {}),
+    ...(data.catalog?.runtimeId ? { catalogRuntimeId: data.catalog.runtimeId } : {}),
     countsProvenAt: read.dataUpdatedAt
   }
 }
@@ -167,7 +204,12 @@ export function listedWorkspaces(info: HostWorktreeInfo): Worktree[] {
   const botHomes = new Set(info.botHomeWorktreeIds)
   const listed: Worktree[] = []
   for (const row of info.rows ?? []) {
-    if (row.isArchived === true || row.botHome === true || botHomes.has(row.worktreeId)) {
+    if (
+      row.isArchived === true ||
+      row.idleCompanion ||
+      row.botHome === true ||
+      botHomes.has(row.worktreeId)
+    ) {
       continue
     }
     // Home accepts sparse catalog rows. The list searches and renders these fields as strings.

@@ -2,18 +2,18 @@ import {
   getRepoExecutionHostId,
   normalizeExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/folder-workspace-types'
-import type { ProjectHostSetup } from '../../../../../shared/project/project-types'
-import type { Repo } from '../../../../../shared/repository/repo-types'
+} from '#shared/execution-host/execution-host'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import type { ProjectHostSetup } from '#shared/project/project-types'
+import type { Repo } from '#shared/repository/repo-types'
 import {
   getActiveSidebarWorkspaceId,
   parseWorkspaceKey
-} from '../../../../../shared/workspace/identity/workspace-scope'
-import type { WorkspaceSource } from '../../../../../shared/workspace/creation/workspace-source'
-import { isRepoHiddenFromProjects } from '../../../../../shared/project/catalog/hidden-projects'
-import { getRepoIdFromWorktreeId } from '../../../../../shared/worktree/id'
-import { getHeaderCreateWorkspaceTarget } from '@/components/sidebar/worktree-list/rows/header-create-workspace-target'
+} from '#shared/workspace/identity/workspace-scope'
+import type { WorkspaceSource } from '#shared/workspace/creation/workspace-source'
+import { isRepoHiddenFromProjects } from '#shared/project/catalog/hidden-projects'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
+import { getHeaderCreateWorkspaceTarget } from '@/lib/workspace/creation/header-create-workspace-target'
 import {
   currentWindowBotClaims,
   currentWindowProjectClaim,
@@ -30,6 +30,8 @@ export type ScopedWindowComposerModalData = {
     typeof getHeaderCreateWorkspaceTarget
   >['initialWorkspaceTarget']
   lockProject?: boolean
+  startsWorkspace?: boolean
+  reopenAnyDraft?: boolean
   telemetrySource: WorkspaceSource
 }
 
@@ -60,25 +62,34 @@ export function buildProjectWindowComposerModalData(
   }
   const repo = findProjectWindowRepo(state.repos, claim)
   if (!repo) {
-    return { initialRepoId: claim.repoId, lockProject: true, telemetrySource }
+    return {
+      initialRepoId: claim.repoId,
+      lockProject: true,
+      startsWorkspace: true,
+      reopenAnyDraft: true,
+      telemetrySource
+    }
   }
   return {
     initialRepoId: repo.id,
     ...getHeaderCreateWorkspaceTarget(repo, state.repos, state.projectHostSetups),
     lockProject: true,
+    startsWorkspace: true,
+    reopenAnyDraft: true,
     telemetrySource
   }
 }
 
 export function openProjectWindowCreateComposer(
-  telemetrySource: WorkspaceSource = 'sidebar'
+  telemetrySource: WorkspaceSource = 'sidebar',
+  restoreBrowserFocus = false
 ): boolean {
   const state = useAppStore.getState()
   const data = buildProjectWindowComposerModalData(state, telemetrySource)
   if (!data) {
     return false
   }
-  state.openModal('new-workspace-composer', data)
+  state.openModal('new-workspace-composer', { ...data, restoreBrowserFocus })
   return true
 }
 
@@ -139,7 +150,12 @@ export function buildWorkspaceWindowComposerModalData(
           (!candidate.hostId || getRepoExecutionHostId(entry) === candidate.hostId)
       )
       if (folder?.projectGroupId) {
-        return { initialProjectGroupId: folder.projectGroupId, telemetrySource }
+        return {
+          initialProjectGroupId: folder.projectGroupId,
+          startsWorkspace: true,
+          reopenAnyDraft: true,
+          telemetrySource
+        }
       }
       continue
     }
@@ -155,21 +171,24 @@ export function buildWorkspaceWindowComposerModalData(
       return {
         initialRepoId: repo.id,
         ...getHeaderCreateWorkspaceTarget(repo, state.repos, state.projectHostSetups),
+        startsWorkspace: true,
+        reopenAnyDraft: true,
         telemetrySource
       }
     }
   }
-  return { telemetrySource }
+  return { startsWorkspace: true, reopenAnyDraft: true, telemetrySource }
 }
 
 export function openWorkspaceWindowCreateComposer(
-  telemetrySource: WorkspaceSource = 'sidebar'
+  telemetrySource: WorkspaceSource = 'sidebar',
+  restoreBrowserFocus = false
 ): boolean {
   const state = useAppStore.getState()
   const data = buildWorkspaceWindowComposerModalData(state, telemetrySource)
   if (!data) {
     return false
   }
-  state.openModal('new-workspace-composer', data)
+  state.openModal('new-workspace-composer', { ...data, restoreBrowserFocus })
   return true
 }

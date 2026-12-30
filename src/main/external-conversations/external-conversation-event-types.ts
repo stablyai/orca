@@ -1,18 +1,18 @@
-import type { AgentJournalCursor } from '../../shared/agent-session/journal/agent-session-journal-identity'
-import type { AgentJournalRenderItem } from '../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { AgentPaneChange } from '../agent-hooks/observations/agent-transition-detector'
-import type { PendingPrompt } from '../../shared/agent-status/contracts/agent-pending-prompt'
-import type { AgentStatusIpcPayload } from '../../shared/agent-status/contracts/agent-status-ipc-payload'
-import type { AgentTurnOutcome } from '../../shared/agent-status/lifecycle/agent-turn-outcome'
+import type { PendingPrompt } from '#shared/agent-status/contracts/agent-pending-prompt'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
+import type { AgentTurnOutcome } from '#shared/agent-status/lifecycle/agent-turn-outcome'
 import type {
   ConnectorActsFor,
   ConnectorEvent,
   ConnectorFailure,
   ConnectorPrompt,
   ConnectorTurnOrigin
-} from '../../shared/connectors/connector-cloud-contract'
-import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
-import type { ConnectorWorkLink } from '../../shared/connector-work-link-contract'
+} from '#shared/connectors/connector-cloud-contract'
+import type { ExternalConversationLink } from '#shared/connectors/external-conversation-link'
+import type { ConnectorWorkLink } from '#shared/connector-work-link-contract'
 import type { StructuredAgentSessionPromptStanding } from '../native-chat/agent-session-wire/observations/structured-agent-session-prompt-standing'
 import type { PendingPromptsRead } from './external-conversation-answered-prompts'
 import type { ChatNews } from './external-conversation-chat'
@@ -32,7 +32,7 @@ export type ConversationEvent =
       actsFor?: ConnectorActsFor
     })
   // The linked chat was deleted, so its thread is free.
-  | (ConversationPane & { kind: 'unlinked' })
+  | (ConversationPane & { kind: 'unlinked'; account?: string })
   // answered: the agent worked past this prompt, so someone answered it in Orca.
   // closed: closed without a button answer (typed message, Skip, /clear, or superseded).
   | (ConversationPane & {

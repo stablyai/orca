@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import { translate } from '@/i18n/i18n'
 import { isIntentionalAppRestartInProgress } from '@/app-shell/updates/updater-beforeunload'
-import type { ConfirmationDialogOptions } from '../dismiss/confirmation/confirmation-dialog-context'
+import type { ConfirmationDialogOptions } from '@/lib/confirmation/confirmation-dialog-context'
 import { registerWindowCloseGuard } from '../../app-shell/shutdown/window-close-request-coordinator'
 
 // The close request is already acknowledged when guards run; a hung ask would block quitting.
@@ -37,7 +37,9 @@ export async function confirmQuitDuringWslMove(
       'A project is moving to its WSL host. Quit anyway? The move will be undone at next launch.'
     ),
     confirmLabel: translate('sidebar.wslMoved.quitDuringMoveConfirm', 'Quit anyway'),
-    confirmVariant: 'destructive'
+    confirmVariant: 'destructive',
+    // Native quit can fire while a menu or status-bar popover stays open underneath.
+    aboveMenus: true
   })
 }
 

@@ -1,7 +1,7 @@
 // The `@` list's bot rows, as the desktop's: a bot with "Chats ›", and one level down "‹ Bot" over its chats.
 import { Pressable, Text, View } from 'react-native'
 import { ChevronLeft, ChevronRight, RotateCcw, Server } from 'lucide-react-native'
-import { deriveBotMentionHostBadge } from '../../../../../../src/shared/bots/bot-mention-targets'
+import { deriveBotMentionHostBadge } from '../../../../../../src/shared/bots/chats/bot-mention-targets'
 import { MobileBotAvatar } from '../../../../bots/avatars/MobileBotAvatar'
 import { ChatBadgedIcon } from '../../../../bots/chat-tree/MobileBotChatLeading'
 import { useTimeAgo } from '../../../../hooks/use-time-ago'

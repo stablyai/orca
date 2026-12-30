@@ -1,13 +1,15 @@
 import type React from 'react'
 import { useState } from 'react'
 import { ChevronDown } from 'lucide-react'
-import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import {
   normalizeProxyBypassRules,
   normalizeProxyUrl,
   PROXY_URL_FAILURE_COPY,
   type ProxyUrlFailureCode
-} from '../../../../../../shared/network/network-proxy'
+} from '#shared/network/network-proxy'
+import { useSaveBeforeWindowClose } from '@/app-shell/shutdown/use-save-before-window-close'
+import { useSaveOnClose } from '@/app-shell/shutdown/use-save-on-close'
 import { cn } from '@/lib/class-names'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Button } from '../../../ui/button'
@@ -145,7 +147,7 @@ export function updateHttpProxyBypassRulesDraftState(
 
 type AdvancedNetworkSettingsSectionProps = {
   settings: GlobalSettings
-  updateSettings: (updates: Partial<GlobalSettings>) => void
+  updateSettings: (updates: Partial<GlobalSettings>) => void | Promise<void>
 }
 
 export function AdvancedNetworkSettingsSection({
@@ -200,7 +202,7 @@ export function AdvancedNetworkSettingsSection({
     )
   }
 
-  const commitHttpProxyUrl = (): void => {
+  const commitHttpProxyUrl = async (): Promise<void> => {
     const normalized = normalizeProxyUrl(httpProxyUrlDraft)
     if (!normalized.ok) {
       setHttpProxyUrlDraftState((current) =>
@@ -212,19 +214,29 @@ export function AdvancedNetworkSettingsSection({
       updateHttpProxyUrlDraftState(current, settings.httpProxyUrl, normalized.value)
     )
     if (normalized.value !== (settings.httpProxyUrl ?? '')) {
-      updateSettings({ httpProxyUrl: normalized.value })
+      await updateSettings({ httpProxyUrl: normalized.value })
     }
   }
 
-  const commitHttpProxyBypassRules = (): void => {
+  const commitHttpProxyBypassRules = async (): Promise<void> => {
     const normalized = normalizeProxyBypassRules(httpProxyBypassRulesDraft)
     setHttpProxyBypassRulesDraftState((current) =>
       updateHttpProxyBypassRulesDraftState(current, settings.httpProxyBypassRules, normalized)
     )
     if (normalized !== (settings.httpProxyBypassRules ?? '')) {
-      updateSettings({ httpProxyBypassRules: normalized })
+      await updateSettings({ httpProxyBypassRules: normalized })
     }
   }
+
+  const saveUrl = httpProxyUrlDraft === (settings.httpProxyUrl ?? '') ? null : commitHttpProxyUrl
+  useSaveOnClose(saveUrl)
+  useSaveBeforeWindowClose(httpProxyUrlDraft, async () => saveUrl?.())
+  const saveBypassRules =
+    httpProxyBypassRulesDraft === (settings.httpProxyBypassRules ?? '')
+      ? null
+      : commitHttpProxyBypassRules
+  useSaveOnClose(saveBypassRules)
+  useSaveBeforeWindowClose(httpProxyBypassRulesDraft, async () => saveBypassRules?.())
 
   return (
     <SearchableSetting
@@ -287,7 +299,7 @@ export function AdvancedNetworkSettingsSection({
                 onChange={(e) => {
                   updateHttpProxyUrlDraft(e.target.value)
                 }}
-                onBlur={commitHttpProxyUrl}
+                onBlur={() => void commitHttpProxyUrl()}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') {
                     e.currentTarget.blur()
@@ -329,7 +341,7 @@ export function AdvancedNetworkSettingsSection({
                 id="settings-http-proxy-bypass-rules"
                 value={httpProxyBypassRulesDraft}
                 onChange={(e) => updateHttpProxyBypassRulesDraft(e.target.value)}
-                onBlur={commitHttpProxyBypassRules}
+                onBlur={() => void commitHttpProxyBypassRules()}
                 placeholder={t(
                   'auto.components.settings.AdvancedNetworkSettingsSection.3e431564b5',
                   'localhost, 127.0.0.1, *.internal'

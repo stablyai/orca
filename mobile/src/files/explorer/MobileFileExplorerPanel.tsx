@@ -16,6 +16,10 @@ import { useWorkspaceRouteHandoff } from '../../navigation/workspace-route-hando
 import { useHostQueries, useHostQuery } from '../../query/host-query'
 import { hostQueryKey, hostScopeKey } from '../../query/host-query-key'
 import { hostScreenState } from '../../query/host-query-screen-state'
+import {
+  useHostScreenConnection,
+  useHostConnectionInputs
+} from '../../transport/connection/client-context-connection-metrics'
 import { useForceReconnect } from '../../transport/connection/host-client-hooks'
 import { HostRouteNoticeBanner } from '../../components/host-connection/HostRouteNoticeBanner'
 import { useWorkspaceClient } from '../../worktree/execution-hosts/use-workspace-client'
@@ -63,8 +67,6 @@ import { useThemedStyles } from '../../theme/themed-styles'
 const ROOT = { relativePath: '' }
 // The most the host's search returns, best first.
 const SEARCH_RESULT_LIMIT = 32
-// As long as the host keeps its own file list, so files an agent just made turn up.
-const SEARCH_MAX_AGE_MS = 30_000
 const NO_FOLDERS: ReadonlySet<string> = new Set()
 
 export function MobileFileExplorerPanel(props: {
@@ -83,8 +85,9 @@ export function MobileFileExplorerPanel(props: {
   const { hostId, worktreeId, name, embedded, headerless, onRequestClose, scrollProps } = props
   const router = useWorkspaceRouteHandoff()
   const executionHost = useWorkspaceExecutionHost()
-  const { client, state: connState } = useWorkspaceClient(hostId)
+  const { client, state: connState, pairedHostState } = useWorkspaceClient(hostId)
   const forceReconnect = useForceReconnect()
+  const connectionInputs = useHostConnectionInputs(hostId)
   const queryClient = useQueryClient()
   const scope = JSON.stringify([hostId, executionHost, worktreeId])
   const exec = executionHost ?? 'local'
@@ -108,12 +111,8 @@ export function MobileFileExplorerPanel(props: {
   const host = { hostId, client }
   const rootQuery = useHostQuery(fileDirectoryQuery, host, target, ROOT)
   const rootRead = rootQuery.data
-  const legacyListTruncated = rootRead?.kind === 'legacy' && rootRead.truncated
-  // A legacy root already holds every folder.
-  const folders = useMemo(
-    () => (rootRead?.kind === 'directory' ? shownFolders(expanded) : []),
-    [expanded, rootRead?.kind]
-  )
+  const rootListed = rootRead !== undefined
+  const folders = useMemo(() => (rootListed ? shownFolders(expanded) : []), [expanded, rootListed])
   const folderReads = useHostQueries(fileDirectoryQuery, host, target, folders, pickFolderReads)
 
   const refreshDirectory = useCallback(
@@ -153,10 +152,7 @@ export function MobileFileExplorerPanel(props: {
 
   const directoryCache = useMemo(
     () =>
-      recomputeOn([listingsVersion], (): DirectoryCache => {
-        if (rootRead?.kind === 'legacy') {
-          return rootRead.cache
-        }
+      recomputeOn([listingsVersion, rootRead], (): DirectoryCache => {
         // Closed folders and earlier visits stay in the cache, so reopening one shows its rows at once.
         const cached = queryClient.getQueriesData<DirectoryRead>({ queryKey: listingsKey })
         const withOpenedLinks = (relativePath: string, state: DirectoryState): DirectoryState => {
@@ -171,7 +167,7 @@ export function MobileFileExplorerPanel(props: {
         return Object.fromEntries([
           ...cached.flatMap(([key, data]): [string, DirectoryState][] => {
             const relativePath = folderPathOf(key)
-            return relativePath !== undefined && data?.kind === 'directory'
+            return relativePath !== undefined && data
               ? [[relativePath, withOpenedLinks(relativePath, directoryState(data))]]
               : []
           }),
@@ -181,7 +177,7 @@ export function MobileFileExplorerPanel(props: {
           ])
         ])
       }),
-    // listingsVersion marks cache writes that getQueriesData reads but nothing here observes.
+    // listingsVersion and rootRead mark cache writes that getQueriesData reads but nothing here observes.
     [
       connState,
       folderReads,
@@ -196,16 +192,13 @@ export function MobileFileExplorerPanel(props: {
   )
 
   const search = useMobileNativeChatFileSearch({
-    // An older host's root read already holds its whole file list, which the listed matches search.
-    client: rootRead?.kind === 'legacy' ? null : client,
+    client,
     worktreeId,
-    limit: SEARCH_RESULT_LIMIT,
-    maxAgeMs: SEARCH_MAX_AGE_MS
+    limit: SEARCH_RESULT_LIMIT
   })
   const searchesContents = useRouteCapability(MOBILE_FILE_CONTENT_SEARCH_RUNTIME_CAPABILITY)
   const explorerRows = useMobileFileExplorerRows({
     scope,
-    legacyListTruncated,
     directoryCache,
     expanded,
     setExpanded,
@@ -220,7 +213,7 @@ export function MobileFileExplorerPanel(props: {
   const decorate = useMobileFileExplorerDecorations({
     host,
     target,
-    enabled: rootRead?.kind === 'directory',
+    enabled: rootListed,
     directoryCache,
     rows
   })
@@ -274,7 +267,7 @@ export function MobileFileExplorerPanel(props: {
     client,
     scope,
     target,
-    pagedListing: rootRead?.kind === 'directory',
+    rootListed,
     headerless: headerless === true,
     setExpanded,
     onPathMoved: onSymlinkPathMoved,
@@ -319,13 +312,7 @@ export function MobileFileExplorerPanel(props: {
       title={t('files.fileExplorerPanel.title', 'Files')}
       trailing={rootMenuButton}
       refreshing={refreshing}
-      subtitle={
-        legacyListTruncated
-          ? t('files.fileExplorerPanel.truncatedList', '{{worktreeLabel}} - Showing first 5000', {
-              worktreeLabel
-            })
-          : worktreeLabel
-      }
+      subtitle={worktreeLabel}
     />
   )
 
@@ -344,6 +331,12 @@ export function MobileFileExplorerPanel(props: {
           connState
         )
       : 'empty-connecting'
+  const { waiting } = useHostScreenConnection(
+    pairedHostState,
+    connectionInputs,
+    t,
+    rootScreen === 'data' ? undefined : hostId
+  )
   const treeReady = rootScreen === 'data' && (rows.length > 0 || filtering)
   const listProps = {
     data: rows,
@@ -364,7 +357,7 @@ export function MobileFileExplorerPanel(props: {
     keyboardDismissMode: 'on-drag' as const
   }
   const body =
-    rootScreen !== 'data' && connState !== 'connected' ? (
+    rootScreen !== 'data' && connState !== 'connected' && !waiting ? (
       <MobileOfflineState onReconnect={rootRetry} />
     ) : rootScreen === 'empty-error' ? (
       <MobileLoadErrorState

@@ -3,11 +3,11 @@ import { create } from 'zustand'
 import { getConnectionIdForFile } from '@/lib/workspace/ownership/connection-context'
 import { editorTabFileAccess } from '@/lib/files/access/local-file-access'
 import { getRuntimeTargetForFileOwner } from '@/lib/files/access/file-owner-runtime-target'
-import { readRuntimeFileContent } from '@/runtime/files/reads/runtime-file-read-client'
+import { readEditorRuntimeFileContent } from '@/runtime/files/reads/runtime-file-read-client'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
-import { getDiskBaselineSignature } from '../../../../../shared/file-write/disk-baseline-signature'
+import { getDiskBaselineSignature } from '#shared/file-write/disk-baseline-signature'
 import {
   editorModelSiblingTabs,
   setEditorDiskBaseline
@@ -16,7 +16,7 @@ import type { CustomEditorHost } from './plugin-custom-editor-host-types'
 import {
   ORCA_EDITOR_FILE_SAVED_EVENT,
   type EditorFileSavedDetail
-} from '../autosave/editor-autosave'
+} from '@/lib/editor/autosave/editor-autosave'
 
 /**
  * A write to the file on disk while a custom editor tab holds unsaved edits, merged by the editor
@@ -101,7 +101,7 @@ async function readDiskText(fileId: string): Promise<string | null> {
   if (!file || !target) {
     return null
   }
-  const result = await readRuntimeFileContent({
+  const result = await readEditorRuntimeFileContent({
     target,
     filePath: file.filePath,
     relativePath: file.relativePath,

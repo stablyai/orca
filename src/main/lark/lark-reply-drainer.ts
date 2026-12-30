@@ -1,5 +1,5 @@
 // Drains filled Feishu/Lark rows from Orca's shared journal reply outbox with bounded backoff retry.
-import type { JournalConnectorReplyRow } from '../../shared/agent-session/journal/journal-connector-reply'
+import type { JournalConnectorReplyRow } from '#shared/agent-session/journal/journal-connector-reply'
 import type { ConversationEvent } from '../external-conversations/external-conversation-events'
 import {
   leaveLineOutdated,
@@ -7,13 +7,15 @@ import {
 } from '../external-conversations/external-conversation-leave-lines'
 import {
   drainLocalReplies,
+  localPostsSettled,
   localReplyText
 } from '../external-conversations/local-connector-replies'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import { dropStaleBindingReplies } from '../local-connectors/disconnect-replies'
+import { mapLarkActionError } from './lark-action-refs'
 import { resolveLarkDeliveryTarget, type ActiveLarkTurnUi } from './lark-bridge-delivery'
 import { isLarkQuotaExceededError } from './lark-http-transport'
-import { larkReplyAccount } from './lark-message-text'
+import { larkReplyAccount, parseLarkConversationExternalId } from './lark-message-text'
 import { LarkOutboxRetry } from './lark-outbox-retry'
 import { larkRequests, notePagedAnswers } from './lark-own-answers'
 import type { LarkReplyDrainerDeps } from './lark-reply-drainer-deps'
@@ -134,10 +136,12 @@ export class LarkReplyDrainer {
               appId,
               send: () => this.sendGroup(client, appId, first, ids),
               onSendOutcome: this.deps.onSendOutcome,
-              cleanup: () =>
-                this.deps
+              cleanup: (refused) => {
+                localPostsSettled(ids, mapLarkActionError(refused, { verb: 'post' }).message)
+                return this.deps
                   .recallStatusCard(client, first.conversation.externalId, ids)
                   .catch(() => {})
+              }
             })),
         (error, first) => {
           if (isLarkQuotaExceededError(error)) {
@@ -223,6 +227,16 @@ export class LarkReplyDrainer {
         claimed,
         requests: larkRequests(row, deliveryIds)
       })
+      const containerId = parseLarkConversationExternalId(externalId)?.containerId
+      const thread = stateStore.findThread(appId, { threadId: containerId })
+      // The group refuses topics, so plain replies under the question carry the chat on.
+      if (
+        markdown !== null &&
+        thread?.unopened &&
+        this.deps.replyInThreadDisabled.has(`${appId}:${thread.chatId}`)
+      ) {
+        stateStore.upsertThread({ ...thread, unopened: undefined })
+      }
       return markdown !== null
     } finally {
       claimed?.release()

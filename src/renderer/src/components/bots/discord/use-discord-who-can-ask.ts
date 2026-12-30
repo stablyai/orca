@@ -4,18 +4,15 @@ import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { botDiscordCalls } from '@/lib/bot-connector-host-calls'
 import { useBotDiscordRead, type BotDiscordView } from '@/lib/bot-discord-state'
-import { discordMembersOf, type BotDiscordServer } from '../../../../../shared/bot-types'
-import {
-  BOT_DISCORD_OFF,
-  type ConnectorDiscordRole
-} from '../../../../../shared/connector-bot-discord-contract'
-import { discordPeopleFound, discordServerRoles } from '../../../../../shared/bots/bot-people-found'
-import { BOT_SLACK_DESKTOP_ERRORS } from '../../../../../shared/connector-bot-slack-contract'
-import { CONNECTOR_CLIENT_LIMITS } from '../../../../../shared/connectors/connector-cloud-contract'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { discordMembersOf, type BotDiscordServer } from '#shared/bot-types'
+import { BOT_DISCORD_OFF, type ConnectorDiscordRole } from '#shared/connector-bot-discord-contract'
+import { discordPeopleFound, discordServerRoles } from '#shared/bots/access/bot-people-found'
+import { BOT_SLACK_DESKTOP_ERRORS } from '#shared/connector-bot-slack-contract'
+import { CONNECTOR_CLIENT_LIMITS } from '#shared/connectors/connector-cloud-contract'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { BotWhoCanAskService } from '../access/BotWhoCanAskList'
 import { signedOutConnectorFace } from '../connectors/orca-cloud-sign-in'
-import { useBotHostLabel } from '../use-bot-host-label'
+import { useBotHostLabel } from '../hosts/use-bot-host-label'
 import { botDiscordErrorMessage } from './bot-discord-copy'
 
 export type DiscordCardFace = {

@@ -1,5 +1,5 @@
 import { useClientHostedPageInitialization } from '../../navigate/use-client-hosted-page-initialization'
-import type { BrowserGuestMetadata } from '../../../../../../shared/browser/guest-lifecycle/browser-guest-metadata'
+import type { BrowserGuestMetadata } from '#shared/browser/guest-lifecycle/browser-guest-metadata'
 import { useCallback, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import { useBrowserAgentCursor } from '../../agent-cursor/use-browser-agent-cursor'
 import { useAppStore } from '@/store/index'
@@ -7,13 +7,14 @@ import { createBrowserClientPageLoadFailureHandler } from '../../navigate/browse
 import {
   browserGuestPreservesRequestedDocument,
   subscribeBrowserGuestMetadata
-} from '../../host-guest/metadata/browser-guest-metadata-cache'
-import { redactKagiSessionToken } from '../../../../../../shared/browser/navigation/browser-url'
-import { reportBrowserGuestReadFavicon } from '../../host-guest/metadata/browser-guest-id'
+} from '@/lib/browser/guest/browser-guest-metadata-cache'
+import { redactKagiSessionToken } from '#shared/browser/navigation/browser-url'
+import { reportBrowserGuestReadFavicon } from '@/lib/browser/guest/browser-guest-id'
 import { attachBrowserClientPageToViewport } from '../../host-guest/client-pages/browser-client-page-renderer-installation'
 import { useBrowserClientHostedPopupNotices } from '../../navigate/browser-client-hosted-popup-notices'
 import { useBrowserClientHostedPermissionNotices } from '../../navigate/browser-client-hosted-permission-notices'
 import { useClientHostedBrowserIntroTour } from './use-client-hosted-browser-intro-tour'
+import { ensureBrowserClientHostOnRuntimeContact } from '@/runtime/browser/client-hosting/restored-client-hosted-browser-host-attach'
 import { ClientHostedBrowserPageStandIn } from './client-hosted-browser-page-stand-in'
 import { useClientHostedPageAttachment } from './use-client-hosted-page-attachment'
 import { watchBrowserClientPageGuestLoss } from '../../host-guest/recovery/browser-client-page-guest-loss'
@@ -37,12 +38,11 @@ import { useClientHostedPageUrlSubmission } from '../../navigate/use-client-host
 import { useWorkspaceDocPageFileDrop } from '../../navigate/browser-page-workspace-file-drop'
 import { isBlankBrowserUrl } from '@/lib/browser/palette/browser-palette-search'
 import { useBrowserPageReloadActions } from '../../navigate/use-browser-page-reload-actions'
-import { consumeBrowserPageDeferredNavigation } from '../../navigate/browser-page-deferred-navigation'
-import { toDisplayUrl } from '../../describe-page/browser-page-url-display'
-import { getBrowserDisplayTitle } from '../../../../../../shared/browser/browser-display-title'
+import { consumeBrowserPageDeferredNavigation } from '@/lib/browser/navigation/browser-page-deferred-navigation'
+import { getBrowserDisplayTitle } from '#shared/browser/browser-display-title'
 import type { ClientHostedBrowserPagePaneProps as Props } from '../../describe-page/browser-page-types'
-import { BROWSER_DEVTOOLS_DOCK_SPLIT_CLASS_NAME } from '../../host-guest/viewport/browser-page-viewport'
-import { useHasFixedPageViewport } from '../../host-guest/viewport/browser-page-agent-viewport'
+import { BROWSER_DEVTOOLS_DOCK_SPLIT_CLASS_NAME } from '@/lib/browser/guest/browser-page-viewport'
+import { useHasFixedPageViewport } from '@/lib/browser/guest/browser-page-agent-viewport'
 import { BrowserDevToolsDock } from '../../devtools-dock/BrowserDevToolsDock'
 import { useBrowserDevToolsDockPageFlex } from '../../devtools-dock/browser-devtools-docked-pages'
 import { useClientHostedPageSidePanelRoom } from './use-client-hosted-page-side-panel-room'
@@ -97,11 +97,9 @@ export function ClientHostedBrowserPagePane(props: Props) {
     addressBarInputRef,
     guestFocus
   })
-  // Resume the edit before attach sync writes the guest URL, or the saved draft is overwritten first.
-  const { addressBarValue, setAddressBarValue, setAddressBarValueFromPage, addressBarEditSession } =
+  const { addressBarValue, setAddressBarValue, addressBarEditSession } =
     useBrowserAddressBarEditSession({
-      pageId: browserTab.id,
-      url: browserTab.url,
+      page: browserTab,
       addressBarInputRef,
       startAddressBarFocusGrab
     })
@@ -233,11 +231,8 @@ export function ClientHostedBrowserPagePane(props: Props) {
       }
       const activeLoadFailure = loadFailureRef.current
       const observeUrl = presentDocument && !activeLoadFailure && reportsGuestUrl(state.kind)
-      if (observeUrl) {
-        if (pending.url !== metadata.url) {
-          setUrlFromGuest(browserTab.id, metadata.url, { preserveLoadError: true })
-        }
-        setAddressBarValueFromPage(toDisplayUrl(metadata.url))
+      if (observeUrl && pending.url !== metadata.url) {
+        setUrlFromGuest(browserTab.id, metadata.url, { preserveLoadError: true })
       }
       updatePageStateFromGuest(browserTab.id, {
         ...(presentDocument && !activeLoadFailure ? { title: metadata.title } : {}),
@@ -302,13 +297,20 @@ export function ClientHostedBrowserPagePane(props: Props) {
     browserHostClientId,
     browserHostGeneration,
     pageHostGeneration,
-    setAddressBarValueFromPage,
     bindAnnotationGuest,
     attach.remountRevision,
     setAttachmentError,
     wakeWhenShown,
     recoverLostGuest
   ])
+
+  const retryLostPage = async (): Promise<void> => {
+    await ensureBrowserClientHostOnRuntimeContact(useAppStore.getState(), runtimeEnvironmentId)
+    // Hosting again can already have brought the page back.
+    if (!webviewRef.current) {
+      reload.reloadWebviewOrRecoverGuest(false)
+    }
+  }
 
   return (
     <div
@@ -380,6 +382,7 @@ export function ClientHostedBrowserPagePane(props: Props) {
               browserPageId={browserTab.id}
               reopenUrl={browserTab.url}
               placementHostClientId={browserHostClientId}
+              onRetry={retryLostPage}
               onOpenUrl={navigateToUrl}
             />
           </ClientHostedBrowserPageOverlays>

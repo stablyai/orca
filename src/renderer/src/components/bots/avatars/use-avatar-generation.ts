@@ -8,8 +8,8 @@ import type {
   AvatarGenerationFailure,
   AvatarImageAgent,
   AvatarImageAgentStatus
-} from '../../../../../shared/avatar-generation/avatar-generation-contract'
-import { pickAvatarAgent } from '../../../../../shared/avatar-generation/avatar-generation-agent-choice'
+} from '#shared/avatar-generation/avatar-generation-contract'
+import { pickAvatarAgent } from '#shared/avatar-generation/avatar-generation-agent-choice'
 import { refreshAvatarCapability, useAvatarCapability } from './avatar-generation-capability-store'
 import {
   avatarRequestPending,
@@ -24,8 +24,6 @@ import {
   type AvatarRequestOwner,
   type GeneratedAvatar
 } from './avatar-generation-requests'
-
-export type { GeneratedAvatar } from './avatar-generation-requests'
 
 const NO_AGENTS: readonly AvatarImageAgentStatus[] = []
 

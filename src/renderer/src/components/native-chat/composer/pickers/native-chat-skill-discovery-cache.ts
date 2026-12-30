@@ -1,4 +1,4 @@
-import type { SkillDiscoveryResult } from '../../../../../../shared/skills/discovery/skills'
+import type { SkillDiscoveryResult } from '#shared/skills/discovery/skills'
 
 const MAX_CACHED_CONTEXTS = 64
 const noopUnsubscribe = (): void => {}

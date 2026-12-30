@@ -153,42 +153,37 @@ export function installBrowserSessionPermissionHandlers(
       return
     }
     const decide = async (): Promise<boolean> => {
-      const pageUrl = webContents.getURL()
-      const frameOrigin = sitePermissions.includes('notifications')
-        ? browserSitePermissionRequestingOrigin(webContents, details)
-        : null
+      const source = {
+        pageUrl: webContents.getURL(),
+        frameOrigin: sitePermissions.includes('notifications')
+          ? browserSitePermissionRequestingOrigin(webContents, details)
+          : null
+      }
       const allowed = await decideBrowserSitePermissions({
         requester: webContents,
-        frameOrigin,
+        frameOrigin: source.frameOrigin,
         memory: siteMemory,
         permissions: sitePermissions
       })
       if (!allowed) {
         return false
       }
-      if (permission === 'media') {
-        // macOS also gates camera and mic per app; distinguish OS refusal from a site decision.
-        const granted = await requestSystemMediaAccess(mediaRequest)
-        if (!granted) {
-          notifyDenied()
-        }
-        return granted
+      // macOS also gates camera and mic per app; distinguish OS refusal from a site decision.
+      if (permission === 'media' && !(await requestSystemMediaAccess(mediaRequest))) {
+        notifyDenied()
+        return false
       }
-      if (permission === 'geolocation') {
-        // macOS also gates Location Services per app; deny immediately instead of timing out in Chromium.
-        const granted = await requestSystemLocationAccess()
-        if (!granted) {
-          notifyDenied()
-          return false
-        }
-        // Re-check site permission in case the user blocked or reset the site while the OS prompt was open.
-        return isBrowserSitePermissionAllowed({
-          source: { pageUrl, frameOrigin },
-          memory: siteMemory,
-          permissions: sitePermissions
-        })
+      // macOS also gates Location Services per app; deny immediately instead of timing out in Chromium.
+      if (permission === 'geolocation' && !(await requestSystemLocationAccess())) {
+        notifyDenied()
+        return false
       }
-      return true
+      // The user may have blocked part of the request elsewhere while a prompt was open.
+      return isBrowserSitePermissionAllowed({
+        source,
+        memory: siteMemory,
+        permissions: sitePermissions
+      })
     }
     void decide().then(
       (allowed) => {

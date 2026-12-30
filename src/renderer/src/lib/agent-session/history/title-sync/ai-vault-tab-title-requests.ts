@@ -1,13 +1,10 @@
 import {
   type AiVaultSessionTitle,
   isAiVaultTitleAgent
-} from '../../../../../../shared/ai-vault/contracts/ai-vault-session-title'
+} from '#shared/ai-vault/contracts/ai-vault-session-title'
 import type { AppState } from '@/store/types'
 import { createAgentPaneConversationIndex } from '../../identity/pane-agent-conversation-index'
-import {
-  type AgentPaneConversation,
-  collectAgentPaneConversations
-} from '../../identity/pane-agent-conversations'
+import type { AgentPaneConversation } from '../../identity/pane-agent-conversations'
 import { aiVaultTitleRequestKey } from './ai-vault-tab-title-freshness'
 
 export type AiVaultTitleRequest = AgentPaneConversation<AiVaultSessionTitle['agent']>
@@ -16,10 +13,6 @@ export type AiVaultTitleRequestSnapshot = {
   requests: AiVaultTitleRequest[]
   byKey: ReadonlyMap<string, AiVaultTitleRequest>
   byTabId: ReadonlyMap<string, AiVaultTitleRequest>
-}
-
-export function collectAiVaultTitleRequests(state: AppState): AiVaultTitleRequest[] {
-  return collectAgentPaneConversations(state, isAiVaultTitleAgent, { skipHostNamedTabs: true })
 }
 
 /** Incremental request catalog keyed by tab and request identity; updates only changed tabs. */

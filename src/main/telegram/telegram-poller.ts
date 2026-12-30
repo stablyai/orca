@@ -1,6 +1,6 @@
 // Single-poller-per-token getUpdates long-polling manager with persisted offset and conflict/auth halts.
-import type { TelegramPollState } from '../../shared/connector-bot-telegram-contract'
-import { errorMessage } from '../../shared/errors/error-message'
+import type { TelegramPollState } from '#shared/connector-bot-telegram-contract'
+import { errorMessage } from '#shared/errors/error-message'
 import { abortableDelay } from './telegram-abortable-delay'
 import { ALBUM_POLL_MS, foldTelegramAlbums, type TelegramAlbumWaits } from './telegram-albums'
 import {
@@ -189,10 +189,15 @@ export class TelegramPollerManager {
           if (entry.state !== 'connected') {
             this.transition(entry, 'connected', 'poll_ok')
           }
+          this.stateStore.followIdRestart(
+            entry.target.telegramBotId,
+            updates.map((u) => u.update_id)
+          )
           let retry = false
           const fresh = updates.filter((u) => !handled.has(u.update_id))
           const { ready, open, waits } = foldTelegramAlbums(fresh, albumWaits)
           albumWaits = waits
+          let acknowledged = 0
           for (const update of ready) {
             if (entry.controller.signal.aborted) {
               break
@@ -219,13 +224,19 @@ export class TelegramPollerManager {
             const ids = open.get(update.update_id) ?? [update.update_id]
             ids.forEach((id) => handled.add(id))
             open.delete(update.update_id)
-            // Telegram forgets everything below the offset, so it stays at an album still open.
-            await this.stateStore.setOffset(
-              entry.target.telegramBotId,
-              Math.min(update.update_id + 1, ...[...open.values()].flat())
-            )
+            // A folded album can have a higher ID than a waiting follow-up. Confirm only the handled prefix.
+            const before = acknowledged
+            while (acknowledged < updates.length && handled.has(updates[acknowledged]!.update_id)) {
+              acknowledged += 1
+            }
+            if (acknowledged > before) {
+              await this.stateStore.setOffset(
+                entry.target.telegramBotId,
+                updates[acknowledged - 1]!.update_id + 1
+              )
+            }
           }
-          if (open.size === 0) {
+          if (open.size === 0 && !retry) {
             handled.clear()
           }
           if (retry || open.size > 0) {

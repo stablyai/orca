@@ -1,8 +1,8 @@
 import { expect, it } from 'vitest'
 import { useAppStore } from '@/store'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
-import type { ProjectGroup } from '../../../../../shared/project/groups/project-group-types'
-import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import type { ProjectGroup } from '#shared/project/groups/project-group-types'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import {
   createAgentStatusPaneRoutingIndex,
   resolveWorktreeConnectionFromRoutingIndex

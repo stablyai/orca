@@ -1,4 +1,4 @@
-import { AGENT_STATUS_STALE_AFTER_MS } from '../../../../../shared/agent-status/contracts/agent-status-freshness'
+import { AGENT_STATUS_STALE_AFTER_MS } from '#shared/agent-status/contracts/agent-status-freshness'
 import type { DispatchContextRow } from '../orchestration-records'
 import type { OrchestrationDb } from '../orchestration-db'
 import {
@@ -46,11 +46,11 @@ export function readPresentationDispatchCandidates(
 
 /** Active first, otherwise latest per address; an older eligible completion never resurfaces. */
 export function listSessionDispatchesForPresentation(
-  this: OrchestrationDb,
+  db: OrchestrationDb,
   now: number,
   sessions?: readonly string[]
 ): { dispatch: DispatchContextRow; order: number }[] {
-  const candidates = readPresentationDispatchCandidates(this, now).filter(
+  const candidates = readPresentationDispatchCandidates(db, now).filter(
     (row) =>
       row.assignee_orca_session_id && (!sessions || sessions.includes(row.assignee_orca_session_id))
   )
@@ -105,7 +105,7 @@ export function listSessionDispatchesForPresentation(
       continue
     }
     // Batch native calls, retaining one equality-index seek per selected address.
-    const latest = this.db
+    const latest = db.db
       .prepare(`SELECT requested.value AS address, (SELECT rowid AS n FROM dispatch_contexts
         WHERE ${column} = requested.value
         ${active ? "AND status IN ('pending', 'dispatched')" : ''}

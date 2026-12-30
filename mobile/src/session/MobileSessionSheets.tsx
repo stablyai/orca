@@ -1,3 +1,4 @@
+import type { MobileSessionGroups } from './mobile-session-groups'
 import { memo } from 'react'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { getRepoIdFromWorktreeId } from '../../../src/shared/worktree/id'
@@ -18,7 +19,6 @@ import { ConfirmModal } from '../components/sheets/ConfirmModal'
 import { CustomKeyModal } from '../terminal/shortcuts/settings/CustomKeyModal'
 import { MobileDictationSetupSheet } from '../dictation/setup/MobileDictationSetupSheet'
 import { useWorkspaceOnPairedHost } from '../navigation/workspace-execution-host'
-import type { MobileSessionController } from './use-mobile-session-controller'
 import { MobileSessionBotItemsHost } from './MobileSessionBotItemsHost'
 import {
   MobileSessionLeaveDraftsSheet,
@@ -37,47 +37,26 @@ import { useMobileWindowsShellChoices } from '../terminal/session/creation/mobil
 import type { MobileSessionBotItemsHostController } from './mobile-session-bot-items-host-controller'
 
 export type MobileSessionSheetsController = Pick<
-  MobileSessionController,
-  | 'worktreeId'
-  | 'isFolderWorkspaceRoute'
-  | 'isFloatingWorkspaceRoute'
-  | 'client'
-  | 'worktreeName'
-  | 'pendingDiffNotesDelivery'
-  | 'setPendingDiffNotesDelivery'
-  | 'showCreateTabDrawer'
-  | 'setShowCreateTabDrawer'
-  | 'showQuickCommands'
-  | 'setShowQuickCommands'
-  | 'showTerminalLayout'
-  | 'setShowTerminalLayout'
-  | 'discardMarkdownTarget'
-  | 'setDiscardMarkdownTarget'
-  | 'setCustomKeys'
-  | 'showCustomKeyModal'
-  | 'setShowCustomKeyModal'
-  | 'deleteKeyTarget'
-  | 'setDeleteKeyTarget'
-  | 'showDictationSetup'
-  | 'closeDictationSetup'
-  | 'browserScreencastSupported'
-  | 'browserHostSupport'
-  | 'quickCommandsSupported'
-  | 'showToast'
-  | 'confirmDiscardMarkdown'
-  | 'handleDeleteCustomKey'
-  | 'handleCreateTerminal'
-  | 'launchQuickCommand'
-  | 'handleCreateMarkdownNote'
-  | 'handleCreateBrowser'
-  | 'bulkCloseConfirm'
-  | 'createTabAgentStatusRow'
-  | 'createTabAgentOptions'
-  | 'createTabAgentSurfaceChoice'
-  | 'sendDiffNotesAgentActions'
-  | 'worktreeHostId'
-  | 'quickCommandAgentPromptMaxLength'
-  | 'botNewTabActions'
+  MobileSessionGroups,
+  | 'route'
+  | 'connection'
+  | 'workspace'
+  | 'keyPreferences'
+  | 'documents'
+  | 'diffNotes'
+  | 'sheets'
+  | 'dictationSettings'
+  | 'hostFeatures'
+  | 'feedback'
+  | 'dictationControls'
+  | 'markdownActions'
+  | 'keyboardState'
+  | 'attachments'
+  | 'terminalCreate'
+  | 'contentCreate'
+  | 'bulkClose'
+  | 'panelRoutes'
+  | 'bot'
 > &
   MobileSessionBotItemsHostController &
   MobileSessionTerminalLayoutSheetController &
@@ -91,45 +70,38 @@ export const MobileSessionSheets = memo(function MobileSessionSheets({
   controller: MobileSessionSheetsController
 }) {
   const t = useMobileTranslation()
+  const { worktreeId, isFolderWorkspaceRoute, isFloatingWorkspaceRoute } = controller.route
+  const { client } = controller.connection
+  const { worktreeName } = controller.workspace
+  const { pendingDiffNotesDelivery, setPendingDiffNotesDelivery } = controller.diffNotes
   const {
-    worktreeId,
-    isFolderWorkspaceRoute,
-    isFloatingWorkspaceRoute,
-    client,
-    worktreeName,
-    pendingDiffNotesDelivery,
-    setPendingDiffNotesDelivery,
     showCreateTabDrawer,
     setShowCreateTabDrawer,
     showQuickCommands,
     setShowQuickCommands,
     showTerminalLayout,
-    setShowTerminalLayout,
-    discardMarkdownTarget,
-    setDiscardMarkdownTarget,
+    setShowTerminalLayout
+  } = controller.sheets
+  const { discardMarkdownTarget, setDiscardMarkdownTarget } = controller.documents
+  const {
     setCustomKeys,
     showCustomKeyModal,
     setShowCustomKeyModal,
     deleteKeyTarget,
-    setDeleteKeyTarget,
-    showDictationSetup,
-    closeDictationSetup,
-    browserScreencastSupported,
-    browserHostSupport,
-    quickCommandsSupported,
-    showToast,
-    confirmDiscardMarkdown,
-    handleDeleteCustomKey,
-    handleCreateTerminal,
-    launchQuickCommand,
-    handleCreateMarkdownNote,
-    handleCreateBrowser,
-    bulkCloseConfirm,
-    createTabAgentStatusRow,
-    createTabAgentOptions,
-    createTabAgentSurfaceChoice,
-    sendDiffNotesAgentActions
-  } = controller
+    setDeleteKeyTarget
+  } = controller.keyPreferences
+  const { showDictationSetup } = controller.dictationSettings
+  const { closeDictationSetup } = controller.dictationControls
+  const { browserScreencastSupported, browserHostSupport, quickCommandsSupported } =
+    controller.hostFeatures
+  const { showToast } = controller.feedback
+  const { confirmDiscardMarkdown } = controller.markdownActions
+  const { handleDeleteCustomKey } = controller.keyboardState
+  const { handleCreateTerminal, launchQuickCommand } = controller.terminalCreate
+  const { handleCreateMarkdownNote, handleCreateBrowser } = controller.contentCreate
+  const { bulkCloseConfirm } = controller.bulkClose
+  const { createTabAgentStatusRow, sendDiffNotesAgentActions } = controller.panelRoutes
+  const { createTabAgentOptions, createTabAgentSurfaceChoice } = controller.attachments
   const clipboard = useClipboardWriter()
   const onPairedHost = useWorkspaceOnPairedHost()
   // The host owns which shells it would start here, as desktop's menu does for its own projects.
@@ -154,8 +126,13 @@ export const MobileSessionSheets = memo(function MobileSessionSheets({
         onClose={() => setShowTerminalLayout(false)}
       />
       <QuickCommandsSheet
-        visible={showQuickCommands && quickCommandsSupported === true}
-        onClose={() => setShowQuickCommands(false)}
+        visible={showQuickCommands}
+        worktreeId={worktreeId}
+        clientId={controller.connection.clientId}
+        setVisible={setShowQuickCommands}
+        available={
+          controller.connection.connState === 'connected' && quickCommandsSupported === true
+        }
         client={client}
         repoId={
           isFolderWorkspaceRoute || isFloatingWorkspaceRoute
@@ -163,8 +140,8 @@ export const MobileSessionSheets = memo(function MobileSessionSheets({
             : getRepoIdFromWorktreeId(worktreeId) || null
         }
         repoName={worktreeName || null}
-        executionHostId={controller.worktreeHostId}
-        agentPromptMaxLength={controller.quickCommandAgentPromptMaxLength}
+        executionHostId={controller.workspace.worktreeHostId}
+        agentPromptMaxLength={controller.hostFeatures.quickCommandAgentPromptMaxLength}
         onLaunch={launchQuickCommand}
       />
       <MobileNewHomeChatConfirm controller={controller} />
@@ -174,7 +151,7 @@ export const MobileSessionSheets = memo(function MobileSessionSheets({
         agentOptions={createTabAgentOptions}
         surfaceChoice={createTabAgentSurfaceChoice}
         agentStatusRow={createTabAgentStatusRow}
-        bot={controller.botNewTabActions}
+        bot={controller.bot.botNewTabActions}
         canCreateBrowser={canCreateBrowser}
         browserProfileLabel={browserProfile.newTabLabel}
         onChooseBrowserProfile={() => browserProfile.setPickerOpen(true)}
@@ -196,7 +173,6 @@ export const MobileSessionSheets = memo(function MobileSessionSheets({
         onCreateTerminal={(shell) =>
           void handleCreateTerminal(undefined, shell ? { shell } : undefined)
         }
-        // A blank tab opens with its address field focused, so there's no URL to ask for first.
         onCreateBrowser={() =>
           void handleCreateBrowser(undefined, browserProfile.profileId ?? undefined)
         }
@@ -206,7 +182,7 @@ export const MobileSessionSheets = memo(function MobileSessionSheets({
         visible={pendingDiffNotesDelivery !== null}
         centeredTitle
         title={t('session.sheets.sendReviewNotes', 'Send review notes')}
-        message={t('session.sheets.notesHint', 'Choose an agent session for the current notes.')}
+        message={t('session.sheets.notesHint', 'Choose an agent thread for the current notes.')}
         actions={[
           ...sendDiffNotesAgentActions,
           {

@@ -2,8 +2,9 @@
 import type {
   ConnectorAsker,
   ConnectorContextItem
-} from '../../shared/connectors/connector-cloud-contract'
+} from '#shared/connectors/connector-cloud-contract'
 import { localConnectorContextItem } from '../local-connectors/admission'
+import { canIncludeLocalGroupAttachments } from '../local-connectors/sender-role'
 import { buildNoteCard, buildStatusCard, type LarkCard2 } from './lark-cards'
 import type { LarkTurnActivityState } from './lark-turn-progress'
 import { isLarkQuotaExceededError, isLarkTransientError, LarkApiError } from './lark-http-transport'
@@ -15,6 +16,7 @@ import {
 } from './lark-message-text'
 import type { LarkRestClient } from './lark-rest-client'
 import type { LarkRoutedMessage } from './lark-router'
+import type { LarkBufferedLine } from './lark-router-types'
 import { isLarkPermanentSendFailure } from './lark-send-permission'
 import type { LarkStateStore } from './lark-state-store'
 
@@ -66,6 +68,22 @@ export function resolveLarkDeliveryTarget(
     : { appId, botName, chatId: parsed.containerId, isGroup: false }
 }
 
+export const larkTeammateItems = (
+  { bot, app, event, teammateContext }: LarkRoutedMessage,
+  lines: readonly LarkBufferedLine[] = teammateContext
+): ConnectorContextItem[] =>
+  lines.map((line) => {
+    const mayAsk = canIncludeLocalGroupAttachments(
+      bot,
+      'lark',
+      app.appId,
+      app.ownerOpenId,
+      event.chatId,
+      line.userId
+    )
+    return localConnectorContextItem(line, mayAsk ? 'member' : null)
+  })
+
 export function buildConnectorAsker(
   routed: LarkRoutedMessage,
   options?: { context?: ConnectorContextItem[]; senderName?: string; note?: string }
@@ -81,9 +99,7 @@ export function buildConnectorAsker(
     ...(routed.event.senderType === 'user' ? {} : { app: true as const }),
     text: routed.text,
     place: { kind: routed.isGroup ? 'channel' : 'direct_message', id: routed.event.chatId },
-    context:
-      options?.context ??
-      routed.teammateContext.map((line) => localConnectorContextItem(line, null)),
+    context: options?.context ?? larkTeammateItems(routed),
     ...(note ? { note } : {})
   }
 }
@@ -116,13 +132,14 @@ const isReplyInThreadRejection = (error: unknown): boolean =>
   error.httpStatus !== 401 &&
   !isLarkCardContentRefusal(error)
 
-/** Prefers reply_in_thread; turns threads off for the chat only once a plain reply to the same root succeeds. */
+/** Prefers reply_in_thread; turns threads off for the chat only once a plain reply to the same root succeeds.
+ *  An `isFinal` refusal is not tried again. */
 export async function replyPreferringThread<T>(
   reply: (inThread: boolean) => Promise<T>,
   replyInThreadDisabled: Set<string> | undefined,
   appId: string,
   chatId: string,
-  handlesTextRefusal = false
+  isFinal: (error: unknown) => boolean = () => false
 ): Promise<T> {
   const key = chatKey(appId, chatId)
   if (replyInThreadDisabled?.has(key)) {
@@ -131,7 +148,7 @@ export async function replyPreferringThread<T>(
   try {
     return await reply(true)
   } catch (error) {
-    if (!isReplyInThreadRejection(error) || (handlesTextRefusal && isLarkTextRefusal(error))) {
+    if (!isReplyInThreadRejection(error) || isFinal(error)) {
       throw error
     }
     // The 4xx may come from the root message itself (recalled, deleted), which fails a plain reply too.
@@ -147,6 +164,7 @@ export async function replyPreferringThread<T>(
 }
 
 type LarkSendOptions = {
+  assertCurrent?: () => void
   replyInThreadDisabled?: Set<string>
   uuid?: string
   /** The caller sends refused words another way, so no plain reply is tried with them. */
@@ -160,25 +178,37 @@ export async function deliverLarkMessage(
   msgType: 'interactive' | 'file' | 'image' | 'text',
   content: Record<string, unknown>,
   options: LarkSendOptions = {}
-): Promise<{ messageId: string }> {
+): Promise<{ messageId: string; createTime?: string }> {
   const { replyToMessageId, latestMessageId } = target
+  const { assertCurrent, uuid } = options
   if (!replyToMessageId) {
+    assertCurrent?.()
     return client.sendMessage({
       receiveIdType: target.receiveIdType ?? 'chat_id',
       receiveId: target.chatId,
       msgType,
       content,
-      uuid: options.uuid
+      uuid,
+      assertCurrent
     })
   }
   const replyTo = (messageId: string) =>
     replyPreferringThread(
-      (replyInThread) =>
-        client.replyMessage({ messageId, msgType, content, replyInThread, uuid: options.uuid }),
+      (replyInThread) => {
+        assertCurrent?.()
+        return client.replyMessage({
+          messageId,
+          msgType,
+          content,
+          replyInThread,
+          uuid,
+          assertCurrent
+        })
+      },
       options.replyInThreadDisabled,
       target.appId,
       target.chatId,
-      options.handlesTextRefusal
+      options.handlesTextRefusal ? isLarkTextRefusal : undefined
     )
   try {
     return await replyTo(replyToMessageId)
@@ -213,7 +243,13 @@ export async function openLarkGroupThread(
     replyInThreadDisabled,
     routed.app.appId,
     routed.event.chatId
-  )
+  ).catch((error: unknown) => {
+    // The message still starts; its saved answer goes out once the quota pause ends.
+    if (!isLarkQuotaExceededError(error)) {
+      throw error
+    }
+    return { messageId: '', threadId: undefined }
+  })
   const threadId = routed.event.threadId ?? res.threadId ?? routed.event.messageId
   const statusMessageId = res.messageId || undefined
   // Patch the initial card immediately when the platform minted a distinct threadId so Stop matches at t=0.
@@ -275,14 +311,17 @@ export function notifyLarkDispatchFailed(
 export async function replyLarkNote(
   client: LarkRestClient | null | undefined,
   messageId: string,
-  text: string
+  text: string,
+  /** Lark posts one note per id, however often it is sent. */
+  uuid?: string
 ): Promise<void> {
   await client
     ?.replyMessage({
       messageId,
       msgType: 'interactive',
       content: buildNoteCard(text),
-      replyInThread: false
+      replyInThread: false,
+      uuid
     })
     .catch(() => undefined)
 }

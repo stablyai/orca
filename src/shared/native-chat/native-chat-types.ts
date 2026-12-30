@@ -1,5 +1,5 @@
-import type { BotTidyUpNote } from '../bots/bot-tidy-up'
-import type { LookAroundOffNote, TidyUpOffNote } from '../bots/bot-look-around-off-note'
+import type { BotTidyUpNote } from '../bots/soul-memory/bot-tidy-up'
+import type { LookAroundOffNote, TidyUpOffNote } from '../bots/look-around/bot-look-around-off-note'
 import type { TookOverNotice } from './took-over-notice'
 import type { NativeChatJournalRowFields } from './native-chat-steer-marks'
 import type {
@@ -35,15 +35,15 @@ import type {
   AutomationRunNotStartedRow
 } from '../agent-journal-orca-card-items'
 import type { AutomationRunMessage } from '../automations/automation-run-message'
-import type { BotItemOwner } from '../bots/bot-item-owner'
+import type { BotItemOwner } from '../bots/items/bot-item-owner'
 import type { WaitEnding } from '../automation-once'
-import type { BotAutomationFacts } from '../bots/bot-automation-rows'
+import type { BotAutomationFacts } from '../bots/automations/bot-automation-rows'
 import type { AgentMessageSource } from '../agent-session/journal/agent-session-message-source'
 import type { ConnectorMessageAsker } from '../connector-message-asker'
 import type { PersonTypist } from '../agent-session/journal/agent-journal-typed-by'
-import type { BotItemNoteItem, BotItemNoteView } from '../bots/bot-item-note'
-import type { BotContextNote } from '../bots/bot-context-note'
-import type { AutomationResultNote } from '../bots/bot-automation-result-note'
+import type { BotItemNoteItem, BotItemNoteView } from '../bots/items/bot-item-note'
+import type { BotContextNote } from '../bots/turns/bot-context-note'
+import type { AutomationResultNote } from '../bots/automations/bot-automation-result-note'
 
 export const NATIVE_CHAT_SOURCES = ['transcript', 'hook', 'scrape'] as const
 export type NativeChatSource = (typeof NATIVE_CHAT_SOURCES)[number]
@@ -142,6 +142,7 @@ export type NativeChatToolResultBlock = {
   editPatch?: NativeChatEditPatch
   /** The journal item to fetch when `output` is only a head of what the tool returned. */
   fullOutputItemId?: string
+  incompletePrEvidence?: true
 }
 
 /** Local path or remote URL, exactly one populated; optional alt text. */
@@ -238,6 +239,10 @@ export type NativeChatBackgroundTaskBlock = {
   outputFile?: string
   /** Latest total tokens the provider reported FOR THIS TASK. */
   tokens?: number
+  /** A workflow run's agents that a usage limit stopped; its state can still read as done. */
+  usageLimitedAgents?: number
+  /** Turn receiving the quota-stopped run's notice. The task row itself stays on its launch turn. */
+  usageLimitTurnItemId?: string
   startedAt?: number
   /** Epoch ms the row latched terminal. */
   settledAt?: number
@@ -258,6 +263,8 @@ export type NativeChatMessage = NativeChatJournalRowFields & {
   goalCheckAnswer?: true
   /** Client projection: the original Claude invocation behind a shortened skill name. */
   skillInvocation?: { name: string; args: string }
+  /** The journal turn a structured row belongs to; absent when it has none or the host states none. */
+  turnItemId?: string
   /** The journal revision a structured row was saved at: a save bumps it, live text keeps it. */
   journalRevision?: number
   /** Stable dedup/list identity across re-reads and appends. */

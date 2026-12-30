@@ -7,8 +7,8 @@ import { hashKey, skipToken, useQuery, useQueryClient } from '@tanstack/react-qu
 import {
   BotItemsListReadSchema,
   type BotItemsListRead
-} from '../../../../src/shared/bots/bot-item-schema'
-import { parseBotItemEventId, type BotItem } from '../../../../src/shared/bots/bot-items'
+} from '../../../../src/shared/bots/items/bot-item-schema'
+import { parseBotItemEventId, type BotItem } from '../../../../src/shared/bots/items/bot-items'
 import {
   LOCAL_EXECUTION_HOST_ID,
   normalizeExecutionHostId
@@ -45,7 +45,7 @@ export type PhoneBotItems = {
   closedEnded: boolean
 }
 
-export const botItemsFamily: PersistedHostFamily<BotItemsListRead> = {
+const botItemsFamily: PersistedHostFamily<BotItemsListRead> = {
   family: 'bots.items',
   persist: {
     version: 1,
@@ -147,7 +147,7 @@ export function usePhoneBotItems({
   const generation = useRef(0)
 
   useEffect(() => {
-    if (!showing || !client) {
+    if (!showing || !client || client.getState() !== 'connected') {
       return
     }
     let current = true

@@ -1,11 +1,13 @@
 import type { MobileNativeChatImageSource } from '../../visual/mobile-native-chat-image-preview'
 import { useMobileComposerImagePreview } from './use-mobile-composer-image-preview'
 import type { Translate } from '../../../../i18n/mobile-i18n'
+import { shouldContainCoverThumbnail } from '../../../../../../src/shared/file-preview/image-thumbnail-fit'
 import type { SupportedUiLocale } from '../../../../../../src/shared/i18n/ui-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../../../../i18n/use-mobile-translation'
 import {
   ActivityIndicator,
   Image,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -70,10 +72,14 @@ function ComposerImageThumb({
   onRemove?: (id: string) => void
 }): React.JSX.Element {
   const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const styles = useThemedStyles(composerAttachmentStylesSheet)
   const t = useMobileTranslation()
   const { uri, loading, onError } = useMobileComposerImagePreview(image, imageSource)
+  const [containedUri, setContainedUri] = useState<string | null>(null)
   const label = imageLabel(image.path, t)
+  const fit = containedUri === uri ? 'contain' : 'cover'
+  const onSize = (width: number, height: number) =>
+    setContainedUri(shouldContainCoverThumbnail(width, height) ? uri : null)
 
   return (
     <View style={styles.thumb}>
@@ -85,7 +91,29 @@ function ComposerImageThumb({
           accessibilityHint={t('chat.nativeChatProse.openImageHint', 'Opens the image full size')}
           onPress={() => onOpen(uri, label)}
         >
-          <Image source={{ uri }} style={styles.thumbImage} resizeMode="cover" onError={onError} />
+          {Platform.OS === 'web' ? (
+            // React Native Web forwards the load event after decode, when its target can be null.
+            <img
+              src={uri}
+              alt=""
+              draggable={false}
+              style={{ width: '100%', height: '100%', objectFit: fit, pointerEvents: 'none' }}
+              onLoad={({ currentTarget }) =>
+                onSize(currentTarget.naturalWidth, currentTarget.naturalHeight)
+              }
+              onError={onError}
+            />
+          ) : (
+            <Image
+              source={{ uri }}
+              style={styles.thumbImage}
+              resizeMode={fit}
+              onLoad={({ nativeEvent: { source } }) =>
+                onSize(source?.width ?? 0, source?.height ?? 0)
+              }
+              onError={onError}
+            />
+          )}
         </Pressable>
       ) : (
         <View style={styles.thumbFallback} accessible accessibilityLabel={label}>
@@ -135,7 +163,7 @@ export function MobileNativeChatComposerAttachments({
   numbered?: boolean
 }): React.JSX.Element | null {
   const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const styles = useThemedStyles(composerAttachmentStylesSheet)
   const t = useMobileTranslation()
   const locale = useMobileUiLocale()
   const onOpenFile = useMobileNativeChatOpenFile()
@@ -192,7 +220,7 @@ export function MobileNativeChatComposerAttachments({
               <FileText size={17} color={colors.textSecondary} strokeWidth={2} />
             </View>
             <Pressable
-              style={styles.fileText}
+              style={({ pressed }) => [styles.fileText, pressed && pressedStyle]}
               disabled={!file.path || !onOpenFile}
               accessibilityRole="button"
               onPress={() => file.path && onOpenFile?.(file.path)}
@@ -241,7 +269,7 @@ export function MobileNativeChatComposerAttachments({
 
 function RemoveBadge({ label, onPress }: { label: string; onPress: () => void }) {
   const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const styles = useThemedStyles(composerAttachmentStylesSheet)
   return (
     <Pressable
       accessibilityRole="button"
@@ -256,7 +284,7 @@ function RemoveBadge({ label, onPress }: { label: string; onPress: () => void })
   )
 }
 
-const stylesSheet = themedStyleSheet((colors) => ({
+export const composerAttachmentStylesSheet = themedStyleSheet((colors) => ({
   strip: {
     flexGrow: 0,
     marginBottom: 10

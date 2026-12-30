@@ -25,15 +25,14 @@ import { createWorkspaceTerminalHydrationActions } from './hydration/workspace-t
 import { createWorkspaceTerminalReconnectActions } from './hydration/workspace-terminal-reconnect'
 import { createPairedTerminalTabCloseIntentSlice } from './retirement/paired-terminal-tab-close-intent-actions'
 import { recordTerminalTabRename } from '@/lib/agent-session/history/session-names/terminal-session-name-recording'
-import { isPersonWorkspaceKey } from '../../../../shared/workspace/identity/person-workspace-key'
+import { isPersonWorkspaceKey } from '#shared/workspace/identity/person-workspace-key'
 import { getTerminalTabOwnerWorktreeIds } from './ownership/terminal-tab-owner-index'
 
-export const createTerminalSlice: (
-  ...args: [
-    ...Parameters<StateCreator<AppState, [], [], TerminalSlice>>,
-    isClaudeAgent?: Parameters<typeof createTerminalEphemeralActions>[2]
-  ]
-) => TerminalSlice = (set, get, api, isClaudeAgent = undefined) => ({
+export const createTerminalSlice: StateCreator<AppState, [], [], TerminalSlice> = (
+  set,
+  get,
+  api
+) => ({
   tabsByWorktree: {},
   activeTabId: null,
   activeTabIdByWorktree: {},
@@ -83,7 +82,7 @@ export const createTerminalSlice: (
   cacheTimerByKey: {},
   lastTerminalInputAtByPaneKey: {},
   recentQuickCommandIdByGroup: {},
-  ...createTerminalEphemeralActions(set, get, isClaudeAgent, api),
+  ...createTerminalEphemeralActions(set, get, api),
   ...createTerminalTabCreationActions(set, get),
   ...createTerminalTabAgentLaunchPaneActions(set),
   ...createActiveWorkspaceTerminalActions(set, get),

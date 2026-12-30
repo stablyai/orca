@@ -22,59 +22,85 @@ import {
 import { isRateLimitRefresh } from '../review-state/checks-panel-review-state-model'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { localizedHostedReviewCopy } from '@/i18n/hosted-review-localized-copy'
-import { isGitHubPRSuppressed } from '../../../../../../shared/worktree/hosted-review/github-pr-suppression'
-import type { ChecksPanelEmptyContentModel } from './empty-content-props'
+import { isGitHubPRSuppressed } from '#shared/worktree/hosted-review/github-pr-suppression'
 import { useNow } from '@/lib/window-activity/use-now'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import type { ChecksPanelGroups } from '../panel/panel-groups'
 
 export function ChecksPanelEmptyContent({
-  model
-}: {
-  model: ChecksPanelEmptyContentModel
-}): React.JSX.Element | null {
+  workspace,
+  panel,
+  refreshState,
+  creation,
+  gitStatus,
+  review,
+  eligibility,
+  composer,
+  manualRefresh,
+  reviewActions,
+  branchActions,
+  createActions
+}: Pick<
+  ChecksPanelGroups,
+  | 'workspace'
+  | 'panel'
+  | 'refreshState'
+  | 'creation'
+  | 'gitStatus'
+  | 'review'
+  | 'eligibility'
+  | 'composer'
+  | 'manualRefresh'
+  | 'reviewActions'
+  | 'branchActions'
+  | 'createActions'
+>): React.JSX.Element | null {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
   // Tick only for GitHub retry timing; idle/folder composers must not rerender every second.
   const now = useNow(
     1000,
-    model.prRefreshState?.nextAutoRetryAt !== undefined ||
-      model.prRefreshState?.retryDisabledUntil !== undefined
+    review.prRefreshState?.nextAutoRetryAt !== undefined ||
+      review.prRefreshState?.retryDisabledUntil !== undefined
   )
+  const { activeWorktree, activeWorktreeId, branch, detachedHeadDisplay } = workspace
+  const storeHead = useAppStoreKey('gitStatusHeadByWorktree', (heads) =>
+    activeWorktreeId ? heads[activeWorktreeId] : undefined
+  )
+  const { panelContextKey } = panel
+  const { emptyRefreshing, setEmptyRefreshing } = refreshState
+  const { createPrError, isCreatingPr } = creation
+  const { conflictOperation, gitStatusSnapshot, isPublishingBranch, isRemoteOperationActive } =
+    gitStatus
+  // The store learns of the first commit later than this panel's own status read.
+  const snapshotHead =
+    gitStatusSnapshot?.contextKey === panelContextKey
+      ? gitStatusSnapshot.gitIdentity?.head
+      : undefined
+  const hasCommits = (snapshotHead ?? storeHead) !== '(initial)'
   const {
     activeReview,
-    activeWorktree,
-    activeWorktreeId,
-    branch,
-    conflictOperation,
-    createComposerOpen,
-    createPrError,
-    createPrPushFirst,
-    detachedHeadDisplay,
-    emptyRefreshing,
-    handleCancelGeneratePullRequestFields,
-    handleCreatePullRequest,
-    handleGeneratePullRequestFields,
-    handleLinkSuppressedPullRequest,
-    handlePrBaseChange,
-    handlePrTitleChange,
-    handlePublishBranch,
-    handleRefresh,
-    handleSyncBranch,
-    handlePullBranch,
-    handleForcePushBranch,
-    isPullingBranch,
-    isForcePushingBranch,
-    hostedReviewCreateProvider,
-    hostedReviewCreation,
-    isCreatingPr,
     isFolder,
-    isPublishingBranch,
-    isRemoteOperationActive,
-    isSyncingBranch,
     linkedGitLabMR,
     linkedPR,
     linkedReviewNumber,
-    manualRefreshError,
-    panelContextKey,
+    prNumber,
+    suppressedGitHubPR
+  } = review
+  const {
+    createComposerOpen,
+    createPrPushFirst,
+    hostedReviewCreateProvider,
+    hostedReviewCreation,
+    publishActionHasUncommittedChanges,
+    publishActionRemoteStatus,
+    sourceControlAiActionsVisible
+  } = eligibility
+  const {
+    handleCancelGeneratePullRequestFields,
+    handleGeneratePullRequestFields,
+    handlePrBaseChange,
+    handlePrTitleChange,
     prAiGenerationEnabled,
     prBase,
     prBaseQuery,
@@ -87,21 +113,27 @@ export function ChecksPanelEmptyContent({
     prGenerateDisabledReason,
     prGenerateError,
     prGenerating,
-    prNumber,
     prRepoDefaultBaseRef,
     prStackedCreationSupported,
     prTitle,
-    publishActionHasUncommittedChanges,
-    publishActionRemoteStatus,
-    setEmptyRefreshing,
     setPrBaseQuery,
     setPrBaseResults,
     setPrBody,
     setPrDraft,
-    sourceControlAiActionsVisible,
-    stackParentReview,
-    suppressedGitHubPR
-  } = model
+    stackParentReview
+  } = composer
+  const { handleRefresh, manualRefreshError } = manualRefresh
+  const { handleLinkSuppressedPullRequest } = reviewActions
+  const {
+    handlePublishBranch,
+    handleSyncBranch,
+    handlePullBranch,
+    handleForcePushBranch,
+    isPullingBranch,
+    isForcePushingBranch,
+    isSyncingBranch
+  } = branchActions
+  const { handleCreatePullRequest } = createActions
   if (!activeWorktree) {
     return (
       <ChecksPanelEmptyNotice
@@ -157,20 +189,24 @@ export function ChecksPanelEmptyContent({
     const shouldPushBeforeCreateReview = createPrPushFirst || canPushCreate
     const canPublishBranch =
       isPublishingBranch ||
-      (!publishActionHasUncommittedChanges &&
+      (hasCommits &&
+        !publishActionHasUncommittedChanges &&
         shouldShowChecksPanelPublishBranchAction({
           hostedReviewBlockedReason: hostedReviewCreation?.blockedReason,
           hasUpstream: publishActionRemoteStatus?.hasUpstream,
           hasCurrentBranch: Boolean(branch)
         }))
-    const emptyRefreshInput = checksPanelEmptyRefreshInput(model)
+    const emptyRefreshInput = checksPanelEmptyRefreshInput({ creation, review, eligibility })
     const reviewState = getChecksPanelReviewState(
-      checksPanelEmptyReviewStateInput(model, {
-        operationLabel,
-        reviewCopy: emptyReviewCopy,
-        refresh: emptyRefreshInput,
-        pushTarget: activeWorktree.pushTarget
-      }),
+      checksPanelEmptyReviewStateInput(
+        { workspace, panel, gitStatus, eligibility },
+        {
+          operationLabel,
+          reviewCopy: emptyReviewCopy,
+          refresh: emptyRefreshInput,
+          pushTarget: activeWorktree.pushTarget
+        }
+      ),
       t
     )
     // Classified GitHub states carry the next step (sign in, or wait for the limit), so they win.
@@ -183,7 +219,15 @@ export function ChecksPanelEmptyContent({
           title: t('auto.components.status.bar.tooltip.e740f92596', 'Refresh failed'),
           description: refreshFailure
         }
-      : { title: reviewState.title, description: reviewState.description }
+      : !hasCommits && reviewState.workflowAction === 'publish_branch'
+        ? {
+            title: t(
+              'auto.components.right.sidebar.SourceControl.compareUnbornHead',
+              'This branch has no commits yet'
+            ),
+            description: null
+          }
+        : { title: reviewState.title, description: reviewState.description }
     const reviewStateAutoRetryText =
       reviewState.autoRetryAt !== undefined && reviewState.autoRetryAt > now
         ? t(
@@ -203,7 +247,9 @@ export function ChecksPanelEmptyContent({
           </div>
         )}
         <div className="text-sm font-medium text-foreground">{emptyStateCopy.title}</div>
-        <div className="mt-1 text-xs text-muted-foreground">{emptyStateCopy.description}</div>
+        {emptyStateCopy.description ? (
+          <div className="mt-1 text-xs text-muted-foreground">{emptyStateCopy.description}</div>
+        ) : null}
         {!refreshFailure && reviewState.detail ? (
           <div className="mt-1 text-xs text-muted-foreground">{reviewState.detail}</div>
         ) : null}
@@ -215,12 +261,12 @@ export function ChecksPanelEmptyContent({
             <CreateHostedReviewComposer
               key={panelContextKey}
               className="p-0"
-              imageUploadPending={model.prImageUploadPending}
+              imageUploadPending={composer.prImageUploadPending}
               imageUpload={githubCreationImageUploadAddress(
-                model.repo,
-                model.activeWorktreePath,
+                workspace.repo,
+                workspace.activeWorktreePath,
                 hostedReviewCreateProvider,
-                model.onPrImageUploadPending
+                composer.onPrImageUploadPending
               )}
               provider={hostedReviewCreateProvider}
               branch={branch}

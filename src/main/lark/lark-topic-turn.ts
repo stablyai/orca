@@ -1,13 +1,12 @@
 // Topic-turn context, log-once failure tracking, per-topic serialization, and container helpers.
-import { isThreadPost } from '../../shared/connector-asker-prompt'
-import type { ConnectorContextItem } from '../../shared/connectors/connector-cloud-contract'
+import { isThreadPost } from '#shared/connector-asker-prompt'
+import type { ConnectorContextItem } from '#shared/connectors/connector-cloud-contract'
 import { deliveryNote } from '../connector-cloud/connector-delivery-notes'
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import { refused, type Delivery } from '../external-conversations/external-conversation-types'
 import { deliverLocalMessage } from '../external-conversations/local-connector-admission'
-import { localConnectorContextItem } from '../local-connectors/admission'
-import { buildConnectorAsker, openLarkGroupThread } from './lark-bridge-delivery'
+import { buildConnectorAsker, larkTeammateItems, openLarkGroupThread } from './lark-bridge-delivery'
 import { larkNamesAt, NAMES_WAIT_MS } from './lark-mentions'
 import { larkReplyAccount } from './lark-message-text'
 import type { LarkRestClient } from './lark-rest-client'
@@ -27,16 +26,18 @@ export function clearLarkTopicState(appId?: string): void {
   loggedHistoryFailure.delete(appId)
 }
 
+/** Runs `work` after the key's earlier work ended, or called `release` to let the next start. */
 export async function runSerializedByKey<T>(
   queues: Map<string, Promise<void>>,
   key: string,
-  work: () => Promise<T>
+  work: (release: () => void) => Promise<T>
 ): Promise<T> {
   const prev = queues.get(key)
-  const run = (prev ? prev.catch(() => undefined) : Promise.resolve()).then(work)
-  const settled = run.then(
-    () => undefined,
-    () => undefined
+  const { promise: settled, resolve: release } = Promise.withResolvers<void>()
+  const run = (prev ? prev.catch(() => undefined) : Promise.resolve()).then(() => work(release))
+  void run.then(
+    () => release(),
+    () => release()
   )
   queues.set(key, settled)
   try {
@@ -66,14 +67,16 @@ export async function openOrReuseLarkContainer(params: {
   let statusMessageId: string | undefined
   let replyToMessageId: string | undefined
   let rootMessageId: string | undefined
+  let unopened = false
   if (routed.isGroup && routed.existingThreadId) {
     containerId = routed.existingThreadId
     rootMessageId = replyToMessageId = routed.existingRootMessageId ?? messageId
   } else if (routed.isGroup) {
     const opened = await openLarkGroupThread(client, routed, replyInThreadDisabled)
     ;({ threadId: containerId, statusMessageId } = opened)
-    // A thread Lark minted here is rooted at this message, not at the quoted rootId.
-    const mintedThread = !threadId && containerId !== messageId
+    // A thread Lark minted here, or will once a quota pause ends, is rooted at this message, not at the quoted rootId.
+    const mintedThread = !threadId && (containerId !== messageId || !statusMessageId)
+    unopened = !threadId && !statusMessageId
     rootMessageId = mintedThread ? messageId : (rootId ?? messageId)
     replyToMessageId = messageId
   } else if (threadId) {
@@ -88,6 +91,7 @@ export async function openOrReuseLarkContainer(params: {
       latestMessageId: messageId,
       chatId,
       botId: routed.bot.id,
+      ...(unopened ? { unopened } : {}),
       ...(routed.isGroup ? {} : { direct: true }),
       now
     })
@@ -150,7 +154,7 @@ export async function resolveLarkTopicTurnContext(params: {
   const { routed, existingThread, stateStore, seam, host, externalId, containerId } = params
   let context: ConnectorContextItem[] | undefined
   let senderName = routed.senderName
-  let historyFailed = false
+  let retryHistory = false
   let usedWatermark = false
   let resettingChat = false
   if (routed.isGroup && routed.event.threadId) {
@@ -162,6 +166,8 @@ export async function resolveLarkTopicTurnContext(params: {
     const history = await readLarkTopicHistory({ ...params, watermarkCreateTime })
     if (history.status === 'ok') {
       loggedHistoryFailure.delete(routed.app.appId)
+      // Advancing the watermark here would skip the missing root on later turns.
+      retryHistory = history.rootUnavailable
       const buffered = routed.teammateContext.filter(
         (line) =>
           !history.items.some((item, idx) => {
@@ -175,10 +181,10 @@ export async function resolveLarkTopicTurnContext(params: {
             return item.text === line.text || (Boolean(base) && base === line.text)
           })
       )
-      context = [...history.items, ...buffered.map((line) => localConnectorContextItem(line, null))]
+      context = [...history.items, ...larkTeammateItems(routed, buffered)]
       senderName = history.senderName ?? senderName
     } else {
-      historyFailed = true
+      retryHistory = true
       if (!loggedHistoryFailure.has(routed.app.appId)) {
         loggedHistoryFailure.add(routed.app.appId)
         console.warn('[lark-bridge] topic history read failed; continuing without topic context', {
@@ -187,10 +193,7 @@ export async function resolveLarkTopicTurnContext(params: {
           error: history.error
         })
       }
-      context = [
-        ...routed.teammateContext.map((line) => localConnectorContextItem(line, null)),
-        { kind: 'unreadable' }
-      ]
+      context = [...larkTeammateItems(routed), { kind: 'unreadable' }]
     }
   }
   if (routed.isGroup && !senderName) {
@@ -200,8 +203,7 @@ export async function resolveLarkTopicTurnContext(params: {
     senderName = names.get(routed.event.senderOpenId) || undefined
   }
   if (params.extraContext?.length) {
-    const base =
-      context ?? routed.teammateContext.map((line) => localConnectorContextItem(line, null))
+    const base = context ?? larkTeammateItems(routed)
     context = [...base, ...params.extraContext]
   }
   let note: string | undefined = params.extraNote
@@ -216,7 +218,7 @@ export async function resolveLarkTopicTurnContext(params: {
     if (!routed.isGroup) {
       return
     }
-    if (historyFailed) {
+    if (retryHistory) {
       if (resettingChat) {
         stateStore.recordThreadHandled(routed.app.appId, containerId, null, params.now())
       }
@@ -258,6 +260,9 @@ export async function deliverLarkTopicTurn(params: {
     params.text ||
     (params.routed.isGroup && params.routed.mentionedBot ? `@${params.routed.bot.name}` : '')
   const routed = { ...params.routed, text }
+  const forwarded = params.routed.event.msgType === 'merge_forward'
+  // Their own files are named in the text; other pictures are the quoted message's.
+  const wordless = !params.text
   const input = {
     agent: routed.bot.agent,
     target: { kind: 'bot' as const, botId: routed.bot.id },
@@ -267,7 +272,8 @@ export async function deliverLarkTopicTurn(params: {
       account: larkReplyAccount(routed.app.appId),
       ...(routed.app.installationId ? { bindingId: routed.app.installationId } : {})
     },
-    ...(images.length > 0 ? { images } : {})
+    ...(images.length > 0 ? { images } : {}),
+    ...(forwarded || wordless ? { notAnAnswer: true as const } : {})
   }
   const ctxParams = { ...params, hasImages: images.length > 0, startedAt: performance.now() }
   if (routed.isGroup && !routed.event.threadId && !routed.senderName) {
@@ -287,7 +293,7 @@ export async function deliverLarkTopicTurn(params: {
       ? buildConnectorAsker({ ...routed, role }, topicTurn)
       : refused('conversation_cancelled')
   }
-  const delivery = await deliverLocalMessage(
+  const delivering = deliverLocalMessage(
     seam,
     host,
     { source: 'lark', externalId },
@@ -296,5 +302,6 @@ export async function deliverLarkTopicTurn(params: {
     false,
     prepare
   )
-  return { delivery, markAccepted: () => topicTurn?.markAccepted() }
+  params.routed.onQueued?.()
+  return { delivery: await delivering, markAccepted: () => topicTurn?.markAccepted() }
 }

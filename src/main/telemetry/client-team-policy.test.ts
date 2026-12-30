@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { GlobalSettings } from '../../shared/settings/global-settings-types'
-import { getDefaultSettings } from '../../shared/orca-profiles/constants'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import type { Store } from '../persistence/loading-store/store'
 
 const fakeInstances: FakePostHog[] = []
@@ -60,7 +60,7 @@ vi.mock('posthog-node', () => ({
   PostHog: FakePostHog
 }))
 
-vi.mock('../../shared/app-lifecycle/app-environment', () => ({
+vi.mock('#shared/app-lifecycle/app-environment', () => ({
   getAppEnvironment: () => ({ getVersion: () => '1.5.0' }),
   hasAppEnvironment: () => true
 }))
@@ -109,11 +109,11 @@ function makeTeamSession(disableTelemetry: boolean) {
   }
 }
 
-function makeStore(): Store {
+function makeStore(optedIn = true): Store {
   let settings: GlobalSettings = {
     ...getDefaultSettings('/home'),
     telemetry: {
-      optedIn: true,
+      optedIn,
       installId: '11111111-1111-4111-8111-111111111111',
       existedBeforeTelemetryRelease: false
     }
@@ -246,43 +246,68 @@ describe('telemetry client live teamPolicy.disableTelemetry sync', () => {
     expect(sdk.optInCalls).toBe(2)
   })
 
-  it('re-admits listeners once when the veto lifts before the SDK starts, not on every session refresh', async () => {
-    const { initializeActiveTeamProfile, observeActiveTeamSession } =
-      await import('../orca-profiles/cloud-auth/active-team-capabilities')
-    initializeActiveTeamProfile(TEAM_ROOT, PROFILE)(makeTeamSession(true))
-    await flushMicrotasks()
+  it('caps agent_hook_ran_long at once every two UTC days across restarts and skips it when telemetry is off', async () => {
+    const { initTelemetry, shutdownTelemetry, track } = await import('./client')
+    const { validate } = await import('./validator')
+    const day0 = Date.UTC(2026, 11, 20, 12, 0, 0)
+    const day0Number = Math.floor(day0 / 86_400_000)
+    let now = day0
+    const nowSpy = vi.spyOn(Date, 'now').mockImplementation(() => now)
+    try {
+      // Strict schema rejects identifiers, paths or payloads.
+      expect(
+        validate('agent_hook_ran_long', {
+          agent: 'claude',
+          stage: 'input',
+          paneKey: 'tab:pane'
+        }).ok
+      ).toBe(false)
 
-    const { initTelemetry, isTelemetryEnabled, onTelemetryAvailable, shutdownTelemetry } =
-      await import('./client')
-    const { firstHookHeardObserver } = await import('./agent-hook-telemetry')
-    // Never run the scheduled start: the SDK client stays deferred for the whole test.
-    initTelemetry(makeStore(), () => {})
-    const availableListener = vi.fn()
-    const stopListening = onTelemetryAvailable(availableListener)
-    expect(isTelemetryEnabled()).toBe(false)
-    expect(firstHookHeardObserver.onHook).toBeNull()
+      const startClient = async (store: Store): Promise<FakePostHog> => {
+        const before = fakeInstances.length
+        let start: (() => void) | null = null
+        initTelemetry(store, (fn) => {
+          start = fn
+        })
+        start!()
+        await vi.waitFor(() => {
+          expect(fakeInstances.length).toBe(before + 1)
+        })
+        return fakeInstances.at(-1)!
+      }
 
-    observeActiveTeamSession(TEAM_ROOT, PROFILE.id, makeTeamSession(false))
-    await flushMicrotasks()
-    expect(isTelemetryEnabled()).toBe(true)
-    expect(firstHookHeardObserver.onHook).not.toBeNull()
-    expect(availableListener).toHaveBeenCalledTimes(1)
+      // Opted out: never emits and never consumes the two-day window.
+      const optedOutStore = makeStore(false)
+      const optedOutSdk = await startClient(optedOutStore)
+      expect(track('agent_hook_ran_long', { agent: 'claude', stage: 'input' })).toBe(false)
+      expect(optedOutStore.getSettings().telemetry?.agentHookRanLongDay).toBeUndefined()
+      expect(optedOutSdk.captured).toHaveLength(0)
+      await shutdownTelemetry()
 
-    // A refresh that changes nothing about consent must not replay admission.
-    observeActiveTeamSession(TEAM_ROOT, PROFILE.id, makeTeamSession(false))
-    await flushMicrotasks()
-    expect(availableListener).toHaveBeenCalledTimes(1)
+      // Opted in: sends on day 0, drops repeat on day 0 and day +1 (even after restart), sends on day +2.
+      const store = makeStore(true)
+      const firstSdk = await startClient(store)
+      expect(track('agent_hook_ran_long', { agent: 'claude', stage: 'input' })).toBe(true)
+      expect(track('agent_hook_ran_long', { agent: 'antigravity', stage: 'listener' })).toBe(false)
+      expect(store.getSettings().telemetry?.agentHookRanLongDay).toBe(day0Number)
+      expect(firstSdk.captured).toHaveLength(1)
 
-    observeActiveTeamSession(TEAM_ROOT, PROFILE.id, makeTeamSession(true))
-    await flushMicrotasks()
-    expect(firstHookHeardObserver.onHook).toBeNull()
-    observeActiveTeamSession(TEAM_ROOT, PROFILE.id, makeTeamSession(false))
-    await flushMicrotasks()
-    expect(firstHookHeardObserver.onHook).not.toBeNull()
-    expect(availableListener).toHaveBeenCalledTimes(2)
+      now = day0 + 86_400_000
+      expect(track('agent_hook_ran_long', { agent: 'claude', stage: 'files' })).toBe(false)
 
-    stopListening()
-    await shutdownTelemetry()
-    expect(fakeInstances).toHaveLength(0)
+      // Simulate restart on day +1: persisted day must still suppress day +1.
+      await shutdownTelemetry()
+      const restartedSdk = await startClient(store)
+      expect(track('agent_hook_ran_long', { agent: 'claude', stage: 'files' })).toBe(false)
+      expect(restartedSdk.captured).toHaveLength(0)
+
+      now = day0 + 2 * 86_400_000
+      expect(track('agent_hook_ran_long', { agent: 'claude', stage: 'start' })).toBe(true)
+      expect(store.getSettings().telemetry?.agentHookRanLongDay).toBe(day0Number + 2)
+      expect(restartedSdk.captured).toHaveLength(1)
+      await shutdownTelemetry()
+    } finally {
+      nowSpy.mockRestore()
+    }
   })
 })

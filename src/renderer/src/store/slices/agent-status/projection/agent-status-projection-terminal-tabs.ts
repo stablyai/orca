@@ -1,5 +1,5 @@
 import type { AppState } from '../../../types'
-import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
 import { readTabMapChanges } from '../../../record-transitions/keyed-record-change-reads'
 import { collectOwnKeys, resolveRepeatedTabOwners } from './agent-status-projection-key-diff'
 

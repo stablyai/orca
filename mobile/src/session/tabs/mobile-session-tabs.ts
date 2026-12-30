@@ -36,7 +36,7 @@ export type MobileBrowserTab = Pick<
 export type MobileSessionTabType = NonNullable<RuntimeMobileSessionTabsResult['activeTabType']>
 
 /** What the phone adds to a host terminal tab; a type test keeps these names off the host's tab. */
-export type MobileTerminalTabPhoneFields = {
+type MobileTerminalTabPhoneFields = {
   // Carried across publications so chat stays open before live agent status arrives.
   nativeChatIdentity?: MobileNativeChatIdentity
 }
@@ -103,6 +103,7 @@ export type MobileSessionTab =
       | 'relativePath'
       | 'mode'
       | 'oldPath'
+      | 'stagedInSubmodule'
       | 'isDirty'
       | 'isActive'
     > & {

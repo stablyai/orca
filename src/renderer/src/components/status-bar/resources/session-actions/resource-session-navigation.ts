@@ -1,9 +1,9 @@
-import { parsePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
-import { collectLeafIds } from '../../../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
-import type { TerminalLayoutSnapshot } from '../../../../../../shared/workspace-layout/terminal-tab-types'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { collectLeafIds } from '#shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
+import type { TerminalLayoutSnapshot } from '#shared/workspace-layout/terminal-tab-types'
 import { toast } from 'sonner'
-import { parseExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import { errorMessage } from '../../../../../../shared/errors/error-message'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
+import { errorMessage } from '#shared/errors/error-message'
 import { openAiVaultSessionLazily } from '@/lib/agent-session/open/open-ai-vault-session-lazily'
 
 type TabLookup = Record<string, { id: string }[]>
@@ -17,7 +17,11 @@ export type ResourceSessionNavigationDeps = {
   activateTabAndFocusPane: (
     tabId: string,
     leafId: string | null,
-    opts: { flashFocusedPane: true; scrollToBottomIfOutputSinceLastView: true }
+    opts: {
+      flashFocusedPane: true
+      scrollToBottomIfOutputSinceLastView: true
+      collapseExpandedPane: true
+    }
   ) => void
 }
 
@@ -49,7 +53,8 @@ export function navigateResourceSessionToTab(
       : null
   deps.activateTabAndFocusPane(tabId, leafId, {
     flashFocusedPane: true,
-    scrollToBottomIfOutputSinceLastView: true
+    scrollToBottomIfOutputSinceLastView: true,
+    collapseExpandedPane: true
   })
 }
 
