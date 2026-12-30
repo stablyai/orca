@@ -209,22 +209,24 @@ export function MobileNativeChatRow({
       }
     : null
   return (
-    <RowBoundary
-      of={[message, ...members]}
-      fallback={
-        <MobileNativeChatUnreadableRow
-          rowKey={props.rowKey}
-          rowGap={props.rowGap}
-          fontScale={outer.fontScale ?? 1}
-        />
-      }
-    >
-      <MobileNativeChatRowContent {...props} {...outer} source={source} />
+    <>
+      <RowBoundary
+        of={[message, ...members]}
+        fallback={
+          <MobileNativeChatUnreadableRow
+            rowKey={props.rowKey}
+            rowGap={props.rowGap}
+            fontScale={outer.fontScale ?? 1}
+          />
+        }
+      >
+        <MobileNativeChatRowContent {...props} {...outer} source={source} />
+      </RowBoundary>
       <MobileNativeChatWorkerApprovalReceipts
         messageId={message.id}
         fontScale={outer.fontScale ?? 1}
       />
-    </RowBoundary>
+    </>
   )
 }
 async function unavailable(): Promise<void> {
