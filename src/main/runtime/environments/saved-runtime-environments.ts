@@ -1,6 +1,6 @@
 import { keptSharedHostRegistry } from '../../bots/shared-with-me/shared-bot-host-key'
 import { SharedBotHostStore } from '../../bots/shared-with-me/shared-bot-host-store'
-import { teamSharingOn } from '../../bots/team-share/team-sharing-switch'
+import { onTeamSharingSwitched, teamSharingOn } from '../../bots/team-share/team-sharing-switch'
 import type { ConnectorCloud } from '../../connector-cloud/connector-cloud'
 import { holdLaunchReconnectOptOuts } from '../../ssh/application/ssh-host-user-disconnect'
 import type {
@@ -161,6 +161,7 @@ async function reactivateRuntimeEnvironmentStatus(environmentId: string): Promis
   ;(await getRuntimeEnvironmentStatusOwner(userDataPath, environmentId)).activate()
 }
 
+let stopSharingWatch: (() => void) | undefined
 let stopPreferenceWatch: (() => void) | undefined
 let retireRemovedHosts: (() => Promise<void>) | null = null
 let removedServers: RemovedRuntimeEnvironmentReconciler | undefined
@@ -197,7 +198,7 @@ export function startBackendSavedRuntimeEnvironments(
       teamSharingOn
     )
   )
-  cloud?.onAccountSwitched(() => {
+  const closeSharedHosts = (): void => {
     // A teammate view holds its own socket, separate from the shared agent's.
     const shared = new Set(kept.list().map((entry) => entry.environmentId))
     for (const id of listHeldEnvironmentIds()) {
@@ -207,6 +208,13 @@ export function startBackendSavedRuntimeEnvironments(
       }
     }
     publishCatalogChanged()
+  }
+  cloud?.onAccountSwitched(closeSharedHosts)
+  stopSharingWatch?.()
+  stopSharingWatch = onTeamSharingSwitched((on) => {
+    if (!on) {
+      closeSharedHosts()
+    }
   })
   return startSavedRuntimeEnvironments(store, publishCatalogChanged, hostInitialization)
 }
