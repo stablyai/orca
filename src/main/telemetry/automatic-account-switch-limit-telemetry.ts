@@ -129,11 +129,12 @@ export class AutomaticSwitchLimitReachedDeduper {
       room?: AutomaticAccountSwitchCooldownRoom
     },
     threw = false,
-    reread?: AutomaticAccountSwitchResult['reread']
+    reread?: AutomaticAccountSwitchResult['reread'],
+    spentHost = false
   ): void {
     const limit = this.seen.get(`chat:${id}:${cut.turnItemId}`)
     const provider = toAutomaticSwitchTelemetryProvider(limit?.provider)
-    if (!limit || !provider || now >= (limit.resetAt ?? Infinity)) {
+    if (!limit || !provider || (!spentHost && now >= (limit.resetAt ?? Infinity))) {
       return
     }
     const previous = limit.last
@@ -204,7 +205,17 @@ export class AutomaticSwitchLimitReachedDeduper {
       const skip = skips.get(c.id)
       if (didMove) {
         const hop = moved?.handledHops ? moved.handledHops.get(key) : moved?.hop
-        this.attempt(c.id, c.cut, now(), 'moved', hop, undefined, false, result?.reread)
+        this.attempt(
+          c.id,
+          c.cut,
+          now(),
+          'moved',
+          hop,
+          undefined,
+          false,
+          result?.reread,
+          !!c.spentHost
+        )
       } else if (skip && skip.reason !== 'stays-on-profile') {
         const reason = skip.timedOut ? 'timeout' : skip.reason
         this.attempt(c.id, c.cut, now(), reason, skip.hop, skip, false, result?.reread)
