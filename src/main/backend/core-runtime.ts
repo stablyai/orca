@@ -26,6 +26,7 @@ export type BackendCoreHost = {
   startedByOrcaServe?: boolean
   /** The desktop's own profile, which keeps the desktop's defaults; a server's does not get them. */
   desktopProfile?: boolean
+  hasSavedTabWindows?: boolean
   options: OrcadOptions
   agentHookEnv?: 'development' | 'production'
   agentHookEndpointNamespace?: string
@@ -34,6 +35,7 @@ export type BackendCoreHost = {
     agentHookServer: AgentHookServer,
     registerCleanup: (cleanup: BackendServiceCleanup) => void
   ): void
+  startDesktopSsh?(runtime: OrcaRuntimeService, store: Store): Promise<void>
   prepareCliLauncher(): Promise<void>
   prepareSecrets(userDataPath: string): Promise<void>
   prepareFirstRunEducation?(

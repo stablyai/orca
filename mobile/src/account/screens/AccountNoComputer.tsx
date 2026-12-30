@@ -5,7 +5,7 @@ import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
-import { accountTextStylesSheet } from './account-text-styles'
+import { accountTextStylesSheet, updateNeededText } from './account-text-styles'
 
 // Stands in for the email so it can be bold inside the sentence.
 const EMAIL_SLOT = '\uFFFC'
@@ -14,6 +14,7 @@ const EMAIL_SLOT = '\uFFFC'
 export function AccountNoComputer(props: {
   email: string
   unreachable: boolean
+  updateNeeded: boolean
   onScanCode: () => void
 }) {
   const t = useMobileTranslation()
@@ -37,6 +38,11 @@ export function AccountNoComputer(props: {
           <Text style={styles.email}>{props.email}</Text>
           {after}
         </Text>
+        {props.updateNeeded ? (
+          <Text style={[text.message, styles.message]} accessibilityLiveRegion="polite">
+            {updateNeededText(t)}
+          </Text>
+        ) : null}
         <ActivityIndicator
           accessibilityLabel={t('account.noComputer.waiting', 'Waiting for your computer')}
           size="small"

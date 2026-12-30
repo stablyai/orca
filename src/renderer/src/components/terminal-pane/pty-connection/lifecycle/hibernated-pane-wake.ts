@@ -77,7 +77,8 @@ export type HibernatedPaneWake = {
   pendingHibernatedWakeTarget: HibernatedWakeTarget | null
 }
 
-type HibernatedPaneWakeSession = DeferredSessionReattachConnectSession &
+type HibernatedPaneWakeSession = Pick<ConnectPanePtySession, 'wokenFromSleep'> &
+  DeferredSessionReattachConnectSession &
   PaneAgentCompletionSession &
   ArmedPaneWakeSession &
   HiddenAgentResumeDeferral &
@@ -85,7 +86,8 @@ type HibernatedPaneWakeSession = DeferredSessionReattachConnectSession &
 
 export function installHibernatedPaneWake(session: HibernatedPaneWakeSession): void {
   // The slept terminal's exit ended the pane's tracker for good; a rebuilt pane still has a live one.
-  const renewAgentCompletion = (): void => {
+  const prepareWake = (): void => {
+    session.wokenFromSleep = true
     session.agentCompletionCoordinator.dispose()
     installPaneAgentCompletion(session)
   }
@@ -134,7 +136,7 @@ export function installHibernatedPaneWake(session: HibernatedPaneWakeSession): v
       releaseHiddenAgentResumeHold(session)
       session.hiddenAgentResumeReleased = true
       if (!isRemoteAttachOrRecoveryActive(session)) {
-        renewAgentCompletion()
+        prepareWake()
         if (isRemoteRuntimePtyId(layoutPtyId)) {
           attachExistingLivePanePty(session, layoutPtyId, true)
         } else {
@@ -173,7 +175,7 @@ export function installHibernatedPaneWake(session: HibernatedPaneWakeSession): v
     session.hibernatedWakeTarget = null
     session.pendingHibernatedWakeTarget = null
     session.hibernatedWakeInFlightClaimKey = claimKey
-    renewAgentCompletion()
+    prepareWake()
     // Reveal must resume the recorded session or fresh shell behind the otherwise frozen frame.
     const wake: () => Promise<string | null> = target.wake ?? session.wakeHibernatedAgentPane
     void (explicit || requested ? runRequestedPaneWake(session, wake) : wake())
