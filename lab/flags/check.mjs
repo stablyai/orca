@@ -1,6 +1,6 @@
 // LAB ONLY. Starts the released apps and servers their own way and prints each Orca process's real command line.
 import { execFileSync, spawn } from 'node:child_process'
-import { appendFileSync, existsSync, mkdirSync, readdirSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -147,16 +147,11 @@ async function remote(name, detach, slot, node, entry) {
   )
   if (windows) {
     log({ step: name, sent: command })
-    await step(
-      name,
-      'cmd.exe',
-      ['/d', '/s', '/c', `"${command}"`],
-      {},
-      {
-        data,
-        spawn: { windowsVerbatimArguments: true }
-      }
-    )
+    // The runner's job object forbids the breakaway an SSH login allows, so WMI starts it outside.
+    const script = join(tmpdir(), 'ssh-start.cmd')
+    writeFileSync(script, `@${command} > "${script}.log" 2>&1\r\n`)
+    const create = `Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{CommandLine='cmd.exe /d /c "${script}"'} | Out-String; Start-Sleep 20; Get-Content "${script}.log"`
+    await step(name, 'powershell', ['-NoProfile', '-Command', create], {}, { data })
   } else {
     await step(name, '/bin/sh', ['-c', command], {}, { data })
   }

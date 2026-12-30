@@ -9,7 +9,7 @@ jobs:
   flags:
     strategy:
       fail-fast: false
-      matrix: { os: [macos-15, ubuntu-24.04] }
+      matrix: { os: [windows-2025] }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     defaults: { run: { shell: bash } }
