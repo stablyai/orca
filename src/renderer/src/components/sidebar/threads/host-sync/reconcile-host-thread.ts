@@ -166,13 +166,14 @@ function takeSnooze(
   if (until <= now || sameSnooze(row.snoozedUntil, until) || isPast || setAt < chosenAt) {
     return row
   }
-  const changedAt = Math.max(setAt, row.completionAt ?? 0)
+  // Only what a person chose has a time to send. Snoozing a thread that is not done chooses nothing else.
+  const priorAt = settledItself(row) ? undefined : row.completionAt
+  const changedAt = Math.max(setAt, priorAt ?? 0)
   return {
     ...row,
     archived: undefined,
     done: false,
-    // Snoozing a thread that is not done chooses nothing else, and this window has nothing to say of it.
-    ...(row.done || row.archived ? { completionAt: changedAt } : {}),
+    completionAt: priorAt !== undefined && (row.done || row.archived) ? changedAt : priorAt,
     ...snoozeOf({ snoozedUntil: until, snoozeChangedAt: changedAt, snoozeFromHost: true })
   }
 }

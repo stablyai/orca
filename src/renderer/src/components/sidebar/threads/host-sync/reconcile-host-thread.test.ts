@@ -93,6 +93,11 @@ describe('a saved thread and its host', () => {
     expect(open).toMatchObject({ done: false, reopenedAt: NOW - MINUTE })
     const again = { ...rested, reopenedAt: NOW - MINUTE, completionAt: NOW - MINUTE + week }
     expect(take(again, undone)).toBeUndefined()
+    // Snoozed elsewhere: this window has no choice of its own to date by the week's end.
+    const snooze = { until: NOW + MINUTE - BEHIND, setAt: at + MINUTE }
+    const asleep = take(rested, { last, snooze })
+    expect(asleep).toMatchObject({ done: false, completionAt: undefined })
+    expect(asleep?.snoozedUntil).toBe(NOW + MINUTE)
     // Used elsewhere since: the old copy's rest must not make it done for everyone.
     const used = { title: 'More', at: NOW - 24 * 60 * MINUTE, turn: NOW - 24 * 60 * MINUTE }
     expect(take(rested, { last: used })).toMatchObject({ title: 'More', done: false })
