@@ -102,7 +102,12 @@ export function MobileQueuedCardHeader({
           // react-native-web maps aria-expanded but not accessibilityState.expanded.
           aria-expanded={foldable ? open : undefined}
           accessibilityLiveRegion="polite"
-          style={({ pressed }) => [styles.headerFold, pressed && foldable && pressedStyle]}
+          style={({ pressed }) => [
+            styles.headerFold,
+            // The gaps beside the actions take free room before the title grows.
+            paused && !ownLine && sendAll && { flexBasis: 'auto', flexShrink: 100 },
+            pressed && foldable && pressedStyle
+          ]}
           onPress={onToggle}
         >
           <Text numberOfLines={1} style={stateStyle}>

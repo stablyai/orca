@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { View } from 'react-native'
 import { Trash2 } from 'lucide-react-native'
 import { MobilePendingButton } from '../../../../components/controls/MobilePendingButton'
 import { ActionSheetModal } from '../../../../components/sheets/ActionSheetModal'
@@ -53,6 +54,10 @@ export function MobileQueuedDeleteAll({
   const label = t('chat.queuedMessages.deleteAll', 'Delete all')
   return (
     <>
+      {/* Keeps Resume off the icon; gives way first on a full row. */}
+      {givesSendAllGap && !largeText ? (
+        <View style={{ flexBasis: spacing.sm, flexShrink: 10_000 }} />
+      ) : null}
       <MobilePendingButton
         label={label}
         icon={<Trash2 size={type.fontSize} color={colors.textPrimary} strokeWidth={2} />}
