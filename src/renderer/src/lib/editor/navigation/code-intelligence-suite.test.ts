@@ -104,7 +104,10 @@ describe('tsconfig-paths-resolver & path security', () => {
         extends: ['../web/jsconfig.json', './reset.json']
       }),
       '/repo/apps/cleared/reset.json': paths({}),
-      '/repo/apps/broken/tsconfig.json': paths({ '@/*': ['./src/*'] }, { extends: './gone.json' }),
+      '/repo/apps/broken/tsconfig.json': paths(
+        { '@/*': ['./src/*'] },
+        { extends: './.svelte-kit/tsconfig.json' }
+      ),
       '/repo/apps/broken/src/a.ts': '',
       '/repo/apps/tsconfig.json': JSON.stringify({
         extends: '../tsconfig.url.json',
@@ -148,10 +151,9 @@ describe('tsconfig-paths-resolver & path security', () => {
     expect(await resolve('apps/own-paths/main.ts', '@own/a')).toBe('libs/a.ts')
     expect(await resolve('apps/own-url/main.ts', '@url/a')).toBe('apps/own-url/libs/a.ts')
     expect(await resolve('apps/cleared/main.ts', '@/a')).toBe('src/a.ts')
-    // An unread `extends` could change where these paths point, so the root decides until it is read.
+    // A missing `extends` could change where these paths point, so the root decides, also from the cache.
     expect(await resolve('apps/broken/main.ts', '@/a')).toBe('src/a.ts')
-    files['/repo/apps/broken/gone.json'] = '{}'
-    expect(await resolve('apps/broken/main.ts', '@/a')).toBe('apps/broken/src/a.ts')
+    expect(await resolve('apps/broken/main.ts', '@/a')).toBe('src/a.ts')
     expect(await resolve('apps\\web\\main.ts', '@/a')).toBe('src/a.ts')
     // A `baseUrl` removed with `null` is beyond this parser, so the root decides.
     expect(await resolve('apps/main.ts', '#root/a')).toBe('src/a.ts')

@@ -405,7 +405,6 @@ async function loadTsconfigUncached(
 ): Promise<LoadedTsconfig & { cacheable: boolean }> {
   const configDirRel = configs[0].slice(0, Math.max(configs[0].lastIndexOf('/'), 0))
   let isComplete = true
-  let hasFailedRead = false
   const readSubConfig = async (
     relCandidate: string,
     templateConfigDirRel?: string
@@ -420,10 +419,7 @@ async function loadTsconfigUncached(
       isComplete = false
       return null
     }
-    const data = await readFile(joinWorktreePath(worktreePath, parentRel)).catch(() => {
-      hasFailedRead = true
-      return null
-    })
+    const data = await readFile(joinWorktreePath(worktreePath, parentRel)).catch(() => null)
     if (!data || data.isBinary || data.content.length > MAX_TSCONFIG_BYTES) {
       isComplete = false
       return null
@@ -441,6 +437,7 @@ async function loadTsconfigUncached(
     return parsed.config
   }
 
+  let hasFailedRead = false
   for (const name of configs) {
     let fileData: { content: string; isBinary?: boolean } | null = null
     try {
@@ -457,7 +454,6 @@ async function loadTsconfigUncached(
     if (parsed.extendsPaths.length === 0 && parsed.referencePaths.length === 0) {
       return { config: parsed.config, isComplete, cacheable: true }
     }
-    hasFailedRead = false
     const loadAll = async (loads: Promise<TsconfigPathsConfig | null>[]) =>
       (await Promise.all(loads)).filter((c): c is TsconfigPathsConfig => c !== null)
     const [extended, referenced] = await Promise.all([
@@ -469,12 +465,10 @@ async function loadTsconfigUncached(
     // With `references`, the project that owns the importing file is unknown.
     const isExclusive = parsed.referencePaths.length === 0
     const rules = merged.rules.map((rule) => ({ ...rule, isExclusive }))
-    return {
-      config: { ...merged, rules },
-      isComplete,
-      cacheable: configs === CONFIG_NAMES || !hasFailedRead
-    }
+    return { config: { ...merged, rules }, isComplete, cacheable: true }
   }
 
-  return { config: EMPTY_CONFIG, isComplete: false, cacheable: !hasFailedRead }
+  // Without a usable nearest config the root decides, which is safe to remember.
+  const cacheable = configs !== CONFIG_NAMES || !hasFailedRead
+  return { config: EMPTY_CONFIG, isComplete: false, cacheable }
 }
