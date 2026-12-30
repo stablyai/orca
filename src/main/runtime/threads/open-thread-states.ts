@@ -145,13 +145,22 @@ export function openThreadState(
   }
 }
 
-/** Desktop's place for a row in its thread list: the person's last message, else its last turn. */
+/** A chat not opened since this server started has no message time in its status, only in its record. */
+function savedPersonSentAt(paneKey: string): number | undefined {
+  const chat = chatPaneKeySessionId(paneKey)
+  return chat
+    ? getStructuredAgentSessionHost()?.deps.store.getConversation(chat)?.lastTurn?.personSentAt
+    : undefined
+}
+
+/** Desktop's place for a row in its thread list: the person's last message, else its turn while that is known. */
 export function placedAt(
   store: ThreadRecordStore,
   { paneKey, worktreeId, agentType, providerSessionId, status }: RuntimeWorktreeAgentSource,
   closedLook: (record: ThreadRecord | undefined) => ThreadRecord['last']
 ): number {
-  const at = withChatFacts(status).personSentAt || threadTurn(status)
+  const { personSentAt = savedPersonSentAt(paneKey) } = withChatFacts(status)
+  const at = personSentAt || threadTurn(status)
   if (at) {
     return at
   }

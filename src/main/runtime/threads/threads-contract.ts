@@ -30,7 +30,7 @@ export type Threads = {
       | undefined,
     worktrees: readonly Pick<ResolvedWorktree, 'id' | 'orchestrationProvenance'>[]
   ): (source: RuntimeWorktreeAgentSource) => ThreadState | undefined
-  /** When the person last sent it a message, else when its last turn began. */
+  /** When the person last sent it a message, else when its turn or state began. */
   placedAt(source: RuntimeWorktreeAgentSource): number
   listClosed(revision?: string): Promise<ThreadsListResult>
   change(request: ThreadsChangeRequest): Promise<ThreadsChangeResult>

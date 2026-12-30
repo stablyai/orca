@@ -81,7 +81,8 @@ function savedTurnEdge(turn: AgentSessionLastTurn | undefined): string | null {
         turn.outcome,
         turn.at,
         turn.interruptedTurnKey,
-        turn.attentionTurnAt
+        turn.attentionTurnAt,
+        turn.personSentAt
       ])
     : null
 }
@@ -114,6 +115,9 @@ export class StructuredAgentSessionSavedStatus {
             at,
             ...(summary.attentionTurnAt !== undefined
               ? { attentionTurnAt: summary.attentionTurnAt }
+              : {}),
+            ...(summary.personSentAt && Number.isSafeInteger(summary.personSentAt)
+              ? { personSentAt: summary.personSentAt }
               : {}),
             ...(outcome ? { outcome } : {}),
             ...(outcome === 'interruption' && summary.interruptedTurnKey

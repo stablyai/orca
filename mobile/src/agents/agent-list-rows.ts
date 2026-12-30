@@ -228,7 +228,7 @@ export const byStatusThenRecent = (a: AgentListRow, b: AgentListRow): number =>
   compareText(a.hostId, b.hostId) ||
   compareText(a.key, b.key)
 
-/** Desktop's thread order under any heading, so a row stays put while its agent works. */
+/** Desktop's thread order under any heading, so a row the person wrote to stays put while its agent works. */
 export const byLastMessage = (a: AgentListRow, b: AgentListRow): number =>
   b.placedAt - a.placedAt || compareText(a.hostId, b.hostId) || compareText(a.key, b.key)
 

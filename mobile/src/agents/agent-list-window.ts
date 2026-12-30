@@ -1,10 +1,5 @@
 import type { AgentListGroupBy, AgentListSection } from './agent-list-model'
-import {
-  agentStatusGroup,
-  byStatusThenRecent,
-  rowNeedsYou,
-  type AgentListRow
-} from './agent-list-rows'
+import { byStatusThenRecent, rowNeedsYou, type AgentListRow } from './agent-list-rows'
 
 // The Agents tab's load order: how much of each section reaches the list before the user asks for more.
 export const NEEDS_YOU_FIRST = 25
@@ -91,21 +86,21 @@ function firstSlice(
   return { defaultOpen: section.kind !== 'idle', first }
 }
 
-const isNews = ({ dotState }: AgentListRow): boolean => {
-  const group = agentStatusGroup(dotState)
-  return group !== 'done' && group !== 'idle'
-}
+/** What desktop marks on a row: any state but a read finish. */
+const isNews = ({ dotState, unread }: AgentListRow): boolean =>
+  unread === true || (dotState !== 'done' && dotState !== 'idle')
 
-/** The first `count` rows. In a group, as many past them that wait, failed or work also show, as on desktop. */
+/** The first `count` rows, and as many past them with news, as desktop keeps past its cut. Under a status
+ *  the heading already tells the state, so only unread rows are news. */
 function cutRows(
-  rows: readonly AgentListRow[],
+  { kind, rows }: AgentListSection,
   count: number,
   grouped: boolean
 ): readonly AgentListRow[] {
-  if (!grouped || count === 0 || count >= rows.length) {
+  if (kind === 'search' || count === 0 || count >= rows.length) {
     return rows.slice(0, count)
   }
-  const news = rows.slice(count).filter(isNews)
+  const news = rows.slice(count).filter(grouped ? isNews : (row) => row.unread === true)
   const kept = new Set(news.length > count ? news.sort(byStatusThenRecent).slice(0, count) : news)
   return rows.filter((row, index) => index < count || kept.has(row))
 }
@@ -122,7 +117,7 @@ function windowSection(
   const open = !foldable || (state.disclosure(disclosureKey) ?? defaultOpen)
   const total = section.rows.length
   const count = open ? Math.min(total, ownCount(state.shown, section.key, first)) : 0
-  const rows = cutRows(section.rows, count, grouped)
+  const rows = cutRows(section, count, grouped)
   const data: AgentListWindowItem[] = []
   for (const row of rows) {
     const workersOpen =
