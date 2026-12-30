@@ -106,11 +106,7 @@ export function closePane(model: WorkspaceLayoutModel, command: CommandOf<'close
   return applied(
     retired,
     { tabClosed },
-    {
-      stopPtyIds: ptyId ? [ptyId] : [],
-      ...(stoppedPtys ? { stoppedPtys } : {}),
-      closedPaneKeys: [paneKeyOf(tab.entityId, command.leafId)]
-    }
+    { stopPtyIds: ptyId ? [ptyId] : [], ...(stoppedPtys ? { stoppedPtys } : {}) }
   )
 }
 

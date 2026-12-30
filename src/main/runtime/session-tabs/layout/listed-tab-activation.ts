@@ -1,3 +1,8 @@
+import {
+  DataAccountError,
+  findDataAccountRefusal
+} from '#shared/agent-launch/environment/managed-data-account-resume'
+import { paneKeyOf } from '#shared/workspace-layout/workspace-layout-model'
 import type { RuntimeNavigationTarget } from '#shared/remote-runtime/session-graph/runtime-navigation'
 import { navigationTargetsHost } from '#shared/remote-runtime/session-graph/runtime-navigation'
 import type { RuntimeMobileSessionTerminalTab } from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
@@ -124,6 +129,9 @@ export class ListedTabActivation {
         if (started === null && !restoredPanes().paneStarter().isSpent(pane)) {
           throw new Error('tab_not_found')
         }
+        if (started === null) {
+          this.checkFinalRefusal(pane)
+        }
         startupCwdFallback = started?.startupCwdFallback
       } catch (error) {
         // The host may sleep this worktree while the probe waits for its spawn lock; the tab still shows.
@@ -147,6 +155,15 @@ export class ListedTabActivation {
       this.focusTerminal(activation, pane)
     }
     return this.show(activation, await this.readList(activation), pane.id)
+  }
+
+  /** The caller sees why the pane stays empty, and that opening it again starts nothing. */
+  private checkFinalRefusal({ tabId, leafId }: ReturnType<typeof paneOf>): void {
+    const status = this.deps.records.paneStarts.startStatuses.peek(paneKeyOf(tabId, leafId))
+    const refusal = status?.final ? findDataAccountRefusal(status.reason) : null
+    if (refusal) {
+      throw new DataAccountError(refusal.provider, refusal.reason, { final: true })
+    }
   }
 
   private find(

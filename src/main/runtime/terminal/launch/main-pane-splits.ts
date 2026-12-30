@@ -11,7 +11,7 @@ import { physicalWorkspaceOf } from '#shared/workspace/identity/person-workspace
 import { recordFreshLaunch } from './launch-evidence'
 import { awaitTerminalLaunchPaint } from '../input/terminal-command-paint-record'
 import { recordPtySurface } from '../surface/pty-recorded-surface-topology'
-import { paneStartFailure } from '../surface/pane-start-statuses'
+import { firstStartFailure } from '../surface/pane-start-statuses'
 import { collectLeafIds } from '#shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
 import type { TerminalCreateOptions } from './terminal-create-options'
 import type { PtyGridSize } from '../../../pty/pane/pty-first-size'
@@ -207,7 +207,7 @@ export class MainPaneSplits {
       if (reply?.ok) {
         this.starts.paneStarts.startStatuses.set(
           makePaneKey(source.tabId, opts.newLeafId),
-          paneStartFailure(error)
+          firstStartFailure(error)
         )
       }
     }

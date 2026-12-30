@@ -2,8 +2,7 @@
 import { allocateTerminalPaneIdentity } from '../identity/runtime-terminal-pane-identity'
 import { PaneOwnerContentionError } from '../../../providers/pty/pane-owner-contention-error'
 import { isHostShuttingDown } from '../../../host/host-shutdown-state'
-import { paneStartFailure } from '../surface/pane-start-statuses'
-import type { StartedPty } from '../recovery/restored-pane-start'
+import { firstStartFailure, paneStartFailure } from '../surface/pane-start-statuses'
 import type { TerminalCreateOptions } from './terminal-create-options'
 import type { RuntimeTerminalCreate } from '#shared/terminal/runtime/runtime-terminal-create-contract'
 import {
@@ -77,11 +76,10 @@ export class FailedStartPanes {
   private async keep(
     worktreeSelector: string,
     pane: FailedStartPane,
-    opts: TerminalCreateOptions,
+    { title, wslUserAct, startFailureShown, resumesSleepingRecord }: TerminalCreateOptions,
     error: unknown,
     ...evidence: TerminalWorkspaceCreationEvidence
   ): Promise<void> {
-    const { title, wslUserAct, startFailureShown } = opts
     const shown = startFailureShown ? startFailureShown(error) : error
     // Contention: another owner's terminal runs in the pane and the window attaches to it.
     // Quit: the start was cut short, not failed, and the failure shown is memory only; a tab its
@@ -100,19 +98,10 @@ export class FailedStartPanes {
     const reply = await this.host.applyLayoutCommand(title ? { ...create, title } : create)
     // `tab_exists`: the start wrote this pane before failing and kept it.
     if (reply.ok || reply.code === 'tab_exists') {
-      this.paneStarts.startStatuses.set(`${pane.tabId}:${pane.leafId}`, {
-        ...paneStartFailure(shown),
-        // The tab may have moved to another workspace by then.
-        again: (worktreeId) => this.startAgain(`id:${worktreeId}`, { ...opts, ...pane })
-      })
+      this.paneStarts.startStatuses.set(
+        `${pane.tabId}:${pane.leafId}`,
+        resumesSleepingRecord ? paneStartFailure(shown) : firstStartFailure(shown)
+      )
     }
-  }
-
-  private async startAgain(selector: string, opts: TerminalCreateOptions): Promise<StartedPty> {
-    const { ptyId } = await this.creation.create(selector, opts)
-    if (!ptyId) {
-      throw new Error('terminal_not_started')
-    }
-    return { id: ptyId }
   }
 }

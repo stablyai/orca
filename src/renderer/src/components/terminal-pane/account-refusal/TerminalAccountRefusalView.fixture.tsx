@@ -38,6 +38,13 @@ export const unreadable = defineFixture({
   render: () => <Panes refusal={{ provider: 'opencode', reason: 'unreadable' }} height={768} />
 })
 
+export const unreadableFinal = defineFixture({
+  width: 700,
+  render: () => (
+    <Panes refusal={{ provider: 'opencode', reason: 'unreadable', final: true }} height={300} />
+  )
+})
+
 export const trying = defineFixture({
   width: 700,
   interact: (frame) => frame.querySelector('button')?.click(),

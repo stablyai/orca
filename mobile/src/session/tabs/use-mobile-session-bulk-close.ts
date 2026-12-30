@@ -9,6 +9,7 @@ import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { activateMobileSessionTab } from './mobile-session-tab-activation'
 import {
   findDataAccountRefusal,
+  isFinalDataAccountRefusal,
   type DataAccountRefusal
 } from '../../../../src/shared/agent-launch/environment/managed-data-account-resume'
 import type { MobileSessionTab, SessionTabsResult } from './mobile-session-tabs'
@@ -158,7 +159,8 @@ export function useMobileSessionBulkClose(
           pendingTerminalActivationAttemptRef.current = null
           const refusal = findDataAccountRefusal(response.error.message)
           if (refusal) {
-            setAccountRefusal({ activationKey: attempt.key, refusal })
+            const final = isFinalDataAccountRefusal(response.error.data)
+            setAccountRefusal({ activationKey: attempt.key, refusal: { ...refusal, final } })
           }
           return
         }

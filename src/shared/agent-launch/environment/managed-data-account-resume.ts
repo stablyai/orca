@@ -4,7 +4,12 @@ import { TUI_AGENT_DISPLAY_NAMES } from '../catalog/tui-agent-display-names'
 type RefusalReason = 'removed' | 'unreadable'
 
 /** Why a terminal could not start on the account its conversation belongs to. */
-export type DataAccountRefusal = { provider: ManagedDataAccountProvider; reason: RefusalReason }
+export type DataAccountRefusal = {
+  provider: ManagedDataAccountProvider
+  reason: RefusalReason
+  /** The host says nothing saved can repeat the start. */
+  final?: boolean
+}
 
 function refusalMessage(provider: ManagedDataAccountProvider, reason: RefusalReason): string {
   const name = TUI_AGENT_DISPLAY_NAMES[provider]
@@ -16,7 +21,9 @@ function refusalMessage(provider: ManagedDataAccountProvider, reason: RefusalRea
 export class DataAccountError extends Error {
   constructor(
     readonly provider: ManagedDataAccountProvider,
-    readonly reason: RefusalReason
+    readonly reason: RefusalReason,
+    /** Reaches clients beside the message. */
+    readonly data?: { final: true }
   ) {
     super(refusalMessage(provider, reason))
   }
@@ -47,6 +54,10 @@ export function findDataAccountRefusal(
     }
   }
   return null
+}
+
+export function isFinalDataAccountRefusal(data: unknown): boolean {
+  return typeof data === 'object' && data !== null && 'final' in data && data.final === true
 }
 
 /** Spawn-env request for one managed account; the host must validate it before starting the agent. */

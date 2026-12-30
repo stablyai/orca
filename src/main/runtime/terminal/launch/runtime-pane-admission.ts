@@ -23,6 +23,7 @@ import type { RuntimePtyController } from '../lifecycle/runtime-pty-controller-c
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { PaneResumeOutcome } from '../../../../shared/workspace-layout/published-layout/workspace-layout-published'
 import {
+  firstStartFailure,
   paneStartFailure,
   type PaneResumeOutcomes,
   type PaneStartStatuses
@@ -296,7 +297,12 @@ export async function spawnInAdmittedPane(
         ((startStatus.keepOnFailure || admittedAs === 'exists') && paneStillWritten(store, args)))
     ) {
       const automatic = spawnArgs.spawnIntent === 'automatic-restore'
-      startStatus.sink.set(paneKey, paneStartFailure(shown, automatic))
+      startStatus.sink.set(
+        paneKey,
+        startStatus.keepOnFailure && !startStatus.resumesSleepingRecord
+          ? firstStartFailure(shown, automatic)
+          : paneStartFailure(shown, automatic)
+      )
     } else {
       startStatus?.sink.clear(paneKey)
     }

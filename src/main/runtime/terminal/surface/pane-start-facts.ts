@@ -40,15 +40,6 @@ export class PaneStartFacts {
     }
   }
 
-  /** Their panes are gone for good; a closed pane binds no terminal that would end these facts. */
-  forget(paneKeys: readonly string[] = []): void {
-    for (const paneKey of paneKeys) {
-      this.startStatuses.clear(paneKey)
-      this.launchStatuses.clear(paneKey)
-      this.resumeOutcomes.clear(paneKey)
-    }
-  }
-
   /** The live start facts main lays over each published pane. */
   sources(): PaneFactSources {
     return {

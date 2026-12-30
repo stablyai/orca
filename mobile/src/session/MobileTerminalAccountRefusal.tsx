@@ -42,7 +42,11 @@ export function MobileTerminalAccountRefusal({
           title={t('session.accountRefusal.unreadable', 'Couldn’t read the {{agent}} account', {
             agent
           })}
-          action={{ label: t('session.accountRefusal.tryAgain', 'Try again'), onPress: onRetry }}
+          action={
+            refusal.final
+              ? undefined
+              : { label: t('session.accountRefusal.tryAgain', 'Try again'), onPress: onRetry }
+          }
         />
       )}
     </View>

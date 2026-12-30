@@ -242,6 +242,7 @@ export function TerminalPaneSurface({ groups }: { groups: TerminalPaneGroups }):
           </Fragment>
         ))}
       <TerminalAccountRefusalPortals
+        tabSurface={groups.tabSurface}
         paneHost={groups.paneHost}
         errors={groups.errors}
         appearance={groups.appearance}

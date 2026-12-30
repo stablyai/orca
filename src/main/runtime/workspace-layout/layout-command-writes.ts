@@ -93,25 +93,7 @@ export class LayoutCommandWrites {
         this.write(moving, moveRun)
       )
     }
-    return this.write(
-      command,
-      this.forgettingClosedPanes(command, { ...this.runs.runFor(command), ...run })
-    )
-  }
-
-  private forgettingClosedPanes(
-    { type }: WindowLayoutCommand,
-    run: LayoutCommandRunOptions
-  ): LayoutCommandRunOptions {
-    return type !== 'closeTabs' && type !== 'closePane'
-      ? run
-      : {
-          ...run,
-          onEffects: (effects, result) => {
-            this.deps.records.paneStarts.forget(effects.closedPaneKeys)
-            run.onEffects?.(effects, result)
-          }
-        }
+    return this.write(command, { ...this.runs.runFor(command), ...run })
   }
 
   private write(

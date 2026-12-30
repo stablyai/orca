@@ -135,7 +135,6 @@ export function closeTabs(
   const refused: RefusedClose[] = []
   const stopPtyIds: string[] = []
   const stoppedPtys: LayoutStoppedPty[] = []
-  const closedPaneKeys: string[] = []
   for (const tabId of command.tabIds) {
     const workspace = next.workspaces[command.workspace]!
     const tab = findTab(workspace, tabId)
@@ -155,7 +154,6 @@ export function closeTabs(
     closed.push(tabId)
     if (tab.kind === 'terminal') {
       recorded.push(tab.entityId)
-      closedPaneKeys.push(...leafIdsOf(tab).map((leafId) => paneKeyOf(tab.entityId, leafId)))
     }
   }
   if (command.recordClose && context && recorded.length > 0) {
@@ -167,7 +165,7 @@ export function closeTabs(
   return applied(
     next,
     { closed, refused },
-    { stopPtyIds, ...(stoppedPtys.length ? { stoppedPtys } : {}), closedPaneKeys }
+    { stopPtyIds, ...(stoppedPtys.length ? { stoppedPtys } : {}) }
   )
 }
 

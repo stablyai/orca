@@ -9,36 +9,22 @@ import type {
   PaneStartStatus,
   PublishedWorkspaceLayout
 } from '#shared/workspace-layout/published-layout/workspace-layout-published'
-import { errorMessage } from '#shared/errors/error-message'
 import { DataAccountError } from '#shared/agent-launch/environment/managed-data-account-resume'
-import type { StartedPty } from '../recovery/restored-pane-start'
-import { bindingOf, PaneLiveFacts, type AwaitedBind } from './pane-live-facts'
+import { errorMessage } from '#shared/errors/error-message'
+import { bindingOf, PaneLiveFacts } from './pane-live-facts'
 
 export type PaneStartFact = {
   status: PaneStartStatus
   reason?: string
   exitCode?: number
-  /** Main's memory only: repeats a first start an unreadable account refused, which no record holds. */
-  again?: (worktreeId: string) => Promise<StartedPty>
-  /** The typed error said an account was unreadable: `again` stays. */
-  unreadable?: true
+  /** A refused first start: no saved record can repeat it. */
+  final?: true
 }
 
 /** A pane's start status, given the pane's current binding (`bindingOf`). */
 export type PaneStartFactOf = (paneKey: string, binding: string) => PaneStartFact | null
 
-export class PaneStartStatuses extends PaneLiveFacts<PaneStartFact> {
-  /** Only a start an unreadable account refused stays repeatable, through each repeat of it. */
-  override set(
-    paneKey: string,
-    { again, unreadable, ...fact }: PaneStartFact,
-    awaits?: AwaitedBind
-  ): void {
-    const kept =
-      fact.status === 'starting' || unreadable ? (again ?? this.peek(paneKey)?.again) : undefined
-    super.set(paneKey, kept ? { ...fact, again: kept } : fact, awaits)
-  }
-}
+export class PaneStartStatuses extends PaneLiveFacts<PaneStartFact> {}
 
 /** Marks a pane whose terminal is gone as sleeping, unless a start already says how it starts. */
 export function markPaneSleeping(
@@ -192,6 +178,7 @@ export function withPaneStartFacts(
                       ...pane,
                       ...(fact.status ? { status: fact.status } : {}),
                       ...(fact.reason ? { statusReason: fact.reason } : {}),
+                      ...(fact.final ? { startFinal: true as const } : {}),
                       ...(fact.exitCode !== undefined ? { exitCode: fact.exitCode } : {}),
                       ...(fact.resumeOutcome ? { resumeOutcome: fact.resumeOutcome } : {}),
                       ...(fact.launchStatus ? { launchStatus: fact.launchStatus } : {})
@@ -215,6 +202,12 @@ export function isPaneStartHeld(
   return newerDaemonHolding && statuses.peekBoundTo(paneKey, boundPtyId)?.status === 'held'
 }
 
+/** A pane's first start that threw: an account refusal is final, since nothing saved repeats it. */
+export function firstStartFailure(error: unknown, automatic = false): PaneStartFact {
+  const failure = paneStartFailure(error, automatic)
+  return error instanceof DataAccountError ? { ...failure, final: true } : failure
+}
+
 /** A start that threw: held when a newer build's terminal service may still run it, asleep when the
  *  host put off an automatic one, else failed. */
 export function paneStartFailure(error: unknown, automatic = false): PaneStartFact {
@@ -222,11 +215,5 @@ export function paneStartFailure(error: unknown, automatic = false): PaneStartFa
   if (automatic && parseTerminalSpawnDeferral(reason)) {
     return { status: 'sleeping', reason }
   }
-  return {
-    status: reason === NEWER_DAEMON_HOLD_ERROR ? 'held' : 'failed',
-    reason,
-    ...(error instanceof DataAccountError && error.reason === 'unreadable'
-      ? { unreadable: true }
-      : {})
-  }
+  return { status: reason === NEWER_DAEMON_HOLD_ERROR ? 'held' : 'failed', reason }
 }

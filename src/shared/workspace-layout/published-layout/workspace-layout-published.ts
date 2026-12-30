@@ -49,6 +49,8 @@ export type PublishedPane = {
   status?: PaneStartStatus
   /** Why a start failed or is held, for the pane's card. */
   statusReason?: string
+  /** The refused start was the pane's first and no saved record holds it: asking for it again starts nothing. */
+  startFinal?: true
   /** Exit code of a main-retained exited pane, for the Terminal exited overlay. */
   exitCode?: number
   /** Unsaved outcome for the terminal main started; absent on older hosts/plain starts and removed when that terminal changes. */

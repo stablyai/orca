@@ -1,5 +1,6 @@
 import { BotToolAddressError } from '#shared/bot-tool-sign-in'
 import { BotFailureError } from '../../../../shared/bots/core/bot-failure-copy'
+import { DataAccountError } from '#shared/agent-launch/environment/managed-data-account-resume'
 import { HostCopyError } from '../../../../shared/host-copy/host-copy-error'
 import { BranchSwitchCollisionError } from '../../../git/worktrees/checkout/branch-switch-target'
 import { BotItemError } from '../../../bots/items/bot-item-error'
@@ -233,7 +234,8 @@ export function mapRuntimeError(id: string, meta: RpcEnvelopeMeta, error: unknow
     error instanceof BotSessionRefusedError ||
     error instanceof BotFailureError ||
     error instanceof BotToolAddressError ||
-    error instanceof HostCopyError
+    error instanceof HostCopyError ||
+    error instanceof DataAccountError
   ) {
     // Keep the existing RPC code while preserving structured details.
     return errorResponse(id, meta, 'runtime_error', message, error.data)

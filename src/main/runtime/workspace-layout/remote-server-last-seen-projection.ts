@@ -61,6 +61,7 @@ export function stripLivePaneBindings(layout: PublishedWorkspaceLayout): Publish
         pane.ptyGeneration === undefined &&
         pane.status === undefined &&
         pane.statusReason === undefined &&
+        pane.startFinal === undefined &&
         pane.exitCode === undefined &&
         pane.resumeOutcome === undefined &&
         pane.launchStatus === undefined &&
@@ -75,6 +76,7 @@ export function stripLivePaneBindings(layout: PublishedWorkspaceLayout): Publish
         terminalHandle,
         status: _status,
         statusReason: _statusReason,
+        startFinal: _startFinal,
         exitCode: _exitCode,
         resumeOutcome: _resumeOutcome,
         launchStatus: _launchStatus,
