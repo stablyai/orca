@@ -35234,6 +35234,8 @@
         "moveTo": "Move to"
       },
       "row": {
+        "activeWorkers_one": "{{count}} active worker",
+        "activeWorkers_other": "{{count}} active workers",
         "cancel": "Cancel",
         "done": "Done",
         "more": "More",

@@ -2004,6 +2004,10 @@
         "moveCount_one": "Move {{count}} item to",
         "moveCount_other": "Move {{count}} items to"
       },
+      "row": {
+        "activeWorkers_one": "{{count}} active worker",
+        "activeWorkers_other": "{{count}} active workers"
+      },
       "snooze": {
         "inHours_one": "In {{count}} hour",
         "inHours_other": "In {{count}} hours",
@@ -3125,7 +3129,6 @@
       "visualImageNotAnImage": "Not an image file",
       "visualImageNotFound": "Image not found",
       "visualImageTooLarge": "Image too large",
-      "visualImageUnavailable": "Image unavailable",
       "workerDock": {
         "backgroundCommandCount_one": "{{count}} background command",
         "backgroundCommandCount_other": "{{count}} background commands",

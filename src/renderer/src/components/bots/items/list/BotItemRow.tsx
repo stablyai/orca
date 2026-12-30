@@ -1,6 +1,6 @@
 // Hover or keyboard focus swaps the age for Done, Snooze, and Cancel on open items.
 import { memo, useId } from 'react'
-import { Check, Clock, X } from 'lucide-react'
+import { Check, Clock, Users, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import {
@@ -29,7 +29,8 @@ import { BotItemStatusIcon } from '../status/BotItemStatusIcon'
 import { BOT_ITEM_ROW_ACTION_OVERLAY, BOT_ITEM_ROW_FOCUS_RING } from './bot-item-row-hover-actions'
 import { BotItemSnoozeMenuItems, type BotItemSnoozing } from '../status/BotItemSnooze'
 import { formatBotItemSnoozeTime } from '../status/bot-item-snooze-time'
-import { botItemWaitingAutomation, botItemWaitingCard } from './bot-item-waiting-card'
+import { botItemActiveWorkersBadge, botItemRowLinksEqual } from './bot-item-active-workers-badge'
+import { botItemWaitingCard } from './bot-item-waiting-card'
 
 type BotItemRowProps = {
   /** The bot owning the row; enables answering Needs you questions directly from its hover card. */
@@ -60,14 +61,16 @@ type BotItemRowProps = {
   searchMatch?: BotItemSearchMatch
   /** First search match: quietly highlighted while the search field has focus, opened by Enter. */
   enterTarget?: boolean
+  /** The host is offline: live worker state is unavailable, so the active worker badge hides. */
+  offline?: boolean
 }
 
 type ItemFieldEqual = (a: BotItem, b: BotItem, now: number) => boolean
 const skipped: ItemFieldEqual = () => true
 
 /** How each field compares when the version is unchanged. Only the item's own write bumps the version,
- *  so its long texts skip, links compare only the active linked wait on Waiting rows, its question by
- *  its event, and joined parts (names, chat) by value. Typed per field, so a new field needs a rule. */
+ *  so its long texts skip, links compare active worker count and active linked wait on Waiting rows,
+ *  its question by its event, and joined parts (names, chat) by value. Typed per field, so a new field needs a rule. */
 const ITEM_FIELD_RULES: Record<keyof BotItem, ItemFieldEqual> = {
   uid: (a, b) => a.uid === b.uid,
   number: (a, b) => a.number === b.number,
@@ -91,10 +94,7 @@ const ITEM_FIELD_RULES: Record<keyof BotItem, ItemFieldEqual> = {
   commentMail: skipped,
   closeNote: (a, b) => a.closeNote === b.closeNote,
   wait: (a, b) => a.wait?.text === b.wait?.text && a.wait?.at === b.wait?.at,
-  links: (a, b, now) =>
-    a.status !== 'waiting' && b.status !== 'waiting'
-      ? true
-      : structuralValuesEqual(botItemWaitingAutomation(a, now), botItemWaitingAutomation(b, now)),
+  links: botItemRowLinksEqual,
   version: (a, b) => a.version === b.version,
   lastEventId: (a, b) => a.lastEventId === b.lastEventId,
   othersLastEventId: (a, b) => a.othersLastEventId === b.othersLastEventId,
@@ -158,11 +158,13 @@ function BotItemRowView({
   tabbable = true,
   listItem = true,
   searchMatch,
-  enterTarget = false
+  enterTarget = false,
+  offline = false
 }: BotItemRowProps): React.JSX.Element {
   const intlLocale = useIntlLocale()
   const t = useTranslate()
   const closed = item.status === 'done' || item.status === 'canceled'
+  const activeWorkerBadge = botItemActiveWorkersBadge(item, t, { offline })
   // Done here would discard the unanswered question; the item's own view can still close it.
   const asksOwner = item.status === 'needs_you' && Boolean(item.question?.decisions?.length)
   const doneLabel = t('bots.items.row.done', 'Done')
@@ -269,6 +271,18 @@ function BotItemRowView({
                   {person ? (
                     <span className="max-w-28 truncate text-xs text-muted-foreground">
                       {person}
+                    </span>
+                  ) : null}
+                  {activeWorkerBadge ? (
+                    <span
+                      role="img"
+                      aria-label={activeWorkerBadge.label}
+                      title={activeWorkerBadge.label}
+                      data-bot-item-active-workers={activeWorkerBadge.count}
+                      className="inline-flex shrink-0 items-center gap-1 text-xs tabular-nums text-muted-foreground"
+                    >
+                      <Users aria-hidden className="size-3 shrink-0" />
+                      <span aria-hidden>{activeWorkerBadge.count}</span>
                     </span>
                   ) : null}
                   {snoozed && item.snoozedUntil !== null ? (
