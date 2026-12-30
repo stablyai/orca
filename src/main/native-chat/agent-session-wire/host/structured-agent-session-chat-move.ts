@@ -1,6 +1,7 @@
 import { agentSessionRunPlacement } from '#shared/agent-session/lifecycle/agent-session-run-placement'
 import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import type {
+  ChatMoveCut,
   AgentSessionResumeMarker,
   AgentSessionResumeWork
 } from '#shared/agent-session/lifecycle/resume/agent-session-resume-marker'
@@ -40,12 +41,6 @@ import {
 } from '../recovery/structured-agent-session-restart-continuation'
 
 type Context = Omit<StructuredAgentSessionHostContextSource, 'eventRecovery'>
-
-export type ChatMoveCut = {
-  work: AgentSessionResumeWork
-  latestUserItemId: string | null
-  clientMessageId: string
-}
 
 type MoveStop =
   | { agent: 'unproven' }

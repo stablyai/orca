@@ -709,6 +709,7 @@ it('recovers lost move answers, including when the destination moved on and was 
   expect(source.getRecord(sessionId)).toBeNull()
   await restart()
   const locked = await store(a)
+  expect(locked.chatMove(sessionId)?.cut).toBeUndefined()
   expect(await locked.moveChat(lock)).toBe('locked')
   await expect(locked.setConversationName(sessionId, 'late')).rejects.toThrow(
     'execution_owner_reconciling'
@@ -731,7 +732,13 @@ it('recovers lost move answers, including when the destination moved on and was 
   await restart()
   const retry = await store(a)
   expect(await retry.moveChat({ action: 'release', identity: cancelled })).toBe('released')
-  expect(await retry.moveChat({ ...lock, identity })).toBe('locked')
+  const cut = {
+    work: { kind: 'turn' as const, id: 'turn' },
+    latestUserItemId: null,
+    clientMessageId: 'continued'
+  }
+  expect(await retry.moveChat({ ...lock, identity, cut })).toBe('locked')
+  expect(retry.chatMove(sessionId)?.cut).toEqual(cut)
   expect(await retry.moveChat({ action: 'release', identity: cancelled })).toBe('changed')
   await restart()
   await install(a, b, identity, copy)

@@ -15,7 +15,7 @@ import { LAZY_REPOSITORY_RPC_METHOD_GROUPS } from './lazy-repository-rpc-method-
 
 const SERVICE_GROUPS = [
   group(['chatMove.'], async () => (await import('./chat-move')).CHAT_MOVE_METHODS, {
-    streamingNames: ['chatMove.check', 'chatMove.transfer']
+    streamingNames: ['chatMove.check', 'chatMove.transfer', 'chatMove.start', 'chatMove.step']
   }),
   group(['ssh.'], async () => (await import('./ssh/ssh')).SSH_METHODS),
   group([], async () => (await import('./plugins/plugin-list-rpc')).PLUGIN_LIST_METHODS, {

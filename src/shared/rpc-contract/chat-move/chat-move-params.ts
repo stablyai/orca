@@ -1,3 +1,4 @@
+import { ChatMoveCut } from '../../agent-session/lifecycle/resume/agent-session-resume-marker'
 import { CreateIntentParams } from '../structured-agent-session/structured-agent-session-core-params'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
@@ -44,6 +45,7 @@ export type ChatMoveIdentity = z.infer<typeof ChatMoveIdentity>
 export const ChatMoveLockParams = lazyZodSchema(() =>
   ChatMoveIdentity.extend({
     label: z.string().trim().min(1).max(512),
+    cut: ChatMoveCut.optional(),
     proof: ChatMoveFile.shape.sha256
   })
 )
@@ -53,6 +55,7 @@ export const ChatMoveFinishParams = lazyZodSchema(() =>
 export const ChatMoveCreateParams = lazyZodSchema(() =>
   ChatMoveIdentity.extend({
     file: ChatMoveFile,
+    cut: ChatMoveCut.optional(),
     label: ChatMoveLockParams.shape.label,
     worktree: CreateIntentParams.shape.worktree,
     agent: CreateIntentParams.shape.agent,

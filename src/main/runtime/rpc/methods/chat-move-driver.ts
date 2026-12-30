@@ -1,0 +1,269 @@
+import { randomUUID } from 'node:crypto'
+import { isDeepStrictEqual } from 'node:util'
+import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
+import type { ChatMoveIdentity } from '#shared/rpc-contract/chat-move/chat-move-params'
+import {
+  ChatMoveStepReply,
+  type ChatMoveStartParams,
+  type ChatMoveResult,
+  type ChatMoveStep
+} from '#shared/rpc-contract/chat-move/chat-move-start'
+import { track } from '../../../telemetry/client'
+import { MoveGitError } from '../../../workspaces/chat-move/move-git'
+import { getRuntimeEnvironmentRegistryRoot } from '../../environments/catalog/runtime-environment-registry-root'
+import { loadOrCreateHostInstallationId } from '../../hosts/platform-probe/host-descriptor'
+import type { RpcContext } from '../core'
+import { checkChatMove } from './chat-move-check'
+import { readMove, remoteCheck } from './chat-move-remote'
+import { transferStep, withChatTransfer } from './chat-move-transfer'
+
+type Local = (
+  ctx: RpcContext,
+  step: ChatMoveStep,
+  signal: AbortSignal
+) => Promise<ChatMoveStepReply>
+const queue = new Map<string, Promise<void>>()
+const moving = new Set<string>()
+const failed = (reason: ChatMoveResult['reason']): ChatMoveResult => ({ state: 'failed', reason })
+
+export async function startMove(
+  ctx: RpcContext,
+  params: ChatMoveStartParams,
+  signal: AbortSignal,
+  local: Local
+) {
+  const { from, to, sessionId } = params
+  if (ctx.caller?.kind !== 'desktop' || !!from === !!to) {
+    return failed('unsupported')
+  }
+  const key = JSON.stringify([from, sessionId])
+  if (moving.has(key)) {
+    return failed('busy')
+  }
+  moving.add(key)
+  const attempt = { working: false }
+  try {
+    const result = await runKeyedSerializedOperation(queue, 'desktop', () =>
+      drive(ctx, params, signal, local, attempt)
+    )
+    track('chat_move_result', {
+      result: result.state,
+      reason: result.reason ?? null,
+      direction: from ? 'from' : 'to',
+      working: attempt.working
+    })
+    return result
+  } finally {
+    moving.delete(key)
+  }
+}
+
+async function drive(
+  ctx: RpcContext,
+  params: ChatMoveStartParams,
+  signal: AbortSignal,
+  local: Local,
+  attempt: { working: boolean }
+): Promise<ChatMoveResult> {
+  const { from, to, sessionId, action } = params
+  let close: (() => void) | undefined
+  const call = async (env: string | null, step: ChatMoveStep): Promise<ChatMoveStepReply> => {
+    const active =
+      step.action === 'stop' || step.action === 'lock' ? signal : new AbortController().signal
+    try {
+      return env
+        ? await readMove(
+            env,
+            'chatMove.step',
+            step,
+            ChatMoveStepReply,
+            active,
+            step.action === 'stop'
+              ? (fn) => {
+                  close = fn
+                }
+              : undefined
+          )
+        : await local(ctx, step, active)
+    } catch (error) {
+      return { reason: error instanceof MoveGitError ? error.reason : 'invalid' }
+    }
+  }
+  let locked: ChatMoveIdentity | undefined
+  const uncertain = (reason: ChatMoveResult['reason']): ChatMoveResult => ({
+    state: 'locked',
+    identity: locked,
+    reason
+  })
+  async function settle(identity: ChatMoveIdentity, reply: ChatMoveStepReply, retry = false) {
+    if ('reason' in reply) {
+      return uncertain(reply.reason)
+    }
+    if (!('answer' in reply) || !isDeepStrictEqual(reply.identity, identity)) {
+      return uncertain('wrong-host')
+    }
+    if (reply.answer === 'absent') {
+      return uncertain('absent')
+    }
+    const done = await call(from, {
+      action: 'finish',
+      ...reply.identity,
+      answer: reply.answer,
+      retry
+    })
+    if ('reason' in done) {
+      return uncertain(done.reason)
+    }
+    if (!('state' in done) || (done.state !== 'moved' && done.state !== 'released')) {
+      return uncertain('invalid')
+    }
+    locked = undefined
+    return { state: done.state, identity, outcome: done.outcome ?? reply.outcome, cut: done.cut }
+  }
+  async function recover(identity: ChatMoveIdentity) {
+    let reply = await call(to, { action: 'decision', ...identity })
+    if (
+      'answer' in reply &&
+      reply.answer === 'absent' &&
+      action !== 'resolve' &&
+      isDeepStrictEqual(reply.identity, identity)
+    ) {
+      reply = await call(to, { action: 'cancel', ...identity })
+    }
+    return settle(identity, reply, action === 'retry')
+  }
+  try {
+    signal.throwIfAborted()
+    let prior
+    if (action !== 'start') {
+      const here = await loadOrCreateHostInstallationId(getRuntimeEnvironmentRegistryRoot())
+      const remote = await remoteCheck((from ?? to)!, here, signal)
+      if (typeof remote !== 'string') {
+        return uncertain(remote.reason)
+      }
+      const found = await call(from, {
+        action: 'inspect',
+        sessionId,
+        installationId: from ? remote : here
+      })
+      if ('reason' in found) {
+        return uncertain(found.reason)
+      }
+      if (
+        !('identity' in found) ||
+        found.identity.sessionId !== sessionId ||
+        found.identity.installationId !== (from ? remote : here) ||
+        found.identity.targetInstallationId !== (to ? remote : here)
+      ) {
+        return uncertain('wrong-host')
+      }
+      locked = found.identity
+      const result = await recover(locked)
+      if (result.state !== 'released' || action !== 'retry') {
+        return result
+      }
+      prior = 'cut' in result ? result.cut : undefined
+    }
+    const checked = await checkChatMove(ctx, { from, to, sessionId, trial: true }, signal)
+    if (!('source' in checked)) {
+      return failed('reason' in checked ? checked.reason : 'invalid')
+    }
+    const { source, target } = checked
+    attempt.working = source.working || !!prior
+    const identity = {
+      sessionId,
+      installationId: source.installationId,
+      targetInstallationId: target.installationId,
+      targetSessionId: randomUUID()
+    }
+    const stop = await call(from, {
+      action: 'stop',
+      ...identity,
+      confirm: !!params.confirmCommands,
+      cut: prior
+    })
+    if ('reason' in stop) {
+      return failed(stop.reason)
+    }
+    if (!('state' in stop) || stop.state !== 'stopped') {
+      return failed('changed')
+    }
+    let result: ChatMoveResult
+    try {
+      const route = { from, to, project: source.project, repoId: target.repoId }
+      const transfer = await withChatTransfer(
+        transferStep.bind(null, ctx),
+        identity,
+        route,
+        signal,
+        async (packed, arrival): Promise<ChatMoveResult> => {
+          const remote = await remoteCheck(
+            (from ?? to)!,
+            await loadOrCreateHostInstallationId(getRuntimeEnvironmentRegistryRoot()),
+            signal
+          )
+          if (typeof remote !== 'string') {
+            return failed(remote.reason)
+          }
+          if (remote !== (from ? source : target).installationId) {
+            return failed('wrong-host')
+          }
+          locked = identity
+          const lock = await call(from, {
+            action: 'lock',
+            ...identity,
+            label: params.targetLabel,
+            proof: packed.proof,
+            commit: packed.bundle?.commit
+          })
+          if ('reason' in lock) {
+            return uncertain(lock.reason)
+          }
+          if (!('state' in lock) || lock.state !== 'locked') {
+            return uncertain('changed')
+          }
+          const answer = await call(to, {
+            action: 'create',
+            ...identity,
+            label: params.sourceLabel,
+            file: packed.file,
+            agent: source.agent,
+            options: target.options,
+            name: source.name,
+            worktree: `id:${arrival?.workspaceId ?? FLOATING_TERMINAL_WORKTREE_ID}`,
+            cut: target.automatic ? lock.cut : undefined
+          })
+          const final = await settle(identity, answer)
+          if (final.state !== 'moved') {
+            return final
+          }
+          return {
+            ...final,
+            branch: arrival?.branch,
+            plainFiles: arrival?.plainFiles,
+            modelChanged: target.modelChanged,
+            outcome: lock.cut && !target.automatic ? 'manual' : final.outcome
+          }
+        }
+      )
+      result = 'state' in transfer ? transfer : failed(transfer.reason)
+    } catch (error) {
+      result = locked
+        ? uncertain('offline')
+        : failed(
+            signal.aborted ? 'cancelled' : error instanceof MoveGitError ? error.reason : 'invalid'
+          )
+    } finally {
+      const end = await call(from, { action: 'end', ...identity })
+      if ('state' in end && end.state === 'ended' && result!.state !== 'moved') {
+        result = { ...failed(result!.reason ?? 'changed'), outcome: end.outcome }
+      }
+    }
+    return result
+  } catch {
+    return locked ? uncertain('offline') : failed(signal.aborted ? 'cancelled' : 'invalid')
+  } finally {
+    close?.()
+  }
+}

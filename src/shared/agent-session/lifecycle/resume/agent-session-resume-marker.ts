@@ -81,6 +81,15 @@ const agentSessionResumeWorkSchema = lazyZodSchema(() =>
   })
 )
 
+export const ChatMoveCut = lazyZodSchema(() =>
+  z.strictObject({
+    work: agentSessionResumeWorkSchema,
+    latestUserItemId: markerItemIdField.nullable(),
+    clientMessageId: markerField
+  })
+)
+export type ChatMoveCut = z.infer<typeof ChatMoveCut>
+
 const activityLabel = lazyZodSchema(() =>
   z.string().max(AGENT_SESSION_RESTART_ACTIVITY_MAX_LABEL_LENGTH)
 )
