@@ -16,10 +16,7 @@ import { useBotHostOnOwnAccount } from '@/lib/bot-host-orca-account'
 import { BOT_MAX_MEMBERS, type Bot, type BotMember } from '../../../../../shared/bot-types'
 import type { BotUpdateParams } from '../../../../../shared/rpc-contract/bots-params'
 import { BOT_ACCESS_COPY } from '../../../../../shared/bots/access/bot-access-copy'
-import {
-  botMemberKey,
-  type BotMemberChanges
-} from '../../../../../shared/bots/access/bot-member-ticks'
+import { botMemberKey, type BotMemberChanges } from '#shared/bots/access/bot-member-ticks'
 import { readBotMembersFull } from '../../../../../shared/bots/access/bot-member-capacity'
 import {
   accessRequestIdentity,

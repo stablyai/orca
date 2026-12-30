@@ -23,7 +23,7 @@ import {
   memberTickRows,
   type BotMemberChanges,
   type BotMemberTicks
-} from '../../../../../shared/bots/access/bot-member-ticks'
+} from '#shared/bots/access/bot-member-ticks'
 import { memberSearchText } from '../../../../../shared/bots/access/bot-member-search-text'
 import { BotMemberAvatar } from '../connectors/bot-connector-people'
 import { LarkFindColleaguesNote } from '../lark/LarkFindColleaguesNote'
