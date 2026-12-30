@@ -1,6 +1,10 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { useAppStore } from '@/store'
-import { normalizeGitHubLinkQuery } from '../../../../../shared/new-workspace/github-links'
+import {
+  isBareNumberQuery,
+  normalizeGitHubLinkQuery,
+  withNumberedItemsFirst
+} from '../../../../../shared/new-workspace/github-links'
 import {
   findGitHubIssueOrPRLinkInText,
   parseGitHubIssueOrPRLink
@@ -10,6 +14,7 @@ import {
   lookupGitHubWorkItemForSource
 } from '@/lib/work-items/github/github-work-item-source-lookup'
 import { lookupSmartGitHubSubmitItem } from '@/lib/work-items/github/smart-github-submit'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
 import { RESULT_LIMIT } from '@/lib/workspace/creation/smart-workspace-name-field-model'
 import { resolveSmartWorkspaceGithubDirectLink } from './smart-workspace-github-direct-link'
 import { useSourceSearchRecovery } from './use-source-search-recovery'
@@ -141,6 +146,13 @@ export function useSmartWorkspaceGithubSearch({
         stale = true
       }
     }
+    let cachedItems: readonly GitHubWorkItem[] = []
+    let numberedRead: Promise<{ failed: boolean; items: GitHubWorkItem[] }> = Promise.resolve({
+      failed: false,
+      items: []
+    })
+    const showWithNumbered = (numbered: GitHubWorkItem[], matches: readonly GitHubWorkItem[]) =>
+      setGithubItems(withNumberedItemsFirst(numbered, matches).slice(0, RESULT_LIMIT))
     if (directNumber !== null) {
       setGithubLoading(true)
       const intent =
@@ -154,7 +166,7 @@ export function useSmartWorkspaceGithubSearch({
               type: directLink.type
             }
           : { kind: 'hash-number' as const, number: directNumber }
-      const request = Promise.allSettled(
+      numberedRead = Promise.allSettled(
         repoBackedSearchTargets.map((target) =>
           lookupSmartGitHubSubmitItem({
             repoPath: target.repo.path,
@@ -166,33 +178,31 @@ export function useSmartWorkspaceGithubSearch({
             workItemByOwnerRepo: lookupGitHubWorkItemByOwnerRepoForSource
           })
         )
-      )
-      void request
-        .then((items) => {
+      ).then((items) => ({
+        failed: items.some((item) => item.status === 'rejected'),
+        items: items
+          .flatMap((item) => (item.status === 'fulfilled' && item.value ? [item.value] : []))
+          .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))
+          .slice(0, RESULT_LIMIT)
+      }))
+      if (!isBareNumberQuery(debouncedQuery)) {
+        void numberedRead.then((numbered) => {
           if (!stale) {
-            setFailed(items.some((item) => item.status === 'rejected'))
-            setGithubItems(
-              items
-                .flatMap((item) => (item.status === 'fulfilled' && item.value ? [item.value] : []))
-                .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))
-                .slice(0, RESULT_LIMIT)
-            )
-          }
-        })
-        .catch(() => {
-          if (!stale) {
-            setFailed(true)
-            setGithubItems([])
-          }
-        })
-        .finally(() => {
-          if (!stale) {
+            setFailed(numbered.failed)
+            setGithubItems(numbered.items)
             setGithubLoading(false)
           }
         })
-      return () => {
-        stale = true
+        return () => {
+          stale = true
+        }
       }
+      // Shown before the slower text search; a miss keeps the held rows until that search settles.
+      void numberedRead.then((numbered) => {
+        if (!stale && numbered.items.length > 0) {
+          showWithNumbered(numbered.items, cachedItems)
+        }
+      })
     }
 
     const trimmed = normalizedGhQuery.query.trim()
@@ -212,6 +222,13 @@ export function useSmartWorkspaceGithubSearch({
         partial = true
       }
     }
+    const showNumberedAfterFailure = async () => {
+      const numbered = await numberedRead
+      if (!stale) {
+        setFailed(true)
+        setGithubItems(numbered.items)
+      }
+    }
     if (repoBackedSearchTargets.length === 1) {
       const target = repoBackedSearchTargets[0]
       const cached = getCachedWorkItems(
@@ -222,6 +239,7 @@ export function useSmartWorkspaceGithubSearch({
         target.githubSourceContext
       )
       if (cached) {
+        cachedItems = cached
         setGithubItems(cached.slice(0, RESULT_LIMIT))
         setGithubLoading(false)
       } else {
@@ -233,18 +251,14 @@ export function useSmartWorkspaceGithubSearch({
           sourceContext: target.githubSourceContext
         })
       )
-        .then((items) => {
+        .then(async (items) => {
+          const numbered = await numberedRead
           if (!stale && items) {
-            setFailed(partial)
-            setGithubItems(items.slice(0, RESULT_LIMIT))
+            setFailed(partial || numbered.failed)
+            showWithNumbered(numbered.items, items)
           }
         })
-        .catch(() => {
-          if (!stale) {
-            setFailed(true)
-            setGithubItems([])
-          }
-        })
+        .catch(showNumberedAfterFailure)
         .finally(() => {
           if (!stale) {
             setGithubLoading(false)
@@ -266,18 +280,16 @@ export function useSmartWorkspaceGithubSearch({
           searchOptions
         )
       )
-        .then((result) => {
+        .then(async (result) => {
+          const numbered = await numberedRead
           if (!stale && result) {
-            setFailed(partial || (result.requestFailureCount ?? result.failedCount) > 0)
-            setGithubItems(result.items)
+            setFailed(
+              partial || numbered.failed || (result.requestFailureCount ?? result.failedCount) > 0
+            )
+            showWithNumbered(numbered.items, result.items)
           }
         })
-        .catch(() => {
-          if (!stale) {
-            setFailed(true)
-            setGithubItems([])
-          }
-        })
+        .catch(showNumberedAfterFailure)
         .finally(() => {
           if (!stale) {
             setGithubLoading(false)

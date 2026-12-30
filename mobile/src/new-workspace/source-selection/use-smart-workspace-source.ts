@@ -11,6 +11,10 @@ import {
 import type { JiraIssue, JiraSite, JiraSiteSelection } from '../../../../src/shared/jira/jira-types'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import {
+  isBareNumberQuery,
+  withNumberedItemsFirst
+} from '../../../../src/shared/new-workspace/github-links'
 import { parseGitLabIssueOrMRLink } from '../../../../src/shared/new-workspace/gitlab-links'
 import { fanOutSmartSearch, type SmartFanOutResult } from './smart-source-fan-out'
 import { lookupJiraIssueByUrl } from '../../tasks/providers/jira/jira-mobile-url-lookup'
@@ -181,7 +185,9 @@ export function useSmartWorkspaceSource(args: UseSmartWorkspaceSourceArgs) {
     () =>
       buildSmartWorkspaceSourceRows({
         branches: fan.branches,
-        githubItems: paste.github ? [paste.github] : fan.githubItems,
+        githubItems: paste.github
+          ? withNumberedItemsFirst([paste.github], isBareNumberQuery(query) ? fan.githubItems : [])
+          : fan.githubItems,
         // Exact GitHub and GitLab lookups follow transfers and renames, so only held search rows are filtered by URL.
         githubUrlIntent: !paste.github && intent?.kind === 'github-link' ? intent.link : null,
         gitlabAvailable,
