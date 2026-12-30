@@ -27,6 +27,8 @@ type MoveFailure =
   | 'changed'
   | 'size'
   | 'disk'
+  | 'detached'
+  | 'files'
   | 'git-too-old'
   | 'invalid'
 
@@ -49,11 +51,12 @@ export function requireMove(ok: unknown, reason: MoveFailure = 'invalid'): asser
 export async function withMoveGit<T>(
   cwd: string,
   run: (git: MoveGit) => Promise<T>,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  folder = join(tmpdir(), 'orca-move-')
 ): Promise<T> {
   try {
     requireMove(!hasRelocatingGitEnv())
-    const root = await mkdtemp(join(tmpdir(), 'orca-move-'))
+    const root = await mkdtemp(folder)
     try {
       const hooks = join(root, 'hooks')
       await mkdir(hooks)
@@ -69,10 +72,12 @@ export async function withMoveGit<T>(
   }
 }
 
-type MoveGitOptions = { index?: string; cwd?: string; uncancellable?: true }
+type MoveGitOptions = { index?: string; cwd?: string }
 
 export class MoveGit {
   readonly config: string[]
+  /** Where a trial writes objects instead of into the project. */
+  objects?: string
   constructor(
     readonly cwd: string,
     readonly root: string,
@@ -114,11 +119,12 @@ export class MoveGit {
     return {
       cwd: options.cwd ?? this.cwd,
       optionalLocksDisabled: true,
-      signal: options.uncancellable ? undefined : this.signal,
+      signal: this.signal,
       env: {
         ...offlineGitEnv(),
         ...CHECKPOINT_IDENTITY_ENV,
         GIT_NO_REPLACE_OBJECTS: '1',
+        ...(this.objects ? { GIT_OBJECT_DIRECTORY: this.objects } : {}),
         ...(args.includes('fetch') ? { GIT_ALLOW_PROTOCOL: 'file' } : {}),
         ...(options.index ? { GIT_INDEX_FILE: options.index } : {})
       }

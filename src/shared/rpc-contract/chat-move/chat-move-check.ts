@@ -6,9 +6,9 @@ import { AgentSessionExecutionOptionsSchema } from '../../agent-session/options/
 const choices = lazyZodSchema(() =>
   z.strictObject({
     agent: ChatMoveCreateParams.shape.agent,
-    project: z.string().min(1).nullable(),
+    project: z.string().min(1).max(4096).nullable(),
     options: AgentSessionExecutionOptionsSchema.optional(),
-    permissionMode: z.string().optional()
+    permissionMode: z.string().max(64).optional()
   })
 )
 
@@ -53,7 +53,9 @@ export const ChatMoveCheckReply = lazyZodSchema(() =>
         'size',
         'git-too-old',
         'invalid',
-        'disk'
+        'disk',
+        'detached',
+        'files'
       ])
     }),
     choices.extend({

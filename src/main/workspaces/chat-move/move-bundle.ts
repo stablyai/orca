@@ -1,7 +1,8 @@
-import { copyFile, stat, statfs, writeFile } from 'node:fs/promises'
+import { randomUUID } from 'node:crypto'
+import { copyFile, mkdir, readdir, rm, stat, statfs, writeFile } from 'node:fs/promises'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { isFullGitObjectId } from '../../git/refs/resolution/commit-object-ref'
-import { requireMove, withMoveGit, type MoveGit } from './move-git'
+import { MoveGitError, requireMove, withMoveGit, type MoveGit } from './move-git'
 import {
   expireMoveRefs,
   moveRef,
@@ -14,10 +15,10 @@ import { snapshot } from './move-snapshot'
 
 const limit = 50 * 1024 * 1024
 
-/** A null output is a trial. Only an actual move keeps the bundle and its safety ref. */
+/** `output` is a new file of the caller's own; `state` is what the workspace must still be at the lock. */
 export function packMoveBundle(
   cwd: string,
-  output: string | null,
+  output: string,
   remote: string,
   id: string,
   signal?: AbortSignal
@@ -25,29 +26,74 @@ export function packMoveBundle(
   return withMoveGit(
     cwd,
     async (git) => {
-      const ref = moveRef(id)
-      const path = output ?? join(git.root, 'trial.bundle')
-      requireMove(isAbsolute(path) && remote.length > 0 && !/[*?[\\]/.test(remote))
-      await git.run(['check-ref-format', `refs/remotes/${remote}/HEAD`])
-      const disk = await statfs(dirname(path))
-      requireMove(disk.bavail * disk.bsize >= limit, 'disk')
-      if (output) {
-        await expireMoveRefs(git, id)
-      }
-      const state = await snapshot(git)
-      const commit = await saveMoveState(git, id, state)
-      try {
-        await git.run(['bundle', 'create', path, ref, '--not', `--remotes=${remote}`])
-        requireMove((await stat(path)).size <= limit, 'size')
-        return { bundle: { id, commit }, state }
-      } finally {
-        if (!output) {
-          await git.run(['update-ref', '--no-deref', '-d', ref, commit], { uncancellable: true })
-        }
-      }
+      requireMove(isAbsolute(output))
+      await expireMoveRefs(git, id)
+      return pack(git, output, remote, id)
     },
     signal
   )
+}
+
+async function pack(git: MoveGit, output: string, remote: string, id: string, trial = false) {
+  requireMove(remote.length > 0 && !/[*?[\\]/.test(remote))
+  await git.run(['check-ref-format', `refs/remotes/${remote}/HEAD`])
+  const disk = await statfs(dirname(output))
+  requireMove(disk.bavail * disk.bsize >= limit, 'disk')
+  let cwd: string | undefined
+  if (trial) {
+    cwd = await scratchRepository(git)
+    git.objects = join(cwd, 'objects')
+    const format = '--format=%(objectname) %(refname)'
+    const known = await git.run(['for-each-ref', format, `refs/remotes/${remote}`])
+    await writeFile(join(cwd, 'packed-refs'), known && `${known}\n`)
+  }
+  const state = await snapshot(git, trial)
+  const commit = await saveMoveState(git, id, state, cwd)
+  const range = [moveRef(id), '--not', `--remotes=${remote}`]
+  await git.run(['bundle', 'create', output, ...range], { cwd })
+  requireMove((await stat(output)).size <= limit, 'size')
+  return { bundle: { id, commit }, state }
+}
+
+/** Only reads the project's objects; its own go away with `git.root`. */
+async function scratchRepository(git: MoveGit) {
+  const paths = await git.run(['rev-parse', '--show-object-format', '--git-path', 'objects'])
+  const [format, objects, more] = paths.split(/\r?\n/)
+  requireMove(objects && more === undefined)
+  const cwd = join(git.root, 'scratch.git')
+  const init = ['-c', 'init.defaultRefFormat=files', 'init', '--bare', '--template=']
+  await git.run([...init, `--object-format=${format}`, cwd])
+  const source = resolve(git.cwd, objects).replaceAll('\\', '/')
+  await writeFile(join(cwd, 'objects', 'info', 'alternates'), `${source}\n`)
+  return cwd
+}
+
+const ownTrials = randomUUID()
+
+/** One Orca owns the folder, so whatever isn't this one's was left by one that is gone. */
+export async function clearMoveTrials(folder: string) {
+  await mkdir(folder, { recursive: true, mode: 0o700 })
+  const left = (await readdir(folder)).filter((name) => !name.startsWith(ownTrials))
+  const removals = left.map((name) => rm(join(folder, name), { recursive: true, force: true }))
+  await Promise.allSettled(removals)
+}
+
+/** Packs a working chat's changes inside `folder` and keeps nothing; the project is only read. */
+export async function tryMoveBundle(
+  cwd: string,
+  remote: string,
+  folder: string,
+  signal: AbortSignal
+) {
+  const run = (git: MoveGit) => pack(git, join(git.root, 'bundle'), remote, randomUUID(), true)
+  const attempt = () => withMoveGit(cwd, run, signal, join(folder, `${ownTrials}-`))
+  await attempt().catch((error) => {
+    // The agent can remove a file while Git reads it.
+    if (signal.aborted || !(error instanceof MoveGitError) || error.reason !== 'files') {
+      throw error
+    }
+    return attempt()
+  })
 }
 
 /** Checks the bundle in a scratch repository, then adds only the announced commit to the project. */
@@ -63,12 +109,7 @@ export async function receiveMoveBundle(
   const bundle = join(git.root, 'move.bundle')
   await copyFile(path, bundle)
   requireMove((await git.run(['bundle', 'list-heads', bundle])) === `${commit} ${ref}`)
-  const cwd = join(git.root, 'check.git')
-  const objects = resolve(git.cwd, await git.run(['rev-parse', '--git-path', 'objects']))
-  requireMove(!/[\r\n]/.test(objects))
-  const format = commit.length === 64 ? 'sha256' : 'sha1'
-  await git.run(['init', '--bare', '--template=', `--object-format=${format}`, cwd])
-  await writeFile(join(cwd, 'objects', 'info', 'alternates'), `${objects.replaceAll('\\', '/')}\n`)
+  const cwd = await scratchRepository(git)
   const fetch = [
     'fetch',
     '--no-tags',

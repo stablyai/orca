@@ -4,10 +4,22 @@ import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group-member-se
 import { botOfSession } from '../../../bots/chats/bot-session-tabs'
 import { createChatOrcaSessionIdResolver } from '../../orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { chatWorkerDispatches } from '../../orchestration/workers/turn-stops/chat-worker-error-escalation'
-import { randomUUID } from 'node:crypto'
 import { isRepoOnCatalogHost, LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { getProjectIdentityKey } from '#shared/project/host-setup/project-host-setup-projection'
-import { deriveGitRemoteIdentity } from '#shared/git/remotes/git-remote-identity'
+import { join } from 'node:path'
+import {
+  deriveGitRemoteIdentities,
+  deriveGitRemoteIdentity,
+  type GitRemoteIdentity
+} from '#shared/git/remotes/git-remote-identity'
+import type { Repo } from '#shared/repository/repo-types'
+import { mapWithConcurrency } from '#shared/concurrency/map-with-concurrency'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
+import { isStructuredAgentSessionCommandTurnId } from '#shared/agent-session/view/structured-agent-session-command-turn-identity'
+import { readCachedRemoteVerbose } from '../../../git/remotes/remote-verbose-cache'
+import { structuredAgentSessionImmediatePermission } from '../../../native-chat/agent-session-wire/options/structured-agent-session-launch-permission'
+import { isWslMoveWorkspaceHostOwned } from '../../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
+import { runtimeVisibleRepos } from '../../workspaces/catalog/runtime-visible-catalog'
 import { isWslUncPath } from '#shared/file-access/wsl-paths'
 import {
   structuredAgentPermissionModes,
@@ -30,7 +42,8 @@ import { structuredAgentChatProgramInstalled } from '../../agent-session/launch/
 import { filterSupportedSwitchOptions } from '../../../native-chat/agent-session-wire/operations/structured-agent-session-provider-handoff'
 import { resolveLocalProjectRuntimeForRepo } from '../../../workspaces/execution-host/local-project-runtime-resolution'
 import { MoveGitError, withMoveGit } from '../../../workspaces/chat-move/move-git'
-import { packMoveBundle } from '../../../workspaces/chat-move/move-bundle'
+import { clearMoveTrials, tryMoveBundle } from '../../../workspaces/chat-move/move-bundle'
+import { readMoveHead } from '../../../workspaces/chat-move/move-snapshot'
 import {
   requireInstalledStructuredHost,
   requireStructuredAgentAudience
@@ -52,11 +65,14 @@ export async function sourceRefusal(ctx: RpcContext, host: Host, sessionId: stri
   if (
     location.executionHostId !== LOCAL_EXECUTION_HOST_ID ||
     location.wslDistro ||
-    (location.workspaceKind !== 'git-worktree' && !isFloatingWorkspaceId(location.workspaceId)) ||
+    isWslMoveWorkspaceHostOwned(location.workspaceId) ||
     isBotGroupMemberSession(sessionId) ||
     botOfSession(ctx.runtime.parts.bots.records, sessionId, host)
   ) {
     return 'unsupported'
+  }
+  if (location.workspaceKind !== 'git-worktree' && !isFloatingWorkspaceId(location.workspaceId)) {
+    return 'no-remote'
   }
   if (db.inbox.hasUnreadMessages(`orca_session_id:${root}`)) {
     return 'mail'
@@ -82,6 +98,9 @@ export async function sourceRefusal(ctx: RpcContext, host: Host, sessionId: stri
   return null
 }
 
+const trialFolder = (host: Host) =>
+  join(host.deps.journalDatabase.stateDirectory, 'chat-move-trials')
+
 async function hostCheck(
   ctx: RpcContext,
   params: Request,
@@ -103,6 +122,7 @@ async function hostCheck(
     'sessionId' in params ? params.sessionId : undefined
   )
   signal.throwIfAborted()
+  await clearMoveTrials(trialFolder(host))
   return 'sessionId' in params
     ? checkSource(ctx, host, params, signal)
     : checkTarget(ctx, host, params, signal)
@@ -123,7 +143,7 @@ async function checkSource(
     return { reason }
   }
   const record = host.deps.store.requireWritableRecord(sessionId)
-  const { location, provider: agent, permissionMode, conversationName: name } = record
+  const { location, provider: agent, conversationName: name } = record
   const work = await host.currentWork(sessionId, { signal })
   const working = Boolean(
     host.hasChildWorkOpen(sessionId) ||
@@ -131,6 +151,9 @@ async function checkSource(
     work?.actionablePromptIds().length ||
     host.startingSessionIds().includes(sessionId)
   )
+  if (isStructuredAgentSessionCommandTurnId(work?.activeTurnId() ?? '')) {
+    return { reason: 'command' }
+  }
   let project = null
   let largeFiles = false
   if (!isFloatingWorkspaceId(location.workspaceId)) {
@@ -149,16 +172,20 @@ async function checkSource(
           largeFiles = true
           return true
         })
-        return deriveGitRemoteIdentity(await git.run(['remote', '-v']))
+        const primary = deriveGitRemoteIdentity(await git.run(['remote', '-v']))
+        if (primary) {
+          await readMoveHead(git)
+        }
+        return primary
       },
       signal
     )
     if (!remote) {
       return { reason: 'no-remote' }
     }
-    project = getProjectIdentityKey({ id: repo.id, gitRemoteIdentity: remote })
+    project = remoteProject(repo, remote)
     if (params.trial && working) {
-      await packMoveBundle(tree.path, null, remote.remoteName, randomUUID(), signal)
+      await tryMoveBundle(tree.path, remote.remoteName, trialFolder(host), signal)
     }
   }
   const options = filterSupportedSwitchOptions(
@@ -175,13 +202,20 @@ async function checkSource(
     project,
     agent,
     options,
-    permissionMode,
+    permissionMode: structuredAgentSessionImmediatePermission(host.deps, record) ?? undefined,
     name,
     working,
     largeFiles,
     cleared
   }
 }
+
+/** The project one remote names, without a saved parent the other computer can't see. */
+const remoteProject = (repo: Repo, gitRemoteIdentity?: GitRemoteIdentity | null) =>
+  getProjectIdentityKey({ id: repo.id, gitRemoteIdentity })
+
+const hasProject = (repo: Repo, remotes: string, project: string) =>
+  deriveGitRemoteIdentities(remotes).some((remote) => remoteProject(repo, remote) === project)
 
 async function checkTarget(
   ctx: RpcContext,
@@ -194,35 +228,39 @@ async function checkTarget(
   const { installationId } = params
   const { agent, project, permissionMode } = params
   requireStructuredAgentAudience(ctx, agent)
-  const matches =
-    project === null
-      ? []
-      : store
-          .getRepos()
-          .filter(
-            (repo) =>
-              isRepoOnCatalogHost(repo) &&
-              repo.kind !== 'folder' &&
-              getProjectIdentityKey(repo) === project
-          )
+  const repos = runtimeVisibleRepos(store).filter(
+    (repo) => isRepoOnCatalogHost(repo) && repo.kind !== 'folder'
+  )
+  const inWsl = (repo: Repo) => {
+    const runtime = resolveLocalProjectRuntimeForRepo(store, repo)
+    return (
+      isWslUncPath(repo.path) ||
+      (runtime && (runtime.status !== 'resolved' || runtime.runtime.kind === 'wsl'))
+    )
+  }
+  let matches = repos.filter((repo) => remoteProject(repo, repo.gitRemoteIdentity) === project)
+  if (project && !matches.length) {
+    // Orca saves only a project's first remote.
+    const native = repos.filter((repo) => !inWsl(repo))
+    const found = await mapWithConcurrency(native, 4, async (repo) =>
+      hasProject(
+        repo,
+        await readCachedRemoteVerbose(repo.path, { signal }).catch(() => ''),
+        project
+      )
+    )
+    matches = native.filter((_, index) => found[index])
+  }
   if (project && matches.length !== 1) {
     return { reason: matches.length ? 'project-ambiguous' : 'project-missing' }
   }
   const repo = matches[0]
-  if (repo) {
-    const runtime = resolveLocalProjectRuntimeForRepo(store, repo)
-    if (
-      isWslUncPath(repo.path) ||
-      (runtime && (runtime.status !== 'resolved' || runtime.runtime.kind === 'wsl'))
-    ) {
+  if (repo && project) {
+    if (inWsl(repo)) {
       return { reason: 'unsupported' }
     }
-    const remote = await withMoveGit(
-      repo.path,
-      async (git) => deriveGitRemoteIdentity(await git.run(['remote', '-v'])),
-      signal
-    )
-    if (!remote || getProjectIdentityKey({ id: repo.id, gitRemoteIdentity: remote }) !== project) {
+    const remotes = await withMoveGit(repo.path, (git) => git.run(['remote', '-v']), signal)
+    if (!hasProject(repo, remotes, project)) {
       return { reason: 'project-missing' }
     }
   }
@@ -232,12 +270,12 @@ async function checkTarget(
   }
   signal.throwIfAborted()
   const catalog = await parts.chatHost.structuredAgentModelCatalog()
-  const listing = await catalog?.read({
-    agent,
-    workspacePath: repo?.path,
-    waitForListing: true,
-    progress: false
-  })
+  const listing =
+    catalog &&
+    (await waitForPromiseWithSignal(
+      catalog.read({ agent, workspacePath: repo?.path, waitForListing: true, progress: false }),
+      signal
+    ))
   if (listing?.unavailable) {
     return { reason: listing.unavailable.reason === 'notSignedIn' ? 'signed-out' : 'not-installed' }
   }
@@ -285,33 +323,31 @@ export async function checkChatMove(
       return { reason: 'this-computer-first' }
     }
     const local = await loadOrCreateHostInstallationId(getRuntimeEnvironmentRegistryRoot())
-    const { remoteCheck, readCheck } = await import('./chat-move-remote')
-    const remote = await remoteCheck(id, local, signal)
-    if (typeof remote !== 'string') {
-      return remote
-    }
-    const sourceParams = { sessionId: params.sessionId, trial: params.trial }
-    const source = params.from
-      ? await readCheck(id, { ...sourceParams, installationId: remote }, signal)
-      : await hostCheck(ctx, { ...sourceParams, installationId: local }, signal)
-    if ('reason' in source) {
-      return source
-    }
-    if (source.side !== 'source') {
-      return { reason: 'invalid' }
-    }
-    const { agent, options, project, permissionMode } = source
-    const targetParams = { agent, options, project, permissionMode }
-    const target = params.to
-      ? await readCheck(id, { ...targetParams, installationId: remote }, signal)
-      : await hostCheck(ctx, { ...targetParams, installationId: local }, signal)
-    if ('reason' in target) {
-      return target
-    }
-    if (target.side !== 'target') {
-      return { reason: 'invalid' }
-    }
-    return { source, target }
+    const { withRemoteHost, readCheck } = await import('./chat-move-remote')
+    return await withRemoteHost(id, local, signal, async (remote, signal) => {
+      const sourceParams = { sessionId: params.sessionId, trial: params.trial }
+      const source = params.from
+        ? await readCheck(id, { ...sourceParams, installationId: remote }, signal)
+        : await hostCheck(ctx, { ...sourceParams, installationId: local }, signal)
+      if ('reason' in source) {
+        return source
+      }
+      if (source.side !== 'source') {
+        return { reason: 'invalid' }
+      }
+      const { agent, options, project, permissionMode } = source
+      const targetParams = { agent, options, project, permissionMode }
+      const target = params.to
+        ? await readCheck(id, { ...targetParams, installationId: remote }, signal)
+        : await hostCheck(ctx, { ...targetParams, installationId: local }, signal)
+      if ('reason' in target) {
+        return target
+      }
+      if (target.side !== 'target') {
+        return { reason: 'invalid' }
+      }
+      return { source, target }
+    })
   } catch (error) {
     return { reason: error instanceof MoveGitError ? error.reason : 'invalid' }
   }
