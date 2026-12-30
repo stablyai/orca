@@ -110,7 +110,6 @@ export function useRuntimeFileListForWorktree({
   const [listedOperationOwner, setListedOperationOwner] = useState<FileExplorerOperationOwner>({
     kind: 'unresolved'
   })
-  const consumedRefreshNonceRef = useRef(refreshNonce)
 
   const target = useMemo(
     () => getRuntimeFileListTarget(worktreeId, worktreePath, repoWorktrees),
@@ -260,11 +259,8 @@ export function useRuntimeFileListForWorktree({
       }))
     const request =
       usesRuntimePathSearch && remoteQuery.length > 0
-        ? debounceRuntimeFileRequest(120, requestAbortController.signal, () => {
-            // Why: only the first search that runs after a Refresh click bypasses the legacy cache.
-            const refresh = refreshNonce !== consumedRefreshNonceRef.current
-            consumedRefreshNonceRef.current = refreshNonce
-            return searchRuntimeFilePaths(requestContext, {
+        ? debounceRuntimeFileRequest(120, requestAbortController.signal, () =>
+            searchRuntimeFilePaths(requestContext, {
               includeIgnored,
               ...(includeIgnored === false ? { allowLegacyIncludeIgnored: true } : {}),
               followSymlinks,
@@ -274,10 +270,9 @@ export function useRuntimeFileListForWorktree({
               scopePath: hostScopePath,
               hideDotfiles: hostHideDotfiles,
               ...(connectionId ? { requestToken } : {}),
-              refresh,
               signal: requestAbortController.signal
             })
-          })
+          )
         : hostNameFilter
           ? debounceRuntimeFileRequest(120, requestAbortController.signal, () =>
               listFiles(hostNameFilter)
