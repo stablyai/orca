@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import type { PluginCliInstallCandidate } from './plugin-cli-install-candidates'
 import type { PluginCliInstallDeps } from './plugin-cli-install'
+import { PLUGIN_CHAT_APPS_SINCE } from '#shared/plugins/manifest/plugin-schema-field-docs'
 
 const KEY = 'samples.chat'
 const PLACE = { kind: 'folder' as const, path: '/chat' }
@@ -16,7 +17,7 @@ it.each([
   vi.stubGlobal('ORCA_CHAT_APP_PLUGINS', 'main')
   const { settlePluginCliCandidate } = await import('./plugin-cli-install')
   const { testPluginManifest } = await import('../plugin-service.test-fixture')
-  const base = { id: 'chat', engines: { orca: '>=1.4.325' } }
+  const base = { id: 'chat', engines: { orca: `>=${PLUGIN_CHAT_APPS_SINCE}` } }
   const chatApps = [{ id: 'chat', name: 'Chat', chatApi: 'trial-1' }]
   const installed = {
     pluginKey: KEY,
