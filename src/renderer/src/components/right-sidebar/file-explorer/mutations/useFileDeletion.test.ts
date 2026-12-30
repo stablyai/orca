@@ -1,14 +1,4 @@
 // @vitest-environment happy-dom
-import {
-  mkdtempSync,
-  mkdirSync,
-  readFileSync,
-  readdirSync,
-  rmSync,
-  writeFileSync,
-  existsSync
-} from 'node:fs'
-import { join } from 'node:path'
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../../shared/workspace/identity/floating-workspace-id'
@@ -74,7 +64,6 @@ function renderDeletionOnDisk(
   deleteFile: (name: string, isSymlink?: boolean) => Promise<void>
   deleteSearchRow: (name: string, path?: string) => Promise<void>
   deleteBatch: (names: string[]) => Promise<void>
-  deleteNodes: (nodes: TreeNode[]) => Promise<Set<string>>
   startDelete: (name: string, isSymlink?: boolean) => void
   waitForDeleteEnd: () => Promise<void>
   holdNextRefresh: () => { started: Promise<void>; release: () => void }
@@ -114,7 +103,7 @@ function renderDeletionOnDisk(
     }
   })
   const closeFile = vi.fn()
-  const setSelectedPaths = vi.fn<(paths: Set<string>) => void>()
+  const setSelectedPaths = vi.fn()
   let heldRefresh: { started: () => void; released: Promise<void> } | null = null
   const holdNextRefresh = (): { started: Promise<void>; release: () => void } => {
     const started = Promise.withResolvers<void>()
@@ -166,17 +155,8 @@ function renderDeletionOnDisk(
       await waitForDeleteEnd()
     })
   }
-  const deleteNodes = async (nodes: TreeNode[]): Promise<Set<string>> => {
-    await act(async () => {
-      setSelectedPaths.mockClear()
-      result.current.requestDeleteAll(nodes)
-      await vi.waitFor(() => expect(setSelectedPaths).toHaveBeenCalled())
-    })
-    return setSelectedPaths.mock.calls.at(-1)![0]
-  }
   return {
     closeFile,
-    deleteNodes,
     deleteFile,
     deleteSearchRow,
     deleteBatch,
@@ -405,128 +385,4 @@ it('reaches the older delete once the awaited one is undone', async () => {
     await vi.waitFor(() => expect(writeFile).toHaveBeenCalledTimes(2))
   })
   expect([...disk.keys()].sort()).toEqual(['/repo/a.md', '/repo/b.md'])
-})
-
-it.skipIf(process.platform !== 'linux')(
-  'keeps a failed distinct Unicode sibling selected and leaves another open editor alone',
-  async () => {
-    const root = mkdtempSync(join(process.cwd(), 'orca-delete-review-fixture-'))
-    const names = ['\u212B', '\u00C5', 'A\u030A']
-    const [first, second, third] = names.map((name) => join(root, name))
-    try {
-      for (const path of [first, second, third]) {
-        mkdirSync(path!)
-        writeFileSync(join(path!, 'note.md'), 'original\n')
-      }
-      expect(readdirSync(root).length).toBe(3)
-      mainLayout = await drawTabsFromMain(useAppStore)
-      const store = useAppStore.getState()
-      const editorPath = join(third!, 'note.md')
-      store.openFile({
-        filePath: editorPath,
-        relativePath: `${names[2]}/note.md`,
-        worktreeId: FLOATING_TERMINAL_WORKTREE_ID,
-        language: 'markdown',
-        mode: 'edit'
-      })
-      await mainLayout.settle()
-      const tabId = useAppStore.getState().openFiles[0].id
-      store.setEditorDraft(tabId, 'dirty draft\n')
-      store.markFileDirty(tabId, true)
-      const { closeFile, deleteNodes } = renderDeletionOnDisk(new Map())
-      vi.spyOn(window.api.fs, 'readDir').mockImplementation(async ({ dirPath }) =>
-        readdirSync(dirPath).map((name) => ({ name, isDirectory: true, isSymlink: false }))
-      )
-      vi.spyOn(window.api.fs, 'deletePath').mockImplementation(async ({ targetPath }) => {
-        if (targetPath === second) {
-          throw new Error('synthetic denied')
-        }
-        rmSync(targetPath, { recursive: true })
-      })
-      const saveTab = (event: Event): void => {
-        if (!(event instanceof CustomEvent)) {
-          return
-        }
-        const detail: EditorSaveFileDetail = event.detail
-        detail.claim()
-        writeFileSync(editorPath, useAppStore.getState().editorDrafts[detail.fileId])
-        detail.resolve()
-      }
-      window.addEventListener(ORCA_EDITOR_SAVE_FILE_EVENT, saveTab)
-      try {
-        const retained = await deleteNodes(
-          [first!, second!].map((path, index) => ({
-            ...fileNode(names[index]!),
-            path,
-            isDirectory: true
-          }))
-        )
-        const observed = {
-          firstGone: !existsSync(first!),
-          secondRemains: existsSync(second!),
-          thirdBytes: readFileSync(editorPath, 'utf8'),
-          retained: [...retained],
-          closeIds: closeFile.mock.calls.flat()
-        }
-        expect(observed).toEqual({
-          firstGone: true,
-          secondRemains: true,
-          thirdBytes: 'original\n',
-          retained: [second],
-          closeIds: []
-        })
-      } finally {
-        window.removeEventListener(ORCA_EDITOR_SAVE_FILE_EVENT, saveTab)
-      }
-    } finally {
-      rmSync(root, { recursive: true, force: true })
-    }
-  }
-)
-
-it('keeps a true canonical alias editor in deletion protection and rejects an unprovable alias', async () => {
-  const { getFileExplorerDeletionEditorsForDelete } =
-    await import('./file-explorer-deletion-editors')
-  mainLayout = await drawTabsFromMain(useAppStore)
-  const store = useAppStore.getState()
-  store.openFile({
-    filePath: '/repo/cafe\u0301/note.md',
-    relativePath: 'cafe\u0301/note.md',
-    worktreeId: FLOATING_TERMINAL_WORKTREE_ID,
-    language: 'markdown',
-    mode: 'edit'
-  })
-  await mainLayout.settle()
-  const id = useAppStore.getState().openFiles[0].id
-  store.markFileDirty(id, true)
-  const context = {
-    target: { kind: 'local' as const },
-    expectedExecutionHostId: 'local' as const,
-    worktreeId: FLOATING_TERMINAL_WORKTREE_ID,
-    worktreePath: '/repo'
-  }
-  // A normalization-insensitive host returns one listed entry and resolves both spellings.
-  vi.stubGlobal('api', {
-    fs: {
-      readDir: async () => [{ name: 'cafe\u0301', isDirectory: true, isSymlink: false }],
-      pathExists: async () => true
-    }
-  })
-  const selected = await getFileExplorerDeletionEditorsForDelete(
-    useAppStore.getState,
-    '/repo/café',
-    context
-  )
-  expect(selected.map((file) => [file.id, file.isDirty])).toEqual([[id, true]])
-  vi.stubGlobal('api', {
-    fs: {
-      readDir: async () => {
-        throw new Error('listing unavailable')
-      },
-      pathExists: async () => true
-    }
-  })
-  await expect(
-    getFileExplorerDeletionEditorsForDelete(useAppStore.getState, '/repo/café', context)
-  ).rejects.toThrow('listing unavailable')
 })

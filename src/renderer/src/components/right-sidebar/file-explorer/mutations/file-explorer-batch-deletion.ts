@@ -6,7 +6,7 @@ import {
 import type { TreeNode } from '@/lib/files/explorer/file-explorer-types'
 
 // Tree rows share the listing's spelling; POSIX siblings can differ only in Unicode form.
-export function createListedDeletionPathMatcher(root: string) {
+function createListedDeletionPathMatcher(root: string) {
   if (isPosixAbsolutePath(root)) {
     const prefix = `${root.replace(/\/+$/, '')}/`
     return (candidate: string, _normalized?: string) =>

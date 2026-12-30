@@ -12,7 +12,7 @@ import {
 import type { TreeNode } from '@/lib/files/explorer/file-explorer-types'
 import { captureFileExplorerOperationGuard } from '@/lib/files/explorer/file-explorer-operation-owner'
 import {
-  getFileExplorerDeletionEditorsForDelete,
+  getFileExplorerDeletionEditors,
   settleDeletionEditors
 } from './file-explorer-deletion-editors'
 import {
@@ -114,6 +114,17 @@ export function useFileDeletion({
             }
 
             const operationRoute = operationGuard.assertCurrent()
+            // Each target can gain unsaved edits while confirmation or earlier deletes wait.
+            const filesToClose = getFileExplorerDeletionEditors(
+              useAppStore.getState(),
+              node.path,
+              operationRoute
+            )
+            // Before the snapshot, so it and the Trash hold the saved text.
+            await settleDeletionEditors(filesToClose)
+
+            // Confirmation/autosave may outlive reconnects; require the row’s original owner generation.
+            operationGuard.assertCurrent()
             const state = useAppStore.getState()
             const worktree = activeWorktreeId ? state.getKnownWorktreeById(activeWorktreeId) : null
             const fileContext = {
@@ -125,16 +136,6 @@ export function useFileDeletion({
               expectedSshTargetId: operationRoute.expectedSshTargetId,
               expectedSshConnectionGeneration: operationRoute.expectedSshConnectionGeneration
             }
-            // Resolve ambiguous aliases before saving; each target can gain edits while confirmation waits.
-            const filesToClose = await getFileExplorerDeletionEditorsForDelete(
-              useAppStore.getState,
-              node.path,
-              fileContext
-            )
-            operationGuard.assertCurrent()
-            await settleDeletionEditors(filesToClose)
-            // Confirmation/autosave may outlive reconnects; require the row’s original owner generation.
-            operationGuard.assertCurrent()
 
             const parentDir = dirname(node.path)
             // Snapshot before deletion, but record undo only after success to avoid poisoning the stack.
@@ -184,12 +185,11 @@ export function useFileDeletion({
                   await refreshDir(parentDir)
                 },
                 redo: async () => {
-                  const editors = await getFileExplorerDeletionEditorsForDelete(
-                    useAppStore.getState,
+                  const editors = getFileExplorerDeletionEditors(
+                    useAppStore.getState(),
                     node.path,
-                    currentContext()
+                    operationGuard.assertCurrent()
                   )
-                  operationGuard.assertCurrent()
                   await settleDeletionEditors(editors)
                   await assertRestoredFileUnchanged(currentContext(), node, undoSnapshot)
                   await deleteRuntimePath(currentContext(), node.path, node.isDirectory, {
