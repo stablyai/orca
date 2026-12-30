@@ -1,34 +1,29 @@
 {
-  "note": "trial, not counted: main, a second main and the fix as rotating triples, and where the time of a reopening goes",
+  "note": "trial, not counted: main, a second main and the fix with hidden terminals pausing; and the rows for the new order",
   "run": "trial",
-  "packages": "52666882720",
-  "main": "c5c172e05bcd970c56dd5c9294e4990e1112a4b5",
-  "fix": "14f24ce171aad9c37739b2a407556f2e15b6bf5a",
-  "os": ["ubuntu-24.04", "windows-2025", "macos-15"],
+  "packages": "",
+  "main": "0c4f7be0ec56579ec287891aab3153171f4f34d2",
+  "fix": "60913468b28eef1830df90994fd2032c3b878e19",
+  "os": ["ubuntu-24.04", "windows-2025"],
   "trial": [
     {
-      "os": "macos-15",
-      "sessions": "7011 main:1:nolook copy:1:nolook fix:1:nolook main:20:nolook copy:20:nolook fix:20:nolook; 7012 copy:20:nolook fix:20:nolook main:20:nolook copy:1:nolook fix:1:nolook main:1:nolook same:1:nolook same:20:nolook; 7013 fix:1:nolook main:1:nolook copy:1:nolook fix:20:nolook main:20:nolook copy:20:nolook",
-      "expect": 20
-    },
-    {
-      "os": "macos-15",
-      "sessions": "7021 fix:1:nolook copy:1:nolook main:1:nolook fix:20:nolook copy:20:nolook main:20:nolook; 7022 main:20:nolook fix:20:nolook copy:20:nolook main:1:nolook fix:1:nolook copy:1:nolook same:1:nolook same:20:nolook; 7023 copy:1:nolook main:1:nolook fix:1:nolook copy:20:nolook main:20:nolook fix:20:nolook",
-      "expect": 20
-    },
-    {
-      "os": "windows-2025",
-      "sessions": "7031 main:1:nolook copy:1:nolook fix:1:nolook main:20:nolook copy:20:nolook fix:20:nolook; 7032 copy:20:nolook fix:20:nolook main:20:nolook copy:1:nolook fix:1:nolook main:1:nolook same:1:nolook same:20:nolook; 7033 fix:1:nolook main:1:nolook copy:1:nolook fix:20:nolook main:20:nolook copy:20:nolook",
-      "expect": 20
-    },
-    {
-      "os": "windows-2025",
-      "sessions": "7041 fix:1:nolook copy:1:nolook main:1:nolook fix:20:nolook copy:20:nolook main:20:nolook; 7042 main:20:nolook fix:20:nolook copy:20:nolook main:1:nolook fix:1:nolook copy:1:nolook same:1:nolook same:20:nolook; 7043 copy:1:nolook main:1:nolook fix:1:nolook copy:20:nolook main:20:nolook fix:20:nolook",
+      "os": "ubuntu-24.04",
+      "sessions": "7111 main:1:nolook copy:1:nolook fix:1:nolook main:20:nolook copy:20:nolook fix:20:nolook; 7112 copy:20:nolook fix:20:nolook main:20:nolook copy:1:nolook fix:1:nolook main:1:nolook same:1:nolook same:20:nolook; 7113 fix:1:nolook main:1:nolook copy:1:nolook fix:20:nolook main:20:nolook copy:20:nolook",
       "expect": 20
     },
     {
       "os": "ubuntu-24.04",
-      "sessions": "7051 main:1:nolook copy:1:nolook fix:1:nolook main:20:nolook copy:20:nolook fix:20:nolook; 7052 copy:20:nolook fix:20:nolook main:20:nolook copy:1:nolook fix:1:nolook main:1:nolook same:1:nolook same:20:nolook; 7053 fix:1:nolook main:1:nolook copy:1:nolook fix:20:nolook main:20:nolook copy:20:nolook",
+      "sessions": "7121 fix:1:nolook copy:1:nolook main:1:nolook fix:20:nolook copy:20:nolook main:20:nolook; 7122 main:20:nolook fix:20:nolook copy:20:nolook main:1:nolook fix:1:nolook copy:1:nolook same:1:nolook same:20:nolook; 7123 copy:1:nolook main:1:nolook fix:1:nolook copy:20:nolook main:20:nolook fix:20:nolook",
+      "expect": 20
+    },
+    {
+      "os": "windows-2025",
+      "sessions": "7131 main:1:nolook copy:1:nolook fix:1:nolook main:20:nolook copy:20:nolook fix:20:nolook; 7132 copy:20:nolook fix:20:nolook main:20:nolook copy:1:nolook fix:1:nolook main:1:nolook same:1:nolook same:20:nolook; 7133 fix:1:nolook main:1:nolook copy:1:nolook fix:20:nolook main:20:nolook copy:20:nolook",
+      "expect": 20
+    },
+    {
+      "os": "windows-2025",
+      "sessions": "7141 fix:1:nolook copy:1:nolook main:1:nolook fix:20:nolook copy:20:nolook main:20:nolook; 7142 main:20:nolook fix:20:nolook copy:20:nolook main:1:nolook fix:1:nolook copy:1:nolook same:1:nolook same:20:nolook; 7143 copy:1:nolook main:1:nolook fix:1:nolook copy:20:nolook main:20:nolook fix:20:nolook",
       "expect": 20
     }
   ],
@@ -57,6 +52,14 @@
       "os": "macos-15",
       "rounds": "7301 7302 7303",
       "same": "7303"
+    }
+  ],
+  "rows": [
+    {
+      "os": "ubuntu-24.04"
+    },
+    {
+      "os": "windows-2025"
     }
   ]
 }
