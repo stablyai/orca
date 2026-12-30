@@ -193,6 +193,10 @@ export function createPluginWorkerChatConnections(
 
   async function received(live: Live, message: ChatIncoming): Promise<PluginHostCallOutcome> {
     const { waiting, chats, moves } = live
+    // Also of a message that finds no room: what waits already must not go to a group.
+    if (message.chat.kind === 'group') {
+      void growsNow(live, message.chat)
+    }
     if (live.full) {
       return CLOSED
     }
@@ -208,9 +212,6 @@ export function createPluginWorkerChatConnections(
     }
     waiting.messages += 1
     waiting.characters += characters
-    if (message.chat.kind === 'group') {
-      void growsNow(live, message.chat)
-    }
     try {
       const taken = await runKeyedSerializedOperation(chats, message.chat.id, async () => {
         await Promise.all([live.started.promise, moves])
@@ -407,8 +408,9 @@ function createEventCalls(end: (live: Live, reason: string) => void) {
     if (change.what === 'moved') {
       tell = () => listener.moved(change.from, change.chat.id)
     } else if (change.what === 'grown') {
-      const saved = growsNow(live, change.chat, true)
-      tell = () => saved
+      void growsNow(live, change.chat, true)
+      // Again once it has started: a first login has no account before.
+      tell = () => growsNow(live, change.chat, true)
     }
     return !tell || (await takeMove(live, tell, end)) ? { ok: true, value: null } : CLOSED
   }

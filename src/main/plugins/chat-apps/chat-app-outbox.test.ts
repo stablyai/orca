@@ -130,8 +130,8 @@ it('does not repeat a post that nobody knows about, goes on, and names it to the
   expect(told).toMatchObject([{ code: 'answerUnsure', detail: PARTS[1] }])
 })
 
-// Orca connects again after such a post, and then shows what is still to be answered.
-it('asks a question once when nobody knows whether it arrived, and names it to the owner', async () => {
+/** The questions of a chat with one that is open. */
+function openQuestion(): ChatAppQuestions {
   const conversation = { source: 'plugin', externalId: `${ID}:dm:direct` }
   const prompt = { kind: 'unsupported', promptId: 'p1', text: 'Which one?', byReply: true }
   const seam = {
@@ -142,7 +142,6 @@ it('asks a question once when nobody knows whether it arrived, and names it to t
     },
     linkedChat: () => ({ sessionId: 'chat-1' })
   }
-  app = () => ({ kind: 'unknown' })
   const { outbox, state } = startOrca()
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a question uses only these members.
   const deps = {
@@ -152,7 +151,13 @@ it('asks a question once when nobody knows whether it arrived, and names it to t
     state,
     working: { handle: () => undefined }
   } as never
-  const questions = new ChatAppQuestions(deps)
+  return new ChatAppQuestions(deps)
+}
+
+// Orca connects again after such a post, and then shows what is still to be answered.
+it('asks a question once when nobody knows whether it arrived, and names it to the owner', async () => {
+  app = () => ({ kind: 'unknown' })
+  const questions = openQuestion()
   questions.watch()
   await expect.poll(() => asked.length).toBe(1)
   await new Promise((resolve) => setImmediate(resolve))
@@ -161,6 +166,14 @@ it('asks a question once when nobody knows whether it arrived, and names it to t
   expect(asked).toHaveLength(1)
   expect(told).toMatchObject([{ code: 'answerUnsure', sessionId: 'chat-1' }])
   expect(told[0]!.detail).toContain('Which one?')
+})
+
+// The assistant waits for the answer, so nobody would see the question before Orca connects again.
+it('shows a question again that the app had no time for', async () => {
+  app = () =>
+    asked.length === 1 ? { kind: 'later', afterMs: 1_000 } : { kind: 'done', id: 'card' }
+  openQuestion().watch()
+  await expect.poll(() => asked.length, { timeout: 5_000 }).toBe(2)
 })
 
 it('does not call a question sent whose last post, with the buttons, did not go', async () => {
@@ -268,7 +281,7 @@ it('posts every part in the chat itself when the question was deleted meanwhile'
 
 it('rings nobody with a name in an answer, and leaves code and addresses as they are', async () => {
   const kept = 'see `@here`, a@example.com and [maya](https://example.com/@maya)'
-  owe(`Thanks @ben and @all, ${kept}, https://example.com/@ben\n\n<div>\n@all\n</div>`)
+  owe(`Thanks @ben and @<b>all</b>, ${kept}, https://example.com/@ben\n\n<div>\n@all\n</div>`)
   startOrca()
   await expect.poll(waiting).toBe(0)
   const quiet = '@\u200b'

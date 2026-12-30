@@ -39,9 +39,12 @@ export function createOwnerText(secretValues: readonly string[]): (text: string)
   }
 }
 
-/** For what must stay as it is, such as a link or a code. A short secret is found in anything. */
+/** For what must stay as it is, such as a link or a code. A short secret is found in anything, so it
+ *  counts only as the whole. */
 export const holdsSecret = (secretValues: readonly string[], text: string): boolean =>
-  formsOf(secretValues).some((form) => form.length >= SECRET_MIN_LENGTH && text.includes(form))
+  formsOf(secretValues).some((form) =>
+    form.length >= SECRET_MIN_LENGTH ? text.includes(form) : text.trim() === form
+  )
 
 function formsOf(secretValues: readonly string[]): string[] {
   const secrets = secretValues.map((value) => value.trim().toWellFormed()).filter(Boolean)
@@ -52,6 +55,7 @@ function formsOf(secretValues: readonly string[]): string[] {
 function writtenForms(secret: string): string[] {
   const address = new URL('https://chat.invalid')
   address.password = secret
+  address.pathname = `/${secret}`
   const query = new URLSearchParams([['', secret]]).toString().slice('='.length)
-  return [secret, encodeURIComponent(secret), query, address.password]
+  return [secret, encodeURIComponent(secret), query, address.password, address.pathname.slice(1)]
 }

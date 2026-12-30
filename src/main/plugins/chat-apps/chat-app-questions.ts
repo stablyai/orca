@@ -5,7 +5,8 @@ import type {
   ChatButton,
   ChatIncoming,
   ChatPress,
-  ChatPressed
+  ChatPressed,
+  ChatSendResult
 } from '#shared/plugins/workers/plugin-chat-protocol'
 import {
   approvalLook,
@@ -35,7 +36,7 @@ import type { ChatAppSayOptions } from './chat-app-answer-rows'
 import { approvalInOnePost, isAllOnButtons } from './chat-app-approval-text'
 import { isPressedAt, postAt, type PressedPlace } from './chat-app-file-posts'
 import type { ChatAppOutbox } from './chat-app-outbox'
-import { cutPosts, escapePostText } from './chat-app-post-text'
+import { cutPosts, escapePostText, unitOf } from './chat-app-post-text'
 import type { ChatAppStateStore } from './chat-app-state-store'
 import type { ChatAppWorkingPosts } from './chat-app-working-posts'
 
@@ -67,6 +68,8 @@ type Card = {
   isUnsure: boolean
 }
 
+const LATER_MS = 15_000
+const HOUR_MS = 60 * 60_000
 const NOT_SHOWN = 'This needs your approval, and it cannot be shown here in full.'
 const OWN_WORDS =
   'Only your own words can answer that question. Reply without files or forwarded messages, or answer in Orca.'
@@ -136,6 +139,7 @@ export class ChatAppQuestions {
   /** Cards that are being answered. */
   private readonly answering = new Map<Card, Promise<void>>()
   private unwatch: (() => void) | null = null
+  private asksLater: ReturnType<typeof setTimeout> | undefined
 
   constructor(
     private readonly deps: {
@@ -164,6 +168,8 @@ export class ChatAppQuestions {
   }
 
   close(): void {
+    clearTimeout(this.asksLater)
+    this.asksLater = undefined
     this.unwatch?.()
     this.unwatch = null
     this.cards.clear()
@@ -171,6 +177,21 @@ export class ChatAppQuestions {
 
   forget(account: string): void {
     this.cards.clear(`${account}:`)
+  }
+
+  /** The app had no time for a question: what is still open by then is shown. */
+  private askLater(account: string, said: ChatSendResult): void {
+    // Without a connection it is shown once there is one again.
+    if (said.kind !== 'later' || !this.deps.outbox.connectionOf(account)) {
+      return
+    }
+    this.asksLater ??= setTimeout(
+      () => {
+        this.asksLater = undefined
+        this.watch(true)
+      },
+      Math.min(Math.max(said.afterMs ?? LATER_MS, 1_000), HOUR_MS)
+    )
   }
 
   /** What is open in a chat is asked again under its new id: the old posts are out of reach. */
@@ -315,6 +336,8 @@ export class ChatAppQuestions {
     if (this.answering.has(card)) {
       return { note: 'Somebody is answering this already.' }
     }
+    // Perhaps the first word of the app on which post it became.
+    card.at = card.at.message ? card.at : at
     const over = Promise.withResolvers<void>()
     this.hold(card, over.promise)
     try {
@@ -354,7 +377,7 @@ export class ChatAppQuestions {
     const { account } = parsePluginConversation(externalId)
     const limits = this.deps.outbox.connectionOf(account)?.limits.text
     const line = (limits && cutPosts(escapePostText(end), limits)[0]) ?? ''
-    const room = limits ? limits.max - Buffer.byteLength(line) - 2 : 0
+    const room = limits ? limits.max - unitOf(limits).size(line) - 2 : 0
     const head = limits && room > 0 ? cutPosts(text, { ...limits, max: room })[0] : undefined
     return [head, line].filter(Boolean).join('\n\n')
   }
@@ -452,6 +475,7 @@ export class ChatAppQuestions {
     // It may be there, so it is not asked again.
     const isUnsure = result.kind === 'unknown'
     if (result.kind !== 'done' && !isUnsure) {
+      this.askLater(account, result)
       throw new Error(`the chat app did not take it: ${result.kind}`)
     }
     if (masked || (isUnsure && !hasButtons)) {

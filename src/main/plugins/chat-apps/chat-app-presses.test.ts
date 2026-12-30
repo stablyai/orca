@@ -260,6 +260,7 @@ it.each([
     { options: [{ id: 'y', label: `A${journalTruncationMarker(9, '')}` }] }
   ],
   ['has a hidden sign', { summary: 'rm \u202etxt.a' }],
+  ['has a sign that only joins letters', { summary: './deploy\u200d.sh' }],
   ['has a hidden sign on a button', { options: [{ id: 'y', label: 'A\u202ellow' }] }],
   ['has a sign that Orca itself uses', { tool: 'rm \ufdd0' }]
 ])('leaves an approval to Orca that %s, and says so in one line', async (_what, more) => {

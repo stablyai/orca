@@ -91,11 +91,9 @@ export async function sendChatAppFiles(
     const result = await inTime(until - now(), (mayStart) =>
       place.send(post, { ...to, before: async () => mayStart() && now() < until })
     )
-    if (!result && place.isOpen()) {
-      return { sent, failed: 'too_slow' }
-    }
     if (!result || result.kind === 'later') {
-      return { sent, failed: 'unreachable' }
+      const failed = !result && place.isOpen() ? 'too_slow' : 'unreachable'
+      return { sent, failed, textArrived: true }
     }
     if (result.kind === 'unknown') {
       return { sent, failed: 'unknown_outcome' }
@@ -104,7 +102,11 @@ export async function sendChatAppFiles(
       const failed = result.why === 'too-long' ? 'too_large' : 'rejected'
       return { sent, failed, failedDetail: result.text }
     }
-    to.alone ??= result.alone
+    if (result.alone) {
+      // The old thread is gone.
+      to.alone = true
+      to.thread = undefined
+    }
     to.thread ??= threadAround(result)
   }
   return { sent: files.length }

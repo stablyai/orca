@@ -126,6 +126,7 @@ export function startInputOf(
     prompt: text,
     asker: { ...asker, ...(note ? { note } : {}) },
     ...(files ? { images: files.images } : {}),
+    ...(hasForwarded || !text ? { notAnAnswer: true as const } : {}),
     reply: { account: localReplyAccount(key)!, bindingId: account.binding }
   }
 }

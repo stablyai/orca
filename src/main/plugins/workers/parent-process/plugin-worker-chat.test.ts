@@ -315,7 +315,8 @@ describe('orca.chat between Orca and a plugin', () => {
     await settle()
     expect([taken, grown]).toEqual([['m1'], [['ops', false]]])
     // The bad one never gets a turn.
-    await expect(chat.received({ ...message('m3', 'design'), forwarded: 7 })).rejects.toThrow()
+    const bad = { id: 'design', kind: 'group', name: 7 }
+    await expect(chat.received({ ...message('m3'), chat: bad })).rejects.toThrow()
     all.push(chat.chatChanged({ what: 'moved', from: 'a', chat: { id: 'b', kind: 'group' } }))
     all.push(chat.chatChanged({ what: 'grown', chat: { id: 'two', kind: 'group' } }))
     await settle()
@@ -325,6 +326,8 @@ describe('orca.chat between Orca and a plugin', () => {
     ])
     slow.resolve()
     await Promise.all(all)
+    // Again in its turn: a first login has no account before it starts.
+    expect(grown!.slice(3)).toEqual([['two', true]])
   })
 
   it('keeps the order of messages that are not ready yet, and passes none after one that fails', async () => {
@@ -525,8 +528,9 @@ describe('orca.chat between Orca and a plugin', () => {
       () => ({
         ...ME,
         send: () => {
-          const address = new URL('https://chat.example.com/send')
+          const address = new URL('https://chat.example.com')
           address.password = token
+          address.pathname = `/bot${token}/send`
           address.searchParams.set('key', token)
           throw new Error(`${address.href} ${encodeURIComponent(token)} ${token}`)
         },
@@ -536,7 +540,7 @@ describe('orca.chat between Orca and a plugin', () => {
     )
     await (await connect()).send(POST)
     expect(lines).toEqual([
-      'my-app: send failed: https://:[hidden]@chat.example.com/send?key=[hidden] [hidden] [hidden]'
+      'my-app: send failed: https://:[hidden]@chat.example.com/bot[hidden]/send?key=[hidden] [hidden] [hidden]'
     ])
   })
 
