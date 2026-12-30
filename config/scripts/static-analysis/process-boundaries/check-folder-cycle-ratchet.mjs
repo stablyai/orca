@@ -92,7 +92,33 @@ function adjustEdgeCount(counts, edge, delta) {
   }
 }
 
+function hasCompleteWorkingTrees(root) {
+  try {
+    const output = execFileSync(
+      'git',
+      ['ls-files', '-v', '-z', '--', ...TREES.map(({ root: treeRoot }) => treeRoot)],
+      {
+        cwd: root,
+        encoding: 'utf8',
+        maxBuffer: 64 * 1024 * 1024,
+        stdio: ['ignore', 'pipe', 'ignore']
+      }
+    )
+    for (const entry of output.split('\0')) {
+      if (entry && !entry.startsWith('H ')) {
+        return false
+      }
+    }
+    return true
+  } catch {
+    return false
+  }
+}
+
 function resolveBaseTreeOids(root, base) {
+  if (!hasCompleteWorkingTrees(root)) {
+    return null
+  }
   try {
     const output = execFileSync(
       'git',
@@ -271,7 +297,8 @@ export function main(root = process.cwd()) {
     }
   }
   const collected = collectFolderImports(root, base)
-  if (cache && treeOids) {
+  // Re-verify the index has no skip-worktree / assume-unchanged flags before publishing shared base counts.
+  if (cache && treeOids && hasCompleteWorkingTrees(root)) {
     collected.forEach(({ tree, baseImports }, index) => {
       const key = treeCacheKey(tree.root, treeOids[index])
       if (!cache.get(key)) {
