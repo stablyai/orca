@@ -17,8 +17,8 @@ import { streamBrowserDownloadCopy } from './browser-download-copy-stream'
 
 const dirs: string[] = []
 
-async function offerBrowserDownloadCopy(pairedDeviceId: string, savePath: string) {
-  const offer = await prepareBrowserDownloadCopy(pairedDeviceId, savePath)
+async function offerBrowserDownloadCopy(device: string, savePath: string): Promise<string | null> {
+  const offer = await prepareBrowserDownloadCopy(device, savePath)
   return offer?.() ?? null
 }
 
@@ -113,13 +113,14 @@ describe('browser download copy offers', () => {
     await file.handle.close()
   })
 
-  it('refuses a file swapped in at the saved path before the offer is delivered', async () => {
+  it('refuses a file swapped in at the saved path', async () => {
     const { savePath } = await savedFile(Buffer.from('report'))
     const offer = (await prepareBrowserDownloadCopy('desk-a', savePath))!
     await rm(savePath)
-    await writeFile(savePath, 'replacement')
+    await writeFile(savePath, 'other!')
+    utimesSync(savePath, 1_000_000, 1_000_000)
     await expect(claimBrowserDownloadCopy('desk-a', offer())).rejects.toThrow(
-      'changed on the server'
+      /changed on the server/
     )
   })
 

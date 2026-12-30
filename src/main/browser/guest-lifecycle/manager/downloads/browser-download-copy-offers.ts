@@ -23,9 +23,7 @@ type CopyOffer = {
 
 const offers = new Map<string, CopyOffer>()
 
-/**
- * Capture the saved file's identity now, and start the offer's lifetime when the viewer receives it.
- */
+/** Identify the file at completion, even if the desktop won't see the offer until it returns. */
 export async function prepareBrowserDownloadCopy(
   pairedDeviceId: string,
   savePath: string
@@ -40,17 +38,28 @@ export async function prepareBrowserDownloadCopy(
     return null
   }
   const identity = { dev: stats.dev, ino: stats.ino, size: stats.size, mtimeMs: stats.mtimeMs }
-  return () => {
-    const copyId = randomUUID()
-    offers.set(copyId, { pairedDeviceId, savePath, identity, expiry: expireOffer(copyId) })
-    for (const oldestId of offers.keys()) {
-      if (offers.size <= MAX_OFFERS) {
-        break
-      }
-      forgetOffer(oldestId)
+  return () => registerCopy(pairedDeviceId, savePath, identity)
+}
+
+function registerCopy(
+  pairedDeviceId: string,
+  savePath: string,
+  identity: CopyOffer['identity']
+): string {
+  const copyId = randomUUID()
+  offers.set(copyId, {
+    pairedDeviceId,
+    savePath,
+    identity,
+    expiry: expireOffer(copyId)
+  })
+  for (const oldestId of offers.keys()) {
+    if (offers.size <= MAX_OFFERS) {
+      break
     }
-    return copyId
+    forgetOffer(oldestId)
   }
+  return copyId
 }
 
 /** The saved file, opened for the device it was offered to; the offer is spent either way. */
