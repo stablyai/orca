@@ -97,14 +97,16 @@ export function useFileRowMoves<T, S extends Keyed<T>>(
     setSeen({ sections, places })
     const gone = before ? [...before.values()].filter((place) => !places.has(place.key)) : []
     const added = before ? [...places.keys()].filter((key) => !before.has(key)) : []
-    if (gone.length > 0 || added.length > 0) {
+    const isThere = new Set(sections.map((section) => section.key))
+    // A group can come back before it has closed without a row changing.
+    const cameBack = moves.leavingSections.some(({ section }) => isThere.has(section.key))
+    if (gone.length > 0 || added.length > 0 || cameBack) {
       // A first load or a bulk change just lands; only a few rows changing places animate.
       const animateThis =
         before !== null &&
         before.size > 0 &&
         Math.max(gone.length, added.length) <= MAX_ANIMATED_MOVES
       const wasThere = new Set(seen.sections.map((section) => section.key))
-      const isThere = new Set(sections.map((section) => section.key))
       const emptied = seen.sections
         .map((section, index) => ({ section, index }))
         .filter(({ section }) => !isThere.has(section.key))
