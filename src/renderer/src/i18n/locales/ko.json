@@ -32303,7 +32303,6 @@
         "actsAsYou": "Orca는 이 컴퓨터에서 내 Linear 계정으로 작업합니다."
       },
       "whoCanAsk": {
-        "outsiders": "{{workspace}}의 그 밖의 사람에게는 나에게 요청하라는 공개 답글이 달립니다.",
         "needsSetup": "설정을 마쳐 {{workspace}}의 내 Linear 계정을 연결한 다음, 여기에서 사람을 선택하세요.",
         "noMatchDetail": "{{workspace}} Linear의 멤버와 게스트를 추가할 수 있습니다. 그 밖의 사람에게는 나에게 요청하라는 공개 답글이 달립니다."
       },
@@ -32353,7 +32352,6 @@
     "github": {
       "whoCanAsk": {
         "search": "GitHub 사용자 이름으로 검색",
-        "outsiders": "GitHub의 그 밖의 사람에게는 나에게 요청하라는 공개 답글이 달립니다.",
         "needsSetup": "설정을 마쳐 내 GitHub 계정을 연결한 다음, 여기에서 사람을 선택하세요.",
         "found": "GitHub 사용자",
         "noUser": "사용자 이름이 “{{query}}”인 GitHub 계정이 없습니다",
@@ -34117,9 +34115,9 @@
         "viaOrca": "{{name}} (Orca 경유)",
         "app": "앱",
         "sample": "그다음에 배포해 주세요",
-        "line": "Orca에서 Slack 스레드에 답글을 달면 <picker>{{name}}</picker>(으)로 게시됩니다",
         "waitingOn": "{{name}}(으)로 바꾸려면 {{installer}}이(가) Slack에서 승인해야 합니다.",
-        "waiting": "{{name}}(으)로 바꾸려면 Slack에서 승인해야 합니다."
+        "waiting": "{{name}}(으)로 바꾸려면 Slack에서 승인해야 합니다.",
+        "replyAs": "내 답글 게시자"
       },
       "mentionLine": "채널이나 DM에서 <code>@{{name}}</code>을(를) 멘션하세요.",
       "reconnect": {
@@ -34186,6 +34184,24 @@
         "check": "다시 확인",
         "denied": "Slack에서 허용하지 않았습니다. Slack 관리자만 변경할 수 있습니다.",
         "noAnswer": "Slack 관리자가 아직 답변하지 않았습니다."
+      },
+      "link": {
+        "title": "Slack 계정 연결",
+        "why": "봇이 Slack에서 나를 알아볼 수 있도록",
+        "which": "“Link Orca account”를 누른 워크스페이스에서 사용하는 계정으로 로그인하세요.",
+        "whichIn": "{{place}}에서 사용하는 계정으로 로그인하세요.",
+        "to": "Orca 계정에 연결됩니다.",
+        "toNamed": "Orca 계정 {{email}}에 연결됩니다.",
+        "continue": "Slack으로 계속",
+        "waiting": "브라우저에서 Slack 로그인을 마무리하세요…",
+        "stopped": "이 링크는 더 이상 유효하지 않습니다.",
+        "again": "“Link Orca account” 버튼은 한 번만 쓸 수 있습니다. Slack에서 봇에게 다시 요청하면 새 버튼을 받습니다.",
+        "goBack": "Slack으로 돌아가 다시 요청하세요.",
+        "done": "Slack 계정이 연결되었습니다",
+        "toHost": "{{host}}이(가) 로그인한 Orca 계정 {{email}}에 연결됩니다."
+      },
+      "owner": {
+        "onComputer": "컴퓨터에서 Slack을 연결하세요"
       }
     },
     "whoCanAsk": {
@@ -34196,13 +34212,9 @@
       "owner": "소유자",
       "needsSlack": "워크스페이스에서 사람을 선택하려면 먼저 {{name}}을(를) Slack에 추가하세요.",
       "outsiders": "{{workspace}}의 그 밖의 사람에게는 나에게 요청하라는 비공개 안내가 표시됩니다.",
+      "outsidersPublic": "그 밖의 사람이 {{name}}을(를) 멘션하면 먼저 나에게 요청하라는 공개 답글이 달립니다.",
       "removePerson": "{{name}} 제거",
       "showMore": "{{count}}명 더 보기",
-      "selectedHeading": "선택됨",
-      "canAsk": "요청 가능",
-      "selected": "{{count}}명 선택됨",
-      "addOne": "1명 추가",
-      "addMany": "{{count}}명 추가",
       "searchIn": "{{workspace}}에서 사람 검색",
       "peopleIn": "{{workspace}}의 사람",
       "noOneNamed": "{{workspace}}에 “{{query}}”(이)라는 사람이 없습니다",
@@ -34210,22 +34222,14 @@
       "cap": "여기에는 최대 {{count}}명까지 추가할 수 있습니다.",
       "saving": "저장 중…",
       "retry": "다시 시도",
-      "addedCount": "{{max}}명 중 {{count}}명 추가됨",
       "addFailed": "{{names}}을(를) 추가하지 못했습니다.",
-      "removeFailed": "추가한 사람을 제거하지 못했습니다.",
-      "keptOnlyMe": "{{names}}을(를) 제거했습니다.",
       "fullBot": "아무도 추가되지 않았습니다. {{names}}을(를) 추가하면 봇 하나에 허용되는 {{count}}명을 넘습니다.",
       "fullWorkspace": "아무도 추가되지 않았습니다. {{names}}을(를) 추가하면 이 워크스페이스에 허용되는 {{count}}명을 넘습니다.",
       "hostAccount": "{{host}}의 계정",
       "caption": "요청할 수 있는 사람",
       "addPeople": "사람 추가",
-      "onlyMe": "나만",
-      "removeAll": "모두 제거",
-      "removeAllPrompt": "{{count}}명을 모두 제거할까요?",
-      "removeAllPrompt_one": "{{count}}명을 모두 제거할까요?",
-      "removeAllPrompt_other": "{{count}}명을 모두 제거할까요?",
       "showLess": "간략히 보기",
-      "addSelected": "{{count}}개 추가"
+      "allAdded": "이미 모두 요청할 수 있습니다"
     },
     "automations": {
       "paused": "일시 중지됨",
@@ -34350,9 +34354,6 @@
       "reachGitHub": "나를 대신해 GitHub에서 댓글 작성, 리뷰 및 푸시",
       "trust": "내 컴퓨터를 맡겨도 될 만큼 신뢰하는 사람만 추가하세요.",
       "adviceHeading": "공유하기 전에",
-      "fixOnlyMe": "{{name}}을(를) 나만 사용하기",
-      "fixOnlyMeDetail": "여기에 추가한 사람들을 제거합니다.",
-      "fixOnlyMeAction": "나만 남기기",
       "fixGoogle": "{{name}}의 Google 끄기",
       "fixGoogleDetail": "다음 Google 요청부터 나를 포함한 모든 사람에게 적용됩니다.",
       "fixGoogleAction": "끄기",
@@ -34362,16 +34363,12 @@
       "fixAskDetailCodex": "이후 Codex는 요청이 승인될 때까지 읽기 전용으로 작업합니다. 봇에게 요청한 사람은 계속 승인할 수 있습니다. 이미 열린 대화는 기존 권한을 유지합니다.",
       "fixAskAction": "전환",
       "fixAskDone": "이제 새 대화는 승인 요청 모드로 시작합니다.",
-      "undo": "실행 취소",
       "separateBot": "팀용 봇을 따로 만들면 권한, Google 사용 여부, 도구를 별도로 가집니다. 그래도 {{computer}}에서 나를 대신해 실행됩니다.",
       "newBot": "새 봇…",
       "reachGoogleEmail": "내 이메일 읽기 및 보내기",
       "reachGoogleCalendar": "내 캘린더 사용",
       "reachGoogleUnknown": "로그인할 때 허용한 범위 안에서 내 Google 계정 사용",
-      "fixOnlyMeConfirm": "{{name}}을(를) 나만 사용할까요?",
-      "fixOnlyMeConfirmDetail": "{{people}}은(는) 더 이상 {{name}}에게 요청할 수 없습니다. 다시 접근 권한을 주려면 먼저 내 확인을 거쳐야 합니다.",
       "fixAskConfirm": "새 대화를 승인 요청 모드로 시작할까요?",
-      "fixOnlyMeFailed": "{{names}}을(를) 제거하지 못했습니다. 다시 시도하세요.",
       "reachGoogleDrive": "내 드라이브 파일 사용",
       "reachGoogleDocs": "내 문서 읽기 및 편집",
       "reachGoogleSheets": "내 스프레드시트 읽기 및 편집",
@@ -35773,8 +35770,6 @@
         "deletedRole": "삭제된 역할",
         "roleTag": "Discord 역할",
         "roleNote": "{{server}}에서 {{roles}} 역할이 있는 사람은 누구나 {{name}}에 질문하고 도구를 사용할 수 있습니다. 승인에는 여전히 {{owner}}의 확인이 필요합니다.",
-        "addOneRole": "역할 1개 추가",
-        "addSelected": "{{count}}개 추가",
         "searchIn": "{{server}}에서 Discord 역할 또는 사람 검색",
         "rolesHeading": "Discord 역할",
         "peopleIn": "{{server}}에서 확인된 사용자",
@@ -36036,8 +36031,6 @@
         "outsiders": "{{org}}의 나머지 사용자에게는 소유자 또는 초대된 사람만 질문할 수 있다고 안내됩니다.",
         "notYet": "{{org}}에서 사람을 추가하려면 {{service}}를 다시 연결하세요.",
         "groupTag": "그룹",
-        "addOneGroup": "그룹 1개 추가",
-        "addManyGroups": "그룹 {{count}}개 추가",
         "loadFailedWithGroups": "{{service}}에서 사람이나 그룹을 불러오지 못했습니다. 다시 시도하세요.",
         "searchInWithGroups": "{{org}}에서 그룹 또는 사람 검색",
         "groupsHeading": "{{service}} 그룹",
