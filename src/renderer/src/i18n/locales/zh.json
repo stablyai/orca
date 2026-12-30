@@ -1563,6 +1563,7 @@
         "neverAnyTime": "尚未运行。首次将在有新聊天后运行。"
       },
       "fileChangedOnDisk": "{{file}} 已在磁盘上更改",
+      "soulEditKept": "你的编辑已保留。请重新打开“灵魂”以保存",
       "pictureCurrent": "当前头像",
       "agent": "智能体",
       "agentModelDescription": "适用于 bot 聊天和自动化。现有主聊天和群组将在下一条消息时更新。",

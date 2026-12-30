@@ -74,6 +74,7 @@ export function BotSoulBody({
         <>
           <BotSoulEditor
             file={file}
+            home={home}
             label={t('settings.bots.soul', 'Soul')}
             onOpenAsFile={onOpenAsFile}
           />

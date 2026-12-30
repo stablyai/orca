@@ -1502,6 +1502,7 @@
       "onlyForBot": "{{name}} のみ",
       "permissionDefaultTooltipTeamDisabled": "チームが「{{configured}}」を無効にしているため、ボットは「{{mode}}」モードで起動します。",
       "fileChangedOnDisk": "{{file}} がディスク上で変更されました。",
+      "soulEditKept": "編集内容は保持されています。保存するには、もう一度ソウルを開いてください。",
       "pictureCurrent": "現在の画像",
       "agent": "Agent",
       "agentModelDescription": "ボットのチャットとオートメーションに適用します。既存のホームチャットとグループは次のメッセージで更新されます。",
