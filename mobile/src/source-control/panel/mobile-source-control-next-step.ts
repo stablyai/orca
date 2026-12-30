@@ -258,10 +258,9 @@ function mergeButton(args: BuildMobileNextStepBarArgs, ready: boolean): MobileNe
 
 // Fix covers cancelled checks too, but they did not fail.
 function brokenChecksReason(broken: number, checks: PRCheckDetail[], t: Translate): string {
-  const cancelled = summarizeProviderChecks(checks).cancelled ?? 0
-  const failing = broken - cancelled
+  const failing = broken - (summarizeProviderChecks(checks).cancelled ?? 0)
   if (failing === 0) {
-    return `${cancelled} ${t('pullRequest.checkStatus.cancelled', 'Cancelled')}`
+    return t('pullRequest.checkStatus.cancelled', 'Cancelled')
   }
   return failing === 1
     ? t('sourceControl.nextStep.checksFailing_one', '{{count}} check failing', { count: failing })
