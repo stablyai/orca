@@ -1,6 +1,9 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
-import { ChatMoveIdentity, type ChatMoveAnswer } from '#shared/rpc-contract/chat-move-params'
+import {
+  ChatMoveIdentity,
+  type ChatMoveAnswer
+} from '#shared/rpc-contract/chat-move/chat-move-params'
 import {
   isPersistedAgentSessionObservationRecord,
   isPersistedAgentSessionRecord
