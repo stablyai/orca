@@ -106,7 +106,7 @@ export function useMobileNativeChatPrompts(args: {
     return {
       permission: null,
       ask: enabled ? structuredAsk.ask : null,
-      answerPending: scan?.answerPending === true,
+      answerPending: scan?.pendingAnswerId !== undefined,
       waitStartedAt: null,
       structuredAnswer: structuredAsk.answer,
       newestAsyncQuestionRow: newestShownAsyncQuestionRow(
