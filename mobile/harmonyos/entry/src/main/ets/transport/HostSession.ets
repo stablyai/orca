@@ -16,6 +16,7 @@ const STALE_DIAL_AGE_MS = 2000;
 // One budget for every Direct endpoint of an attempt group, so silent endpoints cannot hold Relay back.
 const DIRECT_DIAL_BUDGET_MS = 10000;
 const RELAY_DIAL_TIMEOUT_MS = 30000;
+const HEALTH_PROBE_MS = 20000;
 
 export class HostSession {
   private client: SpikeRpcClient | null = null;
@@ -146,7 +147,7 @@ export class HostSession {
     }).catch((error: Error): void => this.retry(client, false, error));
   }
   private markConnected(relay: boolean): void {
-    this.attempt = 0; this.activePath = relay ? 'relay' : directPath(this.directEndpoint); this.directorNext = false;
+    this.activePath = relay ? 'relay' : directPath(this.directEndpoint); this.directorNext = false;
     this.attemptedDirect.clear(); this.nextEndpointRefresh = 0;
     if (!relay) { this.spentDirect.delete(this.directEndpoint); }
     this.relayReachability?.clear();
@@ -244,6 +245,8 @@ export class HostSession {
   private retry(client: SpikeRpcClient, livenessFailed: boolean = false, error?: Error): void {
     if (this.stopped || this.client !== client || this.reconnectTimer >= 0) { return; }
     let wasConnected = this.phase === 'connected';
+    // How long the connection held. One that dropped before its first health probe was not a stable one.
+    let held = wasConnected ? Date.now() - (this.connectedAt ?? 0) : null;
     let path = wasConnected ? this.activePath : this.pendingPath ?? directPath(this.directEndpoint);
     let wasRelay = path === 'relay';
     let usedDirector = wasRelay && this.directorNext;
@@ -265,9 +268,14 @@ export class HostSession {
       : path === 'relay' ? (wasConnected ? 'relay-session-failed' : 'relay-dial-failed')
       : client.getDeadlineFailure() || 'socket-closed';
     this.record(LOG_LEVEL_WARN, '连接中断，正在重试', failure, path, path === 'relay' ? code : undefined, relayCredentialRejected);
+    // A connection that held through a health probe was a stable one: the retries start over after it. One
+    // that dropped before keeps the pacing the retries had, so a connection that closes at once is not
+    // redialed at once, over and over.
+    if (held !== null && held >= HEALTH_PROBE_MS) { this.attempt = 0; }
     this.attempt++;
     let canRelay = this.canRelay();
-    let delay = Math.min(10000, 1000 * Math.pow(2, Math.min(this.attempt - 1, 4)));
+    let pacing = Math.min(10000, 1000 * Math.pow(2, Math.min(this.attempt - 1, 4)));
+    let delay = pacing;
     let withinBudget = Date.now() < this.directDeadlineAt;
     // A dial that outlived its group's budget was not answered.
     if (!wasRelay && !wasConnected && !withinBudget) { this.spentDirect.add(this.directEndpoint); }
@@ -286,6 +294,7 @@ export class HostSession {
     } else if (wasRelay && canRelay && !usedDirector && [0, 1006, 4409, 4503].includes(code)) {
       this.useRelayNext = true; this.directorNext = true;
     }
+    if (held !== null && held < HEALTH_PROBE_MS) { delay = pacing; }
     this.pendingPath = this.useRelayNext ? 'relay' : directPath(this.directEndpoint);
     this.log('连接中断，正在重试');
     this.publish('reconnecting', delay === 0 ? (this.useRelayNext ? '正在切换到 Relay' : '正在连接') : `${Math.ceil(delay / 1000)} 秒后重试`);
@@ -323,7 +332,7 @@ export class HostSession {
     this.probeTimer = setTimeout((): void => {
       this.probeTimer = -1;
       this.checkHealth(client);
-    }, 20000);
+    }, HEALTH_PROBE_MS);
   }
   private healthClient: SpikeRpcClient | null = null;
   private checkHealth(client: SpikeRpcClient): void {

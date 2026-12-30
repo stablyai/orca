@@ -1378,6 +1378,59 @@ test('without a usable Relay, a Direct connection that dropped is dialed again o
   ])
 })
 
+test('a connection that closes before its first health probe keeps the pacing of the retries', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  let now = 1_000_000
+  const dials = []
+  let carried
+  const Client = dialRecorder(dials, async (dial, client) => {
+    if (dial.path === 'ws://desk-a.example') {
+      now += dial.timeout
+      client.timedOut = true
+      throw new Error('deadline')
+    }
+    carried = client
+  })
+  const HostSession = sessionClass({ SpikeRpcClient: Client, Date: { now: () => now } })
+  const desktop = {
+    ...meta,
+    endpoint: 'ws://desk-a.example',
+    directAlternatives: ['ws://desk-b.example']
+  }
+  const session = new HostSession(desktop, 'device-token')
+  t.after(() => session.stop())
+  session.start()
+  await nextDial(t)
+  await nextDial(t)
+  assert.deepEqual(dials, [
+    { path: 'ws://desk-a.example', timeout: 10000 },
+    { path: 'ws://desk-b.example', timeout: 10000 }
+  ])
+
+  // The endpoint connects and closes within a second, twice. Each redial waits for the backoff of the
+  // retries before it, which grows, instead of following at once.
+  let wait = 2000
+  for (let round = 0; round < 2; round++) {
+    now += 1000
+    const count = dials.length
+    carried.closed()
+    await turns()
+    t.mock.timers.tick(wait - 1)
+    await turns()
+    assert.equal(dials.length, count)
+    t.mock.timers.tick(1)
+    await turns()
+    assert.deepEqual(dials[count], { path: 'ws://desk-b.example', timeout: 10000 })
+    wait *= 2
+  }
+
+  // A connection that holds through a health probe is a stable one: its drop is dialed again at once.
+  now += 60000
+  carried.closed()
+  await nextDial(t)
+  assert.deepEqual(dials[4], { path: 'ws://desk-b.example', timeout: 10000 })
+})
+
 test('a rotation that finishes after its socket closed is adopted with its cell', async (t) => {
   let now = 1_000_000
   const credential = { token: 'resume', version: 1, expiresAt: now + 1000 }
