@@ -3,10 +3,10 @@ import { ConfirmationDialogProvider } from '../../dismiss/confirmation/confirmat
 import { publishBots, stampBotHost } from '@/lib/bot-catalog-snapshot'
 import { createCompatibleRuntimeStatusResponse } from '@/runtime/rpc/testing/runtime-compatibility-test-fixture'
 import { useAppStore } from '@/store'
-import type { Bot } from '../../../../../shared/bot-types'
-import type { ConnectorBotSlackState } from '../../../../../shared/connector-bot-slack-contract'
-import type { PublicKnownRuntimeEnvironment } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
-import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
+import type { Bot } from '#shared/bot-types'
+import type { ConnectorBotSlackState } from '#shared/connector-bot-slack-contract'
+import type { PublicKnownRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import { BotSlackSetupDialog } from './BotSlackSetupDialog'
 
 // A bot on build-box (its own Orca account), set up from a desktop signed in as alex@example.com,

@@ -6,9 +6,9 @@ import {
   toRuntimeExecutionHostId,
   toSshExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import type { AutomationOwnerRef } from '../../../../../shared/automations/ownership/automation-owner-ref'
-import { ownerKey } from '../../../../../shared/automations/ownership/automation-owner-key'
+} from '#shared/execution-host/execution-host'
+import type { AutomationOwnerRef } from '#shared/automations/ownership/automation-owner-ref'
+import { ownerKey } from '#shared/automations/ownership/automation-owner-key'
 import type { HostRemovalTarget } from '../../sidebar/host-lifecycle/host-rename-remove'
 import type { AutomationHostCatalogEntry } from '../hosts/automation-host-catalog-types'
 import type { ScopedExternalAutomationFailure } from './external-automation-scope-client'

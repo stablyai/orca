@@ -15,7 +15,7 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 import type {
   BrowserWebAuthnAccount,
   BrowserWebAuthnAccountRequest
-} from '../../../../../shared/browser/prompts/browser-webauthn-account'
+} from '#shared/browser/prompts/browser-webauthn-account'
 
 function accountLabels(
   account: BrowserWebAuthnAccount,

@@ -1,5 +1,5 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
-import type { BotOwnTool } from '../../../../../shared/bot-tools'
+import type { BotOwnTool } from '#shared/bot-tools'
 import { base, clickWhenShown, named, Panel, settle, stub } from './bot-connectors-host-fixture'
 
 // The web and the phone, whose bots run on their paired server: the server signs the bot in, the

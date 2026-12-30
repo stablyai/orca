@@ -1,9 +1,6 @@
-import { isFolderRepo } from '../../../../../../shared/repository/repo-kind'
-import {
-  getRepoExecutionHostId,
-  parseExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
+import { isFolderRepo } from '#shared/repository/repo-kind'
+import { getRepoExecutionHostId, parseExecutionHostId } from '#shared/execution-host/execution-host'
+import type { Repo } from '#shared/repository/repo-types'
 import type { TreeNode } from '@/lib/files/explorer/file-explorer-types'
 
 export type AddProjectFromFolderModalData = {

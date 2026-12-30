@@ -3,13 +3,12 @@ import type { ThreadState } from '../../../../src/shared/threads/thread-wire'
 
 type CountedThread = Pick<ThreadState, 'id' | 'snoozedForMs' | 'snoozedUntil'>
 
-// Past this many, those over for a day go.
 const KEPT = 1_000
 // A longer timer overflows and fires at once.
 const LONGEST_TIMER_MS = 24 * 60 * 60_000
 
 // By snooze, on this phone's clock. The computer counts down only in the reply that brought the row and
-// may send that count again later, so the first one seen of a snooze holds.
+// may send that count again later, so the first one seen of a snooze holds. One over as it came is due at once.
 const deadlines = new Map<string, number>()
 const listeners = new Set<() => void>()
 
@@ -65,8 +64,8 @@ export function threadSnoozeDeadline(
   exec: ExecutionHostId | undefined,
   thread: CountedThread
 ): number | undefined {
-  return thread.snoozedForMs === undefined
-    ? undefined
+  return thread.snoozedForMs === undefined || thread.snoozedForMs <= 0
+    ? thread.snoozedForMs
     : deadlines.get(snoozeKey(hostId, exec, thread))
 }
 
