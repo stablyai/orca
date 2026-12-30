@@ -1,9 +1,10 @@
 import React, { useCallback, useMemo, useState } from 'react'
-import { ChevronRight, Plus } from 'lucide-react'
+import { ChevronRight, Plus, Unplug } from 'lucide-react'
 import { toast } from 'sonner'
 import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
 import { useActiveWorktree } from '@/store/workspaces/selection/use-selected-worktree'
 import { cn } from '@/lib/class-names'
+import { isConnectingSshStatus } from '@/ssh/ssh-connection-recoverability'
 import { Collapse } from '@/components/ui/collapse'
 import { resolvePortOpenInOrcaBrowser } from '@/lib/workspace-ports/workspace-port-browser-open'
 import { browserUrlForPortForwardEntry } from '@/lib/workspace-ports/workspace-port-urls'
@@ -19,7 +20,6 @@ import { openWorkspaceBrowserTab } from '@/lib/browser/workspace/workspace-brows
 import { SshForwardedPortRow } from './ssh-forwarded-port-row'
 import { SshUnrestoredPortRow } from './ssh-unrestored-port-row'
 import { SshDetectedPortRow } from './ssh-detected-port-row'
-import { SshPortsDisconnectedView } from './ssh-ports-disconnected-view'
 import { SshPortForwardDialog, type PortForwardDialogState } from './ssh-port-forward-dialog'
 import type { PortForwardOwner } from './port-forward-owner'
 import { openForwardedUrlInSystemBrowser } from '@/lib/workspace-ports/forwarded-url-system-browser-open'
@@ -45,9 +45,9 @@ export function SshPortsPanel({
     (entry) => entry ?? NO_UNRESTORED
   )
   const detectedPortsByConnection = useAppStoreKey('detectedPortsByConnection')
-  const status = useAppStoreKey(
+  const sshStatus = useAppStoreKey(
     'sshConnectionStates',
-    (sshConnectionStates) => sshConnectionStates.get(activeConnectionId)?.status ?? 'disconnected'
+    (sshConnectionStates) => sshConnectionStates.get(activeConnectionId)?.status
   )
   const activeWorktree = useActiveWorktree()
 
@@ -134,9 +134,18 @@ export function SshPortsPanel({
     setDialogState({ mode: 'closed' })
   }, [])
 
-  if (status !== 'connected') {
+  if (sshStatus !== 'connected') {
     return (
-      <SshPortsDisconnectedView targetId={activeConnectionId} status={status}>
+      <div className="flex flex-col items-center justify-center-safe h-full overflow-y-auto scrollbar-sleek px-4 py-4 text-center text-muted-foreground">
+        <Unplug size={32} className="mb-3 opacity-50" />
+        <p className="text-sm font-medium">
+          {t('auto.components.right.sidebar.PortsPanel.a2f1a47f42', 'SSH connection lost')}
+        </p>
+        {isConnectingSshStatus(sshStatus) ? (
+          <p className="text-xs mt-1">
+            {t('auto.components.right.sidebar.PortsPanel.d4c3cd679c', 'Reconnecting...')}
+          </p>
+        ) : null}
         {/* Saved forwards stay removable offline; main edits them without a connection. */}
         {unrestoredForwards.length > 0 && (
           <div className="mt-4 w-full text-left">
@@ -149,7 +158,7 @@ export function SshPortsPanel({
             ))}
           </div>
         )}
-      </SshPortsDisconnectedView>
+      </div>
     )
   }
 
