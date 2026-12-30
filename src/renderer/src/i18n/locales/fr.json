@@ -23023,6 +23023,7 @@
         "close": "Fermer",
         "listLabel": "Agents",
         "untitled": "Agent sans titre",
+        "dismiss": "Ignorer",
         "dismissAll": "Tout ignorer",
         "retry": "Réessayer",
         "stateStopped": "Arrêté",
@@ -31526,7 +31527,11 @@
     "bots": "Bots",
     "models": "Modèles",
     "searchBotsAndModels": "Rechercher des bots et des modèles",
-    "countMore": "{{count}} de plus"
+    "countMore": "{{count}} de plus",
+    "showFewer": "Afficher moins",
+    "jumpTo": "Aller à",
+    "runsOn": "Fonctionne avec",
+    "botOwnSettings": "Le modèle et le raisonnement se définissent dans les réglages de chaque bot."
   },
   "wslMove": {
     "entry": {
@@ -35567,6 +35572,12 @@
       "sessionRefused": "« {{automation}} » n’a pas pu démarrer.",
       "askedYou": "{{bot}} vous a posé une question",
       "accessAsked": "{{person}} a demandé à utiliser {{bot}}",
+      "answerNotSent": "La réponse de {{bot}} n’est pas arrivée dans {{app}}",
+      "answerRefused": "{{app}} l’a refusée. La réponse se trouve dans Orca.",
+      "answerLate": "{{app}} ne l’accepte pas encore. Orca continue d’essayer pendant un jour.",
+      "answerTooOld": "{{app}} ne l’a pas acceptée en un jour. La réponse se trouve dans Orca.",
+      "answerMayMiss": "Une partie de la réponse de {{bot}} manque peut-être dans {{app}}",
+      "answerUnsure": "{{app}} n’a pas confirmé cette partie :",
       "webhookNeedsLook": "Le webhook de {{bot}} demande votre attention",
       "webhookRefusals": "« {{automation}} » a refusé {{refused}} appels au cours des 10 dernières minutes. Si vous ne les attendez pas, mettez-la en pause.",
       "webhookHourlyCap": "« {{automation}} » a atteint sa limite de {{limit}} exécutions par heure ; les autres appels attendent. Pour les arrêter, mettez-la en pause.",
@@ -36544,7 +36555,16 @@
       "removeConfirm": "Retirer",
       "removeFailed": "Impossible de retirer {{app}}.",
       "through": "Via le plugin {{plugin}}",
-      "removeAction": "Retirer {{app}}…"
+      "removeAction": "Retirer {{app}}…",
+      "notRunning": "Le plugin {{plugin}} n’est pas en cours d’exécution.",
+      "loginRejected": "{{service}} n’a pas accepté ces identifiants.",
+      "otherAccount": "Ces identifiants appartiennent à un autre compte.",
+      "signedOut": "{{app}} a déconnecté {{name}}. Reconnectez-vous pour continuer.",
+      "blocked": "{{app}} refuse l’accès à {{name}}.",
+      "loginLost": "Les identifiants enregistrés ont disparu. Reconnectez-vous pour continuer.",
+      "credentialsUnreadable": "Impossible de lire les identifiants enregistrés des applications de chat des plugins sur {{host}}. Ils ont peut-être été enregistrés par une autre copie d’Orca. Si vous recommencez la configuration, il faudra tous les saisir à nouveau, pour chaque agent de cet ordinateur.",
+      "howToAsk": "Envoyez un message privé à <code>{{handle}}</code> ou mentionnez-le dans un groupe. Répondez à ses messages pour continuer.",
+      "says": "{{app}} indique : {{text}}"
     },
     "lark": {
       "setup": {
