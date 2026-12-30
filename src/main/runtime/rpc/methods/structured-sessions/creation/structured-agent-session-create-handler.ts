@@ -261,6 +261,10 @@ export async function handleStructuredAgentSessionCreateSupport(
       params.resumeFrom.providerSessionId,
       params.resumeFrom.closingPaneKeys
     )
+    if (params.resumeFrom.closingPaneKeys?.length) {
+      // Only an installed host knows which chats were deleted.
+      await ensureHostInstalled(ctx, params.agent)
+    }
     await Promise.all([
       ctx.runtime.parts.chatHost.structuredResumeCheck.assertFolder(
         params.worktree,
