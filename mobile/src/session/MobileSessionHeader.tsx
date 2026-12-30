@@ -294,6 +294,7 @@ export function MobileSessionHeader({
       )}
       <MobileSessionTabsButton
         tabs={tabs}
+        loaded={tabs.length > 0 || controller.terminalState.terminalsLoaded}
         activeTabId={activeSessionTabId}
         active={sidebar.docked && sidebar.open}
         onPress={press(sidebar.toggle)}
