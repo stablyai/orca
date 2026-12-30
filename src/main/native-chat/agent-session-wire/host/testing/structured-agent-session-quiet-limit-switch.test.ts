@@ -17,18 +17,21 @@ const RESET = NOW + 60 * 60_000
 const name = 'late'
 const turn = { provider: 'orca' as const, clientMessageId: name }
 
-async function setupQuietSwitchRig(now = () => NOW + 1000) {
+async function setupQuietSwitchRig(
+  provider: 'claude' | 'antigravity' = 'claude',
+  now = () => NOW + 1000
+) {
   let home = { variable: 'CLAUDE_CONFIG_DIR', path: '/A' }
   const selectOther = () => {
     home = { ...home, path: '/B' }
   }
   const adapter: AutomaticSwitchAdapter = {
-    provider: 'claude',
+    provider,
     label: 'Claude',
     after: () => 0,
     idle: () => true,
     stateKey: () => 'v0',
-    hasOtherAccount: () => true,
+    hasOtherAccount: () => provider === 'claude',
     switch: async ({ cuts }) => {
       selectOther()
       return { ...cuts[0], movedTo: 'B', handled: cuts }
@@ -46,7 +49,7 @@ async function setupQuietSwitchRig(now = () => NOW + 1000) {
       isEnabled: () => true,
       isWorkspaceAsleep: () => false,
       subscribe: () => () => {},
-      automaticSwitchAdapters: new Map([['claude', adapter]])
+      automaticSwitchAdapters: new Map([[provider, adapter]])
     }
   })
   const { host, store } = rig
@@ -216,7 +219,7 @@ it.each(['send', 'timeout'] as const)(
   'rechecks a provider hold before reporting a move (%s)',
   async (mode) => {
     let now = NOW + 1000
-    const ctx = await setupQuietSwitchRig(() => now)
+    const ctx = await setupQuietSwitchRig('claude', () => now)
     const { rig } = ctx
     try {
       let held = true
@@ -263,3 +266,24 @@ it.each(['send', 'timeout'] as const)(
     }
   }
 )
+
+it('publishes the finish and reset time while a schedule defers the switch verdict', async () => {
+  const ctx = await setupQuietSwitchRig('antigravity')
+  const { host, store } = ctx.rig
+  try {
+    const record = store.getRecord(SESSION)!
+    vi.spyOn(store, 'getRecord').mockReturnValue({ ...record, provider: 'antigravity' })
+    host.deps.adapter.usageLimitWork = () => 'schedule-or-workflow'
+    const id = await ctx.failWithUsageLimit()
+    const verdict = host.usageLimitContinue.awaitLimitSwitch(SESSION, id)
+    await host.usageLimitContinue.tick()
+    expect(host.readStatusSummary(SESSION)).toMatchObject({
+      status: 'idle',
+      usageLimitContinue: { state: 'scheduled', resetsAt: RESET }
+    })
+    expect(ctx.completions).toEqual([name])
+    expect(await Promise.race([verdict, 'pending'])).toBe('pending')
+  } finally {
+    await ctx.rig.dispose()
+  }
+})

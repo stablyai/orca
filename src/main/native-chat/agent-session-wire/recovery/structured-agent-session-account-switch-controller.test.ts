@@ -8,16 +8,24 @@ it.each([
   ['claude', 'successive'],
   ['claude', 'last'],
   ['opencode2', 'first'],
-  ['antigravity', 'same quota']
+  ['antigravity', 'same quota'],
+  ['antigravity', 'long schedule']
 ] as const)('%s switch with a resume save (%s)', async (provider, scenario) => {
   const workers = provider === 'claude' ? 10 : 1
   const ids = Array.from({ length: workers }, (_, i) => String(i))
-  const now = 1_800_000_000_000
-  const cut = { turnItemId: 'turn', chain: 0, fence: 1, turnEndedAt: now, resetsAt: now + 60000 }
+  let now = 1_800_000_000_000
+  const cut = {
+    turnItemId: 'turn',
+    chain: 0,
+    fence: 1,
+    turnEndedAt: now,
+    resetsAt: now + 3_600_000
+  }
   const accountHome = {
     variable: provider === 'claude' ? 'CLAUDE_CONFIG_DIR' : 'XDG_DATA_HOME',
     path: '/A'
   }
+  let scheduled = provider === 'antigravity'
   let pass = 0
   const saved = new Set<string>()
   const cursor = (id: string) => {
@@ -44,6 +52,9 @@ it.each([
       if (scenario !== 'successive') {
         saved.add(scenario === 'last' ? ids.at(-1)! : '0')
       }
+      if (provider === 'antigravity' && !scheduled) {
+        expect(cuts[0].commandsRunning).toBe(true)
+      }
       const handled = cuts.filter(isCurrent)
       if (!handled.length) {
         return undefined
@@ -62,6 +73,7 @@ it.each([
     serialize: (_id: string, run: () => Promise<unknown>) => run(),
     conversation: async () => ({ journal: { appendItem: async () => {} } }),
     deps: {
+      adapter: { usageLimitWork: () => (scheduled ? 'schedule-or-workflow' : 'command') },
       store: {
         hostId: 'local',
         getConversation: () => ({ currentFence: 1 }),
@@ -100,10 +112,11 @@ it.each([
       released.push(id)
     }
   )
-  const waits = ids.map((id) => {
-    controller.holdsEnd(id, cut)
-    return controller.awaitSwitch(id, cut.turnItemId)
-  })
+  const waits = () =>
+    ids.map((id) => {
+      controller.holdsEnd(id, cut)
+      return controller.awaitSwitch(id, cut.turnItemId)
+    })
   const run = async () => {
     pass++
     const sweep = controller.begin(
@@ -116,6 +129,22 @@ it.each([
     }
     await sweep.apply()
   }
+  const waiting = waits()
+  if (scheduled) {
+    await run()
+    expect(moved).toEqual([])
+    if (scenario === 'long schedule') {
+      now += 59_000
+      await run()
+      expect(await Promise.race([waiting[0], 'pending'])).toBe('pending')
+      now += 1000
+      await run()
+      expect(await Promise.race([waiting[0], 'pending'])).toBe('held')
+      expect(controller.wasSwitched('0', cut)).toBe(false)
+      expect(moved).toEqual([])
+    }
+    scheduled = false
+  }
   await run()
   if (scenario === 'successive') {
     expect(released).toEqual([])
@@ -127,5 +156,7 @@ it.each([
     controller.confirmContinued(id, cut)
   }
   expect(released).toEqual([])
-  expect(await Promise.all(waits)).toEqual(ids.map(() => 'moved'))
+  expect(await Promise.all(waiting)).toEqual(
+    ids.map(() => (scenario === 'long schedule' ? 'held' : 'moved'))
+  )
 })

@@ -145,7 +145,8 @@ export async function runUsageLimitContinueSweep(args: {
   const automatic = deps.accountSwitch?.begin(
     (id, cut) => continuable(id, cut) && holds.movedAndDue(id, cut, deps.now()),
     attributionCurrent,
-    scopedIds
+    scopedIds,
+    (id, cut) => continuable(id, cut) && holds.spentHost(id, cut, deps.now())
   )
   const due: send.UsageLimitDueEntry[] = []
   for (const id of candidates) {
@@ -160,13 +161,14 @@ export async function runUsageLimitContinueSweep(args: {
     const read = activeCut(id, rawRead)
     resetContinue?.observe(id, read)
     await deps.accountSwitch?.releaseSwitchedExcept(id, read)
-    let blocked = false
+    let childWorkActive: boolean | undefined
     if (read) {
       args.noteLimitReached?.(id, read)
-      if (!deps.accountSwitch?.wasSwitched(id, read) && !automatic?.collect(id, read)) {
-        deps.accountSwitch?.limits.attempt(id, read, deps.now(), 'not_eligible')
+      const candidate = !deps.accountSwitch?.wasSwitched(id, read) && automatic?.collect(id, read)
+      childWorkActive = await holds.attribute(id, deps.host, read, deps.now())
+      if (candidate) {
+        candidate.childWorkActive = childWorkActive
       }
-      blocked = (await holds.attribute(id, deps.host, read, deps.now())) === 'blocked'
       if (deps.accountSwitch?.isSwitchedPending(id, read) && !attributionCurrent(id)) {
         resetContinue?.report(id, 'switch_pending')
         continue
@@ -243,7 +245,7 @@ export async function runUsageLimitContinueSweep(args: {
       resetContinue?.observe(id, read, true)
     }
     const sw = deps.accountSwitch
-    if (blocked && read && canTry && sw?.active() && sw.isSwitchedPending(id, read)) {
+    if (childWorkActive && read && canTry && sw?.active() && sw.isSwitchedPending(id, read)) {
       await sw.releaseSwitched(id, read, 'blocked')
       resetContinue?.report(id, 'switch_pending')
       continue

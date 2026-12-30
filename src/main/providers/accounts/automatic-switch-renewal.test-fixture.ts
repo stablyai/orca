@@ -139,6 +139,7 @@ export async function createRenewalRig(
   let clock = NOW + 1000
   let enabled = false
   let refusing = false
+  const lookup = vi.fn(async () => launchHome())
   const now = () => clock
   const moves: string[] = []
   const select = async (id: string, commit: (stillIdle: () => boolean) => void) => {
@@ -170,7 +171,7 @@ export async function createRenewalRig(
           rateLimits,
           now,
           launchEnv: () => ({}),
-          launchHome: async () => launchHome(),
+          launchHome: lookup,
           hostLaunchHome: async () => launchHome(),
           transcript: async () => transcriptPath,
           canPrepare: () => true,
@@ -221,6 +222,7 @@ export async function createRenewalRig(
     adapter,
     rateLimits,
     targetHold,
+    lookup,
     moves,
     select,
     transcriptPath,

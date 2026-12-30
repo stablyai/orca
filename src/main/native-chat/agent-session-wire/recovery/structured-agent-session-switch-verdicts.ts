@@ -122,6 +122,9 @@ export function createAccountSwitchVerdicts(
     }
   }
 
+  const holdExpired = (entry: SwitchVerdictEntry) =>
+    now() - (entry.blockedSince ??= now()) >= 60_000
+
   const abandonSwitched = async (
     keys: Iterable<string>,
     keepKey?: string,
@@ -132,7 +135,7 @@ export function createAccountSwitchVerdicts(
       const entry = key === keepKey ? undefined : entries.get(key)
       if (entry) {
         // Recheck open work on each regular sweep before reporting a persistent hold.
-        if (result === 'blocked' && now() - (entry.blockedSince ??= now()) < 60_000) {
+        if (result === 'blocked' && !holdExpired(entry)) {
           continue
         }
         continued.emit(key, result === 'blocked' ? 'waiting' : result)
@@ -231,9 +234,9 @@ export function createAccountSwitchVerdicts(
       report?.(c, movedCut, automaticSwitchCutIdentity(c.id, c.cut))
       processedKeys.add(key)
       if (movedCut) {
-        transitioned = markSwitched(key, c.id, indexedTurn) || transitioned
-        if (movedKeys.has(key) && entries.get(key)?.switched) {
-          continued.noteMoved(key, c, moved)
+        if (markSwitched(key, c.id, indexedTurn)) {
+          transitioned = true
+          continued.noteMoved(key, c, movedKeys.has(key) ? moved : undefined)
         }
       } else {
         record(key, c.id, indexedTurn, 'stays', released)
@@ -307,6 +310,14 @@ export function createAccountSwitchVerdicts(
     bind: (next: AccountSwitchRuntimeHooks) => void (hooks = next),
     active,
     cancelling: (id: string, cut: HostUsageLimitCut) => hooks.cancelling(id, cut),
+    deferSchedule(id: string, cut: HostUsageLimitCut): 'defer' {
+      const entry = entryFor(id, cut)
+      // Release notices only. The next sweep must still be able to choose an account.
+      if (entry && holdExpired(entry)) {
+        resolveWaiters(entry, 'held')
+      }
+      return 'defer'
+    },
     hasPending: () => pending.size > 0,
     snapshotPending: (): ReadonlySet<string> => new Set(pending),
     holdsEnd,
