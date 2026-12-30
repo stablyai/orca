@@ -101,7 +101,7 @@ export class StructuredSessionCreates {
     return structuredLaunchSeedOptions(
       applyAgentCopyById(this.host.workspaces.requireStore().getSettings(), agentCopy),
       agent,
-      source
+      agentCopy ? 'configured' : source
     )
   }
 
