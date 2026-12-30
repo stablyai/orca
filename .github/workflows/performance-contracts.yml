@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Time CI export checks and verify unavailable Bun and missing version file behavior
+run-name: Verify TypeScript loads only for actual RPC comparisons and time both paths
 on:
   workflow_dispatch:
 
@@ -9,7 +9,7 @@ permissions:
 jobs:
   compare:
     if: github.ref == 'refs/heads/nwparker/devex-ci-remeasure'
-    name: Unused exports on ${{ matrix.os }} starting with ${{ matrix.order }}
+    name: Older-host replies on ${{ matrix.os }} starting with ${{ matrix.order }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -17,14 +17,14 @@ jobs:
       matrix:
         include:
           - os: ubuntu-24.04-arm
-            order: parent
-          - os: ubuntu-24.04
             order: head
-          - os: macos-15
+          - os: ubuntu-24.04
             order: parent
           - os: windows-2022
             order: head
-    timeout-minutes: 22
+          - os: macos-15
+            order: parent
+    timeout-minutes: 23
     env:
       PAIR: ${{ matrix.order }}
       ORCA_BACKGROUND_LAUNCH: '1'
@@ -39,210 +39,165 @@ jobs:
         with:
           persist-credentials: false
 
-          ref: 8ef4a34e93453ba4d984511b9cc810ea1608678a
+          ref: e89ae2e6bf32815606d129b4fc1dd3475ed01bab
           fetch-depth: 2
       - uses: ./.github/actions/install-node-dependencies
         with:
           cache-pnpm-store: 'false'
           native-runtime: node
           node-version: '24'
-      - name: Check all findings, failure behavior and time the full CI parser
+      - name: Check changed sources, missing contracts and cold process costs
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = 8ef4a34e93453ba4d984511b9cc810ea1608678a
-          test "$(git rev-parse HEAD~1)" = fba82653748501ba9c9530d027e5c064919f0461
+          test "$(git rev-parse HEAD)" = e89ae2e6bf32815606d129b4fc1dd3475ed01bab
+          test "$(git rev-parse HEAD~1)" = bbd0bfc71284c0b6307745b778706e0effaf4757
           export RUNDIR="$RUNNER_TEMP/comparison"
           mkdir -p "$RUNDIR"
           cat > "$RUNDIR/paired.sh" <<'PROBE'
           set -eu
           export PYTHONUTF8=1
           node config/scripts/workspace-package-build/build-workspace-packages.mjs
-          node "$RUNDIR/preflight.mjs"
-          env -u CI node "$RUNDIR/preflight.mjs"
-          git show HEAD^:config/scripts/static-analysis/ratchet-runner/run-ratchets.mjs >"$RUNDIR/before.mjs"
+          git show HEAD^:config/scripts/static-analysis/process-boundaries/check-older-host-reply-ratchet.mjs >"$RUNDIR/parent.mjs"
           py=python3
           if [[ "$RUNNER_OS" = Windows ]];then py=python;fi
-          "$py" -u "$RUNDIR/verify.py"
-          node "$RUNDIR/snapshot.mjs" "$py"
+          "$py" -u "$RUNDIR/measure.py" verify time full
           PROBE
-          cat > "$RUNDIR/preflight.mjs" <<'PROBE'
-          import path from'node:path'
-          import {pathToFileURL}from'node:url'
-          import assert from'node:assert/strict'
-          const root=process.cwd()
-          const {planForFiles,buildTasks}=await import(pathToFileURL(path.resolve('config/scripts/preflight/changed-checks/check-changed.mjs')))
-          const {BUN_PREFERRED_RATCHETS}=await import(pathToFileURL(path.resolve('config/scripts/static-analysis/ratchet-runner/run-ratchets.mjs')))
-          const file='check-unused-export-ratchet.mjs'
-          assert(!BUN_PREFERRED_RATCHETS.has(file))
-          for(const sample of ['src/shared/agent-session/lifecycle/agent-session-run-placement.test.ts','config/scripts/static-analysis/ratchet-runner/run-ratchets.mjs']){
-           const files=[sample],plan=planForFiles(root,files,()=>[])
-           for(const installed of [true,false]){
-            const bun=fallback=>installed?'pinned':fallback==='node'?process.execPath:'bun'
-            const tasks=buildTasks(root,plan,{files,mergeBase:'HEAD',maxWorkers:2,bun,treeEnv:{},transitive:false})
-            const selected=tasks.flatMap(t=>t.steps??[]).filter(s=>s.args.some(a=>a.endsWith(file)))
-            assert.equal(selected.length,1)
-            assert.equal(selected[0].program,process.execPath)
-           }
-          }
-          console.log('PREFLIGHT',Boolean(process.env.CI),'both changed-check plans keep Node with or without pinned Bun')
-          PROBE
-          cat > "$RUNDIR/selector.mjs" <<'PROBE'
+          cat > "$RUNDIR/select.mjs" <<'PROBE'
+          import {registerHooks} from 'node:module'
           import fs from 'node:fs'
-          import path from 'node:path'
-          import {registerHooks}from 'node:module'
-          import {pathToFileURL}from 'node:url'
-          const file='config/scripts/static-analysis/ratchet-runner/run-ratchets.mjs'
-          const key=pathToFileURL(path.resolve(process.argv[1])).href
-          const parent=fs.readFileSync(path.join(import.meta.dirname,'before.mjs'),'utf8')
-          let seen=false
-          registerHooks({load(u,c,next){
-           if(u!==key)return next(u,c)
-           seen=true
-           return process.env.PROBE_KIND==='parent'?{format:'module',shortCircuit:true,source:parent}:next(u,c)
-          }})
-          process.on('exit',()=>{if(!seen)process.exitCode=8})
-          PROBE
-          cat > "$RUNDIR/client.mjs" <<'PROBE'
-
-          import path from 'node:path'
-          import {pathToFileURL}from 'node:url'
-          import {createHash}from 'node:crypto'
-          const {findUnusedExports}=await import(pathToFileURL(process.argv[2]))
-          const all=await findUnusedExports(process.cwd())
-          console.log(all.length,createHash('sha256').update(JSON.stringify(all)).digest('hex'))
-          PROBE
-          cat > "$RUNDIR/snapshot.mjs" <<'PROBE'
-          import assert from 'node:assert/strict'
-          import {spawnSync}from 'node:child_process'
           import {pathToFileURL} from 'node:url'
           import path from 'node:path'
-          const {ratchetTreeEnv}=await import(pathToFileURL(path.resolve('config/scripts/static-analysis/ratchet-runner/run-ratchets.mjs')))
-          const tree=await ratchetTreeEnv(process.cwd(),4)
-          assert(tree.ORCA_RATCHET_TREE_SNAPSHOT)
-          const p=spawnSync(process.argv[2],[path.join(import.meta.dirname,'measure.py')],{env:{...process.env,...tree},stdio:'inherit',timeout:880000})
-          if(p.error)throw p.error
-          process.exitCode=p.status??1
-          PROBE
-          cat > "$RUNDIR/verify.py" <<'PROBE'
-          import sys,json,subprocess as sp,tempfile,os,time,re,shutil
-          from pathlib import Path
-          d=Path(__file__).resolve().parent
-          root=Path.cwd()
-          runner=root/'config/scripts/static-analysis/ratchet-runner/run-ratchets.mjs'
-          entry=root/'config/scripts/static-analysis/ratchets/source-budget/check-unused-export-ratchet.mjs'
-          version=(root/'config/.bun-version').read_text().strip()
-          pin=sp.check_output(['node','--input-type=module','-e',"import {resolvePinnedBunExecutable as resolve}from'./config/scripts/tool-invocation/pinned-bun-executable.mjs'; console.log(resolve(process.cwd()))"],text=True,timeout=9).strip()
-          bun=Path(pin)
-          assert bun.is_absolute()and bun.is_file(),pin
-          assert sp.check_output([bun,'--version'],text=True,timeout=8).strip()==version
-          prefix=['node','--import',(d/'selector.mjs').as_uri(),runner,'unused-export','--maxWorkers=2']
-          bin_dir=bun.parent
-          if os.name!='nt':
-           bin_dir=d/'bin'
-           bin_dir.mkdir(exist_ok=True)
-           if not (bin_dir/'bun').exists():(bin_dir/'bun').symlink_to(bun)
-          os.environ['PATH']=str(bin_dir)+os.pathsep+os.environ['PATH']
-          assert sp.check_output([shutil.which('bun'),'--version'],text=True,timeout=10).strip()==version
-          def environment(case,ci=True):
-           env={**os.environ,'PROBE_KIND':case,'ORCA_MAIN_BLOCKING_RATCHET_RUNTIME':'bun','PATH':str(bin_dir)+os.pathsep+os.environ['PATH'],'NO_COLOR':'1','ORCA_BACKGROUND_LAUNCH':'1'}
-           env.pop('ORCA_RATCHET_TREE_SNAPSHOT',None)
-           if ci:env['CI']='true'
-           else:
-            for k in ['CI','GITHUB_ACTIONS']:env.pop(k,None)
-           return env
-          def probe():
-           with tempfile.TemporaryDirectory(dir=d)as f:
-            work=Path(f)
-            def save(file,txt):
-             path=work/file
-             path.parent.mkdir(parents=True,exist_ok=True)
-             path.write_text(txt,encoding='utf8')
-            sp.run(['git','init','-q',work],check=True,timeout=20)
-            save('config/scripts/'+entry.name,"import {main}from "+json.dumps(entry.as_uri())+"\nconsole.log('ACTIVE',process.versions.bun??'node')\nprocess.exit(await main())\n")
-            save('config/unused-export-baseline.txt','')
-            save('config/.bun-version',version+'\n')
-            save('src/direct.ts','export const throughBarrel = "你好"\n')
-            save('src/reexport.ts',"export * from './direct'\n")
-            save('src/reference.ts',"import {throughBarrel} from './reexport'\n")
-            for i in range(504):save(f'src/file-{i}.ts',f'const constant{i}: number = {i}\n')
-            sp.run(['git','add','--','src','config'],cwd=work,check=True,timeout=19)
-            for ci,case,expected in [(True,'head',version),(True,'parent','node'),(False,'head','node'),(False,'parent','node')]:
-             for issue in [False,True]:
-              save('src/file-220.ts','export const signalUnused = "🐬"\n'if issue else 'const ok = true\n')
-              p=sp.run(prefix,cwd=work,env=environment(case,ci),timeout=65,stdout=sp.PIPE,stderr=sp.STDOUT,encoding='utf8',errors='replace')
-              assert ('ACTIVE '+expected)in p.stdout,(case,ci,p.stdout[-723:])
-              assert (p.returncode==1 and 'file-220.ts signalUnused'in p.stdout and 'throughBarrel'not in p.stdout) if issue else (p.returncode==0 and 'ratchet OK'in p.stdout),p.stdout[-702:]
-             print('PASS','CI'if ci else 'local',case,expected,'both clean and new unused export across 500+ files',flush=True)
-            for kind in ['no local install','override missing','override mismatch','missing version file']:
-             env=environment('head')
-             save('config/.bun-version',(version if kind!='override mismatch'else '0.0.0')+'\n')
-             if kind=='missing version file':
-              (work/'config/.bun-version').unlink()
-             if kind=='no local install':
-              del env['ORCA_MAIN_BLOCKING_RATCHET_RUNTIME']
-             if kind=='override missing':
-              env['PATH']=os.pathsep.join([str(Path(shutil.which('git')).parent)]+([os.path.join(os.environ['SYSTEMROOT'],'System32')] if os.name=='nt'else []))
-              assert not shutil.which('bun',path=env['PATH'])
-             p=sp.run([shutil.which('node'),*prefix[1:]],cwd=work,env=env,timeout=62,stdout=sp.PIPE,stderr=sp.STDOUT,encoding='utf8',errors='replace')
-             assert 'ACTIVE node'in p.stdout and p.returncode==1 and 'file-220.ts signalUnused'in p.stdout,(kind,p.stdout[-510:])
-             print('PASS',kind,'uses Node and rejects the new unused export')
-          if __name__=='__main__':probe()
+          const entry=pathToFileURL(path.resolve(process.argv[1])).href
+          const source=fs.readFileSync(path.join(import.meta.dirname,'parent.mjs'),'utf8')
+          const variant=process.env.CASE
+          let used=false,loaded=false
+          registerHooks({
+           resolve(name,config,next) {
+            if(name==='typescript-api')loaded=true
+            return next(name,config)
+           },
+           load(url,context,next){
+            if(url!==entry)return next(url,context)
+            used=true
+            return variant==='parent'?{format:'module',source,shortCircuit:true}:next(url,context)
+           }
+          })
+          process.on('exit',()=>{
+           const u=process.cpuUsage()
+           const measured={used,loaded,rss:process.resourceUsage().maxRSS/1024,own:(u.user+u.system)/1e6}
+           fs.writeFileSync(process.env.PROOF,JSON.stringify(measured))
+          })
           PROBE
           cat > "$RUNDIR/measure.py" <<'PROBE'
-          from verify import environment,d,runner,prefix,entry,bun,root,sp,Path,json,re,sys,os,time
-          import statistics as st
-          os.environ['RUNDIR']=str(d)
-          assert Path(os.environ['ORCA_RATCHET_TREE_SNAPSHOT'],'contents').is_file()
-          order=['parent','head']if os.environ['PAIR']=='parent'else ['head','parent']
-          ref={}
-          def run(case,cmd):
-           env=environment(case)
-           env['ORCA_RATCHET_TREE_SNAPSHOT']=os.environ['ORCA_RATCHET_TREE_SNAPSHOT']
-           started=time.monotonic()
-           p=sp.run(cmd,env=env,stdout=sp.PIPE,stderr=sp.STDOUT,encoding='utf8',errors='replace',timeout=194)
-           wall=time.monotonic()-started
-           if p.returncode:print('ERROR',p.returncode,p.stdout[-1142:],flush=True)
-           assert p.returncode==0
-           return p.stdout.strip(),wall
-          for case in order:
-           cmd=['node'] if case=='parent'else [bun,'--no-env-file','--no-install']
-           result,wall=run(case,[*cmd,d/'client.mjs',root/'config/scripts/static-analysis/module-exports/unused-exports.mjs'])
-           assert re.fullmatch(r'(\d+) [a-z0-9]{64}',result) and int(result.split()[0])>100 and ref.setdefault('ordered',result)==result,result[-401:]
-           print('PASS',case,'all ordered file and name pairs',result,round(wall,3),flush=True)
+          import os,sys,time,statistics as st,subprocess as sp,hashlib,json,tempfile
+          from pathlib import Path
+          d=Path(__file__).parent.resolve()
+          root=Path.cwd()
+          entry=root/'config/scripts/static-analysis/process-boundaries/check-older-host-reply-ratchet.mjs'
           linux=sys.platform=='linux'
-          samples=[]
-          for k in range(4):
-           order.reverse()
-           for case in order:
-            cmd=(['bash',d/'scope.sh',d/'meter.py',case,str(k)]if linux else [])+prefix
-            result,wall=run(case,cmd)
-            rows=[l for l in result.splitlines() if 'unused-export ratchet OK'in l]
-            assert len(rows)==1 and ref.setdefault('status',rows)==rows,result[-515:]
+          order=['parent','head'] if os.getenv('PAIR','parent')=='parent' else ['head','parent']
+          def git(cwd,*args):
+           return sp.check_output(['git','-c','commit.gpgsign=false','-c','user.name=Comparison','-c','user.email=check@example.invalid',*args],cwd=cwd,timeout=36,text=True).strip()
+          def call(cwd,case,label,needed,code=0,ci=True,base='HEAD'):
+           proof=d/'last.json'
+           proof.unlink(missing_ok=True)
+           flags=dict(os.environ,CASE=case,PROOF=str(proof),ORCA_CODE_QUALITY_BASE=base,CI='true',GITHUB_EVENT_NAME='workflow_dispatch',NO_COLOR='1',ORCA_OLDER_HOST_REPLY_CACHE='0',ORCA_BACKGROUND_LAUNCH='1')
+           if not ci:
+            for key in ['CI','GITHUB_ACTIONS','ORCA_OLDER_HOST_REPLY_CACHE']:flags.pop(key,None)
+           cmd=['node','--import',(d/'select.mjs').as_uri(),entry]
+           if linux and label:cmd=['bash',d/'scope.sh',d/'meter.py',case,label,*cmd]
+           t=time.monotonic()
+           p=sp.run(cmd,cwd=cwd,env=flags,stdout=sp.PIPE,stderr=sp.STDOUT,encoding='utf8',errors='replace',timeout=122)
+           elapsed=time.monotonic()-t
+           if p.returncode!=code:print('ERROR',case,label,p.returncode,p.stdout[-680:],flush=True)
+           assert p.returncode==code,(case,label,p.returncode,p.stdout[-390:])
+           data=json.loads(proof.read_text())
+           assert data['used'] and data['loaded']==(case=='parent'or needed),(label,case,data)
+           assert (code==0 and 'older-host-reply OK'in p.stdout)or(code==1 and '::error::'in p.stdout),p.stdout[-391:]
+           if label:
+            row=dict(kind=case,label=label,wall=elapsed,rss=data['rss'],own=data['own'])
             if linux:
-             q=json.loads((d/'metrics').read_text().splitlines()[-1])
-             row={v:q[v]for v in ('kind','label','wall','cpu','peak','pss','stable','memorySeconds','writes','samples','scope')}
-            else:row={'kind':case,'label':str(k),'wall':wall}
+             metrics=json.loads((d/'metrics').read_text().splitlines()[-1])
+             assert metrics['kind']==case and metrics['label']==label
+             row.update({k:metrics[k]for k in ('wall','cpu','pss','peak','stable','memorySeconds','scope')})
             samples.append(row)
             print('METRIC',json.dumps(row),flush=True)
-          assert not sp.check_output(['git','status','--porcelain'])
-          print('PASS all commanded runs matched on the real tree',ref['status'],flush=True)
-          summary=['### Unused export check with CI settings and the shared source snapshot','','Both runtimes returned the same ordered list and enforced the baseline. The synthetic cases test fresh violations through the production runner. Each Linux host uses two CPUs. The jobs reverse order in four pairs. Peak covers anonymous memory, shared memory and swap above the cgroup baseline.','','| Runtime | Runs | Mean elapsed s | CPU s | Peak MiB | MiB × s |','|---|---:|---:|---:|---:|---:|']
-          for case in ['parent','head']:
-           rows=[r for r in samples if r['kind']==case]
-           summary.append('| '+' | '.join(['Node'if case=='parent'else 'Bun',str(len(rows))]+[str(round(st.mean(r[k]for r in rows),2)) if k in rows[0] else '—' for k in ['wall','cpu','peak','memorySeconds']])+' |')
-          with open(os.environ['GITHUB_STEP_SUMMARY'],'a',encoding='utf8')as f:print(*summary,sep='\n',file=f)
-          PROBE
-          cat > "$RUNDIR/scope.sh" <<'PROBE'
-          set -euo pipefail
-          if command -v systemd-run >/dev/null && [[ -S /run/user/$(id -u)/bus && -O /run/user/$(id -u) ]];then
-            export XDG_RUNTIME_DIR=/run/user/$(id -u)
-            if systemctl --user is-active default.target >/dev/null 2>&1;then
-              export METER_SCOPE=user
-              exec systemd-run --user --quiet --scope --collect --property=MemoryAccounting=yes -- python3 "$@"
-            fi
-          fi
-          exec python3 "$@"
+           return p.stdout
+          samples=[]
+          def pair(cwd,label,needed,code=0,ci=True,base='HEAD'):
+           a,b=[call(cwd,k,label,needed,code,ci,base)for k in order]
+           assert a==b,(a[-432:],b[-432:])
+           order.reverse()
+           return a
+          def verify():
+           with tempfile.TemporaryDirectory(dir=d)as f:
+            base=Path(f)
+            def save(p,text):
+             file=base/p;file.parent.mkdir(parents=True,exist_ok=True)
+             file.write_bytes((text+'\n').encode())
+            spec='src/shared/rpc-contract/entry-rpc-results.ts'
+            result='src/shared/rpc-contract/rpc-result-by-method.ts'
+            data='src/shared/kinds/ticket.ts'
+            unrelated='src/renderer/src/file.ts'
+            first="export type Ticket = { id: string }"
+            mapping="import type { Ticket } from '../kinds/ticket'\nexport type Result = {\n  'ticket.get': Ticket\n}"
+            git(base,'init','-q')
+            save('package.json','{"name":"scratch-project","version":"1.0.0"}')
+            save(data,first)
+            save(spec,mapping)
+            save(result,"export type { Result as RpcResultByMethod } from './entry-rpc-results'")
+            save(unrelated,'export const value = 1')
+            git(base,'add','.')
+            git(base,'commit','-qm','base')
+            pair(base,'',False)
+            save(unrelated,'export const value = 2')
+            pair(base,'',False,ci=False)
+            save('src/shared/other.test.ts','export const checked = 1')
+            pair(base,'',True)
+            (base/'src/shared/other.test.ts').unlink()
+            save('package.json','{"name":"scratch-project","version":"1.0.1"}')
+            pair(base,'',True)
+            save(data,'export type Ticket = { id: string, key: number }')
+            bad=pair(base,'',True,1)
+            assert 'ticket.get:'in bad and 'key'in bad
+            save(data,'export type Ticket = { id: string, key?: number }')
+            pair(base,'',True,ci=False)
+            git(base,'restore','--','package.json')
+            git(base,'mv',data,'src/shared/kinds/info.ts')
+            save(spec,mapping.replace('../kinds/ticket','../kinds/info'))
+            pair(base,'',True)
+            (base/result).unlink()
+            assert 'Cannot find module'in pair(base,'',True,1)
+            print('PASS same outputs with clean, renderer, untracked shared test, package, narrowing, optional, moved and deleted input cases',flush=True)
+          def timing():
+           saved=git(root,'status','--porcelain')
+           assert not saved or 'check-older-host-reply-ratchet.mjs'in saved
+           base='HEAD^' if not saved else 'HEAD'
+           assert all(not f.startswith('src/shared/')and f!='package.json' for f in git(root,'diff','--name-only',base).splitlines())
+           for i in range(4):
+            pair(root,'empty'+str(i),False,base=base)
+           print('PASS four no-comparison pairs on the repository. Parent loads TypeScript, head never loads it.',flush=True)
+           if linux and 'full' in sys.argv:
+            with tempfile.NamedTemporaryFile(dir=root/'src/shared',suffix='.test.ts',prefix='devex-',delete=False)as f:
+             candidate=Path(f.name)
+             f.write(b'export const unrelated = 42\n')
+            try:
+             for i in range(2):pair(root,'full'+str(i),True,base=base)
+            finally:candidate.unlink()
+            print('PASS two full comparisons on a new shared test. Both versions load TypeScript.',flush=True)
+           assert git(root,'status','--porcelain')==saved
+          if __name__=='__main__':
+           if 'verify'in sys.argv:verify()
+           if 'time'in sys.argv:timing()
+           report=['### Older-host reply check','','Four alternating pairs for the existing early return and two full comparison pairs on Linux. CPU and peak on Linux cover the whole process tree with two CPUs. Peak is anonymous and shared memory plus swap above baseline. RSS is the Node process high-water mark.','','| Input | Version | Wall s | CPU s | Peak MiB | Node RSS MiB |','|---|---|---:|---:|---:|---:|']
+           for k in ['empty','full']:
+            for case in ['parent','head']:
+             rows=[r for r in samples if r['kind']==case and r['label'].startswith(k)]
+             if rows:report.append('| '+' | '.join([k,case]+[str(round(st.mean(r[t]for r in rows),3))if t in rows[0]else '—' for t in ['wall','cpu','peak','rss']])+' |')
+           print(*report,sep='\n')
+           if 'GITHUB_STEP_SUMMARY'in os.environ:
+            with open(os.environ['GITHUB_STEP_SUMMARY'],'a',encoding='utf8')as f:print(*report,sep='\n',file=f)
           PROBE
           cat > "$RUNDIR/meter.py" <<'PROBE'
           from pathlib import Path
@@ -323,13 +278,23 @@ jobs:
           r=resource.getrusage(resource.RUSAGE_CHILDREN)
           assert peak>0 and stablePeak>0
           row=dict(kind=kind,label=label,wall=wall,cpu=r.ru_utime+r.ru_stime,pss=pss,stable=stablePeak,roles=roles,roleHigh=high,buildClient=peakClient,peak=peak,memorySeconds=memorySeconds+last*(wall-lastTime)/2,writes=r.ru_oublock/2048,rss=r.ru_maxrss/1024,baseline=base,samples=samples,unstable=unstable,scope=os.environ.get('METER_SCOPE','runner'))
-          print(row,flush=True)
           with open(Path(os.environ['RUNDIR'])/'metrics','a')as f:f.write(json.dumps(row)+'\n')
+          PROBE
+          cat > "$RUNDIR/scope.sh" <<'PROBE'
+          set -euo pipefail
+          if command -v systemd-run >/dev/null && [[ -S /run/user/$(id -u)/bus && -O /run/user/$(id -u) ]];then
+            export XDG_RUNTIME_DIR=/run/user/$(id -u)
+            if systemctl --user is-active default.target >/dev/null 2>&1;then
+              export METER_SCOPE=user
+              exec systemd-run --user --quiet --scope --collect --property=MemoryAccounting=yes -- python3 "$@"
+            fi
+          fi
+          exec python3 "$@"
           PROBE
 
           if [[ $RUNNER_OS = Linux ]];then
             cpus=$(python3 -c "import os;print(','.join(map(str,sorted(os.sched_getaffinity(0))[:2])))")
-            timeout 1100s taskset -c "$cpus" bash "$RUNDIR/paired.sh"
+            timeout 1160s taskset -c "$cpus" bash "$RUNDIR/paired.sh"
           else
             bash "$RUNDIR/paired.sh"
           fi
