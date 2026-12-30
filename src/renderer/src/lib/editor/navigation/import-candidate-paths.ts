@@ -174,6 +174,12 @@ export function buildEcmascriptCandidatesForBase(resolvedBase: string): string[]
   return result
 }
 
+/** Expands a worktree-relative directory base into only its index candidates. */
+export function buildEcmascriptIndexCandidatesForBase(resolvedBase: string): string[] {
+  const prefix = resolvedBase ? `${resolvedBase}/` : ''
+  return ECMASCRIPT_INDEX_SUFFIXES.map((suffix) => `${prefix}${suffix.slice(1)}`)
+}
+
 /** Resolves a relative specifier to candidate worktree-relative POSIX paths (rejecting escapes above root). */
 export function buildRelativeImportCandidates(
   currentRelativePath: string,

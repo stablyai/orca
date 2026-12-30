@@ -2,6 +2,7 @@ import { parse as parseJsonc, type ParseError } from 'jsonc-parser'
 import { createTimedLruCache } from './definition-candidate-ranking'
 import {
   buildEcmascriptCandidatesForBase,
+  buildEcmascriptIndexCandidatesForBase,
   joinWorktreePath,
   normalizePosixUnderRoot
 } from './import-candidate-paths'
@@ -190,11 +191,12 @@ export function buildTsconfigAliasCandidates(
   ) {
     return []
   }
-  const bases: string[] = []
+  const bases: { path: string; directory: boolean }[] = []
   const seenBase = new Set<string>()
-  const addBase = (candidate: string | null): void => {
-    if (candidate && !seenBase.has(candidate)) {
-      seenBase.add(candidate)
+  const addBase = (candidate: { path: string; directory: boolean } | null): void => {
+    const key = candidate ? `${candidate.directory ? 'd' : 'f'}\0${candidate.path}` : ''
+    if (candidate && !seenBase.has(key)) {
+      seenBase.add(key)
       bases.push(candidate)
     }
   }
@@ -222,12 +224,16 @@ export function buildTsconfigAliasCandidates(
   }
 
   if (!matchedRule && bases.length === 0 && config.hasExplicitBaseUrl) {
-    addBase(normalizePosixUnderRoot(joinBaseAndTarget(config.baseUrl, specifier)))
+    const path = normalizePosixUnderRoot(joinBaseAndTarget(config.baseUrl, specifier))
+    addBase(path === null ? null : { path, directory: false })
   }
   const candidates: string[] = []
   const seen = new Set<string>()
   for (const base of bases) {
-    for (const candidate of buildEcmascriptCandidatesForBase(base)) {
+    const baseCandidates = base.directory
+      ? buildEcmascriptIndexCandidatesForBase(base.path)
+      : buildEcmascriptCandidatesForBase(base.path)
+    for (const candidate of baseCandidates) {
       if (!seen.has(candidate)) {
         seen.add(candidate)
         candidates.push(candidate)

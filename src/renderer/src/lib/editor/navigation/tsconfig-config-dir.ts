@@ -32,12 +32,17 @@ export function resolveTsconfigRuleTarget(
   ruleConfigDir: string,
   target: string,
   capture?: string
-): string | null {
+): { path: string; directory: boolean } | null {
   // Functional replacer prevents `$&` / `$$` expansion in Remix/SvelteKit `$id` routes.
   const fill = (path: string): string =>
     capture === undefined ? path : path.replace('*', () => capture)
   const expanded = expandConfigDirPrefix(target, ruleConfigDir)
-  return normalizePosixUnderRoot(
-    expanded === null ? joinBaseAndTarget(ruleBase, fill(target)) : fill(expanded)
-  )
+  const filled = expanded === null ? joinBaseAndTarget(ruleBase, fill(target)) : fill(expanded)
+  const path = normalizePosixUnderRoot(filled, { allowRoot: true })
+  if (path === null) {
+    return null
+  }
+  // Judge the separator on the authored target. Template expansion adds `./`.
+  const directory = path === '' || /[\\/]$/.test(fill(target))
+  return { path, directory }
 }
