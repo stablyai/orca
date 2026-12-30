@@ -16,6 +16,7 @@ import {
   type WorkspaceAgentContext
 } from '../../../../../shared/bots/work/workspace-agent-resolution'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { BotRpcResults } from '#shared/rpc-contract/bots-rpc-results'
 import type { BotSessionStartParams } from '../../../../../shared/rpc-contract/bots-params'
 
 export const TEAMMATE_WORKSPACE_ACTION_UNAVAILABLE = 'teammate_workspace_action_unavailable'
@@ -74,13 +75,12 @@ export async function startWorkspaceAgentSession(
   agent: Bot,
   params: Omit<BotSessionStartParams, 'botId'>,
   workspaceId?: string
-): Promise<string> {
+): Promise<BotRpcResults['bots.session.start']> {
   const resolved = resolveWorkspaceAction(agent, workspaceId)
-  const { sessionId } = await callRuntimeRpc(requireTarget(resolved), 'bots.session.start', {
+  return callRuntimeRpc(requireTarget(resolved), 'bots.session.start', {
     ...params,
     botId: resolved.agent.id
   })
-  return sessionId
 }
 
 /** Opens a Home chat row from the Chats panel in `workspaceId`, never switching away from a teammate view. */

@@ -1,5 +1,5 @@
-import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
-import type { AgentJournalTurnJoin } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalItemIdentity } from '#shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentJournalTurnJoin } from '#shared/agent-session/journal/agent-session-journal-types'
 import { readCodexTurnId } from '../../app-server/codex-structured-thread-facts'
 import { CODEX_USER_MESSAGE_ORDINAL } from '../journal/codex-turn-ordinals'
 

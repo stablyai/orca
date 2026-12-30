@@ -3,15 +3,11 @@ import { toast } from 'sonner'
 import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { LinearIcon } from '@/components/icons/LinearIcon'
 import { useTranslate } from '@/i18n/use-translate'
-import { setBotConnection, updateBot } from '@/lib/bot-catalog'
+import { readBots, setBotConnection, updateBot } from '@/lib/bot-catalog'
 import { useMaySetBotConnection } from '@/lib/bot-host-status'
+import { isSameBot } from '@/lib/bot-hosts'
 import { type BotLinearView, useBotLinear } from '@/lib/bot-linear-state'
-import {
-  botLinearWorkspaces,
-  botMemberSource,
-  type Bot,
-  type BotLinear
-} from '../../../../../shared/bot-types'
+import { botLinearWorkspaces, botMemberSource, type Bot, type BotLinear } from '#shared/bot-types'
 import { connectorAddAccessLabel } from '../connectors/bot-connectors'
 import { useConnectorSetup } from '../connectors/ConnectorSetupDialogs'
 import { BotConnectorRow } from '../connectors/BotConnectorRow'
@@ -32,7 +28,7 @@ export function useLinearCard(
   const view = useBotLinear(bot.hostId)
   const hostName = useBotHostLabel(bot.hostId)
   const face = linearCardFace(linear, view, hostName)
-  const people = useLinearWhoCanAsk(bot.hostId, linear, face.linked)
+  const people = useLinearWhoCanAsk(bot, linear, face.linked)
   return { view, face, people }
 }
 
@@ -76,14 +72,18 @@ export function BotLinearCard({
         (error: unknown) => toast.error(botErrorMessage(error))
       )
     } else if (confirmed) {
+      const current = readBots().find((entry) => isSameBot(entry, bot)) ?? bot
       await updateBot(bot, {
-        linearWorkspaces: botLinearWorkspaces(bot).filter(
+        linearWorkspaces: botLinearWorkspaces(current).filter(
           (entry) => entry.workspaceId !== linear.workspaceId
         ),
-        members: bot.members.filter(
-          (member) =>
-            botMemberSource(member) !== 'linear' || member.workspaceId !== linear.workspaceId
-        )
+        // Only who leaves: the whole list would let back in people taken off elsewhere meanwhile.
+        removeMembers: current.members
+          .filter(
+            (member) =>
+              botMemberSource(member) === 'linear' && member.workspaceId === linear.workspaceId
+          )
+          .map(({ id, workspaceId }) => ({ id, source: 'linear', workspaceId }))
       }).catch((error: unknown) => toast.error(botErrorMessage(error)))
     }
   }

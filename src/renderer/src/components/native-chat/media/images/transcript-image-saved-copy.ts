@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import type { NativeChatBlock } from '../../../../../../shared/native-chat/native-chat-types'
-import { getRuntimePathBasename } from '../../../../../../shared/file-access/cross-platform-path'
+import type { NativeChatBlock } from '#shared/native-chat/native-chat-types'
+import { getRuntimePathBasename } from '#shared/file-access/cross-platform-path'
 import type { RuntimeFileOperationArgs } from '../../../../runtime/files/runtime-file-client-types'
 import { useTranscriptImageSrc, type ImageRef } from './transcript-image-source'
 

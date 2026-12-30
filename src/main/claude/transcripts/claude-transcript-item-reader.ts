@@ -199,15 +199,15 @@ export function claudeTranscriptItemKeys(
       keys.push(agentJournalItemKey(claudeToolIdentity(envelope.sessionId, result.toolUseId)))
     }
   }
-  const { decoded } = claudeTranscriptPrompt(row, envelope, providerSessionId)
-  if (decoded) {
+  const { decoded, imageOnlyPrompt } = claudeTranscriptPrompt(row, envelope, providerSessionId)
+  if (decoded || imageOnlyPrompt) {
     const sourceUuid =
       row.type === 'attachment' ? claudeText(claudeRecord(row.attachment)?.source_uuid) : null
     keys.push(
       agentJournalItemKey({
         provider: 'claude',
         sessionId: providerSessionId,
-        uuid: sourceUuid ?? decoded.id
+        uuid: sourceUuid ?? String(row.uuid)
       })
     )
   }

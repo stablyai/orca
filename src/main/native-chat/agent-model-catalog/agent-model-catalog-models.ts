@@ -145,6 +145,8 @@ export function mergedAgentModelCatalogModels(
     } = model
     return {
       ...rest,
+      // A running chat's rows cannot say this; only the listing knows the CLI.
+      ...(listed?.terminalIgnoresEffort ? { terminalIgnoresEffort: true as const } : {}),
       ...(chatEfforts && efforts === keptEfforts
         ? { chatEfforts, ...(ultracodeAtAnyLevel ? { ultracodeAtAnyLevel } : {}) }
         : {}),

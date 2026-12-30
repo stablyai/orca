@@ -77,7 +77,7 @@ export async function watchRuntimeEnvironmentChanges(args: {
         const change = isRuntimeSubscriptionReplayResponse(response)
           ? 'reposChanged'
           : serverClientEventChange(response.result)
-        if (change === 'agentRows') {
+        if (change === 'rows') {
           callbacks.onRowsChanged?.()
         } else if (change) {
           callbacks.onChange({ catalog: change !== 'worktreesChanged' })

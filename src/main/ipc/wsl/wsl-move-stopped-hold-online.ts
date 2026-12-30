@@ -1,6 +1,10 @@
 /** A WSL host that is up but can't take its distro's move keeps the bridge online, as a failed setup does. */
 import type { WslMoveStoppedReason } from '#shared/remote-runtime/wsl-hosts/wsl-bridge-hold-reason'
 import type { WslMoveBlocker, WslMoveBlockerKind } from '#shared/wsl-move/wsl-move-driver-types'
+import {
+  type WslBridgeHoldDetails,
+  wslMoveUnverifiableReasons
+} from '#shared/wsl-move/wsl-move-unverifiable-reason'
 import { wslMoveJournalKey } from '#shared/wsl-move/wsl-move-cutover'
 import type {
   WslMoveOrchestratorRecord,
@@ -8,12 +12,16 @@ import type {
 } from '#shared/wsl-move/wsl-move-orchestrator-types'
 import { wslMoveOrchestratorAnswerOf } from '#shared/wsl-move/wsl-move-orchestrator-answer'
 import {
+  WSL_MOVE_ORCHESTRATOR_MAX_ATTEMPTS,
   WSL_MOVE_ORCHESTRATOR_UNCOUNTED_WAIT_HOLDS,
   WSL_MOVE_WINDOW_UNAVAILABLE
 } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-failures'
 import { wslMoveKeepsFailing } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-failing'
 import { HOST_NOT_WSL_LAUNCHED } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-outcome'
-import type { WslMoveOrchestratorStore } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-store'
+import {
+  readWslMoveOrchestratorRecords,
+  type WslMoveOrchestratorStore
+} from '../../persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-store'
 import {
   noteWslMoveLeftToUser,
   noteWslMoveOpenWork,
@@ -24,7 +32,7 @@ import {
 
 /** Null for what the user chose, and for what still goes on by itself. */
 export function wslMoveStoppedReason(
-  record: Pick<WslMoveOrchestratorRecord, 'state' | 'failing'>
+  record: Pick<WslMoveOrchestratorRecord, 'state' | 'failing' | 'attempts'>
 ): WslMoveStoppedReason | null {
   const stopped = stoppedStateReason(record.state)
   if (stopped) {
@@ -32,6 +40,9 @@ export function wslMoveStoppedReason(
   }
   const { kind } = record.state
   const tries = kind === 'backoff' || kind === 'waiting-for-host' || kind === 'pending'
+  if (tries && record.attempts >= WSL_MOVE_ORCHESTRATOR_MAX_ATTEMPTS) {
+    return 'attempts_exhausted'
+  }
   return tries && wslMoveKeepsFailing(record) ? 'keeps_failing' : null
 }
 
@@ -58,10 +69,16 @@ function blockedReasons({ kind, ids, waitingIds = [] }: WslMoveBlocker): WslMove
 export function wslMoveOpenWorkReasons(
   blockers: readonly WslMoveBlocker[]
 ): WslMoveStoppedReason[] {
-  // Only Wait is offered for that one.
-  const lasting = blockers.filter(({ actions }) => actions.some((action) => action !== 'wait'))
-  return [...new Set(lasting.flatMap(blockedReasons))]
+  return [...new Set(lastingBlockers(blockers).flatMap(blockedReasons))]
 }
+
+export function wslMoveOpenWorkDetails(blockers: readonly WslMoveBlocker[]): WslBridgeHoldDetails {
+  return { unverifiable: wslMoveUnverifiableReasons(lastingBlockers(blockers)) }
+}
+
+/** Only Wait is offered for a terminal that is still starting. */
+const lastingBlockers = (blockers: readonly WslMoveBlocker[]): WslMoveBlocker[] =>
+  blockers.filter(({ actions }) => actions.some((action) => action !== 'wait'))
 
 /**
  * Orca doesn't try this distro until the user acts: they answered its prompt or removed its host, a
@@ -120,8 +137,13 @@ function stoppedStateReason(state: WslMoveOrchestratorState): WslMoveStoppedReas
   }
 }
 
-function noteStoppedMoves(records: ReadonlyMap<string, WslMoveOrchestratorRecord>): void {
-  for (const record of records.values()) {
+/** At launch, before the window restores a project: the orchestrator reads its records only later. */
+export async function noteSavedStoppedMoves(userDataPath: string): Promise<void> {
+  noteStoppedMoves((await readWslMoveOrchestratorRecords(userDataPath)) ?? [])
+}
+
+function noteStoppedMoves(records: Iterable<WslMoveOrchestratorRecord>): void {
+  for (const record of records) {
     const isLeftToUser = wslMoveIsLeftToUser(record)
     const reason = wslMoveStoppedReason(record)
     if (reason && !(isLeftToUser && reason === 'window_unavailable')) {
@@ -133,7 +155,7 @@ function noteStoppedMoves(records: ReadonlyMap<string, WslMoveOrchestratorRecord
     } else if (state.kind === 'deferred') {
       const reasons = wslMoveOpenWorkReasons(state.blockers)
       if (reasons.length > 0) {
-        void noteWslMoveOpenWork(distro, reasons)
+        void noteWslMoveOpenWork(distro, reasons, false, wslMoveOpenWorkDetails(state.blockers))
       }
     }
     if (state.kind === 'parked' && (state.stateLost || state.cause === 'not-asked')) {
@@ -156,12 +178,12 @@ export function holdOnlineForStoppedMoves(
       listing = loaded.kind === 'readable' && loaded.holdDistrosOnceListed === true
       void noteWslMovesRead(loaded.kind === 'unreadable' || listing ? 'all' : new Set(distros))
       if (loaded.kind === 'readable') {
-        noteStoppedMoves(loaded.records)
+        noteStoppedMoves(loaded.records.values())
       }
       return loaded
     },
     save: (records, holdDistrosOnceListed) => {
-      noteStoppedMoves(records)
+      noteStoppedMoves(records.values())
       if (listing && !holdDistrosOnceListed) {
         listing = false
         void noteWslMovesRead(new Set())

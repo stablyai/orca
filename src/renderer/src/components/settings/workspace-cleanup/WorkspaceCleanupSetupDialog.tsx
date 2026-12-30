@@ -6,6 +6,7 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { i18n } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
+import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -93,6 +94,7 @@ export default function WorkspaceCleanupSetupDialog(): React.JSX.Element {
   const [applying, setApplying] = useState(false)
   const next = useMemo(() => applyDraft(current, draft), [current, draft])
   const dirty = JSON.stringify(current) !== JSON.stringify(next)
+  const guardOutsideDismiss = preventOutsideDismissWhenDirty(() => dirty)
   const checkingRequired = mayDeleteMore(current, next)
   const previewRules = useWorkspaceCleanupRulesPreview(localOwner)
   const preview = useWorkspaceCleanupSetupPreviews({
@@ -248,6 +250,8 @@ export default function WorkspaceCleanupSetupDialog(): React.JSX.Element {
         className="flex max-h-[calc(100dvh-3rem)] flex-col overflow-hidden"
         busy={applying}
         showCloseButton={!applying}
+        onPointerDownOutside={guardOutsideDismiss}
+        onInteractOutside={guardOutsideDismiss}
       >
         <DialogHeader className="mx-5 mt-5 mb-2 shrink-0 text-left">
           <DialogTitle>

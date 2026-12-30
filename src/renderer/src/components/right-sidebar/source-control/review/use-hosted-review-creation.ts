@@ -145,12 +145,13 @@ export function useSourceControlHostedReviewCreation({
       }
 
       setCreatePrIntentNotice(operationStore, null)
+      const startedInForeground = createdReviewIsForeground(activeWorktreeId)
       const createdContext = (): HostedReviewCreatedContext => ({
         repoPath: activeRepo.path,
         repoId: activeRepo.id,
         branch: branchName,
         worktreeId: activeWorktreeId,
-        openChecks: createdReviewIsForeground(activeWorktreeId)
+        openChecks: startedInForeground && createdReviewIsForeground(activeWorktreeId)
       })
       try {
         const createInput = {
@@ -179,7 +180,11 @@ export function useSourceControlHostedReviewCreation({
             },
             context
           )
-          if (context.openChecks && currentDefaults.openAfterCreate) {
+          if (
+            context.openChecks &&
+            currentDefaults.openAfterCreate &&
+            createdReviewIsForeground(context.worktreeId)
+          ) {
             openAppHttpLink(result.url, { worktreeId: activeWorktreeId })
           }
           return

@@ -98,7 +98,7 @@ function seed(view: Partial<UnifiedSidebarView> | null, options: Options = {}): 
       : REPOS.map((repo) => ({ ...repo, projectGroupId: groupOf[repo.id] ?? null })),
     worktreesByRepo: empty ? {} : WORKTREES,
     prCache: PR_CACHE,
-    projectGroups: grouped ? PROJECT_GROUPS : [FOLDER_GROUP],
+    projectGroups: empty ? [] : grouped ? PROJECT_GROUPS : [FOLDER_GROUP],
     folderWorkspaces: empty ? [] : [FOLDER],
     collapsedGroups: new Set([
       ...(options.openArchived ? [ARCHIVED_GROUP_KEY] : []),

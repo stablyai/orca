@@ -113,13 +113,19 @@ export async function resolveTabCreateWorkspace(
   if (!worktree) {
     return { onThisDevice: true, thisDeviceWslFolder }
   }
-  const { workspace, selector } = await resolveWorkspaceForThisDevice(host, worktree)
+  // Beside a folder, `worktree` is only the fallback: its stopped distro must not block the folder's.
+  const named = await resolveWorkspaceForThisDevice(host, worktree).catch((error: unknown) => {
+    if (thisDeviceWslFolder) {
+      return undefined
+    }
+    throw error
+  })
   // The window can close during the lookup; without one the page would open unseen.
   assertOpensOnThisDevice(host, isPairedOrRemoteCaller)
   return {
     onThisDevice: true,
-    worktree: workspace,
-    thisDeviceSelector: selector,
+    worktree: named?.workspace,
+    thisDeviceSelector: named?.selector,
     thisDeviceWslFolder
   }
 }

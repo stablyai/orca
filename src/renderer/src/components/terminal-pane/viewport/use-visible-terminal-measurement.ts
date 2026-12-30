@@ -1,5 +1,5 @@
 import { useLayoutEffect } from 'react'
-import { isTerminalZeroDimensionsDiagnostic } from '../../../../../shared/terminal/viewport/terminal-zero-dimensions-diagnostic'
+import { isTerminalZeroDimensionsDiagnostic } from '#shared/terminal/viewport/terminal-zero-dimensions-diagnostic'
 import { mapPaneTerminalErrors } from '../errors/terminal-error-accumulation'
 import type { TerminalPaneGroups } from '../controller/terminal-pane-groups'
 

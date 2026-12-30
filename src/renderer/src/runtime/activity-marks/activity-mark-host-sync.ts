@@ -7,6 +7,7 @@ import { useAppStore } from '@/store'
 import { createHostRetryBackoff } from '@/lib/send-retry-scheduling'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
+import { isIdleStopRefusal } from '@/runtime/rpc/compatibility/runtime-compatibility-probe'
 import { readCachedRuntimeEnvironmentCapability } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import type { AppState } from '@/store/types'
@@ -18,17 +19,17 @@ import {
   type ActivityMarkField,
   type ActivityMarkPatch,
   type ActivityMarks
-} from '../../../../shared/agent-status/activity-marks/activity-mark-patch'
+} from '#shared/agent-status/activity-marks/activity-mark-patch'
 import {
   AGENT_ACTIVITY_MARK_MAX_KEYS,
   AGENT_ACTIVITY_MARK_METHOD
-} from '../../../../shared/rpc-contract/agent-activity/agent-activity-marks-params'
-import { AGENT_ACTIVITY_MARKS_RUNTIME_CAPABILITY } from '../../../../shared/remote-runtime/protocol/activity-marks-runtime-capabilities'
-import { toHostSessionPaneKey } from '../../../../shared/workspace-layout/terminal-surface-id'
-import { activityMarkSeedKey } from '../../../../shared/agent-status/activity-marks/activity-mark-seeds'
+} from '#shared/rpc-contract/agent-activity/agent-activity-marks-params'
+import { AGENT_ACTIVITY_MARKS_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/activity-marks-runtime-capabilities'
+import { toHostSessionPaneKey } from '#shared/workspace-layout/terminal-surface-id'
+import { activityMarkSeedKey } from '#shared/agent-status/activity-marks/activity-mark-seeds'
 import { provideQueuedWebReadCheck } from '@/store/slices/ui/activity-mark-write-rebase'
 import { getActiveWebEnvironmentOrNull } from '@/web/runtime/client/web-active-environment-ref'
-import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
 import { getAgentPaneExecutionHost } from '@/store/slices/agent-status/pane-authority/agent-pane-execution-host'
 
 // Auto-acks land in bursts as focus moves; one send per host covers the burst.
@@ -206,7 +207,10 @@ function flushHost(environmentId: string): void {
           allSent = false
           // A host that answered (an older one without the method, or one refusing the patch) is not asked again;
           // only a send that never reached it is resent, with backoff.
-          if (sentIn !== generation || error instanceof RuntimeRpcCallError) {
+          if (
+            sentIn !== generation ||
+            (error instanceof RuntimeRpcCallError && !isIdleStopRefusal(error))
+          ) {
             if (
               error instanceof RuntimeRpcCallError &&
               !isMethodMissing(error, HOSTS_BEFORE.v1_4_288) &&

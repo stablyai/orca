@@ -56,7 +56,7 @@ export function useAddAccount(
       addition.target.environmentId === accountOwner.environmentId
     : addition?.target.kind === 'local' &&
       addition.runtime.runtime === target.runtime &&
-      addition.runtime.wslDistro === target.wslDistro
+      addition.runtime.wslDistro?.toLowerCase() === target.wslDistro?.toLowerCase()
   const linkSupported =
     provider === 'claude'
       ? canOfferClaudeSignInLink(target.runtime)
@@ -121,12 +121,14 @@ export function useAddAccount(
     ) : null
   const button =
     pending && !row ? (
-      <AccountRowActionButton
-        className="size-8"
-        icon={<X />}
-        label={t('accounts.antigravity.chatCancelSignIn', 'Cancel sign-in')}
-        onClick={cancel}
-      />
+      <span data-cancel-sign-in="">
+        <AccountRowActionButton
+          className="size-8"
+          icon={<X />}
+          label={t('accounts.antigravity.chatCancelSignIn', 'Cancel sign-in')}
+          onClick={cancel}
+        />
+      </span>
     ) : (
       <AccountRowActionButton
         className="size-8"

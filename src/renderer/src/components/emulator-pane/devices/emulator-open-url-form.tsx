@@ -4,7 +4,7 @@ import { useFieldError } from '@/components/ui/field-error'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useTranslate } from '@/i18n/use-translate'
-import { parseEmulatorUrl } from '../../../../../shared/emulator/emulator-url'
+import { parseEmulatorUrl } from '#shared/emulator/emulator-url'
 import {
   clearRecentEmulatorUrls,
   readRecentEmulatorUrls,

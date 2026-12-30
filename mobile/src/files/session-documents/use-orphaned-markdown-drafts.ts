@@ -283,7 +283,10 @@ export function useOrphanedMarkdownDrafts(scope: OrphanedMarkdownDraftsScope) {
       expected?: Pick<DocumentEditDraft, 'content' | 'baseHash' | 'savedAt'>
     ): Promise<boolean> => {
       const gen = ctrlRef.current.gen
-      if (!(await discardMarkdownTabDraft(draftScope, tabId, expected).catch(() => false))) {
+      const doc = scopeRef.current.documents.markdownDocsRef.current.get(tabId)
+      const live =
+        !expected && doc?.status === 'ready' && doc.isDirty ? doc.localContent : undefined
+      if (!(await discardMarkdownTabDraft(draftScope, tabId, expected, live).catch(() => false))) {
         return false
       }
       if (ctrlRef.current.gen !== gen) {

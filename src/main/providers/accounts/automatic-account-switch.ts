@@ -1,3 +1,4 @@
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
 import type { OrderedAccountProvider } from '../../../shared/agent-accounts/provider-account-order'
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import {
@@ -47,8 +48,10 @@ import {
 import {
   createManagedRollbackRecorder,
   filterManagedSwitchCuts,
+  limitedAccountToWaitOn,
   markManagedOnwardSignedOut,
-  onwardSwitchMeta
+  onwardSwitchMeta,
+  stoppedWithoutPlan
 } from './automatic-switch-onward-cuts'
 import {
   otherHostAccountsSkipReason,
@@ -139,7 +142,7 @@ export async function switchAccountAfterLimit(
     isCurrent,
     hasRoom
   )
-  const first = pending[0]
+  const first = pending.find((c) => !c.spentHost) ?? pending[0]
   const launchP = first?.record
     ? deps.launchHome(first.record)
     : first
@@ -155,9 +158,10 @@ export async function switchAccountAfterLimit(
   ) {
     return stop?.(!first ? 'source_unknown' : !launch ? 'could-not-check' : 'person_or_newer_work')
   }
-  const affected = pending.filter(
-    (c) => (onward || sameAccountHome(c.home, launch)) && isCurrent(c)
+  const local = pending.filter(
+    (c) => !c.spentHost && (onward || sameAccountHome(c.home, launch)) && isCurrent(c)
   )
+  const affected = local.length ? local : pending.filter((c) => c.spentHost && isCurrent(c))
   const trigger = affected[0]
   const active = accounts.find((account) => account.id === id)
   if (!trigger || (id !== null && !active)) {
@@ -167,22 +171,22 @@ export async function switchAccountAfterLimit(
   if (billing && (!billing.ok || billing.value)) {
     return stop?.(billing.ok ? { external: new Set(affected.map((c) => c.id)) } : 'timeout')
   }
+  const labelOf = (account: { id: string; email: string }) =>
+    getManagedAccountDisplayName(settings.managedAccountDisplayNames, provider, account.id) ??
+    account.email
+  const withoutPlan = stoppedWithoutPlan(affected)
   const { onwardFrom, onwardHop, reasonResult } = onwardSwitchMeta(
     onward,
     handled,
     affected,
     cutIdOf,
-    active
-      ? (getManagedAccountDisplayName(settings.managedAccountDisplayNames, provider, active.id) ??
-          active.email)
-      : undefined,
+    active && !withoutPlan ? labelOf(active) : undefined,
     { provider, settings: deps.settings, saveState: deps.saveState }
   )
   if (onward && id !== null && active) {
     const next = await markManagedOnwardSignedOut(
       provider,
       id,
-      active,
       affected,
       after,
       () => isCurrent(trigger),
@@ -220,14 +224,24 @@ export async function switchAccountAfterLimit(
     const search = async () => {
       const now = deps.now()
       const obs = deps.rateLimits?.cachedAccountUsage(provider, true)
-      const lists = affected.map((c) =>
-        standingRefusals(onward ? undefined : c.cut.refused, now, provider, settings, obs)
-      )
+      const blockedHomes = trigger.spentHost && new Set<string>()
+      const lists = affected.map(({ home, cut }) => {
+        if (
+          blockedHomes &&
+          isLegacyAgentSessionAccountHome(home) &&
+          cdCodec.effectiveCutCooldownResetAt(cut, now) > now
+        ) {
+          blockedHomes.add(normalizeRuntimePathForComparison(home.path))
+        }
+        return standingRefusals(onward ? undefined : cut.refused, now, provider, settings, obs)
+      })
       const pick = (mode: 'some' | 'every') =>
         resolveNextHostAccount({
           provider,
           settings: deps.settings(),
-          refused: (account) => lists[mode]((list) => list.has(account)),
+          refused: (account, home) =>
+            blockedHomes?.has(normalizeRuntimePathForComparison(home)) ||
+            lists[mode]((list) => list.has(account)),
           observations: obs,
           cooldowns: settings.accountCooldowns?.[provider],
           launchEnv,
@@ -265,6 +279,12 @@ export async function switchAccountAfterLimit(
       reread = !read.ok ? 'timeout' : 'candidate' in next ? 'helped' : 'no_help'
     }
     logNoAccountOnce(provider, next)
+    if ('reason' in next && withoutPlan) {
+      // With nobody to take over, wait where usage comes back, not on an account without a plan.
+      const waitOn = limitedAccountToWaitOn(affected, next.skipped)
+      const limited = accounts.find((account) => account.id === waitOn)
+      next = limited ? { candidate: { id: limited.id, label: labelOf(limited) } } : next
+    }
     const handledIds = affected.map((entry) =>
       onward && id !== null ? automaticSwitchOutMarker(cutIdOf(entry), id) : cutIdOf(entry)
     )
@@ -280,12 +300,12 @@ export async function switchAccountAfterLimit(
       const rec = createManagedRollbackRecorder(
         provider,
         deps,
-        () => current() && deps.now() < deadlineAt,
+        () => current() && deps.now() < deadlineAt && (trigger.spentHost?.() ?? true),
         superseded,
         next.renewed,
         () => provenManagedSwitchCooldown(provider, affected, handled, onward, now, payer, deps),
         handledIds,
-        onward
+        onward || !!trigger.spentHost
       )
       let [moved, settled] = [false, false]
       const sameHost = () => deps.lane.hostId(deps.settings()) === id
