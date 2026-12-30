@@ -88,7 +88,7 @@ function beginMove(h: Context, id: string, moveId: string, journal: AgentSession
     cancel,
     chatMove: moveId,
     closed: {},
-    send: (queued) => queued || endMove(journal, move)
+    send: (queued) => queued || move.stopping || endMove(journal, move)
   }
   moving.set(journal, move)
   // Saved, so the work stays stopped when the app restarts before the move is over.
@@ -300,6 +300,7 @@ export async function stopForMove(h: Context, id: string, moveId: string): Promi
     return unproven
   }
   const move = beginMove(h, id, moveId, opened)
+  move.stopping = true
   const earlier = findings.get(opened)
   if (earlier && !earlier.personStop.aborted) {
     earlier.personStop = move.cancel.signal
@@ -348,6 +349,7 @@ export async function stopForMove(h: Context, id: string, moveId: string): Promi
       error
     })
   }
+  move.stopping = false
   // Nothing goes on by itself now, so the person's queue and Stop are the ordinary ones again.
   if (move.cancel.signal.aborted || result.agent === 'unproven' || result.commands === 'unproven') {
     endMove(opened, move)
