@@ -2,77 +2,12 @@
 import * as fs from 'node:fs'
 import { join } from 'node:path'
 import * as L from './lib.mjs'
+import { serviceState } from './service-state.mjs'
 import { text, lines, count, node, cmd, pick, clear, contents, make, send } from './steps.mjs'
 const { say, sleep, j, need, until, alive, WIN } = L,
   { OUT } = process.env
 const [round, ...specs] = process.argv.slice(2)
 
-/** In the app: what the service itself says about each terminal's output, straight from its replies. */
-export const watchTakes = (app) =>
-  app.evaluate(({ BrowserWindow }) => {
-    // The service clears a flag at the first full read: a terminal without a true one was read before this was in place.
-    const seen = {
-      installed: Math.round(performance.now()),
-      windows: BrowserWindow.getAllWindows().length,
-      asked: 0,
-      ungreeted: 0
-    }
-    const takes = [],
-      greeted = new WeakSet()
-    globalThis.__takes = () => ({ takes, watch: { ...seen, unanswered: asked.size } })
-    const asked = new Map(),
-      parts = new WeakMap()
-    const { Socket } = process.getBuiltinModule('node:net')
-    const { push, write } = Socket.prototype
-    Socket.prototype.write = function (data, ...rest) {
-      if (data?.includes?.('"type":"hello"')) {
-        greeted.add(this)
-      }
-      if (data?.includes?.('"takePendingOutput"')) {
-        for (const l of data.toString().split('\n').filter(Boolean)) {
-          try {
-            const m = JSON.parse(l)
-            if (m.type === 'takePendingOutput') {
-              seen.asked++
-              seen.firstAsk ??= Math.round(performance.now())
-              seen.ungreeted += greeted.has(this) ? 0 : 1
-              asked.set(m.id, [m.payload.sessionId, m.payload.includeSnapshot === true])
-            }
-          } catch {}
-        }
-      }
-      return write.call(this, data, ...rest)
-    }
-    Socket.prototype.push = function (chunk, enc) {
-      if (chunk && asked.size) {
-        const had = parts.get(this) ?? []
-        had.push(chunk.toString('latin1'))
-        if (had.at(-1).includes('\n')) {
-          const all = had.join('').split('\n')
-          parts.set(this, [all.pop()])
-          for (const l of all) {
-            const id = /"id":"([^"]+)"/.exec(l.slice(0, 300))?.[1] ?? /"id":"([^"]+)"/.exec(l)?.[1]
-            if (asked.has(id)) {
-              const [session, full] = asked.get(id)
-              asked.delete(id)
-              takes.push({
-                ms: Math.round(performance.now()),
-                session,
-                full,
-                overflowed: /"overflowed":(true|false)/.exec(l)?.[1] ?? null,
-                tail: l.includes('"overflowTail":{'),
-                chars: l.length
-              })
-            }
-          }
-        } else {
-          parts.set(this, had)
-        }
-      }
-      return push.call(this, chunk, enc)
-    }
-    return true
-  })
 const mib = (pid) => {
   const v = WIN
     ? +L.sh('powershell.exe', [
@@ -121,11 +56,12 @@ async function session(spec) {
     r.writeMs = Date.now() - t0
     await sleep(10000)
     r.closedBefore = mib(r.old.pid)
+    // After the measurement, because looking collects garbage; before the second version starts, because its first read clears the flag.
+    r.held = await serviceState(r.old.pid)
     if (to !== from) {
       L.install(to)
     }
     o.page = null
-    o.onLaunch = watchTakes
     const logAt = o.log.length
     const opening = o.open()
     opening.catch(() => {})
@@ -161,15 +97,6 @@ async function session(spec) {
       const got = (await contents(o, t.tabId)).lines.map((l) => l[0])
       r.lines.push({ name: t.name, written, ...lines(got, 'P') })
     }
-    // A read can be under way at this moment.
-    await until(
-      'every read is answered',
-      async () => {
-        Object.assign(r, await o.app.evaluate(() => globalThis.__takes()))
-        return r.watch.unanswered === 0
-      },
-      20000
-    )
     r.deadShells = T.filter((t) => !alive(t.pid)).length
     need(!(await o.quit()).forced, 'the app did not quit after')
     await sleep(20000)
@@ -188,9 +115,6 @@ async function session(spec) {
     fs.writeFileSync(join(OUT, `${id}.json`), JSON.stringify(r, null, 1))
     await sleep(2000)
   }
-  const flagged = new Set(
-    (r.takes ?? []).filter((t) => t.overflowed === 'true').map((t) => t.session)
-  )
   say(
     'SESSION',
     id,
@@ -198,7 +122,7 @@ async function session(spec) {
     j({
       drawn: r.drawnMs,
       moved: r.moved,
-      overflowed: flagged.size,
+      overflowed: r.held?.filter((h) => h.overflowed).length,
       kept: r.lines && [
         Math.min(...r.lines.map((l) => l.kept)),
         Math.max(...r.lines.map((l) => l.kept))

@@ -325,3 +325,19 @@ a trial's and count for nothing.
 Changed in the script, not in the rule: the watch starts right after the launch, before the first read; the judge names every value the rule needs that a session lacks (the
 flag of each terminal, an answer to every read, the lines of each terminal, the four numbers, the takeover count, the shells) and keeps such a session out of the medians.
 Counted rounds start only if all six trial sessions on both systems are complete. A counted session that is incomplete is treated as a script fault: named and run once more.
+
+Run 52666882720 (same commits): the trial failed again on both systems, no counted session ran. The 1-terminal sessions were complete; every 20-terminal session (main, fix and
+same) had one read without a recorded answer, so it isn't the fix's doing. Cause: again the script. Its watch in the app ignored data that arrived while no read was waiting but kept
+the unfinished line from before it; when another reply was cut there, the rest was glued to the next answer, which was then lost. Reproduced with the watch's own code.
+The cause given above for run 52660872568 was therefore wrong, or at least unproven: here the watch was in place 2.2 to 6 seconds before the first read in all six 20-terminal
+sessions, before any window or connection, and a flag was still missing in five of them.
+
+Changed in how the flag is read, not in the rule: the app is no longer watched. While it is closed, after the memory was measured and before the second version starts, the old
+service's own memory is read through Node's debugger (service-state.mjs): each terminal's overflowed flag and the size of its two kept parts. No request goes to the service, so
+nothing is taken or cleared, and the packages are the same unchanged ones. This replaces the paragraph that begins "The overflow flag is read": overflowTail in a reply is no longer
+recorded; what the fix hands over is judged by the lines kept (1 and 2). Looking makes the service collect garbage. It happens at the same moment in main, fix and same, but
+the memory after the update isn't touched by it in main and fix, since that is another process.
+Checked beforehand on Linux with the packaged service of both builds, 20 terminals: 18 overflowed read true, one with 0.4 MB and one with 1.6 MB read false, two looks were equal, and
+the service then still gave its flag and unbroken lines.
+
+Next is a trial alone, with the packages of run 52666882720, whose commits are compared before use. Counted rounds start only after it is complete and only by a separate push.

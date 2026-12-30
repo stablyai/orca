@@ -4,7 +4,7 @@ on:
   push:
     branches: [nwparker/scratch-real-upgrade]
     paths: [lab/up/takeover.json]
-permissions: { contents: read }
+permissions: { contents: read, actions: read }
 env: { ORCA_TELEMETRY_DISABLED: '1', DO_NOT_TRACK: '1' }
 jobs:
   plan:
@@ -17,6 +17,7 @@ jobs:
         run: echo "b=$(jq -c . lab/up/takeover.json)" >> "$GITHUB_OUTPUT"
   build:
     needs: plan
+    if: ${{ !fromJSON(needs.plan.outputs.b).packages }}
     strategy: { fail-fast: false, matrix: { os: '${{ fromJSON(needs.plan.outputs.b).os }}' } }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
@@ -88,6 +89,7 @@ jobs:
           }
   trial:
     needs: [plan, build]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && contains(fromJSON('["success","skipped"]'), needs.build.result) }}
     strategy: { fail-fast: false, matrix: { job: '${{ fromJSON(needs.plan.outputs.b).trial }}' } }
     name: trial ${{ matrix.job.os }} ${{ matrix.job.rounds }}
     runs-on: ${{ matrix.job.os }}
@@ -98,11 +100,21 @@ jobs:
       - uses: actions/setup-node@v6
         with: { node-version: 24, package-manager-cache: false }
       - uses: actions/download-artifact@v7
-        with: { name: 'apps-${{ matrix.job.os }}', path: apps }
+        with:
+          {
+            name: 'apps-${{ matrix.job.os }}',
+            path: apps,
+            run-id: '${{ fromJSON(needs.plan.outputs.b).packages || github.run_id }}',
+            github-token: '${{ github.token }}'
+          }
       - name: Unpack
         shell: bash
+        env:
+          MAIN: ${{ fromJSON(needs.plan.outputs.b).main }}
+          FIX: ${{ fromJSON(needs.plan.outputs.b).fix }}
         run: |
           set -euo pipefail
+          [ "$(tr -d '\r' < apps/commits.txt)" = "main is $MAIN"$'\n'"fix is $FIX" ] || { echo 'packages of other commits'; cat apps/commits.txt; exit 1; }
           if [ "$RUNNER_OS" = Windows ]; then L=/c/lb; echo 'LAB=C:\lb' >> "$GITHUB_ENV"; echo 'OUT=C:\lb\out' >> "$GITHUB_ENV"; else L=/tmp/lb; echo "LAB=$L" >> "$GITHUB_ENV"; echo "OUT=$L/out" >> "$GITHUB_ENV"; fi
           mkdir -p $L/out $L/p $L/tool; cp apps/commits.txt $L/out/; cat apps/commits.txt
           for v in main main2 fix fix2; do
@@ -140,6 +152,7 @@ jobs:
           }
   counted:
     needs: [plan, build, trial]
+    if: ${{ !cancelled() && needs.trial.result == 'success' && fromJSON(needs.plan.outputs.b).run == 'all' }}
     strategy: { fail-fast: false, matrix: { job: '${{ fromJSON(needs.plan.outputs.b).counted }}' } }
     name: counted ${{ matrix.job.os }} ${{ matrix.job.rounds }}
     runs-on: ${{ matrix.job.os }}
@@ -150,11 +163,21 @@ jobs:
       - uses: actions/setup-node@v6
         with: { node-version: 24, package-manager-cache: false }
       - uses: actions/download-artifact@v7
-        with: { name: 'apps-${{ matrix.job.os }}', path: apps }
+        with:
+          {
+            name: 'apps-${{ matrix.job.os }}',
+            path: apps,
+            run-id: '${{ fromJSON(needs.plan.outputs.b).packages || github.run_id }}',
+            github-token: '${{ github.token }}'
+          }
       - name: Unpack
         shell: bash
+        env:
+          MAIN: ${{ fromJSON(needs.plan.outputs.b).main }}
+          FIX: ${{ fromJSON(needs.plan.outputs.b).fix }}
         run: |
           set -euo pipefail
+          [ "$(tr -d '\r' < apps/commits.txt)" = "main is $MAIN"$'\n'"fix is $FIX" ] || { echo 'packages of other commits'; cat apps/commits.txt; exit 1; }
           if [ "$RUNNER_OS" = Windows ]; then L=/c/lb; echo 'LAB=C:\lb' >> "$GITHUB_ENV"; echo 'OUT=C:\lb\out' >> "$GITHUB_ENV"; else L=/tmp/lb; echo "LAB=$L" >> "$GITHUB_ENV"; echo "OUT=$L/out" >> "$GITHUB_ENV"; fi
           mkdir -p $L/out $L/p $L/tool; cp apps/commits.txt $L/out/; cat apps/commits.txt
           for v in main main2 fix fix2; do

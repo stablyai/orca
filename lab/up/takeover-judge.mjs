@@ -13,8 +13,7 @@ const med = (a) => {
     m = s.length >> 1
   return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2
 }
-const flagged = (r) =>
-  new Set((r.takes ?? []).filter((t) => t.overflowed === 'true').map((t) => t.session)).size
+const flagged = (r) => (r.held ?? []).filter((h) => h.overflowed === true).length
 const bad = (r) =>
   r.lines.filter(
     (l) => l.missing || l.repeated || l.backward || l.last !== l.written || l.end !== l.written
@@ -24,10 +23,7 @@ const lacks = (r) =>
   r.done
     ? [
         flagged(r) !== r.size && `flag of ${r.size - flagged(r)} terminal(s)`,
-        new Set((r.takes ?? []).map((t) => t.session)).size !== r.size &&
-          'one session per terminal',
-        r.watch?.asked !== r.takes?.length && 'an answer to every read',
-        (r.takes ?? []).some((t) => t.overflowed === null) && 'a flag in every reply',
+        r.held?.length !== r.size && `one session per terminal (${r.held?.length})`,
         r.lines?.length !== r.size && 'lines of every terminal',
         r.lines?.some((l) => !(l.kept > 0) || !(l.written >= 90000)) && 'line counts',
         ...['drawnMs', 'closedBefore', 'openAfterTakeover', 'closedAfter'].map(
