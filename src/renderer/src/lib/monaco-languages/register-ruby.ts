@@ -11,6 +11,8 @@ function withQuotedRubyHeredocs(language: MonarchLanguage): MonarchLanguage {
     tokenizer: {
       ...language.tokenizer,
       heredoc: [
+        // A body line that is the closing word in quotes is still text.
+        [/^\s*['"`].*$/, text],
         [
           /^(\s*)(.+)$/,
           {
