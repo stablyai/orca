@@ -515,3 +515,61 @@ it('sends the signals of output that a full queue dropped', async () => {
 
   expect(JSON.stringify(events).split(JSON.stringify(SIGNALS).slice(1, -1))).toHaveLength(2)
 })
+
+/** A recovery image that is still being taken when the viewer gets the newer one that it asked for. */
+async function openWithNewerImageThanRecovery(queued: string) {
+  const { state, events, runtime, open, receive } = connectionWithSixBytesOfCredit()
+  state.ackTotalWindowBytes = 8 * 1024 * 1024
+  const stream = await open(1)
+  const { ingestion, output, screens } = runtime.parts
+  const print = (text: string): void => {
+    ingestion.onPtyData(stream.ptyId, text, NOW)
+    stream.outputBatcher.flush()
+  }
+  const image = (data: string, seq: number) =>
+    ({ data, cols: 80, rows: 24, seq, source: 'headless' }) as const
+  const captured = Promise.withResolvers<void>()
+  print(FULL_WINDOW)
+  vi.spyOn(screens, 'serializeAuthoritativeTerminalBuffer')
+    .mockImplementationOnce(async () => {
+      await captured.promise
+      return image('OLDER', FULL_WINDOW.length)
+    })
+    .mockResolvedValueOnce(image('NEWER', FULL_WINDOW.length + queued.length))
+    .mockImplementation(async () => image('LATEST', output.outputSequences.of(stream.ptyId)))
+  stream.ackPendingOutputOverflowed = true
+  const recovery = state.sendAckRecoverySnapshot(stream)
+  print(queued)
+  const settle = async (): Promise<string> => {
+    captured.resolve()
+    await recovery
+    for (let round = 0; round < 5; round += 1) {
+      receive(stream, TerminalStreamOpcode.Ack, { bytes: stream.ackInFlightBytes })
+      await vi.dynamicImportSettled()
+    }
+    return events.map((event) => (Array.isArray(event) ? event[1] : '')).join('')
+  }
+  return { state, stream, print, settle }
+}
+
+it('leaves no hole when output behind the image that the viewer asked for was dropped', async () => {
+  const { state, stream, print, settle } = await openWithNewerImageThanRecovery('shown')
+  for (let block = 0; block < 6; block += 1) {
+    print('y'.repeat(50_000))
+  }
+  await state.sendRequestedSnapshot(stream, {})
+
+  expect(await settle()).toContain('LATEST')
+})
+
+it('keeps the start of a clipboard write when a full queue drops what is in front of its end', async () => {
+  const start = `\x1b]52;c;${'A'.repeat(100_000)}`
+  const { state, stream, print, settle } = await openWithNewerImageThanRecovery(`\x07${start}`)
+  print('AAAA\x07')
+  await state.sendRequestedSnapshot(stream, {})
+  for (let block = 0; block < 4; block += 1) {
+    print('z'.repeat(45_000))
+  }
+
+  expect(await settle()).toContain(`${start}AAAA\x07`)
+})

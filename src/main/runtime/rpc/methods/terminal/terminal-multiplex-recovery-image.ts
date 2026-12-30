@@ -229,14 +229,17 @@ function takeEscapeBefore(
   return { ...standInOutputFrame(LEAVE_SEQUENCE + escape), replayedEscapeTail: true }
 }
 
-/** Overflow drops output that an image will show, but not what no image shows. */
+/** Overflow drops output that an image will show, but not what no image shows, nor the escape that the rest starts in. */
 export function keepStandIns(
   stream: TerminalMultiplexStream,
   dropped: readonly TerminalOutputFrameChunk[]
 ): void {
-  const standIns = dropped.filter(({ isStandIn }) => isStandIn)
-  stream.ackPendingOutput.unshift(...standIns)
-  for (const { bytes } of standIns) {
+  const last = dropped.at(-1)
+  const kept = dropped.filter(
+    (frame) => frame.isStandIn || (frame === last && frame.replayedEscapeTail)
+  )
+  stream.ackPendingOutput.unshift(...kept)
+  for (const { bytes } of kept) {
     stream.ackPendingOutputBytes += bytes.byteLength
   }
   boundStandIns(stream)
