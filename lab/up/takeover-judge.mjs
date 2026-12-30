@@ -13,6 +13,21 @@ const med = (a) => {
     m = s.length >> 1
   return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2
 }
+/** The 95% interval of the median from the sorted values alone (sign test); null below 6 values. */
+export const interval = (a) => {
+  const s = a.toSorted((x, y) => x - y),
+    n = s.length
+  let below = 0,
+    term = 0.5 ** n,
+    k = 0
+  while (below + term <= 0.025) {
+    below += term
+    k++
+    term *= (n - k + 1) / k
+  }
+  return k ? [s[k - 1], s[n - k]] : null
+}
+const LIMIT = { 1: 300, 20: 1000 }
 const flagged = (r) => (r.held ?? []).filter((h) => h.overflowed === true).length
 const bad = (r) =>
   r.lines.filter(
@@ -66,6 +81,14 @@ for (const os of [...new Set(all.map((r) => r.os))].sort()) {
         }
       }
     }
+    for (const side of ['main', 'fix']) {
+      for (const r of of(side).filter((x) => x.marks)) {
+        const { app, window, service, moved } = r.marks
+        console.log(
+          `${r.id}: app ${app}, window ${window}, new service ${service}, takeover done ${moved} (took ${moved - service}), drawn ${r.drawnMs} (${r.drawnMs - moved} later)`
+        )
+      }
+    }
     for (const k of ['drawnMs', 'closedBefore', 'closedAfter']) {
       const d = whole('fix')
         .map((x) => [x[k], whole('main').find((y) => y.round === x.round)?.[k]])
@@ -77,6 +100,12 @@ for (const os of [...new Set(all.map((r) => r.os))].sort()) {
         console.log(
           `${k}: median of fix - main per round ${med(d.map((x) => x[0] - x[1])).toFixed(1)} (${d.map((x) => (x[0] - x[1]).toFixed(0)).join(' ')}); main itself ${Math.min(...base)} to ${Math.max(...base)}`
         )
+        if (k === 'drawnMs') {
+          const i = interval(d.map((x) => x[0] - x[1]))
+          console.log(
+            `reopening, limit ${LIMIT[size]} ms: ${i ? `95% interval ${i[0]} to ${i[1]}: ${i[1] <= LIMIT[size] ? 'PASS' : i[0] > LIMIT[size] ? 'FAIL' : 'UNDECIDED'}` : 'UNDECIDED, fewer than 6 pairs'}`
+          )
+        }
       }
     }
   }

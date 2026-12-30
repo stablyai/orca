@@ -347,3 +347,20 @@ alike. That may make the takeover, and so the reopening, look faster than it is 
 machine per system, 20 terminals with and without the look: main, main without, fix without, fix. It is also the first time this script runs on a Mac.
 If in either build on any system the two reopen times differ by more than 500 ms (half the limit), the counted reopen times on every system come from sessions without the look
 and the flag from separate sessions with it. One pair can miss a shift smaller than the noise between sessions; if the noise is that large, the separate sessions are used too.
+
+Changed in the rule, before any counted session: how reopening (4) is decided. Trial values had been seen by then and are the reason: on Windows with 20 terminals the two failed
+trials gave main 14,334 and 6,957 ms, fix 6,864 and 8,487 ms. Main's own rounds already differed by more than twice the limit, and a range only grows with more rounds, so
+the old undecided clause could not have been met by measuring more. No value of runs 52672706257 and 52673623317 had been read. The limits stay 300 ms with 1 terminal and
+1,000 ms with 20. On every system and with both sizes:
+
+- For each pair the difference fix minus main is taken, and from the differences the 95% interval of their median (sign test: order statistics, at least 6 pairs).
+- Pass: the whole interval is at or below the limit. Fail: the whole interval is above it. Everything else is undecided, which is not a pass and blocks the merge.
+- At least 6 pairs on every system, also the Mac. The number is fixed before the counted run from the trials, so that an identical copy of main would pass with a chance of at
+  least 90%, and isn't raised afterwards.
+- The two sessions of a pair run on the same machine; which goes first alternates; the pairs are spread over several machines. The interval treats pairs as independent, which
+  pairs on one machine are not quite.
+- No session is left out for being slow, on either side.
+
+The undecided clause at the end of the rule now covers memory (5) only. History, lines, takeovers and memory are unchanged.
+Also reported, not judged: the parts of a reopening in ms after the start of the app: its process, its first window, the start of the new service, the takeover's end (from the
+new service's start to the app's line that it is complete), and the first terminal drawn. They come from the service's pid file and the app's unchanged log.

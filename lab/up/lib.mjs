@@ -240,6 +240,7 @@ export class Orca {
     )
     this.env = env
     this.openedAt = Date.now()
+    this.movedAt = null
     this.app = await electron.launch({
       executablePath: EXE,
       args: WIN
@@ -261,9 +262,15 @@ export class Orca {
       await startTrace(this.app)
     }
     for (const s of ['stdout', 'stderr']) {
-      this.app.process()[s]?.on('data', (d) => (this.log += d))
+      this.app.process()[s]?.on('data', (d) => {
+        this.log += d
+        if (String(d).includes('Live handover completed')) {
+          this.movedAt = Date.now()
+        }
+      })
     }
     this.page = await this.app.firstWindow({ timeout: 400000 })
+    this.windowAt = Date.now()
     this.page.setDefaultTimeout(MAC ? 60000 : 15000)
     this.main = await this.app.evaluate(() => process.pid)
     this.version = await this.app.evaluate(({ app }) => app.getVersion())
@@ -360,6 +367,7 @@ export class Orca {
         pid: p.pid,
         app: r.appVersion,
         file: r.file,
+        startedAt: r.startedAtMs,
         kind: /orca-internal-child|orca-runtime/.test(p.cmd) ? 'bun' : 'node'
       }))
   }

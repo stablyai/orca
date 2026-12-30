@@ -92,6 +92,14 @@ async function session(spec) {
     await sleep(1000)
     r.service = service(to)
     r.openAfterTakeover = mib(r.service.pid)
+    // Marks in ms after the start of the app; the takeover runs from the new service's start to the app's line that it is complete.
+    const mark = (at) => (at ? Math.round(at - o.openedAt) : null)
+    r.marks = {
+      app: mark(await o.app.evaluate(() => performance.timeOrigin)),
+      window: mark(o.windowAt),
+      service: side === 'same' ? null : mark(r.service.startedAt),
+      moved: mark(o.movedAt)
+    }
     r.moved = /Live handover completed \((\d+) session/.exec(o.log.slice(logAt))?.[1] ?? null
     if (side !== 'same') {
       need(r.service.pid !== r.old.pid && !alive(r.old.pid), 'the old service was kept')
