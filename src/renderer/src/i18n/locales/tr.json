@@ -27637,6 +27637,7 @@
       "redoDeleteKeptChanges": "Geri alma ile geri yüklendikten sonra “{{name}}” değiştiği için yineleme sırasında korundu."
     },
     "agentNotes": {
+      "customCliUnavailable": "Notlarınız düzenlenebilir kalır. Varsa yerleşik bir ajan seçin.",
       "targetSelected": "seçili",
       "targetActive": "etkin",
       "empty": "Gönderilecek not yok.",
@@ -36988,6 +36989,8 @@
     "usage": {
       "blockedUntilReset": "Sınır ({{window}}) {{duration}} içinde sıfırlanana kadar engellendi",
       "blockedUntilResetUnknown": "Sınır ({{window}}) sıfırlanana kadar engellendi",
+      "limitReached": "{{limit}} sınırına ulaşıldı · {{usage}}",
+      "modelWeekly": "{{model}} haftalık",
       "cursorModelsPool": "Cursor Modelleri"
     }
   },

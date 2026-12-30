@@ -27483,6 +27483,7 @@
       "redoDeleteKeptChanges": "Le rétablissement a conservé « {{name}} », car son contenu a changé après sa restauration par l’annulation."
     },
     "agentNotes": {
+      "customCliUnavailable": "Vos notes restent modifiables. Choisissez un agent intégré si disponible.",
       "targetSelected": "sélectionné",
       "targetActive": "actif",
       "empty": "Aucune note à envoyer.",
@@ -37651,6 +37652,8 @@
     "usage": {
       "blockedUntilReset": "Bloqué jusqu’à la réinitialisation de la limite ({{window}}) dans {{duration}}",
       "blockedUntilResetUnknown": "Bloqué jusqu’à la réinitialisation de la limite ({{window}})",
+      "limitReached": "Limite {{limit}} atteinte · {{usage}}",
+      "modelWeekly": "{{model}} hebdomadaire",
       "cursorModelsPool": "Modèles Cursor"
     }
   },

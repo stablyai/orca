@@ -26612,6 +26612,7 @@
       "redoDeleteKeptChanges": "Se conservó '{{name}}' al rehacer porque cambió después de restaurarlo al deshacer."
     },
     "agentNotes": {
+      "customCliUnavailable": "Tus notas siguen siendo editables. Elige un agente integrado si hay uno disponible.",
       "targetSelected": "seleccionado",
       "targetActive": "activo",
       "empty": "No hay notas que enviar.",
@@ -37651,6 +37652,8 @@
     "usage": {
       "blockedUntilReset": "Bloqueado hasta que el límite ({{window}}) se restablezca en {{duration}}",
       "blockedUntilResetUnknown": "Bloqueado hasta que el límite ({{window}}) se restablezca",
+      "limitReached": "Límite de {{limit}} alcanzado · {{usage}}",
+      "modelWeekly": "{{model}} semanal",
       "cursorModelsPool": "Modelos de Cursor"
     }
   },

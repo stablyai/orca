@@ -27564,6 +27564,7 @@
       "redoDeleteKeptChanges": "„{{name}}“ wurde nach dem Wiederherstellen durch Rückgängig geändert und beim Wiederholen daher beibehalten."
     },
     "agentNotes": {
+      "customCliUnavailable": "Deine Notizen bleiben bearbeitbar. Wähle, falls verfügbar, einen integrierten Agent.",
       "targetSelected": "ausgewählte",
       "targetActive": "aktive",
       "empty": "Keine Notizen zum Senden.",
@@ -36988,6 +36989,8 @@
     "usage": {
       "blockedUntilReset": "Gesperrt, bis das Limit ({{window}}) in {{duration}} zurückgesetzt wird",
       "blockedUntilResetUnknown": "Gesperrt, bis das Limit ({{window}}) zurückgesetzt wird",
+      "limitReached": "Limit {{limit}} erreicht · {{usage}}",
+      "modelWeekly": "{{model}} wöchentlich",
       "cursorModelsPool": "Cursor-Modelle"
     }
   },

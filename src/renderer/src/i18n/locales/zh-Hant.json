@@ -27563,6 +27563,7 @@
       "redoDeleteKeptChanges": "「{{name}}」在復原後已有所變更，因此重做時已保留。"
     },
     "agentNotes": {
+      "customCliUnavailable": "筆記仍可編輯。如可用，請選擇內建代理程式。",
       "targetSelected": "所選的",
       "targetActive": "作用中的",
       "empty": "沒有要傳送的備註。",
@@ -37106,6 +37107,8 @@
     "usage": {
       "blockedUntilReset": "已封鎖，{{window}} 限額將在 {{duration}} 後重設",
       "blockedUntilResetUnknown": "已封鎖，直到 {{window}} 限額重設",
+      "limitReached": "已達到 {{limit}} 上限 · {{usage}}",
+      "modelWeekly": "{{model}} 每週",
       "cursorModelsPool": "Cursor 模型"
     }
   },
