@@ -1,3 +1,4 @@
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import { PrioritySemaphore } from '#shared/concurrency/priority-semaphore'
 import { isPerAccountManagedCodexHome } from '#shared/ai-vault/resume/ai-vault-resume-preparation'
 import { lstatIfPresent, sameFile } from '../bridges/codex-legacy-session-copy-name-ops'
@@ -42,6 +43,7 @@ import {
   assertCodexAutomaticResumeOwnerEligible,
   assertCrossHomeSharingAllowed,
   isCodexHostHomeBlocked,
+  resolveCodexHostHomeOwner,
   resolveEligibleSelectedCodexTarget,
   type CodexResumeBlockedSelectionInput
 } from './codex-resume-account-eligibility'
@@ -230,7 +232,11 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
       const repair = previous.then(async () => {
         const release = await accountFileSlots.acquire(0)
         try {
-          const account = await lstatIfPresent(candidate).catch(() => null)
+          const current = deps.getSettings()
+          if (!current || resolveCodexHostHomeOwner(home, systemHomePath, current) !== id) {
+            throw new Error(CODEX_RESUME_AUTH_UNAVAILABLE_MESSAGE)
+          }
+          const account = await lstatIfPresent(candidate)
           return account?.isFile() && sameFile(account, system) ? candidate : path
         } finally {
           release()
@@ -243,7 +249,10 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
       }
       const tail = repair.then(clear, clear)
       accountFileChecks.set(id, tail)
-      return repair
+      // Bound the launch only. The file check keeps its slot and queue position until it settles.
+      return waitForPromiseWithSignal(repair, AbortSignal.timeout(1000)).catch((cause) => {
+        throw new Error(CODEX_RESUME_AUTH_UNAVAILABLE_MESSAGE, { cause })
+      })
     }
     await settleLegacySessionCopyBeforeResume(transcriptPath, resolveOrcaManagedCodexHomePath())
     const observations = () => deps.getRateLimits?.()?.cachedAccountUsage('codex', true)
