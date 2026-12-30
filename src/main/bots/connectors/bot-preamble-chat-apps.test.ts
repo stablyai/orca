@@ -4,7 +4,7 @@ import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { botRulesBlock, botRulesSections, botSessionPreamble } from '../turns/bot-preamble'
 
 const SLACK_IDENTITY_LINE =
-  "- `orca slack` is always you, the bot (`find [--search '<words>' --workspace <name>]|read|post|react|edit`; correct a post with `slack edit <ref>`, never a second post; ask your owner if a place or workspace is ambiguous)."
+  "- Slack: `orca slack` (`find [--search '<words>' --workspace <name>]|read|post|react|edit`; correct a post with `slack edit <ref>`, never a second post; ask your owner if a place or workspace is ambiguous)."
 
 describe('per-bot chat app rules outside the shared preamble cache', () => {
   it('never leaks one bot’s connected chat apps through the shared rules cache', async () => {
@@ -39,11 +39,11 @@ describe('per-bot chat app rules outside the shared preamble cache', () => {
     )
 
     expect(slackPreamble).toContain(SLACK_IDENTITY_LINE)
-    expect(plainPreamble).not.toContain('`orca slack` is always you, the bot')
+    expect(plainPreamble).not.toContain('- Slack: `orca slack`')
     expect(plainPreamble).not.toContain('--leave-thread')
     expect(botRulesBlock('claude')).toBe(botRulesSections('claude').block)
     expect(botRulesBlock('claude', null, ['slack'])).toBe(botRulesSections('claude').block)
-    expect(botRulesBlock('claude', null, [])).not.toContain('`orca slack` is always you, the bot')
+    expect(botRulesBlock('claude', null, [])).not.toContain('- Slack: `orca slack`')
   })
 
   it('tells an assistant how questions reach Slack and its other chats, when it has both', () => {

@@ -54,7 +54,7 @@ export function buildNonSlackChatAppLines(
       lines.push(
         readOnly
           ? `- ${app.label}: ${verbList} (\`${cli} ${app.command} --help\`).`
-          : `- ${app.label}, as yourself: ${verbList} (\`${cli} ${app.command} --help\`; never ${source === 'teams' ? 'post with it' : 'use it'} in the waking thread — use \`${cli} bot reply\`).`
+          : `- ${app.label}: ${verbList} (\`${cli} ${app.command} --help\`; never ${source === 'teams' ? 'post with it' : 'use it'} in the waking thread — use \`${cli} bot reply\`).`
       )
     } else if (app.ownerOnly) {
       availableCount += 1
