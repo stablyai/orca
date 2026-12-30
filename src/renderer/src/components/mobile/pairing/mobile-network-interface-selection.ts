@@ -2,8 +2,8 @@ import {
   isVirtualBridgeInterface,
   selectAutoAdvertisedPairingAddress,
   type PairingNetworkInterface
-} from '../../../../../shared/remote-runtime/pairing/pairing-address-auto-selection'
-import type { PairingInterfaceChoice } from '../../../../../shared/remote-runtime/pairing/pairing-interface-settings'
+} from '#shared/remote-runtime/pairing/pairing-address-auto-selection'
+import type { PairingInterfaceChoice } from '#shared/remote-runtime/pairing/pairing-interface-settings'
 
 export function readSavedPairingInterface(saved: unknown): PairingInterfaceChoice | null {
   if (typeof saved !== 'object' || saved === null || !('name' in saved) || !('address' in saved)) {

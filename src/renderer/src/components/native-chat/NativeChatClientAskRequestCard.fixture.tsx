@@ -1,5 +1,5 @@
 import { defineFixture } from '../../component-fixtures/component-fixture'
-import type { BotRequestCard } from '../../../../shared/bots/requests/bot-request-card'
+import type { BotRequestCard } from '#shared/bots/requests/bot-request-card'
 import { NativeChatBotRequestCard } from './NativeChatBotRequestCard'
 import { NativeChatVisualOwnerContext } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
 import {

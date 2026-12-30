@@ -20,9 +20,9 @@ import {
   senderChatReceivingHosts,
   type PairedServerAskEntry
 } from './sender-chat-paired-server-asks'
-import type { AgentJournalItemBody } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { Bot } from '../../../../../shared/bot-types'
-import type { PairedServerAskCard } from '../../../../../shared/rpc-contract/paired-server-asks-params'
+import type { AgentJournalItemBody } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { Bot } from '#shared/bot-types'
+import type { PairedServerAskCard } from '#shared/rpc-contract/paired-server-asks-params'
 
 type Decision = PairedServerAskDecision
 const DECISIONS: readonly string[] = ['allow', 'not_now', 'once', 'always', 'deny']

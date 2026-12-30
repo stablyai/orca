@@ -1,4 +1,4 @@
-import type { Bot } from '../../../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import {
   createConnectorSetupMount,
   type SetupBrowserHandoff

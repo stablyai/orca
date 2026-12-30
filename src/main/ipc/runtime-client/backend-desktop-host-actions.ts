@@ -302,8 +302,7 @@ export async function handleDesktopHostAction(
     openAccountSignInLink(parsed.provider, parsed.signInLink)
     return null
   }
-  await applySavedProxySettings(parsed)
-  return null
+  return applySavedProxySettings(parsed)
 }
 
 /** Routes backend `runtime-ipc.host` `op: 'send'` pushes to main-owned windows. */
