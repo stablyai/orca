@@ -18,7 +18,8 @@ import type { BackendRuntimeControlClient } from './backend-runtime-forwarding'
 
 export function windowTableRowOf(
   entry: AppWindowEntry | null,
-  isLoading?: (windowId: number) => boolean
+  isLoading?: (windowId: number) => boolean,
+  shown?: boolean
 ): BackendWindowTableRow | undefined {
   if (!entry || !isFullAppWindowKind(entry.kind)) {
     return undefined
@@ -30,6 +31,7 @@ export function windowTableRowOf(
     rendererId: entry.webContentsId,
     windowId,
     crashed: isAppWindowRendererCrashed(entry),
+    visible: shown && isMainWindowVisible(entry.window),
     focused: typeof entry.window.isFocused === 'function' ? entry.window.isFocused() : false,
     loading: isLoading?.(windowId) ?? false
   }
@@ -74,7 +76,7 @@ function serializeVisibilityState(state: BackendWindowVisibilityState): string {
   const rows = state.windows
     .map(
       (r) =>
-        `${r.windowKey}\0${r.kind}\0${r.rendererId}\0${r.windowId}\0${+r.crashed}\0${+r.focused}\0${+r.loading}`
+        `${r.windowKey}\0${r.kind}\0${r.rendererId}\0${r.windowId}\0${+r.crashed}\0${+r.focused}\0${Number(r.visible)}\0${+r.loading}`
     )
     .join('|')
   const labels = [
@@ -100,9 +102,8 @@ export function installBackendWorktreeVisibility(
       return
     }
     const allFull = fullAppWindows()
-    const liveWindows = allFull.filter((e) => !isAppWindowRendererCrashed(e))
     const rows = allFull
-      .map((entry) => windowTableRowOf(entry, isLoading))
+      .map((entry) => windowTableRowOf(entry, isLoading, shown.has(entry.window)))
       .filter((row): row is BackendWindowTableRow => row !== undefined)
       .sort((a, b) => a.windowKey.localeCompare(b.windowKey))
     let battery = false
@@ -110,8 +111,8 @@ export function installBackendWorktreeVisibility(
       battery = powerMonitor.isOnBatteryPower()
     } catch {}
     const state: BackendWindowVisibilityState = {
-      live: liveWindows.length > 0,
-      visible: liveWindows.some(({ window }) => shown.has(window) && isMainWindowVisible(window)),
+      live: rows.some((row) => !row.crashed),
+      visible: rows.some((row) => !row.crashed && row.visible),
       focused: focusedEvent || rows.some((row) => row.focused),
       battery,
       ...(reconnected ? { reconnected: true } : {}),

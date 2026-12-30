@@ -1,4 +1,7 @@
-import { ACCOUNT_SIGN_IN_HOST_COPY as COPY } from '../../../../src/shared/host-copy/account-sign-in-host-copy'
+import {
+  ACCOUNT_SIGN_IN_HOST_COPY as COPY,
+  CODEX_PINNED_PROVIDER_MESSAGE
+} from '../../../../src/shared/host-copy/account-sign-in-host-copy'
 import type { Translate } from '../../i18n/mobile-i18n'
 
 /** A failed Claude or Codex sign-in's code in the phone's language; null for any other code or a
@@ -23,7 +26,7 @@ export function accountSignInHostCopyText(
       return t('hostCopy.codexLoginWithoutEmail', COPY.codexLoginWithoutEmail)
     case 'codexCustomProviderPinned':
       return typeof params?.provider === 'string'
-        ? t('hostCopy.codexCustomProviderPinned', COPY.codexCustomProviderPinned, {
+        ? t('hostCopy.codexCustomProviderPinned', CODEX_PINNED_PROVIDER_MESSAGE, {
             provider: params.provider
           })
         : null

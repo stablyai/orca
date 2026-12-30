@@ -1,4 +1,4 @@
-import { createMarkdownFenceTracker } from '../../../../../../shared/markdown/markdown-fence-scanner'
+import { createMarkdownFenceTracker } from '#shared/markdown/markdown-fence-scanner'
 
 const DELIMITER_ROW =
   /^(?=[^\n]*[:|]) {0,3}(?:\|[ \t]*)?:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*(?:\|[ \t]*)?$/

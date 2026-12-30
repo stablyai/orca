@@ -1,4 +1,4 @@
-import type { TerminalPaneLayoutNode } from '../../../../../shared/workspace-layout/terminal-tab-types'
+import type { TerminalPaneLayoutNode } from '#shared/workspace-layout/terminal-tab-types'
 import type { ManagedPaneInternal } from '../pane-manager-types'
 import { findPaneChildren } from './pane-tree-equalization'
 

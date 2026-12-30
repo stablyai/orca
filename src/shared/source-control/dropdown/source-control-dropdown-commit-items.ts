@@ -34,7 +34,7 @@ export type CommitDropdownCopy = {
   statusNoBranch: string
 }
 
-export function englishCommitDisabledStatus(reason: CommitDisabledReason): string {
+function englishCommitDisabledStatus(reason: CommitDisabledReason): string {
   switch (reason) {
     case 'Resolve conflicts before committing':
       return 'Conflicts'
@@ -45,7 +45,7 @@ export function englishCommitDisabledStatus(reason: CommitDisabledReason): strin
   }
 }
 
-export const ENGLISH_COMMIT_DROPDOWN_COPY: CommitDropdownCopy = {
+const ENGLISH_COMMIT_DROPDOWN_COPY: CommitDropdownCopy = {
   commit: 'Commit',
   commitStagedChanges: 'Commit staged changes',
   commitPush: 'Commit & Push',
@@ -70,7 +70,7 @@ export const ENGLISH_COMMIT_DROPDOWN_COPY: CommitDropdownCopy = {
   statusNoBranch: 'No branch'
 }
 
-export type CommitDropdownItems = {
+type CommitDropdownItems = {
   commit: DropdownItem
   commitPush: DropdownItem
   commitSync: DropdownItem
