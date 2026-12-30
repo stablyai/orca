@@ -244,14 +244,15 @@ describe("a bot's Permissions pick applies to its existing Home chat", () => {
     const missingCopy = 'bot-group-member-deleted-copy'
     const unseenTight = 'bot-group-member-unseen-tight'
     const unseenDefault = 'bot-group-member-unseen-default'
-    const seat = (permissionMode: string) => ({
+    const seat = (permissionMode: string, agentCopy?: string) => ({
       provider: 'claude',
+      agentCopy,
       permissionMode,
       lease: { runtimeFence: null }
     })
     const records = new Map([
       [follow, seat('ask')],
-      [missingCopy, { ...seat('ask'), agentCopy: 'claude.gone' }],
+      [missingCopy, seat('ask', 'claude.gone')],
       [unseenTight, seat('ask')],
       [unseenDefault, seat('auto')]
     ])
