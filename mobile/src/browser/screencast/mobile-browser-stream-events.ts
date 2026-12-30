@@ -83,6 +83,7 @@ export function handleBrowserScreencastEvent(args: HandleScreencastEventArgs): v
   } else if (event.type === 'dialog') {
     // A page held by its dialog paints nothing, so a missing picture says nothing about the display.
     clearStartupTimer()
+    setStreamStopped(null)
     const dialogType = event.dialogType ?? 'alert'
     const message = event.message ?? translate('browser.stream.dialogTitle', 'Browser dialog')
     const nextOccurrence = (lastDialogOccurrence += 1)

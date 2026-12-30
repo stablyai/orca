@@ -78,6 +78,9 @@ export function recoverActiveTerminalAfterForeground({
 }: TerminalForegroundRecoveryOptions): TerminalForegroundRecoveryOutcome {
   // A blanked WebView needs a snapshot: a resume would only append to it.
   terminalResume.forget()
+  for (const mountedHandle of terminalRefs.current.keys()) {
+    terminalResume.documentReloaded(mountedHandle)
+  }
   if (connStateRef.current !== 'connected') {
     return 'deferred'
   }
@@ -98,12 +101,10 @@ export function recoverActiveTerminalAfterForeground({
   // Opacity-hidden WebViews can also lose iOS backing stores; their next activation must accept replay.
   for (const initializedHandle of initializedMountedHandles) {
     initializedHandlesRef.current.delete(initializedHandle)
-    terminalResume.documentEmptied(initializedHandle)
   }
 
   for (const handle of recovering) {
     unsubscribeTerminal(handle)
-    terminalResume.documentEmptied(handle)
     schedule(() => {
       if (connStateRef.current !== 'connected') {
         return
