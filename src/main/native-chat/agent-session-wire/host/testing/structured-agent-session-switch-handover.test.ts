@@ -10,6 +10,7 @@ import {
   replacementOpenCodeHome,
   stopOpenCodeChats
 } from '../../../../opencode/accounts/opencode-account-removal'
+import { StructuredAgentSessionAdapterRouter } from '../../providers/structured-agent-session-adapter-router'
 import { structuredAgentsDeclaringNothing } from '../../providers/testing/structured-agent-session-adapter-router.test-fixture'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION } from '../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
@@ -432,6 +433,18 @@ describe('OpenCode account removal', () => {
     }
     return { current, remove, accounts }
   }
+
+  it('keeps the login requirements when a running chat has no live options route', async () => {
+    const { current, remove } = await openChat()
+    await current.workingSend()
+    const router = new StructuredAgentSessionAdapterRouter(current.host.deps.agents, async () => {})
+    current.host.deps.adapter.readOptions = router.readOptions
+    await remove()
+    expect(current.store.getRecord(SESSION)).toMatchObject({
+      lease: { claimStatus: 'released', ownerProcess: null },
+      accountHome: { locator: { requiredIntegrations: ['fake', 'other'] } }
+    })
+  })
 
   it('keeps a worker on the default model when its next task moves to a compatible login', async () => {
     const { current, remove, accounts } = await openChat('fake/m')
