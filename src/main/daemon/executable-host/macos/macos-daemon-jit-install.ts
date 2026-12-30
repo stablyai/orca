@@ -54,6 +54,9 @@ async function readSignedInfo(bundle: string, signal: AbortSignal): Promise<unkn
   if (result.timedOut) {
     throw new MacCheckTimeoutError('plutil timed out')
   }
+  if (result.code === null) {
+    throw new Error('plutil was stopped')
+  }
   return result.code === 0 ? JSON.parse(result.stdout) : null
 }
 

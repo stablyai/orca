@@ -25,6 +25,7 @@ import {
   countUnfinishedDaemonJitCheck,
   findReadyDaemonJitRuntime,
   forgetKeptDaemonJit,
+  hasUnfinishedDaemonJitCheck,
   installDaemonJitVersion,
   prepareDaemonJitFallback,
   removeUnusedDaemonJitRuntimes
@@ -36,6 +37,8 @@ const QUIET_JITTER_MS = 45_000
 const MINUTE_MS = 60_000
 /** The file appears some minutes after its release does. Past the last wait, the next app start tries again. */
 export const DAEMON_JIT_RETRY_DELAYS_MS = [10, 30, 90, 240].map((minutes) => minutes * MINUTE_MS)
+/** A slow Mac's check may take minutes, so a repeated one stays clear of the user's start. */
+const REPEATED_CHECK_DELAY_MS = 10 * MINUTE_MS
 /** These would fail the same way after every download of the version. */
 const PERMANENT_FAILURES: ReadonlySet<string> = new Set(['self_check_failed', 'signature_invalid'])
 
@@ -65,6 +68,7 @@ export function startDaemonJitDelivery(): void {
   const failures = new Map<string, number>()
   /** Their check ran out of time; one check per app start is enough. */
   const waitingForNextStart = new Set<string>()
+  const repeatedChecksDue = new Set<string>()
   const retries = new Map<string, ReturnType<typeof setTimeout>>()
   let nextVersion: string | null = null
   let timer: ReturnType<typeof setTimeout> | null = null
@@ -80,12 +84,18 @@ export function startDaemonJitDelivery(): void {
     const failed = failures.get(version) ?? 0
     failures.set(version, failed + 1)
     const delay = DAEMON_JIT_RETRY_DELAYS_MS[failed]
-    if (delay === undefined || stop.signal.aborted) {
+    if (delay !== undefined) {
+      installIn(delay, version)
+    }
+  }
+
+  const installIn = (delay: number, version: string): void => {
+    if (stop.signal.aborted) {
       return
     }
     const retry = setTimeout(() => {
       retries.delete(version)
-      void installOnce(version)
+      void installOnce(version).then(prepareFallback)
     }, delay)
     unrefTimer(retry)
     retries.set(version, retry)
@@ -97,6 +107,14 @@ export function startDaemonJitDelivery(): void {
       (await findReadyDaemonJitRuntime(userDataPath, version)) ||
       (await hasBunAotDisabledAfterFailureMarker(userDataPath, version, helper))
     ) {
+      return
+    }
+    if (
+      !repeatedChecksDue.has(version) &&
+      (await hasUnfinishedDaemonJitCheck(userDataPath, version))
+    ) {
+      repeatedChecksDue.add(version)
+      installIn(REPEATED_CHECK_DELAY_MS, version)
       return
     }
     const startedAt = Date.now()

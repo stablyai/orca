@@ -67,6 +67,11 @@ export const countUnfinishedDaemonJitCheck = (
   version: string
 ): Promise<number> => countUnfinishedCheck(keptDaemonJit(userDataPath, version))
 
+export const hasUnfinishedDaemonJitCheck = (
+  userDataPath: string,
+  version: string
+): Promise<boolean> => isPresent(keptDaemonJit(userDataPath, version).checksPath)
+
 export const forgetKeptDaemonJit = (userDataPath: string, version: string): Promise<void> =>
   forgetKeptDownload(keptDaemonJit(userDataPath, version))
 
