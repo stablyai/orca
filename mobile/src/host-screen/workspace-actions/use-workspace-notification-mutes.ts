@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { translate } from '../../i18n/mobile-i18n'
 import type { ConnectionState } from '../../transport/connection/connection-state'
 import { isMobileMethodUnavailableError } from '../../transport/rpc/mobile-method-unavailable'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
@@ -24,8 +25,9 @@ export function useWorkspaceNotificationMutes(args: {
   connState: ConnectionState
   /** Read each time a row menu opens, for the label. */
   menuOpen: boolean
+  onFailed: (message: string) => void
 }) {
-  const { client, connState, menuOpen } = args
+  const { client, connState, menuOpen, onFailed } = args
   // Kept with the client it was read from, so another host's map is never shown.
   const [read, setRead] = useState<{ client: RpcClient; mutes: Mutes | null } | null>(null)
   const mutes = read && read.client === client ? read.mutes : null
@@ -54,6 +56,13 @@ export function useWorkspaceNotificationMutes(args: {
       if (!client) {
         return
       }
+      const refused = () =>
+        onFailed(
+          translate(
+            'hostScreen.viewSettings.desktopRejected',
+            'The desktop did not take that change.'
+          )
+        )
       // Prefer the host's atomic per-worktree mute RPC so concurrent toggles on desktop are never overwritten.
       queueRef.current = queueRef.current
         .then(async () => {
@@ -73,10 +82,12 @@ export function useWorkspaceNotificationMutes(args: {
             atomicReply.ok ||
             !isMobileMethodUnavailableError(atomicReply.error.code, atomicReply.error.message)
           ) {
+            refused()
             return
           }
           const fresh = await readMutes(client)
           if (!fresh) {
+            refused()
             return
           }
           // As desktop: only a mute is kept; unmuting drops the key.
@@ -91,11 +102,17 @@ export function useWorkspaceNotificationMutes(args: {
           })
           if (workspaceNotificationMutesWrite.interpret(reply).accepted) {
             setRead({ client, mutes: next })
+          } else {
+            refused()
           }
         })
-        .catch(() => {})
+        .catch(() =>
+          onFailed(
+            translate('common.loadError.unreachable', "Couldn't reach the desktop. Try again.")
+          )
+        )
     },
-    [client]
+    [client, onFailed]
   )
 
   return { mutes, setMuted }
