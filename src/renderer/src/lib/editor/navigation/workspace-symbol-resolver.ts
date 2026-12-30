@@ -43,14 +43,14 @@ export type WorkspaceSymbolSearchHost = {
 export type SearchWorkspaceSymbolsRequest = {
   worktreePath: string
   query: string
-  /** Applies to each search, so the final hits always include the first ones. */
+  /** Applies to each search, separately to object functions, so the final hits always include the first ones. */
   maxResults?: number
   signal?: AbortSignal
   /** Receives the hits found so far when a slower search for more declarations follows. */
   onFirstHits?: (hits: WorkspaceSymbolHit[]) => void
 }
 
-type ScoredSymbolHit = WorkspaceSymbolHit & { score: number }
+type ScoredSymbolHit = WorkspaceSymbolHit & { score: number; isObjectFunction: boolean }
 
 const ALL_CODE_EXTENSIONS_PATTERN = `*{${Array.from(
   new Set(GRAMMAR_SPECS.flatMap((spec) => spec.extensions))
@@ -58,11 +58,15 @@ const ALL_CODE_EXTENSIONS_PATTERN = `*{${Array.from(
 
 const MAX_RIPGREP_RESULTS = 160
 const MAX_CANDIDATE_FILES = 16
+const MAX_AMBIGUOUS_FILES = MAX_CANDIDATE_FILES / 2
 const READ_CONCURRENCY = 6
 const DEFAULT_MAX_RESULTS = 50
 const DECLARATION_LINE_HINT = new RegExp(
   `\\b(?:${DECLARATION_KEYWORDS}|impl)\\b|\\w+\\s*\\([^)\\n]{0,160}\\)\\s*\\{`
 )
+const FUNCTION_VALUE = '(?::.{0,160}?)?=\\s*(?:async\\b|function\\b|class\\b|[(<]|[\\w$]+\\s*=>)'
+const OBJECT_START = '^(?:export\\s+)?(?:(?:const|let)\\s+[^;=\\n]{1,160}=|default)\\s*\\{\\s*'
+const ONLY_OBJECT_START = new RegExp(`${OBJECT_START}$`)
 const TEST_FILE_PENALTY =
   /(?:^|\/)(?:__tests__|__mocks__|tests?|specs?|fixtures?|mocks?)\/|\.(?:test|spec)\.[^/]+$/i
 
@@ -146,7 +150,10 @@ export async function searchWorkspaceSymbols(
   }
   const goFiles = mentions.files.filter((file) => file.relativePath.endsWith('.go'))
   const unreadGo = goFiles.filter((file) => !parsedFiles.has(file.filePath))
-  if (!capped && (unreadGo.length === 0 || firstHits.some((hit) => hit.name === query))) {
+  // An object function in another file does not replace a Go declaration.
+  const isExactDeclaration = (hit: ScoredSymbolHit): boolean =>
+    hit.name === query && !hit.isObjectFunction
+  if (!capped && (unreadGo.length === 0 || firstHits.some(isExactDeclaration))) {
     return firstHits
   }
   if (firstHits.length > 0) {
@@ -191,29 +198,39 @@ export async function searchWorkspaceSymbols(
   const declarationPattern = isRuntimeFileSearchTextWithinLimit(fastPattern + assignments)
     ? fastPattern
     : buildDeclarationPattern(anyCaseName)
-  const declarations = await searchDeclarations(declarationPattern + assignments)
-  let declarationFiles = declarations?.files ?? []
-  // Assignments like `logger = getLogger()` can fill this cap too and hide keyword declarations.
-  if (
-    canBePythonName &&
-    declarations &&
-    declarations.totalMatches >= MAX_DECLARATION_RESULTS &&
-    !request.signal?.aborted
-  ) {
-    const keywordFiles = (await searchDeclarations(declarationPattern))?.files ?? []
-    const keywordPaths = new Set(keywordFiles.map((file) => file.filePath))
-    declarationFiles = [
-      ...keywordFiles,
-      ...declarationFiles.filter((file) => !keywordPaths.has(file.filePath))
-    ]
+  const withAssignments = declarationPattern + assignments
+  const withProperties = `${withAssignments}|${buildObjectFunctionPattern(anyCaseName)}`
+  // If callbacks or Python assignments fill the cap, retry with the more specific patterns.
+  const patterns = new Set([withProperties, withAssignments, declarationPattern])
+  const declarationFiles = new Map<string, SearchFileResult>()
+  for (const pattern of patterns) {
+    if (!isRuntimeFileSearchTextWithinLimit(pattern)) {
+      continue
+    }
+    const result = await searchDeclarations(pattern)
+    if (!result || request.signal?.aborted) {
+      break
+    }
+    for (const file of result.files) {
+      declarationFiles.set(file.filePath, file)
+    }
+    if (result.totalMatches < MAX_DECLARATION_RESULTS) {
+      break
+    }
   }
-  const laterHits = await findSymbolsInFiles(declarationFiles, query, parsedFiles, request, host)
+  const laterHits = await findSymbolsInFiles(
+    [...declarationFiles.values()],
+    query,
+    parsedFiles,
+    request,
+    host
+  )
   const hits = [...firstHits, ...laterHits]
   if (
     !request.signal?.aborted &&
     /^[_\p{L}][_\p{L}\p{Nd}]*$/u.test(query) &&
     goFiles.length > 0 &&
-    !hits.some((hit) => hit.name === query)
+    !hits.some(isExactDeclaration)
   ) {
     const groups = await searchDeclarations(buildGoGroupEntryPattern(anyCaseName), '*.go')
     hits.push(...(await findSymbolsInFiles(groups?.files ?? [], query, parsedFiles, request, host)))
@@ -222,7 +239,27 @@ export async function searchWorkspaceSymbols(
 }
 
 function compareHits(a: ScoredSymbolHit, b: ScoredSymbolHit): number {
-  return b.score - a.score || a.relativePath.localeCompare(b.relativePath) || a.line - b.line
+  return (
+    b.score - a.score ||
+    Number(a.isObjectFunction) - Number(b.isObjectFunction) ||
+    a.relativePath.localeCompare(b.relativePath) ||
+    a.line - b.line
+  )
+}
+
+function buildObjectFunctionPattern(name: string): string {
+  const arrow = '(?:[\\w$]+\\s*=>|[(<][^;\\n]{0,160}(?:=>|[(,]\\s*$)|(?:\\(\\s*)?$)'
+  const property = `\\s*:\\s*(?:async\\s*)?(?:function[\\s*(]|${arrow})`
+  const method = '\\s*\\([^)\\n]{0,160}\\)\\s*\\{'
+  // The first capture can also match an options callback. The second starts on the declaration line.
+  return `(?:^|,)\\s*(${name})${property}|${OBJECT_START}(${name})(?:${property}|${method})`
+}
+
+/** For ranking only: writes and calls that look the same would fill the declaration search. */
+function buildMemberRankingPattern(name: string): string {
+  const classFunction = `^\\s+(${name})\\??\\s*(?:${FUNCTION_VALUE}|\\(\\s*$)`
+  const destructuredExport = `^export\\s+(?:const|let|var)\\s*[{[](?:[^=\\n]{0,160}?[^\\w$=])?(${name})(?![\\w$])`
+  return `${buildObjectFunctionPattern(name)}|${classFunction}|${destructuredExport}`
 }
 
 function buildPythonAssignmentPattern(name: string): string {
@@ -237,9 +274,8 @@ function buildIndentedVariablePattern(name: string, family: LanguageFamilyId): s
   if (family !== 'ecmascript') {
     return null
   }
-  const functionValue = '(?::.{0,160}?)?=\\s*(?:async\\b|function\\b|class\\b|[(<]|[\\w$]+\\s*=>)'
   // Ambient variables have a type and no value, but a `let` like that is mostly a local.
-  return `^\\s*(?:(?:const|let|var)\\s+(${name})\\s*${functionValue}|(?:const|var)\\s+(${name})\\s*:(?:[^=\\n]|=>)*$)`
+  return `^\\s*(?:(?:const|let|var)\\s+(${name})\\s*${FUNCTION_VALUE}|(?:const|var)\\s+(${name})\\s*:(?:[^=\\n]|=>)*$)`
 }
 
 /** Parses the best-ranked files not in `parsedFiles`, adds them to it, and returns their best hits. */
@@ -253,6 +289,11 @@ async function findSymbolsInFiles(
   const escapedQuery = escapeRegex(query)
   const name = `[\\w$]*${escapedQuery}[\\w$]*`
   const canMatchPythonAssignment = /^\p{XID_Continue}+$/u.test(query)
+  const memberPattern = new RegExp(buildMemberRankingPattern(name), 'i')
+  const commonJsFunction = new RegExp(
+    `^\\s*(?:module\\.)?exports\\.(${name})\\s*(?:${FUNCTION_VALUE}|=\\s*$)`,
+    'i'
+  )
   const patterns = new Map<LanguageFamilyId, RegExp>()
   const getPattern = (family: LanguageFamilyId): RegExp => {
     let pattern = patterns.get(family)
@@ -272,7 +313,7 @@ async function findSymbolsInFiles(
     return pattern
   }
 
-  const rankedFiles = files
+  const candidates = files
     .filter((file) => !parsedFiles.has(file.filePath))
     .map((file) => {
       // Why: on POSIX a backslash is a file-name character, so only Windows roots split on it.
@@ -281,9 +322,27 @@ async function findSymbolsInFiles(
       if (!grammar) {
         return null
       }
+      const inTestFile = isTestFile(normalizedRel, grammar.family)
       let fileScore = 0
+      let ambiguousScore = 0
       for (const m of file.matches) {
-        const declaration = getPattern(grammar.family).exec(m.lineContent)
+        const member = grammar.family === 'ecmascript' && memberPattern.exec(m.lineContent)
+        if (member) {
+          const [, callback, objectMember, classFunction, exported] = member
+          const declaredName = objectMember ?? exported
+          const matchScore = scoreWorkspaceSymbolMatch(
+            declaredName ?? callback ?? classFunction,
+            query
+          )
+          // Object functions in test files are mostly mocks, so they rank below lines that match no pattern.
+          const isLikelyMock = inTestFile && Boolean(callback ?? objectMember)
+          // Rank the rest below named declarations. Those that start a declaration beat calls in const initializers.
+          const divisor = declaredName ? 10 : 20
+          ambiguousScore = Math.max(ambiguousScore, matchScore / (isLikelyMock ? 45 : divisor))
+        }
+        const declaration =
+          getPattern(grammar.family).exec(m.lineContent) ??
+          (grammar.id === 'javascript' && commonJsFunction.exec(m.lineContent))
         if (declaration) {
           const declaredName = declaration.slice(1).find(Boolean) ?? ''
           const matchScore = scoreWorkspaceSymbolMatch(declaredName, query)
@@ -295,13 +354,34 @@ async function findSymbolsInFiles(
           fileScore = Math.max(fileScore, 20)
         }
       }
-      if (isTestFile(normalizedRel, grammar.family)) {
+      if (inTestFile) {
         fileScore -= 25
+        ambiguousScore -= 25
       }
-      return { filePath: file.filePath, relativePath: normalizedRel, grammar, fileScore }
+      return {
+        filePath: file.filePath,
+        relativePath: normalizedRel,
+        grammar,
+        fileScore,
+        ambiguousScore
+      }
     })
     .filter((item): item is NonNullable<typeof item> => item !== null)
-    .sort((a, b) => b.fileScore - a.fileScore || (a.relativePath < b.relativePath ? -1 : 1))
+
+  const compareFiles = (a: (typeof candidates)[number], b: (typeof candidates)[number]): number =>
+    b.fileScore - a.fileScore || (a.relativePath < b.relativePath ? -1 : 1)
+  // Options callbacks look like object functions, so they must leave parse slots for other files.
+  const ambiguousFiles = candidates
+    .filter((file) => file.ambiguousScore > file.fileScore)
+    .map((file) => ({ ...file, fileScore: file.ambiguousScore }))
+    .sort(compareFiles)
+    .slice(0, MAX_AMBIGUOUS_FILES)
+  const ambiguousPaths = new Set(ambiguousFiles.map((file) => file.filePath))
+  const rankedFiles = [
+    ...ambiguousFiles,
+    ...candidates.filter((file) => !ambiguousPaths.has(file.filePath))
+  ]
+    .sort(compareFiles)
     .slice(0, MAX_CANDIDATE_FILES)
 
   const perFileHits = await mapWithBoundedConcurrency(
@@ -333,6 +413,13 @@ async function findSymbolsInFiles(
         if (matchScore <= 0) {
           continue
         }
+        const lineContent = readLine(sym.line)
+        // An object function starts at its name, unlike `exports.name = () => {}`.
+        const isObjectFunction =
+          candidate.grammar.family === 'ecmascript' &&
+          (sym.kind === 'method'
+            ? ONLY_OBJECT_START.test(lineContent.slice(0, sym.column - 1))
+            : sym.kind === 'function' && sym.outlineOnly && sym.rangeStartColumn === sym.column)
         matched.push({
           name: sym.name,
           kind: sym.kind,
@@ -341,16 +428,22 @@ async function findSymbolsInFiles(
           line: sym.line,
           column: sym.column,
           endColumn: sym.endColumn,
-          lineContent: readLine(sym.line),
-          score: matchScore + testPenalty
+          lineContent,
+          score: matchScore + testPenalty,
+          isObjectFunction
         })
       }
       return matched
     }
   )
 
-  return perFileHits
-    .flat()
+  const hits = perFileHits.flat().sort(compareHits)
+  // Many object functions can share a name, so they must not push out other declarations.
+  return [false, true]
+    .flatMap((isObjectFunction) =>
+      hits
+        .filter((hit) => hit.isObjectFunction === isObjectFunction)
+        .slice(0, request.maxResults ?? DEFAULT_MAX_RESULTS)
+    )
     .sort(compareHits)
-    .slice(0, request.maxResults ?? DEFAULT_MAX_RESULTS)
 }
