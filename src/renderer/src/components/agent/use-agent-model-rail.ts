@@ -58,19 +58,21 @@ function jumpInView(list: HTMLElement, jumps: readonly AgentModelJump[]): string
 export function useAgentModelRail({
   list,
   root,
-  setupPanel,
+  cardSide,
   jumps,
   enabled
 }: {
   list: RefObject<HTMLDivElement | null>
   root: RefObject<HTMLDivElement | null>
-  setupPanel: RefObject<HTMLDivElement | null>
+  /** Where the setup card landed, which the rail stays clear of. */
+  cardSide: 'left' | 'right'
   jumps: readonly AgentModelJump[]
   enabled: boolean
 }) {
   const [out, setOut] = useState(false)
   const [active, setActive] = useState<string>()
-  const [side, setSide] = useState<'left' | 'right'>('left')
+  const [fits, setFits] = useState({ left: false, right: false })
+  const side: 'left' | 'right' = cardSide === 'left' ? 'right' : 'left'
   const held = useRef(false)
   const jumpedTo = useRef<string>(undefined)
   const leaving = useRef<ReturnType<typeof setTimeout>>(undefined)
@@ -81,13 +83,10 @@ export function useAgentModelRail({
     if (!scroller || !box) {
       return
     }
-    // The setup card can land on the left, where it would cover the rail.
-    const card = setupPanel.current?.closest<HTMLElement>('[data-slot="popover-content"]')
-    const next = card?.dataset.side === 'left' ? 'right' : 'left'
-    const room = next === 'left' ? box.left : window.innerWidth - box.right
-    const scrolled = held.current || scroller.scrollTop > (out ? IN_PX : OUT_PX)
-    setSide(next)
-    setOut(enabled && scrolled && room >= RAIL_ROOM_PX)
+    const left = box.left >= RAIL_ROOM_PX
+    const right = window.innerWidth - box.right >= RAIL_ROOM_PX
+    setFits((was) => (was.left === left && was.right === right ? was : { left, right }))
+    setOut(enabled && (held.current || scroller.scrollTop > (out ? IN_PX : OUT_PX)))
     setActive(jumpedTo.current ?? jumpInView(scroller, jumps))
   })
 
@@ -96,8 +95,11 @@ export function useAgentModelRail({
     if (!scroller || !enabled) {
       return
     }
-    const release = (): void => {
-      jumpedTo.current = undefined
+    const release = (event: Event): void => {
+      // A press on a row picks it; only one on the scrollbar scrolls.
+      if (event.type !== 'pointerdown' || event.target === scroller) {
+        jumpedTo.current = undefined
+      }
     }
     // Groups that load, open or fold move the places without a scroll.
     const resized = new ResizeObserver(sync)
@@ -125,7 +127,7 @@ export function useAgentModelRail({
   }, [enabled, list, sync])
 
   return {
-    out: enabled && out,
+    out: enabled && out && fits[side],
     active,
     side,
     /** Call when keys move through the list, so the marked place follows it again. */

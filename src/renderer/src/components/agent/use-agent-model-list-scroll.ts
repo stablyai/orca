@@ -65,9 +65,10 @@ export function useAgentModelListScroll(
         scroller.scrollBy({ top: Math.min(0, above) })
       }
     },
-    /** A new search starts from the top again. */
+    /** A new search starts from the top again; that scroll must not light the row under the pointer. */
     restart: (): void => {
       browsed.current = false
+      pointer.current = null
     },
     /** Where the pointer rests; `null` once it left or keys took over. */
     rest: (at: { clientX: number; clientY: number } | null): void => {

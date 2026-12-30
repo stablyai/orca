@@ -348,7 +348,8 @@ export const moreModels = defineFixture({
   render: () => <Picker />,
   interact: async () => {
     await open()
-    await clickRow('More models')
+    document.querySelector<HTMLElement>('[data-jump="more:claude"]')?.click()
+    await settle()
   }
 })
 export const picked = defineFixture({

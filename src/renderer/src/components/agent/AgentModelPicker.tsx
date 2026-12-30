@@ -220,6 +220,7 @@ export function AgentModelPicker({
     rows.find((row) => row.current)?.key,
     query.trim()
   )
+  const [cardSide, setCardSide] = useState<'left' | 'right'>('right')
   const [heldKey, setHeldKey] = useState<string>()
   const picked = rows.find((row) => row.current)
   const lit = rows.find((row) => row.key === highlight.lit)
@@ -292,7 +293,7 @@ export function AgentModelPicker({
   const rail = useAgentModelRail({
     list,
     root,
-    setupPanel,
+    cardSide,
     jumps,
     enabled: beside && jumps.length > 1
   })
@@ -506,6 +507,7 @@ export function AgentModelPicker({
         }
         label={shown?.label}
         hasQuery={Boolean(query)}
+        onSide={setCardSide}
         onClose={onClose}
       >
         {shown && setup ? <AgentModelPickerCard row={shown}>{setup}</AgentModelPickerCard> : null}

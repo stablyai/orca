@@ -64,6 +64,7 @@ export function AgentModelPickerSetupDock({
   anchorKey,
   label,
   hasQuery,
+  onSide,
   onClose,
   children
 }: {
@@ -73,6 +74,8 @@ export function AgentModelPickerSetupDock({
   anchorKey: string | undefined
   label: string | undefined
   hasQuery: boolean
+  /** The side of the list the card landed on. */
+  onSide: (side: 'left' | 'right') => void
   onClose: () => void
   children: ReactNode
 }): React.JSX.Element | null {
@@ -84,8 +87,10 @@ export function AgentModelPickerSetupDock({
       wasVisible.current = false
       return
     }
-    const place = (animate: boolean): void =>
+    const place = (animate: boolean): void => {
+      onSide(card.closest<HTMLElement>('[data-side]')?.dataset.side === 'left' ? 'left' : 'right')
       syncSetupCardPosition(card, rootRef.current, anchorRef.current, wasVisible, animate)
+    }
     place(true)
     const wrapper = card.closest('[data-radix-popper-content-wrapper]')
     if (!wrapper) {
@@ -95,7 +100,7 @@ export function AgentModelPickerSetupDock({
     const moved = new MutationObserver(() => place(false))
     moved.observe(wrapper, { attributes: true, attributeFilter: ['style'] })
     return () => moved.disconnect()
-  }, [beside, card, rootRef, anchorRef, anchorKey, children])
+  }, [beside, card, rootRef, anchorRef, anchorKey, onSide, children])
   useEffect(() => {
     if (!beside) {
       return

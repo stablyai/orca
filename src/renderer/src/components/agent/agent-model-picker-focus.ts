@@ -38,5 +38,9 @@ export function tabThroughModelPicker(
   event.preventDefault()
   event.stopPropagation()
   const next = event.shiftKey ? Math.max(at, 0) - 1 : at + 1
-  stops.at(next % stops.length)?.focus({ preventScroll: true })
+  const stop = stops.at(next % stops.length)
+  stop?.focus({ preventScroll: true })
+  if (stop?.closest('[cmdk-list]')) {
+    stop.scrollIntoView({ block: 'nearest' })
+  }
 }

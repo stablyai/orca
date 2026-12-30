@@ -69,6 +69,8 @@ export function AgentModelPickerRail({
                   side === 'left' ? 'translate-x-8' : '-translate-x-8'
                 )
           )}
+          // Focus, and typing, stay in the search field.
+          onMouseDown={(event) => event.preventDefault()}
           onPointerEnter={rail.hold}
           onPointerLeave={rail.letGo}
         >
@@ -88,8 +90,6 @@ export function AgentModelPickerRail({
                     aria-label={jump.label}
                     aria-current={jump.key === active || undefined}
                     className="grid size-7 shrink-0 cursor-pointer place-items-center rounded-md opacity-65 outline-none transition-[background-color,opacity] hover:opacity-100 aria-[current=true]:bg-foreground/12 aria-[current=true]:opacity-100"
-                    // Focus, and typing, stay in the search field.
-                    onMouseDown={(event) => event.preventDefault()}
                     onClick={() => onJump(jump)}
                   >
                     {typeof jump.icon === 'string' ? (
