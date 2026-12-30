@@ -23738,8 +23738,7 @@
         "orcaOrchestration": "作業を個別の Orca ワーカー Agent に任せて結果を受け取ります（監視、タスク DAG、質問と回答、判断ゲート、Agent・ワークツリー・ブランチをまたぐ並列変更）。結果を待たない引き継ぎには `orca-cli` を使います。"
       },
       "transcript": {
-        "imageFallback": "画像",
-        "viewedFile": "{{name}} を表示しました"
+        "imageFallback": "画像"
       },
       "commandMarker": {
         "ran": "{{command}} を実行しました"
@@ -24649,7 +24648,6 @@
         "pause": "一時停止",
         "noLength": "メモを付けるには長さが分かる動画が必要です。",
         "videoControls": "動画コントロール",
-        "videoNotLocal": "動画フレームへのメモは、このコンピュータ上のワークスペースにある動画で使えます。SSH ホストやペアリングしたサーバー上の動画では使えません。",
         "zoomWhileAnnotating": "メモはフレーム全体に付けます",
         "seekValue": "{{time}} / {{duration}}",
         "movedToFrame": "{{time}} のフレームを表示しています。",
@@ -24662,8 +24660,6 @@
         "captureCovered": "フレームの上に何かが重なっています。どかしてから、もう一度ピン留めしてください。",
         "capturing": "このフレームをキャプチャしています…",
         "notSeekable": "メモを付けるにはシークできる動画が必要です。",
-        "videoNeedsDesktop": "動画フレームへのメモはデスクトップアプリで使えます。",
-        "videoAttached": "添付した動画のフレームにはメモを付けられません。",
         "openInEditorAddsNotes": "エディターで開き、メモをメッセージに追加",
         "copyNotes": "メモをコピー",
         "notesCopied": "メモをコピーしました。破棄すると、メッセージに追加せずに閉じます。",
@@ -24727,6 +24723,7 @@
         "remoteImageCopied": "URL をコピーしました",
         "copyRemoteImageUrl": "画像の URL をコピー",
         "loadRemoteImage": "画像を読み込む",
+        "loadingImage": "画像を読み込み中: {{name}}",
         "openRemoteImageInBrowser": "ブラウザで開く"
       },
       "steer": {

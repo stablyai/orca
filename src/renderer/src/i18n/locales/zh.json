@@ -23607,8 +23607,7 @@
         "orcaOrchestration": "把工作交给独立的 Orca 工作者智能体并取回结果：监督、任务 DAG、提问与答复、决策关口，以及跨智能体、工作树或分支的并行更改。无需回复的交接请使用 `orca-cli`。"
       },
       "transcript": {
-        "imageFallback": "图片",
-        "viewedFile": "已查看 {{name}}"
+        "imageFallback": "图片"
       },
       "commandMarker": {
         "ran": "已运行 {{command}}"
@@ -24553,7 +24552,6 @@
         "pause": "暂停",
         "noLength": "需要已知时长的视频才能添加备注。",
         "videoControls": "视频控件",
-        "videoNotLocal": "视频帧备注适用于这台电脑上工作区中的视频，不适用于 SSH 主机或已配对服务器上的视频。",
         "zoomWhileAnnotating": "备注添加在整个画面上",
         "seekValue": "{{time}} / {{duration}}",
         "movedToFrame": "正在显示 {{time}} 的帧。",
@@ -24566,8 +24564,6 @@
         "captureCovered": "有东西挡住了画面。移开后重新标记。",
         "capturing": "正在截取此帧…",
         "notSeekable": "需要可跳转的视频才能添加备注。",
-        "videoNeedsDesktop": "视频帧备注可在桌面应用中使用。",
-        "videoAttached": "附加的视频无法在帧上添加备注。",
         "openInEditorAddsNotes": "在编辑器中打开并将备注添加到消息",
         "copyNotes": "复制备注",
         "notesCopied": "备注已复制。丢弃会关闭且不将其添加到消息。",
@@ -24631,6 +24627,7 @@
         "remoteImageCopied": "已复制 URL",
         "copyRemoteImageUrl": "复制图片 URL",
         "loadRemoteImage": "加载图片",
+        "loadingImage": "正在加载图片：{{name}}",
         "openRemoteImageInBrowser": "在浏览器中打开"
       },
       "steer": {

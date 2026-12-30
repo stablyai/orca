@@ -23995,8 +23995,7 @@
         "orcaOrchestration": "Repartir el trabajo entre agentes worker de Orca y recuperar sus resultados: supervisión, DAG de tareas, preguntas y respuestas, puntos de decisión y cambios en paralelo entre agentes, worktrees o ramas. Para traspasos sin respuesta, usa `orca-cli`."
       },
       "transcript": {
-        "imageFallback": "Imagen",
-        "viewedFile": "Visto {{name}}"
+        "imageFallback": "Imagen"
       },
       "commandMarker": {
         "ran": "Se ejecutó {{command}}"
@@ -24931,7 +24930,6 @@
         "pause": "Pausar",
         "noLength": "Las notas necesitan un vídeo de duración conocida.",
         "videoControls": "Controles de vídeo",
-        "videoNotLocal": "Las notas en fotogramas de vídeo funcionan con vídeos de espacios de trabajo en este equipo, no en hosts SSH ni servidores emparejados.",
         "zoomWhileAnnotating": "Las notas van sobre el fotograma completo",
         "seekValue": "{{time}} de {{duration}}",
         "movedToFrame": "Mostrando el fotograma en {{time}}.",
@@ -24944,8 +24942,6 @@
         "captureCovered": "Algo tapa el fotograma. Apártalo y vuelve a marcar.",
         "capturing": "Capturando este fotograma…",
         "notSeekable": "Las notas necesitan un vídeo en el que se pueda saltar.",
-        "videoNeedsDesktop": "Las notas en fotogramas de vídeo funcionan en la aplicación de escritorio.",
-        "videoAttached": "Las notas en fotogramas no están disponibles para vídeos adjuntos.",
         "openInEditorAddsNotes": "Abrir en el editor y añadir las notas al mensaje",
         "copyNotes": "Copiar notas",
         "notesCopied": "Notas copiadas. Descartar cierra sin añadirlas al mensaje.",
@@ -25008,6 +25004,7 @@
         "remoteImageCopied": "URL copiada",
         "copyRemoteImageUrl": "Copiar URL de la imagen",
         "loadRemoteImage": "Cargar imagen",
+        "loadingImage": "Cargando imagen: {{name}}",
         "openRemoteImageInBrowser": "Abrir en el navegador"
       },
       "steer": {
