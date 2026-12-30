@@ -70,6 +70,7 @@ export function GHStatusCell({
     setStatusStateDraft(resolvedStatusStateDraft)
   }
   const localState = resolvedStatusStateDraft.localState
+  const closeReason = getClosedIssueReason({ ...item, state: localState })
   const stateMutationPending = workItemMutation.isIntentPending({
     item,
     intent: {
@@ -258,7 +259,7 @@ export function GHStatusCell({
               }}
               className={cn(
                 'flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-[12px] hover:bg-accent',
-                localState === 'closed' && 'bg-accent/50'
+                closeReason === 'completed' && 'bg-accent/50'
               )}
             >
               <CheckCircle2 className="size-4 text-muted-foreground" />
@@ -272,7 +273,10 @@ export function GHStatusCell({
                 })
                 setOpen(false)
               }}
-              className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-[12px] hover:bg-accent"
+              className={cn(
+                'flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-[12px] hover:bg-accent',
+                closeReason === 'not_planned' && 'bg-accent/50'
+              )}
             >
               <Ban className="size-4 text-muted-foreground" />
               {t('auto.components.TaskPage.closeAsNotPlanned', 'Close as not planned')}
@@ -280,7 +284,10 @@ export function GHStatusCell({
             <button
               type="button"
               onClick={() => setDuplicatePickerOpen(true)}
-              className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-[12px] hover:bg-accent"
+              className={cn(
+                'flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-[12px] hover:bg-accent',
+                closeReason === 'duplicate' && 'bg-accent/50'
+              )}
             >
               <Copy className="size-4 text-muted-foreground" />
               <span className="min-w-0 flex-1 truncate">
