@@ -186,7 +186,7 @@ export function MobileNativeChatPromptCardSend({
       importantForAccessibility="no"
       disabled={disabled || pending}
       onPress={onPress}
-      style={[styles.sendTarget, alone && styles.confirm]}
+      style={({ pressed }) => [styles.sendTarget, alone && styles.confirm, pressed && pressedStyle]}
     >
       <MobilePendingButton
         label={label}

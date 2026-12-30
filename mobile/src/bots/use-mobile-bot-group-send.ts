@@ -36,11 +36,25 @@ const sameUnconfirmedPost = (
   )
 }
 
-/** Room banner state where a send failure carries its post id so late confirmation clears only its own banner. */
+/** A read or send recovery clears only the banner it owns. */
 export function useMobileBotGroupRoomError() {
-  const [error, setState] = useState<{ message: string; postId?: string } | null>(null)
+  const [error, setState] = useState<{
+    message: string
+    postId?: string
+    transcriptRead?: true
+  } | null>(null)
   const setError = useCallback((message: string | null) => {
     setState(message === null ? null : { message })
+  }, [])
+  const setTranscriptReadError = useCallback((message: string | null) => {
+    if (message !== null) {
+      // A good read clears its own error, so it must not take the place of any other.
+      setState((current) =>
+        current && !current.transcriptRead ? current : { message, transcriptRead: true }
+      )
+    } else {
+      setState((current) => (current?.transcriptRead ? null : current))
+    }
   }, [])
   const setPostError = useCallback((message: string | null, postId?: string) => {
     setState(message === null ? null : { message, postId })
@@ -48,7 +62,13 @@ export function useMobileBotGroupRoomError() {
   const clearPostError = useCallback((postId: string) => {
     setState((current) => (current?.postId === postId ? null : current))
   }, [])
-  return { message: error?.message ?? null, setError, setPostError, clearPostError }
+  return {
+    message: error?.message ?? null,
+    setError,
+    setTranscriptReadError,
+    setPostError,
+    clearPostError
+  }
 }
 
 /** The room composer's send; a post whose reply was lost stays one post when it is sent again. */

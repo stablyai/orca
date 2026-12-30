@@ -2,7 +2,7 @@ import {
   publishCodexResponseTool,
   publishCodexCompletedTool
 } from './session-scanner-codex-tool-records'
-import { normalizePromptField } from '../../../../shared/agent-status/contracts/agent-status-field-normalization'
+import { normalizePromptField } from '#shared/agent-status/contracts/agent-status-field-normalization'
 import { addSessionContent } from '../../parsing/session-scanner-messages'
 import type { SessionAccumulator } from '../../session-scanner-types'
 import { asRecord } from '../../parsing/session-record-fields'

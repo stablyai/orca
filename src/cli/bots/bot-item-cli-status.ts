@@ -5,7 +5,7 @@ import {
   BOT_ITEM_STATUSES,
   type BotItemEvent,
   type BotItemStatus
-} from '../../shared/bots/items/bot-items'
+} from '#shared/bots/items/bot-items'
 
 const FLAGS: Record<BotItemStatus, string> = {
   planned: 'planned',

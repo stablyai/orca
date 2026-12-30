@@ -1,16 +1,13 @@
 import { open, stat } from 'node:fs/promises'
 import { stripHtmlComments } from '#shared/text/html-comments'
-import { buildImageDataUri } from '../../shared/file-preview/image-data-uri'
-import {
-  MAX_REPO_ICON_UPLOAD_BYTES,
-  type RepoIcon
-} from '../../shared/repository/appearance/repo-icon'
+import { buildImageDataUri } from '#shared/file-preview/image-data-uri'
+import { MAX_REPO_ICON_UPLOAD_BYTES, type RepoIcon } from '#shared/repository/appearance/repo-icon'
 import {
   LOCAL_READ_OPEN_FLAGS,
   readLocalFileBounded
 } from '../filesystem/local-file-io/local-regular-file-read'
 import type { ExecutionHostFilesystemRoute } from '../providers/execution-host-provider-dispatch'
-import { detectImageFileSignature } from '../../shared/file-content/image-file-signature'
+import { detectImageFileSignature } from '#shared/file-content/image-file-signature'
 import { extractIconHrefs } from './repo-icon-source-href'
 import { iconHrefCandidates } from './repo-icon-href-candidates'
 import { joinWorktreeRelativePath } from '../filesystem/runtime-relative-paths'
