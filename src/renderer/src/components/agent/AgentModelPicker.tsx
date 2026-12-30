@@ -328,6 +328,8 @@ export function AgentModelPicker({
   }
   // Before the card's own popover, which would keep Tab inside the card.
   const onKeyDownCapture = (event: KeyboardEvent): void => {
+    // Only the user's own scroll lights rows, not one a key causes.
+    scroll.rest(null)
     if (movesHighlight(event)) {
       clearTimeout(leaving.current)
     }
@@ -439,7 +441,6 @@ export function AgentModelPicker({
             scroll.browse()
           }
           if (movesHighlight(event)) {
-            scroll.rest(null)
             rail.release()
           }
           highlight.command.onKeyDownCapture(event)

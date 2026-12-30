@@ -67,6 +67,7 @@ export function useAgentModelListScroll(
     /** Before a group folds, whose rows are about to go from above the ones in view. */
     backToHeading: (key: string): void => {
       browsed.current = true
+      pointer.current = null
       const scroller = list.current
       const group = scroller?.querySelector(`[data-jump="${CSS.escape(key)}"]`)
       if (scroller && group) {
