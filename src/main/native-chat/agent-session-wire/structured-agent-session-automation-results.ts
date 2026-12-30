@@ -21,6 +21,7 @@ import {
   sentPostContext,
   type AutomationResultNote
 } from '#shared/bots/automations/bot-automation-result-note'
+import { getNativeChatMessageTimeFormatter } from '#shared/native-chat/transcript/messages/native-chat-message-time'
 import type { AgentSessionJournal } from '../agent-session-journal/store/journal-store'
 
 type AutomationResultsJournal = Pick<AgentSessionJournal, 'appendItem'> & {
@@ -99,10 +100,9 @@ export async function markAutomationResultsRead(
   }
 }
 
-/** What the agent is told of `notes`; nothing when there are none. */
+/** What the agent is told of `notes`, an earlier day's by its date; nothing when there are none. */
 export function automationResultsRideAlong(notes: readonly AutomationResultNote[]): string[] {
-  const time = (at: number) =>
-    new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+  const time = (at: number) => getNativeChatMessageTimeFormatter().format(new Date(at))
   const posts = toldPosts(notes)
   const results = notes.filter((note) => note.outcome !== 'sentHere')
   return [
