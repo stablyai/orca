@@ -44,7 +44,9 @@ export function rulesFromClient(
     (once !== undefined && Boolean(once) !== Boolean(automation.once)) ||
     (bot && bot.botId !== automation.bot?.botId)
   ) {
-    throw new Error('This Orca is too old for this change. Update it and try again.')
+    throw new Error(
+      "This automation uses features your version of Orca doesn't support. Update Orca to edit it."
+    )
   }
   return undefined
 }
