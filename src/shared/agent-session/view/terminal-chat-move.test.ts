@@ -13,10 +13,9 @@ const status = (state: Status['state'], turnStartedAt = 1, id = 'conversation'):
   providerSession: { key: 'session_id', id }
 })
 const line = (draft: string, typed = 1, above = '● reply'): Read => ({
-  draft,
   source: 'screen',
   tail: [above, ...BOX],
-  composer: { whole: true, typed }
+  composer: { line: draft, typed }
 })
 
 /** An agent's terminal as the move sees it; `on` changes it while the move waits for an answer. */
@@ -157,7 +156,7 @@ it('takes nothing for empty that it could not read', async () => {
   const olderHost = terminal({ status: status('done'), read: { source: 'screen', tail: BOX } })
   const hidden = terminal({
     status: status('done'),
-    read: { ...line(''), composer: { whole: false, typed: 1 } }
+    read: { ...line(''), composer: { line: null, typed: 1 } }
   })
   await olderHost.settle()
   await hidden.settle()

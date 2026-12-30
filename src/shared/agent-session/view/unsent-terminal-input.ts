@@ -39,8 +39,10 @@ export function readUnsentTerminalInput(
   if (!read || read.source === 'screen-unavailable') {
     return null
   }
-  const input = parseUnsentTerminalInput(read.draft ?? '')
-  return read.composer?.whole ? input : { ...input, loss: 'text' }
+  const line = read.composer?.line ?? null
+  return line === null
+    ? { ...parseUnsentTerminalInput(read.draft ?? ''), loss: 'text' }
+    : parseUnsentTerminalInput(line)
 }
 
 const wrappedAnywhere = (text: string): string => text.trim().replace(/\s+/g, ' ')

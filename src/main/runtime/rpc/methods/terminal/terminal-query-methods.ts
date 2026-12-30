@@ -25,7 +25,9 @@ import {
   TerminalResolvePane,
   TerminalSetPaneTitle
 } from '../../../../../shared/rpc-contract/terminal/terminal-unary-params'
+import { readRecognizedAgentComposerDraftFromContext } from '../../../terminal/input/agent-composer-draft-reader'
 import {
+  detectTerminalComposerDraft,
   isFramedTerminalComposerEmpty,
   readTerminalComposerTypedText
 } from '#shared/terminal/input/terminal-composer-draft'
@@ -182,10 +184,18 @@ export const TERMINAL_QUERY_METHODS = [
         return { terminal }
       }
       const cursor = runtime.parts.screens.readCaughtUpCursor(ptyId)
-      const whole =
-        readTerminalComposerTypedText(cursor) !== null || isFramedTerminalComposerEmpty(cursor)
+      const agent = runtime.parts.agents.getPaneTerminalAgent(ptyId)
+      // A box scrolled out of view reads as text, but not as typed text.
+      const cut =
+        readTerminalComposerTypedText(cursor) === null &&
+        detectTerminalComposerDraft(cursor) !== null
+      const line = isFramedTerminalComposerEmpty(cursor)
+        ? ''
+        : cut
+          ? null
+          : readRecognizedAgentComposerDraftFromContext(cursor, agent, agent === 'antigravity')
       const typed = runtime.parts.records.terminalRunFacts.readTypedInputRevision(ptyId)
-      return { terminal: { ...terminal, composer: { whole, typed } } }
+      return { terminal: { ...terminal, composer: { line, typed } } }
     }
   }),
   defineMethod({
