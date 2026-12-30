@@ -115,6 +115,12 @@ export function JiraIssueWorkspaceContent({
                 id={labelsFieldId}
                 value={labelsDraft}
                 onChange={(event) => setLabelsDraft(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+                    event.preventDefault()
+                    handleSaveLabels()
+                  }
+                }}
                 placeholder={t('auto.components.JiraIssueWorkspace.0f3c07a901', 'backend, bug')}
                 className="h-8 text-xs"
               />
