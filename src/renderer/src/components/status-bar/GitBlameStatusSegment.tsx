@@ -1,7 +1,9 @@
 import { GitCommitHorizontal } from 'lucide-react'
 import { toast } from 'sonner'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { appStoreActions } from '@/store/actions'
 import { useAppStore } from '@/store/index'
+import { editorViewTab } from '@/store/slices/editor/tabs/editor-view-placement'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import { getRuntimeGitCommitCompare } from '@/runtime/source-control/git/runtime-git-diff-client'
@@ -20,19 +22,23 @@ async function openBlamedCommit(blame: FocusedLineBlame, failureMessage: string)
   }
   const { commit } = blame.line
   try {
+    const tab = editorViewTab(useAppStore.getState(), blame.fileId)
+    const placement = tab
+      ? { placementWorkspaceId: tab.worktreeId, targetGroupId: tab.groupId }
+      : undefined
     const result = await getRuntimeGitCommitCompare(git, commit.oid)
     if (result.summary.status !== 'ready') {
       throw new Error(result.summary.errorMessage ?? failureMessage)
     }
-    useAppStore
-      .getState()
-      .openCommitAllDiffs(
-        git.worktreeId,
-        git.worktreePath,
-        result.summary,
-        result.entries,
-        commit.summary
-      )
+    appStoreActions.openCommitAllDiffs(
+      git.worktreeId,
+      git.worktreePath,
+      result.summary,
+      result.entries,
+      commit.summary,
+      undefined,
+      placement
+    )
   } catch (error) {
     toast.error(readGitCommandFailureMessage(error) ?? failureMessage)
   }

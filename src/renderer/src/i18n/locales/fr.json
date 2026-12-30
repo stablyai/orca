@@ -3299,17 +3299,6 @@
           "startup": "démarrage"
         }
       },
-      "slackQuestionCards": {
-        "title": "Cartes de questions Slack pour Bots",
-        "description": "Lorsqu’un élément nécessite une réponse de votre part, les bots vous posent la question dans une carte Slack.",
-        "kw": {
-          "slack": "slack",
-          "question": "question",
-          "cards": "cartes",
-          "bots": "bots",
-          "items": "éléments"
-        }
-      },
       "shallowCloneRepack": {
         "title": "Ranger le stockage Git des clones superficiels",
         "description": "Fusionne les fichiers pack de Git lorsqu’un clone à l’historique partiel en accumule trop, afin que Git reste rapide. Orca le fait déjà pour les clones complets. Nécessite Git 2.56 ou ultérieur.",
@@ -9884,6 +9873,9 @@
               "legacy": {
                 "unverified": "L'ancien runtime d'hôte n'a pas pu confirmer l'arrêt des terminaux. L'espace de travail est resté ouvert ; mettez à jour l'hôte et réessayez."
               },
+              "output": {
+                "unsaved": "Une partie de la sortie des terminaux n'a pas pu être enregistrée sur le disque. L'espace de travail est donc resté ouvert. Vérifiez l'espace disque disponible et réessayez."
+              },
               "twin": {
                 "unattributed": "Orca n'a pas pu déterminer quel hôte exécute les terminaux de cet espace de travail. L'espace de travail est donc resté ouvert. Reconnectez ses hôtes et réessayez."
               },
@@ -12711,7 +12703,7 @@
               "description": "Choisissez Z.AI ou Zhipu (BigModel) et saisissez votre clé API GLM Coding Plan.",
               "kw": {
                 "glm": "GLM",
-                "zai": "zaï",
+                "zai": "Z.AI",
                 "zhipu": "zhipu",
                 "bigmodel": "BigModel",
                 "codingPlan": "plan de codage",
@@ -12990,7 +12982,7 @@
             },
             "zcodeUsageDescription": "Afficher l'utilisation du quota du plan de codage ZCode dans la barre d'état.",
             "zcode": "ZCode",
-            "zai": "zaï",
+            "zai": "Z.AI",
             "glm": "GLM",
             "matchTerminal": "Comme le terminal",
             "museUsageDescription": "Afficher le quota d'abonnement Muse dans la barre d'état.",
@@ -13343,7 +13335,7 @@
               "agent": "agent",
               "kanban": "Kanban",
               "popout": "pop-out",
-              "board": "conseil",
+              "board": "tableau",
               "inWindow": "dans la fenêtre",
               "worktrees": "arbres de travail",
               "eaf17a7214": "Tableau de bord des agents"
@@ -14053,7 +14045,7 @@
             "upstream": "upstream",
             "syncFork": "synchronisation du fork",
             "fastForward": "avance rapide",
-            "behindUpstream": "derrière en amont",
+            "behindUpstream": "en retard sur l’amont",
             "origin": "origin",
             "defaultBranch": "branche par défaut",
             "runtime": "environnement d’exécution",
@@ -14968,7 +14960,7 @@
                 "title": "Linear",
                 "description": "Statut de la skill Linear, exemples d'utilisation et liens vers la configuration de Sources de tâches.",
                 "linear": "linear",
-                "tickets": "billets",
+                "tickets": "tickets",
                 "issues": "issues",
                 "skill": "compétence",
                 "orcaLinear": "orca-linear"
@@ -26235,7 +26227,7 @@
             "gutter": "gouttière",
             "indent": "retrait",
             "margin": "marge",
-            "leading": "menant",
+            "leading": "initiaux",
             "whitespace": "espace",
             "spaces": "espaces",
             "copyOnSelectDescription": "Copiez automatiquement le texte sélectionné dans un terminal ou un chat.",
@@ -29495,6 +29487,7 @@
       "sharedWindowsHistory": "Orca ne peut pas redémarrer Codex en toute sécurité avec le compte sélectionné. Réessayez l’action « Redémarrer » ou ouvrez un nouveau volet Codex.",
       "title": "Compte Codex changé",
       "keepOld": "Garder l’ancien",
+      "unavailable": "Le redémarrage n’est pas disponible ici. Pour utiliser le nouveau compte, ouvrez un nouveau terminal et démarrez-y Codex. Choisissez « {{keepOld}} » pour continuer dans celui-ci.",
       "heldProgram": "{{program}} est en cours d'exécution dans son terminal dans {{workspace}}. Rien n'a été arrêté.",
       "heldShell": "Un autre programme ou shell est encore en cours d'exécution dans son terminal dans {{workspace}}. Rien n'a été arrêté.",
       "heldTitleMany": "{{count}} terminaux n'ont pas été redémarrés",
@@ -36848,7 +36841,8 @@
       },
       "published": {
         "add": "{{name}} est publié. Ajoutez-le à une équipe ou écrivez-lui directement.",
-        "cantAdd": "Introuvable, ou impossible à ajouter ? Votre administrateur Teams doit rendre {{name}} disponible et, dans certaines entreprises, seul le propriétaire d’une équipe peut ajouter des applications."
+        "cantAdd": "Introuvable, ou impossible à ajouter ? Votre administrateur Teams doit rendre {{name}} disponible et, dans certaines entreprises, seul le propriétaire d’une équipe peut ajouter des applications.",
+        "wait": "{{name}} peut ne pas répondre tout de suite. Teams peut mettre jusqu’à une journée à rendre une nouvelle application utilisable par tout le monde."
       },
       "openInTeams": "Ouvrir dans Teams",
       "unknown": "Orca ne peut pas vérifier {{name}} dans Teams.",

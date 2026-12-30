@@ -190,7 +190,8 @@ export class LayoutCommandPersistence {
 
   /** Persist partition renames together and return per-tab refusals. */
   applyTabRenames(
-    batches: readonly { hostId: string; renames: readonly CommandOf<'renameTab'>[] }[]
+    batches: readonly { hostId: string; renames: readonly CommandOf<'renameTab'>[] }[],
+    visibility?: LayoutClientVisibility
   ): Promise<{ rename: CommandOf<'renameTab'>; code: LayoutRefusalCode }[]> {
     const resolved = batches.map(({ hostId, renames }) => ({
       hostId: resolveHostId(hostId),
@@ -199,7 +200,7 @@ export class LayoutCommandPersistence {
     return this.writes.runDurableMutation(
       writingOnly(
         resolved.map(({ hostId }) => hostId),
-        applyLayoutRenames(resolved, this.topology())
+        applyLayoutRenames(resolved, this.topology(), visibility)
       ),
       { batchable: true }
     )
