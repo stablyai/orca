@@ -53,6 +53,8 @@ export function reserveRemotePlacement(
     retriesAttemptHere?: boolean
     /** Who is starting it, recorded as a local start records its Dispatch's creator. */
     creator: DispatchCreator
+    /** Whether the start inherits keep-open from an automation, preserved on the home host for retries. */
+    automationKeepWorkersOpen?: boolean
   }
 ): { placement: RemotePlacementRow; task: TaskRow; nothingSent: boolean; sendAttempt: number } {
   return runLifecycleWriteTransaction(db.db, 'reserve_remote_placement', () => {
@@ -101,8 +103,8 @@ export function reserveRemotePlacement(
         `INSERT INTO remote_placements (
            task_id, run_id, environment_id, conversation_id, state, request_key, prior_task_status,
            dispatch_id, send_attempt, creator_orca_session_id, creator_pane_key, creator_handle,
-           creator_turn_source
-         ) VALUES (?, ?, ?, ?, 'reserved', ?, ?, ?, 1, ?, ?, ?, ?)
+           creator_turn_source, automation_keep_workers_open
+         ) VALUES (?, ?, ?, ?, 'reserved', ?, ?, ?, 1, ?, ?, ?, ?, ?)
          ON CONFLICT(task_id) DO UPDATE SET
            run_id = excluded.run_id, environment_id = excluded.environment_id,
            conversation_id = excluded.conversation_id, state = 'reserved',
@@ -110,7 +112,8 @@ export function reserveRemotePlacement(
            dispatch_id = excluded.dispatch_id, never_sent_at = NULL, send_attempt = 1,
            creator_orca_session_id = excluded.creator_orca_session_id,
            creator_pane_key = excluded.creator_pane_key, creator_handle = excluded.creator_handle,
-           creator_turn_source = excluded.creator_turn_source, asker_unproven = 0`
+           creator_turn_source = excluded.creator_turn_source, asker_unproven = 0,
+           automation_keep_workers_open = excluded.automation_keep_workers_open`
       )
       .run(
         task.id,
@@ -124,7 +127,8 @@ export function reserveRemotePlacement(
         creator.creatorOrcaSessionId,
         creator.creatorPaneKey,
         creator.creatorHandle,
-        creator.creatorTurnSource
+        creator.creatorTurnSource,
+        params.automationKeepWorkersOpen ? 1 : 0
       )
     transitionLifecycleWithDb(db.db, {
       entity: 'task',

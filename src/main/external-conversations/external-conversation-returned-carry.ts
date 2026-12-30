@@ -47,6 +47,10 @@ export type CarriedMessages = {
   askers: (ConnectorMessageAsker | undefined)[]
   /** Everyone who asked a carried message, nested carries included; null for one Orca can't name. */
   askedBy: (ConnectorMessageAsker | null)[]
+  /** Automations folded into carried connector messages, kept until their turn runs. */
+  turnAutomationIds?: string[]
+  /** Subset of carried connector automations with `keepWorkersOpen: true` when taken. */
+  turnAutomationKeepWorkersOpenIds?: string[]
 }
 
 export const NOTHING_CARRIED: CarriedMessages = {
@@ -108,6 +112,12 @@ export function carriedMessages(
     return stamp && stamp.account === account ? [stamp] : []
   })
   const directedSlack = stamps.flatMap((stamp) => stamp.directedSlack ?? [])
+  const turnAutomationIds = [
+    ...new Set(carried.flatMap(({ card: { body } }) => body.turnAutomationIds ?? []))
+  ]
+  const turnAutomationKeepWorkersOpenIds = [
+    ...new Set(carried.flatMap(({ card: { body } }) => body.turnAutomationKeepWorkersOpenIds ?? []))
+  ]
   return {
     blocks: carried.flatMap(({ card, submittedAt }) => {
       const sent =
@@ -146,7 +156,9 @@ export function carriedMessages(
             : []),
         ...(body.carriedAskers ?? [])
       ])
-    )
+    ),
+    ...(turnAutomationIds.length ? { turnAutomationIds } : {}),
+    ...(turnAutomationKeepWorkersOpenIds.length ? { turnAutomationKeepWorkersOpenIds } : {})
   }
 }
 

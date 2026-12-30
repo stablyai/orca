@@ -84,7 +84,9 @@ function releaseExitedStoppedOrAbandonedWorkerTerminal(
     isStructuredWorkerHandle(resource.terminal_handle) ||
     !(
       resource.release_state === 'not_requested' ||
-      (resource.release_state === 'retained' && resource.retained_reason === 'user_requested')
+      (resource.release_state === 'retained' &&
+        (resource.retained_reason === 'user_requested' ||
+          resource.retained_reason === 'automation_keep_open'))
     )
   ) {
     return

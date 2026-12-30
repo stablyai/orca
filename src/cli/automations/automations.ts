@@ -37,6 +37,7 @@ import { getExplicitTarget } from './automation-target-flags'
 import {
   getBaseBranchFlag,
   getEnabledFlag,
+  getKeepWorkersOpenFlag,
   getOptionalProviderFlag,
   getProviderFlag,
   getReuseSessionFlag,
@@ -151,6 +152,7 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
       workspaceMode,
       baseBranch: getBaseBranchFlag(flags) ?? undefined,
       reuseSession: getReuseSessionFlag(flags),
+      keepWorkersOpen: getKeepWorkersOpenFlag(flags),
       ...getTimezoneFlags(flags),
       enabled: getEnabledFlag(flags),
       missedRunGraceMinutes: getOptionalNonNegativeIntegerFlag(flags, 'missed-run-grace-minutes'),
@@ -195,6 +197,7 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
       workspaceMode: getWorkspaceModeFlag(flags),
       baseBranch: getBaseBranchFlag(flags),
       reuseSession: getReuseSessionFlag(flags),
+      keepWorkersOpen: getKeepWorkersOpenFlag(flags),
       ...getTimezoneFlags(flags),
       enabled: getEnabledFlag(flags),
       missedRunGraceMinutes: getOptionalNonNegativeIntegerFlag(flags, 'missed-run-grace-minutes'),

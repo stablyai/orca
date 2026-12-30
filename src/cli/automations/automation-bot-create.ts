@@ -29,7 +29,8 @@ import {
 import { RuntimeClientError } from '../runtime/connection/types'
 import { findBot } from '../bots/bot-client'
 import { applyBotAgentSetupEdit, type BotAgentSetupEdit } from '../bots/bot-agent-setup-edit'
-import { getEnabledFlag } from './automation-handler-flags'
+import { getEnabledFlag, getKeepWorkersOpenFlag } from './automation-handler-flags'
+import { assertAutomationFieldsSupported } from './automation-host-support'
 import { getPrecheckFlag } from './automation-precheck-flag'
 import { getTimezoneFlags } from './automation-timezone-flag'
 import { legacyPlaceOf } from '../../shared/connector-place-names'
@@ -290,6 +291,8 @@ export async function createBotAutomation(
   if (refusal) {
     throw new RuntimeClientError('invalid_argument', refusal)
   }
+  const keepWorkersOpen = getKeepWorkersOpenFlag(flags)
+  await assertAutomationFieldsSupported(client, { keepWorkersOpen })
   const item = await automationItemFlag(client, flags, bot.id)
   const runsInDefault = !flags.has('runs-in') || (once && target.runsIn === 'chat' && !target.chat)
   const saved = await client.call('automation.create', {
@@ -299,6 +302,7 @@ export async function createBotAutomation(
     agentId: botAutomationSetup(target, bot).agent,
     bot: target,
     workspaceMode: 'existing',
+    keepWorkersOpen,
     ...getTimezoneFlags(flags),
     enabled: getEnabledFlag(flags),
     missedRunGraceMinutes: getOptionalNonNegativeIntegerFlag(flags, 'missed-run-grace-minutes'),

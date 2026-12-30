@@ -144,6 +144,7 @@ export type StructuredAgentSessionContinuationDeps = {
   send: (input: {
     envelope: AgentSessionMutationEnvelope
     body: AgentJournalMessageItem
+    provenanceOfTurnItemId?: string
   }) => Promise<{
     ok: boolean
     refusal?: AgentSessionWireRefusal
@@ -206,7 +207,10 @@ type PendingStructuredAgentSessionContinuation =
 export async function startStructuredAgentSessionContinuation(
   deps: StructuredAgentSessionContinuationDeps,
   sessionId: string,
-  marker: Pick<AgentSessionResumeMarker, 'activity'> & { accountMove?: true },
+  marker: Pick<AgentSessionResumeMarker, 'activity'> & {
+    work?: { id: string }
+    accountMove?: true
+  },
   continuationId: string
 ): Promise<StartedStructuredAgentSessionContinuation> {
   let started: PendingStructuredAgentSessionContinuation
@@ -265,7 +269,7 @@ export async function startStructuredAgentSessionContinuation(
 async function sendContinuation(
   deps: StructuredAgentSessionContinuationDeps,
   sessionId: string,
-  marker: Pick<AgentSessionResumeMarker, 'activity'>,
+  marker: Pick<AgentSessionResumeMarker, 'activity'> & { work?: { id: string } },
   continuationId: string
 ): Promise<PendingStructuredAgentSessionContinuation> {
   const fence = deps.currentFence(sessionId)
@@ -273,17 +277,23 @@ async function sendContinuation(
     return { done: { sessionId, outcome: 'refused', reason: 'agent_session_not_attached' } }
   }
   const { envelope, body } = await continuationEnvelopeOf(sessionId, fence, marker, continuationId)
-  const sent = await deps.send({ envelope, body }).catch((error: unknown) => {
-    if (error instanceof AgentSessionPreDispatchError) {
-      throw error
-    }
-    // Persistence can fail after dispatch; a thrown send is not proof of non-delivery.
-    deps.logger.warn('sending a restart continuation failed', {
-      scope: 'restart-continuation-send',
-      sessionId
+  const sent = await deps
+    .send({
+      envelope,
+      body,
+      ...(marker.work ? { provenanceOfTurnItemId: marker.work.id } : {})
     })
-    return null
-  })
+    .catch((error: unknown) => {
+      if (error instanceof AgentSessionPreDispatchError) {
+        throw error
+      }
+      // Persistence can fail after dispatch; a thrown send is not proof of non-delivery.
+      deps.logger.warn('sending a restart continuation failed', {
+        scope: 'restart-continuation-send',
+        sessionId
+      })
+      return null
+    })
   if (!sent) {
     return { done: { sessionId, outcome: 'unknown' } }
   }

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
+import type { Automation } from '#shared/automations/automation-definition'
 import type { AutomationDraft } from './AutomationEditorDialog'
-import { buildDraftPrecheck } from './automation-draft-model'
+import { buildDraftPrecheck, draftEdits } from './automation-draft-model'
+import { buildAutomationEditDraft } from './automation-edit-draft'
 
 const draftAtOpen: AutomationDraft = {
   name: 'Nightly checks',
@@ -12,6 +14,7 @@ const draftAtOpen: AutomationDraft = {
   workspaceMode: 'existing',
   workspaceId: '',
   baseBranch: 'main',
+  keepWorkersOpen: false,
   precheckCommand: 'npm test',
   precheckTimeoutSeconds: '60',
   preset: 'weekdays',
@@ -32,5 +35,45 @@ describe('buildDraftPrecheck', () => {
       command: 'npm run lint',
       timeoutSeconds: 120
     })
+  })
+})
+
+describe('keepWorkersOpen draft mapping', () => {
+  it('loads keepWorkersOpen from saved automations and tracks edits', () => {
+    const saved: Automation = {
+      id: 'auto-1',
+      name: 'Nightly checks',
+      prompt: 'Run checks',
+      precheck: null,
+      agentId: 'claude',
+      projectId: 'repo-1',
+      executionTargetType: 'local',
+      executionTargetId: 'local',
+      schedulerOwner: 'local_host_service',
+      workspaceMode: 'existing',
+      workspaceId: 'ws-1',
+      baseBranch: null,
+      reuseSession: false,
+      keepWorkersOpen: true,
+      timezone: 'UTC',
+      rrule: 'FREQ=DAILY;BYHOUR=9;BYMINUTE=0',
+      dtstart: 1_700_000_000_000,
+      enabled: true,
+      nextRunAt: 1_700_000_000_000,
+      missedRunPolicy: 'run_once_within_grace',
+      missedRunGraceMinutes: 720,
+      createdAt: 1_700_000_000_000,
+      updatedAt: 1_700_000_000_000
+    }
+
+    const opened = buildAutomationEditDraft(saved)
+    expect(opened.keepWorkersOpen).toBe(true)
+    expect(draftEdits(opened, opened).edited('keepWorkersOpen')).toBe(false)
+    expect(
+      draftEdits({ ...opened, keepWorkersOpen: false }, opened).edited('keepWorkersOpen')
+    ).toBe(true)
+
+    const legacy = buildAutomationEditDraft({ ...saved, keepWorkersOpen: undefined })
+    expect(legacy.keepWorkersOpen).toBe(false)
   })
 })

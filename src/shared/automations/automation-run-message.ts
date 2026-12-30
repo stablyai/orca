@@ -52,6 +52,8 @@ export type AutomationRunMessage = {
   home?: string
   /** Whom its reads and the work it starts are for (`AutomationBotTarget.isFor`). */
   isFor?: BotRequestAsker
+  /** Snapshot of keepWorkersOpen when delivered, so deleted one-shot runs preserve it while executing. */
+  keepWorkersOpen?: true
 }
 
 const finite = lazyZodSchema(() => z.number().finite())
@@ -140,7 +142,8 @@ export const AutomationRunMessageSchema = lazyZodSchema(() =>
     event: EventSchema.optional(),
     instructionsLength: z.number().int().nonnegative(),
     home: z.string().min(1).max(128).optional(),
-    isFor: RunIsForSchema.optional()
+    isFor: RunIsForSchema.optional(),
+    keepWorkersOpen: z.literal(true).optional()
   })
 )
 

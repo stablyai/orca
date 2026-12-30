@@ -61,6 +61,7 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
     const item = getOptionalStringFlag(flags, 'item')
     const forQuestion = getOptionalStringFlag(flags, 'for')
     const on = getPresentStringFlag(flags, 'on')
+    const explicitKeepOpen = getWorkerStartKeepOpenFlag(flags)
     // With --on the terminal lives on that server, so this Orca's tabs cannot name it.
     const terminal = terminalFlag
       ? await resolveRecipientReference(client, terminalFlag, {
@@ -94,7 +95,8 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
       timeoutMs: getOptionalPositiveIntegerValueFlag(flags, 'timeout-ms'),
       run: getPresentNonBlankStringFlag(flags, 'run'),
       from: await resolveCoordinatorTerminalHandle(flags, client),
-      devMode: isDevCliInvocation()
+      devMode: isDevCliInvocation(),
+      ...(explicitKeepOpen !== undefined ? { keepOpen: explicitKeepOpen } : {})
     }
     // Once a start was sent, the note prints however it ends: started, recovered or thrown.
     const result = await callOrchestrationMutation<RpcResultByMethod['orchestration.workerStart']>(
@@ -121,7 +123,8 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
       process.exitCode = 1
     }
     const keepOpenState =
-      (flags.has('keep-open') ||
+      explicitKeepOpen !== false &&
+      (explicitKeepOpen === true ||
         (result.result.keepOpenByDefault ?? startsInNewWorkspace(flags))) &&
       isLiveWorkerStart(result.result)
         ? await keepWorkerOpen(client, result.result.dispatchId)
@@ -144,7 +147,7 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
       printOrchestrationResult(renderedResult, json, WORKER_START_VIEW)
     }
     // Only an explicit --keep-open fails the start; a new workspace's default is best effort.
-    if (flags.has('keep-open') && keepOpenState && keepOpenState !== 'retained') {
+    if (explicitKeepOpen === true && keepOpenState && keepOpenState !== 'retained') {
       const dispatchId = result.result.dispatchId
       // The worker runs either way, so the next step never starts it again.
       const verb =
@@ -159,6 +162,32 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
       })
     }
   }
+}
+
+function getWorkerStartKeepOpenFlag(flags: Map<string, string | boolean>): boolean | undefined {
+  const keepFlag = flags.get('keep-open')
+  const noKeepFlag = flags.get('no-keep-open')
+  if (typeof keepFlag === 'string') {
+    throw new RuntimeClientError('invalid_argument', '--keep-open does not take a value')
+  }
+  if (typeof noKeepFlag === 'string') {
+    throw new RuntimeClientError('invalid_argument', '--no-keep-open does not take a value')
+  }
+  const keep = keepFlag === true
+  const noKeep = noKeepFlag === true
+  if (keep && noKeep) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      'Use either --keep-open or --no-keep-open, not both.'
+    )
+  }
+  if (keep) {
+    return true
+  }
+  if (noKeep) {
+    return false
+  }
+  return undefined
 }
 
 // Hosts that predate keepOpenByDefault keep every new-workspace worker open, its chat.

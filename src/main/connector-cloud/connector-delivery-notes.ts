@@ -47,7 +47,7 @@ export function deliveryNote(
   later: readonly NoteFacts[],
   inTurn: TurnAutomations | null,
   thread: string | null = null
-): { note?: string } {
+): { note?: string; turnAutomationIds?: string[]; turnAutomationKeepWorkersOpenIds?: string[] } {
   const bare = bareMentionNote(delivery, thread)
   // Another app's or a relaying bot's mention is not one, as for a thread's mute.
   const mentioned = [delivery, ...later].some((message) => message.mentioned && byPerson(message))
@@ -55,7 +55,15 @@ export function deliveryNote(
     ...(bare ? [bare] : [mentioned ? MENTIONED_NOTE : null, thread]),
     inTurn?.note ?? null
   ].filter((note): note is string => note !== null)
-  return notes.length === 0 ? {} : { note: notes.join('\n\n') }
+  const turnAutomationIds = inTurn?.automationIds?.length ? [...inTurn.automationIds] : undefined
+  const turnAutomationKeepWorkersOpenIds = inTurn?.keepWorkersOpenAutomationIds?.length
+    ? [...inTurn.keepWorkersOpenAutomationIds]
+    : undefined
+  return {
+    ...(notes.length > 0 ? { note: notes.join('\n\n') } : {}),
+    ...(turnAutomationIds ? { turnAutomationIds } : {}),
+    ...(turnAutomationKeepWorkersOpenIds ? { turnAutomationKeepWorkersOpenIds } : {})
+  }
 }
 
 export function sentTiming(

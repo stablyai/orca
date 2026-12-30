@@ -32,6 +32,7 @@ import type {
 import { journalInputAttemptEndedFromFacts } from '../input-order/journal-input-attempt-ended'
 import { readJournalSqlInput } from '../input-order/journal-sql-input-reads'
 import { readJournalDomainTurnMessages } from '../chat-reads/journal-domain-turn-attribution'
+import { collectTurnAutomationProvenance } from '../chat-reads/journal-turn-automation-provenance'
 import { botItemMailEvents } from '../../../../shared/bots/items/bot-item-note-runs'
 
 /** The same finished work state serves observers and action readers. */
@@ -77,6 +78,12 @@ export function readJournalSqlWorkState(
   const activeTurnOpener = activeTurn
     ? (commandTurnOpener(context, activeTurn.item) ?? newestTurnOpener(context))
     : null
+  const activeTurnMessages = activeTurn
+    ? readJournalDomainTurnMessages(context.scope, activeTurn.turnId)
+    : []
+  const activeTurnAutomation = activeTurn
+    ? collectTurnAutomationProvenance(context.scope, activeTurnMessages, activeTurnOpener)
+    : { automationIds: [], keepWorkersOpenIds: [] }
   const asyncQuestionOpener = openAsyncQuestionItemId
     ? asyncQuestionTurnOpener(context, openAsyncQuestionItemId)
     : undefined
@@ -94,11 +101,9 @@ export function readJournalSqlWorkState(
     owedEnteredSubmissions: owedPhaseSubmissions(context, work, 'entered-submissions'),
     owedSendingSubmissions: owedPhaseSubmissions(context, work, 'sending-submissions'),
     activeTurn,
-    activeTurnItemEvents: activeTurn
-      ? readJournalDomainTurnMessages(context.scope, activeTurn.turnId).flatMap(({ body }) =>
-          botItemMailEvents(body)
-        )
-      : [],
+    activeTurnItemEvents: activeTurnMessages.flatMap(({ body }) => botItemMailEvents(body)),
+    activeTurnAutomationIds: activeTurnAutomation.automationIds,
+    activeTurnAutomationKeepWorkersOpenIds: activeTurnAutomation.keepWorkersOpenIds,
     activeTurnOpener,
     ...(asyncQuestionOpener !== undefined ? { asyncQuestionOpener } : {}),
     latestTurn: work.publishedLatestTurn(

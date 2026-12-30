@@ -23,6 +23,7 @@ export type RemotePlacementRow = {
   never_sent_at: string | null
   send_attempt: number
   asker_unproven: number
+  automation_keep_workers_open: number
 } & RemoteCreatorColumns
 
 /** Who started a server's attempt, as a local Dispatch records its creator. */
@@ -49,7 +50,8 @@ const REMOTE_PLACEMENT_COLUMNS = everyColumnOf<RemotePlacementRow>()([
   'creator_pane_key',
   'creator_handle',
   'creator_turn_source',
-  'asker_unproven'
+  'asker_unproven',
+  'automation_keep_workers_open'
 ])
 
 export function getRemotePlacement(

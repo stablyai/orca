@@ -35,7 +35,8 @@ const DISPATCH_FIELDS = [
   'creator_handle',
   'creator_turn_source',
   'asker_proven',
-  'worktree_id'
+  'worktree_id',
+  'automation_keep_workers_open'
 ] as const
 export const REMOTE_DISPATCH_COLUMNS = everyColumnOf<RemoteDispatchRow>()(DISPATCH_FIELDS)
 export const REMOTE_DISPATCH_RECORD_COLUMNS = selectColumns(DISPATCH_FIELDS, 'record')

@@ -25,6 +25,8 @@ export type WorkerTerminalRetainedReason =
   | 'ownership_transferred'
   | 'user_takeover'
   | 'user_requested'
+  // Inherited from an automation with keepWorkersOpen; explicit keepOpen: false on reuse clears only this.
+  | 'automation_keep_open'
   // The user chose Keep open: neither Orca nor the coordinator closes or reuses it until they allow auto-close.
   | 'user_kept'
   | 'no_owned_resource'
@@ -180,19 +182,21 @@ export const USER_KEPT_WORKER_TERMINAL_SQL =
 
 export type WorkerKeepOpenReason = Extract<
   WorkerTerminalRetainedReason,
-  'user_requested' | 'user_kept'
+  'user_requested' | 'automation_keep_open' | 'user_kept'
 >
 
-/** Keep open, from the user or the coordinator, belongs to the worker rather than one terminal. */
+/** Keep open, from the user, coordinator, or automation default, belongs to the worker rather than one terminal. */
 export const KEPT_OPEN_WORKER_TERMINAL_SQL =
-  "release_state = 'retained' AND retained_reason IN ('user_kept', 'user_requested')"
+  "release_state = 'retained' AND retained_reason IN ('user_kept', 'user_requested', 'automation_keep_open')"
 
 export function workerKeepOpenReason(
   resource: Pick<WorkerTerminalResourceRow, 'ownership_state' | 'release_state' | 'retained_reason'>
 ): WorkerKeepOpenReason | null {
   return resource.ownership_state === 'owned' &&
     resource.release_state === 'retained' &&
-    (resource.retained_reason === 'user_requested' || resource.retained_reason === 'user_kept')
+    (resource.retained_reason === 'user_requested' ||
+      resource.retained_reason === 'automation_keep_open' ||
+      resource.retained_reason === 'user_kept')
     ? resource.retained_reason
     : null
 }

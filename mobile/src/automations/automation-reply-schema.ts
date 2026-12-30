@@ -32,6 +32,7 @@ export const automationSchema = z.looseObject({
   createdAt: salvagedOptional('createdAt', z.number()),
   baseBranch: z.string().nullable(),
   reuseSession: z.boolean(),
+  keepWorkersOpen: z.boolean().optional(),
   precheck: z.object({ command: z.string(), timeoutSeconds: z.number() }).nullable(),
   extraAgentArgs: z.string().optional(),
   setupDecision: z.enum(['inherit', 'run', 'skip']).optional(),

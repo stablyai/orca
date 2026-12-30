@@ -10,7 +10,9 @@ import {
   AUTOMATION_OWNER_FENCING_UPDATE_REQUIRED_MESSAGE,
   AUTOMATION_RERUN_UPDATE_REQUIRED_MESSAGE,
   AUTOMATION_CREATE_IDEMPOTENCY_RUNTIME_CAPABILITY,
-  AUTOMATION_EXTRA_AGENT_ARGS_RUNTIME_CAPABILITY
+  AUTOMATION_EXTRA_AGENT_ARGS_RUNTIME_CAPABILITY,
+  AUTOMATION_KEEP_WORKERS_OPEN_RUNTIME_CAPABILITY,
+  automationKeepWorkersOpenUpdateRequiredMessage
 } from '../../../../../shared/automations/automation-runtime-capabilities'
 import { getRuntimeEnvironmentStatus } from '@/runtime/rpc/compatibility/runtime-compatibility-probe'
 import type { AutomationAuthorityRef } from '../../../../../shared/automations/ownership/automation-owner-ref'
@@ -187,6 +189,32 @@ async function assertExtraAgentArgsSupported(
   )
 }
 
+function keepWorkersOpenHostUpdateRequired(): string {
+  return automationKeepWorkersOpenUpdateRequiredMessage(translate)
+}
+
+/** Older hosts strip keepWorkersOpen, so moves/saves enabling it must refuse before mutating anything. */
+async function assertKeepWorkersOpenSupported(
+  authority: AutomationAuthorityRef,
+  keepWorkersOpen: boolean | undefined,
+  freshStatus?: CapabilityStatus
+): Promise<void> {
+  if (keepWorkersOpen !== true || authority.kind !== 'runtime') {
+    return
+  }
+  if (freshStatus) {
+    if (!freshStatus.capabilities?.includes(AUTOMATION_KEEP_WORKERS_OPEN_RUNTIME_CAPABILITY)) {
+      throw new AutomationHostScopeUnsupportedError(keepWorkersOpenHostUpdateRequired())
+    }
+    return
+  }
+  await assertAuthorityCapability(
+    authority,
+    AUTOMATION_KEEP_WORKERS_OPEN_RUNTIME_CAPABILITY,
+    keepWorkersOpenHostUpdateRequired()
+  )
+}
+
 /** Old hosts keep their terminal contract; an explicit chat must refuse before a move creates anything. */
 export async function prepareAutomationLaunchSetup<
   T extends AutomationCreateInput | AutomationUpdateInput
@@ -198,6 +226,7 @@ export async function prepareAutomationLaunchSetup<
   const { launchSetupPatch, ...legacy } = input
   if (launchSetupPatch === undefined) {
     await assertExtraAgentArgsSupported(authority, input.extraAgentArgs, freshStatus)
+    await assertKeepWorkersOpenSupported(authority, input.keepWorkersOpen, freshStatus)
     return input
   }
   if (input.extraAgentArgs !== undefined) {
@@ -208,6 +237,7 @@ export async function prepareAutomationLaunchSetup<
   }
   const status =
     freshStatus ?? (await sharedCapabilityProbe(authority, capabilityProbeKey(authority)))
+  await assertKeepWorkersOpenSupported(authority, input.keepWorkersOpen, status)
   const modern =
     launchSetupPatch.sources !== undefined ||
     launchSetupPatch.choices !== undefined ||
@@ -234,6 +264,6 @@ export async function prepareAutomationLaunchSetup<
     launchSetupPatch.arguments?.kind === 'legacy-extras'
       ? launchSetupPatch.arguments.value
       : undefined
-  await assertExtraAgentArgsSupported(authority, extraAgentArgs, freshStatus)
+  await assertExtraAgentArgsSupported(authority, extraAgentArgs, status)
   return { ...legacy, ...(extraAgentArgs !== undefined ? { extraAgentArgs } : {}) }
 }

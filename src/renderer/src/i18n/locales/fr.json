@@ -32226,6 +32226,13 @@
       "replaceDetails": "Le nom, le prompt, la planification et le délai de grâce de l’automatisation seront remplacés.",
       "discardNamed": "Les modifications apportées à « {{name}} » seront perdues.",
       "discardDetails": "La fermeture de l’éditeur supprimera ce brouillon."
+    },
+    "keepWorkersOpen": {
+      "label": "Garder les workers ouverts",
+      "help": "Les workers créés par cette automatisation restent ouverts une fois terminés au lieu de se fermer automatiquement.",
+      "detailLabel": "Workers",
+      "detailValue": "Gardés ouverts",
+      "hostUpdateRequired": "Mettez à jour Orca sur cet hôte pour garder par défaut les workers d'automatisation ouverts."
     }
   },
   "codeHost": {

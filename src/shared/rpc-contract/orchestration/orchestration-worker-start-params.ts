@@ -42,6 +42,8 @@ export const WorkerStartParams = lazyZodSchema(() =>
       retryOf: OptionalString,
       timeoutMs: OptionalFiniteNumber,
       devMode: z.boolean().optional(),
+      /** Explicit keep-open choice from caller (`--keep-open` / `--no-keep-open`); overrides automation defaults. */
+      keepOpen: z.boolean().optional(),
       /** What the creator started this worker for (`bot-item:<uid>`), checked by its owner before the
        *  start and kept on the Dispatch; opaque to orchestration. */
       origin: OptionalString,
@@ -56,7 +58,10 @@ export const WorkerStartParams = lazyZodSchema(() =>
       botOwner: WorkspaceBotOwnerSchema.optional(),
       /** Only from the paired Orca coordinating this Run: the start is in a chat lineage there, so it and
        *  the workers it starts start as chats here too. */
-      chatLineage: z.literal(true).optional()
+      chatLineage: z.literal(true).optional(),
+      /** Only from the paired Orca coordinating this Run: the start inherits keep-open from an
+       *  automation there, so it and its helpers keep open unless explicitly overridden. */
+      automationKeepWorkersOpen: z.literal(true).optional()
     })
     .superRefine((params, ctx) => {
       if (!params.task && !params.spec) {

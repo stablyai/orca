@@ -223,7 +223,7 @@ export async function moveAccount(
     const started = await startStructuredAgentSessionContinuation(
       options,
       id,
-      { accountMove: true },
+      { accountMove: true, work: { id: turn.itemId } },
       operationId
     )
     const verdict =

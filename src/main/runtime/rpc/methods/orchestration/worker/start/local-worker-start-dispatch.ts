@@ -36,7 +36,8 @@ export function createLocalWorkerStartDispatch(
     resolvedWorktreeId,
     repoSelector,
     agent,
-    launchReceipt
+    launchReceipt,
+    automationKeepWorkersOpen
   }: {
     params: WorkerStartInput
     requestedWorktree: string
@@ -46,6 +47,7 @@ export function createLocalWorkerStartDispatch(
     repoSelector: string | undefined
     agent: TuiAgent | undefined
     launchReceipt: OrchestrationWorkerLaunchReceipt
+    automationKeepWorkersOpen?: boolean
   }
 ) {
   const retainedRun = followUp?.retainedChat ? bindRun() : undefined
@@ -101,7 +103,8 @@ export function createLocalWorkerStartDispatch(
       ? params.setup
         ? 'explicit_request'
         : 'orchestration_default'
-      : 'existing_worktree'
+      : 'existing_worktree',
+    ...(automationKeepWorkersOpen ? { automationKeepWorkersOpen: true } : {})
   }
   const started = db.workerStarts.createStartingWorkerDispatch({
     creator: startingDispatchCreator(runtime, params.from, callerSession, callerScope, startedFor),

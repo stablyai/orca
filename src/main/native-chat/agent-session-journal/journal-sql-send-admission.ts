@@ -4,6 +4,7 @@ import { pendingPromptsAllUnanswerableHere } from '../../../shared/agent-session
 import { refuse } from '../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { journalDomainInputEligibility } from './input-order/journal-domain-input-eligibility'
 import { JournalSqlScope } from './chat-reads/journal-sql-scope'
+import { withInheritedTurnAutomationProvenance } from './chat-reads/journal-turn-automation-provenance'
 import { journalDomainSubmission } from './status/journal-domain-status-inputs'
 import { journalDomainLinkedInputs } from './input-order/journal-domain-input-populations'
 import { journalDomainQueueRow } from './journal-domain-queue-rows'
@@ -214,6 +215,12 @@ export function applyJournalSqlSendAdmission(
   ) {
     return superseded()
   }
+  const admittedBody = withInheritedTurnAutomationProvenance(
+    scope,
+    input.body,
+    operation.continuationOfTurnItemId ?? operation.provenanceOfTurnItemId
+  )
+  const admittedInput = admittedBody === input.body ? input : { ...input, body: admittedBody }
   if (queue) {
     // Cards this message carries leave the queue with it; its own body already holds their text.
     const carriedIds = carried.map((row) => row.card.messageId)
@@ -225,7 +232,7 @@ export function applyJournalSqlSendAdmission(
         .get(...scope.prefix, JSON.stringify(carriedIds))!.bytes
     )
     const refusal = queuedMessagePublishedBytesRefusal(
-      queuedBytes + publishedQueuedBodyBytes(input.body),
+      queuedBytes + publishedQueuedBodyBytes(admittedBody),
       operation.fromPerson
     )
     if (refusal) {
@@ -240,18 +247,18 @@ export function applyJournalSqlSendAdmission(
         kind: 'queue-insert',
         input: {
           messageId: id,
-          body: input.body,
-          options: input.options,
-          ...(input.options && eligibility.record
+          body: admittedBody,
+          options: admittedInput.options,
+          ...(admittedInput.options && eligibility.record
             ? { optionsAgent: eligibility.record.provider }
             : {}),
-          targetSelection: input.targetSelection,
+          targetSelection: admittedInput.targetSelection,
           deliveryMode: operation.deliveryMode,
           steerIntoTurnItemId: operation.steerIntoTurnItemId,
           steerWithRunningTurnOptions: operation.steerWithRunningTurnOptions,
           followsChatModel: operation.followsChatModel,
           unattended: !operation.fromPerson,
-          ...(input.origin === 'client' ? { requireAttachments: true as const } : {})
+          ...(admittedInput.origin === 'client' ? { requireAttachments: true as const } : {})
         }
       },
       savedAt
@@ -283,10 +290,10 @@ export function applyJournalSqlSendAdmission(
     targetSel.agent !== eligibility.record.provider
   const targetOpts = Object.keys(targetSel?.options ?? {}).length ? targetSel?.options : undefined
   const submissionInput = targetOpts
-    ? { ...input, options: targetOpts }
+    ? { ...admittedInput, options: targetOpts }
     : switches
-      ? { ...input, options: undefined }
-      : input
+      ? { ...admittedInput, options: undefined }
+      : admittedInput
   const subOp = { kind: 'submission' as const, input: submissionInput }
   const result = applyJournalDomainSubmission(db, stateDirectory, target, subOp, facts, savedAt)
   const submission = journalDomainSubmission(scope, id)

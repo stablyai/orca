@@ -52,7 +52,9 @@ CREATE TABLE IF NOT EXISTS remote_placements (
   -- 'connector' when a connector conversation woke the turn that placed it.
   creator_turn_source TEXT,
   -- 1 after a same-key resend once the server had answered: its next answer proves no asker.
-  asker_unproven     INTEGER NOT NULL DEFAULT 0
+  asker_unproven     INTEGER NOT NULL DEFAULT 0,
+  -- 1 when started by an automation with keepWorkersOpen enabled, so retries preserve provenance.
+  automation_keep_workers_open INTEGER NOT NULL DEFAULT 0
 );
 -- Closing a link visits only its own rows here and in remote_dispatches.
 CREATE INDEX IF NOT EXISTS idx_remote_placements_conversation ON remote_placements(conversation_id);
@@ -96,7 +98,9 @@ CREATE TABLE IF NOT EXISTS remote_dispatches (
   -- by adoption alone is 0, so only the start's answer lets its outcome report where it was asked.
   asker_proven       INTEGER NOT NULL DEFAULT 0,
   -- The server's workspace the start created, when its answer named one.
-  worktree_id        TEXT
+  worktree_id        TEXT,
+  -- 1 when started by an automation with keepWorkersOpen enabled, so later retries inherit it.
+  automation_keep_workers_open INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS idx_remote_dispatches_run ON remote_dispatches(run_id);
 CREATE INDEX IF NOT EXISTS idx_remote_dispatches_task ON remote_dispatches(task_id);

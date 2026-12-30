@@ -87,7 +87,11 @@ export function requestWorkerTerminalRelease(
       db.db.exec('COMMIT')
       return { disposition: 'retained', resource, reason: decision.reason, attempt }
     }
-    if (resource.release_state === 'retained' && resource.retained_reason === 'user_requested') {
+    if (
+      resource.release_state === 'retained' &&
+      (resource.retained_reason === 'user_requested' ||
+        resource.retained_reason === 'automation_keep_open')
+    ) {
       db.db.prepare('DELETE FROM worker_terminal_archives WHERE dispatch_id = ?').run(dispatchId)
     }
     db.db

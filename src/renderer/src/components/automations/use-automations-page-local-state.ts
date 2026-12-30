@@ -154,6 +154,7 @@ export function useAutomationsPageLocalState(store: AutomationsPageStoreState) {
     baseBranch: '',
     setupDecision: undefined,
     reuseSession: false,
+    keepWorkersOpen: false,
     precheckCommand: '',
     precheckTimeoutSeconds: '60',
     preset: 'weekdays',

@@ -31614,6 +31614,13 @@
       "replaceDetails": "자동화 이름, 프롬프트, 일정 및 유예 시간이 바뀝니다.",
       "discardNamed": "“{{name}}”의 변경 사항이 사라집니다.",
       "discardDetails": "편집기를 닫으면 이 초안이 삭제됩니다."
+    },
+    "keepWorkersOpen": {
+      "label": "워커 열어 두기",
+      "help": "이 자동화가 만든 워커는 완료 후 자동으로 닫히지 않고 열린 상태를 유지합니다.",
+      "detailLabel": "워커",
+      "detailValue": "열어 둠",
+      "hostUpdateRequired": "자동화 워커를 기본으로 열어 두려면 이 호스트의 Orca를 업데이트하세요."
     }
   },
   "codeHost": {

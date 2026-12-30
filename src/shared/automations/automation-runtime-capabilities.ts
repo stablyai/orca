@@ -1,3 +1,5 @@
+import { englishTranslate, type CopyTranslate } from '../i18n/english-translate'
+
 // Older hosts drop automation.list's selector and return every host's rows.
 export const AUTOMATION_LIST_HOST_SCOPE_RUNTIME_CAPABILITY =
   'automation.list-host-scope.v1' as const
@@ -16,6 +18,17 @@ export const AUTOMATION_EXTRA_AGENT_ARGS_RUNTIME_CAPABILITY =
   'automations.extra-agent-args.v1' as const
 // Older hosts strip setupDecision and the update's workspace-mode precondition, then launch by their own setup policy.
 export const AUTOMATION_SETUP_CHOICE_RUNTIME_CAPABILITY = 'automations.setup-choice.v1' as const
+// Older hosts strip keepWorkersOpen and would auto-release workers spawned by the automation.
+export const AUTOMATION_KEEP_WORKERS_OPEN_RUNTIME_CAPABILITY =
+  'automations.keep-workers-open.v1' as const
+export function automationKeepWorkersOpenUpdateRequiredMessage(
+  t: CopyTranslate = englishTranslate
+): string {
+  return t(
+    'automations.keepWorkersOpen.hostUpdateRequired',
+    'Update Orca on this host to keep automation workers open by default.'
+  )
+}
 
 // Surface-only hosts retain this capability when the complete picker setup contract ships.
 export const AUTOMATION_SURFACE_RUNTIME_CAPABILITY = 'automations.surface.v1' as const
@@ -36,6 +49,7 @@ export const AUTOMATION_RUNTIME_CAPABILITIES = [
   AUTOMATION_CREATE_IDEMPOTENCY_RUNTIME_CAPABILITY,
   AUTOMATION_EXTRA_AGENT_ARGS_RUNTIME_CAPABILITY,
   AUTOMATION_SETUP_CHOICE_RUNTIME_CAPABILITY,
+  AUTOMATION_KEEP_WORKERS_OPEN_RUNTIME_CAPABILITY,
   AUTOMATION_RESULT_APPS_RUNTIME_CAPABILITY,
   AUTOMATION_RESULT_PLACES_RUNTIME_CAPABILITY
 ] as const

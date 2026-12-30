@@ -32226,6 +32226,13 @@
       "replaceDetails": "Se reemplazarán el nombre, el prompt, la programación y el período de gracia de la automatización.",
       "discardNamed": "Se perderán los cambios de «{{name}}».",
       "discardDetails": "Si cierras el editor, se eliminará este borrador."
+    },
+    "keepWorkersOpen": {
+      "label": "Mantener workers abiertos",
+      "help": "Los workers creados por esta automatización permanecen abiertos al terminar en lugar de cerrarse automáticamente.",
+      "detailLabel": "Workers",
+      "detailValue": "Abiertos",
+      "hostUpdateRequired": "Actualiza Orca en este host para mantener abiertos de forma predeterminada los workers de las automatizaciones."
     }
   },
   "codeHost": {

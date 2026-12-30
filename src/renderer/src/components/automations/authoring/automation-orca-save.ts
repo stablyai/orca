@@ -216,6 +216,7 @@ export async function saveOrcaAutomation(
     ...(edited('reuseSession') || edited('workspaceMode')
       ? { reuseSession: draft.workspaceMode === 'existing' && draft.reuseSession }
       : {}),
+    ...(edited('keepWorkersOpen') ? { keepWorkersOpen: draft.keepWorkersOpen === true } : {}),
     ...(edited('missedRunGraceMinutes') ? { missedRunGraceMinutes } : {})
   }
   if (!currentAutomation || (scheduleEdited && currentAutomation.rrule !== rrule)) {
@@ -238,6 +239,9 @@ export async function saveOrcaAutomation(
     reuseSession: currentAutomation
       ? currentAutomation.reuseSession
       : draft.workspaceMode === 'existing' && draft.reuseSession,
+    keepWorkersOpen: currentAutomation
+      ? currentAutomation.keepWorkersOpen
+      : draft.keepWorkersOpen === true,
     timezone,
     rrule: currentAutomation ? currentAutomation.rrule : rrule,
     dtstart: currentAutomation ? currentAutomation.dtstart : (updates.dtstart ?? time.now),

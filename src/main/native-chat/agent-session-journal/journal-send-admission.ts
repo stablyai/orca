@@ -17,6 +17,8 @@ export type JournalSendAdmission = {
   followsChatModel?: true
   continuationOfTurnItemId?: string
   continuationMode?: 'usage-limit' | 'failed-turn'
+  /** Interrupted turn whose host-only automation provenance this continuation inherits without cut gating. */
+  provenanceOfTurnItemId?: string
   expectedContinuationLaunch?: JournalContinuationLaunch
   /** Refuses fresh admission if the conversation's public epoch changed before this write ran. */
   expectedEpoch?: string

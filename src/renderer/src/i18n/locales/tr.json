@@ -31451,6 +31451,13 @@
       "replaceDetails": "Otomasyonun adı, istemi, zamanlaması ve tolerans süresi değiştirilecek.",
       "discardNamed": "“{{name}}” üzerinde yaptığınız değişiklikler kaybolacak.",
       "discardDetails": "Düzenleyiciyi kapatırsanız bu taslak silinecek."
+    },
+    "keepWorkersOpen": {
+      "label": "Çalışanları açık tut",
+      "help": "Bu otomasyonun oluşturduğu çalışanlar tamamlandıktan sonra otomatik olarak kapanmak yerine açık kalır.",
+      "detailLabel": "Çalışanlar",
+      "detailValue": "Açık tutuluyor",
+      "hostUpdateRequired": "Otomasyon çalışanlarını varsayılan olarak açık tutmak için bu ana bilgisayarda Orca'yı güncelleyin."
     }
   },
   "codeHost": {

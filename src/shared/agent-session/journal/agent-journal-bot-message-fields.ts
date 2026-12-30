@@ -48,6 +48,10 @@ export type AgentJournalBotMessageFields = {
     | 'restart-continuation'
   /** Beside `automation-run`: the run as delivered. Host-written, never sent to the agent. */
   automationRun?: AutomationRunMessage
+  /** Automations folded into this connector turn (`handledInTurn`) or carried across its continuations. Host-written, never sent to the agent. */
+  turnAutomationIds?: string[]
+  /** Subset of executing-turn automations with `keepWorkersOpen: true` when delivered, so deleted one-shot runs keep it while executing. Host-written, never sent to the agent. */
+  turnAutomationKeepWorkersOpenIds?: string[]
   /** Beside `took-over`: the workspace and the owner's goal, for the chat's divider. Host-written. */
   tookOver?: TookOverNotice
   /** Beside `origin`: who asked and where, for the chat's tag on the message. Host-written. */

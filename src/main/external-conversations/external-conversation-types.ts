@@ -126,6 +126,10 @@ export type ConnectorMessage = {
   text: string
   asker?: ConnectorAsker
   note?: string
+  /** Automations folded into this connector turn (`handledInTurn`), kept while the turn runs. */
+  turnAutomationIds?: readonly string[]
+  /** Subset of `turnAutomationIds` with `keepWorkersOpen: true` when taken. */
+  turnAutomationKeepWorkersOpenIds?: readonly string[]
   memorySource?: string
   /** When it was sent and how long it waited for this machine, from a cloud that says. */
   sent?: ConnectorMessageTiming
@@ -155,7 +159,16 @@ export type ConnectorLaterText = {
 /** What a connector start carries: the bot's home and its agent, checked by the seam, and who asked. */
 export type ConnectorStartInput = Pick<
   ConnectorMessage,
-  'asker' | 'note' | 'sent' | 'later' | 'reply' | 'choice' | 'images' | 'notAnAnswer'
+  | 'asker'
+  | 'note'
+  | 'turnAutomationIds'
+  | 'turnAutomationKeepWorkersOpenIds'
+  | 'sent'
+  | 'later'
+  | 'reply'
+  | 'choice'
+  | 'images'
+  | 'notAnAnswer'
 > & {
   agent: string
   target: ExternalConversationBot

@@ -54,6 +54,7 @@ export function ensurePostMigrationColumns(db: Database.Database): void {
 export function ensureRuntimeIndexesAndTriggers(db: Database.Database): void {
   db.exec(`
     DROP INDEX IF EXISTS idx_dispatch_creator_account_work; DROP INDEX IF EXISTS idx_worker_terminal_resources_unreleased_minted;
+    DROP INDEX IF EXISTS idx_worker_terminal_resources_sweepable_minted;
     CREATE INDEX IF NOT EXISTS idx_dispatch_contexts_run ON dispatch_contexts(run_id);
     CREATE INDEX IF NOT EXISTS idx_dispatch_contexts_active_incarnation
       ON dispatch_contexts(process_incarnation, status)

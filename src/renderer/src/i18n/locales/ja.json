@@ -31595,6 +31595,13 @@
       "replaceDetails": "オートメーションの名前、プロンプト、スケジュール、実行漏れの猶予時間が置き換わります。",
       "discardNamed": "「{{name}}」への変更は失われます。",
       "discardDetails": "エディターを閉じると、この下書きは削除されます。"
+    },
+    "keepWorkersOpen": {
+      "label": "ワーカーを開いたままにする",
+      "help": "この自動化で作成されたワーカーは、完了後に自動で閉じず開いたままになります。",
+      "detailLabel": "ワーカー",
+      "detailValue": "開いたまま",
+      "hostUpdateRequired": "自動化のワーカーを既定で開いたままにするには、このホストの Orca を更新してください。"
     }
   },
   "codeHost": {
