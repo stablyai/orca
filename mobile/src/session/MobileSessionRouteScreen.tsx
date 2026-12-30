@@ -38,11 +38,13 @@ import { sessionWorktreeRecordRead } from '../worktree/catalog/session-worktree-
 
 // Keep the screen importable by the page; native route modules mount the shell.
 export function MobileSessionRouteScreen() {
-  const { paneKey } = useLocalSearchParams<{ paneKey?: string | string[] }>()
-  const [openingPane] = useState(firstParam(paneKey))
+  const params = useLocalSearchParams<Record<string, string | string[]>>()
+  const place = JSON.stringify([firstParam(params.hostId), firstParam(params.worktreeId)])
+  const [opened] = useState({ place, pane: firstParam(params.paneKey) })
   return (
     <SessionShellRequestScope>
-      <SessionOpeningPaneContext value={openingPane}>
+      {/* This screen can move to another workspace, where that pane says nothing. */}
+      <SessionOpeningPaneContext value={opened.place === place ? opened.pane : ''}>
         <SessionArrival />
       </SessionOpeningPaneContext>
     </SessionShellRequestScope>

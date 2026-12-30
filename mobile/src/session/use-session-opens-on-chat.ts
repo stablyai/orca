@@ -56,5 +56,6 @@ export function useSessionOpensOnChat(): boolean {
       ? agents.length > 0
       : agents.some((agent) => structuredSessionIdFromNotificationPane(agent.paneKey) !== null)
   }
-  return storage?.[NEW_AGENT_SURFACE_KEY] !== 'terminal'
+  // As loadNewAgentSurface: an unset pick follows a default view of Terminal.
+  return (storage?.[NEW_AGENT_SURFACE_KEY] ?? storage?.[DEFAULT_SESSION_VIEW_KEY]) !== 'terminal'
 }

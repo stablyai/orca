@@ -6,6 +6,8 @@ import { callAgentSession } from './mobile-structured-agent-session-rpc'
 // The chat waits for this page before it subscribes, so a late one must give way. The page's bridge
 // times out no request by itself.
 const NAMED_CHAT_READ_LIMIT_MS = 3_000
+// If another tab opened instead, opening this chat much later must not draw it as it was.
+const NAMED_CHAT_PAGE_KEEP_MS = 10_000
 
 type NamedChatPage = Promise<AgentSessionHistoryPage | null>
 
@@ -29,11 +31,14 @@ export function readNamedChat(client: RpcClient, sessionId: string): () => void 
   ]).finally(() => clearTimeout(limit))
   const ask = { client, sessionId, page }
   asked = ask
-  return () => {
+  const drop = () => {
+    clearTimeout(expiry)
     if (asked === ask) {
       asked = null
     }
   }
+  const expiry = setTimeout(drop, NAMED_CHAT_PAGE_KEEP_MS)
+  return drop
 }
 
 /** The page read ahead for this chat, once: later opens read live. */

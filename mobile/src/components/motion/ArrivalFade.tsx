@@ -1,4 +1,4 @@
-import { useLayoutEffect, useState, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Animated, Easing, Platform, type StyleProp, type ViewStyle } from 'react-native'
 import { longWaitJustEnded } from '../feedback/spinner-wait'
 
@@ -19,9 +19,13 @@ export function ArrivalFade({
   children: ReactNode
 }) {
   const [opacity] = useState(() => new Animated.Value(animate === true ? 0 : 1))
+  const arrived = useRef(false)
   // Layout effect: a fade the leaving wait decides must hide its content before the first paint.
   useLayoutEffect(() => {
-    if (animate === 'after-wait' ? !longWaitJustEnded() : !animate) {
+    // Shown again from behind another tab or screen, this effect reruns over content that already arrived.
+    const arrives = !arrived.current && (animate === 'after-wait' ? longWaitJustEnded() : animate)
+    arrived.current = true
+    if (!arrives) {
       return undefined
     }
     if (animate === 'after-wait') {
@@ -37,7 +41,6 @@ export function ArrivalFade({
     fade.start()
     return () => {
       fade.stop()
-      // A screen covered mid-fade runs this again on return, with nothing left to fade.
       opacity.setValue(1)
     }
     // Mount only: a later change of `animate` never replays the fade.
