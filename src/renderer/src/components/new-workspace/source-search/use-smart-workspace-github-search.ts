@@ -1,10 +1,6 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { useAppStore } from '@/store'
-import {
-  isBareNumberQuery,
-  normalizeGitHubLinkQuery,
-  withNumberedItemsFirst
-} from '../../../../../shared/new-workspace/github-links'
+import { normalizeGitHubLinkQuery } from '../../../../../shared/new-workspace/github-links'
 import {
   findGitHubIssueOrPRLinkInText,
   parseGitHubIssueOrPRLink
@@ -14,7 +10,6 @@ import {
   lookupGitHubWorkItemForSource
 } from '@/lib/work-items/github/github-work-item-source-lookup'
 import { lookupSmartGitHubSubmitItem } from '@/lib/work-items/github/smart-github-submit'
-import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
 import { RESULT_LIMIT } from '@/lib/workspace/creation/smart-workspace-name-field-model'
 import { resolveSmartWorkspaceGithubDirectLink } from './smart-workspace-github-direct-link'
 import { useSourceSearchRecovery } from './use-source-search-recovery'
@@ -40,6 +35,7 @@ export function useSmartWorkspaceGithubSearch({
     repoBackedSearchTargets,
     selectedRepo,
     githubSourceContext,
+    githubTitleType,
     repos,
     getCachedWorkItems,
     fetchWorkItems,
@@ -146,67 +142,6 @@ export function useSmartWorkspaceGithubSearch({
         stale = true
       }
     }
-    let cachedItems: readonly GitHubWorkItem[] = []
-    let numberedRead: Promise<{ failed: boolean; items: GitHubWorkItem[] }> = Promise.resolve({
-      failed: false,
-      items: []
-    })
-    const showWithNumbered = (numbered: GitHubWorkItem[], matches: readonly GitHubWorkItem[]) =>
-      setGithubItems(withNumberedItemsFirst(numbered, matches).slice(0, RESULT_LIMIT))
-    if (directNumber !== null) {
-      setGithubLoading(true)
-      const intent =
-        directLink !== null
-          ? {
-              kind: 'link' as const,
-              owner: directLink.slug.owner,
-              repo: directLink.slug.repo,
-              ...(directLink.slug.host ? { host: directLink.slug.host } : {}),
-              number: directLink.number,
-              type: directLink.type
-            }
-          : { kind: 'hash-number' as const, number: directNumber }
-      numberedRead = Promise.allSettled(
-        repoBackedSearchTargets.map((target) =>
-          lookupSmartGitHubSubmitItem({
-            repoPath: target.repo.path,
-            repoId: target.repo.id,
-            sourceContext: target.githubSourceContext,
-            intent,
-            wakeWslDistro: retrying,
-            workItem: lookupGitHubWorkItemForSource,
-            workItemByOwnerRepo: lookupGitHubWorkItemByOwnerRepoForSource
-          })
-        )
-      ).then((items) => ({
-        failed: items.some((item) => item.status === 'rejected'),
-        items: items
-          .flatMap((item) => (item.status === 'fulfilled' && item.value ? [item.value] : []))
-          .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))
-          .slice(0, RESULT_LIMIT)
-      }))
-      if (!isBareNumberQuery(debouncedQuery)) {
-        void numberedRead.then((numbered) => {
-          if (!stale) {
-            setFailed(numbered.failed)
-            setGithubItems(numbered.items)
-            setGithubLoading(false)
-          }
-        })
-        return () => {
-          stale = true
-        }
-      }
-      // Shown before the slower text search; a miss keeps the held rows until that search settles.
-      void numberedRead.then((numbered) => {
-        if (!stale && numbered.items.length > 0) {
-          showWithNumbered(numbered.items, cachedItems)
-        }
-      })
-    }
-
-    const trimmed = normalizedGhQuery.query.trim()
-    const query = trimmed ? normalizedGhQuery.query : ''
     // Why: a search held by a pending source save is obsolete, not empty; re-read once it settles, unless cleaned up.
     const controller = new AbortController()
     const readCurrent = <T>(read: () => Promise<T | undefined>) =>
@@ -222,51 +157,8 @@ export function useSmartWorkspaceGithubSearch({
         partial = true
       }
     }
-    const showNumberedAfterFailure = async () => {
-      const numbered = await numberedRead
-      if (!stale) {
-        setFailed(true)
-        setGithubItems(numbered.items)
-      }
-    }
-    if (repoBackedSearchTargets.length === 1) {
-      const target = repoBackedSearchTargets[0]
-      const cached = getCachedWorkItems(
-        target.repo.id,
-        RESULT_LIMIT,
-        query,
-        target.repo.path,
-        target.githubSourceContext
-      )
-      if (cached) {
-        cachedItems = cached
-        setGithubItems(cached.slice(0, RESULT_LIMIT))
-        setGithubLoading(false)
-      } else {
-        setGithubLoading(true)
-      }
-      void readCurrent(() =>
-        fetchWorkItems(target.repo.id, target.repo.path, RESULT_LIMIT, query, {
-          ...searchOptions,
-          sourceContext: target.githubSourceContext
-        })
-      )
-        .then(async (items) => {
-          const numbered = await numberedRead
-          if (!stale && items) {
-            setFailed(partial || numbered.failed)
-            showWithNumbered(numbered.items, items)
-          }
-        })
-        .catch(showNumberedAfterFailure)
-        .finally(() => {
-          if (!stale) {
-            setGithubLoading(false)
-          }
-        })
-    } else {
-      setGithubLoading(true)
-      void readCurrent(() =>
+    const searchAcrossRepos = (query: string) =>
+      readCurrent(() =>
         fetchWorkItemsAcrossRepos(
           repoBackedSearchTargets.map((target) => ({
             repoId: target.repo.id,
@@ -279,17 +171,122 @@ export function useSmartWorkspaceGithubSearch({
           query,
           searchOptions
         )
+      ).then((result) => {
+        if (!stale && result) {
+          setFailed(partial || (result.requestFailureCount ?? result.failedCount) > 0)
+          setGithubItems(result.items)
+        }
+      })
+    if (directNumber !== null) {
+      setGithubLoading(true)
+      const intent =
+        directLink !== null
+          ? {
+              kind: 'link' as const,
+              owner: directLink.slug.owner,
+              repo: directLink.slug.repo,
+              ...(directLink.slug.host ? { host: directLink.slug.host } : {}),
+              number: directLink.number,
+              type: directLink.type
+            }
+          : { kind: 'hash-number' as const, number: directNumber }
+      const request = Promise.allSettled(
+        repoBackedSearchTargets.map((target) =>
+          lookupSmartGitHubSubmitItem({
+            repoPath: target.repo.path,
+            repoId: target.repo.id,
+            sourceContext: target.githubSourceContext,
+            intent,
+            wakeWslDistro: retrying,
+            workItem: lookupGitHubWorkItemForSource,
+            workItemByOwnerRepo: lookupGitHubWorkItemByOwnerRepoForSource
+          })
+        )
       )
-        .then(async (result) => {
-          const numbered = await numberedRead
-          if (!stale && result) {
-            setFailed(
-              partial || numbered.failed || (result.requestFailureCount ?? result.failedCount) > 0
-            )
-            showWithNumbered(numbered.items, result.items)
+      void request
+        .then(async (items) => {
+          if (stale) {
+            return
+          }
+          const lookupFailed = items.some((item) => item.status === 'rejected')
+          const found = items
+            .flatMap((item) => (item.status === 'fulfilled' && item.value ? [item.value] : []))
+            .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))
+            .slice(0, RESULT_LIMIT)
+          setFailed(lookupFailed)
+          setGithubItems(found)
+          // Without `#`, a number nobody has may be part of a title, such as "[APP-2488] Add export".
+          const number = debouncedQuery.trim()
+          if (found.length === 0 && !lookupFailed && /^\d+$/.test(number)) {
+            await searchAcrossRepos(githubTitleType ? `is:${githubTitleType} ${number}` : number)
           }
         })
-        .catch(showNumberedAfterFailure)
+        .catch(() => {
+          if (!stale) {
+            setFailed(true)
+            setGithubItems([])
+          }
+        })
+        .finally(() => {
+          if (!stale) {
+            setGithubLoading(false)
+          }
+        })
+      return () => {
+        stale = true
+        controller.abort()
+      }
+    }
+
+    const trimmed = normalizedGhQuery.query.trim()
+    const query = trimmed ? normalizedGhQuery.query : ''
+    if (repoBackedSearchTargets.length === 1) {
+      const target = repoBackedSearchTargets[0]
+      const cached = getCachedWorkItems(
+        target.repo.id,
+        RESULT_LIMIT,
+        query,
+        target.repo.path,
+        target.githubSourceContext
+      )
+      if (cached) {
+        setGithubItems(cached.slice(0, RESULT_LIMIT))
+        setGithubLoading(false)
+      } else {
+        setGithubLoading(true)
+      }
+      void readCurrent(() =>
+        fetchWorkItems(target.repo.id, target.repo.path, RESULT_LIMIT, query, {
+          ...searchOptions,
+          sourceContext: target.githubSourceContext
+        })
+      )
+        .then((items) => {
+          if (!stale && items) {
+            setFailed(partial)
+            setGithubItems(items.slice(0, RESULT_LIMIT))
+          }
+        })
+        .catch(() => {
+          if (!stale) {
+            setFailed(true)
+            setGithubItems([])
+          }
+        })
+        .finally(() => {
+          if (!stale) {
+            setGithubLoading(false)
+          }
+        })
+    } else {
+      setGithubLoading(true)
+      void searchAcrossRepos(query)
+        .catch(() => {
+          if (!stale) {
+            setFailed(true)
+            setGithubItems([])
+          }
+        })
         .finally(() => {
           if (!stale) {
             setGithubLoading(false)
@@ -311,6 +308,7 @@ export function useSmartWorkspaceGithubSearch({
     repos,
     repoBackedSearchTargets,
     githubSourceContext,
+    githubTitleType,
     selectedRepo,
     crossRepoSwitchTarget,
     shouldQueryGithub,

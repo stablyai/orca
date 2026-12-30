@@ -4,7 +4,6 @@ import {
   parseGitHubIssueOrPRLink,
   parseGitHubIssueOrPRNumber
 } from '../github/repositories/links'
-import type { GitHubWorkItem } from '../github/work-items/work-item-types'
 import { isWorkItemLinkQueryTooLarge } from './work-item-link-query-bounds'
 
 const HTTP_URL_PREFIX_RE = /^https?:\/\//i
@@ -14,24 +13,6 @@ export type GitHubLinkQuery = {
   directNumber: number | null
   directLink?: GitHubIssueOrPRLink
   tooLarge?: boolean
-}
-
-/** Without `#`, a number may also be part of a title: 2488 finds "[GENG-2488] Fix login". */
-export function isBareNumberQuery(query: string): boolean {
-  return /^\d+$/.test(query.trim())
-}
-
-/** The items that have the typed number, then the other search matches. */
-export function withNumberedItemsFirst(
-  numbered: readonly GitHubWorkItem[],
-  matches: readonly GitHubWorkItem[]
-): GitHubWorkItem[] {
-  const isNumbered = (match: GitHubWorkItem) =>
-    numbered.some(
-      (item) =>
-        item.repoId === match.repoId && item.type === match.type && item.number === match.number
-    )
-  return [...numbered, ...matches.filter((match) => !isNumbered(match))]
 }
 
 /** Resolve issue/PR numbers or GitHub URLs into search query and direct-number lookup. */
