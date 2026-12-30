@@ -21,3 +21,14 @@ export function getClaudeSystemDefaultAuthWarning(args: {
   }
   return null
 }
+
+/** Whether the Claude CLI's own login is known to be unusable. Unlike the warning, it also counts a
+ *  read that was skipped because no credentials were found. */
+export function claudeCliLoginIsSignedOut(
+  args: Parameters<typeof getClaudeSystemDefaultAuthWarning>[0]
+): boolean {
+  return (
+    getClaudeSystemDefaultAuthWarning(args) !== null ||
+    (args.reading !== null && readingNeedsSignIn(args.reading))
+  )
+}
