@@ -250,7 +250,6 @@
       "missingCode": "Kopplungscode fehlt"
     },
     "pairConfirm": {
-      "backToHome": "Zurück zur Startseite",
       "pairThisComputer": "Mit diesem Computer koppeln?",
       "onlyYourOwn": "Nur mit einem vertrauenswürdigen Computer koppeln.",
       "pairNamedServer": "{{server}} koppeln?",
@@ -3751,7 +3750,15 @@
   "newWorkspace": {
     "sent": {
       "ready": "Bereit",
-      "unconfirmed": "Arbeitsbereich konnte nicht bestätigt werden"
+      "unconfirmed": "Arbeitsbereich konnte nicht bestätigt werden",
+      "title": "Neue Arbeitsbereiche",
+      "creatingSeveral_one": "{{count}} Arbeitsbereich wird erstellt…",
+      "creatingSeveral_other": "{{count}} Arbeitsbereiche werden erstellt…",
+      "someReady": "{{ready}} von {{total}} Arbeitsbereichen bereit",
+      "allReady_one": "{{count}} Arbeitsbereich bereit",
+      "allReady_other": "{{count}} Arbeitsbereiche bereit",
+      "needAttention_one": "{{count}} Arbeitsbereich braucht Aufmerksamkeit",
+      "needAttention_other": "{{count}} Arbeitsbereiche brauchen Aufmerksamkeit"
     },
     "loadingDrawer": {
       "downloadProgress": "Wird heruntergeladen… {{progress}}",
@@ -4603,7 +4610,6 @@
       "requestFailed": "Anfrage fehlgeschlagen: {{method}}"
     },
     "header": {
-      "backToWorktrees": "Zurück zu den Worktrees",
       "backToChat": "Zurück zum Chat",
       "moreActions": "Weitere Sitzungsaktionen",
       "reconnectToDesktop": "Erneut mit dem Desktop verbinden",

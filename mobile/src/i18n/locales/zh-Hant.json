@@ -178,7 +178,6 @@
       "missingCode": "缺少配對碼"
     },
     "pairConfirm": {
-      "backToHome": "返回首頁",
       "pairThisComputer": "要與這台電腦配對嗎？",
       "onlyYourOwn": "請只與你信任的電腦配對。",
       "pairNamedServer": "要與 {{server}} 配對嗎？",
@@ -3675,7 +3674,15 @@
   "newWorkspace": {
     "sent": {
       "ready": "已就緒",
-      "unconfirmed": "無法確認工作區是否已建立"
+      "unconfirmed": "無法確認工作區是否已建立",
+      "title": "新工作區",
+      "creatingSeveral_one": "正在建立 {{count}} 個工作區…",
+      "creatingSeveral_other": "正在建立 {{count}} 個工作區…",
+      "someReady": "{{total}} 個工作區中有 {{ready}} 個已就緒",
+      "allReady_one": "{{count}} 個工作區已就緒",
+      "allReady_other": "{{count}} 個工作區已就緒",
+      "needAttention_one": "{{count}} 個工作區需要處理",
+      "needAttention_other": "{{count}} 個工作區需要處理"
     },
     "loadingDrawer": {
       "downloadProgress": "正在下載… {{progress}}",
@@ -4527,7 +4534,6 @@
       "requestFailed": "請求失敗：{{method}}"
     },
     "header": {
-      "backToWorktrees": "返回工作樹",
       "backToChat": "返回對話",
       "moreActions": "更多工作階段操作",
       "reconnectToDesktop": "重新連線至電腦",

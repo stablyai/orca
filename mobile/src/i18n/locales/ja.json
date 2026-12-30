@@ -250,7 +250,6 @@
       "missingCode": "ペアリングコードがありません"
     },
     "pairConfirm": {
-      "backToHome": "ホームに戻る",
       "pairThisComputer": "このコンピュータとペアリングしますか？",
       "onlyYourOwn": "信頼できるコンピュータとのみペアリングしてください。",
       "pairNamedServer": "{{server}} とペアリングしますか？",
@@ -3744,7 +3743,15 @@
   "newWorkspace": {
     "sent": {
       "ready": "準備完了",
-      "unconfirmed": "ワークスペースを確認できませんでした"
+      "unconfirmed": "ワークスペースを確認できませんでした",
+      "title": "新規ワークスペース",
+      "creatingSeveral_one": "{{count}} 個のワークスペースを作成中…",
+      "creatingSeveral_other": "{{count}} 個のワークスペースを作成中…",
+      "someReady": "{{total}} 個中 {{ready}} 個のワークスペースの準備完了",
+      "allReady_one": "{{count}} 個のワークスペースの準備完了",
+      "allReady_other": "{{count}} 個のワークスペースの準備完了",
+      "needAttention_one": "{{count}} 個のワークスペースに対応が必要です",
+      "needAttention_other": "{{count}} 個のワークスペースに対応が必要です"
     },
     "loadingDrawer": {
       "downloadProgress": "ダウンロード中… {{progress}}",
@@ -4596,7 +4603,6 @@
       "requestFailed": "リクエストに失敗しました: {{method}}"
     },
     "header": {
-      "backToWorktrees": "ワークツリー一覧に戻る",
       "backToChat": "チャットに戻る",
       "moreActions": "セッションのその他の操作",
       "reconnectToDesktop": "デスクトップに再接続",

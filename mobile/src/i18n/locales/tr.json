@@ -178,7 +178,6 @@
       "missingCode": "Eşleştirme kodu eksik"
     },
     "pairConfirm": {
-      "backToHome": "Ana ekrana dön",
       "connecting": "Bağlanılıyor…",
       "pairButton": "Eşleştir",
       "pairingFailed": "Eşleştirme yapılamadı: {{error}}",
@@ -3679,7 +3678,15 @@
   "newWorkspace": {
     "sent": {
       "ready": "Hazır",
-      "unconfirmed": "Çalışma alanı doğrulanamadı"
+      "unconfirmed": "Çalışma alanı doğrulanamadı",
+      "title": "Yeni çalışma alanları",
+      "creatingSeveral_one": "{{count}} çalışma alanı oluşturuluyor…",
+      "creatingSeveral_other": "{{count}} çalışma alanı oluşturuluyor…",
+      "someReady": "{{total}} çalışma alanından {{ready}} tanesi hazır",
+      "allReady_one": "{{count}} çalışma alanı hazır",
+      "allReady_other": "{{count}} çalışma alanı hazır",
+      "needAttention_one": "{{count}} çalışma alanı ilgilenmenizi bekliyor",
+      "needAttention_other": "{{count}} çalışma alanı ilgilenmenizi bekliyor"
     },
     "loadingDrawer": {
       "downloadProgress": "İndiriliyor… {{progress}}",
@@ -4525,7 +4532,6 @@
       "requestFailed": "İstek tamamlanamadı: {{method}}"
     },
     "header": {
-      "backToWorktrees": "Worktree'lere dön",
       "backToChat": "Sohbete dön",
       "moreActions": "Diğer oturum işlemleri",
       "reconnectToDesktop": "Masaüstüne yeniden bağlan",

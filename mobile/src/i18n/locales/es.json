@@ -254,7 +254,6 @@
       "missingCode": "Falta el código de emparejamiento"
     },
     "pairConfirm": {
-      "backToHome": "Volver al inicio",
       "pairThisComputer": "¿Emparejar con este equipo?",
       "onlyYourOwn": "Empareja solo con equipos de confianza.",
       "pairNamedServer": "¿Emparejar con {{server}}?",
@@ -3839,7 +3838,18 @@
   "newWorkspace": {
     "sent": {
       "ready": "Listo",
-      "unconfirmed": "No se pudo confirmar el espacio de trabajo"
+      "unconfirmed": "No se pudo confirmar el espacio de trabajo",
+      "title": "Nuevos espacios de trabajo",
+      "creatingSeveral_one": "Creando {{count}} espacio de trabajo…",
+      "creatingSeveral_other": "Creando {{count}} espacios de trabajo…",
+      "creatingSeveral_many": "Creando {{count}} de espacios de trabajo…",
+      "someReady": "{{ready}} de {{total}} espacios de trabajo listos",
+      "allReady_one": "{{count}} espacio de trabajo listo",
+      "allReady_other": "{{count}} espacios de trabajo listos",
+      "allReady_many": "{{count}} de espacios de trabajo listos",
+      "needAttention_one": "{{count}} espacio de trabajo requiere atención",
+      "needAttention_other": "{{count}} espacios de trabajo requieren atención",
+      "needAttention_many": "{{count}} de espacios de trabajo requieren atención"
     },
     "loadingDrawer": {
       "downloadProgress": "Descargando… {{progress}}",
@@ -4724,7 +4734,6 @@
       "requestFailed": "La solicitud falló: {{method}}"
     },
     "header": {
-      "backToWorktrees": "Volver a los worktrees",
       "backToChat": "Volver al chat",
       "moreActions": "Más acciones de la sesión",
       "reconnectToDesktop": "Volver a conectar con el escritorio",
