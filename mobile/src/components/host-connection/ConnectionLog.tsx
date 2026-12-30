@@ -1,4 +1,4 @@
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
 import {
   ScrollView,
   StyleSheet,
@@ -55,11 +55,10 @@ export function ConnectionLog({ entries, title, fillAvailableHeight = false }: P
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
   const scrollRef = useRef<ScrollViewInstance | null>(null)
-  const following = useRef(true)
+  const [following, setFollowing] = useState(true)
   const followFromEnd = ({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) => {
     const { contentOffset, contentSize, layoutMeasurement } = nativeEvent
-    following.current =
-      contentSize.height - contentOffset.y - layoutMeasurement.height <= FOLLOW_WITHIN
+    setFollowing(contentSize.height - contentOffset.y - layoutMeasurement.height <= FOLLOW_WITHIN)
   }
 
   if (entries.length === 0) {
@@ -82,15 +81,14 @@ export function ConnectionLog({ entries, title, fillAvailableHeight = false }: P
         style={fillAvailableHeight ? styles.fillScroll : styles.boundedScroll}
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
-        maintainVisibleContentPosition={HOLD_READING_PLACE}
-        onScrollBeginDrag={() => {
-          following.current = false
-        }}
+        // Not while following: a full log swaps its oldest line for a new one without changing height.
+        maintainVisibleContentPosition={following ? undefined : HOLD_READING_PLACE}
+        onScrollBeginDrag={() => setFollowing(false)}
         onScrollEndDrag={followFromEnd}
         onMomentumScrollEnd={followFromEnd}
         onScrollToTop={followFromEnd}
         onContentSizeChange={() => {
-          if (following.current) {
+          if (following) {
             scrollRef.current?.scrollToEnd({ animated: false })
           }
         }}
