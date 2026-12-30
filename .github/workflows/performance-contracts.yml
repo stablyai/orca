@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Measure uninstrumented full RPC comparisons on two independent ARM hosts
+run-name: Check snapshot reader parity and measure four repository checks
 on:
   workflow_dispatch:
 
@@ -9,18 +9,22 @@ permissions:
 jobs:
   compare:
     if: github.ref == 'refs/heads/nwparker/devex-ci-remeasure'
-    name: Full comparison on ARM starting with ${{ matrix.order }}
+    name: Source snapshots on ${{ matrix.os }} starting with ${{ matrix.order }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       max-parallel: 2
       matrix:
         include:
-          - os: ubuntu-24.04-arm
+          - os: ubuntu-24.04
             order: parent
           - os: ubuntu-24.04-arm
             order: head
-    timeout-minutes: 13
+          - os: macos-15
+            order: head
+          - os: windows-2022
+            order: parent
+    timeout-minutes: 24
     env:
       PAIR: ${{ matrix.order }}
       ORCA_BACKGROUND_LAUNCH: '1'
@@ -35,64 +39,182 @@ jobs:
         with:
           persist-credentials: false
 
-          ref: e89ae2e6bf32815606d129b4fc1dd3475ed01bab
+          ref: ed405404d0204f36860411bfbaf6cfa06d599ece
           fetch-depth: 2
       - uses: ./.github/actions/install-node-dependencies
         with:
           cache-pnpm-store: 'false'
           native-runtime: node
           node-version: '24'
-      - name: Alternate clean processes and compare compiler peaks
+      - name: Validate Node and Bun boundaries and compare repository scans
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = e89ae2e6bf32815606d129b4fc1dd3475ed01bab
-          test "$(git rev-parse HEAD~1)" = bbd0bfc71284c0b6307745b778706e0effaf4757
+          test "$(git rev-parse HEAD)" = ed405404d0204f36860411bfbaf6cfa06d599ece
+          test "$(git rev-parse HEAD~1)" = 2a5d14fee72dac1a8392c631d2e48dd6962b436d
           export RUNDIR="$RUNNER_TEMP/comparison"
           mkdir -p "$RUNDIR"
           cat > "$RUNDIR/paired.sh" <<'PROBE'
           set -eu
+          export PYTHONUTF8=1
           node config/scripts/workspace-package-build/build-workspace-packages.mjs
-          python3 -u "$RUNDIR/control.py"
+          node "$RUNDIR/verify.mjs"
+          target=config/scripts/static-analysis/tree-snapshot/tree-snapshot.mjs
+          git show HEAD^:"$target" >"$RUNDIR/parent.mjs"
+          cp "$target" "$RUNDIR/head.mjs"
+          py=python3
+          if [[ "$RUNNER_OS" = Windows ]];then py=python;fi
+          "$py" -u "$RUNDIR/pipeline-run.py"
+          git diff --exit-code -- "$target"
           PROBE
-          cat > "$RUNDIR/control.py" <<'PROBE'
+          cat > "$RUNDIR/verify.mjs" <<'PROBE'
+          import fs from 'node:fs'
+          import path from 'node:path'
+          import assert from 'node:assert/strict'
+          import { spawnSync } from 'node:child_process'
+          import { pathToFileURL } from 'node:url'
+          import { syncBuiltinESMExports } from 'node:module'
+          import os from 'node:os'
+          const entry=(p)=>pathToFileURL(path.resolve('config/scripts',p))
+          if(!process.versions.bun && os.availableParallelism()>2){
+           os.availableParallelism=()=>2
+           syncBuiltinESMExports()
+          }
+          const {createTreeSnapshot,openTreeSnapshot}=await import(entry('static-analysis/tree-snapshot/tree-snapshot.mjs'))
+          const {MAX_FILE_BYTES:MAX}=await import(entry('static-analysis/tree-snapshot/tree-snapshot-source.mjs'))
+          const {resolvePinnedBunExecutable}=await import(entry('tool-invocation/pinned-bun-executable.mjs'))
+          const novel='片🦑'
+          const paths=['first.ts','second.ts','empty.ts','name with spaces.mjs','déjà.tsx','りんご.cjs','skip.css','max.js','over.js','gone.ts','after.cts','last.ts','missing.ts','new.ts']
+          const content=(f,i)=>f==='empty.ts' || f==='last.ts' ? '': f==='max.js'?'x'.repeat(MAX): f==='over.js'?'Y'.repeat(MAX+1):f==='new.ts'?'written after snapshot':f+String(i)+(i%3===1?novel:'')
+          for(let i=0;i<257;i++)paths.push('batch'+i+'.ts')
+          function verify(root){
+           const snap=openTreeSnapshot(root)
+           assert(snap)
+           assert.equal(openTreeSnapshot(process.cwd()),null)
+           const source=paths.flatMap((p,i)=>p==='missing.ts'?[]:[[p,content(p,i)]])
+           const omitted=new Set(['missing.ts','new.ts','over.js','skip.css'])
+           for(const k of paths)assert.equal(snap.has(k),!omitted.has(k),k)
+           const forward=[...snap.entries(paths)]
+           assert.equal(forward.length,source.length)
+           for(let i=0;i<forward.length;i++)assert(forward[i][0]===source[i][0]&&forward[i][1]===source[i][1],forward[i][0])
+           const needles=[novel,'batch253','written after snapshot']
+           assert.deepEqual([...snap.read(paths.toReversed(),needles)],source.filter(([,s])=>needles.some(n=>s.includes(n))).reverse())
+           assert.deepEqual([...snap.entries(['first.ts','first.ts','empty.ts'])],[source[0],source[0],source[2]])
+           let fallbacks=[]
+           const custom=openTreeSnapshot(root,{readMissing(file){fallbacks.push(path.basename(file));return Buffer.from('fallback')}})
+           assert.equal(custom.read(['missing.ts','first.ts']).get('missing.ts'),'fallback')
+           assert.deepEqual(fallbacks,['missing.ts'])
+           console.log('PASS ordered, reverse, empty, duplicates, new and missing, Unicode, filtering, fallback, maximum and larger files with',process.versions.bun?'Bun':'Node',paths.length)
+          }
+          if(process.argv[2]==='child')verify(process.argv[3])
+          else{
+           const base=fs.mkdtempSync(path.join(import.meta.dirname,'sample-'))
+           try{
+            assert.equal(openTreeSnapshot(base),null)
+            const files=paths.filter(p=>p!=='new.ts')
+            for(const [i,p]of paths.entries())if(!['new.ts','missing.ts'].includes(p))fs.writeFileSync(path.join(base,p),content(p,i))
+            Object.assign(process.env,await createTreeSnapshot(base,files))
+            fs.unlinkSync(path.join(base,'gone.ts'))
+            fs.writeFileSync(path.join(base,'first.ts'),'superseded')
+            fs.writeFileSync(path.join(base,'new.ts'),content('new.ts',13))
+            verify(base)
+            const bun=resolvePinnedBunExecutable(process.cwd())
+            assert(bun)
+            const proc=spawnSync(bun,[import.meta.filename,'child',base],{stdio:'inherit',timeout:45000})
+            assert.equal(proc.status,0)
+            const dir=process.env.ORCA_RATCHET_TREE_SNAPSHOT
+            const f=path.join(dir,'index.json')
+            const index=JSON.parse(fs.readFileSync(f))
+            assert(index.offsets)
+            for(const offsets of [[],[1,3],[0,-2],[0,MAX+1],[0,2.25],[0,'2'],[0,1,0],[0,1,2]]){
+             const names=offsets[2]===0?['a','b']:['a']
+             fs.writeFileSync(f,JSON.stringify({root:index.root,paths:names,offsets}))
+             assert.throws(()=>openTreeSnapshot(base),/Invalid source snapshot/)
+            }
+            fs.writeFileSync(f,JSON.stringify(index))
+            fs.truncateSync(path.join(dir,'contents'),1)
+            assert.throws(()=>openTreeSnapshot(base).read(['first.ts']),/Incomplete source snapshot/)
+            Object.assign(process.env,await createTreeSnapshot(base,[]))
+            assert.deepEqual([...openTreeSnapshot(base).entries([])],[])
+            console.log('PASS malformed boundaries, short contents, empty snapshot')
+           }finally{fs.rmSync(base,{recursive:true,force:true})}
+          }
+          PROBE
+          cat > "$RUNDIR/observe.mjs" <<'PROBE'
+          import os from 'node:os'
+          import fs from 'node:fs'
+          import path from 'node:path'
+          import { syncBuiltinESMExports } from 'node:module'
+          if(os.availableParallelism()>2) {
+           os.availableParallelism=()=>2
+           syncBuiltinESMExports()
+          }
+          let dir
+          const save=fs.promises.writeFile
+          fs.promises.writeFile=async function(file,...args){
+           const result=await save.call(this,file,...args)
+           if(typeof file==='string'&&path.basename(file)==='index.json'&&path.basename(path.dirname(file)).startsWith('orca-tree-snapshot-'))dir=path.dirname(file)
+           return result
+          }
+          process.once('exit',()=>{
+           if(dir)console.log('INDEX',fs.statSync(path.join(dir,'index.json')).size,fs.statSync(path.join(dir,'contents')).size)
+          })
+          PROBE
+          cat > "$RUNDIR/pipeline-run.py" <<'PROBE'
           from pathlib import Path
-          import tempfile,os,json,subprocess as sp,statistics as st
+          import os,sys,json,subprocess as sp,statistics as st,time
           d=Path(__file__).resolve().parent
-          target=Path('config/scripts/static-analysis/process-boundaries/check-older-host-reply-ratchet.mjs')
-          sources={'head':target.read_bytes(),'parent':sp.check_output(['git','show','HEAD^:'+target.as_posix()])}
-          assert sources['parent']!=sources['head']
-          order=['parent','head'] if os.environ['PAIR']=='parent' else ['head','parent']
-          env=dict(os.environ,ORCA_CODE_QUALITY_BASE='HEAD^',ORCA_OLDER_HOST_REPLY_CACHE='0',NO_COLOR='1')
-          assert not sp.check_output(['git','status','--porcelain'])
-          samples=[]
-          with tempfile.NamedTemporaryFile(dir='src/shared',suffix='.test.ts',prefix='devex-',delete=False)as f:
-           candidate=Path(f.name)
-           f.write(b'export const unrelated = 42\n')
+          tree=Path('config/scripts/static-analysis/tree-snapshot/tree-snapshot.mjs')
+          scripts={k:(d/(k+'.mjs')).read_bytes()for k in ['head','parent']}
+          saved=tree.read_bytes()
+          assert saved==scripts['head'] and scripts['parent']!=saved
+          flags=dict(os.environ,ORCA_CODE_QUALITY_BASE='HEAD',NO_COLOR='1',RUNDIR=str(d))
+          assert 'ORCA_RATCHET_TREE_SNAPSHOT' not in flags
+          order=['head','parent'] if os.getenv('PAIR')=='head' else ['parent','head']
+          rows=[];reference={}
           try:
-           for i in range(4):
-            pair=[]
+           for i in range(3):
             for kind in order:
-             target.write_bytes(sources[kind])
-             p=sp.run(['bash',d/'scope.sh',d/'meter.py',kind,str(i),'node',target],env=env,capture_output=True,text=True,timeout=110)
-             assert p.returncode==0 and 'older-host-reply OK'in p.stdout,(p.stdout[-314:],p.stderr[-314:])
-             pair.append((p.stdout,p.stderr))
-             row=json.loads((d/'metrics').read_text().splitlines()[-1])
-             assert row['kind']==kind and row['peak']>400
+             tree.write_bytes(scripts[kind])
+             cmd=['node','--import',(d/'observe.mjs').as_uri(),'config/scripts/static-analysis/ratchet-runner/run-ratchets.mjs','hand-typed-rpc-reply','raw-tab-list-read','runtime-shortcut-name','legacy-relay-fence','--maxWorkers=2']
+             if sys.platform=='linux':cmd=['bash',d/'scope.sh',d/'meter.py',kind,str(i),*cmd]
+             t=time.monotonic()
+             proc=sp.run(cmd,env=flags,capture_output=True,text=True,encoding='utf8',errors='replace',timeout=206)
+             wall=time.monotonic()-t
+             assert proc.returncode==0,(proc.returncode,proc.stdout[-440:],proc.stderr[-411:])
+             output=sorted(l.strip() for l in (proc.stdout+'\n'+proc.stderr).splitlines()if l.strip() and not l.startswith('INDEX '))
+             index,content=next(l.split()[1:]for l in proc.stdout.splitlines()if l.startswith('INDEX '))
+             assert sum(l.startswith("▶") for l in output)==4 and not any("Ratchets will read files one by one" in l for l in output),output
+             assert output==reference.setdefault('diagnostics',output) and int(content)-len(scripts[kind])==reference.setdefault('bytes',int(content)-len(scripts[kind])),(output,reference)
+             row=dict(kind=kind,label=str(i),wall=wall,index=int(index),content=int(content))
+             if sys.platform=='linux':
+              meta=json.loads((d/'metrics').read_text().splitlines()[-1])
+              assert meta['label']==str(i) and meta['kind']==kind
+              row.update({k:meta[k]for k in ['wall','cpu','peak','stable','memorySeconds','writes']})
              print('METRIC',json.dumps(row),flush=True)
-             samples.append(row)
-            assert pair[0]==pair[1]
+             rows.append(row)
             order.reverse()
-          finally:
-           target.write_bytes(sources['head'])
-           candidate.unlink()
-          assert not sp.check_output(['git','status','--porcelain'])
-          print('PASS four full comparison pairs with no import instrumentation and unchanged diagnostics')
-          with open(os.environ['GITHUB_STEP_SUMMARY'],'a')as f:
-           print('### Older-host comparisons with a new shared test\n\nLinux ARM with two CPUs. Four alternating pairs. Peak is process-tree anonymous and shared memory plus swap above baseline.\n\n| Script | Wall s | CPU s | Peak MiB | MiB seconds |\n|---|---:|---:|---:|---:|',file=f)
-           for kind in ['parent','head']:
-            rows=[r for r in samples if r['kind']==kind]
-            print('| '+' | '.join([kind]+[str(round(st.mean(r[k]for r in rows),2))for k in ['wall','cpu','peak','memorySeconds']])+' |',file=f)
+          finally:tree.write_bytes(saved)
+          print('PASS',reference,flush=True)
+          for kind in ['parent','head']:
+           print(kind,*[round(st.mean(r[k]for r in rows if r['kind']==kind),2)for k in ['wall','cpu','peak','memorySeconds','writes'] if k in rows[0]])
+
+          if 'GITHUB_STEP_SUMMARY' in os.environ:
+           with open(os.environ['GITHUB_STEP_SUMMARY'],'a',encoding='utf8')as f:
+            print('### Four snapshot readers with two workers\n\nThree alternating pairs. The four checks ran on the same tree with only the snapshot code changed. Linux CPU and peak cover the entire process tree.\n\n| Version | Wall s | CPU s | Peak MiB | MiB seconds | Index bytes |\n|---|---:|---:|---:|---:|---:|',file=f)
+            for kind in ['parent','head']:
+             print('| '+' | '.join([kind]+[str(round(st.mean(r[k] for r in rows if r['kind']==kind),3))if k in rows[0]else '—' for k in ['wall','cpu','peak','memorySeconds','index']])+' |',file=f)
+          PROBE
+          cat > "$RUNDIR/scope.sh" <<'PROBE'
+          set -euo pipefail
+          if command -v systemd-run >/dev/null && [[ -S /run/user/$(id -u)/bus && -O /run/user/$(id -u) ]];then
+            export XDG_RUNTIME_DIR=/run/user/$(id -u)
+            if systemctl --user is-active default.target >/dev/null 2>&1;then
+              export METER_SCOPE=user
+              exec systemd-run --user --quiet --scope --collect --property=MemoryAccounting=yes -- python3 "$@"
+            fi
+          fi
+          exec python3 "$@"
           PROBE
           cat > "$RUNDIR/meter.py" <<'PROBE'
           from pathlib import Path
@@ -175,21 +297,10 @@ jobs:
           row=dict(kind=kind,label=label,wall=wall,cpu=r.ru_utime+r.ru_stime,pss=pss,stable=stablePeak,roles=roles,roleHigh=high,buildClient=peakClient,peak=peak,memorySeconds=memorySeconds+last*(wall-lastTime)/2,writes=r.ru_oublock/2048,rss=r.ru_maxrss/1024,baseline=base,samples=samples,unstable=unstable,scope=os.environ.get('METER_SCOPE','runner'))
           with open(Path(os.environ['RUNDIR'])/'metrics','a')as f:f.write(json.dumps(row)+'\n')
           PROBE
-          cat > "$RUNDIR/scope.sh" <<'PROBE'
-          set -euo pipefail
-          if command -v systemd-run >/dev/null && [[ -S /run/user/$(id -u)/bus && -O /run/user/$(id -u) ]];then
-            export XDG_RUNTIME_DIR=/run/user/$(id -u)
-            if systemctl --user is-active default.target >/dev/null 2>&1;then
-              export METER_SCOPE=user
-              exec systemd-run --user --quiet --scope --collect --property=MemoryAccounting=yes -- python3 "$@"
-            fi
-          fi
-          exec python3 "$@"
-          PROBE
 
           if [[ $RUNNER_OS = Linux ]];then
             cpus=$(python3 -c "import os;print(','.join(map(str,sorted(os.sched_getaffinity(0))[:2])))")
-            timeout 560s taskset -c "$cpus" bash "$RUNDIR/paired.sh"
+            timeout 1220s taskset -c "$cpus" bash "$RUNDIR/paired.sh"
           else
             bash "$RUNDIR/paired.sh"
           fi
