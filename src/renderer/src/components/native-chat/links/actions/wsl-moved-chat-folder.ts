@@ -15,6 +15,8 @@ export type WslMovedChatFolder = {
   oldRoot: string
   /** The host lists a workspace of the project. */
   isProjectListed: boolean
+  /** The host's own lists are in and hold no copy of the project. */
+  isProjectDeleted: boolean
   /** The same folder on the host; null when its place is unknown. */
   hostRoot: string | null
 }

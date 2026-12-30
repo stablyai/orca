@@ -36,7 +36,10 @@ import { usePluginSyntaxLanguage } from '../../monaco/use-plugin-syntax-language
 import { applyModelLanguage } from '@/lib/monaco-languages/plugin-syntax-editor-options'
 import { useMonacoTheme } from '@/lib/editor/appearance/use-monaco-theme'
 import { wholeFileDiffTintClass } from './whole-file-diff-tint'
-import { syncKeptDiffModelsOnMount } from './diff-kept-model-content-sync'
+import {
+  syncKeptDiffModelsOnMount,
+  useDiffModelContentUpdate
+} from './diff-kept-model-content-sync'
 import {
   onDiffModelEdit,
   useDiffModelDiskLineEnding,
@@ -140,6 +143,11 @@ export default function DiffViewer({
 
   // A draft keeps its captured owner across a same-tab rename but saves under the file's current path.
   const contents = diffModelContents(originalContent, modifiedContent, savedContent)
+  useDiffModelContentUpdate(
+    editable && !renderLimit.limited ? modifiedEditor : null,
+    modelKey,
+    contents.modelText
+  )
   const props = { relativePath, language, onSave, onContentChange, ...contents }
   const propsRef = useRef(props)
   useLayoutEffect(() => {

@@ -94,7 +94,7 @@ export async function callPairedRuntimeEnvironment(
       signals: [options?.signal]
     },
     () =>
-      callPairedRuntimeEnvironmentInner(
+      callPairedRuntimeEnvironmentInner({
         userDataPath,
         selector,
         method,
@@ -103,20 +103,31 @@ export async function callPairedRuntimeEnvironment(
         expectedEnvironmentPairingRevision,
         envelope,
         options
-      )
+      })
   )
 }
 
-async function callPairedRuntimeEnvironmentInner(
-  userDataPath: string,
-  selector: string,
-  method: string,
-  params: unknown,
-  timeoutMs?: number,
-  expectedEnvironmentPairingRevision?: number,
-  envelope?: Rpc.RuntimeOrchestrationEnvelope,
+type PairedRuntimeCall = {
+  userDataPath: string
+  selector: string
+  method: string
+  params: unknown
+  timeoutMs?: number
+  expectedEnvironmentPairingRevision?: number
+  envelope?: Rpc.RuntimeOrchestrationEnvelope
   options?: CallOptions
-): Promise<Rpc.RuntimeRpcResponse<unknown>> {
+}
+
+async function callPairedRuntimeEnvironmentInner({
+  userDataPath,
+  selector,
+  method,
+  params,
+  timeoutMs,
+  expectedEnvironmentPairingRevision,
+  envelope,
+  options
+}: PairedRuntimeCall): Promise<Rpc.RuntimeRpcResponse<unknown>> {
   // A paired machine's own WSL host goes on that machine's relay, refused before sending when the
   // machine can't relay; loaded only then, so every other call keeps this module's import graph.
   if (parseRelayedWslHostEnvironmentId(selector)) {
