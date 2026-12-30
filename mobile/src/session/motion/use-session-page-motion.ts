@@ -4,7 +4,7 @@ import { createListenerSet } from '../../../../src/shared/collections/listener-s
 import type { MobileSessionTabSummary } from '../tabs/mobile-session-tab-rows'
 
 /** The tab uncovered beside the page: before it (-1) or after it (1). */
-export type SessionPeek = { place: -1 | 1; row: MobileSessionTabSummary }
+type SessionPeek = { place: -1 | 1; row: MobileSessionTabSummary }
 
 export type SessionPageMotion = {
   /** How far the page is from its place, in points; the top bar's title moves by the same share of its own width. */
