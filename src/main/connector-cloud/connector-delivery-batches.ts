@@ -40,8 +40,10 @@ function isThreadDelivery(delivery: ConnectorDelivery): delivery is ThreadDelive
  *  as one turn. Anything else, and a send that is its own bare mention, goes on its own. */
 export type DeliveryUnit = { raw: unknown } | { batch: [RequestDelivery, ...SendDelivery[]] }
 
-const isDirectCommand = (delivery: RequestDelivery): boolean =>
-  delivery.asker?.place.kind === 'direct_message' && directCommandWord(delivery.asker.text) !== null
+const isDirectCommand = ({ asker }: RequestDelivery): boolean => {
+  const word = asker && directCommandWord(asker.text)
+  return word === 'compact' || (word === 'new' && asker?.place.kind === 'direct_message')
+}
 
 const askerOf = (delivery: RequestDelivery) => delivery.asker?.userId ?? null
 

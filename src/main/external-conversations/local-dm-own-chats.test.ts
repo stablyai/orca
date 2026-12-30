@@ -94,6 +94,8 @@ function createRealSeamHarness(bot: Bot, onFilled: () => void) {
   // What holds a chat, and what each link save and message admission did, in order.
   const holds = new Map<string, 'turn' | 'question'>()
   const steps: string[] = []
+  const sent: { sessionId: string; command: unknown; delivery?: string }[] = []
+  const can = { compact: true, compactInstructions: true }
   let onAdmit: (sessionId: string) => Promise<void> = async () => {}
   type SessionState = {
     items: AgentJournalRenderItem[]
@@ -207,16 +209,22 @@ function createRealSeamHarness(bot: Bot, onFilled: () => void) {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: real-seam test chat host implementing methods exercised by deliverToChat & ChatTurns.
   const chat = {
     deps: {
-      store: { getConversation: (id: string) => (sessions.has(id) ? { currentFence: 1 } : null) }
+      store: {
+        getConversation: (id: string) =>
+          sessions.has(id) ? { currentFence: 1, provider: bot.agent } : null
+      },
+      agents: { capabilities: () => can }
     },
     send: async (
       _c: unknown,
       req: {
         envelope: { sessionId: string; clientOperationId: string }
         body: AgentJournalMessageItem
+        delivery?: string
       }
     ) => {
       const { sessionId, clientOperationId } = req.envelope
+      sent.push({ sessionId, command: req.body.command, delivery: req.delivery })
       steps.push(`admit:${sessionId}`)
       await onAdmit(sessionId)
       return {
@@ -429,6 +437,8 @@ function createRealSeamHarness(bot: Bot, onFilled: () => void) {
     openSeam,
     holds,
     steps,
+    sent,
+    can,
     onNextAdmit: (run: typeof onAdmit) => void (onAdmit = run),
     textsIn: (id: string) =>
       ensureSession(id).items.flatMap(({ body }) =>
@@ -798,6 +808,36 @@ describe('Local connectors: own DM chats, bot-chat migration, and worker reports
       expect(linkOf(topic).sessionId).toBe(topicChat)
       expect(linkOf().sessionId).toBe(chat)
       expect(h.textsIn(chat).join()).toContain('!new please look')
+    })
+
+    it('hands `!compact` to the chat as its own command, waiting in line, in a topic too', async () => {
+      const { h, say, linkOf } = setup()
+      const topic = 'telegram:77:501:topic:9'
+      await say('m1', '!compact')
+      await say('m2', ' /COMPACT  keep the login part ')
+      await say('p1', '!compact', { externalId: topic })
+      const queued = { sessionId: linkOf().sessionId, delivery: 'queue-if-active' }
+      const compact = { name: 'compact' }
+      expect(h.sent).toEqual([
+        { ...queued, command: compact },
+        { ...queued, command: { ...compact, instructions: 'keep the login part' } },
+        { ...queued, command: compact, sessionId: linkOf(topic).sessionId }
+      ])
+      // An agent that would drop the words reads them as a message.
+      h.can.compactInstructions = false
+      await say('m3', '!compact keep the login part')
+      expect(h.sent.at(-1)?.command).toBeUndefined()
+    })
+
+    it('says so when the agent cannot compact, and still takes the next message', async () => {
+      const { h, say, linkOf, said } = setup()
+      h.can.compact = false
+      expect(await say('m1', '!compact')).toEqual({ outcome: 'accepted', answered: true })
+      expect(h.sent).toEqual([])
+      expect((await said()).join()).toContain('can’t sum up a chat')
+      const chat = linkOf().sessionId
+      expect(await say('m2', 'hello')).toEqual({ outcome: 'accepted' })
+      expect(h.textsIn(chat).join()).toContain('hello')
     })
   })
 })

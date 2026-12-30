@@ -10,7 +10,10 @@ import * as chatHost from './external-conversation-chat'
 import {
   chatIsHeld,
   directCommandOf,
-  sayNotStartedOver,
+  cannotCompact,
+  compactOf,
+  notStartedOver,
+  sayInOrcasWords,
   STARTED_OVER_NOTE
 } from './external-conversation-direct-command'
 import { answerConversation, type AnswerMeta } from './external-conversation-answer'
@@ -359,7 +362,18 @@ export class ExternalConversationSeam {
     // A bot's request (and any carried follow-ups) may list images; they go with its words.
     const agent = chatHost.sessionProviderOf(host.chat, chat.sessionId)
     const images = await fetchAskerImages(this.deps.askerImages, chat, key, message, signal, agent)
-    const payload = { ...message, signal, ...(images.length > 0 ? { images } : {}) }
+    const compact = chat.bot ? compactOf(host.chat, key, chat.sessionId, message) : null
+    if (compact === 'refused') {
+      // No send links a conversation that begins with it, and the next message needs its chat.
+      this.linkChat(key, { ...chat, account: host.account }, '', message.asker)
+      return this.say(key, chat.sessionId, message, cannotCompact())
+    }
+    const payload = {
+      ...message,
+      signal,
+      ...(images.length > 0 ? { images } : {}),
+      ...(compact ? { compact } : {})
+    }
     const linked = findLink(this.deps.store, key)
     // Before the send: the turn it starts may begin, and is told, before it returns.
     if (host.account && linked && linked.link.account !== host.account) {
@@ -395,9 +409,7 @@ export class ExternalConversationSeam {
     }
     const old = this.linkedChat(key, botId)
     if (old && (await chatIsHeld(host.chat, old.sessionId, signal))) {
-      const said = await sayNotStartedOver(key, old.sessionId, message)
-      this.deps.repliesFilled()
-      return said ? { outcome: 'accepted', answered: true } : refused('agent_not_reachable')
+      return this.say(key, old.sessionId, message, notStartedOver())
     }
     const bot = { kind: 'bot' as const, botId }
     const chat = { ...(await host.bots.open(bot, { key, ...message })), bot, account: host.account }
@@ -410,6 +422,17 @@ export class ExternalConversationSeam {
     const asker = { ...message.asker!, context: [], earlierOwn: undefined }
     const note = [message.note, STARTED_OVER_NOTE].filter(Boolean).join('\n\n')
     return this.deliverToChat(host, key, chat, { ...message, asker, note }, signal)
+  }
+
+  private async say(
+    key: ConversationKey,
+    sessionId: string,
+    message: ConnectorMessage & { deliveryId: string },
+    prose: string
+  ): Promise<Delivery> {
+    const said = await sayInOrcasWords(key, sessionId, message, prose)
+    this.deps.repliesFilled()
+    return said ? { outcome: 'accepted', answered: true } : refused('agent_not_reachable')
   }
 
   private async deliver(

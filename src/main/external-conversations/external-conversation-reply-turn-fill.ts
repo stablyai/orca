@@ -15,6 +15,8 @@ import {
 } from '../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { structuredAgentSessionTurnReply } from '../../shared/agent-session/requests/structured-agent-session-turn-reply'
 import { structuredAgentSessionTurnFailure } from '../../shared/agent-session/requests/structured-agent-session-turn-failure'
+import { agentSessionFailureSentence } from '#shared/agent-session/failures/agent-session-failure-words'
+import { compacted } from './external-conversation-direct-command'
 import { connectorFailure } from './external-conversation-failure'
 import type { ConversationReplyFill } from './external-conversation-reply-fill'
 import type { ReplyRecoveryChat } from './external-conversation-reply-recovery'
@@ -53,7 +55,20 @@ export async function fillRecoveredTurn(
     }
   }
   if (stamps.length > 0) {
-    const reply = turnReplyOf(snapshot.items, turn.itemId, deps.isBot(sessionId))
+    // A `!compact` has no words of its own: Orca says how it went, a failure as the chat shows it.
+    const command = opener?.body.kind === 'message' && opener.body.command
+    const fact = structuredAgentSessionTurnFailure(snapshot.items, turn.itemId)
+    const failure =
+      outcome === 'failure' ? connectorFailure(fact, deps.agentOf(sessionId), sessionId) : undefined
+    const said =
+      command && outcome === 'success'
+        ? compacted()
+        : command && fact && failure?.category === 'agent_error'
+          ? agentSessionFailureSentence(fact, 'row')
+          : null
+    const reply = said
+      ? { prose: said, toolsRan: false, bot: false }
+      : turnReplyOf(snapshot.items, turn.itemId, deps.isBot(sessionId))
     const mayYield = record?.steered === true || !reply.prose.trim()
     const supersededEmpty = mayYield
       ? supersededEmptyConversations(snapshot, turn.itemId, opener?.itemId)
@@ -67,7 +82,7 @@ export async function fillRecoveredTurn(
       turnItemId: turn.itemId,
       stamps,
       ...(opener ? { openerItemId: opener.itemId } : {}),
-      outcome,
+      outcome: said ? 'success' : outcome,
       ...(record?.steered ? { steered: true as const } : {}),
       postsSince: record?.startedAt ?? turn.observedAt,
       ...(record?.completedAt ? { postsUntil: record.completedAt } : {}),
@@ -76,15 +91,7 @@ export async function fillRecoveredTurn(
       ...(nonLiveMessageIds && nonLiveMessageIds.size > 0 ? { nonLiveMessageIds } : {}),
       ...(startedMessageIds && startedMessageIds.size > 0 ? { startedMessageIds } : {}),
       links: [],
-      ...(outcome === 'failure'
-        ? {
-            failure: connectorFailure(
-              structuredAgentSessionTurnFailure(snapshot.items, turn.itemId),
-              deps.agentOf(sessionId),
-              sessionId
-            )
-          }
-        : {})
+      ...(failure && !said ? { failure } : {})
     })
   }
   return { kind: 'unresolved', stamps: [] }

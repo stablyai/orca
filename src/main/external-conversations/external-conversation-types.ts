@@ -144,6 +144,8 @@ export type ConnectorMessage = {
   answerAsyncQuestionId?: string
   /** Forwarded words or a tag alone: a question it closes was not answered. */
   notAnAnswer?: true
+  /** The chat's own `/compact`, not words for its agent; what it is told to keep, if anything. */
+  compact?: { instructions?: string }
 }
 
 /** A later message as the turn takes it: its words as an older Orca reads them, and its asker. */

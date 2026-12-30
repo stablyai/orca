@@ -32084,7 +32084,9 @@
       "mentionLabelChatUnavailable": "Erwähnter Bot: {{name}}, Chat nicht verfügbar",
       "mentionOwnChats": "Deine anderen Chats",
       "mentionLabelChat": "Erwähnter Bot: {{name}}, Chat",
-      "notStartedOver": "Ich arbeite noch an deiner letzten Anfrage oder warte auf deine Antwort. Sende danach noch einmal !new."
+      "notStartedOver": "Ich arbeite noch an deiner letzten Anfrage oder warte auf deine Antwort. Sende danach noch einmal !new.",
+      "cannotCompact": "Mein Agent kann Chats nicht zusammenfassen. In einer Direktnachricht startet !new einen neuen.",
+      "compacted": "Fertig. Ich habe diesen Chat zusammengefasst, jetzt ist wieder Platz."
     },
     "newChatWithAgent": "Neuer Chat mit {{name}} · {{agent}}",
     "avatar": {

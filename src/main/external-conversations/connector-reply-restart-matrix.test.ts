@@ -30,6 +30,20 @@ import {
 
 installReplyMatrix()
 
+it('says how a `!compact` went, a restart in between included', async () => {
+  const before = start({ bot: true })
+  admit(before.db, 'm1', { ...asked('d1'), command: { name: 'compact' } })
+  before.db.close()
+  const p = start({ bot: true })
+  p.show([p.message('m1'), ...p.turn('item:t1', 'm1', 'completed')])
+  await p.recovery.boot()
+  await p.publish()
+  expect(p.outcomes().d1).toMatchObject({
+    outcome: 'answered',
+    prose: 'Done. I summed up this chat, so we can go on with more room.'
+  })
+})
+
 describe('a restart cut, continued at launch', () => {
   it('answers the cut request and its carried send under the original head with the continuation’s words', async () => {
     const launch = Promise.withResolvers<void>()

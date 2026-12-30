@@ -5,6 +5,7 @@ import { leaveEligibleBatch } from './external-conversation-leave-eligibility'
 import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
 import { connectorAskerPrompt, connectorPlainMessages } from '../../shared/connector-asker-prompt'
 import { CHAT_GONE_REFUSAL } from '../../shared/connectors/connector-cloud-contract'
+import { agentSessionCompactCommandText } from '#shared/agent-session/conversation-context/agent-session-conversation-command'
 import { createStructuredAgentSessionOperationId } from '../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import { sendAgentTurn } from '../runtime/orchestration/turn-delivery/send-agent-turn'
 import type { BotThreadSwitch } from './external-conversation-chat-delivery'
@@ -58,7 +59,7 @@ export async function deliverToChat(
     // A carried card that changed since it was read (a Retry, an edit) refuses the send: read again.
     for (let attempt = 1; ; attempt += 1) {
       const carried =
-        link.bot && attempt <= CARRY_READS
+        link.bot && !delivery.compact && attempt <= CARRY_READS
           ? await readCarriedMessages(
               chat,
               link,
@@ -135,7 +136,7 @@ async function sendConnectorTurn(
   carried: CarriedMessages,
   admit: () => void
 ) {
-  const { asker, note, signal } = delivery
+  const { asker, note, signal, compact } = delivery
   const { text, quoted } = asker
     ? connectorAskerPrompt(link.source, asker, note, delivery)
     : { text: connectorPlainMessages([delivery, ...(delivery.later ?? [])], note), quoted: [] }
@@ -147,7 +148,8 @@ async function sendConnectorTurn(
   const carriedIds = [...carried.deliveryIds, ...(delivery.reply?.carried ?? [])]
   const directedSlack = [...(carried.directedSlack ?? []), ...(delivery.reply?.directedSlack ?? [])]
   const fence = chat.deps.store.getConversation(link.sessionId)?.currentFence ?? 0
-  const record = delivery.resolveSwitch ? chat.deps.store.getRecord?.(link.sessionId) : null
+  const record =
+    delivery.resolveSwitch && !compact ? chat.deps.store.getRecord?.(link.sessionId) : null
   const targetSelection = record ? (delivery.resolveSwitch?.(record) ?? undefined) : undefined
   return sendAgentTurn({
     kind: 'structured-session',
@@ -163,7 +165,10 @@ async function sendConnectorTurn(
         // Its images ride as a person's attached ones would; the chat shows them with the message.
         blocks: [
           ...carried.blocks,
-          { type: 'text', text },
+          {
+            type: 'text',
+            text: compact ? agentSessionCompactCommandText(compact.instructions) : text
+          },
           ...(delivery.images ?? []).map((path) => ({ type: 'image-ref' as const, path }))
         ],
         // An event no one asked through is the connector's too, so the turn finds its conversation;
@@ -195,11 +200,13 @@ async function sendConnectorTurn(
               }
             }
           : {}),
-        ...(delivery.memorySource ? { memorySource: delivery.memorySource } : {})
+        ...(delivery.memorySource ? { memorySource: delivery.memorySource } : {}),
+        ...(compact ? { command: { name: 'compact' as const, ...compact } } : {})
       },
       operationId: createStructuredAgentSessionOperationId(randomUUID),
       expectedRuntimeFence: fence,
-      delivery: 'now',
+      // The app's own `/compact` waits for the work before it.
+      delivery: compact ? 'queue' : 'now',
       ...(targetSelection ? { targetSelection } : {}),
       personsMessage: true,
       // Runs synchronously at admission, so a disable cannot interleave before the send.

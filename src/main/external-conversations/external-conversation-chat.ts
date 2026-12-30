@@ -54,6 +54,7 @@ export type ConversationChat = StructuredAgentTurnHost &
         ): { currentFence: number; provider?: string; asyncQuestionsSkippedThrough?: string } | null
         getRecord?(sessionId: string): ConversationSwitchRecord | null
       }
+      agents?: Pick<StructuredAgentSessionHost['deps']['agents'], 'capabilities'>
       journalDatabase?: Pick<
         StructuredAgentSessionHost['deps']['journalDatabase'],
         'isClosed' | 'readers'

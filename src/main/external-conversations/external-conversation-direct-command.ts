@@ -10,7 +10,23 @@ import type { ConnectorMessage, ConversationKey } from './external-conversation-
 export const STARTED_OVER_NOTE =
   'They sent `!new`, which starts over with you: this is a new chat, and nothing said before it is in it. Tell them in one short sentence that this is a new chat.'
 
-/** The command a message is: its words alone, from a person, outside a thread or topic. */
+export const notStartedOver = () =>
+  translateMain(
+    'bots.chat.notStartedOver',
+    'I’m still working on your last request or waiting for your answer. Send !new again after that.'
+  )
+export const cannotCompact = () =>
+  translateMain(
+    'bots.chat.cannotCompact',
+    'My agent can’t sum up a chat. In a direct message, !new starts a new one.'
+  )
+export const compacted = () =>
+  translateMain(
+    'bots.chat.compacted',
+    'Done. I summed up this chat, so we can go on with more room.'
+  )
+
+/** The command a message is, from a person. `!new` is one only outside a thread or topic of a direct message. */
 export function directCommandOf(
   { source, externalId }: ConversationKey,
   message: Partial<ConnectorMessage>
@@ -23,8 +39,9 @@ export function directCommandOf(
         ? externalId.endsWith(':dm')
         : source !== 'lark' || externalId.endsWith(`:${asker?.place.id}`)
   // Without the reply outbox Orca has no way to answer it, so the agent reads the words.
-  const ordinary = !main || !reply || images?.length || notAnAnswer || asker?.app || asker?.via
-  return ordinary || asker?.place.kind !== 'direct_message' ? null : directCommandWord(asker.text)
+  const ordinary = !asker || !reply || images?.length || notAnAnswer || asker.app || asker.via
+  const word = ordinary ? null : directCommandWord(asker.text)
+  return word === 'new' && !(main && asker?.place.kind === 'direct_message') ? null : word
 }
 
 /** Whether the chat runs a turn, or waits for an answer to a question of its own, or may (no read). */
@@ -42,11 +59,33 @@ export async function chatIsHeld(
   return unread || Boolean(asked) || (await chatHasWork(chat, sessionId))
 }
 
-/** Answers a held chat's `!new` in Orca's own words, through the outbox every chat app posts from. */
-export const sayNotStartedOver = (
+/** What `!compact` runs as; `refused` where the chat's agent can't, null for any other message. */
+export function compactOf(
+  chats: ConversationChatHost | undefined,
+  key: ConversationKey,
+  sessionId: string,
+  message: ConnectorMessage
+): 'refused' | NonNullable<ConnectorMessage['compact']> | null {
+  const { agents, store } = chats?.current()?.deps ?? {}
+  const provider = store?.getConversation(sessionId)?.provider
+  if (!provider || !agents || directCommandOf(key, message) !== 'compact') {
+    return null
+  }
+  const can = agents.capabilities(provider)
+  const instructions = message.asker!.text.trim().slice('!compact'.length).trim()
+  if (!can?.compact) {
+    return 'refused'
+  }
+  // An agent that would drop the words reads them as a message.
+  return !instructions ? {} : can.compactInstructions ? { instructions } : null
+}
+
+/** Answers in Orca's own words, through the outbox every chat app posts from. */
+export const sayInOrcasWords = (
   { source, externalId }: ConversationKey,
   sessionId: string,
-  { reply, deliveryId }: ConnectorMessage & { deliveryId: string }
+  { reply, deliveryId }: ConnectorMessage & { deliveryId: string },
+  prose: string
 ): Promise<boolean> =>
   enqueueLocalFilledReply(localReplyJournal(), {
     account: reply!.account,
@@ -54,10 +93,7 @@ export const sayNotStartedOver = (
     deliveryId,
     conversation: { source, externalId },
     sessionId,
-    prose: translateMain(
-      'bots.chat.notStartedOver',
-      'I’m still working on your last request or waiting for your answer. Send !new again after that.'
-    ),
+    prose,
     filledAt: Date.now(),
     // Before any turn, so the one still running keeps its working sign.
     turnStartedAt: 0

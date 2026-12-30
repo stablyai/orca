@@ -32277,7 +32277,9 @@
       "mentionLabelChatUnavailable": "メンションされたボット: {{name}}、チャットを利用できません",
       "mentionOwnChats": "自分のほかのチャット",
       "mentionLabelChat": "メンションされたボット: {{name}}、チャット",
-      "notStartedOver": "前の依頼に取り組んでいるか、回答をお待ちしています。それが済んでから、もう一度 !new を送信してください。"
+      "notStartedOver": "前の依頼に取り組んでいるか、回答をお待ちしています。それが済んでから、もう一度 !new を送信してください。",
+      "cannotCompact": "このエージェントはチャットを要約できません。ダイレクトメッセージで !new を送信すると、新しいチャットを始められます。",
+      "compacted": "完了しました。このチャットを要約したので、余裕を持って続けられます。"
     },
     "newChatWithAgent": "{{name}} との新規チャット · {{agent}}",
     "avatar": {
