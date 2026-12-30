@@ -455,13 +455,9 @@ import { BrowserOpenUrlParams, BrowserTabCreateParams } from './browser/browser-
 import { ChatMoveCheckParams } from './chat-move/chat-move-check'
 import {
   ChatMoveCreateParams,
-  ChatMoveDiscardParams,
   ChatMoveFinishParams,
   ChatMoveIdentity,
-  ChatMoveLockParams,
-  ChatMovePackParams,
-  ChatMoveReadParams,
-  ChatMoveStageParams
+  ChatMoveLockParams
 } from './chat-move/chat-move-params'
 import { ChatMoveTransferParams } from './chat-move/chat-move-transfer'
 import {
@@ -1914,12 +1910,8 @@ export const RPC_PARAMS_BY_METHOD = {
   'chatMove.check': ChatMoveCheckParams,
   'chatMove.create': ChatMoveCreateParams,
   'chatMove.decision': ChatMoveIdentity,
-  'chatMove.discard': ChatMoveDiscardParams,
   'chatMove.finish': ChatMoveFinishParams,
   'chatMove.lock': ChatMoveLockParams,
-  'chatMove.pack': ChatMovePackParams,
-  'chatMove.readChunk': ChatMoveReadParams,
-  'chatMove.stageChunk': ChatMoveStageParams,
   'chatMove.transfer': ChatMoveTransferParams,
   'clientWrite.answer': ClientWriteAnswer,
   'clipboard.abortImageUpload': AbortImageUpload,
