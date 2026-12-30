@@ -29,9 +29,11 @@ export function useNativeChatHeldPage<Page extends { slots: Slots }>(
   live: Page,
   reader: { isVisible: boolean; hasMore: boolean; awaitingInput: unknown; reading: boolean },
   wait: { catchUp: NativeChatCatchUp; readCurrent: boolean | undefined; paging: boolean },
-  scrollRef: React.RefObject<HTMLElement | null>,
-  spacingScale: number,
-  key: string
+  {
+    scrollRef,
+    spacingScale,
+    key
+  }: { scrollRef: React.RefObject<HTMLElement | null>; spacingScale: number; key: string }
 ) {
   // Read by the render that lands the newest rows, so it is committed, never state.
   const left = useMemo<Committed<Page>>(() => ({ full: null }), [])

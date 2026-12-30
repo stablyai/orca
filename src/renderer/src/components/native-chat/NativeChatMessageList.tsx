@@ -244,9 +244,7 @@ export function NativeChatMessageList({
     { ...placed, liveLine: transcript.liveLine, tailRow: tail.tailRow },
     { isVisible, hasMore: showOlderHistory, awaitingInput, reading: historyRetention.reading },
     { catchUp, readCurrent: session.readCurrent, paging },
-    scrollRef,
-    typography.spacingScale,
-    transcriptKey
+    { scrollRef, spacingScale: typography.spacingScale, key: transcriptKey }
   )
   const { slots, waitingSlots, liveLine, tailRow } = held.page
   const barLine = tail.waitingFor !== null && nativeChatLiveBarHoldsLine(slots) ? liveLine : null
