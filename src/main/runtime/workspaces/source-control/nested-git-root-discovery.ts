@@ -164,3 +164,33 @@ export async function discoverNestedGitRoots(
 
   return results
 }
+
+/** The named repositories that are still inside a workspace folder, found without scanning it. */
+export async function resolveNestedGitRoots(
+  workspaceRoot: string,
+  rootPaths: readonly string[],
+  options: Pick<NestedGitDiscoveryOptions, 'authorizedRoots'> = {}
+): Promise<DiscoveredGitRepoRoot[]> {
+  const canonicalRoot = await fs.realpath(workspaceRoot).catch(() => null)
+  if (!canonicalRoot) {
+    return []
+  }
+  const roots = await Promise.all(
+    rootPaths.map(async (rootPath): Promise<DiscoveredGitRepoRoot | null> => {
+      const real = await fs.realpath(rootPath).catch(() => null)
+      if (!real || !isCanonicalPathContained(real, canonicalRoot)) {
+        return null
+      }
+      const marker = await probeGitMarker(rootPath, canonicalRoot, options.authorizedRoots)
+      return marker
+        ? {
+            rootPath,
+            relativePath: normalizeRel(path.relative(workspaceRoot, rootPath)) || '.',
+            displayName: path.basename(rootPath),
+            isWorktreeOrSubmodule: marker === 'file'
+          }
+        : null
+    })
+  )
+  return roots.filter((root) => root !== null)
+}

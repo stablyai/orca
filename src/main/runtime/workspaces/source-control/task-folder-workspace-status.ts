@@ -1,6 +1,9 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import type { MultiRepoWorkspaceStatusSnapshot } from '../../../../shared/project/source-control/multi-repo-source-control-types'
+import type {
+  MultiRepoStatusSelection,
+  MultiRepoWorkspaceStatusSnapshot
+} from '../../../../shared/project/source-control/multi-repo-source-control-types'
 import type { TaskFolderMemberCheckout } from '../../../../shared/project/task-folder/task-folder-types'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { readWorktreeMetaForHost } from '../../../persistence/host-qualified-worktree-meta'
@@ -29,6 +32,8 @@ export type MultiRepoStatusRequest = {
   ignoreRelativePaths?: string[]
   /** The user's Refresh: it may start the stopped WSL distros the root and members live in. */
   wakeWslDistro?: boolean
+  /** Plain folders only. */
+  selection?: MultiRepoStatusSelection
 }
 
 type AuthorizeOptions = { allowMissing?: boolean; allowSymlinkLeaf?: boolean }
@@ -201,8 +206,14 @@ async function collectStatus(
   }
   // Plain folder workspaces may be registered via a symlink path; authorize its canonical target.
   await authorizeAsync(args.workspaceRoot, { allowSymlinkLeaf: true })
-  const authorizedMembers = await authorizeMembers(args.explicitMembers)
+  const only = args.selection?.onlyRepositories?.map((repo) => repo.rootPath)
+  const authorizedMembers = await authorizeMembers(
+    only
+      ? args.explicitMembers?.filter((member) => only.includes(member.checkoutPath))
+      : args.explicitMembers
+  )
   return collectMultiRepoWorkspaceStatus({
+    ...args.selection,
     workspaceRoot: path.resolve(args.workspaceRoot),
     explicitMembers: authorizedMembers,
     discoverNested: args.discoverNested,

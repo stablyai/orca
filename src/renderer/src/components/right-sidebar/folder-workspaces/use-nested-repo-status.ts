@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import type { FsChangedPayload } from '#shared/file-watch/filesystem-change-event'
 import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
 import type { MultiRepoWorkspaceStatusSnapshot } from '#shared/project/source-control/multi-repo-source-control-types'
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { isWindowVisible } from '@/lib/window-activity/window-visibility-interval'
 import { useSourceControlWatchConsumer } from '@/lib/editor/external-changes/watching/source-control-watch-consumers'
 import { useGitStatusFileWatchRefresh } from '../source-control/sync/git-status-file-watch-refresh'
+import { useGitStatusPushSignalRefresh } from '../source-control/sync/git-status-push-signal-refresh'
 import {
   createGitStatusRefreshScheduler,
   type GitStatusRefreshScheduler
@@ -13,6 +16,14 @@ import {
 import { useGitStatusTurnCompletion } from '../source-control/sync/use-git-status-turn-completion'
 import { useGitStatusWindowPresence } from '../source-control/sync/use-git-status-window-presence'
 import { GIT_STATUS_CADENCE } from '../source-control/sync/use-worktree-git-status-observation'
+import {
+  mergeNestedRepoStatus,
+  noNestedRepoReads,
+  repositoriesHoldingChanges,
+  selectNestedRepoReads
+} from './nested-repo-status-reads'
+
+type ShownStatus = { folderPath: string; snapshot: MultiRepoWorkspaceStatusSnapshot }
 
 const LOCAL: RuntimeClientTarget = { kind: 'local' }
 
@@ -26,25 +37,43 @@ export function useNestedRepoStatus(
     !folderWorkspace.connectionId &&
     (!folderWorkspace.executionHostId ||
       folderWorkspace.executionHostId === LOCAL_EXECUTION_HOST_ID)
-  const [read, setRead] = useState<{
-    folderPath: string
-    snapshot: MultiRepoWorkspaceStatusSnapshot | null
-  } | null>(null)
+  const [shown, setShown] = useState<ShownStatus | null>(null)
+  // A trailing read starts before React renders the one it follows.
+  const latest = useRef<ShownStatus | null>(null)
+  const reads = useRef(noNestedRepoReads())
   const schedulerRef = useRef<GitStatusRefreshScheduler | null>(null)
+  /** The same scheduler for callers that know no repository: they read the folder, or on focus what git moved. */
+  const folderSchedulerRef = useRef<GitStatusRefreshScheduler | null>(null)
   const readScope = isLocalFolder ? JSON.stringify([folderPath, taskFolderMembers]) : null
+  const snapshotOf = (status: ShownStatus | null): MultiRepoWorkspaceStatusSnapshot | null =>
+    isLocalFolder && status?.folderPath === folderPath ? status.snapshot : null
   const readStatus = useEffectEvent(async (signal: AbortSignal): Promise<void> => {
-    const snapshot = await window.api.projects
+    const before = snapshotOf(latest.current)
+    const selection = selectNestedRepoReads(reads.current, before)
+    reads.current = noNestedRepoReads()
+    if (!selection) {
+      return
+    }
+    const result = await window.api.projects
       .getMultiRepoStatus({
         workspaceRoot: folderPath,
         explicitMembers: taskFolderMembers,
-        discoverNested: true
+        discoverNested: true,
+        selection
       })
       .catch(() => null)
-    if (!signal.aborted) {
-      // A later read that fails keeps the list already shown.
-      setRead((shown) =>
-        snapshot || shown?.folderPath !== folderPath ? { folderPath, snapshot } : shown
-      )
+    if (signal.aborted) {
+      return
+    }
+    if (!result) {
+      // The list already shown stays; the next signal reads what this one missed.
+      reads.current.folder ??= 'automatic'
+      return
+    }
+    const snapshot = mergeNestedRepoStatus(before, selection, result)
+    if (snapshot !== before) {
+      latest.current = { folderPath, snapshot }
+      setShown(latest.current)
     }
   })
 
@@ -56,23 +85,52 @@ export function useNestedRepoStatus(
       ({ signal }) => readStatus(signal),
       GIT_STATUS_CADENCE
     )
+    reads.current = { ...noNestedRepoReads(), folder: 'all' }
     schedulerRef.current = scheduler
+    folderSchedulerRef.current = {
+      ...scheduler,
+      signal: () => {
+        reads.current.folder ??= 'automatic'
+        scheduler.signal()
+      },
+      refreshNow: (options) => {
+        reads.current.folder ??= 'automatic'
+        scheduler.refreshNow(options)
+      },
+      retime: () => {
+        reads.current.movedGitState = true
+        scheduler.signal()
+      }
+    }
+    if (isWindowVisible()) {
+      scheduler.refreshNow()
+    }
     return () => {
       schedulerRef.current = null
+      folderSchedulerRef.current = null
       scheduler.dispose()
     }
   }, [readScope])
-  useGitStatusWindowPresence(schedulerRef, isLocalFolder, readScope)
+  // No poll scope: reading every repository on a timer costs one Git process each.
+  useGitStatusWindowPresence(folderSchedulerRef, isLocalFolder, null)
 
   const worktreeId = folderWorkspaceKey(id)
-  // A commit writes only inside .git, which the file watch leaves out.
   useGitStatusTurnCompletion(
     LOCAL,
     LOCAL_EXECUTION_HOST_ID,
     worktreeId,
     isLocalFolder,
-    schedulerRef
+    folderSchedulerRef
   )
+  // A commit typed in a terminal writes only inside .git, which the file watch leaves out.
+  const readMovedGitState = useCallback(() => folderSchedulerRef.current?.retime(), [])
+  useGitStatusPushSignalRefresh({
+    activeRepoId: null,
+    activeWorktreeId: worktreeId,
+    activeWorktreePath: null,
+    enabled: isLocalFolder,
+    fetchStatus: readMovedGitState
+  })
   useSourceControlWatchConsumer(
     `nested-repos:${worktreeId}`,
     isLocalFolder
@@ -84,13 +142,24 @@ export function useNestedRepoStatus(
         }
       : null
   )
-  const signalChange = useCallback(() => schedulerRef.current?.signal(), [])
+  const readChangedRepositories = (changes: readonly FsChangedPayload[]): void => {
+    const roots = repositoriesHoldingChanges(
+      changes,
+      snapshotOf(latest.current)?.repositories ?? []
+    )
+    if (!roots) {
+      folderSchedulerRef.current?.signal()
+      return
+    }
+    roots.forEach((root) => reads.current.changedRoots.add(root))
+    schedulerRef.current?.signal()
+  }
   useGitStatusFileWatchRefresh({
     activeConnectionId: null,
     activeRepoSupportsGit: true,
     activeWorktreeId: worktreeId,
     enabled: isLocalFolder,
-    fetchStatus: signalChange,
+    fetchStatus: readChangedRepositories,
     gitStatusHugeByWorktree: undefined,
     interactiveConsumerVisible: true,
     isConnectionReady: () => true,
@@ -98,11 +167,14 @@ export function useNestedRepoStatus(
     runtimeEnvironmentId: null,
     worktreePath: folderPath
   })
+  const handledTick = useRef(refreshTick)
   useEffect(() => {
-    if (refreshTick > 0) {
+    if (handledTick.current !== refreshTick) {
+      handledTick.current = refreshTick
+      reads.current.folder = 'all'
       schedulerRef.current?.refreshNow({ bypassPacing: true })
     }
   }, [refreshTick])
 
-  return isLocalFolder && read?.folderPath === folderPath ? read.snapshot : null
+  return snapshotOf(shown)
 }

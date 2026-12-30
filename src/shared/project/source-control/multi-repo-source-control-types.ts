@@ -31,7 +31,21 @@ export type MultiRepoRepositoryStatus = {
   ahead: number
   behind: number
   changes: MultiRepoFileChange[]
+  /** Set past the caller's `statusLimit`: `changes` is cut there and `statusLength` counts them all. */
+  didHitLimit?: true
+  statusLength?: number
+  /** Changes when a commit, checkout or `git add` writes HEAD or the index. */
+  gitState?: string
   error?: string
+}
+
+/** Narrows a status read to what its caller needs again. */
+export type MultiRepoStatusSelection = {
+  /** Read only these repositories, without scanning the folder. With `unlessGitState`, one still in that state is left out. */
+  onlyRepositories?: { rootPath: string; unlessGitState?: string }[]
+  skipRootPaths?: string[]
+  /** Most changes returned per repository; every change without it. */
+  statusLimit?: number
 }
 
 export type MultiRepoWorkspaceStatusSnapshot = {
