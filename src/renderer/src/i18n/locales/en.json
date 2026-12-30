@@ -32631,7 +32631,8 @@
       "mentionLabelChatUnavailable": "Mentioned bot: {{name}}, chat unavailable",
       "mentionOwnChats": "Your other chats",
       "mentionLabelChat": "Mentioned bot: {{name}}, chat",
-      "notStartedOver": "I’m still working on your last request or waiting for your answer. Send !new again after that."
+      "notStartedOver": "I’m still working on your last request or waiting for your answer. Send !new again after that.",
+      "startedOver": "New chat started."
     },
     "newChatWithAgent": "New chat with {{name}} · {{agent}}",
     "avatar": {

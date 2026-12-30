@@ -10,8 +10,7 @@ import * as chatHost from './external-conversation-chat'
 import {
   chatIsHeld,
   directCommandOf,
-  sayNotStartedOver,
-  STARTED_OVER_NOTE
+  answerStartOver
 } from './external-conversation-direct-command'
 import { answerConversation, type AnswerMeta } from './external-conversation-answer'
 import * as aq from './external-conversation-async-questions'
@@ -49,7 +48,8 @@ import {
   labelLink,
   noteOpaqueSlackPlace,
   readSlackPlace,
-  writeChatLink
+  writeChatLink,
+  writeLinkFact
 } from './external-conversation-link-writes'
 import {
   conversationId,
@@ -128,11 +128,10 @@ export class ExternalConversationSeam {
     const given = typeof answer === 'string' ? { optionId: answer } : answer
     if (given.text !== undefined && meta?.asker && meta.deliveryId) {
       const words = { ...meta, text: given.text, asker: { ...meta.asker, text: given.text } }
-      // A command answers nothing: its question stays open unless its chat was replaced.
+      // A command answers nothing: its question stays open unless its chat is left behind.
       if (directCommandOf(key, words)) {
-        const asked = this.linkedChat(key)?.sessionId
         return this.send(host, key, meta.deliveryId, words).then((sent) =>
-          sent.outcome === 'accepted' && this.linkedChat(key)?.sessionId === asked
+          sent.outcome === 'accepted' && !findLink(this.deps.store, key)?.link.startsOver
             ? refused('prompt_unsupported')
             : sent
         )
@@ -355,6 +354,11 @@ export class ExternalConversationSeam {
     message: ConnectorMessage & { deliveryId: string },
     signal: AbortSignal
   ): Promise<Delivery> {
+    if (findLink(this.deps.store, key)?.link.startsOver) {
+      // On disk before that chat hears anything, so after a restart people still write to it.
+      this.linkChat(key, chat, message.asker?.text ?? message.text, message.asker)
+      await this.deps.flush()
+    }
     this.linked.set(conversationId(key), { key, worktreeId: chat.worktreeId })
     // A bot's request (and any carried follow-ups) may list images; they go with its words.
     const agent = chatHost.sessionProviderOf(host.chat, chat.sessionId)
@@ -381,8 +385,7 @@ export class ExternalConversationSeam {
     return delivered
   }
 
-  /** `!new`: a new chat takes the conversation unless its chat is held; null for any other message.
-   *  The link is on disk before that chat hears anything, so after a restart people write to it. */
+  /** `!new`: the next message opens a new chat, unless this one is held; null for any other message. */
   private async startOver(
     host: ExternalConversationHost,
     key: ConversationKey,
@@ -394,22 +397,24 @@ export class ExternalConversationSeam {
       return null
     }
     const old = this.linkedChat(key, botId)
-    if (old && (await chatIsHeld(host.chat, old.sessionId, signal))) {
-      const said = await sayNotStartedOver(key, old.sessionId, message)
-      this.deps.repliesFilled()
-      return said ? { outcome: 'accepted', answered: true } : refused('agent_not_reachable')
-    }
-    const bot = { kind: 'bot' as const, botId }
-    const chat = { ...(await host.bots.open(bot, { key, ...message })), bot, account: host.account }
+    const held =
+      old !== null &&
+      !findLink(this.deps.store, key)?.link.startsOver &&
+      (await chatIsHeld(host.chat, old.sessionId, signal))
     if (signal.aborted) {
       return refused(refusalOf(signal))
     }
-    this.linkChat(key, { ...chat, startsOver: true }, '', message.asker)
+    if (old && !held) {
+      writeLinkFact(this.deps.store, key, { startsOver: true })
+    } else if (!old) {
+      // Whoever is told a message was taken sends the next one to its chat.
+      const bot = { kind: 'bot' as const, botId }
+      this.linkChat(key, { ...(await host.bots.open(bot, { key, ...message })), bot }, '')
+    }
     await this.deps.flush()
-    // Words it quotes or came with are the old chat's.
-    const asker = { ...message.asker!, context: [], earlierOwn: undefined }
-    const note = [message.note, STARTED_OVER_NOTE].filter(Boolean).join('\n\n')
-    return this.deliverToChat(host, key, chat, { ...message, asker, note }, signal)
+    const said = await answerStartOver(key, old?.sessionId, message, held)
+    this.deps.repliesFilled()
+    return said ? { outcome: 'accepted', answered: true } : refused('agent_not_reachable')
   }
 
   private async deliver(

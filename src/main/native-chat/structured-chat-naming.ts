@@ -1,4 +1,3 @@
-import { directCommandWord } from '#shared/connectors/direct-command-word'
 import type { StructuredChatNamingDeps } from './conversation-naming/structured-chat-naming-types'
 import {
   createStructuredChatNamingFailures,
@@ -229,7 +228,6 @@ export function createStructuredChatNamingHandler(deps: StructuredChatNamingDeps
       options.previousStatus !== 'idle'
     if (
       options.replay ||
-      directCommandWord(summary.latestPrompt) ||
       options.firstInputSubmissionKey === null ||
       (summary.status !== 'working' && !turnEnded)
     ) {

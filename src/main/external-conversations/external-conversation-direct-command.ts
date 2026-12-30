@@ -8,9 +8,6 @@ import { readAwaitedQuestion } from './external-conversation-async-questions'
 import { chatHasWork, type ConversationChatHost } from './external-conversation-chat'
 import type { ConnectorMessage, ConversationKey } from './external-conversation-types'
 
-export const STARTED_OVER_NOTE =
-  'They sent `!new`, which starts over with you: this is a new chat, and nothing said before it is in it. Tell them in one short sentence that this is a new chat.'
-
 /** The command a message is: its words alone, from a person, outside a thread or topic. */
 export function directCommandOf(
   { source, externalId }: ConversationKey,
@@ -47,22 +44,25 @@ export async function chatIsHeld(
   return unread || Boolean(asked) || (await chatHasWork(chat, sessionId))
 }
 
-/** Answers a held chat's `!new` in Orca's own words, through the outbox every chat app posts from. */
-export const sayNotStartedOver = (
+/** Answers `!new` in Orca's own words, through the outbox every chat app posts from. */
+export const answerStartOver = (
   { source, externalId }: ConversationKey,
-  sessionId: string,
-  { reply, deliveryId }: ConnectorMessage & { deliveryId: string }
+  sessionId: string | undefined,
+  { reply, deliveryId }: ConnectorMessage & { deliveryId: string },
+  held: boolean
 ): Promise<boolean> =>
   enqueueLocalFilledReply(localReplyJournal(), {
     account: reply!.account,
     ...(reply!.bindingId ? { bindingId: reply!.bindingId } : {}),
     deliveryId,
     conversation: { source, externalId },
-    sessionId,
-    prose: translateMain(
-      'bots.chat.notStartedOver',
-      'I’m still working on your last request or waiting for your answer. Send !new again after that.'
-    ),
+    sessionId: sessionId ?? `post:${externalId}`,
+    prose: held
+      ? translateMain(
+          'bots.chat.notStartedOver',
+          'I’m still working on your last request or waiting for your answer. Send !new again after that.'
+        )
+      : translateMain('bots.chat.startedOver', 'New chat started.'),
     filledAt: Date.now(),
     // Before any turn, so the one still running keeps its working sign.
     turnStartedAt: 0
