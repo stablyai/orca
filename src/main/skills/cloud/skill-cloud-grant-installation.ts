@@ -1,11 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
-import {
-  SKILL_BUNDLE_INSTALL_CAPABILITY,
-  SKILL_INSTALL_CAPABILITY,
-  SKILL_INSTALL_UPDATE_REQUIRED_MESSAGE
-} from '#shared/skills/capabilities/skill-install-capability'
+import { SKILL_INSTALL_UPDATE_REQUIRED_MESSAGE } from '#shared/skills/capabilities/skill-install-capability'
 import type {
   SkillBundleInstallProgress,
   SkillBundleInstallRequest,
@@ -21,8 +17,6 @@ import { takingOverSkills } from '../host-takeover/known-skill-digests'
 import { installHandingOverSkillReceipts } from '../host-takeover/wsl-host-skill-takeover'
 import { skillInstallFailureFromError } from '../install/skill-install-operation-error'
 import { throwIfSkillTransferCancelled } from '../runtime-transfer/skill-transfer-rpc-retry'
-import { getSkillRuntimeCapabilities } from '../runtime-transfer/skill-runtime-capability'
-import { recordSkillCapabilityAbsence } from '../observability/skill-operation-observability'
 import {
   installSkillBundleOnRemoteRuntime,
   installSkillOnRemoteRuntime
@@ -111,15 +105,6 @@ export async function installSkillBundleCloudGrant(
       }
     }
     const userDataPath = getAppEnvironment().getPath('userData')
-    const capabilities = await getSkillRuntimeCapabilities(userDataPath, environmentId)
-    throwIfSkillTransferCancelled(signal)
-    if (!capabilities.includes(SKILL_BUNDLE_INSTALL_CAPABILITY)) {
-      recordSkillCapabilityAbsence({
-        capability: SKILL_BUNDLE_INSTALL_CAPABILITY,
-        destination: 'remote-runtime'
-      })
-      return { status: 'unsupported' as const, message: SKILL_INSTALL_UPDATE_REQUIRED_MESSAGE }
-    }
     const skills = {
       stateDirectory: join(userDataPath, 'skill-installs'),
       environmentId,
@@ -128,7 +113,7 @@ export async function installSkillBundleCloudGrant(
         .filter((skill) => request.selectedSkillIds.includes(skill.id))
         .map((skill) => skill.name)
     }
-    const handedOver = await takingOverSkills(skills, request, capabilities)
+    const handedOver = await takingOverSkills(skills, request)
     throwIfSkillTransferCancelled(signal)
     return {
       status: 'ok' as const,
@@ -139,7 +124,6 @@ export async function installSkillBundleCloudGrant(
             userDataPath,
             environmentId,
             request: handedOver,
-            capabilities,
             requireHttps: getAppEnvironment().isPackaged(),
             signal,
             onProgress
@@ -191,22 +175,13 @@ export async function installSkillCloudGrant(
       }
     }
     const userDataPath = getAppEnvironment().getPath('userData')
-    const capabilities = await getSkillRuntimeCapabilities(userDataPath, environmentId)
-    throwIfSkillTransferCancelled(signal)
-    if (!capabilities.includes(SKILL_INSTALL_CAPABILITY)) {
-      recordSkillCapabilityAbsence({
-        capability: SKILL_INSTALL_CAPABILITY,
-        destination: 'remote-runtime'
-      })
-      return { status: 'unsupported' as const, message: SKILL_INSTALL_UPDATE_REQUIRED_MESSAGE }
-    }
     const skills = {
       stateDirectory: join(userDataPath, 'skill-installs'),
       environmentId,
       scope: request.destination.scope,
       names: [grant.version.name]
     }
-    const handedOver = await takingOverSkills(skills, request, capabilities)
+    const handedOver = await takingOverSkills(skills, request)
     throwIfSkillTransferCancelled(signal)
     return {
       status: 'ok' as const,
@@ -217,7 +192,6 @@ export async function installSkillCloudGrant(
             userDataPath,
             environmentId,
             request: handedOver,
-            capabilities,
             requireHttps: getAppEnvironment().isPackaged(),
             signal
           })
