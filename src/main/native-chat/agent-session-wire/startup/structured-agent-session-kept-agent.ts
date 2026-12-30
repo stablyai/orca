@@ -1,6 +1,7 @@
 import { CodexKeptWorkActiveError } from '../../../codex/app-server/shared-servers/codex-shared-server-kept-runs'
 import { sharedCodexServerPool } from '../../../codex/app-server/shared-servers/codex-shared-server-pool'
 import {
+  keptProviderRelayAttachTimedOut,
   keptProviderRelayUnreachableErrorWithin,
   providerRelayRebinding
 } from '../../../provider-relay/provider-relay-kept-rebind'
@@ -23,8 +24,9 @@ import {
 import { providerRelayPlacementLogFields } from '../../../provider-relay/provider-relay-placed-records'
 
 /** `gone`: the kept agent ended before it could be reattached, so the chat was cut after all.
- *  `failed`: the agent was reached but its open failed, so the chat's next send tries again. */
-export type KeptAgentRebind = 'attached' | 'unresolved' | 'failed' | 'gone'
+ *  `failed`: the agent was reached but its open failed, so the chat's next send tries again.
+ *  `timed-out`: still unresolved, and only because its attach got no answer in time. */
+export type KeptAgentRebind = 'attached' | 'unresolved' | 'timed-out' | 'failed' | 'gone'
 
 /** `busy`: another start or reattach decides the chat. `superseded`: it closed or changed meanwhile. */
 type KeptAgentRetry = KeptAgentRebind | 'busy' | 'superseded'
@@ -116,7 +118,9 @@ async function rebind(
       return 'failed'
     }
     awaitRun()
-    return 'unresolved'
+    return keptProviderRelayAttachTimedOut(keptProviderRelay(sessionId)?.info.relayId)
+      ? 'timed-out'
+      : 'unresolved'
   }
   // Open skipped settling the last run's turn while the agent was kept; it ended, so settle now.
   const session = context.sessions.get(sessionId)

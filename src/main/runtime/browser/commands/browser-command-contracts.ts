@@ -79,7 +79,9 @@ export type RuntimeBrowserCommandHost = {
   getAuthoritativeWindowId(): number
   getAvailableAuthoritativeWindowId(): number | null
   /** The window key that owns this workspace, tab, or browser page; null if unknown or headless. */
-  ownerWindowKeyForBrowserTarget?(target: BrowserOwnerWindowTarget): string | null
+  ownerWindowKeyForBrowserTarget?(
+    target: BrowserOwnerWindowTarget
+  ): string | null | Promise<string | null>
   /** Headless offscreen backend, or null where unsupported. */
   getOffscreenBrowserBackend(): BrowserBackend | null
   // Update snapshot focus or paired clients snap back to a terminal.
@@ -96,8 +98,12 @@ export type RuntimeBrowserCommandHost = {
   /** A page's unsent notes; see readSavedBrowserPageAnnotations. */
   readBrowserPageAnnotations?(browserPageId: string): BrowserPageAnnotation[]
   /** The tab bar's browser tabs, loaded or not, from the published session snapshot. */
-  readBrowserTabBar?(worktreeId: string | undefined): BrowserTabBarEntry[]
-  retireRuntimeOwnedBrowserSessionTab?(worktreeId: string, browserPageId: string): boolean | void
+  readBrowserTabBar?(worktreeId: string | undefined): BrowserTabBarEntry[] | undefined
+  retireRuntimeOwnedBrowserSessionTab?(
+    worktreeId: string,
+    browserPageId: string
+  ): boolean | void | Promise<boolean>
+  hasStartableBrowserTab?(worktreeId: string | undefined): boolean | Promise<boolean>
   /** Persist/start only when no host window exists; hasStartable reads saved tabs either way. */
   serveBrowserTabs?: Pick<
     ServeBrowserTabs,
