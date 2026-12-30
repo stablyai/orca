@@ -3621,6 +3621,10 @@
       "updateAnywayCounted": "Des terminaux sont en cours d’exécution sur cet hôte. Ils continuent de tourner pendant la mise à jour, et leurs volets se reconnectent au redémarrage du serveur Orca.",
       "serverUpdatedTo": "{{server}} mis à jour vers {{version}}",
       "updateComputerFirst": "Mettez d’abord à jour {{computer}}",
+      "requiresVersion": "Nécessite {{product}} {{version}}+",
+      "switchTo": "Passer à {{target}}",
+      "channelLag": "Nécessite {{product}} {{version}}+ (canal v{{latest}})",
+      "runItOn": "Exécutez-la sur {{host}}",
       "updateInstructions": "Instructions de mise à jour :",
       "failure": {
         "restartToInstallFailedMac": "Impossible de redémarrer pour installer la mise à jour. Quittez et rouvrez Orca, puis réessayez.",
@@ -3839,7 +3843,18 @@
   "newWorkspace": {
     "sent": {
       "ready": "Prêt",
-      "unconfirmed": "Impossible de confirmer l'espace de travail"
+      "unconfirmed": "Impossible de confirmer l'espace de travail",
+      "title": "Nouveaux espaces de travail",
+      "creatingSeveral_one": "Création de {{count}} espace de travail…",
+      "creatingSeveral_other": "Création de {{count}} espaces de travail…",
+      "creatingSeveral_many": "Création de {{count}} d'espaces de travail…",
+      "someReady": "Espaces de travail prêts : {{ready}} sur {{total}}",
+      "allReady_one": "{{count}} espace de travail prêt",
+      "allReady_other": "{{count}} espaces de travail prêts",
+      "allReady_many": "{{count}} d'espaces de travail prêts",
+      "needAttention_one": "{{count}} espace de travail requiert votre attention",
+      "needAttention_other": "{{count}} espaces de travail requièrent votre attention",
+      "needAttention_many": "{{count}} d'espaces de travail requièrent votre attention"
     },
     "loadingDrawer": {
       "downloadProgress": "Téléchargement… {{progress}}",
@@ -4302,7 +4317,11 @@
       "noConflicts": "Aucun conflit"
     },
     "checkStatus": {
-      "cancelled": "Annulé"
+      "cancelled": "Annulé",
+      "actionRequired": "Action requise",
+      "checksNeedAction_one": "{{count}} vérification nécessite une action",
+      "checksNeedAction_other": "{{count}} vérifications nécessitent une action",
+      "checksNeedAction_many": "{{count}} vérifications nécessitent une action"
     },
     "prSidebarCreateEmptyState": {
       "branchRequired": "Effectuez un checkout d'une branche avant de créer une pull request.",
@@ -7080,6 +7099,7 @@
       "schedule": "Planification",
       "project": "Projet",
       "unavailable": "Indisponible",
+      "updateNeeded": "Mise à jour requise",
       "workspace": "Espace de travail",
       "edit": "Modifier",
       "deleteAutomation": "Supprimer l'automatisation",
@@ -8867,9 +8887,6 @@
       "reachGoogleUnknown": "Votre compte Google, dans la limite de ce que vous avez autorisé à la connexion",
       "trust": "N’ajoutez que des personnes à qui vous confieriez votre clavier.",
       "adviceHeading": "Avant de partager",
-      "fixOnlyMe": "Garder {{name}} pour vous",
-      "fixOnlyMeDetail": "Retire les personnes que vous avez ajoutées ici.",
-      "fixOnlyMeAction": "Ne garder que moi",
       "fixGoogle": "Désactiver Google pour {{name}}",
       "fixGoogleDetail": "Pour tout le monde, vous compris, dès sa prochaine requête Google.",
       "fixGoogleAction": "Désactiver",
@@ -8878,10 +8895,7 @@
       "fixAskDetail": "{{name}} demande avant d’agir dans davantage de cas. La personne à l’origine de la requête peut toujours approuver. Les conversations déjà ouvertes gardent leur autorisation.",
       "fixAskDetailCodex": "Codex travaille alors en lecture seule jusqu’à l’approbation d’une demande. La personne à l’origine de la requête peut toujours approuver. Les conversations déjà ouvertes gardent leur autorisation.",
       "fixAskAction": "Changer",
-      "fixOnlyMeConfirm": "Garder {{name}} pour vous ?",
-      "fixOnlyMeConfirmDetail": "{{name}} n’acceptera plus les demandes de {{people}}. Redonner l’accès demandera d’abord votre confirmation.",
       "fixAskConfirm": "Démarrer les nouvelles conversations en mode Demander l’approbation ?",
-      "fixOnlyMeFailed": "Impossible de retirer {{names}}. Réessayez.",
       "fixAskDone": "Les nouvelles conversations démarrent en mode Demander l’approbation.",
       "undo": "Annuler",
       "separateBot": "Un bot distinct pour l’équipe dispose de sa propre autorisation, de son propre interrupteur Google et de ses propres outils. Il s’exécute toujours sur {{computer}} en votre nom.",
@@ -9886,14 +9900,12 @@
       "retry": "Réessayer",
       "searching": "Recherche…",
       "cancel": "Annuler",
-      "selectedHeading": "Sélection",
       "incomplete": "Tout le monde n’est pas listé. Recherchez par nom pour trouver quelqu’un.",
       "searchIn": "Rechercher des personnes dans {{workspace}}",
       "peopleIn": "Personnes dans {{workspace}}",
       "noOneNamed": "Aucune personne nommée « {{query}} » dans {{workspace}}",
       "needsSlack": "Ajoutez d’abord {{name}} à Slack pour choisir des personnes de votre espace de travail.",
       "noMatchDetail": "Les membres, les invités et les personnes d’autres organisations présents dans le Slack de {{workspace}} peuvent être ajoutés. Toute autre personne reçoit une note privée pour vous en faire la demande.",
-      "add": "Ajouter",
       "allAdded": "Ces personnes peuvent déjà demander",
       "noneYet": "Personne d’autre à ajouter pour l’instant",
       "needsUpdate": "Pour ajouter des personnes depuis {{services}}"
@@ -10047,7 +10059,6 @@
         "updatePermissions": "Mettre à jour les autorisations Slack…"
       },
       "mentionLinePlain": "Mentionnez @{{name}} dans un canal ou un DM.",
-      "replies": "Réponses",
       "postAs": {
         "title": "Publier en tant que",
         "changeOn": "Modifiez-le sur {{host}}",
@@ -10057,7 +10068,8 @@
         "linePlain": "Quand vous répondez à un fil Slack depuis Orca, la réponse est publiée en tant que {{name}}.",
         "approve": "Approuver dans Slack",
         "waitingOn": "Passer à {{name}} nécessite l’approbation de {{installer}} dans Slack.",
-        "waiting": "Passer à {{name}} nécessite une approbation dans Slack."
+        "waiting": "Passer à {{name}} nécessite une approbation dans Slack.",
+        "replyAs": "Vos réponses au nom de"
       },
       "token": {
         "open": "Obtenir le jeton de configuration",
@@ -10102,6 +10114,9 @@
         "check": "Revérifier",
         "denied": "Slack ne l’a pas autorisé. Seul votre administrateur Slack peut changer cela.",
         "noAnswer": "Votre administrateur Slack n’a pas encore répondu."
+      },
+      "owner": {
+        "yours": "Votre compte Slack n’est pas associé. Associez-le sur votre ordinateur."
       }
     },
     "cloudSignIn": {
@@ -10797,6 +10812,7 @@
     "antigravityMultipleSignInRequests": "Antigravity a lancé plus d’une demande de connexion Google.",
     "orcaAccountOrgPolicyInvalid": "Cet appareil dispose d’une stratégie d’organisation non valide ({{error}}). Contactez votre administrateur informatique.",
     "orcaAccountOrgNotApproved": "Cet appareil est géré par votre organisation. Connectez-vous avec un compte appartenant à une organisation approuvée.",
+    "folderInaccessible": "Impossible d’accéder au dossier : {{path}}. Vérifiez ses autorisations et réessayez.",
     "claudeLoginAlreadyUsed": "Vous vous êtes connecté en tant que {{login}}, déjà utilisé par un autre compte Claude. Reconnectez-vous en tant que {{account}}.",
     "claudeLoginMismatch": "Vous vous êtes connecté en tant que {{login}}, et non {{account}}. Reconnectez-vous en tant que {{account}}, ou ajoutez-le comme nouveau compte.",
     "claudeAccountAlreadyAdded": "Ce compte Claude est déjà ajouté.",
@@ -10985,6 +11001,19 @@
       "resolved": "Commentaire de {{author}} marqué comme résolu",
       "spam": "Commentaire de {{author}} marqué comme spam",
       "hidden": "Commentaire masqué de {{author}}"
+    }
+  },
+  "runtime": {
+    "health": {
+      "connecting": "Connexion",
+      "disconnected": "Déconnecté",
+      "error": "Demande votre attention",
+      "provisioning": "Provisionnement",
+      "resumeFailed": "Échec de la reprise",
+      "setupFailed": "Échec de la configuration",
+      "suspended": "Suspendu",
+      "update": "Mise à jour requise",
+      "waking": "Réveil"
     }
   }
 }

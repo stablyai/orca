@@ -1,3 +1,4 @@
+import { getPtyHostBindings } from '../runtime/terminal/pty/pty-host-bindings'
 import { BackendTerminalPreview } from './backend-terminal-preview'
 import { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { afterEach, expect, it } from 'vitest'
@@ -32,6 +33,34 @@ function document(webContentsId: number, windowKey: string): BackendDocumentBind
 }
 
 afterEach(disposeActivePtyWindowHolders)
+
+it('admits a pending spawn once for its window and drops a cancelled spawn', async () => {
+  const host = createBackendTerminalIpcHost()
+  const session = createPtyIpcSession({})
+  wirePtyIpcSession(session)
+  host.desktopTerminal.onInstalled(session)
+  const spawned: string[] = []
+  getPtyHostBindings().ipc.handle('pty:spawn', (event, name: string) => {
+    spawned.push(name)
+    return session.ptyWindowHolders.resolveSlotForSender(event.sender)?.webContentsId
+  })
+  const spawn = (name: string, signal: AbortSignal) =>
+    host.invoke({ channel: 'pty:spawn', senderId: 2, args: [name] }, signal)
+  try {
+    const gone = new AbortController()
+    const cancelled = spawn('old', gone.signal)
+    gone.abort(new Error('reloaded'))
+    await expect(cancelled).rejects.toThrow('reloaded')
+    const pending = spawn('current', new AbortController().signal)
+    host.direct.onAdmit(document(1, 'main'), () => true)
+    await Promise.resolve()
+    host.direct.onAdmit(document(2, 'secondary'), () => true)
+    await expect(pending).resolves.toBe(2)
+    expect(spawned).toEqual(['current'])
+  } finally {
+    host.dispose()
+  }
+})
 
 it('releases only the reloading holder’s debt, preserves its PTYs and falls back on close', () => {
   const session = createPtyIpcSession({})
