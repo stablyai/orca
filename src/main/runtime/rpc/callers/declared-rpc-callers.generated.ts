@@ -1017,7 +1017,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'hostedReview.detectProvider': CALLERS_8,
   'hostedReview.forBranch': CALLERS_8,
   'hostedReview.getCreationEligibility': CALLERS_8,
-  'hostedReview.properties': CALLERS_15,
+  'hostedReview.properties': CALLERS_16,
   'jira.addIssueComment': CALLERS_0,
   'jira.attachmentImage': CALLERS_27,
   'jira.cancelGenerateIssueSummary': CALLERS_0,
