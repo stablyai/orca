@@ -1,7 +1,7 @@
 // The MCP servers screens' changes: each one asks first where the mocks do (an agent's own settings
 // file, Move, Remove), shows the host's answer at once, and says it applies to new sessions with a
 // Restart action once the host can count the terminals still on the old list.
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { BotToolInput } from '../../../src/shared/bot-tools'
 import { mcpMoveRemovesFrom, type McpFileAgent } from '../../../src/shared/mcp-servers/mcp-servers'
 import { toolChangeErrorText } from '../bots/core/bot-failure-message'
@@ -40,6 +40,8 @@ type McpConfirm = {
 }
 
 const WRITE = { failWhenDisconnected: true } as const
+// How long a plain toast stays up.
+const FAILURE_SHOWN_MS = 3_000
 
 const agentSwitch = (server: PhoneMcpServer, agent: string) => JSON.stringify([server.id, agent])
 const sharedSwitch = (server: PhoneMcpServer) => JSON.stringify([server.id])
@@ -78,20 +80,50 @@ export function useMcpServerActions(args: {
     [client, run, showToast, t]
   )
 
-  const out = useRef(0)
+  const writes = useRef<{
+    tail: Promise<unknown>
+    out: number
+    saved: boolean
+    failed: boolean
+    say?: ReturnType<typeof setTimeout>
+  }>({ tail: Promise.resolve(), out: 0, saved: false, failed: false })
+  useEffect(() => {
+    const queue = writes.current
+    return () => clearTimeout(queue.say)
+  }, [])
+  // One at a time: an answer is the whole server, so an older one landing last would undo a newer.
   const change = useCallback(
-    async (work: (client: RpcClient) => Promise<{ server: PhoneMcpServer }>) => {
-      out.current += 1
-      const answer = await run(work)
-      out.current -= 1
-      if (answer) {
-        applyServer(answer.server)
-        // Several switches in a row say it once, after the last.
-        if (out.current === 0) {
-          void sayApplies()
+    (work: (client: RpcClient) => Promise<{ server: PhoneMcpServer }>): Promise<boolean> => {
+      const queue = writes.current
+      clearTimeout(queue.say)
+      queue.out += 1
+      const write = queue.tail.then(async () => {
+        const answer = await run(work)
+        queue.out -= 1
+        if (answer) {
+          queue.saved = true
+          applyServer(answer.server)
+        } else {
+          queue.failed = true
         }
-      }
-      return answer !== null
+        // Several changes in a row say it once, after the last, and never over why one failed.
+        if (queue.out === 0) {
+          const { saved, failed } = queue
+          queue.failed = false
+          if (saved) {
+            queue.say = setTimeout(
+              () => {
+                queue.saved = false
+                void sayApplies()
+              },
+              failed ? FAILURE_SHOWN_MS : 0
+            )
+          }
+        }
+        return answer !== null
+      })
+      queue.tail = write.catch(() => {})
+      return write
     },
     [run, applyServer, sayApplies]
   )
