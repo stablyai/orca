@@ -22,7 +22,6 @@ import {
 } from './AutomationControls'
 import { AutomationList, AutomationListBar, useAutomationListSearch } from './AutomationList'
 import { AutomationDetail, AutomationRunNowBar, automationDetailBar } from './AutomationDetail'
-import type { AutomationEditorSection } from './AutomationEditor'
 import { AutomationEditorSheet, type AutomationEditorRequest } from './AutomationEditorSheet'
 import { leaveThrough, type AutomationLeaveSlot } from './AutomationEditorNavigation'
 import {
@@ -40,13 +39,13 @@ import type { MobileAutomationRow, MobileAutomationRun } from './automation-repl
 import {
   automationDeleteWrite,
   automationRunWrite,
-  automationShowRead,
   automationUpdateWrite
 } from './automation-operations'
 import { automationUpdateParams, type AutomationDraft } from './automation-draft'
 import type { AutomationTargets } from './automation-target-inventory'
 import { useAutomationCatalog, useStartOnAutomation } from './use-automation-catalog'
 import { useAutomationSwitches } from './use-automation-switches'
+import { useAutomationTargets } from './use-automation-targets'
 import { useStartOnRun } from './use-start-on-run'
 import { dropAutomationEditorDraft } from './automation-editor-draft-row'
 import { automationStylesSheet as stylesSheet } from './automation-styles'
@@ -79,8 +78,10 @@ export function AutomationManager(props: {
   /** Filled while the editor is open, so tab and host switches ask before dropping its edits. */
   leaveGuard?: AutomationLeaveSlot
   /** Opened on a target (an automation, a new one, the runs): leaving it leaves the screen, never
-   *  shows the list, and an automation's All runs opens as a page of its own. */
-  rooted?: { leave: () => void; openRuns: (automationId: string) => void }
+   *  shows the list. */
+  leave?: () => void
+  /** An automation's All runs, a page of its own over it. */
+  onOpenRuns: (automationId: string) => void
 }) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
@@ -92,9 +93,9 @@ export function AutomationManager(props: {
   // Runs of one automation wait for the catalog to scope them, so no unscoped read goes out first.
   const startTab = props.startOnRuns && !props.startOnAutomation ? 'runs' : 'automations'
   const [tab, setTab] = useState<'automations' | 'runs'>(startTab)
-  const onLeave = props.rooted?.leave
+  const onLeave = props.leave
   const stack = useAutomationPageStack(() => setTab('automations'), onLeave)
-  const { opened, openedRun, detailVisit, openDetail, closeDetail, openRun, openDetailRun } = stack
+  const { opened, openedRun, detailVisit, openDetail, openRun, openDetailRun } = stack
   // Kept while the sheet slides away, so it leaves with what it showed.
   const [editor, setEditor] = useState<AutomationEditorRequest | null>(
     props.startInEditor ? { key: 0 } : null
@@ -129,7 +130,7 @@ export function AutomationManager(props: {
     (row) => openDetail(row, false)
   )
   const missing = useStartOnAutomation(catalog, props.startOnAutomation, (row) =>
-    props.startOnRuns ? allRuns(row.automation.id) : startRun.open(row)
+    props.startOnRuns ? showRuns(row.automation.id) : startRun.open(row)
   )
   const createAttempt = useAutomationCreateAttempt(
     catalog.rows,
@@ -165,6 +166,11 @@ export function AutomationManager(props: {
   const row = opened
     ? (catalog.rows.find((entry) => entry.automation.id === opened.automation.id) ?? opened)
     : null
+  // A server may be asleep until something of it is opened; an open editor reads for itself.
+  const held = useAutomationTargets(
+    props.client,
+    catalog.loaded && !editorOpen && (!props.executionHost || row !== null)
+  )
   const rowScope = useMemo(() => (row ? automationRunScope(row) : null), [row])
   const { scope } = runFilters
   const selectRun = useCallback((run: MobileAutomationRun) => openRun(run, scope), [openRun, scope])
@@ -182,14 +188,9 @@ export function AutomationManager(props: {
     useRouteShown() && (row !== null || openedRun !== null || tab === 'runs'),
     row || tab !== startTab ? tab : opening
   )
-  function allRuns(automationId = '') {
-    if (props.rooted && opened) {
-      props.rooted.openRuns(automationId)
-      return
-    }
+  function showRuns(automationId: string) {
     runFilters.selectAutomation(automationId)
     setTab('runs')
-    closeDetail()
   }
   const switches = useAutomationSwitches(catalog, {
     saved: (automation) =>
@@ -198,20 +199,6 @@ export function AutomationManager(props: {
       ),
     failed: (title) => toast.showToast(title)
   })
-  function edit(selected: MobileAutomationRow, section?: AutomationEditorSection) {
-    void catalog.perform(
-      selected.automation.id,
-      async (client) =>
-        automationShowRead.interpret(
-          await automationShowRead.request(client, automationOwnedBy(selected), ACTION_OPTIONS)
-        ),
-      ({ automation }) =>
-        openEditor({
-          row: { ...selected, automation },
-          ...(automation.bot ? {} : { section })
-        })
-    )
-  }
   async function runNow(selected: MobileAutomationRow): Promise<boolean> {
     let accepted = false
     const visit = detailVisit()
@@ -306,7 +293,8 @@ export function AutomationManager(props: {
       <RouteOfflineBanner
         host={{ name: props.hostName, client: props.client, online: catalog.connected }}
         hasData={catalog.loaded}
-        asOf={catalog.revision}
+        // Runs have reads of their own.
+        asOf={tab === 'runs' ? null : catalog.revision}
         // Change notices keep the paired computer's list current; a server's is polled.
         live={props.executionHost === undefined}
       />
@@ -350,7 +338,7 @@ export function AutomationManager(props: {
         }
       >
         {notes(loadFailed)}
-        {loadFailed ? null : away && !(runsTab ? catalog.loaded : listed) ? (
+        {loadFailed ? null : away && !(runsTab ? catalog.loaded || history.loaded : listed) ? (
           <AutomationsOfflineState away={away} hostName={props.hostName} runs={runsTab} />
         ) : runsTab ? (
           <AutomationRunsView
@@ -411,8 +399,8 @@ export function AutomationManager(props: {
           stack.leaveDetail,
           {
             disabled,
-            onEdit: () => edit(row),
-            onRuns: () => allRuns(row.automation.id),
+            onEdit: () => openEditor({ row }),
+            onRuns: () => props.onOpenRuns(row.automation.id),
             onDelete: () => remove(row)
           },
           t,
@@ -427,13 +415,13 @@ export function AutomationManager(props: {
         {notes(false, catalog.errorFor(row.automation.id))}
         <AutomationDetail
           row={row}
-          client={props.client}
+          held={held}
           enabled={switches.enabledOf(row)}
           connected={catalog.connected}
           disabled={disabled}
           projectName={projectName(row.automation)}
           onToggle={(enabled) => switches.toggle(row, enabled)}
-          onEdit={(section) => edit(row, section)}
+          onEdit={(section) => openEditor(row.automation.bot ? { row } : { row, section })}
         />
         <AutomationRecentRuns
           history={history}
@@ -462,6 +450,7 @@ export function AutomationManager(props: {
         hostId={props.hostId}
         executionHost={props.executionHost}
         catalog={catalog}
+        held={held}
         leaveGuard={props.leaveGuard}
         onDraftChange={createAttempt.observeDraft}
         // A new automation dropped before it saved leaves nothing here to go back to.

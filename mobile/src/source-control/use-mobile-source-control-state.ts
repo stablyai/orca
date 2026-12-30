@@ -8,6 +8,8 @@ import { workspaceDraftRowKey } from '../drafts/durable-draft-rows'
 import { useDurableDraftField } from '../drafts/durable-draft-fields'
 import { useWorkspaceExecutionHost } from '../navigation/workspace-execution-host'
 import { useMobileGitRequests } from './git/use-mobile-git-requests'
+import { withStagingMoves } from './changes/staging-moves'
+import { useStagingQueue } from './changes/use-staging-queue'
 import { useMobileSourceControlLoaders } from './changes/use-mobile-source-control-loaders'
 import { useStoppedSyncUpstream } from './changes/use-stopped-sync-upstream'
 import { useMobileSourceControlOpeners } from './panel/use-mobile-source-control-openers'
@@ -67,7 +69,16 @@ export function useMobileSourceControlState(params: MobileSourceControlStatePara
   const [createdPrWarning, setCreatedPrWarning] = useState<string | null>(null)
   const [discardTarget, setDiscardTarget] = useState<MobileGitStatusEntry | null>(null)
   const [showActionSheet, setShowActionSheet] = useState(false)
-  const [actionError, setActionError] = useActionError(connState === 'connected')
+  const [workflowError, setWorkflowError] = useActionError(connState === 'connected')
+  const staging = useStagingQueue(hostId, client, worktreeId)
+  const { clearFailure: clearStagingFailure } = staging
+  const setActionError = useCallback(
+    (next: string | null) => {
+      setWorkflowError(next)
+      clearStagingFailure()
+    },
+    [clearStagingFailure]
+  )
   const keyboardLift = useMobileSourceControlKeyboardLift()
   const busyActionRef = useRef<string | null>(null)
   const worktreeLabel = getWorktreeLabel(name, worktreeId, t)
@@ -84,7 +95,8 @@ export function useMobileSourceControlState(params: MobileSourceControlStatePara
     connState,
     statusIdentityKey,
     worktreeId,
-    setActionError,
+    // A refused file's error waits to be seen: only a new action clears it.
+    setActionError: setWorkflowError,
     onStatusLoadSuccess: clearCommitFailureRecovery
   })
   const { screenState, branchCompareState, mountedRef, setRootRef, loadStatus, settings } = loaders
@@ -99,7 +111,14 @@ export function useMobileSourceControlState(params: MobileSourceControlStatePara
 
   const { router, openDiffForFile } = useMobileSourceControlOpeners({ hostId, worktreeId, name })
 
-  const status = screenState.kind === 'ready' ? screenState.status : null
+  const readStatus = screenState.kind === 'ready' ? screenState.status : null
+  const status = useMemo(
+    () =>
+      readStatus && staging.moves.length > 0
+        ? { ...readStatus, entries: withStagingMoves(readStatus.entries, staging.moves) }
+        : readStatus,
+    [readStatus, staging.moves]
+  )
   // Kept apart from `status`: Create PR prepares from the plain status and must not act on this.
   const { heldUpstreamStatus, heldUpstreamPending, keepStoppedSync } = useStoppedSyncUpstream({
     hostId,
@@ -169,8 +188,7 @@ export function useMobileSourceControlState(params: MobileSourceControlStatePara
     commitMessage,
     stagedEntries: stagedEntriesForRecovery,
     generatingMessage,
-    stageablePaths,
-    unstageablePaths,
+    staging,
     router,
     sendGitRequest,
     sendCommitRequest,
@@ -180,6 +198,7 @@ export function useMobileSourceControlState(params: MobileSourceControlStatePara
     busyActionRef,
     setBusyAction,
     setActionError,
+    setWorkflowError,
     setCommitMessage,
     setGeneratingMessage,
     setShowActionSheet,
@@ -262,7 +281,8 @@ export function useMobileSourceControlState(params: MobileSourceControlStatePara
     setDiscardTarget,
     showActionSheet,
     setShowActionSheet,
-    actionError,
+    actionError: workflowError ?? staging.failureText,
+    stagingFailure: staging.failure,
     commitFailureRecovery,
     commitFailureRecoveryAction,
     keyboardLift,

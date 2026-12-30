@@ -1,5 +1,9 @@
 import { once } from 'node:events'
-import { MOBILE_WEB_PAGE_ROUTES } from '../../build/mobile-web-app/mobile-web-page-routes.mjs'
+import {
+  MOBILE_WEB_APP_PAGE_ROUTES,
+  MOBILE_WEB_PAGE_ROUTES
+} from '../../build/mobile-web-app/mobile-web-page-routes.mjs'
+import { APP_PAGE_SCENARIOS } from './mobile-web-app-page-scenarios.mjs'
 import { GROUP_ROOM_SCENARIOS } from './mobile-web-group-room-scenarios.mjs'
 import { outageReasonScenario } from './mobile-web-session-outage-scenario.mjs'
 
@@ -107,6 +111,7 @@ export const MOBILE_WEB_DEFAULT_SESSION_ROUTE = {
 }
 
 export const MOBILE_WEB_SESSION_SCENARIOS = [
+  ...APP_PAGE_SCENARIOS,
   ...GROUP_ROOM_SCENARIOS,
   {
     id: 'home-session-terminal',
@@ -573,7 +578,9 @@ export const MOBILE_WEB_SESSION_SCENARIOS = [
 ]
 
 export function assertRouteCoverageCompleteness() {
-  const declared = new Set(MOBILE_WEB_PAGE_ROUTES.map((route) => route.pathname))
+  const declared = new Set(
+    [...MOBILE_WEB_PAGE_ROUTES, ...MOBILE_WEB_APP_PAGE_ROUTES].map((route) => route.pathname)
+  )
   const covered = new Set(MOBILE_WEB_SESSION_SCENARIOS.flatMap((scenario) => scenario.routes))
   const waived = new Set(MOBILE_WEB_SESSION_WAIVERS.keys())
   const problems = []

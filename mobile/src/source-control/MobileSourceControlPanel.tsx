@@ -132,7 +132,6 @@ export function MobileSourceControlPanel({
   }, [statusBranch, statusHead])
   const prBranch = status ? statusBranch : lastPrBranchRef.current
   const prHeadSha = statusHead ?? lastPrHeadRef.current
-  // The hub always shows the PR's summary; its body and comments load once the PR tab or Comments is up.
   const prController = useMobilePrSidebarController({
     hostId,
     client,
@@ -140,7 +139,8 @@ export function MobileSourceControlPanel({
     worktreeId,
     branch: prBranch,
     headSha: prHeadSha,
-    demand: activeTab === 'pr' || hubScreens.page === 'comments' ? 'details' : 'summary'
+    // Read as soon as a PR is known, so its tab opens whole; cached until the PR changes.
+    readsAll: true
   })
   const prSidebarState = prController.prSidebarState
   const review = useMemo(
@@ -340,7 +340,11 @@ export function MobileSourceControlPanel({
           {header}
         </SafeAreaView>
       )}
-      <RouteOfflineBanner hasData={ready} asOf={state.rowsReadAt} />
+      <RouteOfflineBanner
+        hasData={ready}
+        // The pull request has reads of its own.
+        asOf={activeTab === 'pr' ? null : state.rowsReadAt}
+      />
 
       {showChanges ? (
         <View style={activeTab === 'changes' ? hubStyles.tabBody : hubStyles.tabBodyHidden}>
@@ -362,7 +366,7 @@ export function MobileSourceControlPanel({
             tab={prTab}
             onRetry={prController.retryPRSidebar}
             bottomInset={barInset}
-            onOpenChanges={() => selectTab('changes')}
+            onOpenFiles={prTab.openFilesScreen}
             branchCompare={branchCompare}
             grouped
           />

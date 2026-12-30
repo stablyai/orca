@@ -366,10 +366,24 @@ export function useMobileDiffReviewSnapshot(input: SnapshotInput) {
     worktreeReview
   ])
 
+  // The rebuild follows a read by a round trip for the notes; the rows need not wait for it.
+  const newer = useMemo((): ReviewScreenState | null => {
+    if (!worktreeReview || screenState.kind !== 'ready' || statusRead?.kind !== 'ready') {
+      return null
+    }
+    const { status } = statusRead
+    return status !== screenState.status &&
+      status.head === screenState.status.head &&
+      status.branch === screenState.status.branch
+      ? { ...screenState, status }
+      : null
+  }, [screenState, statusRead, worktreeReview])
+
   return {
-    screenState,
+    screenState: newer ?? screenState,
     setScreenState,
-    statusRevision,
+    // What the rebuild from this read will set, so the diff is read once for it.
+    statusRevision: newer ? statusReadAt : statusRevision,
     // A past commit has none: it can't change.
     readAt: statusRevision ? rowsReadAt(statusRead, statusReadAt) : null,
     target,

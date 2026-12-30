@@ -183,6 +183,16 @@ export function MobileDiffReviewScreenView({ controller, hostConnection, onBack 
               </View>
             ) : null}
             <Presence>
+              {controller.stagingError ? (
+                <View style={styles.actionError}>
+                  <SourceControlErrorText
+                    error={controller.stagingError}
+                    style={styles.actionErrorText}
+                  />
+                </View>
+              ) : null}
+            </Presence>
+            <Presence>
               {controller.actionError ? (
                 <View style={styles.actionError}>
                   <SourceControlErrorText
@@ -240,7 +250,7 @@ export function MobileDiffReviewScreenView({ controller, hostConnection, onBack 
                 }
                 onClearSelection={() => controller.selectLines(null)}
                 onMarkViewed={() => void controller.markReviewed()}
-                onStageAndOpenNext={() => void controller.stageAndOpenNext()}
+                onStageAndOpenNext={controller.stageAndOpenNext}
                 onMoveFile={controller.moveFile}
               />
             ) : null}

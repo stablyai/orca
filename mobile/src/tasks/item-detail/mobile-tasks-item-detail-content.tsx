@@ -275,7 +275,7 @@ function Discussion({
             <MobileStateButton
               inRow
               label={t('common.retry', 'Retry')}
-              disabled={model.detailLoading}
+              disabled={model.detailLoading || !model.taskUiReady}
               onPress={model.requestDetailRefresh}
             />
           </View>

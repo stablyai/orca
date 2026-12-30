@@ -30,6 +30,8 @@ type Params = {
   loadStatus: (options?: LoadStatusOptions) => Promise<boolean>
   mountedRef: MutableRefObject<boolean>
   busyActionRef: MutableRefObject<string | null>
+  /** Waits for files just staged; false when Git refused one. */
+  stagingSettled: () => Promise<boolean>
   setBusyAction: (next: string | null) => void
   setActionError: (next: string | null) => void
   setCommitMessage: Dispatch<SetStateAction<string>>
@@ -48,6 +50,7 @@ export function useMobileSourceControlCommitRunners(params: Params) {
     loadStatus,
     mountedRef,
     busyActionRef,
+    stagingSettled,
     setBusyAction,
     setActionError,
     setCommitMessage,
@@ -107,6 +110,9 @@ export function useMobileSourceControlCommitRunners(params: Params) {
       triggerSelection()
       let didCommit = false
       try {
+        if (!(await stagingSettled())) {
+          return false
+        }
         const { recovered } = await sendCommitRequest(message)
         didCommit = true
         // The commit landed: a kill during the push must not bring its message back, and text typed since stays.
@@ -130,7 +136,7 @@ export function useMobileSourceControlCommitRunners(params: Params) {
             ? err.message
             : translate('sourceControl.commitRunners.actionFailed', 'Source control action failed')
         const mayHaveCommitted = didCommit || err instanceof UnconfirmedCommitError
-        if (!mayHaveCommitted) {
+        if (!mayHaveCommitted && !isOfflineRefusal(err)) {
           recordCommitFailure({ error: errorMessage, commitMessage: message, stagedEntries })
         }
         if (mayHaveCommitted) {
@@ -160,7 +166,8 @@ export function useMobileSourceControlCommitRunners(params: Params) {
       setActionError,
       setBusyAction,
       setCommitMessage,
-      stagedEntries
+      stagedEntries,
+      stagingSettled
     ]
   )
 
