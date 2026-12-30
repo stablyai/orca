@@ -90,10 +90,11 @@ export function AccountUsageList({
     })
     return () => cancelAnimationFrame(frame)
   }, [listed])
+  const listTime = Math.max(expiry, countdown)
   return (
     <AccountDisplay value={display}>
       <AccountExpiry value={expiry}>
-        <AccountListTime value={Math.max(expiry, countdown)}>
+        <AccountListTime value={listTime}>
           <div
             ref={ref}
             className="@container/accounts relative max-h-[min(400px,50vh)] min-h-0 overflow-y-auto pb-1 scrollbar-sleek"
@@ -128,15 +129,16 @@ export function LiveAccountUsage(props: LiveAccountUsageProps): React.JSX.Elemen
 const AccountReading = React.memo(function AccountReading({
   limits: reading,
   usageSignInHint,
-  fetching = reading.status === 'fetching',
+  fetching: fetchingOverride,
   resetThrough
 }: LiveAccountUsageProps & { resetThrough: number }): React.JSX.Element {
   const t = useTranslate()
   const display = useContext(AccountDisplay)
   const fullWhenSpent = useContext(FullSpentBarContext)
+  const fetching = fetchingOverride === undefined ? reading.status === 'fetching' : fetchingOverride
   const limits = usageAfterReset(reading, resetThrough)
   const sections = getWindowSections(limits, t)
-  const { buckets } = limits
+  const { buckets } = reading
   const pools = React.useMemo(() => createPoolGroupLabelIndex(buckets ?? []), [buckets])
   if (fetching && !hasUsageData(limits)) {
     return <InlineUsageSkeleton />
@@ -176,7 +178,13 @@ const AccountReading = React.memo(function AccountReading({
             key={label}
             account
             read={() =>
-              formatUsageReading(limits, { label, window }, display, t, reason?.(Date.now()) ?? null)
+              formatUsageReading(
+                limits,
+                { label, window },
+                display,
+                t,
+                reason?.(Date.now()) ?? null
+              )
             }
           >
             <div className="grid min-h-5 grid-cols-[minmax(0,1fr)_minmax(36px,1fr)_auto] items-center gap-x-1">

@@ -46,7 +46,10 @@ function accountIdentities(accounts: ClaudeStatusAccount[], activeId: string | n
     left.id.localeCompare(right.id)
   for (const account of accounts) {
     const key = claudeAccountIdentityKey(account) ?? `record:${account.id}`
-    const current = identities.get(key) ?? { representative: account, ids: [] as string[] }
+    let current = identities.get(key)
+    if (!current) {
+      current = { representative: account, ids: [] }
+    }
     current.ids.push(account.id)
     if (account.id === activeId) {
       current.selected = account

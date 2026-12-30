@@ -255,7 +255,8 @@ export function ClaudeSwitcherForOwner({
     return runtimeTarget.kind === 'local' ? accountControl.button : null
   }
 
-  const failure = claude?.usageMetadata?.authFailureAccount ?? claude?.usageMetadata?.attemptedAccount
+  const failure =
+    claude?.usageMetadata?.authFailureAccount ?? claude?.usageMetadata?.attemptedAccount
   const activeFailure = failure
     ? activeTarget &&
       isSameUsageSlot(failure, { accountId: activeTarget.id, ...activeTarget.runtimeTarget })

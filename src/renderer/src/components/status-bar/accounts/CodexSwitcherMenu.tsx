@@ -315,9 +315,7 @@ function CodexSwitcherForOwner({
           ...rows.map((row) => (rosterKnown && !row.showSignInAction ? row.limits : null))
         ]}
         unlisted={
-          live.target ? null : (
-            <UnlistedAccountUsage limits={live.limits} footer={resetCredits} />
-          )
+          live.target ? null : <UnlistedAccountUsage limits={live.limits} footer={resetCredits} />
         }
         rosterKnown={rosterKnown}
         onlyActiveAccount={rows.length === 1 && rows[0].target.active && !rows[0].showSignInAction}
