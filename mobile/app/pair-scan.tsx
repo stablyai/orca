@@ -4,7 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useCameraPermissions } from 'expo-camera'
 import { useFocusEffect, useRouter } from 'expo-router'
 import { CameraOff, ChevronLeft, CircleAlert } from 'lucide-react-native'
-import { decodePairingUrl, parsePairingCode } from '../src/pairing/pairing'
+import { decodePairingUrl, parsePastedPairingCode } from '../src/pairing/pairing'
 import { getPairingScanErrorMessage } from '../src/pairing/pairing-scan-error-message'
 import { takePastedPairingCode } from '../src/pairing/pasted-pairing-code'
 import {
@@ -129,7 +129,7 @@ export default function PairScanScreen() {
       logsRef.current = []
       setLogs([])
 
-      const offer = parsePairingCode(input)
+      const offer = parsePastedPairingCode(input)
       if (!offer) {
         triggerError()
         setStatus('error')
