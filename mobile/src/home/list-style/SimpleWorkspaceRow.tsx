@@ -145,6 +145,20 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
   const project = props.hideProject ? null : item.repo
   const where = [project, props.computer, host].filter(Boolean).join(' · ')
   const health = view.hostContextHealthLabel
+  const place = (
+    <>
+      {session ? (
+        <Text style={[styles.where, styles.session]} numberOfLines={1}>
+          {session}
+        </Text>
+      ) : null}
+      {where ? (
+        <Text style={[styles.where, styles.whereRest]} numberOfLines={1}>
+          {session ? ` · ${where}` : where}
+        </Text>
+      ) : null}
+    </>
+  )
   const depth = Math.min(Math.max(0, view.lineageDepth ?? 0), MAX_LINEAGE_STEPS)
   const childCount = view.lineageChildCount ?? 0
   const childLabel =
@@ -306,25 +320,16 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
               </View>
               {session || where || health || at !== null ? (
                 <View style={styles.whereLine}>
-                  {session ? (
-                    <Text style={[styles.where, styles.session]} numberOfLines={1}>
-                      {session}
-                    </Text>
-                  ) : null}
-                  {where || health ? (
-                    <View style={styles.host}>
-                      {where ? (
-                        <Text style={[styles.where, styles.whereRest]} numberOfLines={1}>
-                          {session ? ` · ${where}` : where}
-                        </Text>
-                      ) : null}
-                      {health ? (
-                        <Text style={[styles.where, styles.health]}>
-                          {session || where ? ` · ${health}` : health}
-                        </Text>
-                      ) : null}
+                  {health ? (
+                    <View style={styles.trouble}>
+                      {place}
+                      <Text style={[styles.where, styles.health]}>
+                        {session || where ? ` · ${health}` : health}
+                      </Text>
                     </View>
-                  ) : null}
+                  ) : (
+                    place
+                  )}
                   {/* Under the agent marks, so the right edge scans for recency. */}
                   {at !== null ? <AgentRelativeTime at={at} style={styles.when} /> : null}
                 </View>
@@ -421,9 +426,9 @@ const stylesSheet = themedStyleSheet((colors) => ({
   whereLine: { flexDirection: 'row', alignItems: 'baseline', minWidth: 0 },
   // The chat's name gives way early so the time after it always shows.
   session: { flexShrink: 1, maxWidth: '70%' },
-  // Takes what the time leaves, so a long trouble word wraps instead of pushing the time out.
-  host: { flexDirection: 'row', alignItems: 'baseline', flexShrink: 1, minWidth: 0 },
   whereRest: { flexShrink: 1, minWidth: 0 },
+  // Takes what the time leaves, so a long trouble word wraps instead of pushing the time out.
+  trouble: { flex: 1, flexDirection: 'row', alignItems: 'baseline', minWidth: 0 },
   // A host's trouble word stays readable while its name truncates.
   health: { flexShrink: 0, maxWidth: '100%', color: colors.statusAmber },
   when: {
