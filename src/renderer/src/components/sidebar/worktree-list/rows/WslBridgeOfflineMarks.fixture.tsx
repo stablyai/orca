@@ -34,15 +34,30 @@ function List(): React.JSX.Element {
   )
 }
 
+/** The same GitHub repo on C: and inside the distro shares one heading. */
+const inSameProject = (repo: Repo): Repo => ({
+  ...repo,
+  kind: 'git',
+  gitRemoteIdentity: {
+    canonicalKey: 'github.com/acme/shop',
+    remoteName: 'origin',
+    remoteUrl: 'https://github.com/acme/shop.git'
+  }
+})
+
 const list = (
   groupBy: AppState['groupBy'],
-  { pinned = false, width = 300 }: { pinned?: boolean; width?: number } = {}
+  {
+    pinned = false,
+    width = 300,
+    sameRemote = false
+  }: { pinned?: boolean; width?: number; sameRemote?: boolean } = {}
 ) =>
   defineFixture({
     width,
     store: {
       groupBy,
-      repos,
+      repos: sameRemote ? repos.toReversed().map(inSameProject) : repos,
       worktreesByRepo: {
         wsl: [workspace(repos[0], 'fix-login', pinned), workspace(repos[0], 'add-export')],
         win: [workspace(repos[1], 'new-header')]
@@ -58,6 +73,17 @@ const list = (
         registry: { registered: new Set(['ubuntu']), wsl1: new Set() }
       })
     },
+    // The rows are virtual and their marks load on first use.
+    interact: async (frame) => {
+      for (
+        let tries = 0;
+        !frame.querySelector('[data-repo-wsl-bridge-offline]') && tries < 100;
+        tries++
+      ) {
+        await new Promise((resolve) => setTimeout(resolve, 100))
+      }
+      await new Promise((resolve) => setTimeout(resolve, 300))
+    },
     render: () => (
       <ConfirmationDialogProvider>
         <WorktreeListShortcutKeyboard>
@@ -68,6 +94,7 @@ const list = (
   })
 
 export const byProject = list('repo')
+export const byProjectTwoCopies = list('repo', { sameRemote: true })
 export const byProjectPinned = list('repo', { pinned: true })
 export const byStatus = list('workspace-status')
 export const ungrouped = list('none')

@@ -7,10 +7,15 @@ import {
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
+import { localItemCards } from '../bots/items/bot-item-local-cards'
 import { createLocalReplyBinding } from '../local-connectors/disconnect-replies'
 import type { LocalMessageTriggers } from '../local-connectors/message-triggers'
 import { redactTelegramTokenFromText, type TelegramUser } from './telegram-api-types'
-import { displayNameOf, resolveTelegramOwnerPlace } from './telegram-addressing'
+import {
+  displayNameOf,
+  resolveTelegramOwnerPlace,
+  telegramReplyAccount
+} from './telegram-addressing'
 import type { TelegramRouteDecision } from './telegram-addressing'
 import { TelegramBotApiClient } from './telegram-bot-api'
 import { TelegramBridge } from './telegram-bridge'
@@ -73,7 +78,10 @@ export class TelegramHostService {
       new TelegramCredentialStore(defaultTelegramCredentialStorePath(deps.userDataPath))
     this.stateStore =
       deps.stateStore ?? new TelegramStateStore(defaultTelegramStatePath(deps.userDataPath))
-    const findBot = (botId: string) => deps.getBots().find((b) => b.id === botId) ?? null
+    const findBot = (botId: string) => {
+      const bot = deps.getBots().find((b) => b.id === botId)
+      return bot ? this.stateStore.withGroupsNow(bot) : null
+    }
     this.bridge = new TelegramBridge({
       seam: deps.seam,
       host: deps.host,
@@ -102,7 +110,14 @@ export class TelegramHostService {
       stateStore: this.stateStore,
       fetchFn: deps.fetchFn,
       allowWhenSwitchOff: Boolean(deps.isEnabled && deps.isEnabled !== telegramConnectorOn),
-      onStateChange: () => deps.onStateChanged?.(),
+      onStateChange: (id, state) => {
+        if (state === 'connected') {
+          localItemCards()?.connected(telegramReplyAccount(id))
+        } else if (state === 'disconnected') {
+          localItemCards()?.disconnected(telegramReplyAccount(id))
+        }
+        deps.onStateChanged?.()
+      },
       onUpdate: async ({ telegramBotId }, received, signal) => {
         const cred = this.botsCache.get(telegramBotId)
         const update = await unclaimedTelegramUpdate(this.stateStore, telegramBotId, received)

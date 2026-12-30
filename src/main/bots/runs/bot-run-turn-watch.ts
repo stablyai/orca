@@ -1,21 +1,23 @@
 // A bot automation run's turn: started before its prompt is sent, it ends when the run's own turn does.
 import { randomUUID } from 'node:crypto'
-import type { AgentJournalTurnOutcome } from '../../../shared/agent-status/lifecycle/agent-turn-outcome'
+import type { AgentJournalTurnOutcome } from '#shared/agent-status/lifecycle/agent-turn-outcome'
+import { readAgentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
 import type {
   AgentJournalSubmission,
   AgentJournalTurnLifecycle
-} from '../../../shared/agent-session/journal/agent-session-journal-types'
-import { structuredAgentSessionTurnReply } from '../../../shared/agent-session/requests/structured-agent-session-turn-reply'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import { structuredAgentSessionTurnReply } from '#shared/agent-session/requests/structured-agent-session-turn-reply'
 import {
   structuredAgentSessionTurnFailureDetail,
   structuredAgentSessionTurnFailureLine
-} from '../../../shared/agent-session/requests/structured-agent-session-turn-failure'
-import { structuredAgentSessionSendTurn } from '../../../shared/structured-agent-session-send-turn'
+} from '#shared/agent-session/requests/structured-agent-session-turn-failure'
+import { structuredAgentSessionSendTurn } from '#shared/structured-agent-session-send-turn'
 import {
   readAgentJournalTurn,
   readAgentJournalTurnOutcome
-} from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
-import type { AgentSessionSubscribeEvent } from '../../../shared/agent-session/agent-session-wire'
+} from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
+import type { AgentSessionSubscribeEvent } from '#shared/agent-session/agent-session-wire'
+import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { createKeyedTrailingEdgeCoalescer } from '../../runtime/client/events/keyed-trailing-edge-coalescer'
 import { observeStructuredSend } from '../../native-chat/agent-session-wire/delivery/structured-agent-session-send-observation'
@@ -32,6 +34,8 @@ import { chatClosedOnItsOwnTurn, watchChatClosingOnItsOwnTurn } from './bot-run-
 export type BotRunUnavailable =
   /** Its queued message left the queue before it went. */
   | 'removed'
+  /** Group Stop returned its unsent message to the queue. */
+  | 'stopped'
   /** Its queued message was edited before it went, so the answer is to another prompt. */
   | 'edited'
   /** Another message went, or may have gone, into the turn that answered it. */
@@ -87,6 +91,23 @@ const JOURNAL_WAKE = { flushMs: 300, maxWaitMs: 2_000 }
 
 const unavailable = (reason: BotRunUnavailable): BotTurnEnd => ({ unavailable: reason })
 
+/** A returned card waits for a person to send it again, but a stopped group turn never runs. */
+function unsentRunEnd(
+  send: BotRunSend,
+  card: Awaited<ReturnType<typeof observeStructuredSend>>['card']
+): BotTurnEnd | null {
+  if (!card) {
+    return unavailable('removed')
+  }
+  if (card.state !== 'returned' || !isBotGroupMemberSession(send.sessionId)) {
+    return null
+  }
+  const rejection = readAgentSessionFailureFact(card.returnedRejection)
+  return rejection?.kind === 'cancelled' && rejection.neverReachedAgent === true
+    ? unavailable('stopped')
+    : null
+}
+
 /** How the turn this send started ended. Null while it hasn't. */
 async function readRunTurn(
   host: BotTurnHost,
@@ -101,7 +122,6 @@ async function readRunTurn(
   const liveBefore = waitForBackground ? liveWork() : undefined
   // Omit tool output so long chats do not decode tool payloads while keeping unsettled sends for soleInput.
   const observed = await observeStructuredSend(host, send, { withoutToolOutput: true }, { signal })
-  const queued = observed.card !== null
   const { items, cursor } = observed.journal
   if (undecidedIn !== undefined && undecidedIn !== cursor.epoch) {
     // The chat was reset before the other message was placed, so nothing can place it now.
@@ -111,7 +131,7 @@ async function readRunTurn(
   let sent: { itemId: string; turn: AgentJournalTurnLifecycle }
   switch (placed.kind) {
     case 'unsent':
-      return queued ? null : unavailable('removed')
+      return unsentRunEnd(send, observed.card)
     case 'edited':
       return unavailable('edited')
     case 'shared':

@@ -1,3 +1,4 @@
+import type { BotResultPlaces } from '../../bots/connectors/bot-result-places'
 import type {
   ConnectorDiscordDisconnectResponse,
   ConnectorDiscordGuildsResponse,
@@ -131,6 +132,7 @@ export type ConnectorRpcResults = {
   'bots.linear.unlink': BotSlackResult<undefined>
   'bots.links.list': BotSlackResult<ConnectorLinksResponse>
   'bots.links.unlink': BotSlackResult<undefined>
+  'bots.resultPlaces': BotResultPlaces
   'bots.slack.adoptApp': BotSlackResult<undefined>
   'bots.slack.forgetGrant': BotSlackResult<undefined>
   'bots.slack.handOff': BotSlackResult<ConnectorBotSlackHandOffResponse>
@@ -139,7 +141,10 @@ export type ConnectorRpcResults = {
   'bots.slack.saveGrant': BotSlackResult<{ teamId: string }>
   'bots.slack.setPostAs': BotSlackResult<ConnectorBotSlackPostAsResponse | undefined>
   'bots.slack.setUpApp': BotSlackResult<ConnectorBotSlackViaOrcaResponse>
+  'bots.slack.ownerSignInOffered': BotSlackResult<undefined>
   'bots.slack.state': BotSlackResult<ConnectorBotSlackStateResponse>
+  'bots.plugin.disconnect': BotSlackResult<undefined>
+  'bots.plugin.people': BotSlackResult<ConnectorTelegramPeopleResult>
   'bots.telegram.cancelPairing': BotSlackResult<undefined>
   'bots.telegram.checkPrivacy': BotSlackResult<ConnectorTelegramCheckPrivacyResult>
   'bots.telegram.claimState': BotSlackResult<ConnectorTelegramClaimResult>
@@ -166,7 +171,7 @@ export type ConnectorRpcResults = {
   'connector.leaveThread': { ok: true; already?: true }
   'connector.postOwner': {
     status: 'queued'
-    source: 'lark' | 'telegram' | 'imessage'
+    source: 'lark' | 'telegram' | 'imessage' | 'plugin'
     place: string
   }
   'connector.react': { ok: true }
