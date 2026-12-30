@@ -106,7 +106,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     activeAgent,
     hostOutage === null
   )
-  const movedPlace = useNativeChatMovedPlace(props)
+  const movedPlace = useNativeChatMovedPlace(props, ownerWorktreeId)
   const agentLabel = structuredAgentLabel(activeAgent)
   const startingActivity = useNativeChatStartingActivity(
     hostExecution.startingMcpServers,

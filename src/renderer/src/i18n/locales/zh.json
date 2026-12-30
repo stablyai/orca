@@ -24501,7 +24501,9 @@
         "keepHere": "留在这里",
         "notThere": "聊天不在 {{computer}} 上。",
         "cannotReach": "无法连接到 {{computer}}。聊天可能已经在那里。",
-        "movingTo": "正在移动到 {{computer}}…"
+        "movingTo": "正在移动到 {{computer}}…",
+        "unpaired": "此聊天位于 {{computer}}，但它已不再配对。",
+        "deleted": "此聊天已在 {{computer}} 上删除。"
       }
     },
     "tab": {

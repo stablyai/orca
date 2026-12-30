@@ -1,5 +1,11 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store/index'
+import { clearNativeChatComposerDraftsForTests } from '@/store/native-chat/drafts/native-chat-draft-reset'
+import { nativeChatComposerDraftWritesSettled } from '@/store/native-chat/drafts/native-chat-composer-draft-persistence'
+import {
+  createMemoryNativeChatComposerDraftStorage,
+  setNativeChatComposerDraftStorageForTests
+} from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
 import {
   readNativeChatComposerDraft,
   updateNativeChatComposerDraft
@@ -9,7 +15,7 @@ import { captureNativeChatStagedInput } from '@/store/native-chat/drafts/native-
 import { nativeChatPastedTextToken } from '@/store/native-chat/drafts/native-chat-pasted-text-reference'
 import { projectNativeChatPastedText } from '@/components/native-chat/paste/native-chat-composer-pasted-text-references'
 import { replaceRuntimeEnvironmentRevisions } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
-import { openMovedProjectChat } from './structured-chat-moved-project'
+import { moveChatDraft, openMovedProjectChat } from './structured-chat-moved-project'
 
 const { call } = vi.hoisted(() => ({ call: vi.fn() }))
 vi.mock('@/runtime/native-chat/requests/structured-agent-session-call', () => ({
@@ -151,4 +157,37 @@ it('keeps the typed text in the old chat when the host cannot be reached', async
   call.mockRejectedValue(new Error('unreachable'))
   await open()
   expect(draftOf('old-chat')).toBe('typed text')
+})
+
+it('moves a draft that is still being read, beside what was typed in the new chat', async () => {
+  clearNativeChatComposerDraftsForTests()
+  const disk = createMemoryNativeChatComposerDraftStorage()
+  const image = { id: 'i', path: '/pictures/shot.png' }
+  disk.drafts.set(OLD_DRAFT, { text: 'typed text', images: [image], savedAt: 1 })
+  const reading = Promise.withResolvers<Map<string, unknown>>()
+  disk.loadAll = () => reading.promise
+  setNativeChatComposerDraftStorageForTests(disk)
+  useAppStore.setState({
+    unifiedTabsByWorktree: {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the address of the chat's tab is read.
+      [KEY]: [
+        { contentType: 'agent-session', entityId: 'new', worktreeId: KEY, executionHostId: HOST }
+      ] as never
+    }
+  })
+  const moved = moveChatDraft(
+    { sessionId: 'new', worktreeId: KEY, executionHostId: HOST },
+    'old-chat'
+  )
+  const scope = structuredAgentSessionDraftScopeKey('new')
+  updateNativeChatComposerDraft(scope, { text: 'already here' }, 'immediate')
+  await new Promise((resolve) => setTimeout(resolve))
+  reading.resolve(new Map(disk.drafts))
+  await moved
+  await nativeChatComposerDraftWritesSettled()
+  expect([...disk.drafts.keys()]).toEqual([scope])
+  expect(disk.drafts.get(scope)).toMatchObject({
+    text: 'already here\n\ntyped text',
+    images: [image]
+  })
 })
