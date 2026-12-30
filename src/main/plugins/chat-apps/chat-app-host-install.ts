@@ -1,11 +1,20 @@
+import { rm } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
+import type { ConnectorPluginRefusal } from '#shared/connector-bot-plugin-contract'
 import { PLUGIN_CHAT_APPS_ENABLED } from '#shared/plugins/contributions/plugin-chat-app-contribution'
 import {
   installLocalConnectorHost,
   type InstalledLocalConnectorHost
 } from '../../connector-cloud/local-connector-host-lifecycle'
 import { onPluginRemoving } from '../installation/plugin-removal-events'
-import { ChatAppAccountStore, chatAppAccountsPath } from './chat-app-account-store'
+import {
+  ChatAppAccountStore,
+  chatAppAccountsPath,
+  type ChatAppAccount
+} from './chat-app-account-store'
+import { onChatAppPluginsChanged } from './chat-app-plugin-slot'
 import type { ChatAppInboxDeps } from './chat-app-inbox'
+import type { ChatAppOutboxDeps } from './chat-app-outbox'
 import type {
   ChatAppConnectionKeeper,
   ChatAppConnectionKeeperDeps
@@ -14,10 +23,13 @@ import type {
 export type InstalledChatAppHost = InstalledLocalConnectorHost<ChatAppConnectionKeeper> & {
   /** Rejects when it could not be written down that the bot's accounts go; then they stay. */
   forgetBot: (botId: string) => Promise<void>
-  /** The same for one account, by its id in the bot's record. */
-  disconnect: (botId: string, id: string) => Promise<void>
-  /** Who wrote to the bot there, the last one first. */
-  people: ChatAppConnectionKeeper['people']
+  /** What speaks against a login, or null; for while the saved ones cannot be read. */
+  checkLogin: (
+    input: Pick<ChatAppAccount, 'pluginKey' | 'app' | 'login'>,
+    listedAs?: string
+  ) => Promise<ConnectorPluginRefusal | null>
+  /** Something waits in the shared outbox. */
+  repliesFilled: () => void
 }
 
 /** Loads the keeper only once an account is saved or being connected, as Telegram and Lark do. */
@@ -27,10 +39,20 @@ export function installChatAppHost(options: {
     ChatAppConnectionKeeperDeps,
     'botExists' | 'botBeingDeleted' | 'listAccounts' | 'onStateChanged'
   > &
-    Omit<ChatAppInboxDeps, 'state'>
+    Omit<ChatAppInboxDeps, 'state' | 'outbox' | 'questions' | 'working' | 'filesFolder'> &
+    Pick<ChatAppOutboxDeps, 'tellOwner'>
 }): InstalledChatAppHost {
   const { userDataPath, deps } = options
   const credentialFilePath = () => chatAppAccountsPath(userDataPath)
+  let running: ChatAppConnectionKeeper | null = null
+  const clearPluginData = async (pluginKey: string, account: string): Promise<void> => {
+    const [{ PluginKvStore }, { getPluginsDataDir }] = await Promise.all([
+      import('../storage/plugin-storage-store'),
+      import('../discovery/plugin-discovery')
+    ])
+    const folder = getPluginsDataDir(userDataPath)
+    new PluginKvStore(folder, pluginKey, 'storage.json').deleteWithPrefix(account)
+  }
   const installed = installLocalConnectorHost<ChatAppConnectionKeeper>({
     tag: 'chat-apps',
     isEnabled: () => PLUGIN_CHAT_APPS_ENABLED,
@@ -41,32 +63,39 @@ export function installChatAppHost(options: {
       const [
         { ChatAppConnectionKeeper },
         { ChatAppInbox },
+        { ChatAppOutbox },
+        { ChatAppQuestions },
         { ChatAppStateStore, chatAppStatePath },
-        { PluginKvStore },
-        { getPluginsDataDir }
+        { ChatAppWorkingPosts }
       ] = await Promise.all([
         import('./chat-app-connection-keeper'),
         import('./chat-app-inbox'),
+        import('./chat-app-outbox'),
+        import('./chat-app-questions'),
         import('./chat-app-state-store'),
-        import('../storage/plugin-storage-store'),
-        import('../discovery/plugin-discovery')
+        import('./chat-app-working-posts')
       ])
+      const statePath = chatAppStatePath(userDataPath)
+      const state = new ChatAppStateStore(statePath)
+      const filesFolder = join(dirname(statePath), 'incoming')
+      // What a crash left behind.
+      await rm(filesFolder, { recursive: true, force: true }).catch(() => undefined)
+      const outbox = new ChatAppOutbox({
+        ...deps,
+        state,
+        drained: (account) => working.clean(account)
+      })
+      const working = new ChatAppWorkingPosts({ ...deps, state, outbox })
+      const questions = new ChatAppQuestions({ ...deps, state, outbox, working })
       return new ChatAppConnectionKeeper({
         ...deps,
         store: new ChatAppAccountStore(credentialFilePath()),
-        inbox: new ChatAppInbox({
-          ...deps,
-          state: new ChatAppStateStore(chatAppStatePath(userDataPath))
-        }),
-        clearPluginData: (pluginKey, account) =>
-          new PluginKvStore(
-            getPluginsDataDir(userDataPath),
-            pluginKey,
-            'storage.json'
-          ).deleteWithPrefix(account)
+        inbox: new ChatAppInbox({ ...deps, state, outbox, questions, working, filesFolder }),
+        outbox,
+        clearPluginData
       })
     },
-    onInstance: () => undefined,
+    onInstance: (keeper) => (running = keeper),
     onStateChanged: deps.onStateChanged
   })
   const forget = async (write: (keeper: ChatAppConnectionKeeper) => Promise<void>) => {
@@ -88,16 +117,17 @@ export function installChatAppHost(options: {
   const stopRemoving = onPluginRemoving((pluginKey) =>
     forget((keeper) => keeper.forgetPlugin(pluginKey))
   )
+  // Open pages ask again when a plugin brings, changes or takes a chat app.
+  const stopWatching = onChatAppPluginsChanged(() => deps.onStateChanged?.())
   return {
     ...installed,
     forgetBot: (botId) => forget((keeper) => keeper.forgetBot(botId)),
-    disconnect: (botId, id) => forget((keeper) => keeper.disconnectListed(botId, id)),
-    people: async (botId, id) => {
-      const started = await installed.ensureStarted({ ifConfigured: true })
-      return started.status === 'ready' ? started.host.people(botId, id) : []
-    },
+    checkLogin: async (input, listedAs) =>
+      (await import('./chat-app-login-check')).checkChatAppLogin(input, listedAs, clearPluginData),
+    repliesFilled: () => running?.repliesFilled(),
     stop: () => {
       stopRemoving()
+      stopWatching()
       installed.stop()
     }
   }

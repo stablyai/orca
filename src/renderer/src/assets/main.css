@@ -3350,6 +3350,24 @@ html.native-shell .app-layout[data-landing] > .app-shell-frame > [data-floating-
   box-shadow: none;
 }
 
+/* The bottom edge of a `lane` command list fades until the list ends. A strip over the list, since a
+   mask on the list repaints every row on each scroll frame. An ancestor of both sets timeline-scope. */
+@keyframes command-list-fade {
+  from,
+  85% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+.command-list-fade {
+  opacity: 0;
+  animation: command-list-fade linear both;
+  animation-timeline: --command-list;
+}
+
 /* Keep shimmer on the compositor: animate transform on a clipped pseudo-element instead of background-position. */
 @keyframes orca-palette-skeleton-shimmer {
   0% {
