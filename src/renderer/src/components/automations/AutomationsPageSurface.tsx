@@ -5,6 +5,7 @@ import { RailPage } from '@/components/rail-page/RailPage'
 import { RailPageHeader, RailPageRefreshButton } from '@/components/rail-page/RailPageHeader'
 import { useAppStore } from '@/store/index'
 import { resolveAutomationRunTarget } from './runs/automation-run-open-target'
+import { getAutomationRunDisplayWorktree } from './runs/automation-run-workspace-display'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { LazyAutomationsPageEditorDialog } from './LazyAutomationsPageEditorDialog'
@@ -190,11 +191,13 @@ export function AutomationsPageSurface({
             onLoadMore={runsDashboard.loadMore}
             now={relativeNow}
             worktreeForRun={(entry) =>
-              resolveAutomationRunTarget(
-                useAppStore.getState(),
-                entry.run,
-                destination.automationAuthorityForRow(entry.row)
-              ).worktree
+              getAutomationRunDisplayWorktree(
+                resolveAutomationRunTarget(
+                  useAppStore.getState(),
+                  entry.run,
+                  destination.automationAuthorityForRow(entry.row)
+                )
+              )
             }
             setPageView={setPageView}
             selectAutomationRow={list.selectAutomationRow}
@@ -351,7 +354,7 @@ export function AutomationsPageSurface({
           worktreeMap={
             new Map(
               setup.selectedRuns.flatMap((run) => {
-                const worktree = list.runTargetFor(run).worktree
+                const worktree = getAutomationRunDisplayWorktree(list.runTargetFor(run))
                 return worktree ? [[run.id, worktree] as const] : []
               })
             )

@@ -41,8 +41,8 @@ export function AutomationRunsTable({
   hasMore: boolean
   onLoadMore: () => void
   onOpenRun: (entry: AutomationRunsDashboardEntry) => void
-  /** The live workspace a run launched, if it still exists. */
-  worktreeForRun: (entry: AutomationRunsDashboardEntry) => Worktree | null
+  /** The live workspace a run launched, or a label while only its paired owner can open it. */
+  worktreeForRun: (entry: AutomationRunsDashboardEntry) => Pick<Worktree, 'displayName'> | null
 }): React.JSX.Element {
   const t = useTranslate()
   const scrollRef = useRef<HTMLDivElement>(null)

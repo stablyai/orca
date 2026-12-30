@@ -3,6 +3,31 @@ import type { Translate } from '@/i18n/use-translate'
 import type { AutomationRun } from '#shared/automations/history/automation-run'
 import type { Worktree } from '#shared/worktree/types'
 
+type AutomationRunDisplayWorktree = Pick<Worktree, 'displayName'>
+
+const pairedOwnerWorkspaceByLabel = new Map<string, AutomationRunDisplayWorktree>()
+
+/** The worktree a run's table row shows, including one only its paired owner can open yet. */
+export function getAutomationRunDisplayWorktree(target: {
+  worktree: Worktree | null
+  viewState: { canOpen: boolean; actionLabel: string }
+}): AutomationRunDisplayWorktree | null {
+  if (target.worktree) {
+    return target.worktree
+  }
+  if (!target.viewState.canOpen) {
+    return null
+  }
+  // Why cached: memoized run rows compare by identity, and a fresh object redraws them every tick.
+  const label = target.viewState.actionLabel
+  let shown = pairedOwnerWorkspaceByLabel.get(label)
+  if (!shown) {
+    shown = { displayName: label }
+    pairedOwnerWorkspaceByLabel.set(label, shown)
+  }
+  return shown
+}
+
 type AutomationRunWorkspaceDisplay = {
   rowLabel: string
   detailLabel: string
