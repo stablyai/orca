@@ -5033,6 +5033,7 @@
       "waitForWorkerTask": "Bu görev bittikten sonra tekrar deneyin."
     },
     "workerAutoClose": {
+      "changeUnconfirmed": "Otomatik kapatma değişikliği doğrulanamadı. Yeniden deneyin.",
       "badge": "Çalışan",
       "badgeTooltip": "Orkestrasyon çalışanı",
       "keepOpen": "Açık tut",

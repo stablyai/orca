@@ -5098,6 +5098,7 @@
       "waitForWorkerTask": "そのタスクが終わってからもう一度お試しください。"
     },
     "workerAutoClose": {
+      "changeUnconfirmed": "自動で閉じる設定の変更を確認できませんでした。もう一度お試しください。",
       "badge": "ワーカー",
       "badgeTooltip": "オーケストレーションワーカー",
       "keepOpen": "閉じない",

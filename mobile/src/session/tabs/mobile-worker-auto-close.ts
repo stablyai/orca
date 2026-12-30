@@ -16,6 +16,7 @@ import {
   readPublishedIsWorker,
   readPublishedWorkerAutoClose,
   readWorkerAutoCloseReply,
+  settleWorkerKeepOpen,
   subscribeWorkerAutoClose,
   workerAutoClosePollIntervalMs,
   type WorkerAutoCloseState
@@ -53,7 +54,7 @@ const workerKeepOpenSet = bindDeferredRpcOperation(
   defineRpcOperation({
     name: 'orchestration.worker-keep-open',
     method: 'orchestration.workerKeepOpen',
-    acceptance: 'object-result-or-null',
+    acceptance: 'require-result-or-throw',
     barrier: 'after-caller-barrier',
     read: rpcResultVariant('worker-keep-open', autoCloseReplySchema)
   })
@@ -74,15 +75,26 @@ export function readMobileWorkerAutoClose(
 export function setMobileWorkerKeptOpen(
   client: RpcClient,
   subject: MobileWorkerSubject,
-  keep: boolean
-): Promise<WorkerAutoCloseState | null> {
-  return workerKeepOpenSet
-    .request(client, { ...subject, keep }, REQUEST_OPTIONS)
-    .then((reply) => workerKeepOpenSet.interpret(reply) ?? null)
-    .then((state) => {
-      publishWorkerAutoClose(JSON.stringify(subject), state)
-      return state
-    })
+  keep: boolean,
+  before = readPublishedWorkerAutoClose(JSON.stringify(subject))
+): Promise<boolean> {
+  return settleWorkerKeepOpen({
+    key: JSON.stringify(subject),
+    keep,
+    before,
+    write: () =>
+      workerKeepOpenSet
+        .request(client, { ...subject, keep }, REQUEST_OPTIONS)
+        .then((reply) => workerKeepOpenSet.interpret(reply)),
+    read: () => readMobileWorkerAutoClose(client, subject).then(({ state }) => state)
+  })
+}
+
+function keepOpenUnconfirmedText(t: ReturnType<typeof useMobileTranslation>): string {
+  return t(
+    'session.workerAutoClose.changeUnconfirmed',
+    "Couldn't confirm the auto-close change. Try again."
+  )
 }
 
 // An older host lacks the methods, so it is never asked.
@@ -98,8 +110,10 @@ function useHostKeepsWorkersOpen(): boolean {
 export function useMobileWorkerAutoClose(
   client: RpcClient | null,
   connState: ConnectionState,
-  subject: MobileWorkerSubject | null
+  subject: MobileWorkerSubject | null,
+  showToast: (message: string) => void
 ): { state: WorkerAutoCloseState | null; nowMs: number; keepOpen: () => void } {
+  const t = useMobileTranslation()
   const supported = useHostKeepsWorkersOpen()
   const key = subject ? JSON.stringify(subject) : null
   const subscribe = useCallback(
@@ -166,14 +180,13 @@ export function useMobileWorkerAutoClose(
 
   const keepOpen = useCallback(() => {
     if (key && client && subject) {
+      const before = readPublishedWorkerAutoClose(key)
       publishWorkerAutoClose(key, readPublishedIsWorker(key) ? { kept: true } : null)
-      void setMobileWorkerKeptOpen(client, subject, true).catch(() =>
-        readMobileWorkerAutoClose(client, subject).then(({ state: next }) =>
-          publishWorkerAutoClose(key, next)
-        )
+      void setMobileWorkerKeptOpen(client, subject, true, before).then(
+        (confirmed) => confirmed || showToast(keepOpenUnconfirmedText(t))
       )
     }
-  }, [client, key])
+  }, [client, key, showToast, t])
 
   return { state, nowMs, keepOpen }
 }
@@ -205,7 +218,8 @@ export function useMobileWorkerLabelPlace(
 /** For a long-pressed worker tab: Keep open while it may still close, Allow auto-close once kept. */
 export function useMobileWorkerKeepOpenActions(
   client: RpcClient | null,
-  subject: MobileWorkerSubject | null
+  subject: MobileWorkerSubject | null,
+  showToast: (message: string) => void
 ): ActionSheetAction[] {
   const t = useMobileTranslation()
   const supported = useHostKeepsWorkersOpen()
@@ -229,6 +243,10 @@ export function useMobileWorkerKeepOpenActions(
   if (!client || !read) {
     return []
   }
+  const change = (keep: boolean) =>
+    void setMobileWorkerKeptOpen(client, read.subject, keep).then(
+      (confirmed) => confirmed || showToast(keepOpenUnconfirmedText(t))
+    )
   // The strip offers Keep open only once the countdown runs; this reaches a worker that still works.
   return [
     read.kept
@@ -236,13 +254,13 @@ export function useMobileWorkerKeepOpenActions(
           id: 'allowAutoClose',
           label: t('session.sheets.allowAutoClose', 'Allow auto-close'),
           icon: Timer,
-          onPress: () => void setMobileWorkerKeptOpen(client, read.subject, false).catch(() => {})
+          onPress: () => change(false)
         }
       : {
           id: 'keepOpen',
           label: t('session.workerAutoClose.keepOpen', 'Keep open'),
           icon: Timer,
-          onPress: () => void setMobileWorkerKeptOpen(client, read.subject, true).catch(() => {})
+          onPress: () => change(true)
         }
   ]
 }

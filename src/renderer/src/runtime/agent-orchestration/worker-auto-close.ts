@@ -12,6 +12,7 @@ import {
   isRestoredLineage,
   type AgentStatusOrchestrationContext
 } from '../../../../shared/agent-status/contracts/agent-status-types'
+import { toast } from 'sonner'
 import { useAppStore } from '@/store/index'
 import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import {
@@ -30,6 +31,7 @@ import {
   publishWorkerAutoClose,
   readPublishedWorkerAutoClose,
   readWorkerAutoCloseReply,
+  settleWorkerKeepOpen,
   subscribeWorkerAutoClose,
   type WorkerAutoCloseState
 } from '../../../../shared/orchestration/workers/worker-auto-close'
@@ -85,23 +87,54 @@ export function readWorkerAutoClose(
     .catch(() => null)
 }
 
-export function setWorkerKeptOpen(
+function setWorkerKeptOpen(
   target: RuntimeClientTarget,
   subject: WorkerAutoCloseSubject,
-  keep: boolean
-): Promise<WorkerAutoCloseState | null> {
-  const key = workerAutoCloseKey(target, subject)
-  return callRuntimeRpc<unknown>(
-    target,
-    'orchestration.workerKeepOpen',
-    { ...hostWorkerSubject(target, subject), keep },
-    RPC_OPTIONS
+  keep: boolean,
+  before: WorkerAutoCloseState | null
+): Promise<boolean> {
+  return settleWorkerKeepOpen({
+    key: workerAutoCloseKey(target, subject),
+    keep,
+    before,
+    write: () =>
+      callRuntimeRpc<unknown>(
+        target,
+        'orchestration.workerKeepOpen',
+        { ...hostWorkerSubject(target, subject), keep },
+        RPC_OPTIONS
+      ).then(readWorkerAutoCloseReply),
+    read: () => readWorkerAutoClose(target, subject)
+  })
+}
+
+function showKeepOpenUnconfirmed(): void {
+  toast.error(
+    translate(
+      'components.orchestration.workerAutoClose.changeUnconfirmed',
+      "Couldn't confirm the auto-close change. Try again."
+    )
   )
-    .then(readWorkerAutoCloseReply)
-    .then((state) => {
-      publishWorkerAutoClose(key, state)
-      return state
-    })
+}
+
+/** Lets kept workers close again, with one message for all that didn't confirm it. */
+export async function allowWorkersAutoClose(
+  target: RuntimeClientTarget,
+  subjects: readonly WorkerAutoCloseSubject[]
+): Promise<void> {
+  const confirmed = await Promise.all(
+    subjects.map((subject) =>
+      setWorkerKeptOpen(
+        target,
+        subject,
+        false,
+        readPublishedWorkerAutoClose(workerAutoCloseKey(target, subject))
+      )
+    )
+  )
+  if (confirmed.includes(false)) {
+    showKeepOpenUnconfirmed()
+  }
 }
 
 export function workerAutoCloseKey(
@@ -208,9 +241,10 @@ export function useWorkerAutoClose(
   }, [ticking])
 
   const keepOpen = useCallback(() => {
+    const before = readPublishedWorkerAutoClose(key)
     publishWorkerAutoClose(key, { kept: true })
-    void setWorkerKeptOpen(target, subject, true).catch(() =>
-      readWorkerAutoClose(target, subject).then((next) => publishWorkerAutoClose(key, next))
+    void setWorkerKeptOpen(target, subject, true, before).then(
+      (confirmed) => confirmed || showKeepOpenUnconfirmed()
     )
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- key covers target and subject by value.
   }, [key])

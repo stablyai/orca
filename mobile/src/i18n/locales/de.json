@@ -5105,6 +5105,7 @@
       "waitForWorkerTask": "Versuche es erneut, nachdem diese Aufgabe abgeschlossen ist."
     },
     "workerAutoClose": {
+      "changeUnconfirmed": "Die Änderung am automatischen Schließen konnte nicht bestätigt werden. Versuche es erneut.",
       "badge": "Worker",
       "badgeTooltip": "Orchestrierungs-Worker",
       "keepOpen": "Offen halten",

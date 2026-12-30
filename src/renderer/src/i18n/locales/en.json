@@ -27424,6 +27424,7 @@
     },
     "orchestration": {
       "workerAutoClose": {
+        "changeUnconfirmed": "Couldn't confirm the auto-close change. Try again.",
         "badgeTooltip": "Orchestration worker",
         "keepOpen": "Keep open",
         "badge": "Worker",

@@ -5230,6 +5230,7 @@
       "waitForWorkerTask": "Réessayez une fois cette tâche terminée."
     },
     "workerAutoClose": {
+      "changeUnconfirmed": "Impossible de confirmer la modification de la fermeture automatique. Réessayez.",
       "badge": "Worker",
       "badgeTooltip": "Worker d’orchestration",
       "keepOpen": "Garder ouvert",

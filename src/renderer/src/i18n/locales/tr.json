@@ -27391,6 +27391,7 @@
     },
     "orchestration": {
       "workerAutoClose": {
+        "changeUnconfirmed": "Otomatik kapatma değişikliği doğrulanamadı. Yeniden deneyin.",
         "badgeTooltip": "Orkestrasyon çalışanı",
         "keepOpen": "Açık tut",
         "badge": "Çalışan",

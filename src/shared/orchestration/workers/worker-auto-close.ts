@@ -114,6 +114,26 @@ export function publishWorkerAutoClose(
   }
 }
 
+/** Publishes what the host keeps after a change; false when neither its reply nor a new read shows it. */
+export async function settleWorkerKeepOpen(args: {
+  key: string
+  keep: boolean
+  /** Shown again when the host answers neither. */
+  before: WorkerAutoCloseState | null
+  write: () => Promise<WorkerAutoCloseState | null>
+  read: () => Promise<WorkerAutoCloseState | null>
+}): Promise<boolean> {
+  const { key, keep, before, write, read } = args
+  try {
+    publishWorkerAutoClose(key, await write())
+    return true
+  } catch {
+    const state = await read()
+    publishWorkerAutoClose(key, state ?? before)
+    return state?.kept === keep
+  }
+}
+
 export function readPublishedWorkerAutoClose(key: string | null): WorkerAutoCloseState | null {
   return key === null ? null : (published.get(key)?.state ?? null)
 }

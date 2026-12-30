@@ -28770,6 +28770,7 @@
     },
     "orchestration": {
       "workerAutoClose": {
+        "changeUnconfirmed": "Não foi possível confirmar a alteração do fechamento automático. Tente novamente.",
         "badgeTooltip": "Worker de orquestração",
         "keepOpen": "Manter aberto",
         "badge": "Worker",
