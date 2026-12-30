@@ -115,6 +115,8 @@ export function buildDefaultSettings(args: {
     terminalInactivePaneOpacity: args.terminalInactivePaneOpacity,
     terminalActivePaneOpacity: 1,
     terminalPaneOpacityTransitionMs: 140,
+    terminalAnimateSplits: false,
+    terminalEqualizeSplits: true,
     terminalDividerThicknessPx: 3,
     // Why: Windows paste-on-right-click matches native convention; macOS/Linux keep right-click for the context menu.
     terminalRightClickToPaste: args.terminalRightClickToPaste,

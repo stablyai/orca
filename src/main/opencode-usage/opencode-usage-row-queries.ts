@@ -1,8 +1,9 @@
 import type { SqliteRow } from '../sqlite/sqlite-statement'
 import type Database from '../sqlite/sync-database'
-import { extractString } from '../../shared/text/trimmed-string'
+import { extractString } from '#shared/text/trimmed-string'
 import { ensureNumber } from '../usage/source-input/usage-record-coercion'
-import { columnExists, tableExists } from './schema-helpers'
+import { parseOpenCodeUsageRow } from './opencode-usage-row-parsing'
+import { columnExists, tableExists } from '../sqlite/sqlite-schema-probes'
 
 export type OpenCodeUsageRow = {
   id: string
@@ -288,6 +289,12 @@ function readCopiedMessageTimes(
   return new Set(rows.map((row) => row.time_created))
 }
 
+function isCountedCopy(counted: Set<string>, key: string, predatesSession: boolean): boolean {
+  const duplicate = predatesSession && counted.has(key)
+  counted.add(key)
+  return duplicate
+}
+
 /** Messages name the day and model; the session keeps what none of them holds, e.g. undone turns. */
 function splitSessionUsage(
   session: OpenCodeSessionUsageRow,
@@ -308,10 +315,9 @@ function splitSessionUsage(
     }
     if (copiedTimes.has(message.time_created)) {
       const key = JSON.stringify({ ...message, session_id: null })
-      if (time < session.time_created && counted.has(key)) {
+      if (isCountedCopy(counted, key, time < session.time_created)) {
         continue
       }
-      counted.add(key)
     }
     rows.push(row)
   }
@@ -409,16 +415,38 @@ export function selectUsageRows(db: Database.Database): Iterable<OpenCodeUsageRo
     return []
   }
 
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT aliases match OpenCodeUsageRow across supported schemas.
-  return db
+  const copiedTimes = readCopiedMessageTimes(db, sessionSource)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT adds the owning session's creation time to OpenCodeUsageRow.
+  const rows = db
     .prepare(
       `SELECT m.id, m.session_id, m.time_created, m.time_updated, m.data,
-              s.directory, s.title, p.worktree, s.model AS session_model
+              s.directory, s.title, p.worktree, s.model AS session_model, s.time_created AS session_start
        FROM message m
        JOIN ${sessionSource} s ON s.id = m.session_id
        ${projectJoin}
        WHERE ${jsonExtractIfValid('m.data', '$.role')} = 'assistant'
-       ORDER BY m.time_created, m.id`
+       ORDER BY m.time_created, s.time_created, m.id`
     )
-    .all() as OpenCodeUsageRow[]
+    .all() as (OpenCodeUsageRow & { session_start: number })[]
+  if (copiedTimes.size === 0) {
+    return rows
+  }
+  const counted = new Set<string>()
+  return rows.filter((row) => {
+    if (!copiedTimes.has(row.time_created)) {
+      return true
+    }
+    // A fork can change message IDs and session metadata without changing the original usage.
+    const usage = parseOpenCodeUsageRow({ ...row, session_model: null })
+    if (!usage) {
+      return false
+    }
+    const key = JSON.stringify({
+      ...usage,
+      sessionId: null,
+      cwd: null,
+      timestamp: row.time_created
+    })
+    return !isCountedCopy(counted, key, row.time_created < row.session_start)
+  })
 }

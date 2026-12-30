@@ -9,10 +9,7 @@ export function queuedAlreadySentMessage(inComposer: boolean): string {
       )
     : translate('chat.queuedMessages.alreadySent', 'This message was already sent.')
 }
-import type {
-  AgentSessionQueuedMessage,
-  AgentSessionQueuedMessageMoveResult
-} from '../../../../../../src/shared/agent-session/requests/agent-session-queued-message-wire'
+import type { AgentSessionQueuedMessage } from '../../../../../../src/shared/agent-session/requests/agent-session-queued-message-wire'
 import type { DragReorderMove } from '../../../../components/reorder/drag-reorder-positions'
 import type { MobileStructuredAgentMutate } from '../../agent-session/use-mobile-structured-agent-mutation'
 
@@ -60,7 +57,7 @@ export function useMobileQueuedMessageComposerActions(args: {
         source: messages,
         messages: remaining.map((message, index) => ({ ...message, position: positions[index]! }))
       })
-      const result = await mutate<AgentSessionQueuedMessageMoveResult>(
+      const result = await mutate(
         'agentSession.queuedMessageMove',
         'agentSession.queuedMessageMove',
         {

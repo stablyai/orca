@@ -40,11 +40,9 @@ export function storePeerReply(
   const sender = options?.stripBotIdentity
     ? stripPeerMailSenderBotIdentity(payload.sender)
     : payload.sender
-  const runtimeId = typeof runtime.getRuntimeId === 'function' ? runtime.getRuntimeId() : undefined
+  const runtimeId = runtime.parts.host.getRuntimeId()
   const snapshotOptions: PeerMailSenderSnapshotOptions = {
-    ownInstallationId: runtimeId
-      ? getPublishedHostDescriptor(runtimeId)?.installationId
-      : undefined,
+    ownInstallationId: getPublishedHostDescriptor(runtimeId)?.installationId,
     verifiedHostId: options?.stripBotIdentity ? undefined : options?.verifiedHostId,
     teammate: options?.stripBotIdentity === true
   }

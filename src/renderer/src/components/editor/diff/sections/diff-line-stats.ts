@@ -93,6 +93,20 @@ function countUnchangedLines(original: string[], modified: string[]): number {
     end += 1
   }
 
+  // A single moved line shifts every line it crosses by one, even past the pair limit.
+  const last = shorter - end - 1
+  if (original.length === modified.length && start < last) {
+    let movedDown = original[start] === modified[last]
+    let movedUp = original[last] === modified[start]
+    for (let i = start; i < last && (movedDown || movedUp); i += 1) {
+      movedDown &&= original[i + 1] === modified[i]
+      movedUp &&= original[i] === modified[i + 1]
+    }
+    if (movedDown || movedUp) {
+      return shorter - 1
+    }
+  }
+
   const positions = new Map<string, number[]>()
   for (let index = original.length - end - 1; index >= start; index -= 1) {
     const found = positions.get(original[index])

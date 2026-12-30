@@ -36,7 +36,10 @@ import type {
   BrowserCaptureSelectionScreenshotArgs,
   GrabIntent
 } from '../../../shared/browser/element-grab/browser-grab-types'
-import type { BrowserDataImportRequest } from '../../../shared/browser/import/browser-data-import-types'
+import type {
+  BrowserDataImportRequest,
+  BrowserImportFileKind
+} from '../../../shared/browser/import/browser-data-import-types'
 import type {
   BrowserClientHostCookieImportArgs,
   BrowserProfileCookieImportArgs
@@ -270,6 +273,17 @@ export const browserPageInteractionAndSessionsApi = {
     ipcRenderer.invoke('browser:session:detectBrowsersForClientHost', args),
   sessionImportDataFromBrowser: (args: BrowserDataImportRequest) =>
     ipcRenderer.invoke('browser:session:importDataFromBrowser', args),
+  sessionImportSources: {
+    chooseFolder: (profileId: string, path?: string) =>
+      ipcRenderer.invoke('browser:session:chooseImportFolder', profileId, path),
+    previewFolder: (id: string) => ipcRenderer.invoke('browser:session:previewImportFolder', id),
+    previewBrowser: (family: string, directory: string) =>
+      ipcRenderer.invoke('browser:session:previewImportBrowser', family, directory),
+    chooseFile: (profileId: string, kinds: BrowserImportFileKind[]) =>
+      ipcRenderer.invoke('browser:session:chooseImportFile', profileId, kinds),
+    release: (id: string) => ipcRenderer.invoke('browser:session:releaseImportSource', id),
+    stop: (runId: string) => ipcRenderer.invoke('browser:session:stopImport', runId)
+  },
   sessionClientRouteImportSources: (args: { environmentId: string } | { sshTargetId: string }) =>
     ipcRenderer.invoke('browser:session:clientRouteImportSources', args),
   sessionGoogleCookieClearTarget: (args: { profileId: string; environmentId: string | null }) =>

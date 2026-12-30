@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { quietRuntimeNotifier } from '../../client/events/runtime-notifier.test-fixture'
 import { OrcaRuntimeService } from '../../orca-runtime'
 
 const WORKTREE_ID = 'repo::/tmp/wt-18191'
@@ -18,7 +19,7 @@ async function createPtyRuntime(options: {
   const runtime = new OrcaRuntimeService()
   const { records, tabClose, tabs, window } = runtime.parts
   const stoppedPtyIds: string[] = []
-  runtime.setPtyController({
+  runtime.parts.ptyHost.setPtyController({
     write: () => true,
     getForegroundProcess: async () => null,
     stopAndWait: async (ptyId) => {
@@ -46,12 +47,12 @@ async function createPtyRuntime(options: {
   }
   const closeTerminal = vi.fn()
   Object.assign(window, {
-    notifier: {
+    notifier: quietRuntimeNotifier({
       closeTerminalTab: async () => {
         throw options.tabCloseError
       },
       closeTerminal
-    }
+    })
   })
   const handle = records.issuePtyHandle(recordPty(runtime, 'inc-18191'))
   Object.assign(records, {
@@ -130,7 +131,10 @@ describe('OrcaRuntimeService.closeTerminalTab leaf whose tab the host session lo
       }
     })
     Object.assign(window, {
-      notifier: { closeTerminalTab: closeWindowTab, closeTerminal: created.closeTerminal }
+      notifier: quietRuntimeNotifier({
+        closeTerminalTab: closeWindowTab,
+        closeTerminal: created.closeTerminal
+      })
     })
     Object.assign(records, {
       getLivePtyForHandle: () => null,

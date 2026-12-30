@@ -100,7 +100,11 @@ export function AppearanceWindowSidebarSection({
         forceVisible={forceVisiblePrimary}
       />
 
-      <SearchableSetting {...boldBotNamesEntry} forceVisible={forceVisiblePrimary}>
+      <SearchableSetting
+        id={boldBotNamesEntry.targetSectionId}
+        {...boldBotNamesEntry}
+        forceVisible={forceVisiblePrimary}
+      >
         <SettingsSwitchRow
           setting="boldBotNames"
           label={boldBotNamesEntry.title}
