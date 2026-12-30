@@ -57,6 +57,17 @@ export const KEYBINDING_DEFINITION_CORE_4: readonly KeybindingDefinition[] = [
     defaultBindings: platformBindings(['Mod+F'])
   },
   {
+    id: 'chat.addSelectionToChat',
+    title: 'Add to Chat',
+    group: 'Chat',
+    scope: 'chat',
+    // Only the visible selection offer shares the sidebar's default chord.
+    conflictGroups: ['global', 'tabs', 'chat', 'editor', 'botItem'],
+    implicitDefaultYields: true,
+    searchKeywords: ['shortcut', 'chat', 'quote', 'selection'],
+    defaultBindings: platformBindings(['Mod+L'])
+  },
+  {
     id: 'chat.increaseEffort',
     title: 'Increase reasoning effort',
     group: 'Chat',

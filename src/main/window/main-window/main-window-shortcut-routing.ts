@@ -6,7 +6,6 @@ import {
   toModifierDoubleTapEvent
 } from '../../../shared/keybindings/modifier-double-tap-detector'
 import { normalizeTerminalShortcutPolicy } from '../../../shared/keybindings/effective'
-import { keybindingMatchesAction } from '../../../shared/keybindings/matching'
 import { keyTokenFromInput } from '../../../shared/keybindings/input-key-identities'
 import type { KeybindingMatchOptions, KeybindingOverrides } from '../../../shared/keybindings/types'
 import {
@@ -27,7 +26,10 @@ import {
   textInputOwnsComposition,
   type TextShortcutInput
 } from '../../../shared/keybindings/text-input-shortcut-policy'
-import { resolveWindowShortcutDispatch } from '../../../shared/keybindings/window-shortcut-dispatch'
+import {
+  resolveWindowShortcutDispatch,
+  rightSidebarShortcutOptions
+} from '#shared/keybindings/window-shortcut-dispatch'
 import { claimChordForPlugin } from '../../plugins/commands/plugin-chord-claims'
 
 export function installMainWindowShortcutRouting(args: {
@@ -90,18 +92,11 @@ export function installMainWindowShortcutRouting(args: {
       })
     }
 
-    const preferBrowserAddressBar =
-      action.type === 'toggleRightSidebar' &&
-      focusedShortcutContext.context !== 'terminal' &&
-      keybindingMatchesAction(
-        'browser.focusAddressBar',
-        options.input,
-        process.platform,
-        options.keybindings
-      )
-    sendResolvedWindowShortcutAction(mainWindow, action, opts?.onBeforeReload, {
-      preferBrowserAddressBar
-    })
+    const sidebarOptions =
+      action.type === 'toggleRightSidebar' && focusedShortcutContext.context !== 'terminal'
+        ? rightSidebarShortcutOptions(options.input, process.platform, options.keybindings)
+        : undefined
+    sendResolvedWindowShortcutAction(mainWindow, action, opts?.onBeforeReload, sidebarOptions)
     return true
   }
 

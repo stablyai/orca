@@ -14,14 +14,17 @@ import {
   isKeybindingInterceptedByMainProcess,
   normalizeTerminalShortcutPolicy
 } from '../../../../shared/keybindings/effective'
-import { keybindingMatchesAction } from '../../../../shared/keybindings/matching'
 import type { DetectedDoubleTap } from '../../../../shared/keybindings/modifier-double-tap-detector'
 import {
   textInputOwnsComposition,
   type TextShortcutInput
 } from '../../../../shared/keybindings/text-input-shortcut-policy'
 import type { KeybindingActionId, KeybindingContext } from '../../../../shared/keybindings/types'
-import { resolveWindowShortcutDispatch } from '../../../../shared/keybindings/window-shortcut-dispatch'
+import {
+  resolveWindowShortcutDispatch,
+  rightSidebarShortcutOptions,
+  type RightSidebarShortcutOptions
+} from '#shared/keybindings/window-shortcut-dispatch'
 import {
   getWindowShortcutActionId,
   isPunctuationIndexJump,
@@ -64,7 +67,7 @@ const NO_PLUGIN_COMMANDS: readonly ActivePluginCommand[] = []
 /** The renderer side of main's sendResolvedWindowShortcutAction: the same handlers its ui:* events run. */
 function runWindowShortcutAction(
   action: RoutedWindowShortcutAction,
-  preferBrowserAddressBar: boolean
+  sidebarOptions?: RightSidebarShortcutOptions
 ): void {
   switch (action.type) {
     case 'openSettings':
@@ -76,9 +79,7 @@ function runWindowShortcutAction(
     case 'toggleLeftSidebar':
       return toggleLeftSidebarFromShortcut()
     case 'toggleRightSidebar':
-      return toggleRightSidebarFromShortcut(
-        preferBrowserAddressBar ? { preferBrowserAddressBar } : undefined
-      )
+      return toggleRightSidebarFromShortcut(sidebarOptions)
     case 'toggleQuickOpen':
       return toggleQuickOpenFromShortcut(useAppStore.getState())
     case 'toggleQuickCommandsMenu':
@@ -195,11 +196,11 @@ export function createSecondaryWindowShortcutRouter(
     if (actionId && windowShortcutActionCapturesTerminal(action)) {
       notifyTerminalCapture(actionId, context, state)
     }
-    const preferBrowserAddressBar =
-      action.type === 'toggleRightSidebar' &&
-      context !== 'terminal' &&
-      keybindingMatchesAction('browser.focusAddressBar', input, shortcutPlatform, state.keybindings)
-    runWindowShortcutAction(action, preferBrowserAddressBar)
+    const sidebarOptions =
+      action.type === 'toggleRightSidebar' && context !== 'terminal'
+        ? rightSidebarShortcutOptions(input, shortcutPlatform, state.keybindings)
+        : undefined
+    runWindowShortcutAction(action, sidebarOptions)
     return true
   }
 

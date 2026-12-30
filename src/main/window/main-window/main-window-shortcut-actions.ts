@@ -1,4 +1,5 @@
 import type { BrowserWindow } from 'electron'
+import type { RightSidebarShortcutOptions } from '#shared/keybindings/window-shortcut-dispatch'
 import type { WindowShortcutAction } from '../../../shared/keybindings/window-shortcut-policy'
 import { reloadWithRendererCheckpoint } from '../renderer-relays/native-unload-coordinator'
 
@@ -6,7 +7,7 @@ export function sendResolvedWindowShortcutAction(
   mainWindow: BrowserWindow,
   action: WindowShortcutAction,
   onBeforeReload?: (options: { ignoreCache: boolean; webContentsId: number }) => void,
-  options?: { preferBrowserAddressBar?: boolean }
+  options?: RightSidebarShortcutOptions
 ): void {
   switch (action.type) {
     // The renderer's DictationController re-checks enabled and ignores hold mode, so this path needs no voice guards.
@@ -28,8 +29,8 @@ export function sendResolvedWindowShortcutAction(
       mainWindow.webContents.send('ui:toggleLeftSidebar')
       return
     case 'toggleRightSidebar':
-      if (options?.preferBrowserAddressBar) {
-        mainWindow.webContents.send('ui:toggleRightSidebar', { preferBrowserAddressBar: true })
+      if (options?.preferBrowserAddressBar || options?.preferChatSelection) {
+        mainWindow.webContents.send('ui:toggleRightSidebar', options)
       } else {
         mainWindow.webContents.send('ui:toggleRightSidebar')
       }

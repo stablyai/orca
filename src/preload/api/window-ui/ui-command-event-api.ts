@@ -1,4 +1,5 @@
 import type { PtyManagementApi } from '../terminal/pty-management-api'
+import type { RightSidebarShortcutOptions } from '#shared/keybindings/window-shortcut-dispatch'
 import type { ActivityMarkPatch } from '../../../shared/agent-status/activity-marks/activity-mark-patch'
 import type { SleepingMailUiApi } from './ui-sleeping-mail-api'
 import type { WslMoveTypingLockUiApi } from './ui-wsl-move-typing-lock-api'
@@ -124,10 +125,7 @@ export type UiCommandEventApi = {
   onOpenFeatureTour: (callback: () => void) => () => void
   onOpenCrashReport: (callback: () => void) => () => void
   onToggleLeftSidebar: (callback: () => void) => () => void
-  /** `preferBrowserAddressBar` is set when the shortcut also matches `browser.focusAddressBar`. */
-  onToggleRightSidebar: (
-    callback: (options?: { preferBrowserAddressBar?: boolean }) => void
-  ) => () => void
+  onToggleRightSidebar: (callback: (options?: RightSidebarShortcutOptions) => void) => () => void
   /** `openOnly` comes from the View menu item, which opens but never closes the palette. */
   onToggleWorktreePalette: (callback: (options?: { openOnly?: boolean }) => void) => () => void
   onToggleFloatingTerminal: (callback: () => void) => () => void

@@ -2,6 +2,32 @@ import { dictationShortcutMode } from '../speech/dictation/dictation-shortcut-mo
 import type { VoiceSettings } from '../speech/speech-types'
 import { textInputOwnsComposition, type TextShortcutInput } from './text-input-shortcut-policy'
 import type { WindowShortcutAction } from './window-shortcut-policy'
+import { keybindingMatchesAction } from './matching'
+import type { KeybindingOverrides } from './types'
+
+export type RightSidebarShortcutOptions = {
+  preferBrowserAddressBar?: boolean
+  preferChatSelection?: boolean
+}
+
+/** Main consumes the sidebar chord before the page can check which surface owns it. */
+export function rightSidebarShortcutOptions(
+  input: TextShortcutInput,
+  platform: NodeJS.Platform,
+  keybindings?: KeybindingOverrides
+): RightSidebarShortcutOptions {
+  return {
+    preferBrowserAddressBar: keybindingMatchesAction(
+      'browser.focusAddressBar',
+      input,
+      platform,
+      keybindings
+    ),
+    preferChatSelection:
+      !textInputOwnsComposition(input) &&
+      keybindingMatchesAction('chat.addSelectionToChat', input, platform, keybindings)
+  }
+}
 
 /** pass: leave the key to the page; consume: swallow it without acting; dispatch: run the action. */
 export type WindowShortcutDispatch = 'pass' | 'consume' | 'dispatch'
@@ -56,6 +82,7 @@ export function resolveWindowShortcutDispatch(
 
   if (
     (action.type === 'toggleQuickCommandsMenu' ||
+      action.type === 'toggleRightSidebar' ||
       action.type === 'toggleQuickOpen' ||
       action.type === 'openNewWorkspace') &&
     isAutoRepeat
