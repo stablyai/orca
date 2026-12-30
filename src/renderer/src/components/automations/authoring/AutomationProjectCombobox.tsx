@@ -301,6 +301,9 @@ export default function AutomationProjectCombobox({
                     highlighted={commandValue === group.repo.id}
                     hasHostMenu={hasHostMenu}
                     hostMenuOpen={hostMenuProjectKey === group.projectKey}
+                    otherHostMenuOpen={
+                      hostMenuProjectKey !== null && hostMenuProjectKey !== group.projectKey
+                    }
                     detail={detail}
                     showDetail={
                       Boolean(detail) && ambiguousProjectNames.has(group.repo.displayName)

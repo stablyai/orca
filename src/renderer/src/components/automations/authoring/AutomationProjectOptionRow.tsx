@@ -17,6 +17,7 @@ export function AutomationProjectOptionRow({
   highlighted,
   hasHostMenu,
   hostMenuOpen,
+  otherHostMenuOpen,
   detail,
   showDetail,
   showHostLabels,
@@ -33,6 +34,7 @@ export function AutomationProjectOptionRow({
   highlighted: boolean
   hasHostMenu: boolean
   hostMenuOpen: boolean
+  otherHostMenuOpen: boolean
   detail: string
   showDetail: boolean
   showHostLabels: boolean
@@ -124,6 +126,7 @@ export function AutomationProjectOptionRow({
             sources={sources}
             selectedSourceId={selectedSource.id}
             open={hostMenuOpen}
+            otherMenuOpen={otherHostMenuOpen}
             onOpenChange={onHostMenuOpenChange}
             onHoverChange={(hovered) => onHostMenuHover('content', hovered)}
             hostLabelOf={(source) =>
