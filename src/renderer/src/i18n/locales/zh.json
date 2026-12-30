@@ -26430,6 +26430,10 @@
         "close": "关闭",
         "closeAgent": "关闭 Agent"
       }
+    },
+    "paneHeader": {
+      "split": "拆分",
+      "buttons": "窗格标题栏按钮"
     }
   },
   "dashboardPopout": {
