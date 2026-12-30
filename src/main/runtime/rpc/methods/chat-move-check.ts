@@ -9,7 +9,6 @@ import { getProjectIdentityKey } from '#shared/project/host-setup/project-host-s
 import { join } from 'node:path'
 import {
   deriveGitRemoteIdentities,
-  deriveGitRemoteIdentity,
   type GitRemoteIdentity
 } from '#shared/git/remotes/git-remote-identity'
 import type { Repo } from '#shared/repository/repo-types'
@@ -154,7 +153,7 @@ async function checkSource(
   if (isStructuredAgentSessionCommandTurnId(work?.activeTurnId() ?? '')) {
     return { reason: 'command' }
   }
-  let project = null
+  let projects: string[] = []
   let largeFiles = false
   if (!isFloatingWorkspaceId(location.workspaceId)) {
     const tree = await parts.catalog.showManagedWorktree(
@@ -165,26 +164,27 @@ async function checkSource(
     if (!repo || !isRepoOnCatalogHost(repo) || isWslUncPath(tree.path)) {
       return { reason: 'unsupported' }
     }
-    const remote = await withMoveGit(
+    const remotes = await withMoveGit(
       tree.path,
       async (git) => {
         await git.records(['ls-files', '-z', '--', ':(top,attr:filter=lfs)'], () => {
           largeFiles = true
           return true
         })
-        const primary = deriveGitRemoteIdentity(await git.run(['remote', '-v']))
-        if (primary) {
+        const named = deriveGitRemoteIdentities(await git.run(['remote', '-v']))
+        if (named.length) {
           await readMoveHead(git)
         }
-        return primary
+        return named.slice(0, 100)
       },
       signal
     )
-    if (!remote) {
+    if (!remotes.length) {
       return { reason: 'no-remote' }
     }
-    project = remoteProject(repo, remote)
-    if (params.trial && working) {
+    projects = remotes.map((remote) => remoteProject(repo, remote))
+    const remote = remotes[projects.indexOf(params.trial ?? '')]
+    if (remote && working) {
       await tryMoveBundle(tree.path, remote.remoteName, trialFolder(host), signal)
     }
   }
@@ -199,7 +199,7 @@ async function checkSource(
   return {
     side: 'source',
     installationId,
-    project,
+    projects,
     agent,
     options,
     permissionMode: structuredAgentSessionImmediatePermission(host.deps, record) ?? undefined,
@@ -223,7 +223,7 @@ async function checkTarget(
   const { parts } = ctx.runtime
   const store = parts.host.requireStore()
   const { installationId } = params
-  const { agent, project, permissionMode } = params
+  const { agent, projects, permissionMode } = params
   requireStructuredAgentAudience(ctx, agent)
   const repos = runtimeVisibleRepos(store).filter(
     (repo) => isRepoOnCatalogHost(repo) && repo.kind !== 'folder'
@@ -235,17 +235,24 @@ async function checkTarget(
       (runtime && (runtime.status !== 'resolved' || runtime.runtime.kind === 'wsl'))
     )
   }
-  let matches = repos.filter((repo) => remoteProject(repo, repo.gitRemoteIdentity) === project)
-  if (project && !matches.length) {
+  const find = (named: (repo: Repo) => string[]) =>
+    projects
+      .map((project) => ({ project, matches: repos.filter((it) => named(it).includes(project)) }))
+      .find(({ matches }) => matches.length)
+  let found = find((repo) => [remoteProject(repo, repo.gitRemoteIdentity)])
+  if (!found && projects.length) {
     // Orca saves only a project's first remote.
+    const named = new Map<Repo, string[]>()
     const native = repos.filter((repo) => !inWsl(repo))
-    const found = await mapWithConcurrency(native, 4, async (repo) => {
+    await mapWithConcurrency(native, 4, async (repo) => {
       const remotes = await readCachedRemoteVerbose(repo.path, { signal }).catch(() => '')
-      return deriveGitRemoteIdentities(remotes).some((it) => remoteProject(repo, it) === project)
+      const projects = deriveGitRemoteIdentities(remotes).map((it) => remoteProject(repo, it))
+      named.set(repo, projects)
     })
-    matches = native.filter((_, index) => found[index])
+    found = find((repo) => named.get(repo) ?? [])
   }
-  if (project && matches.length !== 1) {
+  const { project = null, matches = [] } = found ?? {}
+  if (projects.length && matches.length !== 1) {
     return { reason: matches.length ? 'project-ambiguous' : 'project-missing' }
   }
   const repo = matches[0]
@@ -289,6 +296,7 @@ async function checkTarget(
   return {
     side: 'target',
     installationId,
+    project,
     repoId: repo?.id ?? null,
     folder: repo?.path ?? null,
     options,
@@ -317,18 +325,20 @@ export async function checkChatMove(
     const local = await loadOrCreateHostInstallationId(getRuntimeEnvironmentRegistryRoot())
     const { withRemoteHost, readCheck } = await import('./chat-move-remote')
     return await withRemoteHost(id, local, signal, async (remote, signal) => {
-      const sourceParams = { sessionId: params.sessionId, trial: params.trial }
-      const source = params.from
-        ? await readCheck(id, { ...sourceParams, installationId: remote }, signal)
-        : await hostCheck(ctx, { ...sourceParams, installationId: local }, signal)
+      const { sessionId } = params
+      const askSource = (trial?: string) =>
+        params.from
+          ? readCheck(id, { sessionId, trial, installationId: remote }, signal)
+          : hostCheck(ctx, { sessionId, trial, installationId: local }, signal)
+      const source = await askSource()
       if ('reason' in source) {
         return source
       }
       if (source.side !== 'source') {
         return { reason: 'invalid' }
       }
-      const { agent, options, project, permissionMode } = source
-      const targetParams = { agent, options, project, permissionMode }
+      const { agent, options, projects, permissionMode } = source
+      const targetParams = { agent, options, projects, permissionMode }
       const target = params.to
         ? await readCheck(id, { ...targetParams, installationId: remote }, signal)
         : await hostCheck(ctx, { ...targetParams, installationId: local }, signal)
@@ -337,6 +347,12 @@ export async function checkChatMove(
       }
       if (target.side !== 'target') {
         return { reason: 'invalid' }
+      }
+      if (params.trial && source.working && target.project) {
+        const tried = await askSource(target.project)
+        if ('reason' in tried) {
+          return tried
+        }
       }
       return { source, target }
     })
