@@ -310,7 +310,8 @@ export function useMobileSessionTabApplication(scope: MobileSessionTabApplicatio
           pendingActiveSessionTabId,
           unsubscribeTerminal
         )
-      } else if (hostSnapshotAffirmsWorktreeContents(result)) {
+      } else if (awaitedFirstSnapshot || hostSnapshotAffirmsWorktreeContents(result)) {
+        // Before the first snapshot only the phone's own copy could have picked one.
         releaseUnlistedActiveTerminal(scopeRef.current, pending, unsubscribeTerminal)
       }
       return outcome

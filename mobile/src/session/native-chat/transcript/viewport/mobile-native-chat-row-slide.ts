@@ -8,6 +8,7 @@ import {
   REDUCED_MOTION_FADE_MS,
   SHEET_CURVE
 } from '../../../../components/motion/sheet-motion-values'
+import { createMobileNativeChatLineGlide } from './mobile-native-chat-line-glide'
 import { readReduceMotion } from '../../../../platform/accessibility/use-reduced-motion.web'
 
 type Timing = { duration: number; easing: string }
@@ -163,10 +164,12 @@ function createMobileNativeChatRowSlide(deps: {
   scroller: () => HTMLElement | null
   /** Another motion owns the scroll. */
   busy: () => boolean
+  isFollowing: () => boolean
 }): MobileNativeChatRowSlide {
   let marked: { box: HTMLElement; parts: ReadonlyMap<HTMLElement, Drawn> } | null = null
   let motions: Animation[] = []
   const layers = new Set<HTMLElement>()
+  const lineGlide = createMobileNativeChatLineGlide(() => layout(() => {}))
   let slidBox: HTMLElement | null = null
 
   const stop = (): void => {
@@ -178,7 +181,10 @@ function createMobileNativeChatRowSlide(deps: {
 
   const still = <T>(read: () => T): T => {
     motions = motions.filter((motion) => motion.playState === 'running')
-    const running = motions.map((motion) => ({ motion, at: motion.currentTime }))
+    const running = [...motions, ...lineGlide.running()].map((motion) => ({
+      motion,
+      at: motion.currentTime
+    }))
     running.forEach(({ motion }) => {
       motion.currentTime = SLIDE.duration
     })
@@ -196,6 +202,8 @@ function createMobileNativeChatRowSlide(deps: {
       return
     }
     stop()
+    // The line slides on from where it was drawn, so its place is read without its own glide.
+    lineGlide.stop()
     const { left, slides, moves } = planOf(marked.parts, box, scroller.getBoundingClientRect())
     if (!moves && left.length === 0) {
       return
@@ -225,6 +233,24 @@ function createMobileNativeChatRowSlide(deps: {
     }
   }
 
+  const layout = (settle: () => void): void => {
+    const [box, scroller] = [deps.rowBox(), deps.scroller()]
+    still(() => {
+      settle()
+      lineGlide.read(box)
+    })
+    if (deps.busy() || box !== slidBox) {
+      stop()
+    }
+    if (box && scroller && !deps.busy()) {
+      play(scroller, box)
+    }
+    const slides = motions.some(({ playState }) => playState === 'running')
+    lineGlide.play(!slides && !deps.busy() && !deps.isFollowing(), () =>
+      scroller ? getComputedStyle(scroller).backgroundColor : ''
+    )
+  }
+
   return {
     mark: () => {
       const [box, scroller] = [deps.rowBox(), deps.scroller()]
@@ -242,25 +268,20 @@ function createMobileNativeChatRowSlide(deps: {
         })
       )
     },
-    layout: (settle) => {
-      still(settle)
-      const [box, scroller] = [deps.rowBox(), deps.scroller()]
-      if (deps.busy() || box !== slidBox) {
-        stop()
-      }
-      if (box && scroller && !deps.busy()) {
-        play(scroller, box)
-      }
-    },
+    layout,
     still,
-    stop
+    stop: () => {
+      stop()
+      lineGlide.dispose()
+    }
   }
 }
 
 export function useMobileNativeChatRowSlide(
   scroll: RefObject<ScrollViewInstance | null>,
   rowsBox: RefObject<HTMLElement | null>,
-  busy: () => boolean
+  busy: () => boolean,
+  isFollowing: () => boolean
 ): MobileNativeChatRowSlide {
   const [slide] = useState(() =>
     createMobileNativeChatRowSlide({
@@ -269,7 +290,8 @@ export function useMobileNativeChatRowSlide(
         const node: unknown = scroll.current?.getScrollableNode()
         return node instanceof HTMLElement ? node : null
       },
-      busy
+      busy,
+      isFollowing
     })
   )
   useEffect(() => slide.stop, [slide])

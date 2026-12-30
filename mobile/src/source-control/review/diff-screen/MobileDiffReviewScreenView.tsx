@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
-import { Text, View, type LayoutChangeEvent } from 'react-native'
+import { View, type LayoutChangeEvent } from 'react-native'
 import type { useMobileDiffReviewController } from '../use-mobile-diff-review-controller'
 import { useResponsiveLayout } from '../../../layout/responsive-layout'
 import { mobileStatusReadError } from '../../changes/mobile-status-read-error'
+import { SourceControlErrorText } from '../../changes/SourceControlErrorText'
 import { MobileDiffReviewBody } from './MobileDiffReviewBody'
 import {
   useMobilePrCommentActions,
@@ -12,7 +13,14 @@ import {
 import { PrThreadScreen } from '../pull-request/comments/PrThreadScreen'
 import { useNow } from '../../../hooks/use-now'
 import { useBackClaim } from '../../../navigation/use-back-claim'
+import {
+  OptionPager,
+  useOptionPager,
+  type OptionPagerControls
+} from '../../../components/bottom-drawer/BottomDrawer'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
+import { RouteOfflineBanner } from '../../../components/host-connection/RouteOfflineBanner'
+import { Presence } from '../../../components/motion/AutoHeight'
 import { MobileStateButton } from '../../../components/feedback/MobileStateView'
 import { MobileDiffReviewDrawers } from './MobileDiffReviewDrawers'
 import { MobileDiffReviewFileSummary } from './MobileDiffReviewFileSummary'
@@ -100,12 +108,14 @@ export function MobileDiffReviewScreenView({ controller, hostConnection, onBack 
       ? { startLine: sheet.startLine, line: sheet.line }
       : controller.lineSelection
   // A thread's Reply or row opens it over the diff, as the Comments page does.
+  const threadPager = useOptionPager<'thread'>()
   const [openThread, setOpenThread] = useState<{ id: string; focusReply: boolean } | null>(null)
   const now = useNow(60_000, openThread !== null)
+  const closeThread = () => threadPager.closeThen(() => setOpenThread(null))
   useBackClaim(
-    openThread
+    threadPager.page
       ? () => {
-          setOpenThread(null)
+          closeThread()
           return true
         }
       : null
@@ -136,14 +146,24 @@ export function MobileDiffReviewScreenView({ controller, hostConnection, onBack 
   }, [])
 
   return (
-    <View style={styles.screen}>
-      <SafeAreaView
-        style={styles.safeArea}
-        edges={['top']}
-        // Covered by an open thread, the diff leaves the accessibility tree so VoiceOver reads only the thread.
-        aria-hidden={openThread !== null}
-        importantForAccessibility={openThread !== null ? 'no-hide-descendants' : 'auto'}
-      >
+    <ThreadPages
+      pager={threadPager}
+      thread={
+        openThread && (
+          <PrThreadScreen
+            thread={shownThread}
+            actions={threadActions}
+            error={threadCommentActions.error}
+            focusReply={openThread.focusReply}
+            now={now}
+            onBack={closeThread}
+            backLabel={t('components.diffReviewScreen.backToDiff', 'Back to diff')}
+            bottomInset={insets.bottom}
+          />
+        )
+      }
+    >
+      <SafeAreaView style={styles.safeArea} edges={['top']}>
         <MobileDiffReviewHeader
           actions={overflowActions}
           fileName={item ? getRuntimePathBasename(item.filePath) : null}
@@ -151,6 +171,11 @@ export function MobileDiffReviewScreenView({ controller, hostConnection, onBack 
           subtitleLead={position?.folder}
           onBack={onBack}
           onOpenFiles={() => controller.openSheet({ kind: 'files' })}
+        />
+        <RouteOfflineBanner
+          hasData={controller.screenState.kind === 'ready'}
+          asOf={controller.readAt}
+          resizesOnce
         />
         <View style={{ flex: 1, flexDirection: 'row' }} onLayout={handleContentRowLayout}>
           {/* Keep diff layout full; wide sidebar and diff scroll independently. */}
@@ -168,27 +193,50 @@ export function MobileDiffReviewScreenView({ controller, hostConnection, onBack 
             {/* Each source keeps its own line, so a newer thread failure is never hidden behind older feedback. */}
             {threadCommentActions.error ? (
               <View style={styles.actionError}>
-                <Text style={styles.actionErrorText}>{threadCommentActions.error}</Text>
+                <SourceControlErrorText
+                  error={threadCommentActions.error}
+                  style={styles.actionErrorText}
+                />
               </View>
             ) : null}
-            {controller.actionError ? (
-              <View style={styles.actionError}>
-                <Text style={styles.actionErrorText}>{controller.actionError}</Text>
-              </View>
-            ) : null}
+            <Presence>
+              {controller.stagingError ? (
+                <View style={styles.actionError}>
+                  <SourceControlErrorText
+                    error={controller.stagingError}
+                    lead={controller.stagingErrorLead}
+                    onClose={controller.closeStagingError}
+                    style={styles.actionErrorText}
+                  />
+                </View>
+              ) : null}
+            </Presence>
+            <Presence>
+              {controller.actionError ? (
+                <View style={styles.actionError}>
+                  <SourceControlErrorText
+                    error={controller.actionError}
+                    onClose={controller.closeActionError}
+                    style={styles.actionErrorText}
+                  />
+                </View>
+              ) : null}
+            </Presence>
             {staleReadError ? (
               <View style={styles.actionError}>
-                <Text style={styles.actionErrorText}>{staleReadError}</Text>
+                <SourceControlErrorText error={staleReadError} style={styles.actionErrorText} />
               </View>
             ) : null}
             {partialBranchError ? (
               <View style={styles.actionError}>
-                <Text style={styles.actionErrorText}>{partialBranchError}</Text>
-                <MobileStateButton
-                  inRow
-                  label={t('common.retry', 'Retry')}
-                  onPress={controller.retryAction}
-                />
+                <SourceControlErrorText error={partialBranchError} style={styles.actionErrorText} />
+                {controller.connState === 'connected' ? (
+                  <MobileStateButton
+                    inRow
+                    label={t('common.retry', 'Retry')}
+                    onPress={controller.retryAction}
+                  />
+                ) : null}
               </View>
             ) : null}
             <MobileDiffReviewBody
@@ -203,7 +251,10 @@ export function MobileDiffReviewScreenView({ controller, hostConnection, onBack 
               threadActions={threadActions}
               selectedRange={selectedRange}
               onSelectLines={controller.selectLines}
-              onOpenThread={(id, focusReply) => setOpenThread({ id, focusReply })}
+              onOpenThread={(id, focusReply) => {
+                setOpenThread({ id, focusReply })
+                threadPager.open('thread')
+              }}
               scrollToLine={controller.scrollToLine}
               onScrolledToLine={controller.clearScrollToLine}
               onEditNote={controller.openEditComposer}
@@ -222,7 +273,7 @@ export function MobileDiffReviewScreenView({ controller, hostConnection, onBack 
                 }
                 onClearSelection={() => controller.selectLines(null)}
                 onMarkViewed={() => void controller.markReviewed()}
-                onStageAndOpenNext={() => void controller.stageAndOpenNext()}
+                onStageAndOpenNext={controller.stageAndOpenNext}
                 onMoveFile={controller.moveFile}
               />
             ) : null}
@@ -276,20 +327,19 @@ export function MobileDiffReviewScreenView({ controller, hostConnection, onBack 
           </RightDrawer>
         ) : null}
       </SafeAreaView>
-      {openThread ? (
-        <View style={styles.threadLayer}>
-          <PrThreadScreen
-            thread={shownThread}
-            actions={threadActions}
-            error={threadCommentActions.error}
-            focusReply={openThread.focusReply}
-            now={now}
-            onBack={() => setOpenThread(null)}
-            backLabel={t('components.diffReviewScreen.backToDiff', 'Back to diff')}
-            bottomInset={insets.bottom}
-          />
-        </View>
-      ) : null}
-    </View>
+    </ThreadPages>
   )
+}
+
+/** The diff, with the thread opened from it pushed over it. */
+function ThreadPages({
+  pager,
+  thread,
+  children
+}: {
+  pager: OptionPagerControls<'thread'>
+  thread: ReactNode
+  children: ReactNode
+}) {
+  return <OptionPager fill pager={pager} main={children} page={pager.page && thread} />
 }

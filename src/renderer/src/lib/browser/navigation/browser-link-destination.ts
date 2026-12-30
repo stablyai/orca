@@ -61,7 +61,7 @@ export type BrowserLinkOpenContext = {
   initialNavigationSignal?: AbortSignal
 }
 
-export function createBrowserLinkPageMatcher(
+function createBrowserLinkPageMatcher(
   state: AppState,
   destination: BrowserLinkDestination
 ): (workspace: BrowserWorkspace, page: BrowserPage) => boolean {

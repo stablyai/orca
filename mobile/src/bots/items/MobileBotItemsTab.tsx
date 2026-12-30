@@ -78,6 +78,7 @@ export function MobileBotItemsTab({
   askOpeners,
   client,
   showToast,
+  panelShown,
   listVisible = true
 }: {
   bot: PhoneBot
@@ -104,13 +105,16 @@ export function MobileBotItemsTab({
   askOpeners: PhoneAskOpeners
   client: RpcClient | null
   showToast: (toast: string | ToastContent) => void
+  /** False while another route covers the panel or another tab shows: what is held goes, as its toast
+   *  can't be seen, and nothing opens late. */
+  panelShown: boolean
   /** False while covered by a detail page or hidden route: releases row thumbnails. */
   listVisible?: boolean
 }) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const { read } = items
-  useNeedsYouAnswersOwner(true, showToast)
+  useNeedsYouAnswersOwner(panelShown, showToast)
   const botName = bot.name
   const failed = items.error !== null
   const all = useMemo(() => mergeBotItemsByUid(read?.items ?? [], items.items), [read, items.items])
@@ -119,7 +123,8 @@ export function MobileBotItemsTab({
     () => groupBotItems(shown, staleDays, now, seenEventId),
     [shown, staleDays, now, seenEventId]
   )
-  const needsYou = useNeedsYouUnanswered(groups.needs_you, needsYouItemKey)
+  // With the answered ones whose line still shows.
+  const needsYou = useNeedsYouUnanswered(groups.needs_you, needsYouItemKey, undefined, true)
   const asking = asks.length + needsYou.length > 0
   const filtered = filter.needsYou
   const below = filtered ? null : after
@@ -252,13 +257,12 @@ export function MobileBotItemsTab({
       {/* A kept list while the host is out: its rows are off, and this says why. */}
       <RouteOfflineBanner host={{ name: hostName, client, online }} />
       {online && failed ? <ReadFailed onRetry={items.retry} /> : null}
+      {/* Rows that are off dim themselves; dimming the list too made them unreadable. */}
       <TouchedList
         style={
-          failed || !online
-            ? styles.dimmed
-            : all.length === 0 && !filtered && !asks.length
-              ? styles.fill
-              : undefined
+          online && !failed && all.length === 0 && !filtered && !asks.length
+            ? styles.fill
+            : undefined
         }
       >
         <MovingRows scope={String(filtered)}>

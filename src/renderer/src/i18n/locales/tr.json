@@ -189,6 +189,8 @@
         "restartGaveUp_one": "{{count}} denemeden sonra {{distro}} içindeki Orca sunucusu yeniden başlatılamadı",
         "restartGaveUp_other": "{{count}} denemeden sonra {{distro}} içindeki Orca sunucusu yeniden başlatılamadı",
         "distroStoppedMeanwhile": "{{distro}}, Orca işini bitirmeden durdu. Orca onu yalnızca siz istediğinizde yeniden başlatır.",
+        "removeCommandFailed": "Orca, {{distro}} içindeki sunucusunun durduğunu doğrulayamadı.",
+        "removeCommandUnanswered": "{{distro}}, Orca sunucusunu durdururken zamanında yanıt vermedi.",
         "serviceUnconfirmed": "WSL hizmeti dağıtımın çalışıp çalışmadığını doğrulamadı.",
         "peerCheckFailed": "Orca tarafından WSL ana makinesine bu bilgisayardaki başka bir Orca'nın onu hâlâ kullanıp kullanmadığı sorulamadı: {{detail}}",
         "removalUnrecorded": "Bu kaldırma işleminden sonra nelerin çalışmaya devam ettiği Orca tarafından kaydedilemedi: {{detail}}",
@@ -28773,6 +28775,8 @@
       "count": "Çalışan {{count}} terminal"
     },
     "restartedInputNotSent": "Siz yazarken terminal yeniden başlatıldı, bu nedenle girdilerinizin bir kısmı terminale ulaşmamış olabilir. Yeniden yazmadan önce yeni kabuğu kontrol edin.",
+    "typedTextMayBeLost": "Yazdığınız metnin bir kısmı terminale ulaşmamış olabilir.",
+    "orcaReconnecting": "Yeniden bağlanılıyor…",
     "typingBeforeStartNotSent": "Terminal başlatılırken yazılan bazı tuşlar gönderilmedi.",
     "recentImages": {
       "pasted": "Yapıştırılan görsel",
@@ -35826,7 +35830,7 @@
         "removeTitle": "{{name}}, {{place}} üzerinden kaldırılsın mı?",
         "removeNote": "Kaldırmak {{service}} üzerinden gelen yeni işleri durdurur ve kimlik bilgilerini {{host}} üzerinden temizler. {{service}} içindeki uygulamayı silmez.",
         "removeConfirm": "Kaldır",
-        "howToAsk": "<code>{{name}}</code> adlı bota doğrudan mesaj gönderin veya bir ileti dizisi başlatmak için bir grupta <code>@{{name}}</code> etiketini kullanın. Devam etmek için ileti dizisinde yanıt verin.",
+        "howToAsk": "<code>{{name}}</code> adlı bota doğrudan mesaj gönderin veya bir grupta <code>@{{name}}</code> etiketini kullanın. Devam etmek için mesajlarını yanıtlayın.",
         "appSettings": "{{service}} uygulama ayarları",
         "exportDiagnostics": "Tanılama verilerini dışa aktar",
         "listensLocal": "{{host}} uyanıkken dinler.",
@@ -36081,8 +36085,8 @@
         "failedNext": "Hiçbir şey kaybolmadı. Kaldığı yerden devam etmek için yeniden deneyin. Sorun sürerse bağlantıyı kesip {{name}} kurulumunu yeniden yapın."
       },
       "prepare": {
-        "seen": "İnsanlar onu Teams’te böyle görür.",
-        "check": "Önce adı ve resmi kontrol edin. Sonradan değiştirmek için yine Teams yöneticiniz gerekir."
+        "seen": "Teams’te insanlar bu resmi değil, bu adı görür.",
+        "check": "Önce adı kontrol edin. Sonradan değiştirmek için yine Teams yöneticiniz gerekir."
       },
       "done": {
         "title": "{{name}} artık Teams’te",
@@ -36188,9 +36192,9 @@
       },
       "update": {
         "button": "Teams’te güncelle",
-        "old": "Teams hâlâ {{name}} için eski adı veya resmi gösteriyor.",
+        "old": "Teams hâlâ {{name}} için eski adı gösteriyor.",
         "title": "{{name}} asistanını Teams’te güncelle",
-        "how": "Teams hâlâ eski adı ve resmi gösteriyor. Teams yöneticiniz bunları bu dosyayla günceller.",
+        "how": "Teams hâlâ eski adı gösteriyor. Teams yöneticiniz bunu bu dosyayla günceller.",
         "message": "Lütfen {{name}} asistanını Teams yönetim merkezinde güncelleyin: Uygulamaları yönet altında açın, Dosya yükle’yi seçin ve ekteki dosyayı belirtin.",
         "addAgain": "Güncellemeden sonra {{name}} asistanını her ekipten kaldırıp yeniden ekleyin. Aksi halde yazışmalardaki önceki iletileri göremeyebilir."
       },
