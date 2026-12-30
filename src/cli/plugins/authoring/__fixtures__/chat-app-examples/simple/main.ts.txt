@@ -31,7 +31,7 @@ export default function activate(orca: OrcaWorkerApi) {
         limits: { text: { max: 4000 } },
         async send(post, signal) {
           const answer = await app.post(post.chat, post.text, { quote: post.replyTo, signal })
-          if (answer.status === 'posted') return { kind: 'done', id: answer.id }
+          if (answer.status === 'posted') return { kind: 'done', id: answer.id, sentAt: answer.time }
           if (answer.status === 'too-fast') return { kind: 'later', afterMs: answer.waitMs }
           if (answer.status === 'too-long') return { kind: 'never', why: 'too-long' }
           if (answer.status === 'forbidden') return { kind: 'never', why: 'refused' }

@@ -16055,7 +16055,8 @@
           "uncompared": "Orca no pudo comparar esta versión con la que aprobaste. Revisa a qué puede acceder antes de actualizar.",
           "newInVersion": "Novedades de esta versión:",
           "titleMany": "Revisar {{value0}} actualizaciones",
-          "history": "Ver sus cambios en {{value0}}"
+          "history": "Ver sus cambios en {{value0}}",
+          "chatApp": "No pide nada nuevo. Orca pregunta antes de cada actualización de un plugin que conecta una app de chat."
         },
         "PluginNotOfficialWarning": {
           "unknownPublisher": "su editor",
@@ -16091,7 +16092,8 @@
           "failed": "No se pudo actualizar {{value0}}",
           "morePlugins": "y {{value0}} plugins más",
           "uncompared": "Orca no pudo compararla con la versión que aprobaste.",
-          "held": "{{value0}} cambió después de que lo revisaras, así que espera tu revisión en Ajustes → Plugins."
+          "held": "{{value0}} cambió después de que lo revisaras, así que espera tu revisión en Ajustes → Plugins.",
+          "chatAppTitle": "{{value0}} {{value1}} necesita tu aprobación"
         },
         "PluginInstallTrustDialog": {
           "titleFolder": "Asegúrate de que confías en esta carpeta",
@@ -21246,10 +21248,8 @@
       },
       "agent": {
         "AgentCombobox": {
-          "19522e25ee": "Administrar agentes",
           "986f946354": "Terminal en blanco",
           "579c768bde": "Ningún agente coincide con tu búsqueda.",
-          "48c6a5a9b4": "Buscar agentes...",
           "9c6b59fe58": "Establecer como predeterminado",
           "1b0d6965fa": "Valor predeterminado actual"
         },
@@ -22777,6 +22777,7 @@
         "send": "Enviar",
         "sendShortcutHint": "{{shortcut}} para enviar",
         "alternateSteerHint": "{{shortcut}} para enviar ahora",
+        "escapeAgainToStop": "Pulsa Esc otra vez para detener",
         "alternateInterruptHint": "{{shortcut}} para interrumpir y enviar",
         "previewQueue": "Poner en cola",
         "previewSteer": "Enviar ahora",
@@ -25350,7 +25351,6 @@
       "handOffToAnotherAgent": "Delegar a agente",
       "untitledSession": "Sesión actual",
       "agent": "Agente",
-      "selectAgent": "Selecciona un agente",
       "detectingAgents": "Detectando agentes en el host de este espacio de trabajo…",
       "detectionFailed": "No se pudieron detectar agentes en el host de este espacio de trabajo.",
       "noAgents": "No se detectaron agentes habilitados en este host del espacio de trabajo.",
@@ -25415,6 +25415,15 @@
         "sendShortcutCopy": "Elige {{shortcut}} o {{shiftShortcut}} para añadir líneas nuevas con Intro.",
         "sendShortcutSearchNewLine": "nueva línea",
         "sendShortcutSearchShortcut": "atajo de teclado",
+        "escapeToStopTitle": "Detener con Esc",
+        "escapeToStopCopy": "Cuántas veces hay que pulsar Esc en el cuadro de mensaje para detener el agente. El botón Detener siempre funciona con un solo clic.",
+        "escapeToStopOptionStop": "Pulsar una vez",
+        "escapeToStopOptionConfirm": "Pulsar dos veces",
+        "escapeToStopOptionIgnore": "No hacer nada",
+        "escapeToStopSearchEscape": "escape",
+        "escapeToStopSearchStop": "detener",
+        "escapeToStopSearchTwice": "pulsar dos veces",
+        "escapeToStopSearchNothing": "no hacer nada",
         "followUpBehaviorCopy": "Retiene mensajes e imágenes hasta que termine el turno. Cmd/Ctrl+Intro invierte esto para un mensaje. Con el cuadro vacío, envía ahora el primer mensaje en espera.",
         "inlineVisualsTitle": "Elementos visuales en línea",
         "inlineVisualsCopy": "Permite que los agentes incluyan gráficos, diagramas y maquetas en chats nuevos.",
@@ -26415,10 +26424,6 @@
       "hostUpdateRequired": "Generar títulos de Jira requiere un servidor de Orca más reciente. Actualiza el host de la conexión de Jira e inténtalo de nuevo.",
       "generating": "Generando título. Haz clic para detener.",
       "failed": "No se pudo generar un resumen a partir de la descripción."
-    },
-    "agentCombobox": {
-      "clearSelection": "Borrar selección de agente",
-      "startInTerminal": "Iniciar {{value0}} en una terminal"
     },
     "newWorkspace": {
       "agentOptional": "Agente [Opcional]",
@@ -36554,6 +36559,7 @@
       "removeNote": "Se elimina el inicio de sesión y nadie podrá preguntar allí a {{name}}. El plugin sigue instalado.",
       "removeConfirm": "Quitar",
       "removeFailed": "No se pudo quitar {{app}}.",
+      "unreachable": "No se puede conectar con {{app}} en este momento. Orca lo sigue intentando.",
       "through": "Mediante el plugin {{plugin}}",
       "removeAction": "Quitar {{app}}…",
       "notRunning": "El plugin {{plugin}} no se está ejecutando.",

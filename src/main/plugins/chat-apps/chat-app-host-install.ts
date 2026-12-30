@@ -73,7 +73,7 @@ export function installChatAppHost(options: {
       ])
       const state = new ChatAppStateStore(chatAppStatePath(userDataPath))
       const outbox = new ChatAppOutbox({ ...deps, state })
-      const questions = new ChatAppQuestions({ ...deps, outbox })
+      const questions = new ChatAppQuestions({ ...deps, state, outbox })
       return new ChatAppConnectionKeeper({
         ...deps,
         store: new ChatAppAccountStore(credentialFilePath()),
