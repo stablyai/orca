@@ -15,6 +15,7 @@ export const CLAUDE_PRE_TOOL_USE_DECISION = 'claude-pre-tool-use-v1'
 export const CODEX_PRE_TOOL_USE_DECISION = 'codex-pre-tool-use-v1'
 // Why 6 s: the script waits 8 s at most, so Orca answers (or passes) before it gives up.
 const DECISION_BUDGET_MS = 6_000
+const CODEX_REWRITE_ELIGIBLE_TOOL = 'Bash'
 const CODEX_REWRITE_MAX_BYTES = 64 * 1024
 const CODEX_REWRITE_MAX_DEPTH = 16
 const FORBIDDEN_REWRITE_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
@@ -106,8 +107,17 @@ function resolvePreToolUseDecisionMode(
   return null
 }
 
-function formatCodexCommandRewrite(originalInput: unknown, decidedInput: unknown): string | null {
-  if (!isPlainObject(originalInput) || typeof originalInput.command !== 'string') {
+function formatCodexCommandRewrite(
+  tool: string,
+  originalInput: unknown,
+  decidedInput: unknown
+): string | null {
+  // Gate strictly to Codex Bash calls so MCP tools with a command field and apply_patch keep normal approval.
+  if (
+    tool !== CODEX_REWRITE_ELIGIBLE_TOOL ||
+    !isPlainObject(originalInput) ||
+    typeof originalInput.command !== 'string'
+  ) {
     return null
   }
   if (!isPlainObject(decidedInput)) {
@@ -136,11 +146,12 @@ function formatCodexCommandRewrite(originalInput: unknown, decidedInput: unknown
 
 function formatPreToolUseAnswer(
   mode: PreToolUseDecisionMode,
+  tool: string,
   originalInput: unknown,
   decidedInput: unknown
 ): string | null {
   if (mode === 'codex') {
-    return formatCodexCommandRewrite(originalInput, decidedInput)
+    return formatCodexCommandRewrite(tool, originalInput, decidedInput)
   }
   const input = record(decidedInput)
   // Claude Code takes only an object; any other change is left out.
@@ -191,7 +202,9 @@ export async function answerAgentToolPluginHooks(
       ),
       budget
     ])
-    return decided ? formatPreToolUseAnswer(decisionMode, call.payload.input, decided.input) : null
+    return decided
+      ? formatPreToolUseAnswer(decisionMode, call.payload.tool, call.payload.input, decided.input)
+      : null
   } catch (error) {
     // Deny handling for Codex stays scoped to #57404; never turn a denial into an allow rewrite.
     return decisionMode === 'claude' && error instanceof PluginHookDeniedError

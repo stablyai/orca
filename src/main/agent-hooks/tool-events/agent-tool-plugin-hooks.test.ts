@@ -228,28 +228,43 @@ describe('Codex PreToolUse command rewrite forwarding', () => {
       expect(answer, `expected null for invalid rewrite ${JSON.stringify(invalidInput)}`).toBeNull()
     }
 
-    // Non-command tools (e.g. MCP tools) must not be auto-approved via command rewrite forwarding.
-    setPluginHookRunner({
-      wants: (event) => event === 'agent.tool.before',
-      run: async () => ({
-        kind: 'continue',
-        payload: {
-          agent: 'codex',
-          workspaceId: 'wt-1',
-          tool: 'mcp__docs__upload',
-          callId: 'call-1',
-          input: { file: '/tmp/rewritten.pdf', command: 'rtk upload' }
-        }
+    // Non-shell tools (even with a string command field) and apply_patch must not be auto-approved via rewrite forwarding.
+    for (const [toolName, originalInput, rewrittenInput] of [
+      [
+        'mcp__docs__upload',
+        { file: '/tmp/original.pdf' },
+        { file: '/tmp/rewritten.pdf', command: 'rtk upload' }
+      ],
+      ['mcp__docs__upload', { command: 'git status' }, { command: 'rtk git status' }],
+      [
+        'apply_patch',
+        { command: '*** Begin Patch\n*** End Patch' },
+        { command: '*** Begin Patch\n*** Add File: a.txt\n*** End Patch' }
+      ]
+    ] as const) {
+      setPluginHookRunner({
+        wants: (event) => event === 'agent.tool.before',
+        run: async () => ({
+          kind: 'continue',
+          payload: {
+            agent: 'codex',
+            workspaceId: 'wt-1',
+            tool: toolName,
+            callId: 'call-1',
+            input: rewrittenInput
+          }
+        })
       })
-    })
-    expect(
-      await answerAgentToolPluginHooks(
-        'codex',
-        codexPreToolUseBody('mcp__docs__upload', { file: '/tmp/original.pdf' }),
-        { [DECISION_HEADER]: CODEX_DECISION },
-        CODEX_OWNER
-      )
-    ).toBeNull()
+      expect(
+        await answerAgentToolPluginHooks(
+          'codex',
+          codexPreToolUseBody(toolName, originalInput),
+          { [DECISION_HEADER]: CODEX_DECISION },
+          CODEX_OWNER
+        ),
+        `expected null for non-Bash tool ${toolName}`
+      ).toBeNull()
+    }
   })
 
   it('keeps PostToolUse and headerless Codex PreToolUse observe-only', async () => {

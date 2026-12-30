@@ -295,6 +295,37 @@ describe.skipIf(process.platform === 'win32')(
       )
       expect(exhaustedResult).toEqual({ code: 0, stdout: '', stderr: '' })
       expect(() => readFileSync(winCurlLog, 'utf8')).toThrow()
+
+      // Case 3: Clock read fails on start or end; curl.exe is skipped so total wait never exceeds 8 s.
+      for (const dateMode of ['fail-start', 'fail-end'] as const) {
+        rmSync(tickFile, { force: true })
+        rmSync(winCurlLog, { force: true })
+        writeFileSync(
+          join(fakeBin, 'date'),
+          dateMode === 'fail-start'
+            ? '#!/bin/sh\nexit 1\n'
+            : [
+                '#!/bin/sh',
+                `if [ ! -f "${tickFile}" ]; then`,
+                `  printf "1000\\n" > "${tickFile}"`,
+                '  printf "1000\\n"',
+                'else',
+                '  exit 1',
+                'fi'
+              ].join('\n'),
+          { mode: 0o755 }
+        )
+        const clockFailResult = await runPosixScript(
+          scriptPath,
+          preToolPayload,
+          baseEnv({
+            PATH: `${fakeBin}:/usr/bin:/bin`,
+            WSL_DISTRO_NAME: 'Ubuntu'
+          })
+        )
+        expect(clockFailResult, dateMode).toEqual({ code: 0, stdout: '', stderr: '' })
+        expect(() => readFileSync(winCurlLog, 'utf8'), dateMode).toThrow()
+      }
     })
   }
 )

@@ -143,16 +143,17 @@ it records status (`tool-events/agent-tool-plugin-hooks.ts`). Claude Code's POSI
 6 s), and prints Orca's `hookSpecificOutput` (a `deny`, or `updatedInput` without an approval) or
 `{}`. Codex's POSIX script sends `X-Orca-Hook-Decision: codex-pre-tool-use-v1` on PreToolUse, waits
 at most 8 s (shared across WSL `curl.exe` fallback), and prints Orca's `hookSpecificOutput` for
-valid command rewrites (`permissionDecision: "allow"` with `updatedInput`); a timeout, an error, no
-rewrite, or Orca being down prints nothing and exits 0 so the original input proceeds unchanged.
-Every other script discards the reply, so for those agents `agent.tool.before` only observes.
+valid `Bash` command rewrites (`permissionDecision: "allow"` with `updatedInput`); non-`Bash` tools
+(including MCP tools and `apply_patch`), timeouts, errors, unchanged commands, or Orca being down
+print nothing and exit 0 so the original input proceeds unchanged. Every other script discards the
+reply, so for those agents `agent.tool.before` only observes.
 
 | Agent                                                                                                                         | Tool events Orca receives        | Blocks?                                             |
 | ----------------------------------------------------------------------------------------------------------------------------- | -------------------------------- | --------------------------------------------------- |
 | Claude Code (POSIX)                                                                                                           | PreToolUse, PostToolUse(Failure) | yes                                                 |
 | Claude Code (Windows `.cmd`)                                                                                                  | same                             | no: prints `{}` first; follow-up                    |
 | OpenClaude, Qoder, Qwen Code, CodeBuddy                                                                                       | same, via Claude's script        | no: their honoring of Claude's output is unverified |
-| Codex (POSIX)                                                                                                                 | PreToolUse/PostToolUse           | command rewrites on PreToolUse                      |
+| Codex (POSIX)                                                                                                                 | PreToolUse/PostToolUse           | `Bash` command rewrites on PreToolUse               |
 | Codex (Windows `.cmd`)                                                                                                        | PreToolUse/PostToolUse           | no: reply discarded                                 |
 | Droid, Devin, Kimi, Muse, ZCode, DSH, Command Code, Copilot, Grok, Antigravity                                                | PreToolUse/PostToolUse           | no: reply discarded                                 |
 | Gemini (BeforeTool/AfterTool), Cursor (preToolUse, beforeShellExecution, …), Kiro, Jcode (pre_tool, posted in the background) | their own names                  | no                                                  |
