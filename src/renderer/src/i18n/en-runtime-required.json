@@ -2015,6 +2015,16 @@
       "stale": {
         "confirm_one": "Cancel {{count}} stale item?",
         "confirm_other": "Cancel {{count}} stale items?"
+      },
+      "wait": {
+        "checkedBack": "Checked back once · No active watch",
+        "considerPlanned": "Consider Planned",
+        "noActiveWatch": "No active watch",
+        "noteOnly": "Note only · One check-back after 3 days",
+        "structured": "Doing: {{role}} · Waiting on: {{on}} · Needs you: no",
+        "usageLimit": "Auto-continues when the usage limit resets",
+        "watching": "Watching {{refs}}",
+        "watchingPrs": "Watching PRs {{refs}}"
       }
     },
     "new": {
@@ -3125,7 +3135,6 @@
       "visualImageNotAnImage": "Not an image file",
       "visualImageNotFound": "Image not found",
       "visualImageTooLarge": "Image too large",
-      "visualImageUnavailable": "Image unavailable",
       "workerDock": {
         "backgroundCommandCount_one": "{{count}} background command",
         "backgroundCommandCount_other": "{{count}} background commands",

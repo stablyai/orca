@@ -12,6 +12,11 @@ import {
 } from '../../../../../../shared/bots/items/bot-item-actor-name'
 import { BotAvatarTile } from '../../avatars/BotAvatar'
 import { BotItemActivityCard, BotItemActorAvatar } from './BotItemActivityCard'
+import {
+  botItemWaitConsiderPlanned,
+  botItemWaitStructuredLine,
+  botItemWaitWakeLine
+} from '#shared/bots/items/bot-item-wait-wake'
 import { BotItemMarkdown } from '../BotItemMarkdown'
 import { BotItemStatusIcon } from '../status/BotItemStatusIcon'
 
@@ -35,6 +40,9 @@ export function BotItemWaitCard({
     (orcaProfileAuthStatus) => orcaProfileAuthStatus?.cloud?.userId
   )
   const title = t('bots.items.activity.waitingOn', 'Waiting on')
+  const structured = botItemWaitStructuredLine(item.wait, t)
+  const wake = botItemWaitWakeLine(item, t)
+  const planned = botItemWaitConsiderPlanned(item, t)
   const attributed = event && showsBotItemSenderHeader(event.actor) ? event : undefined
   const name = attributed ? botItemActorName(attributed, item, t, bot, viewerAccountId) : title
   return (
@@ -62,6 +70,30 @@ export function BotItemWaitCard({
         </div>
       ) : null}
       <BotItemMarkdown text={text} className="min-w-0 [overflow-wrap:anywhere]" />
+      {structured ? (
+        <p
+          className="mt-1 min-w-0 text-[11px] leading-[15px] text-muted-foreground"
+          data-bot-item-wait-structured=""
+        >
+          {structured}
+        </p>
+      ) : null}
+      {wake ? (
+        <p
+          className="mt-0.5 min-w-0 text-[11px] leading-[15px] text-muted-foreground"
+          data-bot-item-wait-wake=""
+        >
+          {wake}
+        </p>
+      ) : null}
+      {planned ? (
+        <p
+          className="mt-0.5 min-w-0 text-[11px] leading-[15px] text-muted-foreground/80"
+          data-bot-item-consider-planned=""
+        >
+          {planned}
+        </p>
+      ) : null}
     </BotItemActivityCard>
   )
 }

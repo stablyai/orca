@@ -211,3 +211,70 @@ describe('Waiting items', () => {
     expect(writeCalls).toBe(1)
   })
 })
+
+describe('Structured waiting fields', () => {
+  const stores: BotItemsStore[] = []
+  afterEach(() => stores.splice(0).forEach((store) => store.dispose()))
+  function open(): BotItemsStore {
+    const store = BotItemsStore.open(':memory:')
+    stores.push(store)
+    return store
+  }
+  const BOT: BotItemBotActor = { kind: 'bot', botId: 'bot', chatId: 'home' }
+  function addWorking(store: BotItemsStore): string {
+    return store.add(
+      {
+        ownerBotId: BOT.botId,
+        chatId: BOT.chatId,
+        source: { kind: 'home', title: null },
+        title: 'Ship it',
+        status: 'working',
+        links: []
+      },
+      BOT
+    ).uid
+  }
+
+  it('stores waitingOn and waitingRole on the wait event and updates when only they change', () => {
+    const store = open()
+    const uid = addWorking(store)
+    expect(() => store.set(uid, { waitingRole: 'architect' }, BOT)).toThrow(
+      /go with --status waiting/
+    )
+    store.set(
+      uid,
+      {
+        status: 'waiting',
+        note: 'Release is unscheduled',
+        waitingOn: { type: 'external', ref: 'release' },
+        waitingRole: 'architect'
+      },
+      BOT
+    )
+    expect(
+      store.events(uid, 0, 20).findLast((event) => event.kind === 'status')?.data
+    ).toMatchObject({
+      to: 'waiting',
+      note: 'Release is unscheduled',
+      waitingOn: { type: 'external', ref: 'release' },
+      waitingRole: 'architect'
+    })
+
+    store.set(
+      uid,
+      {
+        status: 'waiting',
+        note: 'Release is unscheduled',
+        waitingOn: { type: 'worker', ref: 'ctx_release' },
+        waitingRole: 'release-runner'
+      },
+      BOT
+    )
+    expect(
+      store.events(uid, 0, 20).findLast((event) => event.kind === 'status')?.data
+    ).toMatchObject({
+      waitingOn: { type: 'worker', ref: 'ctx_release' },
+      waitingRole: 'release-runner'
+    })
+  })
+})

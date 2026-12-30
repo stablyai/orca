@@ -4,7 +4,8 @@ import type SyncDatabase from '../../sqlite/sync-database'
 import {
   isOpenBotItemStatus,
   type BotItemActor,
-  type BotItemStatus
+  type BotItemStatus,
+  type BotItemWaitOn
 } from '../../../shared/bots/items/bot-items'
 import { assertBotItemLinkRoom, linkWords, type BotItemLinkInput } from './bot-items-input'
 import type { BotItemRecord } from './bot-items-schema'
@@ -47,16 +48,25 @@ export class BotItemSteps {
       )
   }
 
-  /** A move to Waiting and its status event, whose note says what it waits on. */
+  /** A move to Waiting and its status event, whose note says what it waits on; `on`/`role` name it
+   *  structurally for the panel. */
   moveToWait(
     item: BotItemRecord,
     note: string,
     actor: BotItemActor,
     mail: boolean,
-    now: number
+    now: number,
+    on?: BotItemWaitOn,
+    role?: string
   ): number {
     this.writeStatus(item.uid, 'waiting', null, actor, now)
-    const data = { from: item.status, to: 'waiting', note }
+    const data = {
+      from: item.status,
+      to: 'waiting',
+      note,
+      ...(on ? { waitingOn: on } : {}),
+      ...(role ? { waitingRole: role } : {})
+    }
     const eventId = this.transactions.appendEvent(item.uid, 'status', actor, data, mail, now)
     this.db.prepare('UPDATE items SET wait_event = ? WHERE uid = ?').run(eventId, item.uid)
     return eventId

@@ -90,7 +90,7 @@ const ITEM_FIELD_RULES: Record<keyof BotItem, ItemFieldEqual> = {
   waitingAsk: skipped,
   commentMail: skipped,
   closeNote: (a, b) => a.closeNote === b.closeNote,
-  wait: (a, b) => a.wait?.text === b.wait?.text && a.wait?.at === b.wait?.at,
+  wait: (a, b) => structuralValuesEqual(a.wait, b.wait),
   links: (a, b, now) =>
     a.status !== 'waiting' && b.status !== 'waiting'
       ? true

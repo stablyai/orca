@@ -3,7 +3,8 @@ import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import {
   BOT_ITEM_COMMENT_FILE_MAX_COUNT,
   BOT_ITEM_LIMITS,
-  BOT_ITEM_STATUSES
+  BOT_ITEM_STATUSES,
+  BOT_ITEM_WAIT_ON_TYPES
 } from '../bots/items/bot-items'
 import { BOT_ITEM_ACTIVITY_MARKS_PER_CALL } from '../bots/items/bot-item-activity-marks'
 import { BotItemAskSchema } from '../bots/items/bot-item-ask'
@@ -59,6 +60,9 @@ export const BotItemsSet = lazyZodSchema(() =>
     doneMeans: OptionalPlainString,
     status: z.enum(BOT_ITEM_STATUSES).optional(),
     note: OptionalString,
+    /** With `--status waiting`: what the wait is on, and the role doing the work. */
+    waitingOn: z.object({ type: z.enum(BOT_ITEM_WAIT_ON_TYPES), ref: OptionalString }).optional(),
+    waitingRole: OptionalString,
     /** With `--status canceled`, or `--status done --force`. */
     reason: OptionalString,
     force: OptionalBoolean,

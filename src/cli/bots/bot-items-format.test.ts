@@ -24,3 +24,22 @@ it.each(BOT_QUESTIONS)('takes every status a bot is told to set: %s', (questions
   expect(words.length).toBeGreaterThan(0)
   expect(words.filter((word) => botItemStatusFromCli(word) === null)).toEqual([])
 })
+
+it('shows the wake source and Consider Planned in show output', () => {
+  const item = makeTestBotItem(1, {
+    status: 'waiting',
+    wait: {
+      text: 'Next release',
+      at: 100,
+      wake: {
+        watches: [],
+        automations: [],
+        checkBack: { dueAt: 1_000 },
+        considerPlanned: true
+      }
+    }
+  })
+  const shown = formatBotItemShow({ item, events: [], openAsk: null })
+  expect(shown).toContain('Note only · One check-back after 3 days')
+  expect(shown).toContain('Consider Planned')
+})
