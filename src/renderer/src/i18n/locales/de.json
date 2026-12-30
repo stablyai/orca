@@ -1118,6 +1118,7 @@
         "needJson": "Für Cookies aus {{browser}} ist eine JSON-Datei nötig.",
         "another": "Andere Datei wählen",
         "add": "Exportierte Datei hinzufügen",
+        "cookiesExpired": "Diese Cookies sind abgelaufen. Exportiere eine neue Datei und versuche es erneut.",
         "expired": "Wähle die exportierte Datei erneut aus, um fortzufahren."
       },
       "historyShared": "Wird von allen deinen Browserprofilen in Orca genutzt",
@@ -30121,6 +30122,7 @@
       "counts": "Projekte: {{projects}} · Arbeitsbereiche: {{workspaces}} · Terminals: {{terminals}} · Chats: {{chats}}",
       "whatHappens": "Die Dateien bleiben an ihrem bisherigen Speicherort. Terminals starten im selben Ordner neu; ihre Ausgabe, der Shell-Verlauf und die Gespräche mit Agenten bleiben erhalten.",
       "whyHost": "Die Arbeit läuft dann in Linux, direkt bei deinen Dateien, sodass Terminals, Git und Dateiänderungen schneller und zuverlässiger sind. Deine Projekte ändern sich nicht.",
+      "staysUsable": "Du kannst diese Projekte in der Zwischenzeit weiter von Windows aus nutzen.",
       "projects": "Projekte in {{distro}}",
       "folderBadge": "Ordner",
       "notMoving": "Wird nicht verschoben",

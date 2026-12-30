@@ -32,6 +32,7 @@ import { WorkerTerminalReleaseSingleFlight } from './worker-terminal-release-sin
 import { releaseUnknownRecovery } from './worker-release-unknown-recovery'
 import { yieldAutoReleaseToWorkingAgent } from '../../../../../orchestration/terminal-authority/release/worker-terminal-auto-release-working-yield'
 import { closeWorkerBoundTerminals } from './worker-bound-terminal-close'
+import { archiveFinishedCodexWorker } from '../codex-worker-thread'
 
 export type WorkerReleaseReceipt = {
   dispatchId: string
@@ -73,6 +74,7 @@ export function completeWorkerTerminalRelease(
         )
       }
       if (receipt.state === 'released' && !args.keepBound) {
+        archiveFinishedCodexWorker(args.db, args.resource)
         await closeWorkerBoundTerminals(args.runtime, args.db, args.resource.origin_dispatch_id)
       }
       return receipt

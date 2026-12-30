@@ -220,10 +220,12 @@ function installMainProbe({ app, ipcMain, webContents }) {
       let backendCpuPct = 0
       let backendExitedMidWindow = state.backendExitedDuringWindow
       const seenBaselinePids = new Set()
+      let backendProcesses = 0
       for (const metric of app.getAppMetrics()) {
         if (!isBackendMetric(metric)) {
           continue
         }
+        backendProcesses += 1
         const before = state.backendBaseline.get(metric.pid)
         const after = readLinuxProcCpu(metric.pid)
         const creationTime = typeof metric.creationTime === 'number' ? metric.creationTime : null
@@ -277,6 +279,7 @@ function installMainProbe({ app, ipcMain, webContents }) {
         heapUsedMb: Math.round(process.memoryUsage().heapUsed / 1048576),
         mainCpuPct,
         backendCpuPct,
+        backendProcesses,
         backendExitedMidWindow,
         mainBackendCpuPct: backendExitedMidWindow ? Number.NaN : mainCpuPct + backendCpuPct
       }

@@ -2279,6 +2279,7 @@
         "needJson": "Os cookies do {{browser}} exigem um arquivo JSON.",
         "another": "Escolher outro arquivo",
         "add": "Adicionar arquivo exportado",
+        "cookiesExpired": "Estes cookies expiraram. Exporte um novo arquivo e tente novamente.",
         "expired": "Escolha novamente o arquivo exportado para continuar."
       },
       "historyShared": "Compartilhado por todos os seus perfis do navegador do Orca",
@@ -31520,6 +31521,7 @@
       "counts": "Projetos: {{projects}} · Espaços de trabalho: {{workspaces}} · Terminais: {{terminals}} · Chats: {{chats}}",
       "whatHappens": "Seus arquivos permanecem onde estão. Os terminais reiniciam na mesma pasta; a saída, o histórico do shell e as conversas com agentes são mantidos.",
       "whyHost": "O trabalho passa a rodar dentro do Linux, ao lado dos seus arquivos, então terminais, Git e alterações de arquivos ficam mais rápidos e confiáveis. Seus projetos não mudam.",
+      "staysUsable": "Enquanto isso, você pode continuar usando estes projetos pelo Windows.",
       "projects": "Projetos em {{distro}}",
       "folderBadge": "Pasta",
       "notMoving": "Não será movido",
