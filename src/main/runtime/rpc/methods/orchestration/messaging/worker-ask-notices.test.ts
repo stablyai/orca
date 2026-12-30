@@ -2,6 +2,8 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
+import { getQuestionTaker } from '../../../../orchestration/db/messages/mail-taker'
+import { MAILBOX_POINTER_ENTER_ATTEMPTED } from '../../../../orchestration/db/messages/mailbox-pointer-enter-state'
 import { createRootDispatch } from '../../../../orchestration/db/root-dispatch-test-fixture'
 import { retireCoordinatorChatRuns } from '../../../../orchestration/db/runs/retired-coordinator-runs'
 import { handOverCoordinatorChatRuns } from '../../../../orchestration/db/runs/run-coordinator-handover'
@@ -146,6 +148,54 @@ function askWorkerQuestion(db: OrchestrationDb, runId: string): string {
   return message.id
 }
 
+function watchTerminalQuestions(db: OrchestrationDb, paneKey: string) {
+  const { reconciler, stop } = startRestingQuestionReconciler(db, async () => () => 'held', {
+    terminal: () => ({
+      ptyId: 'pty_coord',
+      paneKeys: [paneKey],
+      working: true,
+      takesInput: true,
+      asking: false,
+      awaitsPerson: false
+    })
+  })
+  onTestFinished(stop)
+  return reconciler
+}
+
+it('keeps a terminal pointer from triggering a reminder before the worker question is read', async () => {
+  vi.stubEnv('ORCA_QUESTION_REMINDER_MINUTES', '10')
+  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+  const harness = createOrchestrationRpcHarness()
+  const { db, activeRunId: runId = '' } = harness.setup()
+  onTestFinished(() => harness.cleanup())
+  const reconciler = watchTerminalQuestions(db, harness.coordinatorPaneKey)
+  const id = askWorkerQuestion(db, runId)
+  const unread = () => db.runDeliveries.getUnreadRunMailbox(runId)
+  const taker = { kind: 'terminal', handle: 'term_coord' } as const
+  const target = { ptyId: 'pty_coord', processIncarnation: 'coord' }
+  const pointers = db.mailboxPointers
+  pointers.stageMailboxPointerEnter([id], target)
+  pointers.markMailboxPointerWriteAttempted([id], target)
+  pointers.markMailboxPointerEnterAttempted([id], target)
+  pointers.settleMailboxPointerEnter([id], target, [MAILBOX_POINTER_ENTER_ATTEMPTED], {
+    taker,
+    inTurn: true
+  })
+  expect(getQuestionTaker(db, id)).toBe('terminal:term_coord')
+  await vi.advanceTimersByTimeAsync(900_000)
+  await reconciler.settled()
+  expect(unread()).toMatchObject([{ id }])
+
+  db.inbox.markAsRead([id], taker)
+  await vi.advanceTimersByTimeAsync(599_999)
+  await reconciler.settled()
+  expect(unread()).toEqual([])
+  await vi.advanceTimersByTimeAsync(1)
+  await reconciler.settled()
+  expect(unread()).toMatchObject([{ thread_id: id }])
+})
+
 it('recovers an overdue ask once across restart and withdraws its unread reminder on answer', async () => {
   vi.stubEnv('ORCA_QUESTION_REMINDER_MINUTES', '10')
   vi.useFakeTimers({ toFake: ['Date'] })
@@ -161,17 +211,7 @@ it('recovers an overdue ask once across restart and withdraws its unread reminde
   db.inbox.markAsRead([id], taker)
   vi.setSystemTime(Date.now() + 600_000)
   const reopened = harness.reopenDatabase()
-  const { reconciler, stop } = startRestingQuestionReconciler(reopened, async () => () => 'held', {
-    terminal: () => ({
-      ptyId: 'pty_coord',
-      paneKeys: [harness.coordinatorPaneKey],
-      working: true,
-      takesInput: true,
-      asking: false,
-      awaitsPerson: false
-    })
-  })
-  onTestFinished(stop)
+  const reconciler = watchTerminalQuestions(reopened, harness.coordinatorPaneKey)
   await reconciler.settled()
   const unread = () => reopened.runDeliveries.getUnreadRunMailbox(runId)
   expect(unread()).toMatchObject([{ thread_id: id }])

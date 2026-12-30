@@ -55,8 +55,8 @@ function questionTriggers(table: string, ended: string): string {
     AFTER UPDATE OF taken_by ON main.${table}
     WHEN OLD.taken_by IS NULL AND NEW.awaiting = 1
     BEGIN
-      INSERT OR IGNORE INTO question_reminders(message_id, run_id, dispatch_id, generation, taker, due_at)
-      SELECT NEW.message_id, r.id, NEW.dispatch_id, r.consumer_generation, NEW.taken_by, orca_reminder_due()
+      INSERT OR IGNORE INTO question_reminders(message_id, run_id, dispatch_id, generation, taker)
+      SELECT NEW.message_id, r.id, NEW.dispatch_id, r.consumer_generation, NEW.taken_by
       FROM runs r JOIN messages m ON m.run_id = r.id
       WHERE r.id = NEW.run_id AND m.id = NEW.message_id AND m.to_handle = 'run:' || r.id
         AND NEW.taken_by IN ${COORDINATOR} AND NEW.taken_by NOT LIKE 'terminal:peer:%'
@@ -74,6 +74,14 @@ function questionTriggers(table: string, ended: string): string {
 const ENABLED_TRIGGERS = `
   ${questionTriggers('question_threads', "NEW.status <> 'pending' OR NEW.told IS NOT NULL")}
   ${questionTriggers('remote_owned_questions', 'NEW.ended IS NOT NULL')}
+  -- A terminal pointer takes ownership while the question is still unread.
+  CREATE TEMP TRIGGER IF NOT EXISTS reminder_question_read
+  AFTER UPDATE OF read ON main.messages
+  WHEN OLD.read = 0 AND NEW.read = 1 AND NEW.type = 'question'
+  BEGIN
+    UPDATE question_reminders SET due_at = orca_reminder_due()
+    WHERE message_id = NEW.id AND sent = 0;
+  END;
   -- Arm the next deadline in the consuming read, before its mailbox edge can run.
   CREATE TEMP TRIGGER IF NOT EXISTS reminder_read
   AFTER UPDATE OF read ON main.messages
@@ -137,5 +145,5 @@ export const CLAIM_QUESTION_REMINDER = `
   UPDATE question_reminders AS s
   SET sent = sent + 1, notice_id = ?, due_at = NULL
   WHERE message_id = ? AND taker = ? AND generation = ? AND sent + 1 = ? AND due_at <= ?
-    AND NOT EXISTS (SELECT 1 FROM messages WHERE id = s.notice_id AND read = 0)
+    AND NOT EXISTS (SELECT 1 FROM messages WHERE id IN (s.message_id, s.notice_id) AND read = 0)
     AND ${CURRENT}`
