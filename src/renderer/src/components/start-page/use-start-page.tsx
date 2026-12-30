@@ -113,7 +113,8 @@ function useStartPageInputs({
   const hasName = cardProps.name.trim() !== '' || cardProps.smartNameSelection !== null
   // Clearing the name keeps its row, which still has the cursor.
   const [nameOpen, setNameOpen] = useState(hasName)
-  if (hasName && !nameOpen) {
+  // A name typed in the options waits for them to close: its row would move them mid-word.
+  if (hasName && !nameOpen && !cardProps.advancedOpen) {
     setNameOpen(true)
   }
   const project = cardProps.projectOptions.find(({ id }) => id === cardProps.selectedProjectId)
@@ -363,6 +364,12 @@ export function useStartPage(args: StartPageArgs) {
       cardProps.onClearSmartNameSelection()
     }
   }
+  const taskHostId =
+    contacts.picked?.hostId ??
+    (noProject.active ? noProject.hostId : cardProps.selectedRepoExecutionHostId)
+  const startsVm = !noProject.active && Boolean(cardProps.selectedEphemeralVmRecipeId)
+  // A group's folder can run in WSL, which only its members tell.
+  const startsGroup = !noProject.selected && Boolean(projectGroupId)
   const composerProps: StartPageComposerProps | undefined = taskBox
     ? {
         quickOpen: quickOpenProps(args, contacts.picked !== null, placement.openQuickTab),
@@ -387,17 +394,14 @@ export function useStartPage(args: StartPageArgs) {
           box,
           hasTask,
           worktreeId: contacts.picked ? contacts.homeKey : sourceWorktreeId,
-          hostId: contacts.picked
-            ? contacts.picked.hostId
-            : noProject.active
-              ? noProject.hostId
-              : cardProps.selectedRepoExecutionHostId,
+          skillHostId: (startsVm || startsGroup) && !contacts.picked ? undefined : taskHostId,
+          skillRepoId: contacts.picked ? undefined : placement.sourceRepoId,
+          hostId: taskHostId,
           holdsFiles: contacts.picked
             ? contacts.holdsFiles
             : noProject.active
               ? noProject.hostId === LOCAL_EXECUTION_HOST_ID
-              : (cardProps.selectedRepoExecutionHostId ?? LOCAL_EXECUTION_HOST_ID) ===
-                  LOCAL_EXECUTION_HOST_ID && !cardProps.selectedEphemeralVmRecipeId,
+              : !startsVm && (taskHostId ?? LOCAL_EXECUTION_HOST_ID) === LOCAL_EXECUTION_HOST_ID,
           onUploadingChange: setUploading,
           onUploadFailed
         },
