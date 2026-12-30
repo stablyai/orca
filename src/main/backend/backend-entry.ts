@@ -76,7 +76,7 @@ const documents = new BackendDocumentPeers(
           method === BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD) &&
         process.parentPort
       ) {
-        return runtimeHost.invokeControl(method, params, signal)
+        return runtimeHost.invokeControl(method, params, signal, binding)
       }
       return runtimeHost.invokeDocument(binding, method, params, signal)
     }

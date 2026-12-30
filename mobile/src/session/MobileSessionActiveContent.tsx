@@ -93,7 +93,7 @@ export function MobileSessionActiveContent(props: {
     handleDictationPressIn,
     handleDictationPressOut
   } = controller.dictationControls
-  const { releaseTerminalDocument } = controller.subscriptions
+  const { releaseTerminalDocument, terminalResume } = controller.subscriptions
   const { notifyTerminalCellBoxChange } = controller.keyboardState
   const { handleFileTap, handleNativeChatFileTap } = controller.fileActions
   const { handleTerminalInput, handleTerminalQueryReply } = controller.terminalInput
@@ -226,6 +226,9 @@ export function MobileSessionActiveContent(props: {
           key={activeBrowserTab.browserPageId ?? activeBrowserTab.id}
           // Starting the stream early can exhaust the guest registration timeout before create returns.
           client={openingPage && activeBrowserTab.browserPageId === openingPage ? null : client}
+          connState={controller.connection.connState}
+          presentedConnState={presentedConnState}
+          hostName={executionHost === undefined ? hostTitle : null}
           worktreeId={worktreeId}
           tab={activeBrowserTab}
           screencastSupported={browserScreencastSupported}
@@ -320,6 +323,9 @@ export function MobileSessionActiveContent(props: {
               onTerminalTap={handleTerminalTap}
               onFileTap={handleFileTap}
               onOpenUrl={terminalLinks.handleTerminalOpenUrl}
+              terminalResume={terminalResume}
+              connected={controller.connection.connState === 'connected'}
+              onRetry={controller.terminalSubscriber.retryTerminal}
             />
           )}
         </MountedTerminalPanes>
