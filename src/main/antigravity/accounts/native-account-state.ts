@@ -225,14 +225,14 @@ export async function removeAntigravityVaultAccount(
   store: AntigravityAccountStore,
   id: string,
   parseCredential = parseAntigravityNativeCredential,
-  removeProfile?: () => Promise<void>
+  removeProfile?: (accounts: AntigravityAccountVault['accounts']) => Promise<void>
 ): Promise<AntigravityAccountVault> {
   const latest = await store.read()
   const removed = latest.accounts.find((entry) => entry.id === id)
   if (removed) {
     rememberRemovedLogin(latest, parseCredential(removed.credentials))
     if (removeProfile) {
-      await removeProfile()
+      await removeProfile(latest.accounts)
     }
   } else if (removeProfile) {
     throw new Error('Antigravity account was not found.')

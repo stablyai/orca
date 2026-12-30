@@ -136,9 +136,13 @@ export async function removePrivateAccount(
   const { antigravityProfileDir, withAntigravityProfileLock } =
     await import('../profiles/antigravity-profile-paths')
   const { removeProfileCredentials } = await import('../profiles/antigravity-profile-credential')
-  return withAntigravityProfileLock(antigravityProfileDir(userData, id), () =>
-    removeAntigravityVaultAccount(store, id, undefined, () =>
-      removeProfileCredentials(userData, id)
-    )
+  const { removeAccountChatLogins } = await import('../sessions/removed-account-chat-logins')
+  let accounts: AntigravityAccountVault['accounts'] = []
+  const vault = await withAntigravityProfileLock(antigravityProfileDir(userData, id), () =>
+    removeAntigravityVaultAccount(store, id, undefined, (before) => {
+      accounts = before
+      return removeProfileCredentials(userData, id)
+    })
   )
+  return { vault, removeCopies: () => removeAccountChatLogins(userData, id, accounts) }
 }
