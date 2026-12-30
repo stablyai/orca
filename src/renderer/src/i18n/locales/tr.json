@@ -1074,6 +1074,18 @@
         "profilesIn_one": "{{browser}} içinde {{count}} profil"
       },
       "files": {
+        "failed": "Dosya içe aktarılamadı. Biçimi kontrol edip tekrar deneyin.",
+        "invalid": "{{file}} dosyasında parola veya çerez yok.",
+        "large": "Bu dışa aktarma dosyası çok büyük. Daha küçük bir dosya seçin.",
+        "unavailable": "Bu dosya bu bilgisayarda içe aktarılamıyor.",
+        "detail": "CSV olarak parolalar veya JSON olarak çerezler",
+        "passwords": "CSV olarak parolalar",
+        "cookies": "JSON olarak çerezler",
+        "label": "Dışa aktarılan dosya",
+        "deleteCsv": "{{file}} dosyasını şimdi silin. Dosyayı açan herkes parolalarınızı okuyabilir.",
+        "warnCsv": "{{file}} dosyasını açan herkes parolalarınızı okuyabilir. İçe aktardıktan sonra dosyayı silin.",
+        "deleteJson": "{{file}} dosyasını şimdi silin. Dosyayı açan herkes oturum açma bilgilerinizi okuyabilir.",
+        "warnJson": "{{file}} dosyasını açan herkes oturum açma bilgilerinizi okuyabilir. İçe aktardıktan sonra dosyayı silin.",
         "have": "Dışa aktardığınız bir dosya var mı?",
         "expired": "Devam etmek için dışa aktarılan dosyayı yeniden seçin."
       },
@@ -1094,6 +1106,7 @@
       "whichProfile": "Hangi {{name}} profili?",
       "profileMatch": "adresini istediğiniz profilde açın. {{field}}, {{folders}} ile biter.",
       "back": "Geri",
+      "failed": "Bu veriler içe aktarılamadı. Yeniden deneyin.",
       "profilesCount_other": "{{count}} profil",
       "profilesCount_one": "{{count}} profil"
     },
@@ -15533,6 +15546,7 @@
           "reconsent": "Onayınızdan bu yana değişti",
           "instructionalWarning": "Komutları sizin adınıza veya ajanlarınız adına işlem yapabilir",
           "mcpServersWarning": "Ajanlarınıza kendi MCP sunucularını verir; bu sunucular program başlatabilir ve ajanlar adına işlem yapabilir",
+          "chatAppWarning": "Sohbet uygulamanızda siz olarak okuyup yazabilir ve botlarınıza sizin adınıza talimat ve onay verebilir",
           "declarativeWarning": "Yalnızca içerik sağlar. Hiçbir kod çalıştırılmaz.",
           "enable": "Eklentiyi etkinleştir",
           "capability": {
@@ -16894,6 +16908,7 @@
           "panel": "Kenar çubuğu paneli",
           "recipe": "Makine tarifi",
           "mcpServer": "MCP sunucusu",
+          "chatApp": "Sohbet uygulaması",
           "logs": "Günlükler",
           "copyLogs": "Kopyala",
           "noAccessReach": "Kendi dosyaları dışında hiçbir şey"

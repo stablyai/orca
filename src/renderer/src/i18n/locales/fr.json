@@ -647,6 +647,18 @@
         "profilesIn_many": "{{count}} profils dans {{browser}}"
       },
       "files": {
+        "failed": "Impossible d’importer ce fichier. Vérifiez le format et réessayez.",
+        "invalid": "{{file}} ne contient ni mot de passe ni cookie.",
+        "large": "Cet export est trop volumineux. Choisissez un fichier plus petit.",
+        "unavailable": "Impossible d’importer ce fichier sur cet ordinateur.",
+        "detail": "Mots de passe en CSV ou cookies en JSON",
+        "passwords": "Mots de passe en CSV",
+        "cookies": "Cookies en JSON",
+        "label": "Fichier exporté",
+        "deleteCsv": "Supprimez {{file}} maintenant. Toute personne qui l’ouvre peut lire vos mots de passe.",
+        "warnCsv": "Toute personne qui ouvre {{file}} peut lire vos mots de passe. Supprimez ce fichier après l’importation.",
+        "deleteJson": "Supprimez {{file}} maintenant. Toute personne qui l’ouvre peut lire vos données de connexion.",
+        "warnJson": "Toute personne qui ouvre {{file}} peut lire vos données de connexion. Supprimez ce fichier après l’importation.",
         "have": "Vous avez un fichier exporté ?",
         "expired": "Choisissez à nouveau le fichier exporté pour continuer."
       },
@@ -667,6 +679,7 @@
       "whichProfile": "Quel profil « {{name}} » ? Ouvrez",
       "profileMatch": "dans le profil souhaité. Le champ « {{field}} » se termine par {{folders}}.",
       "back": "Retour",
+      "failed": "Impossible d’importer ces données. Réessayez.",
       "profilesCount_other": "{{count}} profils",
       "profilesCount_one": "{{count}} profil",
       "profilesCount_many": "{{count}} profils"
@@ -15213,6 +15226,7 @@
           "reconsent": "Modifié depuis votre approbation",
           "instructionalWarning": "Ses commandes peuvent agir pour vous ou vos agents",
           "mcpServersWarning": "Donne à vos agents ses serveurs MCP, qui peuvent lancer des programmes et agir en leur nom",
+          "chatAppWarning": "Peut lire et écrire à votre place dans votre application de messagerie, et donner à vos bots des ordres et des approbations en votre nom",
           "declarativeWarning": "Contenu uniquement. Aucun code ne s'exécute.",
           "enable": "Activer le plugin",
           "capability": {
@@ -16572,6 +16586,7 @@
           "panel": "Panneau latéral",
           "recipe": "Recette de machine",
           "mcpServer": "Serveur MCP",
+          "chatApp": "Application de messagerie",
           "access": "Peut accéder à",
           "accessLoading": "Lecture du plugin…",
           "logs": "Journaux",

@@ -2234,6 +2234,18 @@
         "profilesIn_zero": "{{count}} perfis em {{browser}}"
       },
       "files": {
+        "failed": "Não foi possível importar o arquivo. Confira o formato e tente novamente.",
+        "invalid": "Não há senhas nem cookies em {{file}}.",
+        "large": "Esta exportação é muito grande. Escolha um arquivo menor.",
+        "unavailable": "Não é possível importar este arquivo neste computador.",
+        "detail": "Senhas em CSV ou cookies em JSON",
+        "passwords": "Senhas em CSV",
+        "cookies": "Cookies em JSON",
+        "label": "Arquivo exportado",
+        "deleteCsv": "Exclua {{file}} agora. Qualquer pessoa que abrir o arquivo poderá ler suas senhas.",
+        "warnCsv": "Qualquer pessoa que abrir {{file}} poderá ler suas senhas. Exclua o arquivo após a importação.",
+        "deleteJson": "Exclua {{file}} agora. Qualquer pessoa que abrir o arquivo poderá ler seus dados de login.",
+        "warnJson": "Qualquer pessoa que abrir {{file}} poderá ler seus dados de login. Exclua o arquivo após a importação.",
         "have": "Já exportou os dados?",
         "expired": "Escolha novamente o arquivo exportado para continuar."
       },
@@ -2254,6 +2266,7 @@
       "whichProfile": "Qual perfil “{{name}}”? Abra",
       "profileMatch": "no perfil desejado. O campo “{{field}}” termina em {{folders}}.",
       "back": "Voltar",
+      "failed": "Não foi possível importar esses dados. Tente novamente.",
       "profilesCount_other": "{{count}} perfis",
       "profilesCount_one": "{{count}} perfil",
       "profilesCount_many": "{{count}} perfis",
@@ -10314,6 +10327,7 @@
           "reconsent": "Mudou desde que você aprovou",
           "instructionalWarning": "Os comandos podem agir por você ou seus agentes",
           "mcpServersWarning": "Dá aos seus agentes os servidores MCP dele, que podem iniciar programas e agir em nome deles",
+          "chatAppWarning": "Pode ler e escrever no seu aplicativo de chat como você e dar ordens e aprovações aos seus bots em seu nome",
           "declarativeWarning": "Somente conteúdo. Nenhum código é executado.",
           "enable": "Ativar plugin",
           "capability": {
@@ -13258,7 +13272,8 @@
           "recipe": "Receita de máquina",
           "logs": "Logs",
           "copyLogs": "Copiar",
-          "mcpServer": "Servidor MCP"
+          "mcpServer": "Servidor MCP",
+          "chatApp": "Aplicativo de chat"
         },
         "PluginInstallConsent": {
           "noOtherAccess": "Nenhum outro acesso",

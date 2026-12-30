@@ -14268,6 +14268,7 @@
           "reconsent": "承認後に変更されました",
           "instructionalWarning": "コマンドがあなたや Agent の代わりに動作できます",
           "mcpServersWarning": "このプラグインの MCP サーバーを Agent に提供します。MCP サーバーはプログラムを起動し、Agent の代わりに操作を行えます",
+          "chatAppWarning": "チャットアプリであなたとして読み書きし、あなたの名前でボットに指示や承認を出すことができます",
           "declarativeWarning": "コンテンツのみ。コードは実行されません。",
           "enable": "プラグインを有効にする",
           "capability": {
@@ -15621,7 +15622,8 @@
           "retry": "再試行",
           "noAccessReach": "自身のファイル以外にはアクセスしません",
           "customEditor": "エディター",
-          "mcpServer": "MCP サーバー"
+          "mcpServer": "MCP サーバー",
+          "chatApp": "チャットアプリ"
         },
         "PluginManagerRows": {
           "requiredByTeam": "チームが必須に指定",
@@ -27081,6 +27083,18 @@
         "profilesIn_one": "{{browser}} のプロファイル {{count}} 件"
       },
       "files": {
+        "failed": "ファイルをインポートできませんでした。形式を確認して再試行してください。",
+        "invalid": "{{file}} にパスワードや Cookie がありません。",
+        "large": "エクスポートファイルが大きすぎます。小さいファイルを選択してください。",
+        "unavailable": "このコンピュータではこのファイルをインポートできません。",
+        "detail": "パスワードは CSV、Cookie は JSON",
+        "passwords": "パスワードは CSV",
+        "cookies": "Cookie は JSON",
+        "label": "エクスポートしたファイル",
+        "deleteCsv": "今すぐ {{file}} を削除してください。このファイルを開くと誰でもパスワードを読めます。",
+        "warnCsv": "{{file}} を開くと誰でもパスワードを読めます。インポート後に削除してください。",
+        "deleteJson": "今すぐ {{file}} を削除してください。このファイルを開くと誰でもログイン情報を読めます。",
+        "warnJson": "{{file}} を開くと誰でもログイン情報を読めます。インポート後に削除してください。",
         "have": "エクスポート済みですか？",
         "expired": "続行するには、エクスポートしたファイルをもう一度選択してください。"
       },
@@ -27101,6 +27115,7 @@
       "whichProfile": "どちらの「{{name}}」ですか？ 使いたいプロファイルで",
       "profileMatch": "を開きます。「{{field}}」の末尾は {{folders}} です。",
       "back": "戻る",
+      "failed": "データをインポートできませんでした。もう一度お試しください。",
       "profilesCount_other": "{{count}} 件のプロファイル",
       "profilesCount_one": "{{count}} 件のプロファイル"
     },

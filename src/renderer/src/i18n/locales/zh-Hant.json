@@ -1073,6 +1073,18 @@
         "profilesIn_one": "{{browser}} 中的 {{count}} 個設定檔"
       },
       "files": {
+        "failed": "無法匯入此檔案。請檢查格式後再試一次。",
+        "invalid": "{{file}} 中沒有密碼或 Cookie。",
+        "large": "匯出的檔案太大。請選擇較小的檔案。",
+        "unavailable": "這台電腦無法匯入此檔案。",
+        "detail": "CSV 格式的密碼或 JSON 格式的 Cookie",
+        "passwords": "CSV 格式的密碼",
+        "cookies": "JSON 格式的 Cookie",
+        "label": "匯出的檔案",
+        "deleteCsv": "請立即刪除 {{file}}。任何開啟此檔案的人都能看到你的密碼。",
+        "warnCsv": "任何開啟 {{file}} 的人都能看到你的密碼。請在匯入後刪除此檔案。",
+        "deleteJson": "請立即刪除 {{file}}。任何開啟此檔案的人都能看到你的登入資訊。",
+        "warnJson": "任何開啟 {{file}} 的人都能看到你的登入資訊。請在匯入後刪除此檔案。",
         "have": "已有匯出的檔案嗎？",
         "expired": "請重新選取匯出的檔案以繼續。"
       },
@@ -1093,6 +1105,7 @@
       "whichProfile": "要選哪個「{{name}}」？請在想使用的設定檔中開啟",
       "profileMatch": "查看「{{field}}」，結尾會是 {{folders}}。",
       "back": "返回",
+      "failed": "無法匯入這些資料。請重試。",
       "profilesCount_other": "{{count}} 個設定檔",
       "profilesCount_one": "{{count}} 個設定檔"
     },
@@ -15532,6 +15545,7 @@
           "reconsent": "自你核准後已變更",
           "instructionalWarning": "其命令可代表你或你的代理程式執行操作",
           "mcpServersWarning": "讓你的代理程式使用它的 MCP 伺服器，這些伺服器可以啟動程式並代替代理程式執行動作",
+          "chatAppWarning": "可以在你的聊天應用程式中以你的身分讀取和傳送訊息，並以你的名義向你的機器人下達指令和核准",
           "declarativeWarning": "僅含內容，不會執行任何程式碼。",
           "enable": "啟用外掛",
           "capability": {
@@ -16893,6 +16907,7 @@
           "panel": "側邊欄面板",
           "recipe": "虛擬機器環境範本",
           "mcpServer": "MCP 伺服器",
+          "chatApp": "聊天應用程式",
           "logs": "記錄",
           "copyLogs": "複製",
           "noAccessReach": "不會存取自身檔案以外的任何內容"
@@ -35023,6 +35038,8 @@
       }
     },
     "failures": {
+      "agentDisabledWithAlternatives": "這台主機的代理程式設定已關閉 bot 代理程式「{{agent}}」。這台主機可用的代理程式：{{agents}}。",
+      "agentDisabledNoAlternatives": "這台主機的代理程式設定已關閉 bot 代理程式「{{agent}}」。這台主機目前沒有可執行 bot 的代理程式。",
       "lookUnfinished": "上次檢視沒有完成。",
       "lookTimedOut": "上次檢視在 {{minutes}} 分鐘後被停止。",
       "lookInterrupted": "上次檢視期間 Orca 停止了。",
