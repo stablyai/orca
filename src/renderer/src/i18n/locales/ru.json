@@ -37179,7 +37179,6 @@
       "pause": "Приостановить",
       "message": "Напишите {{name}} на",
       "messageSelf": "Напишите себе на",
-      "address": "<code>{{address}}</code>",
       "copyAddress": "Скопировать адрес",
       "prefix": "Ответы начинаются с <code>[{{name}}]</code>.",
       "loginActive": "Не переводите {{host}} в режим сна и оставляйте сеанс Mac для {{name}} активным.",

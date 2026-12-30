@@ -1989,9 +1989,6 @@
       "needsYouHeading_one": "1 thing needs you",
       "needsYouHeading_other": "{{count}} things need you"
     },
-    "imessage": {
-      "address": "<code>{{address}}</code>"
-    },
     "items": {
       "activity": {
         "onPr": "on PR #{{number}}",

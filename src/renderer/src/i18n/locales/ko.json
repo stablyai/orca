@@ -36072,7 +36072,6 @@
       "pause": "일시 중지",
       "message": "{{name}}에게 메시지 보내기:",
       "messageSelf": "나에게 메시지 보내기:",
-      "address": "<code>{{address}}</code>",
       "copyAddress": "주소 복사",
       "prefix": "답장은 <code>[{{name}}]</code>(으)로 시작합니다.",
       "loginActive": "{{host}}을(를) 깨어 있게 유지하고 {{name}}의 Mac 로그인을 활성 상태로 두세요.",

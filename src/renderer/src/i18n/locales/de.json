@@ -35931,7 +35931,6 @@
       "pause": "Pausieren",
       "message": "Schreibe {{name}} unter",
       "messageSelf": "Schreibe dir selbst unter",
-      "address": "<code>{{address}}</code>",
       "copyAddress": "Adresse kopieren",
       "prefix": "Antworten beginnen mit <code>[{{name}}]</code>.",
       "loginActive": "Verhindere den Ruhezustand auf {{host}} und halte die Mac-Anmeldung von {{name}} aktiv.",

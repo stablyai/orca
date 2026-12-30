@@ -36121,7 +36121,6 @@
       "pause": "一時停止",
       "message": "{{name}} へのメッセージ送信先:",
       "messageSelf": "自分へのメッセージ送信先:",
-      "address": "<code>{{address}}</code>",
       "copyAddress": "アドレスをコピー",
       "prefix": "返信は <code>[{{name}}]</code> で始まります。",
       "loginActive": "{{host}} をスリープさせず、{{name}} の Mac ログインを有効にしておいてください。",

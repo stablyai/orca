@@ -35984,7 +35984,6 @@
       "pause": "暂停",
       "message": "给 {{name}} 发消息：",
       "messageSelf": "给自己发消息：",
-      "address": "<code>{{address}}</code>",
       "copyAddress": "复制地址",
       "prefix": "回复将以 <code>[{{name}}]</code> 开头。",
       "loginActive": "保持 {{host}} 处于唤醒状态，并维持 {{name}} 的 Mac 登录状态。",

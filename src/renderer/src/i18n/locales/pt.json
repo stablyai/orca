@@ -36611,7 +36611,6 @@
       "pause": "Pausar",
       "message": "Envie uma mensagem para {{name}} em",
       "messageSelf": "Envie uma mensagem para você mesmo em",
-      "address": "<code>{{address}}</code>",
       "copyAddress": "Copiar endereço",
       "prefix": "As respostas começam com <code>[{{name}}]</code>.",
       "loginActive": "Mantenha {{host}} ativo e o login do Mac de {{name}} conectado.",

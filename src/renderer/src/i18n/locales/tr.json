@@ -35833,7 +35833,6 @@
       "pause": "Duraklat",
       "message": "{{name}} için mesaj adresi:",
       "messageSelf": "Kendinize mesaj gönderin:",
-      "address": "<code>{{address}}</code>",
       "copyAddress": "Adresi kopyala",
       "prefix": "Yanıtlar <code>[{{name}}]</code> ile başlar.",
       "loginActive": "{{host}} aygıtını uyanık ve {{name}} için Mac oturumunu etkin tutun.",

@@ -36730,7 +36730,6 @@
       "pause": "Pausar",
       "message": "Envía un mensaje a {{name}} en",
       "messageSelf": "Envíate un mensaje a",
-      "address": "<code>{{address}}</code>",
       "copyAddress": "Copiar dirección",
       "prefix": "Las respuestas comienzan con <code>[{{name}}]</code>.",
       "loginActive": "Mantén {{host}} activo y la sesión de Mac de {{name}} iniciada.",

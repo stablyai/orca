@@ -36045,7 +36045,6 @@
       "pause": "Pause",
       "message": "Message {{name}} at",
       "messageSelf": "Message yourself at",
-      "address": "<code>{{address}}</code>",
       "copyAddress": "Copy address",
       "prefix": "Replies start with <code>[{{name}}]</code>.",
       "loginActive": "Keep {{host}} awake and {{name}}’s Mac login active.",
