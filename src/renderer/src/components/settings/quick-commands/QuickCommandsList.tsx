@@ -27,6 +27,7 @@ type QuickCommandRepo = RepoMarkRepo & Pick<Repo, 'path'>
 function getScopeLabel(
   scope: TerminalQuickCommandScope,
   repoById: Map<string, QuickCommandRepo>,
+  folderName: string | undefined,
   t: Translate = translate
 ): string {
   if (scope.type === 'global') {
@@ -35,7 +36,8 @@ function getScopeLabel(
   const repo = repoById.get(scope.repoId)
   return repo
     ? getQuickCommandRepoLabel(repo)
-    : t('auto.components.settings.QuickCommandsPane.missingProject', 'Missing project')
+    : folderName ||
+        t('auto.components.settings.QuickCommandsPane.missingProject', 'Missing project')
 }
 
 function getRunModeLabel(command: TerminalQuickCommand, t: Translate = translate): string {
@@ -50,16 +52,19 @@ function getRunModeLabel(command: TerminalQuickCommand, t: Translate = translate
 function QuickCommandRow({
   command,
   repoById,
+  folderNameByScopeKey,
   onEdit,
   onRemove
 }: {
   command: TerminalQuickCommand
   repoById: Map<string, QuickCommandRepo>
+  folderNameByScopeKey: ReadonlyMap<string, string>
   onEdit: (command: TerminalQuickCommand) => void
   onRemove: (command: TerminalQuickCommand) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const scope = getTerminalQuickCommandScope(command)
+  const folderName = scope.type === 'repo' ? folderNameByScopeKey.get(scope.repoId) : undefined
   const body = getTerminalQuickCommandBody(command)
   const { canCopy, copyText, status } = useClipboardTextCopyFeedback(body)
   const commandName = command.label || 'quick command'
@@ -94,10 +99,10 @@ function QuickCommandRow({
                 ) : (
                   <RepoBadgeMark color={undefined} />
                 )}
-                <span className="truncate">{getScopeLabel(scope, repoById, t)}</span>
+                <span className="truncate">{getScopeLabel(scope, repoById, folderName, t)}</span>
               </>
             ) : (
-              <span className="truncate">{getScopeLabel(scope, repoById, t)}</span>
+              <span className="truncate">{getScopeLabel(scope, repoById, folderName, t)}</span>
             )}
           </Badge>
         </div>
@@ -211,6 +216,7 @@ export function QuickCommandsList({
   visibleCommands,
   hasQuery,
   repoById,
+  folderNameByScopeKey,
   onEdit,
   onRemove
 }: {
@@ -218,6 +224,7 @@ export function QuickCommandsList({
   visibleCommands: TerminalQuickCommand[]
   hasQuery: boolean
   repoById: Map<string, QuickCommandRepo>
+  folderNameByScopeKey: ReadonlyMap<string, string>
   onEdit: (command: TerminalQuickCommand) => void
   onRemove: (command: TerminalQuickCommand) => void
 }): React.JSX.Element {
@@ -238,6 +245,7 @@ export function QuickCommandsList({
           key={command.id}
           command={command}
           repoById={repoById}
+          folderNameByScopeKey={folderNameByScopeKey}
           onEdit={onEdit}
           onRemove={onRemove}
         />

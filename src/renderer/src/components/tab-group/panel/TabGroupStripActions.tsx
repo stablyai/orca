@@ -1,9 +1,9 @@
 import { useCallback, useRef, useState } from 'react'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { getIndexedReposById } from '@/store/repos/repository-catalog-index'
-import { getRepoIdFromWorktreeId } from '../../../../../shared/worktree/id'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
 import { cn } from '@/lib/class-names'
+import {
+  getQuickCommandScopeCandidate,
+  useQuickCommandWorkspaceScope
+} from '@/lib/terminal/quick-commands/use-quick-command-workspace-scope'
 import { TabBarQuickCommandsButton } from '../../tab-bar/quick-commands/TabBarQuickCommandsButton'
 import { TabGroupPaneActionsMenu } from './TabGroupPaneActionsMenu'
 
@@ -35,11 +35,7 @@ export function TabGroupStripActions({
     const trigger = paneActionsSlotRef.current?.querySelector('[data-pane-actions-menu-trigger]')
     return trigger != null && trigger.checkVisibility?.() !== false
   }, [])
-  const repoCandidate =
-    worktreeId === FLOATING_TERMINAL_WORKTREE_ID ? null : getRepoIdFromWorktreeId(worktreeId)
-  const hasQuickCommandsTarget = useAppStoreKey('repos', (repos) =>
-    repoCandidate ? getIndexedReposById(repos, repoCandidate).length > 0 : false
-  )
+  const hasQuickCommandsTarget = useQuickCommandWorkspaceScope(worktreeId) !== null
 
   return (
     <div
@@ -52,7 +48,7 @@ export function TabGroupStripActions({
       style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
     >
       {/* Why: drop an action whole once it cannot fit beside the tab floor. */}
-      {repoCandidate !== null ? (
+      {getQuickCommandScopeCandidate(worktreeId) !== null ? (
         <div ref={quickCommandsSlotRef} className={QUICK_COMMANDS_SLOT_CLASS}>
           <TabBarQuickCommandsButton
             worktreeId={worktreeId}
