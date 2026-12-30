@@ -49,15 +49,6 @@ export const hostUsageLimitContinueTag = (
 export const atQuota = (cut: Pick<HostUsageLimitCut, 'signedOut' | 'switchOnly'>) =>
   cut.signedOut ? cut.signedOut.cause === 'quota' : !cut.switchOnly
 
-/** False for one model's limit and for a limit whose window is unknown: subagents may still work. */
-export const limitStopsWholeAccount = ({
-  window,
-  blockers
-}: Pick<HostUsageLimitCut, 'window' | 'blockers'>): boolean =>
-  window === 'session' ||
-  window === 'weekly' ||
-  blockers?.some((b) => b.provider === 'codex' || b.scope === '5h' || b.scope === '7d') === true
-
 /** `<13-digit time>-<tag><16 random hex>`, as the sweep writes it. */
 export function usageLimitContinueMessageId(at: number, tag: string, random: string): string {
   return `${Math.trunc(at).toString().padStart(13, '0')}-${tag}${random}`

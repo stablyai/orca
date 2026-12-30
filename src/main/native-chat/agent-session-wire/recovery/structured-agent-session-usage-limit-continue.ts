@@ -8,7 +8,6 @@ import type {
   UsageLimitSweepDeps
 } from './structured-agent-session-host-background'
 import {
-  limitStopsWholeAccount,
   usageLimitContinueIdentity as identity,
   type HostUsageLimitCut
 } from './structured-agent-session-usage-limit-chain'
@@ -38,6 +37,7 @@ import {
   readUsageLimitCutDispositionForController,
   usageLimitCutContinuable,
   waitingForManualContinue,
+  wholeAccountStillSpent,
   type UsageLimitCutDisposition
 } from './structured-agent-session-usage-limit-disposition'
 
@@ -95,16 +95,16 @@ export class StructuredAgentSessionUsageLimitContinue {
       attempts: this.attempts,
       activeCut: this.activeCut,
       tick: this.tick,
-      // A subagent goes only with a spent account; a command goes only with switching on.
       available: (id, cut) => {
-        const filter = limitStopsWholeAccount(cut)
-          ? this.switchingOn()
-            ? 'blocks-limit-switch'
-            : 'non-agent'
-          : this.switchingOn()
-            ? 'non-command'
-            : undefined
-        return !this.disposed && !deps.agentBusy?.(id, filter)
+        if (this.disposed) {
+          return false
+        }
+        // Commands alone go with switching on; subagents alone go while their account is spent.
+        const held = deps.agentBusy?.(id, this.switchingOn() ? 'non-command' : undefined)
+        return (
+          !held ||
+          (wholeAccountStillSpent(cut, deps.now()) && !deps.agentBusy?.(id, 'non-agent-or-owed'))
+        )
       }
     })
     this.schedule = new UsageLimitSweepSchedule({

@@ -734,34 +734,42 @@ it('takes its turn among due chats by when its own turn ended', async () => {
 })
 
 it.each([
-  ['session', 1],
-  ['weeklyModel', 0]
+  ['session', 3_600_000, 1],
+  ['session', 10_000, 0],
+  ['weeklyModel', 3_600_000, 0]
 ] as const)(
-  'moves a chat with a working subagent only when its whole account is spent (%s)',
-  async (window, offered) => {
-    const chat = await manualPickChat({ window })
-    chat.host.publishChildWorkEvidence(SESSION, [
-      {
-        type: 'live',
-        observedAt: NOW,
-        child: {
-          handle: { idKind: 'task_id', id: 'subagent' },
-          kind: 'agent',
-          residency: 'background',
-          state: 'working',
-          stoppable: true
+  'moves a chat with a working subagent only while its whole account is spent (%s, resets in %i ms)',
+  async (window, resetsIn, offered) => {
+    const chat = await manualPickChat({ window, reset: NOW + resetsIn })
+    const open = (kind: 'agent' | 'command') =>
+      chat.host.publishChildWorkEvidence(SESSION, [
+        {
+          type: 'live',
+          observedAt: NOW,
+          child: {
+            handle: { idKind: 'task_id', id: kind },
+            kind,
+            residency: 'background',
+            state: 'working',
+            stoppable: true
+          }
         }
+      ])
+    const expectOffered = async (count: number) => {
+      for (const switchingOn of [false, true]) {
+        chat.setSwitchingOn(switchingOn)
+        await eventually(async () =>
+          expect(
+            await chat.host.usageLimitContinue.selected.list('codex', NOW + 1_000, () => true)
+          ).toHaveLength(count)
+        )
       }
-    ])
+    }
+    open('agent')
     await chat.pickB(1_000, true, true)
     await chat.pass(20_000, reading(0, NOW + 20_000))
-    for (const switchingOn of [false, true]) {
-      chat.setSwitchingOn(switchingOn)
-      await eventually(async () =>
-        expect(
-          await chat.host.usageLimitContinue.selected.list('codex', NOW + 1_000, () => true)
-        ).toHaveLength(offered)
-      )
-    }
+    await expectOffered(offered)
+    open('command')
+    await expectOffered(0)
   }
 )
