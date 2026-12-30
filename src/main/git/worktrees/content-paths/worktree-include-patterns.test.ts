@@ -201,6 +201,31 @@ it('copies a literal folder without the worktrees inside it', async () => {
   expect(await resolveLines('.agent/worktrees/one')).toEqual([])
 })
 
+it('copies the ignored files inside a literal folder that Git does not ignore as a whole', async () => {
+  write('.gitignore', 'secrets/*\n!secrets/.gitkeep\nconf/\n')
+  write('secrets/.gitkeep')
+  write('conf/forced.txt')
+  git('add', '.gitignore', 'secrets/.gitkeep')
+  git('commit', '-qm', 'keep tracked marker')
+  git('add', '-f', 'conf/forced.txt')
+  git('commit', '-qm', 'track forced file')
+  write('secrets/token')
+  write('conf/secret.txt')
+
+  expect(await resolveLines('secrets/', 'conf/')).toEqual(['conf/secret.txt', 'secrets/token'])
+})
+
+it('copies the ignored files inside a literal folder whose name has glob characters', async () => {
+  write('[slug]/.gitkeep')
+  git('--literal-pathspecs', 'add', '[slug]/.gitkeep')
+  write('.gitignore', '\\[slug\\]/*\n!\\[slug\\]/.gitkeep\n')
+  git('add', '.gitignore')
+  git('commit', '-qm', 'keep bracket marker')
+  write('[slug]/token')
+
+  expect(await resolveLines('[slug]/')).toEqual(['[slug]/token'])
+})
+
 it('fills the limit after excluding checkout ancestors and descendants at path boundaries', async () => {
   const checkout = join(repo, '.agent', 'one')
   git('worktree', 'add', '-q', checkout, '--detach')
