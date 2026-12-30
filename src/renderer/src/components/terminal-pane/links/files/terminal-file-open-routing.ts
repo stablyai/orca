@@ -44,6 +44,28 @@ import {
   type TerminalFileOpenDeps
 } from './terminal-file-open-deps'
 
+async function openSystemFile(
+  filePath: string,
+  line: number | null,
+  column: number | null,
+  htmlHash: string | undefined,
+  isCurrentRequest: () => boolean
+): Promise<boolean> {
+  if (htmlHash) {
+    const url = localFilePreviewUrl(filePath, htmlHash)
+    const result = await window.api.shell.openFileUri(url, LOCAL_EXECUTION_HOST_ID)
+    // Failed page launches fall back to Orca with the fragment. Text keeps the usual editor route.
+    if (!isCurrentRequest()) {
+      return true
+    }
+    if (result !== 'open-in-editor') {
+      return result !== 'failed'
+    }
+  }
+  const location = line === null ? undefined : { line, column: column ?? undefined }
+  return window.api.shell.openFilePath(filePath, LOCAL_EXECUTION_HOST_ID, location)
+}
+
 export function openDetectedFilePath(
   filePath: string,
   line: number | null,
@@ -188,21 +210,10 @@ export function openDetectedFilePath(
       : openWithSystemDefault
     // Why folders skip this: the folder branch opens them with the OS too, and reports a failed open.
     if (opensWithSystemDefault && canOpenWithSystemDefault && !statResult.isDirectory) {
-      const page =
-        pageDestination === 'system' && deps.htmlHash
-          ? await window.api.shell.openFileUri(
-              localFilePreviewUrl(mappedFilePath, deps.htmlHash),
-              LOCAL_EXECUTION_HOST_ID
-            )
-          : null
-      if (page === 'opened' || page === 'revealed' || !isCurrentRequest()) {
-        return
-      }
-      // A failed page launch falls back to Orca with its fragment, never to the bare file.
-      const location = line === null ? undefined : { line, column: column ?? undefined }
+      const hash = pageDestination === 'system' ? deps.htmlHash : undefined
       if (
-        page !== 'failed' &&
-        (await window.api.shell.openFilePath(mappedFilePath, LOCAL_EXECUTION_HOST_ID, location))
+        (await openSystemFile(mappedFilePath, line, column, hash, isCurrentRequest)) ||
+        !isCurrentRequest()
       ) {
         return
       }
