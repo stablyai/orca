@@ -8,7 +8,13 @@ export type RangeNeighbors = { left: string; right: string }
 
 // Stands for an inline leaf so text offsets stay equal to document positions.
 const INLINE_LEAF = '\ufffc'
+// Stands for a hard break, which ends its line: a plain space beside it does not show, as at the paragraph's edge.
+const HARD_BREAK = '\u2028'
 const NBSP = '\u00a0'
+
+function leafCharacter(leaf: ProseMirrorNode): string {
+  return leaf.type.name === 'hardBreak' ? HARD_BREAK : INLINE_LEAF
+}
 
 function isCollapsibleSpace(text: string, index: number): boolean {
   const code = text.charCodeAt(index)
@@ -17,7 +23,7 @@ function isCollapsibleSpace(text: string, index: number): boolean {
 
 function isVisible(text: string, index: number, { left, right }: RangeNeighbors): boolean {
   const char = index < 0 ? left : index < text.length ? text[index] : right
-  return char !== '' && !isCollapsibleSpace(char, 0)
+  return char !== '' && char !== HARD_BREAK && !isCollapsibleSpace(char, 0)
 }
 
 /** A no-break space where a plain one would show as well. */
@@ -164,7 +170,7 @@ export function readInlineText(content: Fragment): string | null {
     if (child.isText) {
       text += child.text
     } else if (child.nodeSize === 1) {
-      text += INLINE_LEAF
+      text += leafCharacter(child)
     } else {
       return null
     }
@@ -178,7 +184,7 @@ export function readRangeNeighbors(
   to: number
 ): RangeNeighbors {
   const read = (start: number, end: number): string =>
-    paragraph.textBetween(start, end, '', INLINE_LEAF)
+    paragraph.textBetween(start, end, '', leafCharacter)
   return {
     left: from > 0 ? read(from - 1, from) : '',
     right: to < paragraph.content.size ? read(to, to + 1) : ''
