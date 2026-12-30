@@ -144,6 +144,7 @@ function findOpenSyntax(
         recordedStarts[lineIndex] = index
         break
       } else if (caseWords.get(index) === 'case' && inside !== 'array') {
+        parens.holdsCommands(open.length - 1)
         open.push('case')
       } else if (caseWords.get(index) === 'esac' && inside === 'case') {
         open.pop()
@@ -190,6 +191,10 @@ function trackArithmetic(starts: Set<number>) {
       // The `(` of `<(` or `>(` holds commands, so `<((a; b))` is a subshell in one.
       opened[depth] = before === '<' || before === '>' ? -2 : at
       return starts.has(at)
+    },
+    /** A `case` is a command, so the parentheses right around it are not arithmetic. */
+    holdsCommands(depth: number): void {
+      opened[depth] = -2
     },
     close(depth: number, at: number): void {
       const start = opened[depth]
