@@ -107,6 +107,7 @@ it('keeps the other lists when one app fails, is slow or is not listed yet', asy
   expect((await list(cloudWith(listing, { apps: [] }).cloud)).places).toBeNull()
 
   // This cloud takes no Discord yet, and Teams is in no list.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the list reads only what the bot is connected to.
   const inMore = {
     ...bot,
     discordServers: [{ guildId: '7', guildName: 'Boats' }],
