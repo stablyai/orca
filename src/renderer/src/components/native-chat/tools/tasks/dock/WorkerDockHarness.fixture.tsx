@@ -13,35 +13,11 @@ import type { WorkerDockRowView } from './WorkerDockRow'
 import { SOURCE, seed, worker, type Seed } from './worker-dock-seed-fixture'
 import { WorkerDockProviderDetailsDialog } from './WorkerDockProviderDetailsDialog'
 import { useWorkerDockExpandedDetail } from './worker-dock-open'
+import type { WorkerDockHarnessApi, WorkerDockHarnessEvent } from './worker-dock-harness-api'
 
 // A live strip for the rendered interaction suite (tests/tools/worker-dock-rendered): it keeps its
 // own open state and answers Stop, Clear and Clear all the way the host does, a moment later.
 const LOCAL = { kind: 'local' } as const
-type WorkerDockHarnessEvent = {
-  action: 'remote-stop' | 'stop-all' | 'stop' | 'clear' | 'clear-all' | 'open'
-  id: string
-}
-type HarnessApi = {
-  events: WorkerDockHarnessEvent[]
-  start: (title: string) => void
-  /** Adds a failure that can be cleared, so a second one brings Clear failed into the footer. */
-  fail: (title: string) => void
-  finish: (id: string) => void
-  /** Sets or clears a row's progress note in place, which adds or drops its second line. */
-  note: (id: string, note: string | undefined) => void
-  /** Every detail read asked of the host, by anchor. */
-  reads: string[]
-  /** Holds detail reads until released; a stale release answers them with nothing new. */
-  holdReads: () => void
-  releaseReads: (stale: boolean) => void
-}
-declare global {
-  // oxlint-disable-next-line typescript/consistent-type-definitions -- Window requires declaration merging.
-  interface Window {
-    __workerDockHarnesses?: HarnessApi[]
-  }
-}
-
 function Harness({
   count,
   failed,
@@ -111,7 +87,7 @@ function Harness({
   const [events] = useState<WorkerDockHarnessEvent[]>(() => [])
   useEffect(() => {
     let next = count
-    const api: HarnessApi = {
+    const api: WorkerDockHarnessApi = {
       events,
       start: (title) => {
         const row = { ...worker(next++, 'running', remote), title }

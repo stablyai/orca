@@ -2,12 +2,13 @@ import type { MobileSessionGroups } from '../../../session/mobile-session-groups
 import { useRef, useCallback, useEffect, useState } from 'react'
 import { useFocusEffect } from 'expo-router'
 import { getRepoIdFromWorktreeId } from '../../../../../src/shared/worktree/id'
-import { AppState, Keyboard, Platform, type HostInstance } from 'react-native'
+import { AppState, Keyboard, type HostInstance } from 'react-native'
 import {
   createTerminalAccessoryRepeatController,
   createTerminalAccessoryRepeatSender
 } from '../../key-input/terminal-accessory-repeat'
 import { useClipboardReader, useClipboardWriter } from '../../../platform/clipboard/clipboard'
+import { hostOs } from '../../../platform/host-os'
 import { translate } from '../../../i18n/mobile-i18n'
 import {
   newTabRepoListRead,
@@ -176,7 +177,7 @@ export function useMobileSessionAccessorySelection(
           trimsGutterRef.current ? stripTerminalSelectionGutter(text) : text
         )
         // Why: Android 13+ shows its own system copy toast; iOS shows none, so only iOS needs our in-app toast.
-        if (Platform.OS === 'ios') {
+        if (hostOs() === 'ios') {
           showToast(translate('common.copied', 'Copied'))
         }
         terminalRefs.current.get(handle)?.cancelSelect()

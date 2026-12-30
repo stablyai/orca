@@ -5,7 +5,10 @@
  */
 import { wslMoveStartFieldsOf } from '../../../../shared/wsl-move/wsl-move-request'
 import { wslMoveErrorCode } from '../../../../shared/wsl-move/wsl-move-error-code'
-import type { WslHostFailureReason } from '#shared/remote-runtime/wsl-hosts/wsl-host-failure-reason'
+import type {
+  WslHostFailedStep,
+  WslHostFailureReason
+} from '#shared/remote-runtime/wsl-hosts/wsl-host-failure-reason'
 import type {
   WslMovePreview,
   WslMoveRefusal,
@@ -68,6 +71,8 @@ export type WslMoveOrchestratorStepContext = {
   newHost?: WslMoveNewHostOffer
   /** A timer step re-checking a move that waited for the user to step away (no host may be up). */
   awayRecheck?: boolean
+  /** Waits until no other distro moves; false when the user's own step takes over meanwhile. */
+  ownTurn: () => Promise<boolean>
   /**
    * Stores the record and returns the one now stored. `retakeSettled`: the start already turned on
    * the re-take's automations it moves, so those it drops stay off.
@@ -105,13 +110,15 @@ async function settle<T extends WslMovePreview | WslMoveResult>(
  * names how present), its re-check could not tell whether the distro runs (`unverified`), or the
  * distro is stopped (`notRunning`): nothing reports a start from outside Orca.
  * `hostFailed`: the host could not be set up or connected; reported, not re-checked.
+ * `keptDisconnected`: the user keeps the host disconnected; likewise.
  * `held`: a timer step that learned nothing (no host up), which leaves any re-check as it was.
  */
 export type WslMoveOrchestratorStepEnd =
   | { away: Exclude<WslMovePresence, 'away'> }
   | { unverified: true }
   | { notRunning: true }
-  | { hostFailed: WslHostFailureReason }
+  | { hostFailed: WslHostFailureReason; step?: WslHostFailedStep }
+  | { keptDisconnected: true }
   | { held: true }
   | undefined
 
@@ -285,6 +292,14 @@ export async function runWslMoveOrchestratorStep(
     // Nothing learned about the user or the distro: a re-check waiting for the user stays armed.
     return { held: true }
   }
+  if (own) {
+    if (!(await context.ownTurn())) {
+      return { held: true }
+    }
+    if (changedUnder(record) || !ports.autoMoveEnabled() || !ports.autoMovesBridgeProjects()) {
+      return
+    }
+  }
   // Orca's own move sleeps the user's terminals: never while they are at the computer. Before the
   // host is touched or an attempt is spent; the caller checks again later.
   const present = own ? userPresent(ports) : undefined
@@ -309,7 +324,7 @@ export async function runWslMoveOrchestratorStep(
           apply(record, refusal)
         )
         commit(waits, refused)
-        return { hostFailed: readiness.failed }
+        return { hostFailed: readiness.failed, step: readiness.step }
       }
       // Back at the computer during the read, or no answer yet: either way, the re-check stays.
       const back = own ? userPresent(ports) : undefined

@@ -1,4 +1,4 @@
-import { GLOB_DOUBLE_STAR_PATTERN } from './markdown-glob-stars'
+import { GLOB_DOUBLE_STAR_PATTERN, replaceQuotedGlobs } from './markdown-glob-stars'
 import { replaceInlineCodeSpans } from './markdown-inline-code-spans'
 import { findDunderEnd } from './markdown-plain-delimiters'
 
@@ -163,8 +163,8 @@ function plainDoubleStars(line: string): string {
   return plain
 }
 
-function plainInline(line: string): string {
-  return plainDoubleStars(plainLinks(line))
+function plainInline(line: string, hold: (span: string) => string): string {
+  return plainDoubleStars(replaceQuotedGlobs(plainLinks(line), hold))
     .replace(DOUBLE_UNDERSCORE_EMPHASIS, (mark: string, body: string, at: number, text: string) =>
       // A dunder (`__init__.py`, `__tests__/`) is a name, as markdownPlainText reads it.
       findDunderEnd(text, at) === at + mark.length ? mark : body
@@ -176,7 +176,7 @@ function plainInline(line: string): string {
 /** One line of Markdown as plain words: no `**`, `#`, list marks, code ticks or link syntax. Code
  *  spans keep their contents as written. */
 export function markdownPlainLine(line: string): string {
-  return plainLine(line, plainInline, replaceInlineCodeSpans, stripBlockMarks)
+  return plainLine(line, undefined, replaceInlineCodeSpans, stripBlockMarks)
 }
 
 function stripBlockMarks(line: string): string {
@@ -189,17 +189,15 @@ type CodeSpanPass = (line: string, onCodeSpan: (code: string) => string) => stri
 
 function plainLine(
   line: string,
-  inline: (line: string) => string,
+  inline: ((line: string) => string) | undefined,
   codeSpans: CodeSpanPass,
   blockMarks: (line: string) => string
 ): string {
   const spans: string[] = []
-  // The delimiters are dropped from the input first, so only real code spans become placeholders.
-  const trimmed = codeSpans(
-    line.replace(DELIMITERS, ''),
-    (code) => `${OPEN}${spans.push(code) - 1}${CLOSE}`
-  ).trim()
-  return inline(blockMarks(trimmed))
+  // The delimiters are dropped from the input first, so it cannot supply its own placeholders.
+  const hold = (code: string) => `${OPEN}${spans.push(code) - 1}${CLOSE}`
+  const content = blockMarks(codeSpans(line.replace(DELIMITERS, ''), hold).trim())
+  return (inline ? inline(content) : plainInline(content, hold))
     .replace(PLACEHOLDER, (_, index: string) => spans[Number(index)] ?? '')
     .trim()
 }
@@ -213,7 +211,7 @@ export function firstMarkdownPlainLine(
   {
     lineLimit,
     skipLine,
-    inline = plainInline,
+    inline,
     codeSpans = replaceInlineCodeSpans,
     blockMarks = stripBlockMarks
   }: {

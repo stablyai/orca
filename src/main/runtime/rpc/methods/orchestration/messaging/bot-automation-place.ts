@@ -18,11 +18,11 @@ function runningAutomationRun(
   const running = (
     recorded
       ? (
-          runtime
-            .listAutomationRunsByAutomation([recorded.automationId])
+          runtime.parts.commands.automations
+            .listRunsByAutomation([recorded.automationId])
             .get(recorded.automationId) ?? []
         ).filter((run) => run.id === recorded.runId)
-      : runtime.listAutomationRuns()
+      : runtime.parts.commands.automations.listRuns()
   ).filter((run) => run.chatSessionId === sessionId && !isFinalAutomationRunStatus(run.status))
   return running.length === 1 ? running[0] : undefined
 }

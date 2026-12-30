@@ -13,7 +13,7 @@ import type {
   SetupMilestones
 } from '@/components/sidebar/chrome/help-menu-controller'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
-import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
+import { useLatchedOpen } from '@/hooks/use-latched-open'
 import { getTitlebarSidebarToggle } from '@/app-shell/chrome/titlebar-sidebar-toggle-ref'
 import { APP_RAIL_ICON_SIZE, APP_RAIL_ICON_STROKE_WIDTH, AppRailButton } from './AppRailButton'
 
@@ -49,7 +49,7 @@ export function appRailAccount(
 
 /**
  * The rail's one bottom button: the account avatar (signed in) or the Settings gear (signed out), opening one flat
- * menu with the account, Milestones, Settings, every Help row and Sign in/out. It never folds into More. The signed-out
+ * menu with the account, Milestones, Settings, Help, Resources and Sign in/out. It never folds into More. The signed-out
  * gear is the same icon the rail's Settings button used.
  */
 export function AppRailAccountMenu({

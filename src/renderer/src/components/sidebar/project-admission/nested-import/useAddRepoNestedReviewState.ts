@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState, type Dispatch, type SetStateAction } from 'react'
+import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react'
 import type { NestedRepoTelemetryRuntimeKind } from '../../../../../../shared/telemetry/nested-repo-telemetry'
 import type { NestedRepoScanResult } from '../../../../../../shared/project/groups/project-group-types'
 import type { PausedLocalPathAdd } from '../dialog/add-repo-local-path-batch'
@@ -126,14 +126,12 @@ export function useAddRepoNestedReviewState({
     })
   }, [cancelNestedRepoScan])
 
+  // A new picker request can unmount the old dialog without closing it first.
+  useEffect(() => handleStopNestedScan, [handleStopNestedScan])
+
   const resetNestedRepoReviewState = useCallback((): void => {
     takeNestedProjectReporter()?.(null)
-    const activeNestedScanId = nestedScanIdRef.current
-    if (activeNestedScanId) {
-      void cancelNestedRepoScan(activeNestedScanId, {
-        runtimeEnvironmentId: nestedScanRuntimeEnvironmentIdRef.current
-      })
-    }
+    handleStopNestedScan()
     setNestedScan(null)
     setNestedSelectedPaths(new Set())
     setNestedGroupName('')
@@ -144,7 +142,7 @@ export function useAddRepoNestedReviewState({
     setNestedImportScanId(null)
     setNestedRuntimeEnvironmentId(null)
     setActiveNestedScanId(null)
-  }, [cancelNestedRepoScan, setActiveNestedScanId, takeNestedProjectReporter])
+  }, [handleStopNestedScan, setActiveNestedScanId, takeNestedProjectReporter])
 
   return {
     nestedScan,

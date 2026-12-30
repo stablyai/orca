@@ -11,7 +11,7 @@ import type { RightSidebarActivityItems } from './use-right-sidebar-activity-ite
 import { openBotConnectorPage } from '@/lib/bots/settings/bot-connector-page'
 import { endSharedBotPendingOpen } from '@/lib/shared-bot-pending-open'
 import { appStoreActions } from '@/store/actions'
-import { selectWorktreeCreationSurfaceShown } from '@/lib/workspace/creation/worktree-creation-surface'
+import { selectPendingCreationShown } from '@/lib/workspace/creation/worktree-creation-surface'
 
 // The last route request the panel saw, kept across unmounts: Settings unmounts it, and a request
 // made while closed or in Settings (open a bot's Connectors) is still new when the panel mounts.
@@ -97,7 +97,7 @@ export function useRightSidebarTabRouting(
 
   // Watch the displayed panel, including fallbacks for hidden stored tabs.
   // Creation shows a placeholder under a plain strip; publishing its fallback tab would start that tab's watchers.
-  const creatingWorktree = useAppStore(selectWorktreeCreationSurfaceShown)
+  const creatingWorktree = useAppStore(selectPendingCreationShown)
   useEffect(() => {
     if (!creatingWorktree) {
       setRightSidebarEffectiveTab(effectiveTab)

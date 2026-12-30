@@ -29,8 +29,10 @@ import {
 import { readJournalSqlOpenAsyncQuestion } from './journal-sql-status-async-questions'
 import { structuredAgentSessionAwaitedPrompt } from '../../../../shared/agent-session/view/structured-agent-session-awaited-prompt'
 import { agentSessionCurrentContextBody } from '../../../../shared/agent-session/conversation-context/agent-session-context-clear'
+import { readJournalSqlQuietReplyEndedAt } from './journal-sql-quiet-answer'
 
 import type { JournalStatusState } from './journal-status-state'
+import { readJournalDomainPersonSentAt } from './journal-domain-status-inputs'
 import { journalPlanWrite } from '../writing/journal-writer-changes'
 
 /** Compose named facts in one snapshot; scope remains the caller's live execution authority. */
@@ -117,6 +119,15 @@ export function readJournalSqlStatusState(
     currentFence,
     request
   )
+  const attentionTurnAt =
+    turnOutcome === 'success'
+      ? readJournalSqlQuietReplyEndedAt(state, floor, requests.quietFallback, statusStartedAt)
+      : undefined
+  const personSentAt = readJournalDomainPersonSentAt(
+    state.scope,
+    state.queueRevision,
+    state.submissionsRevision
+  )
   const turnFailure =
     turnOutcome === 'failure' ? readJournalSqlTurnFailure(state, floor, request) : undefined
   const openAsyncQuestion = readJournalSqlOpenAsyncQuestion(state, floor)
@@ -156,6 +167,8 @@ export function readJournalSqlStatusState(
         : {}),
       ...(turnOutcome ? { turnOutcome } : {}),
       ...(statusStartedAt !== undefined ? { statusStartedAt } : {}),
+      ...(attentionTurnAt !== undefined ? { attentionTurnAt } : {}),
+      ...(personSentAt !== undefined ? { personSentAt } : {}),
       ...(openAsyncQuestion ? { openAsyncQuestion } : {}),
       ...awaited
     }

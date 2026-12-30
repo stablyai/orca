@@ -7,7 +7,11 @@ import {
   readHandledSwitchRoot,
   type AutomaticAccountSwitchSettings
 } from '../../../shared/settings/host-owned-settings'
-import { isEligibleSwitchChain, nextManagedSwitchState } from './automatic-switch-source-recording'
+import {
+  isEligibleSwitchChain,
+  nextManagedSwitchState,
+  recordNoSubscriptionCooldown
+} from './automatic-switch-source-recording'
 import type { HostUsageLimitCut } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
 import { usageLimitCutLaunch } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-relaunch'
 import {
@@ -18,6 +22,7 @@ import {
   type AutomaticAccountSwitchSkipReason
 } from './automatic-switch-reason'
 import type { AccountSwitchStatePatch } from './automatic-account-switch'
+import type { SkippedAccountCandidate } from './next-account-skip-log'
 import {
   switchCutMatchesSelection,
   type AutomaticAccountSwitchCut,
@@ -67,7 +72,8 @@ export function buildOnwardSwitchCut(
       accountId: onwardAccountId,
       signedOutAt: cut.signedOut.at,
       ...(cut.signedOut.cause ? { cause: cut.signedOut.cause } : {}),
-      ...(cut.signedOut.resetsAt !== undefined ? { resetsAt: cut.signedOut.resetsAt } : {})
+      ...(cut.signedOut.resetsAt !== undefined ? { resetsAt: cut.signedOut.resetsAt } : {}),
+      ...(cut.signedOut.noSubscription ? { noSubscription: cut.signedOut.noSubscription } : {})
     }
   }
 }
@@ -142,10 +148,24 @@ export function filterManagedSwitchCuts(
   return { onward, pending: eligible.filter((c) => Boolean(c.onward) === onward) }
 }
 
+/** Signing in again doesn't help this account: Claude refuses its plan, not its login. */
+export const stoppedWithoutPlan = (cuts: readonly AutomaticAccountSwitchCut[]): boolean =>
+  cuts.length > 0 && cuts.every((cut) => cut.onward?.noSubscription)
+
+/** The limited account the walk began on, still waiting for its usage to reset. */
+export const limitedAccountToWaitOn = (
+  cuts: readonly AutomaticAccountSwitchCut[],
+  skipped: readonly SkippedAccountCandidate[] | undefined
+): string | undefined =>
+  skipped?.find(
+    ({ id, reason }) =>
+      reason === 'coolingDown' &&
+      cuts.some((cut) => cut.onward?.noSubscription?.limitedAccountId === id)
+  )?.id
+
 export async function markManagedOnwardSignedOut(
   provider: 'claude' | 'codex',
   id: string,
-  active: { lastAuthenticatedAt: number },
   affected: readonly AutomaticAccountSwitchCut[],
   after: number,
   isCurrent: () => boolean,
@@ -158,14 +178,21 @@ export async function markManagedOnwardSignedOut(
       hostId: (s: AccountSwitchSettings) => string | null
     }
     markSignedOut?: (accountId: string, signedOutAt: number) => void | Promise<void>
+    saveState: (patch: AccountSwitchStatePatch) => void
+    now: () => number
     canPrepare: () => boolean
   }
 ): Promise<AccountSwitchSettings | null> {
   const signedOutAt = Math.max(...affected.map((e) => e.onward!.signedOutAt))
-  if (active.lastAuthenticatedAt > signedOutAt) {
+  const active = deps.lane.accounts(deps.settings())?.find((account) => account.id === id)
+  if (!active || active.lastAuthenticatedAt > signedOutAt) {
     return null
   }
-  await deps.markSignedOut?.(id, signedOutAt)
+  if (stoppedWithoutPlan(affected)) {
+    recordNoSubscriptionCooldown(provider, id, signedOutAt, deps.now(), deps)
+  } else {
+    await deps.markSignedOut?.(id, signedOutAt)
+  }
   // Let runKeyedSerializedOperation's queued cleanup microtask release the mutation queue before checking idle.
   await Promise.resolve()
   const settings = deps.settings()

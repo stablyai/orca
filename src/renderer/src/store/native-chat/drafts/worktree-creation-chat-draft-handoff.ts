@@ -1,3 +1,4 @@
+import { isPendingCreationInFront } from '@/lib/workspace/creation/worktree-creation-surface'
 import { useAppStore } from '@/store/index'
 import { moveStructuredAgentLaunchDraft } from '@/lib/agent-session/launch/structured-agent-session-launch-draft'
 import { getStructuredAgentSessionLaunchOwner } from '@/lib/agent-session/launch/structured-agent-session-launch-registry'
@@ -47,7 +48,7 @@ export async function handOffWorktreeCreationChatDraft(args: {
   const reveal =
     args.shouldActivateOnCompletion &&
     state.activeView === 'terminal' &&
-    state.activePendingCreationId === args.creationId
+    isPendingCreationInFront(state, args.creationId)
   if (reveal) {
     requestBackgroundTerminalWorktreeMount({ worktreeId: args.worktreeId, tabIds: [tab.id] })
   }

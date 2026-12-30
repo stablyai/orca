@@ -60,11 +60,19 @@ export async function updateUsageLimitCancel(args: {
   await deps.serialize(input.sessionId, async () => {
     const read = activeCut(input.sessionId, await cold.read(input.sessionId, true))
     const cut = read && holds.withSwitchReset(input.sessionId, read)
-    const switched = allowSwitch && cut?.resetFromSwitch && cut.turnItemId === input.turnItemId
-    if (!cut || (identity(cut) !== identity(input) && !switched)) {
+    const matches = allowSwitch
+      ? Boolean(
+          cut &&
+          (identity(cut) === identity(input) ||
+            (cut.resetFromSwitch && cut.turnItemId === input.turnItemId))
+        )
+      : Boolean(cut && disp.cancelsCut(input, cut))
+    if (!cut || !matches) {
       return
     }
-    await write(input.sessionId, { turnItemId: input.turnItemId, resetsAt: input.resetsAt })
+    const resetsAt =
+      !allowSwitch && (cut.resetsAt === undefined || cut.resetFromSwitch) ? 0 : input.resetsAt
+    await write(input.sessionId, { turnItemId: input.turnItemId, resetsAt })
     if (allowSwitch) {
       const provider = deps.host.store.getRecord(input.sessionId)?.provider
       deps.host.usageLimitAutoContinue?.allowSwitchForCut?.(provider, cut.turnEndedAt)

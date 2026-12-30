@@ -149,7 +149,12 @@ export function registerLocalLogTailHandlers(store: Store, ipc: IpcHandleRegistr
     'fs:readLocalLogTail',
     async (_event, args: LocalLogTailReadArgs): Promise<LocalLogTailReadResult> => {
       const filePath = await resolveUserNamedRegularFile(args.filePath, store)
-      return readLocalLogTailRange(filePath, args.fromByteOffset, args.expectedIdentity)
+      return readLocalLogTailRange(
+        filePath,
+        args.fromByteOffset,
+        args.expectedIdentity,
+        args.expectedTail
+      )
     }
   )
 

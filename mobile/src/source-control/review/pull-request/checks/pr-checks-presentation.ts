@@ -24,6 +24,16 @@ export function checkOutcome(check: PRCheckDetail): CheckPresentationOutcome | '
   return getProviderChecksOutcome(summarizeProviderChecks([check]))
 }
 
+export function checkNeedsAction(check: PRCheckDetail): boolean {
+  return check.conclusion === 'action_required'
+}
+
+export function checksNeedActionLabel(count: number, t: Translate): string {
+  return count === 1
+    ? t('pullRequest.checkStatus.checksNeedAction_one', '{{count}} check needs action', { count })
+    : t('pullRequest.checkStatus.checksNeedAction_other', '{{count}} checks need action', { count })
+}
+
 export type PRChecksSummary = {
   total: number
   passed: number

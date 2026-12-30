@@ -12,7 +12,8 @@ import type {
   WorkspaceSessionPatch,
   WorkspaceSessionState
 } from '../../../../../shared/workspace-session/workspace-session-state-types'
-import { PartitionSaveIndex } from './partition-save-index'
+import type { AppState } from '../../../store/types'
+import { PartitionSaveIndex, SEAM_WORKSPACE_KEYED_FIELDS } from './partition-save-index'
 import {
   patchUnifiedTabsWithHostDrawnChatLabels,
   type DrawnChatLabelPatch
@@ -123,9 +124,34 @@ export function runWithSessionWriteHydrationBaseline(apply: () => void): void {
   }
 }
 
+type HydratedWindow = Pick<
+  AppState,
+  'tabsByWorktree' | 'unifiedTabsByWorktree' | 'browserTabsByWorktree' | 'openFiles'
+>
+
+/** The saved session without the layout of workspaces hydration left out: the window has no view of those to report. */
+function onlyHeldLayout(
+  session: WorkspaceSessionState,
+  window: HydratedWindow
+): WorkspaceSessionState {
+  const withFiles = new Set(window.openFiles.map((file) => file.worktreeId))
+  const isHeld = (key: string): boolean =>
+    withFiles.has(key) ||
+    [window.tabsByWorktree, window.unifiedTabsByWorktree, window.browserTabsByWorktree].some(
+      (tabs) => (tabs[key]?.length ?? 0) > 0
+    )
+  const held = { ...session }
+  for (const field of SEAM_WORKSPACE_KEYED_FIELDS) {
+    const entries = Object.entries(session[field] ?? {})
+    Reflect.set(held, field, Object.fromEntries(entries.filter(([key]) => isHeld(key))))
+  }
+  return held
+}
+
 /** Seed acknowledged entries, window layout copies, and the write-subscriber baseline after startup hydration. */
 export function seedHydratedMainOwnedSessionBaselines(
-  sessionsByHost: Partial<Record<ExecutionHostId, WorkspaceSessionState>> | undefined
+  sessionsByHost: Partial<Record<ExecutionHostId, WorkspaceSessionState>> | undefined,
+  window: HydratedWindow
 ): void {
   for (const [hostId, rawSession] of Object.entries(sessionsByHost ?? {})) {
     if (!rawSession) {
@@ -133,7 +159,7 @@ export function seedHydratedMainOwnedSessionBaselines(
     }
     const parsedHostId = parseExecutionHostId(hostId)?.id ?? LOCAL_EXECUTION_HOST_ID
     windowAcknowledgedSessionEntries.seed(parsedHostId, rawSession)
-    seedWindowLayoutCopy(parsedHostId, rawSession)
+    seedWindowLayoutCopy(parsedHostId, onlyHeldLayout(rawSession, window))
   }
   runWithSessionWriteHydrationBaseline(() => {})
 }

@@ -9,8 +9,8 @@ import { JiraIssueAssigneeControl } from '@/components/task-page/jira/issue-work
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { TaskSourceContext } from '../../../../../../shared/work-items/task-source-context'
 import { JiraIssueTransitionControl } from './jira-issue-transition-control'
-import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
-import { formatUiRelativeTimeFromDate } from '@/i18n/relative-time-format'
+import { useTranslate } from '@/i18n/use-translate'
+import { RelativeTimeLabel } from '@/components/relative-time-label'
 import type {
   JiraIssue,
   JiraIssueUpdate,
@@ -33,7 +33,6 @@ export function JiraIssueWorkspaceHeader({
   onClose: () => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const intlLocale = useIntlLocale()
   // Label the site by host: siteName is the connected account's name and read as the last editor.
   const siteHost = URL.parse(displayed.url)?.host
   return (
@@ -44,7 +43,9 @@ export function JiraIssueWorkspaceHeader({
             <span className="font-mono">{displayed.key}</span>
             {siteHost ? <span>{siteHost}</span> : null}
             <span>{displayed.project.key}</span>
-            <span>{formatUiRelativeTimeFromDate(displayed.updatedAt, undefined, intlLocale)}</span>
+            <span>
+              <RelativeTimeLabel at={displayed.updatedAt} />
+            </span>
             {issueLoading ? <LoaderCircle className="size-3 animate-spin" /> : null}
           </div>
           <h2 className="mt-1 text-[20px] font-semibold leading-tight text-foreground">
@@ -96,11 +97,12 @@ export function JiraIssueWorkspaceHeader({
 
 export function JiraIssueMetadataBar({
   displayed,
-  pendingField,
+  pendingFields,
   transitions,
   transitionsLoading,
   transitionsError,
   reloadTransitions,
+  issueScope,
   priorities,
   sourceContext,
   owner,
@@ -108,11 +110,12 @@ export function JiraIssueMetadataBar({
   mutateIssue
 }: {
   displayed: JiraIssue
-  pendingField: string | null
+  pendingFields: ReadonlySet<string>
   transitions: JiraTransition[]
   transitionsLoading: boolean
   transitionsError: string | null
   reloadTransitions: () => void
+  issueScope: string | null
   priorities: JiraPriority[]
   sourceContext?: TaskSourceContext | null
   owner: RuntimeClientTarget
@@ -133,8 +136,9 @@ export function JiraIssueMetadataBar({
         transitions={transitions}
         loading={transitionsLoading}
         error={transitionsError}
-        pending={pendingField !== null}
+        pending={pendingFields.size > 0}
         onRetry={reloadTransitions}
+        issueScope={issueScope}
         onTransition={(updates, transition) =>
           mutateIssue('transition', updates, { status: transition.to })
         }
@@ -144,12 +148,12 @@ export function JiraIssueMetadataBar({
         <PopoverTrigger asChild>
           <button
             type="button"
-            disabled={pendingField === 'priority'}
+            disabled={pendingFields.has('priority')}
             className="rounded-md px-1.5 py-0.5 text-[11px] text-muted-foreground transition hover:bg-muted/40 disabled:opacity-50"
           >
             {displayed.priority?.name ??
               t('auto.components.JiraIssueWorkspace.51bed73f88', 'No priority')}
-            {pendingField === 'priority' ? (
+            {pendingFields.has('priority') ? (
               <LoaderCircle className="ml-1 inline size-3 animate-spin" />
             ) : null}
           </button>
@@ -183,7 +187,7 @@ export function JiraIssueMetadataBar({
 
       <JiraIssueAssigneeControl
         issue={displayed}
-        disabled={pendingField !== null}
+        disabled={pendingFields.size > 0}
         sourceContext={sourceContext}
         owner={owner}
         runtimeContextKey={runtimeContextKey}

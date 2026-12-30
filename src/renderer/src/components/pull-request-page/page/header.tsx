@@ -25,7 +25,8 @@ import { githubSendTarget } from '@/components/bots/send-to-bot/send-task-to-bot
 import { useBotsEnabled, useHasReachableBot } from '@/lib/bot-catalog'
 import { GitHubUserAvatar } from '@/components/github/github-user-avatar'
 import { parseGitHubItemRepository as parseOwnerRepoFromItemUrl } from '../../../../../shared/github/work-items/work-item-target'
-import { formatRelativeTime, getStateLabel } from '@/components/github/work-item-state-presentation'
+import { RelativeTimeLabel } from '@/components/relative-time-label'
+import { getStateLabel } from '@/components/github/work-item-state-presentation'
 import { cn } from '@/lib/class-names'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
@@ -128,6 +129,7 @@ export function PullRequestPageHeader({
         <span className="min-w-0 flex-1" />
         {canReview && stateActions.canMergeWithRepoContext ? (
           <PRSubmitReviewPopover
+            headSha={stateActions.reviewHeadSha}
             pending={stateActions.reviewPending}
             verdictReady={stateActions.verdictReady}
             viewerReview={viewerReview}
@@ -333,7 +335,7 @@ export function PullRequestPageHeader({
           </span>
         ) : null}
         <span className="shrink-0 @max-2xl:hidden">
-          {formatRelativeTime(workItem.updatedAt, intlLocale)}
+          <RelativeTimeLabel at={workItem.updatedAt} />
         </span>
       </div>
     </div>

@@ -92,11 +92,9 @@ export async function refreshLocalStructuredSessionWorktreeTabs(
 ): Promise<RuntimeMobileSessionTabsResult | null> {
   // Structured chat can be switched off mid-call, which wipes the mirror; a late answer must not re-seed it.
   const expectedGeneration = localStructuredSessionGeneration()
-  const snapshot = await callRuntimeRpc<RuntimeMobileSessionTabsResult>(
-    { kind: 'local' },
-    'session.tabs.list',
-    { worktree: toRuntimeWorktreeSelector(worktreeId) }
-  )
+  const snapshot = await callRuntimeRpc({ kind: 'local' }, 'session.tabs.list', {
+    worktree: toRuntimeWorktreeSelector(worktreeId)
+  })
   if (!isCurrentLocalStructuredSessionGeneration(expectedGeneration)) {
     return null
   }

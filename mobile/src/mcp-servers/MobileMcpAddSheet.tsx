@@ -6,6 +6,7 @@ import { View } from 'react-native'
 import { Plus, ListFilter, X } from 'lucide-react-native'
 import { botMcpAppLine } from '../../../src/shared/bots/connectors/bot-app-lines'
 import { botMcpAppUrl } from '../../../src/shared/bots/connectors/bot-mcp-apps'
+import { foldSearchText } from '../../../src/shared/locale-lowercase-index'
 import {
   MCP_SERVER_CATALOG,
   MCP_SERVER_CATALOG_CATEGORIES,
@@ -38,6 +39,7 @@ export function MobileMcpAddSheet(props: {
   online: boolean
   banner?: ReactNode
   onClose: () => void
+  onUnsavedChange: (unsaved: boolean) => void
   /** A server on the host now, added here or already there: its page opens. */
   onOpen: (server: PhoneMcpServer) => void
   /** Multiple servers added at once from a pasted config: return to the list with all of them. */
@@ -77,14 +79,13 @@ export function MobileMcpAddSheet(props: {
   }
   const onHost = (entry: McpServerCatalogEntry) =>
     props.servers.find((server) => mcpCatalogEntryOf(server)?.id === entry.id)
-  const needle = query.trim().toLocaleLowerCase()
+  const needle = foldSearchText(query.trim())
   const shown = MCP_SERVER_CATALOG_CATEGORIES.flatMap((category) =>
     MCP_SERVER_CATALOG.filter((entry) => entry.category === category)
   ).filter(
     (entry) =>
       (filter === null || entry.category === filter) &&
-      (needle === '' ||
-        `${entry.name} ${botMcpAppLine(entry, t)}`.toLocaleLowerCase().includes(needle))
+      (needle === '' || foldSearchText(`${entry.name} ${botMcpAppLine(entry, t)}`).includes(needle))
   )
   const categories = MCP_SERVER_CATALOG_CATEGORIES.filter((category) =>
     MCP_SERVER_CATALOG.some((entry) => entry.category === category)
@@ -152,6 +153,7 @@ export function MobileMcpAddSheet(props: {
   if (page.kind === 'custom') {
     return (
       <MobileMcpCustomServerPage
+        onUnsavedChange={props.onUnsavedChange}
         client={props.client}
         hostName={props.hostName}
         taken={taken}

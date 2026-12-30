@@ -1,6 +1,7 @@
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { useConsentFleet } from './agent-cli-consent-fleet'
 import { BulkCliConsent } from './BulkCliConsent'
-import { CircleHelp, Info, Lock } from 'lucide-react'
+import { CircleHelp, Info, Lock, Plus } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -12,12 +13,23 @@ import {
 } from '../../../../../shared/orca-profiles/orca-cloud-team-policy'
 import {
   effectiveAgentCliUpdateMode,
-  agentCliPolicy,
-  type AgentCliUpdateMode
+  agentCliPolicy
 } from '../../../../../shared/updater/agent-cli-update-mode'
+import type { CustomAcpAgentConfig } from '#shared/acp/custom-acp-agents'
+import type { CustomCliAgentConfig } from '#shared/agent-launch/custom-cli-agents'
+import type { AgentCliUpdateMode } from '#shared/updater/automatic-update-mode'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { Button } from '../../ui/button'
+import { AcpRegistryAgentDialog } from '../chat/AcpRegistryAgentDialog'
+import { CustomAcpAgentDialog } from '../chat/CustomAcpAgentDialog'
+import { CustomAcpAgentsRows } from '../chat/CustomAcpAgentsRows'
+import { CustomCliAgentDialog } from '../chat/CustomCliAgentDialog'
+import { CustomCliAgentsRows } from '../chat/CustomCliAgentsRows'
+import { useCustomAcpAgentsController } from '../chat/use-custom-acp-agents'
+import { useCustomCliAgentsController } from '../chat/use-custom-cli-agents'
+import { CUSTOM_ACP_AGENTS_SECTION_ID, CUSTOM_CLI_AGENTS_SECTION_ID } from './agents-search'
 import {
   getClaudeSubagentNavigationTitle,
   getClaudeSubagentNavigationDescription,
@@ -88,6 +100,37 @@ export function AgentsPane({
   wslCapabilitiesLoading
 }: AgentsPaneProps): React.JSX.Element {
   const t = useTranslate()
+  const customAcp = useCustomAcpAgentsController({
+    settings,
+    updateSettings: appStoreActions.updateSettingsOrThrow,
+    hostScope
+  })
+  const customCli = useCustomCliAgentsController({
+    settings,
+    updateSettings: appStoreActions.updateSettingsOrThrow,
+    hostScope
+  })
+  const [registryOpen, setRegistryOpen] = useState(false)
+  const [editingCustomAgent, setEditingCustomAgent] = useState<CustomAcpAgentConfig | null>(null)
+  const [editingCustomCli, setEditingCustomCli] = useState<CustomCliAgentConfig | null>(null)
+  const allCustomIds = [
+    ...customAcp.agents.map((item) => item.id),
+    ...customCli.agents.map((item) => item.id)
+  ]
+  const addAgentAction =
+    customAcp.setting.state === 'ready' || customCli.setting.state === 'ready' ? (
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        disabled={customAcp.atLimit && customCli.atLimit}
+        onClick={() => setRegistryOpen(true)}
+      >
+        <Plus className="size-3.5" />
+        {t('settings.chat.customAcp.addButton', 'Add agent')}
+      </Button>
+    ) : null
+
   return (
     <div className="space-y-10">
       <AgentLaunchSettingsSection
@@ -95,6 +138,62 @@ export function AgentsPane({
         updateSettings={updateSettings}
         hostScope={hostScope}
         renderPermissions={renderAgentPermissions}
+        catalogSlots={{
+          installedExtraCount: customAcp.agents.length + customCli.agents.length,
+          installedAction: addAgentAction,
+          installedFooter: (
+            <>
+              <CustomAcpAgentsRows
+                embedded
+                id={CUSTOM_ACP_AGENTS_SECTION_ID}
+                controller={customAcp}
+                onEdit={setEditingCustomAgent}
+              />
+              <CustomCliAgentsRows
+                embedded
+                id={CUSTOM_CLI_AGENTS_SECTION_ID}
+                controller={customCli}
+                onEdit={setEditingCustomCli}
+              />
+            </>
+          )
+        }}
+      />
+      <AcpRegistryAgentDialog
+        open={registryOpen}
+        onOpenChange={setRegistryOpen}
+        target={customAcp.target}
+        hostLabel={customAcp.hostLabel}
+        configuredAgents={customAcp.agents}
+        configuredCliAgents={customCli.agents}
+        acpAtLimit={customAcp.atLimit}
+        cliAtLimit={customCli.atLimit}
+        onSaveAgent={customAcp.saveAgent}
+        onSaveCliAgent={customCli.saveAgent}
+        onManageAgent={setEditingCustomAgent}
+      />
+      <CustomAcpAgentDialog
+        open={editingCustomAgent !== null}
+        onOpenChange={(next) => {
+          if (!next) {
+            setEditingCustomAgent(null)
+          }
+        }}
+        initial={editingCustomAgent}
+        existingIds={allCustomIds}
+        target={customAcp.target}
+        onSave={customAcp.saveAgent}
+      />
+      <CustomCliAgentDialog
+        open={editingCustomCli !== null}
+        onOpenChange={(next) => {
+          if (!next) {
+            setEditingCustomCli(null)
+          }
+        }}
+        initial={editingCustomCli}
+        existingIds={allCustomIds}
+        onSave={customCli.saveAgent}
       />
       <SettingsGroup>
         <SearchableSetting
@@ -190,7 +289,11 @@ export function ClaudeSubagentNavigationSetting({
         ? ({ kind: 'environment', environmentId: targetEnvironmentId } as const)
         : ({ kind: 'local' } as const)
     let active = true
-    void callRuntimeRpc<{ blocked: boolean }>(target, 'agentHooks.getClaudeSideloadPolicy', null)
+    void callRuntimeRpc<RpcResultByMethod['agentHooks.getClaudeSideloadPolicy']>(
+      target,
+      'agentHooks.getClaudeSideloadPolicy',
+      null
+    )
       .then((result) => {
         if (active) {
           setPolicyBlocked(result.blocked === true)

@@ -10,6 +10,7 @@ import type {
 import { collectTabGroupLayoutGroupIds } from '../../../shared/workspace-layout/tab-groups/tab-group-moves'
 import { isPresenceConfirmed } from './agent-auto-ack-presence'
 import { botGroupRoomSessions } from '@/lib/bot-group-room-sessions'
+import { shownStartPage } from '@/store/slices/ui/start-page-state'
 import {
   selectFloatingWorkspacePanelVisible,
   type FloatingWorkspacePanelVisibilityState
@@ -27,6 +28,7 @@ export type AutoAckTabTarget = {
 export type AutoAckTargetState = FloatingWorkspacePanelVisibilityState & {
   activeView: string
   activeWorktreeId: string | null
+  startPages: AppState['startPages']
   layoutByWorktree?: Readonly<Record<string, TabGroupLayoutNode | undefined>>
   groupsByWorktree: Readonly<Record<string, readonly Pick<TabGroup, 'id' | 'activeTabId'>[]>>
   activeGroupIdByWorktree: Readonly<Record<string, string | null | undefined>>
@@ -71,16 +73,26 @@ function resolveWorkspaceAutoAckTargets(
   return targets
 }
 
+/** The selected workspace, unless another view or the start page covers it. */
+function activeWorkspaceIdInView(
+  state: Pick<AutoAckTargetState, 'activeView' | 'activeWorktreeId' | 'startPages'>
+): string | null {
+  return state.activeView === 'terminal' && !shownStartPage(state.startPages)
+    ? state.activeWorktreeId
+    : null
+}
+
 /** Pair on-screen targets with workspaces; floating-panel visibility owns its gate because it overlays every view and never becomes global activeTabId. */
 export function resolveAutoAckTabTargets(state: AutoAckTargetState): AutoAckTabTarget[] {
   // The floating pane is on top when two worktrees claim the same tab ID.
   const targets = selectFloatingWorkspacePanelVisible(state)
     ? resolveWorkspaceAutoAckTargets(state, FLOATING_TERMINAL_WORKTREE_ID)
     : []
-  if (state.activeView !== 'terminal' || !state.activeWorktreeId) {
+  const activeWorkspaceId = activeWorkspaceIdInView(state)
+  if (!activeWorkspaceId) {
     return targets
   }
-  for (const target of resolveWorkspaceAutoAckTargets(state, state.activeWorktreeId)) {
+  for (const target of resolveWorkspaceAutoAckTargets(state, activeWorkspaceId)) {
     if (!targets.some((existing) => existing.tabId === target.tabId)) {
       targets.push(target)
     }
@@ -92,18 +104,19 @@ export function onScreenWorkspaceIds(state: AutoAckTargetState): string[] {
   const workspaceIds = selectFloatingWorkspacePanelVisible(state)
     ? [FLOATING_TERMINAL_WORKTREE_ID]
     : []
-  if (state.activeView === 'terminal' && state.activeWorktreeId) {
-    workspaceIds.push(state.activeWorktreeId)
+  const activeWorkspaceId = activeWorkspaceIdInView(state)
+  if (activeWorkspaceId) {
+    workspaceIds.push(activeWorkspaceId)
   }
   return workspaceIds
 }
 
 /** Selected and not covered by a full page; main checks the window's own focus. */
 export function isActiveWorkspaceInView(
-  state: Pick<AppState, 'activeView' | 'activeWorktreeId'>,
+  state: Pick<AppState, 'activeView' | 'activeWorktreeId' | 'startPages'>,
   workspaceId: string
 ): boolean {
-  return state.activeView === 'terminal' && state.activeWorktreeId === workspaceId
+  return activeWorkspaceIdInView(state) === workspaceId
 }
 
 /** In view and not covered by the Agents drawer, unless the drawer's dialog shows one of its agents. */
@@ -112,6 +125,7 @@ export function isActiveWorkspaceUncovered(
     AppState,
     | 'activeView'
     | 'activeWorktreeId'
+    | 'startPages'
     | 'agentDashboardDrawerOpen'
     | 'agentDashboardDialogWorktreeId'
   >,

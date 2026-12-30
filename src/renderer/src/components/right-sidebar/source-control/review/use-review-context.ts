@@ -70,6 +70,7 @@ export function useSourceControlReviewContext(panelState: SourceControlPanelStat
     activeWorktreeId,
     worktreePath,
     compareBaseRef,
+    defaultBaseRefPending: baseRefs.defaultBaseRef === undefined,
     reviewCompareBase,
     isFolder,
     branchName,

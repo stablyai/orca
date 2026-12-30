@@ -46,6 +46,15 @@ describe('buildMobileDiffLines', () => {
     ])
   })
 
+  it('shows a change when a CR-only file is converted to LF', () => {
+    expect(buildMobileDiffLines('a\rb\r', 'a\nb\n').lines).toEqual([
+      { kind: 'delete', text: 'a\rb\r', oldLineNumber: 1 },
+      { kind: 'no-final-newline', text: '' },
+      { kind: 'add', text: 'a', newLineNumber: 1 },
+      { kind: 'add', text: 'b', newLineNumber: 2 }
+    ])
+  })
+
   it('reports final newline changes without giving the marker a file line number', () => {
     const withoutNewline = 'host=localhost\nport=8080'
     const withNewline = `${withoutNewline}\n`

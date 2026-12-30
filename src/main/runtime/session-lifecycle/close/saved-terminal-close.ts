@@ -25,7 +25,8 @@ export class SavedTerminalClose {
   async close(
     worktreeId: string,
     target: TerminalSurfaceCloseTarget,
-    options: TerminalSurfaceCloseOptions = {}
+    options: TerminalSurfaceCloseOptions = {},
+    guard?: { canClose: () => boolean; onClosed?: () => void }
   ): Promise<string[]> {
     const { host, sessions, stops } = this.deps
     const { store } = host
@@ -50,7 +51,12 @@ export class SavedTerminalClose {
         closeLeafOrTab({
           worktreeId,
           target,
-          options,
+          options: {
+            ...options,
+            equalize:
+              target.kind === 'pane' &&
+              (options.equalize ?? store.getSettings().terminalEqualizeSplits !== false)
+          },
           ...captureTerminalCloseRequest(
             worktreeId,
             target,
@@ -58,13 +64,15 @@ export class SavedTerminalClose {
             sessionReads,
             acknowledged !== null
           ),
-          ownerMatches: () => !acknowledged || acknowledged().matches,
+          ownerMatches: () =>
+            (!guard || guard.canClose()) && (!acknowledged || acknowledged().matches),
           hostIds,
           getSession: sessionReads.getWorkspaceSession,
           setSession: (session, hostId) =>
             store.parts.sessionSnapshots.setWorkspaceSession(session, hostId),
           onClosed: (ptyIds) => {
             closedPtyIds = ptyIds
+            guard?.onClosed?.()
           }
         })
       )

@@ -80,7 +80,7 @@ export async function groupAnswerTurn(
   callerSessionId: string | undefined,
   body: string
 ): Promise<GroupAnswerTurn | null> {
-  const record = botRequestRecord(runtime.getOrchestrationDb(), original.id)
+  const record = botRequestRecord(runtime.parts.orchestration.getOrchestrationDb(), original.id)
   const group = record?.group
   if (!group || callerSessionId !== group.targetSessionId || !awaitsAnswer(record.purpose)) {
     return null
@@ -119,7 +119,7 @@ export async function noteBotRequestPost(
   sessionId: string,
   ref: string | undefined
 ): Promise<void> {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const { turn } = await readBotTurn(runtime, db, sessionId)
   for (const requestId of turn.requestIds) {
     const record = botRequestRecord(db, requestId)

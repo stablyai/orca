@@ -37,7 +37,7 @@ let recordAgentStateCallback: ProcessAgentStatusListenerOptions['onRecordAgentSt
 function resolveAgentStatusWorkspace(worktreeId: string, connectionId: string | null | undefined) {
   const hint = { connectionId }
   return (
-    state.core.runtime?.resolveWorkspaceIdentity(worktreeId, hint) ??
+    state.core.runtime?.parts.catalog.resolveWorkspaceIdentity(worktreeId, hint) ??
     workspaceIdentityFor(worktreeId, hint)
   )
 }
@@ -147,6 +147,7 @@ export function installMainWindowAgentStatusListeners(
       evidenceObservedAt,
       stateStartedAt,
       turnStartedAt,
+      personSentAt,
       turnEndedAt,
       turnEndDisposition,
       launchToken,
@@ -174,7 +175,7 @@ export function installMainWindowAgentStatusListeners(
       if (!providerSessionOnly && worktreeId) {
         const ws = resolveAgentStatusWorkspace(worktreeId, connectionId)
         if (
-          state.core.runtime?.windowOwnership.hasNonMainOwners() &&
+          state.core.runtime?.parts.window.windowOwnership.hasNonMainOwners() &&
           ownerOfTab(ws, tabId) !== MAIN_WINDOW_KEY
         ) {
           windowTitleStatus.notifyWindowTitleAgentStatusEvent(
@@ -250,6 +251,7 @@ export function installMainWindowAgentStatusListeners(
       ...(evidenceObservedAt !== undefined ? { evidenceObservedAt } : {}),
       stateStartedAt,
       ...(turnStartedAt !== undefined ? { turnStartedAt } : {}),
+      ...(personSentAt !== undefined ? { personSentAt } : {}),
       ...pickHostTurnEnd({ turnEndedAt, turnEndDisposition }),
       ...(providerSession ? { providerSession } : {}),
       ...(publishedOrcaSessionId(agentIdentity) !== undefined

@@ -1,0 +1,25 @@
+/* Orca keeps its own layout; the lab only narrows the box it lives in. */
+:root {
+  --chat-lab-panel-width: 320px;
+}
+:root[data-chat-lab-panel='hidden'] {
+  --chat-lab-panel-width: 0px;
+}
+html #root {
+  /* Makes the box, not the window, what Orca's fixed controls are placed against. */
+  contain: layout;
+  overflow: clip;
+  width: min(var(--chat-lab-chat-width, 100vw), calc(100vw - var(--chat-lab-panel-width)));
+}
+html #root .app-layout {
+  width: 100%;
+}
+body {
+  background: var(--muted);
+}
+#chat-lab {
+  position: fixed;
+  inset: 0 0 0 auto;
+  width: var(--chat-lab-panel-width);
+  overflow: hidden;
+}

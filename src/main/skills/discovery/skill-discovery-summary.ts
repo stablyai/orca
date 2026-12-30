@@ -6,6 +6,7 @@ export const MAX_MARKDOWN_BYTES = 256 * 1024
 
 export async function readSkillSummary(skillFilePath: string): Promise<{
   name: string | null
+  nameFromHeading?: true
   bundledName?: string
   description: string | null
   updatedAt: number | null

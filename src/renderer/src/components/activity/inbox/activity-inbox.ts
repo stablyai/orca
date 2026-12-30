@@ -3,6 +3,7 @@
 import type { AppState } from '@/store/types'
 import { readWebChatMark } from '@/store/slices/agent-status/structured-sessions/chat-read-mark-aliases'
 import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
+import { agentAttentionTurnAt } from '#shared/agent-status/presentation/agent-turn-unread'
 import type { Bot } from '../../../../../shared/bot-types'
 import { migrationUnsupportedToAgentStatusEntry } from '../../../../../shared/agent-status/presentation/migration-unsupported-agent-entry'
 import {
@@ -91,7 +92,7 @@ function paneAttention(
   mutedAt: number,
   now: number
 ): ActivityInboxKind | 'failed' | null {
-  const unread = entry.sessionBoundary !== true && mutedAt < entry.stateStartedAt
+  const unread = entry.sessionBoundary !== true && mutedAt < agentAttentionTurnAt(entry)
   const mark = agentVerdictDisplayMark(entry)
   const live = freshActivityLiveAgentState(entry, now)
   // A failed main agent outranks its still-live row: the list shows it as a Failed outcome.

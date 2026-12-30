@@ -42,8 +42,8 @@ export function reconcileDisabledPluginAutomations(core: DesktopCore): Promise<v
   if (!runtime) {
     return null
   }
-  const ended = runtime
-    .listAutomationsForScope({})
+  const ended = runtime.parts.commands.automations
+    .listForScope({})
     .automations.filter(
       (automation) =>
         automation.createdBy?.kind === 'plugin' && automation.createdBy.endedAt === undefined
@@ -52,8 +52,8 @@ export function reconcileDisabledPluginAutomations(core: DesktopCore): Promise<v
     return null
   }
   const endedAt = Date.now()
-  return runtime
-    .updateAutomations(
+  return runtime.parts.commands.automations
+    .updateMany(
       ended.map((automation) => ({
         id: automation.id,
         updates: {

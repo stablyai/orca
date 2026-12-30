@@ -191,7 +191,14 @@ export function BrowserPageContextMenu({
     y: number
   }): BrowserPageContextMenuActions => ({
     edit: (command) => webviewRef.current?.[command](),
-    replaceMisspelling: (word) => webviewRef.current?.replaceMisspelling(word),
+    replaceMisspelling: (word) => {
+      const menuId = contextMenu.editable?.spelling.frameMenuId
+      if (menuId !== undefined) {
+        void window.api.browser.replaceFrameMisspelling({ browserPageId, menuId, word })
+      } else {
+        webviewRef.current?.replaceMisspelling(word)
+      }
+    },
     addWordToDictionary: (word) =>
       void window.api.browser.addWordToDictionary({ browserPageId, word }),
     openInNewTab: (url, activate) =>

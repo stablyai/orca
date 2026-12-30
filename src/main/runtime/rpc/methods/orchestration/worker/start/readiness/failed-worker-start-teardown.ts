@@ -34,7 +34,7 @@ export async function tearDownFailedWorkerStart(args: {
       }
       return
     }
-    releaseStructuredWorkerSession(structuredSession.identity.sessionId, runtime)
+    releaseStructuredWorkerSession(structuredSession.identity.sessionId, runtime.parts.mail)
     await discardStructuredWorkerSession(structuredSession.identity.sessionId, runtime)
   }
 }

@@ -145,8 +145,8 @@ describe.runIf(process.platform === 'win32')(
         expect(grandchildPid).toBeGreaterThan(0)
         await waitForPidExit(grandchildPid)
 
-        // No lingering grandchild holds heldDir as CWD, so removal succeeds immediately.
-        await rm(heldDir, { recursive: true })
+        // Windows frees an exited process's CWD a moment later; a live grandchild outlasts the retries.
+        await rm(heldDir, { recursive: true, maxRetries: 10, retryDelay: 50 })
       } finally {
         forceKillPid(grandchildPid)
         forceKillPid(childPid)
@@ -208,7 +208,7 @@ describe.runIf(process.platform === 'win32')(
         await closed
 
         await waitForPidExit(grandchildPid)
-        await rm(heldDir, { recursive: true })
+        await rm(heldDir, { recursive: true, maxRetries: 10, retryDelay: 50 })
       } finally {
         forceKillPid(grandchildPid)
         forceKillPid(rootPid)

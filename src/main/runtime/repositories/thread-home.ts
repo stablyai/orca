@@ -1,5 +1,8 @@
 import { errnoCodeOrUnknown } from '#shared/errors/errno-code'
-import { THREAD_HOME_GROUP_PREFIX } from '#shared/folder-workspaces/thread-home'
+import {
+  THREAD_HOME_GROUP_PREFIX,
+  isThreadWorkspaceId
+} from '#shared/folder-workspaces/thread-home'
 import type { RuntimeGroupFolderCreateInput } from '../workspaces/creation/runtime-group-folder-setup'
 import { randomUUID } from 'node:crypto'
 import { lstat, mkdir, rmdir } from 'node:fs/promises'
@@ -98,10 +101,7 @@ export async function createThreadWorkspace(
 }
 
 export function isThreadFolder(workspaceId: string, folderPath: string) {
-  return (
-    /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(workspaceId) &&
-    folderPath === join(threadFoldersPath(), workspaceId)
-  )
+  return isThreadWorkspaceId(workspaceId) && folderPath === join(threadFoldersPath(), workspaceId)
 }
 
 async function removeUnreferencedDirectory(store: RuntimeStore, folderPath: string) {

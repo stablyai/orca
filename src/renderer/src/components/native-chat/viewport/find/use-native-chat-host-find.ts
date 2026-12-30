@@ -1,3 +1,4 @@
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import {
   useCallback,
   useEffect,
@@ -16,7 +17,6 @@ import {
   getWindowParkVisible,
   subscribeWindowParkVisibility
 } from '@/lib/window-activity/window-park-visibility'
-import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import {
   NATIVE_CHAT_BOT_FIND_UNFOLDED_ATTRIBUTE,
   NATIVE_CHAT_FIND_FOLD_ATTRIBUTE
@@ -41,8 +41,7 @@ const REFRESH_DELAY_MS = 300
 const TRANSCRIPT_COLUMN_SELECTOR = '[data-native-chat-transcript-column]'
 
 /** Only a host without the method falls back for good; any other failure tries again later. */
-const isUnsupported = (error: unknown): boolean =>
-  error instanceof RuntimeRpcCallError && error.code === 'method_not_found'
+const isUnsupported = (error: unknown): boolean => isMethodMissing(error, HOSTS_BEFORE.v1_4_288)
 
 type Landing = NativeChatFindHit & {
   query: string

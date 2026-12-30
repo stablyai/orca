@@ -61,7 +61,7 @@ export const ORCHESTRATION_CHECK_METHODS = [
         recordMutationReceipt
       }
     ) => {
-      const db = runtime.getOrchestrationDb()
+      const db = runtime.parts.orchestration.getOrchestrationDb()
       const handle = params.terminal ?? 'unknown'
       const typeFilter = parseMessageTypes(params.types)
 
@@ -89,14 +89,15 @@ export const ORCHESTRATION_CHECK_METHODS = [
       // The item line is read for this answer only; the check's recorded receipt never holds it.
       const releasing = <T>(result: T): Promise<T> => {
         if (consumingCheck && params.ack && !params.wait) {
-          runtime.withdrawStaleChatMail(checkedMailboxes(result))
+          runtime.parts.mail.withdrawStaleChatMail(checkedMailboxes(result))
         }
         return withReportItems(
           runtime,
           db,
           consumingCheck && !(params.ack && !params.wait)
             ? result
-            : withReplyFollowUps(runtime, db, reader, result)
+            : withReplyFollowUps(runtime, db, reader, result),
+          consumingCheck
         )
       }
       // A known worker's stale handle that exact recovery refused must not fall back to a by-handle or
@@ -118,13 +119,13 @@ export const ORCHESTRATION_CHECK_METHODS = [
               processIncarnation: reporter.processIncarnation()
             })
         : undefined
-      const livePane = runtime.getTerminalPaneKey(handle)
-      const process = runtime.getTerminalProcessIncarnation(handle)
+      const livePane = runtime.parts.records.getTerminalPaneKey(handle)
+      const process = runtime.parts.records.getTerminalProcessIncarnation(handle)
       // A recovered caller's stale handle names no terminal, so its recovered process is re-proved instead.
       const revalidateCaller = () => {
         if (
-          runtime.getTerminalPaneKey(handle) !== livePane ||
-          runtime.getTerminalProcessIncarnation(handle) !== process ||
+          runtime.parts.records.getTerminalPaneKey(handle) !== livePane ||
+          runtime.parts.records.getTerminalProcessIncarnation(handle) !== process ||
           (recovered && reporter.processIncarnation() === null)
         ) {
           throw new OrchestrationError(
@@ -238,7 +239,8 @@ export const ORCHESTRATION_CHECK_METHODS = [
         }
         if ((activeDispatch || remoteAttachment) && !unboundOnly) {
           return await releasing(
-            await checkWorkerMailbox({
+            // Only a check with neither a Dispatch nor an attachment has no answer.
+            (await checkWorkerMailbox({
               params,
               runtime,
               db,
@@ -256,7 +258,7 @@ export const ORCHESTRATION_CHECK_METHODS = [
               reader,
               revalidateCaller,
               acknowledgeOnly: !params.wait
-            })
+            }))!
           )
         }
         // A superseded Attempt must receive a stop signal, not an empty checkpoint; this outranks pane rebind advice.
