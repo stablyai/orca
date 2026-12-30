@@ -121,7 +121,7 @@ export const PIPELINE_HANDLERS: Record<string, CommandHandler> = {
   },
   'pipeline status': async (context) => {
     const response = await context.client.call<{
-      run: { run_id: string; pipeline_id: string; status: string }
+      run: { run_id: string; pipeline_id: string; status: string; reason?: string | null }
       stages: {
         stage_id: string
         kind: string
@@ -132,10 +132,10 @@ export const PIPELINE_HANDLERS: Record<string, CommandHandler> = {
     }>('pipelines.status', { run: getRequiredStringFlag(context.flags, 'run') })
     printResult(response, context.json, ({ run, stages }) =>
       [
-        `${run.run_id} ${run.pipeline_id}: ${run.status}`,
+        `${run.run_id} ${run.pipeline_id}: ${run.status}${run.reason ? ` (${run.reason})` : ''}`,
         ...stages.map(
           (stage) =>
-            `${stage.stage_id} (${stage.kind}, attempt ${stage.attempt}): ${stage.status}${stage.result ? `\n  ${stage.result}` : ''}`
+            `${stage.stage_id} (${stage.kind}, attempt ${stage.attempt}): ${stage.status}${stage.status === 'waiting' ? ' for a decision in Orca' : ''}${stage.result ? `\n  ${stage.result}` : ''}`
         )
       ].join('\n')
     )
@@ -152,6 +152,16 @@ export const PIPELINE_HANDLERS: Record<string, CommandHandler> = {
         : undefined
     )
     printResult(response, context.json, ({ run }) => `${run.run_id}: ${run.status}`)
+  },
+  'pipeline gate': async (context) => {
+    const response = await context.client.call<{ stages: string[] }>('pipelines.gateRemind', {
+      run: getRequiredStringFlag(context.flags, 'run')
+    })
+    printResult(response, context.json, ({ stages }) =>
+      stages.length
+        ? `Asked Orca to decide: ${stages.join(', ')}`
+        : 'No gate of this Run is waiting for a decision'
+    )
   },
   'pipeline list': async (context) => {
     const response = await context.client.call<PipelineListCatalog>(

@@ -4,6 +4,7 @@ export type PipelineStageStatus =
   | 'pending'
   | 'starting'
   | 'running'
+  | 'waiting'
   | 'completed'
   | 'failed'
   | 'cancelled'
@@ -16,6 +17,8 @@ export type PipelineRunRow = {
   def_snapshot: string
   trigger: string
   status: PipelineRunStatus
+  /** Why the Run ended as it did, when the stage results alone do not say. */
+  reason: string | null
   spend_usd: number | null
   repo_id: string
   worktree_id: string
@@ -31,18 +34,37 @@ export type PipelineStageRow = {
   stage_id: string
   attempt: number
   task_id: string
-  kind: 'agent' | 'command'
+  kind: PipelineStageKind
   status: PipelineStageStatus
   started_at: string | null
   ended_at: string | null
   result: string | null
+  /** JSON PipelineStageOrigin for an attempt a fix round added; null for the first. */
+  origin: string | null
+}
+
+export type PipelineStageKind = 'agent' | 'command' | 'gate'
+
+export type PipelineStageAttemptKey = { stage: string; attempt: number }
+/** A fix attempt names the failure it fixes; a rerun waits for the fix attempt it follows. */
+export type PipelineStageOrigin = {
+  fixing?: PipelineStageAttemptKey
+  after?: PipelineStageAttemptKey
 }
 
 export type NewPipelineRun = Pick<
   PipelineRunRow,
   'run_id' | 'pipeline_id' | 'source' | 'def_hash' | 'def_snapshot' | 'repo_id' | 'worktree_id'
 > & {
-  stages: { stageId: string; taskId: string; kind: 'agent' | 'command'; skipped: boolean }[]
+  stages: { stageId: string; taskId: string; kind: PipelineStageKind; skipped: boolean }[]
+}
+
+export type NewPipelineAttempt = {
+  stageId: string
+  attempt: number
+  taskId: string
+  kind: PipelineStageKind
+  origin: PipelineStageOrigin
 }
 
 export type PipelineStageKey = Pick<PipelineStageRow, 'pipeline_run_id' | 'stage_id' | 'attempt'>
@@ -56,7 +78,21 @@ export type PipelineStoreOps = {
     args: [stage: PipelineStageKey, status: PipelineStageStatus, result: string | null]
     value: null
   }
-  setStatus: { args: [runId: string, status: PipelineRunStatus]; value: null }
+  /** Moves a stage only from `from`; false when it already moved on. */
+  claimStage: {
+    args: [
+      stage: PipelineStageKey,
+      from: PipelineStageStatus,
+      status: PipelineStageStatus,
+      result: string | null
+    ]
+    value: boolean
+  }
+  addAttempts: { args: [runId: string, attempts: NewPipelineAttempt[]]; value: null }
+  setStatus: {
+    args: [runId: string, status: PipelineRunStatus, reason?: string | null]
+    value: null
+  }
   activeRunIds: { args: []; value: string[] }
 }
 

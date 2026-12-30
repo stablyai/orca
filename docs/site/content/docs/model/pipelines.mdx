@@ -3,7 +3,7 @@ title: Saved pipeline definitions
 description: Declare and inspect fixed agent, command, gate, and action stages.
 ---
 
-Saved pipelines describe fixed stages and their dependencies. Manual execution currently supports a single chain of `agent` and `command` stages. Gates, actions, retries, automatic triggers and run limits are validated as definitions but refused at execution. Listing, showing and validating never execute a pipeline.
+Saved pipelines describe fixed stages and their dependencies. Manual execution currently supports a single chain of `agent`, `command` and `gate` stages, with `onFailure` fix rounds and a `maxDurationMin` limit. Actions, automatic triggers, spend limits and `review.maxSeverity` or `spend.usd` gate checks are validated as definitions but refused at execution. Listing, showing and validating never execute a pipeline.
 
 ## Where definitions live
 
@@ -59,18 +59,33 @@ orca pipeline run implement-and-test --worktree current --input task=fix-login
 orca pipeline run implement-and-test --worktree current --input task=fix-login --dry-run --json
 orca pipeline runs
 orca pipeline status <run-id> --json
+orca pipeline gate <run-id>
 orca pipeline cancel <run-id>
 ```
 
 A repository pipeline requires approval of its exact content hash in Orca. An untrusted run requests a security review in the connected desktop; approve the displayed version, then run the command again. Every byte change requires approval again. Approval is scoped to repository and pipeline; always-trusted hooks do not approve pipelines. The CLI can execute approved definitions but cannot grant approval. Personal definitions do not request trust.
 
-The review shows commands, pinned agent settings, automatic/full-access permissions, and limits. Full access falls back to the agent default unless bypass is already configured or that exact version has explicit full-access approval.
+The review shows commands, pinned agent settings, automatic/full-access permissions, gate checks, fix rounds, and limits. Full access falls back to the agent default unless bypass is already configured or that exact version has explicit full-access approval.
 
 Execution snapshots the primary-checkout definition, resolved inputs and permission choices. Each stage becomes an ordinary orchestration Task when it starts; the Run is coordinated by a deterministic PipelineDriver. Worker completion and command exits wake it; it does not poll or read another coordinator's mail. Other terminals cannot bind to or consume this Run's mailbox. Diagnostic inbox reads remain available.
 
 Each agent stage starts a fresh worker through worker-start with its pinned model, effort, permission, skill and account. The executing host resolves resources; unsupported resources or launch modes fail explicitly. A current-worktree stage and a command use the preceding stage's checkout, or the selected workspace for the root. Folder repositories allow only `worktree: current`. New worktrees skip repository setup hooks; declare setup explicitly as a command stage.
 
 `--start-at <stage>` completes earlier stages as skipped. `--dry-run` validates and displays effective choices without creating a Run. Inputs substitute into agent prompts as text. Command bodies run through the setup script builders, with a Windows `.cmd` runner unless a shebang selects an available POSIX shell. Command directories must remain inside their worktree, including after resolving symlinks.
+
+## Fix rounds
+
+When a stage with `onFailure` fails, the driver starts a fix round instead of failing the Run: a new attempt of the `fixWith` agent stage, then new attempts of the failed stage, the stages in `rerun`, and any stage after them that already ran. The fix agent receives its stage prompt followed by the failure: a command's exit code and the end of its output, an agent's result, or a gate's failed checks and the reviewer's note. It works in the checkout the failed stage used, and reruns of an agent stage reuse that stage's checkout. Reruns wait until the fix attempt completes.
+
+`maxAttempts` counts fix rounds for the failing stage. The Run fails when they are used up, or sooner when a stage fails with exactly the same result after a fix. `orca pipeline status` lists every attempt and the Run's reason.
+
+## Gates
+
+A gate evaluates its `auto` checks when its dependencies complete. `stages.<command>.exitCode` alone means exit code 0; a skipped or unfinished command fails the check. With `manual.when: never`, the checks decide. With `always`, or `auto-failed` after a failed check, the gate waits, and Orca asks a person to approve or reject it, showing each check. Only the Orca desktop app can answer; the CLI and agents cannot. Choosing "Decide later" closes the prompt and leaves the gate waiting; `orca pipeline gate <run-id>` shows it again. A rejection fails the gate with the optional note, so the gate's own `onFailure` can send it to a fix agent. The Run keeps waiting across restarts, and Orca asks again after a restart.
+
+## Time limit
+
+`limits.maxDurationMin` counts from Run creation, including time waiting at gates. When it is reached, the driver stops the Run's workers and commands as `cancel` does, and the Run fails with the reason `The Run reached its time limit`.
 
 Restart recovery preserves accepted worker Dispatches and their mutation receipts. An interrupted command fails with `interrupted`; it is never run again automatically. Cancel stops active workers and command processes, marks remaining stages cancelled and their started Tasks failed with result `cancelled`, and retains worktrees. An unconfirmed stop leaves the Run cancelling so cancellation can be resumed. After a lost run/cancel reply, use the exact command with its reported `--retry-request` ID.
 
@@ -158,12 +173,12 @@ triggers:
 
 Every mapping is strict: unknown keys are errors, including nested mappings. `version: 1`, `id`, `name`, and a nonempty `stages` list are required. Newer versions are refused as a whole. IDs start with an ASCII letter and contain only letters, digits, underscores, or hyphens.
 
-| Top-level field | Accepted value                                                                                                                                                |
-| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `inputs`        | Optional mapping from input name to `{type, required, default?}`. Types: `string`, `number`, `boolean`; defaults must match the declared type.                |
-| `limits`        | Optional `{maxSpendUsd?, maxDurationMin?}`. Spend is nonnegative; duration is positive. These are declarations, not enforced runtime budgets in this release. |
-| `defaults`      | Optional `{worktree}` with `current`, `new-child`, or `new-top-level`. Agent stages still explicitly specify their worktree.                                  |
-| `triggers`      | Optional list of `manual` or `{on: agent-finished, startAt: <stage id>}`. Stored and validated, never registered in this release.                             |
+| Top-level field | Accepted value                                                                                                                                         |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `inputs`        | Optional mapping from input name to `{type, required, default?}`. Types: `string`, `number`, `boolean`; defaults must match the declared type.         |
+| `limits`        | Optional `{maxSpendUsd?, maxDurationMin?}`. Spend is nonnegative; duration is positive. Execution enforces `maxDurationMin` and refuses `maxSpendUsd`. |
+| `defaults`      | Optional `{worktree}` with `current`, `new-child`, or `new-top-level`. Agent stages still explicitly specify their worktree.                           |
+| `triggers`      | Optional list of `manual` or `{on: agent-finished, startAt: <stage id>}`. Stored and validated, never registered in this release.                      |
 
 Each stage requires `id`, `type`, and `needs` (use `[]` for a root). `name` is optional. IDs must be unique, dependencies must exist, and `needs` must form an acyclic graph.
 
@@ -189,7 +204,7 @@ Only these expressions are accepted, with optional whitespace around operators:
 - `review.maxSeverity < low|medium|high|critical` (choose one severity).
 - `spend.usd < N`, where `N` is a nonnegative decimal, or `spend.usd < limits.maxSpendUsd` when that limit is declared.
 
-There is no JavaScript evaluation, shell interpolation, boolean composition, or arbitrary property access. This release validates expressions but does not evaluate them.
+There is no JavaScript evaluation, shell interpolation, boolean composition, or arbitrary property access. Execution evaluates `exitCode` checks; definitions with `review.maxSeverity` or `spend.usd` checks are refused at execution in this release.
 
 ## Diagnostics and limits
 

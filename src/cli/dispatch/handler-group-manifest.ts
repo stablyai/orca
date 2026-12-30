@@ -28,7 +28,8 @@ export const HANDLER_GROUPS: readonly HandlerGroup[] = [
       'pipeline run',
       'pipeline runs',
       'pipeline status',
-      'pipeline cancel'
+      'pipeline cancel',
+      'pipeline gate'
     ],
     load: async () => (await import('../pipelines/pipelines.js')).PIPELINE_HANDLERS
   },

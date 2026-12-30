@@ -15,6 +15,8 @@ import { pipelineCoordinatorHandle } from './pipeline-mailbox-owner'
 import { pipelineRuns } from './store/pipeline-store-client'
 import { generateId } from '../db/generated-id'
 import { pipelineDriver } from './pipeline-driver'
+import { pipelineStageKind } from './pipeline-attempts'
+import { isExecutableGateExpression } from './pipeline-gate'
 
 type ManualPipelineParams = z.infer<typeof PipelineRun>
 type PipelineStage = PipelineDefinition['stages'][number]
@@ -23,26 +25,22 @@ function refuse(message: string): never {
   throw new OrchestrationError('invalid_argument', message)
 }
 
-/** What this build can execute: one straight chain of agent and command stages, no limits or retries. */
+/** What this build can execute: one straight chain of agent, command and gate stages. */
 function assertExecutableShape(definition: PipelineDefinition): void {
-  if (definition.stages.some((stage) => stage.type !== 'agent' && stage.type !== 'command')) {
-    refuse(
-      'Pipeline execution currently supports agent and command stages only; gates and actions are not available yet'
-    )
+  if (definition.stages.some((stage) => stage.type === 'action')) {
+    refuse('Pipeline actions (open-pr, watch-pr) are not available yet')
   }
-  if (
-    definition.stages.some((stage) => stage.onFailure) ||
-    definition.triggers?.some((trigger) => trigger !== 'manual')
-  ) {
-    refuse(
-      'Pipeline retries and automatic triggers are not available yet; use a manual definition without onFailure'
-    )
+  const unsupportedCheck = definition.stages
+    .flatMap((stage) => (stage.type === 'gate' ? stage.auto : []))
+    .find((expression) => !isExecutableGateExpression(expression))
+  if (unsupportedCheck) {
+    refuse(`Gate check is not available yet: ${unsupportedCheck}`)
   }
-  if (
-    definition.limits?.maxDurationMin !== undefined ||
-    definition.limits?.maxSpendUsd !== undefined
-  ) {
-    refuse('Pipeline limits are not enforced yet; refusing to execute this definition')
+  if (definition.triggers?.some((trigger) => trigger !== 'manual')) {
+    refuse('Automatic pipeline triggers are not available yet; use a manual definition')
+  }
+  if (definition.limits?.maxSpendUsd !== undefined) {
+    refuse('Pipeline spend limits are not enforced yet; refusing to execute this definition')
   }
   const forks = definition.stages.some(
     (stage) =>
@@ -265,7 +263,7 @@ export async function runManualPipeline(runtime: OrcaRuntimeService, params: Man
     stages: prepared.definition.stages.map((stage) => ({
       stageId: stage.id,
       taskId: generateId('task'),
-      kind: stage.type === 'agent' ? 'agent' : 'command',
+      kind: pipelineStageKind(stage),
       skipped: skipped.has(stage.id)
     }))
   })

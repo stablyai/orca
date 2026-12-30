@@ -21,6 +21,15 @@ export const PipelineRun = lazyZodSchema(() =>
   })
 )
 export const PipelineRunId = lazyZodSchema(() => z.strictObject({ run: z.string().min(1) }))
+export const PipelineGateRemind = lazyZodSchema(() => z.strictObject({ run: z.string().min(1) }))
+export const PipelineGateDecision = lazyZodSchema(() =>
+  z.strictObject({
+    run: z.string().min(1),
+    stage: pipelineId,
+    approve: z.boolean(),
+    note: z.string().max(4_096).optional()
+  })
+)
 export const PipelineApprove = lazyZodSchema(() =>
   z.strictObject({
     repo: z.string().min(1),

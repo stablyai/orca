@@ -1,3 +1,4 @@
+import type { PipelineGateRequest } from '#shared/pipelines/pipeline-gate-request'
 import type { RuntimeClientEvent } from '#shared/remote-runtime/session-graph/runtime-client-events'
 import type { RelayedWslHostMachine } from '../../../shared/remote-runtime/relay/relayed-wsl-host-view'
 import type {
@@ -88,6 +89,7 @@ export type RuntimeApi = {
     onPipelineTrustRequested?: (
       callback: (event: Extract<RuntimeClientEvent, { type: 'pipelineTrustRequested' }>) => void
     ) => () => void
+    onPipelineGateRequested?: (callback: (event: PipelineGateRequest) => void) => () => void
     onNativeChatLaunchDraftResolved?: (
       callback: (event: { tabId: string; text: string; createdAt: number }) => void
     ) => () => void

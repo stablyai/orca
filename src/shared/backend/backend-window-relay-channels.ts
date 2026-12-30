@@ -8,6 +8,7 @@ export const BACKEND_WINDOW_RELAY_BROADCAST_CHANNELS = [
   'runtime:orchestrationSessionWorkersChanged',
   'runtime:peerMailReturned',
   'runtime:pipelineTrustRequested',
+  'runtime:pipelineGateRequested',
   'runtime:mcpServersChanged',
   'ui:sleepingMailChanged',
   'claudeAccounts:selectedElsewhere',

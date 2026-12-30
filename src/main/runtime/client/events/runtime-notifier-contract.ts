@@ -1,3 +1,4 @@
+import type { PipelineGateRequest } from '#shared/pipelines/pipeline-gate-request'
 import type { RuntimeClientEvent } from '#shared/remote-runtime/session-graph/runtime-client-events'
 import type { SessionTabCloseConsent } from '#shared/workspace-layout/client-views/session-tab-close'
 import type { EmulatorTabSplit } from '../../../../shared/emulator/emulator-tab-contracts'
@@ -66,6 +67,7 @@ export type RuntimeNotifier = {
   pipelineTrustRequested(
     event: Extract<RuntimeClientEvent, { type: 'pipelineTrustRequested' }>
   ): void
+  pipelineGateRequested(event: PipelineGateRequest): void
   /** CLI hooks a launch in this terminal set up, for the window showing it. */
   agentHookNotice(ptyId: string, notice: AgentHookNotice): void
   automationsChanged(payload: {

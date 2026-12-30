@@ -1239,6 +1239,8 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'pairing.revokeDevice': CALLERS_0,
   'pipelines.approve': CALLERS_0,
   'pipelines.cancel': CALLERS_0,
+  'pipelines.gate': CALLERS_0,
+  'pipelines.gateRemind': CALLERS_0,
   'pipelines.list': CALLERS_0,
   'pipelines.run': CALLERS_0,
   'pipelines.runs': CALLERS_0,

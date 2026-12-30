@@ -1,4 +1,5 @@
 import { access } from 'node:fs/promises'
+import type { PipelineGateRequest } from '#shared/pipelines/pipeline-gate-request'
 import type { RuntimeClientEvent } from '#shared/remote-runtime/session-graph/runtime-client-events'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import type { OrchestrationDb } from '../db/orchestration-db'
@@ -29,6 +30,11 @@ export function requestPipelineTrust(
   event: Extract<RuntimeClientEvent, { type: 'pipelineTrustRequested' }>
 ): void {
   runtime.parts.window.notifier?.pipelineTrustRequested(event)
+  runtime.parts.events.emitClientEvent(event)
+}
+
+export function requestPipelineGate(runtime: OrcaRuntimeService, event: PipelineGateRequest): void {
+  runtime.parts.window.notifier?.pipelineGateRequested(event)
   runtime.parts.events.emitClientEvent(event)
 }
 

@@ -30,6 +30,10 @@ function run(store: PipelineStore, request: PipelineStoreRequest): unknown {
       return store.stages(...request.args)
     case 'setStage':
       return store.setStage(...request.args)
+    case 'claimStage':
+      return store.claimStage(...request.args)
+    case 'addAttempts':
+      return store.addAttempts(...request.args)
     case 'setStatus':
       return store.setStatus(...request.args)
     case 'activeRunIds':

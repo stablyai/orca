@@ -1,4 +1,5 @@
 import type { PipelineDefinition } from '../../pipelines/pipeline-schema'
+import type { PipelineGateRequest } from '../../pipelines/pipeline-gate-request'
 import type { BotChangeScope } from '../../bots/core/bot-change-scope'
 import type { NotificationAttentionAcknowledgement } from '../../notifications/notification-settings-types'
 import type { CreateWorktreeResult } from '../../worktree/create-types'
@@ -26,6 +27,7 @@ export type RuntimeClientEvent =
       hash: string
       definition: PipelineDefinition
     }
+  | PipelineGateRequest
   | {
       type: 'notificationAttentionAcknowledged'
       acknowledgement: NotificationAttentionAcknowledgement

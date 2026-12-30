@@ -7,6 +7,8 @@ import {
 } from '#shared/remote-runtime/rpc/remote-rpc-content-budget'
 import {
   PipelineApprove,
+  PipelineGateDecision,
+  PipelineGateRemind,
   PipelineList,
   PipelineRun,
   PipelineRunId,
@@ -98,6 +100,34 @@ export const PIPELINE_METHODS = [
       )
       return { approved: true, hash }
     }
+  }),
+  defineMethod({
+    name: 'pipelines.gate',
+    ...notShared('workspace'),
+    callers: { phone: 'refused', teammate: 'refused' },
+    params: PipelineGateDecision,
+    handler: async ({ run, stage, approve, note }, context) => {
+      if (context.plugin || !isPersonCaller(context)) {
+        throw new InvalidArgumentError(
+          'A pipeline gate needs a person; answer it in Orca, not from the CLI or an agent'
+        )
+      }
+      const db = context.runtime.parts.orchestration.getOrchestrationDb()
+      await pipelineDriver(context.runtime, db).gates.decide(run, stage, approve, note?.trim())
+      return { run: await pipelineRuns(db).requireRun(run) }
+    }
+  }),
+  defineMethod({
+    name: 'pipelines.gateRemind',
+    ...notShared('workspace'),
+    callers: { phone: 'refused', teammate: 'refused' },
+    params: PipelineGateRemind,
+    handler: async ({ run }, { runtime }) => ({
+      stages: await pipelineDriver(
+        runtime,
+        runtime.parts.orchestration.getOrchestrationDb()
+      ).gates.remind(run)
+    })
   }),
   defineMethod({
     name: 'pipelines.list',

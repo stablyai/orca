@@ -128,13 +128,34 @@ export function PipelineTrustDialog({
                   </p>
                 </>
               )}
+              {stage.type === 'gate' && (
+                <p className="break-words text-muted-foreground">
+                  {t('pipelines.trust.gate', 'Checks: {{checks}} · Person decides: {{when}}', {
+                    checks: stage.auto.join('; ') || '—',
+                    when: stage.manual.when
+                  })}
+                </p>
+              )}
+              {stage.onFailure && (
+                <p className="break-words font-medium">
+                  {t(
+                    'pipelines.trust.onFailure',
+                    'On failure: {{fixWith}} fixes it, up to {{attempts}} time(s), then {{rerun}} run again.',
+                    {
+                      fixWith: stage.onFailure.fixWith,
+                      attempts: stage.onFailure.maxAttempts,
+                      rerun: [stage.id, ...(stage.onFailure.rerun ?? [])].join(', ')
+                    }
+                  )}
+                </p>
+              )}
             </li>
           ))}
         </ol>
         <p className="text-xs text-muted-foreground">
           {t(
             'pipelines.trust.limits',
-            'Spend and duration limits are not enforced in this version. Definitions requesting them are refused.'
+            'A duration limit stops the Run when it is reached. Spend limits are not enforced in this version; definitions requesting them are refused.'
           )}
         </p>
         {elevated.length > 0 && (

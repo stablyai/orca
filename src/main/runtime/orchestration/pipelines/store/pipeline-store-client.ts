@@ -118,6 +118,8 @@ export function pipelineRuns(db: OrchestrationDb): PipelineRuns {
     listRuns: call('listRuns'),
     stages: call('stages'),
     setStage: call('setStage'),
+    claimStage: call('claimStage'),
+    addAttempts: call('addAttempts'),
     setStatus: call('setStatus'),
     activeRunIds: call('activeRunIds'),
     requireRun: async (runId) => {

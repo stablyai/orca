@@ -907,6 +907,8 @@ import {
 } from './paired-server-asks-params'
 import {
   PipelineApprove,
+  PipelineGateDecision,
+  PipelineGateRemind,
   PipelineList,
   PipelineRun,
   PipelineRunId,
@@ -2457,6 +2459,8 @@ export const RPC_PARAMS_BY_METHOD = {
   'pairing.revokeDevice': PairingRevokeDeviceParamsSchema,
   'pipelines.approve': PipelineApprove,
   'pipelines.cancel': PipelineRunId,
+  'pipelines.gate': PipelineGateDecision,
+  'pipelines.gateRemind': PipelineGateRemind,
   'pipelines.list': PipelineList,
   'pipelines.run': PipelineRun,
   'pipelines.runs': PipelineList,

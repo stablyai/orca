@@ -7,6 +7,7 @@ const unreachable = (): Promise<never> => Promise.reject(new Error('renderer_una
 export function quietRuntimeNotifier(given: Partial<RuntimeNotifier> = {}): RuntimeNotifier {
   return {
     pipelineTrustRequested: quiet,
+    pipelineGateRequested: quiet,
     agentHookNotice: quiet,
     automationsChanged: quiet,
     worktreesChanged: quiet,

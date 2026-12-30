@@ -18,6 +18,9 @@ import {
   closeOrchestrationReader,
   handleOrchestrationRead
 } from '../db/reader-worker/orchestration-reader-entry'
+import { pipelineStageKind } from './pipeline-attempts'
+import { PipelineStore } from './store/pipeline-store'
+import SyncDatabase from '../../../sqlite/sync-database'
 import { validatePipeline } from '#shared/pipelines/validate-pipeline'
 import { withPipelineApproved } from '#shared/pipelines/pipeline-trust'
 import { pipelineSchema, type PipelineDefinition } from '#shared/pipelines/pipeline-schema'
@@ -90,7 +93,7 @@ async function createRun(db: OrchestrationDb, pipeline: PipelineDefinition = def
     stages: pipeline.stages.map((stage, index) => ({
       stageId: stage.id,
       taskId: `task_${run.id}_${index}`,
-      kind: stage.type === 'agent' ? 'agent' : 'command',
+      kind: pipelineStageKind(stage),
       skipped: false
     }))
   })
@@ -283,4 +286,75 @@ it('keeps committed command success when restart interrupts its stage projection
     result: '{"code":0}'
   })
   expect((await pipelineRuns(reopened).stages(run.id))[0]).toMatchObject({ status: 'completed' })
+})
+
+it('lets only the first decision settle a waiting gate, then continues the Run', async () => {
+  const root = await directory()
+  const { db, runtime } = harness.setup(false, null, join(root, 'orchestration.db'))
+  const gated: PipelineDefinition = {
+    ...definition,
+    stages: [{ id: 'gate', type: 'gate', needs: [], auto: [], manual: { when: 'always' } }]
+  }
+  const run = await createRun(db, gated)
+  const driver = pipelineDriver(runtime, db)
+  await driver.wake(run.id)
+  const [waiting] = await pipelineRuns(db).stages(run.id)
+  expect(waiting).toMatchObject({ kind: 'gate', status: 'waiting' })
+  await Promise.allSettled([
+    driver.gates.decide(run.id, 'gate', true, undefined),
+    driver.gates.decide(run.id, 'gate', false, 'too late')
+  ])
+  await expect(driver.gates.decide(run.id, 'gate', false, undefined)).rejects.toThrow(
+    'not waiting for a decision'
+  )
+  const [decided] = await pipelineRuns(db).stages(run.id)
+  expect(decided.status).toBe('completed')
+  expect(JSON.parse(decided.result!)).toEqual({ checks: [], decision: 'approved' })
+  expect(db.tasks.getTask(waiting.task_id)?.status).toBe('completed')
+  expect((await pipelineRuns(db).requireRun(run.id)).status).toBe('completed')
+})
+
+it('upgrades a pipeline database from before fix attempts without losing its stages', async () => {
+  const path = join(await directory(), 'pipelines.db')
+  const old = new SyncDatabase(path)
+  old.exec(`
+    CREATE TABLE pipeline_runs (run_id TEXT PRIMARY KEY, pipeline_id TEXT NOT NULL,
+      source TEXT NOT NULL, def_hash TEXT NOT NULL, def_snapshot TEXT NOT NULL,
+      trigger TEXT NOT NULL DEFAULT 'manual', status TEXT NOT NULL, spend_usd REAL,
+      repo_id TEXT NOT NULL, worktree_id TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')), updated_at TEXT NOT NULL DEFAULT (datetime('now')));
+    CREATE TABLE pipeline_stage_runs (
+      pipeline_run_id TEXT NOT NULL REFERENCES pipeline_runs(run_id) ON DELETE CASCADE,
+      stage_id TEXT NOT NULL, attempt INTEGER NOT NULL DEFAULT 1, task_id TEXT NOT NULL UNIQUE,
+      kind TEXT NOT NULL CHECK (kind IN ('agent', 'command')),
+      status TEXT NOT NULL CHECK (status IN ('pending', 'starting', 'running', 'completed', 'failed', 'cancelled')),
+      started_at TEXT, ended_at TEXT, result TEXT, PRIMARY KEY (pipeline_run_id, stage_id, attempt));
+    INSERT INTO pipeline_runs (run_id, pipeline_id, source, def_hash, def_snapshot, status, repo_id, worktree_id)
+      VALUES ('run_old', 'proof', 'user', 'hash', '{}', 'running', 'repo', 'worktree');
+    INSERT INTO pipeline_stage_runs (pipeline_run_id, stage_id, task_id, kind, status, result)
+      VALUES ('run_old', 'tests', 'task_old', 'command', 'failed', '{"code":1}');
+  `)
+  old.close()
+  const store = PipelineStore.open(path)
+  try {
+    expect(store.stages('run_old')).toEqual([
+      expect.objectContaining({
+        task_id: 'task_old',
+        status: 'failed',
+        result: '{"code":1}',
+        origin: null
+      })
+    ])
+    store.addAttempts('run_old', [
+      { stageId: 'gate', attempt: 1, taskId: 'task_gate', kind: 'gate', origin: {} }
+    ])
+    store.setStatus('run_old', 'failed', 'stopped')
+    expect(store.getRun('run_old')).toMatchObject({ status: 'failed', reason: 'stopped' })
+    expect(store.stages('run_old').map((stage) => stage.kind)).toEqual(['command', 'gate'])
+  } finally {
+    store.close()
+  }
+  const reopened = PipelineStore.open(path)
+  expect(reopened.stages('run_old')).toHaveLength(2)
+  reopened.close()
 })

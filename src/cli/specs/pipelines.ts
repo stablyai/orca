@@ -49,6 +49,17 @@ export const PIPELINE_COMMAND_SPECS: CommandSpec[] = [
     examples: ['orca pipeline cancel run_123 --json']
   },
   {
+    path: ['pipeline', 'gate'],
+    summary: 'Ask Orca again to decide a waiting pipeline gate',
+    usage: 'orca pipeline gate <run> [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'run'],
+    positionalArgs: ['run'],
+    notes: [
+      'Only a person in the Orca app can approve or reject a gate; this command shows the prompt again.'
+    ],
+    examples: ['orca pipeline gate run_123']
+  },
+  {
     path: ['pipeline', 'list'],
     summary: 'List saved pipeline definitions without executing them',
     usage: 'orca pipeline list [--repo <selector>] [--json]',

@@ -7,9 +7,17 @@ import type { TaskRow } from '../db/orchestration-records'
 import { stopWorkerAndHelpers } from '../../rpc/methods/orchestration/worker/worker-stop'
 import { assertWorkerStartTaskSpecWithinPromptBudget } from '../../rpc/methods/orchestration/worker/start/admission/worker-start-prompt-budget'
 import { settleRestartCutStart } from '../workers/turn-stops/awaiting-worker-start-report'
+import { generateId } from '../db/generated-id'
 import { startPipelineAgent } from './pipeline-agent'
 import { runPipelineCommand } from './pipeline-command'
-import { pipelineStageWorktree, renderPipelineStageSpec } from './pipeline-stage-context'
+import { isAttemptStartable, latestStages, planFixRound } from './pipeline-attempts'
+import { PipelineGateKeeper } from './pipeline-gate-keeper'
+import { PipelineRunDeadlines } from './pipeline-run-deadlines'
+import {
+  earlierAttemptWorktree,
+  pipelineStageTaskSpec,
+  pipelineStageWorktree
+} from './pipeline-stage-context'
 import { pipelineRuns, type PipelineRuns } from './store/pipeline-store-client'
 import type {
   PipelineRunRow,
@@ -21,6 +29,17 @@ const drivers = new WeakMap<OrchestrationDb, PipelineDriver>()
 const ACTIVE = new Set<PipelineStageStatus>(['starting', 'running'])
 const ENDED = new Set<PipelineStageStatus>(['completed', 'failed', 'cancelled'])
 const WORKER_ENDED_UNFINISHED = 'The stage worker ended without completing its Task'
+const TIME_LIMIT_REASON = 'The Run reached its time limit'
+
+type PipelineStage = PipelineDefinition['stages'][number]
+
+function definitionOf(run: PipelineRunRow): PipelineDefinition {
+  return pipelineSchema.parse(JSON.parse(run.def_snapshot))
+}
+
+function specOf(definition: PipelineDefinition, stageId: string): PipelineStage {
+  return definition.stages.find((candidate) => candidate.id === stageId)!
+}
 
 export function pipelineDriver(
   runtime: OrcaRuntimeService,
@@ -45,8 +64,13 @@ export class PipelineDriver {
   private readonly queued = new Set<string>()
   private readonly busy = new Map<string, Promise<void>>()
   private readonly commands = new Map<string, AbortController>()
+  private readonly deadlines = new PipelineRunDeadlines(
+    (runId) => void this.stopAtTimeLimit(runId),
+    (runId) => void this.wake(runId)
+  )
   /** Runs whose cancelled command may have left processes behind; they stay cancelling. */
   private readonly unconfirmedCommandStops = new Set<string>()
+  readonly gates: PipelineGateKeeper
   private closed = false
   private restoration: Promise<void> | undefined
 
@@ -55,11 +79,15 @@ export class PipelineDriver {
     private readonly db: OrchestrationDb,
     private readonly runs: PipelineRuns
   ) {
+    this.gates = new PipelineGateKeeper(runtime, db, runs, definitionOf, (runId) =>
+      this.wake(runId)
+    )
     db.onClose(() => {
       this.closed = true
       for (const controller of this.commands.values()) {
         controller.abort()
       }
+      this.deadlines.clearAll()
     })
   }
 
@@ -88,16 +116,21 @@ export class PipelineDriver {
       if (this.closed) {
         return
       }
-      for (const stage of await this.runs.stages(runId)) {
+      for (const stage of latestStages(await this.runs.stages(runId))) {
         if (ACTIVE.has(stage.status)) {
           await this.reconcileInterrupted(stage)
         }
       }
+      await this.gates.remind(runId)
       void this.wake(runId)
     }
   }
 
   private async reconcileInterrupted(stage: PipelineStageRow): Promise<void> {
+    if (stage.kind === 'gate') {
+      // An interrupted gate evaluates again; it has no process of its own.
+      return
+    }
     if (stage.kind === 'agent') {
       const dispatch = this.db.dispatches.getDispatchContext(stage.task_id)
       if (dispatch) {
@@ -187,12 +220,15 @@ export class PipelineDriver {
     }
   }
 
-  async cancel(runId: string): Promise<void> {
+  async cancel(runId: string, reason: string | null = null): Promise<void> {
     const run = await this.runs.requireRun(runId)
     if (run.status === 'completed' || run.status === 'cancelled') {
       return
     }
-    await this.runs.setStatus(runId, 'cancelling')
+    if (reason && run.status !== 'running') {
+      return
+    }
+    await this.runs.setStatus(runId, 'cancelling', reason)
     this.commands.get(runId)?.abort()
     await this.busy.get(runId)
     await this.cancelActive(runId)
@@ -224,7 +260,9 @@ export class PipelineDriver {
       }
       await this.setStage(stage, 'cancelled', { reason: 'cancelled' })
     }
-    await this.runs.setStatus(runId, 'cancelled')
+    const run = await this.runs.requireRun(runId)
+    // A time limit stops the Run like a cancel, but the Run failed.
+    await this.runs.setStatus(runId, run.reason === TIME_LIMIT_REASON ? 'failed' : 'cancelled')
   }
 
   private async advance(runId: string): Promise<void> {
@@ -233,13 +271,18 @@ export class PipelineDriver {
       return this.cancelActive(runId)
     }
     if (run.status !== 'running') {
+      this.deadlines.clear(runId)
       return
     }
     if (!this.db.runs.getRunRaw(runId)) {
       throw new Error(`Orchestration Run ${runId} no longer exists`)
     }
-    const definition = pipelineSchema.parse(JSON.parse(run.def_snapshot))
-    for (const stage of await this.runs.stages(runId)) {
+    const definition = definitionOf(run)
+    if (this.deadlines.passed(run, definition)) {
+      void this.stopAtTimeLimit(runId)
+      return
+    }
+    for (const stage of latestStages(await this.runs.stages(runId))) {
       const task = this.db.tasks.getTask(stage.task_id)
       if (ACTIVE.has(stage.status) && settledTask(task)) {
         await this.setStage(stage, task.status, { result: task.result })
@@ -250,22 +293,47 @@ export class PipelineDriver {
       }
     }
     this.drainRunMail(runId)
-    const stages = await this.runs.stages(runId)
-    if (stages.some((stage) => stage.status === 'failed')) {
-      await this.runs.setStatus(runId, 'failed')
-      return
+    const rows = await this.runs.stages(runId)
+    const stages = latestStages(rows)
+    const failed = stages.find((stage) => stage.status === 'failed')
+    if (failed) {
+      return this.recover(runId, definition, rows, failed)
     }
     if (stages.every((stage) => stage.status === 'completed')) {
+      this.deadlines.clear(runId)
       await this.runs.setStatus(runId, 'completed')
       return
     }
-    const next = stages.find((stage) => this.isStartable(stage, stages, definition))
+    const next = stages.find((stage) => isAttemptStartable(stage, rows, definition))
     if (next) {
-      await this.startStage(run, definition, next, stages)
+      await this.startStage(run, definition, next, rows)
       if (!this.closed) {
         this.queued.add(runId)
       }
     }
+  }
+
+  /** Starts the failed stage's fix round, or fails the Run when it has none left. */
+  private async recover(
+    runId: string,
+    definition: PipelineDefinition,
+    rows: PipelineStageRow[],
+    failed: PipelineStageRow
+  ): Promise<void> {
+    const round = planFixRound(definition, rows, failed, () => generateId('task'))
+    if (round && 'attempts' in round) {
+      await this.runs.addAttempts(runId, round.attempts)
+      this.queued.add(runId)
+      return
+    }
+    this.deadlines.clear(runId)
+    await this.runs.setStatus(runId, 'failed', round?.stop ?? null)
+  }
+
+  private stopAtTimeLimit(runId: string): Promise<void> {
+    return this.cancel(runId, TIME_LIMIT_REASON).catch((error) =>
+      console.warn('[pipelines] Could not stop a Run at its time limit', runId, error)
+    )
   }
 
   /** The stage's worker Dispatch ended while its Task is still open, so nothing will finish it. */
@@ -293,39 +361,27 @@ export class PipelineDriver {
     }
   }
 
-  private isStartable(
-    stage: PipelineStageRow,
-    stages: PipelineStageRow[],
-    definition: PipelineDefinition
-  ): boolean {
-    if (stage.status !== 'pending' && stage.status !== 'starting') {
-      return false
-    }
-    const spec = definition.stages.find((candidate) => candidate.id === stage.stage_id)
-    return Boolean(
-      spec?.needs.every(
-        (need) => stages.find((candidate) => candidate.stage_id === need)?.status === 'completed'
-      )
-    )
-  }
-
   private async startStage(
     run: PipelineRunRow,
     definition: PipelineDefinition,
     stage: PipelineStageRow,
-    stages: PipelineStageRow[]
+    rows: PipelineStageRow[]
   ): Promise<void> {
     if (this.db.dispatches.getDispatchContext(stage.task_id)) {
       await this.setStage(stage, 'running')
       return
     }
-    const spec = definition.stages.find((candidate) => candidate.id === stage.stage_id)!
-    const task = await this.stageTask(run, definition, stage, stages)
+    const spec = specOf(definition, stage.stage_id)
+    const task = await this.stageTask(run, definition, stage, rows)
     if (task.status !== 'ready') {
       return
     }
     await this.setStage(stage, 'starting')
-    const worktreeId = pipelineStageWorktree(this.db, run, definition, spec.needs, stages)
+    if (spec.type === 'gate') {
+      return this.gates.evaluate(run, stage, spec, rows)
+    }
+    const earlier = earlierAttemptWorktree(this.db, run, definition, stage, rows)
+    const worktreeId = earlier ?? pipelineStageWorktree(this.db, run, definition, spec.needs, rows)
     if (spec.type === 'agent') {
       await startPipelineAgent({
         runtime: this.runtime,
@@ -333,7 +389,8 @@ export class PipelineDriver {
         run,
         stage,
         task,
-        spec,
+        // A fix or rerun works on the checkout its failure left, never a new one.
+        spec: earlier ? { ...spec, worktree: 'current' } : spec,
         worktreeId
       })
       if (!this.closed) {
@@ -349,22 +406,21 @@ export class PipelineDriver {
     run: PipelineRunRow,
     definition: PipelineDefinition,
     stage: PipelineStageRow,
-    stages: PipelineStageRow[]
+    rows: PipelineStageRow[]
   ): Promise<TaskRow> {
     const existing = this.db.tasks.getTask(stage.task_id)
     if (existing) {
       return existing
     }
-    const spec = definition.stages.find((candidate) => candidate.id === stage.stage_id)!
-    const rendered = renderPipelineStageSpec(this.db, spec, stages, definition.inputs)
-    if (spec.type === 'agent') {
-      await assertWorkerStartTaskSpecWithinPromptBudget(rendered)
+    const { spec, title, agent } = pipelineStageTaskSpec(this.db, definition, stage, rows)
+    if (agent) {
+      await assertWorkerStartTaskSpecWithinPromptBudget(spec)
     }
     return this.db.tasks.createTask({
       id: stage.task_id,
       runId: run.run_id,
-      spec: rendered,
-      taskTitle: spec.name ?? spec.id
+      spec,
+      taskTitle: title
     })
   }
 

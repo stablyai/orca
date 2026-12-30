@@ -42,6 +42,7 @@ const byWorkspace =
 
 export const TEAMMATE_CLIENT_EVENT_DECISIONS: { [T in RuntimeClientEvent['type']]: Decision<T> } = {
   pipelineTrustRequested: 'drop',
+  pipelineGateRequested: 'drop',
   // Re-read triggers whose answers are themselves scoped, and the chat options the agent's chats follow.
   reposChanged: 'pass',
   // Filter botIds so other bots' ids never reach a workspace teammate.
