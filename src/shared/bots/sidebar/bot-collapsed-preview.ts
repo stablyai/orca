@@ -45,12 +45,16 @@ export function rankBotsForPreview<T extends BotPreviewFacts>(
     .map(({ bot }) => bot)
 }
 
-export function summarizeBotPreview(bots: readonly BotPreviewFacts[]) {
+export function summarizeBotPreview(
+  bots: readonly (BotPreviewFacts & { hostDown?: string | null })[]
+) {
+  const reachable = bots.filter((bot) => !bot.hostDown)
   return {
     total: bots.length,
-    attention: bots.filter((bot) => botPreviewSignal(bot) === 'attention').length,
-    unread: bots.filter((bot) => bot.unread).length,
-    working: bots.filter((bot) => bot.status === 'working' || bot.status === 'monitoring').length
+    attention: reachable.filter((bot) => botPreviewSignal(bot) === 'attention').length,
+    unread: reachable.filter((bot) => bot.unread).length,
+    working: reachable.filter((bot) => bot.status === 'working' || bot.status === 'monitoring')
+      .length
   }
 }
 

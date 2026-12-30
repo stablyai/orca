@@ -34,7 +34,7 @@ export type TabWindowMenuModel =
   | (TabWindowMenuModelBase & { readonly scope: 'tab'; readonly tabId: string })
   | (TabWindowMenuModelBase & { readonly scope: 'group' })
 
-function findWorktreeOfGroup(
+export function findWorktreeOfGroup(
   groupsByWorktree: ReturnType<typeof useAppStore.getState>['groupsByWorktree'],
   groupId: string
 ): string | null {

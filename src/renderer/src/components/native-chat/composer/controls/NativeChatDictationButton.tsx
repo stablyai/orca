@@ -35,7 +35,7 @@ export function NativeChatDictationButton({
       <TooltipTrigger asChild>
         <Button
           type="button"
-          variant={isDictating ? 'dictation-active' : compact ? 'ghost-muted' : 'chat-ghost'}
+          variant={compact && !isDictating ? 'ghost-muted' : 'chat-ghost'}
           size={compact ? 'icon-xs' : 'icon-sm'}
           aria-label={label}
           disabled={disabled}
@@ -65,8 +65,17 @@ export function NativeChatDictationButton({
           className={compact ? 'pointer-coarse:size-8' : 'pointer-coarse:size-11'}
         >
           <Mic
-            className={cn(compact ? 'size-3.5' : 'size-4', isDictating && '[&>rect]:fill-current')}
-          />
+            aria-hidden
+            className={cn(
+              compact ? 'size-3.5' : 'size-4',
+              isDictating && 'text-foreground opacity-65 forced-colors:opacity-100'
+            )}
+          >
+            {/* Sound arcs, so the outline mic reads as on without relying on color. */}
+            {isDictating && (
+              <path key="arcs" d="M4.5 1.8a3 3 0 0 0 0 4.4M19.5 1.8a3 3 0 0 1 0 4.4" />
+            )}
+          </Mic>
         </Button>
       </TooltipTrigger>
       <TooltipContent side="top" sideOffset={4}>

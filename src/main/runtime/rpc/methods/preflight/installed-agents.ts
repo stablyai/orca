@@ -22,6 +22,7 @@ import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/work
 import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
 import { installedStructuredChatAgents } from '../../../agent-session/launch/structured-agent-availability'
 import { WORKSPACE_SELECTOR_NOT_FOUND } from '../../../workspaces/catalog/workspace-selector-candidates'
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 
 type InstalledAgentsRuntime = {
   parts: {
@@ -113,7 +114,7 @@ export async function readOnWorkspaceAgentHost(
           { expectedEnvironmentPairingRevision: server.pairingRevision }
         )
       } catch (error) {
-        if (error instanceof OrchestrationError && error.code === 'method_not_found') {
+        if (isMethodMissing(error, HOSTS_BEFORE.v1_4_288)) {
           throw new OrchestrationError(
             'incompatible_runtime',
             read.method === 'preflight.agentModels'

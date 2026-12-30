@@ -234,11 +234,7 @@ export const PLUGIN_RUNTIME_HANDLERS: Record<string, CommandHandler> = {
   },
   'plugin restart': async (ctx) => {
     const result = await callPlugins(ctx, 'plugins.restart', { pluginKey: requirePluginKey(ctx) })
-    printPluginResult(
-      ctx,
-      result,
-      `Stopped ${result.pluginKey}'s worker; its next command or event starts the current code.`
-    )
+    printPluginResult(ctx, result, `Stopped ${result.pluginKey}'s worker.`)
   },
   'plugin enable': (ctx) => setEnabled(ctx, true),
   'plugin disable': (ctx) => setEnabled(ctx, false),

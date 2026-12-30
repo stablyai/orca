@@ -6,7 +6,6 @@ import { callRuntimeEnvironment } from '../../runtime/environments/requests/runt
 import { relayedWslHostCall } from '../../runtime/environments/relayed-wsl/relayed-wsl-host-calls'
 
 const CLIPBOARD_IMAGE_UPLOAD_CHUNK_BASE64_CHARS = 512 * 1024
-const CLIPBOARD_IMAGE_SINGLE_FRAME_FALLBACK_BASE64_CHARS = 256 * 1024
 const CLIPBOARD_IMAGE_SAVE_TIMEOUT_MS = 30_000
 
 /** One clipboard upload call on the host. A WSL host relayed through a paired machine goes on that
@@ -93,17 +92,6 @@ async function saveClipboardImageBase64InRuntime(
     { expectedBase64Length: contentBase64.length, connectionId, ...(fileName ? { fileName } : {}) }
   )
   if (!startResponse.ok) {
-    if (
-      startResponse.error.code === 'method_not_found' &&
-      contentBase64.length <= CLIPBOARD_IMAGE_SINGLE_FRAME_FALLBACK_BASE64_CHARS
-    ) {
-      return callRuntimeClipboardMethod(
-        userDataPath,
-        runtimeEnvironmentId,
-        'clipboard.saveImageAsTempFile',
-        { contentBase64, connectionId }
-      )
-    }
     throw new Error(startResponse.error.message)
   }
   const result = startResponse.result

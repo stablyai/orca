@@ -7,6 +7,7 @@ import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership
 import { resolveWorktreeOperationRouteResult } from '@/lib/workspace/ownership/worktree-operation-route'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { workspaceEditorFiles } from '../../../slices/editor/tabs/workspace-editor-files'
+import { workspaceMemberReason } from '@/lib/workspace/ownership/bot-member-limit'
 import type { TerminalSlice } from '../../terminal-state'
 import type { AppStoreGet, AppStoreSet } from '../../../types'
 
@@ -38,6 +39,9 @@ export async function openNewTerminalTabInWorkspace(
 ): Promise<void> {
   const { split, shell, command, onOpened } = options
   const state = get()
+  if (workspaceMemberReason(state, worktreeId)) {
+    return
+  }
   const workspaceScope = parseWorkspaceKey(worktreeId)
   const worktreeRoute =
     worktreeId === FLOATING_TERMINAL_WORKTREE_ID || workspaceScope?.type === 'folder'

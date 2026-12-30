@@ -1,3 +1,4 @@
+import { openCodeTerminalProfile } from '../../pty/opencode-terminal-profile'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import type { PtyOwnerBackend } from '../../../shared/terminal/pty/lifecycle/pty-owner-backend'
 import type { TerminalExitCause } from '../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
@@ -123,6 +124,7 @@ export async function exportSessionHandoverRecord(
         sessionId: session.sessionId,
         incarnationId: session.incarnationId,
         terminalHandle: session.terminalHandle,
+        ...openCodeTerminalProfile(session),
         launchAgent: session.launchAgent,
         launchNote: session.launchNote.forHandover,
         wslDistro: session.wslDistro,

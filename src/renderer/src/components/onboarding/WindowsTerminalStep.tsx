@@ -6,6 +6,7 @@ import type { GlobalSettings } from '../../../../shared/settings/global-settings
 import { cn } from '@/lib/class-names'
 import { useWindowsTerminalCapabilities } from '@/runtime/hosts/capabilities/windows-terminal-capabilities'
 import { SettingsSegmentedControl } from '../settings/form-controls/SettingsFormControls'
+import { Collapse } from '@/components/ui/collapse'
 import { ShellIcon } from '../terminal/shells/ShellIcon'
 import {
   Select,
@@ -190,113 +191,119 @@ export function WindowsTerminalStep({
     rightClickOptions[0].description
 
   return (
-    <div ref={setSelectPortalHost} className="space-y-6" data-windows-terminal-step>
+    <div ref={setSelectPortalHost} data-windows-terminal-step>
       {/* First, so it is in view without scrolling at any window size. */}
-      {addableAsHost ? (
-        <OnboardingWslHostRow
-          distros={capabilities.wslDistros}
-          dialogContainer={selectPortalRoot}
-        />
-      ) : null}
-      <section className="space-y-3">
-        <div className="space-y-1">
-          <h2 className="text-sm font-semibold text-foreground">
-            {t('auto.components.onboarding.WindowsTerminalStep.defaultShell', 'Default Shell')}
-          </h2>
-          <p className="text-[13px] leading-relaxed text-muted-foreground">
-            {t(
-              'auto.components.onboarding.WindowsTerminalStep.defaultShellDescription',
-              'Choose the shell Orca opens for new Windows terminal panes.'
-            )}
-          </p>
+      <Collapse open={addableAsHost}>
+        <div className="pb-6">
+          <OnboardingWslHostRow
+            distros={capabilities.wslDistros}
+            dialogContainer={selectPortalRoot}
+          />
+        </div>
+      </Collapse>
+      <section>
+        <div className="space-y-3">
+          <div className="space-y-1">
+            <h2 className="text-sm font-semibold text-foreground">
+              {t('auto.components.onboarding.WindowsTerminalStep.defaultShell', 'Default Shell')}
+            </h2>
+            <p className="text-[13px] leading-relaxed text-muted-foreground">
+              {t(
+                'auto.components.onboarding.WindowsTerminalStep.defaultShellDescription',
+                'Choose the shell Orca opens for new Windows terminal panes.'
+              )}
+            </p>
+          </div>
+
+          <div className="grid gap-3 md:grid-cols-2">
+            {shellOptions.map((option) => (
+              <PreferenceCard
+                key={option.value}
+                icon={<ShellIcon shell={option.value} size={18} />}
+                label={option.label}
+                description={option.description}
+                selected={windowsShell === option.value}
+                disabled={option.disabled}
+                onClick={() => void updateSettings({ terminalWindowsShell: option.value })}
+              />
+            ))}
+          </div>
         </div>
 
-        <div className="grid gap-3 md:grid-cols-2">
-          {shellOptions.map((option) => (
-            <PreferenceCard
-              key={option.value}
-              icon={<ShellIcon shell={option.value} size={18} />}
-              label={option.label}
-              description={option.description}
-              selected={windowsShell === option.value}
-              disabled={option.disabled}
-              onClick={() => void updateSettings({ terminalWindowsShell: option.value })}
-            />
-          ))}
-        </div>
-
-        {windowsShell === 'wsl.exe' ? (
-          <div className="rounded-xl border border-border bg-muted/20 px-4 py-3">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <div className="min-w-0 space-y-1">
-                <div className="text-sm font-medium text-foreground">
-                  {t(
-                    'auto.components.onboarding.WindowsTerminalStep.wslDistribution',
-                    'WSL Distribution'
-                  )}
-                </div>
-                <p className="text-[13px] leading-relaxed text-muted-foreground">
-                  {t(
-                    'auto.components.onboarding.WindowsTerminalStep.wslDistributionDescription',
-                    'Use the Windows default distribution or choose a specific installed distro.'
-                  )}
-                </p>
-              </div>
-              <Select
-                value={selectedWslDistro}
-                disabled={capabilities.isLoading || !capabilities.wslAvailable}
-                onValueChange={(value) =>
-                  void updateSettings({
-                    terminalWindowsWslDistro: value === DEFAULT_WSL_DISTRO_VALUE ? null : value
-                  })
-                }
-              >
-                <SelectTrigger
-                  size="sm"
-                  aria-label={t(
-                    'auto.components.onboarding.WindowsTerminalStep.wslDistribution',
-                    'WSL Distribution'
-                  )}
-                  className="w-full sm:w-52"
-                >
-                  <SelectValue
-                    placeholder={
-                      capabilities.isLoading
-                        ? t(
-                            'auto.components.onboarding.WindowsTerminalStep.loadingDistros',
-                            'Loading distributions'
-                          )
-                        : t(
-                            'auto.components.onboarding.WindowsTerminalStep.windowsDefault',
-                            'Windows default'
-                          )
-                    }
-                  />
-                </SelectTrigger>
-                <SelectContent
-                  portalContainer={selectPortalRoot}
-                  align="end"
-                  className="z-[120] w-[--radix-select-trigger-width]"
-                >
-                  <SelectItem value={DEFAULT_WSL_DISTRO_VALUE}>
+        <Collapse open={windowsShell === 'wsl.exe'}>
+          <div className="pt-3">
+            <div className="rounded-xl border border-border bg-muted/20 px-4 py-3">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0 space-y-1">
+                  <div className="text-sm font-medium text-foreground">
                     {t(
-                      'auto.components.onboarding.WindowsTerminalStep.windowsDefault',
-                      'Windows default'
+                      'auto.components.onboarding.WindowsTerminalStep.wslDistribution',
+                      'WSL Distribution'
                     )}
-                  </SelectItem>
-                  {wslDistroOptions.map((distro) => (
-                    <SelectItem key={distro} value={distro}>
-                      {distro}
+                  </div>
+                  <p className="text-[13px] leading-relaxed text-muted-foreground">
+                    {t(
+                      'auto.components.onboarding.WindowsTerminalStep.wslDistributionDescription',
+                      'Use the Windows default distribution or choose a specific installed distro.'
+                    )}
+                  </p>
+                </div>
+                <Select
+                  value={selectedWslDistro}
+                  disabled={capabilities.isLoading || !capabilities.wslAvailable}
+                  onValueChange={(value) =>
+                    void updateSettings({
+                      terminalWindowsWslDistro: value === DEFAULT_WSL_DISTRO_VALUE ? null : value
+                    })
+                  }
+                >
+                  <SelectTrigger
+                    size="sm"
+                    aria-label={t(
+                      'auto.components.onboarding.WindowsTerminalStep.wslDistribution',
+                      'WSL Distribution'
+                    )}
+                    className="w-full sm:w-52"
+                  >
+                    <SelectValue
+                      placeholder={
+                        capabilities.isLoading
+                          ? t(
+                              'auto.components.onboarding.WindowsTerminalStep.loadingDistros',
+                              'Loading distributions'
+                            )
+                          : t(
+                              'auto.components.onboarding.WindowsTerminalStep.windowsDefault',
+                              'Windows default'
+                            )
+                      }
+                    />
+                  </SelectTrigger>
+                  <SelectContent
+                    portalContainer={selectPortalRoot}
+                    align="end"
+                    className="z-[120] w-[--radix-select-trigger-width]"
+                  >
+                    <SelectItem value={DEFAULT_WSL_DISTRO_VALUE}>
+                      {t(
+                        'auto.components.onboarding.WindowsTerminalStep.windowsDefault',
+                        'Windows default'
+                      )}
                     </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+                    {wslDistroOptions.map((distro) => (
+                      <SelectItem key={distro} value={distro}>
+                        {distro}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
             </div>
           </div>
-        ) : null}
+        </Collapse>
       </section>
 
-      <section className="space-y-3">
+      <section className="mt-6 space-y-3">
         <div className="space-y-1">
           <h2 className="text-sm font-semibold text-foreground">
             {t(

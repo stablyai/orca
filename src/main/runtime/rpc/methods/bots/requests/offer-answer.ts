@@ -52,7 +52,10 @@ export const BOT_OFFER_ANSWER_METHOD = defineMethod({
   name: 'bots.offer.answer',
   permission: 'workspace',
   share: SHARE_BY_BOT,
-  callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
+  callers: {
+    phone: 'execution-host',
+    teammate: { class: 'scoped', hostWindow: 'none', member: false }
+  },
   params: BotOfferAnswerParams,
   handler: async ({ botId, sessionId, text, dismissedConnector }, context) => {
     ownerOnly(context, 'Only your owner answers offer cards, in Orca.')

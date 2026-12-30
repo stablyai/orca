@@ -49,9 +49,9 @@ export class GoneChats {
     private readonly deps: {
       store: ExternalConversationLinkStore
       /** The cloud frees a thread whose chat is gone (its hello lists threads.owner). */
-      freesGoneChats?: () => boolean
+      freesGoneChats: () => boolean
       released: (dropped: LinkedConversation) => void
-      onUnlinked?: (dropped: UnlinkedConversation) => void
+      onUnlinked: (dropped: UnlinkedConversation) => void
     }
   ) {}
 
@@ -60,9 +60,9 @@ export class GoneChats {
     if (delivered.outcome !== 'refused' || delivered.reason !== CHAT_GONE_REFUSAL) {
       return delivered
     }
-    if (!isLocalChatAppSource(key.source) && !this.deps.freesGoneChats?.()) {
+    if (!isLocalChatAppSource(key.source) && !this.deps.freesGoneChats()) {
       const linked = findLink(this.deps.store, key)?.link
-      this.deps.onUnlinked?.(unlinkedOf(key, linked?.bot))
+      this.deps.onUnlinked(unlinkedOf(key, linked?.bot))
       return refused('agent_not_reachable')
     }
     this.release(key)
@@ -75,7 +75,7 @@ export class GoneChats {
     if (dropped) {
       this.deps.released(dropped)
     } else {
-      this.deps.onUnlinked?.(unlinkedOf(key))
+      this.deps.onUnlinked(unlinkedOf(key))
     }
   }
 

@@ -197,8 +197,8 @@ export async function runCreatePrIntentBranchPrep({
   }
   if (!committed) {
     // Failed hooks may rewrite tracked files; restage their outputs so Create PR retries retain those changes.
-    if ((await refreshIntentSnapshot()) && !member) {
-      await stageLatestIntentPaths()
+    if ((await refreshIntentSnapshot('commit-failed')) && !member) {
+      await stageLatestIntentPaths('commit-failed')
     }
     if (abortIfStale()) {
       return false

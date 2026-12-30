@@ -129,6 +129,8 @@ export type RpcRequest = {
   orchestrationPeerRun?: unknown
   compatibilityInvocationId?: string
   orchestrationCompatibilityEvidence?: OrchestrationCompatibilityEvidence
+  /** Only for `memberTurnRefuses`: nothing else treats the call as that chat's. */
+  memberCheckChat?: string
   // Untrusted wire evidence; runtime-source-admission validates it.
   expectedRuntimeSource?: unknown
   // Phone-supplied runtime target; validate at its point of use.

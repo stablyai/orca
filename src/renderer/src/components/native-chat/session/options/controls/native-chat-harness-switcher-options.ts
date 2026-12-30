@@ -23,13 +23,14 @@ import {
 } from '../../../../../../../shared/native-chat/input/session-options/native-chat-session-option-labels'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import { pickerConfirmsOption } from './native-chat-harness-switcher-effort'
+import { pickerConfirmsOption, withPiSessionEfforts } from './native-chat-harness-switcher-effort'
 
 /** Composer-side summary of a picked target agent before the next send commits the switch. */
 export type NativeChatComposerPickedSwitch = {
   agent: StructuredAgentId
   model?: string
   effort?: string
+  ultracode?: string
   fastMode?: string
   serviceTier?: string
 }
@@ -57,7 +58,7 @@ export function switchModelLabel(
 }
 
 // What a pick carries; other live rows (permission, mode) keep their own controls.
-export const PICKED_IDS = new Set(['model', 'effort', 'fastMode', 'serviceTier'])
+export const PICKED_IDS = new Set(['model', 'effort', 'ultracode', 'fastMode', 'serviceTier'])
 
 const descriptorValue = (row: SessionOptionDescriptor): string | undefined =>
   row.kind.type === 'boolean'
@@ -101,6 +102,9 @@ export function liveHarnessPick(
   entry: AgentPickerEntry | undefined,
   modelPicked = false
 ): [SessionOptionDescriptor, SessionOptionValue][] {
+  const newModel =
+    picked?.model !== undefined &&
+    live.some((row) => row.id === 'model' && descriptorValue(row) !== picked.model)
   return Object.entries(picked ?? {})
     .filter(([id]) => PICKED_IDS.has(id))
     .sort(([a], [b]) => Number(b === 'model') - Number(a === 'model'))
@@ -118,6 +122,15 @@ export function liveHarnessPick(
         return []
       }
       if (!row || row.action || (descriptorValue(row) === value && !repick)) {
+        return []
+      }
+      // Recheck the live menu if the chat changed while dragging. A new model has its own levels.
+      if (
+        entry?.agent === 'pi' &&
+        id === 'effort' &&
+        !newModel &&
+        (row.kind.type !== 'select' || !row.kind.choices.some((choice) => choice.value === value))
+      ) {
         return []
       }
       if (
@@ -184,6 +197,9 @@ function mergeLiveActiveCatalog(
       ...(!isCurrent && usesModelSpecificAcpEfforts(entry.agent)
         ? { effortsKnown: false as const }
         : {}),
+      ...(isCurrent && liveOptions?.some((row) => row.id === 'ultracode')
+        ? { ultracodeAtAnyLevel: true as const }
+        : {}),
       ...(isCurrent && supportsFastMode ? { supportsFastMode } : {}),
       ...(isCurrent && defaultFastMode !== undefined ? { defaultFastMode } : {}),
       ...(isCurrent && serviceTiers.length > 0 ? { serviceTiers } : {})
@@ -245,7 +261,15 @@ export function buildHarnessSwitcherChatEntries(
     if (entry.agent !== activeAgent) {
       return entry.defaultSurface === 'chat' ? entry : { ...entry, defaultSurface: 'chat' }
     }
-    const merged = mergeLiveActiveCatalog(entry, liveModel, liveOptions)
+    const catalog = mergeLiveActiveCatalog(entry, liveModel, liveOptions)
+    const merged =
+      entry.agent === 'pi' && liveOptions
+        ? withPiSessionEfforts(
+            catalog,
+            liveModel,
+            liveOptions.find((row) => row.id === 'effort')
+          )
+        : catalog
     // A running session with its own model list does not need defaults for a new chat.
     const useLive =
       selectedAgent === activeAgent &&

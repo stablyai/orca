@@ -151,9 +151,9 @@ describe('closeFinishedBotChat', () => {
           },
           focusLaunchedChatInHostWindow: vi.fn()
         },
-        tabClose: { closeChatTabs: async () => ({ hostList: true }) }
-      },
-      listAutomations: () => automations
+        tabClose: { closeChatTabs: async () => ({ hostList: true }) },
+        commands: { automations: { list: () => automations } }
+      }
     })
     return {
       tabPeople,

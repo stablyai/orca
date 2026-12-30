@@ -1,3 +1,4 @@
+import { RUNTIME_IDLE_STOPPED_MESSAGE } from '#shared/remote-runtime/orcad-lifecycle/orcad-idle-stop-signal'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { TerminalErrorToast } from './TerminalErrorToast'
 
@@ -42,6 +43,20 @@ export const smallSplit = defineFixture({
         onDismiss={() => {}}
         onRetry={async () => true}
         onOpenNewTerminal={() => {}}
+      />
+    </div>
+  )
+})
+
+export const hostStoppedIdle = defineFixture({
+  width: 420,
+  render: () => (
+    <div className="relative h-80 bg-background">
+      <TerminalErrorToast
+        error={RUNTIME_IDLE_STOPPED_MESSAGE}
+        paneOnClient={false}
+        onDismiss={() => {}}
+        onConnectHost={async () => true}
       />
     </div>
   )

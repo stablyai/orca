@@ -211,12 +211,15 @@ describe('teammate access from the share list', () => {
       const server = new OrcaRuntimeRpcServer({
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: pairedDeviceTypist reads only runtime.parts.bots.records.list().
         runtime: {
-          configureNotificationDismissalStore: () => {},
           parts: {
             bots: {
               onBotsWritten: () => () => {},
-              records: { list: () => [shared] }
+              records: {
+                list: () => [shared],
+                shareRoles: { onAccessChanged: () => () => {}, endSignIns: () => {} }
+              }
             },
+            events: { mobileNotifications: { configureDismissalStore: () => {} } },
             host: { setHasPairedRemoteClients: () => {} },
             browser: { republishClientHostedBrowserRows: () => {} },
             sidebar: {},

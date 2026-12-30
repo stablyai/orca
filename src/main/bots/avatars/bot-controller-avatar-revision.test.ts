@@ -44,6 +44,7 @@ describe('BotController', () => {
       getStore: () => store,
       resolveRepo: vi.fn(),
       notifyReposChanged: vi.fn(),
+      assertNoLiveChildWorker: vi.fn(),
       resolveFolderConnectionId: () => null,
       teardownFolderWorkspacePtys: vi.fn(async () => undefined),
       acquireFileWatcherRemoval: vi.fn(async () => ({ finish: async () => undefined })),
@@ -60,6 +61,7 @@ describe('BotController', () => {
       leaveBotGroups: vi.fn(async () => {}),
       botsRoot: () => botsRootFolder(),
       slackIconsRoot: () => join(testState.dir, 'bot-slack-icons'),
+      shareRolesFile: () => join(testState.dir, 'bot-share-roles.json'),
       filesystem: localBotHomeFilesystem,
       forgetBot: vi.fn()
     })

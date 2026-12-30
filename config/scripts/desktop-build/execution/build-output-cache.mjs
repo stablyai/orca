@@ -15,12 +15,14 @@ const TIMESTAMP_SLACK_MS = 100
 const TARGET_CONFIG = path.resolve(import.meta.dirname, '../../../electron-vite-target.config.cts')
 const GIT_BUFFER = 64 * 1024 * 1024
 
-const NEVER_INPUTS = /^(?:docs|tests|mobile|\.github)\/|\.(?:test|spec)\.[cm]?[jt]sx?$/
+const TEST_FILE = /\.(?:test|spec)\.[cm]?[jt]sx?$/
+const COMMON_EXCLUSIONS = ['docs/', 'tests/', 'mobile/', '.github/']
+const RENDERER_ONLY = /^src\/renderer\/(?!src\/i18n\/)/
 /** Areas a target never bundles. A build that did use one is refused by `store`. */
-const FOREIGN_SOURCES = {
-  main: /^src\/renderer\/(?!src\/i18n\/)/,
-  preload: /^src\/(?:main|cli|renderer)\//,
-  renderer: /^src\/(?:main|cli)\//
+const EXCLUDED_DIRECTORIES = {
+  main: COMMON_EXCLUSIONS,
+  preload: [...COMMON_EXCLUSIONS, 'src/main/', 'src/cli/', 'src/renderer/'],
+  renderer: [...COMMON_EXCLUSIONS, 'src/main/', 'src/cli/']
 }
 const BUILD_CONFIG =
   /^(?:electron\.vite\.config\.ts|config\/[^/]+\.c?[jt]s|config\/build-plugins\/.+)$/
@@ -62,17 +64,36 @@ function filesOutsideNodeModules(root, directory) {
 }
 
 function isInput(target, file) {
-  return !NEVER_INPUTS.test(file) && !FOREIGN_SOURCES[target].test(file)
+  return (
+    !TEST_FILE.test(file) &&
+    !(target === 'main' && RENDERER_ONLY.test(file)) &&
+    !EXCLUDED_DIRECTORIES[target].some((directory) => file.startsWith(directory))
+  )
 }
 
 /** Content hash by path: tracked, untracked, built workspace packages and Vite's ignored .env files. */
 function readInputs(root, target) {
   const inputs = new Map()
-  for (const entry of names(git(root, ['ls-files', '-s', '-z']))) {
-    const [info, file] = entry.split('\t')
-    if (isInput(target, file)) {
-      inputs.set(file, info.split(' ')[1])
+  // A literal or case-insensitive pathspec override can exclude real inputs.
+  const exclusions =
+    process.env.GIT_LITERAL_PATHSPECS || process.env.GIT_ICASE_PATHSPECS
+      ? []
+      : EXCLUDED_DIRECTORIES[target].map((directory) => `:(top,exclude,literal)${directory}`)
+  // Read mode, object and stage without splitting every record. The path itself can contain tabs.
+  const index = git(root, ['ls-files', '-s', '-z', '--', ...exclusions])
+  let start = 0
+  while (start < index.length) {
+    const tab = index.indexOf('\t', start)
+    const end = index.indexOf('\0', start)
+    if (tab === -1 || end <= tab) {
+      throw new Error('Incomplete Git index listing')
     }
+    const file = index.slice(tab + 1, end)
+    if (isInput(target, file)) {
+      const objectStart = index.indexOf(' ', start) + 1
+      inputs.set(file, index.slice(objectStart, index.indexOf(' ', objectStart)))
+    }
+    start = end + 1
   }
   const environmentFiles = ['', 'src/renderer/'].flatMap((directory) =>
     fs
@@ -81,8 +102,8 @@ function readInputs(root, target) {
       .map((name) => directory + name)
   )
   const changed = [
-    ...names(git(root, ['diff-files', '--name-only', '-z'])),
-    ...names(git(root, ['ls-files', '-o', '--exclude-standard', '-z'])),
+    ...names(git(root, ['diff-files', '--name-only', '-z', '--', ...exclusions])),
+    ...names(git(root, ['ls-files', '-o', '--exclude-standard', '-z', '--', ...exclusions])),
     ...filesOutsideNodeModules(root, 'src/packages').filter((file) => !inputs.has(file)),
     ...environmentFiles
   ]

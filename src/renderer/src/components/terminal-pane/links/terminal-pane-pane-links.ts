@@ -65,7 +65,6 @@ type PaneLinkContext = {
     | 'mouseHideDisposablesRef'
   >
   linkDeps: LinkHandlerDeps
-  fileOpenLinkHint: string
   requestOpenLinksInAppPreference: TerminalLinkRoutingPreferenceRequester
   getHttpLinkSourceOwnerForPane: (paneId: number) => HttpLinkSourceOwner
   getHttpLinkActionDestinations: (
@@ -74,7 +73,6 @@ type PaneLinkContext = {
   ) => TerminalHttpLinkActionDestinations
   getLinkActionContext: (paneId: number) => TerminalLinkActionContext | null
   getPaneLinkCwd: (paneId: number) => string
-  getUrlOpenLinkHint: (paneId: number) => string
   onShowSessionRestoredBanner: (paneId: number) => void
   ptyStartup: Parameters<typeof seedStartupSessionRestoredBanner>[0]
 }
@@ -86,13 +84,11 @@ export function installTerminalPaneLinkHandling(context: PaneLinkContext): void 
     settingsRef,
     refs,
     linkDeps,
-    fileOpenLinkHint,
     requestOpenLinksInAppPreference,
     getHttpLinkSourceOwnerForPane,
     getHttpLinkActionDestinations,
     getLinkActionContext,
     getPaneLinkCwd,
-    getUrlOpenLinkHint,
     onShowSessionRestoredBanner,
     ptyStartup
   } = context
@@ -103,10 +99,10 @@ export function installTerminalPaneLinkHandling(context: PaneLinkContext): void 
     paneKey ? useAppStore.getState().agentStatusByPaneKey.get(paneKey) : undefined
   const readReplyLinks = createReplyFileLinkReader(readStatus, () => pane.terminal.buffer.active)
   const replyLinks = pane.terminal.registerLinkProvider(
-    createReplyFileLinkProvider(pane, linkDeps, readReplyLinks, fileOpenLinkHint)
+    createReplyFileLinkProvider(pane, linkDeps, readReplyLinks)
   )
   const pathLinks = pane.terminal.registerLinkProvider(
-    createFilePathLinkProvider(pane.id, linkDeps, fileOpenLinkHint)
+    createFilePathLinkProvider(pane.id, linkDeps)
   )
   refs.linkProviderDisposablesRef.current.set(pane.id, {
     dispose: () => {
@@ -202,7 +198,6 @@ export function installTerminalPaneLinkHandling(context: PaneLinkContext): void 
     )
   }
 
-  let oscTooltipHoverToken = 0
   pane.terminal.options.linkHandler = {
     allowNonHttpProtocols: true,
     activate: (event, text, range) => {
@@ -228,25 +223,18 @@ export function installTerminalPaneLinkHandling(context: PaneLinkContext): void 
       const resolvedText = resolveTerminalOscLinkText(text, pane.terminal.buffer?.active, range)
       terminalUrlHovers.get(pane.terminal)?.hover(event, resolvedText, range)
       refreshLocalHostnameForLink(resolvedText)
-      oscTooltipHoverToken += 1
-      const hoverToken = oscTooltipHoverToken
-      const hint = getUrlOpenLinkHint(pane.id)
-      pane.linkTooltip.textContent = `${resolvedText} (${hint})`
-      pane.linkTooltip.style.display = ''
-      void formatTerminalUrlTooltip(
-        resolvedText,
-        hint,
-        getHttpLinkSourceOwnerForPane(pane.id)
-      ).then((nextText) => {
-        if (hoverToken === oscTooltipHoverToken && nextText) {
-          pane.linkTooltip.textContent = nextText
+      pane.linkTooltip.show(event, range, resolvedText)
+      void formatTerminalUrlTooltip(resolvedText, getHttpLinkSourceOwnerForPane(pane.id)).then(
+        (label) => {
+          if (label) {
+            pane.linkTooltip.setLabel(resolvedText, label)
+          }
         }
-      })
+      )
     },
     leave: () => {
       terminalUrlHovers.get(pane.terminal)?.leave()
-      oscTooltipHoverToken += 1
-      pane.linkTooltip.style.display = 'none'
+      pane.linkTooltip.hide()
     }
   }
 }
@@ -254,8 +242,7 @@ export function installTerminalPaneLinkHandling(context: PaneLinkContext): void 
 function createReplyFileLinkProvider(
   pane: ManagedPane,
   deps: LinkHandlerDeps,
-  readReplyLinks: ReplyFileLinkReader,
-  openLinkHint: string
+  readReplyLinks: ReplyFileLinkReader
 ): ILinkProvider {
   return {
     provideLinks: (row, callback) => {
@@ -281,7 +268,7 @@ function createReplyFileLinkProvider(
               target,
               host.runtimeEnvironmentId,
               terminalHandle,
-              openLinkHint,
+              range,
               { isBufferValid }
             )
           }

@@ -95,7 +95,8 @@ export function extractLogicalLineFileLinkReadings(
   windowsHost = false
 ): TerminalFileLinkReadings {
   return extractTerminalFileLinkReadings(logicalLine.text, windowsHost, {
-    trimmedLineStart: (logicalLine.rows[0]?.columns[0] ?? 0) > 0
+    trimmedLineStart: (logicalLine.rows[0]?.columns[0] ?? 0) > 0,
+    numstatEnd: logicalLine.numstatEnd
   })
 }
 

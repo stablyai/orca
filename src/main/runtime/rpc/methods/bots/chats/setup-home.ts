@@ -16,6 +16,7 @@ import { composioSetupHomes } from '../../../../../composio/composio-setup-homes
 import { googleSetupRuns } from '../../../../../google/google-setup-runs'
 import { isAgentRpcCaller } from '../../../callers/rpc-caller-identity'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
+import type { RuntimeBotsPart } from '../../../../agent-session/runtime-bots-part'
 import { InvalidArgumentError, type RpcContext } from '../../../core'
 
 export type SetupKind = 'google' | 'composio'
@@ -40,7 +41,7 @@ function setupHomesRead(kind: SetupKind, botId: string): Promise<void> {
 
 /** That Home's chat, once opened; none when the Home isn't known. */
 export function setupChatOf(
-  runtime: OrcaRuntimeService,
+  runtime: { parts: { bots: Pick<RuntimeBotsPart, 'records'> } },
   kind: SetupKind,
   botId: string,
   home: BotHomeOf | null = setupHomeOf(kind, botId)
