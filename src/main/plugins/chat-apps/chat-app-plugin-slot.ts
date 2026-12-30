@@ -60,7 +60,7 @@ export function runningChatApp(pluginKey: string, app: string): RunningChatApp |
   return {
     chat,
     name: entry.name,
-    version: plugin.consentFingerprint,
+    version: plugin.devRevision ?? plugin.consentFingerprint,
     secretKeys: (keys) => keys.filter((key) => !plain.has(key))
   }
 }
