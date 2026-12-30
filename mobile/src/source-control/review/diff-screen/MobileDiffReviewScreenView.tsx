@@ -189,13 +189,11 @@ export function MobileDiffReviewScreenView({ controller, hostConnection, onBack 
             {partialBranchError ? (
               <View style={styles.actionError}>
                 <Text style={styles.actionErrorText}>{partialBranchError}</Text>
-                {controller.retryAction ? (
-                  <MobileStateButton
-                    inRow
-                    label={t('common.retry', 'Retry')}
-                    onPress={controller.retryAction}
-                  />
-                ) : null}
+                <MobileStateButton
+                  inRow
+                  label={t('common.retry', 'Retry')}
+                  onPress={controller.retryAction}
+                />
               </View>
             ) : null}
             <MobileDiffReviewBody
@@ -214,7 +212,7 @@ export function MobileDiffReviewScreenView({ controller, hostConnection, onBack 
               scrollToLine={controller.scrollToLine}
               onScrolledToLine={controller.clearScrollToLine}
               onEditNote={controller.openEditComposer}
-              onRetry={controller.retryAction ?? undefined}
+              onRetry={controller.retryAction}
               offline={controller.connState !== 'connected'}
               filter={controller.filter}
               onBack={onBack}

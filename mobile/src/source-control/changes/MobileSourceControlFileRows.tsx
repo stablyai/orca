@@ -171,12 +171,11 @@ export function ChangeFileRow({
   const ioBusy = busyAction !== null
   const hasConflictActions = item.conflictResolutions.length > 0
   const detail = changeRowDetail(item, t)
-  const failure = state.stagingFailure
+  const refused = state.stagingFailure?.files.get(item.path)
   // Only while the row is on the side it was to leave.
   const moveError =
-    failure?.paths.has(item.path) === true &&
-    (failure.to === 'staged' ? item.canStage : item.canUnstage)
-      ? moveFailedText(failure.to, item.path, t)
+    refused && (refused === 'staged' ? item.canStage : item.canUnstage)
+      ? moveFailedText(refused, item.path, t)
       : undefined
   // Every press in the row goes through the swipe's guard, so a drag never also presses a button.
   const conflictActions = (guard: (onPress: () => void) => () => void) =>

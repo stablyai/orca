@@ -18,8 +18,8 @@ import { gitStatusQuery, type GitStatusRead } from './mobile-git-status-query'
 import { withStagingMoves, type StagingMove, type StagingSide } from './staging-moves'
 
 type StagingFailure = {
-  to: StagingSide
-  paths: ReadonlySet<string>
+  /** The refused files, each with the side it was to move to. */
+  files: ReadonlyMap<string, StagingSide>
   /** Git's own words. */
   reason: string
 }
@@ -78,16 +78,11 @@ export class StagingQueue {
 
   add(client: RpcClient | null, moves: readonly StagingMove[]): void {
     this.client = client
-    const paths = new Set(moves.map((move) => move.path))
-    const gitPaths = new Set(moves.flatMap((move) => move.gitPaths))
-    // The last tap on a file wins over one Git has not been asked for yet, unless that one moves more.
-    const replaced = new Set(
-      this.unsent.filter((move) => move.gitPaths.every((path) => gitPaths.has(path)))
-    )
-    this.unsent = [...this.unsent.filter((move) => !replaced.has(move)), ...moves]
+    // Even a tap that undoes an unsent one: Git may need the first to accept the second.
+    this.unsent.push(...moves)
     this.update({
-      moves: [...this.state.moves.filter((move) => !replaced.has(move)), ...moves],
-      failure: withoutPaths(this.state.failure, paths)
+      moves: [...this.state.moves, ...moves],
+      failure: withoutPaths(this.state.failure, new Set(moves.map((move) => move.path)))
     })
     if (this.sending === null) {
       void this.run()
@@ -149,10 +144,9 @@ export class StagingQueue {
       this.update({
         moves: this.state.moves.filter((move) => !failed.has(move)),
         failure: {
-          to,
-          paths: new Set([
-            ...(before?.to === to ? before.paths : []),
-            ...moves.map((move) => move.path)
+          files: new Map([
+            ...(before?.files ?? []),
+            ...moves.map((move) => [move.path, to] as const)
           ]),
           reason: error instanceof Error ? error.message : ''
         }
@@ -222,8 +216,8 @@ function withoutPaths(
   if (failure === null) {
     return null
   }
-  const paths = new Set([...failure.paths].filter((path) => !retried.has(path)))
-  return paths.size === failure.paths.size ? failure : paths.size > 0 ? { ...failure, paths } : null
+  const files = new Map([...failure.files].filter(([path]) => !retried.has(path)))
+  return files.size === failure.files.size ? failure : files.size > 0 ? { ...failure, files } : null
 }
 
 async function sendMoves(
@@ -256,14 +250,24 @@ export function moveFailedText(to: StagingSide, path: string, t: Translate): str
     : t('sourceControl.staging.unstageFailed', 'Couldn’t unstage {{name}}.', { name })
 }
 
+function whatFailed({ files }: StagingFailure, t: Translate): string {
+  const [only, another] = files
+  if (only && !another) {
+    return moveFailedText(only[1], only[0], t)
+  }
+  const sides = new Set(files.values())
+  return [
+    ...(sides.has('staged')
+      ? [t('sourceControl.staging.stageSomeFailed', 'Couldn’t stage some files.')]
+      : []),
+    ...(sides.has('unstaged')
+      ? [t('sourceControl.staging.unstageSomeFailed', 'Couldn’t unstage some files.')]
+      : [])
+  ].join(' ')
+}
+
 /** What did not move in one sentence, then Git's own words. */
-export function stagingFailureText({ to, paths, reason }: StagingFailure, t: Translate): string {
-  const [path] = paths
-  const what =
-    paths.size === 1 && path !== undefined
-      ? moveFailedText(to, path, t)
-      : to === 'staged'
-        ? t('sourceControl.staging.stageSomeFailed', 'Couldn’t stage some files.')
-        : t('sourceControl.staging.unstageSomeFailed', 'Couldn’t unstage some files.')
-  return reason ? `${what}\n${reason}` : what
+export function stagingFailureText(failure: StagingFailure, t: Translate): string {
+  const what = whatFailed(failure, t)
+  return failure.reason ? `${what}\n${failure.reason}` : what
 }
