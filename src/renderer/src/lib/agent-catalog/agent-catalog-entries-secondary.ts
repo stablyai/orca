@@ -155,6 +155,13 @@ export function secondaryAgentCatalogEntries(): AgentCatalogEntry[] {
       homepageUrl: 'https://github.com/1jehuang/jcode'
     },
     {
+      id: 'doubao',
+      label: translate('auto.lib.agent.catalog.doubao_label', 'Doubao'),
+      cmd: 'doubao',
+      searchAliases: ['豆包', '@bytedance/doubao-cli'],
+      homepageUrl: 'https://www.doubao.com/'
+    },
+    {
       id: 'reasonix',
       label: translate('auto.lib.agent.catalog.reasonix_label', 'Reasonix'),
       cmd: 'reasonix',

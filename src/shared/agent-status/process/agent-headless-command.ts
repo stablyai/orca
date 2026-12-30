@@ -34,6 +34,7 @@ const HEADLESS_ONE_SHOT_MATCHERS: Partial<
   zcode: isZCodeHeadlessOneShotCommand,
   dsh: isDshNonInteractiveCommand,
   dsb: isDsbHeadlessOneShotCommand,
+  doubao: isPrintModeHeadlessOneShotCommand,
   reasonix: isReasonixHeadlessOneShotCommand,
   kiro: isKiroShellHookCommand
 }

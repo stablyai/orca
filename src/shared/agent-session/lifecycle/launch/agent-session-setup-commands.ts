@@ -79,6 +79,11 @@ export const AGENT_SESSION_SETUP_COMMANDS = [
   },
   // `--json` takes the pasted sign-in response instead of the browser's localhost callback.
   {
+    agent: 'doubao',
+    loginCommand: ['doubao', 'login'],
+    installCommand: 'npm install -g @bytedance/doubao-cli'
+  },
+  {
     agent: 'aug',
     loginCommand: ['auggie', 'auth', 'login', '--headless'],
     remoteLoginCommand: ['auggie', 'auth', 'login', '--headless', '--json'],
