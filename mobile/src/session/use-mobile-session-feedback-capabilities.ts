@@ -1,8 +1,8 @@
 import type { MobileSessionGroups } from './mobile-session-groups'
 import { useState, useRef, useCallback, useEffect } from 'react'
-import { AccessibilityInfo } from 'react-native'
 import { MOTION_ROLES } from '../components/motion/motion-roles'
 import { toastContent, type ToastContent } from '../components/feedback/toast-content'
+import { useToastAnnouncer } from '../components/feedback/use-toast-announcer'
 import { translate } from '../i18n/mobile-i18n'
 import { reconcileMobileSessionCreateWarningState } from './tabs/mobile-session-create-warning-state'
 import { NO_MOBILE_BROWSER_HOST_SUPPORT } from '../browser/mobile-browser-host-support'
@@ -102,6 +102,7 @@ export function useMobileSessionFeedbackCapabilities(
     toastHideTimerRef.current = null
   }, [])
 
+  const announce = useToastAnnouncer()
   // Words alone, or the shared toast shape with its action (e.g. the update line's Update), held longer to reach it.
   const showToast = useCallback(
     (toast: string | ToastContent, durationMs = 1200) => {
@@ -112,17 +113,14 @@ export function useMobileSessionFeedbackCapabilities(
       }
       clearToastHideTimer()
       setToast(content)
-      if (content.action) {
-        // Its action is something to do, so a screen reader hears it, as useTransientToast does.
-        AccessibilityInfo.announceForAccessibility(`${content.message}. ${content.action.label}`)
-      }
+      announce(content)
       // TransientToast plays the rise and the fade; the toast holds for shownMs once in.
       toastHideTimerRef.current = setTimeout(() => {
         toastHideTimerRef.current = null
         setToast(null)
       }, MOTION_ROLES.toastIn.ms + shownMs)
     },
-    [clearToastHideTimer]
+    [announce, clearToastHideTimer]
   )
   useEffect(() => {
     onLiveInputSendFailureRef.current = (failure) => {

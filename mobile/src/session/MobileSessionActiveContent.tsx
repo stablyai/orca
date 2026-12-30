@@ -156,7 +156,6 @@ export function MobileSessionActiveContent(props: {
   // Review notes are for working-tree diffs only.
   const fileTabTakesNotes =
     activeFileTab?.diffSource === 'staged' || activeFileTab?.diffSource === 'unstaged'
-  const toast = <TransientToast message={toastContent} bottomInset={0} lift={keyboardLift} />
   const content =
     showLoadingState || showEmptyState || showOfflineState ? (
       <MobileSessionContentState
@@ -179,7 +178,6 @@ export function MobileSessionActiveContent(props: {
           onOpenLink={openUrlInOrca}
           keyboardLift={keyboardLift}
         />
-        {toast}
       </View>
     ) : activeFileTab ? (
       <View style={styles.markdownFrame}>
@@ -214,7 +212,6 @@ export function MobileSessionActiveContent(props: {
               : undefined
           }
         />
-        {toast}
       </View>
     ) : activeBrowserTab ? (
       <View style={styles.browserFrame}>
@@ -231,7 +228,6 @@ export function MobileSessionActiveContent(props: {
           bottomInset={controller.screenLayout.insets.bottom}
           onToast={showToast}
         />
-        {toast}
       </View>
     ) : activePendingTerminalTab ? (
       isPendingTerminalRecoveryParked ? (
@@ -376,7 +372,6 @@ export function MobileSessionActiveContent(props: {
         </MobileNativeChatDictationPreviewContext.Provider>
         {terminalLinks.terminalLinkSheet}
         {chatAccounts.sheet}
-        {toast}
       </View>
     )
   return (
@@ -398,6 +393,7 @@ export function MobileSessionActiveContent(props: {
         </View>
       ) : null}
       {content}
+      <TransientToast message={toastContent} bottomInset={0} lift={keyboardLift} />
     </View>
   )
 }
