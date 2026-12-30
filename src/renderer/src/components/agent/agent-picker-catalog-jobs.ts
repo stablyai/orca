@@ -1,13 +1,13 @@
 import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import { shallow } from '@/store/shallow'
 import { optionCatalogAgent } from '#shared/agent-session/options/option-catalog-agent'
-import type { AgentPickerEntry } from '../../../../shared/agent-launch/picker/agent-launch-picker'
-import { readAgentSessionErrorRefusal } from '../../../../shared/agent-session/failures/agent-session-write-failure'
+import type { AgentPickerEntry } from '#shared/agent-launch/picker/agent-launch-picker'
+import { readAgentSessionErrorRefusal } from '#shared/agent-session/failures/agent-session-write-failure'
 import {
   isRecoverableRemoteRuntimeConnectionError,
   isRuntimeRpcQueueOverloadError,
   toRemoteRuntimeClientErrorLike
-} from '../../../../shared/remote-runtime/remote-runtime-client-error-classification'
+} from '#shared/remote-runtime/remote-runtime-client-error-classification'
 
 const MAX_PENDING_DEMAND_MODELS = 32
 const hasUnknownEfforts = (view: AgentPickerEntry | undefined, model: string) =>

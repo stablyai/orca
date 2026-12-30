@@ -299,9 +299,6 @@
       "offlineNamed": "{{device}} 已離線",
       "offline": "顯示此頁面的電腦已離線"
     },
-    "addressField": {
-      "urlPlaceholder": "網址"
-    },
     "bottomBar": {
       "typeOnPage": "在網頁上輸入",
       "more": "更多",
@@ -5032,6 +5029,7 @@
       "waitForWorkerTask": "請在該任務結束後再試一次。"
     },
     "workerAutoClose": {
+      "changeFailed": "無法變更自動關閉設定。請再試一次。",
       "badge": "工作者",
       "badgeTooltip": "編排工作者",
       "keepOpen": "保持開啟",
@@ -7475,7 +7473,9 @@
       "workspace": "工作區",
       "project": "專案",
       "agent": "代理程式",
-      "computer": "電腦"
+      "computer": "電腦",
+      "none": "無",
+      "pullRequest": "PR"
     },
     "options": {
       "groupBy": "分組依據",
@@ -7499,7 +7499,13 @@
       "idle": "閒置",
       "results": "結果",
       "needYouCount_one": "{{count}} 個需要你",
-      "needYouCount_other": "{{count}} 個需要你"
+      "needYouCount_other": "{{count}} 個需要你",
+      "recent": "最近",
+      "noPullRequest": "無 PR",
+      "limited": "受限",
+      "stopped": "已停止",
+      "finished": "已結束",
+      "snoozed": "已延後"
     },
     "swipe": {
       "read": "已讀",
@@ -7518,7 +7524,48 @@
       "computer": "電腦",
       "allComputers": "所有電腦",
       "show": "顯示",
-      "workers": "工作者"
+      "workers": "工作者",
+      "projects": "專案",
+      "all": "全部",
+      "backToFilter": "返回篩選"
+    },
+    "threads": {
+      "woke": "延後結束",
+      "wokeFrom": "延後後恢復",
+      "snoozedUntil": "延後至 {{when}}",
+      "caughtUpBody": "已延後的討論串會自動回到這裡。",
+      "done": "已完成",
+      "sessionMissing": "此對話已不在代理程式歷史記錄中。",
+      "reopenFailed": "無法重新開啟討論串。",
+      "reopening": "正在重新開啟…",
+      "snoozeQuarterHour": "15 分鐘",
+      "snoozeTomorrow": "明天",
+      "snoozeNextWeek": "下週",
+      "snooze": "延後",
+      "markNotDone": "標記為未完成",
+      "markDone": "標記為完成",
+      "changed": "討論串已變更，請再試一次。",
+      "deleteTitle": "要刪除討論串「{{title}}」嗎？",
+      "delete": "刪除討論串",
+      "markedDone": "已標記為完成",
+      "snoozeHour": "1 小時",
+      "snoozeThreeHours": "3 小時",
+      "snoozeEarly": "需要你或失敗時會提前回來。",
+      "notDone": "未完成",
+      "wake": "取消延後",
+      "wakeNow": "立即取消延後",
+      "running": "執行中",
+      "stillRunning": "仍在執行。停止後請再試一次。",
+      "closeFailed": "無法關閉討論串的分頁。",
+      "failed": "無法更新討論串。",
+      "undo": "復原",
+      "back": "已回到清單",
+      "deleteClosed": "這會從清單移除討論串。已儲存的工作階段和工作區檔案會保留。",
+      "deleteOpen": "這會關閉其分頁、停止執行中的代理程式，並從清單移除討論串。已儲存的工作階段和工作區檔案會保留。",
+      "pickTime": "選擇時間",
+      "snoozeTime": "時間",
+      "pickLater": "請選擇比現在晚的時間",
+      "snoozeUntil": "延後到 {{when}}"
     }
   },
   "bots": {
@@ -10667,7 +10714,8 @@
     "emptyBody": "啟動代理程式後，其討論串會顯示在這裡。",
     "segments": {
       "workspaces": "工作區"
-    }
+    },
+    "filteredTitle": "沒有符合這些篩選條件的討論串"
   },
   "homeWorkspaces": {
     "groupByComputer": "電腦",

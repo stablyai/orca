@@ -12,13 +12,14 @@ import {
   selectAgentsNeedingYou,
   type AgentListInput
 } from '../agents/agent-list-rows'
+import { useThreadClock } from '../agents/threads/use-thread-clock'
+import { useThreadWrites } from '../agents/threads/use-thread-writes'
 import { useAgentActivityWrites } from '../agents/use-agent-activity-writes'
 import { activityBotItemsQuery } from '../activity/activity-bot-items-query'
 import { useActivityBotCount } from '../activity/use-activity-bot-items'
 import { accountsSnapshotOptions } from '../accounts/accounts-snapshot-stream'
 import type { AccountsSnapshot } from '../accounts/accounts-snapshot'
 import { HOST_LIST_TARGET, NO_HOST_LIST_INPUT } from '../host-screen/catalog/host-list-queries'
-import { useNow } from '../hooks/use-now'
 import { loadHomeOnboardingSteps } from '../onboarding/home-onboarding'
 import { mobileOnboardingDestination } from '../onboarding/mobile-onboarding-plan'
 import {
@@ -220,26 +221,29 @@ export function useMobileHomeData(options?: { readAllBotAsks?: boolean }) {
   const sortedHosts = useMemo(() => sortHostsByLastConnected(hosts), [hosts])
   const sortedHostCatalog = useMemo(() => sortHostsByLastConnected(hostCatalog), [hostCatalog])
   // One clock for every agent count, so Feed, the Agents badge and each desktop agree.
-  const now = useNow(30_000, homeFocused)
+  const now = useThreadClock(homeFocused)
   const {
     refreshAgents,
     refreshFeed: refreshHosts,
-    refetchWrittenAgents
+    refetchWrittenAgents,
+    refetchThreads
   } = useHomeAgentRefetch(allClientsRef)
   const refreshFeed = useCallback(async () => {
     await Promise.all([refreshHosts(), phoneComputers.refresh()])
   }, [refreshHosts])
   const agentActivity = useAgentActivityWrites(allClients, refetchWrittenAgents)
   const { pendingActivity } = agentActivity
+  const { pendingThreads, change: changeThread } = useThreadWrites(allClients, refetchThreads)
   const agentList = useMemo<AgentListInput>(
     () => ({
       hosts: sortedHosts,
       hostStates,
       worktreeInfo,
       now,
-      pendingActivity
+      pendingActivity,
+      pendingThreads
     }),
-    [sortedHosts, hostStates, worktreeInfo, now, pendingActivity]
+    [sortedHosts, hostStates, worktreeInfo, now, pendingActivity, pendingThreads]
   )
   const agentsNeedingYou = useMemo(() => selectAgentsNeedingYou(agentList), [agentList])
   const needsYouByHost = useMemo(
@@ -320,6 +324,7 @@ export function useMobileHomeData(options?: { readAllBotAsks?: boolean }) {
     botsListReady: settledBotsList !== null,
     accountsByHost,
     applyAgentActivity: agentActivity.apply,
+    changeThread,
     activeAgents,
     activePending,
     activeKnown,

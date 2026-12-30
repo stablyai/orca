@@ -1,19 +1,19 @@
 import { agentShownMessage } from '#shared/agent-status/presentation/agent-shown-message'
-import type { AgentStateHistoryEntry } from '../../../../../shared/agent-status/lifecycle/agent-state-history'
+import type { AgentStateHistoryEntry } from '#shared/agent-status/lifecycle/agent-state-history'
 import type {
   AgentStatusEntry,
   AgentStatusState
-} from '../../../../../shared/agent-status/contracts/agent-status-types'
-import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
-import { aiVaultTitleOfSession } from '../../../../../shared/ai-vault/contracts/ai-vault-session-title'
-import type { Worktree } from '../../../../../shared/worktree/types'
+} from '#shared/agent-status/contracts/agent-status-types'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
+import { aiVaultTitleOfSession } from '#shared/ai-vault/contracts/ai-vault-session-title'
+import type { Worktree } from '#shared/worktree/types'
 import {
   getAgentRowPrimaryText,
   isOrcaDispatchPrompt,
   orchestrationLabelsMatchLiveDispatch
-} from '../../../../../shared/agent-status/presentation/agent-row-primary-text'
-import { formatAgentToolPreview } from '../../../../../shared/agent-status/presentation/agent-row-tool-preview'
-import { agentVerdictStatusLine } from '../../../../../shared/agent-status/presentation/agent-verdict-status-line'
+} from '#shared/agent-status/presentation/agent-row-primary-text'
+import { formatAgentToolPreview } from '#shared/agent-status/presentation/agent-row-tool-preview'
+import { agentVerdictStatusLine } from '#shared/agent-status/presentation/agent-verdict-status-line'
 
 // Terse follow-ups such as “yes” are valid prompts but poor cross-worktree task labels.
 const TERSE_FOLLOW_UP_PATTERN =

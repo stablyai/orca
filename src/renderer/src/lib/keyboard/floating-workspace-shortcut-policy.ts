@@ -1,13 +1,10 @@
-import {
-  keybindingMatchesAction,
-  matchKeybindingDigitIndex
-} from '../../../../shared/keybindings/matching'
+import { keybindingMatchesAction, matchKeybindingDigitIndex } from '#shared/keybindings/matching'
 import type {
   KeybindingActionId,
   KeybindingMatchOptions,
   KeybindingOverrides,
   PhysicalModifierToken
-} from '../../../../shared/keybindings/types'
+} from '#shared/keybindings/types'
 
 // Allow synthetic double-tap inputs without key/modifier fields, but still require their event target.
 type FloatingWorkspaceShortcutEvent = Partial<

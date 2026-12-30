@@ -1,6 +1,6 @@
 import { toast } from 'sonner'
 import type { BrowserPagePromptHandler } from './browser-page-prompts'
-import { BROWSER_SITE_PERMISSION_LOCAL_FILES_ORIGIN } from '../../../../../shared/browser/site-settings/browser-site-permission'
+import { BROWSER_SITE_PERMISSION_LOCAL_FILES_ORIGIN } from '#shared/browser/site-settings/browser-site-permission'
 import { browserSitePermissionSiteName } from './browser-site-permission-copy'
 import { translate } from '@/i18n/i18n'
 

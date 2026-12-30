@@ -21,10 +21,10 @@ import type { HostScreenController } from '../use-host-screen-controller'
 import type { HostViewSettings } from '../view-settings/use-host-view-settings'
 import { groupByChoices } from './workspace-option-controls-copy'
 
-export type WorkspaceOptionHost = { id: string; label: string }
+type WorkspaceOptionHost = { id: string; label: string }
 
 /** What the Computers page lists and writes; a desktop's hosts, or Home's paired computers. */
-export type WorkspaceOptionHostFilter = {
+type WorkspaceOptionHostFilter = {
   hosts: readonly WorkspaceOptionHost[]
   /** Null shows every host. */
   visible: readonly string[] | null

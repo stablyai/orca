@@ -1,12 +1,12 @@
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { botAutomationWhen } from '../../bots/automations/bot-automation-when'
-import { hasAutomationSchedule } from '../../../../../shared/automation-event-triggers'
-import { waitRunsAt } from '../../../../../shared/automation-once'
-import type { Automation } from '../../../../../shared/automations/automation-definition'
+import { hasAutomationSchedule } from '#shared/automation-event-triggers'
+import { waitRunsAt } from '#shared/automation-once'
+import type { Automation } from '#shared/automations/automation-definition'
 import { formatAutomationNextRun } from '../automation-page-parts'
 import { formatUiAutomationSchedule } from './automation-schedule-label'
-import { shownNextRunAt } from '../../../../../shared/automations/scheduling/automation-schedule-spread'
+import { shownNextRunAt } from '#shared/automations/scheduling/automation-schedule-spread'
 
 export type AutomationNextRunDisplay = {
   label: string

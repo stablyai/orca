@@ -1,17 +1,17 @@
 import { useTranslate } from '@/i18n/use-translate'
 import { botHostHas, useBotHostHas } from '@/lib/bot-host-status'
-import { BOTS_CONNECTORS_RUNTIME_CAPABILITY } from '../../../../../shared/bot-runtime-capabilities'
+import { BOTS_CONNECTORS_RUNTIME_CAPABILITY } from '#shared/bot-runtime-capabilities'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import type { ComponentType } from 'react'
 import { useSyncExternalStore } from 'react'
 import {
   readLocalRuntimeCapabilitiesOrUnknown,
   subscribeLocalRuntimeCapabilityObservation
 } from '@/runtime/hosts/capabilities/local-runtime-capabilities'
-import { IMESSAGE_HOST_CAPABILITY } from '../../../../../shared/connector-imessage-contract'
+import { IMESSAGE_HOST_CAPABILITY } from '#shared/connector-imessage-contract'
 import { MessageCircle, Webhook } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
 import { useBotDiscord } from '@/lib/bot-discord-state'
@@ -29,7 +29,7 @@ import {
   botTeamsCompanies,
   botTelegramBots,
   type Bot
-} from '../../../../../shared/bot-types'
+} from '#shared/bot-types'
 import { localConnectorStartupError } from './bot-connector-status'
 import { DiscordIcon } from '../../icons/DiscordIcon'
 import { GitHubIcon } from '../../icons/GitHubIcon'

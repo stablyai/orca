@@ -25,12 +25,12 @@ import {
 } from '@/lib/text-input/focus/native-chat-composer-focus-intent'
 import { useAppStore } from '@/store'
 import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
-import { isStructuredTab } from '../../../../../../shared/agent-session/view/structured-agent-session-tab'
-import { structuredAgentSessionTabId } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
-import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
-import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
-import type { Bot } from '../../../../../../shared/bot-types'
-import { isBotGroupMemberSession } from '../../../../../../shared/bots/groups/bot-group'
+import { isStructuredTab } from '#shared/agent-session/view/structured-agent-session-tab'
+import { structuredAgentSessionTabId } from '#shared/agent-session/view/structured-agent-session-projection'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
+import type { Bot } from '#shared/bot-types'
+import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
 import { openBotChatTab } from '../../chats/bot-session-open'
 
 function shownChatTab(home: string): Tab | null {

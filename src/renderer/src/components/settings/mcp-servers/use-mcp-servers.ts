@@ -1,9 +1,9 @@
 // The picked host's MCP servers for Settings: its list and the servers found in its agents, re-read
 // whenever any client changes them, plus one problems check per page visit.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { sameBotToolSettings, type BotToolProblem } from '#shared/bot-tools'
-import type { DiscoveredMcpServer } from '../../../../../shared/mcp-servers/mcp-servers'
+import type { DiscoveredMcpServer } from '#shared/mcp-servers/mcp-servers'
 import { onMcpServersChanged } from '@/lib/mcp-servers-changed-window-event'
 import { subscribeRuntimeHostContactRegained } from '@/runtime/hosts/connections/runtime-host-contact-regained'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
