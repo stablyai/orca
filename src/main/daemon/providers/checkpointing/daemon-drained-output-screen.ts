@@ -38,18 +38,38 @@ export async function readDrainedOutputScreen(
       startsInAlternate = new Set(before.filter((row) => row.trim() !== '')).size < 3
     }
   }
-  // Unsure what was open before the first switch: a clear there counts.
-  let isAlternate = first === undefined && startsInAlternate
-  let clearsNormal = false
-  for (const { kind } of switches) {
-    if (kind === 'clear') {
-      clearsNormal ||= !isAlternate
-    } else {
-      isAlternate = kind === 'enter'
-      clearsNormal ||= kind === 'reset'
-    }
+  return {
+    startsInAlternate,
+    // Unsure what was open before the first switch: a clear there counts.
+    clearsNormal: hasNormalClear(switches, first === undefined && startsInAlternate)
   }
-  return { startsInAlternate, clearsNormal }
+}
+
+/** An escape sequence cut off at the end; the next output finishes it. */
+export function unfinishedSequence(text: string): string {
+  return UNFINISHED_SEQUENCE.exec(text.slice(-32))?.[0] ?? ''
+}
+
+/** A clear counts unless it surely ran in a full-screen program: rather forget rows than show cleared ones. */
+export function clearsNormalScreen(
+  records: readonly PendingOutputRecord[],
+  startsInAlternate = false
+): boolean {
+  return hasNormalClear(screenSwitches(records), startsInAlternate)
+}
+
+function hasNormalClear(
+  switches: ReturnType<typeof screenSwitches>,
+  startsInAlternate: boolean
+): boolean {
+  let isAlternate = startsInAlternate
+  for (const { kind } of switches) {
+    if (kind === 'reset' || (kind === 'clear' && !isAlternate)) {
+      return true
+    }
+    isAlternate = kind === 'enter' || (kind === 'clear' && isAlternate)
+  }
+  return false
 }
 
 export function asStartedInAlternate(
@@ -87,7 +107,7 @@ function screenSwitches(
         found.push({ kind: final === 'h' ? 'enter' : 'leave' })
       }
     }
-    unfinished = UNFINISHED_SEQUENCE.exec(text)?.[0] ?? ''
+    unfinished = unfinishedSequence(text)
   }
   return found
 }

@@ -86,10 +86,6 @@ export function useNativeChatComposerCommandPicker(
       ),
     [agent, reported, hostSetsGoals, hostSetsInteractionMode, opensMcpPanel]
   )
-  const commandAvailable = useCallback(
-    (name: string) => mode === undefined || acceptsText(`/${name}`),
-    [mode, acceptsText]
-  )
   const onPickerDemand = pickedAgent ? pickedMenu.setOpen : structuredTransport?.setCommandsMenuOpen
   const listed = useNativeChatPickerState({
     ...pickerArgs,
@@ -103,7 +99,8 @@ export function useNativeChatComposerCommandPicker(
       : {}),
     ...editor,
     agentCommands,
-    commandAvailable,
+    // Not wrapped in a closure here: its scope would keep every earlier chat's picker reachable.
+    acceptsCommandText: mode === undefined ? undefined : acceptsText,
     sessionSkills,
     mentionNameMatches: useNativeChatMentionNameMatches(room),
     onPickerDemand,
