@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Compare changed-file grep with Git across sibling commits
+run-name: Compare changed-file grep on Windows with an LF-only alternates file
 on:
   workflow_dispatch:
 
@@ -16,12 +16,6 @@ jobs:
       max-parallel: 2
       matrix:
         include:
-          - os: ubuntu-24.04-arm
-            order: head-first
-          - os: ubuntu-24.04
-            order: parent-first
-          - os: macos-15
-            order: head-first
           - os: windows-2022
             order: parent-first
     timeout-minutes: 15
@@ -131,7 +125,7 @@ jobs:
           def exercise(repo,mode):
            base=git('rev-parse','HEAD')
            obj=Path(git('rev-parse','--git-path','objects')).resolve()
-           (repo/'objects/info/alternates').write_text(obj.as_posix()+'\n')
+           (repo/'objects/info/alternates').write_bytes((obj.as_posix()+'\n').encode('utf-8'))
            n=6 if mode=='local' else 6 if linux else 4
            if mode=='local':
             refs=(d/'refs').read_text().splitlines()[:n]
