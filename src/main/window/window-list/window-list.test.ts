@@ -538,6 +538,80 @@ describe('window list persistence and sequenced restore', () => {
     expect(persisted[1]?.payload).toEqual({ project: 'repo-update' })
   })
 
+  it.each([
+    { moveSaved: false, expected: { x: 2020, y: 80, width: 1100, height: 750 } },
+    { moveSaved: true, expected: { x: 2100, y: 90, width: 1100, height: 750 } }
+  ])(
+    'keeps a window on the display it was maximized on (move saved: $moveSaved)',
+    async ({ moveSaved, expected }) => {
+      coordinator = new AppWindowListCoordinator({
+        saveDebounceMs: 10,
+        yieldAfterPaint: () => Promise.resolve(),
+        platform: 'darwin'
+      })
+      await coordinator.initialize(profileDir)
+      const createdBounds = { x: 100, y: 80, width: 1100, height: 750 }
+      const window = registerFakeWindow({
+        kind: 'workspace',
+        restore: 'window-list',
+        windowKey: 'ws-moved',
+        bounds: createdBounds
+      })
+
+      vi.useFakeTimers()
+      try {
+        window.bounds = { x: 2100, y: 90, width: 1100, height: 750 }
+        window.emit('move')
+        if (moveSaved) {
+          vi.advanceTimersByTime(10)
+        }
+        // A user zoom on macOS leaves getNormalBounds() at the creation frame.
+        window.maximized = true
+        window.getNormalBounds = () => ({ ...createdBounds })
+        window.bounds = { ...DISPLAY_SECONDARY.workArea }
+        window.emit('maximize')
+        coordinator.freezeAndFlushForQuit()
+      } finally {
+        vi.useRealTimers()
+      }
+
+      const persisted = await new WindowListPersistence(windowListFilePath(profileDir)).read()
+      const record = persisted.find((entry) => entry.windowKey === 'ws-moved')
+      expect(record?.bounds).toEqual(expected)
+      expect(record?.display?.id).toBe(2)
+      expect(record?.maximized).toBe(true)
+    }
+  )
+
+  it('reopens a window wider than its new display on that display', async () => {
+    const wide = { x: 0, y: 0, width: 3440, height: 1440 }
+    const small = { x: -1280, y: 0, width: 1280, height: 800 }
+    screenState.displays = [
+      { id: 1, bounds: wide, workArea: wide, scaleFactor: 1 },
+      { id: 2, bounds: small, workArea: small, scaleFactor: 2 }
+    ]
+    coordinator = new AppWindowListCoordinator({
+      yieldAfterPaint: () => Promise.resolve(),
+      platform: 'darwin'
+    })
+    await coordinator.initialize(profileDir)
+    const window = registerFakeWindow({
+      kind: 'workspace',
+      restore: 'window-list',
+      windowKey: 'ws-wide',
+      bounds: { x: 100, y: 80, width: 2800, height: 900 }
+    })
+    window.maximized = true
+    window.bounds = { ...small }
+    window.emit('maximize')
+    coordinator.freezeAndFlushForQuit()
+
+    const persisted = await new WindowListPersistence(windowListFilePath(profileDir)).read()
+    const [restored] = planWindowRestore(persisted, { platform: 'darwin' }).secondaries
+    expect(restored?.bounds).toEqual(small)
+    expect(restored?.display?.id).toBe(2)
+  })
+
   it('keeps the last closed main record when closing with X before quit without bringing back closed secondaries', async () => {
     const file = windowListFilePath(profileDir)
     coordinator = new AppWindowListCoordinator({

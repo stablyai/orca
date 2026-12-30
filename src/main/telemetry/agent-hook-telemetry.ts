@@ -3,16 +3,16 @@ import {
   normalizeAgentHookWriteTarget,
   readAgentHookAdmissionPhase,
   type AgentHookWriteTarget
-} from '../../shared/agent-hook-listener/configuration/agent-hook-consent'
+} from '#shared/agent-hook-listener/configuration/agent-hook-consent'
 import {
   isAgentStatusHooksEnabled,
   isAgentStatusHooksEnabledForAgent,
   type AgentStatusHooksSettings
-} from '../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
-import type { TuiAgent } from '../../shared/agent-launch/catalog/tui-agent'
-import { agentKindToTuiAgent } from '../../shared/agent-status/identity/agent-kind'
-import type { GlobalSettings } from '../../shared/settings/global-settings-types'
-import type { EventProps } from '../../shared/telemetry/telemetry-event-classification'
+} from '#shared/agent-hook-listener/configuration/agent-status-hooks-setting'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import { agentKindToTuiAgent } from '#shared/agent-status/identity/agent-kind'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { EventProps } from '#shared/telemetry/telemetry-event-classification'
 import {
   agentHookBirthCheckResult,
   pendingAgentHookBirthProof

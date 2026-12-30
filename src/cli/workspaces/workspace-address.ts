@@ -163,7 +163,8 @@ function parentOf(
       ?.find((candidate) => (candidate.hostId ?? null) === (row.hostId ?? null))
     return sameEnvironment(`id:${row.parentWorktreeId}`, parentRow)
   }
-  if (row.parentFolderKey) {
+  // A worktree key here is history: its parent may be deleted and the path reused.
+  if (row.parentFolderKey && folderIdOf(row.parentFolderKey) !== undefined) {
     // A listed copy carries the duplicate-folder-id check, so a shared id gets no address.
     return sameEnvironment(row.parentFolderKey, listing.rowsById.get(row.parentFolderKey)?.[0])
   }

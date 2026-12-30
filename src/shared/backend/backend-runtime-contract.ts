@@ -252,6 +252,17 @@ export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
       ids: z.array(z.string()).readonly().optional()
     }),
     z.object({ op: z.literal('desktopAway') }),
+    z.object({
+      op: z.literal('uninstall'),
+      action: z.discriminatedUnion('kind', [
+        z.object({ kind: z.literal('identity') }),
+        z.object({ kind: z.literal('getCliStatus') }),
+        z.object({ kind: z.literal('removeCli') }),
+        z.object({ kind: z.literal('reveal'), path: z.string().min(1) }),
+        z.object({ kind: z.literal('openWindowsUninstaller'), path: z.string().min(1).nullable() }),
+        z.object({ kind: z.literal('quit') })
+      ])
+    }),
     backendTeamRulesSchema,
     z.object({
       op: z.literal('send'),
@@ -261,14 +272,33 @@ export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
       args: z.array(z.unknown()).max(4)
     }),
     z.object({
+      op: z.literal('profileRelaunch'),
+      senderId: z.number().int().nonnegative(),
+      reason: z.enum(['profile-switch', 'profile-transfer']),
+      notice: z.enum(['profile-switched', 'project-moved']).optional()
+    }),
+    z.object({
       op: z.literal('openExternal'),
       url: z.string(),
       consoleOrigin: z.string().optional()
+    }),
+    z.object({
+      op: z.literal('deviceClipboard'),
+      text: z.string(),
+      expectedChangeCount: z.number().int().nonnegative().optional()
     }),
     z.object({ op: z.literal('trash'), path: z.string().min(1) }),
     z.object({
       op: z.literal('jiraGrant'),
       grants: z.array(JiraImageGrantSnapshotSchema).max(2048)
+    }),
+    z.object({
+      op: z.literal('resolveProxy'),
+      url: z
+        .string()
+        .max(8192)
+        .url()
+        .regex(/^https?:\/\//i)
     }),
     z.object({
       op: z.literal('proxySettings'),
@@ -280,6 +310,8 @@ export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
       settings: z.record(z.string(), z.unknown())
     }),
     z.object({ op: z.literal('sshHolds'), value: z.unknown() }),
+    z.object({ op: z.literal('isOwnAppProcess'), pid: z.number().int().positive() }),
+    z.object({ op: z.literal('clearServerStorage'), environmentId: z.string().min(1) }),
     z.object({ op: z.literal('clearSshBrowserStorage'), targetId: z.string().min(1) }),
     z.object({ op: z.literal('profileSaveDelay'), delayed: z.boolean() }),
     z.object({
@@ -288,6 +320,12 @@ export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
     }),
     z.object({ op: z.literal('raiseWindow'), windowKey: z.string().min(1) }),
     z.object({ op: z.literal('shownVisibleWindow') }),
+    z.object({ op: z.literal('confirmElevatedRestart') }),
+    z.object({
+      op: z.literal('openAccountSignInLink'),
+      provider: z.enum(['claude', 'codex']),
+      signInLink: z.string().min(1).max(16_384)
+    }),
     z.object({
       op: z.literal('wslDistroMayHaveStopped'),
       distro: z.string().min(1).max(256),

@@ -1,5 +1,6 @@
 import { useCallback, useEffect } from 'react'
 import { githubProjectIdentityKey } from '../../../../src/shared/github/projects/project-identity'
+import { useAskedRefresh } from '../../components/list/use-asked-refresh'
 import type { TaskPaginationActionsModel } from '../task-list/use-mobile-tasks-task-pagination-actions'
 import { dropFailedGitHubRepoSlugEntries } from './github-project-repo-match'
 import { useMobileTasksProjectLoadingActions } from './use-mobile-tasks-project-loading-actions'
@@ -10,7 +11,7 @@ import { useProjectBoardSettings } from './use-project-board-settings'
 import type { ProjectBoardState } from './use-project-board-state'
 
 /** What the board takes from the Tasks screen; nothing else of the screen reaches it. */
-export type ProjectBoardScreen = Pick<
+type ProjectBoardScreen = Pick<
   TaskPaginationActionsModel,
   | 'client'
   | 'connState'
@@ -72,11 +73,9 @@ export function useProjectBoard(
       if (lookupPaused) {
         return
       }
-      if (activeGitHubProject && !activeGitHubProjectViewId) {
-        void selectGitHubProject(activeGitHubProject, 'active')
-      } else {
-        void loadGitHubProjectTable({ queryOverride: appliedGithubProjectSearch, refresh })
-      }
+      return activeGitHubProject && !activeGitHubProjectViewId
+        ? selectGitHubProject(activeGitHubProject, 'active')
+        : loadGitHubProjectTable({ queryOverride: appliedGithubProjectSearch, refresh })
     },
     [
       activeGitHubProject,
@@ -90,9 +89,9 @@ export function useProjectBoard(
 
   const refreshGitHubProject = useCallback(() => {
     setGithubRepoSlugCache(dropFailedGitHubRepoSlugEntries)
-    refreshTasks()
-    loadActiveGitHubProject(true)
+    return Promise.all([refreshTasks(), loadActiveGitHubProject(true)])
   }, [loadActiveGitHubProject, refreshTasks])
+  const [pullingBoard, pullBoard] = useAskedRefresh(refreshGitHubProject)
 
   useEffect(() => {
     if (taskUiReady && !activeGitHubProject) {
@@ -105,7 +104,7 @@ export function useProjectBoard(
       return
     }
     if (activeGitHubProject) {
-      loadActiveGitHubProject()
+      void loadActiveGitHubProject()
     } else {
       void loadGitHubProjects()
     }
@@ -139,6 +138,8 @@ export function useProjectBoard(
     ...settings,
     ...loading,
     refreshGitHubProject,
+    pullingBoard,
+    pullBoard,
     applyGitHubProjectSearch
   }
 }

@@ -1,4 +1,4 @@
-import { botFolderFoldKey } from '../../../../../shared/bots/folders/bot-folder-mirror'
+import { botFolderFoldKey } from '#shared/bots/folders/bot-folder-mirror'
 import {
   botFolderKey,
   botFolderPath,

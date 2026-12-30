@@ -11,7 +11,7 @@ import type {
 } from '../../../../src/shared/browser/prompts/browser-page-prompt'
 import { browserPagePromptAnswer } from './mobile-browser-command-operations'
 
-export type MobileBrowserPagePromptRequest = BrowserPagePromptRequest<BrowserStreamedPagePromptKind>
+type MobileBrowserPagePromptRequest = BrowserPagePromptRequest<BrowserStreamedPagePromptKind>
 
 export type MobileBrowserPagePromptState = {
   request: MobileBrowserPagePromptRequest

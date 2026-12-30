@@ -9,6 +9,7 @@ import {
   gitStatusQuery,
   type GitStatusRead
 } from '../../changes/mobile-git-status-query'
+import { markBranchBasesStale, sharedBaseRefReads } from '../../branches/branch-base-queries'
 import { useUserOpenRead } from '../../../query/user-open-intent'
 import { refetchFailedReviewDiffs } from './mobile-diff-review-failed-diff-refetch'
 import { readReviewBuildStatus } from './mobile-diff-review-status-read'
@@ -78,7 +79,7 @@ export function useMobileDiffReviewSnapshot(input: SnapshotInput) {
     NO_INPUT,
     { enabled: worktreeReview }
   )
-  const compare = useReviewCompareTarget({ ...input, target, statusRead, statusReadAt })
+  const compare = useReviewCompareTarget({ ...input, target, statusRead })
   useUserOpenRead(gitStatusOpenKey(worktreeId), worktreeReview && client !== null)
   // The status read the shown snapshot was built from; AWAITING while a build waits for its first read.
   const builtFromRef = useRef<GitStatusRead | typeof AWAITING | undefined>(undefined)
@@ -237,6 +238,7 @@ export function useMobileDiffReviewSnapshot(input: SnapshotInput) {
       const { snapshot, branch } = startMobileDiffReviewSnapshot(client, worktreeId, {
         status: statusInput,
         ...compare.target,
+        baseRefs: sharedBaseRefReads(queryClient, { hostId, client }, target),
         cacheBranchCompare
       })
       try {
@@ -323,8 +325,12 @@ export function useMobileDiffReviewSnapshot(input: SnapshotInput) {
     [hostId, queryClient, target]
   )
 
+  const compareFailed = screenState.kind !== 'ready' || screenState.branchError !== undefined
   // After a write or Retry: read status live so Changes and this screen both see it, then rebuild.
   const loadReviewData = useCallback(async () => {
+    if (compareFailed) {
+      markBranchBasesStale(queryClient, hostId, target)
+    }
     const before = queryClient.getQueryData<GitStatusRead>(statusKey)
     // With no rows yet the rebuild reads status itself, as this Retry's live read.
     if (!client || !worktreeReview || before === undefined) {
@@ -347,7 +353,17 @@ export function useMobileDiffReviewSnapshot(input: SnapshotInput) {
     }
     retryFailedDiff()
     await rebuilt
-  }, [client, connState, hostId, queryClient, retryFailedDiff, statusKey, target, worktreeReview])
+  }, [
+    client,
+    compareFailed,
+    connState,
+    hostId,
+    queryClient,
+    retryFailedDiff,
+    statusKey,
+    target,
+    worktreeReview
+  ])
 
   return { screenState, setScreenState, statusRevision, target, loadReviewData }
 }

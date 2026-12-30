@@ -1,9 +1,9 @@
 import type {
   AgentSessionAcceptedInputSources,
   AgentSessionOptionsResult
-} from '../../../../shared/agent-session/options/protocol/agent-session-options-result'
+} from '#shared/agent-session/options/protocol/agent-session-options-result'
 import { listedModelDescribing } from '#shared/agent-session/options/model-catalog/structured-agent-session-listed-model'
-import { savedEffectiveEffort } from '../../../../shared/agent-session/options/reconciliation/structured-agent-session-effective-effort'
+import { savedEffectiveEffort } from '#shared/agent-session/options/reconciliation/structured-agent-session-effective-effort'
 import { ULTRACODE_EFFORT } from '#shared/native-chat/input/session-options/native-chat-effort-levels'
 import type { StructuredAgentDefinition } from '../providers/structured-agent-definition'
 import {

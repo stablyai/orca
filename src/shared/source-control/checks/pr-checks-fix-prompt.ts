@@ -3,8 +3,8 @@ import { PR_CHECK_LOG_TAIL_EARLIER_SEPARATOR } from './logs/check-job-log-tail-s
 import { compareJobLogPriority, sortChecksBySeverity } from './pr-check-severity-order'
 import { getCheckStatusLabel } from './pr-check-status-label'
 
-export const PROMPT_LOG_TAIL_LINES = 150
-export const PROMPT_LOG_TAIL_SCAN_CODE_UNITS = 256 * 1024
+const PROMPT_LOG_TAIL_LINES = 150
+const PROMPT_LOG_TAIL_SCAN_CODE_UNITS = 256 * 1024
 
 // Matches the checks the host reruns as failed.
 export function isBrokenCheck(check: { conclusion?: string | null }): boolean {

@@ -2,21 +2,21 @@ import { isStartPageHandingOver } from './start-page-state'
 import { previewWorkspaceHistory } from './app-rail-preview-history'
 import type { StateCreator } from 'zustand'
 import type { AppState } from '../../types'
-import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
-import type { JiraIssue } from '../../../../../shared/jira/jira-types'
-import type { LinearIssue } from '../../../../../shared/linear/issue-types'
-import type { GitLabWorkItem } from '../../../../../shared/gitlab/gitlab-types'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
+import type { JiraIssue } from '#shared/jira/jira-types'
+import type { LinearIssue } from '#shared/linear/issue-types'
+import type { GitLabWorkItem } from '#shared/gitlab/gitlab-types'
 import {
   getTaskSourceCacheScope,
   type TaskSourceContext
-} from '../../../../../shared/work-items/task-source-context'
-import { isPersonWorkspaceKey } from '../../../../../shared/workspace/identity/person-workspace-key'
+} from '#shared/work-items/task-source-context'
+import { isPersonWorkspaceKey } from '#shared/workspace/identity/person-workspace-key'
 import {
   automationsPageLocationKey,
   isAutomationsHistoryEntry,
   type AutomationsPageLocation
 } from './automations-page-location'
-import type { WindowOwnershipSnapshot as OwnershipSnap } from '../../../../../shared/window-ownership/window-claims'
+import type { WindowOwnershipSnapshot as OwnershipSnap } from '#shared/window-ownership/window-claims'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   isLiveWorkspaceHistoryEntry,

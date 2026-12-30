@@ -91,6 +91,7 @@ export function NewWorkspaceLoadingDrawer({
         <Pressable
           style={bottomDrawerStyles.backdropPressable}
           onPress={onCancel}
+          accessibilityRole="button"
           accessibilityLabel={t('common.cancel', 'Cancel')}
         />
       </Animated.View>

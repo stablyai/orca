@@ -525,6 +525,9 @@ describe('ChatAppConnectionKeeper', () => {
     plugin.isOff = true
     expect(keeper.staysOn(id)).toBe(false)
     plugin.isOff = false
+    plugin.hasApp = false
+    expect(keeper.staysOn(id)).toBe(false)
+    plugin.hasApp = true
     plugin.startAgain()
     await expect.poll(() => keeper.accounts()[0]?.state).toBe('connected')
     plugin.last.input.listener.status({ state: 'signed-out' })
