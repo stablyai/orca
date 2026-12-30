@@ -85,6 +85,20 @@ describeOnPosix('WSL host transport command that hangs in the reused shell', () 
     }
   })
 
+  // No list of running distros outside Windows, so every distro reads as stopped here.
+  it('does not start a stopped distro for the second try of a set-up the user clicked', async () => {
+    const lines: string[][] = []
+    const transport = transportRecordingCommandLines(lines, true)
+    try {
+      await expect(
+        execCommand(transport, 'sleep 5', { timeoutMs: 200, readOnly: true })
+      ).rejects.toThrow('stopped while Orca was setting it up')
+      expect(lines).toHaveLength(1)
+    } finally {
+      transport.dispose()
+    }
+  })
+
   it('does not start a distro that stopped meanwhile to ask a read again', async () => {
     const lines: string[][] = []
     const transport = transportRecordingCommandLines(lines, true)
