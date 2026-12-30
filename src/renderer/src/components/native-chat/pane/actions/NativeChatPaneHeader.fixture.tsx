@@ -1,6 +1,6 @@
 import { DndContext } from '@dnd-kit/core'
 import { useAppStore } from '@/store'
-import type { HideablePaneHeaderButton } from '../../../../../../shared/workspace-layout/pane-header-buttons'
+import type { HideablePaneHeaderButton } from '#shared/workspace-layout/pane-header-buttons'
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import { stubBots, stubServerBots } from '../../../../component-fixtures/fixture-bots'
 import { publishBots, readBots, setBotHostListing } from '@/lib/bot-catalog-snapshot'

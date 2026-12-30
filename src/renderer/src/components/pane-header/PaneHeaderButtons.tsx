@@ -13,9 +13,9 @@ import { cn } from '@/lib/class-names'
 import { useAppStore } from '@/store'
 import { appStoreActions } from '@/store/actions'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
-import type { EventProps } from '../../../../shared/telemetry/telemetry-event-classification'
-import { hiddenPaneHeaderButtons } from '../../../../shared/workspace-layout/pane-header-buttons'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { EventProps } from '#shared/telemetry/telemetry-event-classification'
+import { hiddenPaneHeaderButtons } from '#shared/workspace-layout/pane-header-buttons'
 
 type VisibilityChange = EventProps<'pane_header_button_visibility_changed'>
 export type PaneHeaderSurface = VisibilityChange['surface']
