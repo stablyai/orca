@@ -91,8 +91,12 @@ export function nativeChatAgentWatchdogText(
       { cause }
     )
   }
-  // Only a spent budget gave up on repeated stops; a Stop retrying or a refusal is a plain pause.
-  if (state.phase === 'gave-up' && state.attempts.length >= CHAT_AGENT_RESTART_MAX_ATTEMPTS) {
+  // Only a spent budget gave up on repeated stops; a Stop retrying or a refusal, the last attempt's too, is a plain pause.
+  if (
+    state.phase === 'gave-up' &&
+    state.attempts.length >= CHAT_AGENT_RESTART_MAX_ATTEMPTS &&
+    state.lastFailure !== 'held_elsewhere'
+  ) {
     return t(
       'components.native-chat.agentWatchdog.gaveUp',
       '{{cause}} It stopped {{count}} times in {{minutes}} minutes, so Orca stopped restarting it.',
