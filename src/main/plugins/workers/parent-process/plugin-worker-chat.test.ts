@@ -150,6 +150,7 @@ describe('orca.chat between Orca and a plugin', () => {
       () => ({ kind: 'delivered', id: 'p1' }),
       () => undefined,
       () => Promise.reject(new Error('refused https://chat.example.com/xoxo-secret/send')),
+      () => new Promise(() => undefined),
       () => new Promise(() => undefined)
     ]
     const { connect, events, lines } = await start(() => ({
@@ -171,6 +172,11 @@ describe('orca.chat between Orca and a plugin', () => {
     expect(await connection.send(POST)).toEqual({ kind: 'unknown' })
     expect(lines.join('\n')).not.toContain('xoxo-secret')
 
+    // It must not cut off an answer that goes out meanwhile.
+    const small = connection.send({ ...POST, working: true })
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(await small).toEqual({ kind: 'unknown' })
+    expect(events).toEqual([])
     const hanging = connection.send(POST)
     await vi.advanceTimersByTimeAsync(30_000)
     expect(await hanging).toEqual({ kind: 'unknown' })
