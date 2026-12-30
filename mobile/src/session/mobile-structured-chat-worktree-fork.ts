@@ -305,8 +305,10 @@ async function readProject(
   if (!repo) {
     return null
   }
-  const field = (key: string): string | null =>
-    typeof repo[key] === 'string' ? (repo[key] as string) : null
+  const field = (key: string): string | null => {
+    const value = repo[key]
+    return typeof value === 'string' ? value : null
+  }
   return {
     // An absent kind is a git project.
     kind: repo.kind === 'folder' ? 'folder' : 'git',
