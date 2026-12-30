@@ -2,7 +2,7 @@ import { statSync, unlinkSync } from 'node:fs'
 import { join } from 'node:path'
 import { openDirectorySync, type DirectoryHandle } from '../../open-directory'
 
-export const AGENT_HOOK_ENDPOINT_SWEEP_MAX_ENTRIES = 1024
+const AGENT_HOOK_ENDPOINT_SWEEP_MAX_ENTRIES = 1024
 const AGENT_HOOK_ENDPOINT_STALE_MS = 5 * 60 * 1000
 
 export function sweepStaleAgentHookEndpointTemps(endpointDir: string, now = Date.now()): void {
