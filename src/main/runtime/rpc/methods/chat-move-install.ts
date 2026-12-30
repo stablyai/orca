@@ -26,7 +26,7 @@ import type { RpcContext } from '../core'
 
 type Host = Awaited<ReturnType<typeof requireInstalledStructuredHost>>
 
-export async function copyLockedChat(
+export async function copyMovedChat(
   ctx: RpcContext,
   { sessionId, targetSessionId }: Extract<ChatMoveStep, { action: 'copy' }>,
   signal: AbortSignal
@@ -36,10 +36,10 @@ export async function copyLockedChat(
     const { store, journalDatabase: db } = host.deps
     const record = store.getConversation(sessionId)
     const move = store.chatMove(sessionId)
-    if (!record || move?.state !== 'locked' || move.targetSessionId !== targetSessionId) {
+    if (!record || move?.targetSessionId !== targetSessionId) {
       throw new Error('chat_move_changed')
     }
-    // One independent chat per lock, even when two windows ask or a reply is lost.
+    // One independent chat per move, even when two windows ask or a reply is lost.
     const key = JSON.stringify([sessionId, targetSessionId])
     const id = `copy-${createHash('sha256').update(key).digest('hex')}`
     if (store.getRecord(id)) {

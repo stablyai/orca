@@ -24,7 +24,7 @@ type Local = (
   signal: AbortSignal
 ) => Promise<ChatMoveStepReply>
 const queue = new Map<string, Promise<void>>()
-const moving = new Set<string>()
+const moving = new Map<string, Promise<ChatMoveResult>>()
 const failed = (reason: ChatMoveResult['reason']): ChatMoveResult => ({ state: 'failed', reason })
 
 export async function startMove(
@@ -38,10 +38,13 @@ export async function startMove(
     return failed('unsupported')
   }
   const key = JSON.stringify([from, sessionId])
-  if (moving.has(key)) {
-    return failed('busy')
+  const running = moving.get(key)
+  if (running) {
+    // Two windows asking where one chat is get one answer.
+    return params.action === 'start' ? failed('busy') : running
   }
-  moving.add(key)
+  const { promise, resolve } = Promise.withResolvers<ChatMoveResult>()
+  moving.set(key, promise)
   const attempt = { working: false }
   try {
     const result = await runKeyedSerializedOperation(
@@ -73,9 +76,11 @@ export async function startMove(
         working: attempt.working
       })
     }
+    resolve(result)
     return result
   } finally {
     moving.delete(key)
+    resolve(failed('invalid'))
   }
 }
 

@@ -27131,6 +27131,8 @@
         "notThere": "O chat não está em {{computer}}.",
         "cannotReach": "Não foi possível acessar {{computer}}. O chat talvez já esteja lá.",
         "movingTo": "Movendo para {{computer}}…",
+        "unpaired": "Este chat está em {{computer}}, que não está mais pareado.",
+        "deleted": "Este chat foi excluído em {{computer}}.",
         "pictureElsewhere": "A imagem está em {{computer}}"
       }
     },

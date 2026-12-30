@@ -24622,6 +24622,8 @@
         "notThere": "チャットは {{computer}} にありません。",
         "cannotReach": "{{computer}} に接続できません。チャットはすでにそちらにある可能性があります。",
         "movingTo": "{{computer}} に移動しています…",
+        "unpaired": "このチャットは、ペアリングが解除された {{computer}} にあります。",
+        "deleted": "このチャットは {{computer}} で削除されました。",
         "pictureElsewhere": "画像は {{computer}} にあります"
       }
     },

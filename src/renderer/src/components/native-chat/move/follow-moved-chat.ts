@@ -1,50 +1,39 @@
 import { useAppStore } from '@/store'
-import { structuredAgentSessionDraftScopeKey } from '@/store/native-chat/drafts/native-chat-draft-scope'
+import { moveChatDraft } from '@/lib/agent-session/launch/structured-chat-moved-project'
 import { executionHostIdForStructuredTarget } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 
-const quiet = {
-  unavailable: () => {},
-  gone: () => {},
-  hostCannotOpen: () => {},
-  notLocated: () => {}
-}
+const silent = () => {}
 
-/** Opens the chat where it goes on, with the unsent draft, and closes the copy's tab.
- *  False when it can't be opened; the copy then says so itself. */
+/** Opens the chat where it goes on and closes the copy's tab, if named; else says why it can't. */
 export async function followMovedChat(
   from: { sessionId: string; tabId?: string },
-  to: { sessionId: string; target: RuntimeClientTarget }
-): Promise<boolean> {
-  const [{ openDesktopStructuredSession }, { moveChatDraft }] = await Promise.all([
-    import('@/lib/agent-session/open/activate-ai-vault-structured-session'),
-    import('@/lib/agent-session/launch/structured-chat-moved-project')
-  ])
+  sessionId: string,
+  target: RuntimeClientTarget
+): Promise<'opened' | 'deleted' | 'failed'> {
+  const { openDesktopStructuredSession } =
+    await import('@/lib/agent-session/open/activate-ai-vault-structured-session')
+  const address = `orca_session_id:${sessionId}`
   const result = await openDesktopStructuredSession(
     {
       kind: 'sender',
-      party: {
-        address: `orca_session_id:${to.sessionId}`,
-        terminalHandle: null,
-        orcaSessionId: null
-      },
+      party: { address, terminalHandle: null, orcaSessionId: null },
       messageIds: []
     },
-    { target: to.target, allowPairedRedirect: false, feedback: quiet }
+    {
+      target,
+      allowPairedRedirect: false,
+      feedback: { unavailable: silent, gone: silent, hostCannotOpen: silent, notLocated: silent }
+    }
   )
   if (result.kind !== 'opened') {
-    return false
+    return result.kind === 'failed' && result.failure.reason === 'gone' ? 'deleted' : 'failed'
   }
-  await moveChatDraft(
-    {
-      sessionId: result.target.sessionId,
-      worktreeId: result.target.worktreeId,
-      executionHostId: executionHostIdForStructuredTarget(to.target)
-    },
-    structuredAgentSessionDraftScopeKey(from.sessionId)
-  )
+  // In a split the new chat may be on screen already, and then doesn't take the draft by itself.
+  const executionHostId = executionHostIdForStructuredTarget(target)
+  await moveChatDraft({ ...result.target, executionHostId }, from.sessionId)
   if (from.tabId) {
     useAppStore.getState().closeUnifiedTab(from.tabId, { recordInteraction: false })
   }
-  return true
+  return 'opened'
 }
