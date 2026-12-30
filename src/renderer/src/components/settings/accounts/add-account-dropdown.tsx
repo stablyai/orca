@@ -26,6 +26,7 @@ export function AddAccountDropdown({
       variant="ghost-muted-inset"
       aria-label={label}
       aria-disabled={disabledReason ? true : undefined}
+      data-add-blocked={disabledReason ? '' : undefined}
     >
       {pending ? <Loader2 className="motion-safe:animate-spin" /> : <Plus />}
     </Button>

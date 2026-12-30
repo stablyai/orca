@@ -3,8 +3,8 @@ import {
   workerApprovalOfferedDecisions,
   type WorkerApprovalAnswerDecision,
   type WorkerApprovalPayload
-} from '../../../../../shared/orchestration/approvals/worker-approval-payload'
-import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../shared/agent-session/identity/orca-session-address-prefix'
+} from '#shared/orchestration/approvals/worker-approval-payload'
+import { ORCA_SESSION_ADDRESS_PREFIX } from '#shared/agent-session/identity/orca-session-address-prefix'
 import { replaceWrappedDispatchCapabilities } from '../../terminal-authority/views/worker-terminal-redaction'
 
 export function describeApprovalAction(action: WorkerApprovalAnswerDecision): string {

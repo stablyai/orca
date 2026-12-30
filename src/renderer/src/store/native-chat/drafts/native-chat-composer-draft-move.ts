@@ -12,7 +12,7 @@ import { preparePendingLaunchDraftMove } from '@/store/native-chat/drafts/native
 import {
   terminalLeafMovePaneKeys,
   type TerminalLeafMoveRequest
-} from '../../../../../shared/workspace-layout/terminal-topology/terminal-leaf-move'
+} from '#shared/workspace-layout/terminal-topology/terminal-leaf-move'
 import {
   hydrateNativeChatComposerDrafts,
   installMovedPaneDraft

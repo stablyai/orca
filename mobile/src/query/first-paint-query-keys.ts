@@ -1,6 +1,7 @@
 import type { QueryClient } from '@tanstack/react-query'
 import { normalizeExecutionHostId } from '../../../src/shared/execution-host/execution-host'
 import { accountsSnapshotFamily, accountsSnapshotKey } from '../accounts/accounts-snapshot-stream'
+import { keptBotListsFamily, keptBotRowsFamily, keptBotsKey } from '../bots/hosts/kept-bot-lists'
 import {
   HOST_LIST_TARGET,
   hostRepoCatalogQuery,
@@ -11,13 +12,16 @@ import {
   hostWorktreeCatalogQuery,
   NO_HOST_LIST_INPUT
 } from '../host-screen/catalog/host-list-queries'
+import { lastDictationMicFamily, lastDictationMicKey } from '../dictation/last-dictation-mic'
 import { hostViewFamily, hostViewKey } from '../host-screen/view-settings/host-view-memory'
 import { hostProjectSectionsQuery } from '../host-screen/catalog/use-host-project-sections'
 import { sessionTabsFamily, sessionTabsKey } from '../session/tabs/mobile-session-last-tabs'
 import type { MobileSessionTab } from '../session/tabs/mobile-session-tabs'
+import { terminalLastRowsFamily, terminalLastRowsKey } from '../session/tabs/terminal-last-rows'
 import { storedSessionTabForPane } from '../session/tabs/notification-pane-tab'
 import { storedTabChatTranscriptIdentity } from '../session/native-chat/transcript/persistence/mobile-native-chat-transcript-store'
 import { gitStatusQuery } from '../source-control/changes/mobile-git-status-query'
+import { lastBranchCommitsFamily } from '../source-control/changes/last-branch-commits'
 import { firstPaintTaskKeys } from '../tasks/screen-state/task-query-storage'
 import { hostQueryKey } from './host-query-key'
 import { persistedHostQueryKey, type PersistedHostQueryKey } from './host-query-persistence'
@@ -65,6 +69,8 @@ export function firstPaintQueryKeys(hostId: string, route: URL): PersistedHostQu
       ? [
           persistedHostQueryKey(hostWorktreeCatalogQuery, hostWorktreeCatalogKey(hostId)),
           persistedHostQueryKey(hostViewFamily, hostViewKey(hostId)),
+          persistedHostQueryKey(keptBotListsFamily, keptBotsKey(keptBotListsFamily, hostId)),
+          persistedHostQueryKey(keptBotRowsFamily, keptBotsKey(keptBotRowsFamily, hostId)),
           persistedHostQueryKey(
             hostServerWorkspacesQuery,
             hostQueryKey(
@@ -108,13 +114,22 @@ function workspaceScreenKeys(
   // The same exec WorkspaceRoute gives the screen; absent means the paired desktop.
   const exec = normalizeExecutionHostId(route.searchParams.get('executionHost')) ?? 'local'
   if (screen === 'session') {
-    return [persistedHostQueryKey(sessionTabsFamily, sessionTabsKey(hostId, exec, worktreeId))]
+    return [
+      persistedHostQueryKey(sessionTabsFamily, sessionTabsKey(hostId, exec, worktreeId)),
+      persistedHostQueryKey(terminalLastRowsFamily, terminalLastRowsKey(hostId, exec, worktreeId)),
+      persistedHostQueryKey(lastDictationMicFamily, lastDictationMicKey(hostId))
+    ]
   }
   if (screen === 'source-control') {
+    const target = { exec, worktree: worktreeId }
     return [
       persistedHostQueryKey(
         gitStatusQuery,
-        hostQueryKey(hostId, gitStatusQuery.family, { exec, worktree: worktreeId }, {})
+        hostQueryKey(hostId, gitStatusQuery.family, target, {})
+      ),
+      persistedHostQueryKey(
+        lastBranchCommitsFamily,
+        hostQueryKey(hostId, lastBranchCommitsFamily.family, target, {})
       )
     ]
   }

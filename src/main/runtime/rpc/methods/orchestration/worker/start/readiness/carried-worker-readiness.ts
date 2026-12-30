@@ -1,5 +1,5 @@
-import type { TuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent'
-import type { RuntimeTerminalPromptDelivery } from '../../../../../../../../shared/terminal/runtime/runtime-terminal-send-contract'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import type { RuntimeTerminalPromptDelivery } from '#shared/terminal/runtime/runtime-terminal-send-contract'
 import type { OrchestrationDb } from '../../../../../../orchestration/db/orchestration-db'
 import type { TerminalInputPart } from '../../../../../../terminal/input/terminal-input-part'
 import type { CarriedWorkerPromptReadiness } from '../../../../../../terminal/wait/carried-worker-prompt-readiness'

@@ -3,7 +3,7 @@
 const INPUT_ECHO_DELAY_SAMPLE_COUNT = 8
 // A first output later than this answered something other than the keystroke.
 const INPUT_ECHO_DELAY_MAX_SAMPLE_MS = 1000
-export const INPUT_ECHO_DELAY_MAX_ALLOWANCE_MS = 500
+const INPUT_ECHO_DELAY_MAX_ALLOWANCE_MS = 500
 
 export type TerminalInputEchoDelay = {
   pendingInputAt: number | null

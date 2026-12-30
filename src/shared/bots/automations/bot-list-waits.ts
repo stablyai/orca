@@ -9,7 +9,7 @@ export type BotListWait = { label: string; by?: number }
 /** Bot id to its waits, soonest deadline first. Older hosts send none. */
 export type BotListWaits = Record<string, BotListWait[]>
 
-type WaitRun = Pick<AutomationRun, 'status' | 'trigger'>
+type WaitRun = Pick<AutomationRun, 'createdAt' | 'scheduledFor' | 'status' | 'trigger'>
 
 /** Each automation's runs, read in one go. */
 type WaitRunsOf = (automationIds: string[]) => ReadonlyMap<string, readonly WaitRun[]>

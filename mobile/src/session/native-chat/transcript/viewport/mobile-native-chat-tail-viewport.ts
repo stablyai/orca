@@ -3,7 +3,7 @@ import { createListenerSet } from '../../../../../../src/shared/collections/list
 
 /** What part of a list's end is on screen: how far the view's bottom sits above the content's end,
  *  and the view's height. Null until the list first scrolls. */
-export type MobileNativeChatTailWindow = { fromEnd: number; height: number }
+type MobileNativeChatTailWindow = { fromEnd: number; height: number }
 
 /** The list's view of its own end, for rows drawn after the transcript (its footer) that are not
  *  windowed with it and must know when they are off screen. Content growth and a resized view move
@@ -15,6 +15,8 @@ export type MobileNativeChatTailViewport = {
   /** A different chat: nothing is known until it scrolls. */
   reset: () => void
   read: () => MobileNativeChatTailWindow | null
+  /** The exact distance to the end; a list that never scrolled is at its top. Null until sized. */
+  fromEnd: () => number | null
   subscribe: (listener: () => void) => () => void
 }
 
@@ -82,12 +84,18 @@ export function createMobileNativeChatTailViewport(
       }
     },
     reset: () => {
+      // The view keeps its height, and sends no layout event for it again.
       metrics = null
       content = null
-      height = null
       publish()
     },
     read: () => current,
+    fromEnd: () => {
+      const known = metrics ?? { offset: 0, content, height }
+      return known.content === null || known.height === null
+        ? null
+        : Math.max(0, known.content - (known.offset + known.height))
+    },
     subscribe: listeners.subscribe
   }
 }

@@ -81,6 +81,16 @@ describe('terminal path helpers', () => {
     ])
   })
 
+  it('keeps UTC timestamps in paths before looking for a line and column', () => {
+    const path = '/tmp/2026-12-28T10:30:45.123Z.json'
+    const plain = 'logs/2026-12-28T10:30:45Z'
+    expect(extractTerminalFileLinks(`${path}:8:2 ${plain} src/a.ts:30:45`)).toMatchObject([
+      { displayText: `${path}:8:2`, pathText: path, line: 8, column: 2 },
+      { displayText: plain, pathText: plain, line: null, column: null },
+      { pathText: 'src/a.ts', line: 30, column: 45 }
+    ])
+  })
+
   it('keeps a `:12-20` range in the link, but not other text after the line number', () => {
     const links = (text: string) =>
       extractTerminalFileLinks(text).map((link) => [

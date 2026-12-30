@@ -1,12 +1,49 @@
-import type { GitHistoryItem } from '../../../../../../shared/git/history/git-history-types'
-import type { GitStatusResult } from '../../../../../../shared/git/status/git-status-types'
+import { z } from 'zod'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import type { GitHistoryItem } from '#shared/git/history/git-history-types'
+import type { GitStatusResult } from '#shared/git/status/git-status-types'
 
 export type SentCommit = {
   message: string
-  branch: string | undefined
-  head: string | undefined
+  branch?: string
+  head?: string
   /** Sent paths with the blob staged for each. */
   files: ReadonlyMap<string, string | undefined>
+}
+
+const SavedSentCommit = lazyZodSchema(() =>
+  z.object({
+    message: z.string(),
+    branch: z.string().optional(),
+    head: z.string().optional(),
+    files: z.array(z.tuple([z.string(), z.string()])).transform((files) => new Map(files))
+  })
+)
+
+// Every keystroke in the message compares the saved form, which can list thousands of files.
+const savedForms = new WeakMap<SentCommit, string>()
+
+export function formatSentCommit(sent: SentCommit | null): string {
+  if (!sent) {
+    return ''
+  }
+  let saved = savedForms.get(sent)
+  if (saved === undefined) {
+    const files = [...sent.files].map(([path, oid]) => [path, oid ?? ''])
+    saved = JSON.stringify({ ...sent, files })
+    savedForms.set(sent, saved)
+  }
+  return saved
+}
+
+export function parseSentCommit(saved: string): SentCommit | null {
+  try {
+    const sent: SentCommit = SavedSentCommit.parse(JSON.parse(saved))
+    savedForms.set(sent, saved)
+    return sent
+  } catch {
+    return null
+  }
 }
 
 export function recordSentCommit(
@@ -51,6 +88,7 @@ export function historyHoldsSentCommit(
   history: readonly GitHistoryItem[],
   { head, message }: SentCommit
 ): boolean {
-  const end = history.findIndex((item) => item.id === head)
+  // Before the first commit there is no HEAD, so every commit came after it.
+  const end = head === '(initial)' ? history.length : history.findIndex((item) => item.id === head)
   return end > 0 && history.slice(0, end).some((item) => oneLine(item.message) === oneLine(message))
 }

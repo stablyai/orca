@@ -1,11 +1,11 @@
 import type { AppState } from '../../../types'
-import { chatPaneAddressTabId } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
+import { chatPaneAddressTabId } from '#shared/agent-session/view/structured-agent-session-projection'
 import type {
   AgentStatusEntry,
   ParsedAgentStatusPayload
-} from '../../../../../../shared/agent-status/contracts/agent-status-types'
-import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
-import { tabHasProtectedTitle } from '../../../../../../shared/agent-status/presentation/agent-generated-tab-title-rules'
+} from '#shared/agent-status/contracts/agent-status-types'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
+import { tabHasProtectedTitle } from '#shared/agent-status/presentation/agent-generated-tab-title-rules'
 import type { AgentStatusTabPrefixDropState } from '../retirement/agent-status-drop-reducer'
 
 export function paneKeyMatchesAnyTabPrefix(paneKey: string, tabPrefixes: string[]): boolean {
