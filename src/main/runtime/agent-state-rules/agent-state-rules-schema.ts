@@ -1,8 +1,8 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
-import type { RuntimeTerminalWaitBlockedReason } from '../../../shared/terminal/runtime/runtime-terminal-contracts'
-import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
-import { isTuiAgent } from '../../../shared/agent-launch/catalog/tui-agent-config'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import type { RuntimeTerminalWaitBlockedReason } from '#shared/terminal/runtime/runtime-terminal-contracts'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import { findUnsafePatternReason } from './agent-state-rule-pattern-safety'
 
 /** Shipped engine versions must bump when regions, predicates or answers expand. */

@@ -1,18 +1,12 @@
 import type { AppState } from '../../../types'
-import type {
-  WorkspaceLineage,
-  WorktreeLineage
-} from '../../../../../../shared/worktree/lineage-types'
-import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
-import {
-  getRepoExecutionHostId,
-  type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
+import type { WorkspaceLineage, WorktreeLineage } from '#shared/worktree/lineage-types'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { getRepoExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
 import { findFirstIndexedWorktree } from '../../../../lib/workspace/ownership/worktree-runtime-owner-index'
-import { getRepoIdFromWorktreeId } from '../../../../../../shared/worktree/id'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import { findRepoForHost } from '../../../repos/repo-host-identity'
 import { reuseEqualRecordMap } from '../../../../lib/catalog-reconciliation/catalog-record-reconciliation'
-import type { Worktree } from '../../../../../../shared/worktree/types'
+import type { Worktree } from '#shared/worktree/types'
 import {
   selectDetectedWorktreesByRepo,
   selectWorktreesByRepo
