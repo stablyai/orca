@@ -282,3 +282,33 @@ Kinds, rounds 6931 (Linux) and 6932 (Windows), one each: handold-long, hand327-l
 
 Test of the explanation (52652936888): confirmed. Fast terminal kept, Linux and Windows: handold-long 2,255 and 1,788, hand327-long 2,305 and 1,938, fresh-long 2,005 and 4,538.
 Every step passed, nothing repeated or missing within that. The loss is the same as today, so the Windows takeover isn't blocking. Slow and steady terminals kept every line.
+
+## Output kept through a takeover (PR 94242)
+
+Committed before any of its sessions. main is c5c172e05bc, the fix is 30b86a3e924, one commit on top of it, so #93676 and #94047 are in both. Each is packed twice, as
+1.4.327-lab.<side> and 1.4.327-lab.<side>2, the same but for the version number, so the second one finds the first one's service outdated. The old service must have the change
+too, so main goes to main2 and fix to fix2.
+
+A session: 1 or 20 terminals with a printing program, no chat; the app quits; each program writes 90,000 numbered lines (3.2 MB) at once and then 20 a second; the second version is put
+in place and opened and takes over; after 25 seconds the programs end, every terminal is read, the app quits, and the service is measured again 20 seconds later.
+"same" is main without an update: what a reopening keeps when there is no takeover.
+
+The overflow flag is read, not inferred: the app's connection to the service is watched, and overflowed and the presence of overflowTail in each takePendingOutput reply are
+recorded with the terminal they belong to. The flag comes from the old service through the handover file: 20 lines a second can't fill 2 MiB afterwards.
+
+Counted: Linux x64 and Windows x64 5 rounds of main and fix with 1 and with 20 terminals, arm64 Mac 3 rounds; same with 1 and 20 in one round per system. The order changes from round
+to round. Round 7000 on Linux and Windows is a trial of this new script and isn't counted; if a session there ends early or lacks the flag, nothing counted starts.
+A session counts for the history when all its terminals are flagged as overflowed and the new service took over. One that stops for a runner or script fault is named and
+run once more.
+
+The fix passes when, on every system and with both sizes:
+
+1. History: every terminal in every fix session keeps at least 4,900 lines, or at least 95% of the fewest "same" keeps if that is fewer. And main keeps fewer than that; else the test can't show
+   anything and says so.
+2. Lines: none missing, repeated or backward within what is kept, the last one written is the last one kept, no shell gone. In main too this is reported.
+3. Every fix session takes over. One kept old service, or one failed takeover, that main doesn't have is a failure.
+4. Reopening, from starting the app to the first terminal being drawn: the median over the rounds of fix minus main is at most 300 ms with 1 terminal and 1,000 ms with 20.
+5. Memory of the service while the app is closed, before the update and again after it: the median of fix minus main is at most 10 MiB with 1 terminal and 40 MiB with 20
+   (resident size on Linux and Mac, private bytes on Windows). The size right after opening is reported, not judged.
+
+If main's own rounds differ among themselves by more than twice a limit in 4 or 5, that number is called undecided and isn't a pass.
