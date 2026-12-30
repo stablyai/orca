@@ -341,6 +341,7 @@ function checkBailouts(root, current, details, touched) {
   const { grown, shrunk } = diffCounts(current, parseCountBaseline(readBailoutBaseline(root)))
   reportGrowth(grown, details)
   const improved = touched ? shrunk.filter(({ file }) => touched.has(file)) : shrunk
+  const others = shrunk.length - improved.length
   const [level, write] = touched ? ['error', console.error] : ['notice', console.log]
   for (const { file, now, allowed } of improved) {
     write(
@@ -349,9 +350,11 @@ function checkBailouts(root, current, details, touched) {
   }
   if (improved.length > 0) {
     const touchedNote = touched ? ' in files this change touches, which must be recorded' : ''
+    const othersNote =
+      others > 0 ? ` It also records ${others} improved file(s) you did not change.` : ''
     write(
       `\n${improved.length} baseline row(s) improved${touchedNote}.\n` +
-        `Lock it in: ${COMMAND} --prune\nthen commit ${BAILOUT_BASELINE}.`
+        `Lock it in: ${COMMAND} --prune\nthen commit ${BAILOUT_BASELINE}.${othersNote}`
     )
   }
   return grown.length === 0 && (!touched || improved.length === 0)
