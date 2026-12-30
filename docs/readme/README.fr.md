@@ -5,7 +5,7 @@
 <p align="center">
   <a href="https://github.com/stablyai/orca"><img src="https://img.shields.io/github/stars/stablyai/orca?style=flat&amp;label=%E2%98%85&amp;color=08C" alt="Étoiles GitHub" /></a>
   <a href="https://github.com/stablyai/orca/releases"><img src="../assets/readme-downloads.svg" alt="Téléchargements totaux sur toutes les versions" /></a>
-  <img src="https://img.shields.io/badge/license-MIT-08C?style=flat" alt="Licence : MIT" />
+  <img src="https://img.shields.io/badge/license-MIT-08C?style=flat" alt="Licence" />
   <a href="https://discord.gg/fzjDKHxv8Q"><img src="https://img.shields.io/badge/Discord-5865F2?logo=discord&logoColor=white" alt="Rejoindre le Discord Orca" /></a>
   <a href="https://x.com/orca_build"><img src="https://img.shields.io/badge/X-000000?logo=x&logoColor=white" alt="Suivre Orca sur X" /></a>
   <img src="https://img.shields.io/badge/macOS%20%7C%20Windows%20%7C%20Linux-4493F8?style=flat-square" alt="Plateformes prises en charge : macOS, Windows et Linux" />
@@ -41,7 +41,7 @@ Demandez à un bot dans Slack, Linear ou GitHub de corriger un bug, et revenez t
 
 </td>
 <td width="50%">
-  <a href="https://orca.dev/bots"><picture><source srcset="../assets/readme-features/bots.webp" type="image/webp"><img src="../assets/readme-features/bots.poster.jpg" alt="Un bot dans Orca qui a corrigé avec deux workers un bug du tunnel de commande, a lié la PR et attend la réponse à une question sous « À traiter »" width="100%" /></picture></a>
+  <a href="https://orca.dev/bots"><picture><source srcset="../assets/readme-features/bots.webp" type="image/webp"><img src="../assets/readme-features/bots.poster.jpg" alt="Un bot dans Orca qui a corrigé un bug de checkout avec deux workers, lié la PR, et attend votre réponse à une question" width="100%" /></picture></a>
 </td>
 </tr>
 <tr>
@@ -216,7 +216,7 @@ Placez agents, terminaux, navigateurs et diffs côte à côte dans des volets ad
 
 **Aussi dans la boîte :**
 
-- **[Planification &amp; déclencheurs de bots](https://orca.dev/docs/bots#put-it-on-a-schedule)** : lancez un bot chaque jour de semaine à 9 h, ou quand une PR s'ouvre, qu'une vérification échoue ou qu'un webhook se déclenche.
+- **[Planification &amp; déclencheurs de bots](https://orca.dev/docs/bots#put-it-on-a-schedule)** : lancez un bot chaque jour de semaine à 9 h, ou quand une PR s'ouvre, qu'un check échoue ou qu'un webhook se déclenche.
 - **[Mémoire des bots en Markdown](https://orca.dev/docs/bots/security#what-you-can-review)** : l'âme et la mémoire d'un bot sont de simples fichiers Markdown (`SOUL.md`, `MEMORY.md`) que vous pouvez lire et modifier.
 - **[Glisser des fichiers vers les agents](https://orca.dev/docs/editing/file-explorer)** : glissez des fichiers depuis l'explorateur, ou des images depuis votre bureau, directement dans le prompt d'un agent.
 - **[Tout rechercher](https://orca.dev/docs/model/quick-open)** : un seul raccourci mène à n'importe quel espace de travail ou onglet, dans tous les dépôts et sur tous les hôtes.
@@ -226,7 +226,7 @@ Placez agents, terminaux, navigateurs et diffs côte à côte dans des volets ad
 - **[Utilisation &amp; comptes](https://orca.dev/docs/agents/usage-tracking)** : vérifiez où vous en êtes par rapport aux limites d'utilisation de vos agents et quand elles se réinitialisent, et changez de compte sans vous déconnecter.
 - **[Automatisations](https://orca.dev/docs/cli/automations)** : planifiez l'exécution de prompts sur n'importe quel dépôt : mises à jour nocturnes des dépendances, tri hebdomadaire, chasse aux tests instables.
 - **[Computer Use](https://orca.dev/docs/cli/computer-use)** : quand il n'y a ni CLI ni API, les agents peuvent voir et piloter des applications de bureau et des navigateurs externes.
-- **Et bien plus encore** : nous publions des versions tous les jours, donc cette liste est toujours en retard. Le [changelog](https://github.com/stablyai/orca/releases) est la vraie liste des fonctionnalités.
+- **Et bien plus encore** : on ship tous les jours, donc cette liste est toujours en retard. Le [changelog](https://github.com/stablyai/orca/releases) est la vraie liste des features.
 
 ---
 
@@ -241,7 +241,7 @@ Fonctionne avec **n'importe quel agent CLI** — s'il tourne dans un terminal, i
   <a href="https://cursor.com/cli"><kbd><img src="https://www.google.com/s2/favicons?domain=cursor.com&sz=64" alt="Logo Cursor" width="16" valign="middle" /> Cursor</kbd></a> &nbsp;
   <a href="https://docs.github.com/en/copilot/how-tos/set-up/install-copilot-cli"><kbd><img src="https://www.google.com/s2/favicons?domain=github.com&sz=64" alt="Logo GitHub Copilot" width="16" valign="middle" /> GitHub Copilot</kbd></a> &nbsp;
   <a href="https://dev.meta.ai/docs/muse-code"><kbd><img src="../../src/shared/agent-icons/muse.png" alt="Logo Muse" width="16" valign="middle" /> Muse</kbd></a> &nbsp;
-  <a href="https://deepseek-harness.github.io/deepseek-harness/"><kbd><img src="../../src/shared/agent-icons/dsh.png" alt="Logo DeepSeek Harness" width="16" valign="middle" /> DeepSeek Harness</kbd></a> &nbsp;
+  <a href="https://deepseek-harness.github.io/deepseek-harness/"><kbd><img src="../../src/shared/agent-icons/dsh.png" alt="DeepSeek Harness logo" width="16" valign="middle" /> DeepSeek Harness</kbd></a> &nbsp;
   <a href="https://zcode.z.ai/en/docs"><kbd><img src="../../src/shared/agent-icons/zcode.png" alt="Logo ZCode" width="16" valign="middle" /> ZCode</kbd></a> &nbsp;
   <a href="https://opencode.ai/docs/cli/"><kbd><img src="https://www.google.com/s2/favicons?domain=opencode.ai&sz=64" alt="Logo OpenCode" width="16" valign="middle" /> OpenCode</kbd></a> &nbsp;
   <a href="https://mimo.xiaomi.com/coder"><kbd><img src="https://www.google.com/s2/favicons?domain=mimo.xiaomi.com&sz=64" alt="Logo MiMo Code" width="16" valign="middle" /> MiMo Code</kbd></a> &nbsp;
@@ -277,7 +277,7 @@ Fonctionne avec **n'importe quel agent CLI** — s'il tourne dans un terminal, i
   <a href="https://github.com/esengine/DeepSeek-Reasonix"><kbd><img src="../../src/shared/agent-icons/reasonix.png" alt="Logo Reasonix" width="16" valign="middle" /> Reasonix</kbd></a> &nbsp;
   <a href="https://github.com/openclaw/openclaw"><kbd><img src="../../src/shared/agent-icons/openclaw.png" alt="Logo OpenClaw" width="16" valign="middle" /> OpenClaw</kbd></a> &nbsp;
   <a href="https://docs.trae.cn/cli_get-started-with-trae-cli"><kbd><img src="../../src/shared/agent-icons/trae.png" alt="Logo Trae" width="16" valign="middle" /> Trae</kbd></a> &nbsp;
-  <kbd>+ tout autre agent CLI</kbd>
+  <kbd>+ n'importe quel agent CLI</kbd>
 </p>
 
 ---
