@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from 'node:util'
-import { ORCA_CLOUD_TEAM_POLICY_FLAGS as flags } from '../../../shared/orca-profiles/orca-cloud-team-policy'
+import { ORCA_CLOUD_TEAM_POLICY_FLAGS as flags } from '#shared/orca-profiles/orca-cloud-team-policy'
 import { marketplaceSourceId } from './plugin-marketplace-store'
 import type { PluginMarketplaceInstaller } from './plugin-marketplace-installer'
 import type { PluginMarketplaceService } from './plugin-marketplace-service'
@@ -14,8 +14,8 @@ import {
 } from '../installation/plugin-team-install-policy'
 import { installCatalogReleaseWithApproval } from './plugin-update-approval'
 import { marketplaceInstallOf } from './plugin-marketplace-install-origin'
-import { installedCatalogSource } from '../../../shared/plugins/catalog/plugin-installed-catalog'
-import type { PluginLockEntry } from '../../../shared/plugins/installation/plugin-install-lockfile'
+import { installedCatalogSource } from '#shared/plugins/catalog/plugin-installed-catalog'
+import type { PluginLockEntry } from '#shared/plugins/installation/plugin-install-lockfile'
 
 export type ApproveRequiredPlugin = (
   pluginKey: string,

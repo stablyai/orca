@@ -39,6 +39,11 @@ export function isRasterImagePath(filePath: string): boolean {
   return preview?.kind === 'image' && isKnownRasterImageMimeType(preview.mimeType)
 }
 
+/** Cached LFS previews accept raster images and PDF documents, not SVG. */
+export function isRasterImageOrPdfPath(filePath: string): boolean {
+  return isRasterImagePath(filePath) || filePreviewForPath(filePath)?.kind === 'pdf'
+}
+
 /** Audio and video always stream by range; their players can't take base64. */
 export function streamsPreviewByRange(preview: FilePreview | null): boolean {
   return preview?.kind === 'audio' || preview?.kind === 'video'
