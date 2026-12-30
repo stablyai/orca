@@ -143,6 +143,41 @@ describe('a launch counts as taken once its agent has the prompt', () => {
     rmSync(testState.dir, { recursive: true, force: true })
   })
 
+  it.each(['chat', 'terminal'] as const)(
+    'holds a manual %s run until the first window',
+    async (surface) => {
+      const { store, automation } = await storeWith({ launchSetupPatch: { surface } })
+      let ready = false
+      const service = new AutomationService(store, {
+        allowRemoteHostScheduling: true,
+        terminalLauncher: {
+          available: () => ready,
+          launch: async () => ({ workspaceId: 'r1::wt1', terminalSessionId: 't1' })
+        },
+        chatDispatcher: async () => ({
+          workspaceId: 'r1::wt1',
+          sessionKind: 'chat',
+          chatSessionId: 'c1',
+          terminalSessionId: null
+        })
+      })
+      service.start({ waitForWindow: true })
+      try {
+        const run = await service.runNow(automation.id)
+        const status = () =>
+          store.listAutomationRuns(automation.id).find((r) => r.id === run.id)?.status
+        await service.runInAutomationLane(automation.id, async () => {})
+        expect(status()).toBe('pending')
+        ready = true
+        service.onWindowGraphReady()
+        service.onWindowGraphReady()
+        await vi.waitFor(() => expect(status()).toBe('dispatched'))
+      } finally {
+        service.stop()
+      }
+    }
+  )
+
   it("never admits a reused chat's prompt once its limit ran out while the journal was busy", async () => {
     const journal = hold(undefined)
     const committed = reusedChatHost(journal.held, Promise.resolve())
