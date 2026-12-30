@@ -125,7 +125,7 @@ async function seedCompletedProfile(layout) {
       }
     },
     onboarding: { flowVersion: 2, closedAt: 1, outcome: 'completed', lastCompletedStep: 3 },
-    ui: { contextualToursAutoEligible: false, projectOrderManualDefaultNoticeDismissed: true }
+    ui: { contextualToursAutoEligible: false }
   }
   await writeFile(
     path.join(layout.userDataDir, 'orca-data.json'),

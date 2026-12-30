@@ -7892,17 +7892,6 @@
             "used": "Utilisé",
             "remaining": "Restant"
           },
-          "StatusBarUsageChangeNotices": {
-            "compactTitle": "L’affichage de l’utilisation est désormais compact",
-            "compactBody": "Une mesure principale par fournisseur. Choisissez <detailed>Détaillé</detailed> dans le menu Utilisation pour afficher plus de limites."
-          },
-          "UsagePercentageDisplayChangeNotice": {
-            "title": "L'utilisation affiche désormais le pourcentage consommé",
-            "body": "Vous préférez le restant ? Changez ce choix dans les paramètres.",
-            "dismiss": "Ignorer",
-            "openSettings": "Ouvrir les paramètres",
-            "gotIt": "Compris"
-          },
           "UsageRosterPanel": {
             "wslUsageNotShown": "L’utilisation de WSL n’est pas encore affichée",
             "title": "Utilisation",
@@ -9478,7 +9467,6 @@
         "SidebarNav": {
           "80611a8b10": "Recherche",
           "0c3395fd32": "Rechercher parmi les worktrees et les onglets du navigateur",
-          "c86d83b5c3": "Nouveau",
           "1b5c41caee": "Orca Mobile",
           "f323383e9a": "Automatisations",
           "e7ad3c540d": "Ouvrir les tâches Jira",
@@ -9522,7 +9510,6 @@
           "c4f8e1b72a": "X"
         },
         "SidebarToolbar": {
-          "87d0064026": "Tableau des espaces de travail déplacé dans la barre inférieure",
           "a30e34eb5c": "Fermer le tableau des espaces de travail",
           "49f62c5665": "Tableau des espaces de travail"
         },
@@ -28878,13 +28865,6 @@
       "configure": "Configurer"
     }
   },
-  "agentsSidebarIntro": {
-    "migrated": {
-      "title": "Les agents sont plus faciles à trouver",
-      "description": "Votre vue Agents est désormais un onglet de barre latérale dédié. Votre activité et vos filtres sont conservés.",
-      "dismiss": "J'ai compris"
-    }
-  },
   "rendererRecovery": {
     "restart": "Redémarrer Orca",
     "restartDetail": "Si le problème persiste, redémarrez Orca. Toutes les fenêtres d’Orca se fermeront.",
@@ -29804,10 +29784,7 @@
       "body": "Pour le masquer, tapez /diff dans Claude Code. Claude se souvient de ce choix pour les sessions ultérieures."
     },
     "attentionDeprecated": {
-      "badge": "Expérimental",
-      "title": "L’alerte d’attention du terminal est obsolète",
-      "body": "Les alertes d’onglet et de notification continuent de fonctionner.",
-      "gotIt": "Compris"
+      "badge": "Expérimental"
     },
     "inputAriaLabel": "Saisie du terminal",
     "close": {
@@ -36856,23 +36833,6 @@
       "titleWithModel": "Passer {{name}} à {{agent}} · {{model}} ?",
       "action": "Passer à {{agent}}",
       "body": "Le Home Chat, les nouveaux chats et les automatisations utiliseront {{agent}}. Les groupes changent aussi. Les autres chats et fils Slack ne changeront pas."
-    },
-    "followUpsChangeNotice": {
-      "title": "Nouveau : les bots lisent les messages suivants plus tôt",
-      "details": "Détails"
-    },
-    "followUpsChangeDialog": {
-      "title": "Messages à un bot occupé",
-      "description": "Que se passe-t-il lorsque vous envoyez un message à un bot en plein travail ?",
-      "steerTitle": "Lire à l’étape suivante",
-      "steerTag": "Nouveau réglage par défaut",
-      "steerDescription": "Les corrections arrivent plus tôt. Le bot peut changer de direction en cours de tâche.",
-      "queueTitle": "Attendre la fin de la tâche",
-      "queueTag": "Ancien réglage",
-      "queueDescription": "Le travail en cours se poursuit sans interruption et votre message attend son tour.",
-      "footnote": "Les messages Slack ne sont pas concernés. Vous pouvez modifier ce choix à tout moment dans Paramètres › Bots.",
-      "usePrevious": "Revenir à l’ancien réglage",
-      "keepNew": "Garder le nouveau réglage"
     },
     "pins": {
       "saveFailed": "Impossible d’enregistrer les éléments épinglés sur cet appareil.",
