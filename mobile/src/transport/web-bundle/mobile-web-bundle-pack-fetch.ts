@@ -47,7 +47,7 @@ const packErrorEventSchema = z.looseObject({
   error: z.looseObject({ code: z.string().optional(), message: z.string().optional() }).optional()
 })
 
-export class PackStreamFallbackError extends Error {
+class PackStreamFallbackError extends Error {
   constructor(message: string) {
     super(message)
     this.name = 'PackStreamFallbackError'
@@ -58,7 +58,7 @@ export function isPackStreamFallbackError(error: unknown): error is PackStreamFa
   return error instanceof PackStreamFallbackError
 }
 
-export type MobileWebBundlePackFetchArgs = {
+type MobileWebBundlePackFetchArgs = {
   client: RpcClient
   buildId: string
   entries: readonly MobileWebBundleAssetRead[]

@@ -1,13 +1,13 @@
 // Closing and replacing a bot's Home Chat (`/new` or agent change): active Runs hand over once
 // durable; finished Runs unbind cleanly.
 import type { RuntimeBotsPart } from '../../runtime/agent-session/runtime-bots-part'
-import type { Bot, BotAgent } from '../../../shared/bot-types'
-import { botOnSetup } from '../../../shared/bots/settings/bot-agent-setup'
-import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
+import type { Bot, BotAgent } from '#shared/bot-types'
+import { botOnSetup } from '#shared/bots/settings/bot-agent-setup'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { restoreGoogleSetupCard } from '../../google/google-setup-chat-cards'
 import { googleSetupRuns } from '../../google/google-setup-runs'
 import { isOrcaSessionId } from '#shared/agent-session/identity/orca-session-address'
-import { sameBotHome, type BotHomeOf } from '../../../shared/bots/chats/bot-home-of'
+import { sameBotHome, type BotHomeOf } from '#shared/bots/chats/bot-home-of'
 import type { RuntimeHostPart } from '../../runtime/construction/runtime-host-part'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { closeStructuredAgentSessionChild } from '../../runtime/agent-session/lifecycle/structured-agent-session-close'

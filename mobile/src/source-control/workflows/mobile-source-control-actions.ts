@@ -25,7 +25,7 @@ export type MobileSourceControlActionIcon =
   | 'branch'
   | 'history'
 
-export type MobileSourceControlAction = {
+type MobileSourceControlAction = {
   id: string
   label: string
   iconKey: MobileSourceControlActionIcon
@@ -39,7 +39,7 @@ export type MobileSourceControlAction = {
   onPress: () => void
 }
 
-export type MobileSourceControlActionArgs = {
+type MobileSourceControlActionArgs = {
   // The commit area's facts in desktop's shape, so rows enable and read exactly as desktop's menu.
   decision: SourceControlPrimaryActionDecisionInputs
   folderProject: boolean

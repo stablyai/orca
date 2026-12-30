@@ -130,7 +130,7 @@ function resolveStaleLink(
 }
 
 /** The hosted-review hint a branch lookup fell back to, kept so a branch with no PR isn't asked twice per read. */
-export type PrBranchHint = { number: number | null; readAt: number }
+type PrBranchHint = { number: number | null; readAt: number }
 
 /** The branch's GitHub review: its PR and the workspace's push target, or none. `retryAfterMs`:
  *  the host is still revalidating this answer, so the screen reads again that soon. */

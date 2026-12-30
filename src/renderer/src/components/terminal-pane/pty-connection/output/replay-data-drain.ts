@@ -1,4 +1,4 @@
-import { RELEASE_SYNCHRONIZED_OUTPUT } from '../../../../../../shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
+import { RELEASE_SYNCHRONIZED_OUTPUT } from '#shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
 import { waitForTerminalOutputParsed } from '@/lib/pane-manager/terminal-output/pane-terminal-output-scheduler'
 import {
   safeFit,
@@ -13,11 +13,11 @@ import {
 } from '../../snapshots/terminal-snapshot-replay-paint'
 
 import { restoredSnapshotPaintsPrintableContent } from '../../snapshots/restored-snapshot-coverage'
-import { CURSOR_SHOW_SEQUENCE } from '../../../../../../shared/terminal/protocol/escape/terminal-cursor-restore'
+import { CURSOR_SHOW_SEQUENCE } from '#shared/terminal/protocol/escape/terminal-cursor-restore'
 import {
   TERMINAL_FOCUS_IN_SEQUENCE,
   FOCUS_REPORTING_DISABLE_SEQUENCE
-} from '../../../../../../shared/terminal/protocol/input-modes/terminal-focus-reports'
+} from '#shared/terminal/protocol/input-modes/terminal-focus-reports'
 import {
   parsedViewportShowsParkedCursorAgentScreen,
   terminalHasFocusReportingEnabled,

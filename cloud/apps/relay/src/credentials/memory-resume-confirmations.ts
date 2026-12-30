@@ -8,7 +8,7 @@ import {
 // What a memory cell keeps instead of relay_connection_bases and relay_confirm_results.
 // Both live and die with this process; a restart takes the splices with it.
 
-export type MemoryConnectionBasis = RelayIdentity & {
+type MemoryConnectionBasis = RelayIdentity & {
   basisConnId: string
   relayDeviceId: string
   acceptedCredentialVersion: number
@@ -17,14 +17,14 @@ export type MemoryConnectionBasis = RelayIdentity & {
   deadline: number
 }
 
-export type ResumeConfirmRequest = RelayIdentity & {
+type ResumeConfirmRequest = RelayIdentity & {
   reqId: string
   basisConnId: string
   owningControlGeneration: number
 }
 
 // A retried confirm of the same request answers from here, as relay_confirm_results does.
-export const MEMORY_CONFIRM_RESULT_RETENTION_MS = 10 * 60 * 1000
+const MEMORY_CONFIRM_RESULT_RETENTION_MS = 10 * 60 * 1000
 
 type StoredResult = { basisConnId: string; result: DeviceResumeConfirmed; at: number }
 

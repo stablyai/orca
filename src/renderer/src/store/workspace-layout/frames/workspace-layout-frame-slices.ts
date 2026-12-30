@@ -1,22 +1,22 @@
 // Build main-owned frame slices through Serializer/restore builders; global selection stays window-owned, remote server workspaces mirror-owned. Sleeping/closed records, default marks and startup reattach remain outside frames.
 
 import { pendingShownTabId } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import type {
   CarriedSessionFields,
   DesktopLayoutView,
   LayoutContentFacts
-} from '../../../../../shared/workspace-layout/persistence/workspace-layout-beside'
-import { workspaceLayoutModelFromPublished } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-from-published'
-import type { PublishedWorkspaceLayout } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
-import { saveWorkspaceLayout } from '../../../../../shared/workspace-layout/persistence/workspace-layout-save'
-import type { WorkspaceSessionState } from '../../../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/workspace-layout/persistence/workspace-layout-beside'
+import { workspaceLayoutModelFromPublished } from '#shared/workspace-layout/published-layout/workspace-layout-from-published'
+import type { PublishedWorkspaceLayout } from '#shared/workspace-layout/published-layout/workspace-layout-published'
+import { saveWorkspaceLayout } from '#shared/workspace-layout/persistence/workspace-layout-save'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import { projectHydratedBrowserSession } from '../../slices/browser/hydration/browser-hydration-state'
 import { buildHydratedEditorSessionState } from '../../slices/editor/hydration/hydrated-editor-session-state'
 import { editorPlacementIndex } from '../../slices/editor/tabs/workspace-editor-files'
 import { migrateHydratedEditorTabsAndGroups } from '../../slices/editor/file-ids/hydrated-editor-file-ids'
 import { buildHydratedTabState } from '../../slices/tabs/tabs-hydration'
-import { buildByIdIndex } from '../../../../../shared/collections/first-row-by-id-index'
+import { buildByIdIndex } from '#shared/collections/first-row-by-id-index'
 import { restoreActiveTabIdByWorktree } from '../../terminals/hydration/workspace-terminal-active-tabs'
 import { buildWorkspaceTerminalLayoutPlan } from '../../terminals/hydration/workspace-terminal-layout-plan'
 import { buildWorkspaceTerminalRowPlan } from '../../terminals/hydration/workspace-terminal-row-plan'

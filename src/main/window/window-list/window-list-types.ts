@@ -1,4 +1,4 @@
-import type { WindowChromeUIState } from '../../../shared/ui-chrome/window-chrome-ui-state'
+import type { WindowChromeUIState } from '#shared/ui-chrome/window-chrome-ui-state'
 import type { FullAppWindowKind } from '../app-window-registry'
 import { MIN_HEIGHT, MIN_WIDTH } from '../main-window/main-window-visual-lifecycle'
 import type { WindowRect } from '../presentation/window-bounds-validation'

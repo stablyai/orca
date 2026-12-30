@@ -1,10 +1,10 @@
 /** Use the managed SSH repair gate for refused WSL enrollment: serialize, cap attempts and require the pinned host key. Read new offers inside the local distro. */
-import { resolveEnvironment } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
+import { resolveEnvironment } from '#shared/remote-runtime/host-store/runtime-environment-store'
 import {
   findWslHostDeployment,
   refreshWslHostPairing
-} from '../../../shared/remote-runtime/host-store/runtime-environment-wsl-host-store'
-import type { KnownRuntimeEnvironment } from '../../../shared/remote-runtime/host-catalog/runtime-environments'
+} from '#shared/remote-runtime/host-store/runtime-environment-wsl-host-store'
+import type { KnownRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
 import { readActiveManagedOrcadReadiness } from '../../managed-server/lifecycle/orcad-managed-bound-port'
 import {
   ManagedOrcadPairingRepairs,
@@ -48,7 +48,7 @@ export function liveWslOrcadPairingRepairDeps(
       // A no-boot connect's repair runs after its deploy, under its still-held stop fence. A
       // terminate nothing has reported yet leaves no note or mark, so each wsl.exe (a loop's too)
       // first proves the distro runs: a live loop's answer, else a running list.
-      const connection = createWslOrcadHostTransport({ target })
+      const connection = createWslOrcadHostTransport({ target, outsideSetUp: true })
       if (isBackgroundFenced(target.distro)) {
         connection.gateSpawns(
           () => assertNoBackgroundStopAtSpawn(target.distro),

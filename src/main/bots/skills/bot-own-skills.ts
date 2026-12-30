@@ -8,8 +8,8 @@ import {
   BOT_AGENT_SKILLS_FOLDERS,
   BOT_OWN_SKILLS_FOLDER,
   type BotAgentSkillsFolder
-} from '../../../shared/bots/sharing/bot-package'
-import type { BotOwnSkillsView } from '../../../shared/bots/skills/bot-skill-projects'
+} from '#shared/bots/sharing/bot-package'
+import type { BotOwnSkillsView } from '#shared/bots/skills/bot-skill-projects'
 import { realFolderUnderRoot } from '../../filesystem/real-folder-under-root'
 import {
   normalizeManagedAgentSkills,

@@ -30,7 +30,7 @@ import {
 } from '../startup/tui-agent-startup-shell'
 import type { TuiAgent } from '../catalog/tui-agent'
 
-export type AgentLaunchProfileProjection = {
+type AgentLaunchProfileProjection = {
   target: 'terminal' | 'structured' | 'legacy-permission'
   choices?: AgentDedicatedChoices
   userArgs?: string

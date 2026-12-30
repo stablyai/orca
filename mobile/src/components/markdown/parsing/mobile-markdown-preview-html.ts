@@ -136,7 +136,7 @@ export function attrValue(tag: string, name: string): string {
 const tagAttributesSource = `(?:[^<>"']|"[^"]*"|'[^']*')*`
 const imageTagPattern = new RegExp(`<img\\b${tagAttributesSource}>`, 'gi')
 
-export type HtmlImage = {
+type HtmlImage = {
   start: number
   end: number
   src: string

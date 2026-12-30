@@ -2,7 +2,7 @@ import { translate, type Translate } from '../../../i18n/mobile-i18n'
 import type { MobileHostedReviewCreateIntentProgress } from './mobile-hosted-review-create-intent'
 
 // Use the desktop provider vocabulary: GitLab says Merge Request.
-export type HostedReviewCopy = {
+type HostedReviewCopy = {
   shortLabel: string
   reviewLabel: string
   titleLabel: string

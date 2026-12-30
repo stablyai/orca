@@ -1,14 +1,14 @@
 import { BranchRecoveryError, type BranchRecoveryResult } from './branch-recovery-error'
 import { errorMessage } from '#shared/errors/error-message'
-import type { RemoveWorktreeResult } from '../../../../shared/worktree/create-types'
+import type { RemoveWorktreeResult } from '#shared/worktree/create-types'
 import { withRepoRefMaintenancePaused } from '../../refs/maintenance/local-repo-ref-maintenance'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { localBranchHasNoUnmergedChanges } from '../../refs/resolution/local-branch-merge-proof'
-import { isAnyBranchReservedByWorktreeOperation } from '../../../../shared/git/worktrees/git-worktree-admin'
-import { probeBranchUsageFromWorktreeAdmin } from '../../../../shared/git/worktrees/git-worktree-branch-usage'
-import { parseWorktreeList } from '../../../../shared/git/worktrees/git-worktree-porcelain-parser'
-import { isBranchCheckedOutInWorktreeError } from '../../../../shared/git/branches/git-branch-delete-refusal'
-import { isShowRefNoMatchError } from '../../../../shared/git/refs/git-show-ref-no-match'
+import { isAnyBranchReservedByWorktreeOperation } from '#shared/git/worktrees/git-worktree-admin'
+import { probeBranchUsageFromWorktreeAdmin } from '#shared/git/worktrees/git-worktree-branch-usage'
+import { parseWorktreeList } from '#shared/git/worktrees/git-worktree-porcelain-parser'
+import { isBranchCheckedOutInWorktreeError } from '#shared/git/branches/git-branch-delete-refusal'
+import { isShowRefNoMatchError } from '#shared/git/refs/git-show-ref-no-match'
 import { distroWorktreeWorkMayStart } from '../catalog/worktree-list-from-records'
 import { buildWorktreeAdminOptions } from './missing-worktree-registration-removal'
 import {
@@ -18,7 +18,7 @@ import {
   PROTECTED_BRANCH_MESSAGE,
   INVALID_BRANCH_NAME_MESSAGE,
   missingSavedCommitMessage
-} from '../../../../shared/git/branches/preserved-branch-force-delete-refusal'
+} from '#shared/git/branches/preserved-branch-force-delete-refusal'
 
 import {
   type GitWorktreeExecOptions,
