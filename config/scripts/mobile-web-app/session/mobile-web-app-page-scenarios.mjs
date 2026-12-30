@@ -92,11 +92,12 @@ const HOME_SCENARIO = {
     await openFromMore(words('home.tabs.automations'), words('home.automationsTab.needsNewerOrca'))
     await openFromMore(words('home.tabs.activity'), words('activity.empty.caughtUp'))
     await openFromMore(words('home.more.artifacts'), 'Launch dashboard')
-    const opened = once(calls, 'native.link.open')
+    const opened = once(calls, 'notify.navigate')
     await text('Launch dashboard').click()
-    const [{ url }] = await opened
-    if (url !== ARTIFACT_URL) {
-      throw new Error(`The artifact opened ${url}`)
+    const [{ href }] = await opened
+    const screen = new URL(href, 'app://orca')
+    if (screen.pathname !== '/artifact' || screen.searchParams.get('url') !== ARTIFACT_URL) {
+      throw new Error(`The artifact opened ${href}`)
     }
   }
 }
