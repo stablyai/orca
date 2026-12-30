@@ -134,6 +134,11 @@ export function nativeChatNoticeBlock(
   )
 }
 
+/** The row says the whole reason, so it needs no report behind it. */
+export function replyEndExplained(failure: AgentSessionFailureFact): boolean {
+  return failure.replyEnd !== undefined || failure.kind === 'contextFull'
+}
+
 /** `messageId` is the row's journal item id; an Orca automatic-switch move reads from it. */
 export function nativeChatNoticeLook(
   block: NativeChatTextBlock,
@@ -146,6 +151,10 @@ export function nativeChatNoticeLook(
   const failure = readWholeAgentSessionFailureFact(block.failure)
   if (failure?.kind === 'compactionFailed' || failure?.kind === 'compactionUnconfirmed') {
     return { kind: 'compaction', failure }
+  }
+  // Stored red so the turn reads as failed; the row says what helps, so it warns.
+  if (failure && replyEndExplained(failure)) {
+    return { kind: 'line', tone: 'warning' }
   }
   if (presentation === 'context-cleared') {
     return { kind: 'divider', label: 'contextCleared' }

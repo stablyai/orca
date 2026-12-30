@@ -20,6 +20,7 @@ export const AgentSessionFailureFactSchema = lazyZodSchema(() =>
     modelConfirmedGone: z.literal(true).optional(),
     agentSwitch: z.object({ toAgent: z.string(), cause: z.string() }).optional(),
     predictionPermissionDenied: z.literal(true).optional(),
-    noSubscription: z.literal(true).optional()
+    noSubscription: z.literal(true).optional(),
+    replyEnd: z.string().optional()
   })
 )

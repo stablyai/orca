@@ -29,6 +29,9 @@ export type NativeChatOrcaStopView = {
   usageLimitLimitedAccount?: string
   usageLimitContinueDisabled?: boolean
   continueUsageLimit: (hadFocus?: boolean) => void
+  /** The newest failed reply's row, when a plain "Continue" message can finish it now. */
+  continuableReplyRowId?: string | null
+  continueReply?: (hadFocus?: boolean) => void
 }
 
 export const NativeChatOrcaStopContext = createContext<NativeChatOrcaStopView>({

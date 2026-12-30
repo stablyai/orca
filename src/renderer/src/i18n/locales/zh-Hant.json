@@ -23658,6 +23658,9 @@
         "providerSafetyStopped": "{{agent}} 在安全檢查後停止了此次回覆。請檢查你的請求後重新傳送。",
         "providerSafetyStoppedInChat": "{{agent}} 在安全檢查後停止了此次回覆。請換個方式描述你的訊息。如果此問題持續發生，請傳送 /clear 重新開始。",
         "providerSafetyStoppedInGroup": "{{agent}} 在安全檢查後停止了此次回覆。請換個方式描述你的訊息。如果此問題持續發生，請開始新討論串。",
+        "replyDeclined": "代理程式拒絕繼續。",
+        "replyOutputLimit": "代理程式已達到輸出上限。模型在完成此回覆前達到了最大輸出長度。",
+        "replyContextCompacts": "繼續時，{{agent}} 會壓縮對話。",
         "providerResponseFailed": "{{agent}} 未能完成此回覆。開啟詳細資料以取得更多資訊。",
         "providerResponseFailedQuoted": "{{agent}} 未能完成此回覆：{{detail}}。",
         "selectedModel": "所選模型",
@@ -24869,7 +24872,8 @@
         "continue": "繼續",
         "failed": "無法繼續此聊天。請重試，或傳送一則訊息。",
         "explanation": "繼續後，代理程式會先檢查其上一步是否已完成。",
-        "usageLimitExplanation": "請代理程式從中斷處繼續。請在上限重設後使用。"
+        "usageLimitExplanation": "請代理程式從中斷處繼續。請在上限重設後使用。",
+        "replyExplanation": "請代理程式從中斷處繼續。"
       },
       "signIn": {
         "title": "登入 {{agent}} 以開始聊天"

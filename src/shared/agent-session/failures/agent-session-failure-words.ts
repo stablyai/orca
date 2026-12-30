@@ -247,7 +247,23 @@ const FAILURE_SENTENCES = {
           : 'providerSafetyStopped',
       agent(say, context)
     ),
-  providerResponseFailed: quotingForAgent('providerResponseFailed', 'providerResponseFailedQuoted'),
+  providerResponseFailed: (context, fact, surface, say) => {
+    switch (fact.replyEnd) {
+      case 'declined':
+        return say('replyDeclined')
+      case 'outputLimit':
+        return say('replyOutputLimit')
+      case 'contextCompacts':
+        return joinSentences([say('contextFull'), say('replyContextCompacts', agent(say, context))])
+      case undefined:
+        return quotingForAgent('providerResponseFailed', 'providerResponseFailedQuoted')(
+          context,
+          fact,
+          surface,
+          say
+        )
+    }
+  },
   permissionCheckUnavailable: namingAgent('permissionCheckUnavailable'),
   contextFull: (_context, fact, _surface, say) =>
     // Only Claude Code reports `exhausted`, so only its sentence may name CLAUDE.md.

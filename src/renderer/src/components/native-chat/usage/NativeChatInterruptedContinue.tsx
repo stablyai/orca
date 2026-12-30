@@ -1,3 +1,4 @@
+import { useNativeChatContinueReply } from './use-native-chat-continue-reply'
 import { useNativeChatUsageLimitAutoContinue } from '@/components/native-chat/usage/use-native-chat-usage-limit-auto-continue'
 import { useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Play } from 'lucide-react'
@@ -157,15 +158,23 @@ export function useNativeChatInterruptedContinuation(input: {
     resuming,
     attempt
   })
-  const usageLimitTurnItemId =
-    usageLimitCut &&
+  const free =
     !input.isWorking &&
     !resuming &&
     !input.pending.some((entry) => entry.phase === 'sending') &&
     !transport.sendOut &&
     transport.sendBlockedReason === undefined
-      ? usageLimitCut.turnItemId
-      : null
+  const usageLimitTurnItemId = usageLimitCut && free ? usageLimitCut.turnItemId : null
+  const { continuableReplyRowId, continueReply } = useNativeChatContinueReply({
+    rows: structureRows,
+    currentTurnItemId,
+    free,
+    sessionId,
+    agent,
+    latestTransport,
+    reportComposerError,
+    focusComposer
+  })
   const continueUsageLimit = useCallback(
     (hadFocus = false): void => {
       if (
@@ -245,7 +254,9 @@ export function useNativeChatInterruptedContinuation(input: {
       queueUsageLimitContinueAt,
       usageLimitLimitedAccount,
       usageLimitContinueDisabled: usageCapability === 'unknown',
-      continueUsageLimit
+      continueUsageLimit,
+      continuableReplyRowId,
+      continueReply
     }),
     [
       hostLabel,
@@ -265,7 +276,9 @@ export function useNativeChatInterruptedContinuation(input: {
       queueUsageLimitContinueAt,
       usageLimitLimitedAccount,
       usageCapability,
-      continueUsageLimit
+      continueUsageLimit,
+      continuableReplyRowId,
+      continueReply
     ]
   )
   const failedText = t(

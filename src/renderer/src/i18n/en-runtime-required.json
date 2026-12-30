@@ -2800,6 +2800,9 @@
         "providerStartFailed": "{{agent}} stopped before it finished starting.",
         "providerUnavailable": "{{agent}} couldn't respond because the service is busy. Pick another model, or wait a little and send again.",
         "queueFull": "Too many messages were waiting for the agent, so this one was not sent.",
+        "replyContextCompacts": "{{agent}} compacts the conversation when you continue.",
+        "replyDeclined": "The agent declined to continue.",
+        "replyOutputLimit": "The agent stopped at its output limit. The model reached its maximum output length before finishing this turn.",
         "runCommandAgain": "Run /{{command}} again.",
         "runCommandWhenDone": "Run /{{command}} when it's done.",
         "runtimeNotInstalled": "{{agent}} isn't installed on the computer running this chat. Install it from the chat in a current version of Orca.",
@@ -3133,7 +3136,6 @@
       "visualImageNotAnImage": "Not an image file",
       "visualImageNotFound": "Image not found",
       "visualImageTooLarge": "Image too large",
-      "visualImageUnavailable": "Image unavailable",
       "workerDock": {
         "backgroundCommandCount_one": "{{count}} background command",
         "backgroundCommandCount_other": "{{count}} background commands",

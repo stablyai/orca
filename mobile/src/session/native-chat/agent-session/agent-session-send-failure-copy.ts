@@ -81,6 +81,16 @@ export function sendFailureCopy(t: Translate) {
         AGENT_SESSION_FAILURE_COPY.providerSafetyStoppedInGroup,
         values
       ),
+    replyDeclined: (values) =>
+      t('session.failure.replyDeclined', AGENT_SESSION_FAILURE_COPY.replyDeclined, values),
+    replyOutputLimit: (values) =>
+      t('session.failure.replyOutputLimit', AGENT_SESSION_FAILURE_COPY.replyOutputLimit, values),
+    replyContextCompacts: (values) =>
+      t(
+        'session.failure.replyContextCompacts',
+        AGENT_SESSION_FAILURE_COPY.replyContextCompacts,
+        values
+      ),
     permissionCheckUnavailable: (values) =>
       t(
         'session.failure.permissionCheckUnavailable',

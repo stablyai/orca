@@ -38,6 +38,20 @@ export const PROVIDER_FAILURE_PIECES = {
       COPY.providerSafetyStoppedInGroup,
       values
     ),
+  replyDeclined: (values) =>
+    translate('components.native-chat.failureWords.replyDeclined', COPY.replyDeclined, values),
+  replyOutputLimit: (values) =>
+    translate(
+      'components.native-chat.failureWords.replyOutputLimit',
+      COPY.replyOutputLimit,
+      values
+    ),
+  replyContextCompacts: (values) =>
+    translate(
+      'components.native-chat.failureWords.replyContextCompacts',
+      COPY.replyContextCompacts,
+      values
+    ),
   providerResponseFailed: (values) =>
     translate(
       'components.native-chat.failureWords.providerResponseFailed',

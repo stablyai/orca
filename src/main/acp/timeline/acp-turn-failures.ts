@@ -1,3 +1,4 @@
+import type { AgentSessionReplyEnd } from '#shared/agent-session/failures/agent-session-failure'
 import {
   boundPayload,
   PROVIDER_FRAME_PAYLOAD_LIMITS
@@ -31,6 +32,11 @@ import {
 } from '../turns/acp-turn-failure-evidence'
 
 /** Deduplicate failure rows by turn, accepting later reasons when earlier reports lacked one. */
+const REPLY_ENDS: ReadonlyMap<string, AgentSessionReplyEnd> = new Map([
+  ['refusal', 'declined'],
+  ['max_tokens', 'outputLimit']
+])
+
 export class AcpTurnFailures {
   private readonly rows = new BoundedMap<string, AcpTurnFailureEvidence>({
     maxEntries: 128
@@ -177,6 +183,22 @@ export class AcpTurnFailures {
   }
 
   ended(turn: string, ending: AcpTurnEnding): ProviderTimelineEvent[] {
+    const replyEnd = REPLY_ENDS.get(ending.stopReason)
+    if (replyEnd && !this.rows.has(turn)) {
+      const failure = agentSessionFailureFact('providerResponseFailed', { replyEnd })
+      return [
+        {
+          type: 'item.update',
+          item: `turn-failure:${turn}`,
+          body: {
+            kind: 'status',
+            tone: 'error',
+            ...agentSessionFailureWords(failure, { agentName: this.agentName, surface: 'row' })
+          },
+          join: { thread: this.sessionId, turn }
+        }
+      ]
+    }
     return acpStopReasonFailed(ending.stopReason) ? this.row(turn, ending) : []
   }
 

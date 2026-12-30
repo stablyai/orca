@@ -105,6 +105,9 @@ function terminalSignature(payload: unknown): TerminalSignature {
   }
 }
 
+/** Codex names this end only in its sentence. */
+const OUTPUT_LIMIT = /\bIncomplete response returned, reason: max_output_tokens\b/
+
 export class CodexTurnFailures {
   private readonly usageLimits: CodexUsageLimits
   private readonly evidence = new Map<string, FailureEvidence>()
@@ -300,11 +303,19 @@ export class CodexTurnFailures {
         })
       case 'contextWindowExceeded':
         // Codex compacts only on the message after the first refusal, so that one can still recover.
-        return agentSessionFailureFact(
-          this.deps.compactionFailed?.(threadId) ? 'contextFull' : 'providerResponseFailed',
-          { detail }
-        )
+        return this.deps.compactionFailed?.(threadId)
+          ? agentSessionFailureFact('contextFull', { detail })
+          : agentSessionFailureFact('providerResponseFailed', {
+              detail,
+              replyEnd: 'contextCompacts'
+            })
       default:
+        if (text !== undefined && OUTPUT_LIMIT.test(text)) {
+          return agentSessionFailureFact('providerResponseFailed', {
+            detail,
+            replyEnd: 'outputLimit'
+          })
+        }
         return agentSessionFailureFact('providerResponseFailed', { detail })
     }
   }
