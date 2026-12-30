@@ -3859,6 +3859,15 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.cut.outputs.release_sha }}
+          fetch-depth: 1
+          filter: blob:none
+          sparse-checkout: |
+            /config/scripts/orcad-distribution/install-orca-server.sh
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
       - uses: actions/download-artifact@v8
         with:
           pattern: orca-server-linux-*
@@ -3873,10 +3882,17 @@ jobs:
           set -euo pipefail
           cat orca-server-linux-x64.tar.gz.sha256 orca-server-linux-arm64.tar.gz.sha256 > orca-server-sha256sums.txt
           sha256sum -c orca-server-sha256sums.txt
+          assets=(
+            orca-server-linux-x64.tar.gz
+            orca-server-linux-arm64.tar.gz
+            orca-server-sha256sums.txt
+          )
+          if [[ -f ../config/scripts/orcad-distribution/install-orca-server.sh ]]; then
+            cp ../config/scripts/orcad-distribution/install-orca-server.sh install-orca-server.sh
+            assets+=(install-orca-server.sh)
+          fi
           gh release upload "$TAG" \
-            orca-server-linux-x64.tar.gz \
-            orca-server-linux-arm64.tar.gz \
-            orca-server-sha256sums.txt \
+            "${assets[@]}" \
             --clobber --repo "$GITHUB_REPOSITORY"
 
   post-release-e2e:

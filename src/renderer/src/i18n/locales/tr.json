@@ -20521,8 +20521,6 @@
           "d34a2021c8": "Başlık 2",
           "abb5100a3d": "Başlık 1",
           "b462641ed2": "Gövde metni",
-          "91a843fb43": "Diğer bloklar",
-          "2cd9e0bbb3": "Başlıklar",
           "b05e14620d": "Başlık 4",
           "6bbf827ef5": "Başlık 5",
           "d1bbf9a835": "Daraltılabilir bölüm"
@@ -29064,6 +29062,7 @@
       "removeTitle": "Yönetilen hesap kaldırılsın mı?",
       "removeFilesInUse": "Başka bir program hâlâ bu hesabın dosyalarını kullanıyor. Programı kapatıp tekrar deneyin.",
       "removeOpenCode": "Bu hesapta çalışan OpenCode sohbetleri durur. Sohbetleriniz korunur ve başka bir oturumla devam eder.",
+      "removeOpenCodeTerminalHistory": "Bu hesaptaki OpenCode terminallerinde yapılan konuşmalar silinir.",
       "systemHistory": "OpenCode bunları bu bilgisayarın kendi geçmişine kaydeder.",
       "removeDescription": "Önce bu profili kullanan ajanları durdurun. Kaldırma işlemi kayıtlı kimlik bilgilerini ve konuşma verilerini siler. Sistem oturumunuz değişmez.",
       "cancel": "İptal"
