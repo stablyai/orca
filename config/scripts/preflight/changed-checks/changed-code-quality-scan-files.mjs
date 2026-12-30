@@ -61,8 +61,10 @@ export function selectReactDoctorFiles(files, { root, sourceByFile } = {}) {
   })
 }
 
+const DESIGN_SYSTEM_RENDERER_TSX = /(?:^|\/)src\/renderer\/.+\.tsx$/
+
 export function isDesignSystemFile(file) {
-  return file.startsWith('src/renderer/') && file.endsWith('.tsx') && !file.endsWith('.test.tsx')
+  return DESIGN_SYSTEM_RENDERER_TSX.test(file) && !file.endsWith('.test.tsx')
 }
 
 export function createFileCache() {
