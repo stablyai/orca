@@ -1,19 +1,16 @@
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { readLocalRuntimeCapabilities } from '@/runtime/hosts/capabilities/local-runtime-capabilities'
 import { peekRuntimeEnvironmentCapability } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
-import { GITHUB_IDLE_PREVIEW_CAPABILITY as IDLE_PREVIEW } from '../../../../../../shared/source-control/runtime/source-control-runtime-capabilities'
+import { GITHUB_IDLE_PREVIEW_CAPABILITY as IDLE_PREVIEW } from '#shared/source-control/runtime/source-control-runtime-capabilities'
 import { GITHUB_PREFETCH_NOT_STARTED } from '@/lib/work-items/github/github-prefetch-not-started'
 import { lookupGitHubWorkItemByOwnerRepoForSource } from '@/lib/work-items/github/github-work-item-source-lookup'
 import { useAppStore } from '@/store/index'
-import type { GitHubIssueOrPRLink } from '../../../../../../shared/github/repositories/links'
-import type { GitHubWorkItem } from '../../../../../../shared/github/work-items/work-item-types'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
-import { githubRepoIdentityKey } from '../../../../../../shared/github/repositories/repository-identity-key'
-import { buildTaskSourceContextFromRepo } from '../../../../../../shared/work-items/task-source-context'
-import {
-  parseHostAuthorityKey,
-  type HostAuthorityKey
-} from '../../../../../../shared/execution-host/host-authority'
+import type { GitHubIssueOrPRLink } from '#shared/github/repositories/links'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
+import type { Repo } from '#shared/repository/repo-types'
+import { githubRepoIdentityKey } from '#shared/github/repositories/repository-identity-key'
+import { buildTaskSourceContextFromRepo } from '#shared/work-items/task-source-context'
+import { parseHostAuthorityKey, type HostAuthorityKey } from '#shared/execution-host/host-authority'
 import { createHoverPreviewCache } from './native-chat-hover-preview-cache'
 import {
   createGitHubPreviewRouteStore,

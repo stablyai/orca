@@ -1,6 +1,8 @@
 // @vitest-environment happy-dom
 import { cleanup, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
+import { useAppStore } from '@/store/index'
+import { useChecksPanelEntryRefreshAndTitleActions } from './use-checks-panel-entry-refresh-and-title-actions'
 import { getWorktreeOperationStore } from '../../source-control/panel/worktree-operation-store'
 import type { ChecksPanelGroups } from '../panel/panel-groups'
 import { useChecksPanelCreatedReview } from '../review-actions/use-checks-panel-created-review'
@@ -33,7 +35,7 @@ function holdDetails(body: string) {
   return finish
 }
 
-function panel(visible = false) {
+function panel(visible = false, entry = false) {
   const panelContextKeyRef = { current: '' }
   const setComments = vi.fn()
   const setChecksError = vi.fn()
@@ -63,6 +65,7 @@ function panel(visible = false) {
       const project = { host: 'gitlab.example', path }
       const key = checksPanelHostedReviewAsyncResultKey('repo', 'main', 'gitlab', number, project)
       asyncResultKeyRef.current = key
+      const card = entry ? useAppStore.getState().hostedReviewCache.repo?.data : null
       const groups = {
         workspace: {
           repo: { id: 'repo', path: '/repo' },
@@ -77,9 +80,15 @@ function panel(visible = false) {
           mountedRef: { current: true }
         },
         reviewActions: {},
+        eligibility: {},
+        title: {},
+        reviewData: {},
         review: {
           hostedReviewCacheKey: 'repo',
-          activeGitLabReview: { number, gitlabProject: project }
+          isGitLabReviewContext: true,
+          linkedGitLabMR: null,
+          prNumber: null,
+          activeGitLabReview: card ?? { provider: 'gitlab', number, gitlabProject: project }
         },
         activeRead: {
           stateRequestKey: key,
@@ -94,15 +103,21 @@ function panel(visible = false) {
           gitLabProjectRefRef: { current: null }
         }
       }
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the fields these two hooks read are needed.
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the fields these hooks read are needed.
       const state = groups as unknown as ChecksPanelGroups
       const polling = useChecksPanelPolling(state)
       const created = useChecksPanelCreatedReview({ ...state, polling })
-      return { ...polling, created }
+      useChecksPanelEntryRefreshAndTitleActions({
+        ...state,
+        polling,
+        panel: { ...state.panel, isPanelVisible: entry && isPanelVisible }
+      })
+      return { ...polling, created, card: state.review.activeGitLabReview }
     },
     { initialProps: { path: 'team/a', isPanelVisible: visible, linked: false } }
   )
   return {
+    card: result.current.card,
     read: result.current.fetchGitLabDetails,
     created: result.current.created,
     rerender: (path: string, isPanelVisible = false) =>
@@ -202,4 +217,23 @@ it('reads again on return to a visible project while its old poll is pending', a
   view.rerender('team/a', true)
   await waitFor(() => expect(view.setComments).toHaveBeenLastCalledWith([{ body: 'fresh' }]))
   finish()
+})
+
+it('skips entry reads on a fresh GitLab return during cooldown', async ({ onTestFinished }) => {
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(20_000)
+  onTestFinished(() => clock.mockRestore())
+  fetchDetails.mockResolvedValueOnce({ item: {}, comments: [] })
+  fetchCard.mockClear()
+  const view = panel(true, true)
+  expect(fetchCard).toHaveBeenCalledTimes(1)
+  await waitFor(() => expect(view.setChecksLoading).toHaveBeenLastCalledWith(false))
+  view.rerender('team/a')
+  const { hostedReviewCache } = useAppStore.getState()
+  onTestFinished(() => useAppStore.setState({ hostedReviewCache }))
+  useAppStore.setState({ hostedReviewCache: { repo: { data: view.card, fetchedAt: 18_000 } } })
+  fetchCard.mockClear()
+  fetchDetails.mockClear()
+  view.rerender('team/a', true)
+  expect(fetchCard).not.toHaveBeenCalled()
+  expect(fetchDetails).not.toHaveBeenCalled()
 })

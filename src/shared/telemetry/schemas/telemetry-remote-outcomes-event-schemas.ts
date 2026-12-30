@@ -80,7 +80,9 @@ const RENDERER_KEYS = [
   'bot_item_show_forbidden',
   'bot_item_show_rpc_error',
   'doc_preview_recover_ok',
-  'doc_preview_recover_fail'
+  'doc_preview_recover_fail',
+  'editor_save_wake_ok',
+  'editor_save_owner_changed'
 ] as const
 
 const SOURCES = ['ssh_managed', 'supervised_orcad', 'interactive', 'unknown'] as const

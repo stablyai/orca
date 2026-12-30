@@ -5,11 +5,11 @@ import {
   EXECUTION_HOST_LABEL_FIELDS,
   selectExecutionHostDisplayLabel
 } from '@/runtime/hosts/display/execution-host-display-label'
-import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   isRemovedRelayedWslHost,
   subscribeRelayedWslHosts
-} from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
+} from '#shared/remote-runtime/relay/relayed-wsl-hosts'
 import {
   isDisconnectedRuntimeHostState,
   runtimeHostConnectionStateForEntry

@@ -1,5 +1,5 @@
 /** Ends a cutover on one proven slot. */
-import type { OrcadPendingActivationIntent } from '../../../../shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
+import type { OrcadPendingActivationIntent } from '#shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
 import type { OrcadActivationLockControl } from '../../../../main/managed-server/activation/orcad-activation-lock'
 import type {
   OrcadActivationRecord,

@@ -1,9 +1,6 @@
-import type {
-  SearchFileResult,
-  SearchOptions
-} from '../../../../../shared/file-search/code-search-types'
+import type { SearchFileResult, SearchOptions } from '#shared/file-search/code-search-types'
 import { escapeRegex } from '#shared/text/regex-escaping'
-import { normalizeRelativePath } from '../../../../../shared/file-access/cross-platform-path'
+import { normalizeRelativePath } from '#shared/file-access/cross-platform-path'
 import { areSameFilePaths } from './same-file-paths'
 import {
   resolveGrammarForFile,

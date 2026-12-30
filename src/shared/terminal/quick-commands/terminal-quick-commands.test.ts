@@ -5,6 +5,8 @@ import {
   flattenTerminalQuickCommandForReportedShell,
   loadTerminalQuickCommands
 } from './terminal-quick-commands'
+import { searchTerminalQuickCommands } from './terminal-quick-command-search'
+import type { TerminalQuickCommand } from './terminal-quick-command-types'
 
 it.each<[string, NodeJS.Platform | undefined, string[], string]>([
   [
@@ -182,6 +184,52 @@ it.each<[string, NodeJS.Platform | undefined, string[], string]>([
     'linux',
     ['a=()', '(b)', 'c+=()', '{ d; }'],
     'a=(); (b); c+=(); { d; }'
+  ],
+  [
+    'arithmetic with grouping and a substitution',
+    'linux',
+    [
+      '((',
+      'x = 1',
+      '+ 2',
+      '))',
+      'echo $((',
+      '(',
+      'x',
+      '+ 1',
+      ')',
+      '* $(',
+      'a',
+      'b',
+      ')',
+      '))',
+      'ls'
+    ],
+    '(( x = 1 + 2 )); echo $(( ( x + 1 ) * $( a; b; ) )); ls'
+  ],
+  [
+    'nested subshells that only start like arithmetic',
+    'linux',
+    [
+      '((',
+      'a',
+      ')',
+      'b',
+      ')',
+      'echo $((a',
+      'b',
+      ')',
+      'c',
+      ')',
+      'cat <((a',
+      'b))',
+      '((',
+      'case x in x) a;;',
+      'esac',
+      'b',
+      '))'
+    ],
+    '(( a; ); b; ); echo $((a; b; ); c; ); cat <((a; b)); (( case x in x) a;; esac; b; ))'
   ],
   [
     'PowerShell method call before an expression',
@@ -479,4 +527,15 @@ it('keeps a command whose agent this version lacks until a version has it again'
       terminalQuickCommandsUnavailable: [known]
     })
   ).toEqual({ terminalQuickCommands: [claude, known] })
+})
+
+it('matches a composed query against a decomposed macOS path in a quick command body', () => {
+  const commands: TerminalQuickCommand[] = [
+    { id: 'logs', label: 'Watch', command: 'tail -f ./ロク\u3099/app.log', appendEnter: true },
+    { id: 'test', label: 'Test', command: 'npm test', appendEnter: true }
+  ]
+
+  expect(searchTerminalQuickCommands(commands, 'ログ').map((c) => c.id)).toEqual(['logs'])
+  const named = { id: 'n', label: 'ロク\u3099', command: 'echo', appendEnter: true }
+  expect(searchTerminalQuickCommands([named], 'ログ').map((c) => c.id)).toEqual(['n'])
 })

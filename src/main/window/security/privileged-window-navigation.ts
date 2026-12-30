@@ -1,5 +1,5 @@
 import { shell, type WebContents } from 'electron'
-import { normalizeExternalBrowserUrl } from '../../../shared/browser/navigation/browser-url'
+import { normalizeExternalBrowserUrl } from '#shared/browser/navigation/browser-url'
 import {
   adoptFloatingDragRow,
   floatingDragRowOpenResponse,

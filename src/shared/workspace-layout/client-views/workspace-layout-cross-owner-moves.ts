@@ -2,7 +2,7 @@ import type { LayoutCommand } from '../workspace-layout-command-types'
 import type { WorkspaceLayout, WorkspaceLayoutModel } from '../workspace-layout-model'
 
 /** The window that draws a group of a workspace. */
-export type GroupOwnerLookup = (workspaceKey: string, groupId: string) => string
+type GroupOwnerLookup = (workspaceKey: string, groupId: string) => string
 
 export function groupOfTab(
   workspace: WorkspaceLayout | undefined,

@@ -1,13 +1,13 @@
 // An agents-only folder project on a WSL host's Windows drive (/mnt/<letter>/…): Orca runs no Git
 // there, so the Windows entry keeps Source Control, worktrees and branches.
 import { toast } from 'sonner'
-import type { Repo } from '../../../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 import type { AddRepoPathOptions } from '@/store/repos/repo-state'
-import { WSL_HOST_WINDOWS_DRIVE_FOLDER_RUNTIME_CAPABILITY } from '../../../../../shared/remote-runtime/protocol/orcad-runtime-capabilities'
+import { WSL_HOST_WINDOWS_DRIVE_FOLDER_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/orcad-runtime-capabilities'
 import {
   isRuntimeHostContactRevoked,
   lastVerifiedRuntimeStatus
-} from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
+} from '#shared/remote-runtime/host-status/runtime-host-status'
 import { readRuntimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
