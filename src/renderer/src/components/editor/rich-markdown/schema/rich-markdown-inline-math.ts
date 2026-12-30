@@ -1,5 +1,5 @@
 import { createMarkdownTokenizerStart } from '../../markdown/source-scanning/markdown-tokenizer-start'
-import type { MarkdownToken, NodeViewRenderer } from '@tiptap/core'
+import type { JSONContent, MarkdownToken, NodeViewRenderer } from '@tiptap/core'
 import { InlineMath } from '@tiptap/extension-mathematics'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import {
@@ -49,6 +49,20 @@ const READ_BEFORE_MATH = /<[a-z/!?]|\[\[|\n/i
 
 /** Saves a typed `$x_1$` as typed, since it reopens as LaTeX, where an escape counts. */
 export function keepTypedMathLiteral(encode: EncodeText): EncodeText {
+  const childIndexes = new WeakMap<JSONContent, Map<JSONContent, number>>()
+  const touchesMath = (offset: -1 | 1, node: JSONContent, parentNode?: JSONContent): boolean => {
+    // Marked text has its delimiter in between.
+    if (!parentNode?.content || node.marks?.length) {
+      return false
+    }
+    let indexes = childIndexes.get(parentNode)
+    if (!indexes) {
+      indexes = new Map(parentNode.content.map((child, index) => [child, index]))
+      childIndexes.set(parentNode, indexes)
+    }
+    const index = indexes.get(node)
+    return index !== undefined && parentNode.content[index + offset]?.type === 'inlineMath'
+  }
   return (text, node, parentNode) => {
     const encoded = encode(text, node, parentNode)
     let dollar = encoded === text ? -1 : text.indexOf('$')
@@ -56,12 +70,16 @@ export function keepTypedMathLiteral(encode: EncodeText): EncodeText {
     let proseStart = 0
     while (dollar !== -1) {
       const stop = findMathStop(text, dollar + 1)
+      // A `$$` reads as display math first, which cuts the formula open.
+      const next =
+        stop === text.length - 1 && touchesMath(1, node, parentNode) ? '$' : text[stop + 1]
       // Every `$` skipped before a stop is escaped and stays prose, so no text is scanned twice.
-      if (text[stop] !== '$' || rejectsSingleDollarClose(text[stop - 1], text[stop + 1])) {
+      if (text[stop] !== '$' || next === '$' || rejectsSingleDollarClose(text[stop - 1], next)) {
         dollar = text.indexOf('$', stop)
         continue
       }
-      const before = { type: 'text', raw: text.slice(0, dollar) }
+      const raw = dollar === 0 && touchesMath(-1, node, parentNode) ? '$' : text.slice(0, dollar)
+      const before = { type: 'text', raw }
       const latex = tokenizeRichMarkdownInlineMath(text.slice(dollar), [before])?.latex
       if (
         latex &&

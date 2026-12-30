@@ -69,3 +69,25 @@ it('saves a formula typed into a note as typed, and escapes only the text around
   )
   editor.destroy()
 })
+
+// Two `$` in a row read as display math, so a bare `*` beside them would reopen as italic.
+it.each([
+  ['after a formula', 2, '$a*b*c$ and $d*e*f$', String.raw`$x$$a\*b\*c$ and $d*e*f$`],
+  ['before a formula', 1, '$d*e*f$ and $a*b*c$', String.raw`$d*e*f$ and $a\*b\*c$$x$`],
+  ['before another typed one', 2, ' $a*b*c$$y$', String.raw`$x$ $a\*b\*c$$y$`]
+])('keeps the stars of a formula typed right %s', (_, position, typed, saved) => {
+  const editor = new Editor({
+    element: null,
+    extensions: createRichMarkdownExtensions({
+      codec: createRichMarkdownEditorCodec(),
+      hidesIndentation: true
+    }),
+    content: '$x$',
+    contentType: 'markdown'
+  })
+  editor.view.dispatch(editor.state.tr.insertText(typed, position))
+  expect(editor.getMarkdown()).toBe(saved)
+  editor.commands.setContent(saved, { contentType: 'markdown' })
+  expect(editor.getText()).toContain('$a*b*c')
+  editor.destroy()
+})
