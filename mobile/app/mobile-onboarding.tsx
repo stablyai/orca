@@ -5,15 +5,11 @@ import {
   BackHandler,
   Easing,
   Linking,
-  Text,
   View,
   type LayoutChangeEvent
 } from 'react-native'
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
 import { SafeAreaView } from 'react-native-safe-area-context'
-import { ChevronLeft } from 'lucide-react-native'
-import { OrcaLogo } from '../src/components/icons/OrcaLogo'
-import { NavBarButton } from '../src/components/nav-bar/NavBarButton'
 import {
   ensureNotificationPermissions,
   getNotificationPermissionState
@@ -23,7 +19,7 @@ import {
   type MobileOnboardingBusyChoice,
   type NotificationOnboardingChoice
 } from '../src/onboarding/MobileOnboardingPage'
-import { OnboardingProgressDots } from '../src/onboarding/OnboardingProgressDots'
+import { OnboardingBar } from '../src/onboarding/OnboardingBar'
 import { parseMobileOnboardingSteps } from '../src/onboarding/mobile-onboarding-plan'
 import { PUSH_CURVE, PUSH_SLIDE_MS } from '../src/navigation/push-motion'
 import { useReduceMotion } from '../src/platform/accessibility/use-reduced-motion'
@@ -210,11 +206,6 @@ function MobileOnboardingFlow({
     () => Animated.multiply(slideProgress, -(width ?? 0)),
     [slideProgress, width]
   )
-  const { backOpacity, brandOpacity } = useMemo(() => {
-    const fade = (outputRange: number[]) =>
-      slideProgress.interpolate({ inputRange: [0, 1], outputRange, extrapolate: 'clamp' })
-    return { backOpacity: fade([0, 1]), brandOpacity: fade([1, 0]) }
-  }, [slideProgress])
   const onViewportLayout = useCallback((event: LayoutChangeEvent) => {
     const measured = event.nativeEvent.layout.width
     // Ignore transient zero width to keep slides visible.
@@ -225,27 +216,12 @@ function MobileOnboardingFlow({
 
   return (
     <SafeAreaView style={styles.container}>
-      <View style={styles.bar}>
-        <Animated.View style={[styles.brand, { opacity: brandOpacity }]}>
-          <OrcaLogo size={22} />
-          <Text style={styles.brandName}>Orca</Text>
-        </Animated.View>
-        {steps.length > 1 ? (
-          <OnboardingProgressDots slide={slideProgress} active={activeIndex} total={steps.length} />
-        ) : null}
-        <Animated.View
-          style={[styles.back, { opacity: backOpacity }]}
-          pointerEvents={activeIndex > 0 ? 'auto' : 'none'}
-          accessibilityElementsHidden={activeIndex === 0}
-          importantForAccessibility={activeIndex > 0 ? 'auto' : 'no-hide-descendants'}
-        >
-          <NavBarButton
-            icon={ChevronLeft}
-            accessibilityLabel={t('common.back', 'Back')}
-            onPress={goBack}
-          />
-        </Animated.View>
-      </View>
+      <OnboardingBar
+        slide={slideProgress}
+        active={activeIndex}
+        total={steps.length}
+        onBack={goBack}
+      />
 
       <View style={styles.carouselViewport} onLayout={onViewportLayout}>
         {width === null ? null : (
