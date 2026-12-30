@@ -460,6 +460,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'bots.offer.reserve': CALLERS_0,
   'bots.offer.settle': CALLERS_0,
   'bots.request.outcome': CALLERS_1,
+  'bots.resultPlaces': CALLERS_1,
   'bots.roster': CALLERS_5,
   'bots.sendRunAgain': CALLERS_1,
   'bots.session.start': CALLERS_9,

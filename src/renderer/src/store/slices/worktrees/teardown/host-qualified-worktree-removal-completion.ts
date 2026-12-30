@@ -24,7 +24,7 @@ import {
   cleanupEphemeralVmRuntimesForDeleted,
   type PairedWorkspaceVmCleanup
 } from '@/runtime/ephemeral-vm/ephemeral-vm-runtime-cleanup'
-import { purgeOrphanedRuntimeSshProjects } from './orphaned-runtime-ssh-project-purge'
+import { purgeOrphanedRuntimeSshProjects } from './purge/orphaned-runtime-ssh-project-purge'
 import { completePreservedBranchCleanup } from './complete-preserved-branch-cleanup'
 import {
   forgetPreservedBranchCleanup,

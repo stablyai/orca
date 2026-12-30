@@ -204,6 +204,18 @@ export class HistoryReader {
     }
   }
 
+  /** Changes whenever the saved history does. */
+  async historyVersion(sessionId: string): Promise<string> {
+    const dir = join(this.basePath, getHistorySessionDirName(sessionId))
+    const files = ['meta.json', 'checkpoint.json', 'output.log'].map((name) =>
+      stat(join(dir, name)).then(
+        ({ ino, size, mtimeMs }) => `${ino}:${size}:${mtimeMs}`,
+        (error: unknown) => (isFileMissing(error) ? 'missing' : 'unreadable')
+      )
+    )
+    return (await Promise.all(files)).join('|')
+  }
+
   /** Only this terminal's folder is gone; a missing folder of all terminals can come back with every row. */
   async isOnlySessionFolderMissing(sessionId: string): Promise<boolean> {
     return (
