@@ -87,7 +87,7 @@ function createWindowDirectory(
   }
   const upsertRow = (row: BackendWindowTableRow): void => {
     const existing = byKey.get(row.windowKey)
-    if (row.focused && (!existing?.row.focused || existing.row.focusRank !== row.focusRank)) {
+    if (row.focused && !existing?.row.focused) {
       onSpeechWindowFocus()
     }
     if (
