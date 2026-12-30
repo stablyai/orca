@@ -27086,7 +27086,7 @@
       "cookiesPartitionSkipped_one": "쿠키 {{count}}개에 읽을 수 없는 사이트 파티션이 있어 건너뛰었습니다.",
       "cookiesUndecryptable_one": "쿠키 {{count}}개를 복호화할 수 없습니다. 브라우저가 완전히 종료되었는지 확인하세요.",
       "passwordsUndecryptableCsvHint_one": "저장된 비밀번호 {{count}}개를 복호화할 수 없습니다. {{browser}}에서 CSV로 내보낸 뒤 가져오세요.",
-      "detectFailed": "설치된 브라우저를 찾지 못했습니다.",
+      "detectFailed": "설치된 브라우저를 검색하지 못했습니다.",
       "unavailable": "이 프로필에서 가져올 수 있는 데이터가 없습니다.",
       "folder": {
         "copyAddress": "{{address}} 복사",
