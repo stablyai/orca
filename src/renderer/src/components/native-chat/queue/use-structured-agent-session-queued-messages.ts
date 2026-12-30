@@ -42,6 +42,7 @@ type OptionalQueueControls =
   | 'editNewest'
   | 'steerInterrupts'
   | 'mailSteerInterrupts'
+  | 'idleQueue'
   | 'sendAll'
 export type StructuredAgentSessionQueuedMessagesController = Omit<
   QueueController,
@@ -353,6 +354,7 @@ export function useStructuredAgentSessionQueuedMessages(args: {
     holds: mail.holds,
     stopping: args.stopping,
     agentMail: mail.agentMail,
+    idleQueue: enabled && !isWorking && !args.hasPendingPrompt ? queuedMessages : null,
     agentMailEditable: mail.agentMailEditable,
     mailLeads: order[0] !== undefined && mail.waitingIds.has(order[0].messageId)
   }

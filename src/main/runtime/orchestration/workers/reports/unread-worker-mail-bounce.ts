@@ -52,10 +52,10 @@ type Entry = {
 
 const isUnread = (db: OrchestrationDb, id: string) =>
   db.db.prepare(SQL_PK_UNREAD).get(id) !== undefined
-const pickBoundary = (stmt: SqlStmt, h: string, latest: boolean): BoundaryRow | null =>
+const pickBoundary = (stmt: SqlStmt, handle: string, latest: boolean): BoundaryRow | null =>
   BOUNCEABLE_TYPES.reduce<BoundaryRow | null>((best, type) => {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow projection selects id, sequence, subject.
-    const row = stmt.get(h, type) as BoundaryRow | undefined
+    const row = stmt.get(handle, type) as BoundaryRow | undefined
     return row && (!best || (latest ? row.sequence > best.sequence : row.sequence < best.sequence))
       ? row
       : best
@@ -63,8 +63,8 @@ const pickBoundary = (stmt: SqlStmt, h: string, latest: boolean): BoundaryRow | 
 const oldestUnreadId = (db: OrchestrationDb, id: string) =>
   pickBoundary(db.db.prepare(SQL_OLDEST), `dispatch:${id}`, false)?.id ?? null
 const isOpen = (db: OrchestrationDb | null, id: string) => {
-  const s = db?.dispatches.getDispatchContextById(id)?.status
-  return s === 'pending' || s === 'dispatched'
+  const status = db?.dispatches.getDispatchContextById(id)?.status
+  return status === 'pending' || status === 'dispatched'
 }
 
 export function listActiveDispatchesWithUnreadMail(db: OrchestrationDb) {
@@ -89,10 +89,10 @@ export function bounceUnreadWorkerMail(
   if (!dispatch) {
     return false
   }
-  const h = `dispatch:${dispatchId}`
+  const handle = `dispatch:${dispatchId}`
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow projection selects count.
-  const count = (db.db.prepare(SQL_COUNT).get(h) as { count: number } | undefined)?.count ?? 0
-  const latest = count > 0 ? pickBoundary(db.db.prepare(SQL_LATEST), h, true) : null
+  const count = (db.db.prepare(SQL_COUNT).get(handle) as { count: number } | undefined)?.count ?? 0
+  const latest = count > 0 ? pickBoundary(db.db.prepare(SQL_LATEST), handle, true) : null
   if (!latest) {
     return false
   }
@@ -101,17 +101,21 @@ export function bounceUnreadWorkerMail(
     .digest('hex')
     .slice(0, 24)
   const label = `${count} queued message${count === 1 ? '' : 's'} (latest: "${latest.subject}")`
-  const bodyFor = (task: string) =>
-    kind === 'stopped'
-      ? `The worker of ${task} stopped before reading ${label}. The mail is kept for your next send to dispatch:${dispatchId}.`
-      : kind === 'ended'
-        ? `The worker of ${task} ended (${reason}) before reading ${label}. Review or resend to a replacement worker.`
-        : kind === 'closed'
-          ? `The user closed the worker of ${task} before it read ${label}.`
-          : `${label} for the worker of ${task} ${count === 1 ? 'is' : 'are'} still unread: ${reason} Check or stop the worker (\`orchestration worker-stop --dispatch ${dispatchId}\`), or wait if recovery is expected.`
+  const bodyFor = (task: string): string => {
+    switch (kind) {
+      case 'stopped':
+        return `The worker of ${task} stopped before reading ${label}. The mail is kept for your next send to dispatch:${dispatchId}.`
+      case 'ended':
+        return `The worker of ${task} ended (${reason}) before reading ${label}. Review or resend to a replacement worker.`
+      case 'closed':
+        return `The user closed the worker of ${task} before it read ${label}.`
+      case 'held':
+        return `${label} for the worker of ${task} ${count === 1 ? 'is' : 'are'} still unread: ${reason} Check or stop the worker (\`orchestration worker-stop --dispatch ${dispatchId}\`), or wait if recovery is expected.`
+    }
+  }
   const opts = {
     id: `msg_undelivered_${hash}`,
-    from: h,
+    from: handle,
     mailbox: () => dispatchReportMailbox(db, dispatch),
     describe: (task: string) => ({ subject: BOUNCE_SUBJECT[kind], body: bodyFor(task) }),
     payload: { dispatchId, kind, reason, unreadCount: count, latestMessageId: latest.id }
@@ -131,7 +135,7 @@ export function bounceStoppedWorkerUnreadMail(
     db,
     id,
     unproven ? (worker.last_error ?? '') : 'worker was stopped',
-    (h, t) => mail.notifyMessageArrived(h, t),
+    (handle, messageType) => mail.notifyMessageArrived(handle, messageType),
     unproven ? 'held' : 'stopped'
   )
 }
@@ -266,11 +270,12 @@ export class StrandedWorkerMailMonitor {
 
 const monitors = new WeakMap<RuntimeKey, StrandedWorkerMailMonitor>()
 export const retireStrandedWorkerMailMonitor = (
-  r: RuntimeKey,
+  runtime: RuntimeKey,
   getDb: () => OrchestrationDb | null,
   id: string | null
-): void => monitors.get(r)?.retire(getDb, id)
-export const disposeStrandedWorkerMailMonitor = (r: RuntimeKey): void => monitors.get(r)?.dispose()
+): void => monitors.get(runtime)?.retire(getDb, id)
+export const disposeStrandedWorkerMailMonitor = (runtime: RuntimeKey): void =>
+  monitors.get(runtime)?.dispose()
 
 export function armStrandedDispatchMail(
   runtime: StrandedWorkerMailRuntime,
@@ -288,6 +293,6 @@ export function armStrandedDispatchMail(
     dispatchId: recipient.slice(9),
     messageId,
     readHold,
-    notify: (h, t) => runtime.parts.mail.notifyMessageArrived(h, t)
+    notify: (handle, messageType) => runtime.parts.mail.notifyMessageArrived(handle, messageType)
   })
 }

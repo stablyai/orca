@@ -22,17 +22,19 @@ export function BotNewChatMenuItems({
   bot,
   offers,
   workspaceId,
+  groupId,
   model,
   runLaunch
 }: {
   bot: Bot
   offers: BotHomeOffers
   workspaceId?: string
+  groupId?: string
   model?: NewTabAgentMenuModel
   runLaunch?: AgentPickerMenuLaunch
 }): React.JSX.Element {
   const t = useTranslate()
-  const { startSideChat } = botNewChatLaunch(bot, workspaceId)
+  const { startSideChat } = botNewChatLaunch(bot, workspaceId, groupId)
 
   const entries = offers.agents
   const isTeammate = offers.workspaceTabs !== 'all'

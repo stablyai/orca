@@ -5,14 +5,14 @@ import {
   type NativeChatDefaultSettings,
   type StructuredNativeChatBlocker
 } from '../../../../../../shared/agent-launch/choices/structured-native-chat-launch-route'
-import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import type { WorkspaceLaunchKind } from '../../../../../../shared/agent-launch/contracts/workspace-launch-kind'
 import type { NativeChatLaunchPromptDelivery } from '@/lib/agent-session/launch/prompt/native-chat-launch-prompt-delivery'
 
 export type AgentLaunchRoute = 'structured-native-chat' | 'terminal-tui'
 
 export type AgentLaunchRoutingInput = {
-  agent: TuiAgent
+  agent: string
   preferredSurface?: 'chat'
   settings: NativeChatDefaultSettings | null | undefined
   executionHostId: string
@@ -33,6 +33,7 @@ export type AgentLaunchRoutingInput = {
 
 export function resolveAgentLaunchRoute(input: AgentLaunchRoutingInput): AgentLaunchRoute {
   return (input.preferredSurface === 'chat' ||
+    !isTuiAgent(input.agent) ||
     nativeChatPreferenceFor(input.settings, input.agent)) &&
     structuredAgentLaunchSupported(input)
     ? 'structured-native-chat'
