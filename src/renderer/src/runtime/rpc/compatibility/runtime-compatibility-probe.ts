@@ -141,7 +141,7 @@ export async function getRuntimeEnvironmentStatus(
       selector: trimmed,
       method: 'status.get',
       timeoutMs,
-      ...(entry.background ? { background: true } : {}),
+      ...(entry.background ? { background: true, wake: false } : {}),
       // Only an explicit act passes `wake` here.
       ...(wake ? { wake, personAsked: true } : {})
     })

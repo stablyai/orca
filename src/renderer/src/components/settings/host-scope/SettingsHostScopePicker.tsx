@@ -1,5 +1,10 @@
 import { useTranslate } from '@/i18n/use-translate'
-import { getLocalExecutionHostLabel } from '../../../../../shared/execution-host/execution-host'
+import {
+  getLocalExecutionHostLabel,
+  LOCAL_EXECUTION_HOST_ID,
+  toRuntimeExecutionHostId
+} from '../../../../../shared/execution-host/execution-host'
+import { getHostDisplayLabelOverrides } from '#shared/execution-host/host-setting-overrides'
 import { translateLocalExecutionHostLabel } from '../../../runtime/hosts/display/execution-host-label'
 import type { PublicKnownRuntimeEnvironment } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
@@ -7,6 +12,7 @@ import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/h
 import type { SettingsSearchableSelectOption } from '../form-controls/SettingsSearchableSelect'
 import { HostScopeSelect } from './HostScopeSelect'
 import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 
 const LOCAL_VALUE = 'local'
 const ENVIRONMENT_VALUE_PREFIX = 'environment:'
@@ -33,6 +39,11 @@ export function SettingsHostScopePicker({
   showLocal = true
 }: SettingsHostScopePickerProps): React.JSX.Element {
   const t = useTranslate()
+  const hostSettingOverrides = useAppStoreKey(
+    'settings',
+    (settings) => settings?.hostSettingOverrides
+  )
+  const renames = getHostDisplayLabelOverrides({ hostSettingOverrides })
   const scopeEnvironmentId = runtimeTargetEnvironmentId(scope.target)
   const value = scopeEnvironmentId
     ? `${ENVIRONMENT_VALUE_PREFIX}${scopeEnvironmentId}`
@@ -40,12 +51,14 @@ export function SettingsHostScopePicker({
   const selectedEnvironmentAvailable = environments.some(
     (environment) => environment.id === scopeEnvironmentId
   )
+  const localLabel = translateLocalExecutionHostLabel(getLocalExecutionHostLabel())
   const options: SettingsSearchableSelectOption[] = [
     ...(showLocal || !scopeEnvironmentId
       ? [
           {
             value: LOCAL_VALUE,
-            label: translateLocalExecutionHostLabel(getLocalExecutionHostLabel())
+            label: renames.get(LOCAL_EXECUTION_HOST_ID) ?? localLabel,
+            keywords: [localLabel]
           }
         ]
       : []),
@@ -53,8 +66,8 @@ export function SettingsHostScopePicker({
       .filter((environment) => scope.available || environment.id !== scopeEnvironmentId)
       .map((environment) => ({
         value: `${ENVIRONMENT_VALUE_PREFIX}${environment.id}`,
-        label: environment.name,
-        keywords: [environment.id]
+        label: renames.get(toRuntimeExecutionHostId(environment.id)) ?? environment.name,
+        keywords: [environment.id, environment.name]
       }))
   ]
   if (scopeEnvironmentId && (!scope.available || !selectedEnvironmentAvailable)) {
