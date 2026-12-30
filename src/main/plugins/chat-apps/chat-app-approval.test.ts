@@ -198,7 +198,7 @@ it('ends the automations and terminals of a version that Orca takes back, and of
   const terminals = await import('../workers/host-api/plugin-opened-terminals')
   const by = (pluginKey: string) => ({
     id: pluginKey,
-    createdAt: Date.now(),
+    createdAt: 1,
     createdBy: { kind: 'plugin', pluginKey }
   })
   const paused: string[] = []
