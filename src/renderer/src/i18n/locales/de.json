@@ -8341,8 +8341,6 @@
             "updatingTooltip": "Updates für entfernte Orca-Server werden ausgeführt",
             "failedTooltip": "Updates für entfernte Orca-Server öffnen, um sie zu prüfen und erneut zu versuchen",
             "updatedTooltip": "Updates für entfernte Orca-Server abgeschlossen",
-            "failedCount_one": "{{count}} Serveraktualisierung fehlgeschlagen",
-            "failedCount_other": "{{count}} Serveraktualisierungen fehlgeschlagen",
             "updatedCount_one": "{{count}} Server aktualisiert",
             "updatedCount_other": "{{count}} Server aktualisiert"
           },
@@ -36755,15 +36753,8 @@
     "modelSectionSwitchTarget": "Zu {{target}} wechseln",
     "modelSectionChannelLag": "Erfordert {{product}} {{version}}+ (Kanal v{{latest}})",
     "retry": "Erneut versuchen",
-    "allUpToDate": "Alle CLIs sind aktuell",
-    "dismiss": "Schließen",
-    "dismissShortcut": "Schließen (Esc)",
     "hideCommand": "Befehl ausblenden",
     "hideInstructions": "Anleitung ausblenden",
-    "machinesCount": "{{count}} Rechner",
-    "machinesCount_one": "{{count}} Rechner",
-    "machinesCount_other": "{{count}} Rechner",
-    "popoverTitle": "CLI-Updates",
     "retryFailedCount": "Fehlgeschlagene wiederholen ({{count}})",
     "retryFailedCount_one": "Fehlgeschlagene wiederholen ({{count}})",
     "retryFailedCount_other": "Fehlgeschlagene wiederholen ({{count}})",
@@ -36973,7 +36964,7 @@
       "updates": "Updates",
       "resume": "Fortsetzen",
       "resumeAll": "Alle fortsetzen",
-      "retry": "Erneut versuchen",
+      "retry": "Wiederholen",
       "open": "Öffnen",
       "orca": "Orca",
       "servers": "Server",
@@ -36997,7 +36988,10 @@
       "needAttention_one": "{{count}} benötigt Aufmerksamkeit",
       "needAttention_other": "{{count}} benötigen Aufmerksamkeit",
       "busy": "Beschäftigt",
-      "busyOn": "Beschäftigt: {{names}}"
+      "busyOn": "Beschäftigt: {{names}}",
+      "downloading": "Wird heruntergeladen… {{percent}}%",
+      "downloadFailedDescription": "Orca konnte <strong>v{{version}}</strong> nicht herunterladen.",
+      "downloadFailed": "Fehlgeschlagen"
     },
     "plugins": {
       "unavailableOnPage": "Auf dieser Seite nicht verfügbar"

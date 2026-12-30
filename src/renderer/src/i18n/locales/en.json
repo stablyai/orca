@@ -8355,8 +8355,6 @@
             "updatingTooltip": "Remote Orca Server updates are in progress",
             "failedTooltip": "Open Remote Orca Server updates to review and retry",
             "updatedTooltip": "Remote Orca Server updates completed",
-            "failedCount_one": "{{count}} server update failed",
-            "failedCount_other": "{{count}} server updates failed",
             "updatedCount_one": "{{count}} server updated",
             "updatedCount_other": "{{count}} servers updated"
           },
@@ -36804,14 +36802,8 @@
     "retry": "Retry",
     "waiting": "Waiting for team policy",
     "managed": "Managed by your team",
-    "allUpToDate": "All CLIs up to date",
-    "dismiss": "Dismiss",
-    "dismissShortcut": "Dismiss (Esc)",
     "hideCommand": "Hide command",
     "hideInstructions": "Hide instructions",
-    "machinesCount_one": "{{count}} machine",
-    "machinesCount_other": "{{count}} machines",
-    "popoverTitle": "CLI updates",
     "retryFailedCount_one": "Retry failed ({{count}})",
     "retryFailedCount_other": "Retry failed ({{count}})",
     "runInTerminal": "Run in terminal",
@@ -36821,7 +36813,6 @@
     "showInstructions": "Show instructions",
     "updateAllCount_one": "Update all ({{count}})",
     "updateAllCount_other": "Update all ({{count}})",
-    "machinesCount": "{{count}} machines",
     "retryFailedCount": "Retry failed ({{count}})",
     "updateAllCount": "Update all ({{count}})",
     "updateAvailable": "Update available"
@@ -37038,7 +37029,10 @@
       "needAttention_one": "{{count}} needs attention",
       "needAttention_other": "{{count}} need attention",
       "busy": "Busy",
-      "busyOn": "Busy: {{names}}"
+      "busyOn": "Busy: {{names}}",
+      "downloading": "Downloading… {{percent}}%",
+      "downloadFailedDescription": "Orca couldn't download <strong>v{{version}}</strong>.",
+      "downloadFailed": "Download failed"
     },
     "plugins": {
       "unavailableOnPage": "Not available on this page"

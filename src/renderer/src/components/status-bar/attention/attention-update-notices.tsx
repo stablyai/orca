@@ -1,11 +1,12 @@
 import type React from 'react'
-import { AlertCircle, CheckCircle2, Clock3, Download, Loader2, RefreshCw } from 'lucide-react'
+import { AlertCircle, CheckCircle2, Clock3, Download, Loader2 } from 'lucide-react'
 import type { Translate } from '@/i18n/use-translate'
 import type { AppState } from '@/store/types'
 import { getUpdateInstallBlockGuidance } from '../../maintenance/update-card/update-install-block-guidance'
 import type { SkillUpdateRun } from '../../skills/freshness/skill-update-run-store'
 import { updatedSkillsLabel } from '@/lib/skills/presentation/skill-plan-op-copy'
 import type { AgentCliUpdateHostRow } from '../../../../../shared/agent-launch/installation/agent-cli-update-runs'
+import { appUpdateFailure, type AppUpdateFailure } from '../updates/app-update-failure'
 import type { AttentionUpdateFact } from './attention-summary'
 
 export type AttentionUpdateId = 'app' | 'servers' | 'outdated-servers' | 'wsl-runtime' | 'skills'
@@ -13,13 +14,26 @@ export type AttentionUpdateId = 'app' | 'servers' | 'outdated-servers' | 'wsl-ru
 /** One pending update as a popover row; the pill counts these and opens them with their own actions. */
 export type AttentionUpdateNotice = Readonly<{
   id: AttentionUpdateId
-  icon: React.ReactNode
+  /** The app's own state, for the sidebar; the panel shows each product's icon. */
+  icon?: React.ReactNode
   name: string
   status: string
   tooltip: string
   /** Failed or waiting on the person, so the pill's dot shows. */
   attention: boolean
   count: number
+  /** The status names a failure, so it reads in red. */
+  failed?: boolean
+  app?: AppUpdateState
+}>
+
+export type AppUpdateState = Readonly<{
+  phase: 'failed' | AppState['updateStatus']['state']
+  version: string | null
+  automatic?: boolean
+  downloadFailed: boolean
+  /** Set when the panel can retry it; every other failure opens the update card. */
+  failure: AppUpdateFailure | null
 }>
 
 const ICON = 'size-3.5 shrink-0'
@@ -117,6 +131,46 @@ export function appUpdateNotice(
   }
 }
 
+/** `appUpdateNotice` with what the panel's own row needs on top. */
+export function appUpdateRowNotice(
+  status: AppState['updateStatus'],
+  installFailure: AppState['updateInstallFailure'],
+  /** A retry may first look for a newer release; its row stays while it does. */
+  retryingVersion: string | null,
+  t: Translate
+): AttentionUpdateNotice | null {
+  const failure = appUpdateFailure(status, installFailure)
+  const checking = status.state === 'checking' && retryingVersion !== null
+  const notice = appUpdateNotice(
+    failure
+      ? { state: 'error', message: failure.detail }
+      : checking
+        ? { state: 'downloading', version: retryingVersion, percent: 0 }
+        : status,
+    t
+  )
+  const version = checking ? retryingVersion : 'version' in status ? status.version : null
+  const recovery = status.state === 'error' ? status.recovery : null
+  const failed = notice?.attention && !(status.state === 'error' && status.installBlock)
+  return (
+    notice && {
+      ...notice,
+      ...(checking ? { status: t('settings.about.status.checking', 'Checking…') } : {}),
+      failed,
+      app: {
+        phase: failed ? 'failed' : status.state,
+        version: version ?? recovery?.version ?? null,
+        automatic: status.automaticDownload,
+        downloadFailed:
+          status.state === 'error' &&
+          status.failurePhase === 'download' &&
+          status.messageCode !== 'macStagingTimeout',
+        failure
+      }
+    }
+  )
+}
+
 export function serverUpdatesNotice(
   entries: readonly { phase: string }[],
   running: boolean,
@@ -137,11 +191,6 @@ export function serverUpdatesNotice(
     return {
       id: 'servers',
       name,
-      icon: (
-        <RefreshCw
-          className={`${ICON} animate-spin text-muted-foreground motion-reduce:animate-none`}
-        />
-      ),
       status: t(
         'auto.components.status.bar.RemoteServerUpdateStatusSegment.updating',
         'Updating {{value0}}/{{value1}}',
@@ -159,12 +208,11 @@ export function serverUpdatesNotice(
     return {
       id: 'servers',
       name,
-      icon: <AlertCircle className={`${ICON} text-destructive`} />,
-      status: t(
-        'auto.components.status.bar.RemoteServerUpdateStatusSegment.failedCount',
-        '{{count}} server updates failed',
-        { count: failed, defaultValue_one: '{{count}} server update failed' }
-      ),
+      status: t('statusBar.attention.failed', '{{count}} failed', {
+        count: failed,
+        defaultValue_one: '{{count}} failed'
+      }),
+      failed: true,
       tooltip: t(
         'auto.components.status.bar.RemoteServerUpdateStatusSegment.failedTooltip',
         'Open Remote Orca Server updates to review and retry'
@@ -176,7 +224,6 @@ export function serverUpdatesNotice(
   return {
     id: 'servers',
     name,
-    icon: <CheckCircle2 className={`${ICON} text-muted-foreground`} />,
     status: t(
       'auto.components.status.bar.RemoteServerUpdateStatusSegment.updatedCount',
       '{{count}} servers updated',
@@ -202,7 +249,6 @@ export function outdatedServersNotice(
   return {
     id: 'outdated-servers',
     name: host,
-    icon: <AlertCircle className={`${ICON} text-status-warning-text`} />,
     status: t('runtime.health.update', 'Update needed'),
     tooltip: t('bots.toolApp.updateHostShort', 'Update Orca on {{host}}', { host }),
     attention: true,
@@ -221,7 +267,6 @@ export function wslRuntimeUpdatesNotice(
   return {
     id: 'wsl-runtime',
     name: t('statusBar.attention.wslHosts', 'WSL hosts'),
-    icon: <Clock3 className={`${ICON} text-muted-foreground`} />,
     status: t('statusBar.attention.wslUpdatesDeferred', '{{count}} updates deferred', {
       count: pendingHostIds.length,
       defaultValue_one: '{{count}} update deferred'
@@ -244,11 +289,6 @@ export function skillUpdateNotice(run: SkillUpdateRun, t: Translate): AttentionU
     return {
       id: 'skills',
       name,
-      icon: (
-        <Loader2
-          className={`${ICON} animate-spin text-muted-foreground motion-reduce:animate-none`}
-        />
-      ),
       status: t(
         'auto.components.status.bar.SkillUpdateStatusSegment.runningLabel',
         'Updating skills'
@@ -278,7 +318,6 @@ export function skillUpdateNotice(run: SkillUpdateRun, t: Translate): AttentionU
     return {
       id: 'skills',
       name,
-      icon: <CheckCircle2 className={`${ICON} text-status-success`} />,
       status: t(
         'auto.components.status.bar.SkillUpdateStatusSegment.successLabel',
         'Skills updated'
@@ -291,7 +330,6 @@ export function skillUpdateNotice(run: SkillUpdateRun, t: Translate): AttentionU
   return {
     id: 'skills',
     name,
-    icon: <AlertCircle className={`${ICON} text-status-warning-text`} />,
     status: t('auto.components.skills.skillPlanOpCopy.needsAttention', 'Needs attention'),
     tooltip: t(
       'auto.components.status.bar.SkillUpdateStatusSegment.attentionTooltip',

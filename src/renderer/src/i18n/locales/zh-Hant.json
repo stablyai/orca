@@ -8340,9 +8340,7 @@
             "updatingTooltip": "遠端 Orca 伺服器更新正在進行中",
             "failedTooltip": "開啟遠端 Orca 伺服器更新以檢視並重試",
             "updatedTooltip": "遠端 Orca 伺服器更新已完成",
-            "failedCount_other": "{{count}} 個伺服器更新失敗",
             "updatedCount_other": "已更新 {{count}} 個伺服器",
-            "failedCount_one": "{{count}} 個伺服器更新失敗",
             "updatedCount_one": "已更新 {{count}} 個伺服器"
           },
           "resource": {
@@ -36752,15 +36750,8 @@
     "modelSectionSwitchTarget": "切換到 {{target}}",
     "modelSectionChannelLag": "需要 {{product}} {{version}}+（通道 v{{latest}}）",
     "retry": "重試",
-    "allUpToDate": "所有 CLI 皆為最新",
-    "dismiss": "關閉",
-    "dismissShortcut": "關閉 (Esc)",
     "hideCommand": "隱藏指令",
     "hideInstructions": "隱藏說明",
-    "machinesCount": "{{count}} 台電腦",
-    "machinesCount_one": "{{count}} 台電腦",
-    "machinesCount_other": "{{count}} 台電腦",
-    "popoverTitle": "CLI 更新",
     "retryFailedCount": "重試失敗項目 ({{count}})",
     "retryFailedCount_one": "重試失敗項目 ({{count}})",
     "retryFailedCount_other": "重試失敗項目 ({{count}})",
@@ -37118,7 +37109,10 @@
       "needAttention_one": "{{count}} 項需要注意",
       "needAttention_other": "{{count}} 項需要注意",
       "busy": "忙碌中",
-      "busyOn": "忙碌中：{{names}}"
+      "busyOn": "忙碌中：{{names}}",
+      "downloading": "下載中… {{percent}}%",
+      "downloadFailedDescription": "Orca 無法下載 <strong>v{{version}}</strong>。",
+      "downloadFailed": "下載失敗"
     },
     "usage": {
       "blockedUntilReset": "已封鎖，{{window}} 限額將在 {{duration}} 後重設",

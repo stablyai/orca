@@ -1,35 +1,36 @@
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
+import {
+  agentCliUpdateStartable,
+  type AgentCliUpdateHostRow
+} from '#shared/agent-launch/installation/agent-cli-update-runs'
 
-/** The status bar popover's batch actions for retrying failed rows and updating startable ones. */
-export function AgentCliUpdateFooter({
-  updateCount,
-  retryCount,
+/** Update all and Retry failed, each once it would start more than one CLI. */
+export function AgentCliUpdateBatchActions({
+  rows,
   onUpdateAll,
-  onRetryFailed,
-  onDismiss
+  onRetryFailed
 }: {
-  updateCount: number
-  retryCount: number
+  rows: readonly AgentCliUpdateHostRow[]
   onUpdateAll: () => void
   onRetryFailed: () => void
-  onDismiss?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const retryCount = rows.filter(
+    (row) => row.run?.phase === 'failed' && !row.update?.message
+  ).length
+  const updateCount = rows.filter(
+    (row) => agentCliUpdateStartable(row) && row.run?.phase !== 'failed'
+  ).length
   return (
-    <div className="flex shrink-0 items-center justify-end gap-2 px-3 pt-1.5 pb-2.5">
-      {onDismiss ? (
-        <Button type="button" variant="ghost-muted" size="xs" onClick={onDismiss}>
-          {t('agentCliUpdate.dismiss', 'Dismiss')}
-        </Button>
-      ) : null}
+    <>
       {retryCount > 1 ? (
         <Button
           type="button"
-          variant={updateCount > 1 ? 'outline' : 'default'}
+          variant="outline"
           size="xs"
           data-attention-row-action=""
-          onClick={() => onRetryFailed()}
+          onClick={onRetryFailed}
         >
           {t('agentCliUpdate.retryFailedCount', 'Retry failed ({{count}})', {
             count: retryCount
@@ -39,7 +40,7 @@ export function AgentCliUpdateFooter({
       {updateCount > 1 ? (
         <Button
           type="button"
-          variant="default"
+          variant="outline"
           size="xs"
           data-attention-row-action=""
           onClick={onUpdateAll}
@@ -49,6 +50,6 @@ export function AgentCliUpdateFooter({
           })}
         </Button>
       ) : null}
-    </div>
+    </>
   )
 }
