@@ -12,10 +12,12 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { projectedRelease } from '../../components/motion/gesture-release-motion'
 import { MOTION_ROLES } from '../../components/motion/motion-roles'
 import { useShownAfter } from '../../components/motion/use-shown-after'
-import { NAV_BAR_HEIGHT } from '../../components/nav-bar/NavBar'
+import { navBarHeightAt } from '../../components/nav-bar/NavBar'
 import { useAppInForeground } from '../../home/use-app-in-foreground'
 import { useMobileScreenReaderOn } from '../../platform/accessibility/use-mobile-screen-reader-on'
+import { MAX_PAGE_TEXT_SCALE } from '../../platform/web-document/page-text-scale'
 import { spacing } from '../../theme/mobile-theme'
+import { useSystemTextScale } from '../../theme/use-system-text-scale'
 import { newWorkspaceOverlayHref } from '../new-workspace-overlay-route'
 import { DismissOnceOpened } from './DismissOnceOpened'
 import { SentWorkspacePill, useSentWorkspaceSheet } from './SentWorkspacePill'
@@ -60,6 +62,7 @@ function VisitingPill({
   ...pill
 }: Omit<ReturnType<typeof useSentWorkspaceSheet>, 'sheet'> & { news: readonly SentWorkspace[] }) {
   const insets = useSafeAreaInsets()
+  const barHeight = navBarHeightAt(Math.min(useSystemTextScale(), MAX_PAGE_TEXT_SCALE))
   const readerOn = useMobileScreenReaderOn()
   const [held, setHeld] = useState(false)
   const drag = useSharedValue(0)
@@ -111,7 +114,7 @@ function VisitingPill({
     // Its own root: no gesture root sits above the app's stack.
     <GestureHandlerRootView
       pointerEvents="box-none"
-      style={[styles.anchor, { top: insets.top + NAV_BAR_HEIGHT + spacing.sm }]}
+      style={[styles.anchor, { top: insets.top + barHeight + spacing.sm }]}
     >
       <GestureDetector gesture={pan}>
         <Animated.View style={[styles.pill, dragged]}>

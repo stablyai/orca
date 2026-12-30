@@ -94,6 +94,8 @@ class OrcaMobileWebShellModule : Module() {
       Uri.fromFile(directory).toString()
     }
 
+    Function("remainingKeyboardMotionMs") { MobileWebShellKeyboardMotion.remainingMs() }
+
     // Lets isolation-unavailable name the WebView to update.
     Function("currentWebViewProvider") {
       val context = appContext.reactContext ?: return@Function null

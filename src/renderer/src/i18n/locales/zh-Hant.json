@@ -195,6 +195,8 @@
         "orcadUnanswered": "發行版中的 Orca 伺服器未回應。",
         "restartGaveUp_other": "嘗試 {{count}} 次後仍無法重新啟動 {{distro}} 中的 Orca 伺服器",
         "distroStoppedMeanwhile": "{{distro}} 在 Orca 完成之前停止了。只有在你要求時，Orca 才會再次啟動它。",
+        "removeCommandFailed": "Orca 無法確認其在 {{distro}} 中的伺服器已停止。",
+        "removeCommandUnanswered": "{{distro}} 在 Orca 停止其伺服器期間未及時回應。",
         "serviceUnconfirmed": "WSL 服務未確認此發行版是否正在執行。",
         "peerCheckFailed": "Orca 無法向 WSL 主機詢問此電腦上的另一個 Orca 是否仍在使用該主機：{{detail}}",
         "removalUnrecorded": "Orca 無法記錄此次移除後仍在執行的項目：{{detail}}",
@@ -35972,7 +35974,7 @@
         "removeTitle": "要從 {{place}} 移除 {{name}} 嗎？",
         "removeNote": "移除會停止接收來自 {{service}} 的新工作，並從 {{host}} 清除其憑證。這不會在 {{service}} 中刪除應用程式。",
         "removeConfirm": "移除",
-        "howToAsk": "私訊 <code>{{name}}</code>，或在群組中提及 <code>@{{name}}</code> 以開啟討論串。在討論串中回覆即可繼續對話。",
+        "howToAsk": "私訊 <code>{{name}}</code>，或在群組中提及 <code>@{{name}}</code>。回覆它的訊息即可繼續對話。",
         "appSettings": "{{service}} 應用程式設定",
         "exportDiagnostics": "匯出診斷資訊",
         "listensLocal": "在 {{host}} 處於喚醒狀態時監聽。",
@@ -36188,8 +36190,8 @@
         "failedNext": "沒有遺失任何內容。重試即可從該處繼續。如果一直失敗，請中斷連線並重新設定 {{name}}。"
       },
       "prepare": {
-        "seen": "其他人在 Teams 中看到的就是這樣。",
-        "check": "請先檢查名稱和圖片。之後變更需要再次聯絡 Teams 管理員。"
+        "seen": "在 Teams 中，其他人看到的是這個名稱，而不是這張圖片。",
+        "check": "請先檢查名稱。之後變更需要再次聯絡 Teams 管理員。"
       },
       "done": {
         "title": "{{name}} 已加入 Teams",
@@ -36295,9 +36297,9 @@
       },
       "update": {
         "button": "在 Teams 中更新",
-        "old": "Teams 仍顯示 {{name}} 的舊名稱或舊圖片。",
+        "old": "Teams 仍顯示 {{name}} 的舊名稱。",
         "title": "在 Teams 中更新 {{name}}",
-        "how": "Teams 仍顯示舊名稱和舊圖片。你的 Teams 管理員可用此檔案更新它們。",
+        "how": "Teams 仍顯示舊名稱。你的 Teams 管理員可用此檔案更新它。",
         "message": "請在 Teams 系統管理中心更新助理 {{name}}：在「管理應用程式」中開啟它，選擇「上傳檔案」，然後選取附加的檔案。",
         "addAgain": "更新後，請將 {{name}} 從每個團隊中移除，再重新新增。否則它可能看不到討論串中較早的訊息。"
       },

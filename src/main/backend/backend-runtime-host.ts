@@ -3,10 +3,9 @@ import { installCookieLimitReader } from '../rate-limits/cookie-limit-reader'
 import type { ElectronRequestFactory } from '../host/electron-client-request-fetch'
 import { installBackendHttpClient } from './backend-desktop-sync'
 import { dispatchDesktopRuntime } from './backend-desktop-runtime-dispatch'
-import { BackendDocumentDelivery } from './backend-document-delivery'
 import { publishBackendSshHolds, restoreBackendSshHolds } from './backend-ssh-holds'
 import { createBackendNoticeSurface } from './backend-notifications'
-import { startBackendSsh } from './backend-ssh-ipc-registration'
+import { startBackendSsh, withServerStreams } from './backend-ssh-ipc-registration'
 import {
   BACKEND_DOCUMENT_OPEN,
   BACKEND_MAIN_WINDOW_LOADED,
@@ -211,6 +210,9 @@ export async function startDesktopBackendRuntimeHost(args: {
       supervised: true,
       desktopProfile: true,
       windowRestoresTerminals: config.windowRestoresTerminals,
+      onRuntimeRpcStartFailure(failure) {
+        void notifyHost({ op: 'runtimeRpcStartFailure', ...failure })
+      },
       elevatedTerminalRestart:
         process.platform === 'win32' && config.restartElevatedTerminals
           ? {
@@ -232,8 +234,13 @@ export async function startDesktopBackendRuntimeHost(args: {
         : {}),
       statusBarVisibility: statusBarVisibility.source,
       installDesktopAgentStatusPublisher: backendAgentStatusPublisher(hostSend, terminalIpcHost),
-      startDesktopSsh: (runtime, store) =>
-        startBackendSsh({
+      startDesktopSsh: (runtime, store) => {
+        runtime.parts.layout.remoteServerLayouts.partitions.overlay.setDesktopRun(
+          config.desktopLaunchId
+        )
+        return startBackendSsh({
+          userDataPath: config.paths.userData,
+          registerCleanup,
           onLaunchHoldsReady: () =>
             publishBackendSshHolds(
               (value) => void notifyHost({ op: 'sshHolds', value }),
@@ -246,7 +253,8 @@ export async function startDesktopBackendRuntimeHost(args: {
           hostSend,
           callHost,
           awaitAfterProfileSave
-        }),
+        })
+      },
       prepareCliLauncher: async () => {},
       prepareSecrets: async () => {
         await prepareDesktopBackendSecrets(
@@ -333,29 +341,7 @@ export async function startDesktopBackendRuntimeHost(args: {
   registerCleanup(() => documentLifecycle.dispose())
 
   return {
-    terminal: {
-      ...terminalDirect,
-      onAdmit: (binding, send) => {
-        const delivery =
-          process.parentPort && binding.trust === 'full'
-            ? new BackendDocumentDelivery(send)
-            : undefined
-        if (documentLifecycle.admit(binding, delivery)) {
-          terminalDirect.onAdmit(binding, delivery?.send ?? send)
-        }
-      },
-      onStream(binding, frame) {
-        if (frame.t === 'receipt') {
-          documentLifecycle.delivery(binding)?.confirm(frame.p)
-        } else {
-          terminalDirect.onStream(binding, frame)
-        }
-      },
-      onRetire: (binding, reason) => {
-        terminalDirect.onRetire(binding, reason)
-        documentLifecycle.retire(binding)
-      }
-    },
+    terminal: withServerStreams(terminalDirect, documentLifecycle, runtime, store),
     async invokeControl(method, params, signal, binding) {
       if (method === BACKEND_BROWSER_ROWS) {
         return updateBrowserRows(params)
