@@ -3,8 +3,8 @@ import {
   retainBrowserMemoryPageForAgent,
   waitForBrowserPageReady
 } from '../../../browser/guest-lifecycle/browser-page-memory'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import type { BrowserSnapshotOptions } from '../../../../shared/rpc-contract/browser/browser-observation-params'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { BrowserSnapshotOptions } from '#shared/rpc-contract/browser/browser-observation-params'
 import type { AgentBrowserBridge } from '../../../browser/agent-browser/agent-browser-bridge'
 import { BrowserError } from '../../../browser/browser-error'
 import { browserPopupPageWebContentsId } from '../../../browser/guest-lifecycle/popups/browser-popup-page-id'
@@ -23,7 +23,7 @@ import {
   waitForWorktreeTabRegistration
 } from '../../../browser/guest-lifecycle/browser-tab-registration-wait'
 import { whenBrowserMainWindowReady } from '../../../browser/guest-lifecycle/browser-main-window-readiness'
-import type { BrowserSnapshotResult } from '../../../../shared/browser/runtime/runtime-browser-contracts'
+import type { BrowserSnapshotResult } from '#shared/browser/runtime/runtime-browser-contracts'
 import type {
   BrowserCommandTargetParams,
   BrowserAnswerAdmission,

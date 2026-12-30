@@ -36,11 +36,15 @@ export const WORKSPACE_CLEANUP_SCAN_METHOD = defineMethod({
       signal,
       worktreeIds: params.worktreeIds
     })
-    return scanWorkspaceCleanup(runtime.requireStore(), remoteScanArgs(params, connectionId), {
-      signal,
-      getOrchestrationDb: () => runtime.parts.orchestration.getExistingOrchestrationDb(),
-      botHoldsRuntime: runtime
-    })
+    return scanWorkspaceCleanup(
+      runtime.parts.host.requireStore(),
+      remoteScanArgs(params, connectionId),
+      {
+        signal,
+        getOrchestrationDb: () => runtime.parts.orchestration.getExistingOrchestrationDb(),
+        botHoldsRuntime: runtime
+      }
+    )
   }
 })
 
@@ -52,7 +56,7 @@ export const WORKSPACE_CLEANUP_SCAN_STREAM_METHOD = defineStreamingMethod({
   callers: { phone: 'refused', teammate: 'refused' },
   params: WorkspaceCleanupScanParams,
   handler: async (params, ctx, emit) => {
-    const store = ctx.runtime.requireStore()
+    const store = ctx.runtime.parts.host.requireStore()
     const scanArgs = {
       ...remoteScanArgs(params, ctx.connectionId),
       scanId: params.scanId ?? randomUUID()
@@ -121,7 +125,7 @@ export const WORKSPACE_CLEANUP_CACHED_SCAN_METHOD = defineMethod({
   callers: { phone: 'refused', teammate: 'refused' },
   params: null,
   handler: (_params, { runtime }) => {
-    const snapshotDirectory = runtime.requireStore().getProfileStorageDirectory()
+    const snapshotDirectory = runtime.parts.host.requireStore().getProfileStorageDirectory()
     return snapshotDirectory ? readWorkspaceCleanupScanSnapshot(snapshotDirectory) : null
   }
 })

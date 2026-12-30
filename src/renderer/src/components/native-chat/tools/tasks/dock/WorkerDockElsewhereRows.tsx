@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import type { WorkerDockElsewhereEntry } from '../../../../../../../shared/orchestration/dock/worker-dock'
+import type { WorkerDockElsewhereEntry } from '#shared/orchestration/dock/worker-dock'
 import { WorkerDockGlyph } from './WorkerDockGlyph'
 import { WorkerDockRowLine } from './WorkerDockRowLine'
 import { workerDockWorkerCount } from './worker-dock-labels'

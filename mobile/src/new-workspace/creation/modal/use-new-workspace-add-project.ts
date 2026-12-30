@@ -15,7 +15,8 @@ import type { MobileWorkspaceRepo } from '../forms/new-worktree-modal-types'
 import { isAddProjectView, type NewWorktreeDrawerView } from './use-new-worktree-drawer-navigation'
 import type { AddProjectPage } from '../../../project-admission/add-project-flow-types'
 import { useKeptByKey } from '../../../hooks/use-kept-by-key'
-import { useNewWorkspaceGroupPick } from './use-new-workspace-group-target'
+import { MOBILE_PROJECTLESS_THREADS_RUNTIME_CAPABILITY } from '../../../../../src/shared/remote-runtime/protocol/mobile-runtime-capabilities'
+import { useNewWorkspaceGroupPick, type NoProjectOffer } from './use-new-workspace-group-target'
 
 const NO_CAPABILITIES: readonly string[] = []
 const NO_SERVER_CLIENTS: ReadonlyMap<ExecutionHostId, RpcClient> = new Map()
@@ -41,6 +42,7 @@ const ADD_PROJECT_PAGE_OF: Partial<Record<NewWorktreeDrawerView, AddProjectPage>
 
 /** New workspace's Add project: its views replace the form inside the one drawer and land back on it with the project picked. */
 export function useNewWorkspaceAddProject(args: {
+  groupChoice: Parameters<typeof useNewWorkspaceGroupPick>[0]['groupChoice']
   visible: boolean
   client: RpcClient | null
   hostId: string | undefined
@@ -86,21 +88,19 @@ export function useNewWorkspaceAddProject(args: {
   const origin = useRef<'project' | 'form'>('form')
   const { drawerView, transitionDrawer, admitRepo, relist, hostId } = args
   const flow = useAddProjectFlow({
+    cloneScope: hostId ? `workspace:${hostId}` : undefined,
     hosts,
     onAdded: (repo, host, _tag, current) => {
-      // A clone that lands after another add opened is listed, but doesn't take the pick from what the user chose since.
-      if (current) {
+      // A background clone must not replace the target picked after leaving Add project.
+      if (current && isAddProjectView(drawerView)) {
         admitRepo(repo, host.executionHost)
+        transitionDrawer('form')
       } else {
         relist(host.executionHost)
       }
       // The host list's projects; a relayed server's list has no change signal to reread it.
       if (hostId) {
         void queryClient.invalidateQueries({ queryKey: ['orca', hostId, 'repo.list'] })
-      }
-      // Lands on the form with the project picked; a clone that lands later leaves other views alone.
-      if (current && isAddProjectView(drawerView)) {
-        transitionDrawer('form')
       }
     },
     onExit: () => transitionDrawer(origin.current),
@@ -135,7 +135,22 @@ export function useNewWorkspaceAddProject(args: {
         : [],
     [paired, serverClients, serverLabels]
   )
+  const { client, hostCapabilities } = args
+  const noProjectOffer = useMemo<NoProjectOffer>(
+    () =>
+      client && hostCapabilities
+        ? {
+            state: hostCapabilities.includes(MOBILE_PROJECTLESS_THREADS_RUNTIME_CAPABILITY)
+              ? 'ready'
+              : 'update',
+            host: { key: 'paired', client, label }
+          }
+        : null,
+    [client, hostCapabilities, label]
+  )
   const groupPick = useNewWorkspaceGroupPick({
+    noProjectOffer,
+    groupChoice: args.groupChoice,
     hosts: groupHosts,
     active: args.visible,
     repos: args.repos

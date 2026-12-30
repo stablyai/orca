@@ -21,7 +21,7 @@ export const MOBILE_PROJECT_SECTIONS_METHODS = [
       if (ORCA_SIDEBAR_INPUTS_IS_MAIN) {
         return {
           catalog: readSidebarProjectCatalog(
-            runtime.requireStore(),
+            runtime.parts.host.requireStore(),
             requireSwitchedOn(runtime.parts.sidebar.pairedServerRows).catalogs()
           )
         }
@@ -36,7 +36,7 @@ export const MOBILE_PROJECT_SECTIONS_METHODS = [
         return { catalog: snapshot.catalog }
       }
       // Without a live renderer snapshot (startup, closed windows, or headless orca serve), read own store + paired servers.
-      const store = runtime.peekStore()
+      const store = runtime.parts.host.peekStore()
       if (!store) {
         return { catalog: snapshot.catalog }
       }

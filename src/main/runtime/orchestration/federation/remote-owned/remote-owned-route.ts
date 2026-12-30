@@ -5,7 +5,10 @@ import {
   checkDeclaredOrchestrationAccess,
   type OrchestrationMethodAccessDeclaration
 } from '../../../rpc/methods/orchestration/access/orchestration-method-access'
-import { emptyWorkerListPage } from '../../../rpc/methods/orchestration/worker/worker-list-method'
+import {
+  assertListedRunExists,
+  emptyWorkerListPage
+} from '../../../rpc/methods/orchestration/worker/worker-list-method'
 import { ORCHESTRATION_FLEET_PAGE_MAX } from '../../../../../shared/orchestration/fleet/orchestration-fleet-projection'
 import { WorkerStartParams } from '../../../../../shared/rpc-contract/orchestration/orchestration-worker-start-params'
 import { isOrchestrationMutation } from '../../../../../shared/orchestration/orchestration-rpc-contract'
@@ -36,7 +39,6 @@ import {
   isSessionAddress,
   numberField,
   paramsForServer,
-  serverNeverAnswered,
   stringField
 } from './remote-owned-answers'
 import { remoteWorkerShow, remoteServerName } from './remote-owned-reads'
@@ -51,7 +53,7 @@ import {
   unlinkedOnPairedComputer,
   withQuestionLink
 } from '../../../rpc/methods/orchestration/worker/start/worker-question-link'
-import { settleUnansweredAbandon, stopRemoteWorker } from './remote-owned-stop'
+import { abandonRemoteWorker, stopRemoteWorker } from './remote-owned-stop'
 
 type Routed = { handled: false } | { handled: true; result: unknown }
 
@@ -117,20 +119,16 @@ export async function routeRemoteOwnedCall(
       result: await stopRemoteWorker(runtime, subject.link, subject.dispatchId, forward)
     }
   }
-  if (request.method === 'orchestration.workerAbandon' && subject.dispatchId) {
-    try {
-      return {
-        handled: true,
-        result: await forwardToLink(runtime, subject, request.method, access, values, forward)
-      }
-    } catch (error) {
-      if (!serverNeverAnswered(error) || !getOpenRemoteRunLink(db, subject.link.conversation_id)) {
-        throw error
-      }
-      return {
-        handled: true,
-        result: await settleUnansweredAbandon(runtime, subject.link, subject.dispatchId)
-      }
+  if (request.method === 'orchestration.workerAbandon' && record) {
+    return {
+      handled: true,
+      result: await abandonRemoteWorker(
+        runtime,
+        subject.link,
+        record,
+        forward,
+        (method, sent, sentAs) => forwardToLink(runtime, subject, method, access, sent, sentAs)
+      )
     }
   }
   const person = request.method === 'orchestration.approvalAnswer' && isPersonCaller(ctx)
@@ -176,6 +174,7 @@ async function routeServerCall(
     }
     const link = latest?.state === 'open' ? latest : undefined
     if (runId && !link) {
+      assertListedRunExists(db, runId)
       return {
         handled: true,
         result: emptyWorkerListPage(numberField(values, 'limit') ?? ORCHESTRATION_FLEET_PAGE_MAX)

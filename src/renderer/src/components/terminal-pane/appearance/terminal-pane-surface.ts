@@ -1,5 +1,5 @@
-import { HEX_COLOR_RE } from '../../../../../shared/color/color-validation'
-import { hexToRgb, luminance, type Rgba } from '../../../../../shared/color/rgba-contrast'
+import { HEX_COLOR_RE } from '#shared/color/color-validation'
+import { hexToRgb, luminance, type Rgba } from '#shared/color/rgba-contrast'
 
 export const TERMINAL_PANE_SURFACE_TOKEN = '--terminal-pane-surface'
 export const TERMINAL_PANE_SCHEME_ATTRIBUTE = 'data-terminal-pane-scheme'

@@ -17,8 +17,8 @@ vi.mock('electron', () => ({
 import { closeTestStores, createStore, testState } from '../../persistence/persistence-test-harness'
 import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
 import { getEnvironmentStorePath } from '#shared/remote-runtime/host-store/runtime-environment-store-records'
-import { startSavedRuntimeEnvironments } from '../../runtime/environments/saved-runtime-environments'
-import { setSharedHosts } from '#shared/remote-runtime/pairing/shared-host-keys'
+import { startBackendSavedRuntimeEnvironments } from '../../runtime/environments/saved-runtime-environments'
+import { NO_SHARED_HOSTS, setSharedHosts } from '#shared/remote-runtime/pairing/shared-host-keys'
 import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   newSharedBotHostEntry,
@@ -99,17 +99,20 @@ async function restartWith(
   await closeTestStores()
 
   const store = createStore()
-  const loaded = kept.load()
-  setSharedHosts(
-    keptSharedHostRegistry(
-      kept,
-      () => kept.list(),
-      () => loaded
+  if (owner === 'backend') {
+    setSharedHosts(NO_SHARED_HOSTS)
+    await startBackendSavedRuntimeEnvironments(store, () => {}, Promise.resolve(), null)
+  } else {
+    const loaded = kept.load()
+    setSharedHosts(
+      keptSharedHostRegistry(
+        kept,
+        () => kept.list(),
+        () => loaded
+      )
     )
-  )
-  await (owner === 'backend'
-    ? startSavedRuntimeEnvironments(store, () => {}, Promise.resolve())
-    : registerRuntimeEnvironmentHandlers(store, () => null, Promise.resolve()))
+    await registerRuntimeEnvironmentHandlers(store, () => null, Promise.resolve())
+  }
   const session = (environmentId: string) =>
     store.getWorkspaceSession(toRuntimeExecutionHostId(environmentId))
   return { shared: session(entry.environmentId), session }

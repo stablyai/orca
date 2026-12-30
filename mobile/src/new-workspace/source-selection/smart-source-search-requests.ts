@@ -5,7 +5,12 @@ import type { LinearIssue } from '../../../../src/shared/linear/issue-types'
 import type { BaseRefSearchResult } from '../../../../src/shared/repository/repo-types'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { JiraIssue, JiraSiteSelection } from '../../../../src/shared/jira/jira-types'
-import { getSmartWorkspaceLinearSearchQuery } from '../../../../src/shared/new-workspace/smart-workspace-linear-intent'
+import { parseLinearIssueUrlIntent } from '../../../../src/shared/linear/links'
+import {
+  getSmartWorkspaceLinearSearchQuery,
+  isSmartWorkspaceLinearIssueIntentMatch
+} from '../../../../src/shared/new-workspace/smart-workspace-linear-intent'
+import { findLinkInText } from '../../../../src/shared/text/link-in-text'
 import { getJiraIssueSearchQuery } from '../../../../src/shared/new-workspace/smart-workspace-source-results'
 import { searchJiraIssuesByKeyOrText } from '../../../../src/shared/jira/jira-issue-input-search'
 import { jiraIssueSearchRead } from '../../tasks/providers/jira/mobile-jira-operations'
@@ -72,8 +77,9 @@ export async function searchLinearIssues(
   query: string,
   linearWorkspaceId: string | null | undefined
 ): Promise<LinearIssue[]> {
-  const trimmed = getSmartWorkspaceLinearSearchQuery(query)
-  const issues = trimmed
+  const link = findLinkInText(query, parseLinearIssueUrlIntent)
+  const trimmed = link?.identifier ?? getSmartWorkspaceLinearSearchQuery(query)
+  const found = trimmed
     ? linearIssueSearchRead.interpret(
         await linearIssueSearchRead.request(client, {
           query: trimmed,
@@ -88,6 +94,9 @@ export async function searchLinearIssues(
           workspaceId: linearWorkspaceId ?? undefined
         })
       )
+  const issues = link
+    ? found.filter((issue) => isSmartWorkspaceLinearIssueIntentMatch(link, issue))
+    : found
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: linearIssueRowSchema requires all nine members this row is read for (`id`, `identifier`, `title`, `url`, `updatedAt`, `priority`, `labels`, `state`, `team`), so the only gap left is `labelIds`: the schema salvages it to `string[] | undefined` while the shared LinearIssue declares it `string[]`. No mobile code reads it.
   return issues as LinearIssue[]
 }

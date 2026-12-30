@@ -1,3 +1,4 @@
+import { openCodeTerminalProfile } from '../../pty/opencode-terminal-profile'
 import type { ClaimedAgentPtyOwnerRegistry } from '../../../shared/agent-session/lifecycle/leases/claimed-agent-pty-owner'
 import type { Session } from '../sessions/session'
 import type { SessionInfo } from '../protocol/daemon-session-info'
@@ -47,6 +48,7 @@ export function listLiveTerminalHostSessions(
       state: session.isTerminating ? 'exiting' : session.state,
       shellState: session.shellState,
       isAlive: true,
+      ...openCodeTerminalProfile(session),
       ...(session.terminalHandle ? { terminalHandle: session.terminalHandle } : {}),
       ...(paneKey ? { paneKey } : {}),
       wslDistro: session.wslDistro,

@@ -160,14 +160,15 @@ function inspectDocument(root: unknown): DocumentRefusal | null {
 }
 
 // Code-unit length bounds UTF-8 length in [raw.length, raw.length * 3], so short strings skip scanning entirely.
-export function isBridgeFrameWithinCap(raw: string): boolean {
-  if (raw.length > BRIDGE_MAX_MESSAGE_BYTES) {
+export function isBridgeFrameWithinCap(raw: string, overheadBytes = 0): boolean {
+  const maxBytes = BRIDGE_MAX_MESSAGE_BYTES - overheadBytes
+  if (raw.length > maxBytes) {
     return false
   }
-  if (raw.length * 3 <= BRIDGE_MAX_MESSAGE_BYTES) {
+  if (raw.length * 3 <= maxBytes) {
     return true
   }
-  return utf8ByteLength(raw) <= BRIDGE_MAX_MESSAGE_BYTES
+  return utf8ByteLength(raw) <= maxBytes
 }
 
 // Require an explicit direction because only page-to-shell frames receive document limits.

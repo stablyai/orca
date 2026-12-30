@@ -46,8 +46,12 @@ function createPageOnDeviceSpeech(
       return { ...read, committed: clean(read.committed), tentative: clean(read.tentative) }
     },
     finish: async () => {
-      const finished = await verbs.speechFinish()
-      return finished.text === null ? finished : { ...finished, text: clean(finished.text) }
+      const { text, failure } = await verbs.speechFinish()
+      return {
+        text: text === null ? null : clean(text),
+        failure,
+        heardNothing: text?.trim() === ''
+      }
     },
     // Cancel has no reply anyone waits on; a shell that lost the session has nothing to stop.
     cancel: () => {

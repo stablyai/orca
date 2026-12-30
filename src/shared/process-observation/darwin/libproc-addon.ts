@@ -6,11 +6,8 @@ import {
   monotonicNow
 } from '../../concurrency/deadline-settle-notifier'
 import { createProcessQueryClient } from './process-query-client'
-import {
-  isProcessQueryStalledError,
-  isProcessQueryUnavailableError
-} from './process-query-protocol'
-import { errorMessage } from '../../errors/error-message'
+import { createHelperBackedReader } from './helper-backed-libproc-reader'
+import { isProcessQueryStalledError } from './process-query-protocol'
 
 /** One `kinfo_proc` from macOS `orca-process-query` (or legacy `pty.node` fallback during bake). */
 export type LibprocProcessRow = {
@@ -51,8 +48,6 @@ export type LibprocQuery = {
 export type LibprocAddon = {
   /** True when backed by the out-of-process `orca-process-query` helper (never fall back to ps/lsof on stall). */
   isOutOfProcessHelper?: boolean
-  /** True once at least one helper worker has completed its startup handshake. */
-  hasEverStarted?: () => boolean
   /** True when the table lane has an active scan quarantine or unreaped abandoned worker. */
   isTableStalled?: () => boolean
   /** True when the path lane has an active pid quarantine or unreaped abandoned worker. */
@@ -68,9 +63,10 @@ export type LibprocAddon = {
   readProcessPath?: (pid: number) => Promise<string | null>
 }
 
-export type LibprocReaderMode = 'helper' | 'addon' | 'off'
+declare const __ORCA_BUN_AOT__: boolean | undefined
 
-const requireFromHere = installSiblingRequire(__filename)
+type LibprocReaderMode = 'helper' | 'addon' | 'off'
+
 let cachedAddon: LibprocAddon | null | undefined
 let cachedLegacyAddon: LibprocAddon | null | undefined
 
@@ -99,13 +95,14 @@ function isLibprocAddon(native: unknown): native is LibprocAddon {
 }
 
 function loadLegacyPtyAddon(): LibprocAddon | null {
-  if (isBunStandaloneRuntime()) {
+  if ((typeof __ORCA_BUN_AOT__ === 'boolean' && __ORCA_BUN_AOT__) || isBunStandaloneRuntime()) {
     return null
   }
   if (cachedLegacyAddon !== undefined) {
     return cachedLegacyAddon
   }
   try {
+    const requireFromHere = installSiblingRequire(__filename)
     const utils: unknown = requireFromHere('node-pty/lib/utils')
     const native: unknown =
       typeof utils === 'object' &&
@@ -124,102 +121,6 @@ function loadLegacyPtyAddon(): LibprocAddon | null {
     cachedLegacyAddon = null
   }
   return cachedLegacyAddon
-}
-
-/**
- * Helper-backed reader with unavailable-only fallback to legacy `pty.node` during bake.
- * Never falls back to `pty.node` on timeout/stall (which would wedge the host process in U state).
- */
-function createHelperBackedAddon(): LibprocAddon {
-  const client = createProcessQueryClient()
-  let helperUnavailable = false
-
-  const fallbackOnUnavailable = (error: unknown): LibprocAddon | null => {
-    if (!isProcessQueryUnavailableError(error)) {
-      return null
-    }
-    if (
-      client.hasEverStarted?.() ||
-      client.isTableStalled?.() ||
-      client.isPathStalled?.() ||
-      client.isTableWarmingUp?.() ||
-      client.isPathWarmingUp?.()
-    ) {
-      return null
-    }
-    if (!helperUnavailable) {
-      helperUnavailable = true
-      console.warn(
-        '[process-table] orca-process-query unavailable; falling back to legacy reader / ps',
-        errorMessage(error)
-      )
-    }
-    return loadLegacyPtyAddon()
-  }
-
-  return {
-    get isOutOfProcessHelper() {
-      return !helperUnavailable
-    },
-    isTableStalled: () => !helperUnavailable && (client.isTableStalled?.() ?? false),
-    isPathStalled: () => !helperUnavailable && (client.isPathStalled?.() ?? false),
-    isTableWarmingUp: () => !helperUnavailable && (client.isTableWarmingUp?.() ?? false),
-    isPathWarmingUp: () => !helperUnavailable && (client.isPathWarmingUp?.() ?? false),
-    readProcessTable: async (query) => {
-      if (helperUnavailable) {
-        const legacy = loadLegacyPtyAddon()
-        if (legacy) {
-          return legacy.readProcessTable(query)
-        }
-        throw new Error('orca-process-query unavailable')
-      }
-      try {
-        return await client.readProcessTable(query)
-      } catch (error) {
-        const legacy = fallbackOnUnavailable(error)
-        if (legacy) {
-          return legacy.readProcessTable(query)
-        }
-        throw error
-      }
-    },
-    readProcessCwd: async (pid) => {
-      if (helperUnavailable) {
-        const legacy = loadLegacyPtyAddon()
-        if (legacy?.readProcessCwd) {
-          return legacy.readProcessCwd(pid)
-        }
-        throw new Error('orca-process-query unavailable')
-      }
-      try {
-        return await client.readProcessCwd(pid)
-      } catch (error) {
-        const legacy = fallbackOnUnavailable(error)
-        if (legacy?.readProcessCwd) {
-          return legacy.readProcessCwd(pid)
-        }
-        throw error
-      }
-    },
-    readProcessPath: async (pid) => {
-      if (helperUnavailable) {
-        const legacy = loadLegacyPtyAddon()
-        if (legacy?.readProcessPath) {
-          return legacy.readProcessPath(pid)
-        }
-        throw new Error('orca-process-query unavailable')
-      }
-      try {
-        return await client.readProcessPath(pid)
-      } catch (error) {
-        const legacy = fallbackOnUnavailable(error)
-        if (legacy?.readProcessPath) {
-          return legacy.readProcessPath(pid)
-        }
-        throw error
-      }
-    }
-  }
 }
 
 /** The macOS process reader, or null where ps/lsof must still run (non-macOS, Vitest, or ORCA_LIBPROC_READER=off). */
@@ -241,7 +142,7 @@ export function loadLibprocAddon(): LibprocAddon | null {
     }
     return cachedAddon
   }
-  cachedAddon = createHelperBackedAddon()
+  cachedAddon = createHelperBackedReader(createProcessQueryClient(), loadLegacyPtyAddon)
   return cachedAddon
 }
 

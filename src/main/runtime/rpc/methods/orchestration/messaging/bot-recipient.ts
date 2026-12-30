@@ -10,6 +10,7 @@ import type {
   BotActingTurn,
   BotRequestConversation
 } from '../../../../../bots/access/bot-request-asker'
+import { stampedActsFor } from '../../../../../bots/access/bot-stamped-askers'
 import { withCarriedAskers } from '../../../../../bots/access/bot-request-askers-of'
 import type {
   AutomationTriggeredBy,
@@ -66,11 +67,11 @@ export function botAddressReach(
   { fromPairedComputer = false }: { fromPairedComputer?: boolean } = {}
 ): AddressReach {
   const name = parseBotAddress(to)
-  const bots = runtime.bots.list()
+  const bots = runtime.parts.bots.records.list()
   if (name !== null) {
     const bot = botOfAddress(bots, name)
     // Mail another computer sent here with --on: it chose this computer, and our --on names mean nothing there.
-    const paired = fromPairedComputer ? undefined : runtime.pairedBotRosters.lastRead()
+    const paired = fromPairedComputer ? undefined : runtime.parts.bots.pairedBotRosters.lastRead()
     return bot
       ? { kind: 'bot', receiving: { bot, via: 'alias', chat: null } }
       : refuse(botNotFound(name, bots, paired))
@@ -85,7 +86,7 @@ export function botAddressReach(
         ?.run_id === runId
     const run = member ? undefined : db.runs.getRun(runId)
     const coordinator = run ? currentRunCoordinatorOrcaSessionId(run) : null
-    const bot = coordinator ? botOfSession(runtime.bots, coordinator) : null
+    const bot = coordinator ? botOfSession(runtime.parts.bots.records, coordinator) : null
     const chat = coordinator && isOrcaSessionId(coordinator) ? coordinator : null
     return bot ? { kind: 'bot', receiving: { bot, via: 'address', chat } } : { kind: 'none' }
   }
@@ -117,7 +118,7 @@ export async function receivingBot(
   // A bot is only ever a chat, so a terminal agent here reaches no bot.
   const session = readSessionRecipient(to, readAgentSessionRecordStore(), null)
   const sessionId = session && 'sessionId' in session ? session.sessionId : null
-  const bot = sessionId ? botOfSession(runtime.bots, sessionId) : null
+  const bot = sessionId ? botOfSession(runtime.parts.bots.records, sessionId) : null
   return bot && sessionId ? { bot, via: 'address', chat: sessionId } : null
 }
 
@@ -187,6 +188,8 @@ export type ActingMail = {
   params?: { type?: string }
   /** Whom a paired computer's sending turn acts for, beside this sender's own. */
   carriedAskers?: readonly BotRequestAsker[]
+  /** Whom that turn is for. */
+  carriedIsFor?: readonly BotRequestAsker[]
   /** Sent by a teammate's Orca over the share of the bot it reaches: it is their ask, never the
    *  owner's, and lands in their Home. */
   teammate?: { accountId: string }
@@ -205,12 +208,20 @@ export async function readActingSender(
   if (mail.teammate && receiving) {
     // Their computer's owner is the teammate, so the owner it carries is them, never this one.
     const asker = botShareAskerOf(receiving.bot, mail.teammate.accountId)
-    const carried = mail.carriedAskers?.map((entry) => (entry.kind === 'owner' ? asker : entry))
-    const turn = { ...OWNER_TURN, askers: [asker], askedBy: [asker] }
+    const asTeammate = (entry: BotRequestAsker) => (entry.kind === 'owner' ? asker : entry)
+    const carried = mail.carriedAskers?.map(asTeammate)
+    const isFor = mail.carriedIsFor?.map(asTeammate)
+    const people = [asker]
+    const turn = {
+      ...OWNER_TURN,
+      askers: people,
+      askedBy: people,
+      isFor: { people, asked: people }
+    }
     return {
       sessionId: null,
       bot: null,
-      turn: withCarriedAskers(turn, carried),
+      turn: withCarriedAskers(turn, carried, isFor),
       conversation: null
     }
   }
@@ -218,12 +229,15 @@ export async function readActingSender(
     receiving &&
     isOwnBackgroundWake(mail, receiving, callerSessionId) &&
     // A helper with no identity: not a bot's worker, which mails as that bot.
-    (callerSessionId || (runtime.bots.enabled() && !creatorSession(db, mail.sender).dispatchId))
+    (callerSessionId ||
+      (runtime.parts.bots.records.enabled() && !creatorSession(db, mail.sender).dispatchId))
   ) {
     return null
   }
   const read = await readOwnActingSender(runtime, db, callerSessionId, mail.sender, receiving)
-  return read && { ...read, turn: withCarriedAskers(read.turn, mail.carriedAskers) }
+  return (
+    read && { ...read, turn: withCarriedAskers(read.turn, mail.carriedAskers, mail.carriedIsFor) }
+  )
 }
 
 async function readOwnActingSender(
@@ -235,7 +249,9 @@ async function readOwnActingSender(
 ): Promise<ActingSender | null> {
   const creator = creatorSession(db, sender)
   if (creator.dispatchId) {
-    const creatorBot = creator.sessionId ? botOfSession(runtime.bots, creator.sessionId) : null
+    const creatorBot = creator.sessionId
+      ? botOfSession(runtime.parts.bots.records, creator.sessionId)
+      : null
     // Its own chat (or the Run it coordinates) is ordinary mail; the bot's other chats are other agents.
     if (
       receiving &&
@@ -251,10 +267,12 @@ async function readOwnActingSender(
         return refuse(BOT_REQUEST_GROUP_WORKER_REFUSAL)
       }
       const read = await readBotTurn(runtime, db, creator.sessionId)
+      const stamp = db.dispatches.getDispatchContextById(creator.dispatchId)?.acts_for
+      const actsFor = stamp ? stampedActsFor(stamp) : read.actsFor
       return {
         sessionId: creator.sessionId,
         bot: creatorBot,
-        turn: { ...OWNER_TURN, askers: read.actsFor, askedBy: read.actsFor },
+        turn: { ...OWNER_TURN, askers: actsFor, askedBy: actsFor, reportFor: actsFor },
         conversation: read.conversation,
         triggeredBy: read.triggeredBy,
         worker: creator.dispatchId,
@@ -276,7 +294,7 @@ async function readOwnActingSender(
   if (!callerSessionId) {
     return { sessionId: null, bot: null, turn: OWNER_TURN, conversation: null, sessionless: true }
   }
-  const bot = botOfSession(runtime.bots, callerSessionId)
+  const bot = botOfSession(runtime.parts.bots.records, callerSessionId)
   const { turn, conversation, triggeredBy } = await readBotTurn(runtime, db, callerSessionId)
   // The owner's own chat is the owner's; its turn still names the request, for dedupe and its chain.
   return bot

@@ -1,7 +1,7 @@
 import type React from 'react'
 import { useEffect, useRef, useState } from 'react'
 import { CircleHelp } from 'lucide-react'
-import type { RemoteServerUpdateEntry } from '../../../../../../shared/remote-runtime/host-updates/remote-server-update-coordinator'
+import type { RemoteServerUpdateEntry } from '#shared/remote-runtime/host-updates/remote-server-update-coordinator'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { useTranslate } from '@/i18n/use-translate'
@@ -12,7 +12,7 @@ import {
   isOldOrcadManualUpdate
 } from './RemoteServerUpdateStatus'
 
-const MANUAL_UPDATE_STEPS_URL =
+export const MANUAL_UPDATE_STEPS_URL =
   'https://orca.dev/docs/remote-servers#install-only-the-server-on-linux'
 // Lets the pointer cross the gap from the icon into the help without closing it.
 const HOVER_CLOSE_DELAY_MS = 150

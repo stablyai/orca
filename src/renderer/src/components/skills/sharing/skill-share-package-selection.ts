@@ -1,6 +1,6 @@
-import type { ManagedSkillInstall } from '../../../../../shared/skills/installation/skill-install-contract'
+import type { ManagedSkillInstall } from '#shared/skills/installation/skill-install-contract'
 import { parseWslUncPath } from '#shared/file-access/wsl-paths'
-import type { DiscoveredSkill } from '../../../../../shared/skills/discovery/skills'
+import type { DiscoveredSkill } from '#shared/skills/discovery/skills'
 
 function skillScope(skill: DiscoveredSkill): ManagedSkillInstall['scope'] | null {
   return skill.sourceKind === 'home' ? 'global' : skill.sourceKind === 'repo' ? 'workspace' : null

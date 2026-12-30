@@ -17,10 +17,10 @@ import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-
 import type { WithAnnotatedHostScope } from '../hosts/omitted-host-scope-selectors'
 
 /** A paired host enriches `--since`; it must never hold the local listing open. */
-export const WORKTREE_PS_PAIRED_READ_TIMEOUT_MS = 500
+const WORKTREE_PS_PAIRED_READ_TIMEOUT_MS = 500
 
 /** How long a reader that already has its answer still waits for the other servers. */
-export const PAIRED_ROWS_SETTLE_MS = 15_000
+const PAIRED_ROWS_SETTLE_MS = 15_000
 
 type PsParams = { limit?: number; includeAgentWait?: true }
 
@@ -31,7 +31,7 @@ type WorktreePsClient = {
   ): Promise<RuntimeRpcSuccess<WithAnnotatedHostScope<RuntimeWorktreePsResult>>>
 }
 
-export type PairedWorktreePsClient = {
+type PairedWorktreePsClient = {
   call(
     method: 'worktree.ps',
     params: PsParams,
@@ -45,7 +45,7 @@ export type NamedPairedRows = {
   unreadHostIds: ExecutionHostId[]
 }
 
-export type ServerRowsDependencies = {
+type ServerRowsDependencies = {
   findEnvironmentId: (environmentId: string) => Promise<string | null>
   createClient: (environmentId: string) => PairedWorktreePsClient
 }

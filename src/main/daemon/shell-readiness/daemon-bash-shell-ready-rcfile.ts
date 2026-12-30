@@ -72,12 +72,15 @@ __orca_osc133_precmd() {
     unset __orca_restore_ready_ps1
   fi
   __orca_osc133_cwd_report
-  if [[ -n "\${__orca_in_command:-}" ]]; then
-    printf "\\033]133;D;%s\\007" "$exit_code"
-    unset __orca_in_command
-  fi
+  __orca_osc133_command_end "$exit_code"
   printf "\\033]133;A\\007"
   return "$exit_code"
+}
+__orca_osc133_command_end() {
+  if [[ -n "\${__orca_in_command:-}" ]]; then
+    printf "\\033]133;D;%s\\007" "$1"
+    unset __orca_in_command
+  fi
 }
 __orca_osc133_preexec() {
   if [[ -n "\${__orca_prompt_status_capture_command:-}" && "$BASH_COMMAND" == "$__orca_prompt_status_capture_command" ]]; then
@@ -123,6 +126,9 @@ __orca_osc133_preexec() {
   [[ -z "\${__orca_in_command:-}" ]] || return 0
   # functrace subshells (e.g. PS0 $(...)) inherit this trap but cannot set __orca_in_command here.
   (( BASH_SUBSHELL == 0 )) || return 0
+  __orca_osc133_command_start
+}
+__orca_osc133_command_start() {
   printf "\\033]133;C\\007"
   __orca_in_command=1
 }
@@ -132,6 +138,9 @@ __orca_osc133_epilogue() {
   __orca_adopt_outer_debug_trap
   unset __orca_in_prompt_command
   trap '__orca_osc133_preexec "$_"' DEBUG
+  __orca_osc133_ready
+}
+__orca_osc133_ready() {
   # Readline renders PS1 after entering raw mode; prompt hooks still run in cooked mode.
   if [[ -n "$__orca_ready_marker" ]]; then
     # Attached ble.sh (0.3+) discards Bash's own prompt output and owns the TTY, so print directly.
@@ -148,6 +157,14 @@ __orca_osc133_epilogue() {
     fi
   fi
 }
+unset __orca_want_markers
+# Manual ble-attach saved PROMPT_COMMAND and drew the first prompt before this wrapper ran.
+# Finish at POSTEXEC, before ble.sh re-enables prompt input modes that would trigger recovery.
+if [[ -n "\${_ble_attached-}" ]] && declare -F blehook >/dev/null &&
+  blehook PREEXEC+=__orca_osc133_command_start POSTEXEC+='__orca_osc133_command_end "$?"' PRECMD+=__orca_osc133_precmd; then
+  __orca_osc133_precmd
+  __orca_osc133_ready
+else
 ${BASH_PROMPT_COMMAND_COMPOSITION_BLOCK}
 __orca_prepend_prompt_command "__orca_osc133_precmd"
 __orca_append_prompt_command '__orca_in_debug_capture=1; __orca_prompt_had_functrace=""; if [[ -o functrace ]]; then __orca_prompt_had_functrace=1; set +T; fi; __orca_outer_debug_trap_spec="$(trap -p DEBUG)"; [[ -z "$__orca_prompt_had_functrace" ]] || set -T; unset __orca_prompt_had_functrace __orca_in_debug_capture'
@@ -166,9 +183,9 @@ unset __orca_debug_trap_spec __orca_debug_trap_command __orca_had_functrace
 unset -f __orca_normalize_prompt_command_part __orca_normalize_prompt_command __orca_prepend_prompt_command __orca_append_prompt_command
 unset __orca_prompt_command_normalized
 # Arm DEBUG after setup so rcfile commands cannot emit a fake lifecycle before the first prompt.
-unset __orca_want_markers
 __orca_initial_prompt=1
 trap '__orca_osc133_preexec "$_"' DEBUG
+fi
 unset __orca_initializing_wrapper
 else
 unset __orca_want_markers

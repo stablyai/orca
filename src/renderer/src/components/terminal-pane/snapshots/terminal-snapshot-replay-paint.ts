@@ -3,12 +3,12 @@ import { readProposedPaneFitDimensions } from '@/lib/pane-manager/terminal-fit/p
 import {
   ABORT_TRUNCATED_CONTROL_STRING,
   buildSnapshotReplayPrologue
-} from '../../../../../shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
+} from '#shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
 import {
   splitAtAlternateScreenEntry,
   dropLeadingAlternateScreenEntry
-} from '../../../../../shared/terminal/protocol/escape/terminal-alternate-screen-split'
-import { CURSOR_SHOW_SEQUENCE } from '../../../../../shared/terminal/protocol/escape/terminal-cursor-restore'
+} from '#shared/terminal/protocol/escape/terminal-alternate-screen-split'
+import { CURSOR_SHOW_SEQUENCE } from '#shared/terminal/protocol/escape/terminal-cursor-restore'
 
 /** Shared snapshot paint ordering keeps reattach/hidden restore dimension and buffer-switch rules aligned. */
 

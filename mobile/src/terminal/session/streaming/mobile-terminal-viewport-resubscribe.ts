@@ -315,7 +315,7 @@ export function runTerminalViewportFitPass(args: TerminalViewportFitPassArgs): v
             return
           }
         } catch {
-          // Fall through to legacy resubscribe.
+          // Fall through to resubscribe.
         }
       }
       if (!isRetryCurrent()) {

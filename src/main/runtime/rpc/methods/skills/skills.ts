@@ -43,6 +43,7 @@ import {
   SkillsGetInstallProgressParams
 } from '../../../../../shared/rpc-contract/skills/skills-params'
 import { unavailableWhileWslDistroStopped } from '../../../../skills/discovery/skill-discovery-stopped-wsl-roots'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 // A caller naming only the workspace gets its folder from the host, which refuses SSH workspaces like desktop.
 async function withWorkspaceCwd(
@@ -98,7 +99,7 @@ export const SKILL_METHODS = [
             runtime.parts.catalog,
             { refuseStoppedWslDistro: true }
           ),
-          runtime.botLinkedSkillsFolderOfHome(params.worktreeId)
+          runtime.parts.bots.botLinkedSkillsFolderOfHome(params.worktreeId)
         )
         return discoverSkillsOnTarget(resolvedTarget, runtime.parts.catalog.listRepos(), {
           providerRootOverrides: await runtime.resolveSkillDiscoveryProviderRoots(resolvedTarget),
@@ -264,7 +265,8 @@ export const SKILL_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
     params: SkillUploadChunkRequestSchema,
-    handler: (params, { runtime }) => runtime.appendSkillUploadChunk(params)
+    handler: (params, { runtime }): Promise<RpcResultByMethod['skills.uploadChunk']> =>
+      runtime.appendSkillUploadChunk(params)
   }),
   defineMethod({
     name: 'skills.commitUpload',

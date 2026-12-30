@@ -1,10 +1,10 @@
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import type { RuntimeTerminalWait } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
-import type { OrcaRuntimeService } from '../../orca-runtime'
 import type { PaneAgentsPart } from '../../agent-session/status/pane-agents-part'
 import type { TerminalInputPart } from '../input/terminal-input-part'
 import type { TerminalOutputPart } from '../output/terminal-output-part'
 import type { TerminalQueriesPart } from '../query/terminal-queries-part'
+import type { TerminalRecordsPart } from '../records/terminal-records-part'
 import { hasAntigravityAnnouncementBanner } from './antigravity-readiness-screen'
 
 export const MAX_ANNOUNCEMENT_DISMISS_ATTEMPTS = 5
@@ -12,14 +12,13 @@ export const ANNOUNCEMENT_DISMISS_KEY = '\x1b'
 const POST_ESC_OUTPUT_WAIT_MS = 750
 const POST_ESC_REPAINT_SETTLE_MS = 150
 
-export type LaunchTuiIdleRuntime = Partial<
-  Pick<OrcaRuntimeService, 'getTerminalPtyIdForHandle'>
-> & {
+export type LaunchTuiIdleRuntime = {
   parts: {
     agents: Pick<PaneAgentsPart, 'readLaunchedAgentForeground'>
     input: Pick<TerminalInputPart, 'waitForTerminal' | 'sendTerminal'>
     output: Pick<TerminalOutputPart, 'subscribeToTerminalData'>
     queries: Pick<TerminalQueriesPart, 'readTerminal'>
+    records: Pick<TerminalRecordsPart, 'getTerminalPtyIdForHandle'>
   }
 }
 
@@ -50,7 +49,7 @@ export async function waitForLaunchTuiIdle(
   return dismissAntigravityAnnouncementBanners({
     runtime,
     handle,
-    ptyId: runtime.getTerminalPtyIdForHandle?.(handle) ?? null,
+    ptyId: runtime.parts.records.getTerminalPtyIdForHandle(handle),
     initialResult: result,
     deadline,
     signal,

@@ -45,7 +45,7 @@ export class CodexNoticeTracker {
   private pending = false
   private readonly scanner = createTerminalEscapeScanner({
     onCsi: (_marker, _params, final) => {
-      if ((final === 'H' || final === 'f') && this.tail && !this.tail.endsWith(' ')) {
+      if (this.tail && (final === 'H' || final === 'f') && !this.tail.endsWith(' ')) {
         this.tail += ' '
       }
     },

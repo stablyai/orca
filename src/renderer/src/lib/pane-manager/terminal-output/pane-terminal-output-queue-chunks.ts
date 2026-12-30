@@ -1,5 +1,5 @@
-import { flattenRetainedSlice } from '../../../../../shared/text/flatten-retained-slice'
-import { resolveSynchronizedOutputSafeSplit } from '../../../../../shared/terminal/protocol/escape/terminal-synchronized-output-scan'
+import { flattenRetainedSlice } from '#shared/text/flatten-retained-slice'
+import { resolveSynchronizedOutputSafeSplit } from '#shared/terminal/protocol/escape/terminal-synchronized-output-scan'
 import type {
   QueueEntry,
   QueuedWrite,

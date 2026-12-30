@@ -38,7 +38,7 @@ export type SidebarFeedRows = {
 export function renderSidebarFeedRows(
   planned: Pick<
     SidebarFeedPlan,
-    'plan' | 'orderedHostOptions' | 'hostScoped' | 'projectWindowScope'
+    'plan' | 'workspaceHostOrder' | 'orderedHostOptions' | 'hostScoped' | 'projectWindowScope'
   >,
   view: Pick<
     SidebarFeedView,
@@ -64,6 +64,7 @@ export function renderSidebarFeedRows(
   const sectioned = addHostSectionRows({
     rows,
     hostOptions: planned.orderedHostOptions,
+    workspaceHostOrder: planned.workspaceHostOrder,
     workspaceHostScope: view.workspaceHostScope,
     visibleWorkspaceHostIds: view.visibleWorkspaceHostIds,
     defaultHostId: view.defaultHostId,
@@ -72,6 +73,7 @@ export function renderSidebarFeedRows(
     forceCollapseHosts,
     preferProjectGrouping: true,
     getProjectGroupHostIds: planned.plan.getProjectGroupHostIds,
+    hostIdOf: planned.plan.occurrencePlan.hostIdOf,
     getProjectIconRepo: planned.plan.getProjectIconRepo
   })
   const sectionRows = planned.hostScoped

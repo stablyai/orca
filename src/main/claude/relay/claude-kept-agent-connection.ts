@@ -127,7 +127,7 @@ export function claudeChatConnectionOpener(
     // A kept agent is reattached whatever this launch's grants: it carries the ones it started with.
     (await openKeptClaudeAgentConnection(chatKey, launch, handlers, appBound)) ??
     (open ?? (await import('../claude-stream-json-connection')).openClaudeStreamJsonConnection)(
-      appBound ? launch : { ...launch, relayChatKey: chatKey },
+      appBound ? { ...launch, directChat: true } : { ...launch, relayChatKey: chatKey },
       handlers
     )
 }

@@ -103,8 +103,8 @@ import {
   type MigrationCellRegistration,
   RelayMigrationCellRegistrar
 } from '../cell/admission/cell-admission-migration-registration.js'
+import type { CellAdmissionMembership } from '../cell/admission/cell-admission-membership.js'
 import {
-  type CellAdmissionMembership,
   type CellAdmissionSelectorInspection,
   type CellAdmissionState,
   RelayCellAdmissionSelector
@@ -151,7 +151,7 @@ import {
 import { claimDeadManTripSlot } from '../cell/reservations/cell-dead-man-trip-slot.js'
 import { CellReserveModes } from '../cell/reservations/cell-reserve-modes.js'
 import type { DeadCellVerdict } from '../cell/seats/cell-poll-reachability.js'
-import type { SeatFeedCell } from '../cell/seats/shadow-seat-directory.js'
+import type { SeatFeedCell } from '../cell/seats/shadow-seat-poller.js'
 import type { RelayCellConfig } from '../config.js'
 import type {
   ControlRenewalOutcome,

@@ -71,7 +71,7 @@ export class ExternalConversationSeam {
   /** Built by the first watcher, so an unwatched seam subscribes to nothing. */
   private events: ConversationEvents | null = null
   private readonly audiences = new WatchAudiences(
-    () => this.deps.promptsAudience?.() === true,
+    () => this.deps.promptsAudience(),
     (key) => findLink(this.deps.store, key)?.link.account
   )
   private readonly releaseRemovals: () => void
@@ -86,13 +86,11 @@ export class ExternalConversationSeam {
         if (linkedTo === worktreeId && !findLink(this.deps.store, key)) {
           this.linked.delete(id)
           this.chain.cancel(id, 'agent_not_reachable')
-          this.deps.onUnlinked?.(unlinkedOf(key))
+          this.deps.onUnlinked(unlinkedOf(key))
         }
       }
     })
-    if (deps.unwatchedChatHost) {
-      followUnwatchedSeam(deps, this.chatDeliveries, deps.unwatchedChatHost, this.abort.signal)
-    }
+    followUnwatchedSeam(deps, this.chatDeliveries, deps.unwatchedChatHost, this.abort.signal)
   }
 
   dispose(reason: 'connectors_disabled'): void {
@@ -166,7 +164,7 @@ export class ExternalConversationSeam {
     return Boolean(
       linked &&
       (conversationOwnsTurn(linked.link, this.turnFacts(chats)) ||
-        this.deps.slackMirror?.()?.turnPosted(sessionId))
+        this.deps.slackMirror()?.turnPosted(sessionId))
     )
   }
 
@@ -290,16 +288,16 @@ export class ExternalConversationSeam {
   linkChat(key: ConversationKey, chat: LinkableChat, text?: string, asker?: ConnectorAsker): void {
     const fresh = findLink(this.deps.store, key) === null
     const dropped = unlinkedByRelink(this.deps.store, key, chat)
-    const written = writeChatLink(this.deps.store, key, chat, text)
-    dropped.forEach((d) => this.deps.onUnlinked?.(d))
-    const linked = (asker && this.deps.slackMirror?.()?.opened(written, asker, fresh)) || written
+    const written = writeChatLink(this.deps.store, key, chat, text, asker?.appName)
+    dropped.forEach((d) => this.deps.onUnlinked(d))
+    const linked = (asker && this.deps.slackMirror()?.opened(written, asker, fresh)) || written
     const kept = !linked ? findLink(this.deps.store, key) : null
     if (linked) {
-      this.events?.linked(linked, this.deps.actsForOf?.(chat.sessionId))
-      this.deps.onLinked?.()
+      this.events?.linked(linked, this.deps.actsForOf(chat.sessionId))
+      this.deps.onLinked()
     } else if (kept) {
       // One an automation began, or an older Orca, may learn only now that it is in a Teams channel.
-      const known = (asker && this.deps.slackMirror?.()?.opened(kept, asker, false)) || kept
+      const known = (asker && this.deps.slackMirror()?.opened(kept, asker, false)) || kept
       this.events?.delivered(known.link)
     }
     const place = asker?.place ?? slackChannelPlaceOf(key, chat.slackPlace)
@@ -311,15 +309,15 @@ export class ExternalConversationSeam {
   /** Which side began the chat's latest turn, as its host admitted the message. */
   messageAdmitted(message: AdmittedMessage): void {
     if (recordAdmittedTurn(this.deps, message, this.abort.signal)) {
-      this.deps.slackMirror?.()?.admitted(message)
+      this.deps.slackMirror()?.admitted(message)
     }
   }
 
   private unlinked(dropped: LinkedConversation): void {
     this.linked.delete(conversationId(dropped.link))
     this.events?.unlinked(dropped)
-    this.deps.onUnlinked?.(unlinkedOf(dropped.link, dropped.link.bot))
-    this.deps.onLinked?.()
+    this.deps.onUnlinked(unlinkedOf(dropped.link, dropped.link.bot))
+    this.deps.onLinked()
   }
 
   private async deliverToChat(
@@ -346,7 +344,7 @@ export class ExternalConversationSeam {
       payload
     )
     if (message.reply) {
-      this.deps.replyAdmitted?.(chat.sessionId)
+      this.deps.replyAdmitted(chat.sessionId)
     }
     if (delivered.outcome !== 'refused') {
       const loc = { worktreeId: chat.worktreeId, sshHostId: null }

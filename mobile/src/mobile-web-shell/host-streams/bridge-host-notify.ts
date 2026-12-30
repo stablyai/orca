@@ -120,7 +120,7 @@ export function createBridgeNotifyForwarder(args: {
       if (
         !pageMayWriteStorageKey(
           message.key,
-          host.id,
+          host?.id ?? '',
           args.route(),
           held,
           options.ownsHostArea === true

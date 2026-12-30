@@ -1,4 +1,4 @@
-import { onSpeechWindowFocus } from '../speech/speech-model-warmup'
+import { resumeSyntheticTitleSpinnerTimer } from '../startup/main-window/synthetic-title-runtime'
 import { EventEmitter } from 'node:events'
 import type { BackendRuntimeCoreIpcHostParams } from '#shared/backend/backend-runtime-contract'
 import type { BackendWindowGraphLifecycleEvent } from '#shared/backend/backend-window-graph-ipc-channels'
@@ -18,7 +18,6 @@ import type {
   RendererReply,
   RendererRequest
 } from '../runtime/construction/runtime-desktop-surface'
-import type { StarNagWindows } from '../star-nag/service'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { PtyRendererDelivery } from '../runtime/terminal/pty/pty-host-bindings'
 import { requestRendererReply } from '../window/renderer-relays/renderer-reply-request'
@@ -89,9 +88,6 @@ function createWindowDirectory(
   }
   const upsertRow = (row: BackendWindowTableRow): void => {
     const existing = byKey.get(row.windowKey)
-    if (row.focused && (!existing?.row.focused || existing.row.focusRank !== row.focusRank)) {
-      onSpeechWindowFocus()
-    }
     if (
       existing &&
       existing.row.windowId === row.windowId &&
@@ -308,9 +304,7 @@ export function installBackendWindowRelays(deps: {
       }
       deps.syncLimitsWindows?.(dir.byKey.get(MAIN_WINDOW_KEY)?.window ?? null, dir.byKey.size > 0)
       syncSleepingMail()
-      if (!awaitingRestore) {
-        reminder.sync()
-      }
+      resumeSyntheticTitleSpinnerTimer()
     }
   }
 
@@ -343,9 +337,12 @@ export function installBackendWindowRelays(deps: {
     }
   }
 
-  const reminder = createStarNagWindows(dir, windowsPort)
-
   setWindowSurface({
+    isWindowVisible(key) {
+      const entry = dir.live(dir.byKey.get(key))
+      const win = entry && !entry.row.crashed && entry.window
+      return !!win && win.isVisible() && !win.isMinimized()
+    },
     hasWindow: (id) => dir.live(dir.byId.get(id)) !== null,
     hasLiveRenderer: (id) => liveRow(id) !== null,
     windowIdOfKey: (key) => {
@@ -409,8 +406,6 @@ export function installBackendWindowRelays(deps: {
   registrar.on('window:visibility', onVisibility)
 
   return {
-    starNagWindows: reminder.windows,
-    afterFirstWindow: reminder.afterFirstWindow,
     ensureRow: dir.ensureRow,
     onWindowLifecycle: dir.onLifecycle,
     onRestoreFinished(): void {
@@ -433,61 +428,6 @@ export function installBackendWindowRelays(deps: {
         dir.dispose()
         deps.syncLimitsWindows?.(null, false)
       }
-    }
-  }
-}
-
-function createStarNagWindows(
-  dir: ReturnType<typeof createWindowDirectory>,
-  windowsPort: RuntimeNotifierWindowsPort
-) {
-  let startReminder: (() => void) | undefined
-  let refreshRecorder: (() => void) | undefined
-  const primary = () => {
-    const entry = dir.byKey.get(MAIN_WINDOW_KEY)
-    return entry && !entry.row.crashed ? entry : undefined
-  }
-  const recorder = () =>
-    primary() ? undefined : dir.liveEntries().find((e) => e.row.kind !== 'main')
-  const starNagWindows: StarNagWindows = {
-    primaryId: () => primary()?.row.rendererId,
-    show: (mode) => {
-      const target = primary()
-      return !!target && dir.sendToWindow(target.window, 'star-nag:show', { mode })
-    },
-    hide: () => windowsPort.sendToAllFull('star-nag:hide'),
-    recorderId: () => recorder()?.row.rendererId,
-    watchRecorder: (stop) => {
-      let current = recorder()
-      refreshRecorder = () => {
-        const next = recorder()
-        if (current !== next) {
-          current?.notifications.send('star-nag:recorderChanged', false)
-          current = next
-          next?.notifications.send('star-nag:recorderChanged', true)
-        }
-        if (!next && ![...dir.byKey.values()].some((entry) => entry.row.kind !== 'main')) {
-          stop()
-        }
-      }
-      return () => {
-        refreshRecorder = undefined
-        current?.notifications.send('star-nag:recorderChanged', false)
-      }
-    }
-  }
-
-  return {
-    windows: starNagWindows,
-    afterFirstWindow(start: () => void) {
-      startReminder = start
-    },
-    sync() {
-      if (dir.byKey.size > 0 && startReminder) {
-        startReminder()
-        startReminder = undefined
-      }
-      refreshRecorder?.()
     }
   }
 }

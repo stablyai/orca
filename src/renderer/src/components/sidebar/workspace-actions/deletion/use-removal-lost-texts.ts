@@ -7,7 +7,7 @@ import {
   removedTwinEntityIds,
   type RemovedTwinEntityIds
 } from '@/store/repos/removed-twin-entity-ids'
-import type { WorktreePurgeTarget } from '@/store/slices/worktrees/teardown/worktree-purge-target'
+import type { WorktreePurgeTarget } from '@/store/slices/worktrees/teardown/purge/worktree-purge-target'
 import {
   collectRemovalLostTexts,
   removalLostTextLines,

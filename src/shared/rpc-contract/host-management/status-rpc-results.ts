@@ -1,7 +1,7 @@
 import type { HostMachine } from '../../execution-host/host-machine-line'
 import type { RuntimeStatus } from '../../remote-runtime/session-graph/runtime-session-contracts'
 
-/** Every field added since v1.3.51 is optional: the oldest accepted hosts answer this too. */
+/** Every field added since v1.3.51 is optional: servers we refuse as too old answer this too. */
 export type HostStatusReply = RuntimeStatus & {
   hostMachine?: HostMachine
   /** Only for a person's desktop, on a host that updates agent CLIs by itself. */

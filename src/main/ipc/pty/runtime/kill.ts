@@ -15,6 +15,7 @@ import type { PtyRuntimeControllerDeps } from './controller-deps'
 import type { PtyExits } from '../../../runtime/terminal/lifecycle/pty-exits-contract'
 import type { PtyHostPart } from '../../../runtime/terminal/lifecycle/pty-host-part'
 import { errorMessage } from '../../../../shared/errors/error-message'
+import { TERMINAL_HISTORY_NOT_WRITTEN } from '#shared/workspace/lifecycle/workspace-sleep'
 import {
   PtyExitProof,
   PtyRetirementWithoutProof,
@@ -290,6 +291,9 @@ async function stopAndWaitPty(
   } catch (err) {
     if (!isPtyAlreadyGoneError(err)) {
       console.warn(`[pty] Failed to stop PTY ${ptyId}: ${errorMessage(err)}`)
+      if (errorMessage(err).includes(TERMINAL_HISTORY_NOT_WRITTEN)) {
+        throw err
+      }
       return false
     }
   }

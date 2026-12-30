@@ -2,13 +2,13 @@ import { randomUUID } from 'node:crypto'
 import type {
   ForceDeleteWorktreeBranchResult,
   RemoveWorktreeResult
-} from '../../../shared/worktree/create-types'
-import type { GitPushTarget, GitWorktreeInfo } from '../../../shared/worktree/types'
+} from '#shared/worktree/create-types'
+import type { GitPushTarget, GitWorktreeInfo } from '#shared/worktree/types'
 import {
   canOfferPreservedBranchCleanup,
   preservedBranchCleanupScopeKey
-} from '../../../shared/git/branches/preserved-branch-cleanup'
-import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
+} from '#shared/git/branches/preserved-branch-cleanup'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
 import type { PreservedBranchCleanupTarget } from './runtime-preserved-branch-force-delete'
 
@@ -131,15 +131,15 @@ export class RuntimePreservedBranchCleanup {
       throw new Error('runtime_unavailable')
     }
     const { forceDeletePreservedBranch } = await import('./runtime-preserved-branch-force-delete')
-    return forceDeletePreservedBranch(
-      this.targets,
+    return forceDeletePreservedBranch({
+      targets: this.targets,
       store,
       worktreeSelector,
       branchName,
       expectedHead,
       hostId,
-      (worktreeId, targetHostId) => this.delete(worktreeId, targetHostId),
+      deleteTarget: (worktreeId, targetHostId) => this.delete(worktreeId, targetHostId),
       cleanupId
-    )
+    })
   }
 }

@@ -1,4 +1,5 @@
 import { translate } from '@/i18n/i18n'
+import { workspaceMemberReason } from '@/lib/workspace/ownership/bot-member-limit'
 import { findFirstIndexedWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
 import { selectWorktreeHostConnectionPhase } from '@/lib/workspace/ownership/worktree-host-connection-phase'
 import { getClientCreationActionPolicy } from '@/lib/workspace/creation/surface-policy/client-creation-action-policy'
@@ -11,9 +12,9 @@ import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-reco
 import { readAppRuntimeStatuses } from '@/store/slices/runtime-status/views/app-runtime-status-binding'
 import { resolveActiveEditorReloadFileId } from './editor-reload-quick-action'
 import type { AppState } from '@/store/types'
-import type { LocalFileUrl } from '../../../../shared/file-links/html-file-url'
-import type { Worktree } from '../../../../shared/worktree/types'
-import type { SshConnectionStatus } from '../../../../shared/remote-runtime/ssh/ssh-types'
+import type { LocalFileUrl } from '#shared/file-links/html-file-url'
+import type { Worktree } from '#shared/worktree/types'
+import type { SshConnectionStatus } from '#shared/remote-runtime/ssh/ssh-types'
 import type { NativeChatSplitDirection } from '@/components/native-chat/pane/routing/native-chat-pane-shortcut'
 import type { TabSplitDirection } from '@/store/slices/tabs/tabs-slice-contract'
 
@@ -42,6 +43,7 @@ export type CmdJQuickActionContext = {
   sshStatus: SshConnectionStatus | null
   runtimeMode: 'local-desktop' | 'paired-web'
   managedBrowserCreationEnabled?: boolean
+  readOnlyWorkspace?: boolean
   activeGroupId: string | null
   openNewBrowserTab: (groupId: string, splitDirection?: TabSplitDirection) => Promise<void>
   openBrowserUrl: (groupId: string, target: string | LocalFileUrl) => Promise<void>
@@ -99,11 +101,14 @@ export function captureCmdJActiveGroupSnapshot(
 export function getWorkspaceScopedActionAvailability(
   ctx: Pick<
     CmdJQuickActionContext,
-    'activeGroupId' | 'activeWorktreeId' | 'isLoading' | 'sshStatus'
+    'activeGroupId' | 'activeWorktreeId' | 'isLoading' | 'readOnlyWorkspace' | 'sshStatus'
   >
 ): CmdJQuickActionAvailability {
   if (!ctx.activeWorktreeId) {
     return { available: false, reason: 'no-active-workspace' }
+  }
+  if (ctx.readOnlyWorkspace) {
+    return { available: false, reason: 'client-action-unsupported' }
   }
   if (ctx.isLoading) {
     return { available: false, reason: 'loading' }
@@ -193,6 +198,7 @@ export function buildCmdJQuickActionContext(args: {
       .publishedStatus,
     runtimeMode,
     managedBrowserCreationEnabled,
+    readOnlyWorkspace: workspaceMemberReason(args.state, activeWorktreeId) !== null,
     activeGroupId,
     openNewBrowserTab: args.openNewBrowserTab,
     openBrowserUrl: args.openBrowserUrl,

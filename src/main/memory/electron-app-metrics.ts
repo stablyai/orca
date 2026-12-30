@@ -1,8 +1,4 @@
-import type {
-  AppEnvironment,
-  AppProcessMetric,
-  DesktopMetrics
-} from '../../shared/app-lifecycle/app-environment'
+import type { AppEnvironment, AppProcessMetric } from '../../shared/app-lifecycle/app-environment'
 import type { AppMemory, UsageValues } from '../../shared/diagnostics/process-stats-types'
 import { getLocalDaemonPid } from './local-daemon-pid'
 import type { ProcIndex } from './process-index'
@@ -101,38 +97,11 @@ const EMPTY_PIDS: ReadonlySet<number> = new Set()
 
 export function readElectronAppMetrics(
   env: Pick<AppEnvironment, 'getAppMetrics' | 'getBrowserRendererPids'>,
-  processIndex: ProcIndex,
-  desktop?: DesktopMetrics,
-  daemonPid = getLocalDaemonPid()
-): ElectronAppBuckets & { claimed: Set<number> } {
-  const mainPid = desktop?.mainPid ?? process.pid
-  const metrics = desktop?.metrics ?? env.getAppMetrics()
-  // Orca started from one of its own terminals is already counted as the app.
-  const claimed = new Set([mainPid])
-  if (desktop) {
-    for (const metric of metrics) {
-      claimed.add(metric.pid)
-    }
-    // Development backends can run outside Electron's utility process list.
-    if (!claimed.has(process.pid)) {
-      metrics.push({
-        pid: process.pid,
-        type: 'Utility',
-        cpu: { percentCPUUsage: processIndex.byPid.get(process.pid)?.cpu }
-      })
-      claimed.add(process.pid)
-    }
-    if (daemonPid !== null) {
-      claimed.add(daemonPid)
-    }
-  }
-  const browserPids = desktop
-    ? new Set(desktop.browserPids)
-    : metrics.length > 0
-      ? (env.getBrowserRendererPids?.() ?? EMPTY_PIDS)
-      : EMPTY_PIDS
-  return {
-    ...bucketElectronMetrics(metrics, processIndex, browserPids, daemonPid, mainPid),
-    claimed
-  }
+  processIndex: ProcIndex
+): ElectronAppBuckets {
+  const metrics = env.getAppMetrics()
+  // Skip WebContents enumeration on Node hosts (orcad) where getAppMetrics() is empty.
+  const browserPids =
+    metrics.length > 0 ? (env.getBrowserRendererPids?.() ?? EMPTY_PIDS) : EMPTY_PIDS
+  return bucketElectronMetrics(metrics, processIndex, browserPids)
 }

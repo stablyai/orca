@@ -6,7 +6,7 @@
 import {
   formatOrchestrationCheckText,
   prepareOrchestrationCheckOutput,
-  type OrchestrationCheckOutput
+  type OrchestrationCheckResult
 } from '../../../../shared/orchestration/mailbox/orchestration-check-output'
 import type { RpcResponse } from '../../../runtime/rpc/core'
 import { stringFlag } from './legacy-relay-cli-args'
@@ -67,11 +67,13 @@ export function formatLegacyRelayCliResult(
   })
   if (call.method === 'orchestration.check') {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: orchestration.check's handler returns this output shape on success.
-    const check = response.result as OrchestrationCheckOutput
+    const check = response.result as OrchestrationCheckResult
     const prepared = prepareOrchestrationCheckOutput(check, caller.handle, flags.has('format'))
-    return json
-      ? finish(`${JSON.stringify({ ...response, result: prepared }, null, 2)}\n`)
-      : finish(`${formatOrchestrationCheckText(prepared, caller.handle)}\n`)
+    if (json) {
+      return finish(`${JSON.stringify({ ...response, result: prepared }, null, 2)}\n`)
+    }
+    const next = prepared.next ? `\nNext: ${prepared.next}` : ''
+    return finish(`${formatOrchestrationCheckText(prepared, caller.handle)}${next}\n`)
   }
   if (json) {
     return finish(`${JSON.stringify(response, null, 2)}\n`)

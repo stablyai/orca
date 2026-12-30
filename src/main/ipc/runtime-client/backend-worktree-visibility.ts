@@ -23,7 +23,8 @@ import type { BackendRuntimeControlClient } from './backend-runtime-forwarding'
 export function windowTableRowOf(
   entry: AppWindowEntry | null,
   isLoading?: (windowId: number) => boolean,
-  options?: { readonly focused?: boolean }
+  shown?: boolean,
+  focused = false
 ): BackendWindowTableRow | undefined {
   if (!entry || !isFullAppWindowKind(entry.kind)) {
     return undefined
@@ -38,16 +39,15 @@ export function windowTableRowOf(
     windowId,
     crashed: isAppWindowRendererCrashed(entry),
     focusRank: appWindowFocusRank(entry),
-    focused:
-      !destroyed &&
-      (options?.focused === true ||
-        (typeof entry.window.isFocused === 'function' ? entry.window.isFocused() : false)),
-    visible:
-      !destroyed &&
-      (typeof entry.window.isVisible === 'function' ? entry.window.isVisible() : false),
+    // A minimized window is not visible; both are sent because hide and minimize are different events.
+    visible: shown && !destroyed && isMainWindowVisible(entry.window),
     minimized:
       !destroyed &&
       (typeof entry.window.isMinimized === 'function' ? entry.window.isMinimized() : false),
+    focused:
+      !destroyed &&
+      (focused ||
+        (typeof entry.window.isFocused === 'function' ? entry.window.isFocused() : false)),
     loading: isLoading?.(windowId) ?? false
   }
 }
@@ -91,7 +91,7 @@ function serializeVisibilityState(state: BackendWindowVisibilityState): string {
   const rows = state.windows
     .map(
       (r) =>
-        `${r.windowKey}\0${r.kind}\0${r.rendererId}\0${r.windowId}\0${+r.crashed}\0${+r.focused}\0${r.focusRank}\0${+(r.visible ?? false)}\0${+(r.minimized ?? false)}\0${+r.loading}`
+        `${r.windowKey}\0${r.kind}\0${r.rendererId}\0${r.windowId}\0${+r.crashed}\0${+r.focused}\0${r.focusRank}\0${Number(r.visible)}\0${+(r.minimized ?? false)}\0${+r.loading}`
     )
     .join('|')
   const labels = [
@@ -121,10 +121,9 @@ export function installBackendWorktreeVisibility(
       return
     }
     const allFull = fullAppWindows()
-    const liveWindows = allFull.filter((e) => !isAppWindowRendererCrashed(e))
     const rows = allFull
       .map((entry) =>
-        windowTableRowOf(entry, isLoading, { focused: entry.window === focusedWindow })
+        windowTableRowOf(entry, isLoading, shown.has(entry.window), entry.window === focusedWindow)
       )
       .filter((row): row is BackendWindowTableRow => row !== undefined)
       .sort((a, b) => a.windowKey.localeCompare(b.windowKey))
@@ -133,8 +132,8 @@ export function installBackendWorktreeVisibility(
       battery = powerMonitor.isOnBatteryPower()
     } catch {}
     const state: BackendWindowVisibilityState = {
-      live: liveWindows.length > 0,
-      visible: liveWindows.some(({ window }) => shown.has(window) && isMainWindowVisible(window)),
+      live: rows.some((row) => !row.crashed),
+      visible: rows.some((row) => !row.crashed && row.visible),
       focused: focusedWindow !== null || rows.some((row) => row.focused),
       battery,
       ...(reconnected ? { reconnected: true } : {}),
@@ -161,6 +160,7 @@ export function installBackendWorktreeVisibility(
       return
     }
     const seq = ++publishSeq
+    const { signal } = connection
     lastSerialized = serialized
     void backend
       .callRuntimeControl(
@@ -171,11 +171,14 @@ export function installBackendWorktreeVisibility(
           args: [state]
         },
         undefined,
-        { windowVisibility: true, waitSignal: connection.signal }
+        { windowVisibility: true, waitSignal: signal }
       )
       .catch(() => {
         if (publishSeq === seq) {
           lastSerialized = null
+        } else if (reconnected && !signal.aborted) {
+          // A newer state took its place in the queue: say again that this is a new core.
+          publish(null, true)
         }
       })
   }

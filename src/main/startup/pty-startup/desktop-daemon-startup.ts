@@ -31,8 +31,11 @@ export function startDesktopDaemonProvider(
 ): Promise<void> {
   return initDaemonPtyProvider(options.signal, {
     ...policy,
+    // Desktop and serve share one per-machine restore budget.
     spawnAdmission: resolveTerminalSpawnAdmissionMode(),
     manualRestart: options.manualRestart,
+    onDemand: options.lazy,
+    restartOwner: options.restartOwner,
     shouldInstall: options.shouldInstall,
     shouldKillOnAbort: options.shouldKillOnAbort,
     onCommitted: options.lazy ? options.onCommitted : undefined,

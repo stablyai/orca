@@ -24,15 +24,25 @@ export type PostToOwnerInput = {
 }
 
 type LazyHost<THost> = { startIfConfigured(): Promise<THost | null> } | null | undefined
+/** `opens`: also a chat of two that is not there yet. */
+type PluginOwnerPlaceHost = {
+  ownerPlace(botId: string, opens?: boolean): Promise<OwnerPlaceTarget | null>
+}
 type OwnerPlaceHost = { ownerPlace(botId: string): Promise<OwnerPlaceTarget | null> }
 
 /** The apps on this host that can name the owner's own conversation. */
 export type OwnerPlaceRuntime = ReplyDrainers & {
-  larkHost?: (OwnerPlaceHost & { repliesFilled(): void }) | null
-  larkHostLifecycle?: LazyHost<OwnerPlaceHost>
-  telegramHost?: (OwnerPlaceHost & { repliesFilled(): void }) | null
-  telegramHostLifecycle?: LazyHost<OwnerPlaceHost>
-  imessageHost?: (OwnerPlaceHost & { repliesFilled(): void }) | null
+  parts: {
+    bots: {
+      larkHost?: (OwnerPlaceHost & { repliesFilled(): void }) | null
+      larkHostLifecycle?: LazyHost<OwnerPlaceHost>
+      telegramHost?: (OwnerPlaceHost & { repliesFilled(): void }) | null
+      telegramHostLifecycle?: LazyHost<OwnerPlaceHost>
+      imessageHost?: (OwnerPlaceHost & { repliesFilled(): void }) | null
+      /** Chat apps of plugins. */
+      chatAppHostLifecycle?: (PluginOwnerPlaceHost & { repliesFilled(): void }) | null
+    }
+  }
 }
 
 export type PostToOwnerRuntime = OwnerPlaceRuntime & ChatHostRuntime
@@ -58,11 +68,14 @@ export async function ownerPostTarget(
   runtime: OwnerPlaceRuntime,
   botId: string
 ): Promise<OwnerPlaceTarget | null> {
+  const { bots } = runtime.parts
   const places = (
     await Promise.all([
-      hostOwnerPlace(runtime.larkHost, runtime.larkHostLifecycle, botId),
-      hostOwnerPlace(runtime.telegramHost, runtime.telegramHostLifecycle, botId),
-      runtime.imessageHost ? runtime.imessageHost.ownerPlace(botId) : null
+      hostOwnerPlace(bots.larkHost, bots.larkHostLifecycle, botId),
+      hostOwnerPlace(bots.telegramHost, bots.telegramHostLifecycle, botId),
+      bots.imessageHost ? bots.imessageHost.ownerPlace(botId) : null,
+      // A plugin in trouble holds back no post to another app.
+      bots.chatAppHostLifecycle?.ownerPlace(botId).catch(() => null) ?? null
     ])
   ).filter((target): target is OwnerPlaceTarget => target !== null)
   return places.length === 0
@@ -75,7 +88,12 @@ export async function postToOwner(
   runtime: PostToOwnerRuntime,
   input: PostToOwnerInput
 ): Promise<PostToOwnerResult> {
-  const target = await ownerPostTarget(runtime, input.botId)
+  const target =
+    (await ownerPostTarget(runtime, input.botId)) ??
+    (await runtime.parts.bots.chatAppHostLifecycle
+      ?.ownerPlace(input.botId, true)
+      .catch(() => null)) ??
+    null
   if (!target) {
     return {
       ok: false,

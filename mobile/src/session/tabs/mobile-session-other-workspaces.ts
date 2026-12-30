@@ -54,6 +54,7 @@ export function otherWorkspaceRows(
     if (
       row.worktreeId === currentWorktreeId ||
       row.isArchived ||
+      row.idleCompanion ||
       row.hostId?.startsWith('runtime:')
     ) {
       continue

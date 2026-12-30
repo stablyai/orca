@@ -138,6 +138,9 @@ export function scopeHostSectionCollapse(args: {
       sectionCollapsed = args.collapsedGroups.has(collapseKey)
       return [{ ...row, collapseKey }]
     }
+    if (row.type === 'imported-worktrees-card' && row.placement === 'all-projects') {
+      return [row]
+    }
     return sectionCollapsed || collapsedGroupDepth !== null ? [] : [row]
   })
 }

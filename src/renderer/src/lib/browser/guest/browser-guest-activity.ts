@@ -1,4 +1,4 @@
-import type { BrowserGuestDiscardProtectionChange } from '../../../../../shared/browser/guest-lifecycle/browser-guest-discard-protection'
+import type { BrowserGuestDiscardProtectionChange } from '#shared/browser/guest-lifecycle/browser-guest-discard-protection'
 
 export type BrowserGuestActivity = {
   webview: Electron.WebviewTag
@@ -70,6 +70,10 @@ export function setBrowserGuestVisible(
   entry.visible = visible
   entry.documentToolsActive = documentToolsActive
   entry.visibilityGeneration = ++visibilityGeneration
+  // Electron keeps routing keystrokes to a hidden webview even when its parent is inert.
+  if (!visible && entry.webview.ownerDocument.activeElement === entry.webview) {
+    entry.webview.blur()
+  }
   reportBrowserGuestVisibility(pageId)
   touchBrowserGuestActivity(pageId)
 }

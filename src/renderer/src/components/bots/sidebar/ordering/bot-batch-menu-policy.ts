@@ -1,20 +1,20 @@
-import type { Bot } from '../../../../../../shared/bot-types'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import type { Bot } from '#shared/bot-types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   claimItemIdentity,
   type BotWindowClaim,
   type ClaimItemIdentity,
   type WindowClaim,
   type WindowOwnershipSnapshot
-} from '../../../../../../shared/window-ownership/window-claims'
-import { poppedBatchClaims } from '../../../../../../shared/window-ownership/window-claim-batch-mutations'
-import { indexWindowClaims } from '../../../../../../shared/window-ownership/window-claim-conflicts'
+} from '#shared/window-ownership/window-claims'
+import { poppedBatchClaims } from '#shared/window-ownership/window-claim-batch-mutations'
+import { indexWindowClaims } from '#shared/window-ownership/window-claim-conflicts'
 import {
   planWindowMoveDestinations,
   resolveWindowLabel
-} from '../../../../../../shared/window-ownership/window-move-planner'
-import type { WindowMoveDestination } from '../../../../../../shared/window-ownership/window-ownership-contracts'
-import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
+} from '#shared/window-ownership/window-move-planner'
+import type { WindowMoveDestination } from '#shared/window-ownership/window-ownership-contracts'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import type { BotSidebarSelectionEntry } from './use-bot-sidebar-selection'
 
 export type BotBatchReadTarget = {

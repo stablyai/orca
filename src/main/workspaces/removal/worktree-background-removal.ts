@@ -113,7 +113,14 @@ export function startBackgroundWorktreeRemoval(
   args: {
     removal: Pick<
       WorktreeRemovalRecord,
-      'worktreeId' | 'repoId' | 'repoPath' | 'deleteBranch' | 'force' | 'gitdir' | 'checkoutRootId'
+      | 'worktreeId'
+      | 'repoId'
+      | 'repoPath'
+      | 'deleteBranch'
+      | 'force'
+      | 'keepCompanionChanges'
+      | 'gitdir'
+      | 'checkoutRootId'
     > & { worktree: Pick<GitWorktreeInfo, 'path' | 'branch' | 'head'> }
   } & BackgroundWorktreeRemovalJob
 ): Promise<RemoveWorktreeResult> {
@@ -151,7 +158,8 @@ export function retryFailedWorktreeRemoval(
   hostId: ExecutionHostId | undefined,
   jobFor: (record: WorktreeRemovalRecord) => BackgroundWorktreeRemovalJob,
   force?: boolean,
-  deleteBranch?: boolean
+  deleteBranch?: boolean,
+  keepCompanionChanges?: boolean
 ): Promise<RemoveWorktreeResult> | undefined {
   const pending = waitForPendingWorktreeRemoval(worktreeId, hostId, deleteBranch)
   if (pending) {
@@ -170,6 +178,9 @@ export function retryFailedWorktreeRemoval(
     const record: WorktreeRemovalRecord = {
       ...original,
       force: force ?? original.force,
+      // Whoever forces this retry decides; without a choice the first request's protection stays.
+      keepCompanionChanges:
+        force === undefined ? original.keepCompanionChanges : keepCompanionChanges,
       deleteBranch: deleteBranch ?? original.deleteBranch
     }
     const settlement = addPendingRemoval(record)

@@ -7,13 +7,10 @@ import { CommandGroup, CommandItem } from '@/components/ui/command'
 import { useQuickOpenHistory } from '@/lib/files/search/quick-open-file-history'
 import { worktreeHostFoldsUnicodeSpellings } from '@/runtime/hosts/platform/worktree-host-folds-unicode-spellings'
 import { useRuntimeFileListForWorktree } from '@/components/file-actions/quick-open/quick-open-file-list'
-import {
-  parseQuickOpenQueryTarget,
-  preferListedQuickOpenTarget
-} from '../../../../../shared/quick-open/quick-open-query-target'
-import { errorMessage } from '../../../../../shared/errors/error-message'
+import { parseQuickOpenQueryTarget } from '#shared/quick-open/quick-open-query-target'
+import { errorMessage } from '#shared/errors/error-message'
 import { openQuickOpenFile } from '../../file-actions/quick-open/quick-open-file-navigation'
-import { rankQuickOpenFilesWithHistory } from '../../file-actions/quick-open/quick-open-history-ranking'
+import { findQuickOpenMatches } from '../../file-actions/quick-open/quick-open-matches'
 import { useLandingResultsChange } from './split-pane-landing-item'
 
 const MAX_FILE_RESULTS = 8
@@ -34,24 +31,26 @@ export function LandingFileResults({
   const deferredQuery = useDeferredValue(query.trim())
   const parsedTarget = useMemo(() => parseQuickOpenQueryTarget(deferredQuery), [deferredQuery])
   const history = useQuickOpenHistory(worktreeId, worktreePath)
-  const { files } = useRuntimeFileListForWorktree({
+  const { files, hostSearch } = useRuntimeFileListForWorktree({
     enabled: deferredQuery !== '',
     worktreeId,
     query: parsedTarget.pathQuery,
-    recentPaths: history
+    recentPaths: history,
+    whenCapped: 'search-local-host'
   })
-  const target = useMemo(
-    () => preferListedQuickOpenTarget(deferredQuery, parsedTarget, files),
-    [deferredQuery, parsedTarget, files]
-  )
   const matches = useMemo(
     () =>
       deferredQuery === ''
         ? []
-        : rankQuickOpenFilesWithHistory(target.pathQuery, files, history, () =>
-            worktreeHostFoldsUnicodeSpellings(worktreeId, worktreePath)
+        : findQuickOpenMatches(
+            deferredQuery,
+            parsedTarget,
+            files,
+            history,
+            () => worktreeHostFoldsUnicodeSpellings(worktreeId, worktreePath),
+            hostSearch?.matches
           ).slice(0, MAX_FILE_RESULTS),
-    [deferredQuery, target.pathQuery, files, history, worktreeId, worktreePath]
+    [deferredQuery, parsedTarget, files, hostSearch?.matches, history, worktreeId, worktreePath]
   )
   useLandingResultsChange(
     matches.map(({ path }) => path),
@@ -62,7 +61,7 @@ export function LandingFileResults({
   }
   return (
     <CommandGroup heading={t('components.tabGroup.splitPaneLanding.files', 'Files')}>
-      {matches.map(({ path }) => {
+      {matches.map(({ path, target }) => {
         const { directory, filename } = splitTrailingSegment(path)
         return (
           <CommandItem

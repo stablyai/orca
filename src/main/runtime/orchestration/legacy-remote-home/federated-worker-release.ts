@@ -2,7 +2,6 @@ import {
   ORCHESTRATION_FEDERATION_RELEASE_ARCHIVE_RUNTIME_CAPABILITY,
   ORCHESTRATION_WORKER_AUTO_RELEASE_RUNTIME_CAPABILITY
 } from '#shared/orchestration/orchestration-runtime-capabilities'
-import type { RuntimeStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { z } from 'zod'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { errorMessage } from '#shared/errors/error-message'
@@ -14,6 +13,7 @@ import type { WorkerTerminalReleaseRuntime } from '../terminal-authority/release
 import type { WorkerReleaseReceipt } from '../../rpc/methods/orchestration/worker/release/worker-release-completion'
 import { releaseUnknownRecovery } from '../../rpc/methods/orchestration/worker/release/worker-release-unknown-recovery'
 import type { resolvePinnedFederatedServer } from './pinned-federated-server'
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 
 type RemoteReleaseReceipt = Omit<WorkerReleaseReceipt, 'archive'> & {
   archive?: WorkerReleaseReceipt['archive']
@@ -61,7 +61,6 @@ export async function resolveExecutionHostCapability(
     expectedRuntimeEpoch: args.federated.remote_runtime_epoch,
     capability,
     probe: () =>
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: status.get answers RuntimeStatus.
       args.runtime.parts.orchestration.callOrchestrationWorkerServer(
         args.server.environmentId,
         'status.get',
@@ -69,7 +68,7 @@ export async function resolveExecutionHostCapability(
         15_000,
         undefined,
         { expectedEnvironmentPairingRevision: args.server.pairingRevision }
-      ) as Promise<RuntimeStatus>
+      )
   })
   args.runtime.parts.orchestration
     .getOrchestrationDb()
@@ -157,7 +156,7 @@ export async function releaseFederatedWorker(
       args.dispatchId
     )
   } catch (error) {
-    if (error instanceof OrchestrationError && error.code === 'method_not_found') {
+    if (isMethodMissing(error, HOSTS_BEFORE.v1_4_199)) {
       cache.remember(
         args.federated.peer_fingerprint,
         capability.runtimeEpoch,

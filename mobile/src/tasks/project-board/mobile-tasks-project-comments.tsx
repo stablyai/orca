@@ -3,11 +3,8 @@ import type { ProjectRowSheetModel } from './project-row-sheet-model'
 import { View, Text, Pressable } from 'react-native'
 import type { ReactNode } from 'react'
 import type { Translate } from '../../i18n/mobile-i18n'
-import { MessageBox } from '../../components/composer-input/MessageBox'
 import { pressedStyle } from '../../theme/mobile-theme'
-import { X } from 'lucide-react-native'
 import { MobileMarkdown } from '../../components/markdown/MobileMarkdown'
-import { composerInputStylesSheet } from '../../components/composer-input/composer-input-styles'
 import {
   discussionSummary,
   detailCommentGroupId,
@@ -20,8 +17,6 @@ import {
   renderCommentReactions
 } from '../item-detail/mobile-tasks-item-comments'
 import type { DetailComment } from '../mobile-tasks-provider-detail-types'
-import { SHOW_MOBILE_COMMENT_THREAD_TOOLS } from '../task-list/mobile-tasks-options'
-import { projectRowType } from '../item-detail/mobile-tasks-item-mapping'
 
 function resolvedCommentCountLabel(t: Translate, count: number): string {
   return count === 1
@@ -31,32 +26,19 @@ function resolvedCommentCountLabel(t: Translate, count: number): string {
 
 export function renderMobileTasksProjectComments(model: ProjectRowSheetModel) {
   const {
-    colorScheme,
-    colors,
     styles,
     t,
     addProjectRowComment,
-    deleteProjectRowComment,
     expandedResolvedCommentGroups,
-    itemReplyDrafts,
     projectCommentDraft,
     projectDetailCommentGroups,
-    projectEditingCommentDraft,
-    projectEditingCommentId,
     projectMutating,
     projectRowDetail,
     projectRowItem,
     renderCommentComposer,
-    replyToProjectGitHubComment,
     setExpandedResolvedCommentGroups,
-    setItemReplyDrafts,
-    setProjectCommentDraft,
-    setProjectEditingCommentDraft,
-    setProjectEditingCommentId,
-    toggleProjectGitHubReviewThread,
-    updateProjectRowComment
+    setProjectCommentDraft
   } = model
-  const composerStyles = composerInputStylesSheet.resolve(colorScheme)
   if (!projectRowItem) {
     return null
   }
@@ -121,126 +103,30 @@ export function renderMobileTasksProjectComments(model: ProjectRowSheetModel) {
           const renderProjectComment = (
             comment: DetailComment,
             options: { nested?: boolean } = {}
-          ): ReactNode => {
-            const commentId = String(comment.id)
-            const isEditingComment =
-              SHOW_MOBILE_COMMENT_THREAD_TOOLS && projectEditingCommentId === commentId
-            return (
-              <View
-                key={commentId}
-                style={[
-                  styles.commentBlock,
-                  options.nested && styles.commentReplyBlock,
-                  comment.isResolved && styles.commentResolvedBlock
-                ]}
-              >
-                <Text style={styles.commentSource} numberOfLines={1}>
-                  {commentSourceLabel(comment, t)}
-                </Text>
-                <Text style={styles.commentMeta}>
-                  {commentAuthor(comment, t)}
-                  {commentDate(comment.createdAt) ? ` · ${commentDate(comment.createdAt)}` : ''}
-                </Text>
-                {isEditingComment ? (
-                  <MessageBox
-                    style={styles.stackedInput}
-                    value={projectEditingCommentDraft}
-                    onChangeText={setProjectEditingCommentDraft}
-                    placeholder={t('tasks.projectComments.editComment', 'Edit comment')}
-                    onSend={() => void updateProjectRowComment(projectRowItem, comment)}
-                    canSend={!projectMutating && projectEditingCommentDraft.trim().length > 0}
-                    sendAccessibilityLabel={t('common.save', 'Save')}
-                    trailing={
-                      <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel={t('common.cancel', 'Cancel')}
-                        disabled={projectMutating}
-                        style={({ pressed }) => [
-                          composerStyles.ghostButton,
-                          projectMutating && composerStyles.disabled,
-                          pressed && composerStyles.pressed
-                        ]}
-                        onPress={() => {
-                          setProjectEditingCommentId(null)
-                          setProjectEditingCommentDraft('')
-                        }}
-                      >
-                        <X size={18} color={colors.textSecondary} strokeWidth={2} />
-                      </Pressable>
-                    }
-                  />
-                ) : (
-                  <>
-                    <MobileMarkdown content={comment.body} autoLoadRemoteImages />
-                    {renderCommentReactions(styles, comment)}
-                    {SHOW_MOBILE_COMMENT_THREAD_TOOLS ? (
-                      <>
-                        <MessageBox
-                          style={styles.stackedInput}
-                          value={itemReplyDrafts[commentId] ?? ''}
-                          onChangeText={(next) =>
-                            setItemReplyDrafts((current) => ({
-                              ...current,
-                              [commentId]: next
-                            }))
-                          }
-                          placeholder={t('tasks.projectComments.reply', 'Reply')}
-                          onSend={() => void replyToProjectGitHubComment(projectRowItem, comment)}
-                          canSend={!projectMutating && !!(itemReplyDrafts[commentId] ?? '').trim()}
-                          sendAccessibilityLabel={t('tasks.projectComments.reply', 'Reply')}
-                        />
-                        <View style={[styles.inlineActionRow, styles.stackedInput]}>
-                          {projectRowType(projectRowItem) === 'pr' && comment.threadId ? (
-                            <Pressable
-                              style={({ pressed }) => [
-                                styles.inlineSaveButtonCompact,
-                                pressed && pressedStyle
-                              ]}
-                              disabled={projectMutating}
-                              onPress={() =>
-                                void toggleProjectGitHubReviewThread(projectRowItem, comment)
-                              }
-                            >
-                              <Text style={styles.inlineSaveText}>
-                                {comment.isResolved
-                                  ? t('tasks.projectComments.reopenThread', 'Reopen thread')
-                                  : t('tasks.projectComments.resolveThread', 'Resolve thread')}
-                              </Text>
-                            </Pressable>
-                          ) : null}
-                          <Pressable
-                            style={({ pressed }) => [
-                              styles.inlineSaveButtonCompact,
-                              pressed && pressedStyle
-                            ]}
-                            disabled={projectMutating}
-                            onPress={() => {
-                              setProjectEditingCommentId(commentId)
-                              setProjectEditingCommentDraft(comment.body)
-                            }}
-                          >
-                            <Text style={styles.inlineSaveText}>{t('common.edit', 'Edit')}</Text>
-                          </Pressable>
-                          <Pressable
-                            style={({ pressed }) => [
-                              styles.inlineSaveButtonCompact,
-                              pressed && pressedStyle
-                            ]}
-                            disabled={projectMutating}
-                            onPress={() => void deleteProjectRowComment(projectRowItem, comment)}
-                          >
-                            <Text style={styles.inlineDeleteText}>
-                              {t('common.delete', 'Delete')}
-                            </Text>
-                          </Pressable>
-                        </View>
-                      </>
-                    ) : null}
-                  </>
-                )}
-              </View>
-            )
-          }
+          ): ReactNode => (
+            <View
+              key={String(comment.id)}
+              style={[
+                styles.commentBlock,
+                options.nested && styles.commentReplyBlock,
+                comment.isResolved && styles.commentResolvedBlock
+              ]}
+            >
+              <Text style={styles.commentSource} numberOfLines={1}>
+                {commentSourceLabel(comment, t)}
+              </Text>
+              <Text style={styles.commentMeta}>
+                {commentAuthor(comment, t)}
+                {commentDate(comment.createdAt) ? ` · ${commentDate(comment.createdAt)}` : ''}
+              </Text>
+              <MobileMarkdown
+                content={comment.body}
+                autoLoadRemoteImages
+                imageUrls={comment.bodyImageUrls}
+              />
+              {renderCommentReactions(styles, comment)}
+            </View>
+          )
 
           return (
             <View key={groupId} style={styles.commentThreadGroup}>

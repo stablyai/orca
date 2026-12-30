@@ -1,7 +1,6 @@
 import { withTimeoutResult } from '#shared/concurrency/promise-timeout-fallback'
 import { LOCAL_PTY_STARTUP_FAIL_OPEN_TIMEOUT_MS } from '../daemon/launch/local-pty-startup-timeout'
 import { inspectRecordedRetainedCodexPanes } from '../codex/configuration/homes/codex-retained-pane-inspection'
-import { getDaemonProvider } from '../daemon/providers/lifecycle/daemon-provider-state'
 import { initializeDesktopProviderScope } from '../startup/pty-startup/daemon-provider-relay-binding'
 import { shouldDeferDesktopDaemonStartup } from '../startup/pty-startup/daemon-startup-probes'
 import {
@@ -21,7 +20,7 @@ export function prepareDesktopDaemon(
   store: Store,
   startAgentHookServer: () => Promise<void>
 ) {
-  const { helperRuntime, elevatedTerminalRestart, onProgress } = host
+  const { onProgress } = host
   const initializeScope = () => {
     if (!process.versions.bun) {
       initializeDesktopProviderScope()
@@ -30,12 +29,7 @@ export function prepareDesktopDaemon(
   const launch = desktopDaemonStartup(
     async (options) => {
       try {
-        await startDesktopDaemonProvider(options, {
-          beforeDaemonSpawn: helperRuntime?.beforeDaemonSpawn,
-          macosLoginSessionWatch: helperRuntime?.macosLoginSessionWatch,
-          onMacDaemonProgress:
-            helperRuntime?.macosLoginSessionWatch && !options.lazy ? onProgress : undefined
-        })
+        await startDesktopDaemonProvider(options, { preserveUnresponsiveWork: true })
       } finally {
         initializeScope()
       }
@@ -43,7 +37,7 @@ export function prepareDesktopDaemon(
     async () => {
       await loginEnvironment
       // The development Bun relay can only use a provider installed at startup.
-      if (process.versions.bun || elevatedTerminalRestart) {
+      if (process.versions.bun) {
         return false
       }
       return shouldDeferDesktopDaemonStartup({
@@ -64,9 +58,9 @@ export function prepareDesktopDaemon(
   return {
     ...services,
     async beforeRestore() {
-      if (elevatedTerminalRestart || !host.windowRestoresTerminals) {
+      if (!host.windowRestoresTerminals) {
         await timed('daemon-wait', async () => {
-          // Only a restoring core or elevation waits past the 12s window gate. Its watchdog allows 30s of silence.
+          // Only a restoring core waits past the 12s window gate. Its watchdog allows 30s of silence.
           const ready = services.localPtyProviderReady
           for (const stage of ['daemon-still-starting', 'daemon-final-wait']) {
             if ((await withTimeoutResult(ready, LOCAL_PTY_STARTUP_FAIL_OPEN_TIMEOUT_MS / 3)).ok) {
@@ -76,16 +70,6 @@ export function prepareDesktopDaemon(
           }
           await ready
         })
-      }
-      if (elevatedTerminalRestart && getDaemonProvider()) {
-        const { signal, confirm } = elevatedTerminalRestart
-        await timed('administrator-terminals', async () => {
-          const { restartLocalTerminalsAfterElevation } =
-            await import('../windows/restart-local-terminals-after-elevation')
-          await restartLocalTerminalsAfterElevation(signal, confirm, () =>
-            onProgress?.('administrator-daemon-start')
-          )
-        }).catch((error) => console.warn('[daemon] Elevated terminal restart failed:', error))
       }
     }
   }

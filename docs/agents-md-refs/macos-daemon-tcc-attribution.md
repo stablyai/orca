@@ -85,6 +85,10 @@ sent; launchd starts on Node are a 10% sample with `sample_rate`, so weight them
 - `first_after_update`: absent on the first start that keeps this record, such as a new install.
 - `duration_ms` runs from the first launch step until the daemon answers, including a failed Bun attempt.
 
+`daemon_start_failed` names a `cause` and the `stage` it failed in, on every platform. `startup_timeout` means the
+60 s limit ended the start, so read its `stage`. `duration_ms` runs from the start itself, not from the app's:
+a first terminal can ask for it much later (`on_demand`).
+
 ## Why the helper is `com.stablyai.orca`
 
 TCC records grants against the designated requirement, which for Orca is the identifier plus team.

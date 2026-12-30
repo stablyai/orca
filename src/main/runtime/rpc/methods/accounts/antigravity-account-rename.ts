@@ -20,8 +20,8 @@ export const antigravityAccountRenameMethod = defineMethod({
   ): Promise<AntigravityAccountRenameResult> => {
     const service = await getAntigravityAccountService(target)
     const renamed = await service.renameAccount(accountId, displayName)
-    runtime
-      .getUsageRateLimits?.()
+    runtime.parts.host.accounts
+      .usageRateLimits()
       ?.updateAntigravityAccountDisplayName(target, renamed.accountId, renamed.displayName)
     if (target.runtime === 'wsl') {
       const trimmed = target.wslDistro?.trim()

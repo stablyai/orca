@@ -1,4 +1,4 @@
-import type { BundledSkillRefusalNotice } from '../../../../../shared/skills/bundled/bundled-skill-backup-refusal'
+import type { BundledSkillRefusalNotice } from '#shared/skills/bundled/bundled-skill-backup-refusal'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 

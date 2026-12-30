@@ -1,29 +1,23 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Platform } from 'react-native'
-import {
-  addExpoTwoWayAudioEventListener,
-  hasNativeSpeech,
-  speechAvailability,
-  speechDownload,
-  type SpeechAvailabilityStatus
-} from '@orca/expo-two-way-audio'
 import { ListRow } from '../components/list/ListGroup'
 import type { Translate } from '../i18n/mobile-i18n'
 import { intlLocaleFor } from '../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../i18n/use-mobile-translation'
 import type { DictationEnginePreference } from '../mobile-web-shell/bridge/native-capabilities/bridge-speech-verbs'
-import { isSpeechBusyError } from '../platform/speech/native-speech'
+import { hostOs, type HostOs } from '../platform/host-os'
 import { onDeviceSpeechLocale } from '../platform/speech/on-device-speech-locale'
+import { DEFAULT_DICTATION_ENGINE_PREFERENCE } from '../storage/dictation-engine-preference'
 import {
-  DEFAULT_DICTATION_ENGINE_PREFERENCE,
-  loadDictationEnginePreference,
-  saveDictationEnginePreference
-} from '../storage/dictation-engine-preference'
+  downloadPhoneSpeech,
+  hasPhoneSpeech,
+  loadSpeechPreference,
+  readPhoneSpeech,
+  saveSpeechPreference
+} from './phone-speech'
+import type { PhoneSpeechStatus } from './phone-speech-status'
 import { SettingsSection } from './settings-screen-frame'
 
-type PhoneSpeech =
-  | { status: SpeechAvailabilityStatus | 'checking' }
-  | { status: 'downloading'; progress: number }
+type PhoneSpeech = { status: PhoneSpeechStatus } | { status: 'downloading'; progress: number }
 
 function phoneStatusText(
   phone: PhoneSpeech | null,
@@ -51,13 +45,13 @@ function phoneStatusText(
 
 // Assets are only ever downloaded on this tap, so say the size first when we know it. The OS reports none up front;
 // these were measured for en-US only (iOS 456 MB, Android's system pack 63 MB), so other languages show no size.
-const PHONE_SPEECH_EN_DOWNLOAD_MB: Partial<Record<typeof Platform.OS, number>> = {
+const PHONE_SPEECH_EN_DOWNLOAD_MB: Partial<Record<HostOs, number>> = {
   ios: 450,
   android: 65
 }
 
 function downloadSizeText(t: Translate, locale: string, intlLocale: string): string | undefined {
-  const size = /^en(-|$)/i.test(locale) ? PHONE_SPEECH_EN_DOWNLOAD_MB[Platform.OS] : undefined
+  const size = /^en(-|$)/i.test(locale) ? PHONE_SPEECH_EN_DOWNLOAD_MB[hostOs()] : undefined
   return size === undefined
     ? undefined
     : t('settings.voiceTranscribeOn.downloadSize', 'About {{size}} MB', {
@@ -69,7 +63,7 @@ const PHONE_SPEECH_RECHECK_MS = 3_000
 
 // A shell built before on-device speech has nothing to choose between.
 export function voiceTranscribeOnShown(): boolean {
-  return hasNativeSpeech()
+  return hasPhoneSpeech()
 }
 
 // Where dictation is transcribed: on this phone, on the paired computer, or the phone when it can. Phone-only, so it shows without a computer.
@@ -86,12 +80,8 @@ export function VoiceTranscribeOnSection() {
 
   // A busy speech service shows as checking and is asked again while this screen is open; it is never read as unsupported.
   const readPhone = useCallback(async () => {
-    try {
-      const available = await speechAvailability(onDeviceSpeechLocale())
-      setPhone({ status: available.status })
-    } catch (error) {
-      setPhone({ status: isSpeechBusyError(error) ? 'checking' : 'unsupported' })
-    }
+    const status = await readPhoneSpeech(onDeviceSpeechLocale()).catch(() => 'unsupported' as const)
+    setPhone({ status })
   }, [])
 
   // Keyed on the state object: each busy answer is a new one, so it schedules the next check.
@@ -107,15 +97,8 @@ export function VoiceTranscribeOnSection() {
     if (!supported) {
       return
     }
-    void loadDictationEnginePreference().then(setPreference)
+    void loadSpeechPreference().then(setPreference)
     void readPhone()
-    const progress = addExpoTwoWayAudioEventListener('onSpeechDownloadProgress', (event) => {
-      if (!downloadingRef.current) {
-        return
-      }
-      setPhone({ status: 'downloading', progress: Math.min(1, Math.max(0, event.fraction)) })
-    })
-    return () => progress.remove()
   }, [readPhone, supported])
 
   if (!supported) {
@@ -124,7 +107,7 @@ export function VoiceTranscribeOnSection() {
 
   const choose = (next: DictationEnginePreference) => {
     setPreference(next)
-    void saveDictationEnginePreference(next).catch(() => {})
+    void saveSpeechPreference(next).catch(() => {})
   }
 
   const downloadTitle = t('settings.voiceTranscribeOn.download', 'Download for this phone')
@@ -136,8 +119,12 @@ export function VoiceTranscribeOnSection() {
     }
     downloadingRef.current = true
     setPhone({ status: 'downloading', progress: 0 })
-    void speechDownload(onDeviceSpeechLocale())
-      .catch(() => false)
+    void downloadPhoneSpeech(onDeviceSpeechLocale(), (progress) => {
+      if (downloadingRef.current) {
+        setPhone({ status: 'downloading', progress })
+      }
+    })
+      .catch(() => {})
       .then(() => {
         downloadingRef.current = false
         return readPhone()

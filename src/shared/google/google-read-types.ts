@@ -23,8 +23,13 @@ export type GmailSearchView = {
 
 export type GmailAttachment = { ref: string; name: string; type?: string; size?: number }
 
+/** How Gmail confirmed the From address's domain. */
+export type GmailSenderCheck = { by: 'dmarc' | 'dkim'; domain: string }
+
 export type GmailMessageView = {
   ref: string
+  /** Null when Gmail's checks did not confirm the sender; absent on your own mail and from an older host. */
+  senderCheck?: GmailSenderCheck | null
   /** Not sent yet. `draftRef` is what draft and send take; missing when Orca couldn't find it. */
   draft?: boolean
   draftRef?: string

@@ -95,7 +95,7 @@ export function registerMainProcessIpcHandlers(): void {
   ipcMain.handle('ui:consumePendingBotLink', async () => {
     const { areHostBotsEnabled } = await import('../bots/access/bot-team-policy')
     // Bots off: the link only brings Orca forward.
-    if (!areHostBotsEnabled(state.store?.getSettings() ?? state.nativeSettings?.getSettings())) {
+    if (!areHostBotsEnabled(state.store?.getSettings())) {
       state.deepLinks.discardConnectorLinks()
       state.deepLinks.consumeBotLink()
       return null
@@ -108,6 +108,10 @@ export function registerMainProcessIpcHandlers(): void {
     const accessRequest = state.deepLinks.consumeAccessRequest()
     if (accessRequest) {
       return { kind: 'access-request', ...accessRequest }
+    }
+    const accountLink = state.deepLinks.consumeAccountLink()
+    if (accountLink) {
+      return { kind: 'account-link', ...accountLink }
     }
     const botShareId = state.deepLinks.consumeBotShare()
     if (botShareId) {

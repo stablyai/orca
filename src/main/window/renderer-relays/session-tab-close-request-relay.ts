@@ -1,4 +1,5 @@
 import type {
+  SessionTabCloseConsent,
   SessionTabCloseRequest,
   SessionTabCloseResponse
 } from '../../../shared/workspace-layout/client-views/session-tab-close'
@@ -14,7 +15,7 @@ export async function requestSessionTabCloseFromRenderer(
   tabId: string,
   worktreeId: string,
   replySource: RendererReplySource,
-  options: { force?: boolean } = {}
+  options: SessionTabCloseConsent = {}
 ): Promise<void> {
   const response = await requestRendererReply<SessionTabCloseResponse>(mainWindow, {
     requestChannel: 'ui:sessionTabCloseRequest',
@@ -24,7 +25,8 @@ export async function requestSessionTabCloseFromRenderer(
       tabId,
       worktreeId,
       expiresAt: Date.now() + SESSION_TAB_CLOSE_CONFIRMATION_MS,
-      ...(options.force ? { force: true } : {})
+      ...(options.force ? { force: true } : {}),
+      ...(options.pinConfirmed ? { pinConfirmed: true } : {})
     } satisfies Omit<SessionTabCloseRequest, 'requestId'>,
     timeoutMs: SESSION_TAB_CLOSE_CONFIRMATION_MS + SESSION_TAB_CLOSE_RESPONSE_GRACE_MS,
     timeoutError: SESSION_TAB_CLOSE_TIMEOUT_ERROR

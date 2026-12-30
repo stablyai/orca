@@ -8,7 +8,7 @@ import { prepareLocalWorktreeRootUnlessStopped } from '../../../workspaces/creat
 import { invalidateAuthorizedRootsCache } from '../../../workspaces/authorized-roots/registered-worktree-roots-cache'
 import { findReposWithChangedRemoteConfig } from '../../../workspaces/catalog/missing-remote-config'
 import { scheduleMissingRepoGitRemoteIdentityEnrichment } from '../../../workspaces/catalog/lazy-repo-git-enrichment'
-import { notifyReposChanged } from '../../repos/repos-changed-notification'
+import { notifyReposChanged } from '../../../runtime/events/repos-changed-notification'
 import { notifyWorktreesChanged } from '../../../workspaces/catalog/worktree-change-notifications'
 import { setFolderRepoGitUpgradeWakeListener } from '../../../workspaces/catalog/folder-repo-git-upgrade-wake'
 import {

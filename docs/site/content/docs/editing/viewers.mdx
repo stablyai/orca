@@ -29,7 +29,7 @@ PDFs open fit to the preview pane width unless you have saved another zoom; fit-
 
 ## Audio & video
 
-Audio and video files play inside Orca with native controls — `.mp3`, `.wav`, `.ogg`, `.m4a`, `.aac`, `.flac`, `.mp4`, `.mov`, `.webm`, `.mkv`, and `.avi`. The desktop streams local, SSH, and paired-server previews, so a large clip starts playing without loading the whole file first, and a local file offers **Open in Default App** when you want your OS player instead. A file Orca cannot decode reads as a playback error rather than a blank pane.
+Audio and video files play inside Orca with native controls — `.mp3`, `.wav`, `.ogg`, `.m4a`, `.aac`, `.flac`, `.mp4`, `.mov`, `.webm`, `.mkv`, and `.avi`. The desktop streams local, SSH, and paired-server previews, so a large clip starts playing without loading the whole file first, and a local file offers **Open with default app** when you want your OS player instead. A file Orca cannot decode reads as a playback error rather than a blank pane.
 
 To send feedback on a video, open it in an editor tab, pause on a frame, and choose **Annotate**. Draw or type notes, then send them to an agent from the viewer. Delivered notes clear after sending. See [Chat UI](/docs/agents/native-chat) for notes on videos linked in chat.
 
@@ -45,7 +45,7 @@ Files of 1 MiB or larger open as a read-only paged preview: Orca indexes the fil
 
 Open a `.ipynb` file to read rendered markdown, code cells, and saved outputs. Click a code cell to edit it; double-click a markdown cell or press Enter to edit its source. Edits save to the notebook file while preserving nbformat.
 
-For local Python notebooks, run cells with **Shift+Enter** to advance or **Cmd/Ctrl+Enter** to stay on the cell. From the first run until you close the tab, Orca keeps a Jupyter kernel for that notebook, so variables persist between cells. Plots, rich outputs, errors, and execution counts appear with the cells. Use the notebook header to **Run All**, **Interrupt**, **Restart**, or **Clear All Outputs**.
+For local Python notebooks, run cells with **Shift+Enter** to advance or **Cmd/Ctrl+Enter** to stay on the cell. From the first run until you close the tab, Orca keeps a Jupyter kernel for that notebook, so variables persist between cells. Plots, rich outputs, errors, and execution counts appear with the cells. Use the notebook header to **Run all**, **Interrupt**, **Restart kernel**, or **Clear all outputs**.
 
 The kernel picker in the header recommends a nearby `.venv` or `.conda` environment. You can choose another Python or browse for one; Orca remembers the choice for that notebook. Python needs `ipykernel` and `jupyter_client`. If `ipykernel` is missing, Orca offers to install it. When the selected Python blocks package installs, choose **Create .venv** to set up a workspace environment instead. The setup dialog shows progress and errors.
 

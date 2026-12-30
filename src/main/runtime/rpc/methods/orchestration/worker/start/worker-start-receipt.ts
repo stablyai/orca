@@ -1,4 +1,6 @@
 import type { WorkerStartReceipt } from '#shared/orchestration/workers/orchestration-worker-start-result'
+import { errorMessage } from '#shared/errors/error-message'
+import { readableWslDistroHoldText } from '#shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
 import { formatTerminalStartFailure } from '../../../../../../../shared/terminal/pty/lifecycle/terminal-start-failure'
 import {
   describeTerminalHostCapRefusal,
@@ -103,7 +105,7 @@ function failedWorkerStartReceipt(args: WorkerStartFailureArgs): WorkerStartRece
     replaceDispatchCapabilities(
       (hostCap && describeTerminalHostCapRefusal(hostCap, "the worker's terminal")) ??
         formatTerminalStartFailure(args.error) ??
-        (args.error instanceof Error ? args.error.message : String(args.error))
+        readableWslDistroHoldText(errorMessage(args.error))
     ).value
   )
   const unknown = isUnknownWorkerStartOutcome(args.error)

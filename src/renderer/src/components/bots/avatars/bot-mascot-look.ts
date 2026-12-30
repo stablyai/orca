@@ -2,15 +2,12 @@
 // its outfit. Mascot SVGs are fetched on demand from their asset URLs only when recoloring or redrawing a face,
 // keeping the ~250 KB raw SVG set out of the initial renderer boot bundle.
 import { useSyncExternalStore } from 'react'
-import { BOT_MASCOT_IDS, type BotMascotId } from '../../../../../shared/bot-avatar'
+import { BOT_MASCOT_IDS, type BotMascotId } from '#shared/bot-avatar'
 import {
   DEFAULT_BOT_AVATAR_COLOR,
   isDarkBotAvatarColor
-} from '../../../../../shared/bots/avatars/bot-avatar-color'
-import {
-  BOT_AVATAR_OUTFITS,
-  type BotAvatarOutfit
-} from '../../../../../shared/bots/avatars/bot-avatar-outfit'
+} from '#shared/bots/avatars/bot-avatar-color'
+import { BOT_AVATAR_OUTFITS, type BotAvatarOutfit } from '#shared/bots/avatars/bot-avatar-outfit'
 import { BOT_MASCOT_URLS } from './bot-mascots'
 import {
   getBotOutfitSheetUrl,

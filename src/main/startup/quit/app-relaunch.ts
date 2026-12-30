@@ -2,7 +2,7 @@ import { app } from 'electron'
 import type { CrashReportBreadcrumbData } from '../../../shared/crash-reporting/crash-reporting'
 import { recordDurableCrashBreadcrumb } from '../../crash-reporting/breadcrumbs/durable-crash-breadcrumb'
 import { runWithLaunchPath } from '../../shell-environment/hydrate-shell-path'
-import { getWindowsAdministratorRelaunchOptions } from '../../windows/windows-administrator-restart'
+import { getWindowsAdministratorRelaunchOptions } from './windows-administrator-restart'
 import { relaunchWithoutNoNewPrivs } from './relaunch-without-no-new-privs'
 import { BACKGROUND_OPEN_ARG } from '../../../shared/app-lifecycle/launch/background-open-argv'
 import { WILL_QUIT_TEARDOWN_DEADLINE_MS } from '../../../shared/app-lifecycle/shutdown/quit-teardown-deadline'
@@ -13,28 +13,14 @@ import { withinProfilePersistenceDeadline } from '../../orca-profiles/storage/pr
 import { quitProcess } from './process-quit-request'
 import { stopSpeechBeforeExit } from './speech-quit-shutdown'
 
-type BeforeRelaunch = (reason?: 'windows-administrator') => void | Promise<void>
-let beforeRelaunchHook: BeforeRelaunch | undefined
+let beforeRelaunchHook: (() => void | Promise<void>) | undefined
 
-export function setBeforeRelaunchHook(hook: BeforeRelaunch | undefined): void {
+export function setBeforeRelaunchHook(hook: (() => void | Promise<void>) | undefined): void {
   beforeRelaunchHook = hook
 }
 
 /** Restart through normal quit so daemon terminals survive for reattachment; main-owned prompts share this with app:restart. */
-export async function restartApp(
-  reason: AppRelaunchReason,
-  options?: Electron.RelaunchOptions
-): Promise<void> {
-  if (reason === 'windows-administrator') {
-    // Once Electron registers the launcher, even a later unrelated quit would elevate.
-    if (!beforeRelaunchHook || !options) {
-      throw new Error('Administrator restart is unavailable.')
-    }
-    await beforeRelaunchHook(reason)
-    relaunchApp(reason, undefined, options)
-    await quitAfterRestartPreparation()
-    return
-  }
+export async function restartApp(reason: AppRelaunchReason): Promise<void> {
   relaunchApp(reason)
   await quitForRegisteredRelaunch()
 }
@@ -42,10 +28,6 @@ export async function restartApp(
 /** Second half of restartApp, for callers that registered their relaunch already. */
 export async function quitForRegisteredRelaunch(): Promise<void> {
   await runBeforeRelaunchCleanup(beforeRelaunchHook)
-  await quitAfterRestartPreparation()
-}
-
-async function quitAfterRestartPreparation(): Promise<void> {
   await announceRuntimeRelaunch()
   // Normal quit flushes daemon checkpoints and telemetry.
   setTimeout(quitProcess, 150)

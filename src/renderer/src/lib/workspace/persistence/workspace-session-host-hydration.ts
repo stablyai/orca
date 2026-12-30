@@ -13,6 +13,7 @@ import {
   normalizeWorkspaceSessionKeyToWorkspaceId,
   normalizeWorkspaceSessionKeyToWorkspaceId as normalizeWorkspaceSessionKeyToWorktreeId
 } from '../../../../../shared/workspace/identity/workspace-scope'
+import { isFloatingWorkspaceId } from '#shared/workspace/identity/floating-workspace-worktree'
 import {
   homeOfPersonWorkspace,
   isPersonWorkspaceKey
@@ -113,6 +114,9 @@ function buildRuntimeHostIdByWorkspaceSessionKey(
   const ambiguous = new Set<string>()
   for (const [hostId, slice] of nonLocalHostSessionEntries(slices)) {
     for (const worktreeId of collectWorkspaceSessionKeysFromHostSession(slice)) {
+      if (isFloatingWorkspaceId(worktreeId)) {
+        continue
+      }
       if (owners[worktreeId] && owners[worktreeId] !== hostId) {
         ambiguous.add(worktreeId)
         delete owners[worktreeId]

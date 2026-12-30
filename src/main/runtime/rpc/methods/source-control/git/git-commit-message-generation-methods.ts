@@ -91,7 +91,8 @@ export const GIT_COMMIT_MESSAGE_GENERATION_METHODS = [
           ? {
               agentCmdOverrides: params.agentCmdOverrides as GlobalSettings['agentCmdOverrides']
             }
-          : {}
+          : {},
+        params.forTextGeneration
       )
   }),
   defineMethod({

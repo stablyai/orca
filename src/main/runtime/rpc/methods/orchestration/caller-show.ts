@@ -47,8 +47,9 @@ async function locateParty(
     {
       db: runtime.parts.orchestration.getOrchestrationDb(),
       records,
-      terminalPaneKey: (handle) => runtime.getTerminalPaneKey(handle),
-      terminalHandleForPaneKey: (paneKey) => runtime.getTerminalHandleForPaneKey(paneKey)
+      terminalPaneKey: (handle) => runtime.parts.records.getTerminalPaneKey(handle),
+      terminalHandleForPaneKey: (paneKey) =>
+        runtime.parts.records.getTerminalHandleForPaneKey(paneKey)
     },
     params.messageIds
   )

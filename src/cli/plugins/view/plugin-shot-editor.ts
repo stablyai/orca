@@ -20,7 +20,7 @@ import {
 import { callPlugins, resolveHostPluginPath, stringFlag } from '../plugin-runtime'
 import { readPluginFolderKey } from './plugin-shot-scenario'
 
-export type PluginEditorShotSaved = Omit<PluginEditorShotResult, 'png' | 'colorScheme'> & {
+type PluginEditorShotSaved = Omit<PluginEditorShotResult, 'png' | 'colorScheme'> & {
   path: string
   theme: 'light' | 'dark'
 }
@@ -30,7 +30,7 @@ const EDITOR_SHOT_RPC_TIMEOUT_MS = 40_000
 const EDITOR_SHOT_RPC_ACT_TIMEOUT_MS = 2_000
 
 /** Pixel flags for an editor shot; each takes the host's limits. */
-export function parseEditorShotSize(ctx: HandlerContext): { width?: number; height?: number } {
+function parseEditorShotSize(ctx: HandlerContext): { width?: number; height?: number } {
   const width = getOptionalPositiveIntegerFlag(ctx.flags, 'width')
   const height = getOptionalPositiveIntegerFlag(ctx.flags, 'height')
   if (width !== undefined && (width < PLUGIN_SHOT_MIN_WIDTH || width > PLUGIN_SHOT_MAX_WIDTH)) {
@@ -51,7 +51,7 @@ export function parseEditorShotSize(ctx: HandlerContext): { width?: number; heig
   return { ...(width === undefined ? {} : { width }), ...(height === undefined ? {} : { height }) }
 }
 
-export function parseEditorShotActs(ctx: HandlerContext): PluginEditorShotAct[] | undefined {
+function parseEditorShotActs(ctx: HandlerContext): PluginEditorShotAct[] | undefined {
   const json = stringFlag(ctx, 'act')
   if (json === undefined) {
     return undefined
@@ -82,7 +82,7 @@ export async function editorShotPluginKey(ctx: HandlerContext): Promise<string> 
   return target
 }
 
-export function formatPluginEditorShot(shot: PluginEditorShotSaved, requested?: string): string {
+function formatPluginEditorShot(shot: PluginEditorShotSaved, requested?: string): string {
   return [
     `Saved ${shot.path} (${shot.width}x${shot.height}, ${shot.theme} theme, ${shot.title} on ${shot.filePath})`,
     ...(requested && !shot.themeApplied

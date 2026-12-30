@@ -53,7 +53,11 @@ export function savedStructuredAgentSessionStatus(
     runtimePermission: null,
     ...(reply ? { lastAssistantMessage: reply } : {}),
     ...(outcome ? { turnOutcome: outcome } : {}),
+    ...(outcome === 'interruption' && turn?.interruptedTurnKey
+      ? { interruptedTurnKey: turn.interruptedTurnKey }
+      : {}),
     ...(at !== undefined ? { statusStartedAt: at } : {}),
+    ...(turn?.attentionTurnAt !== undefined ? { attentionTurnAt: turn.attentionTurnAt } : {}),
     ...(model ? { model } : {}),
     ...(isAgentSessionInteractionMode(interactionMode) ? { interactionMode } : {}),
     ...(record.stagedTargetSelection
@@ -71,10 +75,19 @@ export function savedStructuredAgentSessionStatus(
 }
 
 function savedTurnEdge(turn: AgentSessionLastTurn | undefined): string | null {
-  return turn ? JSON.stringify([turn.state, turn.outcome, turn.at]) : null
+  return turn
+    ? JSON.stringify([
+        turn.state,
+        turn.outcome,
+        turn.at,
+        turn.interruptedTurnKey,
+        turn.attentionTurnAt,
+        turn.personSentAt
+      ])
+    : null
 }
 
-/** Only turn edges write; streamed prose and synthetic startup rows never reach this observer.
+/** Only turn edges and a person's messages write; streamed prose and synthetic startup rows never reach this observer.
  *  The saved record is the dedupe baseline, so nothing outlives a write in flight. */
 export class StructuredAgentSessionSavedStatus {
   private readonly queued = new Map<string, { edge: string | null }>()
@@ -100,7 +113,16 @@ export class StructuredAgentSessionSavedStatus {
         : {
             state,
             at,
+            ...(summary.attentionTurnAt !== undefined
+              ? { attentionTurnAt: summary.attentionTurnAt }
+              : {}),
+            ...(summary.personSentAt && Number.isSafeInteger(summary.personSentAt)
+              ? { personSentAt: summary.personSentAt }
+              : {}),
             ...(outcome ? { outcome } : {}),
+            ...(outcome === 'interruption' && summary.interruptedTurnKey
+              ? { interruptedTurnKey: summary.interruptedTurnKey }
+              : {}),
             prompt: sliceAtCodeUnitLimit(summary.latestPrompt, AGENT_SESSION_TURN_PREVIEW_CHARS),
             ...(summary.lastAssistantMessage
               ? {

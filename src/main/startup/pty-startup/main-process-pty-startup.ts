@@ -1,6 +1,7 @@
 import { reconcileRetainedCodexPanes, startRestoredStatusSweep } from './desktop-terminal-restore'
 import { recordCodexMigrationPtySpawn } from '../../codex/history/backfill/desktop-codex-session-migration'
 import { app } from 'electron'
+import { parseWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { reportDaemonError } from './desktop-daemon-retry'
 import {
   desktopDaemonStartup,
@@ -26,7 +27,38 @@ import { installLocalHookRootEvidence } from '../../agent-hooks/observations/loc
 import { startFirstWindowStartupServices } from './first-window-startup-services'
 import { logStartupMilestone } from '../../diagnostics/startup-diagnostics'
 import type { WindowsDesktopStartupServices } from '../../shell-environment/windows-desktop-shell-path-startup'
+import type { RuntimeWorktreeLifecycleEvent } from '../../runtime/workspaces/lifecycle/worktree-lifecycle-event'
 import { mainProcessState as state } from '../main-process-state'
+import { shortPluginBranchName } from '../../../shared/plugins/events/plugin-events'
+import { notifyWorkspaceCreatedPluginHook } from '../../plugins/hooks/workspace-create-plugin-hook'
+import { pluginListedWorkspaceId } from '../../plugins/workers/host-api/plugin-workspace-projection'
+
+export function emitPluginWorktreeLifecycle(event: RuntimeWorktreeLifecycleEvent): void {
+  const folder = parseWorkspaceKey(event.worktreeId)?.type === 'folder'
+  if (event.kind === 'created') {
+    notifyWorkspaceCreatedPluginHook({ ...event, folder })
+  }
+  // Public worktree events retain their Git-only scope.
+  if (folder) {
+    return
+  }
+  const workspaceListId = pluginListedWorkspaceId({
+    id: event.worktreeId,
+    identityKey: event.identityKey
+  })
+  const identity = {
+    workspaceId: event.worktreeId,
+    ...(workspaceListId ? { workspaceListId } : {}),
+    kind: 'worktree',
+    path: event.path
+  }
+  state.core.pluginService?.emitEvent(
+    event.kind === 'created' ? 'workspace.created' : 'workspace.removed',
+    event.kind === 'created'
+      ? { ...identity, branch: shortPluginBranchName(event.branch) }
+      : identity
+  )
+}
 
 export function handleCodexHomePtySpawned(args: {
   id: string
@@ -63,7 +95,9 @@ export function startTerminalRuntimeStartupServices(): WindowsDesktopStartupServ
     // Only GUI macOS daemons follow login-session death; serve must survive SSH disconnect.
     try {
       await startDesktopDaemonProvider(options, {
-        macosLoginSessionWatch: process.platform === 'darwin' && !state.isServeMode
+        macosLoginSessionWatch: process.platform === 'darwin' && !state.isServeMode,
+        // Headless serve has nobody to confirm the Restart that clears a hung daemon.
+        preserveUnresponsiveWork: !state.isServeMode
       })
     } finally {
       // Failed and unscoped launches still need standalone provider isolation.
@@ -74,7 +108,7 @@ export function startTerminalRuntimeStartupServices(): WindowsDesktopStartupServ
     }
     if (!lazy) {
       const { restartLocalTerminalsAfterElevation } =
-        await import('../../windows/windows-administrator-restart')
+        await import('../quit/windows-administrator-restart')
       await restartLocalTerminalsAfterElevation(signal)
       options.onCommitted?.()
     }

@@ -72,16 +72,18 @@ export function latestJournalDomainFamilyAttempt(
 
 export function journalDomainDispatchInput(
   operation: JournalDomainDispatchOperation,
-  submission: AgentJournalSubmission | undefined
+  attempt: JournalDomainSubmissionAttempt | null | undefined
 ): ResolveDispatchInput {
   if (operation.kind !== 'late-dispatch' || operation.input.state !== 'rejected') {
     return operation.input
   }
   const { input } = operation
+  const queued = attempt?.submission.queuedMessageId !== undefined
+  const noTurnRunning = attempt?.handover?.scope?.kind === 'thread'
   return {
     ...input,
     rejection:
-      input.unrun && submission?.queuedMessageId !== undefined
+      input.unrun && (queued || noTurnRunning)
         ? { ...input.rejection, neverReachedAgent: true }
         : input.rejection
   }

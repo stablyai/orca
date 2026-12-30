@@ -1,0 +1,116 @@
+// Which sign-in ties the person to their Orca account: from "Link Orca account" in Slack or Teams
+// (`orca://<source>/connect?p=`), or from a bot's Slack page.
+import { useEffect, useSyncExternalStore } from 'react'
+import { botSlackCalls } from '@/lib/bot-connector-host-calls'
+import { readTeamsOffer } from '@/lib/bot-teams-state'
+import {
+  cancelConnectorConnect,
+  startConnectorConnect,
+  startTeamsLinkMe
+} from '@/lib/connector-connect-state'
+import { tripOf } from '@/lib/connector-connect-store'
+import { isConnectorSetupOpen } from '@/lib/connector-setup-open'
+import { hostConnectorAccount, useHostConnectorAccount } from '@/lib/signed-in-orca-account'
+import type { AccountLinkDeepLink } from '#shared/bot-deep-link'
+import { createListenerSet } from '#shared/collections/listener-set'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '#shared/execution-host/execution-host'
+
+export const ACCOUNT_LINK_TRIP = 'account-link'
+
+export type AccountLink = { hostId: ExecutionHostId; account: string | null } & (
+  | (AccountLinkDeepLink & { team?: undefined })
+  | { source: 'slack'; team: { id: string; name: string } }
+)
+
+let open: AccountLink | null = null
+const listeners = createListenerSet()
+let presses = 0
+
+function publish(next: AccountLink | null): void {
+  if (open) {
+    cancelConnectorConnect(open.hostId, open.source, ACCOUNT_LINK_TRIP)
+  }
+  open = next
+  listeners.notify()
+}
+
+const isOffered = async (source: AccountLinkDeepLink['source']): Promise<boolean> =>
+  source === 'teams'
+    ? (await readTeamsOffer(LOCAL_EXECUTION_HOST_ID)).status === 'on'
+    : (await botSlackCalls(LOCAL_EXECUTION_HOST_ID).ownerSignInOffered()).ok
+
+/** Does nothing unless this account surely has it now and no setup is open: it can be pressed again. */
+export async function openAccountLink(
+  source: AccountLinkDeepLink['source'],
+  pressed: string
+): Promise<void> {
+  const press = ++presses
+  const hostId = LOCAL_EXECUTION_HOST_ID
+  const account = hostConnectorAccount(hostId)
+  const offered = await isOffered(source)
+  // A newer link was pressed, or another account signed in, while it was asked.
+  if (press !== presses || account !== hostConnectorAccount(hostId)) {
+    return
+  }
+  // A sign-in waiting in the browser goes on: this one may be old, or nobody's.
+  const busy = open
+    ? tripOf(open.hostId, open.source).view.status === 'waiting'
+    : isConnectorSetupOpen()
+  if (offered && !busy) {
+    publish({ source, pressed, hostId, account })
+  }
+}
+
+/** "Sign in to Slack" on a bot's own page, as the account of the bot's computer; a paired one's is
+ *  shown first. */
+export function openSlackSignIn(hostId: ExecutionHostId, team: { id: string; name: string }): void {
+  presses++
+  const link: AccountLink = {
+    source: 'slack',
+    team,
+    hostId,
+    account: hostConnectorAccount(hostId)
+  }
+  publish(link)
+  if (link.account !== null && hostId === LOCAL_EXECUTION_HOST_ID) {
+    void startAccountLink(link, link.account)
+  }
+}
+
+/** `accountId`: the Orca account the person was shown. */
+export function startAccountLink(link: AccountLink, accountId: string): Promise<void> {
+  if (link.source === 'teams') {
+    return startTeamsLinkMe(link.pressed, ACCOUNT_LINK_TRIP)
+  }
+  return startConnectorConnect(link.hostId, 'slack', {
+    destination: 'regular',
+    owner: ACCOUNT_LINK_TRIP,
+    slackLink: {
+      slackPerson: link.team ? { teamId: link.team.id } : { pressed: link.pressed },
+      expectedAccountId: accountId
+    }
+  })
+}
+
+export function closeAccountLink(): void {
+  // Nor does one still being checked open it again.
+  presses++
+  publish(null)
+}
+export const isAccountLinkOpen = (): boolean => open !== null
+
+/** Closed for good once another account signs in: it was confirmed for that one alone. */
+export function useAccountLink(): AccountLink | null {
+  const link = useSyncExternalStore(listeners.subscribe, () => open)
+  const account = useHostConnectorAccount(link?.hostId)
+  const current = !link || link.account === account
+  useEffect(() => {
+    if (!current) {
+      closeAccountLink()
+    }
+  }, [current])
+  return current ? link : null
+}

@@ -1,3 +1,4 @@
+import { cursorPickerModel } from './catalog-providers/agent-session-option-catalog-gemini-cursor'
 import type { AgentSessionOptionCatalog } from './catalog-providers/agent-session-option-catalog-types'
 import {
   discoveredModel,
@@ -13,6 +14,7 @@ import {
   STRUCTURED_LAUNCH_SEED_OPTION_IDS
 } from '../../native-chat/input/session-options/native-chat-session-option-defaults'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../agent-launch/permissions/agent-chat-permission-mode-option-id'
+import type { AgentChatPermissionMode } from '../../agent-launch/permissions/agent-chat-permission-mode'
 import {
   usesInstalledAgentModelCatalog,
   usesModelSpecificAcpEfforts
@@ -62,11 +64,14 @@ export type StructuredAgentSessionOptionState = AgentSessionChildPermissionField
   defaultsUnsent?: true
   /** The permission mode the host or launch last stated; null shows no picker. */
   permissionMode: string | null
+  /** Permission modes advertised by the host for dynamic/custom agents. */
+  permissionModes?: readonly AgentChatPermissionMode[] | null
   interactionModeSupported?: boolean
   reportedPermissionMode?: string | null
   permissionOwnSupported?: boolean | null
   reportedEffort?: string
   savedModelSelector?: string
+  cursorPicker?: ReturnType<typeof cursorPickerModel>
   /** The answering child's provider fallback; the model pill names it while `model` stays the selection. */
   fallbackModel?: string
   /** The host is still listing models; it only keeps a seed from settling to built-in, since controls follow their data. */
@@ -194,6 +199,7 @@ export function applyStructuredAgentSessionOptions(
     {
       ...(current.model ? { model: current.model } : {}),
       ...(!policyEffort && current.effort ? { effort: current.effort } : {}),
+      ...(current.ultracode !== undefined ? { ultracode: current.ultracode } : {}),
       ...(current.fastMode !== undefined ? { fastMode: current.fastMode } : {}),
       ...(current.serviceTier ? { serviceTier: current.serviceTier } : {}),
       ...(current.interactionMode ? { interactionMode: current.interactionMode } : {})
@@ -215,8 +221,9 @@ export function applyStructuredAgentSessionOptions(
     interactionModeSupported: current.interactionMode !== undefined,
     sessionNeverStarted: result.sessionNeverStarted,
     reportedEffort: state.record.agent === 'pi' ? current.reportedEffort : undefined,
-    fallbackModel: current.fallbackModel,
+    fallbackModel: state.record.agent === 'omp' ? current.answeringModel : current.fallbackModel,
     savedModelSelector: current.savedModelSelector,
+    cursorPicker: state.record.agent === 'cursor' ? cursorPickerModel(result) : undefined,
     catalog: keepCatalog ? state.catalog : answeredCatalog,
     fastModeRestricted:
       installed &&

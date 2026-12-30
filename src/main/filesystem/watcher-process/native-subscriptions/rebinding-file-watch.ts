@@ -8,6 +8,8 @@ export type RebindingFileWatch = {
   /** Re-stats the path, rebinding and reporting a change if it differs from the last look. */
   refresh: () => Promise<void>
   isBound: () => boolean
+  /** Whether the last readable look found no file; an unreadable stat keeps the previous answer. */
+  isMissing: () => boolean
   close: () => Promise<void>
 }
 
@@ -191,6 +193,7 @@ export function watchFileAcrossReplacement(
   return {
     refresh,
     isBound: () => watcher !== null,
+    isMissing: () => lastSeen === null,
     close: async () => {
       closed = true
       clearTimeout(coalesceTimer)

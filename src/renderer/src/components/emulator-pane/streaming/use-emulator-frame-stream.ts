@@ -26,7 +26,6 @@ export function useEmulatorFrameStream(
   streamKey: string | undefined,
   enabled: boolean
 ): Omit<EmulatorFrameStreamState, 'streamIdentity'> {
-  const [generation, setGeneration] = useState(0)
   const streamIdentity = getFrameStreamIdentity(streamUrl, streamKey, enabled)
   const [state, setState] = useState<EmulatorFrameStreamState>({
     error: null,
@@ -42,7 +41,6 @@ export function useEmulatorFrameStream(
       return
     }
 
-    const unsubscribeReset = emulatorApi.onFrameStreamReset?.(() => setGeneration((n) => n + 1))
     let disposed = false
     let activeStreamId: string | null = null
     let firstFrameTimer: number | null = window.setTimeout(() => {
@@ -123,7 +121,6 @@ export function useEmulatorFrameStream(
     return () => {
       disposed = true
       clearFirstFrameTimer()
-      unsubscribeReset?.()
       unsubscribeFrame?.()
       unsubscribeError?.()
       if (activeStreamId) {
@@ -131,7 +128,7 @@ export function useEmulatorFrameStream(
       }
       revokeCurrentFrameUrl()
     }
-  }, [enabled, generation, streamIdentity, streamKey, streamUrl])
+  }, [enabled, streamIdentity, streamKey, streamUrl])
 
   if (state.streamIdentity !== streamIdentity) {
     return { error: null, frameUrl: null }

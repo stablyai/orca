@@ -21,7 +21,8 @@ import type { DaemonPtyBufferSnapshots } from '../checkpointing/daemon-pty-buffe
 import {
   getRecoveredHistorySeedSegments,
   isMemoryHistorySeeded,
-  markMemorySeededForCheckpoint
+  markMemorySeededForCheckpoint,
+  sleptScreenSeedSegments
 } from '../../history/seed-transfer/terminal-history-seed-segments'
 import type { HistoryManager } from '../../history/storage/history-manager'
 import { SessionNotFoundError } from '../../protocol/daemon-errors'
@@ -36,7 +37,10 @@ type SpawnResultParts = {
   needs: CheckpointNeeds
   focusTracker: Pick<DaemonPtyFocusTracker, 'forget'>
   recovery: Pick<DaemonPtyDaemonRecovery, 'clearSessionAwaitingRecovery'>
-  coldRestores: Pick<DaemonPtyColdRestores, 'keep' | 'recoverForSpawn'>
+  coldRestores: Pick<
+    DaemonPtyColdRestores,
+    'keep' | 'recoverForSpawn' | 'saveOnDamagedFiles' | 'saveRunningShell' | 'sleptScreen'
+  >
   pendingSpawns: Pick<DaemonPtyPendingSpawns, 'resultForExitBeforeSpawnReply'>
   requests: Pick<DaemonPtySpawnRequest, 'createOrAttachSpawn'>
   snapshots: Pick<DaemonPtyBufferSnapshots, 'overlayDurableRestoreSnapshot'>
@@ -63,7 +67,14 @@ export class DaemonPtySpawnResult {
     } = context
     let { sessionId, wslDistro, restoreInfo, effectiveCwd, effectiveCols, effectiveRows } = context
     const createOrAttach = async (historySeedSegments: readonly string[] | null) => {
-      Object.assign(context, { sessionId, restoreInfo, effectiveCwd, effectiveCols, effectiveRows })
+      Object.assign(context, {
+        sessionId,
+        restoreInfo,
+        historySeedSegments,
+        effectiveCwd,
+        effectiveCols,
+        effectiveRows
+      })
       const created = await this.parts.requests.createOrAttachSpawn(context, historySeedSegments)
       // Why: a spawn whose restored folder was gone retried in the asked one; keep that, not the gone one.
       ;({ effectiveCwd, restoreInfo } = context)
@@ -150,14 +161,55 @@ export class DaemonPtySpawnResult {
       sessions.initialCwds.set(sessionId, effectiveCwd)
     }
 
-    let pid = typeof result.pid === 'number' && result.pid > 0 ? result.pid : null
+    // Recheck recovery after probe-to-create races; a raced clean-exit marker must not discard the checkpoint.
+    // Before a wake is resolved: that queues a full save, which needs the old rows in the shell.
+    if (!historyRecovery.identityChanged && result.isNew && restoreSkippedForLiveSession) {
+      restoreInfo = await context.detectColdRestore({ ignoreCleanEnd: true })
+      const sleptScreen =
+        historyRecovery.unreadableSessionId === sessionId
+          ? coldRestores.sleptScreen(sessionId)
+          : undefined
+      const size = sleptScreen ?? restoreInfo
+      historySeedSegments = sleptScreen
+        ? sleptScreenSeedSegments(sleptScreen.scrollback, sleptScreen.rows)
+        : restoreInfo && getRecoveredHistorySeedSegments(restoreInfo)
+      if (size && historySeedSegments && historySeedSegments.length > 0) {
+        // Replace the unseeded race winner with a restored PTY before publishing it.
+        if (result.incarnationId) {
+          operation.ignoredExitIncarnationIds.add(result.incarnationId)
+        }
+        operation.ignoreNextExit = true
+        await client.request('kill', { sessionId, immediate: true })
+        effectiveCwd = restoreInfo?.cwd ?? effectiveCwd
+        effectiveCols = size.cols
+        effectiveRows = size.rows
+        result = await createOrAttach(historySeedSegments)
+        await adoptSpawnResultSession(result)
+        const exitedRetryResult = publishSpawnReply()
+        if (exitedRetryResult) {
+          return exitedRetryResult
+        }
+        if (effectiveCwd) {
+          sessions.initialCwds.set(sessionId, effectiveCwd)
+        }
+      }
+    }
+
+    const pid = typeof result.pid === 'number' && result.pid > 0 ? result.pid : null
 
     // StrictMode can spawn twice; cached cold restore must survive the second, non-new result.
-    const cachedRestore = coldRestores.recoverForSpawn(sessionId, result, historyRecovery)
+    const cachedRestore = coldRestores.recoverForSpawn(sessionId, result, historyRecovery, {
+      cwd: effectiveCwd ?? '',
+      cols: effectiveCols,
+      rows: effectiveRows
+    })
     const recordRestoredStart = (): void => {
       if (result.isNew && effectiveCwd && !historyRecovery.identityChanged) {
         historyManager?.recordRestoredStart(sessionId, effectiveCwd)
       }
+    }
+    if (result.isNew) {
+      needs.otherShellFiles.add(sessionId)
     }
     if (cachedRestore?.kind === 'cold') {
       recordRestoredStart()
@@ -173,30 +225,7 @@ export class DaemonPtySpawnResult {
       restoreInfo = null
     }
 
-    // Recheck recovery after probe-to-create races; a raced clean-exit marker must not discard the checkpoint.
-    if (!historyRecovery.identityChanged && result.isNew && restoreSkippedForLiveSession) {
-      restoreInfo = await context.detectColdRestore({ ignoreCleanEnd: true })
-      historySeedSegments = restoreInfo ? getRecoveredHistorySeedSegments(restoreInfo) : null
-      if (restoreInfo && historySeedSegments && historySeedSegments.length > 0) {
-        // Replace the unseeded race winner with a restored PTY before publishing it.
-        if (result.incarnationId) {
-          operation.ignoredExitIncarnationIds.add(result.incarnationId)
-        }
-        operation.ignoreNextExit = true
-        await client.request('kill', { sessionId, immediate: true })
-        effectiveCwd = restoreInfo.cwd
-        effectiveCols = restoreInfo.cols
-        effectiveRows = restoreInfo.rows
-        result = await createOrAttach(historySeedSegments)
-        await adoptSpawnResultSession(result)
-        const exitedRetryResult = publishSpawnReply()
-        if (exitedRetryResult) {
-          return exitedRetryResult
-        }
-        pid = typeof result.pid === 'number' && result.pid > 0 ? result.pid : null
-        sessions.initialCwds.set(sessionId, effectiveCwd)
-      }
-    } else if (
+    if (
       !cachedRestore &&
       !historyRecovery.identityChanged &&
       !result.isNew &&
@@ -219,11 +248,22 @@ export class DaemonPtySpawnResult {
       // Preserve existing recovery bytes until the revived generation can safely re-anchor history.
       if (historyManager && !historyRecovery.identityChanged) {
         const recoveryFreeze = takeHistoryRecoveryFreeze(historyRecovery, sessionId)
-        if (historyRecovery.unreadableSessionId === sessionId) {
+        const size = { cwd: effectiveCwd ?? '', cols: effectiveCols, rows: effectiveRows }
+        if (
+          coldRestore &&
+          coldRestores.saveOnDamagedFiles(
+            sessionId,
+            result,
+            historyRecovery,
+            recoveryFreeze,
+            coldRestore,
+            size
+          )
+        ) {
+          // Its first full save replaces the damaged files.
+        } else if (historyRecovery.unreadableSessionId === sessionId) {
           await historyManager.openSession(sessionId, {
-            cwd: effectiveCwd ?? '',
-            cols: effectiveCols,
-            rows: effectiveRows,
+            ...size,
             ...(recoveryFreeze ? { recoveryFreeze } : {}),
             quarantineUnreadableRecovery: true
           })
@@ -268,7 +308,11 @@ export class DaemonPtySpawnResult {
           ? { quarantineUnreadableRecovery: true }
           : {})
       })
-      if (seededFromMemory) {
+      needs.otherShellFiles.delete(sessionId)
+      if (!seededFromMemory) {
+        needs.savedRows.set(sessionId, 0)
+      } else {
+        needs.savedRows.delete(sessionId)
         markMemorySeededForCheckpoint(sessionId, needs.full, needs.lastFullAt, (id) =>
           this.parts.markSessionDirty(id)
         )
@@ -278,10 +322,16 @@ export class DaemonPtySpawnResult {
       !historyRecovery.identityChanged &&
       (result.historySeeded === false || historyRecovery.unreadableSessionId === sessionId)
     ) {
-      // The daemon retains seed failure across adapters; do not promote a fresh-only snapshot after restart.
-      historyManager.suspendSession(
+      coldRestores.saveRunningShell(
         sessionId,
-        takeHistoryRecoveryFreeze(historyRecovery, sessionId)
+        result,
+        historyRecovery,
+        context.runningShellHistory,
+        {
+          cwd: effectiveCwd,
+          cols: effectiveCols,
+          rows: effectiveRows
+        }
       )
     } else if (historyManager && !historyRecovery.identityChanged) {
       // Register a writer without deleting the still-authoritative checkpoint on warm reattach.
@@ -293,6 +343,9 @@ export class DaemonPtySpawnResult {
         // Prior adapters may have drained unpersisted records; prove continuity on the first compaction.
         needs.full.add(sessionId)
         needs.continuity.add(sessionId)
+        if (result.historySeeded === true) {
+          needs.seeded.add(sessionId)
+        }
         needs.lastFullAt.delete(sessionId)
       }
     }

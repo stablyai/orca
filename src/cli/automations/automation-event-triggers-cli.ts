@@ -20,7 +20,7 @@ import { RuntimeClientError } from '../runtime/connection/types'
 import type { RuntimeClient } from '../runtime/client'
 import { getScheduleFlag } from './automation-handler-flags'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
-import { callBots, findBot } from '../bots/bot'
+import { callBots, findBot } from '../bots/bot-client'
 import { botEventSources, wontFireNote } from '../../shared/bot-event-sources'
 import type { AutomationListPayload } from './automation-format'
 import type { AutomationOnce } from '../../shared/automation-once'
@@ -96,7 +96,7 @@ export async function withWontFire<Listed extends { result: AutomationListPayloa
   if (withRules.length === 0) {
     return listed
   }
-  const { bots, webhooks, connectorStatus, signInServer } = await callBots(
+  const { bots, webhooks, teamsEvents, connectorStatus, signInServer } = await callBots(
     client,
     'bots.list'
   ).then(
@@ -112,6 +112,7 @@ export async function withWontFire<Listed extends { result: AutomationListPayloa
         {
           ...bot,
           webhooks,
+          teamsEvents: teamsEvents === true,
           cloudSignedOut: orcaCloudNeedsSignIn(connectorStatus),
           ...(signInServer !== undefined ? { signInServer } : {})
         },

@@ -1,4 +1,4 @@
-import { cloudSessionFetch } from '../network/main-session-fetch'
+import { getMainHttpClient } from '../network/http-client'
 import { resampleToRate } from './stt-audio-resample'
 import { assertTeamAllowsCloudVoice } from './voice-team-policy'
 import type { CloudTranscriptionTarget } from './cloud-transcription-target'
@@ -74,7 +74,7 @@ export function postOpenAiTranscription(
   form: FormData,
   signal: AbortSignal
 ): Promise<Response> {
-  return cloudSessionFetch(url, {
+  return getMainHttpClient().fetch(url, {
     method: 'POST',
     // Bearer auth only: keep the provider's cookies out of the shared desktop session.
     credentials: 'omit',

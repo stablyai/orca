@@ -1,5 +1,6 @@
 import type { CommandSpec } from '../discovery/command-spec'
 import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '../../shared/cli/cli-argument-boundary'
+import { TOOL_OUTPUT_MAX_CHARS } from '#shared/tool-output-limits'
 import { withBrowserPageTarget } from './browser-page-target'
 import { BROWSER_IDENTITY_SPECS } from './browser-identity'
 import { BROWSER_WAIT_DEFAULT_TIMEOUT_MS } from '../../shared/browser/automation/browser-wait-timeout'
@@ -115,7 +116,12 @@ export const BROWSER_BASIC_COMMAND_SPECS: CommandSpec[] = withBrowserPageTarget(
     retiredPaths: [['eval']],
     summary: 'Evaluate JavaScript in the browser page context',
     usage: 'orca browser eval --expression <js> [--worktree <selector>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'expression', 'worktree']
+    allowedFlags: [...GLOBAL_FLAGS, 'expression', 'worktree'],
+    notes: [
+      `On desktop, --json keeps result.result as text and adds result.value for serializable values up to ${TOOL_OUTPUT_MAX_CHARS} characters.`,
+      'When value is absent, parse result.result only when result.resultEncoding is "json". Older desktops and non-JSON values such as undefined have no encoding.',
+      'Headless servers return native values such as false and 42 in result.result.'
+    ]
   },
   {
     path: ['browser', 'wait'],
@@ -267,11 +273,21 @@ export const BROWSER_BASIC_COMMAND_SPECS: CommandSpec[] = withBrowserPageTarget(
     retiredPaths: [['tab', 'create']],
     summary: 'Create a new browser tab in the current worktree',
     usage:
-      'orca browser tab create [--url <url>] [--worktree <selector>] [--profile <id>] [--split <right|left|down|up>] [--headless] [--focus] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'url', 'worktree', 'profile', 'split', 'headless', 'focus'],
-    booleanFlags: ['headless'],
+      'orca browser tab create [--url <url>] [--worktree <selector>] [--profile <id>] [--split <right|left|down|up>] [--headless] [--on-this-device] [--focus] [--json]',
+    allowedFlags: [
+      ...GLOBAL_FLAGS,
+      'url',
+      'worktree',
+      'profile',
+      'split',
+      'headless',
+      'on-this-device',
+      'focus'
+    ],
+    booleanFlags: ['headless', 'on-this-device'],
     notes: [
-      "The tab opens behind the visible one; --focus shows it in its worktree without switching worktrees. On a Linux server, WSL or SSH host, the tab opens on the Orca desktop that shows that host's tabs, and the command fails when none can. --headless opens it in the host's own headless browser instead, which no desktop or phone shows."
+      "The tab opens behind the visible one; --focus shows it in its worktree without switching worktrees. On a Linux server, WSL or SSH host, the tab opens on the Orca desktop that shows that host's tabs, and the command fails when none can. --headless opens it in the host's own headless browser instead, which no desktop or phone shows.",
+      "--on-this-device opens the tab in the Orca desktop on the computer that runs the command, also in a workspace on its WSL host or a paired computer. The page then uses this computer's network: `localhost` is this computer, not the workspace's host. Name such a workspace by its id, `identity:` id or `path:`; without --worktree the tab opens in the workspace the command runs in. A script or plugin that runs neither in a workspace's folder nor in an Orca terminal must pass --worktree; the floating terminal uses the workspace on screen. A WSL shell cannot use it. It never starts a WSL host."
     ]
   },
   {
@@ -279,7 +295,7 @@ export const BROWSER_BASIC_COMMAND_SPECS: CommandSpec[] = withBrowserPageTarget(
     retiredPaths: [['tab', 'close']],
     destructive: true,
     summary: 'Close a browser tab',
-    usage: 'orca browser tab close [--index <n>] [--worktree <selector>] [--json]',
+    usage: 'orca browser tab close [--index <n> | --page <id>] [--worktree <selector>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'index', 'worktree']
   },
   {

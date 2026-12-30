@@ -1,4 +1,4 @@
-import { broadcastToAllWindows } from '../../host/full-window-broadcast-port'
+import { BrowserWindow } from 'electron'
 import type { PluginService } from '../../plugins/plugin-service'
 import type { Store } from '../../persistence/loading-store/store'
 import { setMainPluginLanguagePacks, setMainUiLanguage } from '../../i18n/main-i18n'
@@ -19,6 +19,10 @@ export function bindDesktopPluginNotices(pluginService: PluginService, store: St
         rebuildSystemTrayMenu()
       })
     }
-    broadcastToAllWindows('plugins:changed', event)
+    for (const window of BrowserWindow.getAllWindows()) {
+      if (!window.isDestroyed()) {
+        window.webContents.send('plugins:changed', event)
+      }
+    }
   })
 }

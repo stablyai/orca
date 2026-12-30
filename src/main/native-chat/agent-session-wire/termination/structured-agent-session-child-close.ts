@@ -1,6 +1,7 @@
 // Keep close state on the exact child. Callers join adapter-bounded attempts and retry unproven exits;
 // root-exit proof reaches the single exit handler, including late adapter reports.
 
+import { moving } from '../host/structured-agent-session-account-move-transition'
 import type { AgentSessionCloseObserver } from '../providers/structured-agent-session-adapter-stop'
 import {
   refuse,
@@ -132,6 +133,8 @@ function closeProviderRoot(
     return Promise.resolve(true)
   }
   context.deps.store.requireWritableRecord(sessionId)
+  const journal = context.sessions.get(sessionId)?.journal
+  const moved = journal && moving.get(journal)?.closed
   return stopAgentSessionProviderRoot(
     async () => {
       const close = adapter.disposeSession ?? adapter.closeSession
@@ -139,7 +142,17 @@ function closeProviderRoot(
       const closing =
         child.close?.cause === 'context-clear'
           ? close?.call(adapter, sessionId, observeClose, { grace: 'brief' })
-          : close?.call(adapter, sessionId, observeClose)
+          : moved
+            ? close?.call(
+                adapter,
+                sessionId,
+                (evidence) => {
+                  Object.assign(moved, evidence)
+                  observeClose?.(evidence)
+                },
+                { forMove: true }
+              )
+            : close?.call(adapter, sessionId, observeClose)
       return (await closing) === true
     },
     // Proven exit stands; descendant/follow-up failures are log-only.

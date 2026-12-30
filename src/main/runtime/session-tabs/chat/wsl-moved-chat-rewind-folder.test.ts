@@ -33,7 +33,7 @@ import {
 import { wslMovedChatFolder } from '../../../persistence/moving-wsl-projects/desktop-state/wsl-moved-chat-drive-refresh'
 import { wslMovedChatCheckpointFolder } from '../../../persistence/moving-wsl-projects/desktop-state/wsl-moved-chat-record-lookup'
 import { installRealWorkerThreadChildProcesses } from '../../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
-import type * as CleanDiscovery from '../../../native-chat/checkpoints/git-checkpoint-clean-discovery'
+import type * as CleanDiscovery from '../../../native-chat/checkpoints/git/git-checkpoint-clean-discovery'
 import type * as FolderTarget from '../../../native-chat/checkpoints/rewind-checkpoint-folder-target'
 import * as driveKinds from '../../../wsl/filesystem/drive-letter-kinds'
 import { lastKnownWslMappedDrives } from '../../../wsl/filesystem/wsl-mapped-drive-last-known-read'
@@ -44,7 +44,7 @@ installRealWorkerThreadChildProcesses()
 // Runs right before the search for new files, when tracked files are already back.
 const search = vi.hoisted(() => ({ before: async (): Promise<void> => {} }))
 vi.mock(
-  '../../../native-chat/checkpoints/git-checkpoint-clean-discovery',
+  '../../../native-chat/checkpoints/git/git-checkpoint-clean-discovery',
   async (importOriginal) => {
     const actual = await importOriginal<typeof CleanDiscovery>()
     const discoverCleanTargetsPreservingLfs: typeof actual.discoverCleanTargetsPreservingLfs =

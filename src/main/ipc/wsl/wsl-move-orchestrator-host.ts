@@ -6,6 +6,7 @@ import { prepareWslMoveHost } from '../../persistence/moving-wsl-projects/quiesc
 import { wslHostAddRefusal } from '../../wsl/host-lifecycle/wsl-host-add-admission'
 import { wslHostsAcceptNewWork } from '../../wsl/host-lifecycle/wsl-host-gate'
 import { wslHostLeftOff } from '../../wsl/host-lifecycle/wsl-host-launch-connect'
+import { readSettledConfirmedRunningWslDistros } from '../../wsl/discovery/wsl-background-distro-gate'
 import type { WslHostService } from '../../wsl/host-lifecycle/wsl-host-service'
 import { getWslHostService } from '../../wsl/host-lifecycle/wsl-host-service-instance'
 import { defaultWslOrcadEnvironmentId } from '../../wsl/orcad/wsl-orcad-deploy'
@@ -14,6 +15,8 @@ import { wslHostRemovalPending } from './wsl-move-host-connect'
 
 // The pairing is saved, under the store's lock, before the status shows ready.
 const READY_STATUS_WAIT_MS = 30_000
+/** One running list answers all distros checked together. Every connect and add still refuses to boot. */
+const RUNNING_LIST_SHARED_MS = 30_000
 
 function disconnectedByUser(distro: string): boolean {
   return isRuntimeEnvironmentManuallyDisconnected(defaultWslOrcadEnvironmentId(distro))
@@ -68,6 +71,15 @@ export function prepareWslMoveOrchestratorHost(
   const environmentId = defaultWslOrcadEnvironmentId(distro)
   return prepareWslMoveHost(
     {
+      ...(nobodyActed
+        ? {
+            readRunningDistros: (target: string) =>
+              readSettledConfirmedRunningWslDistros(
+                target,
+                performance.now() - RUNNING_LIST_SHARED_MS
+              )
+          }
+        : {}),
       isHostReady: isWslMoveHostReady,
       removalPending: async () => await wslHostRemovalPending(userDataPath, distro),
       hasHost: async () => (await service.recordForEnvironment(environmentId)) !== null,

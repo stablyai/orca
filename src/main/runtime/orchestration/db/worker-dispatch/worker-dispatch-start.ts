@@ -15,8 +15,10 @@ import {
   assertWorkerFollowUpUnclaimed,
   takeFollowUpMail
 } from '../dispatch-context/worker-follow-up-lineage'
+import { FOLLOW_UP_MESSAGE_TYPES } from '../dispatch-context/worker-follow-up-plan'
 import { assertAnswerContinuesWorker } from '../dispatch-context/answered-worker-continuation'
 import { requireRetainedWorkerTerminal } from '../worker-terminal/worker-terminal-transfer'
+import { recordHandoffWorker } from '../../dock/worker-dock-delegations'
 import { isQuestionLinkInferred } from '../questions/inferred-question-link'
 import type { StartingWorkerDispatchParams } from './starting-worker-dispatch-params'
 import { RETAINED_CHAT_BEFORE_BRIEF_STAGE } from './restart-cut-worker-start'
@@ -65,6 +67,16 @@ export class WorkerStartStore extends OrchestrationStore {
               params.followUpOf,
               params.answersDispatch
             )
+          }
+          const mailbox = params.takesMailOf && `dispatch:${params.takesMailOf}`
+          if (
+            mailbox &&
+            this.orchestration.inbox.getUnreadMessages(mailbox, [...FOLLOW_UP_MESSAGE_TYPES])
+              .length === 0
+          ) {
+            // The worker read it while its follow-up was placed, as with `ask --resume`.
+            const why = `${mailbox} has no unread mail left.`
+            throw new OrchestrationError('dispatch_inactive', why, { effectsApplied: false })
           }
         }
         const retained = params.retainedChat
@@ -199,6 +211,8 @@ export class WorkerStartStore extends OrchestrationStore {
           ...earlierDispatches.filter((row) => row.run_id === task.run_id),
           retryRemoteEarlier
         ])
+        const handoffMessageId =
+          params.handoffMessageId ?? earlierDispatches[0]?.handoff_message_id ?? null
         insertStartingDispatchContextRow(this.db, {
           id,
           runId: task.run_id,
@@ -218,8 +232,10 @@ export class WorkerStartStore extends OrchestrationStore {
           forMessageId: params.forMessageId ?? earlierLink?.for_message_id ?? null,
           chatLineage:
             params.chatLineage === true || earlierDispatches.some((row) => row.chat_lineage === 1),
+          handoffMessageId,
           ...creator
         })
+        recordHandoffWorker(this.orchestration, handoffMessageId, creator.creatorOrcaSessionId)
         if (params.takesMailOf) {
           takeFollowUpMail(this.orchestration, params.takesMailOf, id)
         }

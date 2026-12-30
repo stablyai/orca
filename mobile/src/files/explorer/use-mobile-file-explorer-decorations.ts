@@ -72,7 +72,7 @@ function combineIgnored(results: UseQueryResult<string[]>[]): Set<string> {
 export function useMobileFileExplorerDecorations(args: {
   host: { hostId: string; client: RpcClient | null }
   target: HostQueryTarget & { worktree: string }
-  /** Hosts old enough to need the whole-tree fallback get no decorations. */
+  /** False until the root folder is listed. */
   enabled: boolean
   directoryCache: DirectoryCache
   rows: readonly FileExplorerRow[]

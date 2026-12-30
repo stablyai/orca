@@ -12,7 +12,7 @@ import { beginItemChatFollow } from '@/components/bots/items/opening/bot-item-be
 import { openBotItem } from '@/components/bots/items/opening/bot-item-open'
 import { routeBotOpen } from '@/lib/workspace/ownership/route-bot-open'
 import { isWorkspaceOwnedByThisWindow } from '@/lib/workspace/ownership/window-ownership-client'
-import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import {
   botItemLastRead,
   botItemsLastRead,
@@ -29,9 +29,9 @@ import { botItemLeftNeedsYou } from './activity-inbox-bot-item-reads'
 import { useNow } from '@/lib/window-activity/use-now'
 import { readBotHostState, subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
 import { findBotByWorkspace } from '@/lib/bots/workspaces/bot-workspace'
-import type { Bot } from '../../../../../shared/bot-types'
-import { markdownPlainText } from '../../../../../shared/markdown/markdown-plain-text'
-import { formatBotItemNumber, type BotItem } from '../../../../../shared/bots/items/bot-items'
+import type { Bot } from '#shared/bot-types'
+import { markdownPlainText } from '#shared/markdown/markdown-plain-text'
+import { formatBotItemNumber, type BotItem } from '#shared/bots/items/bot-items'
 import {
   activityThreadRowCopy,
   activityThreadStatusId,
@@ -43,6 +43,7 @@ import { ActivityInboxBotItemPopover } from './ActivityInboxBotItemPopover'
 import { ThreadAgentMark, ThreadProjectMark } from './ActivityInboxThreadMarks'
 import { useActivityInboxRowControls } from './ActivityInboxRowControls'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
+import { CONNECTOR_SOURCE_NAMES } from '#shared/connectors/external-conversation-link'
 import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 export type ActivityInboxEntry =
@@ -399,7 +400,7 @@ function AccessEntryRow({
   const t = useTranslate()
   // The name can be empty; the request toast falls back to the handle the same way.
   const requester = request.requester.name || request.requester.handle
-  const source = request.source === 'slack' ? 'Slack' : 'Linear'
+  const source = CONNECTOR_SOURCE_NAMES[request.source]
   return (
     <ActivityInboxRow
       rowKey={entry.key}

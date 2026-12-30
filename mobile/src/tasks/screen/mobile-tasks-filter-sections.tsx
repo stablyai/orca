@@ -1,4 +1,5 @@
 import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tasks-connection-presentation'
+import type { ProjectBoardSheetModel } from '../project-board/project-board-sheet-model'
 import type { OptionPagerControls } from '../../components/bottom-drawer/BottomDrawer'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
 import { openExternalLink } from '../../platform/external-links/external-link'
@@ -241,7 +242,7 @@ export function GitHubProjectSections({
   model,
   pager
 }: {
-  model: ConnectionPresentationModel
+  model: ProjectBoardSheetModel
   pager: OptionPagerControls<MobileTasksFilterPageKey>
 }) {
   const styles = useThemedStyles(stylesSheet)

@@ -15,7 +15,7 @@ export async function closeNotificationDismissalsBeforeRelaunch(
   runtime: OrcaRuntimeService
 ): Promise<void> {
   const result = await settleWithinMs(
-    runtime.closeNotificationDismissals(),
+    runtime.parts.events.mobileNotifications.closeDismissals(),
     RELAUNCH_DISMISSAL_CLOSE_TIMEOUT_MS
   )
   if (result.outcome === 'timed-out') {

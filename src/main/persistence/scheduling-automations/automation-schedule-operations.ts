@@ -157,7 +157,11 @@ export function updatedAutomationSchedule(
     authority
   )
   // Why resumed: nextRunAt stops advancing while paused, so resuming must not replay a slot it slept through.
-  const resumed = updates.enabled === true && current.enabled === false && !current.once
+  const resumed =
+    updates.enabled === true &&
+    current.enabled === false &&
+    !current.once &&
+    !(updates.keepDueRun && current.nextRunAt <= now)
   // Saves always resend the zone, so only one that reads differently counts.
   const changed =
     updates.rrule !== undefined ||

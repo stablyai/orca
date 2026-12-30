@@ -1,3 +1,5 @@
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { CommandHandler } from '../dispatch/dispatch'
 import { printResult } from '../output/command-result-output'
 import type { RuntimeClient } from '../runtime/client'
@@ -39,7 +41,7 @@ export const INSTALLED_AGENT_HANDLERS: Record<string, CommandHandler> = {
 }
 
 export function readInstalledAgents(client: RuntimeClient, worktree?: ShownWorktree) {
-  return client.call<{ agents: TuiAgent[]; settings: AgentLaunchSettings | null }>(
+  return client.call(
     'preflight.installedAgents',
     worktree ? { worktreeId: worktree.id, worktreeHostId: worktree.hostId } : {}
   )
@@ -49,7 +51,7 @@ async function readInstalledAgentsWithFallback(client: RuntimeClient, worktree?:
   try {
     return await readInstalledAgents(client, worktree)
   } catch (error) {
-    if (!(error instanceof RuntimeClientError) || error.code !== 'method_not_found') {
+    if (!isMethodMissing(error, HOSTS_BEFORE.v1_4_268)) {
       throw error
     }
     if (worktree && parseExecutionHostId(worktree.hostId)?.kind !== 'local') {
@@ -59,7 +61,7 @@ async function readInstalledAgentsWithFallback(client: RuntimeClient, worktree?:
       )
     }
     const [response, settings] = await Promise.all([
-      client.call<TuiAgent[]>(
+      client.call<Extract<RpcResultByMethod['preflight.detectAgents'], readonly unknown[]>>(
         'preflight.detectAgents',
         worktree ? { worktreeId: worktree.id, worktreeHostId: worktree.hostId } : {}
       ),
@@ -71,8 +73,7 @@ async function readInstalledAgentsWithFallback(client: RuntimeClient, worktree?:
 
 async function readAgentLaunchSettings(client: RuntimeClient): Promise<AgentLaunchSettings | null> {
   try {
-    return (await client.call<{ settings: AgentLaunchSettings }>('settings.getAgentLaunch')).result
-      .settings
+    return (await client.call('settings.getAgentLaunch')).result.settings
   } catch {
     // Hosts without this method still list detected agents, unfiltered.
     return null

@@ -86,7 +86,12 @@ export async function sendClientAsk(args: {
   }
   const caller = peerMailLocalCaller({ ...args, from: params.from })
   const groupMailBinding = prepareGroupMailBinding(runtime, args.orchestrationCaller)
-  const askers = await peerMailSendingAskers(runtime, args.orchestrationCaller, caller, { to })
+  const { sendingFor, recordAsk } = await peerMailSendingAskers(
+    runtime,
+    args.orchestrationCaller,
+    caller,
+    { to }
+  )
   const cardFor = (
     computer: { installationId: string; computer: string },
     bots?: readonly { id: string; name: string }[]
@@ -137,11 +142,12 @@ export async function sendClientAsk(args: {
     ...(params.priority ? { priority: params.priority } : {}),
     ...(params.threadId ? { threadId: params.threadId } : {}),
     sender: peerMailSender(runtime, caller.address),
-    ...(askers ? { askers } : {}),
+    ...sendingFor,
     rootSession: clientAskRootSession(db, caller.address)
   }
   const bindGroupMail = await groupMailBinding
   bindGroupMail(id)
+  const forgetAsk = recordAsk(id, type.data, conversation.conversation_id)
   if (type.data === 'question') {
     // Kept until its answer or notice comes back, so an ended pairing can tell the asker none will;
     // recorded first, as `send --on` does, and forgotten if the queue refuses it.
@@ -163,6 +169,7 @@ export async function sendClientAsk(args: {
     })
   } catch (error) {
     forgetPeerQuestionOut(db, id)
+    forgetAsk()
     card.refused(error)
     throw error
   }

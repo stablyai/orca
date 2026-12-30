@@ -22,6 +22,10 @@ import {
   resetAiVaultSessionSourcesForTests,
   resolveLocalAiVaultScanRoots
 } from '../discovery/ai-vault-scan-roots'
+import {
+  archivedWorkerThreadsRevision,
+  readArchivedWorkerThreadIds
+} from '../../codex/history/archive/codex-archived-worker-threads'
 import { cursorChatAcpSessions } from '../structured-sessions/cursor-chat-acp-sessions'
 import {
   attachAiVaultScopeCwdAliases,
@@ -58,6 +62,7 @@ type CachedAiVaultList = {
   depth: AiVaultSessionDepth
   result: AiVaultListResult
   expiresAt: number
+  archivedThreadsRevision: number
 }
 
 // Least recently used first.
@@ -114,6 +119,14 @@ export async function listAiVaultSessions(
         includeAntigravitySummaryReaders: true,
         includeAntigravityIdeSessions: args?.includeAntigravityIdeSessions === true
       })
+      const archivedThreadsRevision = archivedWorkerThreadsRevision()
+      const archivedCodexThreadIds = await readArchivedWorkerThreadIds().then(
+        (ids) => [...ids],
+        (error: unknown) => {
+          console.warn('[ai-vault] could not read the Codex workers Orca archived', error)
+          return undefined
+        }
+      )
       const scanProgressWithAliases: LocalAiVaultScanProgressHandle = {
         ...scanProgress,
         partialSessions: (sessions) => {
@@ -134,7 +147,8 @@ export async function listAiVaultSessions(
           scopeOnly: args?.scopeOnly,
           ...roots,
           // Listing only: search has no conversation to index in these sessions.
-          cursorAcpSessions: cursorChatAcpSessions()
+          cursorAcpSessions: cursorChatAcpSessions(),
+          archivedCodexThreadIds
         },
         scanSignal,
         scanProgressWithAliases
@@ -159,6 +173,7 @@ export async function listAiVaultSessions(
           args?.force === true ||
           !current ||
           current.expiresAt <= Date.now() ||
+          current.archivedThreadsRevision !== archivedWorkerThreadsRevision() ||
           !aiVaultCachedDepthServes(current.depth, depth, args?.scopePaths)
         ) {
           // A forced refresh supersedes every list: an older one for another scope (the
@@ -167,12 +182,17 @@ export async function listAiVaultSessions(
             forgetAllCachedLists()
             forcedRefreshEpoch++
           }
-          if (!preparingWslReader) {
+          // An archive during the scan can move a worker out of sight of both folders it read.
+          const sawArchivedThreads =
+            archivedCodexThreadIds !== undefined &&
+            archivedThreadsRevision === archivedWorkerThreadsRevision()
+          if (!preparingWslReader && sawArchivedThreads) {
             rememberCachedList({
               key,
               depth,
               result,
-              expiresAt: Date.now() + AI_VAULT_CACHE_TTL_MS
+              expiresAt: Date.now() + AI_VAULT_CACHE_TTL_MS,
+              archivedThreadsRevision
             })
           }
         }
@@ -194,6 +214,7 @@ function servingCachedList(
     if (
       entry &&
       entry.expiresAt > now &&
+      entry.archivedThreadsRevision === archivedWorkerThreadsRevision() &&
       aiVaultCachedDepthServes(entry.depth, depth, args?.scopePaths)
     ) {
       cachedLists.delete(key)

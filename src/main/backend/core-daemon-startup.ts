@@ -22,10 +22,10 @@ export async function prepareBackendDaemon(
   }
   const { startOrcadDaemon, stopOrcadDaemon } =
     await import('../orcad/daemon/orcad-daemon-supervision')
+  // The daemon and its PTYs inherit the adopted login env and nothing later startup writes, so it
+  // spawns as soon as that lands, alongside imports, stores and hooks. Rejects only when supervised.
   const ready = loginEnvironment.then(async () => {
-    await timed('daemon', () =>
-      startOrcadDaemon(process.platform, host.helperRuntime, host.onProgress)
-    )
+    await timed('daemon', () => startOrcadDaemon())
   })
   // Observed now: an early abort may never reach the await below.
   void ready.catch(() => {})

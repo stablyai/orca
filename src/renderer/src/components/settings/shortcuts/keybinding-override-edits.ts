@@ -2,7 +2,7 @@ import type {
   KeybindingActionId,
   KeybindingFileSnapshot,
   KeybindingOverrides
-} from '../../../../../shared/keybindings/types'
+} from '#shared/keybindings/types'
 
 export function sameBindings(a: readonly string[], b: readonly string[]): boolean {
   return a.length === b.length && a.every((binding, index) => binding === b[index])

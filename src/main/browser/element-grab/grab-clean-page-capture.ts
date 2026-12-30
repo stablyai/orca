@@ -1,5 +1,5 @@
 import { captureOffscreenPage } from '../backends/offscreen-page-viewport-capture-gate'
-import type { BrowserCleanPageCapture } from '../../../shared/browser/element-grab/browser-grab-clean-capture'
+import type { BrowserCleanPageCapture } from '#shared/browser/element-grab/browser-grab-clean-capture'
 import {
   isNativeCaptureBusy,
   occupyNativeCaptureLane,

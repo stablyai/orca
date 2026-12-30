@@ -8,7 +8,7 @@ import {
 } from '@/components/app-rail/app-rail-destinations'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import type { Platform, StepIndex } from './MobileHero'
-import type { PairingNetworkInterface } from '../../../../shared/remote-runtime/pairing/pairing-address-auto-selection'
+import type { PairingNetworkInterface } from '#shared/remote-runtime/pairing/pairing-address-auto-selection'
 import { translate } from '@/i18n/i18n'
 import { useMobilePageEscape } from './use-mobile-page-escape'
 import { MobilePageContent } from './MobilePageContent'
@@ -16,7 +16,7 @@ import { useMobileInstallQr } from './use-mobile-install-qr'
 import {
   canMintMobilePairingOffer,
   type MobilePairingConnectionMode
-} from '../../../../shared/remote-runtime/pairing/mobile-pairing-connection-mode'
+} from '#shared/remote-runtime/pairing/mobile-pairing-connection-mode'
 import { useMobilePairingConnectionMode } from './use-mobile-pairing-connection-mode'
 import { useMobilePairingRelayLocalPath } from './use-mobile-pairing-relay-local-path'
 import { useMobilePairingGeneration } from './use-mobile-pairing-generation'
@@ -25,7 +25,7 @@ import { useMobileInstallActions } from './use-mobile-install-actions'
 import { useMobilePagePairedDevices } from './use-mobile-page-paired-devices'
 import { usePairingOfferExpiry } from './use-pairing-offer-expiry'
 import { useMobileRelayMintRecovery } from './use-mobile-relay-status'
-import type { MobileRelayMintFailure } from '../../../../shared/remote-runtime/relay/mobile-relay-mint-failure'
+import type { MobileRelayMintFailure } from '#shared/remote-runtime/relay/mobile-relay-mint-failure'
 import {
   type MobilePairingAddressChange,
   useMobilePairingAddressPreference
@@ -291,35 +291,19 @@ export default function MobilePage(): React.JSX.Element {
 
   // Refresh only a code on screen; the old one stays valid for a phone mid-scan.
   const pairingCodeShown = stage === 'flow' && stepIdx === 1 && pairingUrl != null
-  usePairingOfferExpiry(
-    pairingCodeShown ? pairExpiresAt : null,
-    () => void generatePairing(false),
-    undefined,
-    pairingCodeShown
-  )
+  usePairingOfferExpiry(pairingCodeShown ? pairExpiresAt : null, () => void generatePairing(false))
 
   // Clear prior QR state on entry so expired codes cannot flash during the fresh visit.
-  const clearPairingCode = useCallback((): void => {
+  const beginPairingVisit = (): void => {
     pairingRequestIdRef.current += 1
     setPairLoading(false)
+    setPairingFlowVisit((visit) => visit + 1)
     hasGeneratedRef.current = false
     setPairQrDataUrl(null)
     setPairQrSize(null)
     setPairingUrl(null)
     setPairingQrError(false)
     setRelayMintFailure(null)
-  }, [])
-
-  useEffect(() => {
-    if (pairingUrl && !pairingCodeShown) {
-      return window.api.agentStatus?.onBackendReady?.(clearPairingCode)
-    }
-    return undefined
-  }, [pairingUrl, pairingCodeShown, clearPairingCode])
-
-  const beginPairingVisit = (): void => {
-    clearPairingCode()
-    setPairingFlowVisit((visit) => visit + 1)
   }
 
   const enterFlow = (): void => {

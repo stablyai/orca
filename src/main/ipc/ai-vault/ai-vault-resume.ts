@@ -59,7 +59,12 @@ export async function prepareAiVaultSessionResume(
       throw new Error('The session host is unavailable. Reconnect it and retry resume.')
     }
     const result = await options.prepareRuntimeSessionResume(executionHost.environmentId, args)
-    if (!('sourceChat' in args) && args.agent === 'antigravity' && !args.fork) {
+    if (
+      !('sourceChat' in args) &&
+      !('copyCommandOnly' in args) &&
+      args.agent === 'antigravity' &&
+      !args.fork
+    ) {
       options.invalidateMultiHostListCache?.()
     }
     return result

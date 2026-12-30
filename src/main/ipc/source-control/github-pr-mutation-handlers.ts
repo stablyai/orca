@@ -10,7 +10,8 @@ import { normalizePRCheckHeadSha } from '../../../shared/github/checks/pr-check-
 import { removePRReviewers, requestPRReviewers } from '../../github/client/update/pr-reviewers'
 import { submitPRReview } from '../../github/client/create/submit-pr-review'
 import type { GitHubPRReviewEvent } from '../../../shared/github/pull-requests/pr-review-submission'
-import { rerunPRChecks } from '../../github/client/check/rerun-pr-checks'
+import type { GitHubRerunPRCheckInput } from '#shared/github/checks/check-types'
+import { rerunPRCheck, rerunPRChecks } from '../../github/client/check/rerun-pr-checks'
 import { setPRAutoMerge } from '../../github/client/merge/pr-auto-merge'
 import { updatePRState } from '../../github/client/update/pr-state'
 import { updatePRTitle } from '../../github/client/update/pr-details'
@@ -155,6 +156,15 @@ export function registerGitHubPRMutationHandlers(
       )
       broadcastSuccessfulPRMutation(result.ok, repo.path, repo.id, args.prNumber, event.sender.id)
       return result
+    },
+    'gh:rerunPRCheck': async (_event, args: GitHubRepoScopedArgs & GitHubRerunPRCheckInput) => {
+      const repo = assertRegisteredGitHubRepo(args, store)
+      return rerunPRCheck(
+        repo.path,
+        args,
+        getGitHubRepoConnectionId(repo),
+        ...getGitHubLocalGitOptionArgs(store, repo)
+      )
     },
     'gh:rerunPRChecks': async (
       _event,

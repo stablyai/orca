@@ -78,6 +78,8 @@ export class StructuredAgentSessionSinkQueue {
     failed: this.failure !== null
   })
 
+  shown = (): boolean => this.target?.liveTextReaders?.()?.shown === true
+
   journalEpoch = (): string | null => this.target?.journal.cursor().epoch ?? null
 
   journalSnapshot = () =>

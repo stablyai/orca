@@ -2,8 +2,8 @@ import { createHash, randomUUID } from 'node:crypto'
 import { chmod, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
-import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import { BrowserError } from '../../../browser/browser-error'
 import {
   AGENT_BROWSER_BATCH_ARGS,
@@ -13,8 +13,8 @@ import {
   UnreadableAgentBrowserReply,
   parseAgentBrowserJsonOutput
 } from '../../../browser/agent-browser/protocol/agent-browser-batch-command'
-import { BROWSER_UNAVAILABLE_ERROR_CODE } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { Screenshot } from '../../../../shared/rpc-contract/browser/browser-observation-params'
+import { BROWSER_UNAVAILABLE_ERROR_CODE } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import { Screenshot } from '#shared/rpc-contract/browser/browser-observation-params'
 import {
   agentBrowserScreenshotArgs,
   readAgentBrowserScreenshot
@@ -239,7 +239,7 @@ export class ExternalChromiumBrowserSession {
     options: RunOptions = {}
   ): Promise<unknown> {
     const { envelope, stderr } = await this.execute(
-      options.cliArgv ? [...command, '--json'] : AGENT_BROWSER_BATCH_ARGS,
+      options.cliArgv ? command : AGENT_BROWSER_BATCH_ARGS,
       options.cliArgv ? undefined : agentBrowserBatchInput(command),
       options,
       (reply) => AgentBrowserEnvelope.parse(reply)
@@ -282,10 +282,16 @@ export class ExternalChromiumBrowserSession {
     signal?.throwIfAborted()
     // Pinned per command so a daemon started headed by an older environment relaunches headless.
     const args = ['--session', this.sessionName, '--profile', profilePath, '--headed', 'false']
+    // Batch already requests JSON. On argv, put --json before --session and any --.
+    if (input === undefined) {
+      args.unshift('--json')
+    }
     if (this.launch.browserArgs?.length) {
       args.push('--args', this.launch.browserArgs.join('\n'))
     }
-    args.push(...command)
+    for (const arg of command) {
+      args.push(arg)
+    }
     const env = externalChromiumAgentBrowserEnvironment({
       inheritedEnv: process.env,
       executablePath: this.launch.executablePath,

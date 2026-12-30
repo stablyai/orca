@@ -95,7 +95,11 @@ async function closeAcpChildSession(
   session: AcpStructuredSession,
   id: string
 ): Promise<ChildStopResult> {
-  const { children } = session.lane.translator
+  const { children, subagents } = session.lane.translator
+  // Tool-call subagents are not ACP child sessions; sending session/close for their tool call id cannot stop them.
+  if (!children.live().includes(id) && subagents.has(id) && !subagents.isEnded(id)) {
+    return { cancelled: false }
+  }
   // Closing a child that has not started running interrupts nothing, so Stop stays available.
   const run = children.executingRun(id)
   let answered = true

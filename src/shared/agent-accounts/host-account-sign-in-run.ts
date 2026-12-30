@@ -50,6 +50,37 @@ export async function retryLostAnswers<T>(
   }
 }
 
+type QueuedSignIn<T> = { readonly cancelRequested: boolean; run: () => Promise<T> }
+
+/**
+ * One client's sign-ins on one host. A run starts only once every cancelled run before it has settled:
+ * the host joins a repeat start to the same owner's flow, so a cancel still on its way would end the
+ * new run too. A live run is joined at once, as before.
+ */
+export class HostAccountSignInQueue {
+  /** Each unsettled run and when it settles, its own wait in this queue included. */
+  private readonly unsettled = new Map<QueuedSignIn<unknown>, Promise<void>>()
+
+  isUnsettled(signIn: QueuedSignIn<unknown>): boolean {
+    return this.unsettled.has(signIn)
+  }
+
+  start<T>(signIn: QueuedSignIn<T>): Promise<T> {
+    const stopping = [...this.unsettled]
+      .filter(([queued]) => queued.cancelRequested)
+      .map(([, settled]) => settled)
+    const result = stopping.length ? Promise.all(stopping).then(() => signIn.run()) : signIn.run()
+    // Never rejects: the caller handles this run's outcome.
+    const settled = result.then(
+      () => undefined,
+      () => undefined
+    )
+    this.unsettled.set(signIn, settled)
+    void settled.then(() => this.unsettled.delete(signIn))
+    return result
+  }
+}
+
 /**
  * One sign-in this client runs on a host: start, follow the host's flow until it settles, relay a
  * pasted code, and deliver a Cancel even when the host answers late. Settles with the signed-in

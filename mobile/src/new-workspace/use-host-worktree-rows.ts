@@ -14,10 +14,8 @@ import {
   NO_HOST_LIST_INPUT
 } from '../host-screen/catalog/host-list-queries'
 
-type WorktreeRow = Pick<Worktree, 'path' | 'repoId' | 'branch'>
-
-const NO_ROWS: readonly WorktreeRow[] = []
-// New Workspace only checks existing paths/branches; reuse recent rows instead of re-fetching on open.
+const NO_ROWS: readonly Worktree[] = []
+// New Workspace lists these as places to start and checks their paths/branches; reuse recent rows instead of re-fetching on open.
 export const NEW_WORKSPACE_ROWS_STALE_MS = 60_000
 
 /** Refreshes cached worktree rows only when absent/stale past 60s, on structural events, or after stream gaps. */
@@ -200,7 +198,7 @@ export function useHostWorktreeRows(
   client: RpcClient | null,
   _connected: boolean,
   hostId: string
-): readonly WorktreeRow[] {
+): readonly Worktree[] {
   const queryClient = useQueryClient()
   const catalogKey = useMemo(() => hostWorktreeCatalogKey(hostId), [hostId])
   const catalogHash = useMemo(() => (hostId ? hashKey(catalogKey) : ''), [hostId, catalogKey])
@@ -220,7 +218,7 @@ export function useHostWorktreeRows(
     [queryClient, catalogHash, homeHash]
   )
 
-  const getSnapshot = useCallback((): readonly WorktreeRow[] => {
+  const getSnapshot = useCallback((): readonly Worktree[] => {
     if (!hostId) {
       return NO_ROWS
     }

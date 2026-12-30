@@ -1,11 +1,11 @@
 import { useCallback, useState } from 'react'
-import { useFocusEffect } from 'expo-router'
+import { useAppScreenFocus } from '../navigation/use-app-screen-focus'
 import { useAllHostClients } from '../transport/connection/use-all-host-clients'
 
 export function useFocusedSettingsHostClients(hostIds: string[]) {
   const [focused, setFocused] = useState(false)
 
-  useFocusEffect(
+  useAppScreenFocus(
     useCallback(() => {
       setFocused(true)
       return () => setFocused(false)

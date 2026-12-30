@@ -3,12 +3,12 @@ import {
   nativeChatLaunchPromptDraftOwner,
   launchDraftSource
 } from '@/store/native-chat/drafts/native-chat-launch-draft-source'
-import { getRepoIdFromWorktreeId } from '../../../../../../shared/worktree/id'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import type { AppState } from '../../../types'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { isWslMovedFolderChat } from '../../../repos/wsl-moved-folder-chats'
 import type { NativeChatComposerDraftOwner } from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
 import {
@@ -16,7 +16,12 @@ import {
   deleteNativeChatComposerDraftsForTab,
   deleteNativeChatComposerDraftsOwnedBy
 } from '@/store/native-chat/drafts/native-chat-composer-draft-removal'
-import { structuredAgentSessionDraftScopeKey } from '@/store/native-chat/drafts/native-chat-draft-scope'
+import {
+  approvalWordsDraftScopeKey,
+  questionAnswerDraftScopeKey,
+  structuredAgentSessionDraftScopeKey,
+  structuredAgentSessionIdOfDraftScope
+} from '@/store/native-chat/drafts/native-chat-draft-scope'
 import {
   clearNativeChatPendingAttachments,
   dropNativeChatPendingAttachmentsForTab,
@@ -78,6 +83,11 @@ export function deleteWorkspaceChatDrafts(keys: WorkspaceChatDraftKeys): void {
   for (const key of keys.conversations) {
     deleteNativeChatComposerDraft(key)
     clearNativeChatPendingAttachments(key)
+    const sessionId = structuredAgentSessionIdOfDraftScope(key)
+    if (sessionId !== null) {
+      deleteNativeChatComposerDraft(questionAnswerDraftScopeKey(sessionId))
+      deleteNativeChatComposerDraft(approvalWordsDraftScopeKey(sessionId))
+    }
   }
   for (const tabId of keys.terminalTabIds) {
     deleteNativeChatComposerDraftsForTab(tabId)

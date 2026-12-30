@@ -1,4 +1,4 @@
-// No React Native here: the recorder's adapters import this under Node.
+// No React Native here, so code that runs under Node can import this.
 
 /** One thing to do about the message, such as Restart, beside it in the toast. */
 export type TransientToastAction = { label: string; onPress: () => void }

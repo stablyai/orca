@@ -14,7 +14,7 @@ import {
   setStagedBunAotHelperResolver
 } from '#shared/runtime/desktop-bun-aot-runtime'
 import { MAIN_RELEASE_REPO } from '#shared/updater/release-channel'
-import { cloudSessionFetch } from '../network/main-session-fetch'
+import { getMainHttpClient } from '../network/http-client'
 import {
   readCachedReleaseAssetPolicyAsync,
   ReleaseAssetPolicyLiveUpdater,
@@ -158,22 +158,24 @@ export async function prepareStagedBunAotHelpers(options: {
       const disable = (
         version: string,
         reason: string,
-        match?: DaemonAdoptedAppVersionMatch
+        match?: DaemonAdoptedAppVersionMatch,
+        endedByRestart?: boolean
       ): Promise<void> => {
         if (reportTrip) {
-          reportTrip(reason, enrollment, match)
+          reportTrip(reason, enrollment, match, endedByRestart)
         } else {
-          unreportedTrips.push([reason, enrollment, match])
+          unreportedTrips.push([reason, enrollment, match, endedByRestart])
         }
         return writeBunAotDisabledAfterFailureMarker(userDataPath, version, reason, helper)
       }
       const recordFailure = async (
         fallbackReason: string,
-        match?: DaemonAdoptedAppVersionMatch
+        match?: DaemonAdoptedAppVersionMatch,
+        endedByRestart?: boolean
       ): Promise<void> => {
         const { tripped, reason } = breaker.recordFailure(role, fallbackReason)
         if (tripped) {
-          await disable(appVersion, reason, match)
+          await disable(appVersion, reason, match, endedByRestart)
         }
       }
       setBunAotStagedRoleHealth(role, {
@@ -182,15 +184,15 @@ export async function prepareStagedBunAotHelpers(options: {
         onFallback: (fallbackReason) => void recordFailure(fallbackReason)
       })
       if (role === 'jit_daemon') {
-        setBunDaemonFailureHandler(async (reason, launchedBy) => {
+        setBunDaemonFailureHandler(async (reason, launchedBy, endedByRestart) => {
           const version = launchedBy ?? appVersion
           const isThisVersion = version === appVersion
           const isSaved = () => hasBunAotDisabledAfterFailureMarker(userDataPath, version, helper)
           if (isThisVersion) {
-            await recordFailure(reason, launchedBy ? 'same' : 'unknown')
+            await recordFailure(reason, launchedBy ? 'same' : 'unknown', endedByRestart)
           } else if (!(await isSaved())) {
             // A daemon can outlive an update, and the newer version may hold the fix.
-            await disable(version, `${role}_${reason}`, 'different')
+            await disable(version, `${role}_${reason}`, 'different', endedByRestart)
           }
           return { saved: await isSaved(), isThisVersion }
         })
@@ -275,7 +277,7 @@ export function startStagedBunAotHelperPolicyLiveUpdates(): void {
     userDataPath: environment.getPath('userData'),
     appVersion: environment.getVersion(),
     isPackaged: environment.isPackaged(),
-    fetch: cloudSessionFetch,
+    fetch: (url, init) => getMainHttpClient().fetch(url, init),
     onFetched: (policy) => {
       adoptPolicy(policy)
       onPolicyFetched?.()

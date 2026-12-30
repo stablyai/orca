@@ -43,7 +43,7 @@ export function installGoogleSetupHostWatch(
   runtime: OrcaRuntimeService,
   browser?: GoogleSetupHostBrowser
 ): () => void {
-  const bots = createBotLookupIndex(() => runtime.bots.list())
+  const bots = createBotLookupIndex(() => runtime.parts.bots.records.list())
   const botWorkspace = (botId: string): string | null => {
     const bot = bots.byId(botId)
     return bot ? folderWorkspaceKey(bot.folderWorkspaceId) : null
@@ -102,7 +102,7 @@ export function installGoogleSetupHostWatch(
         syncOnInstall: alreadyLoaded
       }
     )
-    if (!alreadyLoaded && runtime.bots.list().length > 0) {
+    if (!alreadyLoaded && runtime.parts.bots.records.list().length > 0) {
       // Load saved runs off the startup path; onChange replays them once ready or after recovery.
       void runs
         .load()

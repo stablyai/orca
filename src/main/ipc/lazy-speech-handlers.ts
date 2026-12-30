@@ -1,24 +1,28 @@
-import { ipcMain, systemPreferences, type IpcMainEvent } from 'electron'
+import { ipcMain, type IpcMainEvent } from 'electron'
 import type { Store } from '../persistence/loading-store/store'
 import type { CommitMessageAgentEnvironmentResolvers } from '../text-generation/execution/commit-message-agent-environment'
 import { ensureSpeechServiceFactories } from '../speech/speech-runtime-service'
 import { registerLazyIpcHandleGroup } from './lazy-ipc-handle-group'
 
-import { SPEECH_IPC_CHANNELS } from '#shared/backend/backend-document-ipc'
-
-export async function requestSpeechMicrophone(): Promise<void> {
-  const micStatus = systemPreferences.getMediaAccessStatus('microphone')
-  if (micStatus !== 'granted') {
-    await systemPreferences.askForMediaAccess('microphone')
-    const newStatus = systemPreferences.getMediaAccessStatus('microphone')
-    if (newStatus !== 'granted') {
-      throw new Error(
-        'Microphone access not granted. In System Settings > Privacy & Security > Microphone, ' +
-          'click "+" and add the Electron app, then restart Orca.'
-      )
-    }
-  }
-}
+export const SPEECH_IPC_CHANNELS = [
+  'speech:cleanUpDictation',
+  'speech:cancelDictationCleanup',
+  'speech:getCatalog',
+  'speech:getModelStates',
+  'speech:getOpenAiApiKeyStatus',
+  'speech:saveOpenAiApiKey',
+  'speech:clearOpenAiApiKey',
+  'speech:getOpenAiCompatibleProvider',
+  'speech:saveOpenAiCompatibleProvider',
+  'speech:clearOpenAiCompatibleProvider',
+  'speech:downloadModel',
+  'speech:cancelDownload',
+  'speech:deleteModel',
+  'speech:startDictation',
+  'speech:feedAudio',
+  'speech:stopDictation',
+  'speech:cancelDictation'
+] as const
 
 export function registerLazySpeechHandlers(
   store: Store,
@@ -40,12 +44,9 @@ export function registerLazySpeechHandlers(
       ensureSpeechServiceFactories(),
       import('./speech')
     ])
-    audioPortHandler = registerSpeechHandlers(
-      store,
-      agentEnvResolvers,
-      ipc,
-      requestSpeechMicrophone
-    )
+    audioPortHandler = registerSpeechHandlers(store, agentEnvResolvers, ipc, {
+      attachAudioPortListener: false
+    })
     for (const queued of pendingAudioPortEvents.splice(0)) {
       audioPortHandler(queued.event, queued.sessionId)
     }

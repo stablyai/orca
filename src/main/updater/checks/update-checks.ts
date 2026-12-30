@@ -47,14 +47,14 @@ export class UpdateChecks {
       teamRules: Pick<TeamUpdateRules, 'hold'>
       feedPin: ReleaseFeedPin
       chosenBuilds: Pick<ChosenBuildChecks, 'checkLocalBuild' | 'checkPinnedBuild'>
-      nudges: Pick<UpdateNudgeCampaign, 'getPendingId' | 'setActive'>
+      nudges: Pick<UpdateNudgeCampaign, 'getPendingId' | 'isAwaitingOutcome' | 'setActive'>
       handoff: Pick<InstallHandoff, 'isAdmitted'>
       macStaging: Pick<MacStagingWatch, 'version'>
     }
   ) {}
 
-  /** Returns false when the check was deferred instead of launched, so timer-driven callers can re-arm. */
-  runInBackground(nudgeId: string | null = this.updater.nudges.getPendingId()): boolean {
+  /** Returns false when the check was deferred instead of launched. */
+  runInBackground(requestedNudgeId?: string | null): boolean {
     const {
       settings,
       feed,
@@ -75,12 +75,18 @@ export class UpdateChecks {
     if (handoff.isAdmitted) {
       return false
     }
+    const isNewNudgeRequest =
+      (requestedNudgeId !== undefined && requestedNudgeId !== null) || nudges.isAwaitingOutcome
+    const nudgeId = requestedNudgeId !== undefined ? requestedNudgeId : nudges.getPendingId()
     if (
       feed.isSelectingBuild ||
       check.launchPending ||
       status.current.state === 'checking' ||
       macStaging.version !== null ||
       status.current.state === 'downloading' ||
+      (status.current.state === 'downloaded' &&
+        !schedule.isTeamPolicyCheckPending &&
+        !isNewNudgeRequest) ||
       (isPendingTeamRestart(status.current) && !schedule.isTeamPolicyCheckPending)
     ) {
       return false
