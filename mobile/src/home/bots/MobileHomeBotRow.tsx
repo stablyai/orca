@@ -16,7 +16,10 @@ import { botFaceState, MobileHomeBotFace } from './MobileHomeBotFace'
 const NO_ASKS: ReadonlySet<string> = new Set()
 
 /** A live bot's usage-limit stop, which takes its line's place, and the pane its line opens. */
-export function useHomeBotRowLimit(row: HomeBotRow, intlLocale: string): {
+export function useHomeBotRowLimit(
+  row: HomeBotRow,
+  intlLocale: string
+): {
   limitText: string | null
   previewPaneKey: string | undefined
 } {
