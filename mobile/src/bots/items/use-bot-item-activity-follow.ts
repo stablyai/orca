@@ -4,6 +4,7 @@ import {
   useMobileNativeChatTailFollow,
   type MobileScrollTailMetrics
 } from '../../session/native-chat/transcript/viewport/use-mobile-native-chat-tail-follow'
+import type { BotItemMovedRow } from './use-bot-item-earlier-place'
 
 /** What the page's ScrollView gives the follow. */
 export type BotItemActivityScrollView = {
@@ -116,17 +117,28 @@ export function useBotItemActivityFollow(args: { scopeKey: string; hasItems: boo
     [pin, recheckEnd]
   )
   const isFollowing = tail.pageListProps.isFollowing
-  /** Follows what the reader saw down by `added`, before paint. The browser does this itself only when the
-   *  page is scrolled and what it holds on to stays. */
+  /** Follows what the reader saw down, before paint. The browser does this itself only when the page is
+   *  scrolled and what it holds on to stays, so this sets the whole offset rather than adding to it. */
   const onEarlierShown = useCallback(
-    (added: number, wasAt: number) => {
+    (activity: HTMLElement, rows: readonly BotItemMovedRow[]) => {
       const node = scroll.current?.getScrollableNode()
       // A scroll to a question on its way keeps its own target.
       if (isFollowing() || centring.current || !(node instanceof HTMLElement)) {
         return
       }
-      // Everything that moved was below the view.
-      if (wasAt >= node.getBoundingClientRect().bottom) {
+      // The Activity's start in the view the reader had, before any anchoring by the browser.
+      const start =
+        activity.getBoundingClientRect().top -
+        node.getBoundingClientRect().top +
+        node.scrollTop -
+        offset.current
+      const lastSeen = rows.findLastIndex(({ from }) => start + from < node.clientHeight)
+      // A worker line keeps its own time, so older entries can land below it; all go above the first other
+      // row. No image loads above that row, so only they moved it.
+      const firstOther = rows.findIndex(({ worker }) => !worker)
+      const row = rows[firstOther === -1 ? lastSeen : Math.min(firstOther, lastSeen)]
+      const added = row ? row.to - row.from : 0
+      if (added === 0) {
         return
       }
       const max = Math.max(0, node.scrollHeight - node.clientHeight)

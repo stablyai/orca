@@ -36,7 +36,7 @@ import { botItemUnansweredComment } from '../../../../src/shared/bots/items/bot-
 import { MobileBotItemCommentWaitCard } from './MobileBotItemCommentWaitCard'
 import { MobileBotItemCommentCard } from './MobileBotItemCommentCard'
 import { MobileBotItemActivityIcon } from './MobileBotItemActivityIcon'
-import { useBotItemEarlierPlace } from './use-bot-item-earlier-place'
+import { useBotItemEarlierPlace, type BotItemMovedRow } from './use-bot-item-earlier-place'
 import { useMobileMessageTime } from '../../session/native-chat/transcript/messages/use-mobile-message-time'
 
 const ICON = 14
@@ -84,8 +84,8 @@ export function MobileBotItemActivity({
   onLoadEarlier?: () => void
   /** Called when the reader opens collapsed earlier activity so tail-follow stops pulling them down. */
   onExpandEarlier?: () => void
-  /** Earlier activity the reader asked for was drawn, moving the rows from `wasAt` in the window down by `added`. */
-  onEarlierShown?: (added: number, wasAt: number) => void
+  /** Earlier activity the reader asked for was drawn; `rows` were shown before it. */
+  onEarlierShown?: (activity: HTMLElement, rows: readonly BotItemMovedRow[]) => void
 }) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
@@ -127,7 +127,8 @@ export function MobileBotItemActivity({
   const earlierFolded = typeof nextFold === 'object' && earlier.length > 0
   const shownEntries = earlierFolded ? recent : visibleEntries
   const { root, keepPlace } = useBotItemEarlierPlace({
-    cards,
+    shown: shownEntries,
+    rowsAbove: earlierFolded || (hasEarlier && onLoadEarlier) ? 1 : 0,
     shownFrom: `${earlierFolded}:${events[0]?.id}`,
     onEarlierShown
   })
@@ -257,7 +258,7 @@ export function MobileBotItemActivity({
   const loadEarlier =
     hasEarlier && onLoadEarlier
       ? () => {
-          keepPlace(shownEntries)
+          keepPlace()
           onExpandEarlier?.()
           setFoldVisit('open')
           onLoadEarlier()
@@ -271,7 +272,7 @@ export function MobileBotItemActivity({
           accessibilityRole="button"
           accessibilityState={{ expanded: false }}
           onPress={() => {
-            keepPlace(shownEntries)
+            keepPlace()
             onExpandEarlier?.()
             setFoldVisit('open')
           }}

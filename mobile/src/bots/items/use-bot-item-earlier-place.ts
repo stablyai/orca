@@ -1,62 +1,72 @@
-import { useLayoutEffect, useRef, type RefObject } from 'react'
+import { useLayoutEffect, useRef } from 'react'
 import type { HostInstance } from 'react-native'
 import type { BotItemActivityEntry } from '../../../../src/shared/bots/items/bot-item-activity'
 
-/** Where a row starts within the Activity, whatever the scroll. The page only draws on the web. */
-function topWithin(root: unknown, row: unknown): number | null {
-  return root instanceof HTMLElement && row instanceof HTMLElement
-    ? row.getBoundingClientRect().top - root.getBoundingClientRect().top
-    : null
+type Shown = readonly Pick<BotItemActivityEntry, 'kind'>[]
+type PlacedRow = { element: Element; worker: boolean; top: number }
+
+/** An Activity row that earlier activity may have moved: where it was and is within the Activity. */
+export type BotItemMovedRow = { worker: boolean; from: number; to: number }
+
+/** Where each entry's row is within the Activity, whatever the scroll. The page only draws on the web. */
+function placeRows(activity: unknown, shown: Shown, rowsAbove: number): PlacedRow[] {
+  if (!(activity instanceof HTMLElement)) {
+    return []
+  }
+  const start = activity.getBoundingClientRect().top
+  return shown.flatMap((entry, index) => {
+    const element = activity.children[index + rowsAbove]
+    if (!element) {
+      return []
+    }
+    const top = element.getBoundingClientRect().top - start
+    return [{ element, worker: entry.kind === 'worker', top }]
+  })
 }
 
-/** Reports how far earlier activity, once drawn, moved the first comment shown when the reader asked for it,
- *  and where in the window the first row it moved was before. */
+/** Reports where the rows shown went once the earlier activity the reader asked for is drawn. */
 export function useBotItemEarlierPlace({
-  cards,
+  shown,
+  rowsAbove,
   shownFrom,
   onEarlierShown
 }: {
-  cards: RefObject<ReadonlyMap<string, HostInstance>>
+  shown: Shown
+  /** Rows the Activity draws above its first entry: the button or the Retry row. */
+  rowsAbove: number
   /** Changes when earlier activity is drawn. */
   shownFrom: string
-  onEarlierShown: ((added: number, wasAt: number) => void) | undefined
+  onEarlierShown: ((activity: HTMLElement, rows: readonly BotItemMovedRow[]) => void) | undefined
 }) {
   const root = useRef<HostInstance>(null)
-  // `lead`: how far above the comment the first row that moves with it starts.
-  const kept = useRef<{ id: string; top: number; lead: number; from: string } | null>(null)
-  const keepPlace = (shown: readonly Pick<BotItemActivityEntry, 'key' | 'kind'>[]) => {
-    const id = shown.find((entry) => cards.current.has(entry.key))?.key
-    const top = id === undefined ? null : topWithin(root.current, cards.current.get(id))
-    if (id === undefined || top === null) {
-      kept.current = null
-      return
-    }
-    // A worker line can stay above the older page. The button or Retry row is the first child.
-    const moved = shown.findIndex((entry) => entry.kind !== 'worker')
-    const activity: unknown = root.current
-    const row = activity instanceof HTMLElement ? activity.children[moved + 1] : null
-    kept.current = { id, top, lead: top - (topWithin(activity, row) ?? top), from: shownFrom }
+  const kept = useRef<{ rows: PlacedRow[]; from: string } | null>(null)
+  const keepPlace = () => {
+    kept.current = { rows: placeRows(root.current, shown, rowsAbove), from: shownFrom }
   }
   useLayoutEffect(() => {
     const place = kept.current
     if (!place) {
       return
     }
-    const top = topWithin(root.current, cards.current.get(place.id))
-    // Until the earlier entries are drawn, anything else that moves the comment only changes its place.
+    // Until the earlier entries are drawn, anything else that moves the rows only changes their place.
     if (place.from === shownFrom) {
-      place.top = top ?? place.top
+      place.rows = placeRows(root.current, shown, rowsAbove)
       return
     }
-    // Dropped even when the comment folded meanwhile, so opening it later moves nothing.
     kept.current = null
     const activity: unknown = root.current
-    if (top !== null && activity instanceof HTMLElement) {
-      onEarlierShown?.(
-        top - place.top,
-        activity.getBoundingClientRect().top + place.top - place.lead
-      )
+    if (!(activity instanceof HTMLElement)) {
+      return
     }
+    const start = activity.getBoundingClientRect().top
+    onEarlierShown?.(
+      activity,
+      place.rows.flatMap(({ element, worker, top }) =>
+        element.isConnected
+          ? [{ worker, from: top, to: element.getBoundingClientRect().top - start }]
+          : []
+      )
+    )
   })
   return { root, keepPlace }
 }
