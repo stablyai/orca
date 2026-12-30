@@ -462,6 +462,7 @@ describe('Telegram connector offline E2E', () => {
     const outside = { is_topic_message: undefined, message_thread_id: undefined }
     say(18, { ...start(18, { text: 'buy milk', ...outside }), text: 'paint the fence' })
     start(19, { text: 'mow the lawn', message_thread_id: undefined })
+    start(20, { text: `${'🎉'.repeat(40)} words the cut drops` })
     start(16, { text: 'let me in' }, 6002)
     start(17, { text: '@scout_a8f29c10fe_bot hello' }, 5001, -1001234)
     await vi.waitFor(() =>

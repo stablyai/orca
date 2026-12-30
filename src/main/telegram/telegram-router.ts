@@ -68,14 +68,13 @@ function firstMessageTopicName(
   const entities = msg.entities ?? msg.caption_entities
   const own = stripMention(msg.text ?? msg.caption ?? '', botUsername, entities)
   const line = own.replace(/\s+/g, ' ')
-  // An emoji can hold a digit or a letter. Without words, or with a bare command, nothing changes.
-  const words = line.replace(/\p{Emoji}(?:\uFE0F\u20E3?|\u20E3)/gu, '')
-  if (!/[\p{L}\p{N}]/u.test(words) || /^(?:[/!]\S*$|\/start\s)/.test(line)) {
-    return undefined
-  }
   const clipped = clipAtWord(line, MAX_TOPIC_NAME)
   // Cut again at the same place, never inside a combined emoji.
-  return clipped === line ? line : `${sliceAtGraphemeCodeUnitLimit(line, clipped.length - 1)}…`
+  const name =
+    clipped === line ? line : `${sliceAtGraphemeCodeUnitLimit(line, clipped.length - 1)}…`
+  // An emoji can hold a digit or a letter. Without words, or with a bare command, nothing changes.
+  const words = name.replace(/\p{Emoji}(?:\uFE0F\u20E3?|\u20E3)/gu, '')
+  return /[\p{L}\p{N}]/u.test(words) && !/^(?:[/!]\S*$|\/start\s)/.test(name) ? name : undefined
 }
 
 export class TelegramRouter {
