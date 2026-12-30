@@ -140,6 +140,7 @@ export function UsageLimitFixtureProviders({
     () => ({
       canAutoSwitch: state.autoSwitch,
       showAutoSwitchLabel: state.agent === 'Codex',
+      agent: state.agent.toLowerCase(),
       account:
         state.account === undefined ? null : (
           <ProviderAccountChatButton
