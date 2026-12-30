@@ -90,6 +90,29 @@ it.each([
 )
 
 it.each([
+  ['keeps rows below a full-screen program that clears itself', '\x1b[?1049h', '\x1b[?1049h', true],
+  ['forgets cleared rows when a shell leaves a screen it never entered', '', '\x1b[?1049l', false]
+])('%s in a burst', async (_, before, after, keeps) => {
+  const sessionId = 'screens'
+  await harness.adapter.spawn({ ...size, sessionId })
+  await print(sessionId, 0, 8000)
+  await harness.adapter.spawn({ ...size, sessionId })
+  harness.subprocess.emitData(before)
+  await harness.adapter['parts'].checkpoints.writeSessionCheckpoint(sessionId, periodic)
+  harness.subprocess.emitData(`\x1b[2J\x1b[3J${after}`)
+  for (let row = 8000; row < 44_000; row += 6000) {
+    await print(sessionId, row, row + 6000, 'x'.repeat(60))
+  }
+  harness.subprocess.emitData('\x1b[?1049l')
+  await print(sessionId, 44_000, 44_010)
+  await harness.adapter.disconnectOnly()
+
+  const saved = await harness.adapter['parts'].historyReader!.detectColdRestore(sessionId)
+  const old = rowsIn(saved?.snapshotAnsi).filter((row) => row < 8000)
+  expect(old).toEqual(keeps ? upTo(8000) : [])
+})
+
+it.each([
   [50_000, ''],
   [50_000, '\x1b[2J\x1b[3J\x1b[H'],
   [5000, '\x1b[2J\x1b[3J\x1b[H']

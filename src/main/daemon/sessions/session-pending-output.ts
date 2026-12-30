@@ -14,32 +14,35 @@ const BASE_MAX_CHARS = 512 * 1024
 /** `base` is the screen the records continue from; null when they continue the previous take. */
 type Segment = {
   base: TerminalSnapshot | null
+  startsInAlternate?: boolean
   /** An escape sequence that the output before the records left unfinished. */
   lead: string
   records: PendingOutputRecord[]
   bytes: number
 }
 
-const emptySegment = (base: TerminalSnapshot | null = null, lead = ''): Segment => ({
+const emptySegment = (
+  base: TerminalSnapshot | null = null,
+  lead = '',
+  startsInAlternate?: boolean
+): Segment => ({
   base,
+  startsInAlternate,
   lead,
   records: [],
   bytes: 0
 })
 
 const leadAfter = ({ lead, records }: Segment): string => {
-  const last = records.at(-1)
-  return last?.kind === 'output' ? unfinishedSequence(last.data) : records.length > 0 ? '' : lead
+  let text = lead
+  for (const record of records.slice(-4)) {
+    text = record.kind === 'output' ? unfinishedSequence(text) + record.data : text
+  }
+  return unfinishedSequence(text)
 }
 
-const clearsScrollback = (
-  { base, lead, records }: Segment,
-  next: Segment['base'] = null
-): boolean =>
-  clearsNormalScreen([{ kind: 'output', data: lead }, ...records], {
-    before: base?.modes.alternateScreen,
-    after: next?.modes.alternateScreen
-  })
+const clearsScrollback = ({ lead, records, startsInAlternate }: Segment): boolean =>
+  clearsNormalScreen([{ kind: 'output', data: lead }, ...records], startsInAlternate)
 
 export class SessionPendingOutputBuffer {
   private older: Segment | null = null
@@ -48,8 +51,11 @@ export class SessionPendingOutputBuffer {
   overflowed = false
   seq = 0
 
-  /** `readScreen` must already include every recorded entry. */
-  constructor(private readonly readScreen: () => TerminalSnapshot | null) {}
+  /** Both must already include every recorded entry. */
+  constructor(
+    private readonly readScreen: () => TerminalSnapshot | null,
+    private readonly isAlternateScreen: () => boolean | undefined
+  ) {}
 
   /** Everything since the last take; empty once some of it was dropped. */
   get records(): PendingOutputRecord[] {
@@ -64,6 +70,9 @@ export class SessionPendingOutputBuffer {
   }): void {
     this.clear()
     this.newest.records = state.pendingOutputRecords.slice()
+    if (this.newest.records.length > 0) {
+      this.newest.startsInAlternate = undefined
+    }
     for (const r of this.newest.records) {
       this.newest.bytes += r.kind === 'output' ? r.data.length : 8
     }
@@ -96,7 +105,7 @@ export class SessionPendingOutputBuffer {
       this.clearSeq = this.seq + 1
     }
     this.older = this.newest
-    this.newest = emptySegment(this.readBase(), leadAfter(this.older))
+    this.newest = emptySegment(this.readBase(), leadAfter(this.older), this.isAlternateScreen())
   }
 
   take(
@@ -145,12 +154,12 @@ export class SessionPendingOutputBuffer {
 
   clear(): void {
     this.older = null
-    this.newest = emptySegment(null, leadAfter(this.newest))
+    this.newest = emptySegment(null, leadAfter(this.newest), this.isAlternateScreen())
     this.overflowed = false
   }
 
   private olderClears(): boolean {
-    return this.older !== null && clearsScrollback(this.older, this.newest.base)
+    return this.older !== null && clearsScrollback(this.older)
   }
 
   /** Null when the screen is too large to hold or cannot be read; that part then has no known start. */

@@ -53,11 +53,9 @@ export function unfinishedSequence(text: string): string {
 /** A clear counts unless it surely ran in a full-screen program: rather forget rows than show cleared ones. */
 export function clearsNormalScreen(
   records: readonly PendingOutputRecord[],
-  inAlternate: { before?: boolean; after?: boolean }
+  startsInAlternate = false
 ): boolean {
-  const switches = screenSwitches(records)
-  const hasSwitch = switches.some((entry) => entry.kind !== 'clear')
-  return hasNormalClear(switches, inAlternate.before ?? (!hasSwitch && inAlternate.after === true))
+  return hasNormalClear(screenSwitches(records), startsInAlternate)
 }
 
 function hasNormalClear(
