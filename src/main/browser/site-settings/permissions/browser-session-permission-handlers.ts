@@ -136,7 +136,7 @@ export function installBrowserSessionPermissionHandlers(
         permission,
         options,
         isRemoteCliDrivenGuest(webContents.id),
-        siteAllowsClipboardRead(rawUrl, rawUrl)
+        siteAllowsClipboardRead(webContents.getURL(), rawUrl)
       )
     ) {
       notifyDenied()

@@ -1,11 +1,28 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+const ORIGIN = 'https://example.test'
+
 const state = vi.hoisted(() => ({
   remoteDriven: true,
   allowed: false,
+  allowOrigin: 'https://example.test' as string | null,
   notified: vi.fn(),
   memory: { get: vi.fn(), set: vi.fn() }
 }))
+
+function originOf(url: string | null | undefined): string | null {
+  if (!url) {
+    return null
+  }
+  if (url.startsWith('file:')) {
+    return 'file://'
+  }
+  try {
+    return new URL(url).origin
+  } catch {
+    return null
+  }
+}
 
 vi.doMock('../../desktop-browser-bridge/remote-cli-driven-workspaces', () => ({
   isRemoteCliDrivenGuest: () => state.remoteDriven
@@ -27,12 +44,33 @@ vi.doMock('./browser-site-permission-memory', () => ({
   sessionBrowserSitePermissions: () => state.memory
 }))
 vi.doMock('./browser-site-permission-prompt', () => ({
-  isBrowserSitePermissionAllowed: ({ memory, permissions }: {
+  isBrowserSitePermissionAllowed: ({ source, memory, permissions }: {
+    source: { pageUrl: string | null }
     memory: typeof state.memory
     permissions: readonly string[]
-  }) => state.allowed && permissions.length > 0 && memory.get() === 'allow',
-  decideBrowserSitePermissions: async () =>
-    state.allowed && state.memory.get('https://example.test', 'clipboard') === 'allow',
+  }) => {
+    const origin = originOf(source.pageUrl)
+    return (
+      state.allowed &&
+      origin !== null &&
+      origin === state.allowOrigin &&
+      permissions.includes('clipboard') &&
+      memory.get(origin, 'clipboard') === 'allow'
+    )
+  },
+  decideBrowserSitePermissions: async ({ requester, memory, permissions }: {
+    requester: { getURL: () => string }
+    memory: typeof state.memory
+    permissions: readonly string[]
+  }) => {
+    const origin = originOf(requester.getURL())
+    return (
+      state.allowed &&
+      permissions.includes('clipboard') &&
+      origin !== null &&
+      memory.get(origin, 'clipboard') === 'allow'
+    )
+  },
   browserSitePermissionRequestingOrigin: () => null,
   answerBrowserLocalNetworkCheck: () => false
 }))
@@ -44,8 +82,6 @@ vi.doMock('../../webauthn/browser-webauthn-access', () => ({
 const { installBrowserSessionPermissionHandlers } = await import(
   './browser-session-permission-handlers'
 )
-
-const ORIGIN = 'https://example.test'
 
 function setup(options: { clipboardRead?: boolean } = {}) {
   let request: ((...args: unknown[]) => void) | undefined
@@ -68,6 +104,7 @@ function setup(options: { clipboardRead?: boolean } = {}) {
 afterEach(() => {
   state.remoteDriven = true
   state.allowed = false
+  state.allowOrigin = ORIGIN
   state.notified.mockReset()
   state.memory.get.mockReset()
 })
@@ -114,5 +151,32 @@ describe('remote-driven clipboard site permission', () => {
     })
     await vi.waitFor(() => expect(callback).toHaveBeenCalledWith(true))
     expect(check(webContents, 'clipboard-read', ORIGIN, {})).toBe(true)
+  })
+
+  it('uses the tab site allow for a cross-origin iframe clipboard request', async () => {
+    state.allowed = true
+    state.memory.get.mockReturnValue('allow')
+    const { request } = setup()
+    const callback = vi.fn()
+    request({ id: 7, getURL: () => ORIGIN }, 'clipboard-read', callback, {
+      requestingUrl: 'https://frame.test/embed',
+      isMainFrame: false
+    })
+    await vi.waitFor(() => expect(callback).toHaveBeenCalledWith(true))
+    expect(state.notified).not.toHaveBeenCalled()
+  })
+
+  it('uses the tab file site allow when the frame URL resolves to no URL', async () => {
+    state.allowed = true
+    state.allowOrigin = 'file://'
+    state.memory.get.mockReturnValue('allow')
+    const { request } = setup()
+    const callback = vi.fn()
+    request({ id: 7, getURL: () => 'file:///tmp/note.html' }, 'clipboard-read', callback, {
+      requestingUrl: 'file:///tmp/frame.html',
+      isMainFrame: false
+    })
+    await vi.waitFor(() => expect(callback).toHaveBeenCalledWith(true))
+    expect(state.notified).not.toHaveBeenCalled()
   })
 })
