@@ -30,7 +30,7 @@ import type {
   BrowserTabPageState
 } from '../../describe-page/browser-page-types'
 
-export type BrowserPageWebviewNavigationHandlersArgs = {
+type BrowserPageWebviewNavigationHandlersArgs = {
   webview: Electron.WebviewTag
   browserTabId: string
   browserTabUrl: string
@@ -48,7 +48,7 @@ export type BrowserPageWebviewNavigationHandlersArgs = {
   setBrowserOverlayViewport: Dispatch<SetStateAction<BrowserOverlayViewport>>
 }
 
-export type BrowserPageWebviewNavigationHandlers = {
+type BrowserPageWebviewNavigationHandlers = {
   handleDidStartNavigation: (event: Electron.DidStartNavigationEvent) => void
   handleDidRedirectNavigation: (event: Electron.DidRedirectNavigationEvent) => void
   handleFullDidNavigate: (event: BrowserPageNavigateEvent) => void

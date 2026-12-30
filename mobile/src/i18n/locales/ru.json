@@ -307,9 +307,6 @@
     }
   },
   "browser": {
-    "addressField": {
-      "urlPlaceholder": "URL"
-    },
     "bottomBar": {
       "typeOnPage": "Ввести текст на странице",
       "more": "Ещё",
@@ -6510,8 +6507,6 @@
       "copyLinkFailed": "Не удалось скопировать ссылку",
       "copyTextFailed": "Не удалось скопировать текст",
       "githubMergeConflicts": "GitHub сообщает о конфликтах слияния. Откройте в GitHub, чтобы продолжить.",
-      "linearSubIssueNotFound": "Подзадача не найдена",
-      "loadLinearSubIssueFailed": "Не удалось загрузить подзадачу Linear",
       "mergeFailed": "Не удалось выполнить слияние",
       "updateGitLabItemFailed": "Не удалось обновить элемент GitLab",
       "updateLinearIssueFailed": "Не удалось обновить задачу Linear",
