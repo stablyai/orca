@@ -95,7 +95,6 @@
       "antigravityChanged": "agy 자체 계정이 변경되었습니다. agy를 시작하기 전에 저장된 계정을 다시 선택하세요.",
       "antigravitySwitched": "{{account}}(으)로 전환되었습니다. 새 채팅은 바로 이 계정을 사용합니다. 턴을 실행 중인 채팅은 다음 메시지부터 전환됩니다.",
       "antigravitySwitchFailed": "Antigravity 계정을 업데이트하지 못했습니다.",
-      "pairingInvalidMessage": "계정을 보려면 이 휴대폰을 데스크톱과 다시 페어링하세요.",
       "weeklyWindow": "7일",
       "signedOut": "로그아웃됨",
       "addAccount": "계정 추가",
@@ -319,17 +318,17 @@
       "doneReordering": "순서 변경 완료",
       "title": "터미널",
       "predictiveEchoOff": "끔",
-      "predictiveEchoOffDetail": "호스트가 모든 키 입력을 에코할 때까지 기다립니다.",
+      "predictiveEchoOffDetail": "컴퓨터가 응답한 뒤 글자를 표시합니다.",
       "predictiveEchoAuto": "자동",
-      "predictiveEchoAutoDetail": "지연 시간이 높은 연결에서 자동으로 입력을 예측합니다.",
+      "predictiveEchoAutoDetail": "연결이 느릴 때만.",
       "predictiveEchoAlways": "항상",
-      "predictiveEchoAlwaysDetail": "프롬프트에서 에코가 확인되면 입력을 예측합니다.",
+      "predictiveEchoAlwaysDetail": "모든 연결에서, 프롬프트에 입력이 보이기 시작하면.",
       "predictiveEchoStyleUnderline": "밑줄",
       "predictiveEchoStyleDim": "흐리게",
       "predictiveEchoStyleNone": "없음",
       "typingHeading": "입력",
-      "predictiveEchoFooter": "호스트 응답 전에 입력을 표시합니다.",
-      "predictiveEcho": "예측 로컬 에코",
+      "predictiveEchoFooter": "컴퓨터가 응답하기 전에 글자를 표시합니다.",
+      "predictiveEcho": "입력을 바로 표시",
       "predictiveEchoStyle": "예측 텍스트 스타일"
     },
     "pairing": {
@@ -1946,8 +1945,7 @@
     },
     "offline": {
       "waitingFor": "{{host}} 연결 대기 중",
-      "waiting": "호스트 연결 대기 중",
-      "message": "호스트가 절전 모드가 아니며 Orca가 실행 중인지 확인하세요.",
+      "waiting": "컴퓨터 연결 대기 중",
       "reconnect": "다시 연결"
     },
     "noMatch": {
@@ -2865,7 +2863,7 @@
       "connected": "연결됨",
       "hostDataFailed": "호스트 데이터를 읽지 못했습니다.",
       "hostTestFailed": "테스트하지 못했습니다.",
-      "hosts": "호스트",
+      "hosts": "컴퓨터",
       "internet": "인터넷",
       "noConnection": "연결 안 됨",
       "noPairedHosts": "없음 — QR 코드를 스캔해 페어링하세요.",
@@ -2978,7 +2976,7 @@
       "openAiCompatibleLabel": "OpenAI 호환",
       "inUseNeedsUpdate": "다른 기기에서 이미 받아쓰기를 사용 중입니다. 두 기기에서 모두 받아쓰려면 {{update}}.",
       "deleteFailed": "모델을 삭제하지 못했습니다.",
-      "desktopUpdateRequired": "모바일 음성 설정을 사용하려면 페어링된 데스크톱의 Orca 앱을 업데이트하세요.",
+      "desktopUpdateRequired": "이 휴대폰에서 음성 설정을 바꾸려면 컴퓨터의 Orca를 업데이트하세요.",
       "downloadFailed": "다운로드를 시작하지 못했습니다.",
       "loadFailed": "받아쓰기 모델을 로드하지 못했습니다.",
       "modelBusy": "다른 기기가 다른 음성 모델로 받아쓰기 중입니다. 끝나면 다시 시도하세요.",
@@ -3522,6 +3520,10 @@
       "terminals_one": "터미널 {{count}}개",
       "terminals_other": "터미널 {{count}}개",
       "upToDate": "최신 상태",
+      "automatic": "자동으로 업데이트",
+      "automaticOnNote": "실행 중인 작업이 없을 때만 다시 시작합니다.",
+      "automaticOffNote": "새 버전이 여기에 표시되면 직접 설치할 수 있습니다.",
+      "automaticNotSaved": "설정을 저장할 수 없습니다",
       "alreadyCurrent": "Orca가 최신 상태입니다",
       "olderThanClient": "이 앱보다 오래된 버전",
       "olderThanHost": "{{host}}보다 오래된 버전",
@@ -4623,7 +4625,6 @@
     "header": {
       "backToChat": "채팅으로 돌아가기",
       "moreActions": "세션 작업 더 보기",
-      "reconnectToDesktop": "데스크톱에 다시 연결",
       "showSidebar": "사이드바 표시",
       "terminalTitle": "터미널",
       "terminalLayout": "터미널 레이아웃",
@@ -5385,7 +5386,7 @@
     },
     "browserSettingsScreen": {
       "askEachTime": "매번 묻기",
-      "desktopBrowser": "데스크톱 Orca 브라우저",
+      "desktopBrowser": "컴퓨터의 Orca 브라우저",
       "loadFailed": "브라우저 설정을 불러오지 못했습니다. 다시 시도하세요.",
       "openLinks": "링크 열기",
       "askHint": "브라우저를 선택하거나 링크 복사",
@@ -5408,8 +5409,8 @@
     },
     "defaultAgentView": {
       "title": "기본 에이전트 보기",
-      "chat": "채팅 UI",
-      "tui": "TUI",
+      "chat": "채팅",
+      "tui": "터미널",
       "chatDescription": "서식이 적용된 메시지와 코드를 읽습니다.",
       "tuiDescription": "터미널에서 에이전트를 제어합니다."
     },
@@ -5439,16 +5440,16 @@
     "nativeNotificationDeliverySettings": {
       "loadFailed": "알림 전송 설정을 불러오지 못했습니다. 다시 시도하려면 이 화면을 다시 여세요.",
       "saveFailed": "알림 전송 설정을 저장하지 못했습니다. 다시 시도하세요.",
-      "updateDesktopHint": "이 휴대폰에서 알림을 받으려면 업데이트된 호스트를 페어링하세요.",
+      "updateDesktopHint": "이 휴대폰에서 알림을 받으려면 최신 Orca가 설치된 컴퓨터를 페어링하세요.",
       "needsNewerOrca": "이 휴대폰에서 알림을 받으려면 더 최신 버전이 필요합니다."
     },
     "notificationDisplayTest": {
       "accepted": "Orca 푸시 서비스에서 요청을 접수했습니다. 알림이 도착했는지 확인하세요.",
-      "connectDesktop": "데스크톱에 연결한 후 다시 시도하세요.",
+      "connectDesktop": "컴퓨터에 연결한 후 다시 시도하세요.",
       "description": "푸시 알림 전달을 테스트하거나, 푸시를 사용할 수 없으면 로컬 알림을 테스트합니다.",
-      "desktopUnreachable": "데스크톱에 연결하지 못했습니다. 다시 시도하세요.",
-      "loadFailed": "페어링된 데스크톱 목록을 불러오지 못했습니다.",
-      "pairDesktop": "데스크톱을 페어링한 후 다시 시도하세요.",
+      "desktopUnreachable": "컴퓨터에 연결할 수 없습니다. 다시 시도하세요.",
+      "loadFailed": "컴퓨터를 불러오지 못했습니다.",
+      "pairDesktop": "컴퓨터를 페어링한 후 다시 시도하세요.",
       "pushServiceFailed": "Orca 푸시 서비스를 통해 전송하지 못했습니다. 다시 시도하세요.",
       "hostClockSkew": "{{host}}의 시계가 {{seconds}}초 어긋나 있어 Orca 푸시 서비스가 거부했습니다. 시계를 정확한 시간으로 맞춘 후 다시 시도하세요.",
       "hostClockSkewDuration": "{{host}}의 시계가 {{duration}} 어긋나 있어 Orca 푸시 서비스가 거부했습니다. 시계를 정확한 시간으로 맞춘 후 다시 시도하세요.",
@@ -5464,7 +5465,7 @@
       "disabled": "Orca에서 알림이 꺼져 있습니다. 알림을 켜고 다시 시도하세요.",
       "osDisabled": "시스템 설정에서 알림이 꺼져 있습니다. 알림을 허용하고 다시 시도하세요.",
       "noToken": "이 휴대폰에서 사용할 수 있는 푸시 토큰이 없습니다.",
-      "registrationPending": "이 데스크톱의 푸시 등록이 아직 준비되지 않았습니다. 잠시 후 다시 시도하세요.",
+      "registrationPending": "이 컴퓨터의 푸시 알림이 아직 준비되지 않았습니다. 잠시 후 다시 시도하세요.",
       "liveFallbackScheduled": "{{reason}} 로컬 테스트를 예약했습니다. 알림을 확인하세요. Orca가 실행 중이고 연결되어 있는 동안 실시간 알림을 받을 수 있습니다.",
       "needsNewerOrca": "푸시 알림을 받으려면 더 최신 버전이 필요합니다."
     },
@@ -5484,7 +5485,7 @@
       "retryCleanup": "페어링 자격 증명 삭제 다시 시도",
       "retryFailed": "정리 완료 여부를 아직 확인하지 못했습니다. 나중에 다시 시도하세요.",
       "statusCheckFailed": "이 기기의 정리 상태를 확인하지 못했습니다. 안전을 위해 다시 시도하세요.",
-      "title": "페어링 자격 증명 정리"
+      "title": "이전 페어링 키가 아직 이 휴대폰에 있을 수 있습니다"
     },
     "uiLanguageSettingsSection": {
       "pseudoLanguage": "가상 언어 (en-XA)"
@@ -6355,8 +6356,6 @@
       "copyLinkFailed": "링크를 복사하지 못했습니다",
       "copyTextFailed": "텍스트를 복사하지 못했습니다",
       "githubMergeConflicts": "GitHub에서 병합 충돌이 보고되었습니다. 계속하려면 GitHub에서 여세요.",
-      "linearSubIssueNotFound": "하위 이슈를 찾을 수 없습니다",
-      "loadLinearSubIssueFailed": "Linear 하위 이슈를 불러오지 못했습니다",
       "mergeFailed": "병합하지 못했습니다",
       "updateGitLabItemFailed": "GitLab 항목을 업데이트하지 못했습니다",
       "updateLinearIssueFailed": "Linear 이슈를 업데이트하지 못했습니다",

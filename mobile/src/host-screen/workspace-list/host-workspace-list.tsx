@@ -70,7 +70,6 @@ export function HostWorkspaceList({
     contentMaxWidth,
     displayWorktrees,
     embedded,
-    forceReconnectHost,
     hostId,
     insets,
     isReadOnly,
@@ -314,6 +313,7 @@ export function HostWorkspaceList({
   const listState =
     controller.feed?.kind === 'reopen' ? null : (
       <HostWorkspaceListStates
+        hostId={hostId}
         connState={connState}
         connectionVerdict={connectionVerdict}
         // A feed-built list is loaded once the feed installs; rows draw before worktree.ps answers.
@@ -336,12 +336,9 @@ export function HostWorkspaceList({
         bottomInset={hasRows ? 0 : Math.max(bottomBarHeight, insets.bottom)}
         onClearSearch={() => state.setSearch('')}
         onReconnect={controller.reconnect}
-        // A refusal's Retry rebuilds the client; a page's nudge can't clear one.
-        onRetryPairing={hostId && forceReconnectHost ? () => void forceReconnectHost(hostId) : null}
         canCreate={canCreate}
         onClearFilters={settings.clearFilters}
         onRetryLoad={() => void catalog.onRefresh()}
-        onRepair={() => router.push('/pair-scan')}
       />
     )
 
