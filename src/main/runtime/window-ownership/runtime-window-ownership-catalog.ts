@@ -82,6 +82,7 @@ export function createRuntimeWindowOwnershipCatalog(
         rows,
         installationIdByStoreKey,
         pairedMetaByIdentity,
+        initialRowsAvailable,
         unavailableWorktrees,
         pairedSnapshot
       } = collectUnfilteredCatalogRows(deps, deps.membershipScan)
@@ -134,6 +135,7 @@ export function createRuntimeWindowOwnershipCatalog(
           )
         },
         rows,
+        initialRowsAvailable,
         unavailableWorktrees,
         listServerWorkspaces: () => deps.getRemoteServerLayouts?.()?.listWorkspaces() ?? [],
         lineageById,

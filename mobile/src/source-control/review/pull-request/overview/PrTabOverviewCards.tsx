@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { ActivityIndicator, Pressable, Text, View } from 'react-native'
 import {
+  CircleAlert,
   CircleCheck,
   CircleDashed,
   CircleMinus,
@@ -65,6 +66,7 @@ const GATE_ICON: Record<Exclude<PrGateTone, 'loading'>, LucideIcon> = {
   passed: CircleCheck,
   blocking: CircleX,
   waiting: CircleDashed,
+  action: CircleAlert,
   idle: CircleMinus
 }
 
@@ -84,7 +86,7 @@ export function PrGateIcon({ row }: { row: PrGateRow }) {
       ? colors.statusGreen
       : row.tone === 'blocking'
         ? colors.statusRed
-        : row.tone === 'waiting'
+        : row.tone === 'waiting' || row.tone === 'action'
           ? colors.statusAmber
           : colors.textMuted
   return <Icon size={20} color={color} strokeWidth={2} />

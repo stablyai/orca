@@ -2,7 +2,7 @@ import { readGitOperationMarker } from '#shared/git/worktrees/git-worktree-ref-r
 import type { RemoveWorktreeResult } from '../../../../shared/worktree/create-types'
 import { getRuntimePathBasename } from '../../../../shared/file-access/cross-platform-path'
 import { sanitizeBranchSlug } from '../../../../shared/source-control/ai/naming/branch-name-from-work'
-import { CHECKPOINT_REFS_PREFIX } from '../../../native-chat/checkpoints/git-checkpoint-env'
+import { CHECKPOINT_REFS_PREFIX } from '../../../native-chat/checkpoints/git/git-checkpoint-env'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { resolveGitDir } from '../../source-control/resolve-git-dir'
 import { resolveUniqueBranchName } from '../checkout/branch-rename'

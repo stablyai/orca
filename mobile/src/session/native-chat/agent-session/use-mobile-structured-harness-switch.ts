@@ -64,6 +64,7 @@ export function useMobileStructuredHarnessSwitch(
     | 'hostSupport'
     | 'hostAppVersion'
     | 'clientAppVersion'
+    | 'onSendError'
   > & {
     sessionKey: string
     activeAgent: string | null
@@ -173,7 +174,12 @@ export function useMobileStructuredHarnessSwitch(
             client: cur.args.client,
             agent,
             picks,
-            sessionId: sid
+            sessionId: sid,
+            onFailed: (message) => {
+              if (liveRef.current.args.sessionKey === scope) {
+                cur.args.onSendError(message)
+              }
+            }
           })
         }
       }

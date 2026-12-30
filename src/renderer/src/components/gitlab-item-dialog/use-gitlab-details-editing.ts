@@ -70,7 +70,7 @@ export function useGitLabDetailsEditing(
     } catch {
       // Options stay unset so the next click asks again.
     } finally {
-      if (mountedRef.current) {
+      if (ownsResult()) {
         setLabelOptionsLoading(false)
       }
     }
@@ -78,7 +78,6 @@ export function useGitLabDetailsEditing(
     claimDetailsOwner,
     labelOptions,
     labelOptionsLoading,
-    mountedRef,
     repoSelector,
     setLabelOptions,
     setLabelOptionsLoading
