@@ -61,6 +61,17 @@ function effortOf(record: Record<string, unknown>): Pick<RunOptions, 'effort'> {
   return effort ? { effort } : {}
 }
 
+function mergeRunOptions(older: RunOptions, newer: RunOptions): RunOptions {
+  const permissionMode = newer.permissionMode ?? older.permissionMode
+  const selected = newer.model ? newer : older
+  return {
+    ...(selected.model
+      ? { model: selected.model, ...(selected.effort ? { effort: selected.effort } : {}) }
+      : {}),
+    ...(permissionMode ? { permissionMode } : {})
+  }
+}
+
 async function lastRunOptions(
   transcriptPath: string,
   read: (record: Record<string, unknown>) => RunOptions
@@ -77,7 +88,7 @@ async function lastRunOptions(
       transcriptPath,
       0,
       (line) => {
-        last = { ...last, ...readLine(line) }
+        last = mergeRunOptions(last, readLine(line))
         return null
       },
       false
@@ -88,7 +99,7 @@ async function lastRunOptions(
   }
   await scanFileRegionsBackwardAsync(transcriptPath, SCAN, (region) => {
     for (const line of region.toString('utf8').split('\n').toReversed()) {
-      last = { ...readLine(line), ...last }
+      last = mergeRunOptions(readLine(line), last)
       if (last.model && last.permissionMode) {
         return true
       }
