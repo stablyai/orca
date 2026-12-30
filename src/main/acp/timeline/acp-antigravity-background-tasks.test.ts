@@ -344,7 +344,7 @@ describe('Antigravity in-turn background command handoff', () => {
   })
 })
 
-it.each(['same', 'earlier', 'expired'])(
+it.each(['same', 'earlier', 'expired', 'late tick'])(
   'keeps the %s-turn daemon schedule and command through a quota notice',
   (when) => {
     const h = createHarness()
@@ -369,7 +369,10 @@ it.each(['same', 'earlier', 'expired'])(
         title: 'schedule',
         kind: 'other',
         status: 'in_progress',
-        rawInput: { DurationSeconds: 600, IsDaemon: true }
+        rawInput:
+          when === 'late tick'
+            ? { CronExpression: '@every 4000s', IsDaemon: true }
+            : { DurationSeconds: 600, IsDaemon: true }
       },
       200
     )
@@ -402,12 +405,16 @@ it.each(['same', 'earlier', 'expired'])(
       )
     }
     expect(h.translator.usageLimitWork(500)).toBe('schedule-or-workflow')
-    const elapsed = when === 'expired' ? 4_000_000 : 0
+    const elapsed = when === 'expired' || when === 'late tick' ? 4_000_000 : 0
     if (elapsed) {
       h.translator.ownership.tools.backgrounded.hasUnverified(elapsed)
     }
     h.update(
-      { sessionUpdate: 'tool_call_update', toolCallId: 'timer', status: 'completed' },
+      {
+        sessionUpdate: 'tool_call_update',
+        toolCallId: 'timer',
+        status: when === 'late tick' ? 'in_progress' : 'completed'
+      },
       elapsed + 600
     )
     const report = h.update(

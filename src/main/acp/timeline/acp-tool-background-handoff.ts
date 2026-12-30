@@ -237,7 +237,7 @@ export class AcpToolBackgroundHandoff {
         : false
     const runningPid = runningId && rawRunning ? rawRunning.pid : undefined
     if (normalized.status === 'in_progress') {
-      this.noteReport(held, dialect, normalized.toolCallId, 'working')
+      this.noteReport(held ?? latched, dialect, normalized.toolCallId, 'working')
     }
     if ((normalized.status !== 'completed' && normalized.status !== 'failed') || runningId) {
       if (latched && runningId) {
