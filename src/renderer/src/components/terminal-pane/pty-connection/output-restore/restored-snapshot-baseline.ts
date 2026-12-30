@@ -238,7 +238,7 @@ export class RestoredSnapshotBaseline {
     this.advanceTo(meta.seq)
     if (startSeq > expectedStartSeq) {
       // Why: the chunk starts past the continuity point — bytes between were dropped (pending-cap trim); only a fresh snapshot heals the gap.
-      return { action: 'force-fresh-restore' }
+      return { action: 'force-fresh-restore', gapEndSeq: startSeq }
     }
     if (meta.seq <= baseline.seq) {
       answerCoveredQueries(baseline.seq)

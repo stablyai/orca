@@ -2,6 +2,7 @@ import { makePaneKey } from '../../../../../../shared/workspace-layout/stable-pa
 import { useAppStore } from '@/store/index'
 import { takeCurrentTerminalDeliveryCredit } from '@/lib/pane-manager/terminal-output/terminal-delivery-credit'
 import { recordAgentHibernationPaneOutput } from '@/lib/agent-session/hibernation/agent-hibernation-output-activity'
+import { isRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 import { observeTerminalBracketedPasteModeOutput } from '../../input/paste/terminal-bracketed-paste'
 import type { PtyDataMeta } from '../../pty-transport/delivery/pty-dispatcher'
 import { sendTerminalOscColorQueryReplies } from '../../emulation/terminal-capability-replies'
@@ -274,14 +275,14 @@ export function bindLiveDataCallback(session: LiveDataCallbackSession): void {
         if (restoreWasInFlight) {
           session.hiddenRestore.requireFreshSnapshot()
         }
-        if (pushedImageEnd !== undefined || reconciliation.gapEndSeq !== undefined) {
+        if (pushedImageEnd !== undefined || isRemoteRuntimePtyId(ptyId)) {
           if (reconciliation.gapEndSeq !== undefined) {
             session.hiddenRestoreQueue.noteLostOutput(
               reconciliation.gapEndSeq,
               session.replayPayloadGeneration
             )
           }
-          // Without a repaint, such as when the shell ends now, doubled lines beat lost ones.
+          // A repaint shows its text but not its signals. Without one, doubled lines beat lost ones.
           session.queueLiveChunkDuringRestore(data, meta)
         }
         return
