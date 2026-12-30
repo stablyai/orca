@@ -282,7 +282,13 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
   registerLazySettingsImportAndAppIconHandlers(nativeSettings)
   const coreCalls = createBackendDesktopCoreCalls(state.backend)
   registerFloatingWorkspacePickers(coreCalls.trustFloatingDirectory)
-  setCoreDiagnosticsReader(coreCalls.flushDiagnostics)
+  setCoreDiagnosticsReader({
+    flush: coreCalls.flushDiagnostics,
+    async collect(options) {
+      const { collectBundleInWorker } = await import('../diagnostics/diagnostic-bundle-worker')
+      return collectBundleInWorker(options)
+    }
+  })
   registerLazyDiagnosticsHandlers()
   registerLazyComputerUsePermissionHandlers()
   registerLazyCliHandlers()

@@ -81,8 +81,8 @@ function collectNewestRecords(
     let text: string
     try {
       // Stat before reading to bound allocation from tampered files.
-      const size = statSync(file).size
-      if (size > 50 * 1024 * 1024) {
+      const { size, mtimeMs } = statSync(file)
+      if (mtimeMs < recordWindow.cutoffMs || size > 50 * 1024 * 1024) {
         continue
       }
       text = readFileSync(file, 'utf8')

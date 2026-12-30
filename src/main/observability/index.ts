@@ -165,7 +165,10 @@ export async function shutdownObservability(): Promise<void> {
   consent = null
 }
 
-type CoreDiagnostics = (signal: AbortSignal) => Promise<Record<string, unknown> | null>
+type CoreDiagnostics = {
+  flush(signal: AbortSignal): Promise<Record<string, unknown> | null>
+  collect(options: CollectBundleOptions): Promise<CollectedBundle>
+}
 let collectCore: CoreDiagnostics | null = null
 
 export function setCoreDiagnosticsReader(reader: CoreDiagnostics | null): void {
@@ -213,7 +216,7 @@ export async function collectDiagnosticBundle(
   const signal = core ? AbortSignal.timeout(2000) : null
   const [history] = await Promise.all([
     core && signal
-      ? waitForPromiseWithSignal(core(signal), signal).catch(() => null)
+      ? waitForPromiseWithSignal(core.flush(signal), signal).catch(() => null)
       : relayHistoryRecord(),
     sink?.flushAsync()
   ])
@@ -234,7 +237,7 @@ export async function collectDiagnosticBundle(
         ? { type: 'native-hang-capture', status: 'unavailable', captureId: nativeHangCaptureId }
         : undefined
   }
-  return _collectBundle({
+  const options: CollectBundleOptions = {
     traceFilePath: getTraceFilePath(),
     coreTraceFilePath: core ? getOrcadTraceFilePath() : undefined,
     maxFiles: DEFAULT_MAX_FILES,
@@ -244,7 +247,8 @@ export async function collectDiagnosticBundle(
     ...bundleMeta,
     nativeHangRecord,
     relayHistoryRecord: history ?? undefined
-  })
+  }
+  return core ? core.collect(options) : _collectBundle(options)
 }
 
 export async function uploadDiagnosticBundle(
