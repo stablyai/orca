@@ -250,7 +250,7 @@ export type ThumbnailJobResult = {
   byteSize: number
   blocked: boolean
   contain: boolean
-  /** The original's size, set with `url`. */
+  /** The size the browser gives an inline copy's original. */
   dimensions?: { w: number; h: number }
 }
 
@@ -259,13 +259,13 @@ export function needsNativeChatImageInspection(src: string | undefined): src is 
 }
 
 /** Chromium decodes an image painted before all its bytes arrive inside the commit, freezing scroll. */
-export function preloadImage(src: string, signal: AbortSignal): Promise<void> {
+export function preloadImage(src: string, signal?: AbortSignal): Promise<HTMLImageElement> {
   return new Promise((resolve) => {
     const image = new Image()
-    image.onload = image.onerror = () => resolve()
+    image.onload = image.onerror = () => resolve(image)
     image.src = src
     // Holding the loaded image here lets the visible one reuse it.
-    signal.addEventListener('abort', () => {
+    signal?.addEventListener('abort', () => {
       image.src = ''
     })
   })
@@ -319,6 +319,16 @@ export async function generateThumbnailWithSlot(
     if (!geometry || inspection.status !== 'static' || !canGenerateThumbnail()) {
       return { url: null, byteSize: 0, blocked: false, contain }
     }
+    let dimensions: ThumbnailJobResult['dimensions']
+    if (geometry.inline) {
+      const { naturalWidth: w, naturalHeight: h } = await preloadImage(src, signal)
+      const { width = 0, height = 0 } = inspection.dimensions ?? {}
+      // A JPEG's density note can make the browser show another size: only its original fits then.
+      if (signal.aborted || w * h !== width * height || !computeThumbnailDrawPlan(w, h, geometry)) {
+        return { url: null, byteSize: 0, blocked: false, contain }
+      }
+      dimensions = { w, h }
+    }
     bitmap = await createImageBitmap(blob)
     contain =
       geometry.crop !== 'contain' &&
@@ -332,10 +342,9 @@ export async function generateThumbnailWithSlot(
     if (!plan || signal.aborted) {
       return { url: null, byteSize: 0, blocked: false, contain }
     }
-    const dimensions = { w: bitmap.width, h: bitmap.height }
     const activeBitmap = bitmap
     bitmap = null
-    const thumbBlob = await drawAndEncodeThumbnailPlan(activeBitmap, plan, geometry.lossless)
+    const thumbBlob = await drawAndEncodeThumbnailPlan(activeBitmap, plan, geometry.inline)
     if (!thumbBlob || thumbBlob.size === 0 || signal.aborted) {
       return { url: null, byteSize: 0, blocked: false, contain }
     }

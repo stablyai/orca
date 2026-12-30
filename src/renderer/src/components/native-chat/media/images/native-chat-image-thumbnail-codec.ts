@@ -17,8 +17,8 @@ export type ThumbnailGeometry = {
   targetWidth: number
   targetHeight: number
   crop: ThumbnailCropMode
-  /** Lossy encoding dulls small coloured text shown at full density. */
-  lossless?: boolean
+  /** Stands in for its original in the text: the original's size, and lossless for sharp small text. */
+  inline?: boolean
 }
 
 export type ThumbnailDrawPlan = {
@@ -52,7 +52,7 @@ function readAscii(bytes: Uint8Array, start: number, length: number): string {
 }
 
 export function formatThumbnailGeometryKey(geometry: ThumbnailGeometry): string {
-  return `${geometry.targetWidth}x${geometry.targetHeight}:${geometry.crop}${geometry.lossless ? ':lossless' : ''}`
+  return `${geometry.targetWidth}x${geometry.targetHeight}:${geometry.crop}${geometry.inline ? ':inline' : ''}`
 }
 
 export async function hashThumbnailSourceFallback(src: string): Promise<string | null> {

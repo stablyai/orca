@@ -18,23 +18,19 @@ import {
 export { resolveNativeChatTileGeometry, resolveThumbnailImageClassName }
 
 const MAX_THUMBNAIL_CACHE_ENTRIES = 128
-// Holds about 75 lossless full HD copies at 2x; a copy made again is decoded and kept again.
-const MAX_THUMBNAIL_CACHE_BYTES = 32 * 1024 * 1024
+const MAX_THUMBNAIL_CACHE_BYTES = 16 * 1024 * 1024
 
-type ThumbnailHandle = Omit<ThumbnailJobResult, 'byteSize'> & { release: () => void }
+type ThumbnailHandle = Omit<ThumbnailJobResult, 'byteSize'> & {
+  image?: ThumbnailCacheEntry['image']
+  release: () => void
+}
 
 type ThumbnailCacheEntry = ThumbnailJobResult & {
   key: string
   ephemeralNegative: boolean
   refs: number
   /** Chromium keeps one more decode for every load, so each showing must find this one loaded. */
-  image: HTMLImageElement | null
-}
-
-function loadHeldImage(url: string): HTMLImageElement {
-  const image = new Image()
-  image.src = url
-  return image
+  image?: Promise<HTMLImageElement>
 }
 
 type InFlightJob = {
@@ -55,7 +51,7 @@ function deleteCacheEntry(entry: ThumbnailCacheEntry): void {
     thumbnailCache.delete(entry.key)
     cachedBytes = Math.max(0, cachedBytes - entry.byteSize)
   }
-  entry.image = null
+  entry.image = undefined
   if (entry.url) {
     URL.revokeObjectURL(entry.url)
   }
@@ -99,6 +95,7 @@ function retainEntry(entry: ThumbnailCacheEntry): ThumbnailHandle {
     blocked: entry.blocked,
     contain: entry.contain,
     dimensions: entry.dimensions,
+    image: entry.image,
     release
   }
 }
@@ -135,7 +132,8 @@ function handleWaiterSettlement(
   result: ThumbnailJobResult,
   stillWanted: boolean
 ): ThumbnailHandle {
-  if (!stillWanted) {
+  // The next showing reads a blocked file again: its read may only have failed for a moment.
+  if (!stillWanted || result.blocked) {
     if (
       result.url &&
       !thumbnailCache.has(key) &&
@@ -159,7 +157,7 @@ function handleWaiterSettlement(
     ...result,
     ephemeralNegative: /^data:/i.test(src),
     refs: 0,
-    image: result.url ? loadHeldImage(result.url) : null
+    image: result.url ? preloadImage(result.url) : undefined
   }
   thumbnailCache.set(key, entry)
   cachedBytes += entry.byteSize
@@ -257,7 +255,7 @@ export function useNativeChatImageThumbnail(
   const [retained, setRetained] = useState<
     (ThumbnailHandle & { src: string; identity: string }) | null
   >(null)
-  const { targetWidth, targetHeight, crop, lossless } = geometry
+  const { targetWidth, targetHeight, crop, inline } = geometry
 
   const original = retained && !retained.blocked && !retained.url ? retained.src : undefined
   const refreshing =
@@ -299,11 +297,11 @@ export function useNativeChatImageThumbnail(
       targetWidth,
       targetHeight,
       crop,
-      lossless
+      inline
     })
     void request.promise.then(async (handle) => {
       if (preload && !handle.blocked && !cancelled) {
-        await preloadImage(handle.url ?? src, preloading.signal)
+        await (handle.image ?? preloadImage(src, preloading.signal))
       }
       if (cancelled) {
         handle.release()
@@ -319,7 +317,7 @@ export function useNativeChatImageThumbnail(
       preloading.abort()
       request.cancelWait()
     }
-  }, [cacheKey, crop, eligible, geometryKey, lossless, preload, src, targetHeight, targetWidth])
+  }, [cacheKey, crop, eligible, geometryKey, inline, preload, src, targetHeight, targetWidth])
 
   if (!eligible) {
     return { src: active ? src : undefined, blocked: false, contain: false }
