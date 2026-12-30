@@ -35,7 +35,7 @@ export async function invokePluginTaskSource(
     throw new Error(`plugin ${pluginKey} is not allowed to provide tasks`)
   }
   const handle = await host.eventDelivery.ensureWorker(plugin)
-  if (!handle.taskSources.includes(sourceId)) {
+  if (!handle.invokeTaskSource || !handle.taskSources?.includes(sourceId)) {
     throw new Error(`plugin ${pluginKey} registered no handler for task source ${sourceId}`)
   }
   const raw = await handle.invokeTaskSource(sourceId, operation, request.params)

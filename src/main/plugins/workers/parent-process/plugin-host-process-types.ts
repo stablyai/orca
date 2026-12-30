@@ -53,10 +53,10 @@ export type PluginWorkerHandle = {
   /** `orca.chat`; only for a worker that holds a connection. */
   chat?: PluginWorkerChatHandle
   invokeCommand(commandId: string, args?: unknown): Promise<unknown>
-  /** Task source ids the worker registered on activate (⊆ manifest taskSources). */
-  taskSources: readonly string[]
+  /** Task source ids the worker registered on activate (⊆ manifest taskSources); absent means none. */
+  taskSources?: readonly string[]
   /** Raw worker result; callers validate it against the operation's schema. */
-  invokeTaskSource(
+  invokeTaskSource?(
     sourceId: string,
     operation: PluginTaskSourceOperation,
     params: unknown
