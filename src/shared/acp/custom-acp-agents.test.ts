@@ -149,8 +149,10 @@ describe('custom-acp-agents', () => {
     })
 
     // A value that has quotes of its own is written inside the other kind, so a save keeps it.
-    const literal = { JSON_TEXT: '"x"', NAME: "'y'", PLAIN: 'a b' }
-    expect(formatCustomAcpEnvText(literal)).toBe(`JSON_TEXT='"x"'\nNAME="'y'"\nPLAIN=a b`)
+    const literal = { JSON_TEXT: '"x"', NAME: "'y'", PLAIN: 'a b', MIXED: `"it's"` }
+    expect(formatCustomAcpEnvText(literal)).toBe(
+      `JSON_TEXT='"x"'\nNAME="'y'"\nPLAIN=a b\nMIXED='"it's"'`
+    )
     expect(parseCustomAcpEnvText(formatCustomAcpEnvText(literal)).env).toEqual(literal)
   })
 

@@ -277,8 +277,15 @@ const FORBIDDEN_ENV_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
 function unquoteCustomAcpEnvValue(value: string): string {
   const text = value.trim()
   const quote = text[0]
-  const quoted = text.length > 1 && (quote === '"' || quote === "'") && text.endsWith(quote)
-  return quoted && !text.slice(1, -1).includes(quote) ? text.slice(1, -1) : value
+  if (text.length < 2 || (quote !== '"' && quote !== "'") || !text.endsWith(quote)) {
+    return value
+  }
+  const inner = text.slice(1, -1)
+  const literal = inner.trim()
+  const other = quote === '"' ? "'" : '"'
+  // Inner quotes of the other kind are literal, so the formatter can write any quoted value.
+  const holdsQuotedValue = literal.startsWith(other) && literal.endsWith(other)
+  return !inner.includes(quote) || holdsQuotedValue ? inner : value
 }
 
 export function parseCustomAcpEnvText(input: string): {
@@ -314,9 +321,11 @@ export function formatCustomAcpEnvText(env: Readonly<Record<string, string>> | u
   }
   return Object.entries(env)
     .map(([key, value]) => {
+      if (unquoteCustomAcpEnvValue(value) === value) {
+        return `${key}=${value}`
+      }
       // A value with quotes of its own goes inside the other kind, so it reads back unchanged.
-      const other = value.trim()[0] === '"' ? "'" : '"'
-      const wrap = unquoteCustomAcpEnvValue(value) === value || value.includes(other) ? '' : other
+      const wrap = value.trim().startsWith('"') ? "'" : '"'
       return `${key}=${wrap}${value}${wrap}`
     })
     .join('\n')
