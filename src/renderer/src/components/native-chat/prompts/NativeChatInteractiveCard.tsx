@@ -8,6 +8,14 @@ import { NativeChatTerminalQuestionCard } from './NativeChatTerminalQuestionCard
 import { NativeChatApprovalCard } from './NativeChatApprovalCard'
 import type { NativeChatInteractiveSend } from '../session/terminal/send/use-native-chat-interactive-send'
 
+function sayUndelivered(delivered: false | 'unknown'): void {
+  if (delivered === 'unknown') {
+    toast.warning(agentSessionWriteNoticeText(['outcomeUnknown']))
+  } else {
+    toast.error(agentSessionWriteNoticeText(['notDoneAnswer']))
+  }
+}
+
 /** Dismiss only after acknowledged delivery; unmount cancels scheduled writes and ignores late results, but cannot recall issued writes. */
 export function NativeChatInteractiveCard({
   card,
@@ -83,8 +91,10 @@ export function NativeChatInteractiveCard({
               return
             }
             settle()
-            if (delivered) {
+            if (delivered === true) {
               onDismiss()
+            } else {
+              sayUndelivered(delivered)
             }
           })
           if (result.settleAfterMs <= 0) {
@@ -105,6 +115,8 @@ export function NativeChatInteractiveCard({
           if (cancellingRef.current) {
             return
           }
+          // Part of an answer still on its way may have arrived, whatever becomes of the Escape.
+          const answering = submittingRef.current
           settle()
           const attempt = ++attemptRef.current
           cancellingRef.current = true
@@ -112,14 +124,16 @@ export function NativeChatInteractiveCard({
           submittingRef.current = true
           setSubmitting(true)
           void cancelAsk()
-            .catch(() => false)
+            .catch(() => 'unknown' as const)
             .then((delivered) => {
               if (!activeRef.current || attempt !== attemptRef.current) {
                 return
               }
               settle()
-              if (delivered) {
+              if (delivered === true) {
                 onDismiss()
+              } else {
+                sayUndelivered(answering ? 'unknown' : delivered)
               }
             })
         }}
@@ -146,11 +160,9 @@ export function NativeChatInteractiveCard({
         settle()
         if (delivered === true) {
           onDismiss()
-        } else if (delivered === 'unknown') {
-          toast.warning(agentSessionWriteNoticeText(['outcomeUnknown']))
-        } else if (!card.approval.startupDialog) {
+        } else if (delivered === 'unknown' || !card.approval.startupDialog) {
           // A startup dialog refuses a choice aimed at a screen that has already changed.
-          toast.error(agentSessionWriteNoticeText(['notDoneAnswer']))
+          sayUndelivered(delivered)
         }
       })
   }
