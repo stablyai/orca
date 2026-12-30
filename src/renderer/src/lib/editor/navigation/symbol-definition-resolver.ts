@@ -41,7 +41,11 @@ import {
   privateNameAtCursor,
   type SameFileDefinitions
 } from './same-file-definition-scan'
-import { findDefinitionsInText, scanSameFileDefinitions } from './navigation-worker-client'
+import {
+  findDeclaringFilePaths,
+  findDefinitionsInText,
+  scanSameFileDefinitions
+} from './navigation-worker-client'
 import { withLineContent } from './parsed-source-lines'
 import { MAX_PARSE_BYTES, type SymbolDefinitionSite } from './tree-sitter-runtime'
 
@@ -433,12 +437,9 @@ export async function resolveSymbolDefinitions(
       results = await findInFiles(declarations.files)
     } else if (!javaImport && mentions.files.length > MAX_CANDIDATE_FILES) {
       // The file cap can hide declarations already visible in the search snippets.
-      const declaration = new RegExp(declarationSearch.query)
-      results = await findInFiles(
-        mentions.files.filter((file) =>
-          file.matches.some((match) => declaration.test(match.lineContent))
-        )
-      )
+      const unread = mentions.files.filter((file) => !readCandidates.has(file.filePath))
+      const declaringPaths = await findDeclaringFilePaths(unread, declarationSearch.query)
+      results = await findInFiles(unread.filter((file) => declaringPaths.includes(file.filePath)))
     }
   }
 

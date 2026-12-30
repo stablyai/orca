@@ -50,6 +50,17 @@ export function buildDeclarationPattern(name: string, family?: LanguageFamilyId)
   return alternatives.join('|')
 }
 
+/** Returns the paths of files with a search snippet that matches a declaration pattern. */
+export async function findDeclaringFilePaths(
+  files: readonly SearchFileResult[],
+  pattern: string
+): Promise<string[]> {
+  const declaration = new RegExp(pattern)
+  return files
+    .filter((file) => file.matches.some((match) => declaration.test(match.lineContent)))
+    .map((file) => file.filePath)
+}
+
 /** Returns an anchored ripgrep exclude pattern for a worktree-relative path, or undefined if it contains glob metacharacters (filtered in JS instead for Windows/POSIX safety). */
 export function buildRipgrepExcludePattern(
   relativePath: string,
