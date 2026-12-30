@@ -102,10 +102,12 @@ export const BotLinearSchema = lazyZodSchema(() =>
   })
 )
 
+export const BOT_MAX_REMOVED_INSTALLATIONS = 100
+
 /** The bot answers on GitHub, in every installation of Orca's one shared GitHub app the owner's link can see but the removed ones. */
 export const BotGitHubSchema = lazyZodSchema(() =>
   z.object({
-    removedInstallationIds: z.array(z.string().min(1)).max(100).optional()
+    removedInstallationIds: z.array(z.string().min(1)).max(BOT_MAX_REMOVED_INSTALLATIONS).optional()
   })
 )
 
@@ -178,6 +180,7 @@ export const BotItemsStaleSchema = lazyZodSchema(() =>
 )
 export type BotItemsStale = z.infer<typeof BotItemsStaleSchema>
 
+/** A saved bot. Its lists take any length, since one over a limit would lose the whole bot; the limits are on what users send. */
 export const BotSchema = lazyZodSchema(() =>
   z.object({
     id: z.string().min(1),
@@ -218,18 +221,23 @@ export const BotSchema = lazyZodSchema(() =>
     launch: BotLaunchSchema.optional().catch(undefined),
     launchRevision: z.number().int().nonnegative().optional().catch(undefined),
     notifications: BotNotificationsSchema,
-    members: z.array(BotMemberSchema).max(BOT_MAX_MEMBERS),
+    members: z.array(BotMemberSchema),
     shares: BotSharesSchema.optional().catch(undefined), // Orca accounts and invites; members: Slack/GitHub/Linear-only
     /** The first of slackApps, kept for readers that know one workspace (older Orcas, the phone). */
     slack: BotSlackLinkSchema.nullable(),
     /** Every Slack workspace the bot is in, first one first; absent on bots saved before several. */
-    slackApps: z.array(BotSlackLinkSchema).max(BOT_MAX_CONNECTOR_WORKSPACES).optional(),
+    slackApps: z.array(BotSlackLinkSchema).optional(),
     /** The workspace whose approval of Orca its Slack setup waits for. Host-only; older hosts drop it. */
     slackPending: z.string().min(1).optional().catch(undefined),
     /** The first of linearWorkspaces, as `slack` is of slackApps. */
     linear: BotLinearLinkSchema.nullable().default(null),
-    linearWorkspaces: z.array(BotLinearLinkSchema).max(BOT_MAX_CONNECTOR_WORKSPACES).optional(),
-    github: BotGitHubSchema.extend(createBotLinkOwner()).nullable().default(null),
+    linearWorkspaces: z.array(BotLinearLinkSchema).optional(),
+    github: BotGitHubSchema.extend({
+      ...createBotLinkOwner(),
+      removedInstallationIds: z.array(z.string().min(1)).optional()
+    })
+      .nullable()
+      .default(null),
     /** Connected Discord servers; absent on older records, dropped cleanly if malformed. */
     discordServers: z
       .array(BotDiscordLinkSchema)
@@ -265,7 +273,7 @@ export const BotSchema = lazyZodSchema(() =>
      *  bots.tools.setHostMcpServers sets it, never the bot itself. Older hosts drop it. */
     hostMcpServers: z.boolean().optional().catch(undefined),
     /** Projects (repo ids) whose skills the bot loads when a chat starts; absent is none. */
-    skillProjects: z.array(z.string().min(1)).max(BOT_MAX_SKILL_PROJECTS).optional(),
+    skillProjects: z.array(z.string().min(1)).optional(),
     /** Optional bound Project id; absent keeps the bot as a standalone folder bot. Older hosts drop it. */
     projectId: z.string().min(1).max(256).optional().catch(undefined),
     /** Explicit owner-approved subset of the bound Project's declared secret names this bot may use.

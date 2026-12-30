@@ -67,7 +67,8 @@ export function normalizeLoadedProfileState(
   const previousUnreadable = Array.isArray(parsed.botsUnreadable) ? parsed.botsUnreadable : []
   const savedBots = [
     ...(Array.isArray(parsed.bots) ? parsed.bots : []),
-    ...(Array.isArray(parsed.botsNewerAgents) ? parsed.botsNewerAgents : [])
+    ...(Array.isArray(parsed.botsNewerAgents) ? parsed.botsNewerAgents : []),
+    ...(Array.isArray(parsed.botsOverLimits) ? parsed.botsOverLimits : [])
   ]
   const partitioned = partitionPersistedBots(savedBots, previousUnreadable)
   const { bots: validBots, shareRecords } = partitioned
@@ -79,7 +80,10 @@ export function normalizeLoadedProfileState(
     markNeedsSave()
   }
   const normalizedBots =
-    parsed.bots === undefined && parsed.botsNewerAgents === undefined && !previousUnreadable.length
+    parsed.bots === undefined &&
+    parsed.botsNewerAgents === undefined &&
+    parsed.botsOverLimits === undefined &&
+    !previousUnreadable.length
       ? undefined
       : validBots
   // Shares an earlier preview kept on records move to the share store; the move is saved with the
@@ -94,18 +98,27 @@ export function normalizeLoadedProfileState(
       ? orderBotsBySavedOrder(normalizedBots, parsedBotOrder)
       : normalizedBots
   )?.map((bot) => (sharesLiveInStore(botShares, bot.id) ? withoutRecordShareFields(bot) : bot))
-  const { readable: bots, newer: botsNewerAgents } = allBots
+  const {
+    readable: bots,
+    newer: botsNewerAgents,
+    overLimits: botsOverLimits
+  } = allBots
     ? splitBotsByOlderBuildSupport(allBots)
-    : { readable: undefined, newer: [] }
+    : { readable: undefined, newer: [], overLimits: [] }
+  const keptApart = botsNewerAgents.length + botsOverLimits.length
   if (bots) {
     markImmutableBotSnapshot(bots)
   }
   const hasStaleNewerBotState =
-    botsNewerAgents.length === 0 &&
-    (parsed.botsNewerAgents !== undefined || parsed.botOrder !== undefined)
+    keptApart === 0 &&
+    (parsed.botsNewerAgents !== undefined ||
+      parsed.botsOverLimits !== undefined ||
+      parsed.botOrder !== undefined)
   if (
     hasStaleNewerBotState ||
-    (botsNewerAgents.length > 0 && parsed.bots?.length !== bots?.length)
+    (keptApart > 0 &&
+      (parsed.bots?.length !== bots?.length ||
+        (parsed.botsOverLimits?.length ?? 0) !== botsOverLimits.length))
   ) {
     markNeedsSave()
   }
@@ -153,6 +166,7 @@ export function normalizeLoadedProfileState(
 
   const {
     botsNewerAgents: _parsedBotsNewerAgents,
+    botsOverLimits: _parsedBotsOverLimits,
     botsUnreadable: _parsedBotsUnreadable,
     botOrder: _parsedBotOrder,
     botShares: _parsedBotShares,
@@ -239,8 +253,13 @@ export function normalizeLoadedProfileState(
           bots,
           botsPermissionDefaultMigrated: true as const,
           ...(botsNewerAgents.length > 0
+            ? { botsNewerAgents: markImmutableBotSnapshot(botsNewerAgents) }
+            : {}),
+          ...(botsOverLimits.length > 0
+            ? { botsOverLimits: markImmutableBotSnapshot(botsOverLimits) }
+            : {}),
+          ...(keptApart > 0
             ? {
-                botsNewerAgents: markImmutableBotSnapshot(botsNewerAgents),
                 botOrder: markImmutableBotSnapshot(
                   parsedBotOrder ?? (allBots ?? []).map((bot) => bot.id)
                 )
