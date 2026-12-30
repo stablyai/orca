@@ -95,6 +95,9 @@ const buttonVariants = cva(
         // foreground, always underlined, at the sentence's weight.
         'link-underlined':
           'font-normal text-foreground underline underline-offset-2 focus-visible:ring-2',
+        // `link-underlined` after a muted reason, such as "Not connected. Connect".
+        'link-underlined-muted':
+          'font-normal text-muted-foreground underline underline-offset-2 hover:text-foreground focus-visible:ring-2',
         // A quiet secondary link, such as a dialog footer's "Manual steps".
         'link-muted':
           'text-muted-foreground underline-offset-4 hover:text-foreground hover:underline',

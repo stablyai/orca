@@ -24525,6 +24525,9 @@
         "computers": "计算机",
         "moveTo": "移动到 {{computer}}",
         "move": "移动",
+        "connecting": "正在连接…",
+        "update": "更新",
+        "signIn": "登录",
         "computer": {
           "offline": "未连接",
           "needsUpdate": "需要更新 Orca",

@@ -5,12 +5,7 @@ import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { cn } from '@/lib/class-names'
-import {
-  CHAT_MOVE_OFFERED,
-  isMoveHost,
-  NativeChatMoveContext,
-  type MovableChat
-} from './native-chat-move-context'
+import { isMoveHost, NativeChatMoveContext, type MovableChat } from './native-chat-move-context'
 
 const NativeChatMoveDialog = lazyWithRetry(() => import('./NativeChatMoveDialog'), {
   reloadKey: 'native-chat-move-dialog'
@@ -22,16 +17,18 @@ export function useMovableChat(supported: boolean): MovableChat | null {
   const paired = useAppStoreKey('runtimeEnvironments', (environments) =>
     environments.some(isMoveHost)
   )
-  return CHAT_MOVE_OFFERED && supported && paired ? chat : null
+  return supported && paired ? chat : null
 }
 
 /** The computer's name under the message box, as a new chat has it; it opens the window. */
 export function NativeChatMoveButton({
   chat,
+  repoId,
   name,
   children
 }: {
   chat: MovableChat
+  repoId: string | undefined
   name: string
   children: React.ReactNode
 }): React.JSX.Element {
@@ -60,7 +57,7 @@ export function NativeChatMoveButton({
       </Button>
       {open ? (
         <Suspense fallback={null}>
-          <NativeChatMoveDialog chat={chat} onClose={() => setOpen(false)} />
+          <NativeChatMoveDialog chat={chat} repoId={repoId} onClose={() => setOpen(false)} />
         </Suspense>
       ) : null}
     </>

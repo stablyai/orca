@@ -58,6 +58,7 @@ export function useChatMoveComputers({ sessionId, target }: MovableChat) {
   const statuses = useRuntimeStatusByEnvironmentId()
   const [thisComputer, setThisComputer] = useState<string>()
   const [answers, setAnswers] = useState<ReadonlyMap<string, ChatMoveCheckResult>>(new Map())
+  const [round, setRound] = useState(0)
   const [late, setLate] = useState(false)
   useEffect(() => {
     let current = true
@@ -94,7 +95,7 @@ export function useChatMoveComputers({ sessionId, target }: MovableChat) {
       })
     }
     return () => controller.abort()
-  }, [askKey, from, sessionId])
+  }, [askKey, from, round, sessionId])
 
   // The answer doesn't say whose Git is too old, so the chat's own computer is asked alone.
   const [ownGitTooOld, setOwnGitTooOld] = useState(false)
@@ -155,6 +156,10 @@ export function useChatMoveComputers({ sessionId, target }: MovableChat) {
     settled: late || rows.every((row) => row.reason !== null),
     facts: ready && 'source' in ready ? ready.source : undefined,
     ownGitTooOld,
-    thisComputer: thisComputer ?? ''
+    thisComputer: thisComputer ?? '',
+    askAgain: () => {
+      setAnswers(new Map())
+      setRound((latest) => latest + 1)
+    }
   }
 }

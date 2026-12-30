@@ -8,6 +8,7 @@ import { FOOTER_TEXT } from './native-chat-composer-footer-text'
 type ComputerProps = {
   hostId: ExecutionHostId
   name: string
+  repoId: string | undefined
   canMove: boolean
   hiddenWhenNarrow: string
 }
@@ -21,7 +22,13 @@ function ThisComputer(props: ComputerProps): React.JSX.Element {
   return <Computer {...props} name={usePublishedMachineName(props.name) ?? ''} />
 }
 
-function Computer({ hostId, name, canMove, hiddenWhenNarrow }: ComputerProps): React.JSX.Element {
+function Computer({
+  hostId,
+  name,
+  repoId,
+  canMove,
+  hiddenWhenNarrow
+}: ComputerProps): React.JSX.Element {
   const chat = useMovableChat(canMove && parseExecutionHostId(hostId)?.kind !== 'ssh')
   const text = (
     <span className={FOOTER_TEXT} title={name || undefined}>
@@ -29,7 +36,7 @@ function Computer({ hostId, name, canMove, hiddenWhenNarrow }: ComputerProps): R
     </span>
   )
   return chat ? (
-    <NativeChatMoveButton chat={chat} name={name}>
+    <NativeChatMoveButton chat={chat} repoId={repoId} name={name}>
       {text}
     </NativeChatMoveButton>
   ) : (

@@ -25831,6 +25831,9 @@
         "computers": "Computer",
         "moveTo": "Nach {{computer}} verschieben",
         "move": "Verschieben",
+        "connecting": "Verbinden…",
+        "update": "Aktualisieren",
+        "signIn": "Anmelden",
         "computer": {
           "offline": "Nicht verbunden.",
           "needsUpdate": "Benötigt ein Orca-Update.",

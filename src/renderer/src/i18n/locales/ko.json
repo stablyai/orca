@@ -24642,6 +24642,9 @@
         "computers": "컴퓨터",
         "moveTo": "{{computer}}(으)로 이동",
         "move": "이동",
+        "connecting": "연결 중…",
+        "update": "업데이트",
+        "signIn": "로그인",
         "computer": {
           "offline": "연결되지 않았습니다.",
           "needsUpdate": "Orca 업데이트가 필요합니다.",

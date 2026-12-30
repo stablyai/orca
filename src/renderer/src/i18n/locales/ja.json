@@ -24638,6 +24638,9 @@
         "computers": "コンピューター",
         "moveTo": "{{computer}} に移動",
         "move": "移動",
+        "connecting": "接続中…",
+        "update": "更新",
+        "signIn": "サインイン",
         "computer": {
           "offline": "接続されていません。",
           "needsUpdate": "Orca の更新が必要です。",

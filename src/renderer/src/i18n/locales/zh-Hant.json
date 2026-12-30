@@ -26010,6 +26010,9 @@
         "computers": "電腦",
         "moveTo": "移動到 {{computer}}",
         "move": "移動",
+        "connecting": "正在連線…",
+        "update": "更新",
+        "signIn": "登入",
         "computer": {
           "offline": "未連線。",
           "needsUpdate": "需要更新 Orca。",

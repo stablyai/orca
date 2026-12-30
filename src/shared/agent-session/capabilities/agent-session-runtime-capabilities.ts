@@ -11,6 +11,7 @@ import { AGENT_SESSION_CURRENT_REQUESTS_CLIENT_CAPABILITY } from '../requests/ag
 import { AGENT_SESSION_PERMISSION_MODES_RUNTIME_CAPABILITY } from '../options/permissions/agent-session-permission-modes-capability'
 import { AGENT_SESSION_RESUME_RUNTIME_CAPABILITIES } from '../lifecycle/resume/agent-session-resume-runtime-capabilities'
 import { AGENT_SESSION_STOP_RUNTIME_CAPABILITIES } from '../lifecycle/stopping/agent-session-stop-capabilities'
+import { CHAT_MOVE_RUNTIME_CAPABILITY } from '../lifecycle/agent-session-moved-to'
 import { AGENT_SESSION_WORKSPACE_SLEEP_MARK_RUNTIME_CAPABILITY } from '../lifecycle/stopping/agent-session-workspace-sleep'
 import { STRUCTURED_AGENT_SESSION_SURFACE_RUNTIME_CAPABILITIES } from './structured-agent-session-surface-capabilities'
 import { isAgentSessionProviderSwitchReleased } from '../lifecycle/provider-switch/agent-session-provider-switch-release'
@@ -246,6 +247,7 @@ export const AGENT_SESSION_RUNTIME_CAPABILITIES = /* @__PURE__ */ (() =>
     ...STRUCTURED_AGENT_SESSION_SURFACE_RUNTIME_CAPABILITIES,
     ...AGENT_SESSION_ATTENTION_RUNTIME_CAPABILITIES,
     AGENT_SESSION_WORKSPACE_SLEEP_MARK_RUNTIME_CAPABILITY,
+    CHAT_MOVE_RUNTIME_CAPABILITY,
     AGENT_SESSION_DELETE_RUNTIME_CAPABILITY,
     AGENT_SESSION_PHONE_DELETE_RUNTIME_CAPABILITY,
     AGENT_SESSION_REWIND_RUNTIME_CAPABILITY,

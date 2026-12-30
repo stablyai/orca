@@ -26750,6 +26750,9 @@
         "computers": "Компьютер",
         "moveTo": "Перенести на {{computer}}",
         "move": "Перенести",
+        "connecting": "Подключение…",
+        "update": "Обновить",
+        "signIn": "Войти",
         "computer": {
           "offline": "Не подключён.",
           "needsUpdate": "Требуется обновление Orca.",

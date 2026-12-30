@@ -24930,6 +24930,9 @@
         "computers": "Ordenador",
         "moveTo": "Mover a {{computer}}",
         "move": "Mover",
+        "connecting": "Conectando…",
+        "update": "Actualizar",
+        "signIn": "Iniciar sesión",
         "computer": {
           "offline": "Sin conexión.",
           "needsUpdate": "Necesita una actualización de Orca.",

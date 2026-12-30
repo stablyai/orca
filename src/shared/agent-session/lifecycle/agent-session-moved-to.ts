@@ -2,6 +2,9 @@ import { agentJournalItemKey } from '../journal/agent-session-journal-item-key'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 
+/** This Orca sends chats to another computer and takes them in. */
+export const CHAT_MOVE_RUNTIME_CAPABILITY = 'chat.move.v1' as const
+
 /** Where a chat went. `locked`: the other computer has not said yet whether it arrived. */
 export const AgentSessionMovedToSchema = lazyZodSchema(() =>
   z.object({

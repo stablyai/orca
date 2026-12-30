@@ -26025,6 +26025,9 @@
         "computers": "Computer",
         "moveTo": "Move to {{computer}}",
         "move": "Move",
+        "connecting": "Connecting…",
+        "update": "Update",
+        "signIn": "Sign in",
         "computer": {
           "offline": "Not connected.",
           "needsUpdate": "Needs an Orca update.",

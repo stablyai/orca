@@ -25842,6 +25842,9 @@
         "computers": "Bilgisayar",
         "moveTo": "{{computer}} bilgisayarına taşı",
         "move": "Taşı",
+        "connecting": "Bağlanıyor…",
+        "update": "Güncelle",
+        "signIn": "Oturum aç",
         "computer": {
           "offline": "Bağlı değil.",
           "needsUpdate": "Orca güncellemesi gerekiyor.",

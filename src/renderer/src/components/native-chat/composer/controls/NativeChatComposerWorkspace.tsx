@@ -127,6 +127,7 @@ export function NativeChatComposerWorkspace({
         <NativeChatComposerComputer
           hostId={hostId}
           name={displayedMachine ?? ''}
+          repoId={repoId}
           canMove={
             !creationId &&
             rowWorktreeId !== undefined &&

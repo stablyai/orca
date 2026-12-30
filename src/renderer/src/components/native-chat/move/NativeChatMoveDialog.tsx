@@ -14,8 +14,10 @@ import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { useTranslate } from '@/i18n/use-translate'
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
 import { cn } from '@/lib/class-names'
+import { connectRuntimeHostAndReloadProjects } from '@/runtime/hosts/connections/runtime-environment-explicit-connect'
 import { readComputerName } from '@/runtime/hosts/display/computer-name'
 import { runChatMove } from '@/runtime/native-chat/chat-move-runs'
+import { NativeChatMoveRowFix, NativeChatMoveSetLocation } from './NativeChatMoveRowFix'
 import type { MovableChat } from './native-chat-move-context'
 import {
   chatMoveBlockedWords,
@@ -26,16 +28,19 @@ import { useChatMoveComputers, type MoveComputer } from './use-chat-move-compute
 
 export default function NativeChatMoveDialog({
   chat,
+  repoId,
   onClose
 }: {
   chat: MovableChat
+  repoId: string | undefined
   onClose: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const { sessionId, target } = chat
   const agent = structuredAgentLabel(chat.agent)
-  const { rows, settled, facts, ownGitTooOld, thisComputer } = useChatMoveComputers(chat)
+  const { rows, settled, facts, ownGitTooOld, thisComputer, askAgain } = useChatMoveComputers(chat)
   const [picked, setPicked] = useState('')
+  const [locating, setLocating] = useState<MoveComputer | null>(null)
   const from = target.kind === 'environment' ? target.environmentId : null
   const [stays, setStays] = useState<string | null>(null)
   useEffect(() => {
@@ -125,6 +130,7 @@ export default function NativeChatMoveDialog({
                     key={row.hostId}
                     row={row}
                     blocked={blocked !== undefined}
+                    chat={chat}
                     words={
                       row.reason &&
                       !chatMoveBlockedWords(row.reason, t) &&
@@ -132,6 +138,9 @@ export default function NativeChatMoveDialog({
                         ? chatMoveComputerWords(row.reason, { agent, here: thisComputer, t })
                         : undefined
                     }
+                    onLocate={() => setLocating(row)}
+                    onAskAgain={askAgain}
+                    onClose={onClose}
                   />
                 ))
               : [126, 94, 110].map((width) => (
@@ -169,22 +178,44 @@ export default function NativeChatMoveDialog({
             </span>
           </Button>
         </DialogFooter>
+        {locating ? (
+          <NativeChatMoveSetLocation
+            computer={locating}
+            repoId={repoId}
+            onClose={() => setLocating(null)}
+            onReady={() => {
+              setLocating(null)
+              askAgain()
+            }}
+          />
+        ) : null}
       </DialogContent>
     </Dialog>
   )
 }
 
 function ComputerRow({
-  row: { hostId, label, reason },
+  row: { hostId, environmentId, label, reason },
   blocked,
-  words
+  chat,
+  words,
+  onLocate,
+  onAskAgain,
+  onClose
 }: {
   row: MoveComputer
   blocked: boolean
+  chat: MovableChat
   words: string | undefined
+  onLocate: () => void
+  onAskAgain: () => void
+  onClose: () => void
 }): React.JSX.Element {
+  const t = useTranslate()
+  const [connecting, setConnecting] = useState(false)
   const off = blocked || reason !== undefined
   const id = `move-to-${hostId}`
+  const shown = connecting ? t('components.native-chat.move.connecting', 'Connecting…') : words
   return (
     <div
       className={cn(
@@ -196,7 +227,7 @@ function ComputerRow({
         id={id}
         value={hostId}
         disabled={off}
-        aria-describedby={words ? `${id}-why` : undefined}
+        aria-describedby={shown ? `${id}-why` : undefined}
         variant="filled"
         className="mt-0.5"
       />
@@ -207,9 +238,25 @@ function ComputerRow({
             {label}
           </span>
         </label>
-        {words ? (
-          <p id={`${id}-why`} className="text-xs text-muted-foreground">
-            {words}
+        {shown ? (
+          <p className="text-xs text-muted-foreground">
+            <span id={`${id}-why`}>{shown}</span>
+            {environmentId && !blocked && !connecting ? (
+              <NativeChatMoveRowFix
+                reason={reason}
+                environmentId={environmentId}
+                chat={chat}
+                onConnect={() => {
+                  setConnecting(true)
+                  void connectRuntimeHostAndReloadProjects(environmentId).finally(() =>
+                    setConnecting(false)
+                  )
+                }}
+                onLocate={onLocate}
+                onAskAgain={onAskAgain}
+                onClose={onClose}
+              />
+            ) : null}
           </p>
         ) : null}
       </div>

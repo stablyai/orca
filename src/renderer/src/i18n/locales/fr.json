@@ -25594,6 +25594,9 @@
         "computers": "Ordinateur",
         "moveTo": "Déplacer vers {{computer}}",
         "move": "Déplacer",
+        "connecting": "Connexion…",
+        "update": "Mettre à jour",
+        "signIn": "Se connecter",
         "computer": {
           "offline": "Non connecté.",
           "needsUpdate": "Nécessite une mise à jour d’Orca.",

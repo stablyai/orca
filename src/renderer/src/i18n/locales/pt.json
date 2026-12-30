@@ -27147,6 +27147,9 @@
         "computers": "Computador",
         "moveTo": "Mover para {{computer}}",
         "move": "Mover",
+        "connecting": "Conectando…",
+        "update": "Atualizar",
+        "signIn": "Entrar",
         "computer": {
           "offline": "Não conectado.",
           "needsUpdate": "Precisa de uma atualização do Orca.",
