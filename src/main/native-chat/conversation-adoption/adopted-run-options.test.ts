@@ -1,42 +1,66 @@
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it } from 'vitest'
 import { adoptedRunOptions } from './adopted-run-options'
 
-// Started from Settings instead, the chat could edit and run what its terminal asked about.
-it('gives a moved conversation no more access than its terminal had, on its own model', async () => {
-  const folder = await mkdtemp(join(tmpdir(), 'orca-adopted-'))
-  const path = join(folder, 'conversation.jsonl')
-  const settings = { model: 'claude-sonnet-5-6', effort: 'high', permissionMode: 'full-access' }
-  try {
-    const claude = [
-      { type: 'permission-mode', permissionMode: 'bypassPermissions' },
-      { type: 'assistant', effort: 'low', message: { model: 'claude-haiku-5-5' } },
-      { type: 'permission-mode', permissionMode: 'default' },
-      { type: 'assistant', message: { model: '<synthetic>' } }
-    ]
-    await writeFile(path, claude.map((row) => JSON.stringify(row)).join('\n'))
-    expect(await adoptedRunOptions('claude', path, settings)).toEqual({
-      model: 'claude-haiku-5-5',
-      effort: 'low',
-      permissionMode: 'ask'
-    })
+// Started with more access than its terminal had, a chat edits and runs what the person was asked about.
 
-    const codex = {
-      type: 'turn_context',
-      payload: {
-        model: 'gpt-5.4',
-        approval_policy: 'never',
-        sandbox_policy: { type: 'danger-full-access' }
-      }
-    }
-    await writeFile(path, JSON.stringify(codex))
-    expect(await adoptedRunOptions('codex', path, { ...settings, permissionMode: 'ask' })).toEqual({
-      model: 'gpt-5.4',
-      permissionMode: 'ask'
-    })
-  } finally {
-    await rm(folder, { recursive: true, force: true })
-  }
+const settings = { model: 'claude-sonnet-5-6', effort: 'high', permissionMode: 'full-access' }
+
+let folder = ''
+beforeEach(async () => {
+  folder = await mkdtemp(join(tmpdir(), 'orca-adopted-'))
+})
+afterEach(() => rm(folder, { recursive: true, force: true }))
+
+async function optionsFrom(agent: string, rows: readonly object[], seed = settings) {
+  const path = join(folder, 'conversation.jsonl')
+  await writeFile(path, rows.map((row) => `${JSON.stringify(row)}\n`).join(''))
+  return adoptedRunOptions(agent, path, seed)
+}
+
+const claudeAsk = { type: 'user', permissionMode: 'default', message: { content: 'hi' } }
+const claudeReply = { type: 'assistant', effort: 'low', message: { model: 'claude-haiku-5-5' } }
+const codexTurn = (policy: object) => ({
+  type: 'turn_context',
+  payload: { model: 'gpt-5.4', ...policy }
+})
+const codexFull = codexTurn({
+  approval_policy: 'never',
+  sandbox_policy: { type: 'danger-full-access' }
+})
+
+it('keeps the last main turn of Claude, whatever stands around it', async () => {
+  const kept = { model: 'claude-haiku-5-5', effort: 'low', permissionMode: 'ask' }
+  const loose = { type: 'permission-mode', permissionMode: 'bypassPermissions' }
+  const synthetic = { type: 'assistant', message: { model: '<synthetic>' } }
+  expect(await optionsFrom('claude', [loose, claudeAsk, claudeReply, synthetic])).toEqual(kept)
+
+  const sidechain = { ...claudeReply, isSidechain: true, permissionMode: 'bypassPermissions' }
+  expect(await optionsFrom('claude', [claudeAsk, claudeReply, sidechain])).toEqual(kept)
+
+  const largeResult = { type: 'user', toolUseResult: 'x'.repeat(3 * 1024 * 1024) }
+  expect(await optionsFrom('claude', [claudeAsk, claudeReply, largeResult])).toEqual(kept)
+})
+
+it('asks where a Codex policy has no equal mode, and does not use an older turn', async () => {
+  const between = codexTurn({
+    approval_policy: 'on-request',
+    approvals_reviewer: 'user',
+    sandbox_policy: { type: 'workspace-write' }
+  })
+  expect(await optionsFrom('codex', [codexFull, between])).toEqual({
+    model: 'gpt-5.4',
+    permissionMode: 'ask'
+  })
+})
+
+it('takes the stricter of terminal and Settings, and asks when nothing was recorded', async () => {
+  const access = async (agent: string, rows: readonly object[], permissionMode: string) =>
+    (await optionsFrom(agent, rows, { ...settings, permissionMode }))?.permissionMode
+  expect(await access('codex', [codexFull], 'full-access')).toBe('full-access')
+  expect(await access('codex', [codexFull], 'ask')).toBe('ask')
+  expect(await access('claude', [claudeAsk, claudeReply], 'own')).toBe('ask')
+  expect(await access('claude', [claudeReply], 'full-access')).toBe('ask')
 })
