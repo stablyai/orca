@@ -1,16 +1,10 @@
 import { createNonSecureContextUuid as createBrowserUuid } from '#shared/identifiers/non-secure-context-uuid'
+import { SHARED_CONTROL_CANCELLABLE_UNARY_METHODS } from '#shared/remote-runtime/protocol/orcad-runtime-capabilities'
 import {
   callAbortableRuntimeEnvironment,
   createRuntimeRpcAbortError
 } from './abortable-runtime-environment-call'
 import { observePairingRefusal } from '../environment-revisions/runtime-environment-pairing-refresh'
-
-// Staged-reply-eligible shared-control unary reads: cancel via `cancelCall` so they stay on the
-// shared control socket, keep queue lane isolation, and preserve `#84560` staged replies.
-const SHARED_CONTROL_CANCELLABLE_UNARY_METHODS: ReadonlySet<string> = new Set([
-  'bots.items.owner.show',
-  'bots.items.owner.list'
-])
 
 export function callRuntimeEnvironmentWithRevision(
   args: Parameters<typeof callRuntimeEnvironmentOnce>[0]
@@ -39,10 +33,7 @@ async function callRuntimeEnvironmentOnce(args: {
   orchestrationRequestId?: string
 }): Promise<unknown> {
   if (args.signal) {
-    if (
-      SHARED_CONTROL_CANCELLABLE_UNARY_METHODS.has(args.method) &&
-      typeof window.api.runtimeEnvironments.cancelCall === 'function'
-    ) {
+    if (SHARED_CONTROL_CANCELLABLE_UNARY_METHODS.has(args.method)) {
       return callCancellableUnaryRuntimeEnvironment(args, args.signal)
     }
     return callAbortableRuntimeEnvironment(
@@ -93,7 +84,11 @@ function callCancellableUnaryRuntimeEnvironment(
   if (signal.aborted) {
     return Promise.reject(createRuntimeRpcAbortError())
   }
-  const callId = createBrowserUuid()
+  const cancelCall =
+    typeof window.api.runtimeEnvironments.cancelCall === 'function'
+      ? window.api.runtimeEnvironments.cancelCall
+      : undefined
+  const callId = cancelCall ? createBrowserUuid() : undefined
   return new Promise((resolve, reject) => {
     let settled = false
     const cleanup = (): void => signal.removeEventListener('abort', onAbort)
@@ -103,7 +98,9 @@ function callCancellableUnaryRuntimeEnvironment(
       }
       settled = true
       cleanup()
-      void window.api.runtimeEnvironments.cancelCall?.({ callId }).catch(() => undefined)
+      if (cancelCall && callId) {
+        void cancelCall({ callId }).catch(() => undefined)
+      }
       reject(createRuntimeRpcAbortError())
     }
     signal.addEventListener('abort', onAbort, { once: true })

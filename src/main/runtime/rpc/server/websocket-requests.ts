@@ -6,7 +6,7 @@ import type { RuntimeWorkspacesPart } from '../../workspaces/runtime-workspaces-
 import type { RpcRequest } from '../core'
 import type { RpcDispatcher } from '../dispatcher'
 import type { AuthenticatedMobileSocket } from '../mobile/mobile-socket-wiring'
-import type { BuildRpcError } from '../responses/rpc-response'
+import { successResponse, type BuildRpcError } from '../responses/rpc-response'
 import type { RpcBinarySender } from '../transports/rpc-binary-sender'
 import type { WebSocketTransport } from '../transports/websocket/ws-transport'
 import type { DeviceRequests } from './device-requests'
@@ -39,7 +39,7 @@ type WebSocketRequestsHost = {
   runtime: {
     parts: {
       bots: Pick<RuntimeBotsPart, 'records'>
-      host: Pick<RuntimeHostPart, 'getClientDefaultScopeHost'>
+      host: Pick<RuntimeHostPart, 'getClientDefaultScopeHost' | 'getRuntimeId'>
     }
   }
   workspaces: Pick<RuntimeWorkspacesPart, 'ownsRecipeWorkspaceRemoval'>
@@ -285,7 +285,15 @@ export class WebSocketRequests {
     if (ws) {
       this.host.dispatchAborts?.abortRequest(ws, cancelRequestId)
     }
-    reply(JSON.stringify({ id: request.id, ok: true, result: { cancelled: true } }))
+    reply(
+      JSON.stringify(
+        successResponse(
+          request.id,
+          { runtimeId: this.host.runtime.parts.host.getRuntimeId() },
+          { cancelled: true }
+        )
+      )
+    )
     return true
   }
 }

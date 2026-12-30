@@ -35,8 +35,8 @@ export function requestSharedControl<TResult>(args: {
   ensureReady: () => Promise<void>
   send: (requestId: string) => boolean
   retireRequestId?: (requestId: string) => void
-  /** Notifies a supporting host to abort an already-dispatched request on local abort/timeout. */
-  cancelRequestId?: (requestId: string) => void
+  /** Notifies a supporting host to abort a dispatched cancellable request; returns false if unsupported. */
+  cancelRequestId?: (requestId: string) => boolean
   signal?: AbortSignal
   // Only long-polls opt into keepalive refresh; short RPCs retain absolute deadlines.
   refreshTimeoutOnKeepalive?: boolean
@@ -87,9 +87,13 @@ export function requestSharedControl<TResult>(args: {
       if (!pendingRequests.has(requestId)) {
         return
       }
-      args.retireRequestId?.(requestId)
+      if (dispatched && args.cancelRequestId && !args.cancelRequestId(requestId)) {
+        // Host cannot cancel this dispatched read: keep the pending entry until reply, timeout,
+        // or socket close so the Desktop queue slot stays held while the host keeps working.
+        return
+      }
       if (dispatched) {
-        args.cancelRequestId?.(requestId)
+        args.retireRequestId?.(requestId)
       }
       rejectSharedControlPendingRequest(pendingRequests, requestId, abortSignalReason(args.signal!))
     }

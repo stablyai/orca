@@ -1,8 +1,10 @@
 import { sendSharedControlRequest } from './remote-runtime-shared-control-connection-actions'
+import { observeRemoteRuntimeHostStatusCapabilities } from '../remote-runtime-client-framing'
 import {
-  observeRemoteRuntimeHostStatusCapabilities,
-  remoteRuntimeHostSupportsRpcCancel
-} from '../remote-runtime-client-framing'
+  ORCAD_RPC_CANCEL_RUNTIME_CAPABILITY,
+  SHARED_CONTROL_CANCELLABLE_UNARY_METHODS
+} from '../protocol/orcad-runtime-capabilities'
+import { RUNTIME_RPC_CALL_IN_PARTS_METHOD } from '../rpc/runtime-rpc-staged-reply'
 import { sendRetiredSharedControlCleanupRequest } from '../requests/remote-runtime-shared-control-subscription-close'
 import type { RuntimeRequestGuard } from '../rpc/runtime-rpc-envelope'
 import type { PairedRuntimeConnection } from '../pairing/paired-runtime-connection'
@@ -15,7 +17,23 @@ import type { SharedControlBinaryChannels } from './remote-runtime-shared-contro
 import { remoteRuntimeUnavailableError } from '../requests/remote-runtime-request-frames'
 import { pairedRuntimeConnectionToken } from '../pairing/paired-runtime-connection'
 
+function isCancellableSharedControlMethod(method: string, params: unknown): boolean {
+  if (SHARED_CONTROL_CANCELLABLE_UNARY_METHODS.has(method)) {
+    return true
+  }
+  return (
+    method === RUNTIME_RPC_CALL_IN_PARTS_METHOD &&
+    params !== null &&
+    typeof params === 'object' &&
+    'method' in params &&
+    typeof params.method === 'string' &&
+    SHARED_CONTROL_CANCELLABLE_UNARY_METHODS.has(params.method)
+  )
+}
+
 export class SharedControlRequests {
+  private hostSupportsRpcCancel = false
+
   constructor(
     private readonly host: {
       connection: () => PairedRuntimeConnection
@@ -30,6 +48,20 @@ export class SharedControlRequests {
       binaryChannels: () => SharedControlBinaryChannels | null
     }
   ) {}
+
+  get supportsRpcCancel(): boolean {
+    return this.hostSupportsRpcCancel
+  }
+
+  observeHostCapabilities(capabilities: readonly string[] | undefined): void {
+    this.hostSupportsRpcCancel =
+      Array.isArray(capabilities) && capabilities.includes(ORCAD_RPC_CANCEL_RUNTIME_CAPABILITY)
+  }
+
+  clearHostCapabilities(): void {
+    this.hostSupportsRpcCancel = false
+  }
+
   request<TResult>(
     method: string,
     params: unknown,
@@ -46,6 +78,7 @@ export class SharedControlRequests {
     }
   ): ReturnType<typeof requestSharedControl<TResult>> {
     const { responseTimeoutMs, ...sendOptions } = send ?? {}
+    const cancellable = isCancellableSharedControlMethod(method, params)
     const pending = requestSharedControl<TResult>({
       ...sendOptions,
       prepareGuard: send?.prepareGuard
@@ -66,20 +99,22 @@ export class SharedControlRequests {
           pendingRequests: this.host.pendingRequests
         }),
       retireRequestId: (requestId) => this.host.retiredRequestIds.retire(requestId),
-      cancelRequestId: (requestId) => {
-        const connection = this.host.connection()
-        if (!remoteRuntimeHostSupportsRpcCancel(connection.hostPublicKeyB64)) {
-          return
-        }
-        sendRetiredSharedControlCleanupRequest({
-          retiredRequestIds: this.host.retiredRequestIds,
-          deviceToken: pairedRuntimeConnectionToken(connection),
-          method: 'rpc.cancel',
-          params: { requestId },
-          idlePassive: true,
-          send: (payload) => this.host.sendEncrypted(payload)
-        })
-      },
+      cancelRequestId: cancellable
+        ? (requestId) => {
+            if (!this.hostSupportsRpcCancel) {
+              return false
+            }
+            sendRetiredSharedControlCleanupRequest({
+              retiredRequestIds: this.host.retiredRequestIds,
+              deviceToken: pairedRuntimeConnectionToken(this.host.connection()),
+              method: 'rpc.cancel',
+              params: { requestId },
+              idlePassive: true,
+              send: (payload) => this.host.sendEncrypted(payload)
+            })
+            return true
+          }
+        : undefined,
       signal
     })
     if (method !== 'status.get') {
@@ -91,6 +126,17 @@ export class SharedControlRequests {
           this.host.connection().hostPublicKeyB64,
           response.result
         )
+        if (
+          envelope?.executionHost === undefined &&
+          response.result &&
+          typeof response.result === 'object' &&
+          'runtimeId' in response.result &&
+          typeof response.result.runtimeId === 'string' &&
+          'capabilities' in response.result &&
+          Array.isArray(response.result.capabilities)
+        ) {
+          this.observeHostCapabilities(response.result.capabilities)
+        }
       }
       return response
     })

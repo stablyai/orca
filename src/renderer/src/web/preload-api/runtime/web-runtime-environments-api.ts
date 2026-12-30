@@ -219,7 +219,8 @@ export function createRuntimeEnvironmentsApi(): PreloadApi['runtimeEnvironments'
     getStatus: getWebRuntimeStatus,
     prepareBrowserClientHostPlacement: async () => ({ kind: 'server' }),
     call: callWebRuntimeEnvironment,
-    // Explicit undefined keeps the web fallback proxy from spoofing desktop-only sub-APIs.
+    // Explicit undefined keeps the web fallback proxy from spoofing desktop-only APIs.
+    cancelCall: undefined,
     managedOrcad: undefined,
     portForwards: undefined,
     wslHosts: undefined,

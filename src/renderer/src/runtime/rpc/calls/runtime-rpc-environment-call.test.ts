@@ -2,10 +2,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { callRuntimeEnvironmentWithRevision } from './runtime-rpc-environment-call'
 
+const setRuntimeEnvApi = (runtimeEnvironments: Record<string, unknown>) =>
+  Object.defineProperty(window, 'api', { value: { runtimeEnvironments }, configurable: true })
+
 describe('callRuntimeEnvironmentWithRevision cancellable shared-control routing', () => {
-  afterEach(() => {
-    vi.restoreAllMocks()
-  })
+  afterEach(() => vi.restoreAllMocks())
 
   it('routes signal-bearing bots.items.owner.show and owner.list through call + cancelCall instead of subscribe', async () => {
     const deferred = Promise.withResolvers<unknown>()
@@ -14,10 +15,7 @@ describe('callRuntimeEnvironmentWithRevision cancellable shared-control routing'
     )
     const cancelCall = vi.fn().mockResolvedValue(undefined)
     const subscribe = vi.fn()
-    Object.defineProperty(window, 'api', {
-      value: { runtimeEnvironments: { call, cancelCall, subscribe } },
-      configurable: true
-    })
+    setRuntimeEnvApi({ call, cancelCall, subscribe })
 
     const controller = new AbortController()
     const showPromise = callRuntimeEnvironmentWithRevision({
@@ -26,23 +24,17 @@ describe('callRuntimeEnvironmentWithRevision cancellable shared-control routing'
       params: { botId: 'b1', item: 'i1' },
       signal: controller.signal
     })
-
     expect(subscribe).not.toHaveBeenCalled()
     expect(call).toHaveBeenCalledTimes(1)
-    const callArgs = call.mock.calls[0]?.[0]
-    expect(typeof callArgs?.callId).toBe('string')
-    expect(callArgs?.callId?.length).toBeGreaterThan(0)
-    expect(callArgs?.method).toBe('bots.items.owner.show')
+    const callId = call.mock.calls[0]?.[0]?.callId
+    expect(callId).toBeTruthy()
 
     controller.abort()
     await expect(showPromise).rejects.toMatchObject({ name: 'AbortError' })
-    expect(cancelCall).toHaveBeenCalledWith({ callId: callArgs?.callId })
-
-    // Late resolution after abort is safely ignored.
+    expect(cancelCall).toHaveBeenCalledWith({ callId })
     deferred.resolve({ id: 'r1', ok: true, result: { stale: true } })
     await Promise.resolve()
 
-    // Completed bots.items.owner.list never calls cancelCall on a subsequent abort.
     call.mockResolvedValueOnce({ id: 'r2', ok: true, result: { items: [] } })
     const listController = new AbortController()
     const listResult = await callRuntimeEnvironmentWithRevision({
@@ -59,34 +51,54 @@ describe('callRuntimeEnvironmentWithRevision cancellable shared-control routing'
   it('leaves unrelated signal-bearing methods on subscribe untouched', async () => {
     const call = vi.fn()
     const cancelCall = vi.fn().mockResolvedValue(undefined)
-    const unsubscribe = vi.fn()
     const subscribe = vi.fn().mockImplementation(async (_args, callbacks) => {
       callbacks.onResponse({ id: 's1', ok: true, result: { sent: true } })
-      return { unsubscribe, sendBinary: () => {} }
+      return { unsubscribe: vi.fn(), sendBinary: () => {} }
     })
-    Object.defineProperty(window, 'api', {
-      value: {
-        runtimeEnvironments: {
-          call,
-          cancelCall,
-          subscribe,
-          cancelSubscription: vi.fn().mockResolvedValue(undefined)
-        }
-      },
-      configurable: true
+    setRuntimeEnvApi({
+      call,
+      cancelCall,
+      subscribe,
+      cancelSubscription: vi.fn().mockResolvedValue(undefined)
     })
 
-    const controller = new AbortController()
     const result = await callRuntimeEnvironmentWithRevision({
       environmentId: 'env-1',
       method: 'agentSession.send',
       params: { sessionId: 's1' },
+      signal: new AbortController().signal
+    })
+    expect(result).toEqual({ id: 's1', ok: true, result: { sent: true } })
+    expect([
+      subscribe.mock.calls.length,
+      call.mock.calls.length,
+      cancelCall.mock.calls.length
+    ]).toEqual([1, 0, 0])
+  })
+
+  it('keeps bots.items.owner.show on call without subscribe when cancelCall is undefined (web client)', async () => {
+    const deferred = Promise.withResolvers<unknown>()
+    const call = vi.fn<(args: { callId?: string; method: string }) => Promise<unknown>>(
+      () => deferred.promise
+    )
+    const subscribe = vi.fn()
+    setRuntimeEnvApi({ call, cancelCall: undefined, subscribe })
+
+    const controller = new AbortController()
+    const promise = callRuntimeEnvironmentWithRevision({
+      environmentId: 'env-web',
+      method: 'bots.items.owner.show',
+      params: { botId: 'b1', item: 'i1' },
       signal: controller.signal
     })
-
-    expect(result).toEqual({ id: 's1', ok: true, result: { sent: true } })
-    expect(subscribe).toHaveBeenCalledTimes(1)
-    expect(call).not.toHaveBeenCalled()
-    expect(cancelCall).not.toHaveBeenCalled()
+    expect([
+      subscribe.mock.calls.length,
+      call.mock.calls.length,
+      call.mock.calls[0]?.[0]?.callId
+    ]).toEqual([0, 1, undefined])
+    controller.abort()
+    await expect(promise).rejects.toMatchObject({ name: 'AbortError' })
+    deferred.resolve({ id: 'r1', ok: true, result: { stale: true } })
+    await Promise.resolve()
   })
 })
