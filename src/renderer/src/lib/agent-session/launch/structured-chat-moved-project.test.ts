@@ -7,7 +7,8 @@ import {
 } from '@/store/native-chat/drafts/native-chat-composer-draft-persistence'
 import {
   createMemoryNativeChatComposerDraftStorage,
-  setNativeChatComposerDraftStorageForTests
+  setNativeChatComposerDraftStorageForTests,
+  type NativeChatComposerTargetSelection
 } from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
 import {
   readNativeChatComposerDraft,
@@ -301,45 +302,50 @@ it('keeps a later edit in the old chat in every order of two saves, a refusal an
 
 it('keeps a concurrent next-agent pick with the same timestamp on atomic retirement and late cleanup', async () => {
   showNewChat()
-  const cases = [
+  const cases: readonly {
+    name: string
+    text: string
+    initial?: NativeChatComposerTargetSelection
+    competing: NativeChatComposerTargetSelection
+  }[] = [
     {
       name: 'prior pick changed to another agent',
       text: 'typed text',
-      initial: { agent: 'claude' as const },
-      competing: { agent: 'codex' as const }
+      initial: { agent: 'claude' },
+      competing: { agent: 'codex' }
     },
     {
       name: 'empty-text pick changed to another agent',
       text: '',
-      initial: { agent: 'claude' as const },
-      competing: { agent: 'codex' as const }
+      initial: { agent: 'claude' },
+      competing: { agent: 'codex' }
     },
     {
       name: 'prior pick changed options only',
       text: 'typed text',
       initial: {
-        agent: 'claude' as const,
+        agent: 'claude',
         options: { model: 'sonnet' },
-        pickedOnHost: 'local' as const
+        pickedOnHost: 'local'
       },
       competing: {
-        agent: 'claude' as const,
+        agent: 'claude',
         options: { model: 'opus' },
-        pickedOnHost: 'local' as const
+        pickedOnHost: 'local'
       }
     },
     {
       name: 'prior pick changed host only',
       text: 'typed text',
       initial: {
-        agent: 'claude' as const,
+        agent: 'claude',
         options: { model: 'sonnet' },
-        pickedOnHost: 'local' as const
+        pickedOnHost: 'local'
       },
       competing: {
-        agent: 'claude' as const,
+        agent: 'claude',
         options: { model: 'sonnet' },
-        pickedOnHost: HOST as const
+        pickedOnHost: HOST
       }
     },
     {
@@ -347,9 +353,9 @@ it('keeps a concurrent next-agent pick with the same timestamp on atomic retirem
       text: 'typed text',
       initial: undefined,
       competing: {
-        agent: 'codex' as const,
+        agent: 'codex',
         options: { model: 'gpt-5' },
-        pickedOnHost: HOST as const
+        pickedOnHost: HOST
       }
     }
   ]
