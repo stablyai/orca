@@ -57,7 +57,7 @@ export function wslMoveBackoffOverADay(state: WslMoveOrchestratorState): boolean
   return state.kind === 'backoff' && leastBackoffMs(state.retries ?? 0) >= 24 * 60 * 60_000
 }
 
-/** The saved state or the terminals changed during the pause: that passes, unlike a real failure. */
+/** Something changed or was in the way during the pause: that passes, unlike a real failure. */
 export function wslMoveOnlyChanged({
   reason,
   detail
@@ -67,6 +67,8 @@ export function wslMoveOnlyChanged({
 }): boolean {
   return (
     reason === 'wsl_move_scope_changed' ||
+    reason === 'wsl_move_terminals_blocked' ||
+    reason === 'wsl_move_already_in_flight' ||
     (reason === 'wsl_move_pause_failed' &&
       (detail === 'terminals-changed' || detail === WSL_MOVE_TERMINALS_STARTED_DETAIL))
   )
@@ -122,7 +124,12 @@ export function failedAttempt(
   paused: boolean
 ): WslMoveOrchestratorRecord {
   const { reason, error, detail } = failure
-  if (UNCOUNTED_FAILURES.has(reason)) {
+  const attempts = record.attempts + 1
+  // Once the attempts are spent, each pause costs a day.
+  if (
+    UNCOUNTED_FAILURES.has(reason) &&
+    !(paused && attempts > WSL_MOVE_ORCHESTRATOR_MAX_ATTEMPTS)
+  ) {
     return uncountedWait(record, reason, now)
   }
   const { state } = record
@@ -156,7 +163,6 @@ export function failedAttempt(
     return withWslMoveOrchestratorState(record, next, now)
   }
   // In total: a new build does not start a fresh count (only a success or the user's Retry does).
-  const attempts = record.attempts + 1
   const counted = { attempts, appVersion }
   const isSpent = attempts >= WSL_MOVE_ORCHESTRATOR_MAX_ATTEMPTS
   if (isSpent && !wslMoveOnlyChanged(failure)) {
