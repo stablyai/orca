@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Animated as ScrollAnimated, View } from 'react-native'
+import { Animated as ScrollAnimated } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { MessagesSquare } from 'lucide-react-native'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
@@ -20,6 +20,7 @@ import {
 } from '../chat-tree/MobileBotChatTree'
 import { MobileBotTextButton } from '../core/MobileBotTextButton'
 import type { PhoneBotChatTree } from '../chat-tree/use-phone-bot-chat-tree'
+import { LoadedContent } from '../../components/motion/LoadedContent'
 
 /** Between the tab and the room its page keeps for the home indicator. */
 const TAB_GAP = spacing.sm
@@ -87,7 +88,7 @@ export function MobileBotChatsTab({
   }
   const searchable = online && botChatTreeSearchable(ownChats)
   return (
-    <View style={styles.tab}>
+    <LoadedContent style={styles.tab}>
       <ScrollAnimated.ScrollView
         {...scrollProps}
         contentContainerStyle={{
@@ -134,7 +135,7 @@ export function MobileBotChatsTab({
           onCoveredHeightChange={setBarHeight}
         />
       ) : null}
-    </View>
+    </LoadedContent>
   )
 }
 

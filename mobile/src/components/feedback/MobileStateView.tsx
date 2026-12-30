@@ -1,4 +1,4 @@
-import { useLayoutEffect, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import {
   ActivityIndicator,
   Pressable,
@@ -14,17 +14,13 @@ import { feedback, radii, spacing, type, typography, pressedStyle } from '../../
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { describeLoadError } from './load-error-description'
-import { useMotionState } from '../motion/page-motion'
 import { CONTENT_RESIZE_MS, SHEET_CURVE } from '../motion/content-resize-motion'
 import { cssTransition, MotionView } from '../motion/css-transition'
-import { EASE_OUT } from '../motion/sheet-motion-values'
-import { MOTION_ROLES } from '../motion/motion-roles'
 import { useFadePresence } from '../motion/use-fade-presence'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
-import { endSpinnerWait, startSpinnerWait } from './spinner-wait'
+import { useSpinnerWait } from './use-spinner-wait'
 import { useSlowWait } from './use-slow-wait'
 
-const { contentSwap } = MOTION_ROLES
 // (44 - 32) / 2: the button's real touch target reaches 44 pt.
 const ACTION_TARGET_PADDING = 6
 const STATE_GAP = 6
@@ -70,32 +66,7 @@ export function MobileStateView({
 }: MobileStateViewProps) {
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
-  // A wait shorter than the delay draws nothing, so a fast load doesn't flash a spinner.
-  const [spinner, setSpinner] = useState<{ fadeMs: number } | null>(null)
-  useLayoutEffect(() => {
-    if (!loading) {
-      setSpinner(null)
-      return undefined
-    }
-    const { delayMs, ...wait } = startSpinnerWait()
-    if (wait.spinning) {
-      setSpinner({ fadeMs: 0 })
-      return () => endSpinnerWait(wait)
-    }
-    const timer = setTimeout(() => {
-      wait.spinning = true
-      setSpinner({ fadeMs: contentSwap.spinnerFadeMs })
-    }, delayMs)
-    return () => {
-      clearTimeout(timer)
-      endSpinnerWait(wait)
-    }
-  }, [loading])
-  const appear = useMotionState(
-    { opacity: loading && spinner === null ? 0 : 1 },
-    // Only the delayed entrance fades; a view that turns into a wait hides at once.
-    { duration: loading && spinner !== null ? spinner.fadeMs : 0, curve: EASE_OUT }
-  )
+  const appear = useSpinnerWait(loading)
   return (
     <MotionView
       ref={appear.ref}

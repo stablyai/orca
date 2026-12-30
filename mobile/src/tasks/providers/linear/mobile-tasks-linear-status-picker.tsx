@@ -1,9 +1,10 @@
 import type { ConnectionPresentationModel } from '../../screen-state/use-mobile-tasks-connection-presentation'
 import { KeyedBottomDrawer } from '../../../components/bottom-drawer/keyed-bottom-drawer'
-import { View, Text, ActivityIndicator } from 'react-native'
+import { View, Text } from 'react-native'
 import { ListGroup, ListRow } from '../../../components/list/ListGroup'
 import { TASK_SECONDARY_DRAWER_Z_INDEX } from '../../task-list/mobile-tasks-options'
 import type { TaskItem } from '../../mobile-tasks-project-workspace-types'
+import { WaitSpinner } from '../../../components/feedback/WaitSpinner'
 
 const issueKey = (item: Extract<TaskItem, { provider: 'linear' }>) => item.key
 
@@ -43,12 +44,11 @@ export function renderMobileTasksLinearStatusPicker(model: ConnectionPresentatio
             </View>
             <ListGroup>
               {linearStatesLoading ? (
-                <View style={styles.detailLoadingInline}>
-                  <ActivityIndicator size="small" color={colors.textSecondary} />
+                <WaitSpinner style={styles.detailLoadingInline}>
                   <Text style={styles.detailMuted}>
                     {t('tasks.filterPickers.loadingStates', 'Loading states...')}
                   </Text>
-                </View>
+                </WaitSpinner>
               ) : linearStatesError ? (
                 <Text style={[styles.emptyInlineText, styles.errorText]}>{linearStatesError}</Text>
               ) : linearStates.length === 0 ? (

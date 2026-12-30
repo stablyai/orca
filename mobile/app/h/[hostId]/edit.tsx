@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { Alert, View, ActivityIndicator, KeyboardAvoidingView, ScrollView } from 'react-native'
+import { Alert, View, KeyboardAvoidingView, ScrollView } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import { Check, CircleAlert } from 'lucide-react-native'
@@ -12,7 +12,6 @@ import { spacing } from '../../../src/theme/mobile-theme'
 import { MobileStateView } from '../../../src/components/feedback/MobileStateView'
 import { NavBarButton } from '../../../src/components/nav-bar/NavBarButton'
 import { themedStyleSheet, useThemedStyles } from '../../../src/theme/themed-styles'
-import { useMobileColors } from '../../../src/theme/use-mobile-color-scheme'
 import { loadHosts, updateHostNameAndEndpoint } from '../../../src/host-catalog/host-store'
 import { displayHostEndpoint } from '../../../src/transport/hosts/host-endpoint'
 import { resolveHostEndpointEdit } from '../../../src/transport/hosts/host-endpoint-edit'
@@ -41,12 +40,12 @@ import {
 } from '../../../src/settings/settings-screen-frame'
 import { HostUpdatesSection } from '../../../src/host-screen/identity/updates/HostUpdatesSection'
 import { TransientToast, useTransientToast } from '../../../src/components/feedback/TransientToast'
+import { WaitSpinner } from '../../../src/components/feedback/WaitSpinner'
 
 export default function EditHostScreen() {
   const styles = useThemedStyles(stylesSheet)
   const groupFieldStyles = useThemedStyles(groupFieldStylesSheet)
   const settingsScreenStyles = useThemedStyles(settingsScreenStylesSheet)
-  const colors = useMobileColors()
   const t = useMobileTranslation()
   const router = useRouter()
   const insets = useSafeAreaInsets()
@@ -253,9 +252,7 @@ export default function EditHostScreen() {
           action={{ label: t('host.edit.goBack', 'Go back'), onPress: leave }}
         />
       ) : !host ? (
-        <View style={styles.loadingState}>
-          <ActivityIndicator color={colors.textSecondary} />
-        </View>
+        <WaitSpinner style={styles.loadingState} />
       ) : (
         <KeyboardAvoidingView
           style={styles.flex}

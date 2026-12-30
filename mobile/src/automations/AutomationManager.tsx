@@ -51,6 +51,7 @@ import { useAutomationProjectNames } from './use-automation-project-names'
 import { intlLocaleFor } from '../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../i18n/use-mobile-translation'
 import { useThemedStyles } from '../theme/themed-styles'
+import { LoadedContent } from '../components/motion/LoadedContent'
 
 const ACTION_OPTIONS = { failWhenDisconnected: true }
 
@@ -323,20 +324,22 @@ export function AutomationManager(props: {
             onSelect={selectRun}
           />
         ) : (
-          <AutomationList
-            focused={onLeave ? { missing, offline: !catalog.connected } : undefined}
-            // A page opened on a target lists nothing, so there is nothing to index for search.
-            rows={onLeave ? [] : catalog.rows}
-            loaded={catalog.loaded && (missing || !startRun.reading)}
-            search={listSearch}
-            disabled={disabled}
-            connected={catalog.connected}
-            projectName={projectName}
-            onCreate={create}
-            onOpen={(selected) => openDetail(selected)}
-            enabledOf={switches.enabledOf}
-            onToggle={switches.toggle}
-          />
+          <LoadedContent key={catalog.loaded ? 'loaded' : 'waiting'} style={{ flexGrow: 1 }}>
+            <AutomationList
+              focused={onLeave ? { missing, offline: !catalog.connected } : undefined}
+              // A page opened on a target lists nothing, so there is nothing to index for search.
+              rows={onLeave ? [] : catalog.rows}
+              loaded={catalog.loaded && (missing || !startRun.reading)}
+              search={listSearch}
+              disabled={disabled}
+              connected={catalog.connected}
+              projectName={projectName}
+              onCreate={create}
+              onOpen={(selected) => openDetail(selected)}
+              enabledOf={switches.enabledOf}
+              onToggle={switches.toggle}
+            />
+          </LoadedContent>
         )}
       </ScrollView>
       {runsTab && !loadFailed ? (

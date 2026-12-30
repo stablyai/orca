@@ -1,12 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import {
-  ActivityIndicator,
-  FlatList,
-  Pressable,
-  Text,
-  View,
-  type TextInputInstance
-} from 'react-native'
+import { FlatList, Pressable, Text, View, type TextInputInstance } from 'react-native'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import type { JiraSite, JiraSiteSelection } from '../../../../../src/shared/jira/jira-types'
 import {
@@ -39,6 +32,7 @@ import { SheetHeader } from '../../../components/nav-bar/SheetHeader'
 import { runAfterInteractions } from '../../../platform/after-interactions'
 import { useThemedStyles } from '../../../theme/themed-styles'
 import { RisenSheetRows } from '../../../components/bottom-drawer/second-tap-guard'
+import { WaitSpinner } from '../../../components/feedback/WaitSpinner'
 
 // Delay focus like MobileSearchField: native autoFocus may not raise keyboard during drawer animation.
 const SOURCE_INPUT_FOCUS_DELAY_MS = 120
@@ -348,9 +342,7 @@ export function SmartWorkspaceSourceDrawer({
             ItemSeparatorComponent={SourceRowSeparator}
             ListFooterComponent={
               loading ? (
-                <View style={styles.loading}>
-                  <ActivityIndicator size="small" color={colors.textSecondary} />
-                </View>
+                <WaitSpinner style={styles.loading} />
               ) : showEmpty ? (
                 <Text style={styles.empty}>
                   {emptyHint ||

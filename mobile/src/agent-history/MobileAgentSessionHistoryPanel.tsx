@@ -46,6 +46,7 @@ import { latestSessionConversationTurn } from '../../../src/shared/ai-vault/sess
 import { blockingAiVaultScanIssue } from '../../../src/shared/ai-vault/scanning/ai-vault-scan-issue-state'
 import { useAgentHistorySessionResume } from './use-agent-history-session-resume'
 import { useThemedStyles } from '../theme/themed-styles'
+import { LoadedContent } from '../components/motion/LoadedContent'
 
 export type MobileAgentSessionHistoryPanelProps = {
   hostId: string
@@ -210,7 +211,7 @@ function MobileAgentSessionHistoryPanelContent({
           bottomInset={searchBarHeight}
         />
       ) : (
-        <>
+        <LoadedContent fill>
           {/* One notice at most: why the list is empty, what just happened, what waits, what the scan found. */}
           <AgentHistoryResumeNotice
             message={scanBlocked ? null : resumeMessage}
@@ -270,7 +271,7 @@ function MobileAgentSessionHistoryPanelContent({
               bottomPadding={searchBarHeight}
             />
           )}
-        </>
+        </LoadedContent>
       )}
       {/* Outside the states, so a scope picked in its sheet keeps the sheet while that scope loads or fails. */}
       {screenState.kind === 'unsupported' ? null : (

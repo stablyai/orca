@@ -45,6 +45,7 @@ import {
 import { openExternalLink as openMobilePrUrl } from '../platform/external-links/external-link'
 import { useThemedStyles } from '../theme/themed-styles'
 import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
+import { LoadedContent } from '../components/motion/LoadedContent'
 
 export type MobileSourceControlPanelProps = {
   hostId: string
@@ -341,7 +342,9 @@ export function MobileSourceControlPanel({
       )}
 
       {showChanges ? (
-        <View style={activeTab === 'changes' ? hubStyles.tabBody : hubStyles.tabBodyHidden}>
+        <LoadedContent
+          style={activeTab === 'changes' ? hubStyles.tabBody : hubStyles.tabBodyHidden}
+        >
           <MobileSourceControlContent
             state={state}
             stageAllInBar={nextStep.view.kind === 'composer' && primaryAction.kind === 'stage'}
@@ -349,13 +352,13 @@ export function MobileSourceControlPanel({
             bottomInset={barInset}
             onOpenCommits={openCommitsScreen}
           />
-        </View>
+        </LoadedContent>
       ) : activeTab === 'changes' ? (
         statusGate
       ) : null}
 
       {showPrBody ? (
-        <View style={hubStyles.tabBody}>
+        <LoadedContent style={hubStyles.tabBody}>
           <MobilePrTabBody
             tab={prTab}
             onRetry={prController.retryPRSidebar}
@@ -364,7 +367,7 @@ export function MobileSourceControlPanel({
             branchCompare={branchCompare}
             grouped
           />
-        </View>
+        </LoadedContent>
       ) : activeTab === 'pr' ? (
         statusGate
       ) : null}

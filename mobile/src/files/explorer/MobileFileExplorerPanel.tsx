@@ -59,6 +59,7 @@ import { NavBarButton } from '../../components/nav-bar/NavBarButton'
 import { recomputeOn } from '../../hooks/recompute-on'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useThemedStyles } from '../../theme/themed-styles'
+import { LoadedContent } from '../../components/motion/LoadedContent'
 
 const ROOT = { relativePath: '' }
 // The most the host's search returns, best first.
@@ -388,20 +389,22 @@ export function MobileFileExplorerPanel(props: {
         action={newEntry.stateAction}
       />
     ) : (
-      <FileTreeMotion
-        key={scope}
-        scope={scope}
-        rows={rows}
-        tree={!filtering}
-        reduceMotion={reduceMotion}
-        surface={headerless ? colors.sheetSurface : colors.bgBase}
-      >
-        {scrollProps ? (
-          <ScrollAnimated.FlatList {...scrollProps} {...listProps} />
-        ) : (
-          <FlatList {...listProps} />
-        )}
-      </FileTreeMotion>
+      <LoadedContent fill>
+        <FileTreeMotion
+          key={scope}
+          scope={scope}
+          rows={rows}
+          tree={!filtering}
+          reduceMotion={reduceMotion}
+          surface={headerless ? colors.sheetSurface : colors.bgBase}
+        >
+          {scrollProps ? (
+            <ScrollAnimated.FlatList {...scrollProps} {...listProps} />
+          ) : (
+            <FlatList {...listProps} />
+          )}
+        </FileTreeMotion>
+      </LoadedContent>
     )
 
   // The embedded dock owns insets and layout; only the full-screen variant needs SafeAreaView and header chrome.

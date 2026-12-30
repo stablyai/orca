@@ -42,6 +42,7 @@ import { useMcpServerActions } from './use-mcp-server-actions'
 import { useMcpServersData } from './use-mcp-servers-data'
 import { useMcpHostBotsEnabled } from './use-mcp-host-bots-enabled'
 import { useHostName } from '../host-catalog/use-host-name'
+import { LoadedContent } from '../components/motion/LoadedContent'
 
 export function MobileMcpServersScreen() {
   const styles = useThemedStyles(stylesSheet)
@@ -170,18 +171,20 @@ export function MobileMcpServersScreen() {
       fill={!showList}
     >
       {showList ? (
-        <MobileMcpServerList
-          servers={servers}
-          discovered={data.discovered}
-          problems={data.problems}
-          agents={data.agents}
-          workspaceNames={workspaceNames}
-          online={online}
-          onOpen={open}
-          onAdd={() => setAdding(true)}
-          onMove={actions.move}
-          onCopy={actions.copy}
-        />
+        <LoadedContent>
+          <MobileMcpServerList
+            servers={servers}
+            discovered={data.discovered}
+            problems={data.problems}
+            agents={data.agents}
+            workspaceNames={workspaceNames}
+            online={online}
+            onOpen={open}
+            onAdd={() => setAdding(true)}
+            onMove={actions.move}
+            onCopy={actions.copy}
+          />
+        </LoadedContent>
       ) : provenUnavailable ? (
         <MobileStateView
           icon={Server}

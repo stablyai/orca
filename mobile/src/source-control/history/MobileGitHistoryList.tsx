@@ -1,5 +1,5 @@
 import { memo, useCallback, useMemo, useState } from 'react'
-import { ActivityIndicator, FlatList, Pressable, Text, View } from 'react-native'
+import { FlatList, Pressable, Text, View } from 'react-native'
 import { RefreshControl } from '../../components/list/RefreshControl'
 import { ArrowDownUp, ArrowUp, ChevronLeft, GitCommitHorizontal } from 'lucide-react-native'
 import { MobileLoadErrorState, MobileStateView } from '../../components/feedback/MobileStateView'
@@ -27,6 +27,8 @@ import { SectionHeader } from '../../components/list/ListGroup'
 import { SheetPrimaryButton } from '../../components/sheets/SheetPrimaryButton'
 import { MobileNextStepButtonBar } from '../panel/next-step-bar-frame'
 import { useMobileGitHistoryPages } from './use-mobile-git-history-pages'
+import { WaitSpinner } from '../../components/feedback/WaitSpinner'
+import { LoadedContent } from '../../components/motion/LoadedContent'
 
 export type MobileGitHistoryListProps = {
   client: RpcClient | null
@@ -204,46 +206,50 @@ export const MobileGitHistoryList = memo(function MobileGitHistoryList({
     )
   } else {
     body = (
-      <FlatList
-        data={view.rows}
-        extraData={colorScheme}
-        renderItem={renderItem}
-        keyExtractor={(row) => row.key}
-        onEndReached={() => loadMore()}
-        onEndReachedThreshold={0.5}
-        refreshControl={
-          <RefreshControl
-            // A pull that a disconnect retired settles with the reconnect load; offline it shows nothing.
-            refreshing={pulling && connected}
-            onRefresh={() => {
-              if (connected) {
-                pull()
-              }
-            }}
-            tintColor={colors.textSecondary}
-            colors={[colors.textSecondary]}
-          />
-        }
-        ListHeaderComponent={
-          ranHere && actionError ? <Text style={styles.actionError}>{actionError}</Text> : undefined
-        }
-        ListFooterComponent={
-          moreState === 'loading' ? (
-            <ActivityIndicator style={styles.footer} size="small" color={colors.textSecondary} />
-          ) : moreState === 'error' ? (
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => loadMore(true)}
-              style={({ pressed }) => [styles.footer, pressed && pressedStyle]}
-            >
-              <Text style={styles.footerText}>
-                {t('sourceControl.commits.loadMoreFailed', 'Retry loading commits')}
-              </Text>
-            </Pressable>
-          ) : undefined
-        }
-        contentContainerStyle={{ paddingBottom: spacing.lg + listBottom }}
-      />
+      <LoadedContent fill>
+        <FlatList
+          data={view.rows}
+          extraData={colorScheme}
+          renderItem={renderItem}
+          keyExtractor={(row) => row.key}
+          onEndReached={() => loadMore()}
+          onEndReachedThreshold={0.5}
+          refreshControl={
+            <RefreshControl
+              // A pull that a disconnect retired settles with the reconnect load; offline it shows nothing.
+              refreshing={pulling && connected}
+              onRefresh={() => {
+                if (connected) {
+                  pull()
+                }
+              }}
+              tintColor={colors.textSecondary}
+              colors={[colors.textSecondary]}
+            />
+          }
+          ListHeaderComponent={
+            ranHere && actionError ? (
+              <Text style={styles.actionError}>{actionError}</Text>
+            ) : undefined
+          }
+          ListFooterComponent={
+            moreState === 'loading' ? (
+              <WaitSpinner style={styles.footer} />
+            ) : moreState === 'error' ? (
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => loadMore(true)}
+                style={({ pressed }) => [styles.footer, pressed && pressedStyle]}
+              >
+                <Text style={styles.footerText}>
+                  {t('sourceControl.commits.loadMoreFailed', 'Retry loading commits')}
+                </Text>
+              </Pressable>
+            ) : undefined
+          }
+          contentContainerStyle={{ paddingBottom: spacing.lg + listBottom }}
+        />
+      </LoadedContent>
     )
   }
 

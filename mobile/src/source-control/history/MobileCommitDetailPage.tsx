@@ -1,12 +1,5 @@
 import { useMemo, useRef, useState } from 'react'
-import {
-  ActivityIndicator,
-  Pressable,
-  ScrollView,
-  Text,
-  View,
-  type HostInstance
-} from 'react-native'
+import { Pressable, ScrollView, Text, View, type HostInstance } from 'react-native'
 import { ChevronLeft, Copy, ExternalLink, MoreHorizontal } from 'lucide-react-native'
 import { NavBar } from '../../components/nav-bar/NavBar'
 import { NavBarButton } from '../../components/nav-bar/NavBarButton'
@@ -15,7 +8,6 @@ import type { ActionSheetAction } from '../../components/sheets/ActionSheetModal
 import { ListGroup, ListRow, SectionHeader } from '../../components/list/ListGroup'
 import { layout, pressedStyle, radii, spacing, type, typography } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
 import { useClipboardWriter } from '../../platform/clipboard/clipboard'
@@ -28,6 +20,7 @@ import { buildMobileCommitDetail } from './mobile-git-history'
 import { useMobileCommitReads } from './use-mobile-commit-reads'
 import { CommitLineStat } from './MobileCommitListRows'
 import { GitFileRow } from '../changes/MobileSourceControlFileRows'
+import { WaitSpinner } from '../../components/feedback/WaitSpinner'
 
 type Props = {
   client: RpcClient | null
@@ -57,7 +50,6 @@ export function MobileCommitDetailPage({
   onBack,
   onOpenFile
 }: Props) {
-  const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const clipboard = useClipboardWriter()
@@ -213,7 +205,7 @@ export function MobileCommitDetailPage({
         ) : null}
         {loadedFiles === null ? (
           files.error !== null ? null : connected ? (
-            <ActivityIndicator style={styles.loading} size="small" color={colors.textSecondary} />
+            <WaitSpinner style={styles.loading} />
           ) : (
             <Text style={styles.note}>{t('common.waitingForHost', 'Waiting for host…')}</Text>
           )
