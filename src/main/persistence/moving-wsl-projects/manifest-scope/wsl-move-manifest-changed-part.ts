@@ -11,34 +11,36 @@ type Compared = {
   automationsToReenable: unknown
 }
 
-type PartOf<T> = Record<Exclude<keyof T, 'version'>, WslMoveChangedPart>
+type Dormant = Exclude<keyof OrcadMigrationDormantStatePayload, 'version' | 'clientState'>
+type Parts<Field extends string> = readonly (readonly [Field, WslMoveChangedPart])[]
 
-const DORMANT_PARTS: PartOf<Omit<OrcadMigrationDormantStatePayload, 'clientState'>> = {
-  automations: 'automations',
-  automationRuns: 'automations',
-  automationRunHistory: 'automations',
-  workspaceSession: 'tabs',
-  terminalScrollbackSnapshots: 'tabs',
-  worktreeMeta: 'workspace_details',
-  worktreeLineage: 'workspace_details',
-  workspaceLineage: 'workspace_details',
-  sparsePresets: 'other',
-  retiredWorktreeNames: 'other',
-  retiredWorktreeNamespaces: 'other'
-}
+// In this order: the first part that changed is the one reported.
+const DORMANT_PARTS: Parts<Dormant> = [
+  ['automations', 'automations'],
+  ['automationRuns', 'automations'],
+  ['automationRunHistory', 'automations'],
+  ['workspaceSession', 'tabs'],
+  ['terminalScrollbackSnapshots', 'tabs'],
+  ['worktreeMeta', 'workspace_details'],
+  ['worktreeLineage', 'workspace_details'],
+  ['workspaceLineage', 'workspace_details'],
+  ['sparsePresets', 'other'],
+  ['retiredWorktreeNames', 'other'],
+  ['retiredWorktreeNamespaces', 'other']
+]
 
-const CLIENT_PARTS: PartOf<OrcadMigrationClientStatePayload> = {
-  mobileClientTabSelectionsByDeviceId: 'tabs',
-  clientHostedBrowserCloseIntents: 'tabs',
-  uiRouting: 'sidebar',
-  savedPortForwards: 'other'
-}
+const CLIENT_PARTS: Parts<keyof OrcadMigrationClientStatePayload> = [
+  ['mobileClientTabSelectionsByDeviceId', 'tabs'],
+  ['clientHostedBrowserCloseIntents', 'tabs'],
+  ['uiRouting', 'sidebar'],
+  ['savedPortForwards', 'other']
+]
 
-const CATALOG_PARTS: PartOf<Omit<OrcadMigrationCatalogPayload, 'dormantState'>> = {
-  folderWorkspaces: 'workspace_details',
-  projectGroups: 'sidebar',
-  repositories: 'other'
-}
+const CATALOG_PARTS: Parts<Exclude<keyof OrcadMigrationCatalogPayload, 'dormantState'>> = [
+  ['folderWorkspaces', 'workspace_details'],
+  ['projectGroups', 'sidebar'],
+  ['repositories', 'other']
+]
 
 /** Letters only, so a key such as a path or an id never shows. */
 const FIELD_STEPS = /^\$(?:\[\])?((?:\.[a-zA-Z]+(?![^.[])){1,2})/u
@@ -64,12 +66,12 @@ export function wslMoveChangedPart(
     }
   }
   const compareAll = <T extends object>(
-    parts: Record<string, WslMoveChangedPart>,
+    parts: Parts<string>,
     left: T | undefined,
     right: T | undefined
   ): void => {
     const [old, now] = [left, right].map((side) => new Map(Object.entries(side ?? {})))
-    for (const [field, part] of Object.entries(parts)) {
+    for (const [field, part] of parts) {
       compare(field, part, old.get(field), now.get(field))
     }
   }
