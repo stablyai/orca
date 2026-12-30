@@ -16,10 +16,12 @@ export async function startBotShareSession(
   bot: Bot,
   scope: BotShareCallerScope,
   /** Their device's id for this new chat: one chat per id, whether it comes live or held. */
-  newChatId?: string
+  newChatId?: string,
+  /** Skip reusing their empty chat: a caller that sends right after starting gets its own. */
+  alwaysNew?: boolean
 ): Promise<string> {
   if (!newChatId) {
-    return await startNewBotShareSession(runtime, bot, scope)
+    return await startNewBotShareSession(runtime, bot, scope, alwaysNew === true)
   }
   const viewer = scope.viewedBy
   return await openBotShareNewChat(
@@ -38,19 +40,22 @@ export async function startBotShareSession(
           // In the owner's workspace the same id opens a chat apart from their own list's.
           ...(scope.viewsOwnerList ? { list: 'owner' } : {})
         },
-    () => startNewBotShareSession(runtime, bot, scope)
+    // The ledger already gives one chat per id, so reuse is the retry-after-crash recovery here.
+    () => startNewBotShareSession(runtime, bot, scope, false)
   )
 }
 
 async function startNewBotShareSession(
   runtime: OrcaRuntimeService,
   bot: Bot,
-  scope: BotShareCallerScope
+  scope: BotShareCallerScope,
+  alwaysNew: boolean
 ): Promise<string> {
   if (scope.viewsOwnerList) {
     // Their chat beside the owner's: theirs, listed with his; no one's empty chat is reused.
     return await startBotSession(runtime, bot, {
-      actsFor: { actsFor: [botShareAsker(bot, scope)], listHolder: 'owner' }
+      actsFor: { actsFor: [botShareAsker(bot, scope)], listHolder: 'owner' },
+      alwaysNew
     })
   }
   const viewer = scope.viewedBy
@@ -61,19 +66,25 @@ async function startNewBotShareSession(
         actsFor:
           viewer === 'owner' ? [...OWNER_ACTS_FOR] : [botShareAsker(bot, { ...scope, ...viewer })],
         listHolder: teammateTabListKey(scope)
-      }
+      },
+      alwaysNew
     })
   }
-  const empty = await openEmptyBotChat(
-    runtimeBotChatTreeHost(runtime),
-    bot,
-    emptyChatReusableBy(runtime, scope)
-  ).catch((error: unknown) => {
-    console.error('[bots] failed to look for a teammate’s empty chat to reuse:', error)
-    return null
-  })
+  const empty = alwaysNew
+    ? null
+    : await openEmptyBotChat(
+        runtimeBotChatTreeHost(runtime),
+        bot,
+        emptyChatReusableBy(runtime, scope)
+      ).catch((error: unknown) => {
+        console.error('[bots] failed to look for a teammate’s empty chat to reuse:', error)
+        return null
+      })
   return (
     empty ??
-    (await startBotSession(runtime, bot, { actsFor: { actsFor: [botShareAsker(bot, scope)] } }))
+    (await startBotSession(runtime, bot, {
+      actsFor: { actsFor: [botShareAsker(bot, scope)] },
+      alwaysNew
+    }))
   )
 }

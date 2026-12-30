@@ -280,6 +280,7 @@ export const BOT_METHODS = [
         throw new Error('bot_not_found')
       }
       const onAgent = botOnAgent(bot, params.agent)
+      const { newChatId, alwaysNew } = params
       const share = botShareScopeOf(context)
       if (share) {
         // A teammate picks from the agents the owner's + menu offers, and no other.
@@ -289,18 +290,23 @@ export const BOT_METHODS = [
         ) {
           throw new Error('agent_not_offered')
         }
-        return { sessionId: await startBotShareSession(runtime, onAgent, share, params.newChatId) }
+        return {
+          sessionId: await startBotShareSession(runtime, onAgent, share, newChatId, alwaysNew)
+        }
       }
       // Reuse an empty chat only in the pane that asked for one.
-      const empty = await openEmptyBotChat(
-        runtimeBotChatTreeHost(runtime),
-        onAgent,
-        emptyChatReusableBy(runtime, null),
-        params.tabGroupId
-      ).catch((error: unknown) => {
-        console.error('[bots] failed to look for an empty chat to reuse:', error)
-        return null
-      })
+      const empty =
+        alwaysNew === true
+          ? null
+          : await openEmptyBotChat(
+              runtimeBotChatTreeHost(runtime),
+              onAgent,
+              emptyChatReusableBy(runtime, null),
+              params.tabGroupId
+            ).catch((error: unknown) => {
+              console.error('[bots] failed to look for an empty chat to reuse:', error)
+              return null
+            })
       // The owner's own chat, as Home Chat is: recorded so a /clear never leaves it unattributed.
       const actsFor = { actsFor: [...OWNER_ACTS_FOR] }
       // Echo the group so only a compatible host receives it on a missing-tab reveal.
@@ -308,6 +314,7 @@ export const BOT_METHODS = [
       if (empty === null) {
         const sessionId = await startBotSession(runtime, onAgent, {
           actsFor,
+          alwaysNew,
           tabGroupId: params.tabGroupId
         })
         return { sessionId, ...placement }
