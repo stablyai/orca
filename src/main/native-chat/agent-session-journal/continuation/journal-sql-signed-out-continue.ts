@@ -30,6 +30,7 @@ import { isJournalSqlSkippedRequestRow } from '../request-failures/journal-reque
 import {
   latestRequestBoundary,
   readUsageLimitChain,
+  unsentContinueTag,
   usageLimitCutForBoundary
 } from '../journal-sql-status-cuts'
 
@@ -263,7 +264,13 @@ export function readJournalSqlSignedOutContinue(
       state.select({ kind: 'users', floor, before: beforePosition })[Symbol.iterator](),
       undefined,
       ({ item }) =>
-        openerKeys.has(item.itemId) || isJournalSqlSkippedRequestRow(state, item, commands)
+        openerKeys.has(item.itemId) ||
+        isJournalSqlSkippedRequestRow(
+          state,
+          item,
+          commands,
+          (send) => unsentContinueTag(send) === head.tag
+        )
     )
     if (scan.kind !== 'found') {
       return null

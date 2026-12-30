@@ -16,7 +16,10 @@ import { journalDomainSendingInputs } from './input-order/journal-domain-input-p
 import type { JournalSqlStatusContext } from './status/journal-sql-status-context'
 import type { AgentSessionUsageLimit } from '../../../shared/agent-session/failures/agent-session-usage-limit'
 import type { JournalStatusItem } from './status/journal-status-items'
-import { isQueuedAgentJournalSubmission } from '#shared/agent-session/requests/agent-session-queued-submission'
+import {
+  agentJournalSubmissionReturnedToCard,
+  isQueuedAgentJournalSubmission
+} from '#shared/agent-session/requests/agent-session-queued-submission'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import {
   hostUsageLimitContinueTag,
@@ -36,9 +39,11 @@ import {
 
 export { readJournalSqlTurnUsageLimit } from './status/journal-sql-usage-limit-lookup'
 
-function unsentContinueTag(send: AgentJournalSubmission) {
+export function unsentContinueTag(send: AgentJournalSubmission) {
   if (
     send.origin !== 'host' ||
+    send.source ||
+    agentJournalSubmissionReturnedToCard(send) ||
     send.dispatchState !== 'rejected' ||
     send.answeredInTurn ||
     send.handoverRecorded !== true ||

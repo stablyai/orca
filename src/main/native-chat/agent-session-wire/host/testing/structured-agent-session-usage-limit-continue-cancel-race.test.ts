@@ -180,6 +180,7 @@ it('cancels through usageLimitContinue.cancel with reset 0 before the reset time
 it.each([
   ['hostRestarted', 'refused'],
   ['hostRestarted', 'limited'],
+  ['hostRestarted', 'signed out'],
   ['hostRestarted', 'long'],
   ['hostRestarted', 'short'],
   ['providerStartFailed', 'refused'],
@@ -194,7 +195,8 @@ it.each([
   const { host, journal, cut, fence } = await dueChat()
   const replaced = scenario === 'replacement exit'
   for (const retry of [false, true]) {
-    const kind = retry && first === 'hostRestarted' ? 'startFailed' : first
+    const second = scenario === 'signed out' ? 'notSignedIn' : 'startFailed'
+    const kind = retry && first === 'hostRestarted' ? second : first
     const { envelope, body } = await usageLimitContinueMutation({
       sessionId: SESSION,
       cut,
@@ -261,9 +263,9 @@ it.each([
         { fence, turnScope: { kind: 'thread' } }
       )
     }
-    if (retry || (scenario !== 'refused' && scenario !== 'limited')) {
+    if (retry || (scenario !== 'refused' && scenario !== 'limited' && scenario !== 'signed out')) {
       expect(await journal.reads.usageLimitCut()).toBeNull()
-      if (first === 'notSignedIn') {
+      if (kind === 'notSignedIn') {
         expect(await journal.reads.usageLimitSweepCut()).toMatchObject({ signedOut: { fence } })
       } else {
         expect(await journal.reads.usageLimitSweepCut()).toBeNull()
