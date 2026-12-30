@@ -1,7 +1,4 @@
-import {
-  ChatMoveStepReply,
-  type ChatMoveResult
-} from '#shared/rpc-contract/chat-move/chat-move-start'
+import { ChatMoveStepReply } from '#shared/rpc-contract/chat-move/chat-move-start'
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { showChatOpenUnavailable } from '@/lib/agent-session/open/chat-open-failure-toast'
 import { subscribeRuntimeRpc } from '@/runtime/rpc/subscriptions/runtime-rpc-subscribe'
@@ -47,14 +44,14 @@ async function copyChat(target: RuntimeClientTarget, sessionId: string, targetSe
   return 'copyId' in reply ? reply.copyId : undefined
 }
 
-/** The chat stayed: why, with the same move to try again. */
-function failedMoveNotice(
-  { params }: ChatMoveRun,
-  { reason }: ChatMoveResult,
-  agent: string,
-  t: Translate
-): NativeChatComposerNotice {
-  return {
+/** The chat stayed: why, with the same move to try again. A move another window runs says nothing. */
+function failedMove(run: ChatMoveRun | undefined, agent: string, t: Translate) {
+  if (run?.result?.state !== 'failed' || run.result.reason === 'busy') {
+    return null
+  }
+  const { params, result } = run
+  const { reason } = result
+  const notice: NativeChatComposerNotice = {
     key: 'chat-move',
     kind: 'error',
     text: chatMoveFailedWords(reason, {
@@ -75,6 +72,7 @@ function failedMoveNotice(
     },
     onDismiss: () => clearChatMoveRun(params.sessionId)
   }
+  return { notices: [notice] }
 }
 
 const openingCopies = new Set<string>()
@@ -218,10 +216,7 @@ export function useNativeChatMovedPlace(
   const asking = run && !run.result ? run.params.action : undefined
   const moving = asking === 'start' || asking === 'retry'
   if (!movedTo && !moving) {
-    const failed = run?.result?.state === 'failed' && run.result.reason !== 'busy'
-    return failed && run.result
-      ? { notices: [failedMoveNotice(run, run.result, agentLabel, t)] }
-      : null
+    return failedMove(run, agentLabel, t)
   }
   const computer = pairedAs || movedTo?.label || run?.params.targetLabel
   const say = (text: string, action?: NativeChatComposerNotice['action'], unsure = false) => ({
