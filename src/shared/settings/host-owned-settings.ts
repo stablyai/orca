@@ -213,6 +213,7 @@ const HOST_OWNED_SETTINGS = {
   orchestrationWorkerAutoReleaseEnabled: hostSwitch(true),
   // The host that runs a worker answers its permission prompts, so the value must live there.
   orchestrationCoordinatorApprovalsEnabled: hostSwitch(false),
+  serverAutomaticUpdates: hostSwitch(true),
   // The host that owns the clone does the repacking.
   experimentalShallowCloneRepack: hostSwitch(false),
   giteaApiBaseUrl: hostSetting(() => z.string().nullable(), null),

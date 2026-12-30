@@ -1,14 +1,17 @@
 import { existsSync } from 'node:fs'
-import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { OrcadTerminalCensus } from '#shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
 import {
   foregroundReplacementServeArgs,
   orcadServeArgs
 } from '#shared/remote-runtime/serve-supervisor/orcad-serve-argv'
-import { orcadPendingActivationPath } from '#shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
+import {
+  orcadPendingActivationPath,
+  orcadUpdateNoticePath
+} from '#shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
 import { UPDATER_FAILURE_COPY } from '#shared/updater/updater-failure-copy'
 import { parseArgs } from '../serve-startup/orcad-command-arguments'
 import type { LiveDaemonGeneration } from '../../daemon/launch/daemon-generation-liveness'
@@ -407,5 +410,69 @@ describe('foreground cutover replacement args', () => {
       noPairing: true,
       allowPublic: true
     })
+  })
+})
+
+describe('a server that updates itself', () => {
+  afterEach(() => vi.useRealTimers())
+  const QUIET_LOOK_MS = 5 * 60_000
+
+  /** Runs the server's own schedule on a fast clock; its file work stays real. */
+  async function scheduled(overrides: Partial<OrcadRemoteUpdaterSetupOptions> = {}) {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
+    const server = await makeServer(overrides)
+    cleanups.push(() => server.updater.close())
+    const work = { running: false, startsAtCommit: false }
+    server.updater.startSchedule({
+      checksEnabled: () => true,
+      installsEnabled: () => true,
+      delayDays: () => 0,
+      hasWork: () => work.running || work.startsAtCommit,
+      isQuiet: async () => !work.running
+    })
+    const pass = async (ms: number): Promise<void> => {
+      const stepMs = 60_000
+      for (let left = ms; left > 0; left -= stepMs) {
+        await vi.advanceTimersByTimeAsync(Math.min(left, stepMs))
+        // File work a timer started ends before the clock moves on.
+        for (let turn = 0; turn < 20; turn += 1) {
+          await new Promise((resolve) => setImmediate(resolve))
+        }
+      }
+    }
+    return { ...server, work, pass }
+  }
+
+  it('waits while an agent works, and is not caught out by one that starts as it commits', async () => {
+    const server = await scheduled()
+    server.work.running = true
+    await server.pass(31_000)
+    expect(server.state()).toBe('downloaded')
+    await server.pass(12 * QUIET_LOOK_MS)
+    expect(server.host.stops).toEqual([])
+
+    server.work.running = false
+    server.work.startsAtCommit = true
+    await server.pass(2 * QUIET_LOOK_MS)
+    expect(server.host.stops).toEqual([])
+    expect(existsSync(server.intentPath)).toBe(false)
+    expect(server.state()).toBe('downloaded')
+    await server.expectOpenToTerminals()
+
+    server.work.startsAtCommit = false
+    await server.pass(60 * 60_000 + 3 * QUIET_LOOK_MS)
+    expect(server.host.stops).toEqual(['remote update'])
+  })
+
+  it('leaves a version that was rolled back here to a person, instead of restarting onto it again', async () => {
+    const failed = { targetVersion: '1.4.301', message: 'It did not start.' }
+    const root = await mkdtemp(join(tmpdir(), 'orcad-rolled-back-'))
+    cleanups.push(() => rm(root, { recursive: true, force: true }))
+    await mkdir(dirname(orcadUpdateNoticePath(root)), { recursive: true })
+    await writeFile(orcadUpdateNoticePath(root), JSON.stringify(failed))
+    const server = await scheduled({ userDataPath: root })
+    await server.pass(24 * 60 * 60_000)
+    expect(server.state()).toBe('available')
+    expect(server.host.stops).toEqual([])
   })
 })

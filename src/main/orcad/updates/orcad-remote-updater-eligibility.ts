@@ -27,7 +27,10 @@ import type { LinuxServerArch, resolveOrcadReleaseTarget } from './orcad-release
 import type { stageAndPreflightOrcadRelease } from './orcad-remote-updater-staging'
 import type { gcStandaloneOrcadSlots } from './orcad-standalone-slot-gc'
 import { ORCAD_STANDALONE_POSIX_EXECUTABLE } from '../../../shared/remote-runtime/orcad-distribution/orcad-standalone-executable'
-import { setRemoteServerUpdaterUnavailable } from '../../runtime/hosts/management/remote-server-updater'
+import {
+  setRemoteServerUpdaterUnavailable,
+  type RemoteServerUpdateScheduleHost
+} from '../../runtime/hosts/management/remote-server-updater'
 import { ORCAD_ACTIVATION_FILENAME } from '../../managed-server/activation/orcad-activation-record'
 import {
   ORCAD_ACTIVATION_TRANSACTION_DIRNAME,
@@ -131,8 +134,8 @@ export type OrcadRemoteUpdaterController = {
     runtimeId: string,
     options?: RemoteServerUpdateInstallOptions
   ) => Promise<RemoteServerUpdateInstallResult>
-  /** Looks for a newer release by itself from now until close. */
-  startBackgroundChecks: (isEnabled: () => boolean) => void
+  /** Keeps itself updated from now until close. */
+  startSchedule: (host: RemoteServerUpdateScheduleHost) => void
   close: () => Promise<void>
 }
 
