@@ -1,4 +1,3 @@
-import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import type { RuntimeMobileSessionTabsResult } from '../../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { RuntimeTerminalResolvePane } from '../../../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import type { RuntimeRpcResponse } from '../../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
@@ -149,9 +148,6 @@ async function resolveOne(args: {
       })
     )
     if (!response?.ok) {
-      if (isMethodMissing(response?.error, HOSTS_BEFORE.v1_4_82)) {
-        cacheFailure()
-      }
       // The host also answers this for a live leaf between PTYs, so it is an absence only when the
       // frame omits the pane too; a pending row means the host still owns it.
       if (response?.error.code === 'terminal_not_found' && surface.incoming === undefined) {
