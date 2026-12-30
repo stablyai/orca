@@ -54,6 +54,9 @@ export type ExecHang = {
   lateMs: number
 }
 
+/** A time limit that fired this late was slept through: it says nothing about the host. */
+export const EXEC_SLEPT_LATE_MS = 5_000
+
 const execHangs = new WeakMap<object, ExecHang>()
 
 export function execHangOf(error: object): ExecHang | undefined {
@@ -150,7 +153,6 @@ export async function execCommand(
       // The first error itself comes back when no second try was made.
       if (hang && secondError !== error) {
         hang.where = 'both'
-        hang.lateMs = Math.max(hang.lateMs, firstHang.lateMs)
       }
       throw secondError
     }

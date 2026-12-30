@@ -209,7 +209,8 @@ export class SharedBotHostStore {
   constructor(
     userDataPath: string,
     /** A server's: only what is kept for this account now is readable. Absent, everything kept is. */
-    private readonly reader?: () => string | null
+    private readonly reader?: () => string | null,
+    private readonly corruptFile: 'preserve' | 'setAside' = 'setAside'
   ) {
     this.path = join(userDataPath, SHARED_BOT_HOSTS_FILENAME)
   }
@@ -228,7 +229,7 @@ export class SharedBotHostStore {
         return
       }
       // Not JSON: set aside for recovery by hand, so a fresh file can take new shares.
-      if (error instanceof SyntaxError) {
+      if (this.corruptFile === 'setAside' && error instanceof SyntaxError) {
         try {
           await rename(this.path, `${this.path}.corrupt-${Date.now()}`)
           setAside = true
