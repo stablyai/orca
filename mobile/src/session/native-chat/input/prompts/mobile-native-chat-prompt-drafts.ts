@@ -310,21 +310,19 @@ export function useRetireStructuredPromptDrafts(
 ): void {
   const settled =
     state.status === 'ready' && savedAt === null && !awaitingCurrentRequestsAuthority(state)
-  const prompts = settled ? actionableStructuredPrompts(state) : []
-  const keys = prompts.map(({ itemId, revision }) =>
-    mobileNativeChatPromptDraftKey(sessionKey, itemId, revision)
-  )
-  const openKeys = JSON.stringify(keys.sort())
   const row = settled ? approvalWordsRow(sessionKey) : null
   const [saved, setSaved] = useDurableDraftField(row, 'words')
-  const savedKey = saved.slice(0, saved.indexOf('\0', sessionKey.length + 1))
-  const retired = savedKey && !keys.includes(savedKey) ? savedKey : null
   useEffect(() => {
-    if (settled) {
-      retireMobileNativeChatPromptDrafts(sessionKey, () => JSON.parse(openKeys))
+    if (!settled) {
+      return
     }
-    if (retired !== null) {
-      setSaved((value) => (value.startsWith(`${retired}\0`) ? '' : value))
+    const openKeys = () =>
+      actionableStructuredPrompts(state).map((prompt) =>
+        mobileNativeChatPromptDraftKey(sessionKey, prompt.itemId, prompt.revision)
+      )
+    retireMobileNativeChatPromptDrafts(sessionKey, openKeys)
+    if (saved && !openKeys().some((key) => saved.startsWith(`${key}\0`))) {
+      setSaved((current) => (current === saved ? '' : current))
     }
-  }, [openKeys, retired, sessionKey, setSaved, settled])
+  }, [sessionKey, state, settled, saved, setSaved])
 }
