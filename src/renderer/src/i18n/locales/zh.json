@@ -351,6 +351,27 @@
         "themesLabel": "Warp 主题"
       }
     },
+    "sidebarSections": {
+      "title": "侧边栏分区",
+      "hide": "隐藏此分区",
+      "customize": "自定义侧边栏",
+      "open": "侧边栏设置",
+      "intro": {
+        "title": "让侧边栏成为你的",
+        "body": "只显示你使用的分区：Projects、Bots 或新的 Threads 视图。",
+        "notNow": "暂不",
+        "preview": "试试",
+        "previewTitle": "选择你的分区",
+        "previewBody": "切换时侧边栏会即时更新。可返回撤销更改。",
+        "failed": "无法保存侧边栏设置，请重试。",
+        "laterTitle": "侧边栏保持原样",
+        "laterDescription": "你随时可以在 设置 › 外观 中显示或隐藏分区。",
+        "keptTitle": "侧边栏分区已保存",
+        "keptDescription": "你随时可以在 设置 › 外观 中更改。"
+      },
+      "description": "至少保留一个分区可见。",
+      "botsUnavailable": "Bots 已关闭。"
+    },
     "browser": {
       "clientHostedRemote": {
         "optionDevice": "此设备",
