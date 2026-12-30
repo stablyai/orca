@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { PluginWorkerManager } from './plugin-worker-manager'
 import { PluginWorkerRefusedError } from './worker-supervision/plugin-worker-refused-error'
 import type { PluginWorkerSpawnSpec } from './worker-supervision/plugin-worker-startup'
+import { PLUGIN_CHAT_APPS_SINCE } from '#shared/plugins/manifest/plugin-schema-field-docs'
 
 type FakeWorker = {
   closeLimits: (number | undefined)[]
@@ -168,7 +169,7 @@ describe('PluginWorkerManager', () => {
           manifest: testPluginManifest({
             id: 'chat',
             main: 'worker.js',
-            engines: { orca: '>=1.4.325' },
+            engines: { orca: `>=${PLUGIN_CHAT_APPS_SINCE}` },
             contributes
           }),
           contentHash: 'hash',
