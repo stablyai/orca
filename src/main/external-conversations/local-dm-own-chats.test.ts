@@ -804,16 +804,18 @@ describe('Local connectors: own DM chats, bot-chat migration, and worker reports
       const key = { source: 'slack' as const, externalId: 'opaque-dm' }
       const heard: unknown[] = []
       h.seam.watch(host, (event) => heard.push(event))
-      await h.seam.start(host, key, 'm1', {
+      const { initial } = await h.seam.start(host, key, 'm1', {
         agent: 'codex',
         target: { kind: 'bot', botId: 'bot-scout' },
         prompt: '!new',
-        asker: { ...ownerSays('!new'), messageRef: 'slack:T1:D1:1700000000.000100' },
+        asker: { ...ownerSays('!new'), messageRef: 'slack:T1:D1:D1:1700000000.000100' },
         reply: { account: 'acct-1' }
       })
+      expect(initial).toEqual({ outcome: 'accepted', answered: true })
+      expect(h.steps.join()).not.toContain('admit')
       expect(findLink(h.store, key)?.link).toMatchObject({
         account: 'acct-1',
-        slackPlace: { channelId: 'D1' }
+        slackPlace: { teamId: 'T1', channelId: 'D1', threadTs: null }
       })
       expect(heard).toContainEqual(expect.objectContaining({ kind: 'linked' }))
     })

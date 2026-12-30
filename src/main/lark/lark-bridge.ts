@@ -226,7 +226,11 @@ export class LarkBridge {
     // Orca answers `!new` itself: no turn, so no card.
     const command = directCommandOf(
       { source: 'lark', externalId },
-      { asker: buildConnectorAsker(routed), reply: { account: appId }, images: prepared.images }
+      {
+        asker: buildConnectorAsker({ ...routed, text: prepared.text }),
+        reply: { account: appId },
+        images: prepared.images
+      }
     )
     const card = mentioned && command !== 'new' ? await openTurn() : undefined
     const turn = card?.deliveryIds.includes(messageId) ? card : undefined
