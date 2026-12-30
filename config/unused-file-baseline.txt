@@ -14,12 +14,8 @@
 1 mobile/src/ui/components/ListSection.tsx # new phone UI kit, no screen uses it yet
 1 mobile/src/ui/components/Menu.tsx # new phone UI kit, no screen uses it yet
 1 mobile/src/ui/components/MenuPopover.tsx # new phone UI kit, no screen uses it yet
-1 mobile/src/ui/components/ProgressBar.tsx # new phone UI kit, no screen uses it yet
 1 mobile/src/ui/components/SearchField.tsx # new phone UI kit, no screen uses it yet
 1 mobile/src/ui/components/SegmentedControl.tsx # new phone UI kit, no screen uses it yet
-1 mobile/src/ui/components/Sheet.tsx # new phone UI kit, no screen uses it yet
-1 mobile/src/ui/components/SheetBar.tsx # new phone UI kit, no screen uses it yet
-1 mobile/src/ui/components/Skeleton.tsx # new phone UI kit, no screen uses it yet
 1 mobile/src/ui/components/Spinner.tsx # new phone UI kit, no screen uses it yet
 1 mobile/src/ui/components/Switch.tsx # new phone UI kit, no screen uses it yet
 1 mobile/src/ui/components/TabBar.tsx # new phone UI kit, no screen uses it yet
@@ -28,9 +24,7 @@
 1 mobile/src/ui/components/TextField.tsx # new phone UI kit, no screen uses it yet
 1 mobile/src/ui/components/Toast.tsx # new phone UI kit, no screen uses it yet
 1 mobile/src/ui/components/field-input.ts # new phone UI kit, no screen uses it yet
-1 mobile/src/ui/components/sheet-motion.ts # new phone UI kit, no screen uses it yet
 1 mobile/src/ui/components/text-ancestor.ts # new phone UI kit, no screen uses it yet
-1 mobile/src/ui/components/use-sheet-drag.ts # new phone UI kit, no screen uses it yet
 1 mobile/src/ui/icons/Icon.tsx # new phone UI kit, no screen uses it yet
 1 mobile/src/ui/icons/icon-set.ts # new phone UI kit, no screen uses it yet
 1 mobile/src/ui/motion/press-motion.ts # new phone UI kit, no screen uses it yet
