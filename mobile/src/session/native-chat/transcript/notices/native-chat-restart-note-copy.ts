@@ -5,7 +5,11 @@ import {
   AGENT_SESSION_RESTART_CONTINUATION_NOTE as CONTINUED,
   AGENT_SESSION_RESTART_CONTINUATION_REFUSED_NOTE as REFUSED,
   AGENT_SESSION_RESTART_CONTINUATION_UNCONFIRMED_NOTE as UNCONFIRMED,
-  AGENT_SESSION_RESTART_NOT_CONNECTED_NOTE as NOT_CONNECTED
+  AGENT_SESSION_RESTART_NOT_CONNECTED_NOTE as NOT_CONNECTED,
+  AGENT_SESSION_UPDATE_CONTINUATION_NOTE as UPDATE_CONTINUED,
+  AGENT_SESSION_UPDATE_CONTINUATION_REFUSED_NOTE as UPDATE_REFUSED,
+  AGENT_SESSION_UPDATE_CONTINUATION_UNCONFIRMED_NOTE as UPDATE_UNCONFIRMED,
+  AGENT_SESSION_UPDATE_NOT_CONNECTED_NOTE as UPDATE_NOT_CONNECTED
 } from '#shared/agent-session/lifecycle/stopping/agent-session-restart-continuation'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 
@@ -37,7 +41,11 @@ const WORDS = new Map<string, (t: Translate) => string>([
         'chat.restartNote.notConnected',
         "This chat couldn't reconnect after the restart, so the agent wasn't asked to continue."
       )
-  ]
+  ],
+  [UPDATE_CONTINUED, (t) => t('chat.updateNote.continued', UPDATE_CONTINUED)],
+  [UPDATE_REFUSED, (t) => t('chat.updateNote.refused', UPDATE_REFUSED)],
+  [UPDATE_UNCONFIRMED, (t) => t('chat.updateNote.unconfirmed', UPDATE_UNCONFIRMED)],
+  [UPDATE_NOT_CONNECTED, (t) => t('chat.updateNote.notConnected', UPDATE_NOT_CONNECTED)]
 ])
 
 /** The restart note in the UI language, or undefined for any other host text. */

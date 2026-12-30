@@ -31,11 +31,8 @@ function pruneUris(
 const WEB_VISIBILITY_MARGIN = '128px 0px'
 type ScrollMarginObserverInit = IntersectionObserverInit & { scrollMargin?: string }
 
-/** Tracks viewport intersection on web so what is offscreen, such as a comment's images, skips its reads. */
-export function useWebCommentImageGridVisible(
-  node: HostInstance | null,
-  margin = WEB_VISIBILITY_MARGIN
-): boolean {
+/** Tracks viewport intersection for a web grid so offscreen comments skip reads and drop URIs. */
+export function useWebCommentImageGridVisible(node: HostInstance | null): boolean {
   const canObserve =
     Platform.OS === 'web' &&
     typeof IntersectionObserver === 'function' &&
@@ -48,8 +45,8 @@ export function useWebCommentImageGridVisible(
     }
     // scrollMargin grows nested scroll-container clip rects (such as MobileNativeChatPageList).
     const options: ScrollMarginObserverInit = {
-      rootMargin: margin,
-      scrollMargin: margin
+      rootMargin: WEB_VISIBILITY_MARGIN,
+      scrollMargin: WEB_VISIBILITY_MARGIN
     }
     const observer = new IntersectionObserver((entries) => {
       const latest = entries.at(-1)
@@ -59,7 +56,7 @@ export function useWebCommentImageGridVisible(
     }, options)
     observer.observe(observable)
     return () => observer.disconnect()
-  }, [observable, margin])
+  }, [observable])
   if (!canObserve) {
     return true
   }

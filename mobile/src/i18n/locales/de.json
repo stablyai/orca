@@ -763,6 +763,12 @@
       "failed": "Dieser Chat konnte nicht fortgesetzt werden. Erneut versuchen oder eine Nachricht senden.",
       "explanation": "Beim Fortfahren prüft der Agent zuerst, ob sein letzter Schritt abgeschlossen wurde."
     },
+    "updateNote": {
+      "continued": "Der Agent wurde gebeten, fortzufahren.",
+      "refused": "Dieser Chat konnte nicht fortgesetzt werden. Eine Nachricht senden, um ihn fortzusetzen.",
+      "unconfirmed": "Dieser Agent wurde nach dem Update zum Fortfahren aufgefordert, eine Bestätigung dafür liegt aber nicht vor. Vor einer weiteren Nachricht seine letzte Antwort prüfen.",
+      "notConnected": "Dieser Chat konnte nach dem Update nicht wiederverbunden werden. Der Agent wurde daher nicht zum Fortfahren aufgefordert."
+    },
     "restartNote": {
       "continued": "Der Agent wurde nach dem Neustart gebeten fortzufahren.",
       "refused": "Dieser Chat konnte nach dem Neustart nicht fortgesetzt werden. Eine Nachricht senden, um ihn fortzusetzen.",

@@ -1720,6 +1720,12 @@
       "openChat": "Abrir chat",
       "openWorker": "Abrir worker"
     },
+    "updateNote": {
+      "continued": "Se pidió al agente que continuara.",
+      "refused": "Este chat no pudo continuar. Envía un mensaje para continuarlo.",
+      "unconfirmed": "Se pidió a este agente que continuara tras la actualización, pero no hay confirmación de que lo hiciera. Revisa su última respuesta antes de enviar otro mensaje.",
+      "notConnected": "Este chat no pudo volver a conectarse tras la actualización, así que no se pidió al agente que continuara."
+    },
     "restartNote": {
       "continued": "Se pidió al agente que continuara tras el reinicio.",
       "refused": "Este chat no pudo continuar después del reinicio. Envía un mensaje para continuarlo.",

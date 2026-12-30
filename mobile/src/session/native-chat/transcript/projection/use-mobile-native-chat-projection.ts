@@ -44,7 +44,9 @@ export function useMobileNativeChatProjection(
   messages: readonly NativeChatMessage[],
   agent: AgentType,
   scope: readonly unknown[],
-  showsCiResultLines: boolean
+  showsCiResultLines: boolean,
+  /** Rows of refused models the chat got past. */
+  hiddenRows: ReadonlySet<string>
 ): NativeChatMessage[] {
   const projected = useProjectedRows(messages, agent, scope)
   // Across the whole chat: a wait's rows and a run's twin card sit in different fold units.
@@ -54,13 +56,14 @@ export function useMobileNativeChatProjection(
     return folded
   }, [projected])
   return useMemo(() => {
-    if (showsCiResultLines) {
+    if (showsCiResultLines && hiddenRows.size === 0) {
       return rows
     }
-    const filtered = withoutPullRequestEventMessages(rows)
+    const shown = showsCiResultLines ? rows : withoutPullRequestEventMessages(rows)
+    const filtered = hiddenRows.size === 0 ? shown : shown.filter((row) => !hiddenRows.has(row.id))
     noteMobileNativeChatSetupRowsSubset(filtered, rows)
     return filtered
-  }, [rows, showsCiResultLines])
+  }, [rows, showsCiResultLines, hiddenRows])
 }
 
 function useProjectedRows(

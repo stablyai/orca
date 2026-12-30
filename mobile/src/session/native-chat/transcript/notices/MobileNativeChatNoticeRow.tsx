@@ -144,7 +144,9 @@ export function MobileNativeChatNoticeRow({
   const failure = readWholeAgentSessionFailureFact(notice.failure)
   const tooOld = ownCliTooOld(failure)
   if (tooOld) {
-    return <MobileNativeChatModelCliTooOldCard {...{ tooOld, names, fontScale, onLongPress }} />
+    return (
+      <MobileNativeChatModelCliTooOldCard rowId={cardId} {...{ tooOld, fontScale, onLongPress }} />
+    )
   }
   const failureDetail = agentSessionFailureDetails(failure, mobileAgentSessionFailureSay(t))
   // A setup failure a later successful turn resolved reads as history: muted, with no action.

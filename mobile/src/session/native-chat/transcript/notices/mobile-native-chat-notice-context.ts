@@ -1,7 +1,7 @@
 import type { AgentCliUpdateAgent } from '#shared/agent-launch/installation/agent-cli-update'
 import type { ChatAccountSignIn } from '../../../../accounts/sign-in/use-chat-account-sign-in'
 import { createContext } from 'react'
-import type { useOwnModelCli } from '../../input/session-options/use-mobile-model-cli-update'
+import type { MobileRefusedModel } from './use-mobile-refused-model'
 import type { MobileStructuredInterruptedContinue } from '../../composer/delivery/use-mobile-structured-interrupted-continue'
 import type { MobileNativeChatUsageLimit } from '../../status/use-mobile-native-chat-usage-limit'
 
@@ -31,8 +31,8 @@ export type MobileNativeChatNoticeView = {
   unresolvedFailureRows?: ReadonlySet<string>
   /** The chat's agent has background work, so Orca keeps it even after its CLI is updated. */
   backgroundWork?: boolean
-  /** The connection a refused model's card asks about the agent's CLI; absent where the chat has none. */
-  modelCli?: Parameters<typeof useOwnModelCli>[2]
+  /** The model refusal the chat still waits on; its row draws the update. */
+  refusedModel?: MobileRefusedModel | null
   /** Runs an agent CLI update on this chat's host, or gates the terminal fallback on connectivity. */
   cliUpdate?:
     | {

@@ -620,6 +620,12 @@
     "turnStatus": {
       "seconds_one": "{{count}}s",
       "seconds_other": "{{count}}s"
+    },
+    "updateNote": {
+      "continued": "The agent was asked to continue.",
+      "notConnected": "This chat couldn't reconnect after the update, so the agent wasn't asked to continue.",
+      "refused": "This chat couldn't continue. Send a message to continue it.",
+      "unconfirmed": "This agent was asked to continue after the update, but there's no confirmation that it did. Check its latest reply before sending another message."
     }
   },
   "components": {

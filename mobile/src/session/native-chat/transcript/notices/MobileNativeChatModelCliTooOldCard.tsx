@@ -1,33 +1,14 @@
-import { useContext, useState } from 'react'
-import { View, type HostInstance } from 'react-native'
+import { useContext } from 'react'
+import { AlertTriangle, CircleCheck } from 'lucide-react-native'
 import {
   modelCliTooOldWords,
-  modelCliUpdateState,
   type OwnCliTooOld
 } from '#shared/agent-session/failures/agent-session-model-failure-words'
-import { agentCliUpdateBusy } from '#shared/agent-launch/installation/agent-cli-update-runs'
-import {
-  runHostAgentCliUpdate,
-  useHostAgentCliUpdates
-} from '../../../../host-screen/identity/updates/host-agent-cli-updates'
-import { useWebCommentImageGridVisible } from '../../../../bots/items/use-bot-item-comment-images'
-import { useRouteShown } from '../../../../navigation/route-shown'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { triggerError } from '../../../../platform/haptics/haptics'
-import {
-  useModelCliAnswer,
-  useOwnModelCli
-} from '../../input/session-options/use-mobile-model-cli-update'
-import { mobileNativeChatCardKey } from '../kit/mobile-native-chat-open-cards'
-import { MobileNativeChatImageRowContext } from '../message-actions/mobile-native-chat-row-overlays'
-import { useMobileNativeChatDisclosure } from '../viewport/mobile-native-chat-disclosure-store'
-import {
-  MobileNativeChatRowOnScreenContext,
-  useMobileNativeChatRowVisible
-} from '../viewport/mobile-native-chat-row-visibility'
-import { MobileNativeChatCliUpdateCard } from './MobileNativeChatHostStatusRow'
-import type { MobileNativeChatNoticeView } from './mobile-native-chat-notice-context'
+import { MobileNativeChatNoticeCard } from './MobileNativeChatNoticeCard'
+import { mobileAgentCliUpdateLabel } from './MobileNativeChatHostStatusRow'
+import { MobileNativeChatNoticeContext } from './mobile-native-chat-notice-context'
 
 function modelCliTooOldText(words: ReturnType<typeof modelCliTooOldWords>, t: Translate): string {
   switch (words.copy) {
@@ -62,81 +43,52 @@ function modelCliTooOldText(words: ReturnType<typeof modelCliTooOldWords>, t: Tr
   }
 }
 
-/** A model the person's own Claude Code or Codex is too old for. */
+/** A model the person's own Claude Code or Codex is too old for: one line, and a small button that fixes it. */
 export function MobileNativeChatModelCliTooOldCard({
   tooOld,
-  names,
+  rowId,
   fontScale,
   onLongPress
 }: {
   tooOld: OwnCliTooOld
-  names: MobileNativeChatNoticeView
+  /** The transcript row that reports the refusal; its fix shows only while the chat waits on it. */
+  rowId: string | undefined
   fontScale: number
   onLongPress?: () => void
 }): React.JSX.Element {
   const t = useMobileTranslation()
-  const { agent } = tooOld
-  // By the refusing agent: the chat may have switched to another since.
-  const own = useOwnModelCli(agent, true, names.modelCli)
-  const { cli, client, runKey } = own
-  const host = useHostAgentCliUpdates(cli && runKey)
-  const hostRun = host.runs[agent] ?? null
-  const busy = agentCliUpdateBusy({ run: hostRun })
-  const row = useContext(MobileNativeChatImageRowContext)
-  const [open] = useMobileNativeChatDisclosure(
-    row ? mobileNativeChatCardKey(row, 'card:') : undefined,
-    true
-  )
-  const [node, setNode] = useState<HostInstance | null>(null)
-  const inPage = useWebCommentImageGridVisible(node, '0px')
-  const inList = useMobileNativeChatRowVisible(row ?? null, MobileNativeChatRowOnScreenContext)
-  const seen = useRouteShown() && inPage && inList && open
-  const { answer, refused, confirmed } = useModelCliAnswer(own, busy, seen)
-  const state = modelCliUpdateState(tooOld, {
-    update: (refused && !busy ? null : answer?.offer) ?? null,
-    installedVersion: answer?.installed,
-    run: hostRun
-  })
-  const { update, run } = state
-  // Said from a confirmed answer only, and kept while that is asked again.
-  const [said, setSaid] = useState(false)
-  const updated = confirmed ? state.updated : said && !refused
-  if (updated !== said) {
-    setSaid(updated)
-  }
-  const offered = update?.runnable ? update : null
-  // The update landed; the version it left is still being read.
-  const settling = !hostRun && host.updated?.[agent] === true && !confirmed && own.online
+  const { refusedModel, backgroundWork } = useContext(MobileNativeChatNoticeContext)
+  const refusal = refusedModel?.rowId === rowId ? refusedModel : null
+  const updated = refusal?.updated === true
+  const run = refusal?.run ?? null
+  const failed = run?.phase === 'failed'
+  const note =
+    refusal?.offer?.message ?? (failed ? t('host.updates.updateFailed', 'Update failed') : null)
+  const busy = run?.phase === 'running' || run?.phase === 'queued'
+  const pill = updated
+    ? refusal.sendAgain && {
+        label: t('chat.sharedHeld.sendAgain', 'Send again'),
+        beside: true,
+        ...refusal.sendAgain
+      }
+    : refusal?.start && {
+        label: mobileAgentCliUpdateLabel(run, t),
+        ...refusal.start,
+        disabled: refusal.start.disabled || busy
+      }
   return (
-    <View ref={setNode}>
-      <MobileNativeChatCliUpdateCard
-        text={modelCliTooOldText(
-          modelCliTooOldWords(tooOld, { updated, backgroundWork: names.backgroundWork }),
-          t
-        )}
-        updated={updated}
-        explained={update?.message}
-        run={settling ? { phase: 'running' } : run}
-        start={
-          // Closed, it stays a line that opens again, whatever is known by then.
-          offered || (!open && !updated)
-            ? {
-                disabled: !confirmed,
-                onPress: () => {
-                  if (client && confirmed && offered) {
-                    void runHostAgentCliUpdate(runKey, client, agent, offered).then((failed) => {
-                      if (failed) {
-                        triggerError()
-                      }
-                    })
-                  }
-                }
-              }
-            : null
-        }
-        fontScale={fontScale}
-        onLongPress={onLongPress}
-      />
-    </View>
+    <MobileNativeChatNoticeCard
+      icon={updated ? CircleCheck : AlertTriangle}
+      tone={updated ? 'neutral' : 'amber'}
+      text={modelCliTooOldText(
+        modelCliTooOldWords(tooOld, { updated, backgroundWork, goesOn: refusal?.goesOn }),
+        t
+      )}
+      note={note ? { text: note } : null}
+      pill={pill}
+      details={failed && run.output.trim() ? run.output : null}
+      fontScale={fontScale}
+      onLongPress={onLongPress}
+    />
   )
 }

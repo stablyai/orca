@@ -764,6 +764,12 @@
       "failed": "Não foi possível continuar este chat. Tente novamente ou envie uma mensagem.",
       "explanation": "Ao continuar, o agente verifica primeiro se a última etapa foi concluída."
     },
+    "updateNote": {
+      "continued": "O agente recebeu o pedido para continuar.",
+      "refused": "Este chat não pôde continuar. Envie uma mensagem para continuar.",
+      "unconfirmed": "Este agente recebeu o pedido para continuar após a atualização, mas não há confirmação de que continuou. Confira a última resposta dele antes de enviar outra mensagem.",
+      "notConnected": "Este chat não pôde ser reconectado após a atualização, por isso o agente não recebeu o pedido para continuar."
+    },
     "restartNote": {
       "continued": "O agente recebeu o pedido para continuar após a reinicialização.",
       "refused": "Este chat não pôde continuar após a reinicialização. Envie uma mensagem para continuar.",

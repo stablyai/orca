@@ -1,4 +1,4 @@
-// A notice from Orca or the host. One with a fix is a card: the chat waits on you. Any other is its
+// A notice from Orca or the host. One with a fix is a card, or a line with a small button. Any other is its
 // sentence as a line, and only its mark is coloured. Long words clamp to three lines; the whole sentence
 // and the host's own words open in a sheet.
 import { useState } from 'react'
@@ -6,6 +6,7 @@ import { Text, View } from 'react-native'
 import type { LucideIcon } from 'lucide-react-native'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { INLINE_TEXT_SELECTION } from '../../../../platform/text-selection/inline-text-selection'
+import { spacing } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { CHAT_CARD_ICON } from '../kit/mobile-native-chat-card-layout'
@@ -19,7 +20,12 @@ import {
   mobileNativeChatToneInk,
   type MobileNativeChatStatusTone
 } from '../kit/MobileNativeChatStatusCard'
-import { MONO_SIZE, scaledType } from '../messages/mobile-native-chat-message-styles'
+import { MobileNativeChatNoticePill } from './MobileNativeChatNoticePill'
+import {
+  MONO_SIZE,
+  scaledType,
+  TRANSCRIPT_TEXT_INDENT
+} from '../messages/mobile-native-chat-message-styles'
 import { MobileNativeChatEventSheet } from '../messages/MobileNativeChatEventSheet'
 import { MobileNativeChatLongPressContent } from '../message-content/MobileNativeChatLongPressContent'
 import { toolStylesSheet } from '../tool-results/mobile-native-chat-tool-styles'
@@ -47,6 +53,8 @@ type MobileNativeChatNoticeCardProps = {
   /** A quiet line under the words: an outcome ("Signed in. Send again.") or why a fix failed. */
   note?: { text: string; icon?: LucideIcon; done?: boolean } | null
   action?: MobileNativeChatCardAction | null
+  /** The fix as a small button under the line, or `beside` it, in place of a card. */
+  pill?: { label: string; onPress: () => void; disabled?: boolean; beside?: boolean } | null
   /** Beside the action, e.g. the site it opens. */
   actionNote?: string | null
   /** The host's own words, as code in the card's sheet. */
@@ -62,6 +70,7 @@ export function MobileNativeChatNoticeCard({
   text,
   note,
   action,
+  pill,
   actionNote,
   details,
   fontScale,
@@ -76,6 +85,18 @@ export function MobileNativeChatNoticeCard({
   const heading = text.length > HEADING ? text : text.replace(/[.。]$/u, '')
   const line = <Icon size={NOTIFICATION_MARK} strokeWidth={2} color={ink} />
   const show = details || (!action && mayClip(text, fontScale)) ? () => setOpen(true) : undefined
+  const words = (
+    <MobileNativeChatNotificationRow
+      leading={line}
+      title={text}
+      preview={note?.text}
+      dimmed={muted}
+      wraps
+      onPress={show}
+      onLongPress={show ? onLongPress : undefined}
+      fontScale={fontScale}
+    />
+  )
   return (
     <MobileNativeChatLongPressContent onLongPress={onLongPress} style={undefined}>
       {action ? (
@@ -90,17 +111,19 @@ export function MobileNativeChatNoticeCard({
           actions={[action]}
           fontScale={fontScale}
         />
+      ) : pill ? (
+        <View style={pill.beside && styles.beside}>
+          <View style={pill.beside && styles.besideWords}>{words}</View>
+          <MobileNativeChatNoticePill
+            primary
+            label={pill.label}
+            disabled={pill.disabled}
+            onPress={pill.onPress}
+            style={pill.beside ? undefined : styles.under}
+          />
+        </View>
       ) : (
-        <MobileNativeChatNotificationRow
-          leading={line}
-          title={text}
-          preview={note?.text}
-          dimmed={muted}
-          wraps
-          onPress={show}
-          onLongPress={show ? onLongPress : undefined}
-          fontScale={fontScale}
-        />
+        words
       )}
       {show ? (
         <MobileNativeChatEventSheet
@@ -131,5 +154,8 @@ export function MobileNativeChatNoticeCard({
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({
-  text: { color: colors.textPrimary }
+  text: { color: colors.textPrimary },
+  beside: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  besideWords: { flex: 1, minWidth: 0 },
+  under: { alignSelf: 'flex-start', marginStart: TRANSCRIPT_TEXT_INDENT }
 }))

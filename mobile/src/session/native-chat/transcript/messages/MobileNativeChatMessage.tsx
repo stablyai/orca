@@ -32,6 +32,8 @@ import {
 import { MobileNativeChatSubagentGroup } from './MobileNativeChatSubagentGroup'
 import { MobileNativeChatBackgroundTaskRun } from './MobileNativeChatBackgroundTaskRun'
 import { withoutBackgroundTaskRows } from '#shared/native-chat/input/task-lists/native-chat-background-task-row'
+import { MobileNativeChatModelCliTooOldCard } from '../notices/MobileNativeChatModelCliTooOldCard'
+import { MobileNativeChatNoticeContext } from '../notices/mobile-native-chat-notice-context'
 import { ToolRun } from '../tool-results/MobileNativeChatToolRun'
 import {
   mobileNativeChatRowIsBarOnly,
@@ -51,10 +53,12 @@ import { MobileNativeChatAnswerProse } from '../message-content/MobileNativeChat
 import { Prose, userProseText } from '../message-content/MobileNativeChatProse'
 import { mobileNativeChatViewedImages } from './mobile-native-chat-viewed-images'
 import * as Marks from './MobileNativeChatUserMessageMarks'
+import { spacing } from '../../../../theme/mobile-theme'
 import { useThemedStyles } from '../../../../theme/themed-styles'
 import { slackMirrorPostMarked } from '../../slack-mirror/MobileSlackMirrorPost'
 
 const ASK_PROMPT_TARGET = { kind: 'ask' } as const
+const UNSENT_REFUSAL = { alignSelf: 'stretch', marginTop: spacing.sm } as const
 
 function MobileNativeChatMessageImpl({
   message: rowMessage,
@@ -111,6 +115,8 @@ function MobileNativeChatMessageImpl({
   const foldedIntoRequest = foldedIntoRequestProp ?? foldedFromStore
   const isUser = message.role === 'user' && !agentFrom
   const isReasoning = isNativeChatThought(message)
+  const { refusedModel } = useContext(MobileNativeChatNoticeContext)
+  const refusal = unsentNotice && refusedModel?.rowId === message.id ? refusedModel : null
   const { prose, tools: blocksOfTools } = splitNativeChatBlocks(message.blocks)
   const { asks, unansweredAsks, work: ownTools } = nativeChatAskRunBlocks(blocksOfTools)
   const { openActions: openSheet } = useContext(MobileNativeChatRowOverlaysContext)
@@ -403,7 +409,15 @@ function MobileNativeChatMessageImpl({
         {isUser ? (
           <Marks.MobileNativeChatUserMessageNotes message={message} fontScale={fontScale} />
         ) : null}
-        {unsentNotice ? (
+        {refusal ? (
+          <View style={UNSENT_REFUSAL}>
+            <MobileNativeChatModelCliTooOldCard
+              tooOld={refusal.tooOld}
+              rowId={message.id}
+              fontScale={fontScale}
+            />
+          </View>
+        ) : unsentNotice ? (
           <Text style={[styles.unsentNotice, chatMetaType(fontScale)]}>{unsentNotice}</Text>
         ) : null}
         {unsentNotice && unsentHostUpdate ? (
