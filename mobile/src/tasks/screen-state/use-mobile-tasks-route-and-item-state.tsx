@@ -217,12 +217,7 @@ export function useMobileTasksRouteAndItemState() {
     [clearItemFailure]
   )
   const itemState = useMobileTasksItemState()
-  const itemSelection = useMobileTasksSelection(
-    hostId,
-    client,
-    itemState.readDetailPayload,
-    itemState.reconcilePrFileConnection
-  )
+  const itemSelection = useMobileTasksSelection(hostId, client)
   const [itemCommentDraft, setItemCommentDraft] = useTaskCommentDraft(itemSelection.actionItem)
   const [mergeMethodTaskItem, setMergeMethodTaskItem] = useState<HostedMergeStart | null>(null)
   const [mergeMethodProjectRow, setMergeMethodProjectRow] = useState<ProjectMergeStart | null>(null)
