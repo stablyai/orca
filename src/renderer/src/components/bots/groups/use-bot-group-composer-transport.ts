@@ -4,7 +4,6 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import { sendBotGroupMessage } from '@/lib/bot-group-rpc'
-import { useLatestHandler } from '@/lib/use-latest-handler'
 import { botTarget } from '@/lib/bot-hosts'
 import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
@@ -28,18 +27,16 @@ import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import type { NativeChatStructuredComposerTransport } from '../../native-chat/composer/submit/native-chat-structured-composer-transport'
 import { useNativeChatHostOutageTexts } from '../../native-chat/host-access/use-native-chat-host-send-gate'
-import {
-  appendToNativeChatComposerDraft,
-  readNativeChatComposerDraft,
-  subscribeToNativeChatComposerDraft,
-  updateNativeChatComposerDraft
-} from '@/store/native-chat/drafts/native-chat-composer-draft-store'
-import { journalUnconfirmed } from '@/store/native-chat/drafts/native-chat-composer-draft-persistence'
 import { BOT_GROUP_DRAFT_SCOPE_PREFIX } from '@/store/native-chat/drafts/native-chat-draft-scope'
 import { botErrorText, botFailureOf } from '../core/bot-presentation'
 import type { BotGroupSession } from './BotGroupSessionReader'
 import { useBotHostLabel } from '../hosts/use-bot-host-label'
 import { useBotGroupCommands } from './use-bot-group-commands'
+import {
+  keepWaitingBotGroupPost,
+  settleWaitingBotGroupPost,
+  useResumeWaitingBotGroupPost
+} from './bot-group-waiting-post'
 import {
   type BotGroupPendingPost,
   type PendingUploadControl,
@@ -66,8 +63,6 @@ export function useBotGroupComposerTransport(props: {
 }) {
   const { roomId, threadId, group, bots, chosen, onSent, onError, onSubmitted } = props
   const draftScope = `${BOT_GROUP_DRAFT_SCOPE_PREFIX}${roomId}`
-  // Beside the box's draft: a post the room may already hold, kept word for word under its id.
-  const waitingScope = `${draftScope}:waiting`
   const t = useTranslate()
   const followUps = useAppStoreKey('settings', (settings) =>
     settings ? (settings.botFollowUps ?? 'steer') : undefined
@@ -119,15 +114,6 @@ export function useBotGroupComposerTransport(props: {
     return false
   }
 
-  /** True when this was the post an earlier window left waiting; now it has its answer. */
-  const settleWaiting = (messageId: string): boolean => {
-    if (readNativeChatComposerDraft(waitingScope).messageId !== messageId) {
-      return false
-    }
-    updateNativeChatComposerDraft(waitingScope, { text: '', images: [] }, 'immediate')
-    return true
-  }
-
   const postToGroup = async (
     sendGroup: BotGroup,
     sendThreadId: string | undefined,
@@ -135,11 +121,6 @@ export function useBotGroupComposerTransport(props: {
     text: string,
     images: readonly string[]
   ): Promise<BotGroupMessage | null> => {
-    const content = { text, images: images.map((path) => ({ id: path, path })) }
-    const keepWaiting = (): void => {
-      updateNativeChatComposerDraft(waitingScope, { ...content, messageId }, 'immediate')
-      journalUnconfirmed()
-    }
     try {
       const post = {
         groupId: sendGroup.id,
@@ -150,15 +131,17 @@ export function useBotGroupComposerTransport(props: {
         text,
         ...(images.length > 0 ? { images } : {})
       }
-      const message = await sendBotGroupMessage(sendGroup, post, keepWaiting)
-      settleWaiting(messageId)
+      const message = await sendBotGroupMessage(sendGroup, post, () =>
+        keepWaitingBotGroupPost(draftScope, { messageId, text, images })
+      )
+      settleWaitingBotGroupPost(draftScope, messageId, false)
       onSent(message)
       onError(null)
       return message
     } catch (error) {
-      // The room's own refusal means it does not hold the post; any other failure leaves that open.
-      if (botFailureOf(error) !== null && settleWaiting(messageId)) {
-        appendToNativeChatComposerDraft(draftScope, content, undefined, undefined, true)
+      // Only the room's own refusal says it does not hold the post; any other failure leaves that open.
+      if (botFailureOf(error) !== null) {
+        settleWaitingBotGroupPost(draftScope, messageId, true)
       }
       onError(botErrorText(error))
       return null
@@ -181,22 +164,7 @@ export function useBotGroupComposerTransport(props: {
     return message
   }
 
-  // Asks again for the post an earlier window left waiting, as that window would have.
-  const resumeWaiting = useLatestHandler((): void => {
-    const { messageId, text, images } = readNativeChatComposerDraft(waitingScope)
-    if (messageId) {
-      const paths = images.map(({ path }) => path)
-      void post(text, paths, messageId)
-    }
-  })
-  const roomReady = group !== undefined
-  useEffect(() => {
-    if (!roomReady) {
-      return undefined
-    }
-    resumeWaiting()
-    return subscribeToNativeChatComposerDraft(waitingScope, resumeWaiting)
-  }, [resumeWaiting, roomReady, waitingScope])
+  useResumeWaitingBotGroupPost(draftScope, group !== undefined, post)
 
   const target = group ? botTarget(group) : null
   const runtimeEnvironmentId = target ? runtimeTargetEnvironmentId(target) : null
