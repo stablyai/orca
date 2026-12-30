@@ -202,15 +202,40 @@ export async function readAntigravityVaultSelection(
   return { selectedAccountId, accountIds: accounts.map(({ id }) => id) }
 }
 
+export function assertRemovable(
+  initial: AntigravityAccountVault,
+  id: string,
+  current: AntigravityNativeCredential | null,
+  resolveLogin: AntigravityLoginResolver
+) {
+  const account = initial.accounts.find((entry) => entry.id === id)
+  if (!account) {
+    throw new Error('Antigravity account was not found.')
+  }
+  const resolved = current ? resolveLogin(initial.accounts, current) : null
+  if (
+    (resolved?.status === 'match' && resolved.account.id === id) ||
+    (resolved?.status === 'ambiguous' && resolved.matches.some((entry) => entry.id === id))
+  ) {
+    throw new Error('Switch agy to another account before removing the one it is signed in to.')
+  }
+}
+
 export async function removeAntigravityVaultAccount(
   store: AntigravityAccountStore,
   id: string,
-  parseCredential = parseAntigravityNativeCredential
+  parseCredential = parseAntigravityNativeCredential,
+  removeProfile?: () => Promise<void>
 ): Promise<AntigravityAccountVault> {
   const latest = await store.read()
   const removed = latest.accounts.find((entry) => entry.id === id)
   if (removed) {
     rememberRemovedLogin(latest, parseCredential(removed.credentials))
+    if (removeProfile) {
+      await removeProfile()
+    }
+  } else if (removeProfile) {
+    throw new Error('Antigravity account was not found.')
   }
   latest.accounts = latest.accounts.filter((entry) => entry.id !== id)
   latest.selectedAccountId = latest.selectedAccountId === id ? null : latest.selectedAccountId

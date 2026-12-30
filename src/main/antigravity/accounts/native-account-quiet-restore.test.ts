@@ -1,6 +1,17 @@
-import { expect, it, vi } from 'vitest'
+import { mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { expect, it, vi, onTestFinished } from 'vitest'
+import {
+  antigravityProfileAppDataDir,
+  antigravityProfileDir
+} from '../profiles/antigravity-profile-paths'
+import {
+  ANTIGRAVITY_LEGACY_TOKEN_FILE,
+  ANTIGRAVITY_UNIFIED_TOKEN_FILE
+} from '../credentials/native-credential-slot'
 import { AntigravityAccountService } from './native-account-service'
-import { credential, harness } from './native-account-test-fixtures'
+import { credential, harness, refreshedWithoutIdToken } from './native-account-test-fixtures'
 
 // Two saved accounts, `b` selected, and agy's keychain item rewritten since Orca last read it: a
 // read of the login that names it could raise a keychain dialog.
@@ -32,4 +43,155 @@ it('never reads a login only a keychain dialog could name when nobody asked for 
   await service.prepareForLaunch({ mayPrompt: false, quiet: true })
   expect(h.backend.read).not.toHaveBeenCalled()
   expect(h.getNative()).toBe(credential('a'))
+})
+
+const privateTest = it.skipIf(process.platform === 'win32')
+
+async function privateAccounts(initial = credential('a')) {
+  const dir = await mkdtemp(join(tmpdir(), 'agy-private-'))
+  onTestFinished(() => rm(dir, { recursive: true, force: true }))
+  const h = harness(initial)
+  const a = (await h.service.addCurrentAccount({ keepUnidentified: true })).activeAccountId!
+  h.setNative(credential('b', 2))
+  const b = (await h.service.addCurrentAccount()).activeAccountId!
+  const reopen = (readForImport = h.backend.read) =>
+    new AntigravityAccountService(
+      h.store,
+      { ...h.backend, readForImport },
+      Date.now,
+      undefined,
+      () => true,
+      dir
+    )
+  const app = (id: string) => antigravityProfileAppDataDir(antigravityProfileDir(dir, id))
+  const file = (id: string) => join(app(id), ANTIGRAVITY_LEGACY_TOKEN_FILE)
+  const row = () => h.getVault().accounts.find((row) => row.id === a)!
+  return { h, a, b, reopen, file, app, row }
+}
+
+privateTest(
+  'recovers a later private repair by row without changing the choice or restoring removed rows',
+  async () => {
+    const { h, a, b, reopen } = await privateAccounts()
+    const repaired = refreshedWithoutIdToken(5, 'rotated', 'A@example.invalid')
+    h.setNative(repaired)
+    const service = reopen()
+    await service.prepareProfile(a)
+    await h.store.write({ ...h.getVault(), selectedAccountId: b, pendingManualSelection: a })
+    await service.selectAccount(b)
+    expect(h.getVault().pendingManualSelection).toBeUndefined()
+    expect(h.getNative()).toBe(repaired)
+    h.setNative(credential('a'))
+    await h.service.readCurrentAccount()
+    const saved = () => h.getVault().accounts.find((row) => row.id === a)?.credentials
+    expect(saved()).toBe(credential('a'))
+    const again = reopen()
+    await again.prepareProfile(a)
+    expect(saved()).toBe(repaired)
+    expect((await again.readSelection()).selectedAccountId).toBe(b)
+    await again.selectAccount(null)
+    await again.removeAccount(a)
+    await expect(reopen().prepareProfile(a)).rejects.toThrow('not found')
+    expect(await h.service.readSelection()).toEqual({ selectedAccountId: null, accountIds: [b] })
+  }
+)
+
+privateTest.each(['named', 'unnamed'])(
+  'keeps %s accounts signed in when renewal drops both identity fields',
+  async (kind) => {
+    const initial =
+      kind === 'named' ? credential('a') : refreshedWithoutIdToken(1, 'refresh-1', null)
+    const { a, reopen, file, row } = await privateAccounts(initial)
+    const service = reopen()
+    await service.prepareProfile(a)
+    const renewed = refreshedWithoutIdToken(8, 'refresh-1', null)
+    await writeFile(file(a), renewed)
+    await service.prepareProfile(a)
+    expect(row().credentials).toBe(renewed)
+    expect(row().signedOutAt).toBeUndefined()
+  }
+)
+
+privateTest(
+  'keeps both logins and requests sign-in when the folder owner is different or unknown',
+  async () => {
+    const { a, reopen, row, file } = await privateAccounts()
+    const service = reopen()
+    await service.prepareProfile(a)
+    for (const other of [
+      refreshedWithoutIdToken(8, 'refresh-1', 'other@example.invalid'),
+      refreshedWithoutIdToken(9, 'rotated', null),
+      credential('other', 10),
+      refreshedWithoutIdToken(11).replace('consumer', 'gcp')
+    ]) {
+      await writeFile(file(a), other)
+      await expect(service.prepareProfile(a)).rejects.toThrow(/sign in/i)
+      expect(row().signedOutAt).toBeGreaterThanOrEqual(row().updatedAt)
+      expect(row().credentials).toBe(credential('a'))
+      expect(await readFile(file(a), 'utf8')).toBe(other)
+    }
+  }
+)
+
+privateTest('a vault edit queued during first use sees the committed folder renewal', async () => {
+  const { a, h, reopen, row } = await privateAccounts()
+  const renewed = refreshedWithoutIdToken(7)
+  h.setNative(renewed)
+  let edit: Promise<string> | undefined
+  const service = reopen(async () => {
+    edit = service.renameAccount(a, 'Work').then(() => row().credentials)
+    return h.backend.read()
+  })
+  await service.prepareProfile(a)
+  expect(await edit).toBe(renewed)
+  expect(row().displayName).toBe('Work')
+})
+
+privateTest('leaves first use pending until the computer login is readable', async () => {
+  const { a, h, reopen, row, file } = await privateAccounts()
+  const repaired = refreshedWithoutIdToken(7)
+  h.setNative(repaired)
+  const locked = new Error('keychain locked')
+  vi.mocked(h.backend.read).mockRejectedValueOnce(locked)
+  const service = reopen()
+  await expect(service.prepareProfile(a)).rejects.toBe(locked)
+  await expect(readFile(file(a))).rejects.toMatchObject({ code: 'ENOENT' })
+  await service.prepareProfile(a)
+  expect(row().credentials).toBe(repaired)
+})
+
+privateTest('removes only the exact row login files without following links', async () => {
+  const { a, b, reopen, file, app } = await privateAccounts()
+  const service = reopen()
+  await service.prepareProfile(a)
+  await service.prepareProfile(b)
+  const otherSlot = join(app(a), ANTIGRAVITY_UNIFIED_TOKEN_FILE)
+  await symlink(file(b), otherSlot)
+  await service.removeAccount(a)
+  await expect(readFile(file(a))).rejects.toMatchObject({ code: 'ENOENT' })
+  await expect(readFile(otherSlot)).rejects.toMatchObject({ code: 'ENOENT' })
+  expect(await readFile(file(b), 'utf8')).toBe(credential('b', 2))
+})
+
+privateTest('never trades a renewable login for a later access-only token', async () => {
+  const { a, h, reopen, row, file } = await privateAccounts()
+  const later = refreshedWithoutIdToken(9, '')
+  h.setNative(later)
+  const service = reopen()
+  await service.prepareProfile(a)
+  expect(await readFile(file(a), 'utf8')).toBe(credential('a'))
+  await writeFile(file(a), later)
+  await service.prepareProfile(a)
+  expect(row().credentials).toBe(credential('a'))
+  expect(await readFile(file(a), 'utf8')).toBe(later)
+})
+
+privateTest('does not import a computer login when the same grant names two rows', async () => {
+  const { a, h, reopen, row } = await privateAccounts()
+  const vault = h.getVault()
+  vault.accounts[1].credentials = credential('b')
+  await h.store.write(vault)
+  h.setNative(refreshedWithoutIdToken(8))
+  await reopen().prepareProfile(a)
+  expect(row().credentials).toBe(credential('a'))
 })
