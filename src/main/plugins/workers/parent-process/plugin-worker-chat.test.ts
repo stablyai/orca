@@ -72,6 +72,7 @@ vi.mock('../../../pty/process-retirement/windows-process-tree-kill', () => ({
 type PluginChat = {
   received: (message: unknown) => Promise<void>
   status: (report: unknown) => Promise<void>
+  pressed: (press: unknown) => Promise<unknown>
 }
 type PluginConnect = (input: { chat: PluginChat; signal: AbortSignal }) => unknown
 
@@ -113,6 +114,7 @@ async function start(connect: PluginConnect, token = 'xoxo-secret') {
   const events: string[] = []
   const listener: PluginChatListener = {
     received: async (incoming) => void events.push(incoming.id),
+    pressed: async ({ button }) => ({ note: `pressed ${button}` }),
     refused: ({ chat, why }) => void events.push(`refused ${why} in ${chat}`),
     status: (report) => void events.push(report.state),
     ended: (reason) => void events.push(`ended: ${reason}`)
@@ -526,6 +528,32 @@ describe('orca.chat between Orca and a plugin', () => {
   })
 
   // A message or a sign-out that lands on the wrong account speaks for somebody else.
+  it('answers a press only for an open connection, and lets no message hold it up', async () => {
+    let chat!: PluginChat
+    const { connect, listener } = await start((input) => {
+      ;({ chat } = input)
+      return { ...ME, send: () => ({ kind: 'done' }), close: () => undefined }
+    })
+    const connection = await connect()
+    const press = { id: 'k1', at: { chat: 'ops', message: 'p1' }, button: 'a-0', sender: ME.me }
+    const early = vi.fn()
+    void chat.pressed(press).then(early)
+    await settle()
+    expect(early).not.toHaveBeenCalled()
+    listener.received = () => new Promise(() => {})
+    void chat.received(message('q1'))
+    connection.start()
+    await settle()
+    expect(early).toHaveBeenCalledWith({ note: 'pressed a-0' })
+    await expect(chat.pressed({ ...press, sender: {} })).rejects.toThrow()
+    listener.pressed = async () => {
+      throw new Error('no')
+    }
+    await expect(chat.pressed(press)).rejects.toThrow('no')
+    void connection.close()
+    await expect(chat.pressed(press)).rejects.toThrow('closed')
+  })
+
   it('keeps the calls of orca.chat out of reach of orca.host.call', async () => {
     let orcaApi!: WorkerApi
     const { handle, hostCalls } = await startWorker((orca) => {

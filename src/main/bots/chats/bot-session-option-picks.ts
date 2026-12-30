@@ -36,15 +36,11 @@ export async function keepSessionPicksOnBot(
   if (sameLaunch(botLaunchWithPicks(bot.agent, bot.launch, mutation.picks), bot.launch)) {
     return true
   }
-  await bots
-    .update(bot.id, (current) =>
-      current.agent === mutation.agent
-        ? { launch: botLaunchWithPicks(current.agent, current.launch, mutation.picks) ?? null }
-        : {}
-    )
-    .catch((error: unknown) => {
-      console.warn("[bots] could not keep a chat's model pick on its bot", error)
-    })
+  await bots.update(bot.id, (current) =>
+    current.agent === mutation.agent
+      ? { launch: botLaunchWithPicks(current.agent, current.launch, mutation.picks) ?? null }
+      : {}
+  )
   return true
 }
 
