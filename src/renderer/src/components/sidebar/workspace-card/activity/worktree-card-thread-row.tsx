@@ -54,8 +54,10 @@ export type ThreadRowLook = {
   sleeping: boolean
   /** Shows the agents' last messages, as full agent rows do. */
   full: boolean
-  /** The thread last in front. A press on the list option opens it. */
+  /** The thread last in front. */
   lastKey: string | null
+  /** A press on the list option opens that thread, not the card of a tab in front. */
+  takesPress: boolean
   /** The workspace is open on something that has no row, such as a file. */
   marksLast: boolean
   unreadRoots: ReadonlySet<string>
@@ -130,7 +132,7 @@ export function ThreadRowCard({
       {...props}
       title={tooltip}
       data-shared-home-thread={rowKey}
-      data-option-press-target={speaksForFolder ? '' : undefined}
+      data-option-press-target={speaksForFolder && look.takesPress ? '' : undefined}
       data-worktree-card-surface="true"
       data-worktree-card-v2={card.newCardStyleV2 ? '' : undefined}
       data-worktree-card-active={active}

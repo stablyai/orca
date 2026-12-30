@@ -17,7 +17,8 @@ const SPACED_PATH_WORD_REGEX = / ((?:[^\s()[\]{}'",;<>|`]|\([^()\s]*\)[\\/])+)/y
 const PATH_WORD_CHAR_PATTERN = /[^\s()[\]{}'",;<>|`]/
 // Common file systems cap a name at 255, so a longer word is no folder and is not worth walking.
 const MAX_PATH_NAME_LENGTH = 255
-const FILENAME_PATTERN = /\.[\p{L}\p{N}][\p{L}\p{N}\p{M}_+-]*(?::\d+)?(?::\d+)?[.,;:!?]*$/u
+const FILENAME_PATTERN =
+  /\.[\p{L}\p{N}][\p{L}\p{N}\p{M}_+-]*(?::\d+(?:-\d+(?::\d+)?|:\d+(?:-\d+(?::\d+)?)?)?)?[.,;:!?]*$/u
 
 // Tested on the two characters before a word: line start, a column gap, or a `label: `.
 const PRINTED_PATH_START_PATTERN = /^(?:\s*|[^]?[^\S ]|:\s)$/

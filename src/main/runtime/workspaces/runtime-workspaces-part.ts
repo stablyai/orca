@@ -143,7 +143,7 @@ export class RuntimeWorkspacesPart implements RuntimeWorkspaces {
   }
 
   notifyWorkspaceSleep(notice: WorkspaceSleepNotice): void {
-    this.deps.window.notifier?.workspaceSleepChanged?.(notice)
+    this.deps.window.notifier?.workspaceSleepChanged(notice)
   }
 
   getTerminalSleepClientEventSnapshot(): RuntimeClientEvent[] {

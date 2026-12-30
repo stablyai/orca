@@ -27,7 +27,7 @@ export type LinearIssueListReadArgs = {
 }
 
 export type LinearIssueReadArgs =
-  | { kind: 'search'; query: string; limit?: number }
+  | { kind: 'search'; query: string; limit?: number; teamIds?: string[] }
   | LinearIssueListReadArgs
 
 export type LinearFetchOptions = {
@@ -92,7 +92,7 @@ export type LinearSlice = {
   searchLinearIssues: (
     query: string,
     limit?: number,
-    options?: LinearFetchOptions
+    options?: LinearFetchOptions & { teamIds?: string[] }
   ) => LinearIssueRead<LinearIssue[]>
   listLinearIssues: (
     args: LinearIssueListReadArgs,

@@ -3,6 +3,7 @@ import type { NativeChatDefaultSettings } from '../../agent-launch/choices/struc
 import type { ExecutionHostId } from '../../execution-host/execution-host'
 import type { GlobalWindowsRuntimeDefault } from '../../execution-host/project-runtime-preference'
 import type { HostNotificationSettings } from '../../notifications/notification-settings-types'
+import type { ClientReadableSettings } from './client-readable-setting-declarations'
 import type { GlobalSettings } from '../../settings/global-settings-types'
 import type { HostChatNamingSettings } from '../../settings/host-chat-naming-settings'
 import type { ReportedHostOwnedSettings } from '../../settings/host-owned-settings'
@@ -16,41 +17,6 @@ import type {
   WorkspaceCleanupRulesInput
 } from '../../workspace-cleanup/workspace-cleanup-policy'
 import type { MayLack } from '../older-host-reply'
-
-/** Settings the host works out from their own saved value alone. */
-export type ClientReadableSettingKey =
-  | 'agentStatusHooksEnabled'
-  | 'claudeSubagentNavigationEnabled'
-  | 'terminalCopyTrimsGutter'
-  | 'terminalScrollOnUserInput'
-  | 'terminalScrollbackRows'
-  | 'terminalWordSeparator'
-  | 'defaultTaskSource'
-  | 'defaultTaskViewPreset'
-  | 'visibleTaskProviders'
-  | 'defaultRepoSelection'
-  | 'defaultLinearTeamSelection'
-  | 'githubProjects'
-  | 'experimentalNewWorktreeCardStyle'
-  | 'experimentalWorktreeCardV2'
-  | 'skillsPageAvailable'
-  | 'worktreeCardStyleInSettings'
-  | 'worktreeCardDetailsRow'
-  | 'compactWorktreeCards'
-  | 'showPinnedWorktreesInGroups'
-  | 'minimaxGroupId'
-  | 'minimaxUsageModels'
-  | 'minimaxEndpoint'
-  | 'zcodePlanSite'
-  | 'prBotAuthorOverrides'
-  | 'sourceControlGroupOrder'
-  | 'sourceControlCompareAgainstUpstream'
-  | 'prAutoRefresh'
-  | 'diffShowWhitespace'
-  | 'newTabMenuLayout'
-  | 'floatingTerminalNewTabMenuLayout'
-  | 'nativeChatTurnDiffSummary'
-  | 'nativeChatLinkBareGitHubReferences'
 
 /** The Source Control AI switch and saved per-action launch recipes (agent, prompt template, agent args), already migrated. */
 export type RuntimeClientSourceControlAi = {
@@ -106,7 +72,7 @@ export type RuntimeClientSettings = Pick<
   trackerAccountHost: ExecutionHostId
   newChatsStartIn: UnifiedSidebarView['newChatsStartIn']
 } & ReportedHostOwnedSettings &
-  Pick<GlobalSettings, ClientReadableSettingKey>
+  ClientReadableSettings
 
 /** An older host omits the settings it does not know. */
 export type HostSettingsReply = Partial<

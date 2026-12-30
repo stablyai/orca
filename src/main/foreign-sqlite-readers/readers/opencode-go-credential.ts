@@ -1,10 +1,10 @@
 import { readOpenCodeDatabase } from '../../ai-vault/scanners/opencode/sqlite/session-scanner-opencode-sqlite-open'
-import { tableExists } from '../../opencode-usage/schema-helpers'
+import { tableExists } from '../../sqlite/sqlite-schema-probes'
 import {
   parseOpenCodeGoStoredCredential,
   type OpenCodeGoStoredCredential
 } from '../opencode-go-credential-result'
-import { isPlainRecord } from '../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 const GO_INTEGRATION_ID = 'opencode-go'
 const CONSOLE_INTEGRATION_ID = 'opencode'

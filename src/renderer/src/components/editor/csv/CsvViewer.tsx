@@ -7,6 +7,7 @@ import {
 import { detectCsvDelimiter } from '@/lib/editor/csv/csv-delimiter-detection'
 import { CsvDelimiterPicker, type CsvDelimiterChoice } from './csv-delimiter-picker'
 import { CsvGrid } from './grid/CsvGrid'
+import type { ViewerFocusPane } from '../commands/use-viewer-pending-focus'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { openCsvHttpLink } from './csv-link-routing'
 import { parseCsvTextDocument } from '@/lib/editor/csv/csv-text-document'
@@ -39,7 +40,8 @@ export default function CsvViewer({
   onSave,
   viewStateOwner,
   isDirty,
-  onDirtyStateHint
+  onDirtyStateHint,
+  focusPane
 }: {
   content: string
   filePath: string
@@ -53,6 +55,7 @@ export default function CsvViewer({
   onDirtyStateHint?: (dirty: boolean) => void
   onContentChange?: (content: string) => void
   onSave?: (content: string) => Promise<boolean>
+  focusPane?: ViewerFocusPane | null
 }): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
@@ -217,6 +220,7 @@ export default function CsvViewer({
           rowCount={rowCount}
           columnCount={result.parsed.columnCount}
           interaction={editor.interaction}
+          focusPane={focusPane}
           columnWidths={columnWidths}
           onColumnWidthsChange={changeWidths}
           sampleRows={sample}

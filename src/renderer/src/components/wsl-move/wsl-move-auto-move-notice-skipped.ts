@@ -2,7 +2,8 @@
 import { translate } from '@/i18n/i18n'
 import type {
   WslMoveNoticeSkipped,
-  WslMoveOrchestratorNotice
+  WslMoveOrchestratorNotice,
+  WslMoveOrchestratorRecord
 } from '#shared/wsl-move/wsl-move-orchestrator-types'
 
 /** A project's name in this window's lists; undefined until they load, or once it is gone. */
@@ -41,7 +42,10 @@ function namesText(
   limit: number,
   nameOf: WslAutoMoveNoticeProjectName
 ): string | null {
-  const shown = skipped.flatMap(({ id, kind }) => nameOf(id, kind) ?? []).slice(0, limit)
+  return withMore(skipped.flatMap(({ id, kind }) => nameOf(id, kind) ?? []).slice(0, limit), count)
+}
+
+function withMore(shown: readonly string[], count: number): string | null {
   const others = count - shown.length
   if (shown.length === 0) {
     return null
@@ -53,6 +57,28 @@ function namesText(
         { names: shown.join(', '), others }
       )
     : shown.join(', ')
+}
+
+/** Moved workspaces the host doesn't show; null when there are none to name. */
+export function unlistedWorkspacesText({
+  distro,
+  unlistedWorkspaces
+}: WslMoveOrchestratorRecord): string | null {
+  if (!unlistedWorkspaces) {
+    return null
+  }
+  const count = unlistedWorkspaces.names.length + (unlistedWorkspaces.more ?? 0)
+  return translate(
+    'wslMove.orchestrator.unlistedWorkspaces',
+    'Git no longer lists these workspaces, so the {{distro}} host doesn’t show them: {{names}}. Their folders are still in the distro.',
+    {
+      count,
+      distro,
+      names: withMore(unlistedWorkspaces.names.slice(0, NAMES_SHOWN), count),
+      defaultValue_one:
+        'Git no longer lists this workspace, so the {{distro}} host doesn’t show it: {{names}}. Its folder is still in the distro.'
+    }
+  )
 }
 
 /** Projects past the stored list: only their number was kept, not why each stayed. */

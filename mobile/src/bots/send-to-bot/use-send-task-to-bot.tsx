@@ -23,7 +23,8 @@ export function useSendTaskToBot(
 ) {
   const { hostId, router } = model
   const { closeProjectRow, projectRowItem } = projectRow
-  const [target, setTarget] = useState<SendTaskTarget | null>(null)
+  const opened = useRef(0)
+  const [target, setTarget] = useState<(SendTaskTarget & { key: number }) | null>(null)
   const [busy, updateBusy] = useState(false)
   const [hasNote, setHasNote] = useState(false)
   const hostLabel = useHostDisplay(useHostProfile(hostId)).title
@@ -63,7 +64,10 @@ export function useSendTaskToBot(
   const sheet = { heading, hostKeys, busy, setBusy, setHasNote, onSent: openChat, onClose }
   return {
     offered,
-    open: (next: SendTaskTarget) => setTarget(next),
+    open: (next: SendTaskTarget) => {
+      opened.current += 1
+      setTarget({ ...next, key: opened.current })
+    },
     drawer: (
       <KeyedBottomDrawer
         sheet={target}
@@ -72,7 +76,7 @@ export function useSendTaskToBot(
         dismissible={!busy && !hasNote}
         zIndex={TASK_SECONDARY_DRAWER_Z_INDEX}
       >
-        {(presented) => <SendTaskToBotSheet target={presented} {...sheet} />}
+        {(presented) => <SendTaskToBotSheet key={presented.key} target={presented} {...sheet} />}
       </KeyedBottomDrawer>
     )
   }
