@@ -11,6 +11,15 @@ import type { StructuredAgentSessionConversationNaming } from '../host/structure
 type Occurrence = { record: AgentSessionRecord; name: string; sequence: number }
 type Pending = { latest: Occurrence; done: Promise<void> }
 
+/** Codex lists an unnamed thread by its first message. After an agent switch that is the carried-over
+ *  context, so the new thread takes the chat's automatic name too. */
+function carriesNameToProvider(record: AgentSessionRecord, inheritance: boolean): boolean {
+  return (
+    record.conversationNameSource === 'user' ||
+    (inheritance && record.provider === 'codex' && record.providerSwitchedAtFence !== undefined)
+  )
+}
+
 /** Intent retains its committed context; a later clear or account choice cannot redirect it. */
 export function createStructuredAgentSessionProviderNaming(deps: {
   adapter: Pick<
@@ -71,7 +80,7 @@ export function createStructuredAgentSessionProviderNaming(deps: {
       if (stopped) {
         return Promise.resolve()
       }
-      if (record.conversationNameSource !== 'user' || !record.conversationName) {
+      if (!record.conversationName || !carriesNameToProvider(record, inheritance)) {
         return Promise.resolve()
       }
       const occurrence = {
