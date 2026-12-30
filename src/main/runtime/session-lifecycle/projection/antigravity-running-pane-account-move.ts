@@ -7,7 +7,6 @@ import {
   normalizeAgentProviderSession,
   type AgentProviderSessionMetadata
 } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
-import { isShellProcess } from '../../../../shared/agent-status/process/shell-process-detection'
 import { AGY_HOST_SELECTION } from '../../../antigravity/accounts/agy-account-selection'
 import type {
   AgyTerminal,
@@ -315,10 +314,7 @@ export class AntigravityRunningPaneMoves {
     ptyId: string,
     move?: 'initial' | 'retry'
   ): ReturnType<RunningAgentPanes['readForeground']> {
-    const name = move === 'retry' ? null : await this.panes.foregroundName(ptyId)
-    return name && isShellProcess(name.replace(/^-/, ''))
-      ? false
-      : this.panes.readForeground(ptyId, 'antigravity', move)
+    return this.panes.readForeground(ptyId, 'antigravity', move)
   }
 
   snapshotHostPtys = () => Array.from(this.panes.ptys.values())
