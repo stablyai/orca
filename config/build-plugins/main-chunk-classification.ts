@@ -127,8 +127,11 @@ export function classifyMainBuildModule(
       sets.zodLightWorkerIds.has(id) ||
       sets.zodIsolatedWorkerIds.has(id))
   ) {
-    // Keeps login-shell code out of the journal workers, which load worker-shared near their size limit.
-    return normalizedId.includes('/src/main/shell-environment/')
+    // Keeps login-shell and Windows PATH code out of workers that load worker-shared near their size limit.
+    return normalizedId.includes('/src/main/shell-environment/') ||
+      /\/src\/main\/pty\/environment\/windows-(environment-path|path-registry-(fallback|reader))\.ts$/.test(
+        normalizedId
+      )
       ? `${UNPACKED_CHUNK_PREFIX}worker-login-shell`
       : `${UNPACKED_CHUNK_PREFIX}worker-shared`
   }
