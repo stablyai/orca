@@ -83,18 +83,19 @@ export async function joinLiveOnReplay(
   baseCwd: string | null | undefined,
   repeatsOldRows: boolean
 ): Promise<TerminalSnapshot> {
-  let head: NormalBufferHead | null = null
+  let repeated: [start: number, end: number] | null = null
   if (isValidTerminalHistorySize(live.cols, live.rows)) {
     // Rows can only be compared when both wrap at the same width.
     await replay.resize(live.cols, live.rows)
     if (repeatsOldRows) {
       const { rows, screenStart } = emulator.readNormalBufferRows()
-      const repeated = findRepeatedRows(rows, await readLiveRows(live), screenStart)
-      head = repeated && emulator.serializeNormalBufferWithout(...repeated)
+      repeated = findRepeatedRows(rows, await readLiveRows(live), screenStart)
     }
   }
+  const shownRows = emulator.countShownNormalBufferRows()
+  const [start, end] = repeated ?? [shownRows, shownRows]
   return {
-    ...rebaseOnOlderRows(live, head ?? emulator.serializeNormalBufferHead(0)),
+    ...rebaseOnOlderRows(live, emulator.serializeNormalBufferWithout(start, end)),
     cwd: live.cwd ?? baseCwd ?? null
   }
 }

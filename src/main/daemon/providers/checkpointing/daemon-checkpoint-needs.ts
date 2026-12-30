@@ -16,6 +16,10 @@ export class CheckpointNeeds {
   readonly sleptScreens = new Map<string, SleptScreen>()
   /** What a refused save held without the files' rows; the daemon may have dropped some of it since. */
   readonly refusedScreens = new Map<string, RefusedScreen>()
+  /** Periodic saves in a row that could not read the files they would replace. */
+  readonly unreadableFiles = new Map<string, { isFolderMissing: boolean; saves: number }>()
+  /** Periodic saves in a row whose output the log refused. */
+  readonly refusedAppends = new Map<string, number>()
 
   // A session without a checkpoint must write its first snapshot immediately.
   isCoolingDown(sessionId: string): boolean {
@@ -41,6 +45,8 @@ export class CheckpointNeeds {
     this.seeded.delete(sessionId)
     this.lastFullAt.delete(sessionId)
     this.dropHeldScreens(sessionId)
+    this.unreadableFiles.delete(sessionId)
+    this.refusedAppends.delete(sessionId)
   }
 
   clearDirty(): void {
@@ -55,5 +61,7 @@ export class CheckpointNeeds {
     this.seeded.clear()
     this.sleptScreens.clear()
     this.refusedScreens.clear()
+    this.unreadableFiles.clear()
+    this.refusedAppends.clear()
   }
 }
