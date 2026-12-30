@@ -169,6 +169,30 @@ describe("a paired worker's question its coordinator here stopped on", () => {
     expect(getRemoteOwnedQuestion(db, id)).toMatchObject({ ended: 'unanswered', awaiting: null })
   })
 
+  it('keeps a hold when the same coordinator fills in its session id', () => {
+    const id = askedFromBox()
+    const runId = db.db
+      .prepare('SELECT run_id FROM remote_owned_questions WHERE message_id = ?')
+      .get(id)!.run_id as string
+    db.db
+      .prepare('UPDATE runs SET coordinator_handle = ?, coordinator_orca_session_id = NULL WHERE id = ?')
+      .run('term_coord', runId)
+    recordRemoteAskState(db, id, { kind: 'held', by: 'term_coord' })
+    expect(getRemoteOwnedQuestion(db, id)).toMatchObject({
+      held_by: 'term_coord',
+      held_by_current: 1
+    })
+    db.db
+      .prepare(
+        'UPDATE runs SET coordinator_orca_session_id = ?, coordinator_orca_session_id_generation = consumer_generation WHERE id = ?'
+      )
+      .run(COORDINATOR, runId)
+    expect(getRemoteOwnedQuestion(db, id)).toMatchObject({
+      held_by: 'term_coord',
+      held_by_current: 1
+    })
+  })
+
   it.each(['remote_runtime_unavailable', 'runtime_idle_stopped'])(
     "keeps it owed on %s, and sends it on that computer's next pull",
     async (code) => {

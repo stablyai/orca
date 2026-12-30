@@ -110,8 +110,6 @@ export function installWorkerDockSchema(db: Database.Database): void {
   CREATE TRIGGER IF NOT EXISTS trg_remote_owned_questions_clear_hold_on_coordinator_change
   AFTER UPDATE OF coordinator_handle, coordinator_orca_session_id, coordinator_orca_session_id_generation, consumer_generation ON runs
   WHEN OLD.coordinator_handle IS NOT NEW.coordinator_handle
-    OR OLD.coordinator_orca_session_id IS NOT NEW.coordinator_orca_session_id
-    OR OLD.coordinator_orca_session_id_generation IS NOT NEW.coordinator_orca_session_id_generation
     OR OLD.consumer_generation IS NOT NEW.consumer_generation
   BEGIN
     UPDATE remote_owned_questions SET held_by = NULL
