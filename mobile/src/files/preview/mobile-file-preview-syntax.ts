@@ -189,8 +189,10 @@ export function createMobileFilePreviewDocument(
   const blockEndOffset = (blockIndex: number): number =>
     endOffsetForLineCount(Math.min(lineCount, (blockIndex + 1) * PREVIEW_HIGHLIGHT_BLOCK_LINES))
 
+  // A block coloured alone near the start still waits for that start, which knows what it opens inside of.
   const isBlockHighlighted = (blockIndex: number): boolean =>
-    blockSpans.has(blockIndex) ||
+    (blockSpans.has(blockIndex) &&
+      (wholeDocChecked || blockIndex * PREVIEW_HIGHLIGHT_BLOCK_LINES >= prefixEndLine)) ||
     (wholeDocChecked && blockEndOffset(blockIndex) <= wholeDocCoveredEnd)
 
   const highlightBlock = (blockIndex: number, alone = false): boolean => {
