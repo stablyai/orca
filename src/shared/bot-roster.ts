@@ -9,6 +9,7 @@ import {
   botLinearWorkspaces,
   botSlackApps,
   botTeamsCompanies,
+  botPluginAccounts,
   botTelegramBots,
   botTelegramHandle,
   type Bot,
@@ -102,7 +103,7 @@ export function pairedBotAddressArgument(bot: { id: string; name: string }): str
   return safeName ? botAddressArgument(bot.name) : `${BOT_ADDRESS_PREFIX}${bot.id}`
 }
 
-/** What a bot is for, from SOUL.md: its first paragraph, cut at a word near the cap. */
+/** What a bot is for, from SOUL.md: its description, cut at a word near the cap. */
 export function soulSpecialty(soul: string | null): string | null {
   const description = soul ? soulDescription(soul) : null
   // Whole characters, so a cut never splits one.
@@ -132,6 +133,7 @@ export function botRosterFields(
     | 'teamsCompanies'
     | 'telegramBots'
     | 'larkApps'
+    | 'pluginAccounts'
   >
 ): Omit<BotRosterEntry, 'specialty'> {
   return {
@@ -156,6 +158,7 @@ export function botLinkedPlaces(
     | 'teamsCompanies'
     | 'telegramBots'
     | 'larkApps'
+    | 'pluginAccounts'
   >
 ): string[] {
   return [
@@ -169,7 +172,8 @@ export function botLinkedPlaces(
     ...botTelegramBots(bot).map((tg) => `Telegram ${botTelegramHandle(tg)}`),
     ...botLarkApps(bot).map(
       (app) => `${botLarkServiceName(app)} ${app.tenantName || app.botName || app.appId}`
-    )
+    ),
+    ...botPluginAccounts(bot).map(({ appName, name }) => (name ? `${appName} ${name}` : appName))
   ]
 }
 

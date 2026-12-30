@@ -403,6 +403,7 @@ export function NativeChatImageAttachments({
           preview={{ key, register }}
           block={image}
           runtimeContext={contextOf(image)}
+          unreachable={moved.unreachable}
           remoteLoaded={eligible}
           onRemoteImageLoaded={markRemoteLoaded}
           swapVersion={swapVersion}

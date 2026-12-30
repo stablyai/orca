@@ -12,6 +12,10 @@ import {
   getProjectGroupSubtreeIds,
   normalizeProjectGroupName
 } from '../../../shared/project/groups/project-groups'
+import {
+  applyHookSettingsChange,
+  hasHookSettingsChange
+} from '#shared/workspace-setup/repo-hook-settings-defaults'
 import { getNextRootProjectOrder } from '../../../shared/sidebar-list/sections/root-project-order'
 import { getFolderWorkspaceHostId } from '../../../shared/folder-workspaces/folder-workspace-host-id'
 import {
@@ -181,6 +185,9 @@ export class ProjectGroupPersistenceOperations {
     }
     if (updates.hookSettings !== undefined) {
       group.hookSettings = updates.hookSettings
+    }
+    if (!hasHookSettingsChange(group.hookSettings, updates)) {
+      group.hookSettings = applyHookSettingsChange(group.hookSettings, updates)
     }
     group.updatedAt = Date.now()
   }

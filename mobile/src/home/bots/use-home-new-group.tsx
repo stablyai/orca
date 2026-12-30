@@ -62,7 +62,7 @@ function groupHostCandidates(
       pairedHostId: computer.pairedHostId,
       executionHost: computer.executionHost,
       label: input.bots.labels.get(computer.key) || host.name,
-      subtitle: own ? hostEndpointLabel(host.endpoint, t) : host.name
+      subtitle: own ? hostEndpointLabel(host, t) : host.name
     })
   }
   // Disambiguate colliding label+subtitle rows (same-named pairings or same-named servers under one desktop).

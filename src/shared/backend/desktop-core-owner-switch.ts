@@ -32,6 +32,7 @@ export function readDesktopCoreOwnerEnvOverride(
   return readDesktopCoreOwner(env, warn)
 }
 
+export const BACKEND_DOCUMENT_IPC_ARGUMENT = '--orca-backend-document-ipc'
 export const BACKEND_OWNER_ARGUMENT = '--orca-desktop-core-owner=backend'
 
 export const ORCA_DESKTOP_CORE_OWNER: DesktopCoreOwner =

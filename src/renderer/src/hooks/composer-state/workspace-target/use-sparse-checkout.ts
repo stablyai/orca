@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo } from 'react'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { CreateSparseCheckoutRequest, SparsePreset } from '#shared/worktree/create-types'
 import {
@@ -11,12 +11,21 @@ import { appStoreActions } from '@/store/actions'
 import { sparsePresetCacheKey } from '@/store/slices/worktrees/create/sparse-presets'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { ComposerChoices } from '../composer-choices'
+import { useRestoredState } from './use-is-restored-target'
 
 const NO_PRESETS: SparsePreset[] = []
+
+type PickedPreset = Pick<SparsePreset, 'id' | 'name' | 'directories'>
+
+function restoredPreset(saved: NonNullable<ComposerChoices['sparse']>): PickedPreset {
+  const directories = normalizeSparseDirectoryLines(saved.directories)
+  return { id: saved.presetId, name: saved.name ?? directories.join(', '), directories }
+}
 
 /** The repo's sparse checkout presets, the one picked for this worktree, and what Create sends for it. */
 export function useSparseCheckout({
   initial,
+  isRestoredTarget,
   enabled,
   repoId,
   executionHostId,
@@ -24,6 +33,7 @@ export function useSparseCheckout({
   isGit
 }: {
   initial?: ComposerChoices['sparse']
+  isRestoredTarget: boolean
   enabled: boolean
   repoId: string
   executionHostId: ExecutionHostId | null
@@ -32,14 +42,10 @@ export function useSparseCheckout({
 }) {
   const t = useTranslate()
   const presetsByRepo = useAppStoreKey('sparsePresetsByRepo')
-  const [picked, setPicked] = useState<Pick<SparsePreset, 'id' | 'name' | 'directories'> | null>(
-    () => {
-      if (!initial) {
-        return null
-      }
-      const directories = normalizeSparseDirectoryLines(initial.directories)
-      return { id: initial.presetId, name: initial.name ?? directories.join(', '), directories }
-    }
+  const [picked, setPicked] = useRestoredState<PickedPreset | null>(
+    initial && restoredPreset(initial),
+    null,
+    isRestoredTarget
   )
 
   const presets =
@@ -80,7 +86,7 @@ export function useSparseCheckout({
       setPicked(preset)
     }
   })
-  const reset = useCallback((): void => setPicked(null), [])
+  const reset = useCallback((): void => setPicked(null), [setPicked])
 
   return {
     presets,
