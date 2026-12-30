@@ -61,6 +61,13 @@ export type BrowserImportFolderPreview = {
     | 'history-too-large'
 }
 
+export type BrowserImportFolderCounts = Pick<
+  BrowserImportFolderPreview,
+  'historyCount' | 'issue'
+> & {
+  extensionCount: number
+}
+
 export type BrowserImportFileKind = 'passwords' | 'cookies'
 export type BrowserImportFile = {
   id: string
@@ -75,6 +82,7 @@ export type BrowserImportFileChoice =
 
 export type BrowserImportSourcesApi = {
   chooseFolder: (profileId: string, path?: string) => Promise<BrowserImportFolderChoice>
+  previewFolderCounts: (id: string) => Promise<BrowserImportFolderCounts>
   previewFolder: (id: string) => Promise<BrowserImportFolderPreview>
   previewBrowser: (family: string, directory: string) => Promise<BrowserImportPreview>
   chooseFile: (

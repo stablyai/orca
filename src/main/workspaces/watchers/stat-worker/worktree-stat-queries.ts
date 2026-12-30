@@ -121,7 +121,7 @@ export class WorktreeStatQueries {
     let commonDirMissing = false
     let pokeCursor = query.pokeCursor
     const allowFullScan = sliceSweep && query.reconcile && query.forceFullScan
-    const slice: Parameters<typeof snapshotGitCommon>[8] =
+    const slice: Parameters<typeof snapshotGitCommon>[0]['pokeSlice'] =
       pokeCursor !== undefined && (!query.forceFullScan || allowFullScan)
         ? {
             limit: RECONCILIATION_POKE_SLICE,
@@ -130,18 +130,18 @@ export class WorktreeStatQueries {
             onNextCursor: (next) => void (pokeCursor = next)
           }
         : undefined
-    const next = await snapshotGitCommon(
-      query.commonDirPath,
+    const next = await snapshotGitCommon({
+      commonDirPath: query.commonDirPath,
       previous,
-      query.includePrimary,
-      query.forceFullScan,
-      new Set(query.statusRefPaths),
-      query.reconcile,
-      query.reconcile ? () => void (dirGateMissed = true) : undefined,
-      () => void (rootStatMissing = true),
-      slice,
+      includePrimary: query.includePrimary,
+      forceFullScan: query.forceFullScan,
+      statusRefPaths: new Set(query.statusRefPaths),
+      statInPlaceLeaves: query.reconcile,
+      onDirGateMiss: query.reconcile ? () => void (dirGateMissed = true) : undefined,
+      onRootMissing: () => void (rootStatMissing = true),
+      pokeSlice: slice,
       signal
-    )
+    })
     signal?.throwIfAborted()
     if (
       rootStatMissing &&

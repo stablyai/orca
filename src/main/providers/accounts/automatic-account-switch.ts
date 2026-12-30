@@ -47,8 +47,10 @@ import {
 import {
   createManagedRollbackRecorder,
   filterManagedSwitchCuts,
+  limitedAccountToWaitOn,
   markManagedOnwardSignedOut,
-  onwardSwitchMeta
+  onwardSwitchMeta,
+  stoppedWithoutPlan
 } from './automatic-switch-onward-cuts'
 import {
   otherHostAccountsSkipReason,
@@ -167,22 +169,22 @@ export async function switchAccountAfterLimit(
   if (billing && (!billing.ok || billing.value)) {
     return stop?.(billing.ok ? { external: new Set(affected.map((c) => c.id)) } : 'timeout')
   }
+  const labelOf = (account: { id: string; email: string }) =>
+    getManagedAccountDisplayName(settings.managedAccountDisplayNames, provider, account.id) ??
+    account.email
+  const withoutPlan = stoppedWithoutPlan(affected)
   const { onwardFrom, onwardHop, reasonResult } = onwardSwitchMeta(
     onward,
     handled,
     affected,
     cutIdOf,
-    active
-      ? (getManagedAccountDisplayName(settings.managedAccountDisplayNames, provider, active.id) ??
-          active.email)
-      : undefined,
+    active && !withoutPlan ? labelOf(active) : undefined,
     { provider, settings: deps.settings, saveState: deps.saveState }
   )
   if (onward && id !== null && active) {
     const next = await markManagedOnwardSignedOut(
       provider,
       id,
-      active,
       affected,
       after,
       () => isCurrent(trigger),
@@ -265,6 +267,12 @@ export async function switchAccountAfterLimit(
       reread = !read.ok ? 'timeout' : 'candidate' in next ? 'helped' : 'no_help'
     }
     logNoAccountOnce(provider, next)
+    if ('reason' in next && withoutPlan) {
+      // With nobody to take over, wait where usage comes back, not on an account without a plan.
+      const waitOn = limitedAccountToWaitOn(affected, next.skipped)
+      const limited = accounts.find((account) => account.id === waitOn)
+      next = limited ? { candidate: { id: limited.id, label: labelOf(limited) } } : next
+    }
     const handledIds = affected.map((entry) =>
       onward && id !== null ? automaticSwitchOutMarker(cutIdOf(entry), id) : cutIdOf(entry)
     )

@@ -47,6 +47,29 @@ export function applyHookSettingsChange(
   }
 }
 
+/** Splits an update into its hook settings change, if any, and the fields saved as sent. */
+export function takeHookSettingsChange<T extends HookSettingsChange>(
+  updates: T
+): { change: HookSettingsChange | null; rest: Omit<T, keyof HookSettingsChange> } {
+  const {
+    setupRunPolicy,
+    setupAgentStartupPolicy,
+    commandSourcePolicy,
+    setupScript,
+    archiveScript,
+    ...rest
+  } = updates
+  const change = {
+    setupRunPolicy,
+    setupAgentStartupPolicy,
+    commandSourcePolicy,
+    setupScript,
+    archiveScript
+  }
+  const changed = Object.values(change).some((value) => value !== undefined)
+  return { change: changed ? change : null, rest }
+}
+
 export function hasHookSettingsChange(
   saved: RepoHookSettings | undefined,
   change: HookSettingsChange

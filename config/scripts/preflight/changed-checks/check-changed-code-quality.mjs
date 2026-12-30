@@ -488,19 +488,50 @@ export function runAstGrepScan(root, files) {
 }
 
 /** Apps compare the list's dates as text and never with a clock, so a wrong one must not land. */
+export function isModelListDate(text) {
+  const time = Date.parse(text)
+  return time <= Date.now() + 3_600_000 && new Date(time).toISOString() === text
+}
+
 function modelListDateFailures(change) {
   const [now, before] = [change?.source, change?.baseSource].map(
     (text) => JSON.parse(text ?? '{}').updatedAt ?? ''
   )
-  const time = Date.parse(now)
-  const fits = time <= Date.now() + 3_600_000 && new Date(time).toISOString() === now
-  if (!change?.source || (fits && now > before)) {
+  if (!change?.source || (isModelListDate(now) && now > before)) {
     return 0
   }
   console.error(
     `::error file=${MODEL_LIST}::Set "updatedAt" to the current time (${new Date().toISOString()}) in every change to this list.`
   )
   return 1
+}
+
+/** Prints growth findings and returns how many fail the run. */
+function reportGrowth(root, comparisonBase, growth, fileCount) {
+  const enforced = isGrowthEnforced()
+  const grown = dropReverts(root, comparisonBase, growth, { mayFetch: enforced })
+  const notInForce = new Set()
+  let failures = 0
+  for (const finding of grown) {
+    const inForce = isGrowthEnforced(finding.enforcedFrom)
+    const fails = inForce && finding.isRevert === false
+    if (!inForce) {
+      notInForce.add(finding.enforcedFrom ?? ENFORCED_FROM)
+    }
+    failures += Number(fails)
+    const message =
+      inForce && !fails
+        ? `${finding.message} Only a warning: git could not read the history that would rule out a revert.`
+        : finding.message
+    printDiagnostic({ ...finding, message }, root, fails ? 'error' : 'warning')
+  }
+  console.log(`growth: ${grown.length} new finding(s) across ${fileCount} changed file(s).`)
+  if (notInForce.size > 0) {
+    console.error(
+      `warning: Growth warnings above do not fail this run. In CI they fail pull requests opened from ${[...notInForce].sort().join(' or ')} on.`
+    )
+  }
+  return failures
 }
 
 export function main(
@@ -513,10 +544,12 @@ export function main(
   const changes = listOrSource.filter(({ file, basePath }) => (file ?? basePath) !== MODEL_LIST)
   let failures = modelListDateFailures(listOrSource.find(({ file }) => file === MODEL_LIST))
   if (files.length === 0) {
+    // A pure move adds no line, yet it can put an unchanged import on the wrong side of a layer.
+    failures += reportGrowth(root, comparisonBase, scanUpwardImportGrowth(changes), changes.length)
     console.log(
-      `Changed-code quality gate: no changed JavaScript or TypeScript since ${comparisonBase.slice(0, 12)}.`
+      `Changed-code quality gate: no added JavaScript or TypeScript lines since ${comparisonBase.slice(0, 12)}.`
     )
-    return failures
+    return failures > 0 ? 1 : 0
   }
 
   // Includes deletions and rename sources; split code may no longer exist under current paths.
@@ -579,7 +612,6 @@ export function main(
     )
   }
 
-  const enforced = isGrowthEnforced()
   const growth = [
     ...scanFunctionGrowth({
       root,
@@ -591,27 +623,7 @@ export function main(
     ...scanUpwardImportGrowth(changes),
     ...scanClassChainGrowth(root, changes)
   ]
-  const grown = dropReverts(root, comparisonBase, growth, { mayFetch: enforced })
-  const notInForce = new Set()
-  for (const finding of grown) {
-    const inForce = isGrowthEnforced(finding.enforcedFrom)
-    const fails = inForce && finding.isRevert === false
-    if (!inForce) {
-      notInForce.add(finding.enforcedFrom ?? ENFORCED_FROM)
-    }
-    failures += Number(fails)
-    const message =
-      inForce && !fails
-        ? `${finding.message} Only a warning: git could not read the history that would rule out a revert.`
-        : finding.message
-    printDiagnostic({ ...finding, message }, root, fails ? 'error' : 'warning')
-  }
-  console.log(`growth: ${grown.length} new finding(s) across ${files.length} changed file(s).`)
-  if (notInForce.size > 0) {
-    console.error(
-      `warning: Growth warnings above do not fail this run. In CI they fail pull requests opened from ${[...notInForce].sort().join(' or ')} on.`
-    )
-  }
+  failures += reportGrowth(root, comparisonBase, growth, files.length)
 
   if (failures > 0) {
     console.error(
