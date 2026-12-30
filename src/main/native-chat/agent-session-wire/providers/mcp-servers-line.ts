@@ -6,7 +6,8 @@ import {
   MCP_SERVERS_FRAME_KIND,
   MCP_SERVERS_PRESENTATION,
   mcpServersBroken,
-  mcpServersText
+  mcpServersText,
+  type McpServerCounts
 } from '#shared/native-chat/transcript/notices/mcp-servers-notice'
 import { journalPayload } from '../../agent-session-journal/item-lifecycle/journal-payload-bounds'
 import type { StructuredAgentSessionEventSink } from '../journal-ingress/structured-agent-session-event-sink'
@@ -18,29 +19,33 @@ const IDENTITY: AgentJournalItemIdentity = {
   clientMessageId: 'mcp-servers-line'
 }
 
-type Server = Parameters<typeof countMcpServers>[0][number]
-
 export class McpServersLine {
-  private pending: string | undefined
+  /** Unset while a server still connects and none is broken. */
+  private latest: string | undefined
+  /** What the row shows, as far as the journal took it. */
   private written: string | undefined
+  /** This process wrote the row; one from an earlier process may exist without it. */
+  private shown = false
 
   constructor(
     private readonly sink: StructuredAgentSessionEventSink,
     private readonly provider: string
   ) {}
 
-  report(servers: readonly Server[]): void {
+  report(servers: Parameters<typeof countMcpServers>[0]): void {
+    const starting = servers.some((server) => server.status === 'pending')
+    this.reportCounts(countMcpServers(servers), starting)
+  }
+
+  reportCounts(counts: McpServerCounts, starting: boolean): void {
     // While one still connects, "all connected" is not known yet.
-    const counts = countMcpServers(servers)
-    if (mcpServersBroken(counts) || !servers.some((server) => server.status === 'pending')) {
-      this.pending = JSON.stringify(counts)
-    }
+    this.latest = mcpServersBroken(counts) || !starting ? JSON.stringify(counts) : undefined
   }
 
   /** The first line waits for an open turn, so a chat nobody has used yet stays empty; between
    *  turns only a line already there changes. */
   flush(turnScope: AgentJournalTurnScope, turnOpen: boolean): void {
-    const frame = this.pending
+    const frame = this.latest
     if (frame === undefined || frame === this.written) {
       return
     }
@@ -55,17 +60,22 @@ export class McpServersLine {
         payload: journalPayload(frame)
       }
     }
-    if (mcpServersBroken(counts) && turnOpen) {
-      this.sink.appendItem(IDENTITY, body, { turnScope })
-      this.sink.publish()
-    } else {
-      this.sink.tryReviseResolvedItemAndPublish?.(
-        estimateStructuredAgentSessionItemBytes(IDENTITY, body),
-        { kind: 'literal-if-present', identity: IDENTITY, body },
-        { turnScope }
-      )
+    const broken = mcpServersBroken(counts)
+    if (broken && turnOpen) {
+      if (this.sink.tryAppendItem?.(IDENTITY, body, { turnScope }).accepted) {
+        this.sink.publish()
+        this.shown = true
+        this.written = frame
+      }
+      return
     }
-    if (turnOpen) {
+    const revised = this.sink.tryReviseResolvedItemAndPublish?.(
+      estimateStructuredAgentSessionItemBytes(IDENTITY, body),
+      { kind: 'literal-if-present', identity: IDENTITY, body },
+      { turnScope }
+    )
+    // With no row to change, a broken server still owes one to the next turn.
+    if (revised?.accepted && (this.shown || !broken)) {
       this.written = frame
     }
   }
