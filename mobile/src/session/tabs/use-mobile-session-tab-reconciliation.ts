@@ -20,6 +20,7 @@ import type { MobileSessionTab, SessionTabsResult } from './mobile-session-tabs'
 import { hostListedTabs } from './unlisted-created-tab'
 import { withoutSessionTabHostOwnership } from './mobile-session-tab-status-clock'
 import { useMobileSessionLastTabs } from './mobile-session-last-tabs'
+import { hostSnapshotAffirmsWorktreeContents } from '#shared/remote-runtime/session-graph/host-session-snapshot-authority'
 import {
   mobileBrowserHostSupport,
   NO_MOBILE_BROWSER_HOST_SUPPORT
@@ -70,11 +71,14 @@ export function useMobileSessionTabReconciliation(scope: MobileSessionTabReconci
     readLastSessionTabs,
     watchLastSessionTabs,
     rememberLastSessionTabs,
-    forgetLastSessionTab
+    forgetLastSessionTab,
+    terminalLastRows,
+    rememberTerminalLastRows,
+    forgetClosedTerminalRows
   } = useMobileSessionLastTabs(hostId, worktreeId)
   const consumeAcceptedSessionTabs = useCallback(
     (
-      _result: SessionTabsResult,
+      result: SessionTabsResult,
       effectiveTabs: readonly MobileSessionTab[],
       source: SessionTabsStreamSource
     ): void => {
@@ -84,6 +88,9 @@ export function useMobileSessionTabReconciliation(scope: MobileSessionTabReconci
           (tab) => !orphanedMarkdownTabIdsRef?.current.has(tab.id)
         )
       )
+      if (hostSnapshotAffirmsWorktreeContents(result)) {
+        forgetClosedTerminalRows()
+      }
       runAcceptedMobileSessionTabsEffects<MobileSessionTab>({
         effectiveTabs,
         source,
@@ -105,7 +112,7 @@ export function useMobileSessionTabReconciliation(scope: MobileSessionTabReconci
         }
       })
     },
-    [rememberLastSessionTabs]
+    [forgetClosedTerminalRows, rememberLastSessionTabs]
   )
   // While creation is in flight, follow the live strip without polling for registration.
   const openingPageRef = useRef(openingLinkPageId)
@@ -303,6 +310,8 @@ export function useMobileSessionTabReconciliation(scope: MobileSessionTabReconci
     readLastSessionTabs,
     watchLastSessionTabs,
     forgetLastSessionTab,
+    terminalLastRows,
+    rememberTerminalLastRows,
     consumeAcceptedSessionTabs,
     hasSessionTabsRecoveryNeed,
     getSessionTabsApplicationRevision,
