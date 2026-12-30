@@ -18,7 +18,7 @@ type RegionalRehomeWorkerOptions = {
   safetySnapshot?: () => RegionalRehomeSafetySnapshot
 }
 
-export type RegionalRehomeWorker = {
+type RegionalRehomeWorker = {
   run: () => Promise<void>
   stop: () => void
 }

@@ -19,6 +19,9 @@ type ExportDeps = Parameters<typeof exportPlannedWslMove>[0]
 type ExportArgs = Parameters<typeof exportPlannedWslMove>[1]
 type Exported = Awaited<ReturnType<typeof exportPlannedWslMove>>
 
+// Each terminal the pause puts to sleep can add its saved history: a full part would no longer fit.
+const PART_SPARE_BYTES = 32 * 1024
+
 const isTooLarge = (result: Exported): boolean =>
   'outcome' in result && result.code === 'wsl_move_manifest_too_large'
 
@@ -63,7 +66,8 @@ async function exportFittingPart(deps: ExportDeps, args: ExportArgs): Promise<Ex
       const count = Math.floor((fitting + over) / 2)
       // Each export holds the main thread, so windows get a turn between them.
       await nextTurn()
-      const result = await exportPart(deps, args, groups.slice(0, count).flat())
+      const spareBytes = count > 1 ? PART_SPARE_BYTES : 0
+      const result = await exportPart(deps, { ...args, spareBytes }, groups.slice(0, count).flat())
       if (result === 'over' || (!result && part)) {
         over = count
         continue

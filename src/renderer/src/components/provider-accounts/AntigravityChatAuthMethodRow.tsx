@@ -94,7 +94,7 @@ export function AntigravityChatAuthMethodRow({
           detail
         )
       }
-      actions={
+      menu={
         <DropdownMenu modal={false} open={open} onOpenChange={setOpen}>
           <Tooltip>
             <TooltipTrigger asChild>
