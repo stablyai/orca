@@ -7,9 +7,14 @@ import { closeCliChatResumeTerminal } from './cli-chat-resume-close-terminal'
 
 const LEAF = '11111111-1111-4111-8111-111111111111'
 
-/** Closes a one-pane terminal; the host refuses its first `refusals` attempts to stop it. */
-async function close(given: { claims: (number | null)[]; refusals?: number }) {
+/** Closes a one-pane terminal, on a host that agrees to stop it or not. */
+async function close(host: {
+  claims?: boolean
+  stops: boolean
+  claim?: () => Promise<{ typed: number } | null>
+}) {
   useAppStore.setState({
+    suppressedPtyExitIds: {},
     tabsByWorktree: {
       'workspace-1': [
         {
@@ -34,15 +39,15 @@ async function close(given: { claims: (number | null)[]; refusals?: number }) {
     }
   })
   const steps: string[] = []
-  let refusals = given.refusals ?? 0
+  const step = (name: string) => () => void steps.push(name)
   vi.spyOn(runtimeRpc, 'callRuntimeRpc').mockImplementation(async (_, method, params) => {
     if (method === 'terminal.close') {
-      const refused = refusals-- > 0
-      const { closing } = params as { closing: { id: string; typed: number } }
-      steps.push(`${refused ? 'host keeps' : 'host stops'} ${closing.id}@${closing.typed}`)
-      return { close: { handle: 'term', tabId: 'tab-1', ptyKilled: !refused, refused } } as never
+      const { closing } = params as { closing: { typed: number } }
+      steps.push(`stop at ${closing.typed}`)
+      return { close: { ptyKilled: host.stops, refused: !host.stops } } as never
     }
-    return { terminal: { handle: 'term', ptyId: 'pty', incarnationId: 'run' } } as never
+    const closing = { typed: 3, claimed: host.claims ?? true }
+    return { terminal: { handle: 'term', ptyId: 'pty', incarnationId: 'run', closing } } as never
   })
   vi.spyOn(tabActions, 'closeTerminalTab').mockImplementation((_, options) => {
     if (!options.beforeClose) {
@@ -51,7 +56,6 @@ async function close(given: { claims: (number | null)[]; refusals?: number }) {
       options.onCancel?.()
     }
   })
-  let attempt = 0
   const closed = await closeCliChatResumeTerminal(
     {
       paneKey: `tab-1:${LEAF}`,
@@ -63,47 +67,40 @@ async function close(given: { claims: (number | null)[]; refusals?: number }) {
     },
     () => true,
     {
-      claim: async () => {
-        const typed = given.claims[attempt++] ?? null
-        return typed === null ? null : { id: `claim-${attempt}`, typed, hostHolds: true }
-      },
-      release: () => {},
+      ...(host.claim ? { claim: host.claim } : {}),
       prepared: () => {},
-      closing: () => {
-        steps.push('closing')
-      },
-      reopened: () => {
-        steps.push('reopened')
-      },
-      refused: () => {}
+      closing: step('closing'),
+      reopened: step('reopened'),
+      refused: step('refused')
     },
     new AbortController().signal
   )
   return { closed, steps, isExitSuppressed: 'pty' in useAppStore.getState().suppressedPtyExitIds }
 }
 
-it('leaves the terminal open when the last read before the close says no', async () => {
-  expect(await close({ claims: [null] })).toMatchObject({ closed: false, steps: [] })
-})
-
-// The tab used to go first, so text the host took during a pause here was lost with it.
-it('keeps the tab until the host agrees to stop, and reads again what it refused to lose', async () => {
-  expect(await close({ claims: [3, 4], refusals: 1 })).toEqual({
+// The tab used to go first, so text the host took during a pause before its stop was lost with it.
+it('keeps the tab unless the host stopped the terminal at the count the close began with', async () => {
+  expect(await close({ claims: true, stops: true })).toEqual({
     closed: true,
-    steps: [
-      'closing',
-      'host keeps claim-1@3',
-      'reopened',
-      'closing',
-      'host stops claim-2@4',
-      'tab closed'
-    ],
+    steps: ['closing', 'stop at 3', 'tab closed'],
     isExitSuppressed: true
   })
-  useAppStore.setState({ suppressedPtyExitIds: {} })
-  expect(await close({ claims: [3, null], refusals: 1 })).toEqual({
+  expect(await close({ claims: false, stops: true })).toMatchObject({
     closed: false,
-    steps: ['closing', 'host keeps claim-1@3', 'reopened'],
+    steps: ['refused']
+  })
+  expect(await close({ claims: true, stops: false })).toEqual({
+    closed: false,
+    steps: ['closing', 'stop at 3', 'reopened', 'refused'],
+    isExitSuppressed: false
+  })
+})
+
+it('reads the terminal again when the host kept it, and leaves it open once that says no', async () => {
+  const claims = [{ typed: 3 }, { typed: 4 }, null]
+  expect(await close({ stops: false, claim: async () => claims.shift() ?? null })).toEqual({
+    closed: false,
+    steps: ['closing', 'stop at 3', 'reopened', 'closing', 'stop at 4', 'reopened'],
     isExitSuppressed: false
   })
 })

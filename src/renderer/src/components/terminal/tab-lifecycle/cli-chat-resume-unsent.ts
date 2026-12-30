@@ -34,28 +34,6 @@ type CliChatResumeUnsentSource = {
   executionHostId: ExecutionHostId
 }
 
-async function resolveTerminal(
-  source: CliChatResumeUnsentSource,
-  target: RuntimeClientTarget,
-  signal?: AbortSignal
-): Promise<string> {
-  const pane = { paneKey: toHostSessionPaneKey(source.paneKey), worktreeId: source.workspaceId }
-  return (await callRuntimeRpc(target, 'terminal.resolvePane', pane, { signal })).terminal.handle
-}
-
-/** Gives the terminal back to typing at once; a release that gets lost lapses on the host. */
-export function releaseCliChatResumeClose(
-  source: CliChatResumeUnsentSource,
-  target: RuntimeClientTarget,
-  id: string
-): void {
-  void resolveTerminal(source, target)
-    .then((terminal) =>
-      callRuntimeRpc(target, 'terminal.read', { terminal, limit: 1, closing: { id, typed: null } })
-    )
-    .catch(() => {})
-}
-
 export async function readyCliChatResumeTerminal(
   source: CliChatResumeUnsentSource,
   target: RuntimeClientTarget,
@@ -63,7 +41,9 @@ export async function readyCliChatResumeTerminal(
   words: CliChatResumeWords,
   signal: AbortSignal
 ): Promise<Extract<TerminalChatMoveResult, { kind: 'ready' }> | null> {
-  const terminal = await resolveTerminal(source, target, signal)
+  const pane = { paneKey: toHostSessionPaneKey(source.paneKey), worktreeId: source.workspaceId }
+  const resolved = await callRuntimeRpc(target, 'terminal.resolvePane', pane, { signal })
+  const terminal = resolved.terminal.handle
   const status = () => useAppStore.getState().agentStatusByPaneKey.get(source.paneKey)
   const inference = createAgentInterruptInference({
     paneKey: source.paneKey,

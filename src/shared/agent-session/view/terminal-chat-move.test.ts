@@ -138,7 +138,7 @@ it('saves a late edit before it is ready, and is not ready once more is typed', 
 it('does not hold a terminal the host says another attempt holds', async () => {
   const move = terminal({ status: status('done'), read: line('half') })
   const ready = await move.settle()
-  move.now.read = { ...line('half'), composer: { line: 'half', typed: 1, claimed: false } }
+  move.now.read = { ...line('half'), closing: { typed: 1, claimed: false } }
   expect(ready.kind === 'ready' && (await ready.holds('desk'))).toBe(false)
 })
 

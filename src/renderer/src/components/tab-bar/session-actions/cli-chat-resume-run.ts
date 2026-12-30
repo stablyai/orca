@@ -35,7 +35,6 @@ import {
   cliChatResumeWords,
   moveCliChatResumeDraft,
   readyCliChatResumeTerminal,
-  releaseCliChatResumeClose,
   returnCliChatResumeDraft
 } from '../../terminal/tab-lifecycle/cli-chat-resume-unsent'
 import type { ConfirmationDialogContextValue } from '@/lib/confirmation/confirmation-dialog-context'
@@ -74,10 +73,7 @@ function isSuperseded(controller: AbortController, source: CliChatResumeSource):
 
 type ReadyTerminal = Awaited<ReturnType<typeof readyCliChatResumeTerminal>>
 
-function createTerminalCloseGate(
-  ready: () => Promise<ReadyTerminal>,
-  release: (claimId: string) => void
-) {
+function createTerminalCloseGate(ready: () => Promise<ReadyTerminal>) {
   let current: ReadyTerminal | undefined
   return {
     prepare: async (shouldReady: boolean): Promise<boolean> => {
@@ -85,24 +81,11 @@ function createTerminalCloseGate(
       return current !== null
     },
     mayClose: () => current?.mayClose() !== false,
-    release,
-    claim: async () => {
-      while (current) {
-        const id = createNonSecureContextUuid()
-        let isHeld = false
-        try {
-          isHeld = await current.holds(id)
-        } finally {
-          if (!isHeld) {
-            release(id)
-          }
-        }
-        if (isHeld) {
-          return { id, typed: current.typed, hostHolds: current.hostHolds }
-        }
+    claim: async (claimId: string) => {
+      while (current && !(await current.holds(claimId))) {
         current = await ready()
       }
-      return null
+      return current ? { typed: current.hostHolds ? current.typed : undefined } : null
     }
   }
 }
@@ -228,10 +211,8 @@ export async function runCliChatResume(
       return
     }
     const closes = close === 'close' || close === 'ask'
-    const gate = createTerminalCloseGate(
-      () =>
-        readyCliChatResumeTerminal(source, target, askWithoutDeadline, words, controller.signal),
-      (claimId) => releaseCliChatResumeClose(source, target, claimId)
+    const gate = createTerminalCloseGate(() =>
+      readyCliChatResumeTerminal(source, target, askWithoutDeadline, words, controller.signal)
     )
     if (!(await gate.prepare(close === 'close')) || !isCurrent()) {
       return
@@ -314,8 +295,7 @@ export async function runCliChatResume(
         source,
         () => isCurrent() && gate.mayClose(),
         {
-          claim: gate.claim,
-          release: gate.release,
+          ...(close === 'close' ? { claim: gate.claim } : {}),
           prepared: () => clearTimeout(timer),
           closing: () => {
             closing = true

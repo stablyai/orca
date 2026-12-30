@@ -126,7 +126,7 @@ export async function readyTerminalForChat(
           !isCancelled() &&
           again?.input.draft === input.draft &&
           again.typed === typed &&
-          again.read.composer?.claimed !== false &&
+          again.read.closing?.claimed !== false &&
           isSettled(again.status)
         )
       }

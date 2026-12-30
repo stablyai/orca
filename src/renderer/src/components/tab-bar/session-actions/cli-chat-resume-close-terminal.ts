@@ -16,16 +16,17 @@ import {
   isRetainedTerminalSurfaceIdentity
 } from '#shared/workspace-layout/terminal-surfaces/terminal-tab-close'
 import type { TerminalCloseClaim } from '#shared/terminal/runtime/runtime-terminal-contracts'
+import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
 import type { CliChatResumeSource } from './cli-chat-resume-source'
 
 export type CliChatResumeCloseHooks = {
   /** The host answered for every pane; what follows waits on the user or on the exits. */
   prepared: () => void
-  /** Reads the terminal once more and holds it for one close attempt; null when it stays open. */
-  claim: () => Promise<(TerminalCloseClaim & { hostHolds: boolean }) | null>
-  release: (claimId: string) => void
+  /** Reads the terminal once more and holds it for this attempt; null when it stays open. Without
+   *  it, the close stands on what was typed when it began. */
+  claim?: (claimId: string) => Promise<{ typed: number | undefined } | null>
   closing: () => void
-  /** The host refused the attempt, so the terminal runs on until the next claim. */
+  /** The host kept the terminal after all, so it runs on, or is claimed anew. */
   reopened: () => void
   /** The user agreed to close, but the terminal changed first, so it stays open; the run
    *  decides whether it, or a newer continuation of the tab, answers. */
@@ -109,6 +110,19 @@ export async function closeCliChatResumeTerminal(
       return terminal
     })
   )
+  const { handle, incarnationId } = terminals[0]
+  const claimId = createNonSecureContextUuid()
+  const askHost = async (typed?: number | null) => {
+    const params = { terminal: handle, limit: 1, closing: { id: claimId, typed } }
+    const until = typed === null ? {} : { signal }
+    return (await callRuntimeRpc(target, 'terminal.read', params, until)).terminal.closing
+  }
+  // How often anyone typed when the user chose this; an older host doesn't count.
+  const typedAtStart = hooks.claim ? undefined : (await askHost())?.typed
+  const claimOnHost = async (): Promise<{ typed: number | undefined } | null> =>
+    typedAtStart === undefined || (await askHost(typedAtStart))?.claimed
+      ? { typed: typedAtStart }
+      : null
   hooks.prepared()
   return await new Promise<boolean>((resolve, reject) => {
     let [started, settling] = [false, false]
@@ -149,21 +163,20 @@ export async function closeCliChatResumeTerminal(
       }
       return true
     }
-    const beginClose = (): void => {
-      started = true
-      signal.removeEventListener('abort', cancel)
-      hooks.closing()
-    }
     const finishAfterExit = (): void => {
+      // Skip the already-checked compatibility await so every handle's wait is sent before close.
       // Any settled wait proceeds: the create's own writer check refuses a terminal still holding it.
       const exited = Promise.allSettled(
         terminals.map((terminal) =>
           callRuntimeRpc(
             target,
             'terminal.wait',
-            // Outlasts the host's explicit-close stop, so a slow stop isn't read as running.
-            { terminal: terminal.handle, for: 'exit', timeoutMs: 30_000 },
-            // Skips the already-checked compatibility await so every wait is sent before the close.
+            {
+              terminal: terminal.handle,
+              for: 'exit',
+              // Outlasts the host's explicit-close stop, so a slow stop isn't read as running.
+              timeoutMs: 30_000
+            },
             { signal, timeoutMs: 31_000, skipCompatibilityCheck: true }
           )
         )
@@ -173,18 +186,13 @@ export async function closeCliChatResumeTerminal(
     /** False when the host refused: the attempt lapsed, or someone typed since. */
     const stopOnHost = async (closing: TerminalCloseClaim): Promise<boolean> => {
       const { suppressPtyExit, consumeSuppressedPtyExit } = useAppStore.getState()
-      const { handle, incarnationId } = terminals[0]
+      const expectedIncarnationId = incarnationId ?? undefined
       let stopped = false
       // The exit is this close's own, so the pane must not close itself on it.
       ptyIds.forEach(suppressPtyExit)
       try {
-        const params = {
-          terminal: handle,
-          expectedIncarnationId: incarnationId ?? undefined,
-          closing
-        }
-        const { close } = await callRuntimeRpc(target, 'terminal.close', params)
-        stopped = !close.refused
+        const params = { terminal: handle, expectedIncarnationId, closing }
+        stopped = !(await callRuntimeRpc(target, 'terminal.close', params)).close.refused
         return stopped
       } finally {
         if (!stopped) {
@@ -194,36 +202,40 @@ export async function closeCliChatResumeTerminal(
     }
     /** The host stops the terminal before its pane goes, so whatever it refuses is still on screen. */
     const closeClaimed = async (): Promise<void> => {
-      for (let claim = await hooks.claim(); claim; claim = await hooks.claim()) {
-        const { id, typed, hostHolds } = claim
-        if (!stillStands()) {
-          hooks.release(id)
-          break
-        }
-        hooks.prepared()
-        beginClose()
-        if (!hostHolds || (await stopOnHost({ id, typed }))) {
-          finishAfterExit()
-          closeSurface()
-          return
-        }
-        started = false
-        hooks.reopened()
+      const claim = await (hooks.claim ?? claimOnHost)(claimId)
+      if (!claim && !hooks.claim) {
+        hooks.refused()
       }
+      if (!claim || !stillStands()) {
+        void askHost(null).catch(() => {})
+        cancel()
+        return
+      }
+      hooks.prepared()
+      const { typed } = claim
+      started = true
+      signal.removeEventListener('abort', cancel)
+      hooks.closing()
+      if (typed === undefined || (await stopOnHost({ id: claimId, typed }))) {
+        finishAfterExit()
+        closeSurface()
+        return
+      }
+      started = false
+      hooks.reopened()
+      if (hooks.claim) {
+        return closeClaimed()
+      }
+      hooks.refused()
       cancel()
     }
+    // The pane goes only once the host agreed, so every confirmed close ends here first.
     const beforeClose = (): boolean => {
-      if (settling || !stillStands()) {
-        return false
-      }
-      if (consents) {
+      if (!settling && stillStands()) {
         settling = true
         void closeClaimed().catch(reject)
-        return false
       }
-      beginClose()
-      finishAfterExit()
-      return true
+      return false
     }
     const onCancel = (): void => (settling ? undefined : cancel())
     const { paneKey, workspaceId: worktreeId, tabId } = source
@@ -235,6 +247,7 @@ export async function closeCliChatResumeTerminal(
           reason: 'user',
           force: true,
           skipRunningProcessConfirm: true,
+          // The chat opens in this worktree, so emptying it must not leave it.
           preserveWorktreeSelection: true
         })
       }
@@ -244,14 +257,16 @@ export async function closeCliChatResumeTerminal(
         reason: 'user',
         // Continuing is the user's consent to stop this pane's agent, so only other panes' work asks.
         ...(consents && bindings[leafId] ? { consentedPtyId: bindings[leafId] } : {}),
-        // The chat opens in this worktree, so emptying it must not leave it.
         preserveWorktreeSelection: true,
         onCancel,
         beforeClose
       })
       return
     }
-    const closePane = (): void => (beforeClose() ? closeSurface() : onCancel())
+    const closePane = (): void => {
+      beforeClose()
+      onCancel()
+    }
     if (consents) {
       closePane()
     } else {
