@@ -54,7 +54,7 @@ export type RuntimeGitCommandHost = {
   /** Shares the create's fetch queue and freshness. */
   getRemoteFetches?(): RuntimeRemoteFetchController
   getRuntimeSettings(): SourceControlAiSettingsInput &
-    Partial<Pick<GlobalSettings, 'agentDefaultEnv' | 'httpProxyUrl'>>
+    Partial<Pick<GlobalSettings, 'agentDefaultArgs' | 'agentDefaultEnv' | 'httpProxyUrl'>>
   getCommitMessageAgentEnvironment?(): CommitMessageAgentEnvironmentResolvers | undefined
   getStructuredAgentModelCatalog?(): Promise<AgentModelCatalogService | undefined>
   /** `undefined` keeps cached metadata; `null` is the authoritative unlinked answer. */
