@@ -109,7 +109,7 @@ export function selectOrchestrationPointerBatch(
     ...pointerExclusions(input, held?.messageIds),
     limit: ORCHESTRATION_DELIVERY_BATCH_LIMIT
   })
-  // A pointer tells of what one check returns; the rest gets its own.
+  // A pointer tells only of what one check returns.
   return { messages: fitMailBatch(waiting), heldDeliveryId: held?.id }
 }
 

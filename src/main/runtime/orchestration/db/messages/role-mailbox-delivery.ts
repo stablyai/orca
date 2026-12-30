@@ -88,7 +88,7 @@ function selectMailboxDelivery(
       // One an older version left unfinished can be longer than a batch is now.
       return {
         delivery: exposeDeliveryTimestamps(existing),
-        messages: fitMailBatch(messages),
+        messages: fitMailBatch(messages, [], params.wakeTypes),
         replayed: true
       }
     }
@@ -107,7 +107,7 @@ function selectMailboxDelivery(
   const waiting = db.mailboxDeliveries.getDeliveryMessages({
     message_ids: JSON.stringify(selection.messageIds)
   })
-  const messages = fitMailBatch(waiting)
+  const messages = fitMailBatch(waiting, [], params.wakeTypes)
   if (incompatibleOutstandingId) {
     db.db
       .prepare("UPDATE deliveries SET status = 'fenced' WHERE id = ? AND status = 'outstanding'")

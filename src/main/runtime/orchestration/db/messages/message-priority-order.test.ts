@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest'
 import { selectOrchestrationPointerBatch } from '../../mailbox/terminal-pointer/mailbox-pointer-eligibility'
 import { OrchestrationDb } from '../orchestration-db'
+import type { MessageType } from '../orchestration-records'
 import type { MailQueuePosition } from './message-priority-order'
 import { selectUndeliveredMailOwnership } from './undelivered-inbox-query'
 
@@ -16,7 +17,8 @@ function busyMailbox() {
     subject: string,
     priority: 'normal' | 'high' | 'urgent' = 'normal',
     body = '',
-    payload?: string
+    payload?: string,
+    type?: MessageType
   ) =>
     db.messages.insertMessage({
       runId: run.id,
@@ -25,7 +27,8 @@ function busyMailbox() {
       subject,
       body,
       payload,
-      priority
+      priority,
+      type
     })
   return { db, run, mailbox, send }
 }
@@ -92,9 +95,13 @@ it('hands over no more text than an agent sees of one command, and leaves the re
     mailboxHandle: mailbox,
     consumerGeneration: run.consumer_generation
   }
-  const read = () =>
+  const read = (wakeTypes?: MessageType[]) =>
     db.mailboxDeliveries
-      .takeMailboxDelivery({ ...reader, taker: { kind: 'terminal', handle: 'term_coordinator' } })
+      .takeMailboxDelivery({
+        ...reader,
+        wakeTypes,
+        taker: { kind: 'terminal', handle: 'term_coordinator' }
+      })
       ?.messages.map(({ subject }) => subject)
 
   const announced = selectOrchestrationPointerBatch({
@@ -110,7 +117,7 @@ it('hands over no more text than an agent sees of one command, and leaves the re
   db.db
     .prepare('UPDATE deliveries SET message_ids = ? WHERE id = ?')
     .run(JSON.stringify(sent.map(({ id }) => id)), unfinished.id)
-  expect(Array.from({ length: 11 }, read)).toEqual([
+  expect(Array.from({ length: 11 }, () => read())).toEqual([
     ['normal 1', 'urgent'],
     ['normal 2', 'normal 3'],
     ['longer than a batch'],
@@ -121,6 +128,18 @@ it('hands over no more text than an agent sees of one command, and leaves the re
     ['nested payload'],
     ['empty lists 1'],
     ['empty lists 2'],
+    undefined
+  ])
+
+  // A check that waits for a report gets it, though older mail alone fills the batch.
+  for (const subject of ['status 1', 'status 2', 'status 3']) {
+    send(subject, 'normal', report)
+  }
+  send('report', 'normal', '', undefined, 'worker_done')
+  expect([read(['worker_done']), read(['worker_done']), read(), read()]).toEqual([
+    ['status 1', 'status 2', 'report'],
+    undefined,
+    ['status 3'],
     undefined
   ])
   db.close()

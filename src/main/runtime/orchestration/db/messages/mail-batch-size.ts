@@ -1,6 +1,6 @@
 import { escapeTerminalControlCharacters } from '#shared/terminal/output/terminal-control-character-escape'
 import { isPlainRecord } from '#shared/validation/plain-record'
-import type { MessageRow } from '../orchestration-records'
+import type { MessageRow, MessageType } from '../orchestration-records'
 import { compareMailQueuePosition } from './message-priority-order'
 
 // Reading marks mail handled, so one read must fit what an agent's shell tool shows its model: Codex
@@ -55,14 +55,21 @@ function payloadGrowthBytes(payload: string | null): number {
 }
 
 /** The part of `waiting` that one read hands over beside `taken`: most urgent first, then oldest. A
- *  message longer than a whole batch still goes, alone. */
+ *  message longer than a whole batch still goes, alone. A check that waits for `wakeTypes` gets one of
+ *  those before older mail fills the batch. */
 export function fitMailBatch(
   waiting: readonly MessageRow[],
-  taken: readonly MailText[] = []
+  taken: readonly MailText[] = [],
+  wakeTypes: readonly MessageType[] = []
 ): MessageRow[] {
+  const queue = waiting.toSorted(compareMailQueuePosition)
+  const awaited = queue.findIndex(({ type }) => wakeTypes.includes(type))
+  if (awaited > 0) {
+    queue.unshift(...queue.splice(awaited, 1))
+  }
   let bytes = taken.reduce((sum, message) => sum + printedBytes(message), 0)
   const fitting = new Set<string>()
-  for (const message of waiting.toSorted(compareMailQueuePosition)) {
+  for (const message of queue) {
     bytes += printedBytes(message)
     if (bytes > MAIL_BATCH_BYTES && taken.length + fitting.size > 0) {
       break
