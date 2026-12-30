@@ -165,6 +165,8 @@ function AgentListRowContent(props: AgentListRowProps) {
     group === 'failed' ? agentStateLabel(row.dotState, t) : needsYou && !preview ? needsYouWord : ''
   const slot = props.simple && props.feedLead === undefined ? agentRowSlot(row) : undefined
   const slotWord = slot ? agentRowSlotWord(slot, t, colors) : null
+  // A Threads row with nothing to say, one already read, draws no mark.
+  const glyph = agentRowGlyph(row, props.simple, slot)
   const mark = threadMark(row, slot)
   const spokenState =
     row.dotState === 'monitoring' || slot === 'working'
@@ -250,9 +252,9 @@ function AgentListRowContent(props: AgentListRowProps) {
               ) : (
                 <AgentSpinner
                   status={
-                    row.stale && props.staleStateEmpty
+                    (row.stale && props.staleStateEmpty) || (slot && glyph === 'inactive')
                       ? null
-                      : agentRowGlyph(row, props.simple, slot)
+                      : glyph
                   }
                   visibilityKey={props.visibilityKey}
                   largeQuestion

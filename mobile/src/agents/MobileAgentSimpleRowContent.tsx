@@ -53,7 +53,7 @@ export function MobileAgentSimpleRowContent(props: {
           onToggle: props.onToggleWorkers
         }
   const { agent } = row.entry
-  // The age or word sits under the mark, so the right edge scans for recency.
+  // The age or word keeps to the right edge, which scans for recency.
   const slot =
     props.slot === 'working' || row.timeAt <= 0 ? null : (
       <SimpleRowSlot row={row} slot={props.slot} />
@@ -114,6 +114,10 @@ export function MobileAgentSimpleRowContent(props: {
   ) : (
     name
   )
+  // On Threads the first line says what is up, so its time or word stands there, over the agent. The time a
+  // snooze ends would cut the title short, so it goes below.
+  const onThreads = props.slot !== undefined
+  const returns = props.slot === 'until'
   // Keep the text parent mounted on Android when a reconnect clears stale opacity (RN #60018).
   // Nothing to say under the name: it sits in the middle, the mark and age stacked beside it.
   if (!where && !workers) {
@@ -124,8 +128,8 @@ export function MobileAgentSimpleRowContent(props: {
       >
         {title}
         <View style={styles.side}>
-          {mark}
-          {slot}
+          {onThreads ? slot : mark}
+          {onThreads ? mark : slot}
         </View>
       </View>
     )
@@ -134,10 +138,10 @@ export function MobileAgentSimpleRowContent(props: {
     <View collapsable={Platform.OS !== 'android'} style={[styles.text, row.stale && styles.stale]}>
       <View style={styles.titleLine}>
         {title}
-        {mark}
+        {onThreads ? (returns ? null : slot) : mark}
       </View>
-      {where || slot ? (
-        <View style={styles.whereLine}>
+      {where || slot || onThreads ? (
+        <View style={[styles.whereLine, onThreads && styles.whereLineMarked]}>
           {lines.detail ? (
             <Text style={[styles.where, styles.whereCapped]} numberOfLines={1}>
               {lines.detail}
@@ -148,7 +152,14 @@ export function MobileAgentSimpleRowContent(props: {
               {lines.detail ? ` · ${lines.place}` : lines.place}
             </Text>
           ) : null}
-          {slot}
+          {onThreads ? (
+            <View style={styles.end}>
+              {returns ? slot : null}
+              {mark}
+            </View>
+          ) : (
+            slot
+          )}
         </View>
       ) : null}
       {workers ? (
@@ -233,6 +244,15 @@ const stylesSheet = themedStyleSheet((colors) => ({
   lone: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   side: { alignItems: 'flex-end', gap: 1 },
   whereLine: { flexDirection: 'row', alignItems: 'baseline', minWidth: 0 },
+  whereLineMarked: { alignItems: 'center' },
+  end: {
+    marginLeft: 'auto',
+    paddingLeft: spacing.sm,
+    flexShrink: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm
+  },
   where: { ...type.rowSubtitle, flexShrink: 1, minWidth: 0, color: colors.textMuted },
   // A chat or request stops well short of the age, so long ones don't run the width of the row.
   whereCapped: { maxWidth: '80%' },
