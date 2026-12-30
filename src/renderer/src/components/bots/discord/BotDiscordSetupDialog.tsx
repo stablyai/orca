@@ -9,7 +9,7 @@ import {
 } from '@/lib/bot-discord-state'
 import { cancelConnectorConnect, useConnectorConnect } from '@/lib/connector-connect-state'
 import { useConnectorSetupOpen } from '@/lib/connector-setup-open'
-import type { Bot, BotDiscordServer } from '../../../../../shared/bot-types'
+import type { Bot, BotDiscordServer } from '#shared/bot-types'
 import { ConnectorSetupDialog, useSetupStepAside } from '../connectors/connector-setup-surface'
 import { OrcaCloudSignInGate, orcaCloudSignInReason } from '../connectors/orca-cloud-sign-in'
 import { BotDiscordSetupFlow, DISCORD } from './BotDiscordSetupFlow'

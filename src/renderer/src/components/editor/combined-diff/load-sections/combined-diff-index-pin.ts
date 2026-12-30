@@ -1,4 +1,4 @@
-import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
+import type { GitStatusEntry } from '#shared/git/status/git-status-types'
 import type { DiffSection } from '../../diff/sections/diff-section-types'
 import {
   isGitStatusEntry,

@@ -171,8 +171,7 @@ function filterWorkers(row: AgentListRow, shown: (worker: AgentListRow) => boole
   return { ...row, workers }
 }
 
-/** With workers off, desktop hides a finished worker and lists a live one on its own; without its verdict,
- *  only a worker that needs the user shows. */
+/** With workers off, as desktop: a live worker, or one without a verdict that needs the user. */
 function listsAlone(row: AgentListRow): boolean {
   const verdict = listedAgentVerdict(row.entry.agent)
   return verdict ? !verdict.foldedChild : row.depth === 0 || rowNeedsYou(row)
@@ -260,19 +259,19 @@ export function buildAgentList(
   // With no desktop read this session, an empty list says nothing about running agents.
   const anyLive = hosts.some((host) => host.live)
   // Paired isn't enough: with one computer's agents listed, its name on every row says nothing.
-  const nameDesktop = hosts.filter((host) => everyRow(host.roots).some(inProject)).length > 1
+  const listsAny = (root: AgentListRow) => inProject(root) || root.workers.some(inProject)
+  const nameDesktop = hosts.filter((host) => host.roots.some(listsAny)).length > 1
   const query = toComposedSearchQuery(foldSearchText(options.query.trim()))
 
   // Unread is the desktop's verdict, or a relayed host's own. Rows with neither stay: hiding them
-  // would claim they were read.
-  // A coordinator stays for its unread worker.
+  // would claim they were read. A coordinator stays for its unread worker.
   const isUnread = (row: AgentListRow) => row.unread === true || row.thread?.state === 'woke'
   const shown = (row: AgentListRow) =>
     inProject(row) &&
     (!view.unreadOnly ||
       isUnread(row) ||
       (row.unread === undefined && !row.entry.agent.activity && !row.thread?.closed) ||
-      row.workers.some(isUnread))
+      row.workers.some((worker) => inProject(worker) && isUnread(worker)))
   // `flat`: each agent under its own status, as desktop's Status grouping lists them.
   const topLevel = (listed: HostAgents, flat = false): AgentListRow[] => {
     // Search finds a thread wherever it was put; the other views list those aside at the end.
