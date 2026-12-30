@@ -4,6 +4,7 @@ import type {
   ConnectorItemAskSyncRequest,
   ConnectorItemAskTerminalReason
 } from '#shared/connector-item-ask-contract'
+import { formatBotItemNumber } from '#shared/bots/items/bot-items'
 import {
   sanitizeSlackItemAskPayload,
   type SlackItemAskSanitizeResult
@@ -98,10 +99,12 @@ export async function slackCardOf(
   if (bot.paused || bot.notifications?.needsPermission === false) {
     return { kind: 'unwanted' }
   }
-  const [item, link, [ev]] = await Promise.all([
+  const [item, link, [ev], title] = await Promise.all([
     store.get(i.itemUid),
     rt.deps.linkOfChat(i.botId, i.rootChatId),
-    store.events(i.itemUid, i.desiredEvent - 1, 1)
+    store.events(i.itemUid, i.desiredEvent - 1, 1),
+    // As it was asked, so an open card and a closed one keep the same words.
+    store.titleWhen(i.itemUid, i.desiredEvent)
   ])
   if (!item) {
     return { kind: 'none', reason: 'canceled' }
@@ -123,7 +126,10 @@ export async function slackCardOf(
   ) {
     return { kind: 'off', item }
   }
-  const clean = sanitizeSlackItemAskPayload({ title: item.title, questionData: ev.data })
+  const clean = sanitizeSlackItemAskPayload({
+    title: title?.trim() || `Item ${formatBotItemNumber(item.number)}`,
+    questionData: ev.data
+  })
   return clean.ok
     ? { kind: 'card', item, link, title: clean.title, content: clean.content }
     : { kind: 'unclear', item, why: clean.reason }
