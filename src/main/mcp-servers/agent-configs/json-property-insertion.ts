@@ -1,4 +1,4 @@
-import { parseTree } from 'jsonc-parser'
+import { parseTree } from '#shared/jsonc/jsonc'
 import { findActiveJsonNode, skipTrivia } from './json-property-removal'
 
 function lineIndent(text: string, offset: number): string {

@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs'
-import { parse as parseJsonc, type ParseError } from 'jsonc-parser'
+import { parse as parseJsonc, type ParseError } from '#shared/jsonc/jsonc'
 import {
   readCrashNulFilledHookConfigBackup,
   toHookConfigSource
@@ -69,7 +69,7 @@ export function parseDevinHooksConfigText(
   diagnosticName: string,
   errors: ParseError[] = []
 ): HooksConfig | null {
-  // Devin loads a config.json saved with a BOM; jsonc-parser reports it as a syntax error.
+  // Devin loads a config.json saved with a BOM; the JSONC parser reports it as a syntax error.
   const parsed = parseJsonc(withoutByteOrderMark(text), errors)
   if (errors.length > 0) {
     console.warn(

@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { parse, type ParseError } from 'jsonc-parser'
+import { parse, type ParseError } from '#shared/jsonc/jsonc'
 import type { HooksConfig } from '../../agent-hooks/installation/configuration/hook-config-schema'
 import {
   CLAUDE_AGENT_VIEW_COMMAND,

@@ -9,7 +9,7 @@ import {
   type Node,
   type ParseError,
   type Segment
-} from 'jsonc-parser'
+} from '../jsonc/jsonc'
 import { splitByteOrderMark } from '../text/byte-order-mark'
 
 const DEFAULT_FORMATTING: FormattingOptions = { insertSpaces: true, tabSize: 2 }

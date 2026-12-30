@@ -1,4 +1,4 @@
-import { visit } from 'jsonc-parser'
+import { visit } from '#shared/jsonc/jsonc'
 import { withoutByteOrderMark } from '#shared/text/byte-order-mark'
 
 /** Reads manifest.json and messages.json as Chrome does: comments are allowed, trailing commas are not. */

@@ -1,4 +1,4 @@
-import { visit } from 'jsonc-parser'
+import { visit } from '#shared/jsonc/jsonc'
 import { writeCredentialFileAtomic } from '../../credentials/integration-credential-file'
 import { isDeepStrictEqual } from 'node:util'
 import { basename, dirname, join } from 'node:path'

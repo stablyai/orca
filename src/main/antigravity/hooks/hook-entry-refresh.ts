@@ -1,4 +1,4 @@
-import { getNodeValue, parseTree, type Edit, type Node, type ParseError } from 'jsonc-parser'
+import { getNodeValue, parseTree, type Edit, type Node, type ParseError } from '#shared/jsonc/jsonc'
 import { hookDefinitionHasManagedCommand } from '../../agent-hooks/installation/commands/managed-hook-command-matching'
 import type { HookDefinition } from '../../agent-hooks/installation/configuration/hook-config-schema'
 import { findActiveJsonNode } from '../../mcp-servers/agent-configs/json-property-removal'

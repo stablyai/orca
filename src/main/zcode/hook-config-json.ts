@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { basename } from 'node:path'
-import { parse as parseJsonc, type ParseError } from 'jsonc-parser'
+import { parse as parseJsonc, type ParseError } from '#shared/jsonc/jsonc'
 import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { editJsoncPath } from '#shared/json/jsonc-edit'
 import { withoutByteOrderMark } from '#shared/text/byte-order-mark'

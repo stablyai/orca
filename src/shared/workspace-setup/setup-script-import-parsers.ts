@@ -1,4 +1,4 @@
-import { parse as parseJsonc, type ParseError } from 'jsonc-parser'
+import { parse as parseJsonc, type ParseError } from '../jsonc/jsonc'
 import { parseToml } from '../toml/toml-parser'
 import { parseDocument } from 'yaml'
 import { withoutByteOrderMark } from '../text/byte-order-mark'

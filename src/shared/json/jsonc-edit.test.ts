@@ -1,4 +1,4 @@
-import { parse } from 'jsonc-parser'
+import { parse } from '../jsonc/jsonc'
 import { describe, expect, it } from 'vitest'
 import { editJsoncPath } from './jsonc-edit'
 

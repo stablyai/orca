@@ -1,4 +1,4 @@
-import { parse as parseJsonc, type ParseError } from 'jsonc-parser'
+import { parse as parseJsonc, type ParseError } from '#shared/jsonc/jsonc'
 import { parseToml } from '#shared/toml/toml-parser'
 import { parse as parseYaml } from 'yaml'
 

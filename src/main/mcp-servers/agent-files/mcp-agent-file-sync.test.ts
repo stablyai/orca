@@ -10,7 +10,7 @@ import {
 import type * as FsPromises from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { parse } from 'jsonc-parser'
+import { parse } from '#shared/jsonc/jsonc'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { listAgentMcpServers, moveAgentMcpServer } from '../agent-configs/agent-mcp-import'
 import { setMcpAgentFileAllowed } from '../mcp-host-list'
@@ -103,6 +103,39 @@ function instance(folder: string, homeDir: string, userDataPath: string): McpAge
   }
 }
 
+type CursorMcpConfig = {
+  mcpServers: Record<string, { args?: string[]; env?: Record<string, string> }>
+  editor?: string
+}
+
+const parseCursorConfig = (text: string): CursorMcpConfig => {
+  const parsed = parse(text)
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+    throw new Error('Expected JSON object')
+  }
+  const record = Object.fromEntries(Object.entries(parsed))
+  const serversRaw = record.mcpServers
+  const mcpServers: CursorMcpConfig['mcpServers'] = {}
+  if (typeof serversRaw === 'object' && serversRaw !== null && !Array.isArray(serversRaw)) {
+    for (const [key, value] of Object.entries(serversRaw)) {
+      if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
+        const entry = Object.fromEntries(Object.entries(value))
+        mcpServers[key] = {
+          args: Array.isArray(entry.args) ? entry.args.map(String) : undefined,
+          env:
+            typeof entry.env === 'object' && entry.env !== null && !Array.isArray(entry.env)
+              ? Object.fromEntries(Object.entries(entry.env).map(([k, v]) => [k, String(v)]))
+              : undefined
+        }
+      }
+    }
+  }
+  return {
+    mcpServers,
+    editor: typeof record.editor === 'string' ? record.editor : undefined
+  }
+}
+
 /** The keys of Orca's entries for `server` (named `<server>-<folder>-<hash>`). */
 const serverKeys = (file: { mcpServers: Record<string, unknown> }, server: string): string[] =>
   Object.keys(file.mcpServers).filter((name) => name.startsWith(`${server}-orca-`))
@@ -148,7 +181,7 @@ describe("Orca's servers in agents' own MCP files", () => {
       await syncMcpAgentFiles(app)
     }
 
-    expect(serverKeys(parse(read(paths.cursor)), 'wiki')).toHaveLength(1)
+    expect(serverKeys(parseCursorConfig(read(paths.cursor)), 'wiki')).toHaveLength(1)
     expect(read(`${paths.cursor}.bak`)).toBe(original)
   })
 
@@ -160,10 +193,10 @@ describe("Orca's servers in agents' own MCP files", () => {
     }
     await syncMcpAgentFiles(app)
 
-    const cursor = parse(read(paths.cursor))
+    const cursor = parseCursorConfig(read(paths.cursor))
     const ours = serverKeys(cursor, 'postgres')
     expect(ours).toHaveLength(1)
-    expect(cursor.mcpServers[ours[0]!].args.slice(0, 2)).toEqual(['mcp', 'connect'])
+    expect(cursor.mcpServers[ours[0]!]?.args?.slice(0, 2)).toEqual(['mcp', 'connect'])
     // A server the user already keeps in the agent under its own name runs from there.
     expect(Object.keys(cursor.mcpServers).filter((name) => name.startsWith('context7'))).toEqual([
       'context7'
@@ -181,7 +214,7 @@ describe("Orca's servers in agents' own MCP files", () => {
     )
     await setMcpAgentFileAllowed('cursor', true, other.folder)
     await syncMcpAgentFiles(other)
-    expect(serverKeys(parse(read(paths.cursor)), 'postgres')).toHaveLength(2)
+    expect(serverKeys(parseCursorConfig(read(paths.cursor)), 'postgres')).toHaveLength(2)
 
     // The user adds a setting of their own after Orca's entries.
     const edited = read(paths.cursor).replace(
@@ -197,10 +230,10 @@ describe("Orca's servers in agents' own MCP files", () => {
 
     expect(read(paths.grok)).toBe(GROK_BEFORE)
     expect(existsSync(paths.droid)).toBe(false)
-    const after = parse(read(paths.cursor))
+    const after = parseCursorConfig(read(paths.cursor))
     const left = serverKeys(after, 'postgres')
     expect(left).toHaveLength(1)
-    expect(after.mcpServers[left[0]!].env.ORCA_USER_DATA_PATH).toBe(join(homeDir, 'two', 'orca'))
+    expect(after.mcpServers[left[0]!]?.env?.ORCA_USER_DATA_PATH).toBe(join(homeDir, 'two', 'orca'))
     expect(after.editor).toBe('vim')
 
     await setMcpAgentFileAllowed('cursor', false, other.folder)
@@ -262,7 +295,7 @@ describe("Orca's servers in agents' own MCP files", () => {
     writeFileSync(paths.cursor, '\0'.repeat(300))
     writeFileSync(paths.grok, '\0'.repeat(300))
     await syncMcpAgentFiles(app)
-    const cursor = parse(read(paths.cursor))
+    const cursor = parseCursorConfig(read(paths.cursor))
     expect(serverKeys(cursor, 'postgres')).toHaveLength(1)
     expect(cursor.mcpServers.context7).toBeDefined()
     expect(read(paths.grok)).toContain('[mcp_servers.github]')

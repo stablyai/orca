@@ -7,7 +7,7 @@ import {
   modify,
   parseTree,
   type ParseError
-} from 'jsonc-parser'
+} from '#shared/jsonc/jsonc'
 import type { SettingsFileMistake } from '#shared/settings/settings-file/settings-file-types'
 import { withoutByteOrderMark } from '#shared/text/byte-order-mark'
 import type { SettingsFileEntries, SettingsFileRename } from './settings-file-names'

@@ -1,4 +1,4 @@
-import { parse as parseJson, type ParseError } from 'jsonc-parser'
+import { parse as parseJson, type ParseError } from '#shared/jsonc/jsonc'
 import { z } from 'zod'
 import { findOptionOccurrence } from '#shared/cli/command-option-occurrence'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'

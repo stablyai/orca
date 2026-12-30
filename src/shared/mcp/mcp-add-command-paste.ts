@@ -1,6 +1,6 @@
 // `claude mcp add …`, `claude mcp add-json …` and `codex mcp add …` lines, read the way each CLI
 // reads its arguments, into the entry that command would save.
-import { parse as parseJsonc, type ParseError } from 'jsonc-parser'
+import { parse as parseJsonc, type ParseError } from '../jsonc/jsonc'
 import { agentMcpConfigEntry, type AgentMcpConfigEntry } from './agent-mcp-config-entry'
 
 export class McpAddCommandError extends Error {

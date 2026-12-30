@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import { parse as parseJsonc, type ParseError } from 'jsonc-parser'
+import { parse as parseJsonc, type ParseError } from '#shared/jsonc/jsonc'
 import type { SFTPWrapper } from 'ssh2'
 import {
   buildManagedCommandHook,

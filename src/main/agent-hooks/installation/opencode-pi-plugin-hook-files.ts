@@ -13,7 +13,7 @@ import {
 import { homedir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { parseTree, type ParseError } from 'jsonc-parser'
+import { parseTree, type ParseError } from '#shared/jsonc/jsonc'
 import {
   openCodeServerPluginPaths,
   openCodeTuiPluginDirName

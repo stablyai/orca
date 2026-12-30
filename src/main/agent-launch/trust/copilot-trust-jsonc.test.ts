@@ -11,7 +11,7 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { parse as parseJsonc } from 'jsonc-parser'
+import { parse as parseJsonc } from '#shared/jsonc/jsonc'
 import { afterEach, describe, expect, it } from 'vitest'
 import { markCopilotFolderTrusted } from './agent-trust-presets'
 

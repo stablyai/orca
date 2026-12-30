@@ -1,6 +1,6 @@
 import { open } from 'node:fs/promises'
 import { isAbsolute } from 'node:path'
-import { parse as parseJsonc, type ParseError } from 'jsonc-parser'
+import { parse as parseJsonc, type ParseError } from '#shared/jsonc/jsonc'
 import { SLACK_CARD_LIMITS, validateSlackCard, type SlackCard } from '#shared/connector-slack-card'
 import { errorMessage } from '#shared/errors/error-message'
 import { resolveCallerFilePath } from '../arguments/caller-file-path'

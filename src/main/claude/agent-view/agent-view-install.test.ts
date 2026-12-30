@@ -3,7 +3,7 @@ import type * as NodeOs from 'node:os'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
-import { parse } from 'jsonc-parser'
+import { parse } from '#shared/jsonc/jsonc'
 import { setAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { listClaudeProfileHomesAsync } from '../../claude-accounts/profiles/claude-profile-homes'
 import {
@@ -57,7 +57,9 @@ it('preserves JSONC comments and trailing commas through install and removal', (
   removeClaudeAgentView(join(root, 'settings.json'))
   const removed = readFileSync(path, 'utf8')
   expect(removed).toContain('// This user binding must survive')
-  expect(parse(removed).bindings[0].bindings['Alt+Control+G']).toBe('command:user-command')
+  expect(parse(removed)).toMatchObject({
+    bindings: [{ bindings: { 'Alt+Control+G': 'command:user-command' } }]
+  })
   expect(claudeAgentViewChord(removed)).toBeUndefined()
 })
 

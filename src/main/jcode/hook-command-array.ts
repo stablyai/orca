@@ -1,5 +1,5 @@
 // Jcode accepts `event = ["a", "b"]`; edit elements in place so user layout and comments survive.
-import type { Edit } from 'jsonc-parser'
+import type { Edit } from '#shared/jsonc/jsonc'
 import {
   parseTomlStringValue,
   type ParsedTomlString

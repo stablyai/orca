@@ -239,9 +239,6 @@ importers:
       i18next:
         specifier: ^26.7.2
         version: 26.7.2(typescript@7.0.2)
-      jsonc-parser:
-        specifier: ^3.3.1
-        version: 3.3.1
       node-pty:
         specifier: ^1.1.0
         version: 1.1.0(patch_hash=86688355f5e058805a3112cc820a3e000a2498c6e3adda4e688e77689e474fe5)
@@ -519,6 +516,9 @@ importers:
       i18next-cli:
         specifier: 1.74.2
         version: 1.74.2(@types/node@24.19.5)(@types/react@19.3.4)(react-dom@19.3.1(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)(typescript@7.0.2)
+      jsonc-parser:
+        specifier: ^3.3.1
+        version: 3.3.1
       katex:
         specifier: 0.18.10
         version: 0.18.10

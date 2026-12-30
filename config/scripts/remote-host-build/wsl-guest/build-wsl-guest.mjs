@@ -1,7 +1,6 @@
 #!/usr/bin/env node
 // Ship self-contained builtins-only CommonJS WSL hook/network/profile/Codex/SQLite/OpenCode text-task programs via out/relay/wsl extraResources.
 import { build } from 'esbuild'
-import { JSONC_PARSER_ESM_ALIAS } from '../../../build-plugins/jsonc-parser-esm.ts'
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -33,7 +32,6 @@ async function bundle(entry, outfile, extra = {}) {
   await build({
     entryPoints: [join(ROOT, entry)],
     bundle: true,
-    alias: JSONC_PARSER_ESM_ALIAS,
     platform: 'node',
     target: 'node18',
     format: 'cjs',

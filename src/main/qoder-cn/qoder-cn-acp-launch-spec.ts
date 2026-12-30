@@ -1,5 +1,5 @@
 import { join, posix, win32 } from 'node:path'
-import { parse as parseJsonc, stripComments, visit } from 'jsonc-parser'
+import { parse as parseJsonc, stripComments, visit } from '#shared/jsonc/jsonc'
 import { withoutByteOrderMark } from '#shared/text/byte-order-mark'
 import type { AcpModelConfigInput } from '../acp/discovery/acp-model-discovery-policy'
 import { assertJsonTextStructureWithinLimits } from '#shared/json-stream/json-text-structure-limit'

@@ -1,5 +1,5 @@
 // Reuse byte-preserving TOML scanning; scalar hook commands stay user-owned unless they target Orca.
-import { applyEdits, type Edit } from 'jsonc-parser'
+import { applyEdits, type Edit } from '#shared/jsonc/jsonc'
 import {
   createTomlLineScanState,
   getTomlTableHeader,

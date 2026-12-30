@@ -13,7 +13,7 @@ import {
 import { HostCopyError } from './host-copy/host-copy-error'
 import { toolInputHostCopyText, type ToolInputHostCopyCode } from './host-copy/tool-input-host-copy'
 import type { CopyTranslate } from './i18n/english-translate'
-import { createScanner, parse as parseJsonc, type ParseError } from 'jsonc-parser'
+import { createScanner, parse as parseJsonc, type ParseError } from './jsonc/jsonc'
 import {
   agentMcpConfigEntry,
   agentMcpServerMergeKey,

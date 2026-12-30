@@ -133,16 +133,6 @@ export const externalNativeAddons = {
   }
 }
 
-// The UMD build's relative dynamic requires cannot be bundled.
-const jsoncParserEsm = {
-  name: 'jsonc-parser-esm',
-  setup(pluginBuild) {
-    pluginBuild.onResolve({ filter: /^jsonc-parser$/ }, () => ({
-      path: join(root, 'node_modules', 'jsonc-parser', 'lib', 'esm', 'main.js')
-    }))
-  }
-}
-
 // esbuild preserves regex literals, including the SDK's superscript Windows device-name digits.
 const claudeSdkAsciiDeviceNames = {
   name: 'claude-sdk-ascii-device-names',
@@ -190,9 +180,8 @@ const undiciDisableNodeSqliteProbe = {
   }
 }
 
-// Every orcad bundle (server, children, CLI) must share these, or one ships a UMD build that cannot load (#33592).
+// Every orcad bundle (server, children, CLI) must share these plugins.
 export const ORCAD_BUNDLE_PLUGINS = [
-  jsoncParserEsm,
   externalNativeAddons,
   claudeSdkAsciiDeviceNames,
   undiciDisableNodeSqliteProbe

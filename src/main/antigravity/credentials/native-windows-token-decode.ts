@@ -1,4 +1,4 @@
-import { parseTree, type Node, type ParseError } from 'jsonc-parser'
+import { parseTree, type Node, type ParseError } from '#shared/jsonc/jsonc'
 import { projectAntigravityNativeCredential } from './native-credential-codec'
 
 const storedStrings = [

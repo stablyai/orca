@@ -1,4 +1,4 @@
-import { parseTree } from 'jsonc-parser'
+import { parseTree } from '#shared/jsonc/jsonc'
 import { findActiveJsonNode, removeJsonNode, skipTrivia } from '#shared/json/jsonc-edit'
 import { splitByteOrderMark } from '#shared/text/byte-order-mark'
 

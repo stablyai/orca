@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, realpathSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { applyEdits, parseTree, type Edit, type ParseError } from 'jsonc-parser'
+import { applyEdits, parseTree, type Edit, type ParseError } from '../../../jsonc/jsonc'
 import { editJsoncPath, findActiveJsonNode } from '../../../json/jsonc-edit'
 import { splitByteOrderMark } from '../../../text/byte-order-mark'
 import {
@@ -44,7 +44,7 @@ export function registerOpenCodeTuiPlugin(
   let registered = false
   for (const item of list?.children ?? []) {
     const node = item.type === 'array' ? item.children?.[0] : item
-    if (node?.type !== 'string') {
+    if (node?.type !== 'string' || typeof node.value !== 'string') {
       continue
     }
     const value = rebase(node.value)

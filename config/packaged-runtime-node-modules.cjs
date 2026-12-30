@@ -43,7 +43,6 @@ const PACKAGED_RUNTIME_PACKAGE_ROOTS = [
   '@orca/process-host',
   '@parcel/watcher',
   'i18next',
-  'jsonc-parser',
   'node-pty',
   'ssh2',
   'tweetnacl',

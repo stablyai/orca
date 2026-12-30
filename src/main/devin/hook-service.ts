@@ -1,4 +1,4 @@
-import type { ParseError } from 'jsonc-parser'
+import type { ParseError } from '#shared/jsonc/jsonc'
 import { hooksJsonErrorStatus } from '../agent-hooks/installation/configuration/hooks-json-read'
 import type { SFTPWrapper } from 'ssh2'
 import type {

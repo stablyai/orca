@@ -1,4 +1,4 @@
-import { getNodeValue, parseTree, type Node, type ParseError } from 'jsonc-parser'
+import { getNodeValue, parseTree, type Node, type ParseError } from '#shared/jsonc/jsonc'
 import {
   hookDefinitionHasManagedCommand,
   type ManagedCommandPredicate
