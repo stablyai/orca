@@ -18,6 +18,7 @@ import { endStackDrag, runStackMotion } from './host-stack-motion.web'
 import { useHostStackBackSwipe } from './use-host-stack-back-swipe.web'
 import { readReduceMotion } from '../platform/accessibility/use-reduced-motion.web'
 import { useShellOpenTarget } from './use-shell-open-target.web'
+import { useNextScreenPreload } from './next-screen-preload.web'
 import { useReportedPageLocation } from './use-reported-page-location.web'
 import { trailOf } from './restore/route-trail'
 import { HostSidebarShownContext } from '../layout/host-sidebar-reveal'
@@ -140,6 +141,8 @@ function HostStackView({ animation }: { animation: HostStackAnimation }) {
     idle: transition === null && animation !== 'none',
     onFollowUnder: setSwipeUnderKey
   })
+  const atRest = released && transition === null && swipeUnderKey === null
+  useNextScreenPreload(atRest ? routes.at(-1)?.name : undefined)
   const underKey = transition?.kind === 'push' ? transition.underKey : swipeUnderKey
   // Keep one keyed sibling list so moving the leaving screen to the end preserves its mount.
   const slots = transition?.kind === 'pop' ? [...routes, transition.leaving] : routes

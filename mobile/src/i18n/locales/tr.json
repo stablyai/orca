@@ -400,12 +400,13 @@
     "stream": {
       "updateApp": "Tarayıcı sekmelerini burada görüntülemek için Orca uygulamasını güncelleyin.",
       "hostCannotStream": "Bu sunucu tarayıcı sekmelerini buraya aktaramıyor.",
-      "checking": "Masaüstü tarayıcı aktarım desteği denetleniyor.",
       "pageUnavailable": "Tarayıcı sayfası henüz kullanılamıyor.",
       "timedOut": "Tarayıcı aktarımı zaman aşımına uğradı.",
       "stopped": "Akış durdu",
       "dialogTitle": "Tarayıcı iletişim kutusu",
-      "failed": "Tarayıcı akışı başarısız oldu."
+      "failed": "Tarayıcı akışı başarısız oldu.",
+      "noPictureFrom": "{{host}} görüntü göndermiyor. Ekranı kapalı olabilir.",
+      "noPicture": "Bilgisayarınız görüntü göndermiyor. Ekranı kapalı olabilir."
     },
     "interactions": {
       "rightClick": "Sağ tıkla"
@@ -3349,6 +3350,7 @@
     },
     "feed": {
       "nothingNeedsYou": "Sizi bekleyen bir şey yok",
+      "nothingWasWaiting": "{{time}} itibarıyla bekleyen bir şey yoktu",
       "moreInSessions": "İleti dizilerinde {{count}} tane daha",
       "ask": {
         "plan": "Plan incelemenizi bekliyor",
@@ -4784,7 +4786,9 @@
       "titleOthers_one": "Diğer {{count}} sekme kapatılsın mı?",
       "titleOthers_other": "Diğer {{count}} sekme kapatılsın mı?",
       "confirm_one": "{{count}} sekmeyi kapat",
-      "confirm_other": "{{count}} sekmeyi kapat"
+      "confirm_other": "{{count}} sekmeyi kapat",
+      "stops_one": "{{count}} ajan henüz bitirmedi. Kapatmak onu durdurur.",
+      "stops_other": "{{count}} ajan henüz bitirmedi. Kapatmak onları durdurur."
     },
     "terminalRecords": {
       "defaultTitle": "Terminal"
@@ -5259,6 +5263,9 @@
     },
     "terminalSelection": {
       "selectAll": "Tümünü seç"
+    },
+    "terminalInput": {
+      "notSentReconnecting": "Gönderilmedi, yeniden bağlanılıyor"
     }
   },
   "settings": {
@@ -6075,7 +6082,7 @@
       "stageAll": "Tümünü stage et",
       "mergedCleanly": "Çakışma olmadan merge edildi",
       "unstageAll": "Tümünü stage'den çıkar",
-      "onThisBranch": "Bu branch'te: {{count}}",
+      "onThisBranchHeading": "Bu branch'te",
       "versusBase": "{{base}} ile karşılaştır"
     },
     "diff": {
@@ -6124,7 +6131,6 @@
     "filterPickers": {
       "allTeams": "Tüm takımlar",
       "changeStatus": "Durumu Değiştir",
-      "linearIssue": "Linear sorunu",
       "loadingStates": "Durumlar yükleniyor…",
       "noStates": "Kullanılabilir durum yok",
       "switchWorkspaceFailed": "Çalışma alanı değiştirilemedi",
@@ -6190,9 +6196,12 @@
       "copyTextFailed": "Metin kopyalanamadı",
       "githubMergeConflicts": "GitHub birleştirme çakışmaları bildiriyor. Devam etmek için GitHub’da açın.",
       "mergeFailed": "Birleştirme başarısız oldu",
-      "updateGitLabItemFailed": "GitLab öğesi güncellenemedi",
       "updateLinearIssueFailed": "Linear sorunu güncellenemedi",
-      "openWorkspace": "Çalışma alanını aç"
+      "openWorkspace": "Çalışma alanını aç",
+      "closed": "{{item}} kapatıldı",
+      "reopened": "{{item}} yeniden açıldı",
+      "merged": "{{item}} merge edildi",
+      "mergeScheduled": "{{item}} hazır olunca merge edilecek"
     },
     "itemDetailContent": {
       "checks": "Kontroller",
@@ -6606,7 +6615,6 @@
       "noSupportedViews": "Bu projenin desteklenen görünümü yok.",
       "selectProjectFailed": "Proje seçilemedi",
       "updateGitHubItemFailed": "GitHub öğesi güncellenemedi",
-      "updateGitHubStatusFailed": "GitHub durumu güncellenemedi",
       "updateItemFailed": "Öğe güncellenemedi",
       "updateStatusFailed": "Durum güncellenemedi"
     },

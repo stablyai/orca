@@ -6,6 +6,7 @@ import {
 import { TaskItemFailures } from './item-detail/mobile-tasks-item-failures'
 import { RouteOfflineBanner } from '../components/host-connection/RouteOfflineBanner'
 import { TaskErrorBanner } from './screen/task-error-banner'
+import { TaskItemToast } from './item-detail/mobile-tasks-item-detail-page'
 import { mobileTasksListShowsError } from './task-list/mobile-tasks-list-state'
 import type { ConnectionPresentationModel } from './screen-state/use-mobile-tasks-connection-presentation'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
@@ -28,6 +29,7 @@ import {
   getHostedStateConfirmLabel
 } from './hosted-review/mobile-tasks-hosted-review'
 import { renderMobileTasksChrome } from './screen/mobile-tasks-screen-chrome'
+import { newTaskTabLists } from './task-list/use-task-list-place'
 import { renderMobileTasksListSurface } from './task-list/mobile-tasks-list-surface'
 import { renderMobileTasksJiraConnectDrawer } from './providers/jira/MobileTasksJiraConnectDrawer'
 import { renderMobileTasksSearchControl } from './screen/mobile-tasks-search-control'
@@ -72,6 +74,7 @@ export function MobileTasksLegacySurface({
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const [bottomBarHeight, setBottomBarHeight] = useState(0)
+  const [tabLists] = useState(newTaskTabLists)
   const addProject = useMobileTasksAddProject(projectRowSheet, workspaceCreation.form.target)
   const sendToBot = useSendTaskToBot(screen, projectRow)
   const {
@@ -97,8 +100,7 @@ export function MobileTasksLegacySurface({
     setPendingProjectGitHubMerge,
     taskUiReady,
     tasksView,
-    toggleGitHubStatus,
-    toggleGitLabStatus
+    toggleHostedState
   } = screen
   const { githubProjectTable } = projectBoard
   const { mergeProjectGitHubPullRequest, mutateProjectRowIssueOrPr, setProjectRowItem } = projectRow
@@ -110,7 +112,7 @@ export function MobileTasksLegacySurface({
         sendToBot={sendToBot}
       >
         <SafeAreaView style={styles.container} edges={['top']}>
-          {renderMobileTasksChrome(boardScreen)}
+          {renderMobileTasksChrome(boardScreen, tabLists)}
 
           {error && !mobileTasksListShowsError(screen) && isTasksGitHubUpdateRefusal(error) ? (
             <TasksGitHubUpdateNotice message={error} model={screen} />
@@ -208,12 +210,15 @@ export function MobileTasksLegacySurface({
             boardScreen,
             setProjectRowItem,
             colorScheme,
-            bottomBarHeight
+            bottomBarHeight,
+            tabLists
           )}
 
           {renderMobileTasksSearchControl(boardScreen, setBottomBarHeight)}
         </SafeAreaView>
       </MobileTasksItemDetailPush>
+
+      <TaskItemToast model={screen} />
 
       {/* iOS refuses stacked sibling native modals; layer Tasks sheets in one Modal by zIndex. */}
       <BottomDrawerModalHost>
@@ -380,11 +385,7 @@ export function MobileTasksLegacySurface({
               return
             }
             if (pendingHostedStateChange.source === 'task') {
-              if (pendingHostedStateChange.item.provider === 'gitlab') {
-                void toggleGitLabStatus(pendingHostedStateChange.item)
-                return
-              }
-              void toggleGitHubStatus(pendingHostedStateChange.item)
+              void toggleHostedState(pendingHostedStateChange.item)
               return
             }
             void mutateProjectRowIssueOrPr(pendingHostedStateChange.row, {

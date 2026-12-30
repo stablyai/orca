@@ -139,7 +139,7 @@ export function useMobileSessionTerminalWebview(
         // Reload loses the xterm buffer; request fresh scrollback.
         const preserveExplicit = scope.streams.explicitOpenHandlesRef.current.has(handle)
         unsubscribeTerminal(handle)
-        terminalResume.forget(handle)
+        terminalResume.documentEmptied(handle)
         if (visibleTerminalHandlesRef.current.includes(handle)) {
           subscribeToTerminal(handle, preserveExplicit ? { intent: 'user' } : undefined)
         }
@@ -147,7 +147,7 @@ export function useMobileSessionTerminalWebview(
       }
       if (wasAlreadyReady) {
         // A hidden document that reloaded lost its buffer too.
-        terminalResume.forget(handle)
+        terminalResume.documentReloaded(handle)
       }
       // Lagging snapshots can clear a new tab’s active handle; its pending marker still authorizes ready subscribe.
       const isIntendedActive =

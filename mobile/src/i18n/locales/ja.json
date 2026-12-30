@@ -402,12 +402,13 @@
     "stream": {
       "updateApp": "ここでブラウザのタブをストリーミングするには、Orca アプリを更新してください。",
       "hostCannotStream": "このホストはブラウザのタブをここにストリーミングできません。",
-      "checking": "デスクトップのブラウザストリーミングへの対応を確認しています。",
       "pageUnavailable": "ブラウザのページはまだ利用できません。",
       "timedOut": "ブラウザのストリーミングがタイムアウトしました。",
       "stopped": "ストリーミングが停止しました",
       "dialogTitle": "ブラウザダイアログ",
-      "failed": "ブラウザストリームに失敗しました。"
+      "failed": "ブラウザストリームに失敗しました。",
+      "noPictureFrom": "{{host}}から映像が届きません。画面がオフになっている可能性があります。",
+      "noPicture": "コンピュータから映像が届きません。画面がオフになっている可能性があります。"
     },
     "loadFailure": {
       "retry": "再試行",
@@ -3414,6 +3415,7 @@
     },
     "feed": {
       "nothingNeedsYou": "確認が必要なものはありません",
+      "nothingWasWaiting": "{{time}} 時点で、待っているものはありませんでした",
       "moreInSessions": "スレッドにあと {{count}} 件",
       "ask": {
         "plan": "プランの確認待ち",
@@ -4366,7 +4368,9 @@
       "titleOthers_other": "他の {{count}} 個のタブを閉じますか？",
       "confirm_other": "{{count}} 個のタブを閉じる",
       "titleOthers_one": "他の {{count}} 個のタブを閉じますか？",
-      "confirm_one": "{{count}} 個のタブを閉じる"
+      "confirm_one": "{{count}} 個のタブを閉じる",
+      "stops_one": "{{count}} 個の Agent がまだ完了していません。閉じると停止します。",
+      "stops_other": "{{count}} 個の Agent がまだ完了していません。閉じると停止します。"
     },
     "commandDock": {
       "liveInputHint": "入力したテキストは、選択中のターミナルに直接送信されます。",
@@ -5324,6 +5328,9 @@
     },
     "terminalSelection": {
       "selectAll": "すべて選択"
+    },
+    "terminalInput": {
+      "notSentReconnecting": "送信されませんでした。再接続中です"
     }
   },
   "settings": {
@@ -6140,7 +6147,7 @@
       "stageAll": "すべてステージ",
       "mergedCleanly": "競合なくマージ済み",
       "unstageAll": "すべてのステージを解除",
-      "onThisBranch": "このブランチ {{count}}",
+      "onThisBranchHeading": "このブランチ",
       "versusBase": "{{base}} と比較"
     },
     "diff": {
@@ -6178,7 +6185,6 @@
       "allTeams": "全チーム",
       "changeStatus": "ステータスを変更",
       "statesFailed": "ステータスを読み込めませんでした。開き直して再試行してください。",
-      "linearIssue": "Linear Issue",
       "loadingStates": "ステータスを読み込み中…",
       "noStates": "利用可能なステータスがありません。",
       "switchWorkspaceFailed": "ワークスペースの切り替えに失敗しました",
@@ -6251,9 +6257,12 @@
       "copyTextFailed": "テキストのコピーに失敗しました",
       "githubMergeConflicts": "GitHub でマージ競合が報告されています。続行するには GitHub で開いてください。",
       "mergeFailed": "マージに失敗しました",
-      "updateGitLabItemFailed": "GitLab 項目の更新に失敗しました",
       "updateLinearIssueFailed": "Linear Issue の更新に失敗しました",
-      "openWorkspace": "ワークスペースを開く"
+      "openWorkspace": "ワークスペースを開く",
+      "closed": "{{item}} を閉じました",
+      "reopened": "{{item}} を再オープンしました",
+      "merged": "{{item}} をマージしました",
+      "mergeScheduled": "{{item}} は準備ができ次第マージされます"
     },
     "itemDetailContent": {
       "checks": "チェック",
@@ -6671,7 +6680,6 @@
       "noSupportedViews": "このプロジェクトにはサポートされているビューがありません。",
       "selectProjectFailed": "プロジェクトの選択に失敗しました",
       "updateGitHubItemFailed": "GitHub 項目の更新に失敗しました",
-      "updateGitHubStatusFailed": "GitHub ステータスの更新に失敗しました",
       "updateItemFailed": "項目の更新に失敗しました",
       "updateStatusFailed": "ステータスの更新に失敗しました"
     },

@@ -330,12 +330,13 @@
     "stream": {
       "updateApp": "請更新 Orca App，才能在這裡串流瀏覽器分頁。",
       "hostCannotStream": "此主機無法在這裡串流瀏覽器分頁。",
-      "checking": "正在檢查電腦是否支援瀏覽器串流。",
       "pageUnavailable": "瀏覽器頁面尚未就緒。",
       "timedOut": "瀏覽器串流逾時。",
       "stopped": "串流已停止",
       "dialogTitle": "瀏覽器對話框",
-      "failed": "瀏覽器串流失敗。"
+      "failed": "瀏覽器串流失敗。",
+      "noPictureFrom": "沒有收到 {{host}} 的畫面。它的顯示器可能已關閉。",
+      "noPicture": "沒有收到電腦的畫面。它的顯示器可能已關閉。"
     },
     "loadFailure": {
       "retry": "重試",
@@ -3345,6 +3346,7 @@
     },
     "feed": {
       "nothingNeedsYou": "目前沒有需要你處理的事項",
+      "nothingWasWaiting": "截至 {{time}}，沒有等待你處理的事項",
       "moreInSessions": "「討論串」中還有 {{count}} 個",
       "ask": {
         "plan": "計畫等待你審閱",
@@ -4297,7 +4299,9 @@
       "titleOthers_other": "要關閉其他 {{count}} 個分頁嗎？",
       "confirm_other": "關閉 {{count}} 個分頁",
       "titleOthers_one": "要關閉其他 {{count}} 個分頁嗎？",
-      "confirm_one": "關閉 {{count}} 個分頁"
+      "confirm_one": "關閉 {{count}} 個分頁",
+      "stops_one": "{{count}} 個代理程式尚未完成。關閉後會停止。",
+      "stops_other": "{{count}} 個代理程式尚未完成。關閉後會停止。"
     },
     "commandDock": {
       "liveInputHint": "輸入的文字會直接傳送至目前使用中的終端機",
@@ -5255,6 +5259,9 @@
     },
     "terminal": {
       "inputLabel": "終端機輸入"
+    },
+    "terminalInput": {
+      "notSentReconnecting": "未傳送，正在重新連線"
     }
   },
   "settings": {
@@ -6071,7 +6078,7 @@
       "stageAll": "暫存全部",
       "mergedCleanly": "無衝突合併",
       "unstageAll": "全部取消暫存",
-      "onThisBranch": "此分支上 {{count}}",
+      "onThisBranchHeading": "此分支上",
       "versusBase": "對比 {{base}}"
     },
     "diff": {
@@ -6215,7 +6222,6 @@
       "allTeams": "所有團隊",
       "changeStatus": "更改狀態",
       "statesFailed": "無法載入狀態。請重新開啟以再試一次。",
-      "linearIssue": "Linear 議題",
       "loadingStates": "正在載入狀態…",
       "noStates": "沒有可用的狀態",
       "switchWorkspaceFailed": "無法切換工作區",
@@ -6280,9 +6286,12 @@
       "copyTextFailed": "複製文字失敗",
       "githubMergeConflicts": "GitHub 回報合併衝突。請在 GitHub 中開啟以繼續。",
       "mergeFailed": "合併失敗",
-      "updateGitLabItemFailed": "更新 GitLab 項目失敗",
       "updateLinearIssueFailed": "更新 Linear 議題失敗",
-      "openWorkspace": "開啟工作區"
+      "openWorkspace": "開啟工作區",
+      "closed": "已關閉 {{item}}",
+      "reopened": "已重新開啟 {{item}}",
+      "merged": "已合併 {{item}}",
+      "mergeScheduled": "{{item}} 將在就緒後合併"
     },
     "itemDetailContent": {
       "checks": "檢查項目",
@@ -6602,7 +6611,6 @@
       "noSupportedViews": "此專案沒有支援的檢視。",
       "selectProjectFailed": "選擇專案失敗",
       "updateGitHubItemFailed": "更新 GitHub 項目失敗",
-      "updateGitHubStatusFailed": "更新 GitHub 狀態失敗",
       "updateItemFailed": "更新項目失敗",
       "updateStatusFailed": "更新狀態失敗"
     },
