@@ -160,6 +160,7 @@ export class AcpStructuredChildren {
   async closeAll(tasks: (Promise<boolean | void> | undefined)[]): Promise<void> {
     this.poisonedProviderSessions.clear()
     this.staleModels.clear()
+    await this.starts.abortActive()
     const ids = new Set([
       ...this.sessions.keys(),
       ...this.starts.failedSessionIds(),

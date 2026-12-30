@@ -15,10 +15,8 @@ import {
   agentCliUpdateHostTarget
 } from '@/store/slices/runtime-host-updates/agent-cli-update-check-scope'
 import { PrioritySemaphore } from '../../../../../shared/concurrency/priority-semaphore'
-import {
-  agentCliPolicy,
-  type AgentCliUpdateMode as Mode
-} from '../../../../../shared/updater/agent-cli-update-mode'
+import { agentCliPolicy } from '../../../../../shared/updater/agent-cli-update-mode'
+import type { AgentCliUpdateMode as Mode } from '#shared/updater/automatic-update-mode'
 import type { AppState } from '@/store/types'
 import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
 

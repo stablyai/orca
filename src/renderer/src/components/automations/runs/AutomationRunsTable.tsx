@@ -194,7 +194,7 @@ export function AutomationRunsTable({
                     data-automation-run-key={automationRunFocusKey(entry.row.key, entry.run.id)}
                     className={cn(
                       AUTOMATION_RUNS_DASHBOARD_GRID_CLASS,
-                      'items-center rail-page-row-gutter py-2.5 text-left text-sm transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50'
+                      'items-center rail-page-row-gutter py-2.5 text-left text-sm transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-inset focus-visible:ring-ring/50'
                     )}
                     onClick={() => onOpenRun(entry)}
                   >

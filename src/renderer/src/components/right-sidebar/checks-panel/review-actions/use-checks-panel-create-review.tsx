@@ -170,6 +170,10 @@ export function useChecksPanelCreateReview(
         if (prImageUploadPendingRef.current) {
           return
         }
+        const startedInForeground = createdReviewIsForeground(
+          activeWorktreeId,
+          visibleTargetIdRef.current === activeWorktreeId
+        )
         const result = stacked
           ? await createStackedHostedReview(repo.path, createInput)
           : await createHostedReview(repo.path, createInput)
@@ -183,6 +187,7 @@ export function useChecksPanelCreateReview(
           )
           if (
             prCreationDefaults.openAfterCreate &&
+            startedInForeground &&
             foreground &&
             createdReviewIsForeground(
               activeWorktreeId,

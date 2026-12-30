@@ -152,7 +152,7 @@ function rememberTerminalOnward(
 
 export type TerminalSwitchOnward = Pick<
   ActiveTerminalOnward,
-  'originalId' | 'originalCut' | 'signedOutAt' | 'cause' | 'resetsAt'
+  'originalId' | 'originalCut' | 'signedOutAt' | 'cause' | 'resetsAt' | 'noSubscription'
 >
 
 export function withTerminalOnwardCut(
@@ -164,7 +164,7 @@ export function withTerminalOnwardCut(
   if (!onward || !onwardAccountId) {
     return base
   }
-  const { signedOutAt, cause, resetsAt } = onward
+  const { signedOutAt, cause, resetsAt, noSubscription } = onward
   return {
     ...base,
     id: onward.originalId,
@@ -174,7 +174,8 @@ export function withTerminalOnwardCut(
       accountId: onwardAccountId,
       signedOutAt,
       ...(cause ? { cause } : {}),
-      ...(resetsAt !== undefined ? { resetsAt } : {})
+      ...(resetsAt !== undefined ? { resetsAt } : {}),
+      ...(noSubscription ? { noSubscription } : {})
     }
   }
 }

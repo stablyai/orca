@@ -178,7 +178,6 @@
       "missingCode": "缺少配对码"
     },
     "pairConfirm": {
-      "backToHome": "返回首页",
       "pairThisComputer": "要与这台电脑配对吗？",
       "onlyYourOwn": "只与你信任的电脑配对",
       "pairNamedServer": "要与 {{server}} 配对吗？",
@@ -516,7 +515,7 @@
       "continuedOutsideRewound": "已在此聊天之外继续。上方较早的回复已不在此对话的历史记录中",
       "continuedInNewHome": "已在新的主聊天中继续",
       "antigravityOutdated": "您的 Antigravity CLI 版本低于 1.5.15。当此对话进入空闲状态时，后台子智能体可能会被停止；已完成的后台命令可能要在您发送下一条消息后才会显示。请运行 \"agy update\"，然后开始新的对话。",
-      "dshSandboxKept": "此聊天保存时开启了 DeepSeek Harness 沙盒，因此命令和文件更改会从沙盒中开始。在“完全访问”模式下，Orca 会自动批准在沙盒外运行的请求。如需不使用沙盒工作，请开始新聊天",
+      "dshSandboxKept": "此聊天保存时开启了 DeepSeek Harness 沙盒，因此命令和文件更改会从沙盒中开始。在“完全访问”模式下，在沙盒外运行的请求会自动获得批准。如需不使用沙盒工作，请开始新聊天",
       "antigravityUpdated": "Antigravity CLI 已更新。开始新对话即可使用新版本。",
       "historyItemTooLarge": "聊天的这一部分过大，无法显示",
       "historyRepaired": "此聊天的部分历史记录无法加载"
@@ -672,23 +671,23 @@
     },
     "orcaStop": {
       "canContinue": "你可以在此对话中继续",
-      "crash": "此回复进行期间，{{machine}} 上的 Orca 意外停止",
-      "quit": "此回复进行期间，{{machine}} 上的 Orca 已关闭",
+      "crash": "此回复进行期间，{{machine}} 上的应用已重新启动",
+      "quit": "此回复进行期间，{{machine}} 上的应用已关闭",
       "reboot": "{{machine}} 在此回复进行期间重新启动了。",
       "rebootUnnamed": "远程服务器在此回复进行期间重新启动了。",
-      "remote": "此回复进行期间，{{machine}} 上的 Orca 已停止",
+      "remote": "此回复进行期间，{{machine}} 上的应用已停止",
       "unnamedServer": "远程服务器",
-      "update": "此回复进行期间，{{machine}} 上的 Orca 为更新而重新启动"
+      "update": "此回复进行期间，{{machine}} 上的应用为更新而重新启动"
     },
     "interruptedContinue": {
       "failed": "无法继续此聊天。请重试，或发送一条消息",
       "explanation": "继续后，智能体会先检查其上一步是否已完成"
     },
     "restartNote": {
-      "continued": "重启后 Orca 已让智能体继续",
-      "refused": "重启后 Orca 无法继续此聊天，请发送一条消息来继续",
-      "unconfirmed": "重启后 Orca 已让此智能体继续，但无法确认它是否已继续，请先查看它的最新回复，再发送下一条消息",
-      "notConnected": "重启后 Orca 无法重新连接此聊天，因此没有让智能体继续"
+      "continued": "重启后已让智能体继续",
+      "refused": "重启后无法继续此聊天，请发送一条消息来继续",
+      "unconfirmed": "重启后已让此智能体继续，但无法确认它是否已继续，请先查看它的最新回复，再发送下一条消息",
+      "notConnected": "重启后无法重新连接此聊天，因此没有让智能体继续"
     },
     "sendError": {
       "dismiss": "关闭",
@@ -2990,7 +2989,6 @@
       "inFiles": "在文件中",
       "loadFailed": "无法加载文件",
       "title": "文件",
-      "truncatedList": "{{worktreeLabel}} - 仅显示前 5000 项",
       "newEntry": "新建",
       "add": "添加"
     },
@@ -3460,6 +3458,10 @@
       "failedPolicy": "你的更新策略不允许此更新。",
       "failedVersionMismatch": "下载的更新在安装前发生了变化。请重新检查后再重试。",
       "failedRuntimeChanged": "Orca 自上次检查以来已重启。请重新检查后再重试。",
+      "requiresVersion": "需要 {{product}} {{version}}+",
+      "switchTo": "切换到 {{target}}",
+      "channelLag": "需要 {{product}} {{version}}+（通道 v{{latest}}）",
+      "runItOn": "在 {{host}} 上运行",
       "updateInstructions": "更新说明：",
       "failure": {
         "restartToInstallFailedMac": "无法重启以安装更新。请退出并重新打开 Orca，然后再试一次。",
@@ -3676,7 +3678,15 @@
   "newWorkspace": {
     "sent": {
       "ready": "已就绪",
-      "unconfirmed": "无法确认工作区是否已创建"
+      "unconfirmed": "无法确认工作区是否已创建",
+      "title": "新建的工作区",
+      "creatingSeveral_one": "正在创建 {{count}} 个工作区…",
+      "creatingSeveral_other": "正在创建 {{count}} 个工作区…",
+      "someReady": "{{total}} 个工作区中有 {{ready}} 个已就绪",
+      "allReady_one": "{{count}} 个工作区已就绪",
+      "allReady_other": "{{count}} 个工作区已就绪",
+      "needAttention_one": "{{count}} 个工作区需要处理",
+      "needAttention_other": "{{count}} 个工作区需要处理"
     },
     "loadingDrawer": {
       "downloadProgress": "正在下载… {{progress}}",
@@ -3700,7 +3710,8 @@
       "chooseSetupScript": "请选择是否运行初始化脚本。",
       "projectUnavailableOnHost": "此条目的项目在该主机上不可用。",
       "searchFailed": "搜索失败",
-      "selectedAgentDisabled": "所选智能体已停用。请先选择一个已启用的智能体再创建。"
+      "selectedAgentDisabled": "所选智能体已停用。请先选择一个已启用的智能体再创建。",
+      "jiraLinkFailed": "无法加载此 Jira 链接。请清空输入框，然后重新粘贴。"
     },
     "projectTargets": {
       "hostsConfigured": "已配置 {{count}} 台主机"
@@ -4114,7 +4125,10 @@
       "noConflicts": "没有冲突"
     },
     "checkStatus": {
-      "cancelled": "已取消"
+      "cancelled": "已取消",
+      "actionRequired": "需要操作",
+      "checksNeedAction_other": "{{count}} 项检查需要处理",
+      "checksNeedAction_one": "{{count}} 项检查需要处理"
     },
     "prSidebarCreateEmptyState": {
       "branchNotLinked": "{{branch}} 未关联到开放的 PR",
@@ -4322,7 +4336,7 @@
     },
     "failure": {
       "accountSwitchInProgress": "正在此主机上更改 {{agent}} 的设置。请在完成后重试",
-      "agentCommandNotRunnable": "{{agent}} 在设置 → 智能体中的命令必须是 Orca 能找到的程序路径或名称，且不能包含参数或变量。请修改或重置",
+      "agentCommandNotRunnable": "设置 → 智能体中{{agent}}的“命令”必须以 Orca 能找到的程序开头。不支持变量、管道或其他 shell 语法；请在“环境”设置中配置变量。请修改或重置命令",
       "agentCommandFailed": "设置 → 智能体中{{agent}}的“命令”未能启动 {{agent}}：{{detail}}。请修改或重置命令",
       "antigravityAccountTypeUnsupported": "Antigravity 不支持所选的账户类型。请更新 Antigravity，或在设置中更改账户类型。",
       "antigravityCloudProjectMissing": "Google Agent Platform 需要一个 Google Cloud 项目。请运行 `gcloud config set project <id>`，或在设置中输入项目。",
@@ -4405,7 +4419,7 @@
       "hostFault": "Orca 遇到问题，因此此操作未完成",
       "hostFaultTryAgain": "Orca 遇到问题，因此此操作未完成。请重试",
       "hostDiskFull": "运行此聊天的电脑磁盘已满，{{agent}} 已停止",
-      "hostRestarted": "此消息发送前 Orca 已重新启动",
+      "hostRestarted": "此消息发送前应用已重新启动",
       "hostStopped": "{{agent}} 始终未完成启动，因此 Orca 已将其停止",
       "interactiveAgentNotSignedIn": "请在运行此聊天的电脑上启动 `{{loginCommand}}` 并使用 `{{slashCommand}}` 登录 {{agent}}",
       "launchFolderMissing": "此聊天运行所在的文件夹已不存在。请恢复该文件夹以继续此聊天",
@@ -4471,6 +4485,8 @@
       "pluginInputRequired": "{{agent}} 已停止，因为“{{plugin}}”插件正在终端窗格中等待输入。请为聊天会话禁用该插件，或在 {{agent}} 终端中运行任务",
       "providerUnavailable": "{{agent}} 因服务繁忙而无法回复。请选择其他模型，或稍等片刻后重新发送",
       "providerSafetyStopped": "{{agent}} 在安全检查后停止了此次回复。请检查你的请求后重新发送",
+      "providerSafetyStoppedInChat": "{{agent}} 在安全检查后停止了此次回复。请换个方式描述你的消息。如果此问题持续出现，请发送 /clear 重新开始。",
+      "providerSafetyStoppedInGroup": "{{agent}} 在安全检查后停止了此次回复。请换个方式描述你的消息。如果此问题持续出现，请开始新话题。",
       "providerResponseFailed": "{{agent}} 未能完成此回复。打开详情了解更多信息",
       "providerResponseFailedQuoted": "{{agent}} 未能完成此回复：{{detail}}",
       "selectedModel": "所选模型",
@@ -4479,6 +4495,19 @@
       "agentSwitchNoAccount": "此处尚未登录 {{targetAgent}}，无法切换。请登录 {{targetAgent}} 后重新发送这条消息。此聊天仍使用 {{agent}}。",
       "agentSwitchDropsApprovals": "{{targetAgent}} 无法在执行前请求批准，因此在 {{agent}} 请求批准期间，此聊天将继续使用当前智能体。",
       "agentSwitchFailed": "无法切换智能体，此聊天将继续使用 {{agent}}。",
+      "startProgramMissing": "在运行此聊天的计算机上找不到所需的程序。",
+      "startProgramMissingStep": "请检查 {{agent}} 能否在该计算机的终端中启动，然后重新发送你的消息。",
+      "startNotAllowed": "在运行此聊天的计算机上，Orca 没有权限运行某个程序或使用某个文件夹。",
+      "startNotAllowedStep": "请检查该计算机上的权限，然后重新发送你的消息。",
+      "startStorageFull": "在运行此聊天的计算机上，Orca 没有剩余的存储空间。",
+      "startStorageFullStep": "请释放一些空间，然后重新发送你的消息。",
+      "startFolderNotPrivate": "Orca 数据文件夹中的 {{folder}} 文件夹不是私有的。",
+      "startFolderNotPrivateStep": "请设置为仅运行 Orca 的用户拥有并可打开，然后重新发送你的消息。",
+      "startNoAnswer": "运行此聊天的计算机响应时间过长。",
+      "startNoAnswerStep": "请检查它是否负载过重，然后重新发送你的消息。",
+      "startNoAnswerHint": "如果是 Linux，可能是其用户服务 (systemd) 没有响应。",
+      "startServiceRestarted": "此聊天启动时，Orca 的后台服务重启了。",
+      "startServerLog": "更多信息请查看该计算机上 Orca 数据文件夹中的服务器日志 logs/orcad.trace.ndjson。",
       "mcpServerFailed": "无法连接到 {{server}} MCP 服务器。请重新连接或将其移除。",
       "codexSystemHomeMissing": "启动此聊天时，找不到 Codex 的系统默认文件夹。请在运行此聊天的电脑上打开终端，确保 HOME 与此聊天一致，并使用同一个受支持的 Codex 安装运行 `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server`。等 Codex 创建 ~/.codex 后，停止该命令并重试聊天。",
       "conversationOpenElsewhere": "另一个 Codex 窗口、终端或聊天正在打开此对话。请先在那里关闭后再重试。",
@@ -4509,7 +4538,6 @@
       "requestFailed": "请求失败：{{method}}"
     },
     "header": {
-      "backToWorktrees": "返回工作树",
       "backToChat": "返回对话",
       "moreActions": "更多会话操作",
       "reconnectToDesktop": "重新连接到桌面",
@@ -5827,7 +5855,7 @@
       "pushMayNeedSync": "推送本地提交；git 可能要求先同步",
       "pushToLinkedReview": "将更新推送到已关联的评审分支",
       "rebaseChooseRemoteBase": "选择要从中变基的远程基准分支",
-      "rebaseDirtyHint": "尝试变基；git 可能要求先提交或暂存本地更改",
+      "rebaseDirtyHint": "尝试变基；git 可能要求先提交或储藏（stash）本地更改",
       "rebaseFromBase": "从基准分支变基",
       "rebaseFromNamedBase": "从 {{baseRef}} 变基",
       "rebaseWithLatestFrom": "使用 {{baseRef}} 的最新提交变基当前分支",
@@ -6063,9 +6091,6 @@
       "commentPlaceholder": "添加评论",
       "comments_one": "{{count}} 条评论",
       "comments_other": "{{count}} 条评论",
-      "reopenThread": "重新打开话题",
-      "reply": "回复",
-      "resolveThread": "解决话题",
       "resolvedCommentBy": "{{author}} 的评论（已解决）",
       "resolvedThreadBy": "{{author}} 的话题（已解决）",
       "sendComment": "发送评论",
@@ -6145,34 +6170,14 @@
       "mergePullRequest": "合并 PR",
       "addCommentFailed": "添加评论失败",
       "addLinearCommentFailed": "添加 Linear 评论失败",
-      "addReviewCommentFailed": "添加审查评论失败",
       "copyLinkFailed": "复制链接失败",
       "copyTextFailed": "复制文本失败",
-      "createLinearSubIssueFailed": "创建 Linear 子议题失败",
-      "createSubIssueFailed": "创建子议题失败",
       "githubMergeConflicts": "GitHub 报告存在合并冲突。请在 GitHub 中打开并继续。",
       "linearSubIssueNotFound": "未找到子议题",
-      "loadAssigneesFailed": "加载负责人失败",
-      "loadFileContentsFailed": "加载文件内容失败",
-      "loadFileContentsUnavailable": "无法加载此拉取请求的文件内容。",
-      "loadLabelsFailed": "加载标签失败",
       "loadLinearSubIssueFailed": "加载 Linear 子议题失败",
       "mergeFailed": "合并失败",
-      "missingPrHeadSha": "缺少 PR head SHA，无法发表评论。",
-      "refreshChecksFailed": "刷新检查失败",
-      "reopenThreadFailed": "重新打开讨论失败",
-      "replyFailed": "回复失败",
-      "requestReviewersFailed": "请求审查者失败",
-      "rerunChecksFailed": "重新运行检查失败",
-      "resolveThreadFailed": "解决讨论失败",
-      "syncViewedStateFailed": "无法与 GitHub 同步已查看状态。",
-      "syncViewedStateUnavailable": "无法同步此拉取请求的已查看状态。",
-      "updateGitHubIssueFailed": "更新 GitHub 议题失败",
-      "updateGitHubPullRequestFailed": "更新 GitHub 拉取请求失败",
       "updateGitLabItemFailed": "更新 GitLab 条目失败",
       "updateLinearIssueFailed": "更新 Linear 议题失败",
-      "updateReviewThreadFailed": "更新审查讨论失败",
-      "updateViewedStateFailed": "更新已查看状态失败",
       "openWorkspace": "打开工作区"
     },
     "itemDetailContent": {
@@ -6192,39 +6197,10 @@
       "subIssues": "子议题"
     },
     "itemFieldEditors": {
-      "addLabels": "添加标签，以英文逗号分隔",
-      "addUsernames": "添加用户名，以英文逗号分隔",
-      "assignees": "负责人",
-      "labels": "标签",
-      "loadingAssignees": "正在加载负责人…",
-      "loadingLabels": "正在加载标签…",
-      "noAssignableUsers": "未找到此仓库中可指派的用户",
-      "noLabels": "此仓库没有标签",
-      "none": "无",
-      "removeLabels": "移除标签，以英文逗号分隔",
-      "removeUsernames": "移除用户名，以英文逗号分隔",
-      "saveTitle": "保存标题",
-      "title": "标题",
-      "updateAssignees": "更新负责人",
-      "updateLabels": "更新标签"
+      "none": "无"
     },
     "itemReviewSections": {
-      "binaryFile": "二进制文件",
-      "changedFilesTitle": "已更改文件",
-      "descriptionPlaceholder": "描述",
-      "fileContentsUnavailable": "文件内容不可用",
-      "hideFile": "隐藏",
-      "loadingReviewers": "正在加载评审人…",
-      "markUnviewed": "标记未查看",
-      "markViewed": "标记已查看",
-      "noDescription": "没有描述",
-      "noReviewerSuggestions": "未找到推荐的评审人",
-      "noReviewersRequested": "未请求评审人",
-      "requestReview": "请求评审",
-      "reviewersPlaceholder": "邀请评审人",
-      "reviewersTitle": "评审人",
-      "saveDescription": "保存描述",
-      "viewFile": "查看"
+      "noDescription": "没有描述"
     },
     "legacySurface": {
       "loadIssuesFailed": "无法从 {{source}} 加载议题",
@@ -6337,7 +6313,6 @@
     "runtimeHydration": {
       "loadFailed": "无法加载任务设置"
     },
-    "rerunUnsuccessful": "重试检查",
     "searchControl": {
       "viewPlaceholder": "搜索此视图",
       "pullRequestsPlaceholder": "搜索拉取请求",
@@ -6391,40 +6366,26 @@
       "viewNumber": "视图 #{{number}}",
       "viewOrder": "视图顺序"
     },
-    "prFileDiff": {
-      "commentOnLine": "在第 {{line}} 行添加评论",
-      "commentPlaceholder": "添加评审评论",
-      "noTextChanges": "未发现文本更改",
-      "showingDiffLines": "显示前 {{limit}} 行差异，共 {{total}} 行"
-    },
+    "prFileDiff": {},
     "projectComments": {
       "comments_one": "{{count}} 条评论",
       "comments_other": "{{count}} 条评论",
       "discussion": "讨论",
-      "editComment": "编辑评论",
       "noComments": "暂无评论",
-      "reopenThread": "重新打开话题",
-      "reply": "回复",
-      "resolveThread": "解决话题",
       "resolvedCommentBy": "{{author}} 的评论（已解决）",
       "resolvedThreadBy": "{{author}} 发起的话题（已解决）",
       "show": "显示"
     },
     "projectDetailDrawer": {
       "addRepositoryFromDesktop": "{{repository}} 尚未添加到 Orca。请在桌面应用中添加此仓库，然后刷新移动端的“任务”",
-      "clearType": "清除类型",
       "closeItem": "关闭事项",
       "copyGitHubLink": "复制 GitHub 链接",
       "copyRepository": "复制仓库名",
       "createWorkspace": "创建工作区",
       "draftIssue": "草稿议题",
       "issue": "议题",
-      "issueType": "议题类型",
-      "loadingIssueTypes": "正在加载议题类型…",
       "mergePullRequest": "合并 PR",
       "mergeRepositoryRequirement": "合并前需在 Orca 中添加此仓库",
-      "noIssueTypes": "此仓库未配置议题类型",
-      "noType": "无类型",
       "openInGitHub": "在 GitHub 中打开",
       "projectItem": "项目事项",
       "projectSubtitle": "GitHub 项目 · {{repository}}{{itemNumber}}",
@@ -6438,51 +6399,13 @@
       "cloneTo": "克隆到 {{host}}",
       "chooseItsFolder": "选择其文件夹…"
     },
-    "projectFieldEditors": {
-      "clearField": "清空字段",
-      "completedIteration": "已完成 · {{startDate}} · {{duration}} 天",
-      "datePlaceholder": "YYYY-MM-DD",
-      "invalidDate": "请按 YYYY-MM-DD 格式输入日期",
-      "invalidNumber": "请输入有效数字",
-      "noIterations": "暂无可用迭代",
-      "numberPlaceholder": "数字",
-      "projectFields": "项目字段",
-      "saveField": "保存字段",
-      "textPlaceholder": "文本",
-      "upcomingIteration": "当前及即将开始 · {{startDate}} · {{duration}} 天"
-    },
+    "projectFieldEditors": {},
     "projectMetadataEditors": {
-      "assignees": "负责人",
       "description": "描述",
-      "labels": "标签",
-      "loadingAssignees": "正在加载负责人…",
-      "loadingLabels": "正在加载标签…",
-      "noAssignableUsers": "未找到此仓库中可设为负责人的用户",
       "noDescription": "没有描述",
-      "noLabels": "此仓库中没有标签",
-      "none": "无",
-      "saveDescription": "保存描述",
-      "saveTitle": "保存标题",
       "title": "标题"
     },
-    "projectReviewPanels": {
-      "binaryFile": "二进制文件",
-      "changedFiles": "已更改文件",
-      "checks": "检查项",
-      "fileUnavailable": "文件内容不可用",
-      "hideFile": "隐藏",
-      "loadingReviewers": "正在加载评审人…",
-      "markUnviewed": "标记未查看",
-      "markViewed": "标记已查看",
-      "noChecks": "未找到检查项",
-      "noReviewers": "未请求评审人",
-      "noSuggestions": "未找到推荐的评审人",
-      "requestReview": "请求评审",
-      "requestReviewers": "邀请评审人",
-      "rerunAll": "全部重新运行",
-      "reviewers": "评审人",
-      "viewFile": "查看"
-    },
+    "projectReviewPanels": {},
     "providerPickers": {
       "allRepositories": "所有仓库",
       "upstreamSource": "上游 · {{slug}}",
@@ -6544,7 +6467,9 @@
       "create": "创建",
       "fileInRow": "提交到",
       "connectLinear": "连接 Linear",
-      "source": "创建于"
+      "source": "创建于",
+      "linearTeamsFailed": "无法加载 Linear 团队。",
+      "linearTeamsEmpty": "未找到 Linear 团队。请在电脑上检查 Linear 连接。"
     },
     "workspaceAgentSelection": {
       "blankTerminal": "空白终端"
@@ -6658,28 +6583,21 @@
       "loadLinearContextFailed": "加载 Linear 上下文失败",
       "loadMoreGitHubTasksFailed": "加载更多 GitHub 任务失败",
       "loadTasksFailed": "加载任务失败",
-      "updateIssueSourceFailed": "更新议题源失败"
+      "updateIssueSourceFailed": "更新议题源失败",
+      "selectLinearTeam": "请先选择一个 Linear 团队。"
     },
     "projectBoard": {
       "addProjectFailed": "添加项目失败。",
       "addRepoBeforeCreateWorkspace": "创建工作区前，请先将该项目条目的仓库添加到 Orca。",
-      "commentNotDeletableOnMobile": "无法在移动端删除此项目评论。",
-      "commentNotEditableOnMobile": "无法在移动端编辑此项目评论。",
-      "deleteCommentFailed": "删除评论失败",
-      "editCommentFailed": "编辑评论失败",
       "expectedProjectUrlOrOwnerNumber": "需要项目 URL 或 owner/number。",
-      "issueTypeNotEditableOnMobile": "无法在移动端编辑此项目议题类型。",
       "itemNotEditableOnMobile": "无法在移动端编辑此项目条目。",
-      "loadIssueTypesFailed": "加载议题类型失败",
       "loadProjectViewFailed": "加载项目视图失败",
       "mergePullRequestFailed": "合并拉取请求失败",
       "noSupportedViews": "此项目没有受支持的视图。",
       "selectProjectFailed": "选择项目失败",
       "updateGitHubItemFailed": "更新 GitHub 条目失败",
       "updateGitHubStatusFailed": "更新 GitHub 状态失败",
-      "updateIssueTypeFailed": "更新议题类型失败",
       "updateItemFailed": "更新条目失败",
-      "updateProjectFieldFailed": "更新项目字段失败",
       "updateStatusFailed": "更新状态失败"
     },
     "workspaceCreationErrors": {
@@ -6689,7 +6607,6 @@
     },
     "hostedReview": {
       "priorityUrgent": "紧急",
-      "noReviewers": "无审查者",
       "closePullRequestTitle": "关闭拉取请求",
       "closePrConfirm": "确定关闭 PR #{{number}}？",
       "closePrLabel": "关闭 PR",
@@ -6936,6 +6853,7 @@
       "agent": "智能体",
       "project": "项目",
       "unavailable": "不可用",
+      "updateNeeded": "需要更新",
       "workspace": "工作区",
       "edit": "编辑",
       "deleteAutomation": "删除自动化",
@@ -7019,7 +6937,6 @@
       "actionFailed": "无法在主机上完成此操作。请刷新后重试",
       "dispatched": "已调度",
       "skippedPrecheck": "已跳过 · 预检查",
-      "skippedMissedSchedule": "已跳过 · 错过计划",
       "skippedHostUnavailable": "已跳过 · 主机不可用",
       "skippedSignInNeeded": "已跳过 · 需要登录",
       "unknownResult": "未知结果",
@@ -7133,6 +7050,7 @@
       "botFolderMissing": "机器人的文件夹已不可用",
       "botPaused": "{{bot}} 已暂停，因此 Orca 跳过了这次运行",
       "earlierRunQueued": "之前的计划运行仍在等待启动，因此 Orca 跳过了这次运行。",
+      "mailSenderNotConfirmed": "有新邮件符合此规则，但 Orca 无法根据 Gmail 的检查结果确认发件人，因此已跳过。",
       "sessionBusy": "会话繁忙",
       "precheckDidNotExit": "预检未在 {{seconds}} 秒内退出。",
       "newWorkspaceDidNotStart": "新工作区及其智能体未在 {{seconds}} 秒内启动。",
@@ -7185,6 +7103,7 @@
       "resultsToLinear": "Linear 议题",
       "resultsToNone": "不发送",
       "channelPlaceholder": "#频道名或 Slack 链接",
+      "anyChannelPlaceholder": "频道或群组的名称",
       "channelLabel": "频道",
       "linearIssuePlaceholder": "议题编号（例如 ENG-123）或 Linear 链接",
       "linearIssueLabel": "Linear 议题",
@@ -8691,9 +8610,6 @@
       "reachGoogleUnknown": "你的 Google 账户，在你登录时授权的范围内",
       "trust": "只添加你放心把键盘交给对方的人",
       "adviceHeading": "分享之前",
-      "fixOnlyMe": "让 {{name}} 仅供你自己使用",
-      "fixOnlyMeDetail": "移除你在此处添加的人",
-      "fixOnlyMeAction": "仅保留我",
       "fixGoogle": "为 {{name}} 关闭 Google",
       "fixGoogleDetail": "对所有人（包括你）生效，从它的下一次 Google 请求开始",
       "fixGoogleAction": "关闭",
@@ -8702,10 +8618,7 @@
       "fixAskDetail": "{{name}} 会在更多操作前先征求批准。提问的人仍可批准。已打开的对话保留原有权限",
       "fixAskDetailCodex": "之后 Codex 将以只读方式工作，直到请求获得批准。提问的人仍可批准。已打开的对话保留原有权限",
       "fixAskAction": "切换",
-      "fixOnlyMeConfirm": "要让 {{name}} 仅供你自己使用吗？",
-      "fixOnlyMeConfirmDetail": "{{people}} 将无法再向 {{name}} 提问。再次授予他们访问权限时会先征求你的确认",
       "fixAskConfirm": "要让新对话以“请求批准”模式开始吗？",
-      "fixOnlyMeFailed": "无法移除 {{names}}。请重试",
       "fixAskDone": "新对话将以“请求批准”模式开始",
       "undo": "撤销",
       "separateBot": "为团队单独创建的 bot 拥有自己的权限、Google 开关和工具。它仍会以你的身份在 {{computer}} 上运行",
@@ -8721,6 +8634,7 @@
       "reachTeams": "以 {{name}} 的身份在 Microsoft Teams 中发帖",
       "reachTelegram": "以 {{name}} 的身份在 Telegram 中发送消息",
       "reachLark": "以 {{name}} 的身份在飞书 / Lark 中发送消息",
+      "reachChatApp": "以 {{name}} 的身份在此聊天应用中发送消息",
       "titleManyGroups": "允许 {{count}} 个群组访问 {{name}} 吗？",
       "titleManyRoles": "允许 {{count}} 个身份组访问 {{name}} 吗？",
       "titleMixed": "允许访问 {{name}} 吗？",
@@ -9277,7 +9191,6 @@
         "updatePermissions": "更新 Slack 权限…"
       },
       "mentionLinePlain": "在频道或私信中提及 @{{name}}",
-      "replies": "回复",
       "postAs": {
         "title": "发布身份",
         "changeOn": "在 {{host}} 上更改",
@@ -9287,7 +9200,8 @@
         "linePlain": "你从 Orca 回复 Slack 话题时，会以 {{name}} 的身份发布",
         "approve": "在 Slack 中批准",
         "waitingOn": "切换为 {{name}} 需要 {{installer}} 在 Slack 中批准",
-        "waiting": "切换为 {{name}} 需要在 Slack 中获得批准"
+        "waiting": "切换为 {{name}} 需要在 Slack 中获得批准",
+        "replyAs": "你的回复发布身份"
       },
       "token": {
         "open": "获取配置令牌",
@@ -9332,6 +9246,9 @@
         "check": "重新检查",
         "denied": "Slack 未允许此操作。只有你的 Slack 管理员才能更改。",
         "noAnswer": "你的 Slack 管理员尚未答复。"
+      },
+      "owner": {
+        "yours": "你的 Slack 账户未关联。请在电脑上关联。"
       }
     },
     "cloudSignIn": {
@@ -9513,7 +9430,7 @@
       "toolValuesUnmoved": "有个工具仍保存着它的值。请重新打开机器人的工具以迁移这些值",
       "googleAccountsChanged": "这个 bot 的 Google 账户在你打开后有变化，请重新检查并保存",
       "toolCodexCheckFailed": "Codex 无法检查或连接这些工具。请检查它的设置后重试",
-      "toolCodexNoThread": "Codex 没有启动用于检查工具的线程",
+      "toolCodexNoThread": "Codex 没有启动用于检查工具的对话",
       "toolSignInFolderFailed": "无法准备登录文件夹：{{detail}}",
       "toolClaudePrepareFailed": "无法在 Claude Code 中准备 {{name}}。请检查工具配置",
       "toolNameTaken": "这个机器人已经有名为 {{name}} 的工具",
@@ -9577,7 +9494,9 @@
       "composioKeyCantCreateSessions": "这个 Composio 密钥无法创建会话。它需要 {{permission}}",
       "composioKeyNeedsPermission": "这个 Composio 密钥缺少一项权限。它需要 {{permission}}",
       "composioKeyMissingPermission": "这个 Composio 密钥缺少 Orca 需要的一项权限",
-      "itemsReadOnly": "当前 Orca 的版本低于上次更改你的事项时所用的版本。请更新 Orca 后再编辑。"
+      "itemsReadOnly": "当前 Orca 的版本低于上次更改你的事项时所用的版本。请更新 Orca 后再编辑。",
+      "agentDisabledWithAlternatives": "为机器人选择的智能体“{{agent}}”已在此主机的智能体设置中关闭。此主机上可用的智能体：{{agents}}。",
+      "agentDisabledNoAlternatives": "为机器人选择的智能体“{{agent}}”已在此主机的智能体设置中关闭。此主机上目前没有可供机器人使用的智能体。"
     },
     "setup": {
       "for": "用于 {{name}}",
@@ -9755,7 +9674,8 @@
     },
     "settingsView": {
       "sharing": "分享",
-      "sharingOn": "已开启"
+      "sharingOn": "已开启",
+      "effort": "推理强度"
     },
     "settingsPage": {
       "off": "关闭",
@@ -9828,14 +9748,12 @@
       "retry": "重试",
       "searching": "正在搜索…",
       "cancel": "取消",
-      "selectedHeading": "已选择",
       "incomplete": "此处未列出所有人。可按名字搜索来查找",
       "searchIn": "在 {{workspace}} 中搜索人员",
       "peopleIn": "{{workspace}} 中的人员",
       "noOneNamed": "{{workspace}} 中没有名为“{{query}}”的人",
       "needsSlack": "请先将 {{name}} 添加到 Slack，才能从你的工作区中选择人员",
       "noMatchDetail": "可以添加 Slack 工作区 {{workspace}} 中的成员、访客以及来自其他组织的人员。其他人会收到一条私密提示，可借此向你申请访问权限",
-      "add": "添加",
       "allAdded": "他们已经可以提问",
       "noneYet": "暂时没有其他人可添加",
       "needsUpdate": "更新后即可添加来自 {{services}} 的人员"
@@ -10148,6 +10066,7 @@
       "kindGithub": "GitHub 话题",
       "kindAutomation": "自动化运行",
       "kindSide": "支线聊天",
+      "kindPlugin": "聊天应用",
       "personHome": "{{name}} 的 Home",
       "replyingState": "正在回复",
       "showMoreWorkers_one": "再显示 {{count}} 个工作者",
@@ -10240,6 +10159,11 @@
         "search": "搜索 Telegram 中的用户",
         "heading": "Telegram 中的用户",
         "noMatch": "未找到与“{{query}}”匹配的用户"
+      }
+    },
+    "pluginChat": {
+      "whoCanAsk": {
+        "notYet": "成员在 {{app}} 中给 {{name}} 发过消息后，即可在此添加。"
       }
     },
     "lark": {
@@ -10595,6 +10519,7 @@
     "antigravityMultipleSignInRequests": "Antigravity 发起了多个 Google 登录请求。",
     "orcaAccountOrgPolicyInvalid": "此设备的组织策略无效（{{error}}）。请联系你的 IT 管理员。",
     "orcaAccountOrgNotApproved": "此设备由你的组织管理。请使用属于已批准组织的账号登录。",
+    "folderInaccessible": "无法访问文件夹：{{path}}。请检查权限后重试",
     "claudeLoginAlreadyUsed": "你登录的是 {{login}}，但另一个 Claude 账户已在使用它。请使用 {{account}} 重新登录。",
     "claudeLoginMismatch": "你登录的是 {{login}}，而不是 {{account}}。请使用 {{account}} 重新登录，或将其添加为新账户。",
     "claudeAccountAlreadyAdded": "此 Claude 账户已添加。",
@@ -10840,7 +10765,8 @@
       "tryAgain": "重试",
       "companyRule": "无法打开 {{name}}",
       "companyRuleDetail": "你的公司不允许从手机打开它。",
-      "online": "在线"
+      "online": "在线",
+      "updateNeeded": "没看到电脑？\n请更新那台电脑的 Orca。"
     }
   },
   "github": {
@@ -10853,6 +10779,19 @@
       "resolved": "{{author}} 的评论已被标记为已解决",
       "spam": "{{author}} 的评论已被标记为垃圾内容",
       "hidden": "{{author}} 的已隐藏评论"
+    }
+  },
+  "runtime": {
+    "health": {
+      "connecting": "连接中",
+      "disconnected": "已断开",
+      "error": "需要处理",
+      "provisioning": "预配中",
+      "resumeFailed": "恢复失败",
+      "setupFailed": "配置失败",
+      "suspended": "已挂起",
+      "update": "需要更新",
+      "waking": "唤醒中"
     }
   }
 }

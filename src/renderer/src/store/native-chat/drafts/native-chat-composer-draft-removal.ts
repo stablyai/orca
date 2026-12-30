@@ -23,8 +23,11 @@ import type {
 } from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
 
 export function deleteNativeChatComposerDraftsWhere(
-  matches: (scope: string, draft: StoredNativeChatComposerDraft | undefined) => boolean
+  requested: (scope: string, draft: StoredNativeChatComposerDraft | undefined) => boolean
 ): void {
+  // A saved reply goes with the draft it belongs to.
+  const matches: typeof requested = (scope, draft) =>
+    requested(draftScopeOfReplyTarget(scope) ?? scope, draft)
   deleteLoadingNativeChatComposerDraftsWhere(matches)
   retireNativeChatComposerSubmissionsWhere(matches)
   // A reply belongs to its workspace through its own owner too, whether or not its draft names one.
@@ -52,6 +55,7 @@ export function deleteNativeChatComposerDraftsWhere(
 
 import { currentDraftScope } from '@/store/native-chat/drafts/native-chat-launch-draft-source'
 import {
+  draftScopeOfReplyTarget,
   STRUCTURED_AGENT_SESSION_DRAFT_SCOPE_PREFIX,
   pendingCreationId,
   nativeChatDraftScopeTabId

@@ -1,12 +1,22 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
-import { WSL_HOST_FAILURE_REASON_VALUES } from '#shared/remote-runtime/wsl-hosts/wsl-host-failure-reason'
+import {
+  WSL_HOST_FAILED_STEP_VALUES,
+  WSL_HOST_FAILURE_REASON_VALUES
+} from '#shared/remote-runtime/wsl-hosts/wsl-host-failure-reason'
 import {
   WSL_MOVE_MISSING_WORKSPACE_REASON_VALUES,
   WSL_MOVE_PAUSE_REASON_VALUES
 } from '../../wsl-move/wsl-move-pause-reason'
 import { WSL_MOVE_EXPORT_REASON_VALUES } from '../../wsl-move/wsl-move-export-reason'
-import { WSL_MOVE_MANIFEST_PART_VALUES } from '../../wsl-move/wsl-move-driver-types'
+import {
+  WSL_MOVE_CHANGED_PART_VALUES,
+  WSL_MOVE_MANIFEST_PART_VALUES
+} from '../../wsl-move/wsl-move-driver-types'
+import {
+  WSL_MOVE_PATH_CONFLICT_WITH_VALUES,
+  WSL_MOVE_UNVERIFIABLE_REASON_VALUES
+} from '../../wsl-move/wsl-move-unverifiable-reason'
 import { SSH_RUNTIME_DURATION_BUCKETS } from './telemetry-ssh-runtime-event-schemas'
 
 // Why enum-only: these rows size how WSL moves end. A distro, repo or path name, a migration
@@ -54,6 +64,22 @@ export const WSL_MOVE_LEFT_OUT_REASON_VALUES = [
 /** Each reason once, however many projects have it: one row says all of them. */
 const leftOutReasonsSchema = lazyZodSchema(() =>
   z.array(z.enum(WSL_MOVE_LEFT_OUT_REASON_VALUES)).min(1).max(4)
+)
+
+/** Each value once, as above. Why a terminal or chat couldn't be checked, by `terminals_blocked`. */
+export const wslMoveUnverifiableReasonsSchema = lazyZodSchema(() =>
+  z
+    .array(z.enum(WSL_MOVE_UNVERIFIABLE_REASON_VALUES))
+    .min(1)
+    .max(WSL_MOVE_UNVERIFIABLE_REASON_VALUES.length)
+)
+
+/** Whose project already has the folder on the host, where a project stayed for that. */
+export const wslMovePathConflictWithSchema = lazyZodSchema(() =>
+  z
+    .array(z.enum(WSL_MOVE_PATH_CONFLICT_WITH_VALUES))
+    .min(1)
+    .max(WSL_MOVE_PATH_CONFLICT_WITH_VALUES.length)
 )
 
 /** Why a move was put back to zero, or is waiting for its host. */
@@ -106,6 +132,13 @@ export const WSL_MOVE_BYTES_BUCKETS = [
 /** Chats a move paused though nothing proved their agent gone; absent for none. */
 export const WSL_MOVE_UNPROVEN_CHATS_BUCKETS = ['1', '2_5', 'gte_6'] as const
 
+/** The most Sleep tries one pause of the move needed; absent when nothing was paused. */
+export const WSL_MOVE_SLEEP_TRIES_BUCKETS = ['1', '2', '3', 'gte_4'] as const
+
+/** Terminals of the moved workspaces that ended only after their Sleep was given up, up to the
+ *  move's own end; absent for none. */
+export const WSL_MOVE_LATE_SLEEP_ENDS_BUCKETS = ['1', '2_5', 'gte_6'] as const
+
 /** Who started the move: the orchestrator on its own, or the user (dialog, prompt or Retry). */
 export const WSL_MOVE_INITIATOR_VALUES = ['auto', 'user'] as const
 /** A recorded move's initiator; `unknown` for no move, or one journaled before it was recorded. */
@@ -141,10 +174,16 @@ export const wslMoveSchema = lazyZodSchema(() =>
       // Only with a `host_unavailable` refusal, or the `host_failed` transition.
       host_failure: z.enum(WSL_HOST_FAILURE_REASON_VALUES).optional(),
       unproven_chats_bucket: z.enum(WSL_MOVE_UNPROVEN_CHATS_BUCKETS).optional(),
+      sleep_tries_bucket: z.enum(WSL_MOVE_SLEEP_TRIES_BUCKETS).optional(),
+      late_sleep_ends_bucket: z.enum(WSL_MOVE_LATE_SLEEP_ENDS_BUCKETS).optional(),
       // Only with a `manifest_too_large` refusal.
       manifest_largest_part: z.enum(WSL_MOVE_MANIFEST_PART_VALUES).optional(),
+      // Only with a `scope_changed` refusal after the pause.
+      changed_part: z.enum(WSL_MOVE_CHANGED_PART_VALUES).optional(),
       // Only with an `export_incomplete` refusal: which saved state, never its text.
       export_reason: z.enum(WSL_MOVE_EXPORT_REASON_VALUES).optional(),
+      unverifiable_reasons: wslMoveUnverifiableReasonsSchema.optional(),
+      path_conflict_with: wslMovePathConflictWithSchema.optional(),
       left_out_reasons: leftOutReasonsSchema.optional()
     })
     .strict()
@@ -230,10 +269,17 @@ export const wslMoveOrchestratorSchema = lazyZodSchema(() =>
       missing_workspace_reason: z.enum(WSL_MOVE_MISSING_WORKSPACE_REASON_VALUES).optional(),
       // Only with a `host_unavailable` refusal, or the `host_failed` transition.
       host_failure: z.enum(WSL_HOST_FAILURE_REASON_VALUES).optional(),
+      // Both only with the `host_failed` transition.
+      host_failed_step: z.enum(WSL_HOST_FAILED_STEP_VALUES).optional(),
+      host_failed_again: z.boolean().optional(),
       // Only with a `manifest_too_large` refusal.
       manifest_largest_part: z.enum(WSL_MOVE_MANIFEST_PART_VALUES).optional(),
+      // Only with a `scope_changed` refusal after the pause.
+      changed_part: z.enum(WSL_MOVE_CHANGED_PART_VALUES).optional(),
       // Only with an `export_incomplete` refusal: which saved state, never its text.
       export_reason: z.enum(WSL_MOVE_EXPORT_REASON_VALUES).optional(),
+      unverifiable_reasons: wslMoveUnverifiableReasonsSchema.optional(),
+      path_conflict_with: wslMovePathConflictWithSchema.optional(),
       left_out_reasons: leftOutReasonsSchema.optional(),
       park_reason: z.enum(WSL_MOVE_ORCHESTRATOR_PARK_REASON_VALUES),
       attempt_bucket: z.enum(WSL_MOVE_ORCHESTRATOR_ATTEMPT_BUCKETS),

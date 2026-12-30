@@ -39,6 +39,8 @@ export type WorkspaceLayoutStreamFrame =
       workspaces: WorkspaceLayoutSnapshotEntry[]
       /** A layout-owner host's stream epoch; its records frames carry the same one. */
       epoch?: string
+      /** Run of the paired server that sent it, as its layout.apply replies name it. */
+      sourceRuntimeId?: string
     } & Sequenced)
   | WorkspaceLayoutStreamEvent
   | { type: 'end' }
@@ -171,7 +173,8 @@ export function readWorkspaceLayoutStreamFrame(value: unknown): WorkspaceLayoutS
             type: 'snapshot',
             workspaces: value.workspaces,
             ...sequenced(value),
-            ...(isKey(value.epoch) ? { epoch: value.epoch } : {})
+            ...(isKey(value.epoch) ? { epoch: value.epoch } : {}),
+            ...(isKey(value.sourceRuntimeId) ? { sourceRuntimeId: value.sourceRuntimeId } : {})
           }
         : null
     case 'records':
