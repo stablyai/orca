@@ -70,24 +70,27 @@ export function resolveUnreportedExitCause(exitCode: number): TerminalExitCause 
     : { kind: 'exited', exitCode }
 }
 
-export function describeTerminalExitCause(cause: TerminalExitCause): string {
+export function describeTerminalExitCause(
+  cause: TerminalExitCause,
+  subject: 'Agent process' | 'Terminal process' = 'Agent process'
+): string {
   switch (cause.kind) {
     case 'operator_close':
       return 'Terminal closed by operator request'
     case 'signaled':
-      return `Agent process killed by signal ${cause.signal}`
+      return `${subject} killed by signal ${cause.signal}`
     case 'exited':
-      return `Agent process exited with code ${cause.exitCode}`
+      return `${subject} exited with code ${cause.exitCode}`
     case 'unknown':
       switch (cause.reason) {
         case 'stop_unverified':
-          return 'Agent process stop was requested but never confirmed'
+          return `${subject} stop was requested but never confirmed`
         case 'host_lost':
-          return 'Agent process lost; its terminal host or session is gone'
+          return `${subject} lost; its terminal host or session is gone`
         case 'host_status_unavailable':
-          return 'Agent process ended; this host cannot report why'
+          return `${subject} ended; this host cannot report why`
         case 'cause_unreported':
-          return 'Agent process ended; the reporting host did not say why'
+          return `${subject} ended; the reporting host did not say why`
       }
   }
 }

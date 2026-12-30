@@ -8,6 +8,7 @@ import {
   formatTerminalCreate,
   formatTerminalFocus,
   formatTerminalList,
+  formatTerminalMetadata,
   formatTerminalRead,
   formatTerminalRename,
   formatTerminalSetPaneTitle,
@@ -76,6 +77,12 @@ export const TERMINAL_HANDLERS: Record<string, CommandHandler> = {
       terminal: await getTerminalHandle(flags, cwd, client)
     })
     printResult(result, json, formatTerminalShow)
+  },
+  'terminal metadata': async ({ flags, client, json }) => {
+    const result = await client.call('terminal.metadata', {
+      terminal: getRequiredStringFlag(flags, 'terminal')
+    })
+    printResult(result, json, formatTerminalMetadata)
   },
   'terminal read': async ({ flags, client, cwd, json }) => {
     const cursorFlag = getPresentStringFlag(flags, 'cursor')
