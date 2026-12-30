@@ -5,7 +5,7 @@ import {
   parseFreshRuntimeRestartMarker,
   RUNTIME_RESTART_OVERDUE_MS,
   type RuntimeRestartMarker
-} from '../../../shared/remote-runtime/bootstrap/runtime-restart-marker'
+} from '#shared/remote-runtime/bootstrap/runtime-restart-marker'
 import { isProcessRunning } from './runtime-pid-liveness'
 
 const RUNTIME_RESTART_WAIT_BUDGET_MS = 30_000

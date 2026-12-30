@@ -1,13 +1,13 @@
 // What item mail tells the bot (Orca's voice, workflow only). The owner's and other chats' words are
 // fenced, so a comment can't pose as Orca's instructions; each mail names its event for `show --after`.
-import { fenceQuotedText, inlineUntrusted } from '../../../shared/quoted-text-fence'
-import { agentSessionAttachmentUploadIdOfPath } from '../../../shared/agent-session/agent-session-attachments'
+import { fenceQuotedText, inlineUntrusted } from '#shared/quoted-text-fence'
+import { agentSessionAttachmentUploadIdOfPath } from '#shared/agent-session/agent-session-attachments'
 import type { BotWorkChoiceTexts } from '#shared/bots/settings/bot-work-choice-texts'
-import { BOT_QUIET_MARKER } from '../../../shared/bot-quiet-result'
+import { BOT_QUIET_MARKER } from '#shared/bot-quiet-result'
 import {
   botItemEventAssignee,
   isSameBotItemActorAssignee
-} from '../../../shared/bots/items/bot-item-schema'
+} from '#shared/bots/items/bot-item-schema'
 import {
   botItemCommentImages,
   botItemCommentSkills,
@@ -15,11 +15,11 @@ import {
   type BotItemCommentImage,
   type BotItemCommentSkill,
   type BotItemStatus
-} from '../../../shared/bots/items/bot-items'
+} from '#shared/bots/items/bot-items'
 import {
   offsetSentImagePromptMarkers,
   remapSentImagePromptMarkers
-} from '../../../shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
+} from '#shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 import { statusOf } from './bot-items-rows'
 import type { BotItemEventRecord, BotItemRecord } from './bot-items-schema'
 import { BOT_ITEM_WAITING_CHECK_BACK_WHY } from './bot-item-waiting-check-back'
