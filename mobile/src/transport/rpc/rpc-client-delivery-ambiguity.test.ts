@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { recordSocketDeadlineAppState } from '../connection/socket-deadline-clock'
 import { connect } from './direct-rpc-connect'
 import { isRpcDeliveryUnknown } from './rpc-delivery-ambiguity'
 
@@ -66,7 +67,6 @@ class MockWebSocket {
 }
 
 const mockSockets: MockWebSocket[] = []
-const originalWebSocket = globalThis.WebSocket
 
 function readRequest(payload: string): { id: string; method: string } | null {
   const value: unknown = JSON.parse(payload.replace(/^encrypted:/, ''))
@@ -84,15 +84,19 @@ function hasSentRequest(socket: MockWebSocket, method: string): boolean {
   return socket.sent.some((payload) => readRequest(payload)?.method === method)
 }
 
+function authenticate(socket: MockWebSocket): void {
+  socket.open()
+  socket.receive(JSON.stringify({ type: 'e2ee_ready' }))
+  socket.receive('encrypted:{"type":"e2ee_authenticated"}')
+}
+
 function connectAuthenticated(endpoint = 'ws://desktop.invalid'): {
   client: ReturnType<typeof connect>
   socket: MockWebSocket
 } {
   const client = connect(endpoint, 'token', 'server-key')
   const socket = mockSockets[mockSockets.length - 1]!
-  socket.open()
-  socket.receive(JSON.stringify({ type: 'e2ee_ready' }))
-  socket.receive('encrypted:{"type":"e2ee_authenticated"}')
+  authenticate(socket)
   return { client, socket }
 }
 
@@ -101,13 +105,40 @@ describe('mobile rpc-client socket recovery', () => {
   beforeEach(() => {
     vi.useFakeTimers()
     mockSockets.length = 0
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: This socket fixture supplies the constructor, states, handlers, send and close consumed by the real client.
-    globalThis.WebSocket = MockWebSocket as unknown as typeof WebSocket
+    vi.stubGlobal('WebSocket', MockWebSocket)
   })
 
   afterEach(() => {
     vi.useRealTimers()
-    globalThis.WebSocket = originalWebSocket
+    vi.unstubAllGlobals()
+  })
+
+  it('restores dormant Tailnet retries when a resume dial fails in the background', () => {
+    const client = connect('ws://100.100.100.100:7777', 'token', 'server-key')
+    try {
+      for (let failure = 0; failure < 11; failure++) {
+        mockSockets.at(-1)!.drop()
+        vi.advanceTimersToNextTimer()
+      }
+      mockSockets.at(-1)!.drop()
+
+      recordSocketDeadlineAppState('background')
+      recordSocketDeadlineAppState('active')
+      client.notifyForeground('app-resume')
+
+      recordSocketDeadlineAppState('background')
+      mockSockets.at(-1)!.drop()
+      vi.advanceTimersByTime(10_000)
+      recordSocketDeadlineAppState('active')
+      client.notifyForeground('app-resume')
+
+      vi.advanceTimersByTime(5 * 60_000)
+      authenticate(mockSockets.at(-1)!)
+      expect(client.getState()).toBe('connected')
+    } finally {
+      client.close()
+      recordSocketDeadlineAppState('active')
+    }
   })
 
   it('marks in-flight requests as delivery-unknown when the socket drops', async () => {

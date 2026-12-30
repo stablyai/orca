@@ -148,6 +148,9 @@ describe('Teams on this computer', () => {
     }
     expect(said(new Set(['slack.teams']))).not.toContain('teams')
     expect(said(new Set(['teams']))).toContain(`"source":"teams","workspaceId":"${ACME}"`)
+    // The cloud then names the command that saves a picture. Said only once it listed Teams itself.
+    expect(said(new Set(['teams']))).toContain('"teams.read"')
+    expect(said(null)).not.toContain('"teams.read"')
     // Before the first answer, so a restart never tells the cloud that only the owner may ask.
     expect(said(null)).toContain(`"source":"teams","workspaceId":"${ACME}"`)
   })

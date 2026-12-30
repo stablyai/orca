@@ -8,7 +8,7 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { showsThreadListOnly } from '#shared/settings/unified-sidebar-view'
 import { offersUnifiedSidebar } from '#shared/settings/unified-sidebar-intro'
 
-/** `open` runs from Try it until its hint is answered or the launcher is left; `outro` is the card after an answer. */
+/** `open` runs from Try it until its hint is answered; `outro` is the card after an answer. */
 export const useLauncherIntro = create<{
   deferred: boolean
   saving: boolean
