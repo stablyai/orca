@@ -26,12 +26,17 @@ export async function removeAccountChatLogins(
     return
   }
   const { store } = host.deps
-  const stopped = (record: ReturnType<typeof store.getRecord>) =>
-    record?.provider === 'antigravity' &&
-    agentSessionLeaseIsReleased(record.lease) &&
-    !host.reads.agentRunning(record.sessionId)
+  const eligible = (record: ReturnType<typeof store.getRecord>) => {
+    const launched = record?.launchedAccount?.accountId
+    return (
+      record?.provider === 'antigravity' &&
+      (!launched || canonicalCooldownPayerId('antigravity', launched) === id) &&
+      agentSessionLeaseIsReleased(record.lease) &&
+      !host.reads.agentRunning(record.sessionId)
+    )
+  }
   for (const record of store.listRecords()) {
-    if (!stopped(record)) {
+    if (!eligible(record)) {
       continue
     }
     const { sessionId } = record
@@ -40,13 +45,11 @@ export async function removeAccountChatLogins(
       .serialize(sessionId, () =>
         withAntigravitySlotTurn(slot, async () => {
           const current = store.getRecord(sessionId)
-          if (!stopped(current)) {
+          if (!eligible(current)) {
             return
           }
           const launched = current?.launchedAccount?.accountId
-          if (!launched || canonicalCooldownPayerId('antigravity', launched) === id) {
-            await removeSlotCopies(root, slot, id, accounts, Boolean(launched))
-          }
+          await removeSlotCopies(root, slot, id, accounts, Boolean(launched))
         })
       )
       .catch(() => {
