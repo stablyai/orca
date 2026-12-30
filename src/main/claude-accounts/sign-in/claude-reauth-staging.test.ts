@@ -71,7 +71,8 @@ it('flags mismatches, isolates refused/failed re-auth, and merges mcpOAuth only 
   const service = new ClaudeAccountService(
     {
       getSettings: () => settings,
-      updateSettingsAndFlush: vi.fn(),
+      updateSettingsAndFlush: async (p, options) =>
+        (settings = { ...settings, ...p, ...options?.deriveUpdates?.(settings) }),
       updateSettings: (p) => (settings = { ...settings, ...p })
     },
     {

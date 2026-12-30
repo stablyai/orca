@@ -127,7 +127,10 @@ describe('Store', () => {
               syncForCurrentSelection: vi.fn(),
               publishAll: vi.fn(),
               prepareAccountFolder: vi.fn(),
-              removeAccountFolder: removeLogin
+              removeAccountFolder: async () => {
+                await removeLogin()
+                return 'removed' as const
+              }
             }
           )
         : // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only removal runs, with an isolated login file.
@@ -159,7 +162,7 @@ describe('Store', () => {
     }
   )
 
-  it('keeps the Codex login when saving fails and lets the user retry', async () => {
+  it('keeps the Codex row when saving fails and lets the user retry', async () => {
     const { selection, login, store } = await savedAccount('codex')
     vi.spyOn(
       ProfileStateSqliteAuthority.prototype,
@@ -168,7 +171,7 @@ describe('Store', () => {
       throw new Error('settings write failed')
     })
     await expect(selection.remove('a')).rejects.toThrow('settings write failed')
-    expect(existsSync(login)).toBe(true)
+    expect(store.getSettings().codexManagedAccounts.map(({ id }) => id)).toEqual(['a'])
     expect(store.getSettings()).toMatchObject({
       pausedAccounts: { codex: ['a'] },
       providerAccountOrder: { codex: ['a'] }
