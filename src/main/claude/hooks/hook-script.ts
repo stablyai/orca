@@ -113,8 +113,9 @@ export function getManagedScript(
     ...(source === 'claude'
       ? buildHookProcessCapture({
           reuseOnToolEvents: decides,
+          // npm and pnpm installs name the macOS binary claude.exe.
           agentExecutableGlob:
-            'claude|*/claude|claude-darwin-*|*/claude-darwin-*|*/claude/versions/[0-9]*'
+            'claude|*/claude|claude.exe|*/claude.exe|claude-darwin-*|*/claude-darwin-*|*/claude/versions/[0-9]*'
         })
       : []),
     // Surviving PTYs need fresh endpoint coordinates; suppress errors and survive outer set -e.

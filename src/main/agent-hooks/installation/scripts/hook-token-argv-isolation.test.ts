@@ -484,6 +484,8 @@ describe('agent hook token auth and argv isolation', () => {
         mkdirSync(versionedDir, { recursive: true })
         const versionedClaudeBin = join(versionedDir, '2.1.0')
         symlinkSync(process.execPath, versionedClaudeBin)
+        const npmClaudeBin = join(workDir, 'claude.exe')
+        symlinkSync(process.execPath, npmClaudeBin)
 
         const hookRunnerJs = join(workDir, 'hook-runner.cjs')
         writeFileSync(
@@ -531,10 +533,12 @@ process.exit(status ?? 1)`
         const wrapped = await reportThrough(process.execPath)
         expect(wrapped.reportedPid).toBe(wrapped.claudePid)
 
-        // An inner Claude started from its versioned path must not be reported as the outer one.
-        const nested = await reportThrough(versionedClaudeBin)
-        expect(nested.reportedPid).toBe(nested.hookRunnerPid)
-        expect(received).toHaveLength(2)
+        // An inner Claude started by its real path must not be reported as the outer one.
+        for (const innerClaudeBin of [versionedClaudeBin, npmClaudeBin]) {
+          const nested = await reportThrough(innerClaudeBin)
+          expect(nested.reportedPid).toBe(nested.hookRunnerPid)
+        }
+        expect(received).toHaveLength(3)
       }
     )
 
