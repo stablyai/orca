@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Check design lint wall and CPU time on a second macOS runner
+run-name: Verify pinned and missing Bun in the CI ratchet runner and profile unused exports
 on:
   workflow_dispatch:
 
@@ -9,16 +9,22 @@ permissions:
 jobs:
   compare:
     if: github.ref == 'refs/heads/nwparker/devex-ci-remeasure'
-    name: Changed code on ${{ matrix.os }} starting with ${{ matrix.order }}
+    name: Unused exports on ${{ matrix.os }} starting with ${{ matrix.order }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       max-parallel: 2
       matrix:
         include:
+          - os: ubuntu-24.04-arm
+            order: parent
+          - os: ubuntu-24.04
+            order: head
           - os: macos-15
             order: parent
-    timeout-minutes: 27
+          - os: windows-2022
+            order: head
+    timeout-minutes: 22
     env:
       PAIR: ${{ matrix.order }}
       ORCA_BACKGROUND_LAUNCH: '1'
@@ -33,39 +39,61 @@ jobs:
         with:
           persist-credentials: false
 
-          ref: 59faa7d1b12fb44fcf6badce77df0170e10b901b
+          ref: 70e9d9fbc5ee9367e6b6d9001a7282ebfcee7622
           fetch-depth: 2
       - uses: ./.github/actions/install-node-dependencies
         with:
           cache-pnpm-store: 'false'
           native-runtime: node
           node-version: '24'
-      - name: Check diagnostics and measure the quality gate after three kinds of edit
+      - name: Check all findings, failure behavior and time the full CI parser
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = 59faa7d1b12fb44fcf6badce77df0170e10b901b
-          test "$(git rev-parse HEAD~1)" = 8ad313939fa4ff16e89ef1e664eed9ed17127a4e
+          test "$(git rev-parse HEAD)" = 70e9d9fbc5ee9367e6b6d9001a7282ebfcee7622
+          test "$(git rev-parse HEAD~1)" = c85cbe221ed4820735494792a336bcdfd12c0274
           export RUNDIR="$RUNNER_TEMP/comparison"
           mkdir -p "$RUNDIR"
           cat > "$RUNDIR/paired.sh" <<'PROBE'
           set -eu
           export PYTHONUTF8=1
-          git show HEAD^:config/scripts/preflight/changed-checks/check-changed-code-quality.mjs >"$RUNDIR/before.mjs"
+          node config/scripts/workspace-package-build/build-workspace-packages.mjs
+          node "$RUNDIR/preflight.mjs"
+          env -u CI node "$RUNDIR/preflight.mjs"
+          git show HEAD^:config/scripts/static-analysis/ratchet-runner/run-ratchets.mjs >"$RUNDIR/before.mjs"
           py=python3
           if [[ "$RUNNER_OS" = Windows ]];then py=python;fi
-          node config/scripts/workspace-package-build/build-workspace-packages.mjs
-          node "$RUNDIR/paths.mjs"
-          "$py" -u "$RUNDIR/trial.py"
-          "$py" -u "$RUNDIR/measure.py"
+          "$py" -u "$RUNDIR/verify.py"
+          node "$RUNDIR/snapshot.mjs" "$py"
+          PROBE
+          cat > "$RUNDIR/preflight.mjs" <<'PROBE'
+          import path from'node:path'
+          import {pathToFileURL}from'node:url'
+          import assert from'node:assert/strict'
+          const root=process.cwd()
+          const {planForFiles,buildTasks}=await import(pathToFileURL(path.resolve('config/scripts/preflight/changed-checks/check-changed.mjs')))
+          const {BUN_PREFERRED_RATCHETS}=await import(pathToFileURL(path.resolve('config/scripts/static-analysis/ratchet-runner/run-ratchets.mjs')))
+          const file='check-unused-export-ratchet.mjs'
+          assert(!BUN_PREFERRED_RATCHETS.has(file))
+          for(const sample of ['src/shared/agent-session/lifecycle/agent-session-run-placement.test.ts','config/scripts/static-analysis/ratchet-runner/run-ratchets.mjs']){
+           const files=[sample],plan=planForFiles(root,files,()=>[])
+           for(const installed of [true,false]){
+            const bun=fallback=>installed?'pinned':fallback==='node'?process.execPath:'bun'
+            const tasks=buildTasks(root,plan,{files,mergeBase:'HEAD',maxWorkers:2,bun,treeEnv:{},transitive:false})
+            const selected=tasks.flatMap(t=>t.steps??[]).filter(s=>s.args.some(a=>a.endsWith(file)))
+            assert.equal(selected.length,1)
+            assert.equal(selected[0].program,process.execPath)
+           }
+          }
+          console.log('PREFLIGHT',Boolean(process.env.CI),'both changed-check plans keep Node with or without pinned Bun')
           PROBE
           cat > "$RUNDIR/selector.mjs" <<'PROBE'
           import fs from 'node:fs'
           import path from 'node:path'
           import {registerHooks}from 'node:module'
           import {pathToFileURL}from 'node:url'
-          const file='config/scripts/preflight/changed-checks/check-changed-code-quality.mjs'
-          const key=pathToFileURL(path.resolve(file)).href
+          const file='config/scripts/static-analysis/ratchet-runner/run-ratchets.mjs'
+          const key=pathToFileURL(path.resolve(process.argv[1])).href
           const parent=fs.readFileSync(path.join(import.meta.dirname,'before.mjs'),'utf8')
           let seen=false
           registerHooks({load(u,c,next){
@@ -75,149 +103,144 @@ jobs:
           }})
           process.on('exit',()=>{if(!seen)process.exitCode=8})
           PROBE
-          cat > "$RUNDIR/trace.mjs" <<'PROBE'
-          import child from 'node:child_process'
-          import {syncBuiltinESMExports}from'node:module'
-          import fs from 'node:fs'
-          const original=child.spawnSync
-          const scans=[]
-          child.spawnSync=function(program,args,...rest){
-           const result=original.call(this,program,args,...rest)
-           if(args?.includes('--format')&&args.includes('json') && args.some(a=>a.includes('oxlint'))){
-            const index=args.indexOf('--config')
-            scans.push(index<0?'default':args[index+1])
-           }
-           return result
-          }
-          syncBuiltinESMExports()
-          process.on('exit',()=>fs.writeFileSync(process.env.PROBE_RESULT,JSON.stringify(scans)))
+          cat > "$RUNDIR/client.mjs" <<'PROBE'
+
+          import path from 'node:path'
+          import {pathToFileURL}from 'node:url'
+          import {createHash}from 'node:crypto'
+          const {findUnusedExports}=await import(pathToFileURL(process.argv[2]))
+          const all=await findUnusedExports(process.cwd())
+          console.log(all.length,createHash('sha256').update(JSON.stringify(all)).digest('hex'))
           PROBE
-          cat > "$RUNDIR/trial.py" <<'PROBE'
+          cat > "$RUNDIR/snapshot.mjs" <<'PROBE'
+          import assert from 'node:assert/strict'
+          import {spawnSync}from 'node:child_process'
+          import {pathToFileURL} from 'node:url'
+          import path from 'node:path'
+          const {ratchetTreeEnv}=await import(pathToFileURL(path.resolve('config/scripts/static-analysis/ratchet-runner/run-ratchets.mjs')))
+          const tree=await ratchetTreeEnv(process.cwd(),4)
+          assert(tree.ORCA_RATCHET_TREE_SNAPSHOT)
+          const p=spawnSync(process.argv[2],[path.join(import.meta.dirname,'measure.py')],{env:{...process.env,...tree},stdio:'inherit',timeout:880000})
+          if(p.error)throw p.error
+          process.exitCode=p.status??1
+          PROBE
+          cat > "$RUNDIR/verify.py" <<'PROBE'
+          import sys,json,subprocess as sp,tempfile,os,time,re,shutil
           from pathlib import Path
-          import os,subprocess as sp,json,time,sys,re,hashlib
           d=Path(__file__).resolve().parent
           root=Path.cwd()
-          entry=root/'config/scripts/preflight/changed-checks/check-changed-code-quality.mjs'
-          design='config/oxlint-design-system.json'
-          def git(*args):return sp.check_output(['git',*args],text=True,timeout=25).strip()
-          assert not git('status','--porcelain')
-          def check(case):
-           flags={'NO_COLOR':'1','PROBE_KIND':case,'PROBE_RESULT':str(d/(case+'.trace')),'ORCA_CODE_QUALITY_BASE':'HEAD'}
-           args=['node','--import',(d/'selector.mjs').as_uri(),'--import',(d/'trace.mjs').as_uri(),entry,'HEAD']
-           p=sp.run(args,env={**os.environ,**flags},stdout=sp.PIPE,stderr=sp.STDOUT,encoding='utf8',errors='replace',timeout=76)
-           scans=json.loads(Path(flags['PROBE_RESULT']).read_text())
-           return p.returncode,p.stdout,scans
-          cases={'config/devex-probe-check.mjs':'export const ok = true\n',
-           'src/renderer/src/DevexProbeLint.tsx':'export const View = () => <div className="text-red-500">X</div>\n',
-           'src/main/devex-probe-lint.ts':"process.env.ORCA_ENV = 'foo'\n",
-           'src/renderer/src/devex-probe-lint.jsx':'export const View = () => <div className="text-red-500">X</div>\n'}
-          names=list(cases)
-          def stable(txt):
-           return sorted(l for l in txt.splitlines()if not l.startswith('design system: 0 new finding(s) across '))
-          def verify(key,test):
-           files=[Path(names[i])for i in test]
-           assert all(not f.exists() for f in files)
-           try:
-            for f in files:f.write_bytes(cases[f.as_posix()].encode())
-            a,b=[check(v)for v in ('parent','head')]
-            for label,r in zip(['parent','head'],[a,b]):
-             (d/(label+'-'+key+'.log')).write_text(r[1],encoding='utf8')
-            print('PROBE',key,a[0],b[0],len(a[2]),len(b[2]),stable(a[1])==stable(b[1]),('shadcn' in b[1]),('host-env-bootstrap-guard' in b[1]),flush=True)
-            assert len(a[2])>=5 and a[2].count(design)==1,a[2]
-            assert a[0]==b[0]and stable(a[1])==stable(b[1]),(a[1][-452:],b[1][-452:])
-            if 1 in test:assert a[2]==b[2]and b[0]!=0 and 'shadcn'in b[1],b[1][-521:]
-            else:
-             assert [k for k in a[2]if k!=design]==b[2]
-             assert 'design system: 0 new finding' in a[1] and 'design system:' not in b[1]
-            if 2 in test:assert b[0]!=0 and 'host-env-bootstrap-guard'in b[1],b[1][-587:]
-            if test==[0]:assert b[0]==0,b[1][-540:]
-           finally:
-            for f in files:f.unlink(missing_ok=True)
-          for label,items in [('config',[0]),('design',[1]),('other',[2]),('mixed',[1,2]),('jsx',[3])]:
-           verify(label,items)
-          assert not git('status','--porcelain')
-          print('PASS five pairs include the design violation, other JS plugins, mixed edits and .jsx')
-          PROBE
-          cat > "$RUNDIR/paths.mjs" <<'PROBE'
-          import {pathToFileURL}from'node:url'
-          import {execFileSync}from'node:child_process'
-          import assert from'node:assert/strict'
-          import path from'node:path'
-          import fs from'node:fs'
-          const {OXLINT_SCANS}=await import(pathToFileURL(path.resolve('config/scripts/preflight/changed-checks/check-changed-code-quality.mjs')))
-          const all=execFileSync('git',['ls-files','-z'],{encoding:'utf8',maxBuffer:24*1024*1024}).split('\0').filter(Boolean)
-          const chosen=OXLINT_SCANS.filter(s=>s.matches)
-          assert.equal(chosen.length,1)
-          const s=chosen[0];assert.equal(s.label,'design system')
-          const {rules,categories,overrides}=JSON.parse(fs.readFileSync(s.args.at(-1),'utf8'))
-          assert.deepEqual(rules,{})
-          assert(Object.values(categories).every(v=>v==='off'))
-          const globs=overrides.flatMap(o=>o.files)
-          assert(globs.every(v=>v.endsWith('.tsx')))
-          const files=all.filter(f=>/\.[cm]?[jt]sx?$/.test(f))
-          assert(files.length>40000)
-          const covered=files.filter(f=>globs.some(g=>path.matchesGlob(f,g)))
-          assert(covered.length>2000)
-          for(const f of covered)assert(s.matches([f]),f)
-          for(const f of files.filter(f=>f.endsWith('.tsx')))assert(s.matches([f]),f)
-          for(const str of ['src/renderer/src/view.tsx','View.tsx','test folders/A-测试.tsx','src/renderer/🔍.tsx','mobile/src/X.tsx']){
-           assert(s.matches([str]))
-           assert(s.matches(['main.ts',str]))
-           assert(s.matches([str,'script.mjs']))
-          }
-          assert(!s.matches(['code.ts','style.cts','comp.jsx','read.tsx.ts']))
-          console.log('PASS',files.length,'code paths,',covered.length,'override matches,',files.filter(f=>f.endsWith('.tsx')).length,'TSX paths')
+          runner=root/'config/scripts/static-analysis/ratchet-runner/run-ratchets.mjs'
+          entry=root/'config/scripts/static-analysis/ratchets/source-budget/check-unused-export-ratchet.mjs'
+          version=(root/'config/.bun-version').read_text().strip()
+          pin=sp.check_output(['node','--input-type=module','-e',"import {resolvePinnedBunExecutable as resolve}from'./config/scripts/tool-invocation/pinned-bun-executable.mjs'; console.log(resolve(process.cwd()))"],text=True,timeout=9).strip()
+          bun=Path(pin)
+          assert bun.is_absolute()and bun.is_file(),pin
+          assert sp.check_output([bun,'--version'],text=True,timeout=8).strip()==version
+          prefix=['node','--import',(d/'selector.mjs').as_uri(),runner,'unused-export','--maxWorkers=2']
+          bin_dir=bun.parent
+          if os.name!='nt':
+           bin_dir=d/'bin'
+           bin_dir.mkdir(exist_ok=True)
+           if not (bin_dir/'bun').exists():(bin_dir/'bun').symlink_to(bun)
+          os.environ['PATH']=str(bin_dir)+os.pathsep+os.environ['PATH']
+          assert sp.check_output([shutil.which('bun'),'--version'],text=True,timeout=10).strip()==version
+          def environment(case,ci=True):
+           env={**os.environ,'PROBE_KIND':case,'ORCA_MAIN_BLOCKING_RATCHET_RUNTIME':'bun','PATH':str(bin_dir)+os.pathsep+os.environ['PATH'],'NO_COLOR':'1','ORCA_BACKGROUND_LAUNCH':'1'}
+           env.pop('ORCA_RATCHET_TREE_SNAPSHOT',None)
+           if ci:env['CI']='true'
+           else:
+            for k in ['CI','GITHUB_ACTIONS']:env.pop(k,None)
+           return env
+          def probe():
+           with tempfile.TemporaryDirectory(dir=d)as f:
+            work=Path(f)
+            def save(file,txt):
+             path=work/file
+             path.parent.mkdir(parents=True,exist_ok=True)
+             path.write_text(txt,encoding='utf8')
+            sp.run(['git','init','-q',work],check=True,timeout=20)
+            save('config/scripts/'+entry.name,"import {main}from "+json.dumps(entry.as_uri())+"\nconsole.log('ACTIVE',process.versions.bun??'node')\nprocess.exit(await main())\n")
+            save('config/unused-export-baseline.txt','')
+            save('config/.bun-version',version+'\n')
+            save('src/direct.ts','export const throughBarrel = "你好"\n')
+            save('src/reexport.ts',"export * from './direct'\n")
+            save('src/reference.ts',"import {throughBarrel} from './reexport'\n")
+            for i in range(504):save(f'src/file-{i}.ts',f'const constant{i}: number = {i}\n')
+            sp.run(['git','add','--','src','config'],cwd=work,check=True,timeout=19)
+            for ci,case,expected in [(True,'head',version),(True,'parent','node'),(False,'head','node'),(False,'parent','node')]:
+             for issue in [False,True]:
+              save('src/file-220.ts','export const signalUnused = "🐬"\n'if issue else 'const ok = true\n')
+              p=sp.run(prefix,cwd=work,env=environment(case,ci),timeout=65,stdout=sp.PIPE,stderr=sp.STDOUT,encoding='utf8',errors='replace')
+              assert ('ACTIVE '+expected)in p.stdout,(case,ci,p.stdout[-723:])
+              assert (p.returncode==1 and 'file-220.ts signalUnused'in p.stdout and 'throughBarrel'not in p.stdout) if issue else (p.returncode==0 and 'ratchet OK'in p.stdout),p.stdout[-702:]
+             print('PASS','CI'if ci else 'local',case,expected,'both clean and new unused export across 500+ files',flush=True)
+            for kind in ['no local install','override missing','override mismatch']:
+             env=environment('head')
+             save('config/.bun-version',(version if kind!='override mismatch'else '0.0.0')+'\n')
+             if kind=='no local install':
+              del env['ORCA_MAIN_BLOCKING_RATCHET_RUNTIME']
+             if kind=='override missing':
+              env['PATH']=os.pathsep.join([str(Path(shutil.which('git')).parent)]+([os.path.join(os.environ['SYSTEMROOT'],'System32')] if os.name=='nt'else []))
+              assert not shutil.which('bun',path=env['PATH'])
+             p=sp.run([shutil.which('node'),*prefix[1:]],cwd=work,env=env,timeout=62,stdout=sp.PIPE,stderr=sp.STDOUT,encoding='utf8',errors='replace')
+             assert 'ACTIVE node'in p.stdout and p.returncode==1 and 'file-220.ts signalUnused'in p.stdout,(kind,p.stdout[-510:])
+             print('PASS',kind,'uses Node and rejects the new unused export')
+          if __name__=='__main__':probe()
           PROBE
           cat > "$RUNDIR/measure.py" <<'PROBE'
-          from pathlib import Path
-          import os,sys,subprocess as sp,json,time,re,statistics as st
-          d=Path(__file__).resolve().parent
-          entry=Path('config/scripts/preflight/changed-checks/check-changed-code-quality.mjs').resolve()
-          linux=sys.platform=='linux'
-          assert not sp.check_output(['git','status','--porcelain'])
-          order=['parent','head']if os.environ.get('PAIR')=='parent'else ['head','parent']
-          rows=[]
-          def timed(case,scenario,step):
-           env={**os.environ,'PROBE_KIND':case,'NO_COLOR':'1','ORCA_CODE_QUALITY_BASE':'HEAD','RUNDIR':str(d)}
-           cmd=['node','--import',(d/'selector.mjs').as_uri(),entry,'HEAD']
-           if linux:cmd=['bash',d/'scope.sh',d/'meter.py',case,scenario+str(step),*cmd]
-           import resource
-           def cpu():
-            usage=resource.getrusage(resource.RUSAGE_CHILDREN)
-            return usage.ru_utime+usage.ru_stime
-           c0=cpu()
+          from verify import environment,d,runner,prefix,entry,bun,root,sp,Path,json,re,sys,os,time
+          import statistics as st
+          os.environ['RUNDIR']=str(d)
+          assert Path(os.environ['ORCA_RATCHET_TREE_SNAPSHOT'],'contents').is_file()
+          order=['parent','head']if os.environ['PAIR']=='parent'else ['head','parent']
+          ref={}
+          def run(case,cmd):
+           env=environment(case)
+           env['ORCA_RATCHET_TREE_SNAPSHOT']=os.environ['ORCA_RATCHET_TREE_SNAPSHOT']
            started=time.monotonic()
-           p=sp.run(cmd,stdout=sp.PIPE,stderr=sp.STDOUT,env=env,encoding='utf8',errors='replace',timeout=110)
-           span=time.monotonic()-started
-           if p.returncode:print('ERROR',scenario,case,p.stdout[-914:],flush=True)
-           assert not p.returncode
-           assert 'Changed-code quality gate passed' in p.stdout,p.stdout[-263:]
-           assert ('design system: 0 new finding' in p.stdout)==(case=='parent'or scenario=='renderer'),p.stdout[-489:]
-           if linux:
-            raw=json.loads((d/'metrics').read_text().splitlines()[-1])
-            row={k:raw[k]for k in ['kind','label','wall','cpu','peak','stable','memorySeconds','writes','scope']}
-           else:row={'kind':case,'label':scenario+str(step),'wall':span,'cpu':cpu()-c0}
-           rows.append(row)
-           print('METRIC',json.dumps(row),flush=True)
-           return sorted(l for l in p.stdout.splitlines()if not l.startswith(('design system: 0 new finding(s)','{')))
-          for mode,name,count in [('script','config/scripts/preflight/changed-checks/code-quality-inputs.mjs',8),('unit','src/shared/agent-session/lifecycle/agent-session-run-placement.test.ts',4),('renderer',sp.check_output(['git','ls-files','*AppearanceStatusBarSetting.tsx'],text=True).strip(),2)]:
-           file=Path(name)
-           data=file.read_bytes()
-           try:
-            for step in range(count):
-             file.write_bytes(data+('\n// Probe local edit '+str(step)+'\n').encode())
-             a,b=[timed(case,mode,step)for case in order]
-             assert a==b,(a[-6:],b[-6:])
-             order.reverse()
-           finally:file.write_bytes(data)
-           print('PASS',mode,count,'paired edits with matching diagnostics',flush=True)
+           p=sp.run(cmd,env=env,stdout=sp.PIPE,stderr=sp.STDOUT,encoding='utf8',errors='replace',timeout=194)
+           wall=time.monotonic()-started
+           if p.returncode:print('ERROR',p.returncode,p.stdout[-1142:],flush=True)
+           assert p.returncode==0
+           return p.stdout.strip(),wall
+          for case in order:
+           cmd=['node'] if case=='parent'else [bun,'--no-env-file','--no-install']
+           result,wall=run(case,[*cmd,d/'client.mjs',root/'config/scripts/static-analysis/module-exports/unused-exports.mjs'])
+           assert re.fullmatch(r'(\d+) [a-z0-9]{64}',result) and int(result.split()[0])>100 and ref.setdefault('ordered',result)==result,result[-401:]
+           print('PASS',case,'all ordered file and name pairs',result,round(wall,3),flush=True)
+          linux=sys.platform=='linux'
+          samples=[]
+          for k in range(4):
+           order.reverse()
+           for case in order:
+            cmd=(['bash',d/'scope.sh',d/'meter.py',case,str(k)]if linux else [])+prefix
+            result,wall=run(case,cmd)
+            rows=[l for l in result.splitlines() if 'unused-export ratchet OK'in l]
+            assert len(rows)==1 and ref.setdefault('status',rows)==rows,result[-515:]
+            if linux:
+             q=json.loads((d/'metrics').read_text().splitlines()[-1])
+             row={v:q[v]for v in ('kind','label','wall','cpu','peak','pss','stable','memorySeconds','writes','samples','scope')}
+            else:row={'kind':case,'label':str(k),'wall':wall}
+            samples.append(row)
+            print('METRIC',json.dumps(row),flush=True)
           assert not sp.check_output(['git','status','--porcelain'])
-          summary=['### Changed code check after a one-line edit','','Each pair used the same edit. Versions alternate order. The renderer case runs all scans in both versions. All numbers are means for the changed-code quality command.','','| Edit | Version | Pairs | Wall s | CPU s | Peak MiB |','|---|---|---:|---:|---:|---:|']
-          for scenario in ['script','unit','renderer']:
-           for case in ['parent','head']:
-            part=[r for r in rows if r['kind']==case and r['label'].startswith(scenario)]
-            summary.append('| '+' | '.join([scenario,case,str(len(part))]+[str(round(st.mean(r[k]for r in part),3))if k in part[0]else '—' for k in ['wall','cpu','peak']])+' |')
+          print('PASS all commanded runs matched on the real tree',ref['status'],flush=True)
+          summary=['### Unused export check with CI settings and the shared source snapshot','','Both runtimes returned the same ordered list and enforced the baseline. The synthetic cases test fresh violations through the production runner. Each Linux host uses two CPUs. The jobs reverse order in four pairs. Peak covers anonymous memory, shared memory and swap above the cgroup baseline.','','| Runtime | Runs | Mean elapsed s | CPU s | Peak MiB | MiB × s |','|---|---:|---:|---:|---:|---:|']
+          for case in ['parent','head']:
+           rows=[r for r in samples if r['kind']==case]
+           summary.append('| '+' | '.join(['Node'if case=='parent'else 'Bun',str(len(rows))]+[str(round(st.mean(r[k]for r in rows),2)) if k in rows[0] else '—' for k in ['wall','cpu','peak','memorySeconds']])+' |')
           with open(os.environ['GITHUB_STEP_SUMMARY'],'a',encoding='utf8')as f:print(*summary,sep='\n',file=f)
+          PROBE
+          cat > "$RUNDIR/scope.sh" <<'PROBE'
+          set -euo pipefail
+          if command -v systemd-run >/dev/null && [[ -S /run/user/$(id -u)/bus && -O /run/user/$(id -u) ]];then
+            export XDG_RUNTIME_DIR=/run/user/$(id -u)
+            if systemctl --user is-active default.target >/dev/null 2>&1;then
+              export METER_SCOPE=user
+              exec systemd-run --user --quiet --scope --collect --property=MemoryAccounting=yes -- python3 "$@"
+            fi
+          fi
+          exec python3 "$@"
           PROBE
           cat > "$RUNDIR/meter.py" <<'PROBE'
           from pathlib import Path
@@ -301,21 +324,10 @@ jobs:
           print(row,flush=True)
           with open(Path(os.environ['RUNDIR'])/'metrics','a')as f:f.write(json.dumps(row)+'\n')
           PROBE
-          cat > "$RUNDIR/scope.sh" <<'PROBE'
-          set -euo pipefail
-          if command -v systemd-run >/dev/null && [[ -S /run/user/$(id -u)/bus && -O /run/user/$(id -u) ]];then
-            export XDG_RUNTIME_DIR=/run/user/$(id -u)
-            if systemctl --user is-active default.target >/dev/null 2>&1;then
-              export METER_SCOPE=user
-              exec systemd-run --user --quiet --scope --collect --property=MemoryAccounting=yes -- python3 "$@"
-            fi
-          fi
-          exec python3 "$@"
-          PROBE
 
           if [[ $RUNNER_OS = Linux ]];then
             cpus=$(python3 -c "import os;print(','.join(map(str,sorted(os.sched_getaffinity(0))[:2])))")
-            timeout 1400s taskset -c "$cpus" bash "$RUNDIR/paired.sh"
+            timeout 1100s taskset -c "$cpus" bash "$RUNDIR/paired.sh"
           else
             bash "$RUNDIR/paired.sh"
           fi
