@@ -33,6 +33,7 @@ import { useChatAccountSignIn } from '../accounts/sign-in/use-chat-account-sign-
 import { useHostProfile } from '../host-catalog/use-host-profile'
 import { useHostDisplay } from '../host-descriptors/use-host-display'
 import { FileReader } from '../files/session-documents/MobileSessionFileReader'
+import { useAnnounceShownToast } from '../components/feedback/use-toast-announcer'
 import { MobileSessionContentState } from './MobileSessionContentState'
 import { MobileStateView } from '../components/feedback/MobileStateView'
 import { MobileSessionMarkdownPane } from '../files/session-documents/MobileSessionMarkdownReader'
@@ -155,6 +156,10 @@ export function MobileSessionActiveContent(props: {
   // Review notes are for working-tree diffs only.
   const fileTabTakesNotes =
     activeFileTab?.diffSource === 'staged' || activeFileTab?.diffSource === 'unstaged'
+  useAnnounceShownToast(
+    toastContent,
+    !(showLoadingState || showEmptyState || showOfflineState || activePendingTerminalTab)
+  )
   const toast = <TransientToast message={toastContent} bottomInset={0} lift={keyboardLift} />
   const content =
     showLoadingState || showEmptyState || showOfflineState ? (
