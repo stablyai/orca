@@ -36,7 +36,6 @@ export const BACKEND_FIRST_CHAT_ROOT_SUFFIXES = [
 
 export const BACKEND_READY_BOOT_ROOT_SUFFIXES = [
   '/src/main/startup/main-process-ready-backend.ts',
-  '/src/main/window/tcc-prompt-notice-handlers.ts',
   '/src/main/ipc/lazy-speech-handlers.ts',
   '/src/main/ipc/dashboard/dashboard-popout.ts',
   // Profile listing and the pending bot link check run on every restored window.
@@ -146,7 +145,6 @@ export const BACKEND_BROWSER_ROOT_SUFFIXES = [
 
 export const BACKEND_BROWSER_HOST_ROOT_SUFFIXES = [
   '/src/main/browser/client-hosts/lifecycle/paired-runtime-browser-client-host-runtime.ts',
-  '/src/main/backend-desktop/backend-hosted-browser.ts'
 ] as const
 
 export const BACKEND_BROWSER_COMMAND_ROOT_SUFFIXES = [
@@ -202,12 +200,11 @@ export const BACKEND_TOOL_ROOT_SUFFIXES = [
   '/src/main/ipc/export.ts',
   '/src/main/ipc/feedback/feedback.ts',
   '/src/main/ipc/filesystem/downloads/filesystem-download-handlers.ts',
-  '/src/main/ipc/filesystem/downloads/filesystem-download-promotion.ts',
+  '/src/main/filesystem/downloads/filesystem-download-promotion.ts',
   '/src/main/ipc/frame-window-state.ts',
   '/src/main/ipc/google-setup.ts',
   '/src/main/ipc/mobile.ts',
   '/src/main/ipc/oauth-loopback-relay.ts',
-  '/src/main/ipc/orca-uninstall-desktop.ts',
   '/src/main/ipc/pets/pet-window-ipc.ts',
   '/src/main/ipc/pets/pet.ts',
   '/src/main/ipc/ports/localhost-worktree-labels.ts',
@@ -243,7 +240,6 @@ export const BACKEND_AFTER_PAINT_ROOT_SUFFIXES = [
   '/src/main/window/clipboard/clipboard-remote-file-copy.ts',
   '/src/main/ipc/cli.ts',
   '/src/main/ipc/crash-reporting/crash-reporting.ts',
-  '/src/main/perf-notices/hidden-browser-pages.ts'
 ] as const
 
 // Post-first-paint startup maintenance, recovery, and push helpers stay isolated from heavy lazy domains.
