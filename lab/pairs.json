@@ -7,39 +7,34 @@
   "both": {
    "app": 52640521559,
    "server": 52640521577
-  },
-  "mainslow": {
-   "app": 52560112864,
-   "server": 52560112890
-  },
-  "bothslow": {
-   "app": 52642012662,
-   "server": 52642012623
   }
  },
  "modes": [
-  "node-ab",
-  "bun-ab"
+  "node-ab"
  ],
  "parts": [
   1,
   2,
   3,
-  4
+  4,
+  5,
+  6,
+  7,
+  8
  ],
- "atOnce": 6,
- "name": "asks4",
- "forced": true,
- "kinds": 4,
- "floods": 45,
+ "atOnce": 4,
+ "name": "asktime",
+ "forced": false,
+ "kinds": 0,
+ "floods": 60,
  "arms": {
   "main": {
    "app": "main",
-   "server": "mainslow"
+   "server": "main"
   },
   "both": {
    "app": "both",
-   "server": "bothslow"
+   "server": "both"
   }
  },
  "orders": [
