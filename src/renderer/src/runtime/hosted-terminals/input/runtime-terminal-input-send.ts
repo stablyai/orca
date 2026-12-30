@@ -14,7 +14,9 @@ export function sendRuntimePtyInput(
   data: string,
   inputKind: TerminalInputKind,
   owner?: RemotePtyOwner,
-  admissionSignal?: AbortSignal
+  admissionSignal?: AbortSignal,
+  /** Given whether a server accepted this write; never delays it. */
+  watchAnswer?: (accepted: Promise<boolean>) => void
 ): boolean {
   const tooLarge = isTerminalInputTooLargeWithDeferredMeasurement(data)
   if (tooLarge === true) {
@@ -29,13 +31,20 @@ export function sendRuntimePtyInput(
     void tooLarge
       .then((resolvedTooLarge) => {
         if (!resolvedTooLarge) {
-          sendRuntimePtyInputWithinLimit(ptyId, data, inputKind, owner, admissionSignal)
+          sendRuntimePtyInputWithinLimit(
+            ptyId,
+            data,
+            inputKind,
+            owner,
+            admissionSignal,
+            watchAnswer
+          )
         }
       })
       .catch(() => {})
     return true
   }
-  return sendRuntimePtyInputWithinLimit(ptyId, data, inputKind, owner, admissionSignal)
+  return sendRuntimePtyInputWithinLimit(ptyId, data, inputKind, owner, admissionSignal, watchAnswer)
 }
 
 // Only local writes accept launch kind; terminal.send’s query-reply kind is mobile-only, so host classifies desktop remote writes by bytes.
@@ -44,7 +53,8 @@ function sendRuntimePtyInputWithinLimit(
   data: string,
   inputKind: TerminalInputKind,
   pinnedOwner?: RemotePtyOwner,
-  admissionSignal?: AbortSignal
+  admissionSignal?: AbortSignal,
+  watchAnswer?: (accepted: Promise<boolean>) => void
 ): boolean {
   if (admissionSignal?.aborted || (pinnedOwner && !pinnedOwner.isCurrent())) {
     return false
@@ -58,7 +68,7 @@ function sendRuntimePtyInputWithinLimit(
     return true
   }
 
-  void callRuntimeRpc(
+  const accepted = callRuntimeRpc(
     owner.target,
     'terminal.send',
     { terminal: owner.terminal, text: data, client: DESKTOP_RUNTIME_CLIENT },
@@ -68,9 +78,10 @@ function sendRuntimePtyInputWithinLimit(
       if (result.send.accepted === true) {
         recordRuntimeTerminalInputForPtyId(ptyId)
       }
+      return result.send.accepted === true
     })
-    .catch(() => {
-      // Mirror can retire handles while xterm flushes final input; next host snapshot reattaches.
-    })
+    // Mirror can retire handles while xterm flushes final input; next host snapshot reattaches.
+    .catch(() => false)
+  watchAnswer?.(accepted)
   return true
 }

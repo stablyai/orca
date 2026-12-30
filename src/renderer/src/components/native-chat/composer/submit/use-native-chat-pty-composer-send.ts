@@ -29,6 +29,7 @@ import {
   type NativeChatSendHandle
 } from '../../session/terminal/send/native-chat-runtime-send'
 import { sendNativeChatMessageWithImageAttachments } from '../../session/terminal/send/native-chat-runtime-image-send'
+import { NATIVE_CHAT_UNCONFIRMED_SEND_HOLD_MS } from '../../session/terminal/delivery/use-native-chat-pending-delivery'
 import { resolveNativeChatLaunchDraftSend } from '../../drafts/native-chat-launch-draft-send'
 import {
   nativeChatComposerTargetIsRemote,
@@ -131,11 +132,14 @@ export function useNativeChatPtyComposerSend(args: {
       let pendingId: string | undefined
       let pendingHandle: NativeChatSendHandle | null = null
       let writeRefused = false
-      // A server's answer can be lost, and a slash send has no pending row: observe both.
-      const sendOptions =
-        args.agent === 'claude' ||
-        classification !== 'chat' ||
+      const answers: Promise<boolean>[] = []
+      const watchesAnswers =
+        args.agent !== 'claude' &&
+        classification === 'chat' &&
         nativeChatComposerTargetIsRemote(target.ptyId)
+      // Observed writes report a refusal; a slash send has no pending row, so its outcome must.
+      const sendOptions =
+        args.agent === 'claude' || classification !== 'chat'
           ? {
               ...launchSendOptions,
               onWriteRejected: () => {
@@ -151,7 +155,12 @@ export function useNativeChatPtyComposerSend(args: {
                 }
               }
             }
-          : launchSendOptions
+          : watchesAnswers
+            ? {
+                ...launchSendOptions,
+                watchAnswer: (answer: Promise<boolean>) => answers.push(answer)
+              }
+            : launchSendOptions
       // Why: slash-like text must not silently drop its attached images.
       if (route === 'command') {
         pendingHandle =
@@ -182,7 +191,19 @@ export function useNativeChatPtyComposerSend(args: {
         pendingId = args.onOptimisticSend?.(text, imagePaths, retry !== undefined)
         if (pendingHandle) {
           args.trackPendingSend(pendingHandle, pendingId)
-          if (retry && pendingId) {
+          if (watchesAnswers && pendingId) {
+            const id = pendingId
+            // The whole message has left by now, so its recovery actions cannot race it.
+            void pendingHandle.outcome?.then(async (outcome) => {
+              const accepted = await Promise.all(answers)
+              if (outcome !== 'submitted' || accepted.includes(false)) {
+                setTimeout(
+                  () => args.optimisticSendOutcome?.markUnanswered(id),
+                  NATIVE_CHAT_UNCONFIRMED_SEND_HOLD_MS
+                )
+              }
+            })
+          } else if (retry && pendingId) {
             const id = pendingId
             void pendingHandle.outcome?.then((outcome) => {
               if (outcome === 'not-submitted') {

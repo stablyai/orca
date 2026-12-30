@@ -149,12 +149,33 @@ export function useNativeChatPendingDelivery(args: {
       ),
     [save]
   )
+  const markUnanswered = useCallback(
+    (id: string) =>
+      save((entries) =>
+        entries.map((entry) =>
+          entry.id === id && !entry.delivery ? { ...entry, unanswered: true } : entry
+        )
+      ),
+    [save]
+  )
+  // Rejecting first renumbers later identical sends, so only this one stops waiting for its row.
+  const remove = useCallback(
+    (id: string) =>
+      save((entries) =>
+        rejectNativeChatPendingSend(entries, id).filter((entry) => entry.id !== id)
+      ),
+    [save]
+  )
   // Stop cannot discard failed or uncertain writes: their bubbles may hold the only message copy.
   const clear = useCallback(
     () =>
       save((entries) =>
         entries.filter(
-          (entry) => entry.delivery || entry.recovery || entry.writeUnconfirmedAt !== undefined
+          (entry) =>
+            entry.delivery ||
+            entry.recovery ||
+            entry.unanswered ||
+            entry.writeUnconfirmedAt !== undefined
         )
       ),
     [save]
@@ -206,9 +227,7 @@ export function useNativeChatPendingDelivery(args: {
   }, [nextHoldDeadline, messages, save, sessionId])
 
   const notices = useMemo(() => {
-    // Claude's unconfirmed rows stay without words, as before other agents had any.
-    const saysUnconfirmed = agent !== 'claude'
-    if (!pending.some((entry) => saysUnconfirmed || entry.delivery !== 'unconfirmed')) {
+    if (!pending.some((entry) => entry.delivery !== 'unconfirmed')) {
       return NO_NOTICES
     }
     const result = new Map<string, NativeChatDeliveryNotice>()
@@ -217,11 +236,12 @@ export function useNativeChatPendingDelivery(args: {
       if (
         entry.delivery === undefined &&
         !entry.recovery &&
+        !entry.unanswered &&
         entry.writeUnconfirmedAt === undefined
       ) {
         result.set(`pending:${entry.id}`, PENDING_DELIVERY_SENDING)
       }
-      if (!entry.delivery || (entry.delivery === 'unconfirmed' && !saysUnconfirmed)) {
+      if (entry.delivery !== 'rejected' && !entry.unanswered) {
         continue
       }
       result.set(`pending:${entry.id}`, {
@@ -236,23 +256,33 @@ export function useNativeChatPendingDelivery(args: {
           ? {
               onSend: () => {
                 if (composerRef.current?.resend?.(entry.text, entry.imagePaths)) {
-                  cancel(entry.id, true)
+                  remove(entry.id)
                 }
               }
             }
           : {}),
         onEdit: () => {
           if (returnToDraft(entry)) {
-            cancel(entry.id, true)
+            remove(entry.id)
           }
         },
-        onDismiss: () => cancel(entry.id, true)
+        onDismiss: () => remove(entry.id)
       })
     }
     return result
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- translate() reads the UI language implicitly.
-  }, [pending, agent, cancel, returnToDraft, composerRef, languageRevision, t])
-  return { pending, record, cancel, reject, returnToComposer, holdUnconfirmed, clear, notices }
+  }, [pending, remove, returnToDraft, composerRef, languageRevision, t])
+  return {
+    pending,
+    record,
+    cancel,
+    reject,
+    returnToComposer,
+    holdUnconfirmed,
+    markUnanswered,
+    clear,
+    notices
+  }
 }
 
 export function useNativeChatOptimisticSend(

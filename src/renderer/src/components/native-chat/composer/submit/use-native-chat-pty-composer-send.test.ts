@@ -14,11 +14,11 @@ const MESSAGE = 'fix the login bug'
 const PTY = toRemoteRuntimePtyId('terminal', 'server')
 const reply = (result: unknown) => ({ ok: true, result, _meta: { runtimeId: 'server' } })
 const accepted = reply({ send: { accepted: true } })
-const cut = (data?: { requestSent: false }) => ({
+const cut = {
   ok: false,
-  error: { code: 'remote_runtime_unavailable', message: 'Connection lost', ...(data && { data }) },
+  error: { code: 'remote_runtime_unavailable', message: 'Connection lost' },
   _meta: { runtimeId: 'server' }
-})
+}
 
 beforeEach(() => vi.useFakeTimers())
 afterEach(() => {
@@ -56,8 +56,7 @@ function openChat(paneKey: string, answer: (typed: string) => unknown) {
     })
     const lifecycle = useNativeChatSendLifecycle('tab', PTY, delivery.cancel, {
       inputOwnedByCard: false,
-      onPendingSendAbandoned: delivery.returnToComposer,
-      keepEnteredSends: true
+      onPendingSendAbandoned: delivery.returnToComposer
     })
     const send = useNativeChatPtyComposerSend({
       agent: 'codex',
@@ -85,36 +84,38 @@ function openChat(paneKey: string, answer: (typed: string) => unknown) {
     return { delivery, lifecycle, send }
   })
   const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms).then(() => undefined))
-  const expectKeptOnce = (outcome: 'rejected' | 'unconfirmed') => {
-    const { pending, notices } = result.current.delivery
-    expect(pending).toMatchObject([{ text: MESSAGE, delivery: outcome }])
-    expect(notices.get(`pending:${pending[0]?.id}`)).toMatchObject({
-      text: expect.any(String),
-      onEdit: expect.any(Function)
-    })
-    expect(typed.filter((text) => text.includes(MESSAGE))).toHaveLength(1)
-  }
-  return { result, typed, wait, expectKeptOnce }
+  const noticed = () =>
+    result.current.delivery.pending.map(({ id, text }) => ({
+      text,
+      recoverable: result.current.delivery.notices.get(`pending:${id}`)?.onEdit !== undefined
+    }))
+  return { result, typed, wait, noticed }
 }
 
-it.each([
-  { when: 'before it left', failure: cut({ requestSent: false }), outcome: 'rejected' },
-  { when: 'after it left', failure: cut(), outcome: 'unconfirmed' }
-] as const)('keeps a message cut off $when and never sends it twice', async (row) => {
-  const chat = openChat(`pane-${row.outcome}`, () => row.failure)
+it('keeps every message a server never confirmed and never sends one twice', async () => {
+  const chat = openChat('pane-cut', () => cut)
   act(() => void chat.result.current.send())
   await chat.wait(60_000)
-  chat.expectKeptOnce(row.outcome)
+  expect(chat.noticed()).toEqual([{ text: MESSAGE, recoverable: true }])
+  expect(chat.typed.filter((text) => text.includes(MESSAGE))).toHaveLength(1)
+
+  act(() => void chat.result.current.send())
+  await chat.wait(60_000)
+  expect(chat.noticed()).toEqual([
+    { text: MESSAGE, recoverable: true },
+    { text: MESSAGE, recoverable: true }
+  ])
 })
 
-it('keeps a message when Escape is pressed before its lost Enter is reported', async () => {
-  const enter = Promise.withResolvers<unknown>()
-  const chat = openChat('pane-escape', (typed) => (typed === '\r' ? enter.promise : accepted))
+it('sends Enter without waiting for an answer and offers recovery only after the last one', async () => {
+  const body = Promise.withResolvers<unknown>()
+  const chat = openChat('pane-slow', (typed) => (typed.includes(MESSAGE) ? body.promise : accepted))
   act(() => void chat.result.current.send())
-  await chat.wait(5_000)
+  await chat.wait(14_000)
   expect(chat.typed.at(-1)).toBe('\r')
-  act(() => chat.result.current.lifecycle.cancelPendingSends())
-  enter.resolve(cut())
-  await chat.wait(60_000)
-  chat.expectKeptOnce('unconfirmed')
+  body.resolve(cut)
+  await chat.wait(19_000)
+  expect(chat.noticed()).toEqual([{ text: MESSAGE, recoverable: false }])
+  await chat.wait(2_000)
+  expect(chat.noticed()).toEqual([{ text: MESSAGE, recoverable: true }])
 })

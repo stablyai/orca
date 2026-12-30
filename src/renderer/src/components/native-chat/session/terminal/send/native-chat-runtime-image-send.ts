@@ -12,7 +12,6 @@ import {
   BRACKETED_PASTE_END,
   BRACKETED_PASTE_START
 } from '../../../../../../../shared/terminal/input/terminal-bracketed-paste-text'
-import { sendRuntimePtyInput } from '@/runtime/hosted-terminals/input/runtime-terminal-input-send'
 import { NATIVE_CHAT_SUBMIT_DELAY_MS } from '../../../../../../../shared/native-chat/input/questions/native-chat-answer-stepping'
 import {
   buildNativeChatImagePasteBytes,
@@ -25,6 +24,7 @@ import {
   clearConfirmDurationMs,
   clearThenWrite,
   clearUnsubmittedAgentInput,
+  writeWatched,
   type NativeChatSendOptions
 } from './native-chat-input-clear'
 import { readRuntimePtySubmitInput } from '@/runtime/hosted-terminals/input/runtime-terminal-submit-input'
@@ -105,17 +105,17 @@ export function sendNativeChatMessageWithImageAttachments(
               submit: () =>
                 void submitInput.then((input) => {
                   if (!isCancelled()) {
-                    sendRuntimePtyInput(ptyId, input, 'driving')
+                    writeWatched(ptyId, input, options)
                     markSubmitted()
                   }
                 })
             })
           for (const payload of imageWrites) {
-            sendRuntimePtyInput(ptyId, payload, 'driving')
+            writeWatched(ptyId, payload, options)
           }
           if (trimmedText.length > 0) {
             delay(NATIVE_CHAT_IMAGE_ATTACHMENT_SETTLE_MS, () => {
-              sendRuntimePtyInput(ptyId, buildNativeChatPasteBytes(text), 'driving')
+              writeWatched(ptyId, buildNativeChatPasteBytes(text), options)
               delay(NATIVE_CHAT_SUBMIT_DELAY_MS, submitAfterPasteLands)
             })
             return

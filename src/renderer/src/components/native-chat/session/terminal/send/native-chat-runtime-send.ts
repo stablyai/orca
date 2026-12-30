@@ -16,6 +16,7 @@ import {
   clearConfirmDurationMs,
   clearThenWrite,
   clearUnsubmittedAgentInput,
+  writeWatched,
   type NativeChatSendOptions
 } from './native-chat-input-clear'
 import {
@@ -88,7 +89,7 @@ export function sendNativeChatMessage(
           markWriteStarted()
           const lineWasEmpty = readNativeChatInputLine(options?.readInputLine) === ''
           const submitInput = readRuntimePtySubmitInput(ptyId)
-          sendRuntimePtyInput(ptyId, buildNativeChatPasteBytes(text), 'driving')
+          writeWatched(ptyId, buildNativeChatPasteBytes(text), options)
           // Measure the Enter delay from the actual body write so renderer stalls cannot collapse the gap.
           delay(NATIVE_CHAT_SUBMIT_DELAY_MS, () =>
             afterNativeChatPasteLands({
@@ -99,7 +100,7 @@ export function sendNativeChatMessage(
               submit: () =>
                 void submitInput.then((input) => {
                   if (!isCancelled()) {
-                    sendRuntimePtyInput(ptyId, input, 'driving')
+                    writeWatched(ptyId, input, options)
                     markSubmitted()
                   }
                 })
