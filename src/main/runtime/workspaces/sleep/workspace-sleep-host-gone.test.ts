@@ -395,6 +395,17 @@ describe('WorkspaceSleepCoordinator hostGone', () => {
     }
   )
 
+  it('keeps an unconfirmed stop on hold when local environment lookup fails', async () => {
+    const { sleeps, envTarget, events, notices, lifecycle } = await envSleepCoordinator({
+      terminalError: new Error('Environment store worker exited (1)')
+    })
+    const [outcome] = await sleeps.sleep({ targets: [envTarget], hostGone: true })
+    expect(outcome?.failure).toBe('Environment store worker exited (1)')
+    expect(events).not.toContain(`suspend:${ENV}`)
+    expect(notices.at(-1)).toEqual({ phase: 'ended', slept: false })
+    expect(lifecycle.pausedKeys()).toEqual([workspaceLifecycleKey('runtime:env-1', ENV)])
+  })
+
   it('never treats manual disconnects as evidence of lost contact', async () => {
     const disconnected = new RemoteRuntimeClientError(
       'runtime_manually_disconnected',

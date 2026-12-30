@@ -19,7 +19,7 @@ import type {
 } from '../../../../shared/workspace/lifecycle/workspace-sleep'
 import { errorMessage } from '../../../../shared/errors/error-message'
 import {
-  blocksHostGoneRecovery,
+  remoteStopContact,
   requestRemoteWorktreeSleep,
   type RemoteWorkspaceCall
 } from './remote-workspace-terminal-sleep'
@@ -83,11 +83,13 @@ function executionHostOf(host: WorkspaceSleepHost): ExecutionHostId {
 }
 
 /** Local admission failures and remote refusals both block suspension. */
-function terminalLostContact(host: WorkspaceSleepHost, error: unknown): boolean {
+function terminalContact(host: WorkspaceSleepHost, error: unknown) {
   if (host.kind === 'self') {
-    return errorMessage(error) === 'terminal_liveness_unavailable'
+    return errorMessage(error) === 'terminal_liveness_unavailable' ? 'lost' : 'blocked'
   }
-  return !blocksHostGoneRecovery(error) && !ANSWERED_ENVIRONMENT_FAILURES.has(errorMessage(error))
+  return ANSWERED_ENVIRONMENT_FAILURES.has(errorMessage(error))
+    ? 'blocked'
+    : remoteStopContact(error)
 }
 
 /** The terminal PTY ids the window binds, proven stopped; throws when the host cannot prove it. */
@@ -190,10 +192,11 @@ async function stopChats(
                 markAsleep
               )
       } catch (error) {
-        const chatLostContact = host.kind === 'environment' && !blocksHostGoneRecovery(error)
+        const contact = host.kind === 'environment' ? remoteStopContact(error) : 'blocked'
         if (
           terminalSilent &&
-          chatLostContact &&
+          host.kind === 'environment' &&
+          contact === 'lost' &&
           target.terminalHost.kind === 'environment' &&
           host.environmentId === target.terminalHost.environmentId
         ) {
@@ -206,7 +209,7 @@ async function stopChats(
         })
         stops.failed = true
         // A paired server that never answered leaves the chats unconfirmed.
-        stops.lostContact ||= chatLostContact
+        stops.lostContact ||= contact !== 'blocked'
         return
       }
       if (!isChatStopResult(result) || (recovering && !validRecoveryReceipt(result))) {
@@ -260,20 +263,20 @@ export async function sleepWorkspace(
       stoppedPtyIds = await sleepTerminals(deps, target)
     } catch (error) {
       const terminalFailure = errorMessage(error)
-      const terminalLostContactFailure = terminalLostContact(target.terminalHost, error)
+      const contact = terminalContact(target.terminalHost, error)
       stoppedPtyIds =
         error instanceof Error && 'stoppedPtyIds' in error && Array.isArray(error.stoppedPtyIds)
           ? error.stoppedPtyIds.filter((id): id is string => typeof id === 'string')
           : null
       // A local stop receipt proves the service answered, even when its final liveness probe failed.
-      if (hostGone && terminalLostContactFailure && stoppedPtyIds === null) {
+      if (hostGone && contact === 'lost' && stoppedPtyIds === null) {
         unconfirmedTerminals = true
       } else {
         failure = terminalFailure
         // An answered but unverified stop still needs a fresh owner observation.
         // Seeing a live legacy PTY blocks VM recovery, not the queue hold.
         unverifiable =
-          terminalLostContactFailure ||
+          contact !== 'blocked' ||
           (target.terminalHost.kind === 'environment' &&
             error instanceof Error &&
             !('code' in error) &&

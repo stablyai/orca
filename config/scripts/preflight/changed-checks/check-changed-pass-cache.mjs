@@ -14,6 +14,7 @@ const HASHED_CONFIG_FILES = [
   '.oxlintrc.json',
   '.oxfmtrc.json',
   'config/vitest.config.ts',
+  'config/scripts/localization/catalog-validation/verify-localization-catalog-sources.mjs',
   'config/scripts/preflight/changed-checks/check-changed.mjs',
   'config/scripts/preflight/changed-checks/check-changed-direct-tests.mjs',
   'config/scripts/preflight/changed-checks/check-changed-selection.mjs',

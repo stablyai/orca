@@ -12,23 +12,37 @@ const UNREACHABLE_REMOTE_ERROR_CODES: ReadonlySet<string> = new Set([
   'runtime_environment_unavailable'
 ])
 
-// A manual disconnect, queue or request limit is a local refusal. Only transport codes
-// can use the same lost-contact recovery as an uncoded disconnect.
-export function blocksHostGoneRecovery(error: unknown): boolean {
-  if (
-    error instanceof EnvironmentRefusal ||
-    (error instanceof Error && 'recoveryBlocked' in error && error.recoveryBlocked === true)
+class UnverifiedLegacyStop extends Error {
+  constructor(
+    readonly lostContact: boolean,
+    cause: unknown
   ) {
-    return true
+    super('terminal_worktree_sleep_legacy_unverified', { cause })
   }
-  if (!((error instanceof Error || isPlainRecord(error)) && 'code' in error)) {
-    return false
+}
+
+// A local lookup can fail before dispatch. Keep the queue on hold for an unknown
+// stop, but only let an explicit loss of contact authorize VM recovery.
+export function remoteStopContact(error: unknown): 'lost' | 'unknown' | 'blocked' {
+  if (error instanceof EnvironmentRefusal) {
+    return 'blocked'
   }
-  return (
-    typeof error.code === 'string' &&
-    error.code.length > 0 &&
-    !UNREACHABLE_REMOTE_ERROR_CODES.has(error.code)
-  )
+  if (error instanceof UnverifiedLegacyStop) {
+    return error.lostContact ? 'lost' : 'blocked'
+  }
+  if (error instanceof Error || isPlainRecord(error)) {
+    if ('code' in error && typeof error.code === 'string' && error.code) {
+      return UNREACHABLE_REMOTE_ERROR_CODES.has(error.code) ? 'lost' : 'blocked'
+    }
+    // Some transports report a disconnect without a code, unlike a manual disconnect.
+    if (
+      error.message === 'disconnect' ||
+      error.message === 'Remote Orca runtime closed the connection.'
+    ) {
+      return 'lost'
+    }
+  }
+  return 'unknown'
 }
 
 /** One RPC to the paired server; rejects with the server's error `code` on a refusal. */
@@ -160,14 +174,11 @@ async function waitForLegacySleepConvergence(
         lastFailure = new Error('terminal_list_invalid_response')
       }
     } catch (error) {
-      recoveryBlocked ||= blocksHostGoneRecovery(error)
+      recoveryBlocked ||= remoteStopContact(error) !== 'lost'
       lastFailure = error
     }
   }
-  const error = Object.assign(new Error('terminal_worktree_sleep_legacy_unverified'), {
-    recoveryBlocked
-  })
-  throw lastFailure ? Object.assign(error, { cause: lastFailure }) : error
+  throw new UnverifiedLegacyStop(!recoveryBlocked && lastFailure !== null, lastFailure)
 }
 
 function legacySleepRpcTimeout(

@@ -38,7 +38,7 @@ export function NativeChatSessionOptionPickerTrigger({
           <Button
             ref={triggerRef}
             type="button"
-            variant="ghost"
+            variant="chat-ghost"
             size="xs"
             aria-label={props.accessibleName}
             aria-description={props.ariaDescription || undefined}
