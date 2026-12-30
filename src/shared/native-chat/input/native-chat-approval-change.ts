@@ -51,6 +51,10 @@ export function readNativeChatApprovalChange(detail: string): NativeChatApproval
   let startsRegion = false
   for (let row = first; row < all.length; row += 1) {
     const line = all[row]!
+    // The note that a side ends without a line break is no context between two changes.
+    if (line.startsWith('\\ ')) {
+      continue
+    }
     if (CUT.test(line)) {
       change.cut = true
       break
@@ -64,7 +68,7 @@ export function readNativeChatApprovalChange(detail: string): NativeChatApproval
       startsRegion = false
     } else if (WHOLE_FILE.test(line) && edited === undefined) {
       return null
-    } else if (HUNK.test(line) || line.startsWith(' ') || line.startsWith('\\') || line === '') {
+    } else if (HUNK.test(line) || line.startsWith(' ') || line === '') {
       startsRegion = change.lines.length > 0
     } else {
       return null
