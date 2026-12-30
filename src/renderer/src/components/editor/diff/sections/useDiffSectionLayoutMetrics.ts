@@ -3,6 +3,7 @@ import { getDiffSectionLineStats } from './diff-line-stats'
 import {
   getDiffSectionBodyHeight,
   getLargeDiffFallbackBodyHeight,
+  hasPdfDiffPreview,
   isIntrinsicHeightImageDiff,
   usesLargeDiffFallbackHeight
 } from './diff-section-layout'
@@ -52,6 +53,7 @@ export function useDiffSectionLayoutMetrics({
         modifiedContent,
         changedLineCount: lineStats ? lineStats.added + lineStats.removed : undefined,
         useIntrinsicImageHeight,
+        hasPdfPreview: hasPdfDiffPreview(section.diffResult),
         lineCounts: renderLimit?.lineCounts ?? undefined
       })
 
