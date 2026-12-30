@@ -1,5 +1,5 @@
 // Which copy of an unsaved text main keeps when a window lets go of it.
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
@@ -11,6 +11,7 @@ import {
   type PureClientDesktopOverlayPatch
 } from '#shared/workspace-session/pure-client-desktop-overlay'
 import type { PersistedOpenFile } from '#shared/workspace-session/workspace-session-state-types'
+import { REMOTE_SERVER_DESKTOP_OVERLAY_FILE_NAME } from './remote-server-desktop-overlay-store'
 import { RemoteServerLayoutCache } from './remote-server-layout-cache'
 import { applyRemoteDesktopOverlayPatch } from './remote-server-overlay-drafts'
 import { RemoteServerPureClientPartitions } from './remote-server-pure-client-partitions'
@@ -546,12 +547,25 @@ it('stops leaving a reopened text out once its window closed: one opened later t
 it('keeps an independent text across a backend restart before the server supplies any layout', async () => {
   partitions.dispose()
   partitions = new RemoteServerPureClientPartitions()
+  const path = join(profileDir, REMOTE_SERVER_DESKTOP_OVERLAY_FILE_NAME)
+  mkdirSync(path) // Force the first save to retry the startup read.
   partitions.overlay.setDesktopRun('run')
   partitions.initialize(profileDir)
   await partitions.ready()
   expect(() => type(MAIN_WINDOW_KEY, 'unowned')).toThrow()
   typeOverClean(MAIN_WINDOW_KEY, 'typed while offline')
-  await partitions.overlay.afterPatch()
+  rmdirSync(path)
+  const first = partitions.overlay.afterPatch()
+  try {
+    typeOverClean(MAIN_WINDOW_KEY, 'typed while offline')
+    await partitions.overlay.afterPatch()
+    const stored = JSON.parse(readFileSync(path, 'utf8'))
+    expect(stored.servers[ENV].byWindow[MAIN_WINDOW_KEY].drafts[KEY].dirtyDraftContent).toBe(
+      'typed while offline'
+    )
+  } finally {
+    await first
+  }
   await restartOrca()
   expect(keptText()).toBe('typed while offline')
 })
