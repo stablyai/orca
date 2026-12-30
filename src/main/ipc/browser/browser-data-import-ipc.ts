@@ -111,7 +111,7 @@ function registerImportSourceHandlers(ipc: IpcHandleRegistrar): void {
         return {}
       }
       const { previewImportBrowser } = await import('../../browser/import/browser-import-preview')
-      return previewImportBrowser(family, directory)
+      return previewImportBrowser(family, directory, sender.id)
     }
   )
 
