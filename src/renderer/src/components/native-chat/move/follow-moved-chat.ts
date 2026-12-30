@@ -5,9 +5,9 @@ import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/ru
 
 const silent = () => {}
 
-/** Opens the chat where it goes on and closes the copy's tab; else says why it can't. */
+/** Opens the chat where it goes on and closes the copy's tab, if named; else says why it can't. */
 export async function followMovedChat(
-  from: { sessionId: string; tabId: string },
+  from: { sessionId: string; tabId?: string },
   sessionId: string,
   target: RuntimeClientTarget
 ): Promise<'opened' | 'deleted' | 'failed'> {
@@ -32,6 +32,8 @@ export async function followMovedChat(
   // In a split the new chat may be on screen already, and then doesn't take the draft by itself.
   const executionHostId = executionHostIdForStructuredTarget(target)
   await moveChatDraft({ ...result.target, executionHostId }, from.sessionId)
-  useAppStore.getState().closeUnifiedTab(from.tabId, { recordInteraction: false })
+  if (from.tabId) {
+    useAppStore.getState().closeUnifiedTab(from.tabId, { recordInteraction: false })
+  }
   return 'opened'
 }

@@ -6,7 +6,7 @@ type Chats = ReadonlySet<string>
 /** The computer each moved chat went on to, by session id, from every host that said so. */
 const computers = new Map<string, string>()
 // Around the map that is updated in place, so a change is one entry's work.
-let snapshot = { computers: computers as ReadonlyMap<string, string> }
+let snapshot: { computers: ReadonlyMap<string, string> } = { computers }
 let noted = new Set<string>()
 const listeners = new Set<(sessionIds: Chats) => void>()
 
