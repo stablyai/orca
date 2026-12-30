@@ -12,17 +12,22 @@ import { pressedStyle, spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 
 const DESCRIPTION_LINES = 3
+const COMMENT_LINES = 4
 // The row itself is the 44pt tap target: hitSlop works on native only, and this page also renders on the web.
 const MIN_TAP_SIZE = 44
 
-/** The description's first three lines, then Show more; Markdown, as the desktop draws it, in the
- *  secondary text color so the title leads. */
-export function MobileBotItemDescription({
+export function MobileBotItemClampedText({
+  kind,
   text,
-  textScale = 1
+  textScale = 1,
+  lineSpacing = 1,
+  onExpand
 }: {
+  kind: 'description' | 'comment'
   text: string
   textScale?: number
+  lineSpacing?: number
+  onExpand?: () => void
 }) {
   const styles = useThemedStyles(stylesSheet)
   const markdownStyles = useThemedStyles(markdownStylesSheet)
@@ -32,26 +37,33 @@ export function MobileBotItemDescription({
   const [height, setHeight] = useState(0)
   const scale = (fontScale > 0 ? fontScale : 1) * textScale
   const lineHeight =
-    scaledMarkdownText(markdownStyles.paragraph, scale)?.lineHeight ??
+    scaledMarkdownText(markdownStyles.paragraph, scale, lineSpacing)?.lineHeight ??
     markdownStyles.paragraph.lineHeight
-  const clampedHeight = DESCRIPTION_LINES * lineHeight
+  const description = kind === 'description'
+  const clampedHeight = (description ? DESCRIPTION_LINES : COMMENT_LINES) * lineHeight
   const clamps = textCollapses(height, clampedHeight, lineHeight)
   return (
     // The disclosure row's height is the space under the text; without it, the header's own bottom pad.
-    <View style={[styles.description, !clamps && styles.settled]}>
+    <View style={description ? [styles.description, !clamps && styles.settled] : undefined}>
       <View style={!open && clamps ? [styles.clamped, { maxHeight: clampedHeight }] : undefined}>
         <View onLayout={(event) => setHeight(event.nativeEvent.layout.height)}>
           <MobileNativeChatMarkdown
             content={text}
             rangeSelectable={INLINE_TEXT_SELECTION}
             textScale={textScale}
-            tone="quiet"
+            lineSpacing={lineSpacing}
+            tone={description ? 'quiet' : 'default'}
           />
         </View>
       </View>
       {clamps ? (
         <Pressable
-          onPress={() => setOpen(!open)}
+          onPress={() => {
+            if (!open) {
+              onExpand?.()
+            }
+            setOpen(!open)
+          }}
           accessibilityRole="button"
           accessibilityState={{ expanded: open }}
           aria-expanded={open}

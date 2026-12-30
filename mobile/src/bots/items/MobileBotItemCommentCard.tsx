@@ -34,6 +34,7 @@ import {
   type MobileBotItemAttachmentSource
 } from './MobileBotItemCommentAttachments'
 import { MobileBotItemQuestionLines } from './MobileBotItemQuestionLines'
+import { MobileBotItemClampedText } from './MobileBotItemClampedText'
 import { MobileBotItemReplyQuote } from './MobileBotItemReplyQuote'
 import { useBotItemProse } from './bot-item-prose-scale'
 import { useMobileMessageTime } from '../../session/native-chat/transcript/messages/use-mobile-message-time'
@@ -79,6 +80,7 @@ export function MobileBotItemCommentCard({
   notice,
   onRetry,
   onDiscard,
+  onExpand,
   ref,
   onShowQuestion,
   onShowLive,
@@ -102,6 +104,7 @@ export function MobileBotItemCommentCard({
   notice?: BotItemPendingCommentNotice | null
   onRetry?: () => void
   onDiscard?: () => void
+  onExpand?: () => void
   ref?: Ref<HostInstance>
   /** Its quote's tap; null while the question isn't in the Activity read so far. */
   onShowQuestion?: (() => void) | null
@@ -122,6 +125,7 @@ export function MobileBotItemCommentCard({
   const prose = useBotItemProse()
   const shape = botItemQuestionShape(event.data)
   const text = mobileBotItemCommentWords({ ...event.data, text: entry.beside ?? shape.body })
+  const foldable = event.actor.kind === 'bot' && !waiting && shape.decisions.length === 0
   const showSender = showsBotItemSenderHeader(event.actor)
   const name = showSender ? botItemActorName(event, item, t, viewer) : undefined
   return (
@@ -160,14 +164,22 @@ export function MobileBotItemCommentCard({
           {...attachments}
           fontScale={prose.fontScale}
         >
-          {text.trim() ? (
+          {!text.trim() ? null : foldable ? (
+            <MobileBotItemClampedText
+              kind="comment"
+              text={text}
+              textScale={prose.textScale}
+              lineSpacing={prose.lineSpacing}
+              onExpand={onExpand}
+            />
+          ) : (
             <MobileNativeChatMarkdown
               content={text}
               rangeSelectable={INLINE_TEXT_SELECTION}
               textScale={prose.textScale}
               lineSpacing={prose.lineSpacing}
             />
-          ) : null}
+          )}
         </MobileBotItemCommentAttachments>
         {shape.decisions.length > 0 ? (
           <MobileBotItemQuestionLines
