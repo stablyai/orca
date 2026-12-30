@@ -28,17 +28,52 @@ export type TerminalChatMove = {
   isCancelled: () => boolean
 }
 
+type TerminalChatMoveHold = 'held' | 'busy' | 'changed'
+
 export type TerminalChatMoveResult =
   | {
       kind: 'ready'
       typed: number
       /** Whether all is still as agreed; with an attempt's id, the host also holds it that way. */
       holds: (closeId?: string) => Promise<boolean>
+      /** Distinguishes a competing foreign hold on an unchanged revision from genuine changes. */
+      claimHold: (closeId: string) => Promise<TerminalChatMoveHold>
       mayClose: () => boolean
       /** The host stops the terminal only for the attempt that holds it. */
       hostHolds: boolean
     }
   | { kind: 'declined' | 'unknown' | 'unsaved'; words: string }
+
+const MAX_TERMINAL_CLAIM_RETRIES = 3
+
+/** Holds one prepared move and re-reads only when the terminal genuinely changed, never spinning on a foreign hold. */
+export function createTerminalCloseGate(
+  ready: () => Promise<Extract<TerminalChatMoveResult, { kind: 'ready' }> | null>,
+  onRefused?: () => void
+) {
+  let current: Extract<TerminalChatMoveResult, { kind: 'ready' }> | null | undefined
+  return {
+    prepare: async (shouldReady: boolean): Promise<boolean> => {
+      current = shouldReady ? await ready() : undefined
+      return current !== null
+    },
+    mayClose: () => current?.mayClose() !== false,
+    claim: async (claimId: string) => {
+      for (let tries = 0; current && tries <= MAX_TERMINAL_CLAIM_RETRIES; tries++) {
+        const hold = await current.claimHold(claimId)
+        if (hold === 'held') {
+          return { typed: current.hostHolds ? current.typed : undefined }
+        }
+        if (hold === 'busy' || tries === MAX_TERMINAL_CLAIM_RETRIES) {
+          onRefused?.()
+          return null
+        }
+        current = await ready()
+      }
+      return null
+    }
+  }
+}
 
 export const TERMINAL_MOVE_READ_ROWS = 60
 
@@ -120,19 +155,32 @@ export async function readyTerminalForChat(
       const isSettled = (now: MoveStatus | null) =>
         now?.state === status.state && turnOf(now) === turnOf(status) && !replies(now)
       const total = typed + ownKeys
-      const holds = async (closeId?: string): Promise<boolean> => {
+      const checkHold = async (closeId?: string): Promise<TerminalChatMoveHold> => {
         const again = await look(closeId ? { id: closeId, typed: total } : undefined)
-        return (
-          !isCancelled() &&
-          again?.input.draft === input.draft &&
-          again.typed === typed &&
-          again.read.closing?.claimed !== false &&
-          isSettled(again.status)
-        )
+        if (
+          isCancelled() ||
+          !again ||
+          again.input.draft !== input.draft ||
+          again.typed !== typed ||
+          (again.read.closing !== undefined && again.read.closing.typed !== total) ||
+          !isSettled(again.status)
+        ) {
+          return 'changed'
+        }
+        return again.read.closing?.claimed === false ? 'busy' : 'held'
       }
+      const holds = async (closeId?: string): Promise<boolean> =>
+        (await checkHold(closeId)) === 'held'
       if (await holds()) {
         const mayClose = () => isSettled(current())
-        return { kind: 'ready', typed: total, holds, mayClose, hostHolds: !!read.composer }
+        return {
+          kind: 'ready',
+          typed: total,
+          holds,
+          claimHold: (closeId: string) => checkHold(closeId),
+          mayClose,
+          hostHolds: !!read.composer
+        }
       }
       continue
     }

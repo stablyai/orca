@@ -40,6 +40,7 @@ import {
 import type { ConfirmationDialogContextValue } from '@/lib/confirmation/confirmation-dialog-context'
 import { adoptingAgentOnHost } from '@/lib/agent-session/resume/history/ai-vault-session-resume-in-chat-launch'
 import { createListenerSet } from '#shared/collections/listener-set'
+import { createTerminalCloseGate } from '#shared/agent-session/view/terminal-chat-move'
 
 const pending = new Map<string, { controller: AbortController; source: CliChatResumeSource }>()
 const listeners = createListenerSet()
@@ -69,25 +70,6 @@ function isSuperseded(controller: AbortController, source: CliChatResumeSource):
         other.source.executionHostId === source.executionHostId
     )
   )
-}
-
-type ReadyTerminal = Awaited<ReturnType<typeof readyCliChatResumeTerminal>>
-
-function createTerminalCloseGate(ready: () => Promise<ReadyTerminal>) {
-  let current: ReadyTerminal | undefined
-  return {
-    prepare: async (shouldReady: boolean): Promise<boolean> => {
-      current = shouldReady ? await ready() : undefined
-      return current !== null
-    },
-    mayClose: () => current?.mayClose() !== false,
-    claim: async (claimId: string) => {
-      while (current && !(await current.holds(claimId))) {
-        current = await ready()
-      }
-      return current ? { typed: current.hostHolds ? current.typed : undefined } : null
-    }
-  }
 }
 
 export async function runCliChatResume(
@@ -211,8 +193,15 @@ export async function runCliChatResume(
       return
     }
     const closes = close === 'close' || close === 'ask'
-    const gate = createTerminalCloseGate(() =>
-      readyCliChatResumeTerminal(source, target, askWithoutDeadline, words, controller.signal)
+    const notifyChanged = () => {
+      if (!isSuperseded(controller, source) && !chatClosed()) {
+        reportCliChatResumeTerminalChanged(source)
+      }
+    }
+    const gate = createTerminalCloseGate(
+      () =>
+        readyCliChatResumeTerminal(source, target, askWithoutDeadline, words, controller.signal),
+      notifyChanged
     )
     if (!(await gate.prepare(close === 'close')) || !isCurrent()) {
       return
@@ -311,11 +300,7 @@ export async function runCliChatResume(
               returnCliChatResumeDraft(source, movedTo)
             }
           },
-          refused: () => {
-            if (!isSuperseded(controller, source) && !chatClosed()) {
-              reportCliChatResumeTerminalChanged(source)
-            }
-          }
+          refused: notifyChanged
         },
         controller.signal,
         close === 'close'
