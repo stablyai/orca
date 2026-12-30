@@ -119,7 +119,8 @@ export function useMobileCrossHostMentions(p: {
                 return []
               }
               const up = meta.peers.get(`${c.pairedHostId}\0${botClientId(c.rpcClient)}`)
-              return up === undefined ? [] : [up === !c.offline ? c : { ...c, offline: !up }]
+              const nextC = up === undefined ? null : up === !c.offline ? c : { ...c, offline: !up }
+              return nextC && h.hasCachedHost(st.staged, nextC, feed) ? [nextC] : []
             })
           : []
       const next = meta.partial

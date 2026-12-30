@@ -146,24 +146,65 @@ const seedMaskedCatalog = () => {
 
 const flushAct = async () => {
   for (let i = 0; i < 4; i++) {
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 0))
-    })
+    await act(async () => void (await new Promise((r) => setTimeout(r, 0))))
+  }
+}
+const runAndFlush = async (fn: () => void) => (await act(async () => void fn()), await flushAct())
+const reconnectRpc = (client: ReturnType<typeof makeRpc>['client']) =>
+  runAndFlush(() => (client.pushState('disconnected'), client.pushState('connected')))
+
+const LIVE_CLIENT = [{ client: 'inst-mac', server: undefined, hostOffline: false }]
+const LIVE_SERVER = [{ client: undefined, server: 'env-mac', hostOffline: false }]
+const OFFLINE_SERVER = [{ client: undefined, server: 'env-mac', hostOffline: true }]
+const OFFLINE_WIN = [{ client: undefined, server: 'env-win', hostOffline: true }]
+const clientRow = (id: string, client: string, purpose?: string) => ({
+  id,
+  client,
+  server: undefined,
+  hostOffline: false,
+  ...(purpose === undefined ? {} : { purpose })
+})
+const serverRow = (id: string, hostOffline: boolean, purpose?: string) => ({
+  id,
+  client: undefined,
+  server: 'env-mac',
+  hostOffline,
+  ...(purpose === undefined ? {} : { purpose })
+})
+
+function makeRelayGate(initial: MobileRelayHost[]) {
+  let [current, nextPromise]: [MobileRelayHost[], (() => Promise<MobileRelayHost[]>) | null] = [
+    initial,
+    null
+  ]
+  return {
+    read: async () => {
+      const pending = nextPromise
+      nextPromise = null
+      return pending ? pending() : current
+    },
+    set: (hosts: MobileRelayHost[]) => void (current = hosts),
+    hold: () => {
+      let release!: (hosts: MobileRelayHost[]) => void
+      nextPromise = () => new Promise((resolve) => void (release = resolve))
+      return (hosts: MobileRelayHost[]) => release(hosts)
+    }
   }
 }
 
-const runAndFlush = async (fn: () => void) => {
-  await act(async () => {
-    fn()
-  })
-  await flushAct()
-}
-
-const reconnectRpc = (client: ReturnType<typeof makeRpc>['client']) =>
-  runAndFlush(() => {
-    client.pushState('disconnected')
-    client.pushState('connected')
-  })
+const seedRelayCache = (
+  client: RpcClient,
+  env: string,
+  inst: string,
+  bots: ReturnType<typeof phoneBotSchema.parse>[]
+) =>
+  publishHostBots(
+    hostBotsKey('host-linux', `runtime:${env}`),
+    { bots, hideBotCreated: false },
+    botClientId(client),
+    inst,
+    'prior'
+  )
 
 const botScopesOf = (latest: ReturnType<typeof useMobileCrossHostMentions>, id: string) =>
   latest.bots
@@ -177,11 +218,11 @@ const botRowsOf = (latest: ReturnType<typeof useMobileCrossHostMentions>, withPu
 
 async function mountMentions(rpcCtx: RpcClientContextValue, initialClient: RpcClient) {
   let latest!: ReturnType<typeof useMobileCrossHostMentions>
-  function Harness(props: { client: RpcClient }) {
+  function Harness({ client }: { client: RpcClient }) {
     latest = useMobileCrossHostMentions({
       open: true,
       enabled: true,
-      client: props.client,
+      client,
       hostKey: hostBotsKey('host-linux'),
       pairedHostId: 'host-linux',
       t
@@ -204,10 +245,7 @@ async function mountMentions(rpcCtx: RpcClientContextValue, initialClient: RpcCl
 const holdCatalog = () => {
   let release!: () => void
   vi.mocked(loadHostCatalog).mockImplementationOnce(
-    () =>
-      new Promise((resolve) => {
-        release = () => resolve(catalogRows)
-      })
+    () => new Promise((resolve) => void (release = () => resolve(catalogRows)))
   )
   return () => release()
 }
@@ -219,6 +257,10 @@ function makeHookRpcCtx(
   const [acquire, allListeners] = [vi.fn(() => null), new Set<() => void>()]
   const [noop, no, nil] = [() => {}, () => false, () => null]
   const state = (hostId: string) => hostStates.get(hostId) ?? 'connected'
+  const subscribeAllHosts = (fn: () => void) => (
+    allListeners.add(fn),
+    () => void allListeners.delete(fn)
+  )
   const rpcCtx: RpcClientContextValue = {
     acquire,
     release: noop,
@@ -241,10 +283,7 @@ function makeHookRpcCtx(
     isPairingRejected: no,
     getRelayHostReachability: () => 'connecting',
     getAllClients,
-    subscribeAllHosts: (fn: () => void) => (
-      allListeners.add(fn),
-      () => void allListeners.delete(fn)
-    ),
+    subscribeAllHosts,
     subscribeHostState: () => noop,
     primeHosts: noop
   }
@@ -265,32 +304,29 @@ function makeLinuxRelayRpc(
   readRelays: () => Promise<MobileRelayHost[]>
 ) {
   const isMac = (o?: SendRequestOptions) => o?.envelope?.executionHost === 'runtime:env-mac'
+  const linuxStatus = {
+    capabilities: [MOBILE_DESKTOP_RELAY_RUNTIME_CAPABILITY],
+    hostDescriptor: { installationId: inst }
+  }
+  const macStatus = {
+    machineName: 'Brennan Mac',
+    capabilities: [BOTS_MOBILE_RUNTIME_CAPABILITY],
+    hostDescriptor: { installationId: 'inst-mac' }
+  }
+  const requireMac = (o: SendRequestOptions | undefined, method: string) => {
+    if (!isMac(o)) {
+      throw new Error(`unexpected non-relayed ${method}`)
+    }
+  }
   const rpc = makeRpc({
     'mobileRelay.hosts.list': async () => ({ hosts: await readRelays() }),
-    'status.get': (_p, o) =>
-      isMac(o)
-        ? {
-            machineName: 'Brennan Mac',
-            capabilities: [BOTS_MOBILE_RUNTIME_CAPABILITY],
-            hostDescriptor: { installationId: 'inst-mac' }
-          }
-        : {
-            capabilities: [MOBILE_DESKTOP_RELAY_RUNTIME_CAPABILITY],
-            hostDescriptor: { installationId: inst }
-          },
+    'status.get': (_p, o) => (isMac(o) ? macStatus : linuxStatus),
     'pairedServerAsks.servers': (_p, o) => ({ servers: isMac(o) ? [pairedLinuxEntry()] : [] }),
-    'bots.list': (_p, o) => {
-      if (!isMac(o)) {
-        throw new Error('unexpected non-relayed bots.list')
-      }
-      return { botsEnabled: true, bots: [devexBot] }
-    },
-    'bots.roster': (_p, o) => {
-      if (!isMac(o)) {
-        throw new Error('unexpected non-relayed bots.roster')
-      }
-      return { bots: [{ id: 'bot-devex', specialty: 'Desktop devex' }] }
-    }
+    'bots.list': (_p, o) => (requireMac(o, 'bots.list'), { botsEnabled: true, bots: [devexBot] }),
+    'bots.roster': (_p, o) => (
+      requireMac(o, 'bots.roster'),
+      { bots: [{ id: 'bot-devex', specialty: 'Desktop devex' }] }
+    )
   })
   let linuxState: 'connected' | 'disconnected' = 'connected'
   const rawPush = rpc.client.pushState
@@ -299,10 +335,7 @@ function makeLinuxRelayRpc(
     linuxState = next === 'connected' ? 'connected' : 'disconnected'
     rawPush(next)
   }
-  seedConnectionHostStatus(rpc.client, {
-    capabilities: [MOBILE_DESKTOP_RELAY_RUNTIME_CAPABILITY],
-    hostDescriptor: { installationId: inst }
-  })
+  seedConnectionHostStatus(rpc.client, linuxStatus)
   return rpc
 }
 
@@ -552,23 +585,18 @@ describe('paired-server-host-query and mobile plumbing', () => {
   })
 
   it('discovers verified Mac client on app page with masked catalog, preserves local/paused/sibling isolation, and refreshes on reconnect', async () => {
-    const devexBot = testBot('bot-devex', 'Brennan devex')
-    const pausedBot = testBot('bot-paused', 'Paused', true)
-    const siblingBot = testBot('bot-shared', 'Mac Shared')
-    const winBot = testBot('bot-win', 'Win Bot')
-    let linuxRelays: MobileRelayHost[] = [MAC_OFFLINE_RELAY, WIN_OFFLINE_RELAY]
-    let nextRelayListPromise: (() => Promise<MobileRelayHost[]>) | null = null
-    const readRelays = async () => {
-      const pending = nextRelayListPromise
-      nextRelayListPromise = null
-      return pending ? pending() : linuxRelays
-    }
-    const makeLinux = (inst: string) => makeLinuxRelayRpc(inst, devexBot, readRelays)
+    const [devexBot, pausedBot, siblingBot, winBot] = [
+      testBot('bot-devex', 'Brennan devex'),
+      testBot('bot-paused', 'Paused', true),
+      testBot('bot-shared', 'Mac Shared'),
+      testBot('bot-win', 'Win Bot')
+    ]
+    const relays = makeRelayGate([MAC_OFFLINE_RELAY, WIN_OFFLINE_RELAY])
+    const makeLinux = (inst: string) => makeLinuxRelayRpc(inst, devexBot, relays.read)
     const makeMac = (inst: string, serverKey: string, bots = [devexBot, pausedBot, siblingBot]) =>
       makeMacPairRpc(inst, serverKey, bots)
 
-    const linux1 = makeLinux('inst-linux')
-    const mac1 = makeMac('inst-mac', PUB_KEY_FINGERPRINT)
+    const [linux1, mac1] = [makeLinux('inst-linux'), makeMac('inst-mac', PUB_KEY_FINGERPRINT)]
     seedMaskedCatalog()
 
     let allClients: ReturnType<RpcClientContextValue['getAllClients']> = [
@@ -644,66 +672,45 @@ describe('paired-server-host-query and mobile plumbing', () => {
     // Deferred refresh with cached relay bots: live client stays unique before and after catalog settles,
     // while unrelated offline relay rows remain visible.
     await act(async () => {
-      publishHostBots(
-        hostBotsKey('host-linux', 'runtime:env-mac'),
-        { bots: [devexBot], hideBotCreated: false },
-        botClientId(linux1.client),
-        'inst-mac',
-        'prior'
-      )
-      publishHostBots(
-        hostBotsKey('host-linux', 'runtime:env-win'),
-        { bots: [winBot], hideBotCreated: false },
-        botClientId(linux1.client),
-        'inst-win',
-        'prior'
-      )
+      seedRelayCache(linux1.client, 'env-mac', 'inst-mac', [devexBot])
+      seedRelayCache(linux1.client, 'env-win', 'inst-win', [winBot])
     })
-    const liveClient = [{ client: 'inst-mac', server: undefined, hostOffline: false }]
-    const liveServer = [{ client: undefined, server: 'env-mac', hostOffline: false }]
-    const offlineServer = [{ client: undefined, server: 'env-mac', hostOffline: true }]
-    const offlineWin = [{ client: undefined, server: 'env-win', hostOffline: true }]
     let releaseCatalog = holdCatalog()
     await runAndFlush(() => allListeners.forEach((fn) => fn()))
-    expect(botScopes('bot-devex')).toEqual(liveClient)
-    expect(botScopes('bot-win')).toEqual(offlineWin)
+    expect([botScopes('bot-devex'), botScopes('bot-win')]).toEqual([LIVE_CLIENT, OFFLINE_WIN])
     await runAndFlush(releaseCatalog)
-    expect(botScopes('bot-devex')).toEqual(liveClient)
-    expect(botScopes('bot-win')).toEqual(offlineWin)
+    expect([botScopes('bot-devex'), botScopes('bot-win')]).toEqual([LIVE_CLIENT, OFFLINE_WIN])
 
     // Disconnecting the client restores the offline-only server fallback without exposing a duplicate.
     hostStates.set('host-mac', 'disconnected')
     releaseCatalog = holdCatalog()
     await runAndFlush(() => allListeners.forEach((fn) => fn()))
-    expect(botScopes('bot-devex')).toEqual(offlineServer)
+    expect(botScopes('bot-devex')).toEqual(OFFLINE_SERVER)
     await runAndFlush(releaseCatalog)
-    expect(botScopes('bot-devex')).toEqual(offlineServer)
+    expect(botScopes('bot-devex')).toEqual(OFFLINE_SERVER)
 
     // Reconnecting the client restores live client priority.
     hostStates.set('host-mac', 'connected')
     await runAndFlush(() => allListeners.forEach((fn) => fn()))
-    expect(botScopes('bot-devex')).toEqual(liveClient)
+    expect(botScopes('bot-devex')).toEqual(LIVE_CLIENT)
 
     // Early callback #1 (while relay feed re-reads after reconnect) keeps live client unique,
     // and server recovery online takes server priority before and after catalog settles.
-    let releaseRelayList!: (hosts: MobileRelayHost[]) => void
-    nextRelayListPromise = () => new Promise((resolve) => void (releaseRelayList = resolve))
+    const releaseRelayList = relays.hold()
     releaseCatalog = holdCatalog()
     await reconnectRpc(linux1.client)
     expect(relayHostsFeed(linux1.client).getAllSnapshot()).toBeNull()
-    expect(botScopes('bot-devex')).toEqual(liveClient)
-    expect(botScopes('bot-win')).toEqual(offlineWin)
+    expect([botScopes('bot-devex'), botScopes('bot-win')]).toEqual([LIVE_CLIENT, OFFLINE_WIN])
 
-    linuxRelays = [MAC_ONLINE_RELAY, WIN_OFFLINE_RELAY]
-    await runAndFlush(() => releaseRelayList(linuxRelays))
-    expect(botScopes('bot-devex')).toEqual(liveServer)
+    relays.set([MAC_ONLINE_RELAY, WIN_OFFLINE_RELAY])
+    await runAndFlush(() => releaseRelayList([MAC_ONLINE_RELAY, WIN_OFFLINE_RELAY]))
+    expect(botScopes('bot-devex')).toEqual(LIVE_SERVER)
     await runAndFlush(releaseCatalog)
-    expect(botScopes('bot-devex')).toEqual(liveServer)
-    linuxRelays = [MAC_OFFLINE_RELAY]
+    expect(botScopes('bot-devex')).toEqual(LIVE_SERVER)
+    relays.set([MAC_OFFLINE_RELAY])
 
     // Reconnect with a different Linux client/fingerprint drops old Mac match, then matches a reconnected Mac client.
-    const linux2 = makeLinux('inst-linux')
-    const newFp = 'BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB'
+    const [linux2, newFp] = [makeLinux('inst-linux'), 'BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB']
     allClients = [
       { hostId: 'host-linux', client: linux2.client, pairedPeerFingerprint: newFp },
       { hostId: 'host-mac', client: mac1.client }
@@ -728,13 +735,8 @@ describe('paired-server-host-query and mobile plumbing', () => {
       testBot('bot-devex', 'Brennan devex'),
       testBot('bot-win', 'Win Bot')
     ]
-    let linuxRelays: MobileRelayHost[] = [MAC_OFFLINE_RELAY, WIN_OFFLINE_RELAY]
-    let nextRelayListPromise: (() => Promise<MobileRelayHost[]>) | null = null
-    const linux = makeLinuxRelayRpc('inst-linux', devexBot, async () => {
-      const pending = nextRelayListPromise
-      nextRelayListPromise = null
-      return pending ? pending() : linuxRelays
-    })
+    const relays = makeRelayGate([MAC_OFFLINE_RELAY, WIN_OFFLINE_RELAY])
+    const linux = makeLinuxRelayRpc('inst-linux', devexBot, relays.read)
     const mac = makeMacPairRpc('inst-mac', PUB_KEY_FINGERPRINT, [devexBot])
     seedMaskedCatalog()
     const hostStates = connectedStates()
@@ -745,69 +747,50 @@ describe('paired-server-host-query and mobile plumbing', () => {
     const { rpcCtx } = makeHookRpcCtx(() => allClients, hostStates)
     const mounted = await mountMentions(rpcCtx, linux.client)
     const { botScopes } = mounted
-    const holdNextRelayList = () => {
-      let release!: (hosts: MobileRelayHost[]) => void
-      nextRelayListPromise = () => new Promise((resolve) => void (release = resolve))
-      return (hosts: MobileRelayHost[]) => release(hosts)
-    }
-    await act(async () => {
-      publishHostBots(
-        hostBotsKey('host-linux', 'runtime:env-win'),
-        { bots: [winBot], hideBotCreated: false },
-        botClientId(linux.client),
-        'inst-win',
-        'prior'
-      )
-    })
-    const liveClient = [{ client: 'inst-mac', server: undefined, hostOffline: false }]
-    const liveServer = [{ client: undefined, server: 'env-mac', hostOffline: false }]
-    const offlineServer = [{ client: undefined, server: 'env-mac', hostOffline: true }]
-    expect(botScopes('bot-devex')).toEqual(liveClient)
+    await act(async () => void seedRelayCache(linux.client, 'env-win', 'inst-win', [winBot]))
+    expect(botScopes('bot-devex')).toEqual(LIVE_CLIENT)
 
     // 1) Mac server recovers while catalog read stays pending -> live server wins uniquely.
-    linuxRelays = [MAC_ONLINE_RELAY, WIN_OFFLINE_RELAY]
+    relays.set([MAC_ONLINE_RELAY, WIN_OFFLINE_RELAY])
     const releaseCatalog1 = holdCatalog()
     await reconnectRpc(linux.client)
-    expect(botScopes('bot-devex')).toEqual(liveServer)
+    expect(botScopes('bot-devex')).toEqual(LIVE_SERVER)
 
     // 2) While catalog read is still pending, Linux disconnects/reconnects with next relay read pending ->
     //    connected inst-mac client immediately wins again without falling back to offline env-mac.
-    const releaseRelay2 = holdNextRelayList()
+    const releaseRelay2 = relays.hold()
     await reconnectRpc(linux.client)
     expect(relayHostsFeed(linux.client).getAllSnapshot()).toBeNull()
-    expect(botScopes('bot-devex')).toEqual(liveClient)
-    expect(botScopes('bot-win')).toEqual([
-      { client: undefined, server: 'env-win', hostOffline: true }
-    ])
+    expect([botScopes('bot-devex'), botScopes('bot-win')]).toEqual([LIVE_CLIENT, OFFLINE_WIN])
 
     // 3) Settling on live server still preserves the validated client candidate for a later pending reconnect.
     await runAndFlush(() => {
       releaseCatalog1()
       releaseRelay2([MAC_ONLINE_RELAY, WIN_OFFLINE_RELAY])
     })
-    expect(botScopes('bot-devex')).toEqual(liveServer)
-    const releaseRelay3 = holdNextRelayList()
+    expect(botScopes('bot-devex')).toEqual(LIVE_SERVER)
+    const releaseRelay3 = relays.hold()
     await reconnectRpc(linux.client)
-    expect(botScopes('bot-devex')).toEqual(liveClient)
+    expect(botScopes('bot-devex')).toEqual(LIVE_CLIENT)
 
     // 4) Disconnecting and removing Mac client before the pending reconnect must NOT resurrect inst-mac
     //    even with reciprocal relay pairing, and must not issue bots reads while the relay list is pending.
     await runAndFlush(() => releaseRelay3([MAC_ONLINE_RELAY, WIN_OFFLINE_RELAY]))
-    expect(botScopes('bot-devex')).toEqual(liveServer)
+    expect(botScopes('bot-devex')).toEqual(LIVE_SERVER)
     hostStates.set('host-mac', 'disconnected')
     allClients = [
       { hostId: 'host-linux', client: linux.client, pairedPeerFingerprint: PUB_KEY_FINGERPRINT }
     ]
     const [linuxBefore, macBefore] = [linux.methods.length, mac.methods.length]
-    const releaseRelay4 = holdNextRelayList()
+    const releaseRelay4 = relays.hold()
     await reconnectRpc(linux.client)
-    expect(botScopes('bot-devex')).toEqual(offlineServer)
+    expect(botScopes('bot-devex')).toEqual(OFFLINE_SERVER)
     expect([
       ...botReadCalls(linux.methods, linuxBefore),
       ...botReadCalls(mac.methods, macBefore)
     ]).toEqual([])
     await runAndFlush(() => releaseRelay4([MAC_OFFLINE_RELAY, WIN_OFFLINE_RELAY]))
-    expect(botScopes('bot-devex')).toEqual(offlineServer)
+    expect(botScopes('bot-devex')).toEqual(OFFLINE_SERVER)
     await mounted.unmount()
   })
 
@@ -835,15 +818,7 @@ describe('paired-server-host-query and mobile plumbing', () => {
     ]
     const { rpcCtx, allListeners } = makeHookRpcCtx(() => allClients, connectedStates())
     const mounted = await mountMentions(rpcCtx, linux.client)
-    expect(mounted.botRows(true)).toEqual([
-      {
-        id: 'bot-old',
-        client: 'inst-mac-1',
-        server: undefined,
-        hostOffline: false,
-        purpose: 'Old purpose'
-      }
-    ])
+    expect(mounted.botRows(true)).toEqual([clientRow('bot-old', 'inst-mac-1', 'Old purpose')])
 
     // Same RpcClient reconnects with a new connection epoch and a new installation ID while
     // a partial callback fires before settled reconciliation completes.
@@ -858,22 +833,55 @@ describe('paired-server-host-query and mobile plumbing', () => {
     await runAndFlush(() => allListeners.forEach((fn) => fn()))
 
     // Partial pass retains the cached projection without starting a stale-installation fetch.
-    expect(mounted.botRows()).toEqual([
-      { id: 'bot-old', client: 'inst-mac-1', server: undefined, hostOffline: false }
-    ])
+    expect(mounted.botRows()).toEqual([clientRow('bot-old', 'inst-mac-1')])
     expect(botReadCalls(mac.methods, macBefore)).toEqual([])
 
     // Settled reconciliation confirms inst-mac-2 and fetches its bots without a second trigger.
     await runAndFlush(releaseCatalog)
-    expect(mounted.botRows(true)).toEqual([
-      {
-        id: 'bot-new',
-        client: 'inst-mac-2',
-        server: undefined,
-        hostOffline: false,
-        purpose: 'New purpose'
-      }
+    expect(mounted.botRows(true)).toEqual([clientRow('bot-new', 'inst-mac-2', 'New purpose')])
+    await mounted.unmount()
+  })
+
+  it('keeps offline server projection during partial reconnect when preserved client has no cached bots', async () => {
+    const devexBot = testBot('bot-devex', 'Brennan devex')
+    const relays = makeRelayGate([MAC_ONLINE_RELAY])
+    const linux = makeLinuxRelayRpc('inst-linux', devexBot, relays.read)
+    const mac = makeMacPairRpc('inst-mac', PUB_KEY_FINGERPRINT, [devexBot], () => [
+      { id: 'bot-devex', specialty: 'Mac client devex' }
     ])
+    seedMaskedCatalog()
+
+    const allClients: ReturnType<RpcClientContextValue['getAllClients']> = [
+      { hostId: 'host-linux', client: linux.client, pairedPeerFingerprint: PUB_KEY_FINGERPRINT },
+      { hostId: 'host-mac', client: mac.client }
+    ]
+    const { rpcCtx } = makeHookRpcCtx(() => allClients, connectedStates())
+    const mounted = await mountMentions(rpcCtx, linux.client)
+    const offlineSrvRow = [serverRow('bot-devex', true, 'Desktop devex')]
+
+    // Both Mac routes are live on mount: server wins, so client bots are never fetched.
+    expect(mounted.botRows(true)).toEqual([serverRow('bot-devex', false, 'Desktop devex')])
+    expect(botReadCalls(mac.methods, 0)).toEqual([])
+
+    // Linux reconnects with relay-list pending: uncached preserved client must not
+    // suppress the offline server projection (keeps one displayable row, never [] or duplicate).
+    const releaseRelay = relays.hold()
+    await reconnectRpc(linux.client)
+    expect(relayHostsFeed(linux.client).getAllSnapshot()).toBeNull()
+    expect(mounted.botRows(true)).toEqual(offlineSrvRow)
+    expect(botReadCalls(mac.methods, 0)).toEqual([])
+
+    // Early callback after relay-list resolves offline still retains the offline server until settlement.
+    const releaseCatalog = holdCatalog()
+    relays.set([MAC_OFFLINE_RELAY])
+    await runAndFlush(() => releaseRelay([MAC_OFFLINE_RELAY]))
+    expect(mounted.botRows(true)).toEqual(offlineSrvRow)
+    expect(botReadCalls(mac.methods, 0)).toEqual([])
+
+    // Once settled reconciliation completes, the live client wins and fetches its bots cleanly.
+    await runAndFlush(releaseCatalog)
+    expect(mounted.botRows(true)).toEqual([clientRow('bot-devex', 'inst-mac', 'Mac client devex')])
+    expect(botReadCalls(mac.methods, 0)).toEqual(['bots.list', 'bots.roster'])
     await mounted.unmount()
   })
 })
