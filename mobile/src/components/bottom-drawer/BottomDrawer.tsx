@@ -54,6 +54,7 @@ type Props = {
   zIndex?: number
   scrollResetKey?: string | null
   edgeToEdge?: boolean
+  fullWidth?: MountedBottomDrawerProps['fullWidth']
   /** Docked full-width below the sheet (within horizontal safe areas); it pads the bottom safe area itself. */
   footer?: ReactNode
   position?: MountedBottomDrawerProps['position']

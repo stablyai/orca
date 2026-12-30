@@ -1,4 +1,4 @@
-import { useState, type Ref, type SyntheticEvent } from 'react'
+import { useEffectEvent, useLayoutEffect, useState, type Ref, type SyntheticEvent } from 'react'
 import type { PanZoomSize } from '../../../../../src/shared/document-preview/pan-zoom-view'
 import {
   useMobilePanZoom,
@@ -22,6 +22,8 @@ type Props = {
   /** What slides as a step brings the image in or takes it out; the surface under the finger stays. */
   slideRef?: Ref<HTMLDivElement>
   onLoad?: () => void
+  /** The image has been measured and laid out. */
+  onPlaced?: () => void
   onError?: () => void
 }
 
@@ -36,11 +38,20 @@ export function MobilePanZoomImage({
   active,
   slideRef,
   onLoad: onLoaded,
+  onPlaced,
   onError
 }: Props) {
   const [loaded, setLoaded] = useState<{ uri: string; size: PanZoomSize } | null>(null)
   const content = size ?? (loaded?.uri === uri ? loaded.size : null)
   const panZoom = useMobilePanZoom(content, upscale, insets, swipe, active)
+
+  const placed = panZoom.image !== null
+  const report = useEffectEvent(() => onPlaced?.())
+  useLayoutEffect(() => {
+    if (placed) {
+      report()
+    }
+  }, [placed])
 
   const onLoad = (event: SyntheticEvent<HTMLImageElement>): void => {
     const { naturalWidth: width, naturalHeight: height } = event.currentTarget
@@ -79,7 +90,12 @@ const CANVAS_STYLE = {
   userSelect: 'none'
 } as const
 
-const SLIDE_STYLE = { width: '100%', height: '100%', pointerEvents: 'none' } as const
+const SLIDE_STYLE = {
+  width: '100%',
+  height: '100%',
+  transformOrigin: '0 0',
+  pointerEvents: 'none'
+} as const
 
 const IMAGE_STYLE = {
   position: 'absolute',
