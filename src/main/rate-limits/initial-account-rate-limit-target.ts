@@ -60,7 +60,10 @@ function getSingleSelectedWslTarget(
   const selectedWslEntries = Object.entries(selection.wsl).filter(([, accountId]) =>
     Boolean(accountId)
   )
-  if (selectedWslEntries.length !== 1) {
+  if (
+    new Set(selectedWslEntries.map(([name]) => name.toLowerCase())).size !== 1 ||
+    new Set(selectedWslEntries.map(([, id]) => id)).size !== 1
+  ) {
     return null
   }
 

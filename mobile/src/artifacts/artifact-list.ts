@@ -1,6 +1,12 @@
 import * as z from 'zod'
+import { foldSearchText } from '../../../src/shared/locale-lowercase-index'
 import { defineRpcOperation } from '../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../transport/rpc/rpc-operation-result-reader'
+
+export function foldArtifactSearchText(text: string): string {
+  // Order marks before folding dotted I without decomposing unrelated accents.
+  return foldSearchText(text.replace(/[Ii\u0130\u0131]\p{M}+/gu, (part) => part.normalize('NFD')))
+}
 
 const item = z
   .object({
@@ -25,15 +31,15 @@ const item = z
       shareUrl,
       title,
       updated: Date.parse(artifact.updatedAt) || 0,
-      searchText: [
-        title,
-        artifact.originalFileName,
-        artifact.slug,
-        // Keeping `text/` would make "text" match every artifact.
-        artifact.sourceContentType.replace(/^text\//, '')
-      ]
-        .join('\n')
-        .toLowerCase()
+      searchText: foldArtifactSearchText(
+        [
+          title,
+          artifact.originalFileName,
+          artifact.slug,
+          // Keeping `text/` would make "text" match every artifact.
+          artifact.sourceContentType.replace(/^text\//, '')
+        ].join('\n')
+      )
     }
   })
 

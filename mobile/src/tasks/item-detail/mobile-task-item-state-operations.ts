@@ -1,14 +1,12 @@
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reader'
 import {
-  githubPullRequestChecksSchema,
-  githubPullRequestFileContentsSchema,
   githubPullRequestMergeSchema,
+  gitlabMergeRequestMergeSchema,
   hostedIssueCreatedSchema,
   linearIssueCreatedSchema,
   taskItemMutationSchema
 } from './task-item-state-reply-schema'
-import { githubPrMutationConfirmationSchema as taskMutationConfirmationSchema } from '../../source-control/review/github-operations/github-pr-mutation-reply-schema'
 
 // Preserve lost mutation replies as transport rejections; a missing answer does not prove host failure.
 
@@ -55,16 +53,6 @@ export const githubIssueUpdate = bindDeferredRpcOperation(
   })
 )
 
-export const githubPullRequestUpdate = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'github.update-pull-request',
-    method: 'github.updatePR',
-    acceptance: 'require-result-or-throw-message',
-    barrier: 'after-caller-barrier',
-    read: taskItemMutationReader
-  })
-)
-
 export const githubPullRequestStateUpdate = bindDeferredRpcOperation(
   defineRpcOperation({
     name: 'github.update-pull-request-state',
@@ -79,16 +67,6 @@ export const gitlabIssueUpdate = bindDeferredRpcOperation(
   defineRpcOperation({
     name: 'gitlab.update-issue',
     method: 'gitlab.updateIssue',
-    acceptance: 'require-result-or-throw-message',
-    barrier: 'after-caller-barrier',
-    read: taskItemMutationReader
-  })
-)
-
-export const gitlabMergeRequestUpdate = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'gitlab.update-merge-request',
-    method: 'gitlab.updateMR',
     acceptance: 'require-result-or-throw-message',
     barrier: 'after-caller-barrier',
     read: taskItemMutationReader
@@ -115,56 +93,6 @@ export const linearIssueUpdate = bindDeferredRpcOperation(
   })
 )
 
-export const githubReviewerRequest = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'github.request-pr-reviewers',
-    method: 'github.requestPRReviewers',
-    acceptance: 'require-result-or-throw-message',
-    barrier: 'after-caller-barrier',
-    read: taskItemMutationReader
-  })
-)
-
-export const githubPullRequestChecksRead = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'github.pr-checks',
-    method: 'github.prChecks',
-    acceptance: 'require-result-or-throw-message',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant('github-pr-checks', githubPullRequestChecksSchema)
-  })
-)
-
-export const githubPullRequestChecksRerun = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'github.rerun-pr-checks',
-    method: 'github.rerunPRChecks',
-    acceptance: 'require-result-or-throw-message',
-    barrier: 'after-caller-barrier',
-    read: taskItemMutationReader
-  })
-)
-
-export const githubPullRequestFileContentsRead = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'github.pr-file-contents',
-    method: 'github.prFileContents',
-    acceptance: 'require-result-or-throw-message',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant('github-pr-file-contents', githubPullRequestFileContentsSchema)
-  })
-)
-
-export const githubPullRequestFileViewedWrite = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'github.set-pr-file-viewed',
-    method: 'github.setPRFileViewed',
-    acceptance: 'require-result-or-throw-message',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant('github-pr-file-viewed', taskMutationConfirmationSchema)
-  })
-)
-
 export const githubPullRequestMerge = bindDeferredRpcOperation(
   defineRpcOperation({
     name: 'github.merge-pull-request',
@@ -181,6 +109,6 @@ export const gitlabMergeRequestMerge = bindDeferredRpcOperation(
     method: 'gitlab.mergeMR',
     acceptance: 'require-result-or-throw-message',
     barrier: 'after-caller-barrier',
-    read: taskItemMutationReader
+    read: rpcResultVariant('gitlab-merge-request-merge', gitlabMergeRequestMergeSchema)
   })
 )
