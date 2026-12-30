@@ -505,36 +505,50 @@ describe('window list persistence and sequenced restore', () => {
     expect(persisted[1]?.payload).toEqual({ project: 'repo-update' })
   })
 
-  it('persists the latest normal bounds when a secondary window maximizes before its pending move is saved', async () => {
-    const file = windowListFilePath(profileDir)
-    coordinator = new AppWindowListCoordinator({
-      saveDebounceMs: 10,
-      yieldAfterPaint: () => Promise.resolve(),
-      platform: 'darwin'
-    })
-    await coordinator.initialize(profileDir)
+  it.each([
+    { moveSaved: false, expected: { x: 2020, y: 80, width: 1100, height: 750 } },
+    { moveSaved: true, expected: { x: 2100, y: 90, width: 1100, height: 750 } }
+  ])(
+    'keeps a window on the display it was maximized on (move saved: $moveSaved)',
+    async ({ moveSaved, expected }) => {
+      coordinator = new AppWindowListCoordinator({
+        saveDebounceMs: 10,
+        yieldAfterPaint: () => Promise.resolve(),
+        platform: 'darwin'
+      })
+      await coordinator.initialize(profileDir)
+      const createdBounds = { x: 100, y: 80, width: 1100, height: 750 }
+      const window = registerFakeWindow({
+        kind: 'workspace',
+        restore: 'window-list',
+        windowKey: 'ws-moved',
+        bounds: createdBounds
+      })
 
-    const wsWin = registerFakeWindow({
-      kind: 'workspace',
-      restore: 'window-list',
-      windowKey: 'ws-moved',
-      bounds: { x: 100, y: 80, width: 1100, height: 750 }
-    })
+      vi.useFakeTimers()
+      try {
+        window.bounds = { x: 2100, y: 90, width: 1100, height: 750 }
+        window.emit('move')
+        if (moveSaved) {
+          vi.advanceTimersByTime(10)
+        }
+        // A user zoom on macOS leaves getNormalBounds() at the creation frame.
+        window.maximized = true
+        window.getNormalBounds = () => ({ ...createdBounds })
+        window.bounds = { ...DISPLAY_SECONDARY.workArea }
+        window.emit('maximize')
+        coordinator.freezeAndFlushForQuit()
+      } finally {
+        vi.useRealTimers()
+      }
 
-    // Move then maximize within one debounce window; getBounds() now reports the maximized frame.
-    wsWin.bounds = { x: 2100, y: 80, width: 1100, height: 750 }
-    wsWin.emit('move')
-    wsWin.maximized = true
-    wsWin.getBounds = () => ({ ...DISPLAY_SECONDARY.workArea })
-    wsWin.emit('maximize')
-    coordinator.freezeAndFlushForQuit()
-
-    const persisted = await new WindowListPersistence(file).read()
-    const record = persisted.find((entry) => entry.windowKey === 'ws-moved')
-    expect(record?.bounds).toEqual({ x: 2100, y: 80, width: 1100, height: 750 })
-    expect(record?.display?.id).toBe(2)
-    expect(record?.maximized).toBe(true)
-  })
+      const persisted = await new WindowListPersistence(windowListFilePath(profileDir)).read()
+      const record = persisted.find((entry) => entry.windowKey === 'ws-moved')
+      expect(record?.bounds).toEqual(expected)
+      expect(record?.display?.id).toBe(2)
+      expect(record?.maximized).toBe(true)
+    }
+  )
 
   it('keeps the last closed main record when closing with X before quit without bringing back closed secondaries', async () => {
     const file = windowListFilePath(profileDir)

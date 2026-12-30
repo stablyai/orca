@@ -169,6 +169,16 @@ export function readDisplayOfWindow(window: BrowserWindow): PersistedWindowDispl
   }
 }
 
+/** Keep the offset within the display, limited so a smaller display still holds the window. */
+function moveBoundsToDisplay(bounds: WindowRect, from: WindowRect, to: WindowRect): WindowRect {
+  const limitOffset = (offset: number, room: number): number => Math.max(0, Math.min(offset, room))
+  return {
+    ...bounds,
+    x: to.x + limitOffset(bounds.x - from.x, to.width - bounds.width),
+    y: to.y + limitOffset(bounds.y - from.y, to.height - bounds.height)
+  }
+}
+
 /** Attach debounced bounds/state listeners for one live full window. */
 export function createTrackedWindowState(options: {
   entry: TrackedWindowEntry
@@ -274,11 +284,16 @@ export function createTrackedWindowState(options: {
       return
     }
     tracked.maximized = true
-    // A move debounced just before maximizing never lands, so capture the normal bounds now.
-    const bounds = readValidWindowBounds(window, kind)
-    if (bounds) {
-      tracked.bounds = bounds
-      tracked.display = displayForBounds(bounds) ?? tracked.display
+    // A move debounced just before maximizing never lands; macOS getNormalBounds() can be stale here.
+    const display = readDisplayOfWindow(window)
+    if (
+      tracked.bounds &&
+      tracked.display?.bounds &&
+      display?.bounds &&
+      display.id !== tracked.display.id
+    ) {
+      tracked.bounds = moveBoundsToDisplay(tracked.bounds, tracked.display.bounds, display.bounds)
+      tracked.display = display
     }
     onChanged()
   }
