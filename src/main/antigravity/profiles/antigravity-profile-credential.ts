@@ -153,6 +153,23 @@ export async function publishProfileCredential(
   }
 }
 
+function matchesProfileOwner(
+  row: StoredAntigravityAccount,
+  saved: ReturnType<typeof parse>,
+  live: ReturnType<typeof parse>
+): boolean {
+  if (row.authMethod !== live.authMethod) {
+    return false
+  }
+  if (row.subject && live.identity) {
+    return row.subject === live.identity.subject
+  }
+  if (!live.identity && !live.credentialEmail) {
+    return !!live.refreshToken && live.refreshToken === saved.refreshToken
+  }
+  return antigravityEmailLoginMatches(row, live)
+}
+
 export async function syncProfileCredential(
   dir: string,
   row: StoredAntigravityAccount,
@@ -171,15 +188,10 @@ export async function syncProfileCredential(
     if (live?.contents === row.credentials) {
       return null
     }
-    if (
-      live &&
-      !(row.subject && live.identity
-        ? row.subject === live.identity.subject && row.authMethod === live.authMethod
-        : antigravityEmailLoginMatches(row, live))
-    ) {
+    const saved = parse(row.credentials)
+    if (live && !matchesProfileOwner(row, saved, live)) {
       return 'mismatch'
     }
-    const saved = parse(row.credentials)
     const other = live ?? (await firstUse())
     const expiry = saved.refreshToken && saved.accessTokenExpiresAt
     const nextExpiry = other?.refreshToken && other.accessTokenExpiresAt

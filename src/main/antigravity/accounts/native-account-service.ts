@@ -96,14 +96,19 @@ export class AntigravityAccountService {
         }, false)
   }
 
-  prepareProfile(id: string, use?: 'terminal') {
+  prepareProfile(id: string, purpose?: 'chat' | 'terminal') {
     const root = this.privateUserData
     if (!root) {
       throw new Error('Private Antigravity accounts are unavailable.')
     }
-    const prepare = () =>
-      profiles.prepareAccountProfile(root, id, this.usageReadDeps(), this.now, use)
-    return this.serialize(() => this.withVaultWrite(prepare))
+    return profiles.prepareAccountProfile(
+      root,
+      id,
+      this.usageReadDeps(),
+      this.now,
+      purpose,
+      (sync) => this.serialize(() => this.withVaultWrite(sync), purpose === undefined)
+    )
   }
 
   /** Reads only Orca's saved accounts, never agy's login, and waits on no other account work. */

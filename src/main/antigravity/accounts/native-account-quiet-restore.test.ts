@@ -10,6 +10,10 @@ import {
   ANTIGRAVITY_LEGACY_TOKEN_FILE,
   ANTIGRAVITY_UNIFIED_TOKEN_FILE
 } from '../credentials/native-credential-slot'
+import {
+  AntigravityKeychainAccessError,
+  keychainAccessIsBrief
+} from '../credentials/native-macos-credentials'
 import { AntigravityAccountService } from './native-account-service'
 import { credential, harness, refreshedWithoutIdToken } from './native-account-test-fixtures'
 
@@ -47,11 +51,11 @@ it('never reads a login only a keychain dialog could name when nobody asked for 
 
 const privateTest = it.skipIf(process.platform === 'win32')
 
-async function privateAccounts() {
+async function privateAccounts(initial = credential('a')) {
   const dir = await mkdtemp(join(tmpdir(), 'agy-private-'))
   onTestFinished(() => rm(dir, { recursive: true, force: true }))
-  const h = harness()
-  const a = (await h.service.addCurrentAccount()).activeAccountId!
+  const h = harness(initial)
+  const a = (await h.service.addCurrentAccount({ keepUnidentified: true })).activeAccountId!
   h.setNative(credential('b', 2))
   const b = (await h.service.addCurrentAccount()).activeAccountId!
   const reopen = (readForImport = h.backend.read) =>
@@ -96,6 +100,22 @@ privateTest(
   }
 )
 
+privateTest.each(['named', 'unnamed'])(
+  'keeps %s accounts signed in when renewal drops both identity fields',
+  async (kind) => {
+    const initial =
+      kind === 'named' ? credential('a') : refreshedWithoutIdToken(1, 'refresh-1', null)
+    const { a, reopen, file, row } = await privateAccounts(initial)
+    const service = reopen()
+    await service.prepareProfile(a)
+    const renewed = refreshedWithoutIdToken(8, 'refresh-1', null)
+    await writeFile(file(a), renewed)
+    await service.prepareProfile(a)
+    expect(row().credentials).toBe(renewed)
+    expect(row().signedOutAt).toBeUndefined()
+  }
+)
+
 privateTest(
   'keeps both logins and requests sign-in when the folder owner is different or unknown',
   async () => {
@@ -130,6 +150,23 @@ privateTest('a vault edit queued during first use sees the committed folder rene
   expect(await edit).toBe(renewed)
   expect(row().displayName).toBe('Work')
 })
+
+privateTest(
+  'a first chat gives the keychain brief access without blocking another account',
+  async () => {
+    const { a, b, reopen, file } = await privateAccounts()
+    await reopen().prepareProfile(b)
+    const service = reopen(async () => {
+      expect(keychainAccessIsBrief()).toBe(true)
+      await service.selectAccount(null)
+      await service.prepareProfile(b, 'chat')
+      throw new AntigravityKeychainAccessError('antigravityKeychainUnanswered', true)
+    })
+    await expect(service.prepareProfile(a, 'chat')).rejects.toThrow(/locked/)
+    expect((await service.readSelection()).selectedAccountId).toBeNull()
+    await expect(readFile(file(a))).rejects.toMatchObject({ code: 'ENOENT' })
+  }
+)
 
 privateTest('leaves first use pending until the computer login is readable', async () => {
   const { a, h, reopen, row, file } = await privateAccounts()
