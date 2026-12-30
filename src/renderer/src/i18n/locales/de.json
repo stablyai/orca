@@ -25034,8 +25034,7 @@
         "orcaOrchestration": "Arbeit an separate Orca-Worker-Agenten verteilen und die Ergebnisse zurückholen: Überwachung, Aufgaben-DAGs, Rückfragen, Entscheidungspunkte und parallele Änderungen über Agenten, Worktrees oder Branches. Für einseitige Übergaben `orca-cli` verwenden."
       },
       "transcript": {
-        "imageFallback": "Bild",
-        "viewedFile": "{{name}} angesehen"
+        "imageFallback": "Bild"
       },
       "commandMarker": {
         "ran": "{{command}} ausgeführt"
@@ -25947,7 +25946,6 @@
         "pause": "Pause",
         "noLength": "Notizen brauchen ein Video mit bekannter Länge.",
         "videoControls": "Videosteuerung",
-        "videoNotLocal": "Notizen zu Videobildern gibt es für Videos in Arbeitsbereichen auf diesem Computer, nicht auf SSH-Hosts oder gekoppelten Servern.",
         "zoomWhileAnnotating": "Notizen gelten für das ganze Bild",
         "seekValue": "{{time}} von {{duration}}",
         "movedToFrame": "Zeigt das Bild bei {{time}}.",
@@ -25960,8 +25958,6 @@
         "captureCovered": "Etwas verdeckt das Bild. Schiebe es weg und setze die Markierung erneut.",
         "capturing": "Dieses Bild wird erfasst…",
         "notSeekable": "Notizen brauchen ein Video, in dem man springen kann.",
-        "videoNeedsDesktop": "Notizen zu Videobildern gibt es in der Desktop-App.",
-        "videoAttached": "Notizen zu Bildern sind für angehängte Videos nicht verfügbar.",
         "openInEditorAddsNotes": "Im Editor öffnen und Notizen zur Nachricht hinzufügen",
         "copyNotes": "Notizen kopieren",
         "notesCopied": "Notizen kopiert. „Verwerfen“ schließt, ohne sie zur Nachricht hinzuzufügen.",
@@ -26023,6 +26019,7 @@
         "remoteImageCopied": "URL kopiert",
         "copyRemoteImageUrl": "Bild-URL kopieren",
         "loadRemoteImage": "Bild laden",
+        "loadingImage": "Bild wird geladen: {{name}}",
         "openRemoteImageInBrowser": "Im Browser öffnen"
       },
       "steer": {

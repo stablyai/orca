@@ -23724,8 +23724,7 @@
         "orcaOrchestration": "작업을 별도의 Orca 워커 에이전트에게 맡기고 결과를 받습니다(감독, 작업 DAG, 질문과 답변, 결정 게이트, 에이전트·워크트리·브랜치에 걸친 병렬 변경). 결과를 기다리지 않는 인계에는 `orca-cli`를 사용합니다."
       },
       "transcript": {
-        "imageFallback": "이미지",
-        "viewedFile": "{{name}} 확인함"
+        "imageFallback": "이미지"
       },
       "commandMarker": {
         "ran": "{{command}} 실행함"
@@ -24635,7 +24634,6 @@
         "pause": "일시 중지",
         "noLength": "메모를 남기려면 길이를 알 수 있는 동영상이 필요합니다.",
         "videoControls": "동영상 컨트롤",
-        "videoNotLocal": "동영상 프레임 메모는 이 컴퓨터의 워크스페이스에 있는 동영상에서 사용할 수 있으며, SSH 호스트나 페어링된 서버에서는 사용할 수 없습니다.",
         "zoomWhileAnnotating": "메모는 프레임 전체에 남깁니다",
         "seekValue": "{{time}} / {{duration}}",
         "movedToFrame": "{{time}}의 프레임을 표시하는 중입니다.",
@@ -24648,8 +24646,6 @@
         "captureCovered": "무언가가 프레임을 가리고 있습니다. 치운 다음 다시 표시하세요.",
         "capturing": "이 프레임을 캡처하는 중…",
         "notSeekable": "메모를 남기려면 탐색할 수 있는 동영상이 필요합니다.",
-        "videoNeedsDesktop": "동영상 프레임 메모는 데스크톱 앱에서 사용할 수 있습니다.",
-        "videoAttached": "첨부한 동영상의 프레임에는 메모를 남길 수 없습니다.",
         "openInEditorAddsNotes": "편집기에서 열고 메모를 메시지에 추가",
         "copyNotes": "메모 복사",
         "notesCopied": "메모를 복사했습니다. 버리기를 누르면 메시지에 추가하지 않고 닫힙니다.",
@@ -24713,6 +24709,7 @@
         "remoteImageCopied": "URL 복사됨",
         "copyRemoteImageUrl": "이미지 URL 복사",
         "loadRemoteImage": "이미지 불러오기",
+        "loadingImage": "이미지 불러오는 중: {{name}}",
         "openRemoteImageInBrowser": "브라우저에서 열기"
       },
       "steer": {

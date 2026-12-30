@@ -25093,8 +25093,7 @@
         "orcaOrchestration": "İşi ayrı Orca çalışan ajanlarına dağıt ve sonuçları geri al: denetim, görev DAG'leri, soru-yanıt, karar kapıları ve ajanlar, worktree'ler veya dallar arasında paralel değişiklikler. Yanıt beklenmeyen devirler için `orca-cli` kullan."
       },
       "transcript": {
-        "imageFallback": "Görsel",
-        "viewedFile": "{{name}} görüntülendi"
+        "imageFallback": "Görsel"
       },
       "commandMarker": {
         "ran": "{{command}} çalıştırıldı"
@@ -25947,7 +25946,6 @@
         "pause": "Duraklat",
         "noLength": "Notlar için uzunluğu bilinen bir video gerekir.",
         "videoControls": "Video denetimleri",
-        "videoNotLocal": "Video karelerine not ekleme, bu bilgisayardaki çalışma alanlarında bulunan videolarda çalışır; SSH sunucularında veya eşlenmiş sunucularda çalışmaz.",
         "zoomWhileAnnotating": "Notlar karenin tamamına eklenir",
         "seekValue": "{{time}} / {{duration}}",
         "movedToFrame": "{{time}} anındaki kare gösteriliyor.",
@@ -25960,8 +25958,6 @@
         "captureCovered": "Kareyi bir şey kapatıyor. Onu kenara çekip tekrar işaretle.",
         "capturing": "Bu kare yakalanıyor…",
         "notSeekable": "Notlar için ileri geri sarılabilen bir video gerekir.",
-        "videoNeedsDesktop": "Video karelerine not ekleme masaüstü uygulamasında çalışır.",
-        "videoAttached": "Eklenen videoların karelerine not eklenemez.",
         "openInEditorAddsNotes": "Düzenleyicide aç ve notları mesaja ekle",
         "copyNotes": "Notları kopyala",
         "notesCopied": "Notlar kopyalandı. Sil, notları mesaja eklemeden kapatır.",
@@ -26023,6 +26019,7 @@
         "remoteImageCopied": "URL kopyalandı",
         "copyRemoteImageUrl": "Görsel URL'sini kopyala",
         "loadRemoteImage": "Görseli yükle",
+        "loadingImage": "Görsel yükleniyor: {{name}}",
         "openRemoteImageInBrowser": "Tarayıcıda aç"
       },
       "steer": {
