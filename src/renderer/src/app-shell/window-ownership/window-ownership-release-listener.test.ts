@@ -271,6 +271,41 @@ describe('window ownership release listener draft flush budget', () => {
     })
   })
 
+  it('refuses the move when the edit tab of a typed-in diff only previews its CSV', async () => {
+    vi.useRealTimers()
+    const store = createTestStore()
+    const file = {
+      filePath: '/w1/big.csv',
+      relativePath: 'big.csv',
+      worktreeId: 'repo::/w1',
+      language: 'plaintext'
+    }
+    store.setState({
+      worktreesByRepo: {
+        repo: [makeWorktree({ id: 'repo::/w1', repoId: 'repo', path: '/w1', hostId: 'local' })]
+      },
+      openFiles: [
+        { ...file, id: 'diff:big.csv', mode: 'diff', diffSource: 'unstaged', isDirty: true },
+        { ...file, id: '/w1/big.csv', mode: 'edit', isDirty: false, csvPreviewOnly: true }
+      ],
+      editorDrafts: { 'diff:big.csv': 'typed in the diff' }
+    })
+    const getState = vi.spyOn(useAppStore, 'getState').mockImplementation(store.getState)
+    const main = await drawTabsFromMain(store)
+    dispose = installWindowOwnershipReleaseListener({ flushPendingSessionWrite: async () => {} })
+    onReleaseHandler?.({
+      transferId: 'tx-csv',
+      workspaces: [workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, 'repo::/w1')]
+    })
+    await vi.waitFor(() =>
+      expect(replies).toEqual([{ transferId: 'tx-csv', heldInput: {}, flushIncomplete: true }])
+    )
+    main.close()
+    getState.mockRestore()
+
+    expect(store.getState().editorDrafts).toEqual({ 'diff:big.csv': 'typed in the diff' })
+  })
+
   it('marks flushIncomplete when a chat draft write is refused by storage', async () => {
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
     try {

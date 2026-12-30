@@ -31,10 +31,19 @@ async function handTextToEditTab(diff: OpenFile, targetGroupId?: string): Promis
   const state = useAppStore.getState()
   const editTab = state.openFiles.find((file) => file.id === fileId)
   const text = state.editorDrafts[diff.id]
-  if (!editTab || text === undefined || editTab.isDirty) {
-    return text === undefined || (editTab !== undefined && state.editorDrafts[editTab.id] === text)
+  if (text === undefined) {
+    return true
   }
-  state.setLastKnownDiskSignature(editTab.id, diff.lastKnownDiskSignature)
+  // A CSV preview or read-only tab refuses text.
+  if (!editTab || !canAutoSaveOpenFile(editTab)) {
+    return false
+  }
+  if (editTab.isDirty) {
+    return state.editorDrafts[editTab.id] === text
+  }
+  // A save that ended during the open has moved the baseline.
+  const liveDiff = state.openFiles.find((file) => file.id === diff.id) ?? diff
+  state.setLastKnownDiskSignature(editTab.id, liveDiff.lastKnownDiskSignature)
   state.setEditorDraft(editTab.id, text)
   state.markFileDirty(editTab.id, true)
   state.clearEditorDraft(diff.id)
