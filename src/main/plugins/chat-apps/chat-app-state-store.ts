@@ -12,18 +12,35 @@ const MAX_SEEN = 10_000
 const MAX_CHAINED = 10_000
 const MAX_PEOPLE = 5_000
 const MAX_GROUPS = 5_000
+/** One of a chat that was deleted meanwhile stays behind. */
+const MAX_PLANS = 1_000
 /** What must be safe is flushed; the rest may wait, as each write is the whole file. */
 const WRITE_AFTER_MS = 2_000
 
 const personSchema = lazyZodSchema(() =>
   z.object({ id: z.string(), name: z.string().optional(), bot: z.boolean().optional() })
 )
+const planSchema = lazyZodSchema(() =>
+  z.object({
+    posts: z.array(
+      z.object({ id: z.string(), text: z.string(), tried: z.literal(true).optional() })
+    ),
+    /** Opened by the app for this answer, in a chat of two. */
+    thread: z.string().optional(),
+    lateTold: z.literal(true).optional()
+  })
+)
+/** What is left to send of an answer, first post first. `tried`: it was on its way, and nobody knows
+ *  whether it arrived. */
+export type ChatAppPlan = z.infer<typeof planSchema>
 const accountSchema = lazyZodSchema(() =>
   z.object({
     seen: z.array(z.tuple([z.string(), z.number()])),
     chained: z.array(z.tuple([z.string(), z.string()])),
     people: z.array(personSchema),
-    groups: z.array(z.string())
+    groups: z.array(z.string()),
+    threads: z.array(z.tuple([z.string(), z.string()])).default([]),
+    plans: z.array(z.tuple([z.string(), planSchema])).default([])
   })
 )
 const stateSchema = lazyZodSchema(() =>
@@ -39,12 +56,17 @@ class AccountState {
   readonly chained: Map<string, string>
   readonly people: Map<string, Person>
   readonly groups: Set<string>
+  /** Threads that the app opened for a post of ours, and the conversation that went on there. */
+  readonly threads: Map<string, string>
+  readonly plans: Map<string, ChatAppPlan>
 
   constructor(saved?: z.infer<typeof accountSchema>) {
     this.seen = new Map(saved?.seen)
     this.chained = new Map(saved?.chained)
     this.people = new Map(saved?.people.map((person) => [person.id, person]))
     this.groups = new Set(saved?.groups)
+    this.threads = new Map(saved?.threads)
+    this.plans = new Map(saved?.plans)
   }
 
   toJSON(): z.infer<typeof accountSchema> {
@@ -52,7 +74,9 @@ class AccountState {
       seen: [...this.seen],
       chained: [...this.chained],
       people: [...this.people.values()],
-      groups: [...this.groups]
+      groups: [...this.groups],
+      threads: [...this.threads],
+      plans: [...this.plans]
     }
   }
 }
@@ -72,7 +96,8 @@ function keep<T>(map: Map<string, T>, key: string, value: T, max: number): void 
   }
 }
 
-/** What Orca remembers of the chats of plugin accounts: ids and names, never a text. */
+/** What Orca remembers of the chats of plugin accounts: ids and names, and what it still has to send
+ *  there. Never a text that somebody wrote. */
 export class ChatAppStateStore {
   private readonly file: ConnectorStateFile
   private closed = false
@@ -149,6 +174,38 @@ export class ChatAppStateStore {
         break
       }
       seen.delete(old)
+    }
+    this.file.changed()
+  }
+
+  threadOpened(account: string, chat: string, thread: string, conversation: string): void {
+    keep(this.of(account).threads, messageKey(chat, thread), conversation, MAX_CHAINED)
+    this.file.changed()
+  }
+
+  conversationOf(account: string, chat: string, thread: string): string | undefined {
+    return this.accounts.get(account)?.threads.get(messageKey(chat, thread))
+  }
+
+  /** The last one, as each question of a chain may have opened its own. */
+  threadOf(account: string, chat: string, conversation: string): string | undefined {
+    const prefix = messageKey(chat, '')
+    const key = [...(this.accounts.get(account)?.threads ?? [])].findLast(
+      ([id, to]) => to === conversation && id.startsWith(prefix)
+    )?.[0]
+    return key && decodeURIComponent(key.slice(prefix.length))
+  }
+
+  plan(account: string, answer: string): ChatAppPlan | undefined {
+    return this.accounts.get(account)?.plans.get(answer)
+  }
+
+  setPlan(account: string, answer: string, plan: ChatAppPlan | null): void {
+    const { plans } = this.of(account)
+    if (plan) {
+      keep(plans, answer, plan, MAX_PLANS)
+    } else {
+      plans.delete(answer)
     }
     this.file.changed()
   }

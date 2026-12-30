@@ -4224,7 +4224,10 @@
       "noConflicts": "충돌 없음"
     },
     "checkStatus": {
-      "cancelled": "취소됨"
+      "cancelled": "취소됨",
+      "actionRequired": "조치 필요",
+      "checksNeedAction_one": "체크 {{count}}개 조치 필요",
+      "checksNeedAction_other": "체크 {{count}}개에 조치 필요"
     },
     "gitlabMergeState": {
       "mergedHint": "이 MR은 이미 병합되었습니다",
