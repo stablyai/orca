@@ -1,5 +1,5 @@
 import { ImeInput } from '@/lib/text-input/ime/ime-text-field'
-import type { KeyboardEvent, ReactNode, Ref } from 'react'
+import { useCallback, useRef, type KeyboardEvent, type ReactNode, type Ref } from 'react'
 import { LoaderCircle, RefreshCw, Search, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
@@ -45,6 +45,18 @@ type AiVaultPanelHeaderProps = {
   onRefresh: () => void
 }
 
+function assignInputRef(
+  ref: Ref<HTMLInputElement> | undefined,
+  node: HTMLInputElement | null
+): (() => void) | void {
+  if (typeof ref === 'function') {
+    return ref(node)
+  }
+  if (ref) {
+    ref.current = node
+  }
+}
+
 export function AiVaultPanelHeader({
   query,
   searching = false,
@@ -75,6 +87,14 @@ export function AiVaultPanelHeader({
   onRefresh
 }: AiVaultPanelHeaderProps): React.JSX.Element {
   const t = useTranslate()
+  const inputRef = useRef<HTMLInputElement | null>(null)
+  const setSearchInputRef = useCallback(
+    (node: HTMLInputElement | null) => {
+      inputRef.current = node
+      return assignInputRef(searchInputRef, node)
+    },
+    [searchInputRef]
+  )
   return (
     <div className="shrink-0 border-b border-sidebar-border px-2.5 py-2">
       <div className="flex items-center gap-1.5">
@@ -150,7 +170,7 @@ export function AiVaultPanelHeader({
       <div className="mt-2 flex h-8 items-center gap-1.5 rounded-md border border-sidebar-border bg-input/50 px-2 focus-within:border-sidebar-ring focus-within:ring-[2px] focus-within:ring-sidebar-ring/30">
         <Search className="size-3.5 shrink-0 text-muted-foreground" />
         <ImeInput
-          ref={searchInputRef}
+          ref={setSearchInputRef}
           value={query}
           onChange={(event) => onQueryChange(event.target.value)}
           placeholder={t(
@@ -181,7 +201,10 @@ export function AiVaultPanelHeader({
             variant="ghost"
             size="icon-xs"
             className="size-5 rounded-sm text-muted-foreground hover:text-foreground"
-            onClick={() => onQueryChange('')}
+            onClick={() => {
+              onQueryChange('')
+              inputRef.current?.focus()
+            }}
             aria-label={t('auto.components.right.sidebar.AiVaultPanel.clearSearch', 'Clear search')}
           >
             <X className="size-3" />
