@@ -1,7 +1,7 @@
 import { mkdtempSync, writeFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { collectBundle } from './bundle'
+import { collectBundle, collectCoreTraceLines, bundleCutoffMs } from './bundle'
 import { MAX_BUNDLE_BYTES } from './diagnostic-bundle-limits'
 import { describe, expect, it } from 'vitest'
 import { validateUploadUrl } from './diagnostic-bundle-upload'
@@ -20,7 +20,7 @@ describe('validateUploadUrl', () => {
   })
 })
 
-it('keeps both busy trace families inside one redacted attachment', () => {
+it('keeps both busy trace families inside one redacted attachment', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'bundle-'))
   try {
     const traceFilePath = join(dir, 'main.trace.ndjson')
@@ -34,7 +34,7 @@ it('keeps both busy trace families inside one redacted attachment', () => {
     )
     const { payload } = collectBundle({
       traceFilePath,
-      coreTraceFilePath,
+      coreTraceLines: await collectCoreTraceLines(coreTraceFilePath, 1, bundleCutoffMs()),
       maxFiles: 1,
       appVersion: '1',
       platform: 'darwin',

@@ -1,12 +1,22 @@
-import { Fragment, isValidElement, type ReactNode } from 'react'
-import { ActivityIndicator, Pressable, Text, View } from 'react-native'
+import { Fragment, isValidElement, useContext, type ReactNode } from 'react'
+import {
+  ActivityIndicator,
+  Animated,
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+  type StyleProp,
+  type ViewStyle
+} from 'react-native'
 import { ChevronLeft, X } from 'lucide-react-native'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { feedback, radii, spacing, type } from '../../theme/mobile-theme'
+import { feedback, pressedStyle, radii, spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { NAV_BAR_BUTTON_SIZE, NavBarButton, NavBarButtonOnSheetContext } from './NavBarButton'
-import { useSheetPageTop } from './sheet-page-scroll'
+import { SheetPageBarContext, useSheetPageTop } from './sheet-page-scroll'
 
 type SheetTextAction = { label: string; onPress: () => void; disabled?: boolean; busy?: boolean }
 
@@ -67,6 +77,7 @@ export function SheetHeader({
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   useSheetPageTop(typeof title === 'string' ? title : (titleAccessibilityLabel ?? ''))
+  const bar = useContext(SheetPageBarContext)
   const hasTextAction = Boolean(leading || trailing)
   // Sides as narrow as one round button when that's all either holds, so the title gets the room.
   const narrow =
@@ -77,7 +88,15 @@ export function SheetHeader({
   const center = [styles.center, !hasTextAction && styles.centerFill]
   return (
     <NavBarButtonOnSheetContext value>
-      <View>
+      <View
+        style={
+          bar && [
+            styles.bar,
+            PINNED,
+            { marginHorizontal: -bar.inset, paddingHorizontal: bar.inset }
+          ]
+        }
+      >
         {titleAboveActions ? (
           <View style={styles.heading}>
             <Text
@@ -120,7 +139,7 @@ export function SheetHeader({
             // Without onTitlePress it is disabled and takes no touches, as a View. With it, screen readers hear
             // one header (title and subtitle) that a double tap activates.
             <Pressable
-              style={center}
+              style={({ pressed }) => [center, pressed && pressedStyle]}
               onPress={onTitlePress}
               disabled={!onTitlePress}
               accessible={!!onTitlePress}
@@ -175,6 +194,12 @@ export function SheetHeader({
             ) : null}
           </View>
         </View>
+        {bar ? (
+          <Animated.View
+            pointerEvents="none"
+            style={[styles.divider, { opacity: bar.dividerOpacity }]}
+          />
+        ) : null}
       </View>
     </NavBarButtonOnSheetContext>
   )
@@ -209,7 +234,21 @@ function TextAction({ action, emphasis }: { action: SheetTextAction; emphasis: b
   )
 }
 
+const PINNED: StyleProp<ViewStyle> = Platform.select({
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: react-native-web passes this CSS value through; web only.
+  web: { position: 'sticky' as 'relative', top: 0 }
+})
+
 const stylesSheet = themedStyleSheet((colors) => ({
+  bar: { zIndex: 1, backgroundColor: colors.sheetSurface },
+  divider: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: colors.borderSubtle
+  },
   heading: { alignItems: 'center', paddingTop: spacing.sm, paddingHorizontal: spacing.md },
   // The sheet's groupInset already sets the edge: its buttons line up with the groups below.
   header: {

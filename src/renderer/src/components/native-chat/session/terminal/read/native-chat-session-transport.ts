@@ -5,7 +5,7 @@ import type {
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
-import type { RuntimeClientTarget } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { isRuntimeCompatBlockError } from '@/runtime/rpc/compatibility/runtime-protocol-compat'
 import {
   parseRuntimeNativeChatReadSessionResult,
@@ -28,10 +28,10 @@ function runtimeTooOldMessage(): string {
   )
 }
 
-export const RUNTIME_NATIVE_CHAT_RECONNECT_MS = 2_000
+const RUNTIME_NATIVE_CHAT_RECONNECT_MS = 2_000
 
 /** Label only version blocks as update requirements; transient failures need generic copy (KTD-4). */
-export function toRuntimeNativeChatErrorMessage(err: unknown): string {
+function toRuntimeNativeChatErrorMessage(err: unknown): string {
   if (isRuntimeCompatBlockError(err)) {
     return runtimeTooOldMessage()
   }

@@ -11,6 +11,8 @@ import {
 import { getDaemonLogFilePath, getOrcadTraceFilePath, getTraceFilePath } from './logs-directory'
 import { DAEMON_LOG_MAX_FILES } from '../daemon/observability/daemon-file-log'
 import {
+  bundleCutoffMs,
+  collectCoreTraceLines,
   collectBundle as _collectBundle,
   type CollectBundleOptions,
   type CollectedBundle
@@ -165,19 +167,23 @@ export async function shutdownObservability(): Promise<void> {
   consent = null
 }
 
-type CoreDiagnostics = {
-  flush(signal: AbortSignal): Promise<Record<string, unknown> | null>
-  collect(options: CollectBundleOptions): Promise<CollectedBundle>
+export type CoreDiagnostics = {
+  history: Record<string, unknown> | null
+  traces: string[]
 }
-let collectCore: CoreDiagnostics | null = null
+type CoreDiagnosticsReader = (cutoffMs: number, signal: AbortSignal) => Promise<CoreDiagnostics>
+let collectCore: CoreDiagnosticsReader | null = null
 
-export function setCoreDiagnosticsReader(reader: CoreDiagnostics | null): void {
+export function setCoreDiagnosticsReader(reader: CoreDiagnosticsReader | null): void {
   collectCore = reader
 }
 
-export async function flushCoreDiagnostics(): Promise<Record<string, unknown> | null> {
+export async function flushCoreDiagnostics(cutoffMs: number): Promise<CoreDiagnostics> {
   await sink?.flushAsync()
-  return relayHistoryRecord()
+  return {
+    history: relayHistoryRecord(),
+    traces: await collectCoreTraceLines(getOrcadTraceFilePath(), DEFAULT_MAX_FILES, cutoffMs)
+  }
 }
 
 export type DiagnosticsStatus = {
@@ -214,10 +220,11 @@ export async function collectDiagnosticBundle(
   // Flush before collection so the bundle includes the user’s latest action.
   const core = collectCore
   const signal = core ? AbortSignal.timeout(2000) : null
-  const [history] = await Promise.all([
+  const cutoffMs = bundleCutoffMs(meta.lookbackMinutes)
+  const [diagnostics] = await Promise.all([
     core && signal
-      ? waitForPromiseWithSignal(core.flush(signal), signal).catch(() => null)
-      : relayHistoryRecord(),
+      ? waitForPromiseWithSignal(core(cutoffMs, signal), signal).catch(() => null)
+      : null,
     sink?.flushAsync()
   ])
   const { nativeHangCaptureId, ...bundleMeta } = meta
@@ -239,16 +246,16 @@ export async function collectDiagnosticBundle(
   }
   const options: CollectBundleOptions = {
     traceFilePath: getTraceFilePath(),
-    coreTraceFilePath: core ? getOrcadTraceFilePath() : undefined,
+    coreTraceLines: diagnostics?.traces,
     maxFiles: DEFAULT_MAX_FILES,
     // The daemon writes a separate file; collection does not glob the directory.
     daemonLogFilePath: getDaemonLogFilePath(),
     daemonLogMaxFiles: DAEMON_LOG_MAX_FILES,
     ...bundleMeta,
     nativeHangRecord,
-    relayHistoryRecord: history ?? undefined
+    relayHistoryRecord: (core ? diagnostics?.history : relayHistoryRecord()) ?? undefined
   }
-  return core ? core.collect(options) : _collectBundle(options)
+  return _collectBundle(options, cutoffMs)
 }
 
 export async function uploadDiagnosticBundle(

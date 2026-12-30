@@ -1,22 +1,22 @@
 import { useMemo } from 'react'
-import type { Bot } from '../../../../../shared/bot-types'
-import type { BotGroup } from '../../../../../shared/bots/groups/bot-group'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { Bot } from '#shared/bot-types'
+import type { BotGroup } from '#shared/bots/groups/bot-group'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   getBotSidebarEntries,
   type BotSidebarEntry
-} from '../../../../../shared/bots/sidebar/bot-sidebar-entries'
-import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/folder-workspace-types'
-import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
-import type { WindowOwnershipLookup } from '../../../../../shared/window-ownership/window-ownership-lookup'
+} from '#shared/bots/sidebar/bot-sidebar-entries'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import type { WindowOwnershipLookup } from '#shared/window-ownership/window-ownership-lookup'
 import { getSidebarWorkspaceMarkerWindowKey } from '@/lib/workspace/ownership/window-ownership-index'
 import {
   readSharedBotHosts,
   sharedBotHostOf,
   useSharedBotHosts
 } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
-import type { SharedBotHostView } from '../../../../../shared/bots/shared-with-me/shared-bot-hosts'
-import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { SharedBotHostView } from '#shared/bots/shared-with-me/shared-bot-hosts'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 
 /** A row's key across hosts: ids are random per host, so the same id on two hosts is two rows. */
 export function botSidebarEntryKey(owner: { hostId: ExecutionHostId; id: string }): string {

@@ -29,12 +29,18 @@ export type NavBarScrollProps = {
   scrollEventThrottle: number
 }
 
+/** The bar's hairline shows once something has scrolled under it. */
+export function navBarDividerOpacity(scrollY: Animated.Value) {
+  return scrollY.interpolate({
+    inputRange: [0, HAIRLINE_FADE_PX],
+    outputRange: [0, 1],
+    extrapolate: 'clamp'
+  })
+}
+
 /** Scroll-only bottom hairline state shared by a sticky header and its scrollable list. */
 export function useNavBarScrollDivider() {
   const scrollY = useRef(new Animated.Value(0)).current
-  const reset = useCallback(() => {
-    scrollY.setValue(0)
-  }, [scrollY])
   const onScroll = useMemo(
     () =>
       Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], {
@@ -42,15 +48,7 @@ export function useNavBarScrollDivider() {
       }),
     [scrollY]
   )
-  const dividerOpacity = useMemo(
-    () =>
-      scrollY.interpolate({
-        inputRange: [0, HAIRLINE_FADE_PX],
-        outputRange: [0, 1],
-        extrapolate: 'clamp'
-      }),
-    [scrollY]
-  )
+  const dividerOpacity = useMemo(() => navBarDividerOpacity(scrollY), [scrollY])
   const ref = useCallback(
     (node: unknown) => {
       if (!node) {
@@ -62,14 +60,13 @@ export function useNavBarScrollDivider() {
   return useMemo(
     () => ({
       dividerOpacity,
-      reset,
       scrollProps: {
         ref,
         onScroll,
         scrollEventThrottle: 16
       } satisfies NavBarScrollProps
     }),
-    [dividerOpacity, onScroll, ref, reset]
+    [dividerOpacity, onScroll, ref]
   )
 }
 
@@ -252,7 +249,8 @@ export function NavBarTitleButton({
             {subtitleLead}
           </Text>
           <Text style={[styles.subtitle, styles.subtitleKept]} numberOfLines={1}>
-            {` · ${subtitle}`}
+            {/* The page drops a plain space at the start of a line. */}
+            {`\u00a0· ${subtitle}`}
           </Text>
         </View>
       ) : subtitle !== undefined ? (

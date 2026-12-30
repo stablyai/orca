@@ -176,6 +176,8 @@
       "addErrors": {
         "alreadyAdded": "{{distro}} ist bereits ein Host.",
         "distroStopped": "{{distro}} wurde nach dem Einlesen der Liste gestoppt. Zum Starten „Starten und hinzufügen“ auswählen.",
+        "setUpCommandFailed": "Orca konnte {{distro}} nicht fertig einrichten. Versuche es erneut.",
+        "setUpCommandUnanswered": "{{distro}} hat nicht rechtzeitig geantwortet, während Orca es eingerichtet hat. Versuche es erneut.",
         "distroStoppedInSetUp": "{{distro}} wurde gestoppt, während Orca es eingerichtet hat. Füge es erneut hinzu, um es zu starten.",
         "distroUnverifiable": "WSL hat nicht beantwortet, ob {{distro}} läuft. Aktualisiere die Liste oder füge die Distribution über den Dialog hinzu; sie wird dann bei Bedarf gestartet.",
         "distroListUnavailable": "Windows hat Orca die Liste der installierten WSL-Distributionen nicht geliefert. Versuche es gleich noch einmal.",
@@ -193,6 +195,7 @@
         "orcadUnanswered": "Der Orca-Server in der Distribution hat nicht geantwortet.",
         "restartGaveUp_one": "Der Orca-Server in {{distro}} konnte nach {{count}} Versuch nicht neu gestartet werden",
         "restartGaveUp_other": "Der Orca-Server in {{distro}} konnte nach {{count}} Versuchen nicht neu gestartet werden",
+        "distroStoppedMeanwhile": "{{distro}} wurde gestoppt, bevor Orca fertig war. Orca startet es erst wieder, wenn du es verlangst.",
         "serviceUnconfirmed": "Der WSL-Dienst hat nicht bestätigt, ob die Distribution läuft.",
         "peerCheckFailed": "Orca konnte den WSL-Host nicht fragen, ob eine andere Orca-Instanz auf diesem Computer ihn noch nutzt: {{detail}}",
         "removalUnrecorded": "Orca konnte nicht erfassen, was nach dem Entfernen noch läuft: {{detail}}",
@@ -481,6 +484,9 @@
     }
   },
   "browser": {
+    "prompts": {
+      "answerFailed": "Deine Antwort ist nicht angekommen. Versuche es erneut oder brich ab und beginne von vorn."
+    },
     "googleCookieClear": {
       "signInKeyword": "Anmeldung",
       "unavailable": "Für dieses Profil auf dem ausgewählten Host nicht verfügbar.",
@@ -946,11 +952,8 @@
       "retry": "Erneut versuchen",
       "done": "Fertig",
       "title": "Browserdaten importieren",
-      "subtitle": "Daten für den Import in den integrierten Browser auswählen",
-      "fromLabel": "Quelle",
       "noBrowsers": "Auf diesem Gerät wurden keine unterstützten Browser gefunden.",
       "detectingBrowsers": "Installierte Browser werden gesucht…",
-      "fromFile": "Cookie-Datei…",
       "cancel": "Abbrechen",
       "importing": "Wird importiert…",
       "submit": "Importieren",
@@ -988,8 +991,6 @@
         "writeRejected_other": "{{count}} Cookies konnten nicht in die Sitzung geschrieben werden."
       },
       "actionShort": "Importieren",
-      "completeSubtitle": "Zusammenfassung für {{browser}}",
-      "completeSubtitleGeneric": "Die Importergebnisse stehen unten",
       "status": {
         "success": "Importiert",
         "warning": "Mit Warnungen importiert",
@@ -1900,6 +1901,8 @@
         "unavailable": "Die Browser-Identität ist nicht verfügbar."
       },
       "sitePermissions": {
+        "unsaved": "Diese Änderung gilt jetzt, konnte aber nicht gespeichert werden. Sie kann beim Beenden von Orca verloren gehen.",
+        "changeFailed": "Diese Berechtigung konnte nicht geändert werden. Versuche es erneut.",
         "allow": "Zulassen",
         "block": "Blockieren",
         "ask": "Erneut fragen",
@@ -2296,7 +2299,8 @@
         "title": "Bestätigungen",
         "running": "Schließen eines laufenden Chats oder Terminals",
         "chat": "Löschen eines Chats",
-        "phone": "Entfernen eines Smartphones"
+        "phone": "Entfernen eines Smartphones",
+        "thread": "Löschen eines Threads"
       },
       "pages": {
         "folder": "Arbeitsbereichsordner",
@@ -2344,7 +2348,8 @@
           "orcaUpdates": "Orca-Updates",
           "aboutTitle": "Info",
           "nest": "verschachteln",
-          "nonOrca": "Nicht-Orca"
+          "nonOrca": "Nicht-Orca",
+          "thread": "Thread"
         }
       },
       "cli": {
@@ -3144,6 +3149,8 @@
     "automaticUpdates": {
       "title": "Update-Verhalten",
       "description": "Im Hintergrund nach Updates suchen, geeignete Updates automatisch installieren oder Updates deaktivieren.",
+      "serverTitle": "{{host}} automatisch aktualisieren",
+      "serverDescription": "Orca installiert dort neue Versionen und startet nur neu, wenn dort nichts läuft.",
       "saveFailed": "Die Einstellung für automatische Updates konnte nicht gespeichert werden.",
       "modeOff": "Aus",
       "modeNotify": "Prüfen",
@@ -11029,10 +11036,8 @@
           "973741a871": "Vorhandene Gemini CLI-Sitzungen weiterhin verfügbar halten. Gemini-Anmeldedaten ermöglichen keine Anmeldung bei Antigravity.",
           "0c64dc2a64": "Gemini CLI (veraltet)",
           "3d245ef7d9": "Codex meldet, dass diese Anmeldung nicht mehr aktuell ist",
-          "b4c9450319": "Für {{value0}} gilt die Codex-CLI-Anmeldung, bis du hier ein Konto hinzufügst.",
           "94d351af4a": "KI-Konten",
           "ef91cfa06b": "Codex",
-          "3fe7862418": "Für {{value0}} gilt die Claude-CLI-Anmeldung, bis du hier ein Konto hinzufügst.",
           "fcc4093fc1": "Die Codex-Anmeldung für {{value0}} verwenden.",
           "26ef4b55be": "Claude",
           "2743cdc0af": "Claude-Konto konnte nicht aktualisiert werden.",
@@ -11081,8 +11086,6 @@
           "remoteServerFallback": "den entfernten Server",
           "loadAccountsFailed": "Anbieterkonten konnten nicht geladen werden.",
           "accountScopeRemoteServerUnnamed": "Remote-Server",
-          "remoteEmptyClaudeAccounts": "Für {{value0}} gilt die Claude-CLI-Anmeldung. Füge Konten auf diesem Server hinzu.",
-          "remoteEmptyCodexAccounts": "Für {{value0}} gilt die Codex-CLI-Anmeldung. Füge Konten auf diesem Server hinzu.",
           "codexSystemDefaultCustomProvider": "Benutzerdefinierter Anbieter — keine Nutzung erfasst.",
           "codexSystemDefaultNeedsSignIn": "Keine Codex-Anmeldung für {{value0}} gefunden.",
           "codexConfigSyncMissingSource": "Codex verwendet weiterhin die zuletzt synchronisierten Einstellungen, da {{value0}} fehlt. Diese Datei wiederherstellen, um die Synchronisierung fortzusetzen.",
@@ -27407,6 +27410,7 @@
     },
     "orchestration": {
       "workerAutoClose": {
+        "changeFailed": "Automatisches Schließen konnte nicht geändert werden. Versuche es erneut.",
         "badgeTooltip": "Orchestrierungs-Worker",
         "keepOpen": "Offen halten",
         "badge": "Worker",
@@ -28769,6 +28773,8 @@
       "count": "{{count}} laufende Terminals"
     },
     "restartedInputNotSent": "Das Terminal wurde während der Eingabe neu gestartet. Daher hat es möglicherweise einen Teil der Eingabe nicht erhalten. Die neue Shell prüfen, bevor die Eingabe wiederholt wird.",
+    "typedTextMayBeLost": "Ein Teil deiner Eingabe hat das Terminal möglicherweise nicht erreicht.",
+    "orcaReconnecting": "Verbindet neu…",
     "typingBeforeStartNotSent": "Einige Tasteneingaben während des Terminalstarts wurden nicht gesendet.",
     "recentImages": {
       "pasted": "Eingefügtes Bild",
@@ -29336,8 +29342,15 @@
       "add": "Zu Orca hinzufügen",
       "addHint": "Melde dich noch einmal an, damit der automatische Wechsel dieses Konto nutzen kann.",
       "name": "{{agent}}-CLI-Anmeldung",
-      "foundHere": "Das auf deinem System gefundene {{agent}}-CLI-Konto. Der automatische Wechsel nutzt nur in Orca gespeicherte Konten.",
-      "foundOnHost": "Das auf {{host}} gefundene {{agent}}-CLI-Konto. Der automatische Wechsel nutzt nur in Orca gespeicherte Konten."
+      "here": "Anmeldung dieses Rechners, nicht in Orca gespeichert",
+      "hereSaved": "Anmeldung dieses Rechners, auch in Orca gespeichert",
+      "hereSignedOut": "Anmeldung dieses Rechners, abgemeldet",
+      "onHost": "Anmeldung auf {{host}}, nicht in Orca gespeichert",
+      "onHostSaved": "Anmeldung auf {{host}}, auch in Orca gespeichert",
+      "onHostSignedOut": "Anmeldung auf {{host}}, abgemeldet",
+      "signIn": "Anmelden",
+      "hereOnly": "Anmeldung dieses Rechners",
+      "onHostOnly": "Anmeldung auf {{host}}"
     }
   },
   "fileSearch": {
@@ -36279,8 +36292,8 @@
       "itsMe": {
         "title": "Verbinde dein Microsoft-Konto",
         "why": "damit deine Bots dich in Teams erkennen",
-        "which": "Melde dich mit dem Konto an, das du in Teams bei der Firma nutzt, bei der du auf „It’s me“ gedrückt hast. Es wird mit deinem Orca-Konto verknüpft.",
-        "again": "Jedes „It’s me“ gilt einmal und zehn Minuten lang. Drücke in Teams noch einmal darauf.",
+        "which": "Melde dich mit dem Konto an, das du in Teams bei der Firma nutzt, bei der du auf „Link Orca account“ gedrückt hast. Es wird mit deinem Orca-Konto verknüpft.",
+        "again": "Jede Schaltfläche „Link Orca account“ gilt einmal und zehn Minuten lang. Drücke in Teams noch einmal darauf.",
         "goBack": "Geh zurück zu Teams und frag noch einmal.",
         "done": "Dein Microsoft-Konto ist verbunden"
       },
@@ -37458,8 +37471,8 @@
     "finishedUnread": "Agent fertig · Ungelesen",
     "delete": "Thread löschen",
     "deleteTitle": "Thread „{{title}}“ löschen?",
-    "deleteClosed": "Der Thread wird aus der Seitenleiste entfernt. Gespeicherte Sitzungen und Dateien im Arbeitsbereich bleiben erhalten.",
-    "deleteOpen": "Der Bereich wird geschlossen, laufende Agenten werden gestoppt und der Thread wird aus der Seitenleiste entfernt. Gespeicherte Sitzungen und Dateien im Arbeitsbereich bleiben erhalten.",
+    "deleteClosed": "Entfernt den Thread aus der Seitenleiste. Gespeicherte Sitzungen und Dateien bleiben erhalten.",
+    "deleteOpen": "Schließt den Bereich und stoppt laufende Agenten. Gespeicherte Sitzungen und Dateien bleiben erhalten.",
     "changed": "Der Thread hat sich geändert. Versuche es erneut.",
     "stopUnconfirmed": "Der Stopp des Agenten konnte nicht bestätigt werden. Versuche erneut, den Thread zu löschen.",
     "closeError": "Der Thread konnte nicht geschlossen werden.",
@@ -37468,8 +37481,9 @@
     "deleteCountMenu": "{{count}} Threads löschen",
     "deleteCount": "{{count}} Threads löschen",
     "deleteCountTitle": "{{count}} Threads löschen?",
-    "deleteWorkspace": "Alle Tabs werden geschlossen, laufende Aufgaben beendet und nicht gesendete Nachrichten verworfen. Gespeicherte Sitzungen bleiben erhalten.",
-    "filesKept": "Hier erstellte Dateien bleiben erhalten.",
+    "deleteWorkspace": "Schließt Tabs und stoppt laufende Aufgaben. Gespeicherte Sitzungen bleiben erhalten.",
+    "deleteWorkspaceUnknownDrafts": "Schließt Tabs, stoppt laufende Aufgaben und verwirft nicht gesendete Nachrichten. Gespeicherte Sitzungen bleiben erhalten.",
+    "filesKept": "Dateien bleiben erhalten.",
     "showFiles": "Dateien anzeigen",
     "filesStayOnHost": "Dateien auf {{hosts}} bleiben erhalten.",
     "doneError": "Der Thread-Status konnte nicht gespeichert werden.",

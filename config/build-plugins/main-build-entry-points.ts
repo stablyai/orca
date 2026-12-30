@@ -96,9 +96,6 @@ export const MAIN_BUILD_ENTRY_POINTS: Record<string, string> = {
     'src/main/browser/extensions/installation/browser-extension-manifest-worker-entry.ts'
   ),
   // Tiled screenshot decoding, stitching, and PNG encoding would otherwise stall main.
-  'diagnostic-bundle-worker-entry': resolve(
-    'src/main/diagnostics/diagnostic-bundle-worker-entry.ts'
-  ),
   'cdp-screenshot-stitch-worker-entry': resolve(
     'src/main/browser/cdp/commands/cdp-screenshot-stitch-worker-entry.ts'
   ),

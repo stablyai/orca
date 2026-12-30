@@ -1,4 +1,4 @@
-import type { BackendRuntimeCoreIpcHostParams } from '../../shared/backend/backend-runtime-contract'
+import type { BackendRuntimeCoreIpcHostParams } from '#shared/backend/backend-runtime-contract'
 import {
   BACKEND_WINDOW_HOST_CORE_CHANNEL,
   BackendWindowHostCoreCallSchema,
@@ -10,9 +10,9 @@ import {
   type BackendWindowRestore,
   type BackendWindowRestoreResult,
   type BackendWindowTableRow
-} from '../../shared/backend/backend-window-host-contract'
-import { MAIN_WINDOW_KEY } from '../../shared/window-ownership/window-claims'
-import type { HeldPtyInputSegment } from '../../shared/window-ownership/window-ownership-contracts'
+} from '#shared/backend/backend-window-host-contract'
+import { MAIN_WINDOW_KEY } from '#shared/window-ownership/window-claims'
+import type { HeldPtyInputSegment } from '#shared/window-ownership/window-ownership-contracts'
 import type { AgentHookIpcRegistrar } from '../ipc/agent-hooks/agent-hooks'
 import type { MainHeldPtyInputSegment } from '../runtime/terminal/pty/pty-window-holder-bridge'
 import { executeMoveWorkspaceFromBackendMenu } from '../menu/app-menu-move-workspace'
@@ -218,7 +218,7 @@ export function installBackendWindowHost(deps: BackendWindowHostDeps): BackendWi
       return own.claimsSnapshot()
     }
     if (call === 'otherWindowTabs') {
-      return own.groups.listOtherWindowTabs(req.args.askingWindowKey)
+      return own.groups.listOtherWindowTabs(req.args.askingWindowKey, req.args.alsoIn)
     }
     if (call === 'waitReady') {
       return waitUntilReady(req.args.windowKey, req.args.timeoutMs)

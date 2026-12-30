@@ -10,7 +10,7 @@ export type PlannedAutomationHostTarget = AutomationHostFetchTarget & {
   fence: AutomationHostRequestFence
 }
 
-export type AutomationHostRequestPlanOptions = {
+type AutomationHostRequestPlanOptions = {
   cache: AutomationHostCache
   targets: readonly AutomationHostFetchTarget[]
   /** Skips freshness and cooldown, and supersedes anything already in flight. */

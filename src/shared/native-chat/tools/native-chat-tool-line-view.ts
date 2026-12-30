@@ -13,7 +13,7 @@ import {
 import { nativeChatToolOutputText } from './native-chat-tool-output'
 import { sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
 
-export type NativeChatToolLineView = {
+type NativeChatToolLineView = {
   call: NativeChatToolCallBlock | undefined
   label: NativeChatToolLineLabel | null
   /** What the row opens to: a call's paired result, or a lone result itself. */

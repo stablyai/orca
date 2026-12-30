@@ -46,7 +46,7 @@ const acquiredAccountSchema = lazyZodSchema(() =>
     })
     .strict()
 )
-export type AgentSessionAcquiredAccount = z.infer<typeof acquiredAccountSchema>
+type AgentSessionAcquiredAccount = z.infer<typeof acquiredAccountSchema>
 
 /** This optional host observation never changes founding identity or saved choices. */
 export function acquiredAgentSessionAccount(

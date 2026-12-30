@@ -8,7 +8,7 @@ const FOCUSABLE_SELECTOR =
   'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
 
 /** The target's first control that is laid out; null while the target or its disclosure is hidden. */
-export function firstVisibleSettingsControl(sectionId: string): HTMLElement | null {
+function firstVisibleSettingsControl(sectionId: string): HTMLElement | null {
   const section = document.getElementById(sectionId)
   if (!section || section.getClientRects().length === 0) {
     return null
@@ -26,7 +26,7 @@ export function firstVisibleSettingsControl(sectionId: string): HTMLElement | nu
  * so an already-mounted row inside a collapsed disclosure is caught when `hidden` drops. The
  * caller owns the returned watch and cancels it with the navigation that requested it.
  */
-export function focusSettingsTargetWhenVisible(args: {
+function focusSettingsTargetWhenVisible(args: {
   root: HTMLElement | null
   sectionId: string
 }): SettingsDeepLinkTargetWatch {

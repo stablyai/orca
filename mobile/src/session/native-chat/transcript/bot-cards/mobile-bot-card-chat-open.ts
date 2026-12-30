@@ -6,7 +6,7 @@ import type { MobileGroupRoomTarget } from '../../agent-session/mobile-group-mem
 
 export type BotCardChatBot = { id: string; name: string; folderWorkspaceId: string }
 
-export type BotCardChatOpener = {
+type BotCardChatOpener = {
   open: (bot: BotCardChatBot, chatId: string) => void
   /** Opens the bot's Home once its host has the Home chat ready. */
   home: (bot: BotCardChatBot) => void
