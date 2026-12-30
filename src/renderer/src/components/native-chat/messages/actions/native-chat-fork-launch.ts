@@ -4,9 +4,16 @@ import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
 
+import { structuredAgentSessionTabId } from '#shared/agent-session/view/structured-agent-session-projection'
 import { createNonSecureContextUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
 import { startStructuredAgentLaunch } from '@/lib/agent-session/launch/structured-agent-session-launch'
-import { captureStructuredLaunchSurfaceAddress } from '@/lib/agent-session/launch/structured-agent-session-launch-surface'
+import {
+  captureStructuredLaunchSurfaceAddress,
+  findStructuredLaunchTab
+} from '@/lib/agent-session/launch/structured-agent-session-launch-surface'
+import { appendToNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
+import { structuredAgentSessionDraftScopeKey } from '@/store/native-chat/drafts/native-chat-draft-scope'
+import { promptTextContent } from '@/store/native-chat/drafts/native-chat-prompt-document-text'
 import type { StructuredLaunchSurfaceAddress } from '@/lib/agent-session/launch/structured-agent-session-launch-record'
 import { STRUCTURED_LAUNCH_FORK_UNSUPPORTED_REFUSAL } from '@/lib/agent-session/launch/structured-agent-session-launch-fork-support'
 import { structuredLaunchFailure } from '@/lib/agent-session/launch/structured-agent-session-launch-failure'
@@ -102,6 +109,21 @@ export async function launchNativeChatFork(
   } catch (error) {
     reportNativeChatForkFailure(request.agent, error, false)
     return question ? { question: 'failed' } : {}
+  }
+  if (draft && launch.joined) {
+    // Joining an unconfirmed fork skips draft seeding and must keep both the earlier draft and the new selection.
+    const tabId =
+      findStructuredLaunchTab({
+        worktreeId: request.worktreeId,
+        sessionId: launch.sessionId,
+        executionHostId: launch.executionHostId
+      })?.id ?? structuredAgentSessionTabId(launch.sessionId)
+    appendToNativeChatComposerDraft(
+      structuredAgentSessionDraftScopeKey(launch.sessionId),
+      { text: draft, document: promptTextContent(draft) },
+      { workspaceId: request.worktreeId, executionHostId: launch.executionHostId },
+      () => ({ at: 'end', target: tabId, pending: true })
+    )
   }
   const failure = await launch.launchResult.then(
     () => null,
