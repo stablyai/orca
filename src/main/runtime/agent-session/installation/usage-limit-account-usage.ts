@@ -7,7 +7,7 @@ import { switchDestinationBlock } from '../../../../shared/agent-accounts/switch
 import * as demandEval from '../../../../shared/agent-accounts/next-account-in-order'
 import * as cdCodec from '../../../../shared/agent-accounts/account-cooldown-codec'
 import { getObservedAccountUsage } from '../../../../shared/agent-usage/rate-limits/account-usage-observations'
-import { usageSignedOutAt } from '../../../../shared/agent-usage/rate-limits/usage-sign-out'
+import { usageLoginRefusedAt } from '#shared/agent-usage/rate-limits/usage-sign-out'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { readPausedAccountIds } from '../../../../shared/settings/paused-accounts'
 import { automaticAccountSwitchAfter } from '../../../../shared/settings/host-owned-settings'
@@ -260,7 +260,10 @@ export function earliestOtherCoolingDownAccountResetAt(
     }
     const r =
       obs && getObservedAccountUsage(obs, { accountId: a.id, runtime: 'host', wslDistro: null })
-    const out = Math.max(a.signedOutAt ?? -Infinity, (r && usageSignedOutAt(r)) ?? -Infinity)
+    const out = Math.max(
+      a.signedOutAt ?? -Infinity,
+      (r && usageLoginRefusedAt(r, now)) ?? -Infinity
+    )
     return out >= a.lastAuthenticatedAt ? [] : [check(a.id, r, a)]
   })
   return demandEval.earliestViablePayerResetAt(vs, now)

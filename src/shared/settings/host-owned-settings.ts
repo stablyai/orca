@@ -194,7 +194,6 @@ const HOST_OWNED_SETTINGS = {
   orchestrationWorkerAutoReleaseEnabled: hostSwitch(true),
   // The host that runs a worker answers its permission prompts, so the value must live there.
   orchestrationCoordinatorApprovalsEnabled: hostSwitch(false),
-  experimentalSlackQuestionCards: hostSwitch(false),
   workspaceCleanupUnattendedDeletion: hostSwitch(false),
   // The host that owns the clone does the repacking.
   experimentalShallowCloneRepack: hostSwitch(false),
@@ -229,7 +228,12 @@ export const HOST_OWNED_SETTING_KEYS = HostOwnedSettingsSchema.keyof().options
 /** A host without the service behind one of these leaves it out of its reply. */
 export type WithholdableHostOwnedSettingKey = 'artifactSharingEnabled' | 'agentSkillSharingEnabled'
 
-type HostWriteKey = HostOwnedSettingKey | HostOwnedIntegration | 'experimentalAccountSwitching'
+type HostWriteKey =
+  | HostOwnedSettingKey
+  | HostOwnedIntegration
+  | 'experimentalAccountSwitching'
+  // COMPAT: hosts from before Slack question cards were on for everyone still list it.
+  | 'experimentalSlackQuestionCards'
 
 /** What a host reports: every key it has, each one it also accepts listed in `hostSettingWrites`. */
 export type ReportedHostOwnedSettings = Omit<HostOwnedSettings, WithholdableHostOwnedSettingKey> &

@@ -93,9 +93,9 @@ export type HomeBotRow =
     })
 
 // Only visible rows parse Markdown. Names, tool output and already-plain asks are literal.
-export function homeBotPreview(row: HomeBotRow, t: Translate): string {
+export function homeBotPreview(row: HomeBotRow, t: Translate, intlLocale: string): string {
   if (row.kind === 'bot' && row.line?.kind === 'activity' && row.line.isMessage) {
-    return mobileBotRowLineText(row.line, row.activityAt, t)
+    return mobileBotRowLineText(row.line, row.activityAt, t, intlLocale)
   }
   if (row.kind === 'group' && row.group.latest && row.preview && !row.offline) {
     return mobileBotGroupLine(row.group, row.faces.length, t).text
@@ -207,7 +207,7 @@ export function botRow(
     access: readonly ConnectorAccessRequest[]
     own?: { chats?: readonly BotRowLineChat[]; others?: BotOthersWork }
   },
-  t: Translate
+  { t, intlLocale }: { t: Translate; intlLocale: string }
 ): HomeBotRow {
   const accessRequests =
     asks.access.length === 0
@@ -234,7 +234,7 @@ export function botRow(
   const needsYou = mobileBotRowNeedsYou(facts.line, rows, now)
   // One question says itself; a count of several, or one the line can't name, says what makes it up.
   const asking = line?.kind !== 'paused' && (needsYou > 1 || line?.kind === 'needYouElsewhere')
-  const lineText = line ? mobileBotRowLineText(line, now, t, false) : ''
+  const lineText = line ? mobileBotRowLineText(line, now, t, intlLocale, false) : ''
   return {
     kind: 'bot',
     key: `${place.placeKey}\nbot:${bot.id}`,
