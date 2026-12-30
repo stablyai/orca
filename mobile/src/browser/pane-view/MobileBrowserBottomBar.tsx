@@ -17,6 +17,7 @@ import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { TextField } from '../../components/composer-input/TextField'
 import { COMPOSER_TEXT_SIZE } from '../../components/composer-input/composer-input-styles'
+import { DIM_FADE } from '../../components/motion/dim-fade'
 import { PullDownMenu } from '../../components/nav-bar/PullDownMenu'
 import type { ActionSheetAction } from '../../components/sheets/ActionSheetModal'
 import { mobileBrowserAddressLabel } from './browser-url'
@@ -299,7 +300,8 @@ const stylesSheet = themedStyleSheet((colors) => ({
     opacity: feedback.pressedOpacity
   },
   disabled: {
-    opacity: feedback.disabledOpacity
+    opacity: feedback.disabledOpacity,
+    ...DIM_FADE
   },
   pill: {
     flex: 1,

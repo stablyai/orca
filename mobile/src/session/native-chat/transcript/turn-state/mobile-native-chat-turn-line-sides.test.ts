@@ -38,7 +38,7 @@ function failedTurnLine(notice: Partial<NativeChatTextBlock>) {
     completedByTurn: {
       ask: { startedAt: 1, thinking: false, workedSeconds: 0, verdict: 'failure' }
     },
-    fold: mobileNativeChatTurnFold(rows, turnKeys, base, new Set(['ask']), new Set()),
+    fold: mobileNativeChatTurnFold(rows, turnKeys, base, new Set(['ask']), new Set(), new Set()),
     wouldFoldRows: base.wouldFoldRows,
     expandedTurnKeys: new Set(),
     rows,

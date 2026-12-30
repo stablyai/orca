@@ -307,11 +307,13 @@
       "systemMono": "시스템 고정폭",
       "defaultFont": "기본값",
       "resetFont": "글꼴 설정 초기화",
-      "phoneSize": "휴대폰 크기",
+      "fontReset": "글꼴 설정을 초기화했습니다",
+      "phoneSize": "안 함",
       "offline": "오프라인",
       "fontAndSize": "글꼴 및 크기",
       "keyRow": "키 행",
-      "leaveAppFooter": "타이머를 설정한 경우에만 데스크톱 크기로 돌아갑니다.",
+      "leaveAppFooter": "터미널이 컴퓨터 크기로 돌아가는 시점입니다. ‘안 함’이면 휴대폰 크기를 유지합니다.",
+      "leaveAppSaveFailed": "{{name}}에 대한 선택을 저장하지 못했습니다. 다시 시도하세요.",
       "noComputers": "아직 페어링된 컴퓨터가 없습니다.",
       "pinchFooter": "터미널에서 두 손가락을 모으거나 벌려 크기를 바꿀 수 있습니다.",
       "reorderKeys": "키 순서 변경",
@@ -402,12 +404,13 @@
     "stream": {
       "updateApp": "여기에서 브라우저 탭을 스트리밍하려면 Orca 앱을 업데이트하세요.",
       "hostCannotStream": "이 호스트는 브라우저 탭을 여기로 스트리밍할 수 없습니다.",
-      "checking": "데스크톱 브라우저의 스트리밍 지원 여부를 확인하는 중입니다.",
       "pageUnavailable": "아직 브라우저 페이지를 사용할 수 없습니다.",
       "timedOut": "브라우저 스트림 시간이 초과되었습니다.",
       "stopped": "스트림이 중지되었습니다",
       "dialogTitle": "브라우저 대화상자",
-      "failed": "브라우저 스트림에 실패했습니다."
+      "failed": "브라우저 스트림에 실패했습니다.",
+      "noPictureFrom": "{{host}}에서 화면이 오지 않습니다. 디스플레이가 꺼져 있을 수 있습니다.",
+      "noPicture": "컴퓨터에서 화면이 오지 않습니다. 디스플레이가 꺼져 있을 수 있습니다."
     },
     "loadFailure": {
       "retry": "다시 시도",
@@ -1938,6 +1941,7 @@
   },
   "common": {
     "details": "세부 정보",
+    "undo": "실행 취소",
     "loadError": {
       "title": "불러올 수 없음",
       "generic": "문제가 발생했습니다. 다시 시도하세요.",
@@ -2378,7 +2382,9 @@
       "delete": "삭제",
       "deleteKey": "{{label}} 삭제",
       "yourKeys": "내 키",
-      "resetKeys": "키 초기화"
+      "resetKeys": "키 초기화",
+      "resetTitle": "키 행을 초기화할까요?",
+      "resetMessage": "도구 모음, 키, 순서가 기본값으로 돌아갑니다. 직접 만든 키는 유지됩니다."
     },
     "useCodexResetCreditAction": {
       "confirmTitle": "사용량 한도를 재설정하시겠습니까?",
@@ -2401,7 +2407,8 @@
       "modelExtracting": "{{size}} · 압축 해제 중…",
       "modelProgress": "{{size}} · {{progress}}%",
       "modelSize": "{{size}} MB",
-      "recommended": "권장"
+      "recommended": "권장",
+      "needsKey": "OpenAI 키가 필요합니다. 컴퓨터의 Orca에서 추가하세요."
     },
     "workspaceDetailPlaceholder": {
       "description": "사이드바에서 워크스페이스를 선택하면 해당 터미널이 여기에 열립니다.",
@@ -3414,6 +3421,7 @@
     },
     "feed": {
       "nothingNeedsYou": "확인이 필요한 항목이 없습니다",
+      "nothingWasWaiting": "{{time}} 기준으로 대기 중인 항목이 없었습니다",
       "moreInSessions": "스레드에 {{count}}개 더",
       "ask": {
         "plan": "계획 검토 대기 중",
@@ -4372,7 +4380,9 @@
       "titleOthers_one": "다른 탭 {{count}}개를 닫을까요?",
       "titleOthers_other": "다른 탭 {{count}}개를 닫을까요?",
       "confirm_one": "탭 {{count}}개 닫기",
-      "confirm_other": "탭 {{count}}개 닫기"
+      "confirm_other": "탭 {{count}}개 닫기",
+      "stops_one": "에이전트 {{count}}개가 아직 끝나지 않았습니다. 닫으면 중지됩니다.",
+      "stops_other": "에이전트 {{count}}개가 아직 끝나지 않았습니다. 닫으면 중지됩니다."
     },
     "commandDock": {
       "liveInputHint": "입력한 텍스트가 활성 터미널로 바로 전송됩니다.",
@@ -5330,6 +5340,9 @@
     },
     "terminalSelection": {
       "selectAll": "모두 선택"
+    },
+    "terminalInput": {
+      "notSentReconnecting": "전송되지 않음, 다시 연결하는 중"
     }
   },
   "settings": {
@@ -5434,7 +5447,9 @@
       "spacingCompact": "좁게",
       "spacingDefault": "기본",
       "spacingRelaxed": "넓게",
-      "reset": "텍스트 설정 초기화"
+      "reset": "텍스트 설정 초기화",
+      "resetDone": "텍스트 설정을 초기화했습니다",
+      "sample": "응답을 **너무 일찍** 읽어서 테스트가 실패했습니다. 이제 기다립니다.\n\n- 테스트 42개 모두 통과\n- `pnpm test resume`으로 확인하세요"
     },
     "nativeNotificationDeliverySettings": {
       "loadFailed": "알림 전송 설정을 불러오지 못했습니다. 다시 시도하려면 이 화면을 다시 여세요.",
@@ -5490,16 +5505,13 @@
       "pseudoLanguage": "가상 언어 (en-XA)"
     },
     "voiceSettingsScreen": {
-      "connectDesktop": "음성 설정을 관리하려면 데스크톱에 연결하세요.",
       "deleteFailed": "삭제 실패",
       "autoMode": "자동",
       "downloadFailed": "다운로드 실패",
       "holdMode": "길게 누르기",
       "loadFailed": "음성 설정을 불러오지 못했습니다.",
-      "loadFailedMessage": "음성 설정을 불러오지 못했습니다.",
       "noneSelected": "선택 안 됨",
       "selectModelFailed": "모델을 선택하지 못했습니다.",
-      "loading": "음성 설정 불러오는 중…",
       "toggleModeHint": "탭하여 시작, 다시 탭하여 중지",
       "holdModeHint": "누르고 있는 동안 말하기",
       "autoModeHint": "탭하여 시작 및 중지, 컴퓨터에서는 단축키 길게 누르기",
@@ -5526,7 +5538,9 @@
       "download": "이 휴대폰에 다운로드",
       "downloadSize": "약 {{size}}MB",
       "phoneChecking": "확인 중…",
-      "footer": "자동을 선택하면 가능한 경우 이 휴대폰을 사용합니다."
+      "footer": "자동을 선택하면 가능한 경우 이 휴대폰을 사용합니다.",
+      "saveFailed": "선택을 저장하지 못했습니다. 다시 시도하세요.",
+      "downloadFailed": "언어를 다운로드하지 못했습니다. 연결을 확인하고 다시 시도하세요."
     },
     "bots": {
       "memoryAlreadySaved": "이미 메모리에 있는 내용입니다.",
@@ -6146,7 +6160,7 @@
       "stageAll": "모두 스테이징",
       "mergedCleanly": "충돌 없이 병합됨",
       "unstageAll": "모두 언스테이징",
-      "onThisBranch": "이 브랜치의 변경 사항 {{count}}",
+      "onThisBranchHeading": "이 브랜치의 변경 사항",
       "versusBase": "{{base}} 대비"
     },
     "diff": {
@@ -6290,7 +6304,6 @@
       "allTeams": "모든 팀",
       "changeStatus": "상태 변경",
       "statesFailed": "상태를 불러오지 못했습니다. 닫았다가 다시 열어 보세요.",
-      "linearIssue": "Linear 이슈",
       "loadingStates": "상태 로드 중…",
       "noStates": "사용 가능한 상태가 없습니다.",
       "switchWorkspaceFailed": "워크스페이스를 전환하지 못했습니다.",
@@ -6351,14 +6364,16 @@
       "mergeMergeRequest": "MR 병합",
       "mergePullRequest": "PR 병합",
       "addCommentFailed": "댓글을 추가하지 못했습니다",
-      "addLinearCommentFailed": "Linear 댓글을 추가하지 못했습니다",
       "copyLinkFailed": "링크를 복사하지 못했습니다",
       "copyTextFailed": "텍스트를 복사하지 못했습니다",
       "githubMergeConflicts": "GitHub에서 병합 충돌이 보고되었습니다. 계속하려면 GitHub에서 여세요.",
       "mergeFailed": "병합하지 못했습니다",
-      "updateGitLabItemFailed": "GitLab 항목을 업데이트하지 못했습니다",
       "updateLinearIssueFailed": "Linear 이슈를 업데이트하지 못했습니다",
-      "openWorkspace": "워크스페이스 열기"
+      "openWorkspace": "워크스페이스 열기",
+      "closed": "{{item}} 닫음",
+      "reopened": "{{item}} 다시 엶",
+      "merged": "{{item}} 병합함",
+      "mergeScheduled": "준비되면 {{item}} 병합됨"
     },
     "itemDetailContent": {
       "checks": "체크",
@@ -6678,7 +6693,6 @@
       "noSupportedViews": "이 프로젝트에는 지원되는 보기가 없습니다.",
       "selectProjectFailed": "프로젝트를 선택하지 못했습니다",
       "updateGitHubItemFailed": "GitHub 항목을 업데이트하지 못했습니다",
-      "updateGitHubStatusFailed": "GitHub 상태를 업데이트하지 못했습니다",
       "updateItemFailed": "항목을 업데이트하지 못했습니다",
       "updateStatusFailed": "상태를 업데이트하지 못했습니다"
     },
@@ -9083,7 +9097,7 @@
         "done": "완료",
         "changeStatus": "상태 변경",
         "openChat": "{{chat}} 열기",
-        "cancelShort": "취소"
+        "cancelItem": "항목 취소"
       },
       "stale": {
         "confirm_one": "오래된 항목 {{count}}개를 취소할까요?",

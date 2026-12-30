@@ -9,11 +9,7 @@ import {
   reviewGitBulkUnstage
 } from './mobile-diff-review-git-operations'
 import { getUnstageablePaths } from '../../changes/mobile-git-status'
-import {
-  triggerError,
-  triggerSelection,
-  triggerMediumImpact
-} from '../../../platform/haptics/haptics'
+import { triggerError, triggerSelection } from '../../../platform/haptics/haptics'
 import type { MobileDiffReviewQueueItem } from '../diff-state/mobile-diff-review-queue'
 import type { GitMutationMethod } from '../diff-state/mobile-diff-review-screen-model'
 
@@ -39,12 +35,7 @@ export function useMobileDiffReviewGitActions(input: GitActionsInput) {
       }
       setBusyAction(`${method}:${item.filePath}`)
       setActionError(null)
-      // Discard follows a destructive confirm, which is the medium kind; stage and unstage tick.
-      if (method === 'git.discard') {
-        triggerMediumImpact()
-      } else {
-        triggerSelection()
-      }
+      triggerSelection()
       try {
         const failureMessage = translate(
           'session.useDiffReviewGitActions.actionFailed',
