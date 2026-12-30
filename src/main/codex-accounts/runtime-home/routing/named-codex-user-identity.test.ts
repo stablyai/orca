@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { writeFileSync } from 'node:fs'
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { aId, fixture, target } from './named-codex-launch-home.test-fixture'
 import { encodeJwtPart } from '../runtime-home-service-test-harness'
@@ -107,3 +107,24 @@ it.each(['folder', 'older build'])(
     await expect(start()).resolves.toBe(a)
   }
 )
+
+// A login reported as absent is hidden, with no way back to it while a saved account is in use.
+it.each<[string, (home: string) => void, string | undefined]>([
+  ['there is none', () => {}, 'none'],
+  [
+    'its file is half-written',
+    (home) => writeFileSync(join(home, 'auth.json'), '{"tok'),
+    undefined
+  ],
+  ['its file cannot be read', (home) => mkdirSync(join(home, 'auth.json')), undefined],
+  [
+    'Codex keeps it in the keyring',
+    (home) => writeFileSync(join(home, 'config.toml'), 'cli_auth_credentials_store = "keyring"\n'),
+    undefined
+  ]
+])('reports the CLI login as absent only when proven: %s', async (_case, arrange, expected) => {
+  const { accounts, system } = await accountFixture()
+  rmSync(join(system, 'auth.json'))
+  arrange(system)
+  expect((await accounts.listAccounts()).systemDefault?.authKind).toBe(expected)
+})
