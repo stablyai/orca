@@ -38259,8 +38259,8 @@
   "wslDriveWorktreeMove": {
     "offlineGit": {
       "where": "Cet espace de travail est hors ligne. Exécutez donc Git dans un terminal {{distro}}, par exemple dans l’espace de travail principal de ce projet. Pour y ouvrir le dossier :",
-      "remove": "« {{button}} » ne suffit pas tant que cet espace de travail est hors ligne, car Git conserve son enregistrement. Exécutez ceci dans un terminal {{distro}}, par exemple dans l’espace de travail principal de ce projet. La commande supprime le dossier avec ses fichiers ignorés et refuse s’il y a des modifications non commitées :",
-      "removeSubmodules": "« {{button}} » ne suffit pas tant que cet espace de travail est hors ligne, car Git conserve son enregistrement. Commitez et poussez d’abord ce que vous voulez garder, y compris dans ses sous-modules. S’ils sont extraits, Git ne supprime l’espace de travail qu’avec « git worktree remove --force . », qui efface tout ce qui, dans le dossier, n’est pas commité et poussé, y compris les fichiers ignorés et les stashs des sous-modules. Exécutez-la dans un terminal {{distro}}, par exemple dans l’espace de travail principal de ce projet. Pour y ouvrir le dossier :"
+      "keepWorking": "Vous pouvez continuer à y travailler sur l’hôte {{distro}} : ouvrez cet espace de travail et choisissez « {{button}} ». Cela ne supprime rien. Ses onglets et discussions restent dans l’ancienne entrée.",
+      "removeToGoOn": "Supprimez cet espace de travail pour continuer."
     },
     "filesAndMore": "{{names}} et {{more}} de plus",
     "card": {
@@ -38333,15 +38333,15 @@
       "unsavedCommits": "Son dernier commit n’appartient à aucune branche. Créez d’abord une branche pour ce commit.",
       "noCommit": "Aucun commit pour l’instant.",
       "locked": "Verrouillé avec git worktree lock. Déverrouillez-le d’abord.",
-      "worktreeInside": "Un autre espace de travail se trouve dans son dossier : {{path}}. Sortez-le avec git worktree move ou supprimez-le avec git worktree remove.",
+      "worktreeInside": "Un autre espace de travail se trouve dans son dossier : {{path}}. Sortez-le d’abord avec git worktree move.",
       "folderMissing": "Son dossier a disparu.",
       "folderUnreadable": "Orca n’a pas pu lire son dossier.",
       "otherRepo": "Son dossier appartient à un autre dépôt.",
-      "submodules": "Utilise des sous-modules, qu’Orca ne peut pas encore déplacer. Supprimez cet espace de travail pour continuer.",
-      "lfs": "Utilise Git LFS, qu’Orca ne peut pas encore déplacer. Supprimez cet espace de travail pour continuer.",
-      "contentFilter": "Utilise un filtre de contenu Git, qu’Orca ne peut pas encore déplacer. Supprimez cet espace de travail pour continuer.",
-      "sparseCheckout": "Utilise le sparse checkout, qu’Orca ne peut pas encore déplacer. Supprimez cet espace de travail pour continuer.",
-      "worktreeConfig": "Possède ses propres paramètres Git, qu’Orca ne peut pas encore déplacer. Supprimez cet espace de travail pour continuer.",
+      "submodules": "Utilise des sous-modules, qu’Orca ne peut pas encore déplacer. {{next}}",
+      "lfs": "Utilise Git LFS, qu’Orca ne peut pas encore déplacer. {{next}}",
+      "contentFilter": "Utilise un filtre de contenu Git, qu’Orca ne peut pas encore déplacer. {{next}}",
+      "sparseCheckout": "Utilise le sparse checkout, qu’Orca ne peut pas encore déplacer. {{next}}",
+      "worktreeConfig": "Possède ses propres paramètres Git, qu’Orca ne peut pas encore déplacer. {{next}}",
       "nameNotAllowed": "Windows n’autorise pas ce nom de fichier : {{path}}.",
       "namesDifferByCase": "Windows ne peut pas conserver à la fois {{first}} et {{second}} : seule la casse diffère.",
       "symlinks": "Git pour Windows ne peut pas créer de liens symboliques sur cet ordinateur : {{path}}.",

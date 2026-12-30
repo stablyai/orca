@@ -38275,8 +38275,8 @@
   "wslDriveWorktreeMove": {
     "offlineGit": {
       "where": "Este espaço de trabalho está offline, então execute o Git em um terminal do {{distro}}, por exemplo um no espaço de trabalho principal deste projeto. Nele, vá até a pasta com:",
-      "remove": "“{{button}}” não basta enquanto este espaço de trabalho está offline, porque o Git mantém o registro dele. Execute isto em um terminal do {{distro}}, por exemplo um no espaço de trabalho principal deste projeto. O comando exclui a pasta com os arquivos ignorados e se recusa se houver alterações sem commit:",
-      "removeSubmodules": "“{{button}}” não basta enquanto este espaço de trabalho está offline, porque o Git mantém o registro dele. Primeiro faça commit e push do que quiser manter, também dentro dos submódulos. Se eles estiverem baixados, o Git só remove o espaço de trabalho com “git worktree remove --force .”, que exclui tudo na pasta que não tenha commit e push, incluindo arquivos ignorados e stashes dos submódulos. Execute-o em um terminal do {{distro}}, por exemplo um no espaço de trabalho principal deste projeto. Nele, vá até a pasta com:"
+      "keepWorking": "Você pode continuar trabalhando nele no host {{distro}}: abra este espaço de trabalho e escolha “{{button}}”. Isso não exclui nada. As abas e os chats continuam na entrada antiga.",
+      "removeToGoOn": "Remova este espaço de trabalho para continuar."
     },
     "filesAndMore": "{{names}} e mais {{more}}",
     "card": {
@@ -38349,15 +38349,15 @@
       "unsavedCommits": "O último commit dele não está em nenhuma branch. Crie uma branch para ele primeiro.",
       "noCommit": "Ainda não tem nenhum commit.",
       "locked": "Bloqueado com git worktree lock. Desbloqueie primeiro.",
-      "worktreeInside": "Outro espaço de trabalho está dentro da pasta dele: {{path}}. Mova-o para fora com git worktree move ou remova-o com git worktree remove.",
+      "worktreeInside": "Outro espaço de trabalho está dentro da pasta dele: {{path}}. Mova-o para fora primeiro com git worktree move.",
       "folderMissing": "A pasta dele não existe mais.",
       "folderUnreadable": "O Orca não conseguiu ler a pasta dele.",
       "otherRepo": "A pasta dele pertence a outro repositório.",
-      "submodules": "Usa submódulos, que o Orca ainda não consegue mover. Remova este espaço de trabalho para continuar.",
-      "lfs": "Usa Git LFS, que o Orca ainda não consegue mover. Remova este espaço de trabalho para continuar.",
-      "contentFilter": "Usa um filtro de conteúdo do Git, que o Orca ainda não consegue mover. Remova este espaço de trabalho para continuar.",
-      "sparseCheckout": "Usa sparse checkout, que o Orca ainda não consegue mover. Remova este espaço de trabalho para continuar.",
-      "worktreeConfig": "Tem configurações próprias do Git, que o Orca ainda não consegue mover. Remova este espaço de trabalho para continuar.",
+      "submodules": "Usa submódulos, que o Orca ainda não consegue mover. {{next}}",
+      "lfs": "Usa Git LFS, que o Orca ainda não consegue mover. {{next}}",
+      "contentFilter": "Usa um filtro de conteúdo do Git, que o Orca ainda não consegue mover. {{next}}",
+      "sparseCheckout": "Usa sparse checkout, que o Orca ainda não consegue mover. {{next}}",
+      "worktreeConfig": "Tem configurações próprias do Git, que o Orca ainda não consegue mover. {{next}}",
       "nameNotAllowed": "O Windows não permite este nome de arquivo: {{path}}.",
       "namesDifferByCase": "O Windows não consegue manter os dois: {{first}} e {{second}} só diferem em maiúsculas e minúsculas.",
       "symlinks": "O Git para Windows não consegue criar links simbólicos neste computador: {{path}}.",

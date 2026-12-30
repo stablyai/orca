@@ -37585,8 +37585,8 @@
   "wslDriveWorktreeMove": {
     "offlineGit": {
       "where": "Bu çalışma alanı çevrimdışı; Git'i bir {{distro}} terminalinde, örneğin bu projenin ana çalışma alanındaki bir terminalde çalıştırın. Orada klasöre şu komutla gidin:",
-      "remove": "Bu çalışma alanı çevrimdışıyken “{{button}}” yeterli değildir, çünkü Git kaydını tutar. Bunu bir {{distro}} terminalinde, örneğin bu projenin ana çalışma alanındaki bir terminalde çalıştırın. Klasörü yok sayılan dosyalarla birlikte siler ve commit edilmemiş değişiklikler varsa reddeder:",
-      "removeSubmodules": "Bu çalışma alanı çevrimdışıyken “{{button}}” yeterli değildir, çünkü Git kaydını tutar. Önce saklamak istediklerinizi, alt modüllerin içindekiler dahil, commit edip push edin. Alt modüller checkout edilmişse Git çalışma alanını yalnızca “git worktree remove --force .” ile kaldırır; bu komut, yok sayılan dosyalar ve alt modüllerdeki stash'ler dahil, klasörde commit ve push edilmemiş her şeyi siler. Komutu bir {{distro}} terminalinde, örneğin bu projenin ana çalışma alanındaki bir terminalde çalıştırın. Orada klasöre şu komutla gidin:"
+      "keepWorking": "{{distro}} ana makinesinde bu çalışma alanında çalışmaya devam edebilirsiniz: çalışma alanını açın ve “{{button}}” seçeneğini seçin. Bu işlem hiçbir şeyi silmez. Sekmeleri ve sohbetleri eski girdide kalır.",
+      "removeToGoOn": "Devam etmek için bu çalışma alanını kaldırın."
     },
     "filesAndMore": "{{names}} ve {{more}} tane daha",
     "card": {
@@ -37654,15 +37654,15 @@
       "unsavedCommits": "Son commit'i hiçbir branch'e ait değil. Önce onun için bir branch oluşturun.",
       "noCommit": "Henüz commit'i yok.",
       "locked": "git worktree lock ile kilitlenmiş. Önce kilidini açın.",
-      "worktreeInside": "Klasörünün içinde başka bir çalışma alanı var: {{path}}. git worktree move ile dışarı taşıyın veya git worktree remove ile kaldırın.",
+      "worktreeInside": "Klasörünün içinde başka bir çalışma alanı var: {{path}}. Önce git worktree move ile dışarı taşıyın.",
       "folderMissing": "Klasörü kayboldu.",
       "folderUnreadable": "Orca klasörünü okuyamadı.",
       "otherRepo": "Klasörü başka bir repository'ye ait.",
-      "submodules": "Alt modüller kullanıyor ve Orca bunları henüz taşıyamaz. Devam etmek için bu çalışma alanını kaldırın.",
-      "lfs": "Git LFS kullanıyor ve Orca bunu henüz taşıyamaz. Devam etmek için bu çalışma alanını kaldırın.",
-      "contentFilter": "Bir Git içerik filtresi kullanıyor ve Orca bunu henüz taşıyamaz. Devam etmek için bu çalışma alanını kaldırın.",
-      "sparseCheckout": "Sparse checkout kullanıyor ve Orca bunu henüz taşıyamaz. Devam etmek için bu çalışma alanını kaldırın.",
-      "worktreeConfig": "Kendi Git ayarlarına sahip ve Orca bunları henüz taşıyamaz. Devam etmek için bu çalışma alanını kaldırın.",
+      "submodules": "Alt modüller kullanıyor ve Orca bunları henüz taşıyamaz. {{next}}",
+      "lfs": "Git LFS kullanıyor ve Orca bunu henüz taşıyamaz. {{next}}",
+      "contentFilter": "Bir Git içerik filtresi kullanıyor ve Orca bunu henüz taşıyamaz. {{next}}",
+      "sparseCheckout": "Sparse checkout kullanıyor ve Orca bunu henüz taşıyamaz. {{next}}",
+      "worktreeConfig": "Kendi Git ayarlarına sahip ve Orca bunları henüz taşıyamaz. {{next}}",
       "nameNotAllowed": "Windows bu dosya adına izin vermiyor: {{path}}.",
       "namesDifferByCase": "Windows hem {{first}} hem de {{second}} adını tutamaz: yalnızca büyük/küçük harf farklı.",
       "symlinks": "Git for Windows bu bilgisayarda sembolik bağlantı oluşturamaz: {{path}}.",

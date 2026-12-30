@@ -37585,8 +37585,8 @@
   "wslDriveWorktreeMove": {
     "offlineGit": {
       "where": "This workspace is offline, so run Git from a terminal in {{distro}}, such as one in this project’s main workspace. Go to the folder there with:",
-      "remove": "“{{button}}” isn’t enough while this workspace is offline, because Git keeps its record. Run this from a terminal in {{distro}}, such as one in this project’s main workspace. It deletes the folder with its ignored files, and refuses if there are uncommitted changes:",
-      "removeSubmodules": "“{{button}}” isn’t enough while this workspace is offline, because Git keeps its record. First commit and push what you want to keep, also inside its submodules. If they are checked out, Git removes the workspace only with “git worktree remove --force .”, which deletes everything in the folder that isn’t committed and pushed, including ignored files and stashes in the submodules. Run it from a terminal in {{distro}}, such as one in this project’s main workspace. Go to the folder there with:"
+      "keepWorking": "You can keep working in it on the {{distro}} host: open this workspace and choose “{{button}}”. That deletes nothing. Its tabs and chats stay with the old entry.",
+      "removeToGoOn": "Remove this workspace to go on."
     },
     "filesAndMore": "{{names}} and {{more}} more",
     "card": {
@@ -37654,15 +37654,15 @@
       "unsavedCommits": "Its latest commit is on no branch. Create a branch for it first.",
       "noCommit": "Has no commit yet.",
       "locked": "Locked with git worktree lock. Unlock it first.",
-      "worktreeInside": "Another workspace is inside its folder: {{path}}. Move it out with git worktree move, or remove it with git worktree remove.",
+      "worktreeInside": "Another workspace is inside its folder: {{path}}. Move it out with git worktree move first.",
       "folderMissing": "Its folder is gone.",
       "folderUnreadable": "Orca couldn’t read its folder.",
       "otherRepo": "Its folder belongs to another repository.",
-      "submodules": "Uses submodules, which Orca can’t move yet. Remove this workspace to go on.",
-      "lfs": "Uses Git LFS, which Orca can’t move yet. Remove this workspace to go on.",
-      "contentFilter": "Uses a Git content filter, which Orca can’t move yet. Remove this workspace to go on.",
-      "sparseCheckout": "Uses sparse checkout, which Orca can’t move yet. Remove this workspace to go on.",
-      "worktreeConfig": "Has its own Git settings, which Orca can’t move yet. Remove this workspace to go on.",
+      "submodules": "Uses submodules, which Orca can’t move yet. {{next}}",
+      "lfs": "Uses Git LFS, which Orca can’t move yet. {{next}}",
+      "contentFilter": "Uses a Git content filter, which Orca can’t move yet. {{next}}",
+      "sparseCheckout": "Uses sparse checkout, which Orca can’t move yet. {{next}}",
+      "worktreeConfig": "Has its own Git settings, which Orca can’t move yet. {{next}}",
       "nameNotAllowed": "Windows doesn’t allow this file name: {{path}}.",
       "namesDifferByCase": "Windows can’t keep both {{first}} and {{second}}: only upper and lower case differ.",
       "symlinks": "Git for Windows can’t create symbolic links on this computer: {{path}}.",

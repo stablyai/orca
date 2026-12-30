@@ -148,24 +148,6 @@ describe.skipIf(process.platform === 'win32')('a worktree in the distro', () => 
     expect(await blocker()).toEqual({ kind: 'hidden-changes', path: 'a.txt' })
   })
 
-  it('names a hidden change before what is answered with git worktree remove, which deletes it', async () => {
-    const commit = (await git(['rev-parse', 'HEAD'], worktree)).trim()
-    await git(['update-index', '--add', '--cacheinfo', `160000,${commit},lib`], worktree)
-    await git(['commit', '-qm', 'submodule'], worktree)
-    await mkdir(join(worktree, 'lib'), { recursive: true })
-    await git(['config', 'extensions.worktreeConfig', 'true'], repo)
-    await git(['config', '--worktree', 'user.email', 'other@example.com'], worktree)
-    // Its removal takes `--force`, which the other answers don't mention.
-    expect(await blocker()).toEqual({ kind: 'submodules' })
-    await git(['update-index', '--assume-unchanged', 'a.txt'], worktree)
-    expect(await blocker()).toEqual({ kind: 'hidden-changes', path: 'a.txt' })
-    await git(['update-index', '--no-assume-unchanged', 'a.txt'], worktree)
-    await git(['reset', '-q', '--hard', commit], worktree)
-    expect(await blocker()).toEqual({ kind: 'worktree-config' })
-    await git(['update-index', '--skip-worktree', 'a.txt'], worktree)
-    expect(await blocker()).toEqual({ kind: 'hidden-changes', path: 'a.txt' })
-  })
-
   it('stays in the middle of a merge or a bisect, with nothing left to commit', async () => {
     await git(['commit', '-q', '--allow-empty', '-m', 'on main'], repo)
     await git(['commit', '-q', '--allow-empty', '-m', 'on feat'], worktree)

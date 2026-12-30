@@ -1,6 +1,7 @@
 import type { DistroWorktreeMoveCheck } from '#shared/wsl-move/distro-worktree-move-types'
 import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import { defineFixture } from '../../component-fixtures/component-fixture'
+import { useWslBridgeDistroRegistry } from '../wsl-move/wsl-bridge-distro-registry'
 import { WslDriveWorktreeMoveCard } from './WslDriveWorktreeMoveCard'
 import { WslDriveWorktreeMoveDialog } from './WslDriveWorktreeMoveDialog'
 import { WslDriveWorktreeMoveNoticeView } from './WslDriveWorktreeMoveNotice'
@@ -89,7 +90,7 @@ const gitBlocked = {
       blocker: { kind: 'worktree-inside', path: '/home/alex/outer/tmp/inner' }
     },
     { path: worktrees[1].path, canMove: false, blocker: { kind: 'lfs' } },
-    { path: '/home/alex/with modules', canMove: false, blocker: { kind: 'submodules' } },
+    { path: '/home/alex/with-modules', canMove: false, blocker: { kind: 'submodules' } },
     { path: '/home/alex/gone', canMove: false, blocker: { kind: 'folder-missing' } }
   ],
   chats: [{ path: worktrees[0].path, name: 'Fix CSV escaping', isOpen: true }]
@@ -98,7 +99,18 @@ const gitBlocked = {
 const needsGit = (wslBridgeOffline: boolean) =>
   defineFixture({
     width: 640,
-    store: { ...settings, wslBridgeOffline },
+    store: {
+      settings: { ...settings.settings, experimentalWslHosts: true },
+      wslBridgeOffline,
+      wslHostsAcceptNewWork: true
+    },
+    setup: () => {
+      Object.assign(window.api.runtimeEnvironments, { wslHosts: {} })
+      useWslBridgeDistroRegistry.setState({
+        checked: true,
+        registry: { registered: new Set(['ubuntu']), wsl1: new Set() }
+      })
+    },
     render: () => card(gitBlocked)
   })
 export const needsGitOffline = needsGit(true)

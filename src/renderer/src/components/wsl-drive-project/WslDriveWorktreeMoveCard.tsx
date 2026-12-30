@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type {
   DistroWorktreeMovePlan,
   DistroWorktreeMoveResult
@@ -41,12 +42,13 @@ export function WslDriveWorktreeMoveCard({
   onResultCleared: () => void
 }): React.JSX.Element | null {
   const t = useTranslate()
+  const isOffline = useAppStoreKey('wslBridgeOffline')
   const [isConfirming, setIsConfirming] = useState(false)
   const [problem, setProblem] = useState<string[] | null>(null)
   if (plan.outcome === 'not-applicable') {
     return null
   }
-  const reasons = plan.outcome === 'checked' ? reasonsToStay(plan, t) : []
+  const reasons = plan.outcome === 'checked' ? reasonsToStay(plan, isOffline, t) : []
   const onDrive = plan.outcome === 'checked' ? plan.onDrive : undefined
   const canMove = plan.outcome === 'checked' && reasons.length === 0 && !onDrive?.blocked.length
   const check = (startDistro: boolean): void => {
@@ -58,7 +60,7 @@ export function WslDriveWorktreeMoveCard({
   }
   const showResult = (result: DistroWorktreeMoveResult): void => {
     setIsConfirming(false)
-    setProblem(worktreeMoveProblem(result, runsWindowsGit, t))
+    setProblem(worktreeMoveProblem(result, runsWindowsGit, isOffline, t))
     void onCheck({ startDistro: false })
   }
   return (
@@ -196,13 +198,14 @@ function moveOffer(
 
 function reasonsToStay(
   { worktrees, chats, distro }: CheckedPlan,
+  isOffline: boolean,
   t: ReturnType<typeof useTranslate>
 ): Reason[] {
   return worktrees.flatMap((worktree) => {
     const { path } = worktree
     const openChats = chats?.filter((chat) => chat.isOpen && chat.path === path) ?? []
     const texts = [
-      ...(worktree.canMove ? [] : [worktreeMoveBlockerMessage(worktree.blocker, t)]),
+      ...(worktree.canMove ? [] : [worktreeMoveBlockerMessage(worktree.blocker, isOffline, t)]),
       ...(openChats.length > 0
         ? [
             closeChatsFirst(
@@ -212,9 +215,10 @@ function reasonsToStay(
           ]
         : [])
     ]
-    const hint = worktree.canMove ? null : (
-      <WslDriveOfflineGitHint blocker={worktree.blocker} distro={distro} path={path} />
-    )
+    const hint =
+      worktree.canMove || !isOffline ? null : (
+        <WslDriveOfflineGitHint blocker={worktree.blocker} distro={distro} path={path} />
+      )
     return texts.length > 0 ? [{ path, text: texts.join(' '), hint }] : []
   })
 }

@@ -37581,8 +37581,8 @@
   "wslDriveWorktreeMove": {
     "offlineGit": {
       "where": "此工作区已离线，请在 {{distro}} 终端（例如此项目主工作区中的终端）中运行 Git。在其中用以下命令进入该文件夹：",
-      "remove": "此工作区离线时，仅使用“{{button}}”还不够，因为 Git 会保留其记录。请在 {{distro}} 终端（例如此项目主工作区中的终端）中运行以下命令。它会删除该文件夹及其中被忽略的文件；如果有未提交的更改，则会拒绝执行：",
-      "removeSubmodules": "此工作区离线时，仅使用“{{button}}”还不够，因为 Git 会保留其记录。请先提交并推送要保留的内容，包括其子模块中的内容。如果子模块已检出，Git 只能用“git worktree remove --force .”移除此工作区，该命令会删除文件夹中所有未提交并推送的内容，包括被忽略的文件和子模块中的 stash。请在 {{distro}} 终端（例如此项目主工作区中的终端）中运行。在其中用以下命令进入该文件夹："
+      "keepWorking": "你可以在 {{distro}} 主机上继续使用它：打开此工作区并选择“{{button}}”。这不会删除任何内容。其标签页和聊天会保留在旧条目中。",
+      "removeToGoOn": "要继续，请移除此工作区"
     },
     "filesAndMore": "{{names}} 及另外 {{more}} 个",
     "card": {
@@ -37649,15 +37649,15 @@
       "unsavedCommits": "其最新提交不在任何分支上。请先为它创建分支",
       "noCommit": "尚无提交",
       "locked": "已被 git worktree lock 锁定。请先解锁",
-      "worktreeInside": "其文件夹内有另一个工作区：{{path}}。请用 git worktree move 将其移出，或用 git worktree remove 将其移除",
+      "worktreeInside": "其文件夹内有另一个工作区：{{path}}。请先用 git worktree move 将其移出",
       "folderMissing": "其文件夹已不存在",
       "folderUnreadable": "Orca 无法读取其文件夹",
       "otherRepo": "其文件夹属于另一个仓库",
-      "submodules": "使用了子模块，Orca 暂时无法移动。要继续，请移除此工作区",
-      "lfs": "使用了 Git LFS，Orca 暂时无法移动。要继续，请移除此工作区",
-      "contentFilter": "使用了 Git 内容过滤器，Orca 暂时无法移动。要继续，请移除此工作区",
-      "sparseCheckout": "使用了稀疏检出，Orca 暂时无法移动。要继续，请移除此工作区",
-      "worktreeConfig": "有自己的 Git 设置，Orca 暂时无法移动。要继续，请移除此工作区",
+      "submodules": "使用了子模块，Orca 暂时无法移动。{{next}}",
+      "lfs": "使用了 Git LFS，Orca 暂时无法移动。{{next}}",
+      "contentFilter": "使用了 Git 内容过滤器，Orca 暂时无法移动。{{next}}",
+      "sparseCheckout": "使用了稀疏检出，Orca 暂时无法移动。{{next}}",
+      "worktreeConfig": "有自己的 Git 设置，Orca 暂时无法移动。{{next}}",
       "nameNotAllowed": "Windows 不允许此文件名：{{path}}",
       "namesDifferByCase": "Windows 无法同时保留 {{first}} 和 {{second}}：两者仅大小写不同",
       "symlinks": "Git for Windows 无法在此电脑上创建符号链接：{{path}}",
