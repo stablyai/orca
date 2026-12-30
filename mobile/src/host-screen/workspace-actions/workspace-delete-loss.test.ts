@@ -31,7 +31,10 @@ function openedConfirms() {
     seen.loss = useWorkspaceDeleteLoss({ hostId: 'h', rowClient: fake, routeHost: undefined, row })
     return null
   }
-  const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms))
+  const pass = (ms: number) =>
+    act(async () => {
+      await vi.advanceTimersByTimeAsync(ms)
+    })
   const open = async () => {
     const screen = create(
       createElement(QueryClientProvider, { client: queries }, createElement(Question))
