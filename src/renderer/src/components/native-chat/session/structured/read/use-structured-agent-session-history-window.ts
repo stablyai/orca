@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { AGENT_SESSION_HISTORY_MAX_LIMIT } from '../../../../../../../shared/agent-session/agent-session-wire'
+import type { NativeChatFindHit } from '#shared/native-chat/find/native-chat-session-find'
 import {
   EMPTY_STRUCTURED_AGENT_SESSION,
   oldestStructuredAgentSessionCursor,
@@ -49,15 +50,27 @@ export function useStructuredAgentSessionHistoryWindow(
     [sessionId, target]
   )
 
-  /** One page ending at this row, however far back it is; nothing between it and the tail loads. */
+  /** Show the match and the messages that follow it without loading the gap to the live tail. */
   const open = useCallback(
-    async (sequence: number, signal?: AbortSignal): Promise<boolean> => {
+    async (hit: NativeChatFindHit, signal?: AbortSignal): Promise<boolean> => {
       if (!epoch || signal?.aborted) {
         return false
       }
       const at = ++latestJump.current
-      const result = await read({ epoch, sequence: sequence + 1 }, signal).catch(() => null)
-      if (signal?.aborted || at !== latestJump.current || !result?.ok) {
+      const end = hit.sequence + 1
+      const before = Math.max(end, hit.contextBefore ?? end)
+      const current = () => !signal?.aborted && at === latestJump.current
+      const load = (sequence: number) => read({ epoch, sequence }, signal).catch(() => null)
+      const matches = (item: { itemId: string }) => item.itemId === hit.itemId
+      let result = await load(before)
+      // Tool rows or the byte limit can push the match out of the page. Give the hit priority.
+      if (current() && before > end && result?.ok && !result.page.items.some(matches)) {
+        if (shown?.state.items.some(matches)) {
+          return false
+        }
+        result = await load(end)
+      }
+      if (!current() || !result?.ok || !result.page.items.some(matches)) {
         return false
       }
       shownGeneration.current = at
@@ -70,7 +83,7 @@ export function useStructuredAgentSessionHistoryWindow(
       })
       return true
     },
-    [epoch, read]
+    [epoch, read, shown]
   )
 
   const loadOlder = useCallback(async (): Promise<NativeChatOlderPageResult> => {

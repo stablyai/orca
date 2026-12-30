@@ -17,7 +17,7 @@ import {
   AGENT_SESSION_FIND_TURKISH_I_RUNTIME_CAPABILITY
 } from '../../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import type { NativeChatFind } from './use-native-chat-find'
-import type { NativeChatHostFind } from './native-chat-host-find'
+import { nativeChatFindIsSettled, type NativeChatHostFind } from './native-chat-host-find'
 
 /** A local call through the subscription channel, whose unsubscribe aborts the host's work. */
 async function findLocally(
@@ -49,7 +49,8 @@ export function useStructuredNativeChatHostFind(
     journalItems: readonly AgentJournalRenderItem[]
     liveJournalItems: readonly AgentJournalRenderItem[]
     historyWindow: {
-      open: (sequence: number, signal?: AbortSignal) => Promise<boolean>
+      open: NativeChatHostFind['openAt']
+      shown: boolean
       returnToLive: () => void
     }
   },
@@ -110,7 +111,7 @@ export function useStructuredNativeChatHostFind(
   const localFallback = !isFindOpen || (answered ? !response.available : unknown)
   const drawnMode = localFallback ? 'turkish-i' : (foldSearchVariants ?? false)
   const { journalItems: items, liveJournalItems: liveItems } = chat
-  const { open: openAt, returnToLive } = chat.historyWindow
+  const { open: openAt, returnToLive, shown } = chat.historyWindow
   return useMemo(
     () => ({
       search,
@@ -119,9 +120,20 @@ export function useStructuredNativeChatHostFind(
       foldSearchVariants: drawnMode,
       items,
       liveItems,
+      windowEnd: shown ? items.findLast(nativeChatFindIsSettled)?.itemId : undefined,
       openAt,
       returnToLive
     }),
-    [drawnMode, items, liveItems, localFallback, openAt, returnToLive, search, setHostAvailable]
+    [
+      drawnMode,
+      items,
+      liveItems,
+      localFallback,
+      openAt,
+      returnToLive,
+      search,
+      setHostAvailable,
+      shown
+    ]
   )
 }

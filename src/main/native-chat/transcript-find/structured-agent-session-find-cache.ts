@@ -129,6 +129,7 @@ async function readRows(
 type FindChunkRow = { key: string; row: JournalFindRow }
 type FindRows = {
   epoch: string
+  headSequence: number
   snapshotKey: string | undefined
   rows: JournalFindRow[]
   readTexts: (chunk: FindChunkRow[], foldedQuery: string, variants: FindFoldMode) => TextBatch
@@ -176,6 +177,7 @@ export async function openFindRows(
       if (rows) {
         return {
           epoch,
+          headSequence: sequence,
           snapshotKey: cache.snapshot?.rows === rows ? key : undefined,
           rows,
           readTexts: (chunk, foldedQuery, variants) =>

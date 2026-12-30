@@ -24,6 +24,7 @@ import {
 const YIELD_CHARS = 2 ** 20
 const MAX_CACHED_COUNT_ROWS = 2 ** 18
 const UNKNOWN_COUNT = -1
+const FOLLOWING_MESSAGES = 20
 
 function compareRowPosition(a: JournalFindRow, b: JournalFindRow): number {
   return a.sequence - b.sequence || a.sequenceIndex - b.sequenceIndex || a.ordinal - b.ordinal
@@ -34,7 +35,7 @@ async function countRows(
   opened: Awaited<ReturnType<typeof openFindRows>>,
   { query, foldSearchVariants, firstOnly, anchor }: NativeChatFindInput,
   signal?: AbortSignal
-): Promise<{ counts: number[] | Int32Array; complete: boolean; firstHit?: JournalFindRow }> {
+): Promise<{ counts: number[] | Int32Array; complete: boolean; firstHit?: number }> {
   signal?.throwIfAborted()
   const rows = opened.rows
   const start = firstOnly ? firstFrom(rows, anchor) : 0
@@ -131,7 +132,11 @@ async function countRows(
       if (!firstOnly) {
         found.push(count)
       } else if (count > 0) {
-        return { counts: found, complete: false, firstHit: row }
+        return {
+          counts: found,
+          complete: false,
+          firstHit: (from + page.indexOf(row)) % rows.length
+        }
       }
     }
   }
@@ -175,12 +180,17 @@ export async function findInStructuredAgentSession(
   let opened: Awaited<ReturnType<typeof openFindRows>> | undefined
   try {
     opened = await openFindRows(reads, cache, signal)
-    const { rows } = opened
+    const { rows, headSequence } = opened
+    const position = (at: number) => {
+      const { itemId, sequence } = rows[at]
+      // Sequences can skip or repeat. End just after an actual message, within the journal head.
+      const last = rows[Math.min(at + FOLLOWING_MESSAGES, rows.length - 1)]
+      return { itemId, sequence, contextBefore: Math.min(headSequence, last.sequence + 1) }
+    }
     const { counts, complete, firstHit } = await countRows(cache, opened, input, signal)
     if (input.firstOnly) {
-      const match = firstHit
-        ? { itemId: firstHit.itemId, sequence: firstHit.sequence, occurrence: 0, index: -1 }
-        : null
+      const match =
+        firstHit !== undefined ? { ...position(firstHit), occurrence: 0, index: -1 } : null
       return { totalMatches: 0, complete: false, match, before: 0, covered: [] }
     }
     // Older renderers accept a successful full reply as exhaustive.
@@ -200,7 +210,8 @@ export async function findInStructuredAgentSession(
       if (range && row.sequence < range.from) {
         before += count
       } else if (range && row.sequence <= range.to) {
-        covered.push({ itemId: row.itemId, sequence: row.sequence, count, startIndex: total })
+        const entry = count ? position(at) : { itemId: row.itemId, sequence: row.sequence }
+        covered.push({ ...entry, count, startIndex: total })
       }
       // Keep the first hit as a fallback until we reach one at or past the anchor.
       if (
@@ -218,8 +229,7 @@ export async function findInStructuredAgentSession(
       hitRow === -1
         ? null
         : {
-            itemId: rows[hitRow].itemId,
-            sequence: rows[hitRow].sequence,
+            ...position(hitRow),
             occurrence: (index ?? hitStart) - hitStart,
             index: index ?? hitStart
           }
