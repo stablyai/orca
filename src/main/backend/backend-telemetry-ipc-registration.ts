@@ -1,6 +1,6 @@
 import {
   BACKEND_TELEMETRY_IPC_INVOKE_CHANNELS,
-  BACKEND_TELEMETRY_MAIN_TRACK_CHANNEL,
+  BACKEND_TELEMETRY_MAIN_TRACK_CHANNEL
 } from '#shared/backend/backend-telemetry-ipc-channels'
 import type { AgentHookIpcRegistrar } from '../ipc/agent-hooks/agent-hooks'
 import { registerTelemetryHandlers } from '../ipc/telemetry'
