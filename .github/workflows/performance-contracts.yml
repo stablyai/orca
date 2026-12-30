@@ -353,7 +353,7 @@ jobs:
           assert peak>0 and stablePeak>0
           row=dict(kind=kind,label=label,wall=wall,cpu=r.ru_utime+r.ru_stime,pss=pss,stable=stablePeak,roles=roles,roleHigh=high,buildClient=peakClient,peak=peak,memorySeconds=memorySeconds+last*(wall-lastTime)/2,writes=r.ru_oublock/2048,rss=r.ru_maxrss/1024,baseline=base,samples=samples,unstable=unstable,scope=os.environ.get('METER_SCOPE','runner'))
           print('ATPEAK',kind,label,json.dumps(dict(time=peakTime,roles=peakRoles,stableRoles=stableRoles,stableTime=stableTime)),flush=True)
-          with open(Path(os.environ['RUNDIR'])/'times.ndjson','a')as f:f.write(json.dumps([kind,label,trace])+'\\n')
+          with open(Path(os.environ['RUNDIR'])/'times.ndjson','a')as f:f.write(json.dumps([kind,label,trace])+'\n')
           with open(Path(os.environ['RUNDIR'])/'metrics','a')as f:f.write(json.dumps(row)+'\n')
           PROBE
           cat > "$RUNDIR/scope.sh" <<'PROBE'
