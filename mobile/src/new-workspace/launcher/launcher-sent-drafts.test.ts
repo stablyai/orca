@@ -201,7 +201,7 @@ const photo = (path: string, bytes = 1, bot = 'bot A') => ({
 it('attaches only the chosen photo when the same path is also typed', () => {
   const typed = 'compare @/store/a.jpg'
   const { photos, prompt } = launcherMessage([photo('/store/a.jpg')], typed, 'host', 'bot A')
-  expect(photos).toEqual({ paths: ['/store/a.jpg'], text: typed })
+  expect([photos.paths, photos.text()]).toEqual([['/store/a.jpg'], typed])
   expect(prompt).toBe(`${typed}\n@"/store/a.jpg"`)
 })
 

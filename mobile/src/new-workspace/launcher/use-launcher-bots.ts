@@ -414,7 +414,7 @@ async function sendFirstMessage(
       client,
       sessionId,
       expectedRuntimeFence: fence,
-      text: asImages ? photos.text : text,
+      text: asImages ? photos.text() : text,
       attachments: asImages ? photos.paths.map((path) => ({ path, previewUri: '' })) : [],
       clientMessageId: structuredSessionOperationId(),
       onError: (message) => {

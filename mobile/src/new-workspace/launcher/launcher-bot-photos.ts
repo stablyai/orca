@@ -83,7 +83,11 @@ export function launcherMessage(
   return {
     /** Every file named in the text, for agents that take no images. */
     prompt: textWith(sent),
-    photos: { paths: photos.map(({ path }) => path), text: textWith(sent.filter((f) => !f.photo)) },
+    photos: {
+      paths: photos.map(({ path }) => path),
+      /** Built only on send: this runs on every keystroke. */
+      text: () => textWith(sent.filter(({ photo }) => !photo))
+    },
     otherBotPhotos: files.some(({ photo }) => photo && photo.bot !== recipient),
     overLimit: exceededLimit(photos.flatMap(({ photo }) => photo?.bytes ?? []))
   }
