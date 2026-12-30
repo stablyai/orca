@@ -59,9 +59,21 @@ export const BackendHeavyWorkerRequestSchema = lazyZodSchema(() =>
       workerData: z.unknown().optional()
     }),
     z.object({
+      op: z.literal('terminating'),
+      id: z.number().int().positive(),
+      unanswered: z.boolean()
+    }),
+    z.object({
       op: z.literal('ended'),
       id: z.number().int().positive(),
-      reason: z.enum(['exit', 'lost', 'oom', 'start-failed'])
+      reason: z.enum([
+        'exit',
+        'lost',
+        'oom',
+        'start-failed',
+        'ERR_WORKER_INIT_FAILED',
+        'ERR_WORKER_OUT_OF_MEMORY'
+      ])
     })
   ])
 )
@@ -267,6 +279,7 @@ export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
       op: z.literal('settingsSnapshot'),
       settings: z.record(z.string(), z.unknown())
     }),
+    z.object({ op: z.literal('sshHolds'), value: z.unknown() }),
     z.object({ op: z.literal('clearSshBrowserStorage'), targetId: z.string().min(1) }),
     z.object({ op: z.literal('profileSaveDelay'), delayed: z.boolean() }),
     z.object({
