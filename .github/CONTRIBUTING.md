@@ -23,6 +23,20 @@ For repeated background launches in a checkout where you own `out/`, set `ORCA_B
 
 See [`docs/development.md`](https://github.com/stablyai/orca/blob/main/docs/development.md) for per-OS packages, Corepack and Windows notes, dev profiles and seeding, cross-architecture and Linux (Docker) builds, and troubleshooting.
 
+## Your First Change
+
+Follow these steps, and open a guide when a step names it. Where two guides disagree, [`AGENTS.md`](https://github.com/stablyai/orca/blob/main/AGENTS.md) wins.
+
+1. **Pick something small.** Outside contributors need an issue; some are labeled [good first issue](https://github.com/stablyai/orca/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22). Make a branch for it.
+2. **Find the place.** [Where does X go?](https://github.com/stablyai/orca/blob/main/docs/ARCHITECTURE.md#where-does-x-go) lists common changes. There are guides for [a setting](https://github.com/stablyai/orca/blob/main/src/shared/settings/README.md) and for [an RPC method](https://github.com/stablyai/orca/blob/main/docs/ARCHITECTURE.md#adding-an-rpc-method).
+3. **Change the code.** Text in the app window and on the phone is written as `t('some.key', 'English text')`. If you change a text, change it in `en.json` too: [desktop](https://github.com/stablyai/orca/blob/main/src/renderer/src/i18n/locales/en.json), [phone](https://github.com/stablyai/orca/blob/main/mobile/src/i18n/locales/en.json). Then, for new and changed text, run `pnpm sync:localization-catalog` for the desktop, `pnpm sync:mobile-localization` for the phone. Run `pnpm sync:localization-runtime-catalog` only when a check asks for it or the app still shows your old text, because it can also change entries that are not yours. New text in `src/shared/` needs its file listed in [`localization-surfaces.mjs`](https://github.com/stablyai/orca/blob/main/config/scripts/localization/catalog-validation/localization-surfaces.mjs) first.
+4. **Look at it.** `pnpm dev` runs the app. Some components have a fixture, which gives you a picture without the app: `pnpm fixtures:shot --list` names them, and `pnpm fixtures:shot --once <id>` prints where it saved the picture. To try one function that does not need Electron, import it in a small script in the repository root, such as `try-it.ts`, and run `pnpm exec bun try-it.ts`. Delete the script before you commit.
+5. **Check the types.** Run `pnpm tc`, and for a phone change `pnpm -C mobile typecheck`.
+6. **Leave tests out** unless your change needs one; [most do not](#checks-before-opening-a-pr).
+7. **Commit, then run `pnpm check:changed` once.** Push, and open a pull request with [every section of the template](#pull-requests) filled in.
+
+To practice steps 3 to 5, change the description text in [`AppearanceStatusBarSetting.tsx`](https://github.com/stablyai/orca/blob/main/src/renderer/src/components/settings/appearance/AppearanceStatusBarSetting.tsx). Then run `pnpm fixtures:shot --once settings/appearance/AppearanceStatusBarSetting:narrow` and find your text in the picture.
+
 ## Branch Naming
 
 Use a clear, descriptive branch name that reflects the change, such as `fix/ctrl-backspace-delete-word`, `feat/shift-enter-newline`, or `chore/update-contributor-guide`. Avoid vague names like `test`, `misc`, or `changes`.

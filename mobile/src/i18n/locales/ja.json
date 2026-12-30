@@ -67,7 +67,8 @@
       "tryAgain": "もう一度試す",
       "companyRule": "{{name}}を開けません",
       "companyRuleDetail": "会社の設定により、スマートフォンから開くことはできません。",
-      "online": "オンライン"
+      "online": "オンライン",
+      "updateNeeded": "ここに表示するには、Orcaのアップデートが必要なコンピュータがあります。"
     }
   },
   "accounts": {
