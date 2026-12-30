@@ -19,6 +19,11 @@ import {
 } from '../../../src/main/persistence/scheduling-automations/automation-definition-operations'
 import { buildAutomationHostCatalog } from '@/components/automations/hosts/automation-host-catalog'
 import { resolveAutomationCreateDestination } from '@/components/automations/authoring/automation-create-destination'
+import type { AutomationDraft } from '@/components/automations/authoring/AutomationEditorDialog'
+import { parseDraftTime } from '@/components/automations/authoring/automation-draft-model'
+import { buildAutomationEditDraft } from '@/components/automations/authoring/automation-edit-draft'
+import { saveOrcaAutomation } from '@/components/automations/authoring/automation-orca-save'
+import type { AutomationSaveContext } from '@/components/automations/authoring/automation-save-context'
 import {
   moveAutomationToDestination,
   type AutomationMoveOperationContext
@@ -44,6 +49,20 @@ function store(
           badgeColor: '#888888',
           addedAt: 1
         }
+      ],
+      projectHostSetups: [
+        {
+          id: 'reporting-setup',
+          projectId: 'reporting-project',
+          hostId: 'local',
+          repoId: 'reporting',
+          path: '/home/demo/reporting',
+          displayName: 'Reporting',
+          setupState: 'ready',
+          setupMethod: 'imported-existing-folder',
+          createdAt: 1,
+          updatedAt: 1
+        }
       ]
     },
     storageAuthority,
@@ -64,6 +83,7 @@ const firstInput: AutomationCreateInput = {
 }
 
 function moveHarness() {
+  rpc.mockClear()
   const sourceStore = store('runtime')
   const destinationStore = store('desktop')
   const source = createAutomation(sourceStore, firstInput)
@@ -90,6 +110,7 @@ function moveHarness() {
     automationDialogTarget: { kind: 'environment', environmentId: 'source' },
     automationDispatchContext: { capturedOwners: new Map(), authority: { kind: 'desktop' } },
     editingRowKey: null,
+    draftAtOpen: null,
     moveAttemptsRef: { current: new Map() },
     invalidateWrittenHost: () => {}
   }
@@ -100,6 +121,7 @@ function moveHarness() {
         'automation.create',
         Omit<AutomationCreateInput, 'projectId'> & {
           repo: string
+          workspace?: string
           destination: AutomationDestination
         }
       ]
@@ -108,7 +130,7 @@ function moveHarness() {
         'automation.update',
         AutomationUpdatePreconditions & {
           id: string
-          updates: AutomationUpdateInput
+          updates: AutomationUpdateInput & { repo?: string; workspace?: string }
         }
       ]
     | [RuntimeClientTarget, 'automation.delete', { id: string }]
@@ -119,8 +141,8 @@ function moveHarness() {
         ? sourceStore
         : destinationStore
     if (method === 'automation.create') {
-      const { destination: landing, repo, ...fields } = request
-      const input = { ...fields, projectId: repo.slice(3) }
+      const { destination: landing, repo, workspace, ...fields } = request
+      const input = { ...fields, projectId: repo.slice(3), workspaceId: workspace?.slice(3) }
       const automation = createAutomation(host, input, { destination: landing })
       if (faults.loseCreateReply) {
         throw new Error('Destination create reply lost')
@@ -128,7 +150,13 @@ function moveHarness() {
       return { automation }
     }
     if (method === 'automation.update') {
-      const automation = updateAutomation(host, request.id, request.updates, request)
+      const { repo, workspace, ...fields } = request.updates
+      const updates = {
+        ...fields,
+        projectId: repo?.slice(3),
+        ...(workspace ? { workspaceId: workspace.slice(3) } : {})
+      }
+      const automation = updateAutomation(host, request.id, updates, request)
       if (faults.loseUpdateReply) {
         throw new Error('Destination update reply lost')
       }
@@ -144,8 +172,63 @@ function moveHarness() {
     return { automations: listAutomations(host.state) }
   })
 
+  // Each call is one form session: it opens on the source, applies the edit and saves until it closes.
+  const saveSession = async (...tries: ((draft: AutomationDraft) => AutomationDraft)[]) => {
+    const [latest] = listAutomations(sourceStore.state)
+    const draftAtOpen = buildAutomationEditDraft(latest)
+    const notices: unknown[] = []
+    for (const edit of tries) {
+      const draft = edit(draftAtOpen)
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The save reads only these parts of the page.
+      const page = {
+        store: { projectHostSetups: destinationStore.state.projectHostSetups },
+        local: {
+          draft,
+          draftAtOpen,
+          editingAutomationId: latest.id,
+          editingRowKey: null,
+          targetEdited: true,
+          moveAttemptsRef: context.moveAttemptsRef,
+          setEditorNotice: (notice: unknown) => notices.push(notice),
+          setEditorNoticeHost: () => {},
+          setAutomations: () => {},
+          selectAutomationId: () => {},
+          setCreateOpen: () => {}
+        },
+        list: { capturedAutomationOwners: new Map() },
+        setup: { loadAutomationYamlHooksForRepo: async () => null },
+        destination: {
+          automationHostTarget: context.automationDialogTarget,
+          automationDispatchContext: context.automationDispatchContext,
+          invalidateWrittenHost: () => {},
+          invalidateRowHost: () => {},
+          rowRecoveryHost: () => null
+        },
+        destinationForm: {
+          dialogRepos: destinationStore.state.repos,
+          editHostEntries: catalog.entries,
+          editHostResolution: destination,
+          automationDialogTarget: context.automationDialogTarget,
+          editingDestination: { projectId: draft.projectId, destination }
+        },
+        pageRefresh: { refresh: async () => {} }
+      } as unknown as AutomationSaveContext
+      await saveOrcaAutomation(page, {
+        ...parseDraftTime(draft.time),
+        now: Date.UTC(2026, 11, 2),
+        surface: 'terminal'
+      })
+    }
+    return notices
+  }
+
   return {
     faults,
+    saveSession,
+    updateSource: (updates: AutomationUpdateInput) =>
+      updateAutomation(sourceStore, source.id, updates),
+    updateCopy: (updates: AutomationUpdateInput) =>
+      updateAutomation(destinationStore, listAutomations(destinationStore.state)[0].id, updates),
     source,
     context,
     destination,
@@ -275,5 +358,129 @@ it('finds the first copy again after both hosts change their pairing revision', 
   expect(destinationRows()).toHaveLength(1)
   expect(destinationRows()).toMatchObject([
     { id: copyId, prompt: 'Summarize merged pull requests.' }
+  ])
+})
+
+const unedited = (draft: AutomationDraft) => draft
+const editPromptAndPermissions = (draft: AutomationDraft): AutomationDraft => ({
+  ...draft,
+  prompt: 'Summarize merged pull requests.',
+  launchSetupPatch: { choices: { permissionMode: 'ask' } }
+})
+const fullAccess: AutomationUpdateInput = {
+  launchSetupPatch: {
+    copy: { surface: 'terminal', launchPreferences: { permissionMode: 'full-access' } }
+  }
+}
+
+async function sessionHarness() {
+  const harness = moveHarness()
+  harness.updateSource(fullAccess)
+  expect(await harness.saveSession(editPromptAndPermissions)).toEqual([])
+  expect(harness.sourceRows()).toHaveLength(1)
+  expect(harness.destinationRows()).toMatchObject([{ prompt: 'Summarize merged pull requests.' }])
+  expect(harness.destinationRows()[0]?.launchSetup?.launchPreferences?.permissionMode).toBe('ask')
+  return harness
+}
+
+function expectMovedWithEdits({
+  sourceRows,
+  destinationRows
+}: Pick<ReturnType<typeof moveHarness>, 'sourceRows' | 'destinationRows'>) {
+  expect(sourceRows()).toEqual([])
+  expect(destinationRows()).toHaveLength(1)
+  expect(destinationRows()[0]?.prompt).toBe('Summarize merged pull requests.')
+  expect(destinationRows()[0]?.launchSetup?.launchPreferences?.permissionMode).toBe('ask')
+}
+
+it('keeps the first try’s prompt and narrower permissions when a later form edits nothing', async () => {
+  const harness = await sessionHarness()
+  harness.faults.rejectDelete = false
+  expect(await harness.saveSession(unedited)).toEqual([])
+  expectMovedWithEdits(harness)
+  expect(rpc.mock.calls.filter(([, method]) => method === 'automation.update')).toEqual([])
+})
+
+it('applies only a later form’s own edits to the copy', async () => {
+  const harness = await sessionHarness()
+  harness.faults.rejectDelete = false
+  await harness.saveSession((draft) => ({ ...draft, preset: 'daily', time: '17:30' }))
+  expectMovedWithEdits(harness)
+  expect(harness.destinationRows()[0]?.rrule).toBe('FREQ=DAILY;BYHOUR=17;BYMINUTE=30')
+})
+
+it('edits launch arguments without restoring the source’s wider permissions', async () => {
+  const harness = await sessionHarness()
+  harness.faults.rejectDelete = false
+  await harness.saveSession((draft) => ({
+    ...draft,
+    launchSetupPatch: { arguments: { kind: 'value', value: '--verbose' } }
+  }))
+  expectMovedWithEdits(harness)
+  expect(harness.destinationRows()[0]?.launchSetup?.agentArgs).toBe('--verbose')
+})
+
+it('returns to the confirmed copy after a later form’s update reply was lost', async () => {
+  const harness = await sessionHarness()
+  harness.faults.rejectDelete = false
+  harness.faults.loseUpdateReply = true
+  await harness.saveSession((draft) => ({ ...draft, prompt: 'Delete stale branches.' }))
+  expect(harness.destinationRows()).toMatchObject([{ prompt: 'Delete stale branches.' }])
+  expect(harness.sourceRows()).toHaveLength(1)
+  harness.faults.loseUpdateReply = false
+  await harness.saveSession(unedited)
+  expectMovedWithEdits(harness)
+})
+
+it('undoes a later form’s lost edit back to the confirmed copy', async () => {
+  const harness = await sessionHarness()
+  harness.faults.rejectDelete = false
+  harness.faults.loseUpdateReply = true
+  await harness.saveSession(
+    (draft) => ({ ...draft, prompt: 'Delete stale branches.' }),
+    (draft) => {
+      harness.faults.loseUpdateReply = false
+      return draft
+    }
+  )
+  expectMovedWithEdits(harness)
+})
+
+it('takes what changed on either host between two forms', async () => {
+  const harness = await sessionHarness()
+  harness.updateSource({
+    name: 'Weekly report',
+    launchSetupPatch: { arguments: { kind: 'value', value: '--verbose' } }
+  })
+  harness.updateCopy({ missedRunGraceMinutes: 30 })
+  harness.faults.rejectDelete = false
+  await harness.saveSession(unedited)
+  expectMovedWithEdits(harness)
+  expect(harness.destinationRows()).toMatchObject([
+    {
+      name: 'Weekly report',
+      missedRunGraceMinutes: 30,
+      launchSetup: { agentArgs: '--verbose' }
+    }
+  ])
+})
+
+it('keeps the first try’s workspace when a later form only fills in its hidden default', async () => {
+  const harness = moveHarness()
+  const workspaceId = 'reporting::/home/demo/w'
+  await harness.saveSession((draft) => ({
+    ...draft,
+    workspaceMode: 'existing',
+    workspaceId,
+    reuseSession: true
+  }))
+  harness.faults.rejectDelete = false
+  await harness.saveSession((draft) => ({
+    ...draft,
+    workspaceId: 'reporting::/home/demo/reporting'
+  }))
+  expect(harness.sourceRows()).toEqual([])
+  expect(harness.destinationRows()).toMatchObject([
+    { workspaceMode: 'existing', workspaceId, reuseSession: true }
   ])
 })

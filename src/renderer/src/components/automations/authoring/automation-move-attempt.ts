@@ -3,6 +3,8 @@ import type {
   AutomationCreateInput,
   AutomationUpdateInput
 } from '#shared/automations/automation-definition'
+import type { AutomationHostTarget } from '../hosts/automation-host-client'
+import type { AutomationDraft } from './AutomationEditorDialog'
 import { automationCanonicalLaunchSetup } from '#shared/automations/launch/automation-canonical-launch-setup'
 import {
   applyAutomationLaunchSetupPatch,
@@ -12,12 +14,29 @@ import { structuralValuesEqualIgnoringUndefined } from '#shared/collections/stru
 
 export type AutomationMoveInput = Omit<AutomationCreateInput, 'creationKey'>
 
+/** The source and its copy when the destination last confirmed a try. */
+export type AutomationMoveSnapshot = { source: Automation; copy: Automation }
+
 export type AutomationMoveAttempt = {
   creationKey: string
   /** What the destination was last confirmed to hold. */
   input: AutomationMoveInput
   /** Fields that may differ there, including writes whose reply was lost. */
   unconfirmed: Set<keyof AutomationMoveInput>
+  confirmed: AutomationMoveSnapshot | null
+  /** Identifies the form session of the last try. */
+  draftAtOpen: AutomationDraft | null
+  /** What that session's edits apply to; null when it started from the source alone. */
+  resumedFrom: AutomationMoveSnapshot | null
+}
+
+/** No pairing revision or row key: either can change between tries and would lose the attempt. */
+export function automationMoveKey(
+  sourceTarget: AutomationHostTarget,
+  sourceId: string,
+  destinationKey: string
+): string {
+  return JSON.stringify([sourceTarget, sourceId, destinationKey])
 }
 
 // The destination derives a group's fields from each other, so one changed field resends them all.
@@ -48,6 +67,34 @@ export function trackAutomationMoveRevision(
   for (const group of [TARGET_FIELDS, LAUNCH_FIELDS, TIMEZONE_FIELDS]) {
     if (group.some((key) => attempt.unconfirmed.has(key))) {
       group.forEach((key) => attempt.unconfirmed.add(key))
+    }
+  }
+}
+
+/** Drops fields the replayed create shows the copy already holds. */
+export function settleAutomationMoveRevision(
+  { unconfirmed }: AutomationMoveAttempt,
+  definition: AutomationMoveInput,
+  copy: Automation
+): void {
+  const launchHeld = structuralValuesEqualIgnoringUndefined(
+    automationCanonicalLaunchSetup(applyAutomationLaunchSetupPatch(definition)),
+    automationCanonicalLaunchSetup(copy)
+  )
+  const groups: readonly (keyof AutomationMoveInput)[][] = [
+    [...TARGET_FIELDS],
+    [...LAUNCH_FIELDS],
+    [...TIMEZONE_FIELDS]
+  ]
+  const single = [...unconfirmed].filter((key) => !groups.flat().includes(key))
+  for (const group of [...groups, ...single.map((key) => [key])]) {
+    const held = group.every((key) =>
+      key === 'launchSetupPatch' || key === 'extraAgentArgs'
+        ? launchHeld
+        : structuralValuesEqualIgnoringUndefined(definition[key] ?? null, copy[key] ?? null)
+    )
+    if (held) {
+      group.forEach((key) => unconfirmed.delete(key))
     }
   }
 }

@@ -34,11 +34,14 @@ import {
   type AutomationCreateDestination
 } from './automation-create-destination'
 import {
+  automationMoveKey,
   automationMoveRevision,
+  settleAutomationMoveRevision,
   trackAutomationMoveRevision,
   type AutomationMoveAttempt,
   type AutomationMoveInput
 } from './automation-move-attempt'
+import type { AutomationDraft } from './AutomationEditorDialog'
 import type { AutomationHostTarget } from '../hosts/automation-host-client'
 import type { AutomationAuthorityChangeReason } from '../hosts/automation-host-invalidation'
 import type { AutomationSaveContext } from './automation-save-context'
@@ -50,6 +53,7 @@ export type AutomationMoveOperationContext = {
   automationDispatchContext: AutomationDispatchContext
   editingRowKey: string | null
   automationDialogTarget: AutomationHostTarget
+  draftAtOpen: AutomationDraft | null
   moveAttemptsRef: { current: Map<string, AutomationMoveAttempt> }
   invalidateWrittenHost: (
     ref: StableAutomationCatalogRef,
@@ -182,17 +186,15 @@ export async function moveAutomationToDestination(
   }
 
   const owner = { authority: target.authority, selector: target.destination.selector }
-  // No pairing revision or row key: either can change between tries and would lose the attempt.
-  const operationKey = JSON.stringify([
+  const operationKey = automationMoveKey(
     context.automationDialogTarget,
     source.id,
     target.entry.stableKey
-  ])
+  )
   const definition = {
     ...input,
     workspaceId: input.workspaceMode === 'existing' ? input.workspaceId : null,
     precheck: input.precheck ?? null,
-    timezoneExplicit: source.timezoneExplicit,
     // The destination refuses parts this host dropped (#45519).
     rrule: withoutIgnoredRruleParts(input.rrule)
   }
@@ -200,7 +202,10 @@ export async function moveAutomationToDestination(
   const attempt: AutomationMoveAttempt = attempts.get(operationKey) ?? {
     creationKey: createBrowserUuid(),
     input: definition,
-    unconfirmed: new Set()
+    unconfirmed: new Set(),
+    confirmed: null,
+    draftAtOpen: context.draftAtOpen,
+    resumedFrom: null
   }
   attempts.set(operationKey, attempt)
   // Before the create, whose own reply may be lost after it stored this revision.
@@ -218,6 +223,7 @@ export async function moveAutomationToDestination(
   context.invalidateWrittenHost(target.entry.stableRef, 'definition')
 
   // A replayed create returns the previous copy, so bring it up to date before deleting the source.
+  settleAutomationMoveRevision(attempt, definition, saved.value)
   if (attempt.unconfirmed.size > 0) {
     saved = toDispatchResult(
       await updateAutomationAtDestination(
@@ -230,10 +236,11 @@ export async function moveAutomationToDestination(
     if (!saved.ok) {
       return { saved, originalRemoved: false }
     }
-    attempt.input = definition
     attempt.unconfirmed.clear()
     context.invalidateWrittenHost(target.entry.stableRef, 'definition')
   }
+  attempt.input = definition
+  attempt.confirmed = { source, copy: saved.value }
 
   const removed = await dispatchAutomationDelete(
     context.automationDispatchContext,
