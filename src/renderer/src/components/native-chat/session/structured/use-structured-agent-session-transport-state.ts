@@ -14,7 +14,10 @@ import {
   offersQueuedCommandStop,
   structuredSessionBackgroundTasksView
 } from '#shared/agent-session/view/structured-session-background-tasks-view'
-import { structuredSessionForegroundCommands } from '#shared/agent-session/view/structured-session-foreground-commands'
+import {
+  structuredSessionForegroundCommands,
+  structuredSessionRunningCommands
+} from '#shared/agent-session/view/structured-session-foreground-commands'
 import { useStructuredAgentTurnTiming } from '../../conversation/turns/use-structured-agent-turn-timing'
 import { agentSessionCurrentContextRows } from '#shared/agent-session/conversation-context/agent-session-context-clear'
 import { rowsBesideStreamedText } from '#shared/agent-session/view/structured-agent-session-streamed-text-rows'
@@ -93,6 +96,11 @@ export function useStructuredAgentSessionTransportState(
     [agent, isMonitoring, isWorking, nextQueuedMessageId, state.queuedMessages]
   )
   const { hostClockOffsetMs, stopTaken } = turnTiming
+  const turnItemId = latestTurn?.itemId
+  const runningCommands = useMemo(
+    () => structuredSessionRunningCommands(rows, turnId, turnItemId),
+    [rows, turnId, turnItemId]
+  )
   const hostWork = useMemo<StructuredAgentSessionHostWork>(
     () => ({
       ...(actionablePromptIds ? { actionablePromptIds } : {}),
@@ -128,6 +136,7 @@ export function useStructuredAgentSessionTransportState(
     /** A new send waits: the agent works, or the host holds a queued one ahead of it. */
     sendsWait: isWorking || nextQueuedMessageId != null,
     backgroundTasks,
+    runningCommands,
     /** Set while only commands this idle Codex chat can stop together are running. */
     commandStopFence:
       enabled &&

@@ -7,6 +7,7 @@ import {
   workerDockIsSubagentKind,
   workerDockJoinCounts,
   workerDockMixedCount,
+  workerDockRunningCommandCount,
   workerDockSubagentCount,
   workerDockWorkerCount,
   workerDockWorkflowAgentCount,
@@ -16,8 +17,9 @@ import type { WorkerDockRowView } from './WorkerDockRow'
 import { workerDockGlyph } from './worker-dock-card-order'
 import { workflowStateWord } from './worker-dock-workflow-words'
 
-/** The tray's count in words. `chip` is the short form ("2 subagents · 1 command", "1 background
- *  command"); `spoken` always names commands in full ("2 subagents, 1 background command"). */
+/** The tray's count in words. `chip` is the short form ("2 subagents · 1 command", "1 command
+ *  running · 1 background command"); `spoken` always names commands in full ("2 subagents, 1
+ *  command running"). `foreground` of the `commands` are the main agent's own. */
 export function workerDockCountText(
   t: Translate,
   workers: number,
@@ -26,7 +28,8 @@ export function workerDockCountText(
   background: number,
   workflows = 0,
   /** Done of dispatched, across those workflows. */
-  runAgents = { done: 0, total: 0 }
+  runAgents = { done: 0, total: 0 },
+  foreground = 0
 ): { chip: string; spoken: string } {
   const commands = background - workflows
   if (!workers && !subagents && !background) {
@@ -55,9 +58,14 @@ export function workerDockCountText(
     }
   }
   if (commands) {
-    const named = workerDockBackgroundCommandCount(t, commands)
-    spokenParts.push(named)
-    chipParts.push(workers || subagents || workflows ? workerDockCommandCount(t, commands) : named)
+    const named = [
+      foreground ? workerDockRunningCommandCount(t, foreground) : '',
+      commands > foreground ? workerDockBackgroundCommandCount(t, commands - foreground) : ''
+    ].filter(Boolean)
+    spokenParts.push(...named)
+    chipParts.push(
+      ...(workers || subagents || workflows ? [workerDockCommandCount(t, commands)] : named)
+    )
   }
   return {
     chip: workerDockJoinCounts(t, chipParts, false),
@@ -69,6 +77,7 @@ export type SummaryIdentity = {
   id: string
   state: WorkerDockRowView['state']
   kind?: string
+  foreground?: true
   ended?: boolean
   /** A workflow run's failures, which count whether it still runs or not. */
   runFailures?: number
@@ -99,6 +108,7 @@ export function workerDockSummary(
   let subagents = 0
   let workflows = 0
   const runAgents = { done: 0, total: 0 }
+  let foreground = 0
   const kinds = new Set<string>()
   const counted = workerDockOpenIdentities(identities)
   const endedOnly = identities.length > 0 && identities.every((row) => row.ended)
@@ -109,6 +119,7 @@ export function workerDockSummary(
   }
   for (const row of counted) {
     const kind = row.kind ?? rows.get(row.id)?.kind ?? 'worker'
+    foreground += row.foreground ? 1 : 0
     if (kind === 'workflow') {
       workflows++
       runAgents.done += row.runAgents?.done ?? 0
@@ -144,11 +155,12 @@ export function workerDockSummary(
     subagents,
     commands,
     workflows,
-    runAgents
+    runAgents,
+    foreground
   )
   // Said aloud as it changes: each agent a run finishes is progress, not news.
   const quiet = runAgents.total
-    ? workerDockCountText(t, workers, subagents, commands, workflows).spoken
+    ? workerDockCountText(t, workers, subagents, commands, workflows, undefined, foreground).spoken
     : spoken
   const allFailed = failures + endedFailed
   const finished = endedOnly && done ? workerDockDoneCount(t, done) : ''
@@ -179,6 +191,7 @@ export function workerDockSummary(
     subagents,
     commands,
     workflows,
+    foreground,
     label: chip,
     spoken,
     count: [spoken, ...status].filter(Boolean).join(' · '),

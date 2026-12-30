@@ -35,7 +35,7 @@ export function WorkerDockGroupedRows({
   items: readonly WorkerDockIdentity[]
   drawn: readonly NativeChatToolRunDrawnRow[]
   /** Agents are the first rows in `items`; the rest are background work. */
-  counts: { workers: number; subagents: number; commands: number; workflows: number }
+  counts: Record<'workers' | 'subagents' | 'commands' | 'workflows' | 'foreground', number>
   small: boolean
   measureRow: React.RefCallback<HTMLDivElement>
   rows: ReadonlyMap<string, WorkerDockRowView>
@@ -52,14 +52,16 @@ export function WorkerDockGroupedRows({
 }) {
   const t = useTranslate()
   const list = useWorkerDockListMotion<HTMLDivElement>({ live: small })
-  const { workers, subagents, commands: backgroundRows, workflows } = counts
+  const { workers, subagents, commands: backgroundRows, workflows, foreground } = counts
   const agentRows = workers + subagents
   const agentGroupLabel = workerDockAgentGroupLabel(t, workers, subagents)
   // Both groups are listed: each is named, and the label sits above the first background row.
   const grouped = agentRows > 0 && backgroundRows > 0
   // A line sets Other chats apart from the background rows above them.
   const divided = backgroundRows > 0
-  const commandsLabel = workerDockBackgroundGroupLabel(t, backgroundRows, workflows)
+  const commandsLabel = foreground
+    ? t('components.native-chat.workerDock.commandsGroup', 'Commands')
+    : workerDockBackgroundGroupLabel(t, backgroundRows, workflows)
   const openedSeq = expandedDetail?.seq ?? 0
   const openedOpener = expandedDetail?.opener
   useLayoutEffect(() => {
@@ -96,7 +98,7 @@ export function WorkerDockGroupedRows({
             <div
               aria-hidden="true"
               data-worker-dock-group-label=""
-              className="mt-1 flex h-6 items-center border-t border-border pl-8 pt-1 text-xs text-muted-foreground"
+              className="mt-1 flex h-6 items-center pl-8 pt-1 text-xs text-muted-foreground"
             >
               <span className="min-w-0 truncate">{commandsLabel}</span>
             </div>
@@ -109,6 +111,7 @@ export function WorkerDockGroupedRows({
             visible={visible}
             pending={row ? pending.has(row.id) : false}
             expandedDetail={expandedDetail?.id === identity.id ? expandedDetail : null}
+            inBackground={foreground > 0 && item.index >= agentRows && !row?.foreground}
             opened={opened}
             onOpen={onOpen}
             onAction={onAction}

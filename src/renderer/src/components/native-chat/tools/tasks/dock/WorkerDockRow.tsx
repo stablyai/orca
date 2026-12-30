@@ -31,6 +31,9 @@ import type { WorkerDockEntry } from '#shared/orchestration/dock/worker-dock'
 import { workerDockActivityBadge } from '#shared/orchestration/workers/worker-activity-badge'
 
 export type WorkerDockRowView = WorkerDockEntry & {
+  /** The main agent's own command, listed only here: counted apart, with nothing to open. */
+  foreground?: true
+  proseTitle?: true
   retired?: boolean
   providerId?: string
   /** A modern command row's exact child invocation, pinned when its dialog opens. */
@@ -161,11 +164,13 @@ export const WorkerDockRow = memo(function WorkerDockRow({
   pending,
   expandedDetail,
   opened,
+  inBackground = false,
   onOpen,
   onAction
 }: {
   /** The identity's id, for a row whose details are still loading. */
   id?: string
+  inBackground?: boolean
   row: WorkerDockRowView | undefined
   mixed: boolean
   visible: boolean
@@ -192,11 +197,14 @@ export const WorkerDockRow = memo(function WorkerDockRow({
     ? workerDockRowWords(t, row, { mixed, expanded: Boolean(expandedDetail), doing, noteAge })
     : workerDockLoadingWords(t)
   const { run, lead, failure, detail } = words
+  const background = inBackground
+    ? t('components.native-chat.workerDock.inBackground', 'In background')
+    : ''
   const lineDetail = run
     ? workflowLineDetail(run, treeOpen)
     : failure && lead
       ? failureLineDetail(lead, failure)
-      : detail
+      : detail || (row?.state === 'running' ? background : '')
   const hasMoreToSay = detail || words.facts || (workflow && !treeOpen)
   const details: WorkerDockRowDetails | null =
     row && !expandedDetail && hasMoreToSay
@@ -218,19 +226,23 @@ export const WorkerDockRow = memo(function WorkerDockRow({
     >
       <div
         // `isolate` keeps the status mark's z-index (below) inside this row header.
-        className="group/worker relative isolate flex min-w-0 rounded-md hover:bg-accent has-focus-visible:bg-accent"
+        className={cn(
+          'group/worker relative isolate flex min-w-0 rounded-md has-focus-visible:bg-accent',
+          !row?.foreground && 'hover:bg-accent'
+        )}
       >
         {/* The open button stretches over the row header, so a press anywhere there opens or toggles it. */}
         <WorkerDockRowHoverCard details={details}>
           <ActivityRowButton
             data-worker-dock-open={rowId}
-            aria-label={words.label}
+            aria-label={[words.label, background].filter(Boolean).join(' · ')}
             aria-description={doing || undefined}
-            aria-disabled={row ? undefined : true}
+            aria-disabled={row && !row.foreground ? undefined : true}
             aria-expanded={workflow ? treeOpen : wasExpanded ? Boolean(expandedDetail) : undefined}
             aria-controls={expandedDetail || treeOpen ? detailId : undefined}
             className={cn(
               expandedDetail && 'pb-1 pt-2',
+              row?.foreground && 'enabled:cursor-default',
               'after:absolute after:inset-0 after:rounded-md focus-visible:ring-0 focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring'
             )}
             onClick={(event) => {
@@ -254,7 +266,7 @@ export const WorkerDockRow = memo(function WorkerDockRow({
                     className={cn(
                       // The shared row's 13px, following the chat's label size.
                       'text-[length:calc(var(--chat-ui-size,14px)*13/14)]',
-                      row?.kind === 'command' && 'font-mono text-xs font-normal',
+                      row?.kind === 'command' && !row.proseTitle && 'font-mono text-xs font-normal',
                       !row && 'text-muted-foreground'
                     )}
                   >
