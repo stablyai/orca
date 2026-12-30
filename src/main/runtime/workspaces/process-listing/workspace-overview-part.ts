@@ -113,7 +113,8 @@ export class WorkspaceOverviewPart implements WorkspaceOverview {
       hostMarks: hostReadMarks ? events.readWindowlessMarks() : null,
       threadOf: hostReadMarks
         ? this.deps.threads.openStates(rowSources, orchestration, resolvedWorktrees)
-        : null
+        : null,
+      placedAt: hostReadMarks ? (source) => this.deps.threads.placedAt(source) : null
     })
     if (!agentInventory && worktreeId === undefined) {
       dropClosedThreadFolders(summaries)
