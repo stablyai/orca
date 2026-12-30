@@ -1,3 +1,4 @@
+import { DOUBAO_LAUNCH_OPTION_CATALOG } from './catalog-providers/agent-session-option-catalog-doubao'
 import { DSH_LAUNCH_OPTION_CATALOG } from './catalog-providers/agent-session-option-catalog-dsh'
 import {
   OPENCODE_LAUNCH_OPTION_CATALOG,
@@ -98,6 +99,9 @@ export function sessionOptionValueIsValid(value: unknown): value is SessionOptio
 export function getAgentSessionOptionLaunchCatalog(
   agent: AgentType
 ): AgentSessionOptionCatalog | null {
+  if (agent === 'doubao') {
+    return DOUBAO_LAUNCH_OPTION_CATALOG
+  }
   if (agent === 'minimax-code' || agent === 'zcode') {
     return { supportsWorkerLaunchPreferences: true, models: [], modelApply: {} }
   }

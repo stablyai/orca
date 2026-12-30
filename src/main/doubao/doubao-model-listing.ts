@@ -1,6 +1,6 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
-import type { AgentSessionModelOption } from '../../shared/agent-session/options/model-catalog/agent-session-model-option'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import type { AgentSessionModelOption } from '#shared/agent-session/options/model-catalog/agent-session-model-option'
 
 const listingSchema = lazyZodSchema(() =>
   z.object({
@@ -33,8 +33,7 @@ export function parseDoubaoModelListing(stdout: string): AgentSessionModelOption
     id: model.id,
     label: model.name,
     isDefault: model.is_default === true,
-    efforts: [],
-    chatEfforts: model.efforts?.map((value) => ({
+    efforts: (model.efforts ?? []).map((value) => ({
       value,
       label: value.charAt(0).toUpperCase() + value.slice(1)
     })),

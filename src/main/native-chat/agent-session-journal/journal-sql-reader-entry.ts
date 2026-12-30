@@ -1,7 +1,7 @@
 import { JournalProviderHistoryPages } from './provider-history/journal-provider-history-pages'
 import { legacyProofReply } from './legacy-retirement/journal-legacy-proof-reply'
 import { measureJournalConversionStorage } from './conversion/journal-conversion-storage'
-import { JournalForkPreparation } from './forks/journal-fork-preparation'
+import type { JournalForkPreparation } from './forks/journal-fork-preparation'
 import { parentPort, workerData } from 'node:worker_threads'
 import { existsSync } from 'node:fs'
 import { dirname } from 'node:path'
@@ -159,13 +159,15 @@ async function handle(id: number, operation: JournalSqlReaderRequest['operation'
     }
     snapshotTimer.start(operation)
     switch (operation.kind) {
-      case 'fork-prepare':
+      case 'fork-prepare': {
         if (fork || conversions.size) {
           throw new Error('fork reader reservation is not exclusive')
         }
+        const { JournalForkPreparation } = await import('./forks/journal-fork-preparation')
         fork = { id, preparation: new JournalForkPreparation(db, operation.input) }
         reply({ type: 'fork-prepared', id })
         break
+      }
       case 'fork-next':
         if (fork?.id !== operation.preparationId) {
           throw new Error('fork reader preparation is no longer available')

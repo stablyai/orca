@@ -34,6 +34,7 @@ export const EXTRA_FULL_ACCESS_FORMS: Partial<Record<TuiAgent, readonly FullAcce
   antigravity: [['-dangerously-skip-permissions']],
   cursor: [['--force'], ['-f']],
   copilot: [['--allow-all'], ['--allow-all-tools'], ['--allow-all-paths'], ['--allow-all-urls']],
+  doubao: [['--dangerously-bypass-approvals-and-sandbox']],
   devin: [['--permission-mode', 'dangerous']],
   kiro: [['-a']],
   crush: [['-y']],
