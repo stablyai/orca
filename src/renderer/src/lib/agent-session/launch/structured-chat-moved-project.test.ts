@@ -166,6 +166,8 @@ it('moves a draft that is still being read, beside what was typed in the new cha
   disk.drafts.set(OLD_DRAFT, { text: 'typed text', images: [image], savedAt: 1 })
   const reading = Promise.withResolvers<Map<string, unknown>>()
   disk.loadAll = () => reading.promise
+  // Only the write that saves it in the new chat may remove it here.
+  disk.remove = () => Promise.reject(new Error('interrupted'))
   setNativeChatComposerDraftStorageForTests(disk)
   useAppStore.setState({
     unifiedTabsByWorktree: {

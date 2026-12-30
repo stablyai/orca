@@ -34,6 +34,7 @@ beforeEach(() => {
     chatMove: {
       state: 'moved',
       label: 'studio-server',
+      workspaceId: 'repo::/work',
       installationId: 'studio',
       sessionId: 'arrived'
     }

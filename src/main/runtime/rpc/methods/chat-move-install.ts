@@ -40,8 +40,12 @@ export async function copyMovedChat(
       throw new Error('chat_move_changed')
     }
     // One independent chat per move, even when two windows ask or a reply is lost.
-    const key = JSON.stringify([sessionId, targetSessionId])
-    const id = `copy-${createHash('sha256').update(key).digest('hex')}`
+    // A deleted copy's id, or that of one that moved on, is never used again.
+    let id = ''
+    for (let made = 0; !id || store.deletedChats.hasSession(id) || store.chatMove(id); made++) {
+      const key = JSON.stringify([sessionId, targetSessionId, ...(made ? [made] : [])])
+      id = `copy-${createHash('sha256').update(key).digest('hex')}`
+    }
     if (store.getRecord(id)) {
       return id
     }
