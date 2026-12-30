@@ -153,7 +153,9 @@ describe('a bot status to another bot is recorded on its item, not delivered', (
       '{"aboutRequest":"msg_1"}',
       '{"botRequestNotice":"msg_1","aboutRequest":"msg_1"}',
       '{"requestId":"msg_1","botAnswer":{"shown":"chat"},"aboutRequest":"msg_1"}',
-      '{"botItems":[{"uid":"i-1"}],"ownerSourced":true,"isFor":[]}'
+      '{"botItems":[{"uid":"i-1"}],"ownerSourced":true,"isFor":[]}',
+      '{"sideChatHandover":"c-1","botId":"b-1","reason":"closed","runIds":["run_1"]}',
+      '{"automationId":"a-1","runId":"r-1","notice":"quiet","turnItemId":"t-1","waitedMs":60000}'
     ]) {
       expect(mailPayloadDisplayText(orcas)).toBeNull()
       const cut = orcas.slice(0, -1)
@@ -163,6 +165,7 @@ describe('a bot status to another bot is recorded on its item, not delivered', (
     }
     for (const theirs of [
       '{"requestId":"r-1"}',
+      '{"notice":"mine","what":"lunch"}',
       '["aboutRequest"]',
       '{"taskId":"t","workerSettings":{}}'
     ]) {

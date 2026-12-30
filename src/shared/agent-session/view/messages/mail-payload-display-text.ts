@@ -1,13 +1,37 @@
 import { isPlainRecord } from '../../../validation/plain-record'
 
-/** What Orca writes for itself: a field of its own, then what may stand beside it. */
-const ORCAS_OWN = [
-  ['aboutRequest'],
-  ['botAnswer', 'requestId', 'aboutRequest'],
-  ['botRequestNotice', 'aboutRequest'],
-  ['botItems', 'itemOwner', 'ownerSourced', 'images', 'askedInConversation', 'isFor'],
-  ['workerSettings']
-] as const
+/** What Orca writes for itself: the fields that show it, then what may stand beside them. A notice is
+ *  here only where its text tells people all of it but Orca's ids. */
+const ORCAS_OWN: readonly (readonly [readonly string[], readonly string[]])[] = [
+  [['aboutRequest'], []],
+  [['botAnswer', 'requestId'], ['aboutRequest']],
+  [['botRequestNotice'], ['aboutRequest']],
+  [['botItems'], ['itemOwner', 'ownerSourced', 'images', 'askedInConversation', 'isFor']],
+  [['workerSettings'], []],
+  [
+    ['sideChatHandover', 'botId', 'reason'],
+    [
+      'runIds',
+      'dispatchIds',
+      'itemNumbers',
+      'automationIds',
+      'questionMessageIds',
+      'incomingRequestIds'
+    ]
+  ],
+  [
+    ['automationId', 'runId', 'notice'],
+    [
+      'chatSessionId',
+      'terminalPaneKey',
+      'promptId',
+      'turnItemId',
+      'waitedMs',
+      'blockedReason',
+      'what'
+    ]
+  ]
+]
 
 /** Whether a complete payload holds nothing but such fields; one with anything else is shown whole. */
 function isOrcasOwn(payload: string): boolean {
@@ -16,9 +40,9 @@ function isOrcasOwn(payload: string): boolean {
     return (
       isPlainRecord(parsed) &&
       ORCAS_OWN.some(
-        ([own, ...beside]) =>
-          own in parsed &&
-          Object.keys(parsed).every((key) => key === own || beside.some((one) => one === key))
+        ([own, beside]) =>
+          own.every((field) => field in parsed) &&
+          Object.keys(parsed).every((field) => own.includes(field) || beside.includes(field))
       )
     )
   } catch {
