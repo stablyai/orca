@@ -1,6 +1,6 @@
 // The bot asked you something. Its ready answers are the buttons; without any, Answer puts you in the
 // message box. Answered, the question stays as the bot's words with your answer under it.
-import { useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useContext, useState, type ReactNode } from 'react'
 import { Pressable, Text, View, type Insets } from 'react-native'
 import { ChevronRight } from 'lucide-react-native'
 import { stripSentImagePromptMarkers } from '../../../../../../src/shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
@@ -17,9 +17,12 @@ import { MobileBotItemCommentImages } from '../../../../bots/items/MobileBotItem
 import { MobileBotItemImageThumb } from '../../../../bots/items/MobileBotItemImageThumb'
 import { MobileBotUndoButton } from '../../../../bots/items/MobileBotAnsweredLine'
 import {
+  forgetHeldAnswerFailure,
   needsYouQuestionKey,
   useHeldAnswer,
-  type HeldAnswer
+  useHeldAnswerFailure,
+  type HeldAnswer,
+  type NeedsYouSend
 } from '../../../../bots/items/needs-you-held-answers'
 import { useHoldItemAnswer } from '../../../../bots/items/use-hold-item-answer'
 import { MobileNativeChatBotIdentityContext } from '../../mobile-native-chat-bot-identity'
@@ -83,7 +86,6 @@ export function MobileNativeChatBotItemAskRow({
   const { imageSource } = useContext(MobileNativeChatRowOverlaysContext)
   const images = row.askPreview?.images?.length ? row.askPreview.images : null
   const visible = useMobileNativeChatRowVisible(images ? rowId : null)
-  const [error, setError] = useState<string | null>(null)
   const { uid } = row.item
   const questionId = row.askPreview?.questionId
   const { question, itemTitle, itemContext, chat } = botItemsCardFrom(row, note, t)
@@ -115,14 +117,7 @@ export function MobileNativeChatBotItemAskRow({
   const heldKey = needsYouQuestionKey(uid, questionId ?? '')
   const held = useHeldAnswer(heldKey)
   const hold = useHoldItemAnswer()
-  // Scrolled away, it can't say what went wrong itself.
-  const here = useRef(false)
-  useEffect(() => {
-    here.current = true
-    return () => {
-      here.current = false
-    }
-  }, [])
+  const error = useHeldAnswerFailure(heldKey)
   const answer = inBox
     ? () => answering.start({ hostKey, botId, uid, questionId, question })
     : openItem
@@ -130,9 +125,8 @@ export function MobileNativeChatBotItemAskRow({
     if (!support || !questionId || !answersSettled) {
       return
     }
-    setError(null)
     answering?.stop({ hostKey, uid, questionId })
-    hold(heldKey, label, async (now) => {
+    const answerWith: NeedsYouSend = async (now) => {
       setTried(label)
       const failed = await sendMobileBotQuestionAnswer({
         client: host?.client ?? null,
@@ -145,13 +139,12 @@ export function MobileNativeChatBotItemAskRow({
         hostName: host?.hostLabel ?? '',
         t
       }).catch(() => t('chat.question.notSent', 'Couldn’t send your answer. Try again.'))
-      if (failed && here.current) {
+      if (failed) {
         triggerError()
-        setError(failed)
-        return ''
       }
       return failed
-    })
+    }
+    hold(heldKey, label, answerWith, { keepsFailure: true })
   }
   // What the card leaves out is on the item's page, which also takes the answer.
   const hasMore =
@@ -233,7 +226,7 @@ export function MobileNativeChatBotItemAskRow({
       later={{
         label: t('chat.question.saved', 'Question saved in Items'),
         onClose: () => {
-          setError(null)
+          forgetHeldAnswerFailure(heldKey)
           if (questionId) {
             answering?.stop({ hostKey, uid, questionId })
           }

@@ -31,6 +31,8 @@ export type HoldNeedsYouAnswerOptions = {
   workerApproval?: HeldWorkerApproval
   /** A question's answer, for the places that show the question itself. */
   text?: string
+  /** Its question's card says why it didn't go, whenever that card is next on screen; no toast does. */
+  keepsFailure?: boolean
 }
 
 /** An answer given here, until the host's read shows it; `undo` is null once it has gone. */
@@ -66,6 +68,7 @@ type Entry = {
   workerApproval?: HeldWorkerApproval
   line?: HeldNeedsYouLine
   answer?: HeldAnswer
+  keepsFailure?: boolean
   close?: HeldItemClose & { hostKey: string; uids: readonly string[] }
 }
 
@@ -92,6 +95,7 @@ let heldSnapshot: HeldSnapshot = {
   answers: new Map()
 }
 let heldCloses: ReadonlyMap<string, HeldItemCloses> = new Map()
+const failures = new Map<string, string>()
 let held = 0
 let landings = 0
 // The closes that had landed as each item was asked for, noted while any is held.
@@ -180,6 +184,9 @@ function commit(entryKey: string, entry: Entry, now = false): void {
           changed()
         }
         entry.timer = setTimeout(() => drop(entryKey, entry), SENT_HIDE_MS)
+      } else if (entry.keepsFailure) {
+        failures.set(entry.askKey, failure)
+        drop(entryKey, entry)
       } else if (drop(entryKey, entry) && failure) {
         const show = owners.at(-1)
         if (show) {
@@ -235,7 +242,7 @@ export function holdNeedsYouAnswer(
   key: string,
   says: string,
   send: NeedsYouSend,
-  { workerApproval, text }: HoldNeedsYouAnswerOptions = {}
+  { workerApproval, text, keepsFailure }: HoldNeedsYouAnswerOptions = {}
 ): HeldNeedsYouLine {
   const id = workerApproval ? `${key}#${workerApproval.approvalId}` : key
   const line = { id, says, undo: () => !entry.sent && drop(id, entry) }
@@ -244,9 +251,11 @@ export function holdNeedsYouAnswer(
     sent: false,
     send,
     line,
+    keepsFailure,
     ...(text === undefined ? {} : { answer: { text, undo: line.undo } }),
     ...(workerApproval ? { workerApproval } : {})
   }
+  failures.delete(key)
   hold(id, entry)
   return line
 }
@@ -395,6 +404,18 @@ export function useHeldNeedsYouLines(): HeldSnapshot['lines'] {
 export function useHeldAnswer(key: string): HeldAnswer | null {
   const read = () => heldSnapshot.answers.get(key) ?? null
   return useSyncExternalStore(listeners.subscribe, read, read)
+}
+
+/** Why the last answer to the question `key` names didn't go; see `keepsFailure`. */
+export function useHeldAnswerFailure(key: string): string | null {
+  const read = () => failures.get(key) ?? null
+  return useSyncExternalStore(listeners.subscribe, read, read)
+}
+
+export function forgetHeldAnswerFailure(key: string): void {
+  if (failures.delete(key)) {
+    listeners.notify()
+  }
 }
 
 /** Approval ids currently held or recently sent for a worker row's ask key. */
