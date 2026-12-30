@@ -39,7 +39,7 @@ export function serializeNativeChatAgentReferences(
   text: string,
   document?: JSONContent,
   files: Readonly<Record<string, string>> = {},
-  // A goal is one line, so a typed /goal still parses as one; a message puts each note on its own line.
+  // A goal keeps its notes inline; a message puts each note on its own line.
   layout: 'message' | 'goal' = 'message'
 ): string {
   // Only a panel Mention prints a reference; any other draft keeps the ordinary send text.

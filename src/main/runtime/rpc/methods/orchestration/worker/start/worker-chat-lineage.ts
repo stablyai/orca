@@ -6,7 +6,7 @@ import {
   type OrchestrationEntryCaller
 } from '../../../../../orchestration/addressing/orchestration-caller-identity'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
-import type { OrcaRuntimeService } from '../../../../../orca-runtime'
+import type { RuntimeBotsPart } from '../../../../../agent-session/runtime-bots-part'
 import { resolveDispatchCreator } from '../../runs/dispatch-creator'
 import {
   decideWorkerStartMode,
@@ -16,13 +16,15 @@ import {
 /** Workers started from a persistent agent's home, and every worker under them at any depth, start
  *  as chats: the home's own chats start the lineage, and each worker passes its Dispatch's stamp on. */
 export function startsInChatLineage(
-  runtime: Pick<OrcaRuntimeService, 'bots'> & Parameters<typeof resolveDispatchCreator>[0],
+  runtime: { parts: { bots: Pick<RuntimeBotsPart, 'records'> } } & Parameters<
+    typeof resolveDispatchCreator
+  >[0],
   db: OrchestrationDb,
   params: { from?: string; retryOf?: string; chatLineage?: true },
   caller: OrchestrationEntryCaller | undefined,
   followUpOf?: string
 ): boolean {
-  if (isInBotHome(runtime.bots, sessionCallerOf(caller))) {
+  if (isInBotHome(runtime.parts.bots.records, sessionCallerOf(caller))) {
     return true
   }
   // A paired Orca's start continues its lineage here; nobody else can claim one.
@@ -41,8 +43,9 @@ export function startsInChatLineage(
 
 /** The start's mode: the host's settings, unless the caller's lineage starts its workers as chats. */
 export function decideStartMode(
-  runtime: Parameters<typeof startsInChatLineage>[0] &
-    Parameters<typeof readWorkerStartModeSettings>[0],
+  runtime: Parameters<typeof startsInChatLineage>[0] & {
+    parts: { host: Parameters<typeof readWorkerStartModeSettings>[0] }
+  },
   db: OrchestrationDb,
   params: Parameters<typeof decideWorkerStartMode>[0]['params'] & {
     from?: string
@@ -53,14 +56,14 @@ export function decideStartMode(
   followUp: { of: string } | undefined
 ): { mode: ReturnType<typeof decideWorkerStartMode>; chatLineage: boolean } {
   const chatLineage = startsInChatLineage(runtime, db, params, caller, followUp?.of)
-  const settings = readWorkerStartModeSettings(runtime)
+  const settings = readWorkerStartModeSettings(runtime.parts.host)
   return { mode: decideWorkerStartMode({ params, settings, chatLineage }), chatLineage }
 }
 
 /** A configured alias resolves to its agent after the start's mode was decided: a lineage start
  *  decides again for the agent it names, so an alias of a chat-capable agent still starts a chat. */
 export function lineageModeForResolvedAgent(
-  runtime: Parameters<typeof readWorkerStartModeSettings>[0],
+  runtime: { parts: { host: Parameters<typeof readWorkerStartModeSettings>[0] } },
   decided: ReturnType<typeof decideWorkerStartMode>,
   start: {
     chatLineage?: boolean
@@ -73,7 +76,7 @@ export function lineageModeForResolvedAgent(
   }
   return decideWorkerStartMode({
     params: { ...start.params, agent: start.agent },
-    settings: readWorkerStartModeSettings(runtime),
+    settings: readWorkerStartModeSettings(runtime.parts.host),
     chatLineage: true
   })
 }
@@ -81,7 +84,9 @@ export function lineageModeForResolvedAgent(
 /** A lineage start that had to take a terminal says why on its item too, where its owner looks.
  *  An explicit `--terminal` reuse fell back from nothing (and may name a chat), so it notes nothing. */
 export async function noteTerminalFallbackOnItem(
-  runtime: { botItems: Pick<OrcaRuntimeService['botItems'], 'store' | 'changed'> },
+  runtime: {
+    parts: { bots: { botItems: Pick<RuntimeBotsPart['botItems'], 'store' | 'changed'> } }
+  },
   start: { itemUid?: string; chatLineage: boolean; terminal?: string },
   receipt: unknown
 ): Promise<void> {
@@ -96,12 +101,12 @@ export async function noteTerminalFallbackOnItem(
     return
   }
   const text = `Worker dispatch:${parsed.data.dispatchId} started in a terminal. ${parsed.data.mode.detail}`
-  const store = runtime.botItems.store()
+  const store = runtime.parts.bots.botItems.store()
   await store.orcaComment(start.itemUid, text, 'worker-start')
   // Open item views re-read on change, as for any other item write.
   const record = await store.get(start.itemUid)
   if (record) {
-    runtime.botItems.changed([record])
+    runtime.parts.bots.botItems.changed([record])
   }
 }
 
