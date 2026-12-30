@@ -168,6 +168,13 @@ COST    Added before any run, asked for by the coordinator. "frozen" FAILED on v
           doesn't show too, is a Bun-only fault unless its name shows it is part of the service's own start. More ending on Node only is reported. Both runs reported.
           Run 52826289013, "reopen" job: after quitting and reopening, the same shell with all 3,100 rows, 6 of 6, both daemons, 11.5 to 15.2 s. The count still FAILED: 2 helper
           processes ended on Node, 1 on Bun; the names were cut off before the part that tells them apart. One short run more ("who") notes whole command lines. Rule unchanged.
+          Run 52826289013, "named" job: "none" equal, 1 helper ended on each. "restart" as before (52.3 s Node, 57.1 s Bun). "leave" FAILED on the count again, 2 and 1.
+          Run 52833976693 ("who"): the helper is orca-process-query, a child of the service that answers which processes run. The service starts it on demand, at most two at work, and lets
+          it go after 60 s without use. After a stop Node replaces both, Bun one, so Bun keeps the same processes as a service that was never stopped. No shell or program of the user
+          is involved. By the letter "thaw" and "leave" stay FAILED; the coordinator decides whether this helper counts.
+
+RESULT V1.4.328, run 52783655459, both chips: files, identity, offline, livepolicy, takeover, slowcheck, privacy, fresh, crash, switchoff passed. killed: the two judged rows passed,
+          "the app ends it" failed as known. frozen FAILED in four lines, all of which failed on v1.4.327; the fifth line that failed there passes now.
 
 KILLED  Added before any run. Is a Bun service that the app itself ends counted as a crash? Service: published v1.4.326 on Bun with one chat, no terminals.
           Its address files are then removed, so it can only be ended by force. NEW is published v1.4.327 (no fix) or a signed adhoc build of the PR (FIX=1).
