@@ -42,7 +42,9 @@ export function useRemovedTwinEntityIds(
 export function useRemovalLostTextLines(
   targets: readonly WorktreePurgeTarget[],
   projects?: readonly RemovedProject[],
-  removedTwinIds?: RemovedTwinEntityIds
+  removedTwinIds?: RemovedTwinEntityIds,
+  /** False where closing terminals is expected, so only text the user typed is named. */
+  includesTerminals = true
 ): readonly string[] {
   const t = useTranslate()
   // Drafts live outside the store, so a load that lands while the dialog is open counts them again.
@@ -69,10 +71,13 @@ export function useRemovalLostTextLines(
       'localOnlyScrollbackByTabId',
       'wslMovedProjects'
     ],
-    (s) =>
-      removalLostTextLines(collectRemovalLostTexts(s, targets, projects, removedTwinIds), t).join(
-        SEPARATOR
-      )
+    (s) => {
+      const lost = collectRemovalLostTexts(s, targets, projects, removedTwinIds)
+      return removalLostTextLines(
+        includesTerminals ? lost : { ...lost, savedTerminals: 0 },
+        t
+      ).join(SEPARATOR)
+    }
   )
   return joined ? joined.split(SEPARATOR) : []
 }

@@ -383,6 +383,7 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
           <DeleteWorktreeWarnings
             task={taskWarning}
             localFiles={atRiskLocalFilesByIdentity}
+            targets={discardTargets}
             itemClassName={hasBody ? 'pt-3' : undefined}
           />
           <Collapse open={Boolean(dialogError)}>
