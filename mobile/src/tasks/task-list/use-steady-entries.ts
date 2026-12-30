@@ -2,7 +2,7 @@ import { useState } from 'react'
 import type { TaskListEntry } from '../mobile-tasks-project-workspace-types'
 
 /** The list as it is now, less the rows that turned up above ones already shown. */
-export function steadyEntries(
+function steadyEntries(
   shown: readonly TaskListEntry[],
   next: readonly TaskListEntry[],
   admitted?: ReadonlySet<string>
@@ -37,7 +37,7 @@ function newGitHubEntries(
   return admitted
 }
 
-export type SteadyEntriesOptions = {
+type SteadyEntriesOptions = {
   /** A requested GitHub page is in flight, so newly added GitHub rows belong in the list. */
   admitGitHubPage?: boolean
   /** Loaded GitHub pages for this list; an increase past page 1 also signals a requested page landed. */

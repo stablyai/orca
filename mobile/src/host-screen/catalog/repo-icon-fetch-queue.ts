@@ -1,27 +1,27 @@
 import { MAX_REPO_ICON_IDS_PER_READ } from '../../../../src/shared/sidebar-list/catalog/repo-icon-data-urls-contract'
 
 // Matches the host's 5-minute negative cache so automatic retries wait for it to expire.
-export const NULL_ICON_RETRY_COOLDOWN_MS = 5 * 60 * 1000
-export const TRANSPORT_FAILURE_RETRY_COOLDOWN_MS = 60 * 1000
-export const MAX_ICON_FETCH_ATTEMPTS = 3
-export const MAX_TRACKED_ICON_IDS = 512
+const NULL_ICON_RETRY_COOLDOWN_MS = 5 * 60 * 1000
+const TRANSPORT_FAILURE_RETRY_COOLDOWN_MS = 60 * 1000
+const MAX_ICON_FETCH_ATTEMPTS = 3
+const MAX_TRACKED_ICON_IDS = 512
 
-export type RepoIconFailureRecord = {
+type RepoIconFailureRecord = {
   attempts: number
   retryAfter: number
 }
 
-export type RepoIconBatchOutcome =
+type RepoIconBatchOutcome =
   | { kind: 'answered'; icons: readonly { id: string; dataUrl: string | null }[] }
   | { kind: 'failed' }
   | { kind: 'unavailable' }
 
-export type RepoIconBatch = {
+type RepoIconBatch = {
   ids: string[]
   epoch: number
 }
 
-export type RepoIconFetchQueueOptions = {
+type RepoIconFetchQueueOptions = {
   batchSize?: number
   maxAttempts?: number
   maxTrackedIds?: number
@@ -29,7 +29,7 @@ export type RepoIconFetchQueueOptions = {
   transportCooldownMs?: number
 }
 
-export type RepoIconBatchSettlement = {
+type RepoIconBatchSettlement = {
   changed: boolean
   needsRequeue: string[]
 }

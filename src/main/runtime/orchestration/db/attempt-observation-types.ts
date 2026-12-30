@@ -105,4 +105,4 @@ export type AttemptOutcomeProjection = {
   liveness: AttemptLivenessObservation & { freshness: AttemptFreshness }
 }
 
-import type { PtyLivenessVerdict as AttemptLivenessObservation } from '../../../../shared/terminal/pty/lifecycle/pty-liveness-verdict'
+import type { PtyLivenessVerdict as AttemptLivenessObservation } from '#shared/terminal/pty/lifecycle/pty-liveness-verdict'

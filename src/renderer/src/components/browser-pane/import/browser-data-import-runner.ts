@@ -7,10 +7,11 @@ import type { BrowserPageCookieImportRoute } from '@/store/slices/browser/browse
 import type {
   BrowserCookiesImportCategoryResult,
   BrowserDataImportCategoryResults,
+  BrowserDataImportRequest,
   BrowserDataImportSelection,
   BrowserHistoryImportCategoryResult
-} from '../../../../../shared/browser/import/browser-data-import-types'
-import type { BrowserCookieImportSummary } from '../../../../../shared/browser/workspaces/browser-workspace-types'
+} from '#shared/browser/import/browser-data-import-types'
+import type { BrowserCookieImportSummary } from '#shared/browser/workspaces/browser-workspace-types'
 import type { BrowserImportSourceOption } from '@/lib/browser/cookies/browser-data-import-model'
 
 export class ImportSourceExpiredError extends Error {}
@@ -30,6 +31,41 @@ function withSiteCount(result: BrowserCookiesImportCategoryResult) {
   return domains && result.status !== 'error'
     ? { ...result, siteCount: countCookieImportSites(domains) }
     : result
+}
+
+function withCookieFileWarnings(
+  result: BrowserCookiesImportCategoryResult
+): BrowserCookiesImportCategoryResult {
+  if (result.status === 'error' || !result.skippedCookies) {
+    return result
+  }
+  const { summary, warning } = result
+  const skipped =
+    result.skippedCookies -
+    (summary?.partitionSkippedCookies ?? 0) -
+    (summary?.writeRejectedCookies ?? 0) -
+    (summary?.googleCookiesSkipped ?? 0)
+  const message = [
+    warning,
+    skipped > 0 &&
+      translate(
+        'auto.lib.browser.cookie.import.toast.cookiesSkipped',
+        '{{value0}} cookies skipped.',
+        {
+          value0: skipped,
+          count: skipped,
+          defaultValue_one: '{{value0}} cookie skipped.'
+        }
+      ),
+    summary?.googleCookiesSkipped &&
+      translate(
+        'auto.lib.browser.cookie.import.toast.googleCookiesSkippedLocal',
+        'Google cookies were not imported. Open a browser in Orca with this profile, then sign into Google.'
+      )
+  ]
+    .filter(Boolean)
+    .join(' ')
+  return message ? { ...result, status: 'warning', warning: message } : result
 }
 
 function summarizeCookieWarning(summary: BrowserCookieImportSummary): string | undefined {
@@ -86,6 +122,7 @@ export async function runBrowserDataImport(args: {
   cookiesOnlyRemote: boolean
   runId?: string
   extensionIds?: string[]
+  sourceStep?: BrowserDataImportRequest['sourceStep']
   /** Registrable domains to import cookies for; undefined imports every site. */
   sites?: readonly string[]
 }): Promise<RunBrowserDataImportResult> {
@@ -136,6 +173,7 @@ export async function runBrowserDataImport(args: {
     ...(args.sshTargetId ? { sshTargetId: args.sshTargetId } : {}),
     categories: args.categoriesToRun,
     runId: args.runId,
+    ...(args.sourceStep ? { sourceStep: args.sourceStep } : {}),
     extensionIds: args.extensionIds,
     ...(args.sites && args.categoriesToRun.cookies ? { sites: [...args.sites] } : {})
   })
@@ -150,7 +188,10 @@ export async function runBrowserDataImport(args: {
     merged.passwords = response.categories.passwords
   }
   if (response.categories.cookies) {
-    const cookies: BrowserCookiesImportCategoryResult = response.categories.cookies
+    const cookies =
+      args.option.browserFamily === 'file'
+        ? withCookieFileWarnings(response.categories.cookies)
+        : response.categories.cookies
     merged.cookies =
       cookies.status === 'error' && cookies.reasonCode
         ? {

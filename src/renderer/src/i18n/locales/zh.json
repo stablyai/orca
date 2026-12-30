@@ -595,6 +595,8 @@
         "unavailable": "浏览器身份不可用"
       },
       "sitePermissions": {
+        "unsaved": "此更改现已生效，但无法保存。退出 Orca 后可能会丢失。",
+        "changeFailed": "无法更改此权限。请重试。",
         "allow": "允许",
         "block": "阻止",
         "search": {
@@ -915,8 +917,8 @@
     "followSymlinkedDirectories": "跟随符号链接目录",
     "followSymlinkedDirectoriesDescription": "在快速打开中包含链接文件夹，并在文件资源管理器中展开本地链接。",
     "accounts": {
-      "codexRemoveHome": "Orca 会删除此账户在 {{host}} 上的 Codex 文件夹，包括其中的登录信息和 MCP 登录。此操作无法撤销。如果此账户被选中，你下次启动的 Codex 将使用系统默认",
-      "claudeRemoveProfile": "Orca 会删除此账户在 {{host}} 上自己的 Claude 文件夹及其中保存的登录信息，你的系统默认登录以及与其共享的聊天记录会保留。如果此账户被选中，你下次启动的 Claude 将使用系统默认",
+      "codexRemoveHome": "Orca 会删除此账户在 {{host}} 上的 Codex 文件夹，包括其中的登录信息和 MCP 登录。此操作无法撤销。如果此账户被选中，你下次启动的 Codex 将使用“Codex CLI 登录”",
+      "claudeRemoveProfile": "Orca 会删除此账户在 {{host}} 上自己的 Claude 文件夹及其中保存的登录信息，你的“Claude CLI 登录”以及与其共享的聊天记录会保留。如果此账户被选中，你下次启动的 Claude 将使用“Claude CLI 登录”",
       "search": {
         "region": "地区",
         "group": "分组"
@@ -1315,7 +1317,8 @@
         "title": "操作确认",
         "running": "关闭运行中的聊天或终端",
         "chat": "删除聊天",
-        "phone": "移除手机"
+        "phone": "移除手机",
+        "thread": "删除对话"
       },
       "pages": {
         "folder": "工作区文件夹",
@@ -1363,7 +1366,8 @@
           "orcaUpdates": "Orca 更新",
           "aboutTitle": "关于",
           "nest": "嵌套",
-          "nonOrca": "非 Orca"
+          "nonOrca": "非 Orca",
+          "thread": "对话"
         }
       },
       "cli": {
@@ -3522,7 +3526,6 @@
       "codex": {
         "session": {
           "restart": {
-            "4bd4a3a9c7": "系统默认",
             "9f0b1c2d3e": "Codex 账户"
           }
         }
@@ -9693,13 +9696,8 @@
           "973741a871": "保留现有的 Gemini CLI 会话，以便继续使用。无法使用 Gemini 凭据登录 Antigravity。",
           "0c64dc2a64": "Gemini CLI（旧版）",
           "3d245ef7d9": "Codex 报告此登录已过时",
-          "589eba1eee": "需要重新授权",
-          "b4c9450319": "在此添加账户前，{{value0}} 使用其默认 Codex 登录。",
-          "93c47b333a": "需要登录",
-          "f2a265f8c7": "系统默认",
           "94d351af4a": "AI 账户",
           "ef91cfa06b": "Codex",
-          "3fe7862418": "在此添加账户前，{{value0}} 使用其默认 Claude 登录。",
           "fcc4093fc1": "使用 {{value0}} 上的 Codex 登录信息。",
           "26ef4b55be": "Claude",
           "2743cdc0af": "Claude 账户更新失败",
@@ -9713,10 +9711,7 @@
           "0b4591ff93": "选择查看和添加 Claude 与 Codex 账户的位置。",
           "0c67a2a1aa": "WSL 在此计算机上不可用",
           "2cd197025c": "在 {{value0}} 或 WSL 中查看和添加账户。",
-          "fd62f37c24": "{{value0}} 上的 Codex 登录信息已过期。",
           "e4a28e8894": "请先在 {{value0}} 上重新登录 Codex，再开始新会话。",
-          "75ca9b718e": "Codex 报告活动账户需要重新登录，在开始新的 Codex 会话之前重新对其进行身份验证",
-          "e05d0ff737": "使用 {{value0}} 上的 Claude 登录信息。",
           "8e6f0cb1d8": "MiniMax Cookie 未保存",
           "8d61637a77": "MiniMax Cookie 已保存",
           "b43e761fe5": "MiniMax Cookie 更新失败",
@@ -9751,8 +9746,6 @@
           "remoteServerFallback": "远程服务器",
           "loadAccountsFailed": "无法加载提供商账户",
           "accountScopeRemoteServerUnnamed": "远程服务器",
-          "remoteEmptyClaudeAccounts": "{{value0}} 使用其默认 Claude 登录。请在该服务器上添加账户。",
-          "remoteEmptyCodexAccounts": "{{value0}} 使用其默认 Codex 登录。请在该服务器上添加账户。",
           "codexSystemDefaultCustomProvider": "自定义提供商 — 不跟踪使用情况",
           "codexSystemDefaultNeedsSignIn": "未找到 {{value0}} 的 Codex 登录信息",
           "codexConfigSyncMissingSource": "由于缺少 {{value0}}，Codex 仍在使用上次同步的设置，请恢复该文件以恢复同步",
@@ -18530,7 +18523,6 @@
               "usage": {
                 "tracking": {
                   "b94ec70eda": "未设置跟踪",
-                  "cc39a87288": "已连接·系统默认",
                   "00087eecb2": "已连接 · {{value0}}"
                 }
               },
@@ -19656,6 +19648,7 @@
           "stagedDiff": "{{name}}（已暂存的差异）",
           "branchDiff": "{{name}}（分支差异）",
           "commitDiff": "{{name}}（提交差异）",
+          "pullRequestDiff": "{{name}}（PR #{{number}}）",
           "diff": "{{name}}（差异）",
           "preview": "{{name}}（预览）",
           "allChanges": "所有更改",
@@ -21682,7 +21675,7 @@
           },
           "accounts": {
             "signInHostOnly": "添加或重新登录账户仅在运行 Orca 的计算机上的桌面应用中可用",
-            "claudeWslDefaultUnavailable": "将 WSL 账户切换回系统默认仅在桌面应用中可用"
+            "claudeWslDefaultUnavailable": "将 WSL 账户切换回“Claude CLI 登录”仅在桌面应用中可用"
           },
           "copilotAccounts": {
             "hostOnly": "Copilot CLI 登录详情仅可在运行 Orca 的电脑上读取"
@@ -22305,7 +22298,7 @@
         "startServiceRestarted": "此聊天启动时，Orca 的后台服务重启了。",
         "startServerLog": "更多信息请查看该计算机上 Orca 数据文件夹中的服务器日志 logs/orcad.trace.ndjson。",
         "mcpServerFailed": "无法连接到 {{server}} MCP 服务器。请重新连接或将其移除。",
-        "codexSystemHomeMissing": "启动此聊天时，找不到 Codex 的系统默认文件夹。请在运行此聊天的电脑上打开终端，确保 HOME 与此聊天一致，并使用同一个受支持的 Codex 安装运行 `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server`。等 Codex 创建 ~/.codex 后，停止该命令并重试聊天。",
+        "codexSystemHomeMissing": "启动此聊天时，找不到 “Codex CLI 登录”的文件夹。请在运行此聊天的电脑上打开终端，确保 HOME 与此聊天一致，并使用同一个受支持的 Codex 安装运行 `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server`。等 Codex 创建 ~/.codex 后，停止该命令并重试聊天。",
         "autoPermissionUnavailable": "{{agent}} 在这台电脑或此账户上不提供“替我批准”。请选择其他权限，然后重新发送消息。",
         "conversationOpenElsewhere": "另一个 Codex 窗口、终端或聊天正在打开此对话。请先在那里关闭后再重试。",
         "conversationHeldByOrcaServer": "Orca 内置的 Codex 服务器仍占用着此对话。请关闭其他 Codex 聊天，等待约两分钟后重试",
@@ -26103,6 +26096,7 @@
     },
     "orchestration": {
       "workerAutoClose": {
+        "changeFailed": "无法更改自动关闭设置。请重试。",
         "badgeTooltip": "编排工作者",
         "keepOpen": "保持打开",
         "badge": "工作者",
@@ -26514,6 +26508,9 @@
     }
   },
   "browser": {
+    "prompts": {
+      "answerFailed": "您的回答未能送达。请重试，或取消后重新开始。"
+    },
     "passwords": {
       "savePrompt": {
         "open": "保存密码提示",
@@ -27163,6 +27160,7 @@
         "needJson": "导入 {{browser}} 的 Cookie 需要 JSON 文件。",
         "another": "选择其他文件",
         "add": "添加已导出的文件",
+        "cookiesExpired": "这些 Cookie 已过期。请重新导出文件后再试。",
         "expired": "请重新选择导出的文件以继续。"
       },
       "historyShared": "所有 Orca 浏览器配置文件共享此记录",
@@ -27416,6 +27414,8 @@
       "addErrors": {
         "alreadyAdded": "{{distro}} 已是主机",
         "distroStopped": "读取列表后，{{distro}} 已停止。选择“启动并添加”以启动它",
+        "setUpCommandFailed": "Orca 未能完成 {{distro}} 的设置。请重试。",
+        "setUpCommandUnanswered": "{{distro}} 在 Orca 设置期间未及时响应。请重试。",
         "distroStoppedInSetUp": "{{distro}} 在 Orca 设置期间停止了。再次添加即可启动它。",
         "distroUnverifiable": "WSL 没有回应 {{distro}} 是否正在运行。请刷新列表，或从对话框添加，系统会按需启动它",
         "distroListUnavailable": "Windows 没有向 Orca 提供已安装的 WSL 发行版列表。请稍后重试。",
@@ -27432,6 +27432,7 @@
         "guestUnanswered": "发行版正在运行，但未响应 Orca 的检查",
         "orcadUnanswered": "发行版中的 Orca 服务器未响应",
         "restartGaveUp_other": "尝试 {{count}} 次后仍无法重启 {{distro}} 中的 Orca 服务器",
+        "distroStoppedMeanwhile": "{{distro}} 在 Orca 完成之前停止了。只有在你要求时，Orca 才会再次启动它。",
         "serviceUnconfirmed": "WSL 服务未确认该发行版是否正在运行",
         "peerCheckFailed": "Orca 无法向 WSL 主机询问此电脑上的另一个 Orca 是否仍在使用该主机：{{detail}}",
         "removalUnrecorded": "Orca 无法记录此次移除后仍在运行的内容：{{detail}}",
@@ -27456,7 +27457,9 @@
         "setAsideContainer": "Orca 无法检查 {{distro}}：Orca 也在其中的容器里运行。未做任何更改。请在容器中将其关闭，然后重试。",
         "setAsideUnanswered": "Orca 无法检查 {{distro}}：之前的服务器没有给出明确的响应。未做任何更改。请在其他所有连接到 {{distro}} 的位置关闭 Orca，然后重试。如果问题仍然存在，请在 Windows 中运行 `wsl --shutdown`，然后重新连接。这也会停止所有其他发行版和 Docker Desktop。",
         "setAsideMoveFailed": "Orca 无法检查 {{distro}}：无法移动旧文件。未做任何更改。请确认其磁盘未满且不是只读，然后重试。",
-        "setAsideUnfinished": "Orca 无法检查 {{distro}}：检查期间发生了变化。未做任何更改。请重试。"
+        "setAsideUnfinished": "Orca 无法检查 {{distro}}：检查期间发生了变化。未做任何更改。请重试。",
+        "unrecordedServer": "{{distro}} 中正在运行另一个 Orca 服务器，Orca 无法确认使用它是否安全。如果 Orca 在其他位置连接到了 {{distro}}，请在那里关闭 Orca，然后重试。如果问题仍然存在，请保存你在 {{distro}} 中的工作，在 PowerShell 中运行 `{{command}}`，然后重试。这会结束 {{distro}} 中正在运行的所有内容。",
+        "unrecordedServerBusy": "Orca 尝试连接时，{{distro}} 中的 Orca 服务器正在发生变化。请稍等片刻，然后重试。"
       },
       "setAside": {
         "button": "将旧服务器文件移到一旁…",
@@ -28669,7 +28672,6 @@
       "add": "复制设置命令",
       "refresh": "刷新账户",
       "upgrade": "如果账户未显示，请更新或重启 Orca 主机",
-      "system": "系统默认",
       "remove": "移除",
       "removeTitle": "移除托管账户？",
       "removeFilesInUse": "另一个程序仍在使用此账号的文件。请关闭该程序后重试。",
@@ -28677,7 +28679,8 @@
       "removeOpenCodeTerminalHistory": "此账号下的 OpenCode 终端对话将被删除。",
       "systemHistory": "届时，OpenCode 会将这些聊天保存到本机的历史记录中。",
       "removeDescription": "请先停止使用此配置的智能体，移除将删除其保存的凭据和对话数据，系统登录不受影响",
-      "cancel": "取消"
+      "cancel": "取消",
+      "system": "系统默认"
     },
     "antigravity": {
       "chatCancel": "取消",
@@ -28747,7 +28750,6 @@
       "adcTitle": "gcloud 凭据",
       "environment": "环境变量",
       "googleLogin": "Google 登录",
-      "expired": "已过期",
       "expiredUnused": "已于 {{date}} 过期 · 未保存",
       "expiredOn": "已于 {{date}} 过期",
       "signInAgain": "重新登录",
@@ -28842,20 +28844,15 @@
     "claude": {
       "added": "已添加账户，选择它即可将其用于你下次启动的 Claude",
       "nextLaunch": "{{value0}} → {{value1}}。你下次启动的 Claude 终端将使用此账户。正在运行的 Claude 终端会保留其账户",
-      "systemDefault": "系统默认",
       "unnamedAccount": "Claude 账户",
-      "systemDefaultNamed": "系统默认：{{value0}}",
       "systemDefaultMissingSignIn": "未找到 {{value0}} 的 Claude 登录信息。",
       "systemDefaultExpiredSignIn": "{{value0}} 的 Claude 登录需要重新登录。",
-      "systemDefaultSignInHelp": "请在 {{value0}} 上打开新终端运行 claude auth login，然后刷新用量",
-      "systemDefaultIsSaved": "系统默认已登录为 {{value0}}，它同时也是一个已保存的账户，较早版本的 Orca 可能已将那个登录信息复制到那里，如果它不是你自己的登录信息，请选择系统默认并运行 claude /login",
+      "systemDefaultIsSaved": "“Claude CLI 登录”当前登录的是 {{value0}}，它同时也是一个已保存的账户，较早版本的 Orca 可能已将那个登录信息复制到那里，如果它不是你自己的登录信息，请选择“Claude CLI 登录”并运行 claude /login",
       "systemDefaultIsSavedDismiss": "关闭",
       "signInRequired": "请重新登录以使用此账户",
-      "signInAgain": "重新登录",
       "usageSignInLabel": "重新登录",
       "usageSignInMessage": "此账户需要你重新登录",
       "signIn": "登录",
-      "moreSignInOptions": "更多登录选项",
       "copySignInLink": "改为复制登录链接",
       "signInLinkCopyFailed": "无法复制链接",
       "switchSessions": {
@@ -28927,14 +28924,15 @@
       "organizationSuffix": "组织 ···{{suffix}}",
       "personalOrganization": "个人",
       "signedInAsOther": "当前登录的是 {{value0}}。请重新登录以使用此账户",
-      "signedInAsOtherInfo": "需要注意 · 当前登录的是 {{value0}}",
-      "signedInAsOtherShort": "当前登录的是 {{value0}}"
+      "signedInAsOtherShort": "当前登录的是 {{value0}}",
+      "systemDefaultSignInSteps": "请在 {{value0}} 上打开新终端运行此命令，然后刷新用量。"
     },
     "codex": {
       "usageSignInLabel": "已退出登录",
       "usageSignInMessage": "登录后即可查看使用量",
       "usageSignInSettingsMessage": "打开“设置 → 账户”登录",
-      "signInAgain": "重新登录"
+      "signInAgain": "重新登录",
+      "signInBeforeSessions": "请先重新登录，再开始新的 Codex 会话。"
     },
     "hostSignIn": {
       "continue": "继续",
@@ -28963,7 +28961,7 @@
       "unsupportedHostNoName": "请先更新远程服务器上的 Orca，再更改此设置。"
     },
     "selection": {
-      "claudeRemoteWslDefaultUnavailable": "暂时还不能把这台主机的 WSL 账户切回系统默认",
+      "claudeRemoteWslDefaultUnavailable": "暂时还不能把这台主机的 WSL 账户切回“Claude CLI 登录”",
       "claudeSwitchesHostOnly": "仅切换主机，WSL 保留当前 Claude 账户",
       "claudeWslLanesNotReset": "暂时还不能从这里重置 WSL 的 Claude 账户",
       "codexSystemDefaultIncludingWsl": "使用 {{value0}} 上的 Codex 登录信息（包括 WSL）。",
@@ -28972,11 +28970,12 @@
     "automaticSwitch": {
       "saveFailed": "无法保存自动切换账户设置",
       "title": "自动切换账户",
-      "codexSystemDefaultNote": "自动切换只会切换到保存在 Orca 中的账户。"
+      "offForOne": "已对 {{value0}} 关闭",
+      "offForTwo": "已对 {{value0}} 和 {{value1}} 关闭",
+      "offForMany": "已对 {{value0}} 个提供商关闭"
     },
     "automaticSwitchReason": {
-      "noOtherAccount": "{{agent}} 用量已用尽。你只保存了一个 {{agent}} 账户，因此没有可切换的其他账户",
-      "noOtherCodexAccount": "{{agent}} 用量已用尽，且没有其他已保存的 {{agent}} 账户可切换。自动切换只会切换到保存在 Orca 中的账户，不会切换到“系统默认”。",
+      "noOtherAccount": "{{agent}} 用量已用尽。Orca 找不到其他已保存的 {{agent}} 账户可切换。",
       "allCoolingDown": "所有已保存的 {{agent}} 账户用量均已用尽。任一账户重置后，此对话将继续",
       "allCoolingDownModel": "所有已保存的 {{agent}} 账户的 {{model}} 用量均已用尽。任一账户重置后，此对话将继续。",
       "allCoolingDownUnnamedModel": "所有已保存的 {{agent}} 账户的此模型用量均已用尽。任一账户重置后，此对话将继续。",
@@ -28991,13 +28990,15 @@
       "handle": "调整 {{account}} 的顺序",
       "moveDown": "向下移动",
       "moveUp": "向上移动",
-      "saveFailed": "无法保存账户顺序"
+      "saveFailed": "无法保存账户顺序",
+      "drag": "拖动以设置优先级"
     },
     "pause": {
-      "pause": "暂停将此账户用于自动切换",
-      "resume": "恢复将此账户用于自动切换",
       "badge": "已暂停",
-      "badgeTooltip": "已暂停，不参与自动切换"
+      "badgeTooltip": "已暂停，不参与自动切换",
+      "pauseSwitching": "暂停参与自动切换",
+      "resumeSwitching": "恢复自动切换",
+      "inUse": "使用中，已暂停参与自动切换"
     },
     "lastSignedInTooltip": "上次登录：{{value0}}",
     "search": {
@@ -29030,14 +29031,12 @@
       "codexSessions": "只有新的 Codex 会话使用所选账户。",
       "details": "详情",
       "done": "完成",
-      "include": "纳入自动切换",
       "keep": "正在运行的会话保留在原账户上。",
       "loadError": "无法加载账户",
       "loading": "正在加载账户…",
       "more": "更多提供商",
       "multiple": "{{value0}} 个活跃",
       "noWsl": "此主机上无法使用 WSL。",
-      "order": "当 Claude、Codex 或 Antigravity 有两个或更多已保存的账户时，可拖动以设置优先级。仍可手动切换到已暂停的账户。",
       "pending": "请先完成或取消当前登录。",
       "refresh": "刷新 Claude 和 Codex 用量",
       "restart": "符合条件的会话将在新账户上重启，正在进行的工作将被中断。",
@@ -29081,6 +29080,20 @@
     },
     "usage": {
       "otherAccount": "其他账户"
+    },
+    "cliLogin": {
+      "add": "添加到 Orca",
+      "addHint": "再登录一次，自动切换即可使用此账户。",
+      "name": "{{agent}} CLI 登录",
+      "here": "这台电脑的登录，未保存在 Orca 中",
+      "hereSaved": "这台电脑的登录，也已保存在 Orca 中",
+      "hereSignedOut": "这台电脑的登录，已退出",
+      "onHost": "{{host}} 上的登录，未保存在 Orca 中",
+      "onHostSaved": "{{host}} 上的登录，也已保存在 Orca 中",
+      "onHostSignedOut": "{{host}} 上的登录，已退出",
+      "signIn": "登录",
+      "hereOnly": "这台电脑的登录",
+      "onHostOnly": "{{host}} 上的登录"
     }
   },
   "osDocumentOpen": {
@@ -29177,10 +29190,10 @@
       "dismiss": "关闭"
     },
     "claudeOldTerminalBanner": {
-      "title": "此终端是在 Orca 的 Claude 账户更新之前打开的，因此这里的 claude 使用系统默认的登录信息",
+      "title": "此终端是在 Orca 的 Claude 账户更新之前打开的，因此这里的 claude 使用“Claude CLI 登录”",
       "dialogTitle": "为何这里的 claude 不使用所选账户",
       "dialogDescription": "Orca 现在将每个 Claude 账户保存在各自的文件夹中，新终端中的 claude 会遵循你选择的账户",
-      "dialogCause": "在此更新之前打开的终端不会如此，因此这里的 claude 使用系统默认的登录信息登录，请打开新终端以使用所选账户"
+      "dialogCause": "在此更新之前打开的终端不会如此，因此这里的 claude 使用“Claude CLI 登录”，请打开新终端以使用所选账户"
     },
     "fileDrop": {
       "copyUploadedPaths": "复制路径",
@@ -30907,7 +30920,9 @@
       "counts": "项目：{{projects}} · 工作区：{{workspaces}} · 终端：{{terminals}} · 聊天：{{chats}}",
       "whatHappens": "你的文件保留在原处。终端会在同一文件夹中重新启动；其输出、Shell 历史记录和智能体对话都会保留",
       "whyHost": "工作将在 Linux 中、紧挨着你的文件运行，因此终端、Git 和文件更改会更快、更可靠。你的项目不会改变。",
+      "staysUsable": "在此期间，你可以继续从 Windows 使用这些项目。",
       "projects": "{{distro}} 中的项目",
+      "inParts": "这些项目加在一起数据过多，无法一次移动。请先移动已勾选的项目，再移动其余项目。",
       "folderBadge": "文件夹",
       "notMoving": "不移动",
       "checking": "正在检查所选项目…",
@@ -31125,6 +31140,11 @@
       "pathConflictUnnamed": "将项目移到 {{distro}} 主机的操作已暂停：有一个项目已作为另一个项目存在于该主机上。请移除其中一个，然后点击“重新检查”。",
       "autoMovedNotice": "在你离开期间，Orca 已将你的 {{distro}} 项目移至其 WSL 主机。",
       "autoMovedNoticeDetail": "它们现在会从该主机打开。侧边栏会将它们列在“已移至 WSL 主机”下。",
+      "autoMovedPartNotice": "在你离开期间，Orca 已将你的部分 {{distro}} 项目移至其 WSL 主机。",
+      "autoMovedPartNoticeDetail": "它们加在一起数据过多，无法一次移动。",
+      "autoMovedPartNoticeNext_other": "下次你离开时，Orca 会尝试移动其余 {{count}} 个项目。",
+      "movedPartNotice": "你的部分 {{distro}} 项目已移至其 WSL 主机。",
+      "movedPartNoticeNext": "要移动其余项目，请在设置中对 {{distro}} 主机打开“移动项目”。",
       "autoMovedNoticeOk": "确定",
       "autoStoppedNotice": "Orca 已停止自动移动你的 {{distro}} 项目。",
       "autoStoppedNoticeDetail": "请在“设置”中检查 {{distro}} 主机，然后选择“重新检查”。",
@@ -31173,8 +31193,10 @@
       "titleOne": "{{distro}} 中有 1 个项目是从 Windows 打开的",
       "titleMany": "{{distro}} 中有 {{n}} 个项目是从 Windows 打开的",
       "why": "未来的更新将不再支持从 Windows 打开 WSL 项目。你的文件会保留在原处。",
-      "switchOff": "请开启 WSL 主机，然后把它们移到 {{distro}} 主机。",
-      "declined": "将它们移到 {{distro}} 主机，即可继续在 Orca 中使用。",
+      "turnOnThenMoveOne": "请开启 WSL 主机，然后把项目移到 {{distro}} 主机。",
+      "turnOnThenMoveMany": "请开启 WSL 主机，然后把项目移到 {{distro}} 主机。",
+      "moveOne": "将项目移到 {{distro}} 主机，即可继续在 Orca 中使用。",
+      "moveMany": "将项目移到 {{distro}} 主机，即可继续在 Orca 中使用。",
       "copyCommand": "复制命令",
       "copied": "已复制命令",
       "turnOn": "开启 WSL 主机",
@@ -31344,6 +31366,7 @@
       "botPaused": "{{bot}} 已暂停，因此 Orca 跳过了这次运行",
       "earlierRunQueued": "之前的计划运行仍在等待启动，因此 Orca 跳过了这次运行。",
       "mailSenderNotConfirmed": "有新邮件符合此规则，但 Orca 无法根据 Gmail 的检查结果确认发件人，因此已跳过。",
+      "chatMoveInProgress": "此聊天正在转移中。未发送消息。",
       "sessionBusy": "会话繁忙",
       "precheckDidNotExit": "预检未在 {{seconds}} 秒内退出。",
       "newWorkspaceDidNotStart": "新工作区及其智能体未在 {{seconds}} 秒内启动。",
@@ -37340,7 +37363,7 @@
     "codexAppServerTimedOut": "codex app-server 会话已超过 {{limit}}",
     "codexNoSignInLink": "Codex 未返回登录链接。",
     "codexLoginWithoutEmail": "Codex 登录已完成，但 Orca 无法解析账户邮箱。",
-    "codexCustomProviderPinned": "~/.codex/config.toml 指定了自定义提供商 {{provider}}，因此 Orca 无法添加 Codex OAuth 账户。请继续为此提供商使用系统默认账户，或在添加 OAuth 账户前移除 model_provider（或将其设为 \"openai\"）。Orca 未更改你的配置。",
+    "codexCustomProviderPinned": "~/.codex/config.toml 指定了自定义提供商 {{provider}}，因此 Orca 无法添加 Codex OAuth 账户。请继续为此提供商使用Codex CLI 登录，或在添加 OAuth 账户前移除 model_provider（或将其设为 \"openai\"）。Orca 未更改你的配置。",
     "claudeCommandExited": "Claude 命令已退出，退出代码为 {{code}}。",
     "claudeCommandExitedWithoutCode": "Claude 命令已退出，退出代码未知。",
     "claudeSignInDenied": "Claude 登录被拒绝。请重试。",
@@ -37445,8 +37468,8 @@
     "finishedUnread": "智能体已完成 · 未读",
     "delete": "删除对话",
     "deleteTitle": "删除对话“{{title}}”？",
-    "deleteClosed": "此操作会从侧边栏移除该对话。已保存的会话和工作区文件会保留。",
-    "deleteOpen": "此操作会关闭窗格，停止正在运行的智能体，并从侧边栏移除该对话。已保存的会话和工作区文件会保留。",
+    "deleteClosed": "从侧边栏移除。已保存的会话和文件会保留。",
+    "deleteOpen": "关闭窗格并停止正在运行的智能体。已保存的会话和文件会保留。",
     "changed": "对话已更改，请重试。",
     "stopUnconfirmed": "无法确认智能体是否已停止。请再次选择“删除对话”。",
     "closeError": "无法关闭对话。",
@@ -37455,8 +37478,9 @@
     "deleteCountMenu": "删除 {{count}} 个对话",
     "deleteCount": "删除 {{count}} 个对话",
     "deleteCountTitle": "删除 {{count}} 个对话？",
-    "deleteWorkspace": "这会关闭所有标签页，停止正在运行的任务，并丢弃未发送的消息。已保存的会话记录会保留。",
-    "filesKept": "在此创建的文件会保留。",
+    "deleteWorkspace": "关闭标签页并停止正在运行的任务。已保存的会话会保留。",
+    "deleteWorkspaceUnknownDrafts": "关闭标签页、停止正在运行的任务并丢弃未发送的消息。已保存的会话会保留。",
+    "filesKept": "文件会保留。",
     "showFiles": "显示文件",
     "filesStayOnHost": "{{hosts}} 上的文件会保留。",
     "doneError": "无法保存对话状态。",
@@ -37576,6 +37600,11 @@
     "undo": "撤销"
   },
   "wslDriveWorktreeMove": {
+    "offlineGit": {
+      "where": "此工作区已离线，请在 {{distro}} 终端（例如此项目主工作区中的终端）中运行 Git。在其中用以下命令进入该文件夹：",
+      "keepWorking": "你可以在 {{distro}} 主机上继续使用它：打开此工作区并选择“{{button}}”。这不会删除任何内容。其标签页和聊天会保留在旧条目中。",
+      "removeToGoOn": "要继续，请移除此工作区"
+    },
     "filesAndMore": "{{names}} 及另外 {{more}} 个",
     "card": {
       "text": "此项目有 {{count}} 个工作区位于 {{distro}} 内，Git for Windows 无法使用它们。Orca 可以在 Windows 驱动器上重新创建这些工作区，并将此项目切换到 Git for Windows。旧文件夹会保留在磁盘上，Orca 不会删除其中的任何内容",
@@ -37641,15 +37670,15 @@
       "unsavedCommits": "其最新提交不在任何分支上。请先为它创建分支",
       "noCommit": "尚无提交",
       "locked": "已被 git worktree lock 锁定。请先解锁",
-      "worktreeInside": "其文件夹内有另一个工作区：{{path}}",
+      "worktreeInside": "其文件夹内有另一个工作区：{{path}}。请先用 git worktree move 将其移出",
       "folderMissing": "其文件夹已不存在",
       "folderUnreadable": "Orca 无法读取其文件夹",
       "otherRepo": "其文件夹属于另一个仓库",
-      "submodules": "使用了子模块，Orca 暂时无法移动。要继续，请移除此工作区",
-      "lfs": "使用了 Git LFS，Orca 暂时无法移动。要继续，请移除此工作区",
-      "contentFilter": "使用了 Git 内容过滤器，Orca 暂时无法移动。要继续，请移除此工作区",
-      "sparseCheckout": "使用了稀疏检出，Orca 暂时无法移动。要继续，请移除此工作区",
-      "worktreeConfig": "有自己的 Git 设置，Orca 暂时无法移动。要继续，请移除此工作区",
+      "submodules": "使用了子模块，Orca 暂时无法移动。{{next}}",
+      "lfs": "使用了 Git LFS，Orca 暂时无法移动。{{next}}",
+      "contentFilter": "使用了 Git 内容过滤器，Orca 暂时无法移动。{{next}}",
+      "sparseCheckout": "使用了稀疏检出，Orca 暂时无法移动。{{next}}",
+      "worktreeConfig": "有自己的 Git 设置，Orca 暂时无法移动。{{next}}",
       "nameNotAllowed": "Windows 不允许此文件名：{{path}}",
       "namesDifferByCase": "Windows 无法同时保留 {{first}} 和 {{second}}：两者仅大小写不同",
       "symlinks": "Git for Windows 无法在此电脑上创建符号链接：{{path}}",
@@ -37837,5 +37866,12 @@
     "menuItem": "移至工作区…",
     "title": "将标签页移至工作区",
     "description": "选择同一主机上的工作区。"
+  },
+  "pullRequestSidebar": {
+    "checksPassed": "{{count}} 项已通过",
+    "couldNotLoadChecks": "无法加载检查",
+    "loadingChecks": "正在加载检查",
+    "noChecksYet": "暂无检查",
+    "openOnProvider": "在 {{provider}} 上打开"
   }
 }

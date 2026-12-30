@@ -1,4 +1,4 @@
-import type { BrowserPageAttachFailureReason } from '../../../../../shared/browser/guest-lifecycle/browser-guest-discard-protection'
+import type { BrowserPageAttachFailureReason } from '#shared/browser/guest-lifecycle/browser-guest-discard-protection'
 import { issueBrowserGuestNavigation } from './browser-guest-metadata-cache'
 export const BROWSER_GUEST_RECOVERY_ERROR_CODE = -10_000
 export const BROWSER_GUEST_RECOVERY_TIMEOUT_MS = 8_000

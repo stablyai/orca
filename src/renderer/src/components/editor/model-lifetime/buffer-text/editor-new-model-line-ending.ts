@@ -6,7 +6,7 @@ import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views
 import {
   resolveNewModelLineEnding,
   type EditorLineEnding
-} from '../../../../../../shared/editor/saving/editor-end-of-line'
+} from '#shared/editor/saving/editor-end-of-line'
 import { resolveEditorFileHostPlatform } from '../identity/editor-file-host-platform'
 import {
   isExistingFileModel,
@@ -63,7 +63,7 @@ type LineEndingModel = Pick<
  * Sets the ending of a model that has at most one line. A model with line breaks is never
  * converted: its text and undo history already carry its ending.
  */
-export function applyNewModelLineEnding(
+function applyNewModelLineEnding(
   model: LineEndingModel,
   lineEnding: EditorLineEnding | null,
   modelKey: string

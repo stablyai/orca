@@ -2,8 +2,8 @@ import {
   agentChildRowDetailText as sharedAgentChildRowDetailText,
   agentChildRowLeadTrail,
   agentChildRowName as sharedAgentChildRowName
-} from '../../../../../shared/agent-status/presentation/agent-child-row-lead-trail'
-import type { AgentChildRowModel } from '../../../../../shared/agent-status/presentation/agent-child-row-model'
+} from '#shared/agent-status/presentation/agent-child-row-lead-trail'
+import type { AgentChildRowModel } from '#shared/agent-status/presentation/agent-child-row-model'
 import { agentStateLabel } from './agent-state-label'
 import { sayBackgroundTaskTranslated } from '@/lib/agent-status/presentation/background-task-words-text'
 import { translate } from '@/i18n/i18n'

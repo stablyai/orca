@@ -1,9 +1,6 @@
-import {
-  parseExecutionHostId,
-  type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+import { parseExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
 import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
-import type { RuntimeClientEvent } from '../../../../../shared/remote-runtime/session-graph/runtime-client-events'
+import type { RuntimeClientEvent } from '#shared/remote-runtime/session-graph/runtime-client-events'
 import { patchWorktreeSortOrderBatch } from '@/store/slices/worktrees/listing/worktree-sort-order-patch'
 import { createWorktreeSortOrderPublicationBatch } from './worktree-sort-order-publication-batch'
 import { useAppStore } from '@/store/index'

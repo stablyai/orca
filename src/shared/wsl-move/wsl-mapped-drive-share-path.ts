@@ -14,7 +14,7 @@ export type WslMappedDrive = {
 /** A moved workspace on a Windows drive; `share` is where the distro mounts the drive. */
 export type WslMoveDriveFolder = WslMappedDrive & { folder: string }
 
-export const WSL_MAPPED_DRIVE_ABSOLUTE = /^([A-Za-z]):[\\/]([\s\S]*)$/
+const WSL_MAPPED_DRIVE_ABSOLUTE = /^([A-Za-z]):[\\/]([\s\S]*)$/
 
 const slashed = (path: string): string => path.replace(/[\\/]+/g, '/').replace(/\/$/, '')
 

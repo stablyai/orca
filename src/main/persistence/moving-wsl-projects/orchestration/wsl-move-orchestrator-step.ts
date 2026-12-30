@@ -4,21 +4,22 @@
  * record, so a choice the user made meanwhile (a release, Not now) wins over the step's stale view.
  */
 import { wslMoveJournalKey } from '#shared/wsl-move/wsl-move-cutover'
-import { wslMoveStartFieldsOf } from '../../../../shared/wsl-move/wsl-move-request'
-import { wslMoveErrorCode } from '../../../../shared/wsl-move/wsl-move-error-code'
+import { wslMoveStartFieldsOf } from '#shared/wsl-move/wsl-move-request'
+import { wslMoveErrorCode } from '#shared/wsl-move/wsl-move-error-code'
 import type {
   WslHostFailedStep,
+  WslHostHang,
   WslHostFailureReason
 } from '#shared/remote-runtime/wsl-hosts/wsl-host-failure-reason'
 import type {
   WslMovePreview,
   WslMoveRefusal,
   WslMoveResult
-} from '../../../../shared/wsl-move/wsl-move-driver-types'
+} from '#shared/wsl-move/wsl-move-driver-types'
 import type {
   WslMoveOrchestratorRecord,
   WslMoveOrchestratorTrigger
-} from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
+} from '#shared/wsl-move/wsl-move-orchestrator-types'
 import {
   withWslMoveAutoMoveNoticeConfirmed,
   withWslMoveUserAskLapsed,
@@ -46,7 +47,7 @@ import {
 import { logWslMoveNotMoved } from './wsl-move-orchestrator-end-log'
 import { withAcceptedWslDistro } from '../quiescence/wsl-move-moved-distro-check'
 import { readWslMoveFinishedMove } from './wsl-move-orchestrator-finished-move'
-import { classifyWslMoveOutcome } from './wsl-move-orchestrator-outcome'
+import { classifyWslMoveOutcome, wslMoveThrough } from './wsl-move-orchestrator-outcome'
 import { endsWithNothingToMove, settleUnfinishedWslMove } from './wsl-move-orchestrator-settle'
 import type { WslMoveNewHostOffer } from './wsl-move-orchestrator-queued-wakes'
 import { releaseOldMovesForNewHost, settledOnNewHost } from './wsl-move-orchestrator-new-host'
@@ -121,7 +122,7 @@ export type WslMoveOrchestratorStepEnd =
   | { away: Exclude<WslMovePresence, 'away'> }
   | { unverified: true }
   | { notRunning: true }
-  | { hostFailed: WslHostFailureReason; step?: WslHostFailedStep }
+  | { hostFailed: WslHostFailureReason; step?: WslHostFailedStep; hang?: WslHostHang }
   | { keptDisconnected: true }
   | { held: true }
   | undefined
@@ -140,6 +141,8 @@ export async function runWslMoveOrchestratorStep(
       retakeSettled
     )
   const now = (): number => ports.now()
+  const throughOf = (cause: WslMovePreview | WslMoveResult) =>
+    wslMoveThrough(cause, ports.leavesProjects(distro, cause))
   const apply = (
     record: WslMoveOrchestratorRecord,
     cause: WslMovePreview | WslMoveResult,
@@ -152,6 +155,7 @@ export async function runWslMoveOrchestratorStep(
           now: now(),
           appVersion: ports.appVersion,
           trigger,
+          through: throughOf(cause),
           paused
         })
   }
@@ -324,9 +328,7 @@ export async function runWslMoveOrchestratorStep(
       .catch((): WslMoveHostReadiness => 'unverifiable')
     if (readiness !== 'ready' || changedUnder(record)) {
       if (isHostSetupError(readiness) && !changedUnder(record)) {
-        // The first time only: twice in a row, the set-up itself may be what ends the distro.
-        if (own && readiness.maybeStopped && !context.cutOffSetUps.has(key)) {
-          context.cutOffSetUps.add(key)
+        if (isSetUpCutOff(readiness, own, context.cutOffSetUps, key)) {
           return { unverified: true }
         }
         // Nothing else would wake a move whose host could not be set up.
@@ -334,7 +336,7 @@ export async function runWslMoveOrchestratorStep(
           apply(record, refusal)
         )
         commit(waits, refused)
-        return { hostFailed: readiness.failed, step: readiness.step }
+        return { hostFailed: readiness.failed, step: readiness.step, hang: readiness.hang }
       }
       // Back at the computer during the read, or no answer yet: either way, the re-check stays.
       const back = own ? userPresent(ports) : undefined
@@ -361,7 +363,7 @@ export async function runWslMoveOrchestratorStep(
   // The user came back during the preview: it changed nothing, so it is simply dropped.
   const back = own && preview.outcome === 'ready' ? userPresent(ports) : undefined
   if (back) {
-    commit(withoutWslMoveFailedTries(record, now()))
+    commit(withoutWslMoveFailedTries(record, now(), throughOf(preview)))
     return back
   }
   const applied = apply(record, preview)
@@ -426,4 +428,22 @@ export async function runWslMoveOrchestratorStep(
     logWslMoveNotMoved(result, commit(prepared ? settled : next, result, prepared), now())
   }
   return undefined
+}
+
+/** Whether the computer's sleep or a stopped distro may have ended the set-up: checked again, not counted. */
+function isSetUpCutOff(
+  readiness: Extract<WslMoveHostReadiness, object>,
+  own: boolean,
+  cutOffSetUps: Set<string>,
+  key: string
+): boolean {
+  if (readiness.slept) {
+    return true
+  }
+  // The first time only: twice in a row, the set-up itself may be what ends the distro.
+  if (!own || !readiness.maybeStopped || cutOffSetUps.has(key)) {
+    return false
+  }
+  cutOffSetUps.add(key)
+  return true
 }

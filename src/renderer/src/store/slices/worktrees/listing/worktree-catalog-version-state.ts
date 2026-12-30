@@ -1,13 +1,13 @@
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   isWorktreeCatalogVersion,
   isWorktreeCatalogVersionBefore,
   laterWorktreeCatalogVersion,
   type WorktreeCatalogVersion
-} from '../../../../../../shared/worktree/catalog/catalog-version'
+} from '#shared/worktree/catalog/catalog-version'
 import type { AppState } from '../../../types'
-import type { RepoKind } from '../../../../../../shared/repository/repo-types'
-import { getRepoKind } from '../../../../../../shared/repository/repo-kind'
+import type { RepoKind } from '#shared/repository/repo-types'
+import { getRepoKind } from '#shared/repository/repo-kind'
 import { findIndexedRepoOwnerForHost } from '@/lib/workspace/ownership/repo-owner-index'
 
 /** Keep newest applied version per repo/host; delayed pre-create/remove listings must not undo replies, regardless of arrival order. */

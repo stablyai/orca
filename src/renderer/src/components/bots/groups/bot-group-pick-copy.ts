@@ -1,5 +1,5 @@
 import { translate } from '@/i18n/i18n'
-import type { botGroupMissing } from '../../../../../shared/bots/groups/bot-group-pick'
+import type { botGroupMissing } from '#shared/bots/groups/bot-group-pick'
 
 export function missingText(missing: ReturnType<typeof botGroupMissing>): string | null {
   return missing === 'pickTwo'

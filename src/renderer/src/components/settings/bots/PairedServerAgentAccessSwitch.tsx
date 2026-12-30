@@ -7,8 +7,8 @@ import { SettingsInsetRow } from '@/components/bots/settings-view/BotSettingsRow
 import { SettingsSubsectionHeader } from '../form-controls/SettingsFormControls'
 import { SETTINGS_GROUP_BLOCK_CLASS, SettingsGroupInsetList } from '../section-layout/SettingsGroup'
 import { useTranslate } from '@/i18n/use-translate'
-import { hostPlatformDisplayName } from '../../../../../shared/execution-host/host-platform-label'
-import type { PairedServerListItem } from '../../../../../shared/rpc-contract/paired-server-asks-params'
+import { hostPlatformDisplayName } from '#shared/execution-host/host-platform-label'
+import type { PairedServerListItem } from '#shared/rpc-contract/paired-server-asks-params'
 
 const DESKTOP_PLATFORMS = new Set(['darwin', 'win32'])
 
@@ -35,7 +35,7 @@ export function ServerUpdateLink({ children }: { children: string }): React.JSX.
 
 /** One paired server's switch: whether its agents may message the bots on a computer. The one
  *  owner of this switch, in that computer's group in Settings › Bots. */
-export function PairedServerAgentAccessSwitch({
+function PairedServerAgentAccessSwitch({
   serverName,
   platform,
   checked,

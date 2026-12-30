@@ -2,7 +2,7 @@
 // Windows. The host skips the native watch for exactly these roots, so the file tree and open
 // editor tabs treat them as unwatched and catch up when the user returns to the window.
 import type { AppState } from '@/store/types'
-import { isWslHostRuntimeEnvironment } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
+import { isWslHostRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
 import {
   selectConnectingWslDistro,
   selectStoppedWslDistro

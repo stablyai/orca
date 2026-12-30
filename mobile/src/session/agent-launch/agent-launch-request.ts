@@ -55,7 +55,7 @@ export type WorktreeCreateAgentLaunch = {
   nativeChatDefault?: boolean
 }
 
-export type AgentLaunchCreateOutcome = {
+type AgentLaunchCreateOutcome = {
   worktreeId: AgentLaunchResult['worktreeId']
   structuredTabId?: string
   warning?: string
@@ -146,7 +146,7 @@ export function readAgentLaunchCreateOutcome(
   }
 }
 
-export function promptUnconfirmedMessage(): string {
+function promptUnconfirmedMessage(): string {
   return translate(
     'session.newTabAgentHostLaunch.promptUnconfirmed',
     "The agent started, but couldn't confirm the prompt was sent."

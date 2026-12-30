@@ -4,7 +4,7 @@ import { sliceAtCodeUnitLimit } from './text/surrogate-safe-text-slice'
 export const ORCHESTRATION_SESSION_WORKERS_METHOD = 'orchestration.sessionWorkers'
 
 /** A result line is a glance, not the report; the full text stays in `worker-show`. */
-export const ORCHESTRATION_SESSION_WORKER_SUMMARY_MAX = 280
+const ORCHESTRATION_SESSION_WORKER_SUMMARY_MAX = 280
 
 /** How many recent workers a chat reads in addition to every open worker; older finished ones stay in `orca orchestration worker-list`. */
 export const ORCHESTRATION_SESSION_WORKERS_LIMIT = 50

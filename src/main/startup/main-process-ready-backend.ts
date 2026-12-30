@@ -23,10 +23,18 @@ import {
   registerLazyPetWindowHandlers,
   registerLazyWorkspaceSpaceWindowHandlers
 } from '../ipc/register-core-handlers/lazy-secondary-ipc-handlers'
+import { quitAttemptCoordinator } from '../window/quit-attempt-coordinator'
+import { deferredMacQuitCancelled, updateInstallAborted } from '../updater/updater-service-slot'
+import {
+  backendLossRecovery,
+  createBackendProfileRecovery
+} from './profile-startup/backend-profile-recovery'
+import { isQuittingOrUpdating } from './quit/installed-bundle-restart'
 import { registerRendererShutdownCheckpointHandler } from '../ipc/renderer-shutdown-checkpoint'
 import { registerSettingsGetSyncHandler } from '../ipc/settings/settings-get-sync-handler'
 import { scheduleWindowsToastActivatorRegistration } from '../ipc/notifications/windows-toast-activator-registration'
 import {
+  relaunchBackendProfile,
   forwardSystemPowerSignalsToBackend,
   forwardWslSignalsToBackend,
   setDesktopSettingsSnapshotHandler
@@ -173,7 +181,9 @@ export async function initializeBackendOwnedMainProcessReady(
   let readWindowRestore:
     | ReturnType<typeof createBackendWindowHostBridge>['readWindowRestore']
     | undefined
+  const recovery = createBackendProfileRecovery(relaunchBackendProfile)
   const backend = new BackendSupervisor(null, {
+    deferRestart: recovery.deferRestart,
     role: 'runtime',
     readWindowRestore: () => readWindowRestore?.(),
     onRuntimeControl: (method, params, signal) =>
@@ -245,7 +255,10 @@ export async function initializeBackendOwnedMainProcessReady(
   const notifications = registerBackendNotifications(nativeSettings, backend)
   const backendTrayAndQuit = installBackendTrayAndQuit({ backend, nativeSettings, hangWatchdog })
   const disposeSettingsGetSync = registerSettingsGetSyncHandler(() => nativeSettings.getSettings())
-  const disposeShutdownCheckpoint = registerRendererShutdownCheckpointHandler(backendCheckpoints)
+  const disposeShutdownCheckpoint = registerRendererShutdownCheckpointHandler(
+    backendCheckpoints,
+    () => recovery.deferRestart() || backend.getConnectionState().phase === 'stopped'
+  )
   state.awaitPendingBackendShutdownCheckpoint = async () => {
     const [checkpoint] = await Promise.all([
       backendCheckpoints.awaitPending(),
@@ -335,7 +348,23 @@ export async function initializeBackendOwnedMainProcessReady(
     markDesktopCoreOwnerBackendReady()
   }
   publishConnection(initialConnection.connected, initialConnection.incarnation)
+  const resumeAfterVeto = (): void => {
+    if (!isQuittingOrUpdating()) {
+      recovery.onQuitAborted(backend)
+    }
+  }
+  const unregisterQuit = quitAttemptCoordinator.registerParticipant({
+    onQuitAttemptAborted: resumeAfterVeto
+  })
+  const unsubscribeInstall = updateInstallAborted.subscribe(resumeAfterVeto)
+  const unsubscribeMacQuit = deferredMacQuitCancelled.subscribe(resumeAfterVeto)
   const unsubscribeBackendState = backend.onConnectionStateChanged((next) => {
+    if (next.phase === 'reconnecting' || next.phase === 'unavailable') {
+      const reason = backendLossRecovery(getProfileUserDataPath(), profile.profile.id)
+      if (recovery.onLoss(backend, reason, isQuittingOrUpdating())) {
+        return
+      }
+    }
     publishConnection(next.connected, next.incarnation)
     if (next.connected) {
       markDesktopCoreOwnerBackendReady()
@@ -381,6 +410,9 @@ export async function initializeBackendOwnedMainProcessReady(
     disposeSettingsGetSync()
     disposeShutdownCheckpoint()
     jiraImages.clear()
+    unregisterQuit()
+    unsubscribeInstall()
+    unsubscribeMacQuit()
     unsubscribeBackendState()
     windowGraphLifecycle.dispose()
     visibility.dispose()

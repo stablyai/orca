@@ -10,7 +10,7 @@ import {
 import { cancelPendingSimulatorPaneShutdown } from '@/lib/simulator/tabs/simulator-pane-shutdown-timers'
 import { flushPureClientDesktopOverlays } from '@/runtime/workspace-layout/server/pure-client-overlay-flush'
 import { useAppStore } from '@/store/index'
-import { getWorktreeIdFromHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
+import { getWorktreeIdFromHostIdentity } from '#shared/worktree/host-qualified-identity'
 import {
   abortOwnershipReleaseHold,
   beginOwnershipReleaseHold,
