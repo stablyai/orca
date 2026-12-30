@@ -57,7 +57,7 @@ type LifecycleMocks = {
   owners: Map<string, string>
   rpcCalls: { method: string; params: unknown }[]
   resyncCalls: { environmentId: string; worktreeId: string }[]
-  refreshCalls: { environmentId: string; worktreeId: string }[]
+  refresh: ReturnType<typeof vi.fn<(e: string, w: string, o?: { errorMode?: string }) => unknown>>
 }
 
 const mocks = vi.hoisted((): LifecycleMocks => ({
@@ -65,13 +65,12 @@ const mocks = vi.hoisted((): LifecycleMocks => ({
   owners: new Map(),
   rpcCalls: [],
   resyncCalls: [],
-  refreshCalls: []
+  refresh: vi.fn()
 }))
 
 vi.mock('../../web-session-tabs-sync/inventory/web-runtime-session-snapshot', () => ({
-  refreshWebRuntimeSessionTabsSnapshot: async (environmentId: string, worktreeId: string) => {
-    mocks.refreshCalls.push({ environmentId, worktreeId })
-  }
+  refreshWebRuntimeSessionTabsSnapshot: (e: string, w: string, o?: { errorMode?: string }) =>
+    mocks.refresh(e, w, o)
 }))
 
 vi.mock('../frames/runtime-layout-client', () => ({
@@ -109,7 +108,7 @@ describe('paired server layout frames lifecycle', () => {
     mocks.owners.clear()
     mocks.rpcCalls.length = 0
     mocks.resyncCalls.length = 0
-    mocks.refreshCalls.length = 0
+    mocks.refresh.mockReset()
     latestSessionTabsSnapshotByWorktree.clear()
     replayableSessionTabsSnapshotByWorktree.clear()
     setFrameDrawnServerWorkspaces(ENV, new Set())
@@ -540,19 +539,24 @@ describe('paired server layout frames lifecycle', () => {
     }
     const layout: PublishedWorkspaceLayout = { ...serverLayout([tab]), browserTabs: [bt] }
     await send({ [WT]: layout }, 1)
-    expect(mocks.refreshCalls).toHaveLength(0)
+    expect(mocks.refresh).toHaveBeenCalledTimes(0)
+    mocks.refresh.mockImplementationOnce((_e, _w, opts) =>
+      opts?.errorMode === 'throw' ? Promise.reject(new Error('transient')) : Promise.resolve()
+    )
     const snap = { publicationEpoch: 'epoch-1', snapshotVersion: 4 }
     latestSessionTabsSnapshotByWorktree.set(key, snap)
     redrawServerLayoutWorkspace(ENV, WT)
     await settle()
-    expect([replayableSessionTabsSnapshotByWorktree.get(key), mocks.refreshCalls]).toEqual([
-      snap,
-      [{ environmentId: ENV, worktreeId: WT }]
-    ])
+    expect(replayableSessionTabsSnapshotByWorktree.get(key)).toEqual(snap)
     await send({ [WT]: layout }, 2)
-    expect(mocks.refreshCalls).toHaveLength(1)
-    await send({}, 3)
-    await send({ [WT]: layout }, 4)
-    expect(mocks.refreshCalls).toHaveLength(2)
+    expect(mocks.refresh.mock.calls).toEqual([
+      [ENV, WT, { background: true, errorMode: 'throw' }],
+      [ENV, WT, { background: true, errorMode: 'throw' }]
+    ])
+    await send({ [WT]: layout }, 3)
+    expect(mocks.refresh).toHaveBeenCalledTimes(2)
+    await send({}, 4)
+    await send({ [WT]: layout }, 5)
+    expect(mocks.refresh).toHaveBeenCalledTimes(3)
   })
 })

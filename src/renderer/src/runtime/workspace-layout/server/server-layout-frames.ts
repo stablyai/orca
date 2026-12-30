@@ -156,12 +156,12 @@ function openServerFrames(
   }
   // Bound once the sync exists: a stream refused while opening hands back before then.
   let releaseShown = (): void => {}
-  const replayed = new Set<string>()
+  let replayed = new Set<string>()
   const checkedRev = new Map<string, number>()
   const handBack = (notifyMainUnfreeze = false): void => {
     live = false
     selectForFrame = undefined
-    replayed.clear()
+    replayed = new Set()
     checkedRev.clear()
     pureFreeze.unfreeze(notifyMainUnfreeze)
     handover.close()
@@ -244,10 +244,16 @@ function openServerFrames(
           continue
         }
         if (needsClientHostedPlacementRefresh(state, environmentId, key)) {
-          replayed.add(key)
+          const seen = replayed
+          seen.add(key)
           checkedRev.delete(key)
           acceptReplayedWebSessionTabsSnapshot(environmentId, key)
-          void refreshWebRuntimeSessionTabsSnapshot(environmentId, key, { background: true })
+          void Promise.resolve(
+            refreshWebRuntimeSessionTabsSnapshot(environmentId, key, {
+              background: true,
+              errorMode: 'throw'
+            })
+          ).catch(() => void seen.delete(key))
         } else {
           checkedRev.set(key, envRev)
         }
@@ -326,7 +332,7 @@ function openServerFrames(
       stopControlWatch()
       viewReport.close()
       sync.close()
-      replayed.clear()
+      replayed = new Set()
       checkedRev.clear()
       selectForFrame = undefined
       if (returnWorkspaces) {
