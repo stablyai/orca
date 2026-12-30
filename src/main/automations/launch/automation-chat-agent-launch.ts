@@ -9,6 +9,7 @@ import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { launchAgentOnHost } from '../../runtime/rpc/methods/agent-launch/agent-launch'
 import { runUnattendedLaunch } from '../../endpoint-profiles/unattended-launch-scope'
 import { reuseAutomationChat } from './automation-chat-session-reuse'
+import { resolveLocalExistingWorkspace } from './automation-existing-workspace'
 import { AutomationLaunchWithdrawnError, type AutomationLaunchGate } from './automation-launch-gate'
 import { buildHeadlessAutomationWorkspaceNaming } from './automation-workspace-create'
 import type { AutomationRepoRunTarget } from '../ownership/run-target-resolution'
@@ -56,6 +57,9 @@ export async function launchAutomationChatAgent(
   runtime: OrcaRuntimeService,
   request: AutomationChatLaunchRequest
 ): Promise<AutomationChatAgentLaunch> {
+  if (request.automation.workspaceMode === 'existing') {
+    await resolveLocalExistingWorkspace(runtime, request.automation, request.target)
+  }
   try {
     const accepted = await launchChat(runtime, request)
     // Display lookups after this never fail a run whose prompt the agent took.

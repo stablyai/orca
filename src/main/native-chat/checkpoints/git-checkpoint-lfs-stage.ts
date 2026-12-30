@@ -206,6 +206,35 @@ export async function stageCheckpointFilesLfsSafe(input: {
     `lfs.storage=${input.privateLfs}`,
     ...disableLfsFilterConfigArgs(input.lfsFilters)
   ]
+  const addListed = async (
+    target: CheckpointGitTarget,
+    listed: readonly DirtyStatusEntry[],
+    exclusions: readonly string[] = []
+  ): Promise<void> => {
+    // By name, -A exits with 1 for a tracked file whose folder .gitignore covers; -u never reads .gitignore.
+    for (const [flag, untracked] of [
+      ['-u', false],
+      ['-A', true]
+    ] as const) {
+      const pathspecs = listed
+        .filter((entry) => entry.untracked === untracked)
+        .map((entry) => `:(top,literal)${entry.relFromTop}`)
+      if (pathspecs.length > 0) {
+        await runCheckpointGit(
+          target,
+          [
+            ...noLfsArgs,
+            'add',
+            ...(input.sparseCheckout ? ['--sparse'] : []),
+            flag,
+            '--pathspec-from-file=-',
+            '--pathspec-file-nul'
+          ],
+          { ...opts, stdin: `${[...pathspecs, ...exclusions].join('\0')}\0` }
+        )
+      }
+    }
+  }
   for (let attempt = 0; attempt < 2; attempt++) {
     const { entries: dirty, unopenedFolders } = await streamDirtyStatusEntries({
       target: input.target,
@@ -219,14 +248,14 @@ export async function stageCheckpointFilesLfsSafe(input: {
       return unopenedFolders
     }
     const deletedAttrs: string[] = []
-    const liveAttrs: string[] = []
+    const liveAttrs: DirtyStatusEntry[] = []
     const payloadEntries: DirtyStatusEntry[] = []
     for (const entry of dirty) {
       if (isGitAttributesPath(entry.relFromTop)) {
         if (entry.deletedInWorktree) {
           deletedAttrs.push(entry.relFromTop)
         } else {
-          liveAttrs.push(entry.relFromTop)
+          liveAttrs.push(entry)
         }
       } else {
         payloadEntries.push(entry)
@@ -241,11 +270,7 @@ export async function stageCheckpointFilesLfsSafe(input: {
     }
     if (liveAttrs.length > 0) {
       try {
-        await runCheckpointGit(
-          topTarget,
-          [...noLfsArgs, 'add', ...addFlags, '--pathspec-from-file=-', '--pathspec-file-nul'],
-          { ...opts, stdin: `${liveAttrs.map((p) => `:(top,literal)${p}`).join('\0')}\0` }
-        )
+        await addListed(topTarget, liveAttrs)
       } catch (error) {
         if (attempt === 0 && isVanishedFileError(error)) {
           continue
@@ -263,7 +288,7 @@ export async function stageCheckpointFilesLfsSafe(input: {
       { cached: true, env: input.env }
     )
     const indexRemovals: string[] = []
-    const stagePaths: string[] = []
+    const toStage: DirtyStatusEntry[] = []
     for (const entry of payloadEntries) {
       const resolved = resolveContainedHostTarget(input.topLevel, entry.relFromTop, wslDistro)
       const isDir = resolved
@@ -283,12 +308,12 @@ export async function stageCheckpointFilesLfsSafe(input: {
           ))
         ) {
           // Preserve tracked submodule gitlink commit updates without recursing into ordinary directories.
-          stagePaths.push(entry.relFromTop)
+          toStage.push(entry)
         }
         continue
       }
       if (!lfsPaths.has(entry.relFromTop)) {
-        stagePaths.push(entry.relFromTop)
+        toStage.push(entry)
       }
     }
     if (indexRemovals.length > 0) {
@@ -298,17 +323,12 @@ export async function stageCheckpointFilesLfsSafe(input: {
         { ...opts, stdin: `${indexRemovals.join('\0')}\0` }
       )
     }
-    if (stagePaths.length === 0) {
+    if (toStage.length === 0) {
       return unopenedFolders
     }
-    await input.beforeHashing?.(stagePaths)
+    await input.beforeHashing?.(toStage.map((entry) => entry.relFromTop))
     try {
-      const pathspecs = [...stagePaths.map((p) => `:(top,literal)${p}`), ...input.exclusions]
-      await runCheckpointGit(
-        input.target,
-        [...noLfsArgs, 'add', ...addFlags, '--pathspec-from-file=-', '--pathspec-file-nul'],
-        { ...opts, stdin: `${pathspecs.join('\0')}\0` }
-      )
+      await addListed(input.target, toStage, input.exclusions)
       return unopenedFolders
     } catch (error) {
       if (attempt === 0 && isVanishedFileError(error)) {
