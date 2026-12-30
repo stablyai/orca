@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto'
+import { join } from 'node:path'
 import { app } from 'electron'
 import {
   SKILL_BUNDLE_INSTALL_CAPABILITY,
@@ -15,7 +17,10 @@ import type {
 } from '#shared/skills/installation/skill-install-contract'
 import type { SkillCloudDownloadGrant } from '#shared/skills/sharing/skill-cloud-contract'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import { takingOverSkills } from '../host-takeover/known-skill-digests'
+import { installHandingOverSkillReceipts } from '../host-takeover/wsl-host-skill-takeover'
 import { skillInstallFailureFromError } from '../install/skill-install-operation-error'
+import { throwIfSkillTransferCancelled } from '../runtime-transfer/skill-transfer-rpc-retry'
 import { getSkillRuntimeCapabilities } from '../runtime-transfer/skill-runtime-capability'
 import { recordSkillCapabilityAbsence } from '../observability/skill-operation-observability'
 import {
@@ -81,8 +86,9 @@ export async function installSkillBundleCloudGrant(
   if (!('skills' in manifest)) {
     throw new Error('skill-bundle-cloud-manifest-required')
   }
+  // Late host cancellation must never address a retry with the same desktop ID.
   const request: SkillBundleInstallRequest = {
-    operationId: input.operationId,
+    operationId: input.environmentId ? randomUUID() : input.operationId,
     package: {
       packageId: grant.version.packageId,
       versionId: grant.version.versionId,
@@ -96,15 +102,17 @@ export async function installSkillBundleCloudGrant(
     ...(input.providers ? { providers: input.providers } : {}),
     conflictDecisions: input.conflictDecisions ?? []
   }
+  const { environmentId } = input
   try {
-    if (!input.environmentId) {
+    if (!environmentId) {
       return {
         status: 'ok' as const,
-        value: await runtime.installSharedSkillBundleRequest(request, undefined, onProgress)
+        value: await runtime.installSharedSkillBundleRequest(request, signal, onProgress)
       }
     }
     const userDataPath = app.getPath('userData')
-    const capabilities = await getSkillRuntimeCapabilities(userDataPath, input.environmentId)
+    const capabilities = await getSkillRuntimeCapabilities(userDataPath, environmentId)
+    throwIfSkillTransferCancelled(signal)
     if (!capabilities.includes(SKILL_BUNDLE_INSTALL_CAPABILITY)) {
       recordSkillCapabilityAbsence({
         capability: SKILL_BUNDLE_INSTALL_CAPABILITY,
@@ -112,17 +120,31 @@ export async function installSkillBundleCloudGrant(
       })
       return { status: 'unsupported' as const, message: SKILL_INSTALL_UPDATE_REQUIRED_MESSAGE }
     }
+    const skills = {
+      stateDirectory: join(userDataPath, 'skill-installs'),
+      environmentId,
+      scope: request.destination.scope,
+      names: manifest.skills
+        .filter((skill) => request.selectedSkillIds.includes(skill.id))
+        .map((skill) => skill.name)
+    }
+    const handedOver = await takingOverSkills(skills, request, capabilities)
+    throwIfSkillTransferCancelled(signal)
     return {
       status: 'ok' as const,
-      value: await installSkillBundleOnRemoteRuntime({
-        userDataPath,
-        environmentId: input.environmentId,
-        request,
-        capabilities,
-        requireHttps: app.isPackaged,
-        signal,
-        onProgress
-      })
+      value: await installHandingOverSkillReceipts(
+        { ...skills, operationId: request.operationId },
+        () =>
+          installSkillBundleOnRemoteRuntime({
+            userDataPath,
+            environmentId,
+            request: handedOver,
+            capabilities,
+            requireHttps: app.isPackaged,
+            signal,
+            onProgress
+          })
+      )
     }
   } catch (error) {
     const failure = skillInstallFailureFromError(error)
@@ -143,7 +165,7 @@ export async function installSkillCloudGrant(
   signal?: AbortSignal
 ) {
   const request: SkillInstallRequest = {
-    operationId: input.operationId,
+    operationId: input.environmentId ? randomUUID() : input.operationId,
     package: {
       packageId: grant.version.packageId,
       versionId: grant.version.versionId,
@@ -160,12 +182,17 @@ export async function installSkillCloudGrant(
     ...(input.providers ? { providers: input.providers } : {}),
     conflictResolution: input.conflictResolution
   }
+  const { environmentId } = input
   try {
-    if (!input.environmentId) {
-      return { status: 'ok' as const, value: await runtime.installSharedSkillRequest(request) }
+    if (!environmentId) {
+      return {
+        status: 'ok' as const,
+        value: await runtime.installSharedSkillRequest(request, signal)
+      }
     }
     const userDataPath = app.getPath('userData')
-    const capabilities = await getSkillRuntimeCapabilities(userDataPath, input.environmentId)
+    const capabilities = await getSkillRuntimeCapabilities(userDataPath, environmentId)
+    throwIfSkillTransferCancelled(signal)
     if (!capabilities.includes(SKILL_INSTALL_CAPABILITY)) {
       recordSkillCapabilityAbsence({
         capability: SKILL_INSTALL_CAPABILITY,
@@ -173,16 +200,28 @@ export async function installSkillCloudGrant(
       })
       return { status: 'unsupported' as const, message: SKILL_INSTALL_UPDATE_REQUIRED_MESSAGE }
     }
+    const skills = {
+      stateDirectory: join(userDataPath, 'skill-installs'),
+      environmentId,
+      scope: request.destination.scope,
+      names: [grant.version.name]
+    }
+    const handedOver = await takingOverSkills(skills, request, capabilities)
+    throwIfSkillTransferCancelled(signal)
     return {
       status: 'ok' as const,
-      value: await installSkillOnRemoteRuntime({
-        userDataPath,
-        environmentId: input.environmentId,
-        request,
-        capabilities,
-        requireHttps: app.isPackaged,
-        signal
-      })
+      value: await installHandingOverSkillReceipts(
+        { ...skills, operationId: request.operationId },
+        () =>
+          installSkillOnRemoteRuntime({
+            userDataPath,
+            environmentId,
+            request: handedOver,
+            capabilities,
+            requireHttps: app.isPackaged,
+            signal
+          })
+      )
     }
   } catch (error) {
     const failure = skillInstallFailureFromError(error)

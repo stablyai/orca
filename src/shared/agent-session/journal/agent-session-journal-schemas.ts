@@ -173,6 +173,7 @@ const KnownItemBody = z.discriminatedUnion('kind', [
     codexHelperTurnId: z.string().nullish(),
     codexHelperPreview: z.literal(true).optional(),
     codexHelperSnapshot: z.literal(true).optional(),
+    dshPrecedingCalls: z.number().int().nonnegative().optional(),
     state: z.string().min(1),
     // Open like `state`: an ending a newer build writes reads as the `state` beside it.
     endedAs: z.string().min(1).optional(),
@@ -252,6 +253,7 @@ const KnownItemBody = z.discriminatedUnion('kind', [
     providerTurnId: z.string().min(1).optional(),
     codexSpawnedHelpers: z.array(CodexSpawn).optional(),
     originTurnItemId: z.string().min(1).optional(),
+    originCallIds: z.array(z.string().min(1)).optional(),
     answeredTurnItemIds: z.array(z.string().min(1)).optional()
   }),
   ...BOT_JOURNAL_ITEM_BODIES

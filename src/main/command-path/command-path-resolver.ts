@@ -5,6 +5,7 @@ import path from 'node:path'
 import {
   getExecutableNames,
   isAntigravityIdeLauncher,
+  isVsCodeCopilotShim,
   mayBeAntigravityIde,
   stripWindowsPathQuotes
 } from '#shared/shell/command-resolution/node-cli-command-resolution'
@@ -283,7 +284,7 @@ export async function findCommandsOnLocalPath(
           // POSIX stat must decide volume case sensitivity, even for a folded-name match.
           const candidate = joinCandidatePath(isWin, dir, isWin ? (listed ?? wanted) : wanted)
           const candidateKey = isWin ? candidate.toLowerCase() : candidate
-          if (seenCandidates.has(candidateKey)) {
+          if (seenCandidates.has(candidateKey) || isVsCodeCopilotShim(platform, candidate)) {
             continue
           }
           seenCandidates.add(candidateKey)

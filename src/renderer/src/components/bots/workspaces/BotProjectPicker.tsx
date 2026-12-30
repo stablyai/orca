@@ -238,8 +238,8 @@ export function BotProjectPicker({
         <PopoverContent
           align="start"
           tone="panel"
-          scrollable
-          className="w-72 max-w-(--radix-popover-content-available-width)"
+          wheelScroll
+          className="flex max-h-(--radix-popover-content-available-height) w-72 max-w-(--radix-popover-content-available-width) flex-col"
         >
           {availableProjects.length === 0 ? (
             <div className="p-3 space-y-1 text-xs wrap-anywhere">

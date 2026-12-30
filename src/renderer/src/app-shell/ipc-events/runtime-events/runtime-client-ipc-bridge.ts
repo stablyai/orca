@@ -4,6 +4,7 @@ import {
 } from '@/lib/work-items/linear/linear-linked-issue-refresh'
 import { enqueueTerminalSideEffectBatch } from '@/components/terminal-pane/pty-transport/output/terminal-side-effect-facts-handler'
 import { emitAutomationsChangedWindowEvent } from '@/components/automations/events/automations-changed-window-event'
+import { parseRelayedWslHostEnvironmentId } from '#shared/remote-runtime/relay/relayed-wsl-host-id'
 import { emitPairedBotsChanged } from '@/lib/bot-host-listing'
 import { readBotChangeScopeWithItems } from '../../../../../shared/bots/core/bot-change-scope'
 import { emitRuntimeClientWindowEvent } from './runtime-client-window-events'
@@ -18,13 +19,14 @@ import {
   applyRuntimeEnvironmentSshStateChanged,
   hydrateRuntimeEnvironmentSshState
 } from '@/runtime/hosts/ssh/runtime-environment-ssh-state'
-import { subscribeRuntimeClientEvents } from '@/runtime/rpc/subscriptions/runtime-client-events'
+import { subscribeRuntimeClientEvents } from '@/app-shell/ipc-events/runtime-events/runtime-client-events'
 import { hostsBrowserPagesFor } from '@/runtime/browser/client-hosting/browser-client-host-request-answer'
 import { toClientPaneKey } from '@/runtime/activity-marks/activity-mark-client-pane-key'
 import { parseRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 import type { TerminalSideEffectBatch } from '#shared/terminal/output/terminal-side-effect-facts'
 import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { getEnvironmentSshStateGeneration } from '@/store/slices/ssh/runtime-environment-ssh'
+import { listRuntimeEnvironmentsForDisplay } from '@/store/slices/runtime-status/runtime-status-hydration'
 import { getRuntimeEnvironmentConnectionGeneration } from '@/store/slices/runtime-status/runtime-status-connection-generation'
 import {
   getRepoExecutionHostId,
@@ -37,7 +39,11 @@ import {
   subscribeAppStoreWithStatuses
 } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { useAppStore } from '@/store/index'
-import { setDefaultBrowserProfileSynced } from '@/store/slices/browser/hosts/browser-host-state'
+import { appStoreActions } from '@/store/actions'
+import {
+  isDefaultBrowserProfileUnverified,
+  noteBrowserProfileChange
+} from '@/store/slices/browser/hosts/browser-host-state'
 import { invalidateRemoteWorktreeLineage } from '@/store/slices/worktrees/metadata/worktree-lineage-readiness'
 import {
   adoptFromEndpoint,
@@ -56,7 +62,10 @@ import {
   runtimeEnvironmentSyncWrites
 } from './runtime-environment-subscription-selection'
 import type { WorktreeEventRuntime } from '@/app-shell/ipc-events/workspace-catalog/worktree-event-runtime'
-import { noteOrchestrationSessionWorkersChanged } from '@/lib/orchestration-session-workers'
+import {
+  noteOrchestrationSessionWorkersChanged,
+  rereadOrchestrationSessionWorkersOnStreamReady
+} from '@/lib/orchestration-session-workers'
 import { readPublishedSortOrders } from '@/store/slices/worktrees/listing/worktree-sort-order-patch'
 import {
   catchUpHostAfterGap,
@@ -162,11 +171,8 @@ export function registerRuntimeClientIpcBridge(
     }
     if (event.type === 'browserProfilesChanged') {
       const hostId = toRuntimeExecutionHostId(environmentId)
-      // An explicit reset to Default must not migrate this desktop's old choice back to the host.
-      if (event.defaultProfileSet) {
-        setDefaultBrowserProfileSynced(hostId, true)
-      }
-      void useAppStore.getState().fetchBrowserSessionProfiles(hostId)
+      noteBrowserProfileChange(useAppStore.getState(), hostId, event)
+      void appStoreActions.fetchBrowserSessionProfiles(hostId, event)
       return
     }
     if (event.type === 'sshStateChanged') {
@@ -240,7 +246,7 @@ export function registerRuntimeClientIpcBridge(
   }
 
   setRuntimeEnvironmentCatalogSource({
-    list: () => window.api.runtimeEnvironments.list(),
+    list: () => listRuntimeEnvironmentsForDisplay(useAppStore.getState),
     publish: (environments) => useAppStore.getState().setRuntimeEnvironments(environments)
   })
   unsubs.push(() => setRuntimeEnvironmentCatalogSource(null))
@@ -258,7 +264,10 @@ export function registerRuntimeClientIpcBridge(
   const automationsCatchUp = createRuntimeProjectRefreshScheduler({
     refresh: async (environmentId) => emitAutomationsChangedWindowEvent({ environmentId })
   })
+  // Each host needs one initial Items refresh in this window. A replay covers it too.
+  const syncedItemHosts = new Set<string>()
   const catchUpAfterGap = (id: string): void => {
+    syncedItemHosts.add(id)
     catchUpHostAfterGap(id, requestProjectRefresh)
     automationsCatchUp.request(id)
   }
@@ -288,6 +297,7 @@ export function registerRuntimeClientIpcBridge(
             if (!isCurrent()) {
               return
             }
+            stream.onReplay()
             invalidateRuntimeClientEventReplay({
               getSshStateReference: () => useAppStore.getState().sshStateByEnvironment,
               refreshRuntimeStatus: () => refreshStreamHostStatus(environmentId),
@@ -299,11 +309,34 @@ export function registerRuntimeClientIpcBridge(
               sync: () => runtimeClientEventsSync.sync([environmentId])
             })
           },
-          { hostsBrowserPages: hostsBrowserPagesFor(environmentId), ...stream }
+          {
+            hostsBrowserPages: hostsBrowserPagesFor(environmentId),
+            onClose: stream.onClose,
+            onReady: () => {
+              stream.onReady()
+              if (isCurrent()) {
+                rereadOrchestrationSessionWorkersOnStreamReady(environmentId)
+                const hostId = toRuntimeExecutionHostId(environmentId)
+                if (isDefaultBrowserProfileUnverified(hostId)) {
+                  void appStoreActions.fetchBrowserSessionProfiles(hostId)
+                }
+                // Direct hosts can answer Items before their stream starts delivering changes.
+                // Relayed hosts already wait for admission to read.
+                if (
+                  !syncedItemHosts.has(environmentId) &&
+                  parseRelayedWslHostEnvironmentId(environmentId) === null
+                ) {
+                  syncedItemHosts.add(environmentId)
+                  emitPairedBotsChanged(environmentId, { kinds: ['items'] })
+                }
+              }
+            }
+          }
         )
       )
     },
-    onEvent: handleRuntimeClientEvent
+    onEvent: handleRuntimeClientEvent,
+    onDispose: followRelayedStream.dispose
   })
 
   // Seed connected-runtime discovery or existing remote projects stay hidden until Add Project.

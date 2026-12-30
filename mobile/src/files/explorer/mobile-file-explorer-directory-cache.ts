@@ -42,9 +42,7 @@ export function folderPathOf(key: QueryKey): string | undefined {
     : undefined
 }
 
-export function directoryState(
-  read: Extract<DirectoryRead, { kind: 'directory' }>
-): DirectoryState {
+export function directoryState(read: DirectoryRead): DirectoryState {
   return { entries: read.entries, total: read.total, hasMore: read.hasMore }
 }
 
@@ -77,7 +75,7 @@ export function folderState(
 ): DirectoryState {
   switch (hostScreenState(read, connState)) {
     case 'data':
-      return read.data?.kind === 'directory' ? directoryState(read.data) : { entries: [] }
+      return read.data ? directoryState(read.data) : { entries: [] }
     case 'empty-loading':
       return { entries: [], loading: true }
     case 'empty-error':

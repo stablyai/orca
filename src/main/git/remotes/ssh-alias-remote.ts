@@ -1,3 +1,4 @@
+import { parseScpRemoteUrl } from '#shared/git/remotes/git-remote-identity'
 import {
   rawSshTransportHost,
   userlessScpHost
@@ -11,8 +12,12 @@ export type SshRemoteEndpoint = { alias: string; hostname: string | null; port: 
 
 /** The port an SSH URL names itself; it overrides the one in `~/.ssh/config`. */
 export function sshUrlPort(remoteUrl: string): number | undefined {
-  const port = /^(?:git\+)?ssh:\/\/[^/]*:(\d+)(?:\/|$)/i.exec(remoteUrl.trim())?.[1]
-  return port ? Number(port) : undefined
+  const trimmed = remoteUrl.trim()
+  const port = /^(?:git\+ssh|ssh(?:\+git)?):\/\/[^/]*:(\d+)(?:\/|$)/i.exec(trimmed)?.[1]
+  if (port) {
+    return Number(port)
+  }
+  return parseScpRemoteUrl(trimmed, { allowSpacesInPath: true })?.port
 }
 
 /** Where `~/.ssh/config` sends an SSH remote; null for other transports. */
