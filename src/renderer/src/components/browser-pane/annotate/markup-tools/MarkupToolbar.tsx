@@ -13,7 +13,7 @@ import {
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { Popover, PopoverClose, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { cn } from '@/lib/class-names'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
@@ -219,7 +219,7 @@ export const MarkupToolbar = React.memo(function MarkupToolbar({
           >
             <div className="flex items-center gap-1 p-2">
               {MARKUP_FONT_SIZES.map((size) => (
-                <button
+                <PopoverClose
                   key={size}
                   type="button"
                   aria-label={t(
@@ -234,7 +234,7 @@ export const MarkupToolbar = React.memo(function MarkupToolbar({
                   )}
                 >
                   {size}
-                </button>
+                </PopoverClose>
               ))}
             </div>
           </PopoverContent>

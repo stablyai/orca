@@ -7,7 +7,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { Popover, PopoverClose, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
@@ -261,7 +261,7 @@ export function MarkupPaletteTools({
           >
             <div className="flex items-center gap-1">
               {MARKUP_FONT_SIZES.map((size) => (
-                <button
+                <PopoverClose
                   key={size}
                   type="button"
                   aria-label={t(
@@ -278,7 +278,7 @@ export function MarkupPaletteTools({
                   )}
                 >
                   {size}
-                </button>
+                </PopoverClose>
               ))}
             </div>
           </PopoverContent>
