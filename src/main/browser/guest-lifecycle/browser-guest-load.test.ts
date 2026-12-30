@@ -141,6 +141,32 @@ it('ignores a probe reply that arrives after a new navigation starts', async () 
   expect(settled).toBe(true)
 })
 
+it('ignores an old-document probe reply after the new navigation commits', async () => {
+  vi.useFakeTimers()
+  const guest = new FakeGuest()
+  const reply = Promise.withResolvers<Record<string, unknown>>()
+  const sendCommand = guest.debugger.sendCommand
+  guest.debugger.sendCommand = (method: string, params: { expression?: string }) => {
+    void sendCommand(method, params)
+    return reply.promise
+  }
+  let settled = false
+  void waitForBrowserGuestLoad(guest as never).then(() => {
+    settled = true
+  })
+  await vi.advanceTimersByTimeAsync(0)
+  expect(settled).toBe(false)
+  guest.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false })
+  guest.waitingForResponse = false
+  guest.emit('did-navigate')
+  reply.resolve({ result: { value: 'complete' } })
+  await vi.advanceTimersByTimeAsync(0)
+  expect(settled).toBe(false)
+  guest.emit('dom-ready')
+  await vi.advanceTimersByTimeAsync(0)
+  expect(settled).toBe(true)
+})
+
 it('treats a committed dom-ready restore as a successful saved-history restore', () => {
   const guest = new FakeGuest()
   const snapshot = { entries: [{ url: 'https://example.test', title: 'Example' }], index: 0 }
