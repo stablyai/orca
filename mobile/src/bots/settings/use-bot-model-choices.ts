@@ -13,6 +13,7 @@ import { keptSetupCatalog } from '../../../../src/shared/agent-launch/picker/age
 import type { BotLaunch } from '../../../../src/shared/bots/chats/bot-launch'
 import { folderWorkspaceKey } from '../../../../src/shared/workspace/identity/workspace-scope'
 import { listedModelDescribing } from '../../../../src/shared/agent-session/options/model-catalog/structured-agent-session-listed-model'
+import type { ModelListDemand } from '../../../../src/shared/native-chat/input/native-chat-session-options'
 import { parseStructuredLaunchSeedOptions } from '../../../../src/shared/native-chat/input/session-options/native-chat-session-option-defaults'
 import {
   ULTRACODE_EFFORT,
@@ -102,9 +103,11 @@ export function useHostTargetModelChoices(
     pickedModel?: string
     catalogOnly?: boolean
     supportsEffortDiscovery?: boolean
+    /** Each new one reads the lists again. */
+    demand?: ModelListDemand
   }
 ): HostModelChoices | null {
-  const { agent, worktree, scopeKey: key, pickedModel, catalogOnly } = target
+  const { agent, worktree, scopeKey: key, pickedModel, catalogOnly, demand } = target
   const supportsEffortDiscovery =
     target.supportsEffortDiscovery === true && agent !== null && usesModelSpecificAcpEfforts(agent)
   const [answer, setAnswer] = useState<{ key: string; host: HostModelChoices | null } | null>(null)
@@ -120,6 +123,7 @@ export function useHostTargetModelChoices(
   useEffect(() => {
     selectedModelRef.current = initialSelectedModel
   }, [initialSelectedModel])
+  const toldDemand = useRef<ModelListDemand>(undefined)
   const baseStateRef = useRef<{ loading: boolean; attempted: Set<string> }>({
     loading: false,
     attempted: new Set()
@@ -132,6 +136,13 @@ export function useHostTargetModelChoices(
     const baseState = { loading: true, attempted: new Set<string>() }
     baseStateRef.current = baseState
     const initialModel = selectedModelRef.current
+    // A reconnect reads again for the same demand, which was told already.
+    const listed = (): void => {
+      if (demand && toldDemand.current !== demand) {
+        toldDemand.current = demand
+        demand.onListed?.()
+      }
+    }
     void readHostChoices(client, agent, worktree, initialModel, catalogOnly).then(
       (nextHost) => {
         if (!live) {
@@ -142,6 +153,7 @@ export function useHostTargetModelChoices(
           baseState.attempted.add(initialModel)
         }
         setAnswer({ key, host: nextHost })
+        listed()
       },
       () => {
         if (!live) {
@@ -149,12 +161,13 @@ export function useHostTargetModelChoices(
         }
         baseState.loading = false
         setAnswer((held) => (held?.key === key && held.host ? held : { key, host: null }))
+        listed()
       }
     )
     return () => {
       live = false
     }
-  }, [client, online, agent, worktree, key, catalogOnly])
+  }, [client, online, agent, worktree, key, catalogOnly, demand])
   const demandedModel =
     supportsEffortDiscovery &&
     activeModel &&

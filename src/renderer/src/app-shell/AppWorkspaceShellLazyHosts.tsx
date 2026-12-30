@@ -22,6 +22,8 @@ import { useHandToBotRequest } from '@/components/bots/hand-to-bot/hand-to-bot-o
 import { useSendTaskToBotRequest } from '@/components/bots/send-to-bot/send-task-to-bot-open'
 import { SlackSetupMount } from '@/components/bots/slack/SlackSetupMount'
 import { DiscordSetupMount } from '@/components/bots/discord/DiscordSetupMount'
+import { PluginSetupMount } from '@/components/bots/plugin-chat/PluginSetupMount'
+import { AccountLinkMount } from '@/components/bots/connectors/AccountLinkMount'
 import { TeamsSetupMount } from '@/components/bots/teams/TeamsSetupMount'
 import { TelegramSetupMount } from '@/components/bots/telegram/TelegramSetupMount'
 import { SharedBotPendingPage } from '@/components/bots/sharing/SharedBotPendingPage'
@@ -317,7 +319,9 @@ export const BotDialogMounts = memo(function BotDialogMounts(): React.JSX.Elemen
       <SlackSetupMount />
       <DiscordSetupMount />
       <TeamsSetupMount />
+      <AccountLinkMount />
       <TelegramSetupMount />
+      <PluginSetupMount />
       <GitHubInstallMountGate />
     </>
   )

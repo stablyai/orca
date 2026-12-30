@@ -1,4 +1,3 @@
-import { isThreadWorktree } from '#shared/folder-workspaces/thread-home-worktree'
 import React from 'react'
 import CacheTimer from '../activity/CacheTimer'
 import { TruncatedSidebarLabel } from '../../../ui/truncated-sidebar-label'
@@ -394,7 +393,7 @@ export const CARD_IDENTITY_PARTS = {
   )),
   DeleteQuickAction: part([], (_props, _children, card) => (
     <WorktreeCardDeleteQuickAction
-      thread={isThreadWorktree(card.worktree)}
+      thread={card.isThread}
       onPointerDown={card.stopQuickActionPointerPropagation}
       onClick={card.handleWorkspaceQuickAction}
       closesTab={card.tab !== undefined}

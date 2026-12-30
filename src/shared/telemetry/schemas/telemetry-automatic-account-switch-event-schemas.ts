@@ -375,13 +375,30 @@ export const accountSignInResultSchema = lazyZodSchema(() =>
           'taken_over',
           'identity_missing',
           'storage',
+          'plan_multiple',
+          'plan_unrecognized',
+          'no_plan',
+          'subscription_required',
+          'verification_required',
+          'ineligible',
+          'invalid_grant',
+          'oauth_denied',
+          'save_failed',
+          'launch_failed',
           'unknown'
         ])
         .optional(),
+      plan_single_answered: z.literal(true).optional(),
       runtime: z.enum(['local', 'wsl'])
     })
     .strict()
-    .refine(({ result, reason }) => result === 'error' || reason === undefined)
+    .refine(
+      ({ provider, result, reason, plan_single_answered }) =>
+        (plan_single_answered === undefined || provider === 'antigravity') &&
+        (reason === undefined ||
+          result === 'error' ||
+          (provider === 'antigravity' && result === 'refused'))
+    )
 )
 export type AccountSignInResultProps = z.infer<typeof accountSignInResultSchema>
 
@@ -440,6 +457,10 @@ export const automaticAccountSwitchEventSchemas = {
     })
   ),
   account_sign_in_result: accountSignInResultSchema,
+  // Committed saved local starts, excluding account moves. Automatic means switching was enabled.
+  codex_account_restore: lazyZodSchema(() =>
+    z.object({ outcome: z.enum(['same', 'automatic', 'changed']) }).strict()
+  ),
   codex_restart_result: codexRestartResultSchema,
   antigravity_unreadable_usage_result: lazyZodSchema(() =>
     z.strictObject({
