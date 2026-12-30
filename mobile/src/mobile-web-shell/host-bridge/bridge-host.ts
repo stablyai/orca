@@ -70,13 +70,23 @@ export function createBridgeHost(options: BridgeHostOptions): BridgeHost {
   })
   const { postJson, sendJson, send, sendError } = frames
 
+  // Until it settles, a frame refused for this connection may turn out to be bound for another host.
+  let bypassesSettled = options.bypassesVerdictSettled === undefined
   const verdict = createBridgeVerdictHold(
     readHostStatus,
     sendError,
-    () => client.getState() === 'connected',
+    () => !bypassesSettled || client.getState() === 'connected',
     bypassesVerdict
   )
-  void options.bypassesVerdictSettled?.then(() => !closed && verdict.releaseBypassing(dispatch))
+  void options.bypassesVerdictSettled?.then(() => {
+    bypassesSettled = true
+    if (!closed) {
+      verdict.releaseBypassing(dispatch)
+      if (client.getState() !== 'connected') {
+        verdict.connectionLost()
+      }
+    }
+  })
   const subscriptions = new BridgeHostSubscriptions({
     hostId: host?.id ?? '',
     client,
@@ -284,7 +294,7 @@ export function createBridgeHost(options: BridgeHostOptions): BridgeHost {
   }
 
   const unsubscribeState = client.onStateChange((state) => {
-    if (state !== 'connected') {
+    if (state !== 'connected' && bypassesSettled) {
       verdict.connectionLost()
     }
     if (deliverable()) {
