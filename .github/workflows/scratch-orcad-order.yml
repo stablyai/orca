@@ -5,12 +5,14 @@ on:
 permissions:
   contents: read
 jobs:
-  calibrate:
+  lab:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, ubuntu-24.04-arm]
-        machine: [1, 2]
+        include:
+          - { os: ubuntu-24.04-arm, machine: 1 }
+          - { os: ubuntu-24.04-arm, machine: 2 }
+          - { os: ubuntu-24.04, machine: 1 }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 170
     env:
@@ -33,82 +35,12 @@ jobs:
           node config/scripts/native-build/build-journal-file-lock.mjs
           node config/scripts/native-build/posix/build-provider-exec.mjs --target "$target" $extra
       - name: Build and measure
-        run: bash scratch-bench/run-plan.sh calibrate
+        run: bash scratch-bench/lab.sh
       - uses: actions/upload-artifact@v7
         if: always()
         with:
           {
-            name: 'calibrate-${{ matrix.os }}-${{ matrix.machine }}',
-            path: samples.jsonl,
+            name: 'lab-${{ matrix.os }}-${{ matrix.machine }}',
+            path: lists,
             if-no-files-found: error
           }
-  calibrated:
-    needs: calibrate
-    if: always() && needs.calibrate.result != 'skipped'
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v6
-        with: { persist-credentials: false, sparse-checkout: scratch-bench }
-      - uses: actions/download-artifact@v8
-        with: { path: samples, pattern: 'calibrate-*' }
-      - run: |
-          rc=0
-          for os in ubuntu-24.04 ubuntu-24.04-arm; do
-            python3 scratch-bench/judge2.py "$os" "$(jq '.calibrate.machines|length' scratch-bench/plan.json)" "$(jq -c .calibrate.parts scratch-bench/plan.json)" samples/calibrate-"$os"-[0-9]*/samples.jsonl > "$os.md" || rc=1
-            cat "$os.md" | tee -a "$GITHUB_STEP_SUMMARY"
-          done
-          exit $rc
-  count:
-    needs: calibrated
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-24.04, ubuntu-24.04-arm]
-        machine: [1, 2, 3, 4]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 170
-    env:
-      ORCA_BACKGROUND_LAUNCH: '1'
-    steps:
-      - uses: actions/checkout@v6
-        with: { persist-credentials: false }
-      - uses: ./.github/actions/install-node-dependencies
-      - uses: ./.github/actions/build-mobile-web-bundle
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with: { bun-version-file: config/.bun-version, no-cache: true }
-      - name: Build the native helpers
-        run: |
-          set -euo pipefail
-          key="$(node -p 'process.platform+"-"+process.arch')"
-          (cd native && rustup toolchain install && rustup target add "$(uname -m)-unknown-linux-musl")
-          floor=--glibc-floor=server; target="$key-glibc"; extra=--host-compiler
-          node config/scripts/native-build/build-orca-terminal-host.mjs $floor
-          node config/scripts/native-build/build-orca-sidecar.mjs $floor
-          node config/scripts/native-build/build-journal-file-lock.mjs
-          node config/scripts/native-build/posix/build-provider-exec.mjs --target "$target" $extra
-      - name: Build and measure
-        run: bash scratch-bench/run-plan.sh count
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          {
-            name: 'count-${{ matrix.os }}-${{ matrix.machine }}',
-            path: samples.jsonl,
-            if-no-files-found: error
-          }
-  judge:
-    needs: count
-    if: always() && needs.count.result != 'skipped'
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v6
-        with: { persist-credentials: false, sparse-checkout: scratch-bench }
-      - uses: actions/download-artifact@v8
-        with: { path: samples, pattern: 'count-*' }
-      - run: |
-          rc=0
-          for os in ubuntu-24.04 ubuntu-24.04-arm; do
-            python3 scratch-bench/judge2.py "$os" "$(jq '.count.machines|length' scratch-bench/plan.json)" "$(jq -c .count.parts scratch-bench/plan.json)" samples/count-"$os"-[0-9]*/samples.jsonl > "$os.md" || rc=1
-            cat "$os.md" | tee -a "$GITHUB_STEP_SUMMARY"
-          done
-          exit $rc
