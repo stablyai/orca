@@ -3,8 +3,6 @@ import { moveChatDraft } from '@/lib/agent-session/launch/structured-chat-moved-
 import { executionHostIdForStructuredTarget } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 
-const silent = () => {}
-
 /** Opens the chat where it goes on and closes the copy's tab, if named; else says why it can't. */
 export async function followMovedChat(
   from: { sessionId: string; tabId?: string },
@@ -14,6 +12,7 @@ export async function followMovedChat(
   const { openDesktopStructuredSession } =
     await import('@/lib/agent-session/open/activate-ai-vault-structured-session')
   const address = `orca_session_id:${sessionId}`
+  const silent = () => {}
   const result = await openDesktopStructuredSession(
     {
       kind: 'sender',

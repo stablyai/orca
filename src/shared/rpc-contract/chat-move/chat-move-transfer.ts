@@ -32,8 +32,7 @@ export const ChatMoveTransferParams = lazyZodSchema(() =>
       ChatMovePackParams.extend({
         action: z.literal('pack'),
         project: z.string().nullable(),
-        held: ChatMoveCommits,
-        chatOnly: z.boolean().optional()
+        held: ChatMoveCommits
       }),
       ChatMoveReadParams.extend({ action: z.literal('read') }),
       ChatMoveStageParams.extend({ action: z.literal('stage') }),

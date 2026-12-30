@@ -155,14 +155,12 @@ export class AgentSessionRecordStore {
   chatMove = (id: string) => readSavedMove(id, this.state.unreadableRecords.get(id)?.raw)?.move
   /** The copies here that still point at a chat which has moved on. */
   copiesOfMovedChat = (installationId: string, sessionId: string) =>
-    [...this.state.unreadableRecords.keys()].flatMap((id) => {
-      const move = this.chatMove(id)
-      return move?.state === 'moved' &&
-        move.targetInstallationId === installationId &&
-        move.targetSessionId === sessionId
-        ? move
-        : []
-    })
+    [...this.state.unreadableRecords.keys()]
+      .flatMap((id) => this.chatMove(id) ?? [])
+      .filter(
+        ({ targetInstallationId: to, targetSessionId, state }) =>
+          state === 'moved' && to === installationId && targetSessionId === sessionId
+      )
   workspaceChatStatus = (id: string, operation: 'sleep' | 'retain') =>
     workspaceChatStatus(this.state, id, operation)
   private movedChats = () =>
