@@ -134,7 +134,7 @@ export class ConnectorPollClient {
     this.pollBackoff.requestForegroundHello()
   }
 
-  /** Says hello again although nothing changed here: what the cloud offers did. */
+  /** Says hello again although nothing changed here: what the cloud offers, or keeps of it, did. */
   sayAgain(): void {
     // After a hello in flight, which would otherwise mark this one as already said.
     const forget = () => ((this.helloSaid = ''), null)

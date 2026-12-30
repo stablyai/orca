@@ -26,6 +26,8 @@ import { connectorBotListFacts, type ConnectorBotListFacts } from './connector-b
 export type { ConnectorCloudOptions } from './connector-cloud-options'
 import type { ConnectorCloudOptions } from './connector-cloud-options'
 
+const BOTS_MOVED_TOGETHER_MS = 1_000
+
 export class ConnectorCloud {
   private connected = false
   private client: ConnectorPollClient | null = null
@@ -61,6 +63,7 @@ export class ConnectorCloud {
     })
   }
 
+  private movedHello: NodeJS.Timeout | null = null
   private readonly accountListeners = new Set<(account: string | null) => void>()
 
   /** Hears each sign-out as it starts (null) and each account signed in after another, at once. */
@@ -252,11 +255,22 @@ export class ConnectorCloud {
           this.options.mintFor(account),
           this.options.fetchImpl,
           Date.now,
-          (path, body) => this.outbound(path, body)
+          (path, body) => this.outbound(path, body),
+          () => this.botMoved()
         )
       }
     }
     return this.transport.transport
+  }
+
+  // The cloud kept none of the rules said for the bot before it was here. Bots shown together move
+  // together, so one hello says them all.
+  private botMoved(): void {
+    this.movedHello ??= setTimeout(() => {
+      this.movedHello = null
+      this.client?.sayAgain()
+    }, BOTS_MOVED_TOGETHER_MS)
+    this.movedHello.unref()
   }
 
   private reconcile(): void {

@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { z } from 'zod'
 import { CONNECTOR_PATHS } from '#shared/connectors/connector-cloud-contract'
 import type { Delivery } from '../../external-conversations/external-conversation-types'
 import {
@@ -8,7 +9,8 @@ import {
   SERVER_NOW,
   settle
 } from './connector-poll-client.test-fixture'
-import { FAKE_BOT, fakeSeam } from '../fake-connector-seam.test-fixture'
+import { ConnectorCloud } from '../connector-cloud'
+import { FAKE_BOT, fakeMachine, fakeSeam } from '../fake-connector-seam.test-fixture'
 
 const h = pollClientHarness()
 const { startClient, poll } = h
@@ -58,6 +60,46 @@ describe('ConnectorPollClient', () => {
     await settle(6_000)
     await expect(late).resolves.toEqual([])
     client.stop()
+  })
+
+  it('says hello again once for bots that moved here together, with its poll held', async () => {
+    const seam = fakeSeam()
+    const machine = fakeMachine(() => seam)
+    const cloud = new ConnectorCloud({
+      userDataPath: h.userDataPath,
+      machine,
+      origin: h.fake.origin,
+      account: () => 'ada',
+      isFenced: () => false,
+      mintFor: (account) => h.fake.mintFor(account),
+      fetchImpl: h.fake.fetch
+    })
+    cloud.connect()
+    await settle(1_000)
+    expect(h.fake.hellos).toHaveLength(1)
+    const look = (bot: string) =>
+      cloud.call(`/v1/connector/bots/${bot}/slack`, undefined, z.unknown(), { method: 'GET' })
+    // Already here, or an older cloud: nothing to say.
+    h.fake.forced.set('/v1/connector/bots/bot-0/slack', { status: 200, body: {} })
+    await look('bot-0')
+    await settle(5_000)
+    expect(h.fake.hellos).toHaveLength(1)
+
+    const moved = Array.from({ length: 10 }, (_, index) => `bot-${index + 1}`)
+    for (const bot of moved) {
+      h.fake.forced.set(`/v1/connector/bots/${bot}/slack`, {
+        status: 200,
+        body: {},
+        headers: { 'x-orca-bot-moved': '1' }
+      })
+    }
+    const polls = h.fake.requestsTo(CONNECTOR_PATHS.poll).length
+    await Promise.all(moved.map(look))
+    await settle(2_000)
+    expect(h.fake.hellos).toHaveLength(2)
+    // Its poll was never let go.
+    expect(h.fake.requestsTo(CONNECTOR_PATHS.poll)).toHaveLength(polls)
+    cloud.signOutStarted()
   })
 
   it('asks at once for a share pressed while it waits to retry, but not inside a Retry-After', async () => {

@@ -16,6 +16,9 @@ import {
 // Renew early so a token cannot lapse between the check and the request.
 const TOKEN_RENEWAL_MARGIN_MS = 60_000
 
+// On an answer whose call moved a bot to this computer from one that is away.
+const BOT_MOVED_HEADER = 'x-orca-bot-moved'
+
 export type ConnectorToken = {
   connectorToken: string
   expiresAt: number
@@ -91,7 +94,8 @@ export class ConnectorAccountTransport {
     private readonly fetchImpl: typeof globalThis.fetch = mainSessionFetch,
     private readonly now: () => number = Date.now,
     // Every body as it leaves, whichever path sends it (connector-item-links.ts).
-    private readonly outbound?: (path: string, body: unknown) => Promise<unknown>
+    private readonly outbound?: (path: string, body: unknown) => Promise<unknown>,
+    private readonly onBotMoved?: () => void
   ) {}
 
   /** An authorized call; a 401 mints one new token and tries once more. */
@@ -153,18 +157,19 @@ export class ConnectorAccountTransport {
     // Counted here: requestConnector makes exactly one fetch.
     requests?.requestStarted(renewal)
     let settled: number | 'network' | 'aborted' = 'network'
-    const fetchImpl: typeof globalThis.fetch = requests
-      ? async (input, init) => {
-          try {
-            const response = await this.fetchImpl(input, init)
-            settled = response.status
-            return response
-          } catch (error) {
-            settled = init?.signal?.aborted ? 'aborted' : 'network'
-            throw error
-          }
+    const fetchImpl: typeof globalThis.fetch = async (input, init) => {
+      try {
+        const response = await this.fetchImpl(input, init)
+        settled = response.status
+        if (response.headers.has(BOT_MOVED_HEADER)) {
+          this.onBotMoved?.()
         }
-      : this.fetchImpl
+        return response
+      } catch (error) {
+        settled = init?.signal?.aborted ? 'aborted' : 'network'
+        throw error
+      }
+    }
     try {
       return await requestConnector(
         { ...options, fetchImpl, url, body, token: token.connectorToken },
