@@ -120,18 +120,25 @@ export function bindHiddenOutputRestoreChunk(session: HiddenOutputRestoreChunkSe
     }
     const openEscape = writeSignalsBehindImage(chunk, startSeq, snapshotSeq)
     const { isPushed, tail } = session.shownImageEscape
+    // An image tells only the last escape, which can be the first half of a string's end.
+    const endsInEsc = session.shownImageEscape.endsAt(snapshotSeq, '\x1b')
     if (
       startSeq + coveredLength === snapshotSeq &&
-      isPushed &&
-      // An image tells only the last escape, which can be the first half of a string's end.
-      (session.restoredSnapshot.takeOmittedEscapeTailAt(snapshotSeq) || tail === '\x1b')
+      (isPushed
+        ? session.restoredSnapshot.takeOmittedEscapeTailAt(snapshotSeq) || tail === '\x1b'
+        : endsInEsc)
     ) {
       const sent = chunk.unstrippedData ?? (rawLength === chunk.data.length ? chunk.data : null)
       const cut = sent === null ? null : cutSentOutput(chunk, sent, rawLength - coveredLength)
       // The app takes the rest of a status report out of the output, unless this block still has the start in it.
       const statusTail = sent === chunk.data ? cut?.statusTail : ''
       const escapeTail = cut?.escapeTail || (cut?.statusTail ? statusTail : openEscape)
-      if (escapeTail && escapeTail !== tail) {
+      if (!isPushed) {
+        // The app may keep back that ESC and all that follows it, so the string is ended here.
+        if (cut && cut.escapeTail.length > 1) {
+          session.writePtyOutputToXterm(`${cut.escapeTail}\\`, true)
+        }
+      } else if (escapeTail && escapeTail !== tail) {
         session.writePtyOutputToXterm(`${tail && '\x18'}${escapeTail}`, true)
       }
     }
