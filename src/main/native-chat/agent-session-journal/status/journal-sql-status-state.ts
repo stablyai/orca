@@ -32,7 +32,7 @@ import { agentSessionCurrentContextBody } from '../../../../shared/agent-session
 
 import type { JournalStatusState } from './journal-status-state'
 import {
-  journalDomainPreviousPayload,
+  journalDomainPreviousRefusal,
   readJournalDomainPersonSentAt
 } from './journal-domain-status-inputs'
 import { journalPlanWrite } from '../writing/journal-writer-changes'
@@ -188,12 +188,13 @@ function repeatedMailRefusal(
   floor: number,
   kind: string
 ): boolean {
-  const sends = state.statusInputs()
-  const current = sends.find(
-    (send) =>
-      send.dispatchState === 'rejected' &&
-      agentJournalSubmissionKey(send.clientMessageId) === itemId
-  )
+  const current = state
+    .statusInputs()
+    .find(
+      (send) =>
+        send.dispatchState === 'rejected' &&
+        agentJournalSubmissionKey(send.clientMessageId) === itemId
+    )
   if (current?.source?.kind !== 'agent' || !current.payloadFingerprint) {
     return false
   }
@@ -207,9 +208,9 @@ function repeatedMailRefusal(
   if (!mail) {
     return false
   }
-  const previous = journalDomainPreviousPayload(
+  const previous = journalDomainPreviousRefusal(
     state.scope,
-    current,
+    current.payloadFingerprint,
     state.inputOrdinal(current.clientMessageId)
   )
   if (
@@ -219,10 +220,6 @@ function repeatedMailRefusal(
     previous.input.rejection?.kind !== kind ||
     (previous.input.acceptedSequence ?? 0) <= floor
   ) {
-    return false
-  }
-  const accepted = sends.find((send) => send.dispatchState === 'accepted')
-  if (accepted && state.inputOrdinal(accepted.clientMessageId) > previous.ordinal) {
     return false
   }
   // The fingerprint excludes the sender metadata. Two different reports can say the same thing.

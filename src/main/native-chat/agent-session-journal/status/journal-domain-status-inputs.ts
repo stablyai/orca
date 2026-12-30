@@ -106,28 +106,35 @@ function prepareStatusRead(scope: JournalSqlScope, sql: string) {
   }
 }
 
-/** One previous attempt at the same payload. Check the verdict afterwards so a changed
- * refusal starts a new alert even if an older refusal had the same kind. */
-export function journalDomainPreviousPayload(
+/** The payload index supplies only a lower bound. Walk back in admission order to the
+ * last matching attempt or any accepted send, even when the clock has moved backwards. */
+export function journalDomainPreviousRefusal(
   scope: JournalSqlScope,
-  current: AgentJournalSubmission,
+  fingerprint: string,
   ordinal: number
 ) {
+  if (!Number.isFinite(ordinal)) {
+    return null
+  }
   const row = prepareStatusRead(
     scope,
-    `SELECT item_id,ordinal,payload_json FROM journal_submission_attempts
-     INDEXED BY journal_submission_echo
-     WHERE session_id=+? AND epoch=+? AND current=1 AND fingerprint=?
-       AND (submitted_at,ordinal)<(?,?)
-     ORDER BY submitted_at DESC,ordinal DESC LIMIT 1`
-  ).get(...scope.prefix, current.payloadFingerprint, current.submittedAt, ordinal)
-  if (!row || Number(row.ordinal) >= ordinal) {
+    `SELECT item_id,dispatch_state,payload_json FROM journal_submission_attempts
+     INDEXED BY journal_submission_ordinal
+     WHERE session_id=+? AND epoch=+? AND current=1 AND ordinal<?
+       AND ordinal>=(
+         SELECT ordinal FROM journal_submission_attempts INDEXED BY journal_submission_echo
+         WHERE session_id=+? AND epoch=+? AND current=1 AND fingerprint=? AND ordinal<?
+         ORDER BY submitted_at DESC,ordinal DESC LIMIT 1
+       )
+       AND (fingerprint=? OR dispatch_state='accepted')
+     ORDER BY ordinal DESC LIMIT 1`
+  ).get(...scope.prefix, ordinal, ...scope.prefix, fingerprint, ordinal, fingerprint)
+  if (!row || scope.examined(row).dispatch_state !== 'rejected') {
     return null
   }
   return {
     itemId: String(row.item_id),
-    ordinal: Number(row.ordinal),
-    input: scope.decode<AgentJournalSubmission>(scope.examined(row).payload_json)
+    input: scope.decode<AgentJournalSubmission>(row.payload_json)
   }
 }
 
