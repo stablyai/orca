@@ -54,7 +54,7 @@ it('cancelling after the last write but before the lock leaves neither computer 
               await discardChatFile(dir, f)
             }
             return { ok: true }
-          default:
+          case 'prepare':
             throw new Error('unexpected workspace')
         }
       },
