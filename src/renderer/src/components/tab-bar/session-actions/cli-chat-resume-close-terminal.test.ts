@@ -40,15 +40,18 @@ async function close(host: {
   })
   const steps: string[] = []
   const step = (name: string) => () => void steps.push(name)
-  vi.spyOn(runtimeRpc, 'callRuntimeRpc').mockImplementation(async (_, method, params) => {
+  const answer = (method: string, params: unknown): unknown => {
     if (method === 'terminal.close') {
-      const { closing } = params as { closing: { typed: number } }
-      steps.push(`stop at ${closing.typed}`)
-      return { close: { ptyKilled: host.stops, refused: !host.stops } } as never
+      steps.push(`stop at ${JSON.stringify(params).match(/"typed":(\d)/)?.[1]}`)
+      return { close: { ptyKilled: host.stops, refused: !host.stops } }
     }
     const closing = { typed: 3, claimed: host.claims ?? true }
-    return { terminal: { handle: 'term', ptyId: 'pty', incarnationId: 'run', closing } } as never
-  })
+    return { terminal: { handle: 'term', ptyId: 'pty', incarnationId: 'run', closing } }
+  }
+  vi.spyOn(runtimeRpc, 'callRuntimeRpc').mockImplementation(
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: answers only the fields the close reads of the methods it calls.
+    async (_, method, params) => answer(method, params) as never
+  )
   vi.spyOn(tabActions, 'closeTerminalTab').mockImplementation((_, options) => {
     if (!options.beforeClose) {
       steps.push('tab closed')
