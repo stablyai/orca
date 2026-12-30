@@ -24,8 +24,9 @@ const TeamsFile = lazyZodSchema(() =>
 
 type SharedBots = readonly Pick<Bot, 'id' | 'shares'>[]
 type Person = { botId: string; accountId: string }
-/** `isOpen`: this attempt itself still waits, not a newer one that took its place. */
-type SignIn = { isOpen: () => boolean; end: () => unknown }
+/** `isOpen`: this attempt itself still waits, not a newer one that took its place. `id`: for one a
+ *  repeated start answers again, so it is kept once. */
+type SignIn = { id?: string; isOpen: () => boolean; end: () => unknown }
 
 /** Without a read of the team for this long, the people who have the bot through it wait. */
 export const TEAM_UNREAD_PAUSE_MS = 60 * 60 * 1000
@@ -150,7 +151,8 @@ export class BotShareRoles {
 
   /** Ends a connector sign-in this person started, once they may no longer change the bot. */
   endWithAccess(person: Person, signIn: SignIn): void {
-    this.signIns = [...this.signIns.filter(({ isOpen }) => isOpen()), { ...signIn, person }]
+    const others = this.signIns.filter(({ id, isOpen }) => (!id || id !== signIn.id) && isOpen())
+    this.signIns = [...others, { ...signIn, person }]
     this.endSignIns()
   }
 

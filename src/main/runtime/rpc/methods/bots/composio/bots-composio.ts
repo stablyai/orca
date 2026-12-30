@@ -251,7 +251,7 @@ export const BOT_COMPOSIO_METHODS = [
       }
       const connect = await bots.connect(botId, app, by, card)
       endSignInWithAccess(context, {
-        isOpen: () => bots.isConnecting(botId, connect.url),
+        isOpen: () => bots.isConnecting(botId, app, connect.url),
         end: () => bots.cancelConnect(botId, app, by)
       })
       return connect

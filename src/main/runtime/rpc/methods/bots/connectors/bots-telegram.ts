@@ -40,7 +40,8 @@ import {
   listTelegramCandidatePeople,
   pollTelegramPairing,
   startTelegramPairing,
-  telegramPairingBotId
+  telegramPairingBotId,
+  type UpdateBotFn
 } from '../../../../../telegram/telegram-setup-service'
 import { telegramConnectorOn } from '../../../../../telegram/telegram-switch'
 import {
@@ -276,10 +277,11 @@ export const BOT_TELEGRAM_METHODS = [
       ctx
     ): Promise<RpcResultByMethod['bots.telegram.disconnect']> =>
       telegramRpc.withHost(ctx, async (host) => {
-        // Asked before the login goes: from there on the link and its people have to go too.
-        requireStillFullAccess(ctx)
         const { records } = ctx.runtime.parts.bots
-        await disconnectTelegramBot(host, (id, u) => records.update(id, u), botId, telegramBotId)
+        const update: UpdateBotFn = (id, u) => records.update(id, u)
+        await disconnectTelegramBot(host, update, botId, telegramBotId, () =>
+          requireStillFullAccess(ctx)
+        )
         return ok(undefined)
       })
   }),
