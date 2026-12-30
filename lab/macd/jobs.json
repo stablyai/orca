@@ -1,6 +1,7 @@
 {
   "adhoc": "1.4.327",
   "helper_run": "",
+  "commits": "08324ef9f9c79a9b16143fee15fb5afbae4b7f91 fcdc4f375b39eb23b76c7e66599db3cade6e650f",
   "check": [
     {
       "os": "macos-15",
@@ -23,6 +24,22 @@
       "new": "1.4.328-adhoc.20261230002506",
       "fix": 1,
       "smoke": true
+    },
+    {
+      "os": "macos-15",
+      "part": "takeover"
+    },
+    {
+      "os": "macos-15-intel",
+      "part": "takeover"
+    },
+    {
+      "os": "macos-15",
+      "part": "silent"
+    },
+    {
+      "os": "macos-15-intel",
+      "part": "silent"
     }
   ]
 }

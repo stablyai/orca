@@ -1428,7 +1428,11 @@ async function killed() {
     m.policy(1000, false, false)
     await m.open()
     project()
-    await m.download()
+    // The app fetches the Bun file only once a service has run; the restart below ends this terminal.
+    await m.term('first')
+    if (!(await m.download())) {
+      return
+    }
     m.forget()
     await m.restart()
     const old = await on('bun', `${why}: ${OLD}`)
