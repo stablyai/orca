@@ -7,7 +7,7 @@ import {
   EMPTY_PROJECT_GROUP_KEY,
   isIterationCurrent,
   type ProjectGroup
-} from '../../../../shared/github/projects/project-group-sort'
+} from '#shared/github/projects/project-group-sort'
 import { useTranslate } from '@/i18n/use-translate'
 
 // Why: the label track's 0 minimum keeps a long label from widening the table, while the

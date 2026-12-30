@@ -1,6 +1,6 @@
 import { openOrchestrationWorker, revealWorkerPane } from '@/lib/open-orchestration-worker'
-import type { BotWorkerRow } from '../../../../../shared/bots/work/bot-activity-model'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { BotWorkerRow } from '#shared/bots/work/bot-activity-model'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 
 /** What a click on a bot's worker row opens, wherever the row is listed; null when nothing can.
  *  `target` is the host that runs the bot, where its workers' Dispatches live. */

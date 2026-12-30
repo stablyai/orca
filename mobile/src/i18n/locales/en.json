@@ -4362,6 +4362,10 @@
       "copyAndStartNewChat": "Copy & start new chat"
     },
     "notice": {
+      "modelRequiresCliVersion": "{{model}} requires {{cli}} {{minVersion}} or later.",
+      "modelRequiresNewerCli": "{{model}} requires a newer {{cli}}.",
+      "cliUpdatedSendAgain": "{{cli}} updated. Send again.",
+      "cliUpdatedNewChat": "{{cli}} updated. Start a new chat to use the new version.",
       "stoppedManually": "Stopped manually",
       "compaction": "Context compacted",
       "idleCompaction": "Context compacted while idle",
@@ -9823,6 +9827,7 @@
       "botPaused": "{{bot}} is paused, so Orca skipped this run.",
       "earlierRunQueued": "An earlier scheduled run was still waiting to start, so Orca skipped this one.",
       "mailSenderNotConfirmed": "A new email matched this rule, but Orca could not confirm its sender from Gmail's checks, so it was skipped.",
+      "chatMoveInProgress": "This chat is being moved. No message was sent.",
       "sessionBusy": "Session busy",
       "precheckDidNotExit": "Precheck did not exit within {{seconds}} s.",
       "newWorkspaceDidNotStart": "The new workspace and its agent did not start within {{seconds}} s.",

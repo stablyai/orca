@@ -67,6 +67,7 @@ async function retire(
   session: Session,
   race: {
     scheduled?: boolean
+    switchingOn?: boolean
     toolsChanged?: boolean
     duringWorkRead?: () => void
     childWorkOpensBeforeStop?: boolean
@@ -113,7 +114,7 @@ async function retire(
   const source = {
     deps: {
       adapter: { usageLimitWork: () => 'schedule-or-workflow' },
-      usageLimitAutoContinue: { isAutomaticAccountSwitchingOn: () => true },
+      usageLimitAutoContinue: { isAutomaticAccountSwitchingOn: () => race.switchingOn ?? true },
       store: { getRecord: () => ({ provider: 'antigravity' }) }
     },
     sessions: new Map(),
@@ -240,6 +241,7 @@ it('keeps the current Antigravity login for its reset continue but replaces a sw
   const scheduled = { scheduled: true, launchAccountKey: 'b' }
   expect(await retire(session, { ...scheduled, accountSwitch: true })).toBe(false)
   expect(await retire(session, { ...scheduled, next })).toBe(false)
+  expect(await retire(session, { ...scheduled, next, switchingOn: false })).toBe(false)
   const person = { ...MAIL_NOTICE_SUBMISSION, origin: 'client' as const }
   expect(await retire(session, { ...scheduled, next: person, launchAccountKey: 'a' })).toBe(true)
   const healthy = usageLimitedSession({ usageLimited: false, accountKey: 'a' })
