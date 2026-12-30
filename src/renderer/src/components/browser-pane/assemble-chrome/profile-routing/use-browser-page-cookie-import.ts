@@ -75,7 +75,9 @@ export function useBrowserPageCookieImport(
     const browsers = await task
     if (inFlightRef.current?.task === task) {
       inFlightRef.current = null
-      setDetected({ cookiesOnly, browsers })
+      if (browsers !== desktopBrowsers) {
+        setDetected({ cookiesOnly, browsers })
+      }
     }
   }, [desktopBrowsers, cookiesOnly])
   const pageRoute = useMemo((): BrowserPageCookieImportRoute => {
