@@ -70,6 +70,7 @@ vi.mock('react-native-reanimated', async () => {
 vi.mock('react-native-gesture-handler', () => {
   const pan = () => {
     const gesture = {
+      enabled: () => gesture,
       activeOffsetY: () => gesture,
       simultaneousWithExternalGesture: () => gesture,
       onBegin: (begin: unknown) => Object.assign(gesture, { begin }),

@@ -1,4 +1,4 @@
-import { View, Text, Pressable, StyleSheet, ActivityIndicator } from 'react-native'
+import { View, Text, Pressable, StyleSheet } from 'react-native'
 import { Check, Plus, Search } from 'lucide-react-native'
 import { radii, spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
@@ -12,6 +12,7 @@ import type { TuiAgent } from '../../../../src/shared/agent-launch/catalog/tui-a
 import { supportsTerminalAgentQuickCommand } from '../../../../src/shared/terminal/quick-commands/terminal-quick-commands'
 import { QuickCommandRow } from './QuickCommandRow'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { WaitSpinner } from '../../components/feedback/WaitSpinner'
 
 const QUICK_COMMAND_SUPPORTED_AGENTS = MOBILE_AGENT_CATALOG.filter((entry) =>
   supportsTerminalAgentQuickCommand(entry.id)
@@ -75,9 +76,7 @@ export function QuickCommandsList({
 
       {error ? <Text style={styles.error}>{error}</Text> : null}
 
-      {loading && !hasVisible ? (
-        <ActivityIndicator style={styles.loading} color={colors.textSecondary} />
-      ) : null}
+      {loading && !hasVisible ? <WaitSpinner style={styles.loading} /> : null}
 
       {!loading && totalCount === 0 ? (
         <Text style={styles.empty}>
