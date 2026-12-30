@@ -61,7 +61,9 @@ export function useAgentHistorySessionResume({
         return
       }
       if (!client || connState !== 'connected') {
-        setResumeMessage(t('agentHistory.panel.waitingForHost', 'Waiting for host...'))
+        showResumeToast(
+          t('common.loadError.unreachable', "Couldn't reach your computer. Try again.")
+        )
         triggerError()
         return
       }
@@ -166,6 +168,7 @@ export function useAgentHistorySessionResume({
     resumeMessage,
     setResumeMessage,
     resumeToast,
+    showResumeToast,
     setBusySessionId,
     isBusy
   }
