@@ -249,7 +249,7 @@ export function useWorktreeGitStatusObservation(
   }, [activeExecutionHostId, activePushTarget, activeWorktreeId, worktreePath])
 
   useEffect(() => {
-    if (!activeWorktreeId) {
+    if (!canFetchActiveWorktreeGitStatus || !activeWorktreeId) {
       return
     }
     const stopSignal = registerBranchLineTotalStatusSignal(activeWorktreeId, () => {
@@ -265,7 +265,7 @@ export function useWorktreeGitStatusObservation(
       stopSignal()
       stopStore()
     }
-  }, [activeWorktreeId])
+  }, [activeWorktreeId, canFetchActiveWorktreeGitStatus])
 
   useGitStatusWindowPresence(
     statusSchedulerRef,

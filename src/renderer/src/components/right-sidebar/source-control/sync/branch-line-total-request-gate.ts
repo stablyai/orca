@@ -3,18 +3,33 @@ import { useAppStore } from '@/store/index'
 // Share merge-base requests across status callers so totals do not blink; mounted-panel cleanup bounds this map to ~1 entry.
 const branchLineTotalMergeBaseByWorktree = new Map<string, string>()
 const statusSignalByWorktree = new Map<string, () => void>()
-const requestedMergeBasesByWorktree = new Map<string, Set<string>>()
+const completedMergeBasesByWorktree = new Map<string, Set<string>>()
+const inFlightMergeBasesByWorktree = new Map<string, Map<string, number>>()
 const signaledMergeBaseByWorktree = new Map<string, string>()
 const pendingWorktrees = new Set<string>()
 
-function requestedMergeBases(worktreeId: string): Set<string> {
-  const existing = requestedMergeBasesByWorktree.get(worktreeId)
+function completedMergeBases(worktreeId: string): Set<string> {
+  const existing = completedMergeBasesByWorktree.get(worktreeId)
   if (existing) {
     return existing
   }
   const created = new Set<string>()
-  requestedMergeBasesByWorktree.set(worktreeId, created)
+  completedMergeBasesByWorktree.set(worktreeId, created)
   return created
+}
+
+function inFlightMergeBases(worktreeId: string): Map<string, number> {
+  const existing = inFlightMergeBasesByWorktree.get(worktreeId)
+  if (existing) {
+    return existing
+  }
+  const created = new Map<string, number>()
+  inFlightMergeBasesByWorktree.set(worktreeId, created)
+  return created
+}
+
+function isMergeBaseInFlight(worktreeId: string, mergeBase: string): boolean {
+  return (inFlightMergeBasesByWorktree.get(worktreeId)?.get(mergeBase) ?? 0) > 0
 }
 
 function canSignalBranchLineTotalStatus(worktreeId: string, mergeBase: string): boolean {
@@ -34,8 +49,13 @@ function canSignalBranchLineTotalStatus(worktreeId: string, mergeBase: string): 
 
 function flushBranchLineTotalStatus(worktreeId: string): void {
   const mergeBase = branchLineTotalMergeBaseByWorktree.get(worktreeId)
-  if (!mergeBase || requestedMergeBases(worktreeId).has(mergeBase)) {
+  if (!mergeBase || completedMergeBasesByWorktree.get(worktreeId)?.has(mergeBase)) {
     pendingWorktrees.delete(worktreeId)
+    return
+  }
+  if (isMergeBaseInFlight(worktreeId, mergeBase)) {
+    // Wait for the in-flight merge-base status to apply or abort before signaling another.
+    pendingWorktrees.add(worktreeId)
     return
   }
   // Keep debounce from resetting on every store update until a status carries this merge base.
@@ -76,18 +96,57 @@ export function setBranchLineTotalMergeBase(worktreeId: string, mergeBase: strin
 }
 
 export function getBranchLineTotalMergeBase(worktreeId: string): string | undefined {
+  return branchLineTotalMergeBaseByWorktree.get(worktreeId)
+}
+
+export function beginBranchLineTotalStatusRequest(worktreeId: string): string | undefined {
   const mergeBase = branchLineTotalMergeBaseByWorktree.get(worktreeId)
   if (mergeBase) {
-    // A status request is about to carry this merge base, so a later hide must not ask again.
-    requestedMergeBases(worktreeId).add(mergeBase)
+    const counts = inFlightMergeBases(worktreeId)
+    counts.set(mergeBase, (counts.get(mergeBase) ?? 0) + 1)
     if (signaledMergeBaseByWorktree.get(worktreeId) === mergeBase) {
       signaledMergeBaseByWorktree.delete(worktreeId)
     }
     return mergeBase
   }
-  // This status omitted the merge base; a reopen can ask again unless a prior status already carried it.
+  // This status omitted the merge base; a reopen can ask again unless an applied status already carried it.
   signaledMergeBaseByWorktree.delete(worktreeId)
   return undefined
+}
+
+export function markBranchLineTotalStatusCompleted(
+  worktreeId: string,
+  mergeBase: string | undefined
+): void {
+  if (!mergeBase) {
+    return
+  }
+  completedMergeBases(worktreeId).add(mergeBase)
+}
+
+export function endBranchLineTotalStatusRequest(
+  worktreeId: string,
+  mergeBase: string | undefined,
+  options?: { retryIfPending?: boolean }
+): void {
+  if (!mergeBase) {
+    return
+  }
+  const counts = inFlightMergeBasesByWorktree.get(worktreeId)
+  const remaining = (counts?.get(mergeBase) ?? 0) - 1
+  if (counts) {
+    if (remaining > 0) {
+      counts.set(mergeBase, remaining)
+    } else {
+      counts.delete(mergeBase)
+      if (counts.size === 0) {
+        inFlightMergeBasesByWorktree.delete(worktreeId)
+      }
+    }
+  }
+  if (remaining <= 0 && options?.retryIfPending && pendingWorktrees.has(worktreeId)) {
+    flushBranchLineTotalStatus(worktreeId)
+  }
 }
 
 /** The observer owns debounce and the 3s activity gap; the panel only asks it to signal. */
@@ -102,6 +161,7 @@ export function registerBranchLineTotalStatusSignal(
   return () => {
     if (statusSignalByWorktree.get(worktreeId) === signal) {
       statusSignalByWorktree.delete(worktreeId)
+      signaledMergeBaseByWorktree.delete(worktreeId)
     }
   }
 }
