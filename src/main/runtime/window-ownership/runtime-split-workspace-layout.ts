@@ -74,9 +74,9 @@ function sharedIdTabOverview(
     reportedEditorFilesForGroup: (groupId) =>
       options.reportedEditorFilesForGroup?.(groupId, drawnWs)
   })
-  const drawn = buildWorkspaceTabOverview(ws, drawnPartition, options).map((tab, index) =>
-    seenByDrawnOwner[index]?.isDirty ? { ...tab, isDirty: true } : tab
-  )
+  const drawn = buildWorkspaceTabOverview(ws, drawnPartition, options)
+    .map((tab, index) => (seenByDrawnOwner[index]?.isDirty ? { ...tab, isDirty: true } : tab))
+    .filter((tab) => !tab.fileHostId || tab.fileHostId === hostId)
   const own = deps.readPartition(hostId)
   if (!own?.layout.workspaces[key]) {
     return drawn
@@ -84,7 +84,7 @@ function sharedIdTabOverview(
   return [
     // No window draws these, so no window reports them: their saved drafts decide.
     ...buildWorkspaceTabOverview(ws, own),
-    ...drawn.filter((tab) => !tab.fileHostId || tab.fileHostId === hostId)
+    ...drawn
   ]
 }
 
