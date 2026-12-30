@@ -107,6 +107,8 @@ export type ClaudeStreamJsonConnection = ClaudeControlSurface & {
   /** Handed to the terminal host at quit, where the agent keeps running. */
   readonly handedOff?: boolean
   exited?: Promise<Error>
+  /** Only while a physical exit is waiting on the bounded SDK reader drain. */
+  readonly drainingExit?: Promise<Error>
   startupFailure?: () => Error | undefined
   pauseReading?: () => void
   resumeReading?: () => void
@@ -359,6 +361,9 @@ export async function openClaudeStreamJsonConnection(
     ...createClaudeControlSurface(session),
     startupFailure: startup.failure,
     exited: exited.promise,
+    get drainingExit() {
+      return exitState === 'draining' ? exited.promise : undefined
+    },
     spawned: spawner.spawned,
     get pid() {
       return spawner.pid
