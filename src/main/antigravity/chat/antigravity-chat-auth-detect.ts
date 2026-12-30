@@ -51,13 +51,19 @@ export async function detectAntigravityChatAuth(
   const method = config?.method ?? null
   const agyLogin =
     sources.agyLogin ??
-    (async (homePath: string, env: Readonly<Record<string, string>>) =>
-      (privateAntigravityAccountsEnabled()
-        ? AGY_HOST_SELECTION.savedLoginPresent(await AGY_HOST_SELECTION.atLaunch())
-        : undefined) ??
-      (await agyCredentialPresence(homePath, {
-        env: resolveProviderChildEnv({ env }, process.env)
-      })) === 'present')
+    (async (homePath: string, env: Readonly<Record<string, string>>) => {
+      if (privateAntigravityAccountsEnabled()) {
+        const key = await AGY_HOST_SELECTION.atLaunch().catch(() => null)
+        if (key !== '') {
+          return key !== null && AGY_HOST_SELECTION.savedLoginPresent(key) === true
+        }
+      }
+      return (
+        (await agyCredentialPresence(homePath, {
+          env: resolveProviderChildEnv({ env }, process.env)
+        })) === 'present'
+      )
+    })
   const agyGateway = sources.agyGateway ?? agyHomeUsesGateway
   const [env, key] = await Promise.all([sources.launchEnv(), sources.apiKeyStatus()])
   const homePath = antigravityUserHome(env)
