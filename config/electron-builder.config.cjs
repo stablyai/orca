@@ -529,9 +529,10 @@ module.exports = {
     if (file.endsWith('.exe') && (!target || target.name === 'nsis')) {
       await verifyWindowsInstallerArchive(file)
     }
-    if (isMacRelease && file.endsWith('-mac.zip')) {
-      // electron-builder writes the update manifest from this object after the hook.
-      Object.assign(updateInfo, await segmentMacUpdateZip(file))
+    // The blockmap can upload right after this hook, before the zip's own event, so replace both here.
+    if (isMacRelease && file.endsWith('-mac.zip.blockmap')) {
+      // electron-builder reuses this object for the zip's update manifest entry.
+      Object.assign(updateInfo, await segmentMacUpdateZip(file.slice(0, -'.blockmap'.length)))
     }
   },
   // electron-builder calls this with the context alone. The second parameter is the bundle root,
