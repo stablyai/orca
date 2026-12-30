@@ -1,10 +1,14 @@
-// spill.cjs <dir> <name>: one line, then on <dir>/go 90,000 lines at once (3.2 MB), then 20 lines a second until <dir>/stop.
+// spill.cjs <dir> <name> [title]: one line, then on <dir>/go 90,000 lines at once (3.2 MB), then 20 lines a second until <dir>/stop.
 const fs = require('node:fs'),
   { join } = require('node:path')
-const [dir, name] = process.argv.slice(2)
+const [dir, name, title] = process.argv.slice(2)
+// Each terminal has its own letters, so a line in the wrong one is noticed.
+const letters = 'abcdefghijklmnopqrstuvwxyz',
+  turn = +/\d+$/.exec(name)[0] % 26,
+  word = letters.slice(turn) + letters.slice(0, turn)
 let n = 0
 const wrote = []
-const line = () => `P${++n}# abcdefghijklmnopqrstuvwxyz\r\n`
+const line = () => `P${++n}# ${word}\r\n`
 const at = () => {
   const f = join(dir, `${name}.at`)
   try {
@@ -16,10 +20,14 @@ fs.writeFileSync(join(dir, `${name}.spillpid`), String(process.pid))
 // Typing is accepted once a key arrives here. Raw, so it isn't echoed among the numbered lines.
 process.stdin.setRawMode?.(true)
 process.stdin.on('data', (d) => {
+  fs.appendFileSync(join(dir, `${name}.keys`), d)
   if (d.includes('q') && !fs.existsSync(join(dir, `${name}.key`))) {
     fs.writeFileSync(join(dir, `${name}.key`), String(Date.now()))
   }
 })
+if (title) {
+  process.stdout.write(`\x1b]0;${title}\x07`)
+}
 process.stdout.write(line())
 at()
 const steady = () => {

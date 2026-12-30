@@ -399,3 +399,23 @@ What it leaves out: the start of the app and its window, the start of the new se
 Memory on the Mac before the update has two states with 20 terminals, in all builds: 123 to 127 MiB or 199 to 211 MiB. Trials so far: main and copy 5 of 12 in the higher state, the fix
 2 of 6. Why isn't known. Because two states can hide a difference, it is compared within each state there: the medians of fix and main differ by at most 40 MiB in both, and the fix isn't in
 the higher state more often than main by more than chance (one-sided exact test, 5%). Everywhere else memory is judged as before.
+
+Trimming is dropped (PR 95083, run 52710172677). The PR now has a third commit instead: hidden terminals pause their replay while one on screen attaches.
+
+Changed in the rule by the lead, before the next trial: the full reopen time as a guard also covers all terminals together. "All terminals" is the moment the last of them has its data: its
+pane's first data, or, for a pane that asked for none, the first full read of its output. If the whole 95% interval of that difference lies above the limit (300 or 1,000 ms), the fix fails.
+On the data of trial 52679458516 (old fix, seen before this was written) it was 1,044 ms on Linux, 709 on Windows and 2,013 on the Mac in the median with 20 terminals.
+
+Changed in the script: the terminal on screen is the newest of the 20. It was the oldest, which the app also attaches first, so earlier trials flattered main and fix alike. Every terminal prints its own
+letters, so a line in the wrong terminal is counted as an error. The judge now has the history parts, both guards and the two memory states of the Mac (split at 165 MiB); it checks itself with made-up
+values at every start. A state seen in only the fix has nothing to be compared with and is undecided.
+
+Rows, for what the new order could break; one session of 20 overflowed terminals each, Linux and Windows. All must pass on the fix:
+
+- typed: 40 marks typed as soon as the terminal on screen is drawn arrive complete, in order, and only there.
+- switch: right after the first drawing one hidden terminal is opened and 120 ms later another; it is drawn, and the marks typed there arrive only there.
+- quit: the app quits right after the first drawing and is opened again.
+- again: the same, but another version is put in place in between, so a second takeover follows.
+- agent: four hidden terminals with Claude's titles, two working and two idle. The status is read from the first moment on; it ends as it was before. Also run on main, to compare what is seen on the way.
+
+After each: every terminal has at least 4,900 lines without one missing, repeated, out of order or from another terminal, up to its last; every shell lives; one service runs, a new one.

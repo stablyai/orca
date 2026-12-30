@@ -57,10 +57,130 @@ const split = (r) => {
     'all terminals fed at': r.pane.findLast((p) => p.reply && p.at < 30000)?.at
   }
 }
+/** What RULE.md judges in a reopening, in ms after the start of the app or as a duration; null when a mark is absent. */
+export const judged = (r) => {
+  const p = split(r),
+    parts = [
+      p['write file'],
+      p['read file and rebuild'],
+      p['visible data took'],
+      p['drawing after it']
+    ]
+  if (parts.some((v) => v === null || v === undefined)) {
+    return null
+  }
+  const fed = new Map()
+  for (const c of r.pane) {
+    if (c.reply && c.id && !fed.has(c.id)) {
+      fed.set(c.id, c.at)
+    }
+  }
+  // A pane that got no data of its own counts from when the app had its output.
+  for (const c of r.calls) {
+    if (c.full && c.answered && !fed.has(c.session)) {
+      fed.set(c.session, c.answered)
+    }
+  }
+  const history = parts.reduce((a, v) => a + v, 0)
+  return {
+    history,
+    rest: r.drawnMs - history,
+    drawnMs: r.drawnMs,
+    allMs: fed.size >= r.size ? Math.max(...fed.values()) : null
+  }
+}
+/** The four numbers of all pairs as fix minus main; returns [verdict, explanation]. */
+export const judgeReopening = (pairs, limit) => {
+  const d = (k) => pairs.map(([a, b]) => a[k] - b[k]),
+    [history, rest, drawn, every] = ['history', 'rest', 'drawnMs', 'allMs'].map((k) =>
+      interval(d(k))
+    )
+  if (!history) {
+    return ['UNDECIDED', 'fewer than 6 pairs']
+  }
+  // Work moved out of the measured parts counts too.
+  const moved = rest[0] > 0 ? med(d('rest')) : 0,
+    [low, high] = history.map((v) => v + moved)
+  const text = `history parts and drawing ${low} to ${high}${moved ? ` (with ${moved} from the rest)` : ''}, full time ${drawn.join(' to ')}, all terminals ${every.join(' to ')}`
+  return [
+    low > limit || drawn[0] > limit || every[0] > limit
+      ? 'FAIL'
+      : high <= limit
+        ? 'PASS'
+        : 'UNDECIDED',
+    text
+  ]
+}
+const ABOVE = 165
+/** Chance that the fix has at least `a` of its `n` in the higher state if it is no likelier there than main (b of m). */
+export const chance = (a, n, b, m) => {
+  const choose = (x, y) =>
+    y < 0 || y > x
+      ? 0
+      : Array.from({ length: y }, (_, i) => (x - i) / (y - i)).reduce((p, v) => p * v, 1)
+  let p = 0
+  for (let k = a; k <= Math.min(n, a + b); k++) {
+    p += (choose(n, k) * choose(m, a + b - k)) / choose(n + m, a + b)
+  }
+  return p
+}
+/** Memory of the Mac before the update: compared within each of its two states, and how often each occurs. */
+export const judgeStates = (fix, main, limit) => {
+  const [fh, mh] = [fix, main].map((l) => l.filter((v) => v > ABOVE)),
+    [fl, ml] = [fix, main].map((l) => l.filter((v) => v <= ABOVE))
+  const p = chance(fh.length, fix.length, mh.length, main.length)
+  const apart = [
+    [fl, ml],
+    [fh, mh]
+  ].map(([a, b]) => (a.length && b.length ? med(a) - med(b) : null))
+  const text = `lower state fix ${fl.length} main ${ml.length}, apart ${apart[0]?.toFixed(1) ?? '-'}; higher fix ${fh.length} main ${mh.length}, apart ${apart[1]?.toFixed(1) ?? '-'}; chance ${p.toFixed(3)}`
+  if (fix.length < 6 || main.length < 6) {
+    return ['UNDECIDED', `fewer than 6 each; ${text}`]
+  }
+  if (p < 0.05 || apart.some((v) => v !== null && v > limit)) {
+    return ['FAIL', text]
+  }
+  // A state only the fix was seen in has nothing to be compared with.
+  return [(fl.length && !ml.length) || (fh.length && !mh.length) ? 'UNDECIDED' : 'PASS', text]
+}
+{
+  // The judge must tell these apart.
+  const of = (h, rest, all) => ({ history: h, rest, drawnMs: h + rest, allMs: all }),
+    run = (f, m) =>
+      judgeReopening(
+        Array.from({ length: 8 }, (_, i) => [f(i), m(i)]),
+        1000
+      )[0]
+  const main = (i) => of(500 + i, 3000 + i, 9000)
+  const low = [123, 124, 125, 126, 124, 123],
+    high = [202, 205, 207, 209, 204, 206]
+  const cases = [
+    [run(main, main), 'PASS'],
+    [run((i) => of(1700 + i, 3000 + i, 9000), main), 'FAIL'],
+    [run((i) => of(i % 2 ? 1700 : 500, 3000 + i, 9000), main), 'UNDECIDED'],
+    [run((i) => of(1200 + i, 3500 + i, 9000), main), 'FAIL'],
+    [run((i) => of(500 + i, 3000 + i, 10500), main), 'FAIL'],
+    [judgeStates([...low, ...high], [...low, ...high], 40)[0], 'PASS'],
+    [judgeStates(high, low, 40)[0], 'FAIL'],
+    [judgeStates([...high, 124, 125], [...low, 203, 204], 40)[0], 'PASS'],
+    [judgeStates([...low, 203], low, 40)[0], 'UNDECIDED'],
+    [judgeStates([...low, ...high.map((v) => v + 60)], [...low, ...high], 40)[0], 'FAIL']
+  ]
+  const off = cases.findIndex(([got, want]) => got !== want)
+  if (off !== -1) {
+    throw new Error(`the judge is wrong in case ${off}: ${cases[off]}`)
+  }
+}
 const flagged = (r) => (r.held ?? []).filter((h) => h.overflowed === true).length
 const bad = (r) =>
   r.lines.filter(
-    (l) => l.missing || l.repeated || l.backward || l.last !== l.written || l.end !== l.written
+    (l) =>
+      l.missing ||
+      l.foreign ||
+      l.repeated ||
+      l.backward ||
+      l.last !== l.written ||
+      l.end !== l.written
   ).length
 /** What the rule needs and a record lacks. A session with anything here counts for nothing. */
 const lacks = (r) =>
@@ -71,6 +191,7 @@ const lacks = (r) =>
           r.held?.length !== r.size &&
           `one session per terminal (${r.held?.length})`,
         r.lines?.length !== r.size && 'lines of every terminal',
+        !(r.side === 'same' || judged(r)?.allMs) && 'the times of a reopening',
         r.lines?.some((l) => !(l.kept > 0) || !(l.written >= 90000)) && 'line counts',
         ...['drawnMs', 'closedBefore', 'openAfterTakeover', 'closedAfter'].map(
           (k) => !(r[k] > 0) && k
@@ -132,7 +253,33 @@ for (const os of [...new Set(all.map((r) => r.os))].sort()) {
     }
     // Counted times come from sessions without the look where there are any.
     const plain = whole('fix', false).length === 0
-    for (const k of ['drawnMs', 'closedBefore', 'closedAfter']) {
+    for (const other of ['fix', 'copy']) {
+      const pairs = whole(other, plain)
+        .map((x) => [judged(x), judged(whole('main', plain).find((y) => y.round === x.round) ?? x)])
+        .filter(([a, b]) => a && b && a !== b)
+      if (pairs.length) {
+        for (const k of ['history', 'rest', 'drawnMs', 'allMs']) {
+          const d = pairs.map(([a, b]) => a[k] - b[k])
+          console.log(`${other} - main, ${k}: median ${med(d)} (${d.join(' ')})`)
+        }
+        const [verdict, why] = judgeReopening(pairs, LIMIT.drawnMs[size])
+        console.log(`REOPENING ${other}, limit ${LIMIT.drawnMs[size]}: ${verdict}, ${why}`)
+      }
+    }
+    const byState = os.startsWith('darwin') && size === 20
+    if (byState) {
+      for (const other of ['fix', 'copy']) {
+        const before = (side) => whole(side, plain).map((r) => r.closedBefore)
+        if (before(other).length) {
+          console.log(
+            `MEMORY before the update, by state, ${other}: ${judgeStates(before(other), before('main'), LIMIT.closedBefore[size]).join(', ')}`
+          )
+        }
+      }
+    }
+    for (const k of byState
+      ? ['drawnMs', 'closedAfter']
+      : ['drawnMs', 'closedBefore', 'closedAfter']) {
       const pairs = (side) =>
         whole(side, plain)
           .map((x) => [x[k], whole('main', plain).find((y) => y.round === x.round)?.[k]])
@@ -155,7 +302,7 @@ for (const os of [...new Set(all.map((r) => r.os))].sort()) {
           const i = interval(d.map((x) => x[0] - x[1])),
             limit = LIMIT[k][size]
           console.log(
-            `${k}, limit ${limit}: ${i ? `95% interval ${i[0]} to ${i[1]}: ${i[1] <= limit ? 'PASS' : i[0] > limit ? 'FAIL' : 'UNDECIDED'}` : 'UNDECIDED, fewer than 6 pairs'}`
+            `${k}, limit ${limit}${k === 'drawnMs' ? ' (guard only)' : ''}: ${i ? `95% interval ${i[0]} to ${i[1]}: ${i[1] <= limit ? 'PASS' : i[0] > limit ? 'FAIL' : 'UNDECIDED'}` : 'UNDECIDED, fewer than 6 pairs'}`
           )
         }
       }

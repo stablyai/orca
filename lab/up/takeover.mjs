@@ -5,7 +5,19 @@ import * as L from './lib.mjs'
 import { watchApp, PAGE, correctAt } from './watch.mjs'
 import { terminalLines } from './inside.mjs'
 import { serviceState } from './service-state.mjs'
-import { text, lines, count, node, cmd, pick, clear, contents, make, send } from './steps.mjs'
+import {
+  text,
+  lines,
+  wordOf,
+  count,
+  node,
+  cmd,
+  pick,
+  clear,
+  contents,
+  make,
+  send
+} from './steps.mjs'
 const { say, sleep, j, need, until, alive, WIN } = L,
   { OUT } = process.env
 const [round, ...specs] = process.argv.slice(2)
@@ -55,7 +67,9 @@ async function session(spec) {
       await send(o, t, cmd(node, join(L.HERE, 'spill.cjs'), o.x, t.name))
     }
     await until('all started', () => T.every((t) => count(f(t, 'at'))), 90000, 500)
-    await pick(o, T[0].tabId)
+    // The one on screen is the newest, so it isn't first merely because it is the oldest.
+    const V = T.at(-1)
+    await pick(o, V.tabId)
     await sleep(8000)
     r.old = service(from)
     need(!(await o.quit()).forced, 'the app did not quit')
@@ -87,7 +101,7 @@ async function session(spec) {
       async () =>
         /P\d+#/.test(
           await o.page
-            .locator(`.terminal-pane-root[data-terminal-tab-id="${T[0].tabId}"] .xterm-rows`)
+            .locator(`.terminal-pane-root[data-terminal-tab-id="${V.tabId}"] .xterm-rows`)
             .first()
             .innerText({ timeout: 1000 })
         ),
@@ -108,12 +122,12 @@ async function session(spec) {
         if (!clicked && Date.now() - keyFrom > 4000) {
           clicked = Date.now()
           await o.page
-            .locator(`.terminal-pane-root[data-terminal-tab-id="${T[0].tabId}"] .xterm`)
+            .locator(`.terminal-pane-root[data-terminal-tab-id="${V.tabId}"] .xterm`)
             .first()
             .click()
         }
         await o.page.keyboard.press('q')
-        return count(f(T[0], 'key'))
+        return count(f(V, 'key'))
       },
       30000,
       40
@@ -150,14 +164,14 @@ async function session(spec) {
     for (const t of T) {
       const written = JSON.parse(text(f(t, 'last'))).n
       const got = (await contents(o, t.tabId)).lines.map((l) => l[0])
-      r.lines.push({ name: t.name, written, ...lines(got, 'P') })
+      r.lines.push({ name: t.name, written, ...lines(got, 'P', wordOf(t.name)) })
     }
-    const { wrote } = JSON.parse(text(f(T[0], 'last'))),
+    const { wrote } = JSON.parse(text(f(V, 'last'))),
       screen = await o.page.evaluate(() => globalThis.__screen ?? []),
       right = correctAt(screen, wrote)
     Object.assign(r.marks, {
       right: mark(right),
-      typed: mark(+text(f(T[0], 'key')))
+      typed: mark(+text(f(V, 'key')))
     })
     const seen = await o.app.evaluate(() => globalThis.__reopen)
     r.watched = mark(seen.installed)
@@ -169,6 +183,7 @@ async function session(spec) {
       .map((p) => ({ ...p, asked: mark(p.asked), at: mark(p.at) }))
     r.screen = screen.slice(0, 80).map((s) => [mark(s[0]), ...s.slice(1)])
     r.wrote = wrote.slice(0, 1)
+    r.shown = V.tabId
     r.startup = [...o.log.slice(logAt).matchAll(/^\[startup\] (\S+) t=(\d+)(.*)$/gm)].map((m) => [
       m[1],
       +m[2] + r.marks.app,

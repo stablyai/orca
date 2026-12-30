@@ -147,6 +147,65 @@ jobs:
             path: "${{ runner.os == 'Windows' && 'C:\\lb\\out' || '/tmp/lb/out' }}",
             retention-days: 14
           }
+  rows:
+    needs: [plan, build]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && fromJSON(needs.plan.outputs.b).rows && contains(fromJSON('["success","skipped"]'), needs.build.result) }}
+    strategy: { fail-fast: false, matrix: { job: '${{ fromJSON(needs.plan.outputs.b)._rows_ }}' } }
+    name: rows ${{ matrix.job.os }} ${{ strategy.job-index }}
+    runs-on: ${{ matrix.job.os }}
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v6
+        with: { sparse-checkout: lab/up, persist-credentials: false }
+      - uses: actions/setup-node@v6
+        with: { node-version: 24, package-manager-cache: false }
+      - uses: actions/download-artifact@v7
+        with:
+          {
+            name: 'apps-${{ matrix.job.os }}',
+            path: apps,
+            run-id: '${{ fromJSON(needs.plan.outputs.b).packages || github.run_id }}',
+            github-token: '${{ github.token }}'
+          }
+      - name: Unpack
+        shell: bash
+        env:
+          MAIN: ${{ fromJSON(needs.plan.outputs.b).main }}
+          FIX: ${{ fromJSON(needs.plan.outputs.b).fix }}
+        run: |
+          set -euo pipefail
+          [ "$(tr -d '\r' < apps/commits.txt)" = "main is $MAIN"$'\n'"fix is $FIX" ] || { echo 'packages of other commits'; cat apps/commits.txt; exit 1; }
+          if [ "$RUNNER_OS" = Windows ]; then L=/c/lb; echo 'LAB=C:\lb' >> "$GITHUB_ENV"; echo 'OUT=C:\lb\out' >> "$GITHUB_ENV"; else L=/tmp/lb; echo "LAB=$L" >> "$GITHUB_ENV"; echo "OUT=$L/out" >> "$GITHUB_ENV"; fi
+          mkdir -p $L/out $L/p $L/tool; cp apps/commits.txt $L/out/; cat apps/commits.txt
+          for v in main main2 fix fix2; do
+            D=$L/dl/1.4.327-lab.$v; mkdir -p $D
+            if [ "$RUNNER_OS" = macOS ]; then ditto -x -k apps/$v.zip $D; rm apps/$v.zip; else mkdir -p $D/app; zstd -dc apps/$v.tar.zst | tar -xf - -C $D/app; rm apps/$v.tar.zst; fi
+          done
+          cp lab/up/* $L/tool/; cd $L/tool; npm init -y > /dev/null; npm pkg set type=module; npm install --no-audit --no-fund --silent playwright@1.66.1
+          if [ "$RUNNER_OS" = Windows ]; then echo '127.0.0.1 raw.githubusercontent.com' >> /c/Windows/System32/drivers/etc/hosts; else echo '127.0.0.1 raw.githubusercontent.com' | sudo tee -a /etc/hosts > /dev/null; fi
+      - if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq; sudo apt-get install -y -qq xvfb openbox rsync libgtk-3-0t64 libnss3 libasound2t64 libgbm1 libxss1 libsecret-1-0 > $OUT/apt.log 2>&1
+          sudo mkdir -p /pkg /opt/Orca
+          for v in main main2 fix fix2; do sudo mv $LAB/dl/1.4.327-lab.$v/app /pkg/1.4.327-lab.$v; sudo chown -R root:root /pkg/1.4.327-lab.$v; sudo chmod 4755 /pkg/1.4.327-lab.$v/chrome-sandbox; done
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          (Xvfb :99 -screen 0 1600x1000x24 > /dev/null 2>&1 &); sleep 2; (DISPLAY=:99 openbox > /dev/null 2>&1 &); echo DISPLAY=:99 >> "$GITHUB_ENV"
+      - name: Run
+        shell: bash
+        run: |
+          cd "$LAB/tool"; F=0
+          node order.mjs fix typed switch quit again agent < /dev/null || F=1
+          node order.mjs main typed agent < /dev/null || true
+          exit $F
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          {
+            name: 'rows-${{ matrix.job.os }}-${{ strategy.job-index }}',
+            path: "${{ runner.os == 'Windows' && 'C:\\lb\\out' || '/tmp/lb/out' }}",
+            retention-days: 14
+          }
   counted:
     needs: [plan, build, trial]
     if: ${{ !cancelled() && needs.trial.result == 'success' && fromJSON(needs.plan.outputs.b).run == 'all' }}

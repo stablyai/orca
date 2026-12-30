@@ -12,9 +12,14 @@ export const text = (f) => {
   }
 }
 /** Numbered lines of one kind: which are absent, repeated or out of order between the first and the last kept one. */
-export const lines = (all, tag) => {
+export const wordOf = (name) => {
+  const letters = 'abcdefghijklmnopqrstuvwxyz',
+    turn = +/\d+$/.exec(name)[0] % 26
+  return letters.slice(turn) + letters.slice(0, turn)
+}
+export const lines = (all, tag, word = 'abcdefghijklmnopqrstuvwxyz') => {
   const n = all
-    .map((l) => new RegExp(`^${tag}(\\d+)# abcdefghijklmnopqrstuvwxyz$`).exec(l)?.[1])
+    .map((l) => new RegExp(`^${tag}(\\d+)# ${word}$`).exec(l)?.[1])
     .filter(Boolean)
     .map(Number)
   const other = all.filter(
@@ -37,6 +42,8 @@ export const lines = (all, tag) => {
     repeated: n.length - seen.size,
     backward: n.filter((v, i) => i && v < n[i - 1]).length,
     other,
+    foreign: all.filter((l) => new RegExp(`^${tag}\\d+# [a-z]{26}$`).test(l) && !l.endsWith(word))
+      .length,
     end: +(all.map((l) => new RegExp(`^${tag}-END-(\\d+)#`).exec(l)?.[1]).find(Boolean) ?? 0)
   }
 }
@@ -46,7 +53,8 @@ export const lines = (all, tag) => {
   need(
     lines(g, 'P').missing === 0 &&
       lines(g.toSpliced(20, 1), 'P').missing === 1 &&
-      lines(g.toSpliced(20, 0, g[20]), 'P').repeated === 1,
+      lines(g.toSpliced(20, 0, g[20]), 'P').repeated === 1 &&
+      lines(g.toSpliced(20, 0, `P7# ${wordOf('t3')}`), 'P').foreign === 1,
     'line checker is blind'
   )
 }
