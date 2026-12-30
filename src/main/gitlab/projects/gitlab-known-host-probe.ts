@@ -210,9 +210,23 @@ export function getGlabHostsForSshHost(
 export function rememberGlabHostWebLocations(
   authStatusOutput: string,
   connectionId?: string | null,
-  localGitOptions: LocalGitExecOptions = {}
+  localGitOptions: LocalGitExecOptions = {},
+  options: { keepSshHostMatches?: boolean } = {}
 ): void {
   const parsed = parseGlabHostWebLocations(authStatusOutput)
+  if (options.keepSshHostMatches) {
+    const stored = getGlabHostWebLocations(connectionId, localGitOptions)
+    for (const [host, { sshHost }] of parsed) {
+      // Every login mapped to an SSH host must answer, so an added one could break a working match.
+      if (
+        sshHost &&
+        !stored?.has(host) &&
+        getGlabHostsForSshHost(sshHost, connectionId, localGitOptions).length > 0
+      ) {
+        parsed.delete(host)
+      }
+    }
+  }
   if (parsed.size === 0) {
     return
   }

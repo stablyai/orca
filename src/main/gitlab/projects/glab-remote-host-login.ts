@@ -122,7 +122,9 @@ export async function learnOmittedGlabHosts(
       return
     }
     allHostsRetryAt.set(runKey, output === null ? Date.now() + NEGATIVE_ENTRY_TTL_MS : Infinity)
-    rememberGlabHostWebLocations(output ?? '', connectionId, localGitOptions)
+    rememberGlabHostWebLocations(output ?? '', connectionId, localGitOptions, {
+      keepSshHostMatches: true
+    })
   })
   if (lastRunFailed) {
     // An unreachable instance may hold it up again; a later lookup reads what it learns.

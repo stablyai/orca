@@ -21,7 +21,7 @@ import {
 import { retryJob } from '../pipelines/pipeline-job-mutations'
 import { getWorkItemDetails } from '../work-items/work-item-details'
 import { _resetKnownHostsCache, allHostsProbes, getGlabKnownHosts } from './gitlab-known-host-probe'
-import { getProjectRef } from './gitlab-project-ref-resolution'
+import { getProjectRef, getProjectRefForRemote } from './gitlab-project-ref-resolution'
 
 vi.mock('../../git/command-runner/hosted-cli/glab-exec-file', () => ({
   glabExecFileAsync: vi.fn()
@@ -250,6 +250,23 @@ it('never offers an environment token to the hosts that glab omits', async () =>
   expect((await listIssues(repoPath)).items).toEqual([])
   expect(allHostsProbeCount()).toBe(0)
   expect(calls).toEqual([])
+})
+
+it('keeps a matched project when an omitted login with the same SSH host is broken', async () => {
+  addRemote('origin', remote('demo/sample'))
+  addRemote('unmatched', 'git@forge.example.test:team/app.git')
+  mockGlab({
+    sshHosts: { [apiHost]: sshHost, [otherApiHost]: sshHost },
+    defaultHost: apiHost,
+    expiredHosts: [otherApiHost],
+    unreachableHosts: [otherApiHost],
+    projects: { [apiHost]: ['demo/sample'] }
+  })
+  const knownHosts = await getGlabKnownHosts()
+
+  expect(await getProjectRefForRemote(repoPath, 'unmatched', knownHosts)).toBeNull()
+  expect(allHostsProbeCount()).toBe(1)
+  expect(await getProjectRef(repoPath, knownHosts)).toEqual({ host: apiHost, path: 'demo/sample' })
 })
 
 it('does not ask every glab login about an alias of another public forge', async () => {
