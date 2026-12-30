@@ -21,6 +21,7 @@ import {
 import {
   CONNECTOR_CLOUD_BOT_SHARES_FEATURE,
   CONNECTOR_CLOUD_TEAMS_FEATURE,
+  CONNECTOR_CLOUD_TEAMS_TRIGGERS_FEATURE,
   CONNECTOR_DISCORD_READ_FEATURE,
   CONNECTOR_ITEM_ASK_CARD_FEATURE,
   CONNECTOR_ITEM_ASK_CARD_REFRESH_FEATURE,
@@ -116,7 +117,6 @@ export function connectorHelloSaid(
   cloudFeatures: ReadonlySet<string> | null
 ): ConnectorHelloSaid {
   const bots = machine.bots()
-  const triggers = machine.triggers()
   // Only from a machine that takes share_send: without it, the cloud holds nothing for this machine.
   const hostKey = machine.shareSend?.hostKey() ?? null
   const itemAskCard = Boolean(machine.itemAnswer && machine.itemAskCardsEnabled?.() === true)
@@ -124,6 +124,9 @@ export function connectorHelloSaid(
   const teams =
     cloudFeatures?.has(CONNECTOR_CLOUD_TEAMS_FEATURE) ??
     bots.some((bot) => bot.sharedAppWorkspaces?.some(({ source }) => source === 'teams'))
+  // Before the first answer they go with the bots, so a restart never tells the cloud that they are gone.
+  const takesTeamsRules = cloudFeatures?.has(CONNECTOR_CLOUD_TEAMS_TRIGGERS_FEATURE) ?? teams
+  const triggers = machine.triggers().filter(({ source }) => source !== 'teams' || takesTeamsRules)
   const same = {
     triggers,
     hostKey,
