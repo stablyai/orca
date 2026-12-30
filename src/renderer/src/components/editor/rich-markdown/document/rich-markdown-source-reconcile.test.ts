@@ -283,6 +283,27 @@ describe('reconcileSerializedMarkdown', () => {
     }
   )
 
+  it('leaves the other wrapped items as they are when an item leaves the list', () => {
+    const originalSource = '* a\n  a\n* b\n  b\n* c\n  c\n'
+    const editor = createEditor(originalSource)
+    try {
+      const baseCanonical = editor.getMarkdown()
+      editor.commands.setTextSelection(10)
+      editor.commands.liftListItem('listItem')
+
+      expect(
+        reconcileSerializedMarkdown({
+          originalSource,
+          baseCanonical,
+          edited: editor.getMarkdown(),
+          roundTrip: realRoundTrip
+        })
+      ).toBe('* a\n  a\n\nb\nb\n\n* c\n  c\n')
+    } finally {
+      editor.destroy()
+    }
+  })
+
   it('keeps steps under a quote a list when the list around them becomes bullets', () => {
     const originalSource = '1. a\n   > q\n   2. b\n   3. c\n'
     const editor = createEditor(originalSource)

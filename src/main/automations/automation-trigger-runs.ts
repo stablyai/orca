@@ -5,12 +5,14 @@ import { runHasEvent, type AutomationRunEvent } from '../../shared/automation-ev
 import type { Store } from '../persistence/loading-store/store'
 import type { AutomationRunWriter } from './run-history/run-writer'
 import type { AutomationRunTargetResult } from './ownership/run-target-resolution'
+import { earlierRunWaitsInChat } from './dispatch/earlier-run-waits'
 import { missedBeyondGrace, recordMissedRun } from './dispatch/dispatch-refusal'
 import {
   automationRunFailure,
   type AutomationRunFailure
 } from '../../shared/automations/history/automation-run-failure-copy'
 import { onceClaimed, onceHasRetryableStartFailure } from '../../shared/automation-once'
+import { isAutomationMovingToWsl } from '../persistence/moving-wsl-projects/orchestration/wsl-move-background-backoff'
 import { scheduledStartRetryDue } from '../../shared/automations/scheduling/automation-start-retry'
 
 /** What a wait does beyond a run, whose run row is how its chat shows it ended: its expiry with no
@@ -89,6 +91,10 @@ export async function runScheduledOccurrence(
   // Fold recurring refusals before creating rows so they do not evict real run history.
   const target = ctx.resolveTarget(automation)
   const refusal = await ctx.describeRefusal(target, automation, 'scheduled')
+  // The move can have locked the project during that check.
+  if (isAutomationMovingToWsl(automation)) {
+    return
+  }
   // Once WSL owns the schedule, avoid churning skips on the retained local copy.
   if (refusal?.errorCode === 'wslMoveOwnedByHost') {
     await ctx.runs.advanceNextRun(automation.id, now)
@@ -99,8 +105,11 @@ export async function runScheduledOccurrence(
     return
   }
 
-  // At most one scheduled run waits behind one still starting; later slots fold into one skip.
-  if (scheduledRunQueued(ctx.store, automation.id, scheduledFor)) {
+  // At most one scheduled run waits, to start or in its chat; later slots fold into one skip.
+  if (
+    scheduledRunQueued(ctx.store, automation.id, scheduledFor) ||
+    (await earlierRunWaitsInChat(ctx.store, automation, target))
+  ) {
     await recordQueuedSkip(ctx.runs, automation, scheduledFor)
     await ctx.runs.advanceNextRun(automation.id, now)
     return
@@ -131,7 +140,10 @@ export async function retryScheduledStart(
   }
   const target = ctx.resolveTarget(automation)
   // A refusal records nothing: the failed run already shows, and a later tick asks again.
-  if (await ctx.describeRefusal(target, automation, 'scheduled')) {
+  if (
+    (await ctx.describeRefusal(target, automation, 'scheduled')) ||
+    isAutomationMovingToWsl(automation)
+  ) {
     return
   }
   // Run now may have started during that check.

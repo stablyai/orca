@@ -42,6 +42,7 @@ import {
   type ExecutionHostId
 } from '../../../shared/execution-host/execution-host'
 import { CONNECTOR_CONNECT_CODE_PATTERN } from '#shared/connectors/connector-return-link-url'
+import type { SlackPersonLink } from '#shared/rpc-contract/bots-connector-setup-params'
 import type { ConnectorLinkedAccount } from '#shared/connectors/connector-connect-result'
 
 import {
@@ -96,6 +97,8 @@ type StartConnectOptions = {
   onOpened?: (destination: HttpLinkDestination) => void
   /** GitHub: the trip adds access, for `workspace` if named (see ConnectorConnectStartRequest). */
   addAccess?: { workspace?: string }
+  /** Slack: whom alone the trip may link. */
+  slackLink?: SlackPersonLink
   /** A host too old to add access, or to return it to this browser: no sign-in page opens. */
   onOlderHost?: () => void
 }
@@ -112,7 +115,8 @@ export function startConnectorConnect(
   return startTrip(
     hostId,
     source,
-    (pairingRevision) => connectorTripCalls(hostId, source, pairingRevision).start,
+    (pairingRevision) =>
+      connectorTripCalls(hostId, source, pairingRevision, options.slackLink).start,
     options
   )
 }
@@ -131,7 +135,7 @@ export function startTeamsSetup(
   )
 }
 
-/** Starts the sign-in "It's me" in Teams asks for, which links that person to this computer's account. */
+/** Starts the sign-in "Link Orca account" in Teams asks for, which links that person to this computer's account. */
 export function startTeamsLinkMe(pressed: string, owner: string): Promise<void> {
   return startTrip(
     LOCAL_EXECUTION_HOST_ID,
@@ -201,6 +205,11 @@ async function startTrip(
   }
   if (request !== trip.latest) {
     loopback?.cancel()
+    // Cancelled before the host had begun it, which it then did; a newer start replaces it by itself.
+    // Only a computer that takes `slackLink` surely ends this one trip, not another window's newer one.
+    if (options.slackLink && trip.view.status !== 'waiting') {
+      void calls.cancel(started.value.tripId)
+    }
     return
   }
   const activeLoopback = loopback && started.value.clientLoopback === true ? loopback : null
