@@ -3,7 +3,11 @@ import { rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, vi } from 'vitest'
-import type { ChatOutgoing, ChatSendResult } from '#shared/plugins/workers/plugin-chat-protocol'
+import type {
+  ChatOptionalCall,
+  ChatOutgoing,
+  ChatSendResult
+} from '#shared/plugins/workers/plugin-chat-protocol'
 import type { PluginService } from '../plugin-service'
 import type { PluginWorkerChatHandle } from '../workers/parent-process/plugin-host-process-types'
 import type {
@@ -13,9 +17,11 @@ import type {
 
 export const emptyInbox = {
   connected: () => undefined,
+  seen: async () => undefined,
   received: async () => undefined,
   people: async () => [],
   forget: async () => undefined,
+  leave: async () => undefined,
   close: () => undefined
 }
 export const emptyOutbox = {
@@ -36,6 +42,12 @@ type FakeConnection = { input: PluginChatConnectInput; closed: boolean; started?
 
 export const SCOUT = { id: 'scout', name: 'Scout' }
 export const APP = { pluginKey: 'acme.my-app', app: 'my-app' }
+const INSTALLED = {
+  pluginKey: APP.pluginKey,
+  manifest: {
+    contributes: { chatApps: [{ id: 'my-app', name: 'My App', chatApi: 1, fields: [] }] }
+  }
+}
 
 /** The chat app and its plugin; it knows how many connections of a login are open at a time. */
 export class FakePlugin {
@@ -47,22 +59,26 @@ export class FakePlugin {
   onConnect: (input: PluginChatConnectInput) => void | Promise<void> = () => undefined
   onClose: () => void | Promise<void> = () => undefined
   posts: ChatOutgoing[] = []
-  onPost: (message: ChatOutgoing) => ChatSendResult = () => ({ kind: 'done' })
+  onPost: (message: ChatOutgoing) => ChatSendResult | Promise<ChatSendResult> = () => ({
+    kind: 'done'
+  })
+  /** The functions a plugin may leave out, and what was asked of them. */
+  can: ChatOptionalCall[] = []
+  changes: [ChatOptionalCall, string, string?][] = []
+  onChange: () => ChatSendResult = () => ({ kind: 'done' })
+  private version = 'version 1'
   private listeners = new Set<(event: { contentPacksChanged: boolean }) => void>()
   private chat: PluginWorkerChatHandle | null = this.newProcess()
 
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the slot calls only these four members.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the slot calls only these members.
   service = {
     onChanged: (listener: (event: { contentPacksChanged: boolean }) => void) => {
       this.listeners.add(listener)
       return () => this.listeners.delete(listener)
     },
     runningWorker: () => (this.chat ? { chat: this.chat } : null),
-    findApprovedPlugin: () => ({
-      manifest: {
-        contributes: { chatApps: [{ id: 'my-app', name: 'My App', chatApi: 1, fields: [] }] }
-      }
-    }),
+    getDiscovered: () => [INSTALLED],
+    findApprovedPlugin: () => ({ ...INSTALLED, consentFingerprint: this.version }),
     captureLog: () => () => undefined
   } as unknown as PluginService
 
@@ -82,13 +98,22 @@ export class FakePlugin {
     this.listeners.forEach((listener) => listener({ contentPacksChanged: false }))
   }
 
+  update(): void {
+    this.version = 'version 2'
+    this.startAgain()
+  }
+
   startAgain(): void {
     this.chat = this.newProcess()
     this.listeners.forEach((listener) => listener({ contentPacksChanged: false }))
   }
 
   private newProcess(): PluginWorkerChatHandle {
-    return { apps: ['my-app'], connect: (input) => this.connect(input) }
+    return {
+      apps: ['my-app'],
+      connect: (input) => this.connect(input),
+      holdPosts: async () => () => undefined
+    }
   }
 
   private async connect(input: PluginChatConnectInput): Promise<PluginChatConnection> {
@@ -101,10 +126,11 @@ export class FakePlugin {
       entry.closed = true
       throw error
     }
-    const { me } = this
+    const { me, can } = this
     return {
       me,
       server: 'chat.example.com',
+      can,
       limits: { text: { max: 4000, countIn: 'characters' } },
       start: () => {
         this.started += 1
@@ -114,6 +140,20 @@ export class FakePlugin {
         this.posts.push(message)
         return this.onPost(message)
       },
+      edit: async ({ message }, { text }) => {
+        this.changes.push(['edit', message, text])
+        return this.onChange()
+      },
+      remove: async ({ message }) => {
+        this.changes.push(['remove', message])
+        return this.onChange()
+      },
+      download: async () => ({ kind: 'unknown' }),
+      busy: async ({ message }, on) => {
+        this.changes.push(['busy', message, String(on)])
+        return this.onChange()
+      },
+      gone: new AbortController().signal,
       close: async () => {
         await this.onClose()
         entry.closed = true
@@ -188,6 +228,7 @@ class ChatAppTestWorld {
       store,
       botExists: (botId) => bots.includes(botId),
       botBeingDeleted: () => false,
+      bot: () => undefined,
       listAccounts: async () => undefined,
       inbox: emptyInbox,
       outbox: emptyOutbox,

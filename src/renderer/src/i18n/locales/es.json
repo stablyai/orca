@@ -9191,7 +9191,7 @@
                 "unverified": "La versión antigua del entorno de ejecución del host no pudo confirmar el cierre de las terminales. El espacio de trabajo se mantuvo abierto; actualiza el host y vuelve a intentarlo."
               },
               "output": {
-                "unsaved": "No se pudo guardar en el disco parte de la salida de las terminales, por lo que el espacio de trabajo se mantuvo abierto. Comprueba el espacio libre en disco y vuelve a intentarlo."
+                "unsaved": "No se pudo guardar en el disco parte de la salida de las terminales, por lo que el espacio de trabajo se mantuvo abierto. Comprueba que haya espacio libre en el disco y que Orca pueda acceder a su carpeta de datos, y vuelve a intentarlo."
               },
               "twin": {
                 "unattributed": "Orca no pudo determinar qué host ejecuta las terminales de este espacio de trabajo, por lo que el espacio de trabajo se mantuvo abierto. Vuelve a conectar sus hosts e inténtalo de nuevo."
@@ -16055,7 +16055,8 @@
           "uncompared": "Orca no pudo comparar esta versión con la que aprobaste. Revisa a qué puede acceder antes de actualizar.",
           "newInVersion": "Novedades de esta versión:",
           "titleMany": "Revisar {{value0}} actualizaciones",
-          "history": "Ver sus cambios en {{value0}}"
+          "history": "Ver sus cambios en {{value0}}",
+          "chatApp": "No pide nada nuevo. Orca pregunta antes de cada actualización de un plugin que conecta una app de chat."
         },
         "PluginNotOfficialWarning": {
           "unknownPublisher": "su editor",
@@ -16091,7 +16092,8 @@
           "failed": "No se pudo actualizar {{value0}}",
           "morePlugins": "y {{value0}} plugins más",
           "uncompared": "Orca no pudo compararla con la versión que aprobaste.",
-          "held": "{{value0}} cambió después de que lo revisaras, así que espera tu revisión en Ajustes → Plugins."
+          "held": "{{value0}} cambió después de que lo revisaras, así que espera tu revisión en Ajustes → Plugins.",
+          "chatAppTitle": "{{value0}} {{value1}} necesita tu aprobación"
         },
         "PluginInstallTrustDialog": {
           "titleFolder": "Asegúrate de que confías en esta carpeta",
@@ -21246,10 +21248,8 @@
       },
       "agent": {
         "AgentCombobox": {
-          "19522e25ee": "Administrar agentes",
           "986f946354": "Terminal en blanco",
           "579c768bde": "Ningún agente coincide con tu búsqueda.",
-          "48c6a5a9b4": "Buscar agentes...",
           "9c6b59fe58": "Establecer como predeterminado",
           "1b0d6965fa": "Valor predeterminado actual"
         },
@@ -22777,6 +22777,7 @@
         "send": "Enviar",
         "sendShortcutHint": "{{shortcut}} para enviar",
         "alternateSteerHint": "{{shortcut}} para enviar ahora",
+        "escapeAgainToStop": "Pulsa Esc otra vez para detener",
         "alternateInterruptHint": "{{shortcut}} para interrumpir y enviar",
         "previewQueue": "Poner en cola",
         "previewSteer": "Enviar ahora",
@@ -25350,7 +25351,6 @@
       "handOffToAnotherAgent": "Delegar a agente",
       "untitledSession": "Sesión actual",
       "agent": "Agente",
-      "selectAgent": "Selecciona un agente",
       "detectingAgents": "Detectando agentes en el host de este espacio de trabajo…",
       "detectionFailed": "No se pudieron detectar agentes en el host de este espacio de trabajo.",
       "noAgents": "No se detectaron agentes habilitados en este host del espacio de trabajo.",
@@ -25415,6 +25415,15 @@
         "sendShortcutCopy": "Elige {{shortcut}} o {{shiftShortcut}} para añadir líneas nuevas con Intro.",
         "sendShortcutSearchNewLine": "nueva línea",
         "sendShortcutSearchShortcut": "atajo de teclado",
+        "escapeToStopTitle": "Detener con Esc",
+        "escapeToStopCopy": "Cuántas veces hay que pulsar Esc en el cuadro de mensaje para detener el agente. El botón Detener siempre funciona con un solo clic.",
+        "escapeToStopOptionStop": "Pulsar una vez",
+        "escapeToStopOptionConfirm": "Pulsar dos veces",
+        "escapeToStopOptionIgnore": "No hacer nada",
+        "escapeToStopSearchEscape": "escape",
+        "escapeToStopSearchStop": "detener",
+        "escapeToStopSearchTwice": "pulsar dos veces",
+        "escapeToStopSearchNothing": "no hacer nada",
         "followUpBehaviorCopy": "Retiene mensajes e imágenes hasta que termine el turno. Cmd/Ctrl+Intro invierte esto para un mensaje. Con el cuadro vacío, envía ahora el primer mensaje en espera.",
         "inlineVisualsTitle": "Elementos visuales en línea",
         "inlineVisualsCopy": "Permite que los agentes incluyan gráficos, diagramas y maquetas en chats nuevos.",
@@ -26415,10 +26424,6 @@
       "hostUpdateRequired": "Generar títulos de Jira requiere un servidor de Orca más reciente. Actualiza el host de la conexión de Jira e inténtalo de nuevo.",
       "generating": "Generando título. Haz clic para detener.",
       "failed": "No se pudo generar un resumen a partir de la descripción."
-    },
-    "agentCombobox": {
-      "clearSelection": "Borrar selección de agente",
-      "startInTerminal": "Iniciar {{value0}} en una terminal"
     },
     "newWorkspace": {
       "agentOptional": "Agente [Opcional]",
@@ -31257,7 +31262,8 @@
     "compat": {
       "compatible": "El cliente y el servidor del entorno de ejecución son compatibles.",
       "clientTooOld": "Este cliente de Orca es demasiado antiguo para el servidor seleccionado. Actualiza Orca en este equipo. Protocolo del cliente: {{clientProtocol}}; el servidor requiere el protocolo de cliente {{requiredProtocol}}.",
-      "serverTooOld": "Esta app necesita una versión más reciente de Orca en {{host}}. En ese equipo, abre orca.dev/download e instala Orca sobre la versión anterior. Mientras tanto, lo que se esté ejecutando allí seguirá en marcha."
+      "serverTooOld": "Esta app necesita Orca {{version}} o posterior en {{host}}. En ese equipo, abre orca.dev/download, instala Orca sobre la versión anterior y reinícialo. Mientras tanto, lo que se esté ejecutando allí seguirá en marcha.",
+      "serverTooOldOpenUpdates": "Esta app necesita Orca {{version}} o posterior en {{host}}. Abre «Actualizaciones» en la barra de estado para actualizarlo o ver cómo hacerlo. Mientras tanto, lo que se esté ejecutando allí seguirá en marcha."
     },
     "remoteServerPairingErrors": {
       "invalidPairingCode": "Código de emparejamiento no válido. Se esperaba una URL orca://pair?... o datos de emparejamiento sin URL.",
@@ -36554,8 +36560,18 @@
       "removeNote": "Se elimina el inicio de sesión y nadie podrá preguntar allí a {{name}}. El plugin sigue instalado.",
       "removeConfirm": "Quitar",
       "removeFailed": "No se pudo quitar {{app}}.",
+      "unreachable": "No se puede conectar con {{app}} en este momento. Orca lo sigue intentando.",
       "through": "Mediante el plugin {{plugin}}",
-      "removeAction": "Quitar {{app}}…"
+      "removeAction": "Quitar {{app}}…",
+      "notRunning": "El plugin {{plugin}} no se está ejecutando.",
+      "loginRejected": "{{service}} no aceptó ese inicio de sesión.",
+      "otherAccount": "Ese inicio de sesión pertenece a otra cuenta.",
+      "signedOut": "{{app}} cerró la sesión de {{name}}. Vuelve a conectar para continuar.",
+      "blocked": "{{app}} no permite el acceso a {{name}}.",
+      "loginLost": "El inicio de sesión guardado ya no está. Vuelve a conectar para continuar.",
+      "credentialsUnreadable": "No se pudieron leer los inicios de sesión guardados de las apps de chat de plugins en {{host}}. Puede que los haya guardado otra copia de Orca. Si lo configuras de nuevo, habrá que volver a introducirlos todos, para cada agente de este ordenador.",
+      "howToAsk": "Envía un mensaje directo a <code>{{handle}}</code> o menciónalo en un grupo. Responde a sus mensajes para continuar.",
+      "says": "{{app}} dice: {{text}}"
     },
     "lark": {
       "setup": {

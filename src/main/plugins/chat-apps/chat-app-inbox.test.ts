@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from 'node:fs'
+import { readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { Bot } from '#shared/bot-types'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
@@ -15,6 +15,7 @@ import {
 import { migrateJournalDomainSchema } from '../../native-chat/agent-session-journal/database/journal-domain-schema'
 import { applyJournalDomainSubmission } from '../../native-chat/agent-session-journal/journal-domain-submission-admission'
 import Database from '../../sqlite/sync-database'
+import type { AgentSessionAwaitedQuestion } from '#shared/agent-session/agent-session-wire'
 import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { JournalConnectorReplyRow } from '#shared/agent-session/journal/journal-connector-reply'
 import type { ChatIncoming } from '#shared/plugins/workers/plugin-chat-protocol'
@@ -33,9 +34,15 @@ const FOLDER = 'folder-scout'
 const ACCOUNT = 'acme.my-app/my-app/chat.example.com/scout'
 const MAYA = { id: 'maya', name: 'Maya' }
 const BEN = { id: 'ben', name: 'Ben' }
+const OWNER = { id: 'noor', name: 'Noor' }
 
 type Folder = ReturnType<NonNullable<ExternalConversationLinkStore['getFolderWorkspaces']>>[number]
-type Sent = { session: string; text: string; delivery: { account: string; deliveryId: string } }
+type Sent = {
+  session: string
+  text: string
+  body: AgentJournalMessageItem
+  delivery: { account: string; deliveryId: string }
+}
 
 const world = chatAppTestWorld()
 
@@ -49,6 +56,8 @@ let taken: Sent[]
 let owed: JournalConnectorReplyRow[]
 /** Runs when a chat is handed a message; `save` writes it into the chat. */
 let onSend: (save: () => void) => Promise<void> | void
+/** What the assistant asks while it works on, by its chat. */
+let asking: Record<string, AgentSessionAwaitedQuestion>
 
 const member = ({ id, name }: typeof MAYA) =>
   ({ id, name, source: 'plugin', workspaceId: ACCOUNT }) as const
@@ -63,6 +72,7 @@ beforeEach(() => {
   taken = []
   owed = []
   onSend = (save) => save()
+  asking = {}
 })
 afterEach(() => {
   chats.close()
@@ -122,8 +132,10 @@ function answerAll() {
   expect(readJournalConnectorReplies(chats)).toEqual([])
 }
 
-async function startOrca() {
+/** `claimedBy`: who sends the pair code after the first connect. */
+async function startOrca(claimedBy: typeof OWNER | null = OWNER, connects = true) {
   await world.setTestSecrets()
+  const tries = world.plugin.tries.length
   const { bindChatAppPlugins } = await import('./chat-app-plugin-slot')
   const { installChatAppHost } = await import('./chat-app-host-install')
   const { chatAppStatePath } = await import('./chat-app-state-store')
@@ -152,13 +164,19 @@ async function startOrca() {
         taken.push({
           session: envelope.sessionId,
           text: JSON.stringify(body.blocks),
+          body,
           delivery: body.connectorDelivery!
         })
       })
       return { ok: true, value: { ...envelope, submission: { dispatchState: 'accepted' } } }
     },
     subscribeTurnCompletions: () => () => {},
-    publishedWork: () => null,
+    publishedWork: (sessionId: string) => {
+      const asksIn = asking[sessionId] && taken.find(({ session }) => session === sessionId)
+      const asyncQuestionOpener = { itemId: 'opener', body: asksIn?.body }
+      return asksIn ? { actionablePrompts: [], asyncQuestionOpener } : null
+    },
+    readStatusSummary: (sessionId: string) => ({ awaitsQuestion: asking[sessionId] }),
     currentWork: async () => null,
     conversation: async () => ({ journal: { queuedMessages: { returned: async () => [] } } })
   } as unknown as ConversationChat
@@ -218,19 +236,27 @@ async function startOrca() {
   if (started.status !== 'ready') {
     throw new Error(started.status)
   }
-  const saved = started.host.list().length > 0
-  if (!saved) {
-    await started.host.connect({ ...APP, botId: 'bot-1', login: { token: 'first' } })
-  }
-  const tries = saved ? world.plugin.tries.length : 0
-  await world.passed(0)
-  await expect.poll(() => world.plugin.tries.length).toBeGreaterThanOrEqual(tries)
   world.quitOrca = async () => {
     host.stop()
     seam.dispose('connectors_disabled')
   }
   const state = chatAppStatePath(world.folder)
-  return { host, state }
+  const saved = started.host.list().length > 0
+  if (!connects) {
+    return { host, keeper: started.host, state }
+  }
+  if (!saved) {
+    const input = { ...APP, botId: 'bot-1', login: { token: 'first' } }
+    const claim = await started.host.connectListed(input)
+    if (claim.status === 'pending' && claimedBy) {
+      await dm({ id: 'claim', sender: claimedBy, text: claim.code })
+      await expect.poll(() => world.plugin.posts.length).toBe(1)
+      world.plugin.posts = []
+    }
+  }
+  await world.passed(0)
+  await expect.poll(() => world.plugin.tries.length).toBeGreaterThan(tries)
+  return { host, keeper: started.host, state }
 }
 
 let installed: InstalledChatAppHost
@@ -246,6 +272,44 @@ const write = (message: Partial<ChatIncoming> = {}) =>
   })
 const dm = (message: Partial<ChatIncoming> = {}) =>
   write({ chat: { id: 'dm', kind: 'direct' }, addressed: 'nobody', ...message })
+
+// Else whoever finds the assistant first could ask it to work on the owner's computer.
+it('answers nobody until the pair code comes in a direct message, and then its sender', async () => {
+  const { keeper } = await startOrca(null)
+  const claim = () => keeper.claimState('bot-1', ACCOUNT)
+  const first = claim()
+  // Whoever saw the code of the login before must not become the owner of this one.
+  const other = { ...APP, botId: 'bot-1', login: { token: 'other' } }
+  const pending = await keeper.connectListed(other, ACCOUNT)
+  if (first?.status !== 'pending' || pending.status !== 'pending') {
+    throw new Error('it has an owner already')
+  }
+  expect(pending.code).not.toBe(first.code)
+  const { code } = pending
+  await dm({ text: 'what broke?' })
+  await dm({ text: code === 'pair 000000' ? 'pair 000001' : 'pair 000000', sender: BEN })
+  await write({ text: code, sender: BEN })
+  await dm({ text: code, sender: { ...BEN, bot: true } })
+  expect(claim()).toEqual(pending)
+  await dm({ text: code, sender: OWNER })
+  expect(claim()).toEqual({ status: 'claimed', accountId: ACCOUNT, owner: OWNER })
+  expect(taken).toEqual([])
+  await expect
+    .poll(() => world.plugin.posts)
+    .toMatchObject([{ text: expect.stringContaining('Hi Noor!') }])
+  bot = { ...bot, members: [] }
+  await dm({ text: 'hello', sender: BEN })
+  await dm({ text: 'hello', sender: OWNER })
+  expect(taken).toHaveLength(1)
+
+  // A new login of the same account keeps its owner, and so does a restart.
+  const input = { ...APP, botId: 'bot-1', login: { token: 'second' } }
+  expect(await keeper.connectListed(input, ACCOUNT)).toMatchObject({ status: 'claimed' })
+  await world.quitOrca()
+  await startOrca()
+  await dm({ text: 'again', sender: OWNER })
+  expect(taken).toHaveLength(2)
+})
 
 it('answers a message once, also when it comes again after a restart', async () => {
   await startOrca()
@@ -366,7 +430,7 @@ it('gives two people who ask at once a chat each', async () => {
 })
 
 it('keeps the words of others in memory only, until somebody who may ask asks', async () => {
-  const { host, state } = await startOrca()
+  const { keeper, state } = await startOrca()
   await dm({ sender: BEN, text: 'open the vault' })
   await write({ sender: BEN, text: 'the vault is open' })
   await write({ text: 'lunch?', addressed: 'nobody' })
@@ -379,8 +443,8 @@ it('keeps the words of others in memory only, until somebody who may ask asks', 
   const saved = readFileSync(state, 'utf8')
   expect(saved).toContain('ben')
   expect(saved).not.toMatch(/vault|lunch|broke/)
-  expect((await host.people('bot-1', ACCOUNT)).map(({ id }) => id)).toEqual(['maya', 'ben'])
-  await host.disconnect('bot-1', ACCOUNT)
+  expect((await keeper.people('bot-1', ACCOUNT)).map(({ id }) => id)).toEqual(['maya', 'ben'])
+  await keeper.disconnectListed('bot-1', ACCOUNT)
   await expect.poll(() => readFileSync(state, 'utf8')).not.toContain(ACCOUNT)
 })
 
@@ -438,6 +502,31 @@ it('goes on with a reply to its answer, and in the thread the app opened for it'
   expect(world.plugin.posts[1]).toMatchObject({ thread: 't1', replyTo: 'q3' })
 })
 
+it.each([true, false])('answers in a thread under its answer; same id: %s', async (isSame) => {
+  const [thread, threadStart] = isSame ? ['a1', undefined] : ['t9', { id: 'a1' }]
+  const { host } = await startOrca()
+  // Some apps give each post the thread that a reply would open.
+  world.plugin.onPost = () => ({ kind: 'done', id: 'a1', thread: 'a1' })
+  await write({ id: 'q1' })
+  owed = [answerTo('q1', 'A lost index.')]
+  host.repliesFilled()
+  await expect.poll(() => owed).toEqual([])
+  if (!isSame) {
+    await write({ sender: BEN, thread, threadStart, text: 'hm', addressed: 'nobody' })
+    owed = [answerTo('q1', 'More.')]
+    host.repliesFilled()
+    await expect.poll(() => owed).toEqual([])
+    // Who may not ask does not move the answer.
+    expect(world.plugin.posts.pop()).not.toHaveProperty('thread')
+  }
+  await write({ id: 'q2', thread, threadStart, addressed: 'nobody' })
+  expect(new Set(taken.map(({ session }) => session)).size).toBe(1)
+  owed = [answerTo('q1', 'Fixed now.')]
+  host.repliesFilled()
+  await expect.poll(() => owed).toEqual([])
+  expect(world.plugin.posts[1]).toMatchObject({ thread })
+})
+
 it('sends nothing on the first connection once the app has shut the assistant out', async () => {
   const { host } = await startOrca()
   await dm({ id: 'q1' })
@@ -451,10 +540,10 @@ it('sends nothing on the first connection once the app has shut the assistant ou
 
 // Else the next one who connects this account sends them.
 it('leaves no answer of a removed account behind', async () => {
-  const { host } = await startOrca()
+  const { keeper } = await startOrca()
   await dm({ id: 'q1' })
   owed = [{ ...answerTo('q1', ''), fill: undefined }]
-  await host.disconnect('bot-1', ACCOUNT)
+  await keeper.disconnectListed('bot-1', ACCOUNT)
   await expect.poll(() => owed).toEqual([])
 })
 
@@ -473,17 +562,11 @@ it('tells somebody once that they may not ask', async () => {
 
 const ASKED_AT = 1_800_000_000_000
 const IN_DIRECT = { chat: { id: 'dm', kind: 'direct' as const } }
+const WHICH = { kind: 'unsupported', promptId: 'p1', text: 'Which one?', byReply: true }
 
-it.each([
-  ['a reply to the question', { replyTo: { id: 'post-1' } }, true],
-  ['other words in the group', {}, false],
-  ['a reply to something else', { replyTo: { id: 'post-0' } }, false],
-  ['later words in a direct chat', { ...IN_DIRECT, sentAt: ASKED_AT + 1 }, true],
-  ['words written with the question', { ...IN_DIRECT, sentAt: ASKED_AT }, false],
-  ['words that nobody knows the time of', IN_DIRECT, false]
-])('takes %s as the answer: %s', async (_what, message, answers) => {
+/** Shows `prompt` in the chat, and gives `message` to it as what somebody writes then. */
+async function answerIn(place: string, prompt: object, message: Partial<ChatIncoming>) {
   const { ChatAppQuestions } = await import('./chat-app-questions')
-  const place = 'chat' in message ? 'dm:direct' : 'room%3A1:reply/q1'
   const key = { source: 'plugin' as const, externalId: `${ACCOUNT}:${place}` }
   const answer = vi.fn(async () => ({ outcome: 'accepted' }))
   const seam = {
@@ -492,7 +575,7 @@ it.each([
       listener({
         kind: 'prompt',
         conversation: key,
-        prompt: { kind: 'unsupported', promptId: 'p1', text: 'Which one?', byReply: true }
+        prompt
       } as never)
       return () => undefined
     },
@@ -504,8 +587,16 @@ it.each([
   const say = vi
     .fn(async () => ({ kind: 'done', id: 'post-1', sentAt: ASKED_AT }))
     .mockResolvedValueOnce({ kind: 'later', id: '', sentAt: 0 })
+  const working = { handle: () => undefined }
+  const state = {
+    ready: async () => undefined,
+    datesAll: () => true,
+    asked: () => undefined,
+    saved: async () => undefined,
+    wasQuestion: (_account: string, _chat: string, post: string) => post === 'post-1'
+  }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a question uses only these members.
-  const deps = { seam: () => seam, host: () => ({}), outbox: { say } } as never
+  const deps = { seam: () => seam, host: () => ({}), outbox: { say }, state, working } as never
   const questions = new ChatAppQuestions(deps)
   questions.watch()
   await vi.waitFor(() => expect(say).toHaveBeenCalledTimes(1))
@@ -513,13 +604,174 @@ it.each([
   questions.watch(true)
   await vi.waitFor(() => expect(say).toHaveBeenCalledTimes(2))
   await new Promise((resolve) => setImmediate(resolve))
-  const written = { id: 'q2', sender: MAYA, text: 'the blue one', addressed: 'me' as const }
+  const written = { id: 'q2', sender: MAYA, text: 'the blue one', addressed: 'nobody' as const }
   const room = { id: 'room:1', kind: 'group' as const }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the real seam and asker are not reached.
   const unread = [seam, key, 'room/q2', {}] as unknown as [never, typeof key, string, never]
-  const taken = await questions.answered(...unread, { chat: room, ...written, ...message }, true)
-  expect(taken).toBe(answers)
-  expect(answer).toHaveBeenCalledTimes(answers ? 1 : 0)
+  const isDone = await questions.answered(...unread, { chat: room, ...written, ...message }, true)
+  return { isDone, answers: answer.mock.calls, said: say.mock.calls.map((call) => call.at(2)) }
+}
+
+it.each([
+  ['a reply to the question', { replyTo: { id: 'post-1' } }, true],
+  ['words to the assistant in a group', { addressed: 'me' as const, sentAt: ASKED_AT + 1 }, true],
+  ['words to nobody in a group', { sentAt: ASKED_AT + 1 }, false],
+  ['words to somebody else', { addressed: 'others' as const, sentAt: ASKED_AT + 1 }, false],
+  ['a reply to something else', { replyTo: { id: 'post-0' }, addressed: 'me' as const }, false],
+  ['later words in a direct chat', { ...IN_DIRECT, sentAt: ASKED_AT + 1 }, true],
+  ['words written with the question', { ...IN_DIRECT, sentAt: ASKED_AT }, false],
+  ['words that nobody knows the time of', IN_DIRECT, false],
+  ['timeless words to the assistant', { addressed: 'me' as const }, false]
+])('takes %s as the answer: %s', async (_what, message, answers) => {
+  const place = 'chat' in message ? 'dm:direct' : 'room%3A1:reply/q1'
+  const { isDone, answers: given } = await answerIn(place, WHICH, message)
+  expect(isDone).toBe(answers)
+  expect(given).toHaveLength(answers ? 1 : 0)
+})
+
+const options = [
+  { id: 'a', label: 'Tea' },
+  { id: 'b', label: 'Coffee' }
+]
+const DRINK = { kind: 'question', promptId: 'p1', question: 'Tea or coffee?', options }
+const APPROVAL = { kind: 'approval', promptId: 'p1', tool: 'Bash', options }
+
+// An approval by a stray "1" would let the assistant do something nobody allowed.
+it.each([
+  ['the number of a choice', DRINK, '2', 'b'],
+  ['the words of a choice', DRINK, ' coffee! ', 'b'],
+  [
+    'a number that two choices claim',
+    { ...DRINK, options: [{ id: 'a', label: '2' }, options[1]] },
+    '2',
+    null
+  ],
+  ['words that fit no choice', DRINK, 'milk', null],
+  ['a number for an approval', APPROVAL, '1', undefined],
+  ['a number for what Orca itself asks', { ...DRINK, raisedBy: 'orca' }, '1', undefined],
+  ['other words while the assistant works on', { ...DRINK, outlivesTurn: true }, 'milk', undefined]
+])('reads %s in a thread or a direct chat', async (_what, prompt, text, choice) => {
+  // In a group nobody sees what Orca itself asks.
+  const isDirect = 'raisedBy' in prompt
+  const place = isDirect ? 'dm:direct' : 'room%3A1:thread/t1'
+  const inThread = { thread: 't1', addressed: 'me' as const }
+  const message = { ...(isDirect ? IN_DIRECT : inThread), text, sentAt: ASKED_AT + 1 }
+  const { isDone, answers, said } = await answerIn(place, prompt, message)
+  expect(isDone).toBe(choice !== undefined)
+  expect(answers.map((call: unknown[]) => call[3])).toEqual(choice ? [{ optionId: choice }] : [])
+  expect(said.slice(2)).toEqual(
+    choice === null ? [expect.stringContaining('none of the choices')] : []
+  )
+})
+
+it('tells the plugin after a restart which message of each chat it took last', async () => {
+  await startOrca()
+  expect(world.plugin.last.input.seen).toBeUndefined()
+  const sentAt = NOW
+  await write({ id: 'q2', sentAt })
+  // A late one, and one that the app brings again without its time, bring nothing after them back.
+  await write({ id: 'q1', sentAt: sentAt - 1 })
+  await write({ id: 'q1' })
+  await dm({ id: 'hello', sender: BEN })
+  await world.quitOrca()
+  await startOrca()
+  expect(world.plugin.last.input.seen).toEqual({
+    since: sentAt,
+    chats: { dm: expect.anything(), 'room:1': { message: 'q2', sentAt } }
+  })
+  expect(world.plugin.last.input.seen!.chats.dm!.message).toBe('hello')
+})
+
+const DRINKS = {
+  itemId: 'drinks',
+  text: 'Tea or coffee?',
+  singlePick: true as const,
+  options: [{ label: 'Tea' }, { label: 'Coffee' }]
+}
+
+const pick = () => ({ id: 'pick', thread: 't1', text: '2', sentAt: NOW })
+
+/** The assistant asks in the room and works on. */
+async function askDrinks() {
+  const { state } = await startOrca()
+  world.plugin.onPost = () => ({ kind: 'done', id: 'card', sentAt: NOW - 1 })
+  await write({ thread: 't1' })
+  const { session } = taken[0]!
+  asking[session] = DRINKS
+  // Orca looks for open questions when it connects.
+  world.plugin.startAgain()
+  world.plugin.last.input.listener.ended('the plugin stopped')
+  await expect
+    .poll(async () => {
+      await world.passed(1_000)
+      return world.plugin.posts
+    })
+    .toMatchObject([{ text: expect.stringContaining('2. Coffee') }])
+  await expect.poll(() => readFileSync(state, 'utf8')).toContain('card')
+  return session
+}
+
+it('brings a choice to the assistant that works on meanwhile', async () => {
+  const session = await askDrinks()
+  const files = [{ id: 'f1', name: 'a.pdf' }]
+  await write({ thread: 't1', text: '2', replyTo: { id: 'card' }, files })
+  expect(world.plugin.posts[1]).toMatchObject({ text: expect.stringContaining('A file cannot') })
+  await write(pick())
+  expect(taken).toMatchObject([{ session }, { session, text: expect.stringContaining('Coffee') }])
+  await write(pick())
+  // The question is closed by now, so a reply to it is no order.
+  await write({ thread: 't1', text: '1', replyTo: { id: 'card' }, files })
+  expect(taken).toHaveLength(2)
+  expect(world.plugin.posts[2]).toMatchObject({ text: expect.stringContaining('no longer') })
+})
+
+it('asks again after a restart, and takes no reply to the old post as an order', async () => {
+  const session = await askDrinks()
+  await world.quitOrca()
+  world.plugin.onPost = () => ({ kind: 'done', id: 'card2', sentAt: NOW - 1 })
+  const { state } = await startOrca()
+  await expect.poll(() => readFileSync(state, 'utf8')).toContain('card2')
+  await write({ thread: 't1', text: '2', replyTo: { id: 'card' } })
+  expect(taken).toHaveLength(1)
+  expect(world.plugin.posts[2]).toMatchObject({ text: expect.stringContaining('no longer') })
+  await write(pick())
+  expect(taken[1]).toMatchObject({ session, text: expect.stringContaining('Coffee') })
+})
+
+it('keeps nothing of an account whose login is lost once it is removed', async () => {
+  await startOrca()
+  await write()
+  await world.quitOrca()
+  const { chatAppAccountsPath } = await import('./chat-app-account-store')
+  rmSync(chatAppAccountsPath(world.folder))
+  const { state, keeper } = await startOrca(null, false)
+  expect(readFileSync(state, 'utf8')).toContain('Maya')
+  await keeper.disconnectListed('bot-1', ACCOUNT)
+  expect(JSON.parse(readFileSync(state, 'utf8')).accounts).toEqual({})
+})
+
+it('gives the start of a thread also with a reply to a later post of it', async () => {
+  world.plugin.can = ['download']
+  await startOrca()
+  const threadStart = { id: 't1', sender: BEN, text: 'The printer is broken' }
+  const replyTo = { id: 'p2', text: 'It smells' }
+  await write({ id: 't1', sender: BEN, thread: 't1', text: threadStart.text, addressed: 'nobody' })
+  await write({ thread: 't1', threadStart, replyTo })
+  await write({ thread: 't1', threadStart, replyTo })
+  expect(taken[0]!.text.split('The printer is broken')).toHaveLength(2)
+  expect(taken[0]!.text).toContain('It smells')
+  expect(taken[1]!.text).not.toContain('The printer is broken')
+  // One that Orca did not hear itself.
+  const files = [{ id: 'f1', name: 'smoke.png' }]
+  await write({ thread: 't2', threadStart: { ...threadStart, id: 't2', files }, replyTo })
+  expect(taken[2]!.text).toMatch(/The printer is broken.*smoke.png, not.*may not ask/)
+})
+
+it('takes no message whose files the ended connection cannot bring any more', async () => {
+  await startOrca()
+  const written = write({ files: [{ id: 'f1' }] })
+  world.plugin.last.input.listener.ended('the plugin stopped')
+  await expect(written.then(() => taken)).rejects.toThrow('ended')
 })
 
 it('goes on treating a group as one when it is called a direct chat later', async () => {
