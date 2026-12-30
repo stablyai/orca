@@ -16,25 +16,38 @@ import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { useWorkingSweep } from '../motion/use-working-motion'
 import { MiddleCutFileName } from '../text/MiddleCutFileName'
+import type { ScrollableList } from '../list/list-place'
 import { NAV_BAR_BUTTON_SIZE, NAV_BAR_ICON_SIZE, NavBarButtonOnSheetContext } from './NavBarButton'
 
 export const NAV_BAR_HEIGHT = 52
+/** With a title and a subtitle, which outgrow NAV_BAR_HEIGHT at larger text sizes. */
+export const navBarHeightAt = (textScale: number) =>
+  Math.max(
+    NAV_BAR_HEIGHT,
+    (type.navTitle.lineHeight + type.navSubtitle.lineHeight) * textScale + 2 * spacing.xs
+  )
 const HAIRLINE_FADE_PX = 12
 /** Puts a trailing icon's edge, not its button's, on the page margin. */
 const BAR_INSET = layout.screenInset - (NAV_BAR_BUTTON_SIZE - NAV_BAR_ICON_SIZE) / 2
 
 export type NavBarScrollProps = {
-  ref: (node: unknown) => void
+  ref: (node: ScrollableList | null) => void
   onScroll: ReturnType<typeof Animated.event>
   scrollEventThrottle: number
+}
+
+/** The bar's hairline shows once something has scrolled under it. */
+export function navBarDividerOpacity(scrollY: Animated.Value) {
+  return scrollY.interpolate({
+    inputRange: [0, HAIRLINE_FADE_PX],
+    outputRange: [0, 1],
+    extrapolate: 'clamp'
+  })
 }
 
 /** Scroll-only bottom hairline state shared by a sticky header and its scrollable list. */
 export function useNavBarScrollDivider() {
   const scrollY = useRef(new Animated.Value(0)).current
-  const reset = useCallback(() => {
-    scrollY.setValue(0)
-  }, [scrollY])
   const onScroll = useMemo(
     () =>
       Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], {
@@ -42,17 +55,11 @@ export function useNavBarScrollDivider() {
       }),
     [scrollY]
   )
-  const dividerOpacity = useMemo(
-    () =>
-      scrollY.interpolate({
-        inputRange: [0, HAIRLINE_FADE_PX],
-        outputRange: [0, 1],
-        extrapolate: 'clamp'
-      }),
-    [scrollY]
-  )
+  const dividerOpacity = useMemo(() => navBarDividerOpacity(scrollY), [scrollY])
+  const list = useRef<ScrollableList>(null)
   const ref = useCallback(
-    (node: unknown) => {
+    (node: ScrollableList | null) => {
+      list.current = node
       if (!node) {
         scrollY.setValue(0)
       }
@@ -62,14 +69,14 @@ export function useNavBarScrollDivider() {
   return useMemo(
     () => ({
       dividerOpacity,
-      reset,
+      list,
       scrollProps: {
         ref,
         onScroll,
         scrollEventThrottle: 16
       } satisfies NavBarScrollProps
     }),
-    [dividerOpacity, onScroll, ref, reset]
+    [dividerOpacity, onScroll, ref]
   )
 }
 
@@ -282,7 +289,8 @@ const stylesSheet = themedStyleSheet((colors) => ({
     borderBottomColor: colors.borderSubtle
   },
   bar: {
-    height: NAV_BAR_HEIGHT,
+    minHeight: NAV_BAR_HEIGHT,
+    paddingVertical: spacing.xs,
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,

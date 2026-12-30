@@ -5,7 +5,6 @@ import {
 } from '../../../../src/shared/folder-workspaces/thread-home'
 import type { TuiAgent } from '../../../../src/shared/agent-launch/catalog/tui-agent'
 import { errorMessage } from '../../../../src/shared/errors/error-message'
-import { translate } from '../../i18n/mobile-i18n'
 import { folderWorkspaceRemove } from '../../host-screen/host-screen-operations'
 import type { HostProjectGroup } from '../../project-admission/use-host-project-groups'
 import type { ProjectAdmissionHost } from '../../project-admission/use-project-admission-hosts'
@@ -13,12 +12,14 @@ import { isWriteUnconfirmed, sendRememberedWrite } from '../../transport/rpc/rem
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { RpcIncompatibleReplyError } from '../../transport/rpc/rpc-incompatible-reply-error'
 import { draftGroup, type DraftGroup } from '../launcher/launcher-draft-project'
-import { startLauncherThread, THREAD_NEEDS_NEWER_HOST } from '../launcher/start-launcher-thread'
+import { startLauncherThread } from '../launcher/start-launcher-thread'
+import {
+  NO_PROJECT_NEEDS_NEWER_HOST,
+  PROMPT_NEEDS_NEWER_HOST,
+  THREAD_NEEDS_NEWER_HOST
+} from './create-error-words'
 import { folderWorkspaceCreateRun, type GroupWorkspaceCreateResult } from './group-workspace-create'
 import { WORKTREE_CREATE_TIMEOUT_MS } from './workspace-create-timeout'
-
-/** Shown as the update notice, which names the computer. */
-export const NO_PROJECT_NEEDS_NEWER_HOST = 'no_project_needs_newer_host'
 
 /** The same on every computer, so a draft keeps it when it moves. */
 const NO_PROJECT: DraftGroup = { key: `paired:${THREAD_HOME_REQUEST}`, name: 'No project' }
@@ -46,12 +47,6 @@ export function noProjectGroup(host: ProjectAdmissionHost, name: string): HostPr
     }
   }
 }
-
-const updateNeeded = () =>
-  translate(
-    'newWorkspace.launcher.updateForNoProject',
-    'Update Orca on that computer to start without a project.'
-  )
 
 /** Makes the thread's own folder on the computer, then starts in it. */
 export async function startThreadWithoutProject(args: {
@@ -90,7 +85,7 @@ export async function startThreadWithoutProject(args: {
     typeof workspace.folderPath !== 'string' ||
     workspace.folderPath.split(/[\\/]/).pop() !== workspace.id
   ) {
-    return { error: updateNeeded(), uncertain: false }
+    return { error: NO_PROJECT_NEEDS_NEWER_HOST, uncertain: false }
   }
   const started = await startLauncherThread({
     ...args,
@@ -105,7 +100,10 @@ export async function startThreadWithoutProject(args: {
         .catch(() => undefined)
     }
     return {
-      error: started.message === THREAD_NEEDS_NEWER_HOST ? updateNeeded() : started.message,
+      error:
+        started.message === THREAD_NEEDS_NEWER_HOST || started.message === PROMPT_NEEDS_NEWER_HOST
+          ? NO_PROJECT_NEEDS_NEWER_HOST
+          : started.message,
       uncertain: started.uncertain
     }
   }

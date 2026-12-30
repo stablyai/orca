@@ -93,6 +93,8 @@ type TerminalDocumentState = {
     limits: ReplayScrollbackChange[]
   }
   afterDrainCallbacks: (() => void)[]
+  // The latest init's, called once its screen is the one drawn.
+  onInitShown?: () => void
   ready: boolean
   smoothScrollOffsetY: number
   pendingNormalScrollDeltaY: number
