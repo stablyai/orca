@@ -19,6 +19,8 @@ export type StructuredAgentContextUsage = {
   /** Null, with the window, when the provider states only a percentage. */
   usedTokens: number | null
   windowTokens: number | null
+  /** Where the agent compacts on its own, when known. */
+  autoCompactAtTokens?: number
   /** Rounded and unclamped, so an over-limit session reads above 100. */
   percentage: number
   /** True when the count comes from the last response rather than a report. */
@@ -115,6 +117,12 @@ function mergeLiveContextUsage(
   }
 }
 
+function autoCompactPoint(
+  tokens: number | undefined
+): Pick<StructuredAgentContextUsage, 'autoCompactAtTokens'> {
+  return tokens ? { autoCompactAtTokens: tokens } : {}
+}
+
 function summarizeStructuredAgentContextFacts({
   used: fact,
   window
@@ -123,6 +131,7 @@ function summarizeStructuredAgentContextFacts({
     return {
       usedTokens: fact.usedTokens,
       windowTokens: fact.windowTokens,
+      ...autoCompactPoint(fact.autoCompactAtTokens),
       percentage: fact.percentage,
       estimated: false,
       categories: fact.categories
@@ -149,6 +158,7 @@ function summarizeStructuredAgentContextFacts({
   return {
     usedTokens,
     windowTokens: window.tokens,
+    ...autoCompactPoint(window.autoCompactAtTokens),
     percentage: Math.round((usedTokens / window.tokens) * 100),
     estimated: true,
     categories: []

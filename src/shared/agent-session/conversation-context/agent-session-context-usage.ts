@@ -47,6 +47,8 @@ export type AgentSessionContextReport = {
 /** The main thread's window. After a model change the writer holds estimates until a new one lands. */
 export type AgentSessionContextWindow = {
   tokens: number
+  /** Where the agent compacts on its own, when known. */
+  autoCompactAtTokens?: number
   capturedAt: number
 }
 
@@ -129,6 +131,7 @@ export function sameAgentSessionContextUsage(
   }
   return (
     left.window?.tokens === right.window?.tokens &&
+    left.window?.autoCompactAtTokens === right.window?.autoCompactAtTokens &&
     left.window?.capturedAt === right.window?.capturedAt &&
     sameContextUsed(left.used, right.used, true)
   )
@@ -146,6 +149,8 @@ export function sameAgentSessionContextUsageFacts(
     return false
   }
   return (
-    left.window?.tokens === right.window?.tokens && sameContextUsed(left.used, right.used, false)
+    left.window?.tokens === right.window?.tokens &&
+    left.window?.autoCompactAtTokens === right.window?.autoCompactAtTokens &&
+    sameContextUsed(left.used, right.used, false)
   )
 }

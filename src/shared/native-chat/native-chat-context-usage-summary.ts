@@ -6,6 +6,8 @@ export type NativeChatContextUsageSummary = {
   /** Null, with the window, when the provider states only a percentage. */
   usedTokens: number | null
   windowTokens: number | null
+  /** Where the agent compacts on its own, when known. */
+  autoCompactAtTokens?: number
   percentage: number
   estimated: boolean
   /** Largest first, as a share of the window; empty rows are dropped, and deferred rows sit outside the used total. */
@@ -27,6 +29,8 @@ export function contextUsageRingReadout(usage: NativeChatContextUsageSummary): {
   critical: boolean
   /** Null when the provider states only a percentage. */
   tokens: { used: string; window: string } | null
+  /** Null when the agent's own compaction point is unknown. */
+  autoCompactAt: string | null
 } {
   return {
     filled: Math.min(Math.max(usage.percentage, 0), 100),
@@ -37,7 +41,10 @@ export function contextUsageRingReadout(usage: NativeChatContextUsageSummary): {
         : {
             used: formatContextTokenCount(usage.usedTokens),
             window: formatContextTokenCount(usage.windowTokens)
-          }
+          },
+    autoCompactAt: usage.autoCompactAtTokens
+      ? formatContextTokenCount(usage.autoCompactAtTokens)
+      : null
   }
 }
 
@@ -83,6 +90,7 @@ export function summarizeContextUsage(
   return {
     usedTokens: usage.usedTokens,
     windowTokens: usage.windowTokens,
+    ...(usage.autoCompactAtTokens ? { autoCompactAtTokens: usage.autoCompactAtTokens } : {}),
     percentage: usage.percentage,
     estimated: usage.estimated,
     rows: usage.categories

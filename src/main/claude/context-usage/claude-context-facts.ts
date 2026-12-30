@@ -43,6 +43,8 @@ export class ClaudeContextFacts {
   private windowHint: number | null = null
   /** Last known context window for sizing mid-turn throttle thresholds. */
   private knownWindowTokens: number | null = null
+  /** The last report's window, whose compaction point a result repeating that size keeps. */
+  private reportedWindow: AgentSessionContextWindow | null = null
   /** Check the journal before seeding a configured window hint. */
   private journalMayLackWindow = true
   /** At most one mid-turn ask per acquisition for a window no hint, report or result supplied. */
@@ -115,6 +117,7 @@ export class ClaudeContextFacts {
     this.windowReported = false
     this.windowHint = null
     this.knownWindowTokens = null
+    this.reportedWindow = null
     this.forget(observedAt, true)
   }
 
@@ -227,7 +230,7 @@ export class ClaudeContextFacts {
     const tokens = this.windowReported
       ? null
       : claudeContextWindowFromResult(message, this.mainModel)
-    const facts = tokens === null ? undefined : { window: { tokens, capturedAt: end.completedAt } }
+    const facts = tokens === null ? undefined : { window: this.settledWindow(tokens, end) }
     if (facts) {
       this.servedModel = null
       this.journalMayLackWindow = false
@@ -249,13 +252,23 @@ export class ClaudeContextFacts {
     this.requestReport(settled)
   }
 
+  private settledWindow(tokens: number, end: ClaudeTurnEnd): AgentSessionContextWindow {
+    const known = this.reportedWindow?.tokens === tokens ? this.reportedWindow : null
+    return { ...known, tokens, capturedAt: end.completedAt }
+  }
+
   /** A report asked for before a newer used count retains only the window; otherwise it also replaces usage. */
   recordReport(
     target: ClaudeContextReportTarget,
     report: AgentSessionContextReport,
     askedAt: number
   ): void {
-    const window = { tokens: report.windowTokens, capturedAt: report.capturedAt }
+    const window: AgentSessionContextWindow = {
+      tokens: report.windowTokens,
+      ...(report.autoCompactAtTokens ? { autoCompactAtTokens: report.autoCompactAtTokens } : {}),
+      capturedAt: report.capturedAt
+    }
+    this.reportedWindow = window
     // Keep the response-model baseline so a later root-model switch is still caught.
     if (this.servedModel === STALE) {
       this.servedModel = null

@@ -57,7 +57,13 @@ const Used = lazyZodSchema(() =>
 
 export const AgentSessionContextUsageSchema = lazyZodSchema(() =>
   z.object({
-    window: z.object({ tokens: WindowTokens, capturedAt: CapturedAt }).optional(),
+    window: z
+      .object({
+        tokens: WindowTokens,
+        autoCompactAtTokens: TokenCount.optional(),
+        capturedAt: CapturedAt
+      })
+      .optional(),
     used: Used.optional()
   })
 )

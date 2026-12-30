@@ -4109,6 +4109,7 @@
       "title": "Context",
       "left": "{{percent}}% context left",
       "used": "{{percent}}% used",
+      "autoCompactAt": "Compacts automatically at about {{tokens}}",
       "compact": "Compact"
     },
     "composerAttachments": {

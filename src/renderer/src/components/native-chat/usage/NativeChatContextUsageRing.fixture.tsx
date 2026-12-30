@@ -77,3 +77,47 @@ export const percentOnly = defineFixture({
     frame.querySelector<HTMLButtonElement>('button[data-native-chat-context-usage]')?.click()
   }
 })
+
+// Neon nearly at the point where its agent compacts on its own.
+const neonUsage = summarizeContextUsage({
+  usedTokens: 488_900,
+  windowTokens: 512_000,
+  autoCompactAtTokens: 512_000,
+  percentage: 95,
+  estimated: true,
+  categories: []
+})
+
+export const neonAutoCompact = defineFixture({
+  ...deferredTools,
+  render: () => (
+    <div className="flex h-56 items-end justify-end bg-background p-4">
+      <NativeChatContextUsageRing usage={neonUsage} />
+    </div>
+  )
+})
+
+const claudeUsage = summarizeContextUsage({
+  usedTokens: 142_000,
+  windowTokens: 200_000,
+  autoCompactAtTokens: 167_000,
+  percentage: 71,
+  estimated: false,
+  categories: [
+    { id: 'system_prompt', name: 'System prompt', tokens: 4_100 },
+    { id: 'system_tools', name: 'System tools', tokens: 8_900 },
+    { id: 'memory_files', name: 'Memory files', tokens: 5_700 },
+    { id: 'messages', name: 'Messages', tokens: 123_300 },
+    { id: 'free_space', name: 'Free space', tokens: 25_000 },
+    { id: 'autocompact_buffer', name: 'Autocompact buffer', tokens: 33_000 }
+  ]
+})
+
+export const claudeAutoCompact = defineFixture({
+  ...deferredTools,
+  render: () => (
+    <div className="flex h-96 items-end justify-end bg-background p-4">
+      <NativeChatContextUsageRing usage={claudeUsage} />
+    </div>
+  )
+})

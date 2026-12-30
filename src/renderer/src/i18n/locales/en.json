@@ -24742,6 +24742,7 @@
         "title": "Context",
         "estimated": "Estimated from the last response.",
         "onDemand": "On demand, not counted",
+        "autoCompactAt": "Compacts automatically at about {{tokens}}",
         "categories": {
           "systemPrompt": "System prompt",
           "systemTools": "System tools",
