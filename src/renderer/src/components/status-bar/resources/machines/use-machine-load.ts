@@ -18,6 +18,7 @@ export type MachineLoad =
 export function useMachineLoad(environmentId: string | null, active: boolean): MachineLoad | null {
   const [load, setLoad] = useState<MachineLoad | null>(null)
 
+  // oxlint-disable-next-line react-doctor/effect-needs-cleanup -- cleanup clears the one timer, and `cancelled` stops a late answer restarting it.
   useEffect(() => {
     if (!active) {
       return

@@ -68,22 +68,10 @@ export function ResourceUsagePopoverPanel({
     openSpaceResults
   } = controller
   const listShown = controller.machineListShown
-  // Focus follows a move between the list and a machine, but never the popover's opening.
-  const [navigated, setNavigated] = useState(false)
-  const showMachine = (opened: boolean): void => {
-    setNavigated(true)
-    controller.setMachineOpened(opened)
-  }
+  const { navigated, showMachine, selectTab } = useMachineNavigation(controller)
 
   return (
-    <Tabs
-      value={controller.selectedTab}
-      onValueChange={(tab) => {
-        setNavigated(false)
-        controller.setSelectedTab(tab)
-      }}
-      className="min-h-0 flex-1"
-    >
+    <Tabs value={controller.selectedTab} onValueChange={selectTab} className="min-h-0 flex-1">
       {/* Why: one child, so the header row sits flush on the content; the tabs are the header, with no separate title bar. */}
       <div className="flex min-h-0 flex-1 flex-col">
         <div className="flex h-10 shrink-0 items-stretch justify-between gap-2 border-b border-border px-3">
@@ -166,17 +154,11 @@ export function ResourceUsagePopoverPanel({
           className="flex min-h-0 flex-col data-[state=inactive]:hidden"
         >
           {controller.showsMachineList ? (
-            <>
-              {daemonUnreachable && renderDaemonUnreachableBanner({ daemonActions }, t)}
-              <ResourceMachines
-                active={controller.resourceViewActive}
-                shownHostId={controller.machine.shownHostId}
-                followedHostId={controller.followedMachineHostId}
-                followedLabel={controller.machine.followLabel}
-                focusShown={navigated}
-                onOpenMachine={() => showMachine(true)}
-              />
-            </>
+            <MachineListView
+              controller={controller}
+              focusShown={navigated}
+              onOpenMachine={() => showMachine(true)}
+            />
           ) : (
             <>
               {controller.hasMachineList && (
@@ -287,5 +269,52 @@ export function ResourceUsagePopoverPanel({
         </TabsContent>
       </div>
     </Tabs>
+  )
+}
+
+type Controller = ReturnType<typeof useResourceUsageStatusController>
+
+function useMachineNavigation({
+  setMachineOpened,
+  setSelectedTab
+}: Pick<Controller, 'setMachineOpened' | 'setSelectedTab'>) {
+  // Focus follows a move between the list and a machine, but never the popover's opening or a tab change.
+  const [navigated, setNavigated] = useState(false)
+  return {
+    navigated,
+    showMachine: (opened: boolean): void => {
+      setNavigated(true)
+      setMachineOpened(opened)
+    },
+    selectTab: (tab: string): void => {
+      setNavigated(false)
+      setSelectedTab(tab)
+    }
+  }
+}
+
+function MachineListView({
+  controller,
+  focusShown,
+  onOpenMachine
+}: {
+  controller: Controller
+  focusShown: boolean
+  onOpenMachine: () => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  const { daemonActions, daemonUnreachable, machine } = controller
+  return (
+    <>
+      {daemonUnreachable && renderDaemonUnreachableBanner({ daemonActions }, t)}
+      <ResourceMachines
+        active={controller.resourceViewActive}
+        shownHostId={machine.shownHostId}
+        followedHostId={controller.followedMachineHostId}
+        followedLabel={machine.followLabel}
+        focusShown={focusShown}
+        onOpenMachine={onOpenMachine}
+      />
+    </>
   )
 }

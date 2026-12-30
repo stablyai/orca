@@ -126,13 +126,7 @@ export function OpenedMachineBar({
   const t = useTranslate()
   return (
     <div className="flex h-9 shrink-0 items-center gap-1 border-b border-border px-2 text-xs">
-      <Button
-        variant="ghost"
-        size="xs"
-        autoFocus={autoFocus}
-        onClick={onBack}
-        className="text-muted-foreground"
-      >
+      <Button variant="ghost-muted" size="xs" autoFocus={autoFocus} onClick={onBack}>
         <ChevronLeft className="size-3" aria-hidden />
         {t('auto.components.settings.NotificationHostToggles.machines', 'Machines')}
       </Button>
