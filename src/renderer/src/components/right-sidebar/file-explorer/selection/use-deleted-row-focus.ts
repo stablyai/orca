@@ -37,6 +37,9 @@ function keepListFocus(getList: () => HTMLElement | null, focusRow: () => void):
         stop()
       } else if (target.isConnected) {
         target.focus({ preventScroll: true })
+      } else if (active === document.body) {
+        // The row was deleted or scrolled out of view; the list keeps the keyboard where it is.
+        getList()?.focus({ preventScroll: true })
       } else {
         focusRow()
       }
@@ -128,10 +131,11 @@ export function useDeletedRowFocus({
       return
     }
     deletingRef.current = null
-    if (document.activeElement === document.body) {
+    const active = document.activeElement
+    if (active === document.body || active === containerRef.current) {
       focusRow(deleting.index)
     }
-  }, [activeWorktreeId, focusRow, rowProjection])
+  }, [activeWorktreeId, containerRef, focusRow, rowProjection])
 
   return useCallback(
     (nodes) => {
