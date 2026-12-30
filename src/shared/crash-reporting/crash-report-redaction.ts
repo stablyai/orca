@@ -6,6 +6,7 @@ import type {
 import {
   QUOTED_FORWARD_SLASH_WSL_PATH_SOURCE,
   redactStackFramePaths,
+  SPACED_PROFILE_PATH_SOURCE,
   UNQUOTED_FORWARD_SLASH_WSL_PATH_SOURCE
 } from '../observability/server-path-redaction'
 import {
@@ -46,6 +47,11 @@ const SECRET_VALUE = new RegExp(
   'iy'
 )
 
+// Steps aside after a quote, where the quoted rules take the whole path with its spaces.
+const SPACED_PROFILE_PATH = new RegExp(String.raw`(?<!["'\x60])${SPACED_PROFILE_PATH_SOURCE}`, 'gu')
+// A path that took a secret's key is left to the generic rules, which keep the key for redactSecretLike.
+const SECRET_KEY_IN_PATH = new RegExp(String.raw`\b(?:${SECRET_KEY}(?:[:=]|\\?$)|Bearer$)`, 'i')
+
 // Quoted paths retain spaces; unquoted paths outside stack frames stop at whitespace to preserve prose.
 const PATH_PATTERNS = [
   // Redact file:// URLs before generic path rules; quoted first so spaces stay intact.
@@ -56,6 +62,7 @@ const PATH_PATTERNS = [
   /(["'`])\/[A-Za-z0-9._-]+\/(?:(?!\1)[^<>\n\r])+\1/g,
   /(["'`])[A-Za-z]:\\(?:(?!\1)[^<>\n\r])+\1/gi,
   /(["'`])\\\\[^\\\s"'`<>\n\r)]+\\(?:(?!\1)[^<>\n\r])+\1/gi,
+  SPACED_PROFILE_PATH,
   // A path cut at an escaped space keeps that backslash, which marks its rest for the later rules.
   /(?<![A-Za-z0-9./])\/[A-Za-z0-9._-]+\/(?:\\ |[^\s"'`<>)]*(?<!\\(?= )))/g,
   /(?<![A-Za-z0-9])[A-Za-z]:\\(?:\\ |[^\s"'`<>\n\r)]*)/gi,
@@ -134,7 +141,9 @@ export function sanitizeCrashReportString(
   }
   sanitized = redactStackFramePaths(sanitized, '[redacted-path]')
   for (const pattern of PATH_PATTERNS) {
-    sanitized = sanitized.replace(pattern, '[redacted-path]')
+    sanitized = sanitized.replace(pattern, (path) =>
+      pattern === SPACED_PROFILE_PATH && SECRET_KEY_IN_PATH.test(path) ? path : '[redacted-path]'
+    )
   }
   sanitized = redactSecretLike(sanitized)
   for (const pattern of LATE_PATH_PATTERNS) {

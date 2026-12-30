@@ -299,6 +299,37 @@ it.each([
 })
 
 it.each([
+  {
+    name: 'Windows and macOS profile folders',
+    input:
+      'open C:\\Users\\John Smith\\AppData\\state.json failed, C:/Users/John Smith/a now, /Users/Mary Jane Smith/x.txt now, spawn C:\\Users\\Ana María Pérez\\x.exe ENOENT',
+    expected:
+      'open [redacted-path] failed, [redacted-path] now, [redacted-path] now, spawn [redacted-path] ENOENT'
+  },
+  {
+    name: 'prose after a path',
+    input: 'open C:\\Users\\bob\\a.ts and Retry later, /Users/bob read/write access denied',
+    expected: 'open [redacted-path] and Retry later, [redacted-path] read/write access denied'
+  },
+  {
+    name: 'a quoted path, which the quoted rules take whole',
+    input: 'open "C:/Users/John Smith/My Docs/a.txt" failed',
+    expected: 'open [redacted-path] failed'
+  },
+  {
+    name: 'a secret key inside a path, whose value stays redacted',
+    input:
+      'cwd C:/Users/John Smith/password: hunter2abc9 x, /Users/John Smith/a;password=\\"hunter2 abc\\" x, /Users/John Smith/Bearer abcdefghijklmnopqrstuvwxyz',
+    expected:
+      'cwd [redacted-path] Smith/password=[redacted] x, [redacted-path] Smith/a;password=[redacted] x, [redacted-path] Smith/[redacted-secret]'
+  }
+])('redacts profile names with spaces in crash reports: $name', ({ input, expected }) => {
+  const once = sanitizeCrashReportString(input)
+  expect(once).toBe(expected)
+  expect(sanitizeCrashReportString(once)).toBe(once)
+})
+
+it.each([
   ['an unquoted uppercase scheme', 'at f (FILE:///Users/alice/secret.log)'],
   ['an unquoted mixed-case scheme', 'at f (File:///home/alice/secret.log)'],
   ['a double-quoted uppercase scheme', 'opened "FILE:///Users/alice/My Docs/a.log" ok'],

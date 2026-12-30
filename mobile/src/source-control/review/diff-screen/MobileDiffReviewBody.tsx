@@ -186,6 +186,7 @@ export function MobileDiffReviewBody({
       <MobileDiffReviewLines
         key={diffState.itemKey}
         lines={diffState.lines}
+        filePath={currentItem?.filePath ?? ''}
         truncated={diffState.truncated}
         commentsByLine={commentsByLine}
         staleCommentIds={staleCommentIds}

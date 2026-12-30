@@ -5,6 +5,8 @@ import { EASE_OUT_CSS } from '../../components/motion/sheet-motion-values'
 
 export const SECTION_MOVE_MS = 220
 export const SECTION_FADE_MS = 180
+// Further than this a slide would run over the rows between, so the section fades in where it now is.
+const SECTION_GLIDE_MAX = 120
 
 const MOVE = { duration: SECTION_MOVE_MS, easing: EASE_OUT_CSS }
 const FADE = { duration: SECTION_FADE_MS, easing: EASE_OUT_CSS }
@@ -33,13 +35,16 @@ export function GlidingSection(props: {
     if (!node || !list) {
       return
     }
-    if (latest.current.fades) {
+    const fadeIn = () => {
       const fade = runPageMotion(node, {
         from: { opacity: 0 },
         to: { opacity: 1 },
         timing: FADE,
         onSettled: () => fade.stop()
       })
+    }
+    if (latest.current.fades) {
+      fadeIn()
     }
     let top = node.offsetTop
     // Runs between layout and paint, for a change in this section or any above it, so none is seen to jump.
@@ -48,6 +53,11 @@ export function GlidingSection(props: {
       const moved = top - next
       top = next
       if (moved === 0 || !latest.current.glides || list.offsetHeight === 0) {
+        return
+      }
+      if (Math.abs(moved) > SECTION_GLIDE_MAX) {
+        gliding?.cancel()
+        fadeIn()
         return
       }
       const { m42 } = new DOMMatrixReadOnly(getComputedStyle(node).transform)
