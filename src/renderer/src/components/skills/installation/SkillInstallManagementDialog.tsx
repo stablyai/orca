@@ -210,6 +210,10 @@ export function SkillInstallManagementDialog({
               }
             : {})
         })
+        if (operation.status === 'cancelled') {
+          setBundleResult(null)
+          return
+        }
         if (operation.status !== 'ok') {
           setError(
             operation.status === 'reconnect-required'
@@ -239,6 +243,11 @@ export function SkillInstallManagementDialog({
         ...(selectedInstall.providers ? { providers: selectedInstall.providers } : {}),
         ...(discardLocal ? { conflictResolution: 'replace-and-discard-local' } : {})
       })
+      if (operation.status === 'cancelled') {
+        const { name, packageDigest } = version ?? selectedInstall
+        setResult({ operationId, name, packageDigest, status: 'cancelled', placements: [] })
+        return
+      }
       if (operation.status !== 'ok') {
         setError(
           operation.status === 'reconnect-required'
