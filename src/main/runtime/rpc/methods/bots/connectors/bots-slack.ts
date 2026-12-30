@@ -287,10 +287,14 @@ export const BOT_SLACK_METHODS = [
         }
         return made
       })
-      // The cloud takes only the newest code, so one more, given to nobody, ends this one.
-      endSignInWithAccess(context, () =>
-        inHandOffTurn(link, async () => (newestHandOff.get(link) === code ? handOff() : undefined))
-      )
+      if (answer.ok) {
+        const isOpen = () => newestHandOff.get(link) === code
+        // The cloud takes only the newest code, so one more, given to nobody, ends this one.
+        endSignInWithAccess(context, {
+          isOpen,
+          end: () => inHandOffTurn(link, async () => (isOpen() ? handOff() : undefined))
+        })
+      }
       return answer
     }
   }),

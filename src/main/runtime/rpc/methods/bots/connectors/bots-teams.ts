@@ -43,6 +43,7 @@ import {
   redeemConnectorFallback
 } from '../../../../../connector-cloud/connector-connect'
 import {
+  isConnectorTripOpen,
   startConnectorTrip,
   waitConnectorTrip
 } from '../../../../../connector-cloud/connector-connect-trips'
@@ -238,7 +239,11 @@ export const BOT_TEAMS_METHODS = [
         return trip.ok ? { ok: true, value: { ...said, ...trip.value } } : trip
       })
       if (answer.ok) {
-        endSignInWithAccess(context, () => cancelConnectorConnect('teams', startedBy))
+        const { tripId } = answer.value
+        endSignInWithAccess(context, {
+          isOpen: () => isConnectorTripOpen(tripId),
+          end: () => cancelConnectorConnect('teams', startedBy)
+        })
       }
       return tripAnswer(context, answer)
     }

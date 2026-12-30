@@ -226,6 +226,39 @@ describe('bots.telegram.* RPCs', () => {
     expect(host.getCredential('777001')?.botId).toBe('bot-other')
   })
 
+  it('takes the link and its people off when the caller loses access while the login goes', async () => {
+    await finishTelegramConnect({
+      host,
+      updateBot: async () => {},
+      input: { botId: bot.id, token: TOKEN, botUsername: 'scout_a8f29c10fe_bot' },
+      apiBaseUrl: fake.baseUrl
+    })
+    const member = { id: '5001', name: 'Maya', source: 'telegram' as const, workspaceId: '777001' }
+    const link = { telegramBotId: '777001', botUsername: 'scout_bot' }
+    bot = { ...bot, telegramBots: [link], members: [member] }
+    let access = 'full'
+    const deleteBot = credStore.deleteBot.bind(credStore)
+    vi.spyOn(credStore, 'deleteBot').mockImplementation(async (id) => {
+      access = 'member'
+      return deleteBot(id)
+    })
+    const ctx = makeCtx(host)
+    Reflect.set(ctx, 'callerScope', { kind: 'bot-share', accountId: 'mate', botId: bot.id })
+    Reflect.set(ctx.runtime.parts.bots.records, 'shareRoles', { accessOf: () => access })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: RPC params union narrowing in test
+    const params = { botId: bot.id, telegramBotId: '777001' } as never
+    expect(await method('bots.telegram.disconnect').handler(params, ctx)).toEqual({ ok: true })
+    expect(host.getCredential('777001')).toBeNull()
+    expect(bot).toMatchObject({ telegramBots: [], members: [] })
+
+    // Lost before anything was removed, the whole link stays.
+    bot = { ...bot, telegramBots: [link], members: [member] }
+    expect(await method('bots.telegram.disconnect').handler(params, ctx)).toMatchObject({
+      ok: false
+    })
+    expect(bot).toMatchObject({ telegramBots: [link], members: [member] })
+  })
+
   it('puts back the credential there was when a reconnect can’t be saved', async () => {
     const connect = (botId: string, updateBot: () => Promise<void>) =>
       finishTelegramConnect({

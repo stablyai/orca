@@ -187,7 +187,10 @@ export const GOOGLE_METHODS = [
         ...(currentApp ? { currentApp } : {}),
         openBrowser: here && callerLoopbackPort === undefined
       })
-      endSignInWithAccess(ctx, () => connect.cancelSignIn(flowOwner(ctx), flow.flowId))
+      endSignInWithAccess(ctx, {
+        isOpen: () => connect.isSigningIn(flow.flowId),
+        end: () => connect.cancelSignIn(flowOwner(ctx), flow.flowId)
+      })
       return flow
     }
   }),

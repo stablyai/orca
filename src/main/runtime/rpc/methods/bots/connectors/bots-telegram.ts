@@ -120,7 +120,11 @@ export const BOT_TELEGRAM_METHODS = [
           { account, profilePhotoJpeg }
         )
         if (started.ok) {
-          endSignInWithAccess(ctx, () => cancelTelegramPairing(started.value.pairingId))
+          const { pairingId } = started.value
+          endSignInWithAccess(ctx, {
+            isOpen: () => telegramPairingBotId(pairingId) !== undefined,
+            end: () => cancelTelegramPairing(pairingId)
+          })
         }
         return started
       })
@@ -272,7 +276,10 @@ export const BOT_TELEGRAM_METHODS = [
       ctx
     ): Promise<RpcResultByMethod['bots.telegram.disconnect']> =>
       telegramRpc.withHost(ctx, async (host) => {
-        await disconnectTelegramBot(host, updateBot(ctx), botId, telegramBotId)
+        // Asked before the login goes: from there on the link and its people have to go too.
+        requireStillFullAccess(ctx)
+        const { records } = ctx.runtime.parts.bots
+        await disconnectTelegramBot(host, (id, u) => records.update(id, u), botId, telegramBotId)
         return ok(undefined)
       })
   }),

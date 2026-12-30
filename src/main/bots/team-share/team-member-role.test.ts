@@ -684,10 +684,11 @@ describe('where a share’s role is kept', () => {
   it('ends a sign-in whose person is made a Member while it is still starting', async () => {
     const r = await rig()
     const ended = vi.fn()
-    rolesOf(r).endWithAccess(TEAMMATE, ended)
+    const signIn = { isOpen: () => true, end: ended }
+    rolesOf(r).endWithAccess(TEAMMATE, signIn)
     await saveTeam(r, team('member'))
     await vi.waitFor(() => expect(ended).toHaveBeenCalledTimes(1))
-    rolesOf(r).endWithAccess(TEAMMATE, ended)
+    rolesOf(r).endWithAccess(TEAMMATE, signIn)
     await vi.waitFor(() => expect(ended).toHaveBeenCalledTimes(2))
   })
 })
