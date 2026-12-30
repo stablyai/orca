@@ -2,6 +2,7 @@
 import { readFile, rename } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Bot } from '#shared/bot-types'
+import { BoundedMap } from '#shared/collections/bounded-map'
 import { connectorStateFolder } from '../bots/core/profile-state-root'
 import { groupIdNow, groupIds, withGroupIdsNow } from '../local-connectors/moved-groups'
 import { writeAtomicStateFile } from './telegram-state-file'
@@ -34,6 +35,7 @@ export const defaultTelegramStatePath = (userDataPath?: string): string =>
 
 export class TelegramStateStore {
   private readonly filePath: string
+  private readonly dmQuotes = new Map<string, BoundedMap<string, true>>()
   private readonly persistDebounceMs: number
   private state: PersistedTelegramState = { version: 1, bots: {} }
   private loadPromise: Promise<void> | null = null
@@ -299,6 +301,9 @@ export class TelegramStateStore {
   }
 
   rememberDmPost(botId: string, id: string): void {
+    if (this.dmQuotes.get(botId)?.has(id)) {
+      return
+    }
     const bot = this.ensureBot(botId)
     const pending = bot.pendingDmPosts ?? []
     if (!pending.includes(id)) {
@@ -317,10 +322,19 @@ export class TelegramStateStore {
     )
   }
 
-  forgetDmPosts(botId: string, ids: string[]): void {
+  acknowledgeDmPosts(botId: string, ids: string[], quotedId?: string): void {
     const bot = this.state.bots[botId]
-    if (bot?.pendingDmPosts) {
-      const read = new Set(ids)
+    const read = new Set(ids)
+    if (quotedId) {
+      // A quoted reply can arrive before Telegram confirms the send to us.
+      const quotes =
+        this.dmQuotes.get(botId) ??
+        new BoundedMap<string, true>({ maxEntries: MAX_PENDING_DM_POSTS })
+      quotes.set(quotedId, true)
+      this.dmQuotes.set(botId, quotes)
+      read.add(quotedId)
+    }
+    if (bot?.pendingDmPosts?.some((id) => read.has(id))) {
       bot.pendingDmPosts = bot.pendingDmPosts.filter((id) => !read.has(id))
       this.schedulePersist()
     }
@@ -328,6 +342,7 @@ export class TelegramStateStore {
 
   async purgeBot(telegramBotId: string): Promise<void> {
     await this.load()
+    this.dmQuotes.delete(telegramBotId)
     if (telegramBotId in this.state.bots) {
       delete this.state.bots[telegramBotId]
       this.schedulePersist()

@@ -21,7 +21,6 @@ export type DmPostWrite = {
   externalId: string
   messageId: number
   done: Promise<void>
-  quoted?: boolean
 }
 const identity = (id: string) => ({
   provider: 'orca' as const,
@@ -88,7 +87,7 @@ export async function noteDmPost(
       },
       { fence, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
     )
-    if (!write.quoted && isCurrent()) {
+    if (isCurrent()) {
       deps.stateStore.rememberDmPost(telegramBotId, id)
     }
   }
@@ -120,28 +119,34 @@ export async function pendingDmPosts(
   const quoted = routed.context.some((item) => item.kind === 'quoted')
     ? getRealReply(message)?.message_id
     : undefined
-  const quotedWrite = earlier.find((w) => w.messageId === quoted)
-  if (!pending.length && !quotedWrite) {
+  if (!pending.length && quoted === undefined) {
     return null
   }
+  const quotedId = quoted === undefined ? undefined : `${externalId}:${quoted}`
+  const unquoted = pending.filter((id) => id !== quotedId)
+  const notes = unquoted.length ? await readDmPosts(deps, routed, unquoted).catch(() => null) : null
+  if (!notes && !quotedId) {
+    return null
+  }
+  return {
+    context: notes?.context ?? [],
+    acknowledge: () =>
+      deps.stateStore.acknowledgeDmPosts(botRef.telegramBotId, notes?.ids ?? [], quotedId)
+  }
+}
+
+async function readDmPosts(
+  deps: TelegramBridgeDeps,
+  routed: TelegramRoutedMessage,
+  unquoted: string[]
+) {
+  const { botRef, externalId } = routed
+  const ids: string[] = []
+  const context: ConnectorContextItem[] = []
   const sessionId = dmSession(deps, externalId, routed.bot.id)
   const chat = sessionId && (await deps.host().chat?.ensure())
   if (!sessionId || !chat) {
     return null
-  }
-  const quotedId = `${externalId}:${quoted}`
-  const ids = quotedWrite || pending.includes(quotedId) ? [quotedId] : []
-  const acknowledge = () => {
-    // A quoted post can finish recording on either side of delivery acceptance.
-    if (quotedWrite) {
-      quotedWrite.quoted = true
-    }
-    deps.stateStore.forgetDmPosts(botRef.telegramBotId, ids)
-  }
-  const unquoted = pending.filter((id) => id !== quotedId)
-  const context: ConnectorContextItem[] = []
-  if (!unquoted.length) {
-    return { acknowledge, context }
   }
   const reads = await chat.journalReads(sessionId)
   let floor = 0
@@ -173,5 +178,5 @@ export async function pendingDmPosts(
   if (unquoted.length) {
     context.unshift({ kind: 'more' })
   }
-  return { acknowledge, context }
+  return { ids, context }
 }

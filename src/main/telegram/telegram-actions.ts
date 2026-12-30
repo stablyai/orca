@@ -1,4 +1,4 @@
-// LocalChatActions adapter for Telegram: places, capabilities, find, and post.
+// LocalChatActions adapter for Telegram: places, capabilities, find, post, and attach.
 import { botMembersFrom, botTelegramBots, type Bot } from '../../shared/bot-types'
 import { mapSettledWithConcurrency } from '#shared/concurrency/map-with-concurrency'
 import type { ConnectorActionResponse } from '../../shared/connector-action-contract'
@@ -10,13 +10,15 @@ import {
   abortedLocalAction,
   type LocalChatActionRuntime,
   type LocalChatActions,
-  type LocalResultPlace
+  type LocalResultPlace,
+  type LocalResultPlaces
 } from '../local-connectors/chat-actions'
 import { localLinksState } from '../local-connectors/local-links-state'
 import { isPrivateTelegramChatId } from './telegram-addressing'
 import { TelegramApiError } from './telegram-api-types'
 import type { TelegramBotApiClient } from './telegram-bot-api'
 import type { TelegramBotCredential } from './telegram-credential-store'
+import { sendTelegramActionAttach } from './telegram-action-attach'
 import { handleTelegramRead } from './telegram-action-read-download'
 import {
   isGroupMember,
@@ -213,6 +215,25 @@ async function checkGroup(bot: Bot, group: Dest, signal: AbortSignal): Promise<D
   }
 }
 
+/** The first of these groups that take a post, and what kept Telegram from saying so of others. */
+async function checkGroups(
+  bot: Bot,
+  known: readonly Dest[],
+  signal: AbortSignal
+): Promise<{ groups: Dest[]; errors: unknown[] }> {
+  const checked = await mapSettledWithConcurrency(
+    known.slice(0, MAX_GROUPS),
+    LOOKUPS_AT_ONCE,
+    (group) => checkGroup(bot, group, signal)
+  )
+  return {
+    groups: checked.flatMap((each) =>
+      each.status === 'fulfilled' && !('ok' in each.value) ? [each.value] : []
+    ),
+    errors: checked.flatMap((each) => (each.status === 'rejected' ? [each.reason] : []))
+  }
+}
+
 function uncheckedGroup(error: unknown): Failure {
   const mapped = mapTelegramActionError(error, 'that Telegram group')
   return mapped.refusal === 'post_uncertain'
@@ -349,10 +370,39 @@ async function telegramResultPlace(
   return { ref, label, hasPerson: ({ userId }) => isGroupMember(client, chatId, userId) }
 }
 
+/** Every group the bot has seen a message in, checked as one alone is. */
+async function telegramResultPlaces(
+  runtime: LocalChatActionRuntime,
+  savedBot: Bot
+): Promise<LocalResultPlaces> {
+  const host = await resolveTelegramHost(runtime)
+  const links = host ? activeLinks(host, savedBot) : ''
+  if (!host || typeof links === 'string') {
+    return { places: [], state: 'failed' }
+  }
+  const bot = host.stateStore.withGroupsNow(savedBot)
+  const known = knownGroups(host, bot, links)
+  const { groups, errors } = await checkGroups(bot, known, AbortSignal.timeout(LOOKUP_TIMEOUT_MS))
+  return {
+    places: groups.map(({ botId, chatId, name }) => ({
+      ref: formatTelegramChatRef(botId, chatId),
+      name,
+      workspace: links.find((link) => link.botId === botId)?.tag || undefined
+    })),
+    state:
+      errors.length > 0 || links.length < botTelegramBots(bot).length
+        ? 'failed'
+        : known.length > MAX_GROUPS
+          ? 'more'
+          : 'complete'
+  }
+}
+
 export const telegramChatActions: LocalChatActions = {
   source: 'telegram',
   triggerRef: telegramTriggerRef,
   resultPlace: telegramResultPlace,
+  resultPlaces: telegramResultPlaces,
   hearingNote: telegramHearingNote,
   async places(bot) {
     return botTelegramBots(bot).map((tb) => ({
@@ -385,7 +435,7 @@ export const telegramChatActions: LocalChatActions = {
           'find lists owner, seen Who can ask people & groups with the owner'
         ]
       ),
-      verbs: ['find', 'read', 'post']
+      verbs: ['find', 'read', 'post', 'attach']
     }
   },
   async act({ verb, ref, args }, context) {
@@ -399,7 +449,7 @@ export const telegramChatActions: LocalChatActions = {
     if (verb === 'read') {
       return handleTelegramRead(host, ref, args, context)
     }
-    if (!host || (verb !== 'find' && verb !== 'post')) {
+    if (!host || (verb !== 'find' && verb !== 'post' && verb !== 'attach')) {
       return !host
         ? fail('not_connected', 'Telegram is not running on this host. Nothing sent.')
         : fail('unsupported', `Telegram does not support \`${verb}\`. Nothing sent.`)
@@ -407,7 +457,7 @@ export const telegramChatActions: LocalChatActions = {
     const bot = host.stateStore.withGroupsNow(context.bot)
     const links = activeLinks(host, bot, args.workspace)
     if (typeof links === 'string') {
-      return fail('not_connected', verb === 'post' ? `${links} Nothing sent.` : links)
+      return fail('not_connected', verb === 'find' ? links : `${links} Nothing sent.`)
     }
     const people = listPeople(host, bot, links)
     const known = knownGroups(host, bot, links)
@@ -416,21 +466,14 @@ export const telegramChatActions: LocalChatActions = {
       ...(context.signal ? [context.signal] : [])
     ])
     if (verb === 'find') {
-      const wanted = ref?.trim().startsWith('@') ? [] : known.slice(0, MAX_GROUPS)
-      const checked = await mapSettledWithConcurrency(wanted, LOOKUPS_AT_ONCE, (group) =>
-        checkGroup(bot, group, signal)
-      )
-      const groups = checked.flatMap((each) =>
-        each.status === 'fulfilled' && !('ok' in each.value) ? [each.value] : []
-      )
+      const wanted = ref?.trim().startsWith('@') ? [] : known
+      const { groups, errors } = await checkGroups(bot, wanted, signal)
       const stopped = abortedLocalAction(context.signal)
       if (stopped) {
         return stopped
       }
-      const missed = checked.flatMap((each) =>
-        each.status === 'rejected'
-          ? [uncheckedGroup(each.reason).message.replace(' Nothing sent.', '')]
-          : []
+      const missed = errors.map((error) =>
+        uncheckedGroup(error).message.replace(' Nothing sent.', '')
       )
       const missing = missed.length
         ? ` Some groups are left out: ${[...new Set(missed)].join(' ')}`
@@ -453,15 +496,15 @@ export const telegramChatActions: LocalChatActions = {
     }
     // The bot may have been disconnected or claimed anew while Telegram was asked.
     const { botId, client, ownerUserId } = target
-    if (
-      host.getClient(botId) !== client ||
-      host.getCredential(botId)?.ownerUserId !== ownerUserId
-    ) {
+    const connected = () =>
+      host.getClient(botId) === client && host.getCredential(botId)?.ownerUserId === ownerUserId
+    if (!connected()) {
       return fail(
         'not_connected',
         "This bot's Telegram connection changed. Nothing sent. Try again."
       )
     }
-    return sendTelegramActionPost(host, target, dest, args, context)
+    const send = verb === 'attach' ? sendTelegramActionAttach : sendTelegramActionPost
+    return send(host, { ...target, connected }, dest, args, context)
   }
 }

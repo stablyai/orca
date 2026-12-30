@@ -1,9 +1,6 @@
 import { recordLayoutApply } from '@/runtime/workspace-layout/commands/layout-apply-send'
-import {
-  pinnedRunEnd,
-  tabOrderAnchor
-} from '../../../../../shared/workspace-layout/tab-groups/tab-order'
-import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import { pinnedRunEnd, tabOrderAnchor } from '#shared/workspace-layout/tab-groups/tab-order'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import type { AppState } from '../../types'
 
 export type RecentlyClosedTabPosition = {

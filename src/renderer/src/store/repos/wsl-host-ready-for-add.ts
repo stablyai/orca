@@ -5,7 +5,7 @@ import {
   getWslHostsTurnedOffLabel
 } from '@/runtime/hosts/wsl/wsl-host-row-status'
 import type { WslHostUnavailableReason } from '@/runtime/hosts/wsl/wsl-host-connect-gate'
-import type { WslHostStatus } from '../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
+import type { WslHostStatus } from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
 import { ERROR_TOAST_DURATION } from './repo-state'
 
 /** The one "Failed to add project" toast; only a cancel adds nothing silently. */

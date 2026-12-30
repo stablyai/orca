@@ -4,8 +4,8 @@ import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrom
 import { useHostBots } from '@/lib/bot-catalog'
 import { useBotHostOrcaAccount } from '@/lib/bot-host-orca-account'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
-import { botSlackApps, type Bot } from '../../../../../shared/bot-types'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+import { botSlackApps, type Bot } from '#shared/bot-types'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import type { BotSlackSetupStep } from './slack-setup-step'
 import { slackWorkspaces } from './SlackWorkspacesSettings'
 

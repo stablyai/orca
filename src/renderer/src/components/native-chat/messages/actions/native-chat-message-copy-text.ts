@@ -1,19 +1,19 @@
 import { translate } from '@/i18n/i18n'
-import { agentMessageTranscriptText } from '../../../../../../shared/agent-session/view/messages/agent-message-display-text'
-import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
-import { nativeChatMessageCopyText } from '../../../../../../shared/native-chat/transcript/messages/native-chat-message-copy-text'
+import { agentMessageTranscriptText } from '#shared/agent-session/view/messages/agent-message-display-text'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
+import { nativeChatMessageCopyText } from '#shared/native-chat/transcript/messages/native-chat-message-copy-text'
 import {
   agentMessageHeading,
   agentMessageShownName
-} from '../../../../../../shared/agent-session/view/messages/agent-message-presentation'
+} from '#shared/agent-session/view/messages/agent-message-presentation'
 import { agentMessageRowLead, agentMessageRowFallback } from '../rows/agent-message-row-lead'
 import { nativeChatNothingToReportLabel } from '../rows/native-chat-message-row-words'
 import { nativeChatStoppedBeforeStartLabel } from '../rows/native-chat-stopped-before-start-row'
 import type { NativeChatTranscriptSlot } from '../../conversation/slots/native-chat-transcript-slots'
 import { nativeChatUsageLimitNoticeBlock } from '../../conversation/slots/native-chat-usage-limit-notice-row'
 import { usageLimitNoticeCopyText } from '../../usage/native-chat-usage-limit-copy-text'
-import { readWholeAgentSessionFailureFact } from '../../../../../../shared/agent-session/failures/agent-session-failure'
-import { agentSessionFailureDetailText } from '../../../../../../shared/agent-session/failures/agent-session-failure-quoted-detail'
+import { readWholeAgentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureDetailText } from '#shared/agent-session/failures/agent-session-failure-quoted-detail'
 
 /** The copy text of the transcript row drawing `messageId`, or null when no row draws it. */
 export function nativeChatSlotCopyText(

@@ -172,7 +172,8 @@ export async function copyNativeChatScratchFolder(
   sourceSessionId: string,
   targetSessionId: string,
   visualFiles: ReadonlySet<string> | undefined,
-  logger?: StructuredAgentSessionLogger
+  logger?: StructuredAgentSessionLogger,
+  limits = LIMITS
 ): Promise<void> {
   if (!stateDirectory || sourceSessionId === targetSessionId || !visualFiles?.size) {
     return
@@ -193,12 +194,12 @@ export async function copyNativeChatScratchFolder(
       sourceReal,
       target,
       targetReal: await realpath(target),
-      files: LIMITS.files,
-      bytes: LIMITS.bytes,
+      files: limits.files,
+      bytes: limits.bytes,
       seen: new Set(),
       logger
     }
-    for (const file of [...visualFiles].slice(-LIMITS.visuals)) {
+    for (const file of [...visualFiles].slice(-limits.visuals)) {
       if (ctx.files <= 0 || ctx.bytes <= 0) {
         break
       }

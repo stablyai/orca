@@ -75,6 +75,8 @@ export type AutomationsPageFocusTarget = {
   returnRunKey?: string
   /** The page's search may hide the row being returned to, so its absence is final. */
   searchActive?: boolean
+  /** True once this page's loaded runs show that its filter or row limit hides the returned run. */
+  isReturnRunHidden?: (runId: string, runKey?: string) => boolean
   page: string
 }
 
@@ -169,6 +171,10 @@ export function useAutomationsPageFocus(
   const returnRunId = target?.returnRunId
   const returnRunKey = target?.returnRunKey
   const searchActive = target?.searchActive ?? false
+  const isReturnRunHiddenRef = useRef(target?.isReturnRunHidden)
+  useEffect(() => {
+    isReturnRunHiddenRef.current = target?.isReturnRunHidden
+  })
   useLayoutEffect(() => {
     // Why: resolving states (loading, deep link) have no target; keep the last real page.
     if (key === null || page === null) {
@@ -193,6 +199,9 @@ export function useAutomationsPageFocus(
     }
     const returning = previous?.returnSelector && previous.parents.includes(page) ? previous : null
     const selector = returning?.returnSelector ?? null
+    const isReturnRowHidden = (): boolean =>
+      returning?.returnRunId !== undefined &&
+      (isReturnRunHiddenRef.current?.(returning.returnRunId, returning.returnRunKey) ?? false)
     const giveUpAt = performance.now() + FOCUS_RETRY_MS
     const focusedAtStart = document.activeElement
     let handle = 0
@@ -229,6 +238,9 @@ export function useAutomationsPageFocus(
         const replacement = container.querySelector<HTMLElement>(selector)
         if (replacement) {
           focusRow(replacement)
+        } else if (isReturnRowHidden()) {
+          resolvePageFocusTarget(container)?.focus({ preventScroll: false })
+          return
         } else if (returning?.returnRunId) {
           requestAutomationRunReveal(returning.returnRunId, returning.returnRunKey)
         }
@@ -255,7 +267,7 @@ export function useAutomationsPageFocus(
       }
       const element =
         (selector ? container.querySelector<HTMLElement>(selector) : null) ??
-        (selector && !searchActive && performance.now() < giveUpAt
+        (selector && !searchActive && performance.now() < giveUpAt && !isReturnRowHidden()
           ? null
           : resolvePageFocusTarget(container))
       if (element) {

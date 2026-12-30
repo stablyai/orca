@@ -58,7 +58,8 @@ export function handleZcodeServerRequest(
     return
   }
   if (method === 'session/readReplyLanguage') {
-    ctx.connection.respond(id, { language: 'en' })
+    // null: ZCode follows the language of the conversation.
+    ctx.connection.respond(id, { language: null })
     return
   }
   if (method === 'interaction/requestProviderRuntimeHeaders') {

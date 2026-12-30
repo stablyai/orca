@@ -1,10 +1,10 @@
-import { agentEntryCompletionAt } from '../../../../../../shared/agent-status/lifecycle/agent-completion-time'
-import type { AgentStatusEntry } from '../../../../../../shared/agent-status/contracts/agent-status-types'
+import { agentEntryCompletionAt } from '#shared/agent-status/lifecycle/agent-completion-time'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
 import {
   AGENT_STATUS_STALE_AFTER_MS,
   agentStatusEvidenceObservedAt
-} from '../../../../../../shared/agent-status/contracts/agent-status-freshness'
-import { KeyedDeadlines } from '../../../../../../shared/collections/keyed-deadlines'
+} from '#shared/agent-status/contracts/agent-status-freshness'
+import { KeyedDeadlines } from '#shared/collections/keyed-deadlines'
 import type { AcceptedAgentStatuses } from './accepted-agent-statuses'
 import type { AgentStatusChange } from '../contracts/agent-status-contract'
 

@@ -18,7 +18,7 @@ import { z } from 'zod'
 import {
   pinnedNodeRuntimeAsset,
   type NodeRuntimeTarget
-} from '../../../shared/node-runtime/node-runtime-pin'
+} from '#shared/node-runtime/node-runtime-pin'
 import {
   ORCAD_MOBILE_WEB_MANIFEST,
   ORCAD_NODE_RUNTIME_MARKER_FILENAME,
@@ -28,13 +28,13 @@ import {
   ORCAD_VERSION_FILENAME,
   orcadTemplateCommonFilenames,
   orcadTemplateTargetFilenames
-} from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
+} from '#shared/remote-runtime/orcad-distribution/orcad-artifacts'
 import {
   getAppEnvironment,
   hasAppEnvironment,
   setAppEnvironment,
   type AppEnvironment
-} from '../../../shared/app-lifecycle/app-environment'
+} from '#shared/app-lifecycle/app-environment'
 import {
   assembleOrcadArtifact,
   materializeOrcadArtifact,

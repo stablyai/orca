@@ -1,4 +1,4 @@
-import type { PtyCellSize } from '../../../../../../shared/terminal/pty/pty-cell-size'
+import type { PtyCellSize } from '#shared/terminal/pty/pty-cell-size'
 import type { IpcPtyTransportOptions, PtyConnectResult, PtyTransport } from '../pty-transport-types'
 import {
   createAgentSessionCreateOperation,
@@ -6,7 +6,7 @@ import {
 } from '../../../../runtime/hosted-terminals/creation/agent-launch/agent-session-create-operation'
 import { callRuntimeRpc } from '../../../../runtime/rpc/calls/runtime-rpc-call'
 import { toRuntimeTerminalWorktreeSelector } from '../../../../runtime/rpc/targets/runtime-worktree-selector'
-import type { PaneAttachReply } from '../../../../../../shared/terminal/pty/lifecycle/pane-attach-reply'
+import type { PaneAttachReply } from '#shared/terminal/pty/lifecycle/pane-attach-reply'
 
 type PtyConnectOptions = Parameters<PtyTransport['connect']>[0]
 const modelLaunchOperations = new WeakMap<IpcPtyTransportOptions, AgentSessionCreateOperation>()

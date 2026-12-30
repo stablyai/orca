@@ -1,13 +1,13 @@
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import type { OtherWindowTabOverview } from '../../../../../shared/window-ownership/window-ownership-contracts'
-import { buildPaletteTabDocument } from '../../../../../shared/palette-match/tab-document'
-import { agentTypeToIconAgent } from '../../../../../shared/agent-status/presentation/agent-type-icon-agent'
-import type { Worktree } from '../../../../../shared/worktree/types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { OtherWindowTabOverview } from '#shared/window-ownership/window-ownership-contracts'
+import { buildPaletteTabDocument } from '#shared/palette-match/tab-document'
+import { agentTypeToIconAgent } from '#shared/agent-status/presentation/agent-type-icon-agent'
+import type { Worktree } from '#shared/worktree/types'
 import type {
   BrowserPage,
   BrowserWorkspace
-} from '../../../../../shared/browser/workspaces/browser-workspace-types'
-import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+} from '#shared/browser/workspaces/browser-workspace-types'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import {
   buildSearchableBrowserPageDocument,
   type SearchableBrowserPage

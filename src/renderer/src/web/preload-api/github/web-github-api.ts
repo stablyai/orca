@@ -1,14 +1,15 @@
 import { callGitHubTargetOperation } from '@/lib/work-items/github/github-work-item-target-request'
 import { requireActiveEnvironment } from '../../runtime/client/web-runtime-session'
-import { requireGitHubWorkItemTargetDetails } from '../../../../../shared/github/work-items/work-item-target'
-import { shouldAcceptMergedFallbackPR } from '../../../../../shared/github/pull-requests/refresh/pr-branch-fallback-rule'
+import { requireGitHubWorkItemTargetDetails } from '#shared/github/work-items/work-item-target'
+import { shouldAcceptMergedFallbackPR } from '#shared/github/pull-requests/refresh/pr-branch-fallback-rule'
 import type { PreloadApi } from '../../../../../preload/api-types'
 import {
-  GITHUB_MARK_PR_READY_RUNTIME_CAPABILITY,
-  GITHUB_MARK_PR_READY_UPDATE_REQUIRED_MESSAGE,
+  GITHUB_RERUN_PR_CHECK_RUNTIME_CAPABILITY,
+  GITHUB_RERUN_PR_CHECK_UPDATE_REQUIRED_MESSAGE,
   GITHUB_SUBMIT_PR_REVIEW_RUNTIME_CAPABILITY,
   GITHUB_SUBMIT_PR_REVIEW_UPDATE_REQUIRED_MESSAGE
-} from '../../../../../shared/source-control/runtime/source-control-runtime-capabilities'
+} from '#shared/source-control/runtime/source-control-runtime-capabilities'
+import { isRefusedByHost } from '#shared/older-versions/hosts-before'
 import { translate } from '@/i18n/i18n'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { GITHUB_WEB_RPC_METHODS, type WebGitHubRuntimeMethod } from './web-github-routes'
@@ -104,6 +105,24 @@ export function createGitHubApi(): WebGitHubApi {
     listWorkItems: (args) => route(GITHUB_WEB_RPC_METHODS.listWorkItems, args),
     prChecks: (args) => route(GITHUB_WEB_RPC_METHODS.prChecks, args),
     prCheckDetails: (args) => route(GITHUB_WEB_RPC_METHODS.prCheckDetails, args),
+    rerunPRCheck: async (args) => {
+      const status = await getRemoteRuntimeStatus()
+      if (!status.capabilities?.includes(GITHUB_RERUN_PR_CHECK_RUNTIME_CAPABILITY)) {
+        return { ok: false, error: GITHUB_RERUN_PR_CHECK_UPDATE_REQUIRED_MESSAGE }
+      }
+      try {
+        return await callRuntimeResult<WebGitHubResult<'rerunPRCheck'>>(
+          GITHUB_WEB_RPC_METHODS.rerunPRCheck,
+          mapRepoPathArg(args),
+          30_000
+        )
+      } catch (err) {
+        if (isRefusedByHost(err)) {
+          return { ok: false, error: GITHUB_RERUN_PR_CHECK_UPDATE_REQUIRED_MESSAGE }
+        }
+        throw err
+      }
+    },
     rerunPRChecks: (args) => route(GITHUB_WEB_RPC_METHODS.rerunPRChecks, args),
     prComments: (args) => route(GITHUB_WEB_RPC_METHODS.prComments, args),
     setPRCommentReaction: (args) => route(GITHUB_WEB_RPC_METHODS.setPRCommentReaction, args),
@@ -120,13 +139,7 @@ export function createGitHubApi(): WebGitHubApi {
           }),
     updatePRTitle: (args) => route(GITHUB_WEB_RPC_METHODS.updatePRTitle, args),
     mergePR: (args) => route(GITHUB_WEB_RPC_METHODS.mergePR, args),
-    markPRReadyForReview: async (args) => {
-      const status = await getRemoteRuntimeStatus().catch(() => null)
-      if (!status?.capabilities?.includes(GITHUB_MARK_PR_READY_RUNTIME_CAPABILITY)) {
-        return { ok: false, error: GITHUB_MARK_PR_READY_UPDATE_REQUIRED_MESSAGE }
-      }
-      return route(GITHUB_WEB_RPC_METHODS.markPRReadyForReview, args)
-    },
+    markPRReadyForReview: (args) => route(GITHUB_WEB_RPC_METHODS.markPRReadyForReview, args),
     setPRAutoMerge: (args) => route(GITHUB_WEB_RPC_METHODS.setPRAutoMerge, args),
     updatePRState: (args) => route(GITHUB_WEB_RPC_METHODS.updatePRState, args),
     requestPRReviewers: (args) => route(GITHUB_WEB_RPC_METHODS.requestPRReviewers, args),

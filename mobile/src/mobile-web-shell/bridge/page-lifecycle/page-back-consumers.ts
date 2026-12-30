@@ -7,7 +7,7 @@ export type PageBackHold = Readonly<{
   placement: 'top' | 'screen-guard' | 'default-pop'
 }>
 
-export type PageBackConsumers = {
+type PageBackConsumers = {
   readonly claim: (consumer: PageBackConsumer, hold?: PageBackHold) => () => void
   readonly press: () => void
   // True when a press now would only pop the page's stack: no sheet, leave guard or bare claim above it.

@@ -1,6 +1,6 @@
-import type { GitUpstreamStatus } from '../../../../../../shared/git/status/git-status-types'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { GitPushTarget } from '../../../../../../shared/worktree/types'
+import type { GitUpstreamStatus } from '#shared/git/status/git-status-types'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { GitPushTarget } from '#shared/worktree/types'
 import { beginRemoteMutationUpstreamRefresh } from '@/store/slices/editor/git/git-status-refresh-ordering'
 import type { AppStoreGet } from '../../../types'
 

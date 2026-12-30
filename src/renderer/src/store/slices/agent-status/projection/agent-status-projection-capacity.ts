@@ -1,6 +1,6 @@
 import type { AppState } from '../../../types'
-import type { KeyedDeadlines } from '../../../../../../shared/collections/keyed-deadlines'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../../shared/workspace/identity/floating-workspace-id'
+import type { KeyedDeadlines } from '#shared/collections/keyed-deadlines'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
 import {
   classifyEvictionCandidate,
   classifyPaneKeyLiveness

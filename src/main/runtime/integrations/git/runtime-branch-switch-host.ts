@@ -1,19 +1,19 @@
 import { wslHookRelayConnectionId } from '#shared/agent-hook-listener/transport/wsl-hook-relay-contract'
-import type { AgentProcessVerdict } from '../../../../shared/agent-status/process/agent-process-presence'
-import type { Worktree } from '../../../../shared/worktree/types'
+import type { AgentProcessVerdict } from '#shared/agent-status/process/agent-process-presence'
+import type { Worktree } from '#shared/worktree/types'
 import {
   CLEARED_HOSTED_REVIEW_LINK_UPDATES,
   HOSTED_REVIEW_LINK_KEYS
-} from '../../../../shared/worktree/hosted-review/hosted-review-links'
-import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import { splitWorktreeIdForFilesystem } from '../../../../shared/worktree/id'
+} from '#shared/worktree/hosted-review/hosted-review-links'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { splitWorktreeIdForFilesystem } from '#shared/worktree/id'
 import { isWslMoveWorktreeBlocked } from '../../../persistence/moving-wsl-projects/orchestration/wsl-move-background-backoff'
 import { worktreeRowTarget } from '../../../persistence/host-qualified-worktree-meta'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { findAgentSwitchBlocker, type AgentSwitchRow } from './branch-switch-agent-blocker'
-import { isPathInsideOrEqual } from '../../../../shared/file-access/cross-platform-path'
+import { isPathInsideOrEqual } from '#shared/file-access/cross-platform-path'
 import type { RuntimeGitCommandHost } from './runtime-git-command-target'
-import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
+import { physicalWorkspaceOf } from '#shared/workspace/identity/person-workspace-key'
 
 type ConnectedPty = {
   ptyId: string
@@ -35,6 +35,7 @@ export type BranchSwitchHostSources<P extends ConnectedPty> = {
   readAgentRows: () => readonly AgentSwitchRow[]
   readAgentPaneRows: (paneKey: string) => readonly AgentSwitchRow[]
   currentAgent: (paneKey: string) => AgentSwitchRow | undefined
+  pinnedChatFolder: (paneKey: string) => string | undefined
   observedPane: (paneKey: string) => ObservedPane
   ptys: () => Iterable<P>
   paneOf: (pty: P) => { tabId: string | null; paneKey: string | null }
@@ -196,6 +197,7 @@ export function createBranchSwitchHost<P extends ConnectedPty>(
         readRows: sources.readAgentRows,
         readPaneRows: sources.readAgentPaneRows,
         pathOfWorktree: workspacePathOf,
+        pinnedChatFolder: sources.pinnedChatFolder,
         buildTerminalLiveness: (candidates) =>
           buildTerminalLiveness(sources, checkoutPath, candidates, workspacePathOf),
         placements: (keys) => checkoutPlacements(sources, checkoutPath, workspacePathOf, keys),

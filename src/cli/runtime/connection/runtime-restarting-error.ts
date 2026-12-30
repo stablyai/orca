@@ -1,7 +1,7 @@
 import {
   isRuntimeRestartOverdue,
   type RuntimeRestartMarker
-} from '../../../shared/remote-runtime/bootstrap/runtime-restart-marker'
+} from '#shared/remote-runtime/bootstrap/runtime-restart-marker'
 import { resolveInvokedCliCommand } from '../../orchestration/recovery/runtime-compatibility'
 import { RuntimeClientError } from './types'
 

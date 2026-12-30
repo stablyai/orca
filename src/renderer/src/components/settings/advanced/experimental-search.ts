@@ -1,4 +1,4 @@
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import type { SettingsSearchEntry } from '../search/settings-search'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import { translate } from '@/i18n/i18n'
@@ -130,24 +130,6 @@ export const getExperimentalSearchEntry = createLocalizedCatalog(
           ['settings.experimental.macTerminalHostIdentity.kw.lan', 'lan'],
           ['settings.experimental.macTerminalHostIdentity.kw.noRoute', 'no route to host'],
           ['settings.experimental.macTerminalHostIdentity.kw.terminal', 'terminal']
-        ])
-      },
-      slackQuestionCards: {
-        title: translate(
-          'settings.experimental.slackQuestionCards.title',
-          'Slack question cards for Bots'
-        ),
-        description: translate(
-          'settings.experimental.slackQuestionCards.description',
-          'Bots ask in Slack with a card when an item needs your answer.'
-        ),
-        keywords: searchKeywords([
-          ['auto.components.settings.experimental.search.0d24759f14', 'experimental'],
-          ['settings.experimental.slackQuestionCards.kw.slack', 'slack'],
-          ['settings.experimental.slackQuestionCards.kw.question', 'question'],
-          ['settings.experimental.slackQuestionCards.kw.cards', 'cards'],
-          ['settings.experimental.slackQuestionCards.kw.bots', 'bots'],
-          ['settings.experimental.slackQuestionCards.kw.items', 'items']
         ])
       },
       shallowCloneRepack: {

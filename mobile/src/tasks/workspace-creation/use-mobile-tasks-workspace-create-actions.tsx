@@ -192,7 +192,8 @@ export function useMobileTasksWorkspaceCreateActions(
               : hostedStartPoint?.branchNameOverride),
           pushTarget: hostedStartPoint?.pushTarget,
           sparseCheckout: sparseCheckoutOverride,
-          nameIsAutoManaged
+          nameIsAutoManaged,
+          jiraIssueKeyCasing: latestRuntimeTaskSettings.jiraIssueKeyCasing
         })
         let approvedSetup = approved?.setup
         // The checkout may lack setup the created branch has, so check whenever setup isn't skipped.

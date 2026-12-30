@@ -1,11 +1,11 @@
 import {
   KITTY_REPORT_EVENT_TYPES,
   kittyReportsAllKeysAsEscapeCodes
-} from '../../../../../../shared/terminal/protocol/input-modes/terminal-kitty-keyboard-flags'
+} from '#shared/terminal/protocol/input-modes/terminal-kitty-keyboard-flags'
 import {
   isTerminalHoverOrWheelReportOnly,
   isTerminalPointerReportOnly
-} from '../../../../../../shared/terminal/input/terminal-untyped-input'
+} from '#shared/terminal/input/terminal-untyped-input'
 
 // Hangul jamo blocks plus precomposed syllables: text a Korean input method may later rebuild in place.
 const HANGUL_TEXT = /[ᄀ-ᇿ㄰-㆏ꥠ-꥿가-힣ힰ-퟿ﾠ-ￜ]/u

@@ -6,7 +6,7 @@ import { isSidebarLabelTruncated } from '@/components/ui/truncated-sidebar-label
 import { observeElementsResize } from '@/lib/dom/shared-resize-observer'
 import { AgentWorkingSpinner } from '@/components/agent/status/AgentWorkingSpinner'
 import { AgentQuestionIcon } from '@/components/agent/status/AgentQuestionIcon'
-import type { WorkerActivityBadge } from '../../../../../../shared/orchestration/workers/worker-activity-badge'
+import type { WorkerActivityBadge } from '#shared/orchestration/workers/worker-activity-badge'
 import {
   NativeChatMessageTimestamp,
   useNativeChatMessageTimeLabel
@@ -157,6 +157,7 @@ export function NativeChatEventDetails({
       {clamp && !findActive && (cut || full) ? (
         <button
           type="button"
+          data-native-chat-message-fold=""
           aria-expanded={full}
           className="mt-1.5 rounded-sm text-xs font-medium text-chat-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           onClick={() => setFull(!full)}

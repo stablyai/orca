@@ -1,31 +1,22 @@
+import { useContext } from 'react'
 import type {
   ExtraUsageBalance,
   ProviderRateLimits
-} from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
-import {
-  clampUsedPercent,
-  getDisplayedUsagePercentage
-} from '../../../../../shared/agent-usage/display/usage-percentage-display'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
+import type { UsagePercentageDisplay } from '#shared/agent-usage/display/usage-percentage-display'
 import {
   formatCreditCount,
   roundCreditCount
-} from '../../../../../shared/agent-usage/display/credit-count-format'
-import { formatCurrencyAmount } from '../../../../../shared/agent-usage/display/currency-format'
-import { isSpendWithoutLimit } from '../../../../../shared/agent-usage/display/usage-provider-windows'
-import { translate } from '@/i18n/i18n'
-import { useTranslate, type Translate } from '@/i18n/use-translate'
+} from '#shared/agent-usage/display/credit-count-format'
+import { formatCurrencyAmount } from '#shared/agent-usage/display/currency-format'
+import { isSpendWithoutLimit } from '#shared/agent-usage/display/usage-provider-windows'
+import { getIntlLocale, translate } from '@/i18n/i18n'
+import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { formatCompactExtraUsage } from './format-compact-extra-usage'
 import { formatUsagePercentageLabel } from './usage-percentage-label'
-import { getUsageHealthTone, PLAIN_USAGE_BAR_CLASS, usageBarClass } from './usage-health-tone'
-
-// Why no green: this is overage spend against a money cap, not an allowance; only warn near the cap.
-type SpendBarTone = 'plain' | 'warning' | 'urgent'
-
-function getSpendBarTone(spentPct: number): SpendBarTone {
-  const tone = getUsageHealthTone(spentPct)
-  return tone === 'healthy' ? 'plain' : tone
-}
+import { usageFill } from './usage-health-tone'
+import { FullSpentBarContext } from './usage-meter'
+import { UsageReadingTooltip } from './UsageReadingTooltip'
 
 export function getExtraUsageLabel(
   provider: ProviderRateLimits['provider'],
@@ -55,13 +46,13 @@ export function renderUncappedBalanceLine(
     return t('auto.components.status.bar.tooltip.87b5bda4d3', '{{value0}} credits available', {
       count,
       defaultValue_one: '{{value0}} credit available',
-      value0: formatCreditCount(count)
+      value0: formatCreditCount(count, getIntlLocale())
     })
   }
   if (balance.balance === null) {
     return ''
   }
-  const currencyText = formatCurrencyAmount(balance.balance, balance.currencyCode)
+  const currencyText = formatCurrencyAmount(balance.balance, balance.currencyCode, getIntlLocale())
   return t('auto.components.status.bar.tooltip.f6a27a3c0a', '{{value0}} available', {
     value0: currencyText
   })
@@ -85,7 +76,9 @@ export function ProviderExtraUsageSection({
   usagePercentageDisplay: UsagePercentageDisplay
 }): React.JSX.Element | null {
   const t = useTranslate()
+  const locale = useIntlLocale()
   const label = getExtraUsageLabel(provider, t)
+  const fullWhenSpent = useContext(FullSpentBarContext)
   if (balance.unit === 'credits') {
     return (
       <div className="space-y-1">
@@ -130,12 +123,14 @@ export function ProviderExtraUsageSection({
   const capped =
     balance.spendLimit !== null && balance.spentPercent !== null && balance.spent !== null
   const balanceText =
-    balance.balance === null ? null : formatCurrencyAmount(balance.balance, balance.currencyCode)
+    balance.balance === null
+      ? null
+      : formatCurrencyAmount(balance.balance, balance.currencyCode, locale)
   if (!capped) {
     const limitText =
       balance.spendLimit === null
         ? null
-        : formatCurrencyAmount(balance.spendLimit, balance.currencyCode)
+        : formatCurrencyAmount(balance.spendLimit, balance.currencyCode, locale)
     const limitLabel =
       limitText === null
         ? null
@@ -157,26 +152,30 @@ export function ProviderExtraUsageSection({
     )
   }
 
-  const spentPct = clampUsedPercent(balance.spentPercent ?? 0)
-  const tone = getSpendBarTone(spentPct)
-  const spent = formatCurrencyAmount(balance.spent ?? 0, balance.currencyCode)
-  const limit = formatCurrencyAmount(balance.spendLimit ?? 0, balance.currencyCode)
-  return (
+  const spentPct = balance.spentPercent ?? 0
+  const health = usageFill(spentPct, usagePercentageDisplay, 'health', fullWhenSpent)
+  // Why no green: this is overage spend against a money cap, not an allowance; only warn near the cap.
+  const fill =
+    health?.tone === 'healthy' ? usageFill(spentPct, usagePercentageDisplay, 'plain') : health
+  const spent = formatCurrencyAmount(balance.spent ?? 0, balance.currencyCode, locale)
+  const limit = formatCurrencyAmount(balance.spendLimit ?? 0, balance.currencyCode, locale)
+  const usage = formatUsagePercentageLabel(spentPct, usagePercentageDisplay, t)
+  const line = (
     <div className="space-y-1">
       <div className={`font-medium ${textClass}`}>{label}</div>
       <div
         data-usage-bar
-        data-usage-tone={tone}
-        className={`h-[6px] w-full overflow-hidden rounded-full ${emptyBarClass}`}
+        data-usage-tone={fill?.tone}
+        className={`h-[6px] w-full overflow-hidden rounded-full ${fill ? emptyBarClass : ''}`}
       >
         <div
-          className={`h-full rounded-full ${tone === 'plain' ? PLAIN_USAGE_BAR_CLASS : usageBarClass(spentPct)} transition-all duration-300`}
-          style={{ width: `${getDisplayedUsagePercentage(spentPct, usagePercentageDisplay)}%` }}
+          className={`h-full rounded-full ${fill?.className ?? ''} transition-all duration-300`}
+          style={{ width: `${fill?.width ?? 0}%` }}
         />
       </div>
       <div className={`flex justify-between ${mutedClass}`}>
         <span>{`${spent} / ${limit}`}</span>
-        <span>{formatUsagePercentageLabel(spentPct, usagePercentageDisplay, t)}</span>
+        <span>{usage}</span>
       </div>
       {balanceText !== null ? (
         <div className={faintClass}>
@@ -186,5 +185,10 @@ export function ProviderExtraUsageSection({
         </div>
       ) : null}
     </div>
+  )
+  return (
+    <UsageReadingTooltip read={() => `${label}: ${usage} · ${spent} / ${limit}`}>
+      {line}
+    </UsageReadingTooltip>
   )
 }

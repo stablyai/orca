@@ -107,6 +107,28 @@ function enclosingGrowthLimit(details: HTMLElement, transcript: HTMLElement): nu
   return limit
 }
 
+function leaveEndForMessage(
+  button: Element,
+  transcript: HTMLElement,
+  onLeaveEnd: () => void
+): void {
+  // Stop any in-flight follow before its next animation frame.
+  if (transcript.scrollHeight > transcript.clientHeight) {
+    onLeaveEnd()
+    return
+  }
+  // A short transcript may still fit after opening. Keep following in that case.
+  requestAnimationFrame(() => {
+    if (
+      transcript.contains(button) &&
+      button.getAttribute('aria-expanded') === 'true' &&
+      transcript.scrollHeight > transcript.clientHeight
+    ) {
+      onLeaveEnd()
+    }
+  })
+}
+
 type ReaderScrollCallbacks = {
   /** No gesture when a find step scrolls for the reader. */
   onReaderScroll: (gesture?: ReaderGesture) => void
@@ -148,11 +170,14 @@ export function nativeChatReaderScrollInputHandlers({
     role: 'region',
     onClick: (event) => {
       const { target, currentTarget } = event
-      if (
-        event.defaultPrevented ||
-        !(target instanceof Element) ||
-        target.closest('a, button, input, select, textarea')
-      ) {
+      if (event.defaultPrevented || !(target instanceof Element)) {
+        return
+      }
+      const control = target.closest('a, button, input, select, textarea')
+      if (control) {
+        if (control.matches('[data-native-chat-message-fold][aria-expanded="false"]')) {
+          leaveEndForMessage(control, currentTarget, onLeaveEnd)
+        }
         return
       }
       const details = target.closest(

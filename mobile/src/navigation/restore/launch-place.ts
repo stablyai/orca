@@ -5,7 +5,7 @@ import {
 } from '../../mobile-web-shell/bridge/protocol/bridge-caps'
 import { BRIDGE_OPEN_ROUTE_PARAM } from '../../mobile-web-shell/bridge/page-lifecycle/bridge-route-update'
 import { focusedIndex } from '../../mobile-web-shell/routing/native-stack-return'
-import { SESSION_REQUEST_PARAMS } from '../../session/session-pane-intent'
+import { SESSION_REQUEST_PARAMS, STANDALONE_SESSION_PARAM } from '../../session/session-pane-intent'
 import {
   HOST_SESSION_ROUTE,
   isStandaloneSessionHref,
@@ -34,6 +34,11 @@ const SPENT_PARAMS: ReadonlySet<string> = new Set([
   'automation',
   'update',
   '#'
+])
+
+const LISTED_SPENT_PARAMS: ReadonlySet<string> = new Set([
+  ...SPENT_PARAMS,
+  STANDALONE_SESSION_PARAM
 ])
 
 const placeHrefSchema = z
@@ -104,10 +109,10 @@ export function placeSessionTarget(href: string): HostStackRouteTarget | null {
   }
 }
 
-function withoutSpentParams(href: string): string {
+function withoutParams(href: string, spent: ReadonlySet<string>): string {
   const [path = '', query = ''] = href.split('?')
   const kept = new URLSearchParams(
-    [...new URLSearchParams(query)].filter(([key]) => !SPENT_PARAMS.has(key))
+    [...new URLSearchParams(query)].filter(([key]) => !spent.has(key))
   ).toString()
   return kept === '' ? path : `${path}?${kept}`
 }
@@ -149,6 +154,10 @@ export function screenHref(screen: PlaceRoute): string {
       params[key] = value
     }
   }
+  // Its first read must not start a server that was stopped meanwhile.
+  if (screen.name === '[hostId]/automations' && params.server) {
+    params.reopened = '1'
+  }
   const pathname: `/h/${string}` = `/h/${screen.name.replace(/\/index$/, '')}`
   return stringifyRouteHref({ pathname, params })
 }
@@ -182,7 +191,18 @@ export function placeHrefOf(
     pendingOpenHref(screen.params) ?? (screen.key ? pageSessions.get(screen.key) : undefined)
   // A computer's page may only name a session of its own computer.
   const own = shown !== undefined && hostParamMatches(hostParam(screen), placeHostId(shown) ?? '')
-  return readPlaceHref(own ? withoutSpentParams(shown) : screenHref(screen))
+  if (!own) {
+    return readPlaceHref(screenHref(screen))
+  }
+  // Its page calls every session that is its own entry standalone, but this one's list is beneath it in the app.
+  const listed = host.state?.routes
+    .slice(0, focusedIndex(host.state))
+    .some(
+      (route) =>
+        route.name === '[hostId]/index' &&
+        hostParamMatches(hostParam(route), placeHostId(shown) ?? '')
+    )
+  return readPlaceHref(withoutParams(shown, listed ? LISTED_SPENT_PARAMS : SPENT_PARAMS))
 }
 
 function trailHolds(held: string, trail: readonly string[] | undefined): boolean {

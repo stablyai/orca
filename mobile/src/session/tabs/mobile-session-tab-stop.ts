@@ -12,9 +12,7 @@ export type MobileSessionTabStop = {
 }
 
 /** Whether closing an agent in this state stops it mid-turn or mid-question; failed or finished agents just close. */
-export function mobileSessionTabStopKind(
-  state: AgentDotState | undefined
-): 'working' | 'waiting' | null {
+function mobileSessionTabStopKind(state: AgentDotState | undefined): 'working' | 'waiting' | null {
   switch (state) {
     case 'working':
     case 'monitoring':

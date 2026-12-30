@@ -1,4 +1,4 @@
-import { orchestrationSkillRecoveryData } from '../../../../../../shared/orchestration/orchestration-rpc-contract'
+import { orchestrationSkillRecoveryData } from '#shared/orchestration/orchestration-rpc-contract'
 import type { MessageRouting } from '../routing'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { isConversationReportOutcome, parseRemoteWorkerPayload } from './message-payload'

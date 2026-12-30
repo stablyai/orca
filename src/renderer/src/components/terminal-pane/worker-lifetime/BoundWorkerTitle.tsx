@@ -5,9 +5,9 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import { useTabAgent } from '@/lib/agent-session/tab-identity/use-tab-agent'
 import { revealWorkerPane } from '@/lib/open-orchestration-worker'
-import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
-import type { BoundWorker } from '../../../../../shared/orchestration/workers/worker-auto-close'
-import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import type { BoundWorker } from '#shared/orchestration/workers/worker-auto-close'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
 import { boundWorkerLink, findBoundWorkerTab } from './bound-worker-link'
 
 // Splits the translated line at the worker's name, so each language keeps its own word order.

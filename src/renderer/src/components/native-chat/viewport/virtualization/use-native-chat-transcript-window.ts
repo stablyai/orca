@@ -27,6 +27,7 @@ import {
   useNativeChatRetiredMeasurements
 } from './use-native-chat-retired-measurements'
 import {
+  committedNativeChatRowSizes,
   useNativeChatWindowRange,
   measureNativeChatRowElement,
   syncVirtualizerKeptRowSizesOnSwap,
@@ -309,6 +310,7 @@ export function useNativeChatTranscriptWindow({
     virtualItems,
     visibleRange: virtualizer.range,
     totalSize: virtualizer.getTotalSize(),
+    committedRowSizes: useCallback(() => committedNativeChatRowSizes(virtualizer), [virtualizer]),
     scrollMargin,
     sizerRef,
     measureRow: useNativeChatRowMeasure(virtualizer, isVisible),

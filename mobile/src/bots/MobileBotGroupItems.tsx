@@ -20,6 +20,8 @@ import { NavBarButton } from '../components/nav-bar/NavBarButton'
 import { SheetHeader } from '../components/nav-bar/SheetHeader'
 import { useNow } from '../hooks/use-now'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
+import { MobileNativeChatInputLockStatus } from '../session/native-chat/composer/field/MobileNativeChatInputLockStatus'
+import type { MobileNativeChatHostOutage } from '../session/native-chat/status/mobile-native-chat-host-outage'
 import { spacing } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
@@ -43,9 +45,36 @@ import { usePhoneBotItemWalk } from './items/use-phone-bot-item-walk'
 import { useBotItemVisit } from './items/use-bot-item-visit'
 import { MobileBotGroupItemsFilter, MobileBotGroupScopeChip } from './MobileBotGroupItemsFilter'
 import { useMobileBotGroupItemOpeners } from './use-mobile-bot-group-item-openers'
-import { memberItemReads, useMobileBotGroupItems } from './use-mobile-bot-group-items'
+import {
+  memberItemReads,
+  useMobileBotGroupItems,
+  type MobileBotGroupItemsRead
+} from './use-mobile-bot-group-items'
 import { mobileGroupOwnerBadge, useMobileGroupSources } from './phone-group-item-source'
 import type { BotGroupItemReads } from './use-mobile-bot-group-transcript'
+
+function groupItemsState(
+  read: MobileBotGroupItemsRead,
+  shown: MobileBotGroupItemsRead['groups'],
+  online: boolean,
+  waitingForHost: boolean
+) {
+  if (
+    (read.allRead || !online) &&
+    (read.asks.length > 0 ||
+      read.closedTotal > 0 ||
+      BOT_ITEM_GROUP_IDS.some((id) => shown[id].length > 0))
+  ) {
+    return 'rows'
+  }
+  if (!online) {
+    return waitingForHost ? 'loading' : 'offline'
+  }
+  if (read.allRead) {
+    return 'empty'
+  }
+  return read.failed ? 'failed' : 'loading'
+}
 
 type Page = 'filter' | `item:${string}`
 
@@ -60,6 +89,8 @@ export function MobileBotGroupItems({
   reads,
   memberIds,
   online,
+  waitingForHost,
+  outage,
   hostName,
   onOpenRoom,
   dictation
@@ -75,6 +106,8 @@ export function MobileBotGroupItems({
   reads: BotGroupItemReads
   memberIds: RefObject<readonly string[]>
   online: boolean
+  waitingForHost: boolean
+  outage: MobileNativeChatHostOutage | null
   hostName: string
   /** Opens one of the group's rooms: the original's (undefined) or a thread's. */
   onOpenRoom: (threadId: string | undefined) => void
@@ -102,8 +135,13 @@ export function MobileBotGroupItems({
     opened: visible
   })
 
+  // Wait for a connection to start. Once open, let the room's refreshes handle reconnects.
+  const [reading, setReading] = useState(false)
+  useEffect(() => {
+    setReading((started) => visible && (started || online))
+  }, [visible, online])
   const read = useMobileBotGroupItems({
-    visible,
+    visible: visible && reading,
     online,
     client,
     hostKey: hostBotsKey(hostId, executionHost),
@@ -172,24 +210,22 @@ export function MobileBotGroupItems({
     [askBots, open, visit]
   )
 
+  const state = groupItemsState(read, visibleGroups, online, waitingForHost)
+  const disabled = !online || failed
   let body: ReactNode
-  if (!online) {
+  if (state === 'offline') {
     body = <MobileOfflineState hostName={hostName} />
-  } else if (!allRead) {
-    body = failed ? (
+  } else if (state === 'failed') {
+    body = (
       <MobileLoadErrorState
         error={read.error}
         title={t('bots.items.readFailedTitle', 'Couldn’t load items')}
         onRetry={retry}
       />
-    ) : (
-      <MobileStateView loading title={t('bots.items.loading', 'Loading items…')} />
     )
-  } else if (
-    asks.length === 0 &&
-    BOT_ITEM_GROUP_IDS.every((id) => visibleGroups[id].length === 0) &&
-    closedTotal === 0
-  ) {
+  } else if (state === 'loading') {
+    body = <MobileStateView loading title={t('bots.items.loading', 'Loading items…')} />
+  } else if (state === 'empty') {
     const emptyMsg = !needsYouOnly
       ? t('bots.items.empty.filtered', 'No items match.')
       : scope === 'group' && group?.name
@@ -229,7 +265,7 @@ export function MobileBotGroupItems({
           unseen={isUnseen(item)}
           checked={null}
           now={now}
-          disabled={failed}
+          disabled={disabled}
           owner={mobileGroupOwnerBadge(owner, itemSourceOf(item))}
           onPress={() =>
             walk.open(item, botItemWalkOf(visibleGroups, visibleGroups.closed.length, item.uid))
@@ -243,6 +279,7 @@ export function MobileBotGroupItems({
     }
     // Offline is shown elsewhere; remote members aren't read on the phone yet so don't claim all-clear.
     const allClear =
+      online &&
       fresh &&
       botIds === null &&
       !needsYouOnly &&
@@ -264,7 +301,7 @@ export function MobileBotGroupItems({
               ownerOf={ownerOfAsk}
               items={visibleGroups.needs_you}
               now={now}
-              disabled={failed}
+              disabled={disabled}
               renderItem={(item, answers) => row(item, id, answers)}
               onOpenAsk={openAsk}
               client={client}
@@ -279,6 +316,7 @@ export function MobileBotGroupItems({
               total={
                 id === 'closed' ? Math.max(closedTotal, groups.closed.length) : groups[id].length
               }
+              online={online}
               onMoreClosed={
                 id === 'closed' && !needsYouOnly && moreClosed.length > 0
                   ? async () => {
@@ -327,6 +365,13 @@ export function MobileBotGroupItems({
         }
       />
       {scope === 'all' ? <MobileBotGroupScopeChip onRemove={() => read.setScope('group')} /> : null}
+      {state === 'rows' ? (
+        <MobileNativeChatInputLockStatus
+          lockReason="disconnected"
+          waitingText=""
+          hostOutage={outage}
+        />
+      ) : null}
       <ScrollView
         style={styles.root}
         contentContainerStyle={styles.scrollContent}
@@ -367,9 +412,7 @@ export function MobileBotGroupItems({
     <>
       {/* Outside the drawer and its modal host, which remount their children: the last reads stay. */}
       {read.readers}
-      {visible ? (
-        <HeldWorkerApprovalStreams scope={workerApprovals} disabled={!online || failed} />
-      ) : null}
+      {visible ? <HeldWorkerApprovalStreams scope={workerApprovals} disabled={disabled} /> : null}
       <GroupItemsDictationHost dictation={dictation}>
         <BottomDrawer
           visible={visible}
@@ -379,7 +422,7 @@ export function MobileBotGroupItems({
           dragContentToDismiss={false}
         >
           <View style={styles.root}>
-            <OptionPager pager={pager} main={main} page={pageNode} fill />
+            <OptionPager pager={pager} main={main} page={pageNode} fill inset />
             <TransientToast
               message={message ?? dictation?.toast ?? null}
               action={message ? action : (dictation?.toastAction ?? null)}

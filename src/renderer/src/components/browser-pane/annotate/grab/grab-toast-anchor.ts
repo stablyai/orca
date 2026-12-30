@@ -10,7 +10,7 @@ import { imageCopyFailedMessage } from '@/lib/clipboard/images/clipboard-image-c
 import type {
   BrowserGrabPayload,
   GrabIntent
-} from '../../../../../../shared/browser/element-grab/browser-grab-types'
+} from '#shared/browser/element-grab/browser-grab-types'
 import {
   mapGuestRectToContainer,
   type OverlayRectSource

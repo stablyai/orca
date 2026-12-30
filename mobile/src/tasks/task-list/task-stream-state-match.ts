@@ -106,12 +106,12 @@ export function queryMatchesRemovedState(
   return leftBucket === null || queryStateBucket(queryKey) === leftBucket
 }
 
-export function shouldDropLeftFromGitHubQuery(query: string, left: TaskItem): boolean {
+function shouldDropLeftFromGitHubQuery(query: string, left: TaskItem): boolean {
   const leftBucket = taskItemStateBucket(left)
   return leftBucket === null || githubQueryStateBucket(query) === leftBucket
 }
 
-export type TaskListIdentity = {
+type TaskListIdentity = {
   listsGitHub: boolean
   provider: TaskProvider
   githubKind: 'issues' | 'prs' | 'all'
@@ -142,7 +142,7 @@ export { activeGitHubListRepoKey }
 export type TaskListRefreshTarget = TaskListIdentity &
   TaskListRepoScope & { items: readonly TaskItem[] }
 
-export type PostMutationRefreshPlan =
+type PostMutationRefreshPlan =
   | { kind: 'reload'; silent: boolean; keepPages: boolean; left?: TaskItem }
   | { kind: 'streams-only' }
 

@@ -39,7 +39,11 @@ export function replaceQuotedGlobs(text: string, hold: (glob: string) => string)
     if (/[^/]\*\*|\*\*(?!\/|$|\.[\p{L}\p{N}_])/u.test(path)) {
       return whole
     }
-    if (!/(?:^|\/)\*{1,2}\/.|\/\*{1,2}$|(?:^|\/)\*{1,2}\.[\p{L}\p{M}\p{N}_.,{}-]+$/u.test(path)) {
+    if (
+      !/(?:^|\/)\*{1,2}\/.|\/\*{1,2}$|(?:^|\/)\*{1,2}\.[\p{L}\p{M}\p{N}_.,{}-]+$|(?:^|\/)\*\.(?:[\p{L}\p{M}\p{N}_ -]+\.)*\*$/u.test(
+        path
+      )
+    ) {
       return whole
     }
     lastGlobEnd = at + whole.length

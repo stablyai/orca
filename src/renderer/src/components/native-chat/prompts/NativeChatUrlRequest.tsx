@@ -5,11 +5,11 @@ import {
   readApprovalUrl,
   URL_APPROVAL_DECLINE_OPTION_ID,
   URL_APPROVAL_OPEN_OPTION_ID
-} from '../../../../../shared/agent-session/requests/prompts/agent-session-approval-subject'
+} from '#shared/agent-session/requests/prompts/agent-session-approval-subject'
 import type {
   AgentJournalApprovalItem,
   AgentJournalUrlApprovalSubject
-} from '../../../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
 
 /** Opens only in the system browser, outside anything Orca or an agent can read. */
 export function openUrlRequestPage(url: string): void {

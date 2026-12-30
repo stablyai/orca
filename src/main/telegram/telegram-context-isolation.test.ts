@@ -179,23 +179,34 @@ describe('Telegram group and topic context isolation', () => {
     return { router, bridge, rig, readSavedMessages, settleDispatchedTurn, deps, client, linked }
   }
 
-  it.each(['accepted before append', 'accepted after append', 'refused'])(
-    'consumes an in-flight DM post only if the quoted reply is accepted (%s)',
-    async (order) => {
-      const { router, rig, deps, client, linked } = await createJournalBackedHarness()
-      const dm = { chat: { id: 500001, type: 'private' }, date: FIXED_NOW_MS / 1000 } as const
-      const scout = { id: 100001001, is_bot: true, first_name: 'Scout' }
-      const owner = { id: 500001, is_bot: false, first_name: 'Maya' }
-      const sent = { ...dm, from: scout, message_id: 10, text: 'Deploy 42?' }
-      const message = { ...dm, from: owner, message_id: 11, text: 'Yes' }
-      const reply = await router.routeUpdate(CRED, {
-        update_id: 1,
-        message: { ...message, reply_to_message: sent }
-      })
-      if (reply.kind !== 'message') {
-        throw new Error('Expected a DM reply')
-      }
-      linked.add(reply.externalId)
+  it.each([
+    'accepted before confirmation',
+    'accepted before append',
+    'accepted after append',
+    'refused'
+  ])('consumes an in-flight DM post only if the quoted reply is accepted (%s)', async (order) => {
+    const { router, rig, deps, client, linked } = await createJournalBackedHarness()
+    const dm = { chat: { id: 500001, type: 'private' }, date: FIXED_NOW_MS / 1000 } as const
+    const scout = { id: 100001001, is_bot: true, first_name: 'Scout' }
+    const owner = { id: 500001, is_bot: false, first_name: 'Maya' }
+    const sent = { ...dm, from: scout, message_id: 10, text: 'Deploy 42?' }
+    const message = { ...dm, from: owner, message_id: 11, text: 'Yes' }
+    const reply = await router.routeUpdate(CRED, {
+      update_id: 1,
+      message: { ...message, reply_to_message: sent }
+    })
+    if (reply.kind !== 'message') {
+      throw new Error('Expected a DM reply')
+    }
+    linked.add(reply.externalId)
+    const writes = new Set<DmPostWrite>()
+    const { botId, telegramBotId } = CRED
+    const confirm = () => noteDmPost(deps, writes, { botId, telegramBotId, client, sent })
+    if (order === 'accepted before confirmation') {
+      const quoted = await pendingDmPosts(deps, writes, reply)
+      quoted?.acknowledge()
+      await confirm()
+    } else {
       const { journal } = await rig.host.conversation(HOST_TEST_SESSION)
       const release = Promise.withResolvers<void>()
       const append = journal.appendItem.bind(journal)
@@ -203,9 +214,7 @@ describe('Telegram group and topic context isolation', () => {
         await release.promise
         return append(...args)
       })
-      const writes = new Set<DmPostWrite>()
-      const { botId, telegramBotId } = CRED
-      const post = noteDmPost(deps, writes, { botId, telegramBotId, client, sent })
+      const post = confirm()
       const [write] = writes
       vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
       const lookup = pendingDmPosts(deps, writes, reply)
@@ -224,17 +233,17 @@ describe('Telegram group and topic context isolation', () => {
       if (order === 'accepted after append') {
         quoted?.acknowledge()
       }
-      const next = await pendingDmPosts(deps, writes, {
-        ...reply,
-        context: [],
-        message: { ...message, message_id: 12 }
-      })
-      await deps.stateStore.flush()
-      expect(next?.context.map((item) => item.kind === 'bot' && item.text) ?? []).toEqual(
-        order === 'refused' ? ['Deploy 42?'] : []
-      )
     }
-  )
+    const next = await pendingDmPosts(deps, writes, {
+      ...reply,
+      context: [],
+      message: { ...message, message_id: 12 }
+    })
+    await deps.stateStore.flush()
+    expect(next?.context.map((item) => item.kind === 'bot' && item.text) ?? []).toEqual(
+      order === 'refused' ? ['Deploy 42?'] : []
+    )
+  })
 
   it('saves non-member group chatter as quoted no_access context outside the owner message for a new group conversation', async () => {
     const { router, bridge, readSavedMessages, settleDispatchedTurn } =
