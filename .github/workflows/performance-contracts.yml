@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Verify settings and bot evaluation typechecks in the contribution guide
+run-name: Verify targeted contribution guide commands including phone tests
 on:
   workflow_dispatch:
 
@@ -9,7 +9,7 @@ permissions:
 jobs:
   compare:
     if: github.ref == 'refs/heads/nwparker/devex-ci-remeasure'
-    name: Contributor typechecks on ${{ matrix.os }} starting with ${{ matrix.order }}
+    name: Contributor checks on ${{ matrix.os }} starting with ${{ matrix.order }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -20,7 +20,7 @@ jobs:
             order: root
           - os: ubuntu-24.04
             order: web
-    timeout-minutes: 25
+    timeout-minutes: 32
     env:
       PAIR: ${{ matrix.order }}
       ORCA_BACKGROUND_LAUNCH: '1'
@@ -35,18 +35,19 @@ jobs:
         with:
           persist-credentials: false
 
-          ref: 3d1f219def5b393ac02065bfc7cae5ebbfefa6cd
+          ref: d9cac79497add9de660cf3a0d88b6312a2dc735a
           fetch-depth: 2
       - uses: ./.github/actions/install-node-dependencies
         with:
           cache-pnpm-store: 'false'
           native-runtime: node
           node-version: '24'
-      - name: Measure each command, then verify settings and bot evaluation diagnostics
+      - uses: ./.github/actions/install-mobile-dependencies
+      - name: Measure commands and exercise settings, bot evaluation and phone diagnostics
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = 3d1f219def5b393ac02065bfc7cae5ebbfefa6cd
+          test "$(git rev-parse HEAD)" = d9cac79497add9de660cf3a0d88b6312a2dc735a
           test "$(git rev-parse HEAD~1)" = 03c8fcc34b56c6c9fb9b08fbc81e5ac5b553b2e6
           export RUNDIR="$RUNNER_TEMP/comparison"
           mkdir -p "$RUNDIR"
@@ -194,6 +195,25 @@ jobs:
           sp.run(cmd,check=True,timeout=130)
           assert not sp.check_output(['git','diff','--name-only','HEAD'])
           print('PASS bot evaluations flagged both errors and recovered in one project. First check seconds',round(span,3))
+
+          for case,task,file in [('app','typecheck','src/account/account-settings-item.ts'),('tests','check:tests-typecheck','src/account/computers/account-computer-actions.test.ts')]:
+           cmd=['pnpm','-C','mobile',task]
+           assert chr(96)+' '.join(cmd)+chr(96) in guide
+           src=pathlib.Path('mobile')/file
+           before=src.read_bytes()
+           try:
+            for step in ('first','repeat'):
+             src.write_bytes(before+('\n// Phone edit '+step+'\n').encode())
+             sp.run(['bash',d/'scope.sh',d/'meter.py',case,step,*cmd],check=True,timeout=285)
+             row=json.loads((d/'metrics').read_text().splitlines()[-1])
+             print('MOBILE',json.dumps({key:row[key] for key in ['kind','label','wall','cpu','stable','peak','memorySeconds','writes','rss','samples','scope']}),flush=True)
+            src.write_bytes(before+b'\nexport const localPhoneFixtureError: number = "bad"\n')
+            p=sp.run(cmd,stdout=sp.PIPE,stderr=sp.STDOUT,text=True,timeout=265)
+            assert p.returncode!=0 and src.name in p.stdout and 'TS2322' in p.stdout,p.stdout[-930:]
+           finally:src.write_bytes(before)
+           sp.run(cmd,check=True,timeout=270)
+           print('PASS',case,'flagged TS2322 on the phone and recovered',flush=True)
+          assert not sp.check_output(['git','diff','--name-only','HEAD'])
           PROBE
           cat > "$RUNDIR/paired.sh" <<'PROBE'
           set -eu
@@ -203,7 +223,7 @@ jobs:
 
           if [[ $RUNNER_OS = Linux ]];then
             cpus=$(python3 -c "import os;print(','.join(map(str,sorted(os.sched_getaffinity(0))[:2])))")
-            timeout 1280s taskset -c "$cpus" bash "$RUNDIR/paired.sh"
+            timeout 1700s taskset -c "$cpus" bash "$RUNDIR/paired.sh"
           else
             bash "$RUNDIR/paired.sh"
           fi
