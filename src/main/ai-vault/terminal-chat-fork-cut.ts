@@ -14,12 +14,15 @@ import {
   windowsDrivePathToLinux,
   wslUncPathToLinux
 } from '#shared/file-access/wsl-paths'
+import { wslAutomountRootFor } from '../wsl/filesystem/wsl-automount-roots'
 
 /** A chat saved inside WSL resumes under its distro's Linux path, so its bucket is named from that path. */
 function claudeCwdForSource(filePath: string, cwd: string | undefined): string | undefined {
   const distro = parseWslUncPath(filePath)?.distro
   return distro && cwd !== undefined
-    ? (wslUncPathToLinux(cwd, distro) ?? windowsDrivePathToLinux(cwd) ?? cwd)
+    ? (wslUncPathToLinux(cwd, distro) ??
+        windowsDrivePathToLinux(cwd, wslAutomountRootFor(distro)) ??
+        cwd)
     : cwd
 }
 

@@ -118,6 +118,8 @@ export type MessageRowProps = {
   rewind?: NativeChatRewindSurface
   /** On a finished response of the chat's own agent: forks the chat through its turn. */
   fork?: NativeChatForkRowAction
+  /** On a user row that opens its turn: a fork copies whole turns, so only these fork from just before themselves. */
+  opensTurn?: boolean
   /** All messages in this work run, message first; preserve row identity when a message becomes a run. */
   workRun?: readonly NativeChatMessage[]
 }
@@ -383,6 +385,7 @@ function MessageRowContent(props: MessageRowProps): React.JSX.Element | null {
         runtimeContext={runtimeContext}
         structuredAttachments={props.structuredAttachments}
         rewind={rewind}
+        opensTurn={props.opensTurn === true}
         deliveryNotice={deliveryNotice}
       />
     )

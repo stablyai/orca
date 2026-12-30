@@ -3,6 +3,7 @@ import {
   latestAgentSessionContextClearSequence
 } from '#shared/agent-session/conversation-context/agent-session-context-clear'
 import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
+import { compareAgentJournalItems } from '#shared/agent-session/journal/agent-session-journal-position'
 import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   nativeChatForkInventory,
@@ -27,7 +28,7 @@ export function nativeChatForkPoint(
     if (!before) {
       return undefined
     }
-    candidates = items.filter((item) => item.sequence < before.sequence)
+    candidates = items.filter((item) => compareAgentJournalItems(item, before) < 0)
   }
   return nativeChatLatestForkItemId(candidates, {
     contextFloorSequence: Math.max(

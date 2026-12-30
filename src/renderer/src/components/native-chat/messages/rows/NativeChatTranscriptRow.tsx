@@ -293,6 +293,7 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
               ? fork.rowAction
               : undefined
           }
+          opensTurn={turnKey === message.id}
           workRun={workRun}
         />
       )}

@@ -4752,7 +4752,10 @@
         "menu": "Fork into New Worktree",
         "menuHint": "A new worktree with a copy of this chat",
         "notGit": "Only a git project can fork into a new worktree; this one is a folder.",
-        "unread": "Couldn’t read this project from the host. Try the fork again."
+        "unread": "Couldn’t read this project from the host. Try the fork again.",
+        "displayName": "Fork of {{name}}",
+        "displayNameNumbered": "Fork {{number}} of {{name}}",
+        "terminalRemote": "A terminal chat in an SSH or WSL project can’t fork into a new worktree yet."
       },
       "subagent": {
         "title": "Background subagent",

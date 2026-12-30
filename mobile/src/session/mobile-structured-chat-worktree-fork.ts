@@ -14,6 +14,11 @@ import type {
   StructuredAgentSessionForkSource
 } from '../../../src/shared/agent-session/lifecycle/operations/structured-agent-session-create'
 import { getRepoIdFromWorktreeId } from '../../../src/shared/worktree/id'
+import {
+  getRepoExecutionHostId,
+  getSshTargetIdForExecutionHost
+} from '../../../src/shared/execution-host/execution-host'
+import { isWslUncPath } from '../../../src/shared/file-access/wsl-paths'
 import { slugifyForWorkspaceName } from '../../../src/shared/workspace/naming/workspace-name'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { sessionWorktreeRecordRead } from '../worktree/catalog/session-worktree-record-operations'
@@ -169,13 +174,18 @@ export async function forkMobileStructuredChatIntoWorktree(input: {
     return
   }
   const repoId = getRepoIdFromWorktreeId(input.sourceWorktreeId)
-  if (!source) {
-    // Without the record, the project's kind must still be known: a folder fork would share the source folder.
-    const kind = await readProjectKind(client, repoId)
-    if (kind !== 'git') {
-      report(kind === 'folder' ? mobileWorktreeForkCopy.notGit() : mobileWorktreeForkCopy.unread())
-      return
-    }
+  const project = !source || input.terminal ? await readProject(client, repoId) : null
+  // Without the record, the project's kind must still be known: a folder fork would share the source folder.
+  if (!source && project?.kind !== 'git') {
+    report(
+      project?.kind === 'folder' ? mobileWorktreeForkCopy.notGit() : mobileWorktreeForkCopy.unread()
+    )
+    return
+  }
+  // The host starts no terminal fork in an SSH or WSL folder; refuse before creating a worktree for it.
+  if (input.terminal && (!project || project.remote)) {
+    report(project ? mobileWorktreeForkCopy.terminalRemote() : mobileWorktreeForkCopy.unread())
+    return
   }
   const base = await askMobileWorktreeForkBase(branch)
   if (!base) {
@@ -197,7 +207,13 @@ export async function forkMobileStructuredChatIntoWorktree(input: {
       repo: `id:${repoId}`,
       setupDecision: 'inherit',
       name,
-      displayName: attempt === 0 ? `Fork of ${sourceName}` : `Fork ${attempt + 1} of ${sourceName}`,
+      displayName:
+        attempt === 0
+          ? translate('chat.fork.worktree.displayName', 'Fork of {{name}}', { name: sourceName })
+          : translate('chat.fork.worktree.displayNameNumbered', 'Fork {{number}} of {{name}}', {
+              number: attempt + 1,
+              name: sourceName
+            }),
       displayNameKind: 'user' as const,
       createdWithAgent: input.agent,
       ...(base === 'current' && branch ? { baseBranch: branch } : {})
@@ -274,10 +290,10 @@ export async function forkMobileStructuredChatIntoWorktree(input: {
   }
 }
 
-async function readProjectKind(
+async function readProject(
   client: RpcClient,
   repoId: string
-): Promise<'git' | 'folder' | null> {
+): Promise<{ kind: 'git' | 'folder'; remote: boolean } | null> {
   const repos = await nativeChatRepoListRead
     .request(client)
     .then((response) => {
@@ -289,8 +305,19 @@ async function readProjectKind(
   if (!repo) {
     return null
   }
-  // An absent kind is a git project.
-  return repo.kind === 'folder' ? 'folder' : 'git'
+  const field = (key: string): string | null =>
+    typeof repo[key] === 'string' ? (repo[key] as string) : null
+  return {
+    // An absent kind is a git project.
+    kind: repo.kind === 'folder' ? 'folder' : 'git',
+    remote:
+      getSshTargetIdForExecutionHost(
+        getRepoExecutionHostId({
+          connectionId: field('connectionId'),
+          executionHostId: field('executionHostId')
+        })
+      ) !== null || isWslUncPath(field('path') ?? '')
+  }
 }
 
 const mobileWorktreeForkCopy = {
@@ -301,6 +328,11 @@ const mobileWorktreeForkCopy = {
     translate(
       'chat.fork.worktree.unread',
       'Couldn’t read this project from the host. Try the fork again.'
+    ),
+  terminalRemote: () =>
+    translate(
+      'chat.fork.worktree.terminalRemote',
+      'A terminal chat in an SSH or WSL project can’t fork into a new worktree yet.'
     ),
   notGit: () =>
     translate(

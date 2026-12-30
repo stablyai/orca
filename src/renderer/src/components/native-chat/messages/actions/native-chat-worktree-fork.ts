@@ -128,7 +128,21 @@ export function nativeChatWorktreeForkPlan(
   }
   return {
     name: index === 1 ? base : `${base}-${index}`,
-    displayName: index === 1 ? `Fork of ${sourceTitle}` : `Fork ${index} of ${sourceTitle}`
+    displayName:
+      index === 1
+        ? translate(
+            'auto.components.terminal.pane.terminal.agent.session.fork.displayName',
+            'Fork of {{name}}',
+            { name: sourceTitle }
+          )
+        : translate(
+            'components.native-chat.fork.worktree.displayNameNumbered',
+            'Fork {{number}} of {{name}}',
+            {
+              number: index,
+              name: sourceTitle
+            }
+          )
   }
 }
 

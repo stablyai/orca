@@ -135,6 +135,7 @@ export function NativeChatUserMessageRow({
   pendingStagedScope,
   structuredAttachments = false,
   rewind,
+  opensTurn = false,
   deliveryNotice
 }: {
   message: NativeChatMessage
@@ -146,6 +147,7 @@ export function NativeChatUserMessageRow({
   runtimeContext?: RuntimeFileOperationArgs | null
   pendingStagedScope?: string
   rewind?: NativeChatRewindSurface
+  opensTurn?: boolean
   deliveryNotice?: NativeChatDeliveryNotice
 }): React.JSX.Element {
   const t = useTranslate()
@@ -171,7 +173,8 @@ export function NativeChatUserMessageRow({
   const replyQuote = from || message.asker ? null : nativeChatReplyQuoteOf(markdown)
   const shownMarkdown = replyQuote?.rest ?? markdown
   const rewindAction = rewind && !sending ? { itemId: message.id, surface: rewind } : undefined
-  const forkItemId = message.source === 'transcript' && !sending ? message.id : undefined
+  const forkItemId =
+    opensTurn && message.source === 'transcript' && !sending ? message.id : undefined
   const showsMeta =
     !from &&
     !(sending && deliveryNotice?.text !== undefined) &&

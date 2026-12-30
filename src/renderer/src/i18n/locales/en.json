@@ -25023,7 +25023,8 @@
           "reportAddressFailed": "Couldn’t find this chat’s address for the subagent to report back to",
           "created": "Created {{name}}",
           "nameLabel": "Name",
-          "whereName": "The worktree’s folder and branch are named {{name}} (the branch with your prefix). The exact folder and branch show once it’s created."
+          "whereName": "The worktree’s folder and branch are named {{name}} (the branch with your prefix). The exact folder and branch show once it’s created.",
+          "displayNameNumbered": "Fork {{number}} of {{name}}"
         },
         "subagent": {
           "title": "Fork as a background subagent",
