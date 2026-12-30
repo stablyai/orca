@@ -259,8 +259,8 @@ function scoreQuickOpenFile(
     let termScore = fuzzyMatchIndexedFile(term, file, undefined, searchStart)
     if (termScore !== null) {
       termScore =
-        (nestedTermScore(term, file) ?? termScore - filenameBonus(term, withoutSeparators, file)) -
-        endBonus
+        (nestedTermScore(term, file, searchStart, termScore) ??
+          termScore - filenameBonus(term, withoutSeparators, file)) - endBonus
     } else if (withoutSeparators !== undefined) {
       let fallback = fuzzyMatchIndexedFile(term, file, withoutSeparators)
       // Only camel-case boundaries can make a later start succeed where the greedy scan failed.
@@ -286,28 +286,43 @@ function scoreQuickOpenFile(
 }
 
 // Why: the greedy scan spends a `folder/file` term's letters on parent folders, so score it where the path really holds it.
-function nestedTermScore(term: string, file: QuickOpenIndexedFile): number | null {
+function nestedTermScore(
+  term: string,
+  file: QuickOpenIndexedFile,
+  scannedFrom: number,
+  scannedScore: number
+): number | null {
+  if (!term.includes('/')) {
+    return null
+  }
   const { lowerPath, lowerFilename } = file
-  let nestedAt = term.includes('/') ? lowerPath.lastIndexOf(term) : -1
+  const isFolder = term.endsWith('/')
+  let nestedAt = isFolder && lowerPath.startsWith(term) ? 0 : lowerPath.lastIndexOf(term)
   if (nestedAt === -1) {
     return null
   }
-  if (term.endsWith('/') && nestedAt > 0 && lowerPath[nestedAt - 1] !== '/') {
+  if (isFolder && nestedAt > 0 && lowerPath[nestedAt - 1] !== '/') {
     // `test/` names a whole folder before the end of `latest/`.
-    const wholeAt = `/${lowerPath}`.lastIndexOf(`/${term}`)
-    nestedAt = wholeAt === -1 ? nestedAt : wholeAt
+    const wholeAt = lowerPath.lastIndexOf(`/${term}`)
+    nestedAt = wholeAt === -1 ? nestedAt : wholeAt + 1
   }
-  const score = fuzzyMatchIndexedFile(term, file, undefined, nestedAt)
+  const score =
+    nestedAt === scannedFrom ? scannedScore : fuzzyMatchIndexedFile(term, file, undefined, nestedAt)
   if (score === null) {
     return null
   }
-  const name = term.slice(term.lastIndexOf('/') + 1)
-  // Only a term that reaches the last segment names the file; a folder path ends in `/`.
-  const nextSlash = lowerPath.indexOf('/', nestedAt + term.length)
-  const inFilename = name !== '' && (nextSlash === -1 || nextSlash === lowerPath.length - 1)
-  return (
-    score - FILENAME_BONUS - (inFilename ? filenamePrefixBonus(lowerFilename, name, undefined) : 0)
-  )
+  // `ui/` names the folder `ui` before the end of `source-control-ui`.
+  const wholeNameBonus = nestedAt === 0 || lowerPath[nestedAt - 1] === '/' ? 1 : 0
+  let prefixBonus = 0
+  if (!isFolder) {
+    // Only a term that reaches the last segment names the file; a folder path ends in `/`.
+    const nextSlash = lowerPath.indexOf('/', nestedAt + term.length)
+    if (nextSlash === -1 || nextSlash === lowerPath.length - 1) {
+      const name = term.slice(term.lastIndexOf('/') + 1)
+      prefixBonus = filenamePrefixBonus(lowerFilename, name, undefined)
+    }
+  }
+  return score - FILENAME_BONUS - prefixBonus - wholeNameBonus
 }
 
 function startsWord({ lowerPath, boundaries }: QuickOpenIndexedFile, at: number): boolean {
