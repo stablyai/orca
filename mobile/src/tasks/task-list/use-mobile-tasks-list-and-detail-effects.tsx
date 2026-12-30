@@ -1,4 +1,5 @@
-import { githubTaskKey, taskItemIdentity } from '../item-detail/github-task-identity'
+import { taskItemIdentity } from '../item-detail/github-task-identity'
+import type { OpenTaskItem } from '../item-detail/use-open-task-item'
 import { translate } from '../../i18n/mobile-i18n'
 import type { TaskPaginationActionsModel } from './use-mobile-tasks-task-pagination-actions'
 import { clearMobileTaskCopyFeedbackTimer } from '../screen/mobile-task-copy-feedback-timer'
@@ -8,15 +9,18 @@ import {
   linearTeamStateListRead
 } from '../item-detail/mobile-task-item-detail-operations'
 
-export function useMobileTasksListAndDetailEffects(model: TaskPaginationActionsModel) {
+export function useMobileTasksListAndDetailEffects(
+  model: TaskPaginationActionsModel,
+  openItem: OpenTaskItem
+) {
+  const { actionItem } = openItem
   const {
-    actionItem,
     client,
     copiedLinkResetTimerRef,
     createSource,
     createTeamId,
     hostedRepos,
-    linearMetadataItem,
+    linearStatusPickerItem,
     linearTeams,
     selectedLinearWorkspaceId,
     setCreateRepoId,
@@ -29,6 +33,7 @@ export function useMobileTasksListAndDetailEffects(model: TaskPaginationActionsM
     taskStateHydrated,
     tasksSupported
   } = model
+  const linearMetadataItem = actionItem?.provider === 'linear' ? actionItem : linearStatusPickerItem
   const setTaskCopyFeedbackRootRef = useCallback((node: unknown): void => {
     if (node !== null) {
       return
@@ -160,18 +165,16 @@ export function useMobileTasksListAndDetailEffects(model: TaskPaginationActionsM
     }
   }, [client, linearMetadataItem, tasksSupported])
 
-  useMobileTasksItemSelectionEffects(model)
+  // Keyed on identity: status edits, refreshes and reconnects hand over a new object for the same item.
+  const actionIdentity = actionItem && taskItemIdentity(actionItem)
+  useEffect(() => {
+    model.setExpandedResolvedCommentGroups(new Set())
+  }, [actionIdentity])
 
-  const detailPayload =
-    model.detailPayload?.provider === 'github' &&
-    (actionItem?.provider !== 'github' ||
-      model.detailPayload.targetKey !== githubTaskKey(actionItem.source))
-      ? null
-      : model.detailPayload
   return {
     ...model,
+    ...openItem,
     createTeamsRead,
-    detailPayload,
     retryCreateTeams,
     setItems: model.patchTaskItems,
     setTaskCopyFeedbackRootRef
@@ -179,53 +182,6 @@ export function useMobileTasksListAndDetailEffects(model: TaskPaginationActionsM
 }
 
 export type ListAndDetailEffectsModel = ReturnType<typeof useMobileTasksListAndDetailEffects>
-
-export function useMobileTasksItemSelectionEffects(
-  model: Pick<
-    TaskPaginationActionsModel,
-    | 'actionItem'
-    | 'client'
-    | 'detailPayload'
-    | 'resetPrFiles'
-    | 'setExpandedPrFilePath'
-    | 'setExpandedResolvedCommentGroups'
-    | 'setItemReplyDrafts'
-    | 'setPrFileCommentDrafts'
-  >
-) {
-  const {
-    actionItem,
-    client,
-    resetPrFiles,
-    setExpandedPrFilePath,
-    setExpandedResolvedCommentGroups,
-    setItemReplyDrafts,
-    setPrFileCommentDrafts
-  } = model
-  const actionIdentity = actionItem && taskItemIdentity(actionItem)
-
-  const fileRevision =
-    model.detailPayload?.provider === 'github'
-      ? [
-          model.detailPayload.targetKey,
-          model.detailPayload.headSha,
-          model.detailPayload.baseSha
-        ].join('\0')
-      : null
-  useLayoutEffect(() => {
-    resetPrFiles()
-  }, [actionIdentity, client, fileRevision, resetPrFiles])
-
-  // Keyed on identity: status edits, refreshes and reconnects hand over a new object for the same item.
-  // The comment box is not reset: it is kept per item in its draft row.
-  useEffect(() => {
-    setItemReplyDrafts({})
-    setExpandedPrFilePath(null)
-    resetPrFiles()
-    setPrFileCommentDrafts({})
-    setExpandedResolvedCommentGroups(new Set())
-  }, [actionIdentity])
-}
 
 // A failed read must not read as a team with no states.
 function statesLoadFailed(): string {

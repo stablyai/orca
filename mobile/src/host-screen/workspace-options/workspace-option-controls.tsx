@@ -148,6 +148,7 @@ function ProjectsPage({ model }: WorkspaceOptionProps) {
           <CheckRow
             key={repo.key}
             label={repo.name}
+            wrapTitle
             checked={selected.includes(repo.id)}
             onPress={() => settings.toggleRepoFilter(repo.id)}
             leading={<View style={[styles.filterRepoDot, { backgroundColor: repo.color }]} />}
