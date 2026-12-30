@@ -1,4 +1,11 @@
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { MAIN_WINDOW_KEY } from '#shared/window-ownership/window-claims'
+import { toVisibleTabType } from '#shared/workspace-layout/tab-groups/tab-types'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
+import {
+  getExecutionHostIdFromWorktreeHostIdentity,
+  isWorktreeHostIdentity
+} from '#shared/worktree/host-qualified-identity'
 import type {
   RuntimeWorktreePsResult,
   RuntimeWorktreePsSummary
@@ -8,8 +15,11 @@ import type { TabPerson } from '../../../bots/team-share/teammate-rules'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { THREAD_HOME_GROUP_PREFIX } from '#shared/folder-workspaces/thread-home'
 import { projectGroupIdFromRepoId } from '#shared/folder-workspaces/folder-workspace-worktree'
-import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
-import { isThreadFolder } from '../../repositories/thread-home'
+import {
+  normalizeWorkspaceSessionKeyToWorkspaceId,
+  parseWorkspaceKey
+} from '#shared/workspace/identity/workspace-scope'
+import { isLegacyThreadHomeFolder, isThreadFolder } from '../../repositories/thread-home'
 import { runtimeHiddenHostIds, withoutHiddenHosts } from '../catalog/runtime-visible-catalog'
 import { buildWorktreeListingPage } from '../catalog/worktree-listing-host-scope'
 import type { ResolvedWorktree } from '../catalog/runtime-worktree-path-identity'
@@ -68,8 +78,63 @@ function markIdleCompanionCheckouts(
   }
 }
 
-/** Every thread without a project has its own folder, so finished ones would bury the real workspaces. */
-function dropClosedThreadFolders(summaries: OverviewDraft['summaries']): void {
+function matchesLocalSessionKey(key: string, worktreeId: string): boolean {
+  if (
+    isWorktreeHostIdentity(key) &&
+    getExecutionHostIdFromWorktreeHostIdentity(key) !== LOCAL_EXECUTION_HOST_ID
+  ) {
+    return false
+  }
+  return normalizeWorkspaceSessionKeyToWorkspaceId(key) === worktreeId
+}
+
+function hasOpenEditorTab(
+  worktreeId: string,
+  tabs: WorkspaceOverviewDeps['tabs']['mobileSessionTabsByWorktree'],
+  session: WorkspaceSessionState | null | undefined
+): boolean {
+  const snapshot = tabs.get(worktreeId)
+  if (snapshot) {
+    return snapshot.tabs.some((tab) => tab.type === 'file' || tab.type === 'markdown')
+  }
+  for (const [key, files] of Object.entries(session?.openFilesByWorktree ?? {})) {
+    if (
+      matchesLocalSessionKey(key, worktreeId) &&
+      files.some((file) => file.mirroredFromRuntimeSession !== true)
+    ) {
+      return true
+    }
+  }
+  for (const [key, list] of Object.entries(session?.unifiedTabs ?? {})) {
+    if (
+      matchesLocalSessionKey(key, worktreeId) &&
+      list.some(
+        (tab) =>
+          (!tab.executionHostId || tab.executionHostId === LOCAL_EXECUTION_HOST_ID) &&
+          toVisibleTabType(tab.contentType) === 'editor'
+      )
+    ) {
+      return true
+    }
+  }
+  return false
+}
+
+/** Threads without a project use Orca-managed folders, so closed ones would bury real workspaces. */
+function dropClosedThreadFolders(
+  summaries: OverviewDraft['summaries'],
+  tabs: WorkspaceOverviewDeps['tabs']['mobileSessionTabsByWorktree'],
+  getLocalSession: () => WorkspaceSessionState | null | undefined
+): void {
+  let localSession: WorkspaceSessionState | null | undefined
+  let localSessionLoaded = false
+  const readLocalSession = () => {
+    if (!localSessionLoaded) {
+      localSession = getLocalSession()
+      localSessionLoaded = true
+    }
+    return localSession
+  }
   for (const [key, summary] of summaries) {
     if (
       isInUse(summary) ||
@@ -79,7 +144,14 @@ function dropClosedThreadFolders(summaries: OverviewDraft['summaries']): void {
       continue
     }
     const scope = parseWorkspaceKey(summary.worktreeId)
-    if (scope?.type === 'folder' && isThreadFolder(scope.folderWorkspaceId, summary.path)) {
+    if (scope?.type !== 'folder') {
+      continue
+    }
+    if (
+      isThreadFolder(scope.folderWorkspaceId, summary.path) ||
+      (isLegacyThreadHomeFolder(summary.path) &&
+        !hasOpenEditorTab(summary.worktreeId, tabs, readLocalSession()))
+    ) {
       summaries.delete(key)
     }
   }
@@ -155,7 +227,9 @@ export class WorkspaceOverviewPart implements WorkspaceOverview {
       placedAt: hostReadMarks ? (source) => this.deps.threads.placedAt(source) : null
     })
     if (!agentInventory && worktreeId === undefined) {
-      dropClosedThreadFolders(summaries)
+      dropClosedThreadFolders(summaries, this.deps.tabs.mobileSessionTabsByWorktree, () =>
+        host.store?.getWorkspaceSession(LOCAL_EXECUTION_HOST_ID)
+      )
       markIdleCompanionCheckouts(host.store, draft.getSummary, resolvedWorktrees)
     }
 
