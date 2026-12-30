@@ -136,6 +136,10 @@ const answerLine = (where: string, label?: string): string =>
 export const telegramItemCardRef = (chatId: number, messageId: number): string =>
   `${chatId}/${messageId}`
 
+/** The group's new id, which Telegram names when it refuses the old one. */
+const movedTo = (error: unknown): number | undefined =>
+  error instanceof TelegramApiError ? error.migrateToChatId : undefined
+
 /** Posts an item's question card, or rewrites the one at `ref`; its chat and message id. */
 export async function putTelegramItemCard(
   client: TelegramBotApiClient,
@@ -143,15 +147,8 @@ export async function putTelegramItemCard(
   target: TelegramConversationTarget,
   externalId: string,
   { key, title, body, options, closed }: BotItemChatCard,
-  ref?: string,
-  chatId = stateStore.chatIdNow(target.telegramBotId, target.chatId)
+  ref?: string
 ): Promise<string> {
-  // A moved group numbers its messages anew: an older number names another message there.
-  const moved = chatId !== target.chatId
-  const isLeft = moved && ref !== undefined && !ref.startsWith(`${chatId}/`)
-  if (isLeft && closed) {
-    return ref
-  }
   const asked = `${title}\n\n${body}`
   const status = {
     answeredHere: answerLine('Answered here', closed?.label),
@@ -163,7 +160,6 @@ export async function putTelegramItemCard(
     open: null
   }[closed?.how ?? (options.length > 0 ? 'open' : 'answerHereOrInOrca')]
   const message = {
-    chatId,
     text: status ? promptWithStatus(asked, status) : escapeTelegramHtml(cutTelegramPrompt(asked)),
     parseMode: 'HTML' as const,
     replyMarkup: status
@@ -174,36 +170,58 @@ export async function putTelegramItemCard(
           false
         )
   }
-  if (ref && !isLeft) {
+  const chatNow = stateStore.chatIdNow(target.telegramBotId, target.chatId)
+  if (ref) {
+    // A moved group numbers its messages anew, so a card is only ever edited in the chat it is in.
+    const [chatId = target.chatId, messageId = 0] = ref.split('/').map(Number)
+    const isLeft = chatNow !== target.chatId && chatId !== chatNow
     try {
-      await client.editMessageText({ ...message, messageId: Number(ref.split('/').at(-1)) })
-      return ref
+      if (!isLeft) {
+        await client.editMessageText({ ...message, chatId, messageId })
+        return ref
+      }
     } catch (error) {
       const why = error instanceof TelegramApiError ? error.description : ''
       if (/not modified/i.test(why)) {
         return ref
       }
-      if (!/message to edit not found|message can't be edited/i.test(why)) {
+      if (
+        movedTo(error) === undefined &&
+        !/message to edit not found|message can't be edited/i.test(why)
+      ) {
         throw error
       }
-      // Refused for good: an open question is posted anew.
-      if (closed) {
-        return ref
-      }
+    }
+    // Refused for good: an open question is posted anew.
+    if (closed) {
+      return ref
     }
   }
-  const sent = await client.sendMessage({
-    ...message,
-    messageThreadId: target.threadId,
-    replyToMessageId: target.kind === 'chain' && !moved ? target.rootMessageId : undefined
-  })
-  if (!moved) {
-    // Sent is sent: losing this only costs a group reply to the card its way to the assistant.
-    await stateStore
-      .addMessageToThread(target.telegramBotId, externalId, sent.message_id)
-      .catch((error: unknown) => console.warn('[telegram] item card not kept in its thread', error))
+  const post = async (chatId: number): Promise<string> => {
+    const isFirstChat = chatId === target.chatId
+    const { message_id: messageId } = await client.sendMessage({
+      ...message,
+      chatId,
+      messageThreadId: target.threadId,
+      replyToMessageId: target.kind === 'chain' && isFirstChat ? target.rootMessageId : undefined
+    })
+    if (isFirstChat) {
+      // Sent is sent: losing this only costs a group reply to the card its way to the assistant.
+      await stateStore
+        .addMessageToThread(target.telegramBotId, externalId, messageId)
+        .catch((error: unknown) =>
+          console.warn('[telegram] item card not kept in its thread', error)
+        )
+    }
+    return telegramItemCardRef(chatId, messageId)
   }
-  return telegramItemCardRef(chatId, sent.message_id)
+  return post(chatNow).catch((error: unknown) => {
+    const chatId = movedTo(error)
+    if (chatId === undefined) {
+      throw error
+    }
+    return post(chatId)
+  })
 }
 
 /** Prompts answered in Orca, superseded, or whose turn ended lose their buttons and say so. */

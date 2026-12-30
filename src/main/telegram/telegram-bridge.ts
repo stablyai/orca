@@ -16,7 +16,6 @@ import {
   type TelegramRoutedCallback,
   type TelegramRoutedMessage
 } from './telegram-addressing'
-import { TelegramApiError } from './telegram-api-types'
 import type { TelegramBotApiClient } from './telegram-bot-api'
 import {
   handleTelegramPromptSeamEvent,
@@ -222,18 +221,9 @@ export class TelegramBridge {
   async putItemCard(externalId: string, card: BotItemChatCard, ref?: string) {
     const target = parseTelegramConversationExternalId(externalId)
     const client = target && this.deps.getClient(target.telegramBotId)
-    if (!client) {
-      return null
-    }
-    const put = (chatId?: number) =>
-      putTelegramItemCard(client, this.deps.stateStore, target, externalId, card, ref, chatId)
-    // As with replies: Telegram's refusal names the group's new id, noted here or not.
-    return put().catch((error: unknown) => {
-      if (error instanceof TelegramApiError && error.migrateToChatId !== undefined) {
-        return put(error.migrateToChatId)
-      }
-      throw error
-    })
+    return client
+      ? putTelegramItemCard(client, this.deps.stateStore, target, externalId, card, ref)
+      : null
   }
 
   drainReplies = (onlyBotId?: string): Promise<void> =>

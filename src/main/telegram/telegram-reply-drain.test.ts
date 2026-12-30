@@ -389,39 +389,46 @@ describe('Telegram reply drain', () => {
         replyJournal: () => memoryJournal([]).journal,
         now: () => NOW
       })
+      const isNoted = known === 'noted'
       const refuses = (method: string) =>
-        known === 'noted' ||
+        isNoted ||
         h.fake.injectNextError(TOKEN, method, {
           status: 400,
           errorCode: 400,
           description: 'Bad Request: group chat was upgraded to a supergroup chat',
           migrateToChatId: -100999
         })
-      if (known === 'noted') {
+      if (isNoted) {
         await h.stateStore.migrateChat(BOT_ID, -1001, -100999)
       }
       const card = { key: 'k', title: 'Notes', body: 'Which week?', options: [] }
       const closed = { ...card, closed: { how: 'answeredInOrca' as const } }
-      const edited = () =>
-        h.calls('editMessageText').map(({ body }) => [Number(body.chat_id), body.message_id])
+      const edits = () =>
+        h
+          .calls('editMessageText')
+          .map(({ body }) => `${String(body.chat_id)}/${String(body.message_id)}`)
+      const first = isNoted ? [] : [{ chatId: -1001, replyTo: 70 }]
+      const second = { chatId: -100999, replyTo: undefined }
 
       refuses('sendMessage')
-      const ref = await bridge.putItemCard(conversationId, card)
+      const ref = (await bridge.putItemCard(conversationId, card))!
       expect(ref).toMatch(/^-100999\/\d+$/)
-      expect(h.posts().at(-1)).toMatchObject({ chatId: -100999, replyTo: undefined })
-      expect(h.stateStore.findThreadByReply(BOT_ID, -1001, 70)?.messageIds).toEqual([70])
+      expect(await bridge.putItemCard(conversationId, { ...card, body: 'Which day?' }, ref)).toBe(
+        ref
+      )
+      expect(await bridge.putItemCard(conversationId, closed, ref)).toBe(ref)
+      expect(edits()).toEqual([ref, ref])
+      expect(h.posts()).toMatchObject([...first, second])
 
-      refuses('editMessageText')
-      expect(await bridge.putItemCard(conversationId, closed, ref!)).toBe(ref)
-      expect(edited().at(-1)).toEqual([-100999, Number(ref!.split('/')[1])])
-
-      const [posts, edits] = [h.posts().length, edited().filter(([id]) => id === -100999).length]
+      // The card of before the move.
       refuses('editMessageText')
       expect(await bridge.putItemCard(conversationId, closed, '-1001/5')).toBe('-1001/5')
       refuses('editMessageText')
+      refuses('sendMessage')
       expect(await bridge.putItemCard(conversationId, card, '-1001/5')).toMatch(/^-100999\//)
-      expect(h.posts()).toHaveLength(posts + 1)
-      expect(edited().filter(([id]) => id === -100999)).toHaveLength(edits)
+      expect(edits()).toEqual([ref, ref, ...(isNoted ? [] : ['-1001/5', '-1001/5'])])
+      expect(h.posts()).toMatchObject([...first, second, ...first, second])
+      expect(h.stateStore.findThreadByReply(BOT_ID, -1001, 70)?.messageIds).toEqual([70])
     }
   )
 
