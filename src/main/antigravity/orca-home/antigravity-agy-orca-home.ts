@@ -28,6 +28,7 @@ import {
 import { errorMessage } from '#shared/errors/error-message'
 import { hasAntigravityChatApiKey } from '../chat/antigravity-chat-api-key-store'
 import { envHasGeminiApiKey } from '../chat/antigravity-chat-credential'
+import { privateChatAccount } from '../profiles/antigravity-profile-session'
 import { copyAgyLoginIntoOrcaHome } from '../login/agy-login-copy'
 import { shareAntigravityInstallationId } from './antigravity-installation-id'
 import {
@@ -213,15 +214,20 @@ function orcaHomeAccount(folderName: string, role: 'chat' | 'naming' = 'chat'): 
         assertCurrent?.()
         failListingBoundary(purpose, error)
       }
-      if (role === 'chat' && isGoogle(auth.method) && purpose !== 'listing') {
+      const googleChat = role === 'chat' && isGoogle(auth.method)
+      let account
+      if (googleChat && purpose !== 'listing') {
+        account = await privateChatAccount(env, envToDelete, !personalChat)
+        if (account && 'key' in account && account.key) {
+          return account
+        }
         await clearContainedStaleOverrideAuthState(home, ANTIGRAVITY_ACP_HOME)
       }
       // Google chats here use agy's login too, so they (and their listings) follow the selected
       // account like terminals; naming runs have their own home and leave agy's login alone.
-      const login =
-        role === 'chat' && isGoogle(auth.method)
-          ? await restoreSelectedAntigravityAccount(env, envToDelete, invocation)
-          : undefined
+      const login = googleChat
+        ? (account ?? (await restoreSelectedAntigravityAccount(env, envToDelete, invocation)))
+        : undefined
       const copied = await copyAgyLoginIntoOrcaHome(
         home,
         user,

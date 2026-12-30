@@ -7,6 +7,7 @@
 
 import { randomUUID } from 'node:crypto'
 import { chmod, lstat, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { writeCredentialFileAtomic } from '../../credentials/integration-credential-file'
 import { join } from 'node:path'
 import { ANTIGRAVITY_ACP_HOME } from '#shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
 import {
@@ -123,8 +124,31 @@ export async function copyAgyLoginIntoAppDataDir(
   folder: string,
   userHome: string,
   google: boolean,
-  env: NodeJS.ProcessEnv = process.env
+  env: NodeJS.ProcessEnv = process.env,
+  profileDir?: string
 ): Promise<boolean | 'pending'> {
+  if (profileDir) {
+    const { withAntigravityProfileLock, profileDirectoryIdentity } =
+      await import('../profiles/antigravity-profile-paths')
+    const { profileCredential } = await import('../profiles/antigravity-profile-credential')
+    await withAntigravityProfileLock(profileDir, async () => {
+      const identity = await profileDirectoryIdentity(folder)
+      const source = await profileCredential(profileDir)
+      const slot = source.login.unified ? 'unified' : 'legacy'
+      const file = join(folder, antigravityTokenFileForSlot(slot))
+      await sweepTemps(folder)
+      await unmarkAgyLoginAbsent(folder)
+      await writeCredentialFileAtomic(file, Buffer.from(source.login.contents), async () => {
+        await source.assertCurrent()
+        if (identity !== (await profileDirectoryIdentity(folder))) {
+          throw new Error('Antigravity chat folder changed.')
+        }
+        return true
+      })
+      await settleCopiedSlot(folder, slot, source.login.unified)
+    })
+    return true
+  }
   let recoveredFromSwitch = false
   let staleCopyNeedsReplacement = false
   try {

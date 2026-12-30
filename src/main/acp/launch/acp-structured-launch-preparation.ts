@@ -23,6 +23,8 @@ import {
 } from './acp-session-store-migration'
 
 type StoreLaunchBase = AcpSessionMigrationLaunch & {
+  version?: string
+  preparedAccount?: AcpPreparedAccount
   args?: string[]
   env: Record<string, string>
   command?: string
@@ -142,6 +144,8 @@ async function applyAcpSessionStore<Launch extends StoreLaunchBase>(
     return launch
   }
   const store = await prepareSessionStore({
+    preparedAccount: launch.preparedAccount,
+    version: launch.version,
     sessionId: launch.sessionId,
     dataDirectory: launch.dataDirectory,
     accountHome: launch.accountHome,
@@ -162,6 +166,7 @@ async function applyAcpSessionStore<Launch extends StoreLaunchBase>(
     ...(baseArgs && (nextArgs || prevCount > 0)
       ? { args: nextArgs ? [...baseArgs, ...nextArgs] : baseArgs }
       : {}),
+    sessionStoreEnv: store?.env,
     sessionStoreArgs: nextArgs,
     commitSessionMigration: store?.commitMigration,
     discardSessionMigration: store?.discardMigration

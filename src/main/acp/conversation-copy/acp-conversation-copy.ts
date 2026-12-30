@@ -97,13 +97,15 @@ export async function copyAcpConversation(
       deps.spec.assertCopyLaunchArgs?.([], launch.prefixArgs)
       // The read skips the version check while the source chat's agent is kept, which can change
       // under it; the copy runs its own agent, so it always checks.
-      await assertCopyCliVersion(deps.spec, launch, signal)
+      const version = await assertCopyCliVersion(deps.spec, launch, signal)
       signal.throwIfAborted()
       await assertCopyAccountSelected(deps, input.accountHome, launch.env, signal)
       signal.throwIfAborted()
       const processCwd = await waitForPromiseWithSignal(acpProcessCwd(launch), signal)
       signal.throwIfAborted()
       copySlot = await launch.spec.prepareCopyStore?.({
+        version,
+        envToDelete: launch.envToDelete,
         dataDirectory: deps.dataDirectory,
         sourceSessionId: input.identity.sessionId,
         targetSessionId: input.targetSessionId,
@@ -121,7 +123,7 @@ export async function copyAcpConversation(
           command: launch.command,
           args: copySlot ? [...launch.args, ...copySlot.args] : launch.args,
           cwd: processCwd,
-          env: launch.env,
+          env: copySlot?.env ? { ...launch.env, ...copySlot.env } : launch.env,
           envToDelete: launch.envToDelete
         },
         acpConnectionProtocolOptions(launch.spec)
@@ -294,11 +296,12 @@ async function assertCopyCliVersion(
   spec: AcpStructuredSessionAdapterDeps['spec'],
   launch: Pick<AcpStructuredLaunch, 'command' | 'prefixArgs' | 'cwd' | 'env'>,
   signal: AbortSignal
-): Promise<void> {
+): Promise<string | undefined> {
   const { command, prefixArgs, cwd, env } = launch
   const checking = checkAcpLaunchVersion(spec, { command, prefixArgs, cwd, env }, false)
   const version = await waitForPromiseWithSignal(checking, signal)
   if (version.status === 'tooOld' && isTuiAgent(spec.agent)) {
     throw AgentCliInstallationError.tooOld(spec.agent, version)
   }
+  return version.version ?? undefined
 }

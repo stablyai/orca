@@ -109,12 +109,16 @@ export async function spawnAcpStructuredConnection(input: {
         cwd: processCwd ?? launch.cwd,
         ...acpProcessEnvironment(toolLaunch)
       }
+      const withStore = (run: AcpStructuredLaunch) =>
+        run.sessionStoreEnv
+          ? { ...processLaunch, env: { ...processLaunch.env, ...run.sessionStoreEnv } }
+          : processLaunch
       const shared = acpSharedToolLaunch(toolLaunch, { sessionId })
       const relayed = await shared.relay((kept) =>
         launchRelayedAcpAgent(
           { ...input, assertRestart, launchAccountKey: sharedLaunchAccountKey(launch) },
           kept,
-          processLaunch
+          withStore(launch)
         )
       )
       if (relayed?.reattached) {
@@ -269,7 +273,7 @@ export async function spawnAcpStructuredConnection(input: {
               const connect =
                 preflighted ?? (await acpLaunchConnect(deps, spawning, closedBeforeSpawn))
               opened = shared.connecting(connect)(
-                { ...processLaunch, args: spawning.args, cwd },
+                { ...withStore(spawning), args: spawning.args, cwd },
                 connectionOptions
               )
             }

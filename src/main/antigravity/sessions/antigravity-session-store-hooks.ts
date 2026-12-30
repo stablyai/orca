@@ -1,5 +1,10 @@
 // Connects Antigravity ACP launch and fork/copy hooks to per-chat `--app-data-dir` session slots.
 
+import {
+  privateChatAccount,
+  prepareChatProfile,
+  profileSessionEnv
+} from '../profiles/antigravity-profile-session'
 import { randomUUID } from 'node:crypto'
 import * as fs from 'node:fs/promises'
 import { join } from 'node:path'
@@ -58,6 +63,7 @@ function resolveAgyStoreContext(
 /** Stages a conversation copy or chat fork into an isolated slot without touching a live parent slot. */
 export async function prepareAntigravityCopySlot(input: {
   dataDirectory: string
+  profileDir?: string
   sourceSessionId: string
   targetSessionId?: string
   providerSessionId: string
@@ -155,6 +161,7 @@ export async function prepareAntigravityCopySlot(input: {
     await prepareAntigravitySessionStore({
       dataDirectory: input.dataDirectory,
       sessionId: slotSessionId,
+      profileDir: input.profileDir,
       geminiDir: input.geminiDir,
       canonicalAppDataDir: canonical,
       isOrcaOwnedHome: input.isOrcaOwnedHome,
@@ -201,6 +208,8 @@ export const ANTIGRAVITY_SESSION_STORE_HOOKS: Pick<
   'prepareSessionStore' | 'prepareCopyStore'
 > = {
   prepareSessionStore: async ({
+    preparedAccount,
+    version,
     sessionId,
     dataDirectory,
     accountHome,
@@ -210,23 +219,41 @@ export const ANTIGRAVITY_SESSION_STORE_HOOKS: Pick<
     assertCurrent
   }) => {
     const ctx = resolveAgyStoreContext(accountHome, env, antigravityChatAuth)
+    const profileDir = await prepareChatProfile(preparedAccount, version)
     const { appDataArg } = resolveAntigravitySessionSlot(dataDirectory, sessionId, ctx.geminiDir)
     const { commitMigration, discardMigration } = await prepareAntigravitySessionStore({
       ...ctx,
+      profileDir,
       dataDirectory,
       sessionId,
       resumeNativeId,
       assertCurrent
     })
     return {
+      env: profileDir ? profileSessionEnv : undefined,
       args: sessionSlotArgs(ctx.geminiDir, appDataArg),
       commitMigration,
       discardMigration
     }
   },
-  prepareCopyStore: ({ accountHome, env, antigravityChatAuth, ...rest }) =>
-    prepareAntigravityCopySlot({
-      ...resolveAgyStoreContext(accountHome, env, antigravityChatAuth),
-      ...rest
-    })
+  prepareCopyStore: async ({
+    accountHome,
+    env,
+    envToDelete,
+    version,
+    antigravityChatAuth,
+    ...rest
+  }) => {
+    const ctx = resolveAgyStoreContext(accountHome, env, antigravityChatAuth)
+    const account = ctx.isGoogleLogin
+      ? await privateChatAccount(
+          env,
+          envToDelete,
+          ctx.isOrcaOwnedHome && antigravityChatAuth?.method === 'oauth-business'
+        )
+      : undefined
+    const profileDir = await prepareChatProfile(account, version)
+    const slot = await prepareAntigravityCopySlot({ ...ctx, ...rest, profileDir })
+    return profileDir ? { ...slot, env: profileSessionEnv } : slot
+  }
 }

@@ -1,6 +1,7 @@
 // Every Antigravity chat runs `agy acp`: on agy's own home and login for a Google account, or on a
 // home Orca owns (`--gemini-dir`) for any other method, and for chats Orca's retired server started.
 
+import { privateChatAccount } from '../profiles/antigravity-profile-session'
 import { join } from 'node:path'
 import type { AcpLaunchSpec } from '../../acp/launch/acp-launch-contract'
 import {
@@ -177,7 +178,14 @@ const ANTIGRAVITY_AGY_LAUNCH_SPEC = {
         return prepareAntigravityOverrideAuth(env, config, purpose)
       }
       if (purpose !== 'listing') {
+        const account = await privateChatAccount(env, envToDelete)
+        if (account && 'key' in account && account.key) {
+          return account
+        }
         await clearStaleAgyOverrideAuthState(env, config, envToDelete)
+        if (account) {
+          return account
+        }
       }
       return restoreSelectedAntigravityAccount(env, envToDelete, invocation)
     }

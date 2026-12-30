@@ -43,6 +43,7 @@ export type AcpSessionStoreLaunchFields = {
   sessionId?: string
   dataDirectory?: string
   preparedDirectLoginRevision?: number
+  sessionStoreEnv?: Record<string, string>
   sessionStoreArgs?: readonly string[]
   commitSessionMigration?: () => Promise<void>
   discardSessionMigration?: () => Promise<void>
@@ -335,6 +336,8 @@ export type AcpLaunchSpec = AcpToolFreeStore & {
   /** Prepares a per-chat session store (such as a derived `--app-data-dir` slot and lazy migration).
    *  Runs during launch preparation and again right before spawn if the account or direct login changed. */
   prepareSessionStore?(input: {
+    preparedAccount?: AcpPreparedAccount
+    version?: string
     sessionId: string
     dataDirectory: string
     accountHome?: AgentSessionAccountHome
@@ -344,6 +347,7 @@ export type AcpLaunchSpec = AcpToolFreeStore & {
     assertCurrent: () => void
   }): Promise<
     | {
+        env?: Record<string, string>
         args?: readonly string[]
         commitMigration?: () => Promise<void>
         discardMigration?: () => Promise<void>
@@ -352,6 +356,8 @@ export type AcpLaunchSpec = AcpToolFreeStore & {
   >
   /** Prepares an isolated store for `session/fork` or CLI copy without touching a live chat slot. */
   prepareCopyStore?(input: {
+    version?: string
+    envToDelete?: readonly string[]
     dataDirectory: string
     sourceSessionId: string
     targetSessionId?: string
@@ -361,6 +367,7 @@ export type AcpLaunchSpec = AcpToolFreeStore & {
     antigravityChatAuth?: AntigravityChatAuthConfig
     assertCurrent: () => void
   }): Promise<{
+    env?: Record<string, string>
     args: readonly string[]
     finalize: (copiedSessionId: string) => Promise<void>
     cleanup: () => Promise<void>

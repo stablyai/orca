@@ -185,6 +185,7 @@ export async function prepareAntigravitySessionStore(input: {
   userHome: string
   /** The environment agy launches with, which picks its credential store. */
   env?: NodeJS.ProcessEnv
+  profileDir?: string
   isGoogleLogin: boolean
   clearOverrideAuthState: boolean
   resumeNativeId?: string
@@ -274,12 +275,16 @@ export async function prepareAntigravitySessionStore(input: {
       slotDir,
       input.userHome,
       input.isGoogleLogin,
-      input.env
+      input.env,
+      input.profileDir
     )
     if (login === 'pending') {
       throw new Error('Antigravity is switching accounts; try again in a moment.')
     }
-    if (!login || !(await keepAgySessionKeyringFallback(input, slotDir).catch(() => false))) {
+    if (
+      !input.profileDir &&
+      (!login || !(await keepAgySessionKeyringFallback(input, slotDir).catch(() => false)))
+    ) {
       await syncCopy(join(canon, KEYRING_MARKER), join(slotDir, KEYRING_MARKER), plat, true).catch(
         () => undefined
       )
@@ -315,6 +320,15 @@ export async function prepareAntigravitySessionStore(input: {
           input.assertCurrent
         )
       : undefined
+    if (
+      input.profileDir &&
+      input.resumeNativeId &&
+      !migration &&
+      (!isSafeAntigravityConversationId(input.resumeNativeId) ||
+        !(await hasCommittedAntigravityConversationDb(slotDir, input.resumeNativeId)))
+    ) {
+      throw new Error('Antigravity could not find this conversation’s history.')
+    }
     return migration
       ? { slotDir, commitMigration: migration.commit, discardMigration: migration.discard }
       : { slotDir }
