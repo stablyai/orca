@@ -2,7 +2,7 @@ import type {
   NativeChatMessage,
   NativeChatTextBlock
 } from '../../../../../../shared/native-chat/native-chat-types'
-import { nativeChatNoticeBlock } from '../../../../../../shared/native-chat/transcript/notices/native-chat-notice'
+import { nativeChatNoticeBlock } from '../../../../../../shared/native-chat/transcript/notices/native-chat-notice-block'
 import { readWholeAgentSessionFailureFact } from '../../../../../../shared/agent-session/failures/agent-session-failure'
 
 /** Returns the sole usage-limit notice block when `message` is a pure usage-limit notice row

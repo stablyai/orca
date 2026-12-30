@@ -1,10 +1,8 @@
 import { ANTIGRAVITY_VERIFICATION_REQUIRED } from '../../../../../../src/shared/agent-accounts/antigravity/antigravity-account-verification'
 import { nativeChatBotCardOf } from '../../../../../../src/shared/native-chat/bot-cards/native-chat-bot-card-kind'
 import type { NativeChatBlock } from '../../../../../../src/shared/native-chat/native-chat-types'
-import {
-  nativeChatNoticeBlock,
-  nativeChatNoticeLook
-} from '../../../../../../src/shared/native-chat/transcript/notices/native-chat-notice'
+import { nativeChatNoticeLook } from '../../../../../../src/shared/native-chat/transcript/notices/native-chat-notice'
+import { nativeChatNoticeBlock } from '../../../../../../src/shared/native-chat/transcript/notices/native-chat-notice-block'
 import {
   readWholeAgentSessionFailureFact,
   type AgentSessionFailureKind

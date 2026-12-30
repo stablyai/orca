@@ -15,7 +15,7 @@ import {
   nativeChatBotMessageCardOf,
   type NativeChatBotCardKind
 } from '../../bot-cards/native-chat-bot-card-kind'
-import { nativeChatNoticeBlock } from '../notices/native-chat-notice'
+import { nativeChatNoticeBlock } from '../notices/native-chat-notice-block'
 
 export type NativeChatBotChatRowKind = 'hidden' | 'ask' | 'update' | 'kept'
 

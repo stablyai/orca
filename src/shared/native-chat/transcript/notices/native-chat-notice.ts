@@ -30,7 +30,7 @@ import {
   AGENT_SESSION_MODEL_SWITCHED_PRESENTATION,
   type AgentSessionHarnessSwitchRow
 } from '../../../agent-session/lifecycle/provider-switch/agent-session-provider-switch'
-import type { NativeChatBlock, NativeChatTextBlock } from '../../native-chat-types'
+import type { NativeChatTextBlock } from '../../native-chat-types'
 import {
   AGENT_SESSION_HOOK_SENT_BACK_PRESENTATION,
   hookSentBackReason
@@ -121,24 +121,6 @@ export type NativeChatNoticeLook =
   | { kind: 'hook'; reason: string }
   /** A boxed line with its icon when it has a tone; plain text when it has none. */
   | { kind: 'line'; tone: NativeChatNoticeTone | null }
-
-/** An agent's advisor card (OMP): an aside about the work that ends the reply it directly follows. */
-export const NATIVE_CHAT_ADVISOR_PRESENTATION = 'advisor'
-
-/** The block a system row draws as its notice. A system row without one, or an advisor card, reads as a faint aside. */
-export function nativeChatNoticeBlock(
-  blocks: readonly NativeChatBlock[]
-): NativeChatTextBlock | undefined {
-  return blocks.find(
-    (block): block is NativeChatTextBlock =>
-      block.type === 'text' &&
-      ((block.presentation !== undefined &&
-        block.presentation !== NATIVE_CHAT_ADVISOR_PRESENTATION) ||
-        block.tone !== undefined ||
-        (block.presentation === undefined &&
-          block.text === AGENT_SESSION_RESTART_CONTINUATION_NOTE))
-  )
-}
 
 /** `messageId` is the row's journal item id; an Orca automatic-switch move reads from it. */
 export function nativeChatNoticeLook(

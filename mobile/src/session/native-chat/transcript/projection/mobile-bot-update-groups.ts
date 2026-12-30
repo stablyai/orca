@@ -2,7 +2,7 @@ import { workerDockActivityBadge } from '../../../../../../src/shared/orchestrat
 import { automationHookId } from '../../../../../../src/shared/automation-event-triggers'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
 import { nativeChatBotChatRowKind } from '../../../../../../src/shared/native-chat/transcript/bot-chat/native-chat-bot-chat-rows'
-import { nativeChatNoticeBlock } from '../../../../../../src/shared/native-chat/transcript/notices/native-chat-notice'
+import { nativeChatNoticeBlock } from '../../../../../../src/shared/native-chat/transcript/notices/native-chat-notice-block'
 import { isAgentOwnItemStatusNote } from '../../../../../../src/shared/bots/items/bot-item-note'
 import { mailNoticeMessageIds } from '../../../../../../src/shared/bots/requests/bot-request-card-view'
 import { isNativeChatOrcaCard } from '../../../../../../src/shared/native-chat/native-chat-orca-card'

@@ -8,7 +8,7 @@ import {
 } from '../../../../../../src/shared/automations/automation-chat-row'
 import { nativeChatBotUpdateLine } from '../../../../../../src/shared/native-chat/transcript/bot-chat/native-chat-bot-update-line'
 import type { Translate } from '../../../../i18n/mobile-i18n'
-import { nativeChatNoticeBlock } from '../../../../../../src/shared/native-chat/transcript/notices/native-chat-notice'
+import { nativeChatNoticeBlock } from '../../../../../../src/shared/native-chat/transcript/notices/native-chat-notice-block'
 import { isUnfinishedRun, type MobileBotUpdateGroup } from './mobile-bot-update-groups'
 
 export type MobileBotUpdateSummary =
