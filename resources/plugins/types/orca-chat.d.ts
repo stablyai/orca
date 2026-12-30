@@ -145,22 +145,14 @@ declare module 'orca/chat' {
     remove?(at: MessageAt, signal: AbortSignal): Promise<Result>
   }
 
-  // Orca does not call the parts below yet.
-
-  // A sign that the bot is on it.
+  // A sign that the bot is on it, on the question. Renew one that fades until `on` is false.
 
   export interface Connection {
     busy?(at: MessageAt, on: boolean, signal: AbortSignal): Promise<Result> // at: the question
   }
 
-  // Files in and out.
+  // Files in. `download` writes one to `path`; `at` is the message that brought it.
 
-  export interface Limits {
-    files?: { maxBytes: number; perPost?: number; withText?: number }
-  }
-  export interface Outgoing {
-    files?: { name: string; path: string }[]
-  }
   export interface Incoming {
     files?: IncomingFile[]
   }
@@ -170,15 +162,47 @@ declare module 'orca/chat' {
   export interface IncomingFile {
     id: string
     name: string
-    transcript?: string
-  } // of a voice message
+  }
 
   export interface Connection {
     download?(
       file: { id: string; at: MessageAt; path: string; maxBytes: number },
       signal: AbortSignal
-    ): Promise<Result>
+    ): Promise<Result> // never, too-long: it has more than maxBytes
   }
+
+  // Files out. Each comes in a post of its own, with an empty text.
+
+  export interface Limits {
+    files?: { maxBytes: number }
+  }
+  export interface Outgoing {
+    files?: { name: string; path: string }[]
+  }
+
+  // Tables, headings and tags.
+
+  export interface TextLimits {
+    rich?: ('tables' | 'headings')[] // what the app can show besides the simple text
+    // Without it the names in a text ring nobody, and no `tags` come.
+    mentions?: true
+  }
+  // Where a text names a person. Counted like a JavaScript string (UTF-16), as Telegram does it:
+  // text.slice(offset, offset + length) is '@Maya Lind'. In a post, put in the tag of your app
+  // before you change anything else, the last one first. All other text is plain words.
+  export interface Tag {
+    offset: number
+    length: number
+    person: string // the id
+  }
+  export interface Outgoing {
+    tags?: Tag[] // in order; only people whom Orca knows from this chat
+  }
+  export interface Incoming {
+    tags?: Tag[] // only what the app itself calls a tag, never one read out of the text
+  }
+
+  // Orca does not call the parts below yet.
 
   // Buttons and forms.
 
@@ -219,13 +243,6 @@ declare module 'orca/chat' {
     options?: { id: string; label: string; detail?: string }[]
     several?: true // more than one may be picked
     typed?: true // own words are allowed
-  }
-
-  // Tables, headings and tags.
-
-  export interface TextLimits {
-    rich?: ('tables' | 'headings')[] // what the app can show besides the simple text
-    mentions?: true // [@Maya](person:u123) in the text tags Maya
   }
 
   // A note for one person in a group.
