@@ -384,6 +384,7 @@ describe('ZCode structured session follow-ups (STA-37720)', () => {
         workspacePath: dir,
         options,
         lane: testLane(providerSessionId),
+        onModelSwitched: () => {},
         dispatch: {
           ...userDispatch('image', [{ type: 'text', text }, image]),
           executionOptions: { interactionMode },

@@ -59,6 +59,7 @@ import {
   handleZcodeNotification,
   handleZcodeServerRequest,
   refreshZcodeSubagentsAndChildren,
+  reportZcodeOptions,
   type ZcodeSessionProtocolContext
 } from './zcode-structured-session-protocol'
 import { dispatchZcodeTurn, rejectedZcodeDispatch } from '../turns/zcode-structured-turn-dispatch'
@@ -275,7 +276,8 @@ export class ZcodeStructuredSession {
       options: this.options,
       lane: this.lane,
       dispatch: input,
-      modeWrites: this.modeWrites
+      modeWrites: this.modeWrites,
+      onModelSwitched: () => reportZcodeOptions(this.protocolContext())
     })
   }
 
@@ -414,15 +416,7 @@ export class ZcodeStructuredSession {
       timeoutMs,
       signal
     )
-    this.deps.onLifecycle({
-      type: 'options-reported',
-      sessionId: this.sessionId,
-      fence: this.fence,
-      acquisitionGeneration: this.generation,
-      reportedOptions: this.options.reportedOptions(),
-      reportedModel: this.options.modelEvidence.value,
-      ...(this.options.catalogListing() ? { catalogListing: this.options.catalogListing() } : {})
-    })
+    reportZcodeOptions(this.protocolContext())
     return updated
   }
 

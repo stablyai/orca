@@ -88,6 +88,8 @@ async function applyDispatchExecutionOptions(input: ZcodeTurn): Promise<void> {
       OPTION_TIMEOUT_MS,
       dispatch.signal
     )
+    // Now, as a later write or the send can still fail with the model already switched.
+    input.onModelSwitched()
   }
   if (execOpts.effort) {
     await options.writeOption(
@@ -124,6 +126,7 @@ type ZcodeTurn = {
   lane: ZcodeStructuredLane
   dispatch: StructuredAgentSessionDispatchInput
   modeWrites?: ZcodeModeWriteQueue
+  onModelSwitched: () => void
 }
 
 async function prepareZcodeTurn(
