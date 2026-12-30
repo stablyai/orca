@@ -10,6 +10,7 @@ import type { AgentHookServer } from '../agent-hooks/server/agent-hook-server'
 import type { Store } from '../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { CodexRuntimeAuthSync } from '../providers/accounts/agent-auth-restart-preservation'
+import type { RuntimeAccountServices } from '../runtime/agent-session/environment/runtime-account-services'
 import type { StatsCollector } from '../stats/collector'
 import type { UsageTelemetryHost } from '../usage/usage-store-host'
 import type { OrcadProfileStateAuthoritySelection } from '../orcad/profile-state/orcad-profile-state-telemetry'
@@ -23,6 +24,7 @@ export type BackendExposedCoreServices = {
   automations: AutomationService
   getAdditionalCodexHomePaths: () => readonly string[]
   codexRuntimeHome?: CodexRuntimeAuthSync | null
+  accountServices?: RuntimeAccountServices | null
 }
 
 export type BackendCoreHost = {
@@ -41,10 +43,9 @@ export type BackendCoreHost = {
   agentHookEnv?: 'development' | 'production'
   agentHookEndpointNamespace?: string
   installDesktopAgentStatusPublisher?(
-    runtime: OrcaRuntimeService,
     agentHookServer: AgentHookServer,
     registerCleanup: (cleanup: BackendServiceCleanup) => void
-  ): void
+  ): (runtime: OrcaRuntimeService) => void
   startDesktopSsh?(runtime: OrcaRuntimeService, store: Store): Promise<void>
   prepareCliLauncher(): Promise<void>
   prepareSecrets(userDataPath: string): Promise<void>
