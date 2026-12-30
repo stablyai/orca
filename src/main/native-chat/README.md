@@ -3,7 +3,7 @@
 The chat view for coding agents, on the host side. Two separate systems live here, and they share little beyond the look of the chat.
 
 - **Chat sessions Orca runs itself**, called structured sessions. Orca starts the agent as a child process, talks to it directly, and saves every message in its own database. There is no terminal.
-- **The transcript side.** The agent runs in a terminal and writes its own log file (its transcript). This folder only reads that file so it can be shown as a chat. It has no send states, no queue and no recovery. What a person types there goes to the terminal.
+- **The transcript side.** The agent runs in a terminal and writes its own log file (its transcript). This folder only reads that file so it can be shown as a chat. It has no saved send states, queue or recovery. What a person types there goes to the terminal, through a small queue in the window's memory ([`native-chat-pty-send-queue.ts`](../../renderer/src/components/native-chat/session/terminal/send/native-chat-pty-send-queue.ts)).
 
 Everything below about sessions, delivery and holds is about the first system. "The transcript side" has its own section.
 
@@ -81,7 +81,7 @@ Work on one chat runs in its **lane**, a queue that runs one job at a time (`ser
 
 A hold keeps a queued card from being sent by itself. The card stays visible. There are two kinds.
 
-- **A pause of the whole queue.** It is worked out from marks in the journal by [`queued-message-pause.ts`](./agent-session-journal/queued-messages/queued-message-pause.ts), not stored as a flag. A Stop, a failed turn, a `/clear`, a close or a restart causes it. It ends when the person presses Resume ([`structured-agent-session-queued-resume.ts`](./agent-session-wire/delivery/structured-agent-session-queued-resume.ts)) or when a later turn is accepted. After a Stop, only a person's turn counts. Orca may lift only a restart's pause by itself, with `liftStructuredQueueRestartHold` in [`structured-agent-session-queued-pause.ts`](./agent-session-wire/delivery/structured-agent-session-queued-pause.ts).
+- **A pause of the queue.** It holds the cards that were waiting when it began, with exceptions: a Stop, for example, lets notices of orchestration mail through (`queuedBefore`). It is worked out from marks in the journal by [`queued-message-pause.ts`](./agent-session-journal/queued-messages/queued-message-pause.ts), not stored as a flag. A Stop, a failed turn, a `/clear`, a close or a restart causes it. It ends when the person presses Resume ([`structured-agent-session-queued-resume.ts`](./agent-session-wire/delivery/structured-agent-session-queued-resume.ts)) or when a later turn is accepted. After a Stop, only a person's turn counts. Orca may lift only a restart's pause by itself, with `liftStructuredQueueRestartHold` in [`structured-agent-session-queued-pause.ts`](./agent-session-wire/delivery/structured-agent-session-queued-pause.ts).
 - **A hold on one card** (`holdReason`), for example after its send failed. The journal writer sets it. Only sending that card explicitly releases it. Resume does not.
 
 ## The transcript side
