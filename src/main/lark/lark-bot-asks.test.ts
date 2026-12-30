@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { BotMember } from '../../shared/bot-types'
-import { connectorAskerPrompt } from '../../shared/connector-asker-prompt'
+import type { BotMember } from '#shared/bot-types'
+import { connectorAskerPrompt } from '#shared/connector-asker-prompt'
 import { installLocalThreadMute } from '../local-connectors/admission'
 import { MAX_BOT_ASKS_IN_A_ROW } from '../local-connectors/bot-asks'
 import { larkReplyAccount } from './lark-message-text'

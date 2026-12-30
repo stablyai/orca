@@ -2,10 +2,10 @@
 import {
   allowsMobilePushDelivery,
   mobilePushAlertContent
-} from '../../../shared/notifications/mobile-push-alert'
+} from '#shared/notifications/mobile-push-alert'
 import type { MobileNotificationEvent } from '#shared/notifications/mobile-notification-events'
 import type { DeliveredNotificationIdentity } from '#shared/notifications/mobile-notification-identity'
-import { isAgentSessionQuestionAttentionKey } from '../../../shared/agent-session/view/agent-session-attention'
+import { isAgentSessionQuestionAttentionKey } from '#shared/agent-session/view/agent-session-attention'
 import {
   PushBurstSlots,
   pushBurstHolder,
@@ -18,7 +18,7 @@ import { PushOutcomeCounters } from './push-outcome-counters'
 import type {
   PushCoverageRequest,
   PushCoverageResult
-} from '../../../shared/rpc-contract/notifications/notifications-params'
+} from '#shared/rpc-contract/notifications/notifications-params'
 import {
   buildMobilePushNotificationPayload,
   redactedMobilePushNotificationId,

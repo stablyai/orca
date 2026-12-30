@@ -1,14 +1,11 @@
-import {
-  JIRA_PAYLOAD_CHUNK_CHARS,
-  JIRA_PAYLOAD_MAX_CHARS
-} from '../../../../../../shared/jira/jira-payload-stream'
+import { JIRA_PAYLOAD_CHUNK_CHARS, JIRA_PAYLOAD_MAX_CHARS } from '#shared/jira/jira-payload-stream'
 import { notShared, defineMethod, defineStreamingMethod, type RpcContext } from '../../../core'
 import { rememberClientWrite } from '../../client-writes/client-write-answers'
 import { assertIntegrationCredentialCaller } from '../../../callers/integration-credential-caller'
 import { JIRA_ATTACHMENT_IMAGE_METHODS } from './jira-attachment-image'
 import { JIRA_PROJECT_METHODS } from './jira-project-methods'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
-import { JiraFavouriteFilterParams } from '../../../../../../shared/rpc-contract/jira/jira-favourite-filter-params'
+import { JiraFavouriteFilterParams } from '#shared/rpc-contract/jira/jira-favourite-filter-params'
 import {
   AssignableUsers,
   GenerateIssueSummary,
@@ -23,7 +20,7 @@ import {
   SelectSite,
   SiteSelection,
   UserSearch
-} from '../../../../../../shared/rpc-contract/jira/jira-params'
+} from '#shared/rpc-contract/jira/jira-params'
 
 /** Emits a Jira result over RPC, normalizing it to the shape clients decode. */
 function emitJiraPayload(value: unknown, emit: (result: unknown) => void): void {

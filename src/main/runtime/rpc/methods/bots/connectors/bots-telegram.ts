@@ -3,7 +3,7 @@ import {
   diagnosticsJson,
   resolveOrcaVersion
 } from '../../../../../connector-cloud/connector-diagnostics'
-import { BOT_TELEGRAM_OFF } from '../../../../../../shared/connector-bot-telegram-contract'
+import { BOT_TELEGRAM_OFF } from '#shared/connector-bot-telegram-contract'
 import {
   BotTelegramConnectToken,
   BotTelegramDisconnect,
@@ -11,7 +11,7 @@ import {
   BotTelegramPairingId,
   BotTelegramPeople,
   BotTelegramStartPairing
-} from '../../../../../../shared/rpc-contract/bots-connector-setup-params'
+} from '#shared/rpc-contract/bots-connector-setup-params'
 import { SHARE_SCOPED } from '#shared/bots/sharing/bot-share-rpc-methods'
 import {
   botShareLocalConnectorAnswer,

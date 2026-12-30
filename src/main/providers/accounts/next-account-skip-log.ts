@@ -1,13 +1,13 @@
-import * as codec from '../../../shared/agent-accounts/account-cooldown-codec'
-import * as order from '../../../shared/agent-accounts/next-account-in-order'
-import type { OrderedAccountProvider } from '../../../shared/agent-accounts/provider-account-order'
-import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import * as codec from '#shared/agent-accounts/account-cooldown-codec'
+import * as order from '#shared/agent-accounts/next-account-in-order'
+import type { OrderedAccountProvider } from '#shared/agent-accounts/provider-account-order'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import {
   DEFAULT_ACCOUNT_COOLDOWN_MS,
   cooldownBucketWindow,
   showsRoomAfter
-} from '../../../shared/settings/account-fallback-cooldowns'
-import type { AutomaticAccountSwitchCooldownRoom as CooldownRoom } from '../../../shared/telemetry/schemas/telemetry-automatic-account-switch-event-schemas'
+} from '#shared/settings/account-fallback-cooldowns'
+import type { AutomaticAccountSwitchCooldownRoom as CooldownRoom } from '#shared/telemetry/schemas/telemetry-automatic-account-switch-event-schemas'
 import type { NextHostAccountResolution } from './next-account-resolution'
 
 export type SkippedAccountCandidate = {
