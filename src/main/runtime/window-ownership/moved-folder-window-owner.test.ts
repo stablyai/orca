@@ -10,7 +10,7 @@ import { wslMoveCutoverFixture } from '../../persistence/__fixtures__/wsl-mover/
 import { seedWslMoveCutover } from '../../persistence/__fixtures__/wsl-mover/wsl-move-journal-seeding'
 import { WSL_MOVER_DISTRO } from '../../persistence/__fixtures__/wsl-mover/wsl-mover-profile-rows'
 import { loadWslMoveFence } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
-import { projectWindowSessionForRead } from './window-view-session-read-projection'
+import { projectWindowSessionForRead } from './window-view/window-view-session-read-projection'
 import { WindowOwnershipService } from './window-ownership'
 import { createNoopWindowOwnershipPorts } from './window-ownership-validation'
 
