@@ -77,6 +77,11 @@ export function recordWslDistroMayHaveStopped(
   }
 }
 
+/** No stop, but older "running" answers no longer count: `wsl --terminate` ends a run without a word. */
+export function doubtWslDistroRunning(distro: string): void {
+  stopSettleAt.set(wslStopWindowKey(distro), performance.now())
+}
+
 /** When a link into the distro last died (or a read saw it stop); -Infinity if never. */
 export function wslDistroMayHaveStoppedAt(distro: string): number {
   return mayHaveStoppedAt.get(wslStopWindowKey(distro)) ?? -Infinity
