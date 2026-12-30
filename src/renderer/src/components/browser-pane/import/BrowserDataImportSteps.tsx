@@ -152,7 +152,7 @@ function OpenSteps(props: BrowserDataImportDialogProps & { more: () => void }) {
                 setSource(choice.profiles[0])
               }
             }}
-            error={files.error}
+            error={null}
             destination="Into your Default profile in Orca"
             locate={() => {
               setInitial(undefined)
