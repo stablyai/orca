@@ -188,27 +188,22 @@ export class AnnouncedExternalOrigins {
   }
 }
 
-export function considerAdvertisedUrl(args: {
+function advertisedUrlCandidate(args: {
   url: URL
   ptyId: string
-  worktreeId: string
   timestamp: number
-  cache: AdvertisedUrlCache
-  local: boolean
-  announcedExternalOrigins: AnnouncedExternalOrigins
   currentScanState: ListenerScanState | undefined
-  maxCacheEntries: number
-}): AdvertisedUrlChangeEvent[] {
+}): CachedAdvertisedUrl | undefined {
   const protocol = args.url.protocol === 'https:' ? 'https' : 'http'
   const port = args.url.port ? Number(args.url.port) : protocol === 'https' ? 443 : 80
   if (!Number.isFinite(port) || port <= 0 || port > 65535) {
-    return []
+    return undefined
   }
   const hostname = args.url.hostname
   if (isUnspecifiedHost(hostname)) {
-    return []
+    return undefined
   }
-  const candidate: CachedAdvertisedUrl = {
+  return {
     origin: `${protocol}://${formatHostForOrigin(args.url)}${isDefaultPort(protocol, port) ? '' : `:${port}`}`,
     host: hostname,
     hostKind: classifyHost(hostname),
@@ -221,6 +216,24 @@ export function considerAdvertisedUrl(args: {
     snapshotListenerPid:
       args.currentScanState?.kind === 'present' ? args.currentScanState.pid : undefined
   }
+}
+
+export function considerAdvertisedUrl(args: {
+  url: URL
+  ptyId: string
+  worktreeId: string
+  timestamp: number
+  cache: AdvertisedUrlCache
+  local: boolean
+  announcedExternalOrigins: AnnouncedExternalOrigins
+  currentScanState: ListenerScanState | undefined
+  maxCacheEntries: number
+}): AdvertisedUrlChangeEvent[] {
+  const candidate = advertisedUrlCandidate(args)
+  if (!candidate) {
+    return []
+  }
+  const { port } = candidate
   const key = cacheKey(args.worktreeId, port)
   const cached = args.cache.get(key, args.local ? args.ptyId : undefined)
   // An empty scan ended the reprinted server, so the next banner starts over.
