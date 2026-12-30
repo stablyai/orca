@@ -366,6 +366,38 @@ export function createNativeChatSurfaceEntriesSelector(): (
   }
 }
 
+function createWorkspaceChatSelector(
+  ids: readonly string[]
+): ReturnType<typeof createNativeChatSurfaceEntriesSelector> {
+  const primary = createNativeChatSurfaceEntriesSelector()
+  if (!ids.length) {
+    return primary
+  }
+  const readers = ids.map((id) => ({ id, read: createNativeChatSurfaceEntriesSelector() }))
+  let previous: (readonly ShownNativeChatSurfaceEntry[])[] = []
+  let combined = EMPTY_ENTRIES
+  return (state, activeId, visible) => {
+    const active = primary(state, activeId, visible)
+    if (!visible) {
+      return active
+    }
+    const groups = [active, ...readers.map(({ id, read }) => read(state, id, true))]
+    if (!groups.every((group, i) => group === previous[i])) {
+      previous = groups
+      const entries = [...active]
+      for (const [index, id] of ids.entries()) {
+        for (const entry of groups[index + 1]!) {
+          if (entry.worktreeId === id && !entries.some((e) => e.tab.id === entry.tab.id)) {
+            entries.push({ ...entry, isFocusedGroup: false })
+          }
+        }
+      }
+      combined = entries
+    }
+    return combined
+  }
+}
+
 /**
  * Window-level owner of visible structured chat surfaces.
  * Keeps one mounted chat surface per visible chat pane slot and swaps props across switches
@@ -380,37 +412,11 @@ export const NativeChatSurfaceHost = memo(function NativeChatSurfaceHost({
   activeWorktreeId: string | null
   isTerminalViewActive: boolean
 }): React.JSX.Element {
-  const selectEntries = useMemo(() => createNativeChatSurfaceEntriesSelector(), [])
-  const primary = useAppStore((state) =>
+  const otherIds = useReusedArrayIdentity(visibleIds?.filter((id) => id !== activeWorktreeId) ?? [])
+  const selectEntries = useMemo(() => createWorkspaceChatSelector(otherIds), [otherIds])
+  const shownEntries = useAppStore((state) =>
     selectEntries(state, activeWorktreeId, isTerminalViewActive)
   )
-
-  const otherIds = useReusedArrayIdentity(visibleIds?.filter((id) => id !== activeWorktreeId) ?? [])
-  const selectOthers = useMemo(() => {
-    const readers = otherIds.map((id) => ({
-      id,
-      read: createNativeChatSurfaceEntriesSelector()
-    }))
-    let previous = EMPTY_ENTRIES
-    return (state: ReturnType<typeof useAppStore.getState>) => {
-      if (!readers.length) {
-        return EMPTY_ENTRIES
-      }
-      const entries = readers.flatMap(({ id, read }) =>
-        read(state, id, true)
-          .filter((e) => e.worktreeId === id)
-          .map((e) => ({ ...e, isFocusedGroup: false }))
-      )
-      if (!sameEntries(previous, entries)) {
-        previous = entries
-      }
-      return previous
-    }
-  }, [otherIds])
-  const others = useAppStore(selectOthers)
-  const shownEntries = others.length
-    ? [...primary, ...others.filter((e) => !primary.some((p) => p.tab.id === e.tab.id))]
-    : primary
   const [heldSlots, setHeldSlots] = useState<{
     entries: readonly ShownNativeChatSurfaceEntry[]
     slotState: NativeChatSurfaceSlotState

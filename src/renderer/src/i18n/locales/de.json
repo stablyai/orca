@@ -1,4 +1,15 @@
 {
+  "workspaceGrid": {
+    "rows": "Höhe der Arbeitsbereichszeilen ändern",
+    "columns": "Größe der Arbeitsbereiche ändern",
+    "row": "In einer Reihe anordnen",
+    "grid": "Im 2×2-Raster anordnen",
+    "change": "Arbeitsbereich {{name}} wechseln",
+    "split": "Arbeitsbereich teilen",
+    "short": "Teilen",
+    "close": "Spalte {{name}} schließen",
+    "focus": "{{name}} fokussieren"
+  },
   "agentLaunch": {
     "connectSsh": "Verbinde dich mit dem SSH-Host dieses Arbeitsbereichs und versuche es erneut.",
     "sshUnavailable": "Der Terminalstart ist auf diesem SSH-Host nicht verfügbar. Öffne ein Terminal im Arbeitsbereich und starte den Agenten dort.",

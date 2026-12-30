@@ -1,3 +1,4 @@
+import { useTranslate } from '@/i18n/use-translate'
 import { focusTerminalTabSurface } from '@/lib/pane-manager/pane-focus/focus-terminal-tab-surface'
 import { useAppStore } from '@/store'
 import { ChevronDown, Columns2, Grid2X2, X } from 'lucide-react'
@@ -22,10 +23,15 @@ function WorkspaceDivider({
   move: (position: number) => void
   reset: () => void
 }) {
+  const t = useTranslate()
   return (
     <div
       role="separator"
-      aria-label={horizontal ? 'Resize workspace rows' : 'Resize workspaces'}
+      aria-label={
+        horizontal
+          ? t('workspaceGrid.rows', 'Resize workspace rows')
+          : t('workspaceGrid.columns', 'Resize workspaces')
+      }
       aria-orientation={horizontal ? 'horizontal' : 'vertical'}
       aria-valuenow={Math.round(position)}
       tabIndex={0}
@@ -61,6 +67,7 @@ function WorkspaceDivider({
 const clampSplit = (value: number) => Math.max(30, Math.min(70, value))
 
 export function useWorkspaceColumns(controller: TerminalController) {
+  const t = useTranslate()
   const {
     renderedActiveWorktreeId: active,
     workspaceSurfaces,
@@ -178,95 +185,35 @@ export function useWorkspaceColumns(controller: TerminalController) {
               >
                 {label(path)}
               </button>
-              {index === 0 && columns.length >= 3 && (
-                <button
-                  className="flex shrink-0 items-center gap-1 rounded p-1 hover:bg-accent"
-                  title={grid ? 'Arrange in a single row' : 'Arrange in a 2×2 grid'}
-                  aria-label={grid ? 'Arrange in a single row' : 'Arrange in a 2×2 grid'}
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => {
-                    setPreferGrid(!grid)
-                    restoreTerminalFocus()
-                  }}
-                >
-                  {grid ? <Columns2 size={14} /> : <Grid2X2 size={14} />}
-                </button>
-              )}
-              {columns.length > 1 && unused.length > 0 && (
-                <label
-                  className="relative rounded p-1 hover:bg-accent focus-within:ring-1"
-                  title="Change workspace"
-                >
-                  <ChevronDown size={14} />
-                  <select
-                    aria-label={`Change workspace ${label(path)}`}
-                    value={id}
-                    className="absolute inset-0 w-full cursor-pointer opacity-0"
-                    onChange={(e) => {
-                      const target = e.target.value
-                      if (target === id) {
-                        return
+              <WorkspaceActions
+                id={id}
+                path={path}
+                unused={unused}
+                count={columns.length}
+                toggle={
+                  index === 0 && columns.length >= 3
+                    ? () => {
+                        setPreferGrid(!grid)
+                        restoreTerminalFocus()
                       }
-                      setLayout({
-                        columns: columns.map((c) => (c.id === id ? { ...c, id: target } : c)),
-                        selected: target
-                      })
-                      select(target)
-                    }}
-                  >
-                    <option value={id}>{path}</option>
-                    {unused.map((w) => (
-                      <option key={w.id} value={w.id}>
-                        {w.path}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              )}
-              {unused.length > 0 && columns.length < 4 && (
-                <label
-                  className="relative flex items-center gap-1 rounded px-1 hover:bg-accent focus-within:ring-1"
-                  title="Split workspace"
-                >
-                  <Columns2 size={14} />
-                  {columns.length === 1 ? 'Split' : null}
-                  <select
-                    aria-label="Split workspace"
-                    value=""
-                    className="absolute inset-0 w-full cursor-pointer opacity-0"
-                    onChange={(e) => {
-                      const target = e.target.value
-                      if (!target) {
-                        return
-                      }
-                      const ids = columns.map((c) => c.id)
-                      ids.splice(ids.indexOf(id) + 1, 0, target)
-                      setLayout({ columns: equal(ids), selected: current })
-                      select(target)
-                    }}
-                  >
-                    <option value="" disabled>
-                      Split workspace
-                    </option>
-                    {unused.map((w) => (
-                      <option key={w.id} value={w.id}>
-                        {w.path}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              )}
-              {columns.length > 1 && (
-                <button
-                  title="Close column"
-                  aria-label={`Close column ${label(path)}`}
-                  className="rounded p-1 hover:bg-accent"
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => close(id)}
-                >
-                  <X size={14} />
-                </button>
-              )}
+                    : undefined
+                }
+                grid={grid}
+                close={() => close(id)}
+                change={(target) => {
+                  setLayout({
+                    columns: columns.map((c) => (c.id === id ? { ...c, id: target } : c)),
+                    selected: target
+                  })
+                  select(target)
+                }}
+                split={(target) => {
+                  const ids = columns.map((c) => c.id)
+                  ids.splice(index + 1, 0, target)
+                  setLayout({ columns: equal(ids), selected: current })
+                  select(target)
+                }}
+              />
             </div>
           )
         })}
@@ -281,7 +228,9 @@ export function useWorkspaceColumns(controller: TerminalController) {
               <button
                 className="absolute z-40 cursor-pointer bg-transparent focus-visible:ring-inset focus-visible:ring-2"
                 style={body}
-                aria-label={`Focus ${label(options.find((w) => w.id === id)!.path)}`}
+                aria-label={t('workspaceGrid.focus', 'Focus {{name}}', {
+                  name: label(options.find((w) => w.id === id)!.path)
+                })}
                 onClick={() => select(id)}
               />
             )}
@@ -315,4 +264,118 @@ export function useWorkspaceColumns(controller: TerminalController) {
       </>
     ) : null
   return { frames, toolbar, controls }
+}
+
+function WorkspaceActions({
+  id,
+  path,
+  grid,
+  unused,
+  count,
+  toggle,
+  change,
+  split,
+  close
+}: {
+  id: string
+  path: string
+  grid: boolean
+  unused: readonly { id: string; path: string }[]
+  count: number
+  toggle?: (() => void) | undefined
+  change: (id: string) => void
+  split: (id: string) => void
+  close: () => void
+}) {
+  const t = useTranslate()
+  const name = label(path)
+  const layoutLabel = grid
+    ? t('workspaceGrid.row', 'Arrange in a single row')
+    : t('workspaceGrid.grid', 'Arrange in a 2×2 grid')
+  const changeLabel = t('workspaceGrid.change', 'Change workspace {{name}}', { name })
+  const splitLabel = t('workspaceGrid.split', 'Split workspace')
+  const closeLabel = t('workspaceGrid.close', 'Close column {{name}}', { name })
+  return (
+    <>
+      {toggle && (
+        <button
+          className="flex shrink-0 items-center gap-1 rounded p-1 hover:bg-accent"
+          title={layoutLabel}
+          aria-label={layoutLabel}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={toggle}
+        >
+          {grid ? <Columns2 size={14} /> : <Grid2X2 size={14} />}
+        </button>
+      )}
+      {count > 1 && unused.length > 0 && (
+        <label
+          className="relative rounded p-1 hover:bg-accent focus-within:ring-1"
+          title={changeLabel}
+        >
+          <ChevronDown size={14} />
+          <select
+            aria-label={changeLabel}
+            value={id}
+            className="absolute inset-0 w-full cursor-pointer opacity-0"
+            onChange={(e) => {
+              const target = e.target.value
+              if (target === id) {
+                return
+              }
+              change(target)
+            }}
+          >
+            <option value={id}>{path}</option>
+            {unused.map((w) => (
+              <option key={w.id} value={w.id}>
+                {w.path}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {unused.length > 0 && count < 4 && (
+        <label
+          className="relative flex items-center gap-1 rounded px-1 hover:bg-accent focus-within:ring-1"
+          title={splitLabel}
+        >
+          <Columns2 size={14} />
+          {count === 1 ? t('workspaceGrid.short', 'Split') : null}
+          <select
+            aria-label={splitLabel}
+            value=""
+            className="absolute inset-0 w-full cursor-pointer opacity-0"
+            onChange={(e) => {
+              const target = e.target.value
+              if (!target) {
+                return
+              }
+              split(target)
+            }}
+          >
+            <option value="" disabled>
+              {splitLabel}
+            </option>
+            {unused.map((w) => (
+              <option key={w.id} value={w.id}>
+                {w.path}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {count > 1 && (
+        <button
+          title={closeLabel}
+          aria-label={closeLabel}
+          className="rounded p-1 hover:bg-accent"
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={close}
+        >
+          <X size={14} />
+        </button>
+      )}
+    </>
+  )
 }

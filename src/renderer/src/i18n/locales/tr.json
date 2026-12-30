@@ -1,4 +1,15 @@
 {
+  "workspaceGrid": {
+    "rows": "Çalışma alanı satırlarının yüksekliğini değiştir",
+    "columns": "Çalışma alanlarını yeniden boyutlandır",
+    "row": "Tek sırada düzenle",
+    "grid": "2×2 ızgarada düzenle",
+    "change": "{{name}} çalışma alanını değiştir",
+    "split": "Çalışma alanını böl",
+    "short": "Böl",
+    "close": "{{name}} sütununu kapat",
+    "focus": "{{name}} alanına odaklan"
+  },
   "agentLaunch": {
     "connectSsh": "Bu çalışma alanının SSH ana bilgisayarına bağlanıp tekrar deneyin.",
     "sshUnavailable": "Bu SSH ana bilgisayarında ajanı terminalde başlatma seçeneği kullanılamıyor. Çalışma alanında bir terminal açıp ajanı orada başlatın.",

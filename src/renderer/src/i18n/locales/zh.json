@@ -1,4 +1,15 @@
 {
+  "workspaceGrid": {
+    "rows": "调整工作区行高",
+    "columns": "调整工作区大小",
+    "row": "排成一行",
+    "grid": "按 2×2 网格排列",
+    "change": "切换工作区 {{name}}",
+    "split": "拆分工作区",
+    "short": "拆分",
+    "close": "关闭列 {{name}}",
+    "focus": "聚焦 {{name}}"
+  },
   "agentLaunch": {
     "connectSsh": "连接到此工作区的 SSH 主机，然后重试",
     "sshUnavailable": "此 SSH 主机无法启动终端会话。请在工作区中打开终端，并在那里启动智能体",
