@@ -10750,5 +10750,19 @@
       "spam": "Kommentar von {{author}} als Spam markiert",
       "hidden": "Ausgeblendeter Kommentar von {{author}}"
     }
+  },
+  "runtime": {
+    "health": {
+      "asleep": "Im Ruhezustand",
+      "connecting": "Verbindung wird hergestellt",
+      "disconnected": "Getrennt",
+      "error": "Aufmerksamkeit erforderlich",
+      "provisioning": "Wird bereitgestellt",
+      "resumeFailed": "Fortsetzen fehlgeschlagen",
+      "setupFailed": "Einrichtung fehlgeschlagen",
+      "suspended": "Angehalten",
+      "update": "Update erforderlich",
+      "waking": "Wird aufgeweckt"
+    }
   }
 }

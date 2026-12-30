@@ -10748,5 +10748,19 @@
       "spam": "Comment by {{author}} marked as spam",
       "hidden": "Hidden comment by {{author}}"
     }
+  },
+  "runtime": {
+    "health": {
+      "asleep": "Asleep",
+      "connecting": "Connecting",
+      "disconnected": "Disconnected",
+      "error": "Needs attention",
+      "provisioning": "Provisioning",
+      "resumeFailed": "Resume failed",
+      "setupFailed": "Setup failed",
+      "suspended": "Suspended",
+      "update": "Update needed",
+      "waking": "Waking"
+    }
   }
 }

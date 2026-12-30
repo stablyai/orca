@@ -10962,5 +10962,19 @@
       "spam": "Comentario de {{author}} marcado como spam",
       "hidden": "Comentario oculto de {{author}}"
     }
+  },
+  "runtime": {
+    "health": {
+      "asleep": "En reposo",
+      "connecting": "Conectando",
+      "disconnected": "Desconectado",
+      "error": "Requiere atención",
+      "provisioning": "Aprovisionando",
+      "resumeFailed": "No se pudo reanudar",
+      "setupFailed": "Falló la configuración",
+      "suspended": "Suspendido",
+      "update": "Requiere actualización",
+      "waking": "Activándose"
+    }
   }
 }

@@ -10746,5 +10746,19 @@
       "spam": "{{author}} 的评论已被标记为垃圾内容",
       "hidden": "{{author}} 的已隐藏评论"
     }
+  },
+  "runtime": {
+    "health": {
+      "asleep": "已休眠",
+      "connecting": "连接中",
+      "disconnected": "已断开",
+      "error": "需要处理",
+      "provisioning": "预配中",
+      "resumeFailed": "恢复失败",
+      "setupFailed": "配置失败",
+      "suspended": "已挂起",
+      "update": "需要更新",
+      "waking": "唤醒中"
+    }
   }
 }
