@@ -5,7 +5,7 @@ import { basename, dirname, join } from 'node:path'
 import { histories, logHistories } from './history.mjs'
 import * as q from './lib.mjs'
 import { asPrerelease } from './released.mjs'
-import { audit, probe, probes, records as processRecords } from './relaunch.mjs'
+import { audit, probe, probes, records as processRecords, restart as ownRestart } from './relaunch.mjs'
 import { app } from './repoint.mjs'
 import { drafts, noParent, toSecondWindow, watchRestart } from './restart-watch.mjs'
 import { savedTexts } from './saved-paths.mjs'
@@ -98,7 +98,7 @@ const journalOf = (name) => journals().find((journal) => journal.worktrees?.some
 async function until(what, test, ms = 120000) { for (const t = Date.now(); Date.now() - t < ms; await sleep(1000)) if (await test()) return true; log(`not within ${ms / 1000} s: ${what}; journals ${J(journals().map(({ phase, rewrittenStores }) => [phase, rewrittenStores]))}`); return false }
 const finished = (name) => until(name + ' finished', () => journalOf(name)?.phase === 'finished')
 const settledBack = (name) => until(name + ' given back', () => !journalOf(name))
-const killAll = () => q.ps(`Get-CimInstance Win32_Process -Filter "Name='electron.exe'" | ? { $_.CommandLine -match 'ud-${TAG}' } | % { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }`)
+const killAll = () => q.ps(`Get-CimInstance Win32_Process -Filter "Name='electron.exe' OR Name='Orca.exe'" | ? { $_.CommandLine -match 'ud-${TAG}' } | % { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }`)
 async function kill() { await q.killApp(); log(killAll()); log(killHeldGit()); await sleep(3000); release() }
 async function start(title) { q.hold('qarun'); const said = await step(title, () => q.startApp(TAG, OFF)); if (!/page up/.test(String(said))) setup('Orca did not start: ' + title); await sleep(9000) }
 /** Orca dies while Git for Windows is between the checkout of `end` and its answer */
@@ -614,6 +614,12 @@ export async function runWays(kind) {
     await terminal(oldFolder(name, 'a')).catch((e) => log(e.message)); let agentTab = null
     const claudes = () => bash(`ps -eo pid,tty,etimes,args | grep '[c]laude' | grep -v 'bash -\\|ps -eo' | cut -c1-160`), asleep = () => js(`const s=g().sleepingAgentSessionsByPaneKey||{};return Object.entries(s).map(([k,v])=>[k,v.agentType||v.agent||null,v.worktreeId])`).catch(String)
     if (agent) { agentTab = await js(`const id=g().activeWorktreeId,t=g().createTab(id);await zz(2000);if(t?.id)g().setActiveTab?.(t.id);await zz(9000);return t?.id??null`); for (let i = 0; i < 30 && !PROMPT.test(String(await screen())); i++) await sleep(1000); await enter('QA_TTY_AGENT=1 claude'); for (let i = 0; i < 30 && !/READY/.test(String(await screen())); i++) await sleep(1000); await sleep(8000); await q.shot('agent-before'); log(`agent tab ${agentTab}: ${J(String(await screen()).slice(-400))}\n${claudes()}\nasleep ${J(await asleep())}; ${J(await js(`return (g().tabsByWorktree[g().activeWorktreeId]||[]).map(t=>[t.id,t.title])`))}`); if (!claudes()) setup('the agent does not run') }
+    if (kind === 'packed') {
+      await saved(); await sleep(8000); const was = await look(name); log('settings ' + await settings(name)); const c = await card('settings card'); verdict(`${title}: the move is offered`, { 'Move to Windows…': await has('Move to Windows…') }); if (!await has('Move to Windows…')) setup('not offered ' + J(c.page)); const { targets } = await ask(name); await press('Move to Windows…'); await see('confirmation')
+      const back = await ownRestart(`${title}: Move and restart`, () => q.click(q.rect(buttonOf('Move and restart')))), lost = globalThis.PAGE_LOST; verdict(`${title}: Orca comes back by itself and stays`, { 'a new main process, still there 45 s later': back })
+      const done = await finished(name); log(`journal finished ${done}, page lost ${lost}`); if (lost) { log('looked at after a start by the script'); log(killAll()); await sleep(4000); await start('start by the script') } else { await sleep(10000); await see('after its own restart') }
+      verdict(`${title}: finished by the restart itself`, { 'journal finished before the script did anything': done }); await moved(`${title}: moved${lost ? ', seen after a second start' : ', seen in the Orca that came back'}`, name, was, targets); await see('at the end'); throw new Error('SETUP: end of the packed case, no fault')
+    }
     const state = await known(name); await saved(); log('quit ' + String(await q.quitApp().catch(String)).slice(0, 80)); if (agent) { await sleep(4000); log('after the quit:\n' + claudes()) } if (kind === 'agent-running') { log('the terminal host stays, as after a normal quit'); release() } else await kill(); if (agent) { log('at the next start:\n' + claudes()) }
     if (kind === 'dirty' || viaMain) bash(`echo new > ${oldLinux(name, 'a')}/new.txt`)
     if (kind === 'submodule') log('submodule ' + bash(`git init -q -b main /home/u/subsrc && cd /home/u/subsrc && echo s > s.txt && git add -A && ${c} commit -qm s; cd ${oldLinux(name, 'a')} && git -c protocol.file.allow=always submodule --quiet add /home/u/subsrc lib && ${c} commit -qm lib; git status --porcelain; git log --oneline -2`))
