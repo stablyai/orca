@@ -31,6 +31,7 @@ export function AntigravitySavedAccountCard({
   selecting,
   limits,
   unreadStatus,
+  signedOut = false,
   paused = false,
   adc,
   expiredOn,
@@ -55,6 +56,8 @@ export function AntigravitySavedAccountCard({
   limits?: ProviderRateLimits
   /** Why an inactive account has no reading, once its host has tried; nullish otherwise. */
   unreadStatus: InactiveAntigravityReadStatus | undefined | null
+  /** Its own login no longer works, also while it is in use. */
+  signedOut?: boolean
   paused?: boolean
   adc: boolean
   /** "Expired 12/19/2026" while this account's login must be renewed. */
@@ -92,7 +95,7 @@ export function AntigravitySavedAccountCard({
   // Without a button to say it, the row itself says the login has expired.
   const detail = joinAccountDetails([note, signInAgain ? null : expiredOn])
   // An inactive account's host says when its login no longer reads usage.
-  const heldOut = !active && unreadStatus === 'sign-in-hold'
+  const heldOut = signedOut || (!active && unreadStatus === 'sign-in-hold')
   const unreadReason = unreadStatus == null ? null : antigravityUnreadReason(unreadStatus, t)
   const problem: AccountProblem | null = expired
     ? { lines: [expiredOn] }

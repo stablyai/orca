@@ -319,6 +319,7 @@ export function AntigravityAgyAccountRows({
               drifted={Boolean(launchesUse)}
               selecting={selectingId === account.id}
               limits={readings.get(account.id)}
+              signedOut={signedOut}
               unreadStatus={signedOut ? 'sign-in-hold' : view.unreadStatus(account.id)}
               paused={pause?.isPaused('antigravity', account.id) === true}
               onTogglePause={pause && (() => pause.toggle('antigravity', account.id))}
@@ -389,16 +390,15 @@ export function AntigravityAgyAccountRows({
   return <AgyFailedListFocus failed={Boolean(error && !state)}>{cards}</AgyFailedListFocus>
 }
 
-/** `selected`: the choice, on a host that keeps each saved login apart. A signed-out one isn't in use,
- *  so choosing it again can repair it. */
+/** `selected`: the choice, on a host that keeps each saved login apart. New chats go there also while it
+ *  is signed out, and are refused until it is signed in again. */
 function savedRowState(state: AntigravityAccountState | null, id: string) {
   const signedOutIds = state?.signedOutAccountIds
   if (!signedOutIds) {
     return { selected: false, signedOut: false, active: state?.activeAccountId === id }
   }
   const selected = state.selectedAccountId === id
-  const signedOut = signedOutIds.includes(id)
-  return { selected, signedOut, active: selected && !signedOut }
+  return { selected, signedOut: signedOutIds.includes(id), active: selected }
 }
 
 /** Detail lines that each start on their own line once they don't fit side by side. */
