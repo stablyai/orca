@@ -21,11 +21,7 @@ import {
   selectWorktreeWorkingTitleCount,
   worktreeActivityFields
 } from '@/components/sidebar/workspace-card/activity/use-worktree-activity-status'
-import {
-  useAppStoreFields,
-  useAppStoreFieldsWhen,
-  useAppStoreKeyWhen
-} from '@/store/use-app-store-keys'
+import { useAppStoreFields, useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
 import { chatPaneKey } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
 import type { Bot } from '../../../../../../shared/bot-types'
 import type { AgentStatusEntry } from '../../../../../../shared/agent-status/contracts/agent-status-types'
@@ -238,20 +234,27 @@ export function useBotRowLine(
     itemsNeedingYou: listedItems ?? undefined,
     now
   }
-  const workerTitles = useAppStoreKeyWhen(
+  const workerTitles = useAppStoreFieldsWhen(
     watchWorkers,
-    'agentStatusByPaneKey',
-    useShallow((statuses) =>
+    worktreeActivityFields,
+    useShallow((state) =>
       statusWorkers.flatMap((worker) => {
         const status = workerStatuses.get(worker.id)
         // A missing status means this worker's host is disconnected.
         if (!status) {
           return []
         }
+        const statuses = state.agentStatusByPaneKey
         const visible = statuses.projection
           .entries(worker.id, statuses)
           .filter((entry) => !others.hasPane(entry.paneKey))
-        return workerWorkTitles(visible, status, worker.displayName, now)
+        return workerWorkTitles(
+          visible,
+          status,
+          worker.displayName,
+          now,
+          selectWorktreeWorkingTitleCount(state, worker.id)
+        )
       })
     ),
     NO_WORKER_TITLES

@@ -11,9 +11,9 @@ import { EMPTY_BROWSER_TABS, EMPTY_TABS } from './worktree-card-empty-inputs'
 import {
   selectLivePtyIdsForWorktree,
   selectPaneForegroundAgentsForWorktree,
-  selectTerminalLayoutRootsForWorktree,
   selectRuntimePaneTitlesForWorktree
 } from './worktree-card-status-inputs'
+import { selectTerminalLayoutsForWorktree } from '@/lib/workspace/activity/worktree-agent-row-selectors'
 import { selectWorktreeAgentActivitySummary } from '@/store/slices/agent-status/projection/worktree-agent-activity-summary'
 import { selectStoppedWslDistro } from '@/runtime/hosts/wsl/wsl-host-stopped-status'
 import { selectWorkspaceRuntimeEnvironmentId } from '../../../../lib/workspace/ownership/workspace-runtime-environment'
@@ -212,7 +212,7 @@ function resolveMemoizedStatus(
     selectLivePtyIdsForWorktree(statusInputs, worktreeId),
     stoppedEnvironment,
     selectRuntimePaneTitlesForWorktree(statusInputs, worktreeId),
-    selectTerminalLayoutRootsForWorktree(statusInputs, worktreeId),
+    selectTerminalLayoutsForWorktree(statusInputs, worktreeId),
     selectPaneForegroundAgentsForWorktree(statusInputs, worktreeId),
     summary,
     agents,
@@ -232,7 +232,7 @@ function resolveMemoizedStatus(
     ptyIdsByTabId,
     stoppedEnvironmentId,
     runtimePaneTitlesByTabId,
-    terminalLayoutRootsByTabId,
+    terminalLayoutsByTabId,
     paneForegroundAgentByPaneKey
   ] = inputs
   let tabs = allTabs
@@ -294,7 +294,7 @@ function resolveMemoizedStatus(
     runtimePaneTitlesByTabId,
     agentStatusPaneIdsByTabId: summary.agentStatusPaneIdsByTabId,
     stalePaneIdsByTabId: summary.stalePaneIdsByTabId,
-    terminalLayoutRootsByTabId,
+    terminalLayoutsByTabId,
     paneForegroundAgentByPaneKey,
     hasPermission: flags.hasPermission,
     hasLiveWorking: flags.hasLiveWorking,

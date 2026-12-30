@@ -53,11 +53,15 @@ export function workerWorkTitles(
   entries: readonly AgentStatusEntry[],
   status: WorktreeStatus,
   name: string,
-  now: number
+  now: number,
+  workingTitleCount: number
 ): string[] {
   const running = entries.filter((entry) => resolveAgentRowState(entry, now, false) === 'working')
-  if (running.length) {
-    return running.map((entry) => getAgentRowPrimaryText(entry) || name)
+  if (running.length || workingTitleCount) {
+    return [
+      ...running.map((entry) => getAgentRowPrimaryText(entry) || name),
+      ...Array.from({ length: workingTitleCount }, () => name)
+    ]
   }
   return status === 'working' || status === 'monitoring' ? [name] : []
 }

@@ -1,5 +1,8 @@
 import { translate } from '@/i18n/i18n'
-import { resolveAgentTypeFromTerminalTitle } from '@/lib/workspace/activity/worktree-title-derived-agent-rows'
+import {
+  resolveAgentTypeFromTerminalTitle,
+  resolveLeafIdForTitleFallback
+} from '@/lib/workspace/activity/worktree-title-derived-agent-rows'
 import {
   processReadAgent,
   type TitleDerivedPaneForeground
@@ -90,7 +93,15 @@ export function getWorktreeStatus(
   // Why: tab.title tracks only the most-recently-focused pane (onActivePaneChange in use-terminal-pane-lifecycle.ts); consult per-pane titles so the spinner reflects aggregate tab state.
   const hasStatus = (status: 'permission' | 'working'): boolean =>
     liveTabs.some(
-      (tab) => tabStatusCount(tab, runtimePaneTitlesByTabId, status, options, 'first') > 0
+      (tab) =>
+        tabStatusCount(
+          tab,
+          runtimePaneTitlesByTabId,
+          ptyIdsByTabId[tab.id],
+          status,
+          options,
+          'first'
+        ) > 0
     )
 
   if (options.liveAgentStatus === 'permission' || hasStatus('permission')) {
@@ -112,6 +123,7 @@ export function getWorktreeStatus(
 function tabStatusCount(
   tab: Pick<TerminalTab, 'id' | 'title' | 'launchAgent'>,
   runtimePaneTitlesByTabId: Record<string, Record<number, string>>,
+  ptyIds: string[],
   status: 'permission' | 'working',
   options: WorktreeStatusHeuristicOptions,
   mode: 'first' | 'all'
@@ -120,10 +132,15 @@ function tabStatusCount(
   const permissionPaneIds = suppressingPaneIds(tab.id, status, options)
   const paneTitles = runtimePaneTitlesByTabId[tab.id]
   if (paneTitles && Object.keys(paneTitles).length > 0) {
-    const tabLayoutRoot =
-      options.terminalLayoutRootsByTabId?.[tab.id] ?? options.terminalLayoutsByTabId?.[tab.id]?.root
+    const layout = options.terminalLayoutsByTabId?.[tab.id]
+    const tabLayoutRoot = options.terminalLayoutRootsByTabId?.[tab.id] ?? layout?.root
     const paneTitleEntries = Object.entries(paneTitles)
-    const layoutLeafIds = tabLayoutRoot ? new Set(collectRuntimePaneLeafIds(tabLayoutRoot)) : null
+    const leafIds = collectRuntimePaneLeafIds(tabLayoutRoot)
+    const layoutLeafIds = tabLayoutRoot ? new Set(leafIds) : null
+    const liveSlotIds = paneTitleEntries
+      .map(([id]) => Number(id))
+      .filter((id) => id >= FIRST_PANE_ID)
+    const liveSlotsAreDense = liveSlotIdsAreDense(liveSlotIds, leafIds.length)
     // A runtime slot and its durable leaf can both name the same pane during a layout update.
     const matches = mode === 'all' ? new Set<string>() : null
     let hasCurrentPaneTitle = false
@@ -133,7 +150,19 @@ function tabStatusCount(
         status === 'permission' && isSyntheticAgentPermissionTitle(title)
           ? permissionPaneIds
           : freshPaneIds
-      const leafId = resolveRuntimePaneTitleLeafIdFromRoot(tabLayoutRoot, runtimePaneId)
+      const paneIdNumber = Number(runtimePaneId)
+      const leafId =
+        !liveSlotsAreDense && paneIdNumber >= FIRST_PANE_ID
+          ? resolveLeafIdForTitleFallback({
+              layout,
+              leafIds,
+              ptyIds,
+              liveSlotIds,
+              liveSlotsAreDense,
+              paneId: paneIdNumber,
+              title
+            })
+          : resolveRuntimePaneTitleLeafIdFromRoot(tabLayoutRoot, runtimePaneId)
       // A removed pane's last title is no longer evidence for this tab.
       if (layoutLeafIds && isRuntimePaneTitleOrphan(runtimePaneId, layoutLeafIds)) {
         continue
@@ -295,7 +324,7 @@ export function countWorkingTerminalTitles(args: ResolveWorktreeStatusArgs): num
   let count = 0
   for (const tab of args.tabs) {
     if (tabHasLivePty(args.ptyIdsByTabId, tab.id)) {
-      count += tabStatusCount(tab, titles, 'working', args, 'all')
+      count += tabStatusCount(tab, titles, args.ptyIdsByTabId[tab.id], 'working', args, 'all')
     }
   }
   return count
