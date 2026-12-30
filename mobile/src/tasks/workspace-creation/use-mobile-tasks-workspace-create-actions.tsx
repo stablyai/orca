@@ -307,6 +307,8 @@ export function useMobileTasksWorkspaceCreateActions(
         })
       } catch (err) {
         triggerError()
+        // The reason shows in the sheet under this question.
+        setSetupPrompt(null)
         setError(
           err instanceof Error
             ? err.message
