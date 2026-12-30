@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react'
 import {
   getContextualTour,
   type ContextualTourId
-} from '../../../../shared/feature-education/contextual-tours/contextual-tours'
+} from '#shared/feature-education/contextual-tours/contextual-tours'
 import {
   getContextualTourStartStepIndex,
   hasContextualTourTarget
@@ -10,7 +10,7 @@ import {
 import {
   hasFeatureInteraction,
   type FeatureInteractionState
-} from '../../../../shared/feature-education/interactions/feature-interactions'
+} from '#shared/feature-education/interactions/feature-interactions'
 import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {

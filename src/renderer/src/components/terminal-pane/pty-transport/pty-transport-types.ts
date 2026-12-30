@@ -1,38 +1,38 @@
 import type { EarlyAttachOutput } from '#shared/terminal/pty/lifecycle/early-attach-output'
-import type { PtyCellSize } from '../../../../../shared/terminal/pty/pty-cell-size'
-import type { PaneResumeHint } from '../../../../../shared/agent-session/lifecycle/resume/pane-resume-hint'
-import type { TerminalColorState } from '../../../../../shared/terminal/protocol/queries/terminal-view-attributes'
-import type { TerminalColdRestore } from '../../../../../shared/terminal/runtime/runtime-terminal-create-contract'
-import type { TerminalOutputCadence } from '../../../../../shared/terminal/stream/terminal-multiplex-flow-control'
-import type { PaneAttachReply } from '../../../../../shared/terminal/pty/lifecycle/pane-attach-reply'
+import type { PtyCellSize } from '#shared/terminal/pty/pty-cell-size'
+import type { PaneResumeHint } from '#shared/agent-session/lifecycle/resume/pane-resume-hint'
+import type { TerminalColorState } from '#shared/terminal/protocol/queries/terminal-view-attributes'
+import type { TerminalColdRestore } from '#shared/terminal/runtime/runtime-terminal-create-contract'
+import type { TerminalOutputCadence } from '#shared/terminal/stream/terminal-multiplex-flow-control'
+import type { PaneAttachReply } from '#shared/terminal/pty/lifecycle/pane-attach-reply'
 import type { FreshWorkspaceAgentLaunch } from '@/lib/workspace/creation/worktree-startup-payload'
-import type { TerminalAttachmentLaunchResult } from '../../../../../shared/terminal/pty/lifecycle/terminal-attachment-launch-result'
+import type { TerminalAttachmentLaunchResult } from '#shared/terminal/pty/lifecycle/terminal-attachment-launch-result'
 import type {
   AgentIdleEdgeMeta,
   TerminalTitleFactMeta
-} from '../../../../../shared/terminal/output/terminal-output-side-effects'
+} from '#shared/terminal/output/terminal-output-side-effects'
 import type {
   RestoreSpawnIntent,
   SpawnDeferralReason
-} from '../../../../../shared/terminal/pty/admission/spawn-admission-contract'
-import type { ParsedAgentStatusPayload } from '../../../../../shared/agent-status/contracts/agent-status-types'
+} from '#shared/terminal/pty/admission/spawn-admission-contract'
+import type { ParsedAgentStatusPayload } from '#shared/agent-status/contracts/agent-status-types'
 import type {
   TerminalLaunchResult,
   AgentProviderSessionMetadata,
   SleepingAgentLaunchConfig
-} from '../../../../../shared/agent-session/lifecycle/agent-session-resume'
+} from '#shared/agent-session/lifecycle/agent-session-resume'
 import type {
   AgentLaunchPreferences,
   AgentPromptDelivery
-} from '../../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
-import type { StartupCommandDelivery } from '../../../../../shared/agent-launch/startup/codex-startup-delivery'
-import type { ProjectExecutionRuntimeResolution } from '../../../../../shared/execution-host/project-execution-runtime'
-import type { EventProps } from '../../../../../shared/telemetry/telemetry-event-classification'
-import type { TerminalInputKind } from '../../../../../shared/terminal/input/terminal-input-kind'
-import type { TerminalOscColorQueryReplyColors } from '../../../../../shared/terminal/protocol/queries/terminal-osc-color-reply'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
-import type { TerminalPanePlacement } from '../../../../../shared/workspace-layout/terminal-topology/terminal-pane-placement'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+} from '#shared/agent-session/lifecycle/operations/agent-session-host-authority'
+import type { StartupCommandDelivery } from '#shared/agent-launch/startup/codex-startup-delivery'
+import type { ProjectExecutionRuntimeResolution } from '#shared/execution-host/project-execution-runtime'
+import type { EventProps } from '#shared/telemetry/telemetry-event-classification'
+import type { TerminalInputKind } from '#shared/terminal/input/terminal-input-kind'
+import type { TerminalOscColorQueryReplyColors } from '#shared/terminal/protocol/queries/terminal-osc-color-reply'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import type { TerminalPanePlacement } from '#shared/workspace-layout/terminal-topology/terminal-pane-placement'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { PtyDataMeta } from './delivery/pty-dispatcher'
 import type {
   RemoteRuntimeSnapshotOutcome,
@@ -42,8 +42,8 @@ import type {
   AcceptedInputOptions,
   PtyPreconnectInputEntry
 } from './input/pty-preconnect-input-buffer'
-import type { AgentPaneLaunchRequest } from '../../../../../shared/agent-launch/contracts/agent-pane-launch-request'
-import type { SessionOptionValue } from '../../../../../shared/native-chat/input/native-chat-session-options'
+import type { AgentPaneLaunchRequest } from '#shared/agent-launch/contracts/agent-pane-launch-request'
+import type { SessionOptionValue } from '#shared/native-chat/input/native-chat-session-options'
 
 export type PtyBufferSnapshot = {
   data: string

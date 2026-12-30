@@ -98,7 +98,7 @@ export const mobileCrashStore = createMobileCrashStore({
 })
 
 /** What a thrown value says about itself; getters on it may throw. */
-export function crashErrorDetails(error: unknown): Record<string, unknown> {
+function crashErrorDetails(error: unknown): Record<string, unknown> {
   try {
     if (error instanceof Error) {
       return {

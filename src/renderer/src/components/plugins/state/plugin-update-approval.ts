@@ -4,7 +4,7 @@ import type { PluginMarketplaceHostInstallPreview } from '../../../../../preload
 import {
   satisfiesOrcaEngineRange,
   type PluginManifest
-} from '../../../../../shared/plugins/manifest/plugin-manifest'
+} from '#shared/plugins/manifest/plugin-manifest'
 import { translate } from '@/i18n/i18n'
 
 /** An update as the review and the toast show it: the preview and the installed manifest its

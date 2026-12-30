@@ -33,7 +33,7 @@ export function botGroupUnchanged(
   )
 }
 
-export type BotGroupNameSuggestion =
+type BotGroupNameSuggestion =
   | { key: 'suggestTwo'; values: { a: string; b: string } }
   | { key: 'suggestThree'; values: { a: string; b: string; c: string } }
   | { key: 'suggestMore'; values: { a: string; b: string; count: number } }

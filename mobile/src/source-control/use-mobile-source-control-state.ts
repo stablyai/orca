@@ -39,7 +39,7 @@ import {
   type MobileBranchEntryView
 } from './changes/mobile-source-control-screen-state'
 
-export type MobileSourceControlStateParams = {
+type MobileSourceControlStateParams = {
   hostId: string
   worktreeId: string
   name: string
