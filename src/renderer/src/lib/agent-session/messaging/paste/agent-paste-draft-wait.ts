@@ -1,5 +1,5 @@
-import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
-import { isAgentForegroundProcess } from '../../../../../../shared/agent-status/process/agent-process-recognition'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import { isAgentForegroundProcess } from '#shared/agent-status/process/agent-process-recognition'
 import { useAppStore } from '@/store/index'
 import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import { inspectRuntimeTerminalProcess } from '@/runtime/hosted-terminals/inspection/runtime-terminal-process-inspection'
