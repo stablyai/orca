@@ -19,6 +19,12 @@ import {
   promptSkillRefs
 } from '../editor/native-chat-prompt-document'
 import { useCallback, useLayoutEffect, useRef, type RefObject } from 'react'
+import {
+  botItemSendFields,
+  itemReferences,
+  type useBotItemReferenceCheck
+} from '../../bot-items/bot-item-reference'
+import type { AgentJournalBotMessageFields } from '#shared/agent-session/journal/agent-journal-bot-message-fields'
 import type { ImeDeferredSubmission } from '../editor/use-deferred-ime-clear'
 import { completeNativeChatStructuredUserAction } from './native-chat-structured-user-action'
 import { parseAgentSessionInteractionCommand } from '../../../../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
@@ -54,6 +60,7 @@ import {
 } from '../../paste/native-chat-composer-pasted-text-references'
 
 export type UseNativeChatStructuredComposerSendArgs = {
+  checkItems?: ReturnType<typeof useBotItemReferenceCheck>['checkItems']
   agent: AgentType
   draftScopeKey: string
   imageAttachments: readonly NativeChatComposerImageAttachment[]
@@ -75,6 +82,7 @@ export type NativeChatStructuredComposerSend = (
 
 /** Clear submitted composer content only after structured transport acceptance. */
 export function useNativeChatStructuredComposerSend({
+  checkItems,
   agent,
   draftScopeKey,
   imageAttachments,
@@ -104,12 +112,8 @@ export function useNativeChatStructuredComposerSend({
       const submittedText = text
       text = projectNativeChatPastedText(text, submitted.pastedTextFiles)
       const pickedModeSkill = promptHasInteractionModeSkill(agent, text, submitted.document)
-      const { hostCommand, interactionPrefix } = classifyNativeChatStructuredSubmission(
-        agent,
-        text,
-        pickedModeSkill,
-        structuredTransport
-      )
+      const { hostCommand, interactionPrefix, runsCommand } =
+        classifyNativeChatStructuredSubmission(agent, text, pickedModeSkill, structuredTransport)
       if (interactionPrefix && pendingModeScopeRef.current === draftScopeKey) {
         return false
       }
@@ -135,6 +139,20 @@ export function useNativeChatStructuredComposerSend({
           )
         )
         return false
+      }
+      const items = itemReferences(submitted.document)
+      let botItemRefs: AgentJournalBotMessageFields['botItemRefs']
+      if (items.length) {
+        const checked = await checkItems?.(
+          items,
+          runsCommand || submittedText !== submitted.text || classifySend(text) === 'command',
+          structuredTransport,
+          () => readNativeChatComposerDraft(draftScopeKey) === submitted
+        )
+        if (!checked) {
+          return false
+        }
+        botItemRefs = checked
       }
       // A conversation command reveals at the press, not after its round trip; options move nothing.
       if (hostCommand && structuredAgentSessionCommandChangesConversation(text, agent)) {
@@ -271,6 +289,7 @@ export function useNativeChatStructuredComposerSend({
         promptSkillRefs(submission.draft?.document),
         {
           ...intent,
+          ...botItemSendFields(botItemRefs, draftScopeKey, submitted, returnReply),
           ...(structuredTransport.sessionPending ? { onLaunchAbandoned: returnDraft } : {}),
           ...(interactionPrefix ? { interactionModeCommand: interactionPrefix.token } : {}),
           ...(targetSelection ? { targetSelection } : {}),
@@ -323,6 +342,7 @@ export function useNativeChatStructuredComposerSend({
     },
     [
       agent,
+      checkItems,
       classifySend,
       clearSkillOrigin,
       draftScopeKey,

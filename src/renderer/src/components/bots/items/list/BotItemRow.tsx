@@ -25,6 +25,7 @@ import { BotSearchMarkedText } from '../../sidebar/rows/BotSearchResultRow'
 import { BotItemHoverCard } from './BotItemHoverCard'
 import { BotItemNumberColumn } from './BotItemNumberColumn'
 import { BotItemRowFace } from './BotItemRowFace'
+import { botItemDragProps } from './bot-item-drag'
 import { BotItemStatusIcon } from '../status/BotItemStatusIcon'
 import { BOT_ITEM_ROW_ACTION_OVERLAY, BOT_ITEM_ROW_FOCUS_RING } from './bot-item-row-hover-actions'
 import { BotItemSnoozeMenuItems, type BotItemSnoozing } from '../status/BotItemSnooze'
@@ -234,6 +235,7 @@ function BotItemRowView({
         <button
           type="button"
           data-bot-item-open=""
+          {...botItemDragProps(bot, item)}
           tabIndex={tabbable ? undefined : -1}
           aria-describedby={descriptionText ? questionId : undefined}
           className="min-w-0 flex-1 cursor-pointer text-left focus-visible:outline-none"

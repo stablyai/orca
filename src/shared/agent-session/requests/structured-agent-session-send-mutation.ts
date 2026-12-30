@@ -145,7 +145,8 @@ export function structuredAgentSessionStoredText(text: string): string {
 export function structuredAgentSessionSendBody(
   text: string,
   attachments: readonly StructuredAgentSessionAttachment[],
-  skills: readonly AgentJournalSkillRef[] = []
+  skills: readonly AgentJournalSkillRef[] = [],
+  botItemRefs?: AgentJournalMessageItem['botItemRefs']
 ): z.infer<typeof SendBody> {
   const picked = pickedSkillsInText(text, skills)
   if (picked.length > MAX_SKILL_REFS) {
@@ -160,7 +161,8 @@ export function structuredAgentSessionSendBody(
         : []),
       ...attachments.map((attachment) => ({ type: 'image-ref' as const, path: attachment.path }))
     ],
-    ...(picked.length > 0 ? { skills: picked } : {})
+    ...(picked.length > 0 ? { skills: picked } : {}),
+    ...(botItemRefs?.length ? { botItemRefs } : {})
   }
 }
 

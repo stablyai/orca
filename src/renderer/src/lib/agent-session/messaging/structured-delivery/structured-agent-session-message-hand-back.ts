@@ -98,6 +98,23 @@ type ReturnedSend = {
   independent: boolean
 }
 
+/** Staging can replace an image's path on the host, but not its place in the message. */
+export function expiredMessageImageIndexes(
+  blocks: AgentJournalMessageItem['blocks'],
+  expiredUploadIds?: ReadonlySet<string>
+): ReadonlySet<number> | undefined {
+  if (!expiredUploadIds?.size) {
+    return undefined
+  }
+  const images = blocks.filter((block) => block.type === 'image-ref')
+  return new Set(
+    images.flatMap(({ path }, index) => {
+      const uploadId = path && agentSessionAttachmentUploadIdOfPath(path)
+      return uploadId && expiredUploadIds.has(uploadId) ? [index] : []
+    })
+  )
+}
+
 /** Append returned input without replacing later typing; return true once durable. */
 export function returnMessageToComposer(
   composerScopeKey: string,
@@ -117,19 +134,20 @@ export function returnMessageToComposer(
   const imageIds = blocks.flatMap((block, index) =>
     block.type === 'image-ref' ? [`${attachmentIdPrefix}-${index}`] : []
   )
+  const expired = expiredMessageImageIndexes(blocks, expiredUploadIds)
   let image = 0
   // Not the attachment hook's helper: its imports reach the store, whose teardown imports this.
   const images = blocks.flatMap((block, index): NativeChatComposerDraftImage[] => {
     if (block.type !== 'image-ref') {
       return []
     }
-    const connectionId = imageConnectionIds?.[image++]
+    const imageIndex = image++
+    const connectionId = imageConnectionIds?.[imageIndex]
     if (!block.path) {
       return []
     }
     const id = `${attachmentIdPrefix}-${index}`
-    const uploadId = agentSessionAttachmentUploadIdOfPath(block.path)
-    return uploadId && expiredUploadIds?.has(uploadId)
+    return expired?.has(imageIndex)
       ? [unavailableNativeChatComposerDraftImage({ id, path: block.path })]
       : [{ id, path: block.path, ...(connectionId ? { connectionId } : {}) }]
   })

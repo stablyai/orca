@@ -52,12 +52,20 @@ export const SendSkillRef = lazyZodSchema(() =>
     .strict()
 )
 
+export const SendBotItemRefs = lazyZodSchema(() =>
+  z
+    .array(z.object({ number: z.int().positive(), uid: z.uuid() }).strict())
+    .min(1)
+    .max(64)
+)
+
 export const SendBodyStructure = lazyZodSchema(() =>
   z
     .object({
       kind: z.literal('message'),
       role: z.literal('user'),
       blocks: z.array(SendBlock).min(1).max(MAX_BLOCKS),
+      botItemRefs: SendBotItemRefs.optional(),
       skills: z.array(SendSkillRef).min(1).max(MAX_SKILL_REFS).optional()
     })
     .strict()

@@ -12,6 +12,7 @@ import { structuredAgentSessionDraftScopeKey } from '@/store/native-chat/drafts/
 import { nativeChatPastedTextAdmission } from '../../paste/native-chat-composer-pasted-text-references'
 import { emitNativeChatMessageSent } from '@/lib/agent-session/telemetry/native-chat-telemetry'
 import { promptSkillRefs } from '../editor/native-chat-prompt-document'
+import { itemReferences } from '../../bot-items/bot-item-reference'
 import { readNativeChatReplyTarget } from '@/store/native-chat/replies/native-chat-reply-target'
 import type { NativeChatStructuredComposerTransport } from './native-chat-structured-composer-transport'
 
@@ -24,6 +25,7 @@ function isPlainMessage(draft: NativeChatComposerDraft): boolean {
     draft.images.length === 0 &&
     !draft.pastedTextFiles &&
     !draft.targetSelection &&
+    itemReferences(draft.document).length === 0 &&
     promptSkillRefs(draft.document).length === 0
   )
 }

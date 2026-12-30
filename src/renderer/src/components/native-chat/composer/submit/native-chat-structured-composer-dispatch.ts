@@ -46,24 +46,27 @@ export function classifyNativeChatStructuredSubmission(
   text: string,
   pickedModeSkill: boolean,
   transport: NativeChatStructuredComposerTransport
-): { hostCommand: boolean; interactionPrefix: AgentSessionInteractionCommand | null } {
+): {
+  hostCommand: boolean
+  interactionPrefix: AgentSessionInteractionCommand | null
+  runsCommand: boolean
+} {
   const parsed =
     !pickedModeSkill && transport.optionSnapshot.some((entry) => entry.id === 'interactionMode')
       ? parseAgentSessionInteractionCommand(agent, text)
       : null
-  return {
-    interactionPrefix: parsed !== null && parsed.prompt !== '' ? parsed : null,
-    hostCommand:
-      !pickedModeSkill &&
-      isStructuredAgentSessionHostCommand(
-        text,
-        transport.threadGoal !== undefined,
-        agent,
-        transport.optionSnapshot,
-        transport.mcpPanel !== undefined,
-        transport
-      )
-  }
+  const interactionPrefix = parsed !== null && parsed.prompt !== '' ? parsed : null
+  const hostCommand =
+    !pickedModeSkill &&
+    isStructuredAgentSessionHostCommand(
+      text,
+      transport.threadGoal !== undefined,
+      agent,
+      transport.optionSnapshot,
+      transport.mcpPanel !== undefined,
+      transport
+    )
+  return { hostCommand, interactionPrefix, runsCommand: hostCommand || interactionPrefix !== null }
 }
 
 export function nativeChatStructuredSendFailureNotice(
@@ -93,7 +96,12 @@ export async function dispatchNativeChatStructuredComposerText(
   skills: readonly AgentJournalSkillRef[] = [],
   intent: Pick<
     StructuredAgentSessionSendRequest,
-    'alternate' | 'prepareAttachments' | 'onSettled' | 'replyCustody' | 'targetSelection'
+    | 'alternate'
+    | 'prepareAttachments'
+    | 'onSettled'
+    | 'replyCustody'
+    | 'targetSelection'
+    | 'botItems'
   > & { interactionModeCommand?: string; onLaunchAbandoned?: () => void } = {},
   onPending?: () => void
 ): Promise<Omit<StructuredAgentSessionCommandOutcome, 'handled'> & { revealsTranscript: boolean }> {
@@ -148,7 +156,10 @@ export async function dispatchNativeChatStructuredComposerText(
     onPending?.()
   }
   const requiresSession =
-    attachments.length > 0 || sendIntent.prepareAttachments !== undefined || skills.length > 0
+    attachments.length > 0 ||
+    sendIntent.prepareAttachments !== undefined ||
+    skills.length > 0 ||
+    sendIntent.botItems !== undefined
   const accepted = await admission
   return {
     accepted: accepted !== false,

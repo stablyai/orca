@@ -33,6 +33,8 @@ export type AgentJournalConnectorClaim = {
 
 /** What Orca writes on a message it delivers to a bot. */
 export type AgentJournalBotMessageFields = {
+  /** Items picked in the composer. Their lookup instructions travel with the agent's turn only. */
+  botItemRefs?: { number: number; uid: string }[]
   /** Present on a message Orca delivered to a bot from Slack, GitHub or Linear: only then does the
    *  chat read its labelled form. `bot-created` is Orca's own first turn to a new bot, drawn as a
    *  notice row. `card-answer` is an owner's click on a setup card: the card's receipt is its only

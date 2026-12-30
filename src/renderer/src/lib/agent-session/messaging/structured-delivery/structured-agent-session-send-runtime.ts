@@ -14,7 +14,10 @@ import { journalUnconfirmed as journalUnconfirmedNativeChatDrafts } from '@/stor
 import { getStructuredAgentSessionReadOwner } from '@/runtime/native-chat/session-read/structured-agent-session-read-owner'
 import { findStructuredAgentSessionReadOwner } from '@/runtime/native-chat/session-read/structured-agent-session-read-owner-registry'
 import { nativeChatRewindOutcomeUnknownCopy } from '@/lib/agent-session/failure-text/native-chat-rewind-outcome-unknown-copy'
-import { handBackStructuredAgentSessionMessage } from './structured-agent-session-message-hand-back'
+import {
+  expiredMessageImageIndexes,
+  handBackStructuredAgentSessionMessage
+} from './structured-agent-session-message-hand-back'
 import {
   findStructuredAgentSessionPendingSend,
   getStructuredAgentSessionPendingSends,
@@ -159,6 +162,9 @@ function returnToComposer(
   expiredUploadIds?: ReadonlySet<string>
 ): boolean {
   try {
+    if (entry.restoreItemDraft) {
+      return entry.restoreItemDraft(expiredMessageImageIndexes(entry.body.blocks, expiredUploadIds))
+    }
     return handBackStructuredAgentSessionMessage(
       entry.sessionId,
       entry.clientMessageId,

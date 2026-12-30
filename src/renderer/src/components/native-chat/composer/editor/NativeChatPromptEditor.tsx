@@ -55,6 +55,7 @@ import { mountedEditorView } from './native-chat-mounted-editor-view'
 import { createNativeChatPromptInput } from './native-chat-prompt-input-adapter'
 
 import { useNativeChatComposerMount } from '@/store/native-chat/mounted-composers/native-chat-composer-mount'
+import { useBotItemDrop } from '../../bot-items/NativeChatBotItemReference'
 import { useNativeChatComposerMarkdown } from './markdown/use-native-chat-composer-markdown'
 import { useNativeChatPromptEditorHandle } from '../../native-chat-prompt-editor-handle'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -337,6 +338,7 @@ function NativePromptEditor({
   useNativeChatPromptEditorHandle(inputRef, editor, input)
   const languagePicker = useNativeChatComposerMarkdown(editor)
   useNativeChatComposerMount(scopeKey ?? '', input, isComposing, disabled)
+  useBotItemDrop(editor, scopeKey, isComposing)
 
   return (
     <NativeChatPastedTextScopeProvider value={scopeKey ?? ''}>

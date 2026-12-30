@@ -1,5 +1,6 @@
 import type { AgentType } from '../../../../../../shared/agent-status/contracts/agent-status-types'
 import { serializeNativeChatAgentReferences } from '../pickers/native-chat-agent-reference-send'
+import { itemReferences, reportItemCommand } from '../../bot-items/bot-item-reference'
 import { mayHoldAgentReferences } from '../../../../../../shared/orchestration/mailbox/orchestration-agent-reference'
 import { useCallback, useEffect, useMemo, useRef, type RefObject } from 'react'
 import {
@@ -28,6 +29,7 @@ import {
 } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 import {
   isBareStructuredAgentSessionGoalCommand,
+  isStructuredAgentSessionGoalCommand,
   isStructuredAgentSessionGoalSetCommand,
   isStructuredAgentSessionHostCommand
 } from '../../../../../../shared/agent-session/view/structured-agent-session-composer'
@@ -171,10 +173,46 @@ export function useNativeChatComposerSubmit(args: {
   // Goal entry is part of the draft: it survives the chat view being released.
   const [entered, setEntered] = useNativeChatViewState(`goal-entry:${draftScopeKey}`, false)
   const active = entered && structuredTransport !== undefined
+  const orcaCommand = orcaCommands?.matchesDraft(draft) === true
+  const commandText = structuredTransport
+    ? resolveNativeChatPastedText(draftScopeKey, draft)
+    : draft
+  const messageDelivery =
+    !(active && threadGoal !== undefined) &&
+    !orcaCommand &&
+    !(
+      structuredTransport &&
+      !promptHasInteractionModeSkill(
+        args.agent ?? '',
+        commandText,
+        readNativeChatComposerDraft(draftScopeKey).document
+      ) &&
+      isStructuredAgentSessionHostCommand(
+        commandText,
+        threadGoal !== undefined,
+        args.agent,
+        structuredTransport.optionSnapshot,
+        structuredTransport.mcpPanel !== undefined,
+        structuredTransport
+      )
+    )
+  const blockItemCommand = useCallback(() => {
+    if (
+      !structuredTransport ||
+      !itemReferences(readNativeChatComposerDraft(draftScopeKey).document).length
+    ) {
+      return false
+    }
+    reportItemCommand(structuredTransport)
+    return true
+  }, [draftScopeKey, structuredTransport])
 
   const interceptPick = useCallback(
     <TItem extends NativeChatPickerItem>(pick: (item: TItem) => void) =>
       (item: TItem) => {
+        if (item.kind === 'command' && blockItemCommand()) {
+          return
+        }
         const mode =
           item.kind === 'command' && item.orcaOwned
             ? agentSessionInteractionCommand(agent ?? '', item.token)
@@ -220,6 +258,7 @@ export function useNativeChatComposerSubmit(args: {
       },
     [
       agent,
+      blockItemCommand,
       caret,
       draft,
       setCaret,
@@ -310,7 +349,12 @@ export function useNativeChatComposerSubmit(args: {
   const send = useCallback(
     (intent?: NativeChatComposerSendIntent) => {
       // Even /btw must see the pending chips before deciding whether the draft is text-only.
-      if (preparingDrop || orcaCommands?.consume(draft)) {
+      if (
+        preparingDrop ||
+        ((active || !messageDelivery || isStructuredAgentSessionGoalCommand(draft)) &&
+          blockItemCommand()) ||
+        orcaCommands?.consume(draft)
+      ) {
         return
       }
       if (held) {
@@ -352,6 +396,8 @@ export function useNativeChatComposerSubmit(args: {
     },
     [
       active,
+      blockItemCommand,
+      messageDelivery,
       submitEmpty,
       orcaCommands,
       disabled,
@@ -374,28 +420,5 @@ export function useNativeChatComposerSubmit(args: {
 
   const exit = useCallback(() => setEntered(false), [setEntered])
   const goalMode = useMemo(() => ({ active, exit, interceptPick }), [active, exit, interceptPick])
-  const commandText = structuredTransport
-    ? resolveNativeChatPastedText(draftScopeKey, draft)
-    : draft
-  const orcaCommand = orcaCommands?.matchesDraft(draft) === true
-  const messageDelivery =
-    !(active && threadGoal !== undefined) &&
-    !orcaCommand &&
-    !(
-      structuredTransport &&
-      !promptHasInteractionModeSkill(
-        args.agent ?? '',
-        commandText,
-        readNativeChatComposerDraft(draftScopeKey).document
-      ) &&
-      isStructuredAgentSessionHostCommand(
-        commandText,
-        threadGoal !== undefined,
-        args.agent,
-        structuredTransport.optionSnapshot,
-        structuredTransport.mcpPanel !== undefined,
-        structuredTransport
-      )
-    )
   return { send, goalMode, messageDelivery, orcaCommand }
 }

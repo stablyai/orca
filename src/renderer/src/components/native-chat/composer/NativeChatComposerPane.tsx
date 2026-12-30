@@ -1,4 +1,5 @@
 import { useNativeChatComposerEditSession } from '../queue/editing/use-native-chat-composer-edit-session'
+import { useBotItemReferenceCheck } from '../bot-items/bot-item-reference'
 import { useNativeChatComposerNotice } from './controls/use-native-chat-composer-notice'
 import { useNativeChatMobileHoldNotice } from '../host-access/use-native-chat-mobile-hold-notice'
 import { forwardRef, useCallback, useContext, useLayoutEffect, useRef } from 'react'
@@ -246,7 +247,14 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
 
     // What every send does to the box once it takes the draft.
     const draftEdits = { setDraft, setCaret, clearSkillOrigin: picker.clearSkillOrigin }
+    const { checkingItems, checkItems } = useBotItemReferenceCheck({
+      draftScopeKey,
+      disabled,
+      editSession,
+      structuredTransport
+    })
     const sendStructured = useNativeChatStructuredComposerSend({
+      checkItems,
       agent,
       draftScopeKey,
       imageAttachments,
@@ -433,6 +441,11 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
               imeEnterGesture
             }}
             composingSubmissionRef={composingSubmissionRef}
+            {...(checkingItems &&
+              sendButton.hasDraft && {
+                sendPending: true,
+                sendButtonDisabled: true
+              })}
             {...Dictation.nativeChatDictationFieldProps(dict)}
             {...draftEvents}
             onHoverMentionOption={mentions.navigateSuggestion}
