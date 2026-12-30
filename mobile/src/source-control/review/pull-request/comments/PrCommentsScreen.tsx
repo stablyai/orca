@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ScrollView, Text, View, type HostInstance } from 'react-native'
 import { Bot, ListFilter, MessageCircle } from 'lucide-react-native'
 import { spacing, type } from '../../../../theme/mobile-theme'
@@ -50,20 +50,23 @@ export function PrCommentsScreen({ tab, onBack, bottomInset = 0, onOpenFile }: S
   const groups = useMemo(() => groupPRComments(details?.comments ?? []), [details])
   const isFolded = useIsFoldedComment(groups)
   const unresolved = groups.filter(isUnresolvedThread)
-  const [defaultFilter, setDefaultFilter] = useState<CommentsFilter | null>(null)
-  const [selectedFilter, setSelectedFilter] = useState<CommentsFilter | null>(null)
-  useEffect(() => {
-    if (
-      defaultFilter === null &&
-      selectedFilter === null &&
-      details !== null &&
-      !(details.commentsLoaded === false && groups.length === 0)
-    ) {
-      setDefaultFilter(unresolved.length > 0 ? 'unresolved' : 'all')
+  const commentsUnavailable =
+    details === null || (details.commentsLoaded === false && groups.length === 0)
+  const openingFilter: CommentsFilter | null = commentsUnavailable
+    ? null
+    : unresolved.length > 0
+      ? 'unresolved'
+      : 'all'
+  // The first comments to load settle the default; later updates leave the list being read alone.
+  const [settledFilter, setSettledFilter] = useState(openingFilter)
+  useLayoutEffect(() => {
+    if (settledFilter === null && openingFilter !== null) {
+      setSettledFilter(openingFilter)
     }
-  }, [defaultFilter, details, groups.length, selectedFilter, unresolved.length])
-  const settledDefaultFilter = defaultFilter ?? 'all'
-  const filter = selectedFilter ?? settledDefaultFilter
+  }, [openingFilter, settledFilter])
+  const defaultFilter = settledFilter ?? openingFilter ?? 'all'
+  const [pickedFilter, setPickedFilter] = useState<CommentsFilter | null>(null)
+  const filter = pickedFilter ?? defaultFilter
   const [hideBots, setHideBots] = useState(false)
   const [filterMenuOpen, setFilterMenuOpen] = useState(false)
   const filterRef = useRef<HostInstance>(null)
@@ -174,7 +177,7 @@ export function PrCommentsScreen({ tab, onBack, bottomInset = 0, onOpenFile }: S
   )
   const pickFilter = (value: CommentsFilter) => {
     setPages(1)
-    setSelectedFilter(value)
+    setPickedFilter(value)
   }
   const refLabel = data ? formatReviewNumber(provider, data.pr.number) : ''
   const subtitle = data
@@ -217,7 +220,7 @@ export function PrCommentsScreen({ tab, onBack, bottomInset = 0, onOpenFile }: S
           ref={filterRef}
           icon={ListFilter}
           // Lit whenever the list shows less or other than it opened with.
-          active={hideBots || filter !== settledDefaultFilter}
+          active={hideBots || filter !== defaultFilter}
           onPress={() => setFilterMenuOpen(true)}
           accessibilityLabel={t('pullRequest.screens.filterComments', 'Filter comments')}
         />
@@ -263,7 +266,7 @@ export function PrCommentsScreen({ tab, onBack, bottomInset = 0, onOpenFile }: S
           loading
           title={t('components.prSidebar.loading', 'Loading pull request…')}
         />
-      ) : !details || (details.commentsLoaded === false && groups.length === 0) ? (
+      ) : commentsUnavailable ? (
         <MobileLoadErrorState
           error={t(
             'pullRequest.commentsSection.commentsLoadFailedRetry',
