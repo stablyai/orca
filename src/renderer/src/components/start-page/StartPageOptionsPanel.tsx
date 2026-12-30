@@ -1,7 +1,12 @@
-import type { ReactNode } from 'react'
+import type { ComponentProps, ReactNode } from 'react'
 import { ChevronLeft } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
+import { ComposerNameRow } from '../new-workspace/composer/ComposerNameRow'
+import {
+  PROPERTY_KEY_CLASS,
+  PROPERTY_ROW_CLASS
+} from '../new-workspace/composer/composer-property-row-classes'
 
 /** A new workspace's other choices, in place of the list they were opened from. */
 export function StartPageOptionsPanel({
@@ -38,5 +43,28 @@ export function StartPageOptionsPanel({
         {children}
       </div>
     </div>
+  )
+}
+
+export function StartPageOptionsFields({
+  basePicker,
+  children,
+  ...name
+}: ComponentProps<typeof ComposerNameRow> & {
+  basePicker: ReactNode
+  children: ReactNode
+}): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <>
+      <ComposerNameRow {...name} />
+      {basePicker ? (
+        <div className={PROPERTY_ROW_CLASS}>
+          <span className={PROPERTY_KEY_CLASS}>{t('startPage.startFrom', 'Start from')}</span>
+          {basePicker}
+        </div>
+      ) : null}
+      {children}
+    </>
   )
 }

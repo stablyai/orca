@@ -3,7 +3,6 @@ import type { AccountSwitchHold } from '../recovery/structured-agent-session-swi
 import type { AgentSessionConversationView } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import type {
   AgentSessionChatPlaces,
-  AgentSessionConversationName,
   AgentSessionStatusEvent,
   AgentSessionStatusSummary
 } from '../../../../shared/agent-session/agent-session-wire'
@@ -87,22 +86,13 @@ export type StructuredAgentSessionStatusFeedDeps = {
   onAgentStarted?: (sessionId: string) => void
 }
 
-/** The chats a naming frame names, in its order, and its part of a reader's opening list. */
-export type StructuredAgentSessionNamedChats = {
-  records: readonly AgentSessionConversationView[]
-  part?: AgentSessionChatPlaces['part']
-}
-
 export type StructuredAgentSessionStatusSubscriber = {
   id: string
-  emit: (event: AgentSessionStatusEvent, naming?: StructuredAgentSessionNamedChats) => void
+  emit: (event: AgentSessionStatusEvent, part?: AgentSessionChatPlaces['part']) => void
+  readsPlaces?: boolean
   rowsOnly?: true
-  /** Awaited before each later part of the names, while `wanted`; absent: one turn of the event loop. */
-  waitForRoom?: (wanted: () => boolean) => Promise<void>
   /** Which agents' sessions the reader is shown; a `removed` frame names only those. Absent: every agent. */
   readsAgent?: (agent: string) => boolean
-  /** Sent where each saved chat lives, so also told when one starts. */
-  readsPlaces?: boolean
 }
 
 /** A deleted chat's session and the agent it ran, for readers shown only some agents. */
@@ -115,70 +105,59 @@ export type StatusPublication = {
   work?: JournalObserverResult['work']
 }
 
-/** About 0.5 MB of usual names. An installed phone copies every name it holds once per part, so parts are few. */
-const NAMES_PER_PART = 3_000
-/** Only failed renames, which carry an error text, reach this first; a paired connection refuses 4 MiB. */
-const NAMES_PART_BYTES = 3 * 1024 * 1024
-
-/** The most JSON one name can take: a code unit is at most three bytes, and the ids and keys fit in 256. */
-function namingNoteMaxBytes(note: AgentSessionConversationName): number {
-  const error = note.namingError ? Buffer.byteLength(JSON.stringify(note.namingError)) : 0
-  return 256 + (note.conversationName?.length ?? 0) * 3 + error
+/** Naming activity does not depend on any readable journal or retained summary. */
+export function structuredAgentSessionNamingSnapshot(
+  deps: StructuredAgentSessionStatusFeedDeps,
+  records: readonly AgentSessionConversationView[],
+  namingActiveSessionIds = deps.namingActiveSessionIds?.() ?? []
+): Extract<AgentSessionStatusEvent, { type: 'snapshot' }> {
+  const conversationNames = records.map((entry) => ({
+    sessionId: entry.sessionId,
+    conversationName: entry.conversationName ?? null,
+    agent: entry.provider,
+    ...structuredSummaryConversationNaming(entry, deps.namingFailure?.(entry.sessionId))
+  }))
+  return {
+    type: 'snapshot',
+    sessions: [],
+    namingActiveSessionIds,
+    ...(conversationNames.length ? { conversationNames } : {})
+  }
 }
 
-/** The names of the chats `read` returns from `from` on, as many as fit one message, and where the next
- *  part starts. Naming activity does not depend on any readable journal or retained summary. */
-export function structuredAgentSessionNamingPart(
+// Phones cancel a stream whose event exceeds 640 KiB; this many full-length names stay under it.
+const NAMES_PER_SNAPSHOT = 500
+
+/** Every chat's name, over as many snapshots as it takes: readers merge them. */
+export function* structuredAgentSessionNamingSnapshots(
   deps: StructuredAgentSessionStatusFeedDeps,
-  count: number,
-  read: (index: number) => AgentSessionConversationView | null,
-  from = 0,
-  /** For a reader that is also sent places: collects the records and counts their workspaces. */
-  withPlaces: boolean | undefined = true
-): { event: AgentSessionStatusEvent; naming: StructuredAgentSessionNamedChats; next: number } {
-  const namingActiveSessionIds = deps.namingActiveSessionIds?.() ?? []
-  const conversationNames: AgentSessionConversationName[] = []
-  const records: AgentSessionConversationView[] = []
-  const workspaces = new Set<string>()
-  let bytes = JSON.stringify(namingActiveSessionIds).length
-  let next = from
-  // At least one chat whatever its size, so every part moves on.
-  while (
-    next < count &&
-    next - from < NAMES_PER_PART &&
-    (next === from || bytes < NAMES_PART_BYTES)
-  ) {
-    const record = read(next)
-    next += 1
-    if (record) {
-      const note = {
-        sessionId: record.sessionId,
-        conversationName: record.conversationName ?? null,
-        agent: record.provider,
-        ...structuredSummaryConversationNaming(record, deps.namingFailure?.(record.sessionId))
-      }
-      conversationNames.push(note)
-      bytes += namingNoteMaxBytes(note)
-      if (withPlaces) {
-        const { workspaceId } = record.location
-        bytes += workspaces.has(workspaceId) ? 0 : workspaceId.length * 3
-        workspaces.add(workspaceId)
-        records.push(record)
+  records: readonly AgentSessionConversationView[],
+  readsPlaces?: boolean
+): Generator<{ event: AgentSessionStatusEvent; part: AgentSessionChatPlaces['part'] }> {
+  const active = deps.namingActiveSessionIds?.() ?? []
+  let from = 0
+  do {
+    let end = Math.min(from + NAMES_PER_SNAPSHOT, records.length)
+    if (readsPlaces) {
+      // Reserve room within the 4 MiB reply for names and errors even with long workspace paths.
+      let workspaceBytes = 0
+      for (let i = from; i < end; i++) {
+        workspaceBytes += records[i]!.location.workspaceId.length * 6
+        if (i > from && workspaceBytes > 1024 * 1024) {
+          end = i
+          break
+        }
       }
     }
-  }
-  const last = next === count
-  const part = from === 0 ? (last ? 'only' : 'first') : last ? 'last' : 'middle'
-  return {
-    event: {
-      type: 'snapshot',
-      sessions: [],
-      namingActiveSessionIds,
-      ...(conversationNames.length ? { conversationNames } : {})
-    },
-    naming: { records, part },
-    next
-  }
+    const last = end === records.length
+    const part: AgentSessionChatPlaces['part'] =
+      from === 0 ? (last ? 'only' : 'first') : last ? 'last' : 'middle'
+    yield {
+      event: structuredAgentSessionNamingSnapshot(deps, records.slice(from, end), active),
+      part
+    }
+    from = end
+  } while (from < records.length)
 }
 
 /** Activity observers remain separate from descriptive provider reports. */

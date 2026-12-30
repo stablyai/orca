@@ -62,3 +62,23 @@ export async function waitForAppWindow(app, { label, userDataDir, outDir, stderr
   console.log(`[fleet-gate] stderr tail: ${JSON.stringify(stderrTail.slice(-8)).slice(0, 800)}`)
   throw new Error(`${label} not session-ready after ${READY_TIMEOUT_MS / 1000}s (${stem}.json)`)
 }
+
+export function launchArgs(buildDir, virtualDisplay) {
+  const keychain = ['--password-store=basic', '--use-mock-keychain']
+  if (process.platform !== 'linux') {
+    return [...keychain, buildDir]
+  }
+  // Pin X11 on Xvfb: Electron otherwise follows the session's Wayland hints and fails without a compositor.
+  const display = virtualDisplay ? ['--ozone-platform=x11'] : ['--ozone-platform=headless']
+  return [
+    '--no-sandbox',
+    '--disable-gpu',
+    '--disable-gpu-compositing',
+    '--disable-gpu-sandbox',
+    '--disable-dev-shm-usage',
+    '--in-process-gpu',
+    ...display,
+    ...keychain,
+    buildDir
+  ]
+}

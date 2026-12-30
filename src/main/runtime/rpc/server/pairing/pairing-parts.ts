@@ -48,7 +48,7 @@ export function createPairingParts(host: PairingPartsHost) {
   const credentials = new RevokedCredentialCleanup(userDataPath, relayPairing)
   const phoneCredentials = new BotSharePhoneCredentialOutbox(
     userDataPath,
-    () => runtime.getConnectorCloud(),
+    () => runtime.parts.bots.getConnectorCloud(),
     teamSharingOn
   )
   const sourceRecorder = new AuthenticatedSourceRecorder(userDataPath)
@@ -66,10 +66,11 @@ export function createPairingParts(host: PairingPartsHost) {
   const serverRelay = new PairedServerRelay({
     userDataPath,
     identity,
-    nativeChatDefault: (agent) => isStructuredNativeChatDefaultFor(runtime, agent),
+    nativeChatDefault: (agent) => isStructuredNativeChatDefaultFor(runtime.parts.host, agent),
     savedSessionOf: (hostId) => runtime.parts.sessions.getWorkspaceSessionForHost(hostId),
     events: runtime.parts.events,
     sidebar: runtime.parts.sidebar,
+    window: runtime.parts.window,
     workers: runtime.parts.workers,
     workspaces: runtime.parts.workspaces,
     runtime
@@ -90,15 +91,15 @@ export function createPairingParts(host: PairingPartsHost) {
   const accountPhones = new AccountPhoneSessions({
     phoneOf: (deviceId) => identity.deviceRegistry?.getDevice(deviceId)?.accountPhone,
     closeSockets: (ended) => sockets.close(ended),
-    access: () => runtime.phoneAccess,
-    check: (phone, token) => runtime.phoneAccess?.renew(phone, token),
+    access: () => runtime.parts.bots.phoneAccess,
+    check: (phone, token) => runtime.parts.bots.phoneAccess?.renew(phone, token),
     devices: () => identity.deviceRegistry?.listDevices() ?? [],
     revoke: (device) => removeDevices([device])
   })
   const pairedDevices = new PairedDeviceAdmin({ identity, accountPhones, removeDevices })
   const deviceNames = new PairedDeviceNames({
     identity,
-    listBots: () => runtime.bots.list(),
+    listBots: () => runtime.parts.bots.records.list(),
     desktopClients
   })
   const delegatedPhones = new DelegatedPhoneSync({ identity, desktopClients, removeDevices })
@@ -106,7 +107,7 @@ export function createPairingParts(host: PairingPartsHost) {
     store: () => identity.botShareDevices,
     registry: () => identity.deviceRegistry,
     sockets: () => sockets.current,
-    teammates: () => runtime.phoneAccess?.teammates,
+    teammates: () => runtime.parts.bots.phoneAccess?.teammates,
     queueRelayDeviceRevoke: credentials.queueRelayRevoke,
     removePhoneCredential: (phone) => phoneCredentials.remove(phone),
     relayDemandChanged: () => relayPairing.demandChanged(),
@@ -138,9 +139,9 @@ export function createPairingParts(host: PairingPartsHost) {
     hostPublicKeyB64: () => identity.publicKeyB64,
     setRelayDeviceBinding: (deviceId, binding) => relayBindings.bind(deviceId, binding),
     queueRelayDeviceRevoke: credentials.queueRelayRevoke,
-    teammates: () => runtime.phoneAccess?.teammates,
-    bots: () => runtime.bots.list(),
-    connectorCloud: () => runtime.getConnectorCloud()
+    teammates: () => runtime.parts.bots.phoneAccess?.teammates,
+    bots: () => runtime.parts.bots.records.list(),
+    connectorCloud: () => runtime.parts.bots.getConnectorCloud()
   })
   // What minting an offer asks of the server, for its owner and for clients already paired.
   const offers = {

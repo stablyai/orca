@@ -1,5 +1,5 @@
-import ts from 'typescript-api'
 import { readTrackedSourcesMatching } from '../../static-analysis/ratchet-baseline/ratchet-baseline.mjs'
+import { getTypeScript } from '../../tool-invocation/typescript-api.mjs'
 import { isGrowthExempt } from './growth-rule-scope.mjs'
 
 // A long `extends` chain is one class spread over many files: every link sees every field above it.
@@ -11,10 +11,10 @@ const SCAN_ROOTS = ['src/main/', 'src/shared/']
 const isScannedPath = (file) =>
   SCAN_ROOTS.some((root) => file.startsWith(root)) && /\.tsx?$/.test(file) && !isGrowthExempt(file)
 
-const identifierText = (node) => (node && ts.isIdentifier(node) ? node.text : null)
-
 /** Every named class with the name of the class it extends, read through the file's own aliases. */
 function classesIn(file, source) {
+  const ts = getTypeScript()
+  const identifierText = (node) => (node && ts.isIdentifier(node) ? node.text : null)
   const classes = []
   // `import { B as A }` and `const A: typeof B = ...`
   const aliases = new Map()

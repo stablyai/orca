@@ -5,7 +5,12 @@
 // bots and automations left.
 // Every change to the project's events, and every key change, runs in one lane, so setup, upkeep
 // and turning off never act on each other's stale reads; each is bound to the key it started with.
-import { composioUserOfBot, type ComposioEventsPlace } from '#shared/composio/composio-apps'
+import {
+  composioUserOfBot,
+  type ComposioEventsPlace,
+  type ComposioEventsStatus,
+  type ComposioEventsTarget
+} from '#shared/composio/composio-apps'
 import type { Automation } from '#shared/automations/automation-definition'
 import type { ComposioApi } from './composio-api'
 import { stopComposioEvents } from './composio-api-events'
@@ -18,19 +23,6 @@ import {
   type ComposioIngress,
   type ComposioSavedIngress
 } from './composio-events-ingress'
-
-/**
- * - `none`: the project sends its events nowhere yet, or to Orca's hook before its secret is on it.
- * - `ours`: they already come to Orca's Composio events hook, signed.
- * - `other`: they go somewhere else, which setting this up replaces.
- */
-export type ComposioEventsTarget = 'none' | 'ours' | 'other'
-export type ComposioEventsStatus = {
-  target: ComposioEventsTarget
-  on: boolean
-  /** The project's events hook, the address the by-hand steps paste; unsigned until a setup ends. */
-  ingress?: { hookId: string; signed: boolean }
-}
 
 export type ComposioEventsHost = {
   /** The bot that owns the hook, or null. */

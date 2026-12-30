@@ -179,7 +179,7 @@ export class PtyTerminalSplits {
       if (!windowShowsSource) {
         return
       }
-      await this.host.getNotifier()?.revealTerminalSession?.(workspace.id, {
+      await this.host.getNotifier()?.revealTerminalSession(workspace.id, {
         ptyId: result.id,
         title: null,
         activate: opts.activate !== false,
