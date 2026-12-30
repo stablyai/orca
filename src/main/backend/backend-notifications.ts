@@ -1,3 +1,4 @@
+import type { StructuredAttentionState } from '#shared/agent-session/view/agent-session-attention'
 import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
 import {
   NOTIFICATION_FACTS,
@@ -19,7 +20,7 @@ export type NotificationPhone = {
   dispatchMobileNotification: Events['mobileNotifications']['dispatch']
   dismissMobileNotification: Events['mobileNotifications']['dismiss']
   retireNotificationAttention: Events['mobileNotifications']['acknowledgeAttention']
-  reconcileStructuredPromptAttention: Events['promptSettlements']['settle']
+  reconcileStructuredPromptAttention: (state: StructuredAttentionState) => void
 }
 type PhoneMethod = keyof NotificationPhone
 export type NotificationPhoneMessage = {
@@ -70,7 +71,7 @@ export function installBackendNotifications(
       case 'retireNotificationAttention':
         return runtime.parts.events.mobileNotifications.acknowledgeAttention(...message.args)
       case 'reconcileStructuredPromptAttention':
-        return runtime.parts.events.promptSettlements.settle(...message.args)
+        return runtime.parts.events.promptSettlements.settle(message.args[0], 'desktop-queue')
     }
   }
   registrar.on(NOTIFICATION_PHONE, phone)
