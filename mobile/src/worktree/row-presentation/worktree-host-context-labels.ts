@@ -17,7 +17,7 @@ import type { ExecutionHostHealth } from '../../../../src/shared/execution-host/
 import type { Worktree, WorktreeHostContextView } from '../workspace-list/workspace-list-types'
 import { getHostHealthBadgeLabel } from '../execution-hosts/worktree-host-health'
 
-export type HostLabelSources = {
+type HostLabelSources = {
   /** Host id per repo id from repo.list; rows from hosts that predate `hostId` fall back to it. */
   repoHostIdByRepoId: ReadonlyMap<string, ExecutionHostId>
   /** User-facing labels for non-local hosts: SSH target labels, then per-host display overrides. */
@@ -79,7 +79,7 @@ function getResolvedWorktreeRowIdentity(
 }
 
 // Match desktop mixed-host badges; single-host lists need no repeated label.
-export function getWorktreeHostContextLabels(
+function getWorktreeHostContextLabels(
   worktrees: readonly Worktree[],
   sources: HostLabelSources
 ): Map<string, string> | undefined {

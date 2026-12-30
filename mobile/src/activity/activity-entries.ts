@@ -31,14 +31,14 @@ export type ActivityEntry =
       request: ConnectorAccessRequest
     }
 
-export type ActivityList = {
+type ActivityList = {
   /** Newest first; activity-order ranks them for the screen. */
   entries: readonly ActivityEntry[]
   /** Some computer answered, so an empty list means nothing is waiting. */
   anyLive: boolean
 }
 
-export type ActivityListOptions = {
+type ActivityListOptions = {
   hostFilter: string | null
   now: number
 }
@@ -60,7 +60,13 @@ const newestFirst = (a: ActivityEntry, b: ActivityEntry): number =>
 function isUpdate(row: AgentListRow): boolean {
   // Clearing a coordinator temporarily promotes its workers to roots in the Agents list.
   const verdict = listedAgentVerdict(row.entry.agent)
-  if (!verdict || verdict.childOf || verdict.foldedChild || row.depth > 0) {
+  if (
+    !verdict ||
+    verdict.childOf ||
+    verdict.foldedChild ||
+    row.depth > 0 ||
+    row.place === 'snoozed'
+  ) {
     return false
   }
   const group = agentStatusGroup(row.dotState)

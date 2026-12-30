@@ -3,7 +3,7 @@ import {
   diffCommentOwnerKey,
   type DiffCommentOwner
 } from '@/store/slices/diff-comments/diff-comment-owner'
-import { pathSpellingMatcher } from '../../../../../../shared/git/status/git-path-decoration'
+import { pathSpellingMatcher } from '#shared/git/status/git-path-decoration'
 import { lazyWorktreeHostFoldsUnicodeSpellings } from '@/runtime/hosts/platform/worktree-host-folds-unicode-spellings'
 import {
   useDiffCommentView,
@@ -21,7 +21,7 @@ import {
   type SetStateAction
 } from 'react'
 import type { editor } from 'monaco-editor'
-import type { DiffComment } from '../../../../../../shared/file-review/diff-comment-types'
+import type { DiffComment } from '#shared/file-review/diff-comment-types'
 import type { WorkspaceResource } from '@/lib/workspace/ownership/workspace-copy-owner'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'

@@ -128,7 +128,8 @@ export function BrowserDataImportCategoryList({
   if (sources.blockedByPolicy) {
     return <ImportPolicyNotice />
   }
-  const choices = selection.extensions ? (preview.extensions ?? []) : []
+  const choices =
+    selection.extensions && !preview.needsExtensionNames ? (preview.extensions ?? []) : []
   const chosen = new Set(chosenIds)
   const siteLabel =
     scope.mode === 'chosen'
@@ -227,6 +228,7 @@ export function BrowserDataImportCategoryList({
               <Collapse open={checked}>
                 <ul
                   className="pb-1 pl-7"
+                  aria-busy={preview.needsExtensionNames}
                   aria-label={t('browser.import.extensions.list', 'Extensions to install')}
                 >
                   {choices.map((item) => (

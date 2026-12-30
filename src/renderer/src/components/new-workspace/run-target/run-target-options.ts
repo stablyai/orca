@@ -1,11 +1,11 @@
-import type { OrcaHooks } from '../../../../../shared/workspace-setup/orca-yaml-hook-types'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { OrcaHooks } from '#shared/workspace-setup/orca-yaml-hook-types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { foldSearchText } from '#shared/locale-lowercase-index'
 import {
   includesComposedSearchText,
   toComposedSearchQuery,
   type ComposedSearchQuery
-} from '../../../../../shared/quick-open/quick-open-path-search'
+} from '#shared/quick-open/quick-open-path-search'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { boundHostList } from '@/components/host-picker/bounded-host-list'

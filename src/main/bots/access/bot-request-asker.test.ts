@@ -2,21 +2,21 @@ import { describe, expect, it } from 'vitest'
 import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
-} from '../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   actsForOwner,
   OWNER_ACTS_FOR,
   soleTeammateOfActsFor,
   type BotRequestAsker
-} from '../../../shared/bots/access/bot-acts-for'
+} from '#shared/bots/access/bot-acts-for'
 import { askedByLine } from './bot-owner-writes'
 import { journalSubmission } from '../chats/bot-journal-submission.test-fixture'
 import { requestAskedBy, requestAskersOf, withCarriedAskers } from './bot-request-askers-of'
 import { botRequestAskerLabel, botRequestView } from '../requests/bot-request-view'
-import { connectorAskerHeader } from '../../../shared/connector-asker-prompt'
-import { ConnectorAsker } from '../../../shared/connector-asker-contract'
-import { storedConnectorAsker } from '../../../shared/connector-message-asker'
-import { connectorAskerTagView } from '../../../shared/connectors/connector-message-asker-view'
+import { connectorAskerHeader } from '#shared/connector-asker-prompt'
+import { ConnectorAsker } from '#shared/connector-asker-contract'
+import { storedConnectorAsker } from '#shared/connector-message-asker'
+import { connectorAskerTagView } from '#shared/connectors/connector-message-asker-view'
 import {
   readBotActingTurn,
   turnActsForOwner,

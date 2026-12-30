@@ -1,10 +1,10 @@
-import type { Repo } from '../../../../../shared/repository/repo-types'
-import { isClipboardTextByteLengthOverLimit } from '../../../../../shared/clipboard/clipboard-text'
+import type { Repo } from '#shared/repository/repo-types'
+import { isClipboardTextByteLengthOverLimit } from '#shared/clipboard/clipboard-text'
 import {
   matchComposedSearchText,
   toComposedSearchQuery,
   type ComposedSearchQuery
-} from '../../../../../shared/quick-open/quick-open-path-search'
+} from '#shared/quick-open/quick-open-path-search'
 import { foldSearchText } from '#shared/locale-lowercase-index'
 
 // Path scores must exceed every display-name score; choose an offset above realistic display-name lengths.
