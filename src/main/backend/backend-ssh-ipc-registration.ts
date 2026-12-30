@@ -125,7 +125,7 @@ async function initializeBackendSsh(options: BackendSshOptions): Promise<void> {
       ipc: registrar,
       isHostWindowDocument: (event) => resolveBackendSenderWindow(event.sender) !== null
     },
-    () => runtime.getConnectorCloud()?.knownAccount() ?? null
+    () => runtime.parts.bots.getConnectorCloud()?.knownAccount() ?? null
   )
   await Promise.all([
     started,
