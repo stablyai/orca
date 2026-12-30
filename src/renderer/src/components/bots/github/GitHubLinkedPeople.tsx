@@ -10,7 +10,7 @@ export function GitHubLinkedPeople({ bot }: { bot: Bot }): React.JSX.Element {
   return (
     <BotWhoCanAskList
       bot={bot}
-      service={useGitHubWhoCanAsk(bot.hostId, true)}
+      service={useGitHubWhoCanAsk(bot, true)}
       compactCaption={t('bots.github.setup.whoCanAsk', 'Who can ask')}
     />
   )
