@@ -7,8 +7,8 @@ import {
   IMAGE_SIGNATURE_BYTES,
   detectImageFileSignature,
   type ImageFileSignature
-} from '../../../shared/file-content/image-file-signature'
-import { formatFileSize } from '../../../shared/text/format-bytes'
+} from '#shared/file-content/image-file-signature'
+import { formatFileSize } from '#shared/text/format-bytes'
 
 export const NOT_A_REGULAR_FILE_MESSAGE = 'Not a regular file'
 

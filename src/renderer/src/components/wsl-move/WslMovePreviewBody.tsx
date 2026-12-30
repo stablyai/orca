@@ -14,7 +14,7 @@ import type {
   WslMovePreview,
   WslMoveRefusal,
   WslMoveRowRef
-} from '../../../../shared/wsl-move/wsl-move-driver-types'
+} from '#shared/wsl-move/wsl-move-driver-types'
 import {
   wslMoveBrowserLoginsNotCarried,
   wslMoveChatsStayCopy,

@@ -2,14 +2,14 @@
 import { constants } from 'node:fs'
 import { lstat, open, readdir, realpath, stat } from 'node:fs/promises'
 import { join } from 'node:path'
-import { normalizeRuntimePathForComparison } from '../../shared/file-access/cross-platform-path'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
 import { antigravityUserHome } from '../antigravity/chat/antigravity-chat-user-skills'
 import { createdAtOrAfterSnapshot, isDirectChildInRoot } from './avatar-image-file-read'
 import {
   antigravityConversationIds,
   isAntigravityConversationId
 } from './avatar-image-agent-output'
-import { isFileMissing } from '../../shared/errors/errno-code'
+import { isFileMissing } from '#shared/errors/errno-code'
 
 const MAX_OWNED_CONVERSATION_IDS = 32
 

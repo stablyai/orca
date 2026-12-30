@@ -1,6 +1,6 @@
 import React from 'react'
 import { SidebarSectionContextMenu } from './SidebarSectionMenus'
-import type { SidebarSection } from '../../../../shared/sidebar-section-order'
+import type { SidebarSection } from '#shared/sidebar-section-order'
 import { useDraggable, useDroppable } from '@dnd-kit/core'
 import { useCombinedRefs } from '@dnd-kit/utilities'
 import { cn } from '@/lib/class-names'

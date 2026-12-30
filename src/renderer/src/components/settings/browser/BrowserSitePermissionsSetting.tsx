@@ -1,5 +1,6 @@
 // @protected-copy: saved site permission choices.
 import { useEffect, useState } from 'react'
+import { toast } from 'sonner'
 import type { BrowserSessionProfile } from '#shared/browser/workspaces/browser-workspace-types'
 import {
   BROWSER_SITE_PERMISSIONS,
@@ -151,15 +152,30 @@ export function BrowserSitePermissionsSetting(): React.JSX.Element {
         permission,
         decision: isBrowserSitePermissionDecision(value) ? value : null
       })
-      .then((nextEntries) =>
+      .then(({ entries: nextEntries, saved }) => {
         // Late writes must not replace the newly selected profile’s rows.
         setLoaded((current) =>
           current?.profileId === writtenProfileId
             ? { profileId: writtenProfileId, entries: nextEntries }
             : current
         )
-      )
-      .catch(() => {})
+        if (!saved) {
+          toast.error(
+            t(
+              'settings.browser.sitePermissions.unsaved',
+              "This change applies now but couldn't be saved. It may be lost when you quit Orca."
+            )
+          )
+        }
+      })
+      .catch(() => {
+        toast.error(
+          t(
+            'settings.browser.sitePermissions.changeFailed',
+            "Couldn't change this permission. Try again."
+          )
+        )
+      })
   }
 
   return (

@@ -2,10 +2,10 @@ import type { threadMessageIdentity } from '#shared/notifications/thread-snooze'
 import type {
   ParsedAgentStatusPayload,
   TurnEndDisposition
-} from '../../../../../shared/agent-status/contracts/agent-status-types'
-import type { ProgramStatusFacet } from '../../../../../shared/program-status/facet'
-import type { RecognizedAgentProcess } from '../../../../../shared/agent-status/process/agent-process-recognition'
-import type { TerminalProcessInspection as RuntimeTerminalProcessInspection } from '../../../../../shared/terminal/pty/lifecycle/terminal-process-inspection'
+} from '#shared/agent-status/contracts/agent-status-types'
+import type { ProgramStatusFacet } from '#shared/program-status/facet'
+import type { RecognizedAgentProcess } from '#shared/agent-status/process/agent-process-recognition'
+import type { TerminalProcessInspection as RuntimeTerminalProcessInspection } from '#shared/terminal/pty/lifecycle/terminal-process-inspection'
 
 export type AgentCompletionStatusSnapshot = ParsedAgentStatusPayload & {
   programStatus?: ProgramStatusFacet | null

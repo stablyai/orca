@@ -4,22 +4,22 @@ import { isAbsolute, resolve } from 'node:path'
 import {
   InFlightPromiseDedupe,
   stableInFlightKey
-} from '../../../shared/concurrency/in-flight-promise-dedupe'
-import { DEFAULT_REPO_BADGE_COLOR } from '../../../shared/repository/appearance/repo-badge-color'
-import { getNextProjectGroupOrder } from '../../../shared/project/groups/project-groups'
-import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
+} from '#shared/concurrency/in-flight-promise-dedupe'
+import { DEFAULT_REPO_BADGE_COLOR } from '#shared/repository/appearance/repo-badge-color'
+import { getNextProjectGroupOrder } from '#shared/project/groups/project-groups'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
 import type {
   NestedRepoScanResult,
   ProjectGroupImportMode,
   ProjectGroupImportResult
-} from '../../../shared/project/groups/project-group-types'
-import type { Repo } from '../../../shared/repository/repo-types'
+} from '#shared/project/groups/project-group-types'
+import type { Repo } from '#shared/repository/repo-types'
 import {
   getRepoDialableSshTargetId,
   getRepoExecutionHostId,
   getRepoRoutingConnectionId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { awaitWindowsHostGitEnvironmentReady } from '../../git/command-runner/host-routing/windows-host-git-environment'
 import {
   NESTED_IMPORT_HOLD_MS,
