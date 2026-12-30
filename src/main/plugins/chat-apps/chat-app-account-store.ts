@@ -2,6 +2,7 @@ import { join } from 'node:path'
 import { z } from 'zod'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { connectorStateFolder } from '../../bots/core/profile-state-root'
+import { writeSealedConnectorCredentials } from '../../connector-cloud/local-connector-host-lifecycle'
 import { CredentialRecordFile } from '../../credentials/credential-record-file'
 
 const chatAppAccountSchema = lazyZodSchema(() =>
@@ -17,6 +18,8 @@ const chatAppAccountSchema = lazyZodSchema(() =>
     /** Who the account is in the chat app, from its first connection on. */
     me: z.object({ id: z.string().min(1), name: z.string().optional() }).optional(),
     server: z.string().optional(),
+    /** Whoever sent the pair code; until then the account answers nobody. */
+    owner: z.object({ id: z.string().min(1), name: z.string().optional() }).optional(),
     /** What the app is called, also for when the plugin does not run. */
     appName: z.string().optional(),
     /** Orca stays out until the owner acts, also after a restart. */
@@ -38,6 +41,10 @@ export type ChatAppHalt = NonNullable<ChatAppAccount['halted']>
 export function chatAppAccountsPath(userDataPath?: string): string {
   return join(connectorStateFolder('chat-apps', userDataPath), 'accounts.enc')
 }
+
+/** Sealed logins that nobody can open any more make room for a new one. */
+export const dropUnreadableChatAppAccounts = (path: string): Promise<void> =>
+  writeSealedConnectorCredentials('chat app', path, JSON.stringify({ version: 1, accounts: {} }))
 
 type Rows = Readonly<Record<string, ChatAppAccount>>
 
