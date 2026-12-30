@@ -28,6 +28,11 @@ export type HiddenOutputRestoreChunk = {
     chunk: PendingHiddenOutputRestoreChunk,
     snapshotSeq: number | null | undefined
   ) => void
+  /** The same for output that just arrived: what is in it comes after what is in the output that waits. */
+  answerArrivedCoveredQueries: (
+    chunk: PendingHiddenOutputRestoreChunk,
+    snapshotSeq: number | undefined
+  ) => void
   queueLiveChunkDuringRestore: (data: string, meta?: PtyDataMeta) => void
   getChunkDataAfterSnapshot: (
     chunk: PendingHiddenOutputRestoreChunk,
@@ -187,6 +192,28 @@ export function bindHiddenOutputRestoreChunk(session: HiddenOutputRestoreChunkSe
     }
   }
 
+  session.answerArrivedCoveredQueries = function (chunk, snapshotSeq) {
+    if (snapshotSeq === undefined) {
+      return
+    }
+    if (session.hiddenRestoreQueue.chunks.length === 0) {
+      session.answerSnapshotCoveredQueries(chunk, snapshotSeq)
+      return
+    }
+    pushToRestoreQueue({
+      ...chunk,
+      coveredThroughSeq: snapshotSeq,
+      imagesBefore: session.replayPayloadGeneration,
+      isShownPart: true
+    })
+  }
+
+  function pushToRestoreQueue(pending: PendingHiddenOutputRestoreChunk): void {
+    for (const chunk of session.hiddenRestoreQueue.push(pending)) {
+      session.salvageRendererQueriesFromDiscardedRestoreData(chunk.data)
+    }
+  }
+
   session.queueLiveChunkDuringRestore = function (data: string, meta?: PtyDataMeta): void {
     // A part of a status report draws nothing, but what an image shows is read through without gaps.
     if (!data && !meta?.unstrippedData) {
@@ -216,9 +243,7 @@ export function bindHiddenOutputRestoreChunk(session: HiddenOutputRestoreChunkSe
     if (meta?.unstrippedData) {
       pending.unstrippedData = meta.unstrippedData
     }
-    for (const chunk of session.hiddenRestoreQueue.push(pending)) {
-      session.salvageRendererQueriesFromDiscardedRestoreData(chunk.data)
-    }
+    pushToRestoreQueue(pending)
     session.armHiddenOutputRestoreForegroundDeadline()
   }
 
@@ -226,6 +251,9 @@ export function bindHiddenOutputRestoreChunk(session: HiddenOutputRestoreChunkSe
     chunk: PendingHiddenOutputRestoreChunk,
     snapshotSeq: number | undefined
   ): string | null {
+    if (chunk.isShownPart) {
+      return ''
+    }
     const coveredSeq = Math.max(snapshotSeq ?? 0, chunk.coveredThroughSeq ?? 0)
     if (coveredSeq === 0 || typeof chunk.seq !== 'number' || !chunk.data) {
       return chunk.data
@@ -282,7 +310,7 @@ export function bindHiddenOutputRestoreChunk(session: HiddenOutputRestoreChunkSe
       data,
       meta,
       (snapshotSeq) =>
-        session.answerSnapshotCoveredQueries(
+        session.answerArrivedCoveredQueries(
           {
             data,
             seq: meta?.seq,

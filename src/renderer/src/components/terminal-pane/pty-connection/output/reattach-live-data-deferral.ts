@@ -19,7 +19,7 @@ type ReattachLiveDataDeferralSession = PaneSessionBase &
     | 'transportStreamGeneration'
     | 'dataCallback'
     | 'handledExitPtyId'
-    | 'answerSnapshotCoveredQueries'
+    | 'answerArrivedCoveredQueries'
     | 'getLastCopyAfterSnapshot'
     | 'writePtyOutputToXterm'
     | 'hiddenRestore'
@@ -171,7 +171,7 @@ export class ReattachLiveDataDeferral {
       meta?.coveredThroughSeq ??
       session.restoredSnapshot.takePushedImageEndInside(ptyId, data, meta)
     const held = { data, ...meta, coveredThroughSeq }
-    session.answerSnapshotCoveredQueries(held, coveredThroughSeq)
+    session.answerArrivedCoveredQueries(held, coveredThroughSeq)
     const { data: uncovered, delivered } = session.getLastCopyAfterSnapshot(held, undefined)
     if (!uncovered) {
       return

@@ -99,7 +99,7 @@ function cutToOutputAfterNewerImage(
       return null
     }
   }
-  session.answerSnapshotCoveredQueries(held, coveredThroughSeq)
+  session.answerArrivedCoveredQueries(held, coveredThroughSeq)
   session.restoredSnapshot.advanceTo(coveredThroughSeq)
   // The rest continues the image exactly, so it is a whole delivery and not a cut one.
   return {

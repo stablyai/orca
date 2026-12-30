@@ -51,8 +51,8 @@ export class HiddenOutputRestoreQueue {
       count += 1
     }
     const dropped = this.queued.splice(0, count)
-    for (const { seq, imagesBefore, coveredThroughSeq } of dropped) {
-      if (seq !== undefined && seq <= (coveredThroughSeq ?? 0)) {
+    for (const { seq, imagesBefore, coveredThroughSeq, isShownPart } of dropped) {
+      if (isShownPart || (seq !== undefined && seq <= (coveredThroughSeq ?? 0))) {
         continue
       }
       this.noteLostOutput(seq, imagesBefore)
