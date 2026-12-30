@@ -33,6 +33,8 @@ const WAIT_WORDS = {
   tooLong: `Keep the wait to one line (up to ${BOT_ITEM_LIMITS.wait} characters); put details in --comment.`
 }
 
+const CORRECTION_LOOKBACK = 20
+
 export class BotItemsEdits {
   constructor(
     private readonly db: SyncDatabase,
@@ -238,15 +240,22 @@ export class BotItemsEdits {
     if (item.questionEvent !== null) {
       return false
     }
-    // Ending a snooze writes its own event between the two.
-    const [before, last] = this.tables
-      .eventsBefore(item.uid, 0, 3)
+    const recent = this.tables
+      .eventsBefore(item.uid, 0, CORRECTION_LOOKBACK)
       .filter((event) => event.kind !== 'unsnoozed')
-      .slice(-2)
-    // The question can be a comment sent just before, or the note kept on an edit made with the status.
+    const last = recent.at(-1)
+    const earlier = recent.slice(0, -1)
+    const since = earlier.findLastIndex(({ kind }) => kind === 'status' || kind === 'made')
+    // Anything the bot wrote since the status before may be the question; too far back to see counts too.
     const mayAsk =
-      (before?.kind === 'commented' && before.actor.kind === 'bot') ||
-      (before?.kind === 'edited' && before.data.note !== undefined)
+      since === -1 ||
+      earlier
+        .slice(since + 1)
+        .some(
+          ({ kind, actor: by, data }) =>
+            (kind === 'commented' && by.kind === 'bot') ||
+            (kind === 'edited' && data.note !== undefined)
+        )
     return (
       !mayAsk &&
       last?.kind === 'status' &&

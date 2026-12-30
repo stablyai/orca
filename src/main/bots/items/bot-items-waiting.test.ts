@@ -124,6 +124,21 @@ describe('Waiting items', () => {
     expect(store.comment(uid, 'Still waiting.', BOT).advice).toBeUndefined()
   })
 
+  it('lets a bot take back an empty Needs you, but never one that may hold a question', () => {
+    const store = open()
+    const empty = addWorking(store)
+    store.set(empty, { status: 'needs_you' }, BOT)
+    store.set(empty, { status: 'waiting', note: 'CI' }, BOT)
+    expect(store.get(empty)!.status).toBe('waiting')
+
+    const asked = addWorking(store)
+    store.comment(asked, 'May I deploy?', BOT)
+    store.link(asked, [{ kind: 'pr', ref: 'acme/app#1' }], BOT)
+    store.set(asked, { status: 'needs_you' }, BOT)
+    expect(() => store.set(asked, { status: 'waiting', note: 'CI' }, BOT)).toThrow()
+    expect(store.get(asked)!.status).toBe('needs_you')
+  })
+
   it('quotes only what the assistant wrote, cut short', () => {
     const store = open()
     const uid = addWorking(store)
