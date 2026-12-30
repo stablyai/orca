@@ -42,7 +42,7 @@ export function pathMutationHoldKeys(
 }
 
 // Explain prolonged autosave holds without releasing a potentially slow SSH discard.
-export const AUTOSAVE_HOLD_BACKSTOP_MS = 120_000
+const AUTOSAVE_HOLD_BACKSTOP_MS = 120_000
 
 // Shared by the window: text typed in a combined diff is in no open file, but pauses for the same holds.
 const counts = new Map<string, number>()

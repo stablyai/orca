@@ -6,7 +6,7 @@ import { startRuntimeCapabilityProbe } from '../../transport/connection/runtime-
 import { useAllHostClients } from '../../transport/connection/use-all-host-clients'
 import { NOTIFICATIONS_REMOTE_PUSH_RUNTIME_CAPABILITY as NOTIFICATIONS_REMOTE_PUSH_CAPABILITY } from '../../../../src/shared/remote-runtime/protocol/mobile-runtime-capabilities'
 
-export type RemotePushHostSupport = {
+type RemotePushHostSupport = {
   supported: boolean
   // False while a connected host’s capability remains unanswered.
   resolved: boolean

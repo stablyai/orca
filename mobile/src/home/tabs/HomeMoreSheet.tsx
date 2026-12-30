@@ -76,8 +76,13 @@ export function HomeMoreSheet({
 }) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  // Keep badge updates and late availability replies from rebuilding gestures mid-drag.
-  const [frozen, setFrozen] = useState<Pick<SheetProps, 'badges' | 'showArtifacts'> | null>(null)
+  // Keep badge updates from rebuilding gestures mid-drag.
+  const [frozenBadges, setFrozenBadges] = useState<HomeTabBadges | null>(null)
+  // Settled as the sheet starts to rise: a later answer would move the rows, so it waits for the next time.
+  const [listsArtifacts, setListsArtifacts] = useState<boolean | null>(null)
+  if (visible && listsArtifacts === null) {
+    setListsArtifacts(showArtifacts)
+  }
   const previewRef = useRef<PreviewHandle>(null)
   const previewBelow = useCallback((next: readonly HomeDestinationId[] | null) => {
     previewRef.current?.show(next)
@@ -87,7 +92,8 @@ export function HomeMoreSheet({
       visible={visible}
       onClose={onClose}
       onAfterClose={() => {
-        setFrozen(null)
+        setFrozenBadges(null)
+        setListsArtifacts(null)
         onAfterClose()
       }}
       contentScrollable={false}
@@ -123,9 +129,9 @@ export function HomeMoreSheet({
         <DestinationList
           order={order}
           active={active}
-          badges={frozen?.badges ?? badges}
-          showArtifacts={frozen?.showArtifacts ?? showArtifacts}
-          onFreeze={setFrozen}
+          badges={frozenBadges ?? badges}
+          showArtifacts={listsArtifacts ?? showArtifacts}
+          onFreeze={setFrozenBadges}
           onOpen={onOpen}
           onPreview={onRailPreview ?? previewBelow}
         />
@@ -144,7 +150,7 @@ const DestinationList = memo(function DestinationList({
   onPreview,
   onFreeze
 }: Pick<SheetProps, 'order' | 'active' | 'badges' | 'showArtifacts' | 'onOpen'> & {
-  onFreeze: (snapshot: Pick<SheetProps, 'badges' | 'showArtifacts'> | null) => void
+  onFreeze: (badges: HomeTabBadges | null) => void
   onPreview: (order: readonly HomeDestinationId[] | null) => void
 }) {
   const styles = useThemedStyles(stylesSheet)
@@ -168,13 +174,13 @@ const DestinationList = memo(function DestinationList({
   }
   const onDragActiveChange = useCallback(
     (dragging: boolean) => {
-      onFreeze(dragging ? { badges, showArtifacts } : null)
+      onFreeze(dragging ? badges : null)
       setDragReorderScrollEnabled(scrollRef, !dragging)
       if (!dragging) {
         onPreview(null)
       }
     },
-    [scrollRef, onPreview, onFreeze, badges, showArtifacts]
+    [scrollRef, onPreview, onFreeze, badges]
   )
   const row = (id: HomeBarItemId, locked = false) => {
     const Icon = HOME_TAB_ICONS[id]

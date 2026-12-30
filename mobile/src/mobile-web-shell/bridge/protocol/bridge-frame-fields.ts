@@ -1,3 +1,4 @@
+import { BRIDGE_THREAD_PUT_ASIDE_GRANT } from '../page-lifecycle/bridge-thread-put-aside'
 import * as z from 'zod'
 import { BRIDGE_APP_PAGE_GRANT, BRIDGE_APP_VERB } from '../app-page/bridge-app-page-names'
 import { BRIDGE_ALERT_VERB } from '../native-capabilities/bridge-alert-verb'
@@ -23,6 +24,9 @@ export const BRIDGE_FOREGROUND_NUDGE_REASONS = ['focus', 'app-resume', 'network-
 
 // Negotiate fault before posting it; older shells reject unknown notify names as whole frames.
 export const BRIDGE_FAULT_GRANT = 'fault'
+
+// This shell only logs a fault marked `contained`; an older one would reload a page that still runs.
+export const BRIDGE_CONTAINED_FAULT_GRANT = 'containedFault'
 
 // The page owns one replaced history entry, so Back must pop native history. Reuse navigate rather than adding a grant absent from released routes.
 export const BRIDGE_NAVIGATE_BACK_NOTIFY = 'navigate-back'
@@ -70,6 +74,7 @@ export const BRIDGE_BACK_OR_HOME_GRANT = 'backOrHome'
 // Granted to every page this shell opens, whatever its route declares.
 export const BRIDGE_SHELL_GRANTS: readonly string[] = [
   BRIDGE_FAULT_GRANT,
+  BRIDGE_CONTAINED_FAULT_GRANT,
   BRIDGE_RPC_ENVELOPE_GRANT,
   BRIDGE_HOST_CATALOGS_GRANT,
   BRIDGE_SESSION_PANE_RETURN_GRANT,
@@ -80,7 +85,8 @@ export const BRIDGE_SHELL_GRANTS: readonly string[] = [
   BRIDGE_WORKSPACE_PEER_ROUTES_GRANT,
   BRIDGE_ALERT_VERB,
   BRIDGE_NATIVE_LAUNCHER_GRANT,
-  BRIDGE_BACK_OR_HOME_GRANT
+  BRIDGE_BACK_OR_HOME_GRANT,
+  BRIDGE_THREAD_PUT_ASIDE_GRANT
 ]
 
 // The dismiss zone is granted only by a shell that consumes it (iOS); the app's own verb only to an app page.

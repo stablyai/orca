@@ -20,7 +20,7 @@ type PtyOutputTitleObserverOptions = Pick<
   initialAgentTitle?: string
 }
 
-export type PtyOutputTitleObserver = {
+type PtyOutputTitleObserver = {
   getLastEmittedTitle: () => string | null
   countWorkingTitles: (titles: string[]) => number
   processObservedTitles: (

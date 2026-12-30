@@ -1,15 +1,15 @@
 import { StringDecoder } from 'node:string_decoder'
 import { errnoCodeOrUnknown } from '#shared/errors/errno-code'
-import { generationArgumentText } from '../../../shared/source-control/ai/generation/generation-argument'
-import { textGenerationFailure } from '../../../shared/text-generation/text-generation-failure-copy'
+import { generationArgumentText } from '#shared/source-control/ai/generation/generation-argument'
+import { textGenerationFailure } from '#shared/text-generation/text-generation-failure-copy'
 import { killSourceControlAgentProcess } from './source-control-agent-termination'
-import { wslDistroForCommand } from '../../../shared/file-access/wsl-paths'
+import { wslDistroForCommand } from '#shared/file-access/wsl-paths'
 import { prepareWslPrompt, stageLocalPromptFiles } from '../prompts/source-control-prompt-files'
 import { producePromptRecords } from '../prompts/source-control-prompt-producer'
 import { argumentBudgetFailure } from './source-control-command-line-budget'
-import { removeTree } from '../../../shared/file-write/windows-transient-lock-removal'
+import { removeTree } from '#shared/file-write/windows-transient-lock-removal'
 import { WindowsCmdLineBreakError } from '@orca/process-host/windows-command-line'
-import { WindowsCommandLineBudgetError } from '../../../shared/shell/launch/windows-command-line-budget'
+import { WindowsCommandLineBudgetError } from '#shared/shell/launch/windows-command-line-budget'
 import {
   agentHostFailure,
   finalizeFromAgentOutput,

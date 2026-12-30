@@ -5,7 +5,7 @@ import type { RpcResponse } from '../../../transport/rpc/rpc-wire-types'
 import type { GitHubPrMutationStatus } from './github-pr-mutation-reply-schema'
 
 export type GitHubPrMutationOutcome =
-  | { ok: true; commentId?: number }
+  | { ok: true; commentId?: number; queued?: boolean }
   | { ok: false; error: string; bodyNotSent?: boolean }
 
 function requestFailedFallback(method: string): string {
@@ -61,7 +61,7 @@ export async function settleGithubPrMutation(
     return { ok: true }
   }
   if (status.ok === true) {
-    return { ok: true, commentId: status.commentId }
+    return { ok: true, commentId: status.commentId, queued: status.queued }
   }
   return { ok: false, error: extractMutationError(status.error, method) }
 }

@@ -1,5 +1,5 @@
 import { AtSign, Users } from 'lucide-react-native'
-import { botFailureMessage } from './core/bot-failure-message'
+import { botErrorText } from './core/bot-failure-message'
 import { MobileBotAvatar } from './avatars/MobileBotAvatar'
 import { mobileBotAvatarSource } from './host-bot-row-facts'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
@@ -45,7 +45,7 @@ export function MobileBotGroupRepliesSheet({
       apply({ kind: 'group', group: botGroupRoom(result.group, threadId) })
       onClose()
     } catch (error) {
-      onError(botFailureMessage(error) ?? String(error))
+      onError(botErrorText(error))
     }
   }
   return (

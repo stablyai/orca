@@ -20,7 +20,7 @@ type SmartWorkspaceUrlSourceMode =
   | 'jira'
   | 'text'
 
-export type SmartWorkspaceUrlSourceRow =
+type SmartWorkspaceUrlSourceRow =
   | { kind: 'use-name'; value: 'use-name'; name: string }
   | { kind: 'github'; value: string; item: GitHubWorkItem }
   | { kind: 'gitlab'; value: string; item: GitLabWorkItem }

@@ -159,6 +159,25 @@ export const load: LoadBookkeeping = {
   deletionsBeforeLoad: []
 }
 
+let draftInventoryVersion = 0
+const draftInventoryListeners = new Set<() => void>()
+
+export function subscribeToNativeChatComposerDraftInventory(listener: () => void): () => void {
+  draftInventoryListeners.add(listener)
+  return () => {
+    draftInventoryListeners.delete(listener)
+  }
+}
+
+export function getNativeChatComposerDraftInventoryVersion(): number {
+  return draftInventoryVersion
+}
+
+export function notifyNativeChatComposerDraftInventory(): void {
+  draftInventoryVersion += 1
+  draftInventoryListeners.forEach((listener) => listener())
+}
+
 let lastSavedAt = 0
 
 /** Monotonic within a run, so drafts changed in the same millisecond still age in order. */

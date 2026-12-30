@@ -34,17 +34,14 @@ const draftLines = botItemQuestionLineRecords<BotItemLineDraft>({
 const NOT_COMPOSING = (): boolean => false
 
 /** An ask's drafts, per question line, from what the draft store keeps: no words where none. */
-export function readBotItemLineDrafts(
-  shape: BotItemQuestionShape,
-  stored: string
-): BotItemLineDraft[] {
+function readBotItemLineDrafts(shape: BotItemQuestionShape, stored: string): BotItemLineDraft[] {
   return draftLines
     .read(shape, stored)
     .map((line) => ({ words: line?.words ?? '', checked: line?.checked }))
 }
 
 /** What the draft store keeps for an ask's drafts: empty when no line has words or checks. */
-export function writeBotItemLineDrafts(
+function writeBotItemLineDrafts(
   shape: BotItemQuestionShape,
   lines: readonly BotItemLineDraft[]
 ): string {
