@@ -76,6 +76,11 @@ describe('parseArgs', () => {
     expect(resolveHelpPath(parse(['sheets', 'create', '--h']))).toEqual(['sheets', 'create'])
     expect(parse(['sheets', 'create', '--', '-h']).flags.get('title')).toBe('-h')
     expect(parse(['sheets', 'create', '--title=-h']).flags.get('title')).toBe('-h')
+    // Why: `-h` after a value flag was taken as the title, so the command ran instead of showing help.
+    expect(resolveHelpPath(parse(['sheets', 'create', '--title', '-h']))).toEqual([
+      'sheets',
+      'create'
+    ])
   })
 
   it.each([
