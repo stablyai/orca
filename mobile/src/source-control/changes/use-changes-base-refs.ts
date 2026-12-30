@@ -111,7 +111,8 @@ export function useChangesBaseRefs({
     target.worktree,
     status?.branch,
     review?.state,
-    review?.baseRefName
+    review?.baseRefName,
+    review?.baseRemote
   ].join('\0')
   const effectiveBaseRef = useLastShownData(refs.effectiveBaseRef, scope)
   const reviewMovesBase = useLastShownData(refs.reviewMovesBase, scope)

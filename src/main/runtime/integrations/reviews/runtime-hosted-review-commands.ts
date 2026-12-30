@@ -55,6 +55,7 @@ import {
   getHostedReviewCreationOptions,
   type HostedReviewCheckouts
 } from '../../workspaces/source-control/hosted-review-checkouts'
+import { readPRBaseRemote } from '../../../github/repositories/pr-base-remote'
 import { readGitHubRepoPathUnlessWslStopped } from '../../../github/repositories/github-repo-routing'
 
 type HostedReviewTargetArgs = { repoSelector: string; worktreeSelector?: string }
@@ -122,12 +123,22 @@ export class RuntimeHostedReviewCommands {
   }): Promise<PRSnapshotReply> {
     const deadline = Date.now() + HOSTED_PR_COMPLETION_WAIT_MS
     const repo = await this.deps.resolveRepo(repoSelector)
-    const recordOutcome = (outcome: PRSnapshotReply): PRSnapshotReply => {
+    const answer = async (outcome: PRSnapshotReply): Promise<PRSnapshotReply> => {
       if ('kind' in outcome && outcome.kind === 'found') {
         this.deps.recordCreated(repo.id, outcome.pr.number, outcome.pr.url)
       }
       this.deps.recordPROutcome?.(repo, branch, outcome, { linkedPRNumber, currentHeadOid })
-      return outcome
+      if (!('kind' in outcome) || outcome.kind !== 'found' || !outcome.pr.prRepo) {
+        return outcome
+      }
+      // Added to this answer only, so no stored PR keeps a remote that has since moved.
+      const baseRemote = await readPRBaseRemote(
+        repo.path,
+        outcome.pr.prRepo,
+        connectionId,
+        lookupOptions.localGitExecOptions
+      )
+      return baseRemote ? { ...outcome, pr: { ...outcome.pr, baseRemote } } : outcome
     }
     const lookupOptions: GitHubPRBranchLookupOptions = {
       ...this.deps.getExecutionOptions(
@@ -162,7 +173,7 @@ export class RuntimeHostedReviewCommands {
         lookupOptions
       )
       if (recent) {
-        return recordOutcome(recent)
+        return answer(recent)
       }
     }
     const candidate = {
@@ -198,7 +209,7 @@ export class RuntimeHostedReviewCommands {
       },
       wakeWslDistro ? { wake: true } : {}
     )
-    return recordOutcome(outcome)
+    return answer(outcome)
   }
 
   async detectHostedReviewProvider(repoSelector: string): Promise<HostedReviewProvider> {

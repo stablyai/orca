@@ -14,9 +14,15 @@ const CACHE_ONLY = { enabled: false }
 const REVIEW_BASE_CACHE_ONLY = { ...CACHE_ONLY, select: selectReviewBase }
 
 function selectReviewBase(review: PrBranchReview): SourceControlReviewBase | null {
-  return review.kind === 'found'
-    ? { state: review.pr.state, baseRefName: review.pr.baseRefName }
-    : null
+  if (review.kind !== 'found') {
+    return null
+  }
+  const { state, baseRefName, baseRemote } = review.pr
+  if (review.provider === 'gitlab') {
+    return { state, baseRefName }
+  }
+  // An older host does not name the remote, so its PRs keep the saved or default base.
+  return { state, ...(baseRemote ? { baseRefName, baseRemote } : {}) }
 }
 
 /** The base of the branch's PR or MR as the PR panel last read it; sends no request of its own. */
@@ -52,5 +58,9 @@ export function useShownReviewBase(
   )
   const state = shown?.state
   const baseRefName = shown?.baseRefName
-  return useMemo(() => (state ? { state, baseRefName } : null), [state, baseRefName])
+  const baseRemote = shown?.baseRemote
+  return useMemo(
+    () => (state ? { state, baseRefName, baseRemote } : null),
+    [state, baseRefName, baseRemote]
+  )
 }

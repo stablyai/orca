@@ -101,14 +101,23 @@ export function resolveMobileBaseRefs(
   defaultBaseRef: string | null
 ): MobileBranchCompareBases & { effectiveBaseRef: string | null; reviewMovesBase: boolean } {
   const { worktreeBaseRef, repoBaseRef } = saved
-  const resolved = resolveSourceControlBaseRefs({
-    worktreeBaseRef,
-    repoBaseRef,
-    defaultBaseRef,
-    review: compare?.review,
-    compareAgainstUpstream: compare?.compareAgainstUpstream === true,
-    upstreamName: compare?.upstreamName
-  })
+  const resolveWith = (review: SourceControlReviewBase | null | undefined) =>
+    resolveSourceControlBaseRefs({
+      worktreeBaseRef,
+      repoBaseRef,
+      defaultBaseRef,
+      review,
+      compareAgainstUpstream: compare?.compareAgainstUpstream === true,
+      upstreamName: compare?.upstreamName
+    })
+  const followed = resolveWith(compare?.review)
+  const baseRemote = compare?.review?.baseRemote
+  // The resolver borrows the saved or default base's remote; on another one the name is another repository's branch.
+  const onOtherRemote =
+    baseRemote !== undefined &&
+    followed.reviewSetsBaseRef &&
+    !followed.effectiveBaseRef?.replace(/^refs\/remotes\//, '').startsWith(`${baseRemote}/`)
+  const resolved = onOtherRemote ? resolveWith(null) : followed
   // A pinned commit stands in for a review base no known remote can name.
   const compareBaseRef = resolved.compareBaseRef ?? worktreeBaseRef
   const effectiveBaseRef = resolved.effectiveBaseRef ?? worktreeBaseRef
