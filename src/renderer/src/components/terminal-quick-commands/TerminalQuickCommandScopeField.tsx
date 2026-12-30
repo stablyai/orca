@@ -34,7 +34,7 @@ function getRepoLabel(repo: Pick<Repo, 'displayName' | 'path'>): string {
   return repo.displayName || repo.path
 }
 
-export function getQuickCommandProjectScopeRepoId(
+function getQuickCommandProjectScopeRepoId(
   repos: readonly Pick<Repo, 'id'>[],
   lastRepoScopeId: string | null
 ): string | null {

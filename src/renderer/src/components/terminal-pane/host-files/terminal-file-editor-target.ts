@@ -12,7 +12,7 @@ import { isFloatingWorkspaceId } from '#shared/workspace/identity/floating-works
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import type { TerminalFileContext } from './terminal-file-path-mapping'
 
-export type LinkedFileEditorTarget = {
+type LinkedFileEditorTarget = {
   worktreeId: string
   executionHostId: ExecutionHostId
   relativePath: string

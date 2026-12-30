@@ -11,6 +11,7 @@ import { useHostSidebarReveal } from '../layout/host-sidebar-reveal'
 import { useTopChromeSpace } from '../layout/use-top-chrome-space'
 import { useRouteHandoff } from '../navigation/route-handoff'
 import { firstParam } from '../navigation/route-param-reader'
+import { RouteBesideHostListContext } from '../navigation/route-shown'
 import { useThemedStyles } from '../theme/themed-styles'
 import { useHostClient } from '../transport/connection/host-client-hooks'
 import { MobileSessionTitleBlock, sessionTitleTabMark } from './MobileSessionTitleBlock'
@@ -40,6 +41,7 @@ export function MobileSessionOpening({
   const t = useMobileTranslation()
   const router = useRouteHandoff()
   const revealSidebar = useHostSidebarReveal()
+  const besideHostList = useContext(RouteBesideHostListContext)
   const topChrome = useTopChromeSpace()
   const params = useLocalSearchParams<Record<string, string | string[]>>()
   const hostId = firstParam(params.hostId)
@@ -69,11 +71,13 @@ export function MobileSessionOpening({
                     onPress={revealSidebar}
                   />
                 ) : null}
-                <NavBarButton
-                  accessibilityLabel={t('common.back', 'Back')}
-                  icon={ChevronLeft}
-                  onPress={leaveSession}
-                />
+                {besideHostList ? null : (
+                  <NavBarButton
+                    accessibilityLabel={t('common.back', 'Back')}
+                    icon={ChevronLeft}
+                    onPress={leaveSession}
+                  />
+                )}
               </>
             }
             center={

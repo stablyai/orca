@@ -18,7 +18,7 @@ import { usageFill } from './usage-health-tone'
 import { FullSpentBarContext } from './usage-meter'
 import { UsageReadingTooltip } from './UsageReadingTooltip'
 
-export function getExtraUsageLabel(
+function getExtraUsageLabel(
   provider: ProviderRateLimits['provider'],
   t: Translate = translate
 ): string {
@@ -34,10 +34,7 @@ export function getExtraUsageLabel(
   return t('auto.components.status.bar.tooltip.c03c61f53f', 'Balance')
 }
 
-export function renderUncappedBalanceLine(
-  balance: ExtraUsageBalance,
-  t: Translate = translate
-): string {
+function renderUncappedBalanceLine(balance: ExtraUsageBalance, t: Translate = translate): string {
   if (balance.unit === 'credits') {
     if (balance.unlimited) {
       return t('auto.components.status.bar.tooltip.56c0d70577', 'Unlimited')

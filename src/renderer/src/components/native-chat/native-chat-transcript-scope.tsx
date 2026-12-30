@@ -15,7 +15,7 @@ import { NativeChatFileLinkExistenceContext } from './links/actions/native-chat-
 import type { NativeChatFileLinkExistence } from '#shared/native-chat/file-access/native-chat-file-link-existence'
 import { useNativeChatTabFileLinkExistence } from './links/actions/use-native-chat-file-link-existence'
 
-export type NativeChatTranscriptScopeValue = {
+type NativeChatTranscriptScopeValue = {
   visualOwner: NativeChatVisualOwner | null
   image: NativeChatMarkdownImageOwner
   existence: NativeChatFileLinkExistence | null
