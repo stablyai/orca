@@ -69,7 +69,7 @@ export function assertWorkspaceCleanupAgentStopApproved(
   }
 }
 
-export type WorkspaceCleanupAgentEvidence = {
+type WorkspaceCleanupAgentEvidence = {
   status?: 'live' | 'unknown'
   unresolvedDispatch?: true
   finishedAgentCount: number | null

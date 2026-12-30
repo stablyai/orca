@@ -74,6 +74,7 @@ function projectMobileNativeChatTransientData(
       old.text === item.text &&
       old.sentAt === item.sentAt &&
       old.pendingSend === item.pendingSend &&
+      old.resend === item.resend &&
       sameUrls(old.images, item.images)
         ? held
         : {
