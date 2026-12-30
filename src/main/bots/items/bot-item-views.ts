@@ -4,9 +4,9 @@ import { botItemDescriptionSnippet } from '../../../shared/bots/items/bot-item-d
 import {
   botItemEventId,
   type BotItem,
+  type BotItemCommentMail,
   type BotItemEvent
 } from '../../../shared/bots/items/bot-items'
-import type { BotItemCommentMail } from '#shared/bots/items/bot-item-comment-wait'
 import { botItemQuestionView } from '../../../shared/bots/items/bot-item-question-view'
 import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import type { OrchestrationReaderClient } from '../../runtime/orchestration/db/reader-worker/orchestration-reader-client'
