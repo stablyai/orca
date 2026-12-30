@@ -26,6 +26,8 @@ export function useAccountsScreenSignIn(input: {
   bottomInset: number
   /** The accounts on screen are current, so a row may act on them. */
   live: boolean
+  /** They are an earlier reading, so what would act on them is dimmed. */
+  earlier: boolean
   onSignedIn: () => void
 }): {
   /** The computer can add and sign accounts in from here. */
@@ -59,20 +61,26 @@ export function useAccountsScreenSignIn(input: {
     }
   })
   const colors = useMobileColors()
-  const canSignIn = supported && input.live
   return {
     supported,
     start: signIn.start,
     rowFor: (provider, account, activeAccountId, snapshot) =>
       signedOutRowProps(
         accountSignedOut(provider, account, activeAccountId, snapshot),
-        canSignIn,
+        supported,
+        input.live,
         colors,
         t
       ),
     addRow: (provider, accounts) =>
-      canSignIn ? (
-        <AddAccountRow key="add" provider={provider} accounts={accounts} start={signIn.start} />
+      supported ? (
+        <AddAccountRow
+          key="add"
+          provider={provider}
+          accounts={accounts}
+          disabled={input.earlier}
+          start={(target) => input.live && signIn.start(target)}
+        />
       ) : null,
     overlay: (
       <>
@@ -95,6 +103,7 @@ export function useAccountsScreenSignIn(input: {
 function AddAccountRow(props: {
   provider: ProviderKey
   accounts: readonly { id: string }[]
+  disabled: boolean
   start: (target: HostAccountSignInTarget) => void
 }) {
   const t = useMobileTranslation()
@@ -104,6 +113,7 @@ function AddAccountRow(props: {
       leading={<Plus size={18} color={colors.accentBlue} strokeWidth={2.2} />}
       title={t('accounts.screen.addAccount', 'Add account')}
       accent
+      disabled={props.disabled}
       onPress={() =>
         props.start({
           provider: props.provider,
@@ -117,11 +127,12 @@ function AddAccountRow(props: {
 /** A signed-out account in red, with Sign in where the computer can do it from here. */
 function signedOutRowProps(
   signedOut: boolean,
-  canSignIn: boolean,
+  supported: boolean,
+  live: boolean,
   colors: MobilePalette,
   t: Translate
 ) {
-  const offerSignIn = signedOut && canSignIn
+  const offerSignIn = signedOut && supported
   return {
     signedOut,
     offerSignIn,
@@ -133,7 +144,7 @@ function signedOutRowProps(
       accessibilityRole: offerSignIn ? ('button' as const) : undefined,
       subtitleColor: signedOut ? colors.statusRed : undefined,
       value: offerSignIn ? t('accounts.screen.signIn', 'Sign in') : undefined,
-      valueColor: offerSignIn ? colors.accentBlue : undefined
+      valueColor: offerSignIn && live ? colors.accentBlue : undefined
     }
   }
 }

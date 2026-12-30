@@ -39,7 +39,7 @@ async function inspectRunningWork(
   }
 }
 
-export async function checkResourcePtysRunningWork(
+async function checkResourcePtysRunningWork(
   rows: readonly ResourcePtyRow[],
   cancellation: AbortSignal
 ): Promise<ReadonlyMap<string, PtyRunningWorkObservation>> {
@@ -116,7 +116,7 @@ export function useResourcePtyWorkspaceCheck(
 }
 
 /** A protected agent's terminal on a host that takes the idle fence: the host refuses it for its owner. */
-export function skipsEndAllRunningWorkCheck(row: ResourcePtyRow, protectAgents: boolean): boolean {
+function skipsEndAllRunningWorkCheck(row: ResourcePtyRow, protectAgents: boolean): boolean {
   return (
     protectAgents &&
     row.session.agentOwnership === 'present' &&

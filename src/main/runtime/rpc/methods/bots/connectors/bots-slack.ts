@@ -140,6 +140,7 @@ async function setUpSlackApp(
 }
 
 // `accounts-admin`: these hold the host's integration credentials (rpc-method-permission.ts).
+const HAND_OFF_LIFE_MS = 5 * 60_000
 /** By bot and Slack team: ending an older code must not end somebody's newer one. */
 const newestHandOff = new Map<string, symbol>()
 const handOffTurns = new Map<string, Promise<unknown>>()
@@ -287,10 +288,16 @@ export const BOT_SLACK_METHODS = [
         }
         return made
       })
-      // The cloud takes only the newest code, so one more, given to nobody, ends this one.
-      endSignInWithAccess(context, () =>
-        inHandOffTurn(link, async () => (newestHandOff.get(link) === code ? handOff() : undefined))
-      )
+      if (answer.ok) {
+        // Counted from its receipt: a wall clock can jump, or differ from the cloud's.
+        const until = performance.now() + HAND_OFF_LIFE_MS
+        const isOpen = () => newestHandOff.get(link) === code && performance.now() < until
+        // The cloud takes only the newest code, so one more, given to nobody, ends this one.
+        endSignInWithAccess(context, {
+          isOpen,
+          end: () => inHandOffTurn(link, async () => (isOpen() ? handOff() : undefined))
+        })
+      }
       return answer
     }
   }),

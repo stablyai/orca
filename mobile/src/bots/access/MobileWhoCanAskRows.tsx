@@ -8,6 +8,7 @@ import { botMemberAvatarUrl } from '../../../../src/shared/bots/avatars/bot-memb
 import { connectorAskerInitials } from '../../../../src/shared/connectors/connector-message-asker-view'
 import { accessRequestPerson } from '../../../../src/shared/bots/access/bot-access-request'
 import type { ConnectorAccessRequest } from '../../../../src/shared/connector-bot-access-contract'
+import { RisenSheetRows } from '../../components/bottom-drawer/second-tap-guard'
 import { LIST_FACE_INSET, LIST_FACE_SLOT, ListRow } from '../../components/list/ListGroup'
 import { SwipeRowActions } from '../../components/list/SwipeRowActions'
 import { PullDownMenu } from '../../components/nav-bar/PullDownMenu'
@@ -301,17 +302,19 @@ export function MobileWhoCanAskReview(props: {
         onGrant={() => props.onDecide('granted')}
         onClose={props.onClose}
       />
-      <SettingsSection>
-        <ListRow
-          title={mobileBotAccessCopy(t, 'decline')}
-          destructive
-          disabled={props.busy}
-          onPress={() => {
-            props.onDecide('declined')
-            props.onClose()
-          }}
-        />
-      </SettingsSection>
+      <RisenSheetRows>
+        <SettingsSection>
+          <ListRow
+            title={mobileBotAccessCopy(t, 'decline')}
+            destructive
+            disabled={props.busy}
+            onPress={() => {
+              props.onDecide('declined')
+              props.onClose()
+            }}
+          />
+        </SettingsSection>
+      </RisenSheetRows>
     </>
   )
 }

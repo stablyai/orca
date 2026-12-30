@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
-import { botTarget, callBotRpc } from '@/lib/bot-hosts'
+import { sendBotGroupMessage } from '@/lib/bot-group-rpc'
+import { botTarget } from '@/lib/bot-hosts'
 import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { BOTS_GROUP_ATTACHMENTS_RUNTIME_CAPABILITY } from '../../../../../shared/bot-runtime-capabilities'
@@ -26,6 +27,7 @@ import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import type { NativeChatStructuredComposerTransport } from '../../native-chat/composer/submit/native-chat-structured-composer-transport'
 import { useNativeChatHostOutageTexts } from '../../native-chat/host-access/use-native-chat-host-send-gate'
+import { readNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 import { BOT_GROUP_DRAFT_SCOPE_PREFIX } from '@/store/native-chat/drafts/native-chat-draft-scope'
 import { botErrorText } from '../core/bot-presentation'
 import type { BotGroupSession } from './BotGroupSessionReader'
@@ -56,6 +58,7 @@ export function useBotGroupComposerTransport(props: {
   onSubmitted?: () => void
 }) {
   const { roomId, threadId, group, bots, chosen, onSent, onError, onSubmitted } = props
+  const draftScope = `${BOT_GROUP_DRAFT_SCOPE_PREFIX}${roomId}`
   const t = useTranslate()
   const followUps = useAppStoreKey('settings', (settings) =>
     settings ? (settings.botFollowUps ?? 'steer') : undefined
@@ -112,10 +115,11 @@ export function useBotGroupComposerTransport(props: {
     sendThreadId: string | undefined,
     messageId: string,
     text: string,
-    images: readonly string[]
+    images: readonly string[],
+    draft?: ReturnType<typeof readNativeChatComposerDraft>
   ): Promise<BotGroupMessage | null> => {
     try {
-      const { message } = await callBotRpc(sendGroup, 'bots.groups.send', {
+      const post = {
         groupId: sendGroup.id,
         threadId: sendThreadId,
         revision: sendGroup.revision,
@@ -123,7 +127,12 @@ export function useBotGroupComposerTransport(props: {
         followUps,
         text,
         ...(images.length > 0 ? { images } : {})
-      })
+      }
+      const message = await sendBotGroupMessage(
+        sendGroup,
+        post,
+        draft && { scope: draftScope, draft }
+      )
       onSent(message)
       onError(null)
       return message
@@ -134,14 +143,18 @@ export function useBotGroupComposerTransport(props: {
   }
 
   /** Posts to the room and shows any refusal itself; the composer's send also mutes its follow-up error. */
-  const post = async (text: string, images: string[] = []): Promise<BotGroupMessage | null> => {
+  const post = async (
+    text: string,
+    images: string[] = [],
+    draft?: ReturnType<typeof readNativeChatComposerDraft>
+  ): Promise<BotGroupMessage | null> => {
     if (!group || activeRef.current !== null) {
       return null
     }
     const messageId = createBrowserUuid()
     activeRef.current = { id: messageId, decide: null }
     setPendingPost({ id: messageId, text, images })
-    const message = await postToGroup(group, threadId, messageId, text, images)
+    const message = await postToGroup(group, threadId, messageId, text, images, draft)
     clearPending(messageId)
     return message
   }
@@ -188,7 +201,7 @@ export function useBotGroupComposerTransport(props: {
 
   const transport: NativeChatStructuredComposerTransport = {
     runtime: runtimeEnvironmentId ? 'remote' : 'local',
-    sessionId: uploadSessionId ?? `${BOT_GROUP_DRAFT_SCOPE_PREFIX}${roomId}`,
+    sessionId: uploadSessionId ?? draftScope,
     runtimeEnvironmentId,
     ...(runtimeEnvironmentId !== null && !hostTakesAttachments
       ? { sessionPending: true, sessionPendingNotice: attachmentBlockedNotice }
@@ -230,8 +243,9 @@ export function useBotGroupComposerTransport(props: {
       suppressNextSyntheticErrorRef.current = false
       const images = attachments.map(({ path }) => path)
       const prepareAttachments = request?.prepareAttachments
+      const draft = readNativeChatComposerDraft(draftScope)
       if (!prepareAttachments) {
-        const ok = (await post(text, images)) !== null
+        const ok = (await post(text, images, draft)) !== null
         suppressNextSyntheticErrorRef.current = !ok
         return ok
       }
@@ -280,7 +294,8 @@ export function useBotGroupComposerTransport(props: {
             sendThreadId,
             messageId,
             outcome.text,
-            outcome.paths
+            outcome.paths,
+            draft
           )
           if (!message) {
             return abortPending(messageId)
@@ -311,7 +326,8 @@ export function useBotGroupComposerTransport(props: {
       }
     },
     onError: (error) => {
-      if (error !== null && suppressNextSyntheticErrorRef.current) {
+      // The outage's own row already says why Send waits.
+      if (error !== null && (suppressNextSyntheticErrorRef.current || error === outageReason)) {
         suppressNextSyntheticErrorRef.current = false
         return
       }

@@ -25,7 +25,7 @@ export function isRemoteServerUpdateInFlight(entry: RemoteServerUpdateEntry | un
   return entry !== undefined && UPDATING_PHASES.has(entry.phase)
 }
 
-export type RuntimeServerStatusInput = {
+type RuntimeServerStatusInput = {
   connectionState: RuntimeServerConnectionState
   accessRevoked: boolean
   compatibilityBlocked: boolean

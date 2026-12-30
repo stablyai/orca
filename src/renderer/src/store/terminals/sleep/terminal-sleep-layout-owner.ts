@@ -63,7 +63,7 @@ export function recordPaneSleepThroughLayoutOwner(
 type HeldRecordsState = Pick<AppState, 'tabsByWorktree'>
 
 /** Diff records only for held tabs; stale captures cannot recreate closed tabs/workspaces. Host-run sleep records are already main-owned. */
-export function changedSleepingRecords(
+function changedSleepingRecords(
   state: HeldRecordsState,
   previous: SleepingRecords,
   next: SleepingRecords

@@ -68,7 +68,6 @@ function MobileNativeChatMessageImpl({
   turnStatus,
   turnStatusAbove = false,
   turnStatusWithin = false,
-  turnStatusLive = false,
   turnStatusGap = 0,
   turnSummary,
   beforeActions,
@@ -83,6 +82,7 @@ function MobileNativeChatMessageImpl({
   workRun,
   joinsWorkRun = false,
   foldedAway = false,
+  keptOpen,
   openReasoning,
   structuredActivityUi = false,
   reasoningIsLive = false,
@@ -182,7 +182,6 @@ function MobileNativeChatMessageImpl({
         expanded={turnExpanded ?? false}
         fontScale={fontScale}
         onToggleExpanded={turnKey && onToggleTurn ? () => onToggleTurn(turnKey) : undefined}
-        live={turnStatusLive}
         summary={turnSummary}
       />
     </View>
@@ -382,7 +381,7 @@ function MobileNativeChatMessageImpl({
               {askRow}
               {showToolRun ? (
                 <ToolRun
-                  flat={turnExpanded === true && activeTurnIsWorking !== true}
+                  flat={turnExpanded === true && !keptOpen && activeTurnIsWorking !== true}
                   blocks={tools}
                   disclosureId={runOwner ?? rowId}
                   asides={asides}

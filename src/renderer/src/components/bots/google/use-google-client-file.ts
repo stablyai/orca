@@ -9,7 +9,7 @@ import {
 } from '../../native-chat/pane/ownership/native-chat-view-memory'
 
 /** Drag handlers for an element that takes a dropped Google app file. */
-export type GoogleClientFileDropTarget = {
+type GoogleClientFileDropTarget = {
   onDragOver: (event: React.DragEvent) => void
   onDragLeave: (event: React.DragEvent) => void
   onDrop: (event: React.DragEvent) => void
