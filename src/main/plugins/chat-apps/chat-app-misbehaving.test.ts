@@ -8,7 +8,8 @@ import type { ChatIncoming } from '#shared/plugins/workers/plugin-chat-protocol'
 import { makeFakeJournal } from '../../lark/__tests__/fake-reply-journal'
 import type { PluginService } from '../plugin-service'
 import type { ChatAppConnectionKeeper } from './chat-app-connection-keeper'
-import type { ChatAppOwnerNotice } from './chat-app-outbox'
+import type { ChatAppOwnerNotice } from './chat-app-answer-rows'
+import { noPresses } from './chat-app-accounts.test-fixture'
 import { PLUGIN_CHAT_APPS_SINCE } from '#shared/plugins/manifest/plugin-schema-field-docs'
 
 // Real processes start here in skipped time, which on a busy computer would run out first.
@@ -92,7 +93,8 @@ class World {
       bot: () => undefined,
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: sending reads and deletes rows only.
       journal: async () => this.waiting.journal as never,
-      tellOwner: (notice) => this.told.push(notice)
+      tellOwner: (notice) => this.told.push(notice),
+      drained: async () => undefined
     })
     this.outboxClose = () => {
       outbox.close()
@@ -108,15 +110,18 @@ class World {
       listAccounts: async () => undefined,
       inbox: {
         connected: () => undefined,
+        seen: async () => undefined,
         received: async (_account, { id }: ChatIncoming) => {
           await this.onMessage()
           this.messages.push(id)
         },
         people: async () => [],
         forget: async () => undefined,
+        leave: async () => undefined,
         close: () => undefined
       },
       outbox,
+      presses: noPresses,
       clearPluginData: () => undefined,
       onStateChanged: () => notices.changed({ kinds: ['settings'] })
     })

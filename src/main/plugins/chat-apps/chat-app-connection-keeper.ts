@@ -15,6 +15,7 @@ import type { PluginChatConnection } from '../workers/parent-process/plugin-work
 import type { ChatAppAccount } from './chat-app-account-store'
 import type { ChatAppInbox, ChatAppInboxAccount } from './chat-app-inbox'
 import type { ChatAppOutbox } from './chat-app-outbox'
+import type { ChatAppPresses } from './chat-app-presses'
 import {
   ChatAppLine,
   type ChatAppConnectResult,
@@ -26,8 +27,12 @@ import {
 import { logChatApp, onChatAppPluginsChanged, runningChatApp } from './chat-app-plugin-slot'
 
 export type ChatAppConnectionKeeperDeps = Pick<ChatAppLineDeps, 'store' | 'botExists'> & {
-  inbox: Pick<ChatAppInbox, 'connected' | 'received' | 'people' | 'forget' | 'close'>
+  inbox: Pick<
+    ChatAppInbox,
+    'connected' | 'received' | 'seen' | 'people' | 'leave' | 'forget' | 'close'
+  >
   outbox: Pick<ChatAppOutbox, 'connected' | 'disconnected' | 'repliesFilled'>
+  presses: Pick<ChatAppPresses, 'pressed' | 'forget'>
   bot: (botId: string) => Bot | undefined
   clearPluginData: (pluginKey: string, account: string) => void | Promise<void>
   /** From before `forgetBot` until the bot is gone: no login may come after the mark. */
@@ -266,12 +271,24 @@ export class ChatAppConnectionKeeper implements LocalConnectorHostService {
   }
 
   /** By the id that the bot's record has for it. */
-  disconnectListed(botId: string, id: string): Promise<void> {
-    return this.remove((row) => row.botId === botId && listedId(row) === id)
+  async disconnectListed(botId: string, id: string): Promise<void> {
+    await this.remove((row) => row.botId === botId && listedId(row) === id)
+    await this.forgetLost(id)
   }
 
-  forgetBot(botId: string): Promise<void> {
-    return this.remove((row) => row.botId === botId)
+  async forgetBot(botId: string): Promise<void> {
+    const bot = this.deps.bot(botId)
+    await this.remove((row) => row.botId === botId)
+    for (const { id } of bot ? botPluginAccounts(bot) : []) {
+      await this.forgetLost(id)
+    }
+  }
+
+  /** What is kept of an account goes with its login; without one nothing else would delete it. */
+  private async forgetLost(id: string): Promise<void> {
+    if (!Object.values(this.deps.store.rows).some((row) => listedId(row) === id)) {
+      await this.deps.inbox.forget(id)
+    }
   }
 
   forgetPlugin(pluginKey: string): Promise<void> {
@@ -361,13 +378,24 @@ export class ChatAppConnectionKeeper implements LocalConnectorHostService {
         }
         await this.deps.inbox.received(account, message, () => this.claim(record, message))
       },
-      onLive: (record, connection) => {
+      pressed: async (record, press) => {
+        const account = talker(record)
+        return account ? this.deps.presses.pressed(account, press) : {}
+      },
+      seen: async (record) => {
+        const id = listedId(record)
+        return id ? this.deps.inbox.seen(id) : undefined
+      },
+      onLive: async (record, connection) => {
         const account = talker(record)
         if (account && connection) {
           this.deps.outbox.connected(account, connection)
           this.deps.inbox.connected()
         } else if (account) {
+          const isLeaving = this.deps.store.rows[record.account]?.leaving === 'removed'
+          const left = isLeaving && this.deps.inbox.leave(account.id)
           this.deps.outbox.disconnected(account.id)
+          await left
         }
       },
       clearData: async (record) => {
@@ -378,6 +406,7 @@ export class ChatAppConnectionKeeper implements LocalConnectorHostService {
           (other) => !other.leaving && listedId(other) === id
         )
         if (id && !again) {
+          this.deps.presses.forget(id)
           await this.deps.inbox.forget(id)
         }
       },
