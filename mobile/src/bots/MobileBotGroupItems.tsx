@@ -20,7 +20,7 @@ import { NavBarButton } from '../components/nav-bar/NavBarButton'
 import { SheetHeader } from '../components/nav-bar/SheetHeader'
 import { useNow } from '../hooks/use-now'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { spacing } from '../theme/mobile-theme'
+import { feedback, spacing } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
@@ -116,8 +116,10 @@ export function MobileBotGroupItems({
   })
   const { group, members, scope, botIds, needsYouOnly, groups, ownerOf, asks, askBots, isUnseen } =
     read
-  const { allRead, failed, fresh, filterOn, clearFilter, closedTotal, moreClosed, retry } = read
+  const { allRead, hasRead, failed, fresh, filterOn, clearFilter, closedTotal, moreClosed, retry } =
+    read
   const working = groups.working.length
+  const disabled = failed || !online
   // Only while the drawer shows: a closed one stays mounted under the room.
   const faces = useMemo(
     () =>
@@ -173,9 +175,9 @@ export function MobileBotGroupItems({
   )
 
   let body: ReactNode
-  if (!online) {
+  if (!online && !hasRead) {
     body = <MobileOfflineState hostName={hostName} />
-  } else if (!allRead) {
+  } else if (!allRead && !hasRead) {
     body = failed ? (
       <MobileLoadErrorState
         error={read.error}
@@ -229,7 +231,7 @@ export function MobileBotGroupItems({
           unseen={isUnseen(item)}
           checked={null}
           now={now}
-          disabled={failed}
+          disabled={disabled}
           owner={mobileGroupOwnerBadge(owner, itemSourceOf(item))}
           onPress={() =>
             walk.open(item, botItemWalkOf(visibleGroups, visibleGroups.closed.length, item.uid))
@@ -244,6 +246,7 @@ export function MobileBotGroupItems({
     // Offline is shown elsewhere; remote members aren't read on the phone yet so don't claim all-clear.
     const allClear =
       fresh &&
+      online &&
       botIds === null &&
       !needsYouOnly &&
       asks.length === 0 &&
@@ -264,7 +267,7 @@ export function MobileBotGroupItems({
               ownerOf={ownerOfAsk}
               items={visibleGroups.needs_you}
               now={now}
-              disabled={failed}
+              disabled={disabled}
               renderItem={(item, answers) => row(item, id, answers)}
               onOpenAsk={openAsk}
               client={client}
@@ -333,7 +336,7 @@ export function MobileBotGroupItems({
         showsVerticalScrollIndicator={false}
       >
         {allRead && failed && online ? <ReadFailed onRetry={retry} /> : null}
-        {body}
+        <View style={disabled ? styles.dimmed : undefined}>{body}</View>
       </ScrollView>
     </View>
   )
@@ -403,5 +406,6 @@ export function MobileBotGroupItems({
 }
 const stylesSheet = themedStyleSheet(() => ({
   root: { flex: 1 },
+  dimmed: { opacity: feedback.disabledOpacity },
   scrollContent: { paddingBottom: spacing.lg }
 }))
