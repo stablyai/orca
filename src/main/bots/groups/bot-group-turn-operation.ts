@@ -95,6 +95,7 @@ export async function wokenTurnOperation(
     const { snapshot, complete } = await reads.operationWindow({
       caller: 'bot-group-turn-operation',
       latestTurns: newestTurns,
+      includeUnansweredHistory: true,
       turnShape: true
     })
     const operationId = botGroupLatestOperation(snapshot, turnItemId, takesOver)

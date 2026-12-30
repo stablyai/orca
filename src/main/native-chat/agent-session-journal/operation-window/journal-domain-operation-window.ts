@@ -65,8 +65,8 @@ export type JournalOperationWindowAnchors = {
   /** A send still unanswered from before the anchors (one Orca died handing over) neither widens
    *  the window nor comes along; later ones, and ones with no rows yet, still do. */
   anchorsOnly?: boolean
-  /** Group restart searches for unsaved replies all the way back to the oldest unanswered send. */
-  groupRecovery?: boolean
+  /** Readers that walk backwards across turns need an unbroken history to the oldest unanswered send. */
+  includeUnansweredHistory?: boolean
   /** With `latestTurns` alone: a read that would take the whole conversation's sends throws
    *  `JournalWindowNotIndexed` instead, for a reader whose answer is optional and must stay cheap. */
   indexedOnly?: boolean
@@ -141,7 +141,7 @@ export function readJournalDomainOperationWindow(
   // import, placed by position, whose own turn may be that first one).
   const reaches: { last: number; placed: boolean }[] = []
   const anchorAt = anchorPositions(scope, anchors, bounded ? reaches : undefined)
-  const separate = !bounded && !anchors.anchorsOnly && !anchors.groupRecovery
+  const separate = !bounded && !anchors.anchorsOnly && !anchors.includeUnansweredHistory
   const anchored = [
     ...sends.flatMap((send) => {
       if (operations.has(send.messageId)) {

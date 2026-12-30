@@ -1,3 +1,5 @@
+import { botRequestsTurnAnswered } from '../../../bots/requests/bot-turn-answered-requests'
+import { readJournalDomainTurnAttribution } from '../chat-reads/journal-domain-turn-attribution'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -285,5 +287,34 @@ it('keeps an old prompt and its next turn without the intervening history', () =
     } finally {
       db.close()
     }
+  }
+})
+
+it('credits the request before nine reports even after another turn opens', async () => {
+  const db = chat(16, undefined, 0, 0, 0, 0, 'handover')
+  try {
+    const mail = db.prepare(`UPDATE journal_items SET payload_json=json_set(payload_json,
+      '$.body.from',json_object('kind','agent','senders',json_array(),'orchestration',
+      json_object('message','mail-notice','messages',json_array(json_object('messageId',?)))))
+      WHERE item_id=?`)
+    for (let i = 0; i < 16; i++) {
+      mail.run(
+        i === 0 || i === 5 ? `request-${i}` : `report-${i}`,
+        agentJournalSubmissionKey(`m${i}`)
+      )
+    }
+    const scope = new JournalSqlScope(db, 'chat', 'epoch')
+    const answered = await botRequestsTurnAnswered(
+      {
+        operationWindow: async (anchors) => readJournalDomainOperationWindow(scope, anchors),
+        turnAttribution: async (id, through) => readJournalDomainTurnAttribution(scope, id, through)
+      },
+      'turn-14',
+      (id) => (id.startsWith('request-') ? [id] : []),
+      { reportFallback: true }
+    )
+    expect(answered).toEqual(['request-5'])
+  } finally {
+    db.close()
   }
 })

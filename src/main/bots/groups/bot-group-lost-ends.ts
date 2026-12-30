@@ -72,7 +72,7 @@ async function lostEnds(groups: BotGroupRuntime, seat: LostEndSeat): Promise<Los
   const reads = await host.journalReads(seat.sessionId)
   const { snapshot } = await reads.operationWindow({
     caller: 'bot-group-lost-ends',
-    groupRecovery: true,
+    includeUnansweredHistory: true,
     latestTurns: LAST_TURNS,
     withoutToolOutput: true
   })
