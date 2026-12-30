@@ -29,11 +29,10 @@ async function claudeCwdForSource(
     return inDistro
   }
   if (process.platform === 'win32' && /^[a-z]:[/\\]/i.test(cwd)) {
-    // The terminal's cd uses the distro's own drive root, which may not have been read yet.
+    // The terminal's cd uses the distro's own drive root. Unread, the copy could land in a bucket
+    // Claude never reads, so a failed read stops the fork with the read's own message.
     const { settleWslAutomountRoot } = await import('../wsl/filesystem/wsl-automount-root')
-    await settleWslAutomountRoot(distro)?.catch((error: unknown) => {
-      console.warn(`[ai-vault] ${String(error)}; the fork copy uses ${wslAutomountRootFor(distro)}`)
-    })
+    await settleWslAutomountRoot(distro)
   }
   return windowsDrivePathToLinux(cwd, wslAutomountRootFor(distro)) ?? cwd
 }
