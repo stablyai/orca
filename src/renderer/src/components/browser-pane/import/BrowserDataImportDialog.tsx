@@ -231,11 +231,7 @@ function BrowserDataImportDialogOpen(props: BrowserDataImportDialogProps) {
       })
     }
   }
-  const canBack = Boolean(
-    approval ||
-    (!progress &&
-      (source || chooser.kind === 'profiles' || (chooser.kind === 'folder' && !chooser.first)))
-  )
+  const canBack = Boolean(approval || (!progress && (source || page.kind !== 'start')))
 
   function chooseBrowser(group: BrowserImportGroup) {
     files.reset()
@@ -255,6 +251,7 @@ function BrowserDataImportDialogOpen(props: BrowserDataImportDialogProps) {
         disabled={busy || Boolean(folder.pending)}
         onChoose={() =>
           void files.choose(files.kinds, (selected) => {
+            setError(null)
             setPage({ kind: 'start', initial: 'file' })
             setSource(fileSource(selected))
           })
@@ -337,7 +334,7 @@ function BrowserDataImportDialogOpen(props: BrowserDataImportDialogProps) {
               disabled={files.busy}
               initial={chooser.initial}
               select={(profile) => {
-                setPage({ ...chooser, initial: profile.key })
+                setPage({ ...page, initial: profile.key })
                 setSource(profile)
               }}
               file={file}
@@ -355,6 +352,7 @@ function BrowserDataImportDialogOpen(props: BrowserDataImportDialogProps) {
               })}
               locate={() => {
                 files.reset()
+                setError(null)
                 setPage({ kind: 'folder', first: false })
               }}
               file={file}
