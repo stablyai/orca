@@ -1,3 +1,4 @@
+import { isDaemonEndpointGoneError } from '../../protocol/daemon-errors'
 import { CLEAN_DISCONNECT_PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
 import type { DaemonPtyAdapter } from '../adapter/daemon-pty-adapter'
 import type { DaemonPtyAdapterSubscriptionFanout } from './daemon-pty-adapter-subscription-fanout'
@@ -28,11 +29,70 @@ export class DaemonDrainedLegacyRetirement {
     this.monitor = new DrainedLegacyRetirementMonitor<DaemonPtyAdapter>({
       isActive: (adapter) => adapter !== this.current && this.legacy.includes(adapter),
       hasRetiredForIdle: (adapter) => adapter.hasRetiredForIdle?.() === true,
-      canMonitorRecheck: (adapter) => !this.hasRoutedSession(adapter),
+      canMonitorRecheck: (adapter) =>
+        (this.needsReconciliation(adapter) || !this.hasRoutedSession(adapter)) &&
+        (process.platform !== 'win32' || adapter.matchesRetirementTarget()),
       isEligible: (adapter) => this.isEligibleAdapter(adapter),
       shouldDefer: () => this.retirement.spawnInFlight > 0,
-      listSessionsAndRelays: (adapter) => adapter.listSessionsAndRelays(),
-      requestIdleRetirement: (adapter) => adapter.requestIdleRetirement(),
+      listSessionsAndRelays: async (adapter) => {
+        if (process.platform !== 'win32') {
+          return adapter.listSessionsAndRelays()
+        }
+        const start = adapter.windowsExitProof?.start
+        try {
+          await adapter.establishLifecycleLease()
+        } catch (error) {
+          if (
+            isDaemonEndpointGoneError(error) &&
+            adapter.windowsExitProof?.hasExited(start) &&
+            !adapter.hasActiveSessions() &&
+            this.isEligibleAdapter(adapter)
+          ) {
+            adapter.settleExitedRetirement()
+            this.detachRetiredAdapter(adapter)
+          } else if (adapter.matchesRetirementTarget()) {
+            this.monitor.recheckLater(adapter)
+          }
+          throw error
+        }
+        if (!start || !adapter.windowsExitProof?.matches(start)) {
+          this.monitor.forget(adapter)
+          throw new Error('Legacy daemon changed before retirement')
+        }
+        const reconcile = adapter.captureBusyReconciliation()
+        const inventory = await adapter.listSessionsAndRelays()
+        if (!adapter.windowsExitProof.matches(start)) {
+          this.monitor.forget(adapter)
+          throw new Error('Legacy daemon changed during inventory')
+        }
+        if (this.needsReconciliation(adapter) && (inventory.sessions.length || inventory.liveRelays)) {
+          reconcile?.(inventory.identity)
+          if (this.needsReconciliation(adapter)) {
+            throw new Error('Legacy retirement is still unverified')
+          }
+        }
+        return inventory
+      },
+      requestIdleRetirement: async (adapter, instance) => {
+        if (process.platform !== 'win32') {
+          return adapter.requestIdleRetirement()
+        }
+        const result = instance
+          ? await adapter.requestIdleRetirement(
+              instance,
+              () =>
+                this.isEligibleAdapter(adapter) &&
+                !this.hasRoutedSession(adapter) &&
+                this.retirement.spawnInFlight === 0
+            )
+          : { state: 'unverifiable' as const }
+        if (result.state === 'unverifiable') {
+          this.monitor.recheckLater(adapter)
+        } else if (result.state === 'busy' && result.liveSessions === 0) {
+          this.monitor.forget(adapter)
+        }
+        return result
+      },
       onRetired: (adapter, disposed) => {
         if (disposed || this.disposed) {
           // The daemon already accepted retirement before handoff; close our client socket cleanly.
@@ -79,14 +139,16 @@ export class DaemonDrainedLegacyRetirement {
     }
   }
 
-  retireAll(): void {
+  retireAll(onlyUnsettled = false): void {
     if (this.disposed) {
       return
     }
     this.dropAlreadyRetired()
     for (const adapter of this.legacy) {
-      this.monitor.resetBackoff(adapter)
-      if (!this.hasRoutedSession(adapter)) {
+      if (this.needsReconciliation(adapter)) {
+        this.monitor.recheckLater(adapter)
+      } else if (!onlyUnsettled && !this.hasRoutedSession(adapter)) {
+        this.monitor.resetBackoff(adapter)
         void this.monitor.check(adapter)
       }
     }
@@ -114,9 +176,14 @@ export class DaemonDrainedLegacyRetirement {
     return false
   }
 
+  private needsReconciliation(adapter: DaemonPtyAdapter): boolean {
+    return process.platform === 'win32' && adapter.isIdleRetirementAdmissionClosed?.() === true
+  }
+
   private isEligibleAdapter(adapter: DaemonPtyAdapter): boolean {
     return (
-      supportsLegacyDaemonExitProof() &&
+      supportsLegacyDaemonExitProof(adapter) &&
+      (process.platform !== 'win32' || adapter.matchesRetirementTarget()) &&
       !this.disposed &&
       adapter !== this.current &&
       this.legacy.includes(adapter) &&
@@ -124,7 +191,7 @@ export class DaemonDrainedLegacyRetirement {
       typeof adapter.listSessionsAndRelays === 'function' &&
       typeof adapter.requestIdleRetirement === 'function' &&
       !this.retirement.admissionClosed &&
-      !this.hasRoutedSession(adapter)
+      (this.needsReconciliation(adapter) || !this.hasRoutedSession(adapter))
     )
   }
 

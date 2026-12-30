@@ -8,7 +8,14 @@ import {
 } from '../../protocol/daemon-protocol-version'
 import type { DaemonPtyRouterExitEvent } from '../../protocol/daemon-pty-router-events'
 import { TerminalSessionOwnerUnverifiedError } from '../../protocol/daemon-errors'
-import type { DaemonPtyAdapter } from '../adapter/daemon-pty-adapter'
+import {
+  beginProviderRelaySpawn,
+  providerRelayStartsCovered,
+  trackManagedProviderRelayOwnership
+} from '../../../provider-relay/provider-relay-ownership'
+import * as windowsProcesses from '../../../windows/windows-process-table'
+import { LegacyDaemonExitProof, WindowsDaemonExitProof } from './daemon-legacy-exit-proof'
+import { DaemonPtyAdapter } from '../adapter/daemon-pty-adapter'
 import type { DaemonIdleRetirementResult } from '../adapter/daemon-pty-adapter-options'
 import { DaemonPtyRouter } from './daemon-pty-router'
 
@@ -166,6 +173,88 @@ describe('DaemonPtyRouter drained legacy daemon retirement contract', () => {
       await router.discoverLegacySessions()
       expect(router.getLegacyAdapters()).toEqual([])
     } finally {
+      router.dispose()
+    }
+  })
+
+  it('rechecks a lost legacy reply even when current refused the cohort', async () => {
+    vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
+    vi.useFakeTimers()
+    const current = createFakeAdapter({
+      protocolVersion: PROTOCOL_VERSION,
+      retirementResult: { state: 'busy', liveSessions: 1 }
+    })
+    const birth = vi.spyOn(windowsProcesses, 'readWindowsProcessCreationTime').mockReturnValue(100)
+    const legacy = new DaemonPtyAdapter({ socketPath: 'legacy', tokenPath: 'unused' })
+    const owner = { pid: 42, startedAtMs: 1, launchNonce: 'older' }
+    const proof = legacy.windowsExitProof!
+    proof.observeControl(owner)
+    proof.authenticated(owner)
+    const primary = new WindowsDaemonExitProof()
+    const currentOwner = { ...owner, pid: 41, launchNonce: 'primary' }
+    primary.observeControl(currentOwner)
+    primary.authenticated(currentOwner)
+    Object.assign(current, { windowsExitProof: primary })
+    const client = legacy.getProviderRelayClient()!
+    vi.spyOn(client, 'getDaemonIdentity').mockReturnValue(owner)
+    const connect = vi.spyOn(client, 'ensureConnected').mockResolvedValue(undefined)
+    let busy = false
+    let attempts = 0
+    vi.spyOn(client, 'request').mockImplementation(async (type) => {
+      if (type === 'listSessions') {
+        return { sessions: busy ? [{ sessionId: 'saved', isAlive: true }] : [], liveRelays: 0 }
+      }
+      if (type === 'shutdownIfIdle') {
+        attempts++
+      }
+      throw new Error('reply lost')
+    })
+    const router = new DaemonPtyRouter({ current, legacy: [legacy] })
+    const untrack = trackManagedProviderRelayOwnership()
+    try {
+      const inventory = legacy.listSessionsAndRelays
+      vi.spyOn(legacy, 'listSessionsAndRelays').mockImplementationOnce(async () => {
+        birth.mockReturnValueOnce(101)
+        proof.observeControl(owner)
+        proof.authenticated(owner)
+        return inventory()
+      })
+      await expect(router.requestIdleRetirement()).resolves.toEqual({ state: 'unverifiable' })
+      router.releaseIdleRetirementFence()
+      expect(attempts).toBe(0)
+      proof.observeControl(owner)
+      proof.authenticated(owner)
+      const exits = new LegacyDaemonExitProof()
+      birth.mockClear()
+      for (let pane = 0; pane < 100; pane++) {
+        expect(exits.hasExited(legacy)).toBe(false)
+      }
+      expect(birth).toHaveBeenCalledTimes(1)
+      await expect(router.requestIdleRetirement()).resolves.toMatchObject({ state: 'busy' })
+      router.releaseIdleRetirementFence()
+      expect(legacy.isIdleRetirementAdmissionClosed()).toBe(true)
+      busy = true
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(legacy.isIdleRetirementAdmissionClosed()).toBe(false)
+      busy = false
+      beginProviderRelaySpawn(owner.launchNonce)(true)
+      beginProviderRelaySpawn('unrelated')(true)
+      await expect(router.requestIdleRetirement()).resolves.toMatchObject({ state: 'busy' })
+      router.releaseIdleRetirementFence()
+      connect.mockRejectedValue(
+        Object.assign(new Error('pipe gone'), { syscall: 'connect', code: 'ENOENT' })
+      )
+      await vi.advanceTimersByTimeAsync(120_000)
+      expect(router.getLegacyAdapters()).toEqual([legacy])
+      expect(providerRelayStartsCovered(new Set(['unrelated']))).toBe(false)
+      birth.mockReturnValue(200)
+      await vi.advanceTimersByTimeAsync(240_000)
+      expect(router.getLegacyAdapters()).toEqual([])
+      expect(providerRelayStartsCovered(new Set(['unrelated']))).toBe(true)
+      expect(providerRelayStartsCovered(new Set())).toBe(false)
+      expect(attempts).toBe(2)
+    } finally {
+      untrack()
       router.dispose()
     }
   })

@@ -2,7 +2,7 @@ import '../../pty-subprocess/testing/mock-descendant-sweep'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { DaemonServer } from '../../server/daemon-server'
 import { getDaemonSocketPath } from '../../launch/daemon-spawner'
 import type { DaemonPtyRouterExitEvent } from '../../protocol/daemon-pty-router-events'
@@ -12,6 +12,9 @@ import {
   acquireHostUninstallValidationFence,
   runHostDaemonLaunch
 } from '../../../host/host-shutdown-state'
+import * as windowsProcesses from '../../../windows/windows-process-table'
+import { DaemonPtyRouter } from '../routing/daemon-pty-router'
+import { TerminalSessionOwnerUnverifiedError } from '../../protocol/daemon-errors'
 import { DaemonPtyAdapter } from './daemon-pty-adapter'
 import { LocalPtyProviderChangedError } from '../lifecycle/daemon-restart-state'
 
@@ -155,6 +158,44 @@ describe('daemon endpoint loss', () => {
     await expect.poll(() => lost).toEqual(['dropped'])
     expect(adapter.getActiveSessionIds()).toEqual([])
   })
+
+  it.runIf(process.platform === 'win32')(
+    'holds restores while birth is unreadable and delivers both exits before dropping a reused PID',
+    async () => {
+      dir = mkdtempSync(join(tmpdir(), 'orca-kept-win-'))
+      const endpoint = { socketPath: getDaemonSocketPath(dir), tokenPath: join(dir, 'daemon.token') }
+      const birth = vi.spyOn(windowsProcesses, 'readWindowsProcessCreationTime').mockReturnValue(100)
+      server = new DaemonServer({ ...endpoint, spawnSubprocess: idleSubprocess })
+      await server.start()
+      adapter = new DaemonPtyAdapter({ ...endpoint, preservedEndpointLossProbeDelaysMs: [1] })
+      const current = new DaemonPtyAdapter({
+        socketPath: getDaemonSocketPath(dir, 1),
+        tokenPath: join(dir, 'current.token')
+      })
+      const router = new DaemonPtyRouter({ current, legacy: [adapter] })
+      const exits: string[] = []
+      router.onExit(({ id }) => exits.push(id))
+      try {
+        for (const sessionId of ['one', 'two']) {
+          await adapter.spawn({ sessionId, cols: 80, rows: 24 })
+        }
+        birth.mockReturnValue(null)
+        dropControlSockets(server)
+        await server.shutdown()
+        await expect(
+          router.spawn({ sessionId: 'saved', cols: 80, rows: 24 })
+        ).rejects.toBeInstanceOf(TerminalSessionOwnerUnverifiedError)
+        expect(exits).toEqual([])
+        expect(router.getLegacyAdapters()).toEqual([adapter])
+        birth.mockReturnValue(200)
+        await expect.poll(() => exits).toEqual(['one', 'two'])
+        await expect.poll(() => router.getLegacyAdapters().length).toBe(0)
+      } finally {
+        birth.mockRestore()
+        router.dispose()
+      }
+    }
+  )
 
   // STA-23829: a daemon kept from an older Orca (no respawn) must still re-attach its panes after a drop.
   it.skipIf(process.platform === 'win32')('reattaches panes on a kept daemon', async () => {

@@ -1,3 +1,4 @@
+import { ORCAD_DAEMON_RETIREMENT_TIMEOUT_MS } from '../managed-stop/orcad-stop-deadlines'
 import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
 import type { RuntimeRpcClientActivity } from '../../../runtime/rpc/server/runtime-rpc'
 import type { OrcadIdleExitEvidence } from './orcad-idle-exit-monitor'
@@ -114,6 +115,12 @@ async function startOrcadManagedIdleExit(
     ports,
     stop: async (evidence) => {
       // Replacement must target only the daemon incarnation that agreed to retire.
+      const windows =
+        process.platform === 'win32'
+          ? await import('../../../daemon/providers/lifecycle/daemon-provider-restart').then(
+              (restart) => restart.captureWindowsIdleStop()
+            )
+          : null
       const retiringPid = getCurrentDaemonPid()
       const outcome = await stopForIdle(input, evidence, retireOrcadDaemonIfIdle)
       // Clients/providers can return while the retirement reply is pending.
@@ -125,6 +132,19 @@ async function startOrcadManagedIdleExit(
         activity.lastRequestAt > evidence.quietSince
       ) {
         discardOrcadIdleStopRecord(input.userDataPath)
+        if (process.platform === 'win32') {
+          // Cancel immediately. An accepted shutdown can still be draining its pipe.
+          if (windows) {
+            setImmediate(() => {
+              void windows
+                .recover(ORCAD_DAEMON_RETIREMENT_TIMEOUT_MS, outcome.lateRetirement)
+                .catch((error) => {
+                  console.error('[orcad] Could not recover the retired terminal daemon:', error)
+                })
+            })
+          }
+          return false
+        }
         const daemon = await recoverDaemonAfterCancelledIdleStop(outcome, {
           admissionClosed: isDaemonTerminalAdmissionClosed,
           retireAgain: () => retireOrcadDaemonIfIdle(),

@@ -38,6 +38,7 @@ export async function requestClientIdleRetirement(
 }
 
 export type DrainedLegacyInventory = {
+  identity?: { launchNonce: string } | null
   sessions: readonly unknown[]
   liveRelays: number
 }
@@ -52,7 +53,8 @@ export type DrainedLegacyRetirementHooks<T> = {
   alwaysMonitorRecheck?: boolean
   listSessionsAndRelays: (target: T) => Promise<DrainedLegacyInventory>
   requestIdleRetirement: (
-    target: T
+    target: T,
+    instance?: string
   ) => Promise<{ state: 'retiring' | 'busy' | 'unsupported' | 'unverifiable' }>
   onRetired: (target: T, disposed: boolean) => void
 }
@@ -91,6 +93,14 @@ export class DrainedLegacyRetirementMonitor<T> {
     this.relayMonitored.delete(target)
     this.deferred.delete(target)
     this.pendingRecheck.delete(target)
+  }
+
+  recheckLater(target: T): void {
+    if (this.disposed || !this.hooks.isActive(target)) {
+      return
+    }
+    this.relayMonitored.add(target)
+    this.maybeRescheduleRelayRecheck(target)
   }
 
   resetBackoff(target: T): void {
@@ -157,7 +167,7 @@ export class DrainedLegacyRetirementMonitor<T> {
         return
       }
       // Older v67 relay-only daemons omit liveRelays from listSessions; safety rests on server-side shutdownIfIdle refusal.
-      const result = await this.hooks.requestIdleRetirement(target)
+      const result = await this.hooks.requestIdleRetirement(target, inventory.identity?.launchNonce)
       if (result.state !== 'retiring') {
         if (result.state === 'unsupported') {
           this.relayMonitored.delete(target)
