@@ -2,6 +2,7 @@ import { createBackendNoticeSurface } from './backend-notifications'
 import { startBackendSsh } from './backend-ssh-ipc-registration'
 import {
   BACKEND_DOCUMENT_OPEN,
+  BACKEND_MAIN_WINDOW_LOADED,
   BACKEND_PROFILE_OWNER
 } from '#shared/backend/backend-service-constants'
 import { installBackendHeavyWorkerHost } from '../host/backend-heavy-worker-host'
@@ -314,6 +315,10 @@ export async function startDesktopBackendRuntimeHost(args: {
       }
       if (method === BACKEND_PROFILE_OWNER) {
         backendTelemetry?.onProfileOwnerChanged(params)
+        return null
+      }
+      if (method === BACKEND_MAIN_WINDOW_LOADED) {
+        backendTelemetry?.onMainWindowLoaded()
         return null
       }
       params = documentLifecycle.authorize(params)

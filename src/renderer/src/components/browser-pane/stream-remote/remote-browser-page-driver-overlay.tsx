@@ -3,7 +3,7 @@ import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { takeBackAllFromPhone } from '@/components/terminal-pane/viewport/take-back-all-from-phone'
 import { BrowserMobileDriverOverlay } from '../assemble-chrome/feedback/BrowserMobileDriverOverlay'
 import type { RemoteBrowserRuntimeTarget } from './remote-browser-page-input-model'
-import type { RemoteBrowserPageDriver } from './use-remote-browser-stream-viewer-state'
+import type { RemoteBrowserPageDriver } from './stream/use-remote-browser-stream-viewer-state'
 
 /** The local page's phone lock and Take back, for a page a phone drives on its host. */
 export function RemoteBrowserPageDriverOverlay({
