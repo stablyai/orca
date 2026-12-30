@@ -26,7 +26,7 @@ function reportMonacoDiffDisposeError(error: unknown): void {
   console.warn('[monaco] Diff editor disposal threw after teardown was requested', error)
 }
 
-export function guardMonacoDiffEditorDispose(
+function guardMonacoDiffEditorDispose(
   diffEditor: editor.IStandaloneDiffEditor,
   reportError: DisposeErrorReporter = reportMonacoDiffDisposeError
 ): editor.IStandaloneDiffEditor {
