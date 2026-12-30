@@ -32,15 +32,9 @@ import { expectExitedSolePaneClose, expectExitedSplitPaneClose } from './exited-
 import { noticeEndedShellUnlessHostStops } from './stopped-host-ended-notice'
 import { handlePaneWslDistroNotFoundExit } from './pane-wsl-distro-not-found'
 
-type PanePtyExitOptions = {
-  preserveRendererBinding?: boolean
-  /** A given-up sleep ended it before this window heard that the sleep had failed. */
-  sleptBeforeRollback?: boolean
-}
-
 export type PanePtyExit = {
   handledExitPtyId: string | null
-  onExit: (ptyId: string, exitCode?: number, opts?: PanePtyExitOptions) => void
+  onExit: (ptyId: string, exitCode?: number, opts?: { preserveRendererBinding?: boolean }) => void
   focusSurvivingPtyPaneAfterKeptExit: () => void
 }
 
@@ -95,7 +89,13 @@ const HOST_LOST_REPLACEMENT_COOLDOWN_MS = 10_000
 
 export function bindPanePtyExit(session: PanePtyExitSession): void {
   let lastHostLostReplacementAt = -Infinity
-  session.onExit = (ptyId: string, exitCode = 0, opts: PanePtyExitOptions = {}): void => {
+  // Ended by a given-up sleep before this window heard that it had failed; holds for whoever reports the exit first.
+  let sleptBeforeRollbackPtyId: string | null = null
+  session.onExit = (
+    ptyId: string,
+    exitCode = 0,
+    opts: { preserveRendererBinding?: boolean } = {}
+  ): void => {
     if (session.handledExitPtyId === ptyId) {
       return
     }
@@ -104,21 +104,25 @@ export function bindPanePtyExit(session: PanePtyExitSession): void {
       isHostPtySleepPending(ptyId, session.runtimeEnvironmentId)
     ) {
       // Why: the transport emits exit once; replay it only after a verified commit so rollback keeps renderer state retryable.
-      const sleptLate = opts.sleptBeforeRollback === true || isPtyExitSleptLate(ptyId)
+      const sleptLate = sleptBeforeRollbackPtyId === ptyId || isPtyExitSleptLate(ptyId)
       deferPtyShutdownExit(ptyId, (settlement) => {
         if (settlement === 'committed') {
+          sleptBeforeRollbackPtyId = null
           session.onExit(ptyId, exitCode, { preserveRendererBinding: true })
         } else if (sleptLate) {
+          sleptBeforeRollbackPtyId = ptyId
           // Once the failed sleep has put its workspace back, or that would start a shell in the ended tab.
           setTimeout(() => {
-            if (!session.disposed) {
-              session.onExit(ptyId, exitCode, { sleptBeforeRollback: true })
+            if (!session.disposed && sleptBeforeRollbackPtyId === ptyId) {
+              session.onExit(ptyId, exitCode)
             }
           })
         }
       })
       return
     }
+    const sleptBeforeRollback = sleptBeforeRollbackPtyId === ptyId
+    sleptBeforeRollbackPtyId = null
     const isUnverifiedExit = !isProvenProcessExit(exitCode)
     const preserveRendererBinding =
       opts.preserveRendererBinding === true ||
@@ -155,7 +159,7 @@ export function bindPanePtyExit(session: PanePtyExitSession): void {
     session.dropSideEffectFactConsumer()
     // Clear the local mark too so a rebound PTY cannot skip hidden gating.
     session.releaseHiddenRendererPtyDelivery()
-    const replacedByRestart = opts.sleptBeforeRollback === true || isPtyExitReplacedByRestart(ptyId)
+    const replacedByRestart = sleptBeforeRollback || isPtyExitReplacedByRestart(ptyId)
     const hostLost = isPtyExitHostLost(ptyId)
     // Synthetic host loss preserves leaf↔PTY identity for reconnect; confirmed restart or host-loss death permits replacement as a first spawn.
     if (!isUnverifiedExit || replacedByRestart || hostLost) {
@@ -222,7 +226,7 @@ export function bindPanePtyExit(session: PanePtyExitSession): void {
       session.manager.setPaneGpuRendering(session.pane.id, true)
       if (replacedByRestart) {
         // Nothing else will replace this process; the pane takes it back when shown.
-        if (opts.sleptBeforeRollback) {
+        if (sleptBeforeRollback) {
           offerSleptReplacement(session, ptyId)
         } else {
           const arm = isPtyExitSleptLate(ptyId) ? armSleptReplacement : armRestartReplacement
