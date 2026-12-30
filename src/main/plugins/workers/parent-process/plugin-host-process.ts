@@ -7,6 +7,7 @@ import {
   PLUGIN_WORKER_READY_TIMEOUT_MS,
   PLUGIN_WORKER_SHUTDOWN_GRACE_MS,
   readPluginWorkerEvent,
+  type PluginWorkerReady,
   WORKER_EVENTS,
   WORKER_METHODS
 } from '../../../../shared/plugins/workers/plugin-host-protocol'
@@ -29,6 +30,7 @@ import * as workerEnv from './plugin-worker-env'
 import { pipePluginWorkerOutput } from './plugin-worker-output-buffer'
 import { PluginWorkerHostCalls } from './plugin-worker-host-calls'
 import { createPluginWorkerEventWindow } from './plugin-worker-event-window'
+import { createPluginWorkerChatConnections } from './plugin-worker-chat-connections'
 import { createPluginWorkerCloseDeadline } from './plugin-worker-close-deadline'
 import { endPluginWorkerTree, reapPluginWorkerGroup } from './plugin-worker-tree-end'
 
@@ -41,21 +43,12 @@ export function resolvePluginHostEntryPath(appPath: string, isPackaged: boolean)
   return existsSync(direct) ? direct : join(basePath, 'out', 'main', 'plugin-host-entry.js')
 }
 
-export async function startPluginWorker(
-  options: StartPluginWorkerOptions
-): Promise<PluginWorkerHandle> {
-  const { pluginId, rootDir, mainEntry, entryPath, log } = options
-  const readyTimeoutMs = options.readyTimeoutMs ?? PLUGIN_WORKER_READY_TIMEOUT_MS
-  const invokeTimeoutMs = options.invokeTimeoutMs ?? PLUGIN_WORKER_INVOKE_TIMEOUT_MS
-  const eventTimeoutMs = options.eventTimeoutMs ?? PLUGIN_WORKER_EVENT_TIMEOUT_MS
-  const holdsConnection = options.holdsConnection === true
-  const shutdownGraceMs = holdsConnection
-    ? PLUGIN_CONNECTION_SHUTDOWN_GRACE_MS
-    : PLUGIN_WORKER_SHUTDOWN_GRACE_MS
+function launchPluginWorker(
+  entryPath: string,
+  holdsConnection: boolean
+): { child: ChildProcess; useStructuredJson: boolean } {
   // Its own process group lets Orca end what the worker started, even after the worker is gone.
   const ownGroup = holdsConnection && process.platform !== 'win32' ? { detached: true } : {}
-  const tag = `[plugin:${pluginId}]`
-
   const aotLaunch = workerEnv.resolvePluginHostAotLaunch()
   const child: ChildProcess = aotLaunch
     ? spawn(aotLaunch.program, aotLaunch.args, {
@@ -73,6 +66,23 @@ export async function startPluginWorker(
         serialization: 'advanced',
         execArgv: ['--max-semi-space-size=4']
       })
+  return { child, useStructuredJson: aotLaunch?.serialization === 'json' }
+}
+
+export async function startPluginWorker(
+  options: StartPluginWorkerOptions
+): Promise<PluginWorkerHandle> {
+  const { pluginId, rootDir, mainEntry, entryPath, log } = options
+  const readyTimeoutMs = options.readyTimeoutMs ?? PLUGIN_WORKER_READY_TIMEOUT_MS
+  const invokeTimeoutMs = options.invokeTimeoutMs ?? PLUGIN_WORKER_INVOKE_TIMEOUT_MS
+  const eventTimeoutMs = options.eventTimeoutMs ?? PLUGIN_WORKER_EVENT_TIMEOUT_MS
+  const holdsConnection = options.holdsConnection === true
+  const shutdownGraceMs = holdsConnection
+    ? PLUGIN_CONNECTION_SHUTDOWN_GRACE_MS
+    : PLUGIN_WORKER_SHUTDOWN_GRACE_MS
+  const tag = `[plugin:${pluginId}]`
+
+  const { child, useStructuredJson } = launchPluginWorker(entryPath, holdsConnection)
   pipePluginWorkerOutput(child.stdout, 'info', log)
   pipePluginWorkerOutput(child.stderr, 'error', log)
   workerEnv.attachPluginWorkerWatchdogPipe(child)
@@ -86,17 +96,19 @@ export async function startPluginWorker(
   let disposed = false
   let lastActivityAt = Date.now()
 
-  const useStructuredJson = aotLaunch?.serialization === 'json'
   const sendToChild = (message: PluginEnvelope): void => {
     if (child.connected) {
       child.send(workerEnv.encodePluginIpcMessage(message, useStructuredJson))
     }
   }
 
+  /** Settles when the process has exited and, where Orca ended it, its children too. */
+  const gone = Promise.withResolvers<void>()
   let treeEnd: Promise<void> | null = null
   function killWorker(): void {
     if (holdsConnection) {
       treeEnd ??= endPluginWorkerTree(child)
+      chat?.endAll('the plugin is being stopped')
     } else {
       child.kill('SIGKILL')
     }
@@ -112,6 +124,18 @@ export async function startPluginWorker(
       killWorker()
     }
   })
+
+  const requests: PluginWorkerRequestChannel = {
+    pending: pendingCommands,
+    send: sendToChild,
+    nextId: () => nextId++,
+    // A connection holder that Orca ends takes nothing more, long before it has exited.
+    isRunning: () => !exited && !disposed && !treeEnd,
+    tag
+  }
+  const chat = holdsConnection
+    ? createPluginWorkerChatConnections(requests, { kill: killWorker, gone: gone.promise }, log)
+    : null
 
   function rejectAllPending(reason: string): void {
     for (const [callId, entry] of pendingCommands) {
@@ -129,7 +153,11 @@ export async function startPluginWorker(
       reapPluginWorkerGroup(child)
     }
     rejectAllPending(`${tag} worker exited before responding`)
-    const reportExit = (): void => exitCallbacks.forEach((callback) => callback(code))
+    chat?.endAll('the plugin stopped')
+    const reportExit = (): void => {
+      exitCallbacks.forEach((callback) => callback(code))
+      gone.resolve()
+    }
     // Why: a crash report starts the next worker, which must not meet this one's children.
     if (treeEnd) {
       void treeEnd.then(reportExit)
@@ -145,7 +173,7 @@ export async function startPluginWorker(
     }
   })
 
-  const commands = await new Promise<string[]>((resolve, reject) => {
+  const ready = await new Promise<PluginWorkerReady>((resolve, reject) => {
     let settled = false
     const timer = setTimeout(() => {
       fail(new Error(`${tag} worker did not become ready within ${readyTimeoutMs}ms`))
@@ -201,7 +229,14 @@ export async function startPluginWorker(
           lastActivityAt = Date.now()
           const { id } = message
           const signal = inFlightHostCalls.start(id)
-          void options.executeHostCall(message.method, message.params, signal).then((outcome) => {
+          if (!signal) {
+            log('warn', `ignoring a second call with the open id ${id}`)
+            return
+          }
+          const { method, params } = message
+          void (
+            chat?.handleCall(method, params) ?? options.executeHostCall(method, params, signal)
+          ).then((outcome) => {
             lastActivityAt = Date.now()
             if (inFlightHostCalls.finish(id)) {
               sendToChild(pluginOutcomeResponse(id, outcome))
@@ -220,7 +255,7 @@ export async function startPluginWorker(
         settled = true
         clearTimeout(timer)
         options.signal?.removeEventListener('abort', onAbort)
-        resolve(event.payload.commands)
+        resolve(event.payload)
       } else if (event?.event === WORKER_EVENTS.panelPost) {
         lastActivityAt = Date.now()
         options.onPanelPost?.(event.payload)
@@ -244,7 +279,7 @@ export async function startPluginWorker(
         mainEntry,
         grantedCapabilities: [...options.grantedCapabilities],
         ...(options.allowProposed ? { allowProposed: true } : {}),
-        ...(holdsConnection ? { shutdownGraceMs } : {})
+        ...(holdsConnection ? { holdsConnection, shutdownGraceMs } : {})
       })
     )
     if (options.signal?.aborted) {
@@ -252,20 +287,11 @@ export async function startPluginWorker(
     }
   }).catch(async (error: unknown) => {
     // Why: the next worker of this plugin may start as soon as this rejects.
-    if (holdsConnection && child.pid !== undefined && !exited) {
-      await new Promise<void>((resolve) => child.once('exit', () => resolve()))
+    if (holdsConnection && child.pid !== undefined) {
+      await gone.promise
     }
-    await treeEnd
     throw error
   })
-
-  const requests: PluginWorkerRequestChannel = {
-    pending: pendingCommands,
-    send: sendToChild,
-    nextId: () => nextId++,
-    isRunning: () => !exited && !disposed,
-    tag
-  }
 
   let closed: Promise<void> | null = null
   const closeDeadline = createPluginWorkerCloseDeadline((graceMs) => {
@@ -274,7 +300,8 @@ export async function startPluginWorker(
   })
 
   return {
-    commands,
+    commands: ready.commands,
+    ...(chat ? { chat: { apps: ready.chatApps ?? [], connect: chat.connect } } : {}),
     invokeCommand(commandId, args) {
       return sendPluginWorkerRequest(
         requests,
@@ -320,14 +347,12 @@ export async function startPluginWorker(
     dispose(closeWithinMs = shutdownGraceMs) {
       disposed = true
       events.clear()
+      chat?.endAll('the plugin was stopped')
       if (exited) {
-        return closed ?? treeEnd ?? Promise.resolve()
+        return gone.promise
       }
       if (!closed) {
-        closed = new Promise<void>((resolve) => child.once('exit', () => resolve())).then(() => {
-          closeDeadline.clear()
-          return treeEnd ?? undefined
-        })
+        closed = gone.promise.then(() => closeDeadline.clear())
         sendToChild(pluginEvent(WORKER_EVENTS.shutdown))
       }
       closeDeadline.arm(Math.min(closeWithinMs, shutdownGraceMs))
