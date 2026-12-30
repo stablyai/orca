@@ -34,7 +34,7 @@ export function isMacProtectedWatchRoot(
   return MAC_PROTECTED_WATCH_ROOT_RE.test(path.replace(/\\/g, '/'))
 }
 
-export type ActiveGitStatusPollingArgs = {
+type ActiveGitStatusPollingArgs = {
   activeWorktreeId: string | null
   worktreePath: string | null
   rightSidebarOpen: boolean

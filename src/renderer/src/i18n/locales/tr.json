@@ -28773,6 +28773,8 @@
       "count": "Çalışan {{count}} terminal"
     },
     "restartedInputNotSent": "Siz yazarken terminal yeniden başlatıldı, bu nedenle girdilerinizin bir kısmı terminale ulaşmamış olabilir. Yeniden yazmadan önce yeni kabuğu kontrol edin.",
+    "typedTextMayBeLost": "Yazdığınız metnin bir kısmı terminale ulaşmamış olabilir.",
+    "orcaReconnecting": "Yeniden bağlanılıyor…",
     "typingBeforeStartNotSent": "Terminal başlatılırken yazılan bazı tuşlar gönderilmedi.",
     "recentImages": {
       "pasted": "Yapıştırılan görsel",

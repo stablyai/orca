@@ -29227,6 +29227,8 @@
       "count": "실행 중인 터미널 {{count}}개"
     },
     "restartedInputNotSent": "입력하는 동안 터미널이 다시 시작되어 일부 입력이 전달되지 않았을 수 있습니다. 다시 입력하기 전에 새 셸을 확인하세요.",
+    "typedTextMayBeLost": "입력한 텍스트 일부가 터미널에 전달되지 않았을 수 있습니다.",
+    "orcaReconnecting": "다시 연결 중…",
     "typingBeforeStartNotSent": "터미널이 시작되는 동안 입력한 일부 키는 전송되지 않았습니다.",
     "windowsFontWeight": {
       "title": "Windows의 터미널 글자가 더 얇아졌습니다",

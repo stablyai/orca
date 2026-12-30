@@ -3,6 +3,7 @@
 // opens its page where that host's own pages open, and the host finishes on its own.
 import { useEffect, useSyncExternalStore } from 'react'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
+import { hostAccountSignInFailureText } from '@/runtime/provider-accounts/sign-in/host-account-sign-in-failure-text'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import type {
   OrcaAccountApprovalPrompt,
@@ -287,7 +288,9 @@ async function follow(
       entry.flowId = null
       setSignIn(
         hostId,
-        flow.phase === 'failed' ? { phase: 'failed', error: flow.error ?? '' } : IDLE
+        flow.phase === 'failed'
+          ? { phase: 'failed', error: hostAccountSignInFailureText(flow) }
+          : IDLE
       )
       void refreshBotHostOrcaAccount(hostId)
       return

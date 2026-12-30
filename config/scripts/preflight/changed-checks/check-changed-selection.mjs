@@ -86,7 +86,7 @@ const RATCHET_INPUTS = {
     'src/shared/',
     'src/cli/'
   ],
-  'check-relative-shared-import-ratchet.mjs': ['src/', 'tests/'],
+  'check-relative-shared-import-ratchet.mjs': ['src/', 'tests/', 'mobile/'],
   'check-render-write-ratchet.mjs': ['src/renderer/src/', 'mobile/src/'],
   'check-render-path-translate-ratchet.mjs': ['src/renderer/src/'],
   'check-repo-host-read-ratchet.mjs': ['src/cli/', 'src/main/', 'src/shared/'],
