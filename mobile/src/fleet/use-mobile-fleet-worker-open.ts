@@ -4,6 +4,7 @@ import { botGroupRouteHref } from '../bots/bot-group-room-host'
 import { openBotItemWorker } from '../bots/items/bot-item-worker-open'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useRouteHandoff } from '../navigation/route-handoff'
+import { useOptionalRpcClientContext } from '../transport/connection/rpc-client-context-contract'
 import { useOpenMobileSession } from '../session/use-open-mobile-session'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -24,6 +25,7 @@ export function useMobileFleetWorkerOpen(
   const openMobileSession = useOpenMobileSession()
   const t = useMobileTranslation()
   const router = useRouteHandoff()
+  const clients = useOptionalRpcClientContext()
   return useCallback(
     (host: Pick<FleetHost, 'environmentId'>, worker: FleetHostWorker) => {
       const executionHost =
@@ -40,6 +42,9 @@ export function useMobileFleetWorkerOpen(
         },
         {
           client,
+          hostId,
+          ...(executionHost ? { executionHost } : {}),
+          getAllClients: clients?.getAllClients,
           loaded: [],
           current: () => true,
           showToast,
@@ -60,6 +65,6 @@ export function useMobileFleetWorkerOpen(
         }
       )
     },
-    [client, hostId, openMobileSession, router, showToast, t]
+    [client, clients, hostId, openMobileSession, router, showToast, t]
   )
 }
