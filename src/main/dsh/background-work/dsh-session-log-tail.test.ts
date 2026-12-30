@@ -1,4 +1,4 @@
-import { appendFile, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { appendFile, mkdtemp, rename, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { zstdCompressSync } from 'node:zlib'
@@ -12,18 +12,38 @@ afterEach(async () => {
   }
 })
 
-it('reads each record once when a read lands in the middle of a write', async () => {
+const frame = (...seqs: number[]) =>
+  zstdCompressSync(seqs.map((seq) => `{"type":"a","seq":${seq},"time":${seq}}\n`).join(''))
+
+it('reads each record once, whatever happens to the log', async () => {
   folder = await mkdtemp(join(tmpdir(), 'dsh-log-'))
   const path = join(folder, 'session.v4.jsonl.zstd')
-  const tail = new DshSessionLogTail(async () => path)
-  const read = () => tail.read(() => true)
-  const second = zstdCompressSync('{"seq":2}\n{"seq":3}\n')
+  const tail = new DshSessionLogTail(async () => path, new AbortController().signal)
+  const read = async () => {
+    const seqs: number[] = []
+    await tail.read(
+      () => true,
+      ({ seq }) => seqs.push(seq)
+    )
+    return seqs
+  }
 
-  await writeFile(path, zstdCompressSync('{"seq":1}\n'))
-  expect(await read()).toEqual(['{"seq":1}'])
-  await appendFile(path, second.subarray(0, -6))
+  await writeFile(path, frame(1))
+  expect(await read()).toEqual([1])
+  // A read lands in the middle of a write.
+  const next = frame(2, 3)
+  await appendFile(path, next.subarray(0, -6))
+  const torn = await read()
+  await appendFile(path, next.subarray(-6))
+  expect([...torn, ...(await read())]).toEqual([2, 3])
+  // Another log with the same past, then a shorter one, takes its place.
+  await writeFile(`${path}.new`, Buffer.concat([frame(1, 2, 3), frame(4)]))
+  await rename(`${path}.new`, path)
+  expect(await read()).toEqual([4])
+  await writeFile(path, frame(9))
+  expect(await read()).toEqual([9])
+  await rm(path)
   expect(await read()).toEqual([])
-  await appendFile(path, second.subarray(-6))
-  expect(await read()).toEqual(['{"seq":2}', '{"seq":3}'])
-  expect(await read()).toEqual([])
+  await writeFile(path, frame(9, 10))
+  expect(await read()).toEqual([10])
 })

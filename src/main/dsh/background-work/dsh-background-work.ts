@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { BoundedMap } from '#shared/collections/bounded-map'
 import { DshWorkReport } from '../../acp/acp-dialects/dsh-work-reports'
+import { DSH_END_STATES, type DshLogRecord } from './dsh-session-log-tail'
 import { DshWorkflowRuns } from './dsh-workflow-runs'
 
 function workRecord<T extends string, D extends z.ZodRawShape>(type: T, data: D) {
@@ -38,21 +39,14 @@ const recordSchema = lazyZodSchema(() =>
       seq: z.number(),
       outcome: z.string()
     }),
-    workRecord('tool-workflow/run-end', { runId: z.string(), stopReason: z.string() }),
-    workRecord('goal/change', {
-      createdAt: z.number().optional(),
-      goal: z
-        .object({
-          id: z.string().min(1),
-          objective: z.string().trim().min(1),
-          phase: z.enum(['active', 'paused', 'blocked', 'complete'])
-        })
-        .nullish()
-    })
+    workRecord('tool-workflow/run-end', { runId: z.string(), stopReason: z.string() })
   ])
 )
 
-const WORK_RECORD = /"type":"(?:job\/|subagent\/catalog"|tool-workflow\/|goal\/change")/
+/** The newest ones; no chat runs more at a time. */
+export const MAX_CHILDREN = 64
+
+const WORK_RECORD = /"type":"(?:job\/|subagent\/catalog"|tool-workflow\/)/
 const RUNS_IN_BACKGROUND = /\\"run_in_background\\":\s*true/
 
 /** Cheap enough for every line of a long log. */
@@ -69,11 +63,14 @@ export class DshBackgroundWork {
   /** Every command registers as a job; only these keep running after their call. */
   private readonly backgroundCalls = new BoundedMap<string, true>({ maxEntries: 256 })
   /** Workflow agents are listed as subagents too, just before the run names them. */
-  private readonly unclaimed = new Map<string, { label?: string; waited: boolean }>()
-  private goalActive = false
-  private reports: DshWorkReport[] = []
+  private readonly unclaimed = new BoundedMap<string, { label?: string; waited: boolean }>({
+    maxEntries: MAX_CHILDREN
+  })
+  /** The record being folded is history: it sets the state and is not reported. */
+  private silent = false
 
   constructor(
+    private readonly emit: (report: DshWorkReport) => void,
     private readonly startChild: (childId: string, label?: string) => void,
     /** Records before `since` are history; `running` when this process may still work on them. */
     private readonly earlier: { since: number; running: boolean }
@@ -83,28 +80,21 @@ export class DshBackgroundWork {
     return this.jobs.size > 0 || this.runs.size > 0 || this.unclaimed.size > 0
   }
 
-  get hasGoal(): boolean {
-    return this.goalActive
-  }
-
-  /** The updates of one read, in log order. */
-  apply(lines: readonly string[]): DshWorkReport[] {
-    for (const line of lines) {
-      const record = recordSchema.safeParse(parsedDshLine(line)).data
-      const history = record !== undefined && record.time < this.earlier.since
-      if (record && (!history || this.earlier.running)) {
-        this.applyRecord(record)
-        if (history) {
-          this.reports = []
-          this.runs.take()
-        }
+  apply(value: DshLogRecord): void {
+    const record = recordSchema.safeParse(value).data
+    this.silent = value.time < this.earlier.since
+    if (record && (!this.silent || this.earlier.running)) {
+      this.applyRecord(record)
+      if (this.silent) {
+        this.runs.forget()
       }
     }
+  }
+
+  /** What one read leaves to say once, whatever number of records it had. */
+  settle(): void {
     this.reportChildren()
-    return [
-      ...this.reports.splice(0),
-      ...this.runs.take().map((workflow) => new DshWorkReport({ workflow }))
-    ]
+    this.runs.take().forEach((workflow) => this.emit(new DshWorkReport({ workflow })))
   }
 
   private applyRecord(record: z.infer<typeof recordSchema>): void {
@@ -120,12 +110,16 @@ export class DshBackgroundWork {
         }
         this.jobs.add(jobId)
         this.report({
-          taskId: jobId,
-          kind: 'command',
-          label,
-          state: 'working',
-          startedAt,
-          parentToolUseId: toolCall.callId
+          backgroundTasks: [
+            {
+              taskId: jobId,
+              kind: 'command',
+              label,
+              state: 'working',
+              startedAt,
+              parentToolUseId: toolCall.callId
+            }
+          ]
         })
         return
       }
@@ -134,10 +128,14 @@ export class DshBackgroundWork {
         if (this.jobs.delete(jobId)) {
           const failed = status === 'failed' || /^exit code: [1-9]/.test(detail ?? '')
           this.report({
-            taskId: jobId,
-            state: status === 'killed' ? 'idle' : failed ? 'blocked' : 'done',
-            settledAt: finishedAt,
-            ...(failed && detail ? { error: detail } : {})
+            backgroundTasks: [
+              {
+                taskId: jobId,
+                state: status === 'killed' ? 'idle' : failed ? 'blocked' : 'done',
+                settledAt: finishedAt,
+                ...(failed && detail ? { error: detail } : {})
+              }
+            ]
           })
         }
         return
@@ -165,38 +163,13 @@ export class DshBackgroundWork {
         return
       case 'tool-workflow/run-end': {
         const { runId, stopReason } = record.data
-        const stopped = stopReason === 'cancelled'
-        this.runs.end(
-          runId,
-          stopReason === 'completed' ? 'completed' : stopped ? 'stopped' : 'failed'
-        )
-        return
-      }
-      case 'goal/change': {
-        const { goal, createdAt = record.time } = record.data
-        this.goalActive = goal?.phase === 'active'
-        this.reports.push(
-          new DshWorkReport({
-            threadGoal: {
-              goal: goal
-                ? {
-                    id: goal.id,
-                    objective: goal.objective,
-                    status: goal.phase,
-                    tokenBudget: null,
-                    tokensUsed: 0,
-                    timeUsedSeconds: Math.max(0, Math.round((record.time - createdAt) / 1000))
-                  }
-                : null
-            }
-          })
-        )
+        this.runs.end(runId, DSH_END_STATES[stopReason] ?? 'failed')
       }
     }
   }
 
   private reportChildren(): void {
-    for (const [childId, child] of this.unclaimed) {
+    for (const [childId, child] of this.unclaimed.entries()) {
       if (this.runs.size > 0 && !child.waited) {
         child.waited = true
       } else {
@@ -206,15 +179,9 @@ export class DshBackgroundWork {
     }
   }
 
-  private report(task: NonNullable<DshWorkReport['work']['backgroundTasks']>[number]): void {
-    this.reports.push(new DshWorkReport({ backgroundTasks: [task] }))
-  }
-}
-
-export function parsedDshLine(line: string): unknown {
-  try {
-    return JSON.parse(line)
-  } catch {
-    return null
+  private report(work: DshWorkReport['work']): void {
+    if (!this.silent) {
+      this.emit(new DshWorkReport(work))
+    }
   }
 }

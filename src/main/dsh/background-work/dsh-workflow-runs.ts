@@ -53,6 +53,16 @@ export class DshWorkflowRuns {
     }
   }
 
+  /** Drops what changed without a word: it is history. */
+  forget(): void {
+    for (const id of this.changed) {
+      if (this.runs.get(id)?.ended) {
+        this.runs.delete(id)
+      }
+    }
+    this.changed.clear()
+  }
+
   /** The runs that changed since the last call. */
   take(): AcpWorkflowUpdate[] {
     const updates = [...this.changed].flatMap((id): AcpWorkflowUpdate[] => {

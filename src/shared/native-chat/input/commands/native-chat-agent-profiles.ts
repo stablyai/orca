@@ -31,8 +31,6 @@ export type NativeChatAgentProfile = {
   textDrivenCommands?: readonly string[]
   /** The agent's own /goal resumes a paused goal with `/goal resume`. */
   resumesOwnGoal?: true
-  /** The agent's chat server has no /goal, so its goal is only shown. */
-  goalReadOnly?: true
   /** Built-in commands that take a task or skill prompt; picking one inserts it instead of sending bare. */
   insertOnPickCommands?: readonly string[]
 }
@@ -185,8 +183,7 @@ const NATIVE_CHAT_AGENT_PROFILES: Record<NativeChatAgent, NativeChatAgentProfile
     skillPrefix: '/',
     skillSourceOwner: 'dsh',
     keepsScannedSkills: true,
-    expandsSlashCommandsFromText: true,
-    goalReadOnly: true
+    expandsSlashCommandsFromText: true
   },
   // Qoder CN reports skills as commands. Only shared `.agents/skills` roots are known; its own folder is unverified.
   'qoder-cn': {

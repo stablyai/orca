@@ -1,5 +1,4 @@
-// DeepSeek Harness's ACP server never reports subagents, workflows, background commands or its goal,
-// so they are read from the session logs it writes on this host.
+// DeepSeek Harness's ACP server reports none of this, so its session logs on this host are read.
 
 import { dirname, join } from 'node:path'
 import { isPlainRecord } from '#shared/validation/plain-record'
@@ -10,27 +9,17 @@ import type {
 } from '../../acp/launch/acp-launch-observers'
 import { resolveDshHomeForEnv } from '../dsh-configured-model'
 import { canonicalDshLogInDir, DSH_TRANSCRIPT_IMPORT } from '../dsh-transcript-import'
-import { DshBackgroundWork, isDshWorkRecord } from './dsh-background-work'
+import { DshBackgroundWork, isDshWorkRecord, MAX_CHILDREN } from './dsh-background-work'
 import { DshChildLog } from './dsh-child-log'
 import { DshSessionLogTail } from './dsh-session-log-tail'
 
 const POLL_MS = 1_000
 const FIRST_POLL_MS = 250
-/** An open goal alone changes only when a reply works on it. */
-const GOAL_POLL_MS = 3_000
 /** How long to look for the work a call has just started. */
 const LOOK_FOR_WORK_MS = 20_000
-const MAX_CHILDREN = 64
 const MAX_FAILURES = 5
 
-const WORK_TOOLS = new Set([
-  'subagent',
-  'subagent_fork',
-  'send_message',
-  'workflow',
-  'create_goal',
-  'update_goal'
-])
+const WORK_TOOLS = new Set(['subagent', 'subagent_fork', 'workflow'])
 
 function startsWork(update: unknown): boolean {
   if (!isPlainRecord(update) || update.sessionUpdate !== 'tool_call') {
@@ -46,22 +35,25 @@ class DshSessionLogObserver implements AcpChildSessionObserver {
   private readonly log: DshSessionLogTail
   private readonly work: DshBackgroundWork
   private readonly children = new Map<string, DshChildLog>()
+  private readonly closing = new AbortController()
+  private readonly since: number
+  /** An agent that kept running while Orca was closed can still be at work it started before. */
+  private readonly keptRunning: boolean
+  private skipped: Promise<void> | undefined
   private sessionDir: string | null = null
   private started: boolean
   private paused = false
-  private disposed = false
   private reading = false
   private lookUntil = 0
   private failures = 0
   private timer: ReturnType<typeof setTimeout> | undefined
 
   constructor(private readonly input: Parameters<AcpChildSessionObserverFactory>[0]) {
-    const { providerSessionId, launch, now } = input
-    const since = input.reopening ? now() : 0
-    // An agent that kept running while Orca was closed can still be at work it started before.
-    const keptRunning = input.reopening === true && input.deferred !== true
+    const { providerSessionId, launch, reopening, deferred, now } = input
+    this.since = reopening ? now() : 0
+    this.keptRunning = reopening === true && deferred !== true
+    this.started = deferred !== true
     const store = join(resolveDshHomeForEnv(launch.env), 'sessions')
-    this.started = input.deferred !== true
     this.log = new DshSessionLogTail(async () => {
       const path = await DSH_TRANSCRIPT_IMPORT.findTranscript({
         providerSessionId,
@@ -71,12 +63,12 @@ class DshSessionLogObserver implements AcpChildSessionObserver {
       })
       this.sessionDir = path && dirname(path)
       return path
+    }, this.closing.signal)
+    this.work = new DshBackgroundWork(this.emit, (childId, label) => this.follow(childId, label), {
+      since: this.since,
+      running: this.keptRunning
     })
-    this.work = new DshBackgroundWork((childId, label) => this.follow(childId, label, since), {
-      since,
-      running: keptRunning
-    })
-    if (keptRunning) {
+    if (this.keptRunning) {
       this.look()
     }
   }
@@ -89,6 +81,10 @@ class DshSessionLogObserver implements AcpChildSessionObserver {
 
   start(): void {
     this.started = true
+    if (this.input.reopening && !this.keptRunning) {
+      // A fresh process works on nothing yet, so its log's past is never read.
+      this.skipped = this.log.skip().catch(() => undefined)
+    }
     this.schedule()
   }
 
@@ -103,7 +99,7 @@ class DshSessionLogObserver implements AcpChildSessionObserver {
   }
 
   dispose(): void {
-    this.disposed = true
+    this.closing.abort()
     this.schedule()
     this.children.clear()
   }
@@ -114,43 +110,33 @@ class DshSessionLogObserver implements AcpChildSessionObserver {
     this.schedule(FIRST_POLL_MS)
   }
 
-  private follow(childId: string, label: string | undefined, since: number): void {
+  private follow(childId: string, label: string | undefined): void {
     const parent = this.sessionDir && dirname(this.sessionDir)
     // The id names a folder beside the parent's.
-    if (!parent || !/^[\w-]+$/.test(childId)) {
+    if (!parent || this.children.size >= MAX_CHILDREN || !/^[\w-]+$/.test(childId)) {
       return
     }
-    if (this.children.size >= MAX_CHILDREN) {
-      const finished = [...this.children].find(([, child]) => !child.running)
-      if (!finished) {
-        return
-      }
-      this.children.delete(finished[0])
-    }
+    const { signal } = this.closing
+    const rootSessionId = this.input.providerSessionId
     this.children.set(
       childId,
       new DshChildLog(
-        {
-          rootSessionId: this.input.providerSessionId,
-          agentId: childId,
-          ...(label ? { label } : {})
-        },
-        new DshSessionLogTail(() => canonicalDshLogInDir(join(parent, childId))),
-        since,
+        { rootSessionId, agentId: childId, ...(label ? { label } : {}) },
+        new DshSessionLogTail(() => canonicalDshLogInDir(join(parent, childId)), signal),
+        this.since,
+        this.emit,
         this.input.now() + LOOK_FOR_WORK_MS
       )
     )
   }
 
   private pollDelay(): number | null {
-    if (this.disposed || !this.started || this.paused || this.failures >= MAX_FAILURES) {
+    const idle = !this.started || this.paused || this.failures >= MAX_FAILURES
+    if (this.closing.signal.aborted || idle) {
       return null
     }
-    const busy =
-      this.work.running ||
-      this.input.now() < this.lookUntil ||
-      [...this.children.values()].some((child) => child.running)
-    return busy ? POLL_MS : this.work.hasGoal ? GOAL_POLL_MS : null
+    const busy = this.work.running || this.children.size > 0 || this.input.now() < this.lookUntil
+    return busy ? POLL_MS : null
   }
 
   private schedule(soonest = Infinity): void {
@@ -168,25 +154,27 @@ class DshSessionLogObserver implements AcpChildSessionObserver {
     this.timer = undefined
     this.reading = true
     try {
-      this.emit(this.work.apply(await this.log.read(isDshWorkRecord)))
-      const looking = this.input.now() < this.lookUntil
-      for (const child of this.children.values()) {
-        // A finished subagent works again only once it is sent more.
-        if (child.running || looking) {
-          this.emit(await child.read(this.input.now()))
-        }
-      }
+      await this.skipped
+      await this.log.read(isDshWorkRecord, (record) => this.work.apply(record))
       this.failures = 0
     } catch {
       this.failures += 1
-    } finally {
-      this.reading = false
-      this.schedule()
     }
+    if (!this.closing.signal.aborted) {
+      this.work.settle()
+    }
+    for (const [childId, child] of this.children) {
+      // One unreadable log ends only its own subagent.
+      if (!(await child.read(this.input.now()).catch(() => child.lost()))) {
+        this.children.delete(childId)
+      }
+    }
+    this.reading = false
+    this.schedule()
   }
 
-  private emit(reports: readonly DshWorkReport[]): void {
-    for (const report of this.disposed ? [] : reports) {
+  private readonly emit = (report: DshWorkReport): void => {
+    if (!this.closing.signal.aborted) {
       this.input.emit(DSH_WORK_METHOD, report)
     }
   }

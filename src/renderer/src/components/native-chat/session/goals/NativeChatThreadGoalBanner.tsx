@@ -53,7 +53,6 @@ export function NativeChatThreadGoalBanner(props: {
   hostChanges: boolean
   /** The agent's own `/goal` resumes a paused goal. */
   agentResumes?: boolean
-  readOnly?: boolean
   /** The composer cannot admit another message or the session is working. */
   sendUnavailable: boolean
   /** The host may take no turn now: Resume, and a clear that enters a turn, are held. */
@@ -103,15 +102,13 @@ export function NativeChatThreadGoalBanner(props: {
           </span>
         ) : null}
         <div className="flex shrink-0 items-center">
-          {props.readOnly ? null : (
-            <GoalAction
-              label={t('components.native-chat.goal.clear', 'Clear goal')}
-              disabled={agentCommandUnavailable}
-              onClick={() => onChange({ kind: 'clear' })}
-            >
-              <Trash2 className="size-3.5" />
-            </GoalAction>
-          )}
+          <GoalAction
+            label={t('components.native-chat.goal.clear', 'Clear goal')}
+            disabled={agentCommandUnavailable}
+            onClick={() => onChange({ kind: 'clear' })}
+          >
+            <Trash2 className="size-3.5" />
+          </GoalAction>
           {statusChange === 'paused' ? (
             <GoalAction
               label={t('components.native-chat.goal.pause', 'Pause goal')}

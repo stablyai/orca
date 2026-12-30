@@ -4,7 +4,7 @@ export const DSH_WORK_METHOD = 'dsh/session/work'
 
 type DshWork = Pick<
   Extract<AcpDialectNotification, { disposition: 'map' }>,
-  'backgroundTasks' | 'child' | 'threadGoal' | 'workflow'
+  'backgroundTasks' | 'child' | 'workflow'
 >
 
 /** What Orca read in DeepSeek Harness's own session log; its ACP server never sends any of it. */
