@@ -478,10 +478,15 @@ function splitOutsideQuotes(script: string): string[] {
  * The next indent goes too: a typed Tab completes. */
 function joinWindowsContinuations(lines: string[]): string {
   const openSyntax = findWindowsOpenSyntax(lines)
+  // After --% a backtick is text too.
+  const continues = lines.map(
+    (line, index) =>
+      ENDS_WITH_WINDOWS_CONTINUATION_RE.test(line) &&
+      !QUOTES.has(openSyntax[index]) &&
+      !/\s--%\s/.test(line)
+  )
   return lines.reduce((script, line, index) =>
-    ENDS_WITH_WINDOWS_CONTINUATION_RE.test(lines[index - 1]) && !QUOTES.has(openSyntax[index - 1])
-      ? script.slice(0, -1) + line.trimStart()
-      : `${script}\n${line}`
+    continues[index - 1] ? script.slice(0, -1) + line.trimStart() : `${script}\n${line}`
   )
 }
 
