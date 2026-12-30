@@ -14,7 +14,6 @@ import { normalizeTagToVersion } from '../../../shared/updater/release-channel'
 import type { UpdateStatus } from '../../../shared/updater/update-status-types'
 import { configureRemoteServerUpdater } from '../../runtime/hosts/management/remote-server-updater'
 import { getRemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
-import { createOrcadAutomaticInstall } from './orcad-automatic-install'
 import { answerOrcadReleaseCheck, type OrcadReleaseCheckAnswer } from './orcad-release-check'
 import { fetchOrcadReleasePublishedAtMs } from './orcad-release-age-policy'
 import {
@@ -26,6 +25,7 @@ import {
   defaultOrcadAppVersion,
   probeOrcadRemoteStoreWritable,
   readInitialOrcadUpdateStatus,
+  rememberFailedOrcadVersion,
   requireOrcadUpdatePin,
   writePendingOrcadActivationIntent,
   type OrcadRemoteUpdaterController,
@@ -37,6 +37,11 @@ import {
 } from './orcad-remote-updater-staging'
 import { gcStandaloneOrcadSlots } from './orcad-standalone-slot-gc'
 import { createOwnedSlotCollector, probeOrcadSlotComplete } from './orcad-staged-slots'
+import {
+  createOrcadSelfUpdate,
+  type OrcadSelfUpdatePorts,
+  type OrcadStagedRelease
+} from './orcad-self-update'
 import { closeOrcadTerminalAdmissionForRestart } from './orcad-terminal-restart-safety'
 import { runOrcadUpdateSchedule } from './orcad-update-schedule'
 import {
@@ -73,6 +78,7 @@ export async function createOrcadRemoteUpdaterController(
     options.isSlotComplete ??
     ((remoteDir: string) => probeOrcadSlotComplete(remoteDir, host, signal))
   let status: UpdateStatus = await readInitialOrcadUpdateStatus(userDataPath)
+  const failedVersion = await rememberFailedOrcadVersion(userDataPath, status)
   // A manual install that reached the requested version leaves no failure to report.
   if (
     status.state === 'error' &&
@@ -81,10 +87,9 @@ export async function createOrcadRemoteUpdaterController(
   ) {
     status = { state: 'idle' }
   }
-  const failedVersion = status.state === 'error' ? (status.version ?? null) : null
   let checkedRelease: OrcadReleaseTarget | null = null
   /** With the release it was downloaded and verified from. */
-  let stagedCandidate: (StagedOrcadCandidate & { release: OrcadReleaseTarget }) | null = null
+  let stagedCandidate: OrcadStagedRelease | null = null
   let operation: Operation | null = null
   let intentAccepted = false
 
@@ -154,27 +159,6 @@ export async function createOrcadRemoteUpdaterController(
     showCheckAnswer(await answerCheck(targetTag))
   }
 
-  /** Never claims the updater: anything a client did meanwhile wins, and a failure changes nothing. */
-  const checkInBackground = async (options: { keepFailure: boolean }): Promise<boolean> => {
-    const before = status
-    if (
-      operation ||
-      stagedCandidate ||
-      before.state === 'checking' ||
-      (options.keepFailure && before.state === 'error')
-    ) {
-      return true
-    }
-    const answer = await answerCheck(undefined)
-    if (operation || status !== before || signal.aborted) {
-      return true
-    }
-    if (answer.status.state === 'error') {
-      return false
-    }
-    showCheckAnswer(answer)
-    return true
-  }
   let schedule: Promise<void> | null = null
 
   const runDownload = async (release: OrcadReleaseTarget): Promise<void> => {
@@ -216,7 +200,7 @@ export async function createOrcadRemoteUpdaterController(
   const runInstall = async (
     candidate: StagedOrcadCandidate,
     fromVersion: string,
-    isStillQuiet: () => boolean = () => true
+    isStillQuiet?: () => Promise<boolean>
   ): Promise<void> => {
     let admission: { release: () => void } | null = null
     try {
@@ -235,7 +219,7 @@ export async function createOrcadRemoteUpdaterController(
         listDaemonGenerations: options.listDaemonGenerations
       })
       signal.throwIfAborted()
-      if (!isStillQuiet()) {
+      if (isStillQuiet && !(await isStillQuiet())) {
         throw new Error('Something started running on this server.')
       }
       status = { state: 'downloaded', version: candidate.appVersion, installing: true }
@@ -273,7 +257,7 @@ export async function createOrcadRemoteUpdaterController(
   }
   const installAndStop = async (
     candidate: StagedOrcadCandidate,
-    isStillQuiet?: () => boolean
+    isStillQuiet?: () => Promise<boolean>
   ): Promise<void> => {
     const installing = runInstall(candidate, getAppVersion(), isStillQuiet)
     own('installing', installing)
@@ -283,6 +267,21 @@ export async function createOrcadRemoteUpdaterController(
       options.shutdownDelayMs ?? INSTALL_SHUTDOWN_DELAY_MS
     )
     timer.unref?.()
+  }
+
+  const selfUpdatePorts: OrcadSelfUpdatePorts = {
+    isOperating: () => operation !== null || signal.aborted,
+    getStatus: () => status,
+    setStatus: (next) => {
+      status = next
+    },
+    getOffered: () => checkedRelease,
+    getStaged: () => stagedCandidate,
+    checkNewest: () => answerCheck(undefined),
+    showCheckAnswer,
+    publishedAtMs: (tag) => fetchOrcadReleasePublishedAtMs(tag, options.fetch ?? fetch, signal),
+    download: startDownload,
+    install: installAndStop
   }
 
   const stopEmergencyFloorWatcher = watchOrcadEmergencyFloor()
@@ -334,23 +333,8 @@ export async function createOrcadRemoteUpdaterController(
     },
     startSchedule: (scheduleHost) => {
       schedule ??= runOrcadUpdateSchedule({
-        check: checkInBackground,
+        ...createOrcadSelfUpdate(scheduleHost, selfUpdatePorts, failedVersion),
         checksEnabled: scheduleHost.checksEnabled,
-        install: createOrcadAutomaticInstall({
-          host: scheduleHost,
-          failedVersion,
-          isOperating: () => operation !== null,
-          getStatus: () => status,
-          setStatus: (next) => {
-            status = next
-          },
-          getOffered: () => checkedRelease,
-          getStaged: () => stagedCandidate,
-          publishedAtMs: (tag) =>
-            fetchOrcadReleasePublishedAtMs(tag, options.fetch ?? fetch, signal),
-          download: startDownload,
-          install: installAndStop
-        }),
         signal
       })
     },

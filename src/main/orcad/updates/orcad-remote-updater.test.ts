@@ -415,7 +415,6 @@ describe('foreground cutover replacement args', () => {
 
 describe('a server that updates itself', () => {
   afterEach(() => vi.useRealTimers())
-  const QUIET_LOOK_MS = 5 * 60_000
 
   /** Runs the server's own schedule on a fast clock; its file work stays real. */
   async function scheduled(overrides: Partial<OrcadRemoteUpdaterSetupOptions> = {}) {
@@ -430,49 +429,58 @@ describe('a server that updates itself', () => {
       hasWork: () => work.running || work.startsAtCommit,
       isQuiet: async () => !work.running
     })
-    const pass = async (ms: number): Promise<void> => {
-      const stepMs = 60_000
-      for (let left = ms; left > 0; left -= stepMs) {
-        await vi.advanceTimersByTimeAsync(Math.min(left, stepMs))
-        // File work a timer started ends before the clock moves on.
-        for (let turn = 0; turn < 20; turn += 1) {
+    /** Fires the schedule's next look and waits until it has set the one after. */
+    const look = async (times: number): Promise<void> => {
+      for (let count = 0; count < times; count += 1) {
+        await vi.advanceTimersToNextTimerAsync()
+        do {
           await new Promise((resolve) => setImmediate(resolve))
-        }
+        } while (vi.getTimerCount() === 0)
       }
     }
-    return { ...server, work, pass }
+    return { ...server, work, look }
   }
 
   it('waits while an agent works, and is not caught out by one that starts as it commits', async () => {
     const server = await scheduled()
     server.work.running = true
-    await server.pass(31_000)
+    await server.look(5)
     expect(server.state()).toBe('downloaded')
-    await server.pass(12 * QUIET_LOOK_MS)
     expect(server.host.stops).toEqual([])
 
     server.work.running = false
     server.work.startsAtCommit = true
-    await server.pass(2 * QUIET_LOOK_MS)
+    await server.look(2)
+    expect(server.host.censusCount).toBe(1)
     expect(server.host.stops).toEqual([])
     expect(existsSync(server.intentPath)).toBe(false)
     expect(server.state()).toBe('downloaded')
     await server.expectOpenToTerminals()
 
     server.work.startsAtCommit = false
-    await server.pass(60 * 60_000 + 3 * QUIET_LOOK_MS)
+    await server.look(3)
     expect(server.host.stops).toEqual(['remote update'])
   })
 
-  it('leaves a version that was rolled back here to a person, instead of restarting onto it again', async () => {
-    const failed = { targetVersion: '1.4.301', message: 'It did not start.' }
+  it('never restarts by itself onto a version that was rolled back here', async () => {
     const root = await mkdtemp(join(tmpdir(), 'orcad-rolled-back-'))
     cleanups.push(() => rm(root, { recursive: true, force: true }))
     await mkdir(dirname(orcadUpdateNoticePath(root)), { recursive: true })
-    await writeFile(orcadUpdateNoticePath(root), JSON.stringify(failed))
+    await writeFile(
+      orcadUpdateNoticePath(root),
+      JSON.stringify({ targetVersion: '1.4.301', message: 'It did not start.' })
+    )
     const server = await scheduled({ userDataPath: root })
-    await server.pass(24 * 60 * 60_000)
+    await server.look(4)
     expect(server.state()).toBe('available')
+    // A client's check clears the notice, and its download leaves the build ready.
+    await server.download()
+    await server.look(4)
     expect(server.host.stops).toEqual([])
+
+    const restarted = await scheduled({ userDataPath: root })
+    await restarted.look(4)
+    expect(restarted.state()).toBe('available')
+    expect(restarted.host.stops).toEqual([])
   })
 })
