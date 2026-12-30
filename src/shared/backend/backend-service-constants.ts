@@ -1,6 +1,7 @@
 import type { OrcaRootTrace } from '../agent-hook-listener/configuration/orca-root-trace-read'
 import type { BackendWindowRestore } from './backend-window-host-contract'
 import type { AutomationRunUsage } from '../automations/history/automation-run'
+export const BACKEND_MAIN_WINDOW_LOADED = 'runtime-window-loaded'
 import {
   DEFAULT_CHANNEL_BUCKET,
   defaultBackendRpcChannel,
@@ -141,6 +142,7 @@ export const BACKEND_RUNTIME_RPC_LIMITS: BackendChannelLimits = {
     'runtime-subscribe': 256,
     'runtime-stream': 256,
     'runtime-cleanup': 64,
+    [BACKEND_MAIN_WINDOW_LOADED]: 1,
     'runtime-terminal': 256,
     'runtime-ipc': 256,
     'runtime-control': 256,
