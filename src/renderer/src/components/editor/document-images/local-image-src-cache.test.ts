@@ -194,3 +194,81 @@ it('recovers a pasted image when its interrupted read fails after the host retur
   expect(await recovery).toMatch(/^blob:/)
   expect(blobUrlCache.get(key)).toBe(await recovery)
 })
+
+it('recovers pasted and unwatched pictures once when the host answers with its window closed, and retries still-missing ones on connected', async () => {
+  const pastedPath = '/agent-session-attachments/00000000-0000-0000-0000-000000000002/paste.png'
+  const unwatchedPath = '/work/app/unwatched.png'
+  const latePath = '/work/app/late.png'
+  const context = {
+    target: { kind: 'environment', environmentId: 'host' } as const,
+    worktreeId: null,
+    worktreePath: null
+  }
+  const access = { kind: 'chat-image' } as const
+  const keyFor = (path: string) => getLocalImageCacheKey(path, null, context, access)
+  const read = (path: string) => loadLocalImageAbsolutePath(path, null, context, access)
+  const interrupted = Promise.withResolvers<never>()
+  let phase: 'offline' | 'window-closed' | 'connected' = 'offline'
+  vi.mocked(readLocalImagePreview).mockImplementation(async (path) => {
+    if (phase === 'offline') {
+      if (path === pastedPath) {
+        return interrupted.promise
+      }
+      throw new Error('disconnected')
+    }
+    if (phase === 'window-closed' && path === latePath) {
+      throw new Error('not ready yet')
+    }
+    return { content: 'AAAA', isBinary: true, mimeType: 'image/png' }
+  })
+
+  const retries = new Map<string, Promise<string | null>>()
+  const release = retainNativeChatHostOutage('host')
+  try {
+    for (const path of [pastedPath, unwatchedPath, latePath]) {
+      const key = keyFor(path)
+      subscribeToLocalImageCacheKey(key, () => {
+        if (!blobUrlCache.has(key)) {
+          retries.set(path, read(path))
+        }
+      })
+    }
+
+    const firstPasted = read(pastedPath)
+    connections.get('host')?.('reconnecting')
+    expect(await read(unwatchedPath)).toBeNull()
+    expect(await read(latePath)).toBeNull()
+    vi.mocked(readLocalImagePreview).mockClear()
+
+    // First answer with the remote window closed recovers pasted and unwatched pictures immediately.
+    phase = 'window-closed'
+    connections.get('host')?.('workspace-window-closed')
+    interrupted.reject(new Error('disconnected'))
+    expect(await firstPasted).toBeNull()
+    expect(await retries.get(pastedPath)).toMatch(/^blob:/)
+    expect(await retries.get(unwatchedPath)).toMatch(/^blob:/)
+    expect(await retries.get(latePath)).toBeNull()
+    expect(blobUrlCache.has(keyFor(pastedPath))).toBe(true)
+    expect(blobUrlCache.has(keyFor(unwatchedPath))).toBe(true)
+    expect(blobUrlCache.has(keyFor(latePath))).toBe(false)
+    expect(readLocalImagePreview).toHaveBeenCalledTimes(3)
+
+    // Repeated non-connected updates must not fire duplicate retries.
+    connections.get('host')?.('workspace-window-closed')
+    connections.get('host')?.('workspace-window-closed')
+    expect(readLocalImagePreview).toHaveBeenCalledTimes(3)
+
+    // Reaching connected gives still-missing pictures a second chance without rereading recovered ones.
+    phase = 'connected'
+    connections.get('host')?.('connected')
+    expect(await retries.get(latePath)).toMatch(/^blob:/)
+    expect(blobUrlCache.has(keyFor(latePath))).toBe(true)
+    expect(readLocalImagePreview).toHaveBeenCalledTimes(4)
+
+    // Repeated connected updates do not retry again.
+    connections.get('host')?.('connected')
+    expect(readLocalImagePreview).toHaveBeenCalledTimes(4)
+  } finally {
+    release()
+  }
+})

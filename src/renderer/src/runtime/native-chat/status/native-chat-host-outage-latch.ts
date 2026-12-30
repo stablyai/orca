@@ -59,13 +59,17 @@ export function createNativeChatHostOutageLatch() {
       }
     },
     track: (environmentId: string) => {
+      let awaitingAnswer = false
       let awaitingConnection = false
       let timer: ReturnType<typeof setTimeout> | undefined
       const unsubscribe = subscribeRuntimeHostConnectionState(environmentId, (state) => {
         const kind = nativeChatHostOutageKind(state)
         if (kind === null) {
-          const recovered = awaitingConnection && state === 'connected'
-          awaitingConnection = awaitingConnection && !recovered
+          const recovered = awaitingAnswer || (awaitingConnection && state === 'connected')
+          awaitingAnswer = false
+          if (state === 'connected') {
+            awaitingConnection = false
+          }
           clearTimeout(timer)
           timer = undefined
           publish(null)
@@ -79,6 +83,7 @@ export function createNativeChatHostOutageLatch() {
         if (kind === 'offline') {
           publish({ environmentId, kind: 'offline' })
         }
+        awaitingAnswer = true
         awaitingConnection = true
         if (timer === undefined) {
           timer = setTimeout(() => {

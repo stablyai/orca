@@ -8,7 +8,12 @@ import { retainNativeChatHostOutage } from '@/runtime/native-chat/status/native-
 import { useAppStore } from '@/store'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import type { RuntimeStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
-import { blobUrlCache, resetLocalImageCacheState } from './local-image-src-cache'
+import { countIo, expectIoAtScale } from '#shared/testing/operation-count.test-support'
+import {
+  blobUrlCache,
+  inFlightBlobUrlLoads,
+  resetLocalImageCacheState
+} from './local-image-src-cache'
 import { readLocalImagePreview } from './local-image-src-reader'
 import { useLocalImageSrc } from './useLocalImageSrc'
 
@@ -38,19 +43,18 @@ function setConnected(next: boolean): void {
     )
 }
 
-const settle = () => act(() => vi.advanceTimersByTimeAsync(50))
+async function settle(): Promise<void> {
+  await act(() => vi.advanceTimersByTimeAsync(50))
+  for (let pass = 0; pass < 64 && inFlightBlobUrlLoads.size > 0; pass += 1) {
+    await act(() => Promise.allSettled(inFlightBlobUrlLoads.values()))
+    await act(() => vi.advanceTimersByTimeAsync(0))
+  }
+}
 
 beforeEach(() => {
   vi.useFakeTimers()
   installWatch = []
-  vi.mocked(readLocalImagePreview).mockImplementation(async (path) => {
-    const refused = refuseNext
-    refuseNext = false
-    if (refused || !connected || path.endsWith('/gone.png')) {
-      throw new Error('unavailable')
-    }
-    return { content: 'AAAA', isBinary: true, mimeType: 'image/png' }
-  })
+  refuseNext = false
   Object.assign(window, {
     api: {
       ...window.api,
@@ -84,74 +88,126 @@ afterEach(() => {
 })
 
 it.each([
-  { name: 'without a file watch', rightSidebarOpen: false, streams: 0, reads: 30 },
-  { name: 'with a file watch', rightSidebarOpen: true, streams: 2, reads: 60 },
+  {
+    name: 'without a file watch',
+    rightSidebarOpen: false,
+    streams: 0,
+    readsAt30: 30,
+    readsAt300: 300
+  },
+  {
+    name: 'with a file watch',
+    rightSidebarOpen: true,
+    streams: 2,
+    readsAt30: 60,
+    readsAt300: 600
+  },
   {
     name: 'with a file watch after one refused reread',
     rightSidebarOpen: true,
     streams: 2,
-    reads: 60,
+    readsAt30: 60,
+    readsAt300: 600,
     refused: true
   }
 ])(
-  'brings 30 missing workspace pictures back $name',
-  async ({ rightSidebarOpen, streams, reads, refused = false }) => {
-    const worktree = makeWorktree({
-      id: 'R::app',
-      repoId: 'R',
-      path: '/work/app',
-      hostId: 'runtime:env-1',
-      runtimeOwnerEnvironmentId: 'env-1'
-    })
-    useAppStore.setState({
-      repos: [
-        {
-          id: 'R',
-          path: '/src',
-          displayName: 'R',
-          badgeColor: '#000',
-          addedAt: 0,
-          executionHostId: 'runtime:env-1'
-        }
-      ],
-      worktreesByRepo: { R: [worktree] },
-      activeWorktreeId: worktree.id,
-      rightSidebarOpen,
-      rightSidebarTab: 'explorer',
-      rightSidebarExplorerView: 'files'
-    })
-    setConnected(true)
-    const release = retainNativeChatHostOutage('env-1')
-    renderHook(() => useEditorExternalWatch())
-    await settle()
-    installWatch[0]?.()
-    setConnected(false)
-    const context = {
-      target: { kind: 'environment', environmentId: 'env-1' } as const,
-      worktreeId: worktree.id,
-      worktreePath: worktree.path
-    }
-    const access = { kind: 'chat-image' } as const
-    const names = [...Array.from({ length: 29 }, (_, index) => `${index}.png`), 'gone.png']
-    for (const name of names) {
-      renderHook(() =>
-        useLocalImageSrc(`/work/app/${name}`, '/work/app/chat.md', null, context, access)
+  'brings 30 and 300 missing workspace pictures back $name',
+  async ({ rightSidebarOpen, streams, readsAt30, readsAt300, refused = false }) => {
+    const io = countIo()
+    try {
+      vi.mocked(readLocalImagePreview).mockImplementation(
+        io.wrap('rpc', async (path) => {
+          const isRefused = refuseNext
+          refuseNext = false
+          if (isRefused || !connected || path.endsWith('/gone.png')) {
+            throw new Error('unavailable')
+          }
+          return { content: 'AAAA', isBinary: true, mimeType: 'image/png' }
+        })
       )
+      await expectIoAtScale(
+        async (size) => {
+          installWatch = []
+          refuseNext = false
+          const worktree = makeWorktree({
+            id: 'R::app',
+            repoId: 'R',
+            path: '/work/app',
+            hostId: 'runtime:env-1',
+            runtimeOwnerEnvironmentId: 'env-1'
+          })
+          useAppStore.setState({
+            repos: [
+              {
+                id: 'R',
+                path: '/src',
+                displayName: 'R',
+                badgeColor: '#000',
+                addedAt: 0,
+                executionHostId: 'runtime:env-1'
+              }
+            ],
+            worktreesByRepo: { R: [worktree] },
+            activeWorktreeId: worktree.id,
+            rightSidebarOpen,
+            rightSidebarTab: 'explorer',
+            rightSidebarExplorerView: 'files'
+          })
+          setConnected(true)
+          const release = retainNativeChatHostOutage('env-1')
+          renderHook(() => useEditorExternalWatch())
+          await settle()
+          installWatch[0]?.()
+          setConnected(false)
+          const context = {
+            target: { kind: 'environment', environmentId: 'env-1' } as const,
+            worktreeId: worktree.id,
+            worktreePath: worktree.path
+          }
+          const access = { kind: 'chat-image' } as const
+          const names = [
+            ...Array.from({ length: size - 1 }, (_, index) => `${index}.png`),
+            'gone.png'
+          ]
+          for (const name of names) {
+            renderHook(() =>
+              useLocalImageSrc(`/work/app/${name}`, '/work/app/chat.md', null, context, access)
+            )
+          }
+          await settle()
+          expect(blobUrlCache.size).toBe(0)
+          return release
+        },
+        async (_release, size) => {
+          refuseNext = refused
+          act(() => setConnected(true))
+          await settle()
+          // The host installs its watch only after the pictures have arrived.
+          act(() => installWatch[1]?.())
+          await settle()
+
+          expect(installWatch).toHaveLength(streams)
+          expect(blobUrlCache.size).toBe(size - 1)
+        },
+        {
+          n: 30,
+          ceiling: (size) => ({
+            fs: 0,
+            rpc: size === 30 ? readsAt30 : readsAt300,
+            sql: 0
+          }),
+          io,
+          cleanup: (release) => {
+            release()
+            cleanup()
+            resetLocalImageCacheState()
+            vi.clearAllTimers()
+            useAppStore.setState(initial, true)
+          }
+        }
+      )
+    } finally {
+      io.restore()
     }
-    await settle()
-    expect(blobUrlCache.size).toBe(0)
-    vi.mocked(readLocalImagePreview).mockClear()
-
-    refuseNext = refused
-    act(() => setConnected(true))
-    await settle()
-    // The host installs its watch only after the pictures have arrived.
-    act(() => installWatch[1]?.())
-    await settle()
-
-    expect(installWatch).toHaveLength(streams)
-    expect(blobUrlCache.size).toBe(29)
-    expect(readLocalImagePreview).toHaveBeenCalledTimes(reads)
-    release()
   }
 )
