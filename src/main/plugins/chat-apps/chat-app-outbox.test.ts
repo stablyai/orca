@@ -12,7 +12,14 @@ import { ChatAppQuestions } from './chat-app-questions'
 import { ChatAppStateStore } from './chat-app-state-store'
 
 const ID = 'acme.my-app/my-app/chat.example.com/scout'
-const ACCOUNT = { id: ID, binding: 'binding-1', botId: 'bot-1', appName: 'My App', me: 'scout' }
+const ACCOUNT = {
+  id: ID,
+  binding: 'binding-1',
+  botId: 'bot-1',
+  appName: 'My App',
+  me: 'scout',
+  owner: 'maya'
+}
 const HOUR = 60 * 60_000
 
 let folder: string
@@ -49,6 +56,7 @@ function startOrca(max = 4_000) {
     bot: () => undefined,
     journal: async () => saved.journal,
     tellOwner: (notice) => told.push(notice),
+    drained: async () => undefined,
     now: () => clock
   })
   quit = () => {
@@ -58,8 +66,12 @@ function startOrca(max = 4_000) {
   outbox.connected(ACCOUNT, {
     me: { id: 'scout' },
     server: 'chat.example.com',
+    can: [],
     limits: { text: { max, countIn: 'characters' } },
     start: () => undefined,
+    edit: async () => ({ kind: 'unknown' }),
+    remove: async () => ({ kind: 'unknown' }),
+    busy: async () => ({ kind: 'unknown' }),
     close: async () => undefined,
     send: async (message) => {
       asked.push(message)
@@ -119,8 +131,16 @@ it('asks a question once when nobody knows whether it arrived, and names it to t
   }
   app = () => ({ kind: 'unknown' })
   const { outbox } = startOrca()
+  const state = { ready: async () => undefined, datesAll: () => true }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a question uses only these members.
-  const questions = new ChatAppQuestions({ seam: () => seam, host: () => ({}), outbox } as never)
+  const deps = {
+    seam: () => seam,
+    host: () => ({}),
+    outbox,
+    state,
+    working: { handle: () => undefined }
+  } as never
+  const questions = new ChatAppQuestions(deps)
   questions.watch()
   await expect.poll(() => asked.length).toBe(1)
   await new Promise((resolve) => setImmediate(resolve))
@@ -194,6 +214,42 @@ it('keeps the thread that the app opens in a chat of two for that one answer', a
   startOrca(12)
   await expect.poll(waiting).toBe(0)
   expect(asked.map(({ thread }) => thread)).toEqual([undefined, 't1', 't1', undefined])
+})
+
+it('keeps a long answer together when the app names a thread that only a reply would open', async () => {
+  app = ({ id }) => ({ kind: 'done', id, thread: id })
+  owe(LONG)
+  owe(LONG, { place: 'room:reply/q1', message: 'q1' })
+  startOrca(12)
+  await expect.poll(waiting).toBe(0)
+  expect(asked.map(({ thread }) => thread)).toEqual(Array(6).fill(undefined))
+})
+
+it('posts every part in the chat itself when the question was deleted meanwhile', async () => {
+  app = ({ thread, replyTo, text }) =>
+    thread || replyTo
+      ? { kind: 'never', why: 'gone' }
+      : { kind: text === PARTS[0] ? 'unknown' : 'done' }
+  owe(LONG, { place: 'room:reply/q1', message: 'q1' })
+  owe('later one', { place: 'room:thread/t1', message: 'q2' })
+  startOrca(12)
+  await expect.poll(waiting).toBe(0)
+  const posted = asked.filter(({ thread, replyTo }) => !thread && !replyTo)
+  expect(posted.map(({ text }) => text).toSorted()).toEqual([...PARTS, 'later one'].toSorted())
+  // Only the first post of each answer tries the question.
+  expect(asked).toHaveLength(6)
+  expect(told).toMatchObject([{ code: 'answerUnsure', detail: PARTS[0] }])
+})
+
+it('rings nobody with a name in an answer, and leaves code and addresses as they are', async () => {
+  const kept = 'see `@here`, a@example.com and [@maya](https://example.com/@maya)'
+  owe(`Thanks @ben and @all, ${kept}, https://example.com/@ben\n\n<div>\n@all\n</div>`)
+  startOrca()
+  await expect.poll(waiting).toBe(0)
+  const quiet = '@\u200b'
+  const [first, block] = texts()[0]!.split(/\n+/)
+  expect(first).toBe(`Thanks ${quiet}ben and ${quiet}all, ${kept}, https://example.com/@ben`)
+  expect(block).toBe(`${quiet}all`)
 })
 
 it('knows that a post did not go which still waited for another one of the chat', async () => {

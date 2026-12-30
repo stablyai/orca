@@ -13493,7 +13493,8 @@
           "uncompared": "O Orca não conseguiu comparar esta versão com a que você aprovou. Confira o que ela pode acessar antes de atualizar.",
           "newInVersion": "Novidades nesta versão:",
           "titleMany": "Revisar {{value0}} atualizações",
-          "history": "Ver as alterações no {{value0}}"
+          "history": "Ver as alterações no {{value0}}",
+          "chatApp": "Não pede nada novo. O Orca pergunta antes de cada atualização de um plugin que conecta um app de chat."
         },
         "PluginNotOfficialWarning": {
           "unknownPublisher": "quem o publicou",
@@ -13610,7 +13611,8 @@
           "failed": "Não foi possível atualizar {{value0}}",
           "morePlugins": "e mais {{value0}} plugins",
           "uncompared": "O Orca não conseguiu compará-la com a versão que você aprovou.",
-          "held": "{{value0}} mudou depois da sua revisão, então aguarda sua revisão em Configurações → Plugins."
+          "held": "{{value0}} mudou depois da sua revisão, então aguarda sua revisão em Configurações → Plugins.",
+          "chatAppTitle": "{{value0}} {{value1}} precisa da sua aprovação"
         },
         "PluginInstallTrustDialog": {
           "titleFolder": "Confirme que você confia nesta pasta",
@@ -16731,7 +16733,7 @@
               },
               "retry": "O espaço de trabalho foi mantido aberto. Tente novamente; se o problema continuar, verifique a conexão do host.",
               "output": {
-                "unsaved": "Não foi possível salvar no disco parte da saída dos terminais, então o espaço de trabalho foi mantido aberto. Verifique o espaço livre em disco e tente novamente."
+                "unsaved": "Não foi possível salvar no disco parte da saída dos terminais, então o espaço de trabalho foi mantido aberto. Verifique se há espaço livre em disco e se o Orca consegue acessar a pasta de dados dele e tente novamente."
               },
               "twin": {
                 "unattributed": "O Orca não conseguiu identificar qual host executa os terminais deste espaço de trabalho, então ele foi mantido aberto. Reconecte os hosts e tente novamente."
@@ -24087,10 +24089,8 @@
       },
       "agent": {
         "AgentCombobox": {
-          "19522e25ee": "Gerenciar agentes",
           "986f946354": "Terminal em Branco",
           "579c768bde": "Nenhum agente corresponde à sua busca.",
-          "48c6a5a9b4": "Buscar agentes...",
           "9c6b59fe58": "Definir como padrão",
           "1b0d6965fa": "Padrão atual"
         },
@@ -24953,6 +24953,7 @@
         "send": "Enviar",
         "sendShortcutHint": "{{shortcut}} para enviar",
         "alternateSteerHint": "{{shortcut}} para orientar",
+        "escapeAgainToStop": "Pressione Esc novamente para parar",
         "alternateInterruptHint": "{{shortcut}} para interromper e enviar",
         "previewQueue": "Colocar na fila",
         "previewSteer": "Orientar",
@@ -27706,7 +27707,6 @@
     "agentSessionContinuation": {
       "untitledSession": "Sessão atual",
       "agent": "Agente",
-      "selectAgent": "Selecionar um Agente",
       "detectingAgents": "Detectando Agentes neste host do espaço de trabalho…",
       "detectionFailed": "Não foi possível detectar Agentes neste host do espaço de trabalho.",
       "noAgents": "Nenhum agente habilitado foi detectado no host deste espaço de trabalho.",
@@ -27854,6 +27854,15 @@
         "sendShortcutCopy": "Escolha {{shortcut}} ou {{shiftShortcut}} para adicionar novas linhas com Enter.",
         "sendShortcutSearchNewLine": "nova linha",
         "sendShortcutSearchShortcut": "atalho de teclado",
+        "escapeToStopTitle": "Parar com Esc",
+        "escapeToStopCopy": "Quantas vezes pressionar Esc na caixa de mensagem para parar o agente. O botão Parar sempre precisa de um só clique.",
+        "escapeToStopOptionStop": "Pressionar uma vez",
+        "escapeToStopOptionConfirm": "Pressionar duas vezes",
+        "escapeToStopOptionIgnore": "Não fazer nada",
+        "escapeToStopSearchEscape": "escape",
+        "escapeToStopSearchStop": "parar",
+        "escapeToStopSearchTwice": "pressionar duas vezes",
+        "escapeToStopSearchNothing": "não fazer nada",
         "followUpBehaviorCopy": "Retém mensagens e imagens até o fim do turno. Cmd/Ctrl+Enter inverte isso para uma mensagem. Com a caixa vazia, envia agora a primeira mensagem da fila.",
         "behaviorTitle": "Comportamento",
         "resumeSearchUpdate": "atualizar",
@@ -28647,10 +28656,6 @@
       "terminal": "Terminal",
       "runChatUnavailable": "O chat da execução está indisponível. O espaço de trabalho está aberto; a saída salva continua nos detalhes da execução.",
       "runTerminalUnavailable": "O terminal da execução está indisponível."
-    },
-    "agentCombobox": {
-      "clearSelection": "Limpar seleção de agente",
-      "startInTerminal": "Iniciar {{value0}} em um terminal"
     },
     "newWorkspace": {
       "agentOptional": "Agente [Opcional]",
@@ -36461,8 +36466,18 @@
       "removeNote": "O login é excluído e ninguém mais poderá pedir algo a {{name}} por lá. O plugin continua instalado.",
       "removeConfirm": "Remover",
       "removeFailed": "Não foi possível remover {{app}}.",
+      "unreachable": "Não é possível conectar ao {{app}} no momento. O Orca continua tentando.",
       "through": "Pelo plugin {{plugin}}",
-      "removeAction": "Remover {{app}}…"
+      "removeAction": "Remover {{app}}…",
+      "notRunning": "O plugin {{plugin}} não está em execução.",
+      "loginRejected": "{{service}} não aceitou esse login.",
+      "otherAccount": "Esse login pertence a outra conta.",
+      "signedOut": "{{app}} desconectou {{name}}. Reconecte para continuar.",
+      "blocked": "{{app}} não permite o acesso de {{name}}.",
+      "loginLost": "O login salvo não existe mais. Reconecte para continuar.",
+      "credentialsUnreadable": "Não foi possível ler os logins salvos dos apps de chat de plugins em {{host}}. Eles podem ter sido salvos por outra cópia do Orca. Se você configurar novamente, todos terão de ser informados de novo, para cada agente deste computador.",
+      "howToAsk": "Envie uma mensagem direta para <code>{{handle}}</code> ou mencione-o em um grupo. Responda às mensagens dele para continuar.",
+      "says": "{{app}} diz: {{text}}"
     },
     "lark": {
       "setup": {
