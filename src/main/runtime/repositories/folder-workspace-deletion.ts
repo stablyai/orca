@@ -30,7 +30,7 @@ import type { BeforeCallerStop } from '../workspaces/removal/reply-before-caller
 export type FolderWorkspaceDeleteOptions = FolderWorkspaceMutationOptions & {
   runHooks?: boolean
   allowFailedArchiveHook?: boolean
-  /** The group being deleted with this workspace; one worker or unsaved text anywhere in it refuses before anything is removed. */
+  /** The group being deleted with this workspace; one worker, unsaved text or WSL project move anywhere in it refuses before anything is removed. */
   deletingGroupId?: string
   /** Bot homes are torn down by the bot's own delete, which checks for unsaved drafts only before it starts. */
   discardUnsavedDrafts?: boolean

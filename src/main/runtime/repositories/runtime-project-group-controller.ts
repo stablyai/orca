@@ -54,6 +54,7 @@ import {
   isLocalWslMoveRow,
   shouldDropWslMoveProjectUpdate
 } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
+import { assertWslMoveProjectGroupsDeletable } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-project-group-fence'
 
 export class RuntimeProjectGroupController {
   constructor(private readonly deps: RuntimeProjectGroupDependencies) {}
@@ -368,6 +369,10 @@ export class RuntimeProjectGroupController {
       await import('./folder-workspace-deletion')
     const store = this.deps.getStore()
     if (deletingGroupId && store) {
+      assertWslMoveProjectGroupsDeletable(
+        { repos: store.getRepos(), folderWorkspaces: store.getFolderWorkspaces() },
+        getProjectGroupSubtreeIds(this.listGroups(), deletingGroupId)
+      )
       for (const { id } of this.workspacesRemovedWithGroup(deletingGroupId)) {
         refuseUnsavedFolderDrafts(store, id)
       }
