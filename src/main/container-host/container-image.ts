@@ -2,13 +2,16 @@ import { createHash } from 'node:crypto'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { CONTAINER_NAME_PREFIX } from '#shared/container-host/container-host-types'
 import { runContainerTool } from './container-tool'
 
+// The prompt is short, `project/workspace@Container`, because git needs the long path of the Mac.
 const CONTAINERFILE = `FROM docker.io/library/node:24-bookworm
 RUN apt-get update \\
  && apt-get install -y --no-install-recommends gh git-lfs jq less ripgrep vim \\
  && rm -rf /var/lib/apt/lists/*
 RUN npm install -g @anthropic-ai/claude-code @openai/codex
+RUN echo "PS1='\\\${PWD##*/${CONTAINER_NAME_PREFIX}????????????/}@Container# '" >> /etc/bash.bashrc
 `
 
 const IMAGE = `orca-sandbox:${createHash('sha256').update(CONTAINERFILE).digest('hex').slice(0, 12)}`
