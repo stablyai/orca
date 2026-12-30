@@ -25,7 +25,10 @@ import {
   structuredAgentSessionLaunchPermission,
   structuredAgentSessionInputCompilerPermission
 } from '../options/structured-agent-session-launch-permission'
-import { structuredAgentSessionPermissionRequiresAcquisition } from './structured-agent-session-delivery-loop-deps'
+import {
+  refusedCliRefresh,
+  structuredAgentSessionPermissionRequiresAcquisition
+} from './structured-agent-session-delivery-loop-deps'
 
 type RetirementDeps = Parameters<typeof retireOutgrownStructuredAgentSessionChild>[2]
 
@@ -208,12 +211,15 @@ export function createStructuredAgentSessionOutgrownRetirement(input: {
       runLaunchFence: session?.child
         ? agentSessionRunLaunchFence(deps.store.getRecord(sessionId), session.child.fence)
         : undefined,
-      cliReplayReady: async () => {
-        const kept = await deps.adapter.keptLaunchOutgrown?.(sessionId, true, () =>
-          structuredAgentSessionChildOwesWork(input.retainedWork(sessionId, continuingId))
-        )
-        return kept !== false && kept !== 'pending'
-      },
+      refusedCliRefresh: async () =>
+        next
+          ? refusedCliRefresh(
+              { adapter: deps.adapter, sessions },
+              sessionId,
+              effectiveHandoverExecutionOptions(deps.store.getRecord(sessionId), next),
+              () => structuredAgentSessionChildOwesWork(input.retainedWork(sessionId, continuingId))
+            )
+          : 'not-due',
       launchToolsChanged: async () => {
         const kept = await deps.adapter.keptLaunchOutgrown?.(
           sessionId,

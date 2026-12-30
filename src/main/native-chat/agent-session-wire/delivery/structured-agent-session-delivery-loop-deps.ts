@@ -11,6 +11,7 @@ import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecy
 import type { AgentChildWorkView } from '../../../../shared/agent-status/child-work/agent-status-child-work-view'
 import type { AgentSessionFailureWordsContext } from '../../../../shared/agent-session/failures/agent-session-failure-words'
 import type { StructuredAgentSessionAdapter } from '../providers/structured-agent-session-adapter'
+import { asksRefusedModel } from '#shared/agent-session/options/model-catalog/model-id-label'
 import type { StructuredAgentRegistry } from '../providers/structured-agent-registry'
 import type { StructuredAgentSessionLogger } from '../host/structured-agent-session-logger'
 import type { StructuredAgentSessionObservedWork } from '../observations/structured-agent-session-observed-work'
@@ -155,6 +156,21 @@ export function launchToolsRefreshDue(
   }
 }
 
+/** An agent that refused this model goes once its work is done and a kept one's output is saved. */
+export async function refusedCliRefresh(
+  { adapter, sessions }: Pick<StructuredAgentSessionDeliveryLoopDeps, 'adapter' | 'sessions'>,
+  sessionId: string,
+  options: AgentJournalSubmission['options'],
+  owesWork: () => Promise<boolean>
+): Promise<LaunchToolsRefresh> {
+  const child = sessions.get(sessionId)?.child
+  if (!child || child.close || !asksRefusedModel(child.refusedModels, options)) {
+    return 'not-due'
+  }
+  const kept = await adapter.keptLaunchOutgrown?.(sessionId, true, owesWork)
+  return kept === 'pending' || kept === false || (await owesWork()) ? 'pending' : 'due'
+}
+
 /** Combined pre-write launch refresh check for changed tools or an upgraded CLI. */
 export async function launchRefreshDue(
   deps: Pick<
@@ -162,26 +178,23 @@ export async function launchRefreshDue(
     'sessions' | 'adapter' | 'retainedWork' | 'launchToolsRefreshDue'
   >,
   sessionId: string,
-  continuingId: string
+  continuingId: string,
+  options: AgentJournalSubmission['options']
 ): Promise<LaunchToolsRefresh> {
   const tools = (await deps.launchToolsRefreshDue?.(sessionId, continuingId)) ?? 'not-due'
   if (tools !== 'not-due') {
     return tools
   }
-  const child = deps.sessions.get(sessionId)?.child
-  if (child?.cliTooOld && !child.close) {
-    const owes = async () => (await deps.retainedWork?.(sessionId, continuingId)) === true
-    const kept = await deps.adapter.keptLaunchOutgrown?.(sessionId, true, owes)
-    return kept === 'pending' || kept === false || (await owes()) ? 'pending' : 'due'
+  const owes = async () => (await deps.retainedWork?.(sessionId, continuingId)) === true
+  const refused = await refusedCliRefresh(deps, sessionId, options, owes)
+  if (refused !== 'not-due') {
+    return refused
   }
+  const child = deps.sessions.get(sessionId)?.child
   if (!child || child.phase !== 'ready' || child.close || !deps.adapter.requiresCliUpgradeRestart) {
     return 'not-due'
   }
-  const outdated = await deps.adapter.requiresCliUpgradeRestart(
-    sessionId,
-    child.fence,
-    async () => (await deps.retainedWork?.(sessionId, continuingId)) === true
-  )
+  const outdated = await deps.adapter.requiresCliUpgradeRestart(sessionId, child.fence, owes)
   return outdated === 'pending' ? 'pending' : outdated === true ? 'due' : 'not-due'
 }
 
