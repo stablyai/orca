@@ -1,6 +1,7 @@
 // The owner's status changes and snoozes from the phone: one call per action (a bulk move too), one mail
-// per move and none for a snooze. The toast names what happened; a failed move keeps the selection, and a
-// dropped connection says the change may have landed rather than retrying.
+// per move and none for a snooze. The toast names what happened, with Undo for a close, which goes once
+// that has passed: closing ends the item's question, so moving it back would not. A failed move keeps the
+// selection, and a dropped connection says the change may have landed rather than retrying.
 import { useState } from 'react'
 import type { BotItem, BotItemStatus } from '../../../../src/shared/bots/items/bot-items'
 import { botItemStatusName } from '../../../../src/shared/bots/items/bot-item-status-name'
@@ -13,9 +14,11 @@ import { triggerError } from '../../platform/haptics/haptics'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { setBotItemsStatus, snoozeBotItems, type BotItemWriteOutcome } from './bot-item-operations'
 import { formatPhoneSnoozeTime } from './bot-item-snooze-time'
+import type { ToastContent } from '../../components/feedback/toast-content'
+import { holdItemsClose, sendHeldCloses } from './needs-you-held-answers'
 
 type BotItemMoves = {
-  /** Resolves true once the host took the change. */
+  /** Resolves true once the host took the change, or at once for a close, which its toast can undo. */
   move: (items: readonly BotItem[], to: BotItemStatus, reason?: string) => Promise<boolean>
   /** Snoozes until `until`, or brings back with null; resolves true once the host took it. */
   snooze: (items: readonly BotItem[], until: number | null) => Promise<boolean>
@@ -24,12 +27,14 @@ type BotItemMoves = {
 
 export function useBotItemMoves({
   client,
+  hostKey,
   hostName,
   showToast
 }: {
   client: RpcClient | null
+  hostKey: string
   hostName: string
-  showToast: (message: string) => void
+  showToast: (toast: string | ToastContent) => void
 }): BotItemMoves {
   const t = useMobileTranslation()
   const [busy, setBusy] = useState(false)
@@ -41,12 +46,13 @@ export function useBotItemMoves({
       return { kind: 'not-sent' }
     }
     setBusy(true)
+    await sendHeldCloses()
     const result = await write(client)
     setBusy(false)
     return result
   }
   const move = async (items: readonly BotItem[], to: BotItemStatus, reason?: string) => {
-    const outcome = await send((rpc) =>
+    const write = (rpc: RpcClient) =>
       setBotItemsStatus(
         rpc,
         items.map((item) => item.uid),
@@ -54,7 +60,25 @@ export function useBotItemMoves({
         reason,
         cancelTakesNoReason
       )
-    )
+    if (client && (to === 'done' || to === 'canceled')) {
+      const { undo } = holdItemsClose(hostKey, items, to, async () => {
+        const outcome = await write(client)
+        if (outcome.kind === 'done') {
+          return null
+        }
+        triggerError()
+        return failedMoveText(items, to, outcome, hostName, t)
+      })
+      const onPress = () => {
+        if (!undo()) {
+          showToast(t('bots.needs.alreadySent', 'It was already sent.'))
+        }
+      }
+      const label = t('bots.access.undo', 'Undo')
+      showToast({ message: movedText(items, to, t), action: { label, onPress } })
+      return true
+    }
+    const outcome = await send(write)
     if (outcome.kind === 'done') {
       showToast(movedText(items, to, t))
       return true

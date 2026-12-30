@@ -21,7 +21,7 @@ const GRANTING: ReadonlySet<string> = new Set([
   'Markdown'
 ])
 
-export type PluginDeclarativeGestureStability = {
+type PluginDeclarativeGestureStability = {
   /** Records every granting control in a newly accepted tree. */
   observe: (tree: PluginDeclarativeNode | null, now: number) => void
   /** True when every control with this gesture id has been settled for the window (one exists). */
@@ -55,7 +55,7 @@ function callbackOf(node: PluginDeclarativeNode): string | null {
 }
 
 /** The id the renderer tracks a granting control under; null for controls that never grant. */
-export function pluginDeclarativeGestureIdOf(node: PluginDeclarativeNode): string | null {
+function pluginDeclarativeGestureIdOf(node: PluginDeclarativeNode): string | null {
   if (!GRANTING.has(node.type)) {
     return null
   }
