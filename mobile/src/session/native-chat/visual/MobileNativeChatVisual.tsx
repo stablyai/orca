@@ -1,4 +1,4 @@
-import { memo, useCallback, useMemo, useState } from 'react'
+import { memo, useCallback, useEffect, useMemo, useState } from 'react'
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native'
 import { Maximize2, X } from 'lucide-react-native'
 import type { NativeChatVisualDirective } from '../../../../../src/shared/native-chat/visuals/native-chat-visual-directive'
@@ -116,6 +116,30 @@ export const MobileNativeChatVisual = memo(function MobileNativeChatVisual({
   )
 })
 
+// Long enough for the browser to apply the cap before it is lifted.
+const CAP_MS = 300
+
+const pageZoom = () => window.visualViewport?.scale ?? 1
+
+/** A pinch in a frame zooms the whole page, and nothing else zooms it back once the frame closes. */
+function usePageZoomRestoredOnClose(): void {
+  useEffect(() => {
+    const opened = pageZoom()
+    return () => {
+      const viewport = document.querySelector<HTMLMetaElement>('meta[name="viewport"]')
+      if (!viewport || pageZoom() <= opened) {
+        return
+      }
+      // Script cannot set the zoom, but a cap pulls it down.
+      const { content } = viewport
+      viewport.content = `${content}, maximum-scale=${opened}`
+      setTimeout(() => {
+        viewport.content = content
+      }, CAP_MS)
+    }
+  }, [])
+}
+
 function MobileNativeChatVisualFullscreen({
   html,
   hasLocalImages,
@@ -133,6 +157,7 @@ function MobileNativeChatVisualFullscreen({
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const insets = useWindowSafeAreaInsets()
+  usePageZoomRestoredOnClose()
   // In the web shell, system Back reaches the shell's claim stack, not this Modal: without a claim it closes the chat underneath.
   useBackClaim(() => {
     onClose()

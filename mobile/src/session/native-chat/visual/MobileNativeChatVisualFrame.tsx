@@ -26,14 +26,18 @@ export type MobileNativeChatVisualFrameProps = {
 // Frames keep a fixed inline height and scroll inside; they are not fitted to the visual.
 const INLINE_HEIGHT = 320
 
+// WebKit applies touch-action per document and resets it in each scroller, so the chat's own rule misses a pinch here.
+const INLINE_WITHOUT_PAGE_ZOOM = '<style>html{min-height:100%}*{touch-action:pan-x pan-y}</style>'
+
 export const MobileNativeChatVisualFrame = memo(function MobileNativeChatVisualFrame({
-  html,
+  html: visualHtml,
   hasLocalImages,
   title,
   mode
 }: MobileNativeChatVisualFrameProps) {
   const scripted = useMobileNativeChatVisualFrameGrant()
   const allowExternalOrigins = hasLocalImages === false
+  const html = mode === 'inline' ? INLINE_WITHOUT_PAGE_ZOOM + visualHtml : visualHtml
   return (
     <View style={mode === 'inline' ? styles.inline : styles.fullscreen}>
       {scripted ? (
