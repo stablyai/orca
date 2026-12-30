@@ -8,13 +8,13 @@ import { join } from 'node:path'
 export const JCODE_RUNTIME_DIR_ENV_KEY = 'JCODE_RUNTIME_DIR'
 
 // runtimeDir/jcode.sock must fit 104 bytes. Long TMPDIR plus full 73-character pane keys cannot; a stable 16-hex digest keeps paths short.
-export function buildJcodeRuntimeDir(paneKey: string): string {
+function buildJcodeRuntimeDir(paneKey: string): string {
   const hash = createHash('sha256').update(paneKey).digest('hex').slice(0, 16)
   return join(tmpdir(), 'orca-jcode', hash)
 }
 
 /** jcode's daemon model is unix-socket based; Windows support is unverified. */
-export function shouldInjectJcodeRuntimeDir(platform: NodeJS.Platform): boolean {
+function shouldInjectJcodeRuntimeDir(platform: NodeJS.Platform): boolean {
   return platform !== 'win32'
 }
 

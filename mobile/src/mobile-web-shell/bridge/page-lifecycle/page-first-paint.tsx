@@ -38,7 +38,7 @@ export function reportAfterFirstPaint(
 // Default to no report for native/unit trees, which have no shell cover to release.
 const RouteScreenPaintContext = createContext<RouteScreenPaintReporter>(() => () => undefined)
 
-export type RouteScreenPaintReporter = () => () => void
+type RouteScreenPaintReporter = () => () => void
 
 // Report once per document only after posting; cancelled/replaced screens leave that opportunity to the screen that ultimately paints.
 export function createRouteScreenPaintReporter(
