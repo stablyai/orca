@@ -21,6 +21,7 @@ import {
   addWorkspace,
   emptySession
 } from '#shared/workspace-layout/persistence/workspace-layout-session.test-fixture'
+import type { ReportedEditorFile } from '#shared/workspace-layout/workspace-layout-reported-view'
 import type { PersistedOpenFile } from '#shared/workspace-session/workspace-session-state-types'
 import {
   toRuntimeExecutionHostId,
@@ -55,6 +56,8 @@ function harness(
     isBotHomeTab?: WindowOwnershipPorts['catalog']['isBotHomeTab']
     isArchived?: () => boolean
     readWorkspaceTabOverview?: WindowOwnershipPorts['layout']['readWorkspaceTabOverview']
+    /** The unsaved editors each window reports; a window with no entry has not reported. */
+    reportedByWindow?: Map<string, Readonly<Record<string, ReportedEditorFile>>>
   } = {}
 ) {
   const context = testContext()
@@ -126,7 +129,8 @@ function harness(
       sendMoved: () => {},
       sendMoveFailed: () => {},
       getBounds: () => null,
-      listRegisteredWindowKeys: () => [...live]
+      listRegisteredWindowKeys: () => [...live],
+      getWindowId: (key) => [...live].indexOf(key)
     },
     ptys: {
       movePtyToWindow: (ptyId, to, segments) => {
@@ -151,6 +155,8 @@ function harness(
       readWorkspace: (ws) => model.workspaces[ws.slice(ws.indexOf('|') + 1)],
       hasLayoutPartition: () => true,
       readWorkspaceTabOverview: options.readWorkspaceTabOverview,
+      reportedEditorFiles: (_key, windowId) =>
+        options.reportedByWindow?.get([...live][windowId] ?? ''),
       // Main's write, as the real stream does it: reads still see the old layout while the ownership
       // commit runs inside the write, a failed commit vetoes it, and an unchanged layout skips it.
       applyInCommit: async (_ws, command, commit, visibility) => {
@@ -399,36 +405,59 @@ describe('tab windows', () => {
       resolveWorkspace: () => WS_ID,
       apply: async () => ({ ok: false, code: 'workspace_not_found' })
     })
+    const reportedByWindow = new Map<string, Readonly<Record<string, ReportedEditorFile>>>()
     const h = harness({
       readWorkspaceTabOverview,
+      reportedByWindow,
       extraRows: [wt(WS, REPO, { hostId: SERVER }), wt(WS, REPO, { hostId: SSH })]
     })
-    const unsavedFilesOf = async (hostId: ExecutionHostId) => {
-      const claimed = await h.service.claim(
-        { kind: 'workspace', hostId, workspaceKey: WS },
-        'new-window',
-        { cause: 'user' }
-      )
-      expect(claimed.ok).toBe(true)
-      return h.service.groups
+    const editorsOf = (hostId: ExecutionHostId) =>
+      h.service.groups
         .listOtherWindowTabs(MAIN_WINDOW_KEY, [{ hostId, workspaceKey: WS }])
         .map((tab) => ({
           hostId: tab.hostId,
           secondaryText: tab.secondaryText,
           isDirty: tab.isDirty
         }))
+    const claimAndListEditors = async (hostId: ExecutionHostId) => {
+      const claimed = await h.service.claim(
+        { kind: 'workspace', hostId, workspaceKey: WS },
+        'new-window',
+        { cause: 'user' }
+      )
+      expect(claimed.ok).toBe(true)
+      return editorsOf(hostId)
     }
 
-    expect(await unsavedFilesOf(SERVER)).toEqual([
+    expect(await claimAndListEditors(SERVER)).toEqual([
       { hostId: SERVER, secondaryText: 'server-kept.txt', isDirty: true },
       { hostId: SERVER, secondaryText: 'unmarked.txt', isDirty: true },
       { hostId: SERVER, secondaryText: 'server-drawn.txt', isDirty: true }
     ])
     // A file in an SSH workspace is saved without its host.
-    expect(await unsavedFilesOf(SSH)).toEqual([
+    expect(await claimAndListEditors(SSH)).toEqual([
       { hostId: SSH, secondaryText: 'ssh-kept.txt', isDirty: false },
       { hostId: SSH, secondaryText: 'unmarked.txt', isDirty: true }
     ])
+
+    // The SSH window reports nothing unsaved, but the window of the drawn local workspace does.
+    const drawn = await h.service.claim(
+      { kind: 'workspace', hostId: HOST, workspaceKey: WS },
+      'new-window',
+      { cause: 'user' }
+    )
+    const sshWindow = h.service.ownerOf(workspaceIdentityOf(SSH, WS))
+    const drawnWindow = drawn.ok ? drawn.windowKey : ''
+    expect(new Set([MAIN_WINDOW_KEY, sshWindow, drawnWindow]).size).toBe(3)
+    reportedByWindow.set(sshWindow, {})
+    reportedByWindow.set(drawnWindow, { '/unmarked.txt': { isDirty: true } })
+    const unmarked = { hostId: SSH, secondaryText: 'unmarked.txt' }
+    expect(editorsOf(SSH)).toContainEqual({ ...unmarked, isDirty: true })
+    partitions.delete(SSH)
+    expect(editorsOf(SSH)).toContainEqual({ ...unmarked, isDirty: true })
+
+    reportedByWindow.set(drawnWindow, {})
+    expect(editorsOf(SSH)).toContainEqual({ ...unmarked, isDirty: false })
   })
 
   it('a workspace move leaves the PTYs of claimed groups in their tab window', async () => {

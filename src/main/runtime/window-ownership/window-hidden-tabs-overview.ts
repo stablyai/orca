@@ -110,7 +110,8 @@ function resolveTabTitle(
 
 export type WorkspaceTabOverviewOptions = {
   readonly reportedEditorFilesForGroup?: (
-    groupId: string
+    groupId: string,
+    shownAs?: WorkspaceIdentity
   ) => Readonly<Record<string, ReportedEditorFile>> | undefined
 }
 
@@ -232,8 +233,12 @@ export function listOtherWindowTabsOf(
       isNamed: named.has(ws),
       ...(readReported && getWindowId
         ? {
-            reportedEditorFilesForGroup: (groupId) => {
-              const windowId = getWindowId(claimedGroups.get(groupId) ?? wsOwner)
+            reportedEditorFilesForGroup: (groupId, shownAs = ws) => {
+              const windowId = getWindowId(
+                state.appliedGroups.get(shownAs)?.get(groupId) ??
+                  state.applied.get(shownAs) ??
+                  MAIN_WINDOW_KEY
+              )
               return windowId !== null ? readReported(workspaceKey, windowId) : undefined
             }
           }

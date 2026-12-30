@@ -5,7 +5,7 @@ import {
   isExecutionHostPartition,
   type WorkspaceSessionPartitionId
 } from '#shared/workspace-session/teammate-homes-session-partition'
-import type { WorkspaceIdentity } from '#shared/window-ownership/window-claims'
+import { workspaceIdentityOf, type WorkspaceIdentity } from '#shared/window-ownership/window-claims'
 import {
   layoutGroupsVisibility,
   type LayoutClientVisibility
@@ -53,14 +53,14 @@ export type SplitWorkspaceLayoutDeps = {
 }
 
 /**
- * The tabs of a workspace whose id another host has too. Windows draw one host's saved tabs for both,
- * so this host's unsaved text is in its own partition or among the drawn tabs. A drawn file saved
- * without a host may belong to either, so it counts for this host too.
+ * The tabs of a workspace whose id is drawn from another host's saved tabs. This host's unsaved text
+ * is in its own partition or among the drawn tabs. A drawn file saved without a host may belong to
+ * either host, so it counts for this one too, and is unsaved when either host's window says so.
  */
 function sharedIdTabOverview(
   deps: SplitWorkspaceLayoutDeps,
   ws: WorkspaceIdentity,
-  options: WorkspaceTabOverviewOptions | undefined
+  options: WorkspaceTabOverviewOptions
 ): WorkspaceTabOverviewEntry[] | null {
   const key = getWorktreeIdFromHostIdentity(ws)
   const hostId = getExecutionHostIdFromWorktreeHostIdentity(ws)
@@ -68,11 +68,19 @@ function sharedIdTabOverview(
   if (!hostId || !drawnHostId || drawnHostId === hostId || !isExecutionHostPartition(drawnHostId)) {
     return null
   }
+  const drawnPartition = deps.readPartition(drawnHostId)
+  const drawnWs = workspaceIdentityOf(drawnHostId, key)
+  const seenByDrawnOwner = buildWorkspaceTabOverview(ws, drawnPartition, {
+    reportedEditorFilesForGroup: (groupId) =>
+      options.reportedEditorFilesForGroup?.(groupId, drawnWs)
+  })
+  const drawn = buildWorkspaceTabOverview(ws, drawnPartition, options).map((tab, index) =>
+    seenByDrawnOwner[index]?.isDirty ? { ...tab, isDirty: true } : tab
+  )
   const own = deps.readPartition(hostId)
   if (!own?.layout.workspaces[key]) {
-    return null
+    return drawn
   }
-  const drawn = buildWorkspaceTabOverview(ws, deps.readPartition(drawnHostId), options)
   return [
     // No window draws these, so no window reports them: their saved drafts decide.
     ...buildWorkspaceTabOverview(ws, own),
