@@ -38,7 +38,12 @@ export function aiVaultSessionCliForkWorktreeId(
   session: Pick<AiVaultSession, 'agent' | 'sessionId' | 'filePath' | 'structuredSession'>,
   resume: { worktreeId: string | null | undefined; disabled: boolean }
 ): string | null {
-  if (!session.structuredSession || resume.disabled || !resume.worktreeId) {
+  if (
+    !session.structuredSession ||
+    session.structuredSession.noTerminalCopy ||
+    resume.disabled ||
+    !resume.worktreeId
+  ) {
     return null
   }
   // A copy made through the chat is of what it runs now, never of a conversation it has left.
@@ -104,10 +109,6 @@ export async function launchAiVaultCliFork(args: {
         executionHostScope: hostScope,
         pairingRevision: owner?.pairingRevision,
         signal: controller.signal,
-        confirmLabel: translate(
-          'auto.components.right.sidebar.AiVaultSessionRow.resumeInNewCli',
-          'Resume in New Terminal'
-        ),
         confirm
       })
       if (!confirmed && !controller.signal.aborted) {

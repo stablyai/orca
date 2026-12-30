@@ -43,7 +43,6 @@ export function NativeChatCliForkMenuItems({
     <>
       {leadingSeparator ? <Separator /> : null}
       <AiVaultSessionSurfaceSwitchMenuItems
-        action="copy"
         menuKind={menuKind}
         tooltipSide="right"
         iconClassName={iconClassName}

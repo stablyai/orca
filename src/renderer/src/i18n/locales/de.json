@@ -18791,7 +18791,6 @@
             "deleteReasonSyntheticPath": "Diese Sitzung kann nicht über Orca gelöscht werden.",
             "deleteReasonUnsupportedAgent": "{{value0}}-Sitzungen können nicht über Orca gelöscht werden.",
             "resumeInNewNativeChat": "In neuem Chat fortsetzen",
-            "resumeInNewCli": "In neuem Terminal fortsetzen",
             "resumeInNewCliTooltipFork": "Eine neue Agentensitzung im Terminal mit einer Kopie dieser Unterhaltung starten.",
             "resumeInNewCliTooltipChat": "Dieser Chat behält seine eigene Sitzung und alle laufenden Aufgaben."
           },

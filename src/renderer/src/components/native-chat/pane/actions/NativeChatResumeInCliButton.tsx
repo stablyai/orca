@@ -15,6 +15,7 @@ import {
   runNativeChatCliFork,
   useNativeChatCliForkPending
 } from '../../../tab-bar/session-actions/native-chat-cli-fork-run'
+import { useChatRefusesTerminalCopy } from '../../../tab-bar/session-actions/native-chat-cli-fork-refusal'
 import {
   resolveTabSessionHistorySubject,
   resolveNativeChatCliForkIdentity,
@@ -74,6 +75,7 @@ export function NativeChatResumeInCliButton({
     [tabId, worktreeId, sessionId, nativeAgent]
   )
   const executionHostScope = useAppStore(selectExecutionHost)
+  const refused = useChatRefusesTerminalCopy(executionHostScope, nativeChat.sessionId)
   const pending = useNativeChatCliForkPending(
     executionHostScope ? { executionHostScope, sessionId: nativeChat.sessionId } : null
   )
@@ -82,7 +84,7 @@ export function NativeChatResumeInCliButton({
     'components.tab.bar.SortableTabContextMenu.openTerminalCopy',
     'Open a copy in terminal'
   )
-  if (!executionHostScope || !agent) {
+  if (!executionHostScope || refused || !agent) {
     return null
   }
   return (

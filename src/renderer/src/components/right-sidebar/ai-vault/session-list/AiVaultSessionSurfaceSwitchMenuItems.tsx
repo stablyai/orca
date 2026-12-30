@@ -6,9 +6,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { ResumeInNewCliTooltipText } from '../session-actions/ai-vault-session-cli-fork-copy'
 
-/** History resumes a saved conversation; an open chat's controls copy it. */
 export function AiVaultSessionSurfaceSwitchMenuItems({
-  action,
   menuKind,
   tooltipSide,
   iconClassName = 'size-3.5',
@@ -16,7 +14,6 @@ export function AiVaultSessionSurfaceSwitchMenuItems({
   onResumeInNewCli,
   cliPending = false
 }: {
-  action: 'resume' | 'copy'
   menuKind: 'dropdown' | 'context'
   tooltipSide: 'left' | 'right'
   iconClassName?: string
@@ -46,15 +43,10 @@ export function AiVaultSessionSurfaceSwitchMenuItems({
               ) : (
                 <SquareTerminal className={iconClassName} />
               )}
-              {action === 'resume'
-                ? t(
-                    'auto.components.right.sidebar.AiVaultSessionRow.resumeInNewCli',
-                    'Resume in New Terminal'
-                  )
-                : t(
-                    'components.tab.bar.SortableTabContextMenu.openTerminalCopy',
-                    'Open a copy in terminal'
-                  )}
+              {t(
+                'components.tab.bar.SortableTabContextMenu.openTerminalCopy',
+                'Open a copy in terminal'
+              )}
             </Item>
           </TooltipTrigger>
           <TooltipContent side={tooltipSide} sideOffset={8}>

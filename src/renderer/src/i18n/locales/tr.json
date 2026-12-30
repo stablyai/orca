@@ -18791,7 +18791,6 @@
             "deleteReasonSyntheticPath": "Bu oturum Orca'dan silinemez.",
             "deleteReasonUnsupportedAgent": "{{value0}} oturumları Orca'dan silinemez.",
             "resumeInNewNativeChat": "Yeni sohbette sürdür",
-            "resumeInNewCli": "Yeni terminalde sürdür",
             "resumeInNewCliTooltipFork": "Bu konuşmanın bir kopyasıyla terminalde yeni bir ajan oturumu başlatın.",
             "resumeInNewCliTooltipChat": "Bu sohbet kendi oturumunu ve süren işlerini korur."
           },

@@ -195,8 +195,8 @@ export function SessionInlineDetails({
                 >
                   <SquareTerminal className="size-3.5" />
                   {t(
-                    'auto.components.right.sidebar.AiVaultSessionRow.resumeInNewCli',
-                    'Resume in New Terminal'
+                    'components.tab.bar.SortableTabContextMenu.openTerminalCopy',
+                    'Open a copy in terminal'
                   )}
                 </Button>
               </TooltipTrigger>

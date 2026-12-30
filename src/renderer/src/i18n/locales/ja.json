@@ -17473,7 +17473,6 @@
             "deleteReasonSyntheticPath": "このセッションは Orca では削除できません。",
             "deleteReasonUnsupportedAgent": "{{value0}} のセッションは Orca では削除できません。",
             "resumeInNewNativeChat": "新しいチャットで再開",
-            "resumeInNewCli": "新しいターミナルで再開",
             "resumeInNewCliTooltipFork": "この会話のコピーを使って、新しいターミナル Agent のセッションを開始します。",
             "resumeInNewCliTooltipChat": "このチャットのセッションと実行中の作業はそのまま残ります。"
           },

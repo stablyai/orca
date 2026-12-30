@@ -2,6 +2,8 @@
 
 import { isFloatingWorkspaceId } from '#shared/workspace/identity/floating-workspace-worktree'
 import type { AppState } from '@/store/types'
+import { isBotPage } from '@/lib/bots/workspaces/bot-workspace'
+import { chatRefusesTerminalCopy } from './native-chat-cli-fork-refusal'
 import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 
 import {
@@ -136,6 +138,7 @@ export function resolveNativeChatCliForkIdentity(
   if (
     !nativeChat.agent ||
     !agentForksConversations(nativeChat.agent) ||
+    isBotPage(tab.worktreeId) ||
     !resolveAiVaultTargetWorkspacePath(state, tab.worktreeId)
   ) {
     return null
@@ -144,7 +147,8 @@ export function resolveNativeChatCliForkIdentity(
     getAiVaultResumeWorkspaceExecutionHostId(state, tab.worktreeId),
     tab.worktreeId
   ).defaultExecutionHostScope
-  return canHostOfferTabSessionMove(executionHostScope)
+  return canHostOfferTabSessionMove(executionHostScope) &&
+    !chatRefusesTerminalCopy(executionHostScope, nativeChat.sessionId)
     ? { workspaceId: tab.worktreeId, sessionId: nativeChat.sessionId, executionHostScope }
     : null
 }

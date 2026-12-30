@@ -106,7 +106,8 @@ export const AiVaultSearchHitSchema = lazyZodSchema(() =>
         .object({
           sessionId: z.string().min(1).max(512),
           workspaceId: z.string().min(1).max(512),
-          agent: z.string().optional().catch(undefined)
+          agent: z.string().optional().catch(undefined),
+          noTerminalCopy: z.literal(true).optional().catch(undefined)
         })
         .optional()
     })

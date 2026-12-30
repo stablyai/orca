@@ -177,7 +177,6 @@ export async function confirmNativeChatCliForkQueuedPrompts(args: {
   executionHostScope: ExecutionHostScope
   pairingRevision?: number
   signal?: AbortSignal
-  confirmLabel?: string
   confirm: ConfirmationDialogContextValue | null
 }): Promise<boolean> {
   if (!args.confirm) {
@@ -211,12 +210,10 @@ export async function confirmNativeChatCliForkQueuedPrompts(args: {
       "Queued prompts won't move to terminal"
     ),
     description,
-    confirmLabel:
-      args.confirmLabel ??
-      translate(
-        'components.tab.bar.SortableTabContextMenu.openTerminalCopy',
-        'Open a copy in terminal'
-      ),
+    confirmLabel: translate(
+      'components.tab.bar.SortableTabContextMenu.openTerminalCopy',
+      'Open a copy in terminal'
+    ),
     cancelLabel: translate('common.cancel', 'Cancel'),
     initialFocus: 'cancel',
     aboveMenus: true,

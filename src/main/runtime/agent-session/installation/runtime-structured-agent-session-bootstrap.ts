@@ -131,6 +131,9 @@ export async function ensureRuntimeStructuredAgentSessionHost(
   await installStructuredAgentSessionHost(() => {
     installs = true
     const logger = createStructuredAgentSessionLogger()
+    const workerChats: Required<Pick<StructuredHostDeps, 'isWorkerChat'>> = {
+      isWorkerChat: (chat) => isStructuredWorkerChat(context.getExistingOrchestrationDb(), chat)
+    }
     const nameChat = createStructuredChatNamingHandler(
       structuredChatNamingDeps(
         () => context.requireStore(),
@@ -150,7 +153,7 @@ export async function ensureRuntimeStructuredAgentSessionHost(
               context.requireStore().getSettings()
             ),
           workerTaskTitle: (record) => structuredWorkerOpenTaskTitle(context.openedDb(), record),
-          isWorkerChat: (record) => isStructuredWorkerChat(context.openedDb(), record),
+          ...workerChats,
           retitleOpenTab: (workspaceId, sessionId) =>
             context.refreshStructuredConversationTabTitle(workspaceId, sessionId)
         },
@@ -248,6 +251,7 @@ export async function ensureRuntimeStructuredAgentSessionHost(
         return (location) =>
           botOwnerOf(store, location, { botIndex, localAncestorsOnly: true }) !== null
       },
+      ...workerChats,
       onSessionTabHidden: (sessionId) => context.onStructuredSessionTabHidden(sessionId),
       queuedAgentMessageOwed: (sessionId, from) =>
         context.structuredChatMessageOwed(sessionId, from),

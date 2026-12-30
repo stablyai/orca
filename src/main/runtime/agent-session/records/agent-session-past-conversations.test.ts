@@ -363,6 +363,25 @@ describe('past conversations of a chat', () => {
     }
   })
 
+  it('never lets a direct call copy a bot or worker chat, whose terminal would show its hidden instructions', async () => {
+    const store = await storeOf(
+      releasedChat('chat-bot', 'claude', ['b-1']),
+      releasedChat('chat-mine', 'claude', ['m-1'])
+    )
+    attachStoreHost(store, { isWorkerChat: ({ sessionId }) => sessionId === 'chat-bot' })
+    const copy = (sessionId: string) => () =>
+      assertLegacyAiVaultResumeAllowed({
+        executionHostId: 'local',
+        codexHome: null,
+        agent: 'claude',
+        sessionId,
+        filePath: `/c/${sessionId}.jsonl`,
+        fork: true
+      })
+    expect(copy('b-1')).toThrow('This chat cannot be copied to a new CLI.')
+    expect(copy('m-1')).not.toThrow()
+  })
+
   it('gives a shared conversation to its active chat, and hides it only with its last chat', async () => {
     await storeOf(
       releasedChat('past-first', 'codex', ['x-1'], {

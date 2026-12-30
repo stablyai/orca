@@ -13,6 +13,7 @@ import type { AgentSessionStatusSummary } from '../../../../../../shared/agent-s
 import { openTeammateChatFilter } from '../../../../../bots/team-share/teammate-workspace-view'
 import { botShareScopedView } from '../../../../../bots/team-share/bot-share-scoped-view'
 import { runsForBot } from '../../../../../bots/chats/bot-session-tabs'
+import { refusesTerminalCopy } from '../../../../../ai-vault/structured-sessions/structured-chat-copy-refusal'
 import { MEMBER_FILTERED } from '../../../callers/rpc-method-callers'
 
 /** Ties a stream to both ends that can close it — the runtime's subscription registry and the
@@ -106,8 +107,14 @@ export const STRUCTURED_AGENT_SESSION_STATUS_METHODS = [
       const mobile = ctx.clientKind === 'mobile'
       const project = (session: AgentSessionStatusSummary): AgentSessionStatusSummary => {
         const base = mobile ? projectMobileStatusSummary(session) : session
-        return runsForBot(ctx.runtime.parts.bots.records, session.sessionId, host)
-          ? { ...base, keepRunningOnClose: true }
+        const forBot = runsForBot(ctx.runtime.parts.bots.records, session.sessionId, host)
+        const noCopy = refusesTerminalCopy(session.sessionId, host)
+        return forBot || noCopy
+          ? {
+              ...base,
+              ...(forBot ? { keepRunningOnClose: true as const } : {}),
+              ...(noCopy ? { noTerminalCopy: true as const } : {})
+            }
           : base
       }
       const stopStatus = host.subscribeStatus({

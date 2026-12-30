@@ -14990,7 +14990,6 @@
             "deleteReasonSyntheticPath": "Esta sessão não pode ser excluída do Orca.",
             "deleteReasonUnsupportedAgent": "Sessões de {{value0}} não podem ser excluídas do Orca.",
             "resumeInNewNativeChat": "Retomar em novo chat",
-            "resumeInNewCli": "Retomar em novo terminal",
             "resumeInNewCliTooltipFork": "Inicie uma nova sessão de agente no terminal com uma cópia desta conversa.",
             "resumeInNewCliTooltipChat": "Este chat mantém a própria sessão e o trabalho em andamento."
           },

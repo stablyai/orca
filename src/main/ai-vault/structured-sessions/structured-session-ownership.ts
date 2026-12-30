@@ -26,6 +26,7 @@ import { isOrcaJournalSessionPath } from '../../../shared/ai-vault/session-displ
 import { historyRowFallsBackToChatLabel } from '../../../shared/agent-session/view/structured-chat-row-name'
 import type { AiVaultSearchResponse } from '../../../shared/ai-vault/search/ai-vault-search-types'
 import type { AiVaultSearchNamedSession } from '../../../shared/ai-vault/search/ai-vault-search-title-match'
+import { assertTerminalCopyAllowed, refusesTerminalCopy } from './structured-chat-copy-refusal'
 import { historyRowsOfChatsNamed } from './structured-chat-name-search'
 import {
   redactForTransport,
@@ -213,7 +214,8 @@ function ownedRow(rowAgent: string, ownership: StructuredProviderSessionOwnershi
   const structuredSession = {
     sessionId: ownership.sessionId,
     workspaceId: ownership.workspaceId,
-    ...(ownership.chatAgent ? { agent: ownership.chatAgent } : {})
+    ...(ownership.chatAgent ? { agent: ownership.chatAgent } : {}),
+    ...(refusesTerminalCopy(ownership.sessionId) ? { noTerminalCopy: true as const } : {})
   }
   const account = {
     accountHome: projectedAccountHome(ownership),
@@ -275,7 +277,14 @@ function acquiredAccountHome(sessionId: string): AgentSessionAccountHome | undef
 
 export function assertLegacyAiVaultResumeAllowed(args: AiVaultPrepareSessionResumeArgs): void {
   // A fork writes a new conversation, and preparing its home never writes this one.
-  const blocking = args.fork ? null : resumeOwnership(args, terminalResumeBlocked)
+  if (args.fork) {
+    const owner = findResumeOwnership(args)
+    if (owner) {
+      assertTerminalCopyAllowed(owner.sessionId)
+    }
+    return
+  }
+  const blocking = resumeOwnership(args, terminalResumeBlocked)
   if (blocking) {
     refuseLegacyWriter(blocking)
   }

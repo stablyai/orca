@@ -170,6 +170,8 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   /** See `StructuredAgentSessionHostDeps.onMessageAdmitted`. */
   onMessageAdmitted?: StructuredAgentSessionHostDeps['onMessageAdmitted']
   onSessionTabsChanged?: () => void
+  /** See `StructuredAgentSessionHostDeps.isWorkerChat`. */
+  isWorkerChat?: StructuredAgentSessionHostDeps['isWorkerChat']
   botWorkspaceCheck?: () => (location: AgentSessionRecord['location']) => boolean
   /** See `StructuredAgentSessionHostDeps.onSessionTabHidden`. */
   onSessionTabHidden?: StructuredAgentSessionHostDeps['onSessionTabHidden']
