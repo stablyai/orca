@@ -2,14 +2,14 @@ import { useCallback } from 'react'
 import { translate } from '../../i18n/mobile-i18n'
 import type { GitPushTarget } from '../../../../src/shared/worktree/types'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import type { SendMobileGitRequest } from '../git/mobile-git-request'
 
 type GitStep = { method: string; params?: Record<string, unknown> }
-type SendGitRequest = <T>(method: string, params?: Record<string, unknown>) => Promise<T>
 type RunGitWorkflow = (actionId: string, runner: () => Promise<void>) => Promise<boolean>
 
 type Params = {
   client: RpcClient | null
-  sendGitRequest: SendGitRequest
+  sendGitRequest: SendMobileGitRequest
   runGitWorkflow: RunGitWorkflow
   runGitSequence: (actionId: string, steps: GitStep[]) => Promise<boolean>
   runGitSync: (actionId: string, pushTarget?: GitPushTarget) => Promise<boolean>
@@ -84,7 +84,7 @@ export function useMobileSourceControlActionSheetRunners(params: Params) {
             )
           )
         }
-        await sendGitRequest<unknown>('git.rebaseFromBase', { baseRef })
+        await sendGitRequest('git.rebaseFromBase', { baseRef })
       })
       setShowActionSheet(false)
     },

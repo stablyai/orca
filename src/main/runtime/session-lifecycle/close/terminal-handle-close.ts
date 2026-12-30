@@ -110,11 +110,12 @@ export class TerminalHandleClose {
           return stops.describe(handle, tabId, ptyId, await stops.stop(ptyIds, ptyId, owed))
         }
       }
+      const stillCurrent = pane && !shown.closesTab ? panes.capturePane(list, pane) : undefined
       const stop = await stops.stop([ptyId], ptyId)
       if (!shown.closesTab) {
         // Commit this pane's removal explicitly; unconfirmed stop never authorizes closing live siblings.
         if (pane) {
-          await panes.close(list, pane)
+          await panes.close(list, pane, stillCurrent).catch(keepStopReceipt)
         }
       } else if (shown.surface) {
         // Paired viewers retain ended streams until HUB removal; use durable host close instead of viewer-local exit handling.
@@ -140,27 +141,31 @@ export class TerminalHandleClose {
     // The live record: what it is bound to can change while its host answers.
     const pane = { kind: 'pane' as const, tabId: leaf.tabId, leafId: leaf.leafId }
     const isLastPane = () => panes.resolveTarget(leaf.worktreeId, pane) === 'last-pane'
+    const stillCurrent = panes.capturePane(leaf.worktreeId, pane)
     const hostClose = await this.closeOnPairedHost(handle, leaf, 'terminal.close', isLastPane())
-    if (hostClose && !hostClose.stillBound) {
+    if (hostClose && (!hostClose.stillBound || !stillCurrent())) {
       return { handle, tabId: leaf.tabId, ...hostClose.close }
+    }
+    if (!hostClose && !stillCurrent()) {
+      throw new Error('terminal_pane_owner_changed')
     }
     if (isLastPane()) {
       if (!hostClose && leaf.ptyId) {
         return tabCloses.closeWindowTabAndStop(handle, leaf, leaf.ptyId)
       }
       await tabCloses.closeWindowTab(leaf.tabId, leaf.worktreeId)
-      if (!window.notifier?.closeTerminalTab) {
-        window.notifier?.closeTerminal(leaf.tabId, leaf.worktreeId)
-      }
       return { handle, tabId: leaf.tabId, ptyKilled: false, ...hostClose?.close }
     }
     if (hostClose) {
-      await panes.close(leaf.worktreeId, pane)
+      await panes.close(leaf.worktreeId, pane, stillCurrent).catch(keepStopReceipt)
       return { handle, tabId: leaf.tabId, ...hostClose.close }
     }
-    const stop = leaf.ptyId ? await stops.stop([leaf.ptyId], leaf.ptyId) : NO_STOP
-    await panes.close(leaf.worktreeId, pane)
-    return stops.describe(handle, leaf.tabId, leaf.ptyId ?? null, stop)
+    const { ptyId } = leaf
+    const stop = ptyId ? await stops.stop([ptyId], ptyId) : NO_STOP
+    await panes
+      .close(leaf.worktreeId, pane, stillCurrent)
+      .catch(ptyId ? keepStopReceipt : undefined)
+    return stops.describe(handle, leaf.tabId, ptyId ?? null, stop)
   }
 
   async closeTab(handle: string): Promise<RuntimeTerminalClose> {
@@ -246,7 +251,7 @@ export class TerminalHandleClose {
     }
     const tabClose = { handle, list, tabId, pty }
     if (records.windowTabs.has(tabId)) {
-      return window.notifier?.closeTerminalTab
+      return window.notifier
         ? {
             ...tabClose,
             ptyIdsToKill: tabs.getPtyIdsForExplicitTabClose(list, tabId),
@@ -277,7 +282,7 @@ export class TerminalHandleClose {
       !surface &&
       tabIsRecorded &&
       records.windowTabs.has(tabId) &&
-      Boolean(window.notifier?.closeTerminalTab)
+      window.notifier !== null
     )
   }
 
@@ -302,6 +307,13 @@ function closeAuthorityOf(
   { pty: { ptyId, incarnationId, worktreeId } }: LivePtyHandle
 ): RuntimePtyTabCloseAuthority {
   return { handle, ptyId, incarnationId, worktreeId }
+}
+
+// Reusing a pane prevents layout removal but cannot undo the stop of its original PTY.
+function keepStopReceipt(error: unknown): void {
+  if (!isError(error, 'terminal_pane_owner_changed')) {
+    throw error
+  }
 }
 
 function isError(error: unknown, ...messages: string[]): boolean {

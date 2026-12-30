@@ -8,7 +8,7 @@ type LegacyWorkerRendererRecoveryOptions = {
 }
 
 export async function restoreTerminalsForWindow(
-  runtime: Pick<OrcaRuntimeService, 'parts' | 'startupWorkerAuthority'>,
+  runtime: Pick<OrcaRuntimeService, 'parts'>,
   step: TerminalRestoreStep,
   startup?: LegacyWorkerRendererRecoveryOptions
 ): Promise<void> {
@@ -42,7 +42,7 @@ export async function restoreTerminalsForWindow(
     }
   } finally {
     if (step === 'afterReconnect') {
-      runtime.startupWorkerAuthority.finish()
+      runtime.parts.orchestration.startupWorkerAuthority.finish()
       void runtime.parts.recovery.reportWorkerStopsAcrossRestartOnce()
     }
   }

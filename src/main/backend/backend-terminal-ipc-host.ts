@@ -57,7 +57,12 @@ export type BackendTerminalIpcHost = {
  * Captures the backend utility process's PTY IPC registrations behind `setPtyHostBindings`
  * and dispatches Row 5 terminal identity, spawn/attach, inspection and restoration calls.
  */
-export function createBackendTerminalIpcHost(): BackendTerminalIpcHost {
+export function createBackendTerminalIpcHost(
+  notices: Pick<
+    RuntimeDesktopSurface,
+    'showNotification' | 'removeNotifications' | 'requestDesktopAway' | 'translateNotification'
+  > = { showNotification: () => false }
+): BackendTerminalIpcHost {
   const invokeHandlers = new Map<string, PtyInvokeListener>()
   const onListeners = new Map<string, PtyOnListener[]>()
   const syntheticSenders = createBackendSyntheticSenderRegistry()
@@ -97,7 +102,7 @@ export function createBackendTerminalIpcHost(): BackendTerminalIpcHost {
       documents?.resolveFullTrustWindowOfSender(sender) ?? null
   })
   setRuntimeDesktopSurface({
-    showNotification: () => false,
+    ...notices,
     hasWindow: (id) => windowSurface?.hasWindow?.(id) ?? false,
     hasLiveRenderer: (id) => windowSurface?.hasLiveRenderer?.(id) ?? false,
     sendToWindow: (id, ch, payload) => windowSurface?.sendToWindow?.(id, ch, payload) ?? false,
@@ -185,12 +190,21 @@ export function createBackendTerminalIpcHost(): BackendTerminalIpcHost {
         if (!sender || !method.startsWith('pty:') || !handler || signal.aborted) {
           throw new Error('Terminal operation is unavailable.')
         }
+        if (
+          method === 'pty:kill' &&
+          typeof params === 'object' &&
+          params !== null &&
+          'quitBackendIncarnation' in params &&
+          params.quitBackendIncarnation !== binding.incarnation
+        ) {
+          return false
+        }
         return handler(createSyntheticEvent(sender, binding.windowKey === 'main'), params)
       }
     },
     attachRuntime(runtime: OrcaRuntimeService): void {
       if (documents) {
-        runtime.windowOwnership.setPorts({ ptys: documents })
+        runtime.parts.window.windowOwnership.setPorts({ ptys: documents })
       }
       terminalFitHandlers = createRuntimeTerminalFitHandlers(runtime.parts.views)
     },
