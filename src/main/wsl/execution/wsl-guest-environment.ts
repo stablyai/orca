@@ -51,6 +51,7 @@ type ProbeOutcome =
 type SharedProbeResult = {
   environment: WslGuestEnvironment | null
   hostStopped: boolean
+  notified?: Set<string>
 }
 
 const inFlight = new Map<string, Promise<SharedProbeResult>>()
@@ -116,12 +117,16 @@ function parseProbePayload(
 
 const diedSilentlyAt = new Map<string, number>()
 
-function applyProbeHostStopped(distro: string | undefined): void {
+function applyProbeHostStopped(distro: string | undefined, notified?: Set<string>): void {
   const effective = distro?.trim() || activeWslDefaultUserActDistro()
   if (effective === UNRESOLVED_WSL_DEFAULT_ACT_DISTRO) {
     revokeActiveWslUserAct(effective)
   } else if (effective) {
-    recordWslDistroMayHaveStopped(effective)
+    const key = cacheKey(effective)
+    if (!notified?.has(key)) {
+      notified?.add(key)
+      recordWslDistroMayHaveStopped(effective, { notify: true })
+    }
   }
 }
 
@@ -231,7 +236,7 @@ export function getWslGuestEnvironment(
 
   const finalize = (result: SharedProbeResult): WslGuestEnvironment | null => {
     if (result.hostStopped) {
-      applyProbeHostStopped(distro)
+      applyProbeHostStopped(distro, result.notified)
     }
     return result.environment
   }
@@ -255,10 +260,12 @@ export function getWslGuestEnvironment(
     .catch((): ProbeOutcome => ({ kind: 'transient' }))
     .then((outcome) => {
       const hostStopped = outcome.kind === 'transient' && outcome.hostStopped === true
+      const notified = hostStopped ? new Set<string>() : undefined
       if (inFlight.get(key) !== probe) {
         return {
           environment: outcome.kind === 'resolved' ? outcome.environment : null,
-          hostStopped
+          hostStopped,
+          notified
         }
       }
       if (outcome.kind === 'resolved') {
@@ -273,7 +280,7 @@ export function getWslGuestEnvironment(
         Date.now() + (outcome.kind === 'transient' ? TRANSIENT_RETRY_MS : REJECTED_RETRY_MS)
       )
       probedWithBudget.set(key, budgetMs)
-      return { environment: null, hostStopped }
+      return { environment: null, hostStopped, notified }
     })
     .finally(() => {
       if (inFlight.get(key) === probe) {

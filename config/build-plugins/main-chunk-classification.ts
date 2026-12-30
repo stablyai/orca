@@ -94,6 +94,13 @@ export function classifyMainBuildModule(
   if (normalizedId.includes('/node_modules/yaml/')) {
     return `${UNPACKED_CHUNK_PREFIX}yaml`
   }
+  // Warp theme parser shares these tiny leaves with backend startup; keep daemon/WSL chunks out of the worker.
+  if (
+    normalizedId.endsWith('/src/shared/terminal-themes/terminal-custom-themes.ts') ||
+    normalizedId.endsWith('/src/shared/color/color-validation.ts')
+  ) {
+    return `${UNPACKED_CHUNK_PREFIX}worker-watchdog`
+  }
   if (
     sets.watchdogWorkerIds.has(id) &&
     (sets.daemonIds.has(id) ||

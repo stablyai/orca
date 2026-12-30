@@ -228,7 +228,7 @@ function noteWslRunOutcome(
     if (effective === UNRESOLVED_WSL_DEFAULT_ACT_DISTRO) {
       revokeActiveWslUserAct(effective)
     } else if (effective) {
-      recordWslDistroMayHaveStopped(effective)
+      recordWslDistroMayHaveStopped(effective, { notify: true })
     }
     return
   }

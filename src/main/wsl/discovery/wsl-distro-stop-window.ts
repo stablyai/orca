@@ -19,6 +19,14 @@ const wokenAt = new Map<string, number>()
 // When the last user act that woke the distro started; only one begun after a stop proves a start.
 const wakeActStartedAt = new Map<string, number>()
 const stopSeenAt = new Map<string, number>()
+const recordedStopListeners = new Set<(distro: string, observedAt: number) => void>()
+
+export function onWslDistroStopRecorded(
+  listener: (distro: string, observedAt: number) => void
+): () => void {
+  recordedStopListeners.add(listener)
+  return () => recordedStopListeners.delete(listener)
+}
 
 export function wslStopWindowKey(distro: string): string {
   return distro.trim().toLowerCase()
@@ -35,8 +43,15 @@ export function recordWslDistroMayHaveStopped(
     seen = false,
     shellExit = false,
     disappeared = false,
-    observedAt
-  }: { seen?: boolean; shellExit?: boolean; disappeared?: boolean; observedAt?: number } = {}
+    observedAt,
+    notify = false
+  }: {
+    seen?: boolean
+    shellExit?: boolean
+    disappeared?: boolean
+    observedAt?: number
+    notify?: boolean
+  } = {}
 ): void {
   const key = wslStopWindowKey(distro)
   const now = performance.now()
@@ -48,6 +63,11 @@ export function recordWslDistroMayHaveStopped(
   }
   if (seen) {
     stopSeenAt.set(key, Math.max(stopSeenAt.get(key) ?? -Infinity, at))
+  }
+  if (notify && key) {
+    for (const listener of recordedStopListeners) {
+      listener(distro, at)
+    }
   }
 }
 

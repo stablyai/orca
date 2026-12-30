@@ -10,6 +10,7 @@ import {
 } from './wsl-running-distro-cache'
 import {
   confirmedWslRunningFloor,
+  onWslDistroStopRecorded,
   recordWslDistroMayHaveStopped,
   wslRunningProofFloor,
   recordWslDistroWoken,
@@ -41,6 +42,7 @@ const RUNNING_LIST_SHARE_MS = 1_000
 
 let unsubscribeStops: (() => void) | null = null
 let unsubscribeObserved: (() => void) | null = null
+let unsubscribeRecordedStops: (() => void) | null = null
 
 function distroKey(distro: string): string {
   return distro.trim().toLowerCase()
@@ -88,6 +90,9 @@ const noteListeners = new Set<(note: WslDistroGateNote) => void>()
 
 function ensureStopSubscription(): void {
   unsubscribeObserved ??= onConfirmedRunningWslDistros(recordWslRunningListObserved)
+  unsubscribeRecordedStops ??= onWslDistroStopRecorded((distro, observedAt) => {
+    notifyGateNoteListeners({ kind: 'stopped', distro, observedAt })
+  })
   unsubscribeStops ??= onRunningWslDistrosStopped((stopped, _running, observedAt) => {
     for (const candidate of stopped) {
       recordWslDistroMayHaveStopped(candidate, { seen: true, disappeared: true, observedAt })

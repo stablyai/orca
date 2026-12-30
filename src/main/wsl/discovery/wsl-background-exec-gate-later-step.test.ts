@@ -8,11 +8,7 @@ import { wslStopConfirmFloor } from './wsl-distro-stop-window'
 import { resolveRunningWslDistros } from './wsl-running-distro-cache'
 import { isWslUserActFor, runAsWslUserAct } from './wsl-user-act-scope'
 import { runWslListProbe, setWslListRunner } from '../execution/wsl-exe-process'
-import {
-  holdWslDistroStopped,
-  isWslDistroStoppedHeld,
-  resetWslStoppedDistroHoldsForTests
-} from '../filesystem/wsl-stopped-distro-hold'
+import * as stopHold from '../filesystem/wsl-stopped-distro-hold'
 import { noteWslDistroWokenForPath } from '../filesystem/wsl-unc-access-gate'
 
 const wsl = vi.hoisted(() => ({ listed: Array<string>(), lists: 0, delay: 0, inc: false, late: 0 }))
@@ -51,7 +47,7 @@ beforeEach(() => {
 
 afterEach(() => {
   Object.defineProperty(process, 'platform', { value: platform })
-  resetWslStoppedDistroHoldsForTests()
+  stopHold.resetWslStoppedDistroHoldsForTests()
 })
 
 it('refuses a later background step in a distro that stopped unnoticed since the first', async () => {
@@ -68,11 +64,13 @@ it('refuses a later background step in a distro that stopped unnoticed since the
 
 const readNow = () => distroGate.readConfirmedRunningWslDistros({ startedAfter: performance.now() })
 const adv = (ms: number) => vi.advanceTimersByTimeAsync(ms)
+const { mayStartWslExec: mayExec, runAsWslExecUserAct: runExec } = execGate
 const expectRevokedAct = async (d: string, body: () => Promise<void>) => {
   const launched: string[] = []
   const stop = onWslDistroLaunchSignal((x) => launched.push(x))
-  const act = execGate.runAsWslExecUserAct(d, body)
-  const [res] = await Promise.all([Promise.allSettled([act]), adv(6_000)]).finally(stop)
+  const [res] = await Promise.all([Promise.allSettled([runExec(d, body)]), adv(6_000)]).finally(
+    stop
+  )
   expect(res[0]).toMatchObject({ reason: { code: 'WSL_DISTRO_STOPPED', distro: d } })
   expect(launched.filter((x) => x !== 'OtherDistro')).toEqual([])
 }
@@ -92,27 +90,26 @@ it('revokes an active user act on mid-act unasked stop, keeps cold-start/shellEx
       await runAsWslUserAct(d, async () => expect(isWslUserActFor(d)).toBe(false))
     })
     wsl.listed = []
-    await execGate.mayStartWslExec(d)
+    await mayExec(d)
   })
   expect(distroGate.wasWslDistroWokenSince(d, t0)).toBe(false)
   distroGate.noteWslDistroMayHaveStopped(cold)
   await adv(100)
   Object.assign(wsl, { listed: [], lists: 0 })
-  await execGate.runAsWslExecUserAct(cold, async () => {
+  await runExec(cold, async () => {
     for (const opts of [{ seen: true }, { shellExit: true }] as const) {
       distroGate.noteWslDistroMayHaveStopped(cold, opts)
-      expect([isWslUserActFor(cold), await execGate.mayStartWslExec(cold)]).toEqual([true, true])
+      expect([isWslUserActFor(cold), await mayExec(cold)]).toEqual([true, true])
     }
   })
-  expect(wsl.lists).toBe(0)
   const holdStart = performance.now()
   await adv(50)
   distroGate.noteWslDistroMayHaveStopped(held)
-  holdWslDistroStopped(held)
+  stopHold.holdWslDistroStopped(held)
   noteWslDistroWokenForPath(`\\\\wsl.localhost\\${held}\\repo`, null, holdStart)
-  expect(isWslDistroStoppedHeld(held)).toBe(true)
+  const beforeAdv = [wsl.lists, stopHold.isWslDistroStoppedHeld(held)]
   await adv(6_000)
-  expect(isWslDistroStoppedHeld(held)).toBe(true)
+  expect([...beforeAdv, stopHold.isWslDistroStoppedHeld(held)]).toEqual([0, true, true])
 })
 
 it('distinguishes pre-click delayed list disappearance from post-start and post-click retry disappearances', async () => {
@@ -125,17 +122,17 @@ it('distinguishes pre-click delayed list disappearance from post-start and post-
   await seed({ delay: 200 })
   const preClick = readNow()
   await adv(50)
-  await execGate.runAsWslExecUserAct(d, async () => {
+  await runExec(d, async () => {
     await adv(200)
     await preClick
-    expect([isWslUserActFor(d), await execGate.mayStartWslExec(d)]).toEqual([true, true])
+    expect([isWslUserActFor(d), await mayExec(d)]).toEqual([true, true])
   })
   await seed({})
   await expectRevokedAct(d, async () => {
     vi.advanceTimersByTime(100)
     await readNow()
     expect([isWslUserActFor(d), wslStopConfirmFloor(d)]).toEqual([false, -Infinity])
-    await execGate.mayStartWslExec(d)
+    await mayExec(d)
   })
   setWslListRunner(async () => {
     const [delay, stdout] = [wsl.late, wsl.late ? `${d}\n` : wsl.listed.join('\n')]
@@ -150,7 +147,7 @@ it('distinguishes pre-click delayed list disappearance from post-start and post-
     await expectRevokedAct(d, async () => {
       await preRetry
       expect(isWslUserActFor(d)).toBe(false)
-      await execGate.mayStartWslExec(d)
+      await mayExec(d)
     })
   }
 })

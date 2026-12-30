@@ -363,18 +363,19 @@ it('forwards backend WSL stop notes preserving monotonic order across IPC lag an
       ;[mono, wall, origin] = [500_060, wall + 10, 495_000]
       note('PreSrc', { seen: true, disappeared: true, observedAt: preBackendAt })
       ;[mono, wall, origin] = [500_150, wall + 90, 499_000]
+      await dispatch({ ...sent[0], distro: d })
+      expect(scope.isWslUserActFor(d)).toBe(true)
       await dispatch({ ...sent.at(-1), distro: d })
       expect(scope.isWslUserActFor(d)).toBe(true)
       ;[mono, wall, origin] = [500_160, wall + 10, 495_000]
       note('PostSrc', { seen: true, disappeared: true, observedAt: 5_150 })
       ;[mono, wall, origin] = [500_170, wall + 1_010, 499_000]
       await dispatch({ ...sent.at(-1), distro: d })
-      expect(scope.isWslUserActFor(d)).toBe(false)
-      expect(win.wslDistroSuspectedStopAt(d)).toBe(1_150)
+      expect([scope.isWslUserActFor(d), win.wslDistroSuspectedStopAt(d)]).toEqual([false, 1_150])
       expect(sent.slice(0, 4)).toEqual([
-        { op, distro: 'StopA' },
-        { op, distro: 'ShellA', shellExit: true },
-        { op, distro: 'SeenA', seen: true },
+        { op, distro: 'StopA', observedMonotonicMs: 500_000 },
+        { op, distro: 'ShellA', shellExit: true, observedMonotonicMs: 500_000 },
+        { op, distro: 'SeenA', seen: true, observedMonotonicMs: 500_000 },
         { op, distro: 'PreSrc', seen: true, disappeared: true, observedMonotonicMs: 500_000 }
       ])
     })
