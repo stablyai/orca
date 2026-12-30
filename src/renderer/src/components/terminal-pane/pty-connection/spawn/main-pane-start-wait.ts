@@ -16,6 +16,7 @@ import { holdPaneForStoppedWslDistro } from '../../session-restore/wsl-distro/ws
 import { parseTerminalSpawnDeferral } from '#shared/terminal/pty/admission/spawn-admission-contract'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { translate } from '@/i18n/i18n'
+import { findDataAccountRefusal } from '#shared/agent-launch/environment/managed-data-account-resume'
 import {
   clearRefusedPaneSavedScreen,
   paintRefusedPaneSavedScreen,
@@ -63,9 +64,11 @@ export function waitsForMainPaneStart(
   waiting.set(session, wait)
   recordPtyConnectDiagnostic(`pane=${session.pane.id} -> WAIT FOR MAIN START (${start.status})`)
   let shown = start
+  let accountRefusal: string | undefined
   const showFailure = (): void => {
     if (shown.status === 'failed' && !session.disposed) {
       showPaneStartFailure(session, shown.reason)
+      accountRefusal = findDataAccountRefusal(shown.reason) ? shown.reason : undefined
       for (const failed of wait.failed) {
         failed(shown.reason)
       }
@@ -97,6 +100,9 @@ export function waitsForMainPaneStart(
     heldCards.get(session)?.()
     heldCards.delete(session)
     clearRefusedPaneSavedScreen(session)
+    if (accountRefusal) {
+      clearPaneStartFailure(session, accountRefusal)
+    }
     adoptMainBinding(session, state)
     unsubscribe()
     waiting.delete(session)

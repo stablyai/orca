@@ -7,6 +7,10 @@ import {
 import type { RpcSuccess } from '../../transport/rpc/rpc-wire-types'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { activateMobileSessionTab } from './mobile-session-tab-activation'
+import {
+  findDataAccountRefusal,
+  type DataAccountRefusal
+} from '../../../../src/shared/agent-launch/environment/managed-data-account-resume'
 import type { MobileSessionTab, SessionTabsResult } from './mobile-session-tabs'
 
 export function useMobileSessionBulkClose(
@@ -45,6 +49,10 @@ export function useMobileSessionBulkClose(
   )
   // Kept once answered, so the confirm's words hold still while it slides away.
   const [bulkCloseCount, setBulkCloseCount] = useState(0)
+  const [accountRefusal, setAccountRefusal] = useState<{
+    activationKey: string
+    refusal: DataAccountRefusal
+  } | null>(null)
   const resolveBulkCloseConfirm = (confirmed: boolean) => {
     answerBulkClose?.(confirmed)
     setAnswerBulkClose(null)
@@ -92,18 +100,35 @@ export function useMobileSessionBulkClose(
     activeSessionTab?.type === 'terminal' && typeof activeSessionTab.terminal !== 'string'
       ? activeSessionTab
       : null
+  const pendingActivationKey = activePendingTerminalTab
+    ? `${worktreeId}:${activePendingTerminalTab.id}:${activePendingTerminalTab.leafId ?? ''}`
+    : null
+  const pendingTerminalAccountRefusal =
+    accountRefusal && accountRefusal.activationKey === pendingActivationKey
+      ? accountRefusal.refusal
+      : null
+  const retryRefusedTerminal = () => {
+    pendingTerminalActivationAttemptRef.current = null
+    setAccountRefusal(null)
+    void retryPendingTerminalRecovery()
+  }
   const isPendingTerminalRecoveryParked =
     pendingTerminalRecoveryContextKey !== null &&
     pendingTerminalRecoveryContextKey === parkedPendingTerminalContext
 
   useEffect(() => {
-    if (!client || connState !== 'connected' || !activePendingTerminalTab) {
+    if (
+      !client ||
+      connState !== 'connected' ||
+      !activePendingTerminalTab ||
+      !pendingActivationKey
+    ) {
       if (connState !== 'connected' || !activePendingTerminalTab) {
         pendingTerminalActivationAttemptRef.current = null
       }
       return
     }
-    const activationKey = `${worktreeId}:${activePendingTerminalTab.id}:${activePendingTerminalTab.leafId ?? ''}`
+    const activationKey = pendingActivationKey
     if (pendingTerminalActivationAttemptRef.current === activationKey) {
       return
     }
@@ -123,6 +148,12 @@ export function useMobileSessionBulkClose(
           return
         }
         if (!response.ok) {
+          const refusal = findDataAccountRefusal(response.error.message)
+          if (refusal) {
+            // Keeps the attempt: only Try again starts this terminal once more.
+            setAccountRefusal({ activationKey, refusal })
+            return
+          }
           pendingTerminalActivationAttemptRef.current = null
           return
         }
@@ -136,7 +167,9 @@ export function useMobileSessionBulkClose(
         }
       })
   }, [
+    accountRefusal,
     activePendingTerminalTab,
+    pendingActivationKey,
     applySessionTabs,
     client,
     connState,
@@ -154,6 +187,8 @@ export function useMobileSessionBulkClose(
     activeBrowserTab,
     activePendingTerminalTab,
     isPendingTerminalRecoveryParked,
+    pendingTerminalAccountRefusal,
+    retryRefusedTerminal,
     retryPendingTerminalRecovery
   }
 }

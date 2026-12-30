@@ -22,6 +22,7 @@ import { useErrorBesideWslBridgeOfflineStrip } from '@/components/wsl-move/wsl-b
 import { paneHostConnectTarget } from './pane-host-connect-target'
 import { findWorktreeById } from '@/store/github/refresh/worktree-refresh'
 import { RUNTIME_IDLE_STOPPED_MESSAGE } from '#shared/remote-runtime/orcad-lifecycle/orcad-idle-stop-signal'
+import { findDataAccountRefusal } from '#shared/agent-launch/environment/managed-data-account-resume'
 import { parseWslUncPath } from '../../../../../shared/file-access/wsl-paths'
 
 const TerminalSearch = lazy(() => import('@/components/terminal-pane/search/TerminalSearch'))
@@ -198,6 +199,7 @@ export function TerminalPaneLazyOverlays({
       isActive &&
       !showSshReconnectOverlay &&
       !errorReplacedByStartCard &&
+      !findDataAccountRefusal(paneError) &&
       activePane
         ? createPortal(
             <Suspense fallback={null}>

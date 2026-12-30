@@ -3,6 +3,9 @@ import { TUI_AGENT_DISPLAY_NAMES } from '../catalog/tui-agent-display-names'
 
 type RefusalReason = 'removed' | 'unreadable'
 
+/** Why a terminal could not start on the account its conversation belongs to. */
+export type DataAccountRefusal = { provider: ManagedDataAccountProvider; reason: RefusalReason }
+
 function refusalMessage(provider: ManagedDataAccountProvider, reason: RefusalReason): string {
   const name = TUI_AGENT_DISPLAY_NAMES[provider]
   return reason === 'removed'
@@ -29,6 +32,21 @@ export function isDataAccountRefusal(message: string | undefined): boolean {
         message === refusalMessage(provider, 'unreadable')
     )
   )
+}
+
+/** The refusal a start error names; readers get it inside a sentence of their own. */
+export function findDataAccountRefusal(
+  message: string | null | undefined
+): DataAccountRefusal | null {
+  for (const provider of ['opencode', 'devin', 'muse'] as const) {
+    for (const reason of ['removed', 'unreadable'] as const) {
+      // Only the first line: some readers pass an error on line by line.
+      if (message?.includes(refusalMessage(provider, reason).split('\n', 1)[0]!)) {
+        return { provider, reason }
+      }
+    }
+  }
+  return null
 }
 
 /** Spawn-env request for one managed account; the host must validate it before starting the agent. */
