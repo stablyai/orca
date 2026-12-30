@@ -364,9 +364,7 @@ export function MobileBotGroupItems({
           />
         }
       />
-      {scope === 'all' ? (
-        <MobileBotGroupScopeChip onRemove={() => read.setScope('group')} disabled={!online} />
-      ) : null}
+      {scope === 'all' ? <MobileBotGroupScopeChip onRemove={() => read.setScope('group')} /> : null}
       {state === 'rows' ? (
         <MobileNativeChatInputLockStatus
           lockReason="disconnected"
@@ -387,7 +385,7 @@ export function MobileBotGroupItems({
 
   const pageNode =
     page === 'filter' ? (
-      <MobileBotGroupItemsFilter read={read} onDone={pager.close} online={online} />
+      <MobileBotGroupItemsFilter read={read} onDone={pager.close} />
     ) : shownItem && itemBot ? (
       <MobileBotItemPage
         key={shownItem.uid}

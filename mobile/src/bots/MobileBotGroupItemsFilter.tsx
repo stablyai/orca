@@ -15,12 +15,10 @@ import type { MobileBotGroupItemsRead } from './use-mobile-bot-group-items'
 
 export function MobileBotGroupItemsFilter({
   read,
-  onDone,
-  online
+  onDone
 }: {
   read: MobileBotGroupItemsRead
   onDone: () => void
-  online: boolean
 }) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
@@ -42,14 +40,12 @@ export function MobileBotGroupItemsFilter({
             title={read.group?.name ?? t('bots.groups.group', 'Group')}
             selected={read.scope === 'group'}
             accessibilityRole="radio"
-            disabled={!online}
             onPress={() => read.setScope('group')}
           />
           <ListRow
             title={t('bots.groups.items.filterEverywhere', 'Everywhere')}
             selected={read.scope === 'all'}
             accessibilityRole="radio"
-            disabled={!online}
             onPress={() => read.setScope('all')}
           />
         </ListGroup>
@@ -95,13 +91,7 @@ export function MobileBotGroupItemsFilter({
 }
 
 /** Says the list also shows work from outside the group; tapping it goes back to the group's own. */
-export function MobileBotGroupScopeChip({
-  onRemove,
-  disabled = false
-}: {
-  onRemove: () => void
-  disabled?: boolean
-}) {
+export function MobileBotGroupScopeChip({ onRemove }: { onRemove: () => void }) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const name = t('bots.groups.items.filterEverywhere', 'Everywhere')
@@ -111,7 +101,6 @@ export function MobileBotGroupScopeChip({
         active
         icon={X}
         label={name}
-        disabled={disabled}
         accessibilityLabel={`${name}, ${t('bots.items.filter.clear', 'Clear filter')}`}
         onPress={onRemove}
       />
