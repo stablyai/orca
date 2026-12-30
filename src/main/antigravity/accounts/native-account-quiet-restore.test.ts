@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rename, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, vi, onTestFinished } from 'vitest'
@@ -160,6 +160,26 @@ privateTest('leaves first use pending until the computer login is readable', asy
   expect(row().credentials).toBe(repaired)
 })
 
+privateTest('restores the original owner without clearing a usage sign-out', async () => {
+  const { a, h, reopen, file } = await privateAccounts()
+  const service = reopen()
+  await service.selectAccount(a)
+  await service.prepareProfile(a)
+  await writeFile(file(a), credential('other'))
+  await expect(service.prepareProfile(a)).rejects.toThrow(/sign in/i)
+  expect((await service.listAccounts()).activeAccountId).toBeNull()
+  await writeFile(file(a), credential('a'))
+  await reopen().prepareProfile(a)
+  expect((await service.listAccounts()).activeAccountId).toBe(a)
+
+  const vault = h.getVault()
+  const saved = vault.accounts.find((account) => account.id === a)!
+  saved.signedOutAt = saved.updatedAt
+  await h.store.write(vault)
+  await service.prepareProfile(a)
+  expect((await service.listAccounts()).activeAccountId).toBeNull()
+})
+
 privateTest('removes only the exact row login files without following links', async () => {
   const { a, b, reopen, file, app } = await privateAccounts()
   const service = reopen()
@@ -167,11 +187,33 @@ privateTest('removes only the exact row login files without following links', as
   await service.prepareProfile(b)
   const otherSlot = join(app(a), ANTIGRAVITY_UNIFIED_TOKEN_FILE)
   await symlink(file(b), otherSlot)
+  const stage = join(app(a), '.orca-credential-switch')
+  await mkdir(join(stage, 'archive'), { recursive: true })
+  await writeFile(join(stage, 'held'), credential('a'))
+  await rename(join(stage, 'held'), join(stage, 'archive', 'conflict'))
+  await symlink(app(b), join(stage, 'link'))
+  const temp = `${file(a)}.interrupted.tmp`
+  await writeFile(temp, credential('a'))
   await service.removeAccount(a)
   await expect(readFile(file(a))).rejects.toMatchObject({ code: 'ENOENT' })
+  await expect(readFile(stage)).rejects.toMatchObject({ code: 'ENOENT' })
+  await expect(readFile(temp)).rejects.toMatchObject({ code: 'ENOENT' })
   await expect(readFile(otherSlot)).rejects.toMatchObject({ code: 'ENOENT' })
   expect(await readFile(file(b), 'utf8')).toBe(credential('b', 2))
 })
+
+privateTest(
+  'imports a newer renewable login over an access-only copy of the same account',
+  async () => {
+    const saved = refreshedWithoutIdToken(3, '')
+    const { a, h, reopen, row, file } = await privateAccounts(saved)
+    const repair = credential('a', 5)
+    h.setNative(repair)
+    await reopen().prepareProfile(a)
+    expect(row().credentials === repair).toBe(true)
+    expect((await readFile(file(a), 'utf8')) === repair).toBe(true)
+  }
+)
 
 privateTest('never trades a renewable login for a later access-only token', async () => {
   const { a, h, reopen, row, file } = await privateAccounts()

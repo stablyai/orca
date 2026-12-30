@@ -64,16 +64,21 @@ export async function prepareAccountProfile(
       const owner = current && resolveAntigravityLogin(vault.accounts, current)
       return owner?.status === 'match' && owner.account === row ? current : null
     })
+    // Usage stamps whole milliseconds. Bind a folder mismatch to this revision only.
+    const mismatchAt = row.updatedAt + 0.5
     if (next === 'mismatch') {
       if ((row.signedOutAt ?? -1) < row.updatedAt) {
-        row.signedOutAt = Math.max(now(), row.updatedAt)
+        row.signedOutAt = mismatchAt
         await store.write(vault)
       }
       throw new Error('Sign in again with the original Antigravity account.')
     }
-    if (next && next.contents !== row.credentials) {
+    const changed = next && next.contents !== row.credentials
+    if (changed) {
       row.credentials = next.contents
       row.updatedAt = now()
+    }
+    if (changed || row.signedOutAt === mismatchAt) {
       delete row.signedOutAt
       await store.write(vault)
     }
