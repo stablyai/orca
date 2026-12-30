@@ -19,6 +19,7 @@ export function installFirstWorkRenameHookSubscription(
     const renameEvent = {
       paneKey: event.paneKey,
       connectionId: event.connectionId,
+      receivedAt: event.receivedAt,
       tabId: event.tabId,
       worktreeId: event.worktreeId,
       state: event.payload.state,

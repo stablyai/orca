@@ -1,4 +1,5 @@
 import type { FirstWorkBranchRenameEvent } from './first-work-branch-rename-event'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
 import type { TaskFolderMemberCheckout } from '../../../shared/project/task-folder/task-folder-types'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { Repo } from '../../../shared/repository/repo-types'
@@ -17,6 +18,14 @@ export type FirstWorkBranchRenameDeps = FirstWorkAttemptDeps &
       Partial<Pick<GlobalSettings, 'autoRenameBranchFromWork'>>
     getRepo: (repoId: string) => Repo | undefined
     getCurrentDisplayName: (worktreeId: string) => string | undefined
+    getFolderProject?: (worktreeId: string) => Repo | undefined
+    getFolderRenameMeta?: (id: string) => WorktreeMeta | undefined
+    setFolderRenameSource?: (id: string, source: WorktreeMeta['folderRenameSource']) => void
+    resumeFolderRename?: (
+      worktreeId: string,
+      incarnation: string,
+      terminalPrompt?: string
+    ) => Promise<unknown> | undefined
     getFolderWorkspacePath?: (worktreeId: string) => string | undefined
     isFolderWorkspaceWslMoveBlocked?: (worktreeId: string) => boolean
     isPendingFirstAgentMessageRename?: (worktreeId: string) => boolean
@@ -44,7 +53,8 @@ export type FirstWorkBranchRenameDeps = FirstWorkAttemptDeps &
     ) => void
     resolveWorktreeIdForTab: (
       tabId: string,
-      event: FirstWorkBranchRenameEvent
+      event: FirstWorkBranchRenameEvent,
+      allowScan?: boolean
     ) => string | undefined
     onRenamed: (repoId: string) => void
   }

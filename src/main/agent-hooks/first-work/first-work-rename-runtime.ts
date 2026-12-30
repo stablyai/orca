@@ -3,15 +3,18 @@ import type { OptionalStorePartsPick } from '../../persistence/loading-store/sto
 import { access } from 'node:fs/promises'
 import { parseWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
-import { getRepoIdFromWorktreeId } from '../../../shared/worktree/id'
+import { getRepoIdFromWorktreeId, isFolderWorkspaceInstanceId } from '#shared/worktree/id'
 import type { FirstWorkBranchRenameDeps } from './first-work-branch-rename'
 import type { FirstWorkRetryDeps } from './first-work-rename-retry'
 import type { FirstWorkDismissDeps } from './first-work-rename-dismiss'
 import { rememberBranchRenameFailureOutput } from './branch-rename-failure-output'
 import { renameWorktreeFolderOnFirstWork } from './first-work-folder-rename'
-import { firstWorkGenerationRuntime } from './first-work-generation-runtime'
+import { firstWorkGenerationRuntime, localFolderProject } from './first-work-generation-runtime'
 import { moveWorktree } from '../../git/worktrees/movement/worktree-move'
-import { isWslMoveFolderWorkspaceBlocked } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-background-backoff'
+import {
+  isWslMoveFolderWorkspaceBlocked,
+  isWslMoveRepoBlocked
+} from '../../persistence/moving-wsl-projects/orchestration/wsl-move-background-backoff'
 import type { Store } from '../../persistence/loading-store/store'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import type { RuntimeAccountController } from '../../runtime/agent-session/environment/runtime-account-controller'
@@ -30,13 +33,62 @@ import {
 
 const ENABLE_FIRST_WORK_FOLDER_RENAME = false
 
+function localRenameMetadata(store: Parameters<typeof firstWorkRenameDeps>[0]) {
+  return (id: string) => {
+    if (isFolderWorkspaceInstanceId(id)) {
+      return store.peekWorktreeMetaForHost(id, LOCAL_EXECUTION_HOST_ID)
+    }
+    return store.getWorktreeMetaForHost?.(id, LOCAL_EXECUTION_HOST_ID) ?? store.getWorktreeMeta(id)
+  }
+}
+
+function folderRenameHooks(
+  store: Parameters<typeof firstWorkRenameDeps>[0],
+  runtime: Parameters<typeof firstWorkRenameDeps>[1],
+  localMeta: ReturnType<typeof localRenameMetadata>
+) {
+  const getFolderProject = (id: string) => localFolderProject(store, id)
+  return {
+    getFolderProject,
+    getFolderRenameMeta: (id) => (isFolderWorkspaceInstanceId(id) ? localMeta(id) : undefined),
+    setFolderRenameSource: (id, folderRenameSource) => {
+      const project = getFolderProject(id)
+      const meta = localMeta(id)
+      if (!project || isWslMoveRepoBlocked(project) || !meta?.pendingFirstAgentMessageRename) {
+        return
+      }
+      const target = hostWorktreeTarget({ id, hostId: LOCAL_EXECUTION_HOST_ID })
+      if (folderRenameSource) {
+        store.setWorktreeMeta(target, { folderRenameSource })
+        return
+      }
+      // No first message can be recovered. Show the saved name instead of a permanent placeholder.
+      store.setWorktreeMeta(target, {
+        pendingFirstAgentMessageRename: false,
+        firstAgentMessageRenameError: null
+      })
+      rememberBranchRenameFailureOutput(id, null)
+      runtime.parts.events.notifyBranchRenamed(project.id)
+    },
+    resumeFolderRename: async (id, incarnation, terminalPrompt) => {
+      const { retryFirstWorkRename } = await import('./first-work-rename-retry')
+      return retryFirstWorkRename(id, firstWorkRetryDeps(store, runtime), {
+        incarnation,
+        terminalPrompt
+      })
+    }
+  } satisfies Partial<FirstWorkBranchRenameDeps>
+}
+
 export function firstWorkRenameDeps(
   store: Pick<
     RuntimeStore,
     | 'getSettings'
     | 'getRepo'
+    | 'getRepoForHost'
     | 'getRepos'
     | 'getWorktreeMeta'
+    | 'peekWorktreeMetaForHost'
     | 'setWorktreeMeta'
     | 'getFolderWorkspace'
     | 'updateFolderWorkspace'
@@ -54,7 +106,10 @@ export function firstWorkRenameDeps(
     }>,
   runtime: {
     parts: {
-      host: { accounts: Pick<RuntimeAccountController, 'getCommitMessageAgentEnvironment'> }
+      host: Pick<RuntimeHostPart, 'openAgentSessionRecordStore'> & {
+        accounts: Pick<RuntimeAccountController, 'getCommitMessageAgentEnvironment'>
+      }
+      chats: Pick<ChatTabsPart, 'workspaceChatRecords'>
       records: Pick<TerminalRecords, 'windowTabs'>
       events: Pick<
         RuntimeEvents,
@@ -65,11 +120,19 @@ export function firstWorkRenameDeps(
     }
   }
 ): FirstWorkBranchRenameDeps {
-  // Renames run on this host only, so read this host's row, not a same-id twin's.
-  const localMeta = (worktreeId: string) =>
-    store.getWorktreeMetaForHost?.(worktreeId, LOCAL_EXECUTION_HOST_ID) ??
-    store.getWorktreeMeta(worktreeId)
+  const localMeta = localRenameMetadata(store)
+  const folder = folderRenameHooks(store, runtime, localMeta)
+  const { getFolderProject } = folder
+  const titleMeta = (id: string) =>
+    isFolderWorkspaceInstanceId(id) ? localMeta(id) : store.getWorktreeMeta(id)
+  const titleTarget = (id: string) =>
+    isFolderWorkspaceInstanceId(id)
+      ? getFolderProject(id) && hostWorktreeTarget({ id, hostId: LOCAL_EXECUTION_HOST_ID })
+      : resolveWorktreeMetaOwner(store, id)
   const isAutoNameDismissed = (worktreeId: string): boolean => {
+    if (isFolderWorkspaceInstanceId(worktreeId)) {
+      return localMeta(worktreeId)?.pendingFirstAgentMessageRename !== true
+    }
     const scope = parseWorkspaceKey(worktreeId)
     return scope?.type === 'folder'
       ? store.getFolderWorkspace!(scope.folderWorkspaceId)?.pendingFirstAgentMessageRename === false
@@ -82,16 +145,22 @@ export function firstWorkRenameDeps(
         const folder = store.getFolderWorkspace!(scope.folderWorkspaceId)
         return folder ? `${worktreeId}\u0000${folder.createdAt}` : null
       }
+      const instance = isFolderWorkspaceInstanceId(worktreeId)
+      if (instance && !getFolderProject(worktreeId)) {
+        return null
+      }
       const meta = localMeta(worktreeId)
       return meta
         ? [
             worktreeId,
             meta.createdAt ?? '',
             meta.orcaCreatedAt ?? '',
-            meta.orcaCreationSource ?? ''
+            meta.orcaCreationSource ?? '',
+            instance ? meta.instanceId : ''
           ].join('\u0000')
         : null
     },
+    ...folder,
     getSettings: () => store.getSettings(),
     getRepo: (repoId) => store.getRepo(repoId),
     getAgentEnvResolvers: () => runtime.parts.host.accounts.getCommitMessageAgentEnvironment(),
@@ -100,13 +169,15 @@ export function firstWorkRenameDeps(
       const scope = parseWorkspaceKey(worktreeId)
       return scope?.type === 'folder'
         ? store.getFolderWorkspace!(scope.folderWorkspaceId)?.name
-        : store.getWorktreeMeta(worktreeId)?.displayName
+        : titleMeta(worktreeId)?.displayName
     },
     getFolderWorkspacePath: (worktreeId) => {
       const scope = parseWorkspaceKey(worktreeId)
-      return scope?.type === 'folder'
-        ? store.getFolderWorkspace!(scope.folderWorkspaceId)?.folderPath
-        : undefined
+      if (scope?.type === 'folder') {
+        return store.getFolderWorkspace!(scope.folderWorkspaceId)?.folderPath
+      }
+      const project = getFolderProject(worktreeId)
+      return project ? (localMeta(worktreeId)?.taskFolderRoot ?? project.path) : undefined
     },
     isFolderWorkspaceWslMoveBlocked: (worktreeId) => {
       const scope = parseWorkspaceKey(worktreeId)
@@ -119,7 +190,7 @@ export function firstWorkRenameDeps(
       return scope?.type === 'folder'
         ? store.getFolderWorkspace!(scope.folderWorkspaceId)?.pendingFirstAgentMessageRename ===
             true
-        : store.getWorktreeMeta(worktreeId)?.pendingFirstAgentMessageRename === true
+        : titleMeta(worktreeId)?.pendingFirstAgentMessageRename === true
     },
     canRenameOrcaCreatedBranch: (worktreeId) => {
       const meta = localMeta(worktreeId)
@@ -144,7 +215,7 @@ export function firstWorkRenameDeps(
         runtime.parts.events.notifyFolderWorkspaceChanged()
         return
       }
-      const target = resolveWorktreeMetaOwner(store, worktreeId)
+      const target = titleTarget(worktreeId)
       if (!target) {
         return
       }
@@ -247,21 +318,24 @@ export function firstWorkRenameDeps(
         runtime.parts.events.notifyFolderWorkspaceChanged()
         return
       }
-      const current = store.getWorktreeMeta(worktreeId)?.firstAgentMessageRenameError
+      const current = titleMeta(worktreeId)?.firstAgentMessageRenameError
       if ((current ?? null) === (error ?? null)) {
         return
       }
-      const target = resolveWorktreeMetaOwner(store, worktreeId)
+      const target = titleTarget(worktreeId)
       if (!target) {
         return
       }
       store.setWorktreeMeta(target, { firstAgentMessageRenameError: error })
       runtime.parts.events.notifyBranchRenamed(getRepoIdFromWorktreeId(worktreeId))
     },
-    resolveWorktreeIdForTab: (tabId, { connectionId, worktreeId: hint }) => {
+    resolveWorktreeIdForTab: (tabId, { connectionId, worktreeId: hint }, allowScan = true) => {
       const sessions = store.parts!.sessions!
       // A relayed SSH tab may share its id with a local window. Keep its saved mapping.
       if (connectionId && !isWslHookRelayConnectionId(connectionId)) {
+        if (hint && isFolderWorkspaceInstanceId(hint)) {
+          return undefined
+        }
         return sessions.getWorktreeIdForTab!(tabId)
       }
       const live = runtime.parts.records.windowTabs.get(tabId)?.worktreeId
@@ -272,7 +346,7 @@ export function firstWorkRenameDeps(
       if (hint && Array.isArray(tabs) && tabs.some((tab) => tab.id === tabId)) {
         return hint
       }
-      return sessions.getWorktreeIdForTab!(tabId)
+      return allowScan ? sessions.getWorktreeIdForTab!(tabId) : undefined
     },
     onRenamed: (repoIdOrWorktreeId) => {
       if (parseWorkspaceKey(repoIdOrWorktreeId)?.type === 'folder') {
@@ -296,6 +370,10 @@ export function firstWorkDismissDeps(
   return {
     readIncarnation: firstWorkRenameDeps(store, runtime).readIncarnation,
     keepCurrentName: (worktreeId) => {
+      const project = localFolderProject(store, worktreeId)
+      if (project && isWslMoveRepoBlocked(project)) {
+        return false
+      }
       rememberBranchRenameFailureOutput(worktreeId, null)
       const scope = parseWorkspaceKey(worktreeId)
       if (scope?.type === 'folder') {
@@ -330,16 +408,9 @@ export function firstWorkDismissDeps(
 
 export function firstWorkRetryDeps(
   store: Parameters<typeof firstWorkRenameDeps>[0],
-  runtime: Parameters<typeof firstWorkRenameDeps>[1] & {
-    parts: {
-      host: Pick<RuntimeHostPart, 'openAgentSessionRecordStore'>
-      chats: Pick<ChatTabsPart, 'workspaceChatRecords'>
-    }
-  }
+  runtime: Parameters<typeof firstWorkRenameDeps>[1]
 ): FirstWorkRetryDeps {
-  const localMeta = (worktreeId: string) =>
-    store.getWorktreeMetaForHost?.(worktreeId, LOCAL_EXECUTION_HOST_ID) ??
-    store.getWorktreeMeta(worktreeId)
+  const localMeta = localRenameMetadata(store)
   return {
     ...firstWorkRenameDeps(store, runtime),
     getWorkspaceCreatedAt: (worktreeId) => {
@@ -357,8 +428,9 @@ export function firstWorkRetryDeps(
         ? store.getFolderWorkspace!(scope.folderWorkspaceId)?.createdWithAgent
         : localMeta(worktreeId)?.createdWithAgent
     },
-    nativeReads: (worktreeId) => ({
-      listSessions: () => runtime.parts.chats.workspaceChatRecords.ofWorkspace(worktreeId),
+    nativeReads: (id) => ({
+      listSessions: () =>
+        runtime.parts.chats.workspaceChatRecords.ofWorkspace(id, localFolderProject(store, id)),
       readFirst: async (sessionId, sinceMs) =>
         (await runtime.parts.host.openAgentSessionRecordStore()).firstSubmittedUserPrompt(
           sessionId,

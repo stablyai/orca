@@ -14,6 +14,7 @@ export function maybeAutoRenameWorkspaceOnFirstStructuredTurn(
     {
       // Structured sessions use workspace identity rather than a terminal pane.
       paneKey: '',
+      receivedAt: summary.statusStartedAt ?? Date.now(),
       tabId: undefined,
       worktreeId: summary.workspaceId,
       state: 'working',

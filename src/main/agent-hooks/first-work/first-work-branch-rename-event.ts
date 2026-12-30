@@ -4,6 +4,7 @@ import type { FirstWorkBranchRenameDeps } from './first-work-branch-rename-deps'
 export type FirstWorkBranchRenameEvent = {
   paneKey: string
   connectionId?: string | null
+  receivedAt?: number
   /** Untrusted agent echo; use only as a fallback. */
   worktreeId: string | undefined
   tabId: string | undefined
