@@ -1,3 +1,4 @@
+import { reopenWorkerTerminal } from '../../../runtime/rpc/methods/orchestration/worker/follow-up/worker-follow-up-placement'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync, realpathSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -104,6 +105,36 @@ afterEach(async () => {
   await closeTestStores()
   vi.unstubAllEnvs()
   rmSync(dir, { recursive: true, force: true })
+})
+
+it('reports the removed account to a worker coordinator without launching a replacement', async () => {
+  const id = `r1::${dir}`
+  vi.spyOn(runtime.parts.catalog, 'resolveTerminalWorkspaceLaunchScope').mockResolvedValue({
+    id,
+    path: dir,
+    connectionId: null,
+    repo: null,
+    folderWorkspace: null
+  })
+  seed('devin')
+  await getManagedDataAccountService().remove('devin', A)
+  await expect(
+    reopenWorkerTerminal(
+      runtime.parts.mobileTerminals,
+      id,
+      {
+        agent: 'devin',
+        captureHostId: 'local',
+        providerSession: { key: 'session_id', id: B },
+        launchConfig: { agentArgs: '', agentEnv: { ORCA_DATA_ACCOUNT_ID: A } }
+      },
+      'follow-up'
+    )
+  ).rejects.toMatchObject({
+    code: 'worker_reopen_failed',
+    message: expect.stringContaining('Devin account removed')
+  })
+  expect(started).toHaveLength(0)
 })
 
 const agents = [
