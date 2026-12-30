@@ -95,7 +95,10 @@ it('keeps walking a reply after a follow-up question and a command the user ran 
     row: 10,
     command: '! echo c'
   })
-  expect(nextAgentShellCommand(response!, new Set(['! echo a', '! echo b', '! echo c']))).toBeNull()
+  // Every command was inserted: start over.
+  expect(
+    nextAgentShellCommand(response!, new Set(['! echo a', '! echo b', '! echo c'])).command
+  ).toBe('! echo a')
 })
 
 it('keeps a walk only while the same reply is newest, across scrolling, trimming and buffers', () => {

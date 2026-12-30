@@ -123,9 +123,12 @@ export function isSameAgentShellReply(
   )
 }
 
+// Starts over after the last one, so a command cleared from the prompt can be inserted again.
 export function nextAgentShellCommand(
   response: AgentShellCommandResponse,
   insertedCommands: ReadonlySet<string>
-): AgentShellCommandLine | null {
-  return response.commands.find((line) => !insertedCommands.has(line.command)) ?? null
+): AgentShellCommandLine {
+  return (
+    response.commands.find((line) => !insertedCommands.has(line.command)) ?? response.commands[0]
+  )
 }

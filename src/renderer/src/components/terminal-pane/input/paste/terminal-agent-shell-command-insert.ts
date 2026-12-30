@@ -59,23 +59,18 @@ export async function insertAgentShellCommand({
         : line
   )
   const response = findLatestAgentShellCommandResponse(lines)
-  const state = response ? resolveInsertState(terminal, buffer, response) : null
-  const next = response && state ? nextAgentShellCommand(response, state.insertedCommands) : null
-  if (!next || !state) {
+  if (!response) {
     toast.info(
-      response
-        ? translate(
-            'components.terminalPane.agentShellCommandInsert.allInserted',
-            'All ! commands from this reply were already inserted'
-          )
-        : translate(
-            'components.terminalPane.agentShellCommandInsert.none',
-            'No agent ! command to insert'
-          )
+      translate(
+        'components.terminalPane.agentShellCommandInsert.none',
+        'No agent ! command to insert'
+      )
     )
     terminal.focus()
     return
   }
+  const state = resolveInsertState(terminal, buffer, response)
+  const next = nextAgentShellCommand(response, state.insertedCommands)
   const sourceIndex = lines.findIndex((line) => line.row === next.row)
   const sourceHeight = (lines[sourceIndex + 1]?.row ?? buffer.length) - next.row
   // Why: the paste is async and output may scroll; a marker follows its line. xterm marks only the normal buffer.
@@ -101,6 +96,9 @@ export async function insertAgentShellCommand({
     }
   } finally {
     insertingTerminals.delete(terminal)
+  }
+  if (state.insertedCommands.has(next.command)) {
+    state.insertedCommands.clear()
   }
   state.insertedCommands.add(next.command)
   if (sourceMarker) {
