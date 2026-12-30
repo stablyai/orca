@@ -1,5 +1,5 @@
 // A bot's fallback agents: where its chat moves when the current agent hits a usage limit.
-import { BOT_AGENTS } from './core/bot-agents'
+import { BOT_AGENTS, isBuiltInBotAgent, type BotAgent } from './core/bot-agents'
 import {
   FALLBACK_AGENTS_MAX,
   type SharedFallbackAgentsSettings
@@ -26,7 +26,7 @@ export const BOT_FALLBACK_MODES = ['shared', 'own', 'off'] as const
 export type BotFallbackMode = (typeof BOT_FALLBACK_MODES)[number]
 
 export type BotFallbackFields = {
-  agent: BotAgentId
+  agent: BotAgent
   launch?: { model?: string } | undefined
   fallbackMode?: BotFallbackMode | undefined
   fallbackAgents?: readonly BotAgentId[] | undefined
@@ -89,7 +89,12 @@ export function remainingBotFallbackEntries(
   const at = fallbackOrderIndex(order, current)
   return at === -1
     ? []
-    : order.slice(at + 1).filter((entry) => !isCurrentFallbackEntry(entry, current))
+    : order
+        .slice(at + 1)
+        .filter(
+          (entry): entry is BotFallbackEntry =>
+            isBuiltInBotAgent(entry.agent) && !isCurrentFallbackEntry(entry, current)
+        )
 }
 
 /** The fallback fields a bot saves for `mode`: only `own` keeps a list, so an older host that
