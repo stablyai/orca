@@ -202,6 +202,7 @@ export function CrashReportDialogSurface({
     >
       <DialogContent
         size="form"
+        scrollable
         busy={submitting}
         onPointerDownOutside={guardOutsideDismiss}
         onInteractOutside={guardOutsideDismiss}
