@@ -17,6 +17,7 @@ import { getCanonicalUserDataPath } from '../persistence/loading-store/user-data
 import { initializeDesktopCoreOwnerForStartup } from '../startup/desktop-core-owner-store'
 import { mainProcessState } from '../startup/main-process-state'
 import { resolvedWslHostsGate } from '../wsl/host-lifecycle/wsl-host-gate'
+import { isPluginSafeMode } from '../plugins/plugin-safe-mode'
 
 export let capturedBootstrap: BackendBootstrap | undefined
 // Replacement children retry the same launch until the profile records it.
@@ -93,7 +94,8 @@ export function sendBackendBootstrap(
           ...(role === 'runtime' && backendRestarted ? { backendRestarted: true } : {}),
           ...(preferredSystemLanguages ? { preferredSystemLanguages } : {}),
           // Resolved by now: main awaits the gate before it starts any backend.
-          ...(role === 'runtime' ? { wslHostsGate: resolvedWslHostsGate() } : {})
+          ...(role === 'runtime' ? { wslHostsGate: resolvedWslHostsGate() } : {}),
+          ...(role === 'runtime' && isPluginSafeMode() ? { pluginSafeMode: true } : {})
         }
       },
       [port]

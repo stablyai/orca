@@ -13,6 +13,7 @@ import {
 } from '../../shared/automations/history/automation-run-failure-copy'
 import { onceClaimed, onceHasRetryableStartFailure } from '../../shared/automation-once'
 import { scheduledStartRetryDue } from '../../shared/automations/scheduling/automation-start-retry'
+import { isHeldBySafeMode } from '../plugins/plugin-safe-mode'
 
 /** What a wait does beyond a run, whose run row is how its chat shows it ended: its expiry with no
  *  run, and its deletion after the run. */
@@ -300,6 +301,7 @@ export function takingAutomation(
 ): Automation | null {
   const automation = store.listAutomations().find((entry) => entry.id === automationId)
   return automation?.enabled &&
+    !isHeldBySafeMode(automation) &&
     event.occurredAt >= automation.createdAt &&
     automation.on?.some((trigger) => trigger.id === event.triggerId)
     ? automation

@@ -11,6 +11,7 @@ import {
 import { scheduledStartRetryDue } from '../../shared/automations/scheduling/automation-start-retry'
 import { AutomationDispatchCancelledError } from './dispatch/automation-dispatch-cancelled-error'
 import { recordUnevaluableAutomation } from './dispatch/dispatch-refusal'
+import { isHeldBySafeMode } from '../plugins/plugin-safe-mode'
 import {
   retryScheduledStart,
   runScheduledOccurrence,
@@ -43,7 +44,7 @@ export async function runDueAutomations(input: {
     if (automation.once && (await removeFinishedWait(ctx, automation.id, runs))) {
       continue
     }
-    if (!automation.enabled) {
+    if (!automation.enabled || isHeldBySafeMode(automation)) {
       continue
     }
     const due = automationIsDue(automation, now, (occurrence) =>
