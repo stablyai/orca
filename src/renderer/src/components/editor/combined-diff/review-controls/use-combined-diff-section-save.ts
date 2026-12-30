@@ -9,9 +9,7 @@ import { translate } from '@/i18n/i18n'
 import { getOwnerChangedMessage } from '@/lib/editor/file-operations/editor-file-operation-provenance'
 import { joinGitFilePath } from '@/lib/path'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
-import { diffFileText, diffModelText } from '../../diff/monaco-view/diff-model-file-text'
-import { syncContentUpdate } from '../../model-lifetime/buffer-text/monaco-content-sync'
-import { formatTextOnSave } from '../../save/transforms/editor-format-on-save'
+import { diffFileText } from '../../diff/monaco-view/diff-model-file-text'
 import { diffSectionHasBom, type DiffSection } from '../../diff/sections/diff-section-types'
 import type { GitDiffResult } from '#shared/git/diff/git-diff-compare-types'
 import { getLargeDiffRenderLimit } from '../../../../../../shared/source-control/diff/large-diff-render-limit'
@@ -34,6 +32,7 @@ import { isPhysicalFileHeld, wasGitDiscardedSince } from '../../autosave/editor-
 import { editorPhysicalFileKey } from '@/lib/editor/autosave/editor-physical-file-key'
 import { ConfirmationDialogContext } from '@/lib/confirmation/confirmation-dialog-context'
 import { confirmEditorUtf8Conversion } from '../../save/commands/editor-file-save-attempt'
+import { formatCombinedDiffSection } from './format-combined-diff-section'
 import { shownCombinedDiffSaves } from './shown-combined-diff-saves'
 import { useCombinedDiffAutoSave } from './use-combined-diff-auto-save'
 
@@ -141,41 +140,23 @@ export function useCombinedDiffSectionSave({
             wasGitDiscardedSince(fileKey, section.typedAtGitDiscardCount ?? 0))
         const writeResult = await withEditorFileWriteLock(fileKey, async () => {
           writer.assertCurrent()
-          if (isAutoSaveBlocked()) {
+          const formatted = await formatCombinedDiffSection({
+            viewId: file.id,
+            section,
+            absolutePath,
+            context: writer.mutationContext(),
+            trigger,
+            typed: content,
+            modifiedEditor,
+            editorText,
+            assertCurrent: writer.assertCurrent,
+            isAutoSaveBlocked,
+            setSections
+          })
+          if (formatted === null) {
             return null
           }
-          const typed = content
-          content =
-            (await formatTextOnSave(
-              useAppStore.getState,
-              {
-                id: `${file.id}:${section.path}`,
-                filePath: absolutePath,
-                relativePath: section.path
-              },
-              writer.mutationContext(),
-              trigger,
-              typed,
-              writer.assertCurrent
-            )) ?? typed
-          // Why before the editor changes: its edit listener would mark the text as typed after the Discard.
-          if (isAutoSaveBlocked()) {
-            return null
-          }
-          const shown = editorText()
-          if (content !== typed && shown === undefined) {
-            const formatted = content
-            setSections((prev) =>
-              prev.map((s) =>
-                s.key === sectionKey && s.operation === operation && s.modifiedContent === typed
-                  ? { ...s, modifiedContent: formatted }
-                  : s
-              )
-            )
-          } else if (content !== typed && modifiedEditor && shown === typed) {
-            // Text typed while the formatter ran is newer, so only the text it was given is replaced.
-            syncContentUpdate(modifiedEditor, diffModelText(content, diffSectionHasBom(section)))
-          }
+          content = formatted
           return writeEditorSave(
             writer.mutationContext(),
             absolutePath,
