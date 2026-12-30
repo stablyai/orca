@@ -4,6 +4,11 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
 import type { GroupHookCheckResult } from '../../../../../../shared/project/groups/project-group-hooks'
+import type {
+  HookSettingsChange,
+  RepoHookSettings
+} from '#shared/workspace-setup/orca-yaml-hook-types'
+import { projectGroupMatchesOwnerHost } from '@/store/project-groups/project-group-owner-routing'
 import { projectGroupHookOwner } from '../../../../../../shared/workspace-setup/hooks/workspace-hook-owner'
 import {
   getRepoExecutionHostId,
@@ -110,7 +115,8 @@ function GroupHooksEditor({
     ? projectGroupSetupExample(getFolderSourceRepos(repos, groups, group), platform)
     : undefined
   const updateHookSettings = (
-    hookSettings: NonNullable<ProjectGroup['hookSettings']>
+    hookSettings: RepoHookSettings,
+    change: HookSettingsChange
   ): Promise<boolean> => {
     if (!inspection || inspection.unavailable || inspection.status === 'error') {
       return Promise.resolve(false)
@@ -129,14 +135,20 @@ function GroupHooksEditor({
         Boolean(fieldset.current) && pendingSave.current === save
       let saved = false
       try {
-        saved = await useAppStore
-          .getState()
-          .updateProjectGroup(group.id, { hookSettings }, { hostId })
+        saved = await useAppStore.getState().updateProjectGroup(group.id, change, { hostId })
       } catch {
         // A rejected endpoint reply still needs the same owner reconciliation as false.
       }
       if (saved) {
-        confirmedInspection.current = { ...previous, hookSettings, status: 'ok' }
+        // The host's answer, which also holds what others saved while this page was open.
+        const row = useAppStore
+          .getState()
+          .projectGroups.find((entry) => projectGroupMatchesOwnerHost(entry, group.id, hostId))
+        confirmedInspection.current = {
+          ...previous,
+          hookSettings: row?.hookSettings ?? hookSettings,
+          status: 'ok'
+        }
       } else {
         confirmedInspection.current = previous
         if (ownsInspection()) {
