@@ -13,3 +13,8 @@ WHICH PROCESS: main has shown this crash in the server process only.
   a proven crash of any other process, so of the terminal process too, voids its round, but the run is then HELD: the coordinator decides whether main's crash in the server counts as "main shows it as well"
 VOID, run again: a crash in a self-test or outside the rounds, more than 2 voided rounds, fewer than 8 real losses, a run that ends early without a wrong line. A wrong line in a counted round is NOT MET, also in a void run.
 Judge: judge_mac.py, once. It was tried on two diagnosis runs of before and on a made-up copy with a crash.
+
+DECISION OF THE COORDINATOR, recorded 2026-12-30T03:11:51Z, while run 52668830671 was still going and before anything of it was read:
+  main's crash in the server does NOT count for the terminal process. A run with a fully proven crash of the terminal process stays HELD, not passed.
+  If HELD: the counted run is not repeated. First either main gets enough rounds to show the crash in the terminal process, or the crash is shown with full proof on a program without our code (plain Node, same load, same nested machine). Either settles it. The number of rounds is written down before the start.
+  A fully proven crash of the server (table whole in memory, the address is that same function in another process) voids its round, at most 2 a run. An address that can't be matched, like 75c56678f220, is not full proof.
