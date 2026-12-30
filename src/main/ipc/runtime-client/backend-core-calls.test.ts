@@ -206,6 +206,7 @@ function createCoreCallsPair(
     { limits: BACKEND_RUNTIME_RPC_LIMITS }
   )
   const backendClient = {
+    readRuntimeControl: mainRpc.call.bind(mainRpc),
     callRuntimeControl: (
       method: string,
       params: unknown,
