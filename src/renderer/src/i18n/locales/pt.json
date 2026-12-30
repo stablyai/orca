@@ -36740,7 +36740,8 @@
       },
       "published": {
         "add": "{{name}} está publicado. Adicione-o a uma equipe ou escreva para ele diretamente.",
-        "cantAdd": "Não encontra ou não consegue adicionar? Seu admin do Teams precisa disponibilizar {{name}} para as pessoas e, em algumas empresas, só o proprietário de uma equipe pode adicionar aplicativos."
+        "cantAdd": "Não encontra ou não consegue adicionar? Seu admin do Teams precisa disponibilizar {{name}} para as pessoas e, em algumas empresas, só o proprietário de uma equipe pode adicionar aplicativos.",
+        "wait": "{{name}} pode não responder de imediato. O Teams pode levar até um dia para fazer um novo aplicativo funcionar para todos."
       },
       "openInTeams": "Abrir no Teams",
       "unknown": "O Orca não consegue verificar {{name}} no Teams.",
