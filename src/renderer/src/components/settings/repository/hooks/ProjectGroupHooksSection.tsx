@@ -75,6 +75,7 @@ function GroupHooksEditor({
   const [inspection, setInspection] = useState<GroupHookCheckResult | null>(null)
   const confirmedInspection = useRef<GroupHookCheckResult | null>(null)
   const pendingSave = useRef<Promise<boolean> | null>(null)
+  const failedChange = useRef<HookSettingsChange>({})
   const [saving, setSaving] = useState(false)
   const [upgrading, setUpgrading] = useState(false)
   const fieldset = useRef<HTMLFieldSetElement>(null)
@@ -133,9 +134,11 @@ function GroupHooksEditor({
       }
       const ownsInspection = (): boolean =>
         Boolean(fieldset.current) && pendingSave.current === save
+      const unsaved = { ...failedChange.current, ...change }
+      failedChange.current = {}
       let saved = false
       try {
-        saved = await useAppStore.getState().updateProjectGroup(group.id, change, { hostId })
+        saved = await useAppStore.getState().updateProjectGroup(group.id, unsaved, { hostId })
       } catch {
         // A rejected endpoint reply still needs the same owner reconciliation as false.
       }
@@ -151,6 +154,10 @@ function GroupHooksEditor({
         }
       } else {
         confirmedInspection.current = previous
+        if (pendingSave.current !== save) {
+          // The save already queued behind this one takes its change along.
+          failedChange.current = unsaved
+        }
         if (ownsInspection()) {
           setInspection({ ...previous })
         }
