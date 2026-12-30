@@ -158,7 +158,8 @@ function withTriesCounted(
   outcome: Parameters<typeof outcomeRecord>[1],
   { now, paused, through }: Parameters<typeof outcomeRecord>[2]
 ): WslMoveOrchestratorRecord {
-  if (wslMoveHostAnswered(outcome)) {
+  // The start may only wait, uncounted; one that fails counts anew, and no check ends that.
+  if (wslMoveHostAnswered(outcome) || (outcome.next === 'start' && through === 'check')) {
     return withoutWslMoveFailedTries(next, now, through)
   }
   // Failures after a pause and uncounted waits have their own limits, which park.

@@ -9,6 +9,7 @@ import type { WslMoveOrchestratorRecord } from '#shared/wsl-move/wsl-move-orches
 import { WslMoveOrchestrator } from '../wsl-move-orchestrator'
 import type { WslMovePresence } from './wsl-move-orchestrator-ports'
 import { wslMoveKeepsFailing } from './wsl-move-orchestrator-failing'
+import { WSL_MOVE_WINDOW_UNAVAILABLE } from './wsl-move-orchestrator-failures'
 import { blocker, fakePorts, ready, type Fake } from './wsl-move-orchestrator.test-support'
 
 const MIN = 60_000
@@ -220,6 +221,24 @@ describe('a move whose preview keeps failing', () => {
     expect(await next(ready('Ubuntu', [blocker]))).toBeUndefined()
     const lasting = { ...blocker, actions: ['skip-project' as const] }
     expect(await next(ready('Ubuntu', [lasting]))).toBe('check')
+  })
+
+  it('has passed a check whose start only waits, but not once a start failed', async () => {
+    const failing = () => orchestrator.list()[0]?.failing
+    vi.mocked(ports.preview).mockRejectedValueOnce(new Error('broken'))
+    await orchestrator.trigger('Ubuntu', 'connect')
+    expect(failing()).toMatchObject({ tries: 1, checks: true })
+    vi.mocked(ports.start).mockRejectedValueOnce(new Error(WSL_MOVE_WINDOW_UNAVAILABLE))
+    await ports.advance(5 * MIN)
+    expect(ports.start).toHaveBeenCalledTimes(1)
+    expect(failing()).toMatchObject({ tries: 0, passed: 'check' })
+    vi.mocked(ports.start).mockRejectedValue(new Error('broken'))
+    for (const tries of [1, 2]) {
+      await ports.advance(60 * MIN)
+      expect(failing()?.tries).toBeGreaterThanOrEqual(tries)
+      expect(failing()?.passed).toBeUndefined()
+      expect(failing()?.checks).toBeUndefined()
+    }
   })
 
   // A drive Windows didn't answer for, or a project added meanwhile: Orca's own result names neither.

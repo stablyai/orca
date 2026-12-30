@@ -95,19 +95,23 @@ function noticeText(
     const allMoved = state.kind === 'done' && state.nextCheckAt === undefined
     const nothingNext =
       state.kind === 'idle' || state.kind === 'distro-gone' || state.kind === 'distro-replaced'
+    // Also once the rest was removed: Orca must not claim the user's own move.
+    const byUserTitle = notice.byUser
+      ? translate(
+          'wslMove.orchestrator.movedPartNotice',
+          'Some of your {{distro}} projects moved to its WSL host.',
+          { distro }
+        )
+      : null
     if (notice.later && !allMoved) {
       return {
-        title: notice.byUser
-          ? translate(
-              'wslMove.orchestrator.movedPartNotice',
-              'Some of your {{distro}} projects moved to its WSL host.',
-              { distro }
-            )
-          : translate(
-              'wslMove.orchestrator.autoMovedPartNotice',
-              'Orca moved some of your {{distro}} projects to its WSL host while you were away.',
-              { distro }
-            ),
+        title:
+          byUserTitle ??
+          translate(
+            'wslMove.orchestrator.autoMovedPartNotice',
+            'Orca moved some of your {{distro}} projects to its WSL host while you were away.',
+            { distro }
+          ),
         description: [
           translate(
             'wslMove.orchestrator.autoMovedPartNoticeDetail',
@@ -131,11 +135,13 @@ function noticeText(
       }
     }
     return {
-      title: translate(
-        'wslMove.orchestrator.autoMovedNotice',
-        'Orca moved your {{distro}} projects to its WSL host while you were away.',
-        { distro }
-      ),
+      title:
+        byUserTitle ??
+        translate(
+          'wslMove.orchestrator.autoMovedNotice',
+          'Orca moved your {{distro}} projects to its WSL host while you were away.',
+          { distro }
+        ),
       description: [moved, keptChatsText(chats), skipped].filter(Boolean).join(' ')
     }
   }

@@ -185,7 +185,8 @@ class WslHostSetupFailures {
   /** Before any wait, as `put`: another answer's entry must not go with it. */
   private async remove(keys: readonly string[]): Promise<void> {
     if (keys.filter((key) => this.failed.delete(key)).length > 0) {
-      await this.save()
+      // The launch waits for this too.
+      await withTimeout(this.save(), SAVE_WAIT_MS, undefined)
     }
   }
 
@@ -303,7 +304,7 @@ class WslHostSetupFailures {
       await this.remove([key])
     } else if (left.length < reasons.length) {
       this.failed.set(key, { at: Date.now(), reasons: left, ...savedDetails(entry) })
-      await this.save()
+      await withTimeout(this.save(), SAVE_WAIT_MS, undefined)
     }
   }
 
