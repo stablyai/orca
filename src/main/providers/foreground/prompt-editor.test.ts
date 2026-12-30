@@ -1,5 +1,3 @@
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import * as processTableSnapshotReader from '#shared/process-observation/tables/process-table-snapshot-reader'
 import * as windowsProcessTable from '../../windows/windows-process-table'
@@ -17,11 +15,10 @@ const promptEditorCommands = [
   `nvim -u NONE -n /tmp/claude-host-1000/claude-prompt-${UUID}.md`,
   `vim /tmp/claude-prompt-${UUID}.md -c startinsert`,
   '/bin/bash /x/myeditor /home/u/.codex/editor/.tmprZHXRB.md',
-  'vim +12 /tmp/agy-prompt-123456.txt',
-  'hx /tmp/agy-prompt-123456.txt:3',
-  `vim ${join(tmpdir(), 'agy-prompt-123456.txt')}`,
-  'vim /var/folders/zz/zyx_1/T/agy-prompt-123456.txt',
-  'notepad.exe C:\\Users\\a\\AppData\\Local\\Temp\\agy-prompt-123456.txt',
+  'vim +12 /tmp/antigravity-prompt-123456.txt',
+  'hx /tmp/antigravity-prompt-123456.txt:3',
+  'vim /home/u/scratch/antigravity-prompt-1234567890.txt',
+  'notepad.exe "C:\\Users\\a b\\Temp\\antigravity-prompt-123456789.txt"',
   `C:\\WINDOWS\\system32\\cmd.exe /d /s /c ""C:\\VS Code\\bin\\code.cmd" --wait "C:\\Users\\a b\\AppData\\Local\\Temp\\claude-prompt-${UUID}.md""`,
   `C:\\WINDOWS\\system32\\cmd.exe /d /s /c ""C:\\Program Files\\vim.exe" "C:\\Users\\a b\\Temp\\claude-prompt-${UUID}.md" -c startinsert"`,
   'notepad.exe C:\\Users\\a\\orca\\codex-accounts\\1\\home\\editor\\.tmpAb12Zz.md',
@@ -38,8 +35,7 @@ const nonEditorCommands = [
   'vim /repo/src/editor/tmp.md',
   'vim /repo/docs/system-prompt-2.txt.bak',
   'tail -f /repo/system-prompt-12345.txt',
-  'node mcp.js /repo/tmp/system-prompt-12345.txt',
-  'tail -f /tmp/repo/system-prompt-12345.txt',
+  'tail -f C:\\repo\\Temp\\x-prompt-12345.txt',
   'bash -c sleep 3',
   'caffeinate -i -t 300',
   'npm exec @modelcontextprotocol/server-filesystem /repo',

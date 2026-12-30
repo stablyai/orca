@@ -275,7 +275,7 @@ it('does not stop an agy terminal while its prompt editor is open, warns, and re
     { pid: 100, ppid: 1, stat: 'S', command: 'zsh' },
     { pid: 200, ppid: 100, stat: 'S', command: 'agy' },
     ...(editorOpen
-      ? [{ pid: 300, ppid: 200, stat: 'S', command: 'vim +12 /tmp/agy-prompt-123456.txt' }]
+      ? [{ pid: 300, ppid: 200, stat: 'S', command: 'vim +12 /tmp/antigravity-prompt-123456.txt' }]
       : [])
   ]
   vi.spyOn(windowsProcessTable, 'readWindowsProcessTableFresh').mockImplementation(async () =>
