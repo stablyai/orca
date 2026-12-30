@@ -25,20 +25,22 @@ const isBareShell = ({ command }: ProcessTableRow): boolean =>
     .slice(1)
     .every((word) => word.startsWith('-') && !/^-\w*[cs]\w*$/.test(word))
 
-/** `sh -c claude` has nothing left to do once the agent ends; a script or a list of commands may. */
-const runsOneCommand = ({ command }: ProcessTableRow): boolean =>
-  isShellProcess(nameOf(command)) && /\s-\w*c\s[^;&|\n]+$/.test(command)
+/**
+ * Programs that run one other program and end with it. A script that started the agent can have more to do, whichever
+ * language it is in, so its interpreter is none; nor is an editor. A shell that still waits on `-c` has more to do too.
+ */
+const LAUNCHER = /^(npm|p?npx|pnpm|yarn|corepack|bunx|uvx?|env|caffeinate)$/i
+const LAUNCHER_SCRIPT = /^(npm|p?npx|pnpm|yarn|corepack)(-cli)?(\.[cm]?js)?$/i
 
-const LAUNCHER = /^(node|nodejs|bunx?|deno|npm|p?npx|pnpm|yarn|uvx?|python[\d.]*|env|caffeinate)$/i
-
-/** Programs that only start another one. An editor or a language prompt can start an agent too, and has work to lose. */
-const isLauncher = ({ command }: ProcessTableRow): boolean =>
-  LAUNCHER.test(nameOf(command)) &&
-  command
-    .trim()
-    .split(/\s+/)
-    .slice(1)
-    .some((word) => !word.startsWith('-'))
+function isLauncher({ command }: ProcessTableRow): boolean {
+  const name = nameOf(command)
+  const script = command.trim().split(/\s+/)[1] ?? ''
+  return (
+    LAUNCHER.test(name) ||
+    (/^(node|nodejs)$/.test(name) && LAUNCHER_SCRIPT.test(script.split('/').pop() ?? '')) ||
+    (name === 'bun' && script === 'x')
+  )
+}
 
 /**
  * Whether closing the terminal ends nothing but the agent, what it started and the shells around it. A close ends
@@ -63,8 +65,9 @@ export function runsOnlyAgent(
       agent || isNamedAgentForeground(nameOf(command), agent)
   const startsAgent = (row: ProcessTableRow, started: ProcessTableRow): boolean =>
     isAgent(row) ||
-    isBareShell(row) ||
-    (row.pgid === started.pgid && (runsOneCommand(row) || isLauncher(row)))
+    // One in the agent's own job runs a list of commands: `(claude; make)`.
+    (isBareShell(row) && row.pgid !== started.pgid) ||
+    (row.pgid === started.pgid && isLauncher(row))
   const agents = [...all.values()].filter(
     (row) => inTerminal(row) && row.pgid === root.tpgid && isAgent(row)
   )
@@ -95,7 +98,7 @@ export function runsOnlyAgent(
     (row) =>
       expected.has(row.pid) ||
       row.stat.startsWith('Z') ||
-      isBareShell(row) ||
+      (isBareShell(row) && row.pgid !== root.tpgid) ||
       nameOf(row.command).startsWith('gitstatusd')
   )
 }

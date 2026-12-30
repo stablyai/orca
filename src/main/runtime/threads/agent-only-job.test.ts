@@ -71,19 +71,26 @@ describe('whether closing a terminal ends only its agent', () => {
     expect(runsOnlyAgent(inside, SHELL, 'claude')).toBe(false)
   })
 
-  it('takes a wrapper for a launcher, but not a language prompt', () => {
+  it('takes only what ends with the agent for its launcher', () => {
     const from = (command: string) =>
       runsOnlyAgent(
         [row(SHELL, 1, '-zsh'), row(20, SHELL, command), row(21, 20, 'claude', 20)],
         SHELL,
         'claude'
       )
-    expect(from('node /usr/bin/claude-wrapper')).toBe(true)
-    expect(from('sh -c claude --continue')).toBe(true)
-    expect(from('python3 -i')).toBe(false)
-    // More steps can follow the agent.
-    expect(from('bash deploy.sh')).toBe(false)
-    expect(from('bash -c claude; make deploy')).toBe(false)
+    const launchers = ['npm exec claude', 'node /usr/bin/npx claude', 'node /usr/bin/claude']
+    expect(launchers.filter((command) => !from(command))).toEqual([])
+    // More steps can follow the agent in each of these.
+    const scripts = [
+      'bash deploy.sh',
+      '/bin/bash ./release.sh -c prod',
+      'bash -c claude make deploy',
+      'python3 release.py',
+      'node scripts/release.mjs',
+      'python3 -i',
+      '-zsh'
+    ]
+    expect(scripts.filter(from)).toEqual([])
   })
 
   it('knows the helpers that zsh prompts keep running', () => {
