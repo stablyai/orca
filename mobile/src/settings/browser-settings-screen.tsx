@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { useRouter } from 'expo-router'
+import { useRouteHandoff } from '../navigation/route-handoff'
 import { ListRow } from '../components/list/ListGroup'
 import type { Translate } from '../i18n/mobile-i18n'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
@@ -39,7 +39,7 @@ export default function BrowserSettingsScreen({
   onBack?: () => void
 }): React.JSX.Element {
   const t = useMobileTranslation()
-  const router = useRouter()
+  const router = useRouteHandoff()
   const [linkMode, setLinkMode] = useState<MobileLinkOpenMode>(DEFAULT_LINK_OPEN_MODE)
   const [error, setError] = useState<'load' | 'save' | null>(null)
   const options = linkModeOptions(t)

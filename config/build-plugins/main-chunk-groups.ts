@@ -24,7 +24,7 @@ import {
   LIGHTWEIGHT_WORKER_ENTRY_NAMES,
   MAIN_CHUNK_TIERS,
   MAIN_LAZY_DOMAIN_RULES,
-  type ModuleInfoLookup,
+  type MainChunkModule,
   normalizeModulePath,
   PACKED_BACKEND_LAZY_CHUNK_PREFIX,
   PACKED_BACKEND_LAZY_DOMAIN_CHUNKS,
@@ -92,13 +92,22 @@ export function createMainChunkGrouping(): MainChunkGrouping {
     name: 'orca-main-chunk-groups',
     buildEnd() {
       chunkNameByModuleId.clear()
-      const getModuleInfo: ModuleInfoLookup = (id) => this.getModuleInfo(id)
       const allModuleIds = [...this.getModuleIds()]
-
+      const modules = new Map<string, MainChunkModule>()
+      const getModuleInfo = (id: string): MainChunkModule | null =>
+        modules.get(id) ?? this.getModuleInfo(id)
+      const dynamicRoots: string[] = []
       const entryIdByName = new Map<string, string>()
+      // Reuse edges across traversals without retaining Rolldown's source text.
       for (const id of allModuleIds) {
-        const info = getModuleInfo(id)
-        if (!info?.isEntry) {
+        const info = this.getModuleInfo(id)
+        if (!info) {
+          continue
+        }
+        const { isEntry, importedIds, dynamicallyImportedIds, importers } = info
+        modules.set(id, { isEntry, importedIds, dynamicallyImportedIds, importers })
+        dynamicRoots.push(...dynamicallyImportedIds)
+        if (!isEntry) {
           continue
         }
         const resolvedId = resolve(id)
@@ -130,13 +139,6 @@ export function createMainChunkGrouping(): MainChunkGrouping {
           if (!daemon) {
             nonDaemonIds.add(id)
           }
-        }
-      }
-      const dynamicRoots: string[] = []
-      for (const id of allModuleIds) {
-        const info = getModuleInfo(id)
-        if (info) {
-          dynamicRoots.push(...info.dynamicallyImportedIds)
         }
       }
       const dynamicReachableIds = collectReachableModules(dynamicRoots, getModuleInfo, true)

@@ -5,6 +5,7 @@ import * as workerThreads from '../../worker-threads/worker-thread-spawn'
 import type { WorkerRequestTransport } from '../../worker-threads/worker-thread-transport'
 import type { BotWorkRemote } from './bot-work-ops'
 import { BotsDbWorkerClient } from '../db-worker/bots-db-worker-client'
+import type { BotsDbWorkerRequest } from '../db-worker/bots-db-worker-protocol'
 import { closeBotsDbStores, handleBotsDbRequest } from '../db-worker/bots-db-worker-entry'
 
 /** The bots DB worker's real client and queue on its handler in process: the entry is build output.
@@ -18,11 +19,19 @@ export function runBotsDbWorkerInProcess(): void {
   const spawn = workerThreads.spawnWorkerThread
   const threads: { spawnWorkerThread(...args: Parameters<typeof spawn>): WorkerRequestTransport } =
     workerThreads
-  vi.spyOn(threads, 'spawnWorkerThread').mockImplementation((entry, options) =>
-    options.name === 'orca-bots-db'
-      ? inProcessWorker(handleBotsDbRequest).factory()
-      : spawn(entry, options)
-  )
+  vi.spyOn(threads, 'spawnWorkerThread').mockImplementation((entry, options) => {
+    if (options.name !== 'orca-bots-db') {
+      return spawn(entry, options)
+    }
+    const readOnly =
+      typeof options.workerData === 'object' &&
+      options.workerData !== null &&
+      'readOnly' in options.workerData &&
+      options.workerData.readOnly === true
+    return inProcessWorker((request: BotsDbWorkerRequest) =>
+      handleBotsDbRequest(request, Date.now(), { readOnly })
+    ).factory()
+  })
 }
 
 export function workerBotWork(path: string): { store: BotWorkRemote; dispose: () => void } {

@@ -93,7 +93,7 @@ function PasswordRow({
     entry.lastUsedAt === null
       ? null
       : t('settings.browser.passwords.lastUsed', 'Used {{when}}', {
-          when: formatUiRelativeTime(entry.lastUsedAt - now, intlLocale)
+          when: formatUiRelativeTime(entry.lastUsedAt - now, intlLocale, now)
         })
   return (
     <div className="group/pw flex items-center gap-3 rounded-md px-2 py-2 transition-colors hover:bg-accent/60 focus-within:bg-accent/60">

@@ -21,6 +21,8 @@ export type StructuredAgentSessionReadSnapshot = {
   providerSession?: AgentProviderSessionMetadata
   /** False from lost contact/read stop until state catches up to the host’s present. */
   current: boolean
+  /** An attempt to catch up lost contact; it keeps retrying, and clears once current. */
+  catchUpFailed?: boolean
 }
 
 export type StructuredAgentSessionLoadOlder = (bound?: {
@@ -49,6 +51,8 @@ export type StructuredAgentSessionReadOwner = {
   loadOlder: StructuredAgentSessionLoadOlder
   retainHistory: () => (keepLoaded?: boolean) => void
   trimHistory: () => void
+  /** Where the page a reader left at the end starts, or null for one left scrolled up; a release keeps it. */
+  keepPageFrom: (sequence: number | null) => void
   /** Whether a released owner kept scrolled-up history parked beyond the initial page. */
   isParked?: () => boolean
   /** Unparks a released owner and trims it back to the initial window. */

@@ -46,18 +46,33 @@ export function managedMuseAccountDataDirs(): string[] {
     return []
   }
   try {
-    const service = getManagedDataAccountService()
-    const state = service.list('muse')
-    const dirs: string[] = []
-    for (const account of state.accounts) {
-      try {
-        dirs.push(service.environmentForAccount('muse', account.id, state).XDG_DATA_HOME)
-      } catch {
-        // Skip broken inactive profiles when enumerating transcript fallback candidates.
-      }
-    }
-    return dirs
+    return getManagedDataAccountService()
+      .transcriptEnvironments('muse')
+      .map((env) => env.XDG_DATA_HOME)
   } catch {
     return []
+  }
+}
+
+export function managedMuseAccountConfigHomes(): string[] {
+  return readManagedMuseAccountConfigHomes().configHomes
+}
+
+export function readManagedMuseAccountConfigHomes(): {
+  configHomes: string[]
+  incomplete: boolean
+} {
+  if (!hasAppEnvironment()) {
+    return { configHomes: [], incomplete: false }
+  }
+  try {
+    const service = getManagedDataAccountService()
+    const total = service.list('muse').accounts.length
+    const configHomes = service
+      .transcriptEnvironments('muse')
+      .flatMap((env) => (env.XDG_CONFIG_HOME ? [env.XDG_CONFIG_HOME] : []))
+    return { configHomes, incomplete: configHomes.length < total }
+  } catch {
+    return { configHomes: [], incomplete: true }
   }
 }
