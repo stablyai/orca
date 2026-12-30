@@ -39,8 +39,9 @@ export function notedWslHostFailure(error: object): WslHostFailureReason | undef
   return noted.get(error)
 }
 
+/** The first note stays: it is the more exact one. */
 export function noteWslHostFailedStep(error: unknown, step: WslHostFailedStep): void {
-  if (error instanceof Error) {
+  if (error instanceof Error && !failedSteps.has(error)) {
     failedSteps.set(error, step)
   }
 }
