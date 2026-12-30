@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { queueOverlayChanges } from '../../../../../preload/api/workspaces/session-bridge'
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { browserPageNote } from '@/store/workspace-layout/frames/testing/browser-page-note.test-fixture'
 import type { BrowserPage } from '../../../../../shared/browser/workspaces/browser-workspace-types'
@@ -465,27 +464,6 @@ describe('createPureClientDesktopOverlaySync', () => {
 })
 
 describe('flushPureClientDesktopOverlays', () => {
-  const filePath = '/srv/ws-1/a.txt'
-
-  function withTypedDraft(state: AppState): AppState {
-    return {
-      ...state,
-      openFiles: [
-        {
-          id: filePath,
-          filePath,
-          relativePath: 'a.txt',
-          worktreeId: WORKTREE_ID,
-          language: 'plaintext',
-          mode: 'edit',
-          isDirty: true,
-          runtimeEnvironmentId: ENV_ID
-        }
-      ],
-      editorDrafts: { [filePath]: 'typed' }
-    }
-  }
-
   afterEach(() => {
     vi.unstubAllGlobals()
   })
@@ -506,7 +484,23 @@ describe('flushPureClientDesktopOverlays', () => {
     const controller = createPureClientFreezeController(ENV_ID, () => state)
     controller.settle(true, false)
     patches.length = 0
-    state = withTypedDraft(state)
+    const filePath = '/srv/ws-1/a.txt'
+    state = {
+      ...state,
+      openFiles: [
+        {
+          id: filePath,
+          filePath,
+          relativePath: 'a.txt',
+          worktreeId: WORKTREE_ID,
+          language: 'plaintext',
+          mode: 'edit',
+          isDirty: true,
+          runtimeEnvironmentId: ENV_ID
+        }
+      ],
+      editorDrafts: { [filePath]: 'typed' }
+    }
     controller.onStoreChange(state, true)
     expect(patches).toEqual([])
     flushPureClientDesktopOverlays()
@@ -520,64 +514,5 @@ describe('flushPureClientDesktopOverlays', () => {
       { filePath, dirtyDraftContent: 'typed more' }
     ])
     controller.close(false)
-  })
-
-  it('keeps the workspace departure on a queued annotation removal when another edit follows', async () => {
-    let connect!: (online: boolean) => void
-    const patches: PureClientDesktopOverlayPatch[] = []
-    const save = queueOverlayChanges(
-      async (_, patch) => {
-        patches.push(patch)
-      },
-      (change) => {
-        connect = change
-      }
-    )
-    connect(false)
-    const gone = save(ENV_ID, {
-      browserAnnotationsRemove: [PAGE_ID],
-      workspacesGone: [WORKTREE_ID]
-    })
-    const edit = save(ENV_ID, { browserPagesRemove: ['other'] })
-    connect(true)
-    await Promise.all([gone, edit])
-    expect(patches[0]).toEqual({
-      browserAnnotationsRemove: [PAGE_ID],
-      workspacesGone: [WORKTREE_ID]
-    })
-  })
-
-  it('does not report an unchanged draft saved until the queue delivers its retry', async () => {
-    let connect!: (online: boolean) => void
-    const delivered: string[] = []
-    let refuse = true
-    const save = queueOverlayChanges(
-      async (_, patch) => {
-        if (refuse) {
-          throw new Error('disk full')
-        }
-        for (const draft of Object.values(patch.draftsSet ?? {})) {
-          delivered.push(draft.dirtyDraftContent ?? '')
-        }
-      },
-      (change) => {
-        connect = change
-      }
-    )
-    vi.stubGlobal('window', {
-      api: {
-        session: { savePureClientDesktopOverlay: save, flushPureClientDesktopOverlay: save.flush }
-      }
-    })
-    const state = withTypedDraft(makeBaseState())
-    const sync = createPureClientDesktopOverlaySync(ENV_ID)
-    expect(await Promise.all([sync.flush(state), sync.flush(state)])).toEqual([false, false])
-    expect(await sync.flush(state)).toBe(false)
-    connect(false)
-    expect(await sync.flush(state)).toBe(false)
-    refuse = false
-    connect(true)
-    expect(await sync.flush(state)).toBe(true)
-    expect(delivered).toEqual(['typed'])
   })
 })

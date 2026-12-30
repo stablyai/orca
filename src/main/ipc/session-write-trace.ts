@@ -227,6 +227,9 @@ export function registerSessionReadAndFlushHandlers(
       ) {
         const sender = resolveSender(event)
         if (!sender) {
+          if (partitions.overlay.inDesktopRun && patch.draftsSet) {
+            throw new Error('No window for server edits')
+          }
           return
         }
         await partitions.ready()
