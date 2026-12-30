@@ -32,6 +32,7 @@ import {
   sortAndLimitIssues
 } from './linear-issue-query-support'
 import {
+  isLinearLookupMiss,
   mapRawAttachmentWriteRecord,
   mapRawCommentWriteRecord,
   mapRawIssueWriteRecord,
@@ -69,6 +70,7 @@ async function readIssueWithSignal(
     return null
   }
 
+  let failure: unknown
   for (const entry of entries) {
     await acquire(signal)
     try {
@@ -91,12 +93,17 @@ async function readIssueWithSignal(
         if (shouldThrowAuthError(workspaceId)) {
           throw new Error(LINEAR_AUTHENTICATION_ERROR)
         }
-      } else {
+      } else if (!isLinearLookupMiss(error)) {
         console.warn('[linear] getIssue failed:', error)
+        failure ??= error
       }
     } finally {
       release()
     }
+  }
+  // Null means Linear has no such issue, so a failed read must not end that way.
+  if (failure) {
+    throw failure
   }
   return null
 }
