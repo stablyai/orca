@@ -110,7 +110,7 @@ export function liveRailOnlyFinished(work: LiveRailWork): boolean {
   return (
     work.workflows.length + work.finished.length > 0 &&
     work.workflows.every((workflow) => workflow.ended) &&
-    !work.plan?.tasks.some((task) => task.status !== 'completed') &&
+    !work.plan?.tasks.some(({ status }) => status === 'pending' || status === 'in_progress') &&
     !work.tasks.length &&
     !work.unlisted &&
     !work.workers.length

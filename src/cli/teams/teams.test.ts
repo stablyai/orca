@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -117,6 +117,30 @@ it.each([
     ]
   ])
   expect(printed).toContain(REF)
+})
+
+it('posts a card, with its text as the first block, and says what is wrong with one', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'teams-card-'))
+  const file = join(dir, 'card.json')
+  const card = { title: 'Pears', blocks: [{ type: 'divider' }] }
+  try {
+    writeFileSync(file, JSON.stringify(card))
+    const { calls } = await run('post', { ref: REF, text: 'Ripe.', 'card-file': file }, TARGET)
+    const blocks = [{ type: 'text', text: 'Ripe.' }, ...card.blocks]
+    expect(calls).toEqual(
+      asked('post', REF, { card: { title: 'Pears', blocks }, postId: expect.any(String) })
+    )
+    writeFileSync(file, JSON.stringify({ ...card, blocks: [{ type: 'button' }] }))
+    const wrong = await run('post', { ref: REF, 'card-file': file }, TARGET)
+    expect(wrong.calls).toEqual([])
+    expect(wrong.refused).toMatchObject({ code: 'invalid_card' })
+  } finally {
+    rmSync(dir, { recursive: true })
+  }
+  const told = buildNonSlackChatAppLines('orca', ['teams']).join('\n')
+  expect(told).toContain('`--card-file` posts a card')
+  const parsed = TEAMS_COMMAND_SPECS.find(({ path }) => path.join(' ') === 'teams post')
+  expect(parsed?.allowedFlags).toContain('card-file')
 })
 
 it('sends nothing for a place in another app', async () => {
