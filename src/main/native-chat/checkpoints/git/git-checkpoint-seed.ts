@@ -1,5 +1,5 @@
 import { copyFile, rm, stat, utimes } from 'node:fs/promises'
-import { gitStreamStdout } from '../../git/command-runner/git-stream-stdout'
+import { gitStreamStdout } from '../../../git/command-runner/git-stream-stdout'
 import {
   buildCheckpointEnv,
   CHECKPOINT_IDENTITY_ENV,

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
-import { runWslProcess } from '../../wsl/execution/wsl-runner'
+import { runWslProcess } from '../../../wsl/execution/wsl-runner'
 import { distroPathOf } from './git-checkpoint-path-containment'
 
 /** Windows can see that a Linux link is there, but can't read, make or reliably remove it, so the distro does. */

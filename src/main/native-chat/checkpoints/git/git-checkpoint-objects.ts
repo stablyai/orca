@@ -1,6 +1,6 @@
 import { chmod, link, mkdir, readdir, rename, stat } from 'node:fs/promises'
 import path from 'node:path'
-import { hasErrorCode } from '../../../shared/errors/errno-code'
+import { hasErrorCode } from '#shared/errors/errno-code'
 import { CheckpointDiskSpaceError, gitObjectsBytes } from './git-checkpoint-disk-space'
 
 export async function exists(filePath: string): Promise<boolean> {

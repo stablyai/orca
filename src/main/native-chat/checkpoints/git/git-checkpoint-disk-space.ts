@@ -1,7 +1,7 @@
 import { lstat, readdir, statfs } from 'node:fs/promises'
 import path from 'node:path'
-import { mapWithConcurrency } from '../../../shared/concurrency/map-with-concurrency'
-import { isDiskAlmostFull } from '../../../shared/diagnostics/perf-notice-signals'
+import { mapWithConcurrency } from '#shared/concurrency/map-with-concurrency'
+import { isDiskAlmostFull } from '#shared/diagnostics/perf-notice-signals'
 
 const MAX_CONCURRENT_STATS = 16
 

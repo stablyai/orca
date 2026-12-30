@@ -1,7 +1,7 @@
 import { realpath, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
-import { isWslHostFailureExitCode } from '../../wsl/execution/wsl-process-failure'
+import { isWslHostFailureExitCode } from '../../../wsl/execution/wsl-process-failure'
 import {
   checkpointWslDistro,
   runCheckpointGit,

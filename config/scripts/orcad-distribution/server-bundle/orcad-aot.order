@@ -3087,7 +3087,7 @@ M 1395 src/shared/source-control/ai/naming/branch-name-from-work.ts
 F 1395 0 b0 - 1:1
 F 1395 9 o1 - 7:59
 F 1395 9 b0 - 7:59
-M 1396 src/main/native-chat/checkpoints/git-checkpoint-env.ts
+M 1396 src/main/native-chat/checkpoints/git/git-checkpoint-env.ts
 F 1396 0 b0 - 1:1
 M 1397 src/shared/new-workspace/worktree-create-collision.ts
 F 1397 0 b0 - 1:1

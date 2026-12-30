@@ -14,7 +14,7 @@ import type * as FsPromises from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
-import type * as MappedDrives from '../../wsl/filesystem/wsl-mapped-drive-last-known-read'
+import type * as MappedDrives from '../../../wsl/filesystem/wsl-mapped-drive-last-known-read'
 import { RawWorkspaceBackup } from './git-checkpoint-raw-backup'
 
 // What another program does in the middle of a rollback.
@@ -26,7 +26,7 @@ const share = vi.hoisted((): { hidesLinks: boolean; hidesFile: string | null } =
   hidesLinks: false,
   hidesFile: null
 }))
-vi.mock('../../wsl/filesystem/wsl-mapped-drive-last-known-read', async (importOriginal) => ({
+vi.mock('../../../wsl/filesystem/wsl-mapped-drive-last-known-read', async (importOriginal) => ({
   ...(await importOriginal<typeof MappedDrives>()),
   wslMappedDriveDistroForPath: () => (share.hidesLinks ? 'Ubuntu' : null)
 }))
