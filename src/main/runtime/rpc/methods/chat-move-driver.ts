@@ -46,7 +46,7 @@ export async function startMove(
     return failed('busy')
   }
   moving.add(key)
-  const attempt = { working: false }
+  const attempt = { id: randomUUID(), working: false }
   try {
     const result = await runKeyedSerializedOperation(
       queue,
@@ -55,11 +55,10 @@ export async function startMove(
         const here = await loadOrCreateHostInstallationId(getRuntimeEnvironmentRegistryRoot())
         let completed: ChatMoveResult | undefined
         const answer = await withRemoteHost((from ?? to)!, here, signal, async (remote, active) => {
-          const id = randomUUID()
           // From before the stop: an update in between would leave the chat stopped.
-          completed = await holdChatMoveInstall(id, () =>
-            drive(ctx, params, active, local, attempt, here, remote, id).finally(() =>
-              releaseChatMoveInstall(id)
+          completed = await holdChatMoveInstall(attempt.id, () =>
+            drive(ctx, params, active, local, attempt, here, remote).finally(() =>
+              releaseChatMoveInstall(attempt.id)
             )
           )
           return completed
@@ -94,12 +93,12 @@ async function drive(
   params: ChatMoveStartParams,
   signal: AbortSignal,
   local: Local,
-  attempt: { working: boolean },
+  attempt: { id: string; working: boolean },
   here: string,
-  remote: string,
-  targetSessionId: string
+  remote: string
 ): Promise<ChatMoveResult> {
   const { from, to, sessionId, action } = params
+  const targetSessionId = attempt.id
   let retryStop: ChatMoveIdentity | undefined
   let close: (() => void) | undefined
   const call = async (env: string | null, step: ChatMoveStep): Promise<ChatMoveStepReply> => {
