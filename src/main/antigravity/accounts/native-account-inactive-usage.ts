@@ -146,10 +146,11 @@ export async function recordInactiveAntigravityUsageReadings(
       if (
         read &&
         read.folder !== undefined &&
-        !(await confirmProfileUsage(read, renew ? fresh : null))
+        !(await confirmProfileUsage(read, renew ? fresh : null).catch(() => false))
       ) {
         continue
       }
+      const emailAtRead = saved.email
       if (renew) {
         saved.email = resolveStoredAntigravityEmail(saved)
         saved.credentials = fresh
@@ -178,7 +179,7 @@ export async function recordInactiveAntigravityUsageReadings(
               ...input.limits,
               usageMetadata: {
                 ...input.limits.usageMetadata,
-                account: { id: saved.id, email: saved.email }
+                account: { id: saved.id, email: read ? saved.email : emailAtRead }
               }
             },
             read ? 'active' : 'inactive'

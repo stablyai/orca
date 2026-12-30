@@ -101,3 +101,35 @@ it('fails closed when ~/.gemini/antigravity-cli/settings.json is malformed under
   ).rejects.toBeInstanceOf(AcpListingRefused)
   expect(existsSync(join(home, 'antigravity-acp', 'settings.json'))).toBe(false)
 })
+
+it.skipIf(process.platform === 'win32')(
+  'copies the System default file login into an Enterprise model listing',
+  async () => {
+    const selection = await import('../accounts/agy-account-selection')
+    const { agyDiscoveryHomeArgs } = await import('../acp/agy-discovery-home')
+    const home = folder()
+    const user = folder()
+    const listing = folder()
+    const env = { GEMINI_HOME: home, HOME: user, AGY_CLI_FORCE_FILE_TOKEN_STORAGE: '1' }
+    const source = join(user, '.gemini', 'antigravity-cli')
+    const name = 'antigravity-oauth-token'
+    mkdirSync(source, { recursive: true })
+    writeFileSync(join(source, name), '{"account":"system"}', { mode: 0o600 })
+    const enabled = vi.spyOn(selection, 'privateAntigravityAccountsEnabled').mockReturnValue(true)
+    selection.AGY_HOST_SELECTION.note({ selectedAccountId: null, accounts: [] })
+    try {
+      await antigravityAgyOrcaAccount.prepare!(
+        env,
+        { method: 'oauth-business', gcpProject: 'example', gcpLocation: 'global' },
+        undefined,
+        'listing'
+      )
+      await agyDiscoveryHomeArgs(listing, home, { env, userHome: user })
+      expect(readFileSync(join(listing, 'agy-home', 'antigravity-acp', name), 'utf8')).toBe(
+        '{"account":"system"}'
+      )
+    } finally {
+      enabled.mockRestore()
+    }
+  }
+)
