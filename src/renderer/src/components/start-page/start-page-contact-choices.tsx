@@ -17,6 +17,7 @@ import type { StartPageContact } from '@/lib/workspace/creation/start-page-conta
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import { focusOpenStartPage } from '@/lib/workspace/creation/start-page-field-focus'
 import {
+  passToStartPageProjectPicker,
   registerStartPageProjectPicker,
   type StartPageProjectShortcut
 } from '@/lib/workspace/creation/start-page-project-shortcut'
@@ -97,8 +98,10 @@ export function useStartPageContactPicker({
   contact,
   draftScopeKey,
   noProject,
+  projectCount,
   disabled
 }: Pick<StartPageComposerProps, 'contacts' | 'contact' | 'draftScopeKey' | 'noProject'> & {
+  projectCount: number
   disabled: boolean
 }) {
   const choices = useStartPageContactChoices(contacts, contact?.name)
@@ -114,24 +117,26 @@ export function useStartPageContactPicker({
   // A bot or group replaces the project picker, but New Chat still belongs to this draft.
   const hasContact = contact !== null
   const switchToChat = useLatestHandler((action: StartPageProjectShortcut) => {
-    if ((action !== 'chat' && action !== 'chat-then-search') || disabled || !noProject) {
+    if (disabled || !noProject) {
       return false
     }
     if (action === 'chat') {
       noProject.onNewChat()
-    } else {
-      // Only the project picker, which a contact replaces, can search.
+    } else if (action === 'chat-then-search') {
       contacts.onPick(null)
       noProject.onSelect()
+      passToStartPageProjectPicker(draftScopeKey, 'search')
+    } else if (contacts.remembered && (action === 'search' || action <= projectCount)) {
+      contacts.onPick(null)
+      passToStartPageProjectPicker(draftScopeKey, action)
+    } else {
+      return false
     }
     focusOpenStartPage()
     return true
   })
   useLayoutEffect(
-    () =>
-      hasContact
-        ? registerStartPageProjectPicker(draftScopeKey, switchToChat, 'contact')
-        : undefined,
+    () => (hasContact ? registerStartPageProjectPicker(draftScopeKey, switchToChat) : undefined),
     [hasContact, draftScopeKey, switchToChat]
   )
   return { choices, picture }

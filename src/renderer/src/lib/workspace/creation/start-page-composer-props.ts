@@ -55,6 +55,8 @@ export type StartPageContactsProps = {
   offered: boolean
   list: readonly StartPageContact[]
   pickedKey: string | null
+  /** The page opened on it and nothing is written yet, so project shortcuts still apply. */
+  remembered?: boolean
   onPick: (contact: StartPageContact | null) => void
 }
 

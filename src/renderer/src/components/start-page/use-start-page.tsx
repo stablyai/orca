@@ -433,12 +433,7 @@ export function useStartPage(args: StartPageArgs) {
               }
             }
           : null,
-        contacts: {
-          offered: contacts.offered,
-          list: contacts.contacts,
-          pickedKey: contacts.pickedKey,
-          onPick: contacts.choose
-        },
+        contacts: contacts.menu,
         contact: contacts.picked && {
           name: contacts.name ?? contacts.picked.name,
           agent: contacts.agent,

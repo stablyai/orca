@@ -14,7 +14,8 @@ import {
   useAppStateViewActive,
   useAppViewExternalStore
 } from '@/store/retained-views/app-state-view'
-import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
+import { useAppStoreFieldsWhen, useAppStoreKeyWhen } from '@/store/use-app-store-keys'
+import type { AppState } from '@/store/types'
 import type {
   StartPageContact,
   StartPageContactPick
@@ -61,16 +62,22 @@ const LAST_CONTACT_WAIT_MS = 3000
 
 type PickedContact = {
   pick: StartPageContactPick
-  /** Brought back from the last chat, and not known to be reachable yet. */
+  /** Brought back from the last chat; nobody picked it here. */
+  remembered?: true
+  /** Not known to be reachable yet. */
   unsettled?: true
 }
 
 function readLastContact(): PickedContact | null {
   const pick = readLastStartPageContact()
-  return pick && readStartPageContactStanding(pick) !== 'away' ? { pick, unsettled: true } : null
+  return pick && readStartPageContactStanding(pick) !== 'away'
+    ? { pick, remembered: true, unsettled: true }
+    : null
 }
 
 const readNoStanding = (): null => null
+const isDictating = (state: AppState['dictationState']): boolean =>
+  state !== 'idle' && state !== 'error'
 
 /** Lets go of a remembered contact that can't be reached, unless something was written to it. */
 function useLastContactSettling(
@@ -89,18 +96,21 @@ function useLastContactSettling(
     subscribe,
     pick ? () => readStartPageContactStanding(pick) : readNoStanding
   )
+  // Its words reach the box only once a sentence ends.
+  const dictating = useAppStoreKeyWhen(pick !== null, 'dictationState', isDictating, false)
+  const written = hasTask || dictating
   useEffect(() => {
     // Out of sight, what is known of its computer stays as it was.
     if (!pick || !shown) {
       return
     }
     if (standing !== 'waiting') {
-      settle(hasTask || standing === 'here')
+      settle(written || standing === 'here')
       return
     }
-    const timer = setTimeout(() => settle(hasTask || ready), LAST_CONTACT_WAIT_MS)
+    const timer = setTimeout(() => settle(written || ready), LAST_CONTACT_WAIT_MS)
     return () => clearTimeout(timer)
-  }, [pick, shown, hasTask, ready, standing, settle])
+  }, [pick, shown, written, ready, standing, settle])
   return standing
 }
 
@@ -207,7 +217,9 @@ export function useStartPageContacts({
   const unsettled = stored?.unsettled ? picked : null
   const settle = useCallback((keeps: boolean): void => {
     const typing = document.activeElement?.closest('[data-start-page-box]')
-    setStored((now) => (!now?.unsettled ? now : keeps ? { pick: now.pick } : null))
+    setStored((now) =>
+      !now?.unsettled ? now : keeps ? { pick: now.pick, remembered: true } : null
+    )
     if (!keeps && typing) {
       // A plain terminal's command replaces the box that had the keyboard.
       requestAnimationFrame(() => {
@@ -261,11 +273,14 @@ export function useStartPageContacts({
     setStored(written || !offered ? null : readLastContact())
 
   return {
-    offered,
-    contacts,
+    menu: {
+      offered,
+      list: contacts,
+      pickedKey,
+      remembered: stored?.remembered === true && !hasTask,
+      onPick: choose
+    },
     picked,
-    pickedKey,
-    choose,
     chooseForNewChat,
     name: contact?.name,
     waiting: standing === 'waiting',
