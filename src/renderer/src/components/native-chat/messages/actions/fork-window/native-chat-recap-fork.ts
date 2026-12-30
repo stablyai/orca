@@ -9,7 +9,11 @@ import {
 } from '#shared/agent-session/conversation-context/chat-fork-recap'
 import type { ChatForkSurface } from '#shared/native-chat/chat-fork-path'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
-import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  parseExecutionHostId,
+  type ExecutionHostId
+} from '#shared/execution-host/execution-host'
 import type { NativeChatForkWindowSource } from './native-chat-fork-window-source'
 
 /** The hand-off recap of the chat through the fork point, built here without asking any model;
@@ -54,11 +58,11 @@ export async function runNativeChatRecapFork(input: {
   if (input.signal?.aborted) {
     return false
   }
-  const worktree = useAppStore.getState().getKnownWorktreeById(input.worktreeId, input.hostId)
+  const { worktree, hostId } = recapWorkspace(input.worktreeId, input.hostId)
   // The launch owns itself from here: showing the destination hides the window, whose cleanup aborts its signal.
   if (
     !activateAndRevealWorkspace(input.worktreeId, {
-      executionHostId: input.hostId,
+      executionHostId: hostId,
       sidebarRevealBehavior: 'auto'
     })
   ) {
@@ -72,10 +76,25 @@ export async function runNativeChatRecapFork(input: {
     launchChoice: {
       agent: input.agent,
       route: input.openAs === 'chat' ? 'structured-native-chat' : 'terminal-tui',
-      executionHostId: input.hostId,
+      executionHostId: hostId,
       requestedSurface: input.openAs
     },
     launchSource: 'native_chat',
     keepPromptUnsent: true
   })
+}
+
+/** The workspace a recap opens in and the host that owns it: this app's host also runs its SSH
+ *  workspaces, whose rows belong to their `ssh:` host. */
+function recapWorkspace(worktreeId: string, pickedHostId: ExecutionHostId) {
+  const state = useAppStore.getState()
+  const picked = state.getKnownWorktreeById(worktreeId, pickedHostId)
+  if (picked || pickedHostId !== LOCAL_EXECUTION_HOST_ID) {
+    return { worktree: picked, hostId: pickedHostId }
+  }
+  const worktree = state.getKnownWorktreeById(worktreeId)
+  const owner = parseExecutionHostId(worktree?.hostId)
+  return owner?.kind === 'ssh'
+    ? { worktree, hostId: owner.id }
+    : { worktree: undefined, hostId: pickedHostId }
 }

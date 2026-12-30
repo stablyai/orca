@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Alert } from 'react-native'
+import { useNavigation } from 'expo-router'
 import { TUI_AGENT_DISPLAY_NAMES } from '../../../../src/shared/agent-launch/catalog/tui-agent-display-names'
 import {
   BRIDGE_CHAT_FORK_VERB,
@@ -62,6 +63,7 @@ export function useShellChatForkSheet(
   const ctx = useRpcClientContext()
   const { client } = useHostClient(hostId)
   const openMobileSession = useOpenMobileSession()
+  const navigation = useNavigation()
   const finish = useCallback((result: BridgeChatForkResult) => {
     const current = open.current
     open.current = null
@@ -187,15 +189,16 @@ export function useShellChatForkSheet(
         relay.current = null
         setBusy(false)
         setProgress(null)
-        // The page that would say how it went is gone, and a toast needs a mounted screen; a native
-        // alert does not. A success shows as the opened fork.
-        if (ran.pageLeft && notices[0]) {
+        // The page that would say how it went is gone or covered by the opened fork, and a toast
+        // needs a visible screen; a native alert does not. A success shows as the opened fork.
+        const alerted = (ran.pageLeft || !navigation.isFocused()) && notices[0] !== undefined
+        if (alerted) {
           Alert.alert(translate('chat.fork.sheet.title', 'Fork chat'), notices[0])
         }
-        finish({ outcome: 'done', notices })
+        finish({ outcome: 'done', notices: alerted ? [] : notices })
       })
     },
-    [acquireHost, client, finish, hostId, openMobileSession, showsWorkspace]
+    [acquireHost, client, finish, hostId, navigation, openMobileSession, showsWorkspace]
   )
   if (!pending) {
     return { serve, sheet: null }
