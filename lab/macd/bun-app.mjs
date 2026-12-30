@@ -1415,6 +1415,22 @@ async function chat() {
   stream.destroy()
   return { sock, dir, pid: (answer.payload ?? answer.result)?.pid }
 }
+/** All that decides whether Orca may end a service that lost its address. */
+function scene(when, pid) {
+  const label = sh('/bin/launchctl list').split('\n').filter((l) => l.includes('com.stablyai.orca.terminal'))
+  say(`SCENE ${when}: jobs ${JSON.stringify(label)}`)
+  for (const l of label) {
+    say(`SCENE job: ${sh(`/bin/launchctl print ${DOMAIN}/${l.trim().split(/\s+/)[2]}`).replace(/\s+/g, ' ').slice(0, 1500)}`)
+  }
+  say(`SCENE files: ${sh(`cd "${UD}/daemon" && ls -la | tail -n +2`).replace(/\n/g, ' | ').slice(0, 3000)}`)
+  say(`SCENE hosts: ${sh(`cd "${UD}/daemon" && tail -n +1 pty-host-v*.pid daemon-v75.pid 2>/dev/null`).replace(/\s+/g, ' ').slice(0, 1500)}`)
+  const all = sh('/bin/ps axww -o pid=,ppid=,pgid=,lstart=,args=').split('\n').map((l) => l.trim())
+  const found = [String(pid)]
+  for (const p of found) {
+    found.push(...all.filter((l) => l.split(/\s+/)[1] === p).map((l) => l.split(/\s+/)[0]))
+  }
+  say(`SCENE below: ${JSON.stringify(all.filter((l) => found.includes(l.split(/\s+/)[0]) || /orca-terminal-host/.test(l)).map((l) => l.slice(0, 220)))}`)
+}
 /** RULE.txt KILLED. FIX=1: NEW carries the fix. */
 async function killed() {
   m.serveHelper('')
@@ -1456,8 +1472,16 @@ async function killed() {
     await m.open()
     await delay(5000)
     if (how === 'the app ends it') {
-      await m.restart()
+      scene('before Restart', old.pid)
+      let reply = (await m.page('window.api.pty.management.restart()')).value
+      say('Restart answered', JSON.stringify(reply))
+      for (let n = 0; n < 3 && reply?.reason === 'confirmation-required'; n++) {
+        scene(`question ${n + 1}`, old.pid)
+        reply = (await m.page(`window.api.pty.management.restart(${JSON.stringify(reply.adoptedNonce)})`)).value
+        say('Restart answered', JSON.stringify(reply))
+      }
       await until(() => !alive(old.pid), 30_000)
+      scene('after Restart', old.pid)
       verdict(!alive(old.pid) && log().includes(`pid=${old.pid} `) && /Recovered retired macOS terminal service/.test(log()), `${why}: Restart terminals ended exactly that service`, old.pid)
       say('run files after the kill:', record() || 'none')
       await m.quit()
