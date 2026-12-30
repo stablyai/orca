@@ -11,8 +11,13 @@ import { botRefKey, botTarget, type BotRef } from '@/lib/bot-hosts'
 import { structuredAgentSessionHostSupports } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-support'
 import {
   appendToNativeChatComposerDraft,
-  type readNativeChatComposerDraft
+  readNativeChatComposerDraft
 } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
+import { unavailableNativeChatComposerDraftImage } from '@/store/native-chat/drafts/native-chat-composer-draft-saved-form'
+import {
+  promptLeafString,
+  withoutPromptChips
+} from '@/store/native-chat/drafts/native-chat-prompt-document-text'
 import type { NativeChatStructuredComposerTransport } from '../composer/submit/native-chat-structured-composer-transport'
 import { useNativeChatViewGuard } from '../pane/ownership/native-chat-view-memory'
 
@@ -68,6 +73,37 @@ async function checkedItemRefs(bot: Bot | null, nodes: JSONContent[]) {
   return refs
 }
 
+function promptNodeText(node: JSONContent): string {
+  return node.content
+    ? node.content.map(promptNodeText).join(node.type === 'doc' ? '\n' : '')
+    : promptLeafString(node.type, node.attrs, node.text)
+}
+
+/** Keep the newer pick. Only remove matching item nodes from the returning message. */
+function returnedItemDraft(
+  scope: string,
+  submitted: ReturnType<typeof readNativeChatComposerDraft>
+) {
+  const held = itemReferences(readNativeChatComposerDraft(scope).document)
+  if (!submitted.document || !held.length) {
+    return submitted
+  }
+  const repeated = new Set(
+    itemReferences(submitted.document).filter(
+      ({ attrs }) =>
+        attrs &&
+        held.some(
+          ({ attrs: current }) => current?.owner === attrs.owner && current?.uid === attrs.uid
+        )
+    )
+  )
+  if (!repeated.size) {
+    return submitted
+  }
+  const document = withoutPromptChips(submitted.document, (node) => !!node && repeated.has(node))
+  return { ...submitted, document, text: promptNodeText(document) }
+}
+
 export function botItemSendFields(
   refs: AgentJournalBotMessageFields['botItemRefs'],
   scope: string,
@@ -80,9 +116,21 @@ export function botItemSendFields(
   return {
     botItems: {
       refs,
-      restore() {
+      restore(expiredImages?: ReadonlySet<number>) {
         returnReply()
-        return appendToNativeChatComposerDraft(scope, submitted, submitted.owner, undefined, true)
+        const draft = returnedItemDraft(scope, submitted)
+        const images = expiredImages?.size
+          ? draft.images.map((image, index) =>
+              expiredImages.has(index) ? unavailableNativeChatComposerDraftImage(image) : image
+            )
+          : draft.images
+        return appendToNativeChatComposerDraft(
+          scope,
+          { ...draft, images },
+          submitted.owner,
+          undefined,
+          true
+        )
       }
     }
   }

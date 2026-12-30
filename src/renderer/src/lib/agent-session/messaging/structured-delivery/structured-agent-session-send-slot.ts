@@ -59,7 +59,7 @@ export type StructuredAgentSessionSendInput = {
   skills?: readonly AgentJournalSkillRef[]
   botItems?: {
     refs: NonNullable<AgentJournalMessageItem['botItemRefs']>
-    restore: () => boolean
+    restore: NonNullable<StructuredAgentSessionPendingSend['restoreItemDraft']>
   }
   /** Made while the chat read Stopping: drawn after that turn until the host records it. */
   sentWhileStopping?: true
