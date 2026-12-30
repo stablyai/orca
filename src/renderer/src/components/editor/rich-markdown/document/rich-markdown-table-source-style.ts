@@ -1,7 +1,9 @@
-import { createMarkdownFenceTracker } from '../../../../../../shared/markdown/markdown-fence-scanner'
+import { createMarkdownFenceTracker } from '#shared/markdown/markdown-fence-scanner'
 
 const DELIMITER_ROW =
   /^(?=[^\n]*[:|]) {0,3}(?:\|[ \t]*)?:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*(?:\|[ \t]*)?$/
+
+const SPACE_BESIDE_TEXT = /[^| ] +\||\| +[^| ]/
 
 /** `end` is exclusive; the delimiter row is `start + 1`. */
 type PipeTable = { start: number; end: number; header: string }
@@ -65,30 +67,44 @@ function compactRow(row: string): string {
   )
 }
 
+/** Leaves the row's indentation and escaped pipes alone, and a backslash apart from its pipe. */
+function withoutPipeSpaces(compact: string): string {
+  return compact.replace(/([^\s\\]) (?=\|)/g, '$1').replace(/(^|[^\\])\| /g, '$1|')
+}
+
 /** The serializer pads every table to its column widths. Returns a function that removes that padding
- *  from the canonical tables whose source is compact, so a merge sees no edits in untouched rows. */
+ *  from the canonical tables whose source is compact (`| a | b |` or `|a|b|`), so a merge sees no edits in untouched rows. */
 export function createTablePaddingMatcher(source: string): (canonical: string) => string {
   const sourceLines = source.split('\n')
-  const sourceTables = findTopLevelTables(sourceLines).map(({ start, end, header }) => ({
-    header,
-    compact: !sourceLines.slice(start, end).some((row, index) => index !== 1 && hasPaddedCell(row))
-  }))
+  const sourceTables = findTopLevelTables(sourceLines).map(({ start, end, header }) => {
+    const rows = sourceLines.slice(start, end).filter((_, index) => index !== 1)
+    return {
+      header,
+      compact: !rows.some(hasPaddedCell),
+      // Spaces in a table without any text say nothing about its style.
+      tight:
+        rows.some((row) => /[^| ]/.test(row)) &&
+        !rows.some((row) => SPACE_BESIDE_TEXT.test(row.trim()))
+    }
+  })
   if (!sourceTables.some((table) => table.compact)) {
     return (canonical) => canonical
   }
-  const compactByHeader = new Map(sourceTables.map((table) => [table.header, table.compact]))
+  const tableByHeader = new Map(sourceTables.map((table) => [table.header, table]))
   return (canonical) => {
     const lines = canonical.split('\n')
     const tables = findTopLevelTables(lines)
     // Order survives a header edit; headers survive an added or removed table.
     const sameOrder = tables.length === sourceTables.length
     tables.forEach(({ start, end, header }, index) => {
-      if (!(sameOrder ? sourceTables[index].compact : compactByHeader.get(header))) {
+      const table = sameOrder ? sourceTables[index] : tableByHeader.get(header)
+      if (!table?.compact) {
         return
       }
       for (let row = start; row < end; row += 1) {
-        lines[row] =
+        const compact =
           row === start + 1 ? lines[row].replace(/-{3,}/g, '---') : compactRow(lines[row])
+        lines[row] = table.tight ? withoutPipeSpaces(compact) : compact
       }
     })
     return lines.join('\n')

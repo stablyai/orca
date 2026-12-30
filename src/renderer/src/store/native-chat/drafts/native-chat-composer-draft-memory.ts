@@ -1,5 +1,5 @@
 import type { LoadBookkeeping } from './native-chat-composer-draft-load'
-import type { AgentPickerRetainedSetup } from '../../../../../shared/agent-launch/picker/agent-launch-picker-authority'
+import type { AgentPickerRetainedSetup } from '#shared/agent-launch/picker/agent-launch-picker-authority'
 import {
   currentDraftScope,
   captureLaunchDraftDestination,
@@ -7,7 +7,7 @@ import {
   nativeChatLaunchPromptDraftOwner,
   retainLaunchDraftSource
 } from './native-chat-launch-draft-source'
-import type { AgentPickerDraft } from '../../../../../shared/agent-launch/picker/agent-launch-picker'
+import type { AgentPickerDraft } from '#shared/agent-launch/picker/agent-launch-picker'
 
 import { sameNativeChatComposerDraftDocument } from './native-chat-composer-draft-comparison'
 import type { NativeChatComposerDraftAddition } from './native-chat-composer-draft-addition'
@@ -127,6 +127,25 @@ export function reconcileRestoredImageChecks(
   }
 }
 export const scopeListeners = new Map<string, Set<() => void>>()
+
+export function subscribeToNativeChatComposerDraft(
+  scopeKey: string,
+  listener: () => void
+): () => void {
+  const destination = captureLaunchDraftDestination(scopeKey)
+  scopeKey = currentDraftScope(scopeKey)
+  const member = () => listener()
+  const listeners = scopeListeners.get(scopeKey) ?? new Set()
+  scopeListeners.set(scopeKey, listeners)
+  listeners.add(member)
+  return () => {
+    const current = scopeListeners.get(destination?.scopeKey ?? scopeKey)
+    current?.delete(member)
+    if (current?.size === 0) {
+      scopeListeners.delete(destination?.scopeKey ?? scopeKey)
+    }
+  }
+}
 
 export const load: LoadBookkeeping = {
   hydrated: false,

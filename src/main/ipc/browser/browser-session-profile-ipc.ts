@@ -1,3 +1,4 @@
+import type { BrowserImportProfile } from '#shared/browser/import/browser-data-import-types'
 import { retainLocalGoogleCookieClearTarget } from '../../browser/cookies/browser-google-cookie-clear-target'
 import { browserCookieImportFailure } from '../../../shared/browser/cookies/browser-cookie-import-failure-copy'
 import { registerGoogleCookieClearHandlers } from './browser-google-cookie-clear-ipc'
@@ -31,11 +32,13 @@ import {
 } from '../../browser/identity/mode/browser-identity-mode-store'
 import {
   listBrowserSitePermissions,
+  browserSitePermissionsSaved,
   setBrowserSitePermissionDecisions
 } from '../../browser/site-settings/permissions/browser-site-permission-store'
 import {
   isBrowserSitePermissionKey,
   isValidBrowserSitePermissionDecision,
+  type BrowserSitePermissionChange,
   type BrowserSitePermissionEntry
 } from '../../../shared/browser/site-settings/browser-site-permission'
 
@@ -193,12 +196,12 @@ export function registerBrowserSessionProfileHandlers(ipc: IpcHandleRegistrar = 
     (
       event,
       args: { profileId: string; origin: string; permission: unknown; decision: unknown }
-    ): BrowserSitePermissionEntry[] => {
+    ): BrowserSitePermissionChange => {
       if (
         !isTrustedBrowserRenderer(event.sender) ||
         !browserSessionRegistry.getProfile(args.profileId)
       ) {
-        return []
+        throw new Error('Unknown browser profile')
       }
       if (
         !isBrowserSitePermissionKey(args.permission) ||
@@ -213,7 +216,9 @@ export function registerBrowserSessionProfileHandlers(ipc: IpcHandleRegistrar = 
         [args.permission],
         args.decision
       )
-      return listBrowserSitePermissions(args.profileId)
+      // Listing can still save a change that waited for the file.
+      const entries = listBrowserSitePermissions(args.profileId)
+      return { entries, saved: browserSitePermissionsSaved() }
     }
   )
 
@@ -266,18 +271,19 @@ function sshRouteTargetId(args: { sshTargetId?: unknown }): string | null {
 type DetectedBrowserPickerEntry = {
   family: string
   label: string
-  profiles: { name: string; directory: string; account?: string }[]
+  profiles: BrowserImportProfile[]
   selectedProfile: string
 }
 
 // Return picker metadata only; keep cookie paths and keychain identifiers in main.
 async function detectedBrowserPickerEntries(
-  family?: 'firefox'
+  family?: 'firefox',
+  options?: { requireCookies: boolean }
 ): Promise<DetectedBrowserPickerEntry[]> {
   const browsers =
     family === 'firefox'
-      ? [await detectAvailableFirefox()].filter((browser) => browser !== null)
-      : await detectInstalledBrowsers()
+      ? [await detectAvailableFirefox(options)].filter((browser) => browser !== null)
+      : await detectInstalledBrowsers(options)
   return browsers.map((browser) => ({
     family: browser.family,
     label: browser.label,

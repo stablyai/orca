@@ -53,7 +53,7 @@ export async function startPendingTerminal(
   )
   const home = `id:${holderOfTabList(worktreeId).home}`
   const resolveLaunchScope = () =>
-    catalog.resolveTerminalWorkspaceLaunchScope(home, undefined, { wslUserAct })
+    catalog.resolveTerminalWorkspaceLaunchScope(home, undefined, { wslUserAct, reopensPane: true })
   const fallbackLaunchAgent = tab.launchAgent ?? trigger.fallbackLaunchAgent
   if (resumeStartup === undefined && fallbackLaunchAgent) {
     let workspace

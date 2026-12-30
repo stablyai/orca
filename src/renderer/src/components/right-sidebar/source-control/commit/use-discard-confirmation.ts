@@ -1,26 +1,27 @@
 import { useCallback, useState } from 'react'
 import { requireGitOwnerTarget } from '../sync/worktree-git-owner-target'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { toast } from 'sonner'
 import { sourceControlConnectionId, useSourceControlScope } from '../panel/worktree-scope'
 import { basename } from '@/lib/path'
 import { discardStagedRuntimeGitPaths } from '@/runtime/source-control/git/runtime-git-working-tree-client'
 import { translate } from '@/i18n/i18n'
-import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
+import type { GitStatusEntry } from '#shared/git/status/git-status-types'
 import {
   getDiscardAllPaths,
   runDiscardAllForArea,
   type BulkDiscardResult,
   type DiscardAllArea
-} from '../../../../../../shared/source-control/listing/source-control-discard-all-sequence'
+} from '#shared/source-control/listing/source-control-discard-all-sequence'
 import { discardDeletesEntryFile } from './discard-confirmation'
 import { readGitCommandFailureMessage } from './git-command-failure-message'
 import {
   dismissSourceControlEntryFailureToast,
+  getShownSourceControlEntryFailure,
   showSourceControlEntryFailureToast
 } from './source-control-entry-failure-toast'
 import type { PendingDiscardConfirmation } from './discard-dialog'
-import type { SourceControlEntryGroups } from '../../../../../../shared/source-control/listing/source-control-section-order'
+import type { SourceControlEntryGroups } from '#shared/source-control/listing/source-control-section-order'
 import { runWithFinally } from '@/lib/run-with-finally'
 import { runGitPathMutationWithEditorsHeld } from './git-path-mutation-editor-hold'
 import type { SourceControlBulkOperation } from './use-bulk-actions'
@@ -57,6 +58,7 @@ export function useSourceControlDiscardConfirmation({
 
   const handleDiscard = useCallback(
     async (entry: GitStatusEntry): Promise<void> => {
+      const earlierFailure = getShownSourceControlEntryFailure(activeWorktreeId)
       // Catch only discard; later refresh failure must not claim a successful discard failed.
       try {
         await discardSingle(entry.path)
@@ -73,7 +75,7 @@ export function useSourceControlDiscardConfirmation({
         })
         return
       }
-      dismissSourceControlEntryFailureToast(activeWorktreeId)
+      dismissSourceControlEntryFailureToast(earlierFailure)
       await refreshActiveGitStatusAfterMutation()
     },
     [activeWorktreeId, discardSingle, refreshActiveGitStatusAfterMutation, worktreePath]
@@ -110,7 +112,8 @@ export function useSourceControlDiscardConfirmation({
                       connectionId
                     },
                     filePaths
-                  )
+                  ),
+                ({ keptWorktreePaths }) => keptWorktreePaths
               ),
             discardMany,
             discardOne: discardSingle,

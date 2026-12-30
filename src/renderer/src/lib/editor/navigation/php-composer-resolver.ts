@@ -1,8 +1,9 @@
 import { parse as parseJsonc, type ParseError } from 'jsonc-parser'
+import { withoutByteOrderMark } from '#shared/text/byte-order-mark'
 import { createTimedLruCache } from './definition-candidate-ranking'
 import { joinWorktreePath, normalizePosixUnderRoot } from './import-candidate-paths'
 import type { LanguageImportMatch } from './language-import-resolvers'
-import { errorMessage } from '../../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 export type ComposerPsr4Rule = {
   namespacePrefix: string
@@ -25,7 +26,9 @@ export function clearComposerPsr4Cache(): void {
 /** Parses `autoload["psr-4"]` and `autoload-dev["psr-4"]` rules from `composer.json`. */
 export function parseComposerPsr4Json(jsonText: string): readonly ComposerPsr4Rule[] {
   const errors: ParseError[] = []
-  const raw: unknown = parseJsonc(jsonText, errors, { allowTrailingComma: true })
+  const raw: unknown = parseJsonc(withoutByteOrderMark(jsonText), errors, {
+    allowTrailingComma: true
+  })
   if (errors.length > 0 || typeof raw !== 'object' || raw === null) {
     return []
   }
@@ -132,11 +135,12 @@ export function buildPhpPsr4Candidates(fqcn: string, rules: readonly ComposerPsr
   return results
 }
 
+// PHP keywords (`use`, `function`, `const`, `as`, `require`, `include`, `__DIR__`) are case-insensitive.
 const PHP_GROUP_USE_PATTERN =
-  /^[^\S\r\n]*use\s+(?:(?:function|const)\s+)?\\?([A-Za-z_]\w*(?:\\[A-Za-z_]\w*)*)\\\{([^};]{0,1024})\}\s*;/gm
-const PHP_USE_STMT_PATTERN = /^[^\S\r\n]*use\s+(?:(?:function|const)\s+)?([^;{}\r\n]{1,1024});/gm
+  /^[^\S\r\n]*use\s+(?:(?:function|const)\s+)?\\?([A-Za-z_]\w*(?:\\[A-Za-z_]\w*)*)\\\{([^};]{0,1024})\}\s*;/gim
+const PHP_USE_STMT_PATTERN = /^[^\S\r\n]*use\s+(?:(?:function|const)\s+)?([^;{}\r\n]{1,1024});/gim
 const PHP_REQUIRE_PATTERN =
-  /\b(?:require|include)(?:_once)?\s*(?:\(\s*)?(__DIR__\s*\.\s*)?['"]([^'"\n]{1,512})['"]/g
+  /\b(?:require|include)(?:_once)?\s*(?:\(\s*)?(__DIR__\s*\.\s*)?['"]([^'"\n]{1,512})['"]/gi
 
 /** Resolves PHP `use Namespace\Class;`, PHP 7+ group `use App\{Foo, Bar};`, and `require_once` files.
  * `importText` holds the real `use` statements from the syntax tree (raw source when unparsed). */
@@ -162,7 +166,9 @@ export async function findPhpLocalSymbolImport(
     const prefix = match[1]
     for (const rawItem of match[2].split(',')) {
       const item = rawItem.trim()
-      const aliasParts = /^([A-Za-z_]\w*(?:\\[A-Za-z_]\w*)*)(?:\s+as\s+([A-Za-z_]\w*))?$/.exec(item)
+      const aliasParts = /^([A-Za-z_]\w*(?:\\[A-Za-z_]\w*)*)(?:\s+as\s+([A-Za-z_]\w*))?$/i.exec(
+        item
+      )
       if (!aliasParts) {
         continue
       }
@@ -179,7 +185,9 @@ export async function findPhpLocalSymbolImport(
   for (const match of importText.matchAll(PHP_USE_STMT_PATTERN)) {
     for (const rawItem of match[1].split(',')) {
       const item = rawItem.trim().replace(/^\\+/, '')
-      const aliasParts = /^([A-Za-z_]\w*(?:\\[A-Za-z_]\w*)+)(?:\s+as\s+([A-Za-z_]\w*))?$/.exec(item)
+      const aliasParts = /^([A-Za-z_]\w*(?:\\[A-Za-z_]\w*)+)(?:\s+as\s+([A-Za-z_]\w*))?$/i.exec(
+        item
+      )
       if (!aliasParts) {
         continue
       }

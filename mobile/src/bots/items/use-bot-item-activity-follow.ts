@@ -4,12 +4,14 @@ import {
   useMobileNativeChatTailFollow,
   type MobileScrollTailMetrics
 } from '../../session/native-chat/transcript/viewport/use-mobile-native-chat-tail-follow'
+import type { BotItemMovedRow } from './use-bot-item-earlier-place'
 
 /** What the page's ScrollView gives the follow. */
 export type BotItemActivityScrollView = {
   scrollTo: (options: { y: number; animated: boolean }) => void
   scrollToEnd: (options: { animated: boolean }) => void
   measureInWindow: (callback: (x: number, y: number, width: number, height: number) => void) => void
+  getScrollableNode: () => unknown
 }
 
 /** A centring scroll on its way: the item it belongs to, where it is headed, and the last place it reached. */
@@ -114,6 +116,37 @@ export function useBotItemActivityFollow(args: { scopeKey: string; hasItems: boo
     },
     [pin, recheckEnd]
   )
+  const isFollowing = tail.pageListProps.isFollowing
+  /** Follows what the reader saw down, before paint. The browser does this itself only when the page is
+   *  scrolled and what it holds on to stays, so this sets the whole offset rather than adding to it. */
+  const onEarlierShown = useCallback(
+    (activity: HTMLElement, rows: readonly BotItemMovedRow[]) => {
+      const node = scroll.current?.getScrollableNode()
+      // A scroll to a question on its way keeps its own target.
+      if (isFollowing() || centring.current || !(node instanceof HTMLElement)) {
+        return
+      }
+      // The Activity's start in the view the reader had, before any anchoring by the browser.
+      const start =
+        activity.getBoundingClientRect().top -
+        node.getBoundingClientRect().top +
+        node.scrollTop -
+        offset.current
+      const lastSeen = rows.findLastIndex(({ from }) => start + from < node.clientHeight)
+      // A worker line keeps its own time, so older entries can land below it; all go above the first other
+      // row. No image loads above that row, so only they moved it.
+      const firstOther = rows.findIndex(({ worker }) => !worker)
+      const row = rows[firstOther === -1 ? lastSeen : Math.min(firstOther, lastSeen)]
+      const added = row ? row.to - row.from : 0
+      if (added === 0) {
+        return
+      }
+      const max = Math.max(0, node.scrollHeight - node.clientHeight)
+      offset.current = Math.min(Math.max(0, offset.current + added), max)
+      scroll.current?.scrollTo({ y: offset.current, animated: false })
+    },
+    [isFollowing]
+  )
   const pinOnLayout = tail.pinToTail
   const onLayout = useCallback(
     (event: { nativeEvent: { layout: { height: number } } }) => {
@@ -146,7 +179,7 @@ export function useBotItemActivityFollow(args: { scopeKey: string; hasItems: boo
     centring.current = null
     followTail()
   }, [followTail])
-  return { tail, ref, onScroll, onContentSizeChange, onLayout, center, jumpToTail }
+  return { tail, ref, onScroll, onContentSizeChange, onEarlierShown, onLayout, center, jumpToTail }
 }
 
 const EMPTY_ASK_IDS: ReadonlySet<string> = new Set()

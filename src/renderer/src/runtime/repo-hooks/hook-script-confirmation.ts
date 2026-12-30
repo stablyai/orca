@@ -1,17 +1,14 @@
 import type { AppState } from '@/store/types'
-import {
-  getRepoExecutionHostId,
-  type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import type { PersistedTrustedOrcaHooks } from '../../../../shared/workspace-setup/orca-yaml-hook-types'
+import { getRepoExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { PersistedTrustedOrcaHooks } from '#shared/workspace-setup/orca-yaml-hook-types'
 import {
   approvedOrcaHookContentHashes,
   canUseRepoWideTrust,
   isOrcaHookContentApproved,
   isOrcaHookRepoIdOnSeveralHosts,
   type OrcaHookTrustKind
-} from '../../../../shared/workspace-setup/hooks/orca-hook-trust-entries'
-import { projectGroupHookTrustKey } from '../../../../shared/workspace-setup/hooks/workspace-hook-owner'
+} from '#shared/workspace-setup/hooks/orca-hook-trust-entries'
+import { projectGroupHookTrustKey } from '#shared/workspace-setup/hooks/workspace-hook-owner'
 import { MODAL_DISMISSED_KEY } from '@/store/slices/ui/modal-slot-dismissal'
 import { hashOrcaHookScript } from './orca-hook-trust'
 import { findHookRepo, hookExecutionHostLabel, hookRepoOwnerHostId } from './hook-owner-resolution'
@@ -86,6 +83,8 @@ export type HookTrustApproval = {
   skipReason?: HookTrustSkipReason
   /** True when inspection confirmed a non-empty shared script before skipping. */
   hasSharedScript?: boolean
+  /** `orca.yaml` is there but broken, so an approved run finds no shared script. */
+  unreadable?: true
 }
 
 export const SKIP: HookTrustApproval = { decision: 'skip' }

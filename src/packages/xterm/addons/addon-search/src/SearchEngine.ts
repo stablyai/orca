@@ -84,6 +84,10 @@ export class SearchEngine {
     if (startCol >= this._terminal.cols) {
       throw new Error(`Invalid col: ${startCol} to search in terminal of ${this._terminal.cols} cols`);
     }
+    // Orca: a match in the last cell resumes past the buffer, where a full ring wraps to the first row.
+    if (startRow >= this._terminal.buffer.active.length) {
+      return undefined;
+    }
 
     this._lineCache.initLinesCache();
 

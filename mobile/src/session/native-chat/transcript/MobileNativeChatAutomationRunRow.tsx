@@ -55,7 +55,7 @@ export function useMobileAutomationRowWording(
     const schedule = botAutomationWhenParts(automation).find((part) => part.kind === 'schedule')
     return {
       say: sayAutomationRunEnglish,
-      formatTime: (at) => mobileAutomationWordingTime(at),
+      formatTime: (at) => mobileAutomationWordingTime(at, locale),
       schedule:
         schedule?.kind === 'schedule'
           ? formatAutomationScheduleDescriptor(schedule.schedule, t, locale)

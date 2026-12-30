@@ -13,14 +13,16 @@ import type {
 } from './github-project-reference'
 
 /** The board's project, view and table, and its pickers. Apart from `useProjectBoard`, as hydration sets it first. */
-export function useProjectBoardState() {
+export function useProjectBoardState(hostId: string) {
   const [githubProjectSettings, setGithubProjectSettings] = useState<GitHubProjectSettings>(
     EMPTY_GITHUB_PROJECT_SETTINGS
   )
   const [githubProjects, setGithubProjects] = useState<GitHubProjectSummary[]>([])
+  const [githubProjectsLoad, setGithubProjectsLoad] = useState<
+    'idle' | 'loading' | { error: string }
+  >('idle')
   const [githubProjectViews, setGithubProjectViews] = useState<GitHubProjectViewSummary[]>([])
   const [githubProjectTable, setGithubProjectTable] = useState<GitHubProjectTable | null>(null)
-  const [githubProjectLoading, setGithubProjectLoading] = useState(false)
   const [githubProjectError, setGithubProjectError] = useState('')
   const [githubProjectPartialFailures, setGithubProjectPartialFailures] = useState<
     GitHubProjectPartialFailure[]
@@ -47,6 +49,7 @@ export function useProjectBoardState() {
   const [pendingGitHubProjectViewSelection, setPendingGitHubProjectViewSelection] = useState<{
     project: GitHubProjectRef
     views: GitHubProjectViewSummary[]
+    activeLookupKey?: string
   } | null>(null)
   const closeBoardPickers = useCallback(() => {
     setShowGitHubProjectPicker(false)
@@ -54,18 +57,34 @@ export function useProjectBoardState() {
     setPendingGitHubProjectViewSelection(null)
   }, [])
 
+  const [boardHostId, setBoardHostId] = useState(hostId)
+  if (boardHostId !== hostId) {
+    setBoardHostId(hostId)
+    setGithubProjects([])
+    setGithubProjectsLoad('idle')
+    setGithubProjectPartialFailures([])
+    setGithubProjectViews([])
+    setGithubProjectTable(null)
+    setGithubProjectError('')
+    setGithubProjectSearch('')
+    setGithubProjectPickerSearch('')
+    setAppliedGithubProjectSearch(undefined)
+    setGithubProjectSortOverride(null)
+    setCollapsedGitHubProjectGroups(new Set())
+  }
+
   return {
     closeBoardPickers,
     githubProjectSettings,
     setGithubProjectSettings,
     githubProjects,
     setGithubProjects,
+    githubProjectsLoad,
+    setGithubProjectsLoad,
     githubProjectViews,
     setGithubProjectViews,
     githubProjectTable,
     setGithubProjectTable,
-    githubProjectLoading,
-    setGithubProjectLoading,
     githubProjectError,
     setGithubProjectError,
     githubProjectPartialFailures,

@@ -1,17 +1,17 @@
-import { keybindingMatchesAction } from '../../../../../../shared/keybindings/matching'
+import { keybindingMatchesAction } from '#shared/keybindings/matching'
 import type {
   KeybindingInput,
   KeybindingActionId,
   KeybindingMatchOptions,
   KeybindingOverrides
-} from '../../../../../../shared/keybindings/types'
+} from '#shared/keybindings/types'
 import {
   encodeModifyOtherKeysEnter,
   encodeTerminalCtrlEnter,
   encodeTerminalShiftEnter,
   TERMINAL_CTRL_BACKSPACE_INPUT,
   TERMINAL_WINDOWS_CMD_CTRL_BACKSPACE_INPUT
-} from '../../../../../../shared/terminal/protocol/input-modes/terminal-modified-enter-encoding'
+} from '#shared/terminal/protocol/input-modes/terminal-modified-enter-encoding'
 import { encodeCommandArrow } from './terminal-command-arrow'
 import { resolveTerminalOptionShortcutAction } from './terminal-option-shortcut-policy'
 import type { TerminalShortcutContext } from './terminal-shortcut-context'
@@ -78,12 +78,16 @@ const HELD_ACTION_BINDINGS: readonly ActionBinding[] = [
   ['terminal.copySessionId', { type: 'copySessionId' }]
 ]
 
+const FOCUS_PANE_BINDINGS: readonly ActionBinding[] = [
+  ['terminal.focusPreviousPane', { type: 'focusPane', direction: 'previous' }],
+  ['terminal.focusNextPane', { type: 'focusPane', direction: 'next' }]
+]
+
 // In precedence order: the first match wins.
 const FIRST_PRESS_ACTION_BINDINGS: readonly ActionBinding[] = [
   ['terminal.search', { type: 'toggleSearch' }],
   ['terminal.clear', { type: 'clearActivePane' }],
-  ['terminal.focusPreviousPane', { type: 'focusPane', direction: 'previous' }],
-  ['terminal.focusNextPane', { type: 'focusPane', direction: 'next' }],
+  ...FOCUS_PANE_BINDINGS,
   ['terminal.equalizePaneSizes', { type: 'equalizePaneSizes' }],
   ['terminal.expandPane', { type: 'toggleExpandActivePane' }],
   ['terminal.setTitle', { type: 'setTitle' }],
@@ -102,7 +106,11 @@ export function resolveTerminalShortcutAction(
 ): TerminalShortcutAction | null {
   const boundAction =
     matchBoundAction(HELD_ACTION_BINDINGS, event, context) ??
-    (event.repeat ? null : matchBoundAction(FIRST_PRESS_ACTION_BINDINGS, event, context))
+    matchBoundAction(
+      event.repeat ? FOCUS_PANE_BINDINGS : FIRST_PRESS_ACTION_BINDINGS,
+      event,
+      context
+    )
   if (boundAction) {
     return boundAction
   }

@@ -1,7 +1,7 @@
 import { defineMethod } from '../../../core'
 import { linearError } from '../../../../../linear/issues/context/linear-access-errors'
 import type { LinearAgentWriteTarget } from '../../../../integrations/linear/linear-agent-write-target'
-import { isLinearUuid } from '../../../../../../shared/linear/uuid'
+import { isLinearUuid } from '#shared/linear/uuid'
 import {
   isSameLinearIssue,
   WAKING_PLACE_REFUSAL,
@@ -26,7 +26,7 @@ import {
   LinearSaveIssue,
   LinearTeamLookup,
   LinearWorkspaceRead
-} from '../../../../../../shared/rpc-contract/linear/linear-agent-access-params'
+} from '#shared/rpc-contract/linear/linear-agent-access-params'
 
 function parseLinearWriteId(writeId: string | undefined): string | undefined {
   if (writeId === undefined) {

@@ -12,6 +12,94 @@ export type BrowserImportCategory = 'passwords' | 'cookies' | 'history' | 'exten
 
 export type BrowserDataImportSelection = Record<BrowserImportCategory, boolean>
 
+export type BrowserImportProfile = {
+  name: string
+  directory: string
+  /** Display-only folder name when directory is an opaque Firefox ID. */
+  directoryLabel?: string
+  account?: string
+  /** Local desktop discovery reports which files are present per profile. */
+  available?: BrowserDataImportSelection
+}
+
+/** The selected path is for display. Only the opaque ID can be used to import. */
+export type BrowserImportFolderProfile = {
+  id: string
+  name: string
+  directoryLabel: string
+  format: 'chromium' | 'firefox' | 'safari'
+}
+
+export type BrowserImportFolderChoice =
+  | {
+      status: 'selected'
+      path: string
+      browserLabel: string
+      profiles: BrowserImportFolderProfile[]
+    }
+  | { status: 'canceled' | 'unrecognized' | 'unreadable' | 'too-many' | 'invalid-path' | 'address' }
+
+type BrowserImportExtension = { id: string; name: string }
+
+export type BrowserImportPreview = {
+  passwordCount?: number
+  siteCount?: number
+  historyCount?: number
+  extensions?: BrowserImportExtension[]
+  needsExtensionNames?: boolean
+}
+
+export type BrowserImportFolderPreview = {
+  historyCount: number
+  extensions: BrowserImportExtension[]
+  /** The checklist can be shown while the worker finishes another profile. */
+  pendingHistory?: boolean
+  issue?:
+    | 'empty'
+    | 'locked'
+    | 'unreadable'
+    | 'expired'
+    | 'extensions-off'
+    | 'too-many-extensions'
+    | 'history-too-large'
+}
+
+export type BrowserImportFolderCounts = Pick<
+  BrowserImportFolderPreview,
+  'historyCount' | 'issue'
+> & {
+  extensionCount: number
+}
+
+export type BrowserImportFileKind = 'passwords' | 'cookies'
+export type BrowserImportFile = {
+  id: string
+  name: string
+  kind: BrowserImportFileKind
+  count: number
+}
+
+export type BrowserImportFileChoice =
+  | { status: 'selected'; file: BrowserImportFile }
+  | { status: 'canceled' | 'invalid' | 'unavailable' | 'too-large' | 'unreadable'; name?: string }
+
+export type BrowserImportSourcesApi = {
+  chooseFolder: (profileId: string, path?: string) => Promise<BrowserImportFolderChoice>
+  previewFolderCounts: (id: string) => Promise<BrowserImportFolderCounts>
+  previewFolder: (id: string, mode?: 'allow-pending') => Promise<BrowserImportFolderPreview>
+  previewBrowser: (
+    family: string,
+    directory: string,
+    mode?: 'extensionNames'
+  ) => Promise<BrowserImportPreview>
+  chooseFile: (
+    profileId: string,
+    kinds: BrowserImportFileKind[]
+  ) => Promise<BrowserImportFileChoice>
+  release: (id: string) => Promise<void>
+  stop: (runId: string) => Promise<void>
+}
+
 export type BrowserImportCategoryStatus = 'success' | 'warning' | 'error'
 
 export type BrowserCookiesImportCategoryResult = {
@@ -47,7 +135,7 @@ export type BrowserHistoryImportCategoryResult = {
   error?: string
 }
 
-export type BrowserExtensionImportSkippedItem = {
+type BrowserExtensionImportSkippedItem = {
   id: string
   name: string
   reason: string
@@ -74,6 +162,8 @@ export type BrowserDataImportRequest = {
   browserFamily: string
   browserProfile?: string
   categories: BrowserDataImportSelection
+  runId?: string
+  extensionIds?: string[]
   sshTargetId?: string
   /** Registrable domains to import cookies for; omitted imports every site. */
   sites?: string[]

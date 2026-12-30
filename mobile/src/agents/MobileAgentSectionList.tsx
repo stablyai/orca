@@ -24,8 +24,9 @@ import { LIST_LEADING_SLOT } from '../components/list/ListRow'
 import { spacing, type } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors, useMobileColorScheme } from '../theme/use-mobile-color-scheme'
+import { prStateWord } from '../source-control/review/pull-request/checks/pr-checks-presentation'
 import { formatTimeAgo } from '../worktree/agent-lineage/agent-row-display'
-import type { AgentListGroupBy } from './agent-list-model'
+import { NO_PULL_REQUEST, type AgentListGroupBy } from './agent-list-model'
 import {
   AGENT_LIST_PAGE,
   GROUPS_PER_PAGE,
@@ -54,7 +55,7 @@ export type AgentSectionListActions = Readonly<{
   onToggle: (key: string) => void
   /** Flips a section's or group's disclosure; opening shows a full page. */
   onToggleSection: (entry: AgentListWindowSection) => void
-  /** One more page past `shown`, the rows the section shows now. */
+  /** One more page past `shown`. */
   onShowMore: (sectionKey: string, shown: number) => void
   onShowMoreWorkers: (rowKey: string) => void
   onShowMoreGroups: () => void
@@ -166,7 +167,7 @@ export function MobileAgentSectionList(props: {
               <MorePager
                 remaining={section.remaining}
                 inset={HOME_ROW_TEXT_INSET}
-                onPress={() => actions.onShowMore(section.key, section.total - section.remaining)}
+                onPress={() => actions.onShowMore(section.key, section.paged)}
               />
             ) : null}
             {clear ? (
@@ -192,7 +193,9 @@ export function MobileAgentSectionList(props: {
   const count = { count: groupsShown }
   const one = groupsShown === 1
   const groupsLabel = {
+    none: undefined,
     status: undefined,
+    'pull-request': undefined,
     workspace: one
       ? t('agents.list.showMoreWorkspaces_one', 'Show {{count}} more workspace', count)
       : t('agents.list.showMoreWorkspaces_other', 'Show {{count}} more workspaces', count),
@@ -314,11 +317,16 @@ function AgentSectionHeading(props: {
       : t('agents.sections.needYouCount_other', '{{count}} need you', { count: entry.needsYou })
   const titles: Partial<Record<AgentListWindowSection['section']['kind'], string>> = {
     'needs-you': t('agents.sections.needsYou', 'Needs you'),
+    recent: t('agents.sections.recent', 'Recent'),
     failed: t('agents.sections.failed', 'Failed'),
     working: t('agents.sections.working', 'Working'),
     done: t('agents.sections.done', 'Done'),
     idle: t('agents.sections.idle', 'Idle'),
     search: t('agents.sections.results', 'Results'),
+    'pull-request':
+      section.title === NO_PULL_REQUEST
+        ? t('agents.sections.noPullRequest', 'No pull request')
+        : prStateWord(section.title ?? '', t),
     desktop
   }
   const seen = section.lastSeen

@@ -1,4 +1,5 @@
 // The model and options a bot's new conversation starts on.
+import { customAcpAgentPermissionModes } from '#shared/acp/custom-acp-agents'
 import type { Bot } from '../../../shared/bot-types'
 import {
   newChatPermissionMode,
@@ -52,9 +53,11 @@ export function botEffectivePermissionMode(
   settings: NewChatPermissionSettings | null,
   bot: Pick<Bot, 'permissionMode'> & { agent: string }
 ): AgentChatPermissionChoice | undefined {
+  const customConfig = settings?.customAcpAgents?.find((entry) => entry.id === bot.agent)
+  const declaredModes = customConfig ? customAcpAgentPermissionModes(customConfig) : undefined
   return (
     (bot.permissionMode
-      ? newChatPermissionMode(bot.agent, bot.permissionMode)
+      ? newChatPermissionMode(bot.agent, bot.permissionMode, declaredModes)
       : newChatPermissionModeForSettings(bot.agent, settings)) ?? undefined
   )
 }
@@ -100,6 +103,7 @@ type ReusableChatStore = {
     provider: string
     permissionMode?: string
     options?: Readonly<Record<string, string>>
+    stagedTargetSelection?: { agent: string }
   } | null
 } | null
 
@@ -121,10 +125,12 @@ export function findReusableEmptyBotChat(
   tabbed: ReadonlySet<string>,
   store: ReusableChatStore,
   bot: Pick<Bot, 'agent' | 'launch' | 'permissionMode'>,
-  reusable: (chatId: string) => boolean,
-  { launchOptions, permissionMode, fellBackToAsk }: ReusableBotChatOptions
+  reusable: (chatId: string, newChatId?: string) => boolean,
+  { launchOptions, permissionMode, fellBackToAsk }: ReusableBotChatOptions,
+  newChatId?: string
 ): string | null {
-  const expected = launchOptions(bot)
+  // A retry keeps its reserved chat even if the bot defaults or its staged agent changed.
+  const expected = newChatId ? null : launchOptions(bot)
   const expectedPermissionMode = permissionMode(bot)
   return (
     chats.find((c) => {
@@ -135,8 +141,11 @@ export function findReusableEmptyBotChat(
         reusablePermissionMode(expectedPermissionMode, record.permissionMode, () =>
           fellBackToAsk(c.chatId)
         ) &&
-        botLaunchOptionsMatch(bot.agent, record.options, expected) &&
-        reusable(c.chatId)
+        // A staged pick moves the chat to another agent on its first message.
+        (expected === null ||
+          (!record.stagedTargetSelection &&
+            botLaunchOptionsMatch(bot.agent, record.options, expected))) &&
+        reusable(c.chatId, newChatId)
       )
     })?.chatId ?? null
   )

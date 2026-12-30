@@ -8,11 +8,11 @@ import {
   terminalPtyHostEvidence,
   type HostEvidence
 } from '@/store/repos/repo-removal-host-twin-attribution'
-import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
 import {
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 
 export type KillAllTerminalSurfaceState = TerminalTabRetirementState &
   Pick<AppState, 'activeWorktreeId'>

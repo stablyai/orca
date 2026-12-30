@@ -1,4 +1,4 @@
-import type { ChatAgentMemory } from '../../../../../../shared/diagnostics/process-stats-types'
+import type { ChatAgentMemory } from '#shared/diagnostics/process-stats-types'
 import type {
   Metric,
   UnifiedProjectGroup,
@@ -8,6 +8,7 @@ import type {
 import type { Translate } from '@/i18n/use-translate'
 import { resourceChatName } from './resource-chat-name'
 import { resourceProjectGroupLabel } from './resource-project-group-label'
+import { compareCodeUnits } from '#shared/text/compare-code-units'
 
 export type SortOption = 'memory' | 'cpu' | 'name'
 
@@ -23,11 +24,6 @@ function compareMetricDesc(a: Metric, b: Metric): number {
     return -1
   }
   return b - a
-}
-
-// Locale order can call distinct ids equal; code units never do.
-function compareCodeUnits(a: string, b: string): number {
-  return a < b ? -1 : a > b ? 1 : 0
 }
 
 function sortRows<T extends { cpu: Metric; memory: Metric }>(

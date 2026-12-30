@@ -15,11 +15,8 @@ import {
   nativeChatPermissionModeDescription,
   nativeChatPermissionModeLabel
 } from '@/lib/agent-session/options/native-chat-permission-mode-labels'
-import type { Bot } from '../../../../../shared/bot-types'
-import {
-  BOT_ACCESS_COPY,
-  type BotAccessCopyId
-} from '../../../../../shared/bots/access/bot-access-copy'
+import type { Bot } from '#shared/bot-types'
+import { BOT_ACCESS_COPY, type BotAccessCopyId } from '#shared/bots/access/bot-access-copy'
 import {
   botAccessReach,
   botAccessSummary,
@@ -31,12 +28,12 @@ import {
   CONNECTOR_REACH_COPY,
   GOOGLE_REACH_COPY,
   type GoogleReachArea
-} from '../../../../../shared/bots/access/bot-access-reach'
+} from '#shared/bots/access/bot-access-reach'
 import {
   finalSentenceStop,
   joinSentences,
   sentenceSeparatorAfter
-} from '../../../../../shared/text/sentence-joining'
+} from '#shared/text/sentence-joining'
 import { botAgentLabel } from '../core/bot-presentation'
 import { useBotGoogleReach } from '../google/google-connect-client'
 import { useBotAccessPlace } from './use-bot-access-place'
@@ -152,7 +149,8 @@ const CONNECTOR_ICON: Record<BotAccessConnector, React.ElementType> = {
   discord: MessageSquare,
   teams: MessageSquare,
   telegram: MessageSquare,
-  lark: MessageSquare
+  lark: MessageSquare,
+  plugin: MessageSquare
 }
 
 function reachWords(

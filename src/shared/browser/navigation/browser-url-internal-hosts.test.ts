@@ -27,6 +27,12 @@ describe('internal addresses with paths or query params', () => {
     ['10.5:3000', 'http://10.0.0.5:3000/'],
     ['1.2.3/x', 'https://1.2.0.3/x'],
     ['example.com', 'https://example.com/'],
+    // Why: an ideographic full stop from a CJK keyboard sent this to search instead of GitHub.
+    ['github。com', 'https://github.com/'],
+    ['github。com?q=1', 'https://github.com/?q=1'],
+    // Why: a space inside a query value sent the whole address to the search engine.
+    ['github.com/search?q=react hooks', 'https://github.com/search?q=react%20hooks'],
+    ['你好。thanks', 'https://www.google.com/search?q=%E4%BD%A0%E5%A5%BD%E3%80%82thanks'],
     ['report.pdf?token=x', 'https://report.pdf/?token=x'],
     ['wiki.acme', 'https://wiki.acme/'],
     ['localhost', 'http://localhost/'],
@@ -97,5 +103,21 @@ describe('internal addresses with paths or query params', () => {
   it('only relaxes underscore hosts for typed input and keeps certificate checks strict', () => {
     expect(normalizeBrowserNavigationUrl('my_app.local:3000')).toBe('https://my_app.local:3000/')
     expect(isEligibleLocalCertificateHost('my_app.localhost')).toBe(false)
+  })
+})
+
+describe('a Windows path pasted with the quotes of "Copy as path"', () => {
+  it.each([
+    ['"C:\\Users\\ana\\report.html"', 'file:///C:/Users/ana/report.html'],
+    ['"C:\\Users\\ana\\My Site\\index.html"', 'file:///C:/Users/ana/My%20Site/index.html'],
+    ['"\\\\nas\\docs\\index.html"', 'file://nas/docs/index.html'],
+    ['"hello world"', 'https://www.google.com/search?q=%22hello%20world%22'],
+    ['"/etc/hosts"', 'https://www.google.com/search?q=%22%2Fetc%2Fhosts%22']
+  ])('opens typed %s as %s', (typed, expected) => {
+    expect(normalizeBrowserNavigationUrl(typed, 'google')).toBe(expected)
+  })
+
+  it('does not become a file address for navigation that was not typed', () => {
+    expect(normalizeBrowserNavigationUrl('"C:\\Users\\ana\\report.html"')).not.toMatch(/^file:/)
   })
 })

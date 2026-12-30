@@ -4,6 +4,7 @@ import {
 } from '@/components/editor/autosave/editor-autosave-holds'
 import {
   canAutoSaveOpenFile,
+  getOpenFilesForExternalFileChange,
   notifyEditorExternalFileChange,
   requestEditorFileSave,
   requestEditorSaveQuiesce
@@ -20,7 +21,7 @@ import {
 import { isStageableStatusEntry } from '#shared/source-control/listing/source-control-discard-all-sequence'
 import { getWorkingTreeAbsentPaths } from '../listing/working-tree-absent-paths'
 import { saveEditorsInOtherWindows } from './save-editors-in-other-windows'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 
 export type GitPathMutationEditorScope = {
   worktreeId: string
@@ -130,11 +131,13 @@ export async function saveOwnEditors(
 /**
  * Lands pending autosaves and holds autosave for every path while Git runs, so Git sees what the
  * editor shows and a delayed write cannot recreate a discarded edit; then reloads every held path.
+ * A path in `unchangedPaths` keeps its bytes on disk, so only its clean views and diffs reload.
  */
 export async function runGitPathMutationWithEditorsHeld<T>(
   { worktreeId, worktreePath, repoTarget }: GitPathMutationEditorScope,
   filePaths: readonly string[],
-  mutate: () => Promise<T>
+  mutate: () => Promise<T>,
+  unchangedPaths: (result: T) => readonly string[] = () => []
 ): Promise<T> {
   const runtimeEnvironmentId = repoTarget?.kind === 'environment' ? repoTarget.environmentId : null
   const editorTarget = { worktreeId, worktreePath, runtimeEnvironmentId }
@@ -151,9 +154,15 @@ export async function runGitPathMutationWithEditorsHeld<T>(
       throw failed.reason
     }
     const result = await mutate()
-    // Unchanged paths are safe to notify: the external-change handler keeps dirty buffers.
+    const unchanged = new Set(unchangedPaths(result))
     for (const relativePath of filePaths) {
-      notifyEditorExternalFileChange({ ...editorTarget, relativePath })
+      const target = { ...editorTarget, relativePath }
+      // A notified tab with unsaved edits says that its file changed on disk.
+      const matches = (openFiles: OpenFile[]): OpenFile[] =>
+        getOpenFilesForExternalFileChange(openFiles, target).filter((file) => !file.isDirty)
+      notifyEditorExternalFileChange(
+        unchanged.has(relativePath) ? { ...target, indexedOpenFiles: { matches } } : target
+      )
     }
     return result
   } finally {

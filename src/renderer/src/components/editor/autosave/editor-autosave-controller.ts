@@ -26,13 +26,13 @@ import { hasEditorBytesDraft } from '../save/bytes/editor-bytes-documents'
 import {
   ORCA_EDITOR_PREPARE_HOT_EXIT_EVENT,
   ORCA_EDITOR_SAVE_DIRTY_FILES_EVENT
-} from '../../../../../shared/editor/saving/editor-save-events'
-import { ORCA_RENDERER_SHUTDOWN_CHECKPOINT_ABORTED_EVENT } from '../../../../../shared/app-lifecycle/shutdown/renderer-shutdown-events'
+} from '#shared/editor/saving/editor-save-events'
+import { ORCA_RENDERER_SHUTDOWN_CHECKPOINT_ABORTED_EVENT } from '#shared/app-lifecycle/shutdown/renderer-shutdown-events'
 import {
   ORCA_APP_RESTART_ABORTED_EVENT,
   ORCA_UPDATER_QUIT_AND_INSTALL_ABORTED_EVENT
-} from '../../../../../shared/updater/updater-renderer-events'
-import { errorMessage } from '../../../../../shared/errors/error-message'
+} from '#shared/updater/updater-renderer-events'
+import { errorMessage } from '#shared/errors/error-message'
 
 // Hot-exit prep clears scheduled autosaves; re-arm them when the restart or reload is abandoned.
 const HOT_EXIT_ABORT_EVENTS = [
@@ -57,7 +57,8 @@ export function attachEditorAutosaveController(store: AppStoreApi): () => void {
     if (!(event instanceof CustomEvent)) {
       return
     }
-    const { fileId, tabId, onNotClosed, onSavedOpen }: EditorSaveAndCloseDetail = event.detail
+    const { fileId, tabId, pinConfirmed, onNotClosed, onSavedOpen }: EditorSaveAndCloseDetail =
+      event.detail
     const file = store.getState().openFiles.find((openFile) => openFile.id === fileId)
     if (!file) {
       return
@@ -87,7 +88,7 @@ export function attachEditorAutosaveController(store: AppStoreApi): () => void {
       return
     }
     if (tabId) {
-      store.getState().closeUnifiedTab(tabId)
+      store.getState().closeUnifiedTab(tabId, { pinConfirmed })
     } else {
       store.getState().closeFile(fileId)
     }
