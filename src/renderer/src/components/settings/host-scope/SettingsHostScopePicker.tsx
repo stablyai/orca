@@ -105,8 +105,8 @@ export function SettingsHostScopePicker({
   }
   const updatePin = (next: string | null): void => {
     try {
-      savePinnedSettingsHost(next)
-      pin?.onChange(next)
+      const saved = savePinnedSettingsHost(next, pinned)
+      pin?.onChange(saved)
     } catch {
       toast.error(
         t(

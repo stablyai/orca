@@ -22,10 +22,16 @@ export function readPinnedSettingsHost(): string | null {
   }
 }
 
-export function savePinnedSettingsHost(value: string | null): void {
-  if (value === null) {
+export function savePinnedSettingsHost(next: string | null, shown: string | null): string | null {
+  if (next === null) {
+    // Another window may have pinned a different host since this Settings visit began.
+    const current = localStorage.getItem(PIN_KEY)
+    if (current !== shown) {
+      return settingsHostFromValue(current) ? current : null
+    }
     localStorage.removeItem(PIN_KEY)
   } else {
-    localStorage.setItem(PIN_KEY, value)
+    localStorage.setItem(PIN_KEY, next)
   }
+  return next
 }
