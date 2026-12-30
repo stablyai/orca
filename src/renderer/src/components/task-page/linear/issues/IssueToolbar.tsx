@@ -54,7 +54,7 @@ export function TaskPageLinearIssueToolbar({
   const { selectedLinearProject, setLinearProjectTab } = groups.linearProject
   const { setSelectedLinearCustomView, setLinearProjectParentView } = groups.linearCustomViews
   const { activeLinearIssueContextLabel } = groups.activeLinearList
-  const { pagedLinearIssues } = groups.linearListPage
+  const { filteredLinearIssues } = groups.linearListPage
   const { effectiveLinearDisplayProperties } = groups.linearPresentation
   const { toggleLinearDisplayProperty } = groups.linearBoard
   const { setTaskResumeState } = appStoreActions
@@ -198,7 +198,7 @@ export function TaskPageLinearIssueToolbar({
         </DropdownMenu>
         <div className="text-[11px] text-muted-foreground">
           {t('auto.components.TaskPage.shownCount', '{{count}} shown', {
-            count: pagedLinearIssues.length,
+            count: filteredLinearIssues.length,
             defaultValue_one: '{{count}} shown'
           })}
         </div>

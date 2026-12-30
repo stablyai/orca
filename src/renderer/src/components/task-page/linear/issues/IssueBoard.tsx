@@ -3,17 +3,9 @@ import { cn } from '@/lib/class-names'
 import { LIST_TABLE_SPAN_TRACKS_CLASS } from '@/lib/list-interaction/list-table-layout'
 import { RailPageScroll } from '@/components/rail-page/RailPage'
 import { useTranslate } from '@/i18n/use-translate'
-import {
-  resolveLinearIssueEmptyKind,
-  shouldOfferLinearIssueFetchMore
-} from './task-page-linear-issue-empty-state'
-import { Button } from '@/components/ui/button'
+import { resolveLinearIssueEmptyKind } from './task-page-linear-issue-empty-state'
 import { isIntegrationCredentialDecryptionError } from '../../../../../../shared/secure-storage/integration-credential-errors'
-import {
-  clampLinearIssueListLimit,
-  LINEAR_ISSUE_LIST_MAX
-} from '../../../../../../shared/linear/issue-read-limits'
-import { GITHUB_TASK_HEADER_SURFACE_CLASS, LINEAR_ITEM_LIMIT } from '../../task-page-source-context'
+import { GITHUB_TASK_HEADER_SURFACE_CLASS } from '../../task-page-source-context'
 import {
   TaskPageLinearIssueBoardColumns,
   type TaskPageLinearIssueBoardColumnsGroups
@@ -37,7 +29,7 @@ export function TaskPageLinearIssueBoard({
   groups: TaskPageLinearIssueBoardGroups
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const { setLinearIssueLimit, linearIssuesHasMore, linearError } = groups.linearIssueList
+  const { linearError } = groups.linearIssueList
   const { linearAttributeFilter } = groups.linearFilterState
   const { linearMode, linearViewMode, linearGroupBy } = groups.linearView
   const {
@@ -215,28 +207,6 @@ export function TaskPageLinearIssueBoard({
                   'Try selecting more teams or refreshing; team filters apply to the current fetched issue set.'
                 )}
           </p>
-          {linearMode !== 'in-orca' &&
-          shouldOfferLinearIssueFetchMore({
-            emptyKind: 'client-team',
-            serverHasMore: linearIssuesHasMore
-          }) ? (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="mt-3 h-7 text-xs"
-              onClick={() => {
-                setLinearIssueLimit((limit) =>
-                  Math.min(
-                    clampLinearIssueListLimit(limit + LINEAR_ITEM_LIMIT),
-                    LINEAR_ISSUE_LIST_MAX
-                  )
-                )
-              }}
-            >
-              {t('auto.components.TaskPage.linearFetchMore', 'Fetch more')}
-            </Button>
-          ) : null}
         </div>
       ) : null}
 

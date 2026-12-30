@@ -21,10 +21,6 @@ export function useTaskPageLinearTeamList(
   listsIssues: boolean
 ) {
   const [linearIssueLimit, setLinearIssueLimit] = useState(LINEAR_ITEM_LIMIT)
-  const [linearIssuePage, setLinearIssuePage] = useState(0)
-  const [linearIssueLoadingTargetPage, setLinearIssueLoadingTargetPage] = useState<number | null>(
-    null
-  )
   // Memoize normalized selection because its render-time reconcile would otherwise rerun on every render.
   const rawLinearTeamSelection = groups.taskPage.settings?.defaultLinearTeamSelection
   const defaultLinearTeamSelection = useMemo(
@@ -78,13 +74,16 @@ export function useTaskPageLinearTeamList(
     const teamIds = new Set(linearTeamKey?.split(','))
     return allTeamsIssues.filter((issue) => teamIds.has(issue.team.id))
   }, [allTeamsIssues, linearTeamKey])
-  const [pagedLinearTeamKey, setPagedLinearTeamKey] = useState(linearTeamKey)
-  // Reset in render: an effect would first read the new teams at the old limit.
-  if (pagedLinearTeamKey !== linearTeamKey) {
-    setPagedLinearTeamKey(linearTeamKey)
+  const limitedListKey = JSON.stringify([
+    groups.accountScope.selectedLinearWorkspaceId,
+    listsIssues,
+    linearTeamKey
+  ])
+  const [limitedLinearListKey, setLimitedLinearListKey] = useState(limitedListKey)
+  // Reset in render: an effect would first read the new list, or a search, at the old limit.
+  if (limitedLinearListKey !== limitedListKey) {
+    setLimitedLinearListKey(limitedListKey)
     setLinearIssueLimit(LINEAR_ITEM_LIMIT)
-    setLinearIssuePage(0)
-    setLinearIssueLoadingTargetPage(null)
   }
   const linearListLoadedWhole =
     tickedTeamKey !== undefined && typeof allTeamsListExtent === 'number'
@@ -102,15 +101,10 @@ export function useTaskPageLinearTeamList(
     linearTeamSeedIssues,
     linearTeamPaging: {
       linearTeamKey,
-      linearListLoadedWhole,
       // A search has no second page, so it names the ticked teams from the start.
       linearSearchTeamKey,
       linearIssueLimit,
-      setLinearIssueLimit,
-      linearIssuePage,
-      setLinearIssuePage,
-      linearIssueLoadingTargetPage,
-      setLinearIssueLoadingTargetPage
+      setLinearIssueLimit
     }
   }
 }

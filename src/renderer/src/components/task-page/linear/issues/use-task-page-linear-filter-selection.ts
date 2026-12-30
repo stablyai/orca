@@ -24,13 +24,7 @@ export function useTaskPageLinearFilterSelection(
     | 'activeLinearList'
   >
 ) {
-  const {
-    setLinearIssueLimit,
-    setLinearIssuePage,
-    setLinearIssueLoadingTargetPage,
-    linearSearchInput,
-    appliedLinearSearch
-  } = groups.linearIssueList
+  const { setLinearIssueLimit, linearSearchInput, appliedLinearSearch } = groups.linearIssueList
   const {
     setLinearIssueFiltersByWorkspaceId,
     linearAttributeFilterWorkspaceId,
@@ -57,16 +51,8 @@ export function useTaskPageLinearFilterSelection(
         )
       }
       setLinearIssueLimit(LINEAR_ITEM_LIMIT)
-      setLinearIssuePage(0)
-      setLinearIssueLoadingTargetPage(null)
     },
-    [
-      linearAttributeFilterWorkspaceId,
-      setLinearIssuePage,
-      setLinearIssueFiltersByWorkspaceId,
-      setLinearIssueLoadingTargetPage,
-      setLinearIssueLimit
-    ]
+    [linearAttributeFilterWorkspaceId, setLinearIssueFiltersByWorkspaceId, setLinearIssueLimit]
   )
   useEffect(() => {
     const nextTeamId = availableTeams.length > 0 ? (linearAttributePrimaryTeam?.id ?? null) : null

@@ -26,9 +26,6 @@ export function useTaskPageLinearContextState(
   const [linearProjectParentView, setLinearProjectParentView] =
     useState<LinearCustomViewSummary | null>(null)
   const [linearCustomViewIssueLimit, setLinearCustomViewIssueLimit] = useState(LINEAR_ITEM_LIMIT)
-  const [linearCustomViewIssuePage, setLinearCustomViewIssuePage] = useState(0)
-  const [linearCustomViewIssueLoadingTargetPage, setLinearCustomViewIssueLoadingTargetPage] =
-    useState<number | null>(null)
   const [linearCustomViewProjectsResult, setLinearCustomViewProjectsResult] = useState<
     LinearCollectionResult<LinearProjectSummary>
   >({
@@ -95,10 +92,6 @@ export function useTaskPageLinearContextState(
       setLinearCustomViewIssuesResult,
       linearCustomViewIssueLimit,
       setLinearCustomViewIssueLimit,
-      linearCustomViewIssuePage,
-      setLinearCustomViewIssuePage,
-      linearCustomViewIssueLoadingTargetPage,
-      setLinearCustomViewIssueLoadingTargetPage,
       linearCustomViewProjectsResult,
       setLinearCustomViewProjectsResult,
       linearCustomViewContentsLoading,

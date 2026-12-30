@@ -1,5 +1,4 @@
 import type { LinearCollectionResult } from '../../../../../../shared/linear/workspace-types'
-import { LINEAR_ISSUE_LIST_MAX } from '../../../../../../shared/linear/issue-read-limits'
 import type { LinearIssue } from '../../../../../../shared/linear/issue-types'
 import type { LinearIssueView } from '@/store/slices/linear/linear-issue-read-lifecycle'
 
@@ -46,11 +45,11 @@ export function updateRetainedTaskPageLinearIssues(
   return changed ? next : (currentIssues as LinearIssue[])
 }
 
+// Why: still true at the list cap, so a cut list can say that Linear holds more.
 export function taskPageLinearIssuesHaveMore(
-  result: LinearIssue[] | LinearCollectionResult<LinearIssue> | null,
-  limit: number
+  result: LinearIssue[] | LinearCollectionResult<LinearIssue> | null
 ): boolean {
-  return !Array.isArray(result) && Boolean(result?.hasMore) && limit < LINEAR_ISSUE_LIST_MAX
+  return !Array.isArray(result) && Boolean(result?.hasMore)
 }
 
 // Why: shorter fallback results keep the current page, while enough returned rows can carry edits.
@@ -71,17 +70,4 @@ export function shouldRetainTaskPageLinearIssues(
   const rows = Array.isArray(result) ? result : result.items
   const readSucceeded = view.kind === 'data' && (Array.isArray(result) || !result.errors?.length)
   return !readSucceeded && rows.length < retainedCount
-}
-
-/** Returns the page a pending page jump settles on, or null while the list can still grow toward it. */
-export function settleTaskPageLinearIssueTargetPage(target: {
-  page: number
-  loadedPages: number
-  canRequestMore: boolean
-  hasError: boolean
-}): number | null {
-  const maxLoadedPage = Math.max(0, target.loadedPages - 1)
-  return target.page <= maxLoadedPage || target.hasError || !target.canRequestMore
-    ? Math.min(target.page, maxLoadedPage)
-    : null
 }

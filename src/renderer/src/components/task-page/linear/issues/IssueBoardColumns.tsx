@@ -29,6 +29,7 @@ export type TaskPageLinearIssueBoardColumnsGroups = Pick<
   | 'linearPresentation'
   | 'linearBoard'
   | 'composerActions'
+  | 'activeLinearList'
 >
 
 export function TaskPageLinearIssueBoardColumns({
@@ -58,6 +59,7 @@ export function TaskPageLinearIssueBoardColumns({
     handleLinearBoardDrop
   } = groups.linearBoard
   const { handleOpenOrUseLinearItem } = groups.composerActions
+  const { activeLinearIssueHasMore } = groups.activeLinearList
   return (
     <div className="grid min-w-0 gap-3 p-3 md:grid-cols-2 xl:grid-cols-3">
       {linearBoardSections.map((section) => (
@@ -72,7 +74,10 @@ export function TaskPageLinearIssueBoardColumns({
         >
           <div className="flex h-9 items-center justify-between border-b border-border/50 px-3">
             <span className="truncate text-xs font-medium text-foreground">{section.label}</span>
-            <span className="text-[11px] text-muted-foreground">{section.issues.length}</span>
+            <span className="text-[11px] text-muted-foreground">
+              {section.issues.length}
+              {activeLinearIssueHasMore ? '+' : null}
+            </span>
           </div>
           <div className="space-y-2 p-2">
             {section.issues.map((issue) => {
