@@ -1,7 +1,8 @@
-import type { AgentSessionHistoryResult } from '../../../../../shared/agent-session/agent-session-wire'
-import type { AgentJournalCursor } from '../../../../../shared/agent-session/journal/agent-session-journal-identity'
-import type { AgentJournalSnapshot } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentSessionHistoryResult } from '#shared/agent-session/agent-session-wire'
+import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentJournalSnapshot } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { JournalReadSince } from '../../../agent-session-journal/journal-store-contracts'
+import type { JournalOutcomeReadRow } from '../../../agent-session-journal/replay/journal-read-row'
 import { projectJournalBatch } from './agent-session-journal-batch'
 import { buildAgentSessionHistoryPage } from './agent-session-history-page-result'
 import {
@@ -12,18 +13,18 @@ import {
   submissionBytesByItemId
 } from './agent-session-history-page-bounds'
 
+export type JournalChangesSince =
+  | Exclude<JournalReadSince, { ok: true }>
+  | { ok: true; rows: JournalOutcomeReadRow[]; through: number; cursor: AgentJournalCursor }
+
 export type JournalForwardHistorySource = {
-  readSince: (cursor: AgentJournalCursor, limit?: number) => JournalReadSince
-  canonicalItemId: (itemId: string) => string
-  hasSubmission: (id: string) => boolean
-  queueSourceIds?: (messageId: string) => readonly string[]
-  stopNoteIds?: (turnItemIds: ReadonlySet<string>) => readonly string[]
+  readSince: (cursor: AgentJournalCursor, limit?: number) => JournalChangesSince
   reset: (
     reset: Extract<AgentSessionHistoryResult, { ok: false }>['reset']
   ) => AgentSessionHistoryResult
 }
 
-/** SQL and in-memory readers use the same replay, shrink and cursor rules. */
+/** One page of the changes after a cursor, shrunk to whole events that fit the budget. */
 export function readAgentSessionForwardHistory(
   source: JournalForwardHistorySource,
   snapshot: AgentJournalSnapshot,
@@ -43,49 +44,22 @@ export function readAgentSessionForwardHistory(
   if (!since.ok) {
     return source.reset(since.reset)
   }
-  let submissionBytes = submissionBytesByItemId(snapshot.submissions)
+  const project = (window: typeof since.rows) => {
+    const batch = projectJournalBatch(window, readSnapshot)
+    const submissionBytes = submissionBytesByItemId(batch.submissions)
+    const items = batch.items.map(reader.form)
+    const contentBytes = historyContentBytes(items, batch.removedItemIds, submissionBytes)
+    return { ...batch, items, submissionBytes, contentBytes }
+  }
   // Shrink the row window; clipping items after advancing the cursor would permanently lose revisions.
   let rows = since.rows.slice(0, limit)
-  const project = (window: typeof rows) => {
-    const result = projectJournalBatch({
-      rows: window,
-      snapshot,
-      afterSequence: cursor.sequence,
-      canonicalItemId: source.canonicalItemId,
-      hasSubmission: source.hasSubmission,
-      queueSourceIds: source.queueSourceIds,
-      stopNoteIds: source.stopNoteIds,
-      readSnapshot
-    })
-    if (!result.ok) {
-      return result
-    }
-    submissionBytes = submissionBytesByItemId(result.batch.submissions)
-    return { ...result, batch: { ...result.batch, items: result.batch.items.map(reader.form) } }
-  }
   let projected = project(rows)
-  if (!projected.ok) {
-    return source.reset(projected.reset)
-  }
-  let contentBytes = historyContentBytes(
-    projected.batch.items,
-    projected.batch.removedItemIds,
-    submissionBytes
-  )
-  while (rows.length > 1 && contentBytes > reader.budgetBytes) {
+  while (rows.length > 1 && projected.contentBytes > reader.budgetBytes) {
     rows = rows.slice(0, Math.ceil(rows.length / 2))
-    const shrunk = project(rows)
-    if (!shrunk.ok) {
-      return source.reset(shrunk.reset)
-    }
-    projected = shrunk
-    contentBytes = historyContentBytes(
-      projected.batch.items,
-      projected.batch.removedItemIds,
-      submissionBytes
-    )
+    projected = project(rows)
   }
-  let items = projected.batch.items
+  const { submissions, removedItemIds, submissionBytes } = projected
+  let { items, contentBytes } = projected
   if (contentBytes > reader.budgetBytes) {
     items = items.map((formed) => {
       const bytes = formed.bytes + (submissionBytes.get(formed.item.itemId) ?? 0)
@@ -93,7 +67,7 @@ export function readAgentSessionForwardHistory(
         ? measureHistoryItem(oversizedHistoryItem(formed.item))
         : formed
     })
-    contentBytes = historyContentBytes(items, projected.batch.removedItemIds, submissionBytes)
+    contentBytes = historyContentBytes(items, removedItemIds, submissionBytes)
   }
   if (contentBytes > reader.budgetBytes) {
     // A single row's semantic payload — in practice a pre-bounding oversized
@@ -111,10 +85,10 @@ export function readAgentSessionForwardHistory(
     ok: true,
     page: buildAgentSessionHistoryPage({
       snapshot,
-      submissions: projected.batch.submissions,
+      submissions,
       direction: 'after',
       items: items.map(({ item }) => item),
-      removedItemIds: projected.batch.removedItemIds,
+      removedItemIds,
       hasOlder: cursor.sequence > 0,
       hasNewer,
       fallbackCursor: cursor,

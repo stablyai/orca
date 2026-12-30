@@ -1,36 +1,36 @@
 import { preserveFolderUpgradeWorktreePath } from '../../../workspaces/catalog/folder-upgrade-worktree-path'
-import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
 import { parseWorktreeId } from '../../../workspaces/paths/worktree-logic'
 import { mergeWorktree } from '../../../workspaces/catalog/worktree-metadata-merge'
 import {
   composeWorktreeId,
   getRepoIdFromWorktreeId,
   getWorktreePathBasenameFromId
-} from '../../../../shared/worktree/id'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import type { GitWorktreeInfo, DetectedWorktree, Worktree } from '../../../../shared/worktree/types'
+} from '#shared/worktree/id'
+import type { Repo } from '#shared/repository/repo-types'
+import type { GitWorktreeInfo, DetectedWorktree, Worktree } from '#shared/worktree/types'
 import type { Store } from '../../../persistence/loading-store/store'
-import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import { adoptUnicodeVariantWorktreeMeta } from '../../../workspaces/catalog/unicode-variant-worktree-meta'
 import {
   peekWorktreeMetaForRepo,
   readAllWorktreeMetaForRepo,
   readWorktreeMetaForRepo
 } from '../../../persistence/host-qualified-worktree-meta'
-import { hostWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
+import { hostWorktreeTarget } from '#shared/worktree/host-qualified-identity'
 import { getRepoOwnedWorktreeMeta } from '../../../workspaces/catalog/worktree-metadata-ownership'
 import {
   buildKnownOrcaWorkspaceLayouts,
   toDetectedWorktree
-} from '../../../../shared/worktree/visibility/ownership'
-import { isLegacyRepoForExternalWorktreeVisibility } from '../../../../shared/worktree/visibility/external-worktree-visibility'
+} from '#shared/worktree/visibility/ownership'
+import { isLegacyRepoForExternalWorktreeVisibility } from '#shared/worktree/visibility/external-worktree-visibility'
 import { areWorktreePathsEqual } from '../../../git/worktrees/catalog/worktree-path-comparison'
 import { collapsePathEqualWorktreeRows } from '../../../workspaces/catalog/path-equal-worktree-rows'
 import {
   createWorktreeVisibilitySourceMatcher,
   resolveCustomWorktreeVisibilitySources
-} from '../../../../shared/worktree/visibility/visibility-sources'
-import { resolveConfiguredWorktreeBasePaths } from '../../../../shared/worktree/paths/configured-worktree-base-path'
+} from '#shared/worktree/visibility/visibility-sources'
+import { resolveConfiguredWorktreeBasePaths } from '#shared/worktree/paths/configured-worktree-base-path'
 import { projectWorktreeLineageWithHostPeers } from '../../../workspaces/catalog/worktree-lineage-host-peers'
 import { countRepoOwners } from '../../../workspaces/catalog/worktree-host-ownership'
 import { loggedMalformedWorktreeMetaKeys, warnOnce } from './worktree-listing-diagnostics'

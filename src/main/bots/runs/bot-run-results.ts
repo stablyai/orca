@@ -335,7 +335,13 @@ export function runtimeBotRunResults(runtime: OrcaRuntimeService): BotRunResults
               runtime,
               runtime.parts.bots.records.list().find(({ id }) => id === bot.id) ?? bot,
               place,
-              post
+              post,
+              async () => {
+                const cloud = runtime.parts.bots.getConnectorCloud()
+                return orcaCloudNeedsSignIn(cloud?.status())
+                  ? undefined
+                  : ((await cloud?.withConnection(async () => cloud.cloudFeatures())) ?? null)
+              }
             ),
           // The host delivers the run's own result: no request to verify.
           turnForOf: (sessionId) => botTurnFor(runtime, sessionId, 'host'),

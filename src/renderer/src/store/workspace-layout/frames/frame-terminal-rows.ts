@@ -3,8 +3,8 @@
 import {
   sameJson,
   sameJsonExcluding
-} from '../../../../../shared/workspace-layout/persistence/workspace-layout-load-report'
-import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
+} from '#shared/workspace-layout/persistence/workspace-layout-load-report'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
 import {
   linkOf,
   markFullResync,

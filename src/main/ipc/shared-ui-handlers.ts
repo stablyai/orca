@@ -8,7 +8,12 @@ import { activityMarkRegistryFor } from '../runtime/client/activity-marks/activi
 import { updateStoreUIWithHookTrust } from '../runtime/client/mutate-trusted-orca-hooks'
 import type { IpcHandleRegistrar } from './lazy-ipc-handle-group'
 
-const hostFields = ['botSidebarFolders', 'threadNotificationSnoozes'] as const
+const hostFields = [
+  'botSidebarFolders',
+  'threadNotificationSnoozes',
+  'threadRecords',
+  'mobileAnnouncementsSeen'
+] as const
 
 /** Host-only writes should not make every renderer rebuild its repo state. */
 export function onlyHostUIChanged(previous: PersistedUIState, next: PersistedUIState): boolean {

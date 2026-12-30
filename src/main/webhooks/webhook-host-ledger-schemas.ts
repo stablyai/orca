@@ -3,8 +3,8 @@ import {
   WEBHOOK_CALL_ID_PATTERN,
   WEBHOOK_CALL_STATES,
   WEBHOOK_HOOK_ID_PATTERN
-} from '../../shared/connector-webhook-contract'
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+} from '#shared/connector-webhook-contract'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 
 const HookId = lazyZodSchema(() => z.string().regex(WEBHOOK_HOOK_ID_PATTERN))
 const Epoch = lazyZodSchema(() => z.number().int().nonnegative())

@@ -8,8 +8,8 @@ import { respondToStructuredAgentSessionPrompt } from '../../native-chat/prompts
 import {
   pendingStructuredSessionPrompts,
   type StructuredPromptItem
-} from '../../../../../shared/agent-session/view/structured-agent-session-message-projection'
-import type { AgentSessionPromptResponse } from '../../../../../shared/agent-session/requests/prompts/agent-session-question-answer'
+} from '#shared/agent-session/view/structured-agent-session-message-projection'
+import type { AgentSessionPromptResponse } from '#shared/agent-session/requests/prompts/agent-session-question-answer'
 
 export type BotSessionPrompt = {
   prompt: StructuredPromptItem | null

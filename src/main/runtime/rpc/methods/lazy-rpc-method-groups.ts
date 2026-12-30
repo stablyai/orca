@@ -13,6 +13,7 @@ import {
 import { LAZY_REPOSITORY_RPC_METHOD_GROUPS } from './lazy-repository-rpc-method-groups'
 
 const SERVICE_GROUPS = [
+  group(['chatMove.'], async () => (await import('./chat-move')).CHAT_MOVE_METHODS),
   group(['ssh.'], async () => (await import('./ssh/ssh')).SSH_METHODS),
   group([], async () => (await import('./plugins/plugin-list-rpc')).PLUGIN_LIST_METHODS, {
     exactNames: ['plugins.list']
@@ -207,6 +208,11 @@ const SESSION_GROUPS = [
   group(
     ['agentActivity.'],
     async () => (await import('./workspaces/agent-activity-methods')).AGENT_ACTIVITY_METHODS
+  ),
+  group(['threads.'], async () => (await import('./threads/threads')).THREAD_METHODS),
+  group(
+    ['mobileAnnouncements.'],
+    async () => (await import('./client-state/mobile-announcements')).MOBILE_ANNOUNCEMENT_METHODS
   ),
   group(
     ['window.'],

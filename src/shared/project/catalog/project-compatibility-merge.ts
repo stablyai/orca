@@ -161,7 +161,7 @@ function getHostRepo(
   return null
 }
 
-function getLocalHostRepo(
+export function getLocalHostRepo(
   project: Project,
   reposById: ReadonlyMap<string, readonly Repo[]>
 ): Repo | null {
@@ -184,22 +184,6 @@ export function projectWithLocalHostRepoDisplayName(
   return displayName === null || displayName === project.displayName
     ? project
     : { ...project, displayName }
-}
-
-// Why: a host's setup response carries only that host's name and repos; keep the local checkout's name and other hosts' ownership.
-export function upsertProjectKeepingLocalName(
-  projects: readonly Project[],
-  project: Project,
-  repos: readonly Repo[]
-): Project[] {
-  const existing = projects.find((entry) => entry.id === project.id)
-  const next = projectWithLocalHostRepoDisplayName(
-    existing ? mergeProjectCompatibilityProject(existing, project) : project,
-    getReposById(repos)
-  )
-  return existing
-    ? projects.map((entry) => (entry.id === project.id ? next : entry))
-    : [...projects, next]
 }
 
 export function mergePreviousProjectMetadata(

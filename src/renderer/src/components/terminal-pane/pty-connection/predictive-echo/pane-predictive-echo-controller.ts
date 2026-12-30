@@ -4,8 +4,8 @@ import type {
   PredictiveEchoOverlayState,
   PredictiveEchoStyle,
   TerminalGridSnapshot
-} from '../../../../../../shared/terminal/predictive-echo/contracts'
-import { PredictiveEchoEngine } from '../../../../../../shared/terminal/predictive-echo/engine'
+} from '#shared/terminal/predictive-echo/contracts'
+import { PredictiveEchoEngine } from '#shared/terminal/predictive-echo/engine'
 import {
   XTERM_COMPOSITION_SESSION_START_EVENT,
   hasPendingTerminalImeComposition

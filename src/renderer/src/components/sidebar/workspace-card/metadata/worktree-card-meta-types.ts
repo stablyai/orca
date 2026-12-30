@@ -84,8 +84,6 @@ export type WorktreeCardDetailsHoverProps = WorktreeCardMetaBadgesProps & {
   /** Its own section under the identity; shown in whichever card the row has. */
   autoNameFailure?: AutoNameFailure | null
   detailsAfter?: React.ReactNode
-  openDelay?: number
-  closeDelay?: number
   onRenameWorkspaceTitle?: (displayName: string) => Promise<void> | void
   onWorkspaceTitleEditingChange?: (editing: boolean) => void
   onEditIssue?: (event: React.MouseEvent) => void

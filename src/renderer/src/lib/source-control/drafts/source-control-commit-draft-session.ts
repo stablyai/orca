@@ -14,11 +14,16 @@ import {
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 
 // A commit message is kept in chat's draft store, so a restart keeps it like a chat draft.
 function commitDraftScope(draftKey: string): string {
   return `${COMMIT_MESSAGE_DRAFT_SCOPE_PREFIX}${draftKey}`
+}
+
+/** Key of the commit under way; ends like a host's key, so removing the worktree finds it too. */
+export function sentCommitKey(draftKey: string): string {
+  return `sent::${draftKey}`
 }
 
 export function readCommitDraft(draftKey: string): string {
@@ -42,17 +47,20 @@ export function saveReviewText(draftKey: string, text: string): void {
   writeNativeChatDraftCache(reviewTextScope(draftKey), text)
 }
 
-/** Forgets the commit message and the Create PR text. */
+/** Forgets the commit message, the commit under way and the Create PR text. */
 export function clearCommitDraft(draftKey: string): void {
+  deleteNativeChatComposerDraft(commitDraftScope(sentCommitKey(draftKey)))
   deleteNativeChatComposerDraft(commitDraftScope(draftKey))
   deleteNativeChatComposerDraft(reviewTextScope(draftKey))
 }
 
 /** Tells of saved text that loads late and of changes made in another window. */
 export function subscribeCommitDraft(draftKey: string, listener: () => void): () => void {
-  const stops = [commitDraftScope(draftKey), reviewTextScope(draftKey)].map((scope) =>
-    subscribeToNativeChatComposerDraft(scope, listener)
-  )
+  const stops = [
+    commitDraftScope(draftKey),
+    commitDraftScope(sentCommitKey(draftKey)),
+    reviewTextScope(draftKey)
+  ].map((scope) => subscribeToNativeChatComposerDraft(scope, listener))
   return () => stops.forEach((stop) => stop())
 }
 

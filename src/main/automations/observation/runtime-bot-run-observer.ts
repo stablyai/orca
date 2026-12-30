@@ -37,7 +37,7 @@ export function resolveReattachedBotRunDeliveryTarget(
   sessionId: string,
   linkStore?: ExternalConversationLinkStore
 ): ReattachedBotRunDeliveryTarget {
-  if (run.reportChatId || (run.reportChatId === undefined && automation.bot?.reportChatId)) {
+  if (run.reportChatId) {
     return { runsIn: 'new', resultsTo: 'chat', ownsConversation: true }
   }
   const runsIn = automation.bot?.runsIn ?? 'new'
