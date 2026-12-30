@@ -1,6 +1,8 @@
 import type { BrowserExtensionContextMenuPayload } from '../extensions/browser-extension-context-menu-types'
 
 export const BROWSER_GUEST_COPY_CHANNEL = 'orca:guest-copy'
+/** The embedder asks a frame here; the frame sends whether it is composing, and whether that is an answer. */
+export const BROWSER_GUEST_COMPOSITION_CHANNEL = 'orca:guest-composition'
 
 export type BrowserPermissionDeniedEvent = {
   browserPageId: string
