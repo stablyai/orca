@@ -25,14 +25,19 @@ function isPacedStream(connection: AckWindowConnection, stream: TerminalMultiple
   )
 }
 
+// Only an ACK grows a window, so a frame larger than all of it must go out while nothing is in flight, or never does.
+function fitsAckWindow(inFlightBytes: number, bytes: number, windowBytes: number): boolean {
+  return inFlightBytes === 0 || inFlightBytes + bytes <= windowBytes
+}
+
 export function ackWindowAdmits(
   connection: AckWindowConnection,
   stream: TerminalMultiplexStream,
   bytes: number
 ): boolean {
   if (
-    stream.ackInFlightBytes + bytes > stream.ackWindowBytes ||
-    connection.ackTotalInFlightBytes + bytes > connection.ackTotalWindowBytes
+    !fitsAckWindow(stream.ackInFlightBytes, bytes, stream.ackWindowBytes) ||
+    !fitsAckWindow(connection.ackTotalInFlightBytes, bytes, connection.ackTotalWindowBytes)
   ) {
     return false
   }
@@ -45,7 +50,7 @@ export function ackWindowAdmits(
     : null
   const paced = stream.ackAdmittedPacedWindowBytes
   // An idle stream may always send one chunk, so a paced window under a chunk's size cannot stall.
-  return paced === null || stream.ackInFlightBytes === 0 || stream.ackInFlightBytes + bytes <= paced
+  return paced === null || fitsAckWindow(stream.ackInFlightBytes, bytes, paced)
 }
 
 /** Records the send for the link estimate; a paced sample is one whose queue our own window bounded. */

@@ -34,6 +34,7 @@ import type { TerminalAgentStatusPublisher } from './terminal-derived-agent-fact
 import type { TerminalOutput, TerminalOutputDeps } from './terminal-output-contract'
 import { createTerminalOutputPublishers } from './terminal-output-publishers'
 import { TerminalPublishedOutputRings } from './terminal-published-output-ring'
+import { PtyUnreadOutputs, type UnreadOutputReader } from './pty-unread-output'
 import type { TerminalSideEffects } from './terminal-side-effects'
 
 export class TerminalOutputPart implements TerminalOutput {
@@ -48,6 +49,7 @@ export class TerminalOutputPart implements TerminalOutput {
   readonly commandCodeCompletion: CommandCodeCompletion
 
   private readonly publishedOutputRings = new TerminalPublishedOutputRings()
+  private readonly unreadOutputs = new PtyUnreadOutputs()
   private readonly providerModeTrackersByPtyId = new Map<string, TerminalKittyKeyboardModeTracker>()
   // OSC 9999 status frames can span PTY chunks.
   private readonly agentStatusOscProcessorsByPtyId = new Map<
@@ -205,6 +207,19 @@ export class TerminalOutputPart implements TerminalOutput {
       seq: this.getPtyOutputSequence(ptyId),
       size: () => this.deps.ptyHost.getTerminalSize(ptyId),
       subscribe: (listener) => this.subscribeToTerminalData(ptyId, listener)
+    })
+  }
+
+  /** Keeps this PTY's output from now on until the reader has it. */
+  retainUnreadOutput(
+    ptyId: string,
+    reader: UnreadOutputReader
+  ): ReturnType<PtyUnreadOutputs['retain']> {
+    return this.unreadOutputs.retain(ptyId, reader, {
+      openEscape: this.escapeTails.tailOf(ptyId),
+      seq: this.outputSequences.of(ptyId),
+      numbering: () => this.outputSequences.numberingOf(ptyId),
+      subscribe: (listener) => this.terminalStreamConsumers.subscribe(ptyId, listener)
     })
   }
 

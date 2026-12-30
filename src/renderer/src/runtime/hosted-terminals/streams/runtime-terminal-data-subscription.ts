@@ -92,9 +92,10 @@ export async function subscribeToRuntimeTerminalData(
     beforeSubscribe: assertCurrent,
     client: { id: clientId, type: 'desktop' },
     callbacks: {
-      onData: (data) => {
+      onData: (data, meta) => {
         if (!signal?.aborted) {
-          watcher(data)
+          // These watchers draw nothing, so they read what the program really sent.
+          watcher(meta?.coveredOutput ?? data)
         }
       },
       onSnapshot: (data, meta) => {

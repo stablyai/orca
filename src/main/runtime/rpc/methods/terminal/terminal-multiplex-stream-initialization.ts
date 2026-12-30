@@ -9,6 +9,7 @@ import { TERMINAL_MULTIPLEX_ACK_STREAM_INITIAL_WINDOW_BYTES } from '../../../../
 import { createTerminalOutputBatcher } from './terminal-output-batcher'
 import { appendPendingMultiplexOutput } from './terminal-stream-replay'
 import { updateViewportForClient } from './terminal-viewport-update'
+import { settleOutput } from './terminal-multiplex-recovery-image'
 import { notePausedOutputDropped } from './terminal-multiplex-paused-output-drop'
 import {
   isMultiplexStreamAttached,
@@ -48,6 +49,7 @@ export async function initializeMultiplexStream(
     supportsEndpointLossNotice:
       request.capabilities?.writeUnavailable === 1 && request.capabilities.endpointLossNotice === 1,
     inputSessionId: request.capabilities?.inputAck === 1 ? (request.inputSessionId ?? null) : null,
+    readsCoveredOutput: request.capabilities?.coveredOutput === 1,
     supportsQueryReplyInputFlag: request.capabilities?.inputQueryReplyFlag === 1,
     unsequencedInputTail: Promise.resolve(),
     outputPaused: false,
@@ -71,6 +73,10 @@ export async function initializeMultiplexStream(
     yieldedQueries: [],
     yieldedQueryScan: EMPTY_TERMINAL_REPLY_QUERY_SCAN_STATE,
     ackRecoveryHistoryOwed: false,
+    recoveryImage: null,
+    unreadOutput: null,
+    droppedThroughSeq: 0,
+    recoveryRepeats: 0,
     pendingOutput: [],
     pendingOutputBytes: 0,
     pendingOutputOverflowed: false,
@@ -107,11 +113,16 @@ export async function initializeMultiplexStream(
   onInstalled(stream)
 
   const { output } = runtime.parts
+  if (stream.readsCoveredOutput) {
+    const reader = { settledSeq: output.outputSequences.of(ptyId) }
+    stream.unreadOutput = { reader, ...output.retainUnreadOutput(ptyId, reader) }
+  }
   const unsubscribeStreamData = output.subscribeToTerminalData(ptyId, (data, meta) => {
     if (!isMultiplexStreamAttached(state, stream)) {
       return
     }
     if (stream.outputPaused) {
+      settleOutput(stream, meta?.seq)
       notePausedOutputDropped(state, stream)
       return
     }
@@ -146,6 +157,7 @@ export async function initializeMultiplexStream(
     releaseViewSubscriber()
     unsubscribeStreamData()
     unsubscribeEndpointLoss()
+    stream.unreadOutput?.release()
   }
 
   if (isMobile && request.client?.id) {

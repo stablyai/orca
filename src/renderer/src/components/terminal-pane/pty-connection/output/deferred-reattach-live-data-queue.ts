@@ -25,7 +25,27 @@ export type DeferredReattachLiveDataChunk = {
 }
 
 function heldChars({ data, meta }: DeferredReattachLiveDataChunk): number {
-  return (meta?.unstrippedData ?? data).length + (meta?.escapeBefore?.length ?? 0)
+  return (
+    (meta?.unstrippedData ?? data).length +
+    (meta?.escapeBefore?.length ?? 0) +
+    (meta?.coveredOutput?.length ?? 0)
+  )
+}
+
+/** Only detectors read the covered text, so a cut there loses no output. */
+function withBoundedText(chunk: DeferredReattachLiveDataChunk): DeferredReattachLiveDataChunk {
+  const coveredOutput = chunk.meta?.coveredOutput
+  return coveredOutput !== undefined && coveredOutput.length > MAX_DEFERRED_REATTACH_LIVE_CHARS
+    ? {
+        ...chunk,
+        meta: {
+          ...chunk.meta,
+          coveredOutput: flattenRetainedSlice(
+            coveredOutput.slice(-MAX_DEFERRED_REATTACH_LIVE_CHARS)
+          )
+        }
+      }
+    : chunk
 }
 
 export class DeferredReattachLiveDataQueue {
@@ -46,6 +66,7 @@ export class DeferredReattachLiveDataQueue {
     }
     this.streamGeneration = chunk.streamGeneration
 
+    chunk = withBoundedText(chunk)
     const oversized = chunk.data.length > MAX_DEFERRED_REATTACH_LIVE_CHARS
     const queuedChunk = oversized
       ? {

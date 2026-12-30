@@ -17,6 +17,7 @@ import {
   type TerminalMultiplexConnection
 } from './terminal-multiplex-connection'
 import type { TerminalMultiplexStream } from './terminal-stream-types'
+import { continueBehindImage } from './terminal-multiplex-recovery-image'
 import {
   discardPendingMultiplexOutput,
   replaySnapshotCoveredQueries
@@ -44,6 +45,7 @@ export async function publishMultiplexInitialSnapshot(
   const firstRows = isMovedPaneHistorySessionId(ptyId)
     ? MOVED_PANE_SUBSCRIBE_SCROLLBACK_ROWS
     : MOBILE_SUBSCRIBE_SCROLLBACK_ROWS
+  const numbering = runtime.parts.output.outputSequences.numberingOf(ptyId)
   let read = await runtime.parts.queries.readTerminal(request.terminal)
   let serialized = await serializeBudgetedMobileSnapshot(
     runtime.parts.screens,
@@ -149,13 +151,24 @@ export async function publishMultiplexInitialSnapshot(
   stream.lastResizeCols = serialized?.cols ?? size?.cols
   stream.buffering = false
   const pendingOutput = stream.pendingOutput.splice(0)
-  replaySnapshotCoveredQueries(
-    state,
-    stream,
-    pendingOutput,
-    snapshotOutputSeq,
-    serialized?.pendingEscapeTailAnsi
-  )
+  if (stream.readsCoveredOutput && typeof snapshotOutputSeq === 'number') {
+    // The daemon's screen can be ahead of the output that has reached this process.
+    continueBehindImage(state, stream, {
+      isFirst: true,
+      seq: snapshotOutputSeq,
+      pendingEscapeTailAnsi: serialized?.pendingEscapeTailAnsi,
+      numbering
+    })
+    state.flushAckPendingOutput(stream)
+  } else {
+    replaySnapshotCoveredQueries(
+      state,
+      stream,
+      pendingOutput,
+      snapshotOutputSeq,
+      serialized?.pendingEscapeTailAnsi
+    )
+  }
   if (!initialOutputOverflowed) {
     for (const chunk of pendingOutput) {
       const uncovered = getOutputAfterSnapshotSeq(chunk, snapshotOutputSeq)

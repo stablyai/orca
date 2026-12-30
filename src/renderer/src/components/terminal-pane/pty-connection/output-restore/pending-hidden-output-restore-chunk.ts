@@ -8,6 +8,8 @@ export type PendingHiddenOutputRestoreChunk = {
   /** See PtyDataMeta. */
   coveredThroughSeq?: number
   /** See PtyDataMeta. */
+  standInAfterImages?: number
+  /** See PtyDataMeta. */
   unstrippedData?: string
   /** See PtyDataMeta. */
   escapeBefore?: string

@@ -19,7 +19,10 @@ import type {
   TerminalSubscribeBinaryState,
   TerminalSubscriptionArgs
 } from './terminal-subscribe-types'
-import { publishTerminalSubscribeBinarySnapshot } from './terminal-subscribe-binary-snapshot'
+import {
+  publishTerminalSubscribeBinarySnapshot,
+  pushLiveOutput
+} from './terminal-subscribe-binary-snapshot'
 import { sendTerminalCreditRecoverySnapshot } from './terminal-subscribe-recovery-snapshot'
 import { activateTerminalSubscribeBinaryLive } from './terminal-subscribe-binary-live'
 import { registerTerminalSubscribeBinaryControlFrames } from './terminal-subscribe-binary-control-frames'
@@ -82,6 +85,9 @@ export async function runTerminalBinarySubscription(args: TerminalSubscriptionAr
       sendOutputFrames(data, meta)
     }
   })
+  const { output } = runtime.parts
+  const receivedSeq = (): number => output.outputSequences.of(ptyId)
+  const reader = { settledSeq: receivedSeq() }
   const state: TerminalSubscribeBinaryState = {
     streamId,
     remoteDesktopSubscriptionKey,
@@ -93,6 +99,8 @@ export async function runTerminalBinarySubscription(args: TerminalSubscriptionAr
     pendingOutput: [],
     pendingOutputBytes: 0,
     pendingOutputOverflowed: false,
+    unreadOutput: { reader, ...output.retainUnreadOutput(ptyId, reader) },
+    receivedSeq,
     pendingQuerySequences: [],
     pendingQueryOverflowed: false,
     lateRendererReadyPromise: null,
@@ -112,6 +120,7 @@ export async function runTerminalBinarySubscription(args: TerminalSubscriptionAr
     state.outputBatcher.dispose()
     streamToken?.release()
     state.closed = true
+    state.unreadOutput.release()
     unsubscribeData()
     state.unsubscribeResize()
     state.unsubscribeFit()
@@ -154,12 +163,14 @@ export async function runTerminalBinarySubscription(args: TerminalSubscriptionAr
       sendFrame
     }
   )
-  const { output } = runtime.parts
   const unsubscribeStreamData = output.subscribeToTerminalData(ptyId, (data, meta) => {
     if (state.closed) {
       return
     }
-    if (state.buffering) {
+    if (state.buffering || state.firstImage) {
+      if (state.pendingQuerySequences.length === 0) {
+        pendingQueryChars = 0
+      }
       const rawLength = meta?.rawLength
       if (
         typeof meta?.seq === 'number' &&
@@ -169,7 +180,8 @@ export async function runTerminalBinarySubscription(args: TerminalSubscriptionAr
         const scan = scanTerminalReplyQuerySequences(
           data,
           meta.seq - rawLength,
-          pendingQueryScanState
+          pendingQueryScanState,
+          { ascii: false, anyReport: true }
         )
         pendingQueryScanState = scan.state
         for (const query of scan.queries) {
@@ -183,6 +195,8 @@ export async function runTerminalBinarySubscription(args: TerminalSubscriptionAr
       } else {
         pendingQueryScanState = EMPTY_TERMINAL_REPLY_QUERY_SCAN_STATE
       }
+    }
+    if (state.buffering) {
       const remainingBudget = Math.max(
         1,
         TERMINAL_MULTIPLEX_PENDING_MAX_BYTES - state.pendingOutputBytes
@@ -197,7 +211,7 @@ export async function runTerminalBinarySubscription(args: TerminalSubscriptionAr
       state.pendingOutputOverflowed ||= trimmed.overflowed
       return
     }
-    state.outputBatcher.push(data, meta)
+    pushLiveOutput(state, output.outputSequences.numberingOf(ptyId), { data, bytes: 0, meta })
   })
   // Capture live bytes before fit awaits; early presence would suppress main before any view could answer queries.
   const releaseViewSubscriber = runtime.parts.views.registerRemoteTerminalViewSubscriber(

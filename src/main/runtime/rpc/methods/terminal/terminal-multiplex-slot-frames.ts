@@ -21,6 +21,13 @@ import { chainPassiveDesktopResize, updateViewportForClient } from './terminal-v
 import { notePausedOutputDropped } from './terminal-multiplex-paused-output-drop'
 import { releaseAckPendingHoldbackIfDrained } from './terminal-multiplex-ack-window'
 import {
+  continueBehindAnswer,
+  continueBehindImage,
+  requestedImageEscapeTail,
+  isBehindSentOutput,
+  MAX_IMAGE_RETRIES
+} from './terminal-multiplex-recovery-image'
+import {
   answerUndeliveredYieldedQueries,
   discardPendingMultiplexOutput,
   replaySnapshotCoveredQueries
@@ -186,13 +193,20 @@ export function installMultiplexSlotFrames(state: TerminalMultiplexConnection): 
     const requestId = request.requestId
     let sentSnapshotOutputSeq: number | undefined
     let sentSnapshotEscapeTail: string | undefined
+    const numbering = runtime.parts.output.outputSequences.numberingOf(stream.ptyId)
     try {
       const scrollbackRows = normalizeMultiplexSnapshotScrollbackRows(request.scrollbackRows)
-      let serialized = await serializeBudgetedRequestedSnapshot(
-        runtime.parts.screens,
-        stream.ptyId,
-        scrollbackRows
-      )
+      const takeImage = () =>
+        serializeBudgetedRequestedSnapshot(runtime.parts.screens, stream.ptyId, scrollbackRows)
+      const isAnswer = typeof requestId === 'number'
+      let serialized = await takeImage()
+      for (
+        let retry = 0;
+        retry < MAX_IMAGE_RETRIES && isBehindSentOutput(stream, numbering, serialized, isAnswer);
+        retry += 1
+      ) {
+        serialized = await takeImage()
+      }
       if (!isLive(stream)) {
         return
       }
@@ -202,11 +216,14 @@ export function installMultiplexSlotFrames(state: TerminalMultiplexConnection): 
         // Overflow tail is newer than the initial snapshot; request a current image rather than return null.
         stream.canDrainSnapshotOutput = false
         discardPendingMultiplexOutput(stream)
-        serialized = await serializeBudgetedRequestedSnapshot(
-          runtime.parts.screens,
-          stream.ptyId,
-          scrollbackRows
-        )
+        serialized = await takeImage()
+        for (
+          let retry = 0;
+          retry < MAX_IMAGE_RETRIES && isBehindSentOutput(stream, numbering, serialized, isAnswer);
+          retry += 1
+        ) {
+          serialized = await takeImage()
+        }
         if (!isLive(stream)) {
           return
         }
@@ -230,8 +247,21 @@ export function installMultiplexSlotFrames(state: TerminalMultiplexConnection): 
           return
         }
       }
+      if (!isAnswer && isBehindSentOutput(stream, numbering, serialized)) {
+        // Output went out during every try. A recovery image holds it back until one is out.
+        stream.ackPendingOutputOverflowed = true
+        void state.sendAckRecoverySnapshot(stream)
+        return
+      }
       sentSnapshotOutputSeq = serialized?.seq
       sentSnapshotEscapeTail = serialized?.pendingEscapeTailAnsi
+      if (
+        typeof requestId === 'number' &&
+        sentSnapshotOutputSeq !== undefined &&
+        stream.readsCoveredOutput
+      ) {
+        stream.answeredImage = { seq: sentSnapshotOutputSeq, numbering }
+      }
       sendSnapshotFrames((opcode, payload) => state.sendFrame(stream.streamId, opcode, payload), {
         kind: 'scrollback',
         cols: serialized?.cols ?? size?.cols ?? 80,
@@ -246,7 +276,7 @@ export function installMultiplexSlotFrames(state: TerminalMultiplexConnection): 
         terminalOwner: serialized?.terminalOwner,
         lastTitle: serialized?.lastTitle,
         oscLinks: serialized?.oscLinks,
-        pendingEscapeTailAnsi: serialized?.pendingEscapeTailAnsi,
+        pendingEscapeTailAnsi: requestedImageEscapeTail(stream, serialized),
         truncated: false,
         truncatedByByteBudget: serialized?.truncatedByByteBudget,
         scrollbackRows: serialized?.scrollbackRows,
@@ -272,14 +302,26 @@ export function installMultiplexSlotFrames(state: TerminalMultiplexConnection): 
         }
         const pendingOutput = stream.pendingOutput.splice(0)
         if (shouldFlushPendingOutput) {
-          if (typeof requestId !== 'number') {
-            replaySnapshotCoveredQueries(
-              state,
-              stream,
-              pendingOutput,
-              sentSnapshotOutputSeq,
-              sentSnapshotEscapeTail
-            )
+          if (!stream.readsCoveredOutput) {
+            if (typeof requestId !== 'number') {
+              replaySnapshotCoveredQueries(
+                state,
+                stream,
+                pendingOutput,
+                sentSnapshotOutputSeq,
+                sentSnapshotEscapeTail
+              )
+            }
+          } else if (typeof requestId === 'number') {
+            continueBehindAnswer(state, stream, sentSnapshotOutputSeq)
+          } else if (typeof sentSnapshotOutputSeq === 'number') {
+            continueBehindImage(state, stream, {
+              seq: sentSnapshotOutputSeq,
+              pendingEscapeTailAnsi: sentSnapshotEscapeTail,
+              numbering
+            })
+            stream.droppedThroughSeq = 0
+            state.flushAckPendingOutput(stream)
           }
           for (const chunk of pendingOutput) {
             // Untagged snapshots reset live high-water, so suppress covered bytes; tagged side-consumer snapshots still owe live every chunk.

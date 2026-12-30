@@ -20,10 +20,37 @@ export type TerminalOutputFrameChunk = {
   opcode?: TerminalStreamOpcode
   replayedQuery?: { seq: number; data: string }
   replayedEscapeTail?: true
+  /** What output that an image replaced still says: signals or a query. No newer image shows it either. */
+  isStandIn?: true
+  /** The front of this block went out as signals; the frame holds it for the app's text detectors. */
+  isCutBehindImage?: true
 }
 
 /** `span` only for subscribers that decode OutputSpan (the multiplex); `text` is the opcode-1 encoding every client reads. */
 export type TerminalOutputFrameEncoding = 'span' | 'text'
+
+/** Text the server puts in the stream itself. The app's text detectors read the replaced output instead of it. */
+export function standInOutputFrame(data: string, coveredOutput = ''): TerminalOutputFrameChunk {
+  return {
+    opcode: TerminalStreamOpcode.OutputSpan,
+    bytes: encodeTerminalStreamJson({
+      data,
+      rawLength: data.length,
+      transformed: true,
+      coveredOutput
+    }),
+    displayLength: data.length
+  }
+}
+
+/** The rest of a block whose front an image shows. The app's text detectors read both, as the one block that it was. */
+export function cutOutputFrame(
+  data: string,
+  coveredOutput: string,
+  seq: number
+): TerminalOutputFrameChunk {
+  return { ...standInOutputFrame(data, coveredOutput), seq, isCutBehindImage: true }
+}
 
 const MAX_UTF8_BYTES_PER_CODE_UNIT = 3
 

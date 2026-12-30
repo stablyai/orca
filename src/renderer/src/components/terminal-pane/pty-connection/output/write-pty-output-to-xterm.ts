@@ -238,7 +238,9 @@ export function bindWritePtyOutputToXterm(session: WritePtyOutputToXtermSession)
     const admitted = session.streamPosition.admit(ptyId, data, delivery)
     if (admitted !== null) {
       session.skippedQueryCarry = null
-      return imageEscape + admitted
+      return delivered.standInAfterImages === undefined
+        ? imageEscape + admitted
+        : session.shownImageEscape.placeStandIn(admitted, delivered.standInAfterImages)
     }
     // A skipped delivery still answers its queries, including one split from the previous skip.
     const carry = session.skippedQueryCarry

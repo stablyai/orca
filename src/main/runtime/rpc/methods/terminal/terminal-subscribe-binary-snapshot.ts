@@ -6,10 +6,8 @@ import {
   serializeStableMobileRendererSnapshot
 } from './terminal-snapshot-publication'
 import {
-  bufferedOutputAfterSnapshot,
   getOutputAfterSnapshotSeq,
   isTerminalReadPayloadIncomplete,
-  snapshotCoveredQueryReplay,
   trimPendingOutputCoveredBySnapshot
 } from './terminal-stream-replay'
 import type {
@@ -19,10 +17,84 @@ import type {
 import { deepenHeadlessCopyToDesktopDepth } from './headless-copy-desktop-depth'
 import { sendTerminalSubscribeRecoverySnapshot } from './terminal-subscribe-recovery-snapshot'
 import type { TerminalStreamToken } from './terminal-stream-tokens'
+import type { TerminalOutputChunk } from './terminal-stream-types'
+import type { TerminalOutputMeta } from '../../terminal/terminal-output-frame-chunks'
 import { tryPublishResumedOutput } from './terminal-subscribe-binary-resume'
 import { startRendererMountWait } from './terminal-subscribe-binary-live'
 
 const MOBILE_RENDERER_MOUNT_READY_TIMEOUT_MS = 3_000
+const CANCEL = '\x18'
+
+/** Sends what output that an image replaced still says: its signals, and its queries. */
+function pushReplacedOutput(
+  state: TerminalSubscribeBinaryState,
+  imageSeq: number,
+  meta?: TerminalOutputMeta
+): void {
+  const { reader, output } = state.unreadOutput
+  const scan = output.readFor(reader)
+  let replaced = ''
+  for (const query of state.pendingQuerySequences.splice(0)) {
+    if (query.endSeq <= imageSeq) {
+      replaced += scan.readTo(query.endSeq) + query.data
+    }
+  }
+  replaced += scan.readTo(imageSeq)
+  // Of an image ahead of the output, the rest has yet to arrive.
+  output.settle(reader, Math.min(imageSeq, state.receivedSeq()))
+  if (replaced) {
+    // CAN keeps the escape that the phone is in from swallowing them.
+    state.outputBatcher.push(state.firstImage?.openEscape ? CANCEL + replaced : replaced, meta)
+    if (state.firstImage) {
+      state.firstImage.openEscape = ''
+    }
+  }
+}
+
+/** Sends live output, without the part that the first image already shows. */
+export function pushLiveOutput(
+  state: TerminalSubscribeBinaryState,
+  numbering: number,
+  chunk: TerminalOutputChunk
+): void {
+  const image = state.firstImage
+  if (!image) {
+    state.outputBatcher.push(chunk.data, chunk.meta)
+    return
+  }
+  const { seq, rawLength, transformed, cwd } = chunk.meta ?? {}
+  if (rawLength === 0 && chunk.data) {
+    // The daemon's copy of a query that it had to drop is not in the image.
+    state.outputBatcher.push(chunk.data, chunk.meta)
+    return
+  }
+  const startSeq = (seq ?? 0) - (rawLength ?? chunk.data.length)
+  const { reader, output } = state.unreadOutput
+  if (
+    image.numbering === numbering &&
+    typeof seq === 'number' &&
+    startSeq <= image.seq &&
+    // Rewritten output has no positions to cut at.
+    !(transformed && startSeq < image.seq && seq > image.seq)
+  ) {
+    if (startSeq < image.seq) {
+      pushReplacedOutput(state, image.seq, cwd === undefined ? undefined : { cwd })
+    }
+    const rest = getOutputAfterSnapshotSeq(chunk, image.seq)
+    if (!rest) {
+      return
+    }
+    const scan = output.readFor(reader)
+    scan.readTo(image.seq)
+    if (scan.openEscape !== image.openEscape) {
+      state.outputBatcher.push(CANCEL + scan.openEscape)
+    }
+    chunk = rest
+  }
+  state.firstImage = null
+  state.unreadOutput.release()
+  state.outputBatcher.push(chunk.data, chunk.meta)
+}
 
 export function publishTerminalSubscribeBinarySnapshot(
   args: TerminalSubscriptionArgs,
@@ -63,6 +135,7 @@ async function publishSnapshot(
   }
   // After presence: fitting the PTY to this phone first is what lets a quick tab flip land on an unchanged grid.
   if (params.resume && tryPublishResumedOutput(args, state, streamToken, params.resume)) {
+    state.unreadOutput.release()
     return
   }
 
@@ -85,6 +158,7 @@ async function publishSnapshot(
     return
   }
   // Binary subscribers render from the serialized binary snapshot frames and ignore subscribed.lines.
+  const numbering = runtime.parts.output.outputSequences.numberingOf(ptyId)
   let read = sendBinary ? null : await runtime.parts.queries.readTerminal(params.terminal)
   // Share metadata with publication; re-read displayMode is omitted here and budgeted at its widest.
   const scrollbackFrame = { kind: 'scrollback' } as const
@@ -272,29 +346,19 @@ async function publishSnapshot(
   streamToken?.ledger?.anchor(initialOutputOverflowed ? undefined : snapshotOutputSeq, escapeTail)
   state.buffering = false
   const bufferedOutput = state.pendingOutput.splice(0)
-  const queryReplayData = state.pendingQueryOverflowed
-    ? ''
-    : snapshotCoveredQueryReplay(
-        state.pendingQuerySequences,
-        initialOutputOverflowed ? Infinity : snapshotOutputSeq,
-        escapeTail
-      )
-  if (queryReplayData) {
-    // Snapshots omit queries but trim their live chunks by seq; replay the post-snapshot query for one mobile response.
-    state.outputBatcher.push(queryReplayData)
+  if (snapshotOutputSeq === undefined || state.pendingQueryOverflowed) {
+    // The limit is for one batch: too many queries behind this image must not silence later ones.
+    state.pendingQuerySequences.splice(0)
   }
-  if (!initialOutputOverflowed) {
-    for (const item of bufferedOutput) {
-      const output = bufferedOutputAfterSnapshot(
-        item,
-        snapshotOutputSeq,
-        state.pendingQuerySequences,
-        escapeTail
-      )
-      if (output) {
-        state.outputBatcher.push(output.data, output.meta)
-      }
-    }
+  if (snapshotOutputSeq === undefined) {
+    state.unreadOutput.release()
+  } else {
+    state.firstImage = { seq: snapshotOutputSeq, openEscape: escapeTail, numbering }
+    // What was dropped behind the image goes with it.
+    pushReplacedOutput(state, initialOutputOverflowed ? Infinity : snapshotOutputSeq)
+  }
+  for (const output of initialOutputOverflowed ? [] : bufferedOutput) {
+    pushLiveOutput(state, numbering, output)
   }
   state.pendingOutputBytes = 0
   state.outputBatcher.flush()

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { createBellDetector } from '#shared/terminal/output/terminal-bell-detector'
 import { TerminalStreamOpcode } from '#shared/terminal/stream/terminal-stream-protocol'
 import { HeadlessEmulator } from '../../../../daemon/emulation/headless-emulator'
 import {
@@ -7,8 +8,11 @@ import {
 } from '../../../../ipc/pty/delivery/pty-hidden-delivery-gate'
 import { partialRuntimeStore } from '../../../construction/test-context/runtime-store-partial-fixture'
 import { OrcaRuntimeService } from '../../../orca-runtime'
+import type { TerminalOutputFrameChunk } from '../../terminal/terminal-output-frame-chunks'
 import type { TerminalMultiplexConnection } from './terminal-multiplex-connection'
+import type { TerminalMultiplexStream } from './terminal-stream-types'
 import { publishMultiplexInitialSnapshot } from './terminal-multiplex-initial-snapshot'
+import { takeOutputAfterRecoveryImage } from './terminal-multiplex-recovery-image'
 import { initializeMultiplexStream } from './terminal-multiplex-stream-initialization'
 import { answerUndeliveredYieldedQueries } from './terminal-multiplex-yielded-queries'
 
@@ -49,6 +53,10 @@ async function attachToHiddenPty() {
   let snapshot = ''
   const live: string[] = []
   const decoder = new TextDecoder()
+  const send = (chunk: TerminalOutputFrameChunk) => {
+    const text = decoder.decode(chunk.bytes)
+    live.push(chunk.opcode ? JSON.parse(text).data : text)
+  }
   const connection = testDouble<TerminalMultiplexConnection>({
     runtime,
     connectionId: 'connection-1',
@@ -62,14 +70,21 @@ async function attachToHiddenPty() {
       }
       return true
     },
-    queueOrSendOutput: (_stream: unknown, chunk: { bytes: Uint8Array }) => {
-      live.push(decoder.decode(chunk.bytes))
+    flushAckPendingOutput: (stream: TerminalMultiplexStream) => {
+      stream.ackPendingOutput.splice(0).forEach(send)
+    },
+    queueOrSendOutput: (stream: TerminalMultiplexStream, arrived: TerminalOutputFrameChunk) => {
+      const chunk = takeOutputAfterRecoveryImage(connection, stream, arrived)
+      if (chunk) {
+        send(chunk)
+      }
     }
   })
   const request = {
     streamId: 1,
     terminal: 'terminal-1',
-    client: { type: 'desktop', id: 'desktop-1' }
+    client: { type: 'desktop', id: 'desktop-1' },
+    capabilities: { coveredOutput: 1 }
   } as const
   const stream = await initializeMultiplexStream(connection, request, PTY_ID, () => {})
   if (!stream) {
@@ -82,6 +97,7 @@ async function attachToHiddenPty() {
   return {
     runtime,
     stream,
+    live,
     hostRepliesSettled,
     publishSnapshot: () => publishMultiplexInitialSnapshot(connection, request, stream),
     /** What a viewer seeded from the snapshot replies to the output that follows it. */
@@ -100,18 +116,87 @@ async function attachToHiddenPty() {
   }
 }
 
-it('has the viewer answer every query its initial snapshot covers once, in output order', async () => {
-  const view = await attachToHiddenPty()
-  view.runtime.parts.ingestion.onPtyData(PTY_ID, '$ \x1b[6n\x1b[?2004$p\x1b[?u\x1b[c', NOW)
-  await view.publishSnapshot()
+// Neither the image nor the output that is sent after it holds these.
+it.each([
+  ['shows all of it', ['text\x07\x1b]52;c;aGk', '=\x07\x1b]0;done\x07', 'end$ '], 5, ''],
+  ['shows its start', ['text\x07\x1b]52;c;aGk=\x07\x1b]0;done\x07end$ '], 5, ''],
+  ['ends inside its title', ['text\x07\x1b]52;c;aGk=\x07\x1b]0;done\x07end$ '], 8, '\x1b]0;do']
+])(
+  'sends bells, clipboard writes and titles in late output once when the first image %s',
+  async (_what, blocks, notShown, escapeTail) => {
+    const { runtime, stream, live, publishSnapshot } = await attachToHiddenPty()
+    vi.spyOn(runtime.parts.screens, 'serializeTerminalBuffer').mockResolvedValue({
+      data: 'text',
+      pendingEscapeTailAnsi: escapeTail,
+      cols: 80,
+      rows: 24,
+      seq: blocks.join('').length - notShown,
+      source: 'headless'
+    })
+    await publishSnapshot()
+    for (const block of blocks) {
+      runtime.parts.ingestion.onPtyData(PTY_ID, block, NOW)
+      stream.outputBatcher.flush()
+    }
 
-  expect(await view.viewerReplies()).toEqual([
-    '\x1b[1;3R',
-    '\x1b[?2004;2$y',
-    '\x1b[?0u',
-    '\x1b[?1;2c'
-  ])
-  expect(await view.hostRepliesSettled()).toEqual([])
+    const sent = live.join('')
+    const { chunkContainsBell } = createBellDetector()
+    expect([...sent].filter((char) => chunkContainsBell(char))).toHaveLength(1)
+    expect(sent.split('\x1b]52;c;aGk=\x07')).toHaveLength(2)
+    expect(sent.split('\x1b]0;done\x07')).toHaveLength(2)
+    expect(sent.endsWith('end$ ')).toBe(true)
+    expect(sent).not.toContain('text')
+  }
+)
+
+it.each([
+  ['before', false],
+  ['only after', true]
+])(
+  'has the viewer answer every query its initial snapshot covers once, in output order, when they reach the server %s it',
+  async (_when, late) => {
+    const view = await attachToHiddenPty()
+    // Late output would answer in any form that a terminal accepts, so handing it back must too.
+    const output = `$ \x1b[6n\x1b[?2004$p\x1b[?u\x1b[c${late ? '\x1b[06n\x9b6n\x9bc' : ''}`
+    if (late) {
+      vi.spyOn(view.runtime.parts.screens, 'serializeTerminalBuffer').mockResolvedValue({
+        data: '$ ',
+        cols: 80,
+        rows: 24,
+        seq: output.length,
+        source: 'headless'
+      })
+      await view.publishSnapshot()
+    }
+    view.runtime.parts.ingestion.onPtyData(PTY_ID, output, NOW)
+    if (!late) {
+      await view.publishSnapshot()
+    }
+
+    expect(await view.viewerReplies()).toEqual([
+      '\x1b[1;3R',
+      '\x1b[?2004;2$y',
+      '\x1b[?0u',
+      '\x1b[?1;2c',
+      ...(late ? ['\x1b[1;3R', '\x1b[1;3R', '\x1b[?1;2c'] : [])
+    ])
+    expect(await view.hostRepliesSettled()).toEqual([])
+  }
+)
+
+it('has the viewer answer a whole burst of queries that its initial snapshot covers', async () => {
+  const view = await attachToHiddenPty()
+  const output = '\x1b[c'.repeat(100)
+  vi.spyOn(view.runtime.parts.screens, 'serializeTerminalBuffer').mockResolvedValue({
+    data: '$ ',
+    cols: 80,
+    rows: 24,
+    seq: output.length,
+    source: 'headless'
+  })
+  await view.publishSnapshot()
+  view.runtime.parts.ingestion.onPtyData(PTY_ID, output, NOW)
+  expect(await view.viewerReplies()).toHaveLength(100)
 })
 
 it('hands back only the stateless queries when the view leaves before its snapshot', async () => {

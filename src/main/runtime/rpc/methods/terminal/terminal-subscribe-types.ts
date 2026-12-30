@@ -2,6 +2,10 @@ import type { RemoteTerminalViewer } from '../../../terminal/view/remote-termina
 import type { z } from 'zod'
 import type { RpcContext } from '../../core'
 import type { TerminalReplyQuerySequence } from '../../../../../shared/terminal/protocol/queries/terminal-reply-query-scan'
+import type {
+  PtyUnreadOutputs,
+  UnreadOutputReader
+} from '../../../terminal/output/pty-unread-output'
 import type { TerminalOutputChunk } from './terminal-stream-types'
 import type { TerminalSubscribe } from '../../../../../shared/rpc-contract/terminal/terminal-stream-params'
 import type { TerminalOutputBatcher } from './terminal-output-batcher'
@@ -45,6 +49,16 @@ export type TerminalSubscribeBinaryState = {
   pendingOutput: TerminalOutputChunk[]
   pendingOutputBytes: number
   pendingOutputOverflowed: boolean
+  /** The first image sent, until output past it arrives; a daemon's image can be ahead of the output. */
+  firstImage?: {
+    seq: number
+    /** The unfinished escape that the phone is in, from the image or from nothing. */
+    openEscape: string
+    numbering: number
+  } | null
+  /** What the first image replaces; released once output past it arrives. */
+  unreadOutput: { reader: UnreadOutputReader } & ReturnType<PtyUnreadOutputs['retain']>
+  readonly receivedSeq: () => number
   readonly pendingQuerySequences: TerminalReplyQuerySequence[]
   pendingQueryOverflowed: boolean
   canSeedHeadlessFromRenderer?: boolean

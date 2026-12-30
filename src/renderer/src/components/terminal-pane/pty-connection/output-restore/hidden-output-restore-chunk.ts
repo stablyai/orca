@@ -278,6 +278,9 @@ export function bindHiddenOutputRestoreChunk(session: HiddenOutputRestoreChunkSe
     if (meta?.midEscape) {
       pending.midEscape = meta.midEscape
     }
+    if (meta?.standInAfterImages !== undefined) {
+      pending.standInAfterImages = meta.standInAfterImages
+    }
     if (meta?.unstrippedData) {
       pending.unstrippedData = meta.unstrippedData
     }

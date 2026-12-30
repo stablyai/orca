@@ -57,6 +57,22 @@ describe('createPtyOutputProcessor split OSC titles', () => {
     expect(onTitleChange).toHaveBeenCalledWith('✳ Claude Code', '✳ Claude Code')
   })
 
+  it('hands text detectors an escape once that was split where an image took over', () => {
+    const { processor } = createWorkingProcessor()
+    const drawn: string[] = []
+    const read: string[] = []
+    const onData = (data: string, meta?: { coveredOutput?: string }): void => {
+      drawn.push(data)
+      read.push(meta?.coveredOutput ?? data)
+    }
+    processor.processData('\x07', { onData }, {}, { coveredOutput: 'Do you \x1b' })
+    processor.processData('[1mtrust', { onData }, {}, { seq: 20, rawLength: 8 })
+    processor.processData(' this?', { onData }, {}, { seq: 26, rawLength: 6 })
+
+    expect(drawn.join('')).toBe('\x07[1mtrust this?')
+    expect(read.join('')).toBe('Do you \x1b[1mtrust this?')
+  })
+
   it('keeps the start of an image that replaces output cut inside a status record', () => {
     const { processor, feed } = createWorkingProcessor()
     const image = '\x1b[2J\x1b[3J\x1b[H\x1b]8;;\x1b\\screen'

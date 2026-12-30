@@ -1,7 +1,6 @@
 import {
   EMPTY_TERMINAL_REPLY_QUERY_SCAN_STATE,
-  scanTerminalReplyQuerySequences,
-  type TerminalReplyQuerySequence
+  scanTerminalReplyQuerySequences
 } from '../../../../../shared/terminal/protocol/queries/terminal-reply-query-scan'
 import type { PublishedTerminalOutput } from '../../../terminal/output/terminal-published-output-ring'
 import {
@@ -36,6 +35,8 @@ export function appendPendingMultiplexOutput(
   const trimmed = trimPendingOutputToBudget(stream.pendingOutput, stream.pendingOutputBytes)
   stream.pendingOutputBytes = trimmed.bytes
   stream.pendingOutputOverflowed ||= trimmed.overflowed
+  // One block over the whole budget leaves nothing behind for a later discard to read its position from.
+  stream.droppedThroughSeq = trimmed.omitted.at(-1)?.meta?.seq ?? stream.droppedThroughSeq
 }
 
 export function getOutputAfterSnapshotSeq(
@@ -68,76 +69,6 @@ export function getOutputAfterSnapshotSeq(
       rawLength: chunk.meta.rawLength - offset
     }
   }
-}
-
-/** Queries a snapshot covered, to replay once; none without a seq, all for `Infinity`.
- *  CAN keeps a replay's partial escape from swallowing them; the tail then re-arms it for the live suffix. */
-export function snapshotCoveredQueryReplay(
-  queries: readonly TerminalReplyQuerySequence[],
-  coveredThroughSeq: number | undefined,
-  escapeTail: string
-): string {
-  if (coveredThroughSeq === undefined) {
-    return ''
-  }
-  const data = queries
-    .filter((query) =>
-      // With a tail, live bytes finish a query the snapshot cut, so replaying it would answer twice.
-      escapeTail ? query.endSeq <= coveredThroughSeq : query.startSeq < coveredThroughSeq
-    )
-    .map((query) => query.data)
-    .join('')
-  return data && escapeTail ? `\x18${data}${escapeTail}` : data
-}
-
-/** A buffered chunk's output past the snapshot. Without an escape tail, a query the snapshot cut loses its suffix;
- *  with one, the phone's image ends inside that query and the suffix finishes it. */
-export function bufferedOutputAfterSnapshot(
-  item: TerminalOutputChunk,
-  snapshotSeq: number | undefined,
-  queries: readonly TerminalReplyQuerySequence[],
-  escapeTail: string
-): { data: string; meta?: TerminalOutputMeta } | null {
-  const uncovered = getOutputAfterSnapshotSeq(item, snapshotSeq)
-  let data = uncovered?.data ?? ''
-  let meta = uncovered?.meta
-  if (
-    data &&
-    data !== item.data &&
-    !escapeTail &&
-    typeof snapshotSeq === 'number' &&
-    typeof item.meta?.seq === 'number' &&
-    typeof item.meta.rawLength === 'number'
-  ) {
-    data = stripSnapshotBoundaryQuerySuffixes(data, snapshotSeq, snapshotSeq, queries)
-    if (!item.meta.transformed && item.meta.rawLength === item.data.length) {
-      meta = { ...item.meta, rawLength: data.length }
-    }
-  }
-  return data ? { data, meta } : null
-}
-
-function stripSnapshotBoundaryQuerySuffixes(
-  data: string,
-  dataStartSeq: number,
-  snapshotSeq: number,
-  queries: readonly TerminalReplyQuerySequence[]
-): string {
-  let output = ''
-  let offset = 0
-  for (const query of queries) {
-    if (query.startSeq >= snapshotSeq || query.endSeq <= snapshotSeq) {
-      continue
-    }
-    const removeStart = Math.max(0, query.startSeq - dataStartSeq)
-    const removeEnd = Math.min(data.length, query.endSeq - dataStartSeq)
-    if (removeEnd <= offset || removeStart >= data.length) {
-      continue
-    }
-    output += data.slice(offset, removeStart)
-    offset = removeEnd
-  }
-  return output + data.slice(offset)
 }
 
 /* oxlint-disable no-control-regex -- ESC, C1 and controls executed without leaving ESC */
@@ -233,7 +164,7 @@ export function appendAckPendingOutput(
 export function trimPendingOutputToBudget(
   pendingOutput: TerminalOutputChunk[],
   pendingOutputBytes: number
-): { bytes: number; overflowed: boolean } {
+): { bytes: number; overflowed: boolean; omitted: TerminalOutputChunk[] } {
   return trimHeadToBudget(
     pendingOutput,
     pendingOutputBytes,

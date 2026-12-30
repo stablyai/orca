@@ -14,6 +14,8 @@ import { getOutputAfterSnapshotSeq } from './terminal-stream-replay'
 const YIELDED_QUERY_MAX_AGE_MS = 5_000
 // Room for a full-screen program's whole start-up burst, so its mode queries cannot evict the fence it waits on.
 const YIELDED_QUERY_MAX_ENTRIES = 64
+// Behind an image each one is replayed at once, so this only bounds what one flood of them can hold.
+const QUERIES_BEHIND_IMAGE_MAX_ENTRIES = 4096
 
 /** `discarded`: main dropped the carrying output unsent, so the next covering snapshot owes the replay.
  * `stateful`: the reply depends on screen or mode state, so only the snapshot it was buffered behind can replay it. */
@@ -49,10 +51,13 @@ export function recordYieldedTerminalQueries(
   }
   // Why: frames split large events with per-slice seqs, so settle by each query's own end seq; transformed text can't map offsets to seq.
   const mapsToSeq = (meta.rawLength ?? data.length) === data.length
+  const isBehindImage =
+    meta.seq - (meta.rawLength ?? data.length) < (stream.recoveryImage?.seq ?? 0)
   const { queries, state } = scanTerminalReplyQuerySequences(
     data,
     meta.seq - data.length,
-    mapsToSeq ? stream.yieldedQueryScan : EMPTY_TERMINAL_REPLY_QUERY_SCAN_STATE
+    mapsToSeq ? stream.yieldedQueryScan : EMPTY_TERMINAL_REPLY_QUERY_SCAN_STATE,
+    isBehindImage ? { ascii: false, anyReport: true } : undefined
   )
   stream.yieldedQueryScan = mapsToSeq ? state : EMPTY_TERMINAL_REPLY_QUERY_SCAN_STATE
   const at = Date.now()
@@ -60,17 +65,18 @@ export function recordYieldedTerminalQueries(
     const seq = mapsToSeq ? query.endSeq : meta.seq
     if (isStatelessRendererReplyCsiQuery(query.data)) {
       stream.yieldedQueries.push({ seq, data: query.data, at })
-    } else if (stream.buffering && !isMode2031Change(query.data)) {
+    } else if ((stream.buffering || isBehindImage) && !isMode2031Change(query.data)) {
       stream.yieldedQueries.push({ seq, data: query.data, at, stateful: true })
     }
   }
-  let excess = stream.yieldedQueries.length - YIELDED_QUERY_MAX_ENTRIES
+  const maxEntries = isBehindImage ? QUERIES_BEHIND_IMAGE_MAX_ENTRIES : YIELDED_QUERY_MAX_ENTRIES
+  let excess = stream.yieldedQueries.length - maxEntries
   if (excess > 0) {
     // Stateful queries go first: the fence a program waits on is stateless.
     stream.yieldedQueries = stream.yieldedQueries.filter(
       (query) => !query.stateful || excess-- <= 0
     )
-    stream.yieldedQueries.splice(0, stream.yieldedQueries.length - YIELDED_QUERY_MAX_ENTRIES)
+    stream.yieldedQueries.splice(0, stream.yieldedQueries.length - maxEntries)
   }
   return queries.length > 0
 }
@@ -111,9 +117,28 @@ function markYieldedQueriesDiscarded(
   }
 }
 
+/** The queries in output that this viewer gets an image for, oldest first; those that it can no longer answer go. */
+export function takeOwedQueries(
+  stream: TerminalMultiplexStream,
+  afterSeq: number,
+  throughSeq: number
+): ReplayedTerminalQuery[] {
+  if (stream.yieldedQueries.length === 0) {
+    return []
+  }
+  const cutoff = Date.now() - YIELDED_QUERY_MAX_AGE_MS
+  const isReplaced = ({ seq }: YieldedTerminalQuery): boolean => seq > afterSeq && seq <= throughSeq
+  // Late replies would land at a prompt as junk; a dropped stateful query also lost its state.
+  stream.yieldedQueries = stream.yieldedQueries.filter(
+    (query) => !isReplaced(query) || (query.at >= cutoff && !(query.stateful && query.discarded))
+  )
+  return stream.yieldedQueries.filter(isReplaced).map(({ seq, data }) => ({ seq, data }))
+}
+
 /** Drop snapshot-buffered output unsent; its owed queries replay after the next covering snapshot. */
 export function discardPendingMultiplexOutput(stream: TerminalMultiplexStream): void {
   markYieldedQueriesDiscarded(stream)
+  stream.droppedThroughSeq = stream.pendingOutput.at(-1)?.meta?.seq ?? stream.droppedThroughSeq
   stream.pendingOutput.splice(0)
   stream.pendingOutputBytes = 0
   stream.pendingOutputOverflowed = false

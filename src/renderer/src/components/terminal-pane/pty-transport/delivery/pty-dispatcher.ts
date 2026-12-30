@@ -46,6 +46,13 @@ export type PtyDataMeta = {
   /** A host image that arrived after this held chunk already shows the output up to here. */
   coveredThroughSeq?: number
   /**
+   * What the program sent, where the host sent `data` instead because an image shows it. Only detectors that
+   * look for text read it: never the terminal, the history, or what acts on bells, titles and the like.
+   */
+  coveredOutput?: string
+  /** For text that the host sent in place of output which an image shows: how many images it had pushed by then. */
+  standInAfterImages?: number
+  /**
    * The bytes as they arrived, when this app took status reports out of them; places an image's end in the rest.
    * The unfinished escape that the output before them ended in comes first.
    */
