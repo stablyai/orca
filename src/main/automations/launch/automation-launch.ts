@@ -39,6 +39,7 @@ export type AutomationLaunch = {
   completion?: Promise<
     {
       status: 'completed' | 'dispatch_failed'
+      resultKind?: AutomationRun['resultKind']
       outputSnapshot?: AutomationRunOutputSnapshot | null
       error?: string | null
       notStarted?: true
