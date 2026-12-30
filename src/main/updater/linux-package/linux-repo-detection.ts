@@ -38,29 +38,27 @@ function matchesAptListArch(options: string | undefined, targetArch: string): bo
   if (!options) {
     return true
   }
-  let baseRaw: string | undefined
-  let addRaw: string | undefined
-  let removeRaw: string | undefined
+  let baseArchs: string[] = []
+  let addArchs: string[] = []
+  let removeArchs: string[] = []
   for (const token of splitTokens(options)) {
     const opt = /^arch([+-]?)=([^\s]*)$/i.exec(token)
     if (!opt) {
       continue
     }
-    const value = opt[2].toLowerCase()
+    const values = splitTokens(opt[2].toLowerCase(), /,/)
+    if (values.length === 0) {
+      return false
+    }
     if (opt[1] === '') {
-      baseRaw = value
+      baseArchs = values
     } else if (opt[1] === '+') {
-      addRaw = value
+      addArchs = values
     } else {
-      removeRaw = value
+      removeArchs = values
     }
   }
-  return matchesArchModifiers(
-    splitTokens(baseRaw, /,/),
-    splitTokens(addRaw, /,/),
-    splitTokens(removeRaw, /,/),
-    targetArch
-  )
+  return matchesArchModifiers(baseArchs, addArchs, removeArchs, targetArch)
 }
 
 function matchesDeb822Arch(fields: Map<string, string>, targetArch: string): boolean {
