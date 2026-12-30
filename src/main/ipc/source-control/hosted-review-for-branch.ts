@@ -3,6 +3,7 @@ import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import type { Repo } from '#shared/repository/repo-types'
 import type { Store } from '../../persistence/loading-store/store'
 import type { StatsCollector } from '../../stats/collector'
+import { countPR } from '../../stats/count-pr'
 import {
   type HostedReviewForBranchArgs,
   hostedReviewForBranchReply
@@ -111,13 +112,8 @@ export function registerHostedReviewForBranchHandler(
     )
     const review = read.review
     // An empty URL can't be deduped, so every poll would count it again.
-    if (review?.url && !stats.hasCountedPR(review.url)) {
-      stats.record({
-        type: 'pr_created',
-        at: Date.now(),
-        repoId: repo.id,
-        meta: { prNumber: review.number, prUrl: review.url }
-      })
+    if (review?.url) {
+      countPR(stats, repo.id, review)
     }
     return hostedReviewForBranchReply(read, args.reportReadOutcome)
   })
