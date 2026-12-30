@@ -8,8 +8,7 @@ import { structuredAgentRuntimeMetadata } from '../installation/structured-agent
 import { structuredAgentHostLaunchSources } from './structured-agent-launch-support'
 
 async function resolveOpenCodeRelease(
-  sources: Awaited<ReturnType<typeof structuredAgentHostLaunchSources>>,
-  env: NodeJS.ProcessEnv
+  sources: Awaited<ReturnType<typeof structuredAgentHostLaunchSources>>
 ): Promise<1 | 2> {
   try {
     const program = structuredAgentRuntimeMetadata('opencode')?.chatProgram
@@ -20,7 +19,11 @@ async function resolveOpenCodeRelease(
     if (resolved.prefixArgs.length > 0) {
       return 1
     }
-    const capabilities = await probeOpenCodeCliVersion({ executablePath: resolved.command, env })
+    const probeEnv = agentAccountHomeEnv('opencode', sources.accountHome, resolved.env)
+    const capabilities = await probeOpenCodeCliVersion({
+      executablePath: resolved.command,
+      env: probeEnv
+    })
     return capabilities.pluginApi === 'v2' ? 2 : 1
   } catch {
     return 1
@@ -40,7 +43,7 @@ export async function structuredAgentAccountLaunchContext(
       agent === 'opencode2'
         ? 2
         : agent === 'opencode'
-          ? await resolveOpenCodeRelease(sources, env)
+          ? await resolveOpenCodeRelease(sources)
           : undefined
     return { env, ...(openCodeRelease ? { openCodeRelease } : {}) }
   } catch {

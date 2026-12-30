@@ -151,7 +151,7 @@ export function createMuseMspModelCatalogProbe(
     const cwd = deps.homePath ?? homedir()
     const accountDir = requireLegacyAgentSessionAccountHome(accountHome).path
     const status = { cachedOnly: lookup !== 'recover', stampPrefix: '' }
-    const { env, command, prefixArgs } = await resolveMuseMspInvocation({
+    const { env, command, prefixArgs, envOverrides } = await resolveMuseMspInvocation({
       accountDir,
       resolveEnvironment: () => deps.resolveEnvironment(status),
       commandSettings: deps.resolveCommandSettings?.(),
@@ -164,7 +164,12 @@ export function createMuseMspModelCatalogProbe(
       ? join(env.XDG_CONFIG_HOME, 'muse')
       : join(cwd, '.config', 'muse')
     return {
-      identity: { command, prefixArgs, cwd },
+      identity: {
+        command,
+        prefixArgs,
+        cwd,
+        ...(envOverrides ? { envOverrides: Object.entries(envOverrides).sort() } : {})
+      },
       inputStamp: `${status.stampPrefix}${JSON.stringify(
         await agentModelCatalogInputStamp({
           command,

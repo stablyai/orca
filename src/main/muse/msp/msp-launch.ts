@@ -6,7 +6,10 @@ import type { BotToolServer } from '#shared/bot-tools'
 import type { AgentChatPermissionChoice } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
 import { agentSessionProviderHandleChainHead } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { requireLegacyAgentSessionAccountHome } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import { readEnvironmentVariable } from '#shared/shell/launch/environment-overlay'
+import {
+  overlayEnvironmentVariables,
+  readEnvironmentVariable
+} from '#shared/shell/launch/environment-overlay'
 import { restoreManagedDataAccountEnvironment } from '#shared/agent-launch/environment/managed-data-account-environment'
 import { resolveAbsoluteDirOverride } from '#shared/file-access/absolute-dir-override'
 import { museManagedAccountEnvForDataDir } from '../muse-managed-account-env'
@@ -209,7 +212,19 @@ export async function resolveMuseMspInvocation(deps: {
       Object.assign(env, MUSE_MSP_BASE_ENV, museManagedAccountEnvForDataDir(deps.accountDir))
       env.XDG_DATA_HOME = deps.accountDir
       const command = await resolveMuseMspCommandAsync(env, deps.commandSettings)
-      return { env, ...command }
+      const mergedEnv = command.envOverrides
+        ? overlayEnvironmentVariables(env, command.envOverrides, process.platform)
+        : env
+      if (command.envOverrides) {
+        Object.assign(
+          mergedEnv,
+          MUSE_MSP_BASE_ENV,
+          museManagedAccountEnvForDataDir(deps.accountDir)
+        )
+        mergedEnv.XDG_DATA_HOME = deps.accountDir
+        inheritWindowsDiscoveryPath(sourceEnv, mergedEnv)
+      }
+      return { ...command, env: mergedEnv }
     },
     deps.refreshEnvironmentAfterMiss,
     { env: ({ env }) => env, cwd: deps.resolveWorkingDirectory }

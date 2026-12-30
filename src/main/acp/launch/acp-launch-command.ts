@@ -250,6 +250,9 @@ export async function acpHostBackendInput(
       })
       resolvedCommand = resolved.command
       prefixArgs = resolved.prefixArgs
+      if (resolved.envOverrides) {
+        Object.assign(env, resolved.envOverrides, backend.spec.env)
+      }
     } catch (error) {
       if (!isAgentSessionPreSpawnError(error)) {
         throw error

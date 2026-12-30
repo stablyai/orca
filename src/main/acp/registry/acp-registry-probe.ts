@@ -201,7 +201,9 @@ export async function probeCustomAcpAgent(input: {
         command: resolvedCommand.command,
         args: [...resolvedCommand.prefixArgs, ...spawnArgs],
         cwd: tempDir,
-        env: spawnEnv
+        env: resolvedCommand.envOverrides
+          ? { ...spawnEnv, ...resolvedCommand.envOverrides }
+          : spawnEnv
       },
       {
         clientCapabilities: { elicitation: { form: {}, url: {} } }

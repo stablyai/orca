@@ -79,14 +79,15 @@ export function createCodexModelCatalogProbe(
       lookup !== 'recover'
         ? (deps.resolveSavedEnvironment ?? deps.resolveEnvironment)
         : deps.resolveEnvironment
-    const { command, prefixArgs, environment } = await resolveCodexStructuredInvocation({
-      ...deps,
-      operation,
-      resolveEnvironment: async () =>
-        overlayEnvironmentVariables((await readEnvironment?.()) ?? {}, overlay, process.platform),
-      ...(lookup === 'recover' ? {} : { refreshEnvironmentAfterMiss: undefined }),
-      ...(launchDirectory ? { resolveWorkingDirectory: () => launchDirectory } : {})
-    })
+    const { command, prefixArgs, environment, envOverrides } =
+      await resolveCodexStructuredInvocation({
+        ...deps,
+        operation,
+        resolveEnvironment: async () =>
+          overlayEnvironmentVariables((await readEnvironment?.()) ?? {}, overlay, process.platform),
+        ...(lookup === 'recover' ? {} : { refreshEnvironmentAfterMiss: undefined }),
+        ...(launchDirectory ? { resolveWorkingDirectory: () => launchDirectory } : {})
+      })
     assertStructuredAgentResolutionCurrent(operation)
     const userArgs = [
       ...prefixArgs,
@@ -122,9 +123,12 @@ export function createCodexModelCatalogProbe(
       accountHomePath,
       accountKind: deps.resolveAccountKind?.(accountHomePath)
     })
+    const identityOverlay = envOverrides
+      ? overlayEnvironmentVariables(overlay, envOverrides, process.platform)
+      : overlay
     return {
       inputStamp: stamper.initialStamp,
-      identity: { command, args, cwd: listIn, overlay: Object.entries(overlay).sort() },
+      identity: { command, args, cwd: listIn, overlay: Object.entries(identityOverlay).sort() },
       run: async (
         signal?: AbortSignal,
         runOperation = operation,

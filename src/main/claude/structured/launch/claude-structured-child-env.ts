@@ -110,7 +110,14 @@ async function readClaudeChildEnvSources(deps: ClaudeEnvDeps): Promise<ClaudeChi
   const invocation = deps.resolveCommand
     ? await waitForPromiseWithSignal(Promise.resolve(deps.resolveCommand(options)), signal)
     : { command: await resolveClaudeCommandAsync(options), prefixArgs: [] }
-  return { ...invocation, overlay: overlay ? cloneDefinedEnv(overlay) : undefined, inheritedEnv }
+  const mergedOverlay = invocation.envOverrides
+    ? overlayEnvironmentVariables(overlay ?? {}, invocation.envOverrides, process.platform)
+    : overlay
+  return {
+    ...invocation,
+    overlay: mergedOverlay ? cloneDefinedEnv(mergedOverlay) : undefined,
+    inheritedEnv
+  }
 }
 
 // Merge onto the shell environment to retain PATH and ambient Anthropic auth.

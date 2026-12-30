@@ -2,7 +2,10 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { agentSessionAccountHome } from '../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { resolveAbsoluteDirOverride } from '../../shared/file-access/absolute-dir-override'
-import { readEnvironmentVariable } from '../../shared/shell/launch/environment-overlay'
+import {
+  overlayEnvironmentVariables,
+  readEnvironmentVariable
+} from '#shared/shell/launch/environment-overlay'
 import { expandLeadingHomePath, resolveHomeDirOverride } from '../filesystem/home-path-expansion'
 import { supportsSupervisedProviderChildLocation } from '../provider-process/supervised-provider-child-location'
 import type { StructuredAgentRuntimeMetadata } from '../runtime/agent-session/installation/structured-agent-runtime-registration-types'
@@ -17,7 +20,22 @@ import { resolveDiscoveryWindowsPiShimAsync } from './rpc/launch/rpc-windows-shi
 import { lazyModelCatalogProbe } from '../runtime/agent-session/model-catalog/lazy-model-catalog-probe'
 import { PI_SESSION_HISTORY } from './transcripts/pi-session-history'
 import { PI_TRANSCRIPT_IMPORT } from './transcripts/pi-transcript-import'
-import { readWindowsDiscoveryPath } from '../pty/environment/windows-app-path'
+import {
+  inheritWindowsDiscoveryPath,
+  readWindowsDiscoveryPath
+} from '../pty/environment/windows-app-path'
+
+function mergePiEnvOverrides(
+  env: Record<string, string>,
+  envOverrides: Readonly<Record<string, string>> | undefined
+): Record<string, string> {
+  if (!envOverrides) {
+    return env
+  }
+  const merged = overlayEnvironmentVariables(env, envOverrides, process.platform)
+  inheritWindowsDiscoveryPath(env, merged)
+  return merged
+}
 
 function resolvePiRpcProgramAsync(
   env: Readonly<Record<string, string>>,
@@ -55,18 +73,22 @@ export const PI_RPC_RUNTIME_METADATA: StructuredAgentRuntimeMetadata = {
   launchCheck: {
     resolveLaunch: async (env, commandSettings) => {
       const resolved = await resolvePiRpcProgramAsync(env, commandSettings)
+      const shimResolved = await resolveDiscoveryWindowsPiShimAsync(resolved, env, commandSettings)
       return {
-        ...(await resolveDiscoveryWindowsPiShimAsync(resolved, env, commandSettings)),
-        env
+        ...shimResolved,
+        env: mergePiEnvOverrides(env, shimResolved.envOverrides)
       }
     },
     minimumVersions: PI_RPC_MINIMUM_VERSIONS
   },
   chatProgram: {
-    resolve: async (env, commandSettings) => ({
-      ...(await resolvePiRpcProgramAsync(env, commandSettings)),
-      env
-    })
+    resolve: async (env, commandSettings) => {
+      const resolved = await resolvePiRpcProgramAsync(env, commandSettings)
+      return {
+        ...resolved,
+        env: mergePiEnvOverrides(env, resolved.envOverrides)
+      }
+    }
   },
   resolveAccountHome: async ({ launchEnv }) => {
     const tildeHome = resolveAbsoluteDirOverride(

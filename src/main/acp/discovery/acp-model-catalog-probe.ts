@@ -113,7 +113,15 @@ export function createAcpModelCatalogProbe(
     const prefix = spec.agent === 'dsh' ? '' : status.stampPrefix
     return {
       answerSignIn: spec.signIn?.answered,
-      identity: { command, prefixArgs, cwd, workspace },
+      identity: {
+        command,
+        prefixArgs,
+        cwd,
+        workspace,
+        ...(resolved.envOverrides
+          ? { envOverrides: Object.entries(resolved.envOverrides).sort() }
+          : {})
+      },
       inputStamp: prefix + stamp.inputStamp,
       alternateInputStamp: stamp.alternateInputStamp && prefix + stamp.alternateInputStamp,
       run: async (

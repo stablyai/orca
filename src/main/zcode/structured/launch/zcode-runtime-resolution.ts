@@ -294,7 +294,7 @@ export async function resolveZcodeCli(
 ): Promise<ResolvedZcodeRuntime> {
   const homePath = env.HOME ?? env.USERPROFILE
   const pathEnv = readWindowsDiscoveryPath(env) ?? env.PATH ?? env.Path ?? null
-  const { command, prefixArgs } = await resolveStructuredAgentCommandAsync(
+  const { command, prefixArgs, envOverrides } = await resolveStructuredAgentCommandAsync(
     'zcode',
     commandSettings,
     {
@@ -302,7 +302,12 @@ export async function resolveZcodeCli(
       ...(homePath ? { homePath } : {})
     }
   )
-  return { kind: 'standalone-cli', command, prefixArgs }
+  return {
+    kind: 'standalone-cli',
+    command,
+    prefixArgs,
+    ...(envOverrides ? { extraEnv: envOverrides } : {})
+  }
 }
 
 /** Explicit user command overrides bundle discovery; otherwise prefer Desktop bundle, then CLI on PATH. */

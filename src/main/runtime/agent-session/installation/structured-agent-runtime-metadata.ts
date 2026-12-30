@@ -38,6 +38,7 @@ import {
   claudeModelCatalogDiscovery,
   codexModelCatalogDiscovery
 } from '../model-catalog/structured-agent-model-catalog-discovery'
+import { overlayEnvironmentVariables } from '#shared/shell/launch/environment-overlay'
 import { resolveStructuredAgentCommandAsync } from '../../../native-chat/agent-launch/structured-agent-command-resolution'
 import { getProfileUserDataPath } from '../../../orca-profiles/profile-storage-paths'
 import {
@@ -59,6 +60,22 @@ export type StructuredAgentRuntimeCatalogEntry =
   | { kind: 'pi' | 'muse' | 'codex' | 'claude' | 'zcode'; metadata: StructuredAgentRuntimeMetadata }
   | { kind: 'acp'; metadata: StructuredAgentRuntimeMetadata; spec: AcpLaunchSpec }
 
+function mergeResolvedCommandEnv(
+  base: Record<string, string>,
+  envOverrides: Readonly<Record<string, string>> | undefined,
+  specEnv?: Readonly<Record<string, string>>
+): Record<string, string> {
+  if (!envOverrides) {
+    return specEnv ? { ...base, ...specEnv } : base
+  }
+  const withOverrides = overlayEnvironmentVariables(base, envOverrides, process.platform)
+  const merged = specEnv
+    ? overlayEnvironmentVariables(withOverrides, specEnv, process.platform)
+    : withOverrides
+  inheritWindowsDiscoveryPath(base, merged)
+  return merged
+}
+
 // Why the host's data folder: a start runs Orca's installed release before PATH.
 function acpChatProgram(spec: AcpLaunchSpec): StructuredAgentChatProgram {
   const { agent, managedRuntime } = spec
@@ -67,7 +84,13 @@ function acpChatProgram(spec: AcpLaunchSpec): StructuredAgentChatProgram {
       const env = { ...shellEnv, ...spec.env }
       inheritWindowsDiscoveryPath(shellEnv, env)
       const options = { commandSettings, dataDirectory: getProfileUserDataPath() }
-      return { ...(await resolveAcpLaunchCommand(spec, env, options)), env }
+      const resolved = await resolveAcpLaunchCommand(spec, env, options)
+      return {
+        ...resolved,
+        env: resolved.envOverrides
+          ? mergeResolvedCommandEnv(shellEnv, resolved.envOverrides, spec.env)
+          : env
+      }
     },
     ...(managedRuntime ? { installable: () => managedRuntime.pin() !== null } : {}),
     // Hosts without the user's own install can install Orca's copy.
@@ -88,7 +111,8 @@ function cliChatProgram(agent: 'claude' | 'codex'): StructuredAgentChatProgram {
       const homePath = env.HOME ?? env.USERPROFILE
       const pathEnv = readWindowsDiscoveryPath(env) ?? env.PATH ?? env.Path ?? null
       const options = { pathEnv, ...(homePath ? { homePath } : {}) }
-      return { ...(await resolveStructuredAgentCommandAsync(agent, commandSettings, options)), env }
+      const resolved = await resolveStructuredAgentCommandAsync(agent, commandSettings, options)
+      return { ...resolved, env: mergeResolvedCommandEnv(env, resolved.envOverrides) }
     },
     // Hosts without the user's own install can install Orca's copy.
     installable: () => managedAgentCli(agent).available()
@@ -123,7 +147,12 @@ export function acpMetadata(spec: AcpLaunchSpec): StructuredAgentRuntimeMetadata
                 commandSettings,
                 dataDirectory: null
               })
-              return { ...invocation, env }
+              return {
+                ...invocation,
+                env: invocation.envOverrides
+                  ? mergeResolvedCommandEnv(shellEnv, invocation.envOverrides, spec.env)
+                  : env
+              }
             },
             minimumVersions,
             ...(spec.versionArgs ? { versionArgs: spec.versionArgs } : {})

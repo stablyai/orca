@@ -3,6 +3,9 @@ import { isAbsolute, posix, win32 } from 'node:path'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import { withoutBlockedFullAccessWords } from '#shared/agent-launch/permissions/agent-full-access-args'
+import { isPosixAliasNameCandidate } from './posix-shell-alias-parser'
+import { resolvePosixShellAliasAsync } from './posix-shell-alias-resolution'
 import {
   expandHomeArgs,
   isSpawnableCommand,
@@ -102,16 +105,90 @@ export type StructuredAgentCommand = {
   prefixArgs: string[]
   /** The name of the program the user's Command runs, never its arguments; absent for the stock CLI. */
   configuredProgram?: string
+  /** Leading environment assignments expanded from a POSIX shell alias. */
+  envOverrides?: Record<string, string>
+}
+
+type ResolvedOverrideInvocation = {
+  command: string
+  prefixArgs: string[]
+  program: string
+  envOverrides?: Record<string, string>
+}
+
+type OverrideResolution =
+  | { ok: true; invocation: ResolvedOverrideInvocation }
+  | { ok: false; diagnostic?: string }
+
+async function resolveAliasOverrideAsync(
+  agent: TuiAgent,
+  plan: { program: string; prefixArgs: string[] },
+  options: CommandOptions,
+  lookupOptions: CommandOptions,
+  mounts: readonly string[]
+): Promise<OverrideResolution> {
+  const probeEnv: NodeJS.ProcessEnv =
+    options.homePath && options.homePath !== process.env.HOME
+      ? { ...process.env, HOME: options.homePath }
+      : process.env
+  const alias = await resolvePosixShellAliasAsync(plan.program, {
+    env: probeEnv,
+    ...(options.signal ? { signal: options.signal } : {}),
+    resolveExecutable: (targetProgram, pathOverride) =>
+      resolveExecutableCommandAsync(targetProgram, {
+        ...lookupOptions,
+        ...(pathOverride !== undefined
+          ? {
+              pathEnv:
+                mounts.length === 0
+                  ? pathOverride
+                  : withoutWindowsDriveMountDirs(pathOverride, mounts)
+            }
+          : {})
+      })
+  })
+  if (alias.status === 'resolved') {
+    const combinedArgs = withoutBlockedFullAccessWords(
+      agent,
+      [...alias.prefixArgs, ...plan.prefixArgs],
+      alias.program
+    )
+    return {
+      ok: true,
+      invocation: {
+        command: alias.command,
+        prefixArgs: expandHomeArgs(combinedArgs, options.homePath),
+        program: alias.program,
+        ...(alias.envOverrides ? { envOverrides: alias.envOverrides } : {})
+      }
+    }
+  }
+  if (alias.status === 'targetNotFound') {
+    return {
+      ok: false,
+      diagnostic: `Shell alias '${alias.alias}' points to '${alias.targetProgram}', which isn't a program Orca can find`
+    }
+  }
+  if (alias.status === 'unsupportedSyntax') {
+    return {
+      ok: false,
+      diagnostic: `Shell alias '${alias.alias}' uses shell syntax Orca cannot run directly`
+    }
+  }
+  if (alias.status === 'cycle') {
+    return { ok: false, diagnostic: `Shell alias '${alias.alias}' loops back to itself` }
+  }
+  return { ok: false }
 }
 
 async function resolveOverrideAsync(
   agent: TuiAgent,
   settings: CommandSettings | null | undefined,
   options: CommandOptions
-) {
+): Promise<OverrideResolution> {
   const plan = allowedAgentCommandPlan(agent, settings, options.platform)
   if (!plan) {
-    return null
+    return { ok: false }
   }
   const overlay = settings?.agentDefaultEnv?.[agent]
   options.signal?.throwIfAborted()
@@ -119,27 +196,36 @@ async function resolveOverrideAsync(
   options.signal?.throwIfAborted()
   const rawPath = options.pathEnv ?? overlay?.PATH ?? overlay?.Path
   const effectivePath = mounts.length === 0 ? rawPath : (rawPath ?? process.env.PATH ?? null)
-  const command = await resolveExecutableCommandAsync(plan.program, {
-    ...options,
-    pathEnv:
-      mounts.length === 0 || effectivePath === null || effectivePath === undefined
-        ? effectivePath
-        : withoutWindowsDriveMountDirs(effectivePath, mounts)
-  })
-  return command
-    ? {
+  const pathEnv =
+    mounts.length === 0 || effectivePath === null || effectivePath === undefined
+      ? effectivePath
+      : withoutWindowsDriveMountDirs(effectivePath, mounts)
+  const lookupOptions: CommandOptions = { ...options, pathEnv }
+  // Fast path: directly resolvable executables never spawn a shell probe.
+  const command = await resolveExecutableCommandAsync(plan.program, lookupOptions)
+  if (command) {
+    return {
+      ok: true,
+      invocation: {
         command,
         prefixArgs: expandHomeArgs(plan.prefixArgs, options.homePath),
         program: plan.program
       }
-    : null
+    }
+  }
+  const platform = options.platform ?? process.platform
+  if (platform === 'win32' || !isPosixAliasNameCandidate(plan.program)) {
+    return { ok: false }
+  }
+  return resolveAliasOverrideAsync(agent, plan, options, lookupOptions, mounts)
 }
 
 function finalizeOverride(
   agent: TuiAgent,
   settings: CommandSettings,
   options: CommandOptions,
-  invocation: { command: string; prefixArgs: string[]; program: string } | null
+  invocation: ResolvedOverrideInvocation | null,
+  diagnosticOverride?: string
 ): StructuredAgentCommand {
   const configured = settings.agentCmdOverrides?.[agent]?.trim() ?? ''
   const platform = options.platform ?? process.platform
@@ -148,6 +234,9 @@ function finalizeOverride(
       `the ${agent} Command setting is not a runnable program`,
       { reason: 'agentCommandNotRunnable' }
     )
+    if (diagnosticOverride) {
+      throw withProviderDiagnostic(refusal, providerDiagnostic(diagnosticOverride, 'person'))
+    }
     // Shell syntax keeps the general sentence, which says how to fix it; only a name not found is named.
     const plan = invocation ? null : structuredAgentCommandPlan(configured, platform)
     throw plan
@@ -160,7 +249,8 @@ function finalizeOverride(
   return {
     command: invocation.command,
     prefixArgs: invocation.prefixArgs,
-    configuredProgram: (platform === 'win32' ? win32 : posix).basename(invocation.program)
+    configuredProgram: (platform === 'win32' ? win32 : posix).basename(invocation.program),
+    ...(invocation.envOverrides ? { envOverrides: invocation.envOverrides } : {})
   }
 }
 
@@ -223,11 +313,13 @@ export async function resolveStructuredAgentCommandAsync(
     )
     return finalizeStockCommand(agent, command, resolved, options)
   }
+  const override = await resolveOverrideAsync(agent, settings, options)
   return finalizeOverride(
     agent,
     settings,
     options,
-    await resolveOverrideAsync(agent, settings, options)
+    override.ok ? override.invocation : null,
+    override.ok ? undefined : override.diagnostic
   )
 }
 

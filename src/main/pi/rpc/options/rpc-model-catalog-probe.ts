@@ -88,7 +88,7 @@ export function createPiModelCatalogProbe(deps: PiModelCatalogProbeDeps): AgentM
     assertStructuredAgentResolutionCurrent(operation)
     const cwd = deps.homePath ?? homedir()
     const accountDir = requireLegacyAgentSessionAccountHome(accountHome).path
-    const { env, command, prefixArgs } = await resolvePiRpcInvocation({
+    const { env, command, prefixArgs, envOverrides } = await resolvePiRpcInvocation({
       operation,
       accountDir,
       resolveEnvironment:
@@ -103,7 +103,12 @@ export function createPiModelCatalogProbe(deps: PiModelCatalogProbeDeps): AgentM
     })
     assertStructuredAgentResolutionCurrent(operation)
     return {
-      identity: { command, prefixArgs, cwd },
+      identity: {
+        command,
+        prefixArgs,
+        cwd,
+        ...(envOverrides ? { envOverrides: Object.entries(envOverrides).sort() } : {})
+      },
       inputStamp: JSON.stringify(
         await Promise.all([
           agentModelCatalogInputStamp({
