@@ -169,6 +169,10 @@ export const CONNECTOR_CLOUD_TEAMS_TEAMMATE_SETUP_FEATURE = 'teams.teammateSetup
 export const takesTeamsTeammateSetup = (cloudFeatures: ReadonlySet<string>): boolean =>
   cloudFeatures.has(CONNECTOR_CLOUD_TEAMS_TEAMMATE_SETUP_FEATURE)
 
+/** The cloud's Slack sign-in can be held to one person or workspace, and a bot's Slack state says
+ *  `needsOwner`. */
+export const CONNECTOR_CLOUD_SLACK_OWNER_SIGN_IN_FEATURE = 'slack.ownerSignIn'
+
 /** Listed by a host that supports `orca discord read` and `--download` placeholder lines. */
 export const CONNECTOR_DISCORD_READ_FEATURE = 'discord.read'
 
