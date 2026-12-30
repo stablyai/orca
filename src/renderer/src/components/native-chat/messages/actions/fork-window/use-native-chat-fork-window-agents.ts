@@ -10,7 +10,8 @@ import { chatProviderAgents } from '@/runtime/native-chat/agent-catalogs/chat-pr
 import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
 import { isTuiAgentEnabled } from '#shared/agent-launch/catalog/tui-agent-selection'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
-import { useDisabledAgents } from '@/hooks/composer-state/workspace-target/use-disabled-agents'
+import { useAgentMenuLaunchFacts } from '@/lib/agent-session/launch/routing/agent-menu-launch-facts'
+import { useHostAgentMenuSettings } from '@/runtime/agent-launch-settings/use-host-agent-launch-preferences'
 import { workspaceKindForWorktreeId } from '#shared/agent-launch/contracts/workspace-launch-kind'
 
 export type NativeChatForkAgents = {
@@ -36,12 +37,11 @@ export function useNativeChatForkAgents(
 ): NativeChatForkAgents {
   const desktopSettings = useAppStoreKey('settings')
   // The continuation's rule, kept current: the destination's disabled list, this computer's while it inherits.
-  const disabled = useDisabledAgents(
-    worktreeId
-      ? { kind: workspaceKindForWorktreeId(worktreeId), worktreeId }
-      : { kind: 'floating' },
-    desktopSettings
+  const hostFacts = useAgentMenuLaunchFacts(
+    worktreeId ? { kind: workspaceKindForWorktreeId(worktreeId), worktreeId } : { kind: 'floating' }
   )
+  const host = useHostAgentMenuSettings(hostFacts, desktopSettings, true, false)
+  const disabled = (host.inherited ? desktopSettings : host.settings)?.disabledTuiAgents
   const [found, setFound] = useState<Found | null>(null)
   useEffect(() => {
     if (!worktreeId) {
