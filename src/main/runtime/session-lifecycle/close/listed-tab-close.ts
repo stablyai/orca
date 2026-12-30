@@ -48,7 +48,6 @@ export class ListedTabClose {
   ): Promise<MobileSessionTabCloseOutcome> {
     const { window, catalog, browser, tabs } = this.deps
     const { refusals } = this
-    const { panes, mainRows, headless } = this.closes
     const rendererFence = options.clientNavigationId
       ? window.graphAuthority.captureRendererFence()
       : undefined
@@ -88,6 +87,38 @@ export class ListedTabClose {
     if (echoRefusal) {
       return echoRefusal
     }
+    const { expectedTerminalHandle, expectedTypedInputRevision } = options
+    const claimedPtyId =
+      expectedTerminalHandle !== undefined && expectedTypedInputRevision !== undefined
+        ? (this.deps.records.resolveLiveLeafForHandle(expectedTerminalHandle)?.ptyId ?? null)
+        : null
+    if (
+      claimedPtyId &&
+      expectedTypedInputRevision !== undefined &&
+      !this.deps.records.terminalRunFacts.claimClose(claimedPtyId, expectedTypedInputRevision)
+    ) {
+      return refusals.refuseStaleTerminal(worktreeId)
+    }
+    let outcome: MobileSessionTabCloseOutcome | undefined
+    try {
+      outcome = await this.closeMatchedTerminal(ask, closesTab, closedIds)
+      return outcome
+    } finally {
+      if (claimedPtyId && (!outcome || outcome.refused)) {
+        this.deps.records.terminalRunFacts.releaseClose(claimedPtyId)
+      }
+    }
+  }
+
+  private async closeMatchedTerminal(
+    ask: TerminalAsk,
+    closesTab: boolean,
+    closedIds: readonly string[]
+  ): Promise<MobileSessionTabCloseOutcome> {
+    const { window } = this.deps
+    const { refusals } = this
+    const { panes, mainRows, headless } = this.closes
+    const { worktreeId, tabId, options, snapshot, tab } = ask
     const stillCurrent = closesTab
       ? undefined
       : panes.capturePane(worktreeId, { tabId: tab.parentTabId, leafId: tab.leafId })
