@@ -1,5 +1,6 @@
 // Frozen relay RPC set and hello: newer apps drive a daemon of this version unchanged, and an app
 // downgraded since drives a newer daemon's kept relays with them (hello at that daemon's version).
+import type { LoginSaveResult } from '../../telemetry/claude-login-save'
 import type { ToolRelayFrontKept } from './daemon-tool-relay-front-protocol'
 export const PROVIDER_RELAY_PROTOCOL_VERSION = 63
 export const TOOL_RELAY_FRONT_PROTOCOL_VERSION = 65
@@ -165,13 +166,13 @@ export type ProviderRelayRequest =
   | {
       id: string
       type: 'relayClose'
-      payload: { relayId: string; grace?: 'brief'; finishedOn?: string }
+      payload: { relayId: string; grace?: 'brief'; finishedOn?: string; waitForLogin?: true }
     }
   /** `relayIds`, else `chatKeys`, lists only those relays; an older daemon lists all. */
   | {
       id: string
       type: 'relayList'
-      payload?: { relayIds?: string[]; chatKeys?: string[]; spawnFenceProof?: true }
+      payload?: { relayIds?: string[]; chatKeys?: string[]; spawnFenceProof?: true; saves?: true }
     }
   | {
       id: string
@@ -445,6 +446,7 @@ export function providerRelayRequirementsMet(
 
 /** `daemonInstance`: as in `ProviderRelaySpawnResult`, the instance this listing speaks for. */
 export type ProviderRelayListResult = {
+  loginSaves?: LoginSaveResult[]
   relays: ProviderRelayInfo[]
   daemonInstance?: string
   /** It answers a `chatKeys` list with those chats alone; an older daemon lists every relay. */

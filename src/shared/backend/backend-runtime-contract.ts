@@ -1,3 +1,4 @@
+import { NOTIFICATION_FACTS, NotificationEventSchema } from './backend-notifications'
 import { CATALOG_BROADCASTS } from './backend-worktree-ipc-channels'
 import { z } from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
@@ -57,6 +58,7 @@ export {
 /** Control-peer invoke channels accepted by the backend core IPC host (includes main-only channels). */
 export const BACKEND_CONTROL_IPC_INVOKE_CHANNELS = [
   ...BACKEND_CORE_IPC_INVOKE_CHANNELS,
+  NOTIFICATION_FACTS,
   BACKEND_WINDOW_HOST_CORE_CHANNEL,
   BACKEND_DESKTOP_CORE_CHANNEL,
   BACKEND_SHUTDOWN_CHECKPOINT_CHANNEL
@@ -196,8 +198,10 @@ export type BackendRuntimeJiraImageResult = z.infer<typeof BackendRuntimeJiraIma
 
 export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
   z.discriminatedUnion('op', [
+    NotificationEventSchema,
     z.object({
       op: z.literal('send'),
+      documentId: z.string().optional(),
       senderId: z.number().int().nonnegative().nullable(),
       channel: z.enum(BACKEND_CORE_IPC_HOST_SEND_CHANNELS),
       args: z.array(z.unknown()).max(4)
@@ -216,13 +220,19 @@ export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
       op: z.literal('settingsSnapshot'),
       settings: z.record(z.string(), z.unknown())
     }),
+    z.object({ op: z.literal('clearSshBrowserStorage'), targetId: z.string().min(1) }),
     z.object({ op: z.literal('profileSaveDelay'), delayed: z.boolean() }),
     z.object({
       op: z.literal('window'),
       action: BackendWindowHostActionSchema
     }),
     z.object({ op: z.literal('raiseWindow'), windowKey: z.string().min(1) }),
-    z.object({ op: z.literal('shownVisibleWindow') })
+    z.object({ op: z.literal('shownVisibleWindow') }),
+    z.object({
+      op: z.literal('resetMacFolderAccess'),
+      cwdClass: z.enum(['documents', 'desktop', 'downloads']),
+      canonicalPath: z.string().min(1)
+    })
   ])
 )
 export type BackendRuntimeCoreIpcHostParams = z.infer<typeof BackendRuntimeCoreIpcHostParamsSchema>
