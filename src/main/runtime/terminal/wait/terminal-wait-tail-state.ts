@@ -1,3 +1,7 @@
+import {
+  trimTerminalPartialLine,
+  type TerminalPartialLine
+} from '../output/tail/terminal-tail-partial-line'
 import type { RuntimeTerminalWaitBlockedReason } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import {
   readTerminalTailPreview,
@@ -36,17 +40,17 @@ function collectTrimmedWaitText(lines: TerminalTailLineSource, partialLine: stri
 
 export function buildTerminalWaitText(
   lines: TerminalTailLineSource,
-  partialLine: string,
+  partialLine: TerminalPartialLine,
   preview: LazyPreview
 ): string {
-  const waitText = collectTrimmedWaitText(lines, partialLine)
+  const waitText = collectTrimmedWaitText(lines, trimTerminalPartialLine(partialLine))
   // Readiness headers can fall outside the short preview.
   return waitText.length > 0 ? waitText : resolvePreview(preview)
 }
 
 export function readTerminalWaitText(record: {
   tailBuffer: TerminalTailLineSource
-  tailPartialLine: string
+  tailPartialLine: TerminalPartialLine
   tailPreview: string | null
 }): string {
   return buildTerminalWaitText(record.tailBuffer, record.tailPartialLine, () =>
@@ -64,10 +68,11 @@ export type TerminalTailWaitState = {
 // Per-chunk caching avoids reparsing 256KiB tails; parse only candidate-bearing tails.
 export function computeTerminalTailWaitState(
   lines: TerminalTailLineSource,
-  partialLine: string,
+  partialLine: TerminalPartialLine,
   preview: LazyPreview
 ): TerminalTailWaitState {
-  const tailInspection = inspectTerminalWaitTail(lines, partialLine)
+  const partialText = trimTerminalPartialLine(partialLine)
+  const tailInspection = inspectTerminalWaitTail(lines, partialText)
   if (!tailInspection.fromTail) {
     const resolvedPreview = resolvePreview(preview)
     return {
@@ -80,7 +85,7 @@ export function computeTerminalTailWaitState(
     // Signal-free chunks need no retained 256KiB waitText rebuild.
     return { waitText: '', signal: null, fromTail: true }
   }
-  const tailText = collectTrimmedWaitText(lines, partialLine)
+  const tailText = collectTrimmedWaitText(lines, partialText)
   const fromTail = tailText.length > 0
   const waitText = fromTail ? tailText : resolvePreview(preview)
   return {

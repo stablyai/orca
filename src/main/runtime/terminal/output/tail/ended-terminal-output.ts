@@ -20,7 +20,7 @@ export type EndedTerminalOutput = {
 export function keepEndedTerminalOutput(pty: RuntimePtyWorktreeRecord, endedOnItsOwn: boolean) {
   if (!endedOnItsOwn) {
     pty.endedOutput = null
-  } else if (pty.connected || pty.tailBuffer.length > 0 || pty.tailPartialLine !== '') {
+  } else if (pty.connected || pty.tailBuffer.length > 0 || pty.tailPartialLine.length > 0) {
     const last = readHeldPtyTail('', pty, {})
     const whole = lastWholeLines(pty.tailTranscriptBuffer)
     pty.endedOutput = {

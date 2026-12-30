@@ -154,6 +154,49 @@ it('keeps a CRLF split after a long plain partial as one line break', async () =
   })
 })
 
+it('finishes a padded plain line without losing its text in cursor reads', async () => {
+  const { runtime, handle } = await terminalThatPrinted(`hello${' '.repeat(262_144)}`)
+  runtime.parts.ingestion.onPtyData('pty-1', '\n', 2)
+
+  expect(await runtime.parts.queries.readTerminal(handle, { cursor: 0 })).toMatchObject({
+    tail: ['hello'],
+    truncated: false
+  })
+  await runtime.parts.exits.onPtyExit('pty-1', 0)
+  expect(await runtime.parts.queries.readTerminal(handle, { cursor: 0 })).toMatchObject({
+    tail: ['hello'],
+    truncated: false
+  })
+})
+
+it('keeps earlier output when trailing padding fills the character budget', async () => {
+  const { runtime, handle } = await terminalThatPrinted('important\n')
+  runtime.parts.ingestion.onPtyData('pty-1', ' '.repeat(262_144), 2)
+  expect(await runtime.parts.queries.readTerminal(handle)).toMatchObject({
+    tail: ['important'],
+    truncated: false
+  })
+
+  runtime.parts.ingestion.onPtyData('pty-1', '\n', 3)
+  await runtime.parts.exits.onPtyExit('pty-1', 0)
+  expect(await runtime.parts.queries.readTerminal(handle)).toMatchObject({
+    tail: ['important', ''],
+    truncated: false
+  })
+})
+
+it('charges blanks that become interior without evicting lines that still fit', async () => {
+  const prefix = 'x'.repeat(262_137)
+  const { runtime, handle } = await terminalThatPrinted(`ok\n${prefix} \t`)
+  runtime.parts.ingestion.onPtyData('pty-1', `end${' '.repeat(4_001)}`, 2)
+  runtime.parts.ingestion.onPtyData('pty-1', '\n', 3)
+
+  expect(await runtime.parts.queries.readTerminal(handle, { cursor: 0 })).toMatchObject({
+    tail: ['ok', `${prefix} \tend`],
+    truncated: false
+  })
+})
+
 it('joins a surrogate pair split across chunks just under the 256 KiB budget', async () => {
   const { runtime, handle } = await terminalThatPrinted('')
   runtime.parts.ingestion.onPtyData('pty-1', 'a'.repeat(262_140), 2)
@@ -174,6 +217,12 @@ it('caps a carriage-return redraw after a long plain partial at 4,000 characters
 
   expect(await runtime.parts.queries.readTerminal(handle)).toMatchObject({
     tail: ['b'.repeat(4_000)],
+    truncated: true
+  })
+
+  runtime.parts.ingestion.onPtyData('pty-1', 'c'.repeat(5_000), 4)
+  expect(await runtime.parts.queries.readTerminal(handle)).toMatchObject({
+    tail: ['c'.repeat(4_000)],
     truncated: true
   })
 })

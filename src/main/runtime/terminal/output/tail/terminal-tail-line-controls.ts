@@ -8,7 +8,7 @@ import {
 } from '../../../../../shared/text/surrogate-safe-text-slice'
 import { MAX_TAIL_CHARS, MAX_TAIL_LINES, MAX_TAIL_PARTIAL_CHARS } from './terminal-tail-limits'
 
-export function trimTerminalLineRight(line: string): string {
+export function terminalLineContentEnd(line: string): number {
   let end = line.length
   while (end > 0) {
     const code = line.charCodeAt(end - 1)
@@ -17,12 +17,17 @@ export function trimTerminalLineRight(line: string): string {
     }
     end -= 1
   }
+  return end
+}
+
+export function trimTerminalLineRight(line: string): string {
+  const end = terminalLineContentEnd(line)
   return end === line.length ? line : line.slice(0, end)
 }
 
 // A later chunk can continue the line, so keep its trailing blanks unless they would crowd out its text.
-export function retainPartialLineBlanks(line: string, limit = MAX_TAIL_PARTIAL_CHARS): string {
-  return line.length > limit ? trimTerminalLineRight(line) : line
+export function retainPartialLineBlanks(line: string): string {
+  return line.length > MAX_TAIL_PARTIAL_CHARS ? trimTerminalLineRight(line) : line
 }
 
 // After trailing blanks the cursor is kept, so a later carriage return overwrites instead of clearing.
@@ -96,24 +101,15 @@ export function splitRetainedTerminalTailSegments(value: string): {
 }
 
 // The splitter gives us a fresh array. Reuse it unless the character limit drops a prefix.
-export function consumeTerminalTailCompleteSegments(segments: string[], source: string): string[] {
-  // Plain rows together cannot exceed the length of the chunk they came from.
-  if (
-    segments.length > 1 &&
-    source.length <= MAX_TAIL_CHARS &&
-    !source.includes('\r') &&
-    !source.includes('\u001b') &&
-    !source.includes('\u0008')
-  ) {
-    return segments
-  }
+export function consumeTerminalTailCompleteSegments(segments: string[], plain: boolean): string[] {
   let totalChars = 0
   for (let index = segments.length - 1; index >= 0; index -= 1) {
-    const line = applyTerminalLineControls(segments[index]!).text
+    const segment = segments[index]!
+    const line = trimTerminalLineRight(plain ? segment : applyTerminalLineControls(segment).text)
     segments[index] = line
     totalChars += line.length
-    if (totalChars > MAX_TAIL_CHARS && index > 0) {
-      return segments.slice(index)
+    if (totalChars > MAX_TAIL_CHARS) {
+      return segments.slice(index + 1)
     }
   }
   return segments

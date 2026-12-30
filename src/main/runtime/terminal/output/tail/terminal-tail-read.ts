@@ -4,7 +4,7 @@ import type {
   RuntimeTerminalState
 } from '../../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import { sliceFromCodeUnitStart } from '../../../../../shared/text/surrogate-safe-text-slice'
-import { trimTerminalLineRight } from './terminal-tail-line-controls'
+import { trimTerminalPartialLine, type TerminalPartialLine } from './terminal-tail-partial-line'
 import { sliceTailLines, tailLineAt, type TerminalTailLineSource } from './terminal-tail-state'
 import {
   DEFAULT_TERMINAL_READ_LIMIT,
@@ -52,7 +52,7 @@ export function readTerminalTail(args: {
   status: RuntimeTerminalState
   previewLines: TerminalTailLineSource
   completedLines: TerminalTailLineSource
-  partialLine: string
+  partialLine: TerminalPartialLine
   completedLineCount: number
   bufferTruncated: boolean
   oldestCompletedLineSliced?: boolean
@@ -99,7 +99,7 @@ export function readTerminalTail(args: {
 
   // Why: un-cursored reads are preview reads — return the latest bounded view; the larger buffer stays available via cursor reads + --limit.
   const limit = terminalReadLimit(args.limit, DEFAULT_TERMINAL_READ_LIMIT)
-  const partialLine = trimTerminalLineRight(args.partialLine)
+  const partialLine = trimTerminalPartialLine(args.partialLine)
   const hasPartial = partialLine.length > 0
   const allLineCount = args.previewLines.length + (hasPartial ? 1 : 0)
   let lineBoundedTail: string[]
@@ -195,7 +195,7 @@ export function labelTerminalReadSource(read: RuntimeTerminalRead): RuntimeTermi
 
 /** A terminal's last nonblank lines from the tail its record keeps, readable after its process is gone. */
 export function terminalLastOutput(
-  record: { tailBuffer: TerminalTailLineSource; tailPartialLine: string } | undefined,
+  record: { tailBuffer: TerminalTailLineSource; tailPartialLine: TerminalPartialLine } | undefined,
   lineCount = 15
 ): string | undefined {
   if (!record || lineCount <= 0) {
@@ -203,7 +203,7 @@ export function terminalLastOutput(
   }
   const collected: string[] = []
   if (record.tailPartialLine.length > 0) {
-    const trimmed = record.tailPartialLine.trimEnd()
+    const trimmed = trimTerminalPartialLine(record.tailPartialLine).trimEnd()
     if (trimmed.trim().length > 0) {
       collected.push(trimmed)
     }

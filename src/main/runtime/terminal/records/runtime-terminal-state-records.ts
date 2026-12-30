@@ -1,4 +1,5 @@
 import type { KittyPlaceholderImages } from '../output/kitty-placeholder-images'
+import type { TerminalPartialLine } from '../output/tail/terminal-tail-partial-line'
 import { tabListOfPty } from '../../session-tabs/person/person-workspace-target'
 import { worktreeIdsEqual } from '../../../../shared/worktree/id'
 import type { AgentStatus } from '../../../../shared/agent-status/title/agent-title-core'
@@ -40,7 +41,7 @@ type RuntimeTerminalTailState = {
   tailBuffer: TerminalLineRing
   tailTranscriptBuffer: TerminalLineRing
   tailTranscriptChars: number
-  tailPartialLine: string
+  tailPartialLine: TerminalPartialLine
   tailPendingAnsi: string
   tailRedrawCursor: RetainedTailRedrawCursor | null
   tailTruncated: boolean

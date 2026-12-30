@@ -1,3 +1,8 @@
+import {
+  terminalPartialLinesEqual,
+  trimTerminalPartialLine,
+  type TerminalPartialLine
+} from './terminal-tail-partial-line'
 import { sliceTailAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
 import {
   createTerminalLineRing,
@@ -26,7 +31,10 @@ export function sliceTailLines(
   return source instanceof TerminalLineRing ? source.slice(start, end) : source.slice(start, end)
 }
 
-export function buildPreview(lines: TerminalTailLineSource, partialLine: string): string {
+export function buildPreview(
+  lines: TerminalTailLineSource,
+  partialLine: TerminalPartialLine
+): string {
   const previewLines: string[] = []
   const collectVisibleLine = (line: string): void => {
     const trimmed = line.trim()
@@ -36,7 +44,7 @@ export function buildPreview(lines: TerminalTailLineSource, partialLine: string)
   }
 
   if (partialLine.length > 0) {
-    collectVisibleLine(partialLine)
+    collectVisibleLine(trimTerminalPartialLine(partialLine))
   }
   for (
     let index = lines.length - 1;
@@ -52,7 +60,7 @@ export function buildPreview(lines: TerminalTailLineSource, partialLine: string)
 
 export function readTerminalTailPreview(record: {
   tailBuffer: TerminalTailLineSource
-  tailPartialLine: string
+  tailPartialLine: TerminalPartialLine
   tailPreview: string | null
 }): string {
   if (record.tailPreview === null) {
@@ -102,7 +110,7 @@ export function appendCompletedTerminalTranscript(
 export function tailStateMatches(
   lines: TerminalLineRing,
   transcriptLines: TerminalLineRing,
-  partialLine: string,
+  partialLine: TerminalPartialLine,
   pendingAnsi: string,
   redrawCursor: RetainedTailRedrawCursor | null,
   truncated: boolean,
@@ -110,7 +118,7 @@ export function tailStateMatches(
   snapshot: {
     lines: TerminalLineRing
     transcriptLines: TerminalLineRing
-    partialLine: string
+    partialLine: TerminalPartialLine
     pendingAnsi: string
     redrawCursor: RetainedTailRedrawCursor | null
     truncated: boolean
@@ -118,7 +126,7 @@ export function tailStateMatches(
   }
 ): boolean {
   if (
-    partialLine !== snapshot.partialLine ||
+    !terminalPartialLinesEqual(partialLine, snapshot.partialLine) ||
     pendingAnsi !== snapshot.pendingAnsi ||
     !tailRedrawCursorsMatch(redrawCursor, snapshot.redrawCursor) ||
     truncated !== snapshot.truncated ||
@@ -156,7 +164,7 @@ function tailRedrawCursorsMatch(
 type TailMirrorRecord = {
   tailBuffer: TerminalLineRing
   tailTranscriptBuffer: TerminalLineRing
-  tailPartialLine: string
+  tailPartialLine: TerminalPartialLine
   tailPendingAnsi: string
   tailRedrawCursor: RetainedTailRedrawCursor | null
   tailTruncated: boolean

@@ -1,4 +1,5 @@
 import { MAX_RESTORE_TAIL_SEED_CHARS } from '#shared/terminal/replay/terminal-scrollback-limits'
+import type { TerminalPartialLine } from './terminal-tail-partial-line'
 import { sliceTailAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import { normalizeTerminalChunk } from '../terminal-ansi-normalization'
 import {
@@ -14,7 +15,7 @@ export type RestoredTerminalTailSeed = {
   lines: TerminalLineRing
   transcriptLines: TerminalLineRing
   transcriptChars: number
-  partialLine: string
+  partialLine: TerminalPartialLine
   pendingAnsi: string
   redrawCursor: RetainedTailRedrawCursor | null
   truncated: boolean
@@ -27,7 +28,7 @@ export type RestorableTerminalTailRecord = {
   tailBuffer: TerminalLineRing
   tailTranscriptBuffer: TerminalLineRing
   tailTranscriptChars: number
-  tailPartialLine: string
+  tailPartialLine: TerminalPartialLine
   tailPendingAnsi: string
   tailRedrawCursor: RetainedTailRedrawCursor | null
   tailTruncated: boolean

@@ -1,3 +1,4 @@
+import { trimTerminalPartialLine } from '../output/tail/terminal-tail-partial-line'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import {
   compiledFromActiveAgentStateRules,
@@ -37,7 +38,7 @@ function olderLinesMayCount(pty: WaitTailRecord, agent: TuiAgent | null): boolea
     return true
   }
   const { traces, otherEvidence, tests } = readyLineTests()
-  const partial = pty.tailPartialLine.trim().toLowerCase()
+  const partial = trimTerminalPartialLine(pty.tailPartialLine).trim().toLowerCase()
   const inRing = pty.tailBuffer.lastMatches(tests)
   const lastLine = new Map(
     tests.map((test, index) => [test, test(partial) ? Number.POSITIVE_INFINITY : inRing[index]!])
@@ -114,7 +115,7 @@ export function readTuiIdleTail(pty: WaitTailRecord, agent: TuiAgent | null): Wa
 }
 
 function readRecentWaitText({ tailBuffer, tailPartialLine }: WaitTailRecord): string {
-  const partial = tailPartialLine.trim()
+  const partial = trimTerminalPartialLine(tailPartialLine).trim()
   const recent = partial.length > 0 ? [partial] : []
   for (let index = tailBuffer.length - 1; index >= 0 && recent.length < RECENT_LINES; index -= 1) {
     const line = tailBuffer.at(index).trim()

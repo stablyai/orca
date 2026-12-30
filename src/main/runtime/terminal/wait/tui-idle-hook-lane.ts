@@ -11,6 +11,7 @@ import {
   type HookTurnState
 } from '../../../../shared/agent-status/lifecycle/hook-lead-turn-state'
 import { tailLineAt, type TerminalTailLineSource } from '../output/tail/terminal-tail-state'
+import type { TerminalPartialLine } from '../output/tail/terminal-tail-partial-line'
 import { isLeadDoneUnderMonitoring } from '../../../../shared/agent-status/lifecycle/agent-lead-status-fold'
 
 /** The main agent's hook turn plus permission-arbiter blocked verdict, with a generic prompt for hook waits lacking recognized text. */
@@ -33,10 +34,10 @@ const CODEX_PROPOSED_PLAN_HEADER = 'Proposed Plan'
 /** Scans newest-first so the common hit (this turn's plan) returns early. */
 export function retainedTailIncludes(
   lines: TerminalTailLineSource,
-  partialLine: string,
+  partialLine: TerminalPartialLine,
   text: string
 ): boolean {
-  if (partialLine.includes(text)) {
+  if ((typeof partialLine === 'string' ? partialLine : partialLine.text()).includes(text)) {
     return true
   }
   for (let i = lines.length - 1; i >= 0; i--) {
