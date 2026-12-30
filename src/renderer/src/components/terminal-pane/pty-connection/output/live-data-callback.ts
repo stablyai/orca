@@ -337,10 +337,11 @@ export function bindLiveDataCallback(session: LiveDataCallbackSession): void {
       : null
     if (pendingForegroundQuery?.consumedCurrentChars && meta?.seq !== undefined) {
       const startSeq = meta.seq - (meta.rawLength ?? data.length)
-      session.unwrittenOutput.takeQueries(
-        startSeq + pendingForegroundQuery.consumedCurrentChars,
-        startSeq
-      )
+      const endSeq = startSeq + pendingForegroundQuery.consumedCurrentChars
+      if (session.unwrittenOutput.takeQueries(endSeq, startSeq).length === 0) {
+        // An image that shows it had it answered.
+        pendingForegroundQuery.statelessQueryData = ''
+      }
     }
     const rendererData = pendingForegroundQuery?.remainingData ?? data
     const rendererMeta = session.metaAfterConsumingCurrentChars(

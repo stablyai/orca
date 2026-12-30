@@ -3,12 +3,17 @@ import { Terminal } from '@xterm/xterm'
 import { createTerminalStructuralReplayCoordinator } from '@/lib/pane-manager/terminal-replay/terminal-structural-replay-coordinator'
 import { LEAVE_SEQUENCE } from '#shared/terminal/output/terminal-covered-output-signals'
 import { openEscapeOf } from '#shared/terminal/output/unread-terminal-output'
-import { createDiscardedPixelSizeQueryResponder } from '../../emulation/terminal-capability-replies'
+import { PANE_TERMINAL_WINDOW_OPTIONS } from '@/lib/pane-manager/pane-terminal-options'
 import { TerminalIdleCursorReset } from '../../emulation/terminal-idle-cursor-reset'
 import { createPtyOutputProcessor } from '../../pty-transport/output/pty-output-processor'
 import { bindWritePtyOutputToXterm } from '../output/write-pty-output-to-xterm'
 import { RendererOrderedSequence } from '../output/renderer-ordered-sequence'
-import { bindHiddenStartupRendererQueryWrite } from '../output/hidden-startup-renderer-query-write'
+import {
+  bindHiddenRendererQueryAdmission,
+  bindHiddenStartupRendererQueryWrite
+} from '../output/hidden-startup-renderer-query-write'
+import { installPaneCapabilityReplies } from '../emulation/pane-capability-replies'
+import { stub8x16PixelCell } from '../test-fixtures/pty-connection-test-pixel-cell'
 import { bindDeferredColdRestoreAndSnapshot } from '../deferred-cold-restore-and-snapshot'
 import { createRemotePane } from './hidden-output-restore-pane-fixture'
 import { PaneUnwrittenOutput } from './pane-unwritten-output'
@@ -39,12 +44,18 @@ async function play(output: string, steps: string) {
   cuts.push(text.length)
   const requests: ((snapshot: unknown) => void)[] = []
   const { session } = createRemotePane(() => new Promise((resolve) => requests.push(resolve)))
-  const terminal = new Terminal({ cols: 80, rows: 24, allowProposedApi: true })
+  const terminal = new Terminal({
+    cols: 80,
+    rows: 24,
+    allowProposedApi: true,
+    windowOptions: PANE_TERMINAL_WINDOW_OPTIONS
+  })
+  stub8x16PixelCell(terminal)
   const signals: string[] = []
   for (const code of [7, 11, 52]) {
     terminal.parser.registerOscHandler(code, (data) => signals.push(data) > 0)
   }
-  const answer = (): void => void signals.push('answer')
+  const answer = (): boolean => signals.push('answer') > 0
   terminal.onData(answer)
   Object.assign(session, {
     pane: { id: 1, terminal },
@@ -53,7 +64,6 @@ async function play(output: string, steps: string) {
       isVisibleRef: { current: true },
       replayingPanesRef: { current: new Map() }
     },
-    terminalCapabilityRepliesDisposable: { replyPrimaryDeviceAttributesQuery: answer },
     structuralReplayCoordinator: createTerminalStructuralReplayCoordinator(terminal),
     idleCursorReset: new TerminalIdleCursorReset(),
     inputEchoDelay: { samples: [], pendingInputAt: null },
@@ -66,12 +76,12 @@ async function play(output: string, steps: string) {
     isLatencySensitiveForegroundOutput: () => false,
     beforeTerminalOutputWrite: () => {},
     sendDesktopQueryReplyImmediate: answer,
-    respondToDiscardedPixelSizeQueries: createDiscardedPixelSizeQueryResponder(
-      terminal,
-      answer,
-      answer
-    ),
     shouldAnswerPaneOscColorQueries: () => false,
+    runtimeEnvironmentId: null,
+    isNativeWindowsConpty: false,
+    shouldSnapshotHiddenCodexOutput: false,
+    remoteOutputGatedPtyId: null,
+    syncHiddenRendererPtyDelivery: () => {},
     requestRemoteProgramRedraw: (why: string) => void signals.push(why),
     writeAbandonedRestoreGap: () => {}
   })
@@ -79,6 +89,8 @@ async function play(output: string, steps: string) {
   bindDeferredColdRestoreAndSnapshot(session)
   bindWritePtyOutputToXterm(session)
   bindHiddenStartupRendererQueryWrite(session)
+  bindHiddenRendererQueryAdmission(session)
+  installPaneCapabilityReplies(session)
   const processor = createPtyOutputProcessor({})
   const callbacks = { onData: session.dataCallback, onReplayData: session.replayDataCallback }
   const imageAt = (seq: number) => {
@@ -123,6 +135,8 @@ async function play(output: string, steps: string) {
     } else if (action === 'hide' || action === 'show') {
       session.deps.isVisibleRef.current = action === 'show'
       session.requestHiddenOutputRestoreIfNeeded()
+    } else if (action === 'codex') {
+      Object.assign(session, { shouldSnapshotHiddenCodexOutput: true })
     } else if (action === 'ask') {
       session.markHiddenOutputRestoreNeeded()
     } else if (action === 'answer') {
@@ -300,6 +314,24 @@ it.each([
     'answers a query behind an image that ends in a color',
     'o|ne\x1b[3|1mtwo',
     'print 1, image 2, query, wait, print 3',
+    ['onetwo', 'answer']
+  ],
+  [
+    'answers a query that the terminal reads while an image waits behind it',
+    'o|ne\x1b[c|two',
+    'print 1, wait, stall, print 2, image 2, print 3',
+    ['onetwo', 'answer']
+  ],
+  [
+    'answers a query once when a hidden agent pane gets its end after the image that shows it',
+    'o|ne\x1b[1|4tx|two',
+    'print 1, codex, hide, print 2, show, answer 3, wait, print 3, print 4',
+    ['onextwo', 'answer']
+  ],
+  [
+    'answers a query once when a hidden agent pane gets its end while the image is painted',
+    'o|ne\x1b[1|4t|two',
+    'print 1, codex, hide, print 2, show, image 3, print 3, answer 3, wait, print 4',
     ['onetwo', 'answer']
   ],
   [
