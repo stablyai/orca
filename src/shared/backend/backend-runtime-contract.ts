@@ -261,6 +261,12 @@ export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
       args: z.array(z.unknown()).max(4)
     }),
     z.object({
+      op: z.literal('profileRelaunch'),
+      senderId: z.number().int().nonnegative(),
+      reason: z.enum(['profile-switch', 'profile-transfer']),
+      notice: z.enum(['profile-switched', 'project-moved']).optional()
+    }),
+    z.object({
       op: z.literal('openExternal'),
       url: z.string(),
       consoleOrigin: z.string().optional()

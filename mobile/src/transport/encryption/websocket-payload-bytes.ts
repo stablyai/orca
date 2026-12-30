@@ -5,7 +5,7 @@ export function receiveBinaryAsBase64(socket: WebSocket): WebSocket {
   return Object.assign(socket, { orcaBinaryAsBase64: true })
 }
 
-export function websocketPayloadToUint8Sync(value: unknown): Uint8Array | null | undefined {
+function websocketPayloadToUint8Sync(value: unknown): Uint8Array | null | undefined {
   if (isBase64Binary(value)) {
     return decodeMobileCanonicalBase64(value.base64)
   }
@@ -25,7 +25,7 @@ export function websocketPayloadToUint8SyncOrAsync(
   return sync !== undefined ? sync : websocketPayloadToUint8(value)
 }
 
-export async function websocketPayloadToUint8(value: unknown): Promise<Uint8Array | null> {
+async function websocketPayloadToUint8(value: unknown): Promise<Uint8Array | null> {
   const sync = websocketPayloadToUint8Sync(value)
   if (sync !== undefined) {
     return sync

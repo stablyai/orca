@@ -1,7 +1,7 @@
 import type { GitPushTarget } from '../worktree/types'
 import { branchRefLabel } from '../git/refs/branch-ref-label'
 
-export type ComposerBranchSelection = {
+type ComposerBranchSelection = {
   baseBranch: string
   branchNameOverride: string | undefined
   branchAutoName: string
@@ -9,7 +9,7 @@ export type ComposerBranchSelection = {
   lastAutoName: string | undefined
 }
 
-export function resolveComposerBranchSelection(args: {
+function resolveComposerBranchSelection(args: {
   refName: string
   localBranchName: string
   currentName: string
@@ -40,7 +40,7 @@ export function resolveComposerBranchSelection(args: {
 }
 
 /** Git forbids one branch in two worktrees; recognize both short and refs/heads names before offering reuse. */
-export function isBranchCheckedOutInWorktrees(
+function isBranchCheckedOutInWorktrees(
   branchName: string,
   worktreeBranches: readonly string[]
 ): boolean {
@@ -68,7 +68,7 @@ function isBranchSelection(refName: string, localBranchName: string): boolean {
 }
 
 /** Reuse pins branch identity independently of the workspace label. Busy branches are checked by the host. */
-export function resolveComposerBranchReuse(args: {
+function resolveComposerBranchReuse(args: {
   refName: string
   localBranchName: string
   branchCheckedOutElsewhere: boolean
@@ -83,7 +83,7 @@ export function resolveComposerBranchReuse(args: {
 }
 
 /** Branch-off creation must not pin a busy branch; explicit reuse supplies its own pinned override. */
-export function resolveComposerReuseOverride(args: {
+function resolveComposerReuseOverride(args: {
   refName: string
   localBranchName: string
   branchNameOverride: string | undefined
@@ -95,7 +95,7 @@ export function resolveComposerReuseOverride(args: {
   return args.branchNameOverride
 }
 
-export type ComposerBranchPick = ComposerBranchSelection & {
+type ComposerBranchPick = ComposerBranchSelection & {
   reuseEligibleBranch: string | null
   defaultReuse: boolean
 }

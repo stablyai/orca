@@ -4,7 +4,7 @@ import { isPluginJsonObject } from './plugin-json-object'
 import { sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
 
 /** Enough to fix several mistakes per edit without flooding a one-line error surface. */
-export const PLUGIN_SCHEMA_ISSUE_LIMIT = 8
+const PLUGIN_SCHEMA_ISSUE_LIMIT = 8
 
 /** `contributes.themes[0].path`; `(root)` for the document itself. */
 export function formatPluginSchemaPath(path: readonly PropertyKey[]): string {
@@ -99,7 +99,7 @@ function capped(line: string): string {
 
 /** Distinct `path: message` lines, at most `limit`, plus how many were left out. `input` is the
  *  parsed value, used to tell a missing field from a mistyped one. */
-export function pluginSchemaIssueLines(
+function pluginSchemaIssueLines(
   issues: readonly z.core.$ZodIssue[],
   input: unknown,
   limit = PLUGIN_SCHEMA_ISSUE_LIMIT
