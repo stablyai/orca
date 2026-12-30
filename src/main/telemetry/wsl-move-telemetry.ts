@@ -136,9 +136,13 @@ export function wslMoveRefusalReason(refusal: WslMoveRefusal): Props['reset_reas
 
 /** A left-out project otherwise shows only as a finished move, or as `nothing_new`. */
 export function wslMoveLeftOutReasonProps(
-  refused: readonly WslMoveRefusedProject[] | undefined
+  refused: readonly WslMoveRefusedProject[] | undefined,
+  isPart = false
 ): Pick<Props, 'left_out_reasons'> {
   const codes = new Set(refused?.map(({ reason }) => reason.replaceAll('-', '_')))
+  if (isPart) {
+    codes.add('next_move')
+  }
   const reasons = WSL_MOVE_LEFT_OUT_REASON_VALUES.filter((value) => codes.has(value))
   return reasons.length > 0 ? { left_out_reasons: reasons } : {}
 }
@@ -191,7 +195,7 @@ export function wslMoveOutcomeProps(
         phase: phaseValue(result.phase),
         reset_reason: 'none',
         ...wslMovePathConflictProps(result.refused),
-        ...wslMoveLeftOutReasonProps(result.refused),
+        ...wslMoveLeftOutReasonProps(result.refused, Boolean(result.later?.length)),
         ...base
       }
     case 'refused':

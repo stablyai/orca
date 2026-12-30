@@ -5,7 +5,7 @@ const METADATA_ROOT = 'http://metadata.google.internal/computeMetadata/v1'
 const STORAGE_ROOT = 'https://storage.googleapis.com/storage/v1'
 const REQUEST_TIMEOUT_MS = 3_000
 const MAX_OBJECT_BYTES = 64 * 1024
-export const CONTROL_FLAG_POLL_MS = 5_000
+const CONTROL_FLAG_POLL_MS = 5_000
 const ACCESS_TOKEN_EARLY_REFRESH_MS = 60_000
 
 // `ignoredKeys` are names this image does not know: a newer writer's, or a typo.
@@ -19,7 +19,7 @@ export type AppliedControlFlags<Flags> = {
   ignoredKeys?: string[]
 }
 
-export type ControlFlagChannel<Flags> = {
+type ControlFlagChannel<Flags> = {
   applied: () => AppliedControlFlags<Flags>
   poll: () => Promise<void>
   stop: () => void

@@ -131,6 +131,8 @@ export type OrcadRemoteUpdaterController = {
     runtimeId: string,
     options?: RemoteServerUpdateInstallOptions
   ) => Promise<RemoteServerUpdateInstallResult>
+  /** Looks for a newer release by itself from now until close. */
+  startBackgroundChecks: (isEnabled: () => boolean) => void
   close: () => Promise<void>
 }
 
