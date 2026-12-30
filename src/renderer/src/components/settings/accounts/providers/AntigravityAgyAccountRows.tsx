@@ -357,7 +357,7 @@ export function AntigravityAgyAccountRows({
   }
   if (showSetup && alertBelow && signInAlert) {
     cards.push(
-      <p key="sign-in-alert" className="text-xs">
+      <p key="sign-in-alert" className="pb-3 text-xs">
         {signInAlert}
       </p>
     )

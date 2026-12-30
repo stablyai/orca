@@ -19,6 +19,7 @@ import {
 } from '../../../../shared/source-control/listing/source-control-entry-actions'
 import { parseUnmergedEntry } from '../../../../shared/git/status/git-status-conflict-entries'
 import {
+  isPartialStageFailure,
   stageGitWorktreeScope,
   type GitStageWorktreeScope,
   type GitStageWorktreeScopeReceipt
@@ -32,11 +33,6 @@ import { runWithGitWorktreeOperationLock } from '../../../../shared/git/worktree
 import { trackGitOperationWriters } from '../../command-runner/git-writer-lifetime'
 
 const STAGE_WRITE = ['add', '--update'] as const
-
-/** With --ignore-errors, Git exits 1 after staging every path it could; a refused batch exits 128. */
-function isPartialStageFailure(error: unknown): boolean {
-  return typeof error === 'object' && error !== null && 'code' in error && error.code === 1
-}
 
 export async function stageFile(
   worktreePath: string,
@@ -232,13 +228,20 @@ export async function stageWorktreeChanges(
         : []
     const ignoredLinks = new Set(await checkIgnoredPaths(worktreePath, sharedLinks, options))
     const excludedUntrackedPaths = sharedLinks.filter((link) => !ignoredLinks.has(link))
+    const redoDriveCheckoutWrites = (): Promise<void> =>
+      redoWriteForDriveCheckoutSuspects(worktreePath, ['.'], STAGE_WRITE, options)
     const receipt = await stageGitWorktreeScope(
       scope,
       (args, stdin) =>
         gitExecFileAsync(args, stdin === undefined ? gitOptions : { ...gitOptions, stdin }),
       { excludedUntrackedPaths }
-    )
-    await redoWriteForDriveCheckoutSuspects(worktreePath, ['.'], STAGE_WRITE, options)
+    ).catch(async (error: unknown) => {
+      if (isPartialStageFailure(error)) {
+        await redoDriveCheckoutWrites()
+      }
+      throw error
+    })
+    await redoDriveCheckoutWrites()
     return receipt
   } finally {
     invalidateGitReadCaches()

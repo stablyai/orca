@@ -67,6 +67,7 @@ export type PrepareCodexSessionResume = (args: {
   providerSession: AgentProviderSessionMetadata
   target: CodexAccountSelectionTarget
   launchEnv?: NodeJS.ProcessEnv
+  savedCodexAccountId?: string
   useSelectedAccount?: boolean
   accountRestart?: {
     ptyId: string
