@@ -1,6 +1,6 @@
 import { URI } from 'monaco-editor/esm/vs/base/common/uri.js'
 import { JSONSchemaService } from 'monaco-editor/esm/external/vscode-json-languageservice/lib/esm/services/jsonSchemaService.js'
-import { isPlainRecord } from '../../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 // Monaco resolves a reference without `://` against the referring schema, so the marker needs an authority to stay absolute.
 const BLOCKED_SCHEMA_PREFIX = 'orca-blocked-schema://'

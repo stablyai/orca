@@ -3,6 +3,7 @@ import { useAppStore } from '@/store/index'
 import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
 import { lineRevealNeedsSourceView } from '@/lib/editor/view-state/markdown-view-modes'
 import { areSameFilePaths } from './definition-candidate-ranking'
+import { findReachablePrivateMembers } from './document-symbol-nesting'
 import { extractImportSpecifierAtColumn } from './import-path-resolver'
 import {
   resolveGrammarForFile,
@@ -35,6 +36,7 @@ import {
   registerExtraNavigationProviders,
   STANDALONE_FILE_HOST
 } from './monaco-navigation-providers'
+import { privateNameAtCursor } from './same-file-definition-scan'
 import { resolveSymbolDefinitions } from './symbol-definition-resolver'
 import { MAX_PARSE_BYTES } from './tree-sitter-runtime'
 
@@ -49,8 +51,20 @@ function cachedDefinitionPreview(
   if (!symbols || !word) {
     return []
   }
-  return symbols
-    .filter((symbol) => !symbol.outlineOnly && symbol.name === word.word)
+  const privateName = privateNameAtCursor({
+    lineText: model.getLineContent(position.lineNumber),
+    column: position.column,
+    symbolName: word.word
+  })
+  const privateMembers = privateName
+    ? findReachablePrivateMembers(symbols, privateName, position)
+    : []
+  const targets =
+    privateMembers.length > 0
+      ? privateMembers
+      : symbols.filter((symbol) => symbol.name === word.word)
+  return targets
+    .filter((symbol) => !symbol.outlineOnly)
     .map((symbol) => ({ uri: model.uri, range: symbol.selectionRange }))
 }
 

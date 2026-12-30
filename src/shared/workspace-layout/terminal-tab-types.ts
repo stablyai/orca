@@ -119,6 +119,8 @@ export type TerminalLayoutSnapshot = {
   titlesByLeafId?: Record<string, string>
   /** Each pane's last grid, so main starts its terminal at that size. Older builds drop it. */
   lastGridsByLeafId?: Record<string, TerminalGrid>
+  /** Terminals a person moved here from another workspace; their ids still name that workspace. */
+  movedPtyIdsByLeafId?: Record<string, string>
 }
 
 export type TerminalGrid = {

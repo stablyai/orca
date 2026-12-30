@@ -20,6 +20,7 @@ import type { SourceControlAiWriteTarget } from '../../../../../../shared/source
 import { SourceControlAgentActionDialogForm } from './SourceControlAgentActionDialogForm'
 import { useSourceControlAgentActionDialog } from './useSourceControlAgentActionDialog'
 import { useTranslate } from '@/i18n/use-translate'
+import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
 
 export type SourceControlAgentActionDialogProps = {
   open: boolean
@@ -85,6 +86,7 @@ function SourceControlAgentActionEditor(
   } = props
   const {
     handleOpenChange,
+    hasUnsavedDraft,
     agentScopeNote,
     agentOptions,
     selectedAgent,
@@ -118,6 +120,7 @@ function SourceControlAgentActionEditor(
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent
         className="flex max-h-[min(82vh,42rem)] min-w-0 flex-col overflow-hidden sm:max-w-2xl"
+        onInteractOutside={preventOutsideDismissWhenDirty(() => hasUnsavedDraft)}
         onOpenAutoFocus={() => {
           // No DialogTrigger, so Radix would return focus nowhere.
           openerRef.current = currentFocusTarget()

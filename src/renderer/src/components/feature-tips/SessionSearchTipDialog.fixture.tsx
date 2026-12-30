@@ -1,4 +1,4 @@
-import { FEATURE_TIPS } from '../../../../shared/feature-education/feature-tips'
+import { FEATURE_TIPS } from '#shared/feature-education/feature-tips'
 import { defineFixture } from '../../component-fixtures/component-fixture'
 import { SessionSearchTipDialog } from './SessionSearchTipDialog'
 

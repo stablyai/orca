@@ -2,8 +2,8 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { pruneAutomationRuns } from '../../../shared/automations/history/automation-run-retention'
-import type { Repo } from '../../../shared/repository/repo-types'
+import { pruneAutomationRuns } from '#shared/automations/history/automation-run-retention'
+import type { Repo } from '#shared/repository/repo-types'
 import { openJournalDatabase } from '../../native-chat/agent-session-journal/database/journal-database'
 import { openJournalDomainDatabase } from '../../native-chat/agent-session-journal/database/journal-domain-database'
 import type Database from '../../sqlite/sync-database'
@@ -247,8 +247,8 @@ describe('bot workspace cleanup hold deadlocks', () => {
     const live = async (i: string) => (i === inc('5') ? 'live' : 'exited')
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: sweep stub provides DB and liveness hooks.
     const sRt = {
-      getExistingOrchestrationDb: () => db,
       parts: {
+        orchestration: { getExistingOrchestrationDb: () => db },
         ptyHost: { inspectTerminalProcessIncarnationLiveness: live },
         workers: { getExactWorkerProviderSession: () => null }
       }

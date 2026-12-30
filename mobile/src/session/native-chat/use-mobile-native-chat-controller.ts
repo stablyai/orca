@@ -9,6 +9,7 @@ import { useMobileNativeChatMessageSend } from './transcript/sending/use-mobile-
 import { useMobileNativeChatSessionOptionController } from './input/session-options/use-mobile-native-chat-session-option-controller'
 import { useMobileNativeChatSessionLane } from './conversation/use-mobile-native-chat-session-lane'
 import { useMobileStructuredNativeChatSendBridge } from './composer/delivery/use-mobile-structured-native-chat-send-bridge'
+import { useMobileNativeChatPendingHistory } from './transcript/ingestion/use-mobile-native-chat-pending-history'
 import { useMobileNativeChatTerminalTurn } from './transcript/ingestion/use-mobile-native-chat-terminal-turn'
 import type { MobileNativeChatController } from './mobile-native-chat-controller-contract'
 import { useMobileBridgeChatPromptWrites } from './input/prompts/use-mobile-bridge-chat-prompt-writes'
@@ -17,8 +18,11 @@ import { useClaimTerminalAskDraft } from './input/prompts/mobile-native-chat-pro
 import { useMobileNativeChatPromptController } from './input/prompts/use-mobile-native-chat-prompt-controller'
 import { nativeChatPendingSendPlacement } from '../../../../src/shared/native-chat/transcript/pending-sends/native-chat-pending-sends'
 import { mobileNativeChatScopeKey } from './conversation/mobile-native-chat-scope-key'
-import { useMobileBareGitHubReferences } from './preferences/use-mobile-native-chat-bare-github-references'
-import { useMobileNativeChatTurnDiffSetting } from './preferences/use-mobile-native-chat-turn-diff-setting'
+import {
+  BARE_GITHUB_REFERENCES_SWITCH,
+  TURN_DIFFS_SWITCH,
+  useMobileNativeChatDisplaySwitch
+} from './preferences/use-mobile-native-chat-display-switch'
 import { useMobileNativeChatCiResultLines } from './preferences/use-mobile-native-chat-ci-result-lines'
 
 type ControllerArgs = Parameters<typeof useMobileNativeChatActiveResolution>[0] & {
@@ -155,6 +159,10 @@ export function useMobileNativeChatController(args: ControllerArgs): MobileNativ
     onSendResolved
   })
 
+  useMobileNativeChatPendingHistory(
+    showNativeChat && !activeChatStructured ? nativeChatSession : null,
+    chatPending
+  )
   const terminalTurn = useMobileNativeChatTerminalTurn({
     status: nativeChatStatus,
     resolution: activeChatResolution,
@@ -287,8 +295,16 @@ export function useMobileNativeChatController(args: ControllerArgs): MobileNativ
         ? structuredNativeChat.visualSource
         : null,
     nativeChatShowsCiResultLines: showsCiResultLines,
-    nativeChatShowsTurnDiffs: useMobileNativeChatTurnDiffSetting(args, showNativeChat),
-    nativeChatLinksBareGitHubReferences: useMobileBareGitHubReferences(args, showNativeChat),
+    nativeChatShowsTurnDiffs: useMobileNativeChatDisplaySwitch(
+      TURN_DIFFS_SWITCH,
+      args,
+      showNativeChat
+    ),
+    nativeChatLinksBareGitHubReferences: useMobileNativeChatDisplaySwitch(
+      BARE_GITHUB_REFERENCES_SWITCH,
+      args,
+      showNativeChat
+    ),
     nativeChatTurnActive: activeChatStructured
       ? structuredNativeChat.isWorking
       : terminalTurn.turnActive,

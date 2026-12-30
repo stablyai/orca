@@ -60,12 +60,17 @@ function createFixture(stopReceipt: unknown) {
   const runtime: RemoteOwnedRuntime & {
     parts: { mail: { getPeerServerAnswerStatus: () => undefined } }
   } = {
-    getOrchestrationDb: () => db,
-    getRuntimeId: () => 'rt_home',
-    resolveOrchestrationWorkerServer: async () => SERVER,
-    callOrchestrationWorkerServer,
-    readMachineName: () => 'home-a',
     parts: {
+      host: {
+        getRuntimeId: () => 'rt_home',
+        readMachineName: () => 'home-a'
+      },
+      orchestration: {
+        getOrchestrationDb: () => db,
+        resolveOrchestrationWorkerServer: async () => SERVER,
+        callOrchestrationWorkerServer,
+        coordinatorApprovalsEnabled: () => false
+      },
       mail: { notifyMessageArrived: vi.fn(), getPeerServerAnswerStatus: () => undefined }
     }
   }
@@ -167,12 +172,14 @@ describe('sendOwedRemoteStop settled-state reconciliation (#59429)', () => {
         stop_owed: 1
       })
 
-      fixture.runtime.callOrchestrationWorkerServer = vi.fn().mockResolvedValue({
-        dispatchId: 'ctx_other_dispatch',
-        state: 'stopped',
-        alreadySettled: false,
-        processAction: 'closed_agent_terminal'
-      })
+      fixture.runtime.parts.orchestration.callOrchestrationWorkerServer = vi
+        .fn()
+        .mockResolvedValue({
+          dispatchId: 'ctx_other_dispatch',
+          state: 'stopped',
+          alreadySettled: false,
+          processAction: 'closed_agent_terminal'
+        })
       const owedAfterNonTerminal = getRemoteDispatch(fixture.db, fixture.dispatchId)!
       await sendOwedRemoteStop(fixture.runtime, owedAfterNonTerminal)
       expect(getRemoteDispatch(fixture.db, fixture.dispatchId)).toMatchObject({
@@ -181,12 +188,14 @@ describe('sendOwedRemoteStop settled-state reconciliation (#59429)', () => {
         stop_owed: 1
       })
 
-      fixture.runtime.callOrchestrationWorkerServer = vi.fn().mockResolvedValue({
-        dispatchId: 'ctx_remote_001',
-        state: 'stopped',
-        alreadySettled: false,
-        processAction: 'closed_agent_terminal'
-      })
+      fixture.runtime.parts.orchestration.callOrchestrationWorkerServer = vi
+        .fn()
+        .mockResolvedValue({
+          dispatchId: 'ctx_remote_001',
+          state: 'stopped',
+          alreadySettled: false,
+          processAction: 'closed_agent_terminal'
+        })
       await sendOwedRemoteStop(fixture.runtime, getRemoteDispatch(fixture.db, fixture.dispatchId)!)
       expect(getRemoteDispatch(fixture.db, fixture.dispatchId)).toMatchObject({
         status: 'failed',

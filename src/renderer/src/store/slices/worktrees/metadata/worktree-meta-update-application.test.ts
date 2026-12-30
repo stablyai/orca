@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { Worktree } from '../../../../../../shared/worktree/types'
+import type { Worktree } from '#shared/worktree/types'
 import { applyDetectedWorktreeUpdateBatch } from '../listing/detected-worktree-meta'
 import { applyWorktreeUpdateBatch } from './worktree-meta-update-application'
 

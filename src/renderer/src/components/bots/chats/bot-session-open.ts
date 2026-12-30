@@ -21,10 +21,24 @@ import {
 } from '../../../../../shared/execution-host/execution-host'
 import { selectFocusedChatTab } from '@/lib/focused-chat-workers'
 import { selectWorkspaceShown } from '@/lib/workspace/creation/worktree-creation-surface'
-import { revealWorkerPane } from '@/lib/open-orchestration-worker'
+import { revealTerminalPane } from '@/lib/workspace/activation/reveal-terminal-pane'
+import {
+  isTabOwnedByThisWindow,
+  splitWindowsElsewhere
+} from '@/lib/workspace/ownership/window-ownership-client'
+import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
+import { findKnownWorktreeById } from '@/store/slices/worktrees/listing/detected-worktree-meta'
+import { activateWebRuntimeSessionTabWithOutcome } from '@/runtime/web-session-tabs-sync/actions/web-runtime-session-tab-lifecycle'
+import { terminalLayoutContainsLeaf } from '#shared/workspace-session/workspace-session-pane-ownership'
+import { isServerFrameDrawnWorkspace } from '@/runtime/web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
+import { resolveWebSessionVisibleTabId } from '@/runtime/web-session-tabs-sync/navigation/web-session-focus-intent'
+import { getRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { toWebTerminalSurfaceTabId } from '#shared/workspace-layout/terminal-surface-id'
 import { useAppStore } from '@/store'
 import { requestNativeChatComposerFocus } from '@/lib/text-input/focus/native-chat-composer-focus-intent'
 import { structuredAgentSessionTabId } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
+import type { BotRpcResults } from '#shared/rpc-contract/bots-rpc-results'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotChatTreeChat } from '../../../../../shared/bots/chat-tree/bot-chat-tree'
 import { openAgentSessionHistoryModal } from '../../right-sidebar/ai-vault/panel/agent-session-history-modal'
@@ -35,6 +49,7 @@ import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/wor
 
 /** A bot's home as the catalog stamps it: on the host that listed the bot, not only this computer. */
 type BotHome = Pick<Bot, 'folderWorkspaceId'> & BotOnHost
+type BotChat = string | (BotRpcResults['bots.session.start'] & { bestEffort?: true })
 
 /** Why the open stopped, as the toast's one body line: the Home lives on the bot's host. */
 function homeDidNotLoad(): string {
@@ -97,11 +112,14 @@ function clickBotOpen(): ChatOpenIntent {
  */
 export async function openBotChatTab(
   bot: BotHome,
-  sessionId: string,
+  chat: BotChat,
   intent: ChatOpenIntent = clickBotOpen(),
   signal?: AbortSignal
 ): Promise<boolean> {
-  const retry = (): Promise<boolean> => openBotChatTab(bot, sessionId)
+  const { sessionId, tabGroupId, bestEffort } =
+    typeof chat === 'string' ? { sessionId: chat } : chat
+  const retry = (): Promise<boolean> =>
+    openBotChatTab(bot, tabGroupId ? { sessionId, tabGroupId, bestEffort: true } : sessionId)
   if (signal?.aborted) {
     intent.stop()
     return false
@@ -152,7 +170,7 @@ export async function openBotChatTab(
     if (home === 'refused') {
       showChatOpenUnavailable({
         message: homeDidNotLoad(),
-        retry: () => void retry().catch(() => {})
+        retry: () => void openBotChatTab(bot, chat).catch(() => {})
       })
     }
     return false
@@ -163,9 +181,17 @@ export async function openBotChatTab(
   }
   const target = botTarget(bot)
   const workspaceId = folderWorkspaceKey(bot.folderWorkspaceId)
+  const placement = tabGroupId
+    ? {
+        environmentId: runtimeTargetEnvironmentId(target),
+        sessionId,
+        worktreeId: workspaceId,
+        tabPlacement: { groupId: tabGroupId, bestEffort }
+      }
+    : undefined
   return activateAiVaultStructuredSession(
     { structuredSession: { sessionId, workspaceId } },
-    { retry, deps: sessionOpenDeps(signal) },
+    { retry, deps: sessionOpenDeps(signal, placement) },
     target
   )
 }
@@ -186,12 +212,12 @@ export async function openReviewedBotChat(
  *  workspace while the host starts it keeps the window where the user put it. */
 export function startAndOpenBotChat(
   bot: BotHome,
-  start: () => Promise<string>,
+  start: () => Promise<BotChat>,
   onError: (error: unknown) => void
 ): void {
   const intent = clickBotOpen()
   void start()
-    .then((sessionId) => openBotChatTab(bot, sessionId, intent))
+    .then((chat) => openBotChatTab(bot, chat, intent))
     .catch(onError)
     .finally(intent.stop)
 }
@@ -257,17 +283,94 @@ export function openBotSession(
   )
 }
 
+async function openTerminalRun(bot: Bot, run: NonNullable<BotChatTreeChat['run']>): Promise<void> {
+  cancelPendingBotThreadOpen()
+  cancelPendingChatOpen()
+  const details = () => openBotAutomation(bot.hostId, run.automationId, run.runId)
+  const { worktreeId } = run
+  const pane = parsePaneKey(run.paneKey ?? '')
+  if (!pane || !worktreeId) {
+    return details()
+  }
+  const state = useAppStore.getState()
+  const host = parseExecutionHostId(bot.hostId)
+  const executionHostId = host?.kind === 'runtime' ? host.id : null
+  const ownerHostId = executionHostId ?? findKnownWorktreeById(state, worktreeId)?.hostId
+  const environmentId =
+    host?.kind === 'runtime'
+      ? host.environmentId
+      : runtimeEnvironmentIdOrLocalUnlessTwin(
+          // A saved run belongs to its workspace, never the twin selected when it is clicked.
+          state.activeWorktreeId === worktreeId && state.activeWorkspaceExecutionHostId
+            ? { ...state, activeWorkspaceExecutionHostId: null }
+            : state,
+          worktreeId
+        )
+  const tabs = state.tabsByWorktree[worktreeId]
+  const hasTab = (id: string) => tabs?.some((tab) => tab.id === id)
+  const mirror = toWebTerminalSurfaceTabId(pane.tabId)
+  const tabId =
+    environmentId &&
+    (isServerFrameDrawnWorkspace(environmentId, worktreeId) ||
+      hasTab(mirror) ||
+      splitWindowsElsewhere(worktreeId, ownerHostId).some(({ tabIds }) => tabIds.includes(mirror)))
+      ? mirror
+      : pane.tabId
+  const target = { worktreeId, tabId, leafId: pane.leafId, executionHostId }
+  const ownedHere = isTabOwnedByThisWindow(worktreeId, tabId, ownerHostId)
+  if (!environmentId && ownedHere) {
+    const root = state.terminalLayoutsByTabId[tabId]?.root
+    if (!hasTab(tabId) || (root && !terminalLayoutContainsLeaf(root, pane.leafId))) {
+      return details()
+    }
+  }
+  if (!revealTerminalPane(target, { skipOwnerActivation: !!environmentId && ownedHere })) {
+    return details()
+  }
+  if (!environmentId || !ownedHere) {
+    return
+  }
+  // Only a tab_not_found reply can open the run record, and never after further input.
+  const intent = watchChatOpenIntent()
+  const stop = () => {
+    window.removeEventListener('keydown', stop, true)
+    window.removeEventListener('pointerdown', stop, true)
+    intent.stop()
+  }
+  window.addEventListener('keydown', stop, true)
+  window.addEventListener('pointerdown', stop, true)
+  try {
+    const before = useAppStore.getState()
+    const { activeTabId, pendingAutomationRunNavigation } = before
+    const revision = getRuntimeEnvironmentRevision(environmentId)
+    const outcome = await activateWebRuntimeSessionTabWithOutcome({
+      worktreeId,
+      tabId,
+      leafId: pane.leafId,
+      environmentId,
+      expectedPairingRevision: revision,
+      expectedCurrentLocalTabId: resolveWebSessionVisibleTabId(before, worktreeId)
+    })
+    const after = useAppStore.getState()
+    if (
+      outcome === 'unknown-tab' &&
+      !intent.moved() &&
+      getRuntimeEnvironmentRevision(environmentId) === revision &&
+      activeTabId === after.activeTabId &&
+      pendingAutomationRunNavigation === after.pendingAutomationRunNavigation
+    ) {
+      details()
+    }
+  } finally {
+    stop()
+  }
+}
+
 /** Opens a chat row from the Chats panel inside `workspaceId` (defaulting to the agent's Home). */
 export function openWorkspaceChatRow(bot: Bot, chat: BotChatTreeChat, workspaceId?: string): void {
   const { run } = chat
   if (run) {
-    // A terminal run has no chat: its terminal is what opens, else its run record.
-    const host = parseExecutionHostId(bot.hostId)
-    if (run.worktreeId && run.paneKey) {
-      revealWorkerPane(run.worktreeId, run.paneKey, host?.kind === 'runtime' ? host.id : undefined)
-    } else {
-      openBotAutomation(bot.hostId, run.automationId, run.runId)
-    }
+    void openTerminalRun(bot, run)
     return
   }
   const resolved = resolveWorkspaceAction(bot, workspaceId)

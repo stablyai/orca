@@ -42,7 +42,7 @@ export async function scanCleanupTargets(
       // Without the orchestration store the scan can't prove a worker was released.
       {
         signal,
-        getOrchestrationDb: () => runtime.getExistingOrchestrationDb(),
+        getOrchestrationDb: () => runtime.parts.orchestration.getExistingOrchestrationDb(),
         findAutomationRun: (runId) => {
           const runRead = readAutomationIndex().readRun(runId)
           return runRead.status === 'ok' ? runRead.run : undefined

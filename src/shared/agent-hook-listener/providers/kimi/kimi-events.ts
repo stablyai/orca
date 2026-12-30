@@ -13,7 +13,7 @@ import { extractToolFields, isNewTurnEvent } from '../../provider-event-routing'
 import { readString } from '../../tool-input-preview'
 
 // Auto-allowed AskUserQuestion still blocks a human on PreToolUse.
-export function isKimiUserInputTool(toolName: string | undefined): boolean {
+function isKimiUserInputTool(toolName: string | undefined): boolean {
   return toolName?.replaceAll(/[^a-z0-9]/gi, '').toLowerCase() === 'askuserquestion'
 }
 

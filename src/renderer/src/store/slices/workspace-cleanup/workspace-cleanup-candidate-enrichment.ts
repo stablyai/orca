@@ -2,14 +2,14 @@ import type { AppState } from '../../types'
 import type {
   WorkspaceCleanupBlocker,
   WorkspaceCleanupCandidate
-} from '../../../../../shared/workspace-cleanup/workspace-cleanup'
+} from '#shared/workspace-cleanup/workspace-cleanup'
 import {
   getWorkspaceCleanupCandidateHostId,
   getWorkspaceCleanupCandidateIdentity
-} from '../../../../../shared/workspace-cleanup/workspace-cleanup-host-identity'
-import { mapWithConcurrency } from '../../../../../shared/concurrency/map-with-concurrency'
+} from '#shared/workspace-cleanup/workspace-cleanup-host-identity'
+import { mapWithConcurrency } from '#shared/concurrency/map-with-concurrency'
 import { getWorktreeVisitTimestamp } from '@/lib/workspace/activation/worktree-visit-recency'
-import { withCleanupVisitEvidence } from '../../../../../shared/workspace-cleanup/workspace-last-active'
+import { withCleanupVisitEvidence } from '#shared/workspace-cleanup/workspace-last-active'
 import {
   probeTerminalLiveness,
   shouldPreserveCleanupInspection
@@ -134,6 +134,7 @@ function getWorkspaceCleanupCandidateInputSignature(candidate: WorkspaceCleanupC
     reasons: candidate.reasons,
     git: candidate.git,
     lastActivityAt: candidate.lastActivityAt,
+    activityUnreadable: candidate.activityUnreadable,
     createdAt: candidate.createdAt,
     path: candidate.path,
     branch: candidate.branch

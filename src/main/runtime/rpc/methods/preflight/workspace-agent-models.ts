@@ -1,6 +1,6 @@
 import type { z } from 'zod'
-import { installedAgentRefusal } from '../../../../../shared/agent-launch/catalog/tui-agent-selection'
-import type { PreflightAgentModels } from '../../../../../shared/rpc-contract/preflight/preflight-params'
+import { installedAgentRefusal } from '#shared/agent-launch/catalog/tui-agent-selection'
+import type { PreflightAgentModels } from '#shared/rpc-contract/preflight/preflight-params'
 import { getPreflightWslTarget } from '../../../../preflight/preflight-runtime-target'
 import { OrchestrationError } from '../../../orchestration/orchestration-error'
 import type { RpcContext } from '../../core'
@@ -39,7 +39,7 @@ export function readWorkspaceAgentModels(
       if (refusal) {
         throw new OrchestrationError(refusal.code, refusal.message, refusal.data)
       }
-      const catalog = await ctx.runtime.structuredAgentModelCatalog()
+      const catalog = await ctx.runtime.parts.chatHost.structuredAgentModelCatalog()
       return catalog
         ? catalog.read({ agent, workspacePath, waitForListing: true, progress: false })
         : { origin: 'unknown' }

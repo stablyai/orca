@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { useRouter } from 'expo-router'
+import { useRouteHandoff } from '../navigation/route-handoff'
 import { DefaultAgentViewCard } from './default-agent-view-card'
 import { MobileSettingsSection, type MobileSettingsMenuItem } from './mobile-settings-menu'
 import { mobileSettingsMenuGroups } from './mobile-settings-menu-items'
@@ -27,7 +27,7 @@ export default function SettingsMenuScreen({
   children?: ReactNode
 }) {
   const t = useMobileTranslation()
-  const router = useRouter()
+  const router = useRouteHandoff()
   const preference = useMobileAppearancePreference()
   const [hosts, looks, surfaces, help] = mobileSettingsMenuGroups({
     push,

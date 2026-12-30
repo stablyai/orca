@@ -4,7 +4,7 @@ import {
   getBrowserCookieShutdownSignal,
   isBrowserCookieShuttingDown
 } from './browser-cookie-shutdown-signal'
-import { groupByScope } from './browser-session-cookie-scopes'
+import { exactCookieIdentity, groupByScope } from './browser-session-cookie-scopes'
 import { readSessionCookieSnapshotOutcome } from './browser-session-cookie-snapshot-file'
 import {
   admittedSessionCookieTracker,
@@ -55,9 +55,14 @@ export async function runRestoreSnapshotTargets(
             )
             return
           }
-          tracker.saved = groupByScope(outcome.snapshot.cookies, cdpCookieScopeKey)
+          // Why drop the rest: a new sign-in in that scope would be saved under a partition nothing can restore.
+          const restorable = outcome.snapshot.cookies.filter(
+            (cookie) => exactCookieIdentity(cookie) !== null
+          )
+          tracker.saved = groupByScope(restorable, cdpCookieScopeKey)
           tracker.alternates = outcome.snapshot.alternates
-          tracker.savedFile = 'same'
+          tracker.savedFile =
+            restorable.length === outcome.snapshot.cookies.length ? 'same' : 'stale'
           tracker.unreadReason = null
         }
         const saved = [...(retryMissingOnly ? tracker.unrestored : tracker.saved).values()].flat()
