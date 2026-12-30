@@ -414,10 +414,6 @@ export const byLaneThenLastMessage = (a: AgentListRow, b: AgentListRow): number 
 export const agentRowShownAt = (row: AgentListRow): number =>
   row.thread?.doneAt ?? row.thread?.at ?? row.timeAt
 
-/** A working row's age counts from here. */
-export const agentRowWorkingSince = (row: AgentListRow): number =>
-  row.entry.agent.stateStartedAt || row.timeAt
-
 /** Snoozed by when each comes back, Done with the last one marked first. */
 export const byThreadPlace = (a: AgentListRow, b: AgentListRow): number =>
   (a.place === 'snoozed'

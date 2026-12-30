@@ -4,6 +4,7 @@ import { mobileForkAccessibleName } from '../session/fork/mobile-fork-marked-nam
 import { Fragment, memo, useCallback, useState, type ReactNode } from 'react'
 import { Alert, Platform, Pressable, Text, View } from 'react-native'
 import { formatAgentTypeLabel } from '../../../src/shared/agent-status/presentation/agent-type-label'
+import type { ActivityProject } from '../activity/use-activity-projects'
 import { AgentAgedPressable, AgentRelativeTime } from './presentation/AgentRelativeTime'
 import { AgentSpinner } from './presentation/AgentSpinner'
 import { agentRowSwipeActions, type AgentListRowHandlers } from './agent-row-swipe-actions'
@@ -33,16 +34,9 @@ import {
 import { agentWorkersDisclosureKey } from './agent-list-window'
 import { areStructurallyEqual } from '../worktree/catalog/structural-equality'
 import type { AgentListSection } from './agent-list-model'
-import {
-  agentRowShownAt,
-  agentRowWorkingSince,
-  agentStatusGroup,
-  type AgentListRow
-} from './agent-list-rows'
+import { agentRowShownAt, agentStatusGroup, type AgentListRow } from './agent-list-rows'
 import { ThreadPlaceGlyph } from './threads/ThreadPlaceGlyph'
-import { ThreadRowContent, type ThreadRowPlace } from './threads/ThreadRowContent'
 import { spokenThreadMark, threadMark } from './threads/thread-mark'
-import { threadRowLines } from './threads/thread-row-lines'
 import { threadSwipeActions } from './threads/thread-row-actions'
 import {
   MobileAgentSimpleRowContent,
@@ -140,8 +134,8 @@ export const MobileAgentListRow = memo(function MobileAgentListRow(props: {
   simple?: boolean
   /** On Feed a Simple row says which project it works in, led by this name. */
   feedLead?: FeedRowLead
-  /** A top-level row on Threads, drawn as desktop's. */
-  threadPlace?: ThreadRowPlace
+  /** A Threads row names it under its text. */
+  project?: ActivityProject
 }) {
   const t = useMobileTranslation()
   const colors = useMobileColors()
@@ -160,30 +154,22 @@ export const MobileAgentListRow = memo(function MobileAgentListRow(props: {
     group === 'failed' ? agentStateLabel(row.dotState, t) : needsYou && !preview ? needsYouWord : ''
   const slot = props.simple && props.feedLead === undefined ? agentRowSlot(row) : undefined
   const slotWord = slot ? agentRowSlotWord(slot, t, colors) : null
-  const { threadPlace } = props
-  const placeMark = threadMark(row, slot)
-  // A last-seen row draws no state of its own.
-  const mark = threadPlace && row.stale && placeMark === 'woke' ? null : placeMark
+  const mark = threadMark(row, slot)
   const spokenState =
-    threadPlace && row.stale
-      ? ''
-      : row.dotState === 'monitoring' ||
-          slot === 'working' ||
-          (threadPlace && row.place === 'open' && row.dotState === 'unverifiable')
-        ? agentStateLabel(row.dotState, t)
-        : needsYou
-          ? needsYouWord
-          : (slotWord?.text ?? stateWord)
+    row.dotState === 'monitoring' || slot === 'working'
+      ? agentStateLabel(row.dotState, t)
+      : needsYou
+        ? needsYouWord
+        : (slotWord?.text ?? stateWord)
   const place = [
-    threadPlace && !threadPlace.headed ? (row.entry.bot?.name ?? threadPlace.project.name) : null,
     props.footer === 'agent' ? formatAgentTypeLabel(agent.agentType) : row.entry.workspaceName,
+    props.project?.name,
     row.entry.executionHost?.label,
     props.nameDesktop ? desktop : null
   ]
-    // A bot's workspace, and a folder's own, go by the name already said.
+    // A folder's own workspace goes by its project's name.
     .filter((name, at, names) => name && names.indexOf(name) === at)
     .join(' · ')
-  const spokenTitle = threadPlace ? threadRowLines(row, props.footer, null).title : title
   const workerCount = row.workers.length
   const workersLabel =
     workerCount === 1
@@ -224,19 +210,7 @@ export const MobileAgentListRow = memo(function MobileAgentListRow(props: {
   return (
     <RowSwipe row={row} handlers={props.handlers} threads={slot !== undefined}>
       {(guardPress, dragged) => {
-        const threadContent = threadPlace && slot && (
-          <ThreadRowContent
-            row={row}
-            slot={slot}
-            place={threadPlace}
-            footer={props.footer}
-            computer={computer}
-            workersOpen={props.workersOpen}
-            onToggleWorkers={guardPress(() => props.onToggleWorkers(workersKey(row)))}
-            visibilityKey={props.visibilityKey}
-          />
-        )
-        const rowContent = threadContent || (
+        const rowContent = (
           <>
             <View
               style={[
@@ -272,6 +246,7 @@ export const MobileAgentListRow = memo(function MobileAgentListRow(props: {
                 computer={computer}
                 feedLead={props.feedLead}
                 slot={slot}
+                project={props.project}
               />
             ) : (
               <View
@@ -356,24 +331,18 @@ export const MobileAgentListRow = memo(function MobileAgentListRow(props: {
           <AgentAgedPressable
             accessibilityRole="button"
             at={
-              slot === 'until' || (slot === 'working' && !threadPlace)
-                ? 0
-                : slot === 'working'
-                  ? agentRowWorkingSince(row)
-                  : slot
-                    ? agentRowShownAt(row)
-                    : row.timeAt
+              slot === 'working' || slot === 'until' ? 0 : slot ? agentRowShownAt(row) : row.timeAt
             }
             snoozedUntil={mark === 'snoozed' ? row.thread?.until : undefined}
             spokenLabel={(age, until) =>
               [
-                row.forked ? mobileForkAccessibleName(title, t) : spokenTitle,
+                row.forked ? mobileForkAccessibleName(title, t) : title,
                 unread ? t('agents.list.unread', 'Unread') : null,
                 slot && row.depth === 0 && row.entry.pullRequest
                   ? spokenPullRequest(row.entry.pullRequest, t)
                   : null,
                 (mark ? spokenThreadMark(mark, until, t) : spokenState) || null,
-                preview && !spokenTitle.endsWith(preview) ? preview : null,
+                preview || null,
                 place,
                 age,
                 workersAction ? workersLabel : null

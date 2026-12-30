@@ -199,11 +199,6 @@ export function MobileHomeAgentsTab(props: {
           ...current,
           shown: { ...current.shown, [key]: shown + AGENT_LIST_PAGE }
         })),
-      onShowFewer: (key) =>
-        setPaging((current) => {
-          const { [key]: _shown, ...shown } = current.shown
-          return { ...current, shown }
-        }),
       onShowMoreWorkers: (key) =>
         setPaging((current) => ({
           ...current,
