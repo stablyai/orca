@@ -246,7 +246,7 @@ export function registerAutoUpdaterHandlers({
     clearBackgroundCheckLaunchPending()
     const version = getPendingInstallVersion()
     linuxPackageRecovery.clearTrackedLinuxPackageArtifactForOtherVersion(version)
-    if (progress.delta <= 0 && progress.transferred <= 0) {
+    if (typeof progress.delta === 'number' && !(progress.delta > 0) && progress.transferred !== 0) {
       return
     }
     publishDownloadProgress(version, Math.round(progress.percent), progress.transferred)

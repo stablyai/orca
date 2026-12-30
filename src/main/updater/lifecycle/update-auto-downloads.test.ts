@@ -125,6 +125,13 @@ it('enforces stall watchdog on duplicate/late progress and resets on differentia
   const late = (prog(512, 1536, 40), st())
   await drop()
   run(offer(), adv(STALL), eq([late, st()], [autoAvail(), avail()]))
+  run(make(never), offer(), prog(80 * MIB, 80 * MIB, 80), adv(m4), prog(0, 2 * MIB, 2))
+  const kept = st()
+  run(prog(0, 0, 0), adv(60_000))
+  eq(
+    [kept, tokens[0]?.cancelled, st(), outcomes],
+    [{ ...d0, percent: 80, automaticDownload: true }, true, autoAvail(), [stalled]]
+  )
   run(make(never), offer(), prog(80 * MIB, 80 * MIB, 80), adv(60_000), prog(0, 0, 0))
   ;[1, 2, 3, 4, 5, 6].map((i) => run(adv(60_000), prog(2 * MIB, i * 2 * MIB, i * 2)))
   eq([tokens[0]?.cancelled, st()], [false, { ...d0, percent: 12, automaticDownload: true }])
