@@ -10,6 +10,8 @@ import {
   type AutomationTriggeredBy,
   type BotRequestAsker
 } from '../../../shared/bots/access/bot-acts-for'
+import type { AutomationRunMessage } from '#shared/automations/automation-run-message'
+import { isBotItemMailSource } from '#shared/bots/items/bot-item-owner'
 import { runActsFor } from '../../../shared/bots/chats/bot-home-of'
 import type {
   BotActingTurn,
@@ -39,7 +41,7 @@ type ItemReading =
       kind: 'conversation'
       wokenAt?: BotWakingPlace | null
       triggeredBy?: AutomationTriggeredBy
-      run?: { home?: string }
+      run?: Pick<AutomationRunMessage, 'home' | 'isFor'>
     }
   | { kind: 'request'; messageIds: string[] }
   | { kind: 'agent' }
@@ -88,9 +90,7 @@ function readItem(body: AgentJournalItemBody, lookups: BotActingTurnLookups): It
     ...(wokenAt !== undefined ? { wokenAt } : {}),
     ...(body.memorySource && body.triggeredBy ? { triggeredBy: body.triggeredBy } : {}),
     // Only Orca writes a run's record on a message; no client can send one.
-    ...(body.automationRun
-      ? { run: body.automationRun.home ? { home: body.automationRun.home } : {} }
-      : {})
+    ...(body.automationRun ? { run: body.automationRun } : {})
   }
 }
 
@@ -115,6 +115,13 @@ function stampedAsker(
     }
   }
 }
+
+/** Whom an automation's run reads and starts work for; its posts stay whose it is (`runActsFor`). */
+const runIsFor = (
+  run: Pick<AutomationRunMessage, 'home' | 'isFor'>,
+  lookups: BotActingTurnLookups
+): readonly BotRequestAsker[] =>
+  run.isFor ? [run.isFor] : runActsFor(run, lookups.personName ?? noName)
 
 /** `BotActingTurn.isFor`, from the chat's record and the turn's opening message alone. */
 function turnIsFor(
@@ -148,7 +155,7 @@ function turnIsFor(
               [record?.isFor, record?.askedBy, record?.askers].find((list) => list?.length) ?? []
           )
         : run
-          ? runActsFor(run, lookups.personName ?? noName)
+          ? runIsFor(run, lookups)
           : body.kind === 'message' && body.memorySource
             ? chat
             : typedOnAnotherDevice(item)
@@ -167,6 +174,7 @@ function turnIsFor(
   return {
     isFor: {
       people: distinctAskers([...chatIsFor, ...asked, ...carried]),
+      asked,
       ...(notOwner ? { notOwner: true as const } : {})
     }
   }
@@ -192,6 +200,56 @@ export function reportIsFor(
     : {}
 }
 
+/** Someone Orca can't name, when a card's mail that joined the turn isn't the owner's alone. */
+function teammatesCard(
+  item: AgentJournalRenderItem,
+  lookups: BotActingTurnLookups
+): BotRequestAsker[] {
+  const { body } = item
+  const card = body.kind === 'message' && isBotItemMailSource(body.from)
+  const { reportFor } = card ? reportIsFor([item], lookups) : {}
+  return reportFor && !actsForOwner(reportFor) ? [{ kind: 'unknown' }] : []
+}
+
+/** Everyone who wrote these messages of a turn (`BotActingTurn.wrote`), each on its own word: the chat
+ *  they are in names nobody. */
+export function turnWriters(
+  window: readonly AgentJournalRenderItem[],
+  lookups: BotActingTurnLookups
+): readonly BotRequestAsker[] {
+  const nobodyKnown: readonly BotRequestAsker[] = [{ kind: 'unknown' }]
+  const writers = (item: AgentJournalRenderItem): readonly BotRequestAsker[] => {
+    const { body } = item
+    const reading = readItem(body, lookups)
+    switch (reading.kind) {
+      case 'asker':
+        return [reading.asker]
+      case 'request':
+        // Another assistant wrote it, for whoever asked there.
+        return reading.messageIds.flatMap((id) => {
+          const record = lookups.botRequestActsFor(id)
+          return (record?.askedBy ?? record?.askers ?? nobodyKnown).map((asker) =>
+            asker.kind === 'person' ? { ...asker, relayed: true as const } : asker
+          )
+        })
+      case 'agent':
+        return reportIsFor([item], lookups).reportFor ?? nobodyKnown
+      case 'conversation':
+        return reading.run
+          ? runIsFor(reading.run, lookups)
+          : body.kind === 'message' &&
+              !body.memorySource &&
+              botMessageTypist(null, body.typedBy) === 'owner'
+            ? OWNER_ACTS_FOR
+            : nobodyKnown
+    }
+  }
+  return window.flatMap((item) => [
+    ...writers(item),
+    ...carriedAskersOf(item.body, lookups.conversationWorkspaceId)
+  ])
+}
+
 /** One turn's messages with `sends` over their submissions; `index` 0 is the newest turn. Null when
  *  no message in it opened a turn, such as a turn only a worker's report woke. */
 export function readTurnWindow(
@@ -201,9 +259,10 @@ export function readTurnWindow(
   sends: PersonSends
 ): BotActingTurn | null {
   const readings = window.map((item) => ({ item, reading: readItem(item.body, lookups) }))
-  const carried = window.flatMap((item) =>
-    carriedAskersOf(item.body, lookups.conversationWorkspaceId)
-  )
+  const carried = window.flatMap((item) => [
+    ...carriedAskersOf(item.body, lookups.conversationWorkspaceId),
+    ...teammatesCard(item, lookups)
+  ])
   const fromOtherDevices = readings.filter(({ item }) => typedOnAnotherDevice(item))
   const typedByAnother = fromOtherDevices.length > 0
   const typedByUnnamed = fromOtherDevices.some(({ reading }) => !isSharedTeammate(reading))

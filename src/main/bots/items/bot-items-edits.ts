@@ -155,6 +155,7 @@ export class BotItemsEdits {
             ...(changes.ask && changes.askedInConversation
               ? { askedInConversation: changes.askedInConversation }
               : {}),
+            ...(changes.askedFor ? { askedFor: changes.askedFor } : {}),
             ...(changes.ask && changes.chatQuestion ? { chatQuestion: changes.chatQuestion } : {}),
             ...(changes.suppressSlackOriginCard ? { suppressSlackOriginCard: true as const } : {})
           }

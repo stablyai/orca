@@ -6,6 +6,7 @@ import type { BotRequestActsFor } from '../../../../../bots/access/bot-request-a
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { runtimeChatHost } from '../../../../../external-conversations/external-conversation-chat'
 import type { BotRequestAsker } from '#shared/bots/access/bot-acts-for'
+import { BOT_ITEM_MAIL_SENDER } from '#shared/bots/items/bot-item-mail-sender'
 import { stampedActsFor } from '../../../../../bots/access/bot-stamped-askers'
 import { resolveOrchestrationParty } from '../../../../orchestration/addressing/orchestration-party'
 import { sendsAsDispatchWorker } from '../../../../orchestration/mailbox/senders/agent-message-relation'
@@ -58,11 +59,16 @@ export function requestIdsOfMail(db: OrchestrationDb, messageId: string): readon
 }
 
 /** Whom the worker that sent a mail was started for, by its Dispatch's stamp; null for mail of anyone
- *  else, of a worker on another computer, or of one whose stamp names nobody. */
+ *  else, of a worker on another computer, or of one whose stamp names nobody. Orca's own mail of a card's
+ *  changes says itself whom it is for (items-mail.ts): no caller can send as its sender. */
 export function workerMailIsFor(db: OrchestrationDb, messageId: string): BotRequestAsker[] | null {
   const mail = db.inbox.getMessageById(messageId)
   if (!mail) {
     return null
+  }
+  if (mail.from_handle === BOT_ITEM_MAIL_SENDER) {
+    const isFor = parsePayload(mail.payload)?.isFor
+    return Array.isArray(isFor) ? isFor : null
   }
   const sender = resolveOrchestrationParty(mail.from_handle, db)
   const named =

@@ -158,6 +158,9 @@ export type BotItemSetInput = {
   /** Set by the host, never a client: the chat whose conversation's turn asked `ask`, so the
    *  owner's answer goes back to that conversation. */
   askedInConversation?: string
+  /** Set by the host, never a client: whom the turn that asks is for, whoever opened it first. The
+   *  answer's work stays theirs. */
+  askedFor?: readonly BotRequestAsker[]
   /** Set by the host, never a client: the asking chat's open async question, which the owner's
    *  answer to this ask (or to a later ask replacing it) settles in that chat. */
   chatQuestion?: BotItemChatQuestion

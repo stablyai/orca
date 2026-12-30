@@ -28,7 +28,7 @@ import type { ReplyTarget } from '../../../../external-conversations/external-co
 import { defineMethod, type RpcContext } from '../../core'
 import type { z } from 'zod'
 import type { BotActingTurn } from '../../../../bots/access/bot-request-asker'
-import { readIsForAnother } from '../../../../bots/turns/bot-read-for'
+import { turnPersonOf, whomReadIsFor } from '../../../../bots/turns/bot-read-for'
 import { botTurnFor } from '../../../../bots/turns/bot-turn-for'
 import { sessionCallerOf } from '../../../orchestration/addressing/orchestration-caller-identity'
 import { noteBotRequestPost } from '../orchestration/messaging/bot-request-outcome'
@@ -181,16 +181,15 @@ export async function actAsBot(request: ActRequest, context: RpcContext, turn?: 
   const scheduled = verb === 'post' && args.postAt !== undefined
   const acknowledge = slackActionAcknowledgement(sessionId, target, verb, ref, args)
   const place = verb === 'find' && args.search && !ref ? searchedWorkspace(target) : ref
-  const actsFor = await botTurnFor(runtime, sessionId, { verifiedSessionId }, turn)
   // A post (its words, or a file and its comment) shows another Orca bot whom its turn acts for.
   // Any other verb says owner, or that it is for someone else.
   const posts = verb === 'post' || verb === 'reply' || verb === 'attach'
-  const turnFor =
-    posts || actsFor === 'owner'
-      ? actsFor
-      : (await readIsForAnother(runtime, bot.id, sessionId, verifiedSessionId, turn))
-        ? 'someone_else'
-        : undefined
+  const { turnFor, person } = posts
+    ? { turnFor: await botTurnFor(runtime, sessionId, { verifiedSessionId }, turn) }
+    : await whomReadIsFor(runtime, bot.id, sessionId, verifiedSessionId, turn)
+  // Only what reads names its person: `check --join` joins the channel.
+  const reads = verb === 'read' || verb === 'find' || (verb === 'check' && args.join !== true)
+  const turnPerson = reads ? turnPersonOf(person) : undefined
   requireStillPostable(request, cloud.cloudFeatures())
   const toSlack =
     proactiveCard ||
@@ -212,7 +211,8 @@ export async function actAsBot(request: ActRequest, context: RpcContext, turn?: 
       args: toSlack ? slackActionArgs(args) : args,
       ...(conversation ? { conversation } : {}),
       ...(conversation && target?.turnId != null ? { turnId: target.turnId } : {}),
-      ...(turnFor ? { turnFor } : {})
+      ...(turnFor ? { turnFor } : {}),
+      ...(turnPerson ? { turnPerson } : {})
     },
     signal,
     undefined,

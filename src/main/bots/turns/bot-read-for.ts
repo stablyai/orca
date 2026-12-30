@@ -2,18 +2,35 @@
 // owner (`botTurnFor`), and a teammate with full access gets what the owner gets.
 import {
   actsForOwner,
+  distinctAskers,
   OWNER_ACTS_FOR,
-  type BotRequestAsker
+  type BotRequestAsker,
+  type BotRequestPerson
 } from '#shared/bots/access/bot-acts-for'
+import type { ConnectorTurnPerson } from '../../connector-cloud/connector-actions'
+import {
+  formatOrcaSessionAddress,
+  isOrcaSessionId
+} from '#shared/agent-session/identity/orca-session-address'
+import { canonicalOrcaSessionId } from '../../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { BotActingTurn } from '../access/bot-request-asker'
+import { stampedActsFor } from '../access/bot-stamped-askers'
+import { requireStructuredHost } from '../chats/bot-chat-session'
 import { botOfSession } from '../chats/bot-session-tabs'
-import { peopleTurnIsFor, runningTurnOf, sameSession, whomPeopleAreFor } from './bot-turn-for'
+import { readNewestBotActingTurn } from './bot-acting-turn-read'
+import {
+  botTurnFor,
+  peopleTurnIsFor,
+  runningTurnOf,
+  sameSession,
+  whomPeopleAreFor
+} from './bot-turn-for'
 
 type RosterRuntime = { parts: { bots: Pick<OrcaRuntimeService['parts']['bots'], 'records'> } }
 
 /** `whomPeopleAreFor` by today's access to the bot. */
-function whomByAccess(
+export function whomByAccess(
   runtime: RosterRuntime,
   botId: string,
   people: readonly BotRequestAsker[]
@@ -25,7 +42,7 @@ function whomByAccess(
   )
 }
 
-const isAnother = (whom: BotRequestAsker): boolean =>
+export const isAnother = (whom: BotRequestAsker): boolean =>
   whom.kind === 'person' || (whom.kind === 'unknown' && whom.notOwner === true)
 
 /** Whom a turn is for, in a chat of any app or of none. */
@@ -35,30 +52,68 @@ export const whomBotTurnIsFor = (
   turn: BotActingTurn
 ): BotRequestAsker => whomByAccess(runtime, botId, peopleTurnIsFor(turn))
 
-/** For a read `botTurnFor` doesn't call the owner's. `verifiedSessionId`: the chat Orca verified the
- *  read came from. */
-export async function readIsForAnother(
+/** Whether `whom` alone wrote the turn, by Orca's record of each message. */
+function wroteAlone(turn: BotActingTurn, whom: BotRequestPerson): boolean {
+  const [writer, another] = distinctAskers([...(turn.wrote ?? []), whom])
+  return (
+    Boolean(turn.wrote?.length) && !another && writer?.kind === 'person' && writer.relayed !== true
+  )
+}
+
+const NOT_THE_OWNER = { kind: 'unknown', notOwner: true } as const
+
+/** Whom a read is for. `turnFor`: as the cloud hears it, absent for a teammate with full access and
+ *  where nobody is named. `person`: whom the cloud reads as, only when they alone wrote the turn, as
+ *  the chat Orca verified the read came from (`verifiedSessionId`) says. */
+export async function whomReadIsFor(
   runtime: OrcaRuntimeService,
   botId: string,
   sessionId: string,
   verifiedSessionId: string | undefined,
   known?: BotActingTurn
-): Promise<boolean> {
+): Promise<{
+  turnFor?: 'owner' | 'someone_else'
+  whom: BotRequestAsker
+  person?: BotRequestPerson
+  turn?: BotActingTurn
+}> {
+  const another = { turnFor: 'someone_else', whom: NOT_THE_OWNER } as const
   if (verifiedSessionId !== undefined && !sameSession(verifiedSessionId, sessionId)) {
-    return true
+    return another
   }
   try {
+    // One look, so whoever is named is who the turn was judged by.
     const turn = known ?? (await runningTurnOf(runtime, sessionId))
     const whom = whomBotTurnIsFor(runtime, botId, turn)
-    if (isAnother(whom)) {
-      return true
+    const actsFor = await botTurnFor(runtime, sessionId, { verifiedSessionId }, turn)
+    // An automation's run may act for the owner and still read for whoever had it made.
+    if (actsFor === 'owner' && !isAnother(whom)) {
+      return { turnFor: 'owner', whom: { kind: 'owner' } }
+    }
+    if (whom.kind === 'person') {
+      const named = verifiedSessionId !== undefined && wroteAlone(turn, whom)
+      return { ...another, whom, ...(named ? { person: whom } : {}) }
     }
     // Only a chat from before Orca kept whom it acts for can't say: the turn's askers count its people.
-    return verifiedSessionId === undefined && turn.askers.some((asker) => asker.kind !== 'unknown')
+    return isAnother(whom) ||
+      (verifiedSessionId === undefined && turn.askers.some((asker) => asker.kind !== 'unknown'))
+      ? another
+      : { whom, turn }
   } catch (error) {
     console.warn('[bots] could not read whom a read is for', error)
-    return true
+    return another
   }
+}
+
+/** The person a read is for, as the cloud takes them: by their login in the app they asked in, or by
+ *  their Orca account, whose linked login it looks up where the read is. */
+export function turnPersonOf(whom?: BotRequestPerson): ConnectorTurnPerson | undefined {
+  if (whom?.role !== 'member') {
+    return undefined
+  }
+  const { source, userId } = whom
+  const workspaceId = source === 'orca' ? source : whom.workspaceId
+  return workspaceId ? { source, workspaceId, userId } : undefined
 }
 
 /** Everyone the work a bot chat's running turn starts is for, as its record keeps them; undefined for
@@ -79,7 +134,7 @@ export async function startedWorkIsFor(
     const people = peopleTurnIsFor(turn)
     const whom = whomByAccess(runtime, bot.id, people)
     if (isAnother(whom)) {
-      return [whom]
+      return [whom.kind === 'person' && !wroteAlone(turn, whom) ? { ...whom, relayed: true } : whom]
     }
     // A teammate with full access in the owner's chat starts and goes on with work as the owner does.
     const asOwner = whom.kind === 'owner' && turn.askers.some(({ kind }) => kind === 'owner')
@@ -88,6 +143,83 @@ export async function startedWorkIsFor(
     console.warn('[bots] could not read whom a turn starts work for', error)
     return [{ kind: 'unknown', notOwner: true }]
   }
+}
+
+/** Whoever opened a turn. A colleague may have added to the task a helper reports on; it stays whose
+ *  it was. */
+function openerOf(turn: BotActingTurn): readonly BotRequestAsker[] {
+  const { reportFor, isFor } = turn.goesOn ?? turn
+  return reportFor?.slice(0, 1) ?? isFor?.asked ?? peopleTurnIsFor(turn)
+}
+
+/** Whom a question a chat's running turn asks is for, whoever opened the turn first. */
+export async function questionIsFor(
+  runtime: OrcaRuntimeService,
+  sessionId: string
+): Promise<BotRequestAsker[]> {
+  const read = () => runningTurnOf(runtime, sessionId)
+  try {
+    const turn = await read().catch(read)
+    const people = distinctAskers([...openerOf(turn), ...peopleTurnIsFor(turn)])
+    // Whoever only answered an earlier card has no part in this one.
+    const named = people.filter((asker) => asker.kind !== 'unknown' || asker.notOwner)
+    return named.length > 0 ? named : people
+  } catch (error) {
+    console.warn('[bots] could not read whom a question is for', error)
+    return [NOT_THE_OWNER]
+  }
+}
+
+/** Whether the owner opened the newest turn of a chat outside any bot's home. */
+async function ownerOpened(runtime: OrcaRuntimeService, sessionId: string): Promise<boolean> {
+  const reads = await (await requireStructuredHost(runtime)).journalReads(sessionId)
+  const { wrote = [] } = await readNewestBotActingTurn(reads, {
+    requestIdsOf: () => [],
+    botRequestActsFor: () => null,
+    conversationActsFor: [],
+    conversationWorkspaceId: null
+  })
+  return wrote[0]?.kind === 'owner'
+}
+
+/** Who has a caller change bot `botId`'s automations: whoever opened a bot chat's running turn, in
+ *  whomever's chat; elsewhere the owner when they opened the chat's turn, or whoever a helper's task was
+ *  started for, once it is over only while an agent still runs in its terminal. Undefined for anyone
+ *  else. Throws when a bot chat's turn can't be read. */
+export async function whomCallerWorksFor(
+  runtime: OrcaRuntimeService,
+  sessionId: string | undefined,
+  terminal: { terminalHandle?: string; paneKey?: string } | undefined,
+  botId?: string
+): Promise<BotRequestAsker | undefined> {
+  const { bots, records, agents, orchestration } = runtime.parts
+  const bot = sessionId ? botOfSession(bots.records, sessionId) : null
+  const judgedBy = botId ?? bot?.id ?? ''
+  if (sessionId && bot) {
+    const read = () => runningTurnOf(runtime, sessionId)
+    const turn = await read().catch(read)
+    return whomByAccess(runtime, judgedBy, openerOf(turn))
+  }
+  if (sessionId && (await ownerOpened(runtime, sessionId).catch(() => false))) {
+    return { kind: 'owner' }
+  }
+  const root = sessionId && isOrcaSessionId(sessionId) ? canonicalOrcaSessionId(sessionId) : null
+  const { terminalHandle = '', paneKey } = (!sessionId && terminal) || {}
+  // A restart gives the pane a new handle; its shell keeps the old one.
+  const handle = root
+    ? formatOrcaSessionAddress(root)
+    : (paneKey && records.getTerminalHandleForPaneKey(paneKey)) || terminalHandle
+  const db = handle || paneKey ? orchestration.getExistingOrchestrationDb() : null
+  if (!db) {
+    return undefined
+  }
+  const stamp = root && db.dispatchBriefs.workerChatStamp(root)
+  const over = root ? undefined : db.dispatchLookup.getLatestDispatchForTerminal(handle, paneKey)
+  const task =
+    db.dispatchLookup.getActiveDispatchForTerminal(handle, paneKey) ??
+    (over && (await agents.isTerminalRunningAgent(handle)) ? over : undefined)
+  const people = stamp ? stampedActsFor(stamp) : task && db.dispatchBriefs.workersActedFor(task.id)
+  return people && whomByAccess(runtime, judgedBy, people.slice(0, 1))
 }
 
 /** `answers`: a question's answer, which a worker that finished still takes, at its newest Dispatch. */

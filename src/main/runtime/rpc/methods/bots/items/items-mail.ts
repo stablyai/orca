@@ -9,6 +9,7 @@ import { BOT_ITEM_MAIL_ID_PREFIX } from '../../../../../../shared/bots/items/bot
 import { nativeChatBotNoteAskedItems } from '../../../../../../shared/native-chat/transcript/bot-chat/native-chat-bot-chat-rows'
 import type { AgentJournalMessageItem } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { BOT_ITEM_MAIL_SENDER } from '../../../../../../shared/bots/items/bot-item-mail-sender'
+import { isAnother, whomByAccess } from '../../../../../bots/turns/bot-read-for'
 import { botMailSession, botMailSessionStillCurrent } from '../../../../../bots/chats/bot-mail-chat'
 import {
   ownerCommentAttachmentBody,
@@ -42,6 +43,11 @@ import {
 import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { noteQuestionEdge } from '../../../../orchestration/db/messages/question-edges'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
+import {
+  actsForOwner,
+  distinctAskers,
+  type BotRequestAsker
+} from '#shared/bots/access/bot-acts-for'
 import { botChatTakingMail } from '../chats/chat-reach'
 
 /** A message id from the first item event it carries. */
@@ -130,6 +136,28 @@ function answerAskedIn(owed: BotItemMail): string | null {
   return null
 }
 
+/** Whom the work this write wakes is for: whom an answered question was asked for, else the teammate who
+ *  wrote unasked. Undefined for the owner's own, and for a question from before Orca kept it. */
+function mailIsFor({ changes }: BotItemMail): BotRequestAsker[] | undefined {
+  const teammates = changes.flatMap(({ event: { actor } }): BotRequestAsker[] => {
+    const { accountId: userId, name } = (actor.kind === 'owner' && actor.person) || {}
+    return userId
+      ? [{ kind: 'person', source: 'orca', userId, name, workspaceId: null, role: 'member' }]
+      : []
+  })
+  const answers = changes.filter(({ event }) => typeof event.data.answers === 'string')
+  const kept = answers.map(({ event }) => event.data.askedFor)
+  if (!kept.every(Array.isArray) || kept.length + teammates.length === 0) {
+    return undefined
+  }
+  // The card says whose work it is, not that they wrote this.
+  const people = distinctAskers(kept.length > 0 ? kept.flat() : teammates).map((asker) =>
+    asker.kind === 'person' ? { ...asker, relayed: true as const } : asker
+  )
+  // A teammate's words never act as the owner's own, though the work stays the owner's.
+  return teammates.length > 0 && actsForOwner(people) ? [...people, { kind: 'unknown' }] : people
+}
+
 /** The chats' async questions the owner's answers in this write settle (bot-items-owner.ts). */
 function answeredChatQuestions(changes: BotItemMail['changes']): BotItemChatQuestion[] {
   return changes.flatMap(({ event }) => {
@@ -176,7 +204,12 @@ export async function sendBotItemMail(
   }
   const bot = runtime.parts.bots.records.list().find((entry) => entry.id === owed.ownerBotId)
   const texts = botWorkChoiceTexts(runtime.parts.bots.records.workChoices(bot ?? null))
-  const mail = botItemChangeMail(owed.changes, texts)
+  const isFor = mailIsFor(owed)
+  // Whoever opened the asking turn is kept first: the owner's own work gets no such line.
+  const whom = bot && isFor && whomByAccess(runtime, bot.id, isFor.slice(0, 1))
+  const named = whom?.kind === 'person' && whom.name
+  const worksFor = whom && isAnother(whom) ? named || 'somebody who may only ask' : undefined
+  const mail = botItemChangeMail(owed.changes, texts, worksFor)
   // Changes with nothing to say, or a bot that's gone, owe nothing.
   if (!mail || !bot) {
     return true
@@ -243,7 +276,9 @@ export async function sendBotItemMail(
       ? botItemMailWithoutExpiredImages(owed.changes, expired)
       : owed.changes
     const images = botItemMailImages(deliveredChanges)
-    const delivered = expired.size ? (botItemChangeMail(deliveredChanges, texts) ?? mail) : mail
+    const delivered = expired.size
+      ? (botItemChangeMail(deliveredChanges, texts, worksFor) ?? mail)
+      : mail
     const asker = answerAskedIn(owed)
     const itemOwner = normalizeBotItemOwner(bot.id, bot.name)
     // Only the owner's own writes clear bot memory's outside-source tag; a teammate's (`person`) does not.
@@ -263,7 +298,8 @@ export async function sendBotItemMail(
       ...(images.length > 0 ? { images } : {}),
       // The owner's answer to a question the item's chat asked while its thread's turn ran; the reader
       // checks it is that chat (conversation-ask-answer.ts).
-      ...(asker ? { askedInConversation: asker } : {})
+      ...(asker ? { askedInConversation: asker } : {}),
+      ...(isFor ? { isFor } : {})
     })
     const to = `orca_session_id:${sessionId}`
     db.messages.insertMessage({

@@ -141,7 +141,8 @@ export class BotItemsOwner {
               answers
             })
           : [],
-        answering ? askedTextOf(answering.data) : undefined
+        answering ? askedTextOf(answering.data) : undefined,
+        answering?.data.askedFor
       )
       this.steps.endSnooze(uid, actor, now)
       // A reply hands the item back to the bot. A plain one leaves an open ask waiting; with none open
@@ -188,7 +189,8 @@ export class BotItemsOwner {
     skills: readonly BotItemCommentSkill[] = [],
     askedInConversation?: string,
     skipped: readonly string[] = [],
-    answeredText?: string
+    answeredText?: string,
+    askedFor?: unknown
   ): number {
     const data = {
       text: commentText,
@@ -199,6 +201,7 @@ export class BotItemsOwner {
       ...(plain ? { plain: true } : {}),
       ...(skills.length > 0 ? { skills } : {}),
       ...(askedInConversation === undefined ? {} : { askedInConversation }),
+      ...(askedFor === undefined ? {} : { askedFor }),
       ...(skipped.length > 0 ? { skipped } : {})
     }
     const settled = chatQuestionsAnswered(this.db, item.uid, data)
