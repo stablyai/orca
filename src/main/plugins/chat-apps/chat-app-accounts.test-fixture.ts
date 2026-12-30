@@ -188,6 +188,8 @@ class ChatAppTestWorld {
   clearFails = false
   /** What the bot's record says. */
   bot: Bot | undefined
+  /** Runs before the bot's record is written. */
+  onListed: () => void = () => undefined
   quitOrca: () => Promise<unknown> = async () => undefined
   readonly killed: string[] = []
 
@@ -200,6 +202,7 @@ class ChatAppTestWorld {
     this.cleared.length = 0
     this.clearFails = false
     this.bot = undefined
+    this.onListed = () => undefined
   }
 
   async end(): Promise<void> {
@@ -247,7 +250,10 @@ class ChatAppTestWorld {
       botExists: (botId) => bots.includes(botId),
       botBeingDeleted: () => false,
       bot: () => this.bot,
-      listAccounts: async () => undefined,
+      listAccounts: async (_botId, pluginAccounts) => {
+        this.onListed()
+        this.bot &&= { ...this.bot, pluginAccounts }
+      },
       inbox: emptyInbox,
       outbox: emptyOutbox,
       presses: noPresses,
