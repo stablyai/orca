@@ -1,6 +1,9 @@
 import { tmpdir } from 'node:os'
 import { expect, it, vi } from 'vitest'
-import { createClaudeCliFlagSupport } from '../../cli-capabilities/claude-cli-flag-support'
+import {
+  CLAUDE_EFFORT_FLAG,
+  createClaudeCliFlagSupport
+} from '../../cli-capabilities/claude-cli-flag-support'
 import { notifyAgentCliUpdateFinished } from '../../../agent-cli-update/agent-cli-update-events'
 import { createNewerClaudeCheck } from '../../cli-capabilities/claude-newer-cli'
 import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
@@ -264,14 +267,16 @@ it('replaces a Claude that refused a model only for a newer one, and once when t
   let installed: string | null = '2.1.270'
   let now = 0
   const probe = vi.fn(async () => installed)
+  const cliFlags = createClaudeCliFlagSupport({
+    probe,
+    keyOf: async (command) => command,
+    budgetMs: 1_000,
+    now: () => now
+  })
+  const command = '/nowhere/claude'
   const newer = createNewerClaudeCheck({
-    resolveCommand: () => ({ command: '/nowhere/claude', prefixArgs: [] }),
-    cliFlags: createClaudeCliFlagSupport({
-      probe,
-      keyOf: async (command) => command,
-      budgetMs: 1_000,
-      now: () => now
-    })
+    resolveCommand: () => ({ command, prefixArgs: [] }),
+    cliFlags
   })
   const chat = { sessionId: 'chat', cwd: tmpdir() }
   const asks = (generation: string, version: string | null) =>
@@ -304,4 +309,14 @@ it('replaces a Claude that refused a model only for a newer one, and once when t
   now += 1
   notifyAgentCliUpdateFinished('claude')
   expect(await asks('fourth', '2.1.332')).toBe(true)
+
+  // A failed read after an update is unreadable, not the version from before it.
+  expect(await asks('fifth', '2.1.340')).toBe(false)
+  installed = null
+  now += 1
+  notifyAgentCliUpdateFinished('claude')
+  expect(await asks('fifth', '2.1.340')).toBe(true)
+  expect(await asks('sixth', '2.1.340')).toBe(false)
+  const launch = { command, prefixArgs: [], cwd: chat.cwd, env: {} }
+  expect(await cliFlags.check(CLAUDE_EFFORT_FLAG, launch)).toBe('supported')
 })
