@@ -60,12 +60,13 @@ export function asStartedInAlternate(
 }
 
 /** The oldest line of each can lack its beginning, so its rows can wrap elsewhere. */
-function endsAlike(one: NormalBufferRows, other: NormalBufferRows): boolean {
-  const count = Math.min(
+export function endsAlike(one: NormalBufferRows, other: NormalBufferRows): boolean {
+  const whole = Math.min(
     one.rows.length - one.oldestLineRows,
     other.rows.length - other.oldestLineRows
   )
-  return Array.from({ length: Math.max(0, count) }).every(
+  const count = whole > 0 ? whole : Math.min(one.rows.length, other.rows.length)
+  return Array.from({ length: count }).every(
     (_, back) => one.rows.at(-1 - back) === other.rows.at(-1 - back)
   )
 }

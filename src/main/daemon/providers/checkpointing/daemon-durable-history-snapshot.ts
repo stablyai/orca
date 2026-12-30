@@ -12,7 +12,11 @@ import type {
 import { isValidTerminalHistorySize } from '../../history/restoration/terminal-history-dimensions'
 import { getRecoveredHistorySeedSegments } from '../../history/seed-transfer/terminal-history-seed-segments'
 import { replayTerminalSnapshot } from '../../history/restoration/terminal-checkpoint-serializer'
-import { asStartedInAlternate, readDrainedOutputScreen } from './daemon-drained-output-screen'
+import {
+  asStartedInAlternate,
+  endsAlike,
+  readDrainedOutputScreen
+} from './daemon-drained-output-screen'
 import {
   joinLiveOnReplay,
   readLiveRows,
@@ -190,19 +194,28 @@ export async function joinDrainedOnReplay(
   }
 ): Promise<TerminalSnapshot> {
   const { liveSnapshot, baseCwd } = opts
-  // Output from before a recorded resize has the old size; without one, it already has live's.
-  const pendingRecords: readonly PendingOutputRecord[] = opts.pendingRecords.some(
-    ({ kind }) => kind === 'resize'
-  )
-    ? [{ kind: 'resize', ...emulator.size }, ...opts.pendingRecords]
-    : opts.pendingRecords
+  const readRows = (): Promise<NormalBufferRows> => readLiveRows(liveSnapshot)
+  const replayRows = (records: readonly PendingOutputRecord[]): Promise<NormalBufferRows> =>
+    replayNormalRows(records, liveSnapshot, opts.resizeModel)
+  let { pendingRecords } = opts
+  if (pendingRecords.some(({ kind }) => kind === 'resize')) {
+    // Output before a recorded resize has the files' size, unless a resize is missing too: live's rows tell.
+    const fromFilesSize: typeof pendingRecords = [
+      { kind: 'resize', ...emulator.size },
+      ...pendingRecords
+    ]
+    const liveRows = await readRows()
+    if (
+      endsAlike(await replayRows(fromFilesSize), liveRows) ||
+      !endsAlike(await replayRows(pendingRecords), liveRows)
+    ) {
+      pendingRecords = fromFilesSize
+    }
+  }
   const { startsInAlternate, clearsNormal } = await readDrainedOutputScreen(
     pendingRecords,
-    {
-      inAlternate: liveSnapshot.modes.alternateScreen,
-      readRows: () => readLiveRows(liveSnapshot)
-    },
-    (records) => replayNormalRows(records, liveSnapshot, opts.resizeModel)
+    { inAlternate: liveSnapshot.modes.alternateScreen, readRows },
+    replayRows
   )
   const newer = await buildDurableCheckpointSnapshot({
     ...opts,

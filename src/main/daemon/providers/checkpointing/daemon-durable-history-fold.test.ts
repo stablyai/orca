@@ -26,6 +26,7 @@ import type { PendingOutputRecord } from '../../protocol/daemon-rpc-contract'
 
 const output = (data: string): PendingOutputRecord => ({ kind: 'output', data })
 const wide = (text: string): string => `${text} ${'w'.repeat(150)}`
+const atColumn70 = (text: string): string => `${text}\x1b[70Gx`
 const styled = (text: string): string => `\x1b[1;38;5;208m${text}\x1b[0m \x1b[4mtail\x1b[24m`
 const linked = (text: string): string =>
   `\x1b]8;;https://example.com/${text.slice(-4)}\x1b\\${text}\x1b]8;;\x1b\\ plain`
@@ -387,14 +388,28 @@ describe('foldDurableHistorySnapshot', () => {
         [1, 1400],
         [1601, 3600]
       ]
+    ],
+    [
+      'only a height change after the window was made narrower meanwhile',
+      [
+        output(numberedLines(1601, 3500, atColumn70)),
+        { kind: 'resize', cols: 50, rows: 30 },
+        output(`\x1b7\x1b[?1049l${numberedLines(3501, 3600, atColumn70)}`)
+      ],
+      [
+        [1, 1400],
+        [1601, 3600]
+      ]
     ]
   ])('keeps drained output with %s when output before it is missing', async (_, pending, kept) => {
+    const narrowed: PendingOutputRecord = { kind: 'resize', cols: 50, rows: 24 }
     const liveSnapshot = writeDurableHistoryFoldSession(dir, 'gap', {
       ...sessions.plain,
       pending: [
         output(numberedLines(1401, 1600)),
         ...(_.startsWith('the screen of') ? [output('\x1b[?1049h')] : []),
         ...(_.includes('depends on') ? [output('\x1b[1;10H\x1b7\x1b[24;1H')] : []),
+        ...(_.includes('narrower meanwhile') ? [narrowed] : []),
         ...pending
       ]
     })
@@ -413,7 +428,8 @@ describe('foldDurableHistorySnapshot', () => {
     try {
       const rows = restored.getBufferTailLines(5_024).filter((row) => row.length > 0)
       const expected = kept.flatMap(([from, to]) => numberedLines(from, to).trimEnd().split('\r\n'))
-      expect(rows.flatMap((row) => /^line \d+/.exec(row) ?? [])).toEqual(expected)
+      const undecorated = rows.map((row) => row.replace(/ +(w{150}|x)$/, ''))
+      expect(undecorated.filter((row) => row.startsWith('line'))).toEqual(expected)
     } finally {
       restored.dispose()
     }
