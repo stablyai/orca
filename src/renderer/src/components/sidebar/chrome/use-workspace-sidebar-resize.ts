@@ -1,4 +1,11 @@
-import { useLayoutEffect, useState, useSyncExternalStore } from 'react'
+import {
+  useCallback,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type MouseEvent as ReactMouseEvent
+} from 'react'
 import { useSidebarResize } from '@/hooks/useSidebarResize'
 import { appStoreActions } from '@/store/actions'
 import { useAppStoreFieldsWhen, useAppStoreKey } from '@/store/use-app-store-keys'
@@ -90,6 +97,7 @@ export function useWorkspaceSidebarResize(
     setWasTwoColumn(draw.twoColumn)
   }
   const savedWidth = draw.twoColumn ? (columnsWidth ?? draw.width) : sidebarWidth
+  const dragStartedTwoColumnRef = useRef(draw.twoColumn)
   const resize = useSidebarResize<HTMLDivElement>({
     isOpen,
     width: draw.width,
@@ -100,10 +108,23 @@ export function useWorkspaceSidebarResize(
       ? (width) => appStoreActions.setSidebarColumnsSize({ width })
       : appStoreActions.setSidebarWidth,
     measureStartSize: (shell) => Math.round(shell.getBoundingClientRect().width),
-    // A left drag from a titlebar-widened edge moves nothing on screen, so it must not raise the saved width.
-    resolveFinalWidth: (draft, start) => (draft < start ? Math.min(draft, savedWidth) : draft)
+    resolveFinalWidth: (draft, start) => {
+      // The layout changed under the drag: its width belongs to the other layout, so save nothing.
+      if (dragStartedTwoColumnRef.current !== draw.twoColumn) {
+        return draw.width
+      }
+      // A left drag from a titlebar-widened edge moves nothing on screen, so it must not raise the saved width.
+      return draft < start ? Math.min(draft, savedWidth) : draft
+    }
   })
-  const { containerRef } = resize
+  const { containerRef, onResizeStart: startResize } = resize
+  const onResizeStart = useCallback(
+    (event: ReactMouseEvent) => {
+      dragStartedTwoColumnRef.current = draw.twoColumn
+      startResize(event)
+    },
+    [draw.twoColumn, startResize]
+  )
   useLayoutEffect(
     () => (containerRef.current ? observeSidebarLiveWidth(containerRef.current) : undefined),
     [containerRef]
@@ -114,5 +135,5 @@ export function useWorkspaceSidebarResize(
     appStoreActions.setSidebarDrawnWidth(drawnWidth)
     return () => appStoreActions.setSidebarDrawnWidth(null)
   }, [drawnWidth])
-  return { ...resize, twoColumn: draw.twoColumn }
+  return { ...resize, onResizeStart, twoColumn: draw.twoColumn }
 }
