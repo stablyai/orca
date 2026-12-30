@@ -214,8 +214,8 @@ declare module 'orca/chat' {
     ): Promise<Result<{ messages: Incoming[] }>> // the last ones, oldest first, also those of the bot
   }
 
-  // Buttons, for a choice, and to allow or deny something. With more of them than `max` a choice is
-  // answered by typing, and an approval in Orca.
+  // Buttons: for a choice, to allow or deny something, and to stop the work. With more of them than
+  // `max` a choice is answered by typing, and an approval in Orca.
   // This part may change: no app that wants its answer within seconds has used it yet.
 
   export interface Limits {
