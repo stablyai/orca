@@ -8,6 +8,7 @@ import { BotItemError } from './bot-item-error'
 import { botItemStillAsks } from './bot-item-still-asks'
 import { assertBotItemVersion } from './bot-items-edits'
 import { assertBotItemAttach, type BotItemsTables } from './bot-items-tables'
+import { normalizePathForContainment } from './bot-item-file-path-containment'
 import {
   assertBotItemText,
   assertCheckedLinksUnchanged,
@@ -43,6 +44,83 @@ export class BotItemsWrites {
       'endSnooze' | 'insertLinks' | 'moveToWorking' | 'picksUpOnWorker' | 'writeStatus'
     >
   ) {}
+
+  /** Releases existing cleanup holds of this item's settled dispatch and merged PR links for one checkout,
+   *  keeping the item's status, wait, and link history. `links` are the validated links to release. */
+  releaseCleanupHold(
+    uid: string,
+    checkout: string,
+    links: readonly BotItemLinkInput[],
+    actor: BotItemBotActor | BotItemOwnerActor,
+    options: { checkedLinks: readonly string[]; reason?: string },
+    now = Date.now()
+  ): BotItemWriteOutcome & { released: string[] } {
+    const checkoutKey = normalizePathForContainment(checkout)
+    if (!checkoutKey) {
+      throw new BotItemError('invalid_argument', 'Name the checkout whose cleanup hold to release.')
+    }
+    assertBotItemText('note', options.reason)
+    return this.transactions.run(() => {
+      const item = this.tables.requireItem(uid)
+      this.tables.requireOwnerWrite(item, actor)
+      const current = this.tables.links(uid)
+      assertCheckedLinksUnchanged(item, current, options.checkedLinks)
+      const currentByWord = new Map(current.map((link) => [linkWords(link), link]))
+      const requested = uniqueBotItemLinks(links)
+      if (requested.length === 0) {
+        throw new BotItemError(
+          'invalid_argument',
+          `Item ${item.number} has no settled worker or merged PR hold to release.`
+        )
+      }
+      for (const link of requested) {
+        if (link.kind !== 'dispatch' && link.kind !== 'pr' && link.kind !== 'url') {
+          throw new BotItemError(
+            'invalid_argument',
+            `Item ${item.number} can release only dispatch or PR links, not ${linkWords(link)}.`
+          )
+        }
+        if (!currentByWord.has(linkWords(link))) {
+          throw new BotItemError(
+            'item_changed',
+            `Item ${item.number} changed while releasing its cleanup hold. Run the command again.`
+          )
+        }
+      }
+      const releasedAlready = new Set(
+        this.db
+          .prepare(
+            `SELECT kind, ref FROM item_cleanup_hold_releases
+              WHERE item_uid = ? AND checkout_key = ?`
+          )
+          .all(uid, checkoutKey)
+          .map((row) => `${String(row.kind)}:${String(row.ref)}`)
+      )
+      const fresh = requested.filter((link) => !releasedAlready.has(linkWords(link)))
+      if (fresh.length === 0) {
+        return { uid, eventId: null, unchanged: true, released: [] }
+      }
+      const released = fresh.map(linkWords)
+      const reason = options.reason?.trim()
+      const eventId = this.transactions.appendEvent(
+        uid,
+        'cleanup_hold_released',
+        actor,
+        { checkout: checkoutKey, links: released, ...(reason ? { note: reason } : {}) },
+        mailsItemChat(item, actor),
+        now
+      )
+      const insert = this.db.prepare(
+        `INSERT OR IGNORE INTO item_cleanup_hold_releases
+          (item_uid, checkout_key, kind, ref, released_event)
+         VALUES (?, ?, ?, ?, ?)`
+      )
+      for (const link of fresh) {
+        insert.run(uid, checkoutKey, link.kind, link.ref, eventId)
+      }
+      return { uid, eventId, released }
+    })
+  }
 
   /** `images` were admitted and claimed on the host first; attachments alone make a comment. */
   comment(

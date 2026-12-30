@@ -113,6 +113,15 @@ export const BotItemsLink = lazyZodSchema(() =>
   })
 )
 
+export const BotItemsReleaseCleanupHold = lazyZodSchema(() =>
+  z.object({
+    ...Caller,
+    item: Item,
+    checkout: requiredString('Name the checkout whose cleanup hold to release.'),
+    reason: OptionalString
+  })
+)
+
 export const BotItemsReassign = lazyZodSchema(() =>
   z.object({
     ...Caller,
@@ -251,6 +260,15 @@ export const BotItemsOwnerSnooze = lazyZodSchema(() =>
       .min(1, 'Name the items')
       .max(200),
     until: z.number().int().positive().nullable()
+  })
+)
+
+export const BotItemsOwnerReleaseCleanupHold = lazyZodSchema(() =>
+  z.object({
+    ...Owner,
+    item: Item,
+    checkout: requiredString('Name the checkout whose cleanup hold to release.'),
+    reason: OptionalString
   })
 )
 

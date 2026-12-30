@@ -112,6 +112,7 @@ type BotItemWriteAnswer = {
   advice?: { codes: string[]; tip: string }
   slackQuestion?: string
   intro?: string
+  released?: string[]
 }
 
 type BotItemEventsPage = { events: BotItemEvent[]; nextCursor?: string; earlierCursor?: string }
@@ -228,10 +229,12 @@ export type BotRpcResults = {
   }
   'bots.items.owner.opened': { seenEventId: string }
   'bots.items.owner.reassign': BotItemWriteAnswer
+  'bots.items.owner.releaseCleanupHold': BotItemWriteAnswer
   'bots.items.owner.show': BotItemOwnerShown
   'bots.items.owner.snooze': { items: { uid: string; eventId: string | null }[] }
   'bots.items.owner.status': { items: { uid: string; eventId: string | null; woke: boolean }[] }
   'bots.items.reassign': BotItemWriteAnswer
+  'bots.items.releaseCleanupHold': BotItemWriteAnswer
   'bots.items.set': BotItemWriteAnswer
   'bots.items.show': BotItemShown & { nextCursor?: string }
   'bots.kickoff.retry': { retried: boolean }

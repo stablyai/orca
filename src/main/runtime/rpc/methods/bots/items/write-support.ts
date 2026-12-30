@@ -44,6 +44,8 @@ export type BotItemWriteResult = {
   slackQuestion?: string
   /** A sentence for the owner, once per person. */
   intro?: string
+  /** Cleanup hold links released by this write. */
+  released?: string[]
 }
 
 /** Stops a write when the caller is not a bot chat, before any store work. The writer is the session

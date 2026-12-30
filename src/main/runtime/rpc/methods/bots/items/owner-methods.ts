@@ -10,6 +10,7 @@ import {
   BotItemsOwnerList,
   BotItemsOwnerMark,
   BotItemsOwnerOpened,
+  BotItemsOwnerReleaseCleanupHold,
   BotItemsOwnerShow,
   BotItemsOwnerSnooze,
   BotItemsOwnerStatus
@@ -42,6 +43,7 @@ import {
   ownerActor
 } from './owner-person'
 import { resolveItem } from './write-support'
+import { releaseBotItemCleanupHold } from './release-cleanup-hold'
 import { listOwnerItems } from './owner-reads'
 import { botItemEventsForClient, botItemsForClient } from './waiting-compat'
 import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
@@ -222,6 +224,40 @@ const SNOOZE = defineMethod({
   }
 })
 
+const RELEASE_CLEANUP_HOLD = defineMethod({
+  name: 'bots.items.owner.releaseCleanupHold',
+  permission: 'workspace',
+  share: SHARE_BY_BOT,
+  callers: { phone: 'execution-host', teammate: MEMBER_SCOPED },
+  params: BotItemsOwnerReleaseCleanupHold,
+  handler: async (params, context) => {
+    const actor = ownerActor(context)
+    const { botItems } = context.runtime.parts.bots
+    const store = botItems.store()
+    const item = await resolveItem(store, params.item)
+    assertItemsOfBot(params.botId, [item])
+    const outcome = await releaseBotItemCleanupHold({
+      context,
+      item,
+      checkout: params.checkout,
+      actor,
+      ...(params.reason !== undefined ? { reason: params.reason } : {})
+    })
+    const updated = (await store.get(item.uid)) ?? item
+    if (outcome.eventId !== null) {
+      botItems.changed([updated])
+      await botItems.sendOwedMail()
+    }
+    const [shown] = botItemsForClient(await botItems.views([updated]), context)
+    return {
+      item: shown!,
+      eventId: outcome.eventId === null ? null : botItemEventId(outcome.eventId),
+      ...(outcome.unchanged ? { unchanged: true } : {}),
+      ...(outcome.released ? { released: outcome.released } : {})
+    }
+  }
+})
+
 const OPENED = defineMethod({
   name: 'bots.items.owner.opened',
   permission: 'workspace',
@@ -343,6 +379,7 @@ export const BOT_ITEMS_OWNER_METHODS = [
   BOT_ITEM_OWNER_COMMENT_METHOD,
   STATUS,
   SNOOZE,
+  RELEASE_CLEANUP_HOLD,
   OPENED,
   MARK
 ]

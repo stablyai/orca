@@ -11,6 +11,7 @@ import {
   toWorktreeReviewView
 } from './workspace-cleanup-bot-review-holds'
 import type { BotItemsRemote } from '../../../bots/items/bot-items-ops'
+import type { BotItemsCleanupCheckoutQuery } from '../../../bots/items/bot-items-cleanup-holds-read'
 import type { BotItemsCleanupHolds } from './workspace-cleanup-bot-holds'
 
 /** Queries bot-items active holds strictly from `active_item_links`; fails closed on error or missing table. */
@@ -21,6 +22,7 @@ export async function readBotItemsCleanupHolds(args: {
   automations: readonly string[]
   worktreePaths?: readonly string[]
   includeFiles?: boolean
+  checkouts?: readonly BotItemsCleanupCheckoutQuery[]
 }): Promise<BotItemsCleanupHolds> {
   if (!args.existingStore) {
     return { status: 'absent' }
@@ -41,7 +43,8 @@ export async function readBotItemsCleanupHolds(args: {
     args.prs.length === 0 &&
     args.automations.length === 0 &&
     !hasWorktreePaths &&
-    !args.includeFiles
+    !args.includeFiles &&
+    !(args.checkouts?.length ?? 0)
   ) {
     return {
       status: 'ok',
@@ -58,16 +61,37 @@ export async function readBotItemsCleanupHolds(args: {
       prs: args.prs,
       automations: args.automations,
       ...(hasWorktreePaths ? { worktreePaths: args.worktreePaths } : {}),
-      ...(args.includeFiles ? { includeFiles: true } : {})
+      ...(args.includeFiles ? { includeFiles: true } : {}),
+      ...(args.checkouts?.length ? { checkouts: args.checkouts } : {})
     })
     if (!result.verified) {
       return { status: 'unverified' }
     }
+    const byWorktreePath = result.byCheckout
+      ? new Map(
+          Object.entries(result.byCheckout).map(([path, holds]) => [
+            path,
+            {
+              dispatches: new Set(holds.dispatches),
+              prsLower: new Set(holds.prs.map((pr) => pr.toLowerCase())),
+              automations: new Set(holds.automations)
+            }
+          ])
+        )
+      : undefined
+    const scoped = result.byCheckout ? Object.values(result.byCheckout) : null
     return {
       status: 'ok',
-      dispatches: new Set(result.dispatches),
-      prsLower: new Set(result.prs.map((pr) => pr.toLowerCase())),
-      automations: new Set(result.automations),
+      dispatches: new Set(scoped ? scoped.flatMap((holds) => holds.dispatches) : result.dispatches),
+      prsLower: new Set(
+        scoped
+          ? scoped.flatMap((holds) => holds.prs.map((pr) => pr.toLowerCase()))
+          : result.prs.map((pr) => pr.toLowerCase())
+      ),
+      automations: new Set(
+        scoped ? scoped.flatMap((holds) => holds.automations) : result.automations
+      ),
+      ...(byWorktreePath ? { byWorktreePath } : {}),
       heldWorktreePaths: new Set(result.heldWorktreePaths ?? []),
       filePaths: result.files
     }
@@ -75,6 +99,14 @@ export async function readBotItemsCleanupHolds(args: {
     console.warn('[workspace-cleanup] Bot items hold query failed; holding candidates', error)
     return { status: 'unverified' }
   }
+}
+
+export type WorktreeBotItemsCleanupQuery = {
+  dispatches: string[]
+  prs: string[]
+  automations: string[]
+  worktreePaths: string[]
+  checkouts: BotItemsCleanupCheckoutQuery[]
 }
 
 export function collectWorktreeBotItemsCleanupQuery(args: {
@@ -86,36 +118,49 @@ export function collectWorktreeBotItemsCleanupQuery(args: {
   > & { executionHostId?: ExecutionHostId })[]
   repos: ReadonlyMap<string, Repo>
   orchestrationSnapshot: BotOrchestrationSnapshot
-}) {
+}): WorktreeBotItemsCleanupQuery {
   const { store, prCache, worktrees, repos, orchestrationSnapshot } = args
   const orchestrationByWorktreeId =
     orchestrationSnapshot.status === 'ok' ? orchestrationSnapshot.byWorktreeId : null
   const dispatches = new Set<string>()
   const prs = new Set<string>()
   const automations = new Set<string>()
+  const checkouts: BotItemsCleanupCheckoutQuery[] = []
   for (const summary of worktrees) {
     const repo = repos.get(summary.repoId)!
+    const checkoutDispatches = new Set<string>()
     for (const id of orchestrationByWorktreeId?.get(summary.worktreeId)?.dispatchIds ?? []) {
       dispatches.add(id)
+      checkoutDispatches.add(id)
     }
     const hostId = summary.executionHostId ?? summary.hostId ?? getRepoExecutionHostId(repo)
     const meta = store.peekWorktreeMetaForHost(summary.worktreeId, hostId)
+    const checkoutAutomations = new Set<string>()
     if (meta?.automationProvenance) {
       automations.add(meta.automationProvenance.automationId)
+      checkoutAutomations.add(meta.automationProvenance.automationId)
     }
-    for (const prRef of collectWorktreePrItemRefs(
+    const checkoutPrs = collectWorktreePrItemRefs(
       toWorktreeReviewView(summary.branch, meta),
       repo,
       prCache
-    )) {
+    )
+    for (const prRef of checkoutPrs) {
       prs.add(prRef)
     }
+    checkouts.push({
+      path: summary.path,
+      dispatches: [...checkoutDispatches],
+      prs: checkoutPrs,
+      automations: [...checkoutAutomations]
+    })
   }
   return {
     dispatches: [...dispatches],
     prs: [...prs],
     automations: [...automations],
-    worktreePaths: worktrees.map((summary) => summary.path)
+    worktreePaths: worktrees.map((summary) => summary.path),
+    checkouts
   }
 }
 

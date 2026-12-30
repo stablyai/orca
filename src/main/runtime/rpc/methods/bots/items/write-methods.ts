@@ -5,6 +5,7 @@ import {
   BotItemsComment,
   BotItemsDone,
   BotItemsLink,
+  BotItemsReleaseCleanupHold,
   BotItemsSet
 } from '../../../../../../shared/rpc-contract/bots-items-params'
 
@@ -50,6 +51,7 @@ import { startedWorkIsFor } from '../../../../../bots/turns/bot-read-for'
 import type { BotItemSlackOrigin } from '../../../../../bots/items/bot-item-slack-origin'
 import { closingChatActsFor } from './close-acts-for'
 import { checkBotItemCloseGuard } from './close-guard'
+import { releaseBotItemCleanupHold } from './release-cleanup-hold'
 import { shouldSuppressSlackOriginAsk } from '../../orchestration/messaging/bot-turn-origin'
 import { withNeedsYouTip } from './needs-you-tip'
 import {
@@ -253,6 +255,28 @@ const CANCEL = defineMethod({
   handler: (params, context) => closeBotItem(context, params, 'canceled')
 })
 
+const RELEASE_CLEANUP_HOLD = defineMethod({
+  name: 'bots.items.releaseCleanupHold',
+  permission: 'workspace',
+  share: 'not-shared',
+  callers: { phone: 'refused', teammate: 'refused' },
+  params: BotItemsReleaseCleanupHold,
+  handler: async (params, context) => {
+    const writer = writerOf(params, context)
+    const store = context.runtime.parts.bots.botItems.store()
+    const item = await resolveItem(store, params.item, () => lostItemOf(context, writer.bot))
+    assertBotItemOwnerWrite(item, writer.actor)
+    const outcome = await releaseBotItemCleanupHold({
+      context,
+      item,
+      checkout: params.checkout,
+      actor: writer.actor,
+      ...(params.reason !== undefined ? { reason: params.reason } : {})
+    })
+    return writeResult(context, outcome, writer)
+  }
+})
+
 const LINK = defineMethod({
   name: 'bots.items.link',
   permission: 'workspace',
@@ -376,4 +400,4 @@ async function questionNotice(
     : words.replace('the Slack thread', `the ${name} chat`).replace('Slack', name)
 }
 
-export const BOT_ITEMS_WRITE_METHODS = [ADD, SET, COMMENT, DONE, CANCEL, LINK]
+export const BOT_ITEMS_WRITE_METHODS = [ADD, SET, COMMENT, DONE, CANCEL, LINK, RELEASE_CLEANUP_HOLD]

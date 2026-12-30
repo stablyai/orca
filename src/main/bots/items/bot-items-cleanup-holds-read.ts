@@ -5,6 +5,19 @@ import {
   normalizePathForContainment
 } from './bot-item-file-path-containment'
 
+export type BotItemsCleanupCheckoutQuery = {
+  path: string
+  dispatches: readonly string[]
+  prs: readonly string[]
+  automations: readonly string[]
+}
+
+export type BotItemsCleanupCheckoutHolds = {
+  dispatches: string[]
+  prs: string[]
+  automations: string[]
+}
+
 export type BotItemsCleanupHoldsQuery = {
   dispatches: readonly string[]
   prs: readonly string[]
@@ -13,6 +26,8 @@ export type BotItemsCleanupHoldsQuery = {
   worktreePaths?: readonly string[]
   /** Legacy flag for callers requesting the raw active file-link list directly. */
   includeFiles?: boolean
+  /** Per-checkout checks apply explicit item+checkout releases to that checkout only. */
+  checkouts?: readonly BotItemsCleanupCheckoutQuery[]
 }
 
 export type BotItemsCleanupHoldsResult = {
@@ -22,6 +37,8 @@ export type BotItemsCleanupHoldsResult = {
   /** Subset of queried `worktreePaths` that contain at least one active bot-item file link. */
   heldWorktreePaths: string[]
   files: string[]
+  /** Release-aware holds per normalized checkout path; present only when checkouts were queried. */
+  byCheckout?: Record<string, BotItemsCleanupCheckoutHolds>
   verified: boolean
 }
 
@@ -85,6 +102,39 @@ function readFileHoldIndex(db: SyncDatabase): ReadonlySet<string> {
   return ancestorKeys
 }
 
+const ITEM_CLEANUP_HOLD_RELEASES_SQL = `
+  CREATE TABLE IF NOT EXISTS item_cleanup_hold_releases (
+    item_uid TEXT NOT NULL,
+    checkout_key TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    ref TEXT NOT NULL,
+    released_event INTEGER NOT NULL,
+    PRIMARY KEY (item_uid, checkout_key, kind, ref)
+  ) WITHOUT ROWID;
+  CREATE INDEX IF NOT EXISTS idx_item_cleanup_hold_releases_checkout
+    ON item_cleanup_hold_releases(checkout_key);
+
+  CREATE TRIGGER IF NOT EXISTS trg_item_cleanup_hold_releases_link_delete
+  AFTER DELETE ON item_links
+  BEGIN
+    DELETE FROM item_cleanup_hold_releases
+     WHERE item_uid = OLD.item_uid AND kind = OLD.kind AND ref = OLD.ref;
+  END;
+
+  CREATE TRIGGER IF NOT EXISTS trg_item_cleanup_hold_releases_item_reopen
+  AFTER UPDATE OF status ON items
+  WHEN OLD.status IN ('done', 'canceled') AND NEW.status NOT IN ('done', 'canceled')
+  BEGIN
+    DELETE FROM item_cleanup_hold_releases WHERE item_uid = NEW.uid;
+  END;
+
+  CREATE TRIGGER IF NOT EXISTS trg_item_cleanup_hold_releases_item_delete
+  AFTER DELETE ON items
+  BEGIN
+    DELETE FROM item_cleanup_hold_releases WHERE item_uid = OLD.uid;
+  END;
+`
+
 const ACTIVE_FILE_LINKS_META_SQL = `
   CREATE TABLE IF NOT EXISTS active_file_links_meta (
     id INTEGER PRIMARY KEY CHECK (id = 1),
@@ -141,6 +191,7 @@ export function ensureActiveItemLinksTable(db: SyncDatabase, triggersSql: string
           CROSS JOIN item_links AS l ON l.item_uid = active.uid;
         ${ACTIVE_FILE_LINKS_META_SQL}
         ${triggersSql}
+        ${ITEM_CLEANUP_HOLD_RELEASES_SQL}
       `)
       db.exec('COMMIT')
     } catch (error) {
@@ -149,7 +200,7 @@ export function ensureActiveItemLinksTable(db: SyncDatabase, triggersSql: string
     }
     return
   }
-  db.exec(`${ACTIVE_FILE_LINKS_META_SQL}\n${triggersSql}`)
+  db.exec(`${ACTIVE_FILE_LINKS_META_SQL}\n${triggersSql}\n${ITEM_CLEANUP_HOLD_RELEASES_SQL}`)
 }
 
 export function readActiveBotItemCleanupHolds(
@@ -171,55 +222,79 @@ export function readActiveBotItemCleanupHolds(
       verified: false
     }
   }
-  const dispatches =
+  type ActiveRow = { itemUid: string; kind: string; ref: string }
+  const dispatchRows: ActiveRow[] =
     query.dispatches.length > 0
       ? db
           .prepare(
-            `SELECT DISTINCT l.ref
+            `SELECT DISTINCT l.item_uid, l.kind, l.ref
                FROM json_each(?) AS target
                CROSS JOIN active_item_links AS l
                  ON l.kind = 'dispatch' AND l.ref = target.value`
           )
           .all(JSON.stringify(query.dispatches))
-          .map((row) => String(row.ref))
+          .map((row) => ({
+            itemUid: String(row.item_uid),
+            kind: String(row.kind),
+            ref: String(row.ref)
+          }))
       : []
+  const dispatches = [...new Set(dispatchRows.map((row) => row.ref))]
+  const prRows: ActiveRow[] = []
   const prs = new Set<string>()
   if (query.prs.length > 0) {
     const prJson = JSON.stringify(query.prs)
     for (const row of db
       .prepare(
-        `SELECT DISTINCT l.ref
+        `SELECT DISTINCT l.item_uid, l.kind, l.ref
            FROM json_each(?) AS target
            CROSS JOIN active_item_links AS l INDEXED BY idx_active_item_links_pr_nocase
              ON l.kind = 'pr' AND l.ref = target.value COLLATE NOCASE`
       )
       .all(prJson)) {
-      prs.add(String(row.ref))
+      const active = {
+        itemUid: String(row.item_uid),
+        kind: String(row.kind),
+        ref: String(row.ref)
+      }
+      prRows.push(active)
+      prs.add(active.ref)
     }
     // Non-github.com PR/MR links are stored under kind='url'; check exact PK matches too.
     for (const row of db
       .prepare(
-        `SELECT DISTINCT l.ref
+        `SELECT DISTINCT l.item_uid, l.kind, l.ref
            FROM json_each(?) AS target
            CROSS JOIN active_item_links AS l
              ON l.kind = 'url' AND l.ref = target.value`
       )
       .all(prJson)) {
-      prs.add(String(row.ref))
+      const active = {
+        itemUid: String(row.item_uid),
+        kind: String(row.kind),
+        ref: String(row.ref)
+      }
+      prRows.push(active)
+      prs.add(active.ref)
     }
   }
-  const automations =
+  const automationRows: ActiveRow[] =
     query.automations.length > 0
       ? db
           .prepare(
-            `SELECT DISTINCT l.ref
+            `SELECT DISTINCT l.item_uid, l.kind, l.ref
                FROM json_each(?) AS target
                CROSS JOIN active_item_links AS l
                  ON l.kind = 'automation' AND l.ref = target.value`
           )
           .all(JSON.stringify(query.automations))
-          .map((row) => String(row.ref))
+          .map((row) => ({
+            itemUid: String(row.item_uid),
+            kind: String(row.kind),
+            ref: String(row.ref)
+          }))
       : []
+  const automations = [...new Set(automationRows.map((row) => row.ref))]
   const heldWorktreePaths: string[] = []
   if (query.worktreePaths && query.worktreePaths.length > 0) {
     const ancestorKeys = readFileHoldIndex(db)
@@ -238,5 +313,82 @@ export function readActiveBotItemCleanupHolds(
         .all()
         .map((row) => String(row.ref))
     : []
-  return { dispatches, prs: [...prs], automations, heldWorktreePaths, files, verified: true }
+  let byCheckout: Record<string, BotItemsCleanupCheckoutHolds> | undefined
+  if (query.checkouts && query.checkouts.length > 0) {
+    const targetsByCheckout = new Map<string, BotItemsCleanupCheckoutQuery[]>()
+    for (const checkout of query.checkouts) {
+      const key = normalizePathForContainment(checkout.path)
+      if (!key) {
+        continue
+      }
+      const list = targetsByCheckout.get(key)
+      if (list) {
+        list.push(checkout)
+      } else {
+        targetsByCheckout.set(key, [checkout])
+      }
+    }
+    const releaseRows = new Set<string>()
+    const hasReleases = Boolean(
+      db
+        .prepare(
+          "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'item_cleanup_hold_releases'"
+        )
+        .get()
+    )
+    if (hasReleases && targetsByCheckout.size > 0) {
+      for (const row of db
+        .prepare(
+          `SELECT checkout_key, item_uid, kind, ref FROM item_cleanup_hold_releases
+            WHERE checkout_key IN (SELECT value FROM json_each(?))`
+        )
+        .all(JSON.stringify([...targetsByCheckout.keys()]))) {
+        releaseRows.add(
+          `${String(row.checkout_key)}\u0000${String(row.item_uid)}\u0000${String(row.kind)}\u0000${String(row.ref)}`
+        )
+      }
+    }
+    byCheckout = {}
+    for (const [key, entries] of targetsByCheckout) {
+      const dispatchTargets = new Set(entries.flatMap((entry) => entry.dispatches))
+      const prTargetsLower = new Set(
+        entries.flatMap((entry) => entry.prs.map((pr) => pr.toLowerCase()))
+      )
+      const automationTargets = new Set(entries.flatMap((entry) => entry.automations))
+      const released = (row: ActiveRow) =>
+        releaseRows.has(`${key}\u0000${row.itemUid}\u0000${row.kind}\u0000${row.ref}`)
+      byCheckout[key] = {
+        dispatches: [
+          ...new Set(
+            dispatchRows.flatMap((row) =>
+              dispatchTargets.has(row.ref) && !released(row) ? [row.ref] : []
+            )
+          )
+        ],
+        prs: [
+          ...new Set(
+            prRows.flatMap((row) =>
+              prTargetsLower.has(row.ref.toLowerCase()) && !released(row) ? [row.ref] : []
+            )
+          )
+        ],
+        automations: [
+          ...new Set(
+            automationRows.flatMap((row) =>
+              automationTargets.has(row.ref) && !released(row) ? [row.ref] : []
+            )
+          )
+        ]
+      }
+    }
+  }
+  return {
+    dispatches,
+    prs: [...prs],
+    automations,
+    heldWorktreePaths,
+    files,
+    ...(byCheckout ? { byCheckout } : {}),
+    verified: true
+  }
 }

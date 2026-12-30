@@ -58,7 +58,7 @@ function print<T extends BotItemsView>(
 }
 
 type BotItemWrite =
-  `bots.items.${'add' | 'cancel' | 'comment' | 'done' | 'link' | 'reassign' | 'set'}`
+  `bots.items.${'add' | 'cancel' | 'comment' | 'done' | 'link' | 'reassign' | 'releaseCleanupHold' | 'set'}`
 
 async function write(
   { client, json, flags }: HandlerContext,
@@ -205,6 +205,14 @@ export const BOT_ITEM_HANDLERS: Record<string, CommandHandler> = {
           linkRefArg(ref, ctx.cwd)
         )
       )
+    })
+  },
+  'bot item release-hold': async (ctx) => {
+    const { flags, cwd } = ctx
+    await write(ctx, 'bots.items.releaseCleanupHold', {
+      item: itemId(flags),
+      checkout: getRequiredStringFlag(flags, 'checkout'),
+      ...optional('reason', await readTextOrFileFlag(flags, cwd, 'reason', false))
     })
   },
   'bot item reassign': async (ctx) => {

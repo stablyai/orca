@@ -16,7 +16,8 @@ import type { WorkspaceCleanupRunRow } from '../../../shared/workspace-cleanup/w
 import { tagCleanupFailure } from '../../telemetry/bot-cleanup-outcomes'
 import {
   collectWorktreeBotItemsCleanupQuery,
-  readBotItemsCleanupHolds
+  readBotItemsCleanupHolds,
+  type WorktreeBotItemsCleanupQuery
 } from './scan/workspace-cleanup-bot-item-holds'
 import {
   hasBotOrchestrationHold,
@@ -24,7 +25,10 @@ import {
   type BotOrchestrationSnapshot
 } from './scan/workspace-cleanup-bot-orchestration'
 import type { WorkspaceCleanupWorkspace } from './workspace-cleanup-run-evidence'
-import type { BotAutomationIndex } from './scan/workspace-cleanup-bot-holds'
+import {
+  botItemHoldsForWorktree,
+  type BotAutomationIndex
+} from './scan/workspace-cleanup-bot-holds'
 import { isFullGitObjectId } from '../../git/refs/resolution/commit-object-ref'
 import { mayWorktreeWorkStartDistro } from '../../git/worktrees/catalog/worktree-list-from-records'
 import type { VerifiedMergedBranchHead } from '../../git/worktrees/worktree-operation-options'
@@ -107,6 +111,39 @@ function assertCleanupRunning(signal: AbortSignal | undefined): void {
   }
 }
 
+async function assertRemovalBotItemHolds(args: {
+  readOrchestration: () => BotOrchestrationSnapshot
+  queryFor: (snapshot: BotOrchestrationSnapshot) => WorktreeBotItemsCleanupQuery
+  existingStore: Parameters<typeof readBotItemsCleanupHolds>[0]['existingStore']
+  path: string
+  worktreeId: string
+  signal?: AbortSignal
+}): Promise<void> {
+  const orchestration = args.readOrchestration()
+  assertNoOrchestrationHold(orchestration, args.worktreeId)
+  const holds = await readBotItemsCleanupHolds({
+    ...args.queryFor(orchestration),
+    existingStore: args.existingStore
+  })
+  assertCleanupRunning(args.signal)
+  if (holds.status === 'unverified') {
+    throw new WorkspaceCleanupHold('bot-storage-unverified')
+  }
+  if (holds.status === 'ok') {
+    const checkoutHolds = botItemHoldsForWorktree(holds, args.path)
+    if (
+      checkoutHolds.dispatches.size ||
+      checkoutHolds.prsLower.size ||
+      checkoutHolds.automations.size
+    ) {
+      throw new WorkspaceCleanupHold('bot-work-active')
+    }
+    if (holds.heldWorktreePaths.has(args.path)) {
+      throw new WorkspaceCleanupHold('bot-workspace-shared')
+    }
+  }
+}
+
 export async function deleteCheckedWorkspace(args: {
   runtime: OrcaRuntimeService
   store: RuntimeStore
@@ -159,7 +196,12 @@ export async function deleteCheckedWorkspace(args: {
       throw new WorkspaceCleanupHold('bot-storage-unverified')
     }
     if (items.status === 'ok') {
-      if (items.dispatches.size || items.prsLower.size || items.automations.size) {
+      const checkoutHolds = botItemHoldsForWorktree(items, path)
+      if (
+        checkoutHolds.dispatches.size ||
+        checkoutHolds.prsLower.size ||
+        checkoutHolds.automations.size
+      ) {
         throw new WorkspaceCleanupHold('bot-work-active')
       }
       if (items.heldWorktreePaths.has(path)) {
@@ -176,6 +218,25 @@ export async function deleteCheckedWorkspace(args: {
       (itemHost && itemProfile !== getProfileUserDataPath())
     ) {
       throw new WorkspaceCleanupHold('bot-storage-unverified')
+    }
+    // Item links and releases can change while removal queues or stops terminals; re-read them through
+    // the same native bot-items store immediately before Git removal.
+    const assertNoBotItemHoldAtRemoval = async (): Promise<void> => {
+      await assertRemovalBotItemHolds({
+        readOrchestration,
+        queryFor,
+        existingStore: itemHost ? () => itemHost.existingStore(false) : undefined,
+        path,
+        worktreeId,
+        signal
+      })
+      if (
+        runtime.parts.bots.botItems !== itemHost ||
+        itemHost?.itemWrites.value !== itemWrites ||
+        (itemHost && itemProfile !== getProfileUserDataPath())
+      ) {
+        throw new WorkspaceCleanupHold('bot-storage-unverified')
+      }
     }
     const automationIndex = readAutomationIndex()
     if (automationIndex.status === 'unverified') {
@@ -234,6 +295,7 @@ export async function deleteCheckedWorkspace(args: {
       }
       // An open dispatch can keep an idle terminal alive without changing its process evidence.
       assertNoOrchestrationHold(readOrchestration(), worktreeId)
+      await assertNoBotItemHoldAtRemoval()
     }
     // A tab moved away during the stops was not stopped with the rest.
     const afterPtyStop = async (): Promise<void> => {
@@ -243,6 +305,7 @@ export async function deleteCheckedWorkspace(args: {
           blocker === 'active-workspace' ? blocker : 'terminal-unknown'
         )
       }
+      await assertNoBotItemHoldAtRemoval()
     }
     if (recheck.action === 'archive') {
       const archived = await runtime.parts.workspaces.archiveManagedWorktree(selector, {

@@ -679,6 +679,7 @@ describe('the share guard', () => {
         'bots.items.owner.mark',
         'bots.items.owner.opened',
         'bots.items.owner.reassign',
+        'bots.items.owner.releaseCleanupHold',
         'bots.items.owner.show',
         'bots.items.owner.snooze',
         'bots.items.owner.status',

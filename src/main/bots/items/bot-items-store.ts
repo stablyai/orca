@@ -205,6 +205,8 @@ export class BotItemsStore {
   close: BotItemsWrites['close'] = (...args) => this.writes.close(...args)
   link: BotItemsWrites['link'] = (...args) => this.writes.link(...args)
   reassign: BotItemsWrites['reassign'] = (...args) => this.writes.reassign(...args)
+  releaseCleanupHold: BotItemsWrites['releaseCleanupHold'] = (...args) =>
+    this.writes.releaseCleanupHold(...args)
 
   // Orca's writes
   linkStartedWorker: BotItemOrcaWrites['linkStartedWorker'] = (...args) =>
@@ -288,6 +290,7 @@ export class BotItemsStore {
           .run(now, now, botId).changes
       )
       this.db.prepare(`DELETE FROM active_item_links WHERE ${byOwner}`).run(botId)
+      this.db.prepare(`DELETE FROM item_cleanup_hold_releases WHERE ${byOwner}`).run(botId)
       if (hasKeptWaitingAsks(this.db)) {
         this.db.prepare(`DELETE FROM item_waiting_asks WHERE ${byOwner}`).run(botId)
       }

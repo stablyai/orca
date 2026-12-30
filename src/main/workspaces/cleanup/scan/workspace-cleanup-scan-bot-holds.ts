@@ -31,7 +31,9 @@ import {
   buildBotAutomationIndex,
   buildHeldFileWorktreeIds,
   evaluateBotWorkspaceEvidence,
-  type BotAutomationIndex
+  normalizePathForContainment,
+  type BotAutomationIndex,
+  type BotItemsCleanupHolds
 } from './workspace-cleanup-bot-holds'
 import {
   collectWorktreeBotItemsCleanupQuery,
@@ -124,6 +126,30 @@ export async function readManualScanOwnInstallationId(
     (await runtime.parts.host.readStoreInstallationId().catch(() => undefined)) ??
     (await readExistingHostInstallationId(getCanonicalUserDataPath()).catch(() => undefined))
   )
+}
+
+function addHeldPrsToSharedHolds(
+  holds: Extract<BotItemsCleanupHolds, { status: 'ok' }>,
+  heldPrsLower: Set<string>,
+  path: string,
+  refs: ReadonlySet<string>
+): void {
+  const key = normalizePathForContainment(path)
+  refs.forEach((ref) => heldPrsLower.add(ref))
+  if (!holds.byWorktreePath || !key) {
+    return
+  }
+  const current = holds.byWorktreePath.get(key) ?? {
+    dispatches: new Set<string>(),
+    prsLower: new Set<string>(),
+    automations: new Set<string>()
+  }
+  const next = new Map(holds.byWorktreePath)
+  next.set(key, {
+    ...current,
+    prsLower: new Set([...current.prsLower, ...refs])
+  })
+  holds.byWorktreePath = next
 }
 
 /** Collects a bot hold snapshot for the given entries before their candidates stream to the UI. */
@@ -240,17 +266,25 @@ export async function collectManualScanBotHoldsSnapshot(args: {
     if (missing.size > 0) {
       throwIfWorkspaceCleanupScanAborted(signal)
       const keys = [...missing.keys()]
+      const deltaPrs = [...missing.values()]
       const flight = readBotItemsCleanupHolds({
         existingStore,
         dispatches: [],
-        prs: [...missing.values()],
-        automations: []
+        prs: deltaPrs,
+        automations: [],
+        checkouts: [{ path: summary.path, dispatches: [], prs: deltaPrs, automations: [] }]
       })
         .then((delta) => {
           const target = delta.status === 'unverified' ? unverifiedPrsLower : queriedPrsLower
           keys.forEach((ref) => target.add(ref))
-          if (delta.status === 'ok') {
-            delta.prsLower.forEach((ref) => heldPrsLower.add(ref))
+          if (delta.status === 'ok' && sharedHolds.status === 'ok') {
+            const key = normalizePathForContainment(summary.path)
+            addHeldPrsToSharedHolds(
+              sharedHolds,
+              heldPrsLower,
+              summary.path,
+              delta.byWorktreePath?.get(key)?.prsLower ?? delta.prsLower
+            )
           }
         })
         .finally(() => keys.forEach((ref) => inFlightByPrLower.delete(ref)))

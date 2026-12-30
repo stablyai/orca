@@ -29,6 +29,7 @@ import {
 import {
   collectWorktreePrItemRefs,
   hasOpenOrUnverifiedReviewHold,
+  normalizePathForContainment,
   toWorktreeReviewView
 } from './workspace-cleanup-bot-review-holds'
 import { hasOpenAgent } from './workspace-cleanup-bot-open-agents'
@@ -47,6 +48,12 @@ export {
 } from './workspace-cleanup-bot-review-holds'
 export { isWorktreeUnderBotHome } from './workspace-cleanup-bot-ownership'
 
+export type BotItemsCleanupWorktreeHolds = {
+  dispatches: ReadonlySet<string>
+  prsLower: ReadonlySet<string>
+  automations: ReadonlySet<string>
+}
+
 export type BotItemsCleanupHolds =
   | { status: 'absent' }
   | { status: 'unverified' }
@@ -55,9 +62,25 @@ export type BotItemsCleanupHolds =
       dispatches: ReadonlySet<string>
       prsLower: ReadonlySet<string>
       automations: ReadonlySet<string>
+      /** Per-checkout release-aware holds; absent when only a global query ran. */
+      byWorktreePath?: ReadonlyMap<string, BotItemsCleanupWorktreeHolds>
       heldWorktreePaths: ReadonlySet<string>
       filePaths: readonly string[]
     }
+
+export function botItemHoldsForWorktree(
+  holds: Extract<BotItemsCleanupHolds, { status: 'ok' }>,
+  path: string
+): BotItemsCleanupWorktreeHolds {
+  const scoped = holds.byWorktreePath?.get(normalizePathForContainment(path))
+  return (
+    scoped ?? {
+      dispatches: holds.dispatches,
+      prsLower: holds.prsLower,
+      automations: holds.automations
+    }
+  )
+}
 
 export type BotWorkspaceEvaluationResult = {
   /** Blockers ALWAYS applied (including when a workspace is in a shared folder or under general rules). */
@@ -241,10 +264,11 @@ export function evaluateBotWorkspaceEvidence(args: {
   const worktreeView = toWorktreeReviewView(summary.branch, meta)
   const prItemRefs = collectWorktreePrItemRefs(worktreeView, repo, prCache)
   if (botItemsHolds.status === 'ok') {
-    const heldByDispatch = orch?.dispatchIds.some((id) => botItemsHolds.dispatches.has(id)) ?? false
-    const heldByPr = prItemRefs.some((ref) => botItemsHolds.prsLower.has(ref.toLowerCase()))
+    const holds = botItemHoldsForWorktree(botItemsHolds, summary.path)
+    const heldByDispatch = orch?.dispatchIds.some((id) => holds.dispatches.has(id)) ?? false
+    const heldByPr = prItemRefs.some((ref) => holds.prsLower.has(ref.toLowerCase()))
     const heldByAutomation =
-      provenance !== undefined && botItemsHolds.automations.has(provenance.automationId)
+      provenance !== undefined && holds.automations.has(provenance.automationId)
     if (heldByDispatch || heldByPr || heldByAutomation) {
       blockers.push('bot-work-active')
     }

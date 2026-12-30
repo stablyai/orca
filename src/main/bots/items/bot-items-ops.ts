@@ -57,6 +57,7 @@ const BOT_ITEMS_WRITE_OPS = [
   'close',
   'link',
   'reassign',
+  'releaseCleanupHold',
   'linkStartedWorker',
   'usageLimitWait',
   'waitEnded',

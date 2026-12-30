@@ -274,6 +274,11 @@ function changeWords(event: BotItemEventRecord): string | null {
       return 'edited it'
     case 'linked':
       return 'linked to it'
+    case 'cleanup_hold_released': {
+      const checkout = str(event.data.checkout)
+      const note = str(event.data.note)
+      return `released the cleanup hold${checkout ? ` on ${inlineUntrusted(checkout, 4096)}` : ''}${note ? `: "${inlineUntrusted(note, 400)}"` : ''}`
+    }
     case 'reassigned': {
       const a = botItemEventAssignee(event.data.from)
       const who =

@@ -35120,7 +35120,8 @@
         "openChat": "Open chat",
         "onPr": "on PR #{{number}}",
         "reassignedFrom": "reassigned this from {{from}} to",
-        "reassignedTo": "reassigned this to"
+        "reassignedTo": "reassigned this to",
+        "cleanupHoldReleased": "released the cleanup hold on"
       },
       "cancel": {
         "confirmMany": "Cancel {{count}}",

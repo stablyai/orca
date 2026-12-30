@@ -136,6 +136,18 @@ export const BOT_ITEM_COMMAND_SPECS: CommandSpec[] = [
     ]
   },
   {
+    path: ['bot', 'item', 'release-hold'],
+    hidden: true,
+    summary: 'Release an item’s cleanup hold on one checkout without closing the item',
+    usage: 'orca bot item release-hold <id> --checkout <path> [--reason <text>] [--json]',
+    allowedFlags: [...WRITE_FLAGS, 'id', 'checkout', 'reason', 'reason-file'],
+    positionalArgs: ['id'],
+    notes: [
+      ...ITEM_NOTES,
+      'Releases only settled worker and merged PR links on one checkout; the item stays open with its status, wait, and link history. Open, active, retained, or unknown work keeps the hold.'
+    ]
+  },
+  {
     path: ['bot', 'item', 'reassign'],
     hidden: true,
     summary: 'Reassign an open item to another bot or to your owner',

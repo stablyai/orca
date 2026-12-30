@@ -185,6 +185,8 @@ export type BotItemWriteOutcome = {
   asked?: true
   /** What to tell the bot about the item it wrote on. */
   advice?: { codes: string[]; tip: string }
+  /** Cleanup hold links released by this write. */
+  released?: string[]
 }
 
 const TEXT_LIMITS = {

@@ -67,6 +67,7 @@ const OP_MARK_REACH: Record<BotItemsOp, BotItemMarkReach> = {
   close: 'uid',
   link: 'uid',
   reassign: 'uid',
+  releaseCleanupHold: 'uid',
   linkStartedWorker: 'uid',
   usageLimitWait: 'uid',
   orcaComment: 'uid',

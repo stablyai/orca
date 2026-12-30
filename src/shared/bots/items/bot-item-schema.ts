@@ -48,6 +48,7 @@ const EVENT_KINDS = hostUnionArms<BotItemEventKind>({
   reassigned: true,
   snoozed: true,
   unsnoozed: true,
+  cleanup_hold_released: true,
   wait_ended: true
 })
 

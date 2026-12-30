@@ -54,7 +54,8 @@ export const BOT_ITEM_WRITE_METHOD_NAMES = [
   'bots.items.done',
   'bots.items.cancel',
   'bots.items.link',
-  'bots.items.reassign'
+  'bots.items.reassign',
+  'bots.items.releaseCleanupHold'
 ] as const
 
 /** Item reads see only what the calling chat or worker may reach, so the CLI names its caller too. */
@@ -229,6 +230,8 @@ export const BOT_ITEM_EVENT_KINDS = [
   'reassigned',
   'snoozed',
   'unsnoozed',
+  /** A settled-dispatch or merged-PR cleanup hold was explicitly released for one checkout. */
+  'cleanup_hold_released',
   /** A linked automation ended: ran on its event or deadline, expired, or was cancelled. */
   'wait_ended'
 ] as const

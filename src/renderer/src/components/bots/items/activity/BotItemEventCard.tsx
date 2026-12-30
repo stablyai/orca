@@ -218,6 +218,13 @@ function EventBody({
         </>
       )
     }
+    case 'cleanup_hold_released':
+      return (
+        <>
+          {by} {t('bots.items.activity.cleanupHoldReleased', 'released the cleanup hold on')}{' '}
+          <b className={BOT_ITEM_ACTOR}>{str(data.checkout)}</b>
+        </>
+      )
     case 'reassigned': {
       const from = isSameBotItemActorAssignee(event.actor, botItemEventAssignee(data.from))
         ? ''
@@ -266,6 +273,8 @@ function EventIcon({ event }: { event: BotItemEvent }): React.JSX.Element | null
     case 'edited':
       return <Pencil className="size-3" />
     case 'linked':
+      return <Link className="size-3" />
+    case 'cleanup_hold_released':
       return <Link className="size-3" />
     case 'wait_ended':
       return <Hourglass className="size-3" />

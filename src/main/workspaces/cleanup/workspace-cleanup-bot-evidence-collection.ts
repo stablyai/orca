@@ -27,6 +27,7 @@ import {
   type BotOrchestrationSnapshot
 } from './scan/workspace-cleanup-bot-orchestration'
 import {
+  botItemHoldsForWorktree,
   buildBotAutomationIndex,
   evaluateBotWorkspaceEvidence,
   isPotentialBotSummary,
@@ -112,16 +113,18 @@ export function applyBotWorkspaceEvidence(args: {
       : undefined
   const provenance = meta?.automationProvenance
   const items = botCtx.botItemsHolds
+  const checkoutHolds = items.status === 'ok' ? botItemHoldsForWorktree(items, summary.path) : null
   const hasBotItemHold =
     items.status === 'ok' &&
+    checkoutHolds !== null &&
     (botCtx.heldFileWorktreeIds.has(summary.worktreeId) ||
-      (orch?.dispatchIds.some((id) => items.dispatches.has(id)) ?? false) ||
-      (provenance !== undefined && items.automations.has(provenance.automationId)) ||
+      (orch?.dispatchIds.some((id) => checkoutHolds.dispatches.has(id)) ?? false) ||
+      (provenance !== undefined && checkoutHolds.automations.has(provenance.automationId)) ||
       collectWorktreePrItemRefs(
         toWorktreeReviewView(summary.branch, meta),
         repo,
         botCtx.prCache
-      ).some((ref) => items.prsLower.has(ref.toLowerCase())))
+      ).some((ref) => checkoutHolds.prsLower.has(ref.toLowerCase())))
   const recurringBotTargets = botCtx.automationIndex.recurringBotTargetWorktreeIds
   const hasHostBotState =
     botCtx.botHomeKeys.size > 0 ||
