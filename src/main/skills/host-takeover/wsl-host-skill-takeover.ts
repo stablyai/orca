@@ -1,5 +1,6 @@
 // One skill folder in a WSL distro must have one owner: Windows' receipt goes once the distro's host has its own.
-import { posix } from 'node:path'
+import { lstat } from 'node:fs/promises'
+import { dirname, posix } from 'node:path'
 import { z } from 'zod'
 import { parseWslUncPath } from '#shared/file-access/wsl-paths'
 import type { WslHostsSetting } from '#shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
@@ -8,15 +9,18 @@ import { readWslHostDeployments } from '#shared/remote-runtime/host-store/runtim
 import { ManagedSkillInstallListSchema } from '#shared/skills/installation/skill-install-contract'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { errorMessage } from '#shared/errors/error-message'
+import { isFileMissing } from '#shared/errors/errno-code'
 import { callRuntimeEnvironment } from '../../runtime/environments/requests/runtime-environment-transport-routing'
 import { reconnectIdleStoppedWslHost } from '../../runtime/environments/managed-orcad/runtime-environment-managed-tunnel'
 import { getRuntimeEnvironmentRegistryRoot } from '../../runtime/environments/catalog/runtime-environment-registry-root'
 import { blockedWslDistroForPath } from '../../wsl/filesystem/wsl-path-blocked-distro'
+import { WslSkillInstallFilesystem } from '../filesystem/skill-wsl-install-filesystem'
 import {
   dropSkillReceipt,
   markSkillReceiptForHost,
   readHeldSkillReceipts,
   unmarkSkillReceipt,
+  UnreadableSkillReceiptError,
   type HeldSkillReceipt
 } from './held-skill-receipts'
 
@@ -35,7 +39,7 @@ export type WslHostSkillCall = (method: string, params: unknown) => Promise<unkn
 /** `host-lacks` alone allows Windows to go on managing the files. */
 type HostVerdict = 'host-owns' | 'host-lacks' | 'unknown'
 
-function callWslHost(environmentId: string, personAsked: boolean): WslHostSkillCall {
+export function callWslHost(environmentId: string, personAsked: boolean): WslHostSkillCall {
   return async (method, params) => {
     if (personAsked) {
       await reconnectIdleStoppedWslHost(environmentId)
@@ -84,8 +88,12 @@ async function askHost(held: HeldSkillReceipt, call: WslHostSkillCall): Promise<
   }
   const installs = ManagedSkillInstallListSchema.parse(await call('skills.listManagedInstalls', {}))
   const install = installs.find(({ scope, name }) => scope === 'global' && name === held.name)
-  if (!install || install.state === 'missing') {
+  if (!install) {
     return 'host-lacks'
+  }
+  if (install.state === 'missing') {
+    // Hosts say "missing" for any failed read, so only a folder that is really gone counts.
+    return (await isFolderGone(held)) ? 'host-lacks' : 'unknown'
   }
   // Another Linux user's home, or the same one spelled through a link: keep both and delete nothing.
   // By root, since a skill also linked from another agent's folder is listed under that one.
@@ -97,6 +105,22 @@ async function askHost(held: HeldSkillReceipt, call: WslHostSkillCall): Promise<
   return sources.some(({ path, sourceKind }) => sourceKind === 'home' && path === root)
     ? 'host-owns'
     : 'unknown'
+}
+
+async function isFolderGone({ distro, receipt }: HeldSkillReceipt): Promise<boolean> {
+  const path = receipt.canonicalPath
+  // The host just answered, but its distro may have stopped since; both looks below would boot it.
+  if (
+    (await blockedWslDistroForPath(path, null, { leaseMs: 0 })) ||
+    !(await lstat(path).then(() => false, isFileMissing))
+  ) {
+    return false
+  }
+  // The WSL share can falsely say "not found", so the distro has the last word.
+  const inspections = await new WslSkillInstallFilesystem(distro, [dirname(path)]).inspectPaths([
+    path
+  ])
+  return inspections.get(path)?.kind === 'missing'
 }
 
 export async function settleSkillReceipt(
@@ -156,7 +180,9 @@ export async function settleSkillReceiptsWithHosts(
 export class SkillKeptForWslHostError extends Error {
   constructor(
     readonly distro: string,
-    readonly reason: 'host-owns' | 'stopped' | 'unknown'
+    readonly reason: 'host-owns' | 'stopped' | 'unknown',
+    /** The install record Orca could not read, so the user can free, repair or delete it. */
+    readonly unreadableRecord?: string
   ) {
     super(`skill-removal-kept-for-wsl-host-${reason}`)
     this.name = 'SkillKeptForWslHostError'
@@ -170,7 +196,14 @@ export async function assertWindowsOwnsWslSkill(
   distro: string,
   name: string
 ): Promise<void> {
-  const held = (await readHeldSkillReceipts(stateDirectory)).find(
+  const receipts = await readHeldSkillReceipts(stateDirectory, { unreadable: 'throw' }).catch(
+    (error: unknown) => {
+      console.warn('[skills] could not read the install records:', errorMessage(error))
+      const path = error instanceof UnreadableSkillReceiptError ? error.path : undefined
+      throw new SkillKeptForWslHostError(distro, 'unknown', path)
+    }
+  )
+  const held = receipts.find(
     (entry) => entry.name === name && entry.distro.toLowerCase() === distro.toLowerCase()
   )
   if (!held) {

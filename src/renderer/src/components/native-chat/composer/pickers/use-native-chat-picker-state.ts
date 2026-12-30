@@ -15,6 +15,7 @@ import {
   type RefObject,
   type SetStateAction
 } from 'react'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { AgentType } from '../../../../../../shared/agent-status/contracts/agent-status-types'
 import { getNativeChatAgentProfile } from '../../../../../../shared/native-chat/input/commands/native-chat-agent-profiles'
 
@@ -38,7 +39,6 @@ import {
 } from './native-chat-picked-skill-origin'
 import { useNativeChatSkills } from './use-native-chat-skills'
 import { useNativeChatSendClassification } from './use-native-chat-send-classification'
-import { useNativeChatPreferredSuggestion } from './use-native-chat-preferred-suggestion'
 import { useNativeChatPickerDismissal } from './use-native-chat-picker-dismissal'
 
 export type NativeChatPickerState = {
@@ -57,8 +57,6 @@ export type NativeChatPickerState = {
   completeMention: (path: string, token?: Parameters<typeof applyMention>[4], from?: number) => void
   dismiss: (triggerKey: string) => void
   handleDraftOrCaretChange: (value: string, caret: number) => void
-  /** Arrow-key highlight moves; a catalog refresh keeps the row they land on until the next edit. */
-  navigateSuggestion: Dispatch<SetStateAction<number>>
 }
 
 export function useNativeChatPickerState(args: {
@@ -66,6 +64,8 @@ export function useNativeChatPickerState(args: {
   terminalTabId: string
   /** A launch panel's workspace, whose skills it lists before any tab exists. */
   launchWorktreeId?: string
+  launchHostId?: ExecutionHostId
+  launchRepoId?: string
   draftScopeKey: string
   draft: string
   caret: number
@@ -94,6 +94,8 @@ export function useNativeChatPickerState(args: {
     agent,
     terminalTabId,
     launchWorktreeId,
+    launchHostId,
+    launchRepoId,
     draftScopeKey,
     draft,
     caret,
@@ -123,7 +125,9 @@ export function useNativeChatPickerState(args: {
     agent,
     terminalTabId,
     skillPickerTriggered,
-    launchWorktreeId
+    launchWorktreeId,
+    launchHostId,
+    launchRepoId
   )
   const pickerCommands = useMemo(
     () => nativeChatPickerCommands(agent, agentCommands, discovery.skills),
@@ -179,12 +183,6 @@ export function useNativeChatPickerState(args: {
         ? { ...derivedAutocomplete, skillsChecking }
         : derivedAutocomplete,
     [derivedAutocomplete, skillsChecking]
-  )
-  const navigateSuggestion = useNativeChatPreferredSuggestion(
-    autocomplete,
-    draft,
-    caret,
-    setActiveSuggestion
   )
 
   useEffect(() => {
@@ -312,7 +310,6 @@ export function useNativeChatPickerState(args: {
     completeItem,
     completeMention,
     dismiss,
-    handleDraftOrCaretChange,
-    navigateSuggestion
+    handleDraftOrCaretChange
   }
 }

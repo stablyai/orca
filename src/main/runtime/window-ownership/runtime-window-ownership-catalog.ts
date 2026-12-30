@@ -1,6 +1,13 @@
+import { getRepoHostIdentityForParts } from '#shared/repository/repo-host-identity'
+import {
+  getExecutionHostIdFromWorktreeHostIdentity,
+  getWorktreeIdFromHostIdentity
+} from '#shared/worktree/host-qualified-identity'
+import { splitWorktreeId } from '#shared/worktree/id'
 import {
   LOCAL_EXECUTION_HOST_ID,
   getRepoExecutionHostId,
+  parseExecutionHostId,
   type ExecutionHostId
 } from '../../../shared/execution-host/execution-host'
 import {
@@ -11,6 +18,7 @@ import {
 } from '../../../shared/window-ownership/window-claims'
 import {
   folderWorkspaceKey,
+  parseWorkspaceKey,
   getActiveSidebarWorkspaceId,
   workspaceKeyOfRow
 } from '../../../shared/workspace/identity/workspace-scope'
@@ -69,8 +77,15 @@ export function createRuntimeWindowOwnershipCatalog(
 
   return {
     getMembershipInput() {
-      const { store, rows, installationIdByStoreKey, pairedMetaByIdentity, unavailableWorktrees } =
-        collectUnfilteredCatalogRows(deps, deps.membershipScan)
+      const {
+        store,
+        rows,
+        installationIdByStoreKey,
+        pairedMetaByIdentity,
+        initialRowsAvailable,
+        unavailableWorktrees,
+        pairedSnapshot
+      } = collectUnfilteredCatalogRows(deps, deps.membershipScan)
       const lineageById = store?.getAllWorktreeLineage() ?? {}
       const ownCrossStore = store?.getAllCrossStoreWorkspaceLineage() ?? {}
       const ownWorkspaceLineage = store?.getAllWorkspaceLineage() ?? {}
@@ -86,8 +101,41 @@ export function createRuntimeWindowOwnershipCatalog(
         },
         installationIdByStoreKey
       )
+      let liveHosts: Set<string> | undefined
+      let registered: Set<ProjectIdentity> | undefined
       return {
+        isListed(identity) {
+          const hostId = getExecutionHostIdFromWorktreeHostIdentity(identity)
+          if (!hostId) {
+            return false
+          }
+          if (parseExecutionHostId(hostId)?.kind === 'runtime') {
+            liveHosts ??= new Set(
+              pairedSnapshot?.servers.filter((s) => s.freshness === 'live').map((s) => s.hostId)
+            )
+            return liveHosts.has(hostId)
+          }
+          const key = getWorktreeIdFromHostIdentity(identity)
+          if (parseWorkspaceKey(key)?.type === 'folder') {
+            return true
+          }
+          const repoId = splitWorktreeId(key)?.repoId
+          if (!repoId || !store) {
+            return false
+          }
+          registered ??= new Set(
+            store.getRepos().map((repo) => projectIdentityOf(getRepoExecutionHostId(repo), repo.id))
+          )
+          return (
+            !registered.has(projectIdentityOf(hostId, repoId)) ||
+            deps
+              .getWorkspaceRows()
+              ?.scannedRepoKeys()
+              ?.has(getRepoHostIdentityForParts(repoId, hostId)) === true
+          )
+        },
         rows,
+        initialRowsAvailable,
         unavailableWorktrees,
         listServerWorkspaces: () => deps.getRemoteServerLayouts?.()?.listWorkspaces() ?? [],
         lineageById,
@@ -239,6 +287,9 @@ export function createRuntimeWindowOwnershipCatalog(
       if (producer) {
         if (producer.resolvedWorktrees() === null) {
           await producer.ready()
+          if (producer.resolvedWorktrees() === null) {
+            throw new Error('Initial workspace rows unavailable')
+          }
         }
       } else if (deps.getCachedResolvedWorktrees() === undefined) {
         await deps.refreshResolvedWorktrees?.()
