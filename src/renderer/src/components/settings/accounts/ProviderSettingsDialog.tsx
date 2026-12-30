@@ -67,7 +67,10 @@ export function ProviderSettings({
     provider: getAgentLabel(provider)
   })
   const off = model.switchingProviders?.isOff(provider) === true
-  const switching = canRotate ? model.switchingProviders : undefined
+  // Accounts inside WSL never switch by themselves. OpenCode, Devin and Muse show this computer's own in every view.
+  const showsWsl =
+    !onHost && (provider === 'codex' || provider === 'claude' || provider === 'antigravity')
+  const switching = canRotate && !showsWsl ? model.switchingProviders : undefined
   const about =
     provider === 'codex'
       ? t('accounts.directory.codexSessions', 'Only new Codex sessions use the selected account.')

@@ -26,6 +26,8 @@ import { claudeAccountNeedsSignIn } from './claude/ClaudeSignInAgain'
 import { cliLoginHint } from './cli-login-hint'
 import { useAccountsPaneCodexStatus } from './use-accounts-pane-codex-status'
 import { readingShowsLogin } from './account-provider'
+import { useAppStore } from '@/store'
+import { selectResumeOnUsageReset } from '@/components/native-chat/usage/native-chat-usage-limit-auto-continue-setting'
 import {
   buildCodexStatusSwitchGroups,
   getCodexStatusSelection
@@ -634,6 +636,29 @@ it.each([
   expect(status?.systemCodexIdentity?.authKind).toBe(authKind)
   expect(status?.systemCodexMissingSignIn).toBe(missing)
   await act(async () => root.unmount())
+})
+
+// Writing the main switch here stops every other provider and gives up its waiting chats.
+it.each([
+  ['codex', { automaticAccountSwitchingByProvider: { codex: false } }],
+  ['opencode2', { automaticAccountSwitchingByProvider: { opencode: false } }],
+  [undefined, { automaticAccountSwitching: false }]
+])('turning switching off in a chat of %s stops only that provider', async (agent, patch) => {
+  const before = useAppStore.getState()
+  const save = vi.fn(async () => {})
+  useAppStore.setState({
+    settings: { ...getDefaultSettings('/fixture'), automaticAccountSwitching: true },
+    updateSettingsOrThrow: save
+  })
+  try {
+    expect(await selectResumeOnUsageReset(agent)).toBe(true)
+    expect(save).toHaveBeenCalledWith({ nativeChatAutoContinueAfterUsageLimit: true, ...patch })
+  } finally {
+    useAppStore.setState({
+      settings: before.settings,
+      updateSettingsOrThrow: before.updateSettingsOrThrow
+    })
+  }
 })
 
 describe('cliLoginHint', () => {
