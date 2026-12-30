@@ -1,4 +1,4 @@
-import type { QueryClient } from '@tanstack/react-query'
+import type { FetchQueryOptions, QueryClient } from '@tanstack/react-query'
 import { parseExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
 import { getRepoIdFromWorktreeId } from '../../../../src/shared/worktree/id'
 import { markHostQueriesStale, type HostQuerySignal } from '../../query/host-event-router'
@@ -27,10 +27,19 @@ const baseChangeSignal: HostQuerySignal = {
 const basesFreshFor = ({ queryKey }: { queryKey: HostQueryKey }) =>
   parseExecutionHostId(queryKey[3].exec)?.kind === 'runtime' ? 60_000 : 5 * 60_000
 
+const shortBranch = (ref: string) => ref.replace(/^refs\/heads\//, '')
+
 // Keyed by the branch a status read named: a saved base counts only for the branch it was saved on.
 export const savedBaseRefsQuery = defineHostQuery<{ branch: string | null }, MobileSavedBaseRefs>({
   family: 'git.savedBaseRefs',
-  staleTime: (query) => (query.state.data?.complete === false ? 0 : basesFreshFor(query)),
+  // A checkout between the two reads leaves another branch's base here, so that answer is not kept.
+  staleTime: (query) => {
+    const { complete, branch } = query.state.data ?? {}
+    const asked = String(query.queryKey[4].branch ?? '')
+    return complete === false || (branch && shortBranch(branch) !== shortBranch(asked))
+      ? 0
+      : basesFreshFor(query)
+  },
   signal: baseChangeSignal,
   // A lost request names no base, so the last ones stay until it is asked again.
   keepCached: (read, cached) => (read.complete || !cached ? read : { ...cached, complete: false }),
@@ -55,6 +64,19 @@ export const defaultBaseRefQuery = defineHostQuery<Record<string, never>, Defaul
     )
 })
 
+/** Reads through the cache, but never takes an answer that was on its way when the bases were marked old. */
+async function readUnmarked<TData>(
+  queryClient: QueryClient,
+  options: FetchQueryOptions<TData, Error, TData, HostQueryKey>
+): Promise<TData> {
+  const state = queryClient.getQueryState(options.queryKey)
+  if (!state?.isInvalidated || state.fetchStatus === 'idle') {
+    return queryClient.fetchQuery(options)
+  }
+  await queryClient.fetchQuery(options).catch(() => {})
+  return queryClient.fetchQuery({ ...options, staleTime: 0 })
+}
+
 /** The bases Changes, Commits and Review share for the branch last read; null while no status names one. */
 export function sharedBaseRefReads(
   queryClient: QueryClient,
@@ -70,11 +92,13 @@ export function sharedBaseRefReads(
   const branch = read.status.branch ?? null
   return {
     saved: () =>
-      queryClient.fetchQuery(
+      readUnmarked(
+        queryClient,
         hostQueryOptions(savedBaseRefsQuery, client, hostId, target, { branch })
       ),
     repoDefault: async () => {
-      const { error, ...read } = await queryClient.fetchQuery(
+      const { error, ...read } = await readUnmarked(
+        queryClient,
         hostQueryOptions(defaultBaseRefQuery, client, hostId, target, {})
       )
       if (error) {

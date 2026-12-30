@@ -30,10 +30,15 @@ const NO_COMPARE_INPUT: ChangesCompareInput = {
 
 const changesBranchCompareQuery = defineHostQuery<ChangesCompareInput, BranchCompareOutcome>({
   family: 'git.changesBranchCompare',
-  staleTime: ({ state: { data } }) =>
-    data?.kind === 'failed' || (data?.kind === 'ready' && data.result.summary.status !== 'ready')
-      ? 0
-      : 60_000,
+  staleTime: ({ state: { data }, queryKey }) => {
+    if (data?.kind !== 'ready') {
+      return data?.kind === 'failed' ? 0 : 60_000
+    }
+    const { status, headOid } = data.result.summary
+    const { at } = queryKey[4]
+    // HEAD can move between the status and the compare; that answer is not this HEAD's to keep.
+    return status !== 'ready' || (typeof at === 'string' && headOid !== at) ? 0 : 60_000
+  },
   // Staging signals as a moved base does, so while files are staged the compare is read at most this often.
   signal: { ...gitStatusQuery.signal, events: ['gitStatusChanged'], floorMs: 10_000 },
   fetch: (client, target, input) => readBranchCompareForBases(client, target.worktree ?? '', input)

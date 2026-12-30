@@ -39,6 +39,8 @@ export type MobileBranchCompareBases = {
 }
 
 export type MobileSavedBaseRefs = {
+  // The branch the computer answered for; undefined when it named none.
+  branch?: string
   worktreeBaseRef: string | null
   repoBaseRef: string | null
   // False when a request was lost, so the bases it would have named are unknown.
@@ -67,6 +69,7 @@ export async function readMobileSavedBaseRefs(
     ? repos.value.find((candidate) => candidate.id === repoId)
     : undefined
   return {
+    ...(worktree?.accepted && worktree.value?.branch && { branch: worktree.value.branch }),
     worktreeBaseRef: worktree?.accepted
       ? worktreeBaseRefForBranch(worktree.value?.baseRef, worktree.value?.branch)
       : null,
