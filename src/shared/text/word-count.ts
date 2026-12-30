@@ -1,7 +1,7 @@
 const UNSPACED_LETTER = String.raw`\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}ー`
 const HAS_UNSPACED_LETTER = new RegExp(`[${UNSPACED_LETTER}]`, 'u')
 const UNSPACED_LETTER_OR_WORD = new RegExp(
-  String.raw`[${UNSPACED_LETTER}]\p{M}*|[^${UNSPACED_LETTER}\p{P}\p{S}\p{M}][^${UNSPACED_LETTER}\p{P}\p{S}]*`,
+  String.raw`[${UNSPACED_LETTER}]\p{M}*|(?:(?![${UNSPACED_LETTER}])[\p{L}\p{N}]\p{M}*)+`,
   'gu'
 )
 
