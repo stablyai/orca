@@ -430,6 +430,16 @@ describe('same-terminal dev-server restarts keep PTY-owned reprinted URLs (macOS
     }
   )
 
+  it('does not give a silent replacement an old URL after a partial first scan', async () => {
+    watcher.ingest('pty-a', 'Local: http://localhost:3000\n', t0 + 10_000)
+    // Incomplete workspace resolution still enriches live rows, without reconciling a snapshot.
+    watcher.lookup(worktreeId, 3000, 5001, { terminalPtyId: 'pty-a', creationTimeMs: t0 + 9_000 })
+    watcher.ingest('pty-b', 'API_URL=https://api:3000\n', t0 + 20_000)
+
+    setListener(3000, 8001, [{ pid: 8001, ppid: 8000, lstart: lstart(30) }])
+    expect((await scanRows(3000)).map(advertisedOrigin)).toEqual([null])
+  })
+
   it('follows a new server whose banner arrived before the scan saw the new PID', async () => {
     setListener(3000, 5001, [{ pid: 5001, ppid: 4000, lstart: lstart(9) }])
     watcher.ingest('pty-a', 'Local: https://old.test:3000\n', t0 + 10_000)
