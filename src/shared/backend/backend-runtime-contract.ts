@@ -282,6 +282,11 @@ export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
       url: z.string(),
       consoleOrigin: z.string().optional()
     }),
+    z.object({
+      op: z.literal('deviceClipboard'),
+      text: z.string(),
+      expectedChangeCount: z.number().int().nonnegative().optional()
+    }),
     z.object({ op: z.literal('trash'), path: z.string().min(1) }),
     z.object({
       op: z.literal('jiraGrant'),
@@ -303,6 +308,11 @@ export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
     z.object({
       op: z.literal('settingsSnapshot'),
       settings: z.record(z.string(), z.unknown())
+    }),
+    z.object({
+      op: z.literal('runtimeRpcStartFailure'),
+      message: z.string(),
+      code: z.string().nullable()
     }),
     z.object({ op: z.literal('sshHolds'), value: z.unknown() }),
     z.object({ op: z.literal('isOwnAppProcess'), pid: z.number().int().positive() }),

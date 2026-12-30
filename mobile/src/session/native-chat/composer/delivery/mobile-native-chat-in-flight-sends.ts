@@ -22,8 +22,6 @@ type InFlightEntry = {
   scope: string
   send: MobileNativeChatInFlightSend
   held: boolean
-  // Chip ids this send took; a sent send drops them in the same write that forgets it.
-  carriedIds?: ReadonlySet<string>
   carriedImages?: readonly PendingNativeChatImage[]
 }
 const inFlightSends = new Map<string, InFlightEntry>()
@@ -75,8 +73,7 @@ export function beginMobileNativeChatInFlightSend(
   inFlightSends.set(id, {
     scope,
     held: true,
-    carriedIds,
-    carriedImages: extra.intent?.carried?.images ?? [],
+    carriedImages: extra.intent?.fromOfflineQueue ? [] : (carried?.images ?? []),
     send: {
       id,
       kind,
@@ -96,7 +93,7 @@ export function beginMobileNativeChatInFlightSend(
       ...(targetSelection ? { targetSelection } : {})
     }
   })
-  if (kind === 'structured' && carriedIds.size > 0) {
+  if (carriedIds.size > 0) {
     dropCarriedChips(destination, carriedIds)
   } else {
     saveMobileNativeChatDraft(scope, 'immediate')
@@ -105,7 +102,7 @@ export function beginMobileNativeChatInFlightSend(
 }
 
 function dropCarriedChips(
-  target: string | MobileNativeChatSendOrigin['draftDestination'],
+  target: MobileNativeChatSendOrigin['draftDestination'],
   carried: ReadonlySet<string>
 ): void {
   updateMobileNativeChatDraftInputs(target, (inputs) => ({
@@ -116,20 +113,12 @@ function dropCarriedChips(
 }
 
 /** The outcome is known (sent, refused, or handed back): the saved copy goes. */
-export function settleMobileNativeChatInFlightSend(
-  id: string | null,
-  outcome: 'sent' | 'kept' = 'kept'
-): void {
+export function settleMobileNativeChatInFlightSend(id: string | null): void {
   const entry = id ? inFlightSends.get(id) : undefined
   if (!entry || !id) {
     return
   }
   inFlightSends.delete(id)
-  const carried = entry.carriedIds
-  // A sent send's chips leave the box in the same write, so a kill can't bring them back as a draft.
-  if (outcome === 'sent' && carried && carried.size > 0) {
-    dropCarriedChips(entry.scope, carried)
-  }
   saveMobileNativeChatDraft(entry.scope, 'immediate')
 }
 
@@ -146,7 +135,7 @@ export function countMobileNativeChatDraftImagesWithRecoverableSends(scope: stri
   const savedPaths = new Set<string>()
   for (const entry of inFlightSends.values()) {
     const { send, carriedImages } = entry
-    if (entry.scope !== scope || send.kind !== 'structured') {
+    if (entry.scope !== scope) {
       continue
     }
     if (carriedImages) {
@@ -227,7 +216,7 @@ export function restoredFiles(
 
 export function readMobileNativeChatInFlightSend(
   id: string
-): { scope: string; send: MobileNativeChatInFlightSend } | null {
+): Pick<InFlightEntry, 'scope' | 'send' | 'carriedImages'> | null {
   return inFlightSends.get(id) ?? null
 }
 

@@ -8,7 +8,7 @@ import { closePersistentBrowserPage } from '@/lib/browser/guest/browser-webview-
 import { releaseBrowserPageMount } from '@/store/slices/browser/pages/browser-page-mount-admission'
 
 // Release admission with guest destruction on close, purge, conversion or eviction.
-export function destroyRemovedBrowserWebview(browserPageId: string): void {
+function destroyRemovedBrowserWebview(browserPageId: string): void {
   discardKagiPrivateInitialNavigation(browserPageId)
   discardBrowserPageInitialReferrer(browserPageId)
   releaseBrowserPageMount(browserPageId)

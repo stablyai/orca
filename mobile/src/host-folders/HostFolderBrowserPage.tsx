@@ -20,6 +20,7 @@ import {
   hostParentPath,
   isHostDriveList
 } from './host-folder-paths'
+import { WaitSpinner } from '../components/feedback/WaitSpinner'
 
 /** A folder picked on the computer: its path there, how it reads with `~`, and what's in it. */
 export type HostFolder = {
@@ -256,11 +257,7 @@ export function HostFolderBrowserPage(props: {
                       leading={<Icon size={18} color={colors.textSecondary} />}
                       title={entry.name}
                       navigates={opening !== path}
-                      accessory={
-                        opening === path ? (
-                          <ActivityIndicator size="small" color={colors.textSecondary} />
-                        ) : undefined
-                      }
+                      accessory={opening === path ? <WaitSpinner /> : undefined}
                       busy={busy}
                       onPress={() => void open(path, path)}
                     />

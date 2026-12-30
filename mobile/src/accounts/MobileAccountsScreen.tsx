@@ -4,7 +4,7 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useFocusEffect, useLocalSearchParams } from 'expo-router'
 import { ChevronLeft, RefreshCw } from 'lucide-react-native'
 import { loadHosts, peekHosts } from '../host-catalog/host-store'
-import { useForceReconnect, useHostClient } from '../transport/connection/host-client-hooks'
+import { useHostClient } from '../transport/connection/host-client-hooks'
 import { useHostConnectionInputs } from '../transport/connection/client-context-connection-metrics'
 import { classifyConnection, isConnectionOutage } from '../transport/connection/connection-health'
 import {
@@ -61,6 +61,7 @@ import { errorMessage } from '../../../src/shared/errors/error-message'
 import { useThemedStyles } from '../theme/themed-styles'
 import { ManageOnDesktopHint, useAccountsScreenSignIn } from './sign-in/use-accounts-screen-sign-in'
 import { triggerError } from '../platform/haptics/haptics'
+import { LoadedContent } from '../components/motion/LoadedContent'
 
 type AccountsNotice = { title: string; message: string }
 
@@ -74,7 +75,6 @@ export function MobileAccountsScreen() {
 
   // Why: shared client per host.
   const { client, state: connState } = useHostClient(hostId)
-  const forceReconnect = useForceReconnect()
   const connectionInputs = useHostConnectionInputs(hostId)
   // Seed from the last host read so the subtitle is there on the first frame.
   const [hostName, setHostName] = useState(
@@ -117,9 +117,9 @@ export function MobileAccountsScreen() {
     connState,
     lastConnectedAt: connectionInputs.lastConnectedAt,
     outage: isConnectionOutage(classifyConnection({ state: connState, ...connectionInputs }, t)),
-    forceReconnect: hostId && forceReconnect ? () => void forceReconnect(hostId) : null,
     hasData: showsAccounts,
-    asOf: accounts.readAt
+    asOf: accounts.readAt,
+    live: true
   })
   const earlier = !live && offlineBanner !== null
   // Accounts are added and signed in again on the computer, whose login the phone relays.
@@ -408,37 +408,31 @@ export function MobileAccountsScreen() {
             connState={connState}
             hostName={hostName}
             error={error}
+            isReading={accounts.isReading}
             onRetry={() => void refresh()}
-            onReconnect={hostId && forceReconnect ? () => void forceReconnect(hostId) : null}
-            onRepair={() => router.push('/pair-scan')}
           />
         ) : (
-          <EarlierUsageContext value={earlier}>
-            {offlineBanner ? (
-              <HostOfflineBanner
-                hostName={hostName}
-                offline={offlineBanner.offline}
-                asOf={offlineBanner.asOf}
-                onRetry={offlineBanner.retry}
+          <LoadedContent>
+            <EarlierUsageContext value={earlier}>
+              <HostOfflineBanner hostName={hostName} state={offlineBanner} />
+              {renderProviderSection('claude')}
+              {renderProviderSection('codex')}
+              <ProviderAccountSections
+                client={client}
+                live={live}
+                snapshot={snapshot}
+                now={now}
+                reloadKey={providerAccountsReload}
+                busyAccountId={busyAccountId}
+                switchBlocked={busyAccountId !== null || resettingCodex || !live}
+                onBusyAccountId={setBusyAccountId}
+                onSwitched={showSwitched}
+                onNotice={setNotice}
+                onToast={showToast}
               />
-            ) : null}
-            {renderProviderSection('claude')}
-            {renderProviderSection('codex')}
-            <ProviderAccountSections
-              client={client}
-              live={live}
-              snapshot={snapshot}
-              now={now}
-              reloadKey={providerAccountsReload}
-              busyAccountId={busyAccountId}
-              switchBlocked={busyAccountId !== null || resettingCodex || !live}
-              onBusyAccountId={setBusyAccountId}
-              onSwitched={showSwitched}
-              onNotice={setNotice}
-              onToast={showToast}
-            />
-            {signIn.supported ? null : <ManageOnDesktopHint />}
-          </EarlierUsageContext>
+              {signIn.supported ? null : <ManageOnDesktopHint />}
+            </EarlierUsageContext>
+          </LoadedContent>
         )}
       </ScrollView>
       {signIn.overlay}

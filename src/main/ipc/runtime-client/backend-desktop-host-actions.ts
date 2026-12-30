@@ -1,3 +1,4 @@
+import { BACKEND_EMULATOR_PUSHES } from '#shared/backend/backend-emulator-ipc-channels'
 import { retainBackendSshHolds } from '../../backend-desktop/backend-ssh-holds'
 import { BACKEND_SSH_HOST_SEND_CHANNELS } from '#shared/backend/backend-ssh-ipc-channels'
 import { app, BrowserWindow, powerMonitor, session, shell, webContents } from 'electron'
@@ -81,6 +82,7 @@ const SENDER_ONLY_HOST_SEND_CHANNELS = new Set<string>([
   'projectGroups:scanNestedProgress',
   'workspaceCleanup:scanProgress',
   'workspaceSpace:progress',
+  ...BACKEND_EMULATOR_PUSHES,
   ...BACKEND_FILESYSTEM_HOST_SEND_CHANNELS,
   ...BACKEND_NOTEBOOK_HOST_SEND_CHANNELS,
   ...BACKEND_SKILLS_HOST_SEND_CHANNELS,
@@ -232,6 +234,13 @@ export async function handleDesktopHostAction(
   if (signal?.aborted) {
     return null
   }
+  if (parsed.op === 'runtimeRpcStartFailure') {
+    const { reportBackendRuntimeRpcStartFailure } =
+      await import('../../host/backend-runtime-rpc-startup-failure')
+    signal?.throwIfAborted()
+    reportBackendRuntimeRpcStartFailure(parsed)
+    return null
+  }
   if (parsed.op === 'uninstall') {
     const { uninstallDesktop } = await import('../orca-uninstall-desktop')
     signal?.throwIfAborted()
@@ -321,6 +330,31 @@ export async function handleDesktopHostAction(
     const { resetAndPromptMacFolderAccess } =
       await import('../../daemon/permissions/daemon-folder-access-reset')
     return resetAndPromptMacFolderAccess(parsed.cwdClass, parsed.canonicalPath, signal)
+  }
+  if (parsed.op === 'deviceClipboard') {
+    try {
+      const { publishClipboardText } =
+        await import('../../window/clipboard/clipboard-text-publisher')
+      const expected = parsed.expectedChangeCount
+      if (expected !== undefined) {
+        const { readHostChangeCount } = await import('../../emulator/simulator-host-clipboard')
+        let result: number | null | false = false
+        await publishClipboardText(
+          parsed.text,
+          'ordinary',
+          async () =>
+            !signal?.aborted && (await readHostChangeCount()) === expected && !signal?.aborted,
+          async () => {
+            result = await readHostChangeCount()
+          }
+        )
+        return result
+      }
+      await publishClipboardText(parsed.text, 'ordinary', () => !signal?.aborted)
+      return !signal?.aborted
+    } catch {
+      return false
+    }
   }
   if (parsed.op === 'trash') {
     try {

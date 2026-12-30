@@ -2,7 +2,7 @@ import { subscribeRuntimeHostConnectionState } from '@/store/slices/runtime-stat
 import type { RuntimeHostConnectionState } from '#shared/remote-runtime/host-status/runtime-host-connection-state'
 
 /** `stopped`: a WSL host's distro stopped; only an explicit Start boots it. */
-export type NativeChatHostOutageKind = 'reconnecting' | 'offline' | 'stopped'
+type NativeChatHostOutageKind = 'reconnecting' | 'offline' | 'stopped'
 
 export type NativeChatHostOutage = {
   kind: NativeChatHostOutageKind
@@ -13,7 +13,7 @@ export type NativeChatHostOutage = {
 }
 
 /** Suppress brief reconnect blips; show offline hosts immediately. */
-export const NATIVE_CHAT_HOST_RECONNECTING_GRACE_MS = 2_000
+const NATIVE_CHAT_HOST_RECONNECTING_GRACE_MS = 2_000
 
 export function nativeChatHostOutageKind(
   state: RuntimeHostConnectionState
@@ -36,9 +36,9 @@ export function nativeChatHostOutageKind(
 
 type EarnedOutage = { environmentId: string; kind: NativeChatHostOutageKind } | null
 
-export type NativeChatHostOutageLatch = ReturnType<typeof createNativeChatHostOutageLatch>
+type NativeChatHostOutageLatch = ReturnType<typeof createNativeChatHostOutageLatch>
 
-export function createNativeChatHostOutageLatch() {
+function createNativeChatHostOutageLatch() {
   let earned: EarnedOutage = null
   const listeners = new Set<() => void>()
   const publish = (next: EarnedOutage) => {

@@ -1,6 +1,7 @@
 import { ChevronRight, Plus, Trash2 } from 'lucide-react-native'
 import { memo, useCallback, useLayoutEffect, useState, type ReactNode } from 'react'
 import { Pressable, Text, View } from 'react-native'
+import { RowBoundary } from '../components/feedback/RowBoundary'
 import { DisclosureChevron } from '../components/list/DisclosureChevron'
 import { SwipeRowActions } from '../components/list/SwipeRowActions'
 import { Presence } from '../components/motion/AutoHeight'
@@ -96,21 +97,22 @@ export function MobileHomeHostList(props: MobileHomeHostListProps) {
       (props.hosts.some((host) => host.openedBy && props.hostStates[host.id] !== 'connected') &&
         (phoneAccount.heldSession()?.phonePass?.expiresAt ?? 0) <= props.now))
   const row = (host: HomeComputer, folded = false) => (
-    <MobileHomeHostRow
-      key={host.id}
-      item={host}
-      autoConnectHostIds={props.autoConnectHostIds}
-      hostAttempts={props.hostAttempts}
-      hostLastConnected={props.hostLastConnected}
-      hostConnections={props.hostConnections}
-      hostStates={props.hostStates}
-      needsYou={props.needsYouByHost[host.id] ?? 0}
-      worktreeInfo={props.worktreeInfo}
-      seenAgo={folded ? formatTimeAgo(lastSeen(host), props.now, t) : undefined}
-      onOpen={props.onOpen}
-      onOpenActions={props.onOpenActions}
-      onRemove={canRemove(host, account) ? props.onRemove : undefined}
-    />
+    <RowBoundary key={host.id} of={[host]}>
+      <MobileHomeHostRow
+        item={host}
+        autoConnectHostIds={props.autoConnectHostIds}
+        hostAttempts={props.hostAttempts}
+        hostLastConnected={props.hostLastConnected}
+        hostConnections={props.hostConnections}
+        hostStates={props.hostStates}
+        needsYou={props.needsYouByHost[host.id] ?? 0}
+        worktreeInfo={props.worktreeInfo}
+        seenAgo={folded ? formatTimeAgo(lastSeen(host), props.now, t) : undefined}
+        onOpen={props.onOpen}
+        onOpenActions={props.onOpenActions}
+        onRemove={canRemove(host, account) ? props.onRemove : undefined}
+      />
+    </RowBoundary>
   )
   return (
     <>
@@ -231,6 +233,7 @@ const MobileHomeHostRow = memo(function MobileHomeHostRow(props: MobileHomeHostR
   // Old pairings pile up here, so clearing one out is a swipe.
   return (
     <SwipeRowActions
+      inMenu
       trailing={[
         {
           label: t('common.remove', 'Remove'),
