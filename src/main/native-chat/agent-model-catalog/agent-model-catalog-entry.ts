@@ -105,7 +105,13 @@ export type AgentModelCatalogEntry = {
   inputStamp?: string
   verifiedAt?: number
   /** Same-setup retry provenance only; never persisted as verification. */
-  hermesRetentionStamp?: string
+  hermesRetention?: {
+    stamp: string
+    at: number
+    restored?: true
+    recovery?: true
+    added?: string[]
+  }
   /** A slow startup can retry on demand, then once across app restarts. */
   startupFallback?: { retryAt?: number; restarted?: true }
   /** True when the last discovery reported the account/CLI unavailable despite listing models. */

@@ -1,4 +1,5 @@
-import { carryHermesRetry, retainHermesModels } from './agent-model-catalog-verification'
+import { newestModelList } from './agent-model-catalog-models'
+import { carryHermesRetry, agentModelListingExpired } from './agent-model-catalog-verification'
 import { fillUnknownModelEfforts } from '#shared/agent-session/options/model-catalog/agent-session-model-efforts'
 import {
   isPersistedAgentModelCatalogEntryFresh,
@@ -117,6 +118,84 @@ type AgentModelCatalogSuccessState = {
   inputs: AgentModelCatalogInputs
   persistence: AgentModelCatalogPersistence | null
   evict: () => void
+}
+
+function retainHermesModels(
+  state: AgentModelCatalogSuccessState,
+  standing: AgentModelCatalogEntry | undefined,
+  success: AgentModelCatalogSuccess,
+  source: AgentModelCatalogSource
+):
+  | {
+      success: AgentModelCatalogSuccess
+      retention: NonNullable<AgentModelCatalogEntry['hermesRetention']>
+    }
+  | undefined {
+  if (
+    source !== 'discovery' ||
+    standing?.agent !== 'hermes' ||
+    state.dueEntries.has(standing.fingerprint)
+  ) {
+    return
+  }
+  const now = state.now()
+  const { discovered, live, hermesRetention } = standing
+  const stamp = standing.inputStamp ?? hermesRetention?.stamp
+  if (
+    !discovered ||
+    standing.unavailable ||
+    !stamp ||
+    stamp !== state.inputs.stampFor(standing.fingerprint) ||
+    success.unavailable ||
+    success.offlineFallback ||
+    (!hermesRetention?.restored && !agentModelListingExpired(standing, now))
+  ) {
+    return
+  }
+  const newest = newestModelList(discovered, live) ?? discovered
+  let at = newest === discovered ? (hermesRetention?.at ?? newest.at) : newest.at
+  if (now < newest.at || now - at >= state.persistenceTtlMs) {
+    return
+  }
+  const prior = new Map(newest.models.map((model) => [model.id, model]))
+  if (newest === discovered && hermesRetention?.added) {
+    for (const id of hermesRetention.added) {
+      prior.delete(id)
+    }
+  }
+  if (
+    hermesRetention?.recovery &&
+    newest !== discovered &&
+    prior.size < discovered.models.length &&
+    now - hermesRetention.at < state.persistenceTtlMs &&
+    discovered.models.some(({ id }) => prior.has(id))
+  ) {
+    at = hermesRetention.at
+    const provisional = new Set(hermesRetention.added)
+    for (const model of discovered.models) {
+      if (!prior.has(model.id) && !provisional.has(model.id)) {
+        prior.set(model.id, model)
+      }
+    }
+  }
+  if (success.models.length >= prior.size) {
+    return
+  }
+  // Carry the established list plus the latest additions, never an accumulation of rotating IDs.
+  const added: string[] = []
+  for (const { id } of success.models) {
+    if (!prior.delete(id)) {
+      added.push(id)
+    }
+  }
+  if (added.length === success.models.length) {
+    return
+  }
+  const missing = Array.from(prior.values(), (model) => ({ ...model, isDefault: false }))
+  return {
+    success: { ...success, models: [...success.models, ...missing], canPersistVerification: false },
+    retention: { stamp, at, ...(added.length > 0 && { added }) }
+  }
 }
 
 function recordOfflineFallback(
@@ -251,15 +330,8 @@ function writeAgentModelCatalogSuccess(
     }
     return null
   }
-  const reported = success
-  if (
-    agent === 'hermes' &&
-    source === 'discovery' &&
-    standing &&
-    !state.dueEntries.has(fingerprint)
-  ) {
-    success = retainHermesModels(standing, success, state.inputs.stampFor(fingerprint), state.now())
-  }
+  const retained = retainHermesModels(state, standing, success, source)
+  success = retained?.success ?? success
   const observed =
     (unchanged && !halfFinished ? previous : undefined) ??
     createAgentModelCatalogEntryFactory(state.entries, state.retiredObservations, state.now)(
@@ -288,7 +360,7 @@ function writeAgentModelCatalogSuccess(
           now,
           ttlMs: state.persistenceTtlMs
         })
-  const entry = carryHermesRetry(standing, verified, success !== reported)
+  const entry = carryHermesRetry(standing, verified, retained?.retention)
   state.retiredObservations.delete(fingerprint)
   state.entries.delete(fingerprint)
   state.entries.set(fingerprint, entry)

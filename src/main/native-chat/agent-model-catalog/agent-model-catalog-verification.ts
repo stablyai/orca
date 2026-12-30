@@ -3,8 +3,7 @@ import {
   expiresAgentModelListing,
   independentAgentModelCatalog
 } from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
-import type { AgentModelCatalogEntry, AgentModelCatalogSuccess } from './agent-model-catalog-entry'
-import { newestModelList } from './agent-model-catalog-models'
+import type { AgentModelCatalogEntry } from './agent-model-catalog-entry'
 import {
   AgentModelCatalogListingDeferredError,
   type AgentModelCatalogFailures
@@ -27,7 +26,12 @@ function agentModelCatalogEntryIsDoubted(
   due: boolean,
   now: number
 ): boolean {
-  return due || !entry.discovered || now >= (entry.seen?.relistAfter ?? Infinity)
+  return (
+    due ||
+    !!entry.hermesRetention?.restored ||
+    !entry.discovered ||
+    now >= (entry.seen?.relistAfter ?? Infinity)
+  )
 }
 
 export function agentModelCatalogEntryIsStale(
@@ -94,17 +98,23 @@ export function recordAgentModelCatalogListingFailure(
   // Recording unavailability invalidates verification, hiding an age-only refresh.
   const hermes = agent === 'hermes' ? state.entries.get(fingerprint) : undefined
   const holdHermesRetry =
-    hermes && (onlyExpired() || (hermes.hermesRetentionStamp && !state.dueEntries.has(fingerprint)))
+    hermes && (onlyExpired() || (hermes.hermesRetention && !state.dueEntries.has(fingerprint)))
   state.partialAttempts.delete(fingerprint)
   recordAgentModelCatalogProbeFailure(state, fingerprint, agent, error)
   if (holdHermesRetry) {
     const failure = state.failures.get(fingerprint)
     if (failure) {
       failure.holdMs = EXPIRING_AGENT_MODEL_LISTING_TTL_MS
-      if (failure.unavailable && hermes.inputStamp) {
+      if (failure.unavailable) {
         const unverified = state.entries.get(fingerprint)
-        if (unverified) {
-          state.entries.set(fingerprint, { ...unverified, hermesRetentionStamp: hermes.inputStamp })
+        const retry =
+          hermes.hermesRetention ??
+          (hermes.inputStamp && { stamp: hermes.inputStamp, at: hermes.fetchedAt })
+        if (unverified && retry) {
+          state.entries.set(
+            fingerprint,
+            carryHermesRetry(hermes, unverified, { ...retry, recovery: true })
+          )
         }
       }
     }
@@ -145,52 +155,13 @@ export function claudePartialAttemptHeld(
   return false
 }
 
-export function retainHermesModels(
-  standing: AgentModelCatalogEntry,
-  success: AgentModelCatalogSuccess,
-  inputStamp: string | null | undefined,
-  now: number
-): AgentModelCatalogSuccess {
-  const { discovered, live, hermesRetentionStamp } = standing
-  const stamp = standing.inputStamp ?? hermesRetentionStamp
-  if (
-    !discovered ||
-    standing.unavailable ||
-    !stamp ||
-    stamp !== inputStamp ||
-    success.unavailable ||
-    success.offlineFallback ||
-    !agentModelListingExpired(standing, now)
-  ) {
-    return success
-  }
-  const newest = newestModelList(discovered, live) ?? discovered
-  const prior = new Map(newest.models.map((model) => [model.id, model]))
-  if (hermesRetentionStamp && newest !== discovered) {
-    for (const model of discovered.models) {
-      if (!prior.has(model.id)) {
-        prior.set(model.id, model)
-      }
-    }
-  }
-  if (success.models.length >= prior.size) {
-    return success
-  }
-  for (const model of success.models) {
-    prior.delete(model.id)
-  }
-  const missing = Array.from(prior.values(), (model) => ({ ...model, isDefault: false }))
-  return { ...success, models: [...success.models, ...missing], canPersistVerification: false }
-}
-
 export function carryHermesRetry(
   previous: AgentModelCatalogEntry | undefined,
   rebuilt: AgentModelCatalogEntry,
-  retained = false
+  retained?: AgentModelCatalogEntry['hermesRetention']
 ): AgentModelCatalogEntry {
-  if (!previous || (!retained && previous.discovered !== rebuilt.discovered)) {
-    return rebuilt
-  }
-  const stamp = previous.hermesRetentionStamp ?? (retained ? previous.inputStamp : undefined)
-  return stamp ? { ...rebuilt, hermesRetentionStamp: stamp } : rebuilt
+  const retry =
+    retained ??
+    (previous?.discovered === rebuilt.discovered ? previous?.hermesRetention : undefined)
+  return retry ? { ...rebuilt, hermesRetention: retry } : rebuilt
 }
