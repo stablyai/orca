@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BotGroup } from '#shared/bots/groups/bot-group'
-import { startsBotGroupRequest } from '#shared/bots/groups/bot-group-schema'
+import { startsBotGroupRequest, type BotGroupPeerScope } from '#shared/bots/groups/bot-group-schema'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { narrowGroupMailBatch, reserveGroupMailTurn } from './bot-group-peer-requests'
@@ -178,29 +178,145 @@ it.each(['question', 'handoff'] as const)(
   }
 )
 
-describe("a bot's request from its other chats to its own room seat", () => {
-  const request = (fromBotId: string) => {
-    const record = { fromBotId, fromBotName: fromBotId, toBotId: 'bot-0' }
+describe('a peer answer inside an older mail thread', () => {
+  const docs = 'bot-group-member-docs'
+  const scope: BotGroupPeerScope = {
+    id: 'room-1',
+    rootRequestId: 'post-1',
+    rootSequence: 1,
+    sourceSessionId: SESSION,
+    targetSessionId: docs
+  }
+
+  function peerRoom() {
+    const groups = room()
+    const group = groups.store.get('room-1')
+    groups.store.put({
+      ...group,
+      members: [...group.members, { botId: 'bot-1', sessionId: docs }]
+    })
+    return groups
+  }
+
+  function ask(group?: BotGroupPeerScope, threadId?: string) {
+    const record = { fromBotId: 'bot-0', toBotId: 'bot-1', purpose: 'question' as const, depth: 1 }
     const admitted = db.botRequests.admitBotRequest({
-      rootKey: `send:${fromBotId}`,
-      fromBotId,
-      toBotId: 'bot-0',
-      purpose: 'handoff',
-      depth: 1,
-      record: JSON.stringify({ ...record, purpose: 'handoff' }),
+      ...record,
+      rootKey: 'send:docs',
+      record: JSON.stringify({ ...record, fromBotName: 'Scout', toBotName: 'Docs', group }),
       message: {
-        from: `orca_session_id:${HOME}`,
-        to: `orca_session_id:${SESSION}`,
-        subject: 'Notes are in',
-        type: 'handoff',
-        runId
+        runId,
+        from: `orca_session_id:${SESSION}`,
+        to: `orca_session_id:${group?.targetSessionId ?? docs}`,
+        subject: 'Check the release notes',
+        type: 'question',
+        threadId
       }
     })
     if (admitted.kind !== 'sent') {
-      throw new Error(`not admitted: ${admitted.kind}`)
+      throw new Error('Request not admitted')
     }
-    return admitted.message.id
+    return admitted.message
   }
+
+  function answer(request: ReturnType<typeof ask>) {
+    return db.messages.insertMessage({
+      runId,
+      from: request.to_handle,
+      to: `orca_session_id:${SESSION}`,
+      subject: 'Ready',
+      threadId: request.thread_id ?? request.id,
+      replyTo: request.id,
+      payload: JSON.stringify({ requestId: request.id, botAnswer: { answers: 'Release notes' } })
+    })
+  }
+
+  it('keeps the scoped opener when the replied request is unscoped', () => {
+    const groups = peerRoom()
+    const opener = ask(scope)
+    const reply = answer(ask(undefined, opener.id))
+    expect(narrowGroupMailBatch(groups, SESSION, [reply])).toEqual({ messages: [reply], ended: [] })
+  })
+
+  it('delivers Docs’ answer to a scoped question inside an unscoped thread', () => {
+    const groups = peerRoom()
+    const question = ask(scope, homeRequest('bot-0'))
+    const reply = answer(question)
+    expect(narrowGroupMailBatch(groups, SESSION, [reply])).toEqual({ messages: [reply], ended: [] })
+  })
+
+  it('keeps the newer peer answer live after Stop ends the scoped opener', () => {
+    const groups = peerRoom()
+    const opener = ask(scope)
+    const group = groups.store.get('room-1')
+    groups.store.put({
+      ...group,
+      members: group.members.map((member) =>
+        member.sessionId === SESSION ? { ...member, stoppedThroughSequence: 1 } : member
+      )
+    })
+    groups.store.append({
+      id: 'post-2',
+      groupId: group.id,
+      author: { kind: 'owner' },
+      text: 'Check the new notes',
+      createdAt: 1,
+      turns: []
+    })
+    const question = ask({ ...scope, rootRequestId: 'post-2', rootSequence: 2 }, opener.id)
+    const late = answer(opener)
+    const reply = answer(question)
+    expect(narrowGroupMailBatch(groups, SESSION, [late, reply])).toEqual({
+      messages: [reply],
+      ended: [late.id]
+    })
+  })
+
+  it('ends a foreign room answer rather than falling back to a live opener', () => {
+    const groups = peerRoom()
+    const opener = ask(scope)
+    const reply = answer(ask({ ...scope, id: 'room-2' }, opener.id))
+    expect(narrowGroupMailBatch(groups, SESSION, [reply])).toEqual({
+      messages: [],
+      ended: [reply.id]
+    })
+  })
+
+  it('ends an answer from a member absent from the room', () => {
+    const groups = peerRoom()
+    const opener = ask(scope)
+    const reply = answer(ask({ ...scope, targetSessionId: 'bot-group-member-left' }, opener.id))
+    expect(narrowGroupMailBatch(groups, SESSION, [reply])).toEqual({
+      messages: [],
+      ended: [reply.id]
+    })
+  })
+})
+
+function homeRequest(fromBotId: string) {
+  const record = { fromBotId, fromBotName: fromBotId, toBotId: 'bot-0' }
+  const admitted = db.botRequests.admitBotRequest({
+    rootKey: `send:${fromBotId}`,
+    fromBotId,
+    toBotId: 'bot-0',
+    purpose: 'handoff',
+    depth: 1,
+    record: JSON.stringify({ ...record, purpose: 'handoff' }),
+    message: {
+      from: `orca_session_id:${HOME}`,
+      to: `orca_session_id:${SESSION}`,
+      subject: 'Notes are in',
+      type: 'handoff',
+      runId
+    }
+  })
+  if (admitted.kind !== 'sent') {
+    throw new Error(`not admitted: ${admitted.kind}`)
+  }
+  return admitted.message.id
+}
+
+describe("a bot's request from its other chats to its own room seat", () => {
   const reserve = (groups: BotGroupRuntime, messageId: string, operationId: string) =>
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: reservation reads only the notice's session, operation and mail ids.
     reserveGroupMailTurn(groups, {
@@ -211,7 +327,7 @@ describe("a bot's request from its other chats to its own room seat", () => {
 
   it("starts a request of its own, authored by the bot, never the owner; another bot's is refused", () => {
     const groups = room()
-    reserve(groups, request('bot-0'), 'op-chat')
+    reserve(groups, homeRequest('bot-0'), 'op-chat')
     const line = groups.store.operationMessage('op-chat')!
     expect(line).toMatchObject({
       author: { kind: 'bot', id: 'bot-0' },
@@ -219,7 +335,7 @@ describe("a bot's request from its other chats to its own room seat", () => {
       text: expect.stringMatching(/ followed up from another of its chats: Notes are in$/)
     })
     expect(startsBotGroupRequest(line)).toBe(true)
-    expect(() => reserve(groups, request('bot-1'), 'op-other')).toThrow(
+    expect(() => reserve(groups, homeRequest('bot-1'), 'op-other')).toThrow(
       'This mail is outside the active group request; it was not delivered.'
     )
   })

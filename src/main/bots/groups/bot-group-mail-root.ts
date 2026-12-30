@@ -109,8 +109,9 @@ function requestScope(request: { record: string }): BotGroupPeerScope | null {
   if (typeof parsed !== 'object' || !parsed) {
     return null
   }
+  const group = 'group' in parsed ? parsed.group : null
   const scope = BotGroupPeerScopeSchema.safeParse(
-    'group' in parsed ? parsed.group : 'askedInRoom' in parsed ? parsed.askedInRoom : null
+    group ?? ('askedInRoom' in parsed ? parsed.askedInRoom : null)
   )
   return scope.success ? scope.data : null
 }
@@ -144,17 +145,21 @@ export function mailRoot(
   }
   const db = groups.runtime.parts.orchestration.getOrchestrationDb()
   const direct = db.botRequests.getBotRequest(mail.id)
-  // A request sent inside an older thread is answered by id, not by the thread's opener.
+  // Only a scoped reply can override the thread's opener.
+  const repliedTo =
+    !direct && mail.reply_to && mail.reply_to !== mail.thread_id
+      ? db.botRequests.getBotRequest(mail.reply_to)
+      : undefined
+  const replyScope = repliedTo && requestScope(repliedTo)
   const request =
     direct ??
-    (mail.reply_to ? db.botRequests.getBotRequest(mail.reply_to) : undefined) ??
-    (mail.thread_id ? db.botRequests.getBotRequest(mail.thread_id) : undefined)
+    (!replyScope && mail.thread_id ? db.botRequests.getBotRequest(mail.thread_id) : undefined)
+  const scope = replyScope ?? (request && requestScope(request))
+  if (scope) {
+    const operationId = groups.store.peerMailOperation(mail.id) ?? peerAskTurn(groups, mail)
+    return operationId ? { ...scope, operationId } : scope
+  }
   if (request) {
-    const scope = requestScope(request)
-    if (scope) {
-      const operationId = groups.store.peerMailOperation(mail.id) ?? peerAskTurn(groups, mail)
-      return operationId ? { ...scope, operationId } : scope
-    }
     // Only the bot's own other chats send it unscoped requests; a reply on that thread must too.
     const fromOwnChat =
       request.from_bot_id === member.botId &&

@@ -9,6 +9,8 @@ import { botHomeOfChat } from '../../../../../bots/access/bot-conversation-acts-
 import type { ReceivingBot } from './bot-recipient'
 import type { SendBotRequestArgs } from './bot-request-send-args'
 import { isStructuredWorkerSession } from '../../../../orchestration/addressing/orchestration-party'
+import { canonicalOrcaSessionId } from '../../../../orchestration/addressing/session-lineage/canonical-orca-session-id'
+import { toOtherChat } from './bot-chat-self-mail'
 
 /** Only a seat itself may explicitly name another of its bot's chats with its owner. */
 export function isOwnOwnerChat(args: SendBotRequestArgs): boolean {
@@ -38,7 +40,7 @@ export function isOwnerChat(
   chat: NonNullable<ReceivingBot['chat']>
 ): boolean {
   return (
-    !isBotGroupMemberSession(chat) &&
+    !isBotGroupMemberSession(canonicalOrcaSessionId(chat)) &&
     !isStructuredWorkerSession(chat, db) &&
     botHomeOfChat(runtime, bot, chat) === 'owner'
   )
@@ -66,7 +68,7 @@ export function groupRequestChat(
   ) {
     return receiving.chat
   }
-  if (receiving.chat && !chatPicked && receiving.chat !== groupScope.target.sessionId) {
+  if (receiving.chat && !chatPicked && toOtherChat(receiving, groupScope.target.sessionId)) {
     throw new OrchestrationError(
       'invalid_argument',
       "From this room you can reach its members' seats, or ask or hand off to your own bot's chats with its owner. Nothing was sent."
