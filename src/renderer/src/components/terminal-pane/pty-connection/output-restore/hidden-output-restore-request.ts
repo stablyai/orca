@@ -163,6 +163,7 @@ export function bindHiddenOutputRestoreRequest(session: HiddenOutputRestoreReque
         // Captured before the fetch: the snapshot can only cover drops main reported by now.
         const coveredDropEpisode: number | null = session.hiddenDropEpisodes.latest
         const lossesBefore = session.hiddenRestoreQueue.lossCount
+        session.restoredSnapshot.noteAsked(currentPtyId)
         session.hiddenRestore.beginSnapshot()
         let snapshotResult: HiddenOutputSnapshotResult
         try {
