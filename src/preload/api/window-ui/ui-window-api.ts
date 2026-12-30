@@ -1,3 +1,4 @@
+import type { AgentShortcutContext } from '#shared/keybindings/keybinding-feature-gates'
 import type { AgentSessionAttachmentClipboardTarget } from '../../../shared/agent-session/agent-session-attachments'
 import type { ClipboardImageThumbnail } from '../../../shared/clipboard/clipboard-image'
 import type { ReadClipboardTextOptions } from '../../../shared/clipboard/clipboard-text'
@@ -79,6 +80,7 @@ export type UiWindowApi = {
   setTerminalInputFocused: (focused: boolean) => void
   setFloatingFocus: (state: { panelFocused: boolean; terminalFocused: boolean }) => void
   setWorkspaceShortcutGeneration: (generation: string | null) => void
+  setAgentShortcutContext: (context: AgentShortcutContext | null) => void
   setShortcutRecorderFocused: (focused: boolean) => void
   setSandboxedFrameFocused: (focused: boolean) => void
   onRichMarkdownContextCommand: (
@@ -97,6 +99,9 @@ export type UiWindowApi = {
   /** Shown and not minimized (includes unfocused visible windows), from the owning window itself. */
   isWindowShown?: () => Promise<boolean>
   onWindowShownChanged?: (callback: (shown: boolean) => void) => () => void
+  /** Whether Electron's Chromium accessibility tree is active (e.g. VoiceOver, IME, or AX tools). */
+  isAccessibilitySupportEnabled?: () => Promise<boolean>
+  onAccessibilitySupportChanged?: (callback: () => void) => () => void
   requestClose: () => void
   popupMenu: () => void
   openSettings: () => void

@@ -3,10 +3,10 @@ import {
   projectedPromptRow,
   restoreProjectedComposerDraft
 } from '../../../daemon/emulation/terminal-screen-projection'
-import { isHeldAgentPromptDraft } from '../../../../shared/agent-launch/startup/agent-prompt-injection'
-import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
-import { isAntigravityComposerRule } from '../../../../shared/terminal/input/antigravity-composer'
-import type { RuntimeTerminalPromptSubmitHold } from '../../../../shared/terminal/runtime/runtime-terminal-send-contract'
+import { isHeldAgentPromptDraft } from '#shared/agent-launch/startup/agent-prompt-injection'
+import type { TerminalAgent } from '#shared/agent-status/identity/terminal-agent'
+import { isAntigravityComposerRule } from '#shared/terminal/input/antigravity-composer'
+import type { RuntimeTerminalPromptSubmitHold } from '#shared/terminal/runtime/runtime-terminal-send-contract'
 import type { RuntimeVisibleTerminalState } from '../records/runtime-terminal-state-records'
 import { detectTerminalWaitBlockedReason } from '../wait/terminal-wait-detection'
 
@@ -95,20 +95,22 @@ export function readPastedPromptSubmitHold(
   screenCaughtUp: boolean
 ): RuntimeTerminalPromptSubmitHold | null {
   const draft = screen ? projectedComposerDraft(screen) : undefined
-  const holdsPrompt = isPastedPromptDraft(draft, pasted)
+  const projectedHoldsPrompt = isPastedPromptDraft(draft, pasted)
+  const belowRuledPrompt =
+    screen && !projectedHoldsPrompt ? rowsBelowRuledPrompt(agent, screen.lines, pasted) : null
   if (screen) {
     // A dialog takes the composer's place, so nothing above or in the held prompt is one (#56830).
     // Any other draft goes back: it may be a dialog's selected row.
-    const lines = holdsPrompt
+    const lines = projectedHoldsPrompt
       ? screen.lines.slice(projectedPromptRow(screen.lines) + 1)
-      : (rowsBelowRuledPrompt(agent, screen.lines, pasted) ??
-        restoreProjectedComposerDraft(screen.lines, draft))
+      : (belowRuledPrompt ?? restoreProjectedComposerDraft(screen.lines, draft))
     const dialog = detectTerminalWaitBlockedReason(lines.join('\n'))
     if (dialog) {
       return dialog
     }
   }
-  const briefShown = pasted.workerBrief && holdsPrompt && screenCaughtUp
+  const briefShown =
+    pasted.workerBrief && (projectedHoldsPrompt || belowRuledPrompt !== null) && screenCaughtUp
   return permission === 'none' || (permission === 'settled' && briefShown)
     ? null
     : 'agent-approval-prompt'

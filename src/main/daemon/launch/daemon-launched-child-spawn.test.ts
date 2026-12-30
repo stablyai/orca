@@ -18,7 +18,7 @@ import { installFakeAppEnvironment } from '../../../../config/scripts/test-runti
 import {
   setInstalledBunAotRuntimePath,
   setStagedBunAotHelperResolver
-} from '../../../shared/runtime/desktop-bun-aot-runtime'
+} from '#shared/runtime/desktop-bun-aot-runtime'
 import * as launchedChild from './daemon-launched-child'
 import { spawnDaemonChildProcess } from './daemon-launched-child-spawn'
 import { createOutOfProcessLauncher } from './daemon-out-of-process-launcher'

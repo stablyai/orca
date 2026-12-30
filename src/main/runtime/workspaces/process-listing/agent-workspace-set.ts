@@ -1,13 +1,13 @@
 // A shared agent's workspaces on this host: its home and every workspace its lineage nests under it
 // (its workers' worktrees and theirs), by the same parent rules that name a `worktree.ps` row's bot.
-import { folderWorkspaceToWorktree } from '../../../../shared/folder-workspaces/folder-workspace-worktree'
+import { folderWorkspaceToWorktree } from '#shared/folder-workspaces/folder-workspace-worktree'
 import {
   folderWorkspaceKey,
   workspaceKeyOfRow,
   worktreeWorkspaceKey,
   type WorkspaceKey
-} from '../../../../shared/workspace/identity/workspace-scope'
-import type { Worktree } from '../../../../shared/worktree/types'
+} from '#shared/workspace/identity/workspace-scope'
+import type { Worktree } from '#shared/worktree/types'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { botHomeLookup } from './runtime-worktree-ps-summaries'
 
@@ -27,7 +27,7 @@ export function collectAgentWorkspaceSet(
   botId: string,
   ownInstallationId?: string
 ): AgentWorkspaceSet | null {
-  const bot = store?.getBots?.().find((entry) => entry.id === botId)
+  const bot = store?.getBots().find((entry) => entry.id === botId)
   if (!bot) {
     return null
   }
@@ -74,7 +74,7 @@ export function collectAgentWorkerWorkspaces(
 ): Map<string, AgentWorkerWorkspace[]> {
   const named = new Set(botIds)
   const botByHome = new Map(
-    (store?.getBots?.() ?? []).flatMap((bot) =>
+    (store?.getBots() ?? []).flatMap((bot) =>
       named.has(bot.id) ? [[folderWorkspaceKey(bot.folderWorkspaceId), bot.id] as const] : []
     )
   )

@@ -1,3 +1,4 @@
+import { extractString } from '../../../../text/trimmed-string'
 import { isPlainRecord } from '../../../../validation/plain-record'
 
 type ClaudeToolUseContent = Record<string, unknown> &
@@ -18,6 +19,10 @@ export function isClaudeToolUseContent(value: unknown): value is ClaudeToolUseCo
 
 export function isClaudeToolResultContent(value: unknown): value is ClaudeToolResultContent {
   return isPlainRecord(value) && (value.type === 'tool_result' || hasText(value.tool_use_id))
+}
+
+export function claudeToolReferenceName(part: Record<string, unknown> | null): string | null {
+  return part?.type === 'tool_reference' ? extractString(part.tool_name) : null
 }
 
 export function claudeToolResultFailed(value: Record<string, unknown>): boolean {

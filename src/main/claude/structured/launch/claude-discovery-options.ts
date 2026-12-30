@@ -5,7 +5,8 @@ import { claudeStructuredLaunchArgs } from './claude-structured-launch-args'
 
 export const CLAUDE_DEFAULT_SETTING_SOURCES = ['user', 'project', 'local'] as const
 
-/** Shaped as the SDK takes them; a launch's own `extraArgs` go on top of the configured ones. */
+/** Shaped as the SDK takes them; a launch's own `extraArgs` go on top of the configured ones,
+ *  except its thinking-display default, which the configured ones override. */
 export type ClaudeDiscoveryOptions = {
   additionalDirectories: string[]
   /** Only the visuals plugin; absent when it doesn't load, as the SDK's default. */
@@ -17,12 +18,14 @@ export type ClaudeDiscoveryOptions = {
 export function claudeDiscoveryOptions(input: {
   /** The user's saved Arguments for Claude. */
   configuredArgs: readonly string[]
+  /** The home Claude runs with. */
+  homePath: string | undefined
   /** Visuals, when on: the bundled plugin (null when the CLI takes no plugin folders), and the
    *  chat's own scratch folder, for its launch only, which holds the chat's output, not skills. */
   visuals?: { pluginDir: string | null; scratchDirectory?: string } | null
   linkedRoot?: NativeChatSkillRoot | null
 }): ClaudeDiscoveryOptions {
-  const configured = claudeStructuredLaunchArgs(input.configuredArgs)
+  const configured = claudeStructuredLaunchArgs(input.configuredArgs, input.homePath)
   return {
     additionalDirectories: [
       ...configured.additionalDirectories,

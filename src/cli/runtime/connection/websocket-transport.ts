@@ -1,3 +1,9 @@
+import {
+  AUTOMATION_CHAT_APP_MESSAGES_RUNTIME_CAPABILITY,
+  AUTOMATION_TELEGRAM_MESSAGES_RUNTIME_CAPABILITY,
+  AUTOMATION_TEAMS_MESSAGES_RUNTIME_CAPABILITY
+} from '#shared/automations/automation-runtime-capabilities'
+import { GOOGLE_TRIGGERS_RUNTIME_CAPABILITY } from '#shared/google/google-connect-types'
 import type { PairedRuntimeConnection } from '../../../shared/remote-runtime/pairing/paired-runtime-connection'
 import type {
   RuntimeRequestSelection,
@@ -53,6 +59,11 @@ export const CLI_CLIENT_CAPABILITIES = [
   ITEM_WAIT_ENDED_CAPABILITY,
   // Accepts Discord/Telegram/Lark/iMessage chat origins without crashing.
   BOTS_CHAT_TREE_CONNECTOR_ORIGINS_CAPABILITY,
+  // Without them a paired host leaves these rules out of automations.
+  GOOGLE_TRIGGERS_RUNTIME_CAPABILITY,
+  AUTOMATION_CHAT_APP_MESSAGES_RUNTIME_CAPABILITY,
+  AUTOMATION_TELEGRAM_MESSAGES_RUNTIME_CAPABILITY,
+  AUTOMATION_TEAMS_MESSAGES_RUNTIME_CAPABILITY,
   // A full-page screenshot can outgrow one reply.
   RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY
 ] as const

@@ -9,11 +9,8 @@ import {
   reconcileAgentSessionOwnerListings
 } from '../pane/agent-session-owners'
 import { resolveStablePaneOwner } from '../pane/stable-owner'
-import {
-  assertPaneStillExists,
-  excludeAbsentOwnerReplay,
-  PaneOwnerContentionError
-} from '../pane/pane-spawn-operation'
+import { PaneOwnerContentionError } from '../../../providers/pty/pane-owner-contention-error'
+import { assertPaneStillExists, excludeAbsentOwnerReplay } from '../pane/pane-spawn-operation'
 import { isRegisteredAgentSessionOwnerLive } from '../provider/liveness'
 import type { AgentSessionClaimedSpawnResult } from '../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import {
@@ -24,6 +21,7 @@ import {
 } from '../../../pty/host-env/saved-resume-admission'
 import { cancelRegistration, failPtySpawnExecute } from './spawn-execute-failure'
 import { providerSnapshotLead } from '../../../runtime/terminal/output/provider-sequence-reconciliation'
+import { matchEarlyAttachOutput } from './early-attach-output'
 import type { PtySpawnOperationState, PtySpawnExecutionFacts } from './spawn-operation-state'
 import { excludeReplacedPaneOwner } from '../pane/replaced-pane-owner'
 import { attachViewWithoutOwner } from '../pane/attach-only-view'
@@ -72,7 +70,8 @@ export async function executePtySpawn(
     }
     const expectedPtyId = ctx.effectiveSessionAppId ?? facts.sessionId
     if (expectedPtyId) {
-      ctx.pendingRegistrationClaim = ctx.deps.runtime?.beginPtyRegistration?.(expectedPtyId)
+      ctx.pendingRegistrationClaim =
+        ctx.deps.runtime?.parts.registry.beginPtyRegistration(expectedPtyId)
       ctx.pendingRegistrationPtyId = expectedPtyId
     }
     if (ctx.isDaemonHostSpawn && expectedPtyId) {
@@ -87,7 +86,7 @@ export async function executePtySpawn(
         ) ?? false
     }
     const sequenceBeforeProviderSpawn = expectedPtyId
-      ? (ctx.deps.runtime?.getPtyOutputSequence?.(expectedPtyId) ?? 0)
+      ? (ctx.deps.runtime?.parts.output.getPtyOutputSequence(expectedPtyId) ?? 0)
       : 0
     ctx.spawnTiming?.mark('options')
     const validateDispatch = (): void => {
@@ -129,7 +128,7 @@ export async function executePtySpawn(
       const recoveredOwner = agentSessionOwners.find(args.agentSessionEnsure.claim)
       if (recoveredOwner && ctx.pendingRegistrationPtyId !== recoveredOwner.ptyId) {
         cancelRegistration(ctx)
-        ctx.pendingRegistrationClaim = ctx.deps.runtime?.beginPtyRegistration?.(
+        ctx.pendingRegistrationClaim = ctx.deps.runtime?.parts.registry.beginPtyRegistration(
           recoveredOwner.ptyId,
           ptyIncarnationById.get(recoveredOwner.ptyId)
         )
@@ -153,7 +152,7 @@ export async function executePtySpawn(
             // Lower-owner success proves physical commit even when registration observes an early exit.
             facts.reportPtySpawnCommitted?.()
             assertSpawnReplyWasLive(providerResult)
-            assertSpawnRegistrationAllowed(ctx.deps.runtime, providerResult)
+            assertSpawnRegistrationAllowed(ctx.deps.runtime?.parts.registry, providerResult)
             if (providerResult.incarnationId) {
               // In-process providers cannot list controller claims; record exact incarnation before ownership promotion.
               ptyIncarnationById.set(providerResult.id, providerResult.incarnationId)
@@ -221,7 +220,10 @@ export async function executePtySpawn(
     if (ctx.result.isReattach || ctx.result.agentSessionEnsure?.disposition === 'adopted') {
       ctx.result.isReattach = true
       ctx.resumeAdmission = null
-      Object.assign(ctx.result, ctx.deps.runtime?.getTerminalLaunchResult?.(ctx.result.id))
+      Object.assign(
+        ctx.result,
+        ctx.deps.runtime?.parts.launches.getTerminalLaunchResult(ctx.result.id)
+      )
     }
     // Hosts that record their own shells say so; a daemon kept from an older build doesn't.
     if (!ctx.result.isReattach && !ctx.result.releaseUsersRecorded) {
@@ -234,13 +236,13 @@ export async function executePtySpawn(
     ctx.rejectedRegistrationCandidate ??= ctx.result
     if (ctx.pendingRegistrationPtyId !== ctx.result.id) {
       if (ctx.pendingRegistrationPtyId) {
-        ctx.deps.runtime?.cancelPendingPtyRegistration?.(
+        ctx.deps.runtime?.parts.registry.cancelPendingPtyRegistration(
           ctx.pendingRegistrationPtyId,
           undefined,
           ctx.pendingRegistrationClaim
         )
       }
-      ctx.pendingRegistrationClaim = ctx.deps.runtime?.beginPtyRegistration?.(
+      ctx.pendingRegistrationClaim = ctx.deps.runtime?.parts.registry.beginPtyRegistration(
         ctx.result.id,
         ctx.result.incarnationId
       )
@@ -258,18 +260,18 @@ export async function executePtySpawn(
     ) {
       throw new PaneOwnerContentionError()
     }
-    assertSpawnRegistrationAllowed(ctx.deps.runtime, ctx.result)
+    assertSpawnRegistrationAllowed(ctx.deps.runtime?.parts.registry, ctx.result)
     if (ctx.result.providerSequence) {
       const runtimeSequenceBeforeReconcile =
-        ctx.deps.runtime?.getPtyOutputSequence?.(ctx.result.id) ?? 0
-      const continuedSnapshotSeq = ctx.deps.runtime?.resolveProviderSnapshotSequence?.(
+        ctx.deps.runtime?.parts.output.getPtyOutputSequence(ctx.result.id) ?? 0
+      const continuedSnapshotSeq = ctx.deps.runtime?.parts.screens.resolveProviderSnapshotSequence(
         ctx.result.id,
         ctx.result.providerSequence,
         sequenceBeforeProviderSpawn
       )
       // Keyboard flags require the snapshot boundary translated into the renderer sequence domain.
       const translatedSnapshotSeq =
-        ctx.deps.runtime?.synchronizePtyOutputSequenceFromProvider?.(
+        ctx.deps.runtime?.parts.screens.synchronizePtyOutputSequenceFromProvider(
           ctx.result.id,
           ctx.result.providerSequence,
           sequenceBeforeProviderSpawn
@@ -281,6 +283,11 @@ export async function executePtySpawn(
         translatedSnapshotSeq !== null
           ? translatedSnapshotSeq + providerSnapshotLead(ctx.result.providerSequence)
           : undefined)
+      ctx.earlyOutput = matchEarlyAttachOutput(ctx.result, {
+        beforeSpawn: sequenceBeforeProviderSpawn,
+        beforeMatch: runtimeSequenceBeforeReconcile,
+        matched: translatedSnapshotSeq ?? undefined
+      })
     }
     ensureWslHookRelayForReattach(ctx.result)
     const spawnedWslDistro =

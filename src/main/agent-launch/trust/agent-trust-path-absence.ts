@@ -1,7 +1,7 @@
 import { lstatSync, statSync } from 'node:fs'
 import { join, parse, resolve, sep, win32 } from 'node:path'
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
-import { stripWin32LongPathPrefix } from '../../../shared/file-access/windows-path-access'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import { stripWin32LongPathPrefix } from '#shared/file-access/windows-path-access'
 
 /** Worker only. An unavailable share or mapped drive can also report ENOENT. */
 export function isAbsentTrustPath(path: string): boolean {

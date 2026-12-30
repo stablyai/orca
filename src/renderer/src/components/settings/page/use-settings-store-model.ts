@@ -8,6 +8,7 @@ import { useCallback, useMemo, useState } from 'react'
 import type { SettingsRepoHooksMap } from '../navigation/use-settings-repo-hooks-inspection'
 import type { ProjectHostSetup } from '../../../../../shared/project/project-types'
 import { DEFAULT_APP_FONT_FAMILY } from '../../../../../shared/app-lifecycle/appearance/app-font-family'
+import { DESKTOP_TERMINAL_SCROLLBACK_ROW_PRESETS } from '#shared/terminal/replay/terminal-scrollback-policy'
 import { useAppStore } from '../../../store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useProjectHostSetupProjection } from '@/store/projects/use-project-host-setup-projection'
@@ -145,7 +146,13 @@ export function useSettingsStoreModel() {
   const skillFreshnessApplies = activeSkillRuntime.bundledSkillTarget !== null
   const { plan: skillPlan } = useSkillFreshness(activeSkillRuntime.bundledSkillTarget)
   const [voiceModelStatesLoading, setVoiceModelStatesLoading] = useState(showDesktopOnlySettings)
-  const [scrollbackMode, setScrollbackMode] = useState<'preset' | 'custom'>('preset')
+  const [scrollbackMode, setScrollbackMode] = useState<'preset' | 'custom'>(() => {
+    const rows = settings?.terminalScrollbackRows
+    return rows === undefined ||
+      DESKTOP_TERMINAL_SCROLLBACK_ROW_PRESETS.some((preset) => preset === rows)
+      ? 'preset'
+      : 'custom'
+  })
   const [prevScrollbackRows, setPrevScrollbackRows] = useState(settings?.terminalScrollbackRows)
   // Keep import state above sections so remounts cannot close the modal.
   const terminalConfigImport = useTerminalConfigImport(settings)

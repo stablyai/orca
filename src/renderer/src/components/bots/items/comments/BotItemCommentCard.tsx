@@ -5,7 +5,7 @@
 // an open ask's context reads muted over the bold question and its reply rows, a Needs you tag by its name.
 // Answered, a one-question ask folds to "Answered <question>", which opens the whole comment again;
 // the owner's answer stays its own card.
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ChevronRight, CircleAlert, CornerDownRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
@@ -27,6 +27,7 @@ import { stripSentImagePromptMarkers } from '../../../../../../shared/native-cha
 import { BotItemActivityCard, BotItemActorAvatar } from '../activity/BotItemActivityCard'
 import { BotItemClampedText } from './BotItemClampedText'
 import { BotItemMarkdown } from '../BotItemMarkdown'
+import { BotItemBotNamesContext } from '../BotItemAssigneeMenu'
 import type { BotItemActivityEntry } from '../../../../../../shared/bots/items/bot-item-activity'
 import {
   botItemActorName,
@@ -150,7 +151,15 @@ export function BotItemCommentCard({
     (orcaProfileAuthStatus) => orcaProfileAuthStatus?.cloud?.userId
   )
   const showSender = showsBotItemSenderHeader(event.actor)
-  const name = showSender ? botItemActorName(event, item, t, bot, viewerAccountId) : undefined
+  const botNames = useContext(BotItemBotNamesContext)
+  // After a handover the first agent is no longer the owner, but its name is still known.
+  const otherBotName =
+    event.actor.kind === 'bot' && event.actor.botId !== item.owner.botId
+      ? botNames.get(event.actor.botId)
+      : undefined
+  const name = showSender
+    ? (otherBotName ?? botItemActorName(event, item, t, bot, viewerAccountId))
+    : undefined
   const fullTime = useNativeChatMessageTimeLabel(event.at)
   const jump =
     'rounded-sm outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring/50'
@@ -207,7 +216,7 @@ export function BotItemCommentCard({
           type="button"
           aria-expanded={false}
           title={total === 1 ? `${shape.decisions[0]!.question}: ${lineWords[0]}` : undefined}
-          className="group/fold -mx-1 flex w-[calc(100%+var(--spacing)*2)] min-w-0 items-center gap-1 rounded-sm px-1 text-left text-[13px] leading-[19px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
+          className="-mx-1 flex w-[calc(100%+var(--spacing)*2)] min-w-0 items-center gap-1 rounded-sm px-1 text-left text-[13px] leading-[19px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
           ref={summary}
           onClick={() => {
             setUnfolded(true)
@@ -230,7 +239,7 @@ export function BotItemCommentCard({
               })}
             </span>
           )}
-          <ChevronRight className="size-3.5 shrink-0 opacity-0 group-hover/fold:opacity-100 group-focus-visible/fold:opacity-100" />
+          <ChevronRight className="size-3.5 shrink-0" />
         </button>
       ) : null}
       <div ref={body} className={folded ? 'hidden' : undefined}>
@@ -240,13 +249,7 @@ export function BotItemCommentCard({
           ) : (
             <BotItemMarkdown
               text={words}
-              // On the card's edge: list markers stay inside it. Margin, not padding: long ordered
-              // lists widen their own start padding.
-              className={
-                rows
-                  ? 'text-muted-foreground [&_*]:text-muted-foreground [&_ol]:ms-9 [&_ul]:ms-9'
-                  : undefined
-              }
+              className={rows ? 'text-muted-foreground [&_*]:text-muted-foreground' : undefined}
             />
           )
         ) : null}

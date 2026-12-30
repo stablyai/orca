@@ -1,3 +1,8 @@
+import {
+  BotCodeWorkSchema,
+  BotQuestionsSchema,
+  BotWorkChoicesSchema
+} from '../settings/bot-work-choices'
 import * as z from 'zod'
 import { BotImportedFromSchema } from '../create/bot-import'
 import { BotSharedFromSchema } from '../sharing/bot-shared-from'
@@ -18,14 +23,23 @@ import {
 } from '../sharing/bot-team-shares'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { DISCORD_SNOWFLAKE_PATTERN } from '../../connector-bot-discord-contract'
-import { BOT_AGENTS } from './bot-agents'
+import { BOT_AGENTS, BotAgentSchema, type BuiltInBotAgent } from './bot-agents'
 import { TELEGRAM_NUMERIC_ID_PATTERN } from '../../connector-bot-telegram-contract'
 import { LarkRegionSchema } from '../../connector-bot-lark-contract'
+import { BOT_TEAMS_STATES, TeamsCompanyDomain, TeamsId } from '../../connector-bot-teams-contract'
+import { salvagingArray } from '../../validation/zod-salvage'
 
-export { BOT_AGENTS, BOT_HELD_BACK_AGENTS } from './bot-agents'
+export {
+  BOT_AGENTS,
+  BOT_HELD_BACK_AGENTS,
+  BotAgentSchema,
+  isValidBotAgent,
+  type BotAgent,
+  type BuiltInBotAgent
+} from './bot-agents'
 
 /** A new bot's automatic agent, by priority: Antigravity is listed right after Codex for display only. */
-export const BOT_NEW_AGENT_PRIORITY: readonly BotAgent[] = BOT_AGENTS.flatMap((agent) =>
+export const BOT_NEW_AGENT_PRIORITY: readonly BuiltInBotAgent[] = BOT_AGENTS.flatMap((agent) =>
   agent === 'antigravity' ? [] : agent === 'pi' ? [agent, 'antigravity' as const] : [agent]
 )
 
@@ -127,6 +141,19 @@ export const BotLarkAppSchema = lazyZodSchema(() =>
   })
 )
 
+/** A Microsoft company the bot's own Teams app is in or being set up in, as the cloud last said. */
+const BotTeamsCompanySchema = lazyZodSchema(() =>
+  z.object({
+    companyId: TeamsId,
+    state: z.enum(BOT_TEAMS_STATES).catch('unknown'),
+    /** When it got to this state, on the cloud's clock. */
+    since: z.number().int().nonnegative().catch(0),
+    /** What the company is called here. The cloud says it once, when somebody of the company signs in, and
+     *  keeps it nowhere. */
+    domain: TeamsCompanyDomain.optional().catch(undefined)
+  })
+)
+
 /** The account a link was made under; absent on links made before owners were recorded. */
 const createBotLinkOwner = () => ({ ownerUserId: z.string().min(1).optional() })
 
@@ -142,6 +169,7 @@ const BotDiscordLinkSchema = lazyZodSchema(() =>
 )
 const BotTelegramLinkSchema = lazyZodSchema(() => BotTelegramBotSchema.extend(createBotLinkOwner()))
 const BotLarkLinkSchema = lazyZodSchema(() => BotLarkAppSchema.extend(createBotLinkOwner()))
+const BotTeamsLinkSchema = lazyZodSchema(() => BotTeamsCompanySchema.extend(createBotLinkOwner()))
 
 /** Its choices in order, as Settings offers them. */
 export const BOT_ITEMS_STALE_CHOICES = [3, 5, 7, 14, 'never'] as const
@@ -160,7 +188,7 @@ export const BotSchema = lazyZodSchema(() =>
     folder: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
     /** The bot's home folder workspace, in the hidden Bots project group. */
     folderWorkspaceId: z.string().min(1),
-    agent: z.enum(BOT_AGENTS),
+    agent: BotAgentSchema,
     avatar: z.string().nullable(),
     /** The mascot's tile color; absent or null, its own sky blue. Older hosts drop it. */
     avatarColor: BotAvatarColorSchema.nullable().optional().catch(undefined),
@@ -188,6 +216,7 @@ export const BotSchema = lazyZodSchema(() =>
     /** The owner's model and options for `agent`; absent on older bots and dropped by older hosts. */
     // A malformed value reads as unset rather than losing the whole bot.
     launch: BotLaunchSchema.optional().catch(undefined),
+    launchRevision: z.number().int().nonnegative().optional().catch(undefined),
     notifications: BotNotificationsSchema,
     members: z.array(BotMemberSchema).max(BOT_MAX_MEMBERS),
     shares: BotSharesSchema.optional().catch(undefined), // Orca accounts and invites; members: Slack/GitHub/Linear-only
@@ -205,6 +234,11 @@ export const BotSchema = lazyZodSchema(() =>
     discordServers: z
       .array(BotDiscordLinkSchema)
       .max(BOT_MAX_DISCORD_SERVERS)
+      .optional()
+      .catch(undefined),
+    /** Microsoft companies; absent on older records. Only the host writes them. An unreadable one is dropped alone. */
+    teamsCompanies: salvagingArray(BotTeamsLinkSchema)
+      .transform((companies) => companies.slice(0, BOT_MAX_CONNECTOR_WORKSPACES))
       .optional()
       .catch(undefined),
     /** Connected local Telegram bots; absent on older records, dropped cleanly if malformed. */
@@ -244,7 +278,7 @@ export const BotSchema = lazyZodSchema(() =>
     /** When chatSessionId became its Chat; its row line leaves out what finished before. Older hosts drop it. */
     chatStartedAt: z.number().optional().catch(undefined),
     /** The agent its Chat belongs to; an in-chat harness switch never changes it. Older hosts drop it. */
-    chatAgent: z.enum(BOT_AGENTS).optional().catch(undefined),
+    chatAgent: BotAgentSchema.optional().catch(undefined),
     /** Look around, once changed; absent is on with the defaults. Older hosts drop it. */
     // A malformed value reads as unset rather than losing the whole bot.
     lookAround: BotLookAroundSchema.optional().catch(undefined),
@@ -254,6 +288,12 @@ export const BotSchema = lazyZodSchema(() =>
     /** Days an untouched item waits before it moves to Stale, or never;
      *  absent is 5. Older hosts drop it. */
     itemsStale: BotItemsStaleSchema.optional().catch(undefined),
+    /** Its own answers to how it works; absent follows the host's default (`botWorkChoices`).
+     *  Older hosts drop them. */
+    codeWork: BotCodeWorkSchema.optional().catch(undefined),
+    questions: BotQuestionsSchema.optional().catch(undefined),
+    /** Only in a host's answers, never saved: its default for both. An older host sends none. */
+    workChoiceDefaults: BotWorkChoicesSchema.optional().catch(undefined),
     /** The newest item event its owner has seen in its Items tab; absent is none. Older hosts drop it. */
     itemsSeen: z.number().int().nonnegative().optional().catch(undefined),
     /** Activity's clear of the bot's items through this event: a Needs you item with no newer event, the owner's
@@ -265,9 +305,6 @@ export const BotSchema = lazyZodSchema(() =>
     itemActivityMarks: botItemActivityMarksSchema().optional().catch(undefined),
     /** Set at create: the Chat runs first-run setup until SOUL.md is written. Older bots never have it. */
     firstRun: z.literal(true).optional(),
-    /** The one-time "you can ask me to do code work myself" line, `due` or `shown`; absent until the
-     *  bot's next worker start decides it. Older hosts drop it. */
-    codeWorkTip: z.enum(['due', 'shown']).optional().catch(undefined),
     remoteOfferKickoff: z.literal(true).optional().catch(undefined),
     /** New bots its owner created from this bot's bot-create cards, by card, so each card stays Created
      *  however the new bot is renamed, and can't create a second one. */
@@ -304,7 +341,6 @@ export const BotSchema = lazyZodSchema(() =>
   })
 )
 
-export type BotAgent = (typeof BOT_AGENTS)[number]
 export type BotMember = z.infer<typeof BotMemberSchema>
 export type BotNotifications = z.infer<typeof BotNotificationsSchema>
 export type BotSlackApp = z.infer<typeof BotSlackAppSchema>
@@ -315,5 +351,6 @@ export type Bot = z.infer<typeof BotSchema>
 export type BotSlackLink = z.infer<typeof BotSlackLinkSchema>
 export type BotLinearLink = z.infer<typeof BotLinearLinkSchema>
 export type BotDiscordLink = z.infer<typeof BotDiscordLinkSchema>
+export type BotTeamsLink = z.infer<typeof BotTeamsLinkSchema>
 export type BotTelegramLink = z.infer<typeof BotTelegramLinkSchema>
 export type BotLarkLink = z.infer<typeof BotLarkLinkSchema>

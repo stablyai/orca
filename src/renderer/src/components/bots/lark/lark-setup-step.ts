@@ -1,6 +1,7 @@
 // Pure setup state machine and display helpers for the Feishu/Lark connector dialog.
 import {
   LARK_CONNECT_ERRORS,
+  LARK_FIND_COLLEAGUES_SCOPES,
   LARK_SETUP_TENANT_SCOPES,
   larkEndpoints,
   type ConnectorLarkAppStatus,
@@ -110,11 +111,9 @@ export function isLarkAppAlreadyLinkedError(error: LarkSetupError | null): boole
   )
 }
 
-// Lark international one-click creation is broken upstream (larksuite/cli#2873, #2949).
-export const LARK_INTERNATIONAL_QR_ENABLED = false
-
-export const larkRegionSupportsQr = (region: LarkRegion): boolean =>
-  region === 'feishu' || LARK_INTERNATIONAL_QR_ENABLED
+/** An older host makes a code for Lark that Lark's page calls expired. */
+export const larkRegionSupportsQr = (region: LarkRegion, hostScansLark: boolean): boolean =>
+  region === 'feishu' || hostScansLark
 
 export const INITIAL_LARK_SETUP_STEP: LarkSetupStep = {
   kind: 'region',
@@ -191,6 +190,10 @@ export const larkAppSettingsUrl = (region: LarkRegion, appId: string): string =>
 
 export const larkAppPermissionsUrl = (region: LarkRegion, appId: string): string =>
   `${larkEndpoints(region).openApiBaseUrl}/app/${encodeURIComponent(appId)}/auth`
+
+/** The same page with what searching for colleagues needs already filled in. */
+export const larkFindColleaguesUrl = (region: LarkRegion, appId: string): string =>
+  `${larkAppPermissionsUrl(region, appId)}?q=${LARK_FIND_COLLEAGUES_SCOPES.join(',')}&op_from=openapi&token_type=tenant`
 
 export const larkAdminApprovalUrl = (region: LarkRegion, appId: string): string =>
   `${region === 'feishu' ? 'https://feishu.cn' : 'https://www.larksuite.com'}/admin/app/${encodeURIComponent(appId)}`

@@ -8,6 +8,7 @@ import { ILinkProvider } from './services/Services';
 import { CellData } from '../common/buffer/CellData';
 import { IBufferLine } from '../common/buffer/Types';
 import { IBufferService, IOptionsService, IOscLinkService } from '../common/services/Services';
+import { IOscLinkData } from '../common/Types';
 
 export class OscLinkProvider implements ILinkProvider {
   private readonly _workCell = new CellData();
@@ -28,38 +29,23 @@ export class OscLinkProvider implements ILinkProvider {
 
     const result: ILink[] = [];
     const linkHandler = this._optionsService.rawOptions.linkHandler;
-    const cell = this._workCell;
     const lineLength = line.getTrimmedLength();
-    let currentLinkId = -1;
-    let currentStart = -1;
-    let finishLink = false;
-    for (let x = 0; x < lineLength; x++) {
-      // Minor optimization, only check for content if there isn't a link in case the link ends with
-      // a null cell
-      if (currentStart === -1 && !line.hasContent(x)) {
+    let currentLinkId = 0;
+    let currentStart = 0;
+    // Orca: finish the last run even when a link starts in the final column.
+    for (let x = 0; x <= lineLength; x++) {
+      if (!currentLinkId && (x === lineLength || !line.hasContent(x))) {
         continue;
       }
-
-      line.loadCell(x, cell);
-      if (cell.hasExtendedAttrs() && cell.extended.urlId) {
-        if (currentStart === -1) {
-          currentStart = x;
-          currentLinkId = cell.extended.urlId;
-          continue;
-        } else {
-          finishLink = cell.extended.urlId !== currentLinkId;
-        }
-      } else {
-        if (currentStart !== -1) {
-          finishLink = true;
-        }
+      const id = x < lineLength ? line.getExtended(x).urlId : 0;
+      if (id === currentLinkId) {
+        continue;
       }
-
-      if (finishLink || (currentStart !== -1 && x === lineLength - 1)) {
-        const text = this._oscLinkService.getLinkData(currentLinkId)?.uri;
-        if (text) {
-          const endX = x + (!finishLink && x === lineLength - 1 ? 1 : 0);
-          const range = this._getRangeWithLineWrap(y, currentStart, endX, currentLinkId);
+      if (currentLinkId) {
+        const linkData = this._oscLinkService.getLinkData(currentLinkId) ?? line.getExtended(currentStart).urlData;
+        if (linkData?.uri) {
+          const text = linkData.uri;
+          const range = this._getRangeWithLineWrap(y, currentStart, x, currentLinkId);
           let ignoreLink = false;
           if (!linkHandler?.allowNonHttpProtocols) {
             try {
@@ -81,21 +67,13 @@ export class OscLinkProvider implements ILinkProvider {
               activate: (e, text) => (linkHandler ? linkHandler.activate(e, text, range) : defaultActivate(e, text)),
               hover: (e, text) => linkHandler?.hover?.(e, text, range),
               leave: (e, text) => linkHandler?.leave?.(e, text, range),
-              getSiblingRanges: () => this._getSiblingRanges(range, text)
+              getSiblingRanges: () => this._getSiblingRanges(range, linkData)
             });
           }
         }
-        finishLink = false;
-
-        // Clear link or start a new link if one starts immediately
-        if (cell.hasExtendedAttrs() && cell.extended.urlId) {
-          currentStart = x;
-          currentLinkId = cell.extended.urlId;
-        } else {
-          currentStart = -1;
-          currentLinkId = -1;
-        }
       }
+      currentStart = x;
+      currentLinkId = id;
     }
 
     callback(result);
@@ -171,15 +149,15 @@ export class OscLinkProvider implements ILinkProvider {
     };
   }
 
-  // Orca: rows an application wrapped itself, matched by URI because without an `id` each OSC 8
-  // sequence gets its own link id. Only visible rows are read.
-  private _getSiblingRanges(range: IBufferRange, uri: string): IBufferRange[] {
+  // Orca: rows an application wrapped itself, matched by URI and `id` because without an `id`
+  // each OSC 8 sequence gets its own link id. Only visible rows are read.
+  private _getSiblingRanges(range: IBufferRange, linkData: IOscLinkData): IBufferRange[] {
     const firstY = this._bufferService.buffer.ydisp + 1;
     const lastY = this._bufferService.buffer.ydisp + this._bufferService.rows;
     const result: IBufferRange[] = [];
     for (const [startY, step] of [[range.start.y - 1, -1], [range.end.y + 1, 1]]) {
       for (let y = startY; y >= firstY && y <= lastY; y += step) {
-        const rowRange = this._getRowRange(y, uri);
+        const rowRange = this._getRowRange(y, linkData);
         if (!rowRange) {
           break;
         }
@@ -189,27 +167,28 @@ export class OscLinkProvider implements ILinkProvider {
     return result;
   }
 
-  private _getRowRange(y: number, uri: string): IBufferRange | undefined {
+  private _getRowRange(y: number, linkData: IOscLinkData): IBufferRange | undefined {
     const line = this._bufferService.buffer.lines.get(y - 1);
     const lineLength = line?.getTrimmedLength() ?? 0;
     let start = 0;
-    while (start < lineLength && !this._hasUri(line!, start, uri)) {
+    while (start < lineLength && !this._isSameLink(line!, start, linkData)) {
       start++;
     }
     if (start === lineLength) {
       return undefined;
     }
     let end = start + 1;
-    while (end < lineLength && this._hasUri(line!, end, uri)) {
+    while (end < lineLength && this._isSameLink(line!, end, linkData)) {
       end++;
     }
     return { start: { x: start + 1, y }, end: { x: end, y } };
   }
 
-  private _hasUri(line: IBufferLine, x: number, uri: string): boolean {
+  private _isSameLink(line: IBufferLine, x: number, linkData: IOscLinkData): boolean {
     const cell = this._workCell;
     line.loadCell(x, cell);
-    return !!cell.hasExtendedAttrs() && this._oscLinkService.getLinkData(cell.extended.urlId)?.uri === uri;
+    const cellData = cell.hasExtendedAttrs() ? (this._oscLinkService.getLinkData(cell.extended.urlId) ?? cell.extended.urlData) : undefined;
+    return cellData?.uri === linkData.uri && cellData.id === linkData.id;
   }
 
   private _hasUrlId(line: IBufferLine, x: number, linkId: number): boolean {

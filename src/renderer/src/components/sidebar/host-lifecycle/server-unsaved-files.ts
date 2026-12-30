@@ -1,4 +1,4 @@
-import { flushRemovalPendingEdits } from '@/components/editor/save/flush/removal-unsaved-editor-files'
+import { flushRemovalPendingEdits } from '@/lib/editor/unsaved-files/removal-unsaved-editor-files'
 import { heldDraftEntries } from '@/runtime/workspace-layout/server/held-draft-entries'
 import { useAppStore } from '@/store'
 import { isRelayedThroughAny } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'

@@ -12,6 +12,7 @@ import {
   type BotPackageV1,
   type BotShareCandidateSummary
 } from '../../../shared/bots/sharing/bot-package'
+import { BOT_SHARE_ERRORS } from '#shared/bots/sharing/bot-share-errors'
 import { botPackageName } from '../../../shared/bots/sharing/bot-share-status'
 import {
   pickedSkillNames,
@@ -62,6 +63,7 @@ export function botPackageFor(
     selection.eventSuggestions,
     (entry) => entry.automationId
   )
+  const tools = picked(shareable.tools, selection.tools, (entry) => entry.name)
   return BotPackageV1Schema.parse({
     schemaVersion: BOT_PACKAGE_SCHEMA_VERSION,
     name: bot.name,
@@ -73,8 +75,10 @@ export function botPackageFor(
       pickedSkillNames(selection.skills, shareable.skills, selection.outsideSkills),
       (entry) => entry.name
     ).map(({ name }) => ({ name })),
-    tools: picked(shareable.tools, selection.tools, (entry) => entry.name),
-    connectors: deriveConnectors(bot, { schedules, eventSuggestions }).map((kind) => ({ kind })),
+    tools,
+    connectors: deriveConnectors(bot, { schedules, eventSuggestions, tools }).map((kind) => ({
+      kind
+    })),
     schedules: schedules.map(strip),
     eventSuggestions: eventSuggestions.map(strip),
     memory: picked(shareable.memory, selection.memory ?? [], (entry) => entry.topic).map(
@@ -299,6 +303,9 @@ export class BotShareCandidates {
       }
     } catch (error) {
       await rm(directory, { recursive: true, force: true })
+      if (error instanceof Error && /^bot-package-(part-size|size-limit)$/.test(error.message)) {
+        throw new Error(BOT_SHARE_ERRORS.tooLarge, { cause: error })
+      }
       throw error
     }
   }

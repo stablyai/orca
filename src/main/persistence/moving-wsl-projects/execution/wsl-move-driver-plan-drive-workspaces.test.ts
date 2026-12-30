@@ -2,14 +2,18 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, onTestFinished, vi } from 'vitest'
-import type { Repo } from '../../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
+import { RemoteRuntimeClientError } from '#shared/remote-runtime/remote-runtime-client-error'
 import { seedWslMoveCutover } from '../../__fixtures__/wsl-mover/wsl-move-journal-seeding'
 import {
   movedUnderOldGuid,
   NEW_GUID
 } from '../orchestration/wsl-move-orchestrator-new-host.test-support'
+import { withWslMoveLeftOnSource } from './wsl-move-driver-left-on-source'
 import type { WslMoveDriverDeps } from './wsl-move-driver-ports'
+import { listWslMoveCutovers } from '../cutover-recovery/wsl-move-cutover-journal'
 import { prepareWslMove } from './wsl-move-driver-plan'
+import { previewWslMove } from './wsl-move-driver-preview'
 
 vi.mock('../../../wsl/host-lifecycle/wsl-host-gate', () => ({
   wslHostsAcceptNewWork: () => true
@@ -17,8 +21,10 @@ vi.mock('../../../wsl/host-lifecycle/wsl-host-gate', () => ({
 vi.mock('../quiescence/wsl-move-preflight', () => ({
   wslMoveHostReadiness: () => 'ready'
 }))
-vi.mock('../manifest-scope/wsl-move-manifest-budget', () => ({
-  assertWslMoveManifestFits: () => {}
+vi.mock('../manifest-scope/wsl-move-manifest-budget', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  assertWslMoveManifestFits: () => {},
+  wslMovePauseGrowthBytes: () => 0
 }))
 
 const repo = (id: string): Repo => ({
@@ -85,6 +91,73 @@ it('leaves a project here whose folder a copied distro lacks, and moves the othe
   })
 })
 
+// Dropped here, its bridge project would go offline although no move takes it.
+it.each([
+  [['held'], { outcome: 'refused', code: 'wsl_move_nothing_new' }],
+  [['held', 'new'], { outcome: 'moved' }]
+])('says that the host already holds a project of %j', async (ids, expected) => {
+  const userDataPath = mkdtempSync(join(tmpdir(), 'wsl-move-plan-held-'))
+  onTestFinished(() => rmSync(userDataPath, { recursive: true, force: true }))
+  const deps = {
+    userDataPath,
+    checkDistro: async () => 'present',
+    connectHost: async () => ({
+      environmentId: 'wsl:Ubuntu',
+      name: 'Ubuntu',
+      capabilities: [],
+      readHolding: async () => ({
+        repoIds: ['held'],
+        folderWorkspaceIds: [],
+        highestGeneration: 1,
+        repos: [{ id: 'held', path: '/home/dev/held' }]
+      })
+    }),
+    readCatalog: () => ({
+      repos: ids.map(repo),
+      folderWorkspaces: [],
+      projectGroups: [],
+      savedTabs: {}
+    }),
+    exportManifest: () => ({
+      manifest: {},
+      blockers: [],
+      inFlightAutomationRunIds: [],
+      workspaceIds: [],
+      workspaceKeys: [],
+      worktrees: [],
+      automationsToReenable: [],
+      mappedDriveLetters: []
+    }),
+    refreshTerminals: async () => true,
+    gateInputs: async () => ({
+      panes: [],
+      chats: [],
+      runningAutomationRunIds: [],
+      activeDispatchIds: []
+    })
+  }
+  const prepared = await prepareWslMove(
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the plan reads only these.
+    deps as unknown as WslMoveDriverDeps,
+    { distro: 'Ubuntu' },
+    'move-1',
+    new Date(0)
+  )
+  const result =
+    'outcome' in prepared
+      ? prepared
+      : withWslMoveLeftOnSource(
+          {
+            outcome: 'moved',
+            migrationId: 'move-1',
+            phase: 'destination-committed',
+            reloadRequired: true
+          },
+          prepared
+        )
+  expect(result).toMatchObject({ ...expected, heldByHost: [{ kind: 'repo', id: 'held' }] })
+})
+
 it('still moves the Windows-drive workspaces of the other projects when it leaves one out', async () => {
   vi.spyOn(console, 'warn').mockImplementation(() => {})
   const userDataPath = mkdtempSync(join(tmpdir(), 'wsl-move-plan-drives-'))
@@ -149,4 +222,71 @@ it('still moves the Windows-drive workspaces of the other projects when it leave
   expect(prepared).toMatchObject({
     plan: { repoIds: ['app'], driveFolders: [{ folder: 'C:\\trees\\app' }] }
   })
+})
+
+it("retries Orca's own preview once when the host drops it after an earlier move was reset", async () => {
+  vi.spyOn(console, 'warn').mockImplementation(() => {})
+  const userDataPath = mkdtempSync(join(tmpdir(), 'wsl-move-plan-retry-'))
+  onTestFinished(() => {
+    vi.restoreAllMocks()
+    rmSync(userDataPath, { recursive: true, force: true })
+  })
+  const earlier = movedUnderOldGuid('m0', ['new'])
+  seedWslMoveCutover(userDataPath, { ...earlier, phase: 'blobs-transferred', rewrittenStores: [] })
+  const { migrationId, manifestSha256 } = earlier
+  const catalog = {
+    readState: vi.fn(async () => ({ state: 'staged', migrationId, manifestSha256, stagedAt: '' })),
+    abort: vi.fn(async () => ({ state: 'absent', migrationId, manifestSha256, aborted: true }))
+  }
+  const readHolding = vi
+    .fn()
+    .mockRejectedValueOnce(new RemoteRuntimeClientError('remote_runtime_unavailable', 'closed'))
+    .mockResolvedValue({ repoIds: [], folderWorkspaceIds: [], highestGeneration: 0, repos: [] })
+  const deps = {
+    userDataPath,
+    newMigrationId: () => 'move-1',
+    now: () => new Date(0),
+    checkDistro: async () => 'present',
+    connectHost: async () => ({
+      environmentId: 'wsl:Ubuntu',
+      name: 'Ubuntu',
+      capabilities: [],
+      catalog,
+      readHolding
+    }),
+    readCatalog: () => ({
+      repos: [repo('new')],
+      folderWorkspaces: [],
+      projectGroups: [],
+      savedTabs: {}
+    }),
+    exportManifest: () => ({
+      manifest: { payload: {} },
+      blockers: [],
+      inFlightAutomationRunIds: [],
+      workspaceIds: [],
+      workspaceKeys: [],
+      worktrees: [],
+      automationsToReenable: [],
+      mappedDriveLetters: [],
+      chatCount: 0
+    }),
+    refreshTerminals: async () => true,
+    gateInputs: async () => ({
+      panes: [],
+      chats: [],
+      runningAutomationRunIds: [],
+      activeDispatchIds: []
+    }),
+    quiesce: { wait: async () => {} }
+  }
+  const preview = await previewWslMove(
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the preview reads only these.
+    deps as unknown as WslMoveDriverDeps,
+    { distro: 'Ubuntu' },
+    { settleInterrupted: 'finish-at-restart' }
+  )
+  expect(preview).toMatchObject({ outcome: 'ready', repoIds: ['new'] })
+  expect(catalog.abort).toHaveBeenCalledTimes(1)
+  expect(listWslMoveCutovers(userDataPath)).toEqual([])
 })

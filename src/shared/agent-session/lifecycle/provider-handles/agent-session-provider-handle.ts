@@ -14,6 +14,7 @@ import {
   isAgentSessionProviderHandle,
   isAgentSessionProviderHandleInNamespace,
   isAgentSessionProviderHandleKeyFor,
+  isCompatibleProviderHandleTransportMigration,
   type PersistedAgentSessionProviderHandle
 } from './agent-session-provider-handle-encoding'
 
@@ -194,14 +195,16 @@ function appendLink(
     }
     return [link]
   }
-  if (!isAgentSessionProviderHandleInNamespace(link.handle, head.handle)) {
+  if (
+    !isAgentSessionProviderHandleInNamespace(link.handle, head.handle) &&
+    !isCompatibleProviderHandleTransportMigration(head.handle, link.handle)
+  ) {
     throw new Error('agent_session_provider_handle_provider_mismatch')
   }
   if (link.mintedAtFence < head.mintedAtFence) {
     throw new Error('agent_session_provider_handle_stale_fence')
   }
-  const sameRoot =
-    agentSessionProviderHandleRoot(link.handle) === agentSessionProviderHandleRoot(head.handle)
+  const sameRoot = sameConversationRoot(head.handle, link.handle)
   if (link.origin === 'created') {
     if (link.supersedesKey !== undefined && !supersededHead) {
       return supersedeUnsavedCreation(chain, head, link)
@@ -285,6 +288,15 @@ function withoutOldestRepeatedResume(
   return null
 }
 
+function sameConversationRoot(
+  previous: AgentSessionProviderHandle,
+  next: AgentSessionProviderHandle
+): boolean {
+  return isCompatibleProviderHandleTransportMigration(previous, next)
+    ? previous.nativeId === next.nativeId
+    : agentSessionProviderHandleRoot(previous) === agentSessionProviderHandleRoot(next)
+}
+
 /** Replace only an unsaved created head with a named new identity root; resumed/forked/adopted heads prove saved conversations. Pass replacement provenance through supersession so lost history stays recorded. */
 function supersedeUnsavedCreation(
   chain: AgentSessionProviderHandleChain,
@@ -295,7 +307,7 @@ function supersedeUnsavedCreation(
   if (
     head.origin !== 'created' ||
     link.supersedesKey !== agentSessionProviderHandleKey(head.handle) ||
-    agentSessionProviderHandleRoot(link.handle) === agentSessionProviderHandleRoot(head.handle) ||
+    sameConversationRoot(head.handle, link.handle) ||
     (link.replaces !== undefined &&
       !agentSessionProviderHandleReplacementsEqual(link.replaces, head.replaces)) ||
     link.linkId === head.linkId

@@ -7,10 +7,11 @@ import {
   type AgentPickerDraft,
   type AgentPickerEntry
 } from '../../../../../shared/agent-launch/picker/agent-launch-picker'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { LaunchSource } from '../../../../../shared/telemetry/schemas/telemetry-property-schemas'
 import type { NewTabAgentMenuRow } from '../../../../../shared/agent-launch/picker/agent-launch-picker-rows'
 import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
+import { rememberChosenModel } from '@/lib/agent-session/options/native-chat-session-option-settings-write'
+import { structuredAgentSessionTargetForHost } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { launchAgentInNewTabWithOutcome } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab'
 import { captureNativeChatComposerFocusIntent } from '@/lib/text-input/focus/native-chat-composer-focus-intent'
 import {
@@ -18,10 +19,14 @@ import {
   newAgentPromptOutcome
 } from '@/lib/agent-session/launch/prompt/new-agent-prompt-outcome'
 import { activeAgentNotesSendFailureMessage } from '@/lib/agent-session/messaging/terminal/active-agent-note-send-result'
-import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
+import { getAgentCatalog, getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { translate } from '@/i18n/i18n'
 import { readAgentMenuTerminalPending } from '@/lib/agent-session/launch/routing/agent-menu-launch-facts'
-import { botChatDefaults } from '../../terminal/keyboard-shortcuts/agent-tab-shortcut-launch'
+import {
+  startsMemberSideChat,
+  botChatDefaults,
+  botOfHome
+} from '../../terminal/keyboard-shortcuts/agent-tab-shortcut-launch'
 
 export type QuickLaunchAgentMenuItemsProps = {
   worktreeId: string
@@ -44,8 +49,13 @@ export type QuickLaunchAgentMenuItemsProps = {
   disabled?: boolean
 }
 
-export function getCatalogEntry(agent: TuiAgent): { id: TuiAgent; label: string } | null {
-  return getAgentCatalog().find((a) => a.id === agent) ?? null
+export function getCatalogEntry(agent: string): { id: string; label: string } | null {
+  const builtIn = getAgentCatalog().find((a) => a.id === agent)
+  if (builtIn) {
+    return builtIn
+  }
+  const label = getAgentLabel(agent)
+  return { id: agent, label }
 }
 
 export function useTabAgentMenuLaunch({
@@ -83,27 +93,41 @@ export function useTabAgentMenuLaunch({
         return false
       }
       const { agent } = row
+      if (prompt === undefined && !draft?.prompt && startsMemberSideChat(worktreeId, agent)) {
+        return true
+      }
       const entry = getCatalogEntry(agent)
       const label = entry?.label ?? agent
+      const chosen =
+        draft &&
+        agentPickerFreshLaunchInputs(
+          draft,
+          {
+            surface: row.kind === 'chat' ? 'chat' : 'terminal',
+            executionHostId: row.executionHostId
+          },
+          pickerEntry
+        )
+      const requestId = createNonSecureContextUuid()
+      const chatTarget =
+        row.kind === 'chat' ? structuredAgentSessionTargetForHost(row.executionHostId) : null
+      if (chosen && chatTarget && !botOfHome(worktreeId)) {
+        // Saved before the chat opens, so a model picked inside it is always the later write.
+        const options = chosen.chatSessionOptions ?? chosen.sessionOptions
+        rememberChosenModel(chatTarget, agent, options, requestId)
+      }
       const result = launchAgentInNewTabWithOutcome({
-        requestId: createNonSecureContextUuid(),
+        requestId,
         focusIntent: captureNativeChatComposerFocusIntent(),
-        ...(row.kind === 'chat' || row.kind === 'cli'
+        ...(row.kind === 'chat' || row.kind === 'cli' || (row.kind === 'terminal' && row.custom)
           ? {
               requestedSurface: row.kind === 'chat' ? ('chat' as const) : ('terminal' as const),
               selectedExecutionHostId: row.executionHostId
             }
           : {}),
         agent,
-        ...(draft
-          ? agentPickerFreshLaunchInputs(
-              draft,
-              {
-                surface: row.kind === 'chat' ? 'chat' : 'terminal',
-                executionHostId: row.executionHostId
-              },
-              pickerEntry
-            )
+        ...(chosen
+          ? chosen
           : // Like the New Agent shortcut, a bot home's chat starts on the bot's saved choices.
             { chatSessionOptions: botChatDefaults(worktreeId, agent) }),
         worktreeId,

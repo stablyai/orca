@@ -44,6 +44,8 @@ export class QuestionReconciler {
   private readonly terminalTakers = new Map<string, TerminalTaker>()
   /** Linked workers (and their helpers), to the takers whose questions they were started for. */
   private readonly linked = new Map<string, Set<string>>()
+  /** Linked workers' ptys to their parties: a disconnected pty no longer names its terminal. */
+  private readonly linkedPtys = new Map<string, string>()
   /** Mailboxes whose mail held a taker at its last decision. */
   private readonly watched = new Map<string, Set<string>>()
   private readonly queued = new Set<string>()
@@ -113,6 +115,10 @@ export class QuestionReconciler {
   /** A PTY can disconnect without another agent phase. Re-read its original taker's facts. */
   ptyChanged(ptyId: string | null): void {
     this.revisitTerminalTakers((_, terminal) => ptyId === null || terminal.ptyId === ptyId)
+    const worker = ptyId === null ? undefined : this.linkedPtys.get(ptyId)
+    for (const party of ptyId === null ? this.linkedPtys.values() : worker ? [worker] : []) {
+      this.partyChanged(party, false)
+    }
   }
 
   /** Decides this taker's questions, after any decision already running for it. */
@@ -166,11 +172,11 @@ export class QuestionReconciler {
   private noteTerminalTake(taker: string, ids: readonly string[], inTurn: boolean): void {
     this.changed(`party:${taker}`)
     const terminal = this.deps.reads.terminal(taker.slice('terminal:'.length))
-    if (!terminal?.takesInput || terminal.asking) {
+    if (!terminal?.takesInput && !terminal?.awaitsPerson) {
       return
     }
-    const { ptyId, paneKeys, working } = terminal
-    if (working) {
+    const { ptyId, paneKeys, working, awaitsPerson } = terminal
+    if (working || awaitsPerson) {
       this.terminalTakers.set(taker, { ptyId, paneKeys, awaitingTurn: new Set() })
       return
     }
@@ -197,7 +203,9 @@ export class QuestionReconciler {
         return
       case 'dispatch':
         this.changed(`dispatch:${edge.id}`)
-        return this.requestAwaiting(() => takersLinkedTo(this.db, edge.id))
+        return this.requestAwaiting(() => takersLinkedTo(this.db, edge.id, edge.leftQuestion))
+      case 'rebound':
+        return this.workerRebound(`terminal:${edge.from}`, `terminal:${edge.to}`)
       case 'settled':
         return this.requestAwaiting(() => parentQuestionTakers(this.db, edge.id))
       case 'mailbox':
@@ -238,6 +246,40 @@ export class QuestionReconciler {
     this.linked.get(party)?.forEach((taker) => this.request(taker))
   }
 
+  /** Follows a linked worker to its new terminal; that terminal's own rest decides. */
+  private workerRebound(from: string, to: string): void {
+    this.changed(`party:${from}`)
+    const takers = this.linked.get(from)
+    if (takers) {
+      this.linked.delete(from)
+      this.dropUnlinkedPtys()
+      takers.forEach((taker) => this.link(taker, [to]))
+    }
+  }
+
+  private link(taker: string, parties: readonly string[]): void {
+    for (const party of parties) {
+      if (party === taker) {
+        continue
+      }
+      this.add(this.linked, party, taker)
+      const ptyId = party.startsWith('terminal:')
+        ? this.deps.reads.terminal(party.slice('terminal:'.length))?.ptyId
+        : undefined
+      if (ptyId) {
+        this.linkedPtys.set(ptyId, party)
+      }
+    }
+  }
+
+  private dropUnlinkedPtys(): void {
+    for (const [ptyId, party] of this.linkedPtys) {
+      if (!this.linked.has(party)) {
+        this.linkedPtys.delete(ptyId)
+      }
+    }
+  }
+
   private mailboxesOf(ids: readonly string[]): string[] {
     return this.db.db
       .prepare(
@@ -257,6 +299,7 @@ export class QuestionReconciler {
         }
       }
     }
+    this.dropUnlinkedPtys()
   }
 
   private async decide(taker: string): Promise<void> {
@@ -277,6 +320,8 @@ export class QuestionReconciler {
       kind === 'bot' ? passedOnParties(this.db, messageId) : []
     )
     const parties = [taker, ...workers, ...passedOn]
+    // Before the reads: a worker whose terminal goes during them is still found by its pty.
+    this.link(taker, parties)
     // Wording first, so nothing is awaited between the facts and the write. A change during either
     // read counts, since the wording reads the taker's chat too.
     const changes = new Set<string>()
@@ -356,10 +401,8 @@ export class QuestionReconciler {
       return
     }
     this.awaiting.add(taker)
+    this.link(taker, parties)
     for (const party of parties) {
-      if (party !== taker) {
-        this.add(this.linked, party, taker)
-      }
       for (const mailbox of facts.mailboxes(party)) {
         this.add(this.watched, mailbox, taker)
       }

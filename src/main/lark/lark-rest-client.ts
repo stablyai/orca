@@ -1,5 +1,5 @@
 // Typed Feishu/Lark Open API client built on plain fetch transport.
-import type { LarkGroupMsgStatus, LarkRegion } from '../../shared/connector-bot-lark-contract'
+import type { LarkGroupMsgStatus, LarkRegion } from '#shared/connector-bot-lark-contract'
 import { larkIdempotencyUuid } from './lark-message-text'
 import {
   asLarkNumber,
@@ -24,6 +24,7 @@ export type LarkMessageResult = {
   threadId?: string
   rootId?: string
   chatId?: string
+  createTime?: string
 }
 export type LarkChatSummary = { chatId: string; name: string; avatar?: string }
 export type LarkChatMember = { openId: string; name: string }
@@ -53,7 +54,8 @@ const parseMessageResult = (data: LarkRawRecord | null): LarkMessageResult => ({
   messageId: asLarkString(data?.message_id) ?? '',
   threadId: asLarkString(data?.thread_id),
   rootId: asLarkString(data?.root_id),
-  chatId: asLarkString(data?.chat_id)
+  chatId: asLarkString(data?.chat_id),
+  createTime: asLarkString(data?.create_time)
 })
 
 function mapPageItems<T>(
@@ -97,6 +99,11 @@ export class LarkRestClient {
   authedGet(path: string, options?: { maxRateLimitRetries?: number }): Promise<LarkRawRecord> {
     return this.transport.authedJson('GET', path, undefined, options)
   }
+  authedPost = (
+    path: string,
+    body: unknown,
+    options?: { maxRateLimitRetries?: number; timeoutMs?: number }
+  ) => this.transport.authedJson('POST', path, body, options)
   authedPut = (path: string, body: unknown) => this.transport.authedJson('PUT', path, body)
 
   async getBotInfo(): Promise<LarkBotInfo> {
@@ -115,6 +122,7 @@ export class LarkRestClient {
     msgType: OutboundMsgType
     content: string | LarkRawRecord
     uuid?: string
+    assertCurrent?: () => void
   }): Promise<LarkMessageResult> {
     const path = `/open-apis/im/v1/messages?receive_id_type=${enc(input.receiveIdType)}`
     const body = {
@@ -124,7 +132,7 @@ export class LarkRestClient {
       uuid: larkIdempotencyUuid(input.uuid)
     }
     return parseMessageResult(
-      asLarkRecord((await this.transport.authedJson('POST', path, body)).data)
+      asLarkRecord((await this.transport.authedJson('POST', path, body, input)).data)
     )
   }
 
@@ -134,6 +142,7 @@ export class LarkRestClient {
     content: string | LarkRawRecord
     replyInThread?: boolean
     uuid?: string
+    assertCurrent?: () => void
   }): Promise<LarkMessageResult> {
     const path = `/open-apis/im/v1/messages/${enc(input.messageId)}/reply`
     const body = {
@@ -143,7 +152,7 @@ export class LarkRestClient {
       uuid: larkIdempotencyUuid(input.uuid)
     }
     return parseMessageResult(
-      asLarkRecord((await this.transport.authedJson('POST', path, body)).data)
+      asLarkRecord((await this.transport.authedJson('POST', path, body, input)).data)
     )
   }
 
@@ -224,23 +233,25 @@ export class LarkRestClient {
     fileName: string
     fileType: 'stream' | 'pdf' | 'doc' | 'xls' | 'ppt'
     bytes: Buffer | Blob
+    assertCurrent?: () => void
   }): Promise<{ fileKey: string }> {
     const form = new FormData()
     form.set('file_type', input.fileType)
     form.set('file_name', input.fileName)
     form.set('file', toBlob(input.bytes), input.fileName)
-    const res = await this.transport.authedMultipart('/open-apis/im/v1/files', form)
+    const res = await this.transport.authedMultipart('/open-apis/im/v1/files', form, input)
     return { fileKey: asLarkString(asLarkRecord(res.data)?.file_key) ?? '' }
   }
 
   async uploadImage(input: {
     fileName: string
     bytes: Buffer | Blob
+    assertCurrent?: () => void
   }): Promise<{ imageKey: string }> {
     const form = new FormData()
     form.set('image_type', 'message')
     form.set('image', toBlob(input.bytes), input.fileName)
-    const res = await this.transport.authedMultipart('/open-apis/im/v1/images', form)
+    const res = await this.transport.authedMultipart('/open-apis/im/v1/images', form, input)
     return { imageKey: asLarkString(asLarkRecord(res.data)?.image_key) ?? '' }
   }
 

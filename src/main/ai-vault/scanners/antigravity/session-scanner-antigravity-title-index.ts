@@ -2,7 +2,7 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 import {
   InFlightPromiseDedupe,
   stableInFlightKey
-} from '../../../../shared/concurrency/in-flight-promise-dedupe'
+} from '#shared/concurrency/in-flight-promise-dedupe'
 import { wslGatedStat } from '../../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
 import { readLocalAntigravityHistory } from './session-scanner-antigravity-history'
 import { antigravityMetadataTitles } from './session-scanner-antigravity-metadata'

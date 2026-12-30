@@ -14,7 +14,14 @@ import { BACKGROUND_PROBE_NO_INSTALL_ENV } from '../lib/background-probe-no-inst
 const UNREAD_RETRY_MS = 10 * 60_000
 // Each --version starts a full CLI runtime (often Node); a dozen at once spikes memory and CPU.
 const versionReads = new PrioritySemaphore(3)
-const versions = new Map<string, { stamp: string; version: string | null; at: number }>()
+type VersionRead = { stamp: string; file: string | null; version: string | null; at: number }
+const versions = new Map<string, VersionRead>()
+
+/** The version last read for this program, without running it; null unless `file` is still the one read. */
+export function knownCliVersion(program: string, file: string | null): string | null {
+  const known = versions.get(program)
+  return known && file && known.file === file ? known.version : null
+}
 
 export function localHint(agent: LocalAgent) {
   const bin = agent === 'codex' ? '.local' : '.opencode'
@@ -39,10 +46,12 @@ export async function installedVersion(
     cwd: homedir(),
     env: { ...(local?.env ?? cli.version.env), ...BACKGROUND_PROBE_NO_INSTALL_ENV }
   }
+  let file: string | null = null
   const programStamp = await agentModelCatalogInputStamp({
     command: cli.program,
     cwd: input.cwd,
-    env: cli.env
+    env: cli.env,
+    onExecutable: (identity) => (file = identity && JSON.stringify(identity))
   })
   // A mise shim stays the same file when the CLI it runs moves or is replaced.
   const installed = await fileIdentity(cli.realPath)
@@ -70,7 +79,7 @@ export async function installedVersion(
   if (local && ((local.version && local.version !== version) || !(await local.current()))) {
     return null
   }
-  versions.set(cli.program, { stamp, version, at: Date.now() })
+  versions.set(cli.program, { stamp, file, version, at: Date.now() })
   return version
 }
 

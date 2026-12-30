@@ -6,7 +6,15 @@ import { translate } from '@/i18n/i18n'
 import { gitHubSlugApiForTarget } from '../../../runtime/repository-github/github-slug-owner-api'
 import { runtimeTargetForProjectRowOwner } from './github-project-row-owner'
 import { projectViewCacheKeyTarget } from '../cache/cache-identity'
-import { applyRowPatch, parseSlugAndNumber, rollbackRowIfPresent } from './project-cache'
+import {
+  applyRowPatch,
+  parseSlugAndNumber,
+  undoRowContentEdit,
+  type ProjectRowContentEdit
+} from './project-cache'
+
+// In start order, so a refused edit can also be taken out of the edits made after it.
+const pendingEdits: ProjectRowContentEdit[] = []
 
 export const createProjectRowActions = (
   set: AppStoreSet,
@@ -101,6 +109,8 @@ export const createProjectRowActions = (
       target,
       updates
     )
+    const edit = { cacheKey, rowId, before: previousRow.content, edited: nextContent }
+    pendingEdits.push(edit)
     try {
       if (
         previousRow.itemType === 'PULL_REQUEST' &&
@@ -157,14 +167,16 @@ export const createProjectRowActions = (
         envelope = issueRes.ok && !savedIssueBody ? envelope : issueRes
       }
       if (!envelope.ok) {
-        rollbackRowIfPresent(set, get, cacheKey, rowId, previousRow)
+        undoRowContentEdit(set, get, edit, pendingEdits)
       }
       settle(envelope.ok)
       return envelope
     } catch (error) {
       settle(false)
-      rollbackRowIfPresent(set, get, cacheKey, rowId, previousRow)
+      undoRowContentEdit(set, get, edit, pendingEdits)
       throw error
+    } finally {
+      pendingEdits.splice(pendingEdits.indexOf(edit), 1)
     }
   },
 
@@ -234,13 +246,29 @@ export const createProjectRowActions = (
       number,
       issueTypeId: issueType?.id ?? null
     }
-    const res = await gitHubSlugApiForTarget(target).updateIssueTypeBySlug({
-      ...args,
-      wakeWslDistro: true
-    })
-    if (!res.ok) {
-      rollbackRowIfPresent(set, get, cacheKey, rowId, previousRow)
+    const restoreIssueType = (): void => {
+      const current = get().projectViewCache[cacheKey]?.data?.rows.find((r) => r.id === rowId)
+      // A newer edit or refetch owns the value once it differs from ours.
+      if (current?.content.issueType !== issueType) {
+        return
+      }
+      applyRowPatch(set, cacheKey, rowId, {
+        ...current,
+        content: { ...current.content, issueType: previousRow.content.issueType }
+      })
     }
-    return res
+    try {
+      const res = await gitHubSlugApiForTarget(target).updateIssueTypeBySlug({
+        ...args,
+        wakeWslDistro: true
+      })
+      if (!res.ok) {
+        restoreIssueType()
+      }
+      return res
+    } catch (error) {
+      restoreIssueType()
+      throw error
+    }
   }
 })

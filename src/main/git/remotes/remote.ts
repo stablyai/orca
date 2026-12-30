@@ -24,7 +24,12 @@ import {
   withRepoRefMaintenancePaused
 } from '../refs/maintenance/local-repo-ref-maintenance'
 import { validateGitPushTarget } from './push-target-validation'
-import { refreshUnmappedBranch, unmappedBranchPushConfigArgs } from './unmapped-remote-branch'
+import {
+  readUnmappedPushBranch,
+  refreshUnmappedBranch,
+  rememberRecordedBranch,
+  unmappedBranchPushConfigArgs
+} from './unmapped-remote-branch'
 import { gitExecFileAsync } from '../command-runner/git-exec-file'
 import { fetchForkRemoteWithStaleRefspecRepair } from '../refs/fork-remotes/fork-remote-stale-branch-refspec'
 import {
@@ -92,8 +97,9 @@ export async function gitPush(
         : ''
     const remoteName = resolution.remote ?? (await resolveGitDefaultPushRemote(runGit))
     const refspec = resolution.kind === 'target' ? resolution.refspec : 'HEAD'
+    const unmapped = await readUnmappedPushBranch(runGit, worktreePath, remoteName, refspec)
     const args = [
-      ...(await unmappedBranchPushConfigArgs(runGit, worktreePath, remoteName, refspec)),
+      ...(unmapped ? unmappedBranchPushConfigArgs(unmapped) : []),
       'push',
       ...(options.forceWithLease ? [`--force-with-lease${expectedRemoteTip}`] : []),
       '--set-upstream',
@@ -102,6 +108,9 @@ export async function gitPush(
       refspec
     ]
     await runGit(args)
+    if (unmapped) {
+      await rememberRecordedBranch(runGit, unmapped)
+    }
   } catch (error) {
     throw new Error(normalizeGitErrorMessage(error, 'push'))
   } finally {
@@ -124,26 +133,23 @@ async function runGitFetch(
     if (pushTarget) {
       const target = await validateGitPushTarget(worktreePath, pushTarget, options)
       const runtimeOptions = gitOptionsForWorktree(worktreePath, options)
-      const targetArgs = prune
-        ? [...fetchArgs, '--end-of-options', target.remoteName]
-        : [
-            ...fetchArgs,
-            '--end-of-options',
-            target.remoteName,
-            `+refs/heads/${target.branchName}:refs/remotes/${target.remoteName}/${target.branchName}`
-          ]
+      const fetchTarget = async (refspecs: string[] = []) => {
+        const args = [...fetchArgs, '--end-of-options', target.remoteName, ...refspecs]
+        await gitWithDanglingCheckpointRefRecovery(worktreePath, options, args)
+      }
+      if (!prune) {
+        await fetchTarget([
+          `+refs/heads/${target.branchName}:refs/remotes/${target.remoteName}/${target.branchName}`
+        ])
+        return
+      }
       await fetchForkRemoteWithStaleRefspecRepair(
         (args, cwd) => gitExecFileAsync(args, { ...runtimeOptions, cwd }),
         worktreePath,
         target.remoteName,
-        async (refspecs = []) => {
-          const args = prune ? [...targetArgs, ...refspecs] : targetArgs
-          await gitWithDanglingCheckpointRefRecovery(worktreePath, options, args)
-        }
+        fetchTarget
       )
-      if (prune) {
-        await refreshUnmappedBranch(worktreePath, options, target, { prune })
-      }
+      await refreshUnmappedBranch(worktreePath, options, target, { prune })
       return
     }
     await gitWithDanglingCheckpointRefRecovery(worktreePath, options, fetchArgs)

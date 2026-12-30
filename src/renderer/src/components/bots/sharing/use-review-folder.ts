@@ -3,6 +3,7 @@ import { useEffect, useRef } from 'react'
 import { toast } from 'sonner'
 import { useAppStateView, type AppStateView } from '@/store/retained-views/app-state-view'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { selectActivityInboxEnabled } from '@/lib/activity-center-enabled'
 import { appStoreActions } from '@/store/actions'
 
 export function useReviewFolder(onOpen: () => void) {
@@ -58,6 +59,7 @@ async function reviewDecisions(
       onOpen()
     }
     if (incomplete || !next || !opened || next === decisions.at(-1)) {
+      const state = view.getState()
       toast.info(
         incomplete
           ? t('bots.folders.incomplete', 'Some pending decisions could not be loaded.')
@@ -69,10 +71,13 @@ async function reviewDecisions(
                 : t('bots.folders.last', 'Last decision in this folder')
               : t('bots.folders.unavailable', 'No pending decisions available.'),
         {
-          action: {
-            label: t('bots.folders.activity', 'View activity'),
-            onClick: () => appStoreActions.setSidebarBody('agents')
-          }
+          action:
+            state.settings?.experimentalUnifiedSidebar !== true || selectActivityInboxEnabled(state)
+              ? {
+                  label: t('bots.folders.activity', 'View activity'),
+                  onClick: () => appStoreActions.setSidebarBody('agents')
+                }
+              : undefined
         }
       )
     }

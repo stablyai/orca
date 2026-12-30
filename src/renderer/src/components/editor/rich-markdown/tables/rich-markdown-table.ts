@@ -14,6 +14,7 @@ const TABLE_START = /^[^\n]*\n(?=[^\n]*\|)[ \t|:]*-[ \t|:-]*(?:\n|$)/
 
 // NUL is the placeholder itself; Tiptap would collapse the non-ASCII spaces.
 const SAVED_IN_CELL = /\0|[^\S\t\n\v\f\r ]/g
+const SAVED_IN_ATOM = /[|\0]|[^\S\t\n\v\f\r ]/g
 const CELL_PIPE = /(?<!\\)((?:\\\\)*)\|/g
 
 function escapePlainCellPipes(markdown: string): string {
@@ -21,7 +22,7 @@ function escapePlainCellPipes(markdown: string): string {
 }
 
 // Why: the reader hides raw-source atoms in envelopes before rows split, so their pipes must not get a backslash.
-// Upstream tiptap main escapes every cell pipe, atoms included; recheck when upgrading @tiptap/extension-table.
+// Tiptap escapes every bare pipe left in a cell, so save an atom's pipes from it.
 function renderCell(
   markdown: string,
   htmlSuperscriptLinks: boolean,
@@ -47,9 +48,8 @@ function renderCell(
     }
     const atom = matchRawMarkdownAtomAt(markdown, i, atomScan)
     if (atom) {
-      result += (
-        escapePlainCellPipes(markdown.slice(plainStart, i)) + markdown.slice(i, atom.end)
-      ).replace(SAVED_IN_CELL, save)
+      result += escapePlainCellPipes(markdown.slice(plainStart, i)).replace(SAVED_IN_CELL, save)
+      result += markdown.slice(i, atom.end).replace(SAVED_IN_ATOM, save)
       plainStart = atom.end
       i = atom.end - 1
     }
@@ -130,7 +130,24 @@ const RichMarkdownTable = Table.extend({
           ...tokenizer,
           // Tiptap splits the rest of the document into lines here, so rule out a table first.
           tokenize(source, tokens, lexer) {
-            return TABLE_START.test(source) ? tokenizer.tokenize(source, tokens, lexer) : undefined
+            if (!TABLE_START.test(source)) {
+              return undefined
+            }
+            const token = tokenizer.tokenize(source, tokens, lexer)
+            if (!token || token.type !== 'table' || !token.raw || !Array.isArray(token.rows)) {
+              return token
+            }
+
+            // Tiptap can count the trailing newline as an extra row and swallow the next block.
+            let end = 0
+            for (let line = 0; line < token.rows.length + 2; line++) {
+              const newline = token.raw.indexOf('\n', end)
+              if (newline === -1) {
+                return token
+              }
+              end = newline + 1
+            }
+            return end < token.raw.length ? { ...token, raw: token.raw.slice(0, end) } : token
           },
           start(source) {
             const firstEnd = source.indexOf('\n')

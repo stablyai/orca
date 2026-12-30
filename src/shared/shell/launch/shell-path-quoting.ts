@@ -15,10 +15,15 @@ const LIVE_IN_DOUBLE_QUOTES_RE = {
   'git-bash': /["$`!]|\\$|^\\\\/
 }
 
+// fish single quotes halve `\\` and read `\'` as an apostrophe; a lone backslash is literal in every shell.
+const FISH_MISREADS_SINGLE_QUOTED_RE = /\\(?:[\\']|$)/
+
 // Quote for the receiving shell, not client OS; Windows-to-Linux SSH drops need POSIX escaping.
 export function shellEscapePath(path: string, targetShell: TerminalTargetShell): string {
   if (targetShell === 'posix') {
-    return quotePosixShellUnlessPlain(path)
+    return FISH_MISREADS_SINGLE_QUOTED_RE.test(path)
+      ? quoteStartupArg(path, 'posix')
+      : quotePosixShellUnlessPlain(path)
   }
   // Bash drops bare backslashes, so Git Bash always gets quotes.
   if (targetShell !== 'git-bash' && /^[a-zA-Z0-9_./@:\\-]+$/.test(path)) {
