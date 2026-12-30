@@ -211,8 +211,14 @@ export function createAcpModelCatalogProbe(
               try {
                 assertStructuredAgentResolutionCurrent(operation)
                 const base = spec.args({ fullAccess: false, pluginDirs: [], model })
+                const sessionEnv = { ...launch.env }
                 const listed =
-                  folderArgs && folder ? await folderArgs(folder.path, base, env, resolved) : base
+                  folderArgs && folder
+                    ? await folderArgs(folder.path, base, sessionEnv, {
+                        ...resolved,
+                        version: release.version
+                      })
+                    : base
                 const args = [...prefixArgs, ...listed]
                 const folderEnv = folder ? listing.envInSessionFolder?.(folder.path) : undefined
                 assertStructuredAgentResolutionCurrent(operation)
@@ -221,7 +227,11 @@ export function createAcpModelCatalogProbe(
                   () =>
                     (listingProcess = gate.retain(
                       (deps.connectSession ?? connectAcp)(
-                        { ...sessionLaunch, args, env: { ...launch.env, ...folderEnv } },
+                        {
+                          ...sessionLaunch,
+                          args,
+                          env: { ...sessionEnv, ...folderEnv }
+                        },
                         connectionOptions
                       )
                     )),

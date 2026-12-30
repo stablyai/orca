@@ -150,8 +150,12 @@ export type AcpSessionModelDiscovery = {
   argsInSessionFolder?(
     folder: string,
     args: string[],
-    env: Readonly<Record<string, string>>,
-    options?: { antigravityChatAuth?: AntigravityChatAuthConfig }
+    env: Record<string, string>,
+    options?: {
+      antigravityChatAuth?: AntigravityChatAuthConfig
+      version?: string | null
+      envToDelete?: readonly string[]
+    }
   ): string[] | Promise<string[]>
   /** Environment that keeps the agent's session storage in the listing's disposable folder. */
   envInSessionFolder?(folder: string): Record<string, string>
