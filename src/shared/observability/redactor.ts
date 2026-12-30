@@ -62,6 +62,11 @@ const PROVIDER_PATTERNS: ProviderPattern[] = [
 // Strip both user:pass@ and token@ while retaining host/path diagnostics.
 // After user: a raw delimiter still belongs to the password; before it, it ends the authority.
 const URL_USERINFO = /(https?:\/\/)(?:[^\s/?#"<>]+|[^\s/@:?#"<>]*:[^\s/@]+)@/gi
+// Other schemes keep a bare user (ssh://git@host); only user:password@ goes, and the user may hold @.
+// A port is not a password (redis://cache:6379,a@b.c), nor is an image tag before @sha256:.
+// No brackets in the user, so an IPv6 host or an earlier [redacted] never starts one.
+const URL_PASSWORD =
+  /(\b[a-z][a-z0-9+.-]{1,31}:\/\/)[^\s/:?#"<>[\]]*:(?!\d{1,5}[^\w@%-])(?:[^\s/?#"<>]*|[^\s/@"<>]+)@(?!sha\d+:)/gi
 
 // Match whole multiline .env values, including Bearer tails, but skip empty values.
 // A quoted value spans lines only if its closing quote ends a line; otherwise stop at the line end.
@@ -142,6 +147,7 @@ export function redactProviderTokens(input: string): string {
   return redactProviderShapes(input)
     .replace(STANDALONE_BEARER, '[redacted:labeled-kv]')
     .replace(URL_USERINFO, '$1[redacted]@')
+    .replace(URL_PASSWORD, '$1[redacted]@')
 }
 
 /** Idempotent so sink, bundle and server passes can safely repeat. */
@@ -156,7 +162,7 @@ export function redactString(input: string, mode: RedactorMode = 'client'): stri
   out = redactCredentialAssignments(out).replace(STANDALONE_BEARER, '[redacted:labeled-kv]')
 
   // Provider shapes run first to retain specific tags in URL userinfo.
-  out = out.replace(URL_USERINFO, '$1[redacted]@')
+  out = out.replace(URL_USERINFO, '$1[redacted]@').replace(URL_PASSWORD, '$1[redacted]@')
 
   // Labeled redaction wins over coincidental .env-shaped substrings.
   out = redactShortPasswordAssignments(redactEnvironmentLines(out))

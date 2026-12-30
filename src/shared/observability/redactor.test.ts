@@ -437,6 +437,33 @@ describe('redactor — URL userinfo', () => {
       expect(redactProviderTokens(input)).toBe(expected)
     }
   )
+
+  it.each([
+    [
+      'connect ECONNREFUSED postgres://admin:s3cret@db.internal:5432/app',
+      'connect ECONNREFUSED postgres://[redacted]@db.internal:5432/app'
+    ],
+    [
+      'redis://:s3cret@cache:6379 mysql://root:pa#ss@db/app ssh://deploy:p@ss@host/repo.git',
+      'redis://[redacted]@cache:6379 mysql://[redacted]@db/app ssh://[redacted]@host/repo.git'
+    ],
+    ['smtp://me@gmail.com:s3cret@smtp.gmail.com:587', 'smtp://[redacted]@smtp.gmail.com:587'],
+    [
+      'ssh://git@github.com:22/o/r.git {"url":"redis://cache:6379","email":"alice@corp.com"} ws://localhost:8080?to=alice@corp.com',
+      'ssh://git@github.com:22/o/r.git {"url":"redis://cache:6379","email":"alice@corp.com"} ws://localhost:8080?to=alice@corp.com'
+    ],
+    [
+      "'redis://cache:6379',alice@corp.com redis://[::1]:6379,alice@corp.com docker://redis:7@sha256:abc",
+      "'redis://cache:6379',alice@corp.com redis://[::1]:6379,alice@corp.com docker://redis:7@sha256:abc"
+    ]
+  ])(
+    'redacts user:password in other URL schemes and keeps a bare user, a port or an image tag %#',
+    (input, expected) => {
+      expect(redactString(input)).toBe(expected)
+      expect(redactString(expected)).toBe(expected)
+      expect(redactProviderTokens(input)).toBe(expected)
+    }
+  )
 })
 
 describe('redactor — Slack tokens', () => {
