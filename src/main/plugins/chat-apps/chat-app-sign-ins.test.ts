@@ -4,7 +4,7 @@ import { expect, it, vi } from 'vitest'
 import type { ChatSignedIn } from '#shared/plugins/workers/plugin-chat-sign-in-protocol'
 import { makeTestBot } from '../../bots/core/bot.test-fixture'
 import type { PluginChatSignInInput } from '../workers/parent-process/plugin-worker-chat-sign-ins'
-import { APP, chatAppTestWorld, SCOUT } from './chat-app-accounts.test-fixture'
+import { APP, chatAppTestWorld, NOW, SCOUT } from './chat-app-accounts.test-fixture'
 
 const world = chatAppTestWorld()
 const BOT = { ...APP, botId: 'bot-1' }
@@ -18,7 +18,7 @@ async function start() {
   const scans: PromiseWithResolvers<ChatSignedIn>[] = []
   world.plugin.onSignIn = (input) => {
     given.push(input)
-    input.show({ qr: 'code-1', until: Date.now() - 1 })
+    input.show({ qr: 'code-1', until: NOW - 1 })
     scans.push(Promise.withResolvers<ChatSignedIn>())
     return scans.at(-1)!.promise
   }

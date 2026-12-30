@@ -7,6 +7,7 @@ import { useListedHostBots } from '../bots/core/host-bot-store'
 import type { PhoneBot } from '../bots/core/host-bots-operations'
 import { botListSource, hostBotsKey, readHostBots } from '../bots/core/host-bots-read'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
+import { POLL_OPTIONS } from './automation-read-tap'
 import type { MobileAutomationRow } from './automation-reply-schema'
 
 /** Names the paused bot stopping each automation, by what this connection's host answered. */
@@ -33,7 +34,8 @@ export function useRowsWithPausedBots(
       // Its own signal keeps a read from joining one sent before the change; an older one never lands.
       refresh: () => {
         const id = ++latest
-        const read = readHostBots(client, key, { signal: closed.signal }, () => id === latest)
+        const options = { ...(executionHost && POLL_OPTIONS), signal: closed.signal }
+        const read = readHostBots(client, key, options, () => id === latest)
         return read.then(({ kind }) => void (answered ||= kind !== 'unreadable'))
       },
       listed: () => answered,
