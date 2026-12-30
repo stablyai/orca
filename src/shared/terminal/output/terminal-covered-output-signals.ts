@@ -31,6 +31,7 @@ const ST = '\x1b\\'
 /* eslint-disable no-control-regex -- terminal control sequences */
 const START = /[\x07\x1b\x90\x98\x9b\x9d-\x9f]/g
 const STRING_END = /[\x07\x18\x1a\x1b\x9c]/g
+const WORD_END = /[\s\x00-\x1f\x7f-\x9f]/
 const STYLING = /\x1b\[[0-9;:]*m|\r/g
 // A snapshot has the links, and inline images would be drawn twice.
 const DRAWING_OSC = /^(?:8;|1337;(?:File|MultipartFile|FilePart|FileEnd))/
@@ -150,10 +151,10 @@ export class CoveredOutputSignals {
   /** Finds text the app acts on that began in the image and that `data`, output after the image, ends. */
   readSplitText(data: string): string {
     if (this.openWord) {
-      const wordEnd = data.search(/\s/)
+      const wordEnd = data.search(WORD_END)
       this.openWord += wordEnd === -1 ? data : data.slice(0, wordEnd + 1)
     }
-    const isWordEnded = /\s$/.test(this.openWord)
+    const isWordEnded = WORD_END.test(this.openWord)
     const links = isWordEnded ? createTerminalGitHubPRLinkDetector()(this.openWord) : []
     this.openWord = isWordEnded || this.openWord.length > SPLIT_TEXT_CHARS ? '' : this.openWord
     const signals =
