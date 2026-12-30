@@ -19,11 +19,11 @@ import {
   selectFolderAncestors,
   selectFolderAncestorsByIdentity
 } from '@/components/bots/workspaces/use-worktree-bot'
-import type { Bot } from '../../../../../shared/bot-types'
-import type { Worktree } from '../../../../../shared/worktree/types'
-import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
-import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
-import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/folder-workspace-types'
+import type { Bot } from '#shared/bot-types'
+import type { Worktree } from '#shared/worktree/types'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
 import {
   activityTabHostsOf,
   resolveActivityExecutionHostId

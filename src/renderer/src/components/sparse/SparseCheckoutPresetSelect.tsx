@@ -13,7 +13,7 @@ import {
 } from '@/components/sparse/sparse-preset-draft'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useLatestHandler } from '@/lib/use-latest-handler'
-import type { SparsePreset } from '../../../../shared/worktree/create-types'
+import type { SparsePreset } from '#shared/worktree/create-types'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import type { SparsePresetDraft } from './SparseCheckoutPresetDraftForm'

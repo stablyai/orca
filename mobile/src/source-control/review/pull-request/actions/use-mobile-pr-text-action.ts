@@ -26,9 +26,9 @@ import {
   type PrQueryScope
 } from '../mobile-pr-queries'
 
-export type PrTextField = 'title' | 'body'
+type PrTextField = 'title' | 'body'
 
-export type PrTextActionInput = {
+type PrTextActionInput = {
   provider?: PrSidebarProvider
   hostId: string
   client: RpcClient | null

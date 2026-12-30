@@ -169,6 +169,8 @@
       "addErrors": {
         "alreadyAdded": "{{distro}} zaten ana makine olarak ekli.",
         "distroStopped": "Liste okunduktan sonra {{distro}} durdu. Başlatmak için “Başlat ve ekle” seçeneğini seçin.",
+        "setUpCommandFailed": "Orca, {{distro}} kurulumunu tamamlayamadı. Yeniden deneyin.",
+        "setUpCommandUnanswered": "{{distro}}, Orca onu kurarken zamanında yanıt vermedi. Yeniden deneyin.",
         "distroStoppedInSetUp": "{{distro}}, Orca onu kurarken durdu. Başlatmak için yeniden ekleyin.",
         "distroUnverifiable": "WSL, {{distro}} dağıtımının çalışıp çalışmadığını yanıtlamadı. Listeyi yenileyin veya iletişim kutusundan ekleyin; gerekirse başlatılır.",
         "distroListUnavailable": "Windows, yüklü WSL dağıtımlarının listesini Orca’ya vermedi. Biraz sonra yeniden deneyin.",
@@ -186,6 +188,7 @@
         "orcadUnanswered": "Dağıtım içindeki Orca sunucusu yanıt vermedi.",
         "restartGaveUp_one": "{{count}} denemeden sonra {{distro}} içindeki Orca sunucusu yeniden başlatılamadı",
         "restartGaveUp_other": "{{count}} denemeden sonra {{distro}} içindeki Orca sunucusu yeniden başlatılamadı",
+        "distroStoppedMeanwhile": "{{distro}}, Orca işini bitirmeden durdu. Orca onu yalnızca siz istediğinizde yeniden başlatır.",
         "serviceUnconfirmed": "WSL hizmeti dağıtımın çalışıp çalışmadığını doğrulamadı.",
         "peerCheckFailed": "Orca tarafından WSL ana makinesine bu bilgisayardaki başka bir Orca'nın onu hâlâ kullanıp kullanmadığı sorulamadı: {{detail}}",
         "removalUnrecorded": "Bu kaldırma işleminden sonra nelerin çalışmaya devam ettiği Orca tarafından kaydedilemedi: {{detail}}",
@@ -481,6 +484,9 @@
     }
   },
   "browser": {
+    "prompts": {
+      "answerFailed": "Yanıtınız iletilemedi. Yeniden deneyin veya iptal edip baştan başlayın."
+    },
     "googleCookieClear": {
       "signInKeyword": "oturum açma",
       "unavailable": "Seçili ana bilgisayarda bu profil için kullanılamıyor.",
@@ -946,11 +952,8 @@
       "retry": "Yeniden dene",
       "done": "Bitti",
       "title": "Tarama verilerini içe aktar",
-      "subtitle": "Yerleşik tarayıcıya aktarılacak verileri seçin",
-      "fromLabel": "Kaynak",
       "noBrowsers": "Bu cihazda desteklenen tarayıcı bulunamadı.",
       "detectingBrowsers": "Yüklü tarayıcılar aranıyor…",
-      "fromFile": "Çerez dosyası…",
       "cancel": "İptal",
       "importing": "İçe aktarılıyor…",
       "submit": "İçe aktar",
@@ -988,8 +991,6 @@
         "writeRejected_other": "{{count}} çerez oturuma yazılamadı."
       },
       "actionShort": "İçe aktar",
-      "completeSubtitle": "{{browser}} için özet",
-      "completeSubtitleGeneric": "İçe aktarma sonuçlarını aşağıda inceleyin",
       "status": {
         "success": "İçe aktarıldı",
         "warning": "Uyarılarla içe aktarıldı",
@@ -1900,6 +1901,8 @@
         "unavailable": "Tarayıcı kimliği kullanılamıyor."
       },
       "sitePermissions": {
+        "unsaved": "Bu değişiklik şu anda geçerli ancak kaydedilemedi. Orca'dan çıktığınızda kaybolabilir.",
+        "changeFailed": "Bu izin değiştirilemedi. Yeniden deneyin.",
         "allow": "İzin ver",
         "block": "Engelle",
         "ask": "Yeniden sor",
@@ -2649,7 +2652,8 @@
           "long_lines": "uzun satırlar",
           "auto_save": "otomatik kaydetme",
           "nest": "iç içe yerleştir",
-          "nonOrca": "Orca dışı"
+          "nonOrca": "Orca dışı",
+          "thread": "ileti dizisi"
         }
       },
       "folder": {
@@ -2695,7 +2699,8 @@
         "artifact": "Bir artifact'i silme",
         "artifactHelp": "Herkese açık bağlantıya sahip olan herkes erişimini kaybeder.",
         "chat": "Sohbet silme",
-        "phone": "Bir telefonu kaldırma"
+        "phone": "Bir telefonu kaldırma",
+        "thread": "İleti dizisi silme"
       },
       "pages": {
         "folder": "Çalışma alanı klasörü",
@@ -3120,6 +3125,8 @@
     "automaticUpdates": {
       "title": "Güncelleme davranışı",
       "description": "Güncellemeleri arka planda kontrol edin, uygun güncellemeleri otomatik yükleyin veya güncellemeleri kapatın.",
+      "serverTitle": "{{host}} otomatik güncellensin",
+      "serverDescription": "Orca yeni sürümleri oraya yükler ve yalnızca hiçbir şey çalışmıyorken yeniden başlar.",
       "saveFailed": "Otomatik güncelleme ayarı kaydedilemedi.",
       "modeOff": "Kapalı",
       "modeNotify": "Kontrol et",
@@ -11032,10 +11039,8 @@
           "973741a871": "Mevcut Gemini CLI oturumlarını kullanılabilir tutun. Gemini kimlik bilgileri Antigravity'de oturum açmanızı sağlamaz.",
           "0c64dc2a64": "Gemini CLI (eski)",
           "3d245ef7d9": "Codex, bu girişin güncel olmadığını bildirdi",
-          "b4c9450319": "Buraya bir hesap ekleyene kadar {{value0}}, Codex CLI oturumunu kullanır.",
           "94d351af4a": "Yapay zekâ hesapları",
           "ef91cfa06b": "Codex",
-          "3fe7862418": "Buraya bir hesap ekleyene kadar {{value0}}, Claude CLI oturumunu kullanır.",
           "fcc4093fc1": "{{value0}} üzerindeki Codex oturumunu kullanın.",
           "26ef4b55be": "Claude",
           "2743cdc0af": "Claude hesabı güncellemesi başarısız oldu.",
@@ -11084,8 +11089,6 @@
           "remoteServerFallback": "uzak sunucu",
           "loadAccountsFailed": "Sağlayıcı hesapları yüklenemedi.",
           "accountScopeRemoteServerUnnamed": "Uzak sunucu",
-          "remoteEmptyClaudeAccounts": "{{value0}}, Claude CLI oturumunu kullanır. Hesapları o sunucuda ekleyin.",
-          "remoteEmptyCodexAccounts": "{{value0}}, Codex CLI oturumunu kullanır. Hesapları o sunucuda ekleyin.",
           "codexSystemDefaultCustomProvider": "Özel sağlayıcı, kullanım izlenmiyor.",
           "codexSystemDefaultNeedsSignIn": "{{value0}} için Codex girişi bulunamadı.",
           "codexConfigSyncMissingSource": "{{value0}} eksik olduğu için Codex hâlâ son senkronize ettiği ayarları kullanıyor. Senkronizasyonu sürdürmek için o dosyayı geri yükleyin.",
@@ -27388,6 +27391,7 @@
     },
     "orchestration": {
       "workerAutoClose": {
+        "changeFailed": "Otomatik kapatma değiştirilemedi. Yeniden deneyin.",
         "badgeTooltip": "Orkestrasyon çalışanı",
         "keepOpen": "Açık tut",
         "badge": "Çalışan",
@@ -29336,8 +29340,15 @@
       "add": "Orca'ya ekle",
       "addHint": "Otomatik geçişin bu hesabı kullanabilmesi için bir kez daha oturum açın.",
       "name": "{{agent}} CLI oturumu",
-      "foundHere": "Sisteminizde bulunan {{agent}} CLI hesabı. Otomatik geçiş yalnızca Orca'da kayıtlı hesapları kullanır.",
-      "foundOnHost": "{{host}} üzerinde bulunan {{agent}} CLI hesabı. Otomatik geçiş yalnızca Orca'da kayıtlı hesapları kullanır."
+      "here": "Bu bilgisayarın oturumu, Orca'da kayıtlı değil",
+      "hereSaved": "Bu bilgisayarın oturumu, Orca'da da kayıtlı",
+      "hereSignedOut": "Bu bilgisayarın oturumu, kapalı",
+      "onHost": "{{host}} üzerindeki oturum, Orca'da kayıtlı değil",
+      "onHostSaved": "{{host}} üzerindeki oturum, Orca'da da kayıtlı",
+      "onHostSignedOut": "{{host}} üzerindeki oturum, kapalı",
+      "signIn": "Oturum aç",
+      "hereOnly": "Bu bilgisayarın oturumu",
+      "onHostOnly": "{{host}} üzerindeki oturum"
     }
   },
   "fileSearch": {
@@ -36170,8 +36181,8 @@
       "itsMe": {
         "title": "Microsoft hesabınızı bağlayın",
         "why": "botlarınız sizi Teams’te tanısın diye",
-        "which": "“It’s me” düğmesine bastığınız şirkette Teams’te kullandığınız hesapla oturum açın. Hesap, Orca hesabınıza bağlanır.",
-        "again": "Her “It’s me” bir kez ve on dakika geçerlidir. Teams’te yeniden basın.",
+        "which": "“Link Orca account” düğmesine bastığınız şirkette Teams’te kullandığınız hesapla oturum açın. Hesap, Orca hesabınıza bağlanacak.",
+        "again": "Her “Link Orca account” düğmesi bir kez ve on dakika geçerlidir. Teams’te yeniden basın.",
         "goBack": "Teams’e dönüp yeniden sorun.",
         "done": "Microsoft hesabınız bağlandı"
       },
@@ -37458,8 +37469,8 @@
     "finishedUnread": "Ajan bitirdi · Okunmadı",
     "delete": "İleti dizisini sil",
     "deleteTitle": "“{{title}}” ileti dizisi silinsin mi?",
-    "deleteClosed": "İleti dizisi kenar çubuğundan kaldırılır. Kayıtlı oturumlar ve çalışma alanı dosyaları korunur.",
-    "deleteOpen": "Bölme kapatılır, çalışan ajanlar durdurulur ve ileti dizisi kenar çubuğundan kaldırılır. Kayıtlı oturumlar ve çalışma alanı dosyaları korunur.",
+    "deleteClosed": "Kenar çubuğundan kaldırır. Kayıtlı oturumlar ve dosyalar korunur.",
+    "deleteOpen": "Bölmeyi kapatır ve çalışan ajanı durdurur. Kayıtlı oturumlar ve dosyalar korunur.",
     "changed": "İleti dizisi değişti. Tekrar deneyin.",
     "stopUnconfirmed": "Ajanın durduğu doğrulanamadı. “İleti dizisini sil” işlemini yeniden deneyin.",
     "closeError": "İleti dizisi kapatılamadı.",
@@ -37468,8 +37479,9 @@
     "deleteCountMenu": "{{count}} İleti Dizisini Sil",
     "deleteCount": "{{count}} ileti dizisini sil",
     "deleteCountTitle": "{{count}} ileti dizisi silinsin mi?",
-    "deleteWorkspace": "Tüm sekmeler kapatılır, çalışan görevler durdurulur ve gönderilmemiş mesajlar silinir. Kayıtlı oturumlar korunur.",
-    "filesKept": "Burada oluşturulan dosyalar korunur.",
+    "deleteWorkspace": "Sekmeleri kapatır ve çalışan görevleri durdurur. Kayıtlı oturumlar korunur.",
+    "deleteWorkspaceUnknownDrafts": "Sekmeleri kapatır, çalışan görevleri durdurur ve gönderilmemiş mesajları siler. Kayıtlı oturumlar korunur.",
+    "filesKept": "Dosyalar korunur.",
     "showFiles": "Dosyaları göster",
     "filesStayOnHost": "{{hosts}} üzerindeki dosyalar korunur.",
     "doneError": "İleti dizisinin durumu kaydedilemedi.",

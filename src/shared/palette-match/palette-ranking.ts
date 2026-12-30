@@ -12,7 +12,7 @@ export type PaletteActivityRank = {
   timestamp: number
 }
 
-export type PaletteEntityRankInput = {
+type PaletteEntityRankInput = {
   rank: PaletteDocumentRank
   activity: PaletteActivityRank
   position: number | readonly number[]

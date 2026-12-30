@@ -1,17 +1,17 @@
 import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
-import { errorMessage } from '../../../../shared/errors/error-message'
-import { RemoteServerUpdaterStatusError } from '../../../../shared/remote-runtime/host-updates/remote-server-updater-polling'
+import { errorMessage } from '#shared/errors/error-message'
+import { RemoteServerUpdaterStatusError } from '#shared/remote-runtime/host-updates/remote-server-updater-polling'
 import type {
   RemoteServerUpdateEntry as Entry,
   RemoteServerUpdatePhase as Phase,
   RemoteServerUpdateTransport as Transport
-} from '../../../../shared/remote-runtime/host-updates/remote-server-update-entry'
+} from '#shared/remote-runtime/host-updates/remote-server-update-entry'
 import type {
   RemoteOutcomeRendererCounterKey as CounterKey,
   RemoteServerUpdateReason as Reason,
   RemoteServerUpdateSource as Source,
   RemoteUploadFailureCategory as UploadFailure
-} from '../../../../shared/telemetry/schemas/telemetry-remote-outcomes-event-schemas'
+} from '#shared/telemetry/schemas/telemetry-remote-outcomes-event-schemas'
 import { track } from './telemetry'
 
 function readCode(e: unknown) {
