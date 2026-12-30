@@ -2,11 +2,15 @@ import {
   CoveredOutputSignals,
   LEAVE_SEQUENCE
 } from '#shared/terminal/output/terminal-covered-output-signals'
+import { isRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
 import type { PendingHiddenOutputRestoreChunk } from './pending-hidden-output-restore-chunk'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 
 // eslint-disable-next-line no-control-regex -- terminal control sequences
 const OSC_SEQUENCE = /\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g
+// An image that the pane asked for came with the colors, which may be newer than these.
+// eslint-disable-next-line no-control-regex -- terminal control sequences
+const COLOR_SEQUENCE = /^\x1b\]0*(?:[45]|1\d|10[45]|11\d)(?!\d)/
 
 function endsInsideEscape(text: string): boolean {
   const signals = new CoveredOutputSignals()
@@ -14,10 +18,10 @@ function endsInsideEscape(text: string): boolean {
   return signals.isInSequence
 }
 
-/** The pane never writes output that a pushed image replaced, so the terminal still needs its clipboard writes and the like. */
-export function createPushedImageSignalWriter(
+/** The pane never writes output that an image replaced, so the terminal still needs its clipboard writes and the like. */
+export function createImageSignalWriter(
   session: Pick<ConnectPanePtySession, 'transport' | 'writePtyOutputToXterm' | 'shownImageEscape'>
-): (chunk: PendingHiddenOutputRestoreChunk, startSeq: number) => void {
+): (chunk: PendingHiddenOutputRestoreChunk, startSeq: number, imageSeq: number) => void {
   let pushedImage: { ptyId: string | null; endSeq: number; readThrough: number } = {
     ptyId: null,
     endSeq: 0,
@@ -25,12 +29,13 @@ export function createPushedImageSignalWriter(
   }
   let pushedImageSignals = new CoveredOutputSignals()
 
-  return (chunk, startSeq) => {
-    const endSeq = chunk.coveredThroughSeq
-    if (endSeq === undefined || chunk.seq === undefined) {
+  return (chunk, startSeq, imageSeq) => {
+    const ptyId = session.transport.getPtyId()
+    const pushedSeq = chunk.coveredThroughSeq ?? 0
+    const endSeq = isRemoteRuntimePtyId(ptyId) ? Math.max(imageSeq, pushedSeq) : pushedSeq
+    if (endSeq === 0 || chunk.seq === undefined) {
       return
     }
-    const ptyId = session.transport.getPtyId()
     if (pushedImage.ptyId !== ptyId || pushedImage.endSeq !== endSeq) {
       // Output that goes on behind the next image can finish a write that began behind the last one.
       const goesOn =
@@ -60,7 +65,10 @@ export function createPushedImageSignalWriter(
         ? text
         : ''
     // The byte observers saw the whole chunk; only the terminal's own handlers did not.
-    let output = pushedImageSignals.read(covered).match(OSC_SEQUENCE)?.join('') ?? ''
+    const signals = pushedImageSignals.read(covered).match(OSC_SEQUENCE) ?? []
+    let output = signals
+      .filter((signal) => endSeq === pushedSeq || !COLOR_SEQUENCE.test(signal))
+      .join('')
     const { tail, isPushed } = session.shownImageEscape
     if (output) {
       output = `${LEAVE_SEQUENCE}${output}${tail}`

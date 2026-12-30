@@ -13,7 +13,7 @@ import {
   isPrimaryDeviceAttributesQuerySequence,
   isTerminalPixelSizeQuerySequence
 } from '../../../../../../shared/terminal/protocol/queries/terminal-reply-query-extraction'
-import { createPushedImageSignalWriter } from './hidden-output-image-signals'
+import { createImageSignalWriter } from './hidden-output-image-signals'
 import { flushTerminalOutput } from '@/lib/pane-manager/terminal-output/pane-terminal-output-scheduler'
 import {
   escapeTailBeforeCut,
@@ -88,7 +88,7 @@ export function bindHiddenOutputRestoreChunk(session: HiddenOutputRestoreChunkSe
   let coveredQueryGeneration: number | undefined
   let coveredQueryHighWater = 0
   let coveredQuerySnapshotSeq = 0
-  const writeSignalsBehindPushedImage = createPushedImageSignalWriter(session)
+  const writeSignalsBehindImage = createImageSignalWriter(session)
 
   session.answerSnapshotCoveredQueries = function (
     chunk: PendingHiddenOutputRestoreChunk,
@@ -103,7 +103,7 @@ export function bindHiddenOutputRestoreChunk(session: HiddenOutputRestoreChunkSe
     if (coveredLength <= 0) {
       return
     }
-    writeSignalsBehindPushedImage(chunk, startSeq)
+    writeSignalsBehindImage(chunk, startSeq, snapshotSeq)
     const sent = chunk.unstrippedData ?? (rawLength === chunk.data.length ? chunk.data : null)
     if (
       sent !== null &&
