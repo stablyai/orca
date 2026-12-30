@@ -8,6 +8,7 @@ import { nameLinkedPlace } from './external-conversation-place'
 import { isBotAgent } from '../../shared/bot-types'
 import * as chatHost from './external-conversation-chat'
 import {
+  answersNothing,
   chatIsHeld,
   directCommandOf,
   cannotCompact,
@@ -121,7 +122,7 @@ export class ExternalConversationSeam {
     this.audiences.dropCloud()
   }
 
-  answer(
+  async answer(
     host: ExternalConversationHost,
     key: ConversationKey,
     promptId: string,
@@ -132,8 +133,8 @@ export class ExternalConversationSeam {
     if (given.text !== undefined && meta?.asker && meta.deliveryId) {
       const words = { ...meta, text: given.text, asker: { ...meta.asker, text: given.text } }
       // A command answers nothing: its question stays open unless its chat was replaced.
-      if (directCommandOf(key, words)) {
-        const asked = this.linkedChat(key)?.sessionId
+      const asked = this.linkedChat(key)?.sessionId
+      if (await answersNothing(host.chat, key, asked, words)) {
         return this.send(host, key, meta.deliveryId, words).then((sent) =>
           sent.outcome === 'accepted' && this.linkedChat(key)?.sessionId === asked
             ? refused('prompt_unsupported')
@@ -362,11 +363,14 @@ export class ExternalConversationSeam {
     // A bot's request (and any carried follow-ups) may list images; they go with its words.
     const agent = chatHost.sessionProviderOf(host.chat, chat.sessionId)
     const images = await fetchAskerImages(this.deps.askerImages, chat, key, message, signal, agent)
-    const compact = chat.bot ? compactOf(host.chat, key, chat.sessionId, message) : null
-    if (compact === 'refused') {
+    const compact = chat.bot ? await compactOf(host.chat, key, chat.sessionId, message) : null
+    const notCompacted = (why: string) => {
       // No send links a conversation that begins with it, and the next message needs its chat.
       this.linkChat(key, { ...chat, account: host.account }, '', message.asker)
-      return this.say(key, chat.sessionId, message, cannotCompact())
+      return this.say(key, chat.sessionId, message, why)
+    }
+    if (compact === 'refused') {
+      return notCompacted(cannotCompact())
     }
     const payload = {
       ...message,
@@ -385,6 +389,9 @@ export class ExternalConversationSeam {
       { ...chat, account: host.account },
       payload
     )
+    if (delivered.outcome === 'refused' && delivered.words) {
+      return notCompacted(delivered.words)
+    }
     if (message.reply) {
       this.deps.replyAdmitted(chat.sessionId)
     }

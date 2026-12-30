@@ -5,6 +5,7 @@ import { leaveEligibleBatch } from './external-conversation-leave-eligibility'
 import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
 import { connectorAskerPrompt, connectorPlainMessages } from '../../shared/connector-asker-prompt'
 import { CHAT_GONE_REFUSAL } from '../../shared/connectors/connector-cloud-contract'
+import { agentSessionRefusalNotice } from '#shared/agent-session/failures/agent-session-refusal-notice'
 import { agentSessionCompactCommandText } from '#shared/agent-session/conversation-context/agent-session-conversation-command'
 import { createStructuredAgentSessionOperationId } from '../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import { sendAgentTurn } from '../runtime/orchestration/turn-delivery/send-agent-turn'
@@ -86,11 +87,13 @@ export async function deliverToChat(
         continue
       }
       if (outcome.kind === 'refused') {
-        return refused(
-          outcome.refusal.details?.reason === 'journalStorageFull'
-            ? 'disk_full'
-            : 'agent_not_reachable'
-        )
+        const { details } = outcome.refusal
+        const full = details?.reason === 'journalStorageFull'
+        const words = delivery.compact && agentSessionRefusalNotice(outcome.refusal, 'compact')
+        return {
+          ...refused(full ? 'disk_full' : 'agent_not_reachable'),
+          ...(words && !full ? { words } : {})
+        }
       }
       const dispatched = outcome.kind === 'sent' ? outcome.submission?.dispatchState : 'accepted'
       if (dispatched === 'rejected') {

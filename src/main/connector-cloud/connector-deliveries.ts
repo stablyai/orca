@@ -5,6 +5,7 @@ import {
   type ConnectorConversation,
   type ConnectorDeliveryResult
 } from '../../shared/connectors/connector-cloud-contract'
+import { isCompactCommand } from '#shared/connectors/direct-command-word'
 import { opaqueSlackPlaceFromRef, parseSlackPlace } from '../../shared/connectors/slack-place'
 import { teamSharingOn } from '../bots/team-share/team-sharing-switch'
 import { isBotItemAskChoicePostId } from '../bots/items/bot-item-question-origin-card'
@@ -20,6 +21,7 @@ import { connectorDeliveryReply } from '../external-conversations/connector-ackn
 import { resultOfError } from './connector-deliver-again'
 import { deliveryNote, sentTiming } from './connector-delivery-notes'
 import { recordedInTurn } from './connector-delivery-automations'
+import type { TurnAutomations } from './connector-turn-automations'
 
 export type DispatchedDelivery = {
   deliveryId: string
@@ -55,6 +57,8 @@ export async function recordedDeliveryResult(
     })
   )
 }
+
+const NO_AUTOMATIONS: TurnAutomations = { note: '', record: async () => {} }
 
 export type DispatchMachine = Pick<
   ConnectorMachine,
@@ -200,10 +204,16 @@ export function dispatchDelivery(
       ? seam.slackPlaceOf(key)
       : null
   )
-  const prepareAutomations = (request: RequestDelivery) =>
-    request.automations?.length || laterAutomations.length
-      ? (machine.turnAutomations?.([...(request.automations ?? []), ...laterAutomations]) ?? null)
-      : null
+  const prepareAutomations = (request: RequestDelivery) => {
+    const automations = [...(request.automations ?? []), ...laterAutomations]
+    if (automations.length === 0) {
+      return null
+    }
+    // A command reads no instructions: none runs, and the cloud is told so by "taken".
+    return request.asker && isCompactCommand(key.source, request.asker.text)
+      ? NO_AUTOMATIONS
+      : (machine.turnAutomations?.(automations) ?? null)
+  }
   let done: Promise<ConnectorDeliveryResult>
   switch (delivery.kind) {
     case 'start': {

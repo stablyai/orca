@@ -338,6 +338,15 @@ function leaver(
   return { leave, posted, lines, link, answers, timers, features, featureReads, cloudState }
 }
 
+it('starts no automation for a `!compact` that matches one, and tells the cloud not to', async () => {
+  const { deliver, automationsTaken } = connector(await botHome({ first: true }))
+  const event = { key: THREAD, actorId: 'U1', occurredAt: 1_800_000_000_000, text: '!compact' }
+  const automations = [{ automationId: 'a1', triggerId: 't1', botId: 'bot1', event }]
+  const command = send(FIRST, '!compact', { mentioned: true, automations })
+  expect(await deliver(command)).toEqual({ outcome: 'accepted', inTurn: true })
+  expect(automationsTaken).toEqual([])
+})
+
 describe('a muted bot thread', () => {
   it.each([null, 'fixture-account'])(
     'replays a saved muted start without pickup after restart (reply outbox %s)',

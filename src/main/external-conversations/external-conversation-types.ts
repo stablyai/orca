@@ -114,7 +114,8 @@ export type ConnectorRefusal = (typeof CONNECTOR_REFUSALS)[number]
 export type Delivery =
   /** `answered`: Orca said its own line to it, so no turn runs for it. */
   | { outcome: 'accepted'; inTurn?: true; muted?: true; answered?: true }
-  | { outcome: 'refused'; reason: ConnectorRefusal; failure?: ConnectorFailure }
+  /** `words`: why the chat can't compact now, as the app says it. */
+  | { outcome: 'refused'; reason: ConnectorRefusal; failure?: ConnectorFailure; words?: string }
   | {
       outcome: 'unknown'
       reason: 'writer_failed' | 'replayed_after_restart'

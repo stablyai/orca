@@ -209,10 +209,12 @@ describe('a chat turn’s status row after the turn ended', () => {
 
 it('keeps turnBusy across async settling, clear(), close, reset(), throws, idle observe, and adopted leave-line order', async () => {
   const settled: string[] = []
+  const told: string[] = []
   let row: Row = { state: 'working', stateStartedAt: SENT }
   let throwKeep = false
   const [noop, nil, yes, no] = [() => {}, () => null, () => true, () => false]
   let currentLink = link
+  let opener = openerItem('report-1')
   const chats = new ChatTurns({
     setTimer: () => ({ cancel: noop }),
     now: () => ENDED,
@@ -221,7 +223,7 @@ it('keeps turnBusy across async settling, clear(), close, reset(), throws, idle 
       link: throwKeep ? { ...currentLink, adoptedTurn: { itemId: 'op-1', at: SENT } } : currentLink,
       workspace: { worktreeId: 'wt', sshHostId: null }
     }),
-    emit: noop,
+    emit: (event) => told.push(event.kind),
     readHookRow: () => statusRow(row),
     pendingPrompt: nil,
     chatTurnOrigin: () => 'local',
@@ -231,7 +233,7 @@ it('keeps turnBusy across async settling, clear(), close, reset(), throws, idle 
     runningTurnReported: yes,
     workLinks: async () => [],
     promptsAudience: yes,
-    turnOpener: () => openerItem('report-1'),
+    turnOpener: () => opener,
     asyncQuestionOpener: nil,
     keepAdoptedTurn: () => {
       if (throwKeep) {
@@ -355,4 +357,18 @@ it('keeps turnBusy across async settling, clear(), close, reset(), throws, idle 
   finishWorkers()
   await settledAdopted
   expect(order).toEqual(['leave', 'emit'])
+
+  // A `/compact` ends untold, so it is no turn here, not even while its opener was still unread.
+  told.length = 0
+  row = { state: 'working', stateStartedAt: ENDED + 1_000 }
+  chats.observe(paneKey)
+  const { body } = opener
+  opener = { ...opener, body: { ...body, command: { name: 'compact' } } as typeof body }
+  row = { state: 'working', stateStartedAt: ENDED + 1_100 }
+  chats.observe(paneKey)
+  chats.joined(paneKey, sessionId)
+  chats.adopt(paneKey)
+  row = { state: 'done', stateStartedAt: ENDED + 1_200 }
+  chats.observe(paneKey)
+  expect([chats.turnBusy(paneKey), chats.toldTurn(paneKey)]).toEqual([false, null])
 })

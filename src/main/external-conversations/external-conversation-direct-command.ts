@@ -1,5 +1,5 @@
 // Words Orca acts on itself when a person sends them alone in their direct message with a bot.
-import { directCommandWord } from '#shared/connectors/direct-command-word'
+import { directCommandWord, isCompactCommand } from '#shared/connectors/direct-command-word'
 import { isSlackDirectMessage } from '#shared/connectors/slack-direct-message'
 import { slackPlaceOfRef } from '#shared/connectors/slack-place'
 import { translateMain } from '../bots/shared-with-me/shared-bot-host-answers'
@@ -45,8 +45,15 @@ export function directCommandOf(
         : source !== 'lark' || externalId.endsWith(`:${asker?.place.id}`)
   // Without the reply outbox Orca has no way to answer it, so the agent reads the words.
   const ordinary = !asker || !reply || images?.length || notAnAnswer || asker.app || asker.via
-  const word = ordinary ? null : directCommandWord(asker.text)
-  return word === 'new' && !(main && asker?.place.kind === 'direct_message') ? null : word
+  if (ordinary) {
+    return null
+  }
+  if (isCompactCommand(source, asker.text)) {
+    return 'compact'
+  }
+  const isNew =
+    main && asker.place.kind === 'direct_message' && directCommandWord(asker.text) === 'new'
+  return isNew ? 'new' : null
 }
 
 /** Whether the chat runs a turn, or waits for an answer to a question of its own, or may (no read). */
@@ -65,15 +72,18 @@ export async function chatIsHeld(
 }
 
 /** What `!compact` runs as; `refused` where the chat's agent can't, null for any other message. */
-export function compactOf(
+export async function compactOf(
   chats: ConversationChatHost | undefined,
   key: ConversationKey,
   sessionId: string,
-  message: ConnectorMessage
-): 'refused' | NonNullable<ConnectorMessage['compact']> | null {
-  const { agents, store } = chats?.current()?.deps ?? {}
+  message: Partial<ConnectorMessage>
+): Promise<'refused' | NonNullable<ConnectorMessage['compact']> | null> {
+  if (directCommandOf(key, message) !== 'compact') {
+    return null
+  }
+  const { agents, store } = (await chats?.ensure())?.deps ?? {}
   const provider = store?.getConversation(sessionId)?.provider
-  if (!provider || !agents || directCommandOf(key, message) !== 'compact') {
+  if (!provider || !agents) {
     return null
   }
   const can = agents.capabilities(provider)
@@ -84,6 +94,16 @@ export function compactOf(
   // An agent that would drop the words reads them as a message.
   return !instructions ? {} : can.compactInstructions ? { instructions } : null
 }
+
+/** Whether a message is a command its chat takes, so an open question is not answered by it. */
+export const answersNothing = async (
+  chats: ConversationChatHost | undefined,
+  key: ConversationKey,
+  sessionId: string | undefined,
+  message: Partial<ConnectorMessage>
+): Promise<boolean> =>
+  directCommandOf(key, message) === 'new' ||
+  (sessionId !== undefined && (await compactOf(chats, key, sessionId, message)) !== null)
 
 /** Answers in Orca's own words, through the outbox every chat app posts from. */
 export const sayInOrcasWords = (

@@ -114,9 +114,22 @@ export class ChatTurns {
   private readonly asked = (link: ExternalConversationLink): boolean =>
     opensRequest(link, this.deps.turnOpener(link.sessionId))
 
+  /** Whether the chat runs a `/compact`: its end is never told, so it is no turn here, not even one
+   *  whose row came before its opener could be read. */
+  private skipsCommand(paneKey: string): boolean {
+    const sessionId = this.deps.linkedFor(paneKey)?.link.sessionId
+    const body = sessionId === undefined ? null : this.deps.turnOpener(sessionId)?.body
+    if (body?.kind !== 'message' || !body.command) {
+      return false
+    }
+    this.startedAt.delete(paneKey)
+    this.told.delete(paneKey)
+    return true
+  }
+
   /** A watch's snapshot tells of a turn begun before it, which is that turn from then on. */
   adopt(paneKey: string): number | null {
-    const at = this.turnOf(paneKey)
+    const at = this.skipsCommand(paneKey) ? null : this.turnOf(paneKey)
     if (at !== null) {
       this.remember(paneKey, at)
       // A turn adopted for its prompt stays adopted: its end tells no words.
@@ -176,6 +189,9 @@ export class ChatTurns {
       void (previous === 'working' && !this.turnBusy(paneKey) && this.notifySettled(linked.link))
       return
     }
+    if (this.skipsCommand(paneKey)) {
+      return
+    }
     if (
       // Resumed from an answered prompt: the same turn.
       (open !== undefined && (previous === 'blocked' || previous === 'waiting')) ||
@@ -213,6 +229,9 @@ export class ChatTurns {
       return
     }
     this.leadState.set(paneKey, lead.state)
+    if (this.skipsCommand(paneKey)) {
+      return
+    }
     this.startedAt.set(paneKey, lead.stateStartedAt)
     this.dates.started(paneKey, lead.stateStartedAt, this.openerOf(paneKey) ?? null)
     this.tell(paneKey, linked, lead.stateStartedAt)
