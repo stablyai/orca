@@ -6,7 +6,7 @@ import type {
   BrowserImportSourceOption
 } from '@/lib/browser/cookies/browser-data-import-model'
 import { useBrowserImportSources } from './use-browser-import-sources'
-import { BrowserDataImportSourceSelect, DetectedProfiles } from './BrowserDataImportPicker'
+import { BrowserDataImportPicker, DetectedProfiles } from './BrowserDataImportPicker'
 import { ImportHeader, moveSourceFocus } from './BrowserImportLayout'
 import { SEEDED_BROWSERS, chrome, setupImportExample } from './browser-import-fixtures'
 
@@ -71,7 +71,7 @@ function Picker({ many = false }: { many?: boolean }) {
             }}
           />
         ) : (
-          <BrowserDataImportSourceSelect
+          <BrowserDataImportPicker
             sources={{ ...sources, api: undefined }}
             initial={initial}
             disabled={false}
