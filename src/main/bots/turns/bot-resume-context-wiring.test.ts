@@ -451,6 +451,21 @@ it('tells a compacted chat what changed since its start text, and since it was l
   expect(relaunched).not.toContain('Its current text follows')
 })
 
+it('sends the memory whole when a compaction overtook a change the chat was being told', async () => {
+  const chat = await setupWiredBotChat()
+  await chat.sendAndComplete(textMsg('Hello'))
+  await chat.forget(CANARY)
+  const send = rig!.dispatch.getMockImplementation()!
+  rig!.dispatch.mockImplementationOnce(async (input) => {
+    await chat.emitCompaction()
+    return send(input)
+  })
+  const overtaken = await chat.sendAndComplete(textMsg('Told while compacting'))
+  expect(overtaken).toContain(`Removed:\n<<<\n${CANARY}\n>>>`)
+  await chat.writeMemory(MEMORY_V1)
+  expect(await chat.sendAndComplete(textMsg('Set back'))).toContain(CANARY)
+})
+
 it('does not let a delayed turn end overwrite a newer SOUL.md key after compaction', async () => {
   const SOUL_V3 = '# Pip\n\nInclude latency metrics in every status.\n'
   const turn2ReadEntered = Promise.withResolvers<void>()

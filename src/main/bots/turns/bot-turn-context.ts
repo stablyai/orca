@@ -189,6 +189,10 @@ export function createBotTurnContext(
         current.lists === entry.lists
       )
     }
+    const updating = home.updates.some(Boolean)
+    if (updating) {
+      update(sessionId, { compacted: null, updating })
+    }
     const text = [rules, ...home.updates, skillsNow?.text, lists?.text, work, unanswered?.text]
     const said = text.filter(Boolean)
     if (said.length === 0 && !unanswered && !keys.botContextKeys) {
@@ -213,6 +217,7 @@ export function createBotTurnContext(
         }
         update(sessionId, {
           ...home.given(),
+          ...(updating ? { updating: false } : {}),
           ...(rules ? { firstRunRulesGiven: true } : {}),
           ...(lists ? { lists: lists.next } : {}),
           ...(skillsNow ? { skills: skillsNow.skills } : {}),

@@ -39,9 +39,11 @@ export type BotTurnGiven = BotTurnSkills & {
   lastHad: { soul: string | null; memory: string | null }
   /** The files in this launch's start text, for an agent that gets it back when compacted. */
   startFiles: BotHomeFiles | null
-  /** Compacted since its last turn: what turns had told it by then, and each start text it may hold
-   *  now. Null: not compacted, or not known. */
+  /** Compacted since its last turn: what turns had told it by then, and the start texts of the
+   *  launches that compacted it. Null: not compacted, or not known. */
   compacted: { soul: string; memoryText: string; starts: readonly BotHomeFiles[] } | null
+  /** A home update went out unconfirmed: compacted now, what the chat was told is unknown. */
+  updating: boolean
   /** Home file keys rendered into this launch's prompt, persisted when a fresh or rebuilt open confirms. */
   launchedHomeKeys: { soul: string; memory: string }
   /** memory/ as the agent has seen it; null: unknown, so the next turn takes it as seen. */
@@ -83,28 +85,19 @@ export type BotTurnGiven = BotTurnSkills & {
 // while it compacts. Any other agent is sent its files whole.
 const START_TEXT_RETURNS: ReadonlySet<string | undefined> = new Set(['claude', 'codex'])
 
-/** After a compaction, or a relaunch before the next turn, which may bring the newer start text. */
+/** After a compaction by the agent running here. */
 export function startTextBack({
   compacted,
   startFiles,
+  updating,
   soul,
   memoryText
-}: Pick<BotTurnGiven, 'compacted' | 'startFiles' | 'soul' | 'memoryText'>): Pick<
-  BotTurnGiven,
-  'compacted'
-> {
-  const told =
-    compacted ?? (soul !== null && memoryText !== null ? { soul, memoryText, starts: [] } : null)
+}: BotTurnGiven): Pick<BotTurnGiven, 'compacted'> {
+  const known = !updating && soul !== null && memoryText !== null
+  const told = compacted ?? (known ? { soul, memoryText, starts: [] } : null)
   return {
     compacted: told && startFiles ? { ...told, starts: [...told.starts, startFiles] } : null
   }
-}
-
-function relaunchedCompaction(
-  kept: BotTurnGiven | null | undefined,
-  startFiles: BotHomeFiles | null
-): Pick<BotTurnGiven, 'compacted'> {
-  return kept?.compacted ? startTextBack({ ...kept, startFiles }) : { compacted: null }
 }
 
 export function runningBotTurn(turnEpoch: number) {
@@ -151,6 +144,7 @@ export function launchedBotTurnGiven(launch: {
     resumed ? (kept ? kept[k] : (recordedKeys?.[k] ?? null)) : null
   const soul = delivered ? launchedHomeKeys.soul : resumedKey('soul')
   const memory = delivered ? launchedHomeKeys.memory : resumedKey('memory')
+  const { compacted, updating } = (!delivered && kept) || { compacted: null, updating: false }
   const startFiles = START_TEXT_RETURNS.has(launch.orcaRules.agent) ? files : null
   return {
     botId: launch.botId,
@@ -165,7 +159,8 @@ export function launchedBotTurnGiven(launch: {
       memory: prior?.memory ?? prior?.lastHad.memory ?? lastKeys?.memory ?? null
     },
     startFiles,
-    ...relaunchedCompaction(delivered ? null : kept, startFiles),
+    compacted,
+    updating,
     launchedHomeKeys,
     topics: resumed ? (prior?.topics ?? null) : null,
     topicsAtStart: null,
@@ -256,18 +251,22 @@ export function botTurnHomeUpdate(
   const topics = files.memory === undefined ? entry.topics : topicsRead
   const soul = files.soul === undefined ? entry.soul : fingerprint(files.soul)
   const memory = files.memory === undefined ? entry.memory : fingerprint(files.memory)
-  const { compacted } = entry
+  // A launch since the compaction may have brought its own start text instead.
+  const { compacted, startFiles } = entry
+  const starts = compacted && startFiles ? [...compacted.starts, startFiles] : []
   const memoryNow =
     memory !== entry.memory
       ? botMemoryUpdateText(
-          compacted?.memoryText ?? entry.memoryText,
+          (startFiles && compacted?.memoryText) ?? entry.memoryText,
           files.memory ?? null,
-          compacted?.starts.map((start) => start.memory)
+          starts.map((start) => start.memory)
         )
       : null
   const topicsNow = entry.topics && topics ? botMemoryTopicsUpdateText(entry.topics, topics) : null
   const soulHeld =
-    compacted?.soul === soul && compacted.starts.every((start) => fingerprint(start.soul) === soul)
+    starts.length > 0 &&
+    compacted?.soul === soul &&
+    starts.every((start) => fingerprint(start.soul) === soul)
   const soulNow =
     soul !== entry.soul && !soulHeld ? botSoulUpdateText(files.soul, personTurn) : null
   // The row names only a file that differs from what the chat last had, not a resume's resend.
