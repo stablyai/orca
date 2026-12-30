@@ -63,16 +63,30 @@ function ensureSubscribed(): void {
   subscribed = true
   const apply = (next: LegacyRelayBridgedPane[]): void => {
     const listed = Array.isArray(next) ? next : []
-    panes = closing.size ? listed.filter((pane) => !closing.has(pane.ptyId)) : listed
+    let stillClosing: Set<string> | undefined
+    if (closing.size) {
+      stillClosing = new Set<string>()
+      panes = []
+      for (const pane of listed) {
+        const id = pane.ptyId
+        if (closing.has(id)) {
+          stillClosing.add(id)
+        } else {
+          panes.push(pane)
+        }
+      }
+    } else {
+      panes = listed
+    }
     for (const ptyId of claims.keys()) {
       if (!panes.some((pane) => pane.ptyId === ptyId)) {
         claims.delete(ptyId)
       }
     }
     listeners.notify()
-    if (!backendLost) {
+    if (!backendLost && stillClosing) {
       for (const id of closing) {
-        if (!pendingCloses.has(id) && !listed.some((pane) => pane.ptyId === id)) {
+        if (!pendingCloses.has(id) && !stillClosing.has(id)) {
           closing.delete(id)
         }
       }
