@@ -23351,8 +23351,7 @@
       },
       "errors": {
         "hostChangedInFlight": "Der Host hat sich geändert, während {{method}} ausgeführt wurde. Aktualisiere die Ansicht, um zu prüfen, ob der Aufruf ausgeführt wurde.",
-        "linearFilterUpdateRequired": "Diese entfernte Laufzeitumgebung muss aktualisiert werden, um Linear-Issues zu filtern.",
-        "remoteDownloadUpdateRequired": "Der Remote-Dateidownload erfordert einen neueren Orca-Server. Aktualisiere den Headless-Server und versuche es erneut."
+        "linearFilterUpdateRequired": "Diese entfernte Laufzeitumgebung muss aktualisiert werden, um Linear-Issues zu filtern."
       },
       "repoHooks": {
         "candidateProvenanceMore": "{{first}} +{{count}} weitere",
@@ -27568,6 +27567,7 @@
       "redoDeleteKeptChanges": "„{{name}}“ wurde nach dem Wiederherstellen durch Rückgängig geändert und beim Wiederholen daher beibehalten."
     },
     "agentNotes": {
+      "customCliUnavailable": "Deine Notizen bleiben bearbeitbar. Wähle, falls verfügbar, einen integrierten Agenten.",
       "targetSelected": "ausgewählte",
       "targetActive": "aktive",
       "empty": "Keine Notizen zum Senden.",
@@ -37016,6 +37016,8 @@
     "usage": {
       "blockedUntilReset": "Gesperrt, bis das Limit ({{window}}) in {{duration}} zurückgesetzt wird",
       "blockedUntilResetUnknown": "Gesperrt, bis das Limit ({{window}}) zurückgesetzt wird",
+      "limitReached": "Limit ({{limit}}) erreicht · {{usage}}",
+      "modelWeekly": "{{model}} wöchentlich",
       "cursorModelsPool": "Cursor-Modelle"
     }
   },
