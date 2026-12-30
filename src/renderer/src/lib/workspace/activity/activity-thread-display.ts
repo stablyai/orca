@@ -208,8 +208,9 @@ export function getActivityThreadStatusPreview(
   if (toolPreview) {
     return toolPreview
   }
+  const isRunning = state === 'working' || state === 'waiting'
   // A turn that ended on tool output has no reply; an older turn's must not stand in for it.
-  if (entry.lastAssistantMessage && entry.lastAssistantMessageIsToolOutput) {
+  if (!isRunning && entry.lastAssistantMessage && entry.lastAssistantMessageIsToolOutput) {
     return ''
   }
   const assistant = usefulAssistantReply(entry.lastAssistantMessage ?? '', entry)
@@ -217,7 +218,7 @@ export function getActivityThreadStatusPreview(
     return assistant
   }
   // Working/waiting pings clear lastAssistantMessage; the completed-turn snapshot retains the last useful reply.
-  if (state !== 'working' && state !== 'waiting') {
+  if (!isRunning) {
     return usefulAssistantReply(entry.lastCompletedAssistantMessage ?? '', entry)
   }
   return ''
