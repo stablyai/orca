@@ -17,13 +17,13 @@ import {
 } from './use-new-worktree-drawer-navigation'
 import { useGroupWorkspaceCreate } from './use-new-workspace-group-target'
 import { useModalLifecycle, useNewWorkspaceAvailability } from './use-new-workspace-modal-state'
+import { useRouteOffline } from '../../../components/host-connection/RouteOfflineBanner'
 import { LauncherBox, LauncherMenus } from '../../launcher/LauncherBox'
 import { useLauncherFrame } from '../../launcher/launcher-frame'
 import { launcherBoxState } from '../../launcher/launcher-box-state'
 import { LauncherDictationScope } from '../../launcher/launcher-dictation'
 import { closeLauncherTop, launcherNavigation } from '../../launcher/launcher-navigation'
 import { LauncherSheets } from '../../launcher/LauncherSheets'
-import { useLauncherOffline } from '../../launcher/use-launcher-offline'
 import { useLauncherRepositories, useLauncherTarget } from './use-launcher-target'
 
 export function NewWorktreeModal(props: NewWorktreeModalProps) {
@@ -87,13 +87,7 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
   const hasOtherTarget =
     groupPick.options.length > 0 || groupPick.pickedName !== null || bots.pickedKey !== null
   const waitingForProjects = !hasOtherTarget && repos.length === 0
-  const offline = useLauncherOffline({
-    hostId,
-    desktopState,
-    project: bots.recipient ? null : formHost,
-    projectState,
-    hostLabelById
-  })
+  const offline = useRouteOffline({ hostId })
   const { existingWorktreePaths, retiredWorktreeNames } = useTakenWorkspaceNames(
     client,
     selectedRepo?.id,
@@ -329,7 +323,7 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
               model={box}
               waitingForProjects={waitingForProjects}
               loadingProjects={repoCatalog.loading}
-              offline={offline}
+              offline={machine ? { ...offline, hostName: machine.label } : offline}
               anchors={menuAnchors}
               active={formInteractive}
               typing={typing}

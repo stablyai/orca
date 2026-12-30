@@ -41,13 +41,17 @@ export function newerHostFeature(error: string, t: Translate): string | null {
 }
 
 const NO_BASE =
-  /is not a commit|invalid reference: |not a valid object name|\bbase ref\b|couldn't find remote ref/i
+  /is not a commit|invalid reference: |not a valid object name|couldn't find remote ref/i
 const DISK_FULL = /\bENOSPC\b|No space left on device/i
-// Orca's own refusals are whole sentences, whatever paths they name; Git's come with its marks.
-const OWN_WORDS = /^(?!.*(?:\b(?:fatal|error|hint): |^Command failed)).*[.!?。！？]$/s
+const GIT_MARK = /\b(?:fatal|error): |^Command failed/
 
 /** Why nothing started, in one plain sentence, with the computer's own words as its details. */
 export function describeCreateError(error: string, t: Translate): LoadErrorDescription {
+  const mark = GIT_MARK.exec(error)
+  // Orca's own refusals are whole sentences, whatever paths they name.
+  if (!mark && /[.!?。！？]$/.test(error)) {
+    return { message: error, details: null }
+  }
   if (NO_BASE.test(error)) {
     return {
       message: t(
@@ -72,7 +76,7 @@ export function describeCreateError(error: string, t: Translate): LoadErrorDescr
       details: error
     }
   }
-  return OWN_WORDS.test(error)
-    ? { message: error, details: null }
-    : describeLoadError(error, t, Infinity)
+  // From Git's mark on: a notice joins its lines, which hides the mark behind Git's progress.
+  const { message, details } = describeLoadError(error.slice(mark?.index), t, Infinity)
+  return { message, details: details && error }
 }
