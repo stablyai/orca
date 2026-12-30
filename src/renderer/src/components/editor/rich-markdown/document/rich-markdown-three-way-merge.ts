@@ -11,7 +11,7 @@ export type BaseEdit<T> = {
   replacement: T
 }
 
-export type MergeEditsOps<T, Seq> = {
+type MergeEditsOps<T, Seq> = {
   baseLength: number
   isEqual: (a: T, b: T) => boolean
   emitBaseRange: (out: string[], from: number, to: number) => void

@@ -1,6 +1,6 @@
 import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 
-export type UnifiedTerminalTabFields = {
+type UnifiedTerminalTabFields = {
   unifiedTabId: string | undefined
   isChatViewMode: boolean
   unifiedTabLabel: string | undefined

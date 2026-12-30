@@ -23,9 +23,9 @@ import { stylesSheet } from './agent-history-styles'
 import {
   MobileLoadErrorState,
   MobileNoMatchState,
-  MobileOfflineState,
   MobileStateView
 } from '../components/feedback/MobileStateView'
+import { MobileOfflineState } from '../components/host-connection/MobileOfflineState'
 import {
   AgentHistoryInterruptedNotice,
   AgentHistoryResumeNotice,
@@ -79,12 +79,8 @@ function MobileAgentSessionHistoryPanelContent({
     client,
     connState
   )
-  const { worktrees, worktreesLoaded, projectSetups } = useAgentHistoryWorkspaceContext(
-    client,
-    connState,
-    hostId,
-    worktreeId
-  )
+  const { worktrees, worktreesLoaded, projectSetups, reloadWorkspaceContext } =
+    useAgentHistoryWorkspaceContext(client, connState, hostId, worktreeId)
   const [query, setQuery] = useState('')
   const clearSearch = useCallback(() => setQuery(''), [])
   const list = useRef<SectionList<AiVault.AiVaultSession, MobileAgentHistorySection>>(null)
@@ -107,7 +103,14 @@ function MobileAgentSessionHistoryPanelContent({
     onSelectScope,
     onRefresh,
     retry
-  } = useMobileAgentHistoryState({ hostId, worktreeId, worktrees, worktreesLoaded, projectSetups })
+  } = useMobileAgentHistoryState({
+    hostId,
+    worktreeId,
+    worktrees,
+    worktreesLoaded,
+    projectSetups,
+    reloadWorkspaceContext
+  })
 
   const sessions = screenState.kind === 'ready' ? screenState.sessions : EMPTY_SESSIONS
   // The filter sheet keeps the last loaded sessions' agents while a newly picked scope loads.
@@ -205,7 +208,7 @@ function MobileAgentSessionHistoryPanelContent({
           feature={t('agentHistory.panel.needsNewerOrca', 'Agent history needs a newer version.')}
         />
       ) : screenState.kind === 'error' && connState !== 'connected' ? (
-        <MobileOfflineState onReconnect={retry} bottomInset={searchBarHeight} />
+        <MobileOfflineState bottomInset={searchBarHeight} />
       ) : screenState.kind === 'error' ? (
         <MobileLoadErrorState
           error={screenState.message}

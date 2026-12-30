@@ -20,7 +20,7 @@ export function agentSurfaceName(surface: AgentPickerSurface, t: Translate): str
 
 /** The agent field's closed face: an icon, the label and its muted detail. `muted` reads the label as
  *  a placeholder, for a choice that names no agent. */
-export function AgentLaunchPickerTriggerLabel({
+function AgentLaunchPickerTriggerLabel({
   icon,
   label,
   detail,
