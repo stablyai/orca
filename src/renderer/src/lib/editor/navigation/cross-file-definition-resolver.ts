@@ -10,18 +10,18 @@ import {
   mapWithBoundedConcurrency,
   selectRankedCrossFileCandidates
 } from './definition-candidate-ranking'
-import {
-  isImportedDirectory,
-  matchesGoPackageQualifier,
-  type GoPackageQualifier
-} from './go-package-qualifier'
+import { isImportedDirectory, type GoPackageQualifier } from './go-package-qualifier'
 import {
   getFamilyIncludePattern,
   type LanguageFamilyId,
   type TreeSitterGrammarId
 } from './language-grammar-registry'
 import { findDeclaringFilePaths } from './navigation-worker-client'
-import { extractGoPackageName } from './package-sibling-resolver'
+import {
+  canDeclareInGoPackage,
+  directoryOf,
+  narrowGoPackageDefinitions
+} from './package-sibling-resolver'
 import { findJavaTypeImport } from './polyglot-import-resolvers'
 import type {
   DefinitionSearchHost,
@@ -178,6 +178,11 @@ export async function resolveCrossFileDefinitions(
     }
   }
 
+  if (goPackage && targets.length > 1 && !request.signal?.aborted) {
+    targets = await narrowGoPackageDefinitions(request, host, goPackage.importPath, targets).catch(
+      () => targets
+    )
+  }
   if (request.signal?.aborted) {
     return null
   }
@@ -209,27 +214,4 @@ async function findImportedJavaTypes(
     imported = await findImported(declarations?.files ?? [])
   }
   return request.signal?.aborted ? [] : imported
-}
-
-/** Every file can, unless the symbol is qualified by an imported package that the file is not part of. */
-function canDeclareInGoPackage(
-  qualifier: GoPackageQualifier | null,
-  request: ResolveDefinitionRequest,
-  relativePath: string,
-  content: string
-): boolean {
-  if (!qualifier) {
-    return true
-  }
-  const packageName = extractGoPackageName(content)
-  const directory = directoryOf(relativePath)
-  // An external test (`package store_test`) shares its directory with the package it imports.
-  const isOwnPackage =
-    directory === directoryOf(normalizeRelativePath(request.relativePath, request.worktreePath)) &&
-    packageName === extractGoPackageName(request.sourceText)
-  return !isOwnPackage && matchesGoPackageQualifier(qualifier, packageName, directory)
-}
-
-function directoryOf(relativePath: string): string {
-  return relativePath.slice(0, Math.max(relativePath.lastIndexOf('/'), 0))
 }
