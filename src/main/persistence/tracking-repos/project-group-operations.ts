@@ -18,6 +18,7 @@ import {
 } from '#shared/workspace-setup/repo-hook-settings-defaults'
 import { getNextRootProjectOrder } from '../../../shared/sidebar-list/sections/root-project-order'
 import { getFolderWorkspaceHostId } from '../../../shared/folder-workspaces/folder-workspace-host-id'
+import { isThreadHomeRequestOrGroup } from '#shared/folder-workspaces/thread-home'
 import {
   getRepoHostIdentity,
   getRepoHostIdentityForParts
@@ -81,12 +82,23 @@ export class ProjectGroupPersistenceOperations {
   }
 
   createProjectGroup(input: {
+    id?: string
     name: string
     parentPath?: string | null
     connectionId?: string | null
     parentGroupId?: string | null
     createdFrom: ProjectGroup['createdFrom']
   }): ProjectGroup {
+    if (input.id !== undefined) {
+      const existing = this.state.projectGroups?.find((group) => group.id === input.id)
+      // Why: a copy request retried after a lost reply must not fail or duplicate the group.
+      if (existing) {
+        return existing
+      }
+      if (isThreadHomeRequestOrGroup(input.id)) {
+        throw new Error(`Project group id "${input.id}" is reserved for the thread home group`)
+      }
+    }
     let maxOrder = -1
     // Large persisted lists can exceed spread argument limits.
     for (const existingGroup of this.state.projectGroups ?? []) {

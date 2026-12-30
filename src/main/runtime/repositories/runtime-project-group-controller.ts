@@ -99,6 +99,7 @@ export class RuntimeProjectGroupController {
   }
 
   async createGroup(input: {
+    id?: string
     name: string
     parentPath?: string | null
     connectionId?: string | null
@@ -110,6 +111,7 @@ export class RuntimeProjectGroupController {
       throw new Error('runtime_unavailable')
     }
     const group = store.createProjectGroup({
+      id: input.id,
       name: input.name,
       parentPath: input.parentPath ?? null,
       connectionId: input.connectionId ?? null,

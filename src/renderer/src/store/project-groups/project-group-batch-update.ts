@@ -14,6 +14,7 @@ import { getRepoExecutionHostId } from '../../../../shared/execution-host/execut
 import { getRuntimeTargetHostId } from '../../runtime/rpc/targets/runtime-client-target'
 import { adoptFromEndpoint } from '../host-catalog/endpoint-catalog-adoption'
 import { persistProjectGroupUpdates } from './project-group-update-persistence'
+import { getProjectGroupCopyMutations } from './project-group-host-copies'
 
 export function createProjectGroupBatchUpdateAction(
   set: AppStoreSet,
@@ -28,13 +29,24 @@ export function createProjectGroupBatchUpdateAction(
         mutations: (ProjectGroupMutation & { ownerHostId: string | null })[]
       }
     >()
-    for (const { groupId, updates, hostId } of mutations) {
+    const routed = new Set<string>()
+    const copyMutations = getProjectGroupCopyMutations(state.projectGroups, mutations)
+    for (const [index, { groupId, updates, hostId }] of [
+      ...mutations,
+      ...copyMutations
+    ].entries()) {
       const target = runtimeTargetForProjectGroupOwner(state, groupId, hostId)
       if (!target) {
         return false
       }
       const ownerHostId = resolveProjectGroupOwnerHostId(state, groupId, hostId)
       const key = getRuntimeTargetHostId(target)
+      const routeKey = `${key}\u0000${groupId}`
+      // Why: a copy on a host the caller's own mutation already reaches would apply twice.
+      if (index >= mutations.length && routed.has(routeKey)) {
+        continue
+      }
+      routed.add(routeKey)
       let batch = batches.get(key)
       if (!batch) {
         batch = { target, mutations: [] }

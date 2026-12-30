@@ -102,6 +102,7 @@ export function registerProjectGroupHandlers(
       'invalid_project_group_create_args'
     )
     const group = store.createProjectGroup({
+      id: args.id,
       name: args.name,
       parentPath: args.parentPath ?? null,
       connectionId: args.connectionId ?? null,

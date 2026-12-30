@@ -8,6 +8,7 @@ import { normalizeExecutionHostId } from '../../../shared/execution-host/executi
 
 export const ProjectGroupCreateArgs = lazyZodSchema(() =>
   z.object({
+    id: z.string().min(1).optional(),
     name: z.string().min(1),
     parentPath: z.string().nullable().optional(),
     connectionId: z.string().nullable().optional(),

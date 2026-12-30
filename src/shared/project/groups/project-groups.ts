@@ -13,6 +13,8 @@ export function normalizeProjectGroupName(name: string, fallback = 'Untitled gro
 }
 
 export function createProjectGroup(input: {
+  /** Adopts another host's group id so both copies render as one group. */
+  id?: string
   name: string
   parentPath?: string | null
   connectionId?: string | null
@@ -24,9 +26,10 @@ export function createProjectGroup(input: {
   const now = input.now ?? Date.now()
   return {
     id:
-      input.createdFrom === 'thread-home'
+      input.id ??
+      (input.createdFrom === 'thread-home'
         ? THREAD_HOME_GROUP_PREFIX + createNonSecureContextUuid()
-        : createNonSecureContextUuid(),
+        : createNonSecureContextUuid()),
     name: normalizeProjectGroupName(input.name),
     parentPath: input.parentPath ?? null,
     connectionId: input.connectionId ?? null,
