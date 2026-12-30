@@ -23,7 +23,7 @@ export function parseTabWorkspaceSpot(raw: unknown): TabWorkspaceSpot | null {
     return null
   }
   const hostId = parseExactHostId(raw.hostId)
-  const { workspaceKey, groupId, afterTabId, splitSide, opening } = raw
+  const { workspaceKey, groupId, afterTabId, splitSide } = raw
   if (!hostId) {
     return null
   }
@@ -34,8 +34,7 @@ export function parseTabWorkspaceSpot(raw: unknown): TabWorkspaceSpot | null {
     ...(typeof afterTabId === 'string' || afterTabId === null ? { afterTabId } : {}),
     ...(splitSide === 'left' || splitSide === 'right' || splitSide === 'up' || splitSide === 'down'
       ? { splitSide }
-      : {}),
-    ...(opening === true ? { opening } : {})
+      : {})
   }
 }
 

@@ -32,11 +32,12 @@ export function desktopCoreBuildArgs(alreadyBundled, root) {
   const defines = {
     __ORCA_DESKTOP_AOT_CORE_WORKERS__: JSON.stringify(workerPaths),
     'import.meta.env.MODE': JSON.stringify('production'),
-    ...darkBuildSwitches.darkBuildDefines()
+    ...darkBuildSwitches.reusableBuildDefines()
   }
   return {
     entries: workers.map((entry) => join(root, entry)),
     externalModules: ['@napi-rs/canvas'],
+    defines,
     defineArgs: Object.entries(defines).flatMap(([name, value]) => ['--define', `${name}=${value}`])
   }
 }

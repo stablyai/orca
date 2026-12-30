@@ -27,7 +27,8 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
 
   constructor(
     private readonly agents: StructuredAgentRegistry,
-    private readonly closeAdapters: () => Promise<void>
+    private readonly closeAdapters: () => Promise<void>,
+    private readonly extraAdapters?: () => readonly Adapter[]
   ) {}
 
   supportsCreate = (location: AgentSessionExecutionLocation, agent: string): boolean =>
@@ -46,7 +47,7 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
   }
 
   async releaseAcquisition(input: { sessionId: string }): Promise<boolean> {
-    return releaseSessionRoute(input, this.routes, () => this.adapters())
+    return releaseSessionRoute(input, this.routes, () => this.allAdapters())
   }
 
   open: Adapter['open'] = (input) => this.owner(input.sessionId).open(input)
@@ -118,11 +119,11 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
     )?.adapter.nameProviderConversation?.(input)
 
   stopProviderNaming = (): void =>
-    this.adapters().forEach((adapter) => adapter.stopProviderNaming?.())
+    this.allAdapters().forEach((adapter) => adapter.stopProviderNaming?.())
 
   // Every adapter, so a session still starting hears it; only one that holds the session acts.
   promptSuggestionInterestChanged = (sessionId: string, wanted: boolean): void => {
-    for (const adapter of this.adapters()) {
+    for (const adapter of this.allAdapters()) {
       adapter.promptSuggestionInterestChanged?.(sessionId, wanted)
     }
   }
@@ -162,6 +163,7 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
   backgroundTaskStops = (id: string) => this.live(id)?.backgroundTaskStops?.(id)
 
   private live = (id: string) => this.liveOwnerOrNull(id)
+  usageLimitWork = (id: string) => this.live(id)?.usageLimitWork?.(id)
   usageLimitResetRead = (id: string, turnItemId: string) =>
     this.live(id)?.usageLimitResetRead?.(id, turnItemId)
   holdsDispatch = (id: string) => this.live(id)?.holdsDispatch?.(id) ?? false
@@ -190,15 +192,17 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
   // A start's owner outlives its route: exit acknowledgment may drop the route while the owner
   // still reads its ending, so both calls reach the adapters by exact generation, not by route.
   startupEnding = (sessionId: string, acquisitionGeneration: string) =>
-    this.adapters()
+    this.allAdapters()
       .map((adapter) => adapter.startupEnding?.(sessionId, acquisitionGeneration))
       .find((ending) => ending !== undefined)
 
   endedBeforeAcquire = (sessionId: string, generation: string): boolean =>
-    this.adapters().some((each) => each.endedBeforeAcquire?.(sessionId, generation))
+    this.allAdapters().some((each) => each.endedBeforeAcquire?.(sessionId, generation))
 
   retireStartup = (sessionId: string, acquisitionGeneration: string): void =>
-    this.adapters().forEach((adapter) => adapter.retireStartup?.(sessionId, acquisitionGeneration))
+    this.allAdapters().forEach((adapter) =>
+      adapter.retireStartup?.(sessionId, acquisitionGeneration)
+    )
 
   awaitStoppedRequestEnd = async (sessionId: string, stoppedAt: number) =>
     this.liveOwnerOrNull(sessionId)?.awaitStoppedRequestEnd?.(sessionId, stoppedAt)
@@ -248,7 +252,7 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
   projectOptions: Adapter['projectOptions'] = (sessionId, options) =>
     this.liveOwnerOrNull(sessionId)?.projectOptions?.(sessionId, options)
 
-  readOptions = (input: { sessionId: string; fence: number }) => {
+  readOptions = async (input: { sessionId: string; fence: number }) => {
     const reader = this.owner(input.sessionId).readOptions
     if (!reader) {
       throw new Error(`structured session ${input.sessionId} does not report options`)
@@ -379,4 +383,9 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
   }
 
   private adapters = (): Adapter[] => this.agents.registrations().map((r) => r.adapter)
+
+  private allAdapters = (): Adapter[] => {
+    const extra = this.extraAdapters?.()
+    return extra?.length ? [...this.adapters(), ...extra] : this.adapters()
+  }
 }

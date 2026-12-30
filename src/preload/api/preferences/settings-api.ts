@@ -31,6 +31,8 @@ export type SettingsApi = {
   onAgentHookNotice?: (callback: (notice: AgentHookNotice) => void) => () => void
   /** A hook write settled, from any window, the CLI or startup; read the rows again. */
   onAgentHooksChanged?: (callback: () => void) => () => void
+  /** Web only. Compare a confirmed server with the persisted choice before removal. */
+  getWebDefaultRemovalState?: (environmentId: string) => 'default' | 'cleared' | 'changed'
   setActiveRuntimeEnvironmentPreference: (args: {
     environmentId: string | null
   }) => Promise<GlobalSettings>

@@ -1,12 +1,9 @@
 // Which chat the owner's newest comment on an item went to, and whether its agent took it in: read from
 // the mail, never guessed.
 import { botItemsChangeScope, type BotChangeScope } from '#shared/bots/core/bot-change-scope'
-import type { BotItemEvent } from '#shared/bots/items/bot-items'
+import type { BotItemCommentMail, BotItemEvent } from '#shared/bots/items/bot-items'
 import { BOT_ITEM_MAIL_ID_PREFIX } from '#shared/bots/items/bot-item-note-runs'
-import {
-  botItemUnansweredComment,
-  type BotItemCommentMail
-} from '#shared/bots/items/bot-item-comment-wait'
+import { botItemUnansweredComment } from '#shared/bots/items/bot-item-comment-wait'
 import { parseBotItemMailOwner, parseBotItemMailUids } from '#shared/bots/items/bot-item-owner'
 import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import { listenForQuestionEdges } from '../../runtime/orchestration/db/messages/question-edges'
@@ -24,20 +21,30 @@ export async function readBotItemCommentMail(
   recent: readonly BotItemEvent[],
   resolveDb: (() => string | OrchestrationDb | null) | undefined,
   deadlineMs = OWNER_DETAIL_DEADLINE_MS,
-  reader?: Pick<OrchestrationReaderClient, 'readFile'>
+  reader?: Pick<OrchestrationReaderClient, 'readFile'>,
+  signal?: AbortSignal
 ): Promise<BotItemCommentMail | undefined> {
+  if (signal?.aborted) {
+    return undefined
+  }
   const eventId = botItemUnansweredComment(recent)?.id
   if (!eventId || !resolveDb || deadlineMs <= 0) {
     return undefined
   }
   const messageId = `${BOT_ITEM_MAIL_ID_PREFIX}${eventId}`
   let timer: ReturnType<typeof setTimeout> | undefined
+  let onAbort: (() => void) | undefined
   try {
     const db = resolveDb()
+    if (signal?.aborted) {
+      return undefined
+    }
     const path = typeof db === 'string' ? db : db?.dbPath
     let mail
     if (path && path !== ':memory:') {
       const abort = new AbortController()
+      onAbort = () => abort.abort(signal?.reason)
+      signal?.addEventListener('abort', onAbort, { once: true })
       timer = setTimeout(() => abort.abort(), deadlineMs)
       timer.unref?.()
       const client = reader ?? orchestrationReader()
@@ -46,7 +53,7 @@ export async function readBotItemCommentMail(
     } else if (db && typeof db !== 'string') {
       mail = db.inbox.getMessageById(messageId)
     }
-    if (!mail?.to_handle.startsWith(CHAT)) {
+    if (signal?.aborted || !mail?.to_handle.startsWith(CHAT)) {
       return undefined
     }
     const sessionId = mail.to_handle.slice(CHAT.length)
@@ -55,6 +62,9 @@ export async function readBotItemCommentMail(
     return undefined
   } finally {
     clearTimeout(timer)
+    if (onAbort) {
+      signal?.removeEventListener('abort', onAbort)
+    }
   }
 }
 

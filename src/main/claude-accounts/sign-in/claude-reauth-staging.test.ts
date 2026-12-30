@@ -65,7 +65,11 @@ it('flags mismatches, isolates refused/failed re-auth, and merges mcpOAuth only 
     env: {}
   })
   const service = new ClaudeAccountService(
-    { getSettings: () => settings, updateSettings: (p) => (settings = { ...settings, ...p }) },
+    {
+      getSettings: () => settings,
+      updateSettingsAndFlush: vi.fn(),
+      updateSettings: (p) => (settings = { ...settings, ...p })
+    },
     {
       evictInactiveClaudeCache: vi.fn(),
       refreshForClaudeAccountChange: vi.fn(async () => createEmptyRateLimitState())
