@@ -47,7 +47,7 @@ export function agyMaintenanceCommand(args: string[]) {
 
 export async function checkAgyTerminalVersion(
   program: string,
-  prefix: string[],
+  prefix: readonly string[],
   args: string[],
   env: NodeJS.ProcessEnv,
   cwd?: string

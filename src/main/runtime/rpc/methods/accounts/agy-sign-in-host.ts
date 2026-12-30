@@ -1,5 +1,6 @@
 import { isAbsolute } from 'node:path'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
+import { AGY_HOST_SELECTION } from '../../../../antigravity/accounts/agy-account-selection'
 import { getAntigravityAccountService } from '../../../../antigravity/accounts/native-account-host'
 import * as chatBackend from './antigravity-chat-backend'
 import { reconcileAgyLoginWatchAfterInAppSignIn } from '../../../../antigravity/login/agy-login-change-watch'
@@ -98,6 +99,13 @@ export function createAgySignInHost(
     },
     signedIn: async (completedIntent) => {
       if (profile) {
+        const id = AGY_HOST_SELECTION.current()
+        if (id && (!profile.accountId || profile.accountId === id)) {
+          AGY_HOST_SELECTION.noteVerifiedLogin(id, { repaired: true })
+          loginChange.forgetAgyLogin(runtime.parts.host, { signedIn: true })
+          chatBackend.restartIdleAgyChats({ runtime: 'host' })
+        }
+        void loginChange.refreshAntigravityUsageAfterSignIn(runtime, null)
         return
       }
       const outgoing = completedIntent === 'changeAccount' ? selection.readReplacing() : null

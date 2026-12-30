@@ -48,24 +48,31 @@ const markerPresent = async (path: string): Promise<boolean> =>
 const CONFLICT =
   'The native Antigravity credential changed during selection; refresh before retrying.'
 
-export function createAntigravityHostCredentialBackend(home: string): AntigravityCredentialBackend {
+export function createAntigravityHostCredentialBackend(
+  home: string,
+  readOnly = false
+): AntigravityCredentialBackend {
   if (process.platform === 'win32') {
     return createAntigravityWindowsCredentialBackend(getAntigravityWindowsHome(process.env))
   }
   if (antigravityStoreFollowsKeychainLock(process.env)) {
-    return createKeychainLockCredentialBackend(home)
+    return createKeychainLockCredentialBackend(home, readOnly)
   }
   return createPosixCredentialBackend(
     home,
     isAntigravityFileStorageHost(process.env) ||
-      (process.platform === 'linux' && isAntigravityContainerOrWslHost())
+      (process.platform === 'linux' && isAntigravityContainerOrWslHost()),
+    readOnly
   )
 }
 
 /** Picks agy's store at each operation, since the keychain can lock or unlock in between. */
-function createKeychainLockCredentialBackend(home: string): AntigravityCredentialBackend {
-  const files = createPosixCredentialBackend(home, true)
-  const keychain = createPosixCredentialBackend(home, false)
+function createKeychainLockCredentialBackend(
+  home: string,
+  readOnly: boolean
+): AntigravityCredentialBackend {
+  const files = createPosixCredentialBackend(home, true, readOnly)
+  const keychain = createPosixCredentialBackend(home, false, readOnly)
   const current = async () =>
     (await antigravityUsesFileStoreAsync(process.env)) ? files : keychain
   return {
@@ -81,12 +88,13 @@ function createKeychainLockCredentialBackend(home: string): AntigravityCredentia
 }
 
 export function createProfileCredentialBackend(appDataDir: string) {
-  return createPosixCredentialBackend(appDataDir, true, appDataDir, {})
+  return createPosixCredentialBackend(appDataDir, true, false, appDataDir, {})
 }
 
 function createPosixCredentialBackend(
   home: string,
   keyringBypassed: boolean,
+  readOnly: boolean,
   root = join(home, '.gemini', 'antigravity-cli'),
   env = process.env
 ): AntigravityCredentialBackend {
@@ -108,11 +116,12 @@ function createPosixCredentialBackend(
     activeSlot
   }
   if (location.keyringBypassed) {
-    const readActive = async () => files[await readableSlot()].read()
+    const readForImport = async () => readFallbackTokenFile(root, await readableSlot(), false)
+    const readActive = readOnly ? readForImport : async () => files[await readableSlot()].read()
     return {
       automaticSelection: async () => true,
       read: readActive,
-      readForImport: async () => readFallbackTokenFile(root, await readableSlot(), false),
+      readForImport,
       write: (contents, expected, beforeWrite) => {
         let sourceSlot: AntigravityCredentialSlot | undefined
         const verifySource = async () => {
@@ -212,7 +221,7 @@ function createPosixCredentialBackend(
       )
       return otherPresence === 'timeout' ? otherPresence : otherPresence !== 'locked'
     },
-    read: () => readActiveCredential(true),
+    read: () => readActiveCredential(true, !readOnly),
     readForImport: () => readActiveCredential(true, false),
     ...(process.platform === 'darwin'
       ? {
@@ -221,7 +230,13 @@ function createPosixCredentialBackend(
             const revision = keyrings[slot].revision
             const item = (await fileStoreOnly()) || !revision ? null : await revision()
             // With no keychain item agy uses its token file, which reads without a prompt.
-            return item ?? { credential: await files[slot].read() }
+            return (
+              item ?? {
+                credential: readOnly
+                  ? await readFallbackTokenFile(root, slot, false)
+                  : await files[slot].read()
+              }
+            )
           }
         }
       : {}),

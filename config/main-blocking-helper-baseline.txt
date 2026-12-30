@@ -54,6 +54,7 @@
 1 src/main/ai-vault/scanners/opencode/sqlite/session-scanner-opencode-sqlite-open.ts
 1 src/main/ai-vault/session-titles/session-title-resolver.ts
 4 src/main/amp/hook-service.ts
+1 src/main/antigravity/accounts/agy-account-selection.ts # one-shot Linux startup: check WSLInterop before any login read so private and shared account paths never overlap
 1 src/main/antigravity/accounts/native-account-host.ts
 2 src/main/antigravity/credentials/native-credential-backend.ts
 1 src/main/antigravity/credentials/native-file-credentials.ts

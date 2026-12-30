@@ -64,8 +64,16 @@ export class AntigravityLoginReader {
     private readonly accountSwitchingEnabled = () => false,
     private readonly withVaultWrite = <T>(operation: () => Promise<T>) => operation(),
     // While Orca's sign-in runs, agy may rewrite its login in place under the same `cdat`.
-    private readonly signInHoldsLogin = () => false
+    private readonly signInHoldsLogin = () => false,
+    private readonly importLogin?: (
+      vault: AntigravityAccountVault,
+      login: AntigravityNativeCredential
+    ) => boolean
   ) {}
+
+  refusedRead(fingerprint: string): boolean {
+    return this.refused?.fingerprint === fingerprint
+  }
 
   /** `quiet`: what the caller already read without a prompt. `fingerprint`: the keychain item's,
    *  when it held still across the read, so the login read is the one it names. */
@@ -160,9 +168,11 @@ export class AntigravityLoginReader {
     vault: AntigravityAccountVault,
     current?: AntigravityNativeCredential
   ): { matched: boolean; changed: boolean; finish: () => void } {
+    // Keep a newer login and its fingerprint in the same vault write, even when choosing a different row.
+    const imported = current && this.importLogin?.(vault, current)
     const read = this.lastRead
     if (!read || (current && current.contents !== read.current.contents)) {
-      return { matched: false, changed: false, finish: () => {} }
+      return { matched: false, changed: !!imported, finish: () => {} }
     }
     const login = current ?? read.current
     const entry = verifiedAntigravityLogin(
@@ -176,7 +186,7 @@ export class AntigravityLoginReader {
     }
     return {
       matched: true,
-      changed,
+      changed: changed || !!imported,
       finish: () => {
         if (this.lastRead === read) {
           this.lastRead = null

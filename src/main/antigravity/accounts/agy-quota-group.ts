@@ -1,3 +1,4 @@
+import { privateAntigravityAccountsEnabled } from './agy-account-selection'
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import { agentSessionProviderHandleChainHead } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
@@ -135,9 +136,10 @@ export function readAgySwitchBackups(
   paused: ReadonlySet<string>,
   now: number
 ) {
-  const source = !vault.pendingAutomaticSelection
-    ? vault.accounts.find((account) => account.id === vault.selectedAccountId)
-    : undefined
+  const source =
+    privateAntigravityAccountsEnabled() || !vault.pendingAutomaticSelection
+      ? vault.accounts.find((account) => account.id === vault.selectedAccountId)
+      : undefined
   if (!source || !vault.selectedAccountId) {
     return undefined
   }

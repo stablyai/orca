@@ -113,6 +113,12 @@ export async function runProfileLogin(
         countAgy('identity_mismatch')
         return { error: 'Sign in with the original Antigravity account.' }
       }
+      if (!account) {
+        vault.selectedAccountId = row.id
+        delete vault.pendingAutomaticSelection
+        delete vault.pendingManualSelection
+        delete vault.driftingAccountIds
+      }
       const target = paths.antigravityProfileDir(userDataDir, row.id)
       await paths.withAntigravityProfileLock(target, () =>
         withFileTransactionLock(target, async () => {
@@ -149,8 +155,15 @@ export async function runProfileLogin(
           ) {
             throw new Error('Antigravity login changed.')
           }
-          await rename(dir, target)
-          promoted = true
+          try {
+            await rename(dir, target)
+            promoted = true
+          } catch (error) {
+            if (await lstatIfPresent(target)) {
+              throw error
+            }
+            // The vault is durable. First use will fill the missing folder.
+          }
         })
       )
       if (account && account.id === row.id) {
