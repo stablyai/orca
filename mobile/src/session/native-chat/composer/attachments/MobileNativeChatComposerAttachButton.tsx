@@ -180,9 +180,13 @@ function AddToMessageSheet({
       }}
       onAfterClose={() => {
         // A row tapped on the way out, too late for the other, still does what it says.
-        const run = afterCloseRef.current ?? onLeaveRef.current
+        const picker = afterCloseRef.current
+        const run = picker ?? onLeaveRef.current
         afterCloseRef.current = null
         onLeaveRef.current = null
+        if (picker) {
+          Keyboard.dismiss()
+        }
         run?.()
       }}
       dragContentToDismiss
