@@ -604,7 +604,7 @@
       "copyFailed": "Falha ao copiar",
       "copyMessage": "Copiar mensagem",
       "quoteMessage": "Citar mensagem inteira",
-      "selectTextToCopyOrQuote": "Selecionar trecho para citar",
+      "selectTextToCopyOrQuote": "Copiar ou citar um trecho",
       "selectText": "Selecionar texto",
       "rewind": "Voltar até aqui",
       "title": "Mensagem"

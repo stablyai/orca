@@ -612,7 +612,7 @@
       "copyFailed": "Échec de la copie",
       "copyMessage": "Copier le message",
       "quoteMessage": "Citer tout le message",
-      "selectTextToCopyOrQuote": "Choisir le texte à citer",
+      "selectTextToCopyOrQuote": "Copier ou citer un extrait",
       "selectText": "Sélectionner le texte",
       "rewind": "Revenir ici",
       "title": "Message"

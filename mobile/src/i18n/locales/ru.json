@@ -541,7 +541,7 @@
       "copyFailed": "Не удалось скопировать",
       "copyMessage": "Копировать сообщение",
       "quoteMessage": "Цитировать целиком",
-      "selectTextToCopyOrQuote": "Выбрать текст для цитаты",
+      "selectTextToCopyOrQuote": "Копировать / цитировать…",
       "selectText": "Выделить текст",
       "rewind": "Вернуться к этому сообщению",
       "title": "Сообщение"
