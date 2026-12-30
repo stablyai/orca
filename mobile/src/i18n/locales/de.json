@@ -3813,7 +3813,9 @@
       "projectUnavailableOnHost": "Das Projekt dieses Eintrags ist auf diesem Host nicht verfügbar.",
       "searchFailed": "Suche fehlgeschlagen",
       "selectedAgentDisabled": "Der ausgewählte Agent ist deaktiviert. Wähle vor dem Erstellen einen aktivierten Agenten aus.",
-      "jiraLinkFailed": "Dieser Jira-Link konnte nicht geladen werden. Leere das Feld und füge den Link erneut ein."
+      "jiraLinkFailed": "Dieser Jira-Link konnte nicht geladen werden. Leere das Feld und füge den Link erneut ein.",
+      "noBase": "Der Ausgangsbranch wurde nicht gefunden. Wähle einen anderen und versuche es erneut.",
+      "noGitAccess": "Dein Computer konnte sich nicht beim Git-Server dieses Projekts anmelden."
     },
     "projectTargets": {
       "hostsConfigured": "{{count}} Hosts konfiguriert"
@@ -3823,7 +3825,7 @@
       "taskUnconfirmed": "Orca konnte nicht bestätigen, dass die Aufgabe gesendet wurde. Vor dem erneuten Senden den Arbeitsbereich prüfen.",
       "draftSaveFailed": "Änderungen am Entwurf konnten nicht gespeichert werden. Prüfe vor dem erneuten Senden den Arbeitsbereich.",
       "draftKept": "Der Entwurf ist unter „Neuer Arbeitsbereich“ zu finden.",
-      "promptNeedsUpdate": "Aktualisiere Orca auf diesem Computer, um beim Start eine Aufgabe zu senden.",
+      "promptNeedsNewerOrca": "Zum Starten mit einer Aufgabe wird eine neuere Version benötigt.",
       "taskNotSent": "Die Aufgabe wurde nicht gesendet. Der Entwurf ist unter „Neuer Arbeitsbereich“ zu finden.",
       "newWorkspace": "Neuer Arbeitsbereich",
       "messageBot": "Nachricht an {{name}}",
@@ -3870,8 +3872,7 @@
       "noProject": "Kein Projekt",
       "noProjectNeedsNewerOrca": "Zum Starten ohne Projekt wird eine neuere Version benötigt.",
       "noProjectNeedsUpdate": "Orca aktualisieren",
-      "startWithoutProject": "Ohne Projekt starten",
-      "updateForNoProject": "Aktualisiere Orca auf diesem Computer, um ohne Projekt zu starten."
+      "startWithoutProject": "Ohne Projekt starten"
     }
   },
   "notifications": {

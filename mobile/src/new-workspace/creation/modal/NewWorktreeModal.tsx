@@ -23,6 +23,7 @@ import { launcherBoxState } from '../../launcher/launcher-box-state'
 import { LauncherDictationScope } from '../../launcher/launcher-dictation'
 import { closeLauncherTop, launcherNavigation } from '../../launcher/launcher-navigation'
 import { LauncherSheets } from '../../launcher/LauncherSheets'
+import { useLauncherOffline } from '../../launcher/use-launcher-offline'
 import { useLauncherRepositories, useLauncherTarget } from './use-launcher-target'
 
 export function NewWorktreeModal(props: NewWorktreeModalProps) {
@@ -86,6 +87,13 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
   const hasOtherTarget =
     groupPick.options.length > 0 || groupPick.pickedName !== null || bots.pickedKey !== null
   const waitingForProjects = !hasOtherTarget && repos.length === 0
+  const offline = useLauncherOffline({
+    hostId,
+    desktopState,
+    project: bots.recipient ? null : formHost,
+    projectState,
+    hostLabelById
+  })
   const { existingWorktreePaths, retiredWorktreeNames } = useTakenWorkspaceNames(
     client,
     selectedRepo?.id,
@@ -288,6 +296,7 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
           interactive={formInteractive}
           draft={draft}
           loading={repoCatalog.loading && !hasOtherTarget}
+          away={offline.state !== null}
           hasRepos={repos.length > 0 || hasOtherTarget}
           // A failed project read doesn't hide groups or a bot that can still be picked.
           loadError={hasOtherTarget ? null : repoCatalog.loadError}
@@ -320,6 +329,7 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
               model={box}
               waitingForProjects={waitingForProjects}
               loadingProjects={repoCatalog.loading}
+              offline={offline}
               anchors={menuAnchors}
               active={formInteractive}
               typing={typing}

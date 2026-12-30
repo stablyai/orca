@@ -12,13 +12,9 @@ import { useWorkspaceClient } from '../../worktree/execution-hosts/use-workspace
 import { useWorkspaceHostName } from '../../worktree/execution-hosts/use-workspace-host-name'
 import { HostOfflineBanner, useHostOfflineBanner } from './HostOfflineBanner'
 
-/** The offline line over what a screen keeps while the computer its route is on is out. */
-export function RouteOfflineBanner({
-  hasData = true,
-  asOf = null,
-  live = false,
-  host
-}: {
+type RouteOfflineProps = {
+  /** By default the route's computer. */
+  hostId?: string
   hasData?: boolean
   /** When what it keeps was read. */
   asOf?: number | null
@@ -26,9 +22,24 @@ export function RouteOfflineBanner({
   live?: boolean
   /** The view's own host: a relayed server can be out while the paired desktop it rides stays connected. */
   host?: { name: string; client: RpcClient | null; online: boolean }
-}) {
+}
+
+/** The offline line over what a screen keeps while the computer its route is on is out. */
+export function RouteOfflineBanner(props: RouteOfflineProps) {
+  return <HostOfflineBanner {...useRouteOffline(props)} />
+}
+
+/** That line's words and state, for a screen that also changes with them. */
+export function useRouteOffline({
+  hostId: namedHostId,
+  hasData = true,
+  asOf = null,
+  live = false,
+  host
+}: RouteOfflineProps): Parameters<typeof HostOfflineBanner>[0] {
   const t = useMobileTranslation()
-  const hostId = firstParam(useLocalSearchParams<{ hostId?: string | string[] }>().hostId)
+  const params = useLocalSearchParams<{ hostId?: string | string[] }>()
+  const hostId = namedHostId ?? firstParam(params.hostId)
   const route = useWorkspaceClient(hostId)
   const inputs = useHostConnectionInputs(hostId)
   const routeHostName = useWorkspaceHostName(hostId)
@@ -52,5 +63,5 @@ export function RouteOfflineBanner({
     asOf,
     live
   })
-  return <HostOfflineBanner hostName={host?.name || routeHostName} state={state} />
+  return { hostName: host?.name || routeHostName, state }
 }

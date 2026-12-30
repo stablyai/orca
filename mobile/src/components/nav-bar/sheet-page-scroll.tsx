@@ -9,6 +9,7 @@ import {
   type RefObject
 } from 'react'
 import {
+  Keyboard,
   ScrollView,
   View,
   type ScrollViewInstance,
@@ -30,6 +31,22 @@ export type PagerScroll = {
   setOverflows?: (overflows: boolean) => void
 }
 export const PagerScrollContext = createContext<PagerScroll | null>(null)
+
+/** As tall as a content-sized sheet may be, and a hold on its own scroll and content drag. */
+type SheetFill = { height: number; hold: () => () => void }
+export const SheetFillContext = createContext<SheetFill | null>(null)
+
+/** A page of a content-sized sheet that fills it and scrolls its own list; the sheet eases to it and back. */
+export function SheetFillPage({ children }: { children: ReactNode }) {
+  const fill = useContext(SheetFillContext)
+  const hold = fill?.hold
+  useLayoutEffect(() => {
+    // The field left under it keeps the keyboard up otherwise.
+    Keyboard.dismiss()
+    return hold?.()
+  }, [hold])
+  return <View style={{ height: fill?.height }}>{children}</View>
+}
 
 export function useSheetPageTop(title: string): void {
   const scroll = useContext(SheetPageScrollContext)
