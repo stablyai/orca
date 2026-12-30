@@ -189,7 +189,6 @@
       "invalidPairingCode": "配對碼無效，請從電腦複製後重新貼上",
       "invalidQrCode": "無效的 Orca QR Code",
       "openSettings": "開啟設定",
-      "pairingFailed": "配對失敗：{{error}}",
       "pasteCodeMessage": "複製電腦上 QR Code 下方顯示的配對碼。",
       "pasteCodePlaceholder": "orca://pair?code=... 或貼上配對碼",
       "pasteCodeTitle": "貼上配對碼",
@@ -258,7 +257,6 @@
       "predictiveEchoStyle": "預測文字樣式"
     },
     "pairing": {
-      "connectTimedOut": "你的電腦在 {{seconds}} 秒內沒有回應。",
       "codeExpired": "此配對碼已過期或已被使用。請在電腦上顯示新的配對碼。",
       "noAnswer": "你的電腦沒有回應。請確認電腦未進入睡眠且已開啟 Orca，然後再試一次。",
       "looking": "正在尋找你的電腦…",
@@ -3218,7 +3216,8 @@
     },
     "emptyState": {
       "connectComputer": "連線至你的電腦",
-      "openSettingsMobile": "在電腦上開啟 Orca，然後前往「設定」→「行動版」。"
+      "openSettingsMobile": "在電腦上開啟 Orca，然後前往「設定」→「行動版」。",
+      "getOrca": "電腦上還沒有 Orca？前往 orca.dev 取得"
     },
     "automationsTab": {
       "connectDesktop": "請連線 {{desktop}}，才能檢視及執行自動化。",
@@ -3740,7 +3739,9 @@
       "projectUnavailableOnHost": "此主機上無法使用該項目的專案。",
       "searchFailed": "搜尋失敗",
       "selectedAgentDisabled": "所選代理程式已停用。建立前請先選擇已啟用的代理程式。",
-      "jiraLinkFailed": "無法載入此 Jira 連結。請清除欄位內容，然後重新貼上。"
+      "jiraLinkFailed": "無法載入此 Jira 連結。請清除欄位內容，然後重新貼上。",
+      "noBase": "找不到起始分支。請選擇其他分支後重試。",
+      "noGitAccess": "電腦無法登入此專案的 Git 伺服器。"
     },
     "projectTargets": {
       "hostsConfigured": "已設定 {{count}} 台主機"
@@ -3750,7 +3751,7 @@
       "taskUnconfirmed": "Orca 無法確認任務是否已傳送。請先檢查工作區，再決定是否重新傳送。",
       "draftSaveFailed": "無法儲存草稿變更。再次傳送前請先檢查工作區。",
       "draftKept": "重新開啟「新工作區」即可查看草稿。",
-      "promptNeedsUpdate": "請更新該電腦上的 Orca，以便在啟動時傳送任務。",
+      "promptNeedsNewerOrca": "附帶任務直接開始需要較新的版本。",
       "taskNotSent": "任務未傳送。重新開啟「新工作區」即可查看草稿。",
       "newWorkspace": "新工作區",
       "messageBot": "傳訊息給 {{name}}",
@@ -3797,8 +3798,7 @@
       "noProject": "沒有專案",
       "noProjectNeedsNewerOrca": "不選專案直接開始需要較新的版本。",
       "noProjectNeedsUpdate": "請更新 Orca",
-      "startWithoutProject": "不選專案直接開始",
-      "updateForNoProject": "請更新那台電腦上的 Orca，才能不選專案直接開始。"
+      "startWithoutProject": "不選專案直接開始"
     }
   },
   "notifications": {
