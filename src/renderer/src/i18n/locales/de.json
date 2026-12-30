@@ -25034,8 +25034,7 @@
         "orcaOrchestration": "Arbeit an separate Orca-Worker-Agenten verteilen und die Ergebnisse zurückholen: Überwachung, Aufgaben-DAGs, Rückfragen, Entscheidungspunkte und parallele Änderungen über Agenten, Worktrees oder Branches. Für einseitige Übergaben `orca-cli` verwenden."
       },
       "transcript": {
-        "imageFallback": "Bild",
-        "viewedFile": "{{name}} angesehen"
+        "imageFallback": "Bild"
       },
       "commandMarker": {
         "ran": "{{command}} ausgeführt"
@@ -26020,6 +26019,7 @@
         "remoteImageCopied": "URL kopiert",
         "copyRemoteImageUrl": "Bild-URL kopieren",
         "loadRemoteImage": "Bild laden",
+        "loadingImage": "Bild wird geladen: {{name}}",
         "openRemoteImageInBrowser": "Im Browser öffnen"
       },
       "steer": {
