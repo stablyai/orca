@@ -32,11 +32,16 @@ export type ServeParkRecord = {
   installerPid: number
   phase: 'park' | 'commit' | 'unpark'
   createdAt: number
+  committedAt?: number
   parkDeadlineAt: number
   commitDeadlineAt: number | null
   /** Info.plist identity when the park began: a change proves the install happened. */
   bundleBefore: string
   supervisorPids: number[]
+  /** Present only on packaged macOS interactive update restarts, never on install-on-quit. */
+  desktopRestart?: true
+  sourceVersion?: string
+  targetVersion?: string
 }
 
 /** The .app bundle an executable runs from (Contents/MacOS/<name>); only these take part in install parks. */
@@ -96,10 +101,42 @@ export function parseServeSupervisorRegistration(
   }
 }
 
+function finiteNumberProperty(value: object, key: string): number | undefined {
+  const candidate: unknown = Reflect.get(value, key)
+  return typeof candidate === 'number' && Number.isFinite(candidate) ? candidate : undefined
+}
+
+function nonEmptyStringProperty(value: object, key: string): string | undefined {
+  const candidate: unknown = Reflect.get(value, key)
+  return typeof candidate === 'string' && candidate.trim().length > 0 ? candidate : undefined
+}
+
+function parseDesktopRestartMetadata(
+  value: object
+): Pick<ServeParkRecord, 'committedAt' | 'desktopRestart' | 'sourceVersion' | 'targetVersion'> {
+  const committedAt = finiteNumberProperty(value, 'committedAt')
+  const desktopRestart =
+    'desktopRestart' in value && value.desktopRestart === true ? true : undefined
+  const sourceVersion = nonEmptyStringProperty(value, 'sourceVersion')
+  const targetVersion = nonEmptyStringProperty(value, 'targetVersion')
+  return {
+    ...(committedAt !== undefined ? { committedAt } : {}),
+    ...(desktopRestart ? { desktopRestart } : {}),
+    ...(sourceVersion !== undefined ? { sourceVersion } : {}),
+    ...(targetVersion !== undefined ? { targetVersion } : {})
+  }
+}
+
 export function parseServeParkRecord(value: unknown): ServeParkRecord | null {
   if (typeof value !== 'object' || value === null) {
     return null
   }
+  const createdAt = finiteNumberProperty(value, 'createdAt')
+  const parkDeadlineAt = finiteNumberProperty(value, 'parkDeadlineAt')
+  const commitDeadlineAt =
+    'commitDeadlineAt' in value && value.commitDeadlineAt === null
+      ? null
+      : finiteNumberProperty(value, 'commitDeadlineAt')
   if (
     !('schemaVersion' in value) ||
     value.schemaVersion !== 1 ||
@@ -110,12 +147,9 @@ export function parseServeParkRecord(value: unknown): ServeParkRecord | null {
     !isPositiveSafeInteger(value.installerPid) ||
     !('phase' in value) ||
     (value.phase !== 'park' && value.phase !== 'commit' && value.phase !== 'unpark') ||
-    !('createdAt' in value) ||
-    typeof value.createdAt !== 'number' ||
-    !('parkDeadlineAt' in value) ||
-    typeof value.parkDeadlineAt !== 'number' ||
-    !('commitDeadlineAt' in value) ||
-    (value.commitDeadlineAt !== null && typeof value.commitDeadlineAt !== 'number') ||
+    createdAt === undefined ||
+    parkDeadlineAt === undefined ||
+    commitDeadlineAt === undefined ||
     !('bundleBefore' in value) ||
     typeof value.bundleBefore !== 'string' ||
     !('supervisorPids' in value) ||
@@ -128,11 +162,12 @@ export function parseServeParkRecord(value: unknown): ServeParkRecord | null {
     attemptId: value.attemptId,
     installerPid: value.installerPid,
     phase: value.phase,
-    createdAt: value.createdAt,
-    parkDeadlineAt: value.parkDeadlineAt,
-    commitDeadlineAt: value.commitDeadlineAt,
+    createdAt,
+    parkDeadlineAt,
+    commitDeadlineAt,
     bundleBefore: value.bundleBefore,
-    supervisorPids: value.supervisorPids.filter(isPositiveSafeInteger)
+    supervisorPids: value.supervisorPids.filter(isPositiveSafeInteger),
+    ...parseDesktopRestartMetadata(value)
   }
 }
 
