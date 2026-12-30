@@ -25,6 +25,7 @@ export type ConnectorMessageAsker = Pick<
   | 'via'
   | 'app'
   | 'viaAccount'
+  | 'appName'
 > & { source: ConnectorSource; noAccess?: ConnectorNoAccessLine[] }
 
 /** The part of a delivered asker the journal keeps, with only links a tag may open or fetch. */
@@ -41,7 +42,8 @@ export function storedConnectorAsker(
     context,
     via,
     app,
-    viaAccount
+    viaAccount,
+    appName
   }: ConnectorAsker
 ): ConnectorMessageAsker | undefined {
   const noAccess = context.flatMap((item) =>
@@ -59,7 +61,8 @@ export function storedConnectorAsker(
     ...(noAccess.length > 0 ? { noAccess } : {}),
     via,
     ...(app ? { app } : {}),
-    ...(viaAccount ? { viaAccount } : {})
+    ...(viaAccount ? { viaAccount } : {}),
+    ...(appName ? { appName } : {})
   })
 }
 
@@ -128,12 +131,12 @@ const askerSchema = lazyZodSchema(() =>
   z
     .object({
       source: z.enum(CONNECTOR_SOURCES),
-      userId: z.string().min(1).max(128),
+      userId: z.string().min(1).max(512),
       name: z.string().min(1).max(200).optional().catch(undefined),
       role: z.enum(['owner', 'member']),
       place: z.object({
         kind: z.enum(CONNECTOR_ASKER_PLACE_KINDS),
-        id: z.string().min(1).max(256)
+        id: z.string().min(1).max(512)
       }),
       url: optionalUrl,
       avatarUrl: optionalUrl,
@@ -141,6 +144,7 @@ const askerSchema = lazyZodSchema(() =>
       via: ConnectorAskerVia,
       app: z.literal(true).optional().catch(undefined),
       viaAccount: z.string().min(1).max(128).optional().catch(undefined),
+      appName: z.string().min(1).max(120).optional().catch(undefined),
       // Unreadable lines are left out one by one; the tag never depends on them.
       noAccess: z
         .array(z.unknown())
@@ -153,12 +157,21 @@ const askerSchema = lazyZodSchema(() =>
         )
     })
     .transform(
-      ({ url, avatarUrl, name, noAccess, messageRef, ...asker }): ConnectorMessageAsker => {
+      ({
+        url,
+        avatarUrl,
+        name,
+        noAccess,
+        messageRef,
+        appName,
+        ...asker
+      }): ConnectorMessageAsker => {
         return {
           ...asker,
           // Another Slack app is never the owner, whatever role came with it.
           ...(asker.app ? { role: 'member' as const } : {}),
           ...(name ? { name } : {}),
+          ...(appName && asker.source === 'plugin' ? { appName } : {}),
           ...(noAccess.length > 0 ? { noAccess } : {}),
           ...(url && isConnectorAskerLink(asker.source, url) ? { url } : {}),
           ...(avatarUrl && isConnectorAvatarUrl(avatarUrl) ? { avatarUrl } : {}),

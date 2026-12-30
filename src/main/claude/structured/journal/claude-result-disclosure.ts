@@ -40,8 +40,8 @@ function claudeResultShowsTurnWork(message: Record<string, unknown>): boolean {
   )
 }
 
-/** Shows what no other row did: a failure, or a result kind Orca does not know. */
-export function discloseClaudeResult(
+/** Decide before settling the turn so a compaction detail can defer to a visible result. */
+export function prepareClaudeResultDisclosure(
   {
     assistantFailures,
     acceptStartupFailure,
@@ -57,7 +57,7 @@ export function discloseClaudeResult(
     terminalShown: boolean
     stopCheck: ClaudeStopCheck | null
   }
-): void {
+): ((contextFull: ReturnType<typeof claudeResultFailure>) => boolean) | undefined {
   const { ending, settlesTurn, failure, usageLimit, terminalShown, stopCheck } = result
   const kind = claudeProviderFrameKind(message)
   const settledKind = isSettledClaudeResultKind(kind)
@@ -78,22 +78,23 @@ export function discloseClaudeResult(
   ) {
     return
   }
-  providerFallback.append(
-    kind,
-    message,
-    usageLimit ?? failure?.display,
-    undefined,
-    { reportsFailure: failure !== null },
-    settlesTurn
-      ? () => ({ turnScope: ending.scope })
-      : corrections.stampFor(claudeFrameParentRef(message)),
-    // Stopped, a known result kind needs no row; an unknown one keeps its plain disclosure.
-    stopCheck && failure
-      ? {
-          check: stopCheck,
-          ...(terminalShown ? { ran: null } : {}),
-          stopped: settledKind ? null : { options: { reportsFailure: false } }
-        }
-      : undefined
-  )
+  return (contextFull) =>
+    providerFallback.append(
+      kind,
+      message,
+      usageLimit ?? contextFull?.display ?? failure?.display,
+      undefined,
+      { reportsFailure: failure !== null },
+      settlesTurn
+        ? () => ({ turnScope: ending.scope })
+        : corrections.stampFor(claudeFrameParentRef(message)),
+      // Stopped, a known result kind needs no row; an unknown one keeps its plain disclosure.
+      stopCheck && failure
+        ? {
+            check: stopCheck,
+            ...(terminalShown ? { ran: null } : {}),
+            stopped: settledKind ? null : { options: { reportsFailure: false } }
+          }
+        : undefined
+    )
 }

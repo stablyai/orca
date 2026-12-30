@@ -118,7 +118,9 @@ function retireBrowsers(hub: Promise<BrowserHub> | null): NamedQuitTeardown[] {
       promise: hub.then(async () => {
         // Headless owners retire before the per-session children they share with the agent bridge.
         await state.core.runtime?.parts.browser.getOffscreenBrowserBackend()?.destroyAll?.()
-        await state.core.runtime?.parts.browser.getAgentBrowserBridge()?.destroyAllSessions()
+        const bridge =
+          state.core.runtime?.parts.browser.getAgentBrowserBridge() ?? state.agentBrowserBridge
+        await bridge?.destroyAllSessions()
       })
     },
     {
@@ -244,13 +246,14 @@ function installWillQuitHandler(): void {
             Math.floor(quitTeardownDeadlineMs(updateQuitInProgress) / 2)
           )
           const backendStop = (async () => {
-            await drainBackendShutdownCheckpoint(pendingCheckpoint, checkpointDrainMs)
+            await drainBackendShutdownCheckpoint(
+              pendingCheckpoint,
+              checkpointDrainMs,
+              state.backend
+            )
             await state.backend?.stop()
           })()
-          coreTeardowns = [
-            { name: 'backend', promise: backendStop },
-            { name: 'browser-startup', promise: hub ?? Promise.resolve() }
-          ]
+          coreTeardowns = [{ name: 'backend', promise: backendStop }, ...retireBrowsers(hub)]
         }
         // Bound unsettled transports so quit cannot hang (#9447); atomic swaps preserve old files if a debounce is lost.
         const { teardownsFulfilled } = await finishQuitTeardown({

@@ -24,7 +24,7 @@ import { MobileBotAvatar } from '../../bots/avatars/MobileBotAvatar'
 import { botKickoffRetry } from '../../bots/core/bot-sheet-operations'
 import { useHostBotById } from '../../bots/core/host-bot-store'
 import { botAgentLabel } from '../../bots/core/mobile-bot-sheet-copy'
-import { LoadingSpinner } from '../../components/feedback/LoadingSpinner'
+import { AgentWorkingSpinner } from '../../agents/presentation/AgentWorkingSpinner'
 import { DisclosureChevron } from '../../components/list/DisclosureChevron'
 import {
   LIST_LEADING_INSET,
@@ -87,7 +87,7 @@ function LookMark({ state }: { state: FirstLookRow['state'] }): React.JSX.Elemen
     case 'done':
       return <Check size={15} color={colors.textMuted} strokeWidth={2.2} />
     case 'running':
-      return <LoadingSpinner size={15} color={colors.textMuted} />
+      return <AgentWorkingSpinner size={15} />
     case 'stopped':
       return <X size={15} color={colors.textMuted} strokeWidth={2.2} />
   }

@@ -4,6 +4,7 @@ import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { layout, pressedStyle, spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { usePhoneAccountOn } from '../phone-account'
+import { UpdateNeededText } from './UpdateNeededText'
 
 /** Under the computers that are left: why the account's are gone. */
 export function SignedOutLine() {
@@ -30,11 +31,29 @@ export function SignedOutLine() {
 /** Under the computers: why one that came with the sign-in can't be let in just now. */
 export function OrcaUnreachableLine() {
   const t = useMobileTranslation()
+  return (
+    <QuietLine
+      text={t('account.signIn.unreachable', 'Can’t reach Orca. Check your internet connection.')}
+    />
+  )
+}
+
+/** Under the computers: why one of the account is not among them. */
+export function UpdateNeededLine() {
+  const styles = useThemedStyles(stylesSheet)
+  return (
+    <View style={styles.line}>
+      <UpdateNeededText style={styles.text} />
+    </View>
+  )
+}
+
+function QuietLine({ text }: { text: string }) {
   const styles = useThemedStyles(stylesSheet)
   return (
     <View style={styles.line}>
       <Text style={styles.text} accessibilityLiveRegion="polite">
-        {t('account.signIn.unreachable', 'Can’t reach Orca. Check your internet connection.')}
+        {text}
       </Text>
     </View>
   )

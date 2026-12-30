@@ -387,6 +387,45 @@ it.each<[string, AgentStartupShell | undefined, string[], string]>([
   expect(command).toBe(expected)
 })
 
+it('keeps the lines of a script with a here-document, and the text in it', () => {
+  const run = (keepLineBreaks: boolean, hostPlatform: NodeJS.Platform = 'darwin') =>
+    flattenTerminalQuickCommand(
+      {
+        id: 'id',
+        label: 'Label',
+        command: "cat > a.sh <<-'END'; cat <<B # two\n\t# it's kept\n\tEND\nb\nB\nsh a.sh # run it",
+        appendEnter: true
+      },
+      hostPlatform,
+      'posix',
+      keepLineBreaks
+    ).command
+  const script = "cat > a.sh <<-'END'; cat <<B \n\t# it's kept\n\tEND\nb\nB\nsh a.sh "
+  expect(run(true)).toBe(script)
+  expect(run(true, 'win32')).toBe(script)
+  // Without a bracketed paste, some shells would run the text line by line.
+  expect(run(false)).toBe("cat > a.sh <<-'END'; cat <<B; END; b; B; sh a.sh")
+})
+
+it.each([
+  ['a second one on a continued line', 'cat <<A \\\n  <<B\na\nA\n# text\nB'],
+  ['an escaped line break above its end word', 'cat <<A\na\\\nA\n# text\nA'],
+  ['an end word with quotes inside', "cat <<A'B'\nA\n# text\nAB"],
+  ['an empty end word', "cat <<''\n# text\n\nls"],
+  ['a subshell in a substitution', 'echo $( (cat <<A\n# text\nA\n) )']
+])('keeps `#` text in a here-document with %s', (_name, command) => {
+  const quickCommand = { id: 'id', label: 'Label', command, appendEnter: true }
+  expect(flattenTerminalQuickCommand(quickCommand, 'darwin', undefined, true).command).toBe(command)
+})
+
+it('joins a script that has `<<` only in a comment or in arithmetic', () => {
+  const command = '# <<true\nread -r n\ntrue\necho $((1 << n))\nn'
+  const quickCommand = { id: 'id', label: 'Label', command, appendEnter: true }
+  expect(flattenTerminalQuickCommand(quickCommand, 'darwin', undefined, true).command).toBe(
+    'read -r n; true; echo $((1 << n)); n'
+  )
+})
+
 it('strips a trailing `#` comment only when the shell supports `#` comments', () => {
   const run = (hostPlatform: NodeJS.Platform | undefined, shellFamily?: AgentStartupShell) =>
     flattenTerminalQuickCommand(
