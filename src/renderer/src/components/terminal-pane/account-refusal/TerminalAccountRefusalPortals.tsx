@@ -14,12 +14,14 @@ export function TerminalAccountRefusalPortals({
   paneHost,
   errors,
   appearance,
-  activeView
+  activeView,
+  ptyCallbacks
 }: Pick<
   TerminalPaneGroups,
-  'paneHost' | 'errors' | 'appearance' | 'activeView'
+  'paneHost' | 'errors' | 'appearance' | 'activeView' | 'ptyCallbacks'
 >): React.JSX.Element {
   const { paneTransportsRef } = paneHost
+  const { onPaneStartedRef } = ptyCallbacks
   return (
     <>
       {activeView.managedPanes.map((pane) => {
@@ -35,9 +37,14 @@ export function TerminalAccountRefusalPortals({
                   refusal={refusal}
                   lightSurface={appearance.titleUsesLightSurface}
                   background={appearance.paneTitleBackground}
-                  onRetry={async () =>
-                    (await paneTransportsRef.current.get(pane.id)?.retryPaneOwner?.()) === true
-                  }
+                  onRetry={async () => {
+                    const outcome = await paneTransportsRef.current.get(pane.id)?.retryPaneOwner?.()
+                    if (outcome === 'running-elsewhere') {
+                      // The terminal behind says so.
+                      onPaneStartedRef.current(pane.id)
+                    }
+                    return outcome === true
+                  }}
                   onStarted={() => pane.terminal.focus()}
                 />
               </Suspense>,

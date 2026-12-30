@@ -246,6 +246,7 @@ export function TerminalPaneSurface({ groups }: { groups: TerminalPaneGroups }):
         errors={groups.errors}
         appearance={groups.appearance}
         activeView={groups.activeView}
+        ptyCallbacks={groups.ptyCallbacks}
       />
       <TerminalPaneLazyOverlays
         tabSurface={groups.tabSurface}
