@@ -31,10 +31,20 @@ function preparePressScript(query: PluginShotQuery, url: string, ticket: string)
     const target = matches[0]
     const key = ${JSON.stringify(ticket)}
     const expires = performance.now() + ${PRESS_TIMEOUT_MS}
-    const discard = () => { delete globalThis[key] }
-    const timer = setTimeout(discard, ${PRESS_TIMEOUT_MS})
-    globalThis[key] = () => {
+    const events = new AbortController()
+    const discard = () => {
       clearTimeout(timer)
+      events.abort()
+      delete globalThis[key]
+    }
+    const timer = setTimeout(discard, ${PRESS_TIMEOUT_MS})
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) discard()
+    }, { signal: events.signal })
+    window.addEventListener('pagehide', discard, { signal: events.signal })
+    const press = async () => {
+      await new Promise(resolve => requestAnimationFrame(resolve))
+      if (globalThis[key]?.press !== press) return 'the press was cancelled'
       discard()
       const current = find()
       if (current.length !== 1 || current[0] !== target) return 'the target changed'
@@ -45,6 +55,7 @@ function preparePressScript(query: PluginShotQuery, url: string, ticket: string)
       target.click()
       return new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done(true))))
     }
+    globalThis[key] = { press, discard }
     return true
   })()`
 }
@@ -58,12 +69,24 @@ async function pressWhileHidden(
 ): Promise<unknown> {
   const ticket = randomUUID()
   const expires = performance.now() + PRESS_TIMEOUT_MS
-  let cancelled = false
-  const cancel = (): void => {
-    cancelled = true
-  }
   const run = (code: string) =>
     guest.executeJavaScriptInIsolatedWorld(SHOT_WORLD, [{ code }], false)
+  const slot = `globalThis[${JSON.stringify(ticket)}]`
+  let cancelled = false
+  const cancel = (): void => {
+    if (cancelled) {
+      return
+    }
+    cancelled = true
+    // The click may already be queued in Chromium. Invalidate its document-local capability too.
+    if (!guest.isDestroyed()) {
+      void run(`${slot}?.discard()`).catch((error) => {
+        if (!guest.isDestroyed() && guest.getURL() === url) {
+          console.warn('Failed to cancel a queued panel press', error)
+        }
+      })
+    }
+  }
   owner.on('show', cancel)
   owner.on('restore', cancel)
   owner.on('closed', cancel)
@@ -87,15 +110,15 @@ async function pressWhileHidden(
     ) {
       return 'the press expired or the window became visible'
     }
-    // Main dispatches the click itself. No delayed authorization reply can trigger it in the guest.
     return await withTimeout<unknown>(
-      run(
-        `globalThis[${JSON.stringify(ticket)}]?.() ?? 'the panel navigated or the press expired'`
-      ),
+      run(`${slot}?.press() ?? 'the press expired, was cancelled or the panel navigated'`),
       remaining,
       'the panel did not finish drawing; the press may have run'
     )
   } finally {
+    if (performance.now() >= expires) {
+      cancel()
+    }
     owner.off('show', cancel)
     owner.off('restore', cancel)
     owner.off('closed', cancel)
