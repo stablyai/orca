@@ -8,8 +8,8 @@ import {
   isSameGitHubRepository,
   type CheckRunDetailsTabPatch
 } from '@/store/slices/editor/checks/check-run-details-tab'
-import { isSameGitLabProjectRef } from '../../../../../../shared/gitlab/gitlab-project-ref'
-import type { OpenCheckRunDetailsState } from '../../../../../../shared/editor/views/editor-tab-view-types'
+import { isSameGitLabProjectRef } from '#shared/gitlab/gitlab-project-ref'
+import type { OpenCheckRunDetailsState } from '#shared/editor/views/editor-tab-view-types'
 import { forgeOwnerHostIdForWorkspace } from '@/runtime/source-control/forge/forge-credential-target'
 import type { OpenFile } from '../types/open-file'
 import { openWorkspaceEditorItem } from '../tabs/workspace-editor-item'
