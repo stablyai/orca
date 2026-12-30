@@ -54,7 +54,7 @@ export type ConnectorCallOptions = Pick<ConnectorRequest, 'method' | 'timeoutMs'
   requests?: ConnectorCallObserver | undefined
   /** The caller's authority to send, checked again after each token wait. */
   beforeSend?: () => ConnectorFailure | undefined
-  /** This call moved a bot to this computer. */
+  /** This call moved a bot to this computer. A hello never listens, so it can't bring on another. */
   onBotMoved?: (() => void) | undefined
   /** Proactive background poll/hello calls defer token renewal while the system is suspended. */
   background?: boolean
@@ -164,7 +164,7 @@ export class ConnectorAccountTransport {
           try {
             const response = await this.fetchImpl(input, init)
             settled = response.status
-            if (response.headers.has(BOT_MOVED_HEADER)) {
+            if (response.headers.get(BOT_MOVED_HEADER) === '1') {
               onBotMoved?.()
             }
             return response

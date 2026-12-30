@@ -65,7 +65,7 @@ describe('ConnectorPollClient', () => {
   describe('a call that moved a bot here', () => {
     const MOVED = { status: 200, body: {}, headers: { 'x-orca-bot-moved': '1' } }
     const slackOf = (bot: string) => `/v1/connector/bots/${bot}/slack`
-    const start = async () => {
+    const start = async (markHellos = false) => {
       const seam = fakeSeam()
       const state = { account: 'ada' }
       h.fake.signedIn.add('grace')
@@ -76,7 +76,13 @@ describe('ConnectorPollClient', () => {
         account: () => state.account,
         isFenced: () => false,
         mintFor: (account) => h.fake.mintFor(account),
-        fetchImpl: h.fake.fetch
+        fetchImpl: async (input, init) => {
+          const answer = await h.fake.fetch(input, init)
+          if (markHellos && String(input).endsWith(CONNECTOR_PATHS.hello)) {
+            answer.headers.set('x-orca-bot-moved', '1')
+          }
+          return answer
+        }
       })
       cloud.connect()
       await settle(1_000)
@@ -96,6 +102,8 @@ describe('ConnectorPollClient', () => {
       const { cloud, look } = await start()
       // Already here, or an older cloud: nothing to say.
       h.fake.forced.set(slackOf('bot-0'), { status: 200, body: {} })
+      await look('bot-0')
+      h.fake.forced.set(slackOf('bot-0'), { ...MOVED, headers: { 'x-orca-bot-moved': '0' } })
       await look('bot-0')
       await settle(5_000)
       expect(h.fake.hellos).toHaveLength(1)
@@ -123,6 +131,15 @@ describe('ConnectorPollClient', () => {
       h.fake.release(slackOf('b2'))
       await late
       await settle(5_000)
+      expect(h.fake.hellos).toHaveLength(2)
+      cloud.signOutStarted()
+    })
+
+    it('never says hello because of a hello’s own answer', async () => {
+      const { cloud, look } = await start(true)
+      h.fake.forced.set(slackOf('b1'), MOVED)
+      await look('b1')
+      await settle(10_000)
       expect(h.fake.hellos).toHaveLength(2)
       cloud.signOutStarted()
     })
