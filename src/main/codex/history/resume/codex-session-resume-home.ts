@@ -4,6 +4,7 @@ import {
   getRuntimePathBasename,
   normalizeRuntimePathForComparison
 } from '../../../../shared/file-access/cross-platform-path'
+import { lstatIfPresent } from '../bridges/codex-legacy-session-copy-name-ops'
 import { listCodexSessionRolloutFilesIncrementally } from '../rollouts/codex-session-file-listing'
 import { ManagedCodexHomeTemporarilyUnavailableError } from '../../../codex-accounts/managed-homes/host-codex-managed-home-ownership'
 import {
@@ -19,6 +20,7 @@ export type CodexSessionResumePreparation =
   | {
       outcome: 'resume'
       codexHomePath: string
+      transcriptPath?: string
       reconcileSharedRuntimeAuth?: boolean
       windowsRestartKeptOldAccount?: boolean
       /** Synchronous pre-dispatch check verifying selection and owner eligibility on fresh dispatch. */
@@ -44,9 +46,10 @@ async function resolveExistingRolloutPath(
   return (await fileIsRegular(compressedPath)) ? compressedPath : null
 }
 
-async function resolveTrustedCodexSessionResume(args: {
+export async function resolveTrustedCodexSessionResume(args: {
   transcriptPath: string | undefined
   trustedCodexHomes: readonly string[]
+  requireReadable?: boolean
   canonicalHomes?: () => readonly string[]
   fileIsRegular?: (filePath: string) => boolean
 }): Promise<{ homePath: string; transcriptPath: string } | null> {
@@ -55,22 +58,43 @@ async function resolveTrustedCodexSessionResume(args: {
     return null
   }
 
-  for (const { homePath, sessionsRoot, layout } of rolloutRoots(args.trustedCodexHomes)) {
+  const fileIsRegular = args.requireReadable
+    ? async (path: string) => (await lstatIfPresent(path))?.isFile() ?? false
+    : (args.fileIsRegular ?? isRegularFile)
+  const accept = async (homePath: string, rootPath: string, path: string, layout: RegExp) => {
+    if (args.fileIsRegular) {
+      return { homePath, transcriptPath: path }
+    }
+    const root = await realpath(rootPath).catch(() => null)
+    return root && (await resolvePhysicalRollout(path, root, layout))
+      ? { homePath, transcriptPath: path }
+      : null
+  }
+
+  const roots = rolloutRoots(args.trustedCodexHomes)
+  for (const { homePath, sessionsRoot, layout } of roots) {
     if (!rolloutTail(sessionsRoot, persistedPath, layout)) {
       continue
     }
-    const transcriptPath = await resolveExistingRolloutPath(
-      persistedPath,
-      args.fileIsRegular ?? isRegularFile
-    )
+    const transcriptPath = await resolveExistingRolloutPath(persistedPath, fileIsRegular)
     if (transcriptPath) {
-      if (args.fileIsRegular) {
-        return { homePath, transcriptPath }
-      }
-      const root = await realpath(sessionsRoot).catch(() => null)
-      return root && (await resolvePhysicalRollout(transcriptPath, root, layout))
-        ? { homePath, transcriptPath }
-        : null
+      return accept(homePath, sessionsRoot, transcriptPath, layout)
+    }
+    if (sessionsRoot !== join(homePath, 'sessions')) {
+      continue
+    }
+    const archive = roots.find(
+      (root) => root.homePath === homePath && root.sessionsRoot !== sessionsRoot
+    )
+    if (!archive) {
+      continue
+    }
+    const candidate = join(archive.sessionsRoot, getRuntimePathBasename(persistedPath))
+    const archived =
+      rolloutTail(archive.sessionsRoot, candidate, archive.layout) &&
+      (await resolveExistingRolloutPath(candidate, fileIsRegular))
+    if (archived) {
+      return accept(homePath, archive.sessionsRoot, archived, archive.layout)
     }
   }
   return args.fileIsRegular

@@ -43,9 +43,20 @@ export function ChecksTabCheckDetails({
   return (
     <div className="mx-2 mb-2 mt-1 min-w-0 rounded-md border border-border/50 bg-muted/20 px-3 py-2">
       {state?.loading && !state.error ? (
-        <div className="flex items-center gap-2 py-2 text-[12px] text-muted-foreground">
-          <LoaderCircle className="size-3.5 animate-spin" />
-          {t('auto.components.GitHubItemDialog.934d87ab96', 'Loading check details…')}
+        <div
+          role="status"
+          aria-live="polite"
+          className="flex min-h-24 min-w-0 flex-col gap-2.5 py-2"
+        >
+          <div className="flex items-center gap-2 text-[12px] text-muted-foreground">
+            <LoaderCircle className="size-3.5 shrink-0 animate-spin" />
+            {t('auto.components.GitHubItemDialog.934d87ab96', 'Loading check details…')}
+          </div>
+          <div aria-hidden="true" className="flex flex-col gap-2">
+            <div className="h-3 w-2/5 animate-pulse rounded bg-muted/60" />
+            <div className="h-3 w-4/5 animate-pulse rounded bg-muted/50" />
+            <div className="h-3 w-3/5 animate-pulse rounded bg-muted/40" />
+          </div>
         </div>
       ) : (
         <div className="flex min-w-0 flex-col gap-2">
@@ -97,7 +108,9 @@ export function ChecksTabCheckDetails({
           {hasOutput && (
             <div className="min-w-0 rounded-md border border-border/40 bg-background/70 px-2.5 py-2">
               {details?.title && (
-                <div className="mb-1 text-[12px] font-medium text-foreground">{details.title}</div>
+                <div className="mb-1 break-words text-[12px] font-medium text-foreground">
+                  {details.title}
+                </div>
               )}
               {details?.summary && (
                 <CommentMarkdown
@@ -144,7 +157,7 @@ export function ChecksTabCheckDetails({
                         )}
                       </div>
                       {annotation.title && (
-                        <div className="mt-1 text-[12px] font-medium text-foreground">
+                        <div className="mt-1 break-words text-[12px] font-medium text-foreground">
                           {annotation.title}
                         </div>
                       )}
@@ -152,7 +165,7 @@ export function ChecksTabCheckDetails({
                         {annotation.message}
                       </div>
                       {annotation.rawDetails && (
-                        <pre className="mt-1 whitespace-pre-wrap rounded bg-muted/40 p-2 font-mono text-[11px] text-muted-foreground">
+                        <pre className="mt-1 whitespace-pre-wrap break-words rounded bg-muted/40 p-2 font-mono text-[11px] text-muted-foreground">
                           {annotation.rawDetails}
                         </pre>
                       )}

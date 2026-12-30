@@ -1,3 +1,4 @@
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { pairedRuntimeConnectionFromOffer } from '../../../../shared/remote-runtime/pairing/paired-runtime-connection'
 import {
   addOrUpdateEnvironmentFromPairingCode,
@@ -58,7 +59,9 @@ async function verifyPairingCode(
     }
   }
   try {
-    const response = await sendRemoteRuntimeRequestOnSocket<RuntimeStatus>(
+    const response = await sendRemoteRuntimeRequestOnSocket<
+      Extract<RpcResultByMethod['status.get'], RuntimeStatus>
+    >(
       pairedRuntimeConnectionFromOffer(parsed.value.pairing),
       'status.get',
       undefined,

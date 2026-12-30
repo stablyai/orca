@@ -1,5 +1,6 @@
 // agent.launch shares desktop/mobile policy; absent --surface uses the host's Chat | CLI choice for the agent.
 
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { randomUUID } from 'node:crypto'
 import type {
   AgentLaunchPrompt,
@@ -18,12 +19,12 @@ import {
   AGENT_LAUNCH_SURFACE_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_PI_MODEL_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_DSH_MODEL_RUNTIME_CAPABILITY,
+  AGENT_LAUNCH_OPENCODE2_MODEL_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_ANTIGRAVITY_LISTED_EFFORT_RUNTIME_CAPABILITY
 } from '#shared/agent-launch/contracts/agent-launch-runtime-capability'
 import { ANTIGRAVITY_EFFORT_LEVELS } from '#shared/agent-session/options/catalog-providers/agent-session-option-catalog-antigravity'
 import { createStructuredAgentSessionOperationId } from '#shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import { parseAgentSessionOperationTimestamp } from '#shared/agent-session/lifecycle/operations/agent-session-host-authority'
-import type { RuntimeStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import {
@@ -124,7 +125,7 @@ export const SURFACE_UNSUPPORTED_MESSAGE =
 export async function getAgentLaunchCapabilities(
   client: RuntimeClient
 ): Promise<readonly string[] | null> {
-  const status = await client.call<RuntimeStatus>('status.get')
+  const status = await client.call('status.get')
   const capabilities = status.result.capabilities ?? []
   return capabilities.includes(AGENT_LAUNCH_RUNTIME_CAPABILITY) ? capabilities : null
 }
@@ -173,6 +174,16 @@ export async function callAgentLaunch(
     )
   }
   if (
+    launch.agent === 'opencode2' &&
+    launch.sessionOptions &&
+    !capabilities.includes(AGENT_LAUNCH_OPENCODE2_MODEL_RUNTIME_CAPABILITY)
+  ) {
+    throw new RuntimeClientError(
+      'incompatible_runtime',
+      'This Orca host cannot start OpenCode 2 on a chosen model. Update Orca on the execution host, or omit --model.'
+    )
+  }
+  if (
     launch.agent === 'antigravity' &&
     !capabilities.includes(AGENT_LAUNCH_ANTIGRAVITY_LISTED_EFFORT_RUNTIME_CAPABILITY)
   ) {
@@ -195,7 +206,7 @@ export async function callAgentLaunch(
     launchSource: 'cli'
   }
   const result = await withCliAgentLaunchRecovery(
-    client.call<AgentLaunchResult>(
+    client.call<RpcResultByMethod['agent.launch' | 'agent.launchReplay']>(
       operationId ? 'agent.launchReplay' : 'agent.launch',
       params,
       request.target.kind === 'create-worktree'

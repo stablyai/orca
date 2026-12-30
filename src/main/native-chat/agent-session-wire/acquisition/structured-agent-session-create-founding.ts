@@ -39,10 +39,7 @@ import {
   importAdoptedTranscript
 } from './structured-agent-session-adopted-import'
 
-import {
-  pinnedAgentSessionLaunchArgs,
-  pinnedAgentSessionLaunchEnv
-} from './structured-agent-session-launch-env'
+import { pinnedAgentSessionLaunchArgs } from './structured-agent-session-launch-env'
 
 import {
   adapterSupportsCreateIfDeclared,
@@ -121,8 +118,7 @@ export async function foundConversation(
       claimKeyId: deps.claimKeyId,
       handoffOperationId: null,
       probe: { outcome: 'pid-absent' },
-      ...(await pinnedAgentSessionLaunchArgs(deps.resolveLaunchArgs, params)),
-      ...(await pinnedAgentSessionLaunchEnv(deps.resolveLaunchEnv, params))
+      ...(await pinnedAgentSessionLaunchArgs(deps.resolveLaunchArgs, params))
     }
   })
   const candidate = store.founding.prepare(request)
@@ -155,7 +151,7 @@ export async function foundConversation(
             )
     }
   }
-  const prepared = replayed
+  const prepared: Awaited<ReturnType<typeof prepareCreateTranscript>> = replayed
     ? { ok: true as const, items: null }
     : await prepareCreateTranscript(context, params)
   if (!prepared.ok) {
@@ -167,6 +163,7 @@ export async function foundConversation(
         : refusal
     }
   }
+  request.conversationName ??= prepared.conversationName
   if (!replayed) {
     await params.fork?.revalidate()
   }

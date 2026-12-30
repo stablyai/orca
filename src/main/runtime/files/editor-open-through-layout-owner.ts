@@ -39,12 +39,12 @@ export function createRuntimeEditorFileOpener(
     await openEditorFileThroughLayoutOwner(
       {
         ...host,
-        revealEditorTab: (shown) => notifier?.revealEditorTab?.(shown),
+        revealEditorTab: (shown) => notifier?.revealEditorTab(shown),
         openInWindow: (inWindow) => openEditorFileInWindow(notifier, inWindow)
       },
       open
     )
-    if (!notifier?.openFile) {
+    if (!notifier) {
       host.publishHeadlessTabs?.(worktreeId)
     }
   }
@@ -92,7 +92,7 @@ export function openEditorFileInWindow(
   notifier: Pick<RuntimeNotifier, 'openFile'> | null | undefined,
   open: EditorFileOpen
 ): void {
-  if (!notifier?.openFile) {
+  if (!notifier) {
     throw new Error('renderer_unavailable')
   }
   notifier.openFile(

@@ -1,3 +1,4 @@
+import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
 import { githubBodyImageUrls } from '../attachments/body-image-urls'
 import { hiddenCommentFields } from '../comments/hidden-comment-fields'
 import { assertPositiveInt, validateSlugArgs } from './project-argument-validation'
@@ -195,6 +196,6 @@ async function mapWorkItemDetails(
     comments,
     participants,
     assignees,
-    ...(headSha ? { headSha } : {})
+    ...(headSha ? ({ headSha } satisfies AddedReplyField<GitHubWorkItemDetails, 'headSha'>) : {})
   }
 }

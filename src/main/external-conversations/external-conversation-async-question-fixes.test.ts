@@ -31,6 +31,7 @@ import type { ConversationEvent } from './external-conversation-events'
 import type { ExternalConversationHost } from './external-conversation-host'
 import type { ExternalConversationLinkStore } from './external-conversation-link-index'
 import { ExternalConversationSeam } from './external-conversation-seam'
+import { quietSeamDeps } from './external-conversation-seam-deps.test-fixture'
 import type { ConversationKey } from './external-conversation-types'
 import { asLocalBridge } from './external-conversation-watch-audiences'
 
@@ -271,17 +272,18 @@ function createRig(options?: { conversation?: ConversationKey; localBridge?: boo
 
   const host = makeTestHost(chat)
 
-  const seam = new ExternalConversationSeam({
-    store,
-    receipts: new DeliveryReceipts(() => db),
-    onWorkspaceRemoved: () => () => {},
-    readHookRow: (paneKey) => (paneKey === PANE_KEY ? row : null),
-    onAgentPaneChange: (listener) => {
-      paneListeners.add(listener)
-      return () => paneListeners.delete(listener)
-    },
-    promptsAudience: () => true
-  })
+  const seam = new ExternalConversationSeam(
+    quietSeamDeps({
+      store,
+      receipts: new DeliveryReceipts(() => db),
+      readHookRow: (paneKey) => (paneKey === PANE_KEY ? row : null),
+      onAgentPaneChange: (listener) => {
+        paneListeners.add(listener)
+        return () => paneListeners.delete(listener)
+      },
+      promptsAudience: () => true
+    })
+  )
 
   const events: ConversationEvent[] = []
   const cards = new ConnectorPromptCards<{ id: string }>((card) => card.id)
@@ -480,16 +482,16 @@ describe('PR #71684 review-note regression tests', () => {
       { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'Ask me a shape' }] },
       { fence: 2, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
     )
-    const askBody = (callId: string) => ({
+    const askBody = (callId: string, title = 'Second shape?') => ({
       kind: 'message' as const,
       role: 'assistant' as const,
       blocks: [
-        { type: 'text' as const, text: 'Second shape?\n- Triangle\n- Star' },
+        { type: 'text' as const, text: `${title}\n- Triangle\n- Star` },
         {
           type: 'tool-call' as const,
           name: CODEX_ASYNC_QUESTION_TOOL,
           callId,
-          input: { questions: [{ title: 'Second shape?', options: ['Triangle', 'Star'] }] }
+          input: { questions: [{ title, options: ['Triangle', 'Star'] }] }
         }
       ]
     })
@@ -575,14 +577,15 @@ describe('PR #71684 review-note regression tests', () => {
     } as unknown as ConversationChat
     const host = makeTestHost(chat)
     const paneListeners = new Set<(change: AgentPaneChange) => void>()
-    const seam = new ExternalConversationSeam({
-      store,
-      receipts: new DeliveryReceipts(() => db),
-      onWorkspaceRemoved: () => () => {},
-      readHookRow: () => (pendingReplyTurn ? makeHookRow('working', 2_100) : null),
-      onAgentPaneChange: (fn) => (paneListeners.add(fn), () => paneListeners.delete(fn)),
-      promptsAudience: () => true
-    })
+    const seam = new ExternalConversationSeam(
+      quietSeamDeps({
+        store,
+        receipts: new DeliveryReceipts(() => db),
+        readHookRow: () => (pendingReplyTurn ? makeHookRow('working', 2_100) : null),
+        onAgentPaneChange: (fn) => (paneListeners.add(fn), () => paneListeners.delete(fn)),
+        promptsAudience: () => true
+      })
+    )
     try {
       // 1) Watch after restart does zero point reads and posts no card on idle hydration OR when a
       //    typed reply opens a new turn before the pending user message clears the old question.
@@ -618,14 +621,19 @@ describe('PR #71684 review-note regression tests', () => {
 
       // 4) Re-seed a fresh open question and confirm cold Slack/Discord button answer still works.
       const j2 = await openJournal()
+      const token = [`eyJ${'FAKEheader1'}`, 'FAKEpayload2', 'FAKEsignature3'].join('.')
       const ask2 = await j2.appendItem(
         { provider: 'orca', clientMessageId: 'ask-restart-2' },
-        askBody('call-restart-2'),
+        askBody('call-restart-2', `Is ${token} right?`),
         { fence: 2, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
       )
       await j2.close()
+      // The chat app is shown it without the token; the agent still gets its own words back.
+      expect(await seam.openAsyncQuestion(host, conv)).toMatchObject({
+        text: 'Is [login token removed] right?'
+      })
       expect(await seam.answer(host, conv, ask2.itemId, '1')).toEqual({ outcome: 'accepted' })
-      expect(sent.at(-1)).toBe('> Second shape?\n\nTriangle')
+      expect(sent.at(-1)).toBe(`> Is ${token} right?\n\nTriangle`)
     } finally {
       seam.dispose('connectors_disabled')
       await closeTestAgentSessionDatabase(root)

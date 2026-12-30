@@ -1,9 +1,11 @@
 import type {
   AutomaticAccountSwitchAttemptProps,
+  TerminalHoldReason,
   AutomaticAccountSwitchCooldownRoom,
   AutomaticAccountSwitchReason
 } from '../../../shared/telemetry/schemas/telemetry-automatic-account-switch-event-schemas'
 import * as codec from '../../../shared/agent-accounts/account-cooldown-codec'
+import type { LocalCooldown } from '#shared/settings/account-fallback-cooldowns'
 import type { AccountQuotaDemand } from '../../../shared/agent-accounts/next-account-in-order'
 import type { AgentSessionUsageLimit } from '../../../shared/agent-session/failures/agent-session-usage-limit'
 import type { OrderedAccountProvider } from '../../../shared/agent-accounts/provider-account-order'
@@ -222,6 +224,7 @@ export type AutomaticAccountSwitchResult =
       deferred?: readonly AutomaticAccountSwitchCut[]
     }
 
+export type ForegroundRefusal = Extract<TerminalHoldReason, `foreground_${string}` | 'team_lead'>
 export type AutomaticSwitchTerminalPane = {
   agent: TuiAgent
   pty: RuntimePtyWorktreeRecord
@@ -229,6 +232,7 @@ export type AutomaticSwitchTerminalPane = {
   paneKey: string
   session: AgentProviderSessionMetadata | null
   cannotFollow?: boolean
+  cannotFollowReason?: 'shared_session' | 'team_lead' | 'missing_session'
 }
 
 export type AutomaticSwitchTerminalLimit = AgentSessionUsageLimit & {
@@ -270,7 +274,7 @@ export type AutomaticSwitchTerminalAdapter = {
   paneStillMoves?(
     pane: AutomaticSwitchTerminalPane,
     move?: 'initial' | 'retry'
-  ): boolean | Promise<boolean | 'foreground_unknown' | 'foreground_other'>
+  ): boolean | Promise<boolean | ForegroundRefusal>
   noteRestarted?(
     ptyId: string,
     accountId: string | null | undefined,
@@ -289,7 +293,8 @@ export type AutomaticSwitchAdapter = {
   targetHold?(
     account: string | null | undefined,
     group: string | AccountQuotaDemand | undefined,
-    now: number
+    now: number,
+    local?: LocalCooldown
   ): number | null | undefined
   standing?(refused: HostUsageLimitCut['refused'], now: number): Set<string | null>
   label: string
