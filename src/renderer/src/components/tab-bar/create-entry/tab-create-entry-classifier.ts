@@ -16,6 +16,7 @@ import {
   DEFAULT_SEARCH_ENGINE,
   type SearchEngine
 } from '../../../../../shared/browser/navigation/browser-url'
+import { detectLanguage } from '#shared/editor-language/editor-language-detect'
 import { errorMessage } from '../../../../../shared/errors/error-message'
 import {
   findExistingFileMatches,
@@ -296,9 +297,15 @@ export function getTabEntryOptions(
     return exactExistingFiles.length ? [...matches, failure] : [failure, ...matches]
   }
 
-  // `localhost:3000` is an address even beside a file named `localhost`.
-  if (exactExistingFiles.length > 0 && !namesLine) {
-    const options: TabEntryActionClassification[] = [...exactExistingFiles]
+  // `main.rs:12` could be an address too; a source file wins, but a file named `localhost` does not.
+  const mayBeAddress = domainParserUnready || hostUrl !== null
+  const leadingFiles = namesLine
+    ? exactExistingFiles.filter(
+        ({ relativePath }) => mayBeAddress && detectLanguage(relativePath) !== 'plaintext'
+      )
+    : exactExistingFiles
+  if (leadingFiles.length > 0) {
+    const options: TabEntryActionClassification[] = [...leadingFiles]
     if (hostUrl?.kind === 'host-url') {
       options.push(hostUrl)
     } else if (!domainParserUnready && !hostUrl && newFile) {

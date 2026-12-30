@@ -179,7 +179,10 @@ describe('tab create entry file locations', () => {
         'log/cart.ts:12',
         'conf/localhost',
         'conf/example.com',
-        'src/max.ts'
+        'src/max.ts',
+        'src/Main.java',
+        'src/main.rs',
+        'src/cart.go'
       ]
     }
     const optionsFor = (query: string) =>
@@ -214,6 +217,17 @@ describe('tab create entry file locations', () => {
       const [first] = optionsFor(query)
       expect(first).toMatchObject({ kind: 'existing-file', relativePath })
       expect(first).not.toHaveProperty('location')
+    }
+    // `.java`, `.rs` and `.go` names also read as web addresses.
+    for (const [query, relativePath, url] of [
+      ['Main.java:12', 'src/Main.java', 'https://main.java:12/'],
+      ['main.rs:12', 'src/main.rs', 'https://main.rs:12/'],
+      ['cart.go:12', 'src/cart.go', 'https://cart.go:12/']
+    ]) {
+      expect(optionsFor(query)).toMatchObject([
+        { kind: 'existing-file', relativePath, location: { line: 12 } },
+        { kind: 'host-url', url }
+      ])
     }
     expect(optionsFor('localhost:3000')).toMatchObject([
       { kind: 'host-url', url: 'http://localhost:3000/' },
