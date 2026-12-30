@@ -1,10 +1,10 @@
 import { useEffect, useRef } from 'react'
 
-/** A page can close (Escape, Back) without a blur, or go on to another `subject`; runs what blur would have saved. */
-export function useSaveOnClose(save: (() => void) | null, subject?: unknown): void {
+/** A page can close (Escape, Back) without a blur; runs what blur would have saved. */
+export function useSaveOnClose(save: (() => void) | null): void {
   const latest = useRef(save)
   useEffect(() => {
     latest.current = save
   })
-  useEffect(() => () => latest.current?.(), [subject])
+  useEffect(() => () => latest.current?.(), [])
 }

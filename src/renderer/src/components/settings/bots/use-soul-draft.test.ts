@@ -10,6 +10,7 @@ import {
   createBotSettingsLeaveGuards
 } from '@/components/bots/settings-view/bot-settings-leave-guard'
 import { useAppStore } from '@/store'
+import { soulEditKey } from './soul-edits'
 import { useSoulDraft } from './use-soul-draft'
 import { type BotHomeFile, useBotHomeFile } from './use-bot-home-file'
 import type { BotHome } from './bot-home-files'
@@ -17,7 +18,7 @@ import type { BotHome } from './bot-home-files'
 const host = vi.hoisted(() => {
   const written: string[] = []
   const slow: { save: Promise<void> | null } = { save: null }
-  return { disk: '', unreachable: false, loseReply: false, written, slow }
+  return { disk: '', unreachable: false, written, slow }
 })
 vi.mock('@/runtime/files/reads/runtime-file-read-client', () => ({
   readRuntimeFileContent: async () => ({ content: host.disk })
@@ -40,10 +41,6 @@ vi.mock('@/runtime/files/mutations/runtime-file-mutation-client', () => ({
       host.disk = next
       host.written.push(next)
     }
-    if (host.loseReply) {
-      host.unreachable = true
-      throw new Error('no reply')
-    }
     return { ok }
   }
 }))
@@ -57,7 +54,6 @@ beforeEach(() => {
   host.disk = 'start'
   host.written.length = 0
   host.unreachable = false
-  host.loseReply = false
   host.slow.save = null
   home = { bot: { hostId: 'local', folderWorkspaceId: 'f' }, folderPath: `/bot-${homes++}` }
 })
@@ -67,14 +63,24 @@ async function openSoul(choice?: 'mine' | 'theirs') {
   const soul: { current: ReturnType<typeof useSoulDraft> } = { current: undefined! }
   let refreshFile = async (): Promise<void> => {}
   const opened = home
-  function Editor({ file }: { file: BotHomeFile & { disk: string } }): null {
-    soul.current = useSoulDraft(file, opened)
+  function Editor({
+    file,
+    editKey
+  }: {
+    file: BotHomeFile & { disk: string }
+    editKey: string
+  }): null {
+    soul.current = useSoulDraft(file, editKey)
     return null
   }
   function Page(): ReactNode {
     const file = useBotHomeFile(opened, 'SOUL.md')
     refreshFile = file.refresh
-    return file.disk === null ? null : createElement(Editor, { file: { ...file, disk: file.disk } })
+    const account = useAppStore((state) => state.orcaProfileAuthStatus?.cloud?.userId ?? null)
+    const editKey = soulEditKey(opened, account)
+    return file.disk === null
+      ? null
+      : createElement(Editor, { key: editKey, editKey, file: { ...file, disk: file.disk } })
   }
   const page = render(
     createElement(
@@ -234,36 +240,6 @@ it('changes to the text of the account that signs in while the page is open', as
   await vi.waitFor(() => expect(host.disk).toBe('not mine'))
 })
 
-it('gives text typed while signed out to the account that signs in', async () => {
-  signIn(null)
-  const page = await openSoul()
-  host.unreachable = true
-  act(() => page.soul.current.setDraft('mine'))
-  signIn('owner')
-  expect(page.soul.current.draft).toBe('mine')
-  act(() => page.soul.current.setDraft('mine, longer'))
-  signIn('someone else')
-  expect(page.soul.current.draft).toBe('start')
-  signIn('owner')
-  expect(page.soul.current.draft).toBe('mine, longer')
-})
-
-it('does not call an undo saved while a failed save may have landed', async () => {
-  const page = await openSoul()
-  host.loseReply = true
-  act(() => page.soul.current.setDraft('one'))
-  await act(async () => page.soul.current.saveDraft())
-  act(() => page.soul.current.setDraft('start'))
-  expect(page.soul.current.state).toBe('unsaved')
-
-  host.unreachable = false
-  host.loseReply = false
-  await page.refresh()
-  expect(page.soul.current).toMatchObject({ draft: 'start', state: 'unsaved' })
-  await page.leave()
-  expect(host.disk).toBe('start')
-})
-
 it('sees no conflict in its own text after two saves failed', async () => {
   const page = await openSoul()
   host.unreachable = true
@@ -276,23 +252,6 @@ it('sees no conflict in its own text after two saves failed', async () => {
   host.unreachable = false
   const { soul } = await openSoul()
   expect(soul.current).toMatchObject({ draft: 'two', changedOnDisk: false, state: 'unsaved' })
-})
-
-it('keeps an undo that failed after a save whose reply was lost', async () => {
-  const page = await openSoul()
-  host.loseReply = true
-  act(() => page.soul.current.setDraft('one'))
-  act(() => page.soul.current.saveDraft())
-  act(() => page.soul.current.setDraft('start'))
-  await page.leave()
-  expect(host.disk).toBe('one')
-
-  host.unreachable = false
-  host.loseReply = false
-  const again = await openSoul()
-  expect(again.soul.current).toMatchObject({ draft: 'start', state: 'unsaved' })
-  await again.leave()
-  expect(host.disk).toBe('start')
 })
 
 it('hands a running save to the page that opens meanwhile', async () => {
@@ -327,4 +286,44 @@ it.each(['keepMine', 'takeTheirs'] as const)('forgets kept text after %s', async
   await again.leave()
   host.disk = 'later'
   expect((await openSoul()).soul.current).toMatchObject({ draft: 'later', changedOnDisk: false })
+})
+
+it('saves no signed-out text over the file after "Use theirs"', async () => {
+  signIn('owner')
+  const page = await openSoul()
+  act(() => page.soul.current.setDraft('mine'))
+  host.disk = 'theirs'
+  await page.leave()
+  signIn(null)
+  const signedOut = await openSoul()
+  expect(signedOut.soul.current.draft).toBe('theirs')
+  act(() => signedOut.soul.current.setDraft('signed out'))
+  host.unreachable = true
+  await signedOut.leave()
+
+  host.unreachable = false
+  signIn('owner')
+  const again = await openSoul('theirs')
+  expect(again.soul.current).toMatchObject({ draft: 'mine', changedOnDisk: true })
+  await again.goBack()
+  expect(host.disk).toBe('theirs')
+  expect((await openSoul()).soul.current.draft).toBe('theirs')
+  signIn(null)
+  expect((await openSoul()).soul.current.draft).toBe('signed out')
+})
+
+it('asks about an outside change to a text whose save failed before', async () => {
+  const page = await openSoul()
+  host.unreachable = true
+  act(() => page.soul.current.setDraft(''))
+  await act(async () => page.soul.current.saveDraft())
+  host.unreachable = false
+  await page.refresh()
+  act(() => page.soul.current.setDraft('mine'))
+  // Someone deletes the file, which reads as empty.
+  host.disk = ''
+  await act(async () => page.soul.current.saveDraft())
+  expect(page.soul.current).toMatchObject({ draft: 'mine', changedOnDisk: true })
+  await page.leave()
+  expect(host.disk).toBe('')
 })

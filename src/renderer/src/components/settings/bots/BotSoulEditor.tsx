@@ -8,26 +8,25 @@ import { cn } from '@/lib/class-names'
 import { countWords } from '#shared/text/word-count'
 import { BotFileChangedNotice } from './BotFileChangedNotice'
 import { BotSoulPreview } from './BotSoulPreview'
-import type { BotHome } from './bot-home-files'
 import type { BotHomeFile } from './use-bot-home-file'
 import { SOUL_FILE, useSoulDraft } from './use-soul-draft'
 
 /** SOUL.md editorial document card: Read preview by default, Edit saves on blur and close. */
 export function BotSoulEditor({
   file,
-  home,
+  editKey,
   label,
   onOpenAsFile,
   defaultMode
 }: {
   file: BotHomeFile & { disk: string }
-  home: BotHome
+  editKey: string
   label: string
   onOpenAsFile?: () => void
   defaultMode?: 'read' | 'edit'
 }): React.JSX.Element {
   const t = useTranslate()
-  const soul = useSoulDraft(file, home)
+  const soul = useSoulDraft(file, editKey)
   const { draft, state, changedOnDisk, saveDraft } = soul
   const [mode, setMode] = useState<'read' | 'edit'>(
     defaultMode ?? (file.disk.trim() && state !== 'unsaved' ? 'read' : 'edit')
