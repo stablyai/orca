@@ -97,7 +97,8 @@ function readReply(result: UpdateResult): Reply {
     case 'updated':
     case 'unchanged':
       return { kind: 'updated', fingerprint: result.value.fingerprint }
-    default:
+    case 'not-editable':
+    default: // A newer host may send a status this app does not know.
       return { kind: 'refused' }
   }
 }
