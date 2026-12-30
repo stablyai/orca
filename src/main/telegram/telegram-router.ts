@@ -1,5 +1,6 @@
 // 1:1 telegramBotId -> botId router: DMs, groups, reply chains, forum topics, auth & callbacks.
 import { LocalConnectorAdmission } from '../local-connectors/admission'
+import { isTooOldToAnswer } from '../local-connectors/message-age'
 import { localSenderRole } from '../local-connectors/sender-role'
 import { botTelegramBots, type Bot } from '../../shared/bot-types'
 import type { TelegramMessage, TelegramUpdate, TelegramUser } from './telegram-api-types'
@@ -32,8 +33,6 @@ import { quotedTelegramContext, splitForwardedText } from './telegram-quoted-mes
 import type { TelegramRecentContext } from './telegram-recent-context'
 import type { TelegramStateStore } from './telegram-state-store'
 
-const DM_MAX_AGE_SEC = 86_400
-const GROUP_MAX_AGE_SEC = 1_800
 const ANDROID_TOPIC_WINDOW_MS = 10_000
 const IGNORE: TelegramRouteDecision = { kind: 'ignore' }
 
@@ -51,7 +50,6 @@ export class TelegramRouter {
       getBot: (botId: string) => Bot | null
       /** A bot connected by token has no owner yet: true when this DM's text is its pair code. */
       claimOwner?: (telegramBotId: string, from: TelegramUser, text: string) => Promise<boolean>
-      onChatMigrated?: (oldId: string, newId: string) => void
       now?: () => number
       onUnaskedMessage?: (heard: TelegramUnaskedMessage) => Promise<void>
       /** Asked before a message is recorded: whether it answered a question, so it goes no further. */
@@ -118,9 +116,9 @@ export class TelegramRouter {
     const oldId = msg.migrate_from_chat_id ?? msg.chat.id
     const newId = msg.migrate_to_chat_id ?? msg.chat.id
     if (oldId !== newId) {
-      const moved = await this.deps.stateStore.migrateChat(botId, oldId, newId)
-      this.deps.recentContext.migrateChat(botId, oldId, newId)
-      moved.forEach((p) => this.deps.onChatMigrated?.(p.oldConversationId, p.newConversationId))
+      if (await this.deps.stateStore.migrateChat(botId, oldId, newId)) {
+        this.deps.recentContext.migrateChat(botId, oldId, newId)
+      }
       return IGNORE
     }
     const author = await this.senderToHear(botRef, bot, msg, now)
@@ -130,10 +128,10 @@ export class TelegramRouter {
     const isGroup = isTelegramGroup(msg)
     const rawText = (msg.text ?? msg.caption ?? '').trim()
     const text = telegramTextWithLinks(msg)
-    const ageSec = Math.floor(now / 1000) - msg.date
+    const tooOld = isTooOldToAnswer(msg.date * 1_000, isGroup, now)
 
     if (msg.chat.type === 'private') {
-      if (ageSec > DM_MAX_AGE_SEC) {
+      if (tooOld) {
         return IGNORE
       }
       const topicKey = `${botId}:${msg.chat.id}`
@@ -199,7 +197,7 @@ export class TelegramRouter {
       return IGNORE
     }
     await this.deps.stateStore.recordGroupChat(botId, msg.chat.id)
-    if (ageSec > GROUP_MAX_AGE_SEC) {
+    if (tooOld) {
       return IGNORE
     }
     const topicId =

@@ -12,6 +12,7 @@ import type {
 } from '#shared/wsl-move/wsl-move-orchestrator-types'
 import { wslMoveOrchestratorAnswerOf } from '#shared/wsl-move/wsl-move-orchestrator-answer'
 import {
+  WSL_MOVE_ORCHESTRATOR_MAX_ATTEMPTS,
   WSL_MOVE_ORCHESTRATOR_UNCOUNTED_WAIT_HOLDS,
   WSL_MOVE_WINDOW_UNAVAILABLE
 } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-failures'
@@ -28,7 +29,7 @@ import {
 
 /** Null for what the user chose, and for what still goes on by itself. */
 export function wslMoveStoppedReason(
-  record: Pick<WslMoveOrchestratorRecord, 'state' | 'failing'>
+  record: Pick<WslMoveOrchestratorRecord, 'state' | 'failing' | 'attempts'>
 ): WslMoveStoppedReason | null {
   const stopped = stoppedStateReason(record.state)
   if (stopped) {
@@ -36,6 +37,9 @@ export function wslMoveStoppedReason(
   }
   const { kind } = record.state
   const tries = kind === 'backoff' || kind === 'waiting-for-host' || kind === 'pending'
+  if (tries && record.attempts >= WSL_MOVE_ORCHESTRATOR_MAX_ATTEMPTS) {
+    return 'attempts_exhausted'
+  }
   return tries && wslMoveKeepsFailing(record) ? 'keeps_failing' : null
 }
 
