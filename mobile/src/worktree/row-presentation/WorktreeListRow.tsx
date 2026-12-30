@@ -187,6 +187,7 @@ function WorktreeListRowComponent({
 
   return (
     <SwipeRowActions
+      inMenu={openActions !== undefined}
       enabled={!isReadOnly}
       leading={
         onToggleRead

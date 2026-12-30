@@ -153,7 +153,8 @@ export function MobileBrowserPaneView(props: MobileBrowserPaneViewProps) {
     certificateTrustSupported,
     onProceedCertificate: proceedCertificate
   })
-  // Keyed on received pixels, not ready status: ready streams may send no frames.
+  // Keyed on received pixels, not ready status: ready streams may send no frames, and a page kept
+  // from the last visit needs no spinner over it.
   const spinning = useShownAfter(
     connected && (busy || (!renderedFrameSource && !error && !streamStopped)),
     MOTION_ROLES.contentSwap.spinnerDelayMs
