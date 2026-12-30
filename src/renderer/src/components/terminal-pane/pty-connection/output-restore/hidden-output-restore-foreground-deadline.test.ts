@@ -339,3 +339,34 @@ it('discloses the loss once after 35 seconds over all requests, and still repain
   expect(writes.at(-1)).toBe('newest screen')
   expect(lines()).toBe(1)
 })
+
+it('still discloses a loss whose 35 seconds ran out while the tab was hidden', async () => {
+  const failures: (() => void)[] = []
+  const { session, writes } = createRemotePane(async () => null)
+  session.canUseMainBufferSnapshot = (ptyId): ptyId is string => ptyId === LOCAL_PTY
+  Object.assign(session.transport, {
+    serializeBuffer: vi.fn(),
+    serializeBufferOutcome: () =>
+      new Promise((_resolve, reject) => {
+        failures.push(() => reject(new Error('Request timed out')))
+      })
+  })
+  session.writeRestoreUnavailableWarning = () => {
+    if (session.deps.isVisibleRef.current) {
+      writes.push('output was skipped')
+    }
+  }
+  session.markHiddenOutputRestoreNeeded()
+  session.deps.isVisibleRef.current = false
+  await vi.advanceTimersByTimeAsync(36_000)
+  failures[0]?.()
+  await vi.advanceTimersByTimeAsync(100)
+  session.deps.isVisibleRef.current = true
+  for (let request = 1; request < 7; request++) {
+    await vi.advanceTimersByTimeAsync(10_000)
+    failures[request]?.()
+  }
+  await vi.advanceTimersByTimeAsync(100)
+  expect(failures).toHaveLength(7)
+  expect(writes.filter((text) => text === 'output was skipped')).toHaveLength(1)
+})

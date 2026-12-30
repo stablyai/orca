@@ -89,7 +89,10 @@ export function bindAbandonHiddenOutputRestore(session: HiddenOutputRestoreAband
       }
     }
     // The planned repaint stays: it wipes the line if a later request succeeds.
-    else if (session.hiddenRestore.takeOverdueLoss()) {
+    else if (
+      shouldWritePtyOutputForeground(session.deps.isVisibleRef.current) &&
+      session.hiddenRestore.takeOverdueLoss()
+    ) {
       session.writeRestoreUnavailableWarning()
     }
     // Intact replay tails must reach queued live bytes without a parser or rendition reset.

@@ -126,9 +126,11 @@ export class HiddenOutputRestoreProgress {
 
   /** True once per loss, when no snapshot arrived in time over all requests together. */
   takeOverdueLoss(): boolean {
-    if (this.lossDisclosed || this.lossSince === null || this.running?.drawing) {
+    if (this.lossDisclosed || this.running?.drawing) {
       return false
     }
+    // Hiding the tab stopped the clock, and an old request still open keeps a new one from starting it.
+    this.lossSince ??= Date.now()
     this.lossDisclosed = Date.now() - this.lossSince >= HIDDEN_OUTPUT_RESTORE_OVERDUE_MS
     return this.lossDisclosed
   }
