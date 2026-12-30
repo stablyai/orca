@@ -23,6 +23,7 @@ import {
   stopRendererTimingProbe
 } from './idle-cpu-renderer-timing-probe.mjs'
 import { installSyntheticVisibleSpinners } from './idle-cpu-synthetic-spinners.mjs'
+import { detachedDesktopSession } from '../../test-runtime/environment/detached-desktop-session.mjs'
 
 const DEFAULT_WARMUP_MS = 15_000
 const DEFAULT_SAMPLE_MS = 30_000
@@ -216,8 +217,7 @@ function makeCompletedOnboardingProfile() {
         'automations',
         'workspace-creation'
       ],
-      contextualToursAutoEligible: false,
-      projectOrderManualDefaultNoticeDismissed: true
+      contextualToursAutoEligible: false
     }
   }
 }
@@ -334,6 +334,7 @@ async function main() {
     args: launchArgs(mainPath, options.headful),
     env: {
       ...cleanEnv,
+      ...detachedDesktopSession(cleanEnv),
       NODE_ENV: 'development',
       ORCA_E2E_USER_DATA_DIR: userDataDir,
       HOME: isolatedHome,

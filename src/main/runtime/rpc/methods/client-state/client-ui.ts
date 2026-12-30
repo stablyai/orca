@@ -1,4 +1,6 @@
 import { assertSettingsWriteAllowed, isPairedDesktopPerson } from './settings-write-access'
+import type { HostUiReply } from '#shared/rpc-contract/client-ui/client-ui-rpc-results'
+import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
 import { normalizeJiraQuickFilterState } from '../../../../../shared/jira/jira-quick-filters'
 import { JiraQuickFilterStateParam } from '../../../../../shared/rpc-contract/jira/jira-quick-filter-params'
 import {
@@ -8,7 +10,7 @@ import {
 import { JiraSavedFilterMutationParam } from '../../../../../shared/rpc-contract/jira/jira-saved-filter-params'
 import {
   omitPairingLocalUiFields,
-  type PairedUiState
+  type PairingLocalUiField
 } from '../../../../../shared/remote-runtime/pairing/pairing-local-ui-fields'
 import type { PersistedUIState } from '../../../../../shared/orca-profiles/persisted-ui-state-types'
 import { isWorkspaceHostScope } from '../../../../../shared/orcad-migration/orcad-migration-client-state-value-validation'
@@ -39,11 +41,17 @@ import {
   assertTerminalQuickCommandMutationReadableForClient,
   projectTerminalQuickCommandsForClient
 } from '../terminal/terminal-quick-command-client-capabilities'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+
+type BlockedByTeam = AddedReplyField<RpcResultByMethod['settings.get'], 'botsBlockedByTeam'>
+type NeverSent = Partial<
+  Record<Exclude<PairingLocalUiField, 'hideWorkspacesFromOtherDevices'>, never>
+>
 
 function uiForCaller(
   state: PersistedUIState,
   context: Pick<RpcContext, 'clientKind' | 'pairedDeviceParentId' | 'runtime'>
-): PairedUiState & Pick<PersistedUIState, 'hideWorkspacesFromOtherDevices'> {
+): HostUiReply['ui'] & NeverSent {
   const committedState: PersistedUIState = {
     ...state,
     trustedOrcaHooks: context.runtime.parts.commands.getCommittedTrustedOrcaHooks()
@@ -67,7 +75,7 @@ export const CLIENT_UI_METHODS = [
     share: 'not-shared',
     callers: { phone: 'execution-host', teammate: 'refused' },
     params: null,
-    handler: (_params, { runtime }) =>
+    handler: (_params, { runtime }): RpcResultByMethod['ui.getJiraQuickFilters'] =>
       normalizeJiraQuickFilterState(runtime.parts.commands.getUIState().jiraQuickFilterState)
   }),
   defineMethod({
@@ -76,7 +84,7 @@ export const CLIENT_UI_METHODS = [
     share: 'not-shared',
     callers: { phone: 'execution-host', teammate: 'refused' },
     params: JiraQuickFilterStateParam,
-    handler: (params, { runtime }) => {
+    handler: (params, { runtime }): RpcResultByMethod['ui.setJiraQuickFilters'] => {
       const state = normalizeJiraQuickFilterState(params)
       runtime.parts.commands.updateUIState({ jiraQuickFilterState: state })
       return state
@@ -88,7 +96,7 @@ export const CLIENT_UI_METHODS = [
     share: 'not-shared',
     callers: { phone: 'execution-host', teammate: 'refused' },
     params: null,
-    handler: (_params, { runtime }) =>
+    handler: (_params, { runtime }): RpcResultByMethod['ui.getJiraSavedFilters'] =>
       normalizeJiraSavedFilterState(runtime.parts.commands.getUIState().jiraSavedFilterState)
   }),
   defineMethod({
@@ -97,7 +105,7 @@ export const CLIENT_UI_METHODS = [
     share: 'not-shared',
     callers: { phone: 'execution-host', teammate: 'refused' },
     params: JiraSavedFilterMutationParam,
-    handler: (params, { runtime }) => {
+    handler: (params, { runtime }): RpcResultByMethod['ui.mutateJiraSavedFilters'] => {
       const state = mutateJiraSavedFilterState(
         runtime.parts.commands.getUIState().jiraSavedFilterState,
         params
@@ -112,7 +120,7 @@ export const CLIENT_UI_METHODS = [
     share: 'not-shared',
     callers: { phone: 'execution-host', teammate: 'refused', viewWindow: 'own-fact' },
     params: null,
-    handler: (_params, { runtime }) => ({
+    handler: (_params, { runtime }): RpcResultByMethod['settings.getAgentLaunch'] => ({
       settings: runtime.parts.commands.clientSettings.getAgentLaunch()
     })
   }),
@@ -122,7 +130,10 @@ export const CLIENT_UI_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
     params: AgentLaunchSettingsMutation,
-    handler: async (params, { runtime }) => ({
+    handler: async (
+      params,
+      { runtime }
+    ): Promise<RpcResultByMethod['settings.mutateAgentLaunch']> => ({
       settings: await runtime.parts.commands.clientSettings.mutateAgentLaunch(params)
     })
   }),
@@ -133,9 +144,9 @@ export const CLIENT_UI_METHODS = [
     // User preferences live on the Mac; the phone's settings screens mirror the desktop's.
     callers: { phone: 'paired-desktop', teammate: 'refused', viewWindow: 'own-fact' },
     params: null,
-    handler: (_params, context) => ({
-      settings: projectSettingsForCaller(context.runtime.getClientSettings(), context),
-      ...(botsBlockedByTeam() ? { botsBlockedByTeam: true } : {})
+    handler: (_params, context): RpcResultByMethod['settings.get'] => ({
+      settings: projectSettingsForCaller(context.runtime.parts.host.getClientSettings(), context),
+      ...(botsBlockedByTeam() ? ({ botsBlockedByTeam: true } satisfies BlockedByTeam) : {})
     })
   }),
   defineMethod({
@@ -144,15 +155,15 @@ export const CLIENT_UI_METHODS = [
     share: 'not-shared',
     callers: { phone: 'paired-desktop', teammate: 'refused' },
     params: SettingsUpdate,
-    handler: async (params, context) => {
+    handler: async (params, context): Promise<RpcResultByMethod['settings.update']> => {
       const { runtime } = context
-      assertSettingsWriteAllowed(params, context)
+      await assertSettingsWriteAllowed(params, context)
       return {
         settings: projectSettingsForCaller(
           await runtime.parts.commands.clientSettings.update(params),
           context
         ),
-        ...(botsBlockedByTeam() ? { botsBlockedByTeam: true } : {})
+        ...(botsBlockedByTeam() ? ({ botsBlockedByTeam: true } satisfies BlockedByTeam) : {})
       }
     }
   }),
@@ -163,7 +174,7 @@ export const CLIENT_UI_METHODS = [
     callers: { phone: 'paired-desktop', teammate: 'refused', viewWindow: 'own-fact' },
     params: null,
     // Keep command bodies (up to ~240 KB) out of unrelated settings reads over paired/relay links.
-    handler: (_params, ctx) => ({
+    handler: (_params, ctx): RpcResultByMethod['settings.getTerminalQuickCommands'] => ({
       terminalQuickCommands: projectTerminalQuickCommandsForClient(
         ctx.runtime.parts.commands.clientSettings.getTerminalQuickCommands(),
         ctx
@@ -176,7 +187,7 @@ export const CLIENT_UI_METHODS = [
     share: 'not-shared',
     callers: { phone: 'paired-desktop', teammate: 'refused' },
     params: TerminalQuickCommandsUpdate,
-    handler: (params, ctx) => {
+    handler: (params, ctx): RpcResultByMethod['settings.updateTerminalQuickCommands'] => {
       assertTerminalQuickCommandMutationReadableForClient(
         ctx.runtime.parts.commands.clientSettings.getTerminalQuickCommands(),
         params.mutation,
@@ -196,7 +207,7 @@ export const CLIENT_UI_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
     params: PRBotAuthorOverrideUpdate,
-    handler: (params, context) => ({
+    handler: (params, context): RpcResultByMethod['settings.updatePRBotAuthorOverride'] => ({
       settings: projectSettingsForCaller(
         context.runtime.parts.commands.clientSettings.updatePRBotAuthorOverride(params),
         context
@@ -212,7 +223,7 @@ export const CLIENT_UI_METHODS = [
     handler: async (params, { runtime }) => {
       const mutation = withoutSendCheckedEffortPicks(params)
       if (mutation.type === 'apply-picks' && mutation.sessionId && mutation.picks.length) {
-        const bot = await keepSessionPicksOnBot(runtime.bots, mutation)
+        const bot = await keepSessionPicksOnBot(runtime.parts.bots.records, mutation)
         if (!bot && remembersInteractiveChatPicks(mutation.agent)) {
           runtime.parts.commands.clientSettings.updateNativeChatSessionOptions(mutation)
         }
@@ -226,7 +237,7 @@ export const CLIENT_UI_METHODS = [
     share: 'not-shared',
     callers: { phone: 'paired-desktop', teammate: 'refused', viewWindow: 'own-fact' },
     params: null,
-    handler: (_params, context) => ({
+    handler: (_params, context): RpcResultByMethod['ui.get'] => ({
       ui: uiForCaller(context.runtime.parts.commands.getUIState(), context)
     })
   }),
@@ -237,7 +248,7 @@ export const CLIENT_UI_METHODS = [
     callers: { phone: 'paired-desktop', teammate: 'refused' },
     params: UiUpdate,
     // Keep pairing-local keys in the strict schema for older clients, then strip them here instead of rejecting their whole payload.
-    handler: async (params, context) => {
+    handler: async (params, context): Promise<RpcResultByMethod['ui.set']> => {
       if (params.trustedOrcaHooks !== undefined && (context.plugin || !isPersonCaller(context))) {
         throw new InvalidArgumentError('Only a person can change orca.yaml hook trust.')
       }
@@ -266,7 +277,7 @@ export const CLIENT_UI_METHODS = [
     share: 'not-shared',
     callers: { phone: 'paired-desktop', teammate: 'refused' },
     params: UiMutateOrcaHookTrust,
-    handler: async (params, context) => {
+    handler: async (params, context): Promise<RpcResultByMethod['ui.mutateOrcaHookTrust']> => {
       if (context.plugin || !isPersonCaller(context)) {
         throw new InvalidArgumentError('Only a person can change orca.yaml hook trust.')
       }
@@ -301,7 +312,7 @@ export const CLIENT_UI_METHODS = [
     share: 'not-shared',
     callers: { phone: 'paired-desktop', teammate: 'refused' },
     params: FeatureInteractionIdParam,
-    handler: (params, context) => ({
+    handler: (params, context): RpcResultByMethod['ui.recordFeatureInteraction'] => ({
       ui: uiForCaller(context.runtime.parts.commands.recordFeatureInteraction(params), context)
     })
   })

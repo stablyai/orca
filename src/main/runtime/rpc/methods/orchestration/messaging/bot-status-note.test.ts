@@ -55,8 +55,8 @@ describe('a bot status to another bot is recorded on its item, not delivered', (
       work(botId === 'ranger' ? RANGER_THREAD : DOCS_CHAT)
     )
     items = BotItemsStore.open(':memory:')
-    vi.spyOn(mail.runtime.botItems, 'store').mockReturnValue(memoryBotItemsRemote(items))
-    vi.spyOn(mail.runtime.botItems, 'chatRootOf').mockImplementation((id) => id)
+    vi.spyOn(mail.runtime.parts.bots.botItems, 'store').mockReturnValue(memoryBotItemsRemote(items))
+    vi.spyOn(mail.runtime.parts.bots.botItems, 'chatRootOf').mockImplementation((id) => id)
   })
   afterEach(() => {
     sessionsOf.ranger!.pop()

@@ -73,7 +73,6 @@ export function resolveCodexHostHomeOwner(
     return hostSelectionId('codex', settings)
   }
   return resolveCodexPaneLaunchAccount({
-    pinnedByResume: true,
     launchCodexHomePath,
     systemCodexHomePath,
     settings,

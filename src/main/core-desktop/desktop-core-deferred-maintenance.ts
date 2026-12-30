@@ -106,7 +106,9 @@ export function scheduleDeferredMaintenance(
       .catch((error) => {
         console.warn('[worktrees] Failed to sweep leftover worktree directories:', error)
       })
-    worktreeRemovalLifetime.resume(() => runtime.finishInterruptedWorktreeRemovals())
+    worktreeRemovalLifetime.resume(() =>
+      runtime.parts.workspaces.finishInterruptedWorktreeRemovals()
+    )
   })
   afterFirstWindow(() => {
     void store.parts.metadata.gcStaleWorktreeMeta().catch((error) => {

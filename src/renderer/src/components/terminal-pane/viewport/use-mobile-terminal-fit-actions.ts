@@ -4,6 +4,7 @@ import { getMeasurablePaneFitDimensions } from '@/lib/pane-manager/terminal-fit/
 import { isRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
 import type { PtyTransport } from '../pty-transport/pty-transport-types'
 import { restoreTerminalFitToDesktop } from './terminal-fit-restore'
+import { claimRemoteDesktopViewport } from './remote-desktop-viewport-claim'
 import {
   registerRestoredViewportClaimer,
   scheduleRestoredTerminalRefit,
@@ -24,7 +25,7 @@ function claimRemoteViewportAfterTakeBack(
   }
   const grid = getMeasurablePaneFitDimensions(pane)
   if (grid) {
-    transport.claimViewport?.(grid.cols, grid.rows)
+    claimRemoteDesktopViewport(pane, transport, grid)
   }
 }
 
