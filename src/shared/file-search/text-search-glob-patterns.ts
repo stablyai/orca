@@ -1,3 +1,5 @@
+import { escapeGlobPath } from '../quick-open/quick-open-filter'
+
 /** Trims whitespace but keeps an escaped trailing space, since a dangling `\` makes rg reject the glob. */
 function trimSearchGlobPattern(pattern: string): string {
   let end = pattern.length
@@ -120,15 +122,17 @@ export function withUnicodeSpellings(globs: string[]): string[] {
 
 /** rg rejects a class whose range runs backwards, as `t-i` does in `[post-id]`. */
 function hasBackwardsRange(glob: string): boolean {
-  return [...glob.matchAll(/\[[^\]]+\]/g)].some(([characterClass]) =>
-    [...characterClass.matchAll(/([^[])-([^\]])/g)].some(([, first, last]) => first > last)
+  return [...glob.matchAll(/\\.|\[[!^]?([^\]]+)\]/gs)].some(([, members = '']) =>
+    [...members.matchAll(/(.)-(.)/gsu)].some(([, first, last]) => first > last)
   )
 }
 
 // Why: `[slug]` in a typed path is a route folder far more often than a character class, so it selects both.
 function withLiteralBrackets(globs: string[]): string[] {
   return globs.flatMap((glob) => {
-    const literal = glob.replace(/\\.|[[\]]/gs, (part) => (part.length > 1 ? part : `\\${part}`))
+    const literal = glob.replace(/\\.|\[[^\]]*\]?|\]/gs, (part) =>
+      part.startsWith('\\') ? part : escapeGlobPath(part)
+    )
     return literal === glob ? [glob] : hasBackwardsRange(glob) ? [literal] : [glob, literal]
   })
 }

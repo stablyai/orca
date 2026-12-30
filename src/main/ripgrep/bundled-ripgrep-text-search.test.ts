@@ -141,6 +141,10 @@ it('searches a route folder named with its brackets, also where they read as a c
   expect(await files('app/[[...all]]/**')).toEqual(['app/[[...all]]/page.txt'])
   expect(await files('app', '[slug], app/[post-id]')).toEqual(['app/[[...all]]/page.txt'])
   expect(await files('app/[!a-z]*')).toHaveLength(3)
+  // Classes that rg takes stay classes, and what they name cannot break the added pattern.
+  expect(await files('app/[^-9]/*.txt')).toEqual(['app/s/page.txt'])
+  expect(await files('app/[{s]/*.txt')).toEqual(['app/s/page.txt'])
+  expect(await files('app/\\[post-id\\]/[p]age.txt')).toEqual(['app/[post-id]/page.txt'])
 })
 
 it('searches one folder without its git-ignored files or a link out of the root', async () => {
