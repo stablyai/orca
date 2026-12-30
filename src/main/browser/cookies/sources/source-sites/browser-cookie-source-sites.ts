@@ -1,5 +1,5 @@
-import { existsSync, readFileSync } from 'node:fs'
-import { dirname } from 'node:path'
+import { existsSync, lstatSync, readFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
 import { browserCookieImportFailure } from '#shared/browser/cookies/browser-cookie-import-failure-copy'
 import type {
@@ -14,11 +14,11 @@ import { readFirefoxOriginAttributes, readFirefoxOriginSuffix } from '../firefox
 import { readFirefoxSessionCookies } from '../firefox-session-cookies'
 import { resolveCookieImportBrowser } from '../resolve-cookie-import-browser'
 import { isMacPrivacyDenial } from '../browser-cookie-macos-privacy-denial'
-import type { DetectedBrowser } from '../browser-cookie-source-profiles'
+import type { CookieSiteSource } from './browser-cookie-source-sites-protocol'
 
 type SourceHost = { host: string; expiresAt: number }
 
-function countSites(hosts: Iterable<SourceHost>): BrowserCookieSourceSite[] {
+function countSites(hosts: Iterable<SourceHost>): Map<string, number> {
   const now = Date.now() / 1_000
   const counts = new Map<string, number>()
   const siteByHost = new Map<string, string | null>()
@@ -35,6 +35,10 @@ function countSites(hosts: Iterable<SourceHost>): BrowserCookieSourceSite[] {
       counts.set(site, (counts.get(site) ?? 0) + 1)
     }
   }
+  return counts
+}
+
+function rankSites(counts: Map<string, number>): BrowserCookieSourceSite[] {
   return [...counts]
     .map(([site, cookies]) => ({ site, cookies }))
     .sort((a, b) => b.cookies - a.cookies || a.site.localeCompare(b.site))
@@ -82,6 +86,39 @@ function openReadOnlySqlite(databasePath: string): DatabaseSync {
     throw new Error('node:sqlite is unavailable in this Node.js runtime')
   }
   return new sqlite.DatabaseSync(databasePath, { readOnly: true, readBigInts: true })
+}
+
+// The review needs only an aggregate for the selected installed profile. Never read login fields or unlock a keychain here.
+export function countProfilePasswords(directory: string): number | undefined {
+  let total: number | undefined
+  try {
+    for (const name of ['Login Data', 'Login Data For Account']) {
+      const path = join(directory, name)
+      if (!lstatSync(path, { throwIfNoEntry: false })?.isFile()) {
+        continue
+      }
+      const db = openReadOnlySqlite(path)
+      try {
+        const row = db
+          .prepare(
+            `SELECT count(*) AS total FROM logins
+             WHERE blacklisted_by_user = 0 AND scheme = 0
+               AND typeof(origin_url) = 'text'
+               AND typeof(password_value) = 'blob' AND length(password_value) > 0`
+          )
+          .get()
+        if (row === undefined) {
+          return undefined
+        }
+        total = (total ?? 0) + Number(row.total)
+      } finally {
+        db.close()
+      }
+    }
+    return total
+  } catch {
+    return undefined
+  }
 }
 
 function readChromiumHosts(sourcePath: string): SourceHost[] {
@@ -156,7 +193,7 @@ async function readFirefoxHosts(sourcePath: string): Promise<SourceHost[]> {
   return hosts
 }
 
-async function sourceHosts(browser: DetectedBrowser): Promise<SourceHost[]> {
+async function sourceHosts(browser: CookieSiteSource): Promise<SourceHost[]> {
   if (browser.family === 'firefox') {
     return readFirefoxHosts(browser.cookiesPath)
   }
@@ -167,6 +204,10 @@ async function sourceHosts(browser: DetectedBrowser): Promise<SourceHost[]> {
     }))
   }
   return readChromiumHosts(browser.cookiesPath)
+}
+
+export async function countCookieImportSourceSites(source: CookieSiteSource): Promise<number> {
+  return countSites(await sourceHosts(source)).size
 }
 
 /** Sites with unexpired cookies in a source profile, most cookies first. Returns no cookie values. */
@@ -182,7 +223,7 @@ export async function listCookieImportSourceSites(request: {
     return browserCookieImportFailure('databaseNotFound', { browser: browser.label })
   }
   try {
-    return { ok: true, sites: countSites(await sourceHosts(browser)) }
+    return { ok: true, sites: rankSites(countSites(await sourceHosts(browser))) }
   } catch (error) {
     const isCopyError = error instanceof SnapshotCopyError
     const underlying = isCopyError ? error.cause : error

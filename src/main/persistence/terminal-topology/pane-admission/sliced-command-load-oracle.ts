@@ -16,7 +16,7 @@ import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-
 import {
   failMainLayoutCacheOracle,
   isMainLayoutCacheOracleEnabled
-} from '../../../runtime/terminal/surface/layout-cache-oracle-gate'
+} from '../layout-cache-oracle-gate'
 
 export type CommandClock = {
   mintId: () => string

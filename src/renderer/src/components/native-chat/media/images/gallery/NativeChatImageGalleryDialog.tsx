@@ -5,7 +5,7 @@ import { MessageSquare } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
 import { Tooltip, TooltipTrigger } from '@/components/ui/tooltip'
-import { ImagePreviewTooltipContent } from '@/components/editor/document-images/ImagePreviewTooltipContent'
+import { ImagePreviewTooltipContent } from '@/components/ui/ImagePreviewTooltipContent'
 import { PanZoomImageDialog } from '@/components/editor/document-images/PanZoomImageDialog'
 import { holdLocalImageUrl } from '@/components/editor/document-images/local-image-cache-pinning'
 import {

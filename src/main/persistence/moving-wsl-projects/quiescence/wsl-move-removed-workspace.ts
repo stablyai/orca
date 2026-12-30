@@ -30,6 +30,7 @@ import { isLocalRuntimeWorktreePathMissing } from '../../../runtime/workspaces/c
 import { isRemovedFolderWorkspaceInstance } from '../../../workspaces/catalog/folder-workspace-meta-presence'
 import type { ProjectRuntimeResolutionStore } from '../../../workspaces/execution-host/local-project-runtime-resolution'
 import { getLocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
+import { withoutInFlightWorktreeCreates } from '../../../workspaces/creation/worktree-create-in-flight'
 import { getLocalWorktreePathAccess } from '../../../workspaces/removal/local-worktree-filesystem'
 import { getPathOps } from '../../../workspaces/removal/worktree-removal-home-guard'
 import type { WslMoveMissingWorkspaceReason } from '#shared/wsl-move/wsl-move-pause-reason'
@@ -113,6 +114,10 @@ async function judgeWorkspace(
     return !gone ? 'still_saved' : terminalsListed ? 'removed' : 'terminals_unlisted'
   }
   const { worktreePath } = parsed
+  // Being created: its folder may not be there yet.
+  if (withoutInFlightWorktreeCreates(repo.id, [{ path: worktreePath }]).length === 0) {
+    return 'listed_by_git'
+  }
   const gitOptions = getLocalProjectWorktreeGitOptions(store, repo)
   const outside = outsideRepoDistro(worktreePath, repo.path, gitOptions.wslDistro)
   if (outside) {

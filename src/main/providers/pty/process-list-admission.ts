@@ -58,6 +58,7 @@ export class PtyProcessListAdmission {
     const inventorySourceBytes = retainedOptionalStringBytes(value.inventorySourceId)
     const worktreeIdBytes = retainedOptionalStringBytes(value.worktreeId)
     const terminalHandleBytes = retainedOptionalStringBytes(value.terminalHandle)
+    const profileBytes = retainedOptionalStringBytes(value.openCodeProfileId)
     const paneKeyBytes = retainedOptionalStringBytes(value.paneKey)
     const wslDistroBytes =
       value.wslDistro === null ? 0 : retainedOptionalStringBytes(value.wslDistro)
@@ -77,6 +78,7 @@ export class PtyProcessListAdmission {
       (value.routed !== undefined && typeof value.routed !== 'boolean') ||
       worktreeIdBytes === null ||
       terminalHandleBytes === null ||
+      profileBytes === null ||
       paneKeyBytes === null ||
       wslDistroBytes === null ||
       evidenceBytes === null ||
@@ -115,6 +117,7 @@ export class PtyProcessListAdmission {
       inventorySourceBytes +
       worktreeIdBytes +
       terminalHandleBytes +
+      profileBytes +
       paneKeyBytes +
       wslDistroBytes +
       evidenceBytes +
@@ -146,6 +149,7 @@ export class PtyProcessListAdmission {
       ...(value.rootProcessId !== undefined ? { rootProcessId: value.rootProcessId } : {}),
       ...(value.worktreeId !== undefined ? { worktreeId: value.worktreeId } : {}),
       ...(value.terminalHandle !== undefined ? { terminalHandle: value.terminalHandle } : {}),
+      ...(value.openCodeProfileId ? { openCodeProfileId: value.openCodeProfileId } : {}),
       ...(value.paneKey !== undefined ? { paneKey: value.paneKey } : {}),
       ...(value.wslDistro !== undefined ? { wslDistro: value.wslDistro } : {}),
       ...(wslGuestRoot ? { wslGuestRoot } : {}),

@@ -1,4 +1,4 @@
-import { isOrcadInstallDirLive } from '../../managed-server/install/orcad-remote-gc'
+import { isOrcadInstallDirLive } from '../../managed-server/install/cleanup/orcad-remote-gc'
 import { slotsWithRunningProcesses } from '../../managed-server/install/orcad-slot-processes'
 import { remoteBasename } from '../../ssh/remote-host/ssh-remote-platform'
 import type { OrcadSlotOptions } from '../../managed-server/activation/orcad-recovery-slot'

@@ -22,6 +22,51 @@ export type AutomationRunsHashCheckpoint = {
   readonly hash: Hash
 }
 
+/** Hashes the runs as the stored JSON array and keeps a checkpoint at every `stride`-th run. */
+export class AutomationRunsHashWriter {
+  private readonly hash: Hash
+  private readonly checkpoints: AutomationRunsHashCheckpoint[]
+  private nextOrdinal: number
+
+  /** `reused` are the checkpoints before the first run that changes; writing resumes at the last. */
+  constructor(
+    private readonly stride: number,
+    reused: readonly AutomationRunsHashCheckpoint[] = []
+  ) {
+    const resumeFrom = reused.at(-1)
+    this.hash = resumeFrom ? resumeFrom.hash.copy() : createHash('sha256').update('[')
+    this.nextOrdinal = resumeFrom ? resumeFrom.ordinal + 1 : 0
+    // The one kept for the last run is usually unaligned, and a larger stride drops more.
+    this.checkpoints = reused.filter(({ ordinal }) => this.isAligned(ordinal))
+  }
+
+  private isAligned(ordinal: number): boolean {
+    return (ordinal + 1) % this.stride === 0
+  }
+
+  /** Adds one run and returns its ordinal. */
+  add(payload: string): number {
+    const ordinal = this.nextOrdinal++
+    if (ordinal > 0) {
+      this.hash.update(',')
+    }
+    this.hash.update(payload, 'utf8')
+    if (this.isAligned(ordinal)) {
+      this.checkpoints.push({ ordinal, hash: this.hash.copy() })
+    }
+    return ordinal
+  }
+
+  finish(): Pick<PreparedAutomationRunsPatch, 'contentHash' | 'rowCount' | 'checkpoints'> {
+    const rowCount = this.nextOrdinal
+    if (rowCount > 0 && this.checkpoints.at(-1)?.ordinal !== rowCount - 1) {
+      this.checkpoints.push({ ordinal: rowCount - 1, hash: this.hash.copy() })
+    }
+    const contentHash = this.hash.update(']').digest('hex')
+    return { contentHash, rowCount, checkpoints: this.checkpoints }
+  }
+}
+
 export type CommittedAutomationRunsCheckpoints = {
   readonly revision: number
   readonly contentHash: string
@@ -188,29 +233,8 @@ export function buildAppendsOnlyPreparation(
   domainVersion: number,
   now: () => number
 ): PreparedAutomationRunsPatch {
-  const stride = checkpointStride(Math.max(appends.length, 1))
-  const nextHash = createHash('sha256').update('[')
-  const checkpoints: AutomationRunsHashCheckpoint[] = []
-  const inserts: UpdatedRunRow[] = []
-  for (let index = 0; index < appends.length; index++) {
-    const entry = appends[index]!
-    if (index > 0) {
-      nextHash.update(',')
-    }
-    nextHash.update(entry.payload, 'utf8')
-    inserts.push({
-      id: entry.id,
-      ordinal: index,
-      payload: entry.payload,
-      contentHash: entry.contentHash
-    })
-    if ((index + 1) % stride === 0) {
-      checkpoints.push({ ordinal: index, hash: nextHash.copy() })
-    }
-  }
-  if (appends.length > 0 && checkpoints.at(-1)?.ordinal !== appends.length - 1) {
-    checkpoints.push({ ordinal: appends.length - 1, hash: nextHash.copy() })
-  }
+  const writer = new AutomationRunsHashWriter(checkpointStride(Math.max(appends.length, 1)))
+  const inserts = appends.map((entry) => ({ ...entry, ordinal: writer.add(entry.payload) }))
   return {
     kind: 'patch',
     changed: true,
@@ -218,9 +242,7 @@ export function buildAppendsOnlyPreparation(
     updates: [],
     shiftedOrdinals: [],
     inserts,
-    contentHash: nextHash.update(']').digest('hex'),
-    rowCount: appends.length,
-    checkpoints,
+    ...writer.finish(),
     domainVersion,
     now
   }

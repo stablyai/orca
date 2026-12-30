@@ -1,7 +1,7 @@
+import { createRequire } from 'node:module'
 import path from 'node:path'
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
-import ts from 'typescript-api'
 import {
   readChangedSources,
   resolveComparisonBase
@@ -14,24 +14,10 @@ const REPLY_TYPE = 'src/shared/rpc-contract/rpc-result-by-method'
 // Neither path exists on disk: the compiler reads the base's sources under BASE_DIR.
 const BASE_DIR = '.older-host-replies'
 const CHECK_FILE = 'src/older-host-replies.ts'
-const COMPILER_OPTIONS = {
-  strict: true,
-  noEmit: true,
-  skipLibCheck: true,
-  target: ts.ScriptTarget.ESNext,
-  module: ts.ModuleKind.ESNext,
-  moduleResolution: ts.ModuleResolutionKind.Bundler,
-  resolveJsonModule: true,
-  types: ['node']
-}
+const require = createRequire(import.meta.url)
 
 /** The base's text of a path, from what changed since; every other file still has that text. */
-function createBaseReader(root, base) {
-  const changes = readChangedSources(
-    root,
-    base,
-    (file) => file.startsWith('src/shared/') || file === 'package.json'
-  )
+function createBaseReader(root, base, changes, ts) {
   const changed = new Map(changes.flatMap(({ file }) => (file ? [[file, undefined]] : [])))
   for (const { basePath, baseSource } of changes) {
     if (basePath) {
@@ -65,8 +51,18 @@ function checkSource(methods) {
   ].join('\n')
 }
 
-function createHost(root, readBase, check) {
-  const host = ts.createCompilerHost(COMPILER_OPTIONS)
+function createHost(root, readBase, check, ts) {
+  const options = {
+    strict: true,
+    noEmit: true,
+    skipLibCheck: true,
+    target: ts.ScriptTarget.ESNext,
+    module: ts.ModuleKind.ESNext,
+    moduleResolution: ts.ModuleResolutionKind.Bundler,
+    resolveJsonModule: true,
+    types: ['node']
+  }
+  const host = ts.createCompilerHost(options)
   const directoryExists = host.directoryExists.bind(host)
   const checkPath = path.posix.join(root, CHECK_FILE)
   const basePrefix = `${path.posix.join(root, BASE_DIR)}/`
@@ -99,15 +95,21 @@ function createHost(root, readBase, check) {
       return text === undefined ? undefined : ts.createSourceFile(file, text, languageVersion)
     }
   }
-  return compiler
+  return { host: compiler, options }
 }
 
 /** Methods whose base reply no longer fits today's reply type, each with the compiler's reason. */
 export function findRepliesOlderHostsBreak(root, base) {
-  const { changed, read } = createBaseReader(root, base)
-  if (changed.size === 0) {
+  const changes = readChangedSources(
+    root,
+    base,
+    (file) => file.startsWith('src/shared/') || file === 'package.json'
+  )
+  if (changes.length === 0) {
     return []
   }
+  const ts = require('typescript-api')
+  const { changed, read } = createBaseReader(root, base, changes, ts)
   const files = [...listTrackedFiles(root, ['src/shared/rpc-contract']), ...changed.keys()]
   // Either side may lack a map: a moved one is listed under both names until it is staged.
   const maps = [...new Set(files)].filter(isReplyMap)
@@ -122,10 +124,10 @@ export function findRepliesOlderHostsBreak(root, base) {
     )
   }
   const check = checkSource(methods)
-  const host = createHost(root, read, check)
+  const { host, options } = createHost(root, read, check, ts)
   return checkWithReplyCache(root, host, import.meta.filename, () => {
     const file = path.posix.join(root, CHECK_FILE)
-    const program = ts.createProgram([file], COMPILER_OPTIONS, host)
+    const program = ts.createProgram([file], options, host)
     const source = program.getSourceFile(file)
     return program.getSemanticDiagnostics(source).map((diagnostic) => {
       const [, method] = /Now\['([\w.]+)'\]/.exec(check.slice(diagnostic.start)) ?? [

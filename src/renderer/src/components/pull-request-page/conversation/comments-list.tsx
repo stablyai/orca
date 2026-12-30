@@ -41,6 +41,7 @@ export function ConversationCommentsList({
   resolvedReplyingTo,
   onFilterChange,
   onToggleReply,
+  onCancelReply,
   onSubmitReply
 }: {
   itemType: 'issue' | 'pr'
@@ -65,6 +66,7 @@ export function ConversationCommentsList({
   resolvedReplyingTo: number | null
   onFilterChange: (value: PRCommentAudienceFilter) => void
   onToggleReply: (commentId: number) => void
+  onCancelReply: (commentId: number) => void
   onSubmitReply: (comment: PRComment, replyBody: string) => Promise<boolean>
 }): React.JSX.Element {
   const t = useTranslate()
@@ -138,6 +140,7 @@ export function ConversationCommentsList({
               mentionOptions={mentionOptions}
               resolvedReplyingTo={resolvedReplyingTo}
               onToggleReply={onToggleReply}
+              onCancelReply={onCancelReply}
               onSubmitReply={onSubmitReply}
             />
           ))}

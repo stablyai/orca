@@ -162,11 +162,6 @@ function createRuntimeClosePath(
     hasPty: (ptyId) => router.hasPty(ptyId),
     getForegroundProcess: (ptyId) => router.getForegroundProcess(ptyId)
   })
-  runtime.parts.window.setNotifier({
-    closeTerminal: (tabId: string) => {
-      throw new Error(`Reconnect fixture unexpectedly fell back to renderer tab close: ${tabId}`)
-    }
-  } as never)
   runtime.parts.graph.attachWindow(1)
   const snapshot: RuntimeMobileSessionTabsSnapshot = {
     worktree: WORKTREE_ID,
