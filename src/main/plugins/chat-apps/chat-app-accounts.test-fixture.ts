@@ -109,6 +109,7 @@ export class FakePlugin {
   }
 
   mentions = false
+  onHistory: PluginChatConnection['history'] = async () => ({ kind: 'unknown' })
 
   private newProcess(): PluginWorkerChatHandle {
     return {
@@ -151,6 +152,7 @@ export class FakePlugin {
         return this.onChange()
       },
       download: async () => ({ kind: 'unknown' }),
+      history: async (...asked) => this.onHistory(...asked),
       busy: async ({ message }, on) => {
         this.changes.push(['busy', message, String(on)])
         return this.onChange()
