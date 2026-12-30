@@ -268,6 +268,13 @@ export function expandHomeArgs(args: readonly string[], homePath?: string): stri
   )
 }
 
+/** Environment values typed in settings get the `~/` a shell would expand in `NAME=~/dir`. */
+export function expandHomeEnv(env: Readonly<Record<string, string>>): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(env).map(([name, value]) => [name, expandLeadingHome(value, process.platform)])
+  )
+}
+
 /** Each command's path, or its name when none is found. Run with
  *  cli-fs-reads. */
 export function* cliCommandsLookup(

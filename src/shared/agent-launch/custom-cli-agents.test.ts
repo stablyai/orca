@@ -117,6 +117,24 @@ describe('buildCustomCliStartupPlan', () => {
     )
   })
 
+  it('leaves the home folder of the command and arguments to the shell, never one in the prompt', () => {
+    const launch = (shell: 'posix' | 'powershell'): string =>
+      buildCustomCliStartupPlan(
+        {
+          ...base,
+          command: '~/bin/agent',
+          args: ['--dir', "~/it's here", 'a~/b'],
+          promptInjectionMode: 'argv'
+        },
+        { platform: 'darwin', shell, prompt: '~/notes is broken' }
+      ).launchCommand
+
+    expect(launch('posix')).toBe(
+      `~/'bin/agent' '--dir' ~/'it'"'"'s here' 'a~/b' '~/notes is broken'`
+    )
+    expect(launch('powershell')).toContain("& '~/bin/agent'")
+  })
+
   it('derives expectedProcess from expectedProcess, detectCmd, or command basename', () => {
     expect(customCliExpectedProcess({ ...base, command: '/usr/local/bin/CodePuppy.exe' })).toBe(
       'codepuppy'
