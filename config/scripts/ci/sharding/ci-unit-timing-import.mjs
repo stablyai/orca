@@ -25,10 +25,13 @@ export function importUnitTimingReports(reports) {
       report.status !== 'passed' ||
       report.unhandledErrors !== 0 ||
       !report.sourceSha ||
+      !report.runId ||
+      !report.runAttempt ||
+      !report.nodeVersion ||
       provenance(report) !== provenance(first)
     ) {
       throw new Error(
-        'Unit timing reports must come from one successful source/run/runtime version'
+        'Unit timing reports must come from one successful source/run/runtime version with complete metadata'
       )
     }
     const { index, count } = report.shard
