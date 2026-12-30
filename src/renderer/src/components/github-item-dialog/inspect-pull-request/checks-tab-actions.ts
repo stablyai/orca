@@ -50,7 +50,7 @@ export type ChecksTabActionContext = {
     React.SetStateAction<{ contextOwner: GitHubChecksContextOwner; requestId: number } | null>
   >
   setRerunningOwner: React.Dispatch<React.SetStateAction<GitHubChecksContextOwner | null>>
-  onChecksUpdated: (checks: PRCheckDetail[]) => void
+  onChecksUpdated: (checks: PRCheckDetail[], refreshedOwner?: GitHubWorkItem) => void
 }
 
 export async function refreshGitHubChecksTab(
@@ -130,7 +130,7 @@ export async function refreshGitHubChecksTab(
         ? updateGitHubChecksTabLocalChecks(resetGitHubChecksTabForSource(current), nextChecks)
         : current
     )
-    ctx.onChecksUpdated(nextChecks)
+    ctx.onChecksUpdated(nextChecks, observation.owner)
     return nextChecks
   } catch (err) {
     if (
