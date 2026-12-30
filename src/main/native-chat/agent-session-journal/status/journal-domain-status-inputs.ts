@@ -106,6 +106,38 @@ function prepareStatusRead(scope: JournalSqlScope, sql: string) {
   }
 }
 
+/** The payload index supplies only a lower bound. Walk back in admission order to the
+ * last matching attempt or any accepted send, even when the clock has moved backwards. */
+export function journalDomainPreviousRefusal(
+  scope: JournalSqlScope,
+  fingerprint: string,
+  ordinal: number
+) {
+  if (!Number.isFinite(ordinal)) {
+    return null
+  }
+  const row = prepareStatusRead(
+    scope,
+    `SELECT item_id,dispatch_state,payload_json FROM journal_submission_attempts
+     INDEXED BY journal_submission_ordinal
+     WHERE session_id=+? AND epoch=+? AND current=1 AND ordinal<?
+       AND ordinal>=(
+         SELECT ordinal FROM journal_submission_attempts INDEXED BY journal_submission_echo
+         WHERE session_id=+? AND epoch=+? AND current=1 AND fingerprint=? AND ordinal<?
+         ORDER BY submitted_at DESC,ordinal DESC LIMIT 1
+       )
+       AND (fingerprint=? OR dispatch_state='accepted')
+     ORDER BY ordinal DESC LIMIT 1`
+  ).get(...scope.prefix, ordinal, ...scope.prefix, fingerprint, ordinal, fingerprint)
+  if (!row || scope.examined(row).dispatch_state !== 'rejected') {
+    return null
+  }
+  return {
+    itemId: String(row.item_id),
+    input: scope.decode<AgentJournalSubmission>(row.payload_json)
+  }
+}
+
 /** Only pending status obligations and the two winning settled seeds feed the pure policy. */
 export function journalDomainStatusInputs(scope: JournalSqlScope) {
   const entries = new Map<string, StatusInput>()

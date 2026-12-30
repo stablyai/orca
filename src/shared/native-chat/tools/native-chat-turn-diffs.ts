@@ -18,7 +18,7 @@ export type NativeChatDiffTarget = {
 
 export type NativeChatDiffReveal = NativeChatDiffTarget & { requestId: number }
 
-export type NativeChatTurnDiffEdit = {
+type NativeChatTurnDiffEdit = {
   call: NativeChatToolCallBlock
   result: NativeChatToolResultBlock | undefined
   fileIndex: number

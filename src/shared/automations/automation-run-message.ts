@@ -10,7 +10,7 @@ import { isPlainRecord } from '../validation/plain-record'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 
 /** Who the event's person was to the bot when the run was delivered; never recomputed later. */
-export type AutomationRunEventAsker = 'owner' | 'member' | 'other'
+type AutomationRunEventAsker = 'owner' | 'member' | 'other'
 
 /** Orca's record of the event, from the same event the sent text was composed from. */
 export type AutomationRunMessageEvent = {

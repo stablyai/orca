@@ -62,7 +62,7 @@ export type MobileDiffReviewQueueItem = {
   changedSinceReview: boolean
 }
 
-export type BuildMobileDiffReviewQueueInput = {
+type BuildMobileDiffReviewQueueInput = {
   worktreeId: string
   statusEntries: readonly MobileGitStatusEntry[]
   branchEntries: readonly MobileGitBranchChangeEntry[]

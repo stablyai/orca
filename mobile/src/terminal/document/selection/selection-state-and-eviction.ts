@@ -8,7 +8,7 @@ import type { TerminalDocumentDisposable } from '../document-terminal-shape'
 
 // Track taps independently so cancelling long press cannot discard a valid short, jittery tap.
 
-export function checkEviction(scope: TerminalDocumentScope) {
+function checkEviction(scope: TerminalDocumentScope) {
   if (scope.selMode !== 'select' || !scope.sel) {
     return
   }
