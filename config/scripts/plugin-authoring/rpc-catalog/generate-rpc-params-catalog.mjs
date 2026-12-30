@@ -86,7 +86,7 @@ const EMPTY_CALLERS_OUTPUT = {
       namespace: 'empty-callers-output'
     }))
     build.onLoad({ filter: /.*/, namespace: 'empty-callers-output' }, () => ({
-      contents: 'export const DECLARED_RPC_CALLERS = {}'
+      contents: 'export const DECLARED_RPC_CALLERS = {}; export const STREAMING_RPC_METHODS = []'
     }))
   }
 }
@@ -305,6 +305,14 @@ ${sharedSection}
 export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = {
 ${entries.join(',\n')}
 }
+
+// Why: the server must know a stream by name before its lazy method loads.
+export const STREAMING_RPC_METHODS: readonly string[] = [
+${methods
+  .filter(({ stream }) => stream)
+  .map(({ name }) => `  '${name}'`)
+  .join(',\n')}
+]
 `
 }
 
