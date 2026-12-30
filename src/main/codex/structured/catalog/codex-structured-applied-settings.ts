@@ -44,7 +44,7 @@ export class CodexAppliedSettings {
   private ended = false
   private unsupported = false
 
-  /** Unknown until Codex names it: a resume before 0.165 doesn't, and only a change is echoed. */
+  /** Unknown until Codex names it: a resume before 0.156 doesn't, and only a change is echoed. */
   get interactionModeKnown(): boolean {
     return this.snapshot.interactionMode !== undefined
   }

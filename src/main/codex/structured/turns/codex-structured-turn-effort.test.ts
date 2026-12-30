@@ -288,11 +288,18 @@ it('installs the model default for work that starts without a turn, and remember
 })
 
 it.each([
-  { chat: 'left Plan', reported: 'plan', sends: true },
-  { chat: 'was never in Plan', reported: 'default', sends: false },
-  { chat: 'resumed on a Codex that does not name its mode', reported: undefined, sends: false }
-])('tells Codex the mode of a goal in a chat that $chat: $sends', async ({ reported, sends }) => {
-  const saved = { model: MODEL, effort: 'high', interactionMode: 'default' } as const
+  { chat: 'left Plan', picked: 'default', reported: 'plan', sends: true },
+  { chat: 'was never in Plan', picked: 'default', reported: 'default', sends: false },
+  { chat: 'just picked Plan', picked: 'plan', reported: 'default', sends: false },
+  {
+    chat: 'resumed on a Codex that does not name its mode',
+    picked: 'default',
+    reported: undefined,
+    sends: false
+  }
+] as const)('sends a goal the mode when its chat $chat: $sends', async (chat) => {
+  const { picked, reported, sends } = chat
+  const saved = { model: MODEL, effort: 'high', interactionMode: picked } as const
   const { host, sent } = await codexHost(row(LEVELS, 'medium'), saved, 'high')
   const appliedSettings = new CodexAppliedSettings()
   const settings = { model: MODEL, effort: 'high' }

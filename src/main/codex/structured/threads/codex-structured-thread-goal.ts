@@ -146,8 +146,11 @@ export async function changeCodexThreadGoalWithSettings(
   if (startsWork) {
     const installed = await installCodexRequestedSettings(
       session,
-      // Codex starts no goal work in Plan, so it must hear that the chat left it.
-      { ...input, interactionMode: input.executionOptions?.interactionMode ?? 'default' },
+      {
+        ...input,
+        // Codex starts no goal work in Plan, so it must hear that the chat left it, never that it entered.
+        interactionMode: input.executionOptions?.interactionMode === 'plan' ? undefined : 'default'
+      },
       timeoutMs,
       current
     )
