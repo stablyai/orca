@@ -339,7 +339,6 @@ export function AntigravityAccountsSection({
       current={current}
       configured={Boolean(count || login || listError || state?.agyAdcAuth || signIn.signingIn)}
       limits={launch && !expired && !state?.agyAdcAuth ? view.readings.get(launch.id) : undefined}
-      unreadProvider={launch && !expired && !state?.agyAdcAuth ? 'antigravity' : undefined}
       matches={showCurrent}
       matchedCount={
         query
