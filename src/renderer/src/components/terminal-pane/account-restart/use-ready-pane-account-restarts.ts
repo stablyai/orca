@@ -5,8 +5,11 @@ import {
   onQueuedRestartPaneBound,
   selectReadyAccountRestartPtyIds
 } from './pane-account-restart-readiness'
+import { isFocusInsideOrUnclaimed } from '@/lib/pane-manager/pane-focus/pane-overlay-focus'
 import { callOffRestartTypedIn } from '@/lib/provider-accounts/restart-typing-hold'
 import { verifyCodexBulkRestartConsentAtClaim } from './codex-bulk-restart-claim'
+import { isCodexRestartHostAway } from './codex-restart-availability'
+import { recheckLateCodexRestart } from './codex-restart-foreground-check'
 import type { TerminalPaneGroups } from '../controller/terminal-pane-groups'
 import type { usePaneProcessRestart } from '../process-exit/use-pane-process-restart'
 import type { usePaneAccountRestartStartup } from './use-pane-account-restart-startup'
@@ -48,6 +51,17 @@ export function useReadyPaneAccountRestarts({
       let focusOnRestart = true
       const currentState = useAppStore.getState()
       if (currentState.pendingPaneAccountRestarts[ptyId] === 'codex') {
+        if (
+          isCodexRestartHostAway(
+            ptyId,
+            tabId,
+            worktreeId,
+            currentState.runtimeStatusByEnvironmentId
+          )
+        ) {
+          currentState.reopenCodexRestartPrompt(ptyId)
+          continue
+        }
         const verification = verifyCodexBulkRestartConsentAtClaim(currentState, {
           ptyId,
           worktreeId,
@@ -60,7 +74,11 @@ export function useReadyPaneAccountRestarts({
           currentState.reopenCodexRestartPrompt(ptyId)
           continue
         }
-        focusOnRestart = verification.focusOnRestart
+        if (recheckLateCodexRestart(ptyId)) {
+          continue
+        }
+        // The user may have moved on while the host answered.
+        focusOnRestart = verification.focusOnRestart && isFocusInsideOrUnclaimed(pane.container)
       }
       if (callOffRestartTypedIn(ptyId, { worktreeId, tabId, leafId: pane.leafId })) {
         continue

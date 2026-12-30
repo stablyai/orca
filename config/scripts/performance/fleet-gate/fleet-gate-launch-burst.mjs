@@ -107,7 +107,7 @@ export async function createChatBurst(page, count, offset, prompt) {
       const worktrees = list.result.worktrees
         .filter((worktree) => /\/wt\/wt-\d{4}$/.test(worktree.path))
         .sort((a, b) => (a.path < b.path ? -1 : 1))
-        .slice(skip, skip + total)
+        .slice(skip, skip < 0 && skip + total === 0 ? undefined : skip + total)
       const replies = await Promise.all(
         worktrees.map(async (worktree) => {
           const sessionId = crypto.randomUUID()

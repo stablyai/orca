@@ -10,7 +10,7 @@ import {
   groupFieldStylesSheet
 } from '../../components/composer-input/composer-input-styles'
 import { stylesSheet } from '../mobile-tasks-legacy-styles'
-import { classifyConnection } from '../../transport/connection/connection-health'
+import { useHostScreenConnection } from '../../transport/connection/client-context-connection-metrics'
 import { taskProject } from '../repositories/mobile-tasks-repository-presentation'
 import {
   itemEntries,
@@ -153,7 +153,6 @@ export function useMobileTasksConnectionPresentation(
     taskState,
     tasksView
   } = model
-  const headerVerdict = classifyConnection({ state: connState, ...connectionInputs }, t)
   const isGithubProjectSearch = provider === 'github' && githubMode === 'project'
   // What the tab lists by itself is a filter, not a search, so only words added to it count as one.
   const baseQuery = provider === 'github' ? taskBaseQuery(githubKind, taskState) : ''
@@ -301,6 +300,12 @@ export function useMobileTasksConnectionPresentation(
     !isGithubProjectSearch &&
     !(connState === 'connected' && error) &&
     listed > 0
+  const { verdict: headerVerdict, waiting: waitingForHost } = useHostScreenConnection(
+    connState,
+    connectionInputs,
+    t,
+    showsKeptRows || model.tasksUnsupported ? undefined : model.hostId
+  )
   return {
     ...model,
     colors,
@@ -309,6 +314,7 @@ export function useMobileTasksConnectionPresentation(
     styles,
     t,
     headerVerdict,
+    waitingForHost,
     baseQuery,
     displayedEntries,
     keptOtherEntries,
