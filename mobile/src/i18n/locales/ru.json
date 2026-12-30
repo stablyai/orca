@@ -2012,7 +2012,11 @@
     "loadError": {
       "title": "Не удалось загрузить",
       "generic": "Что-то пошло не так. Повторите попытку.",
-      "unreachable": "Не удалось связаться с компьютером. Повторите попытку."
+      "unreachable": "Не удалось связаться с компьютером. Повторите попытку.",
+      "denied": "Компьютер не дал Orca разрешения на это.",
+      "exists": "Объект с таким именем уже существует.",
+      "missing": "Этого больше нет на компьютере.",
+      "diskFull": "На диске компьютера нет места."
     },
     "offline": {
       "waitingFor": "Ожидание {{host}}",
@@ -2026,7 +2030,8 @@
     "loading": "Загрузка…",
     "listSeparator": ", ",
     "listAnd": "{{head}} и {{last}}",
-    "listOr": "{{head}} или {{last}}"
+    "listOr": "{{head}} или {{last}}",
+    "slowWait": "Это занимает больше времени, чем обычно"
   },
   "components": {
     "accountsSnapshot": {
@@ -2498,6 +2503,10 @@
       "tryAgain": "Повторить",
       "home": "Главная"
     },
+    "rowBoundary": {
+      "item": "Не удаётся показать этот элемент",
+      "message": "Не удаётся показать это сообщение"
+    },
     "svgPreview": {
       "drawFailed": "Не удалось отобразить этот SVG",
       "label": "Рисунок {{title}}",
@@ -2873,8 +2882,8 @@
   "diagnostics": {
     "connectionDiagnosticsView": {
       "copyReport": "Скопировать отчёт",
-      "noEvents": "Событий соединения пока нет. Они появятся, когда приложение начнёт подключаться к этому серверу.",
-      "noHosts": "Сопряжённых серверов нет.",
+      "noEvents": "Событий соединения пока нет. Они появятся, когда приложение попробует подключиться к этому компьютеру.",
+      "noHosts": "Сопряжённых компьютеров пока нет.",
       "status": {
         "connecting": "Подключение",
         "handshaking": "Защита соединения",
@@ -2903,8 +2912,8 @@
       "elapsedMilliseconds": "{{elapsedMs}} мс",
       "fetchBundle": "Загрузить пакет мобильной веб-версии",
       "fetching": "Загрузка пакета…",
-      "host": "Сервер",
-      "unknownHost": "неизвестный сервер"
+      "host": "Компьютер",
+      "unknownHost": "неизвестный компьютер"
     },
     "mobileWebShellUpdateFailureRow": {
       "title": "Обновления рабочих пространств"
@@ -2921,7 +2930,7 @@
       "vpnIssue": "Включён другой VPN",
       "firewallIssue": "Порт {{port}} заблокирован",
       "linuxFirewall": "Linux: sudo ufw allow {{port}}",
-      "keepTailscaleOn": "Адреса серверов вида 100.x.x.x или *.ts.net доступны через Tailscale — оставьте его ВКЛЮЧЁННЫМ.",
+      "keepTailscaleOn": "Адреса вида 100.x.x.x или *.ts.net доступны через Tailscale. Не выключайте его.",
       "macosFirewall": "macOS: Системные настройки → Сеть → Брандмауэр — разрешите подключения для Orca.",
       "notificationNetwork": "Переключитесь на мобильную сеть или другую сеть Wi-Fi. Если уведомления начнут приходить, возможно, ваша сеть задерживает их доставку.",
       "openDesktop": "Чтобы принимать подключения, Orca должна быть запущена на компьютере.",
@@ -2931,7 +2940,7 @@
       "restartDesktop": "Попробуйте перезапустить Orca — сервер для мобильного приложения запускается вместе с ней.",
       "restartTailscale": "В iOS/Android туннель может незаметно зависнуть: откройте приложение Tailscale, выключите подключение и снова включите его.",
       "restrictedNetwork": "В корпоративных и учебных сетях могут блокироваться P2P-подключения — попробуйте подключиться через свою точку доступа.",
-      "retryHost": "Вернитесь к списку компьютеров и нажмите на свой компьютер, чтобы повторить попытку.",
+      "retryHost": "Вернитесь к списку компьютеров и нажмите на один из них, чтобы повторить попытку.",
       "sameNetwork": "Оба устройства должны быть в одной локальной сети (LAN), если они не подключены через Tailscale.",
       "sameSubnet": "Подключения Ethernet и WiFi должны быть в одной подсети.",
       "updateTailscale": "Обновите приложение Tailscale — в последних версиях исправлены ошибки повторного подключения.",
@@ -2953,14 +2962,14 @@
     },
     "useTroubleshootDiagnostics": {
       "connected": "Подключено",
-      "hostDataFailed": "Не удалось прочитать данные серверов",
+      "hostDataFailed": "Не удалось прочитать данные компьютеров",
       "hostTestFailed": "Не удалось проверить",
       "hosts": "Компьютеры",
       "internet": "Интернет",
       "noConnection": "Нет подключения",
       "noPairedHosts": "Нет — отсканируйте QR-код для сопряжения",
       "pairedCount": "Сопряжено: {{count}}",
-      "pairedHosts": "Сопряжённые серверы",
+      "pairedHosts": "Сопряжённые компьютеры",
       "platform": "Платформа",
       "reachable": "Доступен по адресу {{endpoint}}",
       "unexpectedResponse": "Неожиданный ответ"
@@ -5407,7 +5416,6 @@
     "contentState": {
       "connectingTo": "Подключение к {{host}}…",
       "connecting": "Подключение…",
-      "tabsStalled": "Вкладки загружаются дольше обычного",
       "tabsAsOf": "Последние данные о вкладках: {{time}}"
     },
     "presentation": {
@@ -6397,7 +6405,19 @@
       "commits_many": "{{count}} коммитов",
       "conflictsMayRemain": "Показаны не все файлы, поэтому конфликты могли остаться. Проверьте на компьютере.",
       "pausedToResolve": "{{operation}} · нужно разрешить: {{count}}",
-      "continueOnComputerShort": "Чтобы завершить, продолжите на компьютере."
+      "continueOnComputerShort": "Чтобы завершить, продолжите на компьютере.",
+      "fetching": "Получение изменений…",
+      "pulling": "Получение и слияние…",
+      "pushing": "Отправка…",
+      "syncing": "Синхронизация…",
+      "switchingTo": "Переход на {{branch}}"
+    },
+    "staging": {
+      "branchChanged": "На компьютере сменилась ветка.",
+      "stageFailed": "Не удалось добавить {{name}} в индекс.",
+      "stageSomeFailed": "Не удалось добавить некоторые файлы в индекс.",
+      "unstageFailed": "Не удалось убрать {{name}} из индекса.",
+      "unstageSomeFailed": "Не удалось убрать некоторые файлы из индекса."
     },
     "fileList": {
       "stageAll": "Добавить все в индекс",
@@ -6621,7 +6641,6 @@
       "viewNumber": "Представление № {{number}}",
       "viewOrder": "Порядок представления"
     },
-    "prFileDiff": {},
     "projectComments": {
       "comments_few": "{{count}} комментария",
       "comments_many": "{{count}} комментариев",
@@ -6656,13 +6675,11 @@
       "cloneTo": "Клонировать на {{host}}",
       "chooseItsFolder": "Выбрать папку…"
     },
-    "projectFieldEditors": {},
     "projectMetadataEditors": {
       "description": "Описание",
       "noDescription": "Описания нет.",
       "title": "Заголовок"
     },
-    "projectReviewPanels": {},
     "providerPickers": {
       "allRepositories": "Все репозитории",
       "upstreamSource": "Вышестоящий · {{slug}}",
@@ -7994,7 +8011,6 @@
       "replyToValue": "Ответить {{value0}}",
       "create": "Создать",
       "removingDefault": "При удалении {{name}} режим «Ответы» меняется на «Только при упоминании».",
-      "loadEarlierMessages": "Загрузить более ранние сообщения",
       "memberRemoved": "Участник удалён",
       "composerPlaceholder": "Напишите группе, @ — упомянуть бота",
       "repliesValue": "Ответы: {{value0}}",

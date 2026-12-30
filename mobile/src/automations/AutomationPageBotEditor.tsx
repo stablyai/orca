@@ -15,7 +15,7 @@ import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import type { MobileAutomationRow } from './automation-reply-schema'
 import type { PresentAutomationSheet } from './AutomationSheets'
 import { BotAutomationEditor } from './BotAutomationEditor'
-import type { AutomationLeaveSlot } from './AutomationEditorNavigation'
+import { leaveThrough, type AutomationLeaveSlot } from './AutomationEditorNavigation'
 import { HostUpdateNotice } from '../host-update-notice/HostUpdateNotice'
 
 export function AutomationPageBotEditor(props: {
@@ -38,7 +38,7 @@ export function AutomationPageBotEditor(props: {
   // This page may open before anything read the host's agents; an unread list never means deleted.
   const [read, setRead] = useState<HostBotsRead['kind'] | null>(null)
   const [retry, setRetry] = useState(0)
-  const [changed, setChanged] = useState(false)
+  const [pending, setPending] = useState<'edits' | 'save' | null>(null)
   useEffect(() => {
     if (client) {
       void readHostBots(client, key).then((answer) => setRead(answer.kind))
@@ -52,8 +52,10 @@ export function AutomationPageBotEditor(props: {
   return (
     <BottomDrawer
       visible={props.visible}
-      // It stays up while edits or a save are pending, so only Cancel leaves them.
-      dismissible={!changed}
+      dismissible={pending === null}
+      onDismissBlocked={
+        pending === 'edits' ? () => leaveThrough(props.leaveGuard, props.onClose) : undefined
+      }
       onClose={props.onClose}
       onAfterClose={props.onAfterClose}
     >
@@ -110,7 +112,7 @@ export function AutomationPageBotEditor(props: {
           // Its events change in the agent's chat, which this page doesn't hold.
           onAskInChat={null}
           present={props.present}
-          sheet={{ onChanged: setChanged }}
+          sheet={{ listed: row.automation, onPending: setPending }}
         />
       )}
     </BottomDrawer>

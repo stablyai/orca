@@ -42,7 +42,7 @@ export type WorkerAutoCloseSubject = { paneKey: string } | { sessionId: string }
 const RPC_OPTIONS = { suppressFeatureInteraction: true }
 
 /** The subject as its host names it: a mirrored `web-terminal-` pane goes back to the host's own key. */
-export function hostWorkerSubject(
+function hostWorkerSubject(
   target: RuntimeClientTarget,
   subject: WorkerAutoCloseSubject
 ): WorkerAutoCloseSubject {
@@ -131,10 +131,7 @@ function showAutoCloseUnchanged(): void {
   )
 }
 
-export function workerAutoCloseKey(
-  target: RuntimeClientTarget,
-  subject: WorkerAutoCloseSubject
-): string {
+function workerAutoCloseKey(target: RuntimeClientTarget, subject: WorkerAutoCloseSubject): string {
   return JSON.stringify([target, subject])
 }
 

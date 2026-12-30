@@ -6,7 +6,7 @@ import { contrastRatio } from '#shared/color/rgba-contrast'
 const THEME_ACCENT = '--text-link'
 const THEME_ACCENT_FOREGROUND = '--theme-accent-foreground'
 /** The fill of a theme-accent button; main.css falls back to the accent when it is unset. */
-export const THEME_ACCENT_FILL_TOKEN = '--theme-accent-fill'
+const THEME_ACCENT_FILL_TOKEN = '--theme-accent-fill'
 
 /**
  * The fill and label for a theme's accent button, for a theme whose tokens already passed

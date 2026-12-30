@@ -7,9 +7,7 @@ import {
 const HOOK_SUBMIT_FOREGROUND_TIMEOUT_MS = 1000
 
 /** Bounded fresh foreground observation for hook-added Enter; fails closed to 'unknown' on timeout. */
-export async function observeAgentForegroundWithin(
-  ptyId: string
-): Promise<RendererPtyForegroundVerdict> {
+async function observeAgentForegroundWithin(ptyId: string): Promise<RendererPtyForegroundVerdict> {
   let timer: ReturnType<typeof setTimeout> | undefined
   try {
     return await Promise.race([
@@ -26,7 +24,7 @@ export async function observeAgentForegroundWithin(
 }
 
 /** Re-verifies positive foreground proof and caller preconditions right before sending hook-added Enter. */
-export async function canSendHookAddedEnter(
+async function canSendHookAddedEnter(
   ptyId: string,
   beforePaste?: () => boolean | Promise<boolean>
 ): Promise<boolean> {

@@ -2007,7 +2007,11 @@
     "loadError": {
       "title": "No se pudo cargar",
       "generic": "Algo salió mal. Vuelve a intentarlo.",
-      "unreachable": "No se pudo conectar con el escritorio. Inténtalo de nuevo."
+      "unreachable": "No se pudo conectar con tu equipo. Vuelve a intentarlo.",
+      "denied": "Tu equipo no le dio permiso a Orca para esto.",
+      "exists": "Ya existe algo con este nombre.",
+      "missing": "Esto ya no está en tu equipo.",
+      "diskFull": "El disco de tu equipo está lleno."
     },
     "offline": {
       "waitingFor": "Esperando a {{host}}",
@@ -2042,7 +2046,8 @@
     "loading": "Cargando…",
     "listSeparator": ", ",
     "listAnd": "{{head}} y {{last}}",
-    "listOr": "{{head}} o {{last}}"
+    "listOr": "{{head}} o {{last}}",
+    "slowWait": "Está tardando más de lo habitual"
   },
   "components": {
     "accountsSnapshot": {
@@ -2506,6 +2511,10 @@
       "tryAgain": "Volver a intentar",
       "home": "Inicio"
     },
+    "rowBoundary": {
+      "item": "No se puede mostrar este elemento",
+      "message": "No se puede mostrar este mensaje"
+    },
     "pullDownMenu": {
       "close": "Cerrar menú"
     },
@@ -2871,8 +2880,8 @@
   "diagnostics": {
     "connectionDiagnosticsView": {
       "copyReport": "Copiar informe",
-      "noEvents": "Aún no hay eventos de conexión. Aparecerán a medida que la aplicación intente conectarse a este host.",
-      "noHosts": "No hay hosts emparejados.",
+      "noEvents": "Aún no hay eventos de conexión. Aparecerán cuando la aplicación intente conectarse a este equipo.",
+      "noHosts": "Aún no hay equipos emparejados.",
       "status": {
         "connecting": "Conectando",
         "handshaking": "Protegiendo la conexión",
@@ -2901,15 +2910,15 @@
       "elapsedMilliseconds": "{{elapsedMs}} ms",
       "fetchBundle": "Obtener paquete web móvil",
       "fetching": "Obteniendo paquete…",
-      "host": "Host",
-      "unknownHost": "host desconocido"
+      "host": "Equipo",
+      "unknownHost": "equipo desconocido"
     },
     "mobileWebShellUpdateFailureRow": {
       "title": "Actualizaciones del espacio de trabajo"
     },
     "troubleshootCommonIssues": {
       "allowNotifications": "Comprueba que los ajustes del sistema permitan las notificaciones de Orca y que los modos de concentración y No molestar estén desactivados.",
-      "checkTailnet": "Comprueba que el escritorio esté activo y aparezca conectado en tu red de Tailscale.",
+      "checkTailnet": "Comprueba que el equipo esté activo y aparezca conectado en tu red de Tailscale.",
       "disableVpn": "Desactiva esa VPN o activa la tunelización dividida / \"Allow LAN\".",
       "notificationsIssue": "Las notificaciones no llegan",
       "wifiIssue": "No están en la misma red Wi-Fi",
@@ -2919,17 +2928,17 @@
       "vpnIssue": "Hay otra VPN activada",
       "firewallIssue": "El puerto {{port}} está bloqueado",
       "linuxFirewall": "Linux: sudo ufw allow {{port}}",
-      "keepTailscaleOn": "Las direcciones de host como 100.x.x.x o *.ts.net se conectan a través de Tailscale — mantenlo ACTIVADO.",
+      "keepTailscaleOn": "Las direcciones como 100.x.x.x o *.ts.net se conectan a través de Tailscale. Mantenlo activado.",
       "macosFirewall": "macOS: Ajustes del Sistema → Red → Firewall — permite las conexiones de Orca.",
       "notificationNetwork": "Prueba con datos móviles u otra red Wi-Fi. Si las alertas llegan tras cambiar de red, es posible que tu red esté retrasando la entrega.",
-      "openDesktop": "Orca debe estar abierto en tu escritorio para aceptar conexiones.",
+      "openDesktop": "Orca debe estar abierto en tu equipo para aceptar conexiones.",
       "pairAfterUpdate": "Tras una actualización, puede que debas volver a emparejar mediante un código QR.",
       "reconnectWifi": "Prueba a volver a conectar el WiFi en ambos dispositivos.",
       "restartBothApps": "Reinicia ambas apps si se sigue agotando el tiempo de espera.",
       "restartDesktop": "Prueba a reiniciar Orca: el servidor de conexión móvil se inicia al abrir la app.",
       "restartTailscale": "iOS/Android puede bloquear el túnel sin avisar: desactiva Tailscale y vuelve a activarlo en la app de Tailscale.",
       "restrictedNetwork": "Las redes de empresas o centros educativos pueden bloquear P2P: prueba con un punto de acceso personal.",
-      "retryHost": "Vuelve a la lista de hosts y toca tu host para reintentar.",
+      "retryHost": "Vuelve a tus equipos y toca uno para reintentar.",
       "sameNetwork": "Ambos dispositivos deben estar en la misma LAN (salvo que se conecten a través de Tailscale).",
       "sameSubnet": "Ethernet y WiFi deben compartir la misma subred.",
       "updateTailscale": "Actualiza la app de Tailscale: las versiones recientes corrigen errores de reconexión.",
@@ -2950,14 +2959,14 @@
     },
     "useTroubleshootDiagnostics": {
       "connected": "Conectado",
-      "hostDataFailed": "No se pudieron leer los datos de los hosts",
+      "hostDataFailed": "No se pudieron leer los datos de tus equipos",
       "hostTestFailed": "No se pudo realizar la prueba",
       "hosts": "Equipos",
       "internet": "Internet",
       "noConnection": "Sin conexión",
       "noPairedHosts": "Ninguno — escanea un QR para emparejar",
       "pairedCount": "Emparejados: {{count}}",
-      "pairedHosts": "Hosts emparejados",
+      "pairedHosts": "Equipos emparejados",
       "platform": "Plataforma",
       "reachable": "Accesible en {{endpoint}}",
       "unexpectedResponse": "Respuesta inesperada"
@@ -5349,7 +5358,6 @@
     "contentState": {
       "connectingTo": "Conectando con {{host}}…",
       "connecting": "Conectando…",
-      "tabsStalled": "Las pestañas están tardando más de lo esperado",
       "tabsAsOf": "Últimas pestañas: {{time}}"
     },
     "presentation": {
@@ -5840,7 +5848,7 @@
       "generateMessage": "Generar mensaje de commit con IA",
       "reconnectingToComputer": "Reconectando…",
       "noChanges": "No hay cambios",
-      "regenerateHint": "Borre el mensaje para regenerar.",
+      "regenerateHint": "Borra el mensaje para regenerar.",
       "stageAllNeedsNewerOrca": "Para preparar todos los cambios se necesita una versión más reciente. No se preparó nada."
     },
     "createPrAction": {
@@ -6312,7 +6320,19 @@
       "commits_other": "{{count}} commits",
       "conflictsMayRemain": "No se muestran todos los archivos, así que puede que queden conflictos. Compruébalo en tu equipo.",
       "pausedToResolve": "{{operation}} · {{count}} por resolver",
-      "continueOnComputerShort": "Continúa en tu equipo para terminar."
+      "continueOnComputerShort": "Continúa en tu equipo para terminar.",
+      "fetching": "Haciendo fetch…",
+      "pulling": "Haciendo pull…",
+      "pushing": "Haciendo push…",
+      "syncing": "Sincronizando…",
+      "switchingTo": "Cambiando a {{branch}}"
+    },
+    "staging": {
+      "branchChanged": "La rama cambió en tu equipo.",
+      "stageFailed": "No se pudo agregar {{name}} al stage.",
+      "stageSomeFailed": "No se pudieron agregar algunos archivos al stage.",
+      "unstageFailed": "No se pudo quitar {{name}} del stage.",
+      "unstageSomeFailed": "No se pudieron quitar algunos archivos del stage."
     },
     "fileList": {
       "stageAll": "Agregar todo al stage",
@@ -6625,7 +6645,6 @@
       "viewNumber": "Vista #{{number}}",
       "viewOrder": "Orden de la vista"
     },
-    "prFileDiff": {},
     "projectComments": {
       "comments_many": "{{count}} comentarios",
       "comments_one": "{{count}} comentario",
@@ -6659,13 +6678,11 @@
       "cloneTo": "Clonar en {{host}}",
       "chooseItsFolder": "Elegir su carpeta…"
     },
-    "projectFieldEditors": {},
     "projectMetadataEditors": {
       "description": "Descripción",
       "noDescription": "Sin descripción.",
       "title": "Título"
     },
-    "projectReviewPanels": {},
     "providerPickers": {
       "allRepositories": "Todos los repositorios",
       "upstreamSource": "Upstream · {{slug}}",
@@ -8013,7 +8030,6 @@
       "replyToValue": "Responder a {{value0}}",
       "create": "Crear",
       "removingDefault": "Quitar a {{name}} cambia «Respuestas» a «Solo cuando se les menciona».",
-      "loadEarlierMessages": "Cargar mensajes anteriores",
       "memberRemoved": "Miembro quitado",
       "composerPlaceholder": "Escribe al grupo; usa @ para mencionar a un bot",
       "repliesValue": "Respuestas: {{value0}}",

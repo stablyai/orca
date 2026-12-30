@@ -22,7 +22,7 @@ import { LINEAR_ISSUE_ATTRIBUTE_FILTER_RUNTIME_CAPABILITY } from '../../../../sh
 import { translate } from '@/i18n/i18n'
 
 // Stores swallow ordinary read failures; rethrow typed mixed-version refusal so UI offers upgrade instead of falsely empty filtered results.
-export class LinearIssueAttributeFilterUnsupportedError extends Error {
+class LinearIssueAttributeFilterUnsupportedError extends Error {
   constructor(
     message = translate(
       'auto.runtime.errors.linearFilterUpdateRequired',
@@ -40,7 +40,7 @@ export function isLinearIssueAttributeFilterUnsupportedError(
   return error instanceof LinearIssueAttributeFilterUnsupportedError
 }
 
-export type LinearIssueFilter = 'assigned' | 'created' | 'all' | 'completed'
+type LinearIssueFilter = 'assigned' | 'created' | 'all' | 'completed'
 export type LinearReadOptions = { force?: boolean }
 
 export function linearReadForce(options?: LinearReadOptions): { force: true } | {} {
