@@ -5,6 +5,7 @@ import { isForeignMachineCodexPtyId } from '@/lib/agent-session/accounts/codex-p
 import { useAppStore } from '@/store/index'
 import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import { getNotificationWorkspaceLabels } from '@/attention/notification-workspace-labels'
+import { announceHeldTerminal } from '@/lib/provider-accounts/restart-typing-hold'
 import { isCodexForegroundProcess } from '@/lib/agent-session/accounts/codex/codex-pane-restart-eligibility'
 import { collectScopedCodexPanes } from '@/lib/agent-session/accounts/codex/codex-pane-scan'
 import {
@@ -89,9 +90,9 @@ function followCodexRestartClick(ptyIds: readonly string[]): {
 /** Asks the hosts what is in front, once. Returns the terminals that may restart; the others keep their notice. */
 export async function pickRestartableCodexPanes(ptyIds: readonly string[]): Promise<string[]> {
   const state = useAppStore.getState()
-  const checkedAt = Date.now()
   const click = followCodexRestartClick(ptyIds)
   const held = new Map<string, OtherProgram & { worktreeId: string }>()
+  const editing = new Map<string, string>()
   await Promise.all(
     collectScopedCodexPanes(state, new Set(ptyIds)).map(async ({ ptyId, tab }) => {
       const { worktreeId } = tab
@@ -113,15 +114,10 @@ export async function pickRestartableCodexPanes(ptyIds: readonly string[]): Prom
               ANSWER_TIMEOUT_MS,
               null
             )
-      const inEditor =
-        !other &&
-        (await withTimeout(
-          isPromptEditorOpenInTerminal(ptyId, checkedAt),
-          ANSWER_TIMEOUT_MS,
-          false
-        ))
-      if (other || inEditor) {
-        held.set(ptyId, { program: other?.program ?? null, worktreeId })
+      if (other) {
+        held.set(ptyId, { ...other, worktreeId })
+      } else if (await withTimeout(isPromptEditorOpenInTerminal(ptyId), ANSWER_TIMEOUT_MS, false)) {
+        editing.set(ptyId, worktreeId)
       }
     })
   ).finally(click.stop)
@@ -131,7 +127,13 @@ export async function pickRestartableCodexPanes(ptyIds: readonly string[]): Prom
   if (stillHeld.length > 0) {
     announceHeldRestarts(stillHeld)
   }
-  const free = applicable.filter((ptyId) => !held.has(ptyId))
+  for (const ptyId of applicable) {
+    const worktreeId = editing.get(ptyId)
+    if (worktreeId !== undefined) {
+      announceHeldTerminal({ agent: 'codex', worktreeId })
+    }
+  }
+  const free = applicable.filter((ptyId) => !held.has(ptyId) && !editing.has(ptyId))
   const now = Date.now()
   // Expired and missing mean the same; restarts of unopened terminals never read their entry.
   for (const [ptyId, clearedAt] of clearedAtByPtyId) {

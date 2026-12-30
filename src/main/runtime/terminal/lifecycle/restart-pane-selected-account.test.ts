@@ -59,8 +59,7 @@ import {
   codexSpawnDeps,
   codexAccountHomes,
   addAccountC,
-  stubCodexPromptEditor,
-  switchToAccountC
+  stubCodexPromptEditor
 } from './restart-pane-selected-account.test-fixture'
 
 const OLD_PTY = 'pty-old'
@@ -418,16 +417,13 @@ describe('main restarting a Codex pane after a manual account switch', () => {
   const failedReply = { ok: false, code: CODEX_WINDOWS_RESTART_UNAVAILABLE }
   const keptReply = { ok: false, code: CODEX_WINDOWS_RESTART_KEPT_RUNNING }
 
-  posix('keeps Codex running while its prompt editor is open, then B->C moves A', async () => {
+  posix('keeps Codex running while its prompt editor is open, then restarts it', async () => {
     const env = await switchingPane(false)
-    const telemetry = vi.spyOn(telemetryClient, 'track').mockReturnValue(true)
     const closeEditor = stubCodexPromptEditor(env.runtime.parts.ptyHost.ptyController!, OLD_PTY)
     expect(await env.applyRestart()).toMatchObject(keptReply)
     expect([env.stoppedAndWaited, env.killed, env.launches()]).toEqual([[], [], 0])
-    expect(telemetry).toHaveBeenCalledWith('codex_restart_result', { result: 'busy' })
-    const homeC = await switchToAccountC(dataDir, env.settings)
     closeEditor()
-    await expectMoved(env, homeC)
+    await expectMoved(env)
   })
   for (const p of ['linux', 'darwin'] as const) {
     posix.each([false, true])(`unconfirmed exit (${p}, pathless %s)`, async (pathless) => {

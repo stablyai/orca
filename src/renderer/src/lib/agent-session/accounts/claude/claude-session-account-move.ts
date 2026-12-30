@@ -3,7 +3,6 @@ import { useAppStore } from '@/store/index'
 import { makePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
 import { normalizeCodexAccountSelectionTarget } from '../../../../../../shared/agent-accounts/codex/codex-selection-lane'
 import type { CodexAccountSelectionTarget } from '../../../../../../shared/agent-accounts/codex/codex-selection-lane'
-import { promptEditorHeldPtyIds } from '@/runtime/hosted-terminals/inspection/runtime-terminal-process-inspection'
 import { resolveAgentAccountRestartResumeStartup } from '../agent-account-restart-startup'
 import { isSessionHeldByAnotherPane } from '../../identity/claude-session-pane-holders'
 import {
@@ -127,7 +126,6 @@ function scanPane(
     return { group: 'cantMove', pane, reason: 'own-folder' }
   }
   if (isClaudePaneOnAccount(folder, args.toAccountId, args.host)) {
-    promptEditorHeldPtyIds.delete(pane.ptyId)
     return null
   }
   const resumable = resolveAgentAccountRestartResumeStartup('claude', {
@@ -141,8 +139,7 @@ function scanPane(
       ? { group: 'cantMove', pane, reason: 'no-session', stranded: true }
       : { group: 'cantMove', pane, reason: 'no-session' }
   }
-  return isClaudePaneOnAccount(folder, args.fromAccountId, args.host) ||
-    promptEditorHeldPtyIds.has(pane.ptyId)
+  return isClaudePaneOnAccount(folder, args.fromAccountId, args.host)
     ? { group: 'onAccount', pane }
     : {
         group: 'elsewhere',

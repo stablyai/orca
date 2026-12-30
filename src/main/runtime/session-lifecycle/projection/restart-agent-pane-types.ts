@@ -25,8 +25,6 @@ export type PaneRestartSession = {
   useSelectedAccount?: true
   pinDestination?: true
   claudeResumeFolder?: ClaudeResumeFolder
-  /** Reuse a prompt-editor snapshot begun at or after this timestamp for the first check. */
-  editorCheckedAt?: number
 }
 
 export type AgentPaneRestartRefusal =

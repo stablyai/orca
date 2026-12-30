@@ -31,5 +31,4 @@ export type AgentPaneRestarts = {
   restart: PaneRestarts['restartAgentPaneInPlace']
   readUnsentText(ptyId: string): Promise<boolean | null>
   composerHoldsUnsentText(ptyId: string): boolean
-  isPromptEditorOpen?(ptyId: string, afterMs?: number): Promise<boolean>
 }

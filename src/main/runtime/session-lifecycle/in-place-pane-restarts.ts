@@ -3,8 +3,9 @@ import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import { personWorkspacePartition } from '#shared/workspace-session/teammate-homes-session-partition'
 import { stopAgentPaneWithOptionalCodexAccountPrep } from '../../pty/host-env/codex-restart-runtime'
 import { retireReplacedPaneBinding } from '../../ipc/pty/pane/pane-owner-replacement'
+import { isPromptEditorOpen } from '../../providers/foreground/prompt-editor'
+import { readLocalPtyRootPid } from '../terminal/wait/launched-agent-foreground'
 import { SPLIT_PANE_START_TIMEOUT_MS } from '../terminal/launch/terminal-split-wait-timeout'
-import { isLocalPromptEditorOpen } from '../terminal/input/local-prompt-editor'
 import type { RuntimePtyWorktreeRecord } from '../terminal/records/runtime-terminal-state-records'
 import { PaneRestartAttempt } from './pane-restart-attempt'
 import type { PaneRestartsDeps } from './pane-restarts-contract'
@@ -94,7 +95,6 @@ export class InPlacePaneRestarts {
         noteHold(session, 'history_timeout')
         return attempt.refuse(manual ? 'history_unavailable' : 'busy')
       }
-      const checkedAt = session.editorCheckedAt ?? Date.now()
       const isCurrent = await Promise.resolve()
         .then(stillCurrent)
         .catch(() => {
@@ -104,9 +104,11 @@ export class InPlacePaneRestarts {
       if (!isCurrent) {
         return attempt.refuse(manual ? 'foreground_unverified' : 'busy')
       }
-      if (await isLocalPromptEditorOpen(this.deps.ptyHost.ptyController, ptyId, checkedAt)) {
-        noteHold(session, 'unsent_input')
-        return attempt.refuse(manual ? 'foreground_unverified' : 'unsent_input')
+      const rootPid = await readLocalPtyRootPid(this.deps.ptyHost.ptyController, ptyId).catch(
+        () => undefined
+      )
+      if (rootPid && (await isPromptEditorOpen(rootPid))) {
+        return attempt.refuse('unsent_input')
       }
       // A conversation started outside Orca holds no claim; it may have appeared during that await.
       if (await attempt.isLiveElsewhere()) {

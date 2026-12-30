@@ -30,7 +30,6 @@ const CODEX_SHELL_FUNCTION_PROTOCOL_BY_SHELL: ReadonlyMap<string, number> = new 
 ])
 
 type Deps = { getLocalPtyProviderStartupPromise: () => Promise<void> | undefined }
-type LocalPaneArgs = { id: string; afterMs?: number }
 
 async function findLocalPaneRootPid(deps: Deps, id: unknown): Promise<number | null> {
   // WSL/SSH Codex state belongs to the execution host.
@@ -56,13 +55,13 @@ async function findLocalPaneRootPid(deps: Deps, id: unknown): Promise<number | n
 function handleLocalPane<T>(
   deps: Deps,
   channel: string,
-  run: (id: string, rootPid: number, args: LocalPaneArgs) => Promise<T>,
+  run: (id: string, rootPid: number) => Promise<T>,
   refused: T
 ): void {
-  getPtyIpc().handle(channel, async (_event, args: LocalPaneArgs): Promise<T> => {
+  getPtyIpc().handle(channel, async (_event, args: { id: string }): Promise<T> => {
     try {
       const rootPid = await findLocalPaneRootPid(deps, args?.id)
-      return rootPid === null ? refused : await run(args.id, rootPid, args)
+      return rootPid === null ? refused : await run(args.id, rootPid)
     } catch {
       return refused
     }
@@ -97,13 +96,7 @@ function runForPaneHome(fix: (codexHome: string) => Promise<boolean>) {
 // Only visible Codex panes request this argv read; keep it off cadence polling.
 export function installPtyCodexSharedServerIpcHandler(deps: Deps): void {
   handleLocalPane(deps, 'pty:isCodexOnSharedServer', readPaneSharedServerStatus, { joined: false })
-  handleLocalPane(
-    deps,
-    'pty:isPromptEditorOpen',
-    (_id, pid, args) =>
-      isPromptEditorOpen(pid, typeof args?.afterMs === 'number' ? args.afterMs : undefined),
-    false
-  )
+  handleLocalPane(deps, 'pty:isPromptEditorOpen', (_id, pid) => isPromptEditorOpen(pid), false)
   handleLocalPane(
     deps,
     'pty:disableCodexSharedServerAutoStart',

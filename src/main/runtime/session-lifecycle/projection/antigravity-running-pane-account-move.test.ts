@@ -264,7 +264,7 @@ it('excludes a saved agy conversation from the window restart list after suspens
   expect(reply.runningTerminals?.terminals).toEqual([])
 })
 
-it('does not stop an agy terminal while its prompt editor is open, warns, and B->C moves A after close', async () => {
+it('does not stop an agy terminal while its prompt editor is open, warns, and restarts it after close', async () => {
   const { runtime, events, restarts } = await runtimeWithAgyTerminal()
   const emitEvent = vi.spyOn(runtime.parts.events, 'emitClientEvent')
   runtime.parts.ptyHost.ptyController!.listProcesses = async () => [
@@ -288,7 +288,7 @@ it('does not stop an agy terminal while its prompt editor is open, warns, and B-
       })
     )
   } else {
-    vi.spyOn(processTableSnapshotReader, 'getShellForegroundSnapshotAfter').mockImplementation(
+    vi.spyOn(processTableSnapshotReader, 'getFreshShellForegroundSnapshot').mockImplementation(
       async () => rows()
     )
   }
@@ -299,8 +299,9 @@ it('does not stop an agy terminal while its prompt editor is open, warns, and B-
     to: 'b',
     runningSessions: 'restart'
   })
-  await settled()
-  expect(first).toEqual({ runningSessions: { restarting: 0, notMoved: 1 } })
+  await vi.waitFor(() => expect(restarts).toHaveBeenCalledTimes(1))
+  expect(await restarts.mock.results[0].value).toEqual({ ok: false, reason: 'unsent_input' })
+  expect(first).toEqual({ runningSessions: { restarting: 1, notMoved: 0 } })
   expect(events).toEqual([])
   expect(emitEvent).toHaveBeenCalledWith(
     expect.objectContaining({
@@ -313,12 +314,12 @@ it('does not stop an agy terminal while its prompt editor is open, warns, and B-
   editorOpen = false
   selectHostAccount('c')
   const second = await runtime.parts.usageLimits.onAntigravityAccountSwitched({
-    from: 'b',
+    from: 'a',
     to: 'c',
     runningSessions: 'restart'
   })
   expect(second).toEqual({ runningSessions: { restarting: 1, notMoved: 0 } })
-  await vi.waitFor(() => expect(restarts).toHaveBeenCalledTimes(1))
-  await restarts.mock.results[0].value
+  await vi.waitFor(() => expect(restarts).toHaveBeenCalledTimes(2))
+  await restarts.mock.results[1].value
   expect(events).toEqual([`stop ${AGY}`, `exited ${AGY}`, expect.stringContaining('conv')])
 })

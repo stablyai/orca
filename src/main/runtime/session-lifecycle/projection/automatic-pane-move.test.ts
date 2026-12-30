@@ -502,37 +502,6 @@ it('requires a closed reason for every missed terminal continuation', () => {
   expect(schema.safeParse({ ...recovered, reason: 'foreground_other' }).success).toBe(false)
 })
 
-it('answering Ask on Claude with an open prompt editor holds with unsent-text notice, counts 0 restarting, and B->C moves A after close', async () => {
-  const { run, change } = claudeMoveFixture()
-  let editorOpen = true
-  const held: [string, string][] = []
-  const pane = run([['pty-a', '01', 'sess-a']], 'claude')
-  // Wire real editor check + held callback onto ClaudeRunningPaneMoves.
-  Object.assign(pane.moves['restarts'], {
-    isPromptEditorOpen: async () => editorOpen
-  })
-  Object.assign(pane.moves['host'], {
-    tellWindowPaneHeld: (ptyId: string, worktreeId: string) => held.push([ptyId, worktreeId])
-  })
-  expect(await pane.moves.move(change('ask'))).toMatchObject({
-    restarting: 0,
-    notMoved: 1,
-    canRestart: 1
-  })
-  const answered = await pane.moves.move({ ...change('restart'), answersAskFor: 'acct-b' })
-  expect(answered).toEqual({ restarting: 0, notMoved: 1 })
-  expect(held).toEqual([['pty-a', 'wt-1']])
-  expect(pane.restarted).toEqual([])
-
-  editorOpen = false
-  const bToC = change('restart')
-  bToC.before.accountId = 'acct-b'
-  bToC.after.accountId = 'acct-c'
-  const moved = await pane.moves.move(bToC)
-  expect(moved).toEqual({ restarting: 1, notMoved: 0 })
-  await vi.waitFor(() => expect(pane.restarted).toEqual(['pty-a']))
-})
-
 it('automatic move warns for unsent text when the stop gate refuses with unsent_input', async () => {
   const held: string[] = []
   const mover = new AutomaticPaneMover({
@@ -557,4 +526,13 @@ it('automatic move warns for unsent text when the stop gate refuses with unsent_
     reason: 'unsent_input'
   })
   expect(held).toEqual(['t1:l1'])
+})
+
+it('tells the window when the stop gate held a background Claude for its prompt editor', async () => {
+  const { run, change } = claudeMoveFixture()
+  const { moves } = run([['pty-a', '01', 'sess-a']])
+  vi.spyOn(moves['restarts'], 'restart').mockResolvedValue({ ok: false, reason: 'unsent_input' })
+  const held = vi.spyOn(moves['host'], 'tellWindowPaneHeld')
+  await moves.move(change('restart'))
+  await vi.waitFor(() => expect(held).toHaveBeenCalledWith('pty-a', 'wt-1'))
 })

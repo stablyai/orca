@@ -33,8 +33,6 @@ export function createProcessTableSnapshotReader<T = string>(
   getFreshSnapshot: () => Promise<T>
   /** The cached or in-flight capture, without starting one. */
   peekSnapshot: () => Promise<T> | null
-  /** A cached or in-flight capture begun at or after `afterMs`, without starting one. */
-  peekSnapshotAfter: (afterMs: number) => Promise<T> | null
   reset: () => void
 } {
   const ttlMs = deps.ttlMs ?? PROCESS_TABLE_SNAPSHOT_MAX_STALENESS_MS
@@ -194,19 +192,11 @@ export function createProcessTableSnapshotReader<T = string>(
     return (inFlight ?? freshQueued?.promise)?.then(snapshotValue) ?? null
   }
 
-  function peekSnapshotAfter(afterMs: number): Promise<T> | null {
-    if (cached && deps.now() - cached.completedAtMs < ttlMs && cached.capturedAtMs >= afterMs) {
-      return Promise.resolve(cached.value)
-    }
-    return inFlight && inFlightCapturedAtMs >= afterMs ? inFlight.then(snapshotValue) : null
-  }
-
   return {
     getSnapshot,
     getSnapshotWithAge,
     getFreshSnapshot,
     peekSnapshot,
-    peekSnapshotAfter,
     reset: () => {
       clearTimeout(expiryTimer ?? undefined)
       expiryTimer = null
