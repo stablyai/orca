@@ -104,11 +104,11 @@ function beginSignIn(
       }))
       return answer.ok ? answer.value : { status: 'refused', reason: 'not-saved' }
     },
-    (accountId) =>
+    (signal) =>
       void pluginRpc
         .withHost(ctx, async (host) => ({
           ok: true,
-          value: await host.disconnectListed(botId, accountId)
+          value: await host.takeBack(signal)
         }))
         .catch((error: unknown) =>
           console.warn('[chat-apps] could not take back an account that nobody waits for', error)

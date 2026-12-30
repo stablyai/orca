@@ -10,8 +10,8 @@ import { useRuntimeFileListForWorktree } from '@/components/file-actions/quick-o
 import {
   parseQuickOpenQueryTarget,
   preferListedQuickOpenTarget
-} from '../../../../../shared/quick-open/quick-open-query-target'
-import { errorMessage } from '../../../../../shared/errors/error-message'
+} from '#shared/quick-open/quick-open-query-target'
+import { errorMessage } from '#shared/errors/error-message'
 import { openQuickOpenFile } from '../../file-actions/quick-open/quick-open-file-navigation'
 import { rankQuickOpenFilesWithHistory } from '../../file-actions/quick-open/quick-open-history-ranking'
 import { useLandingResultsChange } from './split-pane-landing-item'

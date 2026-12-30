@@ -1,10 +1,10 @@
 import type {
   AgentSessionMcpServer,
   AgentSessionMcpServerStatus
-} from '../../../../shared/agent-session/options/protocol/agent-session-mcp'
+} from '#shared/agent-session/options/protocol/agent-session-mcp'
 import type { CodexAppServerRpc } from '../../app-server/codex-app-server-session'
-import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 export type CodexMcpRequest = CodexAppServerRpc['request']
 
