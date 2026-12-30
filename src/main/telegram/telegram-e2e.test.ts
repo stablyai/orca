@@ -9,6 +9,7 @@ import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-o
 import type { ConversationEvent } from '../external-conversations/external-conversation-events'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import { FakeTelegramServer } from './__tests__/fake-telegram-server'
+import type { TelegramMessage } from './telegram-api-types'
 import { TelegramCredentialStore } from './telegram-credential-store'
 import { TelegramHostService } from './telegram-host-service'
 import { createTelegramPairingClient } from './telegram-pairing-client'
@@ -422,6 +423,61 @@ describe('Telegram connector offline E2E', () => {
     })
     await vi.waitFor(() => expect(seamStarts).toHaveLength(1), { timeout: 5000 })
     expect(failStartsLeft).toBe(0)
+  })
+
+  it('names a private topic once, after its first words, and never over a name a person gave', async () => {
+    await attachScoutAndPip()
+    let messageId = 0
+    const say = (topic: number, more: Partial<TelegramMessage>, from = 5001, chatId = from) =>
+      fake.pushUpdate(SCOUT_TOKEN, {
+        message: {
+          message_id: (messageId += 1),
+          date: FIXED_NOW_SEC,
+          chat: { id: chatId, type: chatId < 0 ? 'supergroup' : 'private', is_forum: chatId < 0 },
+          from: { id: from, is_bot: false, first_name: 'Maya' },
+          is_topic_message: true,
+          message_thread_id: topic,
+          ...more
+        }
+      })
+    const created = { forum_topic_created: { name: 'New chat', is_name_implicit: true as const } }
+    const refusal = { status: 400, errorCode: 400, description: 'Bad Request: not enough rights' }
+    fake.injectNextError(SCOUT_TOKEN, 'editForumTopic', refusal)
+    // Two at once; the first is refused, and still answered.
+    say(11, created)
+    say(12, created)
+    say(11, { text: '!stop' })
+    say(11, { text: '@scout_a8f29c10fe_bot plan the\ngarden  party' })
+    say(12, { text: '🎉' })
+    say(12, { text: `Book ${'a table '.repeat(12)}` })
+    say(11, { text: 'and the cake' })
+    // The person's own names: from the start, before any words, and waiting behind the first words.
+    say(13, { forum_topic_created: { name: 'Taxes' } })
+    say(13, { text: 'sort receipts' })
+    say(14, created)
+    say(14, { forum_topic_edited: { name: 'Trip' } })
+    say(14, { text: 'find a train' })
+    say(15, created)
+    say(15, { text: 'water the plants' })
+    say(15, { forum_topic_edited: { name: 'Plants' } })
+    say(16, created, 6002)
+    say(16, { text: 'let me in' }, 6002)
+    say(17, created, 5001, -1001234)
+    say(17, { text: '@scout_a8f29c10fe_bot hello' }, 5001, -1001234)
+    await vi.waitFor(() =>
+      expect(seamStarts.map((s) => s.externalId)).toContain('telegram:800101:-1001234:topic:17')
+    )
+    expect(seamSends.map((s) => s.text)).toContain('and the cake')
+    expect(
+      fake.recordedCalls.filter((c) => c.method === 'editForumTopic').map((c) => c.body)
+    ).toEqual([
+      { chat_id: 5001, message_thread_id: 11, name: 'plan the garden party' },
+      {
+        chat_id: 5001,
+        message_thread_id: 12,
+        name: 'Book a table a table a table a table a table a table a table a table a table a…'
+      }
+    ])
   })
 
   it('enforces Who can ask, forum topic routing, and member inline approvals', async () => {

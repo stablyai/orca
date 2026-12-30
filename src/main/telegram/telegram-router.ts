@@ -4,6 +4,7 @@ import { isTooOldToAnswer } from '../local-connectors/message-age'
 import { WORKING_TEXT } from '../local-connectors/plan-steps'
 import { localSenderRole } from '../local-connectors/sender-role'
 import { botTelegramBots, type Bot } from '../../shared/bot-types'
+import { clipAtWord } from '#shared/text/surrogate-safe-text-slice'
 import type { TelegramMessage, TelegramUpdate, TelegramUser } from './telegram-api-types'
 import {
   addressesOther,
@@ -11,6 +12,7 @@ import {
   getRealReply,
   isBotAddressed,
   parseTelegramCallbackDecision,
+  stripMention,
   telegramConversationExternalId,
   telegramGreetingNotice,
   telegramGroupBinding,
@@ -35,6 +37,7 @@ import type { TelegramRecentContext } from './telegram-recent-context'
 import type { TelegramStateStore } from './telegram-state-store'
 
 const ANDROID_TOPIC_WINDOW_MS = 10_000
+const MAX_TOPIC_NAME = 80 // as for Slack and Discord threads
 const IGNORE: TelegramRouteDecision = { kind: 'ignore' }
 
 const isTelegramGroup = ({ chat }: TelegramMessage): boolean =>
@@ -48,6 +51,8 @@ const isStatusLine = (msg: TelegramMessage): boolean =>
 export class TelegramRouter {
   private readonly admission: LocalConnectorAdmission
   private readonly privateTopics = new Map<string, { threadId: number; at: number }>()
+  /** Private topics no one has named. In memory: a restart renames none. */
+  private readonly unnamedTopics = new Set<string>()
 
   constructor(
     private readonly deps: {
@@ -137,10 +142,11 @@ export class TelegramRouter {
     const tooOld = isTooOldToAnswer(msg.date * 1_000, isGroup, now)
 
     if (msg.chat.type === 'private') {
-      if (tooOld) {
+      const topicKey = `${botId}:${msg.chat.id}`
+      this.noteTopicName(`${topicKey}:${msg.message_thread_id}`, msg)
+      if (tooOld || msg.forum_topic_edited) {
         return IGNORE
       }
-      const topicKey = `${botId}:${msg.chat.id}`
       if (msg.forum_topic_created && msg.message_thread_id) {
         this.privateTopics.set(topicKey, { threadId: msg.message_thread_id, at: now })
         return IGNORE
@@ -196,7 +202,9 @@ export class TelegramRouter {
         isNewThread: false,
         context: [...quotedTelegramContext(botRef, bot, msg), ...own.forwarded]
       }
-      return (await this.deps.answeredByTyping?.(routed)) ? IGNORE : routed
+      return (await this.deps.answeredByTyping?.(routed))
+        ? IGNORE
+        : { ...routed, topicName: this.takeTopicName(`${topicKey}:${threadId}`, routed, rawText) }
     }
 
     if (!isGroup) {
@@ -321,6 +329,23 @@ export class TelegramRouter {
           )
         : []
     return { ...routed, context: [...recent, ...quoted, ...own.forwarded] }
+  }
+
+  private noteTopicName(topic: string, msg: TelegramMessage): void {
+    if (msg.forum_topic_created?.is_name_implicit) {
+      this.unnamedTopics.add(topic)
+    } else if (msg.forum_topic_edited?.name) {
+      this.unnamedTopics.delete(topic)
+    }
+  }
+
+  private takeTopicName(topic: string, { message, botRef }: TelegramRoutedMessage, text: string) {
+    const name = clipAtWord(stripMention(text, botRef.botUsername), MAX_TOPIC_NAME)
+    // Only a file, an emoji or a bare command says nothing: the next message names the topic.
+    const hasWords = /[\p{L}\p{N}]/u.test(name) && !/^[/!]\S*$/.test(name)
+    return hasWords && !message.forward_origin && this.unnamedTopics.delete(topic)
+      ? name
+      : undefined
   }
 
   /** Claims a message and records who sent it; null when nothing more is done with it. */
