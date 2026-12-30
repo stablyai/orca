@@ -576,6 +576,7 @@ describe('ChatAgentWatchdog client restarts', () => {
         }
       ]
     ])
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the client restart reads only these fields.
     const pty = { ptyId: 'pty-1', connected: true, worktreeId: 'wt-1' } as RuntimePtyWorktreeRecord
     let stopped = false
     const restarts = new PaneAgentClientRestarts({
