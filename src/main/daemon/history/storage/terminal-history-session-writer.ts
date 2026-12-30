@@ -102,6 +102,15 @@ export class TerminalHistorySessionWriter {
     return this.damaged !== null
   }
 
+  /** Something else shortened the log, maybe between two entries, where a reader cannot tell. */
+  async isLogCut(): Promise<boolean> {
+    if (!this.logBytes) {
+      return false
+    }
+    const size = await fileSize(this.logPath).catch(() => this.logBytes)
+    return (size ?? 0) < this.logBytes
+  }
+
   get hasUnsavedOutput(): boolean {
     return this.outputUnsaved
   }
