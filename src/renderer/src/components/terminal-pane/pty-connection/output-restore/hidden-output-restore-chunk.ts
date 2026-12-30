@@ -120,7 +120,9 @@ export function bindHiddenOutputRestoreChunk(session: HiddenOutputRestoreChunkSe
     if (!isPushed) {
       if (sent !== null && session.shownImageEscape.hidesStringAt(imageSeq)) {
         const rest = sliceFromCharacter(sent, sent.length - restLength)
-        const string = escapeTailBeforeCut(rest, { data: sent, midEscape: chunk.midEscape })
+        const tailInChunk = escapeTailBeforeCut(rest, { data: sent, midEscape: chunk.midEscape })
+        // The string can begin before this chunk.
+        const string = tailInChunk.length > 1 ? tailInChunk : openEscape
         // The app may keep back that ESC with all that follows it, so the string ends here.
         if (string.length > 1 && !STATUS_REPORT.test(string)) {
           session.writePtyOutputToXterm(`${string}\\`, true)

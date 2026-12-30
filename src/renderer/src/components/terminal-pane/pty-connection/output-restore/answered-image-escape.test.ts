@@ -76,3 +76,20 @@ it('makes the clipboard write that an answer ends in after the paint and the one
   expect(replayed.join('')).not.toContain(']52;')
   expect(written).toEqual([`\x18\x1b^\x1b\\${first}`, `\x18\x1b^\x1b\\${CLIPBOARD}${rest}`])
 })
+
+it('makes a clipboard write that began in an earlier block when an answer cuts its end in half', async () => {
+  const { getMainBufferSnapshot, answer } = createSnapshotRequests()
+  const { session } = createRemotePane(getMainBufferSnapshot)
+  let written = ''
+  session.writePtyOutputToXterm = (data) => {
+    written += data
+  }
+  const [first, second] = [CLIPBOARD.slice(0, 6), `${CLIPBOARD.slice(6)}two`]
+  const end = first.length + second.length
+  session.markHiddenOutputRestoreNeeded()
+  session.dataCallback(first, { seq: first.length, rawLength: first.length })
+  session.dataCallback(second, { seq: end, rawLength: second.length })
+  answer(0, { seq: CLIPBOARD.length - 1, pendingEscapeTailAnsi: '\x1b' })
+  await vi.advanceTimersByTimeAsync(100)
+  expect(written).toBe(`${CLIPBOARD}\x1b\\two`)
+})

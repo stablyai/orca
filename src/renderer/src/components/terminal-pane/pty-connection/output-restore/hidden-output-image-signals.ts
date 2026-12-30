@@ -27,7 +27,7 @@ export function signalsOfDiscardedOutput(text: string): string {
 
 /**
  * The pane never writes output that an image replaced, so the terminal still needs its clipboard writes and the like.
- * Returns the escape that an older host left out of its image, as far as these signals tell.
+ * Returns the escape that the image ends in, as far as these signals tell. An older host left it out of its image.
  */
 export function createImageSignalWriter(
   session: Pick<ConnectPanePtySession, 'transport' | 'writePtyOutputToXterm' | 'shownImageEscape'>
@@ -88,7 +88,7 @@ export function createImageSignalWriter(
     if (output) {
       session.writePtyOutputToXterm(output, true)
     }
-    return readTo === endSeq && isPushed && !tail && !isCutWithChunk
+    return readTo === endSeq && (!isPushed || (!tail && !isCutWithChunk))
       ? pushedImageSignals.resumeSequence
       : ''
   }
