@@ -158,7 +158,10 @@ export function AntigravityChatSwitcherMenu({
   if (!control || control.add) {
     return control?.button ?? null
   }
-  const current = selectedAccountId ?? activeAccountId
+  // With private logins the active one can be a saved account's while the computer's login is chosen.
+  const current = state?.signedOutAccountIds
+    ? selectedAccountId
+    : (selectedAccountId ?? activeAccountId)
   return (
     <DropdownMenu
       open={open}
