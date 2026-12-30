@@ -61,9 +61,9 @@ type FieldsOwnedBy<Owner extends SessionFieldOwner> = {
     : never
 }[keyof typeof SESSION_FIELD_OWNERS]
 
-export type ViewSessionField = FieldsOwnedBy<'view'>
+type ViewSessionField = FieldsOwnedBy<'view'>
 export type FactSessionField = FieldsOwnedBy<'fact'>
-export type CarriedSessionField = FieldsOwnedBy<'carried'>
+type CarriedSessionField = FieldsOwnedBy<'carried'>
 
 export const VIEW_SESSION_FIELDS = /* @__PURE__ */ sessionFieldsOwnedBy('view')
 export const FACT_SESSION_FIELDS = /* @__PURE__ */ sessionFieldsOwnedBy('fact')

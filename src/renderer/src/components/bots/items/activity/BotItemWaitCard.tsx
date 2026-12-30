@@ -4,12 +4,9 @@
 // move reads as a plain event again. Its text is Markdown, so an item it waits on opens from its link.
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import type { Bot } from '../../../../../../shared/bot-types'
-import type { BotItem, BotItemEvent } from '../../../../../../shared/bots/items/bot-items'
-import {
-  botItemActorName,
-  showsBotItemSenderHeader
-} from '../../../../../../shared/bots/items/bot-item-actor-name'
+import type { Bot } from '#shared/bot-types'
+import type { BotItem, BotItemEvent } from '#shared/bots/items/bot-items'
+import { botItemActorName, showsBotItemSenderHeader } from '#shared/bots/items/bot-item-actor-name'
 import { BotAvatarTile } from '../../avatars/BotAvatar'
 import { BotItemActivityCard, BotItemActorAvatar } from './BotItemActivityCard'
 import { BotItemMarkdown } from '../BotItemMarkdown'

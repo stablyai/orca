@@ -30,8 +30,8 @@ export {
 } from './backend-service-constants'
 
 /** Main reports the renderer page a port serves; the document never names itself. */
-export const BackendDocumentRoleSchema = lazyZodSchema(() => z.enum(['main', 'space', 'popout']))
-export const BackendDocumentWindowKindSchema = lazyZodSchema(() =>
+const BackendDocumentRoleSchema = lazyZodSchema(() => z.enum(['main', 'space', 'popout']))
+const BackendDocumentWindowKindSchema = lazyZodSchema(() =>
   z.enum(['main', 'project', 'bot', 'workspace', 'tab', 'dashboard', 'space'])
 )
 /** Main's private admission of one document port, bound to the backend incarnation it was minted for. */
@@ -79,7 +79,7 @@ export const UsageCallParams = lazyZodSchema(() =>
   })
 )
 
-export const BackendServiceSchema = lazyZodSchema(() => z.enum(['usage', 'runtime']))
+const BackendServiceSchema = lazyZodSchema(() => z.enum(['usage', 'runtime']))
 
 export const BackendBootstrapSchema = lazyZodSchema(() =>
   z

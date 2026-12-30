@@ -11,8 +11,8 @@ import {
 import type {
   NativeChatFindHit,
   NativeChatFindResult
-} from '../../../../../../shared/native-chat/find/native-chat-session-find'
-import { isTextSearchQueryTooLarge } from '../../../../../../shared/text-search/text-match-ranges'
+} from '#shared/native-chat/find/native-chat-session-find'
+import { isTextSearchQueryTooLarge } from '#shared/text-search/text-match-ranges'
 import {
   getWindowParkVisible,
   subscribeWindowParkVisibility

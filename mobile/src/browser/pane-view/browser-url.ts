@@ -16,7 +16,7 @@ export function displayBrowserUrl(value: string | null | undefined): string {
   return isBlankBrowserUrl(trimmed) ? 'about:blank' : trimmed
 }
 
-export function compactMobileBrowserFileAddress(value: string): string | null {
+function compactMobileBrowserFileAddress(value: string): string | null {
   try {
     const url = new URL(value)
     if (url.protocol !== 'file:') {

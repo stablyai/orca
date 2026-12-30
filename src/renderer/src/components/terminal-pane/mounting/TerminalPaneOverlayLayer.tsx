@@ -1,8 +1,8 @@
 import { memo, useCallback, useLayoutEffect, useMemo } from 'react'
 import { createWorktreePanePrewarm } from '@/lib/pane-manager/terminal-rendering/pane-webgl-prewarm'
 import { useShallow } from '@/store/shallow'
-import type { Tab, TabGroup } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
-import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
+import type { Tab, TabGroup } from '#shared/workspace-layout/tab-groups/tab-types'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import {
   findActivityTerminalPortal,

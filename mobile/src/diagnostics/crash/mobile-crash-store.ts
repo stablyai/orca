@@ -34,12 +34,12 @@ type CrashFile = {
 }
 
 /** Synchronous on purpose: a fatal error ends the process as soon as its handler returns. */
-export type MobileCrashStoreFile = {
+type MobileCrashStoreFile = {
   read: () => string | null
   write: (text: string) => void
 }
 
-export type MobileCrashStore = {
+type MobileCrashStore = {
   /** Null for a crash this build was already asked about. */
   record: (input: MobileCrashReportInput, options?: { hold?: boolean }) => MobileCrashReport | null
   /** Newest first, without the held ones. */

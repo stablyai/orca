@@ -37,7 +37,7 @@ import {
   useMobileNativeChatNewestCard
 } from './mobile-native-chat-open-cards'
 
-export type MobileNativeChatCardMaybeAction = MobileNativeChatCardAction | null | undefined | false
+type MobileNativeChatCardMaybeAction = MobileNativeChatCardAction | null | undefined | false
 
 /** Why the card is stuck, or why the last press was refused, in place of its line (unless `keepText`). */
 export type MobileNativeChatCardProblem = {
@@ -47,7 +47,7 @@ export type MobileNativeChatCardProblem = {
   keepText?: boolean
 }
 
-export type MobileNativeChatCardLater = {
+type MobileNativeChatCardLater = {
   /** What its line says once closed: "Slack saved for later". */
   label: string
   /** At NOTIFICATION_MARK size; none draws a clock. */
@@ -321,7 +321,7 @@ function CardProblem({
 }
 
 /** Two short buttons share a line, the main one last, under the thumb; more, or longer, stack with it first. */
-export function MobileNativeChatCardActions({
+function MobileNativeChatCardActions({
   actions,
   filled = true,
   quiet = false,
