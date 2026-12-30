@@ -31,11 +31,8 @@ async function runsOtherWork(
     { timeoutMs: PROBE_TIMEOUT_MS },
     (terminal) => queries.inspectTerminalProcess(terminal, { scanChildProcesses: true })
   )
-  if (!probe || probe.verdict === 'unverifiable') {
+  if (probe?.verdict !== 'live') {
     return true
-  }
-  if (probe.verdict === 'exited') {
-    return false
   }
   const ptyId = records.getPtyRecordForPaneKey(pane)?.ptyId
   return !(

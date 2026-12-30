@@ -10,7 +10,7 @@ const thread = {
 }
 
 /** Its host lists no process of the terminal, as for one on another machine. */
-async function closing(inspection: HostProcessInspection, current: () => boolean = () => true) {
+async function closing(inspection: HostProcessInspection) {
   let ended = false
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: closing a terminal pane uses only these members.
   const deps = {
@@ -27,26 +27,24 @@ async function closing(inspection: HostProcessInspection, current: () => boolean
       }
     }
   } as unknown as Parameters<typeof closeThreadPane>[0]
-  const result = await closeThreadPane(deps, thread, { current, onlyIfIdle: true })
+  const result = await closeThreadPane(deps, thread, {
+    current: () => true,
+    onlyIfIdle: true
+  })
   return { result, ended }
 }
 
-const quiet = { foregroundProcess: 'bash', hasChildProcesses: false }
 const agent = { foregroundProcess: 'claude', hasChildProcesses: true }
 const left = { result: 'skipped', ended: false }
 
 describe('closing the pane of a done thread', () => {
-  it('ends a terminal where nothing runs', async () => {
-    await expect(closing(quiet)).resolves.toEqual({ result: 'closed', ended: true })
-  })
-
   it('leaves other work, and an agent it cannot prove to be alone', async () => {
     await expect(closing({ ...agent, foregroundProcess: 'vim' })).resolves.toEqual(left)
     await expect(closing({ ...agent, childProcessEvidence: 'unverifiable' })).resolves.toEqual(left)
     await expect(closing(agent)).resolves.toEqual(left)
-  })
-
-  it('stops when the thread moved on while it looked', async () => {
-    await expect(closing(quiet, () => false)).resolves.toEqual(left)
+    // Its agent has just gone: what is left was never looked at.
+    await expect(closing({ foregroundProcess: 'bash', hasChildProcesses: false })).resolves.toEqual(
+      left
+    )
   })
 })

@@ -49,6 +49,11 @@ describe('whether closing a terminal ends only its agent', () => {
     expect(runsOnlyAgent(wrapped, SHELL, 'claude')).toBe(false)
   })
 
+  it('does not close an editor over the agent in its shell', () => {
+    const editor = [row(SHELL, 1, '-zsh'), row(12, SHELL, 'vim notes.md'), row(13, 12, 'zsh')]
+    expect(runsOnlyAgent([...editor, row(20, 13, 'claude')], SHELL, 'claude')).toBe(false)
+  })
+
   it('knows the helpers that zsh prompts keep running', () => {
     const pure = [row(50, SHELL, 'zsh -i', 50, 50), row(51, 50, 'cat', 50, 50)]
     expect(alone(...pure)).toBe(true)
