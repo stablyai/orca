@@ -229,10 +229,8 @@ export async function runForEvent(
   }
   if (gate && 'skip' in gate) {
     return await ctx.inLane(automationId, async () => {
-      // A skipped event can still be recorded while the original start awaits a retry.
-      const automation = matchingAutomation(ctx.store, automationId, event)
-      const claimed = automation?.once && onceClaimed(ctx.store.listAutomationRuns(automationId))
-      return automation && !claimed && !eventRun(ctx.store, automationId, event)
+      const automation = recordingAutomation(ctx.store, automationId, event)
+      return automation
         ? await recordMissedRun({
             runs: ctx.runs,
             automation,
@@ -310,7 +308,7 @@ function matchingAutomation(
     : null
 }
 
-/** Check both when assembling a connector turn and again in the automation's lane. */
+/** The automation, while the event may start or be given its work. */
 export function takingAutomation(
   store: Pick<Store, 'listAutomations' | 'listAutomationRuns'>,
   automationId: string,
@@ -322,6 +320,17 @@ export function takingAutomation(
   }
   const runs = store.listAutomationRuns(automationId)
   return onceClaimed(runs) || onceHasRetryableStartFailure(runs) ? null : automation
+}
+
+/** The automation, while its history can still record the event: a wait between start retries can. */
+function recordingAutomation(
+  store: Pick<Store, 'listAutomations' | 'listAutomationRuns'>,
+  automationId: string,
+  event: AutomationRunEvent
+): Automation | null {
+  const automation = matchingAutomation(store, automationId, event)
+  const claimed = automation?.once && onceClaimed(store.listAutomationRuns(automationId))
+  return !claimed && !eventRun(store, automationId, event) ? automation : null
 }
 
 /** The run the source event already reached, if any. */
@@ -347,8 +356,8 @@ async function recordRunInTurn(
   chat: EventInTurn['inTurn']
 ): Promise<AutomationRun | null> {
   return await ctx.inLane(automationId, async () => {
-    const automation = takingAutomation(ctx.store, automationId, event)
-    if (!automation || eventRun(ctx.store, automationId, event)) {
+    const automation = recordingAutomation(ctx.store, automationId, event)
+    if (!automation) {
       return null
     }
     const run = await ctx.runs.createRun(automation, event.occurredAt, 'event', event)

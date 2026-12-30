@@ -1,6 +1,10 @@
 import { describe, expect, it, vi } from 'vitest'
 import { automationScheduleSpreadMs } from '../../shared/automations/scheduling/automation-schedule-spread'
-import { assertAutomationOnce, WAIT_EXPIRY_MS } from '../../shared/automation-once'
+import {
+  assertAutomationOnce,
+  onceStartRetryState,
+  WAIT_EXPIRY_MS
+} from '../../shared/automation-once'
 import type { Automation } from '../../shared/automations/automation-definition'
 import type { AutomationRun } from '../../shared/automations/history/automation-run'
 import {
@@ -212,6 +216,36 @@ describe('runOnceDue expiry without a deadline', () => {
     expect(takingAutomation(ctx.store, automation.id, event)).toBeNull()
     expect(await runForEvent(ctx, automation.id, event, { inTurn: null })).toBeNull()
     expect(runs.map((run) => run.trigger)).toEqual(['scheduled'])
+  })
+
+  it('records a reply turn that ran a wait awaiting a start retry, so the retry never repeats it', async () => {
+    const automation = noByWait(true)
+    automation.on = [{ id: 'inbox', source: 'slack', event: 'message' }]
+    const { ctx, runs } = waitContext(automation)
+    ctx.runs.updateRun = async ({ runId, status }) => {
+      const run = runs.find((entry) => entry.id === runId)!
+      run.status = status
+      return run
+    }
+    const event = {
+      triggerId: 'inbox',
+      source: 'slack',
+      event: 'message',
+      key: 'next-message',
+      occurredAt: DTSTART + WAIT_EXPIRY_MS
+    } as const
+
+    await runOnceDue(ctx, automation.id, event.occurredAt)
+    Object.assign(runs[0], { status: 'dispatch_failed', retryableStartFailure: true })
+    expect(takingAutomation(ctx.store, automation.id, event)).toBeNull()
+
+    expect(await runForEvent(ctx, automation.id, event, { inTurn: null })).toMatchObject({
+      trigger: 'event',
+      status: 'completed'
+    })
+    expect(onceStartRetryState(runs, event.occurredAt + WAIT_EXPIRY_MS)).toEqual({
+      kind: 'claimed'
+    })
   })
 
   it('catches up an unclaimed pending scheduled run for an enabled once wait across restart', () => {
