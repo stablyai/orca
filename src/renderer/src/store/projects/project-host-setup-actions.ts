@@ -24,7 +24,7 @@ import { toastProjectAddFailure } from './project-add-failure-toast'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { applyInheritedProjectGroups } from '../../../../shared/project/groups/project-group-inheritance'
 import { isRepoKeyedProjectId } from '../../../../shared/project/host-setup/project-host-setup-projection'
-import { upsertProjectKeepingLocalName } from '../../../../shared/project/catalog/project-compatibility-merge'
+import { upsertProjectFromHostReply } from '#shared/project/catalog/project-host-reply-merge'
 
 function upsertSetupRepo(repos: readonly Repo[], repo: Repo): Repo[] {
   const hostId = getRepoExecutionHostId(repo)
@@ -90,7 +90,7 @@ export function createProjectHostSetupActions(
             oldId && oldId !== project.id && !nextSetups.some((entry) => entry.projectId === oldId)
               ? s.projects.filter((entry) => entry.id !== oldId || entry.isStandalone)
               : s.projects
-          const nextProjects = upsertProjectKeepingLocalName(projects, project, nextRepos)
+          const nextProjects = upsertProjectFromHostReply(projects, project, nextRepos, target)
           return {
             repos: nextRepos,
             projects: nextProjects,
@@ -123,7 +123,7 @@ export function createProjectHostSetupActions(
         })
         const project = normalizeProjectRow(result.project)
         set((s) => ({
-          projects: upsertProjectKeepingLocalName(s.projects, project, s.repos),
+          projects: upsertProjectFromHostReply(s.projects, project, s.repos, target),
           projectHostSetups: upsertProjectHostSetup(s.projectHostSetups, setup)
         }))
         return { project, setup }
@@ -161,7 +161,7 @@ export function createProjectHostSetupActions(
           const nextRepos = repo ? upsertSetupRepo(s.repos, repo) : s.repos
           return {
             repos: nextRepos,
-            projects: upsertProjectKeepingLocalName(s.projects, project, nextRepos),
+            projects: upsertProjectFromHostReply(s.projects, project, nextRepos, target),
             projectHostSetups: upsertProjectHostSetup(s.projectHostSetups, setup)
           }
         })

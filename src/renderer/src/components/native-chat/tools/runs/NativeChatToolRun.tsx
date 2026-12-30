@@ -26,6 +26,7 @@ import { NATIVE_CHAT_TOOL_ACTIVITY_COPY } from '../../../../../../shared/native-
 import { truncateToolDetail } from '../../../../../../shared/native-chat/tools/native-chat-tool-summary'
 import { nativeChatLoneRunCommand } from '../../../../../../shared/native-chat/tools/native-chat-tool-run-sentence'
 import { nativeChatToolLineLabel } from '../../../../../../shared/native-chat/tools/native-chat-tool-line-label'
+import { openStatelessCalls } from '#shared/native-chat/tools/native-chat-tool-pairs'
 import { nativeChatToolRunHeader } from '../../../../../../shared/native-chat/tools/native-chat-tool-run-header'
 import { nativeChatAskRunSubject } from '../../../../../../shared/native-chat/input/questions/native-chat-ask-row'
 import { NativeChatAwaitingInputRow } from '../../prompts/NativeChatAwaitingInputRow'
@@ -126,10 +127,27 @@ export function NativeChatToolRun({
     ...subagentRows,
     ...backgroundTasks.map((task) => <NativeChatBackgroundTaskRun key={task.taskId} block={task} />)
   ]
-  const header = useMemo(
+  const fullHeader = useMemo(
     () => nativeChatToolRunHeader(blocks, { activeTurnIsWorking, trailing }),
     [activeTurnIsWorking, blocks, trailing]
   )
+  const step = fullHeader.live ? use(NativeChatLiveStepContext) : undefined
+  const pending = step?.delayingCommand ? step.call : undefined
+  const header = useMemo(() => {
+    if (open || !pending || fullHeader.callCount < 2 || !fullHeader.work.includes(pending)) {
+      return fullHeader
+    }
+    // Hiding the newest call must never make an overlapping run look finished.
+    const previous = blocks.filter((block) => block !== pending)
+    if (
+      previous.some((block) => isToolCallBlock(block) && block.state === 'running') ||
+      (previous.some((block) => isToolCallBlock(block) && block.state === undefined) &&
+        openStatelessCalls(previous).length > 0)
+    ) {
+      return fullHeader
+    }
+    return nativeChatToolRunHeader(previous, { activeTurnIsWorking, trailing })
+  }, [open, pending, fullHeader, blocks, activeTurnIsWorking, trailing])
   const {
     asks,
     work: headerBlocks,
@@ -145,7 +163,7 @@ export function NativeChatToolRun({
   // A lone command names itself instead of its count, running or finished.
   const loneCommand = useMemo(() => nativeChatLoneRunCommand(headerBlocks), [headerBlocks])
   // One reading of the live turn finds its running call; a run without that call has none.
-  const liveCall = live ? use(NativeChatLiveStepContext).call : undefined
+  const liveCall = step?.call
   const runningCall = liveCall && headerBlocks.includes(liveCall) ? liveCall : undefined
   const running = runningCall !== undefined
   const { ownWords, callLabel, callCommand, clock } = recomputeOn([t], () =>

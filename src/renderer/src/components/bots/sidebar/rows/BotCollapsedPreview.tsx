@@ -323,7 +323,6 @@ export function BotCollapsedPreview({
                       )
                     }
                     pointerOpenMode={openCardKey === null ? 'rest' : 'immediate'}
-                    closeDelay={120}
                     trigger={
                       <ContextMenuTrigger asChild>
                         <button
