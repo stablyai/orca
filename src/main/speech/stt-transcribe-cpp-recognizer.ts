@@ -116,10 +116,16 @@ export async function createTranscribeCppRecognizer(
 
   // `covered`: stream position (model-rate samples) the posted text accounts for. Reported in input-rate samples
   // so the host can trim the audio it keeps for a CPU replay.
-  const report = (streamId: string, stream: StreamCoverage, text: string, covered: number) => {
+  const report = (
+    streamId: string,
+    stream: StreamCoverage,
+    text: string,
+    covered: number,
+    speech = false
+  ) => {
     stream.reportedSamples = covered
     const samples = Math.round((covered * stream.inputSamples) / stream.resampledSamples)
-    post({ type: 'chunk', streamId, text, samples })
+    post({ type: 'chunk', streamId, text, samples, ...(speech ? { speech: true } : {}) })
   }
 
   // Canceled streams, until their queued discard runs; also covers a finish that already closed its stream.
@@ -128,18 +134,21 @@ export async function createTranscribeCppRecognizer(
 
   // The span's phrases decode again together, so a pause mid-sentence doesn't capitalize the words after it.
   const commit = async (streamId: string, stream: StreamCoverage, undecoded: number) => {
-    const { audio, texts } = stream.span
+    const { audio, texts, speech } = stream.span
     if (audio.length === 0 || canceled.has(streamId)) {
       return
     }
-    stream.span = { audio: [], samples: 0, texts: [] }
+    stream.span = { audio: [], samples: 0, texts: [], speech: false }
+    // Mid-batch, silence dropped before the batch's later phrases is not this span's: end at its last phrase.
+    const last = audio.at(-1)
+    const end = undecoded > 0 && last ? stream.segmenter.phraseEnd?.(last) : undefined
     const signal = controllers.get(streamId)?.signal
     const text =
       audio.length === 1 && texts.length === 1
         ? texts[0]
         : (await transcribeChunk(joinAudio(audio), stream.options, signal)).trim()
     if (!canceled.has(streamId)) {
-      report(streamId, stream, text, position(stream, undecoded))
+      report(streamId, stream, text, end ?? position(stream, undecoded), speech)
     }
   }
 
@@ -168,6 +177,7 @@ export async function createTranscribeCppRecognizer(
       undecoded -= chunk.length
       stream.span.audio.push(chunk)
       stream.span.samples += chunk.length
+      stream.span.speech ||= stream.segmenter.isSpeech?.(chunk) === true
       if (!live) {
         continue
       }

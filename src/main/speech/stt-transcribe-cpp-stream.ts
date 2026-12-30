@@ -37,7 +37,7 @@ export type StreamCoverage = {
   slowPhraseDecodes: number
   speechPending: boolean
   /** Phrases since the last commit and their live text. */
-  span: { audio: Float32Array[]; samples: number; texts: string[] }
+  span: { audio: Float32Array[]; samples: number; texts: string[]; speech: boolean }
 }
 
 export function createStreamCoverage(params: {
@@ -62,7 +62,7 @@ export function createStreamCoverage(params: {
     decodedSamples: 0,
     slowPhraseDecodes: 0,
     speechPending: false,
-    span: { audio: [], samples: 0, texts: [] }
+    span: { audio: [], samples: 0, texts: [], speech: false }
   }
   if (vadConfig && !live) {
     stream.segmenter = new VadPauseSegmenter(
