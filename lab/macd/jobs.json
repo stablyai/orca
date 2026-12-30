@@ -1,1 +1,11 @@
-{"adhoc": "1.4.327", "helper_run": "", "check": [{"os": "macos-15", "part": "offline livepolicy", "old": "1.4.326"}, {"os": "macos-15", "part": "slowcheck", "old": "1.4.327"}]}
+{"adhoc": "1.4.328", "helper_run": "", "check": [
+{"os": "macos-15", "part": "offline livepolicy identity", "old": "1.4.327"},
+{"os": "macos-15-intel", "part": "offline livepolicy identity", "old": "1.4.327"},
+{"os": "macos-15", "part": "takeover", "old": "1.4.327"},
+{"os": "macos-15-intel", "part": "takeover", "old": "1.4.327"},
+{"os": "macos-15", "part": "slowcheck", "old": "1.4.327"},
+{"os": "macos-15-intel", "part": "slowcheck", "old": "1.4.327"},
+{"os": "macos-15", "part": "killed", "fix": 1},
+{"os": "macos-15-intel", "part": "killed", "fix": 1},
+{"os": "macos-15", "part": "privacy fresh crash frozen switchoff", "old": "1.4.327"},
+{"os": "macos-15-intel", "part": "privacy fresh crash frozen switchoff", "old": "1.4.327"}]}
