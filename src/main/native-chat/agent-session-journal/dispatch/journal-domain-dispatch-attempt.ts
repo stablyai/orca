@@ -78,13 +78,14 @@ export function journalDomainDispatchInput(
     return operation.input
   }
   const { input } = operation
-  // A message Claude drops from a running turn may already be in that turn.
-  const unread =
-    attempt?.submission.queuedMessageId !== undefined || attempt?.handover?.scope?.kind === 'thread'
+  const queued = attempt?.submission.queuedMessageId !== undefined
+  const noTurnRunning = attempt?.handover?.scope?.kind === 'thread'
   return {
     ...input,
     rejection:
-      input.unrun && unread ? { ...input.rejection, neverReachedAgent: true } : input.rejection
+      input.unrun && (queued || noTurnRunning)
+        ? { ...input.rejection, neverReachedAgent: true }
+        : input.rejection
   }
 }
 

@@ -148,27 +148,21 @@ describe('send-bound in-chat switching at handover', () => {
     const first = await current.workingSend()
     await appendAssistantReply(current, 'Claude inspected auth.ts.', 'turn-1')
     await current.settleAccepted(first, 'first')
-    current.dispatch.mockImplementationOnce(
-      ({ signal }) =>
-        new Promise((_resolve, reject) => {
-          signal?.addEventListener('abort', () => reject(signal.reason), { once: true })
-        })
-    )
-    const reached = current.dispatch.mock.calls.length + 1
+    const sent = current.dispatch.mock.calls.length
     const stopped = current.send('milk, eggs, bread')
     expect(await stopped.result).toMatchObject({ ok: true })
-    await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(reached))
     expect(await current.stop()).toMatchObject({ ok: true })
     await eventually(async () =>
       expect((await current.submission(stopped.id))?.dispatchState).toBe('rejected')
     )
+    expect(current.dispatch.mock.calls).toHaveLength(sent)
 
     const next = current.send('Continue on Codex', undefined, {
       targetSelection: { agent: 'codex', options: { model: 'gpt-6.2-sol' } }
     })
     expect(await next.result).toMatchObject({ ok: true })
-    await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(reached + 1))
-    const text = dispatchedText(current.dispatch.mock.calls[reached]!)
+    await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(sent + 1))
+    const text = dispatchedText(current.dispatch.mock.calls[sent]!)
     expect(text).toContain('Claude inspected auth.ts.')
     expect(text.split('milk, eggs, bread')).toHaveLength(2)
   })
