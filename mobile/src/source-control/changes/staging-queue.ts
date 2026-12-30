@@ -36,7 +36,7 @@ const IDLE: StagingState = { moves: [], failure: null }
 /**
  * Stages and unstages one workspace's files in the order they were tapped. The rows move at once,
  * Git's index takes one write at a time, and status is read once Git has them all. It outlives the
- * screen, so leaving never drops a tap.
+ * screen, so going back to another screen of the same page never drops a tap.
  */
 export class StagingQueue {
   private state = IDLE
@@ -68,7 +68,7 @@ export class StagingQueue {
 
   /** Resolves once Git has answered every tap; false when it refused one of them. */
   readonly settled = async (): Promise<boolean> => {
-    // Counted, because the person can close the error while others are still being sent.
+    // Counted, because the shown failure can be cleared while other files are still being sent.
     const { refusals } = this
     while (this.sending !== null) {
       await this.sending

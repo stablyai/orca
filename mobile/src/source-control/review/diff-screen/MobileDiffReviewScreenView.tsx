@@ -174,12 +174,23 @@ export function MobileDiffReviewScreenView({ controller, hostConnection, onBack 
               </View>
             ) : null}
             <Presence>
+              {controller.stagingError ? (
+                <View style={styles.actionError}>
+                  <SourceControlErrorText
+                    error={controller.stagingError}
+                    lead={controller.stagingErrorLead}
+                    onClose={controller.closeStagingError}
+                    style={styles.actionErrorText}
+                  />
+                </View>
+              ) : null}
+            </Presence>
+            <Presence>
               {controller.actionError ? (
                 <View style={styles.actionError}>
                   <SourceControlErrorText
                     error={controller.actionError}
-                    lead={controller.actionErrorLead}
-                    onClose={controller.dismissActionError}
+                    onClose={controller.closeActionError}
                     style={styles.actionErrorText}
                   />
                 </View>
