@@ -171,6 +171,8 @@ const refusalSchema = lazyZodSchema(() =>
   z.object({
     /** Which chat it was in, if that could be read. */
     chat: id().optional().catch(undefined),
+    /** The message called it a group. */
+    isGroup: z.literal(true).optional().catch(undefined),
     why: z.enum(['too-long', 'unreadable']).catch('unreadable'),
     detail: cut(OWNER_TEXT_MAX_LENGTH)
   })
@@ -190,8 +192,8 @@ export const readChatPress = (press: unknown): ChatPress => pressSchema.parse(pr
 export const chatPressedParamsSchema = lazyZodSchema(() =>
   z.object({ connection: connectionId(), press: pressSchema })
 )
-/** `note`: only for who pressed. `post`: the new look of the post; without a text it keeps its own. */
-export type ChatPressed = { note?: string; post?: Pick<ChatChange, 'buttons'> & { text?: string } }
+/** `note`: only for who pressed. `post`: the whole post from now on. */
+export type ChatPressed = { note?: string; post?: ChatChange }
 
 const chatChangedSchema = lazyZodSchema(() =>
   z.discriminatedUnion('what', [
@@ -200,10 +202,15 @@ const chatChangedSchema = lazyZodSchema(() =>
       chat: placeSchema.refine(({ kind }) => kind === 'group', 'only a group can move'),
       from: id()
     }),
+    z.object({
+      what: z.literal('grown'),
+      chat: placeSchema.refine(({ kind }) => kind === 'group', 'it is a group from now on')
+    }),
     z.object({ what: z.enum(['joined', 'left']), chat: placeSchema })
   ])
 )
-/** Of these Orca uses only `moved`: the group has a new id, and `from` is the old one. */
+/** `moved`: the group has a new id, and `from` is the old one. `grown`: somebody joined a chat of two.
+ *  Orca uses only these. */
 export type ChatPlaceChange = z.infer<typeof chatChangedSchema>
 export const readChatPlaceChange = (change: unknown): ChatPlaceChange =>
   chatChangedSchema.parse(change)
@@ -231,9 +238,11 @@ function parseChatIncoming(message: unknown): ChatIncoming | { refusal: ChatRefu
   }
   const [issue] = parsed.error.issues
   const place = z.object({ chat: z.object({ id: id() }) }).safeParse(message)
+  const known = z.object({ chat: placeSchema }).safeParse(message)
   return {
     refusal: {
       chat: place.data?.chat.id,
+      ...(known.data?.chat.kind === 'group' ? { isGroup: true as const } : {}),
       why: issue?.code === 'too_big' && issue.path.join('.') === 'text' ? 'too-long' : 'unreadable',
       detail: `${issue?.path.join('.') || 'message'}: ${issue?.message}`
     }

@@ -497,6 +497,7 @@ const PRODUCT_RATCHETS = new Set([
 ])
 const FILE_COUNT_RATCHETS = [
   'check-layout-writer-ratchets.mjs',
+  'check-recurring-timer-ratchet.mjs',
   'check-render-path-translate-ratchet.mjs'
 ]
 const CLONE_CACHED_RATCHETS = [
