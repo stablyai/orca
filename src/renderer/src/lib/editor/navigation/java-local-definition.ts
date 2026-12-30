@@ -25,7 +25,8 @@ export function findJavaLocalDeclaration(
     if (declared) {
       const isHidden = crossedClasses.some((body) => hasField(body, symbolName))
       // `case RED:` means the enum constant unless `RED` is a local constant.
-      const isEnumConstant = user.parent?.type === 'switch_label' && !isFinalVariable(declared)
+      const isEnumConstant =
+        user.parent?.type === 'switch_label' && !hasModifier(declared.parent?.parent, 'final')
       return isHidden || isEnumConstant ? null : declared
     }
     if (STATIC_TYPE.test(parent.type)) {
@@ -65,10 +66,10 @@ function isVariableName(user: Node): boolean {
   }
 }
 
-function isFinalVariable(name: Node): boolean {
-  const modifiers = name.parent?.parent?.firstNamedChild
+function hasModifier(declaration: Node | null | undefined, modifier: string): boolean {
+  const modifiers = declaration?.firstNamedChild
   return (
-    modifiers?.type === 'modifiers' && modifiers.children.some((word) => word?.type === 'final')
+    modifiers?.type === 'modifiers' && modifiers.children.some((word) => word?.type === modifier)
   )
 }
 
@@ -103,6 +104,10 @@ function findVisibleName(parent: Node, from: Node, name: string): Node | null {
         )
       )
     case 'for_statement': {
+      // `local_variable_declaration` has already looked in the part of `init` before the name.
+      if (isFrom('init')) {
+        return null
+      }
       const declared = findDeclaredName(parent.childForFieldName('init'), name)
       return declared || !isFrom('body', 'update') ? declared : findTestedName(parent, name, true)
     }
@@ -251,27 +256,31 @@ function findDeclaredName(node: Node | null, name: string): Node | null {
   }
 }
 
-/** A field of an anonymous or local class, or of its superclasses in this file, hides the variables around that class. */
+/** A field of an anonymous or local class, or of its supertypes in this file, hides the variables around that class. */
 function hasField(classBody: Node, name: string): boolean {
-  const classesInFile = classBody.tree.rootNode
-    .descendantsOfType('class_declaration')
-    .map((node) => ({ node, className: node?.childForFieldName('name')?.text }))
+  const typesInFile = classBody.tree.rootNode
+    .descendantsOfType(['class_declaration', 'interface_declaration'])
+    .map((node) => ({ node, typeName: node?.childForFieldName('name')?.text }))
   const owners = new Set([classBody.parent])
-  // The loop also visits the superclasses that it adds.
+  // The loop also visits the supertypes that it adds.
   for (const owner of owners) {
     // An anonymous class has no `body` field.
     const body = owner?.childForFieldName('body') ?? classBody
-    const isDeclaredHere = body.namedChildren.some(
+    const field = body.namedChildren.find(
       (member) =>
-        member?.type === 'field_declaration' &&
-        member.childrenForFieldName('declarator').some((field) => findDeclaredName(field, name))
+        /^(?:field|constant)_declaration$/.test(member?.type ?? '') &&
+        member?.childrenForFieldName('declarator').some((part) => findDeclaredName(part, name))
     )
-    if (isDeclaredHere) {
-      return true
+    if (field) {
+      if (body.id === classBody.id || !hasModifier(field, 'private')) {
+        return true
+      }
+      // Subclasses inherit neither a private field nor the fields it hides.
+      continue
     }
-    const superName = findSuperclassName(owner)
-    for (const { node, className } of classesInFile) {
-      if (superName && className === superName) {
+    const supertypes = findSupertypeNames(owner)
+    for (const { node, typeName } of typesInFile) {
+      if (typeName && supertypes.has(typeName)) {
         owners.add(node)
       }
     }
@@ -279,10 +288,31 @@ function hasField(classBody: Node, name: string): boolean {
   return false
 }
 
-function findSuperclassName(owner: Node | null): string | undefined {
-  const superclass =
-    owner?.childForFieldName('superclass')?.firstNamedChild ?? owner?.childForFieldName('type')
-  return /^[\w$.]*?([\w$]+)(?:<|$)/.exec(superclass?.text ?? '')?.[1]
+function findSupertypeNames(owner: Node | null): Set<string | undefined> {
+  const clauses = owner?.namedChildren.filter((child) =>
+    /^(?:superclass|super_interfaces|extends_interfaces)$/.test(child?.type ?? '')
+  )
+  const types = clauses
+    ?.flatMap((clause) => clause?.namedChildren ?? [])
+    .flatMap((type) => (type?.type === 'type_list' ? type.namedChildren : type))
+  // An anonymous class names its supertype in `type`.
+  return new Set([...(types ?? []), owner?.childForFieldName('type') ?? null].map(findTypeName))
+}
+
+/** `C` for `C`, `p.C`, `C<String>` and `@Ann C`. */
+function findTypeName(type: Node | null): string | undefined {
+  switch (type?.type) {
+    case 'type_identifier':
+      return type.text
+    case 'generic_type':
+      return findTypeName(type.firstNamedChild)
+    case 'scoped_type_identifier':
+    case 'annotated_type':
+      return findTypeName(type.lastNamedChild)
+    case undefined:
+    default:
+      return undefined
+  }
 }
 
 function listBefore(parent: Node, from: Node): (Node | null)[] {

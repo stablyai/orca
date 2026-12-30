@@ -21,6 +21,7 @@ it('opens the Java parameter or local variable a name means, not a same-named on
     'class A { void run() { int ^opts = 1, more = |opts; } }',
     'class A { void run() { { int opts = 1; } int ^opts = 2; use(|opts); } }',
     'class A { void run() { for (int ^opts = 0; |opts < 9; opts++) {} } }',
+    'class A { int ^opts; void run() { for (int x = |opts, opts = 0; x < 1; x++) {} } }',
     'class A { void run() { for (var ^opts : all) use(|opts); } }',
     'class A { void run() { all.map(^opts -> |opts + 1); } }',
     'class A { void run() { all.map((a, ^opts) -> |opts + a); } }',
@@ -41,6 +42,9 @@ it('opens the Java parameter or local variable a name means, not a same-named on
     'class A { void run(int opts) { new B() { int ^opts; void go() { use(|opts); } }; } }',
     'class A { void run(int opts) { new B() { void go() { use(|opts); } }; } class B { int ^opts; } }',
     'class A { void run(int opts) { new B() { void go() { use(|opts); } }; } class B extends C {} class C { int ^opts; } }',
+    'class A { void run(int opts) { class B implements I { void go() { use(|opts); } } } } interface I extends J {} interface J { int ^opts = 1; }',
+    'class A { void run(int opts) { new B <String>() { void go() { use(|opts); } }; } class B<T> { int ^opts; } }',
+    'class A { void run(int ^opts) { new B() { void go() { use(|opts); } }; } class B extends C { private int opts; } class C { int opts; } }',
     'record A(int ^opts) { A { check(|opts); } }'
   ]
   const positionOf = (text: string, mark: string) => {
