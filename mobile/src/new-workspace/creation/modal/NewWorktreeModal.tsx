@@ -330,55 +330,59 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
       </LauncherDictationScope>
       <LauncherMenus model={box} anchors={menuAnchors} />
 
-      <LauncherSheets
-        visible={visible}
-        navigation={navigation}
-        views={views}
-        composer={composer}
-        note={note}
-        setNote={setNote}
-        setupScript={setupScript}
-        repoSelection={selection}
-        sshBlocked={executionTarget.sshGate.requiresConnection}
-        openExternalUrl={openExternalUrl}
-        submit={submit}
-        startsNew={startsNew}
-        projectPickerItems={projectPickerItems}
-        selectedProject={selectedProject}
-        selectedRepoIsGit={selectedRepoIsGit}
-        addProject={addProject}
-        onPickRepo={(repo) => selectRepo(repo, true)}
-        launcher={launcher}
-        agentSelection={agentSelection}
-        agentNotice={agentNotice}
-        lockWith={lockWith}
-      />
+      {navigation.mountPickers && (
+        <LauncherSheets
+          visible={visible}
+          navigation={navigation}
+          views={views}
+          composer={composer}
+          note={note}
+          setNote={setNote}
+          setupScript={setupScript}
+          repoSelection={selection}
+          sshBlocked={executionTarget.sshGate.requiresConnection}
+          openExternalUrl={openExternalUrl}
+          submit={submit}
+          startsNew={startsNew}
+          projectPickerItems={projectPickerItems}
+          selectedProject={selectedProject}
+          selectedRepoIsGit={selectedRepoIsGit}
+          addProject={addProject}
+          onPickRepo={(repo) => selectRepo(repo, true)}
+          launcher={launcher}
+          agentSelection={agentSelection}
+          agentNotice={agentNotice}
+          lockWith={lockWith}
+        />
+      )}
 
-      <NewWorktreeModalDrawers
-        visible={visible}
-        drawerView={navigation.drawerView}
-        client={client}
-        composer={composer}
-        sourceAvailability={sourceAvailability}
-        sourcePage={navigation.sourcePage}
-        selectedRepo={selectedRepo}
-        repos={hostRepos}
-        pasteRepos={pasteRepos}
-        jiraSiteId={runtime.jiraConnection.selection}
-        jiraSites={runtime.jiraConnection.sites}
-        sshReady={!executionTarget.sshGate.requiresConnection}
-        runTargetPickerItems={runTargetPickerItems}
-        setupTrustPrompt={createSubmit.setupTrustPrompt}
-        creating={createSubmit.creating}
-        onSourceRepoChange={(repo) => selectRepo(repo, false)}
-        onRepoChange={(repo) => selectRepo(repo, true)}
-        onRunTargetChange={pickRunTarget}
-        onTransitionToForm={() => navigation.transitionDrawer('form')}
-        onCloseSource={views.closeSource}
-        onApproveSetupTrust={(alwaysTrust) => void createSubmit.approveSetupTrust(alwaysTrust)}
-        onSkipSetupTrust={createSubmit.skipSetupTrust}
-        onCloseSetupTrust={createSubmit.closeSetupTrust}
-      />
+      {navigation.mountDrawers && (
+        <NewWorktreeModalDrawers
+          visible={visible}
+          drawerView={navigation.drawerView}
+          client={client}
+          composer={composer}
+          sourceAvailability={sourceAvailability}
+          sourcePage={navigation.sourcePage}
+          selectedRepo={selectedRepo}
+          repos={hostRepos}
+          pasteRepos={pasteRepos}
+          jiraSiteId={runtime.jiraConnection.selection}
+          jiraSites={runtime.jiraConnection.sites}
+          sshReady={!executionTarget.sshGate.requiresConnection}
+          runTargetPickerItems={runTargetPickerItems}
+          setupTrustPrompt={createSubmit.setupTrustPrompt}
+          creating={createSubmit.creating}
+          onSourceRepoChange={(repo) => selectRepo(repo, false)}
+          onRepoChange={(repo) => selectRepo(repo, true)}
+          onRunTargetChange={pickRunTarget}
+          onTransitionToForm={() => navigation.transitionDrawer('form')}
+          onCloseSource={views.closeSource}
+          onApproveSetupTrust={(alwaysTrust) => void createSubmit.approveSetupTrust(alwaysTrust)}
+          onSkipSetupTrust={createSubmit.skipSetupTrust}
+          onCloseSetupTrust={createSubmit.closeSetupTrust}
+        />
+      )}
     </BottomDrawerModalHost>
   )
 }
