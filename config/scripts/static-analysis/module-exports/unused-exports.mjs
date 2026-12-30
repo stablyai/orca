@@ -179,7 +179,7 @@ export async function readModuleGraph(root) {
   const modules = await readFacts(root, files, sources)
   const variants = platformVariants(modules)
   markReadExports(modules, resolve, variants)
-  return { sources, modules, variants }
+  return { sources, modules, variants, resolve }
 }
 
 function platformVariants(modules) {
@@ -275,8 +275,11 @@ function isReadInOwnFile(text, { name, local }) {
   return false
 }
 
-/** Exports in src/ and mobile/ that no file reads, their own included: [{ file, name }]. */
-export function findUnusedExports({ sources, modules }) {
+/**
+ * Exports in src/ and mobile/ that no other file reads, as [{ file, name }]: `unused` ones that their own file
+ * does not read either, and `ownFile` ones that it does.
+ */
+export function findUnreadExports({ sources, modules }) {
   const tooling = wordsInTooling(sources, [...modules.keys()])
   const pending = new Map()
   for (const [file, { exports, locals, comments, reads }] of modules) {
@@ -299,14 +302,14 @@ export function findUnusedExports({ sources, modules }) {
     }
   }
   const unused = []
+  const ownFile = []
   for (const [file, source] of sources.entries(pending.keys())) {
     const { candidates, comments } = pending.get(file)
     const text = cutSpans(source, commentSpans(comments))
-    unused.push(
-      ...candidates
-        .filter((entry) => !isReadInOwnFile(text, entry))
-        .map(({ name }) => ({ file, name }))
-    )
+    for (const entry of candidates) {
+      const list = isReadInOwnFile(text, entry) ? ownFile : unused
+      list.push({ file, name: entry.name })
+    }
   }
-  return unused
+  return { unused, ownFile }
 }

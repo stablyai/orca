@@ -1,7 +1,11 @@
 import path from 'node:path'
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
-import { findUnusedExports, readModuleGraph } from '../../module-exports/unused-exports.mjs'
+import { resolveComparisonBase } from '../../../git/pr-diff-base/changed-sources.mjs'
+import { dropReverts } from '../../../git/pr-diff-base/revert-history.mjs'
+import { isGrowthEnforced } from '../../../preflight/changed-checks/growth-rule-scope.mjs'
+import { findNewOwnFileExports } from '../../module-exports/new-own-file-exports.mjs'
+import { findUnreadExports, readModuleGraph } from '../../module-exports/unused-exports.mjs'
 import { findUnusedFiles } from '../../module-exports/unused-files.mjs'
 import { runCountRatchet, runEntryRatchet } from '../../ratchet-baseline/ratchet-baseline.mjs'
 
@@ -43,6 +47,49 @@ const FILE_RATCHET = {
   ]
 }
 
+/** Pull requests opened from here on fail; older ones and local runs only get the warning. */
+const OWN_FILE_RULE_FROM = '2026-12-31T00:00:00Z'
+
+/** The base to compare with; null in a local clone that has none. */
+function comparisonBaseOrNull(root) {
+  try {
+    return resolveComparisonBase(root)
+  } catch (error) {
+    if (process.env.CI) {
+      throw error
+    }
+    return null
+  }
+}
+
+/** Compares with the base, so exports that were already there need no list. Returns 1 when it fails. */
+function checkNewOwnFileExports(root, ownFile, graph) {
+  const base = comparisonBaseOrNull(root)
+  if (!base) {
+    return 0
+  }
+  const enforced = isGrowthEnforced(OWN_FILE_RULE_FROM)
+  const found = findNewOwnFileExports(root, base, ownFile, graph)
+  const [added, lostReader] = [true, false].map((isAdded) =>
+    found.filter(({ restores }) => Boolean(restores) === isAdded)
+  )
+  const findings = [
+    ...dropReverts(root, base, added, { mayFetch: enforced }),
+    ...lostReader.map((finding) => ({ ...finding, isRevert: false }))
+  ]
+  let failures = 0
+  for (const { file, name, line, isRevert } of findings) {
+    const fails = enforced && isRevert === false
+    const message = `${file}:${line} ${name} is only used here: drop \`export\`, or say above it why it is exported ("Exported for …").`
+    console.error(`::${fails ? 'error' : 'warning'} file=${file},line=${line}::${message}`)
+    if (!fails) {
+      console.error(`warning: ${message}`)
+    }
+    failures += Number(fails)
+  }
+  return failures > 0 ? 1 : 0
+}
+
 function importedBy(importers) {
   if (importers.length === 0) {
     return 'Nothing imports it.'
@@ -53,9 +100,8 @@ function importedBy(importers) {
 
 export async function main(root = process.cwd(), arg = undefined) {
   const graph = await readModuleGraph(root)
-  const entries = findUnusedExports(graph).map(
-    ({ file, name }) => `${path.posix.basename(file)} ${name}`
-  )
+  const { unused, ownFile } = findUnreadExports(graph)
+  const entries = unused.map(({ file, name }) => `${path.posix.basename(file)} ${name}`)
   const collect = () => [...new Set(entries)].sort()
   const exportsResult = runEntryRatchet({ ...RATCHET, collect }, root, arg)
   const files = findUnusedFiles(graph)
@@ -68,7 +114,8 @@ export async function main(root = process.cwd(), arg = undefined) {
     root,
     arg
   )
-  return exportsResult || filesResult
+  const ownFileResult = checkNewOwnFileExports(root, ownFile, graph)
+  return exportsResult || filesResult || ownFileResult
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
