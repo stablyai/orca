@@ -14,12 +14,13 @@ export function liftMobileNativeChatSentRow(
   clearance: number
 ): MobileNativeChatSentRowLift | null {
   const root = row.closest<HTMLElement>('[data-testid="native-chat-view"]')
-  if (!root) {
+  const copy = row.cloneNode(true)
+  if (!root || !(copy instanceof HTMLElement)) {
     return null
   }
   const { width, height } = row.getBoundingClientRect()
   const drawn = Math.min(height, MAX_HEIGHT)
-  const copy = root.appendChild(row.cloneNode(true) as HTMLElement)
+  root.appendChild(copy)
   copy.removeAttribute('data-testid')
   copy.setAttribute('aria-hidden', 'true')
   Object.assign(copy.style, {
