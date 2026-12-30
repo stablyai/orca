@@ -15,6 +15,7 @@ import {
 import { createTerminalOutputCredit } from './terminal-output-credit'
 import { buildResumeGapChunk } from './terminal-stream-replay'
 import { TerminalStreamResumeLedger } from './terminal-stream-resume-ledger'
+import { PtyUnreadOutput } from '../../../terminal/output/pty-unread-output'
 import { TerminalPublishedOutputRing } from '../../../terminal/output/terminal-published-output-ring'
 import { sendTerminalCreditRecoverySnapshot } from './terminal-subscribe-recovery-snapshot'
 import {
@@ -90,6 +91,19 @@ async function publishToPhone({
   )
   const snapshotChunks: string[] = []
   const live: string[] = []
+  const everything = beforeCut + afterCut
+  let received = 0
+  const reader = { settledSeq: 0 }
+  const unreadOutput = new PtyUnreadOutput('', () => 0)
+  unreadOutput.readers.add(reader)
+  const receive = (end: number): void => {
+    if (end > received) {
+      const data = everything.slice(received, end)
+      unreadOutput.append(data, { seq: end, rawLength: data.length })
+      received = end
+    }
+  }
+  receive(lateFrom ?? beforeCut.length)
   const state: TerminalSubscribeBinaryState = {
     streamId: 1,
     remoteDesktopSubscriptionKey: 'remote-desktop-1',
@@ -101,6 +115,8 @@ async function publishToPhone({
     pendingOutput,
     pendingOutputBytes: pendingOutput.reduce((total, chunk) => total + chunk.bytes, 0),
     pendingOutputOverflowed: false,
+    unreadOutput: { reader, output: unreadOutput, release: () => {} },
+    receivedSeq: () => received,
     pendingQuerySequences: pendingQuery && lateFrom === undefined ? [pendingQuery] : [],
     // Too many queries while the snapshot was taken must not silence the late ones.
     pendingQueryOverflowed: lateFrom !== undefined,
@@ -179,8 +195,8 @@ async function publishToPhone({
     if (lateFrom === undefined) {
       live.push(afterCut)
     } else {
-      const data = (beforeCut + afterCut).slice(lateFrom)
-      const seq = beforeCut.length + afterCut.length
+      const data = everything.slice(lateFrom)
+      const seq = everything.length
       state.pendingQuerySequences.push(...(pendingQuery ? [pendingQuery] : []))
       state.pendingQueryOverflowed = lateQueriesOverflow
       const numbering = runtime.parts.output.outputSequences.numberingOf(args.ptyId)
@@ -188,6 +204,7 @@ async function publishToPhone({
         const meta = { seq: lateFrom, rawLength: lateFirst.rawLength, transformed: true }
         pushLiveOutput(state, numbering, { data: lateFirst.data, bytes: 0, meta })
       }
+      receive(seq)
       pushLiveOutput(state, numbering, { data, bytes: 0, meta: { seq, rawLength: data.length } })
     }
   }

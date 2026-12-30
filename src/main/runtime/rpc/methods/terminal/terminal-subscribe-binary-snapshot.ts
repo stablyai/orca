@@ -6,10 +6,8 @@ import {
   serializeStableMobileRendererSnapshot
 } from './terminal-snapshot-publication'
 import {
-  bufferedOutputAfterSnapshot,
   getOutputAfterSnapshotSeq,
   isTerminalReadPayloadIncomplete,
-  snapshotCoveredQueryReplay,
   trimPendingOutputCoveredBySnapshot
 } from './terminal-stream-replay'
 import type {
@@ -21,33 +19,35 @@ import { sendTerminalSubscribeRecoverySnapshot } from './terminal-subscribe-reco
 import type { TerminalStreamToken } from './terminal-stream-tokens'
 import type { TerminalOutputChunk } from './terminal-stream-types'
 import type { TerminalOutputMeta } from '../../terminal/terminal-output-frame-chunks'
-import { CoveredOutputSignals } from '#shared/terminal/output/terminal-covered-output-signals'
 import { tryPublishResumedOutput } from './terminal-subscribe-binary-resume'
 import { startRendererMountWait } from './terminal-subscribe-binary-live'
 
 const MOBILE_RENDERER_MOUNT_READY_TIMEOUT_MS = 3_000
 const CANCEL = '\x18'
 
-/** Takes the queries that an image covered; `rest` is the output past it. */
-function takeQueriesBehindImage(
+/** Sends what output that an image replaced still says: its signals, and its queries. */
+function pushReplacedOutput(
   state: TerminalSubscribeBinaryState,
-  chunks: readonly TerminalOutputChunk[],
-  imageSeq: number | undefined,
-  escapeTail: string,
-  queriesThroughSeq = imageSeq
-): { replay: string; rest: { data: string; meta?: TerminalOutputMeta }[] } {
-  const queries = state.pendingQuerySequences.splice(0)
-  // Snapshots omit queries but trim their live chunks by seq; replay the post-snapshot query for one mobile response.
-  const replay = state.pendingQueryOverflowed
-    ? ''
-    : snapshotCoveredQueryReplay(queries, queriesThroughSeq, escapeTail)
-  // The limit is for one batch: too many queries behind this image must not silence later ones.
-  state.pendingQueryOverflowed = false
-  return {
-    replay,
-    rest: chunks.flatMap(
-      (chunk) => bufferedOutputAfterSnapshot(chunk, imageSeq, queries, escapeTail) ?? []
-    )
+  imageSeq: number,
+  meta?: TerminalOutputMeta
+): void {
+  const { reader, output } = state.unreadOutput
+  const scan = output.readFor(reader)
+  let replaced = ''
+  for (const query of state.pendingQuerySequences.splice(0)) {
+    if (query.endSeq <= imageSeq) {
+      replaced += scan.readTo(query.endSeq) + query.data
+    }
+  }
+  replaced += scan.readTo(imageSeq)
+  // Of an image ahead of the output, the rest has yet to arrive.
+  output.settle(reader, Math.min(imageSeq, state.receivedSeq()))
+  if (replaced) {
+    // CAN keeps the escape that the phone is in from swallowing them.
+    state.outputBatcher.push(state.firstImage?.openEscape ? CANCEL + replaced : replaced, meta)
+    if (state.firstImage) {
+      state.firstImage.openEscape = ''
+    }
   }
 }
 
@@ -58,64 +58,41 @@ export function pushLiveOutput(
   chunk: TerminalOutputChunk
 ): void {
   const image = state.firstImage
+  if (!image) {
+    state.outputBatcher.push(chunk.data, chunk.meta)
+    return
+  }
   const { seq, rawLength, transformed, cwd } = chunk.meta ?? {}
-  if (image && rawLength === 0 && chunk.data) {
+  if (rawLength === 0 && chunk.data) {
     // The daemon's copy of a query that it had to drop is not in the image.
     state.outputBatcher.push(chunk.data, chunk.meta)
     return
   }
   const startSeq = (seq ?? 0) - (rawLength ?? chunk.data.length)
+  const { reader, output } = state.unreadOutput
   if (
-    !image ||
-    image.numbering !== numbering ||
-    typeof seq !== 'number' ||
-    startSeq > image.seq ||
+    image.numbering === numbering &&
+    typeof seq === 'number' &&
+    startSeq <= image.seq &&
     // Rewritten output has no positions to cut at.
-    (transformed && startSeq < image.seq && seq > image.seq)
+    !(transformed && startSeq < image.seq && seq > image.seq)
   ) {
-    state.firstImage = null
-    state.outputBatcher.push(chunk.data, chunk.meta)
-    return
-  }
-  const covered = seq <= image.seq ? chunk.data : chunk.data.slice(0, image.seq - startSeq)
-  // Rewritten output can be empty and still have a position.
-  if (covered || startSeq < image.seq) {
-    let output = ''
-    let readTo = 0
-    let queries = ''
-    for (const query of state.pendingQuerySequences) {
-      if (query.endSeq <= image.seq) {
-        const end = Math.max(readTo, query.endSeq - startSeq)
-        output += image.signals.read(covered.slice(readTo, end)) + query.data
-        queries += query.data
-        readTo = end
-      }
+    if (startSeq < image.seq) {
+      pushReplacedOutput(state, image.seq, cwd === undefined ? undefined : { cwd })
     }
-    output += image.signals.read(covered.slice(readTo))
-    const escapeTail = image.signals.openSequence || image.escapeTail
-    const { replay, rest } = takeQueriesBehindImage(state, [chunk], image.seq, escapeTail)
-    output += replay.slice(queries.length)
-    if (output) {
-      state.outputBatcher.push(
-        `${image.escapeTail ? CANCEL : ''}${output}`,
-        cwd === undefined ? undefined : { cwd }
-      )
-    }
-    image.hasLateOutput = true
-    if (rest.length === 0) {
+    const rest = getOutputAfterSnapshotSeq(chunk, image.seq)
+    if (!rest) {
       return
     }
-    ;[chunk] = rest.map((output) => ({ ...output, bytes: 0 }))
+    const scan = output.readFor(reader)
+    scan.readTo(image.seq)
+    if (scan.openEscape !== image.openEscape) {
+      state.outputBatcher.push(CANCEL + scan.openEscape)
+    }
+    chunk = rest
   }
   state.firstImage = null
-  const escapeTail = image.signals.openSequence || image.escapeTail
-  if (image.hasLateOutput) {
-    if (escapeTail) {
-      state.outputBatcher.push(`${CANCEL}${escapeTail}`)
-    }
-  } else if (image.escapeTail && !image.isEscapeTailSent) {
-    state.outputBatcher.push(image.escapeTail)
-  }
+  state.unreadOutput.release()
   state.outputBatcher.push(chunk.data, chunk.meta)
 }
 
@@ -158,6 +135,7 @@ async function publishSnapshot(
   }
   // After presence: fitting the PTY to this phone first is what lets a quick tab flip land on an unchanged grid.
   if (params.resume && tryPublishResumedOutput(args, state, streamToken, params.resume)) {
+    state.unreadOutput.release()
     return
   }
 
@@ -298,8 +276,8 @@ async function publishSnapshot(
   let snapshotOutputSeq = serialized?.seq
   // Phones have no escape-tail field: end the image in it so the next live chunk finishes the escape.
   // An overflowed replay drops the live bytes that would complete it.
-  let imageEscapeTail = serialized?.pendingEscapeTailAnsi ?? ''
-  let escapeTail = isMobile && !initialOutputOverflowed ? imageEscapeTail : ''
+  let escapeTail =
+    isMobile && !initialOutputOverflowed ? (serialized?.pendingEscapeTailAnsi ?? '') : ''
   emit({
     type: 'subscribed',
     streamId: state.streamId,
@@ -364,35 +342,24 @@ async function publishSnapshot(
     state.pendingOutputBytes = trimmed.bytes
     snapshotOutputSeq = recovery.seq
     escapeTail = '' // The recovery image replaced the screen that ended in this tail.
-    imageEscapeTail = recovery.escapeTail ?? ''
   }
   streamToken?.ledger?.anchor(initialOutputOverflowed ? undefined : snapshotOutputSeq, escapeTail)
   state.buffering = false
   const bufferedOutput = state.pendingOutput.splice(0)
-  const { replay, rest } = takeQueriesBehindImage(
-    state,
-    initialOutputOverflowed ? [] : bufferedOutput,
-    snapshotOutputSeq,
-    escapeTail,
-    initialOutputOverflowed ? Infinity : snapshotOutputSeq
-  )
-  if (replay) {
-    // CAN keeps the image's partial escape from swallowing them; the tail then re-arms it for the live suffix.
-    state.outputBatcher.push(escapeTail ? `${CANCEL}${replay}${escapeTail}` : replay)
+  if (snapshotOutputSeq === undefined || state.pendingQueryOverflowed) {
+    // The limit is for one batch: too many queries behind this image must not silence later ones.
+    state.pendingQuerySequences.splice(0)
   }
-  for (const output of rest) {
-    state.outputBatcher.push(output.data, output.meta)
+  if (snapshotOutputSeq === undefined) {
+    state.unreadOutput.release()
+  } else {
+    state.firstImage = { seq: snapshotOutputSeq, openEscape: escapeTail, numbering }
+    // What was dropped behind the image goes with it.
+    pushReplacedOutput(state, initialOutputOverflowed ? Infinity : snapshotOutputSeq)
   }
-  state.firstImage =
-    typeof snapshotOutputSeq === 'number'
-      ? {
-          seq: snapshotOutputSeq,
-          escapeTail: escapeTail || imageEscapeTail,
-          isEscapeTailSent: escapeTail !== '',
-          numbering,
-          signals: new CoveredOutputSignals(runtime.parts.output.escapeTails.tailOf(ptyId))
-        }
-      : null
+  for (const output of initialOutputOverflowed ? [] : bufferedOutput) {
+    pushLiveOutput(state, numbering, output)
+  }
   state.pendingOutputBytes = 0
   state.outputBatcher.flush()
 }

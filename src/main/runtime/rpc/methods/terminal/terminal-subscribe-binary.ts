@@ -85,6 +85,9 @@ export async function runTerminalBinarySubscription(args: TerminalSubscriptionAr
       sendOutputFrames(data, meta)
     }
   })
+  const { output } = runtime.parts
+  const receivedSeq = (): number => output.outputSequences.of(ptyId)
+  const reader = { settledSeq: receivedSeq() }
   const state: TerminalSubscribeBinaryState = {
     streamId,
     remoteDesktopSubscriptionKey,
@@ -96,6 +99,8 @@ export async function runTerminalBinarySubscription(args: TerminalSubscriptionAr
     pendingOutput: [],
     pendingOutputBytes: 0,
     pendingOutputOverflowed: false,
+    unreadOutput: { reader, ...output.retainUnreadOutput(ptyId, reader) },
+    receivedSeq,
     pendingQuerySequences: [],
     pendingQueryOverflowed: false,
     lateRendererReadyPromise: null,
@@ -115,6 +120,7 @@ export async function runTerminalBinarySubscription(args: TerminalSubscriptionAr
     state.outputBatcher.dispose()
     streamToken?.release()
     state.closed = true
+    state.unreadOutput.release()
     unsubscribeData()
     state.unsubscribeResize()
     state.unsubscribeFit()
@@ -157,7 +163,6 @@ export async function runTerminalBinarySubscription(args: TerminalSubscriptionAr
       sendFrame
     }
   )
-  const { output } = runtime.parts
   const unsubscribeStreamData = output.subscribeToTerminalData(ptyId, (data, meta) => {
     if (state.closed) {
       return
