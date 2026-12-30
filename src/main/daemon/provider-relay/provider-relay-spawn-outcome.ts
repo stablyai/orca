@@ -28,7 +28,7 @@ export function observeProviderRelaySpawn(
     const started = await (ready && fenced ? withTimeout(ready, 15_000, false) : ready)
     child.off('error', onError)
     // Read before the cleanup below: a close asked for meanwhile ended this start on purpose.
-    const scopeFailed = child.scopeFailed === true && !relay.closeRequested
+    const scopeFailed = child.scopeFailure !== undefined && !relay.closeRequested
     if (!acceptsWork() || (fenced && (started === false || child.pid === undefined))) {
       if (fenced && !(await closeRelayForRemoval(relay, undefined, false)).closed) {
         throw new ProviderRelayError('relay_spawn_unproven')

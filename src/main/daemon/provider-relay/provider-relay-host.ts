@@ -53,6 +53,7 @@ export class ProviderRelayHost {
   /** Windows relays only where a kill-on-close job can tie each agent's tree to this daemon. */
   readonly supported: boolean
   private ready: Promise<directory.ProviderRelayDirectory> | null = null
+  private scopeTimedOut = false
   private disposed = false
   private disposing: Promise<void> | null = null
   /** The loopback address this start holds for the agents it keeps; null where none relays. */
@@ -141,7 +142,7 @@ export class ProviderRelayHost {
         platform: this.platform,
         inheritedEnv: {},
         ownerExecutable: spec.ownerExecutable,
-        useOwnerScope,
+        useOwnerScope: useOwnerScope && !this.scopeTimedOut,
         ...providerRelayProcessOptions(this.platform),
         ...(job ? { spawnImpl: job.spawn } : {})
       }
@@ -190,6 +191,7 @@ export class ProviderRelayHost {
     }
     let retryUnscoped = false
     const spawned = await finishSpawn(relay, !!spec.spawnFence, acceptsWork, (result, failed) => {
+      this.scopeTimedOut ||= managed.child.scopeFailure === 'timeout'
       if ('relayId' in result) {
         this.options.log('relay-spawned', { relayId, pid: result.pid })
         if (!spec.spawnFence) {

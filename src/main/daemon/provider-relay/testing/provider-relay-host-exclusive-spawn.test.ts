@@ -183,7 +183,7 @@ describe('ProviderRelayHost.spawn for a chat that runs one agent at a time', () 
         const close = agent.close.bind(agent)
         const ready = Promise.reject(new Error('scope ended'))
         ready.catch(() => {})
-        Object.assign(agent.child, { ready, scopeFailed: true })
+        Object.assign(agent.child, { ready, scopeFailure: 'ended' })
         agent.close = async (grace) => {
           cleaning.resolve()
           await cleaned.promise
@@ -246,6 +246,13 @@ describe.skipIf(process.platform === 'win32')('ProviderRelayHost.spawn in a syst
 
     expect(result).toHaveProperty('relayId')
     await expect.poll(ran).toBe('scope\nowner\nagent\n')
+  })
+
+  it('keeps the late owner gated after starting the agent without a stalled scope', async () => {
+    const { result, ran } = await startThrough('sleep 2; "$@"; echo retired >> ran', '/bin/sh')
+
+    expect(result).toHaveProperty('relayId')
+    await expect.poll(ran, { timeout: 3000 }).toBe('scope\nowner\nagent\nowner\nretired\n')
   })
 
   it('never tries again once the scope reached the agent', async () => {
