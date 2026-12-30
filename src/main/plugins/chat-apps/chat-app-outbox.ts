@@ -88,7 +88,7 @@ export class ChatAppOutbox {
   private readonly fileReplies = new Map<string, Promise<OutboundFileSendResult>>()
   private readonly pauses = new Map<string, ReturnType<typeof setTimeout>>()
   /** Chats that are closed, and the owner has not heard it yet. */
-  private readonly untold = new Set<string>()
+  private readonly untold = new Map<string, string>()
   private journal: DiscardableReplyJournal | null = null
   private readonly bindings = createLocalReplyBinding('plugin', () => () => this.journal)
   private readonly sending: ChatAppSending
@@ -105,6 +105,12 @@ export class ChatAppOutbox {
     this.open.set(account.id, { account, connection: out })
     this.bindings.bind(account.id, account.binding)
     this.drain(account.id)
+    // What closed before the account was connected.
+    for (const [about, id] of this.untold) {
+      if (about.startsWith(`chatClosed:${account.id}:`)) {
+        this.closes(account.id, { id, kind: 'group' }).catch(() => undefined)
+      }
+    }
   }
 
   connectionOf(account: string): PluginChatConnection | undefined {
@@ -125,7 +131,7 @@ export class ChatAppOutbox {
     const about = `chatClosed:${account}:${id}`
     const isNew = hasGrown || (kind === 'group' && state.isDirect(account, id))
     if (isNew && state.closeChat(account, id)) {
-      this.untold.add(about)
+      this.untold.set(about, id)
     }
     if (!state.isClosed(account, id)) {
       return false
@@ -165,9 +171,9 @@ export class ChatAppOutbox {
     account: string,
     externalId: string,
     text: string,
-    { asksIn, buttons, ...options }: ChatAppSayOptions = {}
+    { asksIn, buttons, again, ...options }: ChatAppSayOptions = {}
   ): Promise<ChatAppSaid> {
-    const open = this.open.get(account)
+    let open = this.open.get(account)
     let result: ChatAppSaid = { kind: 'later' }
     let thread: string | undefined
     const limits = open?.connection.limits.text
@@ -175,7 +181,13 @@ export class ChatAppOutbox {
     for (const [index, post] of posts.entries()) {
       const isLast = index === posts.length - 1
       const next = { ...newPost(post), ...(buttons && isLast ? { buttons } : {}) }
-      const sent = await sendInChat(this.sending, open!, externalId, next, { ...options, thread })
+      const send = () => sendInChat(this.sending, open!, externalId, next, { ...options, thread })
+      let sent = await send()
+      while (sent?.kind === 'later' && (await again?.(sent.afterMs))) {
+        // Orca may have connected again meanwhile.
+        open = this.open.get(account)
+        sent = open ? await send() : null
+      }
       // Null when it may not go any more, also as the connection is over: the rest is still missing.
       result = { ...(sent ? { ...sent, post } : { kind: 'later' as const }), before: index }
       if (result.kind === 'unknown' && asksIn) {
@@ -471,8 +483,9 @@ export class ChatAppOutbox {
 
   /** Counts as sent: it could appear twice, and the rest must not wait for it. */
   private async unsure(open: ChatAppOpen, row: Row, plan: ChatAppPlan): Promise<void> {
-    // First, as a save that fails must not swallow it.
-    this.tell(open, row, 'answerUnsure', takeTags(plan.posts[0]!.text).text)
+    const { id, text } = plan.posts[0]!
+    // First, as a save that fails must not swallow it. By post, as of the same answer only one is shown.
+    this.notify(open, 'answerUnsure', id, row.sessionId, takeTags(text).text)
     plan.posts.shift()
     const key = answerKey(row.conversation.externalId, row.fill.answerDeliveryId)
     keep(this.ends, key, { kind: 'unknown' }, MOST_REMEMBERED)

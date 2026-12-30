@@ -8,9 +8,9 @@ const PI_STATE_MARKER_STATUS = {
   '>': 'idle'
 } as const satisfies Record<string, AgentStatus>
 
-export type PiStateMarker = keyof typeof PI_STATE_MARKER_STATUS
+type PiStateMarker = keyof typeof PI_STATE_MARKER_STATUS
 
-export const PI_STATE_MARKERS = Object.keys(PI_STATE_MARKER_STATUS) as PiStateMarker[]
+const PI_STATE_MARKERS = Object.keys(PI_STATE_MARKER_STATUS) as PiStateMarker[]
 
 /** Marker a stale working title is rewritten to; see {@link clearPiStateWorkingMarker}. */
 const PI_IDLE_MARKER = '>' satisfies PiStateMarker

@@ -19648,6 +19648,7 @@
           "stagedDiff": "{{name}}（已暂存的差异）",
           "branchDiff": "{{name}}（分支差异）",
           "commitDiff": "{{name}}（提交差异）",
+          "pullRequestDiff": "{{name}}（PR #{{number}}）",
           "diff": "{{name}}（差异）",
           "preview": "{{name}}（预览）",
           "allChanges": "所有更改",
@@ -27155,6 +27156,7 @@
         "needJson": "导入 {{browser}} 的 Cookie 需要 JSON 文件。",
         "another": "选择其他文件",
         "add": "添加已导出的文件",
+        "cookiesExpired": "这些 Cookie 已过期。请重新导出文件后再试。",
         "expired": "请重新选择导出的文件以继续。"
       },
       "historyShared": "所有 Orca 浏览器配置文件共享此记录",
@@ -27448,7 +27450,9 @@
         "setAsideContainer": "Orca 无法检查 {{distro}}：Orca 也在其中的容器里运行。未做任何更改。请在容器中将其关闭，然后重试。",
         "setAsideUnanswered": "Orca 无法检查 {{distro}}：之前的服务器没有给出明确的响应。未做任何更改。请在其他所有连接到 {{distro}} 的位置关闭 Orca，然后重试。如果问题仍然存在，请在 Windows 中运行 `wsl --shutdown`，然后重新连接。这也会停止所有其他发行版和 Docker Desktop。",
         "setAsideMoveFailed": "Orca 无法检查 {{distro}}：无法移动旧文件。未做任何更改。请确认其磁盘未满且不是只读，然后重试。",
-        "setAsideUnfinished": "Orca 无法检查 {{distro}}：检查期间发生了变化。未做任何更改。请重试。"
+        "setAsideUnfinished": "Orca 无法检查 {{distro}}：检查期间发生了变化。未做任何更改。请重试。",
+        "unrecordedServer": "{{distro}} 中正在运行另一个 Orca 服务器，Orca 无法确认使用它是否安全。如果 Orca 在其他位置连接到了 {{distro}}，请在那里关闭 Orca，然后重试。如果问题仍然存在，请保存你在 {{distro}} 中的工作，在 PowerShell 中运行 `{{command}}`，然后重试。这会结束 {{distro}} 中正在运行的所有内容。",
+        "unrecordedServerBusy": "Orca 尝试连接时，{{distro}} 中的 Orca 服务器正在发生变化。请稍等片刻，然后重试。"
       },
       "setAside": {
         "button": "将旧服务器文件移到一旁…",
@@ -30902,7 +30906,9 @@
       "counts": "项目：{{projects}} · 工作区：{{workspaces}} · 终端：{{terminals}} · 聊天：{{chats}}",
       "whatHappens": "你的文件保留在原处。终端会在同一文件夹中重新启动；其输出、Shell 历史记录和智能体对话都会保留",
       "whyHost": "工作将在 Linux 中、紧挨着你的文件运行，因此终端、Git 和文件更改会更快、更可靠。你的项目不会改变。",
+      "staysUsable": "在此期间，你可以继续从 Windows 使用这些项目。",
       "projects": "{{distro}} 中的项目",
+      "inParts": "这些项目加在一起数据过多，无法一次移动。请先移动已勾选的项目，再移动其余项目。",
       "folderBadge": "文件夹",
       "notMoving": "不移动",
       "checking": "正在检查所选项目…",
@@ -31120,6 +31126,11 @@
       "pathConflictUnnamed": "将项目移到 {{distro}} 主机的操作已暂停：有一个项目已作为另一个项目存在于该主机上。请移除其中一个，然后点击“重新检查”。",
       "autoMovedNotice": "在你离开期间，Orca 已将你的 {{distro}} 项目移至其 WSL 主机。",
       "autoMovedNoticeDetail": "它们现在会从该主机打开。侧边栏会将它们列在“已移至 WSL 主机”下。",
+      "autoMovedPartNotice": "在你离开期间，Orca 已将你的部分 {{distro}} 项目移至其 WSL 主机。",
+      "autoMovedPartNoticeDetail": "它们加在一起数据过多，无法一次移动。",
+      "autoMovedPartNoticeNext_other": "下次你离开时，Orca 会尝试移动其余 {{count}} 个项目。",
+      "movedPartNotice": "你的部分 {{distro}} 项目已移至其 WSL 主机。",
+      "movedPartNoticeNext": "要移动其余项目，请在设置中对 {{distro}} 主机打开“移动项目”。",
       "autoMovedNoticeOk": "确定",
       "autoStoppedNotice": "Orca 已停止自动移动你的 {{distro}} 项目。",
       "autoStoppedNoticeDetail": "请在“设置”中检查 {{distro}} 主机，然后选择“重新检查”。",
@@ -31168,8 +31179,10 @@
       "titleOne": "{{distro}} 中有 1 个项目是从 Windows 打开的",
       "titleMany": "{{distro}} 中有 {{n}} 个项目是从 Windows 打开的",
       "why": "未来的更新将不再支持从 Windows 打开 WSL 项目。你的文件会保留在原处。",
-      "switchOff": "请开启 WSL 主机，然后把它们移到 {{distro}} 主机。",
-      "declined": "将它们移到 {{distro}} 主机，即可继续在 Orca 中使用。",
+      "turnOnThenMoveOne": "请开启 WSL 主机，然后把项目移到 {{distro}} 主机。",
+      "turnOnThenMoveMany": "请开启 WSL 主机，然后把项目移到 {{distro}} 主机。",
+      "moveOne": "将项目移到 {{distro}} 主机，即可继续在 Orca 中使用。",
+      "moveMany": "将项目移到 {{distro}} 主机，即可继续在 Orca 中使用。",
       "copyCommand": "复制命令",
       "copied": "已复制命令",
       "turnOn": "开启 WSL 主机",
@@ -31339,6 +31352,7 @@
       "botPaused": "{{bot}} 已暂停，因此 Orca 跳过了这次运行",
       "earlierRunQueued": "之前的计划运行仍在等待启动，因此 Orca 跳过了这次运行。",
       "mailSenderNotConfirmed": "有新邮件符合此规则，但 Orca 无法根据 Gmail 的检查结果确认发件人，因此已跳过。",
+      "chatMoveInProgress": "此聊天正在转移中。未发送消息。",
       "sessionBusy": "会话繁忙",
       "precheckDidNotExit": "预检未在 {{seconds}} 秒内退出。",
       "newWorkspaceDidNotStart": "新工作区及其智能体未在 {{seconds}} 秒内启动。",
@@ -37571,6 +37585,11 @@
     "undo": "撤销"
   },
   "wslDriveWorktreeMove": {
+    "offlineGit": {
+      "where": "此工作区已离线，请在 {{distro}} 终端（例如此项目主工作区中的终端）中运行 Git。在其中用以下命令进入该文件夹：",
+      "keepWorking": "你可以在 {{distro}} 主机上继续使用它：打开此工作区并选择“{{button}}”。这不会删除任何内容。其标签页和聊天会保留在旧条目中。",
+      "removeToGoOn": "要继续，请移除此工作区"
+    },
     "filesAndMore": "{{names}} 及另外 {{more}} 个",
     "card": {
       "text": "此项目有 {{count}} 个工作区位于 {{distro}} 内，Git for Windows 无法使用它们。Orca 可以在 Windows 驱动器上重新创建这些工作区，并将此项目切换到 Git for Windows。旧文件夹会保留在磁盘上，Orca 不会删除其中的任何内容",
@@ -37636,15 +37655,15 @@
       "unsavedCommits": "其最新提交不在任何分支上。请先为它创建分支",
       "noCommit": "尚无提交",
       "locked": "已被 git worktree lock 锁定。请先解锁",
-      "worktreeInside": "其文件夹内有另一个工作区：{{path}}",
+      "worktreeInside": "其文件夹内有另一个工作区：{{path}}。请先用 git worktree move 将其移出",
       "folderMissing": "其文件夹已不存在",
       "folderUnreadable": "Orca 无法读取其文件夹",
       "otherRepo": "其文件夹属于另一个仓库",
-      "submodules": "使用了子模块，Orca 暂时无法移动。要继续，请移除此工作区",
-      "lfs": "使用了 Git LFS，Orca 暂时无法移动。要继续，请移除此工作区",
-      "contentFilter": "使用了 Git 内容过滤器，Orca 暂时无法移动。要继续，请移除此工作区",
-      "sparseCheckout": "使用了稀疏检出，Orca 暂时无法移动。要继续，请移除此工作区",
-      "worktreeConfig": "有自己的 Git 设置，Orca 暂时无法移动。要继续，请移除此工作区",
+      "submodules": "使用了子模块，Orca 暂时无法移动。{{next}}",
+      "lfs": "使用了 Git LFS，Orca 暂时无法移动。{{next}}",
+      "contentFilter": "使用了 Git 内容过滤器，Orca 暂时无法移动。{{next}}",
+      "sparseCheckout": "使用了稀疏检出，Orca 暂时无法移动。{{next}}",
+      "worktreeConfig": "有自己的 Git 设置，Orca 暂时无法移动。{{next}}",
       "nameNotAllowed": "Windows 不允许此文件名：{{path}}",
       "namesDifferByCase": "Windows 无法同时保留 {{first}} 和 {{second}}：两者仅大小写不同",
       "symlinks": "Git for Windows 无法在此电脑上创建符号链接：{{path}}",
@@ -37832,5 +37851,12 @@
     "menuItem": "移至工作区…",
     "title": "将标签页移至工作区",
     "description": "选择同一主机上的工作区。"
+  },
+  "pullRequestSidebar": {
+    "checksPassed": "{{count}} 项已通过",
+    "couldNotLoadChecks": "无法加载检查",
+    "loadingChecks": "正在加载检查",
+    "noChecksYet": "暂无检查",
+    "openOnProvider": "在 {{provider}} 上打开"
   }
 }

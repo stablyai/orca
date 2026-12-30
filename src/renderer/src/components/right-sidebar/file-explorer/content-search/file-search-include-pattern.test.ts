@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { splitSearchGlobPatterns } from '../../../../../../shared/file-search/text-search-glob-patterns'
+import { splitSearchGlobPatterns } from '#shared/file-search/text-search-glob-patterns'
 import { folderRelativePathToIncludeGlob } from './file-search-include-pattern'
 
 describe('folderRelativePathToIncludeGlob', () => {

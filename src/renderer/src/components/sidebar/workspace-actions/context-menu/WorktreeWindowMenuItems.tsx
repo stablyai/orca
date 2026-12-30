@@ -9,15 +9,12 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { WindowDestinationLabel } from '@/components/window-ownership/WindowDestinationLabel'
 import { useTranslate } from '@/i18n/use-translate'
-import {
-  MAIN_WINDOW_KEY,
-  type WorkspaceWindowClaim
-} from '../../../../../../shared/window-ownership/window-claims'
+import { MAIN_WINDOW_KEY, type WorkspaceWindowClaim } from '#shared/window-ownership/window-claims'
 import type {
   ClaimRefusalCode,
   WindowMoveDestination,
   WindowMoveDestinationsResult
-} from '../../../../../../shared/window-ownership/window-ownership-contracts'
+} from '#shared/window-ownership/window-ownership-contracts'
 import {
   claimWindowItem,
   currentWindowKey,
