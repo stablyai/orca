@@ -290,15 +290,12 @@ export async function runCliChatResume(
             closing = true
             // Before the terminal goes, since its pane's draft goes with it.
             movedTo = close === 'close' ? chatSessionId() : undefined
-            if (movedTo) {
-              moveCliChatResumeDraft(source, movedTo)
-            }
+            moveCliChatResumeDraft(source, movedTo)
           },
           reopened: () => {
             closing = false
-            if (movedTo) {
-              returnCliChatResumeDraft(source, movedTo)
-            }
+            returnCliChatResumeDraft(source, movedTo)
+            movedTo = undefined
           },
           refused: notifyChanged
         },
@@ -342,8 +339,9 @@ export async function runCliChatResume(
     }
   } catch (error) {
     if (closing && chatTabId && !chatClosed()) {
-      // The terminal is gone, so the chat that took its place goes on; its create judges writers.
+      // The terminal may already be gone, so the chat that took its place goes on; its create judges writers.
       releaseCreate?.(true)
+      releaseCreate = undefined
     } else if (pending.get(key)?.controller === controller) {
       await reportCliChatResumeFailure(source, error, false, target, closing)
     }
@@ -351,15 +349,15 @@ export async function runCliChatResume(
     finished = true
     clearTimeout(timer)
     stopSource()
-    if (!closing) {
-      words.stay()
-    }
     if (releaseCreate && !closed) {
       // Before the close the terminal stayed, so its replacement goes with nothing created.
       releaseCreate(false)
       if (!closing && !chatClosed()) {
         dropChat()
       }
+    }
+    if (!closing) {
+      await words.stayOnHost(target)
     }
     release()
   }
