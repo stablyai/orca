@@ -31672,6 +31672,9 @@
       "replaceDetails": "This replaces the automation’s name, prompt, schedule and grace period.",
       "discardNamed": "Changes to “{{name}}” will be lost.",
       "discardDetails": "Closing the editor will delete this draft."
+    },
+    "detail": {
+      "openChat": "Open chat"
     }
   },
   "codeHost": {

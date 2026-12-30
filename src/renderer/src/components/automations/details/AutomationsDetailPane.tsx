@@ -68,6 +68,8 @@ type AutomationsDetailPaneProps = {
   toggleAutomation: (automation: Automation) => void
   requestDeleteAutomation: (automation: Automation) => void
   openAutomationRunPage: (run: AutomationRun, origin: AutomationRunPageOrigin) => void
+  /** Opens the chat a bot automation's runs continue. */
+  openAutomationChat?: (automation: Automation) => void
   showAllRuns: () => void
   recoverSelectedRuns: (action: AutomationHostRecoveryAction) => void
 }
@@ -99,6 +101,7 @@ export function AutomationsDetailPane({
   toggleAutomation,
   requestDeleteAutomation,
   openAutomationRunPage,
+  openAutomationChat,
   showAllRuns,
   recoverSelectedRuns
 }: AutomationsDetailPaneProps): React.JSX.Element {
@@ -190,6 +193,7 @@ export function AutomationsDetailPane({
         runsNotice={selectedRunsNotice}
         onRecoverHistory={recoverSelectedRuns}
         onOpenRun={(run) => openAutomationRunPage(run, 'automation')}
+        onOpenChat={openAutomationChat}
         onShowAllRuns={showAllRuns}
         projectName={selectedRepoDisplayName}
         projectDefaultBaseRef={selectedRepoDefaultBaseRef}
