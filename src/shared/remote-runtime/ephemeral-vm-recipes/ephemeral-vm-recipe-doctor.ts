@@ -4,12 +4,16 @@ import type {
   EphemeralVmRecipeDoctorCheck,
   EphemeralVmRecipeDoctorResult
 } from './ephemeral-vm-recipes'
-import type { OrcaVmRecipe } from '../../workspace-setup/orca-yaml-hook-types'
+import type {
+  OrcaVmRecipe,
+  OrcaVmRecipeDiagnostic
+} from '../../workspace-setup/orca-yaml-hook-types'
 
 export function doctorEphemeralVmRecipe(args: {
   repoPath: string
   recipeId: string
   recipes: readonly OrcaVmRecipe[]
+  diagnostics?: readonly OrcaVmRecipeDiagnostic[]
   localExecutionSupported?: boolean
 }): EphemeralVmRecipeDoctorResult {
   const checks: EphemeralVmRecipeDoctorCheck[] = []
@@ -77,6 +81,18 @@ export function doctorEphemeralVmRecipe(args: {
       status: 'warn',
       message: 'Recipe defines only one of suspend/resume.',
       remediation: 'Define both so a suspended workspace can be resumed, or neither.'
+    })
+  }
+
+  // The parser keeps a recipe whose timeout or passEnv was dropped, so repeat its diagnostic here.
+  for (const diagnostic of args.diagnostics ?? []) {
+    if (diagnostic.recipeId !== recipe.id) {
+      continue
+    }
+    checks.push({
+      id: `orca_yaml.recipe.${diagnostic.field ?? 'entry'}`,
+      status: 'warn',
+      message: diagnostic.message
     })
   }
 

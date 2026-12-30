@@ -155,6 +155,7 @@ function normalizeVmRecipes(value: unknown): VmRecipeParseResult {
         diagnostics.push({
           index,
           field: 'timeoutSeconds',
+          recipeId: id,
           message: `Recipe "${id}" ${timeouts.message} Steps keep no time limit.`
         })
       }
@@ -166,6 +167,7 @@ function normalizeVmRecipes(value: unknown): VmRecipeParseResult {
         diagnostics.push({
           index,
           field: 'passEnv',
+          recipeId: id,
           message: `Recipe "${id}" passEnv must be a list of environment variable names (a trailing * matches a prefix). Scripts only receive basic variables until it is fixed.`
         })
       }

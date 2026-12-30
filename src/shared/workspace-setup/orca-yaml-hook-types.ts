@@ -68,6 +68,8 @@ export type OrcaVmRecipeTimeoutSeconds = Partial<Record<OrcaVmRecipeLifecycleMod
 
 export type OrcaVmRecipeDiagnostic = {
   index: number
+  // Set when the parser kept the recipe, so per-recipe checks claim only their own diagnostics.
+  recipeId?: string
   field?: string
   message: string
 }
