@@ -19,6 +19,15 @@ export function firefoxRegisteredName(value: string): string | undefined {
     : undefined
 }
 
+export function firefoxFolderLabels(leaves: string[]): (string | undefined)[] {
+  const labels = new Map<string, string | undefined>()
+  for (const leaf of leaves) {
+    const key = labelKey(leaf)
+    labels.set(key, labels.has(key) ? undefined : firefoxRegisteredName(leaf))
+  }
+  return leaves.map((leaf) => labels.get(labelKey(leaf)))
+}
+
 export function firefoxSourceLabel(first: string, second: string | undefined): string {
   const primary = first.replace(INVALID_LABEL_CHAR, '�')
   const detail = second?.replace(INVALID_LABEL_CHAR, '�')
