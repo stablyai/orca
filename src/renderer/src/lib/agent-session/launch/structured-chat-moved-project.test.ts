@@ -226,12 +226,17 @@ it('keeps what is typed in the old chat after its draft moved away', async () =>
 })
 
 /** Moves a saved draft on a disk that finishes or refuses one write at a time, as `steps` say. */
-async function moveInOrder(steps: readonly ('write' | 'refuse' | 'more' | 'edit')[]) {
+async function moveInOrder(
+  steps: readonly ('write' | 'refuse' | 'more' | 'edit')[],
+  sameTime = false
+) {
   clearNativeChatComposerDraftsForTests()
   const disk = createMemoryNativeChatComposerDraftStorage()
   setNativeChatComposerDraftStorageForTests(disk)
   updateNativeChatComposerDraft(OLD_DRAFT, { text: 'typed text' }, 'immediate')
   await nativeChatComposerDraftWritesSettled()
+  // Each window has its own clock.
+  const savedAt = sameTime ? disk.drafts.get(OLD_DRAFT)!.savedAt : 2
   const { update, write, remove } = disk
   const queue: ((refused: boolean) => void)[] = []
   const queued = (run: () => Promise<void>) =>
@@ -251,7 +256,7 @@ async function moveInOrder(steps: readonly ('write' | 'refuse' | 'more' | 'edit'
     if (step === 'more') {
       updateNativeChatComposerDraft(scope, { text: 'typed text and more' }, 'immediate')
     } else if (step === 'edit') {
-      disk.drafts.set(OLD_DRAFT, { text: 'typed later', images: [], savedAt: 2 })
+      disk.drafts.set(OLD_DRAFT, { text: 'typed later', images: [], savedAt })
     } else {
       await settle(step === 'refuse')
     }
@@ -284,9 +289,11 @@ it('keeps a later edit in the old chat in every order of two saves, a refusal an
       : [[]]
   const lost: string[] = []
   for (const order of orders(['write', 'refuse', 'more', 'edit'] as const)) {
-    const [old, moved, shown] = await moveInOrder(order)
-    if (old !== 'typed later' || moved !== 'typed text and more' || shown !== 'typed later') {
-      lost.push(`${order.join(', ')}: ${old} | ${moved} | ${shown}`)
+    for (const sameTime of [false, true]) {
+      const [old, moved, shown] = await moveInOrder(order, sameTime)
+      if (old !== 'typed later' || moved !== 'typed text and more' || shown !== 'typed later') {
+        lost.push(`${order.join(', ')}, same time ${sameTime}: ${old} | ${moved} | ${shown}`)
+      }
     }
   }
   expect(lost).toEqual([])

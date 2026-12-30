@@ -278,7 +278,7 @@ export function moveNativeChatComposerDraft(
     if (dirtyScopes.has(sourceScope)) {
       flushNativeChatComposerDrafts()
     }
-    movedRevisions.set(sourceScope, moving.savedAt)
+    movedRevisions.set(sourceScope, moving)
   }
   movePendingInput(sourceScope, destinationScope)
   // Between two chats, the write that saves the draft there also removes it here.

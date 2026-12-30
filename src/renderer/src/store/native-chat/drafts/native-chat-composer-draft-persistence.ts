@@ -2,6 +2,7 @@
 
 import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import * as launches from './native-chat-launch-draft-checkpoint'
+import { sameNativeChatComposerDraftContent } from './native-chat-composer-draft-comparison'
 import { savedForm } from './native-chat-composer-draft-saved-form'
 import {
   dirtyScopes,
@@ -17,6 +18,7 @@ import {
   refusedScopes,
   unconfirmed,
   reconcileRestoredImageChecks,
+  type DraftRecord,
   type UnconfirmedDraftChange
 } from './native-chat-composer-draft-memory'
 import type { AppendBeforeLoad, DraftAppend } from './native-chat-composer-draft-load'
@@ -94,13 +96,19 @@ function refuse(scopeKey: string, change: UnconfirmedDraftChange, error: unknown
   markScopeRefused(scopeKey, error)
 }
 
+/** Each window has its own clock, so two texts can carry the same time. */
+export function stillHolds(stored: unknown, moved?: DraftRecord): boolean {
+  const [held, was] = [parseStoredNativeChatComposerDraft(stored), moved && savedForm(moved)]
+  return !!held && held.savedAt === was?.savedAt && sameNativeChatComposerDraftContent(held, was)
+}
+
 function persist(scopeKey: string): void {
   // A refused deliberate setup removal retries only null, even beside new live input.
   const record = isNativeChatSetupDraft(scopeKey) ? undefined : records.get(scopeKey)
   const draft = record ? savedForm(record) : null
   const replay = paneEdits.replayedPaneEdits.get(scopeKey)
   const moved = draft ? undefined : movedRevisions.get(scopeKey)
-  const at = draft?.savedAt ?? (replay?.cleared ? replay.at : (moved ?? nextSavedAt()))
+  const at = draft?.savedAt ?? (replay?.cleared ? replay.at : (moved?.savedAt ?? nextSavedAt()))
   const retire = paneDrafts.retiringPaneDrafts(scopeKey, at)
   const previous = retire && unconfirmed.get(scopeKey)
   const change = {
@@ -114,7 +122,7 @@ function persist(scopeKey: string): void {
   unconfirmed.set(scopeKey, change)
   const storage = nativeChatComposerDraftStorage()
   const receipt = draft?.launchReceipt ?? launches.pendingLaunchReceipts.get(scopeKey)
-  const movedIn = new Map<string, number | undefined>()
+  const movedIn = new Map<string, DraftRecord | undefined>()
   for (const [from, move] of deferredRemovals) {
     if (move.together && move.destinationScope === scopeKey && at >= move.savedAt) {
       movedIn.set(from, movedRevisions.get(from))
@@ -122,13 +130,11 @@ function persist(scopeKey: string): void {
   }
   const removeMoved = (stored: unknown, sources: Map<string, unknown>) => {
     for (const [from, revision] of movedIn) {
-      if (parseStoredNativeChatComposerDraft(sources.get(from))?.savedAt !== revision) {
+      if (!stillHolds(sources.get(from), revision)) {
         sources.delete(from)
       }
     }
-    const kept =
-      moved !== undefined && parseStoredNativeChatComposerDraft(stored)?.savedAt !== moved
-    return kept ? undefined : draft
+    return moved && !stillHolds(stored, moved) ? undefined : draft
   }
   const write =
     change.retire || replay
