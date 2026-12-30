@@ -1,12 +1,4 @@
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type Dispatch,
-  type SetStateAction
-} from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Animated as ScrollAnimated, FlatList, View } from 'react-native'
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ChevronLeft, FolderOpen, X } from 'lucide-react-native'
@@ -27,7 +19,7 @@ import { connectionRetryAction } from '../../transport/connection/connection-ret
 import { getWorktreeLabel } from '../../worktree/row-presentation/worktree-label'
 import type { DirectoryCache, DirectoryState, ToggleDirectory, TreeNode } from './file-tree'
 import { FileTreeCell, FileTreeMotion } from './FileTreeMotion'
-import { fileTreePlace, keepFileTreePlace } from './file-tree-place'
+import { useOpenFolders } from './use-open-folders'
 import { spacing } from '../../theme/mobile-theme'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
@@ -100,22 +92,7 @@ export function MobileFileExplorerPanel(props: {
   const scope = JSON.stringify([hostId, executionHost, worktreeId])
   const exec = executionHost ?? 'local'
   const target = useMemo(() => ({ exec, worktree: worktreeId }), [exec, worktreeId])
-  // Where the last visit to this workspace left its files.
-  const place = useMemo(() => fileTreePlace(scope), [scope])
-  // Held with the scope it was opened in, so another worktree starts at its own place without an effect.
-  const [scopedExpanded, setScopedExpanded] = useState({ scope, paths: place.openFolders })
-  const expanded = scopedExpanded.scope === scope ? scopedExpanded.paths : place.openFolders
-  useEffect(() => {
-    keepFileTreePlace(scope, { openFolders: expanded })
-  }, [expanded, scope])
-  const setExpanded = useCallback<Dispatch<SetStateAction<Set<string>>>>(
-    (action) =>
-      setScopedExpanded((previous) => {
-        const current = previous.scope === scope ? previous.paths : fileTreePlace(scope).openFolders
-        return { scope, paths: typeof action === 'function' ? action(current) : action }
-      }),
-    [scope]
-  )
+  const { place, expanded, setExpanded } = useOpenFolders(scope)
   const [panelWidth, setPanelWidth] = useState(0)
   const [filterBarHeight, setFilterBarHeight] = useState(0)
   const insets = useSafeAreaInsets()
