@@ -43,7 +43,8 @@ export function useTaskPageSourceAvailability(
     selectedLinearWorkspaceId,
     selectedLinearWorkspace,
     selectedJiraSiteId,
-    selectedJiraSite
+    selectedJiraSite,
+    matterStatus
   } = groups.accountScope
   const { taskSource } = groups.sourceState
   const { runtimePreflightStatusByHostId, taskSourceRepoContexts, hostRegistryById } =
@@ -178,8 +179,26 @@ export function useTaskPageSourceAvailability(
   const jiraTaskSourceScopeKey = jiraTaskSourceContext
     ? getTaskSourceCacheScope(jiraTaskSourceContext)
     : providerRuntimeContextKey
+  const matterTaskSourceContext = useMemo(
+    () =>
+      normalizeTaskSourceContext({
+        provider: 'matter',
+        projectId: fallbackTaskSourceProjectId,
+        hostId: accountBackedTaskSourceHostId,
+        providerIdentity: {
+          provider: 'matter',
+          workspaceId: matterStatus?.workspaceId ?? null,
+          baseUrl: matterStatus?.baseUrl ?? null
+        },
+        accountLabel: matterStatus?.workspaceName ?? matterStatus?.viewer?.name ?? null
+      }),
+    [accountBackedTaskSourceHostId, fallbackTaskSourceProjectId, matterStatus]
+  )
+  const matterTaskSourceScopeKey = matterTaskSourceContext
+    ? getTaskSourceCacheScope(matterTaskSourceContext)
+    : providerRuntimeContextKey
   const accountBackedTaskSourceHostAvailability = useMemo<TaskSourceHostAvailability[]>(() => {
-    if (taskSource !== 'linear' && taskSource !== 'jira') {
+    if (taskSource !== 'linear' && taskSource !== 'jira' && taskSource !== 'matter') {
       return []
     }
     const host = hostRegistryById.get(accountBackedTaskSourceHostId)
@@ -196,6 +215,8 @@ export function useTaskPageSourceAvailability(
     linearTaskSourceContext,
     jiraTaskSourceContext,
     jiraTaskSourceScopeKey,
+    matterTaskSourceContext,
+    matterTaskSourceScopeKey,
     accountBackedTaskSourceHostAvailability
   }
 }

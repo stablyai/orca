@@ -136,12 +136,16 @@ export function workspaceReferenceReview(
   item: WorkspaceAttachment,
   details: WorkspaceReferenceDetails | undefined
 ): WorktreeCardPrDisplay | null {
-  if (item.provider === 'linear' || item.provider === 'jira' || item.type === 'issue') {
+  if (item.type === 'issue') {
+    return null
+  }
+  const provider = item.provider
+  if (provider === 'linear' || provider === 'jira' || provider === 'matter') {
     return null
   }
   return (
     details?.review ?? {
-      provider: item.provider,
+      provider,
       number: item.number,
       title: item.title ?? '',
       url: item.url

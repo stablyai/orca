@@ -114,6 +114,12 @@ export function useTaskPageSourceSummary(
         sourceCount: 1,
         hostLabelById,
         hostAvailability: accountAvailability
+      }),
+      matter: noticeFor({
+        providerLabel: labelFor('matter'),
+        sourceCount: 1,
+        hostLabelById,
+        hostAvailability: accountAvailability
       })
     }
   }, [
@@ -136,11 +142,11 @@ export function useTaskPageSourceSummary(
       getTaskSourceAvailabilityNotice({
         providerLabel,
         sourceCount:
-          taskSource === 'linear' || taskSource === 'jira'
+          taskSource === 'linear' || taskSource === 'jira' || taskSource === 'matter'
             ? 1
             : Math.max(1, taskSourceRepoContexts.length),
         hostAvailability:
-          taskSource === 'linear' || taskSource === 'jira'
+          taskSource === 'linear' || taskSource === 'jira' || taskSource === 'matter'
             ? accountBackedTaskSourceHostAvailability
             : taskSourceHostAvailability,
         hostLabelById

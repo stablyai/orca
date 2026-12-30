@@ -7,8 +7,11 @@ import type {
   LinearWorkspaceSelection
 } from '../../../../shared/linear/workspace-types'
 import type { JiraIssue } from '../../../../shared/jira/jira-types'
-
-import { buildLinearWorkspaceSource } from '../../../../shared/new-workspace/workspace-source'
+import type { MatterIssue } from '#shared/matter/matter-types'
+import {
+  buildLinearWorkspaceSource,
+  buildMatterWorkspaceSource
+} from '#shared/new-workspace/workspace-source'
 import { getLinearIssueWorkspaceName } from '../../../../shared/workspace/naming/workspace-name'
 import { useAppStore } from '@/store'
 import { useLatestHandler } from '@/lib/use-latest-handler'
@@ -44,7 +47,8 @@ export function useTaskPageComposerActions(
 ) {
   const { selectedLinearWorkspaceId, jiraSites } = groups.accountScope
   const { taskSource } = groups.sourceState
-  const { linearTaskSourceContext, jiraTaskSourceContext } = groups.sourceHosts
+  const { linearTaskSourceContext, jiraTaskSourceContext, matterTaskSourceContext } =
+    groups.sourceHosts
   const { dialogWorkItem } = groups.codeHostDetail
   const { selectedJiraIssue } = groups.jiraDetail
   const { selectedLinearIssue, clearSelectedLinearIssue } = groups.linearDetail
@@ -279,6 +283,30 @@ export function useTaskPageComposerActions(
     },
     [openComposerForJiraItem]
   )
+  const handleUseMatterItem = useCallback(
+    (issue: MatterIssue): void => {
+      useAppStore.getState().recordFeatureInteraction('tasks')
+      openModal('new-workspace-composer', {
+        linkedWorkItem: buildMatterWorkspaceSource(issue),
+        taskSourceContext: {
+          ...(matterTaskSourceContext ?? {
+            kind: 'task-source' as const,
+            provider: 'matter' as const,
+            projectId: issue.projectId ?? 'matter',
+            hostId: 'local' as const
+          }),
+          providerIdentity: {
+            provider: 'matter',
+            projectId: issue.projectId ?? null,
+            workspaceId: issue.workspaceId || null
+          }
+        },
+        prefilledName: issue.title,
+        telemetrySource: 'sidebar'
+      })
+    },
+    [matterTaskSourceContext, openModal]
+  )
   const taskPageListChromeHidden = shouldHideTaskPageListChrome({
     taskSource,
     hasGitHubDetail: Boolean(dialogWorkItem),
@@ -296,7 +324,8 @@ export function useTaskPageComposerActions(
       handleLinearTeamSelectionChange,
       handleLinearScopeOpen,
       handleLinearAccessConnected,
-      handleUseJiraItem
+      handleUseJiraItem,
+      handleUseMatterItem
     }
   }
 }

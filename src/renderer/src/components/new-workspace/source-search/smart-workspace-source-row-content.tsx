@@ -14,6 +14,7 @@ import { cn } from '@/lib/class-names'
 import { getClosedIssueReason } from '../../../../../shared/github/work-items/work-item-types'
 import { LinearIcon } from '@/components/icons/LinearIcon'
 import { JiraIcon } from '@/components/icons/JiraIcon'
+import { MatterIcon } from '@/components/icons/MatterIcon'
 import { Trans } from 'react-i18next'
 import { i18n } from '@/i18n/i18n'
 import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
@@ -67,7 +68,12 @@ function rowReference(row: RowEntry): { id: string; updatedAt: string } | null {
   if (row.kind === 'linear') {
     return { id: row.issue.identifier, updatedAt: row.issue.updatedAt }
   }
-  return row.kind === 'jira' ? { id: row.issue.key, updatedAt: row.issue.updatedAt } : null
+  if (row.kind === 'jira') {
+    return { id: row.issue.key, updatedAt: row.issue.updatedAt }
+  }
+  return row.kind === 'matter'
+    ? { id: row.issue.id, updatedAt: new Date(row.issue.updatedAt || Date.now()).toISOString() }
+    : null
 }
 
 /** The number and age, in columns of their own so every title starts and scans on one edge. */
@@ -129,6 +135,9 @@ export function RowIcon({
   if (row.kind === 'jira' || row.kind === 'jira-account') {
     return <JiraIcon className="size-3.5 shrink-0 text-muted-foreground" />
   }
+  if (row.kind === 'matter') {
+    return <MatterIcon className="size-3.5 shrink-0 text-muted-foreground" />
+  }
   return <LinearIcon className="size-3.5 shrink-0 text-muted-foreground" />
 }
 
@@ -151,6 +160,9 @@ export function SelectionIcon({
   }
   if (kind === 'jira') {
     return <JiraIcon className="size-3.5 shrink-0 text-muted-foreground" />
+  }
+  if (kind === 'matter') {
+    return <MatterIcon className="size-3.5 shrink-0 text-muted-foreground" />
   }
   return <LinearIcon className="size-3.5 shrink-0 text-muted-foreground" />
 }

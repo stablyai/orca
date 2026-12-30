@@ -2,9 +2,11 @@ import type { ComposerGroups } from '../composer-groups'
 import { useCallback, useMemo } from 'react'
 import type { LinearIssue } from '../../../../../shared/linear/issue-types'
 import type { JiraIssue } from '../../../../../shared/jira/jira-types'
+import type { MatterIssue } from '#shared/matter/matter-types'
 import {
   buildLinearWorkspaceSource as toLinearLinkedWorkItem,
   buildJiraWorkspaceSource,
+  buildMatterWorkspaceSource,
   buildWorkspaceSourceSelection,
   shouldApplyWorkspaceSourceAutoName
 } from '../../../../../shared/new-workspace/workspace-source'
@@ -23,7 +25,10 @@ import type {
   JiraIssueSelectOptions,
   SmartWorkspaceNameSelection
 } from '@/lib/workspace/creation/smart-workspace-name-field-model'
-import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
+import {
+  normalizeTaskSourceContext,
+  type TaskSourceContext
+} from '../../../../../shared/work-items/task-source-context'
 
 export function useIssueSourceActions(
   groups: Pick<
@@ -205,6 +210,72 @@ export function useIssueSourceActions(
     ]
   )
 
+  const handleSmartMatterIssueSelect = useCallback(
+    (issue: MatterIssue): void => {
+      smartSourceSelectionRef.current = null
+      const linkedItem: LinkedWorkItemSummary = buildMatterWorkspaceSource(issue)
+      setLinkedIssue('')
+      setLinkedPR(null)
+      setLinkedGitLabIssue(null)
+      setLinkedGitLabMR(null)
+      if (baseBranchNamesWorkspace) {
+        setBaseBranch(undefined)
+      }
+      setCompareBaseRef(undefined)
+      setPushTarget(undefined)
+      setBranchNameOverride(undefined)
+      setBranchNameOverridePreservesNameEdits(false)
+      branchAutoNameRef.current = ''
+      setForkPushWarning(null)
+      setLinkedWorkItem(linkedItem)
+      setLinkedTaskSourceContext(
+        normalizeTaskSourceContext({
+          provider: 'matter',
+          projectId: issue.projectId ?? 'matter',
+          hostId: 'local',
+          providerIdentity: {
+            provider: 'matter',
+            projectId: issue.projectId ?? null,
+            workspaceId: issue.workspaceId || null
+          }
+        })
+      )
+      const suggestedName = getLinkedWorkItemWorkspaceName(linkedItem).seedName
+      if (
+        suggestedName &&
+        shouldApplyWorkspaceSourceAutoName({
+          currentName: name,
+          lastAutoName: lastAutoNameRef.current,
+          lookupTextIsQuery: !linkedWorkItem
+        })
+      ) {
+        setName(suggestedName)
+        lastAutoNameRef.current = suggestedName
+      }
+    },
+    [
+      name,
+      linkedWorkItem,
+      baseBranchNamesWorkspace,
+      branchAutoNameRef,
+      lastAutoNameRef,
+      setBaseBranch,
+      setBranchNameOverride,
+      setBranchNameOverridePreservesNameEdits,
+      setCompareBaseRef,
+      setForkPushWarning,
+      setLinkedGitLabIssue,
+      setLinkedGitLabMR,
+      setLinkedIssue,
+      setLinkedPR,
+      setLinkedTaskSourceContext,
+      setLinkedWorkItem,
+      setName,
+      setPushTarget,
+      smartSourceSelectionRef
+    ]
+  )
+
   const handleClearSmartNameSelection = useCallback((): void => {
     smartSourceSelectionRef.current = null
     setLinkedIssue('')
@@ -275,6 +346,7 @@ export function useIssueSourceActions(
   return {
     handleSmartLinearIssueSelect,
     handleSmartJiraIssueSelect,
+    handleSmartMatterIssueSelect,
     handleClearSmartNameSelection,
     smartNameSelection
   }

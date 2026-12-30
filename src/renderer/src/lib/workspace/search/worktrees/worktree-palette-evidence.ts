@@ -229,6 +229,18 @@ export function buildWorktreePortEvidence(
 export function buildWorktreeAttachmentEvidence(
   item: WorkspaceAttachment
 ): PaletteComposedEvidence | null {
+  if (item.provider === 'matter') {
+    const identifier = item.identifier ?? item.matterIdentifier ?? ''
+    return composePaletteEvidence({
+      id: `task:${identifier}`,
+      kind: 'task',
+      accessibilityLabel: getPaletteSupportingAccessibilityLabel('task'),
+      parts: [
+        { key: 'identifier', text: identifier, profile: 'identifier', identifier: { kind: 'key' } },
+        { key: 'title', text: item.title ?? '', profile: 'prose' }
+      ]
+    })
+  }
   if (item.type !== 'issue' && item.provider !== 'linear' && item.provider !== 'jira') {
     return buildWorktreeReviewEvidence({
       provider: item.provider,

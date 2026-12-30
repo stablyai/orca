@@ -17,7 +17,9 @@ export function useTaskSources({
       visibleProviders.filter(
         (provider) =>
           (provider !== 'linear' || linearConnected) &&
-          (provider !== 'jira' || jiraConnection.connected)
+          (provider !== 'jira' || jiraConnection.connected) &&
+          // Local patch (item 188): Matter is desktop-only in stage 1; phones wait for S4.
+          provider !== 'matter'
       ),
     [jiraConnection.connected, linearConnected, visibleProviders]
   )

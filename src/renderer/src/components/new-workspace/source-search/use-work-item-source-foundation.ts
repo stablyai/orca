@@ -40,6 +40,7 @@ export function useWorkItemSourceFoundation(props: NormalizedWorkItemSourceSearc
     value,
     disabled,
     jiraSourceContext,
+    matterSourceContext,
     sourceSelected
   } = props
   const {
@@ -59,7 +60,9 @@ export function useWorkItemSourceFoundation(props: NormalizedWorkItemSourceSearc
     expectedPreflightContextKey,
     refreshPreflightStatus,
     searchJiraIssues,
-    searchLinearIssues
+    searchLinearIssues,
+    matterStatus,
+    matterStatusChecked
   } = useAppStore(
     useShallow((s) => ({
       settings: s.settings,
@@ -78,7 +81,9 @@ export function useWorkItemSourceFoundation(props: NormalizedWorkItemSourceSearc
       expectedPreflightContextKey: localPreflightContextKey(getLocalPreflightContext(s)),
       refreshPreflightStatus: s.refreshPreflightStatus,
       searchJiraIssues: s.searchJiraIssues,
-      searchLinearIssues: s.searchLinearIssues
+      searchLinearIssues: s.searchLinearIssues,
+      matterStatus: s.matterStatus,
+      matterStatusChecked: s.matterStatusChecked
     }))
   )
   const selectedRepo = useMemo(
@@ -223,7 +228,9 @@ export function useWorkItemSourceFoundation(props: NormalizedWorkItemSourceSearc
     linearStatusChecked: hasLinearSearchSource || linearStatusChecked,
     linearStatusPending: hasLinearSearchSource && !linearConnection.loaded,
     checkLinearConnection,
-    jiraConnection
+    jiraConnection,
+    matterStatus: matterSourceContext ? matterStatus : null,
+    matterChecking: matterSourceContext !== null && !matterStatusChecked
   })
   const linearUrlIntentOwnsInput =
     parseBoundedSmartWorkspaceLinearIssueUrlIntent(value) !== null &&
@@ -296,6 +303,10 @@ export function useWorkItemSourceFoundation(props: NormalizedWorkItemSourceSearc
     jiraConnection,
     jiraSource,
     jiraSourceConnected: jiraConnectionStatus?.connected === true,
+    matterSourceContext: matterSourceContext ?? null,
+    matterStatus,
+    matterStatusChecked,
+    matterAvailable: matterSourceContext != null && matterStatus.connected === true,
     ...jiraProject,
     showJiraSiteContext,
     jiraStatusId,

@@ -49,9 +49,11 @@ export function useTaskPageGlobalEffects(
     preflightStatusLoading,
     expectedPreflightContextKey,
     jiraStatusContextKey,
+    matterStatusContextKey,
     providerRuntimeContextKey,
     linearStatusReady,
-    jiraStatusReady
+    jiraStatusReady,
+    matterStatusReady
   } = groups.providerStatus
   const { taskSource } = groups.sourceState
   const { tasksRefreshing, tasksFiltering } = groups.githubLoad
@@ -63,8 +65,13 @@ export function useTaskPageGlobalEffects(
   const { newLinearIssueOpen } = groups.newLinearIssue
   const { newJiraIssueOpen } = groups.newJiraIssue
   const { githubListPending } = groups.githubListing
-  const { closeTaskPage, checkLinearConnection, refreshPreflightStatus, checkJiraConnection } =
-    appStoreActions
+  const {
+    closeTaskPage,
+    checkLinearConnection,
+    refreshPreflightStatus,
+    checkJiraConnection,
+    checkMatterConnection
+  } = appStoreActions
   const githubTasksBusy = githubListPending || tasksRefreshing || tasksFiltering
   // GitHub and Linear details replace the list in-page; the Jira detail is a Sheet that owns Esc.
   const detailPageOpen =
@@ -161,13 +168,19 @@ export function useTaskPageGlobalEffects(
     if (!jiraStatusReady) {
       void checkJiraConnection()
     }
+    if (!matterStatusReady) {
+      void checkMatterConnection(providerRuntimeContextKey)
+    }
   }, [
     checkJiraConnection,
     checkLinearConnection,
+    checkMatterConnection,
     jiraStatusContextKey,
     jiraStatusReady,
     linearStatusContextKey,
     linearStatusReady,
+    matterStatusContextKey,
+    matterStatusReady,
     providerRuntimeContextKey
   ])
 

@@ -18,6 +18,7 @@ type SmartWorkspaceUrlSourceMode =
   | 'branches'
   | 'linear'
   | 'jira'
+  | 'matter'
   | 'text'
 
 export type SmartWorkspaceUrlSourceRow =

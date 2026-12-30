@@ -5,6 +5,7 @@ import type { parseGitHubIssueOrPRLink } from '../../../../../shared/github/repo
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
 import type { GitLabWorkItem } from '../../../../../shared/gitlab/gitlab-types'
 import type { JiraIssue, JiraSite } from '../../../../../shared/jira/jira-types'
+import type { MatterIssue } from '#shared/matter/matter-types'
 import type { LinearIssue } from '../../../../../shared/linear/issue-types'
 import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
 import type {
@@ -40,6 +41,7 @@ export type SmartWorkspaceNameFieldProps = {
     sourceContext: TaskSourceContext,
     options?: JiraIssueSelectOptions
   ) => void
+  onMatterIssueSelect?: (issue: MatterIssue) => void
   onOpenJiraSettings?: () => void
   selectedSource: SmartWorkspaceNameSelection | null
   onClearSelectedSource: () => void
@@ -47,6 +49,7 @@ export type SmartWorkspaceNameFieldProps = {
   linearSourceContext?: TaskSourceContext | null
   githubSourceContext?: TaskSourceContext | null
   jiraSourceContext?: TaskSourceContext | null
+  matterSourceContext?: TaskSourceContext | null
   inputRef?: React.RefObject<HTMLInputElement | null>
   inputId?: string
   onPlainEnter?: () => void
@@ -73,7 +76,15 @@ export type SmartWorkspaceNameFieldProps = {
 }
 
 export type SmartWorkspaceNameSelection = {
-  kind: 'github-pr' | 'github-issue' | 'gitlab-mr' | 'gitlab-issue' | 'branch' | 'linear' | 'jira'
+  kind:
+    | 'github-pr'
+    | 'github-issue'
+    | 'gitlab-mr'
+    | 'gitlab-issue'
+    | 'branch'
+    | 'linear'
+    | 'jira'
+    | 'matter'
   label: string
   url?: string
 }
@@ -118,6 +129,7 @@ export type WorkItemSourceSearchProps = Pick<
   | 'gitlabSourceContext'
   | 'linearSourceContext'
   | 'jiraSourceContext'
+  | 'matterSourceContext'
   | 'githubItemType'
 > & {
   sourceSelected?: boolean
@@ -135,4 +147,5 @@ export type NormalizedWorkItemSourceSearchProps = WorkItemSourceSearchProps & {
   repoBackedSearchRepos: readonly RepoOption[]
   crossRepoSwitchTarget: 'project' | 'task-source'
   jiraSourceContext: TaskSourceContext | null
+  matterSourceContext: TaskSourceContext | null
 }

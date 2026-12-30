@@ -33,6 +33,9 @@ export function useTaskSourceProviderReadiness(
   const jiraStatus = useAppStoreKey('jiraStatus')
   const jiraStatusChecked = useAppStoreKey('jiraStatusChecked')
   const jiraStatusContextKey = useAppStoreKey('jiraStatusContextKey')
+  const matterStatus = useAppStoreKey('matterStatus')
+  const matterStatusChecked = useAppStoreKey('matterStatusChecked')
+  const matterStatusContextKey = useAppStoreKey('matterStatusContextKey')
   const linearConnected = useLinearProviderConnected()
   const linearStatusChecked = useAppStoreKey('linearStatusChecked')
   const linearStatusContextKey = useAppStoreKey('linearStatusContextKey')
@@ -69,6 +72,10 @@ export function useTaskSourceProviderReadiness(
   const jiraConnected = !jiraChecking && jiraStatus.connected === true
   const linearChecking =
     linearStatusContextKey !== providerRuntimeContextKey || !linearStatusChecked
+  const matterChecking =
+    !matterStatusChecked ||
+    (matterStatusContextKey !== null && matterStatusContextKey !== providerRuntimeContextKey)
+  const matterConnected = !matterChecking && matterStatus.connected === true
   // Normalization returns a new array, so memoize by provider contents.
   const visibleProvidersKey = visibleProviders.join(',')
 
@@ -99,6 +106,11 @@ export function useTaskSourceProviderReadiness(
         connected: jiraConnected,
         checking: jiraChecking,
         visible: visible.has('jira')
+      },
+      matter: {
+        connected: matterConnected,
+        checking: matterChecking,
+        visible: visible.has('matter')
       }
     }
   }, [
@@ -106,6 +118,8 @@ export function useTaskSourceProviderReadiness(
     gitlabConnected,
     jiraChecking,
     jiraConnected,
+    matterChecking,
+    matterConnected,
     linearChecking,
     linearConnected,
     linearSkillInstalled,

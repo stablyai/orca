@@ -14,12 +14,14 @@ import {
 import { useWorkItemSourceFoundation } from './use-work-item-source-foundation'
 import { useSmartWorkspaceGithubSearch } from './use-smart-workspace-github-search'
 import { useSmartWorkspaceJiraSearch } from './use-smart-workspace-jira-search'
+import { useSmartWorkspaceMatterSearch } from './use-smart-workspace-matter-search'
 import { useSmartWorkspaceGitlabSearch } from './use-smart-workspace-gitlab-search'
 import { useWorkItemSourcePresentation } from './use-work-item-source-presentation'
 import { useSmartWorkspaceSecondarySearches } from './use-smart-workspace-secondary-searches'
 
 export function useWorkItemSourceSearch({
   jiraSourceContext = null,
+  matterSourceContext = null,
   disabled = false,
   textOnly = false,
   branchesEnabled = true,
@@ -33,6 +35,7 @@ export function useWorkItemSourceSearch({
   const normalizedProps: NormalizedWorkItemSourceSearchProps = {
     ...props,
     jiraSourceContext,
+    matterSourceContext,
     disabled,
     textOnly,
     branchesEnabled,
@@ -137,6 +140,7 @@ export function useWorkItemSourceSearch({
     foundation,
     shouldQueryJira ? jiraSearchQuery : null
   )
+  const matterRecovery = useSmartWorkspaceMatterSearch(foundation)
   const shouldQueryGitlab =
     sourceQueryWithinLimit &&
     !repoBackedSourcesDisabled &&
@@ -170,7 +174,8 @@ export function useWorkItemSourceSearch({
             mode: 'jira' as const,
             failed: jiraConnectionFailed || jiraRecovery.failed,
             retry: jiraConnectionFailed ? foundation.jiraConnection.retry : jiraRecovery.retry
-          }
+          },
+          { mode: 'matter' as const, ...matterRecovery }
         ].filter(({ failed }) => failed)
   const resolveRow = useCallback(
     (row: (typeof presentation.rows)[number]) =>
@@ -180,7 +185,8 @@ export function useWorkItemSourceSearch({
           github: foundation.githubSourceContext,
           gitlab: foundation.gitlabSourceContext ?? null,
           linear: foundation.linearSourceContext,
-          jira: foundation.jiraSource.boundSourceContext ?? foundation.jiraSourceContext
+          jira: foundation.jiraSource.boundSourceContext ?? foundation.jiraSourceContext,
+          matter: foundation.matterSourceContext ?? null
         },
         foundation.jiraConnectionStatus?.sites
       ),
@@ -190,6 +196,7 @@ export function useWorkItemSourceSearch({
       foundation.linearSourceContext,
       foundation.jiraSource.boundSourceContext,
       foundation.jiraSourceContext,
+      foundation.matterSourceContext,
       foundation.jiraConnectionStatus?.sites
     ]
   )

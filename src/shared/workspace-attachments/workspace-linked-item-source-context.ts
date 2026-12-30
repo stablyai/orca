@@ -17,6 +17,7 @@ function resolveLinkedItemProvider(
     title: item.title ?? '',
     ...(item.linearIdentifier ? { linearIdentifier: item.linearIdentifier } : {}),
     ...(item.jiraIdentifier ? { jiraIdentifier: item.jiraIdentifier } : {}),
+    ...(item.matterIdentifier ? { matterIdentifier: item.matterIdentifier } : {}),
     ...(item.repoId ? { repoId: item.repoId } : {})
   })
 }
@@ -35,6 +36,14 @@ export function isWorkspaceLinkedItemSourceContextMatch(
   const itemProvider = resolveLinkedItemProvider(item)
   if (itemProvider !== context.provider) {
     return false
+  }
+  if (itemProvider === 'matter') {
+    return (
+      item.type === 'issue' &&
+      item.number === 0 &&
+      Boolean(item.matterIdentifier?.trim()) &&
+      context.providerIdentity?.provider === 'matter'
+    )
   }
   if (itemProvider !== 'jira') {
     return true

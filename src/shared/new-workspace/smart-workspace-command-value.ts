@@ -7,13 +7,14 @@ export type SmartWorkspaceCommandRowKind =
   | 'linear'
   | 'jira'
   | 'jira-account'
+  | 'matter'
 
 export type SmartWorkspaceCommandRow = {
   kind: SmartWorkspaceCommandRowKind
   value: string
 }
 
-export type SmartWorkspaceSourceIntent = 'github' | 'gitlab' | 'linear' | 'jira' | null
+export type SmartWorkspaceSourceIntent = 'github' | 'gitlab' | 'linear' | 'jira' | 'matter' | null
 
 export function resolveSmartWorkspaceCommandValue({
   currentValue,
@@ -58,6 +59,11 @@ export function resolveSmartWorkspaceCommandValue({
     const jiraRow = rows.find((row) => row.kind === 'jira')
     if (jiraRow) {
       return jiraRow.value
+    }
+  } else if (sourceIntent === 'matter') {
+    const matterRow = rows.find((row) => row.kind === 'matter')
+    if (matterRow) {
+      return matterRow.value
     }
   }
 

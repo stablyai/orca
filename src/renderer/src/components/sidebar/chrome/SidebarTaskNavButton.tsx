@@ -1,6 +1,7 @@
 import React from 'react'
 import { Github, Gitlab, List } from 'lucide-react'
 import { JiraIcon } from '@/components/icons/JiraIcon'
+import { MatterIcon } from '@/components/icons/MatterIcon'
 import { LinearIcon } from '@/components/icons/LinearIcon'
 import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -83,6 +84,7 @@ export function SidebarTaskNavButton(): React.JSX.Element | null {
   )
   const linearStatus = useAppStoreKey('linearStatus')
   const linearStatusChecked = useAppStoreKey('linearStatusChecked')
+  const matterStatus = useAppStoreKey('matterStatus')
   const checkLinearConnection = appStoreActions.checkLinearConnection
   const prefetchWorkItems = appStoreActions.prefetchWorkItems
   const activeRepoId = useAppStoreKey('activeRepoId')
@@ -100,13 +102,15 @@ export function SidebarTaskNavButton(): React.JSX.Element | null {
         preferredVisibleTaskProviders,
         {
           gitlabInstalled: preflightStatusCurrent && preflightStatus?.glab?.installed === true,
-          linearConnected: linearStatus.connected === true
+          linearConnected: linearStatus.connected === true,
+          matterConnected: matterStatus.connected === true
         },
         defaultTaskSource
       ),
     [
       defaultTaskSource,
       linearStatus.connected,
+      matterStatus.connected,
       preferredVisibleTaskProviders,
       preflightStatusCurrent,
       preflightStatus?.glab?.installed
@@ -213,6 +217,14 @@ export function SidebarTaskNavButton(): React.JSX.Element | null {
                 onOpen={() => openTaskPage({ taskSource: 'jira' })}
               >
                 <JiraIcon className="size-3.5" />
+              </TaskProviderShortcut>
+            ) : null}
+            {visibleTaskProviders.includes('matter') ? (
+              <TaskProviderShortcut
+                label={t('auto.components.sidebar.SidebarNav.matter', 'Open Matter tasks')}
+                onOpen={() => openTaskPage({ taskSource: 'matter' })}
+              >
+                <MatterIcon className="size-3.5" />
               </TaskProviderShortcut>
             ) : null}
           </span>

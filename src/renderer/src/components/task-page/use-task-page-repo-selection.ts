@@ -50,8 +50,15 @@ export function useTaskPageRepoSelection(
 ) {
   const { languageRevision, settings, pageData } = groups.taskPage
   const { repos } = groups.repoCatalog
-  const { linearStatus, preflightStatus, jiraStatus, preflightStatusCurrent, linearConnected } =
-    groups.providerStatus
+  const {
+    linearStatus,
+    preflightStatus,
+    jiraStatus,
+    preflightStatusCurrent,
+    linearConnected,
+    matterConnected,
+    matterStatus
+  } = groups.providerStatus
   const { updateSettings } = appStoreActions
   const eligibleRepos = useMemo(() => getTaskEligibleRepos(repos), [repos])
 
@@ -142,13 +149,15 @@ export function useTaskPageRepoSelection(
         preferredVisibleTaskProviders,
         {
           gitlabInstalled: preflightStatusCurrent && preflightStatus?.glab?.installed === true,
-          linearConnected: linearConnected === true
+          linearConnected: linearConnected === true,
+          matterConnected: matterConnected === true
         },
         defaultTaskSource
       ),
     [
       defaultTaskSource,
       linearConnected,
+      matterConnected,
       preferredVisibleTaskProviders,
       preflightStatusCurrent,
       preflightStatus?.glab?.installed
@@ -204,7 +213,8 @@ export function useTaskPageRepoSelection(
       selectedLinearWorkspace,
       jiraSites,
       selectedJiraSiteId,
-      selectedJiraSite
+      selectedJiraSite,
+      matterStatus
     },
     listOptions: {
       defaultTaskSource,

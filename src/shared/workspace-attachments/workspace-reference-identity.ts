@@ -1,4 +1,5 @@
 import { parseJiraIssueUrl, JIRA_ISSUE_KEY_PATTERN } from '../jira/jira-issue-url'
+import { buildMatterIssueUrl } from '../matter/matter-issue-url'
 import { parseLinearIssueInput, parseLinearIssueUrlIntent } from '../linear/links'
 import { getTaskSourceCacheScope } from '../work-items/task-source-context'
 import type { WorkspaceAttachment } from '../worktree/types'
@@ -177,7 +178,7 @@ function parseReferenceRoute(
 }
 
 export function getWorkspaceReferenceIdentifier(item: WorkspaceAttachment): string | undefined {
-  return item.identifier ?? item.linearIdentifier ?? item.jiraIdentifier
+  return item.identifier ?? item.linearIdentifier ?? item.jiraIdentifier ?? item.matterIdentifier
 }
 
 function externalUrl(item: WorkspaceAttachment): string | undefined {
@@ -205,6 +206,10 @@ function externalUrl(item: WorkspaceAttachment): string | undefined {
         : undefined
     case 'linear':
       return undefined
+    case 'matter':
+      return identity.baseUrl && identifier
+        ? buildMatterIssueUrl(identity.baseUrl, identifier)
+        : undefined
   }
 }
 

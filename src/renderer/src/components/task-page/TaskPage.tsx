@@ -39,6 +39,7 @@ import { useTaskPageGlobalEffects } from './use-task-page-global-effects'
 import { useTaskPageLinearEffects } from './linear/use-task-page-linear-effects'
 import { useTaskPageJiraListEffects } from './jira/listing/use-task-page-jira-list-effects'
 import { useTaskPageComposerActions } from './use-task-page-composer-actions'
+import { useTaskPageMatterListState } from './matter/use-task-page-matter-list-state'
 import type { TaskPageGroups } from './task-page-groups'
 import { TaskPageSurface } from './Surface'
 
@@ -136,6 +137,7 @@ function useTaskPageGroups(): TaskPageGroups {
     jiraView,
     jiraLoad
   } = useTaskPageJiraListState(source)
+  const { matterList } = useTaskPageMatterListState(source)
   useTaskPageResumeRestoration({
     ...source,
     githubSearch,
@@ -351,6 +353,7 @@ function useTaskPageGroups(): TaskPageGroups {
     jiraSearch,
     jiraView,
     jiraLoad,
+    matterList,
     linearTeams,
     jiraProjectList,
     gitlabList,

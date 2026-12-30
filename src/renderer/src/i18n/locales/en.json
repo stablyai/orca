@@ -6548,7 +6548,8 @@
         "gitlabSearchMrs": "Search GitLab merge requests",
         "blockedBadge": "Blocked",
         "blockedByOpenIssues_one": "Blocked by {{count}} open issue",
-        "blockedByOpenIssues_other": "Blocked by {{count}} open issues"
+        "blockedByOpenIssues_other": "Blocked by {{count}} open issues",
+        "matter": "Matter"
       },
       "Terminal": {
         "73768427cf": "Close",
@@ -12749,7 +12750,8 @@
           "integrationsLink": "Integrations",
           "skillHint": ". After Linear is connected, usage examples stay under Settings → Linear.",
           "incompleteBannerBodyWithLinear": "Expand a provider to connect or hide it. For Linear, set up API access, install the skill and enable Show in Tasks.",
-          "30255b39dc": "Task providers"
+          "30255b39dc": "Task providers",
+          "matterDescription": "Connect a Matter server and show its ISS issues in Tasks."
         },
         "TerminalAppearanceSection": {
           "db632cb50e": "Dim panes that don’t have focus.",
@@ -17005,7 +17007,8 @@
           "editorReplacesViewer": "Opens {{value0}} instead of Orca’s viewer",
           "editorMayReplaceViewer": "May open {{value0}} instead of Orca’s viewer",
           "statusBar": "Status bar",
-          "font": "Font for the terminal, editor or interface"
+          "font": "Font for the terminal, editor or interface",
+          "taskSource": "Task source"
         },
         "PluginCardAction": {
           "installed": "Installed",
@@ -19319,7 +19322,8 @@
             "crossRepoDifferentTaskSource": "The GitHub URL points to {{repo}}, which is different from the selected task source.",
             "crossRepoDifferentProject": "The GitHub URL points to {{repo}}, which is different from the selected project.",
             "useAsWorkspaceName": "Use <name>\"{{name}}\"</name> as workspace name",
-            "createNewBranchNamed": "Create new branch <name>{{name}}</name>"
+            "createNewBranchNamed": "Create new branch <name>{{name}}</name>",
+            "matterMode": "Matter"
           },
           "ProjectCombobox": {
             "empty": "No projects match your search.",
@@ -19351,7 +19355,8 @@
                   "b1418294ea": "Start typing to search GitLab MRs and issues.",
                   "80e7791c93": "No matching branches.",
                   "b4e65d98a6": "Start typing to search Linear issues.",
-                  "5ba5d3e516": "Start typing to search Jira issues, or paste an issue URL."
+                  "5ba5d3e516": "Start typing to search Jira issues, or paste an issue URL.",
+                  "matter": "Start typing to search Matter issues."
                 }
               }
             }
@@ -31281,7 +31286,48 @@
         "incompleteProjectPage": "Jira returned an incomplete project page.",
         "projectListLimit": "Jira project list exceeded the page limit. Select a project with JQL instead.",
         "invalidCloudId": "The site did not report a valid Atlassian cloud ID."
+      },
+      "matter": {
+        "notConfigured": "Set the Matter server URL and personal access token in Settings > Tasks.",
+        "notAuthorized": "Matter rejected the personal access token.",
+        "requestFailed": "Matter request failed."
       }
+    },
+    "matter": {
+      "connected": "Connected to Matter",
+      "disconnected": "Disconnected from Matter",
+      "connectTitle": "Connect Matter",
+      "connectDescription": "Enter the Matter service URL and a personal access token. The token is stored in Orca’s encrypted credential store.",
+      "connectButton": "Connect",
+      "baseUrlPlaceholder": "http://matter-host:3211",
+      "baseUrlLabel": "Matter base URL",
+      "tokenPlaceholder": "Personal access token",
+      "tokenLabel": "Matter personal access token",
+      "disconnect": "Disconnect",
+      "label": "Matter",
+      "showDescription": "Include Matter in the Tasks page source picker and sidebar shortcuts.",
+      "connectEmptyTitle": "Connect Matter",
+      "connectEmptyDescription": "Add your Matter server URL and personal access token in Settings > Tasks to browse issues here.",
+      "openSettings": "Open Settings",
+      "backToList": "Back to Matter issues",
+      "startWorkspace": "Start workspace",
+      "type": "Type",
+      "assignees": "Assignees",
+      "labels": "Labels",
+      "dates": "Dates",
+      "project": "Project",
+      "activity": "Activity",
+      "noActivity": "No activity yet.",
+      "listLabel": "Matter issues",
+      "shownCount": "{{count}} shown",
+      "refresh": "Refresh Matter issues",
+      "empty": "No Matter issues match this filter.",
+      "loadingMore": "Loading…",
+      "loadMore": "Load more",
+      "projectPicker": "Matter project",
+      "allProjects": "All Matter projects",
+      "searchPlaceholder": "Search Matter issues",
+      "searchLabel": "Search Matter issues"
     }
   },
   "editorConflicts": {

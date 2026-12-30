@@ -1,9 +1,7 @@
 /** Local patch (item 188): renderer -> host calls for the built-in Matter task source. */
-import {
-  rowLessSourceTarget,
-  type RowLessSource
-} from '@/runtime/hosts/selection/default-creation-host'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import { taskSourceRuntimeTarget } from '@/lib/work-items/task-source-runtime-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import type { TaskSourceContext } from '#shared/work-items/task-source-context'
 import type { MatterConnectionStatus } from '#shared/matter/matter-types'
 import type {
@@ -13,10 +11,13 @@ import type {
   MatterProjectListResult
 } from '#shared/rpc-contract/matter/matter-rpc-results'
 
-type MatterSource = RowLessSource | TaskSourceContext | null | undefined
+type MatterSource = RuntimeClientTarget | TaskSourceContext | null | undefined
 
-function targetOf(source: MatterSource) {
-  return source ? rowLessSourceTarget(source) : ({ kind: 'local' } as const)
+function targetOf(source: MatterSource): RuntimeClientTarget {
+  if (!source) {
+    return { kind: 'local' }
+  }
+  return source.kind === 'task-source' ? taskSourceRuntimeTarget(source) : source
 }
 
 export async function matterStatusForTarget(source: MatterSource): Promise<MatterConnectionStatus> {

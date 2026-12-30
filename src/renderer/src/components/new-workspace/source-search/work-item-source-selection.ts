@@ -6,6 +6,7 @@ import {
   buildGitLabWorkspaceSource,
   buildLinearWorkspaceSource,
   buildJiraWorkspaceSource,
+  buildMatterWorkspaceSource,
   type WorkspaceSourceLinkedItem
 } from '../../../../../shared/new-workspace/workspace-source'
 import { parseGitHubIssueOrPRLink } from '../../../../../shared/github/repositories/links'
@@ -14,7 +15,7 @@ import { bindJiraIssueSourceContext } from './use-jira-url-source'
 import type { RowEntry } from '@/lib/workspace/creation/smart-workspace-name-field-model'
 
 export type WorkItemSourceContexts = Record<
-  'github' | 'gitlab' | 'linear' | 'jira',
+  'github' | 'gitlab' | 'linear' | 'jira' | 'matter',
   TaskSourceContext | null
 >
 export function resolveWorkItemSourceRow(
@@ -66,6 +67,34 @@ export function resolveWorkItemSourceRow(
           }
         : undefined
     }
+  }
+  if (row.kind === 'matter') {
+    const source = contexts.matter
+    const issue = row.issue
+    const context = source
+      ? {
+          ...source,
+          providerIdentity: {
+            provider: 'matter' as const,
+            workspaceId:
+              source.providerIdentity?.provider === 'matter'
+                ? source.providerIdentity.workspaceId
+                : null,
+            projectId: issue.projectId ?? null,
+            baseUrl:
+              source.providerIdentity?.provider === 'matter'
+                ? source.providerIdentity.baseUrl
+                : issue.url.replace(/\/?\?issue=.*$/, '') || null
+          }
+        }
+      : null
+    return context
+      ? {
+          ...buildMatterWorkspaceSource(issue),
+          identifier: issue.id,
+          taskSourceContext: context
+        }
+      : null
   }
   if (row.kind === 'jira') {
     const parsed = parseJiraIssueUrl(row.issue.url)

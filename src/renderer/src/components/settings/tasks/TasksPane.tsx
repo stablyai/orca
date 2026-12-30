@@ -9,11 +9,13 @@ import {
   resolveVisibleTaskProvider
 } from '../../../../../shared/work-items/task-providers'
 import { JiraIcon } from '@/components/icons/JiraIcon'
+import { MatterIcon } from '@/components/icons/MatterIcon'
 import { LinearIcon } from '@/components/icons/LinearIcon'
 import { Button } from '@/components/ui/button'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { CodeHostSetupSteps } from './TaskSourceCodeHostSetup'
 import { JiraSetupSteps } from './TaskSourceJiraSetup'
+import { MatterSetupSteps } from './TaskSourceMatterSetup'
 import { TaskSourceLinearSetup } from './TaskSourceLinearSetup'
 import { TaskSourceProviderCard } from './TaskSourceProviderCard'
 import {
@@ -92,6 +94,18 @@ const PROVIDER_META: Record<
       )
     },
     Icon: ({ className }) => <JiraIcon className={className} />
+  },
+  matter: {
+    get label() {
+      return translate('taskProviders.matter.label', 'Matter')
+    },
+    get description() {
+      return translate(
+        'auto.components.settings.TasksPane.matterDescription',
+        'Connect a Matter server and show its ISS issues in Tasks.'
+      )
+    },
+    Icon: ({ className }) => <MatterIcon className={className} />
   }
 }
 
@@ -101,6 +115,7 @@ export function TasksPane({ settings, updateSettings }: TasksPaneProps): React.J
   const openSettingsPage = appStoreActions.openSettingsPage
   const openSettingsTarget = appStoreActions.openSettingsTarget
   const checkJiraConnection = appStoreActions.checkJiraConnection
+  const checkMatterConnection = appStoreActions.checkMatterConnection
   const refreshPreflightStatus = appStoreActions.refreshPreflightStatus
   const readinessByProvider = useTaskSourceProviderReadiness(visibleProviders)
   useIntegrationProviderStatusRefresh()
@@ -209,6 +224,17 @@ export function TasksPane({ settings, updateSettings }: TasksPaneProps): React.J
                   canHide={canHide}
                   onToggleVisible={() => toggleProvider('linear')}
                   onOpenIntegrations={() => openIntegrations(LINEAR_INTEGRATION_SECTION_ID)}
+                />
+              ) : provider === 'matter' ? (
+                <MatterSetupSteps
+                  connected={readiness.connected}
+                  checking={readiness.checking}
+                  visible={visible}
+                  canHide={canHide}
+                  baseUrl={settings.matterBaseUrl ?? ''}
+                  onToggleVisible={() => toggleProvider('matter')}
+                  onOpenIntegrations={() => openIntegrations()}
+                  onChanged={() => void checkMatterConnection(null, true)}
                 />
               ) : provider === 'jira' ? (
                 <JiraSetupSteps

@@ -51,6 +51,8 @@ export function useWorkItemSourcePresentation(
     gitlabSourceAvailable,
     gitlabItems,
     jiraIssues,
+    matterAvailable,
+    matterIssues,
     linearAvailable,
     linearStatusChecked,
     linearIssues,
@@ -132,6 +134,12 @@ export function useWorkItemSourcePresentation(
         value,
         debouncedQuery
       }),
+      matterAvailable,
+      matterIssues: getVisibleHeldProviderResults({
+        items: matterIssues,
+        value,
+        debouncedQuery
+      }),
       linearAvailable: linearAvailable && !linearUrlLookupFailed,
       linearIssues: prioritizeSmartWorkspaceLinearIssueResults(
         value,
@@ -170,6 +178,8 @@ export function useWorkItemSourcePresentation(
     jiraSource.intent,
     jiraSource.issue,
     jiraIssues,
+    matterAvailable,
+    matterIssues,
     linearAvailable,
     linearIssues,
     linearUrlIntentOwnsInput,
@@ -194,7 +204,7 @@ export function useWorkItemSourcePresentation(
   const isQueryStale =
     !linearUrlIntentOwnsInput && trimmedValue.length > 0 && trimmedDebouncedQuery !== trimmedValue
   // Why: unambiguous refs highlight their source row instead of the typed-text fallback.
-  const sourceIntent = useMemo<'github' | 'gitlab' | 'linear' | 'jira' | null>(() => {
+  const sourceIntent = useMemo<'github' | 'gitlab' | 'linear' | 'jira' | 'matter' | null>(() => {
     if (!isSmartWorkspaceSourceQueryWithinLimit(value)) {
       return null
     }
@@ -204,6 +214,9 @@ export function useWorkItemSourcePresentation(
     }
     if (jiraSource.intent) {
       return 'jira'
+    }
+    if (matterAvailable && mode === 'matter' && rows.some((row) => row.kind === 'matter')) {
+      return 'matter'
     }
     if (/^#\d+$/.test(trimmed) || githubUrlIntent !== null) {
       return 'github'
@@ -224,7 +237,7 @@ export function useWorkItemSourcePresentation(
       }
     }
     return null
-  }, [githubUrlIntent, jiraSource.intent, linearAvailable, rows, value])
+  }, [githubUrlIntent, jiraSource.intent, linearAvailable, matterAvailable, mode, rows, value])
   // Why: a slow host status read must not let Enter accept a pasted Linear URL as plain text.
   const unresolvedLinearUrlIntent =
     linearUrlIntentOwnsInput &&
