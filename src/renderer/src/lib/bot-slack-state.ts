@@ -264,18 +264,13 @@ function useShownBotSlack(ref: BotRef | null): BotSlackView {
     window.addEventListener('focus', onFocus)
     return () => window.removeEventListener('focus', onFocus)
   }, [ref, account])
-  // The owner may sign in from another window, or from Slack.
-  const needsOwner =
-    view.status === 'ready' &&
-    everyTeam(view.slack).some((team) => team.state === 'installed' && team.needsOwner)
+  // The owner may link their account elsewhere, or a paired computer switch its own.
   useEffect(
     () =>
-      ref && needsOwner
-        ? onBotsChanged(() => void refreshBotSlack(ref, true), ref.hostId, {
-            kinds: ['settings', 'bot']
-          })
+      ref
+        ? onBotsChanged(() => void readBotSlackOnDemand(ref), ref.hostId, { kinds: ['settings'] })
         : undefined,
-    [ref, needsOwner]
+    [ref]
   )
   return view
 }

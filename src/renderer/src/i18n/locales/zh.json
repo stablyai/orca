@@ -35038,6 +35038,7 @@
       "cap": "此处最多 {{count}} 人",
       "saving": "正在保存…",
       "retry": "重试",
+      "addedCount": "已添加 {{count}}/{{max}} 项",
       "addFailed": "无法添加 {{names}}",
       "removeFailed": "无法移除你添加的人员",
       "keptOnlyMe": "已移除 {{names}}",
@@ -35053,8 +35054,7 @@
       "removeAllPrompt_other": "确定移除全部 {{count}} 项？",
       "showLess": "收起",
       "addSelected": "添加 {{count}} 项",
-      "nobodyLeft": "没有可添加的人",
-      "nearlyFull": "已添加 {{count}}/{{max}} 人。达到 {{max}} 人后，需先移除某人才能再添加。"
+      "nobodyLeft": "没有可添加的人"
     },
     "workspaces": {
       "showMore": "再显示 {{count}} 个",
@@ -35067,14 +35067,14 @@
       "heading": "工作区 · {{total}}"
     },
     "connector": {
+      "howToAsk": "提问方式",
       "titleSeparator": " · ",
       "removeFrom": "从 {{place}} 移除…",
       "actions": "{{name}} 操作",
       "reconnecting": "正在重新连接…",
       "credentialsUnreadable": "无法读取凭据",
       "credentialsUnreadableOwner": "无法读取 {{host}} 上已保存的凭据。所有者需要在该电脑上重新设置。",
-      "failedToStart": "启动失败",
-      "mentionInGroup": "在群组或私信中提及 <code>@{{name}}</code>"
+      "failedToStart": "启动失败"
     },
     "errors": {
       "nameTaken": "已有其他 bot 使用此名称",
@@ -35202,6 +35202,7 @@
         "wrongAccount": "此次登录由另一个 Orca 账户发起。请从当前账户重新使用 Slack 登录。",
         "orcaLimit": "Orca 目前无法在此 Slack 工作区添加更多机器人。你仍可以仅连接这一个。"
       },
+      "howToAsk": "在频道中提及 <code>@{{name}}</code>，或给它发私信",
       "handOff": {
         "confirmMac": "此 Mac 上的 Orca 会使用 {{email}} 的令牌创建 Slack 应用。{{host}} 只会获得此 bot 的应用",
         "confirm": "此电脑上的 Orca 会使用 {{email}} 的令牌创建 Slack 应用。{{host}} 只会获得此 bot 的应用",
@@ -35570,6 +35571,7 @@
         "linked": "已关联 Discord。",
         "waiting": "请在浏览器中完成 Discord 关联…"
       },
+      "howToAsk": "在频道中提及 <code>@Orca</code> 即可开启讨论串，也可以提及 <code>@Orca {{handle}}</code> 直接选中当前这个。在同一讨论串中回复即可继续对话。",
       "connection": {
         "installedBy": "由 {{name}} 安装",
         "yourDefaultHere": "你在此服务器的默认对象：{{name}}",
@@ -35688,6 +35690,7 @@
         "removeNote": "移除后会停止来自 Telegram 的新任务，并清除 {{host}} 上的令牌。这不会在 Telegram 中删除 {{handle}}。",
         "removeConfirm": "移除",
         "removeFailed": "无法移除 Telegram 机器人。",
+        "howToAsk": "直接私信 <code>{{handle}}</code>，或在群组、论坛话题中提及它。回复其消息即可继续对话。",
         "check": "检查",
         "privacyStrip": "群组隐私模式已开启。如需在群组中使用，请在 <code>@BotFather</code> 中关闭（<code>/setprivacy</code>），或将 {{name}} 设为群组管理员。",
         "retry": "重试",
@@ -35848,6 +35851,7 @@
         "removeTitle": "要从 {{place}} 移除 {{name}} 吗？",
         "removeNote": "移除后会停止来自 {{service}} 的新任务，并清除 {{host}} 上的凭据。这不会删除 {{service}} 中的应用。",
         "removeConfirm": "移除",
+        "howToAsk": "私信 <code>{{name}}</code>，或在群组中提及 <code>@{{name}}</code> 以开启讨论串。在同一讨论串中回复即可继续对话。",
         "howToAskMentionOnly": "私信 <code>{{name}}</code>，或在群组中提及 <code>@{{name}}</code>（每次跟进需再次 @ 提及）。",
         "adminLinkCopied": "管理员审批链接已复制到剪贴板",
         "adminLinkCopyFailed": "无法复制管理员审批链接",
@@ -35983,6 +35987,7 @@
       "pause": "暂停",
       "message": "给 {{name}} 发消息：",
       "messageSelf": "给自己发消息：",
+      "address": "<code>{{address}}</code>",
       "copyAddress": "复制地址",
       "prefix": "回复将以 <code>[{{name}}]</code> 开头。",
       "loginActive": "保持 {{host}} 处于唤醒状态，并维持 {{name}} 的 Mac 登录状态。",
@@ -36193,6 +36198,7 @@
         "outsidersUnnamed": "你公司中的其他人会收到一条私密消息，提示他们来找你。",
         "notYet": "请先完成设置，再选择谁可以在 Teams 中向 {{name}} 提问。"
       },
+      "howToAsk": "在它所在的频道中提及 <code>@{{name}}</code>，或给它发送私信。",
       "disconnect": {
         "title": "断开 {{name}} 与 {{company}} 的连接？",
         "unfinished": "这会结束 {{name}} 在 Teams 中的设置。",
@@ -36211,8 +36217,8 @@
       "itsMe": {
         "title": "连接你的 Microsoft 账户",
         "why": "让你的 bot 在 Teams 中认出你",
-        "which": "请使用你在按下“Link Orca account”的那家公司的 Teams 中所用的账户登录。它会关联到你的 Orca 账户。",
-        "again": "每个“Link Orca account”按钮只能用一次，十分钟内有效。请在 Teams 中再按一次。",
+        "which": "请使用你在按下“It’s me”的那家公司的 Teams 中所用的账户登录。它会关联到你的 Orca 账户。",
+        "again": "每个“It’s me”只能用一次，十分钟内有效。请在 Teams 中再按一次。",
         "goBack": "回到 Teams，再问一次。",
         "done": "你的 Microsoft 账户已连接"
       },

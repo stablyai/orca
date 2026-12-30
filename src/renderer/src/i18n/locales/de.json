@@ -33707,6 +33707,7 @@
         "wrongAccount": "Diese Anmeldung wurde von einem anderen Orca-Konto aus gestartet. Melde dich von diesem Konto aus erneut bei Slack an.",
         "orcaLimit": "Orca kann diesem Slack-Workspace gerade keine weiteren Bots hinzufügen. Du kannst trotzdem nur diesen verbinden."
       },
+      "howToAsk": "Erwähne <code>@{{name}}</code> in einem Kanal oder sende ihm eine Direktnachricht.",
       "handOff": {
         "confirmMac": "Orca auf diesem Mac erstellt die Slack-App mit dem Token von {{email}}. {{host}} erhält nur die App dieses Bots.",
         "confirm": "Orca auf diesem Computer erstellt die Slack-App mit dem Token von {{email}}. {{host}} erhält nur die App dieses Bots.",
@@ -33734,7 +33735,7 @@
         "waiting": "Für den Wechsel zu {{name}} ist eine Genehmigung in Slack nötig.",
         "replyAs": "Deine Antworten erscheinen als"
       },
-      "mentionLine": "Erwähne <code>@{{name}}</code> in einem Kanal oder einer DM",
+      "mentionLine": "Erwähne <code>@{{name}}</code> in einem Kanal oder einer DM.",
       "reconnect": {
         "expiredTitle": "Slack-Token abgelaufen",
         "whyMine": "Jeder Computer hat sein eigenes Slack-Token. Slack akzeptiert das von {{email}} verwendete nicht mehr.",
@@ -33841,6 +33842,7 @@
       "cap": "Hier sind höchstens {{count}} Personen möglich.",
       "saving": "Wird gespeichert…",
       "retry": "Erneut versuchen",
+      "addedCount": "{{count}} von {{max}} hinzugefügt",
       "addFailed": "Hinzufügen von {{names}} fehlgeschlagen.",
       "removeFailed": "Die hinzugefügten Personen konnten nicht entfernt werden.",
       "keptOnlyMe": "{{names}} entfernt.",
@@ -33856,8 +33858,7 @@
       "removeAllPrompt_other": "Alle {{count}} entfernen?",
       "showLess": "Weniger anzeigen",
       "addSelected": "{{count}} hinzufügen",
-      "nobodyLeft": "Niemand hinzuzufügen",
-      "nearlyFull": "{{count}} von {{max}} hinzugefügt. Bei {{max}} musst du erst jemanden entfernen, um eine weitere Person hinzuzufügen."
+      "nobodyLeft": "Niemand hinzuzufügen"
     },
     "deepLink": {
       "missing": "Diese Unterhaltung ist auf diesem Computer nicht geöffnet.",
@@ -34054,14 +34055,14 @@
       }
     },
     "connector": {
+      "howToAsk": "So fragst du",
       "titleSeparator": " · ",
       "removeFrom": "Aus {{place}} entfernen…",
       "actions": "Aktionen für {{name}}",
       "reconnecting": "Verbindung wird wiederhergestellt…",
       "credentialsUnreadable": "Anmeldedaten konnten nicht gelesen werden",
       "credentialsUnreadableOwner": "Die gespeicherten Anmeldedaten auf {{host}} konnten nicht gelesen werden. Der Eigentümer muss die Verbindung auf diesem Computer erneut einrichten.",
-      "failedToStart": "Start fehlgeschlagen",
-      "mentionInGroup": "Erwähne <code>@{{name}}</code> in einer Gruppe oder einer DM"
+      "failedToStart": "Start fehlgeschlagen"
     },
     "webhooks": {
       "hookCount": "{{count}} Hooks",
@@ -35500,6 +35501,7 @@
         "linked": "Discord verknüpft.",
         "waiting": "Schließe die Verknüpfung mit Discord im Browser ab…"
       },
+      "howToAsk": "Erwähne <code>@Orca</code> in einem Kanal, um einen Thread zu starten, oder wähle diesen Bot direkt mit <code>@Orca {{handle}}</code> aus. Schreibe im Thread weiter.",
       "connection": {
         "installedBy": "installiert von {{name}}",
         "yourDefaultHere": "Dein Standard hier: {{name}}",
@@ -35629,6 +35631,7 @@
         "removeNote": "Durch das Entfernen werden neue Aufgaben aus Telegram gestoppt und der Token von {{host}} gelöscht. {{handle}} wird in Telegram nicht gelöscht.",
         "removeConfirm": "Entfernen",
         "removeFailed": "Telegram-Bot konnte nicht entfernt werden.",
+        "howToAsk": "Sende eine Direktnachricht an <code>{{handle}}</code> oder erwähne den Bot in einer Gruppe oder einem Foren-Thema. Antworte auf seine Nachrichten, um fortzufahren.",
         "check": "Prüfen",
         "privacyStrip": "Group Privacy ist aktiviert. Deaktiviere es für Gruppen in <code>@BotFather</code> (<code>/setprivacy</code>) oder mache {{name}} zum Gruppen-Admin.",
         "retry": "Erneut versuchen",
@@ -35789,6 +35792,7 @@
         "removeTitle": "{{name}} aus {{place}} entfernen?",
         "removeNote": "Durch das Entfernen werden neue Aufgaben aus {{service}} gestoppt und die Zugangsdaten von {{host}} gelöscht. Die App in {{service}} wird nicht gelöscht.",
         "removeConfirm": "Entfernen",
+        "howToAsk": "Sende eine Direktnachricht an <code>{{name}}</code> oder erwähne <code>@{{name}}</code> in einer Gruppe, um einen Thread zu starten. Antworte im Thread, um fortzufahren.",
         "appSettings": "{{service}}-App-Einstellungen",
         "exportDiagnostics": "Diagnosedaten exportieren",
         "listensLocal": "Lauscht, solange auf {{host}} kein Ruhezustand aktiv ist.",
@@ -35930,6 +35934,7 @@
       "pause": "Pausieren",
       "message": "Schreibe {{name}} unter",
       "messageSelf": "Schreibe dir selbst unter",
+      "address": "<code>{{address}}</code>",
       "copyAddress": "Adresse kopieren",
       "prefix": "Antworten beginnen mit <code>[{{name}}]</code>.",
       "loginActive": "Verhindere den Ruhezustand auf {{host}} und halte die Mac-Anmeldung von {{name}} aktiv.",
@@ -36140,6 +36145,7 @@
         "outsidersUnnamed": "Alle anderen in deiner Firma erhalten eine private Nachricht mit dem Hinweis, dich um Zugriff zu bitten.",
         "notYet": "Schließe zuerst die Einrichtung ab, um auszuwählen, wer {{name}} in Teams fragen kann."
       },
+      "howToAsk": "Erwähne <code>@{{name}}</code> in einem Kanal, in dem er ist, oder schick ihm eine Direktnachricht.",
       "disconnect": {
         "title": "{{name}} von {{company}} trennen?",
         "unfinished": "Damit endet die Einrichtung von {{name}} in Teams.",
@@ -36158,8 +36164,8 @@
       "itsMe": {
         "title": "Verbinde dein Microsoft-Konto",
         "why": "damit deine Bots dich in Teams erkennen",
-        "which": "Melde dich mit dem Konto an, das du in Teams bei der Firma nutzt, bei der du auf „Link Orca account“ gedrückt hast. Es wird mit deinem Orca-Konto verknüpft.",
-        "again": "Jede Schaltfläche „Link Orca account“ gilt einmal und zehn Minuten lang. Drücke in Teams noch einmal darauf.",
+        "which": "Melde dich mit dem Konto an, das du in Teams bei der Firma nutzt, bei der du auf „It’s me“ gedrückt hast. Es wird mit deinem Orca-Konto verknüpft.",
+        "again": "Jedes „It’s me“ gilt einmal und zehn Minuten lang. Drücke in Teams noch einmal darauf.",
         "goBack": "Geh zurück zu Teams und frag noch einmal.",
         "done": "Dein Microsoft-Konto ist verbunden"
       },

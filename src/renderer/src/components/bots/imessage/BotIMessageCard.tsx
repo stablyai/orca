@@ -16,9 +16,10 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/ex
 import { connectorDiagnosticsAction } from '../connectors/connector-card-actions'
 import { BotConnectorRowFrame } from '../connectors/BotConnectorRow'
 import { BotConnectorNotice } from '../connectors/BotConnectorNotice'
+import { BotConnectorSection } from '../connectors/bot-connector-people'
 import { BotAppBrandLogo } from '../apps/BotAppBrandLogo'
 import { BotHowToAsk, HOW_TO_ASK_ESCAPED } from '../connectors/BotHowToAsk'
-import { BOT_CONNECTOR_NOTE, WhoCanAskInset } from '../access/BotWhoCanAskInsetList'
+import { WhoCanAskInset } from '../access/BotWhoCanAskInsetList'
 
 type Operation = IMessageManagement['operation']
 function pauseDetail(t: Translate, card: IMessageCard, name: string) {
@@ -123,29 +124,18 @@ export function BotIMessageCard({ bot, card }: { bot: Bot; card: IMessageCard })
     })
     setBusy(false)
   }
-  const description = dedicated
-    ? t('bots.imessage.separate', 'Separate Apple Account')
-    : t('bots.imessage.personal', 'Your Apple Account')
   return (
     <BotConnectorRowFrame
       icon={null}
       logo={<BotAppBrandLogo app={{ id: 'imessage', Icon: MessageCircle }} />}
       name={t('bots.imessage.name', 'iMessage')}
-      description={description}
-      pageLine={
-        <span className="flex min-w-0 items-center gap-1">
-          <span className="shrink-0">
-            {dedicated
-              ? t('bots.imessage.message', 'Message {{name}} at', { name })
-              : t('bots.imessage.messageSelf', 'Message yourself at')}
-          </span>
-          <span className="truncate text-foreground">{address}</span>
-          <CopyTextButton text={address} label={t('bots.imessage.copyAddress', 'Copy address')} />
-        </span>
+      description={
+        dedicated
+          ? t('bots.imessage.separate', 'Separate Apple Account')
+          : t('bots.imessage.personal', 'Your Apple Account')
       }
       status={notice?.status ?? null}
       actions={{
-        note: description,
         link: {
           label: t('bots.imessage.openIn', 'Open in Messages'),
           onClick: () => void run('open')
@@ -183,26 +173,48 @@ export function BotIMessageCard({ bot, card }: { bot: Bot; card: IMessageCard })
           </BotConnectorNotice>
         </div>
       )}
-      <WhoCanAskInset owner={bot.shareViewer?.ownerName || t('bots.whoCanAsk.you', 'You')} />
-      {dedicated ? null : (
-        <p className={BOT_CONNECTOR_NOTE}>
-          <BotHowToAsk
-            plain
-            text={t('bots.imessage.prefix', 'Replies start with <code>[{{name}}]</code>.', {
-              name,
-              ...HOW_TO_ASK_ESCAPED
-            })}
-          />
-        </p>
-      )}
-      <p className={BOT_CONNECTOR_NOTE}>
-        {dedicated
-          ? t('bots.imessage.loginActive', 'Keep {{host}} awake and {{name}}’s Mac login active.', {
-              name,
-              host
-            })
-          : t('bots.imessage.listens', 'Listens while {{host}} is awake.', { host })}
-      </p>
+      <BotConnectorSection title={t('bots.connector.howToAsk', 'How to ask')}>
+        <div className="mb-3 space-y-1.5 text-xs leading-5 text-muted-foreground">
+          <p>
+            {dedicated
+              ? t('bots.imessage.message', 'Message {{name}} at', { name })
+              : t('bots.imessage.messageSelf', 'Message yourself at')}{' '}
+            <span className="inline-flex max-w-full items-center align-middle [&>code]:truncate">
+              <BotHowToAsk
+                text={t('bots.imessage.address', '<code>{{address}}</code>', {
+                  address,
+                  ...HOW_TO_ASK_ESCAPED
+                })}
+              />
+              <CopyTextButton
+                text={address}
+                label={t('bots.imessage.copyAddress', 'Copy address')}
+              />
+            </span>
+            {!dedicated && (
+              <>
+                <br />
+                <BotHowToAsk
+                  text={t('bots.imessage.prefix', 'Replies start with <code>[{{name}}]</code>.', {
+                    name,
+                    ...HOW_TO_ASK_ESCAPED
+                  })}
+                />
+              </>
+            )}
+          </p>
+          <p>
+            {dedicated
+              ? t(
+                  'bots.imessage.loginActive',
+                  'Keep {{host}} awake and {{name}}’s Mac login active.',
+                  { name, host }
+                )
+              : t('bots.imessage.listens', 'Listens while {{host}} is awake.', { host })}
+          </p>
+        </div>
+      </BotConnectorSection>
+      <WhoCanAskInset owner={t('bots.whoCanAsk.you', 'You')} />
     </BotConnectorRowFrame>
   )
 }

@@ -34019,6 +34019,7 @@
         "wrongAccount": "このサインインは別の Orca アカウントから開始されました。現在のアカウントから Slack で再度サインインしてください。",
         "orcaLimit": "現在、Orca はこの Slack ワークスペースにこれ以上ボットを追加できません。このボットだけを接続することはできます。"
       },
+      "howToAsk": "チャンネルで <code>@{{name}}</code> にメンションするか、ダイレクトメッセージを送ってください。",
       "handOff": {
         "confirmMac": "この Mac の Orca が {{email}} のトークンで Slack アプリを作成します。{{host}} には、このボットのアプリだけが渡されます。",
         "confirm": "このコンピュータの Orca が {{email}} のトークンで Slack アプリを作成します。{{host}} には、このボットのアプリだけが渡されます。",
@@ -34046,7 +34047,7 @@
         "waiting": "{{name}} に切り替えるには、Slack での承認が必要です。",
         "replyAs": "あなたの返信の投稿者名"
       },
-      "mentionLine": "チャンネルまたは DM で <code>@{{name}}</code> にメンションしてください",
+      "mentionLine": "チャンネルまたは DM で <code>@{{name}}</code> にメンションしてください。",
       "reconnect": {
         "expiredTitle": "Slack のトークンの有効期限が切れました",
         "whyMine": "Slack のトークンはコンピュータごとに保持されます。{{email}} が使用しているトークンを Slack が受け付けなくなりました。",
@@ -34153,6 +34154,7 @@
       "cap": "ここでは最大 {{count}} 人までです。",
       "saving": "保存中…",
       "retry": "再試行",
+      "addedCount": "{{count}}/{{max}} 件を追加済み",
       "addFailed": "{{names}} を追加できませんでした。",
       "removeFailed": "追加したユーザーを削除できませんでした。",
       "keptOnlyMe": "{{names}} を削除しました。",
@@ -34168,8 +34170,7 @@
       "removeAllPrompt_other": "{{count}} 件すべてを削除しますか？",
       "showLess": "表示を減らす",
       "addSelected": "{{count}} 件を追加",
-      "nobodyLeft": "追加できる人はいません",
-      "nearlyFull": "{{max}} 人中 {{count}} 人を追加済み。{{max}} 人に達したら、誰かを削除すると別の人を追加できます。"
+      "nobodyLeft": "追加できる人はいません"
     },
     "automations": {
       "paused": "一時停止中",
@@ -34355,14 +34356,14 @@
       }
     },
     "connector": {
+      "howToAsk": "依頼方法",
       "titleSeparator": " · ",
       "removeFrom": "{{place}} との連携を解除…",
       "actions": "{{name}} の操作",
       "reconnecting": "再接続中…",
       "credentialsUnreadable": "認証情報を読み取れませんでした",
       "credentialsUnreadableOwner": "{{host}} に保存された認証情報を読み取れませんでした。オーナーがそのコンピュータで再設定する必要があります。",
-      "failedToStart": "起動に失敗しました",
-      "mentionInGroup": "グループまたは DM で <code>@{{name}}</code> にメンションしてください"
+      "failedToStart": "起動に失敗しました"
     },
     "webhooks": {
       "hookCount": "フック {{count}} 件",
@@ -35696,6 +35697,7 @@
         "linked": "Discord を連携しました。",
         "waiting": "ブラウザーで Discord の連携を完了してください…"
       },
+      "howToAsk": "チャンネルで <code>@Orca</code> とメンションするとスレッドが始まります。直接選ぶには <code>@Orca {{handle}}</code> とメンションしてください。やり取りは同じスレッドで続けられます。",
       "connection": {
         "installedBy": "{{name}} がインストール",
         "yourDefaultHere": "このサーバーでのデフォルトの応答先：{{name}}",
@@ -35825,6 +35827,7 @@
         "removeNote": "削除すると Telegram からの新規処理が停止し、{{host}} からトークンが消去されます。Telegram 上の {{handle}} 自体は削除されません。",
         "removeConfirm": "削除",
         "removeFailed": "Telegram ボットを削除できませんでした。",
+        "howToAsk": "<code>{{handle}}</code> にダイレクトメッセージを送るか、グループやフォーラムトピックでメンションしてください。メッセージに返信して続けられます。",
         "check": "確認",
         "privacyStrip": "グループプライバシーがオンです。グループで使用するには、<code>@BotFather</code> でオフにする（<code>/setprivacy</code>）か、{{name}} をグループ管理者にしてください。",
         "retry": "再試行",
@@ -35985,6 +35988,7 @@
         "removeTitle": "{{place}} から {{name}} を削除しますか？",
         "removeNote": "削除すると {{service}} からの新規処理が停止し、{{host}} から認証情報が消去されます。{{service}} 上のアプリ自体は削除されません。",
         "removeConfirm": "削除",
+        "howToAsk": "<code>{{name}}</code> にダイレクトメッセージを送るか、グループで <code>@{{name}}</code> とメンションしてスレッドを開始してください。スレッド内で返信して続けられます。",
         "appSettings": "{{service}} アプリ設定",
         "exportDiagnostics": "診断情報をエクスポート",
         "listensLocal": "{{host}} がスリープしていない間、待機します。",
@@ -36120,6 +36124,7 @@
       "pause": "一時停止",
       "message": "{{name}} へのメッセージ送信先:",
       "messageSelf": "自分へのメッセージ送信先:",
+      "address": "<code>{{address}}</code>",
       "copyAddress": "アドレスをコピー",
       "prefix": "返信は <code>[{{name}}]</code> で始まります。",
       "loginActive": "{{host}} をスリープさせず、{{name}} の Mac ログインを有効にしておいてください。",
@@ -36335,6 +36340,7 @@
         "outsidersUnnamed": "会社のそれ以外の人には、あなたに問い合わせるよう案内する非公開メッセージが届きます。",
         "notYet": "Teams で {{name}} に依頼できる人を選ぶには、先にセットアップを完了してください。"
       },
+      "howToAsk": "参加しているチャネルで <code>@{{name}}</code> をメンションするか、ダイレクトメッセージを送ってください。",
       "disconnect": {
         "title": "{{name}} を {{company}} から切断しますか？",
         "unfinished": "Teams での {{name}} のセットアップを終了します。",
@@ -36353,8 +36359,8 @@
       "itsMe": {
         "title": "Microsoft アカウントを接続",
         "why": "ボットが Teams であなたを認識できるように",
-        "which": "「Link Orca account」を押した会社の Teams で使っているアカウントでサインインしてください。Orca アカウントにリンクされます。",
-        "again": "「Link Orca account」ボタンは 1 回だけ、10 分間有効です。Teams でもう一度押してください。",
+        "which": "「It’s me」を押した会社の Teams で使っているアカウントでサインインしてください。Orca アカウントにリンクされます。",
+        "again": "「It’s me」は 1 回だけ、10 分間有効です。Teams でもう一度押してください。",
         "goBack": "Teams に戻って、もう一度依頼してください。",
         "done": "Microsoft アカウントを接続しました"
       },

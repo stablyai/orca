@@ -22,13 +22,15 @@ import {
   discordGuildDefaultBot
 } from '../../../../../shared/connector-bot-discord-contract'
 import { connectorAddAccessLabel } from '../connectors/bot-connectors'
-import { mentionLine } from '../connectors/BotHowToAsk'
 import { BotConnectorRow } from '../connectors/BotConnectorRow'
+import { BotConnectorSection } from '../connectors/bot-connector-people'
 import type { BotConnectorTitle } from '../connectors/bot-connector-titles'
+import { BotHowToAsk } from '../connectors/BotHowToAsk'
 import { botErrorMessage } from '../core/bot-presentation'
+import { BotWhoCanAskInsetList } from '../access/BotWhoCanAskInsetList'
 import { useConnectorSetup } from '../connectors/ConnectorSetupDialogs'
 import { useBotHostLabel } from '../hosts/use-bot-host-label'
-import { botDiscordErrorMessage } from './bot-discord-copy'
+import { botDiscordErrorMessage, discordHowToAsk } from './bot-discord-copy'
 import { DISCORD } from './BotDiscordSetupFlow'
 import { useOwnedDiscordSetup } from './DiscordSetupMount'
 import { discordCardFace, useDiscordWhoCanAsk } from './use-discord-who-can-ask'
@@ -174,6 +176,7 @@ export function BotDiscordCard(p: {
       toast.error(botErrorMessage(error))
     }
   }
+  const howToAsk = discordHowToAsk(bot)
   return (
     <BotConnectorRow
       connector={DISCORD}
@@ -190,7 +193,7 @@ export function BotDiscordCard(p: {
           : null
       }
       bot={bot}
-      howToAsk={mentionLine(`Orca ${bot.folder}`)}
+      howToAsk={howToAsk}
       people={people}
       defaultOpen={defaultOpen}
       add={
@@ -205,6 +208,16 @@ export function BotDiscordCard(p: {
               onSelect: () => void remove()
             }
           : undefined
+      }
+      body={
+        <>
+          <BotConnectorSection title={t('bots.connector.howToAsk', 'How to ask')}>
+            <p className="mb-3 text-xs leading-5 text-muted-foreground">
+              <BotHowToAsk text={howToAsk} />
+            </p>
+          </BotConnectorSection>
+          <BotWhoCanAskInsetList bot={bot} service={people} />
+        </>
       }
     >
       {addAccess.dialogs}

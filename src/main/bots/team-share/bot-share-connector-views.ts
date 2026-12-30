@@ -84,14 +84,9 @@ function slackState(state: ConnectorBotSlackState): ConnectorBotSlackState {
         postAs: state.postAs,
         postAsPending: state.postAsPending,
         poster: state.poster
-          ? {
-              name: state.poster.name,
-              avatarUrl: state.poster.avatarUrl
-            }
+          ? { name: state.poster.name, avatarUrl: state.poster.avatarUrl }
           : undefined,
-        computerName: state.computerName,
-        owner: state.owner,
-        needsOwner: state.needsOwner
+        computerName: state.computerName
       }
   }
 }

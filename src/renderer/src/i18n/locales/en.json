@@ -32286,6 +32286,7 @@
         "wrongAccount": "This sign-in was started from another Orca account. Sign in with Slack again from this one.",
         "orcaLimit": "Orca can’t add more bots to this Slack workspace right now. You can still connect only this one."
       },
+      "howToAsk": "Mention <code>@{{name}}</code> in a channel, or send it a direct message.",
       "handOff": {
         "confirmMac": "Orca on this Mac creates the Slack app with {{email}}’s token. {{host}} gets only this bot’s app.",
         "confirm": "Orca on this computer creates the Slack app with {{email}}’s token. {{host}} gets only this bot’s app.",
@@ -32313,7 +32314,7 @@
         "waiting": "Switching to {{name}} needs approval in Slack.",
         "replyAs": "Your replies post as"
       },
-      "mentionLine": "Mention <code>@{{name}}</code> in a channel or DM",
+      "mentionLine": "Mention <code>@{{name}}</code> in a channel or DM.",
       "reconnect": {
         "expiredTitle": "Slack token expired",
         "whyMine": "Each computer keeps its own Slack token. Slack stopped accepting the one {{email}} uses.",
@@ -32425,6 +32426,7 @@
       "cap": "{{count}} people is the most here.",
       "saving": "Saving…",
       "retry": "Try again",
+      "addedCount": "{{count}} of {{max}} added",
       "addFailed": "Couldn’t add {{names}}.",
       "removeFailed": "Couldn’t remove the people you added.",
       "keptOnlyMe": "Removed {{names}}.",
@@ -32435,8 +32437,7 @@
       "addPeople": "Add people",
       "removeAllPrompt": "Remove all {{count}}?",
       "addSelected": "Add {{count}}",
-      "nobodyLeft": "No one to add",
-      "nearlyFull": "{{count}} of {{max}} added. At {{max}}, remove someone to add another."
+      "nobodyLeft": "No one to add"
     },
     "deepLink": {
       "missing": "That conversation isn't open on this computer.",
@@ -32974,14 +32975,14 @@
       }
     },
     "connector": {
+      "howToAsk": "How to ask",
       "titleSeparator": " · ",
       "removeFrom": "Remove from {{place}}…",
       "actions": "{{name}} actions",
       "reconnecting": "Reconnecting…",
       "credentialsUnreadable": "Couldn’t read credentials",
       "credentialsUnreadableOwner": "Couldn’t read the saved credentials on {{host}}. The owner has to set it up again on that computer.",
-      "failedToStart": "Failed to start",
-      "mentionInGroup": "Mention <code>@{{name}}</code> in a group or DM"
+      "failedToStart": "Failed to start"
     },
     "webhooks": {
       "hookCount": "{{count}} hooks",
@@ -35645,6 +35646,7 @@
         "signedOut": "Sign in to Orca Cloud to connect Discord.",
         "unreachable": "Orca Cloud could not be reached. Check your connection and try again."
       },
+      "howToAsk": "Mention <code>@Orca</code> in a channel to start a thread, or <code>@Orca {{handle}}</code> to pick this one directly. Follow up inside the thread to continue.",
       "setup": {
         "title": "Add {{name}} to Discord",
         "workspaceCap": "{{name}} is using {{used}} of {{limit}} connector workspace slots across Linear, GitHub, and Discord (Discord also uses 1 slot for direct messages). Remove a workspace before adding another server.",
@@ -35782,6 +35784,7 @@
         "removeNote": "Removing stops new work from Telegram and clears its token from {{host}}. It does not delete {{handle}} in Telegram.",
         "removeConfirm": "Remove",
         "removeFailed": "Could not remove Telegram bot.",
+        "howToAsk": "Direct message <code>{{handle}}</code>, or mention it in a group or forum topic. Reply to its messages to continue.",
         "check": "Check",
         "privacyStrip": "Group privacy is on. For groups, turn it off in <code>@BotFather</code> (<code>/setprivacy</code>) or make {{name}} a group admin.",
         "retry": "Retry",
@@ -35942,6 +35945,7 @@
         "removeTitle": "Remove {{name}} from {{place}}?",
         "removeNote": "Removing stops new work from {{service}} and clears its credentials from {{host}}. It does not delete the app in {{service}}.",
         "removeConfirm": "Remove",
+        "howToAsk": "Send a direct message to <code>{{name}}</code>, or mention <code>@{{name}}</code> in a group to start a thread. Reply inside the thread to continue.",
         "howToAskMentionOnly": "Send a direct message to <code>{{name}}</code>, or mention <code>@{{name}}</code> in a group (mention again for each follow-up).",
         "adminLinkCopied": "Admin approval link copied to clipboard",
         "adminLinkCopyFailed": "Could not copy admin approval link",
@@ -36044,6 +36048,7 @@
       "pause": "Pause",
       "message": "Message {{name}} at",
       "messageSelf": "Message yourself at",
+      "address": "<code>{{address}}</code>",
       "copyAddress": "Copy address",
       "prefix": "Replies start with <code>[{{name}}]</code>.",
       "loginActive": "Keep {{host}} awake and {{name}}’s Mac login active.",
@@ -36250,6 +36255,7 @@
         "from": "Disconnect from {{company}}…",
         "menu": "Disconnect…"
       },
+      "howToAsk": "Mention <code>@{{name}}</code> in a channel it is in, or send it a direct message.",
       "left": {
         "title": "{{name}} is disconnected",
         "from": "from {{company}}",
@@ -36282,8 +36288,8 @@
         "unnamed": "{{name}} can’t read earlier messages in a team. A team owner can fix it: remove {{name}} from the team and add it again."
       },
       "itsMe": {
-        "which": "Sign in with the account you use in Teams at the company where you pressed Link Orca account. It is linked to your Orca account.",
-        "again": "Each Link Orca account button works once and for ten minutes. Press it again in Teams.",
+        "which": "Sign in with the account you use in Teams at the company where you pressed It’s me. It is linked to your Orca account.",
+        "again": "Each It’s me works once and for ten minutes. Press it again in Teams.",
         "goBack": "Go back to Teams and ask again.",
         "done": "Your Microsoft account is connected",
         "why": "so your bots know you in Teams",

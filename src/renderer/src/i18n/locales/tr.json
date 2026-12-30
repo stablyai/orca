@@ -34447,6 +34447,7 @@
         "wrongAccount": "Bu oturum açma işlemi başka bir Orca hesabından başlatıldı. Bu hesaptan Slack ile yeniden oturum açın.",
         "orcaLimit": "Orca şu anda bu Slack çalışma alanına daha fazla bot ekleyemiyor. Yine de yalnızca bu botu bağlayabilirsiniz."
       },
+      "howToAsk": "Bir kanalda <code>@{{name}}</code> yazarak bottan bahsedin veya bota doğrudan mesaj gönderin.",
       "handOff": {
         "confirmMac": "Bu Mac’teki Orca, Slack uygulamasını {{email}} hesabının belirteciyle oluşturur. {{host}} yalnızca bu botun uygulamasına erişebilir.",
         "confirm": "Bu bilgisayardaki Orca, Slack uygulamasını {{email}} hesabının belirteciyle oluşturur. {{host}} yalnızca bu botun uygulamasına erişebilir.",
@@ -34474,7 +34475,7 @@
         "waiting": "{{name}} adına gönderim yapabilmek için Slack’te onay gerekiyor.",
         "replyAs": "Yanıtlarınızda görünen ad"
       },
-      "mentionLine": "Bir kanalda veya doğrudan mesajda <code>@{{name}}</code> yazarak bottan bahsedin",
+      "mentionLine": "Bir kanalda veya doğrudan mesajda <code>@{{name}}</code> yazarak bottan bahsedin.",
       "reconnect": {
         "expiredTitle": "Slack belirtecinin süresi doldu",
         "whyMine": "Her bilgisayar kendi Slack belirtecini saklar. Slack artık {{email}} hesabının kullandığı belirteci kabul etmiyor.",
@@ -34581,6 +34582,7 @@
       "cap": "Buraya en fazla {{count}} kişi eklenebilir.",
       "saving": "Kaydediliyor…",
       "retry": "Yeniden deneyin",
+      "addedCount": "Eklenen: {{count}} / {{max}}",
       "addFailed": "Şu kişiler eklenemedi: {{names}}.",
       "removeFailed": "Eklediğiniz kişiler kaldırılamadı.",
       "keptOnlyMe": "{{names}} kaldırıldı.",
@@ -34596,8 +34598,7 @@
       "removeAllPrompt_other": "{{count}} kişinin tümü kaldırılsın mı?",
       "showLess": "Daha az göster",
       "addSelected": "Ekle ({{count}})",
-      "nobodyLeft": "Eklenecek kimse yok",
-      "nearlyFull": "{{max}} kişiden {{count}} eklendi. {{max}} kişiye ulaşınca başkasını eklemek için birini kaldırın."
+      "nobodyLeft": "Eklenecek kimse yok"
     },
     "deepLink": {
       "missing": "Bu sohbet bu bilgisayarda açık değil.",
@@ -34921,14 +34922,14 @@
       }
     },
     "connector": {
+      "howToAsk": "Nasıl istekte bulunulur?",
       "titleSeparator": " · ",
       "removeFrom": "{{place}} konumundan kaldır…",
       "actions": "{{name}} işlemleri",
       "reconnecting": "Yeniden bağlanılıyor…",
       "credentialsUnreadable": "Kimlik bilgileri okunamadı",
       "credentialsUnreadableOwner": "{{host}} üzerindeki kayıtlı kimlik bilgileri okunamadı. Sahibinin o bilgisayarda yeniden kurması gerekiyor.",
-      "failedToStart": "Başlatılamadı",
-      "mentionInGroup": "Bir grupta veya doğrudan mesajda <code>@{{name}}</code> yazarak bottan bahsedin"
+      "failedToStart": "Başlatılamadı"
     },
     "firstScreen": {
       "namesMore": "{{names}} ve {{count}} tane daha",
@@ -35402,6 +35403,7 @@
         "linked": "Discord bağlandı.",
         "waiting": "Discord hesabını bağlama işlemini tarayıcınızda tamamlayın…"
       },
+      "howToAsk": "Bir ileti dizisi başlatmak için kanalda <code>@Orca</code> etiketini kullanın veya doğrudan bu botu seçmek için <code>@Orca {{handle}}</code> yazın. Devam etmek için ileti dizisinde yanıt verin.",
       "connection": {
         "installedBy": "yükleyen: {{name}}",
         "yourDefaultHere": "Buradaki varsayılanınız: {{name}}",
@@ -35531,6 +35533,7 @@
         "removeNote": "Kaldırmak Telegram'dan gelen yeni işleri durdurur ve belirtecini {{host}} üzerinden temizler. Telegram'daki {{handle}} botunu silmez.",
         "removeConfirm": "Kaldır",
         "removeFailed": "Telegram botu kaldırılamadı.",
+        "howToAsk": "<code>{{handle}}</code> botuna doğrudan mesaj gönderin veya bir grupta ya da forum konusunda etiketleyin. Devam etmek için mesajlarını yanıtlayın.",
         "check": "Kontrol et",
         "privacyStrip": "Grup gizliliği açık. Gruplar için <code>@BotFather</code> içinde kapatın (<code>/setprivacy</code>) veya {{name}} adlı botu grup yöneticisi yapın.",
         "retry": "Yeniden dene",
@@ -35691,6 +35694,7 @@
         "removeTitle": "{{name}}, {{place}} üzerinden kaldırılsın mı?",
         "removeNote": "Kaldırmak {{service}} üzerinden gelen yeni işleri durdurur ve kimlik bilgilerini {{host}} üzerinden temizler. {{service}} içindeki uygulamayı silmez.",
         "removeConfirm": "Kaldır",
+        "howToAsk": "<code>{{name}}</code> adlı bota doğrudan mesaj gönderin veya bir ileti dizisi başlatmak için bir grupta <code>@{{name}}</code> etiketini kullanın. Devam etmek için ileti dizisinde yanıt verin.",
         "appSettings": "{{service}} uygulama ayarları",
         "exportDiagnostics": "Tanılama verilerini dışa aktar",
         "listensLocal": "{{host}} uyanıkken dinler.",
@@ -35832,6 +35836,7 @@
       "pause": "Duraklat",
       "message": "{{name}} için mesaj adresi:",
       "messageSelf": "Kendinize mesaj gönderin:",
+      "address": "<code>{{address}}</code>",
       "copyAddress": "Adresi kopyala",
       "prefix": "Yanıtlar <code>[{{name}}]</code> ile başlar.",
       "loginActive": "{{host}} aygıtını uyanık ve {{name}} için Mac oturumunu etkin tutun.",
@@ -36042,6 +36047,7 @@
         "outsidersUnnamed": "Şirketinizdeki diğer herkes size sormasını söyleyen özel bir not alır.",
         "notYet": "Teams’te {{name}} asistanına kimlerin soru sorabileceğini seçmek için önce kurulumu tamamlayın."
       },
+      "howToAsk": "Bulunduğu bir kanalda <code>@{{name}}</code> etiketleyin veya ona doğrudan mesaj gönderin.",
       "disconnect": {
         "title": "{{name}} ile {{company}} bağlantısı kesilsin mi?",
         "unfinished": "Bu, {{name}} asistanının Teams kurulumunu sonlandırır.",
@@ -36060,8 +36066,8 @@
       "itsMe": {
         "title": "Microsoft hesabınızı bağlayın",
         "why": "botlarınız sizi Teams’te tanısın diye",
-        "which": "“Link Orca account” düğmesine bastığınız şirkette Teams’te kullandığınız hesapla oturum açın. Hesap, Orca hesabınıza bağlanır.",
-        "again": "Her “Link Orca account” düğmesi bir kez ve on dakika geçerlidir. Teams’te yeniden basın.",
+        "which": "“It’s me” düğmesine bastığınız şirkette Teams’te kullandığınız hesapla oturum açın. Hesap, Orca hesabınıza bağlanır.",
+        "again": "Her “It’s me” bir kez ve on dakika geçerlidir. Teams’te yeniden basın.",
         "goBack": "Teams’e dönüp yeniden sorun.",
         "done": "Microsoft hesabınız bağlandı"
       },

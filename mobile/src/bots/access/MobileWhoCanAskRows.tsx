@@ -99,16 +99,18 @@ export function MobileWhoCanAskOwnerRow({
 }) {
   const t = useMobileTranslation()
   const owner = t('bots.settings.owner', 'Owner')
+  // A teammate sees the owner by their Orca name.
+  const known = bot.shareViewer ? null : account
   const name =
-    account?.name || (bot.shareViewer ? bot.shareViewer.ownerName : t('bots.settings.you', 'You'))
+    known?.name || (bot.shareViewer ? bot.shareViewer.ownerName : t('bots.settings.you', 'You'))
   return (
     <ListRow
       leading={
-        account?.name ? (
+        known?.name ? (
           <MobilePersonFace
-            id={account.name}
-            name={account.name}
-            picture={account.avatarUrl ?? undefined}
+            id={known.name}
+            name={known.name}
+            picture={known.avatarUrl ?? undefined}
           />
         ) : (
           <MobilePersonFace id="" name="" mark={UserRound} />

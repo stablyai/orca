@@ -34454,14 +34454,14 @@
       }
     },
     "connector": {
+      "howToAsk": "Comment demander",
       "titleSeparator": " · ",
       "removeFrom": "Retirer de {{place}}…",
       "actions": "Actions pour {{name}}",
       "reconnecting": "Reconnexion…",
       "credentialsUnreadable": "Impossible de lire les identifiants",
       "credentialsUnreadableOwner": "Impossible de lire les identifiants enregistrés sur {{host}}. Le propriétaire doit refaire la configuration sur cet ordinateur.",
-      "failedToStart": "Échec du démarrage",
-      "mentionInGroup": "Mentionnez <code>@{{name}}</code> dans un groupe ou un message privé"
+      "failedToStart": "Échec du démarrage"
     },
     "webhooks": {
       "hookCount": "{{count}} hooks",
@@ -35847,6 +35847,7 @@
         "wrongAccount": "Cette connexion a été lancée depuis un autre compte Orca. Reconnectez-vous avec Slack depuis celui-ci.",
         "orcaLimit": "Orca ne peut pas ajouter d’autres bots à cet espace de travail Slack pour le moment. Vous pouvez quand même connecter uniquement celui-ci."
       },
+      "howToAsk": "Mentionnez <code>@{{name}}</code> dans un canal ou envoyez-lui un message privé.",
       "handOff": {
         "confirmMac": "Orca sur ce Mac crée l’app Slack avec le jeton de {{email}}. {{host}} ne reçoit que l’app de ce bot.",
         "confirm": "Orca sur cet ordinateur crée l’app Slack avec le jeton de {{email}}. {{host}} ne reçoit que l’app de ce bot.",
@@ -35874,7 +35875,7 @@
         "waiting": "Passer à {{name}} nécessite une approbation dans Slack.",
         "replyAs": "Vos réponses au nom de"
       },
-      "mentionLine": "Mentionnez <code>@{{name}}</code> dans un canal ou un message privé",
+      "mentionLine": "Mentionnez <code>@{{name}}</code> dans un canal ou un message privé.",
       "reconnect": {
         "expiredTitle": "Jeton Slack expiré",
         "whyMine": "Chaque ordinateur conserve son propre jeton Slack. Slack n’accepte plus celui qu’utilise {{email}}.",
@@ -35981,6 +35982,7 @@
       "cap": "{{count}} personnes au maximum ici.",
       "saving": "Enregistrement…",
       "retry": "Réessayer",
+      "addedCount": "Ajoutés : {{count}} sur {{max}}",
       "addFailed": "Impossible d’ajouter {{names}}.",
       "removeFailed": "Impossible de retirer les personnes que vous avez ajoutées.",
       "keptOnlyMe": "Accès retiré pour {{names}}.",
@@ -35997,8 +35999,7 @@
       "removeAllPrompt_other": "Retirer les {{count}} ?",
       "showLess": "Afficher moins",
       "addSelected": "Ajouter {{count}}",
-      "nobodyLeft": "Personne à ajouter",
-      "nearlyFull": "{{count}} sur {{max}} ajoutés. À {{max}}, retirez quelqu’un pour ajouter une autre personne."
+      "nobodyLeft": "Personne à ajouter"
     },
     "composio": {
       "connectedAs": "Connecté en tant que {{label}}",
@@ -36293,6 +36294,7 @@
         "linked": "Discord associé.",
         "waiting": "Terminez l’association de Discord dans votre navigateur…"
       },
+      "howToAsk": "Mentionnez <code>@Orca</code> dans un salon pour démarrer un fil, ou utilisez <code>@Orca {{handle}}</code> pour choisir ce bot directement. Répondez dans le fil pour continuer.",
       "connection": {
         "installedBy": "installé par {{name}}",
         "yourDefaultHere": "Votre choix par défaut ici : {{name}}",
@@ -36422,6 +36424,7 @@
         "removeNote": "Le retrait arrête les nouvelles tâches depuis Telegram et efface son jeton de {{host}}. Cela ne supprime pas {{handle}} dans Telegram.",
         "removeConfirm": "Retirer",
         "removeFailed": "Impossible de retirer le bot Telegram.",
+        "howToAsk": "Envoyez un message privé à <code>{{handle}}</code> ou mentionnez-le dans un groupe ou un sujet de forum. Répondez à ses messages pour continuer.",
         "check": "Vérifier",
         "privacyStrip": "La confidentialité de groupe est activée. Pour les groupes, désactivez-la dans <code>@BotFather</code> (<code>/setprivacy</code>) ou nommez {{name}} administrateur du groupe.",
         "retry": "Réessayer",
@@ -36582,6 +36585,7 @@
         "removeTitle": "Retirer {{name}} de {{place}} ?",
         "removeNote": "Le retrait arrête les nouvelles tâches depuis {{service}} et efface ses identifiants de {{host}}. Cela ne supprime pas l’application dans {{service}}.",
         "removeConfirm": "Retirer",
+        "howToAsk": "Envoyez un message privé à <code>{{name}}</code> ou mentionnez <code>@{{name}}</code> dans un groupe pour démarrer un fil. Répondez dans le fil pour continuer.",
         "appSettings": "Paramètres de l’application {{service}}",
         "exportDiagnostics": "Exporter les diagnostics",
         "listensLocal": "Écoute tant que {{host}} est éveillé.",
@@ -36729,6 +36733,7 @@
       "pause": "Mettre en pause",
       "message": "Envoyez un message à {{name}} à l’adresse",
       "messageSelf": "Envoyez-vous un message à l’adresse",
+      "address": "<code>{{address}}</code>",
       "copyAddress": "Copier l’adresse",
       "prefix": "Les réponses commencent par <code>[{{name}}]</code>.",
       "loginActive": "Empêchez la mise en veille de {{host}} et gardez la session Mac de {{name}} active.",
@@ -36941,6 +36946,7 @@
         "outsidersUnnamed": "Toutes les autres personnes de votre entreprise reçoivent un message privé les invitant à s’adresser à vous.",
         "notYet": "Terminez d’abord la configuration pour choisir qui peut solliciter {{name}} dans Teams."
       },
+      "howToAsk": "Mentionnez <code>@{{name}}</code> dans un canal où il se trouve, ou envoyez-lui un message privé.",
       "disconnect": {
         "title": "Déconnecter {{name}} de {{company}} ?",
         "unfinished": "Cela met fin à la configuration de {{name}} dans Teams.",
@@ -36959,8 +36965,8 @@
       "itsMe": {
         "title": "Connectez votre compte Microsoft",
         "why": "pour que vos bots vous reconnaissent dans Teams",
-        "which": "Connectez-vous avec le compte que vous utilisez dans Teams, dans l’entreprise où vous avez appuyé sur « Link Orca account ». Il est associé à votre compte Orca.",
-        "again": "Chaque bouton « Link Orca account » ne sert qu’une fois, pendant dix minutes. Appuyez de nouveau dessus dans Teams.",
+        "which": "Connectez-vous avec le compte que vous utilisez dans Teams, dans l’entreprise où vous avez appuyé sur « It’s me ». Il est associé à votre compte Orca.",
+        "again": "Chaque « It’s me » ne sert qu’une fois, pendant dix minutes. Appuyez de nouveau dessus dans Teams.",
         "goBack": "Retournez dans Teams et posez de nouveau votre question.",
         "done": "Votre compte Microsoft est connecté"
       },

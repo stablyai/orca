@@ -1,5 +1,5 @@
-// A bot whose owner has no Slack person linked: its Slack page and the end of its setup, for the
-// owner and a teammate, and the sign-in itself, from Slack and from Microsoft Teams.
+// A bot whose owner has no Slack person linked: its Slack page and the end of its setup, and the
+// sign-in itself, from Slack and from Microsoft Teams.
 import { defineFixture } from '@/component-fixtures/component-fixture'
 import { ConfirmationDialogProvider } from '../../dismiss/confirmation/confirmation-dialog'
 import { withBotConnectorRuntime } from '@/lib/bot-connector-host-calls.test-fixture'
@@ -28,10 +28,6 @@ const scout: Bot = {
   id: 'bot-scout',
   name: 'Scout',
   slack: { appId: 'A1', teamId: 'T1' }
-}
-const shared: Bot = {
-  ...scout,
-  shareViewer: { accountId: 'ben', ownerName: 'Maya', teammates: [] }
 }
 const installed: Extract<ConnectorBotSlackState, { state: 'installed' }> = {
   state: 'installed',
@@ -83,13 +79,6 @@ const page = (bot: Bot, slack?: ConnectorBotSlackState, width = 360) =>
     }
   })
 export const ownerPage = page(scout)
-export const teammatePage = page(shared)
-export const memberPage = page({
-  ...shared,
-  id: 'bot-member',
-  shareViewer: { accountId: 'ben', ownerName: 'Maya', teammates: [], role: 'member' }
-})
-
 // Every state its own bot: the panel keeps a bot's Slack by its id.
 const { needsOwner: _, ...offered } = installed
 const linked: ConnectorBotSlackState = {
@@ -99,54 +88,15 @@ const linked: ConnectorBotSlackState = {
   poster: { name: 'Maya Chen' },
   computerName: 'Studio Mac'
 }
-const computer: ConnectorBotSlackState = { ...linked, postAs: 'computer' }
 /** The cloud doesn't offer linking: the owner is You, as on every connector. */
 export const notOfferedPage = page({ ...scout, id: 'bot-not-offered' }, offered)
 export const linkedPage = page({ ...scout, id: 'bot-linked' }, linked)
-export const computerPage = page({ ...scout, id: 'bot-computer' }, computer)
-export const computerWaitingPage = page(
-  { ...scout, id: 'bot-computer-waiting' },
-  { ...computer, postAsPending: 'person' }
-)
-export const personWaitingPage = page(
-  { ...scout, id: 'bot-person-waiting' },
-  { ...linked, postAsPending: 'computer' }
-)
-export const teammateLinkedPage = page({ ...shared, id: 'bot-shared-linked' }, linked)
-export const teammateComputerPage = page({ ...shared, id: 'bot-shared-computer' }, computer)
-
-export const shortNamePage = page({ ...scout, id: 'bot-ai', name: 'AI' })
-export const oneLetterPage = page({ ...scout, id: 'bot-one', name: '봇' })
-
 const longNames = { teamName: 'Northwind International Logistics', installerName: 'Ben Park' }
 const longBot: Bot = { ...scout, name: 'Quarterly Reliability Assistant' }
 export const longLinkPage = page(
   { ...longBot, id: 'bot-long' },
   { ...installed, ...longNames },
   280
-)
-export const longComputerNarrowPage = page(
-  { ...longBot, id: 'bot-long-computer' },
-  {
-    ...computer,
-    ...longNames,
-    poster: { name: 'Alexandria Montgomery-Featherstone' },
-    computerName: 'Alexandria’s Studio Display Mac'
-  },
-  280
-)
-export const manyPeoplePage = page(
-  {
-    ...scout,
-    id: 'bot-many',
-    members: Array.from({ length: 50 }, (_member, index) => ({
-      id: `U-${index}`,
-      name: `Teammate ${index + 1}`,
-      source: 'slack',
-      workspaceId: 'T1'
-    }))
-  },
-  linked
 )
 /** A paired browser window, whose sign-in couldn't come back to the computer. */
 export const webPage = defineFixture({
@@ -168,7 +118,6 @@ const setupEnd = (bot: Bot) =>
     )
   })
 export const ownerSetupEnd = setupEnd(scout)
-export const teammateSetupEnd = setupEnd(shared)
 
 const signIn = (source: 'slack' | 'teams', trip?: Trip, fromPage = false) =>
   defineFixture({
@@ -181,7 +130,7 @@ const signIn = (source: 'slack' | 'teams', trip?: Trip, fromPage = false) =>
     },
     render: () => (
       <>
-        {fromPage ? <SlackOwnerRow bot={scout} slack={installed} owner="You" /> : null}
+        {fromPage ? <SlackOwnerRow bot={scout} slack={installed} /> : null}
         <AccountLinkMount />
       </>
     ),

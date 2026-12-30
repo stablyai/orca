@@ -1,10 +1,12 @@
 import { translate } from '@/i18n/i18n'
+import type { Bot } from '../../../../../shared/bot-types'
 import {
   BOT_SLACK_DESKTOP_ERRORS,
   slackErrorParts,
   type SlackErrorSource
 } from '../../../../../shared/connector-bot-slack-contract'
 import { slackOrcaLimit } from '../../../../../shared/bots/slack-orca-setup'
+import { HOW_TO_ASK_ESCAPED } from '../connectors/BotHowToAsk'
 import { hostSetupErrorMessage } from '@/lib/host-copy/bot-host-copy'
 
 /** What to tell the owner for a Slack error code, failed result, or failed step; `hostName` names a
@@ -83,4 +85,13 @@ export function botSlackErrorMessage(
       return code && code !== BOT_SLACK_DESKTOP_ERRORS.failed ? `${generic} (${code})` : generic
     }
   }
+}
+
+/** "How to ask" in Slack; render it with BotHowToAsk. */
+export function slackHowToAsk(bot: Pick<Bot, 'name'>): string {
+  return translate(
+    'bots.slack.howToAsk',
+    'Mention <code>@{{name}}</code> in a channel, or send it a direct message.',
+    { name: bot.name, ...HOW_TO_ASK_ESCAPED }
+  )
 }

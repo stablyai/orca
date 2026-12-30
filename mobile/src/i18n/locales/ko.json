@@ -7825,9 +7825,7 @@
         "noAnswer": "Slack 관리자가 아직 답변하지 않았습니다."
       },
       "owner": {
-        "yours": "내 Slack 계정이 연결되지 않았습니다. 컴퓨터에서 연결하세요.",
-        "theirs": "{{owner}} 님의 Slack 계정이 아직 연결되지 않았습니다.",
-        "unnamed": "소유자의 Slack 계정이 아직 연결되지 않았습니다."
+        "yours": "내 Slack 계정이 연결되지 않았습니다. 컴퓨터에서 연결하세요."
       }
     },
     "connectors": {
@@ -10216,11 +10214,9 @@
       "needsSlack": "워크스페이스에서 사람을 선택하려면 먼저 {{name}}을(를) Slack에 추가하세요.",
       "noMatchDetail": "{{workspace}} Slack의 멤버, 게스트, 다른 조직의 사람을 추가할 수 있습니다. 그 밖의 사람에게는 나에게 요청하라는 비공개 안내가 표시됩니다.",
       "add": "추가",
+      "allAdded": "이미 모두 요청할 수 있습니다",
       "noneYet": "아직 추가할 사람이 없습니다",
-      "needsUpdate": "{{services}} 사용자를 추가하려면 필요합니다",
-      "nobodyLeft": "추가할 사람이 없습니다",
-      "nearlyFull": "{{max}}명 중 {{count}}명 추가됨. {{max}}명이 되면 누군가를 제거해야 다른 사람을 추가할 수 있습니다.",
-      "canAsk": "요청 가능"
+      "needsUpdate": "{{services}} 사용자를 추가하려면 필요합니다"
     },
     "usageLimit": {
       "continuesAt": "{{time}}에 계속",

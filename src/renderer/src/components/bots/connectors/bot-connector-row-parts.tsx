@@ -17,7 +17,6 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
@@ -67,8 +66,6 @@ export function ConnectorStatus(props: {
 
 /** A row's ⋯ menu: adding access first, then the connector's own page, Remove (or Disconnect) last. */
 export type BotConnectorActions = {
-  /** A plain line on top, e.g. who installed it. */
-  note?: string | null
   /** Extra connector-specific actions placed at the top of the menu. */
   extra?:
     | readonly {
@@ -134,7 +131,7 @@ export function BotConnectorMenu({
     }
     wasOpen.current = popoverOpen
   }, [popoverOpen])
-  const { accounts, add, addAccount, extra, link, note, update, stop, remove } = actions
+  const { accounts, add, addAccount, extra, link, update, stop, remove } = actions
   const hasExtra = Boolean(extra && extra.length > 0)
   if (!accounts && !add && !addAccount && !hasExtra && !link && !update && !stop && !remove) {
     return null
@@ -170,12 +167,6 @@ export function BotConnectorMenu({
           }
         }}
       >
-        {note ? (
-          <>
-            <DropdownMenuLabel className="max-w-64 wrap-anywhere">{note}</DropdownMenuLabel>
-            <DropdownMenuSeparator />
-          </>
-        ) : null}
         {hasExtra ? (
           <>
             {extra!.map((item) => (
@@ -264,8 +255,6 @@ export type BotConnectorRowFrameProps = {
   logo?: React.ReactNode
   name: string | BotConnectorTitle
   description: React.ReactNode
-  /** On its page, in place of the description: how to ask it there. */
-  pageLine?: React.ReactNode
   /** Null while all is well: a row shows a status only when something needs the owner. */
   status: BotConnectorStatus | null
   checking?: boolean

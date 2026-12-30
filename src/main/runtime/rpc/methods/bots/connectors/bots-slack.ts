@@ -222,6 +222,7 @@ export const BOT_SLACK_METHODS = [
     handler: async ({ botId, teamId }, context): Promise<RpcResultByMethod['bots.slack.state']> => {
       const cloud = context.runtime.parts.bots.getConnectorCloud()
       const account = cloud?.knownAccount() ?? null
+      const accountChanged = (): boolean => (cloud?.knownAccount() ?? null) !== account
       const before = context.runtime.parts.bots.records.list().find((bot) => bot.id === botId)
       const state = await withHostCloudClient(context, async (client) => {
         const [answer, linked] = await Promise.all([
@@ -231,16 +232,12 @@ export const BOT_SLACK_METHODS = [
         if (!answer.ok) {
           return answer
         }
-        const links = linked.ok ? linked.value.links : []
+        // Read beside it: after a switch they may be another account's.
+        const links = linked.ok && !accountChanged() ? linked.value.links : []
         const teams = answer.value.teams?.map((team) => withOwner(team, links))
         return { ok: true, value: { ...withOwner(answer.value, links), teams } }
       })
-      await recordAddedSlack(
-        context.runtime,
-        before,
-        state,
-        () => (cloud?.knownAccount() ?? null) !== account
-      )
+      await recordAddedSlack(context.runtime, before, state, accountChanged)
       return viewedAnswer(state, botShareScopedView(context)?.['bots.slack.state'])
     }
   }),

@@ -49,7 +49,7 @@ export const requestLine = (request: HostAccessRequest): string => {
 
 /** The owner's own account there, drawn as a member's is; null when its name is unknown. */
 export const whoCanAskOwner = (service: BotWhoCanAskService): BotMember | null =>
-  service.ownerName
+  service.ownerName && service.ownerName !== service.ownerId
     ? {
         ...service.stamp,
         id: service.ownerId ?? service.ownerName,
@@ -99,9 +99,8 @@ export function useBotWhoCanAsk(bot: Bot, service: BotWhoCanAskService) {
   const host = useBotHostLabel(bot.hostId)
   const owner = onOwnAccount
     ? t('bots.whoCanAsk.you', 'You')
-    : service.ownerName ||
-      bot.shareViewer?.ownerName ||
-      t('bots.whoCanAsk.hostAccount', '{{host}}’s account', { host: host ?? '' })
+    : (service.ownerName ??
+      t('bots.whoCanAsk.hostAccount', '{{host}}’s account', { host: host ?? '' }))
 
   const confirmAccess = useConfirmBotAccess()
   const takes = service.accessRequests

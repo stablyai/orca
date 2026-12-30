@@ -23,7 +23,7 @@ import type { PhoneBot } from '../core/host-bots-operations'
 import type { MobileBotAccessDecisionContent } from '../access/MobileBotAccessDecision'
 import type { BotAccessRequests } from '../access/use-bot-access-requests'
 import { slackCall, slackRemove } from './bot-slack-operations'
-import { slackErrorMessage, slackOwnerNote, slackRowFace } from './mobile-slack-copy'
+import { slackErrorMessage, slackRowFace } from './mobile-slack-copy'
 import {
   BOT_SLACK_REMOVE_TIMEOUT_MS,
   slackTeamState
@@ -78,7 +78,7 @@ export function MobileBotSlackPage(props: {
     accessBot: props.accessBot,
     people:
       teamId === undefined ? botMembersFrom(bot.members, 'slack') : slackMembersOf(bot, teamId),
-    owner: installed?.owner,
+    owner: installed?.needsOwner ? undefined : installed?.owner,
     // As the desktop: requests wait on an installed workspace, where granting lets them ask.
     requests: installed
       ? (props.access?.requests ?? []).filter(
@@ -231,7 +231,14 @@ export function MobileBotSlackPage(props: {
       ) : teamId !== undefined ? (
         <SettingsNote>{face.description}</SettingsNote>
       ) : null}
-      {installed?.needsOwner ? <SettingsNote>{slackOwnerNote(bot, t)}</SettingsNote> : null}
+      {installed?.needsOwner ? (
+        <SettingsNote>
+          {t(
+            'bots.slack.owner.yours',
+            'Your Slack account is not linked. Link it on your computer.'
+          )}
+        </SettingsNote>
+      ) : null}
       {fixLabel && teamId !== undefined ? (
         <SettingsSection>
           <ListRow

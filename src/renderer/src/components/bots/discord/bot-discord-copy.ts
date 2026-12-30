@@ -1,6 +1,7 @@
 import { translate } from '@/i18n/i18n'
 import { BOT_DISCORD_OFF } from '../../../../../shared/connector-bot-discord-contract'
 import type { Bot } from '../../../../../shared/bot-types'
+import { HOW_TO_ASK_ESCAPED } from '../connectors/BotHowToAsk'
 import { hostSetupErrorMessage } from '@/lib/host-copy/bot-host-copy'
 
 /** What to tell the owner for a Discord error code, the cloud's or the host's; `hostName` names a server. */
@@ -69,6 +70,15 @@ export function botDiscordErrorMessage(code: string, hostName: string | null): s
     default:
       return translate('bots.errors.generic', 'Something went wrong. Try again.')
   }
+}
+
+/** "How to ask" on Discord; render it with BotHowToAsk. */
+export function discordHowToAsk(bot: Pick<Bot, 'folder'>): string {
+  return translate(
+    'bots.discord.howToAsk',
+    'Mention <code>@Orca</code> in a channel to start a thread, or <code>@Orca {{handle}}</code> to pick this one directly. Follow up inside the thread to continue.',
+    { handle: bot.folder, ...HOW_TO_ASK_ESCAPED }
+  )
 }
 
 /** Example named mention for Discord. */

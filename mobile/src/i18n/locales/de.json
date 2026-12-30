@@ -9673,11 +9673,9 @@
       "needsSlack": "Füge {{name}} zuerst zu Slack hinzu, um Personen aus deinem Workspace auszuwählen.",
       "noMatchDetail": "Mitglieder, Gäste und Personen aus anderen Organisationen im Slack von {{workspace}} können hinzugefügt werden. Alle anderen erhalten einen privaten Hinweis, dich zu fragen.",
       "add": "Hinzufügen",
+      "allAdded": "Sie können bereits fragen",
       "noneYet": "Derzeit niemand mehr hinzuzufügen",
-      "needsUpdate": "Um Personen aus {{services}} hinzuzufügen",
-      "nobodyLeft": "Niemand hinzuzufügen",
-      "nearlyFull": "{{count}} von {{max}} hinzugefügt. Bei {{max}} musst du erst jemanden entfernen, um eine weitere Person hinzuzufügen.",
-      "canAsk": "Mit Zugriff"
+      "needsUpdate": "Um Personen aus {{services}} hinzuzufügen"
     },
     "usageLimit": {
       "continuesAt": "Geht weiter · {{time}}",
@@ -9885,9 +9883,7 @@
         "noAnswer": "Dein Slack-Admin hat noch nicht geantwortet."
       },
       "owner": {
-        "yours": "Dein Slack-Konto ist nicht verknüpft. Verknüpfe es auf deinem Computer.",
-        "theirs": "Das Slack-Konto von {{owner}} ist noch nicht verknüpft.",
-        "unnamed": "Das Slack-Konto des Eigentümers ist noch nicht verknüpft."
+        "yours": "Dein Slack-Konto ist nicht verknüpft. Verknüpfe es auf deinem Computer."
       }
     },
     "cloudSignIn": {

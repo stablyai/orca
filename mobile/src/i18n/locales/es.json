@@ -9875,11 +9875,9 @@
       "needsSlack": "Añade {{name}} a Slack primero para elegir personas de tu espacio de trabajo.",
       "noMatchDetail": "Se pueden añadir miembros, invitados y personas de otras organizaciones del Slack de {{workspace}}. Cualquier otra persona recibe una nota privada para pedírtelo.",
       "add": "Añadir",
+      "allAdded": "Ya pueden preguntar",
       "noneYet": "Aún no hay nadie más que añadir",
-      "needsUpdate": "Para añadir personas de {{services}}",
-      "nobodyLeft": "No hay nadie que añadir",
-      "nearlyFull": "{{count}} de {{max}} añadidas. Al llegar a {{max}}, quita a alguien para añadir a otra persona.",
-      "canAsk": "Con acceso"
+      "needsUpdate": "Para añadir personas de {{services}}"
     },
     "usageLimit": {
       "continuesAt": "Continúa: {{time}}",
@@ -10087,9 +10085,7 @@
         "noAnswer": "Tu administrador de Slack aún no ha respondido."
       },
       "owner": {
-        "yours": "Tu cuenta de Slack no está vinculada. Vincúlala en tu ordenador.",
-        "theirs": "La cuenta de Slack de {{owner}} aún no está vinculada.",
-        "unnamed": "La cuenta de Slack del propietario aún no está vinculada."
+        "yours": "Tu cuenta de Slack no está vinculada. Vincúlala en tu ordenador."
       }
     },
     "cloudSignIn": {

@@ -165,9 +165,9 @@ export function BotWhoCanAskPicker({
   // Against everyone seen so far, so a name told apart once stays so until it is saved.
   const everyone = [...seen.values(), ...listed, ...ticked]
   const picked = tellNamesakesApart(ticked, everyone)
-  const count = added.size + picked.length
-  const cap = Math.min(service.max, BOT_MAX_MEMBERS - bot.members.length + added.size)
-  const full = count >= cap
+  const full =
+    bot.members.length + picked.length >= BOT_MAX_MEMBERS ||
+    added.size + picked.length >= service.max
   const isPicked = (id: string): boolean => picked.some((entry) => entry.id === id)
   const toggle = (member: BotMember): void =>
     setTicked((current) =>
@@ -193,7 +193,9 @@ export function BotWhoCanAskPicker({
       ? []
       : [...(ownerMember ? [ownerMember] : []), ...listed].filter(
           (member) =>
-            matches(member.name || member.id, needle) || found.some((p) => p.id === member.id)
+            // One that finds only exact usernames says so, whoever else a part of a name fits.
+            (!service.idleHint && matches(member.name || member.id, needle)) ||
+            found.some((p) => p.id === member.id)
         )
   const idle = needle === '' ? service.idleHint : undefined
   const roleTag = t('bots.discord.whoCanAsk.roleTag', 'Discord role')
@@ -325,16 +327,13 @@ export function BotWhoCanAskPicker({
           ) : null}
           {accessGroup}
         </CommandList>
-        <div className="shrink-0 space-y-0.5 px-3 py-2 empty:hidden">
-          {count >= cap * 0.9 ? (
-            <p role="status" className="text-xs text-muted-foreground tabular-nums">
-              {t(
-                'bots.whoCanAsk.nearlyFull',
-                '{{count}} of {{max}} added. At {{max}}, remove someone to add another.',
-                { count, max: cap }
-              )}
-            </p>
-          ) : null}
+        <div className="shrink-0 space-y-0.5 px-3 py-2">
+          <p className="text-xs text-muted-foreground tabular-nums">
+            {t('bots.whoCanAsk.addedCount', '{{count}} of {{max}} added', {
+              count: added.size + picked.length,
+              max: service.max
+            })}
+          </p>
           {search.status === 'ready' ? (
             <FoundNotes found={search.found} findColleaguesUrl={service.findColleaguesUrl} />
           ) : null}

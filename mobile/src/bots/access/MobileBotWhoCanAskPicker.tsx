@@ -89,9 +89,9 @@ export function MobileBotWhoCanAskPicker(props: {
   // Against everyone seen so far, so a name told apart once stays so until it is saved.
   const everyone = [...seen.values(), ...listed, ...ticked]
   const picked = tellNamesakesApart(ticked, everyone)
-  const count = added.size + picked.length
-  const cap = Math.min(connector.max, BOT_MAX_MEMBERS - props.members.length + added.size)
-  const full = count >= cap
+  const full =
+    props.members.length + picked.length >= BOT_MAX_MEMBERS ||
+    added.size + picked.length >= connector.max
   const isPicked = (id: string): boolean => picked.some((entry) => entry.id === id)
   const toggle = (member: BotMember): void =>
     setTicked((current) =>
@@ -102,8 +102,6 @@ export function MobileBotWhoCanAskPicker(props: {
     search.status === 'ready' && !idle ? tellNamesakesApart(search.found.members, everyone) : []
   const isOwner = (id: string): boolean => connector.ownerIds.includes(id)
   const addable = found.filter((person) => !added.has(person.id) && !isOwner(person.id))
-  // Somebody who can ask already shows only when a search finds them, greyed.
-  const withAccess = needle === '' ? [] : found.filter((person) => !addable.includes(person))
   const roles = addable.filter((entry) => entry.role)
   const groups = addable.filter((entry) => entry.group)
   const individuals = addable.filter((entry) => !entry.role && !entry.group)
@@ -150,7 +148,6 @@ export function MobileBotWhoCanAskPicker(props: {
       action={{ label: t('bots.whoCanAsk.retry', 'Try again'), onPress: retry }}
     />
   ) : null
-  const cutShort = search.status === 'ready' && !idle && !partFailed && !search.found.complete
   const people = idle ? (
     <MobileStateView title={idle.title} message={idle.detail} />
   ) : search.status === 'loading' ? (
@@ -166,8 +163,8 @@ export function MobileBotWhoCanAskPicker(props: {
     failedView
   ) : needle === '' && connector.emptyHint && !findsColleagues ? (
     <NoMatch {...connector.emptyHint} />
-  ) : withAccess.length > 0 || (needle === '' && cutShort) ? null : found.length > 0 ? (
-    <MobileStateView title={t('bots.whoCanAsk.nobodyLeft', 'No one to add')} />
+  ) : found.length > 0 ? (
+    <MobileStateView title={t('bots.whoCanAsk.allAdded', 'They can already ask')} />
   ) : needle === '' ? null : (
     <NoMatch
       {...connector.noMatch(query.trim())}
@@ -176,16 +173,13 @@ export function MobileBotWhoCanAskPicker(props: {
     />
   )
   // One line under the list: why rows stopped taking ticks, or that the list is cut short.
-  const note =
-    count >= cap * 0.9
-      ? t(
-          'bots.whoCanAsk.nearlyFull',
-          '{{count}} of {{max}} added. At {{max}}, remove someone to add another.',
-          { count, max: cap }
-        )
-      : cutShort
-        ? t('bots.whoCanAsk.incomplete', 'Not everyone is listed. Search by name to find someone.')
-        : null
+  const note = full
+    ? t('bots.whoCanAsk.cap', '{{count}} people is the most here.', {
+        count: Math.min(connector.max, BOT_MAX_MEMBERS - props.members.length + added.size)
+      })
+    : search.status === 'ready' && !idle && !partFailed && !search.found.complete
+      ? t('bots.whoCanAsk.incomplete', 'Not everyone is listed. Search by name to find someone.')
+      : null
 
   return (
     <>
@@ -214,23 +208,6 @@ export function MobileBotWhoCanAskPicker(props: {
         </>
       ) : null}
       {people}
-      {withAccess.length > 0 ? (
-        <ListGroup separatorInset={WHO_FACE_INSET} style={{ marginTop: 16 }}>
-          {withAccess.map((person) => {
-            const member = foundAsMember(person, connector.stamp)
-            return (
-              <ListRow
-                key={member.id}
-                leading={<MobileWhoCanAskMemberFace member={member} />}
-                title={whoCanAskName(member)}
-                wrapTitle={member.source === 'lark'}
-                value={t('bots.whoCanAsk.canAsk', 'Can ask')}
-                disabled
-              />
-            )
-          })}
-        </ListGroup>
-      ) : null}
       {note ? <SettingsNote>{note}</SettingsNote> : null}
     </>
   )

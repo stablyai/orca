@@ -86,12 +86,6 @@ const inSlack: Extract<ConnectorBotSlackState, { state: 'installed' }> = {
   installerName: 'Ben Park'
 }
 const scout = { ...makeBot(), slack: { appId: 'A1', teamId: 'T1' } }
-const MAYAS = {
-  accountId: 'acc-ben',
-  role: 'member' as const,
-  ownerName: 'maya',
-  teammates: []
-}
 const LINK = { name: 'Link', description: 'Link your Slack account' }
 
 function stubSlack(slack: ConnectorBotSlackState): void {
@@ -122,22 +116,17 @@ it('asks the owner to link Slack only while linking is offered', async () => {
   expect(screen.getByRole('button', LINK)).toBeTruthy()
 })
 
-// Ben installed Scout for Maya: he was shown as its owner, and could not be added to who can ask.
+// Ben installed Scout for Maya: he counted as its owner, and could not be added to who can ask.
 it.each<[string, Partial<typeof inSlack>, string | null, string]>([
-  ['the poster holds the token', { poster: { name: 'Ben Park' } }, null, 'maya'],
-  ['linked', { owner: { userId: 'U-maya', name: 'Maya Lin' } }, 'U-maya', 'Maya Lin'],
-  ['not linked', {}, null, 'maya'],
-  ['asked to link', { needsOwner: true }, null, 'maya']
+  ['the poster holds the token', { poster: { name: 'Ben Park' } }, null, 'You'],
+  ['linked', { owner: { userId: 'U-maya', name: 'Maya Lin' } }, 'U-maya', 'Maya Lin']
 ])('never takes the installer for the owner: %s', async (_case, extra, ownerId, shown) => {
-  const slack = { ...inSlack, ...extra }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a stored bot is typed local; the catalog stamps its real host
-  const shared = { ...scout, hostId: 'runtime:env-maya' as never, shareViewer: MAYAS }
-  stubSlack(slack)
+  stubSlack({ ...inSlack, ...extra })
   const { result } = renderHook(() => useSlackWhoCanAsk(scout, 'T1'))
   await waitFor(() => expect(result.current.workspace).toBe('Acme'))
   expect(result.current.ownerId).toBe(ownerId)
 
-  render(<BotWhoCanAskInsetList bot={shared} service={result.current} />, {
+  render(<BotWhoCanAskInsetList bot={scout} service={result.current} />, {
     wrapper: ConfirmationDialogProvider
   })
   expect(screen.getByText(shown)).toBeTruthy()

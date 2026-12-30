@@ -20,6 +20,8 @@ import type {
 } from '../../../../../shared/bots/access/bot-access-reach'
 import { AttentionDot } from '../needs-you/AttentionDot'
 import { BotWhoCanAskPicker } from './BotWhoCanAskPicker'
+import { WhoCanAskPeopleRows } from './BotWhoCanAskInsetList'
+import { SettingsInsetGroup } from '../settings-view/BotSettingsRows'
 import { OrcaCloudSignInLine } from '../connectors/orca-cloud-sign-in'
 import { accessRequestPerson } from '../../../../../shared/bots/access/bot-access-request'
 import { requestLine, useBotWhoCanAsk } from './use-bot-who-can-ask'
@@ -142,7 +144,8 @@ export function BotWhoCanAskSaveFailed({
 export function BotWhoCanAskList({
   bot,
   service,
-  compactCaption
+  compactCaption,
+  rows = false
 }: {
   bot: Bot
   service: BotWhoCanAskService
@@ -150,9 +153,12 @@ export function BotWhoCanAskList({
    *  line once someone else is added in place of the summary and what they reach. The caller
    *  translates the label so a trust dialog can keep it from being replaced by a language pack. */
   compactCaption?: string
+  /** People as rows instead of chips, on a connector's own page. */
+  rows?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const compact = compactCaption !== undefined
+  const list = useBotWhoCanAsk(bot, service)
   const {
     owner,
     canChange,
@@ -172,7 +178,7 @@ export function BotWhoCanAskList({
     remove,
     keepOnlyMe,
     decline
-  } = useBotWhoCanAsk(bot, service)
+  } = list
   const others = listed.map((member) => member.name || member.id)
   // An app can't press the button, and a group or role invites nobody by name.
   const people = listed.filter((member) => member.kind === undefined).length
@@ -191,6 +197,10 @@ export function BotWhoCanAskList({
     }
     setConfirmOnlyMe(false)
     keepOnlyMe()
+  }
+  const removeOne = (member: BotMember): void => {
+    setConfirmOnlyMe(false)
+    remove(member)
   }
   const addPeople = canChange ? (
     <Popover open={pickerOpen} onOpenChange={setPickerOpen}>
@@ -289,21 +299,24 @@ export function BotWhoCanAskList({
             className="mb-2 text-xs leading-5 text-muted-foreground"
           />
         )}
-        <BotPeopleChips
-          owner={owner}
-          members={listed}
-          onRemove={
-            canChange
-              ? (member) => {
-                  setConfirmOnlyMe(false)
-                  remove(member)
-                }
-              : undefined
-          }
-          ownerTag={!compact}
-          roleMeta={service.roleMeta}
-          add={compact ? undefined : addPeople}
-        />
+        {rows ? (
+          <SettingsInsetGroup>
+            <WhoCanAskPeopleRows
+              bot={bot}
+              service={service}
+              list={{ ...list, remove: removeOne }}
+            />
+          </SettingsInsetGroup>
+        ) : (
+          <BotPeopleChips
+            owner={owner}
+            members={listed}
+            onRemove={canChange ? removeOne : undefined}
+            ownerTag={!compact}
+            roleMeta={service.roleMeta}
+            add={compact ? undefined : addPeople}
+          />
+        )}
         {!compact && scopeNote ? (
           <p className="mt-2 text-xs leading-5 text-muted-foreground">{scopeNote}</p>
         ) : null}

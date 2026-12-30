@@ -30,24 +30,6 @@ export function BotConnectorCaption(props: {
   )
 }
 
-/** A part's caption; on the connector's own page it lines up with the texts in the card under it. */
-export function BotConnectorPartCaption(
-  props: React.ComponentProps<typeof BotConnectorCaption>
-): React.JSX.Element {
-  if (!useBotConnectorPaged()) {
-    return <BotConnectorCaption {...props} />
-  }
-  return (
-    <div className="mb-2 flex min-h-4 items-center justify-between gap-2 px-3 text-xs leading-4 text-muted-foreground">
-      <h3 className="font-medium">
-        {props.title}
-        {props.count === undefined ? null : <span className="ml-1">{props.count}</span>}
-      </h3>
-      {props.action}
-    </div>
-  )
-}
-
 /**
  * One part of a connector's body: a caption, then its content; on the connector's own page the
  * content sits in a card. Elsewhere (a folding row, a setup dialog) it reads as before.
@@ -60,7 +42,7 @@ export function BotConnectorSection(props: {
 }): React.JSX.Element {
   const paged = useBotConnectorPaged()
   const caption = props.title ? (
-    <BotConnectorPartCaption title={props.title} count={props.count} action={props.action} />
+    <BotConnectorCaption title={props.title} count={props.count} action={props.action} />
   ) : null
   if (!paged) {
     return (
@@ -72,7 +54,7 @@ export function BotConnectorSection(props: {
   }
   return (
     // A part with nothing to show (e.g. no picker yet) leaves no empty card.
-    <section className="mt-5 flex min-w-0 flex-col has-[>div:empty]:hidden">
+    <section className="mt-3.5 flex min-w-0 flex-col has-[>div:empty]:hidden">
       {caption}
       <div className="min-w-0 rounded-[10px] border border-border bg-card p-3 *:last:mb-0">
         {props.children}

@@ -7702,9 +7702,7 @@
         "noAnswer": "Slack yöneticiniz henüz yanıt vermedi."
       },
       "owner": {
-        "yours": "Slack hesabınız bağlı değil. Bilgisayarınızda bağlayın.",
-        "theirs": "{{owner}} adlı kişinin Slack hesabı henüz bağlı değil.",
-        "unnamed": "Bot sahibinin Slack hesabı henüz bağlı değil."
+        "yours": "Slack hesabınız bağlı değil. Bilgisayarınızda bağlayın."
       }
     },
     "cloudSignIn": {
@@ -7844,11 +7842,9 @@
       "needsSlack": "Çalışma alanınızdan kişi seçebilmek için önce {{name}} botunu Slack’e ekleyin.",
       "noMatchDetail": "{{workspace}} adlı Slack çalışma alanındaki üyeleri, konukları ve diğer kuruluşlardan katılan kişileri ekleyebilirsiniz. Bunların dışındaki kişilere, size başvurmalarını isteyen özel bir mesaj gönderilir.",
       "add": "Ekle",
+      "allAdded": "Zaten sorabiliyorlar",
       "noneYet": "Henüz eklenecek başka kimse yok",
-      "needsUpdate": "{{services}} üzerinden kişi eklemek için",
-      "nobodyLeft": "Eklenecek kimse yok",
-      "nearlyFull": "{{max}} kişiden {{count}} eklendi. {{max}} kişiye ulaşınca başkasını eklemek için birini kaldırın.",
-      "canAsk": "Soru sorabilir"
+      "needsUpdate": "{{services}} üzerinden kişi eklemek için"
     },
     "linear": {
       "whoCanAsk": {

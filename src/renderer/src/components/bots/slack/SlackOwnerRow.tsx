@@ -4,32 +4,21 @@ import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import type { Bot } from '#shared/bot-types'
 import type { ConnectorBotSlackState } from '#shared/connector-bot-slack-contract'
-import { WhoCanAskOwnerRow } from '../access/BotWhoCanAskInsetList'
 import { openSlackSignIn } from '../connectors/account-link-open'
 import { BotOwnerAvatar } from '../connectors/bot-connector-people'
 
-/** The bot's owner in one workspace that doesn't know them: Link, or to a teammate that they aren't linked. */
+/** The bot's owner in one workspace that doesn't know them, with Link. */
 export function SlackOwnerRow({
   bot,
   slack,
-  owner,
   onLink
 }: {
   bot: Bot
   slack: Extract<ConnectorBotSlackState, { state: 'installed' }>
-  owner: string
   onLink?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const titleId = useId()
-  if (bot.shareViewer) {
-    return (
-      <WhoCanAskOwnerRow
-        owner={bot.shareViewer.ownerName || owner}
-        note={t('settings.linkedAccounts.none', 'Not linked')}
-      />
-    )
-  }
   // A browser window's sign-in can't come back to the computer.
   const web = isPairedWebClientWindow()
   const title = web

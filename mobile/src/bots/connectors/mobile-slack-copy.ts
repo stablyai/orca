@@ -8,7 +8,6 @@ import {
   type SlackErrorSource
 } from '../../../../src/shared/connector-bot-slack-contract'
 import { slackOrcaLimit, slackOrcaWorkspace } from '../../../../src/shared/bots/slack-orca-setup'
-import type { PhoneBot } from '../core/host-bots-operations'
 import type { PhoneSlackView } from './use-phone-bot-slack'
 
 export type SlackRowFace = {
@@ -96,24 +95,6 @@ export function slackErrorMessage(
       return code && code !== BOT_SLACK_DESKTOP_ERRORS.failed ? `${generic} (${code})` : generic
     }
   }
-}
-
-/** While the bot doesn't know its owner there; linking is the desktop's. */
-export function slackOwnerNote(
-  { shareViewer }: Pick<PhoneBot, 'shareViewer'>,
-  t: Translate
-): string {
-  if (!shareViewer) {
-    return t(
-      'bots.slack.owner.yours',
-      'Your Slack account is not linked. Link it on your computer.'
-    )
-  }
-  return shareViewer.ownerName
-    ? t('bots.slack.owner.theirs', '{{owner}}’s Slack account is not linked yet.', {
-        owner: shareViewer.ownerName
-      })
-    : t('bots.slack.owner.unnamed', 'The owner’s Slack account is not linked yet.')
 }
 
 export function slackRowFace(

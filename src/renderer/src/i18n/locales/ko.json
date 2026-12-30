@@ -33964,6 +33964,7 @@
         "wrongAccount": "이 로그인은 다른 Orca 계정에서 시작되었습니다. 현재 계정에서 Slack으로 다시 로그인하세요.",
         "orcaLimit": "지금은 Orca가 이 Slack 워크스페이스에 봇을 더 추가할 수 없습니다. 이 봇만 연결할 수는 있습니다."
       },
+      "howToAsk": "채널에서 <code>@{{name}}</code>을(를) 멘션하거나 다이렉트 메시지를 보내세요.",
       "handOff": {
         "confirmMac": "이 Mac의 Orca가 {{email}}의 토큰으로 Slack 앱을 만듭니다. {{host}}에는 이 봇의 앱만 전달됩니다.",
         "confirm": "이 컴퓨터의 Orca가 {{email}}의 토큰으로 Slack 앱을 만듭니다. {{host}}에는 이 봇의 앱만 전달됩니다.",
@@ -33991,7 +33992,7 @@
         "waiting": "{{name}}(으)로 바꾸려면 Slack에서 승인해야 합니다.",
         "replyAs": "내 답글 게시자"
       },
-      "mentionLine": "채널이나 DM에서 <code>@{{name}}</code>을(를) 멘션하세요",
+      "mentionLine": "채널이나 DM에서 <code>@{{name}}</code>을(를) 멘션하세요.",
       "reconnect": {
         "expiredTitle": "Slack 토큰 만료됨",
         "whyMine": "컴퓨터마다 자체 Slack 토큰을 보관합니다. Slack이 {{email}}의 토큰을 더 이상 허용하지 않습니다.",
@@ -34098,6 +34099,7 @@
       "cap": "여기에는 최대 {{count}}명까지 추가할 수 있습니다.",
       "saving": "저장 중…",
       "retry": "다시 시도",
+      "addedCount": "{{max}}명 중 {{count}}명 추가됨",
       "addFailed": "{{names}}을(를) 추가하지 못했습니다.",
       "removeFailed": "추가한 사람을 제거하지 못했습니다.",
       "keptOnlyMe": "{{names}}을(를) 제거했습니다.",
@@ -34113,8 +34115,7 @@
       "removeAllPrompt_other": "{{count}}명을 모두 제거할까요?",
       "showLess": "간략히 보기",
       "addSelected": "{{count}}개 추가",
-      "nobodyLeft": "추가할 사람이 없습니다",
-      "nearlyFull": "{{max}}명 중 {{count}}명 추가됨. {{max}}명이 되면 누군가를 제거해야 다른 사람을 추가할 수 있습니다."
+      "nobodyLeft": "추가할 사람이 없습니다"
     },
     "automations": {
       "paused": "일시 중지됨",
@@ -34300,14 +34301,14 @@
       }
     },
     "connector": {
+      "howToAsk": "요청 방법",
       "titleSeparator": " · ",
       "removeFrom": "{{place}}에서 제거…",
       "actions": "{{name}} 작업",
       "reconnecting": "다시 연결 중…",
       "credentialsUnreadable": "자격 증명을 읽을 수 없음",
       "credentialsUnreadableOwner": "{{host}}에 저장된 자격 증명을 읽을 수 없습니다. 소유자가 해당 컴퓨터에서 다시 설정해야 합니다.",
-      "failedToStart": "시작하지 못함",
-      "mentionInGroup": "그룹이나 DM에서 <code>@{{name}}</code>을(를) 멘션하세요"
+      "failedToStart": "시작하지 못함"
     },
     "webhooks": {
       "hookCount": "웹훅 {{count}}개",
@@ -35641,6 +35642,7 @@
         "linked": "Discord가 연결되었습니다.",
         "waiting": "브라우저에서 Discord 연결을 완료하세요…"
       },
+      "howToAsk": "채널에서 <code>@Orca</code>를 멘션하여 스레드를 시작하거나 <code>@Orca {{handle}}</code>로 이 봇을 직접 선택하세요. 계속하려면 스레드 안에서 이어서 질문하세요.",
       "connection": {
         "installedBy": "설치한 사람: {{name}}",
         "yourDefaultHere": "여기서 내 기본값: {{name}}",
@@ -35770,6 +35772,7 @@
         "removeNote": "제거하면 Telegram의 새 작업이 중지되고 {{host}}에서 토큰이 삭제됩니다. Telegram에서 {{handle}} 자체가 삭제되지는 않습니다.",
         "removeConfirm": "제거",
         "removeFailed": "Telegram 봇을 제거하지 못했습니다.",
+        "howToAsk": "<code>{{handle}}</code>에 다이렉트 메시지를 보내거나 그룹 또는 포럼 토픽에서 멘션하세요. 계속하려면 메시지에 답장하세요.",
         "check": "확인",
         "privacyStrip": "그룹 개인정보 보호가 켜져 있습니다. 그룹에서는 <code>@BotFather</code>에서 끄거나(<code>/setprivacy</code>) {{name}}을(를) 그룹 관리자로 지정하세요.",
         "retry": "다시 시도",
@@ -35930,6 +35933,7 @@
         "removeTitle": "{{place}}에서 {{name}}을(를) 제거할까요?",
         "removeNote": "제거하면 {{service}}의 새 작업이 중지되고 {{host}}에서 자격 증명이 삭제됩니다. {{service}}에서 앱 자체가 삭제되지는 않습니다.",
         "removeConfirm": "제거",
+        "howToAsk": "<code>{{name}}</code>에 다이렉트 메시지를 보내거나 그룹에서 <code>@{{name}}</code>을(를) 멘션하여 스레드를 시작하세요. 계속하려면 스레드 안에 답장하세요.",
         "appSettings": "{{service}} 앱 설정",
         "exportDiagnostics": "진단 내보내기",
         "listensLocal": "{{host}}이(가) 깨어 있는 동안 수신 대기합니다.",
@@ -36071,6 +36075,7 @@
       "pause": "일시 중지",
       "message": "{{name}}에게 메시지 보내기:",
       "messageSelf": "나에게 메시지 보내기:",
+      "address": "<code>{{address}}</code>",
       "copyAddress": "주소 복사",
       "prefix": "답장은 <code>[{{name}}]</code>(으)로 시작합니다.",
       "loginActive": "{{host}}을(를) 깨어 있게 유지하고 {{name}}의 Mac 로그인을 활성 상태로 두세요.",
@@ -36281,6 +36286,7 @@
         "outsidersUnnamed": "회사의 다른 모든 사람은 나에게 문의하라는 비공개 메시지를 받습니다.",
         "notYet": "Teams에서 {{name}}에게 요청할 수 있는 사람을 고르려면 먼저 설정을 완료하세요."
       },
+      "howToAsk": "참여 중인 채널에서 <code>@{{name}}</code>을(를) 멘션하거나 다이렉트 메시지를 보내세요.",
       "disconnect": {
         "title": "{{company}}에서 {{name}} 연결을 해제할까요?",
         "unfinished": "Teams에서 {{name}} 설정을 끝냅니다.",
@@ -36299,8 +36305,8 @@
       "itsMe": {
         "title": "Microsoft 계정 연결",
         "why": "봇이 Teams에서 나를 알아볼 수 있도록",
-        "which": "“Link Orca account”를 누른 회사의 Teams에서 사용하는 계정으로 로그인하세요. Orca 계정에 연결됩니다.",
-        "again": "“Link Orca account” 버튼은 한 번만, 10분 동안 쓸 수 있습니다. Teams에서 다시 누르세요.",
+        "which": "“It’s me”를 누른 회사의 Teams에서 사용하는 계정으로 로그인하세요. Orca 계정에 연결됩니다.",
+        "again": "“It’s me”는 한 번만, 10분 동안 쓸 수 있습니다. Teams에서 다시 누르세요.",
         "goBack": "Teams로 돌아가 다시 요청하세요.",
         "done": "Microsoft 계정이 연결되었습니다"
       },

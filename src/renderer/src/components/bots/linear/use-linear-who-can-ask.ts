@@ -28,7 +28,7 @@ export function useLinearWhoCanAsk(
       ? view.linear.workspaces.find((entry) => entry.workspaceId === workspaceId)
       : undefined
   const ownerId = owner?.userId ?? null
-  const ownerName = owner?.userName || null
+  const ownerName = owner ? owner.userName || owner.userId : null
   return useMemo(
     (): BotWhoCanAskService => ({
       listed: (members) => linearMembersOf(members, workspaceId),

@@ -363,12 +363,7 @@ function BotSlackSetupFlow({
             {installedState?.state === 'installed' ? (
               <div className="divide-y divide-border rounded-lg border border-border bg-background empty:hidden">
                 {installedState.needsOwner ? (
-                  <SlackOwnerRow
-                    bot={bot}
-                    slack={installedState}
-                    owner={t('bots.whoCanAsk.owner', 'Owner')}
-                    onLink={onClose}
-                  />
+                  <SlackOwnerRow bot={bot} slack={installedState} onLink={onClose} />
                 ) : null}
                 <BotSlackPostAs
                   bot={bot}

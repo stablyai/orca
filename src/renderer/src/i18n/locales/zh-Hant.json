@@ -31898,6 +31898,7 @@
       "cap": "此處最多 {{count}} 人。",
       "saving": "儲存中…",
       "retry": "重試",
+      "addedCount": "已新增 {{count}}/{{max}}",
       "addFailed": "無法新增 {{names}}。",
       "removeFailed": "無法移除你新增的人員。",
       "keptOnlyMe": "已移除 {{names}}。",
@@ -31913,8 +31914,7 @@
       "removeAllPrompt_other": "要移除全部 {{count}} 人嗎？",
       "showLess": "顯示較少",
       "addSelected": "新增 {{count}} 項",
-      "nobodyLeft": "沒有可新增的人",
-      "nearlyFull": "已新增 {{count}}/{{max}} 人。達到 {{max}} 人後，須先移除某人才能再新增。"
+      "nobodyLeft": "沒有可新增的人"
     },
     "deepLink": {
       "missing": "該對話未在這台電腦上開啟。",
@@ -33779,6 +33779,7 @@
         "wrongAccount": "這次登入是從另一個 Orca 帳戶發起的。請在目前的 Orca 帳戶中，再次使用 Slack 登入。",
         "orcaLimit": "Orca 目前無法在此 Slack 工作區加入更多 bot。你仍可只連接這一個。"
       },
+      "howToAsk": "在頻道中提及 <code>@{{name}}</code>，或直接傳送私訊給它。",
       "handOff": {
         "confirmMac": "這台 Mac 上的 Orca 會使用 {{email}} 的權杖建立 Slack 應用程式。{{host}} 只會取得此 bot 的應用程式。",
         "confirm": "這台電腦上的 Orca 會使用 {{email}} 的權杖建立 Slack 應用程式。{{host}} 只會取得此 bot 的應用程式。",
@@ -33806,7 +33807,7 @@
         "waiting": "切換為 {{name}} 需要在 Slack 中獲得核准。",
         "replyAs": "你的回覆發布身分"
       },
-      "mentionLine": "在頻道或私訊中提及 <code>@{{name}}</code>",
+      "mentionLine": "在頻道或私訊中提及 <code>@{{name}}</code>。",
       "reconnect": {
         "expiredTitle": "Slack 權杖已過期",
         "whyMine": "每台電腦各自保存自己的 Slack 權杖。Slack 已不再接受 {{email}} 使用的權杖。",
@@ -34075,14 +34076,14 @@
       }
     },
     "connector": {
+      "howToAsk": "如何提問",
       "titleSeparator": " · ",
       "removeFrom": "從 {{place}} 移除…",
       "actions": "{{name}} 操作",
       "reconnecting": "正在重新連線…",
       "credentialsUnreadable": "無法讀取憑證",
       "credentialsUnreadableOwner": "無法讀取 {{host}} 上已儲存的憑證。擁有者必須在該電腦上重新設定。",
-      "failedToStart": "啟動失敗",
-      "mentionInGroup": "在群組或私訊中提及 <code>@{{name}}</code>"
+      "failedToStart": "啟動失敗"
     },
     "webhooks": {
       "hookCount": "{{count}} 個 Hook",
@@ -35520,6 +35521,7 @@
         "linked": "已連結 Discord。",
         "waiting": "請在瀏覽器中完成 Discord 連結…"
       },
+      "howToAsk": "在頻道中提及 <code>@Orca</code> 即可開啟討論串，也可以提及 <code>@Orca {{handle}}</code> 直接選取這一個。在同一討論串中回覆即可繼續對話。",
       "connection": {
         "installedBy": "由 {{name}} 安裝",
         "yourDefaultHere": "你在此伺服器的預設對象：{{name}}",
@@ -35679,6 +35681,7 @@
         "removeNote": "移除會停止接收來自 Telegram 的新工作，並從 {{host}} 清除其權杖。這不會在 Telegram 中刪除 {{handle}}。",
         "removeConfirm": "移除",
         "removeFailed": "無法移除 Telegram 機器人。",
+        "howToAsk": "私訊 <code>{{handle}}</code>，或在群組或論壇主題中提及它。回覆它的訊息即可繼續對話。",
         "check": "檢查",
         "privacyStrip": "群組隱私模式已開啟。若要在群組中使用，請在 <code>@BotFather</code> 中將其關閉（<code>/setprivacy</code>），或將 {{name}} 設為群組管理員。",
         "retry": "重試",
@@ -35839,6 +35842,7 @@
         "removeTitle": "要從 {{place}} 移除 {{name}} 嗎？",
         "removeNote": "移除會停止接收來自 {{service}} 的新工作，並從 {{host}} 清除其憑證。這不會在 {{service}} 中刪除應用程式。",
         "removeConfirm": "移除",
+        "howToAsk": "私訊 <code>{{name}}</code>，或在群組中提及 <code>@{{name}}</code> 以開啟討論串。在討論串中回覆即可繼續對話。",
         "appSettings": "{{service}} 應用程式設定",
         "exportDiagnostics": "匯出診斷資訊",
         "listensLocal": "在 {{host}} 處於喚醒狀態時監聽。",
@@ -35941,6 +35945,7 @@
       "pause": "暫停",
       "message": "傳訊息給 {{name}}：",
       "messageSelf": "傳訊息給自己：",
+      "address": "<code>{{address}}</code>",
       "copyAddress": "複製地址",
       "prefix": "回覆將以 <code>[{{name}}]</code> 開頭。",
       "loginActive": "保持 {{host}} 喚醒，並維持 {{name}} 的 Mac 登入狀態。",
@@ -36151,6 +36156,7 @@
         "outsidersUnnamed": "你公司中的其他人會收到一則私人訊息，提示他們來找你。",
         "notYet": "請先完成設定，再選擇誰可以在 Teams 中向 {{name}} 提問。"
       },
+      "howToAsk": "在它所在的頻道中提及 <code>@{{name}}</code>，或傳送私人訊息給它。",
       "disconnect": {
         "title": "要中斷 {{name}} 與 {{company}} 的連線嗎？",
         "unfinished": "這會結束 {{name}} 在 Teams 中的設定。",
@@ -36169,8 +36175,8 @@
       "itsMe": {
         "title": "連結你的 Microsoft 帳號",
         "why": "讓你的 bot 在 Teams 中認得你",
-        "which": "請使用你在按下「Link Orca account」的那家公司的 Teams 中所用的帳號登入。它會連結到你的 Orca 帳號。",
-        "again": "每個「Link Orca account」按鈕只能使用一次，十分鐘內有效。請在 Teams 中再按一次。",
+        "which": "請使用你在按下「It’s me」的那家公司的 Teams 中所用的帳號登入。它會連結到你的 Orca 帳號。",
+        "again": "每個「It’s me」只能使用一次，十分鐘內有效。請在 Teams 中再按一次。",
         "goBack": "回到 Teams，再問一次。",
         "done": "你的 Microsoft 帳號已連結"
       },
