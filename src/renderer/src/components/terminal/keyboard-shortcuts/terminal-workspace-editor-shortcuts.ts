@@ -54,11 +54,12 @@ export function handleTerminalWorkspaceEditorShortcut({
   // Why: long/structured files need a discoverable unwrap path without Settings (#9974).
   if (!event.repeat && matchShortcut('editor.toggleWordWrap')) {
     const state = useAppStore.getState()
-    if (state.activeTabType === 'editor' && state.activeFileId) {
+    const fileId = getEditorCmdSaveFileId(state, floatingWorkspaceFocused)
+    if (fileId) {
       event.preventDefault()
       notifyTerminalCapture('editor.toggleWordWrap')
       // Why: diff surfaces use diffWordWrap; plain editors use editorWordWrap (#10086).
-      const activeFile = state.openFiles.find((file) => file.id === state.activeFileId)
+      const activeFile = state.openFiles.find((file) => file.id === fileId)
       // Why: Changes view keeps the file in edit mode but draws a DiffViewer, which reads diffWordWrap.
       const showsChanges =
         activeFile?.mode === 'edit' &&
