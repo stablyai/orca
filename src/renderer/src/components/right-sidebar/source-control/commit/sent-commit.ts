@@ -1,12 +1,39 @@
+import { z } from 'zod'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import type { GitHistoryItem } from '../../../../../../shared/git/history/git-history-types'
 import type { GitStatusResult } from '../../../../../../shared/git/status/git-status-types'
 
 export type SentCommit = {
   message: string
-  branch: string | undefined
-  head: string | undefined
+  branch?: string
+  head?: string
   /** Sent paths with the blob staged for each. */
   files: ReadonlyMap<string, string | undefined>
+}
+
+const SavedSentCommit = lazyZodSchema(() =>
+  z.object({
+    message: z.string(),
+    branch: z.string().optional(),
+    head: z.string().optional(),
+    files: z.array(z.tuple([z.string(), z.string()])).transform((files) => new Map(files))
+  })
+)
+
+export function formatSentCommit(sent: SentCommit | null): string {
+  if (!sent) {
+    return ''
+  }
+  const files = [...sent.files].map(([path, oid]) => [path, oid ?? ''])
+  return JSON.stringify({ ...sent, files })
+}
+
+export function parseSentCommit(saved: string): SentCommit | null {
+  try {
+    return SavedSentCommit.parse(JSON.parse(saved))
+  } catch {
+    return null
+  }
 }
 
 export function recordSentCommit(

@@ -10,6 +10,7 @@ import { beginRemoteMutationUpstreamRefresh } from '@/store/slices/editor/git/gi
 import { historyHoldsSentCommit, sentCommitIsDone } from '../commit/sent-commit'
 import {
   findWorktreeOperationStore,
+  writeSentCommit,
   writeWorktreeCommitDraft,
   type WorktreeOperationStore
 } from '../panel/worktree-operation-store'
@@ -18,7 +19,7 @@ import { remoteActionErrorSettledByUpstream } from './remote-refresh'
 
 // The store's status slots are shared by same-id copies, so notices settle from the answer itself.
 
-/** Drop this copy's failed-commit notice once its own status shows the commit was made. */
+/** Settle a failed commit, or one an earlier run sent, once this copy's status shows it was made. */
 export function settleCommitNotice(
   context: RuntimeGitContext & { worktreeId: string },
   ownerHostId: ExecutionHostId | null,
@@ -28,11 +29,11 @@ export function settleCommitNotice(
   if (!store || readError !== undefined) {
     return
   }
-  const { commitError, sentCommit } = store.getState()
+  const { isCommitting, sentCommit } = store.getState()
   const observedStatus = { branch, head, entries }
   store.setState({ observedStatus })
   if (
-    !commitError ||
+    isCommitting ||
     !sentCommit ||
     // A capped list cannot show that a sent file or a conflict operation is gone.
     didHitLimit ||
@@ -42,11 +43,12 @@ export function settleCommitNotice(
     return
   }
   store.setState({ commitError: null })
+  writeSentCommit(store, null)
   // The next commit must not reuse the message, but one that no commit holds is still unsent.
   getRuntimeGitHistory(context).then(
     ({ items }) => {
       // A commit sent during this read owns the draft now.
-      if (store.getState().sentCommit === sentCommit && historyHoldsSentCommit(items, sentCommit)) {
+      if (!store.getState().sentCommit && historyHoldsSentCommit(items, sentCommit)) {
         writeWorktreeCommitDraft(store, (draft) =>
           draft.trim() === sentCommit.message ? '' : draft
         )
