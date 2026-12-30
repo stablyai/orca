@@ -102,7 +102,7 @@ export const SCROLL_PANEL_FUNCTION = `function (distance) {
     hasPanel = true;
     const before = node.scrollTop;
     node.scrollBy({ top: distance, behavior: 'instant' });
-    if (node.scrollTop !== before) break;
+    if (node.scrollTop !== before || /contain|none/.test(view.getComputedStyle(node).overscrollBehaviorY)) break;
   }
   return hasPanel;
 }`
