@@ -132,6 +132,7 @@ export function SidebarWorktreeListDialogs({
           <LazyProjectGroupDeleteDialog
             open={deleteDialog !== null}
             groupName={deleteDialog?.groupName ?? ''}
+            workspaceCount={dialogs.deleteWorkspaceCount}
             projectCount={dialogs.deleteProjectCount}
             projectNames={dialogs.deleteProjectNames}
             touchesRecipeVm={dialogs.deleteTouchesRecipeVm}
