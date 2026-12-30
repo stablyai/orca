@@ -431,7 +431,9 @@ const stylesSheet = themedStyleSheet((colors) => ({
   page: { flexGrow: 1, backgroundColor: colors.sheetSurface },
   dim: { ...StyleSheet.absoluteFill, backgroundColor: '#000' },
   fill: { flex: 1, overflow: 'hidden' },
-  levels: { overflow: 'hidden' },
+  // Clips without becoming a scroller, so a level's bar can stay at the top of the page's own scroll view.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: react-native-web passes this CSS value through; web only.
+  levels: { overflow: Platform.OS === 'web' ? ('clip' as 'hidden') : 'hidden' },
   shrink: { flexShrink: 1, minHeight: 0 },
   leaving: { ...StyleSheet.absoluteFill },
   // Laid out at its own size, so a list inside keeps its place; the page also takes the focus out of it.
