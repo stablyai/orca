@@ -160,6 +160,7 @@ export function installBackendWorktreeVisibility(
       return
     }
     const seq = ++publishSeq
+    const { signal } = connection
     lastSerialized = serialized
     void backend
       .callRuntimeControl(
@@ -170,11 +171,14 @@ export function installBackendWorktreeVisibility(
           args: [state]
         },
         undefined,
-        { windowVisibility: true, waitSignal: connection.signal }
+        { windowVisibility: true, waitSignal: signal }
       )
       .catch(() => {
         if (publishSeq === seq) {
           lastSerialized = null
+        } else if (reconnected && !signal.aborted) {
+          // A newer state took its place in the queue: say again that this is a new core.
+          publish(null, true)
         }
       })
   }
