@@ -48,7 +48,7 @@ function pairedDevicesStructuralKeyOf(devices: readonly DeviceEntry[]): string {
       .filter((device) => device.scope === 'runtime' || isPairedMobileDevice(device))
       .map((device) =>
         device.scope === 'runtime'
-          ? device.deviceId
+          ? [device.deviceId, device.ticket === true]
           : [device.deviceId, usesLegacyE2EE(device), device.bearerRetired === true]
       )
   )
