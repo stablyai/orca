@@ -41,7 +41,7 @@ describe('thread records', () => {
   })
 
   it('settles a closed thread a week after its last activity or choice', () => {
-    const closed = { ...early, choice: undefined, closed: { title: 'A', at: 0 } }
+    const closed = { ...early, choice: undefined, last: { title: 'A', at: 0 } }
     expect(closedThreadDoneAt(closed, 7 * DAY - 1)).toBeUndefined()
     expect(closedThreadDoneAt(closed, 8 * DAY)).toBe(7 * DAY)
     const reopened = { ...closed, choice: { state: 'open' as const, at: 2 * DAY } }
@@ -49,13 +49,13 @@ describe('thread records', () => {
   })
 
   it('drops a damaged record and keeps the others', () => {
-    const good = { ...early, closed: { title: 'A', at: 1 } }
+    const good = { ...early, last: { title: 'A', at: 1 } }
     expect(
       parseThreadRecords({
         good,
         noPane: { ...good, pane: undefined },
         badChoice: { ...good, choice: { state: 'gone', at: 1 } },
-        badClock: { ...good, closed: { title: 'A', at: 'x' } },
+        badClock: { ...good, last: { title: 'A', at: 'x' } },
         text: 'text'
       })
     ).toEqual({ good })

@@ -7,7 +7,7 @@ import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent
 import { getAgentRowPrimaryText } from '#shared/agent-status/presentation/agent-row-primary-text'
 import { formatAgentTypeLabel } from '#shared/agent-status/presentation/agent-type-label'
 import {
-  closedLook,
+  lastLook,
   findThreadRecord,
   threadKey,
   threadTurn,
@@ -106,7 +106,7 @@ export class ThreadsPart implements Threads {
       (record) => !listed.has(threadKey(record))
     )
     const records = [...closed, ...quiet]
-    if (!records.some(({ closed }) => closed)) {
+    if (!records.some(({ last }) => last)) {
       return { revision: 'none', ...(revision === 'none' ? { unchanged: true } : { threads: [] }) }
     }
     const named = new Set(records.map(({ workspace }) => loosePath(workspace)))
@@ -183,7 +183,7 @@ export class ThreadsPart implements Threads {
     const { workspaceId: workspace } = chat.location
     const thread = { workspace, agent: chat.provider, chat: sessionId, pane }
     const { choice } = findThreadRecord(this.store.records(), thread) ?? {}
-    return { ...thread, ...(choice ? { choice } : {}), closed: { title: prompt ?? '', at } }
+    return { ...thread, ...(choice ? { choice } : {}), last: { title: prompt ?? '', at } }
   }
 
   /** Its row can be gone from the lists while it still has its tab. */
@@ -230,12 +230,12 @@ export class ThreadsPart implements Threads {
       return
     }
     const prior = findThreadRecord(this.store.records(), identity)
-    const unchanged = closedLook(prior, row)
+    const unchanged = lastLook(prior, row)
     const title = seen?.title || getAgentRowPrimaryText({ prompt: row.prompt })
     this.store.put({
       ...identity,
       ...(prior?.choice ? { choice: prior.choice } : {}),
-      closed: unchanged ?? {
+      last: unchanged ?? {
         title: (title || formatAgentTypeLabel(identity.agent)).slice(0, MAX_TITLE_CHARS),
         at: row.stateStartedAt,
         ...(turn === undefined ? {} : { turn })
@@ -265,7 +265,7 @@ export class ThreadsPart implements Threads {
   /** A chat can be renamed after it closed. */
   private titles(): (record: ThreadRecord) => string {
     const nameOf = this.deps.mail.orchestrationSenderNames.agentRowNamer()
-    return ({ chat, workspace, agent, pane, closed }) =>
+    return ({ chat, workspace, agent, pane, last }) =>
       (chat &&
         nameOf({
           paneKey: pane,
@@ -273,6 +273,6 @@ export class ThreadsPart implements Threads {
           worktreeId: workspace,
           agentType: agent
         })) ||
-      (closed?.title ?? '')
+      (last?.title ?? '')
   }
 }
