@@ -6276,7 +6276,6 @@
       "mergeMergeRequest": "合併 MR",
       "mergePullRequest": "合併 PR",
       "addCommentFailed": "新增留言失敗",
-      "addLinearCommentFailed": "新增 Linear 留言失敗",
       "copyLinkFailed": "複製連結失敗",
       "copyTextFailed": "複製文字失敗",
       "githubMergeConflicts": "GitHub 回報合併衝突。請在 GitHub 中開啟以繼續。",

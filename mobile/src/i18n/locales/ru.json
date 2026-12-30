@@ -6504,7 +6504,6 @@
       "startWorkspace": "Создать рабочее пространство",
       "moreActions": "Дополнительные действия",
       "addCommentFailed": "Не удалось добавить комментарий",
-      "addLinearCommentFailed": "Не удалось добавить комментарий Linear",
       "copyLinkFailed": "Не удалось скопировать ссылку",
       "copyTextFailed": "Не удалось скопировать текст",
       "githubMergeConflicts": "GitHub сообщает о конфликтах слияния. Откройте в GitHub, чтобы продолжить.",
