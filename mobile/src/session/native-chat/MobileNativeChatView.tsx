@@ -25,7 +25,8 @@ import { stylesSheet } from './mobile-native-chat-view-styles'
 import { MobileNativeChatComposerMenuHost } from './composer/menus/MobileNativeChatComposerMenuHost'
 import {
   MobileNativeChatInstallHero,
-  MobileNativeChatInstallStrip
+  MobileNativeChatInstallStrip,
+  mobileInstallComposerLock
 } from './install/MobileNativeChatInstall'
 import { MobileNativeChatEmptyStateView } from './transcript/viewport/MobileNativeChatEmptyStateView'
 import { mobileNativeChatListFooter } from './transcript/viewport/mobile-native-chat-list-footer'
@@ -390,9 +391,7 @@ export function MobileNativeChatView({
         hidden={promptOwnsInput || offlineQueue.composerHidden}
         readOnly={member}
       >
-        {agentInstall && !emptyState ? (
-          <MobileNativeChatInstallStrip install={agentInstall} />
-        ) : null}
+        <MobileNativeChatInstallStrip install={agentInstall} emptyChat={emptyState !== null} />
         {questionAnswer.strip}
         <MobileNativeChatDraftComposer
           draftScopeKey={composerScopeKey}
@@ -406,7 +405,7 @@ export function MobileNativeChatView({
           {...{ isAttaching, onMicPress, micActive, micStarting, micProcessing }}
           {...{ dictationMode, onMicPressIn, onMicPressOut }}
           {...offlineQueue.composerLock}
-          {...(agentInstall ? { disabled: true, fieldLocked: true } : {})}
+          {...mobileInstallComposerLock(agentInstall)}
           sendDisabled={!structuredActivityUi && hasPrompt}
           placeholder={questionAnswer.placeholder ?? composerPlaceholder}
           promptSuggestion={hasPrompt || offlineQueue.sends.length ? null : promptSuggestion}

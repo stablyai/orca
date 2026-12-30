@@ -9,6 +9,14 @@ import { themedStyleSheet, useThemedStyles } from '../../../theme/themed-styles'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 import type { MobileAgentInstall } from './use-mobile-agent-install'
 
+/** The composer keeps its words but takes and sends none until the agent is there. */
+export function mobileInstallComposerLock(install: MobileAgentInstall | null): {
+  disabled?: true
+  fieldLocked?: true
+} {
+  return install ? { disabled: true, fieldLocked: true } : {}
+}
+
 /** The empty chat's view while its agent is missing. */
 export function MobileNativeChatInstallHero({ install }: { install: MobileAgentInstall }) {
   const styles = useThemedStyles(stylesSheet)
@@ -31,9 +39,18 @@ export function MobileNativeChatInstallHero({ install }: { install: MobileAgentI
 }
 
 /** The same above the message box of a chat with messages. */
-export function MobileNativeChatInstallStrip({ install }: { install: MobileAgentInstall }) {
+export function MobileNativeChatInstallStrip({
+  install,
+  emptyChat
+}: {
+  install: MobileAgentInstall | null
+  emptyChat: boolean
+}) {
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
+  if (!install || emptyChat) {
+    return null
+  }
   const { card } = install
   return (
     <View style={styles.strip}>
