@@ -13,16 +13,16 @@ import {
 } from './workspace-cleanup-paired-folder-children'
 import { createWorkspaceCleanupListing } from './scan/workspace-cleanup-worktree-listing'
 import { backfillWorkspaceCleanupPRCache } from './scan/workspace-cleanup-pr-backfill'
-import type { Repo } from '../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 import {
   hasEnabledGeneralWorkspaceCleanupRule,
   type ResolvedWorkspaceCleanupPolicy,
   type WorkspaceCleanupRepoOverride,
   type WorkspaceCleanupRules
-} from '../../../shared/workspace-cleanup/workspace-cleanup-policy'
-import type { WorkspaceCleanupEvaluationInput } from '../../../shared/workspace-cleanup/workspace-cleanup-evaluation'
-import type { WorkspaceCleanupWorkspaceRef } from '../../../shared/workspace-cleanup/workspace-cleanup-run'
-import { shortWorkspaceCleanupBranchName } from '../../../shared/workspace-cleanup/workspace-cleanup-candidate-fields'
+} from '#shared/workspace-cleanup/workspace-cleanup-policy'
+import type { WorkspaceCleanupEvaluationInput } from '#shared/workspace-cleanup/workspace-cleanup-evaluation'
+import type { WorkspaceCleanupWorkspaceRef } from '#shared/workspace-cleanup/workspace-cleanup-run'
+import { shortWorkspaceCleanupBranchName } from '#shared/workspace-cleanup/workspace-cleanup-candidate-fields'
 import { scanCleanupTargets, unscannedCleanupInput } from './workspace-cleanup-target-scan'
 import type { WorkspaceCleanupPaneAgentStates } from './workspace-cleanup-terminal-activity'
 import {

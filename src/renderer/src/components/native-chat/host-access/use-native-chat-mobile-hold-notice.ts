@@ -32,7 +32,7 @@ export function useNativeChatMobileHoldNotice(
   }, [ptyId, canSend, pending, setPending])
 }
 
-export function nativeChatMobileHoldNotice(
+function nativeChatMobileHoldNotice(
   pending: boolean,
   onTakeBack: () => void,
   t: Translate = translate

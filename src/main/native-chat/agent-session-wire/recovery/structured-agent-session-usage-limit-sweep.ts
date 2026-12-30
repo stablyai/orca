@@ -1,5 +1,5 @@
 import type { SelectedAccountChats } from './structured-agent-session-usage-limit-selected'
-import type { AgentSessionStatusSummary } from '../../../../shared/agent-session/agent-session-wire'
+import type { AgentSessionStatusSummary } from '#shared/agent-session/agent-session-wire'
 import * as disp from './structured-agent-session-usage-limit-disposition'
 import type { NativeChatResetContinueTracker } from '../../../telemetry/native-chat-reset-continue-telemetry'
 import type { UsageLimitSweepDeps } from './structured-agent-session-host-background'

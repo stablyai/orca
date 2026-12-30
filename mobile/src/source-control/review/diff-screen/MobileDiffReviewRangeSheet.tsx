@@ -19,6 +19,7 @@ import { SheetHeader } from '../../../components/nav-bar/SheetHeader'
 import type { ReviewSheet } from '../diff-actions/mobile-diff-review-sheets'
 import type { MobileReviewTerminalTab } from '../terminal-delivery/review-terminal-reply-schema'
 import { useThemedStyles } from '../../../theme/themed-styles'
+import { useActionError } from '../../../query/offline-refusal'
 
 type Props = {
   controller: ReturnType<typeof useMobileDiffReviewController>
@@ -47,7 +48,7 @@ export function MobileDiffReviewRangeSheet({
   const { agent, agentName, terminals } = useAgentTerminals(controller)
   const [destination, setDestination] = useState<'agent' | 'github'>('agent')
   const [busy, setBusy] = useState(false)
-  const [postError, setPostError] = useState<string | null>(null)
+  const [postError, setPostError] = useActionError(controller.connState === 'connected')
   const body = controller.composerBody.trim()
   const onGitHub = gitHubCommentRange(controller.github, item, range) !== null
   const toGitHub = onGitHub && destination === 'github'

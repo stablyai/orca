@@ -301,13 +301,13 @@ export function createAccountSwitchController(
             (!!moved || attributionCurrent(cut.id))
           const wroteReasons =
             result && 'reasons' in result && active()
-              ? await notes.writeResult(result, adapter, canNote)
+              ? await notes.writeResult(result, adapter.label, canNote)
               : true
           if (moved) {
             skipped.delete(provider)
             record(candidates, report, moved)
             if (active()) {
-              await notes.writeResult(moved, adapter, canNote)
+              await notes.writeResult(moved, adapter.label, canNote)
             }
           } else {
             if (wroteReasons && adapter.idle() && (failed || adapter.after() === currentAfter)) {

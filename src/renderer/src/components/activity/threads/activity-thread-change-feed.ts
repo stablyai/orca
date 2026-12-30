@@ -3,7 +3,7 @@ import type { AgentPaneThreadReuseCache } from './activity-thread-builder'
 import type { AgentPaneThread } from './activity-thread-types'
 
 /** Panes whose thread changed since the listener's last call; null means re-read every pane. */
-export type ActivityThreadChangeListener = (paneKeys: ReadonlySet<string> | null) => void
+type ActivityThreadChangeListener = (paneKeys: ReadonlySet<string> | null) => void
 
 type ThreadsByPaneKey = ReadonlyMap<string, { thread: AgentPaneThread }>
 

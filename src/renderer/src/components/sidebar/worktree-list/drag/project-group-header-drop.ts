@@ -3,10 +3,10 @@ import {
   computeWorktreeSidebarHeaderDropPreview,
   type WorktreeSidebarHeaderDropPreview
 } from './worktree-sidebar-header-drop-preview'
-import { placeRanks } from '../../../../../../shared/sidebar-list/place-ranks'
-import { compareProjectGroups } from '../../../../../../shared/sidebar-list/sections/project-group-tree'
-import type { Row } from '../../../../../../shared/sidebar-list/row-types'
-import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
+import { placeRanks } from '#shared/sidebar-list/place-ranks'
+import { compareProjectGroups } from '#shared/sidebar-list/sections/project-group-tree'
+import type { Row } from '#shared/sidebar-list/row-types'
+import type { ProjectGroup } from '#shared/project/groups/project-group-types'
 import { mapSidebarDropIndexToSiblingInsertIndex } from './sibling-insert-index'
 
 export type ProjectGroupHeaderDragBucketKey = string
@@ -21,7 +21,7 @@ export type ProjectGroupHeaderDragRect = {
   sectionBottom?: number
 }
 
-export type ProjectGroupHeaderDropPreview = WorktreeSidebarHeaderDropPreview
+type ProjectGroupHeaderDropPreview = WorktreeSidebarHeaderDropPreview
 
 /** What the drag reads of a header: its bucket. The Bots section's rows reuse it. */
 export type ProjectGroupHeaderDragItem = Pick<ProjectGroup, 'parentGroupId'>

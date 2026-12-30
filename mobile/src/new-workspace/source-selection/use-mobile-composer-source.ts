@@ -36,7 +36,7 @@ import type { JiraIssueKeyCasing } from '../../../../src/shared/ui-chrome/ui-chr
 import { getBaseResolveError } from './composer-source-copy'
 import { useComposerSourceState, type ComposerSourceState } from './use-composer-source-state'
 
-export type UseMobileComposerSourceArgs = {
+type UseMobileComposerSourceArgs = {
   initial?: ComposerSourceState | null
   client: RpcClient | null
   selectedRepoId: string | null
@@ -79,6 +79,7 @@ export function useMobileComposerSource(args: UseMobileComposerSourceArgs) {
     isNameAutoManaged,
     clearBaseAndBranch,
     movable,
+    isEmpty,
     snapshot,
     restore
   } = useComposerSourceState(initial)
@@ -319,6 +320,7 @@ export function useMobileComposerSource(args: UseMobileComposerSourceArgs) {
     name,
     setName,
     movable,
+    isEmpty,
     snapshot,
     restore,
     linkedWorkItem,

@@ -4,7 +4,7 @@ import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/ru
 import type { GitHubPrStartPoint } from '#shared/worktree/types'
 import { reviewStartPointErrorText } from '@/lib/source-control/remote/code-host-error-copy'
 
-export type GitHubPrStartPointInput = {
+type GitHubPrStartPointInput = {
   repoId: string
   prNumber: number
   /** The repo owner's transport; `null` (no routable owner) is refused. */

@@ -11,7 +11,7 @@ import { localPreflightContextKey } from '../../../../runtime/hosts/preflight/lo
 export type IntegrationStepState = 'active' | 'done' | 'upcoming'
 
 // GitHub/GitLab issues satisfy the task step without a dedicated tracker.
-export function deriveIntegrationStepStates(input: {
+function deriveIntegrationStepStates(input: {
   reviewConnected: boolean
   trackerConnected: boolean
   codeHostTaskConnected: boolean

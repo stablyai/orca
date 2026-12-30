@@ -1,3 +1,4 @@
+import { describeLoadError } from '../../components/feedback/load-error-description'
 import { translate } from '../../i18n/mobile-i18n'
 import { hostRpcErrorText } from '../../transport/rpc/rpc-refusal-message'
 import { RpcRefusedError } from '../../transport/rpc/rpc-refused-error'
@@ -12,6 +13,11 @@ import {
 export function botFailureMessage(error: unknown): string | null {
   const failure = refusalBotFailure(error)
   return failure ? botFailureText(failure, translate) : null
+}
+
+/** What went wrong in plain words: the host's reason where it gave one. */
+export function botErrorText(error: unknown): string {
+  return botFailureMessage(error) ?? describeLoadError(error, translate).message
 }
 
 /** Why the host refused a bot tool or MCP server change, in the phone's language when it sent a code. */

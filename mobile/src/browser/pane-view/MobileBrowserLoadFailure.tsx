@@ -29,7 +29,7 @@ type CertificateProceedState =
   | { challengeId: string; state: 'submitting' }
   | { challengeId: string; state: 'failed'; reason: MobileCertificateProceedFailure }
 
-export type MobileBrowserLoadFailureState = {
+type MobileBrowserLoadFailureState = {
   title: string
   message: string | null
   errorName: string | null
@@ -151,7 +151,11 @@ export function MobileBrowserLoadFailure({
         bottomInset={0}
       />
       {failure.connecting ? (
-        <MobileStateView loading title={t('browser.loadFailure.connecting', 'Connecting…')} />
+        <MobileStateView
+          loading
+          onRetry={retryDisabled ? null : onRetry}
+          title={t('browser.loadFailure.connecting', 'Connecting…')}
+        />
       ) : (
         <MobileStateView
           icon={failure.certificate ? ShieldAlert : CircleAlert}

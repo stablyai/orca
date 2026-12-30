@@ -74,6 +74,7 @@ export const BACKEND_SSH_IPC_INVOKE_CHANNELS = [
 ] as const
 
 export const BACKEND_SSH_HOST_SEND_CHANNELS = [
+  'session:pure-client-frozen-changed',
   'ssh:state-changed',
   'ssh:target-removed',
   'ssh:port-forwards-changed',
