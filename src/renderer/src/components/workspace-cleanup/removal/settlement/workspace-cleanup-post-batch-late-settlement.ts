@@ -1,4 +1,4 @@
-import type { WorkspaceCleanupCandidate } from '../../../../../../shared/workspace-cleanup/workspace-cleanup'
+import type { WorkspaceCleanupCandidate } from '#shared/workspace-cleanup/workspace-cleanup'
 import type {
   WorkspaceCleanupFailure,
   WorkspaceCleanupKeptReplacementFolder,
@@ -27,7 +27,7 @@ import { reclassifySkippedWorkspaceCleanupAncestors } from './workspace-cleanup-
 import {
   getWorkspaceCleanupCandidateHostId,
   getWorkspaceCleanupCandidateIdentity
-} from '../../../../../../shared/workspace-cleanup/workspace-cleanup-host-identity'
+} from '#shared/workspace-cleanup/workspace-cleanup-host-identity'
 
 type WorkspaceCleanupRemoveCandidates = (
   worktreeIds: readonly string[],

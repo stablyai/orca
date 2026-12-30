@@ -7,7 +7,7 @@ import {
   editorBufferOwnerPathKey,
   isLocalWindowsEditorOwner
 } from '@/store/slices/editor/buffers/editor-buffer-identity'
-import { parseWslUncPath } from '../../../../../shared/file-access/wsl-paths'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
 
 /** The physical file `filePath` names on `file`'s host; null while that host is unknown. */
 export function editorPhysicalFileKey(

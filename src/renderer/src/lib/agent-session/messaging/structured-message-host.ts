@@ -1,5 +1,5 @@
-import { canRecheckPairedRuntimeOnSend } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
-import { parseRelayedWslHostEnvironmentId } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
+import { canRecheckPairedRuntimeOnSend } from '#shared/remote-runtime/host-catalog/runtime-environments'
+import { parseRelayedWslHostEnvironmentId } from '#shared/remote-runtime/relay/relayed-wsl-host-id'
 import { ensureRuntimeEnvironmentCompatible } from '@/runtime/rpc/compatibility/runtime-compatibility-probe'
 import { readAppRuntimeEnvironment } from '@/store/slices/runtime-status/views/app-runtime-status-binding'
 
