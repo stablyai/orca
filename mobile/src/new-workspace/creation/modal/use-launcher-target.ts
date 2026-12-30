@@ -265,6 +265,7 @@ export function useLauncherTarget(
     group,
     folderLaunch,
     restoredSource: repositories.restoredSource,
+    jiraIssueKeyCasing: runtime.runtimeSettings?.jiraIssueKeyCasing,
     lockAutoSelection,
     onError: setError
   })
