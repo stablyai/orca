@@ -1,6 +1,9 @@
 import { withSignInReason, loginFailureReason } from '../../telemetry/sign-in-failure'
 import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
-import { withSignInNetwork } from '../../shell-environment/sign-in-network-environment'
+import {
+  SHELL_NETWORK_ENVIRONMENT_KEYS,
+  withSignInNetwork
+} from '../../shell-environment/sign-in-network-environment'
 import { spawnProcess } from '@orca/process-host'
 import { buildWindowsCmdShimCommandLine } from '@orca/process-host/windows-command-line'
 import { withCliRuntimeOnPath } from '#shared/shell/command-resolution/node-cli-command-resolution'
@@ -14,7 +17,11 @@ import {
 } from '#shared/shell/wsl/wsl-login-shell-command'
 import { overlayEnvironmentVariables } from '#shared/shell/launch/environment-overlay'
 import { resolveClaudeCommand } from '../../codex-cli/command'
-import { isSpawnEnoent, windowsOnlyCliMessage } from '../../codex-cli/windows-only-agent-cli'
+import {
+  isSpawnEnoent,
+  isWindowsOnlyAgentCommand,
+  windowsOnlyCliMessage
+} from '../../codex-cli/windows-only-agent-cli'
 import { resolveWslExecutablePath } from '../../wsl/execution/wsl-executable-path'
 import { terminateClaudeProcess } from './claude-login-process-termination'
 import { stripInheritedAgentSessionEnv } from '#shared/agent-launch/startup/parent-agent-session-env'
@@ -48,7 +55,7 @@ export async function runClaudeCommandProcess(
     args[0] === 'auth' &&
     args[1] === 'login'
   const isWindowsHostInteractiveLogin = isHostLogin && process.platform === 'win32'
-  const chatBase =
+  let chatBase =
     isHostLogin && options?.resolveBaseEnvironment
       ? await waitForPromiseWithSignal(options.resolveBaseEnvironment(), options.signal).catch(
           () => null
@@ -65,9 +72,14 @@ export async function runClaudeCommandProcess(
   }
   let hostClaudeCommand =
     configDir.linuxPath && configDir.wslDistro ? 'claude' : resolveClaudeCommand()
-  if (isHostLogin && hostClaudeCommand === 'claude' && options?.resolveBaseEnvironment) {
+  let networkKeys = SHELL_NETWORK_ENVIRONMENT_KEYS
+  if (
+    isHostLogin &&
+    (hostClaudeCommand === 'claude' || isWindowsOnlyAgentCommand(hostClaudeCommand)) &&
+    options?.resolveBaseEnvironment
+  ) {
     const { recoverAccountCommand } = await import('../../providers/accounts/account-cli-command')
-    hostClaudeCommand = await waitForPromiseWithSignal(
+    const recovered = await waitForPromiseWithSignal(
       recoverAccountCommand(
         'claude',
         chatBase,
@@ -82,6 +94,13 @@ export async function runClaudeCommandProcess(
       }
       throw error
     })
+    if (recovered) {
+      hostClaudeCommand = recovered.command
+      chatBase = recovered.env
+      if (chatBase?.PATH || chatBase?.Path) {
+        networkKeys = [...SHELL_NETWORK_ENVIRONMENT_KEYS, 'PATH']
+      }
+    }
   }
   return new Promise((resolvePromise, rejectPromise) => {
     // The visible-console wrapper relays the login PID so termination reaches it.
@@ -95,7 +114,8 @@ export async function runClaudeCommandProcess(
       hostClaudeCommand,
       options?.browser,
       options?.networkProxySettings,
-      chatBase
+      chatBase,
+      networkKeys
     )
     const child = spawnProcess({
       program: spawnConfig.command,
@@ -294,10 +314,11 @@ function resolveClaudeInvocation(
   hostClaudeCommand: string,
   browser: string | undefined,
   networkProxySettings: NetworkProxySettings | undefined,
-  chatBase: Record<string, string> | null
+  chatBase: Record<string, string> | null,
+  networkKeys: string[]
 ): ClaudeSpawnConfig {
   const inheritedEnv = chatBase
-    ? withSignInNetwork(process.env, chatBase, process.platform)
+    ? withSignInNetwork(process.env, chatBase, process.platform, networkKeys)
     : { ...process.env }
   stripInheritedAgentSessionEnv(inheritedEnv)
   const loginEnv = (overrides: NodeJS.ProcessEnv): NodeJS.ProcessEnv =>

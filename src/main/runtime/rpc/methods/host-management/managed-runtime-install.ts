@@ -29,7 +29,6 @@ import { isPathInsideOrEqual } from '../../../../../shared/file-access/cross-pla
 import { defineMethod, defineStreamingMethod, notShared } from '../../core'
 import { settledModelRequirements } from '../../../../agent-cli-update/agent-cli-model-requirements'
 import { compareAppVersions } from '#shared/app-lifecycle/identity/app-version'
-import { findAccountProgram } from '../../../../providers/accounts/account-cli-command'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import {
@@ -188,37 +187,24 @@ function agentCliInstallation(
   const managedRuntime = managedAgentCli(agent).runtime
   const dataDirectory = getProfileUserDataPath()
   const spec = acpLaunchSpecFor(agent)
-  const findExternal = async (refresh: boolean): Promise<boolean> => {
+  const findExternal = async (): Promise<boolean> => {
     const settings = runtime.parts.host.requireStore().getSettings()
     if (!spec?.ignoreAgentCommandSetting && hasExplicitTuiLaunchCommand(settings, agent)) {
       return true
     }
-    const read = () => resolveHostStructuredAgentLaunchEnvironment(agent, settings)
-    const root = managedRuntime.root(dataDirectory)
-    if (agent === 'claude' || agent === 'codex') {
-      const external = (found: string | null, path: string | undefined): boolean =>
-        !!found &&
-        !isPathInsideOrEqual(root, found) &&
-        !(
-          agent === 'codex' &&
-          isCodexAppFallback(found, path) &&
-          installedManagedAgentCommand(agent)
-        )
-      const PATH = readWindowsDiscoveryPath(process.env) ?? ''
-      if (external(await findHostProgram(agent, { PATH }, []), PATH)) {
-        return true
-      }
-      const env = await read()
-      return external(
-        await findAccountProgram(agent, env, read, refresh),
-        readWindowsDiscoveryPath(env)
-      )
-    }
-    const env = await read()
+    const env = await resolveHostStructuredAgentLaunchEnvironment(agent, settings)
     const homePath = env.HOME ?? env.USERPROFILE ?? homedir()
     const dirs = spec?.installDirectories({ env, homePath }) ?? []
     const found = await findHostProgram(spec?.command ?? agent, env, dirs)
-    return found !== null && !isPathInsideOrEqual(root, found)
+    if (found === null || isPathInsideOrEqual(managedRuntime.root(dataDirectory), found)) {
+      return false
+    }
+    // Keep an existing Orca-managed Codex active ahead of the desktop-app fallback.
+    return !(
+      agent === 'codex' &&
+      isCodexAppFallback(found, readWindowsDiscoveryPath(env) ?? env.PATH ?? env.Path) &&
+      installedManagedAgentCommand(agent) !== null
+    )
   }
   return new ManagedRuntimeInstallation(agent, managedRuntime, {
     dataDirectory,

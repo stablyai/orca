@@ -269,29 +269,42 @@ describe('Claude host sign-in network', () => {
     }
   )
 
-  it.skipIf(process.platform === 'win32')(
-    'launches a new shell PATH install with its sibling Node after a failed shell read',
-    async () => {
+  it
+    .skipIf(process.platform === 'win32')
+    .each(['claude', '/proc/orca-agent-cli-installed-only-on-windows/claude'])(
+    'launches a new shell PATH install with a separate runtime and refreshed proxy after missing %s',
+    async (missing) => {
       const home = mkdtempSync(join(tmpdir(), 'account cli '))
       try {
         noteLaunchReleasesRecorded()
         vi.stubEnv('PATH', home)
         const bin = join(home, 'new bin')
+        const runtime = join(home, 'new runtime')
         mkdirSync(bin)
-        writeFileSync(join(bin, 'claude'), '#!/usr/bin/env node\n', { mode: 0o755 })
-        writeFileSync(join(bin, 'node'), '#!/bin/sh\nprintf "sibling %s %s" "$2" "$3"\n', {
-          mode: 0o755
-        })
-        resolveClaudeCommand.mockReturnValue('claude')
+        mkdirSync(runtime)
+        writeFileSync(join(bin, 'claude'), '#!/usr/bin/env probe-node\n', { mode: 0o755 })
+        writeFileSync(
+          join(runtime, 'probe-node'),
+          '#!/bin/sh\nprintf "%s %s %s %s" "$2" "$3" "$HTTPS_PROXY" "$SSL_CERT_FILE"\n',
+          {
+            mode: 0o755
+          }
+        )
+        resolveClaudeCommand.mockReturnValue(missing)
         const host = await vi.importActual<typeof ProcessHost>('@orca/process-host')
         spawnProcess.mockImplementationOnce(host.spawnProcess)
         const result = await runClaudeCommandProcess(['auth', 'login'], folder, 60000, {
           resolveBaseEnvironment: vi
             .fn()
             .mockRejectedValueOnce(new Error('Shell unavailable'))
-            .mockResolvedValue({ HOME: home, PATH: bin })
+            .mockResolvedValue({
+              HOME: home,
+              PATH: `${bin}:${runtime}`,
+              HTTPS_PROXY: 'http://corp:1',
+              SSL_CERT_FILE: '/corp.pem'
+            })
         })
-        expect(result).toBe('sibling auth login')
+        expect(result).toBe('auth login http://corp:1 /corp.pem')
       } finally {
         rmSync(home, { recursive: true, force: true })
       }

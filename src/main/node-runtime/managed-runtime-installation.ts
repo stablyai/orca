@@ -29,7 +29,7 @@ const DEADLINE_MS = 45 * 60_000
 export type ManagedRuntimeInstallationDeps = {
   dataDirectory: string
   program: ManagedRuntimeProgram
-  findExternal: (refresh: boolean) => Promise<boolean>
+  findExternal: () => Promise<boolean>
   /** Whether this host has a build to download, known without asking the release server. */
   hostHasBuild?: () => boolean
   /** Told the release launches resolve to each time this reads the disk; null when none is whole. */
@@ -97,7 +97,7 @@ export class ManagedRuntimeInstallation {
     const phase = `${operation?.id}:${operation?.phase}`
     let facts = this.facts
     if (fresh || facts?.phase !== phase) {
-      const read = this.readInstalledFacts(fresh)
+      const read = this.readInstalledFacts()
       facts = { phase, read }
       this.facts = facts
       read.catch(() => (this.facts = this.facts?.read === read ? null : this.facts))
@@ -115,7 +115,7 @@ export class ManagedRuntimeInstallation {
     return this.state.subscribe(onChange)
   }
 
-  private async readInstalledFacts(fresh: boolean): Promise<InstalledFacts> {
+  private async readInstalledFacts(): Promise<InstalledFacts> {
     const pin = this.runtime.pin()
     const { release, broken, unreadable } = resolveInstalledRuntimeRelease(this.root, pin)
     // Until a pin is known, a verified local copy is usable and has no known update.
@@ -127,11 +127,7 @@ export class ManagedRuntimeInstallation {
     if (unreadable && !installedCurrent) {
       throw new Error(`Couldn't read the installed ${this.runtime.label} files on this host.`)
     }
-    const source = (await this.deps.findExternal(fresh && !release))
-      ? 'external'
-      : release
-        ? 'managed'
-        : null
+    const source = (await this.deps.findExternal()) ? 'external' : release ? 'managed' : null
     const installed = {
       installedVersion: release?.version ?? null,
       installedCurrent
